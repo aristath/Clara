@@ -8,12 +8,14 @@ import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.payloadObject
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -149,6 +151,39 @@ class PhoneContextAccessInstrumentedTest {
 			assertEquals("37.98", data["latitude"]?.jsonPrimitive?.content)
 			assertEquals("23.73", data["longitude"]?.jsonPrimitive?.content)
 			assertFalse("altitudeMeters" in data)
+		}
+	}
+
+	@Test
+	fun fusedLocationSeamCancelsAProviderThatNeverCompletes() = runBlocking {
+		val access = PhoneContextAccess(context, { grants }, {})
+		assertEquals(
+			PhoneContextChangeResult.QUEUED,
+			access.configure(
+				PhoneContextConfiguration(
+					locationMode = PhoneLocationMode.ON_DEMAND,
+					precision = PhoneLocationPrecision.PRECISE,
+				),
+			),
+		)
+		var cancelled = false
+		val collector =
+			PhoneLocationCollector(
+				context,
+				access,
+				CurrentLocationSource {
+					suspendCancellableCoroutine { continuation ->
+						continuation.invokeOnCancellation { cancelled = true }
+					}
+				},
+				sourceTimeoutMs = 25,
+			)
+
+		assertNull(collector.collectCurrent("current_request", PhoneLocationPrecision.PRECISE))
+		assertTrue(cancelled)
+		assertEquals("Android location request timed out", access.state().error)
+		MirrorDb(context).use { db ->
+			assertTrue(db.pendingOutbox(now = Long.MAX_VALUE).none { it.op == "phone.context.observe" })
 		}
 	}
 

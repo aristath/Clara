@@ -98,6 +98,7 @@ import clara.app.ui.screens.SettingsSection
 import clara.app.ui.screens.TodosScreen
 import clara.app.ui.widget.ClaraActionsWidgetProvider
 import clara.app.ui.widget.TodoWidgetProvider
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -558,8 +559,10 @@ private fun PairedClaraApp(
 	var chatHeaderAction by remember { mutableStateOf<ChatHeaderAction?>(null) }
 	var chatHeaderState by remember { mutableStateOf(ChatHeaderState()) }
 	var chatRevision by remember { mutableIntStateOf(0) }
-	LaunchedEffect(mirrorRevision) {
-		PhoneDeviceCommands.fulfillForegroundLocationRequests(context)
+	LaunchedEffect(Unit) {
+		DataSyncService.dataRevision.collect {
+			PhoneDeviceCommands.fulfillForegroundLocationRequests(context)
+		}
 	}
 	LaunchedEffect(requestedInvocation?.id) {
 		val invocation = requestedInvocation ?: return@LaunchedEffect

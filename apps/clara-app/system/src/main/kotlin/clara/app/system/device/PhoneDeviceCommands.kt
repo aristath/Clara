@@ -33,6 +33,7 @@ import clara.app.system.notifications.stableLocalNotificationId
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -557,11 +558,21 @@ object PhoneDeviceCommands {
 			return
 		}
 		val observation =
-			PhoneLocationCollector(context, access).collectCurrent(
-				"current_request",
-				requested,
-				observationId = commandId,
-			)
+			try {
+				PhoneLocationCollector(context, access).collectCurrent(
+					"current_request",
+					requested,
+					observationId = commandId,
+				)
+			} catch (error: CancellationException) {
+				report(
+					context,
+					db,
+					commandId,
+					PhoneDeviceCommandResult("failed", "Location collection was interrupted before it completed."),
+				)
+				throw error
+			}
 		if (observation == null) {
 			report(
 				context,

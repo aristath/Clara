@@ -23,6 +23,7 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.UUID
 import kotlin.coroutines.resume
@@ -32,7 +33,12 @@ internal class PhoneLocationCollector(
 	context: Context,
 	private val access: PhoneContextAccess = PhoneContextAccess(context),
 	private val source: CurrentLocationSource = FusedCurrentLocationSource(context.applicationContext),
+	private val sourceTimeoutMs: Long = LOCATION_SOURCE_TIMEOUT_MS,
 ) {
+	init {
+		require(sourceTimeoutMs > 0) { "Location source timeout must be positive" }
+	}
+
 	suspend fun collectCurrent(
 		captureReason: String,
 		requestedPrecision: PhoneLocationPrecision? = null,
@@ -49,8 +55,15 @@ internal class PhoneLocationCollector(
 				PhoneLocationPrecision.APPROXIMATE
 			}
 		return try {
-			val location = source.current(precision) ?: run {
-				access.recordError("Android could not determine the current location")
+			var completed = false
+			val location =
+				withTimeoutOrNull(sourceTimeoutMs) {
+					source.current(precision).also { completed = true }
+				} ?: run {
+					access.recordError(
+						if (completed) "Android could not determine the current location"
+						else "Android location request timed out",
+					)
 				return null
 			}
 			val observation =
@@ -68,7 +81,6 @@ internal class PhoneLocationCollector(
 			null
 		}
 	}
-
 }
 
 internal data class CollectedLocation(
@@ -293,3 +305,4 @@ private val USB_AUDIO_TYPES =
 	setOf(AudioDeviceInfo.TYPE_USB_ACCESSORY, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET)
 private const val MAX_LOCATION_AGE_MS = 2 * 60_000L
 private const val LOCATION_TIMEOUT_MS = 20_000L
+private const val LOCATION_SOURCE_TIMEOUT_MS = 25_000L
