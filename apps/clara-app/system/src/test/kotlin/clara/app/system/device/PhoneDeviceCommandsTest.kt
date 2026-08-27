@@ -270,6 +270,41 @@ class PhoneDeviceCommandsTest {
 	}
 
 	@Test
+	fun `parses bounded document sources and immutable checksums`() {
+		val commands =
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"00000000-0000-4000-8000-000000000081","kind":"document_open","source":"workspace","path":"reports/Quarter 3.pdf","confirmation_policy":"always","created_at":10,"expires_at":100}""",
+					"""{"id":"00000000-0000-4000-8000-000000000082","kind":"document_open","source":"asset","asset_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","expected_sha256":"${"ab".repeat(32)}","confirmation_policy":"always","created_at":20,"expires_at":200}""",
+				),
+			)
+
+		assertEquals(listOf("document_open", "document_open"), commands.map(PhoneDeviceCommand::kind))
+		assertEquals("workspace", commands.first().documentSource)
+		assertEquals("reports/Quarter 3.pdf", commands.first().documentKey)
+		assertEquals(null, commands.first().documentSha256)
+		assertEquals("asset", commands.last().documentSource)
+		assertEquals("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", commands.last().documentKey)
+		assertEquals("ab".repeat(32), commands.last().documentSha256)
+	}
+
+	@Test
+	fun `rejects ambiguous unsafe or unbound document commands`() {
+		val rows =
+			listOf(
+				"""{"id":"00000000-0000-4000-8000-000000000083","kind":"document_open","source":"workspace","path":"../secret","confirmation_policy":"always","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000084","kind":"document_open","source":"workspace","path":"/etc/passwd","confirmation_policy":"always","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000085","kind":"document_open","source":"workspace","path":"safe.txt","asset_id":"asset-1","confirmation_policy":"always","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000086","kind":"document_open","source":"asset","asset_id":"asset-1","confirmation_policy":"always","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000087","kind":"document_open","source":"asset","asset_id":"https://evil.test","expected_sha256":"${"ab".repeat(32)}","confirmation_policy":"always","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000088","kind":"document_open","source":"asset","asset_id":"asset-1","expected_sha256":"bad","confirmation_policy":"always","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000089","kind":"document_open","source":"workspace","path":"safe.txt","confirmation_policy":"preauthorized","expires_at":100}""",
+			)
+
+		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())
+	}
+
+	@Test
 	fun `parses exact clipboard reviews and rejects malformed content`() {
 		val exact = "  first line\\nsecond line\\t "
 		val commands =
