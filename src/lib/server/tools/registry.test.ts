@@ -42,6 +42,10 @@ describe("image tools", () => {
 		expect(names).toContain("phone_contact_create")
 		expect(names).toContain("phone_contact_edit")
 		expect(names).toContain("phone_person_link")
+		expect(names).toContain("phone_health_access")
+		expect(names).toContain("phone_health_search")
+		expect(names).toContain("phone_health_summary")
+		expect(names).toContain("phone_health_record")
 	})
 
 	it("exposes read_url as the only built-in URL reader", () => {
@@ -70,6 +74,10 @@ describe("image tools", () => {
 			"phone_place_save",
 			"phone_place_remove",
 			"phone_navigation_open",
+			"phone_health_access",
+			"phone_health_search",
+			"phone_health_summary",
+			"phone_health_record",
 		])
 		const definitions = getBuiltinToolDefinitions().flatMap((tool) =>
 			tool.type === "function" && names.has(tool.function.name) ? [tool.function] : [],

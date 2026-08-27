@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { getSessionsHandle } from "$lib/server/core/user-db"
+import { normalizePhoneHealthWrite, type PhoneHealthWriteRequest } from "$lib/server/phone-health/write"
 
 export type PhoneDeviceCommandKind =
 	| "message_compose"
@@ -9,6 +10,7 @@ export type PhoneDeviceCommandKind =
 	| "contact_edit"
 	| "location_current"
 	| "navigation_prepare"
+	| "health_write"
 	| "accessibility_workflow"
 export type PhoneDeviceCommandStatus =
 	| "pending_confirmation"
@@ -107,6 +109,7 @@ export type PhoneDeviceCommandRequest =
 			label?: string
 			mode: "show" | "navigate"
 	  }
+	| { kind: "health_write"; record: PhoneHealthWriteRequest }
 	| {
 			kind: "accessibility_workflow"
 			userRequest: string
@@ -140,6 +143,7 @@ const MAX_CONTACT_VALUES = 20
 const MAX_CONTACT_NOTES = 4_000
 const MAX_MESSAGE_BODY = 4_000
 const MAX_RESULT_MESSAGE = 1_000
+const MAX_HEALTH_RECORD_ID = 256
 const MAX_REQUESTED_BY = 200
 const MAX_NAVIGATION_QUERY = 500
 const MAX_ACCESSIBILITY_REQUEST = 1_000
@@ -419,7 +423,7 @@ function accessibilityWorkflow(
 	}
 }
 
-function normalizedPayload(request: PhoneDeviceCommandRequest): Record<string, unknown> {
+function normalizedPayload(request: PhoneDeviceCommandRequest, now: number): Record<string, unknown> {
 	if (request.kind === "message_compose") {
 		const recipient = trimmedOptional(request.recipient)
 		const body = trimmedOptional(request.body)
@@ -467,6 +471,7 @@ function normalizedPayload(request: PhoneDeviceCommandRequest): Record<string, u
 			...(label ? { label } : {}),
 		}
 	}
+	if (request.kind === "health_write") return normalizePhoneHealthWrite(request.record, now)
 	if (request.kind === "accessibility_workflow") return accessibilityWorkflow(request)
 	throw new Error("phone_device_command_kind_invalid")
 }
@@ -497,7 +502,7 @@ export function queuePhoneDeviceCommand(
 	if (!target || target.length > MAX_DEVICE_KEY) throw new Error("device_pubkey_invalid")
 	const requester = requestedBy.trim() || "clara"
 	if (requester.length > MAX_REQUESTED_BY) throw new Error("phone_device_requested_by_invalid")
-	const payload = normalizedPayload(request)
+	const payload = normalizedPayload(request, now)
 	const payloadJson = JSON.stringify(payload)
 	const existing = db
 		.prepare(
@@ -510,7 +515,8 @@ export function queuePhoneDeviceCommand(
 	if (existing) return existing
 
 	const preauthorized = request.kind === "location_current"
-	const biometric = request.kind === "accessibility_workflow" && payload.risk === "sensitive"
+	const biometric =
+		request.kind === "health_write" || (request.kind === "accessibility_workflow" && payload.risk === "sensitive")
 	const command: PhoneDeviceCommand = {
 		id: randomUUID(),
 		device_pubkey: target,
@@ -587,6 +593,7 @@ export function completePhoneDeviceCommand(
 		.prepare(`SELECT kind FROM phone_device_commands WHERE id = ? AND device_pubkey = ?`)
 		.get(payload.id, devicePubkey) as Pick<PhoneDeviceCommand, "kind"> | undefined
 	const observationId = typeof payload.observation_id === "string" ? payload.observation_id.toLowerCase() : ""
+	const healthRecordId = typeof payload.health_record_id === "string" ? payload.health_record_id.trim() : ""
 	if (status === "executed" && command?.kind === "location_current") {
 		if (!UUID.test(observationId)) return false
 		const observation = db
@@ -597,10 +604,18 @@ export function completePhoneDeviceCommand(
 			.get(devicePubkey, observationId)
 		if (!observation) return false
 	}
+	if (
+		status === "executed" &&
+		command?.kind === "health_write" &&
+		(!healthRecordId || healthRecordId.length > MAX_HEALTH_RECORD_ID || hasInvalidControl(healthRecordId, false))
+	) {
+		return false
+	}
 	const message = typeof payload.message === "string" ? payload.message.trim().slice(0, MAX_RESULT_MESSAGE) : ""
 	const resultJson = JSON.stringify({
 		message: status === "expired" ? null : message || null,
 		...(observationId ? { observation_id: observationId } : {}),
+		...(healthRecordId ? { health_record_id: healthRecordId } : {}),
 	})
 	return (
 		db
@@ -640,5 +655,6 @@ export function phoneDeviceCommandStatus(
 		completed_at: row.completed_at,
 		message: typeof result.message === "string" ? result.message : null,
 		observation_id: typeof result.observation_id === "string" ? result.observation_id : null,
+		health_record_id: typeof result.health_record_id === "string" ? result.health_record_id : null,
 	}
 }

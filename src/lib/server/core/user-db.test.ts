@@ -110,6 +110,16 @@ describe("createSessionsDb", () => {
 					)
 					.run(),
 			).not.toThrow()
+			expect(() =>
+				handle.db
+					.prepare(
+						`INSERT INTO phone_device_commands
+						 (id, device_pubkey, kind, payload_json, status, confirmation_policy, created_at, expires_at)
+						 VALUES ('health', 'phone', 'health_write', '{"record_type":"weight"}',
+						         'pending_confirmation', 'biometric', 7, 8)`,
+					)
+					.run(),
+			).not.toThrow()
 			handle.db.close()
 		} finally {
 			rmSync(dir, { recursive: true, force: true })

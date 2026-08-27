@@ -4,6 +4,8 @@ import type { Database as DatabaseType } from "better-sqlite3"
 import {
 	configurePhoneHealth,
 	listPhoneHealthRecords,
+	phoneHealthRecordStats,
+	phoneHealthNumericStats,
 	phoneHealthPreferences,
 	purgePhoneHealthForDevice,
 	upsertPhoneHealthBatch,
@@ -78,7 +80,7 @@ describe("phone health store", () => {
 			{
 				enabled: true,
 				readTypes: ["heart_rate"],
-				writeTypes: ["weight"],
+				writeTypes: [],
 				historyDays: 90,
 				backgroundRead: true,
 				retentionDays: 365,
@@ -89,6 +91,7 @@ describe("phone health store", () => {
 			db,
 		)
 		expect(reduced.pruned).toBe(1)
+		expect(reduced.writeTypes).toEqual([])
 		expect(listPhoneHealthRecords({}, DEVICE, db)).toEqual([])
 	})
 
@@ -118,10 +121,30 @@ describe("phone health store", () => {
 		expect(record.data_origin).toBe("com.example.scale")
 		expect(JSON.parse(record.payload_json)).toMatchObject({ values: { kilograms: 74.2 } })
 		expect(phoneHealthPreferences(DEVICE, db).lastSyncAt).toBe(NOW - 100)
+		expect(phoneHealthRecordStats({}, DEVICE, db)).toEqual([
+			{
+				record_type: "weight",
+				data_origin: "com.example.scale",
+				record_count: 1,
+				first_time: NOW - 2_000,
+				last_time: NOW - 2_000,
+			},
+		])
+		expect(phoneHealthNumericStats({}, DEVICE, db)).toEqual([
+			{
+				record_type: "weight",
+				data_origin: "com.example.scale",
+				metric: "kilograms",
+				sample_count: 1,
+				minimum: 74.2,
+				maximum: 74.2,
+				average: 74.2,
+			},
+		])
 
 		expect(() =>
 			upsertPhoneHealthBatch(
-				{ ...payload, changes: [{ kind: "delete", recordId: "record-weight-1" }] },
+				{ ...payload, changes: [{ kind: "delete", recordId: "record-weight-1", recordType: "weight" }] },
 				DEVICE,
 				NOW,
 				db,
@@ -184,6 +207,14 @@ describe("phone health store", () => {
 		).toThrow("health_values_key_invalid")
 		expect(() =>
 			upsertPhoneHealthBatch(
+				batch(instantRecord({ values: { kilograms: "heavy" } }), "de95dd43-f88d-40c4-a181-90187bbc430e"),
+				DEVICE,
+				NOW,
+				db,
+			),
+		).toThrow("health_write_kilograms_invalid")
+		expect(() =>
+			upsertPhoneHealthBatch(
 				batch(
 					instantRecord({ values: { samples: Array.from({ length: 20_001 }, () => 1) } }),
 					"9f1e9e24-e52e-4f21-9529-bf603d694ac2",
@@ -241,7 +272,7 @@ describe("phone health store", () => {
 				{
 					batchId: "5d930573-2141-43dd-9b7d-05aeb498cc1e",
 					observedAt: NOW,
-					changes: [{ kind: "delete", recordId: "record-weight-1" }],
+					changes: [{ kind: "delete", recordId: "record-weight-1", recordType: "weight" }],
 				},
 				DEVICE,
 				NOW,
