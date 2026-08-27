@@ -20,8 +20,8 @@ if [[ ! "$CLARA_USER_ID" =~ ^[a-zA-Z0-9_-]+$ ]]; then
 	echo "CLARA_USER_ID contains unsupported characters." >&2
 	exit 2
 fi
-if [[ "$SMOKE_COMMAND" != "call" && "$SMOKE_COMMAND" != "timer" && "$SMOKE_COMMAND" != "volume" && "$SMOKE_COMMAND" != "clipboard" ]]; then
-	echo "CLARA_RELEASE_SMOKE_COMMAND must be call, timer, volume, or clipboard." >&2
+if [[ "$SMOKE_COMMAND" != "call" && "$SMOKE_COMMAND" != "timer" && "$SMOKE_COMMAND" != "volume" && "$SMOKE_COMMAND" != "clipboard" && "$SMOKE_COMMAND" != "document" ]]; then
+	echo "CLARA_RELEASE_SMOKE_COMMAND must be call, timer, volume, clipboard, or document." >&2
 	exit 2
 fi
 
@@ -83,7 +83,7 @@ cleanup() {
 		"$ADB" -s "$ANDROID_SERIAL" shell pm clear "$CLOCK_PACKAGE" >/dev/null 2>&1 || true
 	fi
 	ssh "$CLARA_SSH_TARGET" \
-		"service_token=\$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); device_ids=\$(curl -fsS -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" http://127.0.0.1:3000/api/pipe/devices | jq -r --arg label '$DEVICE_MODEL' --arg user '$CLARA_USER_ID' --argjson started '$REMOTE_STARTED_AT' '.devices[] | select(.label == \$label and .user == \$user and .createdAt >= \$started and (.revoked | not)) | .id'); for device_id in \$device_ids; do curl -fsS -X POST -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" \"http://127.0.0.1:3000/api/pipe/devices/\$device_id/revoke\" >/dev/null; done" \
+		"rm -f /var/home/aristath/.clara/release-smoke/document.txt; rmdir /var/home/aristath/.clara/release-smoke 2>/dev/null || true; service_token=\$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); device_ids=\$(curl -fsS -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" http://127.0.0.1:3000/api/pipe/devices | jq -r --arg label '$DEVICE_MODEL' --arg user '$CLARA_USER_ID' --argjson started '$REMOTE_STARTED_AT' '.devices[] | select(.label == \$label and .user == \$user and .createdAt >= \$started and (.revoked | not)) | .id'); for device_id in \$device_ids; do curl -fsS -X POST -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" \"http://127.0.0.1:3000/api/pipe/devices/\$device_id/revoke\" >/dev/null; done" \
 		>/dev/null 2>&1 || true
 }
 trap cleanup EXIT
