@@ -30,7 +30,7 @@ class SignedReleaseClaraTest {
 		val expectedVersion = requireNotNull(arguments.getString(ARG_VERSION_NAME))
 		val handoffKind = arguments.getString(ARG_HANDOFF_KIND) ?: "call"
 		val expectedClockPackage = arguments.getString(ARG_CLOCK_PACKAGE).orEmpty()
-		require(handoffKind == "call" || handoffKind == "timer" || handoffKind == "volume")
+		require(handoffKind in setOf("call", "timer", "volume", "clipboard"))
 		val expectedLabel = "Tor connected"
 		val context = instrumentation.context
 		val audioManager = context.getSystemService(AudioManager::class.java)
@@ -81,6 +81,7 @@ class SignedReleaseClaraTest {
 			when (kind) {
 				"timer" -> "Start timer"
 				"volume" -> "Change volume"
+				"clipboard" -> "Copy to clipboard"
 				else -> "Prepare call"
 			}
 		val notificationTitle =
@@ -121,6 +122,26 @@ class SignedReleaseClaraTest {
 					SystemClock.sleep(100)
 				}
 				assertEquals("Confirmed handoff did not set the real Android media volume", expected, audioManager.getStreamVolume(stream))
+			}
+			"clipboard" -> {
+				assertTrue(
+					"Clipboard review did not open after explicit notification confirmation",
+					device.wait(Until.hasObject(By.text("Copy this text to Android?")), SCREEN_TIMEOUT_MS),
+				)
+				assertTrue(
+					"Sensitive clipboard text was not hidden before review",
+					device.wait(Until.hasObject(By.text("Sensitive text is hidden until you choose to reveal it.")), SCREEN_TIMEOUT_MS),
+				)
+				clickAction(device, requireNotNull(device.wait(Until.findObject(By.text("Show text")), SCREEN_TIMEOUT_MS)))
+				assertTrue(
+					"Clipboard review did not preserve the exact Core text",
+					device.wait(Until.hasObject(By.text("  Clara Tor clipboard acceptance\nexact  ")), SCREEN_TIMEOUT_MS),
+				)
+				clickAction(device, requireNotNull(device.wait(Until.findObject(By.text("Copy")), SCREEN_TIMEOUT_MS)))
+				assertTrue(
+					"Clipboard review did not close after copying",
+					device.wait(Until.gone(By.text("Copy this text to Android?")), SCREEN_TIMEOUT_MS),
+				)
 			}
 		}
 	}
