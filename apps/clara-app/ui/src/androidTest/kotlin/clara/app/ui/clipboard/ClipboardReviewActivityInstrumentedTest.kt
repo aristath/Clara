@@ -100,9 +100,11 @@ class ClipboardReviewActivityInstrumentedTest {
 			ClipboardManager.OnPrimaryClipChangedListener {
 				val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
 				val sensitive = clipboard.primaryClipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false)
-				observedText.set(text)
-				observedSensitive.set(sensitive)
-				if (text == exactText && sensitive == true) changed.countDown()
+				if (text == exactText && sensitive == true) {
+					observedText.set(text)
+					observedSensitive.set(true)
+					changed.countDown()
+				}
 			}
 		clipboard.addPrimaryClipChangedListener(listener)
 		try {
