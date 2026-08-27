@@ -145,6 +145,8 @@ class SyncEngine(
 		"deviceCommands",
 		"deviceCalendars",
 		"calendarLinks",
+		"contextPreferences",
+		"contextPlaces",
 		"assets",
 	)
 

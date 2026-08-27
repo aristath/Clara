@@ -940,12 +940,118 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		).toMatchObject({ ok: false, error: "contact_field_not_approved", retryable: false })
 	})
 
+	it("stores consented phone context and named places over the authenticated pipe", async () => {
+		const configured = await write(
+			"phone.context.configure",
+			{
+				locationMode: "background",
+				precision: "precise",
+				activityEnabled: true,
+				deviceStateEnabled: true,
+				bluetoothEnabled: false,
+				approvedBluetoothDevices: [],
+				retentionDays: 30,
+				sampleIntervalMinutes: 30,
+			},
+			"e2e-phone-context-configure-0001",
+		)
+		expect(configured).toMatchObject({
+			ok: true,
+			ref: { locationMode: "background", precision: "precise", retentionDays: 30 },
+		})
+
+		const placeId = "77777777-7777-4777-8777-777777777777"
+		expect(
+			await write(
+				"phone.context.place.upsert",
+				{
+					id: placeId,
+					name: "Test place",
+					latitude: 40.1,
+					longitude: 22.2,
+					radiusMeters: 150,
+					enabled: true,
+				},
+				"e2e-phone-context-place-0001",
+			),
+		).toMatchObject({ ok: true, ref: { id: placeId, name: "Test place" } })
+
+		const observedAt = Date.now()
+		const observationId = "88888888-8888-4888-8888-888888888888"
+		const observed = await write(
+			"phone.context.observe",
+			{
+				observations: [
+					{
+						id: observationId,
+						schemaVersion: 1,
+						kind: "location",
+						observedAt,
+						source: "android",
+						provenance: "fused_location",
+						sensitivity: "precise_location",
+						data: {
+							latitude: 40.1,
+							longitude: 22.2,
+							accuracyMeters: 9,
+							precision: "precise",
+							provider: "fused",
+							isMock: false,
+							captureReason: "current_request",
+						},
+					},
+				],
+			},
+			"e2e-phone-context-observe-0001",
+		)
+		expect(observed).toMatchObject({ ok: true, ref: { accepted: 1, duplicates: 0 } })
+		expect(
+			await write(
+				"phone.context.observe",
+				{
+					observations: [
+						{
+							id: "99999999-9999-4999-8999-999999999999",
+							schemaVersion: 1,
+							kind: "device_state",
+							observedAt,
+							source: "android",
+							provenance: "android_system",
+							sensitivity: "device_context",
+							data: {
+								batteryPercent: 80,
+								charging: false,
+								powerSave: false,
+								network: { type: "wifi", metered: false, validated: true },
+								headset: "none",
+								bluetooth: [{ id: "a".repeat(64), name: "Not approved", connected: true }],
+							},
+						},
+					],
+				},
+				"e2e-phone-context-observe-0002",
+			),
+		).toMatchObject({ ok: false, error: "phone_context_bluetooth_not_approved" })
+
+		const state = await sync({})
+		expect(stateDeltaOf(state, "contextPreferences").snapshot).toEqual([
+			expect.objectContaining({ id: "preferences", locationMode: "background" }),
+		])
+		expect(stateDeltaOf(state, "contextPlaces").snapshot).toEqual([
+			expect.objectContaining({ id: placeId, name: "Test place" }),
+		])
+	})
+
 	it("revocation forces re-pairing (G3 lost-device path)", async () => {
-		const [{ runWithUserContext }, { listPhoneContacts }] = await Promise.all([
+		const [{ runWithUserContext }, { listPhoneContacts }, phoneContext] = await Promise.all([
 			import("$lib/server/core/users"),
 			import("$lib/server/phone-contacts/store"),
+			import("$lib/server/phone-context/store"),
 		])
 		expect(runWithUserContext("user-1", () => listPhoneContacts(phonePubkey))).toHaveLength(1)
+		expect(
+			runWithUserContext("user-1", () => phoneContext.listPhoneContextObservations({ limit: 10 }, phonePubkey)),
+		).toHaveLength(1)
 		// Find the device and revoke it through the web API.
 		const { devices } = await json<{ devices: { id: number; label: string }[] }>(await api("/api/pipe/devices"))
 		const mine = devices.find((d) => d.label === phoneLabel)
@@ -953,6 +1059,13 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const revoke = await api(`/api/pipe/devices/${mine!.id}/revoke`, { method: "POST", body: "{}" })
 		expect(revoke.ok).toBe(true)
 		expect(runWithUserContext("user-1", () => listPhoneContacts(phonePubkey))).toEqual([])
+		expect(
+			runWithUserContext("user-1", () => phoneContext.listPhoneContextObservations({ limit: 10 }, phonePubkey)),
+		).toEqual([])
+		expect(runWithUserContext("user-1", () => phoneContext.listPhonePlaces(phonePubkey))).toEqual([])
+		expect(runWithUserContext("user-1", () => phoneContext.phoneContextPreferences(phonePubkey).locationMode)).toBe(
+			"off",
+		)
 
 		// New connection: auth WITHOUT pin must be dropped (registry has no live device for this pubkey).
 		const c2 = await openClient()

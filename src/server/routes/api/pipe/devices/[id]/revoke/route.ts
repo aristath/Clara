@@ -4,6 +4,7 @@ import { runWithUserContext } from "$lib/server/core/users"
 import { purgePhoneNotificationsForDevice } from "$lib/server/phone-notifications/store"
 import { purgePhoneCalendarData } from "$lib/server/phone-calendar/sync"
 import { purgePhoneContactsForDevice } from "$lib/server/phone-contacts/store"
+import { purgePhoneContextForDevice } from "$lib/server/phone-context/store"
 
 /** Revoke a single paired device (lost phone → the credential is dead). */
 export const POST: RequestHandler = ({ params }) => {
@@ -17,6 +18,7 @@ export const POST: RequestHandler = ({ params }) => {
 		purgePhoneNotificationsForDevice(device.pubkey)
 		purgePhoneCalendarData({ scope: "all" }, device.pubkey)
 		purgePhoneContactsForDevice(device.pubkey)
+		purgePhoneContextForDevice(device.pubkey)
 	})
 	return json({ ok: true, id })
 }

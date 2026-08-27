@@ -398,6 +398,63 @@ function buildHandle(db: DatabaseType) {
 	    linked_at  INTEGER NOT NULL
 	  )
 	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_context_preferences (
+	    device_pubkey           TEXT PRIMARY KEY,
+	    location_mode           TEXT NOT NULL CHECK(location_mode IN ('off', 'on_demand', 'background')),
+	    precision               TEXT NOT NULL CHECK(precision IN ('approximate', 'precise')),
+	    activity_enabled        INTEGER NOT NULL CHECK(activity_enabled IN (0, 1)),
+	    device_state_enabled    INTEGER NOT NULL CHECK(device_state_enabled IN (0, 1)),
+	    bluetooth_enabled       INTEGER NOT NULL CHECK(bluetooth_enabled IN (0, 1)),
+	    bluetooth_devices_json  TEXT NOT NULL DEFAULT '[]',
+	    retention_days          INTEGER NOT NULL CHECK(retention_days BETWEEN 1 AND 365),
+	    sample_interval_minutes INTEGER NOT NULL CHECK(sample_interval_minutes IN (15, 30, 60, 180, 360)),
+	    updated_at              INTEGER NOT NULL
+	  )
+	`)
+	const phoneContextPreferenceCols = db.prepare(`PRAGMA table_info(phone_context_preferences)`).all() as {
+		name: string
+	}[]
+	if (!phoneContextPreferenceCols.some((col) => col.name === "bluetooth_devices_json")) {
+		db.exec(`ALTER TABLE phone_context_preferences ADD COLUMN bluetooth_devices_json TEXT NOT NULL DEFAULT '[]'`)
+	}
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_places (
+	    record_key    TEXT PRIMARY KEY,
+	    id            TEXT NOT NULL,
+	    device_pubkey TEXT NOT NULL,
+	    name          TEXT NOT NULL,
+	    latitude      REAL NOT NULL,
+	    longitude     REAL NOT NULL,
+	    radius_meters REAL NOT NULL,
+	    enabled       INTEGER NOT NULL CHECK(enabled IN (0, 1)),
+	    created_at    INTEGER NOT NULL,
+	    updated_at    INTEGER NOT NULL,
+	    UNIQUE(device_pubkey, id)
+	  )
+	`)
+	db.exec(
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_phone_places_device_name ON phone_places(device_pubkey, name COLLATE NOCASE)`,
+	)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_context_observations (
+	    record_key    TEXT PRIMARY KEY,
+	    id            TEXT NOT NULL,
+	    device_pubkey TEXT NOT NULL,
+	    schema_version INTEGER NOT NULL,
+	    kind          TEXT NOT NULL CHECK(kind IN ('location', 'geofence', 'activity', 'device_state')),
+	    observed_at   INTEGER NOT NULL,
+	    received_at   INTEGER NOT NULL,
+	    source        TEXT NOT NULL,
+	    provenance    TEXT NOT NULL,
+	    sensitivity   TEXT NOT NULL,
+	    payload_json  TEXT NOT NULL,
+	    UNIQUE(device_pubkey, id)
+	  )
+	`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_phone_context_device_kind_time ON phone_context_observations(device_pubkey, kind, observed_at DESC)`,
+	)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_phone_contact_person_links_person ON phone_contact_person_links(person_id)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS chat_run_events (
