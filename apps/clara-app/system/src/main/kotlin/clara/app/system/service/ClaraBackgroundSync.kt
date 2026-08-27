@@ -31,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -226,6 +227,8 @@ object ClaraBackgroundSync {
 			BackgroundSyncOutcome.SYNCED
 		} catch (_: BackgroundAuthRejected) {
 			BackgroundSyncOutcome.AUTH_REJECTED
+		} catch (_: TimeoutCancellationException) {
+			BackgroundSyncOutcome.RETRY
 		} catch (cancelled: CancellationException) {
 			throw cancelled
 		} catch (t: Throwable) {

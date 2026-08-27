@@ -595,7 +595,11 @@ class LiveClaraInstrumentedTest {
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
 		const val PAIRING_TIMEOUT_MS = 180_000L
 		const val RPC_TIMEOUT_MS = 30_000L
-		const val WRITE_TIMEOUT_MS = 45_000L
+		// A durable write crosses Tor twice before it is visible locally: once for
+		// the idempotent write acknowledgement and once for the following mirror
+		// pull. Each Pipe request has its own 30-second transport timeout, so the
+		// acceptance budget must cover both operations plus the sync-cycle nudge.
+		const val WRITE_TIMEOUT_MS = 90_000L
 		const val CHAT_TIMEOUT_MS = 300_000L
 	}
 }

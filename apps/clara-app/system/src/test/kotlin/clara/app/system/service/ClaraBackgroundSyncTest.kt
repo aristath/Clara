@@ -1,7 +1,9 @@
 package clara.app.system.service
 
 import clara.app.system.pipe.BoxEndpoint
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 
@@ -47,5 +49,18 @@ class ClaraBackgroundSyncTest {
 
 			assertEquals(BackgroundSyncOutcome.RETRY, outcome)
 			assertEquals(1, attempts)
+		}
+
+	@Test
+	fun `bounded catch-up converts an individual Pipe timeout into a retry`() =
+		runTest {
+			val outcome =
+				ClaraBackgroundSync.tryTorRoute(
+					endpoint = BoxEndpoint("a".repeat(56) + ".onion", 4100),
+					acquireTorSocks = { 9050 },
+					attempt = { _, _ -> withTimeout(1) { awaitCancellation() } },
+				)
+
+			assertEquals(BackgroundSyncOutcome.RETRY, outcome)
 		}
 }
