@@ -30,6 +30,8 @@ class SignedReleaseClaraTest {
 		val context = instrumentation.context
 		val packageInfo = context.packageManager.getPackageInfo(CLARA_PACKAGE, 0)
 		val device = UiDevice.getInstance(instrumentation)
+		device.pressHome()
+		device.waitForIdle()
 
 		assertEquals(expectedVersion, packageInfo.versionName)
 		assertFalse(packageInfo.applicationInfo!!.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
@@ -118,13 +120,24 @@ class SignedReleaseClaraTest {
 	private fun openFirstPreviousChat(device: UiDevice) {
 		clickDescription(device, "Open navigation menu")
 		device.waitForIdle()
-		val previousChat =
-			requireNotNull(device.wait(Until.findObject(By.descStartsWith("Open chat: ")), SCREEN_TIMEOUT_MS)) {
-				"No previous chats appeared under Chat"
+		assertTrue(
+			"No previous chats appeared under Chat",
+			device.wait(Until.hasObject(By.descStartsWith("Open chat: ")), SCREEN_TIMEOUT_MS),
+		)
+		repeat(4) {
+			val previousChat = device.findObjects(By.descStartsWith("Open chat: ")).firstOrNull { clickableTarget(it) != null }
+			if (previousChat != null) {
+				try {
+					clickAction(device, previousChat)
+					assertTrue("Previous chat did not open", device.wait(Until.hasObject(By.desc("Chat screen")), SCREEN_TIMEOUT_MS))
+					assertTrue("Previous chat input did not load", device.wait(Until.hasObject(By.text("Message Clara…")), SCREEN_TIMEOUT_MS))
+					return
+				} catch (_: StaleObjectException) {
+					device.waitForIdle()
+				}
 			}
-		clickAction(device, previousChat)
-		assertTrue("Previous chat did not open", device.wait(Until.hasObject(By.desc("Chat screen")), SCREEN_TIMEOUT_MS))
-		assertTrue("Previous chat input did not load", device.wait(Until.hasObject(By.text("Message Clara…")), SCREEN_TIMEOUT_MS))
+		}
+		throw AssertionError("No inactive previous chat could be opened")
 	}
 
 	private fun openAndRequire(
@@ -207,11 +220,15 @@ class SignedReleaseClaraTest {
 		device: UiDevice,
 		item: UiObject2,
 	) {
-		var target = item
-		while (!target.isClickable && target.parent != null) target = target.parent
-		assertTrue("No clickable action contains ${item.text}", target.isClickable)
+		val target = requireNotNull(clickableTarget(item)) { "No clickable action contains ${item.text}" }
 		val center = target.visibleCenter
 		device.executeShellCommand("input tap ${center.x} ${center.y}")
+	}
+
+	private fun clickableTarget(item: UiObject2): UiObject2? {
+		var target = item
+		while (!target.isClickable) target = target.parent ?: return null
+		return target
 	}
 
 	private companion object {
