@@ -544,32 +544,48 @@ class MirrorDb(
 	 */
 	fun phoneContactId(
 		providerReference: String,
+		providerIdentity: String = providerReference,
 		now: Long = System.currentTimeMillis(),
 	): String {
-		require(providerReference.isNotBlank() && now > 0)
-		val digest = providerReference.sha256()
+		require(providerReference.isNotBlank() && providerIdentity.isNotBlank() && now > 0)
+		val digest = providerIdentity.sha256()
 		val database = writableDatabase
-		val existing =
-			database.query(
-				"phone_contact_provider_map",
-				arrayOf("contact_id"),
-				"provider_key_hash = ?",
-				arrayOf(digest),
-				null,
-				null,
-				null,
-			).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-		if (existing != null) return existing
-		val contactId = UUID.randomUUID().toString()
-		val values =
-			ContentValues().apply {
-				put("contact_id", contactId)
-				put("provider_key_hash", digest)
-				put("provider_reference", encodePhoneContactProviderReference(contactId, providerReference))
-				put("updated_at", now)
+		database.beginTransaction()
+		try {
+			val existing =
+				database.query(
+					"phone_contact_provider_map",
+					arrayOf("contact_id"),
+					"provider_key_hash = ?",
+					arrayOf(digest),
+					null,
+					null,
+					null,
+				).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+			if (existing != null) {
+				val values =
+					ContentValues().apply {
+						put("provider_reference", encodePhoneContactProviderReference(existing, providerReference))
+						put("updated_at", now)
+					}
+				database.update("phone_contact_provider_map", values, "contact_id = ?", arrayOf(existing))
+				database.setTransactionSuccessful()
+				return existing
 			}
-		database.insertOrThrow("phone_contact_provider_map", null, values)
-		return contactId
+			val contactId = UUID.randomUUID().toString()
+			val values =
+				ContentValues().apply {
+					put("contact_id", contactId)
+					put("provider_key_hash", digest)
+					put("provider_reference", encodePhoneContactProviderReference(contactId, providerReference))
+					put("updated_at", now)
+				}
+			database.insertOrThrow("phone_contact_provider_map", null, values)
+			database.setTransactionSuccessful()
+			return contactId
+		} finally {
+			database.endTransaction()
+		}
 	}
 
 	fun phoneContactProviderReference(contactId: String): String? =

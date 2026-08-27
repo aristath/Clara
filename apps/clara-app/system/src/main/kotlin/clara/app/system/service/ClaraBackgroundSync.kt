@@ -15,6 +15,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
+import clara.app.system.contacts.PhoneContactAccess
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.PhoneNotificationCommands
@@ -129,6 +130,7 @@ object ClaraBackgroundSync {
 		val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 		return try {
 			PhoneCalendarAccess(context).reconcile(db)
+			PhoneContactAccess(context).reconcile(db)
 			val initialCalendarScan = calendarEvents.scanSelectedCalendars()
 			tryTorRoute(
 				endpoint = pairing.endpoint,
@@ -147,7 +149,10 @@ object ClaraBackgroundSync {
 						val engine = SyncEngine(scope, db).apply {
 							onWriteAcked = { op, idemKey, _ ->
 								if (op.startsWith("phone.notification.")) PhoneNotificationSettings(context).markSynced()
-								if (op.startsWith("phone.calendar.")) PhoneCalendarAccess(context).markSynced()
+							if (op.startsWith("phone.calendar.")) PhoneCalendarAccess(context).markSynced()
+							if (op == "phone.contact.scan.finish" || op == "phone.contact.configure" || op == "phone.contact.purge") {
+								PhoneContactAccess(context).markSynced()
+							}
 								if (op == "phone.calendar.configure") {
 									PhoneCalendarAccess(context).markConfigurationAcknowledged(idemKey, db)
 								}
