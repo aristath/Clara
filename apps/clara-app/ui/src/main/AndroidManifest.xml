@@ -7,6 +7,9 @@
 	<uses-feature android:name="android.hardware.camera.any" android:required="false" />
 	<queries>
 		<intent>
+			<action android:name="android.intent.action.TTS_SERVICE" />
+		</intent>
+		<intent>
 			<action android:name="android.intent.action.VIEW" />
 			<category android:name="android.intent.category.DEFAULT" />
 			<data android:mimeType="*/*" />

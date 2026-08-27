@@ -36,10 +36,28 @@ system's Ask Clara action where an application exposes text-processing actions.
 
 ## Assistant session
 
-The assistant overlay supports typed prompts and Android's on-device speech
-recognizer. It never adds a network speech provider. Missing microphone access,
-missing on-device recognition, no speech, a busy recognizer, and other failures
-are stated in the session while text entry remains available.
+The assistant overlay supports both typed prompts and an explicit, turn-based
+voice conversation. Starting voice mode prepares Android's offline text-to-speech
+engine, starts Android's on-device recognizer, displays partial transcription,
+and submits the final transcript as an ordinary chat turn. Clara's completed
+prose response is spoken and the next discrete listening turn begins only after
+speech finishes. Tool calls, tool results, thinking, and code are never read
+aloud. A typed turn sent while voice mode is active follows the same spoken-reply
+cycle.
+
+The microphone is not ambient or always open: recognition ends before Clara
+reasons or speaks. The visible status row distinguishes preparing, listening,
+waiting, speaking, and failure. The microphone action finishes the current
+utterance while listening or interrupts Clara's speech and begins a new turn;
+the separate close action ends voice mode. Hiding or destroying the assistant
+releases both speech engines.
+
+Clara requests only Android's on-device recognizer and selects a text-to-speech
+voice whose engine declares that it does not require a network connection. It
+never adds a network speech provider or silently falls back to one. Missing
+microphone access, missing language models, missing offline voices, no speech,
+a busy recognizer, and engine failures remain visible and retryable while text
+entry stays available.
 
 Prompts use the ordinary durable chat model and Clara Pipe. The surface shows
 the current Tor state, message delivery, streamed responses, Markdown,
@@ -77,17 +95,20 @@ deliver visible screen text through `AssistStructure`, invoke the global
 `VOICE_ASSIST` contract, and verify that a `FLAG_SECURE` fixture does not expose
 its contents. The previous assistant role is restored after the test.
 
-Additional instrumented tests cover the session UI, draft and conversation
-recovery, full-app handoff, manifest eligibility, protected services, launcher
-shortcuts, actions widget, Quick Settings tile, share targets, and selected-text
-processing.
+Additional instrumented tests cover the session UI, every voice-state action,
+the emulator's real on-device recognizer and offline speech engine, draft and
+conversation recovery, full-app handoff, manifest eligibility, protected
+services, launcher shortcuts, actions widget, Quick Settings tile, share
+targets, and selected-text processing. JVM tests cover the voice turn state
+machine, cancellation and stale callbacks, spoken-prose filtering, chunking,
+and actionable failure text.
 
 Run the focused device gate with:
 
 ```sh
 cd apps/clara-app
 ./gradlew :ui:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=clara.app.ui.assistant.AssistantRoleInstrumentedTest,clara.app.ui.assistant.AssistantSessionScreenInstrumentedTest,clara.app.ui.assistant.AssistantSessionDraftStoreInstrumentedTest,clara.app.ui.invocation.SystemEntryPointsInstrumentedTest
+  -Pandroid.testInstrumentationRunnerArguments.class=clara.app.ui.assistant.AssistantRoleInstrumentedTest,clara.app.ui.assistant.AssistantSessionScreenInstrumentedTest,clara.app.ui.assistant.AssistantSessionDraftStoreInstrumentedTest,clara.app.ui.assistant.AssistantSpeechPlatformInstrumentedTest,clara.app.ui.invocation.SystemEntryPointsInstrumentedTest
 ```
 
 The signed release gate then proves that an optimized, non-debuggable APK can
