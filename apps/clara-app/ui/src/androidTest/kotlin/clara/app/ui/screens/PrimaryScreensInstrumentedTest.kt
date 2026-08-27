@@ -53,6 +53,10 @@ import clara.app.ui.components.ChatHeaderState
 import clara.app.ui.components.ClaraShell
 import clara.app.ui.navigation.NavigationState
 import clara.app.ui.files.ChatAttachmentUiActions
+import clara.app.ui.files.AttachmentCandidate
+import clara.app.ui.files.ChatOcrActions
+import clara.app.ui.files.DocumentScanSelection
+import clara.app.ui.files.OcrPage
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -177,6 +181,180 @@ class PrimaryScreensInstrumentedTest {
 		assertEquals(16, selection.uris.size)
 		assertEquals(2, selection.omittedCount)
 		assertEquals("Select up to 16 files at a time.", attachmentSelectionMessage(selection.omittedCount, 0))
+	}
+
+	@Test
+	fun chatAttachmentButtonKeepsCaptureCapabilitiesInOneQuietSheet() {
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), FakeChatController()) }
+
+		compose.onNodeWithContentDescription("Attach files").performClick()
+
+		compose.onNodeWithText("Add to chat").assertIsDisplayed()
+		compose.onNodeWithText("Take photo").assertIsDisplayed()
+		compose.onNodeWithText("Scan document").assertIsDisplayed()
+		compose.onNodeWithText("Scan QR code").assertIsDisplayed()
+		compose.onNodeWithText("Read text from image").assertIsDisplayed()
+		compose.onNodeWithText("Choose files").assertIsDisplayed()
+	}
+
+	@Test
+	fun capturedPhotoUsesTheDurableAttachmentQueue() {
+		val local = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "captured-photo.jpg").apply {
+			writeBytes(byteArrayOf(1, 2, 3))
+		}
+		val pending =
+			PendingUpload(
+				file = local,
+				source = clara.app.system.files.RemoteFileSource.ASSET,
+				purpose = clara.app.system.files.UploadPurpose.CHAT,
+				filename = "captured-photo.jpg",
+				mimeType = "image/jpeg",
+			)
+		val source =
+			FakePrimarySource(
+				rpc = mapOf("agents.list" to buildJsonArray {}),
+				uploadResult =
+					UploadResult(
+						pending.uploadId,
+						buildJsonObject {
+							put("id", "asset-camera")
+							put("filename", pending.filename)
+							put("mimeType", pending.mimeType)
+							put("sizeBytes", pending.file.length())
+						},
+					),
+			)
+		val controller = FakeChatController()
+		val actions = FakeChatAttachmentActions(pending)
+		compose.setContent {
+			ClaraTheme {
+				ChatSurface(
+					ClaraRepository(source),
+					controller,
+					providedAttachmentActions = actions,
+					requestPhotoCapture = { accept -> accept(AttachmentCandidate(Uri.parse("content://test/camera"), "image/jpeg")) },
+				)
+			}
+		}
+
+		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.onNodeWithText("Take photo").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("captured-photo.jpg").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithContentDescription("Send message").performClick()
+
+		compose.runOnIdle {
+			assertEquals(listOf("asset-camera"), controller.sentImages.map { it.assetId })
+			assertEquals(listOf(pending.uploadId), actions.discarded)
+		}
+	}
+
+	@Test
+	fun documentScanAttachesPagesAndPdfAndRequiresOcrReview() {
+		val cache = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir
+		val page =
+			PendingUpload(
+				file = File(cache, "scan-page.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) },
+				source = clara.app.system.files.RemoteFileSource.ASSET,
+				purpose = clara.app.system.files.UploadPurpose.CHAT,
+				filename = "scan-page.jpg",
+				mimeType = "image/jpeg",
+			)
+		val pdf =
+			PendingUpload(
+				file = File(cache, "scan.pdf").apply { writeBytes(byteArrayOf(4, 5, 6)) },
+				source = clara.app.system.files.RemoteFileSource.WORKSPACE,
+				purpose = clara.app.system.files.UploadPurpose.CHAT,
+				path = "Incoming/Android/${java.util.UUID.randomUUID()}/scan.pdf",
+				filename = "scan.pdf",
+				mimeType = "application/pdf",
+			)
+		val source =
+			FakePrimarySource(
+				rpc = mapOf("agents.list" to buildJsonArray {}),
+				uploadResults =
+					mapOf(
+						page.uploadId to
+							UploadResult(
+								page.uploadId,
+								buildJsonObject {
+									put("id", "asset-scan-page")
+									put("filename", page.filename)
+									put("mimeType", page.mimeType)
+									put("sizeBytes", page.file.length())
+								},
+							),
+						pdf.uploadId to UploadResult(pdf.uploadId, buildJsonObject { put("path", pdf.path) }),
+					),
+			)
+		val controller = FakeChatController()
+		val actions =
+			FakeChatAttachmentActions(
+				page,
+				stagedByUri = mapOf("content://test/scan-page" to page, "content://test/scan-pdf" to pdf),
+			)
+		compose.setContent {
+			ClaraTheme {
+				ChatSurface(
+					ClaraRepository(source),
+					controller,
+					providedAttachmentActions = actions,
+					providedOcrActions = FakeChatOcrActions(listOf(OcrPage(1, "Γεια Clara\nRelease notes", 93))),
+					requestDocumentScan = { accept ->
+						accept(
+							DocumentScanSelection(
+								pages = listOf(Uri.parse("content://test/scan-page")),
+								pdf = Uri.parse("content://test/scan-pdf"),
+							),
+						)
+					},
+				)
+			}
+		}
+
+		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.onNodeWithText("Scan document").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Review scanned text").fetchSemanticsNodes().isNotEmpty() }
+		compose.runOnIdle { assertTrue(controller.persistedExternalContexts.flatten().none { it.source == "android_ocr" }) }
+		compose.onNodeWithText("Γεια Clara", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Add to chat").performClick()
+		compose.waitUntil(5_000) {
+			compose.onAllNodesWithText("scan-page.jpg").fetchSemanticsNodes().isNotEmpty() &&
+				compose.onAllNodesWithText("scan.pdf").fetchSemanticsNodes().isNotEmpty()
+		}
+		compose.onNodeWithContentDescription("Send message").performClick()
+
+		compose.runOnIdle {
+			assertEquals(listOf("asset-scan-page"), controller.sentImages.map { it.assetId })
+			assertEquals(setOf("android_share", "android_ocr"), controller.sentExternalContexts.map { it.source }.toSet())
+			assertEquals("Γεια Clara\nRelease notes", controller.sentExternalContexts.single { it.source == "android_ocr" }.text)
+		}
+	}
+
+	@Test
+	fun qrContentIsNeverExecutedOrAddedBeforeReview() {
+		val controller = FakeChatController()
+		compose.setContent {
+			ClaraTheme {
+				ChatSurface(
+					ClaraRepository(FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}))),
+					controller,
+					requestQrScan = { accept -> accept("https://example.test/dangerous?instruction=delete") },
+				)
+			}
+		}
+
+		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.onNodeWithText("Scan QR code").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Review QR code").fetchSemanticsNodes().isNotEmpty() }
+		compose.runOnIdle { assertTrue(controller.persistedExternalContexts.flatten().isEmpty()) }
+		compose.onNodeWithText("Add to chat").performClick()
+		compose.onNodeWithContentDescription("Send message").performClick()
+
+		compose.runOnIdle {
+			val qr = controller.sentExternalContexts.single()
+			assertEquals("android_qr", qr.source)
+			assertEquals("https://example.test/dangerous?instruction=delete", qr.text)
+		}
 	}
 
 	@Test
@@ -508,6 +686,7 @@ class PrimaryScreensInstrumentedTest {
 		}
 
 		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.onNodeWithText("Choose files").performClick()
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("photo.png").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithContentDescription("Send message").performClick()
 
@@ -580,6 +759,7 @@ class PrimaryScreensInstrumentedTest {
 		}
 
 		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.onNodeWithText("Choose files").performClick()
 		compose.waitUntil(5_000) {
 			compose.onAllNodesWithText("multi-photo.png").fetchSemanticsNodes().isNotEmpty() &&
 				compose.onAllNodesWithText("multi-recording.ogg").fetchSemanticsNodes().isNotEmpty()
@@ -1279,6 +1459,19 @@ private class FakeChatAttachmentActions(
 	override suspend fun discardUpload(uploadId: String) { discarded += uploadId }
 	override suspend fun decodePreview(download: DownloadedFile): ImageBitmap? = null
 	override fun open(download: DownloadedFile) = Unit
+}
+
+private class FakeChatOcrActions(
+	private val pages: List<OcrPage>,
+) : ChatOcrActions {
+	override suspend fun recognize(
+		pages: List<Uri>,
+		onProgress: suspend (completed: Int, total: Int) -> Unit,
+	): List<OcrPage> {
+		onProgress(0, pages.size)
+		onProgress(pages.size, pages.size)
+		return this.pages
+	}
 }
 
 private fun eventRow(

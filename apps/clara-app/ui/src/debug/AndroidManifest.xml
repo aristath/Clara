@@ -4,5 +4,11 @@
 		<activity
 			android:name="clara.app.ui.contacts.ContactPickerFixtureActivity"
 			android:exported="false" />
+		<activity
+			android:name="clara.app.ui.files.PhotoCaptureFixtureActivity"
+			android:exported="false" />
+		<activity
+			android:name="clara.app.ui.files.DocumentScannerFixtureActivity"
+			android:exported="false" />
 	</application>
 </manifest>
