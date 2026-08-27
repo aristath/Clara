@@ -55,5 +55,29 @@
 				<action android:name="android.intent.action.DATE_CHANGED" />
 			</intent-filter>
 		</receiver>
+		<receiver
+			android:name="clara.app.system.context.PhoneActivityTransitionReceiver"
+			android:exported="false" />
+		<receiver
+			android:name="clara.app.system.context.PhoneGeofenceReceiver"
+			android:exported="false" />
+		<receiver
+			android:name="clara.app.system.context.PhoneContextRestoreReceiver"
+			android:exported="false">
+			<intent-filter>
+				<action android:name="android.intent.action.BOOT_COMPLETED" />
+				<action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+			</intent-filter>
+		</receiver>
+		<receiver
+			android:name="clara.app.system.context.PhoneDeviceStateReceiver"
+			android:exported="false">
+			<intent-filter>
+				<action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+				<action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+				<action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+				<action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+			</intent-filter>
+		</receiver>
 	</application>
 </manifest>

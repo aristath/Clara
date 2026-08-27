@@ -61,4 +61,42 @@ class PhoneDeviceCommandsTest {
 
 		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())
 	}
+
+	@Test
+	fun `parses bounded preauthorized location and confirmed navigation commands`() {
+		val commands =
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"41a43152-d07a-4e1b-b30f-4e378535a12e","kind":"location_current","precision":"precise","confirmation_policy":"preauthorized","created_at":10,"expires_at":100}""",
+					"""{"id":"38a6bfa7-bd6c-4d44-9e96-94151e9b2e72","kind":"navigation_prepare","latitude":37.9838,"longitude":23.7275,"label":"Athens centre","mode":"navigate","confirmation_policy":"always","created_at":20,"expires_at":200}""",
+				),
+			)
+
+		assertEquals(listOf("location_current", "navigation_prepare"), commands.map(PhoneDeviceCommand::kind))
+		assertEquals(clara.app.system.context.PhoneLocationPrecision.PRECISE, commands.first().locationPrecision)
+		assertEquals("preauthorized", commands.first().confirmationPolicy)
+		assertEquals(37.9838, commands.last().navigationLatitude)
+		assertEquals(23.7275, commands.last().navigationLongitude)
+		assertEquals("Athens centre", commands.last().navigationLabel)
+		assertEquals("navigate", commands.last().navigationMode)
+	}
+
+	@Test
+	fun `rejects location escalation and unsafe or incomplete navigation payloads`() {
+		val rows =
+			listOf(
+				"""{"id":"00000000-0000-4000-8000-000000000001","kind":"location_current","precision":"precise","confirmation_policy":"always","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000002","kind":"location_current","precision":"street","confirmation_policy":"preauthorized","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000003","kind":"navigation_prepare","query":"https://evil.test","mode":"navigate","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000004","kind":"navigation_prepare","query":"geo:37.9,23.7","mode":"show","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000005","kind":"navigation_prepare","query":"Athens\nintent://evil","mode":"show","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000006","kind":"navigation_prepare","latitude":91,"longitude":23.7,"mode":"show","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000007","kind":"navigation_prepare","latitude":37.9,"mode":"show","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000008","kind":"navigation_prepare","query":"Athens","mode":"launch","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000009","kind":"navigation_prepare","mode":"show","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000010","kind":"navigation_prepare","query":"${"x".repeat(501)}","mode":"show","expires_at":100}""",
+			)
+
+		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())
+	}
 }

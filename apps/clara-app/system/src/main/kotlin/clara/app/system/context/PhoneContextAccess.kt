@@ -74,6 +74,7 @@ enum class PhoneContextChangeResult {
 class PhoneContextAccess(
 	context: Context,
 	private val permissionState: (() -> PhoneContextPermissions)? = null,
+	private val workReconciler: (Context) -> Unit = PhoneContextWork::reconcile,
 ) {
 	private val appContext = context.applicationContext
 	private val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -248,6 +249,7 @@ class PhoneContextAccess(
 		if (!save(next)) return PhoneContextChangeResult.INVALID
 		val queued = withDb(db) { it.enqueuePhoneContextConfiguration(configuration.toPayload(), idemKey) }
 		if (!queued) return PhoneContextChangeResult.INVALID
+		workReconciler(appContext)
 		nudge()
 		return PhoneContextChangeResult.QUEUED
 	}
@@ -342,6 +344,10 @@ class PhoneContextAccess(
 		private const val SALT_BYTES = 32
 
 		private fun newSalt(): ByteArray = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
+
+		fun clear(context: Context) {
+			context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
+		}
 	}
 }
 
@@ -410,7 +416,9 @@ private fun observationAllowed(
 				(observation.data["captureReason"]?.jsonPrimitive?.content != "background_sample" ||
 					configuration.locationMode == PhoneLocationMode.BACKGROUND)
 		}
-		PhoneContextKind.GEOFENCE -> configuration.locationMode == PhoneLocationMode.BACKGROUND
+		PhoneContextKind.GEOFENCE ->
+			configuration.locationMode == PhoneLocationMode.BACKGROUND &&
+				configuration.precision == PhoneLocationPrecision.PRECISE
 		PhoneContextKind.ACTIVITY -> configuration.activityEnabled
 		PhoneContextKind.DEVICE_STATE -> configuration.deviceStateEnabled
 	}

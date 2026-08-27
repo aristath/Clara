@@ -287,10 +287,13 @@ fun activityObservation(
 	id: String,
 	observedAt: Long,
 	activity: PhoneActivity,
-	confidence: Int,
+	confidence: Int?,
 	transition: PhoneActivityTransition,
 ): PhoneContextObservation {
-	require(confidence in 0..100)
+	require(confidence == null || confidence in 0..100)
+	require((transition == PhoneActivityTransition.SAMPLE) == (confidence != null)) {
+		"Only sampled activity readings carry provider confidence"
+	}
 	return PhoneContextObservation(
 		id = id,
 		kind = PhoneContextKind.ACTIVITY,
@@ -300,7 +303,7 @@ fun activityObservation(
 		data =
 			buildJsonObject {
 				put("activity", activity.wireName)
-				put("confidence", confidence)
+				confidence?.let { put("confidence", it) }
 				put("transition", transition.wireName)
 			},
 	)

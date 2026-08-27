@@ -16,7 +16,17 @@ import android.provider.ContactsContract
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import clara.app.system.R
+import clara.app.system.context.PhoneContextAccess
+import clara.app.system.context.PhoneLocationCollector
+import clara.app.system.context.PhoneLocationMode
+import clara.app.system.context.PhoneLocationPrecision
 import clara.app.system.notifications.NotificationActionReceiver
 import clara.app.system.notifications.stableLocalNotificationId
 import clara.app.system.service.ClaraBackgroundSync
@@ -62,6 +72,12 @@ data class PhoneDeviceCommand(
 	val phoneNumber: String?,
 	val contactId: String?,
 	val contactDraft: PhoneContactDraft?,
+	val locationPrecision: PhoneLocationPrecision?,
+	val navigationQuery: String?,
+	val navigationLatitude: Double?,
+	val navigationLongitude: Double?,
+	val navigationLabel: String?,
+	val navigationMode: String?,
 	val requestedBy: String,
 	val confirmationPolicy: String,
 	val createdAt: Long,
@@ -71,6 +87,7 @@ data class PhoneDeviceCommand(
 data class PhoneDeviceCommandResult(
 	val status: String,
 	val message: String? = null,
+	val observationId: String? = null,
 )
 
 object PhoneDeviceCommands {
@@ -101,7 +118,7 @@ object PhoneDeviceCommands {
 					deliveries.remove(id)
 					changed += 1
 				}
-				delivery.status == "processing" -> {
+				delivery.status == "processing" && delivery.updatedAt <= now - PROCESSING_LEASE_MS -> {
 					report(
 						context,
 						db,
@@ -111,7 +128,7 @@ object PhoneDeviceCommands {
 					cancel(context, id, delivery.notificationId)
 					changed += 1
 				}
-				delivery.status == "awaiting" && TAG_PREFIX + id !in activeTags -> {
+				delivery.status == "awaiting" && byId[id]?.kind != "location_current" && TAG_PREFIX + id !in activeTags -> {
 					db.removePhoneDeviceCommandDelivery(id)
 					deliveries.remove(id)
 					changed += 1
@@ -123,6 +140,12 @@ object PhoneDeviceCommands {
 			if (command.id in deliveries) continue
 			if (command.expiresAt <= now) {
 				report(context, db, command.id, PhoneDeviceCommandResult("expired"))
+				changed += 1
+				continue
+			}
+			if (command.kind == "location_current") {
+				db.markPhoneDeviceCommandAwaiting(command.id, 0, now)
+				PhoneLocationCommandWorker.enqueue(context, command.id)
 				changed += 1
 				continue
 			}
@@ -191,12 +214,20 @@ object PhoneDeviceCommands {
 						command.contactId?.let { contactId ->
 							db.phoneContactProviderReference(contactId)?.let(Uri::parse)
 						}
-					context.startActivity(destinationIntent(command, contactUri))
+					val destination = destinationIntent(command, contactUri)
+					context.startActivity(
+						if (command.kind == "navigation_prepare") {
+							Intent.createChooser(destination, "Choose maps app").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+						} else {
+							destination
+						},
+					)
 					PhoneDeviceCommandResult(
 						"executed",
 						when (command.kind) {
 							"message_compose" -> "Messaging app opened"
 							"call_prepare" -> "Dialer opened"
+							"navigation_prepare" -> "Mapping app opened"
 							else -> "Android Contacts editor opened; saving remains under user control"
 						},
 					)
@@ -211,7 +242,7 @@ object PhoneDeviceCommands {
 	): PhoneDeviceCommand? =
 		parsePhoneDeviceCommands(db.rows("deviceCommands").values).firstOrNull { it.id == commandId }
 
-	private fun report(
+	internal fun report(
 		context: Context,
 		db: MirrorDb,
 		commandId: String,
@@ -222,6 +253,7 @@ object PhoneDeviceCommands {
 				put("id", commandId)
 				put("status", result.status)
 				result.message?.let { put("message", it.take(1_000)) }
+				result.observationId?.let { put("observation_id", it) }
 			}
 		val idemKey = "device-command-result-$commandId"
 		val live = DataSyncService.INSTANCE
@@ -263,23 +295,27 @@ object PhoneDeviceCommands {
 				"call_prepare" -> "Prepare call"
 				"contact_create" -> "Create contact"
 				"contact_edit" -> "Edit contact"
+				"navigation_prepare" -> if (command.navigationMode == "navigate") "Navigate" else "Show on map"
 				else -> error("Unsupported phone device command")
 			}
 		val target =
 			when (command.kind) {
 				"message_compose" -> command.recipient ?: "New conversation"
 				"call_prepare" -> checkNotNull(command.phoneNumber)
+				"navigation_prepare" -> command.navigationLabel ?: command.navigationQuery ?: "Pinned location"
 				else -> command.contactDraft?.displayName ?: "Android contact"
 			}
 		val detail =
 			when (command.kind) {
 				"message_compose" -> command.body ?: target
 				"call_prepare" -> target
+				"navigation_prepare" -> navigationSummary(command)
 				else -> contactDraftSummary(checkNotNull(command.contactDraft))
 			}
 		val destination =
 			when {
 				command.kind.startsWith("contact_") -> "Android Contacts"
+				command.kind == "navigation_prepare" -> "Mapping app"
 				command.kind == "message_compose" -> "Messaging app"
 				else -> "System dialer"
 			}
@@ -373,6 +409,95 @@ class DeviceCommandActivity : Activity() {
 	}
 }
 
+class PhoneLocationCommandWorker(
+	appContext: Context,
+	params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+	override suspend fun doWork(): Result {
+		val commandId = inputData.getString(INPUT_COMMAND_ID)?.takeIf(UUID::matches) ?: return Result.failure()
+		MirrorDb(applicationContext).use { db ->
+			val command = parsePhoneDeviceCommands(db.rows("deviceCommands").values).firstOrNull { it.id == commandId }
+			if (command == null) {
+				db.removePhoneDeviceCommandDelivery(commandId)
+				return Result.success()
+			}
+			if (command.kind != "location_current" || command.confirmationPolicy != "preauthorized") {
+				PhoneDeviceCommands.report(applicationContext, db, commandId, PhoneDeviceCommandResult("failed", "The location request was invalid."))
+				return Result.success()
+			}
+			if (command.expiresAt <= System.currentTimeMillis()) {
+				PhoneDeviceCommands.report(applicationContext, db, commandId, PhoneDeviceCommandResult("expired"))
+				return Result.success()
+			}
+			val access = PhoneContextAccess(applicationContext)
+			val authority = access.state().effective
+			val requested = checkNotNull(command.locationPrecision)
+			val blockedMessage =
+				when {
+					authority.locationMode == PhoneLocationMode.OFF -> "Location access is off on this phone."
+					requested == PhoneLocationPrecision.PRECISE && authority.precision != PhoneLocationPrecision.PRECISE ->
+						"Precise location is not allowed on this phone."
+					else -> null
+				}
+			if (blockedMessage != null) {
+				PhoneDeviceCommands.report(applicationContext, db, commandId, PhoneDeviceCommandResult("failed", blockedMessage))
+				return Result.success()
+			}
+			val existing = db.phoneContextObservation(commandId)
+			if (existing != null) {
+				PhoneDeviceCommands.report(
+					applicationContext,
+					db,
+					commandId,
+					PhoneDeviceCommandResult("executed", "Current location shared with Clara.", existing.id),
+				)
+				return Result.success()
+			}
+			val observation =
+				PhoneLocationCollector(applicationContext, access).collectCurrent(
+					"current_request",
+					requested,
+					observationId = commandId,
+				)
+			if (observation == null) {
+				PhoneDeviceCommands.report(
+					applicationContext,
+					db,
+					commandId,
+					PhoneDeviceCommandResult("failed", access.state().error ?: "Android could not determine the current location."),
+				)
+			} else {
+				PhoneDeviceCommands.report(
+					applicationContext,
+					db,
+					commandId,
+					PhoneDeviceCommandResult("executed", "Current location shared with Clara.", observation.id),
+				)
+			}
+		}
+		return Result.success()
+	}
+
+	companion object {
+		private const val INPUT_COMMAND_ID = "command_id"
+
+		fun enqueue(
+			context: Context,
+			commandId: String,
+		) {
+			val request =
+				OneTimeWorkRequestBuilder<PhoneLocationCommandWorker>()
+					.setInputData(workDataOf(INPUT_COMMAND_ID to commandId))
+					.build()
+			WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+				"phone-location-command-$commandId",
+				ExistingWorkPolicy.KEEP,
+				request,
+			)
+		}
+	}
+}
+
 fun destinationIntent(
 	command: PhoneDeviceCommand,
 	contactUri: Uri? = null,
@@ -399,8 +524,41 @@ fun destinationIntent(
 			}
 			contactEditorIntent(Intent.ACTION_EDIT, target, checkNotNull(command.contactDraft))
 		}
+		"navigation_prepare" ->
+			Intent(Intent.ACTION_VIEW, navigationUri(command)).apply {
+				addCategory(Intent.CATEGORY_BROWSABLE)
+				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+			}
 		else -> error("Unsupported phone device command")
 	}
+
+internal fun navigationUri(command: PhoneDeviceCommand): Uri {
+	require(command.kind == "navigation_prepare")
+	val latitude = command.navigationLatitude
+	val longitude = command.navigationLongitude
+	val query = command.navigationQuery
+	val label = command.navigationLabel
+	val destination =
+		when {
+			latitude != null && longitude != null -> {
+				val coordinate = "$latitude,$longitude"
+				val q = label?.let { "$coordinate($it)" } ?: coordinate
+				"geo:$coordinate?q=${Uri.encode(q)}"
+			}
+			query != null -> "geo:0,0?q=${Uri.encode(query)}"
+			else -> error("Navigation destination is missing")
+		}
+	return Uri.parse(destination)
+}
+
+private fun navigationSummary(command: PhoneDeviceCommand): String =
+	buildList {
+		command.navigationQuery?.let(::add)
+		if (command.navigationLatitude != null && command.navigationLongitude != null) {
+			add("${command.navigationLatitude}, ${command.navigationLongitude}")
+		}
+		command.navigationLabel?.let(::add)
+	}.joinToString("\n").take(MAX_NOTIFICATION_DETAIL)
 
 private fun contactEditorIntent(
 	action: String,
@@ -489,7 +647,8 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val expiresAt = row["expires_at"]?.jsonPrimitive?.longOrNull ?: return@runCatching null
 			val requestedBy = row.requestedBy() ?: return@runCatching null
 			val confirmationPolicy = row.string("confirmation_policy") ?: "always"
-			if (confirmationPolicy != "always") return@runCatching null
+			if (confirmationPolicy != "always" && confirmationPolicy != "preauthorized") return@runCatching null
+			if (kind != "location_current" && confirmationPolicy != "always") return@runCatching null
 			val recipient = row.string("recipient")
 			val body = row.string("body", trim = false)?.trim()?.takeIf(String::isNotEmpty)
 			val phoneNumber = row.string("phone_number")
@@ -497,6 +656,21 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				if (kind == "contact_edit") row.string("contact_id")?.lowercase()?.takeIf(UUID::matches)
 				else null
 			val contactDraft = if (kind.startsWith("contact_")) row.contactDraft() else null
+			val locationPrecision =
+				if (kind == "location_current") {
+					when (row.string("precision")) {
+						"approximate" -> PhoneLocationPrecision.APPROXIMATE
+						"precise" -> PhoneLocationPrecision.PRECISE
+						else -> return@runCatching null
+					}
+				} else {
+					null
+				}
+			val navigationQuery = if (kind == "navigation_prepare") row.boundedString("query", MAX_NAVIGATION_QUERY) else null
+			val navigationLatitude = if (kind == "navigation_prepare") row.finite("latitude", -90.0, 90.0) else null
+			val navigationLongitude = if (kind == "navigation_prepare") row.finite("longitude", -180.0, 180.0) else null
+			val navigationLabel = if (kind == "navigation_prepare") row.boundedString("label", MAX_CONTACT_NAME) else null
+			val navigationMode = if (kind == "navigation_prepare") row.string("mode")?.takeIf { it == "show" || it == "navigate" } else null
 			when (kind) {
 				"message_compose" -> {
 					if (recipient == null && body == null) return@runCatching null
@@ -506,6 +680,15 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				"call_prepare" -> if (phoneNumber == null || !validPhone(phoneNumber)) return@runCatching null
 				"contact_create" -> if (contactDraft == null) return@runCatching null
 				"contact_edit" -> if (contactId == null || contactDraft == null) return@runCatching null
+				"location_current" -> if (confirmationPolicy != "preauthorized") return@runCatching null
+				"navigation_prepare" -> {
+					if (confirmationPolicy != "always" || navigationMode == null) return@runCatching null
+					if ((navigationLatitude == null) != (navigationLongitude == null)) return@runCatching null
+					if (navigationQuery == null && navigationLatitude == null) return@runCatching null
+					if (navigationQuery != null && URI_SCHEME.containsMatchIn(navigationQuery)) {
+						return@runCatching null
+					}
+				}
 			}
 			PhoneDeviceCommand(
 				id = id,
@@ -515,6 +698,12 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				phoneNumber = phoneNumber,
 				contactId = contactId,
 				contactDraft = contactDraft,
+				locationPrecision = locationPrecision,
+				navigationQuery = navigationQuery,
+				navigationLatitude = navigationLatitude,
+				navigationLongitude = navigationLongitude,
+				navigationLabel = navigationLabel,
+				navigationMode = navigationMode,
 				requestedBy = requestedBy,
 				confirmationPolicy = confirmationPolicy,
 				createdAt = row["created_at"]?.jsonPrimitive?.longOrNull ?: 0,
@@ -611,6 +800,17 @@ private fun JsonObject.string(
 	return content.takeIf(String::isNotEmpty)
 }
 
+private fun JsonObject.finite(
+	key: String,
+	min: Double,
+	max: Double,
+): Double? {
+	if (key !in this) return null
+	val value = (this[key] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: error("$key is invalid")
+	if (!value.isFinite() || value !in min..max) error("$key is invalid")
+	return value
+}
+
 private fun JsonObject.requestedBy(): String? =
 	if ("requested_by" !in this) {
 		"clara"
@@ -619,8 +819,9 @@ private fun JsonObject.requestedBy(): String? =
 	}
 
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
-private val KINDS = setOf("message_compose", "call_prepare", "contact_create", "contact_edit")
+private val KINDS = setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare")
 private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+private val URI_SCHEME = Regex("^[a-z][a-z0-9+.-]*:|://", RegexOption.IGNORE_CASE)
 private const val MAX_PHONE = 128
 private const val MAX_EMAIL = 320
 private const val MAX_CONTACT_NAME = 500
@@ -630,3 +831,5 @@ private const val MAX_CONTACT_NOTES = 4_000
 private const val MAX_NOTIFICATION_DETAIL = 2_000
 private const val MAX_BODY = 4_000
 private const val MAX_REQUESTED_BY = 200
+private const val MAX_NAVIGATION_QUERY = 500
+private const val PROCESSING_LEASE_MS = 5 * 60_000L

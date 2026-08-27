@@ -65,6 +65,23 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 	}
 
 	@Test
+	fun navigationIntentUsesAValidatedGenericGeoHandoff() {
+		val navigation = parsePhoneDeviceCommands(listOf(navigationRow(NAVIGATION_ID).toString())).single()
+		val intent = destinationIntent(navigation)
+
+		assertEquals(Intent.ACTION_VIEW, intent.action)
+		assertEquals("geo", intent.data?.scheme)
+		assertEquals("37.9838,23.7275", intent.data?.schemeSpecificPart?.substringBefore('?'))
+		assertEquals(
+			"37.9838,23.7275(Athens centre)",
+			Uri.decode(intent.data?.toString()?.substringAfter("?q=")),
+		)
+		assertTrue(Intent.CATEGORY_BROWSABLE in intent.categories.orEmpty())
+		assertEquals(null, intent.component)
+		assertEquals(null, intent.`package`)
+	}
+
+	@Test
 	fun contactIntentsUseAndroidsNativeReviewEditorWithOnlyValidatedDraftRows() {
 		val create = parsePhoneDeviceCommands(listOf(contactCreateRow(CONTACT_CREATE_ID).toString())).single()
 		val createIntent = destinationIntent(create)
@@ -178,8 +195,9 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 					"deviceCommands:$interruptedId" to callRow(interruptedId).toString(),
 				),
 			)
-			db.markPhoneDeviceCommandAwaiting(interruptedId, 99_001)
-			assertTrue(db.claimPhoneDeviceCommand(interruptedId))
+			val stale = System.currentTimeMillis() - 5 * 60_000 - 1
+			db.markPhoneDeviceCommandAwaiting(interruptedId, 99_001, stale)
+			assertTrue(db.claimPhoneDeviceCommand(interruptedId, stale))
 			PhoneDeviceCommands.reconcile(target, db)
 		}
 		waitForResult(expiredId, "expired")
@@ -271,6 +289,19 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			put("expires_at", System.currentTimeMillis() + 60_000)
 		}
 
+	private fun navigationRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "navigation_prepare")
+			put("latitude", 37.9838)
+			put("longitude", 23.7275)
+			put("label", "Athens centre")
+			put("mode", "navigate")
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
 	private fun waitForResult(
 		commandId: String,
 		status: String,
@@ -325,5 +356,6 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		const val CALL_ID = "41a43152-d07a-4e1b-b30f-4e378535a12e"
 		const val CONTACT_CREATE_ID = "82bd357a-4db0-4269-b30f-ab455cba32c1"
 		const val CONTACT_EDIT_ID = "0edb6db4-b2ba-4be5-85ec-e35167147210"
+		const val NAVIGATION_ID = "9fd2f986-0c4d-4fb5-82ea-40e4a6ae9674"
 	}
 }

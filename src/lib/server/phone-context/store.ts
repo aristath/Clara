@@ -305,9 +305,19 @@ function normalizeActivity(
 	if (!ACTIVITIES.has(value)) throw new Error("phone_context_activity_invalid")
 	const transition = requiredString(data.transition, 20, "phone_context_activity_transition_invalid")
 	if (!ACTIVITY_TRANSITIONS.has(transition)) throw new Error("phone_context_activity_transition_invalid")
+	const confidence =
+		transition === "sample"
+			? requiredSafeInt(data.confidence, "phone_context_activity_confidence_invalid")
+			: undefined
+	if (transition !== "sample" && data.confidence !== undefined) {
+		throw new Error("phone_context_activity_confidence_invalid")
+	}
+	if (confidence !== undefined && (confidence < 0 || confidence > 100)) {
+		throw new Error("phone_context_activity_confidence_invalid")
+	}
 	return {
 		activity: value,
-		confidence: requiredSafeInt(data.confidence, "phone_context_activity_confidence_invalid"),
+		...(confidence === undefined ? {} : { confidence }),
 		transition,
 	}
 }
@@ -414,8 +424,6 @@ function normalizeObservation(
 			throw new Error("phone_context_provenance_invalid")
 		}
 		normalizedData = normalizeActivity(data, preferences)
-		const confidence = normalizedData.confidence as number
-		if (confidence < 0 || confidence > 100) throw new Error("phone_context_activity_confidence_invalid")
 	} else {
 		if (provenance !== "android_system" || sensitivity !== "device_context") {
 			throw new Error("phone_context_provenance_invalid")

@@ -72,7 +72,7 @@ function activity(overrides: Record<string, unknown> = {}) {
 		source: "android",
 		provenance: "activity_recognition",
 		sensitivity: "device_context",
-		data: { activity: "walking", confidence: 91, transition: "enter" },
+		data: { activity: "walking", transition: "enter" },
 		...overrides,
 	}
 }
@@ -159,6 +159,36 @@ describe("phone location and device context", () => {
 				db,
 			),
 		).toThrow("phone_context_observation_conflict")
+	})
+
+	it("stores provider confidence only for sampled activity readings", () => {
+		configure()
+		const sampled = activity({
+			id: "55555555-5555-4555-8555-555555555555",
+			data: { activity: "walking", confidence: 91, transition: "sample" },
+		})
+		expect(upsertPhoneContextObservations({ observations: [sampled] }, PHONE_A, 3_000, db)).toMatchObject({
+			accepted: 1,
+		})
+		expect(listPhoneContextObservations({ kind: "activity", limit: 10 }, PHONE_A, db)[0]).toMatchObject({
+			data: { activity: "walking", confidence: 91, transition: "sample" },
+		})
+		expect(() =>
+			upsertPhoneContextObservations(
+				{ observations: [activity({ data: { activity: "walking", confidence: 100, transition: "enter" } })] },
+				PHONE_A,
+				3_000,
+				db,
+			),
+		).toThrow("phone_context_activity_confidence_invalid")
+		expect(() =>
+			upsertPhoneContextObservations(
+				{ observations: [activity({ data: { activity: "walking", transition: "sample" } })] },
+				PHONE_A,
+				3_000,
+				db,
+			),
+		).toThrow("phone_context_activity_confidence_invalid")
 	})
 
 	it("rejects observations outside consent and rejects malformed or overbroad payloads", () => {

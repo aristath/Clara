@@ -7,6 +7,9 @@ import clara.app.system.security.SensitivePayloadCodec
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.payloadObject
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -41,7 +44,7 @@ class PhoneContextAccessInstrumentedTest {
 
 	@Test
 	fun authorityIsEncryptedReducedOnRevocationAndRestoredWithoutDeletingHistory() {
-		val access = PhoneContextAccess(context) { grants }
+		val access = PhoneContextAccess(context, { grants }, {})
 		val desired =
 			PhoneContextConfiguration(
 				locationMode = PhoneLocationMode.BACKGROUND,
@@ -76,7 +79,7 @@ class PhoneContextAccessInstrumentedTest {
 		assertEquals(PhoneLocationPrecision.APPROXIMATE, reduced.effective.precision)
 		assertFalse(reduced.effective.activityEnabled)
 		assertFalse(reduced.effective.bluetoothEnabled)
-		assertEquals(1, reduced.retainedObservations)
+		MirrorDb(context).use { assertEquals(1, it.phoneContextObservations("location").size) }
 		assertEquals(4, reduced.pausedReasons.size)
 		MirrorDb(context).use { db ->
 			val configurations = db.pendingOutbox(now = Long.MAX_VALUE).filter { it.op == "phone.context.configure" }
@@ -88,9 +91,9 @@ class PhoneContextAccessInstrumentedTest {
 		}
 
 		assertEquals(PhoneContextChangeResult.QUEUED, access.disable())
-		assertEquals(1, access.state().retainedObservations)
+		MirrorDb(context).use { assertEquals(1, it.phoneContextObservations("location").size) }
 		assertEquals(PhoneContextChangeResult.QUEUED, access.deleteData("location"))
-		assertEquals(0, access.state().retainedObservations)
+		MirrorDb(context).use { assertTrue(it.phoneContextObservations("location").isEmpty()) }
 	}
 
 	@Test
@@ -103,6 +106,90 @@ class PhoneContextAccessInstrumentedTest {
 		assertEquals(first, repeated)
 		assertEquals(64, first.length)
 		assertFalse(first.contains(raw))
+	}
+
+	@Test
+	fun fusedLocationSeamHonorsApproximateAuthorityBeforeQueueing() = runBlocking {
+		val access = PhoneContextAccess(context, { grants }, {})
+		assertEquals(
+			PhoneContextChangeResult.QUEUED,
+			access.configure(
+				PhoneContextConfiguration(
+					locationMode = PhoneLocationMode.ON_DEMAND,
+					precision = PhoneLocationPrecision.APPROXIMATE,
+				),
+			),
+		)
+		var requested: PhoneLocationPrecision? = null
+		val collector =
+			PhoneLocationCollector(
+				context,
+				access,
+				CurrentLocationSource { precision ->
+					requested = precision
+					CollectedLocation(
+						PhoneLocationReading(37.98381, 23.727539, 4.0, "fake-fused", false, altitudeMeters = 100.0),
+						observedAt = 1_000,
+					)
+				},
+			)
+		val deterministicId = "01234567-89ab-4def-8abc-0123456789ab"
+		assertEquals(
+			deterministicId,
+			collector.collectCurrent(
+				"current_request",
+				PhoneLocationPrecision.PRECISE,
+				observationId = deterministicId,
+			)?.id,
+		)
+		assertEquals(PhoneLocationPrecision.APPROXIMATE, requested)
+		MirrorDb(context).use { db ->
+			val write = db.pendingOutbox(now = Long.MAX_VALUE).single { it.op == "phone.context.observe" }.payloadObject()
+			val data = write["observations"]!!.jsonArray.single().jsonObject["data"]!!.jsonObject
+			assertEquals("37.98", data["latitude"]?.jsonPrimitive?.content)
+			assertEquals("23.73", data["longitude"]?.jsonPrimitive?.content)
+			assertFalse("altitudeMeters" in data)
+		}
+	}
+
+	@Test
+	fun geofenceEventsRequireExplicitPreciseBackgroundAuthority() {
+		val access = PhoneContextAccess(context, { grants }, {})
+		assertEquals(
+			PhoneContextChangeResult.QUEUED,
+			access.configure(
+				PhoneContextConfiguration(
+					locationMode = PhoneLocationMode.BACKGROUND,
+					precision = PhoneLocationPrecision.APPROXIMATE,
+				),
+			),
+		)
+		val approximateEvent =
+			geofenceObservation(
+				"11234567-89ab-4def-8abc-0123456789ab",
+				1_000,
+				"21234567-89ab-4def-8abc-0123456789ab",
+				PhoneGeofenceTransition.ENTER,
+			)
+		assertFalse(access.queueObservation(approximateEvent))
+
+		assertEquals(
+			PhoneContextChangeResult.QUEUED,
+			access.configure(
+				PhoneContextConfiguration(
+					locationMode = PhoneLocationMode.BACKGROUND,
+					precision = PhoneLocationPrecision.PRECISE,
+				),
+			),
+		)
+		val preciseEvent =
+			geofenceObservation(
+				"31234567-89ab-4def-8abc-0123456789ab",
+				1_001,
+				"21234567-89ab-4def-8abc-0123456789ab",
+				PhoneGeofenceTransition.EXIT,
+			)
+		assertTrue(access.queueObservation(preciseEvent))
 	}
 
 	private companion object {

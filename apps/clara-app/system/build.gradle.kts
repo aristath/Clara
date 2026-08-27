@@ -32,6 +32,7 @@ dependencies {
 	implementation(project(":core"))
 	implementation(libs.androidx.core.ktx)
 	implementation(libs.androidx.work.runtime.ktx)
+	implementation(libs.play.services.location)
 	implementation(libs.kotlinx.coroutines.core)
 	implementation(libs.kotlinx.serialization.json)
 	implementation("org.dmfs:lib-recur:0.17.1")
