@@ -171,7 +171,7 @@ function normalizeBirthdays(value: unknown): Record<string, unknown>[] {
 	return array(value, "birthdays", 10).map((item) => {
 		const row = object(item, "contact_birthday_invalid")
 		const date = bounded(row.date, "birthday_date", 10, true)!
-		if (!/^(?:\d{4}|--)-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(date)) {
+		if (!/^(?:\d{4}-|--)(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(date)) {
 			throw new Error("contact_birthday_date_invalid")
 		}
 		const label = bounded(row.label, "birthday_label", 200)
