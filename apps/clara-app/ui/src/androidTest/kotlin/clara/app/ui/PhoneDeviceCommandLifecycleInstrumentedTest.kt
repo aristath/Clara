@@ -13,7 +13,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import clara.app.system.device.PhoneDeviceCommands
 import clara.app.system.device.destinationIntent
 import clara.app.system.device.parsePhoneDeviceCommands
+import clara.app.system.context.PhoneContextAccess
+import clara.app.system.context.PhoneContextChangeResult
+import clara.app.system.context.PhoneContextConfiguration
+import clara.app.system.context.PhoneContextPermissions
+import clara.app.system.context.PhoneLocationMode
+import clara.app.system.notifications.ClaraNotifications
+import clara.app.system.notifications.NotificationVisibility
 import clara.app.system.sync.MirrorDb
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -37,12 +45,14 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 	fun prepare() {
 		shell("pm grant ${target.packageName} android.permission.POST_NOTIFICATIONS")
 		instrumentation.uiAutomation.adoptShellPermissionIdentity(Manifest.permission.READ_CONTACTS)
+		ClaraNotifications.visibility = NotificationVisibility()
 		clearState()
 	}
 
 	@After
 	fun clean() {
 		clearState()
+		ClaraNotifications.visibility = NotificationVisibility()
 		instrumentation.uiAutomation.dropShellPermissionIdentity()
 	}
 
@@ -237,6 +247,54 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		assertTrue(MirrorDb(target).use { removedId !in it.phoneDeviceCommandDeliveries() })
 	}
 
+	@Test
+	fun onDemandLocationWaitsBehindAVisibleForegroundHandoff() {
+		val locationId = "2744daf1-35f1-418f-9647-15833465f563"
+		val access =
+			PhoneContextAccess(
+				target,
+				permissionState = { PhoneContextPermissions(true, false, false, false, false) },
+				workReconciler = {},
+			)
+		assertEquals(
+			PhoneContextChangeResult.QUEUED,
+			access.configure(PhoneContextConfiguration(locationMode = PhoneLocationMode.ON_DEMAND)),
+		)
+		MirrorDb(target).use { db ->
+			db.replaceRows("deviceCommands", mapOf("deviceCommands:$locationId" to locationRow(locationId).toString()))
+			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 1)
+		}
+
+		val manager = target.getSystemService(NotificationManager::class.java)
+		val request = manager.activeNotifications.single { it.tag == "clara:device-command:$locationId" }
+		assertEquals("Share current location", request.notification.extras.getString("android.title"))
+		assertTrue(request.notification.extras.getString("android.text")!!.contains("bounded approximate reading"))
+		assertNotNull(request.notification.contentIntent)
+		assertEquals(1, request.notification.actions.size)
+		assertTrue(request.notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
+		assertFalse(resultExists(locationId))
+		assertEquals(0, runBlocking { PhoneDeviceCommands.fulfillForegroundLocationRequests(target) })
+		assertTrue(manager.activeNotifications.any { it.tag == "clara:device-command:$locationId" })
+		manager.cancel("clara:device-command:$locationId", request.id)
+		MirrorDb(target).use { db -> PhoneDeviceCommands.reconcile(target, db) }
+		assertTrue(manager.activeNotifications.any { it.tag == "clara:device-command:$locationId" })
+	}
+
+	@Test
+	fun foregroundLocationConsumptionIsImpossibleWhileTheAppIsHidden() {
+		val locationId = "33e8b52e-221d-4e14-9c73-11e669eb3f0c"
+		MirrorDb(target).use { db ->
+			db.replaceRows("deviceCommands", mapOf("deviceCommands:$locationId" to locationRow(locationId).toString()))
+			db.markPhoneDeviceCommandAwaiting(locationId, 0)
+		}
+
+		assertEquals(0, runBlocking { PhoneDeviceCommands.fulfillForegroundLocationRequests(target) })
+		assertFalse(resultExists(locationId))
+		ClaraNotifications.visibility = NotificationVisibility(appVisible = true)
+		assertEquals(1, runBlocking { PhoneDeviceCommands.fulfillForegroundLocationRequests(target) })
+		assertTrue(resultExists(locationId, "failed"))
+	}
+
 	private fun messageRow(id: String) =
 		buildJsonObject {
 			put("id", id)
@@ -302,6 +360,16 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			put("expires_at", System.currentTimeMillis() + 60_000)
 		}
 
+	private fun locationRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "location_current")
+			put("precision", "approximate")
+			put("confirmation_policy", "preauthorized")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
 	private fun waitForResult(
 		commandId: String,
 		status: String,
@@ -338,10 +406,12 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 
 	private fun clearState() {
 		target.getSystemService(NotificationManager::class.java).cancelAll()
+		PhoneContextAccess.clear(target)
 		MirrorDb(target).use { db ->
 			db.writableDatabase.delete("mirror", "entity = ?", arrayOf("deviceCommands"))
 			db.writableDatabase.delete("phone_device_command_delivery", null, null)
 			db.writableDatabase.delete("outbox", "op = ?", arrayOf("phone.device.command.result"))
+			db.writableDatabase.delete("outbox", "op LIKE ?", arrayOf("phone.context.%"))
 		}
 	}
 

@@ -58,6 +58,7 @@ import androidx.lifecycle.lifecycleScope
 import clara.app.system.chat.ChatModel
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.ServiceClaraDataSource
+import clara.app.system.device.PhoneDeviceCommands
 import clara.app.system.pipe.ManualPairing
 import clara.app.system.pipe.ManualPairingValidation
 import clara.app.system.pipe.PairingInfo
@@ -111,6 +112,7 @@ class MainActivity : ComponentActivity() {
 	override fun onStart() {
 		super.onStart()
 		ClaraNotifications.visibility = ClaraNotifications.visibility.copy(appVisible = true)
+		lifecycleScope.launch { PhoneDeviceCommands.fulfillForegroundLocationRequests(this@MainActivity) }
 		cancelPendingBackgroundStop()
 		if (DataSyncService.hasPairing(this)) {
 			clara.app.system.sync.MirrorDb(this).use { ReminderScheduler.reconcile(this, it, force = true) }
@@ -229,8 +231,9 @@ class MainActivity : ComponentActivity() {
 					val appStillVisible =
 						ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 					if (!appStillVisible) {
-						ClaraNotifications.visibility = ClaraNotifications.visibility.copy(appVisible = false)
-						if (!DataSyncService.keepLiveInBackground(context)) {
+					ClaraNotifications.visibility = ClaraNotifications.visibility.copy(appVisible = false)
+					clara.app.system.sync.MirrorDb(context).use { PhoneDeviceCommands.reconcile(context, it) }
+					if (!DataSyncService.keepLiveInBackground(context)) {
 							DataSyncService.stopLive(context)
 							if (DataSyncService.hasPairing(context)) ClaraBackgroundSync.enqueueCatchUp(context)
 						}
@@ -555,6 +558,9 @@ private fun PairedClaraApp(
 	var chatHeaderAction by remember { mutableStateOf<ChatHeaderAction?>(null) }
 	var chatHeaderState by remember { mutableStateOf(ChatHeaderState()) }
 	var chatRevision by remember { mutableIntStateOf(0) }
+	LaunchedEffect(mirrorRevision) {
+		PhoneDeviceCommands.fulfillForegroundLocationRequests(context)
+	}
 	LaunchedEffect(requestedInvocation?.id) {
 		val invocation = requestedInvocation ?: return@LaunchedEffect
 		if (invocation.createNewChat) {
