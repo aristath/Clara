@@ -14,10 +14,12 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.CalendarContract
+import android.provider.ContactsContract
 import android.util.Log
 import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
+import clara.app.system.contacts.PhoneContactAccess
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PipeFileTransfer
 import clara.app.system.files.PendingUpload
@@ -144,6 +146,9 @@ class DataSyncService : Service() {
 	private val calendarMutex = Mutex()
 	private var calendarJob: Job? = null
 	private var calendarObserver: ContentObserver? = null
+	private val contactMutex = Mutex()
+	private var contactJob: Job? = null
+	private var contactObserver: ContentObserver? = null
 
 	override fun onBind(intent: Intent?): IBinder? = null
 
@@ -174,6 +179,8 @@ class DataSyncService : Service() {
 		INSTANCE = this
 		registerCalendarObservers()
 		scheduleCalendarReconciliation(delayMs = 0)
+		registerContactObservers()
+		scheduleContactReconciliation(delayMs = 0)
 	}
 
 	override fun onStartCommand(
@@ -197,6 +204,9 @@ class DataSyncService : Service() {
 		calendarJob?.cancel()
 		calendarObserver?.let { contentResolver.unregisterContentObserver(it) }
 		calendarObserver = null
+		contactJob?.cancel()
+		contactObserver?.let { contentResolver.unregisterContentObserver(it) }
+		contactObserver = null
 		activeConn?.close()
 		engine.stop()
 		scope.cancel()
@@ -229,6 +239,9 @@ class DataSyncService : Service() {
 			if (op.startsWith("phone.calendar.")) PhoneCalendarAccess(this).markSynced()
 			if (op == "phone.calendar.configure") {
 				PhoneCalendarAccess(this).markConfigurationAcknowledged(idemKey, db)
+			}
+			if (op == "phone.contact.scan.finish" || op == "phone.contact.configure" || op == "phone.contact.purge") {
+				PhoneContactAccess(this).markSynced()
 			}
 			if (idemKey.startsWith("chat-")) {
 				val sid = (ref?.get("sessionId") as? JsonPrimitive)?.content
@@ -296,6 +309,37 @@ class DataSyncService : Service() {
 						report.appliedWrites > 0 ||
 						report.failedWrites > 0
 					) {
+						engine.nudge()
+					}
+				}
+			}
+	}
+
+	private fun registerContactObservers() {
+		if (contactObserver != null) return
+		val observer =
+			object : ContentObserver(Handler(Looper.getMainLooper())) {
+				override fun onChange(
+					selfChange: Boolean,
+					uri: android.net.Uri?,
+				) {
+					scheduleContactReconciliation(CONTACT_OBSERVER_DEBOUNCE_MS)
+				}
+			}
+		contactObserver = observer
+		for (uri in listOf(ContactsContract.Contacts.CONTENT_URI, ContactsContract.Data.CONTENT_URI)) {
+			runCatching { contentResolver.registerContentObserver(uri, true, observer) }
+				.onFailure { Log.w(TAG, "Could not observe Android contact provider", it) }
+		}
+	}
+
+	private fun scheduleContactReconciliation(delayMs: Long) {
+		contactJob?.cancel()
+		contactJob =
+			scope.launch {
+				delay(delayMs)
+				contactMutex.withLock {
+					if (PhoneContactAccess(this@DataSyncService).reconcile(db) == clara.app.system.contacts.PhoneContactSyncResult.QUEUED) {
 						engine.nudge()
 					}
 				}
@@ -678,6 +722,7 @@ class DataSyncService : Service() {
 		private const val RETRY_MS = 5_000L
 		private const val HEARTBEAT_TICKS = 50
 		private const val CALENDAR_OBSERVER_DEBOUNCE_MS = 500L
+		private const val CONTACT_OBSERVER_DEBOUNCE_MS = 750L
 
 		@Volatile
 		var INSTANCE: DataSyncService? = null

@@ -278,10 +278,11 @@ class MirrorDbInstrumentedTest {
 	fun contactProviderIdentityIsStableEncryptedAndNeverPlacedInTheOutbox() {
 		val providerReference = "content://com.android.contacts/contacts/lookup/private-key/42"
 		MirrorDb(context).use { db ->
-			val first = db.phoneContactId(providerReference, now = 100)
-			val second = db.phoneContactId(providerReference, now = 200)
+			val first = db.phoneContactId(providerReference, providerIdentity = "private-key", now = 100)
+			val movedReference = "content://com.android.contacts/contacts/lookup/private-key/99"
+			val second = db.phoneContactId(movedReference, providerIdentity = "private-key", now = 200)
 			assertEquals(first, second)
-			assertEquals(providerReference, db.phoneContactProviderReference(first))
+			assertEquals(movedReference, db.phoneContactProviderReference(first))
 			val raw =
 				db.readableDatabase.rawQuery(
 					"SELECT provider_reference FROM phone_contact_provider_map WHERE contact_id = ?",
