@@ -3,6 +3,7 @@ package clara.app.ui.screens
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
@@ -73,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.system.notifications.ReminderScheduler
 import clara.app.ui.components.QuietTab
+import clara.app.ui.design.LocalCatppuccinColors
+import clara.app.ui.design.todoTagColors
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
 import clara.app.ui.model.int
@@ -612,10 +616,14 @@ private fun TodoRowItem(
 	modifier: Modifier = Modifier,
 ) {
 	val blocked = blockedBy.isNotEmpty()
+	val tagColors = todo.tags.firstOrNull()?.let { todoTagColors(it, LocalCatppuccinColors.current) }
+	val rowContent = tagColors?.content ?: MaterialTheme.colorScheme.onSurface
+	val rowSecondaryContent = tagColors?.content ?: MaterialTheme.colorScheme.onSurfaceVariant
 	Column(
 		modifier =
 			modifier
 				.fillMaxWidth()
+				.background(tagColors?.container ?: Color.Transparent)
 				.testTag("Todo item ${todo.id}")
 				.semantics {
 					if (blocked) stateDescription = "Blocked until ${blockedBy.joinToString()}"
@@ -640,18 +648,18 @@ private fun TodoRowItem(
 			)
 			Text(
 				todo.title,
-				modifier = Modifier.weight(1f).alpha(if (blocked) BLOCKED_ALPHA else 1f),
+				modifier = Modifier.weight(1f).alpha(if (blocked && tagColors == null) BLOCKED_ALPHA else 1f),
 				style = MaterialTheme.typography.bodyLarge,
 				fontWeight = FontWeight.Medium,
 				textDecoration = if (todo.done) TextDecoration.LineThrough else null,
-				color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+				color = if (isDragging && tagColors == null) MaterialTheme.colorScheme.primary else rowContent,
 			)
 			IconButton(onClick = onEdit) {
 				Icon(
 					Icons.Outlined.Edit,
 					contentDescription = "Edit ${todo.title}",
 					modifier = Modifier.size(20.dp),
-					tint = MaterialTheme.colorScheme.onSurfaceVariant,
+					tint = rowSecondaryContent,
 				)
 			}
 			IconButton(onClick = onDelete) {
@@ -659,14 +667,14 @@ private fun TodoRowItem(
 					Icons.Outlined.DeleteOutline,
 					contentDescription = "Delete ${todo.title}",
 					modifier = Modifier.size(20.dp),
-					tint = MaterialTheme.colorScheme.onSurfaceVariant,
+					tint = rowSecondaryContent,
 				)
 			}
 		}
 		HorizontalDivider(
 			modifier = Modifier.padding(start = 48.dp),
 			thickness = 0.5.dp,
-			color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+			color = if (tagColors == null) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f) else rowContent.copy(alpha = 0.18f),
 		)
 	}
 }
