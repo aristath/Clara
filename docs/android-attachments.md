@@ -1,9 +1,12 @@
 # Android attachments and sharing
 
 Clara accepts user-selected images, video, audio, and documents in chat without
-requesting broad access to the phone's media library. The composer opens
-Android's system document picker, which grants Clara access only to the files
-the user selects. Up to 16 distinct files can be selected in one picker action.
+requesting broad access to the phone's media library. The composer's single
+attachment button opens a compact source sheet; Choose files uses Android's
+system document picker, which grants Clara access only to the files the user
+selects. Up to 16 distinct files can be selected in one picker action. Photo,
+document, QR, and OCR behavior is defined in
+[Android capture](android-capture.md).
 
 Android's share sheet is a second entry point for the same workflow. Shared
 text, links, one file, or several files open a new Clara chat. `content://`

@@ -1,7 +1,15 @@
 package clara.app.ui.screens
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -60,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -97,13 +106,22 @@ import clara.app.ui.components.ChatMarkdown
 import clara.app.ui.components.ChatHeaderAction
 import clara.app.ui.components.ChatHeaderState
 import clara.app.ui.files.AndroidChatAttachmentUiActions
+import clara.app.ui.files.AndroidChatOcrActions
+import clara.app.ui.files.AttachmentCandidate
 import clara.app.ui.files.ChatAttachmentUiActions
+import clara.app.ui.files.ChatOcrActions
+import clara.app.ui.files.DocumentScanSelection
+import clara.app.ui.files.PhotoCaptureStore
+import clara.app.ui.files.TextContextReview
+import clara.app.ui.files.TextContextReviewStore
 import clara.app.ui.files.UploadQueueCard
+import clara.app.ui.files.reviewedOcrText
 import clara.app.ui.model.string
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.int
 import clara.app.ui.model.objectValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -114,7 +132,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import androidx.core.content.ContextCompat
+import com.google.mlkit.common.MlKitException
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import java.util.Locale
+import java.util.UUID
 
 private data class AgentChoice(
 	val id: String,
@@ -132,7 +156,12 @@ fun ChatSurface(
 	repository: ClaraRepository,
 	controller: ChatController,
 	providedAttachmentActions: ChatAttachmentUiActions? = null,
+	providedOcrActions: ChatOcrActions? = null,
 	requestAttachments: (((List<Uri>) -> Unit) -> Unit)? = null,
+	requestPhotoCapture: (((AttachmentCandidate?) -> Unit) -> Unit)? = null,
+	requestDocumentScan: (((DocumentScanSelection?) -> Unit) -> Unit)? = null,
+	requestQrScan: (((String?) -> Unit) -> Unit)? = null,
+	requestOcrImages: (((List<Uri>) -> Unit) -> Unit)? = null,
 	headerAction: ChatHeaderAction? = null,
 	onHeaderActionHandled: () -> Unit = {},
 	onHeaderStateChanged: (ChatHeaderState) -> Unit = {},
@@ -150,6 +179,10 @@ fun ChatSurface(
 	}
 	val defaultAttachmentActions = remember(context) { AndroidChatAttachmentUiActions(context) }
 	val attachmentActions = providedAttachmentActions ?: defaultAttachmentActions
+	val defaultOcrActions = remember(context) { AndroidChatOcrActions(context) }
+	val ocrActions = providedOcrActions ?: defaultOcrActions
+	val photoCaptureStore = remember(context) { PhotoCaptureStore(context) }
+	val textReviewStore = remember(context) { TextContextReviewStore(context) }
 	val scope = rememberCoroutineScope()
 	val messageListState = rememberLazyListState()
 	val composerFocus = remember { FocusRequester() }
@@ -181,6 +214,17 @@ fun ChatSurface(
 	var uploadError by remember { mutableStateOf<String?>(null) }
 	var sendFeedback by remember { mutableStateOf<String?>(null) }
 	var sendFailed by remember { mutableStateOf(false) }
+	var showAttachmentSources by rememberSaveable { mutableStateOf(false) }
+	var showQrScanner by rememberSaveable { mutableStateOf(false) }
+	var pendingCameraAction by rememberSaveable { mutableStateOf<String?>(null) }
+	var pendingPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
+	var captureError by rememberSaveable { mutableStateOf<String?>(null) }
+	var captureErrorOffersSettings by rememberSaveable { mutableStateOf(false) }
+	var textReviewId by rememberSaveable { mutableStateOf<String?>(null) }
+	var textReview by remember { mutableStateOf<TextContextReview?>(null) }
+	var reviewText by remember { mutableStateOf("") }
+	var ocrProgress by rememberSaveable { mutableStateOf<String?>(null) }
+	var ocrJob by remember { mutableStateOf<Job?>(null) }
 	var reactions by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
 	var followedSession by remember { mutableStateOf<String?>(null) }
 	var followLatest by remember { mutableStateOf(true) }
@@ -253,26 +297,297 @@ fun ChatSurface(
 		}
 	}
 
+	suspend fun prepareCandidates(candidates: List<AttachmentCandidate>): Pair<List<PendingUpload>, Int> {
+		val staged = mutableListOf<PendingUpload>()
+		var failures = 0
+		candidates.forEach { candidate ->
+			runCatching { attachmentActions.stageAttachment(candidate.uri, candidate.mimeType) }
+				.onSuccess(staged::add)
+				.onFailure { failures += 1 }
+		}
+		return staged to failures
+	}
+
+	fun enqueueStaged(staged: List<PendingUpload>) {
+		if (staged.isEmpty()) return
+		pendingUploads = (pendingUploads + staged).distinctBy { it.uploadId }
+		if (activeUpload == null) startUpload(staged.first())
+	}
+
 	fun stageSelectedAttachments(uris: List<Uri>) {
 		if (uris.isEmpty()) return
 		scope.launch {
 			val selection = attachmentSelection(uris)
-			val staged = mutableListOf<PendingUpload>()
-			var failures = 0
-			selection.uris.forEach { uri ->
-				runCatching { attachmentActions.stageAttachment(uri) }
-					.onSuccess(staged::add)
-					.onFailure { failures += 1 }
-			}
-			if (staged.isNotEmpty()) {
-				pendingUploads = (pendingUploads + staged).distinctBy { it.uploadId }
-				if (activeUpload == null) startUpload(staged.first())
-			}
+			val (staged, failures) = prepareCandidates(selection.uris.map(::AttachmentCandidate))
+			enqueueStaged(staged)
 			uploadError = attachmentSelectionMessage(selection.omittedCount, failures)
 		}
 	}
 
+	suspend fun showTextReview(review: TextContextReview) {
+		textReviewId?.let { textReviewStore.discard(it) }
+		val id = textReviewStore.save(review)
+		textReviewId = id
+		textReview = review
+		reviewText = review.text
+	}
+
+	fun beginOcr(
+		pages: List<Uri>,
+		label: String,
+	) {
+		if (pages.isEmpty()) return
+		ocrJob?.cancel()
+		ocrJob =
+			scope.launch {
+				ocrProgress = "Reading page 1 of ${pages.size}…"
+				try {
+					val recognized =
+						ocrActions.recognize(pages) { completed, total ->
+							withContext(Dispatchers.Main.immediate) {
+								ocrProgress =
+									if (completed >= total) "Finishing text review…"
+									else "Reading page ${completed + 1} of $total…"
+							}
+						}
+					val text = reviewedOcrText(recognized)
+					if (text.isBlank()) {
+						uploadError = "No readable English or Greek text was found. The images remain attached."
+					} else {
+						showTextReview(
+							TextContextReview(
+								title = "Review scanned text",
+								label = label,
+								source = "android_ocr",
+								text = text,
+								capturedAt = System.currentTimeMillis(),
+							),
+						)
+					}
+				} catch (_: CancellationException) {
+					uploadError = "Text reading stopped. The images remain attached."
+				} catch (error: Throwable) {
+					uploadError = "Couldn’t read the scanned text: ${error.message ?: "unknown error"}. The images remain attached."
+				} finally {
+					ocrProgress = null
+					ocrJob = null
+				}
+			}
+	}
+
+	fun acceptQr(raw: String?) {
+		val text = raw?.trim().orEmpty()
+		if (text.isEmpty()) return
+		showQrScanner = false
+		scope.launch {
+			showTextReview(
+				TextContextReview(
+					title = "Review QR code",
+					label = "QR code",
+					source = "android_qr",
+					text = text,
+					capturedAt = System.currentTimeMillis(),
+				),
+			)
+		}
+	}
+
 	val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), ::stageSelectedAttachments)
+	val ocrImagePicker =
+		rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+			if (uris.isEmpty()) return@rememberLauncherForActivityResult
+			scope.launch {
+				val selection = attachmentSelection(uris)
+				val (staged, failures) = prepareCandidates(selection.uris.map { AttachmentCandidate(it, "image/*") })
+				enqueueStaged(staged)
+				uploadError = attachmentSelectionMessage(selection.omittedCount, failures)
+				beginOcr(selection.uris, if (selection.uris.size == 1) "Image text" else "${selection.uris.size} image pages")
+			}
+		}
+
+	fun stageCapturedPhoto(candidate: AttachmentCandidate?) {
+		if (candidate == null) return
+		scope.launch {
+			val (staged, failures) = prepareCandidates(listOf(candidate))
+			enqueueStaged(staged)
+			if (failures > 0) uploadError = "Couldn’t prepare the captured photo."
+		}
+	}
+
+	val takePictureLauncher =
+		rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+			val capture = photoCaptureStore.restore(pendingPhotoPath)
+			if (saved && capture != null && java.io.File(capture.path).length() > 0L) {
+				scope.launch {
+					try {
+						val (staged, failures) = prepareCandidates(listOf(AttachmentCandidate(capture.uri, "image/jpeg")))
+						enqueueStaged(staged)
+						if (failures > 0) uploadError = "Couldn’t prepare the captured photo."
+					} finally {
+						photoCaptureStore.discard(capture.path)
+						pendingPhotoPath = null
+					}
+				}
+			} else {
+				photoCaptureStore.discard(pendingPhotoPath)
+				pendingPhotoPath = null
+				if (saved) {
+					captureError = "The camera did not return a usable photo."
+					captureErrorOffersSettings = false
+				}
+			}
+		}
+
+	fun launchPreparedPhoto() {
+		val capture = photoCaptureStore.restore(pendingPhotoPath)
+		if (capture == null) {
+			pendingPhotoPath = null
+			captureError = "The prepared camera file is no longer available."
+			captureErrorOffersSettings = false
+			return
+		}
+		runCatching { takePictureLauncher.launch(capture.uri) }
+			.onFailure { error ->
+				photoCaptureStore.discard(capture.path)
+				pendingPhotoPath = null
+				captureError = "No camera could take the photo: ${error.message ?: "camera unavailable"}"
+				captureErrorOffersSettings = false
+			}
+	}
+
+	val cameraPermissionLauncher =
+		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+			val action = pendingCameraAction
+			pendingCameraAction = null
+			if (granted) {
+				when (action) {
+					"photo" -> launchPreparedPhoto()
+					"qr" -> showQrScanner = true
+				}
+			} else {
+				if (action == "photo") {
+					photoCaptureStore.discard(pendingPhotoPath)
+					pendingPhotoPath = null
+				}
+				captureError = "Camera access is required for this action. You can allow it in Clara’s app settings."
+				captureErrorOffersSettings = true
+			}
+		}
+
+	fun withCameraPermission(action: String) {
+		if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+			when (action) {
+				"photo" -> launchPreparedPhoto()
+				"qr" -> showQrScanner = true
+			}
+		} else {
+			pendingCameraAction = action
+			cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+		}
+	}
+
+	fun requestPhoto() {
+		showAttachmentSources = false
+		if (requestPhotoCapture != null) {
+			requestPhotoCapture(::stageCapturedPhoto)
+			return
+		}
+		runCatching { photoCaptureStore.create() }
+			.onSuccess { capture ->
+				pendingPhotoPath = capture.path
+				withCameraPermission("photo")
+			}
+			.onFailure { error ->
+				captureError = error.message ?: "Could not prepare the camera"
+				captureErrorOffersSettings = false
+			}
+	}
+
+	fun requestQr() {
+		showAttachmentSources = false
+		if (requestQrScan != null) {
+			requestQrScan(::acceptQr)
+			return
+		}
+		withCameraPermission("qr")
+	}
+
+	fun processDocumentScan(selection: DocumentScanSelection?) {
+		if (selection == null) return
+		val pages = selection.pages.distinct()
+		val candidates =
+			pages.map { AttachmentCandidate(it, "image/jpeg") } +
+				listOfNotNull(selection.pdf?.let { AttachmentCandidate(it, "application/pdf") })
+		if (candidates.isEmpty()) {
+			captureError = "The scanner did not return any pages."
+			captureErrorOffersSettings = false
+			return
+		}
+		scope.launch {
+			val (staged, failures) = prepareCandidates(candidates)
+			enqueueStaged(staged)
+			if (failures > 0) {
+				uploadError = "Couldn’t prepare $failures scanned file${if (failures == 1) "" else "s"}. The other pages remain attached."
+			}
+			if (pages.isNotEmpty()) beginOcr(pages, if (pages.size == 1) "Scanned page" else "${pages.size} scanned pages")
+		}
+	}
+
+	val documentScannerOptions =
+		remember {
+			GmsDocumentScannerOptions.Builder()
+				.setGalleryImportAllowed(true)
+				.setPageLimit(MAX_SCANNED_DOCUMENT_PAGES)
+				.setResultFormats(
+					GmsDocumentScannerOptions.RESULT_FORMAT_JPEG,
+					GmsDocumentScannerOptions.RESULT_FORMAT_PDF,
+				)
+				.setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+				.build()
+		}
+	val documentScanner = remember(documentScannerOptions) { GmsDocumentScanning.getClient(documentScannerOptions) }
+	val documentScannerLauncher =
+		rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+			if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+			val scan = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+			processDocumentScan(
+				scan?.let {
+					DocumentScanSelection(
+						pages = it.pages?.map { page -> page.imageUri }.orEmpty(),
+						pdf = it.pdf?.uri,
+					)
+				},
+			)
+		}
+
+	fun requestDocument() {
+		showAttachmentSources = false
+		if (requestDocumentScan != null) {
+			requestDocumentScan(::processDocumentScan)
+			return
+		}
+		val activity = context.findActivity()
+		if (activity == null) {
+			captureError = "The document scanner is unavailable in this window."
+			captureErrorOffersSettings = false
+			return
+		}
+		ocrProgress = "Opening document scanner…"
+		documentScanner.getStartScanIntent(activity)
+			.addOnSuccessListener { sender ->
+				ocrProgress = null
+				runCatching { documentScannerLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
+					.onFailure { error ->
+						captureError = documentScannerError(error)
+						captureErrorOffersSettings = false
+					}
+			}
+			.addOnFailureListener { error ->
+				ocrProgress = null
+				captureError = documentScannerError(error)
+				captureErrorOffersSettings = false
+			}
+	}
 
 	DisposableEffect(controller) {
 		val detachEvents = controller.attach()
@@ -281,6 +596,26 @@ fun ChatSurface(
 			detachEvents()
 			detachChange()
 		}
+	}
+	LaunchedEffect(textReviewId) {
+		val id = textReviewId ?: return@LaunchedEffect
+		val restored = textReviewStore.load(id)
+		if (restored == null) {
+			uploadError = "A pending text review could not be restored. Any attached files remain available."
+			textReviewStore.discard(id)
+			textReviewId = null
+			textReview = null
+			reviewText = ""
+		} else {
+			textReview = restored
+			reviewText = restored.text
+		}
+	}
+	LaunchedEffect(textReviewId, reviewText) {
+		val id = textReviewId ?: return@LaunchedEffect
+		if (textReview == null) return@LaunchedEffect
+		delay(250)
+		textReviewStore.updateText(id, reviewText)
 	}
 	LaunchedEffect(draft, controller.activeSessionId) {
 		delay(250)
@@ -534,6 +869,16 @@ fun ChatSurface(
 				modifier = Modifier.padding(horizontal = 12.dp),
 			)
 		}
+		ocrProgress?.let { progress ->
+			Row(
+				Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp)
+				Text(progress, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 8.dp).weight(1f))
+				if (ocrJob != null) TextButton(onClick = { ocrJob?.cancel() }) { Text("Stop") }
+			}
+		}
 		val hasComposerContent = draft.isNotBlank() || draftImages.isNotEmpty() || draftExternalContexts.isNotEmpty()
 		val stopAction = running && !hasComposerContent
 		Row(
@@ -542,10 +887,7 @@ fun ChatSurface(
 			horizontalArrangement = Arrangement.spacedBy(8.dp),
 		) {
 			IconButton(
-				onClick = {
-					if (requestAttachments != null) requestAttachments(::stageSelectedAttachments)
-					else attachmentPicker.launch(arrayOf("*/*"))
-				},
+				onClick = { dismissInput(); showAttachmentSources = true },
 				enabled = activeUpload == null,
 			) {
 				if (activeUpload != null) CircularProgressIndicator(Modifier.size(24.dp))
@@ -597,6 +939,90 @@ fun ChatSurface(
 				else Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = if (running) "Steer Clara" else "Send message")
 			}
 		}
+	}
+	if (showAttachmentSources) {
+		AttachmentSourceSheet(
+			onDismiss = { showAttachmentSources = false },
+			onTakePhoto = ::requestPhoto,
+			onScanDocument = ::requestDocument,
+			onScanQr = ::requestQr,
+			onReadText = {
+				showAttachmentSources = false
+				if (requestOcrImages != null) {
+					requestOcrImages { uris ->
+						if (uris.isNotEmpty()) {
+							scope.launch {
+								val selection = attachmentSelection(uris)
+								val (staged, failures) = prepareCandidates(selection.uris.map { AttachmentCandidate(it, "image/*") })
+								enqueueStaged(staged)
+								uploadError = attachmentSelectionMessage(selection.omittedCount, failures)
+								beginOcr(selection.uris, if (selection.uris.size == 1) "Image text" else "${selection.uris.size} image pages")
+							}
+						}
+					}
+				} else {
+					ocrImagePicker.launch(arrayOf("image/*"))
+				}
+			},
+			onChooseFiles = {
+				showAttachmentSources = false
+				if (requestAttachments != null) requestAttachments(::stageSelectedAttachments)
+				else attachmentPicker.launch(arrayOf("*/*"))
+			},
+		)
+	}
+	if (showQrScanner) {
+		ChatQrScannerOverlay(
+			onResult = ::acceptQr,
+			onError = { error ->
+				showQrScanner = false
+				captureError = "The camera could not scan a QR code: $error"
+				captureErrorOffersSettings = false
+			},
+			onCancel = { showQrScanner = false },
+		)
+	}
+	textReview?.let { review ->
+		TextContextReviewDialog(
+			review = review,
+			text = reviewText,
+			onTextChanged = { reviewText = it },
+			onAdd = {
+				val completedReviewId = textReviewId
+				val contextPart =
+					ChatPart.ExternalContext(
+						source = review.source,
+						label = review.label,
+						uri = "android://${review.source}/${UUID.randomUUID()}",
+						text = reviewText.trim(),
+						capturedAt = review.capturedAt,
+					)
+				setExternalContexts(draftExternalContexts + contextPart)
+				textReviewId = null
+				textReview = null
+				reviewText = ""
+				scope.launch { textReviewStore.discard(completedReviewId) }
+			},
+			onDismiss = {
+				val dismissedReviewId = textReviewId
+				textReviewId = null
+				textReview = null
+				reviewText = ""
+				scope.launch { textReviewStore.discard(dismissedReviewId) }
+			},
+		)
+	}
+	captureError?.let { message ->
+		CaptureErrorDialog(
+			message = message,
+			offerSettings = captureErrorOffersSettings,
+			onOpenSettings = {
+				captureError = null
+				captureErrorOffersSettings = false
+				context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+			},
+			onDismiss = { captureError = null; captureErrorOffersSettings = false },
+		)
 	}
 	if (skillDialog) {
 		AlertDialog(
@@ -982,6 +1408,8 @@ private fun externalContextKind(source: String): ExternalContextKind =
 		"android_assist" -> ExternalContextKind("Screen context", "screen context")
 		"android_process_text" -> ExternalContextKind("Selected text", "selected text")
 		"android_share" -> ExternalContextKind("Attachment", "attachment")
+		"android_ocr" -> ExternalContextKind("Scanned text", "scanned text")
+		"android_qr" -> ExternalContextKind("QR code", "QR code content")
 		else -> ExternalContextKind("Context", "context")
 	}
 
@@ -1074,6 +1502,23 @@ private fun ChatImagePart(
 }
 
 private const val MAX_ATTACHMENTS_PER_SELECTION = 16
+private const val MAX_SCANNED_DOCUMENT_PAGES = 16
+
+private tailrec fun Context.findActivity(): Activity? =
+	when (this) {
+		is Activity -> this
+		is ContextWrapper -> baseContext.findActivity()
+		else -> null
+	}
+
+private fun documentScannerError(error: Throwable): String =
+	when {
+		error is MlKitException && error.errorCode == MlKitException.UNSUPPORTED ->
+			"Document scanning is not supported by this device. You can still choose photos or files."
+		error is MlKitException && error.errorCode == MlKitException.UNAVAILABLE ->
+			"The document scanner is still becoming available. Check Google Play services and try again."
+		else -> "The document scanner could not start: ${error.message ?: "unknown error"}"
+	}
 
 @Composable
 internal fun ToolPart(part: ChatPart.Tool) {

@@ -66,6 +66,9 @@ android {
 		}
 	}
 	packaging {
+		jniLibs {
+			useLegacyPackaging = false
+		}
 		resources {
 			// bcprov and jspecify both ship an OSGi manifest — the app ignores
 			// OSGi metadata, so drop it from the merged resources.
@@ -124,11 +127,14 @@ dependencies {
 	implementation(libs.androidx.camera.view)
 	implementation(libs.markdown.renderer.m3)
 	implementation(libs.reorderable)
+	implementation(libs.document.scanner)
+	implementation(libs.tesseract)
 	testImplementation(libs.junit.jupiter)
 	debugImplementation(libs.compose.ui.tooling)
 	androidTestImplementation(platform(libs.compose.bom))
 	androidTestImplementation(libs.compose.ui.test.junit4)
 	androidTestImplementation(libs.androidx.test.runner)
+	androidTestImplementation(libs.androidx.test.rules)
 	androidTestImplementation(libs.androidx.test.junit)
 	androidTestImplementation(libs.androidx.test.uiautomator)
 	debugImplementation(libs.compose.ui.test.manifest)
