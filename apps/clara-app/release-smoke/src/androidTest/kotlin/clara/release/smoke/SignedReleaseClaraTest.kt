@@ -131,6 +131,10 @@ class SignedReleaseClaraTest {
 					clickAction(device, previousChat)
 					assertTrue("Previous chat did not open", device.wait(Until.hasObject(By.desc("Chat screen")), SCREEN_TIMEOUT_MS))
 					assertTrue("Previous chat input did not load", device.wait(Until.hasObject(By.text("Message Clara…")), SCREEN_TIMEOUT_MS))
+					assertTrue(
+						"Previous chat opened without rendering any messages",
+						device.wait(Until.hasObject(By.descStartsWith("Chat message: ")), SCREEN_TIMEOUT_MS),
+					)
 					return
 				} catch (_: StaleObjectException) {
 					device.waitForIdle()

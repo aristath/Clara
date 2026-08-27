@@ -858,7 +858,9 @@ private fun ChatMessageRow(
 ) {
 	val user = message.role == "user"
 	Row(
-		Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
+		Modifier.fillMaxWidth()
+			.semantics { contentDescription = "Chat message: ${if (user) "You" else "Clara"}" }
+			.padding(horizontal = 12.dp, vertical = 3.dp),
 		horizontalArrangement = if (user) Arrangement.End else Arrangement.Start,
 	) {
 		Surface(
