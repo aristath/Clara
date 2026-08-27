@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.regex.Pattern
 import kotlin.math.roundToInt
 
 /** Cross-process acceptance test for the exact optimized, signed Clara APK. */
@@ -154,9 +155,10 @@ class SignedReleaseClaraTest {
 				)
 				assertTrue(device.wait(Until.hasObject(By.text("release-smoke/document.txt")), SCREEN_TIMEOUT_MS))
 				clickAction(device, requireNotNull(device.wait(Until.findObject(By.text("Download securely")), SCREEN_TIMEOUT_MS)))
+				val metadataVisible = device.wait(Until.hasObject(By.text("text/plain · 42 B")), HANDOFF_TIMEOUT_MS)
 				assertTrue(
-					"The signed app did not show verified document metadata",
-					device.wait(Until.hasObject(By.text("text/plain · 42 B")), HANDOFF_TIMEOUT_MS),
+					"The signed app did not show verified document metadata; visible text: ${visibleText(device)}",
+					metadataVisible,
 				)
 				assertTrue(device.wait(Until.hasObject(By.text("SHA-256 verified")), SCREEN_TIMEOUT_MS))
 				clickAction(device, requireNotNull(device.wait(Until.findObject(By.text("Open")), SCREEN_TIMEOUT_MS)))
@@ -344,6 +346,12 @@ class SignedReleaseClaraTest {
 		while (!target.isClickable) target = target.parent ?: return null
 		return target
 	}
+
+	private fun visibleText(device: UiDevice): List<String> =
+		device
+			.findObjects(By.text(Pattern.compile("(?s).+")))
+			.mapNotNull { runCatching { it.text }.getOrNull()?.takeIf(String::isNotBlank) }
+			.distinct()
 
 	private companion object {
 		const val CLARA_PACKAGE = "clara.app"
