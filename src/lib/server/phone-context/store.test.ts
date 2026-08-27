@@ -5,6 +5,7 @@ import {
 	configurePhoneContext,
 	listPhoneContextObservations,
 	listPhonePlaces,
+	phoneContextObservation,
 	phoneContextPreferences,
 	prunePhoneContextHistory,
 	purgePhoneContext,
@@ -151,6 +152,12 @@ describe("phone location and device context", () => {
 			{ id: ACTIVITY_ID, kind: "activity", observedAt: 2_100, provenance: "activity_recognition" },
 			{ id: LOCATION_ID, kind: "location", observedAt: 2_000, sensitivity: "precise_location" },
 		])
+		expect(phoneContextObservation(LOCATION_ID, PHONE_A, db)).toMatchObject({
+			id: LOCATION_ID,
+			kind: "location",
+			data: { latitude: 37.9838, longitude: 23.7275 },
+		})
+		expect(phoneContextObservation(LOCATION_ID, PHONE_B, db)).toBeNull()
 		expect(() =>
 			upsertPhoneContextObservations(
 				{ observations: [location({ data: { ...(location().data as object), latitude: 1 } })] },

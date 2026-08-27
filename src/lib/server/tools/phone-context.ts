@@ -6,12 +6,17 @@ import { currentUserId } from "$lib/server/core/users"
 import {
 	listPhoneContextObservations,
 	listPhonePlaces,
+	phoneContextObservation,
 	phoneContextPreferences,
 	removePhonePlace,
 	upsertPhonePlace,
 	type PhoneContextKind,
 } from "$lib/server/phone-context/store"
-import { queuePhoneDeviceCommand, type PhoneDeviceCommand } from "$lib/server/phone-device/commands"
+import {
+	phoneDeviceCommandStatus,
+	queuePhoneDeviceCommand,
+	type PhoneDeviceCommand,
+} from "$lib/server/phone-device/commands"
 import { optionalPhoneDeviceId, resolvePhoneDevice } from "./phone-device"
 import {
 	optionalBooleanArg,
@@ -24,6 +29,17 @@ import {
 const CONTEXT_KINDS = new Set<PhoneContextKind>(["location", "geofence", "activity", "device_state"])
 const DEFAULT_LOCATION_MAX_AGE_MINUTES = 15
 const MAX_LOCATION_MAX_AGE_MINUTES = 24 * 60
+const LOCATION_REFRESH_TIMEOUT_MS = 35_000
+const LOCATION_REFRESH_POLL_MS = 250
+const PHONE_RECENTLY_ACTIVE_MS = 12_000
+const MAX_CLOCK_SKEW_MS = 5 * 60_000
+
+export interface PhoneLocationRefreshOptions {
+	timeoutMs?: number
+	pollIntervalMs?: number
+	now?: () => number
+	sleep?: (milliseconds: number) => Promise<void>
+}
 
 function parsedTimestamp(value: unknown, field: string): number | undefined {
 	if (value === undefined || value === null || value === "") return undefined
@@ -101,6 +117,72 @@ export function currentPhoneLocation(
 		location: latest ?? null,
 		command,
 	}
+}
+
+/**
+ * Give an actively connected phone enough time to satisfy the request in this
+ * tool call. An inactive phone keeps the durable queued-command behavior and
+ * returns immediately; this never starts a permanent connection or polling
+ * loop on Android.
+ */
+export async function currentPhoneLocationWithRefresh(
+	args: Record<string, unknown>,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+	options: PhoneLocationRefreshOptions = {},
+): Promise<Record<string, unknown>> {
+	const clock = options.now ?? Date.now
+	const sleep =
+		options.sleep ?? ((milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds)))
+	const requestedAt = clock()
+	const initial = currentPhoneLocation(args, userId, app, db, requestedAt)
+	if (initial.fresh === true || initial.command === null) return initial
+
+	const deviceId = initial.device_id
+	const device = typeof deviceId === "number" ? app.getDevice(deviceId) : null
+	const lastSeen = device?.lastSeen
+	if (
+		typeof lastSeen !== "number" ||
+		lastSeen < requestedAt - PHONE_RECENTLY_ACTIVE_MS ||
+		lastSeen > requestedAt + MAX_CLOCK_SKEW_MS
+	) {
+		return initial
+	}
+
+	const command = initial.command as Record<string, unknown>
+	const commandId = typeof command.id === "string" ? command.id : ""
+	if (!commandId) return initial
+	const timeoutMs = options.timeoutMs ?? LOCATION_REFRESH_TIMEOUT_MS
+	const pollIntervalMs = options.pollIntervalMs ?? LOCATION_REFRESH_POLL_MS
+	if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > LOCATION_REFRESH_TIMEOUT_MS) {
+		throw new Error("phone_location_wait_timeout_invalid")
+	}
+	if (!Number.isSafeInteger(pollIntervalMs) || pollIntervalMs < 1 || pollIntervalMs > 5_000) {
+		throw new Error("phone_location_poll_interval_invalid")
+	}
+	const deadline = requestedAt + timeoutMs
+	while (clock() < deadline) {
+		await sleep(Math.min(pollIntervalMs, deadline - clock()))
+		const status = phoneDeviceCommandStatus(commandId, db, clock())
+		if (!status) return initial
+		if (status.status === "executed") {
+			const observationId = status.observation_id
+			const activeDevice = device ? resolvePhoneDevice(device.id, userId, app) : null
+			const observation =
+				typeof observationId === "string" && activeDevice
+					? phoneContextObservation(observationId, activeDevice.pubkey, db)
+					: null
+			if (observation?.kind === "location") {
+				return { ...initial, fresh: true, location: observation, command: status }
+			}
+			return { ...initial, command: status }
+		}
+		if (status.status === "denied" || status.status === "expired" || status.status === "failed") {
+			return { ...initial, command: status }
+		}
+	}
+	return initial
 }
 
 export function listPhoneContextHistory(
@@ -224,7 +306,7 @@ export const phoneContextTools: BuiltinTool[] = [
 			function: {
 				name: "phone_location_current",
 				description:
-					"Return a recent consented phone location, or request one bounded current reading at the precision already approved on that phone. Never enables location or background tracking.",
+					"Return a recent consented phone location, or request one bounded current reading at the precision already approved on that phone. Waits briefly for a phone that is actively connected; otherwise leaves a durable request. Never enables location or background tracking.",
 				parameters: {
 					type: "object",
 					properties: {
@@ -237,15 +319,33 @@ export const phoneContextTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const result = currentPhoneLocation(args)
-			return result.fresh
-				? { ok: true, text: "Returned the phone's latest approved location.", data: result }
-				: {
-						ok: true,
-						text: "The retained location is stale or unavailable; a bounded refresh is queued for the phone.",
-						data: result,
-					}
+		execute: async (args) => {
+			const result = await currentPhoneLocationWithRefresh(args)
+			const command = result.command as Record<string, unknown> | null
+			if (result.fresh) {
+				return {
+					ok: true,
+					text: command
+						? "Collected and returned the phone's fresh approved location."
+						: "Returned the phone's latest approved location.",
+					data: result,
+				}
+			}
+			if (command?.status === "failed" || command?.status === "denied" || command?.status === "expired") {
+				return {
+					ok: false,
+					text:
+						typeof command.message === "string" && command.message
+							? command.message
+							: `The phone location request ${String(command.status)}.`,
+					data: result,
+				}
+			}
+			return {
+				ok: true,
+				text: "The retained location is stale or unavailable; a bounded refresh is queued for the phone.",
+				data: result,
+			}
 		},
 	},
 	{

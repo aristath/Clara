@@ -559,6 +559,31 @@ export function listPhoneContextObservations(
 	}))
 }
 
+/** Return one observation only when it belongs to the selected phone. */
+export function phoneContextObservation(
+	id: string,
+	devicePubkey: string,
+	db?: DatabaseType,
+): Record<string, unknown> | null {
+	const observationId = requiredUuid(id, "phone_context_observation_id_invalid")
+	const device = validDevice(devicePubkey)
+	const row = dbOrDefault(db)
+		.prepare(`SELECT * FROM phone_context_observations WHERE device_pubkey = ? AND id = ?`)
+		.get(device, observationId) as StoredPhoneContextObservation | undefined
+	if (!row) return null
+	return {
+		id: row.id,
+		schemaVersion: row.schema_version,
+		kind: row.kind,
+		observedAt: row.observed_at,
+		receivedAt: row.received_at,
+		source: row.source,
+		provenance: row.provenance,
+		sensitivity: row.sensitivity,
+		data: JSON.parse(row.payload_json) as Record<string, unknown>,
+	}
+}
+
 function publicPlace(row: StoredPhonePlace): Record<string, unknown> {
 	return {
 		id: row.id,

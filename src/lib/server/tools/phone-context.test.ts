@@ -3,8 +3,10 @@ import type { AppHandle } from "$lib/server/core/app-db"
 import { createAppDb } from "$lib/server/core/app-db"
 import { createSessionsDb } from "$lib/server/core/user-db"
 import { configurePhoneContext, upsertPhoneContextObservations } from "$lib/server/phone-context/store"
+import { completePhoneDeviceCommand } from "$lib/server/phone-device/commands"
 import {
 	currentPhoneLocation,
+	currentPhoneLocationWithRefresh,
 	latestPhoneDeviceContext,
 	listPhoneContextHistory,
 	listPhoneNamedPlaces,
@@ -112,6 +114,119 @@ describe("phone context tools", () => {
 				confirmation_policy: "preauthorized",
 			},
 		})
+	})
+
+	it("waits for a just-active phone and returns the bounded fresh reading", async () => {
+		let now = 1_000_000
+		app.db.prepare(`UPDATE paired_devices SET last_seen = ? WHERE id = ?`).run(now, phoneId)
+		let completed = false
+		const result = await currentPhoneLocationWithRefresh({ max_age_minutes: 5 }, "user-1", app, userDb.db, {
+			now: () => now,
+			pollIntervalMs: 10,
+			timeoutMs: 100,
+			sleep: (milliseconds) => {
+				now += milliseconds
+				if (completed) return Promise.resolve()
+				completed = true
+				const command = userDb.db.prepare(`SELECT id FROM phone_device_commands`).get() as { id: string }
+				upsertPhoneContextObservations(
+					{
+						observations: [
+							{
+								id: command.id,
+								schemaVersion: 1,
+								kind: "location",
+								observedAt: now,
+								source: "android",
+								provenance: "fused_location",
+								sensitivity: "precise_location",
+								data: {
+									latitude: 37.9838,
+									longitude: 23.7275,
+									accuracyMeters: 5,
+									precision: "precise",
+									provider: "fused",
+									isMock: false,
+									captureReason: "current_request",
+								},
+							},
+						],
+					},
+					PHONE_KEY,
+					now,
+					userDb.db,
+				)
+				completePhoneDeviceCommand(
+					{ id: command.id, status: "executed", observation_id: command.id },
+					PHONE_KEY,
+					now,
+					userDb.db,
+				)
+				return Promise.resolve()
+			},
+		})
+
+		expect(result).toMatchObject({
+			fresh: true,
+			location: {
+				data: { latitude: 37.9838, longitude: 23.7275, captureReason: "current_request" },
+			},
+			command: { status: "executed" },
+		})
+	})
+
+	it("returns immediately when the phone is not currently active", async () => {
+		const result = await currentPhoneLocationWithRefresh({}, "user-1", app, userDb.db, {
+			now: () => 1_000_000,
+			sleep: () => Promise.reject(new Error("offline location requests must not wait")),
+		})
+
+		expect(result).toMatchObject({ fresh: false, command: { status: "pending_execution" } })
+	})
+
+	it("returns the phone's terminal collection failure instead of claiming a queued refresh", async () => {
+		let now = 2_000_000
+		app.db.prepare(`UPDATE paired_devices SET last_seen = ? WHERE id = ?`).run(now, phoneId)
+		const result = await currentPhoneLocationWithRefresh({}, "user-1", app, userDb.db, {
+			now: () => now,
+			pollIntervalMs: 10,
+			timeoutMs: 100,
+			sleep: (milliseconds) => {
+				now += milliseconds
+				const command = userDb.db.prepare(`SELECT id FROM phone_device_commands`).get() as { id: string }
+				completePhoneDeviceCommand(
+					{ id: command.id, status: "failed", message: "Android location is unavailable." },
+					PHONE_KEY,
+					now,
+					userDb.db,
+				)
+				return Promise.resolve()
+			},
+		})
+
+		expect(result).toMatchObject({
+			fresh: false,
+			command: { status: "failed", message: "Android location is unavailable." },
+		})
+	})
+
+	it("stops waiting at the bounded deadline while preserving the durable request", async () => {
+		let now = 3_000_000
+		let waited = 0
+		app.db.prepare(`UPDATE paired_devices SET last_seen = ? WHERE id = ?`).run(now, phoneId)
+		const result = await currentPhoneLocationWithRefresh({}, "user-1", app, userDb.db, {
+			now: () => now,
+			pollIntervalMs: 25,
+			timeoutMs: 100,
+			sleep: (milliseconds) => {
+				waited += milliseconds
+				now += milliseconds
+				return Promise.resolve()
+			},
+		})
+
+		expect(waited).toBe(100)
+		expect(result).toMatchObject({ fresh: false, command: { status: "pending_execution" } })
 	})
 
 	it("queries only live phones owned by the current user", () => {
