@@ -48,8 +48,24 @@ if [[ -n "${CLARA_EXPECTED_PHONE_MODEL:-}" && "$DEVICE_MODEL" != "$CLARA_EXPECTE
 	echo "Selected device model mismatch: expected $CLARA_EXPECTED_PHONE_MODEL, got $DEVICE_MODEL" >&2
 	exit 2
 fi
+REMOTE_STARTED_AT="$(ssh "$CLARA_SSH_TARGET" 'date +%s%3N')"
+if [[ ! "$REMOTE_STARTED_AT" =~ ^[0-9]+$ ]]; then
+	echo "Could not read Clara's clock." >&2
+	exit 2
+fi
+COMMAND_JOB=""
+COMMAND_LOG=""
+NAVIGATION_DONE_MARKER="/data/local/tmp/clara-release-smoke-navigation-done"
 
 cleanup() {
+	if [[ -n "$COMMAND_JOB" ]]; then
+		kill "$COMMAND_JOB" >/dev/null 2>&1 || true
+		wait "$COMMAND_JOB" >/dev/null 2>&1 || true
+	fi
+	if [[ -n "$COMMAND_LOG" ]]; then
+		rm -f -- "$COMMAND_LOG"
+	fi
+	"$ADB" -s "$ANDROID_SERIAL" shell rm -f -- "$NAVIGATION_DONE_MARKER" >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke.test >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke >/dev/null 2>&1 || true
 }
@@ -104,7 +120,30 @@ if [[ "$PAIRING_PAYLOAD" == *"host="* ]]; then
 	echo "Clara pairing payload unexpectedly exposes a direct host." >&2
 	exit 1
 fi
+printf -v DEVICE_MODEL_Q '%q' "$DEVICE_MODEL"
+COMMAND_LOG="$(mktemp)"
+"$ADB" -s "$ANDROID_SERIAL" shell rm -f -- "$NAVIGATION_DONE_MARKER"
+(
+	deadline=$((SECONDS + 240))
+	until "$ADB" -s "$ANDROID_SERIAL" shell test -f "$NAVIGATION_DONE_MARKER"; do
+		if ((SECONDS >= deadline)); then
+			echo "The signed app did not finish navigation acceptance in time." >&2
+			exit 1
+		fi
+		sleep 0.25
+	done
+	ssh "$CLARA_SSH_TARGET" \
+		"/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath --env CLARA_SMOKE_DEVICE_LABEL=$DEVICE_MODEL_Q --env CLARA_SMOKE_USER='$CLARA_USER_ID' --env CLARA_SMOKE_STARTED_AT='$REMOTE_STARTED_AT' -w /var/home/aristath/clara clara /usr/bin/node apps/clara-app/scripts/queue-release-smoke-command.mjs"
+) >"$COMMAND_LOG" 2>&1 &
+COMMAND_JOB="$!"
 run_acceptance "$PAIRING_PAYLOAD" "TOR" "$VERSION_NAME"
+if ! wait "$COMMAND_JOB"; then
+	cat "$COMMAND_LOG" >&2
+	echo "Signed phone command round-trip failed." >&2
+	exit 1
+fi
+COMMAND_JOB=""
+cat "$COMMAND_LOG"
 
 echo "Signed phone acceptance passed on $DEVICE_MODEL ($ANDROID_SERIAL) through Tor"
 echo "Clara remains installed and paired; only the temporary test helper was removed."
