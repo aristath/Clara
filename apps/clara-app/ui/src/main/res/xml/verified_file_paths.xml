@@ -2,4 +2,5 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
 	<cache-path name="verified_downloads" path="clara-downloads/" />
 	<cache-path name="camera_captures" path="clara-captures/" />
+	<files-path name="voice_notes" path="voice-notes/" />
 </paths>

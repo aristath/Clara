@@ -123,6 +123,40 @@ class LocalUploadStoreTest {
 		}
 
 	@Test
+	fun `voice-note intent survives the durable chat upload queue`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument("Voice note.m4a", "audio/mp4", 4), byteArrayOf(1, 2, 3, 4))
+			val store = LocalUploadStore(temporary, source)
+
+			val pending =
+				store.stageIncomingWorkspaceUri(
+					"content://clara/voice-note",
+					chatContextSource = "android_voice_note",
+					transcribeAudio = true,
+				)
+			val restored = store.pending().single()
+
+			assertEquals("android_voice_note", pending.chatContextSource)
+			assertTrue(pending.transcribeAudio)
+			assertEquals(pending, restored)
+		}
+
+	@Test
+	fun `transcription intent rejects non-audio content before copying`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument("notes.txt", "text/plain", 4), byteArrayOf(1, 2, 3, 4))
+			val store = LocalUploadStore(temporary, source)
+
+			val error =
+				assertFailsWith<LocalUploadException> {
+					store.stageIncomingWorkspaceUri("content://clara/text", transcribeAudio = true)
+				}
+
+			assertEquals("invalid_transcription_source", error.reason)
+			assertEquals(0, source.openCount)
+		}
+
+	@Test
 	fun `workspace picker rejects escaping destination folder before reading`() =
 		runTest {
 			val source = FakeDocuments(UploadDocument("secret.txt", "text/plain", 1), byteArrayOf(1))

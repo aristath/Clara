@@ -15,6 +15,8 @@ interface ChatAttachmentUiActions {
 		declaredMimeType: String? = null,
 	): PendingUpload
 
+	suspend fun stageVoiceNote(uri: Uri): PendingUpload = stageAttachment(uri, "audio/mp4")
+
 	suspend fun pendingUploads(): List<PendingUpload>
 
 	suspend fun discardUpload(uploadId: String)
@@ -40,6 +42,14 @@ class AndroidChatAttachmentUiActions(
 			uploads.stageIncomingWorkspace(uri)
 		}
 	}
+
+	override suspend fun stageVoiceNote(uri: Uri): PendingUpload =
+		uploads.stageIncomingWorkspace(
+			uri,
+			chatContextSource = "android_voice_note",
+			transcribeAudio = true,
+			declaredMimeType = "audio/mp4",
+		)
 
 	override suspend fun pendingUploads(): List<PendingUpload> =
 		uploads.pending().filter { it.purpose == UploadPurpose.CHAT }
