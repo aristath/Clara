@@ -16,6 +16,7 @@ import android.os.Looper
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.util.Log
+import clara.app.system.accessibility.AccessibilityPolicyStore
 import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
@@ -920,6 +921,7 @@ class DataSyncService : Service() {
 			appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
 			appContext.getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
 			PhoneNotificationSettings(appContext).clear()
+			AccessibilityPolicyStore(appContext).clear()
 			PhoneContextAccess.clear(appContext)
 			DeviceIdentity.clear(appContext)
 			SensitiveDraftStore.clear(appContext)
