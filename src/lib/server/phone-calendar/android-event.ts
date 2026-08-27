@@ -169,7 +169,7 @@ export function phoneCalendarEventToClaraInput(
 	const recurrence = androidRRuleToClara(event.rrule)
 	const duration =
 		event.duration ?? millisecondsToDuration(Math.max(0, (event.dtend ?? event.dtstart) - event.dtstart))
-	const { recurrenceSetDisabled: _, ...existingMetadata } = current?.metadata ?? {}
+	const { recurrenceSetDisabled: _, calendarRemindersDisabled: __, ...existingMetadata } = current?.metadata ?? {}
 	return {
 		title: event.title.trim() || "Untitled event",
 		description: event.description,
@@ -198,8 +198,11 @@ export function claraEventToPhoneCalendarEvent(
 		base ?? normalizePhoneCalendarEvent({ ...emptyPhoneCalendarEvent(providerEventId), ...androidMetadata })
 	const location = typeof event.metadata.location === "string" ? event.metadata.location : source.location
 	const reminder = safeInteger(event.metadata.reminderMinutesBefore)
-	const reminders =
-		reminder === null
+	const remindersDisabled = event.metadata.calendarRemindersDisabled === true
+	const sourceReminder = source.reminders[0]?.minutes ?? null
+	const reminders = remindersDisabled
+		? []
+		: reminder === null || reminder === sourceReminder
 			? source.reminders
 			: [{ minutes: Math.max(0, reminder), method: source.reminders[0]?.method ?? 1 }]
 	const sourceAt = epochToClaraDate(source.dtstart, source.all_day, source.event_time_zone)

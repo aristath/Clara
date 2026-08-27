@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderUi, type RenderResult } from "@/test/render"
-import { CalendarView } from "./CalendarView"
+import { CalendarView, eventMetadataPayload } from "./CalendarView"
 
 const { list, create, updateEvent, remove, updateTodo } = vi.hoisted(() => ({
 	list: vi.fn(),
@@ -151,5 +151,21 @@ describe("CalendarView", () => {
 		await flush()
 		expect(confirm).toHaveBeenCalledWith("Delete the entire series?")
 		expect(remove).toHaveBeenCalledWith(7)
+	})
+})
+
+describe("calendar metadata editing", () => {
+	it("preserves provider fields and distinguishes reminder removal from no edit", () => {
+		const metadata = {
+			location: "Studio",
+			reminderMinutesBefore: 15,
+			androidCalendar: { reminders: [{ minutes: 15 }, { minutes: 60 }] },
+		}
+		expect(eventMetadataPayload(metadata, "Studio", "15")).toEqual(metadata)
+		expect(eventMetadataPayload(metadata, "Home", "off")).toEqual({
+			location: "Home",
+			androidCalendar: metadata.androidCalendar,
+			calendarRemindersDisabled: true,
+		})
 	})
 })

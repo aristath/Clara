@@ -50,6 +50,47 @@ class EventDraftTest {
 	}
 
 	@Test
+	fun `turning off an imported reminder records an explicit provider clear`() {
+		val draft =
+			EventDraft(
+				title = "Dinner",
+				start = "2026-08-25 20:00",
+				end = "2026-08-25 21:30",
+				metadata = buildJsonObject { put("reminderMinutesBefore", 15) },
+				reminderMinutesBefore = null,
+			)
+		assertEquals("true", draft.payload()["metadata"]!!.jsonObject["calendarRemindersDisabled"].toString())
+	}
+
+	@Test
+	fun `provider people and all reminder offsets remain inspectable`() {
+		val metadata =
+			buildJsonObject {
+				put(
+					"androidCalendar",
+					buildJsonObject {
+						put(
+							"attendees",
+							buildJsonArray {
+								add(buildJsonObject { put("name", "Alex"); put("email", "alex@example.com") })
+								add(buildJsonObject { put("name", ""); put("email", "jo@example.com") })
+							},
+						)
+						put(
+							"reminders",
+							buildJsonArray {
+								add(buildJsonObject { put("minutes", 15) })
+								add(buildJsonObject { put("minutes", 60) })
+							},
+						)
+					},
+				)
+			}
+		assertEquals(listOf("Alex · alex@example.com", "jo@example.com"), calendarAttendeeLabels(metadata))
+		assertEquals(listOf(15, 60), calendarProviderReminderMinutes(metadata))
+	}
+
+	@Test
 	fun `editing an event preserves its complete recurrence until the user changes it`() {
 		val advanced =
 			buildJsonObject {
@@ -64,11 +105,38 @@ class EventDraftTest {
 				start = "2026-08-25 09:00",
 				end = "2026-08-25 09:30",
 				recurrence = "weekly",
+				recurrenceEnd = "count",
+				recurrenceCount = 8,
 				originalRecurrence = advanced,
 			)
 		assertEquals(advanced, draft.payload()["recurrence"])
 		assertEquals("daily", draft.copy(recurrence = "daily").payload()["recurrence"]!!.jsonObject["frequency"]!!.jsonPrimitive.content)
-		assertEquals(2, draft.copy(recurrence = "daily").payload()["recurrence"]!!.jsonObject.size)
+		assertEquals(3, draft.copy(recurrence = "daily").payload()["recurrence"]!!.jsonObject.size)
+	}
+
+	@Test
+	fun `recurrence supports intervals count and an inclusive end date`() {
+		val base =
+			EventDraft(
+				title = "Standup",
+				start = "2026-08-25 09:00",
+				end = "2026-08-25 09:30",
+				recurrence = "weekly",
+				recurrenceInterval = 2,
+				recurrenceEnd = "count",
+				recurrenceCount = 6,
+			)
+		assertEquals(
+			"6",
+			base.payload()["recurrence"]!!.jsonObject["count"].toString(),
+		)
+		assertEquals("2", base.payload()["recurrence"]!!.jsonObject["interval"].toString())
+		val until = base.copy(recurrenceEnd = "until", recurrenceCount = null, recurrenceUntil = "2026-12-31")
+		assertEquals("2026-12-31T23:59:59", until.payload()["recurrence"]!!.jsonObject["until"]!!.jsonPrimitive.content)
+		assertEquals(
+			"The repeat cannot end before it starts",
+			until.copy(recurrenceUntil = "2025-12-31").validationError(),
+		)
 	}
 
 	@Test
@@ -125,6 +193,9 @@ class EventDraftTest {
 				start = "2026-08-25 20:00",
 				end = "2026-08-25 21:30",
 				recurrence = "weekly",
+				recurrenceInterval = 2,
+				recurrenceEnd = "count",
+				recurrenceCount = 4,
 				originalRecurrence = buildJsonObject { put("@type", "RecurrenceRule"); put("frequency", "weekly"); put("count", 4) },
 				location = "Athens",
 				timeZone = "Europe/Athens",

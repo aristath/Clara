@@ -38,6 +38,21 @@ function metadataNumber(metadata: Record<string, unknown>, field: string): numbe
 	return typeof metadata[field] === "number" && Number.isFinite(metadata[field]) ? metadata[field] : null
 }
 
+export function eventMetadataPayload(
+	metadata: Record<string, unknown>,
+	location: string,
+	reminderInput: string,
+): Record<string, unknown> {
+	const next = { ...metadata }
+	delete next.location
+	delete next.reminderMinutesBefore
+	delete next.calendarRemindersDisabled
+	if (location.trim()) next.location = location.trim()
+	if (reminderInput !== "off") next.reminderMinutesBefore = Number(reminderInput)
+	else if (metadataNumber(metadata, "reminderMinutesBefore") !== null) next.calendarRemindersDisabled = true
+	return next
+}
+
 interface DurationParts {
 	years: number
 	months: number
@@ -363,11 +378,7 @@ export function CalendarView() {
 				throw new Error("Occurrence count must be positive")
 			if (recurrence !== "none" && recurrenceEnd === "until" && !inputToAt(recurrenceUntil, false))
 				throw new Error("Choose a valid repeat end")
-			const nextMetadata = { ...metadata }
-			delete nextMetadata.location
-			delete nextMetadata.reminderMinutesBefore
-			if (location.trim()) nextMetadata.location = location.trim()
-			if (reminderInput !== "off") nextMetadata.reminderMinutesBefore = Number(reminderInput)
+			const nextMetadata = eventMetadataPayload(metadata, location, reminderInput)
 			const input: CalendarEventInput = {
 				title: title.trim(),
 				description: description.trim(),

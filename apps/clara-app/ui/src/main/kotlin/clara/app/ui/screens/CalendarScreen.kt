@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -82,6 +80,7 @@ import kotlinx.serialization.json.putJsonObject
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -103,6 +102,7 @@ data class EventRow(
 	val location: String,
 	val timeZone: String,
 	val reminderMinutesBefore: Int? = null,
+	val attendees: List<String> = emptyList(),
 	val metadata: JsonObject = JsonObject(emptyMap()),
 	val calendarLink: CalendarLinkRow? = null,
 	val occurrenceKey: String = "event:$id",
@@ -148,6 +148,10 @@ data class EventDraft(
 	val start: String = "",
 	val end: String = "",
 	val recurrence: String = "none",
+	val recurrenceInterval: Int = 1,
+	val recurrenceEnd: String = "never",
+	val recurrenceCount: Int? = null,
+	val recurrenceUntil: String = "",
 	val originalRecurrence: JsonObject? = null,
 	val originalCustomRecurrence: Boolean = false,
 	val location: String = "",
@@ -161,15 +165,35 @@ data class EventDraft(
 		val endAt = parseEventDate(end, allDay) ?: return if (allDay) "Use YYYY-MM-DD for the end" else "Use YYYY-MM-DD HH:MM for the end"
 		if (endAt < startAt) return "The event cannot end before it starts"
 		if (runCatching { ZoneId.of(timeZone) }.isFailure) return "Choose a valid time zone"
+		if (recurrence !in recurrenceChoices.map { it.first } && !(recurrence == "custom" && (originalRecurrence != null || originalCustomRecurrence))) {
+			return "Choose a supported repeat frequency"
+		}
+		if (recurrence !in setOf("none", "custom") && recurrenceInterval < 1) return "Repeat interval must be positive"
+		if (recurrence !in setOf("none", "custom") && recurrenceEnd !in setOf("never", "count", "until")) {
+			return "Choose when the repeat ends"
+		}
+		if (recurrence !in setOf("none", "custom") && recurrenceEnd == "count" && (recurrenceCount == null || recurrenceCount < 1)) {
+			return "Occurrence count must be positive"
+		}
+		if (recurrence !in setOf("none", "custom") && recurrenceEnd == "until") {
+			val until = runCatching { LocalDate.parse(recurrenceUntil, eventDate) }.getOrNull() ?: return "Choose a valid repeat end"
+			if (until < startAt.toLocalDate()) return "The repeat cannot end before it starts"
+		}
 		return null
 	}
 
 	fun payload(id: Int? = null): JsonObject {
 		val startAt = checkNotNull(parseEventDate(start, allDay))
 		val endAt = checkNotNull(parseEventDate(end, allDay))
-		val outputMetadata = metadata.filterKeys { it !in setOf("location", "reminderMinutesBefore", "recurrenceSetDisabled") }.toMutableMap()
+		val outputMetadata =
+			metadata
+				.filterKeys { it !in setOf("location", "reminderMinutesBefore", "recurrenceSetDisabled", "calendarRemindersDisabled") }
+				.toMutableMap()
 		if (location.isNotBlank()) outputMetadata["location"] = JsonPrimitive(location.trim())
 		if (reminderMinutesBefore != null) outputMetadata["reminderMinutesBefore"] = JsonPrimitive(reminderMinutesBefore)
+		if (reminderMinutesBefore == null && metadata.int("reminderMinutesBefore") != null) {
+			outputMetadata["calendarRemindersDisabled"] = JsonPrimitive(true)
+		}
 		if (originalCustomRecurrence && recurrence == "none") outputMetadata["recurrenceSetDisabled"] = JsonPrimitive(true)
 		return buildJsonObject {
 			if (id != null) put("id", id)
@@ -188,17 +212,35 @@ data class EventDraft(
 			}
 			put("duration", eventDuration(startAt, endAt, allDay))
 			put("metadata", JsonObject(outputMetadata))
-			if (recurrence == "none" || recurrence == "custom") {
-				put("recurrence", JsonNull)
-			} else if (originalRecurrence?.string("frequency") == recurrence) {
-				put("recurrence", originalRecurrence)
-			} else {
-				putJsonObject("recurrence") {
-					put("@type", "RecurrenceRule")
-					put("frequency", recurrence)
-				}
+			put("recurrence", recurrencePayload())
+		}
+	}
+
+	private fun recurrencePayload(): kotlinx.serialization.json.JsonElement {
+		if (recurrence == "none") return JsonNull
+		if (recurrence == "custom") return originalRecurrence ?: JsonNull
+		val values =
+			originalRecurrence
+				?.takeIf { it.string("frequency") == recurrence }
+				?.toMutableMap()
+				?: mutableMapOf()
+		values["@type"] = JsonPrimitive("RecurrenceRule")
+		values["frequency"] = JsonPrimitive(recurrence)
+		if (recurrenceInterval == 1) values.remove("interval") else values["interval"] = JsonPrimitive(recurrenceInterval)
+		values.remove("count")
+		values.remove("until")
+		when (recurrenceEnd) {
+			"count" -> values["count"] = JsonPrimitive(checkNotNull(recurrenceCount))
+			"until" -> {
+				val originalUntil = originalRecurrence?.string("until")
+				values["until"] =
+					JsonPrimitive(
+						originalUntil?.takeIf { it.take(10) == recurrenceUntil }
+							?: "${recurrenceUntil}T23:59:59",
+					)
 			}
 		}
+		return JsonObject(values)
 	}
 }
 
@@ -305,10 +347,37 @@ private fun eventRows(
 			location = metadata.string("location").orEmpty(),
 			timeZone = at.string("timeZone") ?: ZoneId.systemDefault().id,
 			reminderMinutesBefore = metadata.int("reminderMinutesBefore"),
+			attendees = calendarAttendeeLabels(metadata),
 			metadata = metadata,
 			calendarLink = links[row.int("id")],
 		)
 	}.sortedBy { it.start }
+
+internal fun calendarAttendeeLabels(metadata: JsonObject): List<String> =
+	metadata
+		.objectValue("androidCalendar")
+		?.arrayValue("attendees")
+		.orEmpty()
+		.mapNotNull { it as? JsonObject }
+		.mapNotNull { attendee ->
+			val name = attendee.string("name")?.trim().orEmpty()
+			val email = attendee.string("email")?.trim().orEmpty()
+			when {
+				name.isNotEmpty() && email.isNotEmpty() -> "$name · $email"
+				name.isNotEmpty() -> name
+				email.isNotEmpty() -> email
+				else -> null
+			}
+		}
+		.distinct()
+
+internal fun calendarProviderReminderMinutes(metadata: JsonObject): List<Int> =
+	metadata
+		.objectValue("androidCalendar")
+		?.arrayValue("reminders")
+		.orEmpty()
+		.mapNotNull { (it as? JsonObject)?.int("minutes") }
+		.distinct()
 
 internal data class EventOccurrenceRows(
 	val events: List<EventRow>,
@@ -371,6 +440,8 @@ fun CalendarScreen(
 	repository: ClaraRepository,
 	initialEventId: Int? = null,
 	requestReminderAccess: (android.content.Context) -> Unit = ReminderScheduler::requestExactAlarmAccess,
+	pickDate: (android.content.Context, LocalDate?, (LocalDate) -> Unit) -> Unit = ::showScheduleDatePicker,
+	pickTime: (android.content.Context, LocalTime?, (LocalTime) -> Unit) -> Unit = ::showScheduleTimePicker,
 ) {
 	val context = LocalContext.current
 	val eventFlow = remember(repository) { repository.observeRows("events") }
@@ -502,6 +573,15 @@ fun CalendarScreen(
 									eventEnd(it).format(eventDateTime)
 								},
 							recurrence = it.recurrence ?: if (it.isSeries) "custom" else "none",
+							recurrenceInterval = it.recurrenceRule?.int("interval") ?: 1,
+							recurrenceEnd =
+								when {
+									it.recurrenceRule?.int("count") != null -> "count"
+									it.recurrenceRule?.string("until") != null -> "until"
+									else -> "never"
+								},
+							recurrenceCount = it.recurrenceRule?.int("count"),
+							recurrenceUntil = it.recurrenceRule?.string("until")?.take(10).orEmpty(),
 							originalRecurrence = it.recurrenceRule,
 							originalCustomRecurrence = it.isSeries && it.recurrenceRule == null,
 							location = it.location,
@@ -517,6 +597,8 @@ fun CalendarScreen(
 			isNew = creating,
 			isSeries = event?.isSeries == true,
 			onDraft = { repository.saveDraft(draftKey, storedEventDraft(it)) },
+			pickDate = { initialDate, onPicked -> pickDate(context, initialDate, onPicked) },
+			pickTime = { initialTime, onPicked -> pickTime(context, initialTime, onPicked) },
 			onDismiss = {
 				repository.saveDraft(draftKey, null)
 				closeEditor()
@@ -1080,6 +1162,9 @@ private fun EventCard(
 					color = MaterialTheme.colorScheme.primary,
 				)
 				if (event.location.isNotBlank()) Text(event.location, style = MaterialTheme.typography.bodyMedium)
+				if (event.attendees.isNotEmpty()) {
+					Text("${event.attendees.size} attendee${if (event.attendees.size == 1) "" else "s"}", style = MaterialTheme.typography.labelSmall)
+				}
 				if (event.recurrence != null) Text("Repeats ${event.recurrence}", style = MaterialTheme.typography.labelSmall)
 				else if (event.isSeries) Text("Repeats on custom dates", style = MaterialTheme.typography.labelSmall)
 				event.reminderMinutesBefore?.let { Text(calendarReminderLabel(it, event.allDay), style = MaterialTheme.typography.labelSmall) }
@@ -1107,10 +1192,47 @@ private fun eventEnd(event: EventRow): LocalDateTime =
 	runCatching { event.start.plus(Duration.parse(event.duration)) }.getOrDefault(event.start)
 
 @Composable
+private fun EventDateTimeRow(
+	label: String,
+	value: String,
+	allDay: Boolean,
+	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
+	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
+	onValue: (String) -> Unit,
+) {
+	val parsed = parseEventDate(value, allDay)
+	Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+		Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+		TextButton(
+			onClick = {
+				pickDate(parsed?.toLocalDate()) { date ->
+					val next = LocalDateTime.of(date, parsed?.toLocalTime() ?: LocalTime.of(9, 0))
+					onValue(if (allDay) date.format(eventDate) else next.format(eventDateTime))
+				}
+			},
+			modifier = Modifier.semantics { contentDescription = "$label date" },
+		) { Text(parsed?.toLocalDate()?.format(eventDate) ?: "Choose date") }
+		if (!allDay) {
+			TextButton(
+				onClick = {
+					pickTime(parsed?.toLocalTime()) { time ->
+						val next = LocalDateTime.of(parsed?.toLocalDate() ?: LocalDate.now(), time)
+						onValue(next.format(eventDateTime))
+					}
+				},
+				modifier = Modifier.semantics { contentDescription = "$label time" },
+			) { Text(parsed?.toLocalTime()?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "Choose time") }
+		}
+	}
+}
+
+@Composable
 private fun EventEditor(
 	initial: EventDraft,
 	isNew: Boolean,
 	isSeries: Boolean,
+	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
+	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
 	onDraft: (EventDraft) -> Unit,
 	onDismiss: () -> Unit,
 	onSave: (EventDraft) -> Unit,
@@ -1122,6 +1244,9 @@ private fun EventEditor(
 	var draft by remember(initial) { mutableStateOf(initial) }
 	var choosingTimeZone by remember { mutableStateOf(false) }
 	val error = draft.validationError()
+	val attendeeLabels = calendarAttendeeLabels(draft.metadata)
+	val organizer = draft.metadata.objectValue("androidCalendar")?.string("organizer")
+	val providerReminders = calendarProviderReminderMinutes(draft.metadata)
 	LaunchedEffect(draft) {
 		delay(250)
 		onDraft(draft)
@@ -1163,8 +1288,22 @@ private fun EventEditor(
 					)
 					Text("All day")
 				}
-				OutlinedTextField(draft.start, { draft = draft.copy(start = it) }, label = { Text(if (draft.allDay) "Start · YYYY-MM-DD" else "Start · YYYY-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth())
-				OutlinedTextField(draft.end, { draft = draft.copy(end = it) }, label = { Text(if (draft.allDay) "End · YYYY-MM-DD" else "End · YYYY-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth())
+				EventDateTimeRow(
+					label = "Starts",
+					value = draft.start,
+					allDay = draft.allDay,
+					pickDate = pickDate,
+					pickTime = pickTime,
+					onValue = { draft = draft.copy(start = it) },
+				)
+				EventDateTimeRow(
+					label = "Ends",
+					value = draft.end,
+					allDay = draft.allDay,
+					pickDate = pickDate,
+					pickTime = pickTime,
+					onValue = { draft = draft.copy(end = it) },
+				)
 				if (!draft.allDay) {
 					Text("Time zone", style = MaterialTheme.typography.labelMedium)
 					TextButton(
@@ -1176,37 +1315,84 @@ private fun EventEditor(
 					}
 				}
 				OutlinedTextField(draft.location, { draft = draft.copy(location = it) }, label = { Text("Location") }, modifier = Modifier.fillMaxWidth())
-				Text("Repeat", style = MaterialTheme.typography.labelMedium)
-				FlowRow(
-					horizontalArrangement = Arrangement.spacedBy(6.dp),
-					verticalArrangement = Arrangement.spacedBy(6.dp),
-					maxItemsInEachRow = 2,
-				) {
-					(listOf("none", "daily", "weekly", "monthly", "yearly") + if (draft.recurrence == "custom") listOf("custom") else emptyList()).forEach { repeat ->
-						FilterChip(draft.recurrence == repeat, { draft = draft.copy(recurrence = repeat) }, label = { Text(repeat) })
+				if (organizer != null || attendeeLabels.isNotEmpty()) {
+					Text("People", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+					organizer?.let { Text("Organizer · $it", style = MaterialTheme.typography.bodyMedium) }
+					attendeeLabels.forEach { attendee -> Text(attendee, style = MaterialTheme.typography.bodyMedium) }
+					Text("Attendee changes remain managed by the Android calendar provider.", style = MaterialTheme.typography.labelSmall)
+				}
+				ScheduleChoiceRow(
+					label = "Repeat",
+					value = recurrenceChoices.firstOrNull { it.first == draft.recurrence }?.second ?: "Custom schedule",
+					choices = recurrenceChoices + if (draft.recurrence == "custom") listOf("custom" to "Custom schedule") else emptyList(),
+					onSelected = { draft = draft.copy(recurrence = it) },
+				)
+				if (draft.recurrence !in setOf("none", "custom")) {
+					ScheduleNumberRow(
+						label = "Every",
+						value = draft.recurrenceInterval,
+						valueLabel = recurrenceIntervalLabel(draft.recurrence, draft.recurrenceInterval),
+						onValue = { draft = draft.copy(recurrenceInterval = it) },
+						maximum = Int.MAX_VALUE,
+					)
+					ScheduleChoiceRow(
+						label = "Ends",
+						value =
+							when (draft.recurrenceEnd) {
+								"count" -> "After ${draft.recurrenceCount ?: 2} occurrences"
+								"until" -> draft.recurrenceUntil.ifBlank { "On a date" }
+								else -> "Never"
+							},
+						choices = listOf("never" to "Never", "count" to "After a number of occurrences", "until" to "On a date"),
+						onSelected = {
+							draft =
+								draft.copy(
+									recurrenceEnd = it,
+									recurrenceCount = if (it == "count") draft.recurrenceCount ?: 2 else null,
+									recurrenceUntil = if (it == "until") draft.recurrenceUntil else "",
+								)
+						},
+					)
+					if (draft.recurrenceEnd == "count") {
+						ScheduleNumberRow(
+							label = "Occurrences",
+							value = draft.recurrenceCount ?: 2,
+							valueLabel = (draft.recurrenceCount ?: 2).toString(),
+							onValue = { draft = draft.copy(recurrenceCount = it) },
+							maximum = Int.MAX_VALUE,
+						)
+					}
+					if (draft.recurrenceEnd == "until") {
+						TextButton(
+							onClick = {
+								val current = runCatching { LocalDate.parse(draft.recurrenceUntil, eventDate) }.getOrNull()
+								pickDate(current) { draft = draft.copy(recurrenceUntil = it.format(eventDate)) }
+							},
+							modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Repeat through ${draft.recurrenceUntil.ifBlank { "date not chosen" }}" },
+						) {
+							Text(draft.recurrenceUntil.ifBlank { "Choose repeat end date" }, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+						}
 					}
 				}
 				draft.originalRecurrence?.let { original ->
-					if (original.keys.any { it !in setOf("@type", "frequency") } && original.string("frequency") == draft.recurrence) {
+					if (original.keys.any { it !in setOf("@type", "frequency", "interval", "count", "until") } && original.string("frequency") == draft.recurrence) {
 						Text("Advanced recurrence details will be preserved", style = MaterialTheme.typography.labelSmall)
 					}
 				}
 				if (draft.originalCustomRecurrence && draft.recurrence == "custom") {
 					Text("Android's custom recurrence dates will be preserved", style = MaterialTheme.typography.labelSmall)
 				}
-				Text("Reminder", style = MaterialTheme.typography.labelMedium)
-				FlowRow(
-					horizontalArrangement = Arrangement.spacedBy(6.dp),
-					verticalArrangement = Arrangement.spacedBy(6.dp),
-					maxItemsInEachRow = 3,
-				) {
-					calendarReminderChoices(draft.allDay).forEach { (minutes, label) ->
-						FilterChip(
-							selected = draft.reminderMinutesBefore == minutes,
-							onClick = { draft = draft.copy(reminderMinutesBefore = minutes) },
-							label = { Text(label) },
-						)
-					}
+				ScheduleChoiceRow(
+					label = "Reminder",
+					value = calendarReminderChoices(draft.allDay).firstOrNull { it.first == draft.reminderMinutesBefore }?.second ?: "${draft.reminderMinutesBefore} min",
+					choices = calendarReminderChoices(draft.allDay).map { (minutes, label) -> (minutes?.toString() ?: "off") to label },
+					onSelected = { value -> draft = draft.copy(reminderMinutesBefore = value.takeUnless { it == "off" }?.toInt()) },
+				)
+				if (providerReminders.size > 1 && draft.reminderMinutesBefore == providerReminders.firstOrNull()) {
+					Text(
+						"${providerReminders.size - 1} additional Android reminder${if (providerReminders.size == 2) " is" else "s are"} preserved.",
+						style = MaterialTheme.typography.labelSmall,
+					)
 				}
 				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 			}
@@ -1281,6 +1467,10 @@ internal fun storedEventDraft(draft: EventDraft): String =
 		put("start", draft.start)
 		put("end", draft.end)
 		put("recurrence", draft.recurrence)
+		put("recurrenceInterval", draft.recurrenceInterval)
+		put("recurrenceEnd", draft.recurrenceEnd)
+		if (draft.recurrenceCount != null) put("recurrenceCount", draft.recurrenceCount)
+		put("recurrenceUntil", draft.recurrenceUntil)
 		put("originalRecurrence", draft.originalRecurrence ?: JsonNull)
 		put("originalCustomRecurrence", draft.originalCustomRecurrence)
 		put("location", draft.location)
@@ -1293,6 +1483,7 @@ internal fun parseStoredEventDraft(value: String?): EventDraft? =
 	runCatching {
 		if (value == null) return null
 		val row = Json.parseToJsonElement(value) as JsonObject
+		val originalRecurrence = row.objectValue("originalRecurrence")
 		EventDraft(
 			title = row.string("title").orEmpty(),
 			description = row.string("description").orEmpty(),
@@ -1300,7 +1491,17 @@ internal fun parseStoredEventDraft(value: String?): EventDraft? =
 			start = row.string("start").orEmpty(),
 			end = row.string("end").orEmpty(),
 			recurrence = row.string("recurrence") ?: "none",
-			originalRecurrence = row.objectValue("originalRecurrence"),
+			recurrenceInterval = row.int("recurrenceInterval") ?: originalRecurrence?.int("interval") ?: 1,
+			recurrenceEnd =
+				row.string("recurrenceEnd")
+					?: when {
+						originalRecurrence?.int("count") != null -> "count"
+						originalRecurrence?.string("until") != null -> "until"
+						else -> "never"
+					},
+			recurrenceCount = row.int("recurrenceCount") ?: originalRecurrence?.int("count"),
+			recurrenceUntil = row.string("recurrenceUntil") ?: originalRecurrence?.string("until")?.take(10).orEmpty(),
+			originalRecurrence = originalRecurrence,
 			originalCustomRecurrence = row.bool("originalCustomRecurrence") ?: false,
 			location = row.string("location").orEmpty(),
 			timeZone = row.string("timeZone") ?: ZoneId.systemDefault().id,
@@ -1323,6 +1524,22 @@ internal fun upgradeStoredEventDraft(
 			},
 		originalRecurrence = restored.originalRecurrence ?: event?.recurrenceRule,
 		originalCustomRecurrence = restored.originalCustomRecurrence || customSeries,
+		recurrenceInterval =
+			if (restored.originalRecurrence == null) event?.recurrenceRule?.int("interval") ?: restored.recurrenceInterval else restored.recurrenceInterval,
+		recurrenceEnd =
+			if (restored.originalRecurrence == null) {
+				when {
+					event?.recurrenceRule?.int("count") != null -> "count"
+					event?.recurrenceRule?.string("until") != null -> "until"
+					else -> restored.recurrenceEnd
+				}
+			} else {
+				restored.recurrenceEnd
+			},
+		recurrenceCount =
+			if (restored.originalRecurrence == null) event?.recurrenceRule?.int("count") ?: restored.recurrenceCount else restored.recurrenceCount,
+		recurrenceUntil =
+			if (restored.originalRecurrence == null) event?.recurrenceRule?.string("until")?.take(10) ?: restored.recurrenceUntil else restored.recurrenceUntil,
 	)
 }
 

@@ -337,8 +337,8 @@ fun TodosScreen(
 	initialCreateTitle: String? = null,
 	initialCreateDescription: String? = null,
 	requestReminderAccess: (android.content.Context) -> Unit = ReminderScheduler::requestExactAlarmAccess,
-	pickDate: (Context, LocalDate?, (LocalDate) -> Unit) -> Unit = ::showTodoDatePicker,
-	pickTime: (Context, LocalTime?, (LocalTime) -> Unit) -> Unit = ::showTodoTimePicker,
+	pickDate: (Context, LocalDate?, (LocalDate) -> Unit) -> Unit = ::showScheduleDatePicker,
+	pickTime: (Context, LocalTime?, (LocalTime) -> Unit) -> Unit = ::showScheduleTimePicker,
 ) {
 	val context = LocalContext.current
 	val flow = remember(repository) { repository.observeRows("todos") }
@@ -739,7 +739,7 @@ private fun TodoEditor(
 						) { Text("Clear") }
 					}
 				}
-				TodoChoiceRow(
+				ScheduleChoiceRow(
 					label = "Repeat",
 					value = recurrenceChoices.firstOrNull { it.first == draft.recurrence }?.second ?: "Custom schedule",
 					choices = recurrenceChoices + if (draft.recurrence == "custom") listOf("custom" to "Custom schedule") else emptyList(),
@@ -753,21 +753,21 @@ private fun TodoEditor(
 					},
 				)
 				if (draft.recurrence != "none" && draft.recurrence != "custom") {
-					TodoNumberRow(
+					ScheduleNumberRow(
 						label = "Every",
 						value = draft.recurrenceInterval,
-						valueLabel = recurrenceUnit(draft.recurrence, draft.recurrenceInterval),
+						valueLabel = recurrenceIntervalLabel(draft.recurrence, draft.recurrenceInterval),
 						onValue = { draft = draft.copy(recurrenceInterval = it) },
 						maximum = Int.MAX_VALUE,
 					)
-					TodoChoiceRow(
+					ScheduleChoiceRow(
 						label = "Ends",
 						value = if (draft.recurrenceCount == null) "Never" else "After ${draft.recurrenceCount} occurrences",
 						choices = listOf("never" to "Never", "count" to "After a number of occurrences"),
 						onSelected = { draft = draft.copy(recurrenceCount = if (it == "count") draft.recurrenceCount ?: 2 else null) },
 					)
 					draft.recurrenceCount?.let { count ->
-						TodoNumberRow(
+						ScheduleNumberRow(
 							label = "Occurrences",
 							value = count,
 							valueLabel = count.toString(),
@@ -776,7 +776,7 @@ private fun TodoEditor(
 						)
 					}
 				}
-				TodoChoiceRow(
+				ScheduleChoiceRow(
 					label = "Reminder",
 					value = reminderChoices.firstOrNull { it.first == draft.reminderMinutesBefore }?.second ?: "${draft.reminderMinutesBefore} min",
 					choices = reminderChoices.map { (minutes, label) -> (minutes?.toString() ?: "off") to label },
@@ -825,7 +825,7 @@ private fun TodoEditor(
 }
 
 @Composable
-private fun TodoChoiceRow(
+internal fun ScheduleChoiceRow(
 	label: String,
 	value: String,
 	choices: List<Pair<String, String>>,
@@ -859,7 +859,7 @@ private fun TodoChoiceRow(
 }
 
 @Composable
-private fun TodoNumberRow(
+internal fun ScheduleNumberRow(
 	label: String,
 	value: Int,
 	valueLabel: String,
@@ -946,7 +946,7 @@ internal fun parseStoredTodoDraft(value: String?): TodoDraft? =
 private fun formatTodoDue(date: LocalDate, time: LocalTime?): String =
 	if (time == null) date.format(todoDateOnlyFormat) else LocalDateTime.of(date, time).format(todoDateFormat)
 
-private fun recurrenceUnit(frequency: String, count: Int): String {
+internal fun recurrenceIntervalLabel(frequency: String, count: Int): String {
 	val singular =
 		when (frequency) {
 			"daily" -> "day"
@@ -959,7 +959,7 @@ private fun recurrenceUnit(frequency: String, count: Int): String {
 	return if (count == 1) singular else "$count ${singular}s"
 }
 
-private fun showTodoDatePicker(
+internal fun showScheduleDatePicker(
 	context: Context,
 	initial: LocalDate?,
 	onPicked: (LocalDate) -> Unit,
@@ -974,7 +974,7 @@ private fun showTodoDatePicker(
 	).show()
 }
 
-private fun showTodoTimePicker(
+internal fun showScheduleTimePicker(
 	context: Context,
 	initial: LocalTime?,
 	onPicked: (LocalTime) -> Unit,
@@ -998,7 +998,7 @@ private const val BLOCKED_ALPHA = 0.48f
 private const val TODO_DRAG_LONG_PRESS_MS = 250L
 
 private val reminderChoices = listOf(null to "Off", 0 to "At time", 10 to "10 min", 60 to "1 hour", 1440 to "1 day")
-private val recurrenceChoices =
+internal val recurrenceChoices =
 	listOf(
 		"none" to "Does not repeat",
 		"daily" to "Daily",

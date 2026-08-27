@@ -35,6 +35,21 @@ description, conferencing or other provider extended properties, and stable
 provider identifiers. Unsupported or unavailable provider behavior is reported
 as a failure; fields are not silently fabricated.
 
+The native Clara editor uses Android date and time pickers and can author
+all-day or timed events, zones, locations, reminders, and hourly, daily,
+weekly, monthly, or yearly recurrence with intervals and either occurrence or
+date bounds. Imported advanced recurrence fields and custom exception dates are
+preserved until the user explicitly replaces or disables them. Provider
+organizers and attendees are inspectable in Clara; attendee changes remain in
+the provider's own UI because they can send invitations and are not a safe
+generic metadata edit.
+
+Android providers may attach several reminders even though Clara's own event
+editor exposes one primary reminder. An unrelated Clara edit preserves the
+complete provider reminder set. Changing the primary reminder deliberately
+replaces that set, while choosing Off records an explicit clear; absence is not
+mistaken for “leave the provider unchanged.”
+
 Android provider observations and write results enter the encrypted local
 outbox. Bounded background work and active sessions deliver that outbox to Core
 through the paired onion service. Calendar observers never establish their own
