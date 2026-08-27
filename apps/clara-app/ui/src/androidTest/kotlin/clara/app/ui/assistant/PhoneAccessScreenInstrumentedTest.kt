@@ -3,6 +3,7 @@ package clara.app.ui.assistant
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -16,6 +17,14 @@ import clara.app.system.contacts.PhoneContactAccessState
 import clara.app.system.contacts.PhoneContactCollectionMode
 import clara.app.system.contacts.PhoneContactField
 import clara.app.system.contacts.PhoneContactSummary
+import clara.app.system.context.ApprovedBluetoothDevice
+import clara.app.system.context.PhoneContextAccessState
+import clara.app.system.context.PhoneContextConfiguration
+import clara.app.system.context.PhoneContextPermissions
+import clara.app.system.context.PhoneLocationMode
+import clara.app.system.context.PhoneLocationPrecision
+import clara.app.system.context.PhoneLocationPreview
+import clara.app.system.context.PhonePlace
 import clara.app.system.notifications.NotificationCapturePreferences
 import clara.app.system.notifications.NotificationCaptureMode
 import clara.app.system.notifications.PhoneNotificationPreview
@@ -575,6 +584,229 @@ class PhoneAccessScreenInstrumentedTest {
 		}
 	}
 
+	@Test
+	fun phoneContextPrimerExplainsScopePrivacyAndBatteryBoundary() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneContextPrimer(
+					onContinue = { actions += "continue" },
+					onDismiss = { actions += "cancel" },
+				)
+			}
+		}
+
+		compose.onNodeWithText("Every sensitive category starts off", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Approximate location is reduced before it reaches storage", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("infrequent work instead of a permanent connection", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Choose access").performClick()
+		compose.runOnIdle { assertEquals(listOf("continue"), actions) }
+	}
+
+	@Test
+	fun phoneContextManagerSavesTheExactSelectedAuthority() {
+		val bluetooth = ApprovedBluetoothDevice("a".repeat(64), "Quiet headphones")
+		var saved: PhoneContextConfiguration? = null
+		compose.setContent {
+			ClaraTheme {
+				PhoneContextDialog(
+					state = phoneContextState(),
+					availableBluetoothDevices = listOf(bluetooth),
+					previewCurrent = { null },
+					onSave = { saved = it },
+					onEditPlace = {},
+					onAddPlace = {},
+					onRemovePlace = {},
+					onDisable = {},
+					onDelete = {},
+					onRetry = {},
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithTag("phone-context-mode-background").performScrollTo().performClick()
+		compose.onNodeWithText("Approximate").performClick()
+		compose.onNodeWithTag("phone-context-activity").performScrollTo().performClick()
+		compose.onNodeWithTag("phone-context-device-state").performScrollTo().performClick()
+		compose.onNodeWithTag("phone-context-bluetooth").performScrollTo().performClick()
+		compose.onNodeWithTag("phone-context-dialog").performScrollToNode(hasText("Quiet headphones"))
+		compose.onNodeWithText("Quiet headphones").performClick()
+		compose.onNodeWithText("30 min").performScrollTo().performClick()
+		compose.onNodeWithText("1 hour").performClick()
+		compose.onNodeWithText("30 days").performScrollTo().performClick()
+		compose.onNodeWithText("90 days").performClick()
+		compose.onNodeWithText("Save").performClick()
+
+		compose.runOnIdle {
+			assertEquals(
+				PhoneContextConfiguration(
+					locationMode = PhoneLocationMode.BACKGROUND,
+					precision = PhoneLocationPrecision.PRECISE,
+					activityEnabled = true,
+					deviceStateEnabled = true,
+					bluetoothEnabled = true,
+					approvedBluetoothDevices = listOf(bluetooth),
+					retentionDays = 90,
+					sampleIntervalMinutes = 60,
+				),
+				saved,
+			)
+		}
+	}
+
+	@Test
+	fun phoneContextPreviewIsClearlyNonPersisting() {
+		compose.setContent {
+			ClaraTheme {
+				PhoneContextDialog(
+					state =
+						phoneContextState(
+							configuration = PhoneContextConfiguration(locationMode = PhoneLocationMode.ON_DEMAND),
+						),
+					availableBluetoothDevices = emptyList(),
+					previewCurrent = {
+						PhoneLocationPreview(37.98, 23.72, 1_000.0, 100, PhoneLocationPrecision.APPROXIMATE)
+					},
+					onSave = {},
+					onEditPlace = {},
+					onAddPlace = {},
+					onRemovePlace = {},
+					onDisable = {},
+					onDelete = {},
+					onRetry = {},
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Preview current location").performScrollTo().performClick()
+		compose.waitForIdle()
+		compose.onNodeWithText("not saved", substring = true).performScrollTo().assertIsDisplayed()
+	}
+
+	@Test
+	fun phoneContextManagerExposesPlacesFailuresDisableAndDeletion() {
+		val actions = mutableListOf<String>()
+		val place = PhonePlace("11111111-1111-4111-8111-111111111111", "Home", 37.98, 23.72, 150.0, true)
+		compose.setContent {
+			ClaraTheme {
+				PhoneContextDialog(
+					state =
+						phoneContextState(
+							configuration = PhoneContextConfiguration(locationMode = PhoneLocationMode.ON_DEMAND),
+							places = listOf(place),
+							retained = 4,
+							pending = 2,
+							failed = 1,
+						),
+					availableBluetoothDevices = emptyList(),
+					previewCurrent = { null },
+					onSave = {},
+					onEditPlace = { actions += "edit:${it.id}" },
+					onAddPlace = { actions += "add" },
+					onRemovePlace = { actions += "remove:${it.id}" },
+					onDisable = { actions += "disable" },
+					onDelete = { actions += "delete" },
+					onRetry = { actions += "retry" },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithTag("phone-context-dialog").performScrollToNode(hasText("Home"))
+		compose.onNodeWithText("Home").assertIsDisplayed()
+		compose.onNodeWithText("Edit").performClick()
+		compose.onNodeWithText("Remove").performClick()
+		compose.onNodeWithText("Add place").performScrollTo().performClick()
+		compose.onNodeWithText("4 retained · 2 queued · 1 failed", substring = true).performScrollTo().assertIsDisplayed()
+		compose.onNodeWithText("Retry failed changes").performScrollTo().performClick()
+		compose.onNodeWithText("Turn off").performScrollTo().performClick()
+		compose.onNodeWithText("Delete collected data").performScrollTo().performClick()
+		compose.runOnIdle {
+			assertEquals(
+				listOf("edit:${place.id}", "remove:${place.id}", "add", "retry", "disable", "delete"),
+				actions,
+			)
+		}
+	}
+
+	@Test
+	fun phoneContextManagerShowsCollectionFailuresWithoutASeparateDashboard() {
+		compose.setContent {
+			ClaraTheme {
+				PhoneContextDialog(
+					state = phoneContextState(error = "Android could not determine the current location."),
+					availableBluetoothDevices = emptyList(),
+					previewCurrent = { null },
+					onSave = {},
+					onEditPlace = {},
+					onAddPlace = {},
+					onRemovePlace = {},
+					onDisable = {},
+					onDelete = {},
+					onRetry = {},
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Android could not determine the current location.").assertIsDisplayed()
+	}
+
+	@Test
+	fun backgroundPermissionPrimerStatesCadenceAndNoPermanentConnection() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneContextPermissionPrimer(
+					step = PhoneContextPermissionStep.BACKGROUND_LOCATION,
+					sampleIntervalMinutes = 60,
+					onContinue = { actions += "continue" },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("samples no more often than every 60 minutes", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("it does not keep Tor connected", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Open Android settings").performClick()
+		compose.runOnIdle { assertEquals(listOf("continue"), actions) }
+	}
+
+	@Test
+	fun phoneContextDeletionRequiresAnExplicitScope() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneContextDeleteScopeDialog(
+					onChoose = { actions += "scope:$it" },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Location and place events").performClick()
+		compose.runOnIdle { assertEquals(listOf("scope:location"), actions) }
+	}
+
+	@Test
+	fun phoneContextDeletionExplainsTheExternalDataBoundary() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneContextDeleteConfirmation(
+					scope = "location",
+					onConfirm = { actions += "delete" },
+					onDismiss = {},
+				)
+			}
+		}
+		compose.onNodeWithText("does not change Android location history", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Delete").performClick()
+		compose.runOnIdle { assertEquals(listOf("delete"), actions) }
+	}
+
 	private fun deviceCalendar(
 		id: String,
 		name: String,
@@ -608,5 +840,27 @@ class PhoneAccessScreenInstrumentedTest {
 		pendingChanges = 0,
 		failedChanges = 0,
 		selectedContacts = selected,
+	)
+
+	private fun phoneContextState(
+		configuration: PhoneContextConfiguration = PhoneContextConfiguration(),
+		places: List<PhonePlace> = emptyList(),
+		retained: Int = 0,
+		pending: Int = 0,
+		failed: Int = 0,
+		error: String? = null,
+	) = PhoneContextAccessState(
+		consented = true,
+		desired = configuration,
+		effective = configuration,
+		permissions = PhoneContextPermissions(true, true, true, true, true),
+		places = places,
+		retainedObservations = retained,
+		pendingChanges = pending,
+		failedChanges = failed,
+		lastCollectedAt = null,
+		lastSyncedAt = null,
+		pausedReasons = emptyList(),
+		error = error,
 	)
 }

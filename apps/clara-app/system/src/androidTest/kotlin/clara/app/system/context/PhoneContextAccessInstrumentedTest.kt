@@ -192,6 +192,52 @@ class PhoneContextAccessInstrumentedTest {
 		assertTrue(access.queueObservation(preciseEvent))
 	}
 
+	@Test
+	fun namedPlaceMutationsRemainVisibleEncryptedAndReplaceableWhileOffline() {
+		val access = PhoneContextAccess(context, { grants }, {})
+		assertEquals(
+			PhoneContextChangeResult.QUEUED,
+			access.configure(
+				PhoneContextConfiguration(
+					locationMode = PhoneLocationMode.BACKGROUND,
+					precision = PhoneLocationPrecision.PRECISE,
+				),
+			),
+		)
+		val placeId = "41234567-89ab-4def-8abc-0123456789ab"
+		assertEquals(
+			PhoneContextChangeResult.QUEUED,
+			access.savePlace(PhonePlace(placeId, "Home", 37.98, 23.72, 150.0, true)),
+		)
+		assertEquals("Home", access.state().places.single().name)
+
+		MirrorDb(context).use { db ->
+			val sealed =
+				db.readableDatabase.query("phone_context_place_pending", arrayOf("payload"), null, null, null, null, null).use {
+					assertTrue(it.moveToFirst())
+					it.getString(0)
+				}
+			assertTrue(SensitivePayloadCodec.isEncoded(sealed))
+			assertFalse(sealed.contains("Home"))
+		}
+
+		assertEquals(
+			PhoneContextChangeResult.QUEUED,
+			access.savePlace(PhonePlace(placeId, "Home", 37.98, 23.72, 250.0, true)),
+		)
+		assertEquals(250.0, access.state().places.single().radiusMeters, 0.0)
+		MirrorDb(context).use { db ->
+			assertEquals(1, db.pendingOutbox(now = Long.MAX_VALUE).count { it.op == "phone.context.place.upsert" })
+		}
+
+		assertEquals(PhoneContextChangeResult.QUEUED, access.removePlace(placeId))
+		assertTrue(access.state().places.isEmpty())
+		MirrorDb(context).use { db ->
+			val placeChanges = db.pendingOutbox(now = Long.MAX_VALUE).filter { it.op.startsWith("phone.context.place.") }
+			assertEquals(listOf("phone.context.place.remove"), placeChanges.map(MirrorDb.OutboxItem::op))
+		}
+	}
+
 	private companion object {
 		const val PREFERENCES = "clara_phone_context_v1"
 	}

@@ -1,6 +1,8 @@
 package clara.app.system.context
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Base64
@@ -181,14 +183,20 @@ class PhoneContextAccess(
 				put("enabled", place.enabled)
 			}
 		val queued = withDb { it.enqueuePhonePlaceUpsert(payload, "phone-place-${place.id}-${UUID.randomUUID()}") }
-		if (queued) nudge()
+		if (queued) {
+			workReconciler(appContext)
+			nudge()
+		}
 		return if (queued) PhoneContextChangeResult.QUEUED else PhoneContextChangeResult.INVALID
 	}
 
 	fun removePlace(id: String): PhoneContextChangeResult {
 		if (!PHONE_CONTEXT_UUID.matches(id)) return PhoneContextChangeResult.INVALID
 		val queued = withDb { it.enqueuePhonePlaceRemove(id, "phone-place-remove-$id-${UUID.randomUUID()}") }
-		if (queued) nudge()
+		if (queued) {
+			workReconciler(appContext)
+			nudge()
+		}
 		return if (queued) PhoneContextChangeResult.QUEUED else PhoneContextChangeResult.INVALID
 	}
 
@@ -218,6 +226,23 @@ class PhoneContextAccess(
 		val current = load()
 		if (!preferences.contains(KEY_STATE)) check(save(current)) { "Phone context identity could not be retained" }
 		return bluetoothDeviceId(current.bluetoothSalt, providerIdentity)
+	}
+
+	@SuppressLint("MissingPermission")
+	fun availableBluetoothDevices(): List<ApprovedBluetoothDevice> {
+		if (!permissions().bluetoothConnect) return emptyList()
+		val manager = appContext.getSystemService(BluetoothManager::class.java) ?: return emptyList()
+		return runCatching {
+			manager.adapter?.bondedDevices.orEmpty().map { device ->
+				ApprovedBluetoothDevice(
+					id = bluetoothIdentity(device.address),
+					name = device.name?.trim()?.takeIf(String::isNotEmpty)?.take(200) ?: "Unnamed Bluetooth device",
+				)
+			}.distinctBy(ApprovedBluetoothDevice::id).sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, ApprovedBluetoothDevice::name))
+		}.getOrElse {
+			recordError(it.message ?: "Android could not list paired Bluetooth devices")
+			emptyList()
+		}
 	}
 
 	fun markSynced(
@@ -256,19 +281,19 @@ class PhoneContextAccess(
 
 	private fun places(): List<PhonePlace> =
 		withDb { db ->
-			db.rows("contextPlaces").values.mapNotNull { raw ->
-				runCatching {
-					val row = Json.parseToJsonElement(raw).jsonObject
-					PhonePlace(
-						id = row["id"]!!.jsonPrimitive.content.lowercase(),
-						name = row["name"]!!.jsonPrimitive.content,
-						latitude = row["latitude"]!!.jsonPrimitive.content.toDouble(),
-						longitude = row["longitude"]!!.jsonPrimitive.content.toDouble(),
-						radiusMeters = row["radiusMeters"]!!.jsonPrimitive.content.toDouble(),
-						enabled = row["enabled"]!!.jsonPrimitive.booleanOrNull == true,
-					)
-				}.getOrNull()
-			}.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, PhonePlace::name).thenBy(PhonePlace::id))
+			val resolved =
+				db.rows("contextPlaces").values.mapNotNull(::parsePhonePlace).associateByTo(linkedMapOf(), PhonePlace::id)
+			for (pending in db.phoneContextPendingPlaces()) {
+				if (pending.deleted) {
+					if (pending.id !in resolved) db.removePhoneContextPendingPlace(pending.id)
+					resolved.remove(pending.id)
+				} else {
+					val desired = parsePhonePlace(pending.payload) ?: continue
+					if (resolved[pending.id] == desired) db.removePhoneContextPendingPlace(pending.id)
+					resolved[pending.id] = desired
+				}
+			}
+			resolved.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, PhonePlace::name).thenBy(PhonePlace::id))
 		}
 
 	private fun load(): PrivateState {
@@ -422,6 +447,19 @@ private fun observationAllowed(
 		PhoneContextKind.ACTIVITY -> configuration.activityEnabled
 		PhoneContextKind.DEVICE_STATE -> configuration.deviceStateEnabled
 	}
+
+private fun parsePhonePlace(raw: String): PhonePlace? =
+	runCatching {
+		val row = Json.parseToJsonElement(raw).jsonObject
+		PhonePlace(
+			id = row["id"]!!.jsonPrimitive.content.lowercase(),
+			name = row["name"]!!.jsonPrimitive.content,
+			latitude = row["latitude"]!!.jsonPrimitive.content.toDouble(),
+			longitude = row["longitude"]!!.jsonPrimitive.content.toDouble(),
+			radiusMeters = row["radiusMeters"]!!.jsonPrimitive.content.toDouble(),
+			enabled = row["enabled"]!!.jsonPrimitive.booleanOrNull == true,
+		)
+	}.getOrNull()
 
 private fun JsonObject.string(key: String): String? =
 	(this[key] as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content?.trim()?.takeIf(String::isNotEmpty)

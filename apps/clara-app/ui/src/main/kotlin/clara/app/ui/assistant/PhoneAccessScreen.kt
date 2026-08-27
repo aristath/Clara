@@ -346,6 +346,7 @@ fun PhoneAccessPanel() {
 		contactFeedback = contactFeedback,
 		quickSettingsTileStatus = tileRequest?.message(),
 		onAddQuickSettingsTile = { access.requestQuickPromptTile { tileRequest = it } },
+		phoneContext = { PhoneContextAccessControl() },
 	)
 	if (showContactPrimer) {
 		ContactAccessPrimer(
@@ -616,6 +617,7 @@ internal fun PhoneAccessPanel(
 	contactFeedback: String? = null,
 	quickSettingsTileStatus: String? = null,
 	onAddQuickSettingsTile: () -> Unit,
+	phoneContext: @Composable () -> Unit = {},
 ) {
 	Column(
 		modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -700,6 +702,7 @@ internal fun PhoneAccessPanel(
 		calendarFeedback?.let {
 			Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
+		phoneContext()
 		Text(
 			"When invoked, Clara can receive the visible assist context Android provides. Password fields, blocked views, secure screens, and denied content are never bypassed.",
 			style = MaterialTheme.typography.bodySmall,
@@ -1274,7 +1277,7 @@ private fun NotificationCaptureMode.label(): String =
 	}
 
 @Composable
-private fun AccessRow(
+internal fun AccessRow(
 	title: String,
 	status: String,
 	action: @Composable () -> Unit,
