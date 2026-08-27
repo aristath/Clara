@@ -84,22 +84,33 @@ class PhoneContactAccess(
 		mode: PhoneContactCollectionMode,
 		fields: Set<PhoneContactField>,
 	): PhoneContactSyncResult {
-		if (!hasReadPermission()) return PhoneContactSyncResult.PERMISSION_REQUIRED
+		if (mode == PhoneContactCollectionMode.ALL && !hasReadPermission()) return PhoneContactSyncResult.PERMISSION_REQUIRED
+		val previousMode = mode()
+		val approvedFields = effectiveFields(mode, fields)
 		preferences.edit(commit = true) {
 			putBoolean(KEY_CONSENTED, true)
 			putBoolean(KEY_ENABLED, true)
 			putString(KEY_MODE, mode.wireName)
-			putStringSet(KEY_FIELDS, fields.mapTo(mutableSetOf(), PhoneContactField::wireName))
+			putStringSet(KEY_FIELDS, approvedFields.mapTo(mutableSetOf(), PhoneContactField::wireName))
 			remove(KEY_LAST_ERROR)
 			putBoolean(KEY_SUSPENDED, false)
 		}
-		return collectAndQueue(mode, fields)
+		return if (mode == PhoneContactCollectionMode.SELECTED && !hasReadPermission()) {
+			queueRetainedSelection(approvedFields, retainExisting = previousMode == PhoneContactCollectionMode.SELECTED)
+		} else if (mode == PhoneContactCollectionMode.SELECTED && previousMode == PhoneContactCollectionMode.ALL) {
+			queueSnapshot(mode, approvedFields, emptyList())
+		} else {
+			collectAndQueue(mode, approvedFields)
+		}
 	}
 
 	/** Add or refresh the one contact the user chose in Android's delegated picker. */
 	fun addSelectedContact(uri: Uri): PhoneContactSyncResult {
-		if (!hasReadPermission()) return PhoneContactSyncResult.PERMISSION_REQUIRED
-		val selected = runCatching { collectSelectedUri(uri, fields()) }.getOrElse {
+		if (uri.authority != ContactsContract.AUTHORITY) {
+			return providerFailure(IllegalArgumentException("The selected item is not an Android contact"))
+		}
+		val approvedFields = effectiveFields(PhoneContactCollectionMode.SELECTED, fields())
+		val selected = runCatching { collectSelectedUri(uri, approvedFields) }.getOrElse {
 			return providerFailure(it)
 		} ?: return providerFailure(IllegalStateException("The selected contact is no longer available"))
 		val records = withDb(MirrorDb::phoneContactCachedRecords).associateByTo(linkedMapOf(), MirrorDb.PhoneContactSnapshotRecord::contactId)
@@ -111,7 +122,7 @@ class PhoneContactAccess(
 			remove(KEY_LAST_ERROR)
 			putBoolean(KEY_SUSPENDED, false)
 		}
-		return queueSnapshot(PhoneContactCollectionMode.SELECTED, fields(), records.values.toList())
+		return queueSnapshot(PhoneContactCollectionMode.SELECTED, approvedFields, records.values.toList())
 	}
 
 	fun removeSelectedContact(contactId: String): PhoneContactSyncResult {
@@ -130,6 +141,7 @@ class PhoneContactAccess(
 			return PhoneContactSyncResult.UNCHANGED
 		}
 		if (!hasReadPermission()) {
+			if (mode() == PhoneContactCollectionMode.SELECTED) return PhoneContactSyncResult.UNCHANGED
 			if (preferences.getBoolean(KEY_SUSPENDED, false)) return PhoneContactSyncResult.UNCHANGED
 			val queued =
 				withDb(db) { local -> local.disablePhoneContacts(mode().wireName, fields().mapTo(mutableSetOf(), PhoneContactField::wireName)) }
@@ -214,7 +226,24 @@ class PhoneContactAccess(
 		fields: Set<PhoneContactField>,
 	): PhoneContactPayload? {
 		val header = queryHeader(uri) ?: return null
-		return payloads(listOf(header), queryData(listOf(header.providerContactId), fields), fields, db = null).single()
+		val rows = if (hasReadPermission()) queryData(listOf(header.providerContactId), fields) else emptyList()
+		return payloads(listOf(header), rows, fields, db = null).single()
+	}
+
+	private fun queueRetainedSelection(
+		fields: Set<PhoneContactField>,
+		retainExisting: Boolean,
+	): PhoneContactSyncResult {
+		val records =
+			if (retainExisting) withDb(MirrorDb::phoneContactCachedRecords) else emptyList()
+		return queueSnapshot(
+			PhoneContactCollectionMode.SELECTED,
+			fields,
+			records.map { record ->
+				val payload = Json.parseToJsonElement(record.payload).jsonObject
+				record.copy(payload = scopedPhoneContactPayload(payload, fields).toString())
+			},
+		)
 	}
 
 	private fun payloads(
@@ -331,13 +360,23 @@ class PhoneContactAccess(
 
 	private fun mode(): PhoneContactCollectionMode = PhoneContactCollectionMode.fromWireName(preferences.getString(KEY_MODE, null))
 
+	private fun effectiveFields(
+		mode: PhoneContactCollectionMode,
+		fields: Set<PhoneContactField>,
+	): Set<PhoneContactField> =
+		if (mode == PhoneContactCollectionMode.SELECTED && !hasReadPermission()) {
+			setOf(PhoneContactField.NAMES)
+		} else {
+			fields
+		}
+
 	private fun fields(): Set<PhoneContactField> =
 		preferences.getStringSet(KEY_FIELDS, null)?.mapNotNullTo(mutableSetOf(), PhoneContactField::fromWireName)
 			?: DEFAULT_FIELDS
 
 	private fun nudge() {
 		val live = DataSyncService.INSTANCE
-		if (live != null) live.nudgeWrites() else ClaraBackgroundSync.enqueueCatchUp(appContext)
+		if (live != null) live.contactAccessChanged() else ClaraBackgroundSync.enqueueCatchUp(appContext)
 	}
 
 	private inline fun <T> withDb(block: (MirrorDb) -> T): T {

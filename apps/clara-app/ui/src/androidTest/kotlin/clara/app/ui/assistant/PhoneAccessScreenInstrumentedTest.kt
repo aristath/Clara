@@ -234,8 +234,9 @@ class PhoneAccessScreenInstrumentedTest {
 	fun contactStatusDistinguishesRevocationDisableAndSelectedScope() {
 		assertEquals(
 			"Paused; Android contact access was revoked",
-			contactAccessStatus(contactState(read = false, consented = true, enabled = true)),
+			contactAccessStatus(contactState(read = false, consented = true, enabled = true, mode = PhoneContactCollectionMode.ALL)),
 		)
+		assertEquals("0 selected", contactAccessStatus(contactState(read = false, consented = true, enabled = true)))
 		assertEquals("Off; access disabled", contactAccessStatus(contactState(read = true, consented = true, enabled = false)))
 		assertEquals(
 			"1 selected",
@@ -248,6 +249,31 @@ class PhoneAccessScreenInstrumentedTest {
 				),
 			),
 		)
+	}
+
+	@Test
+	fun selectedContactPickerWorksWithoutBroadPermissionAndLimitsTheSavedScope() {
+		var savedMode: PhoneContactCollectionMode? = null
+		var savedFields: Set<PhoneContactField> = emptySet()
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				ContactAccessDialog(
+					state = contactState(read = false, consented = false, enabled = false),
+					onSave = { mode, fields -> savedMode = mode; savedFields = fields },
+					onRequestReadPermission = { actions += "permission" },
+					onDismiss = {},
+				)
+			}
+		}
+		compose.onNodeWithText("without broad address-book permission", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Allow richer selected fields").performClick()
+		compose.onNodeWithText("Save").performClick()
+		compose.runOnIdle {
+			assertEquals(listOf("permission"), actions)
+			assertEquals(PhoneContactCollectionMode.SELECTED, savedMode)
+			assertEquals(setOf(PhoneContactField.NAMES), savedFields)
+		}
 	}
 
 	@Test
@@ -571,11 +597,12 @@ class PhoneAccessScreenInstrumentedTest {
 		consented: Boolean,
 		enabled: Boolean,
 		selected: List<PhoneContactSummary> = emptyList(),
+		mode: PhoneContactCollectionMode = PhoneContactCollectionMode.SELECTED,
 	) = PhoneContactAccessState(
 		readGranted = read,
 		consented = consented,
 		enabled = enabled,
-		mode = PhoneContactCollectionMode.SELECTED,
+		mode = mode,
 		fields = setOf(PhoneContactField.NAMES),
 		retainedContacts = selected.size,
 		pendingChanges = 0,

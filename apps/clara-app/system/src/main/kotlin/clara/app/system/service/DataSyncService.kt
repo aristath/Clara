@@ -20,6 +20,7 @@ import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
 import clara.app.system.contacts.PhoneContactAccess
+import clara.app.system.contacts.shouldObservePhoneContactProvider
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PipeFileTransfer
 import clara.app.system.files.PendingUpload
@@ -179,7 +180,7 @@ class DataSyncService : Service() {
 		INSTANCE = this
 		registerCalendarObservers()
 		scheduleCalendarReconciliation(delayMs = 0)
-		registerContactObservers()
+		refreshContactObserverRegistration()
 		scheduleContactReconciliation(delayMs = 0)
 	}
 
@@ -315,7 +316,15 @@ class DataSyncService : Service() {
 			}
 	}
 
-	private fun registerContactObservers() {
+	private fun refreshContactObserverRegistration() {
+		val access = PhoneContactAccess(this)
+		val state = access.state()
+		val shouldObserve = shouldObservePhoneContactProvider(state.consented, state.enabled, state.readGranted)
+		if (!shouldObserve) {
+			contactObserver?.let { contentResolver.unregisterContentObserver(it) }
+			contactObserver = null
+			return
+		}
 		if (contactObserver != null) return
 		val observer =
 			object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -326,11 +335,12 @@ class DataSyncService : Service() {
 					scheduleContactReconciliation(CONTACT_OBSERVER_DEBOUNCE_MS)
 				}
 			}
-		contactObserver = observer
+		var registered = false
 		for (uri in listOf(ContactsContract.Contacts.CONTENT_URI, ContactsContract.Data.CONTENT_URI)) {
-			runCatching { contentResolver.registerContentObserver(uri, true, observer) }
+			runCatching { contentResolver.registerContentObserver(uri, true, observer); registered = true }
 				.onFailure { Log.w(TAG, "Could not observe Android contact provider", it) }
 		}
+		if (registered) contactObserver = observer
 	}
 
 	private fun scheduleContactReconciliation(delayMs: Long) {
@@ -342,6 +352,7 @@ class DataSyncService : Service() {
 					if (PhoneContactAccess(this@DataSyncService).reconcile(db) == clara.app.system.contacts.PhoneContactSyncResult.QUEUED) {
 						engine.nudge()
 					}
+					refreshContactObserverRegistration()
 				}
 			}
 	}
@@ -542,6 +553,11 @@ class DataSyncService : Service() {
 		}
 
 	fun nudgeWrites() = engine.nudge()
+
+	fun contactAccessChanged() {
+		refreshContactObserverRegistration()
+		engine.nudge()
+	}
 
 	/** Execute a side-effect-free authenticated read over the live pipe. */
 	suspend fun rpc(

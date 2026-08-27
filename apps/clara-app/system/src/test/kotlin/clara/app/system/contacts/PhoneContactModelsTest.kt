@@ -3,6 +3,8 @@ package clara.app.system.contacts
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -17,6 +19,14 @@ class PhoneContactModelsTest {
 			requestedContactMimeTypes(setOf(PhoneContactField.NAMES, PhoneContactField.PHONE_NUMBERS)),
 		)
 		assertTrue(requestedContactMimeTypes(emptySet()).isEmpty())
+	}
+
+	@Test
+	fun providerObservationRequiresActiveConsentAndBroadReadPermission() {
+		assertTrue(shouldObservePhoneContactProvider(consented = true, enabled = true, readGranted = true))
+		assertFalse(shouldObservePhoneContactProvider(consented = true, enabled = true, readGranted = false))
+		assertFalse(shouldObservePhoneContactProvider(consented = true, enabled = false, readGranted = true))
+		assertFalse(shouldObservePhoneContactProvider(consented = false, enabled = true, readGranted = true))
 	}
 
 	@Test
@@ -78,5 +88,27 @@ class PhoneContactModelsTest {
 		assertNotNull(photo)
 		assertEquals("image/png", photo?.get("mimeType")?.jsonPrimitive?.content)
 		assertEquals(64, photo?.get("sha256")?.jsonPrimitive?.content?.length)
+	}
+
+	@Test
+	fun narrowingASelectedContactScopeDropsPreviouslyApprovedCachedFields() {
+		val cached =
+			buildJsonObject {
+				put("id", "00000000-0000-4000-8000-000000000003")
+				put("schemaVersion", 1)
+				put("displayName", "Alice Example")
+				put("sourceUpdatedAt", 90)
+				put("observedAt", 100)
+				put("name", buildJsonObject { put("given", "Alice") })
+				put("phones", kotlinx.serialization.json.buildJsonArray { add(buildJsonObject { put("number", "+30 210 000") }) })
+				put("emails", kotlinx.serialization.json.buildJsonArray { add(buildJsonObject { put("address", "alice@example.com") }) })
+			}
+
+		val scoped = scopedPhoneContactPayload(cached, setOf(PhoneContactField.PHONE_NUMBERS))
+
+		assertEquals("Alice Example", scoped["displayName"]?.jsonPrimitive?.content)
+		assertTrue("phones" in scoped)
+		assertFalse("name" in scoped)
+		assertFalse("emails" in scoped)
 	}
 }

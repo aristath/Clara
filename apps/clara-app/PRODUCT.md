@@ -134,6 +134,37 @@ configuration changes and process recreation.
 - Every database schema has forward migrations and recovery tests. App upgrades
   must preserve pairing, mirror data, drafts, downloads, and queued work.
 
+## Contacts and relationship knowledge
+
+Contacts are an explicit phone capability, not a replacement address book.
+Clara supports two scopes:
+
+- **Selected contacts** uses Android's contact picker. Without broad Contacts
+  permission, Android grants only the chosen contact's basic identity; Clara
+  retains that identity and no undisclosed detail fields. The capability screen
+  explains this boundary and offers the runtime permission only when the user
+  asks for phone numbers, email, organization, birthdays, photos, relationship
+  labels, or automatic refresh. Switching from all contacts to selected contacts
+  starts with an empty selection and never carries the address book into it.
+- **All contacts** requires `READ_CONTACTS`, observes provider changes while the
+  capability is enabled, and synchronizes only the individually enabled fields.
+  Revocation stops provider observation, queues a Core-side disable, and retains
+  encrypted recovery data until the user explicitly deletes it.
+
+Provider lookup URIs and identities are encrypted on the phone and never enter
+the Pipe. Core receives stable opaque UUIDs, atomic field-scoped snapshots, and
+provenance timestamps. It can search by approved names, endpoints, aliases, and
+relationships; ambiguous references remain ambiguous. Potential duplicates are
+proposals until the user explicitly links them to one person.
+
+Contact creation and editing are always reviewable native handoffs. Clara queues
+a bounded, expiring, device-bound draft, Android shows a private confirmation,
+and the system Contacts editor owns the final Save action. The production app
+does not request `WRITE_CONTACTS` and cannot silently apply the draft. Disabling
+collection retains recovery state; deleting contact data removes the phone cache,
+provider links, and Core snapshot through the crash-safe outbox; revoking the
+paired device purges its Core contact data.
+
 ## Verification contract
 
 Every screen has pure state/reducer tests and Compose interaction tests. The
@@ -165,6 +196,15 @@ The script mints a normal one-time QR payload through Clara's trusted local
 service authentication, drives the native app, verifies every menu surface,
 exercises reversible chat, todo, and calendar writes, and revokes only the test
 device registration it created.
+
+The dedicated Contacts acceptance seeds a disposable Android provider record,
+synchronizes every approved field over the production onion Pipe, verifies the
+Core snapshot, then sends a real Core contact-create command back to Android and
+proves the native editor does not save without user action:
+
+```sh
+ANDROID_SERIAL=emulator-5554 ./scripts/test-live-contacts.sh
+```
 
 Finally, exercise the exact optimized, signed APK as a black-box application on
 an explicit disposable emulator. This gate verifies that the non-debuggable
