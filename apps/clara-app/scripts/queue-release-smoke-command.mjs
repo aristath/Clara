@@ -9,7 +9,7 @@ const label = requiredEnv("CLARA_SMOKE_DEVICE_LABEL", /^[^\r\n]{1,200}$/)
 const user = requiredEnv("CLARA_SMOKE_USER", /^[a-zA-Z0-9_-]+$/)
 const startedAt = Number(requiredEnv("CLARA_SMOKE_STARTED_AT", /^[0-9]+$/))
 const commandKind = process.env.CLARA_SMOKE_COMMAND?.trim() || "call"
-if (commandKind !== "call" && commandKind !== "timer") throw new Error("CLARA_SMOKE_COMMAND is invalid")
+if (!["call", "timer", "volume"].includes(commandKind)) throw new Error("CLARA_SMOKE_COMMAND is invalid")
 const claraDir = join(homedir(), ".clara")
 const appDb = new Database(join(claraDir, "app.sqlite"), { readonly: true })
 const deviceQuery = appDb.prepare(
@@ -40,11 +40,13 @@ sessions
 	.run(
 		id,
 		pubkey,
-		commandKind === "timer" ? "timer_start" : "call_prepare",
+		commandKind === "timer" ? "timer_start" : commandKind === "volume" ? "volume_adjust" : "call_prepare",
 		JSON.stringify(
 			commandKind === "timer"
 				? { seconds: 600, message: "Clara Tor acceptance" }
-				: { phone_number: "+306900000000" },
+				: commandKind === "volume"
+					? { stream: "media", action: "set", level_percent: 35 }
+					: { phone_number: "+306900000000" },
 		),
 		now,
 		now + 60 * 60_000,
@@ -65,7 +67,13 @@ if (result?.status !== "executed") {
 }
 const detail = result.result_json ? JSON.parse(result.result_json) : {}
 const expectedMessage = commandKind === "timer" ? "Timer started in the clock app" : "Dialer opened"
-if (detail.message !== expectedMessage) throw new Error(`Unexpected handoff result: ${result.result_json}`)
+if (
+	commandKind === "volume"
+		? typeof detail.message !== "string" || !/^Media volume is \d+%(?: \(muted\))?$/.test(detail.message)
+		: detail.message !== expectedMessage
+) {
+	throw new Error(`Unexpected handoff result: ${result.result_json}`)
+}
 console.log(JSON.stringify({ id, status: result.status, message: detail.message }))
 
 function requiredEnv(name, pattern) {
