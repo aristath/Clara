@@ -81,6 +81,7 @@ configuration changes and process recreation.
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Pairing     | Scan QR, open pairing link, validate expiry/key/onion, manual recovery, retry, unpair                                                                                                                             |
 | Chat        | Create/select/rename/archive/clear/delete sessions, edit/resend/revert, structured messages, images, tools, forced skills, reactions, stream/reconnect, steer, stop, compact                                      |
+| Capture     | Camera photos, document scan, QR, OCR review, voice notes, and per-session Android screen recording with private review and durable Tor upload                                                                    |
 | Assistant   | Select Clara as Android's default assistant; invoke by the configured assist action; enter text or use on-device speech; include permitted visible-screen context; continue the same conversation in the full app |
 | Calendar    | Month/agenda navigation, create/edit/delete events, all-day/time-zone/recurrence/duration/location/notes                                                                                                          |
 | Todos       | Open/completed views, create/edit/complete/delete, due date, tags, drag ordering, dependency graph                                                                                                                |
@@ -182,6 +183,15 @@ filename, MIME type, and size. Only a separate Open action gives the selected
 Android viewer a temporary read-only content URI. Downloading never counts as
 execution, and Android reports denial, expiry, mutation, missing handlers, and
 viewer failures through the durable per-device result queue.
+
+Screen recording is a local, user-started chat capture. Android's consent dialog
+is mandatory for every session and chooses the application or full display;
+Clara cannot reuse the grant or initiate projection remotely. A private
+foreground service records bounded H.264 video with visible pause, resume,
+finish, and discard controls. Secure-content redaction remains Android's, and an
+incomplete capture is deleted. A finalized MP4 is previewed before the user adds
+it to the existing durable Tor upload queue. Screen recording is video-only;
+audio recording remains a separate explicit authority.
 
 ## Contacts and relationship knowledge
 

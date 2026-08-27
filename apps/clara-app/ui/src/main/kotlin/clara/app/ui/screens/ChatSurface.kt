@@ -120,6 +120,13 @@ import clara.app.ui.model.string
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.int
 import clara.app.ui.model.objectValue
+import clara.app.ui.screen.AndroidScreenRecorder
+import clara.app.ui.screen.ScreenRecorder
+import clara.app.ui.screen.ScreenRecording
+import clara.app.ui.screen.ScreenRecordingComposerStrip
+import clara.app.ui.screen.ScreenRecordingPreviewDialog
+import clara.app.ui.screen.ScreenRecordingState
+import clara.app.ui.screen.ScreenProjectionRequestActivity
 import clara.app.ui.voice.AndroidVoiceNoteRecorder
 import clara.app.ui.voice.VoiceNote
 import clara.app.ui.voice.VoiceNoteComposerStrip
@@ -166,11 +173,13 @@ fun ChatSurface(
 	providedOcrActions: ChatOcrActions? = null,
 	providedVoiceNoteRecorder: VoiceNoteRecorder? = null,
 	providedVoiceNotePlayer: VoiceNotePlayer? = null,
+	providedScreenRecorder: ScreenRecorder? = null,
 	requestAttachments: (((List<Uri>) -> Unit) -> Unit)? = null,
 	requestPhotoCapture: (((AttachmentCandidate?) -> Unit) -> Unit)? = null,
 	requestDocumentScan: (((DocumentScanSelection?) -> Unit) -> Unit)? = null,
 	requestQrScan: (((String?) -> Unit) -> Unit)? = null,
 	requestOcrImages: (((List<Uri>) -> Unit) -> Unit)? = null,
+	requestScreenCapture: (() -> Unit)? = null,
 	headerAction: ChatHeaderAction? = null,
 	onHeaderActionHandled: () -> Unit = {},
 	onHeaderStateChanged: (ChatHeaderState) -> Unit = {},
@@ -194,6 +203,9 @@ fun ChatSurface(
 	val voiceNoteRecorder = providedVoiceNoteRecorder ?: defaultVoiceNoteRecorder
 	val voiceNotePlayer = rememberVoiceNotePlayer(providedVoiceNotePlayer)
 	val voiceNoteState by voiceNoteRecorder.state.collectAsState()
+	val defaultScreenRecorder = remember(context) { AndroidScreenRecorder(context) }
+	val screenRecorder = providedScreenRecorder ?: defaultScreenRecorder
+	val screenRecordingState by screenRecorder.state.collectAsState()
 	val photoCaptureStore = remember(context) { PhotoCaptureStore(context) }
 	val textReviewStore = remember(context) { TextContextReviewStore(context) }
 	val scope = rememberCoroutineScope()
@@ -238,6 +250,7 @@ fun ChatSurface(
 	var reviewText by remember { mutableStateOf("") }
 	var ocrProgress by rememberSaveable { mutableStateOf<String?>(null) }
 	var ocrJob by remember { mutableStateOf<Job?>(null) }
+	var previewRecording by remember { mutableStateOf<ScreenRecording?>(null) }
 	var reactions by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
 	var followedSession by remember { mutableStateOf<String?>(null) }
 	var followLatest by remember { mutableStateOf(true) }
@@ -245,6 +258,7 @@ fun ChatSurface(
 	val connection by repository.connection.collectAsState()
 
 	LaunchedEffect(voiceNoteRecorder) { voiceNoteRecorder.restore() }
+	LaunchedEffect(screenRecorder) { screenRecorder.restore() }
 
 	fun setImages(images: List<ChatPart.Image>) {
 		draftImages = images
@@ -352,6 +366,22 @@ fun ChatSurface(
 				}
 			enqueueStaged(listOf(staged))
 			voiceNoteRecorder.discard()
+		}
+	}
+
+	fun stageScreenRecording(recording: ScreenRecording) {
+		scope.launch {
+			val staged =
+				runCatching {
+					withContext(Dispatchers.IO) {
+						attachmentActions.stageScreenRecording(screenRecorder.contentUri(recording))
+					}
+				}.getOrElse { error ->
+					uploadError = "Couldn’t prepare the screen recording: ${error.message ?: "storage unavailable"}"
+					return@launch
+				}
+			enqueueStaged(listOf(staged))
+			screenRecorder.discard()
 		}
 	}
 
@@ -516,11 +546,39 @@ fun ChatSurface(
 
 	fun requestVoiceNote() {
 		showAttachmentSources = false
+		if (screenRecordingState is ScreenRecordingState.Recording || screenRecordingState is ScreenRecordingState.Ready) {
+			captureError = "Finish, add, or discard the current screen recording before recording a voice note."
+			captureErrorOffersSettings = false
+			return
+		}
 		if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
 			voiceNoteRecorder.start()
 		} else {
 			microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
 		}
+	}
+
+	fun requestScreenRecording() {
+		showAttachmentSources = false
+		if (voiceNoteState is VoiceNoteState.Recording || voiceNoteState is VoiceNoteState.Ready) {
+			captureError = "Finish, add, or discard the current voice note before recording the screen."
+			captureErrorOffersSettings = false
+			return
+		}
+		if (screenRecordingState is ScreenRecordingState.Ready) {
+			captureError = "Add or discard the screen recording that is already waiting for review."
+			captureErrorOffersSettings = false
+			return
+		}
+		if (screenRecordingState is ScreenRecordingState.Recording) return
+		runCatching {
+			if (requestScreenCapture != null) requestScreenCapture()
+			else context.startActivity(Intent(context, ScreenProjectionRequestActivity::class.java))
+		}
+			.onFailure { error ->
+				captureError = "Android could not open screen sharing: ${error.message ?: "screen recording unavailable"}"
+				captureErrorOffersSettings = false
+			}
 	}
 
 	fun withCameraPermission(action: String) {
@@ -919,6 +977,21 @@ fun ChatSurface(
 				addEnabled = activeUpload == null,
 			)
 		}
+		if (screenRecordingState !is ScreenRecordingState.Idle || (screenRecordingState as? ScreenRecordingState.Idle)?.notice != null) {
+			ScreenRecordingComposerStrip(
+				state = screenRecordingState,
+				onPause = screenRecorder::pause,
+				onResume = screenRecorder::resume,
+				onFinish = screenRecorder::finish,
+				onPreview = { previewRecording = it },
+				onAdd = ::stageScreenRecording,
+				onDiscard = {
+					previewRecording = null
+					screenRecorder.discard()
+				},
+				addEnabled = activeUpload == null,
+			)
+		}
 		uploadError?.let {
 			Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
 		}
@@ -1029,12 +1102,16 @@ fun ChatSurface(
 				}
 			},
 			onRecordVoiceNote = ::requestVoiceNote,
+			onRecordScreen = ::requestScreenRecording,
 			onChooseFiles = {
 				showAttachmentSources = false
 				if (requestAttachments != null) requestAttachments(::stageSelectedAttachments)
 				else attachmentPicker.launch(arrayOf("*/*"))
 			},
 		)
+	}
+	previewRecording?.let { recording ->
+		ScreenRecordingPreviewDialog(recording = recording, onDismiss = { previewRecording = null })
 	}
 	if (showQrScanner) {
 		ChatQrScannerOverlay(
@@ -1309,6 +1386,8 @@ internal fun externalContextFromUpload(
 					if (transcript.isNotEmpty()) append("\n\nTranscript:\n$transcript")
 					else if (result.string("transcriptionStatus") == "no_speech") append("\n\nNo speech was detected in the recording.")
 				}
+			} else if (pending.chatContextSource == "android_screen_recording") {
+				"Screen recording available in Clara Files at @/$path. Android’s secure-content redaction was preserved."
 			} else {
 				"Shared ${pending.mimeType} file available in Clara Files at @/$path"
 			},

@@ -115,6 +115,28 @@ class SharedUploadContextTest {
 	}
 
 	@Test
+	fun `screen recording context preserves platform redaction provenance`() {
+		val pending =
+			PendingUpload(
+				file = File("screen"),
+				source = RemoteFileSource.WORKSPACE,
+				purpose = UploadPurpose.CHAT,
+				path = "Incoming/Android/id/Screen recording.mp4",
+				filename = "Screen recording.mp4",
+				mimeType = "video/mp4",
+				chatContextSource = "android_screen_recording",
+			)
+
+		val context = externalContextFromUpload(pending, buildJsonObject { put("path", pending.path) })
+
+		assertEquals("android_screen_recording", context?.source)
+		assertEquals(
+			"Screen recording available in Clara Files at @/Incoming/Android/id/Screen recording.mp4. Android’s secure-content redaction was preserved.",
+			context?.text,
+		)
+	}
+
+	@Test
 	fun `voice-note transcription failures remain actionable and retryable`() {
 		val pending = PendingUpload(file = File("voice"), source = RemoteFileSource.WORKSPACE, transcribeAudio = true)
 

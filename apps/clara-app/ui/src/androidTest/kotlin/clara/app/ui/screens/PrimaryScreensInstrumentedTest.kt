@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
@@ -195,7 +196,25 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Scan QR code").assertIsDisplayed()
 		compose.onNodeWithText("Read text from image").assertIsDisplayed()
 		compose.onNodeWithText("Record voice note").assertIsDisplayed()
-		compose.onNodeWithText("Choose files").assertIsDisplayed()
+		compose.onNodeWithText("Record screen").assertIsDisplayed()
+		compose.onNodeWithText("Choose files").performScrollTo().assertIsDisplayed()
+	}
+
+	@Test
+	fun chatScreenRecordingActionUsesTheExplicitConsentEntryPoint() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ChatTestApp(
+				ClaraRepository(FakePrimarySource()),
+				FakeChatController(),
+				requestScreenCapture = { actions += "screen" },
+			)
+		}
+
+		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.onNodeWithText("Record screen").performClick()
+
+		compose.runOnIdle { assertEquals(listOf("screen"), actions) }
 	}
 
 	@Test
@@ -1343,6 +1362,7 @@ class PrimaryScreensInstrumentedTest {
 private fun ChatTestApp(
 	repository: ClaraRepository,
 	controller: ChatController,
+	requestScreenCapture: (() -> Unit)? = null,
 ) {
 	var action by remember { mutableStateOf<ChatHeaderAction?>(null) }
 	var state by remember { mutableStateOf(ChatHeaderState(hasActiveChat = controller.activeSessionId != null)) }
@@ -1360,6 +1380,7 @@ private fun ChatTestApp(
 			ChatSurface(
 				repository = repository,
 				controller = controller,
+				requestScreenCapture = requestScreenCapture,
 				headerAction = action,
 				onHeaderActionHandled = { action = null },
 				onHeaderStateChanged = { state = it },

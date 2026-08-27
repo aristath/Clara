@@ -3,4 +3,5 @@
 	<cache-path name="verified_downloads" path="clara-downloads/" />
 	<cache-path name="camera_captures" path="clara-captures/" />
 	<files-path name="voice_notes" path="voice-notes/" />
+	<files-path name="screen_recordings" path="screen-recordings/" />
 </paths>
