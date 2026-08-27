@@ -936,6 +936,7 @@ class DataSyncService : Service() {
 		}
 
 		fun start(context: Context) {
+			if (!hasPairing(context)) return
 			ClaraBackgroundSync.cancelActive()
 			ClaraBackgroundSync.schedule(context)
 			context.startForegroundService(Intent(context, DataSyncService::class.java))

@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
 import java.util.UUID
@@ -87,6 +88,7 @@ class MirrorDb(
 		createV10Tables(db)
 		createV11Tables(db)
 		createV12Tables(db)
+		createV13Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -112,6 +114,7 @@ class MirrorDb(
 		if (oldVersion < 10) createV10Tables(db)
 		if (oldVersion < 11) createV11Tables(db)
 		if (oldVersion < 12) createV12Tables(db)
+		if (oldVersion < 13) createV13Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -334,6 +337,22 @@ class MirrorDb(
 				observed_at INTEGER NOT NULL,
 				FOREIGN KEY(contact_id) REFERENCES phone_contact_provider_map(contact_id) ON DELETE CASCADE
 			)""",
+		)
+	}
+
+	private fun createV13Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_context_observation_cache (
+				observation_id TEXT PRIMARY KEY,
+				kind TEXT NOT NULL CHECK(kind IN ('location', 'geofence', 'activity', 'device_state')),
+				observed_at INTEGER NOT NULL,
+				expires_at INTEGER NOT NULL,
+				idem_key TEXT NOT NULL UNIQUE,
+				payload TEXT NOT NULL
+			)""",
+		)
+		db.execSQL(
+			"CREATE INDEX IF NOT EXISTS idx_phone_context_observation_expiry ON phone_context_observation_cache(expires_at, observed_at)",
 		)
 	}
 
@@ -1450,6 +1469,220 @@ class MirrorDb(
 		writableDatabase.delete("phone_device_command_delivery", "command_id = ?", arrayOf(commandId))
 	}
 
+	/**
+	 * Retain one context event locally and queue its Pipe write in the same
+	 * transaction. Reusing an ID with different content is a programming error;
+	 * reusing it with identical content is an idempotent no-op.
+	 */
+	fun enqueuePhoneContextObservation(
+		observation: JsonObject,
+		retentionDays: Int,
+		idemKey: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(retentionDays in 1..365 && idemKey.isNotBlank() && now > 0)
+		val id = observation["id"]?.jsonPrimitive?.content?.lowercase()?.takeIf(PHONE_CONTEXT_UUID::matches)
+			?: error("Phone context observation ID is invalid")
+		val kind = observation["kind"]?.jsonPrimitive?.content?.takeIf { it in PHONE_CONTEXT_KINDS }
+			?: error("Phone context kind is invalid")
+		val observedAt = observation["observedAt"]?.jsonPrimitive?.longOrNull?.takeIf { it > 0 }
+			?: error("Phone context observation time is invalid")
+		val payload = observation.toString()
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			val existing =
+				database.query(
+					"phone_context_observation_cache",
+					arrayOf("payload"),
+					"observation_id = ?",
+					arrayOf(id),
+					null,
+					null,
+					null,
+				).use { cursor ->
+					if (!cursor.moveToFirst()) null
+					else sensitivePayloads.decode(phoneContextObservationScope(id), cursor.getString(0))
+				}
+			if (existing != null) {
+				require(existing == payload) { "Phone context observation ID conflicts with retained content" }
+				database.setTransactionSuccessful()
+				return false
+			}
+			val expiresAt = observedAt + retentionDays * DAY_MS
+			val values =
+				ContentValues().apply {
+					put("observation_id", id)
+					put("kind", kind)
+					put("observed_at", observedAt)
+					put("expires_at", expiresAt)
+					put("idem_key", idemKey)
+					put("payload", sensitivePayloads.encode(phoneContextObservationScope(id), payload))
+				}
+			database.insertOrThrow("phone_context_observation_cache", null, values)
+			insertOutboxOrThrow(
+				database,
+				"phone.context.observe",
+				buildJsonObject { put("observations", JsonArray(listOf(observation))) },
+				idemKey,
+				now,
+			)
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun phoneContextObservation(observationId: String): PhoneContextObservationRecord? =
+		readableDatabase.query(
+			"phone_context_observation_cache",
+			null,
+			"observation_id = ?",
+			arrayOf(observationId.lowercase()),
+			null,
+			null,
+			null,
+		).use { cursor -> if (cursor.moveToFirst()) readPhoneContextObservation(cursor) else null }
+
+	fun phoneContextObservations(kind: String? = null): List<PhoneContextObservationRecord> {
+		require(kind == null || kind in PHONE_CONTEXT_KINDS)
+		val result = mutableListOf<PhoneContextObservationRecord>()
+		readableDatabase.query(
+			"phone_context_observation_cache",
+			null,
+			kind?.let { "kind = ?" },
+			kind?.let { arrayOf(it) },
+			null,
+			null,
+			"observed_at DESC, observation_id DESC",
+		).use { cursor -> while (cursor.moveToNext()) result += readPhoneContextObservation(cursor) }
+		return result
+	}
+
+	private fun readPhoneContextObservation(cursor: Cursor): PhoneContextObservationRecord {
+		val id = cursor.getString(cursor.getColumnIndexOrThrow("observation_id"))
+		return PhoneContextObservationRecord(
+			id = id,
+			kind = cursor.getString(cursor.getColumnIndexOrThrow("kind")),
+			observedAt = cursor.getLong(cursor.getColumnIndexOrThrow("observed_at")),
+			expiresAt = cursor.getLong(cursor.getColumnIndexOrThrow("expires_at")),
+			idemKey = cursor.getString(cursor.getColumnIndexOrThrow("idem_key")),
+			payload = sensitivePayloads.decode(phoneContextObservationScope(id), cursor.getString(cursor.getColumnIndexOrThrow("payload"))),
+		)
+	}
+
+	fun enqueuePhoneContextConfiguration(
+		payload: JsonObject,
+		idemKey: String,
+	): Boolean = enqueueOutbox("phone.context.configure", payload, idemKey)
+
+	fun enqueuePhonePlaceUpsert(
+		payload: JsonObject,
+		idemKey: String,
+	): Boolean = enqueueOutbox("phone.context.place.upsert", payload, idemKey)
+
+	fun enqueuePhonePlaceRemove(
+		id: String,
+		idemKey: String,
+	): Boolean = enqueueOutbox("phone.context.place.remove", buildJsonObject { put("id", id) }, idemKey)
+
+	/** Delete selected retained phone context and replace unacknowledged events with one authoritative purge. */
+	fun purgePhoneContext(
+		scope: String,
+		idemKey: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(scope in PHONE_CONTEXT_PURGE_SCOPES && idemKey.isNotBlank() && now > 0)
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			val selection =
+				when (scope) {
+					"all" -> null
+					"location" -> "kind IN ('location', 'geofence')"
+					"activity", "device_state" -> "kind = '$scope'"
+					"places" -> "0"
+					else -> error("Unsupported context purge scope")
+				}
+			val idemKeys = mutableListOf<String>()
+			database.query("phone_context_observation_cache", arrayOf("idem_key"), selection, null, null, null, null).use { cursor ->
+				while (cursor.moveToNext()) idemKeys += cursor.getString(0)
+			}
+			for (queuedId in idemKeys) database.delete("outbox", "idem_key = ?", arrayOf(queuedId))
+			database.delete("phone_context_observation_cache", selection, null)
+			if (scope == "all" || scope == "places") {
+				database.delete("outbox", "op IN ('phone.context.place.upsert', 'phone.context.place.remove')", null)
+				database.delete("mirror", "entity = 'contextPlaces'", null)
+			}
+			insertOutboxOrThrow(
+				database,
+				"phone.context.purge",
+				buildJsonObject { put("scope", scope) },
+				idemKey,
+				now,
+			)
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun prunePhoneContextObservations(now: Long = System.currentTimeMillis()): Int {
+		require(now > 0)
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			val idemKeys = mutableListOf<String>()
+			database.query(
+				"phone_context_observation_cache",
+				arrayOf("idem_key"),
+				"expires_at < ?",
+				arrayOf(now.toString()),
+				null,
+				null,
+				null,
+			).use { cursor -> while (cursor.moveToNext()) idemKeys += cursor.getString(0) }
+			for (queuedId in idemKeys) database.delete("outbox", "idem_key = ?", arrayOf(queuedId))
+			val removed = database.delete("phone_context_observation_cache", "expires_at < ?", arrayOf(now.toString()))
+			database.setTransactionSuccessful()
+			removed
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun phoneContextDataSummary(): PhoneContextDataSummary {
+		val retained =
+			readableDatabase.rawQuery(
+				"SELECT COUNT(*), MAX(observed_at) FROM phone_context_observation_cache",
+				null,
+			).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) to cursor.getLong(1).takeUnless { cursor.isNull(1) } }
+		val queue =
+			readableDatabase.rawQuery(
+				"SELECT COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0), " +
+					"COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) " +
+					"FROM outbox WHERE op LIKE 'phone.context.%'",
+				null,
+			).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) to cursor.getInt(1) }
+		return PhoneContextDataSummary(retained.first, queue.first, queue.second, retained.second)
+	}
+
+	fun retryFailedPhoneContextOutbox(): Int =
+		writableDatabase.update(
+			"outbox",
+			ContentValues().apply {
+				put("status", "pending")
+				put("retryable", 1)
+				put("attempts", 0)
+				putNull("last_error")
+				put("next_attempt_at", 0)
+			},
+			"status = 'failed' AND op LIKE 'phone.context.%'",
+			null,
+		)
+
 	// --- sync state ----------------------------------------------------------
 
 	fun getSyncState(entity: String): SyncState? {
@@ -1836,11 +2069,28 @@ class MirrorDb(
 		val updatedAt: Long,
 	)
 
+	data class PhoneContextObservationRecord(
+		val id: String,
+		val kind: String,
+		val observedAt: Long,
+		val expiresAt: Long,
+		val idemKey: String,
+		val payload: String,
+	)
+
+	data class PhoneContextDataSummary(
+		val retained: Int = 0,
+		val pending: Int = 0,
+		val failed: Int = 0,
+		val lastCollectedAt: Long? = null,
+	)
+
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 12
+		const val VERSION = 13
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
+		private const val DAY_MS = 24L * 60 * 60 * 1_000
 		private const val PHONE_NOTIFICATION_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
 		private const val PHONE_CONTACT_BATCH_SIZE = 100
 		private val PHONE_CONTACT_FIELDS =
@@ -1854,7 +2104,15 @@ class MirrorDb(
 				"relationships",
 			)
 		private val SENSITIVE_MIRROR_ENTITIES =
-			setOf("deviceCommands", "phoneCommands", "events", "calendarLinks", "deviceCalendars")
+			setOf(
+				"deviceCommands",
+				"phoneCommands",
+				"events",
+				"calendarLinks",
+				"deviceCalendars",
+				"contextPreferences",
+				"contextPlaces",
+			)
 		private val SENSITIVE_OUTBOX_OPS =
 			setOf(
 				"phone.notification.upsert",
@@ -1868,7 +2126,16 @@ class MirrorDb(
 				"phone.calendar.event.upsert",
 				"phone.calendar.event.remove",
 				"phone.calendar.write.result",
+				"phone.context.configure",
+				"phone.context.observe",
+				"phone.context.place.upsert",
+				"phone.context.place.remove",
+				"phone.context.purge",
 			)
+		private val PHONE_CONTEXT_KINDS = setOf("location", "geofence", "activity", "device_state")
+		private val PHONE_CONTEXT_PURGE_SCOPES = setOf("all", "location", "activity", "device_state", "places")
+		private val PHONE_CONTEXT_UUID =
+			Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 		private fun mirrorPayloadScope(
 			entity: String,
@@ -1882,6 +2149,8 @@ class MirrorDb(
 		private fun phoneContactProviderScope(contactId: String): String = "phone-contact-provider:$contactId"
 
 		private fun phoneContactCacheScope(contactId: String): String = "phone-contact-cache:$contactId"
+
+		private fun phoneContextObservationScope(observationId: String): String = "phone-context-observation:$observationId"
 	}
 }
 

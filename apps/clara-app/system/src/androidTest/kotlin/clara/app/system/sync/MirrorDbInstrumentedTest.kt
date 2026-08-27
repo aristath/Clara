@@ -3,6 +3,7 @@ package clara.app.system.sync
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
@@ -12,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -195,6 +197,114 @@ class MirrorDbInstrumentedTest {
 		MirrorDb(context).use { reopened ->
 			assertTrue(reopened.rows("phoneCommands").values.single().contains(reply))
 			assertTrue(reopened.rows("deviceCommands").values.single().contains(message))
+		}
+	}
+
+	@Test
+	fun phoneContextIsEncryptedDurableOrderedAndIdempotent() {
+		val observationId = "01234567-89ab-4def-8abc-0123456789ab"
+		val observation =
+			buildJsonObject {
+				put("id", observationId)
+				put("schemaVersion", 1)
+				put("kind", "location")
+				put("observedAt", 1_000)
+				put("source", "android")
+				put("provenance", "fused_location")
+				put("sensitivity", "precise_location")
+				put("data", buildJsonObject { put("latitude", 37.9838); put("longitude", 23.7275) })
+			}
+		MirrorDb(context).use { db ->
+			assertTrue(db.enqueuePhoneContextConfiguration(buildJsonObject { put("locationMode", "on_demand") }, "context-config"))
+			assertTrue(db.enqueuePhoneContextObservation(observation, retentionDays = 30, idemKey = "context-observation", now = 1_001))
+			assertFalse(db.enqueuePhoneContextObservation(observation, retentionDays = 30, idemKey = "context-observation-copy", now = 1_002))
+			assertThrows(IllegalArgumentException::class.java) {
+				db.enqueuePhoneContextObservation(
+					JsonObject(observation + ("data" to buildJsonObject { put("latitude", 0.0); put("longitude", 0.0) })),
+					retentionDays = 30,
+					idemKey = "context-conflict",
+					now = 1_003,
+				)
+			}
+			assertTrue(
+				db.enqueueOutbox(
+					"phone.device.command.result",
+					buildJsonObject { put("id", "11234567-89ab-4def-8abc-0123456789ab"); put("status", "executed"); put("observation_id", observationId) },
+					"context-command-result",
+				),
+			)
+			assertEquals(
+				listOf("phone.context.configure", "phone.context.observe", "phone.device.command.result"),
+				db.pendingOutbox(now = Long.MAX_VALUE).map { it.op },
+			)
+			assertEquals(observation.toString(), db.phoneContextObservation(observationId)?.payload)
+
+			val raw =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM phone_context_observation_cache WHERE observation_id = ?",
+					arrayOf(observationId),
+				).use { cursor -> cursor.moveToFirst(); cursor.getString(0) }
+			val rawOutbox =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM outbox WHERE idem_key = 'context-observation'",
+					null,
+				).use { cursor -> cursor.moveToFirst(); cursor.getString(0) }
+			assertTrue(SensitivePayloadCodec.isEncoded(raw))
+			assertTrue(SensitivePayloadCodec.isEncoded(rawOutbox))
+			assertFalse(raw.contains("37.9838"))
+			assertFalse(rawOutbox.contains("37.9838"))
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertEquals(observation.toString(), reopened.phoneContextObservation(observationId)?.payload)
+			assertEquals(1, reopened.phoneContextDataSummary().retained)
+		}
+	}
+
+	@Test
+	fun phoneContextRetentionAndPurgesAreCategoryScopedWithoutTouchingOtherWork() {
+		fun observation(id: String, kind: String, observedAt: Long) =
+			buildJsonObject {
+				put("id", id)
+				put("schemaVersion", 1)
+				put("kind", kind)
+				put("observedAt", observedAt)
+				put("source", "android")
+				put("provenance", if (kind == "activity") "activity_recognition" else "android_system")
+				put("sensitivity", "device_context")
+				put("data", buildJsonObject { put("private", kind) })
+			}
+		MirrorDb(context).use { db ->
+			assertTrue(db.enqueuePhoneContextObservation(observation("01234567-89ab-4def-8abc-0123456789ab", "activity", 100), 1, "activity-old", now = 101))
+			assertTrue(db.enqueuePhoneContextObservation(observation("11234567-89ab-4def-8abc-0123456789ab", "device_state", 200), 30, "device-new", now = 201))
+			assertTrue(db.enqueueOutbox("todo.create", buildJsonObject { put("title", "Keep") }, "keep-todo"))
+			assertEquals(1, db.prunePhoneContextObservations(now = 100 + 24L * 60 * 60 * 1_000 + 1))
+			assertEquals(listOf("device_state"), db.phoneContextObservations().map { it.kind })
+			assertFalse(db.pendingOutbox(now = Long.MAX_VALUE).any { it.idemKey == "activity-old" })
+
+			assertTrue(db.purgePhoneContext("device_state", "purge-device-state", now = 500))
+			assertTrue(db.phoneContextObservations().isEmpty())
+			assertEquals(
+				listOf("todo.create", "phone.context.purge"),
+				db.pendingOutbox(now = Long.MAX_VALUE).map { it.op },
+			)
+		}
+	}
+
+	@Test
+	fun contextPreferencesAndPlacesAreEncryptedInTheMirror() {
+		val place = "{\"id\":\"01234567-89ab-4def-8abc-0123456789ab\",\"name\":\"Home\",\"latitude\":37.9}"
+		MirrorDb(context).use { db ->
+			db.replaceRows("contextPreferences", mapOf("contextPreferences:phone" to "{\"locationMode\":\"background\"}"))
+			db.replaceRows("contextPlaces", mapOf("contextPlaces:home" to place))
+			val raw =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM mirror WHERE entity IN ('contextPreferences', 'contextPlaces') ORDER BY entity",
+					null,
+				).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+			assertTrue(raw.all(SensitivePayloadCodec::isEncoded))
+			assertFalse(raw.joinToString().contains("Home"))
+			assertEquals(place, db.rows("contextPlaces").values.single())
 		}
 	}
 
@@ -544,6 +654,7 @@ class MirrorDbInstrumentedTest {
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_notification_records'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_notification_command_delivery'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_device_command_delivery'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_context_observation_cache'", null).use { it.moveToFirst() })
 		}
 	}
 }
