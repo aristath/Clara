@@ -16,6 +16,11 @@ export type PhoneDeviceCommandKind =
 	| "volume_adjust"
 	| "media_control"
 	| "dnd_set"
+	| "app_open"
+	| "settings_open"
+	| "link_open"
+	| "email_compose"
+	| "contact_open"
 	| "health_write"
 	| "accessibility_workflow"
 export type PhoneDeviceCommandStatus =
@@ -136,6 +141,35 @@ export type PhoneDeviceCommandRequest =
 			packageName?: string
 	  }
 	| { kind: "dnd_set"; mode: "off" | "priority" | "alarms_only" | "total_silence" }
+	| { kind: "app_open"; packageName: string }
+	| {
+			kind: "settings_open"
+			page:
+				| "general"
+				| "wifi"
+				| "bluetooth"
+				| "location"
+				| "display"
+				| "sound"
+				| "notifications"
+				| "battery_saver"
+				| "privacy"
+				| "accessibility"
+				| "default_apps"
+				| "app_details"
+				| "app_notifications"
+			packageName?: string
+	  }
+	| { kind: "link_open"; url: string }
+	| {
+			kind: "email_compose"
+			to?: string[]
+			cc?: string[]
+			bcc?: string[]
+			subject?: string
+			body?: string
+	  }
+	| { kind: "contact_open"; contactId: string }
 	| { kind: "health_write"; record: PhoneHealthWriteRequest }
 	| {
 			kind: "accessibility_workflow"
@@ -174,6 +208,10 @@ const MAX_HEALTH_RECORD_ID = 256
 const MAX_REQUESTED_BY = 200
 const MAX_NAVIGATION_QUERY = 500
 const MAX_CLOCK_MESSAGE = 200
+const MAX_URL = 2_048
+const MAX_EMAIL_RECIPIENTS = 20
+const MAX_EMAIL_SUBJECT = 500
+const MAX_EMAIL_BODY = 10_000
 const MAX_ACCESSIBILITY_REQUEST = 1_000
 const MAX_ACCESSIBILITY_PACKAGES = 8
 const MAX_ACCESSIBILITY_STEPS = 32
@@ -187,6 +225,21 @@ const CONTACT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 const ANDROID_PACKAGE = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$/
 const ACCESSIBILITY_STEP_ID = /^[A-Za-z0-9_-]+$/
 const ANDROID_VIEW_ID = /^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+):id\/[A-Za-z0-9_]+$/
+const SETTINGS_PAGES = new Set([
+	"general",
+	"wifi",
+	"bluetooth",
+	"location",
+	"display",
+	"sound",
+	"notifications",
+	"battery_saver",
+	"privacy",
+	"accessibility",
+	"default_apps",
+	"app_details",
+	"app_notifications",
+])
 
 function trimmedOptional(value: string | undefined): string | null {
 	const trimmed = value?.trim() ?? ""
@@ -259,6 +312,40 @@ function birthday(value: string | undefined): string | null {
 		throw new Error("contact_birthday_invalid")
 	}
 	return normalized
+}
+
+function androidPackage(value: string | undefined, error: string): string {
+	const normalized = bounded(value, 255, error)
+	if (!normalized || !ANDROID_PACKAGE.test(normalized)) throw new Error(error)
+	return normalized
+}
+
+function emailRecipients(values: string[] | undefined, field: string): string[] {
+	if (values === undefined) return []
+	if (!Array.isArray(values) || values.length > MAX_EMAIL_RECIPIENTS) throw new Error(`${field}_invalid`)
+	const normalized = values.map((value) => {
+		const recipient = bounded(value, MAX_EMAIL, `${field}_invalid`)
+		if (!recipient || !EMAIL.test(recipient)) throw new Error(`${field}_invalid`)
+		return recipient.toLowerCase()
+	})
+	if (new Set(normalized).size !== normalized.length) throw new Error(`${field}_duplicate`)
+	return normalized
+}
+
+function webUrl(value: string): string {
+	const normalized = bounded(value, MAX_URL, "link_url_invalid")
+	if (!normalized) throw new Error("link_url_invalid")
+	let parsed: URL
+	try {
+		parsed = new URL(normalized)
+	} catch {
+		throw new Error("link_url_invalid")
+	}
+	if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || !parsed.hostname) {
+		throw new Error("link_url_invalid")
+	}
+	if (parsed.username || parsed.password) throw new Error("link_url_credentials_forbidden")
+	return parsed.href
 }
 
 function contactDraft(draft: PhoneContactDraft): Record<string, unknown> {
@@ -568,6 +655,42 @@ function normalizedPayload(request: PhoneDeviceCommandRequest, now: number): Rec
 			throw new Error("dnd_mode_invalid")
 		}
 		return { mode: request.mode }
+	}
+	if (request.kind === "app_open") {
+		return { package_name: androidPackage(request.packageName, "app_package_invalid") }
+	}
+	if (request.kind === "settings_open") {
+		if (!SETTINGS_PAGES.has(request.page)) throw new Error("settings_page_invalid")
+		const requiresPackage = request.page === "app_details" || request.page === "app_notifications"
+		if (requiresPackage) {
+			return {
+				page: request.page,
+				package_name: androidPackage(request.packageName, "settings_package_required"),
+			}
+		}
+		if (request.packageName !== undefined) throw new Error("settings_package_unexpected")
+		return { page: request.page }
+	}
+	if (request.kind === "link_open") return { url: webUrl(request.url) }
+	if (request.kind === "email_compose") {
+		const to = emailRecipients(request.to, "email_to")
+		const cc = emailRecipients(request.cc, "email_cc")
+		const bcc = emailRecipients(request.bcc, "email_bcc")
+		const subject = bounded(request.subject, MAX_EMAIL_SUBJECT, "email_subject_invalid", true)
+		const body = bounded(request.body, MAX_EMAIL_BODY, "email_body_invalid", true)
+		if (to.length + cc.length + bcc.length === 0 && !subject && !body) throw new Error("email_content_required")
+		return {
+			...(to.length > 0 ? { to } : {}),
+			...(cc.length > 0 ? { cc } : {}),
+			...(bcc.length > 0 ? { bcc } : {}),
+			...(subject ? { subject } : {}),
+			...(body ? { body } : {}),
+		}
+	}
+	if (request.kind === "contact_open") {
+		const contactId = request.contactId.trim().toLowerCase()
+		if (!CONTACT_ID.test(contactId)) throw new Error("phone_contact_id_invalid")
+		return { contact_id: contactId }
 	}
 	if (request.kind === "health_write") return normalizePhoneHealthWrite(request.record, now)
 	if (request.kind === "accessibility_workflow") return accessibilityWorkflow(request)

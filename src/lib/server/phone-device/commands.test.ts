@@ -318,6 +318,104 @@ describe("phone device command queue", () => {
 		expect(db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
 	})
 
+	it("normalizes complete public Android destinations behind local confirmation", () => {
+		const app = queuePhoneDeviceCommand(DEVICE_A, { kind: "app_open", packageName: "com.example.notes" }, 3_000, db)
+		const settings = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "settings_open", page: "app_notifications", packageName: "com.example.notes" },
+			3_001,
+			db,
+		)
+		const link = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "link_open", url: "https://example.com/path?q=hello world" },
+			3_002,
+			db,
+		)
+		const email = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{
+				kind: "email_compose",
+				to: ["ADA@EXAMPLE.COM"],
+				cc: ["charles@example.com"],
+				subject: "Analytical Engine",
+				body: "Reviewed draft",
+			},
+			3_003,
+			db,
+		)
+		const contact = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "contact_open", contactId: "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA" },
+			3_004,
+			db,
+		)
+
+		for (const command of [app, settings, link, email, contact]) {
+			expect(command).toMatchObject({ status: "pending_confirmation", confirmation_policy: "always" })
+		}
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 3_005, db)).toEqual([
+			expect.objectContaining({ id: app.id, kind: "app_open", package_name: "com.example.notes" }),
+			expect.objectContaining({
+				id: settings.id,
+				kind: "settings_open",
+				page: "app_notifications",
+				package_name: "com.example.notes",
+			}),
+			expect.objectContaining({
+				id: link.id,
+				kind: "link_open",
+				url: "https://example.com/path?q=hello%20world",
+			}),
+			expect.objectContaining({
+				id: email.id,
+				kind: "email_compose",
+				to: ["ada@example.com"],
+				cc: ["charles@example.com"],
+				subject: "Analytical Engine",
+				body: "Reviewed draft",
+			}),
+			expect.objectContaining({
+				id: contact.id,
+				kind: "contact_open",
+				contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+			}),
+		])
+	})
+
+	it("rejects ambiguous unsafe or incomplete Android destinations", () => {
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "app_open", packageName: "https://evil.test" }, 3_000, db),
+		).toThrow("app_package_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "settings_open", page: "app_details" }, 3_000, db),
+		).toThrow("settings_package_required")
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "settings_open", page: "wifi", packageName: "com.example.notes" },
+				3_000,
+				db,
+			),
+		).toThrow("settings_package_unexpected")
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "link_open", url: "intent://evil/#Intent;end" }, 3_000, db),
+		).toThrow("link_url_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "link_open", url: "https://user:secret@example.com" }, 3_000, db),
+		).toThrow("link_url_credentials_forbidden")
+		expect(() => queuePhoneDeviceCommand(DEVICE_A, { kind: "email_compose" }, 3_000, db)).toThrow(
+			"email_content_required",
+		)
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "email_compose", to: ["not-an-email"] }, 3_000, db),
+		).toThrow("email_to_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "contact_open", contactId: "content://contacts/1" }, 3_000, db),
+		).toThrow("phone_contact_id_invalid")
+		expect(db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
+	})
+
 	it("accepts a terminal result only from the targeted authenticated device", () => {
 		const command = queuePhoneDeviceCommand(
 			DEVICE_A,

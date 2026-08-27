@@ -203,7 +203,7 @@ function buildHandle(db: DatabaseType) {
 	  CREATE TABLE IF NOT EXISTS phone_device_commands (
 	    id            TEXT PRIMARY KEY,
 	    device_pubkey TEXT NOT NULL,
-		    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'flashlight_set', 'volume_adjust', 'media_control', 'dnd_set', 'health_write', 'accessibility_workflow')),
+		    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'flashlight_set', 'volume_adjust', 'media_control', 'dnd_set', 'app_open', 'settings_open', 'link_open', 'email_compose', 'contact_open', 'health_write', 'accessibility_workflow')),
 	    payload_json  TEXT NOT NULL,
 	    status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed')),
 	    requested_by  TEXT NOT NULL DEFAULT 'clara',
@@ -241,7 +241,12 @@ function buildHandle(db: DatabaseType) {
 		!phoneDeviceCommandSchema.includes("'flashlight_set'") ||
 		!phoneDeviceCommandSchema.includes("'volume_adjust'") ||
 		!phoneDeviceCommandSchema.includes("'media_control'") ||
-		!phoneDeviceCommandSchema.includes("'dnd_set'")
+		!phoneDeviceCommandSchema.includes("'dnd_set'") ||
+		!phoneDeviceCommandSchema.includes("'app_open'") ||
+		!phoneDeviceCommandSchema.includes("'settings_open'") ||
+		!phoneDeviceCommandSchema.includes("'link_open'") ||
+		!phoneDeviceCommandSchema.includes("'email_compose'") ||
+		!phoneDeviceCommandSchema.includes("'contact_open'")
 	) {
 		db.transaction(() => {
 			db.exec(`ALTER TABLE phone_device_commands RENAME TO phone_device_commands_legacy`)
@@ -249,7 +254,7 @@ function buildHandle(db: DatabaseType) {
 				CREATE TABLE phone_device_commands (
 				  id            TEXT PRIMARY KEY,
 				  device_pubkey TEXT NOT NULL,
-					  kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'flashlight_set', 'volume_adjust', 'media_control', 'dnd_set', 'health_write', 'accessibility_workflow')),
+					  kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'flashlight_set', 'volume_adjust', 'media_control', 'dnd_set', 'app_open', 'settings_open', 'link_open', 'email_compose', 'contact_open', 'health_write', 'accessibility_workflow')),
 				  payload_json  TEXT NOT NULL,
 				  status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed')),
 				  requested_by  TEXT NOT NULL DEFAULT 'clara',

@@ -4,15 +4,20 @@ import { createAppDb } from "$lib/server/core/app-db"
 import { createSessionsDb } from "$lib/server/core/user-db"
 import {
 	listAvailablePhoneDevices,
+	queuePhoneAppOpen,
 	queuePhoneAlarm,
 	queuePhoneAccessibilityWorkflow,
 	queuePhoneCall,
 	queuePhoneDoNotDisturb,
+	queuePhoneEmailCompose,
 	queuePhoneFlashlight,
+	queuePhoneContactOpen,
+	queuePhoneLinkOpen,
 	queuePhoneMediaControl,
 	queuePhoneMessage,
 	queuePhoneTimer,
 	queuePhoneVolume,
+	queuePhoneSettingsOpen,
 } from "./phone-device"
 
 describe("phone device tools", () => {
@@ -164,6 +169,54 @@ describe("phone device tools", () => {
 			queuePhoneMediaControl({ action: "play", package_name: "https://evil.test" }, "ari", app, userDb.db),
 		).toThrow("media_package_invalid")
 		expect(() => queuePhoneDoNotDisturb({ mode: "forever" }, "ari", app, userDb.db)).toThrow("dnd_mode_invalid")
+		expect(userDb.db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
+	})
+
+	it("queues canonical app settings link email and contact destinations", () => {
+		const id = app.registerDevice("phone-a-public-key", "Nothing Phone", "ari")!
+		const commands = [
+			queuePhoneAppOpen({ package_name: "com.example.notes" }, "ari", app, userDb.db),
+			queuePhoneSettingsOpen({ page: "app_details", package_name: "com.example.notes" }, "ari", app, userDb.db),
+			queuePhoneLinkOpen({ url: "https://example.com/notes" }, "ari", app, userDb.db),
+			queuePhoneEmailCompose(
+				{ to: ["ada@example.com"], subject: "Notes", body: "Reviewed draft" },
+				"ari",
+				app,
+				userDb.db,
+			),
+			queuePhoneContactOpen({ contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }, "ari", app, userDb.db),
+		]
+		for (const command of commands) {
+			expect(command).toMatchObject({
+				device_id: id,
+				status: "pending_confirmation",
+				confirmation_policy: "always",
+			})
+		}
+		expect(userDb.db.prepare(`SELECT kind FROM phone_device_commands ORDER BY created_at, rowid`).all()).toEqual([
+			{ kind: "app_open" },
+			{ kind: "settings_open" },
+			{ kind: "link_open" },
+			{ kind: "email_compose" },
+			{ kind: "contact_open" },
+		])
+	})
+
+	it("rejects unsafe destination tool arguments before queueing", () => {
+		app.registerDevice("phone-a-public-key", "Nothing Phone", "ari")!
+		expect(() => queuePhoneAppOpen({ package_name: "not a package" }, "ari", app, userDb.db)).toThrow(
+			"app_package_invalid",
+		)
+		expect(() => queuePhoneSettingsOpen({ page: "secrets" }, "ari", app, userDb.db)).toThrow(
+			"settings_page_invalid",
+		)
+		expect(() => queuePhoneLinkOpen({ url: "javascript:alert(1)" }, "ari", app, userDb.db)).toThrow(
+			"link_url_invalid",
+		)
+		expect(() => queuePhoneEmailCompose({ to: ["bad"] }, "ari", app, userDb.db)).toThrow("email_to_invalid")
+		expect(() => queuePhoneContactOpen({ contact_id: "1" }, "ari", app, userDb.db)).toThrow(
+			"phone_contact_id_invalid",
+		)
 		expect(userDb.db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
 	})
 
