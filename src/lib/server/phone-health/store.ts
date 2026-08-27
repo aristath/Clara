@@ -7,6 +7,7 @@ import {
 	phoneHealthRecordDefinition,
 	type PhoneHealthRecordType,
 } from "./catalog"
+import { normalizePhoneHealthWrite } from "./write"
 
 export interface PhoneHealthPreferences {
 	devicePubkey: string
@@ -36,6 +37,31 @@ export interface StoredPhoneHealthRecord {
 	received_at: number
 	source_is_clara: number
 	payload_json: string
+}
+
+export interface PhoneHealthRecordStat {
+	record_type: PhoneHealthRecordType
+	data_origin: string
+	record_count: number
+	first_time: number
+	last_time: number
+}
+
+export interface PhoneHealthNumericStat {
+	record_type: PhoneHealthRecordType
+	data_origin: string
+	metric: string
+	sample_count: number
+	minimum: number
+	maximum: number
+	average: number
+}
+
+export interface PhoneHealthRecordFilters {
+	types?: PhoneHealthRecordType[]
+	since?: number
+	until?: number
+	origin?: string
 }
 
 interface PreferenceRow {
@@ -177,6 +203,7 @@ export function configurePhoneHealth(
 	if (!HISTORY_DAYS.has(historyDays)) throw new Error("health_history_days_invalid")
 	const backgroundRead = requiredBoolean(payload.backgroundRead, "health_background_read_invalid")
 	if (backgroundRead && (!enabled || readTypes.length === 0)) throw new Error("health_background_read_without_scope")
+	if (!enabled && (readTypes.length > 0 || writeTypes.length > 0)) throw new Error("health_disabled_with_scope")
 	const retentionDays = safeInteger(payload.retentionDays, "health_retention_days_invalid", 1)
 	if (retentionDays > 3650) throw new Error("health_retention_days_invalid")
 	const updatedAt = positiveTimestamp(payload.updatedAt, "health_updated_at_invalid")
@@ -206,6 +233,7 @@ export function configurePhoneHealth(
 				 ON CONFLICT(device_pubkey) DO UPDATE SET
 				 enabled = excluded.enabled,
 				 read_types_json = excluded.read_types_json,
+				 write_types_json = excluded.write_types_json,
 				 history_days = excluded.history_days,
 				 background_read = excluded.background_read,
 				 retention_days = excluded.retention_days,
@@ -369,7 +397,16 @@ function normalizedRecord(value: unknown, now: number): NormalizedHealthRecord {
 		optionalZoneOffset(row.startZoneOffsetSeconds, "health_start_zone_offset_invalid")
 		optionalZoneOffset(row.endZoneOffsetSeconds, "health_end_zone_offset_invalid")
 	}
-	const payload = { ...row, values: jsonValue(row.values ?? {}) } as Record<string, unknown>
+	const boundedValues = jsonValue(row.values ?? {}) as Record<string, unknown>
+	const canonical = normalizePhoneHealthWrite(
+		{
+			recordType: definition.id as PhoneHealthRecordType,
+			values: boundedValues,
+			...(definition.temporal === "instant" ? { time: startTime } : { startTime, endTime }),
+		},
+		now,
+	)
+	const payload = { ...row, values: canonical.values } as Record<string, unknown>
 	if (row.device !== undefined) payload.device = normalizedDevice(row.device)
 	const encoded = JSON.stringify(payload)
 	if (Buffer.byteLength(encoded, "utf8") > MAX_RECORD_BYTES) throw new Error("health_record_too_large")
@@ -438,8 +475,17 @@ export function upsertPhoneHealthBatch(
 			const change = changeValue as Record<string, unknown>
 			if (change.kind === "upsert") {
 				rejectUnknownFields(change, ["kind", "record"], "health_change_field_unknown")
+				if (!change.record || typeof change.record !== "object" || Array.isArray(change.record)) {
+					throw new Error("health_record_invalid")
+				}
+				const requestedDefinition = phoneHealthRecordDefinition(
+					(change.record as Record<string, unknown>).recordType,
+				)
+				if (!requestedDefinition) throw new Error("health_record_type_invalid")
+				if (!approved.has(requestedDefinition.id as PhoneHealthRecordType)) {
+					throw new Error("health_record_type_not_approved")
+				}
 				const record = normalizedRecord(change.record, now)
-				if (!approved.has(record.recordType)) throw new Error("health_record_type_not_approved")
 				if (record.endTime < now - preferences.historyDays * 86_400_000) {
 					throw new Error("health_record_outside_approved_history")
 				}
@@ -484,11 +530,17 @@ export function upsertPhoneHealthBatch(
 					)
 				upserted += write.changes
 			} else if (change.kind === "delete") {
-				rejectUnknownFields(change, ["kind", "recordId"], "health_change_field_unknown")
+				rejectUnknownFields(change, ["kind", "recordId", "recordType"], "health_change_field_unknown")
 				const recordId = boundedString(change.recordId, MAX_RECORD_ID, "health_record_id_invalid")
+				const definition = phoneHealthRecordDefinition(change.recordType)
+				if (!definition) throw new Error("health_record_type_invalid")
+				if (!approved.has(definition.id as PhoneHealthRecordType))
+					throw new Error("health_record_type_not_approved")
 				deleted += target
-					.prepare(`DELETE FROM phone_health_records WHERE device_pubkey = ? AND record_id = ?`)
-					.run(device, recordId).changes
+					.prepare(
+						`DELETE FROM phone_health_records WHERE device_pubkey = ? AND record_type = ? AND record_id = ?`,
+					)
+					.run(device, definition.id, recordId).changes
 			} else {
 				throw new Error("health_change_kind_invalid")
 			}
@@ -551,37 +603,91 @@ export function purgePhoneHealthForDevice(devicePubkey: string, db?: DatabaseTyp
 }
 
 export function listPhoneHealthRecords(
-	filters: { types?: PhoneHealthRecordType[]; since?: number; until?: number; origin?: string; limit?: number },
+	filters: PhoneHealthRecordFilters & { limit?: number },
 	devicePubkey: string,
 	db?: DatabaseType,
 ): StoredPhoneHealthRecord[] {
 	const device = deviceKey(devicePubkey)
 	const limit = filters.limit ?? 100
 	if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("health_limit_invalid")
-	const clauses = ["device_pubkey = ?"]
+	const { clauses, values } = phoneHealthFilterSql(filters, device)
+	values.push(limit)
+	return targetDb(db)
+		.prepare(
+			`SELECT * FROM phone_health_records WHERE ${clauses.join(" AND ")}
+			 ORDER BY end_time DESC, last_modified_at DESC, record_key LIMIT ?`,
+		)
+		.all(...values) as StoredPhoneHealthRecord[]
+}
+
+function phoneHealthFilterSql(
+	filters: PhoneHealthRecordFilters,
+	device: string,
+	columnPrefix = "",
+): { clauses: string[]; values: unknown[] } {
+	const clauses = [`${columnPrefix}device_pubkey = ?`]
 	const values: unknown[] = [device]
 	if (filters.types?.length) {
 		const types = recordTypes(filters.types, "query_types")
-		clauses.push(`record_type IN (${types.map(() => "?").join(",")})`)
+		clauses.push(`${columnPrefix}record_type IN (${types.map(() => "?").join(",")})`)
 		values.push(...types)
 	}
 	if (filters.since !== undefined) {
-		clauses.push("end_time >= ?")
+		clauses.push(`${columnPrefix}end_time >= ?`)
 		values.push(positiveTimestamp(filters.since, "health_since_invalid"))
 	}
 	if (filters.until !== undefined) {
-		clauses.push("start_time <= ?")
+		clauses.push(`${columnPrefix}start_time <= ?`)
 		values.push(positiveTimestamp(filters.until, "health_until_invalid"))
 	}
 	if (filters.since !== undefined && filters.until !== undefined && filters.since > filters.until) {
 		throw new Error("health_time_range_invalid")
 	}
 	if (filters.origin) {
-		clauses.push("data_origin = ?")
+		clauses.push(`${columnPrefix}data_origin = ?`)
 		values.push(boundedString(filters.origin, MAX_ORIGIN, "health_origin_invalid"))
 	}
-	values.push(limit)
+	return { clauses, values }
+}
+
+export function phoneHealthRecordStats(
+	filters: PhoneHealthRecordFilters,
+	devicePubkey: string,
+	db?: DatabaseType,
+): PhoneHealthRecordStat[] {
+	const device = deviceKey(devicePubkey)
+	const { clauses, values } = phoneHealthFilterSql(filters, device)
 	return targetDb(db)
-		.prepare(`SELECT * FROM phone_health_records WHERE ${clauses.join(" AND ")} ORDER BY end_time DESC LIMIT ?`)
-		.all(...values) as StoredPhoneHealthRecord[]
+		.prepare(
+			`SELECT record_type, data_origin, COUNT(*) AS record_count,
+			        MIN(start_time) AS first_time, MAX(end_time) AS last_time
+			 FROM phone_health_records
+			 WHERE ${clauses.join(" AND ")}
+			 GROUP BY record_type, data_origin
+			 ORDER BY record_type, data_origin`,
+		)
+		.all(...values) as PhoneHealthRecordStat[]
+}
+
+export function phoneHealthNumericStats(
+	filters: PhoneHealthRecordFilters,
+	devicePubkey: string,
+	db?: DatabaseType,
+): PhoneHealthNumericStat[] {
+	const device = deviceKey(devicePubkey)
+	const { clauses, values } = phoneHealthFilterSql(filters, device, "r.")
+	return targetDb(db)
+		.prepare(
+			`SELECT r.record_type, r.data_origin, CAST(j.key AS TEXT) AS metric,
+			        COUNT(*) AS sample_count, MIN(j.atom) AS minimum,
+			        MAX(j.atom) AS maximum, AVG(j.atom) AS average
+			 FROM phone_health_records AS r, json_tree(r.payload_json, '$.values') AS j
+			 WHERE ${clauses.join(" AND ")}
+			   AND j.type IN ('integer', 'real')
+			   AND typeof(j.key) = 'text'
+			   AND j.key NOT IN ('time', 'startTime', 'endTime')
+			 GROUP BY r.record_type, r.data_origin, CAST(j.key AS TEXT)
+			 ORDER BY r.record_type, r.data_origin, metric`,
+		)
+		.all(...values) as PhoneHealthNumericStat[]
 }

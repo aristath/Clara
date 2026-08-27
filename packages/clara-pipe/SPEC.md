@@ -350,9 +350,12 @@ normal bounded catch-up.
 Health Connect state uses the idempotent `phone.health.configure`,
 `phone.health.batch`, and `phone.health.purge` writes. Batches carry stable
 Health Connect record identifiers, source attribution, typed values, upserts,
-and deletions. Core accepts only record types approved by the device's current
-per-type read scope and deduplicates a batch independently of the 24-hour Pipe
-write-key window.
+and type-qualified deletions. Core accepts only record types approved by the
+device's current per-type read scope and deduplicates a batch independently of
+the 24-hour Pipe write-key window. Core-to-phone `health_write` commands contain one fully
+validated canonical record, always require Android biometric confirmation, and
+return the created Health Connect record identifier before the ordinary change
+feed mirrors that Clara-origin record back to Core.
 
 ## 8. Streaming
 

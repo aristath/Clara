@@ -1125,6 +1125,35 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		expect(accepted).toMatchObject({ ok: true, ref: { upserted: 1, deleted: 0 } })
 		const replay = await write("phone.health.batch", batch, "e2e-phone-health-batch-0001")
 		expect({ ok: replay.ok, ref: replay.ref }).toEqual({ ok: accepted.ok, ref: accepted.ref })
+
+		const [{ runWithUserContext }, { queuePhoneDeviceCommand }] = await Promise.all([
+			import("$lib/server/core/users"),
+			import("$lib/server/phone-device/commands"),
+		])
+		const command = runWithUserContext("user-1", () =>
+			queuePhoneDeviceCommand(phonePubkey, {
+				kind: "health_write",
+				record: { recordType: "weight", time: now, values: { kilograms: 74.3 } },
+			}),
+		)
+		const commands = await sync({})
+		expect(stateDeltaOf(commands, "deviceCommands").snapshot).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					id: command.id,
+					kind: "health_write",
+					record_type: "weight",
+					confirmation_policy: "biometric",
+				}),
+			]),
+		)
+		expect(
+			await write(
+				"phone.device.command.result",
+				{ id: command.id, status: "executed", health_record_id: "e2e-health-clara-weight" },
+				"e2e-phone-health-write-result-0001",
+			),
+		).toMatchObject({ ok: true, ref: { completed: true } })
 	})
 
 	it("revocation forces re-pairing (G3 lost-device path)", async () => {

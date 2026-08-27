@@ -367,6 +367,44 @@ describe("phone device command queue", () => {
 		expect(phoneDeviceCommandStatus(location.id, db, 2_200)).toMatchObject({ status: "pending_execution" })
 	})
 
+	it("queues validated Health Connect writes behind biometric review and requires the created record id", () => {
+		const command = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "health_write", record: { recordType: "weight", time: 1_000, values: { kilograms: 74.3 } } },
+			2_000,
+			db,
+			"user:user-1:assistant",
+		)
+		expect(command).toMatchObject({
+			kind: "health_write",
+			status: "pending_confirmation",
+			confirmation_policy: "biometric",
+		})
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_100, db)).toEqual([
+			expect.objectContaining({
+				id: command.id,
+				kind: "health_write",
+				record_type: "weight",
+				time: 1_000,
+				values: { kilograms: 74.3 },
+				confirmation_policy: "biometric",
+			}),
+		])
+		expect(completePhoneDeviceCommand({ id: command.id, status: "executed" }, DEVICE_A, 2_200, db)).toBe(false)
+		expect(
+			completePhoneDeviceCommand(
+				{ id: command.id, status: "executed", health_record_id: "health-connect-record-1" },
+				DEVICE_A,
+				2_300,
+				db,
+			),
+		).toBe(true)
+		expect(phoneDeviceCommandStatus(command.id, db)).toMatchObject({
+			status: "executed",
+			health_record_id: "health-connect-record-1",
+		})
+	})
+
 	it("queues a bounded accessibility workflow and elevates sensitive steps to biometric confirmation", () => {
 		const command = queuePhoneDeviceCommand(
 			DEVICE_A,
