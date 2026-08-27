@@ -250,8 +250,8 @@ class SignedReleaseClaraTest {
 		val DESTINATIONS =
 			listOf(
 				"Profile" to "Account",
-				"Settings" to "Model and services",
-				"Connect" to "Clara Pipe is running",
+				"Settings" to "Runtime",
+				"Connect" to "Tor connection",
 				"Diagnostics" to "Runtime",
 			)
 	}

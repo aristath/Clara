@@ -96,4 +96,31 @@ class AssistantSessionScreenInstrumentedTest {
 		compose.onNodeWithText("Open Clara").assertIsDisplayed()
 		compose.onAllNodesWithText("Ask Clara…").assertCountEquals(0)
 	}
+
+	@Test
+	fun unsentPairedSessionCanContinueInTheFullAppWithoutLosingItsDraft() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				AssistantSessionScreen(
+					paired = true,
+					connection = ConnectionSnapshot(),
+					messages = emptyList(),
+					assistContext = ChatPart.ExternalContext("android_assist", "Browser", text = "Visible page", capturedAt = 1),
+					query = "Summarize this",
+					listening = false,
+					error = null,
+					conversationStarted = false,
+					onQueryChange = {},
+					onToggleListening = {},
+					onSend = {},
+					onOpenApp = { actions += "open" },
+					onClose = {},
+				)
+			}
+		}
+
+		compose.onNodeWithContentDescription("Continue in Clara").performClick()
+		compose.runOnIdle { assertEquals(listOf("open"), actions) }
+	}
 }

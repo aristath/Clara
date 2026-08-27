@@ -48,6 +48,11 @@ class AssistantRoleInstrumentedTest {
 				ComponentName(context, AssistantSettingsActivity::class.java),
 				PackageManager.ComponentInfoFlags.of(0),
 			)
+		val voiceAssist =
+			packageManager.queryIntentActivities(
+				Intent(VoiceAssistActivity.ACTION_VOICE_ASSIST).setPackage(context.packageName),
+				PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+			)
 
 		assertEquals(Manifest.permission.BIND_VOICE_INTERACTION, entry.permission)
 		assertEquals("${context.packageName}:assistant_entry", entry.processName)
@@ -56,6 +61,7 @@ class AssistantRoleInstrumentedTest {
 		assertEquals("${context.packageName}:assistant_speech", recognition.processName)
 		assertTrue(RecognitionService::class.java.isAssignableFrom(ClaraRecognitionService::class.java))
 		assertTrue(settings.exported)
+		assertTrue(voiceAssist.any { it.activityInfo.name == VoiceAssistActivity::class.java.name })
 		entry.loadXmlMetaData(packageManager, VoiceInteractionService.SERVICE_META_DATA).use { parser ->
 			assertNotNull(parser)
 			while (parser.eventType != org.xmlpull.v1.XmlPullParser.START_TAG) parser.next()
@@ -127,6 +133,17 @@ class AssistantRoleInstrumentedTest {
 				"Android assist text was not delivered to Clara; visible=${device.findObjects(By.pkg(context.packageName)).mapNotNull { it.text }.filter(String::isNotBlank)}",
 				contextVisible,
 			)
+			device.pressBack()
+			val voiceAssistStart =
+				device.executeShellCommand(
+					"am start -W -a ${VoiceAssistActivity.ACTION_VOICE_ASSIST} -p ${context.packageName}",
+				)
+			assertFalse(voiceAssistStart, voiceAssistStart.contains("Error", ignoreCase = true))
+			assertTrue(
+				"Android's global voice-assist activity contract did not route to the selected Clara session",
+				device.wait(Until.hasObject(By.pkg(context.packageName)), 8_000),
+			)
+			assertTrue(device.hasObject(By.text("Clara")))
 			device.pressBack()
 			val secureText = "FLAG_SECURE_${System.nanoTime()}"
 			val secureStart =
