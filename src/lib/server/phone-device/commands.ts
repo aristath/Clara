@@ -21,6 +21,7 @@ export type PhoneDeviceCommandKind =
 	| "link_open"
 	| "email_compose"
 	| "contact_open"
+	| "document_open"
 	| "clipboard_read"
 	| "clipboard_write"
 	| "health_write"
@@ -172,6 +173,18 @@ export type PhoneDeviceCommandRequest =
 			body?: string
 	  }
 	| { kind: "contact_open"; contactId: string }
+	| {
+			kind: "document_open"
+			source: "workspace"
+			path: string
+			expectedSha256?: string
+	  }
+	| {
+			kind: "document_open"
+			source: "asset"
+			assetId: string
+			expectedSha256?: string
+	  }
 	| { kind: "clipboard_read" }
 	| { kind: "clipboard_write"; text: string; sensitive?: boolean }
 	| { kind: "health_write"; record: PhoneHealthWriteRequest }
@@ -217,6 +230,8 @@ const MAX_EMAIL_RECIPIENTS = 20
 const MAX_EMAIL_SUBJECT = 500
 const MAX_EMAIL_BODY = 10_000
 const MAX_CLIPBOARD_TEXT = 32_768
+const MAX_DOCUMENT_PATH = 4_096
+const MAX_DOCUMENT_ASSET_ID = 256
 const MAX_ACCESSIBILITY_REQUEST = 1_000
 const MAX_ACCESSIBILITY_PACKAGES = 8
 const MAX_ACCESSIBILITY_STEPS = 32
@@ -230,6 +245,8 @@ const CONTACT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 const ANDROID_PACKAGE = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$/
 const ACCESSIBILITY_STEP_ID = /^[A-Za-z0-9_-]+$/
 const ANDROID_VIEW_ID = /^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+):id\/[A-Za-z0-9_]+$/
+const DOCUMENT_ASSET_ID = /^[A-Za-z0-9_-]+$/
+const SHA256 = /^[0-9a-f]{64}$/
 const SETTINGS_PAGES = new Set([
 	"general",
 	"wifi",
@@ -698,6 +715,42 @@ function normalizedPayload(request: PhoneDeviceCommandRequest, now: number): Rec
 		const contactId = request.contactId.trim().toLowerCase()
 		if (!CONTACT_ID.test(contactId)) throw new Error("phone_contact_id_invalid")
 		return { contact_id: contactId }
+	}
+	if (request.kind === "document_open") {
+		const expectedSha256 = request.expectedSha256?.trim().toLowerCase()
+		if (expectedSha256 !== undefined && !SHA256.test(expectedSha256)) {
+			throw new Error("document_sha256_invalid")
+		}
+		if (request.source === "workspace") {
+			const path = request.path.trim()
+			if (
+				!path ||
+				path.length > MAX_DOCUMENT_PATH ||
+				path.startsWith("/") ||
+				path.includes("\\") ||
+				hasInvalidControl(path, false) ||
+				path.split("/").some((segment) => !segment || segment === "." || segment === "..")
+			) {
+				throw new Error("document_path_invalid")
+			}
+			return {
+				source: "workspace",
+				path,
+				...(expectedSha256 ? { expected_sha256: expectedSha256 } : {}),
+			}
+		}
+		if (request.source === "asset") {
+			const assetId = request.assetId.trim()
+			if (!assetId || assetId.length > MAX_DOCUMENT_ASSET_ID || !DOCUMENT_ASSET_ID.test(assetId)) {
+				throw new Error("document_asset_id_invalid")
+			}
+			return {
+				source: "asset",
+				asset_id: assetId,
+				...(expectedSha256 ? { expected_sha256: expectedSha256 } : {}),
+			}
+		}
+		throw new Error("document_source_invalid")
 	}
 	if (request.kind === "clipboard_read") return {}
 	if (request.kind === "clipboard_write") {

@@ -2,6 +2,8 @@ import type { Database as DatabaseType } from "better-sqlite3"
 import { getAppHandle, type AppHandle } from "$lib/server/core/app-db"
 import { getSessionsHandle } from "$lib/server/core/user-db"
 import { currentUserId } from "$lib/server/core/users"
+import { getAssetWithSha256 } from "$lib/server/chat/assets"
+import { readWorkspaceFile } from "$lib/server/files/workspace"
 import {
 	phoneDeviceCommandStatus,
 	queuePhoneDeviceCommand,
@@ -85,6 +87,12 @@ interface EmailComposeArgs extends DeviceArgs {
 
 interface ContactOpenArgs extends DeviceArgs {
 	contact_id?: unknown
+}
+
+interface DocumentOpenArgs extends DeviceArgs {
+	source?: unknown
+	path?: unknown
+	asset_id?: unknown
 }
 
 interface ClipboardWriteArgs extends DeviceArgs {
@@ -452,6 +460,62 @@ export function queuePhoneContactOpen(
 		`user:${userId}:assistant`,
 	)
 	return publicCommand(command, device)
+}
+
+export interface PhoneDocumentLookup {
+	workspace: (path: string) => Promise<{ path: string; sha256?: string } | null>
+	asset: (id: string) => { id: string; sha256: string } | null
+}
+
+const phoneDocumentLookup: PhoneDocumentLookup = {
+	workspace: async (path) => {
+		const file = await readWorkspaceFile(path, { maxBytes: 1 })
+		return { path: file.path }
+	},
+	asset: (id) => {
+		const asset = getAssetWithSha256(id)
+		return asset ? { id: asset.id, sha256: asset.sha256 } : null
+	},
+}
+
+export async function queuePhoneDocumentOpen(
+	args: DocumentOpenArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+	lookup: PhoneDocumentLookup = phoneDocumentLookup,
+): Promise<Record<string, unknown>> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const source = requiredStringArg(args.source, "source")
+	if (source === "workspace") {
+		if (args.asset_id !== undefined) throw new Error("document_asset_id_unexpected")
+		const requestedPath = requiredStringArg(args.path, "path")
+		const file = await lookup.workspace(requestedPath).catch(() => null)
+		if (!file) throw new Error("document_not_found")
+		const command = queuePhoneDeviceCommand(
+			device.pubkey,
+			{ kind: "document_open", source, path: file.path, expectedSha256: file.sha256 },
+			Date.now(),
+			db,
+			`user:${userId}:assistant`,
+		)
+		return publicCommand(command, device)
+	}
+	if (source === "asset") {
+		if (args.path !== undefined) throw new Error("document_path_unexpected")
+		const requestedId = requiredStringArg(args.asset_id, "asset_id")
+		const asset = lookup.asset(requestedId)
+		if (!asset) throw new Error("document_not_found")
+		const command = queuePhoneDeviceCommand(
+			device.pubkey,
+			{ kind: "document_open", source, assetId: asset.id, expectedSha256: asset.sha256 },
+			Date.now(),
+			db,
+			`user:${userId}:assistant`,
+		)
+		return publicCommand(command, device)
+	}
+	throw new Error("document_source_invalid")
 }
 
 export function queuePhoneClipboardRead(
@@ -1037,6 +1101,43 @@ export const phoneDeviceTools: BuiltinTool[] = [
 			ok: true,
 			text: "Opening the contact is waiting for confirmation on the phone.",
 			data: { command: queuePhoneContactOpen(args) },
+		}),
+	},
+	{
+		name: "phone_document_open",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_document_open",
+				description:
+					"Ask a paired Android phone to securely download and open an existing Clara workspace file or immutable asset. Core validates the exact source first; Android verifies the streamed checksum, shows the resulting name, type, and size, and requires a second explicit local action before granting a viewer temporary read-only access.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						source: {
+							type: "string",
+							enum: ["workspace", "asset"],
+							description:
+								"Whether the document is a Clara workspace file or an immutable uploaded asset.",
+						},
+						path: {
+							type: "string",
+							description: "Exact relative workspace path. Required only when source is workspace.",
+						},
+						asset_id: {
+							type: "string",
+							description: "Exact Clara asset ID. Required only when source is asset.",
+						},
+					},
+					required: ["source"],
+				},
+			},
+		},
+		execute: async (args) => ({
+			ok: true,
+			text: "The verified document download and open review is waiting on the phone.",
+			data: { command: await queuePhoneDocumentOpen(args) },
 		}),
 	},
 	{

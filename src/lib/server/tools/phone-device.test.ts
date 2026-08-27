@@ -14,6 +14,7 @@ import {
 	queuePhoneEmailCompose,
 	queuePhoneFlashlight,
 	queuePhoneContactOpen,
+	queuePhoneDocumentOpen,
 	queuePhoneLinkOpen,
 	queuePhoneMediaControl,
 	queuePhoneMessage,
@@ -202,6 +203,61 @@ describe("phone device tools", () => {
 			{ kind: "email_compose" },
 			{ kind: "contact_open" },
 		])
+	})
+
+	it("queues a validated workspace document for local download and open review", async () => {
+		const id = app.registerDevice("phone-a-public-key", "Nothing Phone", "ari")!
+		const command = await queuePhoneDocumentOpen(
+			{ source: "workspace", path: "notes/readme.txt" },
+			"ari",
+			app,
+			userDb.db,
+			{
+				workspace: (path) => Promise.resolve({ path, sha256: undefined }),
+				asset: () => null,
+			},
+		)
+		expect(command).toMatchObject({
+			device_id: id,
+			kind: "document_open",
+			status: "pending_confirmation",
+			confirmation_policy: "always",
+		})
+		expect(
+			JSON.parse(userDb.db.prepare(`SELECT payload_json FROM phone_device_commands`).pluck().get() as string),
+		).toEqual({
+			source: "workspace",
+			path: "notes/readme.txt",
+		})
+	})
+
+	it("binds immutable assets to their Core checksum and rejects missing documents", async () => {
+		app.registerDevice("phone-a-public-key", "Nothing Phone", "ari")!
+		const asset = await queuePhoneDocumentOpen({ source: "asset", asset_id: "asset-1" }, "ari", app, userDb.db, {
+			workspace: () => Promise.resolve(null),
+			asset: (id) => (id === "asset-1" ? { id, sha256: "cd".repeat(32) } : null),
+		})
+		expect(
+			JSON.parse(userDb.db.prepare(`SELECT payload_json FROM phone_device_commands`).pluck().get() as string),
+		).toEqual({
+			source: "asset",
+			asset_id: "asset-1",
+			expected_sha256: "cd".repeat(32),
+		})
+		expect(asset.kind).toBe("document_open")
+
+		await expect(
+			queuePhoneDocumentOpen({ source: "workspace", path: "missing.txt" }, "ari", app, userDb.db, {
+				workspace: () => Promise.resolve(null),
+				asset: () => null,
+			}),
+		).rejects.toThrow("document_not_found")
+		await expect(
+			queuePhoneDocumentOpen({ source: "asset", asset_id: "missing" }, "ari", app, userDb.db, {
+				workspace: () => Promise.resolve(null),
+				asset: () => null,
+			}),
+		).rejects.toThrow("document_not_found")
 	})
 
 	it("rejects unsafe destination tool arguments before queueing", () => {
