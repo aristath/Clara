@@ -23,6 +23,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.security.MessageDigest
 
 data class RemoteNotification(
 	val id: Long,
@@ -124,15 +125,20 @@ object ClaraNotifications {
 		createChannels(context)
 		if (!canPost(context)) return 0
 		var handled = 0
-		for (item in parseRemoteNotifications(db.rows("notifications").values, now)) {
+		val notifications = parseRemoteNotifications(db.rows("notifications").values, now)
+		for (item in notifications) {
 			if (!db.wasNotificationPosted(item.id)) {
 				if (!shouldSuppress(item, visibility)) post(context, item)
 				db.markNotificationPosted(item.id, now)
 				handled += 1
 			}
-			val payload = buildJsonObject { put("ids", buildJsonArray { add(JsonPrimitive(item.id)) }) }
-			if (db.enqueueOutbox("notification.ack", payload, "notification-ack-${item.id}")) {
-				db.markNotificationAckQueued(item.id)
+		}
+		for (batch in notificationAckBatches(notifications.map(RemoteNotification::id))) {
+			val payload = buildJsonObject {
+				put("ids", buildJsonArray { batch.ids.forEach { add(JsonPrimitive(it)) } })
+			}
+			if (db.enqueueOutbox("notification.ack", payload, batch.idemKey)) {
+				batch.ids.forEach(db::markNotificationAckQueued)
 			}
 		}
 		return handled
@@ -227,6 +233,30 @@ internal fun parseRemoteNotifications(rows: Collection<String>, now: Long): List
 		}.getOrNull()
 	}.sortedBy(RemoteNotification::id)
 
+internal data class NotificationAckBatch(
+	val ids: List<Long>,
+	val idemKey: String,
+)
+
+/** Core accepts up to 200 receipt ids; one stable batch avoids serial Tor round trips after a catch-up. */
+internal fun notificationAckBatches(ids: Collection<Long>): List<NotificationAckBatch> =
+	ids
+		.asSequence()
+		.filter { it > 0 }
+		.distinct()
+		.sorted()
+		.chunked(MAX_NOTIFICATION_ACK_IDS)
+		.map { batch ->
+			val canonical = batch.joinToString(",")
+			val digest =
+				MessageDigest
+					.getInstance("SHA-256")
+					.digest(canonical.toByteArray(Charsets.UTF_8))
+					.joinToString("") { "%02x".format(it) }
+			NotificationAckBatch(batch, "notification-ack-batch-$digest")
+		}
+		.toList()
+
 internal fun shouldSuppress(item: RemoteNotification, visibility: NotificationVisibility): Boolean =
 	visibility.appVisible
 
@@ -248,3 +278,5 @@ internal fun stableLocalNotificationId(key: String): Int = (key.hashCode() and 0
 private fun problemTag(key: String): String = "clara:problem:$key"
 
 internal fun notificationTag(item: RemoteNotification): String = "clara:${item.kind}:${item.id}"
+
+private const val MAX_NOTIFICATION_ACK_IDS = 200

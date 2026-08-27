@@ -47,6 +47,19 @@ class ClaraNotificationsTest {
 	}
 
 	@Test
+	fun `batches every notification receipt into deterministic Core-sized writes`() {
+		val ids = (450L downTo 1L).toList() + listOf(1L, 200L, 0L, -1L)
+
+		val batches = notificationAckBatches(ids)
+
+		assertEquals(listOf(200, 200, 50), batches.map { it.ids.size })
+		assertEquals((1L..450L).toList(), batches.flatMap(NotificationAckBatch::ids))
+		assertEquals(batches, notificationAckBatches(ids.shuffled()))
+		assertEquals(3, batches.map(NotificationAckBatch::idemKey).distinct().size)
+		assertTrue(batches.all { it.idemKey.matches(Regex("^notification-ack-batch-[0-9a-f]{64}$")) })
+	}
+
+	@Test
 	fun `local problem ids are deterministic positive and avoid foreground service id`() {
 		val first = stableLocalNotificationId("problem:tor-unavailable")
 		assertEquals(first, stableLocalNotificationId("problem:tor-unavailable"))
