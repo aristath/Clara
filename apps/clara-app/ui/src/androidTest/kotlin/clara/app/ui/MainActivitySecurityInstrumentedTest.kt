@@ -56,6 +56,7 @@ class MainActivitySecurityInstrumentedTest {
 				),
 			).isEmpty(),
 		)
+		assertTrue("Clock handoffs require Android's normal SET_ALARM permission", "com.android.alarm.permission.SET_ALARM" in requested)
 	}
 
 	@Test

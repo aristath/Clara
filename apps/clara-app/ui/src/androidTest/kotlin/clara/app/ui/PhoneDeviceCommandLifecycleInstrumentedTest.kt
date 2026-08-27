@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.AlarmClock
 import android.provider.ContactsContract
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -22,6 +23,7 @@ import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.NotificationVisibility
 import clara.app.system.sync.MirrorDb
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -89,6 +91,54 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		assertTrue(Intent.CATEGORY_BROWSABLE in intent.categories.orEmpty())
 		assertEquals(null, intent.component)
 		assertEquals(null, intent.`package`)
+	}
+
+	@Test
+	fun clockIntentsContainOnlyValidatedStandardAlarmClockExtras() {
+		val alarm = parsePhoneDeviceCommands(listOf(alarmRow(ALARM_ID).toString())).single()
+		val alarmIntent = destinationIntent(alarm)
+		assertEquals(AlarmClock.ACTION_SET_ALARM, alarmIntent.action)
+		assertEquals(7, alarmIntent.getIntExtra(AlarmClock.EXTRA_HOUR, -1))
+		assertEquals(5, alarmIntent.getIntExtra(AlarmClock.EXTRA_MINUTES, -1))
+		assertEquals("Morning medication", alarmIntent.getStringExtra(AlarmClock.EXTRA_MESSAGE))
+		assertEquals(arrayListOf(2, 4, 6), alarmIntent.getIntegerArrayListExtra(AlarmClock.EXTRA_DAYS))
+		assertTrue(alarmIntent.getBooleanExtra(AlarmClock.EXTRA_SKIP_UI, false))
+		assertEquals(null, alarmIntent.component)
+		assertEquals(null, alarmIntent.`package`)
+
+		val timer = parsePhoneDeviceCommands(listOf(timerRow(TIMER_ID).toString())).single()
+		val timerIntent = destinationIntent(timer)
+		assertEquals(AlarmClock.ACTION_SET_TIMER, timerIntent.action)
+		assertEquals(600, timerIntent.getIntExtra(AlarmClock.EXTRA_LENGTH, -1))
+		assertEquals("Pasta", timerIntent.getStringExtra(AlarmClock.EXTRA_MESSAGE))
+		assertTrue(timerIntent.getBooleanExtra(AlarmClock.EXTRA_SKIP_UI, false))
+		assertEquals(null, timerIntent.component)
+		assertEquals(null, timerIntent.`package`)
+	}
+
+	@Test
+	fun clockActionsExposeExactLocalReviewAndRemainInertWhenDenied() {
+		val manager = target.getSystemService(NotificationManager::class.java)
+		MirrorDb(target).use { db ->
+			db.replaceRows(
+				"deviceCommands",
+				mapOf(
+					"deviceCommands:$ALARM_ID" to alarmRow(ALARM_ID).toString(),
+					"deviceCommands:$TIMER_ID" to timerRow(TIMER_ID).toString(),
+				),
+			)
+			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 2)
+		}
+		val alarm = manager.activeNotifications.single { it.tag == "clara:device-command:$ALARM_ID" }
+		val timer = manager.activeNotifications.single { it.tag == "clara:device-command:$TIMER_ID" }
+		assertEquals("Set alarm", alarm.notification.extras.getString("android.title"))
+		assertEquals("07:05 · Mon, Wed, Fri", alarm.notification.extras.getString("android.text"))
+		assertEquals("Start timer", timer.notification.extras.getString("android.title"))
+		assertEquals("10 min", timer.notification.extras.getString("android.text"))
+		alarm.notification.actions.first().actionIntent.send()
+		timer.notification.actions.first().actionIntent.send()
+		waitForResult(ALARM_ID, "denied")
+		waitForResult(TIMER_ID, "denied")
 	}
 
 	@Test
@@ -380,6 +430,30 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			put("expires_at", System.currentTimeMillis() + 60_000)
 		}
 
+	private fun alarmRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "alarm_set")
+			put("hour", 7)
+			put("minutes", 5)
+			put("message", "Morning medication")
+			put("days", buildJsonArray { listOf(2, 4, 6).forEach(::add) })
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
+	private fun timerRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "timer_start")
+			put("seconds", 600)
+			put("message", "Pasta")
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
 	private fun locationRow(id: String) =
 		buildJsonObject {
 			put("id", id)
@@ -459,5 +533,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		const val CONTACT_CREATE_ID = "82bd357a-4db0-4269-b30f-ab455cba32c1"
 		const val CONTACT_EDIT_ID = "0edb6db4-b2ba-4be5-85ec-e35167147210"
 		const val NAVIGATION_ID = "9fd2f986-0c4d-4fb5-82ea-40e4a6ae9674"
+		const val ALARM_ID = "00000000-0000-4000-8000-000000000041"
+		const val TIMER_ID = "00000000-0000-4000-8000-000000000042"
 	}
 }

@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.AlarmClock
 import android.provider.ContactsContract
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -46,6 +47,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
@@ -87,6 +89,12 @@ data class PhoneDeviceCommand(
 	val navigationLongitude: Double?,
 	val navigationLabel: String?,
 	val navigationMode: String?,
+	val alarmHour: Int? = null,
+	val alarmMinutes: Int? = null,
+	val alarmMessage: String? = null,
+	val alarmDays: List<Int> = emptyList(),
+	val timerSeconds: Int? = null,
+	val timerMessage: String? = null,
 	val healthWrite: PhoneHealthWriteRequest? = null,
 	val accessibilityWorkflow: AccessibilityWorkflow?,
 	val requestedBy: String,
@@ -336,6 +344,8 @@ object PhoneDeviceCommands {
 							"message_compose" -> "Messaging app opened"
 							"call_prepare" -> "Dialer opened"
 							"navigation_prepare" -> "Mapping app opened"
+							"alarm_set" -> "Alarm set in the clock app"
+							"timer_start" -> "Timer started in the clock app"
 							else -> "Android Contacts editor opened; saving remains under user control"
 						},
 					)
@@ -420,6 +430,8 @@ object PhoneDeviceCommands {
 				"contact_create" -> "Create contact"
 				"contact_edit" -> "Edit contact"
 				"navigation_prepare" -> if (command.navigationMode == "navigate") "Navigate" else "Show on map"
+				"alarm_set" -> "Set alarm"
+				"timer_start" -> "Start timer"
 				"health_write" -> "Review health record"
 				"accessibility_workflow" -> "Review device control"
 				else -> error("Unsupported phone device command")
@@ -429,6 +441,8 @@ object PhoneDeviceCommands {
 				"message_compose" -> command.recipient ?: "New conversation"
 				"call_prepare" -> checkNotNull(command.phoneNumber)
 				"navigation_prepare" -> command.navigationLabel ?: command.navigationQuery ?: "Pinned location"
+				"alarm_set" -> alarmSummary(command)
+				"timer_start" -> timerSummary(command)
 				"health_write" -> command.healthWrite?.let { PhoneHealthCatalog.require(it.recordType).label } ?: "Health Connect record"
 				"accessibility_workflow" -> command.accessibilityWorkflow?.userRequest ?: "Device control workflow"
 				else -> command.contactDraft?.displayName ?: "Android contact"
@@ -438,6 +452,8 @@ object PhoneDeviceCommands {
 				"message_compose" -> command.body ?: target
 				"call_prepare" -> target
 				"navigation_prepare" -> navigationSummary(command)
+				"alarm_set" -> command.alarmMessage ?: "Create this alarm in the phone's clock app."
+				"timer_start" -> command.timerMessage ?: "Start this countdown in the phone's clock app."
 				"health_write" -> "Review exactly what Clara will add to Health Connect. Strong biometric confirmation is required."
 				"accessibility_workflow" -> command.accessibilityWorkflow?.let { "${it.steps.size} reviewed steps in ${it.allowedPackages.size} app(s)" } ?: target
 				else -> contactDraftSummary(checkNotNull(command.contactDraft))
@@ -448,6 +464,7 @@ object PhoneDeviceCommands {
 				command.kind == "health_write" -> "Health Connect"
 				command.kind.startsWith("contact_") -> "Android Contacts"
 				command.kind == "navigation_prepare" -> "Mapping app"
+				command.kind == "alarm_set" || command.kind == "timer_start" -> "Clock app"
 				command.kind == "message_compose" -> "Messaging app"
 				else -> "System dialer"
 			}
@@ -736,6 +753,22 @@ fun destinationIntent(
 				addCategory(Intent.CATEGORY_BROWSABLE)
 				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 			}
+		"alarm_set" ->
+			Intent(AlarmClock.ACTION_SET_ALARM).apply {
+				putExtra(AlarmClock.EXTRA_HOUR, checkNotNull(command.alarmHour))
+				putExtra(AlarmClock.EXTRA_MINUTES, checkNotNull(command.alarmMinutes))
+				command.alarmMessage?.let { putExtra(AlarmClock.EXTRA_MESSAGE, it) }
+				if (command.alarmDays.isNotEmpty()) putIntegerArrayListExtra(AlarmClock.EXTRA_DAYS, ArrayList(command.alarmDays))
+				putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+			}
+		"timer_start" ->
+			Intent(AlarmClock.ACTION_SET_TIMER).apply {
+				putExtra(AlarmClock.EXTRA_LENGTH, checkNotNull(command.timerSeconds))
+				command.timerMessage?.let { putExtra(AlarmClock.EXTRA_MESSAGE, it) }
+				putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+			}
 		else -> error("Unsupported phone device command")
 	}
 
@@ -766,6 +799,28 @@ private fun navigationSummary(command: PhoneDeviceCommand): String =
 		}
 		command.navigationLabel?.let(::add)
 	}.joinToString("\n").take(MAX_NOTIFICATION_DETAIL)
+
+private fun alarmSummary(command: PhoneDeviceCommand): String {
+	val hour = checkNotNull(command.alarmHour).toString().padStart(2, '0')
+	val minute = checkNotNull(command.alarmMinutes).toString().padStart(2, '0')
+	val repeat =
+		if (command.alarmDays.isEmpty()) "Once"
+		else command.alarmDays.joinToString(", ") { ALARM_DAY_LABELS.getValue(it) }
+	return "$hour:$minute · $repeat"
+}
+
+private fun timerSummary(command: PhoneDeviceCommand): String {
+	var remaining = checkNotNull(command.timerSeconds)
+	val hours = remaining / 3_600
+	remaining %= 3_600
+	val minutes = remaining / 60
+	val seconds = remaining % 60
+	return buildList {
+		if (hours > 0) add("$hours hr")
+		if (minutes > 0) add("$minutes min")
+		if (seconds > 0) add("$seconds sec")
+	}.joinToString(" ")
+}
 
 private fun contactEditorIntent(
 	action: String,
@@ -880,6 +935,12 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val navigationLongitude = if (kind == "navigation_prepare") row.finite("longitude", -180.0, 180.0) else null
 			val navigationLabel = if (kind == "navigation_prepare") row.boundedString("label", MAX_CONTACT_NAME) else null
 			val navigationMode = if (kind == "navigation_prepare") row.string("mode")?.takeIf { it == "show" || it == "navigate" } else null
+			val alarmHour = if (kind == "alarm_set") row.integer("hour", 0, 23) else null
+			val alarmMinutes = if (kind == "alarm_set") row.integer("minutes", 0, 59) else null
+			val alarmMessage = if (kind == "alarm_set") row.boundedString("message", MAX_CLOCK_MESSAGE) else null
+			val alarmDays = if (kind == "alarm_set") row.alarmDays() else emptyList()
+			val timerSeconds = if (kind == "timer_start") row.integer("seconds", 1, 86_400) else null
+			val timerMessage = if (kind == "timer_start") row.boundedString("message", MAX_CLOCK_MESSAGE) else null
 			val healthWrite = if (kind == "health_write") parsePhoneHealthWrite(row) else null
 			val accessibilityWorkflow = if (kind == "accessibility_workflow") parseAccessibilityWorkflow(row) else null
 			when (kind) {
@@ -899,7 +960,9 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 					if (navigationQuery != null && URI_SCHEME.containsMatchIn(navigationQuery)) {
 						return@runCatching null
 					}
-				}
+					}
+				"alarm_set" -> if (alarmHour == null || alarmMinutes == null) return@runCatching null
+				"timer_start" -> if (timerSeconds == null) return@runCatching null
 				"health_write" -> if (healthWrite == null || confirmationPolicy != "biometric") return@runCatching null
 				"accessibility_workflow" -> {
 					if (accessibilityWorkflow == null || confirmationPolicy == "preauthorized") return@runCatching null
@@ -922,6 +985,12 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				navigationLongitude = navigationLongitude,
 				navigationLabel = navigationLabel,
 				navigationMode = navigationMode,
+				alarmHour = alarmHour,
+				alarmMinutes = alarmMinutes,
+				alarmMessage = alarmMessage,
+				alarmDays = alarmDays,
+				timerSeconds = timerSeconds,
+				timerMessage = timerMessage,
 				healthWrite = healthWrite,
 				accessibilityWorkflow = accessibilityWorkflow,
 				requestedBy = requestedBy,
@@ -1031,6 +1100,24 @@ private fun JsonObject.finite(
 	return value
 }
 
+private fun JsonObject.integer(
+	key: String,
+	min: Int,
+	max: Int,
+): Int? {
+	if (key !in this) return null
+	return (this[key] as? JsonPrimitive)?.intOrNull?.takeIf { it in min..max } ?: error("$key is invalid")
+}
+
+private fun JsonObject.alarmDays(): List<Int> {
+	if ("days" !in this) return emptyList()
+	val values = this["days"] as? JsonArray ?: error("days are invalid")
+	if (values.size > 7) error("days are invalid")
+	val days = values.map { (it as? JsonPrimitive)?.intOrNull?.takeIf { day -> day in 1..7 } ?: error("days are invalid") }
+	if (days.distinct().size != days.size) error("days are invalid")
+	return days.sorted()
+}
+
 private fun JsonObject.requestedBy(): String? =
 	if ("requested_by" !in this) {
 		"clara"
@@ -1040,7 +1127,7 @@ private fun JsonObject.requestedBy(): String? =
 
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 private val KINDS =
-	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "health_write", "accessibility_workflow")
+	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "health_write", "accessibility_workflow")
 private val CONFIRMATION_POLICIES = setOf("always", "biometric", "preauthorized")
 private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 private val URI_SCHEME = Regex("^[a-z][a-z0-9+.-]*:|://", RegexOption.IGNORE_CASE)
@@ -1054,8 +1141,10 @@ private const val MAX_NOTIFICATION_DETAIL = 2_000
 private const val MAX_BODY = 4_000
 private const val MAX_REQUESTED_BY = 200
 private const val MAX_NAVIGATION_QUERY = 500
+private const val MAX_CLOCK_MESSAGE = 200
 private const val PROCESSING_LEASE_MS = 5 * 60_000L
 private const val ACCESSIBILITY_PROCESSING_LEASE_MS = 15 * 60_000L
+private val ALARM_DAY_LABELS = mapOf(1 to "Sun", 2 to "Mon", 3 to "Tue", 4 to "Wed", 5 to "Thu", 6 to "Fri", 7 to "Sat")
 
 private fun processingLease(command: PhoneDeviceCommand?): Long =
 	if (command?.kind == "accessibility_workflow") ACCESSIBILITY_PROCESSING_LEASE_MS else PROCESSING_LEASE_MS
