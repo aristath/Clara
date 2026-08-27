@@ -34,6 +34,7 @@ describe("image tools", () => {
 		expect(names).toContain("phone_device_list")
 		expect(names).toContain("phone_message_compose")
 		expect(names).toContain("phone_call_prepare")
+		expect(names).toContain("phone_accessibility_run")
 		expect(names).toContain("phone_device_command_status")
 		expect(names).toContain("phone_contact_search")
 		expect(names).toContain("phone_contact_resolve")
@@ -58,6 +59,7 @@ describe("image tools", () => {
 			"phone_device_list",
 			"phone_message_compose",
 			"phone_call_prepare",
+			"phone_accessibility_run",
 			"phone_device_command_status",
 			"phone_notification_action",
 			"phone_notification_command_status",
