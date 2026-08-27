@@ -1,5 +1,8 @@
 package clara.app.system.device
 
+import clara.app.system.accessibility.AccessibilityAction
+import clara.app.system.accessibility.AccessibilityRisk
+import clara.app.system.accessibility.AccessibilityStep
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -115,6 +118,41 @@ class PhoneDeviceCommandsTest {
 				"""{"id":"00000000-0000-4000-8000-000000000008","kind":"navigation_prepare","query":"Athens","mode":"launch","expires_at":100}""",
 				"""{"id":"00000000-0000-4000-8000-000000000009","kind":"navigation_prepare","mode":"show","expires_at":100}""",
 				"""{"id":"00000000-0000-4000-8000-000000000010","kind":"navigation_prepare","query":"${"x".repeat(501)}","mode":"show","expires_at":100}""",
+			)
+
+		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())
+	}
+
+	@Test
+	fun `parses a bounded accessibility workflow without weakening biometric policy`() {
+		val command =
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"00000000-0000-4000-8000-000000000011","kind":"accessibility_workflow","user_request":"Open the draft and publish it","allowed_packages":["com.example.editor"],"steps":[{"id":"open","action":"launch","package_name":"com.example.editor"},{"id":"title","action":"set_text","package_name":"com.example.editor","selector":{"view_id":"com.example.editor:id/title","class_name":"android.widget.EditText"},"text":"Release notes"},{"id":"publish","action":"click","package_name":"com.example.editor","selector":{"text":"Publish","class_name":"android.widget.Button"},"risk":"sensitive"},{"id":"done","action":"wait","package_name":"com.example.editor","selector":{"content_description":"Published"},"timeout_ms":8000}],"risk":"sensitive","confirmation_policy":"biometric","created_at":30,"expires_at":300}""",
+				),
+			).single()
+
+		assertEquals("biometric", command.confirmationPolicy)
+		assertEquals("Open the draft and publish it", command.accessibilityWorkflow?.userRequest)
+		assertEquals(listOf("com.example.editor"), command.accessibilityWorkflow?.allowedPackages)
+		assertEquals(
+			listOf(AccessibilityAction.LAUNCH, AccessibilityAction.SET_TEXT, AccessibilityAction.CLICK, AccessibilityAction.WAIT),
+			command.accessibilityWorkflow?.steps?.map(AccessibilityStep::action),
+		)
+		assertEquals("Release notes", command.accessibilityWorkflow?.steps?.get(1)?.text)
+		assertEquals(8_000L, command.accessibilityWorkflow?.steps?.last()?.timeoutMs)
+		assertEquals(AccessibilityRisk.SENSITIVE, command.accessibilityWorkflow?.risk)
+	}
+
+	@Test
+	fun `rejects accessibility workflows with broad authority ambiguous selectors or downgraded confirmation`() {
+		val rows =
+			listOf(
+				"""{"id":"00000000-0000-4000-8000-000000000012","kind":"accessibility_workflow","user_request":"Do it","allowed_packages":["clara.app"],"steps":[{"id":"open","action":"launch","package_name":"clara.app"}],"confirmation_policy":"always","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000013","kind":"accessibility_workflow","user_request":"Do it","allowed_packages":["com.example.app"],"steps":[{"id":"tap","action":"click","package_name":"com.example.app","selector":{"class_name":"android.widget.Button"}}],"confirmation_policy":"always","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000014","kind":"accessibility_workflow","user_request":"Do it","allowed_packages":["com.example.app"],"steps":[{"id":"tap","action":"click","package_name":"com.example.app","selector":{"view_id":"com.other.app:id/send"}}],"confirmation_policy":"always","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000015","kind":"accessibility_workflow","user_request":"Do it","allowed_packages":["com.example.app"],"steps":[{"id":"send","action":"click","package_name":"com.example.app","selector":{"text":"Send"},"risk":"sensitive"}],"risk":"sensitive","confirmation_policy":"always","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000016","kind":"accessibility_workflow","user_request":"Do it","allowed_packages":["com.example.app"],"steps":[{"id":"open","action":"launch","package_name":"com.other.app"}],"confirmation_policy":"always","expires_at":100}""",
 			)
 
 		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())
