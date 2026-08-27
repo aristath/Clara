@@ -31,6 +31,8 @@ import clara.app.system.files.PipeFileUpload
 import clara.app.system.files.LocalUploadStore
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
+import clara.app.system.health.PhoneHealthAccess
+import clara.app.system.health.PhoneHealthCollector
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.PhoneNotificationCommands
@@ -156,6 +158,9 @@ class DataSyncService : Service() {
 	private val contactMutex = Mutex()
 	private var contactJob: Job? = null
 	private var contactObserver: ContentObserver? = null
+	private val healthMutex = Mutex()
+	private var healthJob: Job? = null
+	private var lastHealthCollectionAttemptAt = 0L
 	private var chatHistoryJob: Job? = null
 
 	override fun onBind(intent: Intent?): IBinder? = null
@@ -189,6 +194,7 @@ class DataSyncService : Service() {
 		scheduleCalendarReconciliation(delayMs = 0)
 		refreshContactObserverRegistration()
 		scheduleContactReconciliation(delayMs = 0)
+		scheduleHealthCollection(force = true)
 	}
 
 	override fun onStartCommand(
@@ -215,6 +221,7 @@ class DataSyncService : Service() {
 		contactJob?.cancel()
 		contactObserver?.let { contentResolver.unregisterContentObserver(it) }
 		contactObserver = null
+		healthJob?.cancel()
 		activeConn?.close()
 		engine.stop()
 		scope.cancel()
@@ -237,6 +244,7 @@ class DataSyncService : Service() {
 			ClaraDataNotifications.notifyChanged(this)
 			notifyObservers()
 			scheduleCalendarReconciliation(delayMs = 0)
+			scheduleHealthCollection()
 		}
 		engine.onOutboxChanged = {
 			publishDataRevision()
@@ -253,6 +261,7 @@ class DataSyncService : Service() {
 				PhoneContactAccess(this).markSynced()
 			}
 			if (op.startsWith("phone.context.")) PhoneContextAccess(this).markSynced(idemKey)
+			if (op.startsWith("phone.health.")) PhoneHealthAccess(this).markSynced(op, idemKey)
 			if (idemKey.startsWith("chat-")) {
 				val sid = (ref?.get("sessionId") as? JsonPrimitive)?.content
 				if (sid != null) {
@@ -272,6 +281,29 @@ class DataSyncService : Service() {
 				}
 			}
 		}
+	}
+
+	fun collectHealthNow() {
+		scheduleHealthCollection(force = true)
+	}
+
+	private fun scheduleHealthCollection(force: Boolean = false) {
+		val current = System.currentTimeMillis()
+		if (!force && current - lastHealthCollectionAttemptAt < HEALTH_COLLECTION_INTERVAL_MS) return
+		if (healthJob?.isActive == true) return
+		healthJob =
+			scope.launch {
+				healthMutex.withLock {
+					lastHealthCollectionAttemptAt = System.currentTimeMillis()
+					val access = PhoneHealthAccess(this@DataSyncService)
+					access.reconcile(db)
+					val report = PhoneHealthCollector(this@DataSyncService, access).collect(db, background = false)
+					if (report.errors.isNotEmpty()) {
+						Log.w(TAG, "Health Connect collection failed: ${report.errors.joinToString()}")
+					}
+					if (report.batches > 0) engine.nudge()
+				}
+			}
 	}
 
 	private fun registerCalendarObservers() {
@@ -796,6 +828,7 @@ class DataSyncService : Service() {
 		private const val HEARTBEAT_TICKS = 50
 		private const val CALENDAR_OBSERVER_DEBOUNCE_MS = 500L
 		private const val CONTACT_OBSERVER_DEBOUNCE_MS = 750L
+		private const val HEALTH_COLLECTION_INTERVAL_MS = 15 * 60_000L
 		private const val SESSION_HISTORY_PAGE_SIZE = 100
 
 		@Volatile
@@ -976,6 +1009,7 @@ class DataSyncService : Service() {
 			PhoneNotificationSettings(appContext).clear()
 			AccessibilityPolicyStore(appContext).clear()
 			PhoneContextAccess.clear(appContext)
+			PhoneHealthAccess.clear(appContext)
 			DeviceIdentity.clear(appContext)
 			SensitiveDraftStore.clear(appContext)
 			SensitivePayloadCodec.clear(appContext)

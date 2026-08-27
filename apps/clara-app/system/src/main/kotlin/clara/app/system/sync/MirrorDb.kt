@@ -1508,6 +1508,20 @@ class MirrorDb(
 			arrayOf(commandId),
 		) == 1
 
+	fun releasePhoneDeviceCommand(
+		commandId: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean =
+		writableDatabase.update(
+			"phone_device_command_delivery",
+			ContentValues().apply {
+				put("status", "awaiting")
+				put("updated_at", now)
+			},
+			"command_id = ? AND status = 'processing'",
+			arrayOf(commandId),
+		) == 1
+
 	fun markPhoneDeviceCommandReported(
 		commandId: String,
 		notificationId: Int,
@@ -2121,6 +2135,76 @@ class MirrorDb(
 			null,
 		)
 
+	fun enqueuePhoneHealthConfiguration(
+		payload: JsonObject,
+		idemKey: String,
+		discardPendingHealthData: Boolean,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(idemKey.isNotBlank() && now > 0)
+		if (!discardPendingHealthData) return enqueueOutbox("phone.health.configure", payload, idemKey)
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			database.delete("outbox", "op LIKE 'phone.health.%'", null)
+			insertOutboxOrThrow(database, "phone.health.configure", payload, idemKey, now)
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun enqueuePhoneHealthBatch(
+		payload: JsonObject,
+		idemKey: String,
+	): Boolean = enqueueOutbox("phone.health.batch", payload, idemKey)
+
+	fun enqueuePhoneHealthPurge(
+		payload: JsonObject,
+		idemKey: String,
+		discardPendingHealthData: Boolean = true,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(idemKey.isNotBlank() && now > 0)
+		if (!discardPendingHealthData) return enqueueOutbox("phone.health.purge", payload, idemKey)
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			database.delete("outbox", "op IN ('phone.health.batch', 'phone.health.purge')", null)
+			insertOutboxOrThrow(database, "phone.health.purge", payload, idemKey, now)
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun phoneHealthDataSummary(): PhoneHealthDataSummary {
+		val queue =
+			readableDatabase.rawQuery(
+				"SELECT COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0), " +
+					"COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) " +
+					"FROM outbox WHERE op LIKE 'phone.health.%'",
+				null,
+			).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) to cursor.getInt(1) }
+		return PhoneHealthDataSummary(queue.first, queue.second)
+	}
+
+	fun retryFailedPhoneHealthOutbox(): Int =
+		writableDatabase.update(
+			"outbox",
+			ContentValues().apply {
+				put("status", "pending")
+				put("retryable", 1)
+				put("attempts", 0)
+				putNull("last_error")
+				put("next_attempt_at", 0)
+			},
+			"status = 'failed' AND op LIKE 'phone.health.%'",
+			null,
+		)
+
 	// --- sync state ----------------------------------------------------------
 
 	fun getSyncState(entity: String): SyncState? {
@@ -2549,6 +2633,11 @@ class MirrorDb(
 		val payload: String,
 	)
 
+	data class PhoneHealthDataSummary(
+		val pending: Int = 0,
+		val failed: Int = 0,
+	)
+
 	companion object {
 		const val NAME = "mirror.db"
 		const val VERSION = 16
@@ -2595,6 +2684,9 @@ class MirrorDb(
 				"phone.context.place.upsert",
 				"phone.context.place.remove",
 				"phone.context.purge",
+				"phone.health.configure",
+				"phone.health.batch",
+				"phone.health.purge",
 				"phone.accessibility.audit",
 			)
 		private val PHONE_ACCESSIBILITY_TERMINAL_STATUSES = setOf("stopped", "failed", "completed")
