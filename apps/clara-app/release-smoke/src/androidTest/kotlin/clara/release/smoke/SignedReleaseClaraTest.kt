@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Base64
@@ -17,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 /** Cross-process acceptance test for the exact optimized, signed Clara APK. */
 class SignedReleaseClaraTest {
@@ -28,9 +30,11 @@ class SignedReleaseClaraTest {
 		val expectedVersion = requireNotNull(arguments.getString(ARG_VERSION_NAME))
 		val handoffKind = arguments.getString(ARG_HANDOFF_KIND) ?: "call"
 		val expectedClockPackage = arguments.getString(ARG_CLOCK_PACKAGE).orEmpty()
-		require(handoffKind == "call" || handoffKind == "timer")
+		require(handoffKind == "call" || handoffKind == "timer" || handoffKind == "volume")
 		val expectedLabel = "Tor connected"
 		val context = instrumentation.context
+		val audioManager = context.getSystemService(AudioManager::class.java)
+		val originalMediaVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
 		val packageInfo = context.packageManager.getPackageInfo(CLARA_PACKAGE, 0)
 		val device = UiDevice.getInstance(instrumentation)
 		device.pressHome()
@@ -56,17 +60,29 @@ class SignedReleaseClaraTest {
 		for ((destination, marker) in DESTINATIONS) {
 			openAndRequire(device, destination, marker)
 		}
-		confirmHandoff(device, handoffKind, expectedClockPackage)
+		try {
+			confirmHandoff(device, handoffKind, expectedClockPackage, audioManager)
+		} finally {
+			if (handoffKind == "volume") {
+				audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, originalMediaVolume, 0)
+			}
+		}
 	}
 
 	private fun confirmHandoff(
 		device: UiDevice,
 		kind: String,
 		expectedClockPackage: String,
+		audioManager: AudioManager,
 	) {
 		device.executeShellCommand("touch $NAVIGATION_DONE_MARKER")
 		device.openNotification()
-		val title = if (kind == "timer") "Start timer" else "Prepare call"
+		val title =
+			when (kind) {
+				"timer" -> "Start timer"
+				"volume" -> "Change volume"
+				else -> "Prepare call"
+			}
 		val notificationTitle =
 			requireNotNull(device.wait(Until.findObject(By.text(title)), HANDOFF_TIMEOUT_MS)) {
 				"Core $kind handoff did not reach the signed app"
@@ -77,22 +93,35 @@ class SignedReleaseClaraTest {
 				"$kind handoff did not expose explicit confirmation"
 			}
 		clickAction(device, continueAction)
-		if (kind == "call") {
-			assertTrue(
-				"Confirmed handoff did not open Android's dialer",
-				device.wait(Until.hasObject(By.pkg("com.google.android.dialer")), SCREEN_TIMEOUT_MS),
-			)
-		} else {
-			require(expectedClockPackage.matches(Regex("^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+$")))
-			val deadline = SystemClock.elapsedRealtime() + SCREEN_TIMEOUT_MS
-			var scheduled = false
-			while (!scheduled && SystemClock.elapsedRealtime() < deadline) {
-				val alarms = device.executeShellCommand("dumpsys alarm")
-				val notifications = device.executeShellCommand("dumpsys notification --noredact")
-				scheduled = expectedClockPackage in alarms && expectedClockPackage in notifications
-				if (!scheduled) SystemClock.sleep(100)
+		when (kind) {
+			"call" ->
+				assertTrue(
+					"Confirmed handoff did not open Android's dialer",
+					device.wait(Until.hasObject(By.pkg("com.google.android.dialer")), SCREEN_TIMEOUT_MS),
+				)
+			"timer" -> {
+				require(expectedClockPackage.matches(Regex("^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+$")))
+				val deadline = SystemClock.elapsedRealtime() + SCREEN_TIMEOUT_MS
+				var scheduled = false
+				while (!scheduled && SystemClock.elapsedRealtime() < deadline) {
+					val alarms = device.executeShellCommand("dumpsys alarm")
+					val notifications = device.executeShellCommand("dumpsys notification --noredact")
+					scheduled = expectedClockPackage in alarms && expectedClockPackage in notifications
+					if (!scheduled) SystemClock.sleep(100)
+				}
+				assertTrue("Confirmed handoff did not start a real Android clock timer", scheduled)
 			}
-			assertTrue("Confirmed handoff did not start a real Android clock timer", scheduled)
+			"volume" -> {
+				val stream = AudioManager.STREAM_MUSIC
+				val minimum = audioManager.getStreamMinVolume(stream)
+				val maximum = audioManager.getStreamMaxVolume(stream)
+				val expected = minimum + ((maximum - minimum) * 0.35).roundToInt()
+				val deadline = SystemClock.elapsedRealtime() + SCREEN_TIMEOUT_MS
+				while (audioManager.getStreamVolume(stream) != expected && SystemClock.elapsedRealtime() < deadline) {
+					SystemClock.sleep(100)
+				}
+				assertEquals("Confirmed handoff did not set the real Android media volume", expected, audioManager.getStreamVolume(stream))
+			}
 		}
 	}
 
