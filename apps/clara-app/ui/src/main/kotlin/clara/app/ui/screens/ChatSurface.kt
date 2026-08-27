@@ -120,6 +120,13 @@ import clara.app.ui.model.string
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.int
 import clara.app.ui.model.objectValue
+import clara.app.ui.voice.AndroidVoiceNoteRecorder
+import clara.app.ui.voice.VoiceNote
+import clara.app.ui.voice.VoiceNoteComposerStrip
+import clara.app.ui.voice.VoiceNotePlayer
+import clara.app.ui.voice.VoiceNoteRecorder
+import clara.app.ui.voice.VoiceNoteState
+import clara.app.ui.voice.rememberVoiceNotePlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -157,6 +164,8 @@ fun ChatSurface(
 	controller: ChatController,
 	providedAttachmentActions: ChatAttachmentUiActions? = null,
 	providedOcrActions: ChatOcrActions? = null,
+	providedVoiceNoteRecorder: VoiceNoteRecorder? = null,
+	providedVoiceNotePlayer: VoiceNotePlayer? = null,
 	requestAttachments: (((List<Uri>) -> Unit) -> Unit)? = null,
 	requestPhotoCapture: (((AttachmentCandidate?) -> Unit) -> Unit)? = null,
 	requestDocumentScan: (((DocumentScanSelection?) -> Unit) -> Unit)? = null,
@@ -181,6 +190,10 @@ fun ChatSurface(
 	val attachmentActions = providedAttachmentActions ?: defaultAttachmentActions
 	val defaultOcrActions = remember(context) { AndroidChatOcrActions(context) }
 	val ocrActions = providedOcrActions ?: defaultOcrActions
+	val defaultVoiceNoteRecorder = remember(context) { AndroidVoiceNoteRecorder(context) }
+	val voiceNoteRecorder = providedVoiceNoteRecorder ?: defaultVoiceNoteRecorder
+	val voiceNotePlayer = rememberVoiceNotePlayer(providedVoiceNotePlayer)
+	val voiceNoteState by voiceNoteRecorder.state.collectAsState()
 	val photoCaptureStore = remember(context) { PhotoCaptureStore(context) }
 	val textReviewStore = remember(context) { TextContextReviewStore(context) }
 	val scope = rememberCoroutineScope()
@@ -230,6 +243,8 @@ fun ChatSurface(
 	var followLatest by remember { mutableStateOf(true) }
 	var pinningLatest by remember { mutableStateOf(false) }
 	val connection by repository.connection.collectAsState()
+
+	LaunchedEffect(voiceNoteRecorder) { voiceNoteRecorder.restore() }
 
 	fun setImages(images: List<ChatPart.Image>) {
 		draftImages = images
@@ -321,6 +336,22 @@ fun ChatSurface(
 			val (staged, failures) = prepareCandidates(selection.uris.map(::AttachmentCandidate))
 			enqueueStaged(staged)
 			uploadError = attachmentSelectionMessage(selection.omittedCount, failures)
+		}
+	}
+
+	fun stageVoiceNote(note: VoiceNote) {
+		scope.launch {
+			val staged =
+				runCatching {
+					withContext(Dispatchers.IO) {
+						attachmentActions.stageVoiceNote(voiceNoteRecorder.contentUri(note))
+					}
+				}.getOrElse { error ->
+					uploadError = "Couldn’t prepare the voice note: ${error.message ?: "storage unavailable"}"
+					return@launch
+				}
+			enqueueStaged(listOf(staged))
+			voiceNoteRecorder.discard()
 		}
 	}
 
@@ -473,6 +504,24 @@ fun ChatSurface(
 				captureErrorOffersSettings = true
 			}
 		}
+	val microphonePermissionLauncher =
+		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+			if (granted) {
+				voiceNoteRecorder.start()
+			} else {
+				captureError = "Microphone access is required to record a voice note. You can allow it in Clara’s app settings."
+				captureErrorOffersSettings = true
+			}
+		}
+
+	fun requestVoiceNote() {
+		showAttachmentSources = false
+		if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+			voiceNoteRecorder.start()
+		} else {
+			microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+		}
+	}
 
 	fun withCameraPermission(action: String) {
 		if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -855,6 +904,21 @@ fun ChatSurface(
 				onDiscard = { discardUpload(pending) },
 			)
 		}
+		if (voiceNoteState !is VoiceNoteState.Idle || (voiceNoteState as? VoiceNoteState.Idle)?.notice != null) {
+			VoiceNoteComposerStrip(
+				state = voiceNoteState,
+				player = voiceNotePlayer,
+				onPause = voiceNoteRecorder::pause,
+				onResume = voiceNoteRecorder::resume,
+				onFinish = voiceNoteRecorder::finish,
+				onAdd = ::stageVoiceNote,
+				onDiscard = {
+					voiceNotePlayer.stop()
+					voiceNoteRecorder.discard()
+				},
+				addEnabled = activeUpload == null,
+			)
+		}
 		uploadError?.let {
 			Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
 		}
@@ -964,6 +1028,7 @@ fun ChatSurface(
 					ocrImagePicker.launch(arrayOf("image/*"))
 				}
 			},
+			onRecordVoiceNote = ::requestVoiceNote,
 			onChooseFiles = {
 				showAttachmentSources = false
 				if (requestAttachments != null) requestAttachments(::stageSelectedAttachments)
@@ -1233,10 +1298,19 @@ internal fun externalContextFromUpload(
 	val path = result.string("path") ?: pending.path ?: return null
 	if (path.isBlank()) return null
 	return ChatPart.ExternalContext(
-		source = "android_share",
+		source = pending.chatContextSource ?: "android_share",
 		label = pending.filename,
 		uri = "@/$path",
-		text = "Shared ${pending.mimeType} file available in Clara Files at @/$path",
+		text =
+			if (pending.chatContextSource == "android_voice_note") {
+				val transcript = result.string("transcript")?.trim().orEmpty()
+				buildString {
+					append("Voice note audio available in Clara Files at @/$path")
+					if (transcript.isNotEmpty()) append("\n\nTranscript:\n$transcript")
+				}
+			} else {
+				"Shared ${pending.mimeType} file available in Clara Files at @/$path"
+			},
 		capturedAt = capturedAt,
 	)
 }
@@ -1408,6 +1482,7 @@ private fun externalContextKind(source: String): ExternalContextKind =
 		"android_assist" -> ExternalContextKind("Screen context", "screen context")
 		"android_process_text" -> ExternalContextKind("Selected text", "selected text")
 		"android_share" -> ExternalContextKind("Attachment", "attachment")
+		"android_voice_note" -> ExternalContextKind("Voice note", "voice note")
 		"android_ocr" -> ExternalContextKind("Scanned text", "scanned text")
 		"android_qr" -> ExternalContextKind("QR code", "QR code content")
 		else -> ExternalContextKind("Context", "context")

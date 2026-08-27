@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +44,7 @@ internal fun AttachmentSourceSheet(
 	onScanDocument: () -> Unit,
 	onScanQr: () -> Unit,
 	onReadText: () -> Unit,
+	onRecordVoiceNote: () -> Unit,
 	onChooseFiles: () -> Unit,
 ) {
 	ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -56,6 +58,7 @@ internal fun AttachmentSourceSheet(
 			AttachmentSourceRow(Icons.Outlined.Description, "Scan document", onScanDocument)
 			AttachmentSourceRow(Icons.Outlined.QrCodeScanner, "Scan QR code", onScanQr)
 			AttachmentSourceRow(Icons.AutoMirrored.Outlined.TextSnippet, "Read text from image", onReadText)
+			AttachmentSourceRow(Icons.Outlined.Mic, "Record voice note", onRecordVoiceNote)
 			AttachmentSourceRow(Icons.Outlined.FolderOpen, "Choose files", onChooseFiles)
 		}
 	}

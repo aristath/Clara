@@ -118,6 +118,30 @@ class PipeFileUploadTest {
 			assertEquals(listOf("file.put.cancel"), seen)
 		}
 
+	@Test
+	fun `voice-note upload requests box transcription without changing ordinary uploads`() =
+		runTest {
+			val file = temporary.resolve("voice.m4a").toFile().also { it.writeBytes(byteArrayOf(1, 2, 3)) }
+			val initialFrames = mutableListOf<JsonObject>()
+			val upload =
+				PipeFileUpload { frame ->
+					if (frame.type() == "file.put") initialFrames += frame
+					ack(frame, if (frame.type() == "file.put.chunk") 3 else 0, complete = frame.type() == "file.put.chunk")
+				}
+
+			upload.upload(
+				PendingUpload(
+					file = file,
+					source = RemoteFileSource.WORKSPACE,
+					path = "Incoming/Android/voice.m4a",
+					mimeType = "audio/mp4",
+					transcribeAudio = true,
+				),
+			)
+
+			assertTrue(initialFrames.single().boolean("transcribeAudio"))
+		}
+
 	private fun ack(
 		request: JsonObject,
 		nextOffset: Long,

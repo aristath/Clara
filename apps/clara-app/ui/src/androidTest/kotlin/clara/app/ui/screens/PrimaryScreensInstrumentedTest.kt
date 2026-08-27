@@ -194,6 +194,7 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Scan document").assertIsDisplayed()
 		compose.onNodeWithText("Scan QR code").assertIsDisplayed()
 		compose.onNodeWithText("Read text from image").assertIsDisplayed()
+		compose.onNodeWithText("Record voice note").assertIsDisplayed()
 		compose.onNodeWithText("Choose files").assertIsDisplayed()
 	}
 

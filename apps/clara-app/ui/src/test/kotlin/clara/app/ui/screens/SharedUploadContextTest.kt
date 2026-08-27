@@ -52,4 +52,37 @@ class SharedUploadContextTest {
 			),
 		)
 	}
+
+	@Test
+	fun `labels a voice note and includes the box transcript beside its durable audio path`() {
+		val pending =
+			PendingUpload(
+				file = File("voice"),
+				source = RemoteFileSource.WORKSPACE,
+				purpose = UploadPurpose.CHAT,
+				path = "Incoming/Android/id/Voice note.m4a",
+				filename = "Voice note.m4a",
+				mimeType = "audio/mp4",
+				chatContextSource = "android_voice_note",
+				transcribeAudio = true,
+			)
+
+		val context =
+			externalContextFromUpload(
+				pending,
+				buildJsonObject {
+					put("path", pending.path)
+					put("transcript", "Remember to call Maria tomorrow.")
+				},
+			)
+
+		checkNotNull(context)
+		assertEquals("android_voice_note", context.source)
+		assertEquals("Voice note.m4a", context.label)
+		assertEquals(
+			"Voice note audio available in Clara Files at @/Incoming/Android/id/Voice note.m4a\n\n" +
+				"Transcript:\nRemember to call Maria tomorrow.",
+			context.text,
+		)
+	}
 }

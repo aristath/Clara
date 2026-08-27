@@ -20,6 +20,8 @@ data class PendingUpload(
 	val filename: String = file.name,
 	val mimeType: String = "application/octet-stream",
 	val overwrite: Boolean = false,
+	val chatContextSource: String? = null,
+	val transcribeAudio: Boolean = false,
 )
 
 enum class UploadPurpose {
@@ -58,6 +60,7 @@ class PipeFileUpload(
 					size,
 					sha256,
 					pending.overwrite,
+					pending.transcribeAudio,
 				),
 				pending.uploadId,
 			)
@@ -142,6 +145,7 @@ class PipeFileUpload(
 		sizeBytes: Long,
 		fileSha256: String,
 		overwrite: Boolean,
+		transcribeAudio: Boolean,
 	) = buildJsonObject {
 		put("t", "file.put")
 		put("uploadId", uploadId)
@@ -152,6 +156,7 @@ class PipeFileUpload(
 		put("sizeBytes", sizeBytes)
 		put("fileSha256", fileSha256)
 		put("overwrite", overwrite)
+		if (transcribeAudio) put("transcribeAudio", true)
 	}
 
 	private fun filePutChunkFrame(uploadId: String, offset: Long, data: String, final: Boolean) =
@@ -175,6 +180,9 @@ class PipeFileUpload(
 		if (pending.filename.isBlank()) throw FileUploadException("filename_required", pending.uploadId)
 		if (pending.source == RemoteFileSource.WORKSPACE && pending.path.isNullOrBlank()) {
 			throw FileUploadException("path_required", pending.uploadId)
+		}
+		if (pending.transcribeAudio && (pending.source != RemoteFileSource.WORKSPACE || !pending.mimeType.startsWith("audio/"))) {
+			throw FileUploadException("invalid_transcription_source", pending.uploadId)
 		}
 	}
 
