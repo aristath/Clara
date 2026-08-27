@@ -416,6 +416,71 @@ describe("phone device command queue", () => {
 		expect(db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
 	})
 
+	it("queues exact clipboard review requests and accepts read content only for the matching result", () => {
+		const read = queuePhoneDeviceCommand(DEVICE_A, { kind: "clipboard_read" }, 3_100, db)
+		const exact = "  first line\nsecond line\t "
+		const write = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "clipboard_write", text: exact, sensitive: true },
+			3_101,
+			db,
+		)
+
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 3_102, db)).toEqual([
+			expect.objectContaining({ id: read.id, kind: "clipboard_read", confirmation_policy: "always" }),
+			expect.objectContaining({
+				id: write.id,
+				kind: "clipboard_write",
+				text: exact,
+				sensitive: true,
+				confirmation_policy: "always",
+			}),
+		])
+		expect(
+			completePhoneDeviceCommand(
+				{ id: write.id, status: "executed", clipboard_text: "must not be accepted" },
+				DEVICE_A,
+				3_200,
+				db,
+			),
+		).toBe(false)
+		expect(completePhoneDeviceCommand({ id: read.id, status: "executed" }, DEVICE_A, 3_201, db)).toBe(false)
+		expect(
+			completePhoneDeviceCommand(
+				{ id: read.id, status: "executed", clipboard_text: exact, message: "Clipboard shared" },
+				DEVICE_A,
+				3_202,
+				db,
+			),
+		).toBe(true)
+		expect(phoneDeviceCommandStatus(read.id, db)).toMatchObject({
+			status: "executed",
+			clipboard_text: exact,
+			message: "Clipboard shared",
+		})
+	})
+
+	it("rejects invalid clipboard requests and result payloads", () => {
+		expect(() => queuePhoneDeviceCommand(DEVICE_A, { kind: "clipboard_write", text: "" }, 3_100, db)).toThrow(
+			"clipboard_text_required",
+		)
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "clipboard_write", text: "x".repeat(32_769) }, 3_100, db),
+		).toThrow("clipboard_text_invalid")
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "clipboard_write", text: "bad\u0000clip" }, 3_100, db),
+		).toThrow("clipboard_text_invalid")
+		const read = queuePhoneDeviceCommand(DEVICE_A, { kind: "clipboard_read" }, 3_101, db)
+		expect(
+			completePhoneDeviceCommand(
+				{ id: read.id, status: "executed", clipboard_text: "x".repeat(32_769) },
+				DEVICE_A,
+				3_200,
+				db,
+			),
+		).toBe(false)
+	})
+
 	it("accepts a terminal result only from the targeted authenticated device", () => {
 		const command = queuePhoneDeviceCommand(
 			DEVICE_A,

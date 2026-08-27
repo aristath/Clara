@@ -87,6 +87,8 @@ const toolCategories: Record<string, string> = {
 	phone_link_open: "Phone",
 	phone_email_compose: "Phone",
 	phone_contact_open: "Phone",
+	phone_clipboard_read: "Phone",
+	phone_clipboard_write: "Phone",
 	phone_accessibility_run: "Phone",
 	phone_device_command_status: "Phone",
 	phone_contact_search: "Phone",

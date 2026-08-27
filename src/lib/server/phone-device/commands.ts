@@ -21,6 +21,8 @@ export type PhoneDeviceCommandKind =
 	| "link_open"
 	| "email_compose"
 	| "contact_open"
+	| "clipboard_read"
+	| "clipboard_write"
 	| "health_write"
 	| "accessibility_workflow"
 export type PhoneDeviceCommandStatus =
@@ -170,6 +172,8 @@ export type PhoneDeviceCommandRequest =
 			body?: string
 	  }
 	| { kind: "contact_open"; contactId: string }
+	| { kind: "clipboard_read" }
+	| { kind: "clipboard_write"; text: string; sensitive?: boolean }
 	| { kind: "health_write"; record: PhoneHealthWriteRequest }
 	| {
 			kind: "accessibility_workflow"
@@ -212,6 +216,7 @@ const MAX_URL = 2_048
 const MAX_EMAIL_RECIPIENTS = 20
 const MAX_EMAIL_SUBJECT = 500
 const MAX_EMAIL_BODY = 10_000
+const MAX_CLIPBOARD_TEXT = 32_768
 const MAX_ACCESSIBILITY_REQUEST = 1_000
 const MAX_ACCESSIBILITY_PACKAGES = 8
 const MAX_ACCESSIBILITY_STEPS = 32
@@ -694,6 +699,17 @@ function normalizedPayload(request: PhoneDeviceCommandRequest, now: number): Rec
 		if (!CONTACT_ID.test(contactId)) throw new Error("phone_contact_id_invalid")
 		return { contact_id: contactId }
 	}
+	if (request.kind === "clipboard_read") return {}
+	if (request.kind === "clipboard_write") {
+		if (typeof request.text !== "string" || request.text.length === 0) throw new Error("clipboard_text_required")
+		if (request.text.length > MAX_CLIPBOARD_TEXT || hasInvalidControl(request.text, true)) {
+			throw new Error("clipboard_text_invalid")
+		}
+		if (request.sensitive !== undefined && typeof request.sensitive !== "boolean") {
+			throw new Error("clipboard_sensitive_invalid")
+		}
+		return { text: request.text, sensitive: request.sensitive === true }
+	}
 	if (request.kind === "health_write") return normalizePhoneHealthWrite(request.record, now)
 	if (request.kind === "accessibility_workflow") return accessibilityWorkflow(request)
 	throw new Error("phone_device_command_kind_invalid")
@@ -817,6 +833,8 @@ export function completePhoneDeviceCommand(
 		.get(payload.id, devicePubkey) as Pick<PhoneDeviceCommand, "kind"> | undefined
 	const observationId = typeof payload.observation_id === "string" ? payload.observation_id.toLowerCase() : ""
 	const healthRecordId = typeof payload.health_record_id === "string" ? payload.health_record_id.trim() : ""
+	const hasClipboardText = Object.hasOwn(payload, "clipboard_text")
+	const clipboardText = typeof payload.clipboard_text === "string" ? payload.clipboard_text : null
 	if (status === "executed" && command?.kind === "location_current") {
 		if (!UUID.test(observationId)) return false
 		const observation = db
@@ -834,11 +852,24 @@ export function completePhoneDeviceCommand(
 	) {
 		return false
 	}
+	if (status === "executed" && command?.kind === "clipboard_read") {
+		if (
+			!hasClipboardText ||
+			clipboardText === null ||
+			clipboardText.length > MAX_CLIPBOARD_TEXT ||
+			hasInvalidControl(clipboardText, true)
+		) {
+			return false
+		}
+	} else if (hasClipboardText) {
+		return false
+	}
 	const message = typeof payload.message === "string" ? payload.message.trim().slice(0, MAX_RESULT_MESSAGE) : ""
 	const resultJson = JSON.stringify({
 		message: status === "expired" ? null : message || null,
 		...(observationId ? { observation_id: observationId } : {}),
 		...(healthRecordId ? { health_record_id: healthRecordId } : {}),
+		...(clipboardText !== null ? { clipboard_text: clipboardText } : {}),
 	})
 	return (
 		db
@@ -879,5 +910,6 @@ export function phoneDeviceCommandStatus(
 		message: typeof result.message === "string" ? result.message : null,
 		observation_id: typeof result.observation_id === "string" ? result.observation_id : null,
 		health_record_id: typeof result.health_record_id === "string" ? result.health_record_id : null,
+		clipboard_text: typeof result.clipboard_text === "string" ? result.clipboard_text : null,
 	}
 }

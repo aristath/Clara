@@ -148,6 +148,17 @@ describe("createSessionsDb", () => {
 					)
 					.run(),
 			).not.toThrow()
+			expect(() =>
+				handle.db
+					.prepare(
+						`INSERT INTO phone_device_commands
+						 (id, device_pubkey, kind, payload_json, status, created_at, expires_at)
+						 VALUES ('clipboard-read', 'phone', 'clipboard_read', '{}', 'pending_confirmation', 13, 14),
+						        ('clipboard-write', 'phone', 'clipboard_write', '{"text":"hello","sensitive":false}',
+						         'pending_confirmation', 13, 14)`,
+					)
+					.run(),
+			).not.toThrow()
 			handle.db.close()
 		} finally {
 			rmSync(dir, { recursive: true, force: true })
