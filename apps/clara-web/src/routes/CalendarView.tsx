@@ -1,16 +1,42 @@
-import { CalendarDays, Circle, CircleCheck, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { Circle, CircleCheck, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { FormEvent, useState } from "react"
 import type { CalendarEntry, CalendarEventInput, EventDateParts } from "@clara/shared"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { clara } from "../client"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { DATE_LOCALE, timeFormat as TIME_FORMAT } from "../format"
-import { Badge, Button, Checkbox, IconButton, Sheet, Text, Textarea, TextInput } from "../ui"
+import { Button, Checkbox, IconButton, Select, Sheet, Text, Textarea, TextInput } from "../ui"
+import {
+	hasAdvancedRecurrence,
+	RECURRENCE_OPTIONS,
+	recurrenceChoice,
+	recurrencePayload,
+	REMINDER_OPTIONS,
+	type RecurrenceChoice,
+} from "./schedule"
 import "./calendar.css"
 
 const CALENDAR_KEY = ["calendar"] as const
 const DAY_MS = 24 * 60 * 60 * 1000
 const LOCAL_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+
+type RecurrenceEnd = "forever" | "count" | "until"
+
+function calendarWindow(): { from: number; to: number } {
+	const now = new Date()
+	return {
+		from: new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()).getTime(),
+		to: new Date(now.getFullYear() + 2, now.getMonth(), now.getDate() + 1).getTime(),
+	}
+}
+
+function metadataString(metadata: Record<string, unknown>, field: string): string {
+	return typeof metadata[field] === "string" ? metadata[field] : ""
+}
+
+function metadataNumber(metadata: Record<string, unknown>, field: string): number | null {
+	return typeof metadata[field] === "number" && Number.isFinite(metadata[field]) ? metadata[field] : null
+}
 
 interface DurationParts {
 	years: number
@@ -206,6 +232,25 @@ function formatEventRange(event: CalendarEntry): string {
 	return `${startDay}, ${TIME_FORMAT.format(start)} - ${endDay}, ${TIME_FORMAT.format(end)}`
 }
 
+function formatAgendaTime(event: CalendarEntry): string {
+	const start = dateFromAt(event.at)
+	const end = eventEndExclusive(event)
+	if (event.allDay) return eventSpansMultipleDays(event) ? formatEventRange(event) : "All day"
+	if (!isSameDay(start, end)) return formatEventRange(event)
+	const range =
+		end.getTime() === start.getTime()
+			? TIME_FORMAT.format(start)
+			: `${TIME_FORMAT.format(start)} – ${TIME_FORMAT.format(end)}`
+	return event.at.timeZone && event.at.timeZone !== LOCAL_TIME_ZONE ? `${range} · ${event.at.timeZone}` : range
+}
+
+function reminderLabel(minutes: number): string {
+	if (minutes === 0) return "Reminder at start"
+	if (minutes === 60) return "Reminder 1 hour before"
+	if (minutes === 1440) return "Reminder 1 day before"
+	return `Reminder ${minutes} minutes before`
+}
+
 function groupEventsByStartDay(events: CalendarEntry[]): [string, CalendarEntry[]][] {
 	const grouped = new Map<string, CalendarEntry[]>()
 	for (const event of events) {
@@ -217,7 +262,11 @@ function groupEventsByStartDay(events: CalendarEntry[]): [string, CalendarEntry[
 
 export function CalendarView() {
 	const queryClient = useQueryClient()
-	const calendarQuery = useQuery({ queryKey: CALENDAR_KEY, queryFn: () => clara.calendar.list() })
+	const [range] = useState(calendarWindow)
+	const calendarQuery = useQuery({
+		queryKey: [...CALENDAR_KEY, range.from, range.to],
+		queryFn: () => clara.calendar.list(range),
+	})
 
 	const [editingId, setEditingId] = useState<number | null>(null)
 	const [title, setTitle] = useState("")
@@ -226,6 +275,16 @@ export function CalendarView() {
 	const [endInput, setEndInput] = useState("")
 	const [allDay, setAllDay] = useState(false)
 	const [timeZone, setTimeZone] = useState(LOCAL_TIME_ZONE)
+	const [location, setLocation] = useState("")
+	const [metadata, setMetadata] = useState<Record<string, unknown>>({})
+	const [reminderInput, setReminderInput] = useState("off")
+	const [recurrence, setRecurrence] = useState<RecurrenceChoice>("none")
+	const [recurrenceInterval, setRecurrenceInterval] = useState("1")
+	const [recurrenceEnd, setRecurrenceEnd] = useState<RecurrenceEnd>("forever")
+	const [recurrenceCount, setRecurrenceCount] = useState("")
+	const [recurrenceUntil, setRecurrenceUntil] = useState("")
+	const [originalRecurrence, setOriginalRecurrence] = useState<Record<string, unknown> | null>(null)
+	const [editingRecurring, setEditingRecurring] = useState(false)
 	const [notice, setNotice] = useState("")
 	const [formOpen, setFormOpen] = useState(false)
 	const [showPast, setShowPast] = useState(false)
@@ -238,6 +297,16 @@ export function CalendarView() {
 		setDescription("")
 		setAllDay(false)
 		setTimeZone(LOCAL_TIME_ZONE)
+		setLocation("")
+		setMetadata({})
+		setReminderInput("off")
+		setRecurrence("none")
+		setRecurrenceInterval("1")
+		setRecurrenceEnd("forever")
+		setRecurrenceCount("")
+		setRecurrenceUntil("")
+		setOriginalRecurrence(null)
+		setEditingRecurring(false)
 		const now = new Date()
 		const start = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T09:00`
 		setAtInput(start)
@@ -250,10 +319,25 @@ export function CalendarView() {
 		setEditingId(event.sourceId)
 		setTitle(event.title)
 		setDescription(event.description)
-		setAtInput(atToInput(event.at, event.allDay))
-		setEndInput(eventEndInput(event))
+		const anchor = event.seriesAt ?? event.at
+		const anchorEvent = { ...event, at: anchor }
+		setAtInput(atToInput(anchor, event.allDay))
+		setEndInput(eventEndInput(anchorEvent))
 		setAllDay(event.allDay)
 		setTimeZone(event.at.timeZone ?? LOCAL_TIME_ZONE)
+		setLocation(metadataString(event.metadata, "location"))
+		setMetadata(event.metadata)
+		const reminder = metadataNumber(event.metadata, "reminderMinutesBefore")
+		setReminderInput(reminder === null ? "off" : String(reminder))
+		setRecurrence(event.recurring && event.recurrence === null ? "custom" : recurrenceChoice(event.recurrence))
+		setRecurrenceInterval(String(typeof event.recurrence?.interval === "number" ? event.recurrence.interval : 1))
+		const count = typeof event.recurrence?.count === "number" ? event.recurrence.count : null
+		const until = typeof event.recurrence?.until === "string" ? event.recurrence.until : ""
+		setRecurrenceEnd(count !== null ? "count" : until ? "until" : "forever")
+		setRecurrenceCount(count === null ? "" : String(count))
+		setRecurrenceUntil(until.slice(0, 16))
+		setOriginalRecurrence(event.recurrence)
+		setEditingRecurring(event.recurring)
 		setNotice("")
 		setFormOpen(true)
 	}
@@ -271,17 +355,38 @@ export function CalendarView() {
 						? "Pick an end date on or after the start date"
 						: "Pick an end date and time on or after the start",
 				)
+			const interval = Number(recurrenceInterval)
+			if (recurrence !== "none" && recurrence !== "custom" && (!Number.isInteger(interval) || interval < 1))
+				throw new Error("Repeat interval must be positive")
+			const count = Number(recurrenceCount)
+			if (recurrence !== "none" && recurrenceEnd === "count" && (!Number.isInteger(count) || count < 1))
+				throw new Error("Occurrence count must be positive")
+			if (recurrence !== "none" && recurrenceEnd === "until" && !inputToAt(recurrenceUntil, false))
+				throw new Error("Choose a valid repeat end")
+			const nextMetadata = { ...metadata }
+			delete nextMetadata.location
+			delete nextMetadata.reminderMinutesBefore
+			if (location.trim()) nextMetadata.location = location.trim()
+			if (reminderInput !== "off") nextMetadata.reminderMinutesBefore = Number(reminderInput)
 			const input: CalendarEventInput = {
 				title: title.trim(),
 				description: description.trim(),
 				allDay,
 				at: { ...at, timeZone },
 				duration,
+				metadata: nextMetadata,
+				recurrence: recurrencePayload(
+					recurrence,
+					interval,
+					recurrenceEnd === "count" ? count : null,
+					originalRecurrence,
+					recurrenceEnd === "until" ? recurrenceUntil : null,
+				),
 			}
 			return editingId === null ? clara.events.create(input) : clara.events.update(editingId, input)
 		},
 		onSuccess: async () => {
-			setNotice(editingId === null ? "Event added" : "Event updated")
+			setNotice("")
 			setFormOpen(false)
 			await invalidate()
 		},
@@ -291,12 +396,17 @@ export function CalendarView() {
 	const removeMutation = useMutation({
 		mutationFn: (id: number) => clara.events.remove(id),
 		onSuccess: async () => {
-			setNotice("Event deleted")
+			setNotice("")
 			setFormOpen(false)
 			await invalidate()
 		},
 		onError: (error) => setNotice(error instanceof Error ? error.message : String(error)),
 	})
+
+	function requestDelete(id: number, title: string, recurring: boolean) {
+		if (!window.confirm(`Delete ${recurring ? "the entire series" : `“${title}”`}?`)) return
+		removeMutation.mutate(id)
+	}
 
 	const toggleTodoMutation = useMutation({
 		mutationFn: (entry: CalendarEntry) => clara.todos.update(entry.sourceId, { done: !entry.done }),
@@ -337,19 +447,22 @@ export function CalendarView() {
 	const now = startOfDay(new Date())
 	const upcoming = events.filter((event) => eventEndExclusive(event).getTime() > now.getTime())
 	const past = events.filter((event) => eventEndExclusive(event).getTime() <= now.getTime())
+	const advancedRecurrence = hasAdvancedRecurrence(originalRecurrence)
+	const reminderOptions = REMINDER_OPTIONS.some((option) => option.value === reminderInput)
+		? REMINDER_OPTIONS
+		: [...REMINDER_OPTIONS, { value: reminderInput, label: reminderLabel(Number(reminderInput)) }]
 
-	function renderBadges(event: CalendarEntry) {
+	function renderDetails(event: CalendarEntry) {
+		const eventLocation = metadataString(event.metadata, "location")
+		const reminder = metadataNumber(event.metadata, "reminderMinutesBefore")
 		return (
-			<div className="calendar-badges">
-				{event.kind === "todo" ? <Badge tone={event.done ? "neutral" : "active"}>to do</Badge> : null}
-				{event.blocked ? <Badge tone="warning">blocked</Badge> : null}
-				{event.kind === "todo" && event.priority !== "normal" ? (
-					<Badge tone={event.priority === "urgent" ? "danger" : "warning"}>{event.priority}</Badge>
-				) : null}
-				{event.recurrence ? <Badge tone="active">recurring</Badge> : null}
-				{eventSpansMultipleDays(event) ? <Badge tone="warning">multi-day</Badge> : null}
-				{event.allDay ? <Badge tone="neutral">all day</Badge> : null}
-				{!event.allDay && event.at.timeZone ? <Badge tone="neutral">{event.at.timeZone}</Badge> : null}
+			<div className="calendar-details">
+				<span>{formatAgendaTime(event)}</span>
+				{event.kind === "todo" ? <span>{event.done ? "Completed todo" : "Todo"}</span> : null}
+				{event.blocked ? <span className="calendar-warning">Blocked</span> : null}
+				{event.recurring ? <span>Repeats</span> : null}
+				{eventLocation ? <span>{eventLocation}</span> : null}
+				{reminder !== null ? <span>{reminderLabel(reminder)}</span> : null}
 			</div>
 		)
 	}
@@ -360,13 +473,9 @@ export function CalendarView() {
 			return (
 				<section className="calendar-agenda-day" key={key}>
 					<div className="calendar-agenda-date">
-						<Text size="xs" tone="dimmed">
-							{day.toLocaleDateString(DATE_LOCALE, { weekday: "short" })}
-						</Text>
-						<Text weight={800}>{day.getDate()}</Text>
-						<Text size="xs" tone="dimmed">
-							{day.toLocaleDateString(DATE_LOCALE, { month: "short" })}
-						</Text>
+						<span>{day.toLocaleDateString(DATE_LOCALE, { weekday: "short" })}</span>
+						<strong>{day.getDate()}</strong>
+						<span>{day.toLocaleDateString(DATE_LOCALE, { month: "short" })}</span>
 					</div>
 					<div className="calendar-agenda-events">
 						{dayEvents.map((event) => (
@@ -395,10 +504,7 @@ export function CalendarView() {
 									<Text weight={700} lineClamp={1}>
 										{event.title}
 									</Text>
-									{renderBadges(event)}
-									<Text size="xs" tone="dimmed">
-										{formatEventRange(event)}
-									</Text>
+									{renderDetails(event)}
 									{event.description ? (
 										<Text size="sm" tone="dimmed" className="calendar-agenda-note">
 											{event.description}
@@ -410,7 +516,7 @@ export function CalendarView() {
 										aria-label={`Delete ${event.title}`}
 										tone="danger"
 										loading={removeMutation.isPending}
-										onClick={() => removeMutation.mutate(event.sourceId)}
+										onClick={() => requestDelete(event.sourceId, event.title, event.recurring)}
 									>
 										<Trash2 size={15} />
 									</IconButton>
@@ -426,12 +532,9 @@ export function CalendarView() {
 	return (
 		<div className="calendar-screen">
 			<div className="calendar-head">
-				<div className="calendar-head-lead">
-					<CalendarDays size={20} />
-					<Text size="sm" tone="dimmed">
-						{events.length} dated {events.length === 1 ? "item" : "items"}
-					</Text>
-				</div>
+				<Text size="sm" tone="dimmed">
+					Events and dated todos, together.
+				</Text>
 				<div className="calendar-head-actions">
 					<IconButton aria-label="Refresh" onClick={() => void calendarQuery.refetch()}>
 						<RefreshCw size={16} />
@@ -441,6 +544,10 @@ export function CalendarView() {
 					</Button>
 				</div>
 			</div>
+
+			{calendarQuery.data?.truncated ? (
+				<div className="status-banner error">This date range has more occurrences than can be shown.</div>
+			) : null}
 
 			{notice ? (
 				<div
@@ -461,7 +568,7 @@ export function CalendarView() {
 					<div className="empty-state">
 						<Text weight={800}>Your calendar is clear</Text>
 						<Text tone="dimmed" size="sm">
-							Tap New to add one.
+							Add an event when you need one.
 						</Text>
 					</div>
 				)}
@@ -483,7 +590,7 @@ export function CalendarView() {
 				onClose={() => setFormOpen(false)}
 				position="bottom"
 				size="auto"
-				title={editingId === null ? "New event" : "Edit event"}
+				title={editingId === null ? "New event" : editingRecurring ? "Edit series" : "Edit event"}
 				withCloseButton
 			>
 				<form onSubmit={submit} className="calendar-form">
@@ -495,13 +602,23 @@ export function CalendarView() {
 						autosize
 						minRows={2}
 					/>
-					<TextInput
-						label={allDay ? "Start date" : "Starts"}
-						type={allDay ? "date" : "datetime-local"}
-						value={atInput}
-						onChange={updateStartInput}
-						required
-					/>
+					<TextInput label="Location" value={location} onChange={setLocation} placeholder="Optional" />
+					<div className="calendar-form-row">
+						<TextInput
+							label={allDay ? "Start date" : "Starts"}
+							type={allDay ? "date" : "datetime-local"}
+							value={atInput}
+							onChange={updateStartInput}
+							required
+						/>
+						<TextInput
+							label={allDay ? "End date" : "Ends"}
+							type={allDay ? "date" : "datetime-local"}
+							value={endInput}
+							onChange={setEndInput}
+							required
+						/>
+					</div>
 					{!allDay ? (
 						<TextInput
 							label="Time zone"
@@ -511,14 +628,80 @@ export function CalendarView() {
 							required
 						/>
 					) : null}
-					<TextInput
-						label={allDay ? "End date" : "Ends"}
-						type={allDay ? "date" : "datetime-local"}
-						value={endInput}
-						onChange={setEndInput}
-						required
-					/>
 					<Checkbox label="All day" checked={allDay} onChange={updateAllDay} />
+
+					<div className="calendar-form-section">
+						<Text size="sm" weight={700}>
+							Schedule
+						</Text>
+						<div className="calendar-form-row">
+							<Select
+								label="Reminder"
+								value={reminderInput}
+								onChange={setReminderInput}
+								data={reminderOptions}
+							/>
+							<Select
+								label="Repeat"
+								value={recurrence}
+								onChange={(value) => setRecurrence(value as RecurrenceChoice)}
+								data={[
+									...RECURRENCE_OPTIONS,
+									...(recurrence === "custom" ? [{ value: "custom", label: "Custom schedule" }] : []),
+								]}
+							/>
+						</div>
+						{recurrence !== "none" && recurrence !== "custom" ? (
+							<>
+								<div className="calendar-form-row">
+									<TextInput
+										label="Every"
+										type="number"
+										value={recurrenceInterval}
+										onChange={setRecurrenceInterval}
+									/>
+									<Select
+										label="Ends"
+										value={recurrenceEnd}
+										onChange={(value) => setRecurrenceEnd(value as RecurrenceEnd)}
+										data={[
+											{ value: "forever", label: "Never" },
+											{ value: "count", label: "After occurrences" },
+											{ value: "until", label: "On date" },
+										]}
+									/>
+								</div>
+								{recurrenceEnd === "count" ? (
+									<TextInput
+										label="Occurrences"
+										type="number"
+										value={recurrenceCount}
+										onChange={setRecurrenceCount}
+										required
+									/>
+								) : null}
+								{recurrenceEnd === "until" ? (
+									<TextInput
+										label="Repeat through"
+										type="datetime-local"
+										value={recurrenceUntil}
+										onChange={setRecurrenceUntil}
+										required
+									/>
+								) : null}
+							</>
+						) : null}
+						{advancedRecurrence && recurrence !== "none" ? (
+							<Text size="xs" tone="dimmed">
+								Advanced recurrence details will be preserved.
+							</Text>
+						) : null}
+						{editingRecurring && originalRecurrence === null && recurrence === "custom" ? (
+							<Text size="xs" tone="dimmed">
+								Imported recurrence dates and exceptions will be preserved.
+							</Text>
+						) : null}
+					</div>
 					<div className="calendar-form-actions">
 						<Button
 							type="submit"
@@ -533,7 +716,7 @@ export function CalendarView() {
 								variant="light"
 								leftIcon={<Trash2 size={15} />}
 								loading={removeMutation.isPending}
-								onClick={() => removeMutation.mutate(editingId)}
+								onClick={() => requestDelete(editingId, title, editingRecurring)}
 							>
 								Delete
 							</Button>

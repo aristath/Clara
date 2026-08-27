@@ -95,6 +95,7 @@ describe("calendarEntries", () => {
 			description: event.description,
 			allDay: event.allDay,
 			at: { ...event.at, day: 28 },
+			seriesAt: event.at,
 			duration: event.duration,
 			metadata: event.metadata,
 			recurrence: { "@type": "RecurrenceRule", frequency: "daily" },
@@ -106,6 +107,7 @@ describe("calendarEntries", () => {
 			sourceId: 4,
 			recurring: true,
 			at: { day: 28 },
+			seriesAt: { day: 27 },
 		})
 	})
 

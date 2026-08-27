@@ -80,6 +80,8 @@ export interface EventOccurrence {
 	allDay: boolean
 	metadata: JsonObject
 	at: JsonObject
+	/** The stored series anchor. `at` is the concrete occurrence being projected. */
+	seriesAt: JsonObject
 	duration: string
 	recurrence: RecurrenceRule | null
 	recurring: boolean
@@ -473,6 +475,7 @@ function occurrenceFromItem(item: EventItem, at: JsonObject, recurring: boolean)
 		allDay: item.allDay,
 		metadata: item.metadata,
 		at,
+		seriesAt: item.at,
 		duration: item.duration,
 		recurrence: item.recurrence,
 		recurring,
