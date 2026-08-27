@@ -326,9 +326,11 @@ function emailRecipients(values: string[] | undefined, field: string): string[] 
 	const normalized = values.map((value) => {
 		const recipient = bounded(value, MAX_EMAIL, `${field}_invalid`)
 		if (!recipient || !EMAIL.test(recipient)) throw new Error(`${field}_invalid`)
-		return recipient.toLowerCase()
+		return recipient
 	})
-	if (new Set(normalized).size !== normalized.length) throw new Error(`${field}_duplicate`)
+	if (new Set(normalized.map((recipient) => recipient.toLowerCase())).size !== normalized.length) {
+		throw new Error(`${field}_duplicate`)
+	}
 	return normalized
 }
 
