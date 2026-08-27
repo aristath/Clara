@@ -8,6 +8,8 @@ import { join } from "node:path"
 const label = requiredEnv("CLARA_SMOKE_DEVICE_LABEL", /^[^\r\n]{1,200}$/)
 const user = requiredEnv("CLARA_SMOKE_USER", /^[a-zA-Z0-9_-]+$/)
 const startedAt = Number(requiredEnv("CLARA_SMOKE_STARTED_AT", /^[0-9]+$/))
+const commandKind = process.env.CLARA_SMOKE_COMMAND?.trim() || "call"
+if (commandKind !== "call" && commandKind !== "timer") throw new Error("CLARA_SMOKE_COMMAND is invalid")
 const claraDir = join(homedir(), ".clara")
 const appDb = new Database(join(claraDir, "app.sqlite"), { readonly: true })
 const deviceQuery = appDb.prepare(
@@ -33,9 +35,20 @@ sessions
 	.prepare(
 		`INSERT INTO phone_device_commands
 		 (id, device_pubkey, kind, payload_json, status, created_at, expires_at, completed_at, result_json)
-		 VALUES (?, ?, 'call_prepare', ?, 'pending_confirmation', ?, ?, NULL, NULL)`,
+		 VALUES (?, ?, ?, ?, 'pending_confirmation', ?, ?, NULL, NULL)`,
 	)
-	.run(id, pubkey, JSON.stringify({ phone_number: "+306900000000" }), now, now + 60 * 60_000)
+	.run(
+		id,
+		pubkey,
+		commandKind === "timer" ? "timer_start" : "call_prepare",
+		JSON.stringify(
+			commandKind === "timer"
+				? { seconds: 600, message: "Clara Tor acceptance" }
+				: { phone_number: "+306900000000" },
+		),
+		now,
+		now + 60 * 60_000,
+	)
 
 const resultQuery = sessions.prepare(
 	`SELECT status, result_json FROM phone_device_commands WHERE id = ? AND device_pubkey = ?`,
@@ -51,7 +64,8 @@ if (result?.status !== "executed") {
 	throw new Error(`Release-smoke handoff ended as ${result?.status ?? "missing"}: ${result?.result_json ?? ""}`)
 }
 const detail = result.result_json ? JSON.parse(result.result_json) : {}
-if (detail.message !== "Dialer opened") throw new Error(`Unexpected handoff result: ${result.result_json}`)
+const expectedMessage = commandKind === "timer" ? "Timer started in the clock app" : "Dialer opened"
+if (detail.message !== expectedMessage) throw new Error(`Unexpected handoff result: ${result.result_json}`)
 console.log(JSON.stringify({ id, status: result.status, message: detail.message }))
 
 function requiredEnv(name, pattern) {
