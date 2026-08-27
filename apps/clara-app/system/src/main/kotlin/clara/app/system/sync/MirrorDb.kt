@@ -89,6 +89,7 @@ class MirrorDb(
 		createV11Tables(db)
 		createV12Tables(db)
 		createV13Tables(db)
+		createV14Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -115,6 +116,7 @@ class MirrorDb(
 		if (oldVersion < 11) createV11Tables(db)
 		if (oldVersion < 12) createV12Tables(db)
 		if (oldVersion < 13) createV13Tables(db)
+		if (oldVersion < 14) createV14Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -353,6 +355,18 @@ class MirrorDb(
 		)
 		db.execSQL(
 			"CREATE INDEX IF NOT EXISTS idx_phone_context_observation_expiry ON phone_context_observation_cache(expires_at, observed_at)",
+		)
+	}
+
+	private fun createV14Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_context_place_pending (
+				place_id TEXT PRIMARY KEY,
+				deleted INTEGER NOT NULL CHECK(deleted IN (0, 1)),
+				idem_key TEXT NOT NULL UNIQUE,
+				payload TEXT NOT NULL,
+				updated_at INTEGER NOT NULL
+			)""",
 		)
 	}
 
@@ -1580,12 +1594,88 @@ class MirrorDb(
 	fun enqueuePhonePlaceUpsert(
 		payload: JsonObject,
 		idemKey: String,
-	): Boolean = enqueueOutbox("phone.context.place.upsert", payload, idemKey)
+	): Boolean = replacePhoneContextPlaceMutation("phone.context.place.upsert", payload, false, idemKey)
 
 	fun enqueuePhonePlaceRemove(
 		id: String,
 		idemKey: String,
-	): Boolean = enqueueOutbox("phone.context.place.remove", buildJsonObject { put("id", id) }, idemKey)
+	): Boolean = replacePhoneContextPlaceMutation(
+		"phone.context.place.remove",
+		buildJsonObject { put("id", id) },
+		true,
+		idemKey,
+	)
+
+	private fun replacePhoneContextPlaceMutation(
+		op: String,
+		payload: JsonObject,
+		deleted: Boolean,
+		idemKey: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(op == "phone.context.place.upsert" || op == "phone.context.place.remove")
+		val id = payload["id"]?.jsonPrimitive?.content?.lowercase()?.takeIf(PHONE_CONTEXT_UUID::matches)
+			?: error("Phone context place ID is invalid")
+		require(idemKey.isNotBlank() && now > 0)
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			val previous =
+				database.query(
+					"phone_context_place_pending",
+					arrayOf("idem_key"),
+					"place_id = ?",
+					arrayOf(id),
+					null,
+					null,
+					null,
+				).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+			previous?.let { database.delete("outbox", "idem_key = ?", arrayOf(it)) }
+			val values =
+				ContentValues().apply {
+					put("place_id", id)
+					put("deleted", if (deleted) 1 else 0)
+					put("idem_key", idemKey)
+					put("payload", sensitivePayloads.encode(phoneContextPlaceScope(id), payload.toString()))
+					put("updated_at", now)
+				}
+			database.insertWithOnConflict("phone_context_place_pending", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+			insertOutboxOrThrow(database, op, payload, idemKey, now)
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun phoneContextPendingPlaces(): List<PhoneContextPendingPlace> {
+		val result = mutableListOf<PhoneContextPendingPlace>()
+		readableDatabase.query(
+			"phone_context_place_pending",
+			null,
+			null,
+			null,
+			null,
+			null,
+			"updated_at, place_id",
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val id = cursor.getString(cursor.getColumnIndexOrThrow("place_id"))
+				result +=
+					PhoneContextPendingPlace(
+						id = id,
+						deleted = cursor.getInt(cursor.getColumnIndexOrThrow("deleted")) != 0,
+						idemKey = cursor.getString(cursor.getColumnIndexOrThrow("idem_key")),
+						payload = sensitivePayloads.decode(phoneContextPlaceScope(id), cursor.getString(cursor.getColumnIndexOrThrow("payload"))),
+					)
+			}
+		}
+		return result
+	}
+
+	fun removePhoneContextPendingPlace(id: String) {
+		writableDatabase.delete("phone_context_place_pending", "place_id = ?", arrayOf(id.lowercase()))
+	}
 
 	/** Delete selected retained phone context and replace unacknowledged events with one authoritative purge. */
 	fun purgePhoneContext(
@@ -1612,6 +1702,7 @@ class MirrorDb(
 			for (queuedId in idemKeys) database.delete("outbox", "idem_key = ?", arrayOf(queuedId))
 			database.delete("phone_context_observation_cache", selection, null)
 			if (scope == "all" || scope == "places") {
+				database.delete("phone_context_place_pending", null, null)
 				database.delete("outbox", "op IN ('phone.context.place.upsert', 'phone.context.place.remove')", null)
 				database.delete("mirror", "entity = 'contextPlaces'", null)
 			}
@@ -2085,9 +2176,16 @@ class MirrorDb(
 		val lastCollectedAt: Long? = null,
 	)
 
+	data class PhoneContextPendingPlace(
+		val id: String,
+		val deleted: Boolean,
+		val idemKey: String,
+		val payload: String,
+	)
+
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 13
+		const val VERSION = 14
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000
@@ -2151,6 +2249,8 @@ class MirrorDb(
 		private fun phoneContactCacheScope(contactId: String): String = "phone-contact-cache:$contactId"
 
 		private fun phoneContextObservationScope(observationId: String): String = "phone-context-observation:$observationId"
+
+		private fun phoneContextPlaceScope(placeId: String): String = "phone-context-place:$placeId"
 	}
 }
 

@@ -21,8 +21,9 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.tasks.Task
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -74,6 +75,44 @@ internal data class CollectedLocation(
 	val reading: PhoneLocationReading,
 	val observedAt: Long,
 )
+
+data class PhoneLocationPreview(
+	val latitude: Double,
+	val longitude: Double,
+	val accuracyMeters: Double,
+	val observedAt: Long,
+	val precision: PhoneLocationPrecision,
+)
+
+/** A bounded, non-persisting reading for consent previews and named-place editing. */
+class PhoneContextPreview internal constructor(
+	private val source: CurrentLocationSource,
+) {
+	constructor(context: Context) : this(FusedCurrentLocationSource(context.applicationContext))
+
+	suspend fun currentLocation(precision: PhoneLocationPrecision): PhoneLocationPreview? =
+		runCatching {
+			val collected = source.current(precision) ?: return null
+			val reduced =
+				locationObservation(
+					id = UUID.randomUUID().toString(),
+					observedAt = collected.observedAt,
+					reading = collected.reading,
+					precision = precision,
+					captureReason = "place_editor",
+				).data
+			PhoneLocationPreview(
+				latitude = reduced["latitude"]!!.jsonPrimitive.content.toDouble(),
+				longitude = reduced["longitude"]!!.jsonPrimitive.content.toDouble(),
+				accuracyMeters = reduced["accuracyMeters"]!!.jsonPrimitive.content.toDouble(),
+				observedAt = collected.observedAt,
+				precision = precision,
+			)
+		}.getOrElse { error ->
+			if (error is CancellationException) throw error
+			null
+		}
+}
 
 internal fun interface CurrentLocationSource {
 	suspend fun current(precision: PhoneLocationPrecision): CollectedLocation?

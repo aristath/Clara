@@ -1,5 +1,6 @@
 package clara.app.system.context
 
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -12,6 +13,25 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class PhoneContextModelsTest {
+	@Test
+	fun `non-persisting location preview applies the selected precision`() = runBlocking {
+		val source =
+			CurrentLocationSource {
+				CollectedLocation(
+					PhoneLocationReading(37.98381, 23.727539, 4.0, "fake", false),
+					observedAt = 1_000,
+				)
+			}
+		val approximate = PhoneContextPreview(source).currentLocation(PhoneLocationPrecision.APPROXIMATE)
+		val precise = PhoneContextPreview(source).currentLocation(PhoneLocationPrecision.PRECISE)
+
+		assertEquals(37.98, approximate?.latitude)
+		assertEquals(23.73, approximate?.longitude)
+		assertEquals(1_000.0, approximate?.accuracyMeters)
+		assertEquals(37.98381, precise?.latitude)
+		assertEquals(23.727539, precise?.longitude)
+	}
+
 	@Test
 	fun `configuration serializes the complete explicit authority`() {
 		val device = ApprovedBluetoothDevice("a".repeat(64), "Car audio")
