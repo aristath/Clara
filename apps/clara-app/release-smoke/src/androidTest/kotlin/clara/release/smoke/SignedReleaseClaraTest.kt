@@ -34,8 +34,13 @@ class SignedReleaseClaraTest {
 		require(handoffKind in setOf("call", "timer", "volume", "clipboard", "document"))
 		val expectedLabel = "Tor connected"
 		val context = instrumentation.context
+		val viewerContext = instrumentation.targetContext
 		if (handoffKind == "document") {
-			context.getSharedPreferences(DocumentViewerActivity.PREFERENCES, android.content.Context.MODE_PRIVATE).edit().clear().commit()
+			viewerContext
+				.getSharedPreferences(DocumentViewerActivity.PREFERENCES, android.content.Context.MODE_PRIVATE)
+				.edit()
+				.clear()
+				.commit()
 		}
 		val audioManager = context.getSystemService(AudioManager::class.java)
 		val originalMediaVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -166,7 +171,7 @@ class SignedReleaseClaraTest {
 				val preferences =
 					InstrumentationRegistry
 						.getInstrumentation()
-						.context
+						.targetContext
 						.getSharedPreferences(DocumentViewerActivity.PREFERENCES, android.content.Context.MODE_PRIVATE)
 				val deadline = SystemClock.elapsedRealtime() + SCREEN_TIMEOUT_MS
 				var chooserSelected = false
