@@ -134,14 +134,19 @@ COMMAND_LOG="$(mktemp)"
 ) >"$COMMAND_LOG" 2>&1 &
 COMMAND_JOB="$!"
 
+INSTRUMENTATION_ARGS=(
+	-e class "$TEST_CLASS"
+	-e pairingPayloadBase64 "$PAIRING_PAYLOAD_BASE64"
+	-e expectedConnectionRoute "TOR"
+	-e expectedVersionName "$VERSION_NAME"
+	-e handoffKind "$SMOKE_COMMAND"
+)
+if [[ -n "$CLOCK_PACKAGE" ]]; then
+	INSTRUMENTATION_ARGS+=(-e expectedClockPackage "$CLOCK_PACKAGE")
+fi
 OUTPUT="$(
 	"$ADB" -s "$ANDROID_SERIAL" shell am instrument -w \
-		-e class "$TEST_CLASS" \
-		-e pairingPayloadBase64 "$PAIRING_PAYLOAD_BASE64" \
-		-e expectedConnectionRoute "TOR" \
-		-e expectedVersionName "$VERSION_NAME" \
-		-e handoffKind "$SMOKE_COMMAND" \
-		-e expectedClockPackage "$CLOCK_PACKAGE" \
+		"${INSTRUMENTATION_ARGS[@]}" \
 		"$RUNNER" 2>&1
 )"
 printf '%s\n' "$OUTPUT"
