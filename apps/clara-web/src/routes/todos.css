@@ -1,279 +1,206 @@
 .todo-screen {
 	display: flex;
+	max-width: 54rem;
+	margin: 0 auto;
 	flex-direction: column;
-	gap: 0.6rem;
+	gap: 0.7rem;
 }
 
 .todo-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 0.5rem;
+	gap: 0.65rem;
 }
 
-.todo-head-actions {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
+.todo-search {
+	max-width: 24rem;
 }
 
-.todo-dependency-board {
+.todo-list {
 	display: flex;
 	flex-direction: column;
-	gap: 0.35rem;
 }
 
-.todo-board-head,
-.todo-map-row {
+.todo-row {
 	display: grid;
-	grid-template-columns: minmax(8rem, 0.82fr) minmax(14rem, 1.35fr) minmax(8rem, 0.82fr);
-	gap: 0.55rem;
-	align-items: stretch;
-}
-
-.todo-board-head {
-	padding: 0 0.3rem;
-	color: light-dark(rgba(30, 38, 36, 0.58), rgba(239, 233, 216, 0.58));
-	font-size: 0.72rem;
-	font-weight: 800;
-	text-transform: uppercase;
-	letter-spacing: 0;
-}
-
-.todo-map-row {
-	position: relative;
-}
-
-.todo-map-row::before {
-	position: absolute;
-	top: 50%;
-	left: calc(50% - 1px);
-	z-index: 0;
-	width: 2px;
-	height: calc(100% - 0.7rem);
-	min-height: 1.6rem;
-	border-radius: 999px;
-	background: light-dark(rgba(67, 133, 119, 0.18), rgba(127, 218, 196, 0.22));
-	content: "";
-	transform: translateY(-50%);
-}
-
-.todo-map-row.blocked::before {
-	background: light-dark(rgba(198, 129, 21, 0.34), rgba(238, 190, 92, 0.38));
-}
-
-.todo-relation-lane,
-.todo-node {
-	position: relative;
-	z-index: 1;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
-	border-radius: 8px;
-	background: light-dark(rgba(255, 252, 244, 0.82), rgba(20, 25, 24, 0.82));
-}
-
-.todo-map-row.blocked .todo-node {
-	border-color: light-dark(rgba(198, 129, 21, 0.38), rgba(238, 190, 92, 0.44));
-}
-
-.todo-relation-lane {
-	display: flex;
-	min-height: 3.8rem;
-	flex-wrap: wrap;
-	align-content: flex-start;
-	align-items: flex-start;
-	gap: 0.3rem;
-	padding: 0.55rem;
-}
-
-.todo-relation-lane.waits-on {
-	justify-content: flex-end;
-	text-align: right;
-}
-
-.todo-node {
-	display: flex;
-	align-items: flex-start;
-	gap: 0.5rem;
-	padding: 0.6rem 0.65rem;
-}
-
-.todo-node-title {
-	display: flex;
-	min-width: 0;
-	flex-wrap: wrap;
+	min-height: 3.5rem;
+	grid-template-columns: auto minmax(0, 1fr) auto auto;
 	align-items: center;
-	gap: 0.3rem;
+	gap: 0.25rem;
+	border-bottom: 1px solid light-dark(rgba(30, 38, 36, 0.1), rgba(239, 233, 216, 0.1));
+	background: light-dark(#fffdf7, #121615);
 }
 
-.todo-main {
-	display: flex;
+.todo-row.dragging {
+	position: relative;
+	z-index: 2;
+	box-shadow: 0 8px 24px light-dark(rgba(30, 38, 36, 0.13), rgba(0, 0, 0, 0.34));
+}
+
+.todo-row.blocked {
+	opacity: 0.48;
+}
+
+.todo-title {
+	display: block;
 	min-width: 0;
-	flex: 1;
-	flex-direction: column;
-	gap: 0.2rem;
+	padding: 1rem 0.5rem;
 	border: 0;
 	background: transparent;
 	color: inherit;
+	font: inherit;
+	font-weight: 650;
+	line-height: 1.35;
 	text-align: left;
-	cursor: pointer;
+	cursor: grab;
+	touch-action: none;
 }
 
-.todo-row-actions {
-	display: flex;
-	align-items: flex-start;
-	gap: 0.2rem;
+.todo-title:active {
+	cursor: grabbing;
+}
+
+.todo-title:focus-visible {
+	border-radius: 4px;
+	outline: 2px solid light-dark(#267c70, #7fdbc8);
+	outline-offset: -2px;
+}
+
+.todo-row.done .todo-title {
+	opacity: 0.58;
+	text-decoration: line-through;
 }
 
 .todo-done {
+	opacity: 0.58;
 	text-decoration: line-through;
-	opacity: 0.6;
 }
 
-.todo-badges {
+.todo-empty {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 0.25rem;
-}
-
-.todo-relation-chip {
-	display: inline-flex;
-	max-width: 100%;
+	min-height: 12rem;
 	align-items: center;
-	gap: 0.25rem;
-	padding: 0.18rem 0.45rem;
-	border: 1px solid light-dark(rgba(198, 129, 21, 0.4), rgba(238, 190, 92, 0.4));
-	border-radius: 999px;
-	background: light-dark(rgba(255, 244, 222, 0.92), rgba(59, 45, 20, 0.72));
-	color: inherit;
-	font: inherit;
-	font-size: 0.74rem;
-	font-weight: 700;
-	line-height: 1.25;
-	text-align: left;
-	cursor: pointer;
+	justify-content: center;
+	flex-direction: column;
+	gap: 0.2rem;
+	text-align: center;
 }
 
-.todo-relation-chip.downstream {
-	border-color: light-dark(rgba(39, 137, 126, 0.35), rgba(111, 221, 201, 0.38));
-	background: light-dark(rgba(222, 248, 242, 0.92), rgba(20, 57, 51, 0.72));
-}
-
-.todo-relation-chip.open {
-	border-color: light-dark(rgba(198, 94, 21, 0.62), rgba(255, 184, 77, 0.7));
-	background: light-dark(rgba(255, 233, 194, 0.98), rgba(86, 50, 14, 0.86));
-	box-shadow: inset 0 0 0 1px light-dark(rgba(198, 94, 21, 0.2), rgba(255, 184, 77, 0.24));
-}
-
-.todo-relation-chip.done {
-	border-color: light-dark(rgba(103, 112, 109, 0.24), rgba(200, 204, 196, 0.22));
-	background: light-dark(rgba(240, 241, 236, 0.86), rgba(41, 44, 42, 0.72));
-	color: light-dark(rgba(30, 38, 36, 0.66), rgba(239, 233, 216, 0.66));
-	text-decoration: line-through;
-}
-
-.todo-relation-chip:focus-visible {
-	outline: 2px solid light-dark(#267c70, #7fdbc8);
-	outline-offset: 2px;
-}
-
-.todo-relation-empty {
-	display: inline-flex;
-	padding: 0.2rem 0;
-	color: light-dark(rgba(30, 38, 36, 0.48), rgba(239, 233, 216, 0.48));
-	font-size: 0.74rem;
-	font-weight: 700;
-}
-
-/* Add / edit form inside the bottom sheet */
 .todo-form {
 	display: flex;
+	max-width: 48rem;
+	margin: 0 auto;
 	flex-direction: column;
-	gap: 0.85rem;
-	padding-bottom: 0.5rem;
+	gap: 0.9rem;
+	padding-bottom: 0.25rem;
+}
+
+.todo-form-section {
+	display: flex;
+	flex-direction: column;
+	gap: 0.55rem;
+	padding-top: 0.25rem;
 }
 
 .todo-form-row {
 	display: flex;
-	gap: 0.6rem;
+	align-items: flex-end;
+	gap: 0.65rem;
 }
 
 .todo-form-row > * {
-	flex: 1;
 	min-width: 0;
+	flex: 1;
+}
+
+.todo-schedule-row > :first-child {
+	flex: 1.25;
 }
 
 .todo-dependencies {
-	display: flex;
-	flex-direction: column;
-	gap: 0.45rem;
+	border-top: 1px solid light-dark(rgba(30, 38, 36, 0.1), rgba(239, 233, 216, 0.1));
+	border-bottom: 1px solid light-dark(rgba(30, 38, 36, 0.1), rgba(239, 233, 216, 0.1));
 }
 
-.todo-dependencies-title {
-	display: flex;
-	align-items: center;
-	gap: 0.35rem;
+.todo-dependencies summary {
+	padding: 0.7rem 0;
+	font-size: 0.88rem;
+	font-weight: 650;
+	cursor: pointer;
 }
 
 .todo-dependency-list {
 	display: flex;
-	max-height: 11rem;
+	max-height: 12rem;
 	flex-direction: column;
-	gap: 0.35rem;
 	overflow: auto;
 }
 
 .todo-dependency-option {
 	display: flex;
-	align-items: flex-start;
-	gap: 0.5rem;
-	padding: 0.45rem 0;
+	min-height: 2.75rem;
+	align-items: center;
+	gap: 0.55rem;
+	border-top: 1px solid light-dark(rgba(30, 38, 36, 0.07), rgba(239, 233, 216, 0.07));
 }
 
 .todo-dependency-option.disabled {
-	color: light-dark(rgba(30, 38, 36, 0.5), rgba(239, 233, 216, 0.5));
+	opacity: 0.48;
+}
+
+.todo-form-error {
+	color: light-dark(#a52a2a, #f38ba8);
+}
+
+.todo-form-actions,
+.todo-form-secondary-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
 }
 
 .todo-form-actions {
-	display: flex;
 	justify-content: space-between;
-	gap: 0.5rem;
 }
 
-@media (max-width: 760px) {
-	.todo-board-head {
-		display: none;
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+@media (max-width: 640px) {
+	.todo-head {
+		align-items: stretch;
+		flex-direction: column;
 	}
 
-	.todo-map-row {
-		grid-template-columns: 1fr;
-		gap: 0.25rem;
+	.todo-head > :last-child {
+		align-self: flex-end;
 	}
 
-	.todo-map-row::before {
-		left: 1.1rem;
-		height: calc(100% - 1.2rem);
+	.todo-search {
+		max-width: none;
 	}
 
-	.todo-relation-lane {
-		min-height: unset;
-		margin-left: 1.8rem;
-		padding: 0.45rem 0.55rem;
+	.todo-form-row {
+		align-items: stretch;
+		flex-direction: column;
 	}
 
-	.todo-relation-lane::before {
-		display: block;
-		width: 100%;
-		margin-bottom: 0.15rem;
-		color: light-dark(rgba(30, 38, 36, 0.56), rgba(239, 233, 216, 0.58));
-		content: attr(data-label);
-		font-size: 0.68rem;
-		font-weight: 800;
-		text-transform: uppercase;
-		letter-spacing: 0;
+	.todo-form-actions {
+		align-items: stretch;
+		flex-direction: column;
 	}
 
-	.todo-relation-lane.waits-on {
-		justify-content: flex-start;
-		text-align: left;
+	.todo-form-secondary-actions {
+		justify-content: space-between;
 	}
 }
