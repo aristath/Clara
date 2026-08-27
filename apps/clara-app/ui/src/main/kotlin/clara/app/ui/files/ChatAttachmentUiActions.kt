@@ -9,10 +9,8 @@ import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadPurpose
 
-interface ChatImageUiActions {
-	suspend fun stageImage(uri: Uri): PendingUpload
-
-	suspend fun stageShared(
+interface ChatAttachmentUiActions {
+	suspend fun stageAttachment(
 		uri: Uri,
 		declaredMimeType: String? = null,
 	): PendingUpload
@@ -26,21 +24,18 @@ interface ChatImageUiActions {
 	fun open(download: DownloadedFile)
 }
 
-class AndroidChatImageUiActions(
+class AndroidChatAttachmentUiActions(
 	private val context: Context,
-) : ChatImageUiActions {
+) : ChatAttachmentUiActions {
 	private val uploads = LocalUploadStore(context)
 
-	override suspend fun stageImage(uri: Uri): PendingUpload =
-		uploads.stage(uri, RemoteFileSource.ASSET, purpose = UploadPurpose.CHAT)
-
-	override suspend fun stageShared(
+	override suspend fun stageAttachment(
 		uri: Uri,
 		declaredMimeType: String?,
 	): PendingUpload {
 		val mimeType = context.contentResolver.getType(uri) ?: declaredMimeType
 		return if (mimeType?.startsWith("image/", ignoreCase = true) == true) {
-			stageImage(uri)
+			uploads.stage(uri, RemoteFileSource.ASSET, purpose = UploadPurpose.CHAT)
 		} else {
 			uploads.stageIncomingWorkspace(uri)
 		}

@@ -52,7 +52,7 @@ import clara.app.ui.components.ChatHeaderMenu
 import clara.app.ui.components.ChatHeaderState
 import clara.app.ui.components.ClaraShell
 import clara.app.ui.navigation.NavigationState
-import clara.app.ui.files.ChatImageUiActions
+import clara.app.ui.files.ChatAttachmentUiActions
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -148,6 +148,35 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Visible page text").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Collapse screen context").performClick()
 		compose.onAllNodesWithText("Visible page text").assertCountEquals(0)
+	}
+
+	@Test
+	fun chatLabelsSharedFilesAsAttachmentsRatherThanScreenContext() {
+		val attachment =
+			ChatPart.ExternalContext(
+				"android_share",
+				"recording.ogg",
+				uri = "@/Incoming/Android/recording.ogg",
+				text = "Shared audio/ogg file",
+				capturedAt = 1234,
+			)
+		compose.setContent { ClaraTheme { ExternalContextPart(attachment) } }
+
+		compose.onNodeWithText("Attachment · recording.ogg").assertIsDisplayed()
+		compose.onAllNodesWithText("Shared audio/ogg file").assertCountEquals(0)
+		compose.onNodeWithContentDescription("Expand attachment").performClick()
+		compose.onNodeWithText("Shared audio/ogg file").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Collapse attachment").performClick()
+	}
+
+	@Test
+	fun chatAttachmentSelectionDeduplicatesAndBoundsOnePickerResult() {
+		val unique = (1..18).map { Uri.parse("content://test/$it") }
+		val selection = attachmentSelection(listOf(unique.first()) + unique)
+
+		assertEquals(16, selection.uris.size)
+		assertEquals(2, selection.omittedCount)
+		assertEquals("Select up to 16 files at a time.", attachmentSelectionMessage(selection.omittedCount, 0))
 	}
 
 	@Test
@@ -466,19 +495,19 @@ class PrimaryScreensInstrumentedTest {
 					),
 			)
 		val controller = FakeChatController()
-		val actions = FakeChatImageActions(pending)
+		val actions = FakeChatAttachmentActions(pending)
 		compose.setContent {
 			ClaraTheme {
 				ChatSurface(
 					ClaraRepository(source),
 					controller,
-					providedImageActions = actions,
-					requestImage = { accept -> accept(Uri.parse("content://test/photo")) },
+					providedAttachmentActions = actions,
+					requestAttachments = { accept -> accept(listOf(Uri.parse("content://test/photo"))) },
 				)
 			}
 		}
 
-		compose.onNodeWithContentDescription("Attach image").performClick()
+		compose.onNodeWithContentDescription("Attach files").performClick()
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("photo.png").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithContentDescription("Send message").performClick()
 
@@ -486,6 +515,81 @@ class PrimaryScreensInstrumentedTest {
 			assertEquals(listOf("asset-chat"), controller.sentImages.map { it.assetId })
 			assertEquals(listOf("asset-chat"), controller.persistedImages.flatten().map { it.assetId })
 			assertEquals(listOf(pending.uploadId), actions.discarded)
+		}
+	}
+
+	@Test
+	fun chatMultiSelectStagesAndSendsMixedAttachmentTypesInOneDraft() {
+		val cache = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir
+		val photo =
+			PendingUpload(
+				file = File(cache, "multi-photo.png").apply { writeBytes(byteArrayOf(1, 2, 3)) },
+				source = clara.app.system.files.RemoteFileSource.ASSET,
+				purpose = clara.app.system.files.UploadPurpose.CHAT,
+				filename = "multi-photo.png",
+				mimeType = "image/png",
+			)
+		val recording =
+			PendingUpload(
+				file = File(cache, "multi-recording.ogg").apply { writeBytes(byteArrayOf(4, 5, 6)) },
+				source = clara.app.system.files.RemoteFileSource.WORKSPACE,
+				purpose = clara.app.system.files.UploadPurpose.CHAT,
+				path = "Incoming/Android/${java.util.UUID.randomUUID()}/multi-recording.ogg",
+				filename = "multi-recording.ogg",
+				mimeType = "audio/ogg",
+			)
+		val source =
+			FakePrimarySource(
+				rpc = mapOf("agents.list" to buildJsonArray {}),
+				uploadResults =
+					mapOf(
+						photo.uploadId to
+							UploadResult(
+								photo.uploadId,
+								buildJsonObject {
+									put("id", "asset-multi-photo")
+									put("filename", photo.filename)
+									put("mimeType", photo.mimeType)
+									put("sizeBytes", photo.file.length())
+								},
+							),
+						recording.uploadId to UploadResult(recording.uploadId, buildJsonObject { put("path", recording.path) }),
+					),
+			)
+		val controller = FakeChatController()
+		val actions =
+			FakeChatAttachmentActions(
+				staged = photo,
+				stagedByUri =
+					mapOf(
+						"content://test/photo" to photo,
+						"content://test/recording" to recording,
+					),
+			)
+		compose.setContent {
+			ClaraTheme {
+				ChatSurface(
+					ClaraRepository(source),
+					controller,
+					providedAttachmentActions = actions,
+					requestAttachments = { accept ->
+						accept(listOf(Uri.parse("content://test/photo"), Uri.parse("content://test/recording")))
+					},
+				)
+			}
+		}
+
+		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.waitUntil(5_000) {
+			compose.onAllNodesWithText("multi-photo.png").fetchSemanticsNodes().isNotEmpty() &&
+				compose.onAllNodesWithText("multi-recording.ogg").fetchSemanticsNodes().isNotEmpty()
+		}
+		compose.onNodeWithContentDescription("Send message").performClick()
+
+		compose.runOnIdle {
+			assertEquals(listOf("asset-multi-photo"), controller.sentImages.map { it.assetId })
+			assertEquals(listOf("multi-recording.ogg"), controller.sentExternalContexts.map { it.label })
+			assertEquals(setOf(photo.uploadId, recording.uploadId), actions.discarded.toSet())
 		}
 	}
 
@@ -509,13 +613,13 @@ class PrimaryScreensInstrumentedTest {
 				uploadResult = UploadResult(pending.uploadId, buildJsonObject { put("path", pending.path) }),
 			)
 		val controller = FakeChatController()
-		val actions = FakeChatImageActions(pending, restored = listOf(pending))
+		val actions = FakeChatAttachmentActions(pending, restored = listOf(pending))
 		compose.setContent {
 			ClaraTheme {
 				ChatSurface(
 					ClaraRepository(source),
 					controller,
-					providedImageActions = actions,
+					providedAttachmentActions = actions,
 					pendingUploadRevision = 1,
 				)
 			}
@@ -1136,6 +1240,7 @@ internal class FakePrimarySource(
 	private val rpc: Map<String, JsonElement> = emptyMap(),
 	private val rows: Map<String, List<JsonObject>> = emptyMap(),
 	private val uploadResult: UploadResult? = null,
+	private val uploadResults: Map<String, UploadResult> = emptyMap(),
 	private val enqueueSuccess: Boolean = true,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
@@ -1157,19 +1262,19 @@ internal class FakePrimarySource(
 	override suspend fun rpc(method: String, params: JsonObject): JsonElement = rpc[method] ?: error("missing $method")
 	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile = error("unused")
 	override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult =
-		uploadResult ?: error("unused")
+		uploadResults[pending.uploadId] ?: uploadResult ?: error("unused")
 	override suspend fun cancelUpload(uploadId: String) = Unit
 	override fun close() = Unit
 }
 
-private class FakeChatImageActions(
+private class FakeChatAttachmentActions(
 	private val staged: PendingUpload,
 	private val restored: List<PendingUpload> = emptyList(),
-) : ChatImageUiActions {
+	private val stagedByUri: Map<String, PendingUpload> = emptyMap(),
+) : ChatAttachmentUiActions {
 	val discarded = mutableListOf<String>()
 
-	override suspend fun stageImage(uri: Uri): PendingUpload = staged
-	override suspend fun stageShared(uri: Uri, declaredMimeType: String?): PendingUpload = staged
+	override suspend fun stageAttachment(uri: Uri, declaredMimeType: String?): PendingUpload = stagedByUri[uri.toString()] ?: staged
 	override suspend fun pendingUploads(): List<PendingUpload> = restored
 	override suspend fun discardUpload(uploadId: String) { discarded += uploadId }
 	override suspend fun decodePreview(download: DownloadedFile): ImageBitmap? = null

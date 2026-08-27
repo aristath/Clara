@@ -96,8 +96,8 @@ import clara.app.ui.components.QuietCard
 import clara.app.ui.components.ChatMarkdown
 import clara.app.ui.components.ChatHeaderAction
 import clara.app.ui.components.ChatHeaderState
-import clara.app.ui.files.AndroidChatImageUiActions
-import clara.app.ui.files.ChatImageUiActions
+import clara.app.ui.files.AndroidChatAttachmentUiActions
+import clara.app.ui.files.ChatAttachmentUiActions
 import clara.app.ui.files.UploadQueueCard
 import clara.app.ui.model.string
 import clara.app.ui.model.arrayValue
@@ -131,8 +131,8 @@ internal data class ChatSettingsState(
 fun ChatSurface(
 	repository: ClaraRepository,
 	controller: ChatController,
-	providedImageActions: ChatImageUiActions? = null,
-	requestImage: (((Uri?) -> Unit) -> Unit)? = null,
+	providedAttachmentActions: ChatAttachmentUiActions? = null,
+	requestAttachments: (((List<Uri>) -> Unit) -> Unit)? = null,
 	headerAction: ChatHeaderAction? = null,
 	onHeaderActionHandled: () -> Unit = {},
 	onHeaderStateChanged: (ChatHeaderState) -> Unit = {},
@@ -148,8 +148,8 @@ fun ChatSurface(
 		focusManager.clearFocus(force = true)
 		keyboard?.hide()
 	}
-	val defaultImageActions = remember(context) { AndroidChatImageUiActions(context) }
-	val imageActions = providedImageActions ?: defaultImageActions
+	val defaultAttachmentActions = remember(context) { AndroidChatAttachmentUiActions(context) }
+	val attachmentActions = providedAttachmentActions ?: defaultAttachmentActions
 	val scope = rememberCoroutineScope()
 	val messageListState = rememberLazyListState()
 	val composerFocus = remember { FocusRequester() }
@@ -228,7 +228,7 @@ fun ChatSurface(
 								(draftExternalContexts + externalContext).distinctBy { context -> context.source to context.uri },
 							)
 						}
-						runCatching { withContext(Dispatchers.IO) { imageActions.discardUpload(pending.uploadId) } }
+						runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(pending.uploadId) } }
 						pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
 						completed = true
 					} else {
@@ -247,24 +247,32 @@ fun ChatSurface(
 		if (activeUpload?.uploadId == pending.uploadId) uploadJob?.cancel()
 		scope.launch {
 			if (repository.connection.value.connected) withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
-			runCatching { withContext(Dispatchers.IO) { imageActions.discardUpload(pending.uploadId) } }
+			runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(pending.uploadId) } }
 			pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
 			if (activeUpload?.uploadId == pending.uploadId) activeUpload = null
 		}
 	}
 
-	fun stageSelectedImage(uri: Uri?) {
-		if (uri == null) return
+	fun stageSelectedAttachments(uris: List<Uri>) {
+		if (uris.isEmpty()) return
 		scope.launch {
-			runCatching { imageActions.stageImage(uri) }
-				.onSuccess { pending ->
-					pendingUploads = pendingUploads + pending
-					startUpload(pending)
-				}.onFailure { uploadError = it.message ?: "Could not prepare the selected image" }
+			val selection = attachmentSelection(uris)
+			val staged = mutableListOf<PendingUpload>()
+			var failures = 0
+			selection.uris.forEach { uri ->
+				runCatching { attachmentActions.stageAttachment(uri) }
+					.onSuccess(staged::add)
+					.onFailure { failures += 1 }
+			}
+			if (staged.isNotEmpty()) {
+				pendingUploads = (pendingUploads + staged).distinctBy { it.uploadId }
+				if (activeUpload == null) startUpload(staged.first())
+			}
+			uploadError = attachmentSelectionMessage(selection.omittedCount, failures)
 		}
 	}
 
-	val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::stageSelectedImage)
+	val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), ::stageSelectedAttachments)
 
 	DisposableEffect(controller) {
 		val detachEvents = controller.attach()
@@ -293,8 +301,8 @@ fun ChatSurface(
 		val health = repository.read("health.get").getOrNull() as? JsonObject
 		chatSettings = parseChatSettings(settings, health)
 	}
-	LaunchedEffect(imageActions, pendingUploadRevision, connection.connected) {
-		val restored = runCatching { imageActions.pendingUploads() }.getOrDefault(emptyList())
+	LaunchedEffect(attachmentActions, pendingUploadRevision, connection.connected) {
+		val restored = runCatching { attachmentActions.pendingUploads() }.getOrDefault(emptyList())
 		pendingUploads = restored
 		if (connection.connected && activeUpload == null) restored.firstOrNull()?.let(::startUpload)
 	}
@@ -424,7 +432,7 @@ fun ChatSurface(
 					ChatMessageRow(
 						repository = repository,
 						message = message,
-						imageActions = imageActions,
+						imageActions = attachmentActions,
 						reaction = message.id.toIntOrNull()?.let(reactions::get),
 						editable = !running && message.role == "user" && message.id.toLongOrNull() != null,
 						showDelivery =
@@ -535,13 +543,13 @@ fun ChatSurface(
 		) {
 			IconButton(
 				onClick = {
-					if (requestImage != null) requestImage(::stageSelectedImage)
-					else imagePicker.launch(arrayOf("image/*"))
+					if (requestAttachments != null) requestAttachments(::stageSelectedAttachments)
+					else attachmentPicker.launch(arrayOf("*/*"))
 				},
 				enabled = activeUpload == null,
 			) {
 				if (activeUpload != null) CircularProgressIndicator(Modifier.size(24.dp))
-				else Icon(Icons.Outlined.AttachFile, contentDescription = "Attach image")
+				else Icon(Icons.Outlined.AttachFile, contentDescription = "Attach files")
 			}
 			OutlinedTextField(
 				value = draft,
@@ -846,7 +854,7 @@ private fun AgentChoiceRow(
 private fun ChatMessageRow(
 	repository: ClaraRepository,
 	message: ChatMsg,
-	imageActions: ChatImageUiActions,
+	imageActions: ChatAttachmentUiActions,
 	reaction: String?,
 	editable: Boolean,
 	showDelivery: Boolean,
@@ -909,20 +917,21 @@ private fun ChatMessageRow(
 @Composable
 internal fun ExternalContextPart(part: ChatPart.ExternalContext) {
 	var expanded by remember(part.source, part.capturedAt) { mutableStateOf(false) }
+	val contextKind = externalContextKind(part.source)
 	Column(Modifier.fillMaxWidth()) {
 		Row(
 			modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 4.dp),
 			verticalAlignment = Alignment.CenterVertically,
 		) {
 			Text(
-				"Screen context · ${part.label}",
+				"${contextKind.label} · ${part.label}",
 				modifier = Modifier.weight(1f),
 				style = MaterialTheme.typography.labelMedium,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
 			Icon(
 				if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-				contentDescription = if (expanded) "Collapse screen context" else "Expand screen context",
+				contentDescription = if (expanded) "Collapse ${contextKind.description}" else "Expand ${contextKind.description}",
 				tint = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
 		}
@@ -941,6 +950,40 @@ internal fun ExternalContextPart(part: ChatPart.ExternalContext) {
 		}
 	}
 }
+
+internal data class AttachmentSelection(
+	val uris: List<Uri>,
+	val omittedCount: Int,
+)
+
+internal fun attachmentSelection(uris: List<Uri>): AttachmentSelection {
+	val unique = uris.distinct()
+	return AttachmentSelection(unique.take(MAX_ATTACHMENTS_PER_SELECTION), (unique.size - MAX_ATTACHMENTS_PER_SELECTION).coerceAtLeast(0))
+}
+
+internal fun attachmentSelectionMessage(
+	omittedCount: Int,
+	failureCount: Int,
+): String? =
+	buildList {
+		if (omittedCount > 0) add("Select up to $MAX_ATTACHMENTS_PER_SELECTION files at a time.")
+		if (failureCount > 0) {
+			add("Couldn’t prepare $failureCount selected file${if (failureCount == 1) "" else "s"}. The other items are still available.")
+		}
+	}.takeIf(List<String>::isNotEmpty)?.joinToString(" ")
+
+private data class ExternalContextKind(
+	val label: String,
+	val description: String,
+)
+
+private fun externalContextKind(source: String): ExternalContextKind =
+	when (source) {
+		"android_assist" -> ExternalContextKind("Screen context", "screen context")
+		"android_process_text" -> ExternalContextKind("Selected text", "selected text")
+		"android_share" -> ExternalContextKind("Attachment", "attachment")
+		else -> ExternalContextKind("Context", "context")
+	}
 
 @Composable
 private fun DeliveryStatus(
@@ -1001,7 +1044,7 @@ internal fun ThinkingPart(
 private fun ChatImagePart(
 	repository: ClaraRepository,
 	part: ChatPart.Image,
-	actions: ChatImageUiActions,
+	actions: ChatAttachmentUiActions,
 ) {
 	var preview by remember(part.assetId) { mutableStateOf<ImageBitmap?>(null) }
 	var download by remember(part.assetId) { mutableStateOf<DownloadedFile?>(null) }
@@ -1029,6 +1072,8 @@ private fun ChatImagePart(
 		}
 	}
 }
+
+private const val MAX_ATTACHMENTS_PER_SELECTION = 16
 
 @Composable
 internal fun ToolPart(part: ChatPart.Tool) {
