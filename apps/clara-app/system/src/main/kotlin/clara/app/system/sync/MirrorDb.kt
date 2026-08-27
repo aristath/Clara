@@ -7,11 +7,16 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import clara.app.system.security.SensitivePayloadCodec
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * The app's local mirror — the source of truth the UI reads.
@@ -81,6 +86,7 @@ class MirrorDb(
 		createV9Tables(db)
 		createV10Tables(db)
 		createV11Tables(db)
+		createV12Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -105,6 +111,7 @@ class MirrorDb(
 		if (oldVersion < 9) createV9Tables(db)
 		if (oldVersion < 10) createV10Tables(db)
 		if (oldVersion < 11) createV11Tables(db)
+		if (oldVersion < 12) createV12Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -310,6 +317,26 @@ class MirrorDb(
 		)
 	}
 
+	private fun createV12Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_contact_provider_map (
+				contact_id TEXT PRIMARY KEY,
+				provider_key_hash TEXT NOT NULL UNIQUE,
+				provider_reference TEXT NOT NULL,
+				updated_at INTEGER NOT NULL
+			)""",
+		)
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS phone_contact_cache (
+				contact_id TEXT PRIMARY KEY,
+				payload TEXT NOT NULL,
+				source_updated_at INTEGER NOT NULL,
+				observed_at INTEGER NOT NULL,
+				FOREIGN KEY(contact_id) REFERENCES phone_contact_provider_map(contact_id) ON DELETE CASCADE
+			)""",
+		)
+	}
+
 	// --- mirror rows ---------------------------------------------------------
 
 	fun upsertRows(
@@ -510,6 +537,272 @@ class MirrorDb(
 		payload: String,
 	): String =
 		if (op in SENSITIVE_OUTBOX_OPS) sensitivePayloads.decode(outboxPayloadScope(idemKey), payload) else payload
+
+	/**
+	 * Resolve Android's long-lived lookup URI to an opaque Clara identifier.
+	 * The provider reference never leaves the phone and is encrypted at rest.
+	 */
+	fun phoneContactId(
+		providerReference: String,
+		now: Long = System.currentTimeMillis(),
+	): String {
+		require(providerReference.isNotBlank() && now > 0)
+		val digest = providerReference.sha256()
+		val database = writableDatabase
+		val existing =
+			database.query(
+				"phone_contact_provider_map",
+				arrayOf("contact_id"),
+				"provider_key_hash = ?",
+				arrayOf(digest),
+				null,
+				null,
+				null,
+			).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+		if (existing != null) return existing
+		val contactId = UUID.randomUUID().toString()
+		val values =
+			ContentValues().apply {
+				put("contact_id", contactId)
+				put("provider_key_hash", digest)
+				put("provider_reference", encodePhoneContactProviderReference(contactId, providerReference))
+				put("updated_at", now)
+			}
+		database.insertOrThrow("phone_contact_provider_map", null, values)
+		return contactId
+	}
+
+	fun phoneContactProviderReference(contactId: String): String? =
+		readableDatabase
+			.query(
+				"phone_contact_provider_map",
+				arrayOf("provider_reference"),
+				"contact_id = ?",
+				arrayOf(contactId),
+				null,
+				null,
+				null,
+			)
+			.use { cursor ->
+				if (!cursor.moveToFirst()) return@use null
+				decodePhoneContactProviderReference(contactId, cursor.getString(0))
+			}
+
+	fun phoneContactCachedRecords(): List<PhoneContactSnapshotRecord> {
+		val result = mutableListOf<PhoneContactSnapshotRecord>()
+		readableDatabase.query(
+			"phone_contact_cache",
+			arrayOf("contact_id", "payload", "source_updated_at", "observed_at"),
+			null,
+			null,
+			null,
+			null,
+			"contact_id",
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val contactId = cursor.getString(0)
+				result +=
+					PhoneContactSnapshotRecord(
+						contactId = contactId,
+						payload = sensitivePayloads.decode(phoneContactCacheScope(contactId), cursor.getString(1)),
+						sourceUpdatedAt = cursor.getLong(2),
+						observedAt = cursor.getLong(3),
+					)
+			}
+		}
+		return result
+	}
+
+	/**
+	 * Publish one authoritative contact snapshot. Local encrypted cache replacement
+	 * and the complete ordered outbox sequence commit together or not at all.
+	 */
+	fun replacePhoneContactSnapshot(
+		mode: String,
+		fields: Set<String>,
+		records: List<PhoneContactSnapshotRecord>,
+		scanId: String = UUID.randomUUID().toString(),
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(mode == "all" || mode == "selected")
+		require(fields.all { it in PHONE_CONTACT_FIELDS } && now > 0)
+		require(records.map { it.contactId }.distinct().size == records.size)
+		val parsed = records.map { record ->
+			require(record.contactId.isNotBlank() && record.sourceUpdatedAt >= 0 && record.observedAt > 0)
+			val payload = Json.parseToJsonElement(record.payload).jsonObject
+			require(payload["id"]?.jsonPrimitive?.content == record.contactId)
+			payload
+		}
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			database.delete("outbox", "op LIKE 'phone.contact.%'", null)
+			database.delete("phone_contact_cache", null, null)
+			for (index in records.indices) {
+				val record = records[index]
+				val values =
+					ContentValues().apply {
+						put("contact_id", record.contactId)
+						put("payload", sensitivePayloads.encode(phoneContactCacheScope(record.contactId), record.payload))
+						put("source_updated_at", record.sourceUpdatedAt)
+						put("observed_at", record.observedAt)
+					}
+				database.insertOrThrow("phone_contact_cache", null, values)
+			}
+			insertOutboxOrThrow(
+				database,
+				"phone.contact.configure",
+				buildJsonObject {
+					put("enabled", true)
+					put("mode", mode)
+					put("fields", JsonArray(fields.sorted().map(::JsonPrimitive)))
+				},
+				"phone-contact-configure-${UUID.randomUUID()}",
+				now,
+			)
+			insertOutboxOrThrow(
+				database,
+				"phone.contact.scan.begin",
+				buildJsonObject { put("scanId", scanId) },
+				"phone-contact-begin-$scanId",
+				now,
+			)
+			val batches = parsed.chunked(PHONE_CONTACT_BATCH_SIZE)
+			for ((batchIndex, contacts) in batches.withIndex()) {
+				insertOutboxOrThrow(
+					database,
+					"phone.contact.batch",
+					buildJsonObject {
+						put("scanId", scanId)
+						put("batchIndex", batchIndex)
+						put("contacts", JsonArray(contacts))
+					},
+					"phone-contact-batch-$scanId-$batchIndex",
+					now,
+				)
+			}
+			insertOutboxOrThrow(
+				database,
+				"phone.contact.scan.finish",
+				buildJsonObject {
+					put("scanId", scanId)
+					put("batchCount", batches.size)
+					put("contactCount", records.size)
+				},
+				"phone-contact-finish-$scanId",
+				now,
+			)
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun disablePhoneContacts(
+		mode: String,
+		fields: Set<String>,
+		now: Long = System.currentTimeMillis(),
+	): Boolean = replacePhoneContactControlOperation(
+		"phone.contact.configure",
+		buildJsonObject {
+			put("enabled", false)
+			put("mode", mode)
+			put("fields", JsonArray(fields.sorted().map(::JsonPrimitive)))
+		},
+		"phone-contact-disable-${UUID.randomUUID()}",
+		now,
+		forgetLocalData = false,
+	)
+
+	fun purgePhoneContacts(now: Long = System.currentTimeMillis()): Boolean =
+		replacePhoneContactControlOperation(
+			"phone.contact.purge",
+			buildJsonObject { put("scope", "all") },
+			"phone-contact-purge-${UUID.randomUUID()}",
+			now,
+			forgetLocalData = true,
+		)
+
+	fun retryFailedPhoneContactOutbox(): Int =
+		writableDatabase.update(
+			"outbox",
+			ContentValues().apply {
+				put("status", "pending")
+				put("retryable", 1)
+				put("attempts", 0)
+				putNull("last_error")
+				put("next_attempt_at", 0)
+			},
+			"status = 'failed' AND op LIKE 'phone.contact.%'",
+			null,
+		)
+
+	fun phoneContactDataSummary(): PhoneContactDataSummary {
+		val retained = readableDatabase.rawQuery("SELECT COUNT(*) FROM phone_contact_cache", null).use {
+			it.moveToFirst()
+			it.getInt(0)
+		}
+		val queue =
+			readableDatabase.rawQuery(
+				"SELECT COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0), " +
+					"COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) " +
+					"FROM outbox WHERE op LIKE 'phone.contact.%'",
+				null,
+			).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) to cursor.getInt(1) }
+		return PhoneContactDataSummary(retained, queue.first, queue.second)
+	}
+
+	private fun replacePhoneContactControlOperation(
+		op: String,
+		payload: JsonObject,
+		idemKey: String,
+		now: Long,
+		forgetLocalData: Boolean,
+	): Boolean {
+		require(now > 0)
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			database.delete("outbox", "op LIKE 'phone.contact.%'", null)
+			if (forgetLocalData) {
+				database.delete("phone_contact_cache", null, null)
+				database.delete("phone_contact_provider_map", null, null)
+			}
+			insertOutboxOrThrow(database, op, payload, idemKey, now)
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	private fun insertOutboxOrThrow(
+		database: SQLiteDatabase,
+		op: String,
+		payload: JsonObject,
+		idemKey: String,
+		createdAt: Long,
+	) {
+		val values =
+			ContentValues().apply {
+				put("op", op)
+				put("payload", encodeOutboxPayload(op, idemKey, payload.toString()))
+				put("idem_key", idemKey)
+				put("created_at", createdAt)
+			}
+		database.insertOrThrow("outbox", null, values)
+	}
+
+	private fun encodePhoneContactProviderReference(
+		contactId: String,
+		providerReference: String,
+	): String = sensitivePayloads.encode(phoneContactProviderScope(contactId), providerReference)
+
+	private fun decodePhoneContactProviderReference(
+		contactId: String,
+		providerReference: String,
+	): String = sensitivePayloads.decode(phoneContactProviderScope(contactId), providerReference)
 
 	fun phoneCalendarEventEtags(providerCalendarId: String): Map<String, String> {
 		val result = LinkedHashMap<String, String>()
@@ -1485,6 +1778,19 @@ class MirrorDb(
 		val failedChanges: Int = 0,
 	)
 
+	data class PhoneContactSnapshotRecord(
+		val contactId: String,
+		val payload: String,
+		val sourceUpdatedAt: Long,
+		val observedAt: Long,
+	)
+
+	data class PhoneContactDataSummary(
+		val retained: Int = 0,
+		val pendingChanges: Int = 0,
+		val failedChanges: Int = 0,
+	)
+
 	data class PhoneNotificationStats(
 		val retained: Int = 0,
 		val active: Int = 0,
@@ -1516,15 +1822,31 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 11
+		const val VERSION = 12
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val PHONE_NOTIFICATION_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
+		private const val PHONE_CONTACT_BATCH_SIZE = 100
+		private val PHONE_CONTACT_FIELDS =
+			setOf(
+				"names",
+				"phone_numbers",
+				"email_addresses",
+				"organizations",
+				"birthdays",
+				"photos",
+				"relationships",
+			)
 		private val SENSITIVE_MIRROR_ENTITIES =
 			setOf("deviceCommands", "phoneCommands", "events", "calendarLinks", "deviceCalendars")
 		private val SENSITIVE_OUTBOX_OPS =
 			setOf(
 				"phone.notification.upsert",
+				"phone.contact.configure",
+				"phone.contact.scan.begin",
+				"phone.contact.batch",
+				"phone.contact.scan.finish",
+				"phone.contact.purge",
 				"phone.calendar.configure",
 				"phone.calendar.purge",
 				"phone.calendar.event.upsert",
@@ -1540,5 +1862,12 @@ class MirrorDb(
 		private fun recordPayloadScope(recordId: String): String = "phone-notification-record:$recordId"
 
 		private fun outboxPayloadScope(idemKey: String): String = "phone-notification-outbox:$idemKey"
+
+		private fun phoneContactProviderScope(contactId: String): String = "phone-contact-provider:$contactId"
+
+		private fun phoneContactCacheScope(contactId: String): String = "phone-contact-cache:$contactId"
 	}
 }
+
+private fun String.sha256(): String =
+	MessageDigest.getInstance("SHA-256").digest(toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

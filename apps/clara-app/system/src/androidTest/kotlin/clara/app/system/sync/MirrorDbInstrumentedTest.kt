@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import clara.app.system.security.SensitivePayloadCodec
@@ -270,6 +271,116 @@ class MirrorDbInstrumentedTest {
 			assertEquals(2, db.phoneCalendarDataSummary().pendingChanges)
 			assertEquals(0, db.phoneCalendarDataSummary().failedChanges)
 			assertEquals(listOf("todo-failed"), db.failedOutbox().map { it.idemKey })
+		}
+	}
+
+	@Test
+	fun contactProviderIdentityIsStableEncryptedAndNeverPlacedInTheOutbox() {
+		val providerReference = "content://com.android.contacts/contacts/lookup/private-key/42"
+		MirrorDb(context).use { db ->
+			val first = db.phoneContactId(providerReference, now = 100)
+			val second = db.phoneContactId(providerReference, now = 200)
+			assertEquals(first, second)
+			assertEquals(providerReference, db.phoneContactProviderReference(first))
+			val raw =
+				db.readableDatabase.rawQuery(
+					"SELECT provider_reference FROM phone_contact_provider_map WHERE contact_id = ?",
+					arrayOf(first),
+				).use { cursor -> cursor.moveToFirst(); cursor.getString(0) }
+			assertTrue(SensitivePayloadCodec.isEncoded(raw))
+			assertFalse(raw.contains("private-key"))
+		}
+	}
+
+	@Test
+	fun contactSnapshotCacheAndOrderedBatchOutboxCommitTogetherEncrypted() {
+		MirrorDb(context).use { db ->
+			val records =
+				(0 until 101).map { index ->
+					val contactId = db.phoneContactId("content://contacts/lookup/key-$index/$index", now = 100)
+					val payload =
+						buildJsonObject {
+							put("id", contactId)
+							put("schemaVersion", 1)
+							put("displayName", "Private contact $index")
+							put("sourceUpdatedAt", 90)
+							put("observedAt", 100)
+						}.toString()
+					MirrorDb.PhoneContactSnapshotRecord(contactId, payload, 90, 100)
+				}
+			assertTrue(
+				db.replacePhoneContactSnapshot(
+					mode = "all",
+					fields = setOf("names", "phone_numbers"),
+					records = records,
+					scanId = "00000000-0000-4000-8000-000000000001",
+					now = 100,
+				),
+			)
+			assertEquals(
+				listOf(
+					"phone.contact.configure",
+					"phone.contact.scan.begin",
+					"phone.contact.batch",
+					"phone.contact.batch",
+					"phone.contact.scan.finish",
+				),
+				db.pendingOutbox(limit = 20).map { it.op },
+			)
+			assertEquals(100, db.pendingOutbox(limit = 20)[2].payloadObject()["contacts"]?.jsonArray?.size)
+			assertEquals(1, db.pendingOutbox(limit = 20)[3].payloadObject()["contacts"]?.jsonArray?.size)
+			assertEquals(MirrorDb.PhoneContactDataSummary(retained = 101, pendingChanges = 5), db.phoneContactDataSummary())
+			val rawCache =
+				db.readableDatabase.rawQuery("SELECT payload FROM phone_contact_cache LIMIT 1", null).use { cursor ->
+					cursor.moveToFirst()
+					cursor.getString(0)
+				}
+			val rawOutbox =
+				db.readableDatabase.rawQuery("SELECT payload FROM outbox WHERE op = 'phone.contact.batch' LIMIT 1", null).use { cursor ->
+					cursor.moveToFirst()
+					cursor.getString(0)
+				}
+			assertTrue(SensitivePayloadCodec.isEncoded(rawCache))
+			assertTrue(SensitivePayloadCodec.isEncoded(rawOutbox))
+			assertFalse(rawCache.contains("Private contact"))
+			assertFalse(rawOutbox.contains("Private contact"))
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertEquals(101, reopened.phoneContactCachedRecords().size)
+			assertEquals(5, reopened.pendingOutbox(limit = 20).size)
+		}
+	}
+
+	@Test
+	fun contactDisableRetainsRecoveryDataWhileExplicitPurgeDeletesIt() {
+		MirrorDb(context).use { db ->
+			val contactId = db.phoneContactId("content://contacts/lookup/key/1", now = 100)
+			val payload =
+				buildJsonObject {
+					put("id", contactId)
+					put("schemaVersion", 1)
+					put("displayName", "Retained person")
+					put("sourceUpdatedAt", 90)
+					put("observedAt", 100)
+				}.toString()
+			assertTrue(
+				db.replacePhoneContactSnapshot(
+					"selected",
+					setOf("names"),
+					listOf(MirrorDb.PhoneContactSnapshotRecord(contactId, payload, 90, 100)),
+					now = 100,
+				),
+			)
+			assertTrue(db.disablePhoneContacts("selected", setOf("names"), now = 200))
+			assertEquals(1, db.phoneContactCachedRecords().size)
+			assertEquals(listOf("phone.contact.configure"), db.pendingOutbox().map { it.op })
+			assertFalse(db.pendingOutbox().single().payloadObject()["enabled"]!!.jsonPrimitive.content.toBoolean())
+
+			assertTrue(db.purgePhoneContacts(now = 300))
+			assertTrue(db.phoneContactCachedRecords().isEmpty())
+			assertEquals(null, db.phoneContactProviderReference(contactId))
+			assertEquals(listOf("phone.contact.purge"), db.pendingOutbox().map { it.op })
 		}
 	}
 
