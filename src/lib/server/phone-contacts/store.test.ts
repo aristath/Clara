@@ -157,6 +157,32 @@ describe("phone contact snapshots", () => {
 		).toThrow("contact_photo_digest_invalid")
 	})
 
+	it("accepts Android's standard yearless birthday representation", () => {
+		configurePhoneContacts({ enabled: true, mode: "selected", fields: ["birthdays"] }, PHONE_A, 950, db)
+		beginPhoneContactScan({ scanId: SCAN_A }, PHONE_A, 1_000, db)
+		expect(
+			upsertPhoneContactBatch(
+				{
+					scanId: SCAN_A,
+					batchIndex: 0,
+					contacts: [
+						{
+							id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+							schemaVersion: 1,
+							displayName: "Alex",
+							birthdays: [{ date: "--02-03" }, { date: "1980-02-03" }],
+							sourceUpdatedAt: 1_000,
+							observedAt: 2_000,
+						},
+					],
+				},
+				PHONE_A,
+				1_100,
+				db,
+			),
+		).toEqual({ accepted: 1, duplicate: false })
+	})
+
 	it("abandons an in-flight snapshot when consent scopes change", () => {
 		beginPhoneContactScan({ scanId: SCAN_A }, PHONE_A, 1_000, db)
 		upsertPhoneContactBatch(
