@@ -89,6 +89,14 @@ import {
 	purgePhoneContactsForDevice,
 	upsertPhoneContactBatch,
 } from "$lib/server/phone-contacts/store"
+import {
+	configurePhoneContext,
+	purgePhoneContext,
+	removePhonePlace,
+	upsertPhoneContextObservations,
+	upsertPhonePlace,
+	purgePhoneContextForDevice,
+} from "$lib/server/phone-context/store"
 
 export interface WriteResult {
 	ok: boolean
@@ -505,6 +513,26 @@ async function runOp(
 			if (payload.scope !== "all") return { ok: false, error: "contact_purge_scope_invalid" }
 			return { ok: true, ref: purgePhoneContactsForDevice(devicePubkey) }
 		}
+		case "phone.context.configure": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: { ...configurePhoneContext(payload, devicePubkey) } }
+		}
+		case "phone.context.observe": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: upsertPhoneContextObservations(payload, devicePubkey) }
+		}
+		case "phone.context.place.upsert": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: upsertPhonePlace(payload, devicePubkey) }
+		}
+		case "phone.context.place.remove": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: { id: payload.id, removed: removePhonePlace(payload, devicePubkey) } }
+		}
+		case "phone.context.purge": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: purgePhoneContext(payload, devicePubkey) }
+		}
 		case "file.mkdir":
 			return routeWrite(fileAction, userId, { body: { action: "mkdir", path: payload.path } })
 		case "file.create":
@@ -846,6 +874,7 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	purgePhoneNotificationsForDevice(device.pubkey)
 	purgePhoneCalendarData({ scope: "all" }, device.pubkey)
 	purgePhoneContactsForDevice(device.pubkey)
+	purgePhoneContextForDevice(device.pubkey)
 	return { ok: true, ref: { id } }
 }
 
@@ -857,6 +886,7 @@ function deviceRevokeAll(userId: string): WriteResult {
 			purgePhoneNotificationsForDevice(device.pubkey)
 			purgePhoneCalendarData({ scope: "all" }, device.pubkey)
 			purgePhoneContactsForDevice(device.pubkey)
+			purgePhoneContextForDevice(device.pubkey)
 			revoked += 1
 		}
 	}

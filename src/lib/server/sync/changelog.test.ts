@@ -21,6 +21,7 @@ import {
 	queuePhoneNotificationCommand,
 } from "$lib/server/phone-notifications/commands"
 import { completePhoneDeviceCommand, queuePhoneDeviceCommand } from "$lib/server/phone-device/commands"
+import { configurePhoneContext, upsertPhonePlace } from "$lib/server/phone-context/store"
 
 vi.mock("$lib/server/status/store", () => ({
 	readClaraStatus: () => ({ text: "testing", updatedAt: 111 }),
@@ -233,6 +234,8 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 	})
 
 	it("syncs durable notifications per device until that device acknowledges", async () => {
+		const phoneAKey = "notification-phone-a"
+		const phoneBKey = "notification-phone-b"
 		const id = enqueueMobileNotification(
 			{
 				dedupeKey: "chat:sync-test",
@@ -244,18 +247,18 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 			},
 			userDb,
 		)
-		const phoneA = (await computeUserSync({}, 500, stores, "phone-a")) as unknown as SyncResponse
-		const phoneB = (await computeUserSync({}, 500, stores, "phone-b")) as unknown as SyncResponse
+		const phoneA = (await computeUserSync({}, 500, stores, phoneAKey)) as unknown as SyncResponse
+		const phoneB = (await computeUserSync({}, 500, stores, phoneBKey)) as unknown as SyncResponse
 		expect(stateDeltaOf(phoneA, "notifications").snapshot).toMatchObject([{ id, body: "A finished reply" }])
 		expect(stateDeltaOf(phoneB, "notifications").snapshot).toHaveLength(1)
 
-		acknowledgeMobileNotifications("phone-a", [id], Date.now(), userDb)
-		const afterAck = (await computeUserSync(resCursors(phoneA), 500, stores, "phone-a")) as unknown as SyncResponse
+		acknowledgeMobileNotifications(phoneAKey, [id], Date.now(), userDb)
+		const afterAck = (await computeUserSync(resCursors(phoneA), 500, stores, phoneAKey)) as unknown as SyncResponse
 		const otherPhone = (await computeUserSync(
 			resCursors(phoneB),
 			500,
 			stores,
-			"phone-b",
+			phoneBKey,
 		)) as unknown as SyncResponse
 		expect(stateDeltaOf(afterAck, "notifications").snapshot).toEqual([])
 		expect(stateDeltaOf(otherPhone, "notifications").snapshot).toBeUndefined()
@@ -330,6 +333,57 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		)
 		const after = (await computeUserSync(resCursors(phoneA), 500, stores, deviceA)) as unknown as SyncResponse
 		expect(stateDeltaOf(after, "deviceCommands").snapshot).toEqual([])
+	})
+
+	it("syncs context authority and named places only to their authenticated phone", async () => {
+		const deviceA = "phone-context-sync-a"
+		const deviceB = "phone-context-sync-b"
+		configurePhoneContext(
+			{
+				locationMode: "background",
+				precision: "approximate",
+				activityEnabled: true,
+				deviceStateEnabled: true,
+				bluetoothEnabled: false,
+				approvedBluetoothDevices: [],
+				retentionDays: 14,
+				sampleIntervalMinutes: 60,
+			},
+			deviceA,
+			10_000,
+			userDb.db,
+		)
+		upsertPhonePlace(
+			{
+				id: "55555555-5555-4555-8555-555555555555",
+				name: "Workshop",
+				latitude: 40.1,
+				longitude: 22.2,
+				radiusMeters: 200,
+				enabled: true,
+			},
+			deviceA,
+			10_001,
+			userDb.db,
+		)
+
+		const phoneA = (await computeUserSync({}, 500, stores, deviceA)) as unknown as SyncResponse
+		const phoneB = (await computeUserSync({}, 500, stores, deviceB)) as unknown as SyncResponse
+		expect(stateDeltaOf(phoneA, "contextPreferences").snapshot).toEqual([
+			expect.objectContaining({
+				id: "preferences",
+				locationMode: "background",
+				precision: "approximate",
+				retentionDays: 14,
+			}),
+		])
+		expect(stateDeltaOf(phoneA, "contextPlaces").snapshot).toEqual([
+			expect.objectContaining({ id: "55555555-5555-4555-8555-555555555555", name: "Workshop" }),
+		])
+		expect(stateDeltaOf(phoneB, "contextPreferences").snapshot).toEqual([
+			expect.objectContaining({ id: "preferences", locationMode: "off" }),
+		])
+		expect(stateDeltaOf(phoneB, "contextPlaces").snapshot).toEqual([])
 	})
 
 	it("reports in-place message revisions once through the update cursor", async () => {

@@ -158,7 +158,9 @@ whole range is covered>, del: <max reported tombstone seq>}`. When the
   (harmless).
 
 **State class** — small mutable tables: `sessions`, `todos`, `events`,
-`identity`, `settings`, `status`, `notifications`, `assets`.
+`identity`, `settings`, `status`, `notifications`, `phoneCommands`,
+`deviceCommands`, `deviceCalendars`, `calendarLinks`, `contextPreferences`,
+`contextPlaces`, `assets`.
 
 - Version = `sha256` over canonical JSON of the rows sorted by their `id`
   field (strings).
@@ -227,6 +229,9 @@ Row shapes (v1):
   acknowledgement removes the row only from that device's snapshot; another
   paired phone retains its own copy until it acknowledges it. Rows expire after
   seven days so an abandoned device cannot grow Core state without bound.
+- `contextPreferences` and `contextPlaces`: device-specific context authority
+  and named-place configuration. Location observations are retained Core
+  history and queried through tools rather than mirrored back to the phone.
 
 ## 7. Writes (idempotent op dispatch)
 
@@ -294,6 +299,21 @@ idempotently replayed. `file.put.cancel` removes only incomplete staging.
   approval before resolving the current platform action handle. It reports the
   terminal `executed`, `denied`, `expired`, or `failed` state with the
   device-scoped `phone.notification.command.result` write op.
+- Consented location and device context uses authenticated, device-scoped
+  writes. `phone.context.configure` records the phone's location mode
+  (`off`, `on_demand`, or `background`), approximate or precise authority,
+  activity/device-state switches, an explicit allowlist of hashed Bluetooth
+  identities, sampling interval, and retention. Core rejects observations
+  outside this stored authority. `phone.context.observe` carries a bounded
+  batch of stable UUID observations with schema version, observed time,
+  provenance, sensitivity, and a typed `location`, `geofence`, `activity`, or
+  `device_state` payload. Reusing an UUID with different content is rejected.
+- `phone.context.place.upsert` and `phone.context.place.remove` manage named
+  places for the authenticated phone. `phone.context.purge` deletes an
+  explicitly selected category or all retained context; turning collection
+  off does not silently delete history. Device revocation deletes its context,
+  named places, and preferences. Current preferences and named places return
+  as the device-scoped `contextPreferences` and `contextPlaces` state entities.
 - The box maps ops into the core's existing endpoints (bridge); ops the box
   doesn't implement return `ok:false, error:"unsupported-op"` (non-retryable).
 - Auth: writes are scoped to the authenticated device's user.

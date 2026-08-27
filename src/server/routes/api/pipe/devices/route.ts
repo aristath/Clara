@@ -4,6 +4,7 @@ import { runWithUserContext } from "$lib/server/core/users"
 import { purgePhoneNotificationsForDevice } from "$lib/server/phone-notifications/store"
 import { purgePhoneCalendarData } from "$lib/server/phone-calendar/sync"
 import { purgePhoneContactsForDevice } from "$lib/server/phone-contacts/store"
+import { purgePhoneContextForDevice } from "$lib/server/phone-context/store"
 
 interface DeviceView {
 	id: number
@@ -43,6 +44,7 @@ export const POST: RequestHandler = () => {
 			purgePhoneNotificationsForDevice(device.pubkey)
 			purgePhoneCalendarData({ scope: "all" }, device.pubkey)
 			purgePhoneContactsForDevice(device.pubkey)
+			purgePhoneContextForDevice(device.pubkey)
 		})
 	}
 	return json({ revoked: count })
