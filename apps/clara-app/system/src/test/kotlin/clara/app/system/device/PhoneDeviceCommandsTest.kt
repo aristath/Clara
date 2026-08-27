@@ -6,6 +6,26 @@ import kotlin.test.assertTrue
 
 class PhoneDeviceCommandsTest {
 	@Test
+	fun `current location obeys Android foreground and notification boundaries`() {
+		assertEquals(
+			PhoneLocationCommandRoute.FOREGROUND,
+			phoneLocationCommandRoute(backgroundLocationGranted = false, appVisible = true, canNotify = true),
+		)
+		assertEquals(
+			PhoneLocationCommandRoute.BACKGROUND,
+			phoneLocationCommandRoute(backgroundLocationGranted = true, appVisible = false, canNotify = true),
+		)
+		assertEquals(
+			PhoneLocationCommandRoute.NOTIFY,
+			phoneLocationCommandRoute(backgroundLocationGranted = false, appVisible = false, canNotify = true),
+		)
+		assertEquals(
+			PhoneLocationCommandRoute.WAIT_FOR_APP,
+			phoneLocationCommandRoute(backgroundLocationGranted = false, appVisible = false, canNotify = false),
+		)
+	}
+
+	@Test
 	fun `parses and orders the complete supported command payloads`() {
 		val commands =
 			parsePhoneDeviceCommands(

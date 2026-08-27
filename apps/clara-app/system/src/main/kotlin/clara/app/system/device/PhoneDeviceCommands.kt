@@ -28,6 +28,7 @@ import clara.app.system.context.PhoneLocationCollector
 import clara.app.system.context.PhoneLocationMode
 import clara.app.system.context.PhoneLocationPrecision
 import clara.app.system.notifications.NotificationActionReceiver
+import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.stableLocalNotificationId
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
@@ -90,6 +91,25 @@ data class PhoneDeviceCommandResult(
 	val observationId: String? = null,
 )
 
+internal enum class PhoneLocationCommandRoute {
+	FOREGROUND,
+	BACKGROUND,
+	NOTIFY,
+	WAIT_FOR_APP,
+}
+
+internal fun phoneLocationCommandRoute(
+	backgroundLocationGranted: Boolean,
+	appVisible: Boolean,
+	canNotify: Boolean,
+): PhoneLocationCommandRoute =
+	when {
+		appVisible -> PhoneLocationCommandRoute.FOREGROUND
+		backgroundLocationGranted -> PhoneLocationCommandRoute.BACKGROUND
+		canNotify -> PhoneLocationCommandRoute.NOTIFY
+		else -> PhoneLocationCommandRoute.WAIT_FOR_APP
+	}
+
 object PhoneDeviceCommands {
 	const val ACTION_DENY = "clara.app.action.DENY_PHONE_DEVICE_COMMAND"
 	const val ACTION_APPROVE = "clara.app.action.APPROVE_PHONE_DEVICE_COMMAND"
@@ -108,6 +128,8 @@ object PhoneDeviceCommands {
 		val deliveries = db.phoneDeviceCommandDeliveries().toMutableMap()
 		val manager = context.getSystemService(NotificationManager::class.java)
 		val activeTags = manager.activeNotifications.mapNotNull { it.tag }.toSet()
+		val canNotify = canPost(context)
+		val locationState by lazy { PhoneContextAccess(context).state() }
 		var changed = 0
 
 		for ((id, delivery) in deliveries.toMap()) {
@@ -133,6 +155,28 @@ object PhoneDeviceCommands {
 					deliveries.remove(id)
 					changed += 1
 				}
+				delivery.status == "awaiting" && byId[id]?.kind == "location_current" -> {
+					val route =
+						phoneLocationCommandRoute(
+							backgroundLocationGranted = locationState.permissions.backgroundLocation,
+							appVisible = ClaraNotifications.visibility.appVisible,
+							canNotify = canNotify,
+						)
+					val shouldRequeue =
+						when (route) {
+							PhoneLocationCommandRoute.FOREGROUND,
+							PhoneLocationCommandRoute.BACKGROUND,
+							-> true
+							PhoneLocationCommandRoute.NOTIFY -> delivery.notificationId == 0 || TAG_PREFIX + id !in activeTags
+							PhoneLocationCommandRoute.WAIT_FOR_APP -> delivery.notificationId != 0
+						}
+					if (shouldRequeue) {
+						if (delivery.notificationId != 0) cancel(context, id, delivery.notificationId)
+						db.removePhoneDeviceCommandDelivery(id)
+						deliveries.remove(id)
+						changed += 1
+					}
+				}
 			}
 		}
 
@@ -144,8 +188,25 @@ object PhoneDeviceCommands {
 				continue
 			}
 			if (command.kind == "location_current") {
-				db.markPhoneDeviceCommandAwaiting(command.id, 0, now)
-				PhoneLocationCommandWorker.enqueue(context, command.id)
+				when (
+					phoneLocationCommandRoute(
+						backgroundLocationGranted = locationState.permissions.backgroundLocation,
+						appVisible = ClaraNotifications.visibility.appVisible,
+						canNotify = canNotify,
+					)
+				) {
+					PhoneLocationCommandRoute.FOREGROUND -> db.markPhoneDeviceCommandAwaiting(command.id, 0, now)
+					PhoneLocationCommandRoute.BACKGROUND -> {
+						db.markPhoneDeviceCommandAwaiting(command.id, 0, now)
+						PhoneLocationCommandWorker.enqueue(context, command.id)
+					}
+					PhoneLocationCommandRoute.NOTIFY -> {
+						val notificationId = stableLocalNotificationId("device-command:${command.id}")
+						postLocationRequest(context, command, notificationId)
+						db.markPhoneDeviceCommandAwaiting(command.id, notificationId, now)
+					}
+					PhoneLocationCommandRoute.WAIT_FOR_APP -> db.markPhoneDeviceCommandAwaiting(command.id, 0, now)
+				}
 				changed += 1
 				continue
 			}
@@ -165,6 +226,28 @@ object PhoneDeviceCommands {
 			changed += 1
 		}
 		return changed
+	}
+
+	/**
+	 * Consume on-demand location commands only while Clara is visibly in the
+	 * foreground, satisfying Android's while-in-use location boundary.
+	 */
+	suspend fun fulfillForegroundLocationRequests(context: Context): Int {
+		if (!ClaraNotifications.visibility.appVisible) return 0
+		val appContext = context.applicationContext
+		var fulfilled = 0
+		MirrorDb(appContext).use { db ->
+			val commands = parsePhoneDeviceCommands(db.rows("deviceCommands").values).associateBy(PhoneDeviceCommand::id)
+			for ((id, delivery) in db.phoneDeviceCommandDeliveries()) {
+				val command = commands[id] ?: continue
+				if (delivery.status != "awaiting" || command.kind != "location_current") continue
+				if (!db.claimPhoneDeviceCommand(id)) continue
+				if (delivery.notificationId != 0) cancel(appContext, id, delivery.notificationId)
+				executeLocationCommand(appContext, db, command)
+				fulfilled += 1
+			}
+		}
+		return fulfilled
 	}
 
 	fun deny(
@@ -277,8 +360,8 @@ object PhoneDeviceCommands {
 
 	private fun createChannel(context: Context) {
 		context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-			NotificationChannel(CHANNEL, "Confirm phone actions", NotificationManager.IMPORTANCE_HIGH).apply {
-				description = "Message, call, and contact handoffs Clara has asked the phone to prepare"
+			NotificationChannel(CHANNEL, "Phone actions", NotificationManager.IMPORTANCE_HIGH).apply {
+				description = "Phone actions Clara needs you to review or continue"
 			},
 		)
 	}
@@ -346,6 +429,52 @@ object PhoneDeviceCommands {
 		NotificationManagerCompat.from(context).notify(TAG_PREFIX + command.id, notificationId, notification)
 	}
 
+	@SuppressLint("MissingPermission")
+	private fun postLocationRequest(
+		context: Context,
+		command: PhoneDeviceCommand,
+		notificationId: Int,
+	) {
+		val publicVersion =
+			NotificationCompat
+				.Builder(context, CHANNEL)
+				.setSmallIcon(R.drawable.ic_stat_clara)
+				.setContentTitle("Clara needs attention")
+				.setContentText("Open Clara to continue a location request")
+				.build()
+		val notification =
+			NotificationCompat
+				.Builder(context, CHANNEL)
+				.setSmallIcon(R.drawable.ic_stat_clara)
+				.setContentTitle("Share current location")
+				.setContentText("Open Clara for the bounded ${command.locationPrecision?.wireName ?: "approved"} reading you requested.")
+				.setContentIntent(locationLaunchIntent(context, command.id))
+				.setOnlyAlertOnce(true)
+				.setAutoCancel(false)
+				.setOngoing(true)
+				.setCategory(NotificationCompat.CATEGORY_STATUS)
+				.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+				.setPublicVersion(publicVersion)
+				.addAction(denyAction(context, command.id))
+				.build()
+		NotificationManagerCompat.from(context).notify(TAG_PREFIX + command.id, notificationId, notification)
+	}
+
+	private fun locationLaunchIntent(
+		context: Context,
+		commandId: String,
+	): PendingIntent {
+		val intent = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName)).apply {
+			flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+		}
+		return PendingIntent.getActivity(
+			context,
+			stableLocalNotificationId("device-command-location:$commandId"),
+			intent,
+			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+		)
+	}
+
 	private fun denyAction(
 		context: Context,
 		commandId: String,
@@ -393,6 +522,62 @@ object PhoneDeviceCommands {
 	) {
 		NotificationManagerCompat.from(context).cancel(TAG_PREFIX + commandId, notificationId)
 	}
+
+	internal suspend fun executeLocationCommand(
+		context: Context,
+		db: MirrorDb,
+		command: PhoneDeviceCommand,
+	) {
+		val commandId = command.id
+		if (command.kind != "location_current" || command.confirmationPolicy != "preauthorized") {
+			report(context, db, commandId, PhoneDeviceCommandResult("failed", "The location request was invalid."))
+			return
+		}
+		if (command.expiresAt <= System.currentTimeMillis()) {
+			report(context, db, commandId, PhoneDeviceCommandResult("expired"))
+			return
+		}
+		val access = PhoneContextAccess(context)
+		val authority = access.state().effective
+		val requested = checkNotNull(command.locationPrecision)
+		val blockedMessage =
+			when {
+				authority.locationMode == PhoneLocationMode.OFF -> "Location access is off on this phone."
+				requested == PhoneLocationPrecision.PRECISE && authority.precision != PhoneLocationPrecision.PRECISE ->
+					"Precise location is not allowed on this phone."
+				else -> null
+			}
+		if (blockedMessage != null) {
+			report(context, db, commandId, PhoneDeviceCommandResult("failed", blockedMessage))
+			return
+		}
+		val existing = db.phoneContextObservation(commandId)
+		if (existing != null) {
+			report(context, db, commandId, PhoneDeviceCommandResult("executed", "Current location shared with Clara.", existing.id))
+			return
+		}
+		val observation =
+			PhoneLocationCollector(context, access).collectCurrent(
+				"current_request",
+				requested,
+				observationId = commandId,
+			)
+		if (observation == null) {
+			report(
+				context,
+				db,
+				commandId,
+				PhoneDeviceCommandResult("failed", access.state().error ?: "Android could not determine the current location."),
+			)
+		} else {
+			report(
+				context,
+				db,
+				commandId,
+				PhoneDeviceCommandResult("executed", "Current location shared with Clara.", observation.id),
+			)
+		}
+	}
 }
 
 class DeviceCommandActivity : Activity() {
@@ -421,59 +606,8 @@ class PhoneLocationCommandWorker(
 				db.removePhoneDeviceCommandDelivery(commandId)
 				return Result.success()
 			}
-			if (command.kind != "location_current" || command.confirmationPolicy != "preauthorized") {
-				PhoneDeviceCommands.report(applicationContext, db, commandId, PhoneDeviceCommandResult("failed", "The location request was invalid."))
-				return Result.success()
-			}
-			if (command.expiresAt <= System.currentTimeMillis()) {
-				PhoneDeviceCommands.report(applicationContext, db, commandId, PhoneDeviceCommandResult("expired"))
-				return Result.success()
-			}
-			val access = PhoneContextAccess(applicationContext)
-			val authority = access.state().effective
-			val requested = checkNotNull(command.locationPrecision)
-			val blockedMessage =
-				when {
-					authority.locationMode == PhoneLocationMode.OFF -> "Location access is off on this phone."
-					requested == PhoneLocationPrecision.PRECISE && authority.precision != PhoneLocationPrecision.PRECISE ->
-						"Precise location is not allowed on this phone."
-					else -> null
-				}
-			if (blockedMessage != null) {
-				PhoneDeviceCommands.report(applicationContext, db, commandId, PhoneDeviceCommandResult("failed", blockedMessage))
-				return Result.success()
-			}
-			val existing = db.phoneContextObservation(commandId)
-			if (existing != null) {
-				PhoneDeviceCommands.report(
-					applicationContext,
-					db,
-					commandId,
-					PhoneDeviceCommandResult("executed", "Current location shared with Clara.", existing.id),
-				)
-				return Result.success()
-			}
-			val observation =
-				PhoneLocationCollector(applicationContext, access).collectCurrent(
-					"current_request",
-					requested,
-					observationId = commandId,
-				)
-			if (observation == null) {
-				PhoneDeviceCommands.report(
-					applicationContext,
-					db,
-					commandId,
-					PhoneDeviceCommandResult("failed", access.state().error ?: "Android could not determine the current location."),
-				)
-			} else {
-				PhoneDeviceCommands.report(
-					applicationContext,
-					db,
-					commandId,
-					PhoneDeviceCommandResult("executed", "Current location shared with Clara.", observation.id),
-				)
-			}
+			if (!db.claimPhoneDeviceCommand(commandId)) return Result.success()
+			PhoneDeviceCommands.executeLocationCommand(applicationContext, db, command)
 		}
 		return Result.success()
 	}
