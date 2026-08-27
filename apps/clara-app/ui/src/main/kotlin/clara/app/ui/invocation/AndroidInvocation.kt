@@ -28,6 +28,8 @@ data class AndroidInvocation(
 	val createNewChat: Boolean = false,
 	val focusComposer: Boolean = false,
 	val createTodo: Boolean = false,
+	val todoTitle: String? = null,
+	val todoDescription: String? = null,
 	val rejectedStreamCount: Int = 0,
 )
 
@@ -129,6 +131,7 @@ internal fun normalizeInvocation(raw: RawAndroidInvocation): AndroidInvocation {
 				capturedAt = raw.capturedAt.coerceAtLeast(0),
 			)
 		}
+	val todoContent = if (raw.kind == AndroidInvocationKind.QUICK_TODO) sharedTodoContent(subject, cleanText) else null
 	return AndroidInvocation(
 		kind = raw.kind,
 		destination = navigation.destination,
@@ -138,8 +141,17 @@ internal fun normalizeInvocation(raw: RawAndroidInvocation): AndroidInvocation {
 		createNewChat = navigation.createNewChat,
 		focusComposer = navigation.focusComposer,
 		createTodo = navigation.createTodo,
+		todoTitle = todoContent?.first,
+		todoDescription = todoContent?.second,
 		rejectedStreamCount = rejected,
 	)
+}
+
+private fun sharedTodoContent(subject: String?, text: String): Pair<String, String>? {
+	if (!subject.isNullOrBlank()) return subject.take(MAX_TODO_TITLE_CHARS) to text
+	val lines = text.lines().map(String::trim).filter(String::isNotEmpty)
+	val title = lines.firstOrNull()?.take(MAX_TODO_TITLE_CHARS) ?: return null
+	return title to lines.drop(1).joinToString("\n").take(MAX_EXTERNAL_TEXT_CHARS)
 }
 
 private data class InvocationNavigation(
@@ -196,5 +208,6 @@ private const val MAX_SHARED_STREAMS = 16
 private const val MAX_TEXT_ITEMS_TO_INSPECT = 64
 private const val MAX_STREAMS_TO_INSPECT = 64
 private const val MAX_MIME_TYPE_CHARS = 256
+private const val MAX_TODO_TITLE_CHARS = 240
 private val SAFE_PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+$")
 private val MIME_TYPE = Regex("^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*(?:;[a-z0-9=._ -]+)?$")

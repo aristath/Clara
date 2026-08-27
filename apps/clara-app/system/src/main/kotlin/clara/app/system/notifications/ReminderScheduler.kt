@@ -167,12 +167,14 @@ internal fun planReminders(
 private fun todoReminder(raw: String, now: Long, zone: ZoneId): ReminderSpec? {
 	val row = parseRow(raw) ?: return null
 	if (row.boolean("done") == true) return null
+	if (row.long("archived_at") != null || row.long("archivedAt") != null || row.boolean("archived") == true) return null
 	val metadata = row.objectField("metadata") ?: return null
 	val lead = metadata.int("reminderMinutesBefore") ?: return null
 	if (lead < 0) return null
 	val due = row.objectField("due_at", "dueAt") ?: return null
 	val date = due.localDateTime() ?: return null
-	val trigger = date.atZone(zone).minusMinutes(lead.toLong()).toInstant().toEpochMilli()
+	val dueZone = due.string("timeZone")?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: zone
+	val trigger = date.atZone(dueZone).minusMinutes(lead.toLong()).toInstant().toEpochMilli()
 	if (trigger <= now) return null
 	val id = row.long("id") ?: return null
 	val title = row.string("title")?.trim().orEmpty().ifBlank { "Todo reminder" }
@@ -259,6 +261,7 @@ internal fun todoCanComplete(todoRows: Collection<String>, todoId: Long): Boolea
 	val rows = todoRows.mapNotNull(::parseRow)
 	val target = rows.firstOrNull { it.long("id") == todoId } ?: return false
 	if (target.boolean("done") == true) return false
+	if (target.long("archived_at") != null || target.long("archivedAt") != null || target.boolean("archived") == true) return false
 	val doneById = rows.mapNotNull { row -> row.long("id")?.let { it to (row.boolean("done") == true) } }.toMap()
 	return target.arrayField("dependency_ids", "dependencyIds").all { dependencyId -> doneById[dependencyId] == true }
 }

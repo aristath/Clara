@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+	<string name="add_to_clara_todos">Add to Clara Todos</string>
 	<string name="ask_clara">Ask Clara</string>
 	<string name="actions_widget_name">Clara actions</string>
 	<string name="actions_widget_description">Start a chat, prompt, todo, agenda, or status view.</string>

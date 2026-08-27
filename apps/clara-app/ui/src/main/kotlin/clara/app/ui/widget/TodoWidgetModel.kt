@@ -3,6 +3,7 @@ package clara.app.ui.widget
 import clara.app.ui.model.bool
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.int
+import clara.app.ui.model.long
 import clara.app.ui.model.objectValue
 import clara.app.ui.model.string
 import kotlinx.serialization.json.JsonObject
@@ -27,6 +28,7 @@ internal fun todoWidgetItems(
 	val doneById = rows.mapNotNull { row -> row.int("id")?.let { it to (row.bool("done") == true) } }.toMap()
 	return rows.mapNotNull { row ->
 		if (row.bool("done") == true) return@mapNotNull null
+		if (row.long("archived_at", "archivedAt") != null || row.bool("archived") == true) return@mapNotNull null
 		val id = row.int("id") ?: return@mapNotNull null
 		val dueParts = row.objectValue("due_at", "dueAt")
 		val due =

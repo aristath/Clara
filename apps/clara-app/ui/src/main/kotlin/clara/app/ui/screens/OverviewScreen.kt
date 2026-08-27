@@ -94,7 +94,10 @@ fun buildOverviewSnapshot(
 	activity: List<ActivityRow> = emptyList(),
 	now: LocalDateTime = LocalDateTime.now(),
 ): OverviewSnapshot {
-	val open = todos.filterNot { it.bool("done") == true }
+	val open =
+		todos.filterNot {
+			it.bool("done") == true || it.long("archived_at", "archivedAt") != null || it.bool("archived") == true
+		}
 	val dueWork =
 		open.mapNotNull { row ->
 			val dueValue = row.objectValue("due_at", "dueAt") ?: return@mapNotNull null

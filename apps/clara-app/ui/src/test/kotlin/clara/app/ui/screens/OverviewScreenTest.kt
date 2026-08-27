@@ -25,6 +25,7 @@ class OverviewScreenTest {
 					listOf(
 						buildJsonObject { put("id", 1); put("title", "Ship app"); put("done", 0); putJsonObject("due_at") { put("year", 2026); put("month", 8); put("day", 24); put("hour", 9) } },
 						buildJsonObject { put("id", 2); put("done", 1) },
+						buildJsonObject { put("id", 4); put("title", "Archived"); put("done", 0); put("archived_at", 1); putJsonObject("due_at") { put("year", 2026); put("month", 8); put("day", 24) } },
 					),
 				events =
 					listOf(
