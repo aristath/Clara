@@ -9,8 +9,10 @@ import { cleanWorkspaceRelativePath, publishWorkspaceStagedFile } from "$lib/ser
 import { getAsset, savePipeUploadedAsset } from "$lib/server/chat/assets"
 import {
 	AudioTranscriptionError,
+	audioTranscriptionLimits,
 	transcribePipeUploadAudio,
 	type AudioTranscript,
+	type AudioTranscriptionProfile,
 } from "$lib/server/audio/transcription"
 
 const MAX_WORKSPACE_BYTES = 512 * 1024 * 1024
@@ -36,6 +38,7 @@ export interface UploadInit {
 	fileSha256: string
 	overwrite: boolean
 	transcribeAudio?: boolean
+	transcriptionProfile?: AudioTranscriptionProfile
 }
 
 interface UploadRecord extends UploadInit {
@@ -198,8 +201,20 @@ function validateInit(input: UploadInit): UploadInit {
 	if (transcribeAudio && (input.source !== "workspace" || !mimeType.startsWith("audio/"))) {
 		throw new UploadError("invalid_transcription_source")
 	}
-	if (transcribeAudio && input.sizeBytes > 64 * 1024 * 1024) throw new UploadError("audio_size_invalid")
-	return { ...input, filename, mimeType, fileSha256, transcribeAudio, ...(path ? { path } : {}) }
+	if (input.transcriptionProfile !== undefined && !transcribeAudio)
+		throw new UploadError("invalid_transcription_profile")
+	const transcriptionProfile = normalizeTranscriptionProfile(input.transcriptionProfile)
+	const maxAudioBytes = audioTranscriptionLimits(transcriptionProfile).maxAudioBytes
+	if (transcribeAudio && input.sizeBytes > maxAudioBytes) throw new UploadError("audio_size_invalid")
+	return {
+		...input,
+		filename,
+		mimeType,
+		fileSha256,
+		transcribeAudio,
+		...(transcribeAudio ? { transcriptionProfile } : {}),
+		...(path ? { path } : {}),
+	}
 }
 
 export interface UploadServices {
@@ -207,13 +222,14 @@ export interface UploadServices {
 		stagedPath: string,
 		mimeType: string,
 		sha256: string,
+		profile: AudioTranscriptionProfile,
 		signal?: AbortSignal,
 	): Promise<AudioTranscript>
 }
 
 const DEFAULT_UPLOAD_SERVICES: UploadServices = {
-	transcribeAudio: (stagedPath, mimeType, sha256, signal) =>
-		transcribePipeUploadAudio(stagedPath, mimeType, sha256, { signal }),
+	transcribeAudio: (stagedPath, mimeType, sha256, profile, signal) =>
+		transcribePipeUploadAudio(stagedPath, mimeType, sha256, { profile, signal }),
 }
 
 async function publishUpload(
@@ -226,7 +242,13 @@ async function publishUpload(
 		let transcript: AudioTranscript | null = null
 		if (record.transcribeAudio) {
 			try {
-				transcript = await services.transcribeAudio(stagedPath, record.mimeType, record.fileSha256, signal)
+				transcript = await services.transcribeAudio(
+					stagedPath,
+					record.mimeType,
+					record.fileSha256,
+					normalizeTranscriptionProfile(record.transcriptionProfile),
+					signal,
+				)
 			} catch (error) {
 				if (error instanceof AudioTranscriptionError) throw new UploadError(error.reason, record.sizeBytes)
 				throw new UploadError("transcription_failed", record.sizeBytes)
@@ -300,8 +322,18 @@ function sameUpload(a: UploadInit, b: UploadInit): boolean {
 	return (
 		["source", "path", "filename", "mimeType", "sizeBytes", "fileSha256", "overwrite"].every(
 			(key) => a[key as keyof UploadInit] === b[key as keyof UploadInit],
-		) && (a.transcribeAudio === true) === (b.transcribeAudio === true)
+		) &&
+		(a.transcribeAudio === true) === (b.transcribeAudio === true) &&
+		(!a.transcribeAudio ||
+			normalizeTranscriptionProfile(a.transcriptionProfile) ===
+				normalizeTranscriptionProfile(b.transcriptionProfile))
 	)
+}
+
+function normalizeTranscriptionProfile(value: unknown): AudioTranscriptionProfile {
+	if (value === undefined || value === "voice_note") return "voice_note"
+	if (value === "meeting") return "meeting"
+	throw new UploadError("invalid_transcription_profile")
 }
 
 async function withUploadLock<T>(userId: string, uploadId: string, work: () => Promise<T>): Promise<T> {

@@ -2,16 +2,33 @@ import { availableParallelism } from "node:os"
 import { createHash } from "node:crypto"
 import { spawn } from "node:child_process"
 import { createReadStream } from "node:fs"
-import { access, chmod, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
+import {
+	access,
+	chmod,
+	mkdir,
+	mkdtemp,
+	readFile,
+	readdir,
+	realpath,
+	rename,
+	rm,
+	stat,
+	writeFile,
+} from "node:fs/promises"
 import { constants } from "node:fs"
 import { isAbsolute, join, relative } from "node:path"
 import { tmpdir } from "node:os"
 import { edgeDir } from "../edge/identity"
 import { inspectWorkspaceFile } from "../files/workspace"
 
-const MAX_AUDIO_BYTES = 64 * 1024 * 1024
-const MAX_DURATION_SECONDS = 30 * 60
-const MAX_TRANSCRIPT_CHARS = 250_000
+const VOICE_NOTE_MAX_AUDIO_BYTES = 64 * 1024 * 1024
+const VOICE_NOTE_MAX_DURATION_SECONDS = 30 * 60
+const MEETING_MAX_AUDIO_BYTES = 256 * 1024 * 1024
+const MEETING_MAX_DURATION_SECONDS = 6 * 60 * 60
+const VOICE_NOTE_MAX_TRANSCRIPT_CHARS = 250_000
+const MEETING_MAX_TRANSCRIPT_CHARS = 1_000_000
+const MEETING_CHUNK_SECONDS = 15 * 60
+const PARTIAL_TRANSCRIPT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_CAPTURE_BYTES = 512 * 1024
 const MAX_QUEUE_DEPTH = 4
 const SHA256 = /^[0-9a-f]{64}$/i
@@ -23,7 +40,16 @@ export interface AudioTranscript {
 	durationMs: number
 	transcriptionModel: string
 	transcriptionStatus: "complete" | "no_speech"
+	segments?: AudioTranscriptSegment[]
 }
+
+export interface AudioTranscriptSegment {
+	startMs: number
+	endMs: number
+	text: string
+}
+
+export type AudioTranscriptionProfile = "voice_note" | "meeting"
 
 export interface AudioTranscriptionConfig {
 	ffmpegPath: string
@@ -85,6 +111,7 @@ export async function transcribeWorkspaceAudio(
 		config?: AudioTranscriptionConfig
 		runtime?: AudioTranscriptionRuntime
 		signal?: AbortSignal
+		profile?: AudioTranscriptionProfile
 	} = {},
 ): Promise<AudioTranscript> {
 	const input = await inspectWorkspaceFile(path).catch(() => {
@@ -102,6 +129,7 @@ export async function transcribePipeUploadAudio(
 		config?: AudioTranscriptionConfig
 		runtime?: AudioTranscriptionRuntime
 		signal?: AbortSignal
+		profile?: AudioTranscriptionProfile
 	} = {},
 ): Promise<AudioTranscript> {
 	const uploadsRoot = await realpath(join(edgeDir(), "uploads")).catch(() => {
@@ -124,10 +152,13 @@ async function transcribeAudioInput(
 		config?: AudioTranscriptionConfig
 		runtime?: AudioTranscriptionRuntime
 		signal?: AbortSignal
+		profile?: AudioTranscriptionProfile
 	},
 ): Promise<AudioTranscript> {
+	const profile = options.profile ?? "voice_note"
+	const limits = audioTranscriptionLimits(profile)
 	if (!SHA256.test(audioSha256)) throw new AudioTranscriptionError("invalid_audio_hash")
-	if (input.sizeBytes <= 0 || input.sizeBytes > MAX_AUDIO_BYTES)
+	if (input.sizeBytes <= 0 || input.sizeBytes > limits.maxAudioBytes)
 		throw new AudioTranscriptionError("audio_size_invalid")
 	if (!input.mimeType.startsWith("audio/")) throw new AudioTranscriptionError("unsupported_audio")
 	throwIfAborted(options.signal)
@@ -143,6 +174,7 @@ async function transcribeAudioInput(
 		return await transcribeExclusive(
 			input,
 			audioSha256.toLowerCase(),
+			profile,
 			options.config ?? transcriptionConfig(),
 			options.runtime ?? defaultRuntime,
 			options.signal,
@@ -156,6 +188,7 @@ async function transcribeAudioInput(
 async function transcribeExclusive(
 	input: AudioInput,
 	audioSha256: string,
+	profile: AudioTranscriptionProfile,
 	config: AudioTranscriptionConfig,
 	runtime: AudioTranscriptionRuntime,
 	signal?: AbortSignal,
@@ -163,19 +196,32 @@ async function transcribeExclusive(
 	throwIfAborted(signal)
 	await verifyRuntime(config)
 	const modelSha256 = await verifyModel(config)
-	const cachePath = await transcriptCachePath(audioSha256, modelSha256)
-	const cached = await loadCachedTranscript(cachePath, audioSha256, modelSha256, config.modelName)
-	if (cached) return cached
+	const cachePath = await transcriptCachePath(audioSha256, modelSha256, profile)
+	const cached = await loadCachedTranscript(cachePath, audioSha256, modelSha256, config.modelName, profile)
+	if (cached) {
+		if (profile === "meeting") await rm(`${cachePath}.parts`, { recursive: true, force: true })
+		return cached
+	}
 
 	const work = await mkdtemp(join(tmpdir(), "clara-audio-"))
 	try {
-		const probe = await probeAudio(input.absolutePath, config, runtime, signal)
-		const wavPath = join(work, "audio.wav")
-		await convertAudio(input.absolutePath, wavPath, config, runtime, signal)
-		const outputBase = join(work, "transcript")
-		await runWhisper(wavPath, outputBase, config, runtime, signal)
-		const transcript = await parseWhisperJson(`${outputBase}.json`, probe.durationMs, config.modelName)
-		await saveCachedTranscript(cachePath, audioSha256, modelSha256, transcript)
+		const probe = await probeAudio(input.absolutePath, config, runtime, profile, signal)
+		const transcript =
+			profile === "meeting"
+				? await transcribeMeeting(
+						input.absolutePath,
+						work,
+						`${cachePath}.parts`,
+						audioSha256,
+						modelSha256,
+						probe.durationMs,
+						config,
+						runtime,
+						signal,
+					)
+				: await transcribeVoiceNote(input.absolutePath, work, probe.durationMs, config, runtime, signal)
+		await saveCachedTranscript(cachePath, audioSha256, modelSha256, profile, transcript)
+		if (profile === "meeting") await rm(`${cachePath}.parts`, { recursive: true, force: true })
 		return transcript
 	} finally {
 		await rm(work, { recursive: true, force: true })
@@ -257,6 +303,7 @@ async function probeAudio(
 	path: string,
 	config: AudioTranscriptionConfig,
 	runtime: AudioTranscriptionRuntime,
+	profile: AudioTranscriptionProfile,
 	signal?: AbortSignal,
 ): Promise<{ durationMs: number }> {
 	const result = await runtime
@@ -293,8 +340,104 @@ async function probeAudio(
 	}
 	const duration = Number(parsed.format.duration)
 	if (!Number.isFinite(duration) || duration <= 0) throw new AudioTranscriptionError("audio_invalid")
-	if (duration > MAX_DURATION_SECONDS + 0.5) throw new AudioTranscriptionError("audio_too_long")
+	if (duration > audioTranscriptionLimits(profile).maxDurationSeconds + 0.5)
+		throw new AudioTranscriptionError("audio_too_long")
 	return { durationMs: Math.round(duration * 1000) }
+}
+
+async function transcribeVoiceNote(
+	input: string,
+	work: string,
+	durationMs: number,
+	config: AudioTranscriptionConfig,
+	runtime: AudioTranscriptionRuntime,
+	signal?: AbortSignal,
+): Promise<AudioTranscript> {
+	const wavPath = join(work, "audio.wav")
+	await convertAudio(input, wavPath, config, runtime, signal)
+	const outputBase = join(work, "transcript")
+	await runWhisper(wavPath, outputBase, config, runtime, signal)
+	return parseWhisperJson(
+		`${outputBase}.json`,
+		durationMs,
+		config.modelName,
+		0,
+		VOICE_NOTE_MAX_TRANSCRIPT_CHARS,
+		false,
+	)
+}
+
+async function transcribeMeeting(
+	input: string,
+	work: string,
+	partsDirectory: string,
+	audioSha256: string,
+	modelSha256: string,
+	durationMs: number,
+	config: AudioTranscriptionConfig,
+	runtime: AudioTranscriptionRuntime,
+	signal?: AbortSignal,
+): Promise<AudioTranscript> {
+	await prepareMeetingPartsDirectory(partsDirectory)
+	const durationSeconds = durationMs / 1000
+	const chunks = Math.ceil(durationSeconds / MEETING_CHUNK_SECONDS)
+	const transcripts: AudioTranscript[] = []
+	for (let index = 0; index < chunks; index += 1) {
+		throwIfAborted(signal)
+		const startSeconds = index * MEETING_CHUNK_SECONDS
+		const chunkSeconds = Math.min(MEETING_CHUNK_SECONDS, durationSeconds - startSeconds)
+		const wavPath = join(work, `meeting-${String(index).padStart(4, "0")}.wav`)
+		const outputBase = join(work, `meeting-${String(index).padStart(4, "0")}`)
+		const startMs = Math.round(startSeconds * 1000)
+		const chunkDurationMs = Math.round(chunkSeconds * 1000)
+		const partPath = join(partsDirectory, `${String(index).padStart(4, "0")}.json`)
+		const cached = await loadMeetingPart(
+			partPath,
+			audioSha256,
+			modelSha256,
+			config.modelName,
+			index,
+			startMs,
+			chunkDurationMs,
+		)
+		if (cached) {
+			transcripts.push(cached)
+			continue
+		}
+		try {
+			await convertAudio(input, wavPath, config, runtime, signal, startSeconds, chunkSeconds)
+			await runWhisper(wavPath, outputBase, config, runtime, signal)
+			const chunk = await parseWhisperJson(
+				`${outputBase}.json`,
+				chunkDurationMs,
+				config.modelName,
+				startMs,
+				MEETING_MAX_TRANSCRIPT_CHARS,
+				true,
+			)
+			await saveMeetingPart(partPath, audioSha256, modelSha256, index, startMs, chunk)
+			transcripts.push(chunk)
+		} finally {
+			await Promise.all([rm(wavPath, { force: true }), rm(`${outputBase}.json`, { force: true })])
+		}
+	}
+	const transcript = transcripts
+		.map((chunk) => chunk.transcript)
+		.filter(Boolean)
+		.join(" ")
+		.trim()
+	if (transcript.length > MEETING_MAX_TRANSCRIPT_CHARS) throw new AudioTranscriptionError("transcript_too_large")
+	const languages = transcripts
+		.map((chunk) => chunk.language)
+		.filter((language): language is string => language !== null)
+	return {
+		transcript,
+		language: mostFrequent(languages),
+		durationMs,
+		transcriptionModel: config.modelName,
+		transcriptionStatus: transcript ? "complete" : "no_speech",
+		segments: transcripts.flatMap((chunk) => chunk.segments ?? []),
+	}
 }
 
 async function convertAudio(
@@ -303,7 +446,13 @@ async function convertAudio(
 	config: AudioTranscriptionConfig,
 	runtime: AudioTranscriptionRuntime,
 	signal?: AbortSignal,
+	startSeconds?: number,
+	durationSeconds?: number,
 ): Promise<void> {
+	const slice =
+		startSeconds === undefined || durationSeconds === undefined
+			? []
+			: ["-ss", startSeconds.toFixed(3), "-t", durationSeconds.toFixed(3)]
 	await runtime
 		.run(
 			config.ffmpegPath,
@@ -311,6 +460,7 @@ async function convertAudio(
 				"-nostdin",
 				"-v",
 				"error",
+				...slice,
 				"-i",
 				input,
 				"-map",
@@ -365,7 +515,14 @@ async function runWhisper(
 		.catch(mapCommandFailure)
 }
 
-async function parseWhisperJson(path: string, durationMs: number, modelName: string): Promise<AudioTranscript> {
+async function parseWhisperJson(
+	path: string,
+	durationMs: number,
+	modelName: string,
+	baseOffsetMs: number,
+	maxTranscriptChars: number,
+	includeSegments: boolean,
+): Promise<AudioTranscript> {
 	const raw = await readFile(path, "utf8").catch(() => {
 		throw new AudioTranscriptionError("transcription_failed")
 	})
@@ -377,32 +534,67 @@ async function parseWhisperJson(path: string, durationMs: number, modelName: str
 	}
 	if (!isObject(parsed) || !Array.isArray(parsed.transcription))
 		throw new AudioTranscriptionError("transcription_failed")
-	const transcript = parsed.transcription
-		.map((segment) => (isObject(segment) && typeof segment.text === "string" ? segment.text.trim() : ""))
+	const sourceSegments = parsed.transcription.filter(isObject)
+	const transcript = sourceSegments
+		.map((segment) => (typeof segment.text === "string" ? segment.text.trim() : ""))
 		.filter(Boolean)
 		.join(" ")
 		.replace(/\s+/g, " ")
 		.trim()
-	if (transcript.length > MAX_TRANSCRIPT_CHARS) throw new AudioTranscriptionError("transcript_too_large")
+	if (transcript.length > maxTranscriptChars) throw new AudioTranscriptionError("transcript_too_large")
 	const result = isObject(parsed.result) ? parsed.result : null
 	const language =
 		typeof result?.language === "string" && /^[a-z]{2,3}$/i.test(result.language)
 			? result.language.toLowerCase()
 			: null
+	const segments =
+		includeSegments && transcript
+			? normalizedSegments(sourceSegments, transcript, baseOffsetMs, durationMs)
+			: undefined
 	return {
 		transcript,
 		language,
 		durationMs,
 		transcriptionModel: modelName,
 		transcriptionStatus: transcript ? "complete" : "no_speech",
+		...(segments ? { segments } : {}),
 	}
 }
 
-async function transcriptCachePath(audioSha256: string, modelSha256: string): Promise<string> {
+function normalizedSegments(
+	segments: Record<string, unknown>[],
+	fallbackText: string,
+	baseOffsetMs: number,
+	durationMs: number,
+): AudioTranscriptSegment[] {
+	const normalized = segments.flatMap((segment) => {
+		const text = typeof segment.text === "string" ? segment.text.trim().replace(/\s+/g, " ") : ""
+		if (!text) return []
+		const offsets = isObject(segment.offsets) ? segment.offsets : null
+		const from = typeof offsets?.from === "number" && Number.isFinite(offsets.from) ? offsets.from : null
+		const to = typeof offsets?.to === "number" && Number.isFinite(offsets.to) ? offsets.to : null
+		if (from === null || to === null || from < 0 || to <= from) return []
+		const startMs = baseOffsetMs + Math.min(Math.round(from), durationMs)
+		const endMs = baseOffsetMs + Math.min(Math.round(to), durationMs)
+		return endMs > startMs ? [{ startMs, endMs, text }] : []
+	})
+	const sourceTextCount = segments.filter(
+		(segment) => typeof segment.text === "string" && segment.text.trim().length > 0,
+	).length
+	if (normalized.length === sourceTextCount && normalized.length) return normalized
+	return [{ startMs: baseOffsetMs, endMs: baseOffsetMs + durationMs, text: fallbackText }]
+}
+
+async function transcriptCachePath(
+	audioSha256: string,
+	modelSha256: string,
+	profile: AudioTranscriptionProfile,
+): Promise<string> {
 	const directory = join(edgeDir(), "audio-transcripts")
 	await mkdir(directory, { recursive: true, mode: 0o700 })
 	await chmod(directory, 0o700)
-	return join(directory, `${audioSha256}-${modelSha256.slice(0, 16)}.json`)
+	const suffix = profile === "voice_note" ? "" : `-${profile}`
+	return join(directory, `${audioSha256}-${modelSha256.slice(0, 16)}${suffix}.json`)
 }
 
 async function loadCachedTranscript(
@@ -410,17 +602,21 @@ async function loadCachedTranscript(
 	audioSha256: string,
 	modelSha256: string,
 	modelName: string,
+	profile: AudioTranscriptionProfile,
 ): Promise<AudioTranscript | null> {
 	try {
 		const value: unknown = JSON.parse(await readFile(path, "utf8"))
 		if (!isObject(value) || value.audioSha256 !== audioSha256 || value.modelSha256 !== modelSha256) return null
+		if ((typeof value.transcriptionProfile === "string" ? value.transcriptionProfile : "voice_note") !== profile)
+			return null
+		const limits = audioTranscriptionLimits(profile)
 		if (
 			typeof value.transcript !== "string" ||
-			value.transcript.length > MAX_TRANSCRIPT_CHARS ||
+			value.transcript.length > limits.maxTranscriptChars ||
 			typeof value.durationMs !== "number" ||
 			!Number.isFinite(value.durationMs) ||
 			value.durationMs <= 0 ||
-			value.durationMs > (MAX_DURATION_SECONDS + 0.5) * 1000 ||
+			value.durationMs > (limits.maxDurationSeconds + 0.5) * 1000 ||
 			value.transcriptionModel !== modelName ||
 			(value.language !== null &&
 				(typeof value.language !== "string" || !/^[a-z]{2,3}$/i.test(value.language))) ||
@@ -429,12 +625,16 @@ async function loadCachedTranscript(
 			return null
 		}
 		if ((value.transcriptionStatus === "complete") !== value.transcript.trim().length > 0) return null
+		const segments =
+			profile === "meeting" ? parseCachedSegments(value.segments, 0, value.durationMs + 1_000) : undefined
+		if (profile === "meeting" && value.transcript && !segments?.length) return null
 		return {
 			transcript: value.transcript,
 			language: typeof value.language === "string" ? value.language : null,
 			durationMs: value.durationMs,
 			transcriptionModel: value.transcriptionModel,
 			transcriptionStatus: value.transcriptionStatus,
+			...(segments ? { segments } : {}),
 		}
 	} catch {
 		return null
@@ -445,17 +645,170 @@ async function saveCachedTranscript(
 	path: string,
 	audioSha256: string,
 	modelSha256: string,
+	profile: AudioTranscriptionProfile,
 	transcript: AudioTranscript,
 ): Promise<void> {
 	const temporary = `${path}.${process.pid}.tmp`
 	try {
-		await writeFile(temporary, JSON.stringify({ version: 1, audioSha256, modelSha256, ...transcript }), {
-			mode: 0o600,
-		})
+		await writeFile(
+			temporary,
+			JSON.stringify({ version: 2, audioSha256, modelSha256, transcriptionProfile: profile, ...transcript }),
+			{
+				mode: 0o600,
+			},
+		)
 		await rename(temporary, path)
 	} finally {
 		await rm(temporary, { force: true })
 	}
+}
+
+async function prepareMeetingPartsDirectory(directory: string): Promise<void> {
+	const parent = join(directory, "..")
+	await mkdir(parent, { recursive: true, mode: 0o700 })
+	const now = Date.now()
+	for (const entry of await readdir(parent, { withFileTypes: true }).catch(() => [])) {
+		if (!entry.isDirectory() || !entry.name.endsWith("-meeting.json.parts")) continue
+		const candidate = join(parent, entry.name)
+		const info = await stat(candidate).catch(() => null)
+		if (info && now - info.mtimeMs > PARTIAL_TRANSCRIPT_RETENTION_MS) {
+			await rm(candidate, { recursive: true, force: true })
+		}
+	}
+	await mkdir(directory, { recursive: true, mode: 0o700 })
+	await chmod(directory, 0o700)
+}
+
+async function loadMeetingPart(
+	path: string,
+	audioSha256: string,
+	modelSha256: string,
+	modelName: string,
+	index: number,
+	startMs: number,
+	durationMs: number,
+): Promise<AudioTranscript | null> {
+	try {
+		const value: unknown = JSON.parse(await readFile(path, "utf8"))
+		if (
+			!isObject(value) ||
+			value.audioSha256 !== audioSha256 ||
+			value.modelSha256 !== modelSha256 ||
+			value.transcriptionModel !== modelName ||
+			value.index !== index ||
+			value.startMs !== startMs ||
+			value.durationMs !== durationMs ||
+			typeof value.transcript !== "string" ||
+			value.transcript.length > MEETING_MAX_TRANSCRIPT_CHARS ||
+			(value.language !== null &&
+				(typeof value.language !== "string" || !/^[a-z]{2,3}$/i.test(value.language))) ||
+			(value.transcriptionStatus !== "complete" && value.transcriptionStatus !== "no_speech") ||
+			(value.transcriptionStatus === "complete") !== value.transcript.trim().length > 0
+		) {
+			return null
+		}
+		const segments = parseCachedSegments(value.segments, startMs, startMs + durationMs + 1_000)
+		if (value.transcript && !segments?.length) return null
+		return {
+			transcript: value.transcript,
+			language: typeof value.language === "string" ? value.language : null,
+			durationMs,
+			transcriptionModel: modelName,
+			transcriptionStatus: value.transcriptionStatus,
+			segments: segments ?? [],
+		}
+	} catch {
+		return null
+	}
+}
+
+async function saveMeetingPart(
+	path: string,
+	audioSha256: string,
+	modelSha256: string,
+	index: number,
+	startMs: number,
+	transcript: AudioTranscript,
+): Promise<void> {
+	const temporary = `${path}.${process.pid}.tmp`
+	try {
+		await writeFile(
+			temporary,
+			JSON.stringify({
+				version: 1,
+				audioSha256,
+				modelSha256,
+				index,
+				startMs,
+				...transcript,
+			}),
+			{ mode: 0o600 },
+		)
+		await rename(temporary, path)
+	} finally {
+		await rm(temporary, { force: true })
+	}
+}
+
+function parseCachedSegments(
+	value: unknown,
+	minimumStartMs: number,
+	maximumEndMs: number,
+): AudioTranscriptSegment[] | null {
+	if (!Array.isArray(value)) return null
+	let previousEndMs = minimumStartMs
+	const segments = value.flatMap((segment) => {
+		if (!isObject(segment)) return []
+		const startMs = segment.startMs
+		const endMs = segment.endMs
+		const text = segment.text
+		if (
+			typeof startMs !== "number" ||
+			!Number.isFinite(startMs) ||
+			typeof endMs !== "number" ||
+			!Number.isFinite(endMs) ||
+			startMs < previousEndMs ||
+			endMs <= startMs ||
+			endMs > maximumEndMs ||
+			typeof text !== "string" ||
+			!text.trim()
+		) {
+			return []
+		}
+		previousEndMs = Math.round(endMs)
+		return [{ startMs: Math.round(startMs), endMs: previousEndMs, text: text.trim() }]
+	})
+	return segments.length === value.length ? segments : null
+}
+
+export function audioTranscriptionLimits(profile: AudioTranscriptionProfile): {
+	maxAudioBytes: number
+	maxDurationSeconds: number
+	maxTranscriptChars: number
+} {
+	switch (profile) {
+		case "meeting":
+			return {
+				maxAudioBytes: MEETING_MAX_AUDIO_BYTES,
+				maxDurationSeconds: MEETING_MAX_DURATION_SECONDS,
+				maxTranscriptChars: MEETING_MAX_TRANSCRIPT_CHARS,
+			}
+		case "voice_note":
+			return {
+				maxAudioBytes: VOICE_NOTE_MAX_AUDIO_BYTES,
+				maxDurationSeconds: VOICE_NOTE_MAX_DURATION_SECONDS,
+				maxTranscriptChars: VOICE_NOTE_MAX_TRANSCRIPT_CHARS,
+			}
+		default:
+			throw new AudioTranscriptionError("invalid_transcription_profile")
+	}
+}
+
+function mostFrequent(values: string[]): string | null {
+	if (!values.length) return null
+	const counts = new Map<string, number>()
+	for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1)
+	return values.reduce((best, value) => (counts.get(value)! > counts.get(best)! ? value : best))
 }
 
 async function sha256File(path: string): Promise<string> {
