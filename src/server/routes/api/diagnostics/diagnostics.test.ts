@@ -6,6 +6,7 @@ const loadSettingsMock = vi.hoisted(() => vi.fn())
 const getOrCreatePoolMock = vi.hoisted(() => vi.fn())
 const getSessionsHandleMock = vi.hoisted(() => vi.fn())
 const execFileMock = vi.hoisted(() => vi.fn())
+const audioTranscriptionStatusMock = vi.hoisted(() => vi.fn())
 
 vi.mock("node:child_process", () => ({
 	execFile: execFileMock,
@@ -14,6 +15,10 @@ vi.mock("node:child_process", () => ({
 
 vi.mock("$lib/server/integrations/llm", () => ({
 	checkLLMHealth: checkLLMHealthMock,
+}))
+
+vi.mock("$lib/server/audio/transcription", () => ({
+	audioTranscriptionStatus: audioTranscriptionStatusMock,
 }))
 
 vi.mock("$lib/server/core/settings", () => ({
@@ -42,8 +47,15 @@ beforeEach(() => {
 	getOrCreatePoolMock.mockReset()
 	getSessionsHandleMock.mockReset()
 	execFileMock.mockReset()
+	audioTranscriptionStatusMock.mockReset()
 
 	checkLLMHealthMock.mockResolvedValue({ ok: true, models: ["m"] })
+	audioTranscriptionStatusMock.mockResolvedValue({
+		ok: true,
+		model: "whisper-small-multilingual",
+		threads: 6,
+		modelSha256: "a".repeat(64),
+	})
 	getOrCreatePoolMock.mockResolvedValue([{ name: "local-toolbox", tools: [] }])
 	getSessionsHandleMock.mockReturnValue({
 		db: {
@@ -116,5 +128,25 @@ describe("/api/diagnostics", () => {
 		const body = (await res.json()) as { core?: { version?: string } }
 
 		expect(body.core?.version).toBe("0.0.1")
+	})
+
+	it("reports the verified local speech runtime", async () => {
+		loadSettingsMock.mockResolvedValue({
+			llmBaseUrl: "http://llm/v1",
+			llmApiKey: "local",
+			defaultModel: "m",
+			contextSize: 0,
+			workspace: "/tmp/profile",
+			mcpServers: [],
+		})
+
+		const body = (await (await GET()).json()) as Record<string, unknown>
+
+		expect(body.audioTranscription).toEqual({
+			ok: true,
+			model: "whisper-small-multilingual",
+			threads: 6,
+			modelSha256: "a".repeat(64),
+		})
 	})
 })

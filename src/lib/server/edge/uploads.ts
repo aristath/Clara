@@ -7,6 +7,11 @@ import { edgeDir } from "./identity"
 import { sanitizeUserId } from "$lib/server/core/users"
 import { cleanWorkspaceRelativePath, publishWorkspaceStagedFile } from "$lib/server/files/workspace"
 import { getAsset, savePipeUploadedAsset } from "$lib/server/chat/assets"
+import {
+	AudioTranscriptionError,
+	transcribePipeUploadAudio,
+	type AudioTranscript,
+} from "$lib/server/audio/transcription"
 
 const MAX_WORKSPACE_BYTES = 512 * 1024 * 1024
 const MAX_ASSET_BYTES = 32 * 1024 * 1024
@@ -17,6 +22,8 @@ const MAX_RESERVED_BYTES = 1024 * 1024 * 1024
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const SHA256 = /^[0-9a-f]{64}$/i
 const locks = new Map<string, Promise<void>>()
+const activeTranscriptions = new Map<string, AbortController>()
+const cancellationRequests = new Set<string>()
 let lastCleanup = 0
 
 export interface UploadInit {
@@ -28,6 +35,7 @@ export interface UploadInit {
 	sizeBytes: number
 	fileSha256: string
 	overwrite: boolean
+	transcribeAudio?: boolean
 }
 
 interface UploadRecord extends UploadInit {
@@ -89,6 +97,7 @@ export async function appendPipeUpload(
 	offset: number,
 	data: Buffer,
 	final: boolean,
+	services: UploadServices = DEFAULT_UPLOAD_SERVICES,
 ): Promise<UploadAck> {
 	validateUploadId(uploadId)
 	if (!Number.isSafeInteger(offset) || offset < 0) throw new UploadError("invalid_offset")
@@ -116,7 +125,20 @@ export async function appendPipeUpload(
 			await saveRecord(paths.meta, record)
 			throw new UploadError("checksum_mismatch", 0)
 		}
-		const result = await publishUpload(record, paths.part)
+		const transcriptionKey = uploadKey(userId, uploadId)
+		const controller = record.transcribeAudio ? new AbortController() : null
+		if (controller) {
+			activeTranscriptions.set(transcriptionKey, controller)
+			if (cancellationRequests.has(transcriptionKey)) controller.abort()
+		}
+		let result: Record<string, unknown>
+		try {
+			result = await publishUpload(record, paths.part, services, controller?.signal)
+		} finally {
+			if (controller && activeTranscriptions.get(transcriptionKey) === controller) {
+				activeTranscriptions.delete(transcriptionKey)
+			}
+		}
 		record.complete = true
 		record.result = result
 		record.updatedAt = Date.now()
@@ -128,15 +150,27 @@ export async function appendPipeUpload(
 
 export async function cancelPipeUpload(userId: string, uploadId: string): Promise<UploadAck> {
 	validateUploadId(uploadId)
-	return withUploadLock(userId, uploadId, async () => {
-		const paths = uploadPaths(userId, uploadId)
-		const record = await loadRecord(paths.meta)
-		if (record?.complete) {
-			return { uploadId, nextOffset: record.sizeBytes, complete: true, result: record.result }
-		}
-		await Promise.all([rm(paths.part, { force: true }), rm(paths.meta, { force: true })])
-		return { uploadId, nextOffset: 0, cancelled: true }
-	})
+	const key = uploadKey(userId, uploadId)
+	cancellationRequests.add(key)
+	abortPipeUpload(userId, uploadId)
+	try {
+		return await withUploadLock(userId, uploadId, async () => {
+			const paths = uploadPaths(userId, uploadId)
+			const record = await loadRecord(paths.meta)
+			if (record?.complete) {
+				return { uploadId, nextOffset: record.sizeBytes, complete: true, result: record.result }
+			}
+			await Promise.all([rm(paths.part, { force: true }), rm(paths.meta, { force: true })])
+			return { uploadId, nextOffset: 0, cancelled: true }
+		})
+	} finally {
+		cancellationRequests.delete(key)
+	}
+}
+
+/** Stop expensive work after cancellation or disconnect without deleting a resumable upload. */
+export function abortPipeUpload(userId: string, uploadId: string): void {
+	activeTranscriptions.get(uploadKey(userId, uploadId))?.abort()
 }
 
 function validateInit(input: UploadInit): UploadInit {
@@ -160,16 +194,49 @@ function validateInit(input: UploadInit): UploadInit {
 			throw new UploadError("protected_path")
 		}
 	}
-	return { ...input, filename, mimeType, fileSha256, ...(path ? { path } : {}) }
+	const transcribeAudio = input.transcribeAudio === true
+	if (transcribeAudio && (input.source !== "workspace" || !mimeType.startsWith("audio/"))) {
+		throw new UploadError("invalid_transcription_source")
+	}
+	if (transcribeAudio && input.sizeBytes > 64 * 1024 * 1024) throw new UploadError("audio_size_invalid")
+	return { ...input, filename, mimeType, fileSha256, transcribeAudio, ...(path ? { path } : {}) }
 }
 
-async function publishUpload(record: UploadRecord, stagedPath: string): Promise<Record<string, unknown>> {
+export interface UploadServices {
+	transcribeAudio(
+		stagedPath: string,
+		mimeType: string,
+		sha256: string,
+		signal?: AbortSignal,
+	): Promise<AudioTranscript>
+}
+
+const DEFAULT_UPLOAD_SERVICES: UploadServices = {
+	transcribeAudio: (stagedPath, mimeType, sha256, signal) =>
+		transcribePipeUploadAudio(stagedPath, mimeType, sha256, { signal }),
+}
+
+async function publishUpload(
+	record: UploadRecord,
+	stagedPath: string,
+	services: UploadServices,
+	signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
 	if (record.source === "workspace") {
+		let transcript: AudioTranscript | null = null
+		if (record.transcribeAudio) {
+			try {
+				transcript = await services.transcribeAudio(stagedPath, record.mimeType, record.fileSha256, signal)
+			} catch (error) {
+				if (error instanceof AudioTranscriptionError) throw new UploadError(error.reason, record.sizeBytes)
+				throw new UploadError("transcription_failed", record.sizeBytes)
+			}
+		}
 		const entry = await publishWorkspaceStagedFile(record.path!, stagedPath, {
 			overwrite: record.overwrite,
 			sha256: record.fileSha256,
 		})
-		return { ...entry }
+		return transcript ? { ...entry, ...transcript } : { ...entry }
 	}
 	const bytes = await readFile(stagedPath)
 	const asset = await savePipeUploadedAsset(bytes, {
@@ -183,6 +250,10 @@ async function publishUpload(record: UploadRecord, stagedPath: string): Promise<
 function uploadPaths(userId: string, uploadId: string) {
 	const dir = join(edgeDir(), "uploads", sanitizeUserId(userId))
 	return { dir, part: join(dir, `${uploadId}.part`), meta: join(dir, `${uploadId}.json`) }
+}
+
+function uploadKey(userId: string, uploadId: string): string {
+	return `${sanitizeUserId(userId)}:${uploadId}`
 }
 
 async function loadRecord(path: string): Promise<UploadRecord | null> {
@@ -226,13 +297,15 @@ async function sha256File(path: string): Promise<string> {
 }
 
 function sameUpload(a: UploadInit, b: UploadInit): boolean {
-	return ["source", "path", "filename", "mimeType", "sizeBytes", "fileSha256", "overwrite"].every(
-		(key) => a[key as keyof UploadInit] === b[key as keyof UploadInit],
+	return (
+		["source", "path", "filename", "mimeType", "sizeBytes", "fileSha256", "overwrite"].every(
+			(key) => a[key as keyof UploadInit] === b[key as keyof UploadInit],
+		) && (a.transcribeAudio === true) === (b.transcribeAudio === true)
 	)
 }
 
 async function withUploadLock<T>(userId: string, uploadId: string, work: () => Promise<T>): Promise<T> {
-	const key = `${sanitizeUserId(userId)}:${uploadId}`
+	const key = uploadKey(userId, uploadId)
 	const previous = locks.get(key) ?? Promise.resolve()
 	let release!: () => void
 	const current = new Promise<void>((resolve) => (release = resolve))

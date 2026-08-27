@@ -39,7 +39,10 @@ data class UploadResult(
 class PipeFileUpload(
 	private val exchange: suspend (JsonObject) -> JsonObject,
 ) {
-	constructor(connector: PipeConnector) : this({ frame -> connector.request(frame, timeoutMs = 60_000) })
+	constructor(connector: PipeConnector) : this({ frame ->
+		val finalChunk = frame.string("t") == "file.put.chunk" && frame.boolean("final")
+		connector.request(frame, timeoutMs = if (finalChunk) FINAL_ACK_TIMEOUT_MS else 60_000)
+	})
 
 	suspend fun upload(
 		pending: PendingUpload,
@@ -77,6 +80,11 @@ class PipeFileUpload(
 				val bytes = ByteArray(count)
 				if (count > 0) input.readFully(bytes)
 				val final = offset + count == size
+				val expectedOffset = offset + count
+				// This callback reports bytes handed to the authenticated pipe. In
+				// particular, it lets voice-note UI distinguish transfer from the
+				// potentially longer box-side verification/transcription phase.
+				onProgress(expectedOffset, size)
 				try {
 					ack =
 						requestAck(
@@ -98,10 +106,8 @@ class PipeFileUpload(
 					}
 					throw error
 				}
-				val expectedOffset = offset + count
 				if (ack.nextOffset != expectedOffset) throw FileUploadException("invalid_ack_offset", pending.uploadId)
 				offset = expectedOffset
-				onProgress(offset, size)
 				if (final) {
 					if (!ack.complete) throw FileUploadException("missing_complete_ack", pending.uploadId)
 					return UploadResult(pending.uploadId, ack.result ?: JsonObject(emptyMap()))
@@ -207,6 +213,7 @@ class PipeFileUpload(
 	)
 
 	companion object {
+		private const val FINAL_ACK_TIMEOUT_MS = 60L * 60L * 1_000L
 		const val CHUNK_BYTES = 192 * 1024
 		private const val MAX_WORKSPACE_BYTES = 512L * 1024 * 1024
 		private const val MAX_ASSET_BYTES = 32L * 1024 * 1024

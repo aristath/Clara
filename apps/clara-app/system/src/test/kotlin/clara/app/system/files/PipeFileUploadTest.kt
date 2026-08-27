@@ -1,6 +1,8 @@
 package clara.app.system.files
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -140,6 +142,41 @@ class PipeFileUploadTest {
 			)
 
 			assertTrue(initialFrames.single().boolean("transcribeAudio"))
+		}
+
+	@Test
+	fun `reports the final bytes while box transcription is still running`() =
+		runTest {
+			val bytes = ByteArray(1_024) { 4 }
+			val file = temporary.resolve("voice-progress.m4a").toFile().also { it.writeBytes(bytes) }
+			val finalStarted = CompletableDeferred<Unit>()
+			val releaseFinal = CompletableDeferred<Unit>()
+			val progress = mutableListOf<Long>()
+			val upload =
+				PipeFileUpload { frame ->
+					if (frame.type() == "file.put.chunk") {
+						finalStarted.complete(Unit)
+						releaseFinal.await()
+						ack(frame, bytes.size.toLong(), complete = true)
+					} else {
+						ack(frame, 0)
+					}
+				}
+			val pending =
+				PendingUpload(
+					file = file,
+					source = RemoteFileSource.WORKSPACE,
+					path = "Incoming/Android/voice-progress.m4a",
+					mimeType = "audio/mp4",
+					transcribeAudio = true,
+				)
+
+			val result = async { upload.upload(pending) { sent, _ -> progress += sent } }
+			finalStarted.await()
+
+			assertEquals(bytes.size.toLong(), progress.last())
+			releaseFinal.complete(Unit)
+			result.await()
 		}
 
 	private fun ack(

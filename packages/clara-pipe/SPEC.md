@@ -273,6 +273,16 @@ before the next is sent. A final chunk is accepted only when size and SHA-256
 match; publication into Files or Artifacts is atomic and the complete ack is
 idempotently replayed. `file.put.cancel` removes only incomplete staging.
 
+A workspace upload may set `transcribeAudio: true` only for an `audio/*`
+payload. Core transcribes the checksum-verified private staging file on the box
+with the configured speech model and publishes it into Files only after that
+succeeds. The final ack returns `transcript`, `language`, `durationMs`,
+`transcriptionModel`, and `transcriptionStatus`. The verified upload ID remains
+resumable and idempotent across transcription failures; no audio is sent to a
+cloud service. An authenticated `file.put.cancel` is handled immediately while
+a final chunk is being transcribed: it aborts inference and then removes the
+incomplete staging record.
+
 - `write.ack`: `{ok: true, ref?}` on success (`ref` = created resource, e.g.
   `{messageId, sessionId}`); `{ok: false, error, retryable?}` on failure.
 - **ops** are enumerated by `PIPE_WRITE_OPS` in `src/types.ts`. Chat,

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -33,10 +34,15 @@ fun UploadQueueCard(
 	onRetry: () -> Unit,
 	onDiscard: () -> Unit,
 ) {
+	val transcribing = active && pending.transcribeAudio && total > 0 && sent >= total
 	QuietCard {
 		Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 			Row(verticalAlignment = Alignment.CenterVertically) {
-				Icon(Icons.Outlined.FileUpload, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+				Icon(
+					if (pending.transcribeAudio) Icons.Outlined.Mic else Icons.Outlined.FileUpload,
+					contentDescription = null,
+					tint = MaterialTheme.colorScheme.primary,
+				)
 				Column(Modifier.weight(1f).padding(start = 10.dp)) {
 					Text(pending.filename, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 					Text(
@@ -48,13 +54,18 @@ fun UploadQueueCard(
 				}
 			}
 			if (active) {
-				val progress = if (total > 0) (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-				LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-				Text("${compactBytes(sent)} of ${compactBytes(total)}", style = MaterialTheme.typography.bodySmall)
+				if (transcribing) {
+					LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+					Text("Transcribing on Clara…", style = MaterialTheme.typography.bodySmall)
+				} else {
+					val progress = if (total > 0) (sent.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+					LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+					Text("${compactBytes(sent)} of ${compactBytes(total)}", style = MaterialTheme.typography.bodySmall)
+				}
 			}
 			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 				if (!active) Button(onClick = onRetry) { Text("Retry") }
-				TextButton(onClick = onDiscard) { Text(if (active) "Cancel upload" else "Discard") }
+				TextButton(onClick = onDiscard) { Text(if (active) "Cancel" else "Discard") }
 			}
 		}
 	}
