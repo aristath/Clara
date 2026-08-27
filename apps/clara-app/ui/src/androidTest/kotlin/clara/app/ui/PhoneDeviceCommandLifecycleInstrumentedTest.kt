@@ -227,6 +227,26 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 	}
 
 	@Test
+	fun interruptedHealthWriteReturnsToBiometricReviewWithoutReportingAFalseFailure() {
+		val healthId = "00000000-0000-4000-8000-000000000031"
+		val stale = System.currentTimeMillis() - 5 * 60_000 - 1
+		MirrorDb(target).use { db ->
+			db.replaceRows("deviceCommands", mapOf("deviceCommands:$healthId" to healthRow(healthId).toString()))
+			db.markPhoneDeviceCommandAwaiting(healthId, 99_031, stale)
+			assertTrue(db.claimPhoneDeviceCommand(healthId, stale))
+			PhoneDeviceCommands.reconcile(target, db)
+			assertEquals("awaiting", db.phoneDeviceCommandDeliveries().getValue(healthId).status)
+		}
+		val notification =
+			target.getSystemService(NotificationManager::class.java).activeNotifications.single {
+				it.tag == "clara:device-command:$healthId"
+			}
+		assertEquals("Review health record", notification.notification.extras.getString("android.title"))
+		assertEquals("Weight", notification.notification.extras.getString("android.text"))
+		assertFalse(resultExists(healthId))
+	}
+
+	@Test
 	fun removedCoreCommandMakesAnOldConfirmationInert() {
 		val manager = target.getSystemService(NotificationManager::class.java)
 		val removedId = "7d68f9fd-df9b-4f74-826d-5d2ab5358bf5"
@@ -366,6 +386,18 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			put("kind", "location_current")
 			put("precision", "approximate")
 			put("confirmation_policy", "preauthorized")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
+	private fun healthRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "health_write")
+			put("record_type", "weight")
+			put("time", System.currentTimeMillis() - 1_000)
+			put("values", buildJsonObject { put("kilograms", 74.3) })
+			put("confirmation_policy", "biometric")
 			put("created_at", System.currentTimeMillis())
 			put("expires_at", System.currentTimeMillis() + 60_000)
 		}

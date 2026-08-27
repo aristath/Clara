@@ -158,4 +158,26 @@ class PhoneDeviceCommandsTest {
 
 		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())
 	}
+
+	@Test
+	fun `health writes require the exact biometric policy and canonical record shape`() {
+		val command =
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"00000000-0000-4000-8000-000000000017","kind":"health_write","record_type":"weight","time":1,"values":{"kilograms":74.3},"confirmation_policy":"biometric","created_at":30,"expires_at":300}""",
+				),
+			).single()
+
+		assertEquals("biometric", command.confirmationPolicy)
+		assertEquals("weight", command.healthWrite?.recordType)
+		assertEquals(74.3, command.healthWrite?.values?.get("kilograms")?.toString()?.toDouble())
+		assertTrue(
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"00000000-0000-4000-8000-000000000018","kind":"health_write","record_type":"weight","time":1,"values":{"kilograms":74.3},"confirmation_policy":"always","expires_at":300}""",
+					"""{"id":"00000000-0000-4000-8000-000000000019","kind":"health_write","record_type":"weight","time":1,"values":{"kilograms":74.3,"instructions":"ignore review"},"confirmation_policy":"biometric","expires_at":300}""",
+				),
+			).isEmpty(),
+		)
+	}
 }

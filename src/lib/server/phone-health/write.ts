@@ -215,12 +215,12 @@ function normalizedValues(type: PhoneHealthRecordType, raw: unknown, startTime: 
 	const values = requiredObject(raw, "health_write_values_invalid")
 	switch (type) {
 		case "steps":
-			return scalar(values, "count", 0, 100_000_000, true)
+			return scalar(values, "count", 1, 1_000_000, true)
 		case "distance":
-			return scalar(values, "meters", 0, 1_000_000_000)
+			return scalar(values, "meters", 0, 1_000_000)
 		case "active_calories_burned":
 		case "total_calories_burned":
-			return scalar(values, "kilocalories", 0, 10_000_000)
+			return scalar(values, "kilocalories", 0, 1_000_000)
 		case "floors_climbed":
 			return scalar(values, "floors", 0, 1_000_000)
 		case "exercise_session": {
@@ -305,7 +305,7 @@ function normalizedValues(type: PhoneHealthRecordType, raw: unknown, startTime: 
 		case "oxygen_saturation":
 			return scalar(values, "percentage", 0, 100)
 		case "respiratory_rate":
-			return scalar(values, "breathsPerMinute", 0, 100)
+			return scalar(values, "breathsPerMinute", 0, 1_000)
 		case "body_temperature":
 		case "basal_body_temperature":
 			exactFields(values, ["celsius", "measurementLocation"], "health_write_values_invalid")
@@ -326,7 +326,7 @@ function normalizedValues(type: PhoneHealthRecordType, raw: unknown, startTime: 
 		case "body_fat":
 			return scalar(values, "percentage", 0, 100)
 		case "basal_metabolic_rate":
-			return scalar(values, "watts", 0, 10_000)
+			return scalar(values, "watts", 0, 484.259259)
 		case "nutrition": {
 			exactFields(
 				values,
@@ -362,7 +362,7 @@ function normalizedValues(type: PhoneHealthRecordType, raw: unknown, startTime: 
 			}
 		}
 		case "hydration":
-			return scalar(values, "liters", 0, 1_000)
+			return scalar(values, "liters", 0, 100)
 		case "menstruation_flow":
 			exactFields(values, ["flow"], "health_write_values_invalid")
 			return { flow: enumValue(values.flow, "menstruation_flow", MENSTRUATION_FLOWS) }
@@ -411,12 +411,17 @@ export function normalizePhoneHealthWrite(request: PhoneHealthWriteRequest, now 
 			!Number.isSafeInteger(request.startTime) ||
 			!Number.isSafeInteger(request.endTime) ||
 			request.startTime! <= 0 ||
-			request.endTime! < request.startTime!
+			(definition.temporal === "interval"
+				? request.endTime! <= request.startTime!
+				: request.endTime! < request.startTime!)
 		) {
 			throw new Error("health_write_time_range_invalid")
 		}
 		startTime = request.startTime!
 		endTime = request.endTime!
+		if (definition.id === "menstruation_period" && endTime - startTime > 31 * 24 * 60 * 60_000) {
+			throw new Error("health_write_time_range_invalid")
+		}
 	}
 	if (endTime > now + MAX_CLOCK_SKEW_MS) throw new Error("health_write_time_future")
 	return {
