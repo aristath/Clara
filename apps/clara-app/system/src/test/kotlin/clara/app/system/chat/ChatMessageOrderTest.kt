@@ -105,6 +105,39 @@ class ChatMessageOrderTest {
 	}
 
 	@Test
+	fun `optimistic user row uses its message id anchor instead of clocks`() {
+		val messages =
+			listOf(
+				ChatMsg("18", "assistant", "older reply", 1_000),
+				ChatMsg(
+					"pending",
+					"user",
+					"question",
+					5_000,
+					pending = true,
+					orderId = null,
+					orderAfterId = 18,
+					orderAnchorKnown = true,
+				),
+				// Core's clock can be behind the phone even though this row is later.
+				ChatMsg("20", "assistant", "answer", 4_000, orderId = 20, live = true),
+			)
+
+		assertEquals(listOf("18", "pending", "20"), orderChatMessages(messages).map(ChatMsg::id))
+	}
+
+	@Test
+	fun `first optimistic row stays before the first mirrored reply despite clock skew`() {
+		val messages =
+			listOf(
+				ChatMsg("pending", "user", "question", 5_000, pending = true, orderId = null, orderAnchorKnown = true),
+				ChatMsg("20", "assistant", "answer", 4_000, orderId = 20, live = true),
+			)
+
+		assertEquals(listOf("pending", "20"), orderChatMessages(messages).map(ChatMsg::id))
+	}
+
+	@Test
 	fun `a finalized stream replaces only its exact assistant row`() {
 		val messages =
 			listOf(

@@ -40,6 +40,10 @@ data class ChatMsg(
 	val idemKey: String? = null,
 	/** Canonical Core message id for optimistic/stream rows whose display id is local. */
 	val orderId: Long? = id.toLongOrNull(),
+	/** Last Core message visible when an optimistic user row was created. */
+	val orderAfterId: Long? = null,
+	/** Distinguishes a new-chat anchor from older provisional rows with no anchor metadata. */
+	val orderAnchorKnown: Boolean = false,
 	val live: Boolean = false,
 )
 
@@ -323,6 +327,7 @@ class ChatModel(
 		val content = encodedChatContent(trimmed, images, externalContexts)
 		val service = DataSyncService.INSTANCE
 		val idemKey = "chat-${UUID.randomUUID()}"
+		val orderAfterId = messages().mapNotNull(ChatMsg::orderId).maxOrNull()
 		val optimistic =
 			ChatMsg(
 				id = "p-${System.currentTimeMillis()}",
@@ -333,6 +338,8 @@ class ChatModel(
 				parts = listOfNotNull(trimmed.takeIf(String::isNotEmpty)?.let(ChatPart::Text)) + images + externalContexts,
 				delivery = ChatDelivery.SENDING,
 				idemKey = idemKey,
+				orderAfterId = orderAfterId,
+				orderAnchorKnown = true,
 			)
 		val queued =
 			stagePendingChatMessage(pending, optimistic) {
@@ -733,31 +740,45 @@ internal object DisplayContent {
 				parts.mapIndexedNotNull { index, part ->
 					structuredTool(part as? JsonObject ?: return@mapIndexedNotNull null)?.let { index to it }
 				}
-			val consumedTools = mutableSetOf<Int>()
-			fun canonicalTool(trace: ChatPart.Tool): ChatPart.Tool {
-				val match =
-					structuredTools.firstOrNull { (index, tool) ->
-						index !in consumedTools && tool.name == trace.name && tool.result == trace.result
-					} ?: return trace
-				consumedTools += match.first
-				return match.second
+			val renderedText =
+				parts.mapIndexedNotNull { index, part ->
+					val value = part as? JsonObject ?: return@mapIndexedNotNull null
+					if (value["type"]?.jsonPrimitive?.content != "text") return@mapIndexedNotNull null
+					index to renderText(value["text"]?.jsonPrimitive?.content.orEmpty())
+				}.toMap()
+			val availableTools = structuredTools.toMutableList()
+			val matchedToolIndices = mutableSetOf<Int>()
+			val canonicalTraces = ArrayList<ChatPart.Tool>()
+			for (trace in renderedText.values.flatMap { it.parts }.filterIsInstance<ChatPart.Tool>()) {
+				val candidates = availableTools.filter { (_, tool) -> tool.name == trace.name && tool.result == trace.result }
+				val match = candidates.firstOrNull { (_, tool) -> equivalentToolDetail(tool.detail, trace.detail) } ?: candidates.firstOrNull()
+				if (match == null) {
+					canonicalTraces += trace
+				} else {
+					availableTools.remove(match)
+					matchedToolIndices += match.first
+					canonicalTraces += match.second
+				}
 			}
+			var traceIndex = 0
 			val sb = StringBuilder()
 			val rich = ArrayList<ChatPart>()
 			for ((partIndex, p) in parts.withIndex()) {
 				val po = p as? JsonObject ?: continue
 				when (po["type"]?.jsonPrimitive?.content) {
 					"text" -> {
-						val t = po["text"]?.jsonPrimitive?.content ?: ""
-						val rendered = renderText(t)
+						val rendered = renderedText[partIndex] ?: continue
 						if (rendered.text.isNotEmpty()) {
 							if (sb.isNotEmpty()) sb.append('\n')
 							sb.append(rendered.text)
 						}
-						rich += rendered.parts.map { part -> if (part is ChatPart.Tool) canonicalTool(part) else part }
+						rich +=
+							rendered.parts.map { part ->
+								if (part is ChatPart.Tool) canonicalTraces.getOrNull(traceIndex++) ?: part else part
+							}
 					}
 
-					"tool_call", "tool_result" -> if (partIndex !in consumedTools) structuredTool(po)?.let(rich::add)
+					"tool_call", "tool_result" -> if (partIndex !in matchedToolIndices) structuredTool(po)?.let(rich::add)
 
 					"image" -> {
 						val assetId = po["assetId"]?.jsonPrimitive?.content ?: continue
@@ -872,6 +893,14 @@ internal object DisplayContent {
 			else -> element.toString()
 		}
 
+	private fun equivalentToolDetail(
+		left: String,
+		right: String,
+	): Boolean {
+		if (left.trim() == right.trim()) return true
+		return runCatching { json.parseToJsonElement(left) == json.parseToJsonElement(right) }.getOrDefault(false)
+	}
+
 	private fun structuredTool(value: JsonObject): ChatPart.Tool? =
 		when (value["type"]?.jsonPrimitive?.content) {
 			"tool_call" ->
@@ -944,7 +973,14 @@ internal fun orderChatMessages(messages: List<ChatMsg>): List<ChatMsg> {
 			.filter { it.orderId == null }
 			.sortedWith(compareBy<ChatMsg> { it.createdAt }.thenBy { it.id })
 	for (message in provisional) {
-		val index = canonical.indexOfFirst { candidate -> candidate.createdAt > message.createdAt }
+		val index =
+			if (message.pending && message.orderAnchorKnown) {
+				canonical.indexOfFirst { candidate ->
+					candidate.orderId?.let { orderId -> message.orderAfterId == null || orderId > message.orderAfterId } == true
+				}
+			} else {
+				canonical.indexOfFirst { candidate -> candidate.createdAt > message.createdAt }
+			}
 		if (index < 0) canonical += message else canonical.add(index, message)
 	}
 	return canonical
