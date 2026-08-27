@@ -93,6 +93,7 @@ class MirrorDb(
 		createV15Tables(db)
 		createV16Tables(db)
 		createV17Repairs(db)
+		createV18Repairs(db)
 	}
 
 	override fun onUpgrade(
@@ -123,6 +124,7 @@ class MirrorDb(
 		if (oldVersion < 15) createV15Tables(db)
 		if (oldVersion < 16) createV16Tables(db)
 		if (oldVersion < 17) createV17Repairs(db)
+		if (oldVersion < 18) createV18Repairs(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -417,6 +419,22 @@ class MirrorDb(
 	/** Replays idempotent tombstones after legacy builds stored row ids as deletion cursors. */
 	private fun createV17Repairs(db: SQLiteDatabase) {
 		db.execSQL("UPDATE sync_state SET cursor_del = 0 WHERE entity IN ('messages', 'runs')")
+	}
+
+	/** Repairs notification receipts generated before the 64-character Pipe limit was enforced on Android. */
+	private fun createV18Repairs(db: SQLiteDatabase) {
+		db.execSQL(
+			"""UPDATE outbox
+				SET idem_key = substr(idem_key, 1, 64),
+					attempts = 0,
+					last_error = NULL,
+					status = 'pending',
+					retryable = 1,
+					next_attempt_at = 0
+				WHERE op = 'notification.ack'
+					AND idem_key LIKE 'notification-ack-batch-%'
+					AND length(idem_key) > 64""",
+		)
 	}
 
 	// --- mirror rows ---------------------------------------------------------
@@ -2647,7 +2665,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 17
+		const val VERSION = 18
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000
