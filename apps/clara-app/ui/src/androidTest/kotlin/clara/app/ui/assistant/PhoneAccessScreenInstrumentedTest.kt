@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -30,11 +31,22 @@ import clara.app.system.context.PhoneLocationMode
 import clara.app.system.context.PhoneLocationPrecision
 import clara.app.system.context.PhoneLocationPreview
 import clara.app.system.context.PhonePlace
+import clara.app.system.health.PhoneHealthAccessState
+import clara.app.system.health.PhoneHealthAvailability
+import clara.app.system.health.PhoneHealthCatalog
+import clara.app.system.health.PhoneHealthCategory
+import clara.app.system.health.PhoneHealthConfiguration
+import clara.app.system.health.PhoneHealthPreviewItem
+import clara.app.system.health.PhoneHealthPreviewReport
+import clara.app.system.health.PhoneHealthTypeGrant
 import clara.app.system.notifications.NotificationCapturePreferences
 import clara.app.system.notifications.NotificationCaptureMode
 import clara.app.system.notifications.PhoneNotificationPreview
 import clara.app.system.notifications.PhoneNotificationStatus
 import clara.app.system.sync.MirrorDb
+import clara.app.ui.health.HealthPermissionUsageScreen
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -984,6 +996,165 @@ class PhoneAccessScreenInstrumentedTest {
 		compose.runOnIdle { assertEquals(listOf("manage"), actions) }
 	}
 
+	@Test
+	fun healthStatusDistinguishesUnavailablePausedPartialAndActiveAuthority() {
+		assertEquals("Health Connect is unavailable", phoneHealthStatus(healthState(PhoneHealthAvailability.UNAVAILABLE)))
+		assertEquals("Off · Never collected", phoneHealthStatus(healthState()))
+		assertEquals(
+			"Paused · Android permissions are off",
+			phoneHealthStatus(
+				healthState(
+					desired = PhoneHealthConfiguration(enabled = true, readTypes = setOf("steps")),
+				),
+			),
+		)
+		assertEquals(
+			"Partial · 1 read · 0 write · not synced yet",
+			phoneHealthStatus(
+				healthState(
+					desired = PhoneHealthConfiguration(enabled = true, readTypes = setOf("steps", "weight")),
+					effective = PhoneHealthConfiguration(enabled = true, readTypes = setOf("steps")),
+				),
+			),
+		)
+		assertEquals(
+			"Partial · 1 read · 0 write · not synced yet",
+			phoneHealthStatus(
+				healthState(
+					desired = PhoneHealthConfiguration(enabled = true, readTypes = setOf("steps"), backgroundRead = true),
+					effective = PhoneHealthConfiguration(enabled = true, readTypes = setOf("steps")),
+				),
+			),
+		)
+		assertEquals(
+			"2 health changes need attention",
+			phoneHealthStatus(healthState(failed = 2)),
+		)
+	}
+
+	@Test
+	fun healthPrimerExplainsExactScopeTorPreviewAndMedicalBoundary() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneHealthPrimer(onContinue = { actions += "choose" }, onDismiss = { actions += "cancel" })
+			}
+		}
+		compose.onNodeWithText("Nothing is selected by default", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("over Tor", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("not medical diagnosis", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Choose access").performClick()
+		compose.runOnIdle { assertEquals(listOf("choose"), actions) }
+	}
+
+	@Test
+	fun healthManagerProvidesGranularAndCategoryScopesPreviewSaveAndRecoveryActions() {
+		val actions = mutableListOf<String>()
+		var saved: PhoneHealthConfiguration? = null
+		var previewed: PhoneHealthConfiguration? = null
+		compose.setContent {
+			ClaraTheme {
+				PhoneHealthAccessDialog(
+					state = healthState(historySupported = true, backgroundSupported = true),
+					working = false,
+					onSave = { saved = it },
+					onPreview = { previewed = it },
+					onRetry = { actions += "retry" },
+					onOpenAndroid = { actions += "android" },
+					onDisable = { actions += "disable" },
+					onDelete = { actions += "delete" },
+					onDismiss = { actions += "close" },
+				)
+			}
+		}
+
+		val settings = compose.onNodeWithTag("health-settings-list")
+		settings.performScrollToNode(hasTestTag("health-read-steps"))
+		compose.onNodeWithTag("health-read-steps").performClick()
+		settings.performScrollToNode(hasTestTag("health-write-weight"))
+		compose.onNodeWithTag("health-write-weight").performClick()
+		settings.performScrollToNode(hasTestTag("health-read-all-reproductive"))
+		compose.onNodeWithTag("health-read-all-reproductive").performClick()
+		settings.performScrollToNode(hasText("Preview data"))
+		compose.onNodeWithText("Preview data").performClick()
+		compose.onNodeWithText("Android Health Connect permissions").performScrollTo().performClick()
+		compose.onNodeWithText("Delete Clara health data").performScrollTo().performClick()
+		compose.onNodeWithText("Save").performClick()
+
+		compose.runOnIdle {
+			val reproductive = PhoneHealthCatalog.records.filter { it.category == PhoneHealthCategory.REPRODUCTIVE }.map { it.id }.toSet()
+			assertEquals(setOf("steps") + reproductive, previewed?.readTypes)
+			assertEquals(setOf("weight"), previewed?.writeTypes)
+			assertEquals(previewed, saved)
+			assertEquals(listOf("android", "delete"), actions)
+		}
+	}
+
+	@Test
+	fun healthPreviewShowsRepresentativeValuesOriginAndPermissionProblems() {
+		compose.setContent {
+			ClaraTheme {
+				PhoneHealthPreviewDialog(
+					report =
+						PhoneHealthPreviewReport(
+							items =
+								listOf(
+									PhoneHealthPreviewItem(
+										recordType = "steps",
+										label = "Steps",
+										dataOriginPackage = "com.example.watch",
+										occurredAt = 1_800_000_000_000,
+										endedAt = 1_800_000_060_000,
+										values = buildJsonObject { put("count", 1234) },
+									),
+								),
+							unavailableTypes = setOf("weight"),
+							errors = mapOf("heart_rate" to "Android permission is no longer granted."),
+						),
+					onDismiss = {},
+				)
+			}
+		}
+		compose.onNodeWithText("Read permission is off").assertIsDisplayed()
+		compose.onNodeWithText("Weight").assertIsDisplayed()
+		compose.onNodeWithText("Some data could not be read").assertIsDisplayed()
+		compose.onNodeWithText("Heart rate · Android permission is no longer granted.").assertIsDisplayed()
+		compose.onNodeWithText("Count 1234").assertIsDisplayed()
+		compose.onNodeWithText("com.example.watch", substring = true).assertIsDisplayed()
+	}
+
+	@Test
+	fun healthDeletionIsExplicitlyScopedAndKeepsAndroidOriginals() {
+		var selected: Set<String>? = emptySet()
+		compose.setContent {
+			ClaraTheme { PhoneHealthDeleteScopeDialog(onConfirm = { selected = it }, onDismiss = {}) }
+		}
+		compose.onNodeWithText("Access and Health Connect originals stay unchanged", substring = true).assertIsDisplayed()
+		compose.onNodeWithTag("health-delete-vitals").performClick()
+		compose.onNodeWithText("Continue").performClick()
+		compose.runOnIdle {
+			val expected = PhoneHealthCatalog.records.filter { it.category == PhoneHealthCategory.VITALS }.map { it.id }.toSet()
+			assertEquals(expected, selected)
+		}
+	}
+
+	@Test
+	fun healthPermissionUsageDisclosureLinksBothControlSurfaces() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				HealthPermissionUsageScreen(
+					onManageClara = { actions += "clara" },
+					onManageAndroid = { actions += "android" },
+				)
+			}
+		}
+		compose.onNodeWithText("only to your paired Clara over Tor", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Manage in Clara").performClick()
+		compose.onNodeWithText("Manage in Health Connect").performScrollTo().performClick()
+		compose.runOnIdle { assertEquals(listOf("clara", "android"), actions) }
+	}
+
 	private fun deviceCalendar(
 		id: String,
 		name: String,
@@ -1046,4 +1217,27 @@ class PhoneAccessScreenInstrumentedTest {
 		consented: Boolean = false,
 		apps: Set<String> = emptySet(),
 	) = AccessibilityPolicyState(consented, service, revision = 1, allowedPackages = apps)
+
+	private fun healthState(
+		availability: PhoneHealthAvailability = PhoneHealthAvailability.AVAILABLE,
+		desired: PhoneHealthConfiguration = PhoneHealthConfiguration(),
+		effective: PhoneHealthConfiguration = PhoneHealthConfiguration(),
+		failed: Int = 0,
+		historySupported: Boolean = false,
+		backgroundSupported: Boolean = false,
+	) = PhoneHealthAccessState(
+		availability = availability,
+		desired = desired,
+		effective = effective,
+		typeGrants = PhoneHealthCatalog.records.associate { it.id to PhoneHealthTypeGrant(false, false) },
+		backgroundReadSupported = backgroundSupported,
+		historyReadSupported = historySupported,
+		backgroundReadGranted = false,
+		historyReadGranted = false,
+		pendingChanges = 0,
+		failedChanges = failed,
+		lastCollectedAt = null,
+		lastSyncedAt = null,
+		error = null,
+	)
 }

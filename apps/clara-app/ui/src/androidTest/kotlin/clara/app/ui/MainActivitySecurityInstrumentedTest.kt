@@ -9,6 +9,8 @@ import android.view.WindowManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.health.connect.client.permission.HealthPermission
+import clara.app.system.health.PhoneHealthCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
@@ -82,6 +84,35 @@ class MainActivitySecurityInstrumentedTest {
 		checkNotNull(invocation)
 		assertEquals(listOf("content://provider/document"), invocation.streams)
 		assertEquals(1, invocation.rejectedStreamCount)
+	}
+
+	@Test
+	fun healthConnectAuthorityAndDisclosureAreCompleteAndSystemProtected() {
+		val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+		val manager = context.packageManager
+		val requested =
+			manager
+				.getPackageInfo(
+					context.packageName,
+					PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()),
+				).requestedPermissions.orEmpty().toSet()
+		val catalogPermissions =
+			PhoneHealthCatalog.records.flatMap { listOf(it.readPermission, it.writePermission) }.toSet() +
+				setOf(
+					HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY,
+					HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND,
+				)
+		assertTrue(requested.containsAll(catalogPermissions))
+
+		val disclosure =
+			Intent("android.intent.action.VIEW_PERMISSION_USAGE")
+				.addCategory("android.intent.category.HEALTH_PERMISSIONS")
+		val target =
+			manager
+				.queryIntentActivities(disclosure, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()))
+				.single { it.activityInfo.packageName == context.packageName }
+		assertEquals("android.permission.START_VIEW_PERMISSION_USAGE", target.activityInfo.permission)
+		assertTrue(target.activityInfo.exported)
 	}
 
 	@Test

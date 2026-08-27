@@ -156,7 +156,8 @@ class PhoneHealthAccess(
 		return PhoneHealthChangeResult.QUEUED
 	}
 
-	suspend fun disable(): PhoneHealthChangeResult = configure(PhoneHealthConfiguration())
+	suspend fun disable(): PhoneHealthChangeResult =
+		configureInternal(PhoneHealthConfiguration(), allowUnavailableContraction = true)
 
 	suspend fun removeTypesAndDeleteData(types: Set<String>): PhoneHealthChangeResult {
 		if (types.isEmpty() || types.any { PhoneHealthCatalog.get(it) == null }) return PhoneHealthChangeResult.INVALID
@@ -182,8 +183,29 @@ class PhoneHealthAccess(
 		return PhoneHealthChangeResult.QUEUED
 	}
 
+	/** Deletes Clara's retained copies without changing Android grants or future collection authority. */
+	suspend fun deleteRetainedData(types: Set<String>? = null): PhoneHealthChangeResult {
+		if (types != null && (types.isEmpty() || types.any { PhoneHealthCatalog.get(it) == null })) {
+			return PhoneHealthChangeResult.INVALID
+		}
+		val key = "phone-health-purge-${UUID.randomUUID()}"
+		val payload =
+			if (types == null) {
+				buildJsonObject { put("scope", "all") }
+			} else {
+				buildJsonObject {
+					put("scope", "types")
+					put("types", JsonArray(types.sorted().map(::JsonPrimitive)))
+				}
+			}
+		val queued = withDb { it.enqueuePhoneHealthPurge(payload, key, discardPendingHealthData = false) }
+		if (!queued) return recordError("Health Connect deletion could not be queued")
+		nudge()
+		return PhoneHealthChangeResult.QUEUED
+	}
+
 	suspend fun deleteAllData(): PhoneHealthChangeResult {
-		val configured = configure(PhoneHealthConfiguration())
+		val configured = disable()
 		if (configured == PhoneHealthChangeResult.INVALID) return configured
 		clearChangeTokens()
 		val key = "phone-health-purge-${UUID.randomUUID()}"

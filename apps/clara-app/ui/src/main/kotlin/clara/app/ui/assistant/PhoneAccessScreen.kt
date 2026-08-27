@@ -403,6 +403,7 @@ fun PhoneAccessPanel() {
 		quickSettingsTileStatus = tileRequest?.message(),
 		onAddQuickSettingsTile = { access.requestQuickPromptTile { tileRequest = it } },
 		phoneContext = { PhoneContextAccessControl() },
+		phoneHealth = { PhoneHealthAccessControl() },
 	)
 	if (showDeviceControlPrimer) {
 		DeviceControlPrimer(
@@ -741,6 +742,7 @@ internal fun PhoneAccessPanel(
 	quickSettingsTileStatus: String? = null,
 	onAddQuickSettingsTile: () -> Unit,
 	phoneContext: @Composable () -> Unit = {},
+	phoneHealth: @Composable () -> Unit = {},
 ) {
 	Column(
 		modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -837,6 +839,7 @@ internal fun PhoneAccessPanel(
 			Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 		phoneContext()
+		phoneHealth()
 		Text(
 			"When invoked, Clara can receive the visible assist context Android provides. Password fields, blocked views, secure screens, and denied content are never bypassed.",
 			style = MaterialTheme.typography.bodySmall,
