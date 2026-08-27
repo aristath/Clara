@@ -20,8 +20,8 @@ if [[ ! "$CLARA_USER_ID" =~ ^[a-zA-Z0-9_-]+$ ]]; then
 	echo "CLARA_USER_ID contains unsupported characters." >&2
 	exit 2
 fi
-if [[ "$SMOKE_COMMAND" != "call" && "$SMOKE_COMMAND" != "timer" && "$SMOKE_COMMAND" != "volume" ]]; then
-	echo "CLARA_RELEASE_SMOKE_COMMAND must be call, timer, or volume." >&2
+if [[ "$SMOKE_COMMAND" != "call" && "$SMOKE_COMMAND" != "timer" && "$SMOKE_COMMAND" != "volume" && "$SMOKE_COMMAND" != "clipboard" ]]; then
+	echo "CLARA_RELEASE_SMOKE_COMMAND must be call, timer, volume, or clipboard." >&2
 	exit 2
 fi
 
