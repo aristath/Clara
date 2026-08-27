@@ -251,6 +251,8 @@ export interface CalendarEntry {
 	duration: string
 	metadata: Record<string, unknown>
 	recurrence: Record<string, unknown> | null
+	/** True when this row belongs to a recurring series. */
+	recurring: boolean
 	done: boolean
 	blocked: boolean
 	priority: TodoPriority | null

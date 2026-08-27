@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { calendarEntries } from "./entries"
-import type { EventItem } from "$lib/server/events/store"
+import type { EventItem, EventOccurrence } from "$lib/server/events/store"
 import type { TodoItem } from "$lib/server/todos/store"
 
 const event: EventItem = {
@@ -52,6 +52,7 @@ describe("calendarEntries", () => {
 				duration: "PT0S",
 				metadata: {},
 				recurrence: null,
+				recurring: false,
 				done: false,
 				blocked: false,
 				priority: "high",
@@ -68,6 +69,7 @@ describe("calendarEntries", () => {
 				duration: "PT1H",
 				metadata: {},
 				recurrence: null,
+				recurring: false,
 				done: false,
 				blocked: false,
 				priority: null,
@@ -84,5 +86,34 @@ describe("calendarEntries", () => {
 	it("marks incomplete todos with open dependencies as blocked", () => {
 		const [entry] = calendarEntries([], [todo({ dependencyIds: [10] }), todo({ id: 10, dueAt: null })])
 		expect(entry).toMatchObject({ kind: "todo", done: false, blocked: true })
+	})
+
+	it("gives recurring occurrences stable identities while retaining the editable series id", () => {
+		const occurrence: EventOccurrence = {
+			itemId: event.id,
+			title: event.title,
+			description: event.description,
+			allDay: event.allDay,
+			at: { ...event.at, day: 28 },
+			duration: event.duration,
+			metadata: event.metadata,
+			recurrence: { "@type": "RecurrenceRule", frequency: "daily" },
+			recurring: true,
+		}
+		const [entry] = calendarEntries([occurrence], [])
+		expect(entry).toMatchObject({
+			id: "event:4:2026-8-28-14-30-0-Europe/Athens",
+			sourceId: 4,
+			recurring: true,
+			at: { day: 28 },
+		})
+	})
+
+	it("filters dated todos to the requested occurrence window", () => {
+		const entries = calendarEntries([], [todo(), todo({ id: 10, dueAt: { year: 2030, month: 1, day: 1 } })], {
+			fromMs: Date.UTC(2026, 7, 1),
+			toMs: Date.UTC(2026, 8, 1),
+		})
+		expect(entries.map((entry) => entry.id)).toEqual(["todo:9"])
 	})
 })

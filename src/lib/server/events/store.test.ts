@@ -134,6 +134,35 @@ describe("event store", () => {
 		}
 	})
 
+	it("bounds dense recurrence expansion and reports truncation", () => {
+		const event = createEventDb(":memory:")
+		try {
+			event.createItem({
+				title: "Heartbeat",
+				at: { year: 2026, month: 8, day: 27, hour: 9 },
+				recurrence: { "@type": "RecurrenceRule", frequency: "secondly" },
+			})
+
+			const result = event.queryOccurrences({
+				from: { year: 2026, month: 8, day: 27, hour: 9 },
+				to: { year: 2026, month: 8, day: 27, hour: 10 },
+				limit: 3,
+			})
+
+			expect(result.truncated).toBe(true)
+			expect(result.occurrences).toHaveLength(3)
+			expect(() =>
+				event.queryOccurrences({
+					from: { year: 2026, month: 8, day: 27 },
+					to: { year: 2026, month: 8, day: 28 },
+					limit: 0,
+				}),
+			).toThrow("occurrence limit")
+		} finally {
+			event.db.close()
+		}
+	})
+
 	it("keeps recurring wall time stable across daylight-saving changes", () => {
 		const event = createEventDb(":memory:")
 		try {
