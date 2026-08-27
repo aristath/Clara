@@ -60,10 +60,13 @@ subprocess output is bounded, and conversion/inference have hard timeouts.
 
 ## Box runtime
 
-Provision or verify the pinned CPU runtime as the Clara service owner:
+Provision or verify the pinned CPU runtime as the Clara service owner in Core's
+toolbox environment:
 
 ```sh
-./scripts/provision-audio-transcription.sh
+podman exec --user aristath --env HOME=/var/home/aristath \
+  -w /var/home/aristath/clara clara \
+  ./scripts/provision-audio-transcription.sh
 ```
 
 The script pins `whisper.cpp` v1.8.1 commit

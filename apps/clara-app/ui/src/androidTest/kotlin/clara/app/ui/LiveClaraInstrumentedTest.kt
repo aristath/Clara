@@ -32,6 +32,8 @@ import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import clara.app.ui.files.AndroidChatAttachmentUiActions
 import clara.app.ui.screens.externalContextFromUpload
+import clara.app.ui.voice.AndroidVoiceNoteRecorder
+import clara.app.ui.voice.VoiceNoteState
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -220,6 +222,8 @@ class LiveClaraInstrumentedTest {
 		var detachChat: (() -> Unit)? = null
 		var chatCompleted = false
 		var sharedPath: String? = null
+		var voicePath: String? = null
+		val voiceRecorder = AndroidVoiceNoteRecorder(context)
 		try {
 			assertTrue(repository.mutate("todo.create", buildJsonObject { put("title", todoTitle); put("priority", "low") }).isSuccess)
 			val todo = awaitRow(repository, "todos") { it.text("title") == todoTitle }
@@ -285,6 +289,34 @@ class LiveClaraInstrumentedTest {
 				}
 			assertNotNull("Shared file context did not cross the production Tor Pipe", mirroredShare)
 
+			val instrumentation = InstrumentationRegistry.getInstrumentation()
+			instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
+			instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+			voiceRecorder.discard()
+			compose.waitUntil(timeoutMillis = 5_000) { voiceRecorder.state.value is VoiceNoteState.Idle }
+			voiceRecorder.start()
+			compose.waitUntil(timeoutMillis = 10_000) { voiceRecorder.state.value is VoiceNoteState.Recording }
+			SystemClock.sleep(1_500)
+			voiceRecorder.finish()
+			compose.waitUntil(timeoutMillis = 10_000) { voiceRecorder.state.value is VoiceNoteState.Ready }
+			val voiceNote = (voiceRecorder.state.value as VoiceNoteState.Ready).note
+			val voiceStaged = runBlocking { sharedActions.stageVoiceNote(voiceRecorder.contentUri(voiceNote)) }
+			voicePath = voiceStaged.path
+			val voiceUpload = runBlocking { repository.upload(voiceStaged).getOrThrow() }
+			val voiceStatus = voiceUpload.result.text("transcriptionStatus")
+			assertTrue(
+				"Voice-note transcription did not complete through Tor: $voiceStatus",
+				voiceStatus == "complete" || voiceStatus == "no_speech",
+			)
+			assertEquals("whisper-small-multilingual", voiceUpload.result.text("transcriptionModel"))
+			assertTrue((voiceUpload.result.text("durationMs")?.toLongOrNull() ?: 0L) >= 1_000L)
+			val voiceContext = checkNotNull(externalContextFromUpload(voiceStaged, voiceUpload.result))
+			assertEquals("android_voice_note", voiceContext.source)
+			assertTrue(voiceContext.text.contains("Voice note audio available in Clara Files"))
+			runBlocking { sharedActions.discardUpload(voiceStaged.uploadId) }
+			voiceRecorder.discard()
+			compose.waitUntil(timeoutMillis = 5_000) { voiceRecorder.state.value is VoiceNoteState.Idle }
+
 			val renamedSession = "$sessionName renamed"
 			assertTrue(
 				repository
@@ -347,9 +379,11 @@ class LiveClaraInstrumentedTest {
 			}
 			chatCompleted = true
 		} finally {
+			voiceRecorder.discard()
 			detachChat?.invoke()
 			chat?.close()
 			sharedPath?.let { path -> repository.mutate("file.delete", buildJsonObject { put("path", path) }) }
+			voicePath?.let { path -> repository.mutate("file.delete", buildJsonObject { put("path", path) }) }
 			cleanupRow(repository, "todo.delete", "todos", todoId)
 			cleanupRow(repository, "event.delete", "events", eventId)
 			sessionId?.let { id ->

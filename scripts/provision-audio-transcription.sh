@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # Reproducible CPU-only speech runtime for Clara's private Android voice-note
-# transcription. Run this as the Clara service owner on the box, never in the
-# application container as root.
+# transcription. Run this as the Clara service owner in the same environment as
+# Core. Clara's standard box installation uses its toolbox container.
 
 readonly whisper_tag="v1.8.1"
 readonly whisper_commit="a91dd3be72f70dd1b3cb6e252f35fa17b93f596c"
@@ -62,7 +62,7 @@ else
 	trap - EXIT
 fi
 
-"$build_dir/bin/whisper-cli" --help >/dev/null
+"$build_dir/bin/whisper-cli" --help >/dev/null 2>&1
 echo "Clara audio transcription is provisioned."
 echo "CLI:   $build_dir/bin/whisper-cli"
 echo "Model: $model_path"
