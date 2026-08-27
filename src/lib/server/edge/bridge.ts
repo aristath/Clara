@@ -101,6 +101,12 @@ import {
 	upsertPhonePlace,
 	purgePhoneContextForDevice,
 } from "$lib/server/phone-context/store"
+import {
+	configurePhoneHealth,
+	purgePhoneHealth,
+	purgePhoneHealthForDevice,
+	upsertPhoneHealthBatch,
+} from "$lib/server/phone-health/store"
 
 export interface WriteResult {
 	ok: boolean
@@ -546,6 +552,18 @@ async function runOp(
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			return { ok: true, ref: purgePhoneContext(payload, devicePubkey) }
 		}
+		case "phone.health.configure": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: { ...configurePhoneHealth(payload, devicePubkey) } }
+		}
+		case "phone.health.batch": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: upsertPhoneHealthBatch(payload, devicePubkey) }
+		}
+		case "phone.health.purge": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: purgePhoneHealth(payload, devicePubkey) }
+		}
 		case "file.mkdir":
 			return routeWrite(fileAction, userId, { body: { action: "mkdir", path: payload.path } })
 		case "file.create":
@@ -888,6 +906,7 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	purgePhoneCalendarData({ scope: "all" }, device.pubkey)
 	purgePhoneContactsForDevice(device.pubkey)
 	purgePhoneContextForDevice(device.pubkey)
+	purgePhoneHealthForDevice(device.pubkey)
 	return { ok: true, ref: { id } }
 }
 
@@ -900,6 +919,7 @@ function deviceRevokeAll(userId: string): WriteResult {
 			purgePhoneCalendarData({ scope: "all" }, device.pubkey)
 			purgePhoneContactsForDevice(device.pubkey)
 			purgePhoneContextForDevice(device.pubkey)
+			purgePhoneHealthForDevice(device.pubkey)
 			revoked += 1
 		}
 	}

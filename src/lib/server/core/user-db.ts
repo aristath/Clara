@@ -474,6 +474,56 @@ function buildHandle(db: DatabaseType) {
 	db.exec(
 		`CREATE INDEX IF NOT EXISTS idx_phone_context_device_kind_time ON phone_context_observations(device_pubkey, kind, observed_at DESC)`,
 	)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_health_preferences (
+	    device_pubkey  TEXT PRIMARY KEY,
+	    enabled        INTEGER NOT NULL CHECK(enabled IN (0, 1)),
+	    read_types_json TEXT NOT NULL,
+	    write_types_json TEXT NOT NULL,
+	    history_days   INTEGER NOT NULL CHECK(history_days IN (7, 30, 90, 365, 3650)),
+	    background_read INTEGER NOT NULL CHECK(background_read IN (0, 1)),
+	    retention_days INTEGER NOT NULL CHECK(retention_days BETWEEN 1 AND 3650),
+	    updated_at     INTEGER NOT NULL,
+	    last_sync_at   INTEGER
+	  )
+	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_health_records (
+	    record_key            TEXT PRIMARY KEY,
+	    record_id             TEXT NOT NULL,
+	    device_pubkey         TEXT NOT NULL,
+	    record_type           TEXT NOT NULL,
+	    data_origin           TEXT NOT NULL,
+	    client_record_id      TEXT,
+	    client_record_version INTEGER NOT NULL,
+	    recording_method      INTEGER NOT NULL,
+	    start_time            INTEGER NOT NULL,
+	    end_time              INTEGER NOT NULL,
+	    last_modified_at      INTEGER NOT NULL,
+	    observed_at           INTEGER NOT NULL,
+	    received_at           INTEGER NOT NULL,
+	    source_is_clara       INTEGER NOT NULL CHECK(source_is_clara IN (0, 1)),
+	    payload_json          TEXT NOT NULL,
+	    UNIQUE(device_pubkey, record_type, record_id)
+	  )
+	`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_phone_health_device_type_time ON phone_health_records(device_pubkey, record_type, end_time DESC)`,
+	)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_phone_health_origin_time ON phone_health_records(data_origin, end_time DESC)`,
+	)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_health_batches (
+	    device_pubkey TEXT NOT NULL,
+	    batch_id      TEXT NOT NULL,
+	    digest        TEXT NOT NULL,
+	    change_count  INTEGER NOT NULL,
+	    received_at   INTEGER NOT NULL,
+	    result_json   TEXT NOT NULL,
+	    PRIMARY KEY(device_pubkey, batch_id)
+	  )
+	`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_phone_contact_person_links_person ON phone_contact_person_links(person_id)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS chat_run_events (

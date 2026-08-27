@@ -347,6 +347,13 @@ for one authenticated user's session. Android uses it to materialize a selected
 conversation immediately while the complete durable message log continues its
 normal bounded catch-up.
 
+Health Connect state uses the idempotent `phone.health.configure`,
+`phone.health.batch`, and `phone.health.purge` writes. Batches carry stable
+Health Connect record identifiers, source attribution, typed values, upserts,
+and deletions. Core accepts only record types approved by the device's current
+per-type read scope and deduplicates a batch independently of the 24-hour Pipe
+write-key window.
+
 ## 8. Streaming
 
 `stream.sub {sessionId, runId}` attaches the app to the exact run returned by
