@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
@@ -60,6 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -148,6 +151,7 @@ fun ChatSurface(
 	val defaultImageActions = remember(context) { AndroidChatImageUiActions(context) }
 	val imageActions = providedImageActions ?: defaultImageActions
 	val scope = rememberCoroutineScope()
+	val messageListState = rememberLazyListState()
 	val composerFocus = remember { FocusRequester() }
 	val mirrorRevision by DataSyncService.dataRevision.collectAsState()
 	var liveRevision by remember { mutableIntStateOf(0) }
@@ -178,6 +182,9 @@ fun ChatSurface(
 	var sendFeedback by remember { mutableStateOf<String?>(null) }
 	var sendFailed by remember { mutableStateOf(false) }
 	var reactions by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
+	var followedSession by remember { mutableStateOf<String?>(null) }
+	var followLatest by remember { mutableStateOf(true) }
+	var pinningLatest by remember { mutableStateOf(false) }
 	val connection by repository.connection.collectAsState()
 
 	fun setImages(images: List<ChatPart.Image>) {
@@ -319,6 +326,29 @@ fun ChatSurface(
 	val activeSession = sessions.firstOrNull { it.id == active }
 	val selectedSkill = skills.firstOrNull { it.id == selectedSkillId }
 	val lastUserMessageId = messages.lastOrNull { it.role == "user" }?.id
+	val lastMessageRevision = messages.lastOrNull()?.let { "${it.id}:${it.rawContent.length}:${it.parts.size}:${it.live}" }
+	LaunchedEffect(messageListState) {
+		snapshotFlow { messageListState.isScrollInProgress to messageListState.canScrollForward }.collect { (scrolling, canScrollForward) ->
+			if (scrolling && !pinningLatest) followLatest = !canScrollForward
+		}
+	}
+	LaunchedEffect(active, messages.size, lastMessageRevision) {
+		if (followedSession != active) {
+			followedSession = active
+			followLatest = true
+		}
+		if (followLatest && messages.isNotEmpty()) {
+			// Let the latest item's new height reach LazyColumn before pinning its end.
+			delay(16)
+			pinningLatest = true
+			try {
+				messageListState.scrollToItem(messages.lastIndex)
+				messageListState.scrollBy(Float.MAX_VALUE)
+			} finally {
+				pinningLatest = false
+			}
+		}
+	}
 	val contextUsage = remember(liveRevision, active) { controller.contextUsageTokens() }
 	val activeName = activeSession?.name ?: "New chat"
 	val running =
@@ -387,6 +417,7 @@ fun ChatSurface(
 		} else {
 			LazyColumn(
 				modifier = Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures { dismissInput() } },
+				state = messageListState,
 				verticalArrangement = Arrangement.spacedBy(6.dp),
 			) {
 				items(messages, key = { it.id }) { message ->

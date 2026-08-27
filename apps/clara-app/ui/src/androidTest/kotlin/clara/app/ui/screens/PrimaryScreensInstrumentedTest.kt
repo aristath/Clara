@@ -263,6 +263,20 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun chatOpensAtTheNewestMessage() {
+		val messages =
+			(1..30).map { index ->
+				ChatMsg(index.toString(), if (index % 2 == 0) "assistant" else "user", "Transcript message $index", index.toLong())
+			}
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), FakeChatController(messages = messages)) }
+
+		compose.waitUntil(timeoutMillis = 5_000) {
+			compose.onAllNodesWithText("Transcript message 30").fetchSemanticsNodes().isNotEmpty()
+		}
+		compose.onNodeWithText("Transcript message 30").assertIsDisplayed()
+	}
+
+	@Test
 	fun chatHeaderMenuOmitsSecondaryConversationControls() {
 		compose.setContent {
 			ClaraTheme {
