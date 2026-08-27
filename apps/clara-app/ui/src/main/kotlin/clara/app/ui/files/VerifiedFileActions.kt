@@ -26,7 +26,7 @@ object VerifiedFileActions {
 	): Intent {
 		val uri = contentUri(context, download)
 		return Intent(Intent.ACTION_VIEW).apply {
-			setDataAndType(uri, download.mimeType)
+			setDataAndType(uri, androidIntentMimeType(download.mimeType))
 			clipData = ClipData.newUri(context.contentResolver, download.displayName, uri)
 			addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 		}
@@ -38,7 +38,7 @@ object VerifiedFileActions {
 	): Intent {
 		val uri = contentUri(context, download)
 		return Intent(Intent.ACTION_SEND).apply {
-			type = download.mimeType
+			type = androidIntentMimeType(download.mimeType)
 			putExtra(Intent.EXTRA_STREAM, uri)
 			clipData = ClipData.newUri(context.contentResolver, download.displayName, uri)
 			addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -66,3 +66,7 @@ object VerifiedFileActions {
 		require(file.length() == download.sizeBytes) { "The verified download changed" }
 	}
 }
+
+/** Android intent filters match media types, not optional MIME parameters such as a text charset. */
+internal fun androidIntentMimeType(mimeType: String): String =
+	mimeType.substringBefore(';').trim().ifBlank { "application/octet-stream" }

@@ -155,7 +155,8 @@ class SignedReleaseClaraTest {
 				)
 				assertTrue(device.wait(Until.hasObject(By.text("release-smoke/document.txt")), SCREEN_TIMEOUT_MS))
 				clickAction(device, requireNotNull(device.wait(Until.findObject(By.text("Download securely")), SCREEN_TIMEOUT_MS)))
-				val metadataVisible = device.wait(Until.hasObject(By.text("text/plain · 42 B")), HANDOFF_TIMEOUT_MS)
+				val metadataVisible =
+					device.wait(Until.hasObject(By.text("text/plain; charset=utf-8 · 42 B")), HANDOFF_TIMEOUT_MS)
 				assertTrue(
 					"The signed app did not show verified document metadata; visible text: ${visibleText(device)}",
 					metadataVisible,

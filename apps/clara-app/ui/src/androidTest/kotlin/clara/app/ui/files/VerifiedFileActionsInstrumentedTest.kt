@@ -36,7 +36,7 @@ class VerifiedFileActionsInstrumentedTest {
 		val file = File(context.cacheDir, "clara-downloads/test/image.png")
 		file.parentFile!!.mkdirs()
 		file.writeBytes(byteArrayOf(1, 2, 3))
-		val download = DownloadedFile(file, "image.png", "image/png", 3, "0".repeat(64))
+		val download = DownloadedFile(file, "image.png", "image/png; profile=srgb", 3, "0".repeat(64))
 
 		val open = VerifiedFileActions.openIntent(context, download)
 		val share = VerifiedFileActions.shareIntent(context, download)
@@ -45,6 +45,7 @@ class VerifiedFileActionsInstrumentedTest {
 		assertEquals("image/png", open.type)
 		assertTrue(open.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
 		assertEquals(Intent.ACTION_SEND, share.action)
+		assertEquals("image/png", share.type)
 		assertEquals(open.data, share.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java))
 		assertTrue(share.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION == 0)
 	}
