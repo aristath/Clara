@@ -32,6 +32,7 @@ dependencies {
 	implementation(project(":core"))
 	implementation(libs.androidx.core.ktx)
 	implementation(libs.androidx.work.runtime.ktx)
+	implementation(libs.androidx.health.connect)
 	implementation(libs.play.services.location)
 	implementation(libs.kotlinx.coroutines.core)
 	implementation(libs.kotlinx.serialization.json)
@@ -47,6 +48,7 @@ dependencies {
 	androidTestImplementation(libs.androidx.test.core)
 	androidTestImplementation(libs.androidx.test.runner)
 	androidTestImplementation(libs.androidx.test.junit)
+	androidTestImplementation("com.google.guava:guava:33.3.1-android")
 }
 
 tasks.withType<Test>().configureEach {

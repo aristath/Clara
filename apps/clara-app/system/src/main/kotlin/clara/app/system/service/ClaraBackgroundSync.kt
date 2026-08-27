@@ -23,6 +23,8 @@ import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.PhoneNotificationCommands
 import clara.app.system.notifications.PhoneNotificationSettings
 import clara.app.system.device.PhoneDeviceCommands
+import clara.app.system.health.PhoneHealthAccess
+import clara.app.system.health.PhoneHealthCollector
 import clara.app.system.notifications.ReminderScheduler
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
@@ -135,6 +137,9 @@ object ClaraBackgroundSync {
 			PhoneCalendarAccess(context).reconcile(db)
 			PhoneContactAccess(context).reconcile(db)
 			PhoneContextAccess(context).reconcile(db)
+			val healthAccess = PhoneHealthAccess(context)
+			healthAccess.reconcile(db)
+			PhoneHealthCollector(context, healthAccess).collect(db, background = true)
 			val initialCalendarScan = calendarEvents.scanSelectedCalendars()
 			tryTorRoute(
 				endpoint = pairing.endpoint,
@@ -155,6 +160,7 @@ object ClaraBackgroundSync {
 								if (op.startsWith("phone.notification.")) PhoneNotificationSettings(context).markSynced()
 								if (op.startsWith("phone.calendar.")) PhoneCalendarAccess(context).markSynced()
 								if (op.startsWith("phone.context.")) PhoneContextAccess(context).markSynced(idemKey)
+								if (op.startsWith("phone.health.")) PhoneHealthAccess(context).markSynced(op, idemKey)
 								if (op == "phone.contact.scan.finish" || op == "phone.contact.configure" || op == "phone.contact.purge") {
 									PhoneContactAccess(context).markSynced()
 								}
