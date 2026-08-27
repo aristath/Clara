@@ -124,6 +124,43 @@ class PhoneDeviceCommandsTest {
 	}
 
 	@Test
+	fun `parses canonical alarms and timers behind local confirmation`() {
+		val commands =
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"00000000-0000-4000-8000-000000000020","kind":"alarm_set","hour":7,"minutes":5,"message":"Morning medication","days":[2,4,6],"confirmation_policy":"always","created_at":10,"expires_at":100}""",
+					"""{"id":"00000000-0000-4000-8000-000000000021","kind":"timer_start","seconds":600,"message":"Pasta","confirmation_policy":"always","created_at":20,"expires_at":200}""",
+				),
+			)
+
+		assertEquals(listOf("alarm_set", "timer_start"), commands.map(PhoneDeviceCommand::kind))
+		assertEquals(7, commands.first().alarmHour)
+		assertEquals(5, commands.first().alarmMinutes)
+		assertEquals(listOf(2, 4, 6), commands.first().alarmDays)
+		assertEquals("Morning medication", commands.first().alarmMessage)
+		assertEquals(600, commands.last().timerSeconds)
+		assertEquals("Pasta", commands.last().timerMessage)
+		assertTrue(commands.all { it.confirmationPolicy == "always" })
+	}
+
+	@Test
+	fun `rejects malformed clock actions without weakening confirmation`() {
+		val rows =
+			listOf(
+				"""{"id":"00000000-0000-4000-8000-000000000022","kind":"alarm_set","hour":24,"minutes":0,"expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000023","kind":"alarm_set","hour":7,"minutes":60,"expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000024","kind":"alarm_set","hour":7,"minutes":0,"days":[2,2],"expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000025","kind":"alarm_set","hour":7,"minutes":0,"days":[0],"expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000026","kind":"alarm_set","hour":7,"minutes":0,"confirmation_policy":"preauthorized","expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000027","kind":"timer_start","seconds":0,"expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000028","kind":"timer_start","seconds":86401,"expires_at":100}""",
+				"""{"id":"00000000-0000-4000-8000-000000000029","kind":"timer_start","seconds":60,"message":"${"x".repeat(201)}","expires_at":100}""",
+			)
+
+		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())
+	}
+
+	@Test
 	fun `parses a bounded accessibility workflow without weakening biometric policy`() {
 		val command =
 			parsePhoneDeviceCommands(
