@@ -1079,16 +1079,66 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		).toMatchObject({ ok: true, ref: { completed: true } })
 	})
 
+	it("stores granular Health Connect changes over the authenticated pipe", async () => {
+		const now = Date.now()
+		expect(
+			await write(
+				"phone.health.configure",
+				{
+					enabled: true,
+					readTypes: ["steps", "weight"],
+					writeTypes: ["weight"],
+					historyDays: 30,
+					backgroundRead: true,
+					retentionDays: 365,
+					updatedAt: now,
+				},
+				"e2e-phone-health-configure-0001",
+			),
+		).toMatchObject({
+			ok: true,
+			ref: { enabled: true, readTypes: ["steps", "weight"], writeTypes: ["weight"] },
+		})
+		const batch = {
+			batchId: "ae4b1633-e3f5-4a80-ab89-caf83982623e",
+			observedAt: now,
+			changes: [
+				{
+					kind: "upsert",
+					record: {
+						schemaVersion: 1,
+						recordId: "e2e-health-weight",
+						recordType: "weight",
+						dataOriginPackage: "com.example.scale",
+						clientRecordId: null,
+						clientRecordVersion: 0,
+						recordingMethod: 1,
+						lastModifiedAt: now,
+						observedAt: now,
+						time: now,
+						values: { kilograms: 74.2 },
+					},
+				},
+			],
+		}
+		const accepted = await write("phone.health.batch", batch, "e2e-phone-health-batch-0001")
+		expect(accepted).toMatchObject({ ok: true, ref: { upserted: 1, deleted: 0 } })
+		const replay = await write("phone.health.batch", batch, "e2e-phone-health-batch-0001")
+		expect({ ok: replay.ok, ref: replay.ref }).toEqual({ ok: accepted.ok, ref: accepted.ref })
+	})
+
 	it("revocation forces re-pairing (G3 lost-device path)", async () => {
-		const [{ runWithUserContext }, { listPhoneContacts }, phoneContext] = await Promise.all([
+		const [{ runWithUserContext }, { listPhoneContacts }, phoneContext, phoneHealth] = await Promise.all([
 			import("$lib/server/core/users"),
 			import("$lib/server/phone-contacts/store"),
 			import("$lib/server/phone-context/store"),
+			import("$lib/server/phone-health/store"),
 		])
 		expect(runWithUserContext("user-1", () => listPhoneContacts(phonePubkey))).toHaveLength(1)
 		expect(
 			runWithUserContext("user-1", () => phoneContext.listPhoneContextObservations({ limit: 10 }, phonePubkey)),
 		).toHaveLength(1)
+		expect(runWithUserContext("user-1", () => phoneHealth.listPhoneHealthRecords({}, phonePubkey))).toHaveLength(1)
 		// Find the device and revoke it through the web API.
 		const { devices } = await json<{ devices: { id: number; label: string }[] }>(await api("/api/pipe/devices"))
 		const mine = devices.find((d) => d.label === phoneLabel)
@@ -1100,6 +1150,8 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 			runWithUserContext("user-1", () => phoneContext.listPhoneContextObservations({ limit: 10 }, phonePubkey)),
 		).toEqual([])
 		expect(runWithUserContext("user-1", () => phoneContext.listPhonePlaces(phonePubkey))).toEqual([])
+		expect(runWithUserContext("user-1", () => phoneHealth.listPhoneHealthRecords({}, phonePubkey))).toEqual([])
+		expect(runWithUserContext("user-1", () => phoneHealth.phoneHealthPreferences(phonePubkey).enabled)).toBe(false)
 		expect(runWithUserContext("user-1", () => phoneContext.phoneContextPreferences(phonePubkey).locationMode)).toBe(
 			"off",
 		)
