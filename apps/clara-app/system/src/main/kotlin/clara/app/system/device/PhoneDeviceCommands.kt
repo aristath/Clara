@@ -21,6 +21,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.AlarmClock
 import android.provider.ContactsContract
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -60,6 +61,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.net.URI
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.MonthDay
@@ -113,6 +115,15 @@ data class PhoneDeviceCommand(
 	val mediaAction: String? = null,
 	val mediaPackageName: String? = null,
 	val dndMode: String? = null,
+	val appPackageName: String? = null,
+	val settingsPage: String? = null,
+	val settingsPackageName: String? = null,
+	val linkUrl: String? = null,
+	val emailTo: List<String> = emptyList(),
+	val emailCc: List<String> = emptyList(),
+	val emailBcc: List<String> = emptyList(),
+	val emailSubject: String? = null,
+	val emailBody: String? = null,
 	val healthWrite: PhoneHealthWriteRequest? = null,
 	val accessibilityWorkflow: AccessibilityWorkflow?,
 	val requestedBy: String,
@@ -353,19 +364,23 @@ object PhoneDeviceCommands {
 							executeDirectDeviceAction(context, command)
 						} else {
 							val destination = destinationIntent(command, contactUri)
-							context.startActivity(
-								if (command.kind == "navigation_prepare") {
-									Intent.createChooser(destination, "Choose maps app").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-								} else {
-									destination
-								},
-							)
+							val launch =
+								when (command.kind) {
+									"navigation_prepare" -> Intent.createChooser(destination, "Choose maps app")
+									"email_compose" -> Intent.createChooser(destination, "Choose email app")
+									else -> destination
+								}.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+							context.startActivity(launch)
 							when (command.kind) {
 								"message_compose" -> "Messaging app opened"
 								"call_prepare" -> "Dialer opened"
 								"navigation_prepare" -> "Mapping app opened"
 								"alarm_set" -> "Alarm set in the clock app"
 								"timer_start" -> "Timer started in the clock app"
+								"settings_open" -> "Android settings opened"
+								"link_open" -> "Link opened"
+								"email_compose" -> "Email app opened"
+								"contact_open" -> "Android contact opened"
 								else -> "Android Contacts editor opened; saving remains under user control"
 							}
 						}
@@ -460,6 +475,11 @@ object PhoneDeviceCommands {
 				"volume_adjust" -> "Change volume"
 				"media_control" -> "Control media"
 				"dnd_set" -> "Change Do Not Disturb"
+				"app_open" -> "Open application"
+				"settings_open" -> "Open settings"
+				"link_open" -> "Open link"
+				"email_compose" -> "Compose email"
+				"contact_open" -> "Open contact"
 				"health_write" -> "Review health record"
 				"accessibility_workflow" -> "Review device control"
 				else -> error("Unsupported phone device command")
@@ -475,6 +495,11 @@ object PhoneDeviceCommands {
 				"volume_adjust" -> volumeSummary(command)
 				"media_control" -> mediaSummary(command)
 				"dnd_set" -> doNotDisturbLabel(checkNotNull(command.dndMode))
+				"app_open" -> checkNotNull(command.appPackageName)
+				"settings_open" -> settingsPageLabel(checkNotNull(command.settingsPage))
+				"link_open" -> checkNotNull(command.linkUrl)
+				"email_compose" -> command.emailSubject ?: command.emailTo.firstOrNull() ?: "New email draft"
+				"contact_open" -> "Synchronized Android contact"
 				"health_write" -> command.healthWrite?.let { PhoneHealthCatalog.require(it.recordType).label } ?: "Health Connect record"
 				"accessibility_workflow" -> command.accessibilityWorkflow?.userRequest ?: "Device control workflow"
 				else -> command.contactDraft?.displayName ?: "Android contact"
@@ -490,6 +515,11 @@ object PhoneDeviceCommands {
 				"volume_adjust" -> "Apply this change to the ${command.volumeStream} audio stream."
 				"media_control" -> command.mediaPackageName?.let { "Send this action only to an active session from $it." } ?: "Send this action to Android's highest-priority active media session."
 				"dnd_set" -> "Change Clara's Android Do Not Disturb rule to this exact mode."
+				"app_open" -> "Open this exact installed Android package."
+				"settings_open" -> command.settingsPackageName?.let { "Open ${settingsPageLabel(checkNotNull(command.settingsPage))} for $it." } ?: "Open this standard Android settings page."
+				"link_open" -> "Open this complete web address in the chosen browser."
+				"email_compose" -> emailSummary(command)
+				"contact_open" -> "Open the exact Android contact previously synchronized with Clara."
 				"health_write" -> "Review exactly what Clara will add to Health Connect. Strong biometric confirmation is required."
 				"accessibility_workflow" -> command.accessibilityWorkflow?.let { "${it.steps.size} reviewed steps in ${it.allowedPackages.size} app(s)" } ?: target
 				else -> contactDraftSummary(checkNotNull(command.contactDraft))
@@ -501,6 +531,10 @@ object PhoneDeviceCommands {
 				command.kind.startsWith("contact_") -> "Android Contacts"
 				command.kind == "navigation_prepare" -> "Mapping app"
 				command.kind == "alarm_set" || command.kind == "timer_start" -> "Clock app"
+				command.kind == "app_open" -> "Installed application"
+				command.kind == "settings_open" -> "Android Settings"
+				command.kind == "link_open" -> "Web browser"
+				command.kind == "email_compose" -> "Email app"
 				command.kind in DIRECT_DEVICE_ACTIONS -> "Android system"
 				command.kind == "message_compose" -> "Messaging app"
 				else -> "System dialer"
@@ -785,6 +819,13 @@ fun destinationIntent(
 			}
 			contactEditorIntent(Intent.ACTION_EDIT, target, checkNotNull(command.contactDraft))
 		}
+		"contact_open" -> {
+			val target = checkNotNull(contactUri) { "The Android contact is no longer available on this phone." }
+			check(target.scheme == "content" && target.authority == ContactsContract.AUTHORITY) {
+				"The Android contact reference is invalid."
+			}
+			Intent(Intent.ACTION_VIEW, target).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+		}
 		"navigation_prepare" ->
 			Intent(Intent.ACTION_VIEW, navigationUri(command)).apply {
 				addCategory(Intent.CATEGORY_BROWSABLE)
@@ -806,6 +847,13 @@ fun destinationIntent(
 				putExtra(AlarmClock.EXTRA_SKIP_UI, true)
 				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 			}
+		"settings_open" -> settingsIntent(checkNotNull(command.settingsPage), command.settingsPackageName)
+		"link_open" ->
+			Intent(Intent.ACTION_VIEW, Uri.parse(checkNotNull(command.linkUrl))).apply {
+				addCategory(Intent.CATEGORY_BROWSABLE)
+				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+			}
+		"email_compose" -> emailIntent(command)
 		else -> error("Unsupported phone device command")
 	}
 
@@ -818,7 +866,55 @@ internal fun executeDirectDeviceAction(
 		"volume_adjust" -> adjustVolume(context, command)
 		"media_control" -> controlMedia(context, command)
 		"dnd_set" -> setDoNotDisturb(context, checkNotNull(command.dndMode))
+		"app_open" -> openApplication(context, checkNotNull(command.appPackageName))
 		else -> error("Unsupported direct device action")
+	}
+
+private fun openApplication(
+	context: Context,
+	packageName: String,
+): String {
+	val sender = context.packageManager.getLaunchIntentSenderForPackage(packageName)
+	context.startIntentSender(sender, null, 0, 0, 0)
+	return "Application opened"
+}
+
+internal fun settingsIntent(
+	page: String,
+	packageName: String?,
+): Intent {
+	val action =
+		when (page) {
+			"general" -> Settings.ACTION_SETTINGS
+			"wifi" -> Settings.ACTION_WIFI_SETTINGS
+			"bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+			"location" -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+			"display" -> Settings.ACTION_DISPLAY_SETTINGS
+			"sound" -> Settings.ACTION_SOUND_SETTINGS
+			"notifications" -> Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS
+			"battery_saver" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+			"privacy" -> Settings.ACTION_PRIVACY_SETTINGS
+			"accessibility" -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+			"default_apps" -> Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS
+			"app_details" -> Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+			"app_notifications" -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
+			else -> error("Unsupported Android settings page")
+		}
+	return Intent(action).apply {
+		if (page == "app_details") data = Uri.fromParts("package", checkNotNull(packageName), null)
+		if (page == "app_notifications") putExtra(Settings.EXTRA_APP_PACKAGE, checkNotNull(packageName))
+		addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+	}
+}
+
+internal fun emailIntent(command: PhoneDeviceCommand): Intent =
+	Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", command.emailTo.joinToString(","), null)).apply {
+		if (command.emailTo.isNotEmpty()) putExtra(Intent.EXTRA_EMAIL, command.emailTo.toTypedArray())
+		if (command.emailCc.isNotEmpty()) putExtra(Intent.EXTRA_CC, command.emailCc.toTypedArray())
+		if (command.emailBcc.isNotEmpty()) putExtra(Intent.EXTRA_BCC, command.emailBcc.toTypedArray())
+		command.emailSubject?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
+		command.emailBody?.let { putExtra(Intent.EXTRA_TEXT, it) }
+		addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 	}
 
 private fun setFlashlight(
@@ -1007,6 +1103,33 @@ private fun doNotDisturbLabel(mode: String): String =
 		else -> error("Unsupported Do Not Disturb mode")
 	}
 
+internal fun settingsPageLabel(page: String): String =
+	when (page) {
+		"general" -> "General settings"
+		"wifi" -> "Wi-Fi settings"
+		"bluetooth" -> "Bluetooth settings"
+		"location" -> "Location settings"
+		"display" -> "Display settings"
+		"sound" -> "Sound settings"
+		"notifications" -> "Notification settings"
+		"battery_saver" -> "Battery Saver settings"
+		"privacy" -> "Privacy settings"
+		"accessibility" -> "Accessibility settings"
+		"default_apps" -> "Default apps"
+		"app_details" -> "Application details"
+		"app_notifications" -> "Application notifications"
+		else -> error("Unsupported Android settings page")
+	}
+
+private fun emailSummary(command: PhoneDeviceCommand): String =
+	buildList {
+		if (command.emailTo.isNotEmpty()) add("To: ${command.emailTo.joinToString(", ")}")
+		if (command.emailCc.isNotEmpty()) add("Cc: ${command.emailCc.joinToString(", ")}")
+		if (command.emailBcc.isNotEmpty()) add("Bcc: ${command.emailBcc.joinToString(", ")}")
+		command.emailSubject?.let { add("Subject: $it") }
+		command.emailBody?.let { add(it) }
+	}.joinToString("\n").take(MAX_NOTIFICATION_DETAIL)
+
 internal fun navigationUri(command: PhoneDeviceCommand): Uri {
 	require(command.kind == "navigation_prepare")
 	val latitude = command.navigationLatitude
@@ -1170,7 +1293,7 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val body = row.string("body", trim = false)?.trim()?.takeIf(String::isNotEmpty)
 			val phoneNumber = row.string("phone_number")
 			val contactId =
-				if (kind == "contact_edit") row.string("contact_id")?.lowercase()?.takeIf(UUID::matches)
+				if (kind == "contact_edit" || kind == "contact_open") row.string("contact_id")?.lowercase()?.takeIf(UUID::matches)
 				else null
 			val contactDraft = if (kind.startsWith("contact_")) row.contactDraft() else null
 			val locationPrecision =
@@ -1203,6 +1326,17 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				if (kind == "media_control") row.boundedString("package_name", 255)?.takeIf(ANDROID_PACKAGE::matches)
 				else null
 			val dndMode = if (kind == "dnd_set") row.string("mode")?.takeIf { it in DND_MODES } else null
+			val appPackageName = if (kind == "app_open") row.boundedString("package_name", 255)?.takeIf(ANDROID_PACKAGE::matches) else null
+			val settingsPage = if (kind == "settings_open") row.string("page")?.takeIf { it in SETTINGS_PAGES } else null
+			val settingsPackageName =
+				if (kind == "settings_open") row.boundedString("package_name", 255)?.takeIf(ANDROID_PACKAGE::matches)
+				else null
+			val linkUrl = if (kind == "link_open") row.safeWebUrl("url") else null
+			val emailTo = if (kind == "email_compose") row.emailList("to") else emptyList()
+			val emailCc = if (kind == "email_compose") row.emailList("cc") else emptyList()
+			val emailBcc = if (kind == "email_compose") row.emailList("bcc") else emptyList()
+			val emailSubject = if (kind == "email_compose") row.boundedString("subject", MAX_EMAIL_SUBJECT, multiline = true) else null
+			val emailBody = if (kind == "email_compose") row.boundedString("body", MAX_EMAIL_BODY, multiline = true) else null
 			val healthWrite = if (kind == "health_write") parsePhoneHealthWrite(row) else null
 			val accessibilityWorkflow = if (kind == "accessibility_workflow") parseAccessibilityWorkflow(row) else null
 			when (kind) {
@@ -1236,6 +1370,21 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 					if ("package_name" in row && mediaPackageName == null) return@runCatching null
 				}
 				"dnd_set" -> if (dndMode == null) return@runCatching null
+				"app_open" -> if (appPackageName == null) return@runCatching null
+				"settings_open" -> {
+					if (settingsPage == null) return@runCatching null
+					val requiresPackage = settingsPage == "app_details" || settingsPage == "app_notifications"
+					if (requiresPackage != ("package_name" in row) || (requiresPackage && settingsPackageName == null)) {
+						return@runCatching null
+					}
+				}
+				"link_open" -> if (linkUrl == null) return@runCatching null
+				"email_compose" -> {
+					if (emailTo.isEmpty() && emailCc.isEmpty() && emailBcc.isEmpty() && emailSubject == null && emailBody == null) {
+						return@runCatching null
+					}
+				}
+				"contact_open" -> if (contactId == null) return@runCatching null
 				"health_write" -> if (healthWrite == null || confirmationPolicy != "biometric") return@runCatching null
 				"accessibility_workflow" -> {
 					if (accessibilityWorkflow == null || confirmationPolicy == "preauthorized") return@runCatching null
@@ -1271,6 +1420,15 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				mediaAction = mediaAction,
 				mediaPackageName = mediaPackageName,
 				dndMode = dndMode,
+				appPackageName = appPackageName,
+				settingsPage = settingsPage,
+				settingsPackageName = settingsPackageName,
+				linkUrl = linkUrl,
+				emailTo = emailTo,
+				emailCc = emailCc,
+				emailBcc = emailBcc,
+				emailSubject = emailSubject,
+				emailBody = emailBody,
 				healthWrite = healthWrite,
 				accessibilityWorkflow = accessibilityWorkflow,
 				requestedBy = requestedBy,
@@ -1298,6 +1456,28 @@ private fun JsonObject.contactDraft(): PhoneContactDraft? {
 		notes == null && birthday == null && relationships.isEmpty()
 	) return null
 	return PhoneContactDraft(displayName, phones, emails, organization, jobTitle, notes, birthday, relationships)
+}
+
+private fun JsonObject.safeWebUrl(key: String): String? {
+	val value = boundedString(key, MAX_URL) ?: return null
+	val uri = runCatching { URI(value) }.getOrNull() ?: return null
+	if ((uri.scheme != "https" && uri.scheme != "http") || uri.host.isNullOrBlank() || uri.rawUserInfo != null) return null
+	return value
+}
+
+private fun JsonObject.emailList(key: String): List<String> {
+	if (key !in this) return emptyList()
+	val values = this[key] as? JsonArray ?: error("$key is invalid")
+	if (values.size > MAX_EMAIL_RECIPIENTS) error("$key is invalid")
+	val result =
+		values.map { element ->
+			val primitive = element as? JsonPrimitive ?: error("$key is invalid")
+			if (!primitive.isString) error("$key is invalid")
+			primitive.content.trim().takeIf { it.length <= MAX_EMAIL && EMAIL.matches(it) }
+				?: error("$key is invalid")
+		}
+	if (result.distinctBy(String::lowercase).size != result.size) error("$key is invalid")
+	return result
 }
 
 private fun JsonObject.boundedString(
@@ -1412,13 +1592,14 @@ private fun JsonObject.requestedBy(): String? =
 
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 private val KINDS =
-	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control", "dnd_set", "health_write", "accessibility_workflow")
+	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open", "settings_open", "link_open", "email_compose", "contact_open", "health_write", "accessibility_workflow")
 private val CONFIRMATION_POLICIES = setOf("always", "biometric", "preauthorized")
-private val DIRECT_DEVICE_ACTIONS = setOf("flashlight_set", "volume_adjust", "media_control", "dnd_set")
+private val DIRECT_DEVICE_ACTIONS = setOf("flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open")
 private val VOLUME_STREAMS = setOf("media", "ring", "notification", "alarm")
 private val VOLUME_ACTIONS = setOf("set", "raise", "lower", "mute", "unmute")
 private val MEDIA_ACTIONS = setOf("play", "pause", "toggle", "next", "previous", "stop")
 private val DND_MODES = setOf("off", "priority", "alarms_only", "total_silence")
+private val SETTINGS_PAGES = setOf("general", "wifi", "bluetooth", "location", "display", "sound", "notifications", "battery_saver", "privacy", "accessibility", "default_apps", "app_details", "app_notifications")
 private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 private val ANDROID_PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+$")
 private val URI_SCHEME = Regex("^[a-z][a-z0-9+.-]*:|://", RegexOption.IGNORE_CASE)
@@ -1433,6 +1614,10 @@ private const val MAX_BODY = 4_000
 private const val MAX_REQUESTED_BY = 200
 private const val MAX_NAVIGATION_QUERY = 500
 private const val MAX_CLOCK_MESSAGE = 200
+private const val MAX_URL = 2_048
+private const val MAX_EMAIL_RECIPIENTS = 20
+private const val MAX_EMAIL_SUBJECT = 500
+private const val MAX_EMAIL_BODY = 10_000
 private const val PROCESSING_LEASE_MS = 5 * 60_000L
 private const val ACCESSIBILITY_PROCESSING_LEASE_MS = 15 * 60_000L
 private val ALARM_DAY_LABELS = mapOf(1 to "Sun", 2 to "Mon", 3 to "Tue", 4 to "Wed", 5 to "Thu", 6 to "Fri", 7 to "Sat")

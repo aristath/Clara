@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.AlarmClock
 import android.provider.ContactsContract
+import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -122,6 +123,89 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		assertTrue(timerIntent.getBooleanExtra(AlarmClock.EXTRA_SKIP_UI, false))
 		assertEquals(null, timerIntent.component)
 		assertEquals(null, timerIntent.`package`)
+	}
+
+	@Test
+	fun publicDestinationIntentsUseOnlyValidatedStandardAndroidContracts() {
+		val settings = destinationIntent(parsePhoneDeviceCommands(listOf(settingsRow(SETTINGS_ID).toString())).single())
+		assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, settings.action)
+		assertEquals(target.packageName, settings.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+		assertEquals(null, settings.component)
+
+		val link = parsePhoneDeviceCommands(listOf(linkRow(LINK_ID).toString())).single()
+		val linkIntent = destinationIntent(link)
+		assertEquals(Intent.ACTION_VIEW, linkIntent.action)
+		assertEquals("https", linkIntent.data?.scheme)
+		assertEquals("example.com", linkIntent.data?.host)
+		assertTrue(Intent.CATEGORY_BROWSABLE in linkIntent.categories.orEmpty())
+		assertEquals(null, linkIntent.component)
+
+		val email = parsePhoneDeviceCommands(listOf(emailRow(EMAIL_ID).toString())).single()
+		val draft = destinationIntent(email)
+		assertEquals(Intent.ACTION_SENDTO, draft.action)
+		assertEquals("mailto", draft.data?.scheme)
+		assertEquals("ada@example.com", draft.data?.schemeSpecificPart)
+		assertEquals(arrayOf("ada@example.com").toList(), draft.getStringArrayExtra(Intent.EXTRA_EMAIL)?.toList())
+		assertEquals(arrayOf("charles@example.com").toList(), draft.getStringArrayExtra(Intent.EXTRA_CC)?.toList())
+		assertEquals("Android notes", draft.getStringExtra(Intent.EXTRA_SUBJECT))
+		assertEquals("Reviewed draft", draft.getStringExtra(Intent.EXTRA_TEXT))
+		assertEquals(null, draft.component)
+
+		val contact = parsePhoneDeviceCommands(listOf(contactOpenRow(CONTACT_OPEN_ID).toString())).single()
+		val providerUri = Uri.parse("content://com.android.contacts/contacts/lookup/stable-key/42")
+		val contactIntent = destinationIntent(contact, providerUri)
+		assertEquals(Intent.ACTION_VIEW, contactIntent.action)
+		assertEquals(providerUri, contactIntent.data)
+		assertEquals(null, contactIntent.component)
+	}
+
+	@Test
+	fun publicDestinationsExposeExactLocalReviewAndRemainInertWhenDenied() {
+		val manager = target.getSystemService(NotificationManager::class.java)
+		MirrorDb(target).use { db ->
+			db.replaceRows(
+				"deviceCommands",
+				mapOf(
+					"deviceCommands:$APP_ID" to appRow(APP_ID).toString(),
+					"deviceCommands:$SETTINGS_ID" to settingsRow(SETTINGS_ID).toString(),
+					"deviceCommands:$LINK_ID" to linkRow(LINK_ID).toString(),
+					"deviceCommands:$EMAIL_ID" to emailRow(EMAIL_ID).toString(),
+					"deviceCommands:$CONTACT_OPEN_ID" to contactOpenRow(CONTACT_OPEN_ID).toString(),
+				),
+			)
+			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 5)
+		}
+		val app = manager.activeNotifications.single { it.tag == "clara:device-command:$APP_ID" }
+		val settings = manager.activeNotifications.single { it.tag == "clara:device-command:$SETTINGS_ID" }
+		val link = manager.activeNotifications.single { it.tag == "clara:device-command:$LINK_ID" }
+		val email = manager.activeNotifications.single { it.tag == "clara:device-command:$EMAIL_ID" }
+		val contact = manager.activeNotifications.single { it.tag == "clara:device-command:$CONTACT_OPEN_ID" }
+		assertEquals("Open application", app.notification.extras.getString("android.title"))
+		assertEquals("clara.app", app.notification.extras.getString("android.text"))
+		assertEquals("Open settings", settings.notification.extras.getString("android.title"))
+		assertEquals("Application notifications", settings.notification.extras.getString("android.text"))
+		assertEquals("Open link", link.notification.extras.getString("android.title"))
+		assertEquals("https://example.com/notes", link.notification.extras.getString("android.text"))
+		assertEquals("Compose email", email.notification.extras.getString("android.title"))
+		assertEquals("Android notes", email.notification.extras.getString("android.text"))
+		assertEquals("Open contact", contact.notification.extras.getString("android.title"))
+		for (notification in listOf(app, settings, link, email, contact)) {
+			notification.notification.actions.first().actionIntent.send()
+		}
+		for (id in listOf(APP_ID, SETTINGS_ID, LINK_ID, EMAIL_ID, CONTACT_OPEN_ID)) waitForResult(id, "denied")
+	}
+
+	@Test
+	fun confirmedApplicationDestinationLaunchesOnlyTheExactInstalledPackage() {
+		MirrorDb(target).use { db ->
+			db.replaceRows("deviceCommands", mapOf("deviceCommands:$APP_ID" to appRow(APP_ID).toString()))
+			PhoneDeviceCommands.reconcile(target, db)
+		}
+		val manager = target.getSystemService(NotificationManager::class.java)
+		manager.activeNotifications.single { it.tag == "clara:device-command:$APP_ID" }
+			.notification.actions.last().actionIntent.send()
+		waitForResult(APP_ID, "executed")
+		assertEquals("Application opened", resultMessage(APP_ID))
 	}
 
 	@Test
@@ -637,6 +721,60 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			put("expires_at", System.currentTimeMillis() + 60_000)
 		}
 
+	private fun appRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "app_open")
+			put("package_name", target.packageName)
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
+	private fun settingsRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "settings_open")
+			put("page", "app_notifications")
+			put("package_name", target.packageName)
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
+	private fun linkRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "link_open")
+			put("url", "https://example.com/notes")
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
+	private fun emailRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "email_compose")
+			put("to", buildJsonArray { add("ada@example.com") })
+			put("cc", buildJsonArray { add("charles@example.com") })
+			put("subject", "Android notes")
+			put("body", "Reviewed draft")
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
+	private fun contactOpenRow(id: String) =
+		buildJsonObject {
+			put("id", id)
+			put("kind", "contact_open")
+			put("contact_id", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+			put("confirmation_policy", "always")
+			put("created_at", System.currentTimeMillis())
+			put("expires_at", System.currentTimeMillis() + 60_000)
+		}
+
 	private fun locationRow(id: String) =
 		buildJsonObject {
 			put("id", id)
@@ -731,5 +869,10 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		const val VOLUME_ID = "00000000-0000-4000-8000-000000000052"
 		const val MEDIA_ID = "00000000-0000-4000-8000-000000000053"
 		const val DND_ID = "00000000-0000-4000-8000-000000000054"
+		const val APP_ID = "00000000-0000-4000-8000-000000000061"
+		const val SETTINGS_ID = "00000000-0000-4000-8000-000000000062"
+		const val LINK_ID = "00000000-0000-4000-8000-000000000063"
+		const val EMAIL_ID = "00000000-0000-4000-8000-000000000064"
+		const val CONTACT_OPEN_ID = "00000000-0000-4000-8000-000000000065"
 	}
 }
