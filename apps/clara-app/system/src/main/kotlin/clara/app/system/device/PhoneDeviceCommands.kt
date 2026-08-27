@@ -30,6 +30,9 @@ import clara.app.system.context.PhoneContextAccess
 import clara.app.system.context.PhoneLocationCollector
 import clara.app.system.context.PhoneLocationMode
 import clara.app.system.context.PhoneLocationPrecision
+import clara.app.system.health.PhoneHealthWriteRequest
+import clara.app.system.health.PhoneHealthCatalog
+import clara.app.system.health.parsePhoneHealthWrite
 import clara.app.system.notifications.NotificationActionReceiver
 import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.stableLocalNotificationId
@@ -84,6 +87,7 @@ data class PhoneDeviceCommand(
 	val navigationLongitude: Double?,
 	val navigationLabel: String?,
 	val navigationMode: String?,
+	val healthWrite: PhoneHealthWriteRequest? = null,
 	val accessibilityWorkflow: AccessibilityWorkflow?,
 	val requestedBy: String,
 	val confirmationPolicy: String,
@@ -95,6 +99,7 @@ data class PhoneDeviceCommandResult(
 	val status: String,
 	val message: String? = null,
 	val observationId: String? = null,
+	val healthRecordId: String? = null,
 )
 
 data class PhoneDeviceCommandEnvelope(
@@ -146,6 +151,12 @@ object PhoneDeviceCommands {
 		for ((id, delivery) in deliveries.toMap()) {
 			when {
 				id !in byId -> {
+					cancel(context, id, delivery.notificationId)
+					db.removePhoneDeviceCommandDelivery(id)
+					deliveries.remove(id)
+					changed += 1
+				}
+				delivery.status == "processing" && delivery.updatedAt <= now - processingLease(byId[id]) && byId[id]?.kind == "health_write" -> {
 					cancel(context, id, delivery.notificationId)
 					db.removePhoneDeviceCommandDelivery(id)
 					deliveries.remove(id)
@@ -304,7 +315,9 @@ object PhoneDeviceCommands {
 			}
 			val result =
 				runCatching {
-					check(command.kind != "accessibility_workflow") { "Accessibility workflows require the dedicated local review." }
+					check(command.kind != "accessibility_workflow" && command.kind != "health_write") {
+						"This action requires its dedicated local review."
+					}
 					val contactUri =
 						command.contactId?.let { contactId ->
 							db.phoneContactProviderReference(contactId)?.let(Uri::parse)
@@ -364,6 +377,7 @@ object PhoneDeviceCommands {
 				put("status", result.status)
 				result.message?.let { put("message", it.take(1_000)) }
 				result.observationId?.let { put("observation_id", it) }
+				result.healthRecordId?.let { put("health_record_id", it) }
 			}
 		val idemKey = "device-command-result-$commandId"
 		val live = DataSyncService.INSTANCE
@@ -406,6 +420,7 @@ object PhoneDeviceCommands {
 				"contact_create" -> "Create contact"
 				"contact_edit" -> "Edit contact"
 				"navigation_prepare" -> if (command.navigationMode == "navigate") "Navigate" else "Show on map"
+				"health_write" -> "Review health record"
 				"accessibility_workflow" -> "Review device control"
 				else -> error("Unsupported phone device command")
 			}
@@ -414,6 +429,7 @@ object PhoneDeviceCommands {
 				"message_compose" -> command.recipient ?: "New conversation"
 				"call_prepare" -> checkNotNull(command.phoneNumber)
 				"navigation_prepare" -> command.navigationLabel ?: command.navigationQuery ?: "Pinned location"
+				"health_write" -> command.healthWrite?.let { PhoneHealthCatalog.require(it.recordType).label } ?: "Health Connect record"
 				"accessibility_workflow" -> command.accessibilityWorkflow?.userRequest ?: "Device control workflow"
 				else -> command.contactDraft?.displayName ?: "Android contact"
 			}
@@ -422,12 +438,14 @@ object PhoneDeviceCommands {
 				"message_compose" -> command.body ?: target
 				"call_prepare" -> target
 				"navigation_prepare" -> navigationSummary(command)
+				"health_write" -> "Review exactly what Clara will add to Health Connect. Strong biometric confirmation is required."
 				"accessibility_workflow" -> command.accessibilityWorkflow?.let { "${it.steps.size} reviewed steps in ${it.allowedPackages.size} app(s)" } ?: target
 				else -> contactDraftSummary(checkNotNull(command.contactDraft))
 			}
 		val destination =
 			when {
 				command.kind == "accessibility_workflow" -> "Clara device control"
+				command.kind == "health_write" -> "Health Connect"
 				command.kind.startsWith("contact_") -> "Android Contacts"
 				command.kind == "navigation_prepare" -> "Mapping app"
 				command.kind == "message_compose" -> "Messaging app"
@@ -530,11 +548,11 @@ object PhoneDeviceCommands {
 		command: PhoneDeviceCommand,
 	): NotificationCompat.Action {
 		val intent =
-			(if (command.kind == "accessibility_workflow") {
-				Intent().setClassName(context.packageName, "clara.app.ui.accessibility.AccessibilityReviewActivity")
-			} else {
-				Intent(context, DeviceCommandActivity::class.java)
-			}).apply {
+			when (command.kind) {
+				"accessibility_workflow" -> Intent().setClassName(context.packageName, "clara.app.ui.accessibility.AccessibilityReviewActivity")
+				"health_write" -> Intent().setClassName(context.packageName, "clara.app.ui.health.HealthWriteReviewActivity")
+				else -> Intent(context, DeviceCommandActivity::class.java)
+			}.apply {
 				action = ACTION_APPROVE
 				putExtra(EXTRA_COMMAND_ID, command.id)
 			}
@@ -837,7 +855,7 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val requestedBy = row.requestedBy() ?: return@runCatching null
 			val confirmationPolicy = row.string("confirmation_policy") ?: "always"
 			if (confirmationPolicy !in CONFIRMATION_POLICIES) return@runCatching null
-			if (kind != "location_current" && kind != "accessibility_workflow" && confirmationPolicy != "always") {
+			if (kind != "location_current" && kind != "accessibility_workflow" && kind != "health_write" && confirmationPolicy != "always") {
 				return@runCatching null
 			}
 			val recipient = row.string("recipient")
@@ -862,6 +880,7 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val navigationLongitude = if (kind == "navigation_prepare") row.finite("longitude", -180.0, 180.0) else null
 			val navigationLabel = if (kind == "navigation_prepare") row.boundedString("label", MAX_CONTACT_NAME) else null
 			val navigationMode = if (kind == "navigation_prepare") row.string("mode")?.takeIf { it == "show" || it == "navigate" } else null
+			val healthWrite = if (kind == "health_write") parsePhoneHealthWrite(row) else null
 			val accessibilityWorkflow = if (kind == "accessibility_workflow") parseAccessibilityWorkflow(row) else null
 			when (kind) {
 				"message_compose" -> {
@@ -881,6 +900,7 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 						return@runCatching null
 					}
 				}
+				"health_write" -> if (healthWrite == null || confirmationPolicy != "biometric") return@runCatching null
 				"accessibility_workflow" -> {
 					if (accessibilityWorkflow == null || confirmationPolicy == "preauthorized") return@runCatching null
 					if (accessibilityWorkflow.risk == AccessibilityRisk.SENSITIVE && confirmationPolicy != "biometric") {
@@ -902,6 +922,7 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				navigationLongitude = navigationLongitude,
 				navigationLabel = navigationLabel,
 				navigationMode = navigationMode,
+				healthWrite = healthWrite,
 				accessibilityWorkflow = accessibilityWorkflow,
 				requestedBy = requestedBy,
 				confirmationPolicy = confirmationPolicy,
@@ -1019,7 +1040,7 @@ private fun JsonObject.requestedBy(): String? =
 
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 private val KINDS =
-	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "accessibility_workflow")
+	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "health_write", "accessibility_workflow")
 private val CONFIRMATION_POLICIES = setOf("always", "biometric", "preauthorized")
 private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 private val URI_SCHEME = Regex("^[a-z][a-z0-9+.-]*:|://", RegexOption.IGNORE_CASE)

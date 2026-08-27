@@ -75,6 +75,10 @@
 			android:excludeFromRecents="true"
 			android:exported="false" />
 		<activity
+			android:name=".health.HealthWriteReviewActivity"
+			android:excludeFromRecents="true"
+			android:exported="false" />
+		<activity
 			android:name=".assistant.VoiceAssistActivity"
 			android:excludeFromRecents="true"
 			android:exported="true"

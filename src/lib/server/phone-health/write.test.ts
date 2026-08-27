@@ -83,5 +83,51 @@ describe("Health Connect write validation", () => {
 				1_000,
 			),
 		).toThrow("health_write_samples_not_ordered")
+		expect(() =>
+			normalizePhoneHealthWrite({ recordType: "steps", startTime: 1, endTime: 2, values: { count: 0 } }, 1_000),
+		).toThrow("health_write_count_invalid")
+		expect(() =>
+			normalizePhoneHealthWrite(
+				{ recordType: "distance", startTime: 1, endTime: 2, values: { meters: 1_000_001 } },
+				1_000,
+			),
+		).toThrow("health_write_meters_invalid")
+		expect(() =>
+			normalizePhoneHealthWrite(
+				{
+					recordType: "active_calories_burned",
+					startTime: 1,
+					endTime: 2,
+					values: { kilocalories: 1_000_001 },
+				},
+				1_000,
+			),
+		).toThrow("health_write_kilocalories_invalid")
+		expect(() =>
+			normalizePhoneHealthWrite(
+				{ recordType: "distance", startTime: 1, endTime: 1, values: { meters: 1 } },
+				1_000,
+			),
+		).toThrow("health_write_time_range_invalid")
+		expect(() =>
+			normalizePhoneHealthWrite(
+				{ recordType: "hydration", startTime: 1, endTime: 2, values: { liters: 101 } },
+				1_000,
+			),
+		).toThrow("health_write_liters_invalid")
+		expect(() =>
+			normalizePhoneHealthWrite({ recordType: "basal_metabolic_rate", time: 1, values: { watts: 485 } }, 1_000),
+		).toThrow("health_write_watts_invalid")
+		expect(() =>
+			normalizePhoneHealthWrite(
+				{
+					recordType: "menstruation_period",
+					startTime: 1,
+					endTime: 31 * 24 * 60 * 60_000 + 2,
+					values: {},
+				},
+				Number.MAX_SAFE_INTEGER,
+			),
+		).toThrow("health_write_time_range_invalid")
 	})
 })
