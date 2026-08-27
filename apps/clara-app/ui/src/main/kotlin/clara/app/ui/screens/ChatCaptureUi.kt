@@ -1,6 +1,8 @@
 package clara.app.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ScreenShare
 import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Description
@@ -45,10 +48,16 @@ internal fun AttachmentSourceSheet(
 	onScanQr: () -> Unit,
 	onReadText: () -> Unit,
 	onRecordVoiceNote: () -> Unit,
+	onRecordScreen: () -> Unit,
 	onChooseFiles: () -> Unit,
 ) {
 	ModalBottomSheet(onDismissRequest = onDismiss) {
-		Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+		Column(
+			Modifier
+				.fillMaxWidth()
+				.verticalScroll(rememberScrollState())
+				.padding(bottom = 12.dp),
+		) {
 			Text(
 				"Add to chat",
 				style = MaterialTheme.typography.titleMedium,
@@ -59,6 +68,7 @@ internal fun AttachmentSourceSheet(
 			AttachmentSourceRow(Icons.Outlined.QrCodeScanner, "Scan QR code", onScanQr)
 			AttachmentSourceRow(Icons.AutoMirrored.Outlined.TextSnippet, "Read text from image", onReadText)
 			AttachmentSourceRow(Icons.Outlined.Mic, "Record voice note", onRecordVoiceNote)
+			AttachmentSourceRow(Icons.AutoMirrored.Outlined.ScreenShare, "Record screen", onRecordScreen)
 			AttachmentSourceRow(Icons.Outlined.FolderOpen, "Choose files", onChooseFiles)
 		}
 	}
@@ -71,7 +81,7 @@ private fun AttachmentSourceRow(
 	onClick: () -> Unit,
 ) {
 	Row(
-		Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+		Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
 		horizontalArrangement = Arrangement.spacedBy(16.dp),
 		verticalAlignment = Alignment.CenterVertically,
 	) {

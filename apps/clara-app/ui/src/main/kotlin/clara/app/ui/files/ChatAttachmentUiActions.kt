@@ -17,6 +17,8 @@ interface ChatAttachmentUiActions {
 
 	suspend fun stageVoiceNote(uri: Uri): PendingUpload = stageAttachment(uri, "audio/mp4")
 
+	suspend fun stageScreenRecording(uri: Uri): PendingUpload = stageAttachment(uri, "video/mp4")
+
 	suspend fun pendingUploads(): List<PendingUpload>
 
 	suspend fun discardUpload(uploadId: String)
@@ -49,6 +51,13 @@ class AndroidChatAttachmentUiActions(
 			chatContextSource = "android_voice_note",
 			transcribeAudio = true,
 			declaredMimeType = "audio/mp4",
+		)
+
+	override suspend fun stageScreenRecording(uri: Uri): PendingUpload =
+		uploads.stageIncomingWorkspace(
+			uri,
+			chatContextSource = "android_screen_recording",
+			declaredMimeType = "video/mp4",
 		)
 
 	override suspend fun pendingUploads(): List<PendingUpload> =
