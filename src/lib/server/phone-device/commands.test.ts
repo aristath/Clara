@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createSessionsDb } from "$lib/server/core/user-db"
+import { configurePhoneContext, upsertPhoneContextObservations } from "$lib/server/phone-context/store"
 import {
 	completePhoneDeviceCommand,
 	pendingPhoneDeviceCommands,
@@ -254,5 +255,115 @@ describe("phone device command queue", () => {
 			status: "expired",
 			completed_at: command.expires_at,
 		})
+	})
+
+	it("queues preauthorized current-location collection separately from confirmed navigation", () => {
+		const location = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "location_current", precision: "approximate" },
+			2_000,
+			db,
+		)
+		const navigation = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "navigation_prepare", query: "Central station", mode: "navigate" },
+			2_001,
+			db,
+		)
+
+		expect(location).toMatchObject({ status: "pending_execution", confirmation_policy: "preauthorized" })
+		expect(navigation).toMatchObject({ status: "pending_confirmation", confirmation_policy: "always" })
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_002, db)).toEqual([
+			expect.objectContaining({
+				id: location.id,
+				kind: "location_current",
+				precision: "approximate",
+				confirmation_policy: "preauthorized",
+			}),
+			expect.objectContaining({
+				id: navigation.id,
+				kind: "navigation_prepare",
+				query: "Central station",
+				mode: "navigate",
+				confirmation_policy: "always",
+			}),
+		])
+		configurePhoneContext(
+			{
+				locationMode: "on_demand",
+				precision: "approximate",
+				activityEnabled: false,
+				deviceStateEnabled: false,
+				bluetoothEnabled: false,
+				approvedBluetoothDevices: [],
+				retentionDays: 30,
+				sampleIntervalMinutes: 30,
+			},
+			DEVICE_A,
+			2_010,
+			db,
+		)
+		upsertPhoneContextObservations(
+			{
+				observations: [
+					{
+						id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+						schemaVersion: 1,
+						kind: "location",
+						observedAt: 2_050,
+						source: "android",
+						provenance: "fused_location",
+						sensitivity: "approximate_location",
+						data: {
+							latitude: 51.5,
+							longitude: -0.12,
+							accuracyMeters: 120,
+							precision: "approximate",
+							provider: "fused",
+							isMock: false,
+							captureReason: "current_request",
+						},
+					},
+				],
+			},
+			DEVICE_A,
+			2_090,
+			db,
+		)
+		expect(
+			completePhoneDeviceCommand(
+				{
+					id: location.id,
+					status: "executed",
+					observation_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+				},
+				DEVICE_A,
+				2_100,
+				db,
+			),
+		).toBe(true)
+		expect(phoneDeviceCommandStatus(location.id, db)).toMatchObject({
+			status: "executed",
+			observation_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+		})
+	})
+
+	it("rejects arbitrary navigation URIs and incomplete location results", () => {
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "navigation_prepare", query: "https://evil.test", mode: "navigate" },
+				2_000,
+				db,
+			),
+		).toThrow("navigation_query_invalid")
+		const location = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "location_current", precision: "precise" },
+			2_000,
+			db,
+		)
+		expect(completePhoneDeviceCommand({ id: location.id, status: "executed" }, DEVICE_A, 2_100, db)).toBe(false)
+		expect(phoneDeviceCommandStatus(location.id, db, 2_200)).toMatchObject({ status: "pending_execution" })
 	})
 })

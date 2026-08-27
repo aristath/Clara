@@ -314,6 +314,16 @@ idempotently replayed. `file.put.cancel` removes only incomplete staging.
   off does not silently delete history. Device revocation deletes its context,
   named places, and preferences. Current preferences and named places return
   as the device-scoped `contextPreferences` and `contextPlaces` state entities.
+- Assistant requests for one current location and for navigation are delivered
+  in the same durable `deviceCommands` state entity as other phone handoffs.
+  A `location_current` command is `pending_execution` with policy
+  `preauthorized`: Android may satisfy it only when its local location mode and
+  precision already allow the request. It first publishes the stable location
+  observation, then reports `executed` with that observation UUID through
+  `phone.device.command.result`; Core rejects a result that does not reference
+  a location observation owned by the same phone. A `navigation_prepare`
+  command remains `pending_confirmation` with policy `always`; it contains only
+  a bounded plain query or validated coordinates, never an arbitrary URI.
 - The box maps ops into the core's existing endpoints (bridge); ops the box
   doesn't implement return `ok:false, error:"unsupported-op"` (non-retryable).
 - Auth: writes are scoped to the authenticated device's user.

@@ -203,9 +203,9 @@ function buildHandle(db: DatabaseType) {
 	  CREATE TABLE IF NOT EXISTS phone_device_commands (
 	    id            TEXT PRIMARY KEY,
 	    device_pubkey TEXT NOT NULL,
-	    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit')),
+	    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare')),
 	    payload_json  TEXT NOT NULL,
-	    status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'executed', 'denied', 'expired', 'failed')),
+	    status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed')),
 	    requested_by  TEXT NOT NULL DEFAULT 'clara',
 	    confirmation_policy TEXT NOT NULL DEFAULT 'always',
 	    completed_by  TEXT,
@@ -231,16 +231,19 @@ function buildHandle(db: DatabaseType) {
 		.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'phone_device_commands'`)
 		.pluck()
 		.get() as string
-	if (!phoneDeviceCommandSchema.includes("'contact_create'")) {
+	if (
+		!phoneDeviceCommandSchema.includes("'location_current'") ||
+		!phoneDeviceCommandSchema.includes("'pending_execution'")
+	) {
 		db.transaction(() => {
 			db.exec(`ALTER TABLE phone_device_commands RENAME TO phone_device_commands_legacy`)
 			db.exec(`
 				CREATE TABLE phone_device_commands (
 				  id            TEXT PRIMARY KEY,
 				  device_pubkey TEXT NOT NULL,
-				  kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit')),
+				  kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare')),
 				  payload_json  TEXT NOT NULL,
-				  status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'executed', 'denied', 'expired', 'failed')),
+				  status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed')),
 				  requested_by  TEXT NOT NULL DEFAULT 'clara',
 				  confirmation_policy TEXT NOT NULL DEFAULT 'always',
 				  completed_by  TEXT,

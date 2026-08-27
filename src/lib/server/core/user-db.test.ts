@@ -100,6 +100,16 @@ describe("createSessionsDb", () => {
 					)
 					.run(),
 			).not.toThrow()
+			expect(() =>
+				handle.db
+					.prepare(
+						`INSERT INTO phone_device_commands
+						 (id, device_pubkey, kind, payload_json, status, confirmation_policy, created_at, expires_at)
+						 VALUES ('location', 'phone', 'location_current', '{"precision":"approximate"}',
+						         'pending_execution', 'preauthorized', 5, 6)`,
+					)
+					.run(),
+			).not.toThrow()
 			handle.db.close()
 		} finally {
 			rmSync(dir, { recursive: true, force: true })

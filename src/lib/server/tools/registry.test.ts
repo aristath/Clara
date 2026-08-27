@@ -61,6 +61,13 @@ describe("image tools", () => {
 			"phone_device_command_status",
 			"phone_notification_action",
 			"phone_notification_command_status",
+			"phone_location_current",
+			"phone_context_history",
+			"phone_device_context",
+			"phone_place_list",
+			"phone_place_save",
+			"phone_place_remove",
+			"phone_navigation_open",
 		])
 		const definitions = getBuiltinToolDefinitions().flatMap((tool) =>
 			tool.type === "function" && names.has(tool.function.name) ? [tool.function] : [],
