@@ -16,6 +16,8 @@ import androidx.work.WorkerParameters
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
 import clara.app.system.contacts.PhoneContactAccess
+import clara.app.system.context.PhoneContextAccess
+import clara.app.system.context.PhoneContextWork
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.PhoneNotificationCommands
@@ -132,6 +134,7 @@ object ClaraBackgroundSync {
 		return try {
 			PhoneCalendarAccess(context).reconcile(db)
 			PhoneContactAccess(context).reconcile(db)
+			PhoneContextAccess(context).reconcile(db)
 			val initialCalendarScan = calendarEvents.scanSelectedCalendars()
 			tryTorRoute(
 				endpoint = pairing.endpoint,
@@ -150,10 +153,11 @@ object ClaraBackgroundSync {
 						val engine = SyncEngine(scope, db).apply {
 							onWriteAcked = { op, idemKey, _ ->
 								if (op.startsWith("phone.notification.")) PhoneNotificationSettings(context).markSynced()
-							if (op.startsWith("phone.calendar.")) PhoneCalendarAccess(context).markSynced()
-							if (op == "phone.contact.scan.finish" || op == "phone.contact.configure" || op == "phone.contact.purge") {
-								PhoneContactAccess(context).markSynced()
-							}
+								if (op.startsWith("phone.calendar.")) PhoneCalendarAccess(context).markSynced()
+								if (op.startsWith("phone.context.")) PhoneContextAccess(context).markSynced(idemKey)
+								if (op == "phone.contact.scan.finish" || op == "phone.contact.configure" || op == "phone.contact.purge") {
+									PhoneContactAccess(context).markSynced()
+								}
 								if (op == "phone.calendar.configure") {
 									PhoneCalendarAccess(context).markConfigurationAcknowledged(idemKey, db)
 								}
@@ -162,6 +166,7 @@ object ClaraBackgroundSync {
 								ClaraNotifications.reconcile(context, db)
 								PhoneNotificationCommands.reconcile(context, db)
 								PhoneDeviceCommands.reconcile(context, db)
+								PhoneContextWork.reconcile(context)
 								ReminderScheduler.reconcile(context, db)
 							}
 						}

@@ -20,6 +20,8 @@ import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
 import clara.app.system.contacts.PhoneContactAccess
+import clara.app.system.context.PhoneContextAccess
+import clara.app.system.context.PhoneContextWork
 import clara.app.system.contacts.shouldObservePhoneContactProvider
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PipeFileTransfer
@@ -224,6 +226,7 @@ class DataSyncService : Service() {
 			ClaraNotifications.reconcile(this, db)
 			PhoneNotificationCommands.reconcile(this, db)
 			PhoneDeviceCommands.reconcile(this, db)
+			PhoneContextWork.reconcile(this)
 			ReminderScheduler.reconcile(this, db)
 			publishDataRevision()
 			ClaraDataNotifications.notifyChanged(this)
@@ -244,6 +247,7 @@ class DataSyncService : Service() {
 			if (op == "phone.contact.scan.finish" || op == "phone.contact.configure" || op == "phone.contact.purge") {
 				PhoneContactAccess(this).markSynced()
 			}
+			if (op.startsWith("phone.context.")) PhoneContextAccess(this).markSynced(idemKey)
 			if (idemKey.startsWith("chat-")) {
 				val sid = (ref?.get("sessionId") as? JsonPrimitive)?.content
 				if (sid != null) {
@@ -910,11 +914,13 @@ class DataSyncService : Service() {
 		fun unpair(context: Context) {
 			val appContext = context.applicationContext
 			ClaraBackgroundSync.cancel(appContext)
+			PhoneContextWork.cancel(appContext)
 			BackgroundProblemMonitor.clear(appContext)
 			INSTANCE?.stopForUnpair()
 			appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
 			appContext.getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
 			PhoneNotificationSettings(appContext).clear()
+			PhoneContextAccess.clear(appContext)
 			DeviceIdentity.clear(appContext)
 			SensitiveDraftStore.clear(appContext)
 			SensitivePayloadCodec.clear(appContext)
