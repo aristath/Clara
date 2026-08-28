@@ -82,6 +82,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
 
 data class ChatWriteAck(
 	val idemKey: String,
@@ -869,6 +870,9 @@ class DataSyncService : Service() {
 		@Volatile
 		var INSTANCE: DataSyncService? = null
 			private set
+		private val pairingEpoch = AtomicLong(0)
+
+		fun pairingEpoch(): Long = pairingEpoch.get()
 
 		// --- companion-level state (the activity can read/write this before and
 		//     after the service instance exists — no INSTANCE races) -------------
@@ -1026,6 +1030,7 @@ class DataSyncService : Service() {
 			e.remove(KEY_PIN)
 			e.remove(KEY_PAIRING_TOKEN)
 			check(e.commit()) { "Could not persist Clara pairing" }
+			pairingEpoch.incrementAndGet()
 			INSTANCE?.reconfigure()
 		}
 
@@ -1035,6 +1040,7 @@ class DataSyncService : Service() {
 		 */
 		fun unpair(context: Context) {
 			val appContext = context.applicationContext
+			pairingEpoch.incrementAndGet()
 			AutomationLocalScheduler.cancel(appContext)
 			ClaraBackgroundSync.cancel(appContext)
 			PhoneContextWork.cancel(appContext)
