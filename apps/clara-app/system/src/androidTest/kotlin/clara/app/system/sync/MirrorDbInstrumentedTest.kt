@@ -244,6 +244,61 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun deviceCommandSnapshotAndReceiptAcksCommitAtomicallyAndEncrypted() {
+		val id = "11234567-89ab-4def-8abc-0123456789ab"
+		val command = "{\"id\":\"$id\",\"kind\":\"message_compose\",\"body\":\"private draft\"}"
+		val rows = mapOf("deviceCommands:$id" to command)
+		MirrorDb(context).use { db ->
+			assertEquals(1, db.replaceDeviceCommandRowsAndQueueAcks(rows, now = 1_000))
+			assertEquals(0, db.replaceDeviceCommandRowsAndQueueAcks(rows, now = 2_000))
+			val ack = db.pendingOutbox().single()
+			assertEquals("phone.device.command.ack", ack.op)
+			assertEquals("device-command-ack-$id", ack.idemKey)
+			assertEquals(id, ack.payloadObject()["id"]?.jsonPrimitive?.content)
+			assertTrue(
+				db.enqueueOutbox(
+					"phone.device.command.result",
+					buildJsonObject { put("id", id); put("status", "failed"); put("message", "private draft") },
+					"device-command-result-$id",
+				),
+			)
+			assertEquals(
+				listOf("phone.device.command.ack", "phone.device.command.result"),
+				db.pendingOutbox().map(MirrorDb.OutboxItem::op),
+			)
+
+			val raw =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM mirror WHERE entity = 'deviceCommands' UNION ALL SELECT payload FROM outbox WHERE idem_key IN (?, ?)",
+					arrayOf(ack.idemKey, "device-command-result-$id"),
+				).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+			assertEquals(3, raw.size)
+			assertTrue(raw.all(SensitivePayloadCodec::isEncoded))
+			assertFalse(raw.joinToString().contains("private draft"))
+
+			db.outboxAcked(ack.idemKey)
+			assertEquals(1, db.replaceDeviceCommandRowsAndQueueAcks(rows, now = 3_000))
+		}
+	}
+
+	@Test
+	fun invalidDeviceCommandSnapshotRollsBackMirrorAndReceiptTogether() {
+		val validId = "21234567-89ab-4def-8abc-0123456789ab"
+		val valid = mapOf("deviceCommands:$validId" to "{\"id\":\"$validId\",\"kind\":\"timer_start\"}")
+		MirrorDb(context).use { db ->
+			db.replaceDeviceCommandRowsAndQueueAcks(valid, now = 1_000)
+			assertThrows(IllegalArgumentException::class.java) {
+				db.replaceDeviceCommandRowsAndQueueAcks(
+					mapOf("deviceCommands:wrong" to "{\"id\":\"not-a-command-id\"}"),
+					now = 2_000,
+				)
+			}
+			assertEquals(valid.values.single(), db.rows("deviceCommands").values.single())
+			assertEquals(listOf("device-command-ack-$validId"), db.pendingOutbox().map(MirrorDb.OutboxItem::idemKey))
+		}
+	}
+
+	@Test
 	fun phoneContextIsEncryptedDurableOrderedAndIdempotent() {
 		val observationId = "01234567-89ab-4def-8abc-0123456789ab"
 		val observation =
