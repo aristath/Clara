@@ -10,6 +10,7 @@ internal fun operationsProjectingRpc(method: String): Set<String> =
 	when (method) {
 		"settings.get" -> setOf("settings.update")
 		"profile.get" -> setOf("profile.update")
+		"skills.list" -> setOf("skill.create", "skill.update", "skill.delete", "skill.reset")
 		else -> emptySet()
 	}
 
@@ -17,6 +18,7 @@ internal fun rpcRefreshAfterWrite(operation: String): String? =
 	when (operation) {
 		"settings.update" -> "settings.get"
 		"profile.update" -> "profile.get"
+		"skill.create", "skill.update", "skill.delete", "skill.reset" -> "skills.list"
 		else -> null
 	}
 
@@ -29,8 +31,96 @@ internal fun projectOfflineRpc(
 	when (method) {
 		"settings.get" -> projectSettings(canonical as? JsonObject ?: return canonical, queued)
 		"profile.get" -> projectProfile(canonical as? JsonObject ?: return canonical, queued)
+		"skills.list" -> projectSkills(canonical as? JsonArray ?: return canonical, queued)
 		else -> canonical
 	}
+
+private fun projectSkills(
+	canonical: JsonArray,
+	queued: List<OfflineQueuedMutation>,
+): JsonArray {
+	val rows =
+		canonical
+			.mapNotNull { it as? JsonObject }
+			.associateByTo(linkedMapOf()) { it.string("id").orEmpty() }
+	for (change in queued) {
+		val requestedId = change.payload.string("id") ?: continue
+		when (change.operation) {
+			"skill.create" -> {
+				val id = uniqueSkillId(requestedId, rows.keys)
+				rows[id] = skillOverlay(id, null, change.payload)
+			}
+			"skill.update" -> {
+				val current = rows[requestedId] ?: continue
+				rows[requestedId] = skillOverlay(requestedId, current, change.payload)
+			}
+			"skill.delete" -> {
+				val current = rows[requestedId] ?: continue
+				if (current.boolean("hasCore")) {
+					rows[requestedId] =
+						skillOverlay(
+							requestedId,
+							current,
+							JsonObject(
+								mapOf(
+									"name" to (current["name"] ?: JsonPrimitive(requestedId)),
+									"description" to (current["description"] ?: JsonPrimitive("")),
+									"content" to (current["content"] ?: JsonPrimitive("")),
+									"disabled" to JsonPrimitive(true),
+								),
+							),
+						)
+				} else {
+					rows.remove(requestedId)
+				}
+			}
+			"skill.reset" -> {
+				val current = rows[requestedId] ?: continue
+				val core = current["coreSnapshot"] as? JsonObject ?: continue
+				rows[requestedId] =
+					JsonObject(
+						current +
+							core +
+							mapOf(
+								"id" to JsonPrimitive(requestedId),
+								"source" to JsonPrimitive("core"),
+								"disabled" to JsonPrimitive(false),
+								"hasCore" to JsonPrimitive(true),
+								"hasOverlay" to JsonPrimitive(false),
+							),
+					)
+			}
+		}
+	}
+	return JsonArray(rows.values.toList())
+}
+
+private fun skillOverlay(
+	id: String,
+	current: JsonObject?,
+	patch: JsonObject,
+): JsonObject {
+	val values = current?.toMutableMap() ?: linkedMapOf()
+	for (key in listOf("name", "description", "content", "disabled")) patch[key]?.let { values[key] = it }
+	values["id"] = JsonPrimitive(id)
+	values["source"] = JsonPrimitive("overlay")
+	values["hasCore"] = JsonPrimitive(current?.boolean("hasCore") == true)
+	values["hasOverlay"] = JsonPrimitive(true)
+	values.putIfAbsent("description", JsonPrimitive(""))
+	values.putIfAbsent("content", JsonPrimitive(""))
+	values.putIfAbsent("disabled", JsonPrimitive(false))
+	return JsonObject(values)
+}
+
+private fun uniqueSkillId(
+	requested: String,
+	existing: Set<String>,
+): String {
+	if (requested !in existing) return requested
+	var suffix = 2
+	while ("$requested-$suffix" in existing) suffix += 1
+	return "$requested-$suffix"
+}
 
 private fun projectSettings(
 	canonical: JsonObject,
@@ -159,6 +249,9 @@ private fun mergeMcpVariables(
 
 private fun JsonObject.string(key: String): String? =
 	(this[key] as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content
+
+private fun JsonObject.boolean(key: String): Boolean =
+	(this[key] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() == true
 
 private fun JsonObject?.orEmpty(): JsonObject = this ?: JsonObject(emptyMap())
 

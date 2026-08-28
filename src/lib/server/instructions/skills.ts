@@ -16,6 +16,7 @@ export interface Skill {
 	disabled?: boolean
 	hasCore?: boolean
 	hasOverlay?: boolean
+	coreSnapshot?: SkillInput
 }
 
 export interface SkillInput {
@@ -99,6 +100,14 @@ export async function listSkillRecords(): Promise<Skill[]> {
 				hasCore: Boolean(core),
 				hasOverlay: Boolean(overlay),
 				disabled: overlay?.disabled === true,
+				coreSnapshot: core
+					? {
+							name: core.name,
+							description: core.description,
+							content: core.content,
+							disabled: core.disabled === true,
+						}
+					: undefined,
 			}
 		}),
 	)
