@@ -21,6 +21,21 @@ data class FailedChange(
 	val error: String,
 )
 
+enum class QueuedChangeStatus {
+	PENDING,
+	FAILED,
+}
+
+/** A decrypted in-memory view of a durable outbox row. */
+data class QueuedChange(
+	val idemKey: String,
+	val operation: String,
+	val payload: JsonObject,
+	val status: QueuedChangeStatus,
+	val attempts: Int,
+	val error: String?,
+)
+
 /** Injectable storage/transport seam used by every domain repository. */
 interface ClaraDataSource : AutoCloseable {
 	val connection: StateFlow<ConnectionSnapshot>
@@ -43,6 +58,8 @@ interface ClaraDataSource : AutoCloseable {
 	)
 
 	fun failedChanges(): List<FailedChange> = emptyList()
+
+	fun queuedChanges(operations: Set<String>): List<QueuedChange> = emptyList()
 
 	fun retryFailedChange(idemKey: String): Boolean = false
 
@@ -107,6 +124,19 @@ class ServiceClaraDataSource(
 	override fun failedChanges(): List<FailedChange> =
 		(DataSyncService.INSTANCE?.db ?: mirror).failedOutbox().map { item ->
 			FailedChange(item.idemKey, item.op, item.attempts, item.lastError ?: "Clara rejected this change")
+		}
+
+	override fun queuedChanges(operations: Set<String>): List<QueuedChange> =
+		(DataSyncService.INSTANCE?.db ?: mirror).outboxForOperations(operations).mapNotNull { item ->
+			val payload = MirrorJson.parseObject(item.payload) ?: return@mapNotNull null
+			QueuedChange(
+				idemKey = item.idemKey,
+				operation = item.op,
+				payload = payload,
+				status = if (item.status == "failed") QueuedChangeStatus.FAILED else QueuedChangeStatus.PENDING,
+				attempts = item.attempts,
+				error = item.lastError,
+			)
 		}
 
 	override fun retryFailedChange(idemKey: String): Boolean {
