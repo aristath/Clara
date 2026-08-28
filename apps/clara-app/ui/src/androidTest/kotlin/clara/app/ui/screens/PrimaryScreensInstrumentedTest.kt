@@ -1334,6 +1334,41 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun todosKeepThePreviewStableAndPersistOnlyAfterRelease() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		val independent = compose.onNodeWithTag("Todo item 3")
+		val height = independent.fetchSemanticsNode().boundsInRoot.height
+		independent.performTouchInput {
+			down(center)
+			advanceEventTime(300)
+			moveBy(Offset(0f, -8f))
+			advanceEventTime(100)
+			moveBy(Offset(0f, -(height + 24f)), 600)
+		}
+		compose.waitForIdle()
+
+		val previewTop = compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top
+		val foundationTop = compose.onNodeWithText("Foundation").fetchSemanticsNode().boundsInRoot.top
+		assertTrue(previewTop < foundationTop)
+		compose.runOnIdle { assertTrue(source.enqueued.isEmpty()) }
+
+		compose.mainClock.advanceTimeBy(1_000)
+		compose.waitForIdle()
+		val settledPreviewTop = compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top
+		assertEquals(previewTop, settledPreviewTop, 0.5f)
+		compose.runOnIdle { assertTrue(source.enqueued.isEmpty()) }
+
+		independent.performTouchInput { up() }
+		compose.waitUntil(5_000) { source.enqueued.size == 1 }
+		compose.runOnIdle {
+			assertEquals("todo.update", source.enqueued.single().first)
+			assertEquals("3", source.enqueued.single().second["id"].toString())
+		}
+	}
+
+	@Test
 	fun todosDoNotReorderBeforeDragDelay() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
