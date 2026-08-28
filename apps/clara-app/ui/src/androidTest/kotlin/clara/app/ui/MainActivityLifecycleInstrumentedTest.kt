@@ -77,9 +77,6 @@ class MainActivityLifecycleInstrumentedTest {
 			compose.onNodeWithContentDescription("Edit $TODO_TITLE").performClick()
 			compose.onNode(hasText("Available without the box") and hasSetTextAction()).assertExists()
 			compose.onNode(hasText(TODO_TITLE) and hasSetTextAction()).performTextReplacement(DRAFT_TITLE)
-			compose.waitUntil(timeoutMillis = 5_000) {
-				MirrorDb(context).use { db -> db.loadDraft("todo:$TODO_ID")?.contains(DRAFT_TITLE) == true }
-			}
 
 			scenario.onActivity { activity -> activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
 			compose.waitUntil(timeoutMillis = 15_000) {

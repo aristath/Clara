@@ -983,6 +983,7 @@ class PrimaryScreensInstrumentedTest {
 
 		compose.onNodeWithContentDescription("Edit Planning").performClick()
 		compose.onNode(hasText("Planning") and hasSetTextAction()).performTextReplacement("Planning on phone")
+		compose.runOnIdle { assertTrue(source.drafts.values.any { it.contains("Planning on phone") }) }
 		UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
 		compose.onNodeWithText("Planning").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Edit Planning").performClick()
@@ -1328,6 +1329,7 @@ class PrimaryScreensInstrumentedTest {
 
 		compose.onNodeWithContentDescription("Edit Foundation").performClick()
 		compose.onNode(hasText("Foundation") and hasSetTextAction()).performTextReplacement("Foundation on phone")
+		compose.runOnIdle { assertTrue(source.drafts.values.any { it.contains("Foundation on phone") }) }
 		UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
 		compose.onNodeWithText("Foundation").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Edit Foundation").performClick()

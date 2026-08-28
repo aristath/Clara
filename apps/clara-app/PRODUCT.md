@@ -81,7 +81,10 @@ app can leave. Todo, event, and automation editors synchronously retain their
 latest unsaved value when closed through system/predictive Back, an outside tap,
 or the automation toolbar Back action. Discard is a separate, explicitly named
 action; Save, archive, restore, and successful mutation acknowledgement clear
-the corresponding draft only after the durable change has been queued.
+the corresponding draft only after the durable change has been queued. Todo
+and event field edits cross the durable draft boundary before their updated
+value is rendered, so rotation or process death has no debounce window in which
+to lose the latest edit.
 
 The chat composer exposes the Android IME Send action. With a hardware
 keyboard, Enter remains available for multiline prompts and Ctrl+Enter (or
