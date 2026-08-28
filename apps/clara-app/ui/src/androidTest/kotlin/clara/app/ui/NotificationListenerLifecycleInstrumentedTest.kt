@@ -33,6 +33,7 @@ class NotificationListenerLifecycleInstrumentedTest {
 	fun prepare() {
 		assumeTrue("Run after granting Clara notification-listener access", PhoneNotificationAccess(target).listenerGranted())
 		assumeTrue("Install :release-smoke for the separate notification source", fixtureInstalled())
+		shell("pm grant ${target.packageName} android.permission.POST_NOTIFICATIONS")
 		shell("pm grant $FIXTURE_PACKAGE android.permission.POST_NOTIFICATIONS")
 		PhoneNotificationSettings(target).setEnabled(false)
 		publish("cancel")
@@ -83,6 +84,24 @@ class NotificationListenerLifecycleInstrumentedTest {
 				}
 			},
 		)
+	}
+
+	@Test
+	fun excludedSensitiveContentStillDiscoversItsSourceForSelectiveConsent() {
+		PhoneNotificationSettings(target).setAppMode(FIXTURE_PACKAGE, NotificationCaptureMode.DEFAULT)
+		publish("post", "private-message", slot = "sensitive-${System.nanoTime()}", category = "msg")
+
+		val source = waitForSource(FIXTURE_PACKAGE, "clara-listener-test")
+		assertEquals("msg", source.category)
+		MirrorDb(target).use { db ->
+			assertTrue(db.pendingOutbox(limit = 20, now = Long.MAX_VALUE).none { it.payload.contains("private-message") })
+			val retained =
+				db.readableDatabase.rawQuery(
+					"SELECT COUNT(*) FROM phone_notification_records WHERE package_name = ?",
+					arrayOf(FIXTURE_PACKAGE),
+				).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) }
+			assertEquals(0, retained)
+		}
 	}
 
 	@Test
@@ -286,6 +305,21 @@ class NotificationListenerLifecycleInstrumentedTest {
 		error("Timed out waiting for notification lifecycle writes: ${lastRows.map { it.op to it.payload }}")
 	}
 
+	private fun waitForSource(
+		packageName: String,
+		channelId: String,
+	): MirrorDb.PhoneNotificationSource {
+		val deadline = System.currentTimeMillis() + 10_000
+		do {
+			val source = MirrorDb(target).use { db ->
+				db.phoneNotificationSources().firstOrNull { it.packageName == packageName && it.channelId == channelId }
+			}
+			if (source != null) return source
+			Thread.sleep(50)
+		} while (System.currentTimeMillis() < deadline)
+		error("Timed out waiting for notification source discovery")
+	}
+
 	private fun clearNotificationTestState() {
 		MirrorDb(target).use { db ->
 			val sql = db.writableDatabase
@@ -313,10 +347,12 @@ class NotificationListenerLifecycleInstrumentedTest {
 		op: String,
 		text: String? = null,
 		slot: String? = null,
+		category: String? = null,
 	) {
 		val textArg = text?.let { " --es text $it" }.orEmpty()
 		val slotArg = slot?.let { " --es slot $it" }.orEmpty()
-		val output = shell("am broadcast -n $FIXTURE_PACKAGE/clara.release.smoke.TestNotificationReceiver --es op $op$textArg$slotArg")
+		val categoryArg = category?.let { " --es category $it" }.orEmpty()
+		val output = shell("am broadcast -n $FIXTURE_PACKAGE/clara.release.smoke.TestNotificationReceiver --es op $op$textArg$slotArg$categoryArg")
 		check(output.contains("Broadcast completed")) { output }
 	}
 

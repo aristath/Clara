@@ -48,11 +48,12 @@ public final class TestNotificationReceiver extends BroadcastReceiver {
 				"Reply",
 				invoke
 			).addRemoteInput(reply).build();
+			String category = intent.getStringExtra("category");
 			Notification notification = new Notification.Builder(context, CHANNEL)
 				.setSmallIcon(android.R.drawable.ic_dialog_info)
 				.setContentTitle("Lifecycle")
 				.setContentText(intent.getStringExtra("text"))
-				.setCategory(Notification.CATEGORY_STATUS)
+				.setCategory(category == null ? Notification.CATEGORY_STATUS : category)
 				.setContentIntent(open)
 				.addAction(replyAction)
 				.build();

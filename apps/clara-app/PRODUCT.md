@@ -315,6 +315,32 @@ create, rename, delete, open, share, and send individual files through the
 existing durable Tor workspace-upload path. Lost grants, external edits, provider
 failures, and unfinished drafts remain visible and recoverable.
 
+## Notification awareness
+
+Notification awareness is disabled until the user enables Android's listener
+access and Clara's own capture switch. The phone records app and channel labels
+as configuration metadata after opt-in even when a notification is excluded;
+this lets the user selectively include a sensitive, ongoing, or system channel
+without first sharing that entire category. Excluded notification content is
+not retained or queued. Clara's own notifications and group summaries never
+become configurable capture sources or enter the history.
+
+Sensitive messages and calls, ongoing notifications, and Android system sources
+remain excluded by default. Global settings and explicit app or channel rules
+show their effective scope in Phone access. Per-channel rules override app
+rules; an explicit Include is consent for that exact source. Turning capture
+off stops collection immediately, while revocation and history deletion remain
+separate, legible actions.
+
+Approved notification snapshots are Keystore-encrypted in the phone database,
+delivered through the crash-safe Tor outbox, and retained on both phone and Core
+for the selected period. Posted, updated, ranking-changed, and removed states
+retain Android's visible application, channel, category, conversation, sender,
+timestamps, grouping, ranking, progress, redaction, and actions without claiming
+private app history. Core exposes searchable, correlated, grouped, prioritized,
+and reminder-aware tools. Every Android notification action requires a local
+confirmation and executes only against the still-active notification instance.
+
 ## Contacts and relationship knowledge
 
 Contacts are an explicit phone capability, not a replacement address book.

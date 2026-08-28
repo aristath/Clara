@@ -151,15 +151,20 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 							settings.appMode(normalized.packageName),
 							settings.channelMode(normalized.packageName, normalized.channelId),
 						)
+					if (
+						decision.exclusion != NotificationCaptureExclusion.CLARA &&
+						decision.exclusion != NotificationCaptureExclusion.GROUP_SUMMARY
+					) {
+						db.observePhoneNotificationSource(
+							normalized.packageName,
+							normalized.channelId,
+							normalized.appName,
+							normalized.channelName,
+							normalized.category,
+							normalized.observedAt,
+						)
+					}
 					if (!decision.capture) return@use
-					db.observePhoneNotificationSource(
-						normalized.packageName,
-						normalized.channelId,
-						normalized.appName,
-						normalized.channelName,
-						normalized.category,
-						normalized.observedAt,
-					)
 					if (lifecycle == "ranking" && sameRanking(existing?.payload, normalized.payload)) return@use
 					db.upsertPhoneNotificationRecord(
 						normalized.id,
