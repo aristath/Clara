@@ -8,6 +8,7 @@ import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadResult
 import clara.app.system.sync.LOCAL_ENTITY_ID
 import clara.app.system.sync.LOCAL_ENTITY_REF
+import clara.app.system.sync.LOCAL_SESSION_REMOVED_IDS
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -76,6 +77,27 @@ class ClaraRepositoryTest {
 			assertTrue(repository.retryFailedChange("failed-key-1234").isSuccess)
 			assertTrue(repository.discardFailedChange("missing-key-1234").isFailure)
 		}
+
+	@Test
+	fun `clear chat durably captures the affected mirrored transcript`() {
+		val source = FakeSource()
+		source.data["messages"] =
+			listOf(
+				buildJsonObject { put("id", 10); put("session_id", "chat-a") },
+				buildJsonObject { put("id", 11); put("session_id", "chat-b") },
+				buildJsonObject { put("id", 12); put("session_id", "chat-a") },
+			)
+		val repository = ClaraRepository(source)
+
+		repository.mutate("session.clear", buildJsonObject { put("sessionId", "chat-a") }).getOrThrow()
+
+		assertEquals(
+			listOf("10", "12"),
+			(source.lastWrite?.second?.get(LOCAL_SESSION_REMOVED_IDS) as kotlinx.serialization.json.JsonArray).map {
+				it.jsonPrimitive.content
+			},
+		)
+	}
 
 	@Test
 	@OptIn(ExperimentalCoroutinesApi::class)

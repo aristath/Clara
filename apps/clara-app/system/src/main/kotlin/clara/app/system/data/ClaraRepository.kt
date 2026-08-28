@@ -80,7 +80,13 @@ class ClaraRepository(
 		op: String,
 		payload: JsonObject = buildJsonObject {},
 	): Result<Unit> {
-		val entity = if (op == "todo.create") "todos" else if (op == "event.create") "events" else null
+		val entity =
+			when (op) {
+				"todo.create" -> "todos"
+				"event.create" -> "events"
+				"session.clear" -> "messages"
+				else -> null
+			}
 		val prepared =
 			if (entity == null && op != "memory.create" && op != "phone.calendar.link") {
 				payload

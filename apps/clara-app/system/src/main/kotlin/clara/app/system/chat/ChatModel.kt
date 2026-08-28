@@ -7,6 +7,7 @@ import clara.app.system.service.ChatStreamEnd
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
 import clara.app.system.sync.CHAT_LOCAL_ORDER_AFTER_ID
+import clara.app.system.sync.LOCAL_SESSION_REMOVED_IDS
 import clara.app.system.sync.LOCAL_SESSION_RETAINED_IDS
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.payloadObject
@@ -246,7 +247,13 @@ class ChatModel(
 			}
 		}
 		out.replaceWithOrderedMessages()
-		val queuedReplacement = sid?.let(::queuedHistoryReplacement)
+		val mirroredIds = out.mapTo(mutableSetOf()) { it.id }
+		val historyProjections = sid?.let(db::chatHistoryProjections).orEmpty()
+		val historyRemovedIds = historyProjections.flatMapTo(mutableSetOf()) { it.removedIds }
+		if (historyRemovedIds.isNotEmpty()) out.removeAll { it.id in historyRemovedIds }
+		val historyOutboxCutoff = historyProjections.maxOfOrNull { it.outboxId }
+		val historyCreatedAt = historyProjections.maxOfOrNull { it.createdAt }
+		val queuedReplacement = if (historyProjections.isEmpty()) sid?.let(::queuedHistoryReplacement) else null
 		if (queuedReplacement != null) out.retainAll { it.id in queuedReplacement.retainedIds }
 		val override = sid?.let(historyOverrides::get)
 		if (override != null) {
@@ -269,6 +276,7 @@ class ChatModel(
 				if (messageFingerprint(p.content, p.parts) in mirroredUserContents) continue
 				val outbox = p.idemKey?.let(db::outboxItem)
 				if (outbox == null && p.delivery == ChatDelivery.FAILED) continue
+				if (historyOutboxCutoff != null && outbox != null && outbox.id <= historyOutboxCutoff) continue
 				if (queuedReplacement != null && outbox != null && outbox.id <= queuedReplacement.outboxId) continue
 				if (override != null && p.idemKey in override.removedPendingIdemKeys) continue
 				kept +=
@@ -300,7 +308,10 @@ class ChatModel(
 		}
 		val finalPresentations =
 			synchronized(streamLock) {
-				finalized.filterNot { (key, _) -> streamFinal[key] == null }.map { it.second }
+				finalized
+					.filterNot { (key, _) -> streamFinal[key] == null }
+					.map { it.second }
+					.filter { historyCreatedAt == null || it.occurredAt > historyCreatedAt }
 			}
 		val livePresentations =
 			if (sid == null) {
@@ -308,7 +319,11 @@ class ChatModel(
 			} else {
 					synchronized(streamLock) {
 						streaming.entries
-							.filter { it.key.sessionId == sid && it.value.content().isNotEmpty() }
+						.filter {
+							it.key.sessionId == sid &&
+								it.value.content().isNotEmpty() &&
+								(historyCreatedAt == null || it.value.startedAt > historyCreatedAt)
+						}
 						.map { (key, buffer) ->
 							ChatStreamPresentation(
 								key.runId,
@@ -320,6 +335,7 @@ class ChatModel(
 						}
 				}
 			}
+		if (sid != null && historyProjections.isNotEmpty()) db.pruneAcknowledgedChatHistoryProjections(sid, mirroredIds)
 		return mergeChatStreams(out, finalPresentations + livePresentations)
 	}
 
@@ -468,7 +484,7 @@ class ChatModel(
 		val retained = current.take(index).filter { it.id.toLongOrNull() != null }
 		val removedIds = current.drop(index).mapNotNull { message -> message.id.takeIf { it.toLongOrNull() != null } }.toSet()
 		val removedPendingIdemKeys = current.drop(index).mapNotNull(ChatMsg::idemKey).toSet()
-		val payload = replacementPayload(sid, retained)
+		val payload = replacementPayload(sid, retained, removedIds)
 		val idemKey = "session-replace-${UUID.randomUUID()}"
 		val service = DataSyncService.INSTANCE
 		val queued = service?.enqueueWrite("session.replace", payload, idemKey) ?: db.enqueueOutbox("session.replace", payload, idemKey)
@@ -763,10 +779,12 @@ internal fun keepHistoryOverride(
 internal fun replacementPayload(
 	sessionId: String,
 	messages: List<ChatMsg>,
+	removedIds: Set<String> = emptySet(),
 ): JsonObject =
 	buildJsonObject {
 		put("sessionId", sessionId)
 		put(LOCAL_SESSION_RETAINED_IDS, buildJsonArray { messages.forEach { message -> add(JsonPrimitive(message.id)) } })
+		put(LOCAL_SESSION_REMOVED_IDS, buildJsonArray { removedIds.sorted().forEach { add(JsonPrimitive(it)) } })
 		put(
 			"messages",
 			buildJsonArray {

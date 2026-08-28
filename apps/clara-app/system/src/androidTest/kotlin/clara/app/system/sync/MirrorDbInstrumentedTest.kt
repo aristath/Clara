@@ -940,6 +940,30 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun upgradeBackfillsLegacyQueuedClearHistoryProjection() {
+		MirrorDb(context).use { current ->
+			current.replaceRows(
+				"messages",
+				mapOf(
+					"messages:10" to """{"id":10,"session_id":"chat-a","role":"user","content":"Old"}""",
+					"messages:11" to """{"id":11,"session_id":"chat-b","role":"user","content":"Other"}""",
+				),
+			)
+			assertTrue(current.enqueueOutbox("session.clear", buildJsonObject { put("sessionId", "chat-a") }, "legacy-clear"))
+			assertTrue(current.chatHistoryProjections("chat-a").isEmpty())
+			current.writableDatabase.execSQL("DROP TABLE chat_history_projections")
+			current.writableDatabase.version = 24
+		}
+
+		MirrorDb(context).use { upgraded ->
+			val projection = upgraded.chatHistoryProjections("chat-a").single()
+			assertEquals("legacy-clear", projection.idemKey)
+			assertEquals(setOf("10"), projection.removedIds)
+			assertEquals(null, projection.ackedAt)
+		}
+	}
+
+	@Test
 	fun outboxSeparatesTerminalFailuresFromRetryableBackoff() {
 		MirrorDb(context).use { db ->
 			val payload = buildJsonObject { put("title", "Call the bank") }
@@ -1045,6 +1069,7 @@ class MirrorDbInstrumentedTest {
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='automation_event_source_state'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='local_entity_refs'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='local_rpc_entity_refs'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='chat_history_projections'", null).use { it.moveToFirst() })
 			assertTrue(
 				upgraded.readableDatabase.rawQuery("PRAGMA table_info(automation_event_queue)", null).use { cursor ->
 					val name = cursor.getColumnIndexOrThrow("name")
