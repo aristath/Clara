@@ -396,7 +396,11 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 
 	@Test
 	fun DoNotDisturbFailsClosedWithoutAndroidPolicyAccess() {
-		shell("cmd notification disallow_dnd ${target.packageName}")
+		val manager = target.getSystemService(NotificationManager::class.java)
+		if (manager.isNotificationPolicyAccessGranted) {
+			manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+		}
+		setDoNotDisturbPolicyAccess(granted = false)
 		MirrorDb(target).use { db ->
 			db.replaceRows("deviceCommands", mapOf("deviceCommands:$DND_ID" to dndRow(DND_ID).toString()))
 			PhoneDeviceCommands.reconcile(target, db)
@@ -409,9 +413,8 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 	@Test
 	fun confirmedDoNotDisturbActionUsesAndroidsGrantedPolicyContract() {
 		val manager = target.getSystemService(NotificationManager::class.java)
-		shell("cmd notification allow_dnd ${target.packageName}")
+		setDoNotDisturbPolicyAccess(granted = true)
 		try {
-			assertTrue(manager.isNotificationPolicyAccessGranted)
 			manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
 			MirrorDb(target).use { db ->
 				db.replaceRows("deviceCommands", mapOf("deviceCommands:$DND_ID" to dndRow(DND_ID).toString()))
@@ -424,7 +427,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			if (manager.isNotificationPolicyAccessGranted) {
 				manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
 			}
-			shell("cmd notification disallow_dnd ${target.packageName}")
+			setDoNotDisturbPolicyAccess(granted = false)
 		}
 	}
 
@@ -934,6 +937,17 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			Thread.sleep(25)
 		} while (System.currentTimeMillis() < deadline)
 		throw AssertionError("No $status result for $commandId")
+	}
+
+	private fun setDoNotDisturbPolicyAccess(granted: Boolean) {
+		val manager = target.getSystemService(NotificationManager::class.java)
+		val operation = if (granted) "allow_dnd" else "disallow_dnd"
+		shell("cmd notification $operation ${target.packageName}")
+		val deadline = System.currentTimeMillis() + 2_000
+		while (manager.isNotificationPolicyAccessGranted != granted && System.currentTimeMillis() < deadline) {
+			Thread.sleep(25)
+		}
+		assertEquals("Do Not Disturb policy access did not become $granted", granted, manager.isNotificationPolicyAccessGranted)
 	}
 
 	private fun waitForNotification(
