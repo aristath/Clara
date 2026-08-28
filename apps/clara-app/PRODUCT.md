@@ -91,6 +91,11 @@ Profile text follows the same immediate persistence rule, while PIN edits are
 kept exclusively in the Keystore-protected sensitive draft store; ordinary
 draft storage and logs never receive the PIN value.
 
+Pending OCR and QR reviews keep immutable capture metadata in their atomic
+no-backup review file and the latest edited text in an immediate local-draft
+overlay. Restoration combines both layers; Add or Discard clears both so an
+obsolete review cannot reappear.
+
 The chat composer exposes the Android IME Send action. With a hardware
 keyboard, Enter remains available for multiline prompts and Ctrl+Enter (or
 Command+Enter) sends through the same durable queue path as the visible Send
