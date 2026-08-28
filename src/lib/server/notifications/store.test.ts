@@ -49,6 +49,25 @@ describe("mobile notification store", () => {
 		expect(acknowledgeMobileNotifications("phone-a", [id], 500, handle)).toBe(0)
 	})
 
+	it("delivers device-scoped notices only to their intended phone", () => {
+		const now = 10_000
+		const id = enqueueMobileNotification(
+			{
+				dedupeKey: "automation:one",
+				kind: "proactive",
+				title: "Arrived home",
+				body: "The arrival automation is ready.",
+				destination: "AUTOMATION",
+				devicePubkey: "phone-a",
+				createdAt: now,
+			},
+			handle,
+		)
+
+		expect(pendingMobileNotifications("phone-a", now, handle).map((row) => row.id)).toEqual([id])
+		expect(pendingMobileNotifications("phone-b", now, handle)).toEqual([])
+	})
+
 	it("drops expired rows and rejects empty notification content", () => {
 		enqueueMobileNotification(
 			{

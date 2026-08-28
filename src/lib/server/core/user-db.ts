@@ -100,12 +100,20 @@ function buildHandle(db: DatabaseType) {
 	    body        TEXT NOT NULL,
 	    destination TEXT NOT NULL,
 	    entity_id   TEXT,
+	    target_device_pubkey TEXT,
 	    silent      INTEGER NOT NULL DEFAULT 0 CHECK(silent IN (0, 1)),
 	    created_at  INTEGER NOT NULL,
 	    expires_at  INTEGER NOT NULL
 	  )
 	`)
+	const mobileNotificationCols = db.prepare(`PRAGMA table_info(mobile_notifications)`).all() as { name: string }[]
+	if (!mobileNotificationCols.some((col) => col.name === "target_device_pubkey")) {
+		db.exec(`ALTER TABLE mobile_notifications ADD COLUMN target_device_pubkey TEXT`)
+	}
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_mobile_notifications_expiry ON mobile_notifications(expires_at)`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_mobile_notifications_target ON mobile_notifications(target_device_pubkey, expires_at)`,
+	)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS mobile_notification_receipts (
 	    notification_id INTEGER NOT NULL REFERENCES mobile_notifications(id) ON DELETE CASCADE,
