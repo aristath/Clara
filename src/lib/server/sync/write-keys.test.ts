@@ -26,6 +26,16 @@ describe("pipe write idempotency", () => {
 		expect(checkWriteKey(phoneB, handle)).toEqual({ seen: false })
 	})
 
+	it("scopes observed automation event batches to their authenticated device", () => {
+		const phoneA = pipeWriteKey("automation.event.batch", "automation-event-17", "phone-a")
+		const phoneB = pipeWriteKey("automation.event.batch", "automation-event-17", "phone-b")
+
+		expect(phoneA).not.toBe(phoneB)
+		expect(checkWriteKey(phoneA, handle)).toEqual({ seen: false })
+		recordWriteAck(phoneA, { ok: true, ref: { accepted: 1, duplicates: 0 } }, handle)
+		expect(checkWriteKey(phoneB, handle)).toEqual({ seen: false })
+	})
+
 	it("retains the legacy namespace for other operations and unauthenticated writes", () => {
 		expect(pipeWriteKey("chat.send", "chat-request-1234", "phone-a")).toBe("chat-request-1234")
 		expect(pipeWriteKey("notification.ack", "notification-ack-17", undefined)).toBe("notification-ack-17")

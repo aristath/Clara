@@ -232,6 +232,11 @@ Row shapes (v1):
 - `contextPreferences` and `contextPlaces`: device-specific context authority
   and named-place configuration. Location observations are retained Core
   history and queried through tools rather than mirrored back to the phone.
+- `automationRules` and `automationRuns`: current rule definitions and retained
+  execution/audit history. Global Core rules are visible to every authenticated
+  phone for the paired user; a device-bound rule or run is visible only to that
+  exact authenticated device. Neither entity is returned without device
+  identity.
 
 ## 7. Writes (idempotent op dispatch)
 
@@ -332,6 +337,14 @@ verified bytes are interpreted.
   off does not silently delete history. Device revocation deletes its context,
   named places, and preferences. Current preferences and named places return
   as the device-scoped `contextPreferences` and `contextPlaces` state entities.
+- `automation.event.batch` uploads one to 100 immutable phone observations.
+  The v1 batch requires stable event UUIDs, occurrence and observation times,
+  bounded retention, typed phone event kinds, untrusted payload data, and
+  optional automation lineage. Core rejects non-phone trigger kinds and any
+  extra authority-bearing fields, namespaces IDs by authenticated device,
+  injects device identity plus source/sensitivity/deletion policy, and enqueues
+  the entire batch transactionally before acknowledging it. Identical retries
+  are duplicates; reusing an event ID with different content rejects the batch.
 - Assistant requests for one current location and for navigation are delivered
   in the same durable `deviceCommands` state entity as other phone handoffs.
   A `location_current` command is `pending_execution` with policy

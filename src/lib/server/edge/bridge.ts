@@ -107,6 +107,7 @@ import {
 	purgePhoneHealthForDevice,
 	upsertPhoneHealthBatch,
 } from "$lib/server/phone-health/store"
+import { enqueuePhoneAutomationEventBatch } from "$lib/server/automations/phone-events"
 
 export interface WriteResult {
 	ok: boolean
@@ -335,6 +336,13 @@ async function runOp(
 			return settingsUpdate(userId, payload)
 		case "status.update":
 			return routeWrite(updateStatus, userId, { body: payload })
+		case "automation.event.batch": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return {
+				ok: true,
+				ref: { ...enqueuePhoneAutomationEventBatch(payload, devicePubkey, Date.now(), getSessionsHandle().db) },
+			}
+		}
 		case "notification.ack": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			const ids = Array.isArray(payload.ids)

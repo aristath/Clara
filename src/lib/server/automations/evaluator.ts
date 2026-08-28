@@ -24,6 +24,19 @@ export interface AutomationEvent {
 	targetRuleId?: string
 	/** Trusted provenance carried by Core and Pipe, separate from untrusted event data. */
 	lineageRuleIds?: string[]
+	/** Trusted observation envelope for events collected by an authenticated phone. */
+	observation?: AutomationEventObservation
+}
+
+export interface AutomationEventObservation {
+	schemaVersion: 1
+	source: string
+	sourceEventId: string
+	observedAt: number
+	sensitivity: "standard" | "personal" | "sensitive"
+	retentionDays: number
+	deletionPolicy: "category_purge"
+	deletionCategory: string
 }
 
 export interface AutomationAskInput {
@@ -51,6 +64,7 @@ interface StoredEventMetadata {
 	devicePubkey: string | null
 	targetRuleId: string | null
 	lineageRuleIds: string[]
+	observation: AutomationEventObservation | null
 }
 
 const EVENT_KINDS = new Set<AutomationTriggerKind>([
@@ -78,6 +92,9 @@ const MAX_EVENT_ID = 200
 const MAX_DEVICE_KEY = 1_024
 const MAX_EVENT_PAYLOAD_BYTES = 240 * 1_024
 const MAX_LINEAGE_DEPTH = 8
+const MAX_OBSERVATION_SOURCE = 100
+const MAX_DELETION_CATEGORY = 100
+const MAX_OBSERVATION_RETENTION_DAYS = 3_650
 const MAX_RENDERED_TEXT = 8_000
 const TEMPLATE_FIELD = /{{\s*([A-Za-z0-9_.-]{1,100})\s*}}/g
 const STORED_EVENT_KEY = "__claraAutomationEvent"
@@ -454,6 +471,7 @@ function storedTriggerPayload(event: AutomationEvent, ruleId: string): Record<st
 		devicePubkey: event.devicePubkey ?? null,
 		targetRuleId: event.targetRuleId ?? null,
 		lineageRuleIds: [...(event.lineageRuleIds ?? []), ruleId],
+		observation: event.observation ?? null,
 	}
 	return { ...event.payload, [STORED_EVENT_KEY]: metadata }
 }
@@ -470,6 +488,7 @@ function eventFromRun(run: AutomationRun): AutomationEvent {
 		...(metadata?.devicePubkey ? { devicePubkey: metadata.devicePubkey } : {}),
 		...(metadata?.targetRuleId ? { targetRuleId: metadata.targetRuleId } : {}),
 		...(metadata?.lineageRuleIds ? { lineageRuleIds: metadata.lineageRuleIds } : {}),
+		...(metadata?.observation ? { observation: metadata.observation } : {}),
 	}
 }
 
@@ -487,10 +506,11 @@ function storedEventMetadata(payload: Record<string, unknown>): StoredEventMetad
 					.filter((entry): entry is string => typeof entry === "string")
 					.slice(0, MAX_LINEAGE_DEPTH)
 			: [],
+		observation: normalizeObservation(value.observation, false),
 	}
 }
 
-function normalizeAutomationEvent(input: AutomationEvent): AutomationEvent {
+export function normalizeAutomationEvent(input: AutomationEvent): AutomationEvent {
 	if (!input || typeof input !== "object") throw new Error("automation_event_invalid")
 	const id = boundedText(input.id, MAX_EVENT_ID, "automation_event_id_invalid")
 	if (!EVENT_KINDS.has(input.kind)) throw new Error("automation_event_kind_invalid")
@@ -524,6 +544,8 @@ function normalizeAutomationEvent(input: AutomationEvent): AutomationEvent {
 	if (lineageRuleIds && lineageRuleIds.length > MAX_LINEAGE_DEPTH) {
 		throw new Error("automation_event_lineage_invalid")
 	}
+	const observation = normalizeObservation(input.observation, input.observation !== undefined)
+	if (observation && !devicePubkey) throw new Error("automation_event_observation_device_required")
 	return {
 		id,
 		kind: input.kind,
@@ -532,6 +554,49 @@ function normalizeAutomationEvent(input: AutomationEvent): AutomationEvent {
 		...(devicePubkey ? { devicePubkey } : {}),
 		...(targetRuleId ? { targetRuleId } : {}),
 		...(lineageRuleIds?.length ? { lineageRuleIds } : {}),
+		...(observation ? { observation } : {}),
+	}
+}
+
+function normalizeObservation(value: unknown, required: boolean): AutomationEventObservation | null {
+	if (value === undefined || value === null) {
+		if (required) throw new Error("automation_event_observation_invalid")
+		return null
+	}
+	if (typeof value !== "object" || Array.isArray(value)) {
+		throw new Error("automation_event_observation_invalid")
+	}
+	const raw = value as Record<string, unknown>
+	if (raw.schemaVersion !== 1) throw new Error("automation_event_observation_schema_invalid")
+	if (!Number.isSafeInteger(raw.observedAt) || (raw.observedAt as number) < 0) {
+		throw new Error("automation_event_observation_time_invalid")
+	}
+	if (
+		!Number.isSafeInteger(raw.retentionDays) ||
+		(raw.retentionDays as number) < 1 ||
+		(raw.retentionDays as number) > MAX_OBSERVATION_RETENTION_DAYS
+	) {
+		throw new Error("automation_event_observation_retention_invalid")
+	}
+	if (raw.sensitivity !== "standard" && raw.sensitivity !== "personal" && raw.sensitivity !== "sensitive") {
+		throw new Error("automation_event_observation_sensitivity_invalid")
+	}
+	if (raw.deletionPolicy !== "category_purge") {
+		throw new Error("automation_event_observation_deletion_invalid")
+	}
+	return {
+		schemaVersion: 1,
+		source: boundedText(raw.source, MAX_OBSERVATION_SOURCE, "automation_event_observation_source_invalid"),
+		sourceEventId: boundedText(raw.sourceEventId, MAX_EVENT_ID, "automation_event_observation_source_id_invalid"),
+		observedAt: raw.observedAt as number,
+		sensitivity: raw.sensitivity,
+		retentionDays: raw.retentionDays as number,
+		deletionPolicy: "category_purge",
+		deletionCategory: boundedText(
+			raw.deletionCategory,
+			MAX_DELETION_CATEGORY,
+			"automation_event_observation_deletion_invalid",
+		),
 	}
 }
 
