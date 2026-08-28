@@ -90,6 +90,7 @@ class TodoWidgetProviderInstrumentedTest {
 		assertEquals("NO DATE", lastRow.findViewById<TextView>(R.id.todo_due).text.toString())
 
 		assertTrue(TodoWidgetProvider.enqueueCompletion(context, 12))
+		assertTrue(TodoWidgetProvider.loadItems(context).none { it.id == 12 })
 
 		MirrorDb(context).use { db ->
 			val write = db.pendingOutbox().single()
