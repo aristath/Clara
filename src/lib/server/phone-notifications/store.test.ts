@@ -67,6 +67,39 @@ describe("phone notification history", () => {
 		expect(db.prepare(`SELECT COUNT(*) FROM phone_notifications`).pluck().get()).toBe(2)
 	})
 
+	it("never lets delayed lifecycle delivery roll back or resurrect the current snapshot", () => {
+		upsertPhoneNotification(capture(), DEVICE_A, db)
+		upsertPhoneNotification(
+			capture({ lifecycle: "updated", text: "Current content", observedAt: 3_000 }),
+			DEVICE_A,
+			db,
+		)
+		upsertPhoneNotification(
+			capture({ lifecycle: "updated", text: "Delayed content", observedAt: 2_000 }),
+			DEVICE_A,
+			db,
+		)
+
+		let current = db.prepare(`SELECT * FROM phone_notifications`).get() as StoredPhoneNotification
+		expect(current).toMatchObject({ active: 1, updated_at: 3_000 })
+		expect(JSON.parse(current.payload_json)).toMatchObject({ text: "Current content", observedAt: 3_000 })
+		expect(removePhoneNotification({ id: ID, removedAt: 2_500, reason: 2 }, DEVICE_A, db)).toBe(false)
+		current = db.prepare(`SELECT * FROM phone_notifications`).get() as StoredPhoneNotification
+		expect(current).toMatchObject({ active: 1, updated_at: 3_000, removed_at: null })
+
+		expect(removePhoneNotification({ id: ID, removedAt: 4_000, reason: 2 }, DEVICE_A, db)).toBe(true)
+		upsertPhoneNotification(
+			capture({ lifecycle: "updated", text: "Delayed before removal", observedAt: 3_500 }),
+			DEVICE_A,
+			db,
+		)
+
+		current = db.prepare(`SELECT * FROM phone_notifications`).get() as StoredPhoneNotification
+		expect(current).toMatchObject({ active: 0, updated_at: 4_000, removed_at: 4_000 })
+		expect(JSON.parse(current.payload_json)).toMatchObject({ text: "Current content", observedAt: 3_000 })
+		expect(db.prepare(`SELECT COUNT(*) FROM phone_notification_events`).pluck().get()).toBe(5)
+	})
+
 	it("records removal without erasing searchable history", () => {
 		upsertPhoneNotification(capture(), DEVICE_A, db)
 		expect(
@@ -78,6 +111,7 @@ describe("phone notification history", () => {
 		expect(
 			db.prepare(`SELECT event_type FROM phone_notification_events ORDER BY event_id DESC LIMIT 1`).pluck().get(),
 		).toBe("removed")
+		expect(removePhoneNotification({ id: ID, removedAt: 3_000, reason: 1 }, DEVICE_A, db)).toBe(false)
 		expect(removePhoneNotification({ id: ID, removedAt: 4_000, reason: 1 }, DEVICE_B, db)).toBe(false)
 	})
 
