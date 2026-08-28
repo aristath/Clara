@@ -2683,6 +2683,8 @@ class MirrorDb(
 			)
 		private val SENSITIVE_MIRROR_ENTITIES =
 			setOf(
+				"automationRules",
+				"automationRuns",
 				"deviceCommands",
 				"phoneCommands",
 				"events",
@@ -2693,6 +2695,14 @@ class MirrorDb(
 			)
 		private val SENSITIVE_OUTBOX_OPS =
 			setOf(
+				"automation.rule.create",
+				"automation.rule.update",
+				"automation.rule.archive",
+				"automation.rule.restore",
+				"automation.run.approve",
+				"automation.run.deny",
+				"automation.run.cancel",
+				"automation.event.batch",
 				"phone.notification.upsert",
 				"phone.contact.configure",
 				"phone.contact.scan.begin",

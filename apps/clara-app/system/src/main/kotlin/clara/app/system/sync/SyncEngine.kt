@@ -133,22 +133,7 @@ class SyncEngine(
 	// store the version string. SyncState.cursors JSON: entity → {id,del} | "v".
 
 	private val logEntities = listOf("messages", "runs")
-	private val stateEntities = listOf(
-		"sessions",
-		"todos",
-		"events",
-		"identity",
-		"settings",
-		"status",
-		"notifications",
-		"phoneCommands",
-		"deviceCommands",
-		"deviceCalendars",
-		"calendarLinks",
-		"contextPreferences",
-		"contextPlaces",
-		"assets",
-	)
+	private val stateEntities = MIRROR_STATE_ENTITIES
 
 	private fun loadState(): SyncState {
 		val cursors = LinkedHashMap<String, JsonElement>()
@@ -228,6 +213,26 @@ class SyncEngine(
 		return changed
 	}
 }
+
+internal val MIRROR_STATE_ENTITIES =
+	listOf(
+		"sessions",
+		"todos",
+		"events",
+		"identity",
+		"settings",
+		"status",
+		"notifications",
+		"phoneCommands",
+		"deviceCommands",
+		"deviceCalendars",
+		"calendarLinks",
+		"contextPreferences",
+		"contextPlaces",
+		"automationRules",
+		"automationRuns",
+		"assets",
+	)
 
 /**
  * Apply and durably checkpoint every verified mirror batch. A baseline sync can

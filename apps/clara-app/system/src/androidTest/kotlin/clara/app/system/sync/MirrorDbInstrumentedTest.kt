@@ -203,6 +203,47 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun automationRulesRunsAndQueuedWritesAreEncryptedAtRest() {
+		val secret = "Arrive at private medical appointment"
+		val rule = "{\"id\":\"rule-1\",\"name\":\"$secret\"}"
+		val run = "{\"id\":\"run-1\",\"trigger_payload\":{\"title\":\"$secret\"}}"
+		val mutation = buildJsonObject {
+			put("id", "rule-1")
+			put("name", secret)
+			put("scope", "device")
+		}
+		MirrorDb(context).use { db ->
+			db.replaceRows("automationRules", mapOf("automationRules:rule-1" to rule))
+			db.replaceRows("automationRuns", mapOf("automationRuns:run-1" to run))
+			assertTrue(db.enqueueOutbox("automation.rule.create", mutation, "automation-create-secret"))
+
+			val rawMirror =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM mirror WHERE entity IN ('automationRules', 'automationRuns') ORDER BY entity",
+					null,
+				).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+			val rawOutbox =
+				db.readableDatabase.rawQuery(
+					"SELECT payload FROM outbox WHERE idem_key = 'automation-create-secret'",
+					null,
+				).use { cursor -> cursor.moveToFirst(); cursor.getString(0) }
+			assertTrue(rawMirror.all(SensitivePayloadCodec::isEncoded))
+			assertTrue(SensitivePayloadCodec.isEncoded(rawOutbox))
+			assertFalse(rawMirror.joinToString().contains(secret))
+			assertFalse(rawOutbox.contains(secret))
+			assertEquals(rule, db.rows("automationRules").values.single())
+			assertEquals(run, db.rows("automationRuns").values.single())
+			assertEquals(mutation.toString(), db.pendingOutbox().single().payload)
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertEquals(rule, reopened.rows("automationRules").values.single())
+			assertEquals(run, reopened.rows("automationRuns").values.single())
+			assertEquals(mutation.toString(), reopened.pendingOutbox().single().payload)
+		}
+	}
+
+	@Test
 	fun phoneContextIsEncryptedDurableOrderedAndIdempotent() {
 		val observationId = "01234567-89ab-4def-8abc-0123456789ab"
 		val observation =
