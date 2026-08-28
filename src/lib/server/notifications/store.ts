@@ -11,6 +11,8 @@ export interface MobileNotificationInput {
 	body: string
 	destination: string
 	entityId?: string | null
+	/** Omit to deliver to every paired phone; set to bind delivery to one phone. */
+	devicePubkey?: string | null
 	silent?: boolean
 	createdAt?: number
 	expiresAt?: number
@@ -24,6 +26,7 @@ export interface MobileNotificationRow {
 	body: string
 	destination: string
 	entity_id: string | null
+	target_device_pubkey: string | null
 	silent: number
 	created_at: number
 	expires_at: number
@@ -48,6 +51,9 @@ export function enqueueMobileNotification(
 	const expiresAt = input.expiresAt ?? now + DEFAULT_TTL_MS
 	let entityId = input.entityId?.trim().slice(0, 200)
 	if (entityId === "") entityId = undefined
+	let targetDevicePubkey = input.devicePubkey?.trim()
+	if (targetDevicePubkey === "") targetDevicePubkey = undefined
+	if (targetDevicePubkey && targetDevicePubkey.length > 200) throw new Error("devicePubkey is too long")
 	if (!Number.isSafeInteger(now) || !Number.isSafeInteger(expiresAt) || expiresAt <= now) {
 		throw new Error("notification expiry must be after creation")
 	}
@@ -55,13 +61,14 @@ export function enqueueMobileNotification(
 	const result = db
 		.prepare(
 			`INSERT INTO mobile_notifications
-			 (dedupe_key, kind, title, body, destination, entity_id, silent, created_at, expires_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 (dedupe_key, kind, title, body, destination, entity_id, target_device_pubkey, silent, created_at, expires_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(dedupe_key) DO UPDATE SET
 			   title = excluded.title,
 			   body = excluded.body,
 			   destination = excluded.destination,
 			   entity_id = excluded.entity_id,
+			   target_device_pubkey = excluded.target_device_pubkey,
 			   silent = excluded.silent,
 			   expires_at = excluded.expires_at
 			 RETURNING id`,
@@ -73,6 +80,7 @@ export function enqueueMobileNotification(
 			trimmed(input.body, "body", 8_000),
 			trimmed(input.destination, "destination", 40),
 			entityId ?? null,
+			targetDevicePubkey ?? null,
 			input.silent === true ? 1 : 0,
 			now,
 			expiresAt,
@@ -95,11 +103,13 @@ export function pendingMobileNotifications(
 			 FROM mobile_notifications n
 			 LEFT JOIN mobile_notification_receipts r
 			   ON r.notification_id = n.id AND r.device_pubkey = ?
-			 WHERE r.notification_id IS NULL AND n.expires_at > ?
+			 WHERE r.notification_id IS NULL
+			   AND (n.target_device_pubkey IS NULL OR n.target_device_pubkey = ?)
+			   AND n.expires_at > ?
 			 ORDER BY n.id ASC
 			 LIMIT ?`,
 		)
-		.all(pubkey, now, MAX_PENDING_PER_DEVICE) as MobileNotificationRow[]
+		.all(pubkey, pubkey, now, MAX_PENDING_PER_DEVICE) as MobileNotificationRow[]
 }
 
 /** Acknowledge only rows that actually exist; safe to replay. */

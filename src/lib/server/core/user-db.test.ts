@@ -59,6 +59,41 @@ describe("createSessionsDb", () => {
 		expect(events).toMatchObject([{ event_type: "chunk" }])
 	})
 
+	it("migrates existing mobile notifications to optional per-device delivery", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-mobile-notification-migration-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const legacy = new Database(path)
+			legacy.exec(`
+				CREATE TABLE mobile_notifications (
+					id INTEGER PRIMARY KEY AUTOINCREMENT,
+					dedupe_key TEXT NOT NULL UNIQUE,
+					kind TEXT NOT NULL,
+					title TEXT NOT NULL,
+					body TEXT NOT NULL,
+					destination TEXT NOT NULL,
+					entity_id TEXT,
+					silent INTEGER NOT NULL DEFAULT 0,
+					created_at INTEGER NOT NULL,
+					expires_at INTEGER NOT NULL
+				);
+				INSERT INTO mobile_notifications
+				 (dedupe_key, kind, title, body, destination, silent, created_at, expires_at)
+				 VALUES ('legacy', 'proactive', 'Clara', 'Still broadcast', 'CHAT', 0, 1, 1000);
+			`)
+			legacy.close()
+
+			const handle = createSessionsDb(path)
+			const row = handle.db.prepare(`SELECT target_device_pubkey FROM mobile_notifications`).get() as {
+				target_device_pubkey: string | null
+			}
+			expect(row.target_device_pubkey).toBeNull()
+			handle.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
 	it("migrates existing phone handoffs to the mandatory confirmation audit schema", () => {
 		const dir = mkdtempSync(join(tmpdir(), "clara-phone-command-migration-"))
 		const path = join(dir, "sessions.db")
