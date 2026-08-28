@@ -768,6 +768,18 @@ function normalizedPayload(request: PhoneDeviceCommandRequest, now: number): Rec
 	throw new Error("phone_device_command_kind_invalid")
 }
 
+/**
+ * Validate and canonicalize a device command without queueing it. Automation
+ * rules use this at authoring time so a malformed or over-broad action can
+ * never become durable authority merely by being stored as JSON.
+ */
+export function normalizePhoneDeviceCommandRequest(
+	request: PhoneDeviceCommandRequest,
+	now = Date.now(),
+): { kind: PhoneDeviceCommandKind; payload: Record<string, unknown> } {
+	return { kind: request.kind, payload: normalizedPayload(request, now) }
+}
+
 function pendingStatusSql(): string {
 	return "('pending_confirmation', 'pending_execution')"
 }
