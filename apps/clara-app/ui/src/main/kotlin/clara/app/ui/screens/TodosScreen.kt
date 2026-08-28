@@ -484,7 +484,6 @@ fun TodosScreen(
 									modifier =
 										if (section == TodoSection.OPEN && searchQuery.isBlank()) {
 											Modifier
-												.animateItem()
 												.longPressDraggableHandle(
 													onDragStarted = {
 														dragStartOrder = latestVisible.map(TodoRow::id)
