@@ -1300,6 +1300,37 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun linkedEventDemotionRemainsAtomicWithEditorState() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow()),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+				enqueueSuccess = false,
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNodeWithText("Manage Android linkage").performClick()
+		compose.onNodeWithText("Let Android manage it").performClick()
+		compose.onNodeWithText("Unable to queue change").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.enqueued.isEmpty())
+			assertEquals("7", source.drafts["event:active-editor"])
+			source.enqueueSuccess = true
+		}
+		compose.onNodeWithText("Let Android manage it").performClick()
+		compose.runOnIdle {
+			assertEquals("phone.calendar.demote", source.enqueued.single().first)
+			assertTrue(source.drafts.isEmpty())
+		}
+	}
+
+	@Test
 	fun linkedEventsRequireConfirmationBeforeDeletingOnlyTheAndroidCopy() {
 		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
 		val source =
@@ -1322,6 +1353,38 @@ class PrimaryScreensInstrumentedTest {
 		compose.runOnIdle {
 			assertEquals("phone.calendar.detach", source.enqueued.single().first)
 			assertEquals("link-7", source.enqueued.single().second["link_id"]?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
+	fun linkedEventDetachRemainsAtomicWithEditorState() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow()),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+				enqueueSuccess = false,
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNodeWithText("Manage Android linkage").performClick()
+		compose.onNodeWithText("Keep only in Clara").performClick()
+		compose.onNodeWithText("Remove from Android").performClick()
+		compose.onNodeWithText("Could not queue the Android removal").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.enqueued.isEmpty())
+			assertEquals("7", source.drafts["event:active-editor"])
+			source.enqueueSuccess = true
+		}
+		compose.onNodeWithText("Remove from Android").performClick()
+		compose.runOnIdle {
+			assertEquals("phone.calendar.detach", source.enqueued.single().first)
+			assertTrue(source.drafts.isEmpty())
 		}
 	}
 
@@ -1412,6 +1475,40 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNode(hasText("Planning") and hasSetTextAction()).performTextReplacement("Durable event edit")
 		compose.onNode(hasText("Durable event edit") and hasSetTextAction()).assertIsDisplayed()
 		compose.runOnIdle { assertTrue(source.drafts.values.any { it.contains("Durable event edit") }) }
+	}
+
+	@Test
+	fun calendarSaveAndDiscardRemainAtomicWithDraftState() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source = FakePrimarySource(rows = mapOf("events" to listOf(eventRow(start))))
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNode(hasText("Planning") and hasSetTextAction()).performTextReplacement("Durable atomic event")
+		compose.runOnIdle {
+			assertTrue(source.drafts.values.any { it.contains("Durable atomic event") })
+			source.draftSaveSuccess = false
+		}
+		compose.onNodeWithText("Save").performClick()
+		compose.onNodeWithText("Couldn’t save the event locally. Try again.").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.enqueued.isEmpty())
+			assertTrue(source.drafts.values.any { it.contains("Durable atomic event") })
+			assertEquals("7", source.drafts["event:active-editor"])
+		}
+
+		compose.onNodeWithText("Discard").performClick()
+		compose.onNodeWithText("Couldn’t discard this event draft safely. Try again.").assertIsDisplayed()
+		compose.onNodeWithText("Edit event").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.drafts.values.any { it.contains("Durable atomic event") })
+			source.draftSaveSuccess = true
+		}
+		compose.onNodeWithText("Save").performClick()
+		compose.runOnIdle {
+			assertEquals("event.update", source.enqueued.single().first)
+			assertTrue(source.drafts.isEmpty())
+		}
 	}
 
 	@Test
