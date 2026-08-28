@@ -506,6 +506,60 @@ class MirrorDb(
 		}
 	}
 
+	/**
+	 * Publish a verified command snapshot and queue Core receipt acknowledgements
+	 * in one transaction. Results queued by command handling therefore always
+	 * follow their durable receipt row in outbox order.
+	 */
+	fun replaceDeviceCommandRowsAndQueueAcks(
+		rows: Map<String, String>,
+		now: Long = System.currentTimeMillis(),
+	): Int {
+		require(now > 0)
+		val commands =
+			rows.map { (rowkey, payload) ->
+				val value = Json.parseToJsonElement(payload).jsonObject
+				val id = value["id"]?.jsonPrimitive?.content?.lowercase()?.takeIf(UUID_PATTERN::matches)
+					?: throw IllegalArgumentException("Invalid device command id")
+				require(rowkey == "deviceCommands:$id") { "Device command row key does not match its id" }
+				id
+			}
+		val database = writableDatabase
+		database.beginTransaction()
+		try {
+			database.delete("mirror", "entity = ?", arrayOf("deviceCommands"))
+			for ((rowkey, payload) in rows) {
+				val values =
+					ContentValues().apply {
+						put("entity", "deviceCommands")
+						put("rowkey", rowkey)
+						put("payload", encodeMirrorPayload("deviceCommands", rowkey, payload))
+						put("updated_at", now)
+					}
+				database.insertOrThrow("mirror", null, values)
+			}
+			var queued = 0
+			for (id in commands) {
+				val idemKey = "device-command-ack-$id"
+				val payload = buildJsonObject { put("id", id) }
+				val values =
+					ContentValues().apply {
+						put("op", "phone.device.command.ack")
+						put("payload", encodeOutboxPayload("phone.device.command.ack", idemKey, payload.toString()))
+						put("idem_key", idemKey)
+						put("created_at", now)
+					}
+				if (database.insertWithOnConflict("outbox", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L) {
+					queued += 1
+				}
+			}
+			database.setTransactionSuccessful()
+			return queued
+		} finally {
+			database.endTransaction()
+		}
+	}
+
 	fun rows(entity: String): Map<String, String> {
 		val out = LinkedHashMap<String, String>()
 		val c = readableDatabase.query("mirror", arrayOf("rowkey", "payload"), "entity = ?", arrayOf(entity), null, null, null)
@@ -1881,7 +1935,7 @@ class MirrorDb(
 		now: Long = System.currentTimeMillis(),
 	): Boolean {
 		require(retentionDays in 1..365 && idemKey.isNotBlank() && now > 0)
-		val id = observation["id"]?.jsonPrimitive?.content?.lowercase()?.takeIf(PHONE_CONTEXT_UUID::matches)
+		val id = observation["id"]?.jsonPrimitive?.content?.lowercase()?.takeIf(UUID_PATTERN::matches)
 			?: error("Phone context observation ID is invalid")
 		val kind = observation["kind"]?.jsonPrimitive?.content?.takeIf { it in PHONE_CONTEXT_KINDS }
 			?: error("Phone context kind is invalid")
@@ -2000,7 +2054,7 @@ class MirrorDb(
 		now: Long = System.currentTimeMillis(),
 	): Boolean {
 		require(op == "phone.context.place.upsert" || op == "phone.context.place.remove")
-		val id = payload["id"]?.jsonPrimitive?.content?.lowercase()?.takeIf(PHONE_CONTEXT_UUID::matches)
+		val id = payload["id"]?.jsonPrimitive?.content?.lowercase()?.takeIf(UUID_PATTERN::matches)
 			?: error("Phone context place ID is invalid")
 		require(idemKey.isNotBlank() && now > 0)
 		val database = writableDatabase
@@ -2703,6 +2757,8 @@ class MirrorDb(
 				"automation.run.deny",
 				"automation.run.cancel",
 				"automation.event.batch",
+				"phone.device.command.ack",
+				"phone.device.command.result",
 				"phone.notification.upsert",
 				"phone.contact.configure",
 				"phone.contact.scan.begin",
@@ -2729,7 +2785,7 @@ class MirrorDb(
 			setOf("reviewed", "confirmed", "started", "observed", "step_started", "step_succeeded", "blocked", "failed", "stopped", "completed")
 		private val PHONE_CONTEXT_KINDS = setOf("location", "geofence", "activity", "device_state")
 		private val PHONE_CONTEXT_PURGE_SCOPES = setOf("all", "location", "activity", "device_state", "places")
-		private val PHONE_CONTEXT_UUID =
+		private val UUID_PATTERN =
 			Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 		private fun mirrorPayloadScope(

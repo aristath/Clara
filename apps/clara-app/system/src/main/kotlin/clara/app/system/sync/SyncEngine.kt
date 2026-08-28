@@ -323,7 +323,11 @@ internal class MirrorSink(
 			val id = row["id"]?.jsonPrimitive?.content ?: continue
 			map["$entity:$id"] = row.toString()
 		}
-		db.replaceRows(entity, map)
+		if (entity == "deviceCommands") {
+			db.replaceDeviceCommandRowsAndQueueAcks(map)
+		} else {
+			db.replaceRows(entity, map)
+		}
 		db.setSyncState(entity, "state", 0, 0, version)
 	}
 
