@@ -16,6 +16,7 @@ internal fun operationsProjectingRpc(method: String): Set<String> =
 		"memory.list", "memory.get", "memory.stats" -> setOf("memory.create", "memory.update", "memory.delete", "memory.reinforce")
 		"files.list", "files.read" -> setOf("file.mkdir", "file.create", "file.write", "file.rename", "file.delete")
 		"connect.devices" -> setOf("device.revoke", "device.revokeAll")
+		"identity.get", "identity.versions" -> setOf("identity.update", "identity.restore")
 		else -> emptySet()
 	}
 
@@ -25,6 +26,7 @@ internal fun rpcRefreshAfterWrite(operation: String): String? =
 		"profile.update" -> "profile.get"
 		"skill.create", "skill.update", "skill.delete", "skill.reset" -> "skills.list"
 		"device.revoke", "device.revokeAll" -> "connect.devices"
+		"identity.update", "identity.restore" -> "identity.get"
 		else -> null
 	}
 
@@ -51,6 +53,8 @@ internal fun offlineRpcSeed(
 		}
 		"files.read" -> JsonObject(emptyMap())
 		"connect.devices" -> JsonObject(mapOf("devices" to JsonArray(emptyList())))
+		"identity.get" -> JsonObject(mapOf("soul" to JsonPrimitive(""), "user" to JsonPrimitive("")))
+		"identity.versions" -> JsonObject(mapOf("versions" to JsonArray(emptyList())))
 		else -> null
 	}
 
@@ -90,8 +94,61 @@ internal fun projectOfflineRpc(
 		"files.list" -> projectFilesList(canonical as? JsonObject ?: return canonical, params, queued)
 		"files.read" -> projectFileRead(canonical as? JsonObject ?: return canonical, params, queued)
 		"connect.devices" -> projectConnectedDevices(canonical as? JsonObject ?: return canonical, queued)
+		"identity.get" -> projectIdentityDocument(canonical as? JsonObject ?: return canonical, queued)
+		"identity.versions" -> projectIdentityVersions(canonical as? JsonObject ?: return canonical, params, queued, now)
 		else -> canonical
 	}
+
+private fun projectIdentityDocument(
+	canonical: JsonObject,
+	queued: List<OfflineQueuedMutation>,
+): JsonObject {
+	val values = canonical.toMutableMap()
+	for (change in queued) {
+		when (change.operation) {
+			"identity.update" -> {
+				change.payload["soul"]?.let { values["soul"] = it }
+				change.payload["user"]?.let { values["user"] = it }
+			}
+			"identity.restore" -> {
+				val target = change.payload.string("target") ?: continue
+				val content = change.payload[LOCAL_IDENTITY_CONTENT] ?: continue
+				if (target == "soul" || target == "user") values[target] = content
+			}
+		}
+	}
+	return JsonObject(values)
+}
+
+private fun projectIdentityVersions(
+	canonical: JsonObject,
+	params: JsonObject,
+	queued: List<OfflineQueuedMutation>,
+	now: Long,
+): JsonObject {
+	val target = params.string("target") ?: return canonical
+	val versions = (canonical["versions"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.toMutableList() ?: mutableListOf()
+	var nextVersion = (versions.maxOfOrNull { it.integer("version") ?: 0 } ?: 0) + 1
+	for (change in queued) {
+		val content =
+			when (change.operation) {
+				"identity.update" -> change.payload[target]
+				"identity.restore" -> change.payload[LOCAL_IDENTITY_CONTENT].takeIf { change.payload.string("target") == target }
+				else -> null
+			} ?: continue
+		versions.add(
+			0,
+			JsonObject(
+				mapOf(
+					"version" to JsonPrimitive(nextVersion++),
+					"content" to content,
+					"updatedAt" to JsonPrimitive(now),
+				),
+			),
+		)
+	}
+	return JsonObject(canonical + ("versions" to JsonArray(versions)))
+}
 
 private fun projectConnectedDevices(
 	canonical: JsonObject,

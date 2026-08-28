@@ -18,6 +18,21 @@ import kotlin.test.assertTrue
 
 class OfflineMutationsTest {
 	@Test
+	fun `identity restore content is retained locally but stripped from Core payload`() {
+		val payload =
+			buildJsonObject {
+				put("target", "soul")
+				put("version", 2)
+				put(LOCAL_IDENTITY_CONTENT, "restored locally")
+			}
+		val ready = assertIs<OfflineWirePayload.Ready>(resolveOfflineWirePayload("identity.restore", payload) { _, _ -> null })
+
+		assertEquals("soul", ready.payload["target"]!!.jsonPrimitive.content)
+		assertEquals("2", ready.payload["version"]!!.jsonPrimitive.content)
+		assertNull(ready.payload[LOCAL_IDENTITY_CONTENT])
+	}
+
+	@Test
 	fun `todo create receives a stable private local identity and projects immediately`() {
 		val prepared =
 			prepareOfflineMutation(

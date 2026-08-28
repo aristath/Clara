@@ -14,6 +14,7 @@ internal const val LOCAL_ENTITY_ID = "_clara_local_id"
 internal const val LOCAL_ENTITY_REF = "_clara_local_ref"
 internal const val LOCAL_RPC_ENTITY_ID = "_clara_rpc_local_id"
 const val LOCAL_FILE_ENTRY = "_clara_file_entry"
+const val LOCAL_IDENTITY_CONTENT = "_clara_identity_content"
 
 internal data class OfflineQueuedMutation(
 	val operation: String,
@@ -129,7 +130,13 @@ internal fun resolveOfflineWirePayload(
 ): OfflineWirePayload {
 	val output =
 		payload
-			.filterKeys { it != LOCAL_ENTITY_ID && it != LOCAL_ENTITY_REF && it != LOCAL_RPC_ENTITY_ID && it != LOCAL_FILE_ENTRY }
+			.filterKeys {
+				it != LOCAL_ENTITY_ID &&
+					it != LOCAL_ENTITY_REF &&
+					it != LOCAL_RPC_ENTITY_ID &&
+					it != LOCAL_FILE_ENTRY &&
+					it != LOCAL_IDENTITY_CONTENT
+			}
 			.toMutableMap()
 	val idEntity = mutationIdEntity(operation)
 	if (idEntity != null) {

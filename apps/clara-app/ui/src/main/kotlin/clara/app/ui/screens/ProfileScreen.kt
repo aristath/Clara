@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
+import clara.app.system.sync.LOCAL_IDENTITY_CONTENT
 import clara.app.ui.components.QuietCard
 import clara.app.ui.components.QuietTab
 import clara.app.ui.model.arrayValue
@@ -352,7 +353,11 @@ fun ProfileScreen(repository: ClaraRepository) {
 									val result =
 										repository.mutate(
 											"identity.restore",
-											buildJsonObject { put("target", versionTarget); put("version", version.version) },
+											buildJsonObject {
+												put("target", versionTarget)
+												put("version", version.version)
+												put(LOCAL_IDENTITY_CONTENT, version.content)
+											},
 										)
 									if (result.isSuccess) {
 										if (versionTarget == "soul") {

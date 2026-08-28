@@ -1,11 +1,14 @@
 package clara.app.ui.screens
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import clara.app.system.data.ClaraDataSource
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
@@ -13,6 +16,7 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.data.ClaraRepository
 import clara.app.system.service.ConnectionSnapshot
+import clara.app.system.sync.LOCAL_IDENTITY_CONTENT
 import clara.app.ui.design.ClaraTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -95,7 +99,15 @@ class AccountScreensInstrumentedTest {
 
 	@Test
 	fun profileSaveUsesTheOfflineSafeMutationPath() {
-		val versions = buildJsonObject { put("versions", buildJsonArray {}) }
+		val versions =
+			buildJsonObject {
+				put(
+					"versions",
+					buildJsonArray {
+						add(buildJsonObject { put("version", 1); put("content", "Earlier identity"); put("updatedAt", 1) })
+					},
+				)
+			}
 		val source =
 			FakeAccountSource(
 				rpc =
@@ -113,6 +125,15 @@ class AccountScreensInstrumentedTest {
 		compose.onNodeWithText("Save account").performClick()
 		compose.runOnIdle { assertEquals("profile.update", source.enqueued.single().first) }
 		compose.onNodeWithText("Saved for sync").assertIsDisplayed()
+
+		compose.onNodeWithText("Save identity").performScrollTo().performClick()
+		compose.onNodeWithText("Version history").performScrollTo()
+		compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
+		compose.onNodeWithText("Restore").performClick()
+		compose.runOnIdle {
+			assertEquals(listOf("profile.update", "identity.update", "identity.restore"), source.enqueued.map { it.first })
+			assertEquals("Earlier identity", source.enqueued.last().second[LOCAL_IDENTITY_CONTENT]?.toString()?.trim('"'))
+		}
 	}
 }
 

@@ -17,7 +17,42 @@ class OfflineRpcProjectionTest {
 		assertEquals("profile.get", rpcRefreshAfterWrite("profile.update"))
 		assertEquals("skills.list", rpcRefreshAfterWrite("skill.reset"))
 		assertEquals("connect.devices", rpcRefreshAfterWrite("device.revoke"))
+		assertEquals("identity.get", rpcRefreshAfterWrite("identity.restore"))
 		assertEquals(null, rpcRefreshAfterWrite("todo.update"))
+	}
+
+	@Test
+	fun `queued identity edits and restores project document and version history`() {
+		val document = json("""{"soul":"Original Clara","user":"Original John"}""")
+		val soulVersions =
+			json(
+				"""{"versions":[{"version":2,"content":"Original Clara","updatedAt":200},{"version":1,"content":"First Clara","updatedAt":100}]}""",
+			)
+		val queued =
+			listOf(
+				change("identity.update", """{"soul":"Edited offline","user":"Edited user"}"""),
+				change(
+					"identity.restore",
+					"""{"target":"soul","version":1,"$LOCAL_IDENTITY_CONTENT":"First Clara"}""",
+				),
+			)
+
+		val projectedDocument = projectOfflineRpc("identity.get", document, queued).jsonObject
+		assertEquals("First Clara", projectedDocument["soul"]!!.jsonPrimitive.content)
+		assertEquals("Edited user", projectedDocument["user"]!!.jsonPrimitive.content)
+
+		val projectedVersions =
+			projectOfflineRpc(
+				"identity.versions",
+				soulVersions,
+				queued,
+				json("""{"target":"soul"}"""),
+				now = 1_000,
+			).jsonObject
+		val versions = (projectedVersions["versions"] as JsonArray).map { it.jsonObject }
+		assertEquals(listOf("4", "3", "2", "1"), versions.map { it["version"]!!.jsonPrimitive.content })
+		assertEquals(listOf("First Clara", "Edited offline", "Original Clara", "First Clara"), versions.map { it["content"]!!.jsonPrimitive.content })
+		assertEquals("1000", versions.first()["updatedAt"]!!.jsonPrimitive.content)
 	}
 
 	@Test
