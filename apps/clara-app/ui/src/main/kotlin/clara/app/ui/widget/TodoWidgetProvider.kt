@@ -35,16 +35,12 @@ class TodoWidgetProvider : AppWidgetProvider() {
 				ClaraBackgroundSync.enqueueCatchUp(context)
 				updateAll(context)
 			}
-			ClaraDataNotifications.ACTION_DATA_CHANGED -> {
-				pendingPreferences(context).edit().clear().apply()
-				updateAll(context)
-			}
+			ClaraDataNotifications.ACTION_DATA_CHANGED -> updateAll(context)
 		}
 	}
 
 	private fun completeTodo(context: Context, todoId: Int) {
 		if (enqueueCompletion(context, todoId)) {
-			pendingPreferences(context).edit().putLong(todoId.toString(), System.currentTimeMillis()).apply()
 			ClaraBackgroundSync.enqueueCatchUp(context)
 			updateAll(context)
 		}
@@ -55,8 +51,6 @@ class TodoWidgetProvider : AppWidgetProvider() {
 		internal const val ACTION_OPEN = "clara.app.action.WIDGET_OPEN_TODOS"
 		internal const val ACTION_REFRESH = "clara.app.action.WIDGET_REFRESH_TODOS"
 		internal const val EXTRA_TODO_ID = "todoId"
-		private const val PENDING_PREFS = "todo_widget_pending"
-		private const val PENDING_EXPIRY_MS = 15 * 60_000L
 
 		internal fun buildRemoteViews(
 			context: Context,
@@ -93,8 +87,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
 				} finally {
 					db.close()
 				}
-			val pending = activePendingIds(context)
-			return todoWidgetItems(rows).filterNot { it.id in pending }
+			return todoWidgetItems(rows)
 		}
 
 		internal fun enqueueCompletion(context: Context, todoId: Int): Boolean {
@@ -192,21 +185,5 @@ class TodoWidgetProvider : AppWidgetProvider() {
 				PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 			)
 
-		private fun pendingPreferences(context: Context) =
-			context.applicationContext.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
-
-		private fun activePendingIds(context: Context): Set<Int> {
-			val now = System.currentTimeMillis()
-			val prefs = pendingPreferences(context)
-			val active = mutableSetOf<Int>()
-			val expired = mutableListOf<String>()
-			for ((key, value) in prefs.all) {
-				val id = key.toIntOrNull() ?: continue
-				val at = value as? Long ?: continue
-				if (now - at < PENDING_EXPIRY_MS) active += id else expired += key
-			}
-			if (expired.isNotEmpty()) prefs.edit().also { editor -> expired.forEach(editor::remove) }.apply()
-			return active
-		}
 	}
 }
