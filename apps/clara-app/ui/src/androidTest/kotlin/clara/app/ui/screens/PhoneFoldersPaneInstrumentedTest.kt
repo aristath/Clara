@@ -6,13 +6,17 @@ import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.AnnotatedString
 import clara.app.system.data.ClaraRepository
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.LinkedPhoneFolder
@@ -168,6 +172,40 @@ class PhoneFoldersPaneInstrumentedTest {
 		compose.onNodeWithText("notes.txt").performClick()
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("unfinished").fetchSemanticsNodes().isNotEmpty() }
 		assertEquals("before", actions.text)
+	}
+
+	@Test
+	fun editorRejectsUnpersistedTextAndCannotDiscardPastStorageFailure() {
+		val source = FakeSystemSource(emptyMap())
+		val repository = ClaraRepository(source)
+		val actions = FakePhoneFolderActions()
+		compose.setContent { ClaraTheme { PhoneFoldersPane(repository, "", actions) } }
+
+		compose.onNodeWithText("Selected files").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("notes.txt").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("notes.txt").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("before").fetchSemanticsNodes().isNotEmpty() }
+		compose.runOnIdle { source.sensitiveDraftSaveSuccess = false }
+		compose.onNodeWithText("before").performTextReplacement("must not appear")
+		compose.onNodeWithText("Couldn’t save this phone-file draft securely", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("before").assertIsDisplayed()
+		compose.runOnIdle { assertEquals(null, repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt"))) }
+
+		compose.runOnIdle { source.sensitiveDraftSaveSuccess = true }
+		compose.onNodeWithText("before").performSemanticsAction(SemanticsActions.SetText) {
+			it(AnnotatedString("durable draft"))
+		}
+		compose.runOnIdle {
+			assertTrue(repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")).orEmpty().contains("durable draft"))
+			source.sensitiveDraftSaveSuccess = false
+		}
+		compose.onNodeWithContentDescription("Back to phone folder").performClick()
+		compose.onNodeWithText("Discard changes").performClick()
+		compose.onAllNodesWithText("Couldn’t discard this phone-file draft securely", substring = true).assertCountEquals(2)
+		compose.onNodeWithText("Keep changes for later?").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")).orEmpty().contains("durable draft"))
+		}
 	}
 
 	@Test

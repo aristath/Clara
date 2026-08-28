@@ -10,6 +10,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.design.ClaraTheme
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PhoneFolderRestorationInstrumentedTest {
@@ -47,5 +48,24 @@ class PhoneFolderRestorationInstrumentedTest {
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("latest draft").fetchSemanticsNodes().isNotEmpty() }
 		onNodeWithText("Use saved draft").assertExists()
 		onNodeWithText("Save to phone").assertIsNotEnabled()
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun completedPhoneWriteIsReconciledWhenProcessDiedBeforeDraftCleanup() = runComposeUiTest {
+		val source = FakeSystemSource(emptyMap())
+		val repository = ClaraRepository(source)
+		val actions = FakePhoneFolderActions().apply { text = "committed text" }
+		val uri = "content://phone/root/notes.txt"
+		repository.saveSensitiveDraft(
+			PHONE_TEXT_ACTIVE_DETAIL,
+			"""{"folderId":"folder","uri":"$uri"}""",
+		)
+		repository.saveSensitiveDraft(phoneTextDraftKey(uri), """{"original":"before","text":"committed text"}""")
+		setContent { ClaraTheme { PhoneFoldersPane(repository, "", actions) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("committed text").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Save to phone").assertIsNotEnabled()
+		runOnIdle { assertNull(repository.loadSensitiveDraft(phoneTextDraftKey(uri))) }
 	}
 }
