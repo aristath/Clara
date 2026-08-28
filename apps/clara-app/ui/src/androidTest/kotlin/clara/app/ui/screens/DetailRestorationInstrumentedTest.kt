@@ -53,6 +53,64 @@ class DetailRestorationInstrumentedTest {
 
 	@OptIn(ExperimentalTestApi::class)
 	@Test
+	fun fileDetailRejectsUnpersistedOpenTypingCloseAndSave() = runComposeUiTest {
+		val listing = buildJsonObject {
+			put("path", "")
+			put("parentPath", JsonNull)
+			put("entries", buildJsonArray { add(buildJsonObject {
+				put("name", "today.md"); put("path", "today.md"); put("type", "file"); put("sizeBytes", 5)
+				put("extension", ".md"); put("textLike", true); put("image", false)
+			}) })
+		}
+		val content = buildJsonObject {
+			put("path", "today.md"); put("name", "today.md"); put("sizeBytes", 5); put("updatedAt", "now")
+			put("mimeType", "text/plain"); put("textLike", true); put("image", false); put("content", "Today"); put("truncated", false)
+		}
+		val source =
+			FakeSystemSource(
+				mapOf("files.list" to listing, "files.read" to content),
+				enqueueSuccess = false,
+				draftSaveSuccess = false,
+			)
+		setContent { ClaraTheme { FilesScreen(ClaraRepository(source)) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("today.md").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("today.md").performClick()
+		onNodeWithText("Couldn’t open this file", substring = true).assertExists()
+		onNodeWithContentDescription("Back to files").assertDoesNotExist()
+
+		runOnIdle { source.draftSaveSuccess = true }
+		onNodeWithText("today.md").performClick()
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Today").fetchSemanticsNodes().isNotEmpty() }
+		onNode(hasText("Today") and hasSetTextAction()).performTextReplacement("Durable file")
+		runOnIdle {
+			assertEquals("Durable file", source.loadDraft("file:today.md"))
+			source.draftSaveSuccess = false
+		}
+		onNode(hasText("Durable file") and hasSetTextAction()).performTextReplacement("Must not appear")
+		onNodeWithText("Couldn’t save this file draft locally", substring = true).assertExists()
+		onNode(hasText("Durable file") and hasSetTextAction()).assertExists()
+
+		onNodeWithContentDescription("Back to files").performClick()
+		onNodeWithText("Couldn’t close this file", substring = true).assertExists()
+		onNodeWithContentDescription("Back to files").assertExists()
+		runOnIdle { source.draftSaveSuccess = true }
+		onNodeWithText("Save to Clara").performClick()
+		onNodeWithText("Unable to queue change and update drafts").assertExists()
+		runOnIdle {
+			assertEquals("Durable file", source.loadDraft("file:today.md"))
+			source.enqueueSuccess = true
+		}
+		onNodeWithText("Save to Clara").performClick()
+		runOnIdle {
+			assertEquals("file.write", source.enqueued.single().first)
+			assertEquals(null, source.loadDraft("file:today.md"))
+			assertEquals("today.md", source.loadDraft("file:active-detail"))
+		}
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
 	fun selectedArtifactSurvivesSavedStateRestoration() = runComposeUiTest {
 		val artifact = buildJsonObject {
 			put("id", "asset-1"); put("filename", "garden.png"); put("mimeType", "image/png"); put("sizeBytes", 1200)

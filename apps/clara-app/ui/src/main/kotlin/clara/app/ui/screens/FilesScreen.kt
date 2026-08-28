@@ -167,16 +167,29 @@ private fun WorkspaceFilesPane(
 
 	fun openCreate(kind: CreateKind) {
 		val target = WorkspaceCreateTarget(kind, currentPath)
-		repository.saveDraft(ACTIVE_WORKSPACE_CREATE_KEY, storedWorkspaceCreateTarget(target))
-		error = null
-		createTarget = target
+		repository.replaceDrafts(mapOf(ACTIVE_WORKSPACE_CREATE_KEY to storedWorkspaceCreateTarget(target))).fold(
+			onSuccess = {
+				error = null
+				createTarget = target
+			},
+			onFailure = { error = "Couldn’t open the creation form because its recovery state could not be saved locally." },
+		)
 	}
 
 	fun openRename(entry: WorkspaceEntry) {
-		repository.saveDraft(ACTIVE_WORKSPACE_RENAME_KEY, storedWorkspaceEntry(entry))
-		repository.saveDraft(workspaceRenameDraftKey(entry.path), repository.loadDraft(workspaceRenameDraftKey(entry.path)) ?: entry.path)
-		error = null
-		renameTarget = entry
+		val draftKey = workspaceRenameDraftKey(entry.path)
+		repository.replaceDrafts(
+			mapOf(
+				ACTIVE_WORKSPACE_RENAME_KEY to storedWorkspaceEntry(entry),
+				draftKey to (repository.loadDraft(draftKey) ?: entry.path),
+			),
+		).fold(
+			onSuccess = {
+				error = null
+				renameTarget = entry
+			},
+			onFailure = { error = "Couldn’t open the rename form because its recovery state could not be saved locally." },
+		)
 	}
 
 	LaunchedEffect(createTarget?.directory, renameTarget?.path) {
@@ -259,22 +272,31 @@ private fun WorkspaceFilesPane(
 		}
 
 	fun closeFile() {
-		openedPath = ""
-		repository.saveDraft(ACTIVE_FILE_DETAIL_KEY, null)
-		openedEntry = null
-		openedContent = null
-		editorText = ""
-		originalText = ""
-		downloaded = null
-		downloading = false
+		repository.replaceDrafts(mapOf(ACTIVE_FILE_DETAIL_KEY to null)).fold(
+			onSuccess = {
+				openedPath = ""
+				openedEntry = null
+				openedContent = null
+				editorText = ""
+				originalText = ""
+				downloaded = null
+				downloading = false
+				error = null
+			},
+			onFailure = { error = "Couldn’t close this file because its recovery state could not be saved locally." },
+		)
 	}
 
 	fun openFile(entry: WorkspaceEntry) {
-		notice = null
-		error = null
-		openedEntry = entry
-		openedPath = entry.path
-		repository.saveDraft(ACTIVE_FILE_DETAIL_KEY, entry.path)
+		repository.replaceDrafts(mapOf(ACTIVE_FILE_DETAIL_KEY to entry.path)).fold(
+			onSuccess = {
+				notice = null
+				error = null
+				openedEntry = entry
+				openedPath = entry.path
+			},
+			onFailure = { error = "Couldn’t open this file because its recovery state could not be saved locally." },
+		)
 	}
 
 	LaunchedEffect(actions) {
@@ -345,8 +367,13 @@ private fun WorkspaceFilesPane(
 			dirty = editorText != originalText,
 			onText = { next ->
 				val content = openedContent ?: return@FileDetail
-				repository.saveDraft(fileDraftKey(content.path), next.takeIf { it != originalText })
-				editorText = next
+				repository.replaceDrafts(mapOf(fileDraftKey(content.path) to next.takeIf { it != originalText })).fold(
+					onSuccess = {
+						editorText = next
+						error = null
+					},
+					onFailure = { error = "Couldn’t save this file draft locally. Free storage and try again." },
+				)
 			},
 			loading = loading,
 			downloading = downloading,
@@ -378,10 +405,14 @@ private fun WorkspaceFilesPane(
 			onSave = {
 				val content = openedContent ?: return@FileDetail
 				if (content.truncated) return@FileDetail
-				val queued = repository.mutate("file.write", buildJsonObject { put("path", content.path); put("content", editorText) })
+				val queued =
+					repository.mutateWithDraftUpdates(
+						"file.write",
+						buildJsonObject { put("path", content.path); put("content", editorText) },
+						mapOf(fileDraftKey(content.path) to null),
+					)
 				if (queued.isSuccess) {
 					originalText = editorText
-					repository.saveDraft(fileDraftKey(content.path), null)
 					notice = if (repository.connection.value.connected) "Save queued — syncing with Clara" else "Saved offline — Clara will receive it when connected"
 					error = null
 				} else {
@@ -513,19 +544,25 @@ private fun WorkspaceFilesPane(
 			initial = parseStoredWorkspaceCreateDraft(repository.loadDraft(draftKey)) ?: WorkspaceCreateDraft(),
 			operationError = error,
 			onDraft = {
-				repository.saveDraft(draftKey, storedWorkspaceCreateDraft(it))
-				error = null
+				repository.replaceDrafts(mapOf(draftKey to storedWorkspaceCreateDraft(it))).fold(
+					onSuccess = { error = null; true },
+					onFailure = {
+						error = "Couldn’t save this creation draft locally. Free storage and try again."
+						false
+					},
+				)
 			},
 			onClose = {
-				repository.saveDraft(ACTIVE_WORKSPACE_CREATE_KEY, null)
-				error = null
-				createTarget = null
+				repository.replaceDrafts(mapOf(ACTIVE_WORKSPACE_CREATE_KEY to null)).fold(
+					onSuccess = { error = null; createTarget = null },
+					onFailure = { error = "Couldn’t close this creation form because its recovery state could not be saved locally." },
+				)
 			},
 			onDiscard = {
-				repository.saveDraft(draftKey, null)
-				repository.saveDraft(ACTIVE_WORKSPACE_CREATE_KEY, null)
-				error = null
-				createTarget = null
+				repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_WORKSPACE_CREATE_KEY to null)).fold(
+					onSuccess = { error = null; createTarget = null },
+					onFailure = { error = "Couldn’t discard this creation draft locally. Free storage and try again." },
+				)
 			},
 			onCreate = { name, content ->
 				val pathResult = runCatching { workspaceChildPath(target.directory, name) }
@@ -536,7 +573,12 @@ private fun WorkspaceFilesPane(
 				val path = pathResult.getOrThrow()
 				val op = if (target.kind == CreateKind.FOLDER) "file.mkdir" else "file.create"
 				val payload = buildJsonObject { put("path", path); if (target.kind == CreateKind.FILE) put("content", content) }
-				val queued = repository.mutate(op, payload)
+				val queued =
+					repository.mutateWithDraftUpdates(
+						op,
+						payload,
+						mapOf(draftKey to null, ACTIVE_WORKSPACE_CREATE_KEY to null),
+					)
 				if (queued.isSuccess) {
 					val extension = name.substringAfterLast('.', "").lowercase().let { if (it.isEmpty()) "" else ".$it" }
 					val entry =
@@ -553,8 +595,6 @@ private fun WorkspaceFilesPane(
 					listing = listing?.apply(WorkspaceMutation.Create(entry))
 					notice = if (repository.connection.value.connected) "Creation queued" else "Created offline — syncing when connected"
 					error = null
-					repository.saveDraft(draftKey, null)
-					repository.saveDraft(ACTIVE_WORKSPACE_CREATE_KEY, null)
 					createTarget = null
 				} else {
 					error = "Could not save the creation locally. Try again."
@@ -570,19 +610,25 @@ private fun WorkspaceFilesPane(
 			initialPath = repository.loadDraft(draftKey) ?: entry.path,
 			operationError = error,
 			onDraft = {
-				repository.saveDraft(draftKey, it)
-				error = null
+				repository.replaceDrafts(mapOf(draftKey to it)).fold(
+					onSuccess = { error = null; true },
+					onFailure = {
+						error = "Couldn’t save this rename draft locally. Free storage and try again."
+						false
+					},
+				)
 			},
 			onClose = {
-				repository.saveDraft(ACTIVE_WORKSPACE_RENAME_KEY, null)
-				error = null
-				renameTarget = null
+				repository.replaceDrafts(mapOf(ACTIVE_WORKSPACE_RENAME_KEY to null)).fold(
+					onSuccess = { error = null; renameTarget = null },
+					onFailure = { error = "Couldn’t close this rename form because its recovery state could not be saved locally." },
+				)
 			},
 			onDiscard = {
-				repository.saveDraft(draftKey, null)
-				repository.saveDraft(ACTIVE_WORKSPACE_RENAME_KEY, null)
-				error = null
-				renameTarget = null
+				repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_WORKSPACE_RENAME_KEY to null)).fold(
+					onSuccess = { error = null; renameTarget = null },
+					onFailure = { error = "Couldn’t discard this rename draft locally. Free storage and try again." },
+				)
 			},
 			onRename = { rawPath ->
 				val pathResult = runCatching { normalizeWorkspacePath(rawPath) }
@@ -592,13 +638,14 @@ private fun WorkspaceFilesPane(
 				}
 				val nextPath = pathResult.getOrThrow()
 				if (nextPath == entry.path) {
-					repository.saveDraft(draftKey, null)
-					repository.saveDraft(ACTIVE_WORKSPACE_RENAME_KEY, null)
-					renameTarget = null
+					repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_WORKSPACE_RENAME_KEY to null)).fold(
+						onSuccess = { error = null; renameTarget = null },
+						onFailure = { error = "Couldn’t discard this unchanged rename locally. Free storage and try again." },
+					)
 					return@RenameWorkspaceDialog
 				}
 				val queued =
-					repository.mutate(
+					repository.mutateWithDraftUpdates(
 						"file.rename",
 						buildJsonObject {
 							put("path", entry.path)
@@ -617,13 +664,12 @@ private fun WorkspaceFilesPane(
 								},
 							)
 						},
+						mapOf(draftKey to null, ACTIVE_WORKSPACE_RENAME_KEY to null),
 					)
 				if (queued.isSuccess) {
 					listing = listing?.apply(WorkspaceMutation.Rename(entry.path, nextPath))
 					notice = "Rename or move queued"
 					error = null
-					repository.saveDraft(draftKey, null)
-					repository.saveDraft(ACTIVE_WORKSPACE_RENAME_KEY, null)
 					renameTarget = null
 				} else {
 					error = "Could not save the rename locally. Try again."
@@ -843,15 +889,14 @@ private fun CreateWorkspaceDialog(
 	kind: CreateKind,
 	initial: WorkspaceCreateDraft,
 	operationError: String?,
-	onDraft: (WorkspaceCreateDraft) -> Unit,
+	onDraft: (WorkspaceCreateDraft) -> Boolean,
 	onClose: () -> Unit,
 	onDiscard: () -> Unit,
 	onCreate: (name: String, content: String) -> Unit,
 ) {
 	var draft by remember(initial) { mutableStateOf(initial) }
 	fun updateDraft(value: WorkspaceCreateDraft) {
-		onDraft(value)
-		draft = value
+		if (onDraft(value)) draft = value
 	}
 	AlertDialog(
 		onDismissRequest = onClose,
@@ -875,7 +920,7 @@ private fun RenameWorkspaceDialog(
 	entry: WorkspaceEntry,
 	initialPath: String,
 	operationError: String?,
-	onDraft: (String) -> Unit,
+	onDraft: (String) -> Boolean,
 	onClose: () -> Unit,
 	onDiscard: () -> Unit,
 	onRename: (path: String) -> Unit,
@@ -887,7 +932,7 @@ private fun RenameWorkspaceDialog(
 		text = {
 			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 				Text("Enter a path relative to Clara's workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-				OutlinedTextField(path, { next -> onDraft(next); path = next }, label = { Text("Destination path") }, singleLine = true)
+				OutlinedTextField(path, { next -> if (onDraft(next)) path = next }, label = { Text("Destination path") }, singleLine = true)
 				operationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 			}
 		},
