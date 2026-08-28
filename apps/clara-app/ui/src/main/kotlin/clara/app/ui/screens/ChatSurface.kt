@@ -414,8 +414,8 @@ fun ChatSurface(
 		scope.launch {
 			val selection = attachmentSelection(uris)
 			val (staged, failures) = prepareCandidates(selection.uris.map(::AttachmentCandidate))
-			enqueueStaged(staged)
 			uploadError = attachmentSelectionMessage(selection.omittedCount, failures)
+			enqueueStaged(staged)
 		}
 	}
 
@@ -548,8 +548,8 @@ fun ChatSurface(
 			scope.launch {
 				val selection = attachmentSelection(uris)
 				val (staged, failures) = prepareCandidates(selection.uris.map { AttachmentCandidate(it, "image/*") })
-				enqueueStaged(staged)
 				uploadError = attachmentSelectionMessage(selection.omittedCount, failures)
+				enqueueStaged(staged)
 				beginOcr(selection.uris, if (selection.uris.size == 1) "Image text" else "${selection.uris.size} image pages")
 			}
 		}
@@ -1364,8 +1364,8 @@ fun ChatSurface(
 							scope.launch {
 								val selection = attachmentSelection(uris)
 								val (staged, failures) = prepareCandidates(selection.uris.map { AttachmentCandidate(it, "image/*") })
-								enqueueStaged(staged)
 								uploadError = attachmentSelectionMessage(selection.omittedCount, failures)
+								enqueueStaged(staged)
 								beginOcr(selection.uris, if (selection.uris.size == 1) "Image text" else "${selection.uris.size} image pages")
 							}
 						}
