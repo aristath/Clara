@@ -107,6 +107,7 @@ class SyncEngine(
 
 	private suspend fun cycleOnce() {
 		val c = connector ?: return
+		db.flushAutomationEventBatches()
 		drainOutbox(c)
 		pullMirror(c)
 	}
@@ -192,7 +193,7 @@ class SyncEngine(
 					// outbox payload is still available for crash recovery. Callback
 					// failures must not strand a Core-accepted mutation locally.
 					runCatching { onWriteAcked(item.op, item.idemKey, ref) }
-					db.outboxAcked(item.idemKey)
+					db.completeOutboxAcknowledgement(item.op, item.idemKey)
 					onOutboxChanged()
 					changed = true
 				} else {
