@@ -107,6 +107,7 @@ fun ConnectScreen(
 	onRepair: () -> Unit = {},
 	notificationPermissionGranted: (() -> Boolean)? = null,
 	requestNotificationPermission: (((Boolean) -> Unit) -> Unit)? = null,
+	saveBackgroundPreference: (Context, Boolean) -> Boolean = DataSyncService::setKeepLiveInBackground,
 	onUnpair: (Context) -> Unit,
 ) {
 	val context = LocalContext.current
@@ -124,15 +125,19 @@ fun ConnectScreen(
 	var keepLive by remember { mutableStateOf(DataSyncService.keepLiveInBackground(context)) }
 	var showRevoked by rememberSaveable { mutableStateOf(false) }
 
-	fun applyBackgroundPreference(enabled: Boolean) {
+	fun applyBackgroundPreference(enabled: Boolean): Boolean {
+		if (!saveBackgroundPreference(context, enabled)) {
+			notice = "Couldn’t save the background connection setting. Free storage and try again."
+			return false
+		}
 		keepLive = enabled
-		DataSyncService.setKeepLiveInBackground(context, enabled)
 		notice =
 			if (enabled) {
 				"Clara will keep a private live connection with a persistent notification"
 			} else {
 				"Clara will use bounded background catch-up after you leave"
 			}
+		return true
 	}
 
 	fun onNotificationPermission(granted: Boolean) {

@@ -3,6 +3,8 @@ package clara.app.ui.screens
 import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -231,6 +233,29 @@ class SystemScreensInstrumentedTest {
 		} finally {
 			DataSyncService.setKeepLiveInBackground(context, false)
 		}
+	}
+
+	@Test
+	fun rejectedBackgroundConnectionPreferenceStaysVisibleAndRetryable() {
+		var accepted = false
+		compose.setContent {
+			ClaraTheme {
+				ConnectScreen(
+					repository = ClaraRepository(FakeSystemSource(diagnosticsValues())),
+					notificationPermissionGranted = { true },
+					saveBackgroundPreference = { _, _ -> accepted },
+					onUnpair = {},
+				)
+			}
+		}
+
+		compose.onNodeWithContentDescription("Stay connected in background").performScrollTo().performClick()
+		compose.onNodeWithText("Couldn’t save the background connection setting. Free storage and try again.").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Stay connected in background").assertIsOff()
+
+		accepted = true
+		compose.onNodeWithContentDescription("Stay connected in background").performClick()
+		compose.onNodeWithContentDescription("Stay connected in background").assertIsOn()
 	}
 
 	@Test
