@@ -242,10 +242,25 @@ class SyncEngine(
 			try {
 				val candidate = if (item.op == "chat.send") chatWirePayload(payload) else payload
 				val wirePayload =
-					when (val resolution = resolveOfflineWirePayload(item.op, candidate, db::remoteIdForLocal)) {
+					when (
+						val resolution =
+							resolveOfflineWirePayload(
+								item.op,
+								candidate,
+								remoteRpcIdFor = db::remoteRpcIdForLocal,
+								remoteIdFor = db::remoteIdForLocal,
+							)
+					) {
 						is OfflineWirePayload.Ready -> resolution.payload
 						is OfflineWirePayload.Waiting -> {
 							if (!db.hasLocalEntityReference(resolution.entity, resolution.localId)) {
+								db.outboxError(item.idemKey, "local_reference_missing", retryable = false)
+								onOutboxChanged()
+							}
+							return changed
+						}
+						is OfflineWirePayload.WaitingForRpcEntity -> {
+							if (!db.hasRpcLocalEntityReference(resolution.entity, resolution.localId)) {
 								db.outboxError(item.idemKey, "local_reference_missing", retryable = false)
 								onOutboxChanged()
 							}
@@ -274,13 +289,7 @@ class SyncEngine(
 							db.retargetChatWrites(staleSession, replacementSession, item.idemKey) { "chat-${UUID.randomUUID()}" }
 						}
 					}
-					rpcRefreshAfterWrite(item.op)?.let { method ->
-						val refreshed = c.request(c.rpc(method, JsonObject(emptyMap())), timeoutMs = 30_000).jsonObject
-						if (refreshed["ok"]?.jsonPrimitive?.booleanOrNull != true) {
-							error((refreshed["error"] as? JsonPrimitive)?.content ?: "rpc_refresh_failed")
-						}
-						db.cacheRpc(method, JsonObject(emptyMap()), refreshed["result"] ?: JsonNull)
-					}
+					refreshRpcAfterWrite(c, item.op, payload, ref)
 					// Persist operation-specific acknowledgement state while the exact
 					// outbox payload is still available for crash recovery. Callback
 					// failures must not strand a Core-accepted mutation locally.
@@ -304,6 +313,46 @@ class SyncEngine(
 			}
 		}
 		return changed
+	}
+
+	private suspend fun refreshRpcAfterWrite(
+		connector: PipeConnector,
+		operation: String,
+		payload: JsonObject,
+		ref: JsonObject?,
+	) {
+		rpcRefreshAfterWrite(operation)?.let { method ->
+			refreshRpcCache(connector, method, JsonObject(emptyMap()))
+		}
+		if (!operation.startsWith("memory.")) return
+		val affectedId =
+			if (operation == "memory.create") {
+				ref?.get("id")?.jsonPrimitive?.content
+			} else {
+				payload["id"]?.jsonPrimitive?.content?.let { id -> db.remoteRpcIdForLocal("memory", id) ?: id }
+			}
+		for ((method, params) in db.cachedRpcRequests(setOf("memory.list", "memory.stats", "memory.get"))) {
+			if (method == "memory.get") {
+				if (params["id"]?.jsonPrimitive?.content != affectedId) continue
+				if (operation == "memory.delete") {
+					db.deleteCachedRpc(method, params)
+					continue
+				}
+			}
+			refreshRpcCache(connector, method, params)
+		}
+	}
+
+	private suspend fun refreshRpcCache(
+		connector: PipeConnector,
+		method: String,
+		params: JsonObject,
+	) {
+		val refreshed = connector.request(connector.rpc(method, params), timeoutMs = 30_000).jsonObject
+		if (refreshed["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+			error((refreshed["error"] as? JsonPrimitive)?.content ?: "rpc_refresh_failed")
+		}
+		db.cacheRpc(method, params, refreshed["result"] ?: JsonNull)
 	}
 }
 

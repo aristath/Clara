@@ -138,6 +138,7 @@ class MirrorDb(
 		createV20Tables(db)
 		createV21Tables(db)
 		createV22Tables(db)
+		createV23Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -173,6 +174,7 @@ class MirrorDb(
 		if (oldVersion < 20) createV20Tables(db)
 		if (oldVersion < 21) createV21Tables(db)
 		if (oldVersion < 22) createV22Tables(db)
+		if (oldVersion < 23) createV23Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -602,6 +604,20 @@ class MirrorDb(
 			)""",
 		)
 		db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_entity_refs_remote ON local_entity_refs(entity, remote_id)")
+	}
+
+	private fun createV23Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS local_rpc_entity_refs (
+				entity TEXT NOT NULL CHECK(entity IN ('memory')),
+				local_id TEXT NOT NULL,
+				remote_id TEXT,
+				created_at INTEGER NOT NULL,
+				acked_at INTEGER,
+				PRIMARY KEY (entity, local_id)
+			)""",
+		)
+		db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_rpc_entity_refs_remote ON local_rpc_entity_refs(entity, remote_id)")
 	}
 
 	private fun tableHasColumn(
@@ -3349,24 +3365,36 @@ class MirrorDb(
 		idemKey: String,
 	): Boolean {
 		val reference = localReferenceForCreate(op, payload)
-		if (reference == null) return insertOutbox(writableDatabase, op, payload, idemKey, System.currentTimeMillis())
+		val rpcReference = rpcLocalReferenceForCreate(op, payload)
+		if (reference == null && rpcReference == null) return insertOutbox(writableDatabase, op, payload, idemKey, System.currentTimeMillis())
 		val database = writableDatabase
 		database.beginTransaction()
 		return try {
 			val createdAt = System.currentTimeMillis()
 			if (!insertOutbox(database, op, payload, idemKey, createdAt)) return false
-			val values =
-				ContentValues().apply {
-					put("entity", reference.entity)
-					put("local_id", reference.localId)
-					put("client_ref", reference.clientRef)
-					put(
-						"create_payload",
-						sensitivePayloads.encode(localEntityReferenceScope(reference.entity, reference.clientRef), payload.toString()),
-					)
-					put("created_at", createdAt)
-				}
-			if (database.insertWithOnConflict("local_entity_refs", null, values, SQLiteDatabase.CONFLICT_IGNORE) == -1L) return false
+			if (reference != null) {
+				val values =
+					ContentValues().apply {
+						put("entity", reference.entity)
+						put("local_id", reference.localId)
+						put("client_ref", reference.clientRef)
+						put(
+							"create_payload",
+							sensitivePayloads.encode(localEntityReferenceScope(reference.entity, reference.clientRef), payload.toString()),
+						)
+						put("created_at", createdAt)
+					}
+				if (database.insertWithOnConflict("local_entity_refs", null, values, SQLiteDatabase.CONFLICT_IGNORE) == -1L) return false
+			}
+			if (rpcReference != null) {
+				val values =
+					ContentValues().apply {
+						put("entity", rpcReference.first)
+						put("local_id", rpcReference.second)
+						put("created_at", createdAt)
+					}
+				if (database.insertWithOnConflict("local_rpc_entity_refs", null, values, SQLiteDatabase.CONFLICT_IGNORE) == -1L) return false
+			}
 			database.setTransactionSuccessful()
 			true
 		} finally {
@@ -3439,6 +3467,37 @@ class MirrorDb(
 			if (!cursor.moveToFirst() || cursor.isNull(0)) null else cursor.getInt(0)
 		}
 
+	internal fun remoteRpcIdForLocal(
+		entity: String,
+		localId: String,
+	): String? =
+		readableDatabase.query(
+			"local_rpc_entity_refs",
+			arrayOf("remote_id"),
+			"entity = ? AND local_id = ?",
+			arrayOf(entity, localId),
+			null,
+			null,
+			null,
+		).use { cursor ->
+			if (!cursor.moveToFirst() || cursor.isNull(0)) null else cursor.getString(0)
+		}
+
+	internal fun hasRpcLocalEntityReference(
+		entity: String,
+		localId: String,
+	): Boolean =
+		readableDatabase.query(
+			"local_rpc_entity_refs",
+			arrayOf("local_id"),
+			"entity = ? AND local_id = ?",
+			arrayOf(entity, localId),
+			null,
+			null,
+			null,
+			"1",
+		).use { it.moveToFirst() }
+
 	internal fun hasLocalEntityReference(
 		entity: String,
 		localId: Int,
@@ -3484,6 +3543,19 @@ class MirrorDb(
 		ref: JsonObject?,
 		now: Long = System.currentTimeMillis(),
 	): Boolean {
+		if (op == "memory.create") {
+			val remoteId = ref?.get("id")?.jsonPrimitive?.content?.takeIf(String::isNotBlank) ?: return false
+			val item = outboxItem(idemKey) ?: return false
+			val payload = runCatching(item::payloadObject).getOrNull() ?: return false
+			val local = rpcLocalReferenceForCreate(op, payload) ?: return LOCAL_RPC_ENTITY_ID !in payload
+			val values = ContentValues().apply { put("remote_id", remoteId); put("acked_at", now) }
+			return writableDatabase.update(
+				"local_rpc_entity_refs",
+				values,
+				"entity = ? AND local_id = ? AND remote_id IS NULL",
+				arrayOf(local.first, local.second),
+			) == 1 || remoteRpcIdForLocal(local.first, local.second) == remoteId
+		}
 		val entity =
 			when (op) {
 				"todo.create" -> "todos"
@@ -3805,6 +3877,35 @@ class MirrorDb(
 			)
 			.use { if (it.moveToFirst()) it.getString(0) else null }
 
+	fun cachedRpcRequests(methods: Set<String>): List<Pair<String, JsonObject>> {
+		if (methods.isEmpty()) return emptyList()
+		val ordered = methods.sorted()
+		val placeholders = ordered.joinToString(",") { "?" }
+		val requests = mutableListOf<Pair<String, JsonObject>>()
+		readableDatabase.query(
+			"rpc_cache",
+			arrayOf("method", "cache_key"),
+			"method IN ($placeholders)",
+			ordered.toTypedArray(),
+			null,
+			null,
+			"method, cache_key",
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val params = runCatching { Json.parseToJsonElement(cursor.getString(1)).jsonObject }.getOrNull() ?: continue
+				requests += cursor.getString(0) to params
+			}
+		}
+		return requests
+	}
+
+	fun deleteCachedRpc(
+		method: String,
+		params: JsonObject,
+	) {
+		writableDatabase.delete("rpc_cache", "method = ? AND cache_key = ?", arrayOf(method, params.toString()))
+	}
+
 	data class SyncState(
 		val kind: String,
 		val cursorId: Long,
@@ -3957,7 +4058,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 22
+		const val VERSION = 23
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000

@@ -782,7 +782,7 @@ class MirrorDbInstrumentedTest {
 				resolveOfflineWirePayload(
 					"todo.update",
 					reopened.outboxItem("offline-update-key")!!.payloadObject(),
-					reopened::remoteIdForLocal,
+					remoteIdFor = reopened::remoteIdForLocal,
 				)
 			assertEquals(51, (wire as OfflineWirePayload.Ready).payload["id"]!!.jsonPrimitive.content.toInt())
 		}
@@ -798,6 +798,54 @@ class MirrorDbInstrumentedTest {
 					it.getString(0)
 				}
 			assertTrue(SensitivePayloadCodec.isEncoded(rawMirror))
+		}
+	}
+
+	@Test
+	fun offlineMemoryIdentityAndCachedQueryCatalogSurviveProcessDeath() {
+		val params = buildJsonObject { put("limit", 25); put("offset", 0) }
+		val prepared =
+			prepareOfflineMutation(
+				"memory.create",
+				buildJsonObject { put("content", "Created offline") },
+				emptyList(),
+				emptyList(),
+			) { "memory-ref" }
+		val localId = prepared[LOCAL_RPC_ENTITY_ID]!!.jsonPrimitive.content
+		MirrorDb(context).use { db ->
+			assertTrue(db.enqueueOutbox("memory.create", prepared, "memory-create-key"))
+			db.cacheRpc("memory.list", params, buildJsonObject { put("items", buildJsonArray {}); put("total", 0) })
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertTrue(reopened.hasRpcLocalEntityReference("memory", localId))
+			assertEquals(listOf("memory.list" to params), reopened.cachedRpcRequests(setOf("memory.list")))
+			assertTrue(
+				reopened.prepareOutboxAcknowledgement(
+					"memory.create",
+					"memory-create-key",
+					buildJsonObject { put("id", "remote-memory") },
+					now = 100,
+				),
+			)
+			reopened.completeOutboxAcknowledgement("memory.create", "memory-create-key")
+			assertEquals("remote-memory", reopened.remoteRpcIdForLocal("memory", localId))
+			assertTrue(
+				reopened.enqueueOutbox(
+					"memory.update",
+					buildJsonObject { put("id", localId); put("content", "Edited") },
+					"memory-update-key",
+				),
+			)
+			val projected =
+				resolveRpcProjectionPayload(
+					"memory.update",
+					reopened.outboxItem("memory-update-key")!!.payloadObject(),
+					reopened::remoteRpcIdForLocal,
+				)
+			assertEquals("remote-memory", projected["id"]!!.jsonPrimitive.content)
+			reopened.deleteCachedRpc("memory.list", params)
+			assertTrue(reopened.cachedRpcRequests(setOf("memory.list")).isEmpty())
 		}
 	}
 
@@ -906,6 +954,7 @@ class MirrorDbInstrumentedTest {
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='automation_event_queue'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='automation_event_source_state'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='local_entity_refs'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='local_rpc_entity_refs'", null).use { it.moveToFirst() })
 			assertTrue(
 				upgraded.readableDatabase.rawQuery("PRAGMA table_info(automation_event_queue)", null).use { cursor ->
 					val name = cursor.getColumnIndexOrThrow("name")
