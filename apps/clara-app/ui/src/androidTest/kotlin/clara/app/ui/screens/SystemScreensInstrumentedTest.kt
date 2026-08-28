@@ -99,6 +99,40 @@ class SystemScreensInstrumentedTest {
 	}
 
 	@Test
+	fun connectRetainsSingleRevocationUntilItIsDurablyQueued() {
+		val source = FakeSystemSource(connectValues(), enqueueSuccess = false)
+		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source), onUnpair = {}) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Nothing Phone").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithContentDescription("Revoke Nothing Phone").performClick()
+		compose.onNodeWithText("Revoke", useUnmergedTree = true).performClick()
+		compose.onNodeWithText("Could not queue the revocation").assertIsDisplayed()
+		compose.onNodeWithText("Revoke Nothing Phone?").assertIsDisplayed()
+		compose.runOnIdle { source.enqueueSuccess = true }
+		compose.onNodeWithText("Revoke", useUnmergedTree = true).performClick()
+
+		compose.onNodeWithText("Revocation queued").assertIsDisplayed()
+		compose.runOnIdle { assertEquals("device.revoke", source.enqueued.single().first) }
+	}
+
+	@Test
+	fun connectRetainsBulkRevocationUntilItIsDurablyQueued() {
+		val source = FakeSystemSource(connectValues(), enqueueSuccess = false)
+		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source), onUnpair = {}) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Revoke every device").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Revoke every device").performClick()
+		compose.onNodeWithText("Revoke all", useUnmergedTree = true).performClick()
+		compose.onNodeWithText("Could not queue all revocations").assertIsDisplayed()
+		compose.onNodeWithText("Revoke every paired device?").assertIsDisplayed()
+		compose.runOnIdle { source.enqueueSuccess = true }
+		compose.onNodeWithText("Revoke all", useUnmergedTree = true).performClick()
+
+		compose.onNodeWithText("All revocations queued").assertIsDisplayed()
+		compose.runOnIdle { assertEquals("device.revokeAll", source.enqueued.single().first) }
+	}
+
+	@Test
 	fun connectLabelsCachedServerStateWhileTorIsOffline() {
 		val source =
 			FakeSystemSource(
@@ -656,6 +690,7 @@ internal class FakeSystemSource(
 	private val downloadValue: DownloadedFile? = null,
 	failures: List<FailedChange> = emptyList(),
 	connected: Boolean = true,
+	var enqueueSuccess: Boolean = true,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = connected, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
@@ -694,8 +729,8 @@ internal class FakeSystemSource(
 	}
 
 	override fun enqueue(op: String, payload: JsonObject): Boolean {
-		enqueued += op to payload
-		return true
+		if (enqueueSuccess) enqueued += op to payload
+		return enqueueSuccess
 	}
 
 	override suspend fun rpc(method: String, params: JsonObject): JsonElement = rpcValues[method] ?: error("missing $method")
@@ -726,6 +761,34 @@ internal class FakeSystemSource(
 
 	override fun close() = Unit
 }
+
+private fun connectValues(): Map<String, JsonElement> =
+	mapOf(
+		"connect.status" to
+			buildJsonObject {
+				put("enabled", true)
+				put("port", 4100)
+				put("rungs", buildJsonArray { add(JsonPrimitive("tor")) })
+			},
+		"connect.devices" to
+			buildJsonObject {
+				put(
+					"devices",
+					buildJsonArray {
+						add(
+							buildJsonObject {
+								put("id", 7)
+								put("label", "Nothing Phone")
+								put("user", "user-1")
+								put("pubkey", "key")
+								put("createdAt", 1)
+								put("revoked", false)
+							},
+						)
+					},
+				)
+			},
+	)
 
 private fun diagnosticsValues(): Map<String, JsonElement> =
 	mapOf(

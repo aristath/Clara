@@ -120,6 +120,7 @@ fun ConnectScreen(
 	var revokeAll by remember { mutableStateOf(false) }
 	var disconnect by remember { mutableStateOf(false) }
 	var notice by remember { mutableStateOf<String?>(null) }
+	var revokeError by remember { mutableStateOf<String?>(null) }
 	var keepLive by remember { mutableStateOf(DataSyncService.keepLiveInBackground(context)) }
 	var showRevoked by rememberSaveable { mutableStateOf(false) }
 
@@ -218,13 +219,13 @@ fun ConnectScreen(
 			item { Text("No active paired devices.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
 		} else {
 			items(activeDevices, key = { it.id }) { device ->
-				DeviceRow(device, onRevoke = { revoke = device })
+				DeviceRow(device, onRevoke = { revokeError = null; revoke = device })
 			}
 		}
 		if (activeDevices.isNotEmpty()) {
 			item {
 				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-					TextButton(onClick = { revokeAll = true }) { Text("Revoke every device", color = MaterialTheme.colorScheme.error) }
+					TextButton(onClick = { revokeError = null; revokeAll = true }) { Text("Revoke every device", color = MaterialTheme.colorScheme.error) }
 				}
 			}
 		}
@@ -276,37 +277,53 @@ fun ConnectScreen(
 
 	revoke?.let { device ->
 		AlertDialog(
-			onDismissRequest = { revoke = null },
+			onDismissRequest = { revokeError = null; revoke = null },
 			title = { Text("Revoke ${device.label}?") },
-			text = { Text("That device will need to pair again. This change is queued safely if the phone loses its route.") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("That device will need to pair again. This change is queued safely if the phone loses its route.")
+					revokeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
 			confirmButton = {
 				TextButton(onClick = {
 					val result = repository.mutate("device.revoke", buildJsonObject { put("id", device.id) })
 					if (result.isSuccess) {
 						devices = devices.map { if (it.id == device.id) it.copy(revoked = true) else it }
 						notice = "Revocation queued"
+						revokeError = null
+						revoke = null
+					} else {
+						revokeError = "Could not queue the revocation"
 					}
-					revoke = null
 				}) { Text("Revoke", color = MaterialTheme.colorScheme.error) }
 			},
-			dismissButton = { TextButton(onClick = { revoke = null }) { Text("Cancel") } },
+			dismissButton = { TextButton(onClick = { revokeError = null; revoke = null }) { Text("Cancel") } },
 		)
 	}
 	if (revokeAll) {
 		AlertDialog(
-			onDismissRequest = { revokeAll = false },
+			onDismissRequest = { revokeError = null; revokeAll = false },
 			title = { Text("Revoke every paired device?") },
-			text = { Text("Every phone will need to pair with Clara again.") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("Every phone will need to pair with Clara again.")
+					revokeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
 			confirmButton = {
 				TextButton(onClick = {
 					if (repository.mutate("device.revokeAll").isSuccess) {
 						devices = devices.map { it.copy(revoked = true) }
 						notice = "All revocations queued"
+						revokeError = null
+						revokeAll = false
+					} else {
+						revokeError = "Could not queue all revocations"
 					}
-					revokeAll = false
 				}) { Text("Revoke all", color = MaterialTheme.colorScheme.error) }
 			},
-			dismissButton = { TextButton(onClick = { revokeAll = false }) { Text("Cancel") } },
+			dismissButton = { TextButton(onClick = { revokeError = null; revokeAll = false }) { Text("Cancel") } },
 		)
 	}
 	if (disconnect) {
