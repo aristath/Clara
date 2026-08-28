@@ -30,6 +30,8 @@ data class PendingUpload(
 	/** Durable server receipt. A completed upload must never be transferred a second time. */
 	val completedResult: JsonObject? = null,
 	val completedAtMs: Long? = null,
+	/** Explicit deletion was committed locally; this content must never be uploaded again. */
+	val discardPending: Boolean = false,
 )
 
 enum class AudioTranscriptionProfile(
@@ -137,9 +139,11 @@ class PipeFileUpload(
 		}
 	}
 
-	suspend fun cancel(uploadId: String) {
+	suspend fun cancel(uploadId: String): UploadResult? {
 		val ack = requestAck(filePutCancelFrame(uploadId), uploadId)
-		if (!ack.cancelled && !ack.complete) throw FileUploadException("cancel_not_acknowledged", uploadId)
+		if (ack.complete) return UploadResult(uploadId, ack.result ?: JsonObject(emptyMap()))
+		if (!ack.cancelled) throw FileUploadException("cancel_not_acknowledged", uploadId)
+		return null
 	}
 
 	private suspend fun requestAck(frame: JsonObject, uploadId: String): Ack {

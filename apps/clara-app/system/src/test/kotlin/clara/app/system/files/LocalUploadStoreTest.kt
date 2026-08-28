@@ -31,8 +31,71 @@ class LocalUploadStoreTest {
 			assertEquals("text/plain", staged.mimeType)
 			assertContentEquals(bytes, staged.file.readBytes())
 			assertEquals(listOf(staged), store.pending())
-			store.discard(staged.uploadId)
+			assertTrue(store.discard(staged.uploadId))
 			assertFalse(staged.file.parentFile!!.exists())
+		}
+
+	@Test
+	fun `committed discard survives deletion failure and blocks upload recovery`() =
+		runTest {
+			val bytes = "private document".toByteArray()
+			val source = FakeDocuments(UploadDocument("private.txt", "text/plain", bytes.size.toLong()), bytes)
+			val store = LocalUploadStore(temporary, source)
+			val staged = store.stageUri("content://notes/1", RemoteFileSource.WORKSPACE, "private.txt")
+			val blocked = LocalUploadStore(temporary, source, deleteTree = { false })
+
+			assertFalse(blocked.discard(staged.uploadId))
+			val restored = blocked.pending().single()
+			assertEquals(staged.uploadId, restored.uploadId)
+			assertEquals(staged.filename, restored.filename)
+			assertTrue(restored.discardPending)
+			assertTrue(File(temporary, ".delete-${staged.uploadId}.json").isFile)
+
+			assertTrue(LocalUploadStore(temporary, source).discard(staged.uploadId))
+			assertTrue(LocalUploadStore(temporary, source).pending().isEmpty())
+			assertFalse(File(temporary, staged.uploadId).exists())
+		}
+
+	@Test
+	fun `external tombstone retries after a partial delete removes upload metadata`() =
+		runTest {
+			val bytes = "private document".toByteArray()
+			val source = FakeDocuments(UploadDocument("partial.txt", "text/plain", bytes.size.toLong()), bytes)
+			val staged = LocalUploadStore(temporary, source).stageUri("content://notes/partial", RemoteFileSource.WORKSPACE, "partial.txt")
+			val partialDelete: (File) -> Boolean = { directory ->
+				directory.listFiles()?.forEach(File::delete)
+				false
+			}
+			val blocked = LocalUploadStore(temporary, source, deleteTree = partialDelete)
+
+			assertFalse(blocked.discard(staged.uploadId))
+			val restored = blocked.pending().single()
+			assertEquals("partial.txt", restored.filename)
+			assertTrue(restored.discardPending)
+			assertFalse(restored.file.exists())
+
+			assertTrue(LocalUploadStore(temporary, source).discard(staged.uploadId))
+			assertTrue(LocalUploadStore(temporary, source).pending().isEmpty())
+		}
+
+	@Test
+	fun `failed deletion commit leaves the upload queued and transferable`() =
+		runTest {
+			val bytes = "private document".toByteArray()
+			val source = FakeDocuments(UploadDocument("queued.txt", "text/plain", bytes.size.toLong()), bytes)
+			val store = LocalUploadStore(temporary, source)
+			val staged = store.stageUri("content://notes/queued", RemoteFileSource.WORKSPACE, "queued.txt")
+			File(temporary, ".delete-${staged.uploadId}.json.part").apply {
+				mkdir()
+				File(this, "blocker").writeText("occupied")
+			}
+
+			val error = assertFailsWith<LocalUploadException> { store.discard(staged.uploadId) }
+
+			assertEquals("discard_commit_failed", error.reason)
+			val retained = store.pending().single { it.uploadId == staged.uploadId }
+			assertFalse(retained.discardPending)
+			assertContentEquals(bytes, retained.file.readBytes())
 		}
 
 	@Test

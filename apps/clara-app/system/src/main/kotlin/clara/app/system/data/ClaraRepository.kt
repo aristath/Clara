@@ -194,7 +194,7 @@ class ClaraRepository(
 			?.let { Result.success(UploadResult(pending.uploadId, it)) }
 			?: runCatching { source.upload(pending, onProgress) }
 
-	suspend fun cancelUpload(uploadId: String): Result<Unit> = runCatching { source.cancelUpload(uploadId) }
+	suspend fun cancelUpload(uploadId: String): Result<UploadResult?> = runCatching { source.cancelUpload(uploadId) }
 
 	override fun close() {
 		source.close()

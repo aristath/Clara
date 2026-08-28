@@ -87,7 +87,9 @@ class AndroidChatAttachmentUiActions(
 			it.purpose == UploadPurpose.CHAT && (!it.chatTargetAssigned || it.chatSessionId == chatSessionId)
 		}
 
-	override suspend fun discardUpload(uploadId: String) = uploads.discard(uploadId)
+	override suspend fun discardUpload(uploadId: String) {
+		discardStagedUpload(uploads, uploadId)
+	}
 
 	override suspend fun decodePreview(download: DownloadedFile): ImageBitmap? = ArtifactPreviewDecoder.decode(download)
 

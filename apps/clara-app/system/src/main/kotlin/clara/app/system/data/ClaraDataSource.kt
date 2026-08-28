@@ -106,7 +106,7 @@ interface ClaraDataSource : AutoCloseable {
 		onProgress: (sent: Long, total: Long) -> Unit = { _, _ -> },
 	): UploadResult
 
-	suspend fun cancelUpload(uploadId: String)
+	suspend fun cancelUpload(uploadId: String): UploadResult?
 }
 
 /** Production data source: local mirror/outbox plus the live service pipe. */
@@ -259,9 +259,8 @@ class ServiceClaraDataSource(
 	): UploadResult =
 		(DataSyncService.INSTANCE ?: error("Clara is offline")).uploadFile(pending, onProgress)
 
-	override suspend fun cancelUpload(uploadId: String) {
+	override suspend fun cancelUpload(uploadId: String): UploadResult? =
 		(DataSyncService.INSTANCE ?: error("Clara is offline")).cancelUpload(uploadId)
-	}
 
 	override fun close() {
 		mirror.close()

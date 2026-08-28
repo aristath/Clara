@@ -226,7 +226,7 @@ class AutomationRepositoryTest {
 			DownloadedFile(File("unused"), "unused", "application/octet-stream", 0, "0".repeat(64))
 		override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult =
 			UploadResult(pending.uploadId, buildJsonObject {})
-		override suspend fun cancelUpload(uploadId: String) = Unit
+		override suspend fun cancelUpload(uploadId: String): UploadResult? = null
 		override fun close() = Unit
 	}
 }

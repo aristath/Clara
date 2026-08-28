@@ -75,9 +75,12 @@ import clara.app.system.files.phoneFolderErrorMessage
 import clara.app.ui.files.AndroidPhoneFolderUiActions
 import clara.app.ui.files.OpenPhoneFolderContract
 import clara.app.ui.files.PhoneFolderUiActions
+import clara.app.ui.files.UPLOAD_DISCARD_FAILURE
+import clara.app.ui.files.UploadDiscardPendingException
 import clara.app.ui.files.UploadQueueCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -218,6 +221,10 @@ internal fun PhoneFoldersPane(
 	}
 
 	fun startUpload(pending: PendingUpload) {
+		if (pending.discardPending) {
+			error = UPLOAD_DISCARD_FAILURE
+			return
+		}
 		uploadJob?.cancel()
 		pendingUpload = pending
 		uploadSent = 0
@@ -236,10 +243,14 @@ internal fun PhoneFoldersPane(
 						}
 					}
 				if (result.isSuccess) {
-					runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
-					pendingUpload = null
-					notice = "${pending.filename} uploaded to Clara"
-					error = null
+					val cleanup = runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
+					pendingUpload =
+						if (cleanup.isSuccess) null
+						else pending.copy(discardPending = cleanup.exceptionOrNull() is UploadDiscardPendingException)
+					notice =
+						if (cleanup.isSuccess) "${pending.filename} uploaded to Clara"
+						else "${pending.filename} uploaded; its private staged copy still needs deletion"
+					error = cleanup.exceptionOrNull()?.message
 				} else {
 					error = result.exceptionOrNull()?.message ?: "Upload failed"
 					notice = "Upload kept on this phone — tap Retry when ready"
@@ -479,8 +490,38 @@ internal fun PhoneFoldersPane(
 			onRetryUpload = { pendingUpload?.let(::startUpload) },
 			onDiscardUpload = {
 				pendingUpload?.let { pending ->
-					uploadJob?.cancel()
-					scope.launch { runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }; pendingUpload = null }
+					scope.launch {
+						val wasActive = uploadJob?.isActive == true && pendingUpload?.uploadId == pending.uploadId
+						if (wasActive) uploadJob?.cancelAndJoin()
+						if (pendingUpload?.uploadId != pending.uploadId) return@launch
+						uploadJob = null
+						val cancellation =
+							if (wasActive && !pending.discardPending) {
+								if (!repository.connection.value.connected) {
+									error = "Upload stopped locally, but cancellation could not be confirmed while Clara is offline. Retry Discard when connected."
+									return@launch
+								}
+								withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
+							} else {
+								null
+							}
+						if (cancellation?.isFailure == true) {
+							error = "Upload stopped locally, but Clara did not confirm cancellation. Retry Discard."
+							return@launch
+						}
+						val completed = cancellation?.getOrNull()
+						if (completed != null) {
+							notice = "Upload finished before cancellation; applying Clara's acknowledged result"
+							startUpload(pending)
+							return@launch
+						}
+						val deletion = runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
+						pendingUpload =
+							if (deletion.isSuccess) null
+							else pending.copy(discardPending = deletion.exceptionOrNull() is UploadDiscardPendingException)
+						error = deletion.exceptionOrNull()?.message ?: if (deletion.isFailure) UPLOAD_DISCARD_FAILURE else null
+						if (deletion.isSuccess) notice = "Upload discarded"
+					}
 				}
 			},
 		)

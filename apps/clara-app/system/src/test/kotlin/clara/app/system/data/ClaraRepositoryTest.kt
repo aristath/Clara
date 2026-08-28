@@ -309,8 +309,9 @@ class ClaraRepositoryTest {
 			return UploadResult(pending.uploadId, buildJsonObject { put("path", pending.path ?: "") })
 		}
 
-		override suspend fun cancelUpload(uploadId: String) {
+		override suspend fun cancelUpload(uploadId: String): UploadResult? {
 			lastCancelledUpload = uploadId
+			return null
 		}
 
 		override fun close() = Unit

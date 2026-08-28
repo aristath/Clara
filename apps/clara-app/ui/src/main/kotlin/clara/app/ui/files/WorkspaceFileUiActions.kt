@@ -39,7 +39,9 @@ class AndroidWorkspaceFileUiActions(
 	override suspend fun pendingUploads(): List<PendingUpload> =
 		uploads.pending().filter { it.purpose == clara.app.system.files.UploadPurpose.WORKSPACE }
 
-	override suspend fun discardUpload(uploadId: String) = uploads.discard(uploadId)
+	override suspend fun discardUpload(uploadId: String) {
+		discardStagedUpload(uploads, uploadId)
+	}
 
 	override fun open(download: DownloadedFile) {
 		context.startActivity(VerifiedFileActions.openIntent(context, download))

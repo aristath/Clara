@@ -124,6 +124,8 @@ import clara.app.ui.files.PhotoCaptureStore
 import clara.app.ui.files.TextContextReview
 import clara.app.ui.files.TextContextReviewStore
 import clara.app.ui.files.TextReviewStore
+import clara.app.ui.files.UPLOAD_DISCARD_FAILURE
+import clara.app.ui.files.UploadDiscardPendingException
 import clara.app.ui.files.UploadQueueCard
 import clara.app.ui.files.reviewedOcrText
 import clara.app.ui.model.string
@@ -155,6 +157,7 @@ import clara.app.ui.voice.rememberVoiceNotePlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -370,6 +373,10 @@ fun ChatSurface(
 	}
 
 	fun startUpload(pending: PendingUpload) {
+		if (pending.discardPending) {
+			uploadError = UPLOAD_DISCARD_FAILURE
+			return
+		}
 		uploadJob?.cancel()
 		activeUpload = pending
 		uploadSent = 0
@@ -402,8 +409,17 @@ fun ChatSurface(
 						if (saveComposerDraft(draft, nextImages, selectedSkillId, nextContexts)) {
 							draftImages = nextImages
 							draftExternalContexts = nextContexts
-							runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(pending.uploadId) } }
-							pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
+							val cleanup = runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(pending.uploadId) } }
+							pendingUploads =
+								if (cleanup.isSuccess) pendingUploads.filterNot { it.uploadId == pending.uploadId }
+								else pendingUploads.map {
+									if (it.uploadId == pending.uploadId && cleanup.exceptionOrNull() is UploadDiscardPendingException) {
+										it.copy(discardPending = true)
+									} else {
+										it
+									}
+								}
+							if (cleanup.isFailure) uploadError = cleanup.exceptionOrNull()?.message ?: UPLOAD_DISCARD_FAILURE
 							completed = true
 						} else {
 							uploadError = "Attachment uploaded, but couldn’t be saved in the local chat draft. Retry when storage is available."
@@ -417,18 +433,45 @@ fun ChatSurface(
 				activeUpload = null
 				uploadJob = null
 				if (completed) {
-					pendingUploads.firstOrNull { it.completedResult != null || connection.connected }?.let(::startUpload)
+					pendingUploads.firstOrNull { !it.discardPending && (it.completedResult != null || connection.connected) }?.let(::startUpload)
 				}
 			}
 	}
 
 	fun discardUpload(pending: PendingUpload) {
-		if (activeUpload?.uploadId == pending.uploadId) uploadJob?.cancel()
 		scope.launch {
-			if (repository.connection.value.connected) withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
-			runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(pending.uploadId) } }
-			pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
-			if (activeUpload?.uploadId == pending.uploadId) activeUpload = null
+			val wasActive = activeUpload?.uploadId == pending.uploadId
+			if (wasActive) uploadJob?.cancelAndJoin()
+			if (pendingUploads.none { it.uploadId == pending.uploadId } && activeUpload?.uploadId != pending.uploadId) return@launch
+			activeUpload = null
+			uploadJob = null
+			val cancellation =
+				if (wasActive && !pending.discardPending) {
+					if (!repository.connection.value.connected) {
+						uploadError = "Upload stopped locally, but cancellation could not be confirmed while Clara is offline. Retry Discard when connected."
+						return@launch
+					}
+					withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
+				} else {
+					null
+				}
+			if (cancellation?.isFailure == true) {
+				uploadError = "Upload stopped locally, but Clara did not confirm cancellation. Retry Discard."
+				return@launch
+			}
+			val completed = cancellation?.getOrNull()
+			if (completed != null) {
+				uploadError = "Upload finished before cancellation; applying Clara's acknowledged result"
+				startUpload(pending)
+				return@launch
+			}
+			val deletion = runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(pending.uploadId) } }
+			pendingUploads =
+				if (deletion.isSuccess) pendingUploads.filterNot { it.uploadId == pending.uploadId }
+				else pendingUploads.map {
+					if (it.uploadId == pending.uploadId && deletion.exceptionOrNull() is UploadDiscardPendingException) it.copy(discardPending = true) else it
+				}
+			uploadError = deletion.exceptionOrNull()?.message
 		}
 	}
 
@@ -492,7 +535,13 @@ fun ChatSurface(
 					return@launch
 				}
 			if (!saveMeetingDraft(meetingTitleDraftKey(recording.id), null, "finish adding the meeting recording")) {
-				runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(staged.uploadId) } }
+				val deletion = runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(staged.uploadId) } }
+				if (deletion.isFailure) {
+					pendingUploads =
+						(pendingUploads + staged.copy(discardPending = deletion.exceptionOrNull() is UploadDiscardPendingException))
+							.distinctBy { it.uploadId }
+					uploadError = deletion.exceptionOrNull()?.message ?: UPLOAD_DISCARD_FAILURE
+				}
 				return@launch
 			}
 			enqueueStaged(listOf(staged))
@@ -999,7 +1048,7 @@ fun ChatSurface(
 		val restored = runCatching { attachmentActions.pendingUploads(controller.activeSessionId) }.getOrDefault(emptyList())
 		pendingUploads = restored
 		if (activeUpload == null) {
-			restored.firstOrNull { it.completedResult != null || connection.connected }?.let(::startUpload)
+			restored.firstOrNull { !it.discardPending && (it.completedResult != null || connection.connected) }?.let(::startUpload)
 		}
 	}
 	LaunchedEffect(draftRefreshRequest) {

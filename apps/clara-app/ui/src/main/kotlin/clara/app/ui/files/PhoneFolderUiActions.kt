@@ -54,7 +54,9 @@ class AndroidPhoneFolderUiActions(
 	override suspend fun delete(folderId: String, documentUri: String) = access.delete(folderId, documentUri)
 	override suspend fun stageUpload(document: PhoneFolderDocument, workspaceDirectory: String): PendingUpload =
 		uploads.stageInWorkspace(Uri.parse(document.uri), workspaceDirectory)
-	override suspend fun discardUpload(uploadId: String) = uploads.discard(uploadId)
+	override suspend fun discardUpload(uploadId: String) {
+		discardStagedUpload(uploads, uploadId)
+	}
 
 	override fun open(document: PhoneFolderDocument) = launch(access.openIntent(document), "No app can open ${document.displayName}")
 	override fun edit(document: PhoneFolderDocument) = launch(access.editIntent(document), "No app can edit ${document.displayName}")
