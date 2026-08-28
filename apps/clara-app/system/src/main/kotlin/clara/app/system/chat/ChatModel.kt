@@ -127,7 +127,7 @@ interface ChatController {
 
 	fun temperature(): Double
 
-	fun updateTemperature(value: Double)
+	fun updateTemperature(value: Double): Boolean
 
 	fun contextUsageTokens(): Long?
 
@@ -535,9 +535,10 @@ class ChatModel(
 
 	override fun temperature(): Double = normalizeChatTemperature(prefs.getFloat(KEY_TEMPERATURE, DEFAULT_CHAT_TEMPERATURE.toFloat()).toDouble())
 
-	override fun updateTemperature(value: Double) {
-		prefs.edit().putFloat(KEY_TEMPERATURE, normalizeChatTemperature(value).toFloat()).apply()
-		notifyChanged()
+	override fun updateTemperature(value: Double): Boolean {
+		val saved = prefs.edit().putFloat(KEY_TEMPERATURE, normalizeChatTemperature(value).toFloat()).commit()
+		if (saved) notifyChanged()
+		return saved
 	}
 
 	override fun contextUsageTokens(): Long? {

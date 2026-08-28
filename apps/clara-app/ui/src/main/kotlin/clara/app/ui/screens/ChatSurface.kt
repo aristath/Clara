@@ -1717,8 +1717,13 @@ fun ChatSurface(
 							Slider(
 								value = temperature.toFloat(),
 								onValueChange = {
-									temperature = it.toDouble()
-									controller.updateTemperature(temperature)
+									val proposed = it.toDouble()
+									if (controller.updateTemperature(proposed)) {
+										temperature = proposed
+										chatSettingsError = null
+									} else {
+										chatSettingsError = "Couldn’t save chat temperature locally. Free storage and try again."
+									}
 								},
 								valueRange = 0f..2f,
 								steps = 39,
