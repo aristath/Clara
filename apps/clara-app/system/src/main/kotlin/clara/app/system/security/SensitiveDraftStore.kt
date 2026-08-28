@@ -73,9 +73,10 @@ class SensitiveDraftStore(
 		atomicWrite(file, encoded)
 	}
 
-	fun clear() = synchronized(fileLock) {
-		directory.deleteRecursively()
-		deleteKeystoreKey()
+	fun clear(): Boolean = synchronized(fileLock) {
+		val filesCleared = !directory.exists() || directory.deleteRecursively()
+		val keyCleared = runCatching { deleteKeystoreKey(); true }.getOrDefault(false)
+		filesCleared && keyCleared
 	}
 
 	private fun fileFor(key: String): File {
@@ -136,7 +137,7 @@ class SensitiveDraftStore(
 		private val keyLock = Any()
 		private val fileLock = Any()
 
-		fun clear(context: Context) = SensitiveDraftStore(context).clear()
+		fun clear(context: Context): Boolean = SensitiveDraftStore(context).clear()
 
 		private fun keystoreKey(): SecretKey =
 			synchronized(keyLock) {

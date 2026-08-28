@@ -60,12 +60,14 @@ class SensitivePayloadCodec(
 
 		fun clear(
 			@Suppress("UNUSED_PARAMETER") context: Context,
-		) {
-			synchronized(keyLock) {
-				val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-				if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
-			}
-		}
+		): Boolean =
+			runCatching {
+				synchronized(keyLock) {
+					val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+					if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
+				}
+				true
+			}.getOrDefault(false)
 
 		private fun keystoreKey(): SecretKey =
 			synchronized(keyLock) {

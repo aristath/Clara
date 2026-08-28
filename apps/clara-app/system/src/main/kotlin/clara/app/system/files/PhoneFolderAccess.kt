@@ -455,12 +455,12 @@ class PhoneFolderAccess(
 	private fun persistedPermission(uri: String) =
 		resolver.persistedUriPermissions.firstOrNull { permission -> permission.uri.toString() == uri }
 
-	private fun releasePermission(uri: Uri) {
-		val current = persistedPermission(uri.toString()) ?: return
+	private fun releasePermission(uri: Uri): Boolean {
+		val current = persistedPermission(uri.toString()) ?: return true
 		val flags =
 			(if (current.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
 				(if (current.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
-		if (flags != 0) runCatching { resolver.releasePersistableUriPermission(uri, flags) }
+		return flags == 0 || runCatching { resolver.releasePersistableUriPermission(uri, flags); true }.getOrDefault(false)
 	}
 
 	private fun requireInsideTree(
@@ -562,13 +562,15 @@ class PhoneFolderAccess(
 				Document.COLUMN_LAST_MODIFIED,
 			)
 
-		fun clear(context: Context) {
+		fun clear(context: Context): Boolean {
 			val access = PhoneFolderAccess(context)
 			val storedTrees = runCatching { access.records().map(LinkedPhoneFolder::treeUri).toSet() }.getOrDefault(emptySet())
-			access.resolver.persistedUriPermissions
+			val permissionsCleared =
+				access.resolver.persistedUriPermissions
 				.filter { permission -> permission.uri.toString() in storedTrees || DocumentsContract.isTreeUri(permission.uri) }
-				.forEach { permission -> access.releasePermission(permission.uri) }
-			access.store.save(STORE_KEY, null)
+				.all { permission -> access.releasePermission(permission.uri) }
+			val recordCleared = runCatching { access.store.save(STORE_KEY, null); true }.getOrDefault(false)
+			return permissionsCleared && recordCleared
 		}
 	}
 }

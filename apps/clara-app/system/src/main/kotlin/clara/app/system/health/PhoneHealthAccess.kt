@@ -414,9 +414,8 @@ class PhoneHealthAccess(
 		private const val MAX_TOKEN_LENGTH = 8_192
 		const val OP_CONFIGURE = "phone.health.configure"
 
-		fun clear(context: Context) {
+		fun clear(context: Context): Boolean =
 			context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
-		}
 	}
 }
 
