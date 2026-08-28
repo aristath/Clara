@@ -86,7 +86,9 @@ the corresponding draft only after the durable change has been queued.
 The chat composer exposes the Android IME Send action. With a hardware
 keyboard, Enter remains available for multiline prompts and Ctrl+Enter (or
 Command+Enter) sends through the same durable queue path as the visible Send
-button.
+button. Each accepted text edit is written to the conversation's durable local
+draft before the field displays it; no debounce window can lose the latest
+characters during immediate navigation, activity recreation, or process death.
 
 ## Complete feature surface
 

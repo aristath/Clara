@@ -822,10 +822,6 @@ fun ChatSurface(
 		delay(250)
 		textReviewStore.updateText(id, reviewText)
 	}
-	LaunchedEffect(draft, controller.activeSessionId) {
-		delay(250)
-		controller.updateDraft(draft)
-	}
 	LaunchedEffect(Unit) {
 		repository.read("agents.list").getOrNull()?.let { value ->
 			agents =
@@ -1195,7 +1191,12 @@ fun ChatSurface(
 			}
 			OutlinedTextField(
 				value = draft,
-				onValueChange = { draft = it; sendFeedback = null; sendFailed = false },
+				onValueChange = {
+					draft = it
+					controller.updateDraft(it)
+					sendFeedback = null
+					sendFailed = false
+				},
 				modifier =
 					Modifier
 						.weight(1f)
