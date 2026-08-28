@@ -68,6 +68,8 @@ import clara.app.system.calendar.PhoneCalendarAccessState
 import clara.app.system.contacts.PhoneContactAccess
 import clara.app.system.contacts.PhoneContactAccessState
 import clara.app.system.contacts.PhoneContactCollectionMode
+import clara.app.system.contacts.PhoneContactDraft
+import clara.app.system.contacts.PhoneContactDraftStore
 import clara.app.system.contacts.PhoneContactField
 import clara.app.system.contacts.PhoneContactSyncResult
 import clara.app.system.notifications.NotificationCaptureMode
@@ -303,6 +305,8 @@ fun PhoneAccessPanel(
 	val context = LocalContext.current
 	val lifecycleOwner = LocalLifecycleOwner.current
 	val access = remember(context) { AndroidAssistantAccess(context) }
+	val contactDraftStore = remember(context) { PhoneContactDraftStore(context) }
+	val restoredContactDraft = remember(contactDraftStore) { contactDraftStore.load() }
 	val coroutineScope = rememberCoroutineScope()
 	var state by remember(access) { mutableStateOf(access.state()) }
 	var tileRequest by remember { mutableStateOf<QuickSettingsTileRequest?>(null) }
@@ -318,14 +322,16 @@ fun PhoneAccessPanel(
 	var calendarSettingsError by rememberSaveable { mutableStateOf<String?>(null) }
 	var calendarFeedback by remember { mutableStateOf<String?>(null) }
 	var showContactPrimer by remember { mutableStateOf(false) }
-	var showContactSettings by remember { mutableStateOf(false) }
-	var pendingContactMode by remember { mutableStateOf<PhoneContactCollectionMode?>(null) }
+	var contactDraft by remember { mutableStateOf(restoredContactDraft.getOrNull()) }
+	var showContactSettings by rememberSaveable { mutableStateOf(contactDraft != null) }
 	var confirmContactDisable by remember { mutableStateOf(false) }
 	var confirmContactDelete by remember { mutableStateOf(false) }
 	var contactDisableError by rememberSaveable { mutableStateOf<String?>(null) }
 	var contactDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
 	var contactSettingsError by rememberSaveable { mutableStateOf<String?>(null) }
-	var contactFeedback by remember { mutableStateOf<String?>(null) }
+	var contactFeedback by remember {
+		mutableStateOf(restoredContactDraft.exceptionOrNull()?.let { "The unfinished contact settings could not be restored." })
+	}
 	var contactWorking by remember { mutableStateOf(false) }
 	var showDeviceControlPrimer by remember { mutableStateOf(false) }
 	var showDeviceControlSettings by remember { mutableStateOf(false) }
@@ -339,6 +345,50 @@ fun PhoneAccessPanel(
 	var deviceControlDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
 	var deviceControlFeedback by remember { mutableStateOf<String?>(null) }
 	var notificationRulesVersion by remember { mutableIntStateOf(0) }
+
+	fun contactDraftFor(
+		contactState: PhoneContactAccessState,
+		mode: PhoneContactCollectionMode = contactState.mode,
+	): PhoneContactDraft =
+		PhoneContactDraft(
+			mode = mode,
+			fields =
+				if (!contactState.readGranted && mode == PhoneContactCollectionMode.SELECTED) {
+					setOf(PhoneContactField.NAMES)
+				} else {
+					contactState.fields.ifEmpty { DEFAULT_CONTACT_FIELDS }
+				},
+		)
+
+	fun persistContactDraft(draft: PhoneContactDraft): Boolean {
+		val saved = contactDraftStore.save(draft)
+		if (saved) {
+			contactDraft = draft
+			contactSettingsError = null
+		} else {
+			contactSettingsError = "This contact-access change could not be saved locally. Free storage and try again."
+		}
+		return saved
+	}
+
+	fun openContactSettings(draft: PhoneContactDraft = contactDraft ?: contactDraftFor(state.contactAccess)) {
+		if (persistContactDraft(draft)) {
+			showContactPrimer = false
+			showContactSettings = true
+		} else {
+			contactFeedback = contactSettingsError
+		}
+	}
+
+	fun discardContactDraft() {
+		if (contactDraftStore.clear()) {
+			contactDraft = null
+			contactSettingsError = null
+			showContactSettings = false
+		} else {
+			contactSettingsError = "The unfinished contact settings could not be discarded. Try again."
+		}
+	}
 	val roleRequest =
 		rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
 			state = access.state()
@@ -366,12 +416,13 @@ fun PhoneAccessPanel(
 				showContactSettings = true
 			} else {
 				contactFeedback = "Contact access remains off."
+				showContactSettings = contactDraft != null
 			}
 		}
 	val contactPicker =
 		rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
 			if (uri == null) {
-				showContactSettings = true
+				openContactSettings(contactDraftFor(state.contactAccess))
 			} else {
 				contactWorking = true
 				contactFeedback = "Adding contact…"
@@ -381,7 +432,7 @@ fun PhoneAccessPanel(
 					contactSettingsError = contactFeedback.takeUnless { result.isAccepted() }
 					state = access.state()
 					contactWorking = false
-					showContactSettings = true
+					openContactSettings(contactDraftFor(state.contactAccess))
 				}
 			}
 		}
@@ -419,7 +470,7 @@ fun PhoneAccessPanel(
 			}
 		},
 		onManageContacts = {
-			if (!state.contactAccess.consented) showContactPrimer = true else showContactSettings = true
+			if (!state.contactAccess.consented) showContactPrimer = true else openContactSettings()
 		},
 		onManageDeviceControl = {
 			if (!state.accessibilityAccess.consented) showDeviceControlPrimer = true else showDeviceControlSettings = true
@@ -549,14 +600,16 @@ fun PhoneAccessPanel(
 	if (showContactPrimer) {
 		ContactAccessPrimer(
 			onSelected = {
-				showContactPrimer = false
-				pendingContactMode = PhoneContactCollectionMode.SELECTED
-				showContactSettings = true
+				openContactSettings(contactDraftFor(state.contactAccess, PhoneContactCollectionMode.SELECTED))
 			},
 			onAll = {
-				showContactPrimer = false
-				pendingContactMode = PhoneContactCollectionMode.ALL
-				if (state.contactAccess.readGranted) showContactSettings = true else contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS)
+				val draft = contactDraftFor(state.contactAccess, PhoneContactCollectionMode.ALL)
+				if (persistContactDraft(draft)) {
+					showContactPrimer = false
+					if (state.contactAccess.readGranted) showContactSettings = true else contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS)
+				} else {
+					contactFeedback = contactSettingsError
+				}
 			},
 			onDismiss = { showContactPrimer = false },
 		)
@@ -564,9 +617,10 @@ fun PhoneAccessPanel(
 	if (showContactSettings) {
 		ContactAccessDialog(
 			state = state.contactAccess,
-			initialMode = pendingContactMode ?: state.contactAccess.mode,
+			initialDraft = contactDraft ?: contactDraftFor(state.contactAccess),
 			busy = contactWorking,
 			actionError = contactSettingsError,
+			onDraft = ::persistContactDraft,
 			onSave = { mode, fields ->
 				contactWorking = true
 				contactFeedback = "Updating contacts…"
@@ -576,12 +630,20 @@ fun PhoneAccessPanel(
 					state = access.state()
 					contactWorking = false
 					if (result.isAccepted()) {
-						contactSettingsError = null
-						pendingContactMode = null
+						if (contactDraftStore.clear()) {
+							contactDraft = null
+							contactSettingsError = null
+						} else {
+							contactSettingsError = "Contact access was saved, but its local draft could not be cleared. Try cancelling again."
+							showContactSettings = true
+						}
 					} else {
 						contactSettingsError = contactFeedback
 					}
-					if (result.isAccepted() && mode == PhoneContactCollectionMode.SELECTED && state.contactAccess.selectedContacts.isEmpty()) {
+					if (
+						result.isAccepted() && contactDraft == null &&
+						mode == PhoneContactCollectionMode.SELECTED && state.contactAccess.selectedContacts.isEmpty()
+					) {
 						showContactSettings = false
 						contactPicker.launch(null)
 					}
@@ -596,9 +658,14 @@ fun PhoneAccessPanel(
 					state = access.state()
 					contactWorking = false
 					if (result.isAccepted()) {
-						contactSettingsError = null
-						showContactSettings = false
-						contactPicker.launch(null)
+						if (contactDraftStore.clear()) {
+							contactDraft = null
+							contactSettingsError = null
+							showContactSettings = false
+							contactPicker.launch(null)
+						} else {
+							contactSettingsError = "Contact scope was saved, but its local draft could not be cleared. Try cancelling again."
+						}
 					} else {
 						contactSettingsError = contactFeedback
 					}
@@ -636,7 +703,8 @@ fun PhoneAccessPanel(
 				context.startActivity(access.applicationSettingsIntent())
 			},
 			onRequestReadPermission = { contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS) },
-			onDismiss = { contactSettingsError = null; pendingContactMode = null; showContactSettings = false },
+			onDismiss = { showContactSettings = false },
+			onCancel = ::discardContactDraft,
 		)
 	}
 	if (confirmContactDisable) {
@@ -651,8 +719,16 @@ fun PhoneAccessPanel(
 					state = access.state()
 					contactWorking = false
 					if (result.isAccepted()) {
-						contactDisableError = null
-						confirmContactDisable = false
+						if (contactDraftStore.clear()) {
+							contactDraft = null
+							contactDisableError = null
+							confirmContactDisable = false
+						} else {
+							contactDisableError = "Contact access was turned off, but its local draft could not be cleared."
+							contactFeedback = contactDisableError
+							confirmContactDisable = false
+							showContactSettings = true
+						}
 					} else {
 						contactDisableError = contactFeedback
 					}
@@ -1298,10 +1374,19 @@ internal fun ContactAccessPrimer(
 @Composable
 internal fun ContactAccessDialog(
 	state: PhoneContactAccessState,
-	initialMode: PhoneContactCollectionMode = state.mode,
+	initialDraft: PhoneContactDraft =
+		PhoneContactDraft(
+			state.mode,
+			if (!state.readGranted && state.mode == PhoneContactCollectionMode.SELECTED) {
+				setOf(PhoneContactField.NAMES)
+			} else {
+				state.fields.ifEmpty { DEFAULT_CONTACT_FIELDS }
+			},
+		),
 	busy: Boolean = false,
 	actionError: String? = null,
 	onSave: (PhoneContactCollectionMode, Set<PhoneContactField>) -> Unit,
+	onDraft: (PhoneContactDraft) -> Boolean = { true },
 	onAdd: (Set<PhoneContactField>) -> Unit = {},
 	onRemove: (String) -> Unit = {},
 	onDisable: () -> Unit = {},
@@ -1310,17 +1395,14 @@ internal fun ContactAccessDialog(
 	onOpenAndroidSettings: () -> Unit = {},
 	onRequestReadPermission: () -> Unit = {},
 	onDismiss: () -> Unit,
+	onCancel: () -> Unit = onDismiss,
 ) {
-	var mode by remember(initialMode) { mutableStateOf(initialMode) }
-	var fields by remember(state.fields, state.readGranted, initialMode) {
-		mutableStateOf(
-			if (!state.readGranted && initialMode == PhoneContactCollectionMode.SELECTED) {
-				setOf(PhoneContactField.NAMES)
-			} else {
-				state.fields.ifEmpty { DEFAULT_CONTACT_FIELDS }
-			},
-		)
+	var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
+	fun updateDraft(next: PhoneContactDraft) {
+		if (onDraft(next)) draft = next
 	}
+	val mode = draft.mode
+	val fields = draft.fields
 	val delegatedPicker = mode == PhoneContactCollectionMode.SELECTED && !state.readGranted
 	val approvedFields = if (delegatedPicker) setOf(PhoneContactField.NAMES) else fields
 	AlertDialog(
@@ -1367,7 +1449,7 @@ internal fun ContactAccessDialog(
 				items(PhoneContactCollectionMode.entries) { option ->
 					val selected = mode == option
 					Row(
-						Modifier.fillMaxWidth().toggleable(selected) { mode = option }.padding(vertical = 4.dp),
+						Modifier.fillMaxWidth().toggleable(selected) { updateDraft(draft.copy(mode = option)) }.padding(vertical = 4.dp),
 						verticalAlignment = Alignment.CenterVertically,
 					) {
 						RadioButton(selected = selected, onClick = null)
@@ -1385,7 +1467,7 @@ internal fun ContactAccessDialog(
 				items(PhoneContactField.entries) { field ->
 					val fieldEnabled = !delegatedPicker || field == PhoneContactField.NAMES
 					SettingSwitch(contactFieldLabel(field), field in approvedFields, enabled = fieldEnabled) { enabled ->
-						fields = if (enabled) fields + field else fields - field
+						updateDraft(draft.copy(fields = if (enabled) fields + field else fields - field))
 					}
 				}
 				if (mode == PhoneContactCollectionMode.SELECTED) {
@@ -1410,7 +1492,7 @@ internal fun ContactAccessDialog(
 				enabled = (mode == PhoneContactCollectionMode.SELECTED || state.readGranted) && !busy,
 			) { Text(if (busy) "Working…" else "Save") }
 		},
-		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+		dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
 	)
 }
 
