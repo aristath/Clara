@@ -5,8 +5,26 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import clara.app.system.automation.AutomationAction
+import clara.app.system.automation.AutomationActionKind
+import clara.app.system.automation.AutomationLocalRunRecord
+import clara.app.system.automation.AutomationLocalRunStatus
+import clara.app.system.automation.AutomationLocalExecutionWorker
+import clara.app.system.automation.AutomationLocalEvent
+import clara.app.system.automation.AutomationLocalSchedulePlan
+import clara.app.system.automation.AutomationRepository
+import clara.app.system.automation.AutomationTriggerKind
 import clara.app.system.automation.PhoneAutomationEvent
 import clara.app.system.automation.PhoneAutomationEventKind
+import clara.app.system.automation.coreAutomationTriggerEventId
+import clara.app.system.automation.hasVerifiedLocalGrant
+import clara.app.system.automation.localAutomationRunId
+import clara.app.system.automation.matchesLocalEvent
+import clara.app.system.automation.parseAutomationRules
+import clara.app.system.automation.parseAutomationRuns
+import clara.app.system.automation.planAutomationLocalSchedule
+import clara.app.system.automation.toLocalAutomationEvent
+import clara.app.system.identity.DeviceIdentity
 import clara.app.system.security.SensitivePayloadCodec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,6 +38,21 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
 import java.util.UUID
+
+data class AutomationLocalScheduleReconciliation(
+	val previousAlarmAt: Long?,
+	val nextAlarmAt: Long?,
+	val queuedRuns: Int,
+	val scheduledEvents: Int,
+	val errors: List<String>,
+)
+
+data class AutomationLocalScheduledRow(
+	val eventId: String,
+	val ruleId: String,
+	val triggerAt: Long,
+	val payload: JsonObject,
+)
 
 /**
  * The app's local mirror — the source of truth the UI reads.
@@ -38,12 +71,16 @@ import java.util.UUID
 class MirrorDb(
 	context: Context,
 ) : SQLiteOpenHelper(context, NAME, null, VERSION) {
-	private val sensitivePayloads = SensitivePayloadCodec(context)
+	private val appContext = context.applicationContext
+	private val sensitivePayloads = SensitivePayloadCodec(appContext)
+
+	init {
+		setWriteAheadLoggingEnabled(true)
+	}
 
 	override fun onConfigure(db: SQLiteDatabase) {
 		super.onConfigure(db)
 		db.setForeignKeyConstraintsEnabled(true)
-		db.enableWriteAheadLogging()
 	}
 
 	override fun onCreate(db: SQLiteDatabase) {
@@ -98,6 +135,7 @@ class MirrorDb(
 		createV18Repairs(db)
 		createV19Tables(db)
 		createV20Tables(db)
+		createV21Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -131,6 +169,7 @@ class MirrorDb(
 		if (oldVersion < 18) createV18Repairs(db)
 		if (oldVersion < 19) createV19Tables(db)
 		if (oldVersion < 20) createV20Tables(db)
+		if (oldVersion < 21) createV21Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -482,6 +521,66 @@ class MirrorDb(
 		)
 		db.execSQL(
 			"CREATE INDEX IF NOT EXISTS idx_automation_event_source_expiry ON automation_event_source_state(expires_at)",
+		)
+	}
+
+	private fun createV21Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS automation_local_runs (
+				run_id TEXT PRIMARY KEY,
+				grant_id TEXT NOT NULL,
+				rule_id TEXT NOT NULL,
+				rule_revision INTEGER NOT NULL,
+				rule_digest TEXT NOT NULL,
+				rule_name TEXT NOT NULL,
+				trigger_event_id TEXT NOT NULL,
+				trigger_kind TEXT NOT NULL,
+				occurred_at INTEGER NOT NULL,
+				trigger_payload TEXT NOT NULL,
+				action_payload TEXT NOT NULL,
+				status TEXT NOT NULL CHECK(status IN ('pending', 'executing', 'executed', 'failed', 'skipped')),
+				created_at INTEGER NOT NULL,
+				started_at INTEGER,
+				completed_at INTEGER,
+				result_payload TEXT,
+				error TEXT,
+				report_idem_key TEXT UNIQUE,
+				reported_at INTEGER,
+				retention_until INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL,
+				UNIQUE(rule_id, trigger_event_id)
+			)""",
+		)
+		db.execSQL(
+			"CREATE INDEX IF NOT EXISTS idx_automation_local_runs_work ON automation_local_runs(status, created_at, run_id)",
+		)
+		db.execSQL(
+			"CREATE INDEX IF NOT EXISTS idx_automation_local_runs_retention ON automation_local_runs(reported_at, retention_until)",
+		)
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS automation_local_schedule (
+				event_id TEXT PRIMARY KEY,
+				rule_id TEXT NOT NULL,
+				grant_id TEXT NOT NULL,
+				rule_revision INTEGER NOT NULL,
+				rule_digest TEXT NOT NULL,
+				trigger_kind TEXT NOT NULL CHECK(trigger_kind IN ('time', 'todo', 'calendar')),
+				trigger_at INTEGER NOT NULL,
+				trigger_payload TEXT NOT NULL,
+				created_at INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL
+			)""",
+		)
+		db.execSQL(
+			"CREATE INDEX IF NOT EXISTS idx_automation_local_schedule_due ON automation_local_schedule(trigger_at, event_id)",
+		)
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS automation_local_schedule_state (
+				id INTEGER PRIMARY KEY CHECK(id = 1),
+				rescan_at INTEGER,
+				next_alarm_at INTEGER,
+				updated_at INTEGER NOT NULL
+			)""",
 		)
 	}
 
@@ -2407,17 +2506,22 @@ class MirrorDb(
 	fun enqueueAutomationEvent(
 		event: PhoneAutomationEvent,
 		now: Long = System.currentTimeMillis(),
+		scheduleLocalExecution: Boolean = true,
 	): Boolean {
 		require(now > 0) { "Automation event queue time is invalid" }
 		val database = writableDatabase
 		database.beginTransaction()
-		return try {
+		val inserted = try {
 			val inserted = insertAutomationEvent(database, event, now)
 			database.setTransactionSuccessful()
 			inserted
 		} finally {
 			database.endTransaction()
 		}
+		if (scheduleLocalExecution && inserted && hasPendingAutomationLocalRuns()) {
+			AutomationLocalExecutionWorker.enqueue(appContext)
+		}
+		return inserted
 	}
 
 	/**
@@ -2443,7 +2547,7 @@ class MirrorDb(
 		val stateHash = fingerprint.sha256()
 		val database = writableDatabase
 		database.beginTransaction()
-		return try {
+		val change = try {
 			database.delete("automation_event_source_state", "expires_at < ?", arrayOf(now.toString()))
 			val previous =
 				database.query(
@@ -2480,6 +2584,10 @@ class MirrorDb(
 		} finally {
 			database.endTransaction()
 		}
+		if (change == AutomationSourceChange.EMITTED && hasPendingAutomationLocalRuns()) {
+			AutomationLocalExecutionWorker.enqueue(appContext)
+		}
+		return change
 	}
 
 	fun clearAutomationSourceState(sourceKey: String): Boolean {
@@ -2562,8 +2670,553 @@ class MirrorDb(
 				put("created_at", now)
 			}
 		database.insertOrThrow("automation_event_queue", null, values)
+		queueAutomationLocalRuns(database, event, now)
 		return true
 	}
+
+	/** Queue every matching, cryptographically granted local rule in the same transaction as its source event. */
+	private fun queueAutomationLocalRuns(
+		database: SQLiteDatabase,
+		event: PhoneAutomationEvent,
+		now: Long,
+	): Int = queueAutomationLocalRuns(database, event.toLocalAutomationEvent(), now)
+
+	private fun queueAutomationLocalRuns(
+		database: SQLiteDatabase,
+		localEvent: AutomationLocalEvent,
+		now: Long,
+	): Int {
+		val rules = automationLocalRules(database)
+		if (rules.none { it.localExecution != null }) return 0
+		val devicePubkey = DeviceIdentity(appContext).publicKeyBase64
+		var queued = 0
+		for (rule in rules) {
+			if (!rule.hasVerifiedLocalGrant(devicePubkey) || !rule.matchesLocalEvent(localEvent)) continue
+			val grant = checkNotNull(rule.localExecution)
+			if (hasMirroredAutomationRun(database, rule.id, localEvent, devicePubkey)) continue
+			val runId = localAutomationRunId(grant.id, localEvent.id)
+			val prior =
+				database.rawQuery(
+					"SELECT MAX(created_at) FROM automation_local_runs WHERE rule_id = ? AND status <> 'skipped'",
+					arrayOf(rule.id),
+				).use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null }
+			val lastFired = listOfNotNull(rule.lastFiredAt, prior).maxOrNull()
+			val inCooldown = lastFired != null && now - lastFired < rule.cooldownMs
+			val status = if (inCooldown) AutomationLocalRunStatus.SKIPPED else AutomationLocalRunStatus.PENDING
+			val reportIdemKey = if (inCooldown) automationLocalReportIdempotencyKey(runId) else null
+			val executionTime = maxOf(now, localEvent.occurredAt)
+			val values =
+				ContentValues().apply {
+					put("run_id", runId)
+					put("grant_id", grant.id)
+					put("rule_id", rule.id)
+					put("rule_revision", rule.revision)
+					put("rule_digest", grant.ruleDigest)
+					put("rule_name", rule.name)
+					put("trigger_event_id", localEvent.id)
+					put("trigger_kind", localEvent.kind.wireValue)
+					put("occurred_at", localEvent.occurredAt)
+					put(
+						"trigger_payload",
+						sensitivePayloads.encode(automationLocalRunTriggerScope(runId), localEvent.payload.toString()),
+					)
+					put(
+						"action_payload",
+						sensitivePayloads.encode(automationLocalRunActionScope(runId), rule.action.value.toString()),
+					)
+					put("status", status.wireValue)
+					put("created_at", now)
+					if (inCooldown) {
+						put("started_at", executionTime)
+						put("completed_at", executionTime)
+						put("error", "cooldown")
+						put("report_idem_key", reportIdemKey)
+					}
+					put("retention_until", Math.addExact(now, rule.retentionDays * DAY_MS))
+					put("updated_at", now)
+				}
+			val inserted =
+				database.insertWithOnConflict("automation_local_runs", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+			if (!inserted) continue
+			queued += 1
+			if (inCooldown) {
+				val run = checkNotNull(automationLocalRun(database, runId))
+				insertAutomationLocalRunReport(database, run)
+			}
+		}
+		return queued
+	}
+
+	private fun automationLocalRules(database: SQLiteDatabase) =
+		parseAutomationRules(
+			buildList {
+				database.query(
+					"mirror",
+					arrayOf("rowkey", "payload"),
+					"entity = ?",
+					arrayOf(AutomationRepository.RULES_ENTITY),
+					null,
+					null,
+					"rowkey",
+				).use { cursor ->
+					while (cursor.moveToNext()) {
+						val rowkey = cursor.getString(0)
+						val raw = decodeMirrorPayload(AutomationRepository.RULES_ENTITY, rowkey, cursor.getString(1))
+						runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()?.let(::add)
+					}
+				}
+			},
+		)
+
+	internal fun localAutomationSchedulePlan(
+		devicePubkey: String,
+		now: Long = System.currentTimeMillis(),
+	): AutomationLocalSchedulePlan =
+		planAutomationLocalSchedule(
+			rules = automationLocalRules(readableDatabase),
+			todoRows = rows("todos").values,
+			eventRows = rows("events").values,
+			calendarLinkRows = rows("calendarLinks").values,
+			deviceCalendarRows = rows("deviceCalendars").values,
+			devicePubkey = devicePubkey,
+			now = now,
+		)
+
+	/** Replace the durable future schedule and queue catch-up events as one SQLite commit. */
+	fun reconcileAutomationLocalSchedule(
+		plan: AutomationLocalSchedulePlan,
+		devicePubkey: String,
+		now: Long = System.currentTimeMillis(),
+		scheduleLocalExecution: Boolean = true,
+	): AutomationLocalScheduleReconciliation {
+		require(now >= 0)
+		val database = writableDatabase
+		database.beginTransaction()
+		val result = try {
+			val previousAlarmAt =
+				database.query(
+					"automation_local_schedule_state",
+					arrayOf("next_alarm_at"),
+					"id = 1",
+					null,
+					null,
+					null,
+					null,
+				).use { cursor -> if (!cursor.moveToFirst() || cursor.isNull(0)) null else cursor.getLong(0) }
+			var queued = 0
+			for (event in plan.due) queued += queueAutomationLocalRuns(database, event, now)
+			database.delete("automation_local_schedule", null, null)
+			val rules = automationLocalRules(database).associateBy { it.id }
+			var scheduled = 0
+			for (event in plan.future) {
+				val ruleId = event.targetRuleId ?: continue
+				val rule = rules[ruleId] ?: continue
+				val grant = rule.localExecution ?: continue
+				if (!rule.hasVerifiedLocalGrant(devicePubkey) || !rule.matchesLocalEvent(event)) continue
+				if (hasLocalAutomationRun(database, ruleId, event.id) || hasMirroredAutomationRun(database, ruleId, event, devicePubkey)) continue
+				val values =
+					ContentValues().apply {
+						put("event_id", event.id)
+						put("rule_id", ruleId)
+						put("grant_id", grant.id)
+						put("rule_revision", grant.ruleRevision)
+						put("rule_digest", grant.ruleDigest)
+						put("trigger_kind", event.kind.wireValue)
+						put("trigger_at", event.occurredAt)
+						put(
+							"trigger_payload",
+							sensitivePayloads.encode(automationLocalScheduleScope(event.id), event.payload.toString()),
+						)
+						put("created_at", now)
+						put("updated_at", now)
+					}
+				database.insertOrThrow("automation_local_schedule", null, values)
+				scheduled += 1
+			}
+			val firstEventAt =
+				database.rawQuery("SELECT MIN(trigger_at) FROM automation_local_schedule", null).use { cursor ->
+					cursor.moveToFirst()
+					if (cursor.isNull(0)) null else cursor.getLong(0)
+				}
+			val nextAlarmAt = listOfNotNull(firstEventAt, plan.rescanAt).minOrNull()
+			val state =
+				ContentValues().apply {
+					put("id", 1)
+					if (plan.rescanAt == null) putNull("rescan_at") else put("rescan_at", plan.rescanAt)
+					if (nextAlarmAt == null) putNull("next_alarm_at") else put("next_alarm_at", nextAlarmAt)
+					put("updated_at", now)
+				}
+			database.insertWithOnConflict("automation_local_schedule_state", null, state, SQLiteDatabase.CONFLICT_REPLACE)
+			database.setTransactionSuccessful()
+			AutomationLocalScheduleReconciliation(previousAlarmAt, nextAlarmAt, queued, scheduled, plan.errors)
+		} finally {
+			database.endTransaction()
+		}
+		if (scheduleLocalExecution && result.queuedRuns > 0 && hasPendingAutomationLocalRuns()) {
+			AutomationLocalExecutionWorker.enqueue(appContext)
+		}
+		return result
+	}
+
+	fun automationLocalScheduleRows(): List<AutomationLocalScheduledRow> {
+		val rows = mutableListOf<AutomationLocalScheduledRow>()
+		readableDatabase.query(
+			"automation_local_schedule",
+			null,
+			null,
+			null,
+			null,
+			null,
+			"trigger_at, event_id",
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val eventId = cursor.getString(cursor.getColumnIndexOrThrow("event_id"))
+				rows +=
+					AutomationLocalScheduledRow(
+						eventId = eventId,
+						ruleId = cursor.getString(cursor.getColumnIndexOrThrow("rule_id")),
+						triggerAt = cursor.getLong(cursor.getColumnIndexOrThrow("trigger_at")),
+						payload =
+							Json.parseToJsonElement(
+								sensitivePayloads.decode(
+									automationLocalScheduleScope(eventId),
+									cursor.getString(cursor.getColumnIndexOrThrow("trigger_payload")),
+								),
+							) as JsonObject,
+					)
+			}
+		}
+		return rows
+	}
+
+	private fun hasLocalAutomationRun(
+		database: SQLiteDatabase,
+		ruleId: String,
+		eventId: String,
+	): Boolean =
+		database.query(
+			"automation_local_runs",
+			arrayOf("run_id"),
+			"rule_id = ? AND trigger_event_id = ?",
+			arrayOf(ruleId, eventId),
+			null,
+			null,
+			null,
+			"1",
+		).use(Cursor::moveToFirst)
+
+	private fun hasMirroredAutomationRun(
+		database: SQLiteDatabase,
+		ruleId: String,
+		event: AutomationLocalEvent,
+		devicePubkey: String,
+	): Boolean {
+		val coreEventId = coreAutomationTriggerEventId(event.kind, event.id, devicePubkey)
+		return automationCoreRuns(database).any { it.ruleId == ruleId && it.triggerEventId == coreEventId }
+	}
+
+	/** Atomically lease one pending action before touching Android state. */
+	fun claimAutomationLocalRun(now: Long = System.currentTimeMillis()): AutomationLocalRunRecord? {
+		require(now > 0)
+		val database = writableDatabase
+		database.beginTransaction()
+		try {
+			val runId =
+				database.query(
+					"automation_local_runs",
+					arrayOf("run_id"),
+					"status = 'pending'",
+					null,
+					null,
+					null,
+					"created_at, run_id",
+					"1",
+				).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+			if (runId == null) {
+				database.setTransactionSuccessful()
+				return null
+			}
+			val occurredAt =
+				database.query(
+					"automation_local_runs",
+					arrayOf("occurred_at"),
+					"run_id = ?",
+					arrayOf(runId),
+					null,
+					null,
+					null,
+				).use { cursor -> check(cursor.moveToFirst()); cursor.getLong(0) }
+			val changed =
+				database.update(
+					"automation_local_runs",
+					ContentValues().apply {
+						put("status", AutomationLocalRunStatus.EXECUTING.wireValue)
+						put("started_at", maxOf(now, occurredAt))
+						put("updated_at", now)
+					},
+					"run_id = ? AND status = 'pending'",
+					arrayOf(runId),
+				)
+			check(changed == 1) { "Local automation run lease changed concurrently" }
+			val run = checkNotNull(automationLocalRun(database, runId))
+			database.setTransactionSuccessful()
+			return run
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	/** Complete a leased action and durably queue its Core report as one commit. */
+	fun completeAutomationLocalRun(
+		runId: String,
+		status: AutomationLocalRunStatus,
+		result: JsonObject? = null,
+		error: String? = null,
+		now: Long = System.currentTimeMillis(),
+	): AutomationLocalRunRecord {
+		require(status == AutomationLocalRunStatus.EXECUTED || status == AutomationLocalRunStatus.FAILED)
+		require(now > 0 && (status != AutomationLocalRunStatus.EXECUTED || error == null))
+		require(status != AutomationLocalRunStatus.FAILED || !error.isNullOrBlank())
+		val database = writableDatabase
+		database.beginTransaction()
+		try {
+			val current = checkNotNull(automationLocalRun(database, runId)) { "Local automation run not found" }
+			if (current.status != AutomationLocalRunStatus.EXECUTING) {
+				if (current.status == status && current.completedAt != null) {
+					database.setTransactionSuccessful()
+					return current
+				}
+				error("Local automation run is not executing")
+			}
+			val completedAt = maxOf(now, checkNotNull(current.startedAt))
+			val reportIdemKey = automationLocalReportIdempotencyKey(runId)
+			val values =
+				ContentValues().apply {
+					put("status", status.wireValue)
+					put("completed_at", completedAt)
+					if (result == null) putNull("result_payload")
+					else put(
+						"result_payload",
+						sensitivePayloads.encode(automationLocalRunResultScope(runId), result.toString()),
+					)
+					if (error == null) putNull("error") else put("error", error.take(1_000))
+					put("report_idem_key", reportIdemKey)
+					put("updated_at", completedAt)
+				}
+			check(database.update("automation_local_runs", values, "run_id = ?", arrayOf(runId)) == 1)
+			val completed = checkNotNull(automationLocalRun(database, runId))
+			insertAutomationLocalRunReport(database, completed)
+			database.setTransactionSuccessful()
+			return completed
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	/** Never repeat an action whose process died after acquiring its lease; report the uncertainty honestly. */
+	fun recoverInterruptedAutomationLocalRuns(now: Long = System.currentTimeMillis()): Int {
+		require(now > 0)
+		val database = writableDatabase
+		val interrupted = mutableListOf<String>()
+		database.query(
+			"automation_local_runs",
+			arrayOf("run_id"),
+			"status = 'executing'",
+			null,
+			null,
+			null,
+			"created_at, run_id",
+		).use { cursor -> while (cursor.moveToNext()) interrupted += cursor.getString(0) }
+		var recovered = 0
+		for (runId in interrupted) {
+			runCatching {
+				completeAutomationLocalRun(
+					runId,
+					AutomationLocalRunStatus.FAILED,
+					error = "Execution was interrupted; the action was not repeated.",
+					now = now,
+				)
+			}.onSuccess { recovered += 1 }
+		}
+		return recovered
+	}
+
+	fun automationLocalRuns(): List<AutomationLocalRunRecord> {
+		val out = mutableListOf<AutomationLocalRunRecord>()
+		readableDatabase.query("automation_local_runs", null, null, null, null, null, "created_at, run_id").use { cursor ->
+			while (cursor.moveToNext()) out += readAutomationLocalRun(cursor)
+		}
+		return out
+	}
+
+	fun hasPendingAutomationLocalRuns(): Boolean =
+		readableDatabase.query(
+			"automation_local_runs",
+			arrayOf("run_id"),
+			"status = 'pending'",
+			null,
+			null,
+			null,
+			null,
+			"1",
+		).use(Cursor::moveToFirst)
+
+	fun isAutomationLocalRunAuthorized(
+		run: AutomationLocalRunRecord,
+		devicePubkey: String,
+	): Boolean {
+		val rule = automationLocalRules(readableDatabase).firstOrNull { it.id == run.ruleId } ?: return false
+		val grant = rule.localExecution ?: return false
+		if (
+			grant.id != run.grantId ||
+			grant.ruleRevision != run.ruleRevision ||
+			grant.ruleDigest != run.ruleDigest ||
+			rule.action != run.action ||
+			!rule.hasVerifiedLocalGrant(devicePubkey)
+		) return false
+		val coreEventId = coreAutomationTriggerEventId(run.triggerKind, run.triggerEventId, devicePubkey)
+		return automationCoreRuns(readableDatabase).none {
+			it.ruleId == run.ruleId && it.triggerEventId == coreEventId
+		}
+	}
+
+	private fun automationCoreRuns(database: SQLiteDatabase) =
+		parseAutomationRuns(
+			buildList {
+				database.query(
+					"mirror",
+					arrayOf("rowkey", "payload"),
+					"entity = ?",
+					arrayOf(AutomationRepository.RUNS_ENTITY),
+					null,
+					null,
+					"rowkey",
+				).use { cursor ->
+					while (cursor.moveToNext()) {
+						val rowkey = cursor.getString(0)
+						val raw = decodeMirrorPayload(AutomationRepository.RUNS_ENTITY, rowkey, cursor.getString(1))
+						runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()?.let(::add)
+					}
+				}
+			},
+		)
+
+	/** Cancel a leased run when its mirrored grant was revoked before the action began. */
+	fun abandonAutomationLocalRun(
+		runId: String,
+		reason: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean =
+		writableDatabase.update(
+			"automation_local_runs",
+			ContentValues().apply {
+				put("status", AutomationLocalRunStatus.SKIPPED.wireValue)
+				put("completed_at", now)
+				put("error", reason.take(1_000))
+				putNull("report_idem_key")
+				put("updated_at", now)
+			},
+			"run_id = ? AND status = 'executing'",
+			arrayOf(runId),
+		) == 1
+
+	fun pruneAutomationLocalRuns(now: Long = System.currentTimeMillis()): Int =
+		writableDatabase.delete(
+			"automation_local_runs",
+			"reported_at IS NOT NULL AND retention_until < ?",
+			arrayOf(now.toString()),
+		)
+
+	private fun automationLocalRun(
+		database: SQLiteDatabase,
+		runId: String,
+	): AutomationLocalRunRecord? =
+		database.query("automation_local_runs", null, "run_id = ?", arrayOf(runId), null, null, null).use { cursor ->
+			if (cursor.moveToFirst()) readAutomationLocalRun(cursor) else null
+		}
+
+	private fun readAutomationLocalRun(cursor: Cursor): AutomationLocalRunRecord {
+		fun string(name: String): String = cursor.getString(cursor.getColumnIndexOrThrow(name))
+		fun nullableString(name: String): String? = cursor.getString(cursor.getColumnIndexOrThrow(name))
+		fun long(name: String): Long = cursor.getLong(cursor.getColumnIndexOrThrow(name))
+		fun nullableLong(name: String): Long? = cursor.getColumnIndexOrThrow(name).let { if (cursor.isNull(it)) null else cursor.getLong(it) }
+		val runId = string("run_id")
+		val trigger =
+			Json.parseToJsonElement(
+				sensitivePayloads.decode(automationLocalRunTriggerScope(runId), string("trigger_payload")),
+			) as JsonObject
+		val actionValue =
+			Json.parseToJsonElement(
+				sensitivePayloads.decode(automationLocalRunActionScope(runId), string("action_payload")),
+			) as JsonObject
+		val actionKind =
+			AutomationActionKind.entries.first { it.wireValue == actionValue["kind"]?.jsonPrimitive?.content }
+		val result =
+			nullableString("result_payload")?.let {
+				Json.parseToJsonElement(sensitivePayloads.decode(automationLocalRunResultScope(runId), it)) as JsonObject
+			}
+		return AutomationLocalRunRecord(
+			runId = runId,
+			grantId = string("grant_id"),
+			ruleId = string("rule_id"),
+			ruleRevision = long("rule_revision"),
+			ruleDigest = string("rule_digest"),
+			ruleName = string("rule_name"),
+			triggerEventId = string("trigger_event_id"),
+			triggerKind = AutomationTriggerKind.entries.first { it.wireValue == string("trigger_kind") },
+			occurredAt = long("occurred_at"),
+			triggerPayload = trigger,
+			action = AutomationAction(actionKind, actionValue),
+			status = AutomationLocalRunStatus.entries.first { it.wireValue == string("status") },
+			startedAt = nullableLong("started_at"),
+			completedAt = nullableLong("completed_at"),
+			result = result,
+			error = nullableString("error"),
+			reportIdemKey = nullableString("report_idem_key"),
+			reportedAt = nullableLong("reported_at"),
+			retentionUntil = long("retention_until"),
+		)
+	}
+
+	private fun insertAutomationLocalRunReport(
+		database: SQLiteDatabase,
+		run: AutomationLocalRunRecord,
+	) {
+		val status =
+			when (run.status) {
+				AutomationLocalRunStatus.EXECUTED -> "executed"
+				AutomationLocalRunStatus.FAILED -> "failed"
+				AutomationLocalRunStatus.SKIPPED -> "skipped"
+				else -> error("Local automation run is not terminal")
+			}
+		val payload =
+			buildJsonObject {
+				put("grant_id", run.grantId)
+				put("run_id", run.runId)
+				put("rule_id", run.ruleId)
+				put("rule_revision", run.ruleRevision)
+				put("trigger_event_id", run.triggerEventId)
+				put("trigger_kind", run.triggerKind.wireValue)
+				put("occurred_at", run.occurredAt)
+				put("trigger_payload", run.triggerPayload)
+				put("started_at", checkNotNull(run.startedAt))
+				put("completed_at", checkNotNull(run.completedAt))
+				put("status", status)
+				run.result?.let { put("result", it) }
+				run.error?.let { put("error", it) }
+			}
+		val idemKey = checkNotNull(run.reportIdemKey)
+		val values =
+			ContentValues().apply {
+				put("op", AutomationRepository.OP_LOCAL_RUN)
+				put("payload", encodeOutboxPayload(AutomationRepository.OP_LOCAL_RUN, idemKey, payload.toString()))
+				put("idem_key", idemKey)
+				put("created_at", checkNotNull(run.completedAt))
+			}
+		database.insertWithOnConflict("outbox", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+	}
+
+	private fun automationLocalReportIdempotencyKey(runId: String): String = "automation-local-run-$runId"
 
 	/**
 	 * Atomically assign queued observations to immutable Pipe writes. Orphaned
@@ -2760,6 +3413,17 @@ class MirrorDb(
 		try {
 			if (op == "automation.event.batch") {
 				database.delete("automation_event_queue", "batch_id = ?", arrayOf(idemKey))
+			}
+			if (op == AutomationRepository.OP_LOCAL_RUN) {
+				database.update(
+					"automation_local_runs",
+					ContentValues().apply {
+						put("reported_at", System.currentTimeMillis())
+						put("updated_at", System.currentTimeMillis())
+					},
+					"report_idem_key = ?",
+					arrayOf(idemKey),
+				)
 			}
 			database.delete("outbox", "idem_key = ?", arrayOf(idemKey))
 			database.setTransactionSuccessful()
@@ -3120,7 +3784,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 20
+		const val VERSION = 21
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000
@@ -3213,6 +3877,14 @@ class MirrorDb(
 		private fun phoneContextObservationScope(observationId: String): String = "phone-context-observation:$observationId"
 
 		private fun automationEventPayloadScope(eventId: String): String = "automation-event:$eventId"
+
+		private fun automationLocalRunTriggerScope(runId: String): String = "automation-local-run-trigger:$runId"
+
+		private fun automationLocalRunActionScope(runId: String): String = "automation-local-run-action:$runId"
+
+		private fun automationLocalRunResultScope(runId: String): String = "automation-local-run-result:$runId"
+
+		private fun automationLocalScheduleScope(eventId: String): String = "automation-local-schedule:$eventId"
 
 		private fun phoneContextPlaceScope(placeId: String): String = "phone-context-place:$placeId"
 

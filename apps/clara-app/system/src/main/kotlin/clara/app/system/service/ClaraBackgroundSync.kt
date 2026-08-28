@@ -15,6 +15,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
+import clara.app.system.automation.AutomationLocalScheduler
 import clara.app.system.contacts.PhoneContactAccess
 import clara.app.system.context.PhoneContextAccess
 import clara.app.system.context.PhoneContextWork
@@ -174,6 +175,7 @@ object ClaraBackgroundSync {
 								PhoneDeviceCommands.reconcile(context, db)
 								PhoneContextWork.reconcile(context)
 								ReminderScheduler.reconcile(context, db)
+								AutomationLocalScheduler.reconcile(context, db)
 							}
 						}
 						engine.catchUpOnce(conn)

@@ -45,6 +45,7 @@ data class NotificationVisibility(
 object ClaraNotifications {
 	const val CHANNEL_MESSAGES = "clara_messages"
 	const val CHANNEL_REMINDERS = "clara_reminders"
+	const val CHANNEL_AUTOMATIONS = "clara_automations"
 	const val CHANNEL_PROBLEMS = "clara_problems"
 	const val EXTRA_DESTINATION = "clara.destination"
 	const val EXTRA_ENTITY_ID = "clara.entity_id"
@@ -66,6 +67,9 @@ object ClaraNotifications {
 				},
 				NotificationChannel(CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
 					description = "Todo and calendar reminders you requested"
+				},
+				NotificationChannel(CHANNEL_AUTOMATIONS, "Automations", NotificationManager.IMPORTANCE_DEFAULT).apply {
+					description = "Notices from automations you authorized"
 				},
 				NotificationChannel(CHANNEL_PROBLEMS, "Problems", NotificationManager.IMPORTANCE_HIGH).apply {
 					description = "Problems that require your attention"
@@ -114,6 +118,41 @@ object ClaraNotifications {
 
 	fun cancelProblem(context: Context, key: String) {
 		NotificationManagerCompat.from(context).cancel(problemTag(key), stableLocalNotificationId("problem:$key"))
+	}
+
+	@SuppressLint("MissingPermission") // canPost() verifies POST_NOTIFICATIONS immediately before dispatch.
+	fun postLocalAutomation(
+		context: Context,
+		runId: String,
+		title: String,
+		body: String,
+		destination: String = "AUTOMATIONS",
+	): Int {
+		createChannels(context)
+		check(canPost(context)) { "Clara notifications are disabled on this phone." }
+		val notificationId = stableLocalNotificationId("automation:$runId")
+		val publicVersion =
+			NotificationCompat
+				.Builder(context, CHANNEL_AUTOMATIONS)
+				.setSmallIcon(R.drawable.ic_stat_clara)
+				.setContentTitle("Clara automation")
+				.build()
+		val notification =
+			NotificationCompat
+				.Builder(context, CHANNEL_AUTOMATIONS)
+				.setSmallIcon(R.drawable.ic_stat_clara)
+				.setContentTitle(title)
+				.setContentText(plainNotificationText(body))
+				.setStyle(NotificationCompat.BigTextStyle().bigText(plainNotificationText(body)))
+				.setContentIntent(launchIntent(context, destination, runId, notificationId.toLong()))
+				.setAutoCancel(true)
+				.setOnlyAlertOnce(true)
+				.setCategory(NotificationCompat.CATEGORY_REMINDER)
+				.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+				.setPublicVersion(publicVersion)
+				.build()
+		NotificationManagerCompat.from(context).notify("clara:automation:$runId", notificationId, notification)
+		return notificationId
 	}
 
 	/** Reconcile durable Core rows after a verified sync. Safe to call repeatedly and after process death. */
@@ -180,7 +219,9 @@ object ClaraNotifications {
 		entityId: String?,
 		id: Long,
 	): PendingIntent {
-		val intent = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName)).apply {
+		val intent =
+			(context.packageManager.getLaunchIntentForPackage(context.packageName)
+				?: Intent(Intent.ACTION_MAIN).setPackage(context.packageName).addCategory(Intent.CATEGORY_LAUNCHER)).apply {
 			flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
 			putExtra(EXTRA_DESTINATION, destination)
 			putExtra(EXTRA_ENTITY_ID, entityId)

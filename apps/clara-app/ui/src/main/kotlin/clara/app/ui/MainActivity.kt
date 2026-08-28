@@ -56,6 +56,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import clara.app.system.chat.ChatModel
+import clara.app.system.automation.AutomationLocalScheduler
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.ServiceClaraDataSource
 import clara.app.system.device.PhoneDeviceCommands
@@ -117,7 +118,10 @@ class MainActivity : ComponentActivity() {
 		lifecycleScope.launch { PhoneDeviceCommands.fulfillForegroundLocationRequests(this@MainActivity) }
 		cancelPendingBackgroundStop()
 		if (DataSyncService.hasPairing(this)) {
-			clara.app.system.sync.MirrorDb(this).use { ReminderScheduler.reconcile(this, it, force = true) }
+			clara.app.system.sync.MirrorDb(this).use {
+				ReminderScheduler.reconcile(this, it, force = true)
+				AutomationLocalScheduler.reconcile(this, it, force = true)
+			}
 			DataSyncService.start(this)
 		}
 	}
