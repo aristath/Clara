@@ -1,6 +1,7 @@
 package clara.app.system.sync
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -14,7 +15,48 @@ class OfflineRpcProjectionTest {
 	fun `acknowledged projected writes require a canonical RPC refresh before retirement`() {
 		assertEquals("settings.get", rpcRefreshAfterWrite("settings.update"))
 		assertEquals("profile.get", rpcRefreshAfterWrite("profile.update"))
+		assertEquals("skills.list", rpcRefreshAfterWrite("skill.reset"))
 		assertEquals(null, rpcRefreshAfterWrite("todo.update"))
+	}
+
+	@Test
+	fun `queued skill lifecycle projects over the cached catalog`() {
+		val canonical =
+			Json.parseToJsonElement(
+				"""[{"id":"built-in","name":"Custom","description":"overlay","content":"custom body","source":"overlay","disabled":false,"hasCore":true,"hasOverlay":true,"coreSnapshot":{"name":"Built in","description":"core","content":"core body","disabled":false}},{"id":"custom","name":"Custom only","description":"","content":"body","source":"overlay","disabled":false,"hasCore":false,"hasOverlay":true}]""",
+			)
+		val projected =
+			projectOfflineRpc(
+				"skills.list",
+				canonical,
+				listOf(
+					change("skill.reset", """{"id":"built-in"}"""),
+					change("skill.delete", """{"id":"custom"}"""),
+					change("skill.create", """{"id":"new","name":"New","description":"queued","content":"instructions","disabled":false}"""),
+					change("skill.update", """{"id":"new","name":"Updated","description":"queued","content":"instructions","disabled":true}"""),
+				),
+			) as JsonArray
+		val rows = projected.map { it.jsonObject }.associateBy { it["id"]!!.jsonPrimitive.content }
+
+		assertEquals("Built in", rows["built-in"]!!["name"]!!.jsonPrimitive.content)
+		assertEquals("core body", rows["built-in"]!!["content"]!!.jsonPrimitive.content)
+		assertEquals("false", rows["built-in"]!!["hasOverlay"]!!.jsonPrimitive.content)
+		assertFalse("custom" in rows)
+		assertEquals("Updated", rows["new"]!!["name"]!!.jsonPrimitive.content)
+		assertEquals("true", rows["new"]!!["disabled"]!!.jsonPrimitive.content)
+	}
+
+	@Test
+	fun `queued skill create mirrors Core collision naming`() {
+		val canonical = Json.parseToJsonElement("""[{"id":"same"},{"id":"same-2"}]""")
+		val projected =
+			projectOfflineRpc(
+				"skills.list",
+				canonical,
+				listOf(change("skill.create", """{"id":"same","name":"Queued","content":"body"}""")),
+			) as JsonArray
+
+		assertTrue(projected.map { it.jsonObject["id"]!!.jsonPrimitive.content }.contains("same-3"))
 	}
 
 	@Test

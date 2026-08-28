@@ -4,7 +4,7 @@ import { chdir, cwd } from "node:process"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { listSkills, loadSkill } from "./skills"
+import { listSkillRecords, listSkills, loadSkill } from "./skills"
 import { resolveAgent } from "./agents"
 
 describe("skills", () => {
@@ -13,6 +13,17 @@ describe("skills", () => {
 		for (const skill of skills) {
 			expect(skill).not.toHaveProperty("version")
 		}
+	})
+
+	it("includes the built-in snapshot needed to project an offline overlay reset", async () => {
+		const skills = await listSkillRecords()
+		const builtIn = skills.find((skill) => skill.hasCore && !skill.hasOverlay)
+		expect(builtIn?.coreSnapshot).toEqual({
+			name: builtIn?.name,
+			description: builtIn?.description,
+			content: builtIn?.content,
+			disabled: builtIn?.disabled === true,
+		})
 	})
 
 	it("teaches chat how to consult MAGI with the correct agent id", async () => {
