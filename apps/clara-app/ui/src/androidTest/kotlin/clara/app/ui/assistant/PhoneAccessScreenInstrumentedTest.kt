@@ -1259,6 +1259,68 @@ class PhoneAccessScreenInstrumentedTest {
 	}
 
 	@Test
+	fun healthManagerSurfacesARejectedConfiguration() {
+		compose.setContent {
+			ClaraTheme {
+				PhoneHealthAccessDialog(
+					state = healthState(),
+					working = false,
+					actionError = "Health access could not be changed.",
+					onSave = {},
+					onPreview = {},
+					onRetry = {},
+					onOpenAndroid = {},
+					onDisable = {},
+					onDelete = {},
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Health access could not be changed.").assertIsDisplayed()
+	}
+
+	@Test
+	fun rejectedHealthDisableRemainsExplicitAndRetryable() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneHealthDisableConfirmation(
+					error = "Health Connect is unavailable on this device.",
+					onConfirm = { actions += "retry" },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Health Connect is unavailable on this device.").assertIsDisplayed()
+		compose.onNodeWithText("Turn off Health Connect?").assertIsDisplayed()
+		compose.onNodeWithText("Turn off").performClick()
+		compose.runOnIdle { assertEquals(listOf("retry"), actions) }
+	}
+
+	@Test
+	fun rejectedHealthDeletionKeepsItsExactScopeAndRetryPath() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneHealthDeleteConfirmation(
+					all = false,
+					error = "Health access could not be changed.",
+					onConfirm = { actions += "retry" },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Delete selected health data?").assertIsDisplayed()
+		compose.onNodeWithText("for the selected categories", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Health access could not be changed.").assertIsDisplayed()
+		compose.onNodeWithText("Delete").performClick()
+		compose.runOnIdle { assertEquals(listOf("retry"), actions) }
+	}
+
+	@Test
 	fun healthPreviewShowsRepresentativeValuesOriginAndPermissionProblems() {
 		compose.setContent {
 			ClaraTheme {
