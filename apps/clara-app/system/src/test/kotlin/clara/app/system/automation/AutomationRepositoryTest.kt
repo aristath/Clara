@@ -43,7 +43,7 @@ class AutomationRepositoryTest {
 		assertEquals("device", write.payload["scope"]?.jsonPrimitive?.content)
 		val request = write.payload["action"]?.jsonObject?.get("request")?.jsonObject ?: error("missing request")
 		assertEquals("volume_adjust", request["kind"]?.jsonPrimitive?.content)
-		assertEquals(35, request["level_percent"]?.jsonPrimitive?.content?.toInt())
+		assertEquals(35, request["levelPercent"]?.jsonPrimitive?.content?.toInt())
 
 		val first = repository.snapshot().rules.single()
 		assertEquals("Quiet hours", first.rule.name)

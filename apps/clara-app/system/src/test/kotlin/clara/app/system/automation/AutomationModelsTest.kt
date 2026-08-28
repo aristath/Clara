@@ -2,6 +2,7 @@ package clara.app.system.automation
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
@@ -67,7 +68,28 @@ class AutomationModelsTest {
 		assertEquals("phone_command", mutation["kind"]?.jsonPrimitive?.content)
 		val request = mutation["request"]?.jsonObject ?: error("expected request")
 		assertEquals("volume_adjust", request["kind"]?.jsonPrimitive?.content)
-		assertEquals(35, request["level_percent"]?.jsonPrimitive?.content?.toInt())
+		assertEquals(35, request["levelPercent"]?.jsonPrimitive?.content?.toInt())
+		assertNull(request["level_percent"])
+	}
+
+	@Test
+	fun `restores nested normalized command payloads recursively`() {
+		val parsed =
+			parseAutomationRule(
+				json(
+					rule(
+						action =
+							"""{"kind":"phone_command","commandKind":"accessibility_workflow","payload":{"user_request":"Open settings","allowed_packages":["com.android.settings"],"steps":[{"id":"one","package_name":"com.android.settings","global_action":"home"}]}}""",
+					),
+				),
+			) ?: error("expected rule")
+
+		val request = parsed.action.mutationValue()["request"]?.jsonObject ?: error("expected request")
+		assertEquals("Open settings", request["userRequest"]?.jsonPrimitive?.content)
+		assertTrue("allowedPackages" in request)
+		val step = request["steps"]?.jsonArray?.first()?.jsonObject ?: error("expected step")
+		assertEquals("com.android.settings", step["packageName"]?.jsonPrimitive?.content)
+		assertEquals("home", step["globalAction"]?.jsonPrimitive?.content)
 	}
 
 	@Test

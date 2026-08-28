@@ -1,6 +1,8 @@
 package clara.app.system.automation
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -85,11 +87,25 @@ data class AutomationAction(
 		return JsonObject(
 			mapOf(
 				"kind" to JsonPrimitive(AutomationActionKind.PHONE_COMMAND.wireValue),
-				"request" to JsonObject(mapOf("kind" to JsonPrimitive(commandKind)) + payload),
+				"request" to JsonObject(mapOf("kind" to JsonPrimitive(commandKind)) + payload.camelized()),
 			),
 		)
 	}
 }
+
+private fun JsonElement.camelized(): JsonElement =
+	when (this) {
+		is JsonArray -> JsonArray(map(JsonElement::camelized))
+		is JsonObject -> camelized()
+		else -> this
+	}
+
+private fun JsonObject.camelized(): JsonObject =
+	JsonObject(
+		entries.associate { (key, value) ->
+			key.replace(SNAKE_SEGMENT) { match -> match.groupValues[1].uppercase() } to value.camelized()
+		},
+	)
 
 data class AutomationRule(
 	val id: String,
@@ -274,3 +290,4 @@ private fun <T> JsonObject.enum(
 }
 
 private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+private val SNAKE_SEGMENT = Regex("_([a-z])")
