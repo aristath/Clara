@@ -253,8 +253,6 @@ const PHONE_TRIGGER_KINDS = new Set<AutomationTriggerKind>([
 	"health",
 ])
 const AUTO_EXECUTABLE_PHONE_COMMANDS = new Set<PhoneDeviceCommandKind>([
-	"alarm_set",
-	"timer_start",
 	"flashlight_set",
 	"volume_adjust",
 	"media_control",

@@ -128,6 +128,12 @@ class AutomationRepositoryTest {
 				action = phoneAction("clipboard_read"),
 			)
 		assertTrue(repository.create(unsafe).isFailure)
+		assertTrue(
+			repository.create(devicePhoneDraft().copy(authority = AutomationAuthority.EXECUTION, action = phoneAction("alarm_set"))).isFailure,
+		)
+		assertTrue(
+			repository.create(devicePhoneDraft().copy(authority = AutomationAuthority.EXECUTION, action = phoneAction("timer_start"))).isFailure,
+		)
 		assertTrue(source.queued.isEmpty())
 	}
 

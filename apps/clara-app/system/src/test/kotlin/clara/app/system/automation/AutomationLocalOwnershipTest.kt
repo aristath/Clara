@@ -23,6 +23,8 @@ class AutomationLocalOwnershipTest {
 					rule(id = id(5), trigger = trigger("todo", """{"event":"completed"}""")),
 					rule(id = id(6), trigger = trigger("calendar", """{"event":"updated"}""")),
 					rule(id = id(7), action = phoneAction("clipboard_read")),
+					rule(id = id(8), action = phoneAction("alarm_set")),
+					rule(id = id(9), action = phoneAction("timer_start")),
 				),
 				emptyList(),
 			)
