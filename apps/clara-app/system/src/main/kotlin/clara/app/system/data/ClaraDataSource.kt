@@ -24,7 +24,14 @@ data class FailedChange(
 	val operation: String,
 	val attempts: Int,
 	val error: String,
+	val fields: List<String> = emptyList(),
 )
+
+enum class ConflictAmendResult {
+	NOT_FOUND,
+	AMENDED,
+	FAILED,
+}
 
 enum class QueuedChangeStatus {
 	PENDING,
@@ -89,6 +96,16 @@ interface ClaraDataSource : AutoCloseable {
 	fun retryFailedChange(idemKey: String): Boolean = false
 
 	fun discardFailedChange(idemKey: String): Boolean = false
+
+	/** Explicitly rebase a same-field conflict after the user chooses to keep the phone version. */
+	fun keepFailedConflict(idemKey: String): Boolean = false
+
+	/** Replace a conflicted entity edit and its form drafts in one durable transaction. */
+	fun amendFailedConflictWithDraftUpdates(
+		op: String,
+		payload: JsonObject,
+		draftUpdates: Map<String, String?>,
+	): ConflictAmendResult = ConflictAmendResult.NOT_FOUND
 
 	fun enqueue(
 		op: String,
@@ -200,7 +217,14 @@ class ServiceClaraDataSource(
 
 	override fun failedChanges(): List<FailedChange> =
 		(DataSyncService.INSTANCE?.db ?: mirror).failedOutbox().map { item ->
-			FailedChange(item.idemKey, item.op, item.attempts, item.lastError ?: "Clara rejected this change")
+			val payload = MirrorJson.parseObject(item.payload)
+			FailedChange(
+				item.idemKey,
+				item.op,
+				item.attempts,
+				item.lastError ?: "Clara rejected this change",
+				(payload?.get("ifMatch") as? JsonObject)?.keys?.sorted().orEmpty(),
+			)
 		}
 
 	override fun queuedChanges(operations: Set<String>): List<QueuedChange> =
@@ -225,6 +249,30 @@ class ServiceClaraDataSource(
 
 	override fun discardFailedChange(idemKey: String): Boolean =
 		(DataSyncService.INSTANCE?.db ?: mirror).discardOutbox(idemKey)
+
+	override fun keepFailedConflict(idemKey: String): Boolean {
+		val service = DataSyncService.INSTANCE
+		val changed = (service?.db ?: mirror).rebaseFailedEntityConflict(idemKey, java.util.UUID.randomUUID().toString())
+		if (changed) runCatching { service?.nudgeWrites() ?: DataSyncService.start(appContext) }
+		return changed
+	}
+
+	override fun amendFailedConflictWithDraftUpdates(
+		op: String,
+		payload: JsonObject,
+		draftUpdates: Map<String, String?>,
+	): ConflictAmendResult {
+		val service = DataSyncService.INSTANCE
+		val result =
+			(service?.db ?: mirror).amendFailedEntityConflictWithDraftUpdates(
+				op,
+				payload,
+				java.util.UUID.randomUUID().toString(),
+				draftUpdates,
+			)
+		if (result == ConflictAmendResult.AMENDED) runCatching { service?.nudgeWrites() ?: DataSyncService.start(appContext) }
+		return result
+	}
 
 	override fun enqueue(
 		op: String,

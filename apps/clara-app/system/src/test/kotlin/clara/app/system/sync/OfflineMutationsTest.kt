@@ -152,6 +152,114 @@ class OfflineMutationsTest {
 	}
 
 	@Test
+	fun `todo updates capture only changed field bases from the projected row`() {
+		val canonical =
+			buildJsonObject {
+				put("id", 7)
+				put("title", "Original")
+				put("description", "Unrelated")
+				put("done", 0)
+			}
+		val prepared =
+			prepareOfflineMutation(
+				"todo.update",
+				buildJsonObject { put("id", 7); put("title", "Changed on phone") },
+				listOf(canonical),
+				emptyList(),
+			) { "unused" }
+
+		assertEquals(
+			buildJsonObject { put("title", "Original") },
+			prepared["ifMatch"],
+		)
+	}
+
+	@Test
+	fun `causal todo updates use the preceding local projection as their base`() {
+		val canonical = listOf(buildJsonObject { put("id", 7); put("title", "A") })
+		val first =
+			prepareOfflineMutation(
+				"todo.update",
+				buildJsonObject { put("id", 7); put("title", "B") },
+				canonical,
+				emptyList(),
+			) { "unused" }
+		val projected = projectOfflineRows("todos", canonical, listOf(OfflineQueuedMutation("todo.update", first)))
+		val second =
+			prepareOfflineMutation(
+				"todo.update",
+				buildJsonObject { put("id", 7); put("title", "C") },
+				projected,
+				listOf(OfflineQueuedMutation("todo.update", first)),
+			) { "unused" }
+
+		assertEquals("A", (first["ifMatch"] as JsonObject)["title"]!!.jsonPrimitive.content)
+		assertEquals("B", (second["ifMatch"] as JsonObject)["title"]!!.jsonPrimitive.content)
+	}
+
+	@Test
+	fun `delete captures a normalized full entity base and wire resolution handles local dependencies`() {
+		val canonical =
+			buildJsonObject {
+				put("id", 7)
+				put("title", "Delete me")
+				put("description", "")
+				put("done", 0)
+				put("priority", "normal")
+				put("tags", "[\"work\"]")
+				put("dependencies", "[-8]")
+				put("due_at", JsonNull)
+				put("metadata", "{}")
+				put("sort_order", "1024")
+				put("archived_at", JsonNull)
+				put("recurrence", JsonNull)
+			}
+		val prepared =
+			prepareOfflineMutation(
+				"todo.delete",
+				buildJsonObject { put("id", 7) },
+				listOf(canonical),
+				emptyList(),
+			) { "unused" }
+		val base = prepared["ifMatch"] as JsonObject
+
+		assertEquals(JsonArray(listOf(JsonPrimitive("work"))), base["tags"])
+		assertEquals(JsonArray(listOf(JsonPrimitive(-8))), base["dependencyIds"])
+		assertEquals("false", base["done"]!!.jsonPrimitive.content)
+		assertEquals("false", base["archived"]!!.jsonPrimitive.content)
+		val ready =
+			assertIs<OfflineWirePayload.Ready>(
+				resolveOfflineWirePayload("todo.delete", prepared) { entity, id ->
+					if (entity == "todos" && id == -8) 80 else null
+				},
+			)
+		assertEquals(80, (((ready.payload["ifMatch"] as JsonObject)["dependencyIds"] as JsonArray).single()).jsonPrimitive.int)
+	}
+
+	@Test
+	fun `event preconditions normalize canonical sync strings`() {
+		val canonical =
+			buildJsonObject {
+				put("id", 4)
+				put("title", "Planning")
+				put("all_day", 1)
+				put("at", "{\"day\":29,\"month\":8,\"year\":2026}")
+				put("metadata", "{}")
+			}
+		val prepared =
+			prepareOfflineMutation(
+				"event.update",
+				buildJsonObject { put("id", 4); put("allDay", false); put("at", buildJsonObject { put("year", 2026) }) },
+				listOf(canonical),
+				emptyList(),
+			) { "unused" }
+		val base = prepared["ifMatch"] as JsonObject
+
+		assertEquals("true", base["allDay"]!!.jsonPrimitive.content)
+		assertEquals(29, (base["at"] as JsonObject)["day"]!!.jsonPrimitive.int)
+	}
+
+	@Test
 	fun `delete hides an item until Core accepts or the user discards the change`() {
 		val canonical = listOf(buildJsonObject { put("id", 4); put("title", "Remove me") })
 		val delete = OfflineQueuedMutation("todo.delete", buildJsonObject { put("id", 4) })

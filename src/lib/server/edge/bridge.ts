@@ -13,6 +13,7 @@
 
 import type { PipeWriteOp } from "@clara/pipe"
 import { errorMessage } from "@clara/shared"
+import { isDeepStrictEqual } from "node:util"
 import { DELETE as stopChat } from "../../../server/routes/api/chat/route"
 import { POST as indexEmbeddings } from "../../../server/routes/api/chat-embeddings/index/route"
 import { PUT as saveIdentity } from "../../../server/routes/api/identity/route"
@@ -959,6 +960,8 @@ function todoCreate(payload: Record<string, unknown>, devicePubkey?: string): Wr
 function todoUpdate(payload: Record<string, unknown>, devicePubkey?: string): WriteResult {
 	const id = num(payload.id)
 	if (id === null) return { ok: false, error: "id_required" }
+	const current = getTodoHandle().getItem(id)
+	if (!current) return { ok: false, error: "todo_not_found" }
 	const patch: Record<string, unknown> = {}
 	if (payload.title !== undefined) patch.title = payload.title
 	if (payload.description !== undefined) patch.description = payload.description
@@ -972,6 +975,8 @@ function todoUpdate(payload: Record<string, unknown>, devicePubkey?: string): Wr
 	if (payload.archived !== undefined) patch.archived = payload.archived === true
 	if (payload.recurrence !== undefined) patch.recurrence = payload.recurrence
 	if (Object.keys(patch).length === 0) return { ok: false, error: "no_fields_to_update" }
+	const conflict = entityPreconditionError(payload.ifMatch, patch, todoConflictValue(current), "todo")
+	if (conflict) return { ok: false, error: conflict }
 	// SAFETY: patch fields are validated against TodoItemPatch at the store boundary.
 	const item = getTodoHandle().updateItem(id, patch, devicePubkey ? { devicePubkey } : undefined)
 	if (!item) return { ok: false, error: "todo_not_found" }
@@ -986,6 +991,15 @@ function todoUpdate(payload: Record<string, unknown>, devicePubkey?: string): Wr
 function todoDelete(payload: Record<string, unknown>, devicePubkey?: string): WriteResult {
 	const id = num(payload.id)
 	if (id === null) return { ok: false, error: "id_required" }
+	const current = getTodoHandle().getItem(id)
+	if (!current) return { ok: false, error: "todo_not_found" }
+	const conflict = entityPreconditionError(
+		payload.ifMatch,
+		todoConflictValue(current),
+		todoConflictValue(current),
+		"todo",
+	)
+	if (conflict) return { ok: false, error: conflict }
 	if (!getTodoHandle().deleteItem(id, devicePubkey ? { devicePubkey } : undefined)) {
 		return { ok: false, error: "todo_not_found" }
 	}
@@ -1018,6 +1032,8 @@ function eventCreate(payload: Record<string, unknown>, devicePubkey?: string): W
 function eventUpdate(payload: Record<string, unknown>, devicePubkey?: string): WriteResult {
 	const id = num(payload.id)
 	if (id === null) return { ok: false, error: "id_required" }
+	const current = getEventHandle().getItem(id)
+	if (!current) return { ok: false, error: "event_not_found" }
 	const patch: Record<string, unknown> = {}
 	if (payload.title !== undefined) patch.title = payload.title
 	if (payload.description !== undefined) patch.description = payload.description
@@ -1027,6 +1043,8 @@ function eventUpdate(payload: Record<string, unknown>, devicePubkey?: string): W
 	if (payload.duration !== undefined) patch.duration = payload.duration
 	if (payload.recurrence !== undefined) patch.recurrence = payload.recurrence
 	if (Object.keys(patch).length === 0) return { ok: false, error: "no_fields_to_update" }
+	const conflict = entityPreconditionError(payload.ifMatch, patch, eventConflictValue(current), "event")
+	if (conflict) return { ok: false, error: conflict }
 	// SAFETY: patch fields are validated against EventItemPatch at the store boundary.
 	const item = getEventHandle().updateItem(
 		id,
@@ -1040,10 +1058,68 @@ function eventUpdate(payload: Record<string, unknown>, devicePubkey?: string): W
 function eventDelete(payload: Record<string, unknown>, devicePubkey?: string): WriteResult {
 	const id = num(payload.id)
 	if (id === null) return { ok: false, error: "id_required" }
+	const current = getEventHandle().getItem(id)
+	if (!current) return { ok: false, error: "event_not_found" }
+	const conflict = entityPreconditionError(
+		payload.ifMatch,
+		eventConflictValue(current),
+		eventConflictValue(current),
+		"event",
+	)
+	if (conflict) return { ok: false, error: conflict }
 	if (!getEventHandle().deleteItem(id, devicePubkey ? { calendarId: "clara", devicePubkey } : undefined)) {
 		return { ok: false, error: "event_not_found" }
 	}
 	return { ok: true, ref: { id } }
+}
+
+function entityPreconditionError(
+	value: unknown,
+	fields: Record<string, unknown>,
+	current: Record<string, unknown>,
+	entity: "todo" | "event",
+): string | null {
+	// Older paired apps did not send a precondition. Retain protocol
+	// compatibility while current Android releases always provide one.
+	if (value === undefined) return null
+	if (!isObject(value)) return `${entity}_precondition_invalid`
+	const required = Object.keys(fields).sort()
+	const supplied = Object.keys(value).sort()
+	if (!isDeepStrictEqual(supplied, required)) return `${entity}_precondition_invalid`
+	for (const field of required) {
+		if (!isDeepStrictEqual(value[field], current[field])) return `${entity}_conflict`
+	}
+	return null
+}
+
+function todoConflictValue(item: ReturnType<ReturnType<typeof getTodoHandle>["getItem"]>): Record<string, unknown> {
+	if (!item) return {}
+	return {
+		title: item.title,
+		description: item.description,
+		done: item.done,
+		priority: item.priority,
+		tags: item.tags,
+		dependencyIds: item.dependencyIds,
+		dueAt: item.dueAt,
+		metadata: item.metadata,
+		sortOrder: item.sortOrder,
+		archived: item.archivedAt !== null,
+		recurrence: item.recurrence,
+	}
+}
+
+function eventConflictValue(item: ReturnType<ReturnType<typeof getEventHandle>["getItem"]>): Record<string, unknown> {
+	if (!item) return {}
+	return {
+		title: item.title,
+		description: item.description,
+		allDay: item.allDay,
+		metadata: item.metadata,
+		at: item.at,
+		duration: item.duration,
+		recurrence: item.recurrence,
+	}
 }
 
 // ---------------------------------------------------------------------------

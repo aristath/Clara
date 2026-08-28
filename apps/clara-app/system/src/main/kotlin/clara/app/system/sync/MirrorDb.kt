@@ -24,6 +24,7 @@ import clara.app.system.automation.parseAutomationRules
 import clara.app.system.automation.parseAutomationRuns
 import clara.app.system.automation.planAutomationLocalSchedule
 import clara.app.system.automation.toLocalAutomationEvent
+import clara.app.system.data.ConflictAmendResult
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.security.SensitivePayloadCodec
 import kotlinx.serialization.json.Json
@@ -4222,6 +4223,140 @@ class MirrorDb(
 			"idem_key = ? AND status = 'failed'",
 			arrayOf(idemKey),
 		) == 1
+
+	/**
+	 * The user explicitly chose the phone's version after a same-field edit
+	 * conflict. Refresh its compare base from the canonical mirror and issue a
+	 * fresh idempotency key; replaying the rejected key would only replay Core's
+	 * stored rejection.
+	 */
+	fun rebaseFailedEntityConflict(
+		idemKey: String,
+		newIdemKey: String,
+	): Boolean {
+		val item = outboxItem(idemKey) ?: return false
+		if (item.status != "failed" || !item.isEntityConflict()) return false
+		val desired = runCatching(item::payloadObject).getOrNull() ?: return false
+		val rebased = canonicalEntityPrecondition(item.op, desired) ?: return false
+		return replaceFailedEntityConflict(item, rebased, newIdemKey)
+	}
+
+	/**
+	 * Saving the normal todo/event editor amends an existing conflict instead of
+	 * stacking another write behind a permanently rejected one. The replacement
+	 * write and editor-draft retirement are one SQLite commit.
+	 */
+	fun amendFailedEntityConflictWithDraftUpdates(
+		op: String,
+		payload: JsonObject,
+		newIdemKey: String,
+		draftUpdates: Map<String, String?>,
+	): ConflictAmendResult {
+		val entity = conflictEntity(op) ?: return ConflictAmendResult.NOT_FOUND
+		if (!op.endsWith(".update")) return ConflictAmendResult.NOT_FOUND
+		val targetId = payload["id"]?.jsonPrimitive?.intOrNull ?: return ConflictAmendResult.NOT_FOUND
+		val failed =
+			failedOutbox().firstOrNull { item ->
+				if (item.op != op || !item.isEntityConflict()) return@firstOrNull false
+				val old = runCatching(item::payloadObject).getOrNull() ?: return@firstOrNull false
+				val oldId = old["id"]?.jsonPrimitive?.intOrNull ?: return@firstOrNull false
+				resolvedEntityId(entity, oldId) == resolvedEntityId(entity, targetId)
+			} ?: return ConflictAmendResult.NOT_FOUND
+		val amended = canonicalEntityPrecondition(op, payload) ?: return ConflictAmendResult.FAILED
+		return if (replaceFailedEntityConflict(failed, amended, newIdemKey, draftUpdates)) {
+			ConflictAmendResult.AMENDED
+		} else {
+			ConflictAmendResult.FAILED
+		}
+	}
+
+	private fun canonicalEntityPrecondition(
+		op: String,
+		payload: JsonObject,
+	): JsonObject? {
+		val entity = conflictEntity(op) ?: return null
+		val rawId = payload["id"]?.jsonPrimitive?.intOrNull ?: return null
+		val canonicalId = resolvedEntityId(entity, rawId)
+		val clean = JsonObject(payload.filterKeys { it != "ifMatch" } + ("id" to JsonPrimitive(canonicalId)))
+		val canonicalRows =
+			rows(entity).values.mapNotNull { encoded ->
+				runCatching { Json.parseToJsonElement(encoded).jsonObject }.getOrNull()
+			}
+		val prepared = prepareOfflineMutation(op, clean, canonicalRows, emptyList()) { "unused" }
+		val base = prepared["ifMatch"] as? JsonObject ?: return null
+		return JsonObject(payload.filterKeys { it != "ifMatch" } + mapOf("id" to JsonPrimitive(rawId), "ifMatch" to base))
+	}
+
+	private fun replaceFailedEntityConflict(
+		item: OutboxItem,
+		payload: JsonObject,
+		newIdemKey: String,
+		draftUpdates: Map<String, String?> = emptyMap(),
+	): Boolean =
+		runCatching {
+			val database = writableDatabase
+			database.beginTransaction()
+			try {
+				val values =
+					ContentValues().apply {
+						put("payload", encodeOutboxPayload(item.op, newIdemKey, payload.toString()))
+						put("idem_key", newIdemKey)
+						put("attempts", 0)
+						putNull("last_error")
+						put("status", "pending")
+						put("retryable", 1)
+						put("next_attempt_at", 0)
+					}
+				val replaced =
+					database.update(
+						"outbox",
+						values,
+						"id = ? AND idem_key = ? AND status = 'failed'",
+						arrayOf(item.id.toString(), item.idemKey),
+					) == 1 &&
+						retargetOutboxDependencies(database, item.idemKey, newIdemKey) &&
+						replaceDraftRows(database, draftUpdates)
+				if (replaced) database.setTransactionSuccessful()
+				replaced
+			} finally {
+				database.endTransaction()
+			}
+		}.getOrDefault(false)
+
+	private fun retargetOutboxDependencies(
+		database: SQLiteDatabase,
+		oldIdemKey: String,
+		newIdemKey: String,
+	): Boolean {
+		val dependents = mutableListOf<OutboxItem>()
+		database.query("outbox", null, null, null, null, null, "id ASC").use { cursor ->
+			while (cursor.moveToNext()) dependents += readOutboxItem(cursor)
+		}
+		for (dependent in dependents) {
+			val current = runCatching(dependent::payloadObject).getOrNull() ?: return false
+			if (current[LOCAL_OUTBOX_DEPENDENCY]?.jsonPrimitive?.content != oldIdemKey) continue
+			val changed = JsonObject(current + (LOCAL_OUTBOX_DEPENDENCY to JsonPrimitive(newIdemKey)))
+			val values = ContentValues().apply { put("payload", encodeOutboxPayload(dependent.op, dependent.idemKey, changed.toString())) }
+			if (database.update("outbox", values, "id = ?", arrayOf(dependent.id.toString())) != 1) return false
+		}
+		return true
+	}
+
+	private fun OutboxItem.isEntityConflict(): Boolean =
+		(op == "todo.update" || op == "todo.delete") && lastError == "todo_conflict" ||
+			(op == "event.update" || op == "event.delete") && lastError == "event_conflict"
+
+	private fun conflictEntity(op: String): String? =
+		when (op) {
+			"todo.update", "todo.delete" -> "todos"
+			"event.update", "event.delete" -> "events"
+			else -> null
+		}
+
+	private fun resolvedEntityId(
+		entity: String,
+		id: Int,
+	): Int = if (id < 0) remoteIdForLocal(entity, id) ?: id else id
 
 	fun discardOutbox(idemKey: String): Boolean {
 		val database = writableDatabase

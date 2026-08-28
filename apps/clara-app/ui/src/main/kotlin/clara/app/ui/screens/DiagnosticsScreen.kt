@@ -134,6 +134,7 @@ fun DiagnosticsScreen(
 	var activity by remember { mutableStateOf<List<ActivityRow>>(emptyList()) }
 	var failedChanges by remember { mutableStateOf<List<FailedChange>>(emptyList()) }
 	var discard by remember { mutableStateOf<FailedChange?>(null) }
+	var conflictReview by remember { mutableStateOf<FailedChange?>(null) }
 	var error by remember { mutableStateOf<String?>(null) }
 	var notice by remember { mutableStateOf<String?>(null) }
 	val shareReport =
@@ -199,6 +200,7 @@ fun DiagnosticsScreen(
 						}
 					},
 					onDiscard = { discard = change },
+					onReviewConflict = { conflictReview = change },
 				)
 			}
 		}
@@ -313,6 +315,53 @@ fun DiagnosticsScreen(
 			dismissButton = { TextButton(onClick = { discard = null }) { Text("Keep change") } },
 		)
 	}
+
+	conflictReview?.let { change ->
+		val label = failedOperationLabel(change.operation)
+		AlertDialog(
+			onDismissRequest = { conflictReview = null },
+			title = { Text("Resolve $label conflict") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("This item changed in Clara after the phone's copy was read. Your phone version is still preserved locally.")
+					if (change.fields.isNotEmpty()) {
+						Text("Both versions changed: ${change.fields.joinToString { conflictFieldLabel(it) }}")
+					}
+					if (change.operation.endsWith(".update")) {
+						Text("To amend the phone version, close this dialog, edit the item normally, and save it again.")
+					}
+					Text("Keep phone version applies it over Clara's current values. Use Clara version deliberately discards the unapplied phone change.")
+				}
+			},
+			confirmButton = {
+				Button(
+					onClick = {
+						val result = repository.keepFailedConflict(change.idemKey)
+						if (result.isSuccess) {
+							failedChanges = repository.failedChanges()
+							notice = "$label queued with the phone version"
+							conflictReview = null
+						} else {
+							notice = "Sync Clara's latest data, then review this conflict again"
+						}
+					},
+				) { Text("Keep phone") }
+			},
+			dismissButton = {
+				Row {
+					TextButton(
+						onClick = {
+							val result = repository.discardFailedChange(change.idemKey)
+							failedChanges = repository.failedChanges()
+							notice = if (result.isSuccess) "$label resolved with Clara's version" else "That conflict was already resolved"
+							conflictReview = null
+						},
+					) { Text("Use Clara", color = MaterialTheme.colorScheme.error) }
+					TextButton(onClick = { conflictReview = null }) { Text("Not now") }
+				}
+			},
+		)
+	}
 }
 
 internal fun buildDiagnosticReport(
@@ -347,6 +396,7 @@ private fun FailedChangeCard(
 	change: FailedChange,
 	onRetry: () -> Unit,
 	onDiscard: () -> Unit,
+	onReviewConflict: () -> Unit,
 ) {
 	val label = failedOperationLabel(change.operation)
 	QuietCard {
@@ -365,7 +415,10 @@ private fun FailedChangeCard(
 			}
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 				OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f)) { Text("Discard") }
-				Button(onClick = onRetry, modifier = Modifier.weight(1f)) { Text("Retry") }
+				Button(
+					onClick = if (change.isEntityConflict()) onReviewConflict else onRetry,
+					modifier = Modifier.weight(1f),
+				) { Text(if (change.isEntityConflict()) "Review conflict" else "Retry") }
 			}
 		}
 	}
@@ -409,7 +462,23 @@ internal fun failedOperationLabel(operation: String): String =
 	}
 
 internal fun failedChangeReason(error: String): String =
-	error.trim().replace(Regex("\\s+"), " ").take(240).ifBlank { "Clara rejected this change" }
+	when (error) {
+		"todo_conflict", "event_conflict" -> "This item also changed in Clara. Review the conflict before choosing which version to keep."
+		else -> error.trim().replace(Regex("\\s+"), " ").take(240).ifBlank { "Clara rejected this change" }
+	}
+
+internal fun FailedChange.isEntityConflict(): Boolean =
+	(operation.startsWith("todo.") && error == "todo_conflict") ||
+		(operation.startsWith("event.") && error == "event_conflict")
+
+internal fun conflictFieldLabel(field: String): String =
+	when (field) {
+		"allDay" -> "all-day setting"
+		"dependencyIds" -> "dependencies"
+		"dueAt" -> "due date"
+		"sortOrder" -> "order"
+		else -> field.replaceFirstChar { it.uppercase() }.lowercase()
+	}
 
 internal fun failedChangeDiscardMessage(operation: String): String =
 	if (operation == "session.replace") {

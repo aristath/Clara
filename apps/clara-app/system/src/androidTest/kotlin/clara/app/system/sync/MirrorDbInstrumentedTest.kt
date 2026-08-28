@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import clara.app.system.security.SensitivePayloadCodec
+import clara.app.system.data.ConflictAmendResult
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1081,6 +1082,76 @@ class MirrorDbInstrumentedTest {
 			db.outboxAcked(retry.idemKey)
 			assertTrue(db.pendingOutbox(now = Long.MAX_VALUE).isEmpty())
 			assertFalse(db.retryOutbox("missing-key-1234"))
+		}
+	}
+
+	@Test
+	fun explicitConflictResolutionRebasesAgainstCanonicalStateWithAFreshIdempotencyKey() {
+		MirrorDb(context).use { db ->
+			db.replaceRows(
+				"todos",
+				mapOf(
+					"todos:7" to
+						"""{"id":7,"title":"Changed on Core","description":"","done":0,"priority":"normal","tags":"[]","dependencies":"[]","due_at":null,"metadata":"{}","sort_order":"1024","archived_at":null,"recurrence":null}""",
+				),
+			)
+			val local =
+				buildJsonObject {
+					put("id", 7)
+					put("title", "Changed on phone")
+					put("ifMatch", buildJsonObject { put("title", "Original") })
+				}
+			assertTrue(db.enqueueOutbox("todo.update", local, "todo-conflict-old-key"))
+			db.outboxError("todo-conflict-old-key", "todo_conflict", retryable = false)
+
+			assertTrue(db.rebaseFailedEntityConflict("todo-conflict-old-key", "todo-conflict-new-key"))
+
+			assertEquals(null, db.outboxItem("todo-conflict-old-key"))
+			val recovered = db.outboxItem("todo-conflict-new-key")!!
+			assertEquals("pending", recovered.status)
+			assertEquals("Changed on phone", recovered.payloadObject()["title"]!!.jsonPrimitive.content)
+			assertEquals(
+				"Changed on Core",
+				(recovered.payloadObject()["ifMatch"] as JsonObject)["title"]!!.jsonPrimitive.content,
+			)
+			assertEquals("Changed on phone", db.projectedRows("todos").single()["title"]!!.jsonPrimitive.content)
+		}
+	}
+
+	@Test
+	fun normalEditorSaveAmendsAConflictAndClearsItsDraftAtomically() {
+		MirrorDb(context).use { db ->
+			db.replaceRows(
+				"events",
+				mapOf(
+					"events:4" to
+						"""{"id":4,"title":"Changed on Core","description":"","all_day":0,"metadata":"{}","at":"{\"day\":29,\"month\":8,\"year\":2026}","duration":"PT0S","recurrence":null}""",
+				),
+			)
+			val rejected =
+				buildJsonObject {
+					put("id", 4)
+					put("title", "First phone version")
+					put("ifMatch", buildJsonObject { put("title", "Original") })
+				}
+			assertTrue(db.enqueueOutbox("event.update", rejected, "event-conflict-old-key"))
+			db.outboxError("event-conflict-old-key", "event_conflict", retryable = false)
+			db.saveDraft("event:4", "unfinished")
+
+			val result =
+				db.amendFailedEntityConflictWithDraftUpdates(
+					"event.update",
+					buildJsonObject { put("id", 4); put("title", "Amended phone version") },
+					"event-conflict-amended-key",
+					mapOf("event:4" to null),
+				)
+
+			assertEquals(ConflictAmendResult.AMENDED, result)
+			assertEquals(null, db.loadDraft("event:4"))
+			assertTrue(db.failedOutbox().isEmpty())
+			val amended = db.outboxItem("event-conflict-amended-key")!!.payloadObject()
+			assertEquals("Amended phone version", amended["title"]!!.jsonPrimitive.content)
+			assertEquals("Changed on Core", (amended["ifMatch"] as JsonObject)["title"]!!.jsonPrimitive.content)
 		}
 	}
 

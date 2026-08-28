@@ -1,6 +1,7 @@
 package clara.app.ui.screens
 
 import clara.app.system.service.ConnectionSnapshot
+import clara.app.system.data.FailedChange
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -112,5 +113,11 @@ class DiagnosticsScreenTest {
 		assertEquals("Custom action", failedOperationLabel("custom.action"))
 		assertEquals("title required", failedChangeReason("  title\nrequired  "))
 		assertEquals("Clara rejected this change", failedChangeReason("  "))
+		assertEquals(
+			"This item also changed in Clara. Review the conflict before choosing which version to keep.",
+			failedChangeReason("todo_conflict"),
+		)
+		assertTrue(FailedChange("key", "todo.update", 1, "todo_conflict").isEntityConflict())
+		assertEquals("due date", conflictFieldLabel("dueAt"))
 	}
 }
