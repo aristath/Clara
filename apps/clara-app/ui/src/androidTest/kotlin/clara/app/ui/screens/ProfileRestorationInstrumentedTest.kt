@@ -85,18 +85,58 @@ class ProfileRestorationInstrumentedTest {
 		onNodeWithTag("profile-pin-confirmation").performTextInput("1234")
 		onNodeWithTag("profile-soul").performTextReplacement("Clara restored")
 		runOnIdle {
-			val stored = source.loadDraft("profile:text").orEmpty()
+			val stored = source.loadSensitiveDraft("profile:text").orEmpty()
 			assertEquals(true, stored.contains("User-1 restored") && stored.contains("Clara restored"))
 			assertEquals(true, source.loadSensitiveDraft("profile:pin").orEmpty().contains("1234"))
 		}
-		assertFalse(source.loadDraft("profile:text").orEmpty().contains("1234"))
+		assertFalse(source.loadSensitiveDraft("profile:text").orEmpty().contains("1234"))
 		restoration.emulateSaveAndRestore()
 
 		onNodeWithTag("profile-label").assertTextContains("User-1 restored")
 		onNodeWithTag("profile-soul").assertTextContains("Clara restored")
 		onNodeWithText("Save account").performClick()
-		assertFalse(source.loadDraft("profile:text").orEmpty().contains("1234"))
+		assertFalse(source.loadSensitiveDraft("profile:text").orEmpty().contains("1234"))
 		assertEquals("1234", source.enqueued.single().second["pin"]?.toString()?.trim('"'))
-		runOnIdle { assertEquals(null, source.loadSensitiveDraft("profile:pin")) }
+		runOnIdle {
+			assertEquals(null, source.loadSensitiveDraft("profile:pin"))
+			val remaining = source.loadSensitiveDraft("profile:text").orEmpty()
+			assertFalse(remaining.contains("User-1 restored"))
+			assertEquals(true, remaining.contains("Clara restored"))
+		}
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun profileRejectsUnpersistedEditsAndRetainsIdentityDraftWhenQueueFails() = runComposeUiTest {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"profile.get" to buildJsonObject { put("id", "user-1"); put("label", "User-1"); put("pinConfigured", true) },
+					"identity.get" to buildJsonObject { put("soul", "Clara"); put("user", "User-1") },
+					"identity.versions" to buildJsonObject { put("versions", buildJsonArray {}) },
+				),
+			)
+		val repository = ClaraRepository(source)
+		setContent { ClaraTheme { ProfileScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Save account").fetchSemanticsNodes().isNotEmpty() }
+		runOnIdle { source.sensitiveDraftSaveSuccess = false }
+		onNodeWithTag("profile-label").performTextReplacement("Must not appear")
+		onNodeWithText("Couldn’t save this profile draft securely", substring = true).assertIsDisplayed()
+		onNodeWithTag("profile-label").assertTextContains("User-1")
+		runOnIdle { assertEquals(null, source.loadSensitiveDraft("profile:text")) }
+
+		runOnIdle { source.sensitiveDraftSaveSuccess = true }
+		onNodeWithTag("profile-soul").performTextReplacement("Durable identity")
+		runOnIdle {
+			assertEquals(true, source.loadSensitiveDraft("profile:text").orEmpty().contains("Durable identity"))
+			source.enqueueSuccess = false
+		}
+		onNodeWithText("Save identity").performScrollTo().performClick()
+		onNodeWithText("Could not queue the identity update").performScrollTo().assertIsDisplayed()
+		runOnIdle {
+			assertEquals(true, source.loadSensitiveDraft("profile:text").orEmpty().contains("Durable identity"))
+			assertEquals(true, source.enqueued.isEmpty())
+		}
 	}
 }
