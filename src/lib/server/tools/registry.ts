@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import { automationTools } from "./automations"
 import { eventTools } from "./events"
 import { chatTools } from "./chat"
 import { contentTools } from "./content"
@@ -28,6 +29,7 @@ const tools: BuiltinTool[] = [
 	...scratchpadTools,
 	...shellTools,
 	...contentTools,
+	...automationTools,
 	...eventTools,
 	...todoTools,
 	...statusTools,
@@ -55,6 +57,11 @@ const toolCategories: Record<string, string> = {
 	scratchpad_json_write: "Scratchpad",
 	run_shell: "Shell",
 	read_url: "Web",
+	automation_add: "Automations",
+	automation_change: "Automations",
+	automation_archive: "Automations",
+	automation_query: "Automations",
+	automation_history: "Automations",
 	event_item_add: "Events",
 	event_item_change: "Events",
 	event_item_remove: "Events",
