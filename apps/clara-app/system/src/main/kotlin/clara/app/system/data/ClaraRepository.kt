@@ -62,6 +62,13 @@ class ClaraRepository(
 		value: String?,
 	): Result<Unit> = runCatching { source.saveSensitiveDraft(key, value) }
 
+	fun replaceSensitiveDrafts(updates: Map<String, String?>): Result<Unit> =
+		if (runCatching { source.replaceSensitiveDrafts(updates) }.getOrDefault(false)) {
+			Result.success(Unit)
+		} else {
+			Result.failure(IllegalStateException("Unable to save encrypted drafts"))
+		}
+
 	fun failedChanges(): List<FailedChange> = source.failedChanges()
 
 	fun queuedChanges(operations: Set<String>): List<QueuedChange> = source.queuedChanges(operations)
@@ -101,6 +108,19 @@ class ClaraRepository(
 		val prepared = prepareMutation(op, payload)
 		if (!runCatching { source.enqueueWithDraftUpdates(op, prepared, draftUpdates) }.getOrDefault(false)) {
 			return Result.failure(IllegalStateException("Unable to queue change and update drafts"))
+		}
+		mutationRevision.update { it + 1 }
+		return Result.success(Unit)
+	}
+
+	fun mutateWithSensitiveDraftUpdates(
+		op: String,
+		payload: JsonObject = buildJsonObject {},
+		draftUpdates: Map<String, String?>,
+	): Result<Unit> {
+		val prepared = prepareMutation(op, payload)
+		if (!runCatching { source.enqueueWithSensitiveDraftUpdates(op, prepared, draftUpdates) }.getOrDefault(false)) {
+			return Result.failure(IllegalStateException("Unable to queue change and update encrypted drafts"))
 		}
 		mutationRevision.update { it + 1 }
 		return Result.success(Unit)

@@ -691,6 +691,7 @@ internal class FakeSystemSource(
 	failures: List<FailedChange> = emptyList(),
 	connected: Boolean = true,
 	var enqueueSuccess: Boolean = true,
+	var sensitiveDraftSaveSuccess: Boolean = true,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = connected, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
@@ -710,7 +711,26 @@ internal class FakeSystemSource(
 	}
 	override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts[key]
 	override fun saveSensitiveDraft(key: String, value: String?) {
+		check(sensitiveDraftSaveSuccess) { "encrypted draft storage unavailable" }
 		if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value
+	}
+	override fun replaceSensitiveDrafts(updates: Map<String, String?>): Boolean {
+		if (!sensitiveDraftSaveSuccess) return false
+		applySensitiveDraftUpdates(updates)
+		return true
+	}
+	override fun enqueueWithSensitiveDraftUpdates(
+		op: String,
+		payload: JsonObject,
+		draftUpdates: Map<String, String?>,
+	): Boolean {
+		if (!enqueueSuccess || !sensitiveDraftSaveSuccess) return false
+		enqueued += op to payload
+		applySensitiveDraftUpdates(draftUpdates)
+		return true
+	}
+	private fun applySensitiveDraftUpdates(updates: Map<String, String?>) {
+		updates.forEach { (key, value) -> if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value }
 	}
 	override fun failedChanges(): List<FailedChange> = failures.toList()
 	override fun queuedChanges(operations: Set<String>): List<QueuedChange> =

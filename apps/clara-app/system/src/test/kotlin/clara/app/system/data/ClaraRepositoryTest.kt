@@ -77,6 +77,16 @@ class ClaraRepositoryTest {
 			source.sensitiveDraftFailure = null
 			assertTrue(repository.saveSensitiveDraft("settings:runtime", null).isSuccess)
 			assertEquals(null, repository.loadSensitiveDraft("settings:runtime"))
+			assertTrue(repository.replaceSensitiveDrafts(mapOf("settings:mcp" to "secret")).isSuccess)
+			assertEquals("secret", repository.loadSensitiveDraft("settings:mcp"))
+			assertTrue(
+				repository.mutateWithSensitiveDraftUpdates(
+					"settings.update",
+					buildJsonObject { put("secret", "secret") },
+					mapOf("settings:mcp" to null),
+				).isSuccess,
+			)
+			assertEquals(null, repository.loadSensitiveDraft("settings:mcp"))
 			assertEquals(listOf("todo.create"), repository.failedChanges().map { it.operation })
 			assertTrue(repository.retryFailedChange("failed-key-1234").isSuccess)
 			assertTrue(repository.discardFailedChange("missing-key-1234").isFailure)
@@ -235,6 +245,23 @@ class ClaraRepositoryTest {
 		override fun saveSensitiveDraft(key: String, value: String?) {
 			sensitiveDraftFailure?.let { throw it }
 			if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value
+		}
+
+		override fun replaceSensitiveDrafts(updates: Map<String, String?>): Boolean {
+			if (sensitiveDraftFailure != null) return false
+			updates.forEach { (key, value) -> if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value }
+			return true
+		}
+
+		override fun enqueueWithSensitiveDraftUpdates(
+			op: String,
+			payload: JsonObject,
+			draftUpdates: Map<String, String?>,
+		): Boolean {
+			if (sensitiveDraftFailure != null) return false
+			lastWrite = op to payload
+			draftUpdates.forEach { (key, value) -> if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value }
+			return true
 		}
 
 		override fun failedChanges(): List<FailedChange> = failures.toList()
