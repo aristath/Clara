@@ -87,6 +87,9 @@ value is rendered, so rotation or process death has no debounce window in which
 to lose the latest edit. Memory and skill editors use the same boundary: Back
 preserves their latest draft, Save clears it only after queueing succeeds, and
 Discard draft is the explicit destructive path back to Core's canonical value.
+Profile text follows the same immediate persistence rule, while PIN edits are
+kept exclusively in the Keystore-protected sensitive draft store; ordinary
+draft storage and logs never receive the PIN value.
 
 The chat composer exposes the Android IME Send action. With a hardware
 keyboard, Enter remains available for multiline prompts and Ctrl+Enter (or
