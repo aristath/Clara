@@ -125,7 +125,28 @@ describe("createSessionsDb", () => {
 				requested_by: "clara",
 				confirmation_policy: "always",
 				completed_by: null,
+				automation_run_id: null,
+				first_offered_at: null,
+				last_offered_at: null,
+				acknowledged_at: null,
+				delivery_attempts: 0,
 			})
+			expect(() =>
+				handle.db
+					.prepare(
+						`INSERT INTO phone_device_commands
+						 (id, device_pubkey, kind, payload_json, status, created_at, expires_at)
+						 VALUES ('cancelled', 'phone', 'call_prepare', '{}', 'cancelled', 2, 3)`,
+					)
+					.run(),
+			).not.toThrow()
+			expect(
+				handle.db
+					.prepare(
+						`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'phone_device_command_audit'`,
+					)
+					.get(),
+			).toBeDefined()
 			expect(() =>
 				handle.db
 					.prepare(

@@ -213,10 +213,15 @@ function buildHandle(db: DatabaseType) {
 	    device_pubkey TEXT NOT NULL,
 		    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'flashlight_set', 'volume_adjust', 'media_control', 'dnd_set', 'app_open', 'settings_open', 'link_open', 'email_compose', 'contact_open', 'document_open', 'clipboard_read', 'clipboard_write', 'health_write', 'accessibility_workflow')),
 	    payload_json  TEXT NOT NULL,
-	    status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed')),
+	    status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed', 'cancelled')),
 	    requested_by  TEXT NOT NULL DEFAULT 'clara',
 	    confirmation_policy TEXT NOT NULL DEFAULT 'always',
 	    completed_by  TEXT,
+	    automation_run_id TEXT,
+	    first_offered_at INTEGER,
+	    last_offered_at INTEGER,
+	    acknowledged_at INTEGER,
+	    delivery_attempts INTEGER NOT NULL DEFAULT 0 CHECK(delivery_attempts >= 0),
 	    created_at    INTEGER NOT NULL,
 	    expires_at    INTEGER NOT NULL,
 	    completed_at  INTEGER,
@@ -234,6 +239,21 @@ function buildHandle(db: DatabaseType) {
 	}
 	if (!phoneDeviceCommandCols.some((col) => col.name === "completed_by")) {
 		db.exec(`ALTER TABLE phone_device_commands ADD COLUMN completed_by TEXT`)
+	}
+	if (!phoneDeviceCommandCols.some((col) => col.name === "automation_run_id")) {
+		db.exec(`ALTER TABLE phone_device_commands ADD COLUMN automation_run_id TEXT`)
+	}
+	if (!phoneDeviceCommandCols.some((col) => col.name === "first_offered_at")) {
+		db.exec(`ALTER TABLE phone_device_commands ADD COLUMN first_offered_at INTEGER`)
+	}
+	if (!phoneDeviceCommandCols.some((col) => col.name === "last_offered_at")) {
+		db.exec(`ALTER TABLE phone_device_commands ADD COLUMN last_offered_at INTEGER`)
+	}
+	if (!phoneDeviceCommandCols.some((col) => col.name === "acknowledged_at")) {
+		db.exec(`ALTER TABLE phone_device_commands ADD COLUMN acknowledged_at INTEGER`)
+	}
+	if (!phoneDeviceCommandCols.some((col) => col.name === "delivery_attempts")) {
+		db.exec(`ALTER TABLE phone_device_commands ADD COLUMN delivery_attempts INTEGER NOT NULL DEFAULT 0`)
 	}
 	const phoneDeviceCommandSchema = db
 		.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'phone_device_commands'`)
@@ -257,7 +277,8 @@ function buildHandle(db: DatabaseType) {
 		!phoneDeviceCommandSchema.includes("'contact_open'") ||
 		!phoneDeviceCommandSchema.includes("'document_open'") ||
 		!phoneDeviceCommandSchema.includes("'clipboard_read'") ||
-		!phoneDeviceCommandSchema.includes("'clipboard_write'")
+		!phoneDeviceCommandSchema.includes("'clipboard_write'") ||
+		!phoneDeviceCommandSchema.includes("'cancelled'")
 	) {
 		db.transaction(() => {
 			db.exec(`ALTER TABLE phone_device_commands RENAME TO phone_device_commands_legacy`)
@@ -267,10 +288,15 @@ function buildHandle(db: DatabaseType) {
 				  device_pubkey TEXT NOT NULL,
 					  kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'flashlight_set', 'volume_adjust', 'media_control', 'dnd_set', 'app_open', 'settings_open', 'link_open', 'email_compose', 'contact_open', 'document_open', 'clipboard_read', 'clipboard_write', 'health_write', 'accessibility_workflow')),
 				  payload_json  TEXT NOT NULL,
-				  status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed')),
+				  status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed', 'cancelled')),
 				  requested_by  TEXT NOT NULL DEFAULT 'clara',
 				  confirmation_policy TEXT NOT NULL DEFAULT 'always',
 				  completed_by  TEXT,
+				  automation_run_id TEXT,
+				  first_offered_at INTEGER,
+				  last_offered_at INTEGER,
+				  acknowledged_at INTEGER,
+				  delivery_attempts INTEGER NOT NULL DEFAULT 0 CHECK(delivery_attempts >= 0),
 				  created_at    INTEGER NOT NULL,
 				  expires_at    INTEGER NOT NULL,
 				  completed_at  INTEGER,
@@ -280,8 +306,10 @@ function buildHandle(db: DatabaseType) {
 			db.exec(`
 				INSERT INTO phone_device_commands
 				(id, device_pubkey, kind, payload_json, status, requested_by, confirmation_policy, completed_by,
+				 automation_run_id, first_offered_at, last_offered_at, acknowledged_at, delivery_attempts,
 				 created_at, expires_at, completed_at, result_json)
 				SELECT id, device_pubkey, kind, payload_json, status, requested_by, confirmation_policy, completed_by,
+				       automation_run_id, first_offered_at, last_offered_at, acknowledged_at, delivery_attempts,
 				       created_at, expires_at, completed_at, result_json
 				FROM phone_device_commands_legacy
 			`)
@@ -291,6 +319,23 @@ function buildHandle(db: DatabaseType) {
 	db.exec(
 		`CREATE INDEX IF NOT EXISTS idx_phone_device_commands_device_status ON phone_device_commands(device_pubkey, status, created_at)`,
 	)
+	db.exec(
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_phone_device_commands_automation_run
+		 ON phone_device_commands(automation_run_id) WHERE automation_run_id IS NOT NULL`,
+	)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS phone_device_command_audit (
+	    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+	    command_id    TEXT NOT NULL REFERENCES phone_device_commands(id) ON DELETE CASCADE,
+	    device_pubkey TEXT NOT NULL,
+	    event         TEXT NOT NULL CHECK(event IN ('queued', 'offered', 'acknowledged', 'executed', 'denied', 'expired', 'failed', 'cancelled')),
+	    actor         TEXT NOT NULL,
+	    occurred_at   INTEGER NOT NULL,
+	    detail_json   TEXT NOT NULL CHECK(json_valid(detail_json))
+	  );
+	  CREATE INDEX IF NOT EXISTS idx_phone_device_command_audit_command
+	    ON phone_device_command_audit(command_id, occurred_at, id);
+	`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS phone_accessibility_audit (
 	    event_id      TEXT PRIMARY KEY,

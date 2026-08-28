@@ -68,7 +68,11 @@ import {
 	upsertPhoneNotification,
 } from "$lib/server/phone-notifications/store"
 import { completePhoneNotificationCommand } from "$lib/server/phone-notifications/commands"
-import { completePhoneDeviceCommand } from "$lib/server/phone-device/commands"
+import {
+	acknowledgePhoneDeviceCommand,
+	cancelPhoneDeviceCommandsForDevice,
+	completePhoneDeviceCommand,
+} from "$lib/server/phone-device/commands"
 import {
 	purgePhoneAccessibilityAudit,
 	upsertPhoneAccessibilityAudit,
@@ -380,6 +384,13 @@ async function runOp(
 			return {
 				ok: true,
 				ref: { completed: completePhoneDeviceCommand(payload, devicePubkey) },
+			}
+		}
+		case "phone.device.command.ack": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return {
+				ok: true,
+				ref: { acknowledged: acknowledgePhoneDeviceCommand(payload, devicePubkey) },
 			}
 		}
 		case "phone.accessibility.audit": {
@@ -924,12 +935,13 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	const device = store.getDevice(id)
 	if (device?.user !== userId) return { ok: false, error: "device_not_found" }
 	if (!store.revokeDevice(id)) return { ok: false, error: "device_revoke_failed" }
+	const cancelledCommands = cancelPhoneDeviceCommandsForDevice(device.pubkey, `device_revoke:${userId}`)
 	purgePhoneNotificationsForDevice(device.pubkey)
 	purgePhoneCalendarData({ scope: "all" }, device.pubkey)
 	purgePhoneContactsForDevice(device.pubkey)
 	purgePhoneContextForDevice(device.pubkey)
 	purgePhoneHealthForDevice(device.pubkey)
-	return { ok: true, ref: { id } }
+	return { ok: true, ref: { id, cancelledCommands } }
 }
 
 function deviceRevokeAll(userId: string): WriteResult {
@@ -937,6 +949,7 @@ function deviceRevokeAll(userId: string): WriteResult {
 	let revoked = 0
 	for (const device of store.listDevices()) {
 		if (device.user === userId && !device.revoked && store.revokeDevice(device.id)) {
+			cancelPhoneDeviceCommandsForDevice(device.pubkey, `device_revoke:${userId}`)
 			purgePhoneNotificationsForDevice(device.pubkey)
 			purgePhoneCalendarData({ scope: "all" }, device.pubkey)
 			purgePhoneContactsForDevice(device.pubkey)
