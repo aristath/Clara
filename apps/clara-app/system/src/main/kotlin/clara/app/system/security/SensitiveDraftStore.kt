@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -56,8 +57,10 @@ class SensitiveDraftStore(
 	) = synchronized(fileLock) {
 		val file = fileFor(key)
 		if (value == null) {
-			file.delete()
-			if (directory.listFiles().isNullOrEmpty()) directory.delete()
+			check(!file.exists() || file.delete()) { "Unable to delete sensitive draft" }
+			if (directory.listFiles().isNullOrEmpty()) {
+				check(!directory.exists() || directory.delete()) { "Unable to remove sensitive draft directory" }
+			}
 			return@synchronized
 		}
 
@@ -66,7 +69,7 @@ class SensitiveDraftStore(
 		cipher.updateAAD(key.toByteArray(StandardCharsets.UTF_8))
 		val encrypted = cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8))
 		val encoded = MAGIC + byteArrayOf(cipher.iv.size.toByte()) + cipher.iv + encrypted
-		directory.mkdirs()
+		check(directory.isDirectory || directory.mkdirs()) { "Unable to create sensitive draft directory" }
 		atomicWrite(file, encoded)
 	}
 
@@ -94,19 +97,27 @@ class SensitiveDraftStore(
 		bytes: ByteArray,
 	) {
 		val temporary = File(file.parentFile, "${file.name}.tmp")
-		temporary.writeBytes(bytes)
-		chmod(temporary)
 		try {
-			Files.move(
-				temporary.toPath(),
-				file.toPath(),
-				StandardCopyOption.ATOMIC_MOVE,
-				StandardCopyOption.REPLACE_EXISTING,
-			)
-		} catch (_: AtomicMoveNotSupportedException) {
-			Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+			FileOutputStream(temporary).use { output ->
+				output.write(bytes)
+				output.fd.sync()
+			}
+			chmod(temporary)
+			try {
+				Files.move(
+					temporary.toPath(),
+					file.toPath(),
+					StandardCopyOption.ATOMIC_MOVE,
+					StandardCopyOption.REPLACE_EXISTING,
+				)
+			} catch (_: AtomicMoveNotSupportedException) {
+				Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+			}
+			chmod(file)
+		} catch (error: Throwable) {
+			temporary.delete()
+			throw error
 		}
-		chmod(file)
 	}
 
 	private fun chmod(file: File) {

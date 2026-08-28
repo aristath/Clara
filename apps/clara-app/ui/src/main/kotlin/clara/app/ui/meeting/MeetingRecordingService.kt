@@ -65,7 +65,8 @@ interface MeetingRecorder {
 
 	fun restore()
 
-	fun start(title: String)
+	/** Returns true only when Android accepted the foreground recording command. */
+	fun start(title: String): Boolean
 
 	fun pause()
 
@@ -88,9 +89,11 @@ class AndroidMeetingRecorder(context: Context) : MeetingRecorder {
 
 	override fun restore() = MeetingRecordingService.restore(appContext)
 
-	override fun start(title: String) {
-		if (state.value !is MeetingRecordingState.Idle) return
-		command(MeetingRecordingService.ACTION_START, foreground = true) { putExtra(MeetingRecordingService.EXTRA_TITLE, title) }
+	override fun start(title: String): Boolean {
+		if (state.value !is MeetingRecordingState.Idle) return false
+		return command(MeetingRecordingService.ACTION_START, foreground = true) {
+			putExtra(MeetingRecordingService.EXTRA_TITLE, title)
+		}
 	}
 
 	override fun pause() {
@@ -135,11 +138,17 @@ class AndroidMeetingRecorder(context: Context) : MeetingRecorder {
 		action: String,
 		foreground: Boolean = false,
 		configure: Intent.() -> Unit = {},
-	) {
+	): Boolean {
 		val intent = Intent(appContext, MeetingRecordingService::class.java).setAction(action).apply(configure)
-		runCatching {
+		return runCatching {
 			if (foreground) ContextCompat.startForegroundService(appContext, intent) else appContext.startService(intent)
-		}.onFailure { MeetingRecordingService.reportCommandFailure(it) }
+		}.fold(
+			onSuccess = { true },
+			onFailure = {
+				MeetingRecordingService.reportCommandFailure(it)
+				false
+			},
+		)
 	}
 }
 

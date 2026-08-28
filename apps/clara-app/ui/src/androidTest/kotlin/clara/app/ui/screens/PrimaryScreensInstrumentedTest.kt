@@ -2067,6 +2067,7 @@ internal class FakePrimarySource(
 	private val uploadResults: Map<String, UploadResult> = emptyMap(),
 	var enqueueSuccess: Boolean = true,
 	var draftSaveSuccess: Boolean = true,
+	var sensitiveDraftSaveSuccess: Boolean = true,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
@@ -2100,6 +2101,7 @@ internal class FakePrimarySource(
 	}
 	override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts[key]
 	override fun saveSensitiveDraft(key: String, value: String?) {
+		check(sensitiveDraftSaveSuccess) { "sensitive draft storage unavailable" }
 		if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value
 	}
 	override fun enqueue(op: String, payload: JsonObject): Boolean = enqueueSuccess.also { if (it) enqueued += op to payload }

@@ -35,7 +35,7 @@ class MeetingRecordingRestorationInstrumentedTest {
 					onRetry = {},
 					onRename = { _, _ -> },
 					titleDraft = storedDraft,
-					onTitleDraftChanged = { _, title -> storedDraft = title },
+					onTitleDraftChanged = { _, title -> storedDraft = title; true },
 					onAdd = { _, _ -> },
 					onDiscard = {},
 					addEnabled = true,

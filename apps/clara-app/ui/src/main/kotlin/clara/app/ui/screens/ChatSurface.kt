@@ -290,12 +290,26 @@ fun ChatSurface(
 	var pinningLatest by remember { mutableStateOf(false) }
 	val connection by repository.connection.collectAsState()
 
+	fun saveMeetingDraft(
+		key: String,
+		value: String?,
+		action: String,
+	): Boolean =
+		repository.saveSensitiveDraft(key, value).fold(
+			onSuccess = { true },
+			onFailure = {
+				captureError = "Couldn’t $action because Clara couldn’t save it securely on this phone. Free storage and try again."
+				captureErrorOffersSettings = false
+				false
+			},
+		)
+
 	LaunchedEffect(voiceNoteRecorder) { voiceNoteRecorder.restore() }
 	LaunchedEffect(meetingRecorder) { meetingRecorder.restore() }
 	LaunchedEffect(screenRecorder) { screenRecorder.restore() }
 	LaunchedEffect(meetingRecordingState) {
 		if (meetingRecordingState !is MeetingRecordingState.Idle && showMeetingConsent) {
-			repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null)
+			saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null, "finish restoring the meeting recording")
 			showMeetingConsent = false
 		}
 	}
@@ -456,8 +470,11 @@ fun ChatSurface(
 					uploadError = "Couldn’t prepare the meeting recording: ${error.message ?: "storage unavailable"}"
 					return@launch
 				}
+			if (!saveMeetingDraft(meetingTitleDraftKey(recording.id), null, "finish adding the meeting recording")) {
+				runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(staged.uploadId) } }
+				return@launch
+			}
 			enqueueStaged(listOf(staged))
-			repository.saveSensitiveDraft(meetingTitleDraftKey(recording.id), null)
 			meetingRecorder.discard()
 		}
 	}
@@ -651,14 +668,32 @@ fun ChatSurface(
 				when (action) {
 					"voice_note" -> voiceNoteRecorder.start()
 					"meeting" -> {
-						meetingRecorder.start(meetingTitle)
-						repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null)
+						if (meetingRecorder.start(meetingTitle)) {
+							showMeetingConsent = false
+							saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null, "finish starting the meeting recording")
+						} else {
+							showMeetingConsent = true
+							captureError = "Couldn’t start the meeting recording. Try again."
+							captureErrorOffersSettings = false
+						}
 					}
 				}
 			} else {
-				if (action == "meeting") repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null)
-				captureError = "Microphone access is required to record audio. You can allow it in Clara’s app settings."
-				captureErrorOffersSettings = true
+				if (action == "meeting") {
+					val dismissed = saveMeetingDraft(
+						MEETING_CONSENT_TITLE_DRAFT_KEY,
+						null,
+						"dismiss the meeting recording request",
+					)
+					showMeetingConsent = !dismissed
+					if (dismissed) {
+						captureError = "Microphone access is required to record audio. You can allow it in Clara’s app settings."
+						captureErrorOffersSettings = true
+					}
+				} else {
+					captureError = "Microphone access is required to record audio. You can allow it in Clara’s app settings."
+					captureErrorOffersSettings = true
+				}
 			}
 		}
 
@@ -700,17 +735,22 @@ fun ChatSurface(
 			return
 		}
 		val defaultTitle = MeetingRecordingStore.defaultTitle()
-		repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, defaultTitle)
+		if (!saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, defaultTitle, "open the meeting recording request")) return
 		meetingTitle = defaultTitle
 		showMeetingConsent = true
 	}
 
 	fun startMeetingRecording() {
-		showMeetingConsent = false
 		if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-			meetingRecorder.start(meetingTitle)
-			repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null)
+			if (meetingRecorder.start(meetingTitle)) {
+				showMeetingConsent = false
+				saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null, "finish starting the meeting recording")
+			} else {
+				captureError = "Couldn’t start the meeting recording. Try again."
+				captureErrorOffersSettings = false
+			}
 		} else {
+			showMeetingConsent = false
 			pendingMicrophoneAction = "meeting"
 			microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
 		}
@@ -1255,21 +1295,25 @@ fun ChatSurface(
 						.onSuccess { renamed ->
 							val key = meetingTitleDraftKey(recording.id)
 							if (shouldClearMeetingTitleDraft(repository.loadSensitiveDraft(key), title, renamed.title)) {
-								repository.saveSensitiveDraft(key, null)
+								saveMeetingDraft(key, null, "finish renaming the meeting recording")
 							}
+						}
+						.onFailure {
+							captureError = "Couldn’t rename the meeting recording: ${it.message ?: "storage unavailable"}"
+							captureErrorOffersSettings = false
 						}
 				},
 				titleDraft = meetingReviewTitleDraft,
 				onTitleDraftChanged = { recording, title ->
-					repository.saveSensitiveDraft(meetingTitleDraftKey(recording.id), title)
+					saveMeetingDraft(meetingTitleDraftKey(recording.id), title, "save the meeting title")
 				},
 				onAdd = ::stageMeetingRecording,
 				onDiscard = {
-					voiceNotePlayer.stop()
-					(meetingRecordingState as? MeetingRecordingState.Ready)?.recording?.id?.let { recordingId ->
-						repository.saveSensitiveDraft(meetingTitleDraftKey(recordingId), null)
+					val ready = (meetingRecordingState as? MeetingRecordingState.Ready)?.recording
+					if (ready == null || saveMeetingDraft(meetingTitleDraftKey(ready.id), null, "discard the meeting recording")) {
+						voiceNotePlayer.stop()
+						meetingRecorder.discard()
 					}
-					meetingRecorder.discard()
 				},
 				addEnabled = activeUpload == null,
 			)
@@ -1409,13 +1453,13 @@ fun ChatSurface(
 		MeetingConsentDialog(
 			title = meetingTitle,
 			onTitleChanged = { next ->
-				repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, next)
-				meetingTitle = next
+				if (saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, next, "save the meeting title")) meetingTitle = next
 			},
 			onStart = ::startMeetingRecording,
 			onDismiss = {
-				repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null)
-				showMeetingConsent = false
+				if (saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null, "dismiss the meeting recording request")) {
+					showMeetingConsent = false
+				}
 			},
 		)
 	}
