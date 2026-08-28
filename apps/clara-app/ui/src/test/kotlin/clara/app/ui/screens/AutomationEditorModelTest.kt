@@ -128,6 +128,23 @@ class AutomationEditorModelTest {
 	}
 
 	@Test
+	fun `alarms and timers always remain confirmation gated`() {
+		for (kind in listOf("alarm_set", "timer_start")) {
+			val clock =
+				newAutomationEditor(now)
+					.withAuthority(AutomationAuthority.EXECUTION)
+					.withAction(AutomationActionKind.PHONE_COMMAND)
+					.withPhoneCommand(kind)
+			assertEquals(AutomationAuthority.CONFIRMATION, clock.authority)
+			assertEquals(kind, clock.action["request"]?.jsonObject?.get("kind")?.jsonPrimitive?.content)
+
+			val unattended = clock.withAuthority(AutomationAuthority.EXECUTION)
+			assertEquals(AutomationAuthority.EXECUTION, unattended.authority)
+			assertFalse(unattended.action["request"]?.jsonObject?.get("kind")?.jsonPrimitive?.content in listOf("alarm_set", "timer_start"))
+		}
+	}
+
+	@Test
 	fun `summaries expose the rule as a compact natural language statement`() {
 		val rule =
 			parseAutomationRule(

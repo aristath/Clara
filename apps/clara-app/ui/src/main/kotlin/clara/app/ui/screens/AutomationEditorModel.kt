@@ -69,14 +69,23 @@ internal data class AutomationEditorState(
 				buildJsonObject {
 					put("kind", AutomationActionKind.PHONE_COMMAND.wireValue)
 					put("request", defaultPhoneRequest(kind))
-				},
+			},
 			scope = AutomationScope.DEVICE,
+			authority = if (kind in ALWAYS_CONFIRMED_PHONE_COMMANDS) AutomationAuthority.CONFIRMATION else authority,
 		)
 	}
 
 	fun withAuthority(value: AutomationAuthority): AutomationEditorState {
 		val allowed = actionKindsForAuthority(value)
-		return if (actionKind in allowed) copy(authority = value) else copy(authority = value).withAction(allowed.first())
+		val commandKind = (action["request"] as? JsonObject)?.string("kind")
+		return if (
+			actionKind in allowed &&
+			!(value == AutomationAuthority.EXECUTION && commandKind in ALWAYS_CONFIRMED_PHONE_COMMANDS)
+		) {
+			copy(authority = value)
+		} else {
+			copy(authority = value).withAction(allowed.first())
+		}
 	}
 
 	fun toRuleDraft(): Result<AutomationRuleDraft> =
@@ -505,6 +514,8 @@ private val PHONE_TRIGGERS =
 		AutomationTriggerKind.CONNECTIVITY,
 		AutomationTriggerKind.HEALTH,
 	)
+
+private val ALWAYS_CONFIRMED_PHONE_COMMANDS = setOf("alarm_set", "timer_start")
 
 internal val PHONE_COMMAND_KINDS =
 	listOf(

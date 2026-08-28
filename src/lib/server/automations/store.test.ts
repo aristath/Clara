@@ -138,6 +138,18 @@ describe("user-defined automation store", () => {
 				authority: "execution",
 			}),
 		).toThrow("automation_phone_command_requires_confirmation")
+		for (const request of [
+			{ kind: "alarm_set" as const, hour: 7, minutes: 30 },
+			{ kind: "timer_start" as const, seconds: 300 },
+		]) {
+			expect(() =>
+				store.createRule({
+					...notificationRule(),
+					action: { kind: "phone_command", request },
+					authority: "execution",
+				}),
+			).toThrow("automation_phone_command_requires_confirmation")
+		}
 		expect(() =>
 			store.createRule({
 				...notificationRule(),

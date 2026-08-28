@@ -41,7 +41,7 @@ const LOCAL_TRIGGER_KINDS = new Set<AutomationTriggerKind>([
 	"connectivity",
 	"health",
 ])
-const LOCAL_PHONE_COMMANDS = new Set(["alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control"])
+const LOCAL_PHONE_COMMANDS = new Set(["flashlight_set", "volume_adjust", "media_control"])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MAX_DEVICE_KEY = 1_024
 

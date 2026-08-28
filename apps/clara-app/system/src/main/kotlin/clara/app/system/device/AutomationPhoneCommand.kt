@@ -6,7 +6,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 private val LOCALLY_AUTHORIZED_COMMANDS =
-	setOf("alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control")
+	setOf("flashlight_set", "volume_adjust", "media_control")
 
 /** Execute only the bounded command kinds Core may place in an offline execution grant. */
 internal fun executeAutomationPhoneCommand(
@@ -30,12 +30,7 @@ internal fun executeAutomationPhoneCommand(
 		}
 	val command = parsePhoneDeviceCommands(listOf(row.toString())).singleOrNull()
 		?: error("The granted phone action is invalid.")
-	return if (commandKind == "alarm_set" || commandKind == "timer_start") {
-		context.startActivity(destinationIntent(command))
-		if (commandKind == "alarm_set") "Alarm set in the clock app" else "Timer started in the clock app"
-	} else {
-		executeDirectDeviceAction(context, command)
-	}
+	return executeDirectDeviceAction(context, command)
 }
 
 private const val COMMAND_VALIDITY_MS = 15 * 60_000L

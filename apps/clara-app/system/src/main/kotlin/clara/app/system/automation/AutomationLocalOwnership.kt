@@ -38,7 +38,7 @@ private val LOCAL_TRIGGER_KINDS =
 		AutomationTriggerKind.HEALTH,
 	)
 private val LOCAL_PHONE_COMMANDS =
-	setOf("alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control")
+	setOf("flashlight_set", "volume_adjust", "media_control")
 
 /** Exact Android parity with Core's delegation policy. */
 fun AutomationRule.isLocallyExecutable(): Boolean {

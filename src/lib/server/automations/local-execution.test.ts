@@ -330,6 +330,14 @@ describe("Android local automation grants", () => {
 			),
 		]
 		for (const candidate of cases) expect(isAutomationLocallyExecutable(candidate)).toBe(false)
+		for (const commandKind of ["alarm_set", "timer_start"]) {
+			expect(
+				isAutomationLocallyExecutable({
+					...rule,
+					action: { kind: "phone_command", commandKind, payload: {} },
+				}),
+			).toBe(false)
+		}
 
 		expect(() =>
 			claimAutomationLocalExecution({ id: cases[0].id, expected_revision: 1 }, DEVICE, store, 2_000),

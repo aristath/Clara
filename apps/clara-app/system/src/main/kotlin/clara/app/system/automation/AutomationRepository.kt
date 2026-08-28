@@ -29,7 +29,7 @@ private val PHONE_TRIGGER_KINDS =
 		AutomationTriggerKind.HEALTH,
 	)
 private val AUTO_EXECUTABLE_PHONE_COMMANDS =
-	setOf("alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control")
+	setOf("flashlight_set", "volume_adjust", "media_control")
 private val UUID_PATTERN = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 private fun JsonObject.automationString(key: String): String? =
