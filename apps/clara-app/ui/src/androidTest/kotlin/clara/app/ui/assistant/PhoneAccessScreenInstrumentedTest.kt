@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import clara.app.ui.design.ClaraTheme
 import clara.app.system.accessibility.AccessibilityAppPolicy
@@ -39,6 +40,8 @@ import clara.app.system.context.PhoneLocationMode
 import clara.app.system.context.PhoneLocationPrecision
 import clara.app.system.context.PhoneLocationPreview
 import clara.app.system.context.PhonePlace
+import clara.app.system.context.PhonePlaceDraft
+import clara.app.system.context.PhonePlaceDraftStore
 import clara.app.system.health.PhoneHealthAccessState
 import clara.app.system.health.PhoneHealthAccess
 import clara.app.system.health.PhoneHealthAvailability
@@ -1070,6 +1073,41 @@ class PhoneAccessScreenInstrumentedTest {
 	}
 
 	@Test
+	fun namedPlaceEditorRestoresRawInputAndExplicitCancelDiscardsOnlyItsDraft() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		SensitiveDraftStore.clear(context)
+		assertTrue(PhoneContextDraftStore(context).saveConfiguration(PhoneContextConfiguration()))
+		val stored =
+			PhonePlaceDraft(
+				id = "11111111-1111-4111-8111-111111111111",
+				isNew = true,
+				nameInput = "Private home",
+				latitudeInput = "37.",
+				longitudeInput = "",
+				radiusInput = "150",
+				enabled = true,
+			)
+		assertTrue(PhonePlaceDraftStore(context).save(stored))
+		assertTrue(PhoneAccessDraftSessionStore(context).activate(PhoneAccessDraftEditor.NAMED_PLACE))
+
+		compose.setContent {
+			ClaraTheme { PhoneContextAccessControl() }
+		}
+
+		compose.onNodeWithTag("phone-place-dialog").assertIsDisplayed()
+		compose.onNodeWithTag("phone-place-name").assertTextContains("Private home")
+		compose.onNodeWithTag("phone-place-latitude").assertTextContains("37.")
+		compose.onNodeWithText("Cancel").performClick()
+		compose.onNodeWithTag("phone-context-dialog").assertIsDisplayed()
+		compose.runOnIdle {
+			assertEquals(null, PhonePlaceDraftStore(context).load().getOrThrow())
+			assertEquals(PhoneContextConfiguration(), PhoneContextDraftStore(context).loadConfiguration().getOrThrow())
+			assertEquals(PhoneAccessDraftEditor.PHONE_CONTEXT, PhoneAccessDraftSessionStore(context).active().getOrThrow())
+		}
+		SensitiveDraftStore.clear(context)
+	}
+
+	@Test
 	fun phoneContextManagerSurfacesARejectedConfiguration() {
 		compose.setContent {
 			ClaraTheme {
@@ -1264,6 +1302,37 @@ class PhoneAccessScreenInstrumentedTest {
 
 		compose.onNodeWithText("Add named place").assertIsDisplayed()
 		compose.onNodeWithText("The phone context change could not be queued.").assertIsDisplayed()
+	}
+
+	@Test
+	fun phonePlaceEditorDoesNotPresentInputThatCouldNotBeDrafted() {
+		var saved: PhonePlace? = null
+		val original =
+			PhonePlaceDraft(
+				id = "11111111-1111-4111-8111-111111111111",
+				isNew = true,
+				nameInput = "Home",
+				latitudeInput = "37.98",
+				longitudeInput = "23.72",
+				radiusInput = "150",
+				enabled = true,
+			)
+		compose.setContent {
+			ClaraTheme {
+				PhonePlaceDialog(
+					initialDraft = original,
+					precision = PhoneLocationPrecision.APPROXIMATE,
+					previewCurrent = { null },
+					onDraft = { false },
+					onSave = { saved = it },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithTag("phone-place-name").performTextReplacement("Office")
+		compose.onNodeWithText("Save").performClick()
+		compose.runOnIdle { assertEquals("Home", saved?.name) }
 	}
 
 	@Test

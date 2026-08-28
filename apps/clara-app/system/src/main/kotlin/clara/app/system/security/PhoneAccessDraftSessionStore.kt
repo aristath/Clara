@@ -15,6 +15,7 @@ enum class PhoneAccessDraftEditor(
 	HEALTH_CONNECT("health_connect"),
 	CONTACTS("contacts"),
 	CALENDARS("calendars"),
+	NAMED_PLACE("named_place"),
 }
 
 /** Ensures restart restoration presents only the access editor that was actually active. */

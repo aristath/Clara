@@ -56,10 +56,11 @@ import clara.app.system.context.PhoneLocationMode
 import clara.app.system.context.PhoneLocationPrecision
 import clara.app.system.context.PhoneLocationPreview
 import clara.app.system.context.PhonePlace
+import clara.app.system.context.PhonePlaceDraft
+import clara.app.system.context.PhonePlaceDraftStore
 import clara.app.system.security.PhoneAccessDraftEditor
 import clara.app.system.security.PhoneAccessDraftSessionStore
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 internal enum class PhoneContextPermissionStep {
 	LOCATION,
@@ -117,8 +118,10 @@ internal fun PhoneContextAccessControl() {
 	val access = remember(context) { PhoneContextAccess(context) }
 	val preview = remember(context) { PhoneContextPreview(context) }
 	val draftStore = remember(context) { PhoneContextDraftStore(context) }
+	val placeDraftStore = remember(context) { PhonePlaceDraftStore(context) }
 	val draftSession = remember(context) { PhoneAccessDraftSessionStore(context) }
 	val restoredDraft = remember(draftStore) { draftStore.loadConfiguration() }
+	val restoredPlaceDraft = remember(placeDraftStore) { placeDraftStore.load() }
 	val restoredSession = remember(draftSession) { draftSession.active() }
 	var state by remember(access) { mutableStateOf(access.state()) }
 	var showPrimer by remember { mutableStateOf(false) }
@@ -126,15 +129,22 @@ internal fun PhoneContextAccessControl() {
 	var showSettings by rememberSaveable {
 		mutableStateOf(contextDraft != null && restoredSession.getOrNull() == PhoneAccessDraftEditor.PHONE_CONTEXT)
 	}
+	var placeDraft by remember { mutableStateOf(restoredPlaceDraft.getOrNull()) }
+	var showPlaceEditor by rememberSaveable {
+		mutableStateOf(placeDraft != null && restoredSession.getOrNull() == PhoneAccessDraftEditor.NAMED_PLACE)
+	}
 	var permissionStep by remember { mutableStateOf<PhoneContextPermissionStep?>(null) }
 	var pendingConfiguration by remember { mutableStateOf<PhoneContextConfiguration?>(null) }
 	var waitingForBackgroundSettings by remember { mutableStateOf(false) }
 	var feedback by remember {
 		mutableStateOf(
 			when {
-				restoredDraft.isFailure || restoredSession.isFailure -> "The unfinished phone-context settings could not be restored."
+				restoredDraft.isFailure || restoredPlaceDraft.isFailure || restoredSession.isFailure ->
+					"The unfinished phone-context settings could not be restored."
 				restoredSession.getOrNull() == PhoneAccessDraftEditor.PHONE_CONTEXT && contextDraft == null ->
 					"The active phone-context draft is no longer available."
+				restoredSession.getOrNull() == PhoneAccessDraftEditor.NAMED_PLACE && placeDraft == null ->
+					"The active named-place draft is no longer available."
 				else -> null
 			},
 		)
@@ -145,8 +155,6 @@ internal fun PhoneContextAccessControl() {
 	var chooseDeleteScope by remember { mutableStateOf(false) }
 	var deleteScope by remember { mutableStateOf<String?>(null) }
 	var deleteError by rememberSaveable { mutableStateOf<String?>(null) }
-	var editingPlace by remember { mutableStateOf<PhonePlace?>(null) }
-	var addingPlace by remember { mutableStateOf(false) }
 	var placeError by rememberSaveable { mutableStateOf<String?>(null) }
 	var removingPlace by remember { mutableStateOf<PhonePlace?>(null) }
 	var removePlaceError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -170,6 +178,64 @@ internal fun PhoneContextAccessControl() {
 		} else {
 			if (settingsError == null) settingsError = "The phone-context editor could not be marked active. Try again."
 			feedback = settingsError
+		}
+	}
+
+	fun persistPlaceDraft(draft: PhonePlaceDraft): Boolean {
+		val saved = placeDraftStore.save(draft)
+		if (saved) {
+			placeDraft = draft
+			placeError = null
+		} else {
+			placeError = "This named-place change could not be saved locally. Free storage and try again."
+		}
+		return saved
+	}
+
+	fun openPlaceEditor(place: PhonePlace?) {
+		val existing = placeDraft
+		val draft =
+			if (existing != null && existing.isNew == (place == null) && (place == null || existing.id == place.id)) existing
+			else PhonePlaceDraft.from(place)
+		if (persistPlaceDraft(draft) && draftSession.activate(PhoneAccessDraftEditor.NAMED_PLACE)) {
+			showSettings = false
+			showPlaceEditor = true
+		} else {
+			if (placeError == null) placeError = "The named-place editor could not be marked active. Try again."
+			feedback = placeError
+		}
+	}
+
+	fun returnToContextEditor(): Boolean {
+		if (contextDraft == null && !persistDraft(state.desired)) {
+			placeError = settingsError
+			return false
+		}
+		if (!draftSession.activate(PhoneAccessDraftEditor.PHONE_CONTEXT)) {
+			placeError = "The phone-context editor could not be restored safely. Try again."
+			return false
+		}
+		return true
+	}
+
+	fun closePlaceEditor() {
+		if (returnToContextEditor()) {
+			placeError = null
+			showPlaceEditor = false
+			showSettings = true
+		}
+	}
+
+	fun discardPlaceDraft() {
+		if (!returnToContextEditor()) return
+		if (placeDraftStore.clear()) {
+			placeDraft = null
+			placeError = null
+			showPlaceEditor = false
+			showSettings = true
+		} else {
+			draftSession.activate(PhoneAccessDraftEditor.NAMED_PLACE)
+			placeError = "The unfinished named-place change could not be discarded. Try again."
 		}
 	}
 
@@ -332,8 +398,8 @@ internal fun PhoneContextAccessControl() {
 				advanceConfiguration(configuration)
 			},
 			onDraft = ::persistDraft,
-			onEditPlace = { place -> placeError = null; editingPlace = place; addingPlace = false; showSettings = false },
-			onAddPlace = { placeError = null; editingPlace = null; addingPlace = true; showSettings = false },
+			onEditPlace = ::openPlaceEditor,
+			onAddPlace = { openPlaceEditor(null) },
 			onRemovePlace = { removePlaceError = null; removingPlace = it; showSettings = false },
 			onDisable = { disableError = null; showSettings = false; confirmDisable = true },
 			onDelete = { deleteError = null; showSettings = false; chooseDeleteScope = true },
@@ -430,26 +496,25 @@ internal fun PhoneContextAccessControl() {
 			onDismiss = { deleteError = null; deleteScope = null; chooseDeleteScope = true },
 		)
 	}
-	if (addingPlace || editingPlace != null) {
+	if (showPlaceEditor && placeDraft != null) {
 		PhonePlaceDialog(
-			place = editingPlace,
+			initialDraft = requireNotNull(placeDraft),
 			precision = state.effective.precision,
 			actionError = placeError,
 			previewCurrent = preview::currentLocation,
+			onDraft = ::persistPlaceDraft,
 			onSave = { place ->
 				val result = access.savePlace(place)
 				feedback = result.phoneContextFeedback("Named place queued for Clara.")
 				state = access.state()
 				if (result.isAccepted()) {
-					placeError = null
-					addingPlace = false
-					editingPlace = null
-					showSettings = true
+					discardPlaceDraft()
 				} else {
 					placeError = feedback
 				}
 			},
-			onDismiss = { placeError = null; addingPlace = false; editingPlace = null; showSettings = true },
+			onDismiss = ::closePlaceEditor,
+			onCancel = ::discardPlaceDraft,
 		)
 	}
 	removingPlace?.let { place ->
@@ -788,43 +853,56 @@ internal fun PhoneContextPermissionPrimer(
 
 @Composable
 internal fun PhonePlaceDialog(
-	place: PhonePlace?,
+	place: PhonePlace? = null,
+	initialDraft: PhonePlaceDraft = PhonePlaceDraft.from(place),
 	precision: PhoneLocationPrecision,
 	actionError: String? = null,
 	previewCurrent: suspend (PhoneLocationPrecision) -> PhoneLocationPreview?,
 	onSave: (PhonePlace) -> Unit,
+	onDraft: (PhonePlaceDraft) -> Boolean = { true },
 	onDismiss: () -> Unit,
+	onCancel: () -> Unit = onDismiss,
 ) {
-	var name by remember(place) { mutableStateOf(place?.name.orEmpty()) }
-	var latitude by remember(place) { mutableStateOf(place?.latitude?.toString().orEmpty()) }
-	var longitude by remember(place) { mutableStateOf(place?.longitude?.toString().orEmpty()) }
-	var radius by remember(place) { mutableStateOf((place?.radiusMeters ?: 150.0).toString()) }
-	var enabled by remember(place) { mutableStateOf(place?.enabled ?: true) }
+	var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
 	var reading by remember { mutableStateOf(false) }
 	var error by remember { mutableStateOf<String?>(null) }
-	val placeId = remember(place) { place?.id ?: UUID.randomUUID().toString() }
 	val scope = rememberCoroutineScope()
+	fun updateDraft(next: PhonePlaceDraft) {
+		if (onDraft(next)) draft = next
+	}
 	val candidate =
 		runCatching {
 			PhonePlace(
-				id = placeId,
-				name = name.trim(),
-				latitude = latitude.toDouble(),
-				longitude = longitude.toDouble(),
-				radiusMeters = radius.toDouble(),
-				enabled = enabled,
+				id = draft.id,
+				name = draft.nameInput.trim(),
+				latitude = draft.latitudeInput.toDouble(),
+				longitude = draft.longitudeInput.toDouble(),
+				radiusMeters = draft.radiusInput.toDouble(),
+				enabled = draft.enabled,
 			)
 		}.getOrNull()?.takeIf(::validPhonePlace)
 	AlertDialog(
 		onDismissRequest = onDismiss,
-		title = { Text(if (place == null) "Add named place" else "Edit named place") },
+		title = { Text(if (draft.isNew) "Add named place" else "Edit named place") },
 		text = {
-			LazyColumn(Modifier.fillMaxWidth().heightIn(max = 500.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-				item { OutlinedTextField(name, { name = it.take(100) }, label = { Text("Name") }, singleLine = true) }
+			LazyColumn(
+				Modifier.fillMaxWidth().heightIn(max = 500.dp).testTag("phone-place-dialog"),
+				verticalArrangement = Arrangement.spacedBy(8.dp),
+			) {
 				item {
 					OutlinedTextField(
-						latitude,
-						{ latitude = it },
+						draft.nameInput,
+						{ updateDraft(draft.copy(nameInput = it.take(100))) },
+						modifier = Modifier.testTag("phone-place-name"),
+						label = { Text("Name") },
+						singleLine = true,
+					)
+				}
+				item {
+					OutlinedTextField(
+						draft.latitudeInput,
+						{ if (it.length <= 32) updateDraft(draft.copy(latitudeInput = it)) },
+						modifier = Modifier.testTag("phone-place-latitude"),
 						label = { Text("Latitude") },
 						singleLine = true,
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -832,8 +910,9 @@ internal fun PhonePlaceDialog(
 				}
 				item {
 					OutlinedTextField(
-						longitude,
-						{ longitude = it },
+						draft.longitudeInput,
+						{ if (it.length <= 32) updateDraft(draft.copy(longitudeInput = it)) },
+						modifier = Modifier.testTag("phone-place-longitude"),
 						label = { Text("Longitude") },
 						singleLine = true,
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -849,31 +928,36 @@ internal fun PhonePlaceDialog(
 							if (current == null) {
 								error = "Android could not determine the current location."
 							} else {
-								latitude = current.latitude.toString()
-								longitude = current.longitude.toString()
+								updateDraft(
+									draft.copy(
+										latitudeInput = current.latitude.toString(),
+										longitudeInput = current.longitude.toString(),
+									),
+								)
 							}
 						}
 					}) { Text(if (reading) "Reading…" else "Use current location") }
 				}
 				item {
 					OutlinedTextField(
-						radius,
-						{ radius = it },
+						draft.radiusInput,
+						{ if (it.length <= 20) updateDraft(draft.copy(radiusInput = it)) },
+						modifier = Modifier.testTag("phone-place-radius"),
 						label = { Text("Radius in metres") },
 						singleLine = true,
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
 					)
 				}
-				item { ContextSwitch("Use for arrivals and departures", null, enabled) { enabled = it } }
+				item { ContextSwitch("Use for arrivals and departures", null, draft.enabled) { updateDraft(draft.copy(enabled = it)) } }
 				error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
 				actionError?.takeUnless { it == error }?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
-				if (candidate == null && name.isNotBlank()) {
+				if (candidate == null && draft.nameInput.isNotBlank()) {
 					item { Text("Enter valid coordinates and a radius from 50 to 10000 metres.", style = MaterialTheme.typography.bodySmall) }
 				}
 			}
 		},
 		confirmButton = { TextButton(onClick = { candidate?.let(onSave) }, enabled = candidate != null && !reading) { Text("Save") } },
-		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+		dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
 	)
 }
 
