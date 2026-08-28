@@ -32,6 +32,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -136,6 +137,7 @@ class MirrorDb(
 		createV19Tables(db)
 		createV20Tables(db)
 		createV21Tables(db)
+		createV22Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -170,6 +172,7 @@ class MirrorDb(
 		if (oldVersion < 19) createV19Tables(db)
 		if (oldVersion < 20) createV20Tables(db)
 		if (oldVersion < 21) createV21Tables(db)
+		if (oldVersion < 22) createV22Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -179,15 +182,7 @@ class MirrorDb(
 
 	private fun migrateSensitivePayloads(db: SQLiteDatabase) {
 		val mirrored = mutableListOf<Triple<String, String, String>>()
-		db.query(
-			"mirror",
-			arrayOf("entity", "rowkey", "payload"),
-			"entity IN (${SENSITIVE_MIRROR_ENTITIES.joinToString { "?" }})",
-			SENSITIVE_MIRROR_ENTITIES.toTypedArray(),
-			null,
-			null,
-			null,
-		).use { cursor ->
+		db.query("mirror", arrayOf("entity", "rowkey", "payload"), null, null, null, null, null).use { cursor ->
 			while (cursor.moveToNext()) {
 				val entity = cursor.getString(0)
 				val rowkey = cursor.getString(1)
@@ -208,15 +203,7 @@ class MirrorDb(
 			}
 		}
 		val queued = mutableListOf<Triple<String, String, String>>()
-		db.query(
-			"outbox",
-			arrayOf("idem_key", "payload"),
-			"op IN (${SENSITIVE_OUTBOX_OPS.joinToString { "?" }})",
-			SENSITIVE_OUTBOX_OPS.toTypedArray(),
-			null,
-			null,
-			null,
-		).use { cursor ->
+		db.query("outbox", arrayOf("idem_key", "payload"), null, null, null, null, null).use { cursor ->
 			while (cursor.moveToNext()) {
 				val idemKey = cursor.getString(0)
 				val payload = cursor.getString(1)
@@ -468,18 +455,33 @@ class MirrorDb(
 
 	/** Repairs notification receipts generated before the 64-character Pipe limit was enforced on Android. */
 	private fun createV18Repairs(db: SQLiteDatabase) {
-		db.execSQL(
-			"""UPDATE outbox
-				SET idem_key = substr(idem_key, 1, 64),
-					attempts = 0,
-					last_error = NULL,
-					status = 'pending',
-					retryable = 1,
-					next_attempt_at = 0
-				WHERE op = 'notification.ack'
-					AND idem_key LIKE 'notification-ack-batch-%'
-					AND length(idem_key) > 64""",
-		)
+		val repairs = mutableListOf<Triple<Long, String, String>>()
+		db.query(
+			"outbox",
+			arrayOf("id", "idem_key", "payload"),
+			"op = 'notification.ack' AND idem_key LIKE 'notification-ack-batch-%' AND length(idem_key) > 64",
+			null,
+			null,
+			null,
+			null,
+		).use { cursor ->
+			while (cursor.moveToNext()) repairs += Triple(cursor.getLong(0), cursor.getString(1), cursor.getString(2))
+		}
+		for ((id, oldKey, storedPayload) in repairs) {
+			val newKey = oldKey.take(64)
+			val payload = sensitivePayloads.decode(outboxPayloadScope(oldKey), storedPayload)
+			val values =
+				ContentValues().apply {
+					put("idem_key", newKey)
+					put("payload", sensitivePayloads.encode(outboxPayloadScope(newKey), payload))
+					put("attempts", 0)
+					putNull("last_error")
+					put("status", "pending")
+					put("retryable", 1)
+					put("next_attempt_at", 0)
+				}
+			check(db.update("outbox", values, "id = ?", arrayOf(id.toString())) == 1) { "Could not repair notification acknowledgement" }
+		}
 	}
 
 	private fun createV19Tables(db: SQLiteDatabase) {
@@ -582,6 +584,24 @@ class MirrorDb(
 				updated_at INTEGER NOT NULL
 			)""",
 		)
+	}
+
+	private fun createV22Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS local_entity_refs (
+				entity TEXT NOT NULL CHECK(entity IN ('todos', 'events')),
+				local_id INTEGER NOT NULL CHECK(local_id < 0),
+				client_ref TEXT NOT NULL,
+				create_payload TEXT NOT NULL,
+				remote_id INTEGER,
+				canonical_seen INTEGER NOT NULL DEFAULT 0,
+				created_at INTEGER NOT NULL,
+				acked_at INTEGER,
+				PRIMARY KEY (entity, local_id),
+				UNIQUE (entity, client_ref)
+			)""",
+		)
+		db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_entity_refs_remote ON local_entity_refs(entity, remote_id)")
 	}
 
 	private fun tableHasColumn(
@@ -730,27 +750,30 @@ class MirrorDb(
 		return out
 	}
 
+	/** Canonical mirror rows with every unresolved app mutation replayed in durable outbox order. */
+	fun projectedRows(entity: String): List<JsonObject> {
+		val canonical = rows(entity).values.mapNotNull { payload -> runCatching { Json.parseToJsonElement(payload).jsonObject }.getOrNull() }
+		val operations = operationsProjecting(entity)
+		if (operations.isEmpty()) return canonical
+		val queued =
+			outboxForOperations(operations).mapNotNull { item ->
+				val payload = runCatching(item::payloadObject).getOrNull() ?: return@mapNotNull null
+				OfflineQueuedMutation(item.op, payload, item.status == "failed")
+			}
+		return projectOfflineRows(entity, canonical, queued, localEntityReferences(entity))
+	}
+
 	private fun encodeMirrorPayload(
 		entity: String,
 		rowkey: String,
 		payload: String,
-	): String =
-		if (entity in SENSITIVE_MIRROR_ENTITIES) {
-			sensitivePayloads.encode(mirrorPayloadScope(entity, rowkey), payload)
-		} else {
-			payload
-		}
+	): String = sensitivePayloads.encode(mirrorPayloadScope(entity, rowkey), payload)
 
 	private fun decodeMirrorPayload(
 		entity: String,
 		rowkey: String,
 		payload: String,
-	): String =
-		if (entity in SENSITIVE_MIRROR_ENTITIES) {
-			sensitivePayloads.decode(mirrorPayloadScope(entity, rowkey), payload)
-		} else {
-			payload
-		}
+	): String = sensitivePayloads.decode(mirrorPayloadScope(entity, rowkey), payload)
 
 	fun wasNotificationPosted(id: Long): Boolean =
 		readableDatabase
@@ -837,18 +860,16 @@ class MirrorDb(
 	): String = sensitivePayloads.decode(recordPayloadScope(recordId), payload)
 
 	private fun encodeOutboxPayload(
-		op: String,
+		@Suppress("UNUSED_PARAMETER") op: String,
 		idemKey: String,
 		payload: String,
-	): String =
-		if (op in SENSITIVE_OUTBOX_OPS) sensitivePayloads.encode(outboxPayloadScope(idemKey), payload) else payload
+	): String = sensitivePayloads.encode(outboxPayloadScope(idemKey), payload)
 
 	private fun decodeOutboxPayload(
-		op: String,
+		@Suppress("UNUSED_PARAMETER") op: String,
 		idemKey: String,
 		payload: String,
-	): String =
-		if (op in SENSITIVE_OUTBOX_OPS) sensitivePayloads.decode(outboxPayloadScope(idemKey), payload) else payload
+	): String = sensitivePayloads.decode(outboxPayloadScope(idemKey), payload)
 
 	/**
 	 * Resolve Android's long-lived lookup URI to an opaque Clara identifier.
@@ -2774,8 +2795,8 @@ class MirrorDb(
 	): AutomationLocalSchedulePlan =
 		planAutomationLocalSchedule(
 			rules = automationLocalRules(readableDatabase),
-			todoRows = rows("todos").values,
-			eventRows = rows("events").values,
+			todoRows = projectedRows("todos").map(JsonObject::toString),
+			eventRows = projectedRows("events").map(JsonObject::toString),
 			calendarLinkRows = rows("calendarLinks").values,
 			deviceCalendarRows = rows("deviceCalendars").values,
 			devicePubkey = devicePubkey,
@@ -3327,14 +3348,164 @@ class MirrorDb(
 		payload: JsonObject,
 		idemKey: String,
 	): Boolean {
-		val cv =
+		val reference = localReferenceForCreate(op, payload)
+		if (reference == null) return insertOutbox(writableDatabase, op, payload, idemKey, System.currentTimeMillis())
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			val createdAt = System.currentTimeMillis()
+			if (!insertOutbox(database, op, payload, idemKey, createdAt)) return false
+			val values =
+				ContentValues().apply {
+					put("entity", reference.entity)
+					put("local_id", reference.localId)
+					put("client_ref", reference.clientRef)
+					put(
+						"create_payload",
+						sensitivePayloads.encode(localEntityReferenceScope(reference.entity, reference.clientRef), payload.toString()),
+					)
+					put("created_at", createdAt)
+				}
+			if (database.insertWithOnConflict("local_entity_refs", null, values, SQLiteDatabase.CONFLICT_IGNORE) == -1L) return false
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	private fun insertOutbox(
+		database: SQLiteDatabase,
+		op: String,
+		payload: JsonObject,
+		idemKey: String,
+		createdAt: Long,
+	): Boolean {
+		val values =
 			ContentValues().apply {
 				put("op", op)
 				put("payload", encodeOutboxPayload(op, idemKey, payload.toString()))
 				put("idem_key", idemKey)
-				put("created_at", System.currentTimeMillis())
+				put("created_at", createdAt)
 			}
-		return writableDatabase.insertWithOnConflict("outbox", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+		return database.insertWithOnConflict("outbox", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+	}
+
+	internal fun localEntityReferences(entity: String): List<LocalEntityReference> {
+		if (entity !in setOf("todos", "events")) return emptyList()
+		val references = mutableListOf<LocalEntityReference>()
+		readableDatabase.query(
+			"local_entity_refs",
+			arrayOf("local_id", "client_ref", "create_payload", "remote_id", "canonical_seen"),
+			"entity = ?",
+			arrayOf(entity),
+			null,
+			null,
+			"created_at, local_id",
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val localId = cursor.getInt(0)
+				val clientRef = cursor.getString(1)
+				val payload =
+					sensitivePayloads.decode(localEntityReferenceScope(entity, clientRef), cursor.getString(2))
+				val parsed = runCatching { Json.parseToJsonElement(payload).jsonObject }.getOrNull() ?: continue
+				references +=
+					LocalEntityReference(
+						entity = entity,
+						localId = localId,
+						clientRef = clientRef,
+						createPayload = parsed,
+						remoteId = if (cursor.isNull(3)) null else cursor.getInt(3),
+						canonicalSeen = cursor.getInt(4) != 0,
+					)
+			}
+		}
+		return references
+	}
+
+	internal fun remoteIdForLocal(
+		entity: String,
+		localId: Int,
+	): Int? =
+		readableDatabase.query(
+			"local_entity_refs",
+			arrayOf("remote_id"),
+			"entity = ? AND local_id = ?",
+			arrayOf(entity, localId.toString()),
+			null,
+			null,
+			null,
+		).use { cursor ->
+			if (!cursor.moveToFirst() || cursor.isNull(0)) null else cursor.getInt(0)
+		}
+
+	internal fun hasLocalEntityReference(
+		entity: String,
+		localId: Int,
+	): Boolean =
+		readableDatabase.query(
+			"local_entity_refs",
+			arrayOf("local_id"),
+			"entity = ? AND local_id = ?",
+			arrayOf(entity, localId.toString()),
+			null,
+			null,
+			null,
+			"1",
+		).use { it.moveToFirst() }
+
+	internal fun markCanonicalEntityReferencesSeen(
+		entity: String,
+		remoteIds: Collection<Int>,
+	) {
+		if (remoteIds.isEmpty() || entity !in setOf("todos", "events")) return
+		val database = writableDatabase
+		database.beginTransaction()
+		try {
+			val values = ContentValues().apply { put("canonical_seen", 1) }
+			for (remoteId in remoteIds) {
+				database.update(
+					"local_entity_refs",
+					values,
+					"entity = ? AND remote_id = ?",
+					arrayOf(entity, remoteId.toString()),
+				)
+			}
+			database.setTransactionSuccessful()
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	/** Persist create identity reconciliation before retiring the accepted outbox row. */
+	internal fun prepareOutboxAcknowledgement(
+		op: String,
+		idemKey: String,
+		ref: JsonObject?,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		val entity =
+			when (op) {
+				"todo.create" -> "todos"
+				"event.create" -> "events"
+				else -> return true
+			}
+		val remoteId = ref?.get("id")?.jsonPrimitive?.intOrNull ?: return false
+		val item = outboxItem(idemKey) ?: return false
+		val payload = runCatching(item::payloadObject).getOrNull() ?: return false
+		val local = localReferenceForCreate(op, payload)
+		if (local == null) return LOCAL_ENTITY_ID !in payload && LOCAL_ENTITY_REF !in payload
+		val values =
+			ContentValues().apply {
+				put("remote_id", remoteId)
+				put("acked_at", now)
+			}
+		return writableDatabase.update(
+			"local_entity_refs",
+			values,
+			"entity = ? AND local_id = ? AND client_ref = ? AND remote_id IS NULL",
+			arrayOf(entity, local.localId.toString(), local.clientRef),
+		) == 1 || remoteIdForLocal(entity, local.localId) == remoteId
 	}
 
 	fun pendingOutbox(
@@ -3578,6 +3749,7 @@ class MirrorDb(
 			status = cursor.getString(cursor.getColumnIndexOrThrow("status")),
 			retryable = cursor.getInt(cursor.getColumnIndexOrThrow("retryable")) != 0,
 			nextAttemptAt = cursor.getLong(cursor.getColumnIndexOrThrow("next_attempt_at")),
+			createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("created_at")),
 		)
 	}
 
@@ -3651,6 +3823,7 @@ class MirrorDb(
 		val status: String,
 		val retryable: Boolean,
 		val nextAttemptAt: Long,
+		val createdAt: Long = 0,
 	)
 
 	data class PhoneNotificationSource(
@@ -3784,7 +3957,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 21
+		const val VERSION = 22
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000
@@ -3805,54 +3978,6 @@ class MirrorDb(
 				"photos",
 				"relationships",
 			)
-		private val SENSITIVE_MIRROR_ENTITIES =
-			setOf(
-				"automationRules",
-				"automationRuns",
-				"deviceCommands",
-				"phoneCommands",
-				"events",
-				"calendarLinks",
-				"deviceCalendars",
-				"contextPreferences",
-				"contextPlaces",
-			)
-		private val SENSITIVE_OUTBOX_OPS =
-			setOf(
-				"automation.rule.create",
-				"automation.rule.update",
-				"automation.rule.archive",
-				"automation.rule.restore",
-				"automation.run.approve",
-				"automation.run.deny",
-				"automation.run.cancel",
-				"automation.event.batch",
-				"automation.local.claim",
-				"automation.local.release",
-				"automation.local.run",
-				"phone.device.command.ack",
-				"phone.device.command.result",
-				"phone.notification.upsert",
-				"phone.contact.configure",
-				"phone.contact.scan.begin",
-				"phone.contact.batch",
-				"phone.contact.scan.finish",
-				"phone.contact.purge",
-				"phone.calendar.configure",
-				"phone.calendar.purge",
-				"phone.calendar.event.upsert",
-				"phone.calendar.event.remove",
-				"phone.calendar.write.result",
-				"phone.context.configure",
-				"phone.context.observe",
-				"phone.context.place.upsert",
-				"phone.context.place.remove",
-				"phone.context.purge",
-				"phone.health.configure",
-				"phone.health.batch",
-				"phone.health.purge",
-				"phone.accessibility.audit",
-			)
 		private val PHONE_ACCESSIBILITY_TERMINAL_STATUSES = setOf("stopped", "failed", "completed")
 		private val PHONE_ACCESSIBILITY_EVENT_TYPES =
 			setOf("reviewed", "confirmed", "started", "observed", "step_started", "step_succeeded", "blocked", "failed", "stopped", "completed")
@@ -3869,6 +3994,11 @@ class MirrorDb(
 		private fun recordPayloadScope(recordId: String): String = "phone-notification-record:$recordId"
 
 		private fun outboxPayloadScope(idemKey: String): String = "phone-notification-outbox:$idemKey"
+
+		private fun localEntityReferenceScope(
+			entity: String,
+			clientRef: String,
+		): String = "local-entity-reference:$entity:$clientRef"
 
 		private fun phoneContactProviderScope(contactId: String): String = "phone-contact-provider:$contactId"
 

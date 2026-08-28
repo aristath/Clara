@@ -5,7 +5,11 @@ import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
+import clara.app.system.sync.OfflineQueuedMutation
+import clara.app.system.sync.prepareOfflineMutation
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -15,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import java.util.UUID
 
 /**
  * App-facing Core repository. Domain screens depend on this class, never on a
@@ -23,10 +28,12 @@ import kotlinx.serialization.json.buildJsonObject
  */
 class ClaraRepository(
 	private val source: ClaraDataSource,
+	private val newClientRef: () -> String = { UUID.randomUUID().toString() },
 ) : AutoCloseable {
 	private val recoveryRevision = MutableStateFlow(0L)
+	private val mutationRevision = MutableStateFlow(0L)
 	val connection: StateFlow<ConnectionSnapshot> = source.connection
-	val revision: StateFlow<Long> = source.revision
+	val revision: StateFlow<Long> = CombinedRevisionStateFlow(source.revision, mutationRevision)
 
 	fun rows(entity: String): List<JsonObject> = source.rows(entity)
 
@@ -68,8 +75,24 @@ class ClaraRepository(
 	fun mutate(
 		op: String,
 		payload: JsonObject = buildJsonObject {},
-	): Result<Unit> =
-		if (source.enqueue(op, payload)) Result.success(Unit) else Result.failure(IllegalStateException("Unable to queue change"))
+	): Result<Unit> {
+		val entity = if (op == "todo.create") "todos" else if (op == "event.create") "events" else null
+		val prepared =
+			if (entity == null) {
+				payload
+			} else {
+				prepareOfflineMutation(
+					op,
+					payload,
+					source.rows(entity),
+					source.queuedChanges(setOf(op)).map { OfflineQueuedMutation(it.operation, it.payload, it.status == QueuedChangeStatus.FAILED) },
+					newClientRef,
+				)
+			}
+		if (!source.enqueue(op, prepared)) return Result.failure(IllegalStateException("Unable to queue change"))
+		mutationRevision.update { it + 1 }
+		return Result.success(Unit)
+	}
 
 	suspend fun read(
 		method: String,
@@ -88,5 +111,21 @@ class ClaraRepository(
 
 	suspend fun cancelUpload(uploadId: String): Result<Unit> = runCatching { source.cancelUpload(uploadId) }
 
-	override fun close() = source.close()
+	override fun close() {
+		source.close()
+	}
+}
+
+@OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+private class CombinedRevisionStateFlow(
+	private val remote: StateFlow<Long>,
+	private val local: StateFlow<Long>,
+) : StateFlow<Long> {
+	override val value: Long get() = remote.value + local.value
+	override val replayCache: List<Long> get() = listOf(value)
+
+	override suspend fun collect(collector: FlowCollector<Long>): Nothing {
+		combine(remote, local) { remoteValue, localValue -> remoteValue + localValue }.collect(collector)
+		error("A StateFlow cannot complete")
+	}
 }

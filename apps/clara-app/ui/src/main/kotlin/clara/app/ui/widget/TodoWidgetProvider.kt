@@ -16,8 +16,6 @@ import clara.app.system.sync.MirrorDb
 import clara.app.ui.MainActivity
 import clara.app.ui.R
 import clara.app.ui.design.ClaraPalettePreference
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.LocalDateTime
@@ -31,7 +29,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
 	override fun onReceive(context: Context, intent: Intent) {
 		super.onReceive(context, intent)
 		when (intent.action) {
-			ACTION_COMPLETE -> completeTodo(context, intent.getIntExtra(EXTRA_TODO_ID, -1))
+			ACTION_COMPLETE -> completeTodo(context, intent.getIntExtra(EXTRA_TODO_ID, 0))
 			ACTION_OPEN -> context.startActivity(openTodosActivityIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 			ACTION_REFRESH -> {
 				ClaraBackgroundSync.enqueueCatchUp(context)
@@ -91,7 +89,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
 			val db = MirrorDb(context.applicationContext)
 			val rows =
 				try {
-					db.rows("todos").values.mapNotNull { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+					db.projectedRows("todos")
 				} finally {
 					db.close()
 				}
@@ -100,13 +98,10 @@ class TodoWidgetProvider : AppWidgetProvider() {
 		}
 
 		internal fun enqueueCompletion(context: Context, todoId: Int): Boolean {
-			if (todoId <= 0) return false
+			if (todoId == 0) return false
 			val db = MirrorDb(context.applicationContext)
 			return try {
-				val rows =
-					db.rows("todos").values.mapNotNull {
-						runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull()
-					}
+				val rows = db.projectedRows("todos")
 				if (todoWidgetItems(rows).none { it.id == todoId && !it.blocked }) return false
 				db.enqueueOutbox(
 					"todo.update",

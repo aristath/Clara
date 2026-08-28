@@ -9,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import clara.app.system.R
 import clara.app.system.sync.MirrorDb
+import kotlinx.serialization.json.JsonObject
 
 class ReminderReceiver : BroadcastReceiver() {
 	@SuppressLint("MissingPermission") // canPost() verifies POST_NOTIFICATIONS immediately before dispatch.
@@ -22,7 +23,7 @@ class ReminderReceiver : BroadcastReceiver() {
 				db.removeScheduledReminder(reminder.key)
 			}
 			ReminderScheduler.reconcile(context.applicationContext, db)
-			reminder.type != "todo" || todoCanComplete(db.rows("todos").values, reminder.entityId)
+			reminder.type != "todo" || todoCanComplete(db.projectedRows("todos").map(JsonObject::toString), reminder.entityId)
 		}
 		if (!ClaraNotifications.canPost(context)) return
 		ClaraNotifications.createChannels(context)
@@ -93,7 +94,7 @@ class ReminderReceiver : BroadcastReceiver() {
 internal fun reminderFromIntent(intent: Intent): ReminderSpec? {
 	val key = intent.getStringExtra(ReminderScheduler.EXTRA_KEY)?.takeIf(String::isNotBlank) ?: return null
 	val type = intent.getStringExtra(ReminderScheduler.EXTRA_TYPE)?.takeIf(String::isNotBlank) ?: return null
-	val entityId = intent.getLongExtra(ReminderScheduler.EXTRA_ENTITY_ID, -1).takeIf { it > 0 } ?: return null
+	val entityId = intent.getLongExtra(ReminderScheduler.EXTRA_ENTITY_ID, 0).takeIf { it != 0L } ?: return null
 	val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE)?.takeIf(String::isNotBlank) ?: return null
 	val body = intent.getStringExtra(ReminderScheduler.EXTRA_BODY)?.takeIf(String::isNotBlank) ?: return null
 	val destination = intent.getStringExtra(ReminderScheduler.EXTRA_DESTINATION)?.takeIf(String::isNotBlank) ?: return null

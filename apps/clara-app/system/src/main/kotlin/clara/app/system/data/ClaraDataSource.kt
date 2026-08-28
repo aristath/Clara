@@ -100,8 +100,7 @@ class ServiceClaraDataSource(
 	override val revision: StateFlow<Long> = DataSyncService.dataRevision
 
 	override fun rows(entity: String): List<JsonObject> =
-		DataSyncService.INSTANCE?.mirrorRows(entity)
-			?: mirror.rows(entity).values.mapNotNull(MirrorJson::parseObject)
+		DataSyncService.INSTANCE?.mirrorRows(entity) ?: mirror.projectedRows(entity)
 
 	override fun loadDraft(key: String): String? =
 		DataSyncService.INSTANCE?.db?.loadDraft(key) ?: mirror.loadDraft(key)

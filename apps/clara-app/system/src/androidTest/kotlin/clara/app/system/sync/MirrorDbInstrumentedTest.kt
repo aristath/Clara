@@ -745,6 +745,63 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun offlineCreatesProjectAcrossProcessDeathAndReconcileWithoutDisappearing() {
+		val prepared =
+			prepareOfflineMutation(
+				"todo.create",
+				buildJsonObject { put("title", "Created offline") },
+				emptyList(),
+				emptyList(),
+			) { "11111111-1111-4111-8111-111111111111" }
+		val localId = prepared[LOCAL_ENTITY_ID]!!.jsonPrimitive.content.toInt()
+		MirrorDb(context).use { db ->
+			assertTrue(db.enqueueOutbox("todo.create", prepared, "offline-create-key"))
+			assertEquals(localId, db.projectedRows("todos").single()["id"]!!.jsonPrimitive.content.toInt())
+			val rawOutbox =
+				db.readableDatabase.rawQuery("SELECT payload FROM outbox WHERE idem_key = 'offline-create-key'", null).use {
+					it.moveToFirst()
+					it.getString(0)
+				}
+			assertTrue(SensitivePayloadCodec.isEncoded(rawOutbox))
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertEquals("Created offline", reopened.projectedRows("todos").single()["title"]!!.jsonPrimitive.content)
+			assertTrue(reopened.prepareOutboxAcknowledgement("todo.create", "offline-create-key", buildJsonObject { put("id", 51) }, now = 100))
+			reopened.completeOutboxAcknowledgement("todo.create", "offline-create-key")
+			assertEquals(51, reopened.projectedRows("todos").single()["id"]!!.jsonPrimitive.content.toInt())
+			assertEquals(51, reopened.remoteIdForLocal("todos", localId))
+			assertTrue(
+				reopened.enqueueOutbox(
+					"todo.update",
+					buildJsonObject { put("id", localId); put("done", true) },
+					"offline-update-key",
+				),
+			)
+			val wire =
+				resolveOfflineWirePayload(
+					"todo.update",
+					reopened.outboxItem("offline-update-key")!!.payloadObject(),
+					reopened::remoteIdForLocal,
+				)
+			assertEquals(51, (wire as OfflineWirePayload.Ready).payload["id"]!!.jsonPrimitive.content.toInt())
+		}
+
+		MirrorDb(context).use { reopened ->
+			reopened.replaceRows("todos", mapOf("todos:51" to "{\"id\":51,\"title\":\"Created offline\",\"done\":false}"))
+			val projected = reopened.projectedRows("todos").single()
+			assertEquals(51, projected["id"]!!.jsonPrimitive.content.toInt())
+			assertEquals("true", projected["done"]!!.jsonPrimitive.content)
+			val rawMirror =
+				reopened.readableDatabase.rawQuery("SELECT payload FROM mirror WHERE entity = 'todos'", null).use {
+					it.moveToFirst()
+					it.getString(0)
+				}
+			assertTrue(SensitivePayloadCodec.isEncoded(rawMirror))
+		}
+	}
+
+	@Test
 	fun outboxSeparatesTerminalFailuresFromRetryableBackoff() {
 		MirrorDb(context).use { db ->
 			val payload = buildJsonObject { put("title", "Call the bank") }
@@ -848,6 +905,7 @@ class MirrorDbInstrumentedTest {
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_accessibility_reviews'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='automation_event_queue'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='automation_event_source_state'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='local_entity_refs'", null).use { it.moveToFirst() })
 			assertTrue(
 				upgraded.readableDatabase.rawQuery("PRAGMA table_info(automation_event_queue)", null).use { cursor ->
 					val name = cursor.getColumnIndexOrThrow("name")

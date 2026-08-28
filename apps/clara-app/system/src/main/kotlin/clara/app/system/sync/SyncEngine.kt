@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -238,13 +239,34 @@ class SyncEngine(
 		for (item in db.pendingOutbox()) {
 			val payload = item.payloadObject()
 			try {
-				val wirePayload = if (item.op == "chat.send") chatWirePayload(payload) else payload
+				val candidate = if (item.op == "chat.send") chatWirePayload(payload) else payload
+				val wirePayload =
+					when (val resolution = resolveOfflineWirePayload(item.op, candidate, db::remoteIdForLocal)) {
+						is OfflineWirePayload.Ready -> resolution.payload
+						is OfflineWirePayload.Waiting -> {
+							if (!db.hasLocalEntityReference(resolution.entity, resolution.localId)) {
+								db.outboxError(item.idemKey, "local_reference_missing", retryable = false)
+								onOutboxChanged()
+							}
+							return changed
+						}
+						is OfflineWirePayload.Invalid -> {
+							db.outboxError(item.idemKey, resolution.reason, retryable = false)
+							onOutboxChanged()
+							return changed
+						}
+					}
 				val resp = c.request(c.write(item.op, wirePayload, item.idemKey), timeoutMs = 30_000).jsonObject
 				val ok = resp["ok"]?.jsonPrimitive?.booleanOrNull == true
 				val error = resp["error"]?.jsonPrimitive?.content
 				val retryable = resp["retryable"]?.jsonPrimitive?.booleanOrNull == true
 				if (ok) {
 					val ref = resp["ref"] as? JsonObject
+					if (!db.prepareOutboxAcknowledgement(item.op, item.idemKey, ref)) {
+						db.outboxError(item.idemKey, "ack_reference_missing", retryable = true)
+						onOutboxChanged()
+						return changed
+					}
 					val replacementSession = ref?.get("sessionId")?.jsonPrimitive?.content
 					chatRecoverySession(payload)?.let { staleSession ->
 						if (replacementSession != null) {
@@ -320,6 +342,8 @@ internal suspend fun pullAndCheckpointSyncBatches(
 }
 
 internal const val CHAT_RECOVERY_SESSION = "_claraRecoverySessionId"
+internal const val CHAT_LOCAL_CREATED_AT = "_claraLocalCreatedAt"
+internal const val CHAT_LOCAL_ORDER_AFTER_ID = "_claraLocalOrderAfterId"
 private const val MIRROR_BATCH_CAP = 100
 
 internal data class ChatSessionRecovery(
@@ -348,7 +372,8 @@ internal fun missingChatSessionRecovery(
 	return ChatSessionRecovery(staleSession, recovered, newIdemKey)
 }
 
-internal fun chatWirePayload(payload: JsonObject): JsonObject = JsonObject(payload.filterKeys { it != CHAT_RECOVERY_SESSION })
+internal fun chatWirePayload(payload: JsonObject): JsonObject =
+	JsonObject(payload.filterKeys { it !in setOf(CHAT_RECOVERY_SESSION, CHAT_LOCAL_CREATED_AT, CHAT_LOCAL_ORDER_AFTER_ID) })
 
 internal fun chatRecoverySession(payload: JsonObject): String? =
 	payload[CHAT_RECOVERY_SESSION]?.jsonPrimitive?.content?.takeIf(String::isNotBlank)
@@ -390,6 +415,9 @@ internal class MirrorSink(
 			db.replaceDeviceCommandRowsAndQueueAcks(map)
 		} else {
 			db.replaceRows(entity, map)
+		}
+		if (entity == "todos" || entity == "events") {
+			db.markCanonicalEntityReferencesSeen(entity, snapshot.mapNotNull { it["id"]?.jsonPrimitive?.intOrNull })
 		}
 		db.setSyncState(entity, "state", 0, 0, version)
 	}

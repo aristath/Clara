@@ -130,7 +130,7 @@ private fun planTodoRule(
 	val leadMs = Math.multiplyExact(minutesBefore.toLong(), 60_000L)
 	return todos.mapNotNull { todo ->
 		if (todo.bool("done") == true || todo.isArchived()) return@mapNotNull null
-		val id = todo.long("id")?.takeIf { it > 0 } ?: return@mapNotNull null
+		val id = todo.long("id")?.takeIf { it != 0L } ?: return@mapNotNull null
 		val dueAt = todo.objectValue("due_at", "dueAt") ?: return@mapNotNull null
 		val dueFor = datePartsEpochMs(dueAt)
 		val scheduledFor = dueFor - leadMs

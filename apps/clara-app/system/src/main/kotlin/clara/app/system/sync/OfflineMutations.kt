@@ -1,0 +1,305 @@
+package clara.app.system.sync
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import java.security.MessageDigest
+
+internal const val LOCAL_ENTITY_ID = "_clara_local_id"
+internal const val LOCAL_ENTITY_REF = "_clara_local_ref"
+
+internal data class OfflineQueuedMutation(
+	val operation: String,
+	val payload: JsonObject,
+	val failed: Boolean = false,
+)
+
+internal data class LocalEntityReference(
+	val entity: String,
+	val localId: Int,
+	val clientRef: String,
+	val createPayload: JsonObject,
+	val remoteId: Int?,
+	val canonicalSeen: Boolean = false,
+)
+
+internal sealed interface OfflineWirePayload {
+	data class Ready(val payload: JsonObject) : OfflineWirePayload
+	data class Waiting(val entity: String, val localId: Int) : OfflineWirePayload
+	data class Invalid(val reason: String) : OfflineWirePayload
+}
+
+internal fun operationsProjecting(entity: String): Set<String> =
+	when (entity) {
+		"todos" -> setOf("todo.create", "todo.update", "todo.delete")
+		"events" -> setOf("event.create", "event.update", "event.delete")
+		"sessions" -> setOf("session.create", "session.rename", "session.agent", "session.archive", "session.delete")
+		else -> emptySet()
+	}
+
+internal fun prepareOfflineMutation(
+	operation: String,
+	payload: JsonObject,
+	canonicalRows: List<JsonObject>,
+	queued: List<OfflineQueuedMutation>,
+	newClientRef: () -> String,
+): JsonObject {
+	val entity = createEntity(operation) ?: return payload
+	if (payload.localId() != null && payload.clientRef() != null) return payload
+	val occupied = buildSet {
+		canonicalRows.mapNotNullTo(this) { it["id"]?.jsonPrimitive?.intOrNull }
+		queued.mapNotNullTo(this) { it.payload.localId() }
+	}
+	repeat(100) {
+		val clientRef = newClientRef()
+		val localId = localIdFor(entity, clientRef)
+		if (localId !in occupied) {
+			return JsonObject(
+				payload +
+					mapOf(
+						LOCAL_ENTITY_ID to JsonPrimitive(localId),
+						LOCAL_ENTITY_REF to JsonPrimitive(clientRef),
+					),
+			)
+		}
+	}
+	error("Unable to allocate a local entity identity")
+}
+
+internal fun projectOfflineRows(
+	entity: String,
+	canonicalRows: List<JsonObject>,
+	queued: List<OfflineQueuedMutation>,
+	references: List<LocalEntityReference> = emptyList(),
+	now: Long = System.currentTimeMillis(),
+): List<JsonObject> {
+	if (entity !in setOf("todos", "events", "sessions")) return canonicalRows
+	if (entity == "sessions") return projectSessions(canonicalRows, queued, now)
+
+	val rows = linkedMapOf<Int, JsonObject>()
+	val withoutId = mutableListOf<JsonObject>()
+	val resolvedIds = references.filter { it.entity == entity && it.remoteId != null }.associate { it.localId to checkNotNull(it.remoteId) }
+	for (row in canonicalRows) {
+		val id = row["id"]?.jsonPrimitive?.intOrNull
+		if (id == null) withoutId += row else rows[id] = row
+	}
+	for (reference in references.filter { it.entity == entity && it.remoteId != null && !it.canonicalSeen }) {
+		val remoteId = checkNotNull(reference.remoteId)
+		if (remoteId !in rows) rows[remoteId] = createProjection(entity, reference.createPayload, remoteId, rows.values, resolvedIds)
+	}
+	for (change in queued) {
+		when (change.operation) {
+			createOperation(entity) -> {
+				val localId = change.payload.localId() ?: continue
+				rows[localId] = createProjection(entity, change.payload, localId, rows.values, resolvedIds)
+			}
+			updateOperation(entity) -> {
+				val rawId = change.payload["id"]?.jsonPrimitive?.intOrNull ?: continue
+				val id = resolvedIds[rawId] ?: rawId
+				val current = rows[id] ?: continue
+				rows[id] = mergeEntityPatch(entity, current, resolveProjectedReferences(entity, change.payload, resolvedIds))
+			}
+			deleteOperation(entity) -> {
+				val rawId = change.payload["id"]?.jsonPrimitive?.intOrNull ?: continue
+				val id = resolvedIds[rawId] ?: rawId
+				rows.remove(id)
+			}
+		}
+	}
+	return withoutId + rows.values
+}
+
+internal fun resolveOfflineWirePayload(
+	operation: String,
+	payload: JsonObject,
+	remoteIdFor: (entity: String, localId: Int) -> Int?,
+): OfflineWirePayload {
+	val output = payload.filterKeys { it != LOCAL_ENTITY_ID && it != LOCAL_ENTITY_REF }.toMutableMap()
+	val idEntity = mutationIdEntity(operation)
+	if (idEntity != null) {
+		val id = output["id"]?.jsonPrimitive?.intOrNull
+		if (id != null && id < 0) {
+			val remote = remoteIdFor(idEntity, id) ?: return OfflineWirePayload.Waiting(idEntity, id)
+			output["id"] = JsonPrimitive(remote)
+		}
+	}
+	if (operation.startsWith("todo.")) {
+		val dependencies = output["dependencyIds"] as? JsonArray
+		if (dependencies != null) {
+			val resolved = mutableListOf<JsonElement>()
+			for (value in dependencies) {
+				val id = value.jsonPrimitive.intOrNull
+				if (id == null) return OfflineWirePayload.Invalid("todo_dependency_invalid")
+				if (id < 0) {
+					val remote = remoteIdFor("todos", id) ?: return OfflineWirePayload.Waiting("todos", id)
+					resolved += JsonPrimitive(remote)
+				} else {
+					resolved += value
+				}
+			}
+			output["dependencyIds"] = JsonArray(resolved)
+		}
+	}
+	if (operation == "phone.calendar.link") {
+		val eventId = output["event_id"]?.jsonPrimitive?.intOrNull
+		if (eventId != null && eventId < 0) {
+			val remote = remoteIdFor("events", eventId) ?: return OfflineWirePayload.Waiting("events", eventId)
+			output["event_id"] = JsonPrimitive(remote)
+		}
+	}
+	return OfflineWirePayload.Ready(JsonObject(output))
+}
+
+internal fun localReferenceForCreate(
+	operation: String,
+	payload: JsonObject,
+): LocalEntityReference? {
+	val entity = createEntity(operation) ?: return null
+	val localId = payload.localId() ?: return null
+	val clientRef = payload.clientRef() ?: return null
+	return LocalEntityReference(entity, localId, clientRef, payload, null)
+}
+
+private fun projectSessions(
+	canonicalRows: List<JsonObject>,
+	queued: List<OfflineQueuedMutation>,
+	now: Long,
+): List<JsonObject> {
+	val rows = canonicalRows.associateByTo(linkedMapOf()) { it["id"]?.jsonPrimitive?.content.orEmpty() }
+	for (change in queued) {
+		val id = change.payload["sessionId"]?.jsonPrimitive?.content ?: continue
+		val current = rows[id]
+		when (change.operation) {
+			"session.rename" -> if (current != null) rows[id] = JsonObject(current + ("name" to (change.payload["name"] ?: JsonNull)))
+			"session.agent" -> if (current != null) rows[id] = JsonObject(current + ("agent_id" to (change.payload["agentId"] ?: JsonNull)))
+			"session.archive" -> if (current != null) {
+				val archived = change.payload["archived"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() != false
+				rows[id] = JsonObject(current + ("archived_at" to if (archived) JsonPrimitive(now) else JsonNull))
+			}
+			"session.delete" -> rows.remove(id)
+		}
+	}
+	return rows.values.toList()
+}
+
+private fun createProjection(
+	entity: String,
+	payload: JsonObject,
+	id: Int,
+	currentRows: Collection<JsonObject>,
+	resolvedIds: Map<Int, Int>,
+): JsonObject {
+	val values = resolveProjectedReferences(entity, payload, resolvedIds).filterKeys { it != LOCAL_ENTITY_ID && it != LOCAL_ENTITY_REF }.toMutableMap()
+	values["id"] = JsonPrimitive(id)
+	when (entity) {
+		"todos" -> {
+			values.putIfAbsent("title", JsonPrimitive("Untitled"))
+			values.putIfAbsent("description", JsonPrimitive(""))
+			values.putIfAbsent("done", JsonPrimitive(false))
+			values.putIfAbsent("priority", JsonPrimitive("normal"))
+			values.putIfAbsent("tags", JsonArray(emptyList()))
+			values.putIfAbsent("dependencyIds", JsonArray(emptyList()))
+			values.putIfAbsent("metadata", JsonObject(emptyMap()))
+			values.putIfAbsent("recurrence", JsonNull)
+			values.putIfAbsent(
+				"sortOrder",
+				JsonPrimitive(currentRows.mapNotNull(::sortOrder).maxOrNull()?.plus(1_024.0) ?: 1_024.0),
+			)
+		}
+		"events" -> {
+			values.putIfAbsent("title", JsonPrimitive("Untitled"))
+			values.putIfAbsent("description", JsonPrimitive(""))
+			values.putIfAbsent("allDay", JsonPrimitive(false))
+			values.putIfAbsent("duration", JsonPrimitive("PT0S"))
+			values.putIfAbsent("metadata", JsonObject(emptyMap()))
+			values.putIfAbsent("recurrence", JsonNull)
+		}
+	}
+	return JsonObject(values)
+}
+
+private fun resolveProjectedReferences(
+	entity: String,
+	payload: JsonObject,
+	resolvedIds: Map<Int, Int>,
+): JsonObject {
+	val values = payload.toMutableMap()
+	val id = values["id"]?.jsonPrimitive?.intOrNull
+	if (id != null && id < 0) values["id"] = JsonPrimitive(resolvedIds[id] ?: id)
+	if (entity == "todos") {
+		val dependencies = values["dependencyIds"] as? JsonArray
+		if (dependencies != null) {
+			values["dependencyIds"] =
+				JsonArray(
+					dependencies.map { value ->
+						val dependencyId = value.jsonPrimitive.intOrNull
+						if (dependencyId == null) value else JsonPrimitive(resolvedIds[dependencyId] ?: dependencyId)
+					},
+				)
+		}
+	}
+	return JsonObject(values)
+}
+
+private fun mergeEntityPatch(
+	entity: String,
+	current: JsonObject,
+	patch: JsonObject,
+): JsonObject {
+	val values = current.toMutableMap()
+	when (entity) {
+		"todos" -> {
+			if ("dependencyIds" in patch) values.remove("dependencies")
+			if ("dueAt" in patch) values.remove("due_at")
+			if ("sortOrder" in patch) values.remove("sort_order")
+			if ("archived" in patch) values.remove("archived_at")
+		}
+		"events" -> if ("allDay" in patch) values.remove("all_day")
+	}
+	for ((key, value) in patch) if (key !in setOf(LOCAL_ENTITY_ID, LOCAL_ENTITY_REF)) values[key] = value
+	return JsonObject(values)
+}
+
+private fun sortOrder(row: JsonObject): Double? =
+	row["sortOrder"]?.jsonPrimitive?.doubleOrNull
+		?: row["sort_order"]?.jsonPrimitive?.content?.toDoubleOrNull()
+
+private fun JsonObject.localId(): Int? = this[LOCAL_ENTITY_ID]?.jsonPrimitive?.intOrNull
+
+private fun JsonObject.clientRef(): String? =
+	(this[LOCAL_ENTITY_REF] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+
+private fun localIdFor(entity: String, clientRef: String): Int {
+	val digest = MessageDigest.getInstance("SHA-256").digest("$entity:$clientRef".toByteArray(Charsets.UTF_8))
+	val positive =
+		((digest[0].toLong() and 0xff) shl 24) or
+			((digest[1].toLong() and 0xff) shl 16) or
+			((digest[2].toLong() and 0xff) shl 8) or
+			(digest[3].toLong() and 0xff)
+	return (-1L - (positive and Int.MAX_VALUE.toLong())).toInt()
+}
+
+private fun createEntity(operation: String): String? =
+	when (operation) {
+		"todo.create" -> "todos"
+		"event.create" -> "events"
+		else -> null
+	}
+
+private fun mutationIdEntity(operation: String): String? =
+	when (operation) {
+		"todo.update", "todo.delete" -> "todos"
+		"event.update", "event.delete" -> "events"
+		else -> null
+	}
+
+private fun createOperation(entity: String): String = if (entity == "todos") "todo.create" else "event.create"
+
+private fun updateOperation(entity: String): String = if (entity == "todos") "todo.update" else "event.update"
+
+private fun deleteOperation(entity: String): String = if (entity == "todos") "todo.delete" else "event.delete"

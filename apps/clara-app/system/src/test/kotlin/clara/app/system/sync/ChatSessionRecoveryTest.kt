@@ -15,7 +15,7 @@ class ChatSessionRecoveryTest {
 			MirrorDb.OutboxItem(
 				id = 7,
 				op = "chat.send",
-				payload = """{"content":"still send me","sessionId":"deleted-session","temperature":0.7}""",
+				payload = """{"content":"still send me","sessionId":"deleted-session","temperature":0.7,"$CHAT_LOCAL_CREATED_AT":100,"$CHAT_LOCAL_ORDER_AFTER_ID":9}""",
 				idemKey = "chat-original",
 				attempts = 0,
 				lastError = null,
@@ -34,6 +34,8 @@ class ChatSessionRecoveryTest {
 		assertEquals("still send me", wire["content"]?.jsonPrimitive?.content)
 		assertFalse("sessionId" in wire)
 		assertFalse(CHAT_RECOVERY_SESSION in wire)
+		assertFalse(CHAT_LOCAL_CREATED_AT in wire)
+		assertFalse(CHAT_LOCAL_ORDER_AFTER_ID in wire)
 
 		val recoveredItem = item.copy(payload = recovery.payload.toString(), idemKey = recovery.idemKey)
 		assertNull(missingChatSessionRecovery(recoveredItem, "session_not_found", "chat-second-recovery"))

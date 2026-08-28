@@ -8,6 +8,7 @@ import androidx.core.app.RemoteInput
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.device.PhoneDeviceCommands
 import clara.app.system.sync.MirrorDb
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
@@ -74,7 +75,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
 	private fun todoDone(context: Context, intent: Intent) {
 		val reminder = reminderFromIntent(intent) ?: return
 		MirrorDb(context.applicationContext).use { db ->
-			if (!todoCanComplete(db.rows("todos").values, reminder.entityId)) return
+			if (!todoCanComplete(db.projectedRows("todos").map(JsonObject::toString), reminder.entityId)) return
 			db.enqueueOutbox(
 				"todo.update",
 				buildJsonObject {

@@ -60,6 +60,26 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
+	fun pendingMessageSurvivesModelAndProcessRecreation() {
+		val originalId =
+			ChatModel(context).use { model ->
+				model.setActiveSession("offline-session")
+				assertTrue(model.send("Keep this while Clara is offline"))
+				model.messages().single().id
+			}
+
+		ChatModel(context).use { restored ->
+			assertEquals("offline-session", restored.activeSessionId)
+			val message = restored.messages().single()
+			assertTrue(message.pending)
+			assertEquals(ChatDelivery.SENDING, message.delivery)
+			assertEquals("Keep this while Clara is offline", message.content)
+			assertEquals(originalId, message.id)
+			assertTrue(message.id.startsWith("p-chat-"))
+		}
+	}
+
+	@Test
 	fun outgoingMessageTracksSendingFailureRetryAndDelivery() {
 		ChatModel(context).use { model ->
 			assertTrue(model.send("Are you there?"))
