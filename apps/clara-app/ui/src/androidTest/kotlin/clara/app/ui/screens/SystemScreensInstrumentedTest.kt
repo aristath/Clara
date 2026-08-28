@@ -691,6 +691,7 @@ internal class FakeSystemSource(
 	failures: List<FailedChange> = emptyList(),
 	connected: Boolean = true,
 	var enqueueSuccess: Boolean = true,
+	var draftSaveSuccess: Boolean = true,
 	var sensitiveDraftSaveSuccess: Boolean = true,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = connected, route = "TOR"))
@@ -707,7 +708,26 @@ internal class FakeSystemSource(
 	override fun rows(entity: String): List<JsonObject> = emptyList()
 	override fun loadDraft(key: String): String? = drafts[key]
 	override fun saveDraft(key: String, value: String?) {
+		check(draftSaveSuccess) { "draft storage unavailable" }
 		if (value == null) drafts.remove(key) else drafts[key] = value
+	}
+	override fun replaceDrafts(updates: Map<String, String?>): Boolean {
+		if (!draftSaveSuccess) return false
+		applyDraftUpdates(updates)
+		return true
+	}
+	override fun enqueueWithDraftUpdates(
+		op: String,
+		payload: JsonObject,
+		draftUpdates: Map<String, String?>,
+	): Boolean {
+		if (!enqueueSuccess || !draftSaveSuccess) return false
+		enqueued += op to payload
+		applyDraftUpdates(draftUpdates)
+		return true
+	}
+	private fun applyDraftUpdates(updates: Map<String, String?>) {
+		updates.forEach { (key, value) -> if (value == null) drafts.remove(key) else drafts[key] = value }
 	}
 	override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts[key]
 	override fun saveSensitiveDraft(key: String, value: String?) {

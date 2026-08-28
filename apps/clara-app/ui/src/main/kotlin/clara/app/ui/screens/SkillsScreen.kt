@@ -72,13 +72,28 @@ fun SkillsScreen(repository: ClaraRepository) {
 	val hasStoredEditorDraft = editingId?.let { repository.loadDraft(skillDraftKey(it)) } != null
 
 	fun openEditor(target: String) {
-		editorTarget = target
-		repository.saveDraft(ACTIVE_SKILL_EDITOR_KEY, target)
+		repository.replaceDrafts(mapOf(ACTIVE_SKILL_EDITOR_KEY to target)).fold(
+			onSuccess = {
+				editorTarget = target
+				error = null
+			},
+			onFailure = { error = "Couldn’t open this skill editor because its recovery state could not be saved locally." },
+		)
 	}
 
-	fun closeEditor() {
+	fun closeEditor(): Result<Unit> =
+		repository.replaceDrafts(mapOf(ACTIVE_SKILL_EDITOR_KEY to null)).onSuccess {
+			editorTarget = ""
+			error = null
+		}.onFailure {
+			error = "Couldn’t close this skill editor because its recovery state could not be saved locally."
+		}
+
+	fun finishEditor(message: String?) {
 		editorTarget = ""
-		repository.saveDraft(ACTIVE_SKILL_EDITOR_KEY, null)
+		notice = message
+		error = null
+		refresh += 1
 	}
 
 	LaunchedEffect(refresh, revision) {
@@ -91,8 +106,7 @@ fun SkillsScreen(repository: ClaraRepository) {
 
 	LaunchedEffect(editingId, loading, skills) {
 		if (editingId != null && !loading && editing == null && !hasStoredEditorDraft) {
-			error = "This skill could not be restored"
-			closeEditor()
+			closeEditor().onSuccess { error = "This skill could not be restored" }
 		}
 	}
 
@@ -103,13 +117,10 @@ fun SkillsScreen(repository: ClaraRepository) {
 			skillId = editingId,
 			skill = editing,
 			onBack = { closeEditor() },
-			onQueued = { message ->
-				notice = message
-				error = null
-				closeEditor()
-				refresh += 1
-			},
+			onDiscarded = { finishEditor(null) },
+			onQueued = { message -> finishEditor(message) },
 			onError = { error = it },
+			screenError = error,
 		)
 		return
 	}
@@ -175,9 +186,11 @@ private fun SkillEditor(
 	repository: ClaraRepository,
 	skillId: String?,
 	skill: SkillRecord?,
-	onBack: () -> Unit,
+	onBack: () -> Result<Unit>,
+	onDiscarded: () -> Unit,
 	onQueued: (String) -> Unit,
 	onError: (String) -> Unit,
+	screenError: String?,
 ) {
 	val focusManager = LocalFocusManager.current
 	val keyboardController = LocalSoftwareKeyboardController.current
@@ -199,26 +212,35 @@ private fun SkillEditor(
 		nextDescription: String = description,
 		nextContent: String = content,
 		nextDisabled: Boolean = disabled,
-	) {
-		actionError = null
-		repository.saveDraft(draftKey, storedSkillDraft(SkillDraft(nextId, nextName, nextDescription, nextContent, nextDisabled)))
-	}
+	): Boolean =
+		repository.replaceDrafts(
+			mapOf(draftKey to storedSkillDraft(SkillDraft(nextId, nextName, nextDescription, nextContent, nextDisabled))),
+		).fold(
+			onSuccess = {
+				actionError = null
+				true
+			},
+			onFailure = {
+				actionError = "Couldn’t save this skill draft locally. Free storage and try again."
+				false
+			},
+		)
 
 	Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
-			IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to skills") }
+			IconButton(onClick = { onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to skills") }
 			Column {
 				Text(if (isNew) "New skill" else skill?.name ?: restored?.name ?: skillId.orEmpty(), style = MaterialTheme.typography.headlineSmall)
 				skill?.let { Text(skillStatus(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 			}
 		}
-		actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-		if (isNew) OutlinedTextField(id, { persistDraft(nextId = it); id = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Skill ID") }, supportingText = { Text("Lowercase letters, numbers, dashes, and underscores") }, singleLine = true)
-		OutlinedTextField(name, { persistDraft(nextName = it); name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-		OutlinedTextField(description, { persistDraft(nextDescription = it); description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
+		(actionError ?: screenError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+		if (isNew) OutlinedTextField(id, { if (persistDraft(nextId = it)) id = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Skill ID") }, supportingText = { Text("Lowercase letters, numbers, dashes, and underscores") }, singleLine = true)
+		OutlinedTextField(name, { if (persistDraft(nextName = it)) name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+		OutlinedTextField(description, { if (persistDraft(nextDescription = it)) description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
 		OutlinedTextField(
 			content,
-			{ persistDraft(nextContent = it); content = it },
+			{ if (persistDraft(nextContent = it)) content = it },
 			modifier = Modifier.fillMaxWidth().weight(1f),
 			label = { Text("Instructions") },
 			textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -228,7 +250,7 @@ private fun SkillEditor(
 				Text("Disabled", style = MaterialTheme.typography.titleMedium)
 				Text("Keep the skill but prevent Clara from using it", color = MaterialTheme.colorScheme.onSurfaceVariant)
 			}
-			Switch(checked = disabled, onCheckedChange = { persistDraft(nextDisabled = it); disabled = it })
+			Switch(checked = disabled, onCheckedChange = { if (persistDraft(nextDisabled = it)) disabled = it })
 		}
 		validation?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 		Button(
@@ -239,9 +261,13 @@ private fun SkillEditor(
 				validation = draft.validationError(isNew)
 				if (validation == null) {
 					val payload = if (isNew) draft.payload(true) else buildJsonObject { put("id", skillId); draft.payload(false).forEach { (key, value) -> put(key, value) } }
-					val queued = repository.mutate(if (isNew) "skill.create" else "skill.update", payload)
+					val queued =
+						repository.mutateWithDraftUpdates(
+							if (isNew) "skill.create" else "skill.update",
+							payload,
+							mapOf(draftKey to null, ACTIVE_SKILL_EDITOR_KEY to null),
+						)
 					if (queued.isSuccess) {
-						repository.saveDraft(draftKey, null)
 						onQueued(if (isNew) "Skill creation queued" else "Skill update queued")
 					} else {
 						val message = "Could not queue skill change"
@@ -253,7 +279,12 @@ private fun SkillEditor(
 			modifier = Modifier.fillMaxWidth(),
 		) { Text("Save skill") }
 		TextButton(
-			onClick = { repository.saveDraft(draftKey, null); onBack() },
+			onClick = {
+				repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_SKILL_EDITOR_KEY to null)).fold(
+					onSuccess = { onDiscarded() },
+					onFailure = { actionError = "Couldn’t discard this skill draft locally. Free storage and try again." },
+				)
+			},
 			modifier = Modifier.align(Alignment.End),
 		) { Text("Discard draft") }
 		if (!isNew && skill != null) {
@@ -298,9 +329,13 @@ private fun SkillEditor(
 			confirmButton = {
 				TextButton(onClick = {
 					val op = if (reset) "skill.reset" else "skill.delete"
-					val queued = repository.mutate(op, buildJsonObject { put("id", skill!!.id) })
+					val queued =
+						repository.mutateWithDraftUpdates(
+							op,
+							buildJsonObject { put("id", skill!!.id) },
+							mapOf(draftKey to null, ACTIVE_SKILL_EDITOR_KEY to null),
+						)
 					if (queued.isSuccess) {
-						repository.saveDraft(draftKey, null)
 						onQueued(if (reset) "Built-in skill restored" else "Skill change queued")
 					} else {
 						val message = "Could not queue skill change"
