@@ -1519,7 +1519,7 @@ private fun ChatTestApp(
 	}
 }
 
-private class FakeChatController(
+internal class FakeChatController(
 	private val messages: List<ChatMsg> = emptyList(),
 	private val sessions: List<ChatSession> = listOf(ChatSession("session-1", "Project", 1)),
 	initialExternalContexts: List<ChatPart.ExternalContext> = emptyList(),

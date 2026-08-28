@@ -84,6 +84,7 @@ class MeetingRecordingUiInstrumentedTest {
 		val player = FakePlayer()
 		var added: MeetingRecording? = null
 		var addedTitle: String? = null
+		var draftedTitle: String? = null
 		compose.setContent {
 			ClaraTheme {
 				MeetingRecordingComposerStrip(
@@ -94,6 +95,7 @@ class MeetingRecordingUiInstrumentedTest {
 					onFinish = {},
 					onRetry = {},
 					onRename = { _, _ -> },
+					onTitleDraftChanged = { _, title -> draftedTitle = title },
 					onAdd = { item, title -> added = item; addedTitle = title },
 					onDiscard = {},
 					addEnabled = true,
@@ -102,6 +104,7 @@ class MeetingRecordingUiInstrumentedTest {
 		}
 
 		compose.onNodeWithContentDescription("Meeting title").performTextReplacement("Decisions")
+		compose.runOnIdle { assertEquals("Decisions", draftedTitle) }
 		compose.onNodeWithText("1:05 · 4.0 KB").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Play meeting preview").performClick()
 		compose.onNodeWithContentDescription("Pause meeting preview").assertIsDisplayed()

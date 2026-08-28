@@ -112,6 +112,13 @@ cross a durable boundary before display. Phone-document drafts remain in the
 protected store, and an unresolved external-change conflict is durable state:
 recreation cannot silently rebase it or enable replacement without review.
 
+Meeting-recording review titles use an immediate protected draft, including
+valid intermediate blank text, before the bounded atomic metadata rename. A
+successful matching rename, attachment staging, or explicit discard clears it;
+a newer edit or failed rename remains recoverable after process recreation.
+The pre-recording consent title is protected and restored by the same rule
+until recording begins, permission is denied, or the user explicitly cancels.
+
 The chat composer exposes the Android IME Send action. With a hardware
 keyboard, Enter remains available for multiline prompts and Ctrl+Enter (or
 Command+Enter) sends through the same durable queue path as the visible Send

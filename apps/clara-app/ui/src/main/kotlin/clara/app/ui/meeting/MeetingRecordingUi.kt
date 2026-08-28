@@ -34,7 +34,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +42,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import clara.app.ui.voice.VoiceNotePlayer
 import clara.app.ui.voice.VoiceNotePlaybackState
@@ -66,7 +66,7 @@ internal fun MeetingConsentDialog(
 					onValueChange = { if (it.length <= 120) onTitleChanged(it) },
 					label = { Text("Title") },
 					singleLine = true,
-					modifier = Modifier.fillMaxWidth(),
+					modifier = Modifier.fillMaxWidth().testTag("meeting-consent-title"),
 				)
 				Text(
 					"Clara records microphone audio only. Make sure everyone agrees before you start. Recording remains visible and controllable until you finish or discard it.",
@@ -89,6 +89,8 @@ internal fun MeetingRecordingComposerStrip(
 	onFinish: () -> Unit,
 	onRetry: () -> Unit,
 	onRename: (MeetingRecording, String) -> Unit,
+	titleDraft: String? = null,
+	onTitleDraftChanged: (MeetingRecording, String) -> Unit = { _, _ -> },
 	onAdd: (MeetingRecording, String) -> Unit,
 	onDiscard: () -> Unit,
 	addEnabled: Boolean,
@@ -102,7 +104,8 @@ internal fun MeetingRecordingComposerStrip(
 		when (state) {
 			is MeetingRecordingState.Recording -> MeetingRecordingStrip(state, onPause, onResume, onFinish, onDiscard)
 			is MeetingRecordingState.Finalizing -> MeetingFinalizingStrip(state, onDiscard)
-			is MeetingRecordingState.Ready -> MeetingReadyStrip(state, playback, player, onRename, onAdd, onDiscard, addEnabled)
+			is MeetingRecordingState.Ready ->
+				MeetingReadyStrip(state, playback, player, onRename, titleDraft, onTitleDraftChanged, onAdd, onDiscard, addEnabled)
 			is MeetingRecordingState.Failed -> MeetingFailureStrip(state, onRetry, onDiscard)
 			is MeetingRecordingState.Idle -> state.notice?.let { MeetingNoticeStrip(it, onDiscard) }
 		}
@@ -200,12 +203,14 @@ private fun MeetingReadyStrip(
 	playback: VoiceNotePlaybackState,
 	player: VoiceNotePlayer,
 	onRename: (MeetingRecording, String) -> Unit,
+	titleDraft: String?,
+	onTitleDraftChanged: (MeetingRecording, String) -> Unit,
 	onAdd: (MeetingRecording, String) -> Unit,
 	onDiscard: () -> Unit,
 	addEnabled: Boolean,
 ) {
 	val recording = state.recording
-	var title by rememberSaveable(recording.id) { mutableStateOf(recording.title) }
+	var title by remember(recording.id) { mutableStateOf(titleDraft ?: recording.title) }
 	val currentPlayback = playback.noteId == recording.id
 	LaunchedEffect(recording.id, title) {
 		delay(400)
@@ -222,7 +227,12 @@ private fun MeetingReadyStrip(
 			Column(Modifier.weight(1f)) {
 				BasicTextField(
 					value = title,
-					onValueChange = { if (it.length <= 120) title = it },
+					onValueChange = { next ->
+						if (next.length <= 120) {
+							onTitleDraftChanged(recording, next)
+							title = next
+						}
+					},
 					singleLine = true,
 					textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
 					cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
