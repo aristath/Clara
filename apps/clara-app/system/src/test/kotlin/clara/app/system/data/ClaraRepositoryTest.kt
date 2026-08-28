@@ -149,6 +149,36 @@ class ClaraRepositoryTest {
 			assertEquals("Available offline", ((page["items"] as kotlinx.serialization.json.JsonArray).single() as JsonObject)["content"]?.jsonPrimitive?.content)
 		}
 
+	@Test
+	fun `queued file rename reads through the cached source path`() =
+		runTest {
+			val source = FakeSource()
+			source.rpcResponder = { _, params ->
+				if (params["path"]?.jsonPrimitive?.content != "old/note.txt") throw IllegalStateException("offline")
+				buildJsonObject {
+					put("path", "old/note.txt")
+					put("name", "note.txt")
+					put("sizeBytes", 5)
+					put("updatedAt", "")
+					put("mimeType", "text/plain")
+					put("textLike", true)
+					put("image", false)
+					put("content", "hello")
+					put("truncated", false)
+				}
+			}
+			val repository = ClaraRepository(source)
+			repository.mutate(
+				"file.rename",
+				buildJsonObject { put("path", "old/note.txt"); put("nextPath", "new/note.txt") },
+			).getOrThrow()
+
+			val content = repository.read("files.read", buildJsonObject { put("path", "new/note.txt") }).getOrThrow() as JsonObject
+
+			assertEquals("new/note.txt", content["path"]?.jsonPrimitive?.content)
+			assertEquals("hello", content["content"]?.jsonPrimitive?.content)
+		}
+
 	private class FakeSource : ClaraDataSource {
 		override val connection = MutableStateFlow(ConnectionSnapshot())
 		override val revision = MutableStateFlow(0L)
@@ -160,6 +190,7 @@ class ClaraRepositoryTest {
 		var lastCancelledUpload: String? = null
 		var rpcResult: JsonElement = buildJsonObject { put("ok", true) }
 		var rpcFailure: Throwable? = null
+		var rpcResponder: ((String, JsonObject) -> JsonElement)? = null
 		val drafts = mutableMapOf<String, String>()
 		val sensitiveDrafts = mutableMapOf<String, String>()
 		val failures = mutableListOf(FailedChange("failed-key-1234", "todo.create", 1, "title_required"))
@@ -202,6 +233,7 @@ class ClaraRepositoryTest {
 			params: JsonObject,
 		): JsonElement {
 			lastRpc = method
+			rpcResponder?.let { return it(method, params) }
 			rpcFailure?.let { throw it }
 			return rpcResult
 		}

@@ -67,6 +67,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
+import clara.app.system.sync.LOCAL_FILE_ENTRY
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
@@ -534,7 +535,27 @@ private fun WorkspaceFilesPane(
 					renameTarget = null
 					return@RenameWorkspaceDialog
 				}
-				val queued = repository.mutate("file.rename", buildJsonObject { put("path", entry.path); put("nextPath", nextPath) })
+				val queued =
+					repository.mutate(
+						"file.rename",
+						buildJsonObject {
+							put("path", entry.path)
+							put("nextPath", nextPath)
+							put(
+								LOCAL_FILE_ENTRY,
+								buildJsonObject {
+									put("name", entry.name)
+									put("path", entry.path)
+									put("type", if (entry.directory) "dir" else "file")
+									entry.sizeBytes?.let { put("sizeBytes", it) }
+									entry.updatedAt?.let { put("updatedAt", it) }
+									put("extension", entry.extension)
+									put("textLike", entry.textLike)
+									put("image", entry.image)
+								},
+							)
+						},
+					)
 				if (queued.isSuccess) {
 					listing = listing?.apply(WorkspaceMutation.Rename(entry.path, nextPath))
 					notice = "Rename or move queued"

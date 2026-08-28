@@ -14,6 +14,7 @@ internal fun operationsProjectingRpc(method: String): Set<String> =
 		"profile.get" -> setOf("profile.update")
 		"skills.list" -> setOf("skill.create", "skill.update", "skill.delete", "skill.reset")
 		"memory.list", "memory.get", "memory.stats" -> setOf("memory.create", "memory.update", "memory.delete", "memory.reinforce")
+		"files.list", "files.read" -> setOf("file.mkdir", "file.create", "file.write", "file.rename", "file.delete")
 		else -> emptySet()
 	}
 
@@ -25,7 +26,10 @@ internal fun rpcRefreshAfterWrite(operation: String): String? =
 		else -> null
 	}
 
-internal fun offlineRpcSeed(method: String): JsonElement? =
+internal fun offlineRpcSeed(
+	method: String,
+	params: JsonObject = JsonObject(emptyMap()),
+): JsonElement? =
 	when (method) {
 		"settings.get" -> JsonObject(mapOf("userPreferences" to JsonObject(emptyMap()), "device" to JsonObject(emptyMap())))
 		"profile.get" -> JsonObject(emptyMap())
@@ -33,8 +37,37 @@ internal fun offlineRpcSeed(method: String): JsonElement? =
 		"memory.list" -> JsonObject(mapOf("items" to JsonArray(emptyList()), "total" to JsonPrimitive(0), "source" to JsonPrimitive("offline")))
 		"memory.get" -> JsonObject(emptyMap())
 		"memory.stats" -> JsonObject(mapOf("totalMemories" to JsonPrimitive(0), "recentMemories" to JsonPrimitive(0), "source" to JsonPrimitive("offline")))
+		"files.list" -> {
+			val path = params.string("path").orEmpty()
+			JsonObject(
+				mapOf(
+					"path" to JsonPrimitive(path),
+					"parentPath" to (fileParent(path).takeIf { path.isNotEmpty() }?.let(::JsonPrimitive) ?: JsonNull),
+					"entries" to JsonArray(emptyList()),
+				),
+			)
+		}
+		"files.read" -> JsonObject(emptyMap())
 		else -> null
 	}
+
+internal fun offlineRpcFallbackParams(
+	method: String,
+	params: JsonObject,
+	queued: List<OfflineQueuedMutation>,
+): JsonObject? {
+	if (method !in setOf("files.list", "files.read")) return null
+	val requested = params.string("path") ?: return null
+	var source = requested
+	for (change in queued.asReversed()) {
+		val nextPath = change.payload.string("nextPath")
+		if (change.operation == "file.rename" && nextPath != null && (source == nextPath || source.startsWith("$nextPath/"))) {
+			val path = change.payload.string("path") ?: continue
+			source = path + source.removePrefix(nextPath)
+		}
+	}
+	return if (source == requested) null else JsonObject(params + ("path" to JsonPrimitive(source)))
+}
 
 /** Apply durable queued writes over a cached RPC snapshot after process death or offline startup. */
 internal fun projectOfflineRpc(
@@ -51,8 +84,160 @@ internal fun projectOfflineRpc(
 		"memory.list" -> projectMemoryList(canonical as? JsonObject ?: return canonical, params, queued, now)
 		"memory.get" -> projectMemoryGet(canonical as? JsonObject ?: return canonical, params, queued, now)
 		"memory.stats" -> projectMemoryStats(canonical as? JsonObject ?: return canonical, queued)
+		"files.list" -> projectFilesList(canonical as? JsonObject ?: return canonical, params, queued)
+		"files.read" -> projectFileRead(canonical as? JsonObject ?: return canonical, params, queued)
 		else -> canonical
 	}
+
+private fun projectFilesList(
+	canonical: JsonObject,
+	params: JsonObject,
+	queued: List<OfflineQueuedMutation>,
+): JsonElement {
+	val requestedPath = params.string("path").orEmpty()
+	var currentListingPath = canonical.string("path") ?: requestedPath
+	val rows =
+		(canonical["entries"] as? JsonArray)
+			?.mapNotNull { it as? JsonObject }
+			?.associateByTo(linkedMapOf()) { it.string("path").orEmpty() }
+			?: linkedMapOf()
+	for (change in queued) {
+		val path = change.payload.string("path") ?: continue
+		when (change.operation) {
+			"file.mkdir", "file.create" -> if (fileParent(path) == currentListingPath) {
+				rows[path] = projectedFileEntry(path, change.operation == "file.mkdir", change.payload.string("content").orEmpty())
+			}
+			"file.write" -> if (fileParent(path) == currentListingPath) {
+				val current = rows[path]
+				if (current != null) rows[path] = projectedFileEntry(path, false, change.payload.string("content").orEmpty(), current)
+			}
+			"file.rename" -> {
+				val nextPath = change.payload.string("nextPath") ?: continue
+				if (currentListingPath == path || currentListingPath.startsWith("$path/")) {
+					currentListingPath = nextPath + currentListingPath.removePrefix(path)
+					val moved =
+						rows.values.map { entry ->
+							val entryPath = entry.string("path") ?: return@map entry
+							if (entryPath == path || entryPath.startsWith("$path/")) {
+								renameFileEntry(entry, nextPath + entryPath.removePrefix(path))
+							} else {
+								entry
+							}
+						}
+					rows.clear()
+					moved.associateByTo(rows) { it.string("path").orEmpty() }
+					continue
+				}
+				val current = rows.remove(path) ?: change.payload[LOCAL_FILE_ENTRY] as? JsonObject
+				if (fileParent(nextPath) == currentListingPath && current != null) rows[nextPath] = renameFileEntry(current, nextPath)
+			}
+			"file.delete" -> {
+				if (currentListingPath == path || currentListingPath.startsWith("$path/")) return JsonNull
+				rows.remove(path)
+				rows.keys.filter { it.startsWith("$path/") }.forEach(rows::remove)
+			}
+		}
+	}
+	if (currentListingPath != requestedPath) return JsonNull
+	val entries =
+		rows.values.sortedWith(
+			compareByDescending<JsonObject> { it.string("type") == "dir" }
+				.thenBy(String.CASE_INSENSITIVE_ORDER) { it.string("name").orEmpty() },
+		)
+	return JsonObject(
+		canonical +
+			mapOf(
+				"path" to JsonPrimitive(currentListingPath),
+				"parentPath" to (fileParent(currentListingPath).takeIf { currentListingPath.isNotEmpty() }?.let(::JsonPrimitive) ?: JsonNull),
+				"entries" to JsonArray(entries),
+			),
+	)
+}
+
+private fun projectFileRead(
+	canonical: JsonObject,
+	params: JsonObject,
+	queued: List<OfflineQueuedMutation>,
+): JsonElement {
+	val requestedPath = params.string("path") ?: canonical.string("path") ?: return canonical
+	var result: JsonObject? = canonical.takeIf { it.string("path") != null }
+	var currentPath = canonical.string("path") ?: requestedPath
+	for (change in queued) {
+		val path = change.payload.string("path") ?: continue
+		when (change.operation) {
+			"file.create", "file.write" -> if (path == currentPath) {
+				result = projectedFileContent(path, change.payload.string("content").orEmpty(), result)
+			}
+			"file.rename" -> {
+				val nextPath = change.payload.string("nextPath") ?: continue
+				if (currentPath == path || currentPath.startsWith("$path/")) {
+					currentPath = nextPath + currentPath.removePrefix(path)
+					result = result?.let { renameFileContent(it, currentPath) }
+				}
+			}
+			"file.delete" -> if (currentPath == path || currentPath.startsWith("$path/")) result = null
+		}
+	}
+	return result?.takeIf { currentPath == requestedPath } ?: JsonNull
+}
+
+private fun projectedFileEntry(
+	path: String,
+	directory: Boolean,
+	content: String,
+	current: JsonObject? = null,
+): JsonObject {
+	val extension = if (directory) "" else path.substringAfterLast('.', "").let { if (it == path) "" else ".${it.lowercase()}" }
+	return JsonObject(
+		(current ?: JsonObject(emptyMap())) +
+			mapOf(
+				"name" to JsonPrimitive(path.substringAfterLast('/')),
+				"path" to JsonPrimitive(path),
+				"type" to JsonPrimitive(if (directory) "dir" else "file"),
+				"sizeBytes" to if (directory) JsonNull else JsonPrimitive(content.toByteArray(Charsets.UTF_8).size),
+				"updatedAt" to JsonNull,
+				"extension" to JsonPrimitive(extension),
+				"textLike" to JsonPrimitive(!directory && extension in TEXT_FILE_EXTENSIONS),
+				"image" to JsonPrimitive(!directory && extension in IMAGE_FILE_EXTENSIONS),
+			),
+	)
+}
+
+private fun projectedFileContent(
+	path: String,
+	content: String,
+	current: JsonObject?,
+): JsonObject {
+	val entry = projectedFileEntry(path, false, content, current)
+	return JsonObject(
+		entry +
+			mapOf(
+				"mimeType" to JsonPrimitive(if (entry.boolean("image")) "image/${entry.string("extension")?.removePrefix(".")}" else "text/plain; charset=utf-8"),
+				"content" to JsonPrimitive(content),
+				"truncated" to JsonPrimitive(false),
+			),
+	)
+}
+
+private fun renameFileEntry(
+	current: JsonObject,
+	nextPath: String,
+): JsonObject =
+	projectedFileEntry(nextPath, current.string("type") == "dir", "", current).let { renamed ->
+		if (current.string("type") == "file" && current["sizeBytes"] != null) JsonObject(renamed + ("sizeBytes" to checkNotNull(current["sizeBytes"]))) else renamed
+	}
+
+private fun renameFileContent(
+	current: JsonObject,
+	nextPath: String,
+): JsonObject =
+	JsonObject(current + mapOf("path" to JsonPrimitive(nextPath), "name" to JsonPrimitive(nextPath.substringAfterLast('/'))))
+
+private fun fileParent(path: String): String = path.substringBeforeLast('/', "")
+
+private val TEXT_FILE_EXTENSIONS =
+	setOf(".c", ".conf", ".cpp", ".css", ".csv", ".env", ".go", ".html", ".js", ".json", ".jsonl", ".log", ".md", ".mjs", ".py", ".rs", ".sh", ".toml", ".ts", ".txt", ".xml", ".yaml", ".yml")
+private val IMAGE_FILE_EXTENSIONS = setOf(".avif", ".gif", ".jpg", ".jpeg", ".png", ".svg", ".webp")
 
 private fun projectMemoryList(
 	canonical: JsonObject,

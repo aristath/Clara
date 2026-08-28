@@ -20,6 +20,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import clara.app.system.data.ClaraDataSource
 import clara.app.system.data.FailedChange
+import clara.app.system.data.QueuedChange
+import clara.app.system.data.QueuedChangeStatus
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
@@ -659,6 +661,12 @@ internal class FakeSystemSource(
 		if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value
 	}
 	override fun failedChanges(): List<FailedChange> = failures.toList()
+	override fun queuedChanges(operations: Set<String>): List<QueuedChange> =
+		enqueued.mapIndexedNotNull { index, (operation, payload) ->
+			operation.takeIf { it in operations }?.let {
+				QueuedChange("queued-$index", operation, payload, QueuedChangeStatus.PENDING, 0, null)
+			}
+		}
 	override fun retryFailedChange(idemKey: String): Boolean {
 		retried += idemKey
 		return failures.removeAll { it.idemKey == idemKey }

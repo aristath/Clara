@@ -9,6 +9,7 @@ import clara.app.system.sync.OfflineQueuedMutation
 import clara.app.system.sync.prepareOfflineMutation
 import clara.app.system.sync.operationsProjectingRpc
 import clara.app.system.sync.offlineRpcSeed
+import clara.app.system.sync.offlineRpcFallbackParams
 import clara.app.system.sync.projectOfflineRpc
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -111,9 +112,13 @@ class ClaraRepository(
 						OfflineQueuedMutation(it.operation, it.payload, it.status == QueuedChangeStatus.FAILED)
 					}
 				val canonical =
-					runCatching { source.rpc(method, params) }.getOrElse { failure ->
+					runCatching { source.rpc(method, params) }
+						.recoverCatching { failure ->
+							val fallback = offlineRpcFallbackParams(method, params, queued) ?: throw failure
+							source.rpc(method, fallback)
+						}.getOrElse { failure ->
 						if (queued.isEmpty()) throw failure
-						offlineRpcSeed(method) ?: throw failure
+						offlineRpcSeed(method, params) ?: throw failure
 					}
 				projectOfflineRpc(
 					method,

@@ -324,6 +324,10 @@ class SyncEngine(
 		rpcRefreshAfterWrite(operation)?.let { method ->
 			refreshRpcCache(connector, method, JsonObject(emptyMap()))
 		}
+		if (operation.startsWith("file.")) {
+			refreshFilesAfterWrite(connector, operation, payload)
+			return
+		}
 		if (!operation.startsWith("memory.")) return
 		val affectedId =
 			if (operation == "memory.create") {
@@ -340,6 +344,39 @@ class SyncEngine(
 				}
 			}
 			refreshRpcCache(connector, method, params)
+		}
+	}
+
+	private suspend fun refreshFilesAfterWrite(
+		connector: PipeConnector,
+		operation: String,
+		payload: JsonObject,
+	) {
+		val path = payload["path"]?.jsonPrimitive?.content ?: return
+		val nextPath = payload["nextPath"]?.jsonPrimitive?.content
+		val sourceParent = path.substringBeforeLast('/', "")
+		val destinationParent = nextPath?.substringBeforeLast('/', "")
+		val cached = db.cachedRpcRequests(setOf("files.list", "files.read"))
+		for ((method, params) in cached) {
+			val cachedPath = params["path"]?.jsonPrimitive?.content ?: continue
+			if (operation == "file.rename" && nextPath != null && (cachedPath == path || cachedPath.startsWith("$path/"))) {
+				val movedPath = nextPath + cachedPath.removePrefix(path)
+				val movedParams = JsonObject(params + ("path" to JsonPrimitive(movedPath)))
+				refreshRpcCache(connector, method, movedParams)
+				db.deleteCachedRpc(method, params)
+				continue
+			}
+			if (operation == "file.delete" && (cachedPath == path || cachedPath.startsWith("$path/"))) {
+				db.deleteCachedRpc(method, params)
+				continue
+			}
+			val refresh =
+				when (method) {
+					"files.list" -> cachedPath == sourceParent || cachedPath == destinationParent
+					"files.read" -> operation == "file.write" && cachedPath == path
+					else -> false
+				}
+			if (refresh) refreshRpcCache(connector, method, params)
 		}
 	}
 
