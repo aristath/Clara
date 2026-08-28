@@ -79,7 +79,6 @@ import clara.app.ui.files.UploadQueueCard
 import clara.app.ui.files.WorkspaceFileUiActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -306,14 +305,6 @@ private fun WorkspaceFilesPane(
 		loading = false
 	}
 
-	LaunchedEffect(openedContent?.path, editorText, originalText) {
-		val content = openedContent ?: return@LaunchedEffect
-		delay(250)
-		withContext(Dispatchers.IO) {
-			repository.saveDraft(fileDraftKey(content.path), editorText.takeIf { it != originalText })
-		}
-	}
-
 	if (openedPath.isNotBlank() && openedEntry == null) {
 		DetailRestoringHeader("Restoring file", "Back to files", ::closeFile)
 		return
@@ -325,7 +316,11 @@ private fun WorkspaceFilesPane(
 			content = openedContent,
 			text = editorText,
 			dirty = editorText != originalText,
-			onText = { editorText = it },
+			onText = { next ->
+				val content = openedContent ?: return@FileDetail
+				repository.saveDraft(fileDraftKey(content.path), next.takeIf { it != originalText })
+				editorText = next
+			},
 			loading = loading,
 			downloading = downloading,
 			downloaded = downloaded,

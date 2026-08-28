@@ -1,0 +1,51 @@
+package clara.app.ui.screens
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.StateRestorationTester
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.runComposeUiTest
+import clara.app.system.data.ClaraRepository
+import clara.app.ui.design.ClaraTheme
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PhoneFolderRestorationInstrumentedTest {
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun latestEncryptedTextAndExternalConflictSurviveRepeatedRestoration() = runComposeUiTest {
+		val repository = ClaraRepository(FakeSystemSource(emptyMap()))
+		val actions = FakePhoneFolderActions().apply { text = "changed elsewhere" }
+		val uri = "content://phone/root/notes.txt"
+		repository.saveSensitiveDraft(
+			PHONE_TEXT_ACTIVE_DETAIL,
+			"""{"folderId":"folder","uri":"$uri"}""",
+		)
+		repository.saveSensitiveDraft(phoneTextDraftKey(uri), """{"original":"before","text":"my draft"}""")
+		val restoration = StateRestorationTester(this)
+		restoration.setContent { ClaraTheme { PhoneFoldersPane(repository, "", actions) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Use saved draft").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Save to phone").assertIsNotEnabled()
+		runOnIdle {
+			assertTrue(repository.loadSensitiveDraft(phoneTextDraftKey(uri)).orEmpty().contains("\"conflict\":true"))
+		}
+		restoration.emulateSaveAndRestore()
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Use saved draft").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Save to phone").assertIsNotEnabled()
+		onNodeWithText("my draft").performTextReplacement("latest draft")
+		runOnIdle {
+			val stored = repository.loadSensitiveDraft(phoneTextDraftKey(uri)).orEmpty()
+			assertTrue(stored.contains("latest draft"))
+			assertTrue(stored.contains("\"conflict\":true"))
+		}
+		restoration.emulateSaveAndRestore()
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("latest draft").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Use saved draft").assertExists()
+		onNodeWithText("Save to phone").assertIsNotEnabled()
+	}
+}

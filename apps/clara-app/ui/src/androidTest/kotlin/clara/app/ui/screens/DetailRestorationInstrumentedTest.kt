@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DetailRestorationInstrumentedTest {
@@ -43,7 +44,7 @@ class DetailRestorationInstrumentedTest {
 		onNodeWithText("today.md").performClick()
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Today").fetchSemanticsNodes().isNotEmpty() }
 		onNode(hasText("Today") and hasSetTextAction()).performTextReplacement("Restored file draft")
-		waitUntil(timeoutMillis = 5_000) { source.loadDraft("file:today.md") == "Restored file draft" }
+		runOnIdle { assertEquals("Restored file draft", source.loadDraft("file:today.md")) }
 		restoration.emulateSaveAndRestore()
 
 		onNode(hasText("Restored file draft") and hasSetTextAction()).assertExists()
