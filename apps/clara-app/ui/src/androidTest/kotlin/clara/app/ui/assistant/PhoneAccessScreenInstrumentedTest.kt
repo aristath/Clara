@@ -36,10 +36,13 @@ import clara.app.system.context.PhoneLocationPrecision
 import clara.app.system.context.PhoneLocationPreview
 import clara.app.system.context.PhonePlace
 import clara.app.system.health.PhoneHealthAccessState
+import clara.app.system.health.PhoneHealthAccess
 import clara.app.system.health.PhoneHealthAvailability
 import clara.app.system.health.PhoneHealthCatalog
 import clara.app.system.health.PhoneHealthCategory
 import clara.app.system.health.PhoneHealthConfiguration
+import clara.app.system.health.PhoneHealthDraft
+import clara.app.system.health.PhoneHealthDraftStore
 import clara.app.system.health.PhoneHealthPreviewItem
 import clara.app.system.health.PhoneHealthPreviewReport
 import clara.app.system.health.PhoneHealthTypeGrant
@@ -1426,6 +1429,67 @@ class PhoneAccessScreenInstrumentedTest {
 			assertEquals(previewed, saved)
 			assertEquals(listOf("android", "delete"), actions)
 		}
+	}
+
+	@Test
+	fun healthManagerDoesNotPresentAChangeThatCouldNotBeDrafted() {
+		val original = PhoneHealthConfiguration(enabled = true, readTypes = setOf("steps"))
+		val attempted = mutableListOf<PhoneHealthDraft>()
+		var saved: PhoneHealthConfiguration? = null
+		compose.setContent {
+			ClaraTheme {
+				PhoneHealthAccessDialog(
+					state = healthState(desired = original),
+					initialDraft = PhoneHealthDraft(original),
+					working = false,
+					onSave = { saved = it },
+					onDraft = { attempted += it; false },
+					onPreview = {},
+					onRetry = {},
+					onOpenAndroid = {},
+					onDisable = {},
+					onDelete = {},
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithTag("health-settings-list").performScrollToNode(hasTestTag("health-write-weight"))
+		compose.onNodeWithTag("health-write-weight").performClick()
+		compose.onNodeWithText("Save").performClick()
+		compose.runOnIdle {
+			assertEquals(setOf("weight"), attempted.single().configuration.writeTypes)
+			assertEquals(original, saved)
+		}
+	}
+
+	@Test
+	fun healthManagerRestoresAndCanDiscardAnEncryptedDraft() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		SensitiveDraftStore.clear(context)
+		PhoneHealthAccess.clear(context)
+		val stored =
+			PhoneHealthDraft(
+				PhoneHealthConfiguration(enabled = true, readTypes = setOf("steps")),
+				retentionInput = "",
+			)
+		assertTrue(PhoneHealthDraftStore(context).save(stored))
+
+		compose.setContent {
+			ClaraTheme { PhoneHealthAccessControl() }
+		}
+
+		compose.waitUntil(timeoutMillis = 10_000) {
+			compose.onAllNodes(hasTestTag("health-settings-list")).fetchSemanticsNodes().isNotEmpty()
+		}
+		compose.onNodeWithTag("health-settings-list").performScrollToNode(hasTestTag("health-read-steps"))
+		compose.onNodeWithTag("health-read-steps").assertIsOn()
+		compose.onNodeWithText("Cancel").performClick()
+		compose.runOnIdle {
+			assertEquals(null, PhoneHealthDraftStore(context).load().getOrThrow())
+		}
+		SensitiveDraftStore.clear(context)
+		PhoneHealthAccess.clear(context)
 	}
 
 	@Test

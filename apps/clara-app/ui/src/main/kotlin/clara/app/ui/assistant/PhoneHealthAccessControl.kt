@@ -56,6 +56,8 @@ import clara.app.system.health.PhoneHealthCatalog
 import clara.app.system.health.PhoneHealthCategory
 import clara.app.system.health.PhoneHealthChangeResult
 import clara.app.system.health.PhoneHealthConfiguration
+import clara.app.system.health.PhoneHealthDraft
+import clara.app.system.health.PhoneHealthDraftStore
 import clara.app.system.health.PhoneHealthPreviewItem
 import clara.app.system.health.PhoneHealthPreviewReader
 import clara.app.system.health.PhoneHealthPreviewReport
@@ -110,12 +112,17 @@ internal fun PhoneHealthAccessControl() {
 	val lifecycleOwner = LocalLifecycleOwner.current
 	val access = remember(context) { PhoneHealthAccess(context) }
 	val previewReader = remember(context) { PhoneHealthPreviewReader(context) }
+	val draftStore = remember(context) { PhoneHealthDraftStore(context) }
+	val restoredDraft = remember(draftStore) { draftStore.load() }
 	val scope = rememberCoroutineScope()
 	var state by remember { mutableStateOf<PhoneHealthAccessState?>(null) }
 	var showPrimer by remember { mutableStateOf(false) }
-	var showSettings by remember { mutableStateOf(false) }
+	var healthDraft by remember { mutableStateOf(restoredDraft.getOrNull()) }
+	var showSettings by rememberSaveable { mutableStateOf(healthDraft != null) }
 	var working by remember { mutableStateOf(false) }
-	var feedback by remember { mutableStateOf<String?>(null) }
+	var feedback by remember {
+		mutableStateOf(restoredDraft.exceptionOrNull()?.let { "The unfinished Health Connect settings could not be restored." })
+	}
 	var settingsError by rememberSaveable { mutableStateOf<String?>(null) }
 	var pendingPermissionAction by remember { mutableStateOf<PendingHealthPermissionAction?>(null) }
 	var previewReport by remember { mutableStateOf<PhoneHealthPreviewReport?>(null) }
@@ -125,6 +132,37 @@ internal fun PhoneHealthAccessControl() {
 	var deletionTypes by remember { mutableStateOf<Set<String>?>(emptySet()) }
 	var confirmDeletion by remember { mutableStateOf(false) }
 	var deletionError by rememberSaveable { mutableStateOf<String?>(null) }
+
+	fun persistDraft(draft: PhoneHealthDraft): Boolean {
+		val saved = draftStore.save(draft)
+		if (saved) {
+			healthDraft = draft
+			settingsError = null
+		} else {
+			settingsError = "This Health Connect change could not be saved locally. Free storage and try again."
+		}
+		return saved
+	}
+
+	fun openSettings(current: PhoneHealthAccessState) {
+		val configuration = current.desired.takeIf { it.enabled } ?: PhoneHealthConfiguration()
+		if (persistDraft(healthDraft ?: PhoneHealthDraft(configuration))) {
+			showPrimer = false
+			showSettings = true
+		} else {
+			feedback = settingsError
+		}
+	}
+
+	fun discardDraft() {
+		if (draftStore.clear()) {
+			healthDraft = null
+			settingsError = null
+			showSettings = false
+		} else {
+			settingsError = "The unfinished Health Connect settings could not be discarded. Try again."
+		}
+	}
 
 	suspend fun refreshedState(): PhoneHealthAccessState = withContext(Dispatchers.IO) {
 		access.reconcile()
@@ -148,8 +186,14 @@ internal fun PhoneHealthAccessControl() {
 		}
 		working = false
 		if (result.isAccepted()) {
-			settingsError = null
-			showSettings = false
+			if (draftStore.clear()) {
+				healthDraft = null
+				settingsError = null
+				showSettings = false
+			} else {
+				settingsError = "Health access was saved, but its local draft could not be cleared. Try cancelling again."
+				showSettings = true
+			}
 		} else {
 			settingsError = feedback
 			showSettings = true
@@ -226,7 +270,7 @@ internal fun PhoneHealthAccessControl() {
 			OutlinedButton(
 				onClick = {
 					val current = state ?: return@OutlinedButton
-					if (current.desired.enabled) showSettings = true else showPrimer = true
+					if (current.desired.enabled) openSettings(current) else showPrimer = true
 				},
 				enabled = state != null && !working,
 			) { Text(if (state?.desired?.enabled == true) "Manage" else "Set up") }
@@ -237,15 +281,24 @@ internal fun PhoneHealthAccessControl() {
 	}
 
 	if (showPrimer) {
-		PhoneHealthPrimer(onContinue = { showPrimer = false; showSettings = true }, onDismiss = { showPrimer = false })
+		PhoneHealthPrimer(
+			onContinue = { state?.let(::openSettings) },
+			onDismiss = { showPrimer = false },
+		)
 	}
 	state?.let { current ->
 		if (showSettings) {
 			PhoneHealthAccessDialog(
 				state = current,
+				initialDraft =
+					healthDraft ?: PhoneHealthDraft(current.desired.takeIf { it.enabled } ?: PhoneHealthConfiguration()),
 				working = working,
 				actionError = settingsError,
-				onSave = { configuration -> settingsError = null; runWithPermissions(PendingHealthPermissionAction.Save(configuration)) },
+				onSave = { configuration ->
+					settingsError = null
+					runWithPermissions(PendingHealthPermissionAction.Save(configuration))
+				},
+				onDraft = ::persistDraft,
 				onPreview = { configuration -> runWithPermissions(PendingHealthPermissionAction.Preview(configuration)) },
 				onRetry = {
 					val count = access.retryFailedChanges()
@@ -256,6 +309,7 @@ internal fun PhoneHealthAccessControl() {
 				onDisable = { disableError = null; showSettings = false; confirmDisable = true },
 				onDelete = { deletionError = null; showSettings = false; chooseDeletion = true },
 				onDismiss = { showSettings = false },
+				onDiscard = ::discardDraft,
 			)
 		}
 	}
@@ -272,8 +326,16 @@ internal fun PhoneHealthAccessControl() {
 					state = refreshedState()
 					working = false
 					if (result.isAccepted()) {
-						disableError = null
-						confirmDisable = false
+						if (draftStore.clear()) {
+							healthDraft = null
+							disableError = null
+							confirmDisable = false
+						} else {
+							disableError = "Health access was turned off, but its local draft could not be cleared."
+							feedback = disableError
+							confirmDisable = false
+							showSettings = true
+						}
 					} else {
 						disableError = feedback
 					}
@@ -392,21 +454,31 @@ internal fun PhoneHealthPrimer(
 @Composable
 internal fun PhoneHealthAccessDialog(
 	state: PhoneHealthAccessState,
+	initialDraft: PhoneHealthDraft =
+		PhoneHealthDraft(state.desired.takeIf { it.enabled } ?: PhoneHealthConfiguration()),
 	working: Boolean,
 	actionError: String? = null,
 	onSave: (PhoneHealthConfiguration) -> Unit,
+	onDraft: (PhoneHealthDraft) -> Boolean = { true },
 	onPreview: (PhoneHealthConfiguration) -> Unit,
 	onRetry: () -> Unit,
 	onOpenAndroid: () -> Unit,
 	onDisable: () -> Unit,
 	onDelete: () -> Unit,
 	onDismiss: () -> Unit,
+	onDiscard: () -> Unit = onDismiss,
 ) {
-	var draft by remember(state.desired) {
-		mutableStateOf(state.desired.takeIf { it.enabled } ?: PhoneHealthConfiguration())
-	}
+	var form by remember(initialDraft) { mutableStateOf(initialDraft) }
+	val draft = form.configuration
+	val retention = form.retentionInput
 	var historyMenu by remember { mutableStateOf(false) }
-	var retention by remember(draft.retentionDays) { mutableStateOf(draft.retentionDays.toString()) }
+	fun updateDraft(
+		configuration: PhoneHealthConfiguration = draft,
+		retentionInput: String = retention,
+	) {
+		val next = PhoneHealthDraft(configuration, retentionInput)
+		if (onDraft(next)) form = next
+	}
 	val retentionDays = retention.toIntOrNull()?.takeIf { it in 1..3_650 }
 	val hasScopes = draft.readTypes.isNotEmpty() || draft.writeTypes.isNotEmpty()
 	val validDraft = hasScopes && retentionDays != null
@@ -424,7 +496,7 @@ internal fun PhoneHealthAccessDialog(
 					modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
 					verticalAlignment = Alignment.CenterVertically,
 				) {
-					TextButton(onClick = onDismiss, enabled = !working) { Text("Close") }
+					TextButton(onClick = onDiscard, enabled = !working) { Text("Cancel") }
 					Text("Health access", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
 					TextButton(onClick = { onSave(effectiveDraft) }, enabled = validDraft && !working) { Text("Save") }
 				}
@@ -445,13 +517,14 @@ internal fun PhoneHealthAccessDialog(
 						val definitions = PhoneHealthCatalog.records.filter { it.category == category }
 						item(key = "category-${category.name}") {
 							HealthCategoryHeader(category, definitions, draft) { reads, writes ->
-								draft =
+								updateDraft(
 									draft.copy(
 										enabled = reads.isNotEmpty() || writes.isNotEmpty(),
 										readTypes = reads,
 										writeTypes = writes,
 										backgroundRead = draft.backgroundRead && reads.isNotEmpty(),
-									)
+									),
+								)
 							}
 						}
 						items(definitions, key = PhoneHealthRecordDefinition::id) { definition ->
@@ -461,16 +534,17 @@ internal fun PhoneHealthAccessDialog(
 								write = definition.id in draft.writeTypes,
 								onRead = { selected ->
 									val reads = if (selected) draft.readTypes + definition.id else draft.readTypes - definition.id
-									draft =
+									updateDraft(
 										draft.copy(
 											enabled = reads.isNotEmpty() || draft.writeTypes.isNotEmpty(),
 											readTypes = reads,
 											backgroundRead = draft.backgroundRead && reads.isNotEmpty(),
-										)
+										),
+									)
 								},
 								onWrite = { selected ->
 									val writes = if (selected) draft.writeTypes + definition.id else draft.writeTypes - definition.id
-									draft = draft.copy(enabled = draft.readTypes.isNotEmpty() || writes.isNotEmpty(), writeTypes = writes)
+									updateDraft(draft.copy(enabled = draft.readTypes.isNotEmpty() || writes.isNotEmpty(), writeTypes = writes))
 								},
 							)
 						}
@@ -490,7 +564,10 @@ internal fun PhoneHealthAccessDialog(
 											DropdownMenuItem(
 												text = { Text(if (days == 3_650) "10 years" else "$days days") },
 												enabled = days <= 30 || state.historyReadSupported,
-												onClick = { draft = draft.copy(historyDays = days); historyMenu = false },
+												onClick = {
+													updateDraft(draft.copy(historyDays = days))
+													historyMenu = false
+												},
 											)
 										}
 									}
@@ -503,13 +580,18 @@ internal fun PhoneHealthAccessDialog(
 								}
 								Switch(
 									checked = draft.backgroundRead,
-									onCheckedChange = { draft = draft.copy(backgroundRead = it) },
+									onCheckedChange = { updateDraft(draft.copy(backgroundRead = it)) },
 									enabled = state.backgroundReadSupported && draft.readTypes.isNotEmpty(),
 								)
 							}
 							OutlinedTextField(
 								value = retention,
-								onValueChange = { value -> if (value.length <= 4 && value.all(Char::isDigit)) retention = value },
+								onValueChange = { value ->
+									if (value.length <= 4 && value.all(Char::isDigit)) {
+										val parsed = value.toIntOrNull()?.takeIf { it in 1..3_650 }
+										updateDraft(draft.copy(retentionDays = parsed ?: draft.retentionDays), value)
+									}
+								},
 								label = { Text("Retain Clara copies for days") },
 								supportingText = { Text("1–3650 days. Health Connect keeps its own records independently.") },
 								isError = retentionDays == null,
