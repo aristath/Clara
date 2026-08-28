@@ -151,6 +151,23 @@ export function denyAutomationRun(
 	return deps.store.completeRun(run.id, "denied", { denial: { by: actor, at: now } }, null, now)
 }
 
+/** Cancel any not-yet-completed run, including a phone command that has not been acknowledged. */
+export function cancelAutomationRun(
+	runId: string,
+	cancelledBy: string,
+	dependencies: Partial<AutomationActionDependencies> = {},
+): AutomationRun {
+	const deps = resolveDependencies(dependencies)
+	const run = deps.store.getRun(runId)
+	if (!run) throw new Error("automation_run_not_found")
+	if (!new Set(["prepared", "pending_confirmation", "pending_execution"]).has(run.status)) {
+		throw new Error("automation_run_not_cancellable")
+	}
+	const actor = boundedActor(cancelledBy)
+	const now = deps.now()
+	return deps.store.completeRun(run.id, "cancelled", { cancellation: { by: actor, at: now } }, null, now)
+}
+
 /** Match normalized rule filters without allowing payload data to influence authority or action selection. */
 export function automationRuleMatches(rule: AutomationRule, input: AutomationEvent): boolean {
 	const event = normalizeAutomationEvent(input)
