@@ -22,6 +22,7 @@ import {
 } from "$lib/server/phone-notifications/commands"
 import { completePhoneDeviceCommand, queuePhoneDeviceCommand } from "$lib/server/phone-device/commands"
 import { configurePhoneContext, upsertPhonePlace } from "$lib/server/phone-context/store"
+import { createAutomationStore } from "$lib/server/automations/store"
 
 vi.mock("$lib/server/status/store", () => ({
 	readClaraStatus: () => ({ text: "testing", updatedAt: 111 }),
@@ -333,6 +334,80 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		)
 		const after = (await computeUserSync(resCursors(phoneA), 500, stores, deviceA)) as unknown as SyncResponse
 		expect(stateDeltaOf(after, "deviceCommands").snapshot).toEqual([])
+	})
+
+	it("syncs global and device-bound automations without leaking another phone's rules or runs", async () => {
+		const deviceA = "automation-phone-a"
+		const deviceB = "automation-phone-b"
+		const automationStore = createAutomationStore(userDb.db)
+		const globalRule = automationStore.createRule(
+			{
+				id: "60000000-0000-4000-8000-000000000001",
+				name: "Global Clara event",
+				trigger: { kind: "clara", eventTypes: ["chat.finished"] },
+				action: { kind: "record" },
+				authority: "observation",
+			},
+			10_000,
+		)
+		const phoneARule = automationStore.createRule(
+			{
+				id: "60000000-0000-4000-8000-000000000002",
+				name: "Phone A charging",
+				devicePubkey: deviceA,
+				trigger: { kind: "charging", state: "connected" },
+				action: { kind: "record" },
+				authority: "observation",
+			},
+			10_001,
+		)
+		const phoneBRule = automationStore.createRule(
+			{
+				id: "60000000-0000-4000-8000-000000000003",
+				name: "Phone B charging",
+				devicePubkey: deviceB,
+				trigger: { kind: "charging", state: "connected" },
+				action: { kind: "record" },
+				authority: "observation",
+			},
+			10_002,
+		)
+		automationStore.beginRun(globalRule.id, "global-event", { eventType: "chat.finished" }, 11_000)
+		automationStore.beginRun(phoneARule.id, "phone-a-event", { state: "connected" }, 11_001)
+		automationStore.beginRun(phoneBRule.id, "phone-b-event", { state: "connected" }, 11_002)
+
+		const phoneA = (await computeUserSync({}, 500, stores, deviceA)) as unknown as SyncResponse
+		const phoneB = (await computeUserSync({}, 500, stores, deviceB)) as unknown as SyncResponse
+		const withoutDevice = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+
+		expect(stateDeltaOf(phoneA, "automationRules").snapshot?.map((row) => row.id)).toEqual([
+			globalRule.id,
+			phoneARule.id,
+		])
+		expect(
+			stateDeltaOf(phoneA, "automationRuns")
+				.snapshot?.map((row) => row.rule_id)
+				.sort(),
+		).toEqual([globalRule.id, phoneARule.id].sort())
+		expect(stateDeltaOf(phoneB, "automationRules").snapshot?.map((row) => row.id)).toEqual([
+			globalRule.id,
+			phoneBRule.id,
+		])
+		expect(
+			stateDeltaOf(phoneB, "automationRuns")
+				.snapshot?.map((row) => row.rule_id)
+				.sort(),
+		).toEqual([globalRule.id, phoneBRule.id].sort())
+		expect(stateDeltaOf(withoutDevice, "automationRules").snapshot).toEqual([])
+		expect(stateDeltaOf(withoutDevice, "automationRuns").snapshot).toEqual([])
+
+		const phoneARules = stateDeltaOf(phoneA, "automationRules").snapshot ?? []
+		expect(phoneARules[1]).toMatchObject({
+			device_pubkey: deviceA,
+			trigger: '{"kind":"charging","state":"connected"}',
+			action: '{"kind":"record"}',
+			revision: 1,
+		})
 	})
 
 	it("syncs context authority and named places only to their authenticated phone", async () => {

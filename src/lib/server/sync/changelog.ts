@@ -145,6 +145,46 @@ function mapEvent(row: Record<string, unknown>): Record<string, unknown> {
 	}
 }
 
+function mapAutomationRule(row: Record<string, unknown>): Record<string, unknown> {
+	return {
+		id: row.id,
+		name: row.name,
+		enabled: row.enabled === 1,
+		device_pubkey: row.device_pubkey ?? null,
+		trigger: jsonColumn(row.trigger_json),
+		action: jsonColumn(row.action_json),
+		authority: row.authority,
+		cooldown_ms: row.cooldown_ms,
+		retention_days: row.retention_days,
+		created_by: row.created_by,
+		created_at: row.created_at,
+		updated_at: row.updated_at,
+		revision: row.revision,
+		archived_at: row.archived_at ?? null,
+		last_fired_at: row.last_fired_at ?? null,
+	}
+}
+
+function mapAutomationRun(row: Record<string, unknown>): Record<string, unknown> {
+	return {
+		id: row.id,
+		rule_id: row.rule_id,
+		rule_name: row.rule_name,
+		rule_revision: row.rule_revision,
+		device_pubkey: row.device_pubkey ?? null,
+		trigger_event_id: row.trigger_event_id,
+		trigger_kind: row.trigger_kind,
+		trigger_payload: jsonColumn(row.trigger_payload_json),
+		action: jsonColumn(row.action_json),
+		authority: row.authority,
+		status: row.status,
+		created_at: row.created_at,
+		completed_at: row.completed_at ?? null,
+		result: jsonColumn(row.result_json),
+		error: row.error ?? null,
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Log class
 // ---------------------------------------------------------------------------
@@ -217,6 +257,41 @@ function sessionRows(userDb: SyncStores["userDb"]): Record<string, unknown>[] {
 		.all() as Record<string, unknown>[]
 }
 
+function automationRows(
+	userDb: SyncStores["userDb"],
+	devicePubkey?: string,
+): { rules: Record<string, unknown>[]; runs: Record<string, unknown>[] } {
+	if (!devicePubkey) return { rules: [], runs: [] }
+	const existingTables = new Set(
+		(
+			userDb.db
+				.prepare(
+					`SELECT name FROM sqlite_master
+					 WHERE type = 'table' AND name IN ('automation_rules', 'automation_runs')`,
+				)
+				.all() as { name: string }[]
+		).map((row) => row.name),
+	)
+	if (!existingTables.has("automation_rules") || !existingTables.has("automation_runs")) {
+		return { rules: [], runs: [] }
+	}
+	const rules = userDb.db
+		.prepare(
+			`SELECT * FROM automation_rules
+			 WHERE device_pubkey IS NULL OR device_pubkey = ?
+			 ORDER BY id`,
+		)
+		.all(devicePubkey) as Record<string, unknown>[]
+	const runs = userDb.db
+		.prepare(
+			`SELECT * FROM automation_runs
+			 WHERE device_pubkey IS NULL OR device_pubkey = ?
+			 ORDER BY id`,
+		)
+		.all(devicePubkey) as Record<string, unknown>[]
+	return { rules: rules.map(mapAutomationRule), runs: runs.map(mapAutomationRun) }
+}
+
 async function stateDelta(
 	rows: Record<string, unknown>[],
 	clientVersion: unknown,
@@ -285,6 +360,7 @@ async function collectStateRows(
 		? [{ id: "preferences", ...phoneContextPreferences(devicePubkey, userDb.db) }]
 		: []
 	const contextPlaces = devicePubkey ? listPhonePlaces(devicePubkey, userDb.db) : []
+	const automations = automationRows(userDb, devicePubkey)
 
 	return {
 		sessions,
@@ -300,6 +376,8 @@ async function collectStateRows(
 		calendarLinks,
 		contextPreferences,
 		contextPlaces,
+		automationRules: automations.rules,
+		automationRuns: automations.runs,
 		assets,
 	}
 }
