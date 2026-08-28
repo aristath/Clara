@@ -113,6 +113,29 @@ class ClaraRepositoryTest {
 		assertSame(failure, assertFailsWith<IllegalStateException> { resolveRpcFallback("{", failure) })
 	}
 
+	@Test
+	fun `cached RPC reads include durable queued projections`() =
+		runTest {
+			val source = FakeSource()
+			source.rpcResult =
+				buildJsonObject {
+					put("userPreferences", buildJsonObject { put("workspace", "old") })
+					put("device", buildJsonObject { put("defaultModel", "old") })
+				}
+			val repository = ClaraRepository(source)
+			repository.mutate(
+				"settings.update",
+				buildJsonObject {
+					put("scope", "device")
+					put("patch", buildJsonObject { put("defaultModel", "queued") })
+				},
+			).getOrThrow()
+
+			val result = repository.read("settings.get").getOrThrow() as JsonObject
+
+			assertEquals("queued", (result["device"] as JsonObject)["defaultModel"]?.jsonPrimitive?.content)
+		}
+
 	private class FakeSource : ClaraDataSource {
 		override val connection = MutableStateFlow(ConnectionSnapshot())
 		override val revision = MutableStateFlow(0L)
@@ -122,6 +145,7 @@ class ClaraRepositoryTest {
 		var lastDownload: RemoteFile? = null
 		var lastUpload: PendingUpload? = null
 		var lastCancelledUpload: String? = null
+		var rpcResult: JsonElement = buildJsonObject { put("ok", true) }
 		val drafts = mutableMapOf<String, String>()
 		val sensitiveDrafts = mutableMapOf<String, String>()
 		val failures = mutableListOf(FailedChange("failed-key-1234", "todo.create", 1, "title_required"))
@@ -142,6 +166,11 @@ class ClaraRepositoryTest {
 
 		override fun failedChanges(): List<FailedChange> = failures.toList()
 
+		override fun queuedChanges(operations: Set<String>): List<QueuedChange> =
+			lastWrite?.takeIf { it.first in operations }?.let { (operation, payload) ->
+				listOf(QueuedChange("queued-key", operation, payload, QueuedChangeStatus.PENDING, 0, null))
+			}.orEmpty()
+
 		override fun retryFailedChange(idemKey: String): Boolean = failures.removeAll { it.idemKey == idemKey }
 
 		override fun discardFailedChange(idemKey: String): Boolean = failures.removeAll { it.idemKey == idemKey }
@@ -159,7 +188,7 @@ class ClaraRepositoryTest {
 			params: JsonObject,
 		): JsonElement {
 			lastRpc = method
-			return buildJsonObject { put("ok", true) }
+			return rpcResult
 		}
 
 		override suspend fun download(

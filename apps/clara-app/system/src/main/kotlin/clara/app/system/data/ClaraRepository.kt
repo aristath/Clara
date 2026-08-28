@@ -7,6 +7,8 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.sync.OfflineQueuedMutation
 import clara.app.system.sync.prepareOfflineMutation
+import clara.app.system.sync.operationsProjectingRpc
+import clara.app.system.sync.projectOfflineRpc
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -97,7 +99,22 @@ class ClaraRepository(
 	suspend fun read(
 		method: String,
 		params: JsonObject = buildJsonObject {},
-	): Result<JsonElement> = runCatching { source.rpc(method, params) }
+	): Result<JsonElement> =
+		runCatching {
+			val canonical = source.rpc(method, params)
+			val operations = operationsProjectingRpc(method)
+			if (operations.isEmpty()) {
+				canonical
+			} else {
+				projectOfflineRpc(
+					method,
+					canonical,
+					source.queuedChanges(operations).map {
+						OfflineQueuedMutation(it.operation, it.payload, it.status == QueuedChangeStatus.FAILED)
+					},
+				)
+			}
+		}
 
 	suspend fun download(
 		remote: RemoteFile,

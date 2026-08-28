@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -272,6 +273,13 @@ class SyncEngine(
 						if (replacementSession != null) {
 							db.retargetChatWrites(staleSession, replacementSession, item.idemKey) { "chat-${UUID.randomUUID()}" }
 						}
+					}
+					rpcRefreshAfterWrite(item.op)?.let { method ->
+						val refreshed = c.request(c.rpc(method, JsonObject(emptyMap())), timeoutMs = 30_000).jsonObject
+						if (refreshed["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+							error((refreshed["error"] as? JsonPrimitive)?.content ?: "rpc_refresh_failed")
+						}
+						db.cacheRpc(method, JsonObject(emptyMap()), refreshed["result"] ?: JsonNull)
 					}
 					// Persist operation-specific acknowledgement state while the exact
 					// outbox payload is still available for crash recovery. Callback
