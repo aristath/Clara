@@ -25,6 +25,7 @@ import clara.app.system.files.PhoneFolderDocument
 import clara.app.system.files.PhoneFolderListing
 import clara.app.system.files.PhoneFolderState
 import clara.app.system.files.RemoteFileSource
+import clara.app.system.files.UploadPurpose
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.files.PhoneFolderUiActions
 import clara.app.ui.files.OpenPhoneFolderContract
@@ -108,6 +109,22 @@ class PhoneFoldersPaneInstrumentedTest {
 
 		compose.onNodeWithText("Access removed").assertIsDisplayed()
 		compose.onNodeWithText("Android no longer grants access. Choose the folder again to reconnect it.").assertIsDisplayed()
+	}
+
+	@Test
+	fun everyPendingPhoneFolderUploadIsRestoredAtTheFolderRoot() {
+		val repository = ClaraRepository(FakeSystemSource(emptyMap()))
+		val actions = FakePhoneFolderActions()
+		actions.pending += actions.pendingUpload("first.txt")
+		actions.pending += actions.pendingUpload("second.txt")
+
+		compose.setContent { ClaraTheme { PhoneFoldersPane(repository, "Phone imports", actions) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("first.txt").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("first.txt").assertIsDisplayed()
+		compose.onNodeWithText("second.txt").assertIsDisplayed()
+		compose.onNodeWithText("Uploading to @/Phone imports").assertIsDisplayed()
+		compose.onAllNodesWithText("Retry").assertCountEquals(2)
 	}
 
 	@Test
@@ -238,6 +255,7 @@ internal class FakePhoneFolderActions : PhoneFolderUiActions {
 			document("notes.txt", "text/plain", write = true),
 			document("Archive", android.provider.DocumentsContract.Document.MIME_TYPE_DIR, write = true),
 		)
+	val pending = mutableListOf<PendingUpload>()
 	private val stagedRoot = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "phone-folder-ui-test")
 
 	override suspend fun link(uri: Uri, grantedFlags: Int): LinkedPhoneFolder = folder
@@ -263,12 +281,33 @@ internal class FakePhoneFolderActions : PhoneFolderUiActions {
 	override suspend fun stageUpload(document: PhoneFolderDocument, workspaceDirectory: String): PendingUpload {
 		stagedRoot.mkdirs()
 		val file = File(stagedRoot, document.displayName).apply { writeText(text) }
-		return PendingUpload(file = file, source = RemoteFileSource.WORKSPACE, path = document.displayName, filename = document.displayName, mimeType = document.mimeType)
+		return PendingUpload(
+			file = file,
+			source = RemoteFileSource.WORKSPACE,
+			purpose = UploadPurpose.PHONE_FOLDER,
+			path = document.displayName,
+			filename = document.displayName,
+			mimeType = document.mimeType,
+		).also(pending::add)
 	}
-	override suspend fun discardUpload(uploadId: String) = Unit
+	override suspend fun pendingUploads(): List<PendingUpload> = pending.toList()
+	override suspend fun discardUpload(uploadId: String) { pending.removeAll { it.uploadId == uploadId } }
 	override fun open(document: PhoneFolderDocument) = Unit
 	override fun edit(document: PhoneFolderDocument) = Unit
 	override fun share(document: PhoneFolderDocument) = Unit
+
+	fun pendingUpload(filename: String): PendingUpload {
+		stagedRoot.mkdirs()
+		val file = File(stagedRoot, filename).apply { writeText(filename) }
+		return PendingUpload(
+			file = file,
+			source = RemoteFileSource.WORKSPACE,
+			purpose = UploadPurpose.PHONE_FOLDER,
+			path = filename,
+			filename = filename,
+			mimeType = "text/plain",
+		)
+	}
 
 	private fun rootDocument() = document("Selected files", android.provider.DocumentsContract.Document.MIME_TYPE_DIR, write = true, uri = "content://phone/root")
 

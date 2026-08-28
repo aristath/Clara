@@ -144,6 +144,25 @@ class LocalUploadStoreTest {
 		}
 
 	@Test
+	fun `phone-folder upload purpose survives store recreation`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument("phone.txt", "text/plain", 3), byteArrayOf(1, 2, 3))
+			val store = LocalUploadStore(temporary, source)
+
+			val staged =
+				store.stageInWorkspaceUri(
+					"content://phone/notes",
+					"Phone imports",
+					purpose = UploadPurpose.PHONE_FOLDER,
+				)
+
+			val restored = LocalUploadStore(temporary, source).pending().single()
+			assertEquals(staged.uploadId, restored.uploadId)
+			assertEquals(UploadPurpose.PHONE_FOLDER, restored.purpose)
+			assertEquals("Phone imports/phone.txt", restored.path)
+		}
+
+	@Test
 	fun `rejects a workspace document without destination path`() =
 		runTest {
 			val source = FakeDocuments(UploadDocument("notes.txt", "text/plain", 1), byteArrayOf(1))

@@ -51,6 +51,7 @@ enum class AudioTranscriptionProfile(
 enum class UploadPurpose {
 	ARTIFACT,
 	CHAT,
+	PHONE_FOLDER,
 	WORKSPACE,
 }
 
