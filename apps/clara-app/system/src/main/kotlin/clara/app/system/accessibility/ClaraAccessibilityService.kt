@@ -28,6 +28,7 @@ import clara.app.system.R
 import clara.app.system.device.PhoneDeviceCommand
 import clara.app.system.device.PhoneDeviceCommandResult
 import clara.app.system.device.PhoneDeviceCommands
+import clara.app.system.notifications.withClaraAppearance
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
 import kotlinx.coroutines.CancellationException
@@ -491,6 +492,7 @@ class ClaraAccessibilityService : AccessibilityService() {
 		val notification =
 			NotificationCompat
 				.Builder(this, CHANNEL)
+				.withClaraAppearance(this)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle("Clara device control is active")
 				.setContentText(command.accessibilityWorkflow?.userRequest?.take(120))

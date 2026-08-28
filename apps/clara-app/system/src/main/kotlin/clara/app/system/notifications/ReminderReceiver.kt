@@ -42,12 +42,14 @@ class ReminderReceiver : BroadcastReceiver() {
 		val publicVersion =
 			NotificationCompat
 				.Builder(context, ClaraNotifications.CHANNEL_REMINDERS)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle("Clara reminder")
 				.build()
 		val builder =
 			NotificationCompat
 				.Builder(context, ClaraNotifications.CHANNEL_REMINDERS)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle(reminder.title)
 				.setContentText(reminder.body)

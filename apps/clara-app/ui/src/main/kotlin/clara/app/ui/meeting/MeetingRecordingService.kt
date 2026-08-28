@@ -17,6 +17,7 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import clara.app.system.notifications.withClaraAppearance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -551,7 +552,8 @@ class MeetingRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRe
 		val current = mutableState.value
 		val launch = packageManager.getLaunchIntentForPackage(packageName)
 		return NotificationCompat.Builder(this, CHANNEL_ID)
-			.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+			.withClaraAppearance(this)
+			.setSmallIcon(clara.app.system.R.drawable.ic_stat_clara)
 			.setContentTitle("Clara meeting recording")
 			.setContentText(text)
 			.setOnlyAlertOnce(true)
