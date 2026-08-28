@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
-import androidx.core.content.edit
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
@@ -219,23 +218,23 @@ class PhoneCalendarAccess(
 		}
 		val availableIds = calendars.mapTo(mutableSetOf(), DeviceCalendar::providerCalendarId)
 		val selected = selectedProviderIds.intersect(availableIds)
-		preferences.edit {
+		if (!commitPreferences {
 			putBoolean(KEY_CONSENTED, true)
 			putStringSet(KEY_SELECTED_IDS, selected)
-		}
+		}) return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
 		return enqueueConfiguration(calendarConfigurationPayload(calendars, selected))
 	}
 
 	/** Stop collection and provider writes while retaining selection and Core links for restoration. */
 	fun disable(): CalendarConfigurationResult {
 		val wasConsented = consented()
-		preferences.edit(commit = true) { putBoolean(KEY_CONSENTED, false) }
+		if (!commitPreferences { putBoolean(KEY_CONSENTED, false) }) return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
 		val result = enqueueConfiguration(
 			calendarConfigurationPayload(emptyList(), emptySet()),
 			resetOperationalState = true,
 		)
 		if (result == CalendarConfigurationResult.PROVIDER_UNAVAILABLE) {
-			preferences.edit(commit = true) { putBoolean(KEY_CONSENTED, wasConsented) }
+			commitPreferences { putBoolean(KEY_CONSENTED, wasConsented) }
 		}
 		return result
 	}
@@ -247,7 +246,7 @@ class PhoneCalendarAccess(
 	 */
 	fun deleteData(): CalendarConfigurationResult {
 		val wasConsented = consented()
-		preferences.edit(commit = true) { putBoolean(KEY_CONSENTED, false) }
+		if (!commitPreferences { putBoolean(KEY_CONSENTED, false) }) return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
 		val key = "phone-calendar-purge-${UUID.randomUUID()}"
 		val live = DataSyncService.INSTANCE
 		val queued =
@@ -261,13 +260,10 @@ class PhoneCalendarAccess(
 				}.also { if (it) ClaraBackgroundSync.enqueueCatchUp(appContext) }
 			}
 		if (!queued) {
-			preferences.edit(commit = true) { putBoolean(KEY_CONSENTED, wasConsented) }
+			commitPreferences { putBoolean(KEY_CONSENTED, wasConsented) }
 			return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
 		}
-		preferences.edit(commit = true) {
-			clear()
-		}
-		return CalendarConfigurationResult.QUEUED
+		return if (commitPreferences { clear() }) CalendarConfigurationResult.QUEUED else CalendarConfigurationResult.PROVIDER_UNAVAILABLE
 	}
 
 	fun dataSummary(): MirrorDb.PhoneCalendarDataSummary {
@@ -286,12 +282,12 @@ class PhoneCalendarAccess(
 
 	fun markCollected(at: Long = System.currentTimeMillis()) {
 		require(at > 0)
-		preferences.edit(commit = true) { putLong(KEY_LAST_COLLECTED_AT, at) }
+		commitPreferences { putLong(KEY_LAST_COLLECTED_AT, at) }
 	}
 
 	fun markSynced(at: Long = System.currentTimeMillis()) {
 		require(at > 0)
-		preferences.edit(commit = true) { putLong(KEY_LAST_SYNCED_AT, at) }
+		commitPreferences { putLong(KEY_LAST_SYNCED_AT, at) }
 	}
 
 	/**
@@ -408,9 +404,9 @@ class PhoneCalendarAccess(
 			return CalendarConfigurationResult.UNCHANGED
 		}
 		if (decision.staleIdemKeys.isNotEmpty()) {
-			preferences.edit(commit = true) {
+			if (!commitPreferences {
 				for (idemKey in decision.staleIdemKeys) remove(pendingPreferenceKey(idemKey))
-			}
+			}) return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
 		}
 
 		val key = "phone-calendar-${UUID.randomUUID()}"
@@ -430,7 +426,7 @@ class PhoneCalendarAccess(
 				live?.enqueueWrite(OP_CONFIGURE, payload, key) ?: db.enqueueOutbox(OP_CONFIGURE, payload, key)
 			}
 		if (!queued) {
-			preferences.edit(commit = true) { remove(pendingPreferenceKey(key)) }
+			commitPreferences { remove(pendingPreferenceKey(key)) }
 			return CalendarConfigurationResult.PROVIDER_UNAVAILABLE
 		}
 		if (scheduleCatchUp) ClaraBackgroundSync.enqueueCatchUp(appContext)
@@ -448,7 +444,7 @@ class PhoneCalendarAccess(
 			preferences.getString(preferenceKey, null)
 				?: db.outboxItem(idemKey)?.takeIf { it.op == OP_CONFIGURE }?.payload?.sha256()
 				?: return
-		preferences.edit(commit = true) {
+		commitPreferences {
 			putString(KEY_ACKNOWLEDGED_FINGERPRINT, fingerprint)
 			remove(preferenceKey)
 			remove(KEY_LEGACY_LAST_FINGERPRINT)
@@ -462,12 +458,18 @@ class PhoneCalendarAccess(
 		}.toMap()
 
 	private fun retainPendingConfiguration(retainedIdemKey: String?) {
-		preferences.edit(commit = true) {
+		commitPreferences {
 			for (key in preferences.all.keys.filter { it.startsWith(KEY_PENDING_PREFIX) }) {
 				if (key != retainedIdemKey?.let(::pendingPreferenceKey)) remove(key)
 			}
 		}
 	}
+
+	private fun commitPreferences(block: android.content.SharedPreferences.Editor.() -> Unit): Boolean =
+		preferences.edit().let { editor ->
+			block(editor)
+			editor.commit()
+		}
 
 	private fun selectedProviderIds(): Set<String> = preferences.getStringSet(KEY_SELECTED_IDS, emptySet()).orEmpty().toSet()
 

@@ -413,6 +413,29 @@ class PhoneAccessScreenInstrumentedTest {
 	}
 
 	@Test
+	fun calendarManagerKeepsARejectedSelectionVisible() {
+		compose.setContent {
+			ClaraTheme {
+				CalendarLinkageDialog(
+					state =
+						PhoneCalendarAccessState(
+							readGranted = true,
+							writeGranted = true,
+							consented = true,
+							calendars = emptyList(),
+							selectedProviderIds = emptySet(),
+						),
+					actionError = "Android's calendar provider is unavailable.",
+					onSave = {},
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Android's calendar provider is unavailable.").assertIsDisplayed()
+	}
+
+	@Test
 	fun phoneAccessReportsCalendarSelectionWithoutInflatingTheSurface() {
 		val actions = mutableListOf<String>()
 		compose.setContent {
