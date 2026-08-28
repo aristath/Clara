@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircleOutline
@@ -109,6 +110,7 @@ private val drawerDestinations =
 		DrawerDestination(AppDestination.CHAT, Icons.Outlined.ChatBubbleOutline),
 		DrawerDestination(AppDestination.CALENDAR, Icons.Outlined.CalendarMonth),
 		DrawerDestination(AppDestination.TODOS, Icons.Outlined.CheckCircleOutline),
+		DrawerDestination(AppDestination.AUTOMATIONS, Icons.Outlined.AutoAwesome),
 		DrawerDestination(AppDestination.PROFILE, Icons.Outlined.AccountCircle),
 		DrawerDestination(AppDestination.SETTINGS, Icons.Outlined.Settings),
 		DrawerDestination(AppDestination.CONNECT, Icons.Outlined.Devices),
