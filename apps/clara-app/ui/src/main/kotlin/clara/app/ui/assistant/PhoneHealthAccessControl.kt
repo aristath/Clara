@@ -62,6 +62,8 @@ import clara.app.system.health.PhoneHealthPreviewItem
 import clara.app.system.health.PhoneHealthPreviewReader
 import clara.app.system.health.PhoneHealthPreviewReport
 import clara.app.system.health.PhoneHealthRecordDefinition
+import clara.app.system.security.PhoneAccessDraftEditor
+import clara.app.system.security.PhoneAccessDraftSessionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,15 +115,26 @@ internal fun PhoneHealthAccessControl() {
 	val access = remember(context) { PhoneHealthAccess(context) }
 	val previewReader = remember(context) { PhoneHealthPreviewReader(context) }
 	val draftStore = remember(context) { PhoneHealthDraftStore(context) }
+	val draftSession = remember(context) { PhoneAccessDraftSessionStore(context) }
 	val restoredDraft = remember(draftStore) { draftStore.load() }
+	val restoredSession = remember(draftSession) { draftSession.active() }
 	val scope = rememberCoroutineScope()
 	var state by remember { mutableStateOf<PhoneHealthAccessState?>(null) }
 	var showPrimer by remember { mutableStateOf(false) }
 	var healthDraft by remember { mutableStateOf(restoredDraft.getOrNull()) }
-	var showSettings by rememberSaveable { mutableStateOf(healthDraft != null) }
+	var showSettings by rememberSaveable {
+		mutableStateOf(healthDraft != null && restoredSession.getOrNull() == PhoneAccessDraftEditor.HEALTH_CONNECT)
+	}
 	var working by remember { mutableStateOf(false) }
 	var feedback by remember {
-		mutableStateOf(restoredDraft.exceptionOrNull()?.let { "The unfinished Health Connect settings could not be restored." })
+		mutableStateOf(
+			when {
+				restoredDraft.isFailure || restoredSession.isFailure -> "The unfinished Health Connect settings could not be restored."
+				restoredSession.getOrNull() == PhoneAccessDraftEditor.HEALTH_CONNECT && healthDraft == null ->
+					"The active Health Connect draft is no longer available."
+				else -> null
+			},
+		)
 	}
 	var settingsError by rememberSaveable { mutableStateOf<String?>(null) }
 	var pendingPermissionAction by remember { mutableStateOf<PendingHealthPermissionAction?>(null) }
@@ -146,16 +159,35 @@ internal fun PhoneHealthAccessControl() {
 
 	fun openSettings(current: PhoneHealthAccessState) {
 		val configuration = current.desired.takeIf { it.enabled } ?: PhoneHealthConfiguration()
-		if (persistDraft(healthDraft ?: PhoneHealthDraft(configuration))) {
+		if (
+			persistDraft(healthDraft ?: PhoneHealthDraft(configuration)) &&
+			draftSession.activate(PhoneAccessDraftEditor.HEALTH_CONNECT)
+		) {
 			showPrimer = false
 			showSettings = true
 		} else {
+			if (settingsError == null) settingsError = "The Health Connect editor could not be marked active. Try again."
 			feedback = settingsError
 		}
 	}
 
+	fun clearDraftAndSession(): Boolean {
+		if (!draftSession.deactivate(PhoneAccessDraftEditor.HEALTH_CONNECT)) return false
+		if (draftStore.clear()) return true
+		draftSession.activate(PhoneAccessDraftEditor.HEALTH_CONNECT)
+		return false
+	}
+
+	fun closeSettings() {
+		if (draftSession.deactivate(PhoneAccessDraftEditor.HEALTH_CONNECT)) {
+			showSettings = false
+		} else {
+			settingsError = "The Health Connect editor state could not be closed safely. Try again."
+		}
+	}
+
 	fun discardDraft() {
-		if (draftStore.clear()) {
+		if (clearDraftAndSession()) {
 			healthDraft = null
 			settingsError = null
 			showSettings = false
@@ -186,7 +218,7 @@ internal fun PhoneHealthAccessControl() {
 		}
 		working = false
 		if (result.isAccepted()) {
-			if (draftStore.clear()) {
+			if (clearDraftAndSession()) {
 				healthDraft = null
 				settingsError = null
 				showSettings = false
@@ -308,7 +340,7 @@ internal fun PhoneHealthAccessControl() {
 				onOpenAndroid = { context.startActivity(HealthConnectClient.getHealthConnectManageDataIntent(context)) },
 				onDisable = { disableError = null; showSettings = false; confirmDisable = true },
 				onDelete = { deletionError = null; showSettings = false; chooseDeletion = true },
-				onDismiss = { showSettings = false },
+				onDismiss = ::closeSettings,
 				onDiscard = ::discardDraft,
 			)
 		}
@@ -326,7 +358,7 @@ internal fun PhoneHealthAccessControl() {
 					state = refreshedState()
 					working = false
 					if (result.isAccepted()) {
-						if (draftStore.clear()) {
+						if (clearDraftAndSession()) {
 							healthDraft = null
 							disableError = null
 							confirmDisable = false

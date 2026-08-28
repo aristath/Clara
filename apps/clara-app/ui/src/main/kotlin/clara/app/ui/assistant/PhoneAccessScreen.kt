@@ -79,6 +79,8 @@ import clara.app.system.notifications.NotificationCapturePreferences
 import clara.app.system.notifications.PhoneNotificationAccess
 import clara.app.system.notifications.PhoneNotificationPreview
 import clara.app.system.notifications.PhoneNotificationStatus
+import clara.app.system.security.PhoneAccessDraftEditor
+import clara.app.system.security.PhoneAccessDraftSessionStore
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
 import kotlinx.coroutines.Dispatchers
@@ -307,6 +309,8 @@ fun PhoneAccessPanel(
 	val context = LocalContext.current
 	val lifecycleOwner = LocalLifecycleOwner.current
 	val access = remember(context) { AndroidAssistantAccess(context) }
+	val draftSession = remember(context) { PhoneAccessDraftSessionStore(context) }
+	val restoredDraftSession = remember(draftSession) { draftSession.active() }
 	val calendarDraftStore = remember(context) { PhoneCalendarDraftStore(context) }
 	val restoredCalendarDraft = remember(calendarDraftStore) { calendarDraftStore.load() }
 	val contactDraftStore = remember(context) { PhoneContactDraftStore(context) }
@@ -319,25 +323,45 @@ fun PhoneAccessPanel(
 	var showDeviceActionsPrimer by remember { mutableStateOf(false) }
 	var showCalendarPrimer by remember { mutableStateOf(false) }
 	var calendarDraft by remember { mutableStateOf(restoredCalendarDraft.getOrNull()) }
-	var showCalendarPicker by rememberSaveable { mutableStateOf(calendarDraft != null) }
+	var showCalendarPicker by rememberSaveable {
+		mutableStateOf(calendarDraft != null && restoredDraftSession.getOrNull() == PhoneAccessDraftEditor.CALENDARS)
+	}
 	var confirmCalendarDisable by remember { mutableStateOf(false) }
 	var confirmCalendarDelete by remember { mutableStateOf(false) }
 	var calendarDisableError by rememberSaveable { mutableStateOf<String?>(null) }
 	var calendarDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
 	var calendarSettingsError by rememberSaveable { mutableStateOf<String?>(null) }
 	var calendarFeedback by remember {
-		mutableStateOf(restoredCalendarDraft.exceptionOrNull()?.let { "The unfinished calendar selection could not be restored." })
+		mutableStateOf(
+			when {
+				restoredCalendarDraft.isFailure || restoredDraftSession.isFailure ->
+					"The unfinished calendar selection could not be restored."
+				restoredDraftSession.getOrNull() == PhoneAccessDraftEditor.CALENDARS && calendarDraft == null ->
+					"The active calendar draft is no longer available."
+				else -> null
+			},
+		)
 	}
 	var showContactPrimer by remember { mutableStateOf(false) }
 	var contactDraft by remember { mutableStateOf(restoredContactDraft.getOrNull()) }
-	var showContactSettings by rememberSaveable { mutableStateOf(contactDraft != null) }
+	var showContactSettings by rememberSaveable {
+		mutableStateOf(contactDraft != null && restoredDraftSession.getOrNull() == PhoneAccessDraftEditor.CONTACTS)
+	}
 	var confirmContactDisable by remember { mutableStateOf(false) }
 	var confirmContactDelete by remember { mutableStateOf(false) }
 	var contactDisableError by rememberSaveable { mutableStateOf<String?>(null) }
 	var contactDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
 	var contactSettingsError by rememberSaveable { mutableStateOf<String?>(null) }
 	var contactFeedback by remember {
-		mutableStateOf(restoredContactDraft.exceptionOrNull()?.let { "The unfinished contact settings could not be restored." })
+		mutableStateOf(
+			when {
+				restoredContactDraft.isFailure || restoredDraftSession.isFailure ->
+					"The unfinished contact settings could not be restored."
+				restoredDraftSession.getOrNull() == PhoneAccessDraftEditor.CONTACTS && contactDraft == null ->
+					"The active contact draft is no longer available."
+				else -> null
+			},
+		)
 	}
 	var contactWorking by remember { mutableStateOf(false) }
 	var showDeviceControlPrimer by remember { mutableStateOf(false) }
@@ -365,16 +389,32 @@ fun PhoneAccessPanel(
 	}
 
 	fun openCalendarSettings(draft: PhoneCalendarDraft = calendarDraft ?: PhoneCalendarDraft(state.calendarAccess.selectedProviderIds)) {
-		if (persistCalendarDraft(draft)) {
+		if (persistCalendarDraft(draft) && draftSession.activate(PhoneAccessDraftEditor.CALENDARS)) {
 			showCalendarPrimer = false
 			showCalendarPicker = true
 		} else {
+			if (calendarSettingsError == null) calendarSettingsError = "The calendar editor could not be marked active. Try again."
 			calendarFeedback = calendarSettingsError
 		}
 	}
 
+	fun clearCalendarDraftAndSession(): Boolean {
+		if (!draftSession.deactivate(PhoneAccessDraftEditor.CALENDARS)) return false
+		if (calendarDraftStore.clear()) return true
+		draftSession.activate(PhoneAccessDraftEditor.CALENDARS)
+		return false
+	}
+
+	fun closeCalendarSettings() {
+		if (draftSession.deactivate(PhoneAccessDraftEditor.CALENDARS)) {
+			showCalendarPicker = false
+		} else {
+			calendarSettingsError = "The calendar editor state could not be closed safely. Try again."
+		}
+	}
+
 	fun discardCalendarDraft() {
-		if (calendarDraftStore.clear()) {
+		if (clearCalendarDraftAndSession()) {
 			calendarDraft = null
 			calendarSettingsError = null
 			showCalendarPicker = false
@@ -409,16 +449,32 @@ fun PhoneAccessPanel(
 	}
 
 	fun openContactSettings(draft: PhoneContactDraft = contactDraft ?: contactDraftFor(state.contactAccess)) {
-		if (persistContactDraft(draft)) {
+		if (persistContactDraft(draft) && draftSession.activate(PhoneAccessDraftEditor.CONTACTS)) {
 			showContactPrimer = false
 			showContactSettings = true
 		} else {
+			if (contactSettingsError == null) contactSettingsError = "The contact editor could not be marked active. Try again."
 			contactFeedback = contactSettingsError
 		}
 	}
 
+	fun clearContactDraftAndSession(): Boolean {
+		if (!draftSession.deactivate(PhoneAccessDraftEditor.CONTACTS)) return false
+		if (contactDraftStore.clear()) return true
+		draftSession.activate(PhoneAccessDraftEditor.CONTACTS)
+		return false
+	}
+
+	fun closeContactSettings() {
+		if (draftSession.deactivate(PhoneAccessDraftEditor.CONTACTS)) {
+			showContactSettings = false
+		} else {
+			contactSettingsError = "The contact editor state could not be closed safely. Try again."
+		}
+	}
+
 	fun discardContactDraft() {
-		if (contactDraftStore.clear()) {
+		if (clearContactDraftAndSession()) {
 			contactDraft = null
 			contactSettingsError = null
 			showContactSettings = false
@@ -642,10 +698,11 @@ fun PhoneAccessPanel(
 			},
 			onAll = {
 				val draft = contactDraftFor(state.contactAccess, PhoneContactCollectionMode.ALL)
-				if (persistContactDraft(draft)) {
+				if (persistContactDraft(draft) && draftSession.activate(PhoneAccessDraftEditor.CONTACTS)) {
 					showContactPrimer = false
 					if (state.contactAccess.readGranted) showContactSettings = true else contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS)
 				} else {
+					if (contactSettingsError == null) contactSettingsError = "The contact editor could not be marked active. Try again."
 					contactFeedback = contactSettingsError
 				}
 			},
@@ -668,7 +725,7 @@ fun PhoneAccessPanel(
 					state = access.state()
 					contactWorking = false
 					if (result.isAccepted()) {
-						if (contactDraftStore.clear()) {
+						if (clearContactDraftAndSession()) {
 							contactDraft = null
 							contactSettingsError = null
 						} else {
@@ -696,7 +753,7 @@ fun PhoneAccessPanel(
 					state = access.state()
 					contactWorking = false
 					if (result.isAccepted()) {
-						if (contactDraftStore.clear()) {
+						if (clearContactDraftAndSession()) {
 							contactDraft = null
 							contactSettingsError = null
 							showContactSettings = false
@@ -741,7 +798,7 @@ fun PhoneAccessPanel(
 				context.startActivity(access.applicationSettingsIntent())
 			},
 			onRequestReadPermission = { contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS) },
-			onDismiss = { showContactSettings = false },
+			onDismiss = ::closeContactSettings,
 			onCancel = ::discardContactDraft,
 		)
 	}
@@ -757,7 +814,7 @@ fun PhoneAccessPanel(
 					state = access.state()
 					contactWorking = false
 					if (result.isAccepted()) {
-						if (contactDraftStore.clear()) {
+						if (clearContactDraftAndSession()) {
 							contactDraft = null
 							contactDisableError = null
 							confirmContactDisable = false
@@ -810,7 +867,7 @@ fun PhoneAccessPanel(
 		CalendarLinkagePrimer(
 			onContinue = {
 				val draft = PhoneCalendarDraft(state.calendarAccess.selectedProviderIds)
-				if (persistCalendarDraft(draft)) {
+				if (persistCalendarDraft(draft) && draftSession.activate(PhoneAccessDraftEditor.CALENDARS)) {
 					showCalendarPrimer = false
 					if (state.calendarAccess.readGranted) {
 						showCalendarPicker = true
@@ -820,6 +877,7 @@ fun PhoneAccessPanel(
 						)
 					}
 				} else {
+					if (calendarSettingsError == null) calendarSettingsError = "The calendar editor could not be marked active. Try again."
 					calendarFeedback = calendarSettingsError
 				}
 			},
@@ -844,7 +902,7 @@ fun PhoneAccessPanel(
 					}
 				state = access.state()
 				if (result.isAccepted()) {
-					if (calendarDraftStore.clear()) {
+					if (clearCalendarDraftAndSession()) {
 						calendarDraft = null
 						calendarSettingsError = null
 						showCalendarPicker = false
@@ -875,7 +933,7 @@ fun PhoneAccessPanel(
 				showCalendarPicker = false
 				context.startActivity(access.applicationSettingsIntent())
 			},
-			onDismiss = { showCalendarPicker = false },
+			onDismiss = ::closeCalendarSettings,
 			onCancel = ::discardCalendarDraft,
 		)
 	}
@@ -887,7 +945,7 @@ fun PhoneAccessPanel(
 				calendarFeedback = result.calendarActionFeedback("Calendar linkage turned off.")
 				state = access.state()
 				if (result.isAccepted()) {
-					if (calendarDraftStore.clear()) {
+					if (clearCalendarDraftAndSession()) {
 						calendarDraft = null
 						calendarDisableError = null
 						confirmCalendarDisable = false
