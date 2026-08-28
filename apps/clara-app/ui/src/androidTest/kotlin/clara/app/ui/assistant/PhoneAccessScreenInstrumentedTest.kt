@@ -611,15 +611,15 @@ class PhoneAccessScreenInstrumentedTest {
 					rulesVersion = 0,
 					appMode = { NotificationCaptureMode.DEFAULT },
 					channelMode = { NotificationCaptureMode.DEFAULT },
-					onEnabled = {},
-					onSensitive = {},
-					onOngoing = {},
-					onSystem = {},
+					onEnabled = { true },
+					onSensitive = { true },
+					onOngoing = { true },
+					onSystem = { true },
 					onRetentionDays = { actions += "retention:$it"; true },
 					onRetry = { actions += "retry" },
 					onDelete = { actions += "delete"; true },
-					onAppMode = { _, _ -> },
-					onChannelMode = { _, _ -> },
+					onAppMode = { _, _ -> true },
+					onChannelMode = { _, _ -> true },
 					onDismiss = {},
 				)
 			}
@@ -648,15 +648,15 @@ class PhoneAccessScreenInstrumentedTest {
 					rulesVersion = 0,
 					appMode = { NotificationCaptureMode.DEFAULT },
 					channelMode = { NotificationCaptureMode.DEFAULT },
-					onEnabled = {},
-					onSensitive = {},
-					onOngoing = {},
-					onSystem = {},
+					onEnabled = { true },
+					onSensitive = { true },
+					onOngoing = { true },
+					onSystem = { true },
 					onRetentionDays = { false },
 					onRetry = {},
 					onDelete = { deleteCalls += 1; acceptDelete },
-					onAppMode = { _, _ -> },
-					onChannelMode = { _, _ -> },
+					onAppMode = { _, _ -> true },
+					onChannelMode = { _, _ -> true },
 					onDismiss = {},
 				)
 			}
@@ -697,15 +697,15 @@ class PhoneAccessScreenInstrumentedTest {
 					rulesVersion = 0,
 					appMode = { NotificationCaptureMode.DEFAULT },
 					channelMode = { NotificationCaptureMode.EXCLUDE },
-					onEnabled = {},
-					onSensitive = {},
-					onOngoing = {},
-					onSystem = {},
+					onEnabled = { true },
+					onSensitive = { true },
+					onOngoing = { true },
+					onSystem = { true },
 					onRetentionDays = { true },
 					onRetry = {},
 					onDelete = { true },
-					onAppMode = { _, mode -> actions += "app:$mode" },
-					onChannelMode = { _, mode -> actions += "channel:$mode" },
+					onAppMode = { _, mode -> actions += "app:$mode"; true },
+					onChannelMode = { _, mode -> actions += "channel:$mode"; true },
 					onDismiss = { actions += "done" },
 				)
 			}
@@ -720,6 +720,49 @@ class PhoneAccessScreenInstrumentedTest {
 		compose.runOnIdle {
 			assertEquals(listOf("app:INCLUDE", "channel:DEFAULT", "done"), actions)
 		}
+	}
+
+	@Test
+	fun rejectedNotificationCaptureAndSourceRulesStayVisible() {
+		val source =
+			MirrorDb.PhoneNotificationSource(
+				packageName = "org.example.chat",
+				channelId = "mentions",
+				appName = "Example Chat",
+				channelName = "Mentions",
+				category = "msg",
+				lastSeenAt = 100,
+				observedCount = 2,
+			)
+		compose.setContent {
+			ClaraTheme {
+				NotificationAwarenessDialog(
+					preferences = NotificationCapturePreferences(enabled = true),
+					status = PhoneNotificationStatus(),
+					sources = listOf(source),
+					rulesVersion = 0,
+					appMode = { NotificationCaptureMode.DEFAULT },
+					channelMode = { NotificationCaptureMode.EXCLUDE },
+					onEnabled = { false },
+					onSensitive = { true },
+					onOngoing = { true },
+					onSystem = { true },
+					onRetentionDays = { true },
+					onRetry = {},
+					onDelete = { true },
+					onAppMode = { _, _ -> false },
+					onChannelMode = { _, _ -> true },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithTag("notification-capture").performClick()
+		compose.onNodeWithText("Could not save notification capture locally. Try again.").assertIsDisplayed()
+		compose.onNode(hasScrollAction()).performScrollToNode(hasText("Example Chat"))
+		compose.onNodeWithText("Default").performClick()
+		compose.onNode(hasScrollAction()).performScrollToNode(hasText("Could not save the app rule locally. Try again."))
+		compose.onNodeWithText("Could not save the app rule locally. Try again.").assertIsDisplayed()
 	}
 
 	@Test

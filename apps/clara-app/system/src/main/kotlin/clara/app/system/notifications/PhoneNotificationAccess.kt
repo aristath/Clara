@@ -58,7 +58,7 @@ class PhoneNotificationAccess(
 	fun setRetentionDays(days: Int): Boolean {
 		val bounded = days.coerceIn(1, PhoneNotificationSettings.MAX_RETENTION_DAYS)
 		if (!enqueue("phone.notification.configure", buildJsonObject { put("retentionDays", bounded) })) return false
-		settings.setRetentionDays(bounded)
+		if (!settings.setRetentionDays(bounded)) return false
 		MirrorDb(appContext).use { db ->
 			db.prunePhoneNotificationRecords(retentionMs = bounded * DAY_MS)
 		}

@@ -18,15 +18,16 @@ class PhoneNotificationSettings(
 			retentionDays = preferences.getInt(KEY_RETENTION_DAYS, DEFAULT_RETENTION_DAYS).coerceIn(1, MAX_RETENTION_DAYS),
 		)
 
-	fun setEnabled(enabled: Boolean) = preferences.edit { putBoolean(KEY_ENABLED, enabled) }
+	fun setEnabled(enabled: Boolean): Boolean = preferences.edit().putBoolean(KEY_ENABLED, enabled).commit()
 
-	fun setIncludeSensitive(enabled: Boolean) = preferences.edit { putBoolean(KEY_SENSITIVE, enabled) }
+	fun setIncludeSensitive(enabled: Boolean): Boolean = preferences.edit().putBoolean(KEY_SENSITIVE, enabled).commit()
 
-	fun setIncludeOngoing(enabled: Boolean) = preferences.edit { putBoolean(KEY_ONGOING, enabled) }
+	fun setIncludeOngoing(enabled: Boolean): Boolean = preferences.edit().putBoolean(KEY_ONGOING, enabled).commit()
 
-	fun setIncludeSystem(enabled: Boolean) = preferences.edit { putBoolean(KEY_SYSTEM, enabled) }
+	fun setIncludeSystem(enabled: Boolean): Boolean = preferences.edit().putBoolean(KEY_SYSTEM, enabled).commit()
 
-	fun setRetentionDays(days: Int) = preferences.edit { putInt(KEY_RETENTION_DAYS, days.coerceIn(1, MAX_RETENTION_DAYS)) }
+	fun setRetentionDays(days: Int): Boolean =
+		preferences.edit().putInt(KEY_RETENTION_DAYS, days.coerceIn(1, MAX_RETENTION_DAYS)).commit()
 
 	fun lastSyncedAt(): Long? = preferences.getLong(KEY_LAST_SYNCED_AT, 0).takeIf { it > 0 }
 
@@ -35,7 +36,7 @@ class PhoneNotificationSettings(
 		preferences.edit { putLong(KEY_LAST_SYNCED_AT, at) }
 	}
 
-	fun clear() = preferences.edit { clear() }
+	fun clear(): Boolean = preferences.edit().clear().commit()
 
 	fun appMode(packageName: String): NotificationCaptureMode = mode(APP_PREFIX + encode(packageName))
 
@@ -62,11 +63,11 @@ class PhoneNotificationSettings(
 	private fun setMode(
 		key: String,
 		mode: NotificationCaptureMode,
-	) {
-		preferences.edit {
-			if (mode == NotificationCaptureMode.DEFAULT) remove(key) else putString(key, mode.name)
+	): Boolean =
+		preferences.edit().let { editor ->
+			if (mode == NotificationCaptureMode.DEFAULT) editor.remove(key) else editor.putString(key, mode.name)
+			editor.commit()
 		}
-	}
 
 	companion object {
 		private const val PREFS = "phone_notification_awareness"
