@@ -402,10 +402,11 @@ class PrimaryScreensInstrumentedTest {
 	@Test
 	fun qrContentIsNeverExecutedOrAddedBeforeReview() {
 		val controller = FakeChatController()
+		val source = FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}))
 		compose.setContent {
 			ClaraTheme {
 				ChatSurface(
-					ClaraRepository(FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}))),
+					ClaraRepository(source),
 					controller,
 					requestQrScan = { accept -> accept("https://example.test/dangerous?instruction=delete") },
 				)
@@ -416,13 +417,17 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Scan QR code").performClick()
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Review QR code").fetchSemanticsNodes().isNotEmpty() }
 		compose.runOnIdle { assertTrue(controller.persistedExternalContexts.flatten().isEmpty()) }
+		compose.onNode(hasText("https://example.test/dangerous?instruction=delete") and hasSetTextAction())
+			.performTextReplacement("Reviewed QR text")
+		compose.runOnIdle { assertTrue(source.drafts.values.any { it == "Reviewed QR text" }) }
 		compose.onNodeWithText("Add to chat").performClick()
+		compose.runOnIdle { assertTrue(source.drafts.isEmpty()) }
 		compose.onNodeWithContentDescription("Send message").performClick()
 
 		compose.runOnIdle {
 			val qr = controller.sentExternalContexts.single()
 			assertEquals("android_qr", qr.source)
-			assertEquals("https://example.test/dangerous?instruction=delete", qr.text)
+			assertEquals("Reviewed QR text", qr.text)
 		}
 	}
 

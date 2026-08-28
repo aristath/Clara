@@ -808,19 +808,14 @@ fun ChatSurface(
 		if (restored == null) {
 			uploadError = "A pending text review could not be restored. Any attached files remain available."
 			textReviewStore.discard(id)
+			repository.saveDraft(textReviewDraftKey(id), null)
 			textReviewId = null
 			textReview = null
 			reviewText = ""
 		} else {
 			textReview = restored
-			reviewText = restored.text
+			reviewText = repository.loadDraft(textReviewDraftKey(id)) ?: restored.text
 		}
-	}
-	LaunchedEffect(textReviewId, reviewText) {
-		val id = textReviewId ?: return@LaunchedEffect
-		if (textReview == null) return@LaunchedEffect
-		delay(250)
-		textReviewStore.updateText(id, reviewText)
 	}
 	LaunchedEffect(Unit) {
 		repository.read("agents.list").getOrNull()?.let { value ->
@@ -1292,7 +1287,10 @@ fun ChatSurface(
 		TextContextReviewDialog(
 			review = review,
 			text = reviewText,
-			onTextChanged = { reviewText = it },
+			onTextChanged = {
+				textReviewId?.let { id -> repository.saveDraft(textReviewDraftKey(id), it) }
+				reviewText = it
+			},
 			onAdd = {
 				val completedReviewId = textReviewId
 				val contextPart =
@@ -1307,6 +1305,7 @@ fun ChatSurface(
 				textReviewId = null
 				textReview = null
 				reviewText = ""
+				completedReviewId?.let { repository.saveDraft(textReviewDraftKey(it), null) }
 				scope.launch { textReviewStore.discard(completedReviewId) }
 			},
 			onDismiss = {
@@ -1314,6 +1313,7 @@ fun ChatSurface(
 				textReviewId = null
 				textReview = null
 				reviewText = ""
+				dismissedReviewId?.let { repository.saveDraft(textReviewDraftKey(it), null) }
 				scope.launch { textReviewStore.discard(dismissedReviewId) }
 			},
 		)
@@ -1881,6 +1881,8 @@ private fun ChatImagePart(
 
 private const val MAX_ATTACHMENTS_PER_SELECTION = 16
 private const val MAX_SCANNED_DOCUMENT_PAGES = 16
+
+private fun textReviewDraftKey(id: String): String = "chat-text-review:$id"
 
 private tailrec fun Context.findActivity(): Activity? =
 	when (this) {
