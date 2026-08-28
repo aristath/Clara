@@ -48,18 +48,18 @@ class SettingsRestorationInstrumentedTest {
 
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
 		onNodeWithText("http://router/v1").performTextReplacement("http://router/v2")
-		runOnIdle { assertTrue(source.loadDraft("settings:basic").orEmpty().contains("http://router/v2")) }
+		runOnIdle { assertTrue(source.loadSensitiveDraft("settings:basic").orEmpty().contains("http://router/v2")) }
 		onNodeWithText("LLM API key").performTextInput("runtime-secret")
 		runOnIdle {
 			assertEquals("runtime-secret", source.loadSensitiveDraft("settings:runtime-secret"))
-			assertFalse(source.loadDraft("settings:basic").orEmpty().contains("runtime-secret"))
+			assertFalse(source.loadSensitiveDraft("settings:basic").orEmpty().contains("runtime-secret"))
 		}
 		onNodeWithText("Context").performClick()
 		onNodeWithTag("Context size (tokens)").performScrollTo().performSemanticsAction(SemanticsActions.SetText) {
 			it(AnnotatedString("65536"))
 		}
 		runOnIdle {
-			val stored = source.loadDraft("settings:basic").orEmpty()
+			val stored = source.loadSensitiveDraft("settings:basic").orEmpty()
 			assertTrue(stored.contains("http://router/v2"))
 			assertTrue(stored.contains("65536"))
 		}
@@ -73,6 +73,43 @@ class SettingsRestorationInstrumentedTest {
 		val patch = source.enqueued.single().second["patch"]!!.jsonObject
 		assertEquals("runtime-secret", patch["llmApiKey"]?.toString()?.trim('"'))
 		runOnIdle { assertNull(source.loadSensitiveDraft("settings:runtime-secret")) }
+		runOnIdle { assertTrue(source.loadSensitiveDraft("settings:basic").orEmpty().contains("65536")) }
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun settingsRejectUnpersistedEditsAndRetainDraftWhenAtomicQueueFails() = runComposeUiTest {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"settings.get" to settingsSnapshot(),
+					"tools.list" to buildJsonObject { put("tools", buildJsonArray {}) },
+				),
+			)
+		val repository = ClaraRepository(source)
+		setContent { ClaraTheme { SettingsScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
+		runOnIdle { source.sensitiveDraftSaveSuccess = false }
+		onNodeWithText("http://router/v1").performTextReplacement("http://must-not-appear/v1")
+		onNodeWithText("Couldn’t save these settings securely", substring = true).assertIsDisplayed()
+		onNodeWithText("http://router/v1").assertExists()
+		runOnIdle { assertNull(source.loadSensitiveDraft("settings:basic")) }
+
+		runOnIdle { source.sensitiveDraftSaveSuccess = true }
+		onNodeWithText("http://router/v1").performSemanticsAction(SemanticsActions.SetText) {
+			it(AnnotatedString("http://router/v2"))
+		}
+		runOnIdle {
+			assertTrue(source.loadSensitiveDraft("settings:basic").orEmpty().contains("http://router/v2"))
+			source.enqueueSuccess = false
+		}
+		onNodeWithText("Save runtime settings").performScrollTo().performClick()
+		onNodeWithText("Unable to queue change and update encrypted drafts").assertIsDisplayed()
+		runOnIdle {
+			assertTrue(source.loadSensitiveDraft("settings:basic").orEmpty().contains("http://router/v2"))
+			assertTrue(source.enqueued.isEmpty())
+		}
 	}
 
 	@OptIn(ExperimentalTestApi::class)
@@ -92,10 +129,10 @@ class SettingsRestorationInstrumentedTest {
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
 		onNodeWithText("Automation").performClick()
 		onNodeWithTag("Reflection interval (ms)").performScrollTo().performTextReplacement("3600000")
-		runOnIdle { assertTrue(source.loadDraft("settings:basic").orEmpty().contains("3600000")) }
+		runOnIdle { assertTrue(source.loadSensitiveDraft("settings:basic").orEmpty().contains("3600000")) }
 		onNodeWithTag("automation-pre-turn-phrases").performScrollTo().performTextReplacement("inspect\nverify")
 		runOnIdle {
-			val stored = source.loadDraft("settings:basic").orEmpty()
+			val stored = source.loadSensitiveDraft("settings:basic").orEmpty()
 			assertTrue(stored.contains("3600000"))
 			assertTrue(stored.contains("inspect\\nverify"))
 		}
@@ -107,7 +144,7 @@ class SettingsRestorationInstrumentedTest {
 			onNodeWithTag("automation-pre-turn-phrases").fetchSemanticsNode().config[SemanticsProperties.EditableText],
 		)
 		onNodeWithText("Save automation settings").performScrollTo().performClick()
-		runOnIdle { assertNull(source.loadDraft("settings:basic")) }
+		runOnIdle { assertNull(source.loadSensitiveDraft("settings:basic")) }
 	}
 
 	@OptIn(ExperimentalTestApi::class)
@@ -129,13 +166,13 @@ class SettingsRestorationInstrumentedTest {
 		onNodeWithText("Tools").performClick()
 		onNodeWithTag("permission:chat:default:deny").performScrollTo().performClick()
 		runOnIdle {
-			assertTrue(source.loadDraft("settings:basic").orEmpty().contains("\"chat\":\"deny\""))
+			assertTrue(source.loadSensitiveDraft("settings:basic").orEmpty().contains("\"chat\":\"deny\""))
 		}
 		restoration.emulateSaveAndRestore()
 
 		onNodeWithTag("permission:chat:default:deny").assertIsSelected()
 		onNodeWithText("Save tool permissions").performScrollTo().performClick()
-		runOnIdle { assertNull(source.loadDraft("settings:basic")) }
+		runOnIdle { assertNull(source.loadSensitiveDraft("settings:basic")) }
 	}
 
 	@OptIn(ExperimentalTestApi::class)
@@ -162,12 +199,12 @@ class SettingsRestorationInstrumentedTest {
 		onNodeWithTag("Vector store config").performScrollTo().performTextReplacement("{\"host\":\"db\",\"password\":\"vector-secret\"}")
 		runOnIdle {
 			assertTrue(source.loadSensitiveDraft("settings:memory").orEmpty().contains("vector-secret"))
-			assertFalse(source.loadDraft("settings:basic").orEmpty().contains("vector-secret"))
+			assertFalse(source.loadSensitiveDraft("settings:basic").orEmpty().contains("vector-secret"))
 		}
 		onNodeWithTag("Embedding API key").performScrollTo().performTextInput("embedding-secret")
 		runOnIdle {
 			assertTrue(source.loadSensitiveDraft("settings:memory").orEmpty().contains("embedding-secret"))
-			assertFalse(source.loadDraft("settings:basic").orEmpty().contains("embedding-secret"))
+			assertFalse(source.loadSensitiveDraft("settings:basic").orEmpty().contains("embedding-secret"))
 		}
 		restoration.emulateSaveAndRestore()
 
@@ -207,7 +244,7 @@ class SettingsRestorationInstrumentedTest {
 		onNodeWithText("private").performClick()
 		onNodeWithTag("mcp-value:Authorization").performScrollTo().performTextInput("Bearer restored")
 		runOnIdle { assertEquals(true, source.loadSensitiveDraft("settings:mcp-server").orEmpty().contains("Bearer restored")) }
-		assertFalse(source.loadDraft("settings:basic").orEmpty().contains("Bearer restored"))
+		assertFalse(source.loadSensitiveDraft("settings:basic").orEmpty().contains("Bearer restored"))
 		restoration.emulateSaveAndRestore()
 
 		onNodeWithText("Back").performClick()
