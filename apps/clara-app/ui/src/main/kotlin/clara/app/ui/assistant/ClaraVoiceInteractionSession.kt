@@ -111,7 +111,12 @@ internal class ClaraVoiceInteractionSession(
 		)
 
 	init {
-		if (conversationStarted) restoredDraft.sessionId?.let { chat?.setActiveSession(it) }
+		if (conversationStarted) {
+			val restoredSessionId = restoredDraft.sessionId
+			if (restoredSessionId != null && chat?.setActiveSession(restoredSessionId) == false) {
+				error = "Clara couldn’t restore this assistant chat locally. Free storage and try again."
+			}
+		}
 	}
 
 	private val detachChat = chat?.attach()
@@ -257,7 +262,10 @@ internal class ClaraVoiceInteractionSession(
 			error = "Pair this phone with Clara before sending a request."
 			return false
 		}
-		if (!conversationStarted) model.newChat()
+		if (!conversationStarted && !model.newChat()) {
+			error = "Clara couldn’t save the new chat locally. Free storage and try again."
+			return false
+		}
 		val sentDraft =
 			AssistantSessionDraft(
 				conversationStarted = true,
@@ -388,11 +396,13 @@ internal fun prepareAssistantHandoff(
 	draft: AssistantSessionDraft,
 ): Boolean {
 	val previousSessionId = chat.activeSessionId
-	if (draft.conversationStarted) {
-		draft.sessionId?.let(chat::setActiveSession)
+	val selected =
+		if (draft.conversationStarted) {
+			draft.sessionId?.let(chat::setActiveSession) ?: true
 	} else {
 		chat.newChat()
 	}
+	if (!selected) return false
 	val contexts =
 		if (!draft.conversationStarted && draft.context != null) {
 			(chat.draftExternalContexts() + draft.context).distinctBy { context ->
