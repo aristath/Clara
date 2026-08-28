@@ -22,6 +22,12 @@ import kotlin.test.assertFailsWith
 
 class SyncEngineCheckpointTest {
 	@Test
+	fun `automation rules and runs participate in every state checkpoint`() {
+		assertEquals(true, "automationRules" in MIRROR_STATE_ENTITIES)
+		assertEquals(true, "automationRuns" in MIRROR_STATE_ENTITIES)
+	}
+
+	@Test
 	fun `interrupted multi-batch catch-up resumes from its last verified cursor`() =
 		runTest {
 			val store =
