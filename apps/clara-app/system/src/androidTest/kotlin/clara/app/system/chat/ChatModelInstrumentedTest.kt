@@ -7,6 +7,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.service.DataSyncService
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
+import clara.app.system.sync.LOCAL_SESSION_RETAINED_IDS
+import clara.app.system.sync.OfflineWirePayload
+import clara.app.system.sync.resolveOfflineWirePayload
+import clara.app.system.sync.payloadObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -76,6 +81,38 @@ class ChatModelInstrumentedTest {
 			assertEquals("Keep this while Clara is offline", message.content)
 			assertEquals(originalId, message.id)
 			assertTrue(message.id.startsWith("p-chat-"))
+		}
+	}
+
+	@Test
+	fun editedHistoryProjectionSurvivesModelAndProcessRecreation() {
+		MirrorDb(context).use { db ->
+			db.replaceRows(
+				"messages",
+				mapOf(
+					"messages:10" to """{"id":10,"session_id":"offline-session","role":"user","content":"Keep","created_at":10}""",
+					"messages:11" to """{"id":11,"session_id":"offline-session","role":"assistant","content":"Replace","created_at":11}""",
+					"messages:12" to """{"id":12,"session_id":"offline-session","role":"user","content":"Remove","created_at":12}""",
+				),
+			)
+		}
+
+		ChatModel(context).use { model ->
+			model.setActiveSession("offline-session")
+			assertTrue(model.truncateBefore("11"))
+			assertEquals(listOf("10"), model.messages().map(ChatMsg::id))
+		}
+
+		ChatModel(context).use { restored ->
+			assertEquals("offline-session", restored.activeSessionId)
+			assertEquals(listOf("10"), restored.messages().map(ChatMsg::id))
+		}
+
+		MirrorDb(context).use { db ->
+			val queued = db.outboxForOperations(setOf("session.replace")).single().payloadObject()
+			assertEquals(listOf("10"), (queued[LOCAL_SESSION_RETAINED_IDS] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content })
+			val wire = resolveOfflineWirePayload("session.replace", queued, remoteIdFor = { _, _ -> null })
+			assertNull((wire as OfflineWirePayload.Ready).payload[LOCAL_SESSION_RETAINED_IDS])
 		}
 	}
 

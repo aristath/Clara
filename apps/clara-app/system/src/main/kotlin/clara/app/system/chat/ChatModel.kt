@@ -7,6 +7,7 @@ import clara.app.system.service.ChatStreamEnd
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
 import clara.app.system.sync.CHAT_LOCAL_ORDER_AFTER_ID
+import clara.app.system.sync.LOCAL_SESSION_RETAINED_IDS
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.payloadObject
 import kotlinx.serialization.json.Json
@@ -245,6 +246,8 @@ class ChatModel(
 			}
 		}
 		out.replaceWithOrderedMessages()
+		val queuedReplacement = sid?.let(::queuedHistoryReplacement)
+		if (queuedReplacement != null) out.retainAll { it.id in queuedReplacement.retainedIds }
 		val override = sid?.let(historyOverrides::get)
 		if (override != null) {
 			val failed = db.failedOutbox().any { it.idemKey == override.idemKey }
@@ -265,6 +268,8 @@ class ChatModel(
 			for (p in pending) {
 				if (messageFingerprint(p.content, p.parts) in mirroredUserContents) continue
 				val outbox = p.idemKey?.let(db::outboxItem)
+				if (queuedReplacement != null && outbox != null && outbox.id <= queuedReplacement.outboxId) continue
+				if (override != null && p.idemKey in override.removedPendingIdemKeys) continue
 				kept +=
 					p.copy(
 						delivery =
@@ -316,6 +321,22 @@ class ChatModel(
 			}
 		return mergeChatStreams(out, finalPresentations + livePresentations)
 	}
+
+	private fun queuedHistoryReplacement(sessionId: String): QueuedHistoryReplacement? =
+		db
+			.outboxForOperations(setOf("session.replace"))
+			.asReversed()
+			.firstNotNullOfOrNull { item ->
+				if (item.status == "failed") return@firstNotNullOfOrNull null
+				val payload = runCatching(item::payloadObject).getOrNull() ?: return@firstNotNullOfOrNull null
+				if (payload["sessionId"]?.jsonPrimitive?.content != sessionId) return@firstNotNullOfOrNull null
+				val retainedIds =
+					(payload[LOCAL_SESSION_RETAINED_IDS] as? JsonArray)
+						?.mapNotNull { (it as? JsonPrimitive)?.content }
+						?.toSet()
+						?: return@firstNotNullOfOrNull null
+				QueuedHistoryReplacement(retainedIds, item.id)
+			}
 
 	/**
 	 * The mirror stores message content as the box's serialized envelope
@@ -445,12 +466,13 @@ class ChatModel(
 		if (index < 0 || messageId.toLongOrNull() == null) return false
 		val retained = current.take(index).filter { it.id.toLongOrNull() != null }
 		val removedIds = current.drop(index).mapNotNull { message -> message.id.takeIf { it.toLongOrNull() != null } }.toSet()
+		val removedPendingIdemKeys = current.drop(index).mapNotNull(ChatMsg::idemKey).toSet()
 		val payload = replacementPayload(sid, retained)
 		val idemKey = "session-replace-${UUID.randomUUID()}"
 		val service = DataSyncService.INSTANCE
 		val queued = service?.enqueueWrite("session.replace", payload, idemKey) ?: db.enqueueOutbox("session.replace", payload, idemKey)
 		if (!queued) return false
-		historyOverrides[sid] = HistoryOverride(retained, removedIds, idemKey)
+		historyOverrides[sid] = HistoryOverride(retained, removedIds, removedPendingIdemKeys, idemKey)
 		clearContextUsage()
 		if (service == null) DataSyncService.start(appContext)
 		notifyChanged()
@@ -579,7 +601,13 @@ class ChatModel(
 private data class HistoryOverride(
 	val retained: List<ChatMsg>,
 	val removedIds: Set<String>,
+	val removedPendingIdemKeys: Set<String>,
 	val idemKey: String,
+)
+
+private data class QueuedHistoryReplacement(
+	val retainedIds: Set<String>,
+	val outboxId: Long,
 )
 
 private data class ChatStreamKey(
@@ -737,6 +765,7 @@ internal fun replacementPayload(
 ): JsonObject =
 	buildJsonObject {
 		put("sessionId", sessionId)
+		put(LOCAL_SESSION_RETAINED_IDS, buildJsonArray { messages.forEach { message -> add(JsonPrimitive(message.id)) } })
 		put(
 			"messages",
 			buildJsonArray {

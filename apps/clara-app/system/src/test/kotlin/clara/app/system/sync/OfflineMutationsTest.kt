@@ -48,6 +48,20 @@ class OfflineMutationsTest {
 	}
 
 	@Test
+	fun `retained transcript ids are stripped from session replacement sent to Core`() {
+		val payload =
+			buildJsonObject {
+				put("sessionId", "chat-a")
+				put(LOCAL_SESSION_RETAINED_IDS, buildJsonArray { add(JsonPrimitive("10")); add(JsonPrimitive("11")) })
+				put("messages", buildJsonArray {})
+			}
+		val ready = assertIs<OfflineWirePayload.Ready>(resolveOfflineWirePayload("session.replace", payload) { _, _ -> null })
+
+		assertEquals("chat-a", ready.payload["sessionId"]!!.jsonPrimitive.content)
+		assertNull(ready.payload[LOCAL_SESSION_RETAINED_IDS])
+	}
+
+	@Test
 	fun `todo create receives a stable private local identity and projects immediately`() {
 		val prepared =
 			prepareOfflineMutation(
