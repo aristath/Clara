@@ -1258,6 +1258,145 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun calendarEventEditsAndDeletesRemainRecoverableWhenQueueingFails() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source = FakePrimarySource(rows = mapOf("events" to listOf(eventRow(start))), enqueueSuccess = false)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNode(hasText("Planning") and hasSetTextAction()).performTextReplacement("Planning offline")
+		compose.onNodeWithText("Save").performClick()
+		compose.onNodeWithText("Couldn’t save the event locally. Try again.").assertIsDisplayed()
+		compose.onNode(hasText("Planning offline") and hasSetTextAction()).assertIsDisplayed()
+		compose.runOnIdle { source.enqueueSuccess = true }
+		compose.onNodeWithText("Save").performClick()
+
+		compose.runOnIdle { source.enqueueSuccess = false }
+		compose.onNodeWithContentDescription("Delete Planning").performClick()
+		compose.onNodeWithText("Delete", useUnmergedTree = true).performClick()
+		compose.onNodeWithText("Couldn’t save the deletion locally. Try again.").assertIsDisplayed()
+		compose.onNodeWithText("Delete “Planning”?").assertIsDisplayed()
+		compose.runOnIdle { source.enqueueSuccess = true }
+		compose.onNodeWithText("Delete", useUnmergedTree = true).performClick()
+
+		compose.runOnIdle { assertEquals(listOf("event.update", "event.delete"), source.enqueued.map { it.first }) }
+	}
+
+	@Test
+	fun calendarTodoToggleReportsARejectedLocalWrite() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source = FakePrimarySource(rows = mapOf("todos" to listOf(datedTodoRow(start))), enqueueSuccess = false)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Complete Calendar commitment").performClick()
+		compose.onNodeWithText("Couldn’t save the todo change locally. Try again.").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.enqueued.isEmpty())
+			source.enqueueSuccess = true
+		}
+		compose.onNodeWithContentDescription("Complete Calendar commitment").performClick()
+
+		compose.runOnIdle { assertEquals("todo.update", source.enqueued.single().first) }
+	}
+
+	@Test
+	fun calendarLinkSelectionStaysOpenUntilTheLinkIsDurablyQueued() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows = mapOf("events" to listOf(eventRow(start)), "deviceCalendars" to listOf(deviceCalendarRow())),
+				enqueueSuccess = false,
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNodeWithText("Add to Android calendar").performClick()
+		compose.onNodeWithText("Work").performClick()
+		compose.onNodeWithText("Unable to queue change").assertIsDisplayed()
+		compose.onNodeWithText("Add “Planning” to Android").assertIsDisplayed()
+		compose.runOnIdle { source.enqueueSuccess = true }
+		compose.onNodeWithText("Work").performClick()
+
+		compose.runOnIdle { assertEquals("phone.calendar.link", source.enqueued.single().first) }
+	}
+
+	@Test
+	fun calendarMoveSelectionStaysOpenUntilTheMoveIsDurablyQueued() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow()),
+						"deviceCalendars" to listOf(deviceCalendarRow(), deviceCalendarRow(id = "20", displayName = "Personal")),
+					),
+				enqueueSuccess = false,
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNodeWithText("Move to another Android calendar").performClick()
+		compose.onNodeWithText("Personal").performClick()
+		compose.onNodeWithText("Unable to queue change").assertIsDisplayed()
+		compose.onNodeWithText("Move “Planning”").assertIsDisplayed()
+		compose.runOnIdle { source.enqueueSuccess = true }
+		compose.onNodeWithText("Personal").performClick()
+
+		compose.runOnIdle { assertEquals("phone.calendar.move", source.enqueued.single().first) }
+	}
+
+	@Test
+	fun AndroidOnlyCalendarPromotionStaysOpenUntilItIsDurablyQueued() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow(ownership = "device_only")),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+				enqueueSuccess = false,
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithText("Planning").performClick()
+		compose.onNodeWithText("Link both ways").performClick()
+		compose.onNodeWithText("Unable to queue change").assertIsDisplayed()
+		compose.onNodeWithText("Link both ways").assertIsDisplayed()
+		compose.runOnIdle { source.enqueueSuccess = true }
+		compose.onNodeWithText("Link both ways").performClick()
+
+		compose.runOnIdle { assertEquals("phone.calendar.promote", source.enqueued.single().first) }
+	}
+
+	@Test
+	fun calendarConflictChoiceStaysOpenUntilItIsDurablyQueued() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"events" to listOf(eventRow(start)),
+						"calendarLinks" to listOf(calendarLinkRow(state = "conflict", conflict = true)),
+						"deviceCalendars" to listOf(deviceCalendarRow()),
+					),
+				enqueueSuccess = false,
+			)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithText("Needs a choice").performClick()
+		compose.onNodeWithText("Keep Clara").performClick()
+		compose.onNodeWithText("Unable to queue change").assertIsDisplayed()
+		compose.onNodeWithText("Choose which change to keep").assertIsDisplayed()
+		compose.runOnIdle { source.enqueueSuccess = true }
+		compose.onNodeWithText("Keep Clara").performClick()
+
+		compose.runOnIdle { assertEquals("phone.calendar.conflict.resolve", source.enqueued.single().first) }
+	}
+
+	@Test
 	fun todosCreateCompleteReorderEditAndDeleteWithDependencies() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
 		compose.setContent {
@@ -1325,6 +1464,90 @@ class PrimaryScreensInstrumentedTest {
 			assertEquals("[\"personal\",\"release\"]", created["tags"].toString())
 			assertEquals("60", created["metadata"]?.jsonObject?.get("reminderMinutesBefore")?.toString())
 		}
+	}
+
+	@Test
+	fun todoActionsRemainRecoverableWhenQueueingFails() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()), enqueueSuccess = false)
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Complete Foundation").performClick()
+		compose.onNodeWithText("Couldn’t save the todo change locally. Try again.").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.enqueued.isEmpty())
+			source.enqueueSuccess = true
+		}
+		compose.onNodeWithContentDescription("Complete Foundation").performClick()
+
+		compose.runOnIdle { source.enqueueSuccess = false }
+		compose.onNodeWithContentDescription("Edit Foundation").performClick()
+		compose.onNode(hasText("Foundation") and hasSetTextAction()).performTextReplacement("Foundation offline")
+		compose.onNodeWithText("Save").performClick()
+		compose.onNodeWithText("Couldn’t save the todo locally. Try again.").assertIsDisplayed()
+		compose.onNode(hasText("Foundation offline") and hasSetTextAction()).assertIsDisplayed()
+		compose.runOnIdle { source.enqueueSuccess = true }
+		compose.onNodeWithText("Save").performClick()
+
+		compose.runOnIdle { source.enqueueSuccess = false }
+		compose.onNodeWithContentDescription("Edit Foundation").performClick()
+		compose.onNodeWithText("Archive").performClick()
+		compose.onNodeWithText("Couldn’t save the archive change locally. Try again.").assertIsDisplayed()
+		compose.onNodeWithText("Edit todo").assertIsDisplayed()
+		compose.runOnIdle { source.enqueueSuccess = true }
+		compose.onNodeWithText("Archive").performClick()
+
+		compose.runOnIdle { source.enqueueSuccess = false }
+		compose.onNodeWithContentDescription("Delete Foundation").performClick()
+		compose.onNodeWithText("Delete", useUnmergedTree = true).performClick()
+		compose.onNodeWithText("Couldn’t save the deletion locally. Try again.").assertIsDisplayed()
+		compose.onNodeWithText("Delete “Foundation”?").assertIsDisplayed()
+		compose.runOnIdle { source.enqueueSuccess = true }
+		compose.onNodeWithText("Delete", useUnmergedTree = true).performClick()
+
+		compose.runOnIdle {
+			assertEquals(listOf("todo.update", "todo.update", "todo.update", "todo.delete"), source.enqueued.map { it.first })
+		}
+	}
+
+	@Test
+	fun rejectedAccessibleTodoMoveKeepsTheVisibleOrder() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()), enqueueSuccess = false)
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		val moveEarlier =
+			compose.onNodeWithTag("Todo item 3").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+				.first { it.label == "Move earlier" }
+		compose.runOnIdle { assertTrue(!moveEarlier.action()) }
+
+		compose.onNodeWithText("Couldn’t save the new todo order locally. Try again.").assertIsDisplayed()
+		val foundationTop = compose.onNodeWithText("Foundation").fetchSemanticsNode().boundsInRoot.top
+		val independentTop = compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top
+		assertTrue(foundationTop < independentTop)
+		compose.runOnIdle { assertTrue(source.enqueued.isEmpty()) }
+	}
+
+	@Test
+	fun failedTodoDragRestoresTheVisibleOrder() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()), enqueueSuccess = false)
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		val independent = compose.onNodeWithTag("Todo item 3")
+		val height = independent.fetchSemanticsNode().boundsInRoot.height
+		independent.performTouchInput {
+			down(center)
+			advanceEventTime(300)
+			moveBy(Offset(0f, -8f))
+			advanceEventTime(100)
+			moveBy(Offset(0f, -(height + 24f)), 600)
+			advanceEventTime(100)
+			up()
+		}
+
+		compose.onNodeWithText("Couldn’t save the new todo order locally. Try again.").assertIsDisplayed()
+		val foundationTop = compose.onNodeWithText("Foundation").fetchSemanticsNode().boundsInRoot.top
+		val independentTop = compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top
+		assertTrue(foundationTop < independentTop)
+		compose.runOnIdle { assertTrue(source.enqueued.isEmpty()) }
 	}
 
 	@Test
