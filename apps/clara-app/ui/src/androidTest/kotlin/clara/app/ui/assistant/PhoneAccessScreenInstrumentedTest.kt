@@ -1038,15 +1038,42 @@ class PhoneAccessScreenInstrumentedTest {
 		val actions = mutableListOf<String>()
 		compose.setContent {
 			ClaraTheme {
-				DeviceControlPrimer(onContinue = { actions += "continue" }, onDismiss = {})
+				DeviceControlPrimer(
+					error = "Device-control consent could not be saved locally. Try again.",
+					onContinue = { actions += "continue" },
+					onDismiss = {},
+				)
 			}
 		}
 		compose.onNodeWithText("You choose the apps", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("stays visibly active", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("Password fields", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("Allow restricted settings", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Device-control consent could not be saved locally. Try again.").assertIsDisplayed()
 		compose.onNodeWithText("Continue to Android").performClick()
 		compose.runOnIdle { assertEquals(listOf("continue"), actions) }
+	}
+
+	@Test
+	fun deviceControlManagerSurfacesARejectedAllowlistChange() {
+		compose.setContent {
+			ClaraTheme {
+				DeviceControlDialog(
+					state = accessibilityState(service = true, consented = true),
+					apps = emptyList(),
+					auditEvents = 0,
+					actionError = "The app allowlist could not be saved locally. Try again.",
+					onSetAllowed = { _, _ -> },
+					onOpenAndroidSettings = {},
+					onOpenAppSettings = {},
+					onDisable = {},
+					onDelete = {},
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("The app allowlist could not be saved locally. Try again.").assertIsDisplayed()
 	}
 
 	@Test
@@ -1114,6 +1141,7 @@ class PhoneAccessScreenInstrumentedTest {
 		compose.setContent {
 			ClaraTheme {
 				DeviceControlDisableConfirmation(
+					error = "Device-control authority could not be saved locally. Try again.",
 					onConfirm = { actions += "disable" },
 					onDismiss = { actions += "keep" },
 				)
@@ -1121,6 +1149,7 @@ class PhoneAccessScreenInstrumentedTest {
 		}
 
 		compose.onNodeWithText("Existing audit history remains", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Device-control authority could not be saved locally. Try again.").assertIsDisplayed()
 		compose.onNodeWithText("Turn off").performClick()
 		compose.runOnIdle { assertEquals(listOf("disable"), actions) }
 	}
@@ -1153,6 +1182,7 @@ class PhoneAccessScreenInstrumentedTest {
 			ClaraTheme {
 				ProtectedDeviceControlConfirmation(
 					app = AccessibilityAppPolicy("com.example.wallet", "Wallet", false, "Financial app"),
+					error = "The app allowlist could not be saved locally. Try again.",
 					onConfirm = { actions += "allow" },
 					onDismiss = {},
 				)
@@ -1160,6 +1190,7 @@ class PhoneAccessScreenInstrumentedTest {
 		}
 		compose.onNodeWithText("Financial app", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("review for every workflow", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("The app allowlist could not be saved locally. Try again.").assertIsDisplayed()
 		compose.onNodeWithText("Allow deliberately").performClick()
 		compose.runOnIdle { assertEquals(listOf("allow"), actions) }
 	}
