@@ -131,4 +131,20 @@ class FilesModelTest {
 		assertThrows(IllegalArgumentException::class.java) { normalizeWorkspacePath("notes/../secret") }
 		assertThrows(IllegalArgumentException::class.java) { normalizeWorkspacePath("notes//secret") }
 	}
+
+	@Test
+	fun `workspace create and rename drafts survive durable round trips`() {
+		val target = WorkspaceCreateTarget(CreateKind.FILE, "notes")
+		val draft = WorkspaceCreateDraft("today.md", "# Today\n")
+		val entry = WorkspaceEntry("old.md", "notes/old.md", false, 7, "now", ".md", true, false)
+
+		assertEquals(target, parseStoredWorkspaceCreateTarget(storedWorkspaceCreateTarget(target)))
+		assertEquals(draft, parseStoredWorkspaceCreateDraft(storedWorkspaceCreateDraft(draft)))
+		assertEquals(entry, parseStoredWorkspaceEntry(storedWorkspaceEntry(entry)))
+		assertEquals("file:create:FILE:notes", workspaceCreateDraftKey(target))
+		assertEquals("file:rename:notes/old.md", workspaceRenameDraftKey(entry.path))
+		assertNull(parseStoredWorkspaceCreateTarget("{broken"))
+		assertNull(parseStoredWorkspaceCreateDraft("{broken"))
+		assertNull(parseStoredWorkspaceEntry("{broken"))
+	}
 }

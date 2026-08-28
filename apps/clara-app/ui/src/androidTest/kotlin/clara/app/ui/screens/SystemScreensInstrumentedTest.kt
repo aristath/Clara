@@ -698,7 +698,7 @@ internal class FakeSystemSource(
 	private val failures = failures.toMutableList()
 	val retried = mutableListOf<String>()
 	val discarded = mutableListOf<String>()
-	private val drafts = mutableMapOf<String, String>()
+	val drafts = mutableMapOf<String, String>()
 	private val sensitiveDrafts = mutableMapOf<String, String>()
 	var lastDownload: RemoteFile? = null
 	var lastUpload: PendingUpload? = null
