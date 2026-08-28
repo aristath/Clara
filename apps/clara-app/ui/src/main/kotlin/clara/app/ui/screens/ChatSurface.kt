@@ -951,13 +951,6 @@ fun ChatSurface(
 	}
 	val contextUsage = remember(liveRevision, active) { controller.contextUsageTokens() }
 	val activeName = activeSession?.name ?: "New chat"
-	LaunchedEffect(active) {
-		val sessionId = active ?: return@LaunchedEffect
-		val restored = repository.loadDraft(chatRenameDraftKey(sessionId)) ?: return@LaunchedEffect
-		renameValue = restored
-		chatActionError = null
-		rename = true
-	}
 	val running =
 		remember(mirrorRevision, active) {
 			active != null &&
@@ -985,10 +978,14 @@ fun ChatSurface(
 			ChatHeaderAction.RENAME -> {
 				if (active != null) {
 					val value = repository.loadDraft(chatRenameDraftKey(active)) ?: activeName
-					repository.saveDraft(chatRenameDraftKey(active), value)
-					renameValue = value
-					chatActionError = null
-					rename = true
+					if (repository.replaceDrafts(mapOf(chatRenameDraftKey(active) to value)).isSuccess) {
+						renameValue = value
+						chatActionError = null
+						rename = true
+					} else {
+						sendFeedback = "Couldn’t save the rename draft locally. Free storage and try again."
+						sendFailed = true
+					}
 				}
 			}
 			ChatHeaderAction.CHOOSE_AGENT -> if (active != null) {
@@ -1509,9 +1506,13 @@ fun ChatSurface(
 					OutlinedTextField(
 						renameValue,
 						{ next ->
-							active?.let { repository.saveDraft(chatRenameDraftKey(it), next) }
-							renameValue = next
-							chatActionError = null
+							val sessionId = active
+							if (sessionId != null && repository.replaceDrafts(mapOf(chatRenameDraftKey(sessionId) to next)).isSuccess) {
+								renameValue = next
+								chatActionError = null
+							} else {
+								chatActionError = "Couldn’t save this rename draft locally. Free storage and try again."
+							}
 						},
 						label = { Text("Name") },
 					)
@@ -1522,8 +1523,13 @@ fun ChatSurface(
 				Button(
 					onClick = {
 						val sessionId = active ?: return@Button
-						if (repository.mutate("session.rename", buildJsonObject { put("sessionId", sessionId); put("name", renameValue.trim()) }).isSuccess) {
-							repository.saveDraft(chatRenameDraftKey(sessionId), null)
+						if (
+							repository.mutateWithDraftUpdates(
+								"session.rename",
+								buildJsonObject { put("sessionId", sessionId); put("name", renameValue.trim()) },
+								mapOf(chatRenameDraftKey(sessionId) to null),
+							).isSuccess
+						) {
 							chatActionError = null
 							rename = false
 						} else {
@@ -1535,9 +1541,13 @@ fun ChatSurface(
 			},
 			dismissButton = {
 				TextButton(onClick = {
-					active?.let { repository.saveDraft(chatRenameDraftKey(it), null) }
-					chatActionError = null
-					rename = false
+					val sessionId = active
+					if (sessionId != null && repository.replaceDrafts(mapOf(chatRenameDraftKey(sessionId) to null)).isSuccess) {
+						chatActionError = null
+						rename = false
+					} else {
+						chatActionError = "Couldn’t discard the rename draft locally. Free storage and try again."
+					}
 				}) { Text("Cancel") }
 			},
 		)

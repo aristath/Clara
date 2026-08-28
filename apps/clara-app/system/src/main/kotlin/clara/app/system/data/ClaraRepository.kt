@@ -48,6 +48,13 @@ class ClaraRepository(
 		value: String?,
 	) = source.saveDraft(key, value)
 
+	fun replaceDrafts(updates: Map<String, String?>): Result<Unit> =
+		if (runCatching { source.replaceDrafts(updates) }.getOrDefault(false)) {
+			Result.success(Unit)
+		} else {
+			Result.failure(IllegalStateException("Unable to save drafts"))
+		}
+
 	fun loadSensitiveDraft(key: String): String? = source.loadSensitiveDraft(key)
 
 	fun saveSensitiveDraft(
@@ -80,6 +87,29 @@ class ClaraRepository(
 		op: String,
 		payload: JsonObject = buildJsonObject {},
 	): Result<Unit> {
+		val prepared = prepareMutation(op, payload)
+		if (!source.enqueue(op, prepared)) return Result.failure(IllegalStateException("Unable to queue change"))
+		mutationRevision.update { it + 1 }
+		return Result.success(Unit)
+	}
+
+	fun mutateWithDraftUpdates(
+		op: String,
+		payload: JsonObject = buildJsonObject {},
+		draftUpdates: Map<String, String?>,
+	): Result<Unit> {
+		val prepared = prepareMutation(op, payload)
+		if (!runCatching { source.enqueueWithDraftUpdates(op, prepared, draftUpdates) }.getOrDefault(false)) {
+			return Result.failure(IllegalStateException("Unable to queue change and update drafts"))
+		}
+		mutationRevision.update { it + 1 }
+		return Result.success(Unit)
+	}
+
+	private fun prepareMutation(
+		op: String,
+		payload: JsonObject,
+	): JsonObject {
 		val entity =
 			when (op) {
 				"todo.create" -> "todos"
@@ -87,8 +117,7 @@ class ClaraRepository(
 				"session.clear" -> "messages"
 				else -> null
 			}
-		val prepared =
-			if (entity == null && op != "memory.create" && op != "phone.calendar.link") {
+		return if (entity == null && op != "memory.create" && op != "phone.calendar.link") {
 				payload
 			} else {
 				prepareOfflineMutation(
@@ -99,9 +128,6 @@ class ClaraRepository(
 					newClientRef,
 				)
 			}
-		if (!source.enqueue(op, prepared)) return Result.failure(IllegalStateException("Unable to queue change"))
-		mutationRevision.update { it + 1 }
-		return Result.success(Unit)
 	}
 
 	suspend fun read(
