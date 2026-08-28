@@ -54,10 +54,48 @@ class ChatMarkdownInstrumentedTest {
 		compose.runOnIdle { assertTrue(handler.opened.isEmpty()) }
 	}
 
-	private class RecordingUriHandler : UriHandler {
+	@Test
+	fun cleartextLinkWarnsAndCancelKeepsTheUserInClara() {
+		val handler = RecordingUriHandler()
+		compose.setContent {
+			CompositionLocalProvider(LocalUriHandler provides handler) {
+				ClaraTheme { ChatMarkdown("[Old site](http://example.com/)") }
+			}
+		}
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Old site").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Old site").performClick()
+		compose.onNodeWithText("This website does not use an encrypted HTTPS connection.").assertIsDisplayed()
+		compose.onNodeWithText("Cancel").performClick()
+		compose.onNodeWithText("Open example.com?").assertDoesNotExist()
+		compose.runOnIdle { assertTrue(handler.opened.isEmpty()) }
+	}
+
+	@Test
+	fun androidOpenFailureRemainsVisibleAndRecoverable() {
+		val handler = RecordingUriHandler(fail = true)
+		compose.setContent {
+			CompositionLocalProvider(LocalUriHandler provides handler) {
+				ClaraTheme { ChatMarkdown("[Unavailable site](https://example.com/)") }
+			}
+		}
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Unavailable site").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Unavailable site").performClick()
+		compose.onNodeWithText("Open link").performClick()
+		compose.onNodeWithText("Couldn’t open link").assertIsDisplayed()
+		compose.onNodeWithText("Android could not find an app that can safely open this web link.").assertIsDisplayed()
+		compose.onNodeWithText("OK").performClick()
+		compose.onNodeWithText("Couldn’t open link").assertDoesNotExist()
+	}
+
+	private class RecordingUriHandler(
+		private val fail: Boolean = false,
+	) : UriHandler {
 		val opened = mutableListOf<String>()
 
 		override fun openUri(uri: String) {
+			if (fail) error("No browser")
 			opened += uri
 		}
 	}
