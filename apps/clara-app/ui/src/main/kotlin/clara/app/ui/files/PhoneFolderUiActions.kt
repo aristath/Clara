@@ -10,6 +10,7 @@ import clara.app.system.files.PendingUpload
 import clara.app.system.files.PhoneFolderAccess
 import clara.app.system.files.PhoneFolderDocument
 import clara.app.system.files.PhoneFolderListing
+import clara.app.system.files.UploadPurpose
 
 interface PhoneFolderUiActions {
 	suspend fun link(uri: Uri, grantedFlags: Int): LinkedPhoneFolder
@@ -24,6 +25,7 @@ interface PhoneFolderUiActions {
 	suspend fun rename(folderId: String, documentUri: String, name: String): PhoneFolderDocument
 	suspend fun delete(folderId: String, documentUri: String)
 	suspend fun stageUpload(document: PhoneFolderDocument, workspaceDirectory: String): PendingUpload
+	suspend fun pendingUploads(): List<PendingUpload>
 	suspend fun discardUpload(uploadId: String)
 	fun open(document: PhoneFolderDocument)
 	fun edit(document: PhoneFolderDocument)
@@ -53,7 +55,9 @@ class AndroidPhoneFolderUiActions(
 		access.rename(folderId, documentUri, name)
 	override suspend fun delete(folderId: String, documentUri: String) = access.delete(folderId, documentUri)
 	override suspend fun stageUpload(document: PhoneFolderDocument, workspaceDirectory: String): PendingUpload =
-		uploads.stageInWorkspace(Uri.parse(document.uri), workspaceDirectory)
+		uploads.stageInWorkspace(Uri.parse(document.uri), workspaceDirectory, purpose = UploadPurpose.PHONE_FOLDER)
+	override suspend fun pendingUploads(): List<PendingUpload> =
+		uploads.pending().filter { it.purpose == UploadPurpose.PHONE_FOLDER }
 	override suspend fun discardUpload(uploadId: String) {
 		discardStagedUpload(uploads, uploadId)
 	}

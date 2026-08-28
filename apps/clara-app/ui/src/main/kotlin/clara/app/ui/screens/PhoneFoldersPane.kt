@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -111,6 +112,7 @@ internal fun PhoneFoldersPane(
 	val context = LocalContext.current
 	val actions = providedActions ?: remember(context) { AndroidPhoneFolderUiActions(context) }
 	val scope = rememberCoroutineScope()
+	val revision by repository.revision.collectAsState()
 	var folders by remember { mutableStateOf<List<LinkedPhoneFolder>>(emptyList()) }
 	var loadingFolders by remember { mutableStateOf(true) }
 	var activeFolderId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -129,7 +131,8 @@ internal fun PhoneFoldersPane(
 	var editorLoading by remember { mutableStateOf(false) }
 	var editorError by remember { mutableStateOf<String?>(null) }
 	var editorExitRequested by remember { mutableStateOf(false) }
-	var pendingUpload by remember { mutableStateOf<PendingUpload?>(null) }
+	var pendingUploads by remember { mutableStateOf<List<PendingUpload>>(emptyList()) }
+	var activeUpload by remember { mutableStateOf<PendingUpload?>(null) }
 	var uploadSent by remember { mutableStateOf(0L) }
 	var uploadTotal by remember { mutableStateOf(0L) }
 	var uploadJob by remember { mutableStateOf<Job?>(null) }
@@ -226,8 +229,8 @@ internal fun PhoneFoldersPane(
 			error = if (pending.discardPending) UPLOAD_DISCARD_FAILURE else "This upload is waiting for Clara to confirm cancellation."
 			return
 		}
-		uploadJob?.cancel()
-		pendingUpload = pending
+		if (uploadJob?.isActive == true) return
+		activeUpload = pending
 		uploadSent = 0
 		uploadTotal = pending.file.length()
 		uploadJob =
@@ -236,7 +239,7 @@ internal fun PhoneFoldersPane(
 					withContext(Dispatchers.IO) {
 						repository.upload(pending) { sent, total ->
 							scope.launch {
-								if (pendingUpload?.uploadId == pending.uploadId) {
+								if (activeUpload?.uploadId == pending.uploadId) {
 									uploadSent = sent
 									uploadTotal = total
 								}
@@ -245,9 +248,11 @@ internal fun PhoneFoldersPane(
 					}
 				if (result.isSuccess) {
 					val cleanup = runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
-					pendingUpload =
-						if (cleanup.isSuccess) null
-						else pending.copy(discardPending = cleanup.exceptionOrNull() is UploadDiscardPendingException)
+					pendingUploads =
+						if (cleanup.isSuccess) pendingUploads.filterNot { it.uploadId == pending.uploadId }
+						else pendingUploads.map {
+							if (it.uploadId == pending.uploadId) it.copy(discardPending = cleanup.exceptionOrNull() is UploadDiscardPendingException) else it
+						}
 					notice =
 						if (cleanup.isSuccess) "${pending.filename} uploaded to Clara"
 						else "${pending.filename} uploaded; its private staged copy still needs deletion"
@@ -256,14 +261,56 @@ internal fun PhoneFoldersPane(
 					error = result.exceptionOrNull()?.message ?: "Upload failed"
 					notice = "Upload kept on this phone — tap Retry when ready"
 				}
+				activeUpload = null
 				uploadJob = null
+				if (result.isSuccess) {
+					pendingUploads.firstOrNull {
+						it.uploadId != pending.uploadId && !it.discardPending && !it.cancelPending
+					}?.let(::startUpload)
+				}
 			}
 	}
 
 	fun stageUpload(document: PhoneFolderDocument) {
 		scope.launch {
 			val result = runCatching { withContext(Dispatchers.IO) { actions.stageUpload(document, workspaceDirectory) } }
-			result.onSuccess(::startUpload).onFailure { error = phoneFolderErrorMessage(it, "The file could not be prepared for upload.") }
+			result.onSuccess { pending ->
+				pendingUploads = (pendingUploads.filterNot { it.uploadId == pending.uploadId } + pending)
+				startUpload(pending)
+			}.onFailure { error = phoneFolderErrorMessage(it, "The file could not be prepared for upload.") }
+		}
+	}
+
+	fun discardUpload(pending: PendingUpload) {
+		scope.launch {
+			val wasActive = activeUpload?.uploadId == pending.uploadId
+			if (wasActive) uploadJob?.cancelAndJoin()
+			if (pendingUploads.none { it.uploadId == pending.uploadId } && activeUpload?.uploadId != pending.uploadId) return@launch
+			activeUpload = null
+			uploadJob = null
+			if ((wasActive || pending.cancelPending) && !pending.discardPending) {
+				val cancellation = withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
+				if (cancellation.isFailure) {
+					error = "Couldn’t save the upload cancellation on this phone. Free storage and try again."
+					return@launch
+				}
+				val resolution = resolveUploadCancellation(pending, cancellation.getOrThrow())
+				pendingUploads =
+					if (resolution.pending == null) pendingUploads.filterNot { it.uploadId == pending.uploadId }
+					else pendingUploads.map { if (it.uploadId == pending.uploadId) resolution.pending else it }
+				notice = resolution.notice
+				error = resolution.error
+				resolution.completed?.let(::startUpload)
+				return@launch
+			}
+			val deletion = runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
+			pendingUploads =
+				if (deletion.isSuccess) pendingUploads.filterNot { it.uploadId == pending.uploadId }
+				else pendingUploads.map {
+					if (it.uploadId == pending.uploadId && deletion.exceptionOrNull() is UploadDiscardPendingException) it.copy(discardPending = true) else it
+				}
+			error = deletion.exceptionOrNull()?.message ?: if (deletion.isFailure) UPLOAD_DISCARD_FAILURE else null
+			if (deletion.isSuccess) notice = "Upload discarded"
 		}
 	}
 
@@ -308,6 +355,13 @@ internal fun PhoneFoldersPane(
 			if (directoryStack.isEmpty()) directoryStack += value.directory
 			error = null
 		}.onFailure { error = phoneFolderErrorMessage(it, "The folder could not be opened.") }
+	}
+
+	LaunchedEffect(actions, revision) {
+		if (activeUpload == null) {
+			pendingUploads = runCatching { withContext(Dispatchers.IO) { actions.pendingUploads() } }.getOrDefault(emptyList())
+			pendingUploads.firstOrNull { it.completedResult != null && !it.discardPending && !it.cancelPending }?.let(::startUpload)
+		}
 	}
 
 	LaunchedEffect(actions) {
@@ -438,6 +492,11 @@ internal fun PhoneFoldersPane(
 			loading = loadingFolders,
 			error = error,
 			notice = notice,
+			workspaceDirectory = workspaceDirectory,
+			pendingUploads = pendingUploads,
+			activeUpload = activeUpload,
+			uploadSent = uploadSent,
+			uploadTotal = uploadTotal,
 			onAdd = { reconnecting = null; picker.launch(null) },
 			onRefresh = ::reloadFolders,
 			onOpen = { folder ->
@@ -452,6 +511,8 @@ internal fun PhoneFoldersPane(
 			},
 			onReconnect = { folder -> reconnecting = folder; picker.launch(Uri.parse(folder.treeUri)) },
 			onUnlink = { unlinking = it },
+			onRetryUpload = ::startUpload,
+			onDiscardUpload = ::discardUpload,
 		)
 	} else {
 		PhoneFolderDirectory(
@@ -461,8 +522,8 @@ internal fun PhoneFoldersPane(
 			workspaceDirectory = workspaceDirectory,
 			error = error,
 			notice = notice,
-			pendingUpload = pendingUpload,
-			uploading = uploadJob != null,
+			pendingUploads = pendingUploads,
+			activeUpload = activeUpload,
 			uploadSent = uploadSent,
 			uploadTotal = uploadTotal,
 			onBack = {
@@ -488,36 +549,8 @@ internal fun PhoneFoldersPane(
 			onShare = { document -> runCatching { actions.share(document) }.onFailure { error = it.message } },
 			onRename = { renameTarget = it },
 			onDelete = { deleteTarget = it },
-			onRetryUpload = { pendingUpload?.let(::startUpload) },
-			onDiscardUpload = {
-				pendingUpload?.let { pending ->
-					scope.launch {
-						val wasActive = uploadJob?.isActive == true && pendingUpload?.uploadId == pending.uploadId
-						if (wasActive) uploadJob?.cancelAndJoin()
-						if (pendingUpload?.uploadId != pending.uploadId) return@launch
-						uploadJob = null
-						if ((wasActive || pending.cancelPending) && !pending.discardPending) {
-							val cancellation = withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
-							if (cancellation.isFailure) {
-								error = "Couldn’t save the upload cancellation on this phone. Free storage and try again."
-								return@launch
-							}
-							val resolution = resolveUploadCancellation(pending, cancellation.getOrThrow())
-							pendingUpload = resolution.pending
-							notice = resolution.notice
-							error = resolution.error
-							resolution.completed?.let(::startUpload)
-							return@launch
-						}
-						val deletion = runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
-						pendingUpload =
-							if (deletion.isSuccess) null
-							else pending.copy(discardPending = deletion.exceptionOrNull() is UploadDiscardPendingException)
-						error = deletion.exceptionOrNull()?.message ?: if (deletion.isFailure) UPLOAD_DISCARD_FAILURE else null
-						if (deletion.isSuccess) notice = "Upload discarded"
-					}
-				}
-			},
+			onRetryUpload = ::startUpload,
+			onDiscardUpload = ::discardUpload,
 		)
 	}
 
@@ -613,11 +646,18 @@ private fun PhoneFolderRoots(
 	loading: Boolean,
 	error: String?,
 	notice: String?,
+	workspaceDirectory: String,
+	pendingUploads: List<PendingUpload>,
+	activeUpload: PendingUpload?,
+	uploadSent: Long,
+	uploadTotal: Long,
 	onAdd: () -> Unit,
 	onRefresh: () -> Unit,
 	onOpen: (LinkedPhoneFolder) -> Unit,
 	onReconnect: (LinkedPhoneFolder) -> Unit,
 	onUnlink: (LinkedPhoneFolder) -> Unit,
+	onRetryUpload: (PendingUpload) -> Unit,
+	onDiscardUpload: (PendingUpload) -> Unit,
 ) {
 	LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
 		item {
@@ -635,6 +675,25 @@ private fun PhoneFolderRoots(
 		}
 		error?.let { item { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) } }
 		notice?.let { item { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp)) } }
+		if (pendingUploads.isNotEmpty()) {
+			item {
+				Text(
+					"Uploading to ${if (workspaceDirectory.isBlank()) "Clara's workspace" else "@/$workspaceDirectory"}",
+					style = MaterialTheme.typography.labelMedium,
+					modifier = Modifier.padding(top = 4.dp),
+				)
+			}
+			items(pendingUploads, key = { "phone-upload:${it.uploadId}" }) { pending ->
+				UploadQueueCard(
+					pending,
+					activeUpload?.uploadId == pending.uploadId,
+					if (activeUpload?.uploadId == pending.uploadId) uploadSent else 0,
+					if (activeUpload?.uploadId == pending.uploadId) uploadTotal else pending.file.length(),
+					{ onRetryUpload(pending) },
+					{ onDiscardUpload(pending) },
+				)
+			}
+		}
 		when {
 			loading && folders.isEmpty() -> item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
 			folders.isEmpty() -> item {
@@ -698,8 +757,8 @@ private fun PhoneFolderDirectory(
 	workspaceDirectory: String,
 	error: String?,
 	notice: String?,
-	pendingUpload: PendingUpload?,
-	uploading: Boolean,
+	pendingUploads: List<PendingUpload>,
+	activeUpload: PendingUpload?,
 	uploadSent: Long,
 	uploadTotal: Long,
 	onBack: () -> Unit,
@@ -713,8 +772,8 @@ private fun PhoneFolderDirectory(
 	onShare: (PhoneFolderDocument) -> Unit,
 	onRename: (PhoneFolderDocument) -> Unit,
 	onDelete: (PhoneFolderDocument) -> Unit,
-	onRetryUpload: () -> Unit,
-	onDiscardUpload: () -> Unit,
+	onRetryUpload: (PendingUpload) -> Unit,
+	onDiscardUpload: (PendingUpload) -> Unit,
 ) {
 	var menu by remember { mutableStateOf(false) }
 	val entries =
@@ -751,14 +810,23 @@ private fun PhoneFolderDirectory(
 		}
 		error?.let { item { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 6.dp)) } }
 		notice?.let { item { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 6.dp)) } }
-		pendingUpload?.let { pending ->
+		if (pendingUploads.isNotEmpty()) {
 			item {
 				Text(
 					"Uploading to ${if (workspaceDirectory.isBlank()) "Clara's workspace" else "@/$workspaceDirectory"}",
 					style = MaterialTheme.typography.labelMedium,
 					modifier = Modifier.padding(top = 4.dp),
 				)
-				UploadQueueCard(pending, uploading, uploadSent, uploadTotal, onRetryUpload, onDiscardUpload)
+			}
+			items(pendingUploads, key = { "phone-upload:${it.uploadId}" }) { pending ->
+				UploadQueueCard(
+					pending,
+					activeUpload?.uploadId == pending.uploadId,
+					if (activeUpload?.uploadId == pending.uploadId) uploadSent else 0,
+					if (activeUpload?.uploadId == pending.uploadId) uploadTotal else pending.file.length(),
+					{ onRetryUpload(pending) },
+					{ onDiscardUpload(pending) },
+				)
 			}
 		}
 		if (listing == null) {
