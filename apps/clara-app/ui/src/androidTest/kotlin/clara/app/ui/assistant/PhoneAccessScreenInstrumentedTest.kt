@@ -48,6 +48,7 @@ import clara.app.ui.health.HealthPermissionUsageScreen
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -604,9 +605,9 @@ class PhoneAccessScreenInstrumentedTest {
 					onSensitive = {},
 					onOngoing = {},
 					onSystem = {},
-					onRetentionDays = { actions += "retention:$it" },
+					onRetentionDays = { actions += "retention:$it"; true },
 					onRetry = { actions += "retry" },
-					onDelete = { actions += "delete" },
+					onDelete = { actions += "delete"; true },
 					onAppMode = { _, _ -> },
 					onChannelMode = { _, _ -> },
 					onDismiss = {},
@@ -622,6 +623,46 @@ class PhoneAccessScreenInstrumentedTest {
 		compose.onNodeWithText("Delete history").performClick()
 		compose.onNodeWithText("Delete on phone and Clara").performClick()
 		compose.runOnIdle { assertEquals(listOf("retention:90", "retry", "delete"), actions) }
+	}
+
+	@Test
+	fun rejectedNotificationRetentionAndDeletionStayVisibleAndRetryable() {
+		var acceptDelete = false
+		var deleteCalls = 0
+		compose.setContent {
+			ClaraTheme {
+				NotificationAwarenessDialog(
+					preferences = NotificationCapturePreferences(enabled = true, retentionDays = 30),
+					status = PhoneNotificationStatus(retained = 2),
+					sources = emptyList(),
+					rulesVersion = 0,
+					appMode = { NotificationCaptureMode.DEFAULT },
+					channelMode = { NotificationCaptureMode.DEFAULT },
+					onEnabled = {},
+					onSensitive = {},
+					onOngoing = {},
+					onSystem = {},
+					onRetentionDays = { false },
+					onRetry = {},
+					onDelete = { deleteCalls += 1; acceptDelete },
+					onAppMode = { _, _ -> },
+					onChannelMode = { _, _ -> },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("30 days").performClick()
+		compose.onNodeWithText("90 days").performClick()
+		compose.onNodeWithText("Could not save the retention change locally. Try again.").assertIsDisplayed()
+		compose.onNodeWithText("Delete history").performClick()
+		compose.onNodeWithText("Delete on phone and Clara").performClick()
+		compose.onNodeWithText("Could not save the history deletion locally. Try again.").assertIsDisplayed()
+		compose.onNodeWithText("Delete notification history?").assertIsDisplayed()
+		compose.runOnIdle { acceptDelete = true }
+		compose.onNodeWithText("Delete on phone and Clara").performClick()
+		compose.runOnIdle { assertEquals(2, deleteCalls) }
+		assertTrue(compose.onAllNodesWithText("Delete notification history?").fetchSemanticsNodes().isEmpty())
 	}
 
 	@Test
@@ -650,9 +691,9 @@ class PhoneAccessScreenInstrumentedTest {
 					onSensitive = {},
 					onOngoing = {},
 					onSystem = {},
-					onRetentionDays = {},
+					onRetentionDays = { true },
 					onRetry = {},
-					onDelete = {},
+					onDelete = { true },
 					onAppMode = { _, mode -> actions += "app:$mode" },
 					onChannelMode = { _, mode -> actions += "channel:$mode" },
 					onDismiss = { actions += "done" },
