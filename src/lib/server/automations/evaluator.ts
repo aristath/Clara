@@ -3,6 +3,11 @@ import { loadDeviceSettings } from "$lib/server/core/settings"
 import { createLLMClient } from "$lib/server/integrations/llm"
 import { createLoopProtectedChatCompletion } from "$lib/server/llm/loop-protected-chat"
 import { enqueueMobileNotification, type MobileNotificationInput } from "$lib/server/notifications/store"
+import {
+	cancelPhoneDeviceCommand,
+	queueNormalizedPhoneDeviceCommand,
+	type PhoneDeviceCommandKind,
+} from "$lib/server/phone-device/commands"
 import { getTodoHandle, type TodoItemInput, type TodoMutationContext } from "$lib/server/todos/store"
 import {
 	getAutomationStore,
@@ -51,6 +56,23 @@ export interface AutomationActionDependencies {
 	notify: (input: MobileNotificationInput) => number | Promise<number>
 	createTodo: (input: TodoItemInput, context: TodoMutationContext) => { id: number } | Promise<{ id: number }>
 	askClara: (input: AutomationAskInput) => Promise<string>
+	queuePhoneCommand: (
+		input: {
+			devicePubkey: string
+			kind: PhoneDeviceCommandKind
+			payload: Record<string, unknown>
+			runId: string
+			ruleId: string
+			now: number
+		},
+		db: AutomationStore["db"],
+	) => {
+		id: string
+		status: string
+		confirmation_policy: string
+		expires_at: number
+	}
+	cancelPhoneCommand: (id: string, actor: string, now: number, db: AutomationStore["db"]) => boolean
 }
 
 export interface AutomationEvaluationResult {
@@ -105,6 +127,16 @@ const defaultDependencies: AutomationActionDependencies = {
 	notify: (input) => enqueueMobileNotification(input),
 	createTodo: (input, context) => createTodoIdempotently(input, context),
 	askClara: askClaraWithoutTools,
+	queuePhoneCommand: (input, db) =>
+		queueNormalizedPhoneDeviceCommand(
+			input.devicePubkey,
+			{ kind: input.kind, payload: input.payload },
+			input.now,
+			db,
+			`automation:${input.ruleId}`,
+			{ automationRunId: input.runId, automationAuthorized: true },
+		),
+	cancelPhoneCommand: (id, actor, now, db) => cancelPhoneDeviceCommand(id, actor, now, db),
 }
 
 /** Evaluate one authenticated, typed event against enabled rules exactly once. */
@@ -182,7 +214,13 @@ export function cancelAutomationRun(
 	}
 	const actor = boundedActor(cancelledBy)
 	const now = deps.now()
-	return deps.store.completeRun(run.id, "cancelled", { cancellation: { by: actor, at: now } }, null, now)
+	return deps.store.db.transaction(() => {
+		const commandId = typeof run.result?.commandId === "string" ? run.result.commandId : null
+		if (commandId && !deps.cancelPhoneCommand(commandId, actor, now, deps.store.db)) {
+			throw new Error("automation_phone_command_not_cancellable")
+		}
+		return deps.store.completeRun(run.id, "cancelled", { cancellation: { by: actor, at: now } }, null, now)
+	})()
 }
 
 /** Match normalized rule filters without allowing payload data to influence authority or action selection. */
@@ -299,14 +337,28 @@ async function executePendingRun(
 	if (run.status !== "pending_execution") throw new Error("automation_run_not_executable")
 	try {
 		if (run.action.kind === "phone_command") {
-			return deps.store.annotateRun(run.id, {
-				...(run.result ?? {}),
-				delivery: "android_automation",
-				command: {
-					kind: requiredActionText(run.action.commandKind, "automation_phone_command_invalid"),
-					payload: plainActionObject(run.action.payload, "automation_phone_command_invalid"),
-				},
-			})
+			const devicePubkey = run.devicePubkey
+			if (!devicePubkey) throw new Error("automation_phone_command_device_missing")
+			const kind = requiredActionText(
+				run.action.commandKind,
+				"automation_phone_command_invalid",
+			) as PhoneDeviceCommandKind
+			const payload = plainActionObject(run.action.payload, "automation_phone_command_invalid")
+			return deps.store.db.transaction(() => {
+				const command = deps.queuePhoneCommand(
+					{ devicePubkey, kind, payload, runId: run.id, ruleId: run.ruleId, now: deps.now() },
+					deps.store.db,
+				)
+				return deps.store.annotateRun(run.id, {
+					...(run.result ?? {}),
+					delivery: "phone_device_command",
+					commandId: command.id,
+					commandKind: kind,
+					commandStatus: command.status,
+					confirmationPolicy: command.confirmation_policy,
+					commandExpiresAt: command.expires_at,
+				})
+			})()
 		}
 		const result = await executeCoreAction(run, event, deps)
 		return deps.store.completeRun(run.id, "executed", result, null, deps.now())
@@ -607,6 +659,8 @@ function resolveDependencies(input: Partial<AutomationActionDependencies>): Auto
 		notify: input.notify ?? defaultDependencies.notify,
 		createTodo: input.createTodo ?? defaultDependencies.createTodo,
 		askClara: input.askClara ?? defaultDependencies.askClara,
+		queuePhoneCommand: input.queuePhoneCommand ?? defaultDependencies.queuePhoneCommand,
+		cancelPhoneCommand: input.cancelPhoneCommand ?? defaultDependencies.cancelPhoneCommand,
 	}
 }
 

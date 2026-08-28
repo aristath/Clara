@@ -112,6 +112,8 @@ import {
 	upsertPhoneHealthBatch,
 } from "$lib/server/phone-health/store"
 import { enqueuePhoneAutomationEventBatch } from "$lib/server/automations/phone-events"
+import { settleAutomationRunForPhoneCommand } from "$lib/server/automations/phone-command-runs"
+import { createAutomationStore } from "$lib/server/automations/store"
 
 export interface WriteResult {
 	ok: boolean
@@ -381,10 +383,21 @@ async function runOp(
 		}
 		case "phone.device.command.result": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return {
-				ok: true,
-				ref: { completed: completePhoneDeviceCommand(payload, devicePubkey) },
-			}
+			const handle = getSessionsHandle()
+			return handle.db.transaction(() => {
+				const completed = completePhoneDeviceCommand(payload, devicePubkey, Date.now(), handle.db)
+				const run =
+					completed && typeof payload.id === "string"
+						? settleAutomationRunForPhoneCommand(payload.id, createAutomationStore(handle.db), handle.db)
+						: null
+				return {
+					ok: true,
+					ref: {
+						completed,
+						...(run ? { automation_run_id: run.id, automation_run_status: run.status } : {}),
+					},
+				}
+			})()
 		}
 		case "phone.device.command.ack": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }

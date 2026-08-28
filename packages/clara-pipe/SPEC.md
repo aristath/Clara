@@ -363,6 +363,13 @@ verified bytes are interpreted.
   expiry, and Core cancellation are retained in the command audit history.
   Cancelled commands immediately disappear from the pending snapshot and a late
   Android result cannot revive them.
+- A phone command created from a governed automation carries the immutable
+  automation run ID. After execution authority or a per-run approval has been
+  satisfied, ordinary commands are `preauthorized`; commands whose policy
+  requires biometric review remain biometric. The automation run stays
+  `pending_execution` until Android reports a terminal command result. Core
+  settles both records transactionally, and periodically reconciles expiry or
+  device-revocation cancellation so no run remains pending indefinitely.
 - The box maps ops into the core's existing endpoints (bridge); ops the box
   doesn't implement return `ok:false, error:"unsupported-op"` (non-retryable).
 - Auth: writes are scoped to the authenticated device's user.

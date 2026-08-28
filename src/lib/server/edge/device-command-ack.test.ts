@@ -16,6 +16,8 @@ vi.mock("$lib/server/core/paths", () => ({
 
 import { getSessionsHandle } from "$lib/server/core/user-db"
 import { runWithUserContext } from "$lib/server/core/users"
+import { evaluateAutomationEvent } from "$lib/server/automations/evaluator"
+import { createAutomationStore } from "$lib/server/automations/store"
 import {
 	pendingPhoneDeviceCommands,
 	phoneDeviceCommandAudit,
@@ -82,5 +84,64 @@ describe("phone command receipt Pipe write", () => {
 			phoneDeviceCommandAudit(command.id, getSessionsHandle().db).map((row) => row.event),
 		)
 		expect(events).toEqual(["queued", "offered", "acknowledged"])
+	})
+
+	it("settles the linked automation in the same transaction as a terminal result", async () => {
+		const pending = await runWithUserContext(USER, async () => {
+			const store = createAutomationStore(getSessionsHandle().db)
+			const rule = store.createRule({
+				id: "83000000-0000-4000-8000-000000000001",
+				name: "Pause media",
+				devicePubkey: DEVICE,
+				trigger: { kind: "clara", eventTypes: ["focus.started"] },
+				action: { kind: "phone_command", request: { kind: "media_control", action: "pause" } },
+				authority: "execution",
+			})
+			const result = await evaluateAutomationEvent(
+				{
+					id: "focus-started",
+					kind: "clara",
+					occurredAt: Date.now(),
+					payload: { eventType: "focus.started" },
+				},
+				{
+					store,
+					notify: () => 1,
+					createTodo: () => ({ id: 1 }),
+					askClara: () => Promise.resolve("unused"),
+				},
+			)
+			return { run: result.runs[0], store, rule }
+		})
+		const run = pending.run
+		if (!run) throw new Error("expected automation run")
+		const commandId = String(run.result?.commandId)
+
+		expect(
+			await dispatchPipeWrite(
+				USER,
+				"phone.device.command.result",
+				{ id: commandId, status: "executed", message: "Paused" },
+				"command-result-other-device-1",
+				"other-phone",
+			),
+		).toEqual({ ok: true, ref: { completed: false } })
+		expect(pending.store.getRun(run.id)?.status).toBe("pending_execution")
+
+		const completed = await dispatchPipeWrite(
+			USER,
+			"phone.device.command.result",
+			{ id: commandId, status: "executed", message: "Paused" },
+			"command-result-target-device-1",
+			DEVICE,
+		)
+		expect(completed).toEqual({
+			ok: true,
+			ref: { completed: true, automation_run_id: run.id, automation_run_status: "executed" },
+		})
+		expect(pending.store.getRun(run.id)).toMatchObject({
+			status: "executed",
+			result: { commandId, commandStatus: "executed", commandResult: { message: "Paused" } },
+		})
 	})
 })
