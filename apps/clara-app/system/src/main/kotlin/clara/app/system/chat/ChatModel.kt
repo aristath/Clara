@@ -568,7 +568,16 @@ class ChatModel(
 		val removedPendingIdemKeys = current.drop(index).mapNotNull(ChatMsg::idemKey).toSet()
 		val payload = replacementPayload(sid, retained, removedIds)
 		val idemKey = "session-replace-${UUID.randomUUID()}"
-		val queued = db.enqueueChatHistoryReplacement(payload, idemKey, removedPendingIdemKeys)
+		val queued =
+			db.enqueueChatHistoryReplacement(
+				payload,
+				idemKey,
+				removedPendingIdemKeys,
+				mapOf(
+					chatEditActiveDraftKey(sid) to null,
+					chatEditMessageDraftKey(sid, messageId) to null,
+				),
+			)
 		if (!queued) return false
 		historyOverrides[sid] = HistoryOverride(retained, removedIds, removedPendingIdemKeys, idemKey)
 		clearContextUsage()
@@ -630,6 +639,11 @@ class ChatModel(
 					removedPendingIdemKeys,
 					sendPayload,
 					sendIdemKey,
+					mapOf(
+						chatEditActiveDraftKey(sid) to null,
+						chatEditMessageDraftKey(sid, messageId) to null,
+						skillDraftKey() to null,
+					),
 				)
 			}
 		if (!queued) return false
@@ -1328,6 +1342,13 @@ internal fun acknowledgePendingChatMessage(
 }
 
 const val DEFAULT_CHAT_TEMPERATURE = 0.7
+
+fun chatEditActiveDraftKey(sessionId: String): String = "chat:edit-active:$sessionId"
+
+fun chatEditMessageDraftKey(
+	sessionId: String,
+	messageId: String,
+): String = "chat:edit-draft:$sessionId:$messageId"
 
 internal fun normalizeChatTemperature(value: Double?): Double =
 	value?.takeIf { it.isFinite() && it in 0.0..2.0 } ?: DEFAULT_CHAT_TEMPERATURE

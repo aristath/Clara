@@ -1881,6 +1881,7 @@ internal class FakeChatController(
 	var composerDraftSaveSuccess: Boolean = true,
 	var sendSuccess: Boolean = true,
 	var steerSuccess: Boolean = true,
+	var editDraftUpdates: ((Map<String, String?>) -> Boolean)? = null,
 ) : ChatController {
 	override var activeSessionId: String? = "session-1"
 	val sent = mutableListOf<String>()
@@ -1938,15 +1939,35 @@ internal class FakeChatController(
 	override fun selectedSkillId(): String? = selectedSkill
 	override fun updateSelectedSkillId(value: String?): Boolean =
 		updateComposerDraft(draftValue, imageDraft, value, externalContextDraft)
-	override fun truncateBefore(messageId: String): Boolean = true.also { truncatedBefore += messageId }
+	override fun truncateBefore(messageId: String): Boolean {
+		val sessionId = activeSessionId ?: return false
+		val committed =
+			editDraftUpdates?.invoke(
+				mapOf(
+					chatEditActiveKey(sessionId) to null,
+					chatEditDraftKey(sessionId, messageId) to null,
+				),
+			) ?: true
+		if (committed) truncatedBefore += messageId
+		return committed
+	}
 	override fun editAndResend(
 		messageId: String,
 		text: String,
 		images: List<ChatPart.Image>,
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
-	): Boolean =
-		editAndResendSuccess.also { queued ->
+	): Boolean {
+		val sessionId = activeSessionId ?: return false
+		val queued =
+			editAndResendSuccess &&
+				(editDraftUpdates?.invoke(
+					mapOf(
+						chatEditActiveKey(sessionId) to null,
+						chatEditDraftKey(sessionId, messageId) to null,
+					),
+				) ?: true)
+		return queued.also {
 			if (queued) {
 				editedResent += messageId to text
 				sentImages += images
@@ -1954,6 +1975,7 @@ internal class FakeChatController(
 				sentExternalContexts += externalContexts
 			}
 		}
+	}
 	override fun retryDelivery(messageId: String): Boolean = true.also { retried += messageId }
 	override fun draft(): String = draftValue
 	override fun updateDraft(value: String): Boolean =

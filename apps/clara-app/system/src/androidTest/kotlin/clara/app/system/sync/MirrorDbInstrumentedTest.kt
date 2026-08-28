@@ -1056,6 +1056,8 @@ class MirrorDbInstrumentedTest {
 	@Test
 	fun editedResendQueuesAtomicallyAndDiscardingItsFailedReplacementCascades() {
 		MirrorDb(context).use { db ->
+			db.saveDraft("chat:edit-active:chat-a", "11")
+			db.saveDraft("chat:edit-draft:chat-a:11", "edited")
 			assertTrue(db.enqueueOutbox("chat.send", buildJsonObject { put("content", "stale") }, "stale-send"))
 			val replacement =
 				buildJsonObject {
@@ -1070,7 +1072,18 @@ class MirrorDbInstrumentedTest {
 					put(LOCAL_OUTBOX_DEPENDENCY, "replace-edit")
 				}
 
-			assertTrue(db.enqueueChatEditAndResend(replacement, "replace-edit", setOf("stale-send"), send, "edited-send"))
+			assertTrue(
+				db.enqueueChatEditAndResend(
+					replacement,
+					"replace-edit",
+					setOf("stale-send"),
+					send,
+					"edited-send",
+					mapOf("chat:edit-active:chat-a" to null, "chat:edit-draft:chat-a:11" to null),
+				),
+			)
+			assertEquals(null, db.loadDraft("chat:edit-active:chat-a"))
+			assertEquals(null, db.loadDraft("chat:edit-draft:chat-a:11"))
 			val queued = db.pendingOutbox(now = Long.MAX_VALUE)
 			assertEquals(listOf("session.replace", "chat.send"), queued.map(MirrorDb.OutboxItem::op))
 			assertEquals("replace-edit", queued.last().payloadObject()[LOCAL_OUTBOX_DEPENDENCY]?.jsonPrimitive?.content)
@@ -1087,6 +1100,7 @@ class MirrorDbInstrumentedTest {
 	@Test
 	fun editedResendRollsBackEveryLocalChangeWhenEitherInsertFails() {
 		MirrorDb(context).use { db ->
+			db.saveDraft("chat:edit-active:chat-a", "11")
 			assertTrue(db.enqueueOutbox("chat.send", buildJsonObject { put("content", "existing") }, "duplicate-send"))
 			assertTrue(db.enqueueOutbox("chat.send", buildJsonObject { put("content", "stale") }, "stale-send"))
 			val replacement =
@@ -1102,9 +1116,19 @@ class MirrorDbInstrumentedTest {
 					put(LOCAL_OUTBOX_DEPENDENCY, "replace-edit")
 				}
 
-			assertFalse(db.enqueueChatEditAndResend(replacement, "replace-edit", setOf("stale-send"), send, "duplicate-send"))
+			assertFalse(
+				db.enqueueChatEditAndResend(
+					replacement,
+					"replace-edit",
+					setOf("stale-send"),
+					send,
+					"duplicate-send",
+					mapOf("chat:edit-active:chat-a" to null),
+				),
+			)
 			assertEquals(listOf("duplicate-send", "stale-send"), db.pendingOutbox().map(MirrorDb.OutboxItem::idemKey))
 			assertTrue(db.chatHistoryProjections("chat-a").isEmpty())
+			assertEquals("11", db.loadDraft("chat:edit-active:chat-a"))
 		}
 	}
 
