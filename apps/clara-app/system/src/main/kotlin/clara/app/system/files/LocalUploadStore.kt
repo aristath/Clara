@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import clara.app.system.service.ClaraBackgroundSync
+import clara.app.system.service.DataSyncService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -15,6 +17,8 @@ import kotlinx.serialization.json.put
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 data class UploadDocument(
@@ -32,10 +36,12 @@ internal interface UploadDocumentSource {
 class LocalUploadStore internal constructor(
 	private val root: File,
 	private val documents: UploadDocumentSource,
+	private val onStaged: () -> Unit = {},
 ) {
 	constructor(context: Context) : this(
 		durableRoot(context.applicationContext),
 		ContentResolverDocuments(context.applicationContext.contentResolver),
+		{ scheduleUploadRecovery(context.applicationContext) },
 	)
 
 	suspend fun stage(
@@ -44,14 +50,16 @@ class LocalUploadStore internal constructor(
 		path: String? = null,
 		overwrite: Boolean = false,
 		purpose: UploadPurpose = if (source == RemoteFileSource.ASSET) UploadPurpose.ARTIFACT else UploadPurpose.WORKSPACE,
-	): PendingUpload = stageUri(uri.toString(), source, path, overwrite, purpose)
+		chatSessionId: String? = null,
+	): PendingUpload = stageUri(uri.toString(), source, path, overwrite, purpose, chatSessionId)
 
 	suspend fun stageInWorkspace(
 		uri: Uri,
 		directory: String,
 		overwrite: Boolean = false,
 		purpose: UploadPurpose = UploadPurpose.WORKSPACE,
-	): PendingUpload = stageInWorkspaceUri(uri.toString(), directory, overwrite, purpose)
+		chatSessionId: String? = null,
+	): PendingUpload = stageInWorkspaceUri(uri.toString(), directory, overwrite, purpose, chatSessionId)
 
 	suspend fun stageIncomingWorkspace(
 		uri: Uri,
@@ -61,6 +69,7 @@ class LocalUploadStore internal constructor(
 		declaredMimeType: String? = null,
 		transcriptionProfile: AudioTranscriptionProfile? = null,
 		declaredFilename: String? = null,
+		chatSessionId: String? = null,
 	): PendingUpload =
 		stageIncomingWorkspaceUri(
 			uri.toString(),
@@ -70,6 +79,7 @@ class LocalUploadStore internal constructor(
 			declaredMimeType,
 			transcriptionProfile,
 			declaredFilename,
+			chatSessionId,
 		)
 
 	internal suspend fun stageUri(
@@ -78,9 +88,10 @@ class LocalUploadStore internal constructor(
 		path: String? = null,
 		overwrite: Boolean = false,
 		purpose: UploadPurpose = if (source == RemoteFileSource.ASSET) UploadPurpose.ARTIFACT else UploadPurpose.WORKSPACE,
+		chatSessionId: String? = null,
 	): PendingUpload {
 		if (source == RemoteFileSource.WORKSPACE && path.isNullOrBlank()) throw LocalUploadException("path_required")
-			return stageResolved(uri, source, overwrite, purpose) { _, _ -> path }
+			return stageResolved(uri, source, overwrite, purpose, chatSessionId = chatSessionId) { _, _ -> path }
 	}
 
 	internal suspend fun stageInWorkspaceUri(
@@ -88,9 +99,10 @@ class LocalUploadStore internal constructor(
 		directory: String,
 		overwrite: Boolean = false,
 		purpose: UploadPurpose = UploadPurpose.WORKSPACE,
+		chatSessionId: String? = null,
 	): PendingUpload {
 		val cleanDirectory = safeWorkspaceDirectory(directory)
-		return stageResolved(uri, RemoteFileSource.WORKSPACE, overwrite, purpose) { filename, _ ->
+		return stageResolved(uri, RemoteFileSource.WORKSPACE, overwrite, purpose, chatSessionId = chatSessionId) { filename, _ ->
 			if (cleanDirectory.isEmpty()) filename else "$cleanDirectory/$filename"
 		}
 	}
@@ -103,6 +115,7 @@ class LocalUploadStore internal constructor(
 		declaredMimeType: String? = null,
 		transcriptionProfile: AudioTranscriptionProfile? = null,
 		declaredFilename: String? = null,
+		chatSessionId: String? = null,
 	): PendingUpload {
 		val cleanDirectory = safeWorkspaceDirectory(directory)
 		return stageResolved(
@@ -115,6 +128,7 @@ class LocalUploadStore internal constructor(
 			declaredMimeType = declaredMimeType,
 			transcriptionProfile = transcriptionProfile,
 			declaredFilename = declaredFilename,
+			chatSessionId = chatSessionId,
 		) { filename, uploadId ->
 			listOf(cleanDirectory, uploadId, filename).filter(String::isNotEmpty).joinToString("/")
 		}
@@ -130,6 +144,7 @@ class LocalUploadStore internal constructor(
 		declaredMimeType: String? = null,
 		transcriptionProfile: AudioTranscriptionProfile? = null,
 		declaredFilename: String? = null,
+		chatSessionId: String? = null,
 		pathForFilename: (filename: String, uploadId: String) -> String?,
 	): PendingUpload =
 		withContext(Dispatchers.IO) {
@@ -166,8 +181,10 @@ class LocalUploadStore internal constructor(
 						chatContextSource = chatContextSource,
 						transcribeAudio = transcribeAudio,
 						transcriptionProfile = resolvedTranscriptionProfile,
+						chatSessionId = chatSessionId,
 					)
 				writeMetadata(directory, pending)
+				runCatching(onStaged)
 				pending
 			} catch (error: Throwable) {
 				directory.deleteRecursively()
@@ -184,6 +201,37 @@ class LocalUploadStore internal constructor(
 				?.sortedBy { it.file.lastModified() }
 				?.toList()
 				.orEmpty()
+		}
+
+	suspend fun find(uploadId: String): PendingUpload? =
+		withContext(Dispatchers.IO) {
+			if (!UPLOAD_ID.matches(uploadId)) throw LocalUploadException("invalid_upload_id")
+			readMetadata(File(root, uploadId))
+		}
+
+	/** Persist the authenticated server result before callers remove staged bytes. */
+	suspend fun markCompleted(
+		uploadId: String,
+		result: JsonObject,
+	): PendingUpload =
+		withContext(Dispatchers.IO) {
+			if (!UPLOAD_ID.matches(uploadId)) throw LocalUploadException("invalid_upload_id")
+			val directory = File(root, uploadId)
+			val pending = readMetadata(directory) ?: throw LocalUploadException("upload_not_found")
+			val completed = pending.copy(completedResult = result, completedAtMs = System.currentTimeMillis())
+			writeMetadata(directory, completed)
+			completed
+		}
+
+	suspend fun pruneCompleted(olderThanMs: Long) =
+		withContext(Dispatchers.IO) {
+			pending()
+				.filter { upload ->
+					upload.purpose != UploadPurpose.CHAT &&
+						upload.completedResult != null &&
+						(upload.completedAtMs ?: Long.MAX_VALUE) < olderThanMs
+				}
+				.forEach { discard(it.uploadId) }
 		}
 
 	suspend fun discard(uploadId: String) =
@@ -221,6 +269,9 @@ class LocalUploadStore internal constructor(
 				transcriptionProfile =
 					AudioTranscriptionProfile.fromWireName(objectValue.string("transcriptionProfile"))
 						?: if (objectValue.boolean("transcribeAudio")) AudioTranscriptionProfile.VOICE_NOTE else null,
+				chatSessionId = objectValue.string("chatSessionId"),
+				completedResult = objectValue["completedResult"] as? JsonObject,
+				completedAtMs = objectValue.string("completedAtMs")?.toLongOrNull(),
 			)
 		}.getOrNull()
 
@@ -241,12 +292,27 @@ class LocalUploadStore internal constructor(
 			if (pending.chatContextSource != null) put("chatContextSource", pending.chatContextSource)
 			if (pending.transcribeAudio) put("transcribeAudio", true)
 			pending.transcriptionProfile?.let { put("transcriptionProfile", it.wireName) }
+			if (pending.chatSessionId != null) put("chatSessionId", pending.chatSessionId)
+			pending.completedResult?.let { put("completedResult", it) }
+			pending.completedAtMs?.let { put("completedAtMs", it) }
 		}
 		FileOutputStream(temporary).use { output ->
 			output.write(value.toString().toByteArray())
 			output.fd.sync()
 		}
-		if (!temporary.renameTo(destination)) throw LocalUploadException("metadata_publish_failed")
+		try {
+			java.nio.file.Files.move(
+				temporary.toPath(),
+				destination.toPath(),
+				StandardCopyOption.ATOMIC_MOVE,
+				StandardCopyOption.REPLACE_EXISTING,
+			)
+		} catch (_: AtomicMoveNotSupportedException) {
+			java.nio.file.Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+		} catch (error: Throwable) {
+			temporary.delete()
+			throw LocalUploadException("metadata_publish_failed")
+		}
 	}
 
 	private fun copyBounded(
@@ -358,3 +424,7 @@ private class ContentResolverDocuments(
 private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.content
 
 private fun JsonObject.boolean(key: String): Boolean = string(key)?.toBooleanStrictOrNull() ?: false
+
+private fun scheduleUploadRecovery(context: Context) {
+	DataSyncService.INSTANCE?.drainUploads() ?: ClaraBackgroundSync.enqueueCatchUp(context)
+}

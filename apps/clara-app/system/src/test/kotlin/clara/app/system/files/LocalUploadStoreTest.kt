@@ -1,6 +1,8 @@
 package clara.app.system.files
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -140,6 +142,28 @@ class LocalUploadStoreTest {
 			assertTrue(pending.transcribeAudio)
 			assertEquals(AudioTranscriptionProfile.VOICE_NOTE, restored.transcriptionProfile)
 			assertEquals(pending, restored)
+		}
+
+	@Test
+	fun `chat owner and completed server receipt survive process recreation`() =
+		runTest {
+			val source = FakeDocuments(UploadDocument("photo.png", "image/png", 3), byteArrayOf(1, 2, 3))
+			val store = LocalUploadStore(temporary, source)
+			val staged =
+				store.stageUri(
+					"content://images/chat",
+					RemoteFileSource.ASSET,
+					purpose = UploadPurpose.CHAT,
+					chatSessionId = "session-42",
+				)
+			val result = buildJsonObject { put("assetId", "asset-9") }
+
+			store.markCompleted(staged.uploadId, result)
+			val restored = LocalUploadStore(temporary, source).pending().single()
+
+			assertEquals("session-42", restored.chatSessionId)
+			assertEquals(result, restored.completedResult)
+			assertTrue(restored.completedAtMs != null)
 		}
 
 	@Test

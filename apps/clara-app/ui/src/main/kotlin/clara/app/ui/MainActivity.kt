@@ -198,10 +198,11 @@ class MainActivity : ComponentActivity() {
 		}
 		if (invocation.streams.isNotEmpty()) {
 			val actions = AndroidChatAttachmentUiActions(applicationContext)
+			val targetSessionId = ChatModel(applicationContext).use { it.activeSessionId }
 			lifecycleScope.launch {
 				val failures =
 					invocation.streams.count { rawUri ->
-						runCatching { actions.stageAttachment(Uri.parse(rawUri), invocation.mimeType) }.isFailure
+						runCatching { actions.stageAttachment(Uri.parse(rawUri), invocation.mimeType, targetSessionId) }.isFailure
 					}
 				pendingUploadRevision.intValue += 1
 				if (failures > 0) {

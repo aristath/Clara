@@ -191,6 +191,7 @@ private fun WorkspaceFilesPane(
 				}
 				activeUpload = null
 				uploadJob = null
+				if (result.isSuccess) pendingUploads.firstOrNull { it.completedResult != null }?.let(::startUpload)
 			}
 	}
 
@@ -251,6 +252,7 @@ private fun WorkspaceFilesPane(
 
 	LaunchedEffect(actions) {
 		pendingUploads = runCatching { actions.pendingUploads() }.getOrDefault(emptyList())
+		pendingUploads.firstOrNull { it.completedResult != null }?.let(::startUpload)
 	}
 
 	BackHandler(enabled = openedPath.isNotEmpty() || currentPath.isNotEmpty()) {

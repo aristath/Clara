@@ -26,6 +26,7 @@ import clara.app.system.context.PhoneContextAccess
 import clara.app.system.context.PhoneContextWork
 import clara.app.system.contacts.shouldObservePhoneContactProvider
 import clara.app.system.files.DownloadedFile
+import clara.app.system.files.DurableUploadQueue
 import clara.app.system.files.PipeFileTransfer
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.PipeFileUpload
@@ -166,6 +167,8 @@ class DataSyncService : Service() {
 	private var healthJob: Job? = null
 	private var lastHealthCollectionAttemptAt = 0L
 	private var chatHistoryJob: Job? = null
+	private var uploadDrainJob: Job? = null
+	private val uploadStore by lazy { LocalUploadStore(this) }
 
 	override fun onBind(intent: Intent?): IBinder? = null
 
@@ -226,6 +229,8 @@ class DataSyncService : Service() {
 		contactObserver?.let { contentResolver.unregisterContentObserver(it) }
 		contactObserver = null
 		healthJob?.cancel()
+		chatHistoryJob?.cancel()
+		uploadDrainJob?.cancel()
 		activeConn?.close()
 		engine.stop()
 		scope.cancel()
@@ -519,6 +524,7 @@ class DataSyncService : Service() {
 						connected = true
 						lastError = null
 						notifyObservers()
+						drainUploads()
 						// Connected: the engine's cycle loop now drives sync.
 						// Wait for the connection to die, then re-dial.
 						Log.i(TAG, "connected to onion ${ep.onion}:${ep.port} user=$pairedUser")
@@ -683,10 +689,32 @@ class DataSyncService : Service() {
 		pending: PendingUpload,
 		onProgress: (sent: Long, total: Long) -> Unit = { _, _ -> },
 	): UploadResult =
-		performPipeIo {
-			val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
-			PipeFileUpload(conn).upload(pending, onProgress)
+		DurableUploadQueue.upload(uploadStore, pending) { current ->
+			performPipeIo {
+				val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+				PipeFileUpload(conn).upload(current, onProgress)
+			}
 		}
+
+	/** Drain every durable staged upload independently of which screen is visible. */
+	fun drainUploads() {
+		if (!connected || uploadDrainJob?.isActive == true) return
+		uploadDrainJob =
+			scope.launch {
+				val conn = engine.connector?.takeIf { it.isOpen } ?: return@launch
+				val report =
+					DurableUploadQueue.drain(uploadStore) { pending ->
+						PipeFileUpload(conn).upload(pending)
+					}
+				if (report.completed > 0) {
+					publishDataRevision()
+					ClaraDataNotifications.notifyChanged(this@DataSyncService)
+				}
+				if (report.failures.isNotEmpty()) {
+					Log.w(TAG, "${report.failures.size} staged upload(s) remain queued: ${report.failures.joinToString()}")
+				}
+			}
+	}
 
 	/** Discard a resumable upload from Core after a deliberate user cancellation. */
 	suspend fun cancelUpload(uploadId: String) {

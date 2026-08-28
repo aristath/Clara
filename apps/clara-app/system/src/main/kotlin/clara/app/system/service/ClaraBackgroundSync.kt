@@ -24,6 +24,9 @@ import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.PhoneNotificationCommands
 import clara.app.system.notifications.PhoneNotificationSettings
 import clara.app.system.device.PhoneDeviceCommands
+import clara.app.system.files.DurableUploadQueue
+import clara.app.system.files.LocalUploadStore
+import clara.app.system.files.PipeFileUpload
 import clara.app.system.health.PhoneHealthAccess
 import clara.app.system.health.PhoneHealthCollector
 import clara.app.system.notifications.ReminderScheduler
@@ -156,6 +159,10 @@ object ClaraBackgroundSync {
 						)
 					try {
 						authenticate(conn, identity, pairing.user)
+						val uploads =
+							DurableUploadQueue.drain(LocalUploadStore(context)) { pending ->
+								PipeFileUpload(conn).upload(pending)
+							}
 						val engine = SyncEngine(scope, db).apply {
 							onWriteAcked = { op, idemKey, _ ->
 								if (op.startsWith("phone.notification.")) PhoneNotificationSettings(context).markSynced()
@@ -189,6 +196,9 @@ object ClaraBackgroundSync {
 							calendarReport.queuedRemovals > 0
 						) {
 							engine.catchUpOnce(conn)
+						}
+						if (uploads.failures.isNotEmpty()) {
+							error("${uploads.failures.size} staged upload(s) could not be synchronized")
 						}
 					} finally {
 						conn.close()

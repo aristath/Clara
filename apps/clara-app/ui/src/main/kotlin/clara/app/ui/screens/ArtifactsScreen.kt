@@ -164,6 +164,7 @@ fun ArtifactsScreen(
 				}
 				activeUpload = null
 				uploadJob = null
+				if (result.isSuccess) pendingUploads.firstOrNull { it.completedResult != null }?.let(::startUpload)
 			}
 	}
 
@@ -217,6 +218,7 @@ fun ArtifactsScreen(
 	}
 	LaunchedEffect(actions) {
 		pendingUploads = runCatching { actions.pendingUploads() }.getOrDefault(emptyList())
+		pendingUploads.firstOrNull { it.completedResult != null }?.let(::startUpload)
 	}
 
 	BackHandler(enabled = selectedId.isNotBlank()) { selectArtifact(null) }

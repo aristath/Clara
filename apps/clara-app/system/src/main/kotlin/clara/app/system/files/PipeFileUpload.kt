@@ -23,6 +23,11 @@ data class PendingUpload(
 	val chatContextSource: String? = null,
 	val transcribeAudio: Boolean = false,
 	val transcriptionProfile: AudioTranscriptionProfile? = null,
+	/** Conversation draft that owns a chat attachment; null is the unsent new-chat draft. */
+	val chatSessionId: String? = null,
+	/** Durable server receipt. A completed upload must never be transferred a second time. */
+	val completedResult: JsonObject? = null,
+	val completedAtMs: Long? = null,
 )
 
 enum class AudioTranscriptionProfile(

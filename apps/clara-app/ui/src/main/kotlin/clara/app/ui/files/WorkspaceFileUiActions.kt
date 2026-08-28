@@ -37,7 +37,7 @@ class AndroidWorkspaceFileUiActions(
 		uploads.stageInWorkspace(uri, directory, overwrite)
 
 	override suspend fun pendingUploads(): List<PendingUpload> =
-		uploads.pending().filter { it.source == clara.app.system.files.RemoteFileSource.WORKSPACE }
+		uploads.pending().filter { it.purpose == clara.app.system.files.UploadPurpose.WORKSPACE }
 
 	override suspend fun discardUpload(uploadId: String) = uploads.discard(uploadId)
 
