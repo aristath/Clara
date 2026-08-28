@@ -76,6 +76,23 @@ class OfflineRpcProjectionTest {
 	}
 
 	@Test
+	fun `queued reactions project only onto their owning chat`() {
+		val canonical = json("""{"42":"thumbs_up","43":"heart"}""")
+		val queued =
+			listOf(
+				change("message.reaction.clear", """{"messageId":42,"$LOCAL_REACTION_SESSION_ID":"chat-a"}"""),
+				change("message.react", """{"messageId":44,"type":"thumbs_down","$LOCAL_REACTION_SESSION_ID":"chat-a"}"""),
+				change("message.react", """{"messageId":45,"type":"heart","$LOCAL_REACTION_SESSION_ID":"chat-b"}"""),
+			)
+
+		val projected = projectOfflineRpc("sessions.reactions", canonical, queued, json("""{"sessionId":"chat-a"}""")).jsonObject
+		assertFalse("42" in projected)
+		assertEquals("heart", projected["43"]!!.jsonPrimitive.content)
+		assertEquals("thumbs_down", projected["44"]!!.jsonPrimitive.content)
+		assertFalse("45" in projected)
+	}
+
+	@Test
 	fun `queued skill lifecycle projects over the cached catalog`() {
 		val canonical =
 			Json.parseToJsonElement(

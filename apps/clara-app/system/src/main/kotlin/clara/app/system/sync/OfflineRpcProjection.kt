@@ -17,6 +17,7 @@ internal fun operationsProjectingRpc(method: String): Set<String> =
 		"files.list", "files.read" -> setOf("file.mkdir", "file.create", "file.write", "file.rename", "file.delete")
 		"connect.devices" -> setOf("device.revoke", "device.revokeAll")
 		"identity.get", "identity.versions" -> setOf("identity.update", "identity.restore")
+		"sessions.reactions" -> setOf("message.react", "message.reaction.clear")
 		else -> emptySet()
 	}
 
@@ -55,6 +56,7 @@ internal fun offlineRpcSeed(
 		"connect.devices" -> JsonObject(mapOf("devices" to JsonArray(emptyList())))
 		"identity.get" -> JsonObject(mapOf("soul" to JsonPrimitive(""), "user" to JsonPrimitive("")))
 		"identity.versions" -> JsonObject(mapOf("versions" to JsonArray(emptyList())))
+		"sessions.reactions" -> JsonObject(emptyMap())
 		else -> null
 	}
 
@@ -96,8 +98,27 @@ internal fun projectOfflineRpc(
 		"connect.devices" -> projectConnectedDevices(canonical as? JsonObject ?: return canonical, queued)
 		"identity.get" -> projectIdentityDocument(canonical as? JsonObject ?: return canonical, queued)
 		"identity.versions" -> projectIdentityVersions(canonical as? JsonObject ?: return canonical, params, queued, now)
+		"sessions.reactions" -> projectSessionReactions(canonical as? JsonObject ?: return canonical, params, queued)
 		else -> canonical
 	}
+
+private fun projectSessionReactions(
+	canonical: JsonObject,
+	params: JsonObject,
+	queued: List<OfflineQueuedMutation>,
+): JsonObject {
+	val sessionId = params.string("sessionId") ?: return canonical
+	val values = canonical.toMutableMap()
+	for (change in queued) {
+		if (change.payload.string(LOCAL_REACTION_SESSION_ID) != sessionId) continue
+		val messageId = change.payload.integer("messageId")?.toString() ?: continue
+		when (change.operation) {
+			"message.react" -> change.payload["type"]?.let { values[messageId] = it }
+			"message.reaction.clear" -> values.remove(messageId)
+		}
+	}
+	return JsonObject(values)
+}
 
 private fun projectIdentityDocument(
 	canonical: JsonObject,
