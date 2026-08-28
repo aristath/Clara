@@ -78,10 +78,10 @@ import clara.app.ui.files.PhoneFolderUiActions
 import clara.app.ui.files.UploadQueueCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -138,6 +138,11 @@ internal fun PhoneFoldersPane(
 		refresh += 1
 	}
 
+	fun updateEditor(next: PhoneTextEditor?) {
+		if (next != null) persistPhoneTextState(repository, next)
+		editor = next
+	}
+
 	fun leaveFolder() {
 		activeFolderId = null
 		directoryStack.clear()
@@ -179,8 +184,14 @@ internal fun PhoneFoldersPane(
 			editorLoading = false
 			result.onSuccess { text ->
 				val saved = repository.loadSensitiveDraft(phoneTextDraftKey(document.uri))?.let(::parsePhoneTextDraft)
-				editor = PhoneTextEditor(document, text, saved?.text ?: text, conflict = saved != null && saved.original != text)
-				persistPhoneTextState(repository, editor)
+				updateEditor(
+					PhoneTextEditor(
+						document,
+						text,
+						saved?.text ?: text,
+						conflict = saved?.conflict == true || (saved != null && saved.original != text),
+					),
+				)
 				if (editor?.conflict == true) editorError = "This file changed outside Clara. Review both versions before replacing it."
 			}.onFailure { editorError = phoneFolderErrorMessage(it, "The file could not be read.") }
 		}
@@ -279,21 +290,21 @@ internal fun PhoneFoldersPane(
 				val document = withContext(Dispatchers.IO) { actions.inspect(active.folderId, active.uri) }
 				val current = withContext(Dispatchers.IO) { actions.readText(active.folderId, active.uri) }
 				val draft = repository.loadSensitiveDraft(phoneTextDraftKey(active.uri))?.let(::parsePhoneTextDraft)
-				PhoneTextEditor(document, current, draft?.text ?: current, conflict = draft != null && current != draft.original)
+				PhoneTextEditor(
+					document,
+					current,
+					draft?.text ?: current,
+					conflict = draft?.conflict == true || (draft != null && current != draft.original),
+				)
 			}
 		editorLoading = false
 		restored.onSuccess { value ->
-			editor = value
+			updateEditor(value)
 			activeFolderId = value.document.folderId
 			if (value.conflict) editorError = "This file changed outside Clara. Review both versions before replacing it."
 		}.onFailure {
 			editorError = phoneFolderErrorMessage(it, "The saved phone-file draft could not be restored.")
 		}
-	}
-
-	LaunchedEffect(editor?.text, editor?.original) {
-		delay(250)
-		persistPhoneTextState(repository, editor)
 	}
 
 	BackHandler(enabled = editor != null || activeFolderId != null) {
@@ -313,8 +324,11 @@ internal fun PhoneFoldersPane(
 			loading = editorLoading,
 			error = editorError,
 			onBack = ::closeEditor,
-			onText = { text -> editor = editor?.copy(text = text) },
-			onResolveConflict = { editor = editor?.copy(conflict = false); editorError = null },
+			onText = { text -> updateEditor(editor?.copy(text = text)) },
+			onResolveConflict = {
+				updateEditor(editor?.copy(conflict = false))
+				editorError = null
+			},
 			onSave = {
 				val current = editor ?: return@PhoneTextEditorPane
 				scope.launch {
@@ -325,14 +339,13 @@ internal fun PhoneFoldersPane(
 							}
 						}
 					result.onSuccess {
-						editor = current.copy(original = current.text, conflict = false)
+						updateEditor(current.copy(original = current.text, conflict = false))
 						editorError = null
 						notice = "${current.document.displayName} saved"
-						persistPhoneTextState(repository, editor)
 					}.onFailure { failure ->
 						if ((failure as? PhoneFolderException)?.reason == "document_changed") {
 							val latest = runCatching { withContext(Dispatchers.IO) { actions.readText(current.document.folderId, current.document.uri) } }.getOrNull()
-							if (latest != null) editor = current.copy(original = latest, conflict = true)
+							if (latest != null) updateEditor(current.copy(original = latest, conflict = true))
 						}
 						editorError = phoneFolderErrorMessage(failure, "The file could not be saved.")
 					}
@@ -811,6 +824,7 @@ private fun PhoneRenameDialog(
 private data class StoredPhoneTextDraft(
 	val original: String,
 	val text: String,
+	val conflict: Boolean,
 )
 
 private data class StoredPhoneTextActive(
@@ -836,6 +850,7 @@ private fun persistPhoneTextState(repository: ClaraRepository, editor: PhoneText
 			buildJsonObject {
 				put("original", editor.original)
 				put("text", editor.text)
+				put("conflict", editor.conflict)
 			}.toString(),
 		)
 	}
@@ -847,6 +862,7 @@ private fun parsePhoneTextDraft(value: String): StoredPhoneTextDraft? =
 		StoredPhoneTextDraft(
 			original = row.getValue("original").jsonPrimitive.content,
 			text = row.getValue("text").jsonPrimitive.content,
+			conflict = row["conflict"]?.jsonPrimitive?.booleanOrNull ?: false,
 		)
 	}.getOrNull()
 

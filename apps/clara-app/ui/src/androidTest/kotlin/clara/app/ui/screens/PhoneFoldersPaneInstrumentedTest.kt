@@ -27,6 +27,7 @@ import clara.app.ui.files.OpenPhoneFolderContract
 import clara.app.ui.files.WorkspaceFileUiActions
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
@@ -133,6 +134,12 @@ class PhoneFoldersPaneInstrumentedTest {
 		repository.saveSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt"), """{"original":"before","text":"my draft"}""")
 		compose.setContent { ClaraTheme { PhoneFoldersPane(repository, "", actions) } }
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Use saved draft").fetchSemanticsNodes().isNotEmpty() }
+		compose.runOnIdle {
+			assertTrue(
+				repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")).orEmpty()
+					.contains("\"conflict\":true"),
+			)
+		}
 		compose.onNodeWithText("Save to phone").assertIsNotEnabled()
 		compose.onNodeWithText("Use saved draft").performClick()
 		compose.onNodeWithText("Save to phone").assertIsEnabled()
@@ -149,6 +156,12 @@ class PhoneFoldersPaneInstrumentedTest {
 		compose.onNodeWithText("notes.txt").performClick()
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("before").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithText("before").performTextReplacement("unfinished")
+		compose.runOnIdle {
+			assertTrue(
+				repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")).orEmpty()
+					.contains("unfinished"),
+			)
+		}
 		compose.onNodeWithContentDescription("Back to phone folder").performClick()
 		compose.onNodeWithText("Keep changes for later?").assertIsDisplayed()
 		compose.onNodeWithText("Keep draft").performClick()
@@ -179,7 +192,7 @@ class PhoneFoldersPaneInstrumentedTest {
 	}
 }
 
-private class FakePhoneFolderActions : PhoneFolderUiActions {
+internal class FakePhoneFolderActions : PhoneFolderUiActions {
 	var folder = LinkedPhoneFolder("folder", "Selected files", "content://phone/tree/root", true, 1)
 	var text = "before"
 	val documents =

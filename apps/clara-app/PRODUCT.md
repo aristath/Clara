@@ -107,6 +107,11 @@ successful queueing clears only the saved section while retaining unrelated
 unfinished settings. Runtime API keys and the complete memory-backend draft
 remain exclusively in the Keystore-protected store, never in ordinary drafts.
 
+Text edits to Clara workspace files and user-selected Android documents also
+cross a durable boundary before display. Phone-document drafts remain in the
+protected store, and an unresolved external-change conflict is durable state:
+recreation cannot silently rebase it or enable replacement without review.
+
 The chat composer exposes the Android IME Send action. With a hardware
 keyboard, Enter remains available for multiline prompts and Ctrl+Enter (or
 Command+Enter) sends through the same durable queue path as the visible Send
