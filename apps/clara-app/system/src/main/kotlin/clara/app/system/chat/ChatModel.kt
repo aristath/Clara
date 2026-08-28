@@ -184,11 +184,11 @@ class ChatModel(
 	AutoCloseable {
 	private val appContext = context.applicationContext
 	private val db = MirrorDb(appContext)
-	private val prefs: SharedPreferences = appContext.getSharedPreferences("chat", Context.MODE_PRIVATE)
+	private val prefs: SharedPreferences = appContext.getSharedPreferences(CHAT_PREFERENCES_NAME, Context.MODE_PRIVATE)
 	private val json = Json { ignoreUnknownKeys = true }
 
 	@Volatile
-	override var activeSessionId: String? = prefs.getString(KEY_SESSION, null)
+	override var activeSessionId: String? = prefs.getString(CHAT_ACTIVE_SESSION_KEY, null)
 		private set
 
 	/** Optimistic user messages not yet in the mirror. */
@@ -220,9 +220,7 @@ class ChatModel(
 	}
 
 	override fun setActiveSession(id: String?): Boolean {
-		val saved =
-			if (id == null) prefs.edit().remove(KEY_SESSION).commit()
-			else prefs.edit().putString(KEY_SESSION, id).commit()
+		val saved = commitActiveChatSession(prefs, id)
 		if (!saved) return false
 		activeSessionId = id
 		id?.let { DataSyncService.INSTANCE?.prioritizeChatSession(it) }
@@ -713,13 +711,13 @@ class ChatModel(
 	/** Wire-up to process-wide service events; returns a removal handle. */
 	override fun attach(): () -> Unit {
 		val removeInvalidated = DataSyncService.onChatSessionInvalidated {
+			commitActiveChatSession(prefs, null)
 			activeSessionId = null
-			prefs.edit().remove(KEY_SESSION).apply()
 			notifyChanged()
 		}
 		val removeAck = DataSyncService.onChatAck { ack ->
+			commitActiveChatSession(prefs, ack.sessionId)
 			activeSessionId = ack.sessionId
-			prefs.edit().putString(KEY_SESSION, ack.sessionId).apply()
 			acknowledgePendingChatMessage(pending, ack.idemKey, ack.userMessageId)
 			notifyChanged()
 		}
@@ -792,12 +790,18 @@ class ChatModel(
 
 	companion object {
 		private const val EDIT_HISTORY_FAILED = "Could not update the earlier chat history"
-		private const val KEY_SESSION = "active_session"
 		private const val KEY_TEMPERATURE = "temperature_v1"
 	}
 
 	private fun contextUsageKey(sessionId: String): String = "context_usage:$sessionId"
 }
+
+internal const val CHAT_PREFERENCES_NAME = "chat"
+internal const val CHAT_ACTIVE_SESSION_KEY = "active_session"
+
+internal fun commitActiveChatSession(preferences: SharedPreferences, sessionId: String?): Boolean =
+	if (sessionId == null) preferences.edit().remove(CHAT_ACTIVE_SESSION_KEY).commit()
+	else preferences.edit().putString(CHAT_ACTIVE_SESSION_KEY, sessionId).commit()
 
 private data class HistoryOverride(
 	val retained: List<ChatMsg>,

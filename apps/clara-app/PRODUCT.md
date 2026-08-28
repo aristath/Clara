@@ -132,6 +132,11 @@ characters during immediate navigation, activity recreation, or process death.
 Chat renames follow the same rule and reopen after recreation until Save or
 Cancel. Rename, archive, clear, delete, compact, and stop never dismiss their
 state or navigate away when the local durable queue rejects the operation.
+Core-assigned and invalidated chat-session identities cross a synchronous local
+commit before their live callback is presented. If Android rejects that
+derived-state write, Clara still applies the authoritative server event in
+memory but posts a private Chat recovery notice instead of silently pretending
+the selection will survive process death.
 
 ## Complete feature surface
 

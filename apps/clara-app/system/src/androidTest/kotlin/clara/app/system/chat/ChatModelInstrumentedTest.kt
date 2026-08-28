@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.service.DataSyncService
+import clara.app.system.service.ChatWriteAck
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.LOCAL_SESSION_REMOVED_IDS
@@ -79,6 +80,26 @@ class ChatModelInstrumentedTest {
 		}
 
 		ChatModel(context).use { restored -> assertNull(restored.activeSessionId) }
+	}
+
+	@Test
+	fun acknowledgedSessionIsCommittedBeforeTheLiveModelChanges() {
+		ChatModel(context).use { model ->
+			val detach = model.attach()
+			try {
+				DataSyncService.notifyChatAck(ChatWriteAck("chat-ack-1", "assigned-session", "run-1", 12, 13))
+				assertEquals("assigned-session", model.activeSessionId)
+				assertEquals(
+					"assigned-session",
+					context.getSharedPreferences(CHAT_PREFERENCES_NAME, Context.MODE_PRIVATE)
+						.getString(CHAT_ACTIVE_SESSION_KEY, null),
+				)
+			} finally {
+				detach()
+			}
+		}
+
+		ChatModel(context).use { restored -> assertEquals("assigned-session", restored.activeSessionId) }
 	}
 
 	@Test
