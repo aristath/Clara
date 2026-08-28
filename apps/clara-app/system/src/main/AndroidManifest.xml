@@ -123,6 +123,9 @@
 			android:name="clara.app.system.notifications.ReminderReceiver"
 			android:exported="false" />
 		<receiver
+			android:name="clara.app.system.automation.AutomationLocalScheduleReceiver"
+			android:exported="false" />
+		<receiver
 			android:name="clara.app.system.notifications.ReminderRestoreReceiver"
 			android:exported="false">
 			<intent-filter>

@@ -113,6 +113,29 @@ class CalendarOccurrencesTest {
 	}
 
 	@Test
+	fun `finds Core parity adjacent recurrences across daylight saving`() {
+		val at =
+			buildJsonObject {
+				put("year", 2026); put("month", 3); put("day", 28)
+				put("hour", 9); put("minute", 0); put("timeZone", "Europe/Athens")
+			}
+		val now = java.time.Instant.parse("2026-03-30T06:05:00Z").toEpochMilli()
+
+		val adjacent =
+			adjacentCalendarRecurrenceOccurrences(
+				at,
+				rule("daily"),
+				now,
+				now - 24 * 60 * 60_000L,
+			)
+
+		assertEquals(java.time.Instant.parse("2026-03-30T06:00:00Z").toEpochMilli(), adjacent.previous?.epochMs)
+		assertEquals(30, adjacent.previous?.at?.get("day")?.toString()?.toInt())
+		assertEquals(java.time.Instant.parse("2026-03-31T06:00:00Z").toEpochMilli(), adjacent.next?.epochMs)
+		assertEquals("Europe/Athens", adjacent.next?.at?.get("timeZone")?.toString()?.trim('"'))
+	}
+
+	@Test
 	fun `explicitly disabled custom recurrence immediately becomes one event`() {
 		val row =
 			event(

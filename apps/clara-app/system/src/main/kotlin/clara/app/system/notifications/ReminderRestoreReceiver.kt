@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import clara.app.system.automation.AutomationLocalScheduler
 import clara.app.system.sync.MirrorDb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,7 @@ class ReminderRestoreReceiver : BroadcastReceiver() {
 internal fun restoreReminderAlarms(context: Context) {
 	MirrorDb(context.applicationContext).use { db ->
 		ReminderScheduler.reconcile(context.applicationContext, db, force = true)
+		AutomationLocalScheduler.reconcile(context.applicationContext, db, force = true)
 	}
 }
 

@@ -17,6 +17,7 @@ import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.util.Log
 import clara.app.system.accessibility.AccessibilityPolicyStore
+import clara.app.system.automation.AutomationLocalScheduler
 import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
@@ -241,6 +242,7 @@ class DataSyncService : Service() {
 			PhoneDeviceCommands.reconcile(this, db)
 			PhoneContextWork.reconcile(this)
 			ReminderScheduler.reconcile(this, db)
+			AutomationLocalScheduler.reconcile(this, db)
 			publishDataRevision()
 			ClaraDataNotifications.notifyChanged(this)
 			notifyObservers()
@@ -1001,6 +1003,7 @@ class DataSyncService : Service() {
 		 */
 		fun unpair(context: Context) {
 			val appContext = context.applicationContext
+			AutomationLocalScheduler.cancel(appContext)
 			ClaraBackgroundSync.cancel(appContext)
 			PhoneContextWork.cancel(appContext)
 			BackgroundProblemMonitor.clear(appContext)

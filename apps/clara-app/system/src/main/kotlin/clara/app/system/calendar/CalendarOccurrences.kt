@@ -8,6 +8,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.dmfs.rfc5545.recur.RecurrenceRule
 import java.time.Instant
 import java.time.LocalDateTime
@@ -28,6 +30,49 @@ data class CalendarOccurrenceExpansion(
 	val occurrences: List<CalendarOccurrence>,
 	val truncated: Boolean,
 )
+
+data class AdjacentCalendarOccurrence(
+	val epochMs: Long,
+	val at: JsonObject,
+)
+
+data class AdjacentCalendarOccurrences(
+	val previous: AdjacentCalendarOccurrence?,
+	val next: AdjacentCalendarOccurrence?,
+)
+
+/**
+ * Finds the latest recurrence in the catch-up window and the first recurrence
+ * after [now]. This mirrors Core's inclusive-previous/exclusive-next scan while
+ * retaining the rule's configured wall time across daylight-saving changes.
+ */
+fun adjacentCalendarRecurrenceOccurrences(
+	at: JsonObject,
+	recurrence: JsonObject,
+	now: Long,
+	catchupFrom: Long,
+	maxCatchupOccurrences: Int = 100_000,
+): AdjacentCalendarOccurrences {
+	require(now >= 0 && catchupFrom in 0..now)
+	require(maxCatchupOccurrences > 0)
+	val encoded = recurrenceRuleString(recurrence) ?: error("Calendar recurrence is invalid")
+	val zoneId = at.string("timeZone") ?: "UTC"
+	val zone = ZoneId.of(zoneId)
+	val anchor = datePartsEpochMs(at)
+	val iterator = RecurrenceRule(encoded, RecurrenceRule.RfcMode.RFC2445_LAX).iterator(anchor, TimeZone.getTimeZone(zone))
+	iterator.fastForward(catchupFrom)
+	var previous: Long? = null
+	var visited = 0
+	while (iterator.hasNext() && iterator.peekMillis() <= now) {
+		if (visited++ >= maxCatchupOccurrences) error("Calendar recurrence catch-up is too frequent")
+		previous = iterator.nextMillis()
+	}
+	val next = if (iterator.hasNext()) iterator.nextMillis() else null
+	return AdjacentCalendarOccurrences(
+		previous = previous?.let { AdjacentCalendarOccurrence(it, occurrenceDateParts(it, at, zone)) },
+		next = next?.let { AdjacentCalendarOccurrence(it, occurrenceDateParts(it, at, zone)) },
+	)
+}
 
 /** Expands mirrored Clara events locally so the calendar remains useful offline. */
 fun expandCalendarOccurrences(
@@ -194,7 +239,7 @@ private fun expandRule(
 	}
 }
 
-private fun recurrenceRuleString(rule: JsonObject): String? {
+internal fun recurrenceRuleString(rule: JsonObject): String? {
 	val frequency = rule.string("frequency")?.uppercase() ?: return null
 	val fields = mutableListOf("FREQ=$frequency")
 	rule.int("interval")?.let { fields += "INTERVAL=$it" }
@@ -215,6 +260,45 @@ private fun recurrenceRuleString(rule: JsonObject): String? {
 	rule.string("rscale")?.let { fields += "RSCALE=${it.uppercase()}" }
 	rule.string("skip")?.let { fields += "SKIP=${it.uppercase()}" }
 	return fields.joinToString(";")
+}
+
+internal fun datePartsEpochMs(at: JsonObject): Long {
+	val zone = ZoneId.of(at.string("timeZone") ?: "UTC")
+	val local =
+		LocalDateTime.of(
+			at.int("year") ?: error("Calendar date year is missing"),
+			at.int("month") ?: error("Calendar date month is missing"),
+			at.int("day") ?: error("Calendar date day is missing"),
+			at.int("hour") ?: 0,
+			at.int("minute") ?: 0,
+			at.int("second") ?: 0,
+			(at.int("millisecond") ?: 0) * 1_000_000,
+		)
+	val offsets = zone.rules.getValidOffsets(local)
+	require(offsets.isNotEmpty()) { "Calendar date is not a valid local time" }
+	return local.toInstant(offsets.first()).toEpochMilli()
+}
+
+private fun occurrenceDateParts(
+	epochMs: Long,
+	template: JsonObject,
+	zone: ZoneId,
+): JsonObject {
+	val date = Instant.ofEpochMilli(epochMs).atZone(zone)
+	val hasTime = listOf("hour", "minute", "second", "millisecond").any(template::containsKey)
+	return buildJsonObject {
+		put("year", date.year)
+		put("month", date.monthValue)
+		put("day", date.dayOfMonth)
+		if (hasTime) {
+			put("hour", date.hour)
+			if ("minute" in template || date.minute != 0) put("minute", date.minute)
+			if ("second" in template || date.second != 0) put("second", date.second)
+			val millisecond = date.nano / 1_000_000
+			if ("millisecond" in template || millisecond != 0) put("millisecond", millisecond)
+		}
+		template.string("timeZone")?.let { put("timeZone", it) }
+	}
 }
 
 private val RULE_ARRAY_FIELDS =
