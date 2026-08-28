@@ -19,7 +19,6 @@ import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,8 +30,13 @@ class NotificationListenerLifecycleInstrumentedTest {
 
 	@Before
 	fun prepare() {
-		assumeTrue("Run after granting Clara notification-listener access", PhoneNotificationAccess(target).listenerGranted())
-		assumeTrue("Install :release-smoke for the separate notification source", fixtureInstalled())
+		val listener = "${target.packageName}/clara.app.system.notifications.ClaraNotificationListenerService"
+		shell("cmd notification allow_listener $listener")
+		val listenerDeadline = System.currentTimeMillis() + 2_000
+		while (!PhoneNotificationAccess(target).listenerGranted() && System.currentTimeMillis() < listenerDeadline) {
+			Thread.sleep(25)
+		}
+		check(PhoneNotificationAccess(target).listenerGranted()) { "Notification-listener access was not granted to $listener" }
 		shell("pm grant ${target.packageName} android.permission.POST_NOTIFICATIONS")
 		shell("pm grant $FIXTURE_PACKAGE android.permission.POST_NOTIFICATIONS")
 		PhoneNotificationSettings(target).setEnabled(false)
@@ -352,14 +356,11 @@ class NotificationListenerLifecycleInstrumentedTest {
 		val textArg = text?.let { " --es text $it" }.orEmpty()
 		val slotArg = slot?.let { " --es slot $it" }.orEmpty()
 		val categoryArg = category?.let { " --es category $it" }.orEmpty()
-		val output = shell("am broadcast -n $FIXTURE_PACKAGE/clara.release.smoke.TestNotificationReceiver --es op $op$textArg$slotArg$categoryArg")
+		val output = shell("am broadcast -n $FIXTURE_PACKAGE/clara.app.ui.NotificationFixtureReceiver --es op $op$textArg$slotArg$categoryArg")
 		check(output.contains("Broadcast completed")) { output }
 	}
 
-	private fun fixtureInstalled(): Boolean =
-		shell("pm path $FIXTURE_PACKAGE").contains("package:")
-
 	companion object {
-		private const val FIXTURE_PACKAGE = "clara.release.smoke"
+		private const val FIXTURE_PACKAGE = "clara.app.test"
 	}
 }

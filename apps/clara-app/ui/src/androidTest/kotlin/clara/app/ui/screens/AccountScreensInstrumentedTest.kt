@@ -123,7 +123,10 @@ class AccountScreensInstrumentedTest {
 
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Save account").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithText("Save account").performClick()
-		compose.runOnIdle { assertEquals("profile.update", source.enqueued.single().first) }
+		compose.runOnIdle {
+			assertEquals("profile.update", source.enqueued.single().first)
+			assertEquals(1, source.sensitiveTransactions.size)
+		}
 		compose.onNodeWithText("Saved for sync").assertIsDisplayed()
 
 		compose.onNodeWithText("Save identity").performScrollTo().performClick()
@@ -132,6 +135,7 @@ class AccountScreensInstrumentedTest {
 		compose.onNodeWithText("Restore").performClick()
 		compose.runOnIdle {
 			assertEquals(listOf("profile.update", "identity.update", "identity.restore"), source.enqueued.map { it.first })
+			assertEquals(3, source.sensitiveTransactions.size)
 			assertEquals("Earlier identity", source.enqueued.last().second[LOCAL_IDENTITY_CONTENT]?.toString()?.trim('"'))
 		}
 	}
@@ -144,12 +148,23 @@ private class FakeAccountSource(
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot())
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
+	val sensitiveTransactions = mutableListOf<Map<String, String?>>()
 
 	override fun rows(entity: String): List<JsonObject> = rows[entity].orEmpty()
 	override fun loadDraft(key: String): String? = null
 	override fun saveDraft(key: String, value: String?) = Unit
 	override fun loadSensitiveDraft(key: String): String? = null
 	override fun saveSensitiveDraft(key: String, value: String?) = Unit
+	override fun replaceSensitiveDrafts(updates: Map<String, String?>): Boolean = true
+
+	override fun enqueueWithSensitiveDraftUpdates(
+		op: String,
+		payload: JsonObject,
+		draftUpdates: Map<String, String?>,
+	): Boolean {
+		sensitiveTransactions += draftUpdates.toMap()
+		return enqueue(op, payload)
+	}
 
 	override fun enqueue(op: String, payload: JsonObject): Boolean {
 		enqueued += op to payload
