@@ -45,11 +45,18 @@ fun McpSettingsPanel(
 	}
 	var editorError by remember { mutableStateOf<String?>(null) }
 
-	fun updateEditor(value: McpServerDraft) {
-		repository.saveSensitiveDraft(MCP_SERVER_DRAFT_KEY, storedMcpServerDraft(value))
-		editorDraft = value
-		editorError = null
-	}
+	fun updateEditor(value: McpServerDraft): Boolean =
+		repository.replaceSensitiveDrafts(mapOf(MCP_SERVER_DRAFT_KEY to storedMcpServerDraft(value))).fold(
+			onSuccess = {
+				editorDraft = value
+				editorError = null
+				true
+			},
+			onFailure = {
+				editorError = "Couldn’t save this server draft securely on the phone. Free storage and try again."
+				false
+			},
+		)
 
 	fun openEditor(initial: McpServerDraft) {
 		val stored = parseStoredMcpServerDraft(repository.loadSensitiveDraft(MCP_SERVER_DRAFT_KEY))
@@ -57,9 +64,12 @@ fun McpSettingsPanel(
 	}
 
 	fun closeEditor(discard: Boolean = false) {
+		if (discard && repository.replaceSensitiveDrafts(mapOf(MCP_SERVER_DRAFT_KEY to null)).isFailure) {
+			editorError = "Couldn’t discard this server draft securely on the phone. Free storage and try again."
+			return
+		}
 		editorDraft = null
 		editorError = null
-		if (discard) repository.saveSensitiveDraft(MCP_SERVER_DRAFT_KEY, null)
 	}
 
 	BackHandler(enabled = editorDraft != null) { closeEditor() }
@@ -67,23 +77,33 @@ fun McpSettingsPanel(
 		McpServerEditor(
 			draft = editorDraft!!,
 			actionError = editorError,
-			onDraftChange = ::updateEditor,
+			onDraftChange = { updateEditor(it) },
 			onBack = { closeEditor() },
 			onDiscard = { closeEditor(discard = true) },
 			onSave = { draft ->
-				val result = repository.mutate("settings.update", draft.upsertPayload())
+				val result =
+					repository.mutateWithSensitiveDraftUpdates(
+						"settings.update",
+						draft.upsertPayload(),
+						mapOf(MCP_SERVER_DRAFT_KEY to null),
+					)
 				if (result.isSuccess) {
 					onServersChanged(servers.withQueuedUpsert(draft))
 					onNotice(if (draft.originalName == null) "Server creation queued for Clara" else "Server update queued for Clara")
-					closeEditor(discard = true)
+					closeEditor()
 				} else editorError = "Could not queue server change"
 			},
 			onDelete = { draft ->
-				val result = repository.mutate("settings.update", draft.deletePayload())
+				val result =
+					repository.mutateWithSensitiveDraftUpdates(
+						"settings.update",
+						draft.deletePayload(),
+						mapOf(MCP_SERVER_DRAFT_KEY to null),
+					)
 				if (result.isSuccess) {
 					onServersChanged(servers.withoutServer(draft.originalName ?: draft.name))
 					onNotice("Server deletion queued for Clara")
-					closeEditor(discard = true)
+					closeEditor()
 				} else editorError = "Could not queue server deletion"
 			},
 		)
@@ -97,6 +117,7 @@ fun McpSettingsPanel(
 			style = MaterialTheme.typography.bodySmall,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
+		editorError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 		Button(onClick = { openEditor(McpServerDraft()) }, modifier = Modifier.fillMaxWidth()) {
 			Icon(Icons.Outlined.Add, contentDescription = null)
 			Text("Add server")

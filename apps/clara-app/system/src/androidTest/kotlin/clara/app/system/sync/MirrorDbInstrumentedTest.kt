@@ -59,6 +59,43 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun sensitiveDraftsAreEncryptedAndCanCommitWithTheirMutation() {
+		MirrorDb(context).use { db ->
+			assertTrue(db.replaceSensitiveDrafts(mapOf("settings:mcp" to "Bearer private-secret")))
+			assertEquals("Bearer private-secret", db.loadSensitiveDraft("settings:mcp"))
+			val stored =
+				db.readableDatabase.rawQuery("SELECT key, payload FROM drafts", null).use { cursor ->
+					assertTrue(cursor.moveToFirst())
+					cursor.getString(0) to cursor.getString(1)
+				}
+			assertFalse(stored.first.contains("settings:mcp"))
+			assertTrue(SensitivePayloadCodec.isEncoded(stored.second))
+			assertFalse(stored.second.contains("private-secret"))
+			assertTrue(
+				db.enqueueOutboxAndReplaceSensitiveDrafts(
+					"settings.update",
+					buildJsonObject { put("secret", "Bearer private-secret") },
+					"settings-mcp-save",
+					mapOf("settings:mcp" to null),
+				),
+			)
+			assertEquals(null, db.loadSensitiveDraft("settings:mcp"))
+			assertEquals("Bearer private-secret", db.outboxItem("settings-mcp-save")!!.payloadObject()["secret"]!!.jsonPrimitive.content)
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertEquals(null, reopened.loadSensitiveDraft("settings:mcp"))
+			val raw =
+				reopened.readableDatabase.rawQuery("SELECT payload FROM outbox WHERE idem_key = ?", arrayOf("settings-mcp-save")).use {
+					assertTrue(it.moveToFirst())
+					it.getString(0)
+				}
+			assertTrue(SensitivePayloadCodec.isEncoded(raw))
+			assertFalse(raw.contains("private-secret"))
+		}
+	}
+
+	@Test
 	fun chatComposerMutationQueuesAndClearsItsDraftInOneTransaction() {
 		val keys = setOf("chat:session", "chat-images:session", "chat-contexts:session", "chat-skill:session")
 		MirrorDb(context).use { db ->

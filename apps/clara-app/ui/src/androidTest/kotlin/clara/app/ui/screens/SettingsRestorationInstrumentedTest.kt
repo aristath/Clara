@@ -2,6 +2,7 @@ package clara.app.ui.screens
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.StateRestorationTester
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -224,5 +225,41 @@ class SettingsRestorationInstrumentedTest {
 		val mcp = source.enqueued.single().second["mcp"]!!.jsonObject
 		assertEquals("Bearer restored", mcp["server"]!!.jsonObject["headers"]!!.jsonObject["Authorization"]?.toString()?.trim('"'))
 		runOnIdle { assertEquals(null, source.loadSensitiveDraft("settings:mcp-server")) }
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun mcpEditorRefusesUnpersistedOpenEditsAndDiscard() = runComposeUiTest {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"settings.get" to settingsSnapshot(),
+					"tools.list" to buildJsonObject { put("tools", buildJsonArray {}) },
+				),
+				sensitiveDraftSaveSuccess = false,
+			)
+		val repository = ClaraRepository(source)
+		setContent { ClaraTheme { SettingsScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithTag("settings-sections").performScrollToIndex(6)
+		onNodeWithText("Servers").performClick()
+		onNodeWithText("Add server").performClick()
+		onNodeWithText("Couldn’t save this server draft securely", substring = true).assertIsDisplayed()
+		onAllNodesWithText("Save server").assertCountEquals(0)
+
+		runOnIdle { source.sensitiveDraftSaveSuccess = true }
+		onNodeWithText("Add server").performClick()
+		onNodeWithText("Save server").assertIsDisplayed()
+		val durable = source.loadSensitiveDraft("settings:mcp-server")
+		runOnIdle { source.sensitiveDraftSaveSuccess = false }
+		onNodeWithText("Server name").performTextInput("must-not-appear")
+		onNodeWithText("Couldn’t save this server draft securely", substring = true).performScrollTo().assertIsDisplayed()
+		runOnIdle { assertEquals(durable, source.loadSensitiveDraft("settings:mcp-server")) }
+
+		onNodeWithText("Discard draft").performScrollTo().performClick()
+		onNodeWithText("Couldn’t discard this server draft securely", substring = true).performScrollTo().assertIsDisplayed()
+		onNodeWithText("Save server").performScrollTo().assertIsDisplayed()
+		runOnIdle { assertEquals(durable, source.loadSensitiveDraft("settings:mcp-server")) }
 	}
 }

@@ -3558,6 +3558,31 @@ class MirrorDb(
 		}.getOrDefault(false)
 	}
 
+	/** Queue a mutation and update encrypted form drafts in the same SQLite transaction. */
+	fun enqueueOutboxAndReplaceSensitiveDrafts(
+		op: String,
+		payload: JsonObject,
+		idemKey: String,
+		draftUpdates: Map<String, String?>,
+	): Boolean {
+		require(localReferenceForCreate(op, payload) == null)
+		require(rpcLocalReferenceForCreate(op, payload) == null)
+		require(sessionHistoryProjectionForMutation(op, payload) == null)
+		return runCatching {
+			val database = writableDatabase
+			database.beginTransaction()
+			try {
+				val committed =
+					insertOutbox(database, op, payload, idemKey, System.currentTimeMillis()) &&
+						replaceSensitiveDraftRows(database, draftUpdates)
+				if (committed) database.setTransactionSuccessful()
+				committed
+			} finally {
+				database.endTransaction()
+			}
+		}.getOrDefault(false)
+	}
+
 	/** Atomically replace chat history and optionally queue its causally dependent edited resend. */
 	fun enqueueChatHistoryReplacement(
 		replacementPayload: JsonObject,
@@ -4288,6 +4313,29 @@ class MirrorDb(
 		}.getOrDefault(false)
 	}
 
+	/** Replace a related set of Keystore-encrypted form drafts atomically. */
+	fun replaceSensitiveDrafts(updates: Map<String, String?>): Boolean {
+		if (updates.isEmpty()) return true
+		return runCatching {
+			val database = writableDatabase
+			database.beginTransaction()
+			try {
+				val replaced = replaceSensitiveDraftRows(database, updates)
+				if (replaced) database.setTransactionSuccessful()
+				replaced
+			} finally {
+				database.endTransaction()
+			}
+		}.getOrDefault(false)
+	}
+
+	fun loadSensitiveDraft(key: String): String? {
+		val rowKey = sensitiveDraftRowKey(key)
+		return readableDatabase.query("drafts", arrayOf("payload"), "key = ?", arrayOf(rowKey), null, null, null).use {
+			if (it.moveToFirst()) sensitivePayloads.decode(sensitiveDraftScope(key), it.getString(0)) else null
+		}
+	}
+
 	private fun replaceDraftRows(
 		database: SQLiteDatabase,
 		updates: Map<String, String?>,
@@ -4302,6 +4350,28 @@ class MirrorDb(
 				ContentValues().apply {
 					put("key", key)
 					put("payload", payload)
+					put("updated_at", now)
+				}
+			if (database.insertWithOnConflict("drafts", null, values, SQLiteDatabase.CONFLICT_REPLACE) == -1L) return false
+		}
+		return true
+	}
+
+	private fun replaceSensitiveDraftRows(
+		database: SQLiteDatabase,
+		updates: Map<String, String?>,
+	): Boolean {
+		val now = System.currentTimeMillis()
+		for ((key, payload) in updates) {
+			val rowKey = sensitiveDraftRowKey(key)
+			if (payload == null) {
+				database.delete("drafts", "key = ?", arrayOf(rowKey))
+				continue
+			}
+			val values =
+				ContentValues().apply {
+					put("key", rowKey)
+					put("payload", sensitivePayloads.encode(sensitiveDraftScope(key), payload))
 					put("updated_at", now)
 				}
 			if (database.insertWithOnConflict("drafts", null, values, SQLiteDatabase.CONFLICT_REPLACE) == -1L) return false
@@ -4532,6 +4602,7 @@ class MirrorDb(
 		private const val MAX_AUTOMATION_EVENT_BATCHES_PER_FLUSH = 100
 		private const val MAX_AUTOMATION_SOURCE_KEY = 2_000
 		private const val MAX_AUTOMATION_SOURCE_FINGERPRINT = 512 * 1_024
+		private const val SENSITIVE_DRAFT_PREFIX = "sealed-draft:"
 		private val PHONE_CONTACT_FIELDS =
 			setOf(
 				"names",
@@ -4558,6 +4629,13 @@ class MirrorDb(
 		private fun recordPayloadScope(recordId: String): String = "phone-notification-record:$recordId"
 
 		private fun outboxPayloadScope(idemKey: String): String = "phone-notification-outbox:$idemKey"
+
+		private fun sensitiveDraftRowKey(key: String): String {
+			require(key.isNotBlank()) { "Sensitive draft key is required" }
+			return SENSITIVE_DRAFT_PREFIX + key.sha256()
+		}
+
+		private fun sensitiveDraftScope(key: String): String = "sensitive-draft:$key"
 
 		private fun localEntityReferenceScope(
 			entity: String,

@@ -68,6 +68,16 @@ interface ClaraDataSource : AutoCloseable {
 		value: String?,
 	)
 
+	/** Unsupported sources reject encrypted related-draft changes rather than applying only part of them. */
+	fun replaceSensitiveDrafts(updates: Map<String, String?>): Boolean = false
+
+	/** Queue a mutation and retire its encrypted form draft in one durable commit. */
+	fun enqueueWithSensitiveDraftUpdates(
+		op: String,
+		payload: JsonObject,
+		draftUpdates: Map<String, String?>,
+	): Boolean = false
+
 	fun failedChanges(): List<FailedChange> = emptyList()
 
 	fun queuedChanges(operations: Set<String>): List<QueuedChange> = emptyList()
@@ -139,12 +149,50 @@ class ServiceClaraDataSource(
 		return queued
 	}
 
-	override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts.load(key)
+	override fun loadSensitiveDraft(key: String): String? {
+		val target = DataSyncService.INSTANCE?.db ?: mirror
+		target.loadSensitiveDraft(key)?.let { stored ->
+			runCatching { sensitiveDrafts.save(key, null) }
+			return stored
+		}
+		val legacy = sensitiveDrafts.loadResult(key).getOrNull() ?: return null
+		if (target.replaceSensitiveDrafts(mapOf(key to legacy))) runCatching { sensitiveDrafts.save(key, null) }
+		return legacy
+	}
 
 	override fun saveSensitiveDraft(
 		key: String,
 		value: String?,
-	) = sensitiveDrafts.save(key, value)
+	) {
+		check(replaceSensitiveDrafts(mapOf(key to value))) { "Unable to save encrypted draft" }
+	}
+
+	override fun replaceSensitiveDrafts(updates: Map<String, String?>): Boolean {
+		val replaced = (DataSyncService.INSTANCE?.db ?: mirror).replaceSensitiveDrafts(updates)
+		if (replaced) updates.keys.forEach { key -> runCatching { sensitiveDrafts.save(key, null) } }
+		return replaced
+	}
+
+	override fun enqueueWithSensitiveDraftUpdates(
+		op: String,
+		payload: JsonObject,
+		draftUpdates: Map<String, String?>,
+	): Boolean {
+		val service = DataSyncService.INSTANCE
+		val target = service?.db ?: mirror
+		val queued =
+			target.enqueueOutboxAndReplaceSensitiveDrafts(
+				op,
+				payload,
+				java.util.UUID.randomUUID().toString(),
+				draftUpdates,
+			)
+		if (queued) {
+			draftUpdates.keys.forEach { key -> runCatching { sensitiveDrafts.save(key, null) } }
+			runCatching { service?.nudgeWrites() ?: DataSyncService.start(appContext) }
+		}
+		return queued
+	}
 
 	override fun failedChanges(): List<FailedChange> =
 		(DataSyncService.INSTANCE?.db ?: mirror).failedOutbox().map { item ->
