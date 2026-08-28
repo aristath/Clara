@@ -14,6 +14,7 @@ import { automationRuleMatches, type AutomationEvent } from "./evaluator"
 import { enqueueAutomationEvent, hasAutomationEvent } from "./event-outbox"
 import { subscribeAutomationScheduleRefresh } from "./reschedule-signal"
 import { getAutomationStore, type AutomationRule, type AutomationStore } from "./store"
+import { activeAutomationLocalGrant } from "./local-grants"
 
 type SchedulerTimer = ReturnType<typeof setTimeout>
 
@@ -154,6 +155,7 @@ function collectSchedule(
 	let nextEpochMs: number | null = null
 	for (const rule of deps.store.listRules({ archived: false })) {
 		if (!rule.enabled) continue
+		if (activeAutomationLocalGrant(deps.store.db, rule)) continue
 		try {
 			const schedule =
 				rule.trigger.kind === "time"

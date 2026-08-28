@@ -25,6 +25,7 @@ const DEVICE_A = "authenticated-automation-phone-a"
 const DEVICE_B = "authenticated-automation-phone-b"
 const DEVICE_RULE_ID = "91000000-0000-4000-8000-000000000001"
 const GLOBAL_RULE_ID = "91000000-0000-4000-8000-000000000002"
+const LOCAL_RULE_ID = "91000000-0000-4000-8000-000000000005"
 
 beforeAll(() => mkdirSync(testPaths.root, { recursive: true }))
 
@@ -178,6 +179,71 @@ describe("automation management Pipe writes", () => {
 			DEVICE_A,
 		)
 		expect(spoofed).toEqual({ ok: false, error: "automation_payload_field_invalid", retryable: false })
+	})
+
+	it("claims one safe local owner and records its offline execution through authenticated Pipe writes", async () => {
+		const created = await dispatchPipeWrite(
+			USER,
+			"automation.rule.create",
+			{
+				...deviceRulePayload(LOCAL_RULE_ID),
+				name: "Local charging notice",
+				authority: "execution",
+			},
+			"automation-local-create-a-1",
+			DEVICE_A,
+		)
+		expect(created).toMatchObject({ ok: true, ref: { rule: { id: LOCAL_RULE_ID, revision: 1 } } })
+
+		const claimed = await dispatchPipeWrite(
+			USER,
+			"automation.local.claim",
+			{ id: LOCAL_RULE_ID, expected_revision: 1 },
+			"automation-local-claim-a-1",
+			DEVICE_A,
+		)
+		expect(claimed).toMatchObject({
+			ok: true,
+			ref: { rule_id: LOCAL_RULE_ID, rule_revision: 1 },
+		})
+		const grantId = String(claimed.ref!.grant_id)
+		expect(grantId).toMatch(/^[0-9a-f-]{36}$/)
+
+		expect(
+			await dispatchPipeWrite(
+				USER,
+				"automation.local.run",
+				{
+					grant_id: grantId,
+					run_id: "93000000-0000-4000-8000-000000000001",
+					rule_id: LOCAL_RULE_ID,
+					rule_revision: 1,
+					trigger_event_id: "94000000-0000-4000-8000-000000000001",
+					trigger_kind: "charging",
+					occurred_at: 20_000,
+					trigger_payload: { state: "connected" },
+					started_at: 20_001,
+					completed_at: 20_002,
+					status: "executed",
+					result: { notificationId: 42 },
+				},
+				"automation-local-run-a-1",
+				DEVICE_A,
+			),
+		).toMatchObject({
+			ok: true,
+			ref: { run_id: "93000000-0000-4000-8000-000000000001", status: "executed", duplicate: false },
+		})
+
+		expect(
+			await dispatchPipeWrite(
+				USER,
+				"automation.local.release",
+				{ id: LOCAL_RULE_ID, grant_id: grantId },
+				"automation-local-release-a-1",
+				DEVICE_A,
+			),
+		).toEqual({ ok: true, ref: { released: true } })
 	})
 
 	it("prevents stale changes and hides another phone's rule from every mutation", async () => {

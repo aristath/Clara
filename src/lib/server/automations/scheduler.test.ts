@@ -9,6 +9,7 @@ import { pendingAutomationEvents } from "./event-outbox"
 import { createAutomationStore, type AutomationStore } from "./store"
 import { createAutomationScheduler, type AutomationScheduler } from "./scheduler"
 import type { AutomationEvent } from "./evaluator"
+import { claimAutomationLocalExecution } from "./local-grants"
 
 const RULE_ID = "11111111-1111-4111-8111-111111111111"
 let db: DatabaseType
@@ -76,6 +77,34 @@ describe("automation time scheduler", () => {
 				},
 			},
 		])
+	})
+
+	it("does not schedule a time rule while Android owns its current revision", async () => {
+		const now = Date.UTC(2026, 7, 28, 9)
+		vi.setSystemTime(now)
+		const delegated = store.createRule({
+			id: RULE_ID,
+			name: "Phone-owned reminder",
+			devicePubkey: "phone-a",
+			trigger: {
+				kind: "time",
+				at: { year: 2026, month: 8, day: 28, hour: 9, minute: 0, second: 10, timeZone: "UTC" },
+			},
+			action: { kind: "notify", title: "Time", body: "Locally delivered" },
+			authority: "execution",
+		})
+		claimAutomationLocalExecution(
+			{ id: delegated.id, expected_revision: delegated.revision },
+			"phone-a",
+			store,
+			now,
+			"55555555-5555-4555-8555-555555555555",
+		)
+		scheduler = createAutomationScheduler({ store, todos, calendar, emit: capture })
+		await scheduler.start()
+		vi.setSystemTime(now + 10_000)
+		await scheduler.scanNow()
+		expect(events).toEqual([])
 	})
 
 	it("catches up only the latest missed recurrence and preserves local time across DST", async () => {
