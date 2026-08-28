@@ -324,6 +324,28 @@ class OfflineMutationsTest {
 	}
 
 	@Test
+	fun `queued chat stop projects only matching running runs as interrupted`() {
+		val canonical =
+			listOf(
+				buildJsonObject { put("id", "run-a"); put("ref_id", "chat-a"); put("status", "running"); put("updated_at", 10) },
+				buildJsonObject { put("id", "run-b"); put("ref_id", "chat-b"); put("status", "running"); put("updated_at", 11) },
+				buildJsonObject { put("id", "run-done"); put("ref_id", "chat-a"); put("status", "done"); put("updated_at", 12) },
+			)
+		val projected =
+			projectOfflineRows(
+				"runs",
+				canonical,
+				listOf(OfflineQueuedMutation("chat.stop", buildJsonObject { put("sessionId", "chat-a") })),
+				now = 123,
+			).associateBy { it["id"]!!.jsonPrimitive.content }
+
+		assertEquals("interrupted", projected.getValue("run-a")["status"]!!.jsonPrimitive.content)
+		assertEquals("123", projected.getValue("run-a")["updated_at"]!!.jsonPrimitive.content)
+		assertEquals("running", projected.getValue("run-b")["status"]!!.jsonPrimitive.content)
+		assertEquals("done", projected.getValue("run-done")["status"]!!.jsonPrimitive.content)
+	}
+
+	@Test
 	fun `session mutations project rename archive restore and delete`() {
 		val original = buildJsonObject { put("id", "chat-1"); put("name", "Before"); put("archived_at", JsonNull) }
 		val renamed = OfflineQueuedMutation("session.rename", buildJsonObject { put("sessionId", "chat-1"); put("name", "After") })

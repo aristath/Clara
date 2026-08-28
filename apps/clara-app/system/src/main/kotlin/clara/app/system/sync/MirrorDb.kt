@@ -3689,6 +3689,32 @@ class MirrorDb(
 		ref: JsonObject?,
 		now: Long = System.currentTimeMillis(),
 	): Boolean {
+		if (op == "chat.stop") {
+			val item = outboxItem(idemKey) ?: return false
+			val payload = runCatching(item::payloadObject).getOrNull() ?: return false
+			val sessionId = payload["sessionId"]?.jsonPrimitive?.content
+			val runId = payload["runId"]?.jsonPrimitive?.content
+			if (sessionId == null && runId == null) return false
+			val patches = mutableMapOf<String, String>()
+			for ((rowkey, encoded) in rows("runs")) {
+				val row = runCatching { Json.parseToJsonElement(encoded).jsonObject }.getOrNull() ?: continue
+				if (row["status"]?.jsonPrimitive?.content != "running") continue
+				val matches =
+					(runId != null && row["id"]?.jsonPrimitive?.content == runId) ||
+						(sessionId != null && row["ref_id"]?.jsonPrimitive?.content == sessionId)
+				if (!matches) continue
+				patches[rowkey] =
+					JsonObject(
+						row +
+							mapOf(
+								"status" to JsonPrimitive("interrupted"),
+								"updated_at" to JsonPrimitive(now),
+							),
+					).toString()
+			}
+			if (patches.isNotEmpty()) upsertRows("runs", patches)
+			return true
+		}
 		if (op == "session.clear" || op == "session.replace") {
 			val values = ContentValues().apply { put("acked_at", now) }
 			val updated =

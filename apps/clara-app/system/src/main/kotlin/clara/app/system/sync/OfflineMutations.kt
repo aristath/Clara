@@ -54,6 +54,7 @@ internal fun operationsProjecting(entity: String): Set<String> =
 		"todos" -> setOf("todo.create", "todo.update", "todo.delete")
 		"events" -> setOf("event.create", "event.update", "event.delete")
 		"sessions" -> setOf("session.create", "session.rename", "session.agent", "session.archive", "session.delete")
+		"runs" -> setOf("chat.stop")
 		"calendarLinks" ->
 			setOf(
 				"phone.calendar.link",
@@ -120,8 +121,9 @@ internal fun projectOfflineRows(
 	references: List<LocalEntityReference> = emptyList(),
 	now: Long = System.currentTimeMillis(),
 ): List<JsonObject> {
-	if (entity !in setOf("todos", "events", "sessions", "calendarLinks")) return canonicalRows
+	if (entity !in setOf("todos", "events", "sessions", "runs", "calendarLinks")) return canonicalRows
 	if (entity == "sessions") return projectSessions(canonicalRows, queued, now)
+	if (entity == "runs") return projectRuns(canonicalRows, queued, now)
 	if (entity == "calendarLinks") return projectCalendarLinks(canonicalRows, queued, now)
 
 	val rows = linkedMapOf<Int, JsonObject>()
@@ -305,6 +307,36 @@ private fun projectSessions(
 		}
 	}
 	return rows.values.toList()
+}
+
+private fun projectRuns(
+	canonicalRows: List<JsonObject>,
+	queued: List<OfflineQueuedMutation>,
+	now: Long,
+): List<JsonObject> {
+	val rows = canonicalRows.toMutableList()
+	for (change in queued) {
+		if (change.operation != "chat.stop") continue
+		val sessionId = change.payload["sessionId"]?.jsonPrimitive?.content
+		val runId = change.payload["runId"]?.jsonPrimitive?.content
+		for (index in rows.indices) {
+			val current = rows[index]
+			if (current["status"]?.jsonPrimitive?.content != "running") continue
+			val matches =
+				(runId != null && current["id"]?.jsonPrimitive?.content == runId) ||
+					(sessionId != null && current["ref_id"]?.jsonPrimitive?.content == sessionId)
+			if (!matches) continue
+			rows[index] =
+				JsonObject(
+					current +
+						mapOf(
+							"status" to JsonPrimitive("interrupted"),
+							"updated_at" to JsonPrimitive(now),
+						),
+				)
+		}
+	}
+	return rows
 }
 
 private fun projectCalendarLinks(
