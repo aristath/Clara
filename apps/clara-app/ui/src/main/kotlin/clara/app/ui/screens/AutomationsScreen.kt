@@ -37,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -358,6 +361,12 @@ private fun AutomationRuleEditor(
 	onArchive: (AutomationEditorState) -> Unit,
 	notice: String?,
 ) {
+	val focusManager = LocalFocusManager.current
+	val keyboardController = LocalSoftwareKeyboardController.current
+	val scrollState = rememberScrollState()
+	LaunchedEffect(notice) {
+		if (notice != null) scrollState.animateScrollTo(0)
+	}
 	Column(Modifier.fillMaxSize()) {
 		Row(
 			Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -367,7 +376,7 @@ private fun AutomationRuleEditor(
 			Text(if (state.id == null) "New rule" else "Edit rule", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
 		}
 		Column(
-			Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+			Modifier.fillMaxSize().verticalScroll(scrollState).padding(horizontal = 16.dp, vertical = 4.dp),
 			verticalArrangement = Arrangement.spacedBy(12.dp),
 		) {
 			notice?.let { InlineNotice(it, error = true) }
@@ -425,7 +434,14 @@ private fun AutomationRuleEditor(
 			NumericField("Keep history (days)", state.retentionDays.toString()) { value ->
 				value.toIntOrNull()?.takeIf { it in 1..3_650 }?.let { onChange(state.copy(retentionDays = it)) }
 			}
-			Button(onClick = { onSave(state) }, modifier = Modifier.fillMaxWidth().testTag("Save automation")) { Text("Save rule") }
+			Button(
+				onClick = {
+					focusManager.clearFocus()
+					keyboardController?.hide()
+					onSave(state)
+				},
+				modifier = Modifier.fillMaxWidth().testTag("Save automation"),
+			) { Text("Save rule") }
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
 				if (state.id != null) {
 					TextButton(onClick = { onArchive(state) }) {
