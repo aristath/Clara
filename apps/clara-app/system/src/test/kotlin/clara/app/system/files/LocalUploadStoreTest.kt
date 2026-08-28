@@ -162,6 +162,7 @@ class LocalUploadStoreTest {
 			val restored = LocalUploadStore(temporary, source).pending().single()
 
 			assertEquals("session-42", restored.chatSessionId)
+			assertTrue(restored.chatTargetAssigned)
 			assertEquals(result, restored.completedResult)
 			assertTrue(restored.completedAtMs != null)
 		}

@@ -182,6 +182,7 @@ class LocalUploadStore internal constructor(
 						transcribeAudio = transcribeAudio,
 						transcriptionProfile = resolvedTranscriptionProfile,
 						chatSessionId = chatSessionId,
+						chatTargetAssigned = purpose == UploadPurpose.CHAT,
 					)
 				writeMetadata(directory, pending)
 				runCatching(onStaged)
@@ -270,6 +271,7 @@ class LocalUploadStore internal constructor(
 					AudioTranscriptionProfile.fromWireName(objectValue.string("transcriptionProfile"))
 						?: if (objectValue.boolean("transcribeAudio")) AudioTranscriptionProfile.VOICE_NOTE else null,
 				chatSessionId = objectValue.string("chatSessionId"),
+				chatTargetAssigned = objectValue.boolean("chatTargetAssigned"),
 				completedResult = objectValue["completedResult"] as? JsonObject,
 				completedAtMs = objectValue.string("completedAtMs")?.toLongOrNull(),
 			)
@@ -293,6 +295,7 @@ class LocalUploadStore internal constructor(
 			if (pending.transcribeAudio) put("transcribeAudio", true)
 			pending.transcriptionProfile?.let { put("transcriptionProfile", it.wireName) }
 			if (pending.chatSessionId != null) put("chatSessionId", pending.chatSessionId)
+			if (pending.chatTargetAssigned) put("chatTargetAssigned", true)
 			pending.completedResult?.let { put("completedResult", it) }
 			pending.completedAtMs?.let { put("completedAtMs", it) }
 		}

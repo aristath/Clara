@@ -1533,9 +1533,9 @@ private class FakeChatAttachmentActions(
 	val discarded = mutableListOf<String>()
 
 	override suspend fun stageAttachment(uri: Uri, declaredMimeType: String?, chatSessionId: String?): PendingUpload =
-		(stagedByUri[uri.toString()] ?: staged).copy(chatSessionId = chatSessionId)
+		(stagedByUri[uri.toString()] ?: staged).copy(chatSessionId = chatSessionId, chatTargetAssigned = true)
 	override suspend fun pendingUploads(chatSessionId: String?): List<PendingUpload> =
-		restored.filter { it.chatSessionId == chatSessionId }
+		restored.filter { !it.chatTargetAssigned || it.chatSessionId == chatSessionId }
 	override suspend fun discardUpload(uploadId: String) { discarded += uploadId }
 	override suspend fun decodePreview(download: DownloadedFile): ImageBitmap? = null
 	override fun open(download: DownloadedFile) = Unit
