@@ -22,6 +22,8 @@ import clara.app.system.accessibility.AccessibilityAppPolicy
 import clara.app.system.accessibility.AccessibilityPolicyState
 import clara.app.system.calendar.DeviceCalendar
 import clara.app.system.calendar.PhoneCalendarAccessState
+import clara.app.system.calendar.PhoneCalendarDraft
+import clara.app.system.calendar.PhoneCalendarDraftStore
 import clara.app.system.contacts.PhoneContactAccessState
 import clara.app.system.contacts.PhoneContactCollectionMode
 import clara.app.system.contacts.PhoneContactDraft
@@ -489,6 +491,57 @@ class PhoneAccessScreenInstrumentedTest {
 		}
 
 		compose.onNodeWithText("Android's calendar provider is unavailable.").assertIsDisplayed()
+	}
+
+	@Test
+	fun calendarManagerDoesNotPresentASelectionThatCouldNotBeDrafted() {
+		val attempted = mutableListOf<PhoneCalendarDraft>()
+		val saved = mutableListOf<Set<String>>()
+		compose.setContent {
+			ClaraTheme {
+				CalendarLinkageDialog(
+					state =
+						PhoneCalendarAccessState(
+							readGranted = true,
+							writeGranted = true,
+							consented = true,
+							calendars = listOf(deviceCalendar("10", "Work", true)),
+							selectedProviderIds = setOf("10"),
+						),
+					initialDraft = PhoneCalendarDraft(setOf("10")),
+					onSave = { saved += it },
+					onDraft = { attempted += it; false },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Work").performClick()
+		compose.onNodeWithText("Save").performClick()
+		compose.runOnIdle {
+			assertEquals(emptySet<String>(), attempted.single().selectedProviderIds)
+			assertEquals(listOf(setOf("10")), saved)
+		}
+	}
+
+	@Test
+	fun calendarManagerReopensAndCanDiscardAnEncryptedDraft() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		SensitiveDraftStore.clear(context)
+		assertTrue(PhoneCalendarDraftStore(context).save(PhoneCalendarDraft(setOf("10"))))
+
+		compose.setContent {
+			ClaraTheme { PhoneAccessPanel() }
+		}
+
+		compose.waitUntil(timeoutMillis = 10_000) {
+			compose.onAllNodesWithText("Calendars Clara can use").fetchSemanticsNodes().isNotEmpty()
+		}
+		compose.onNodeWithText("Cancel").performClick()
+		compose.runOnIdle {
+			assertEquals(null, PhoneCalendarDraftStore(context).load().getOrThrow())
+		}
+		SensitiveDraftStore.clear(context)
 	}
 
 	@Test
