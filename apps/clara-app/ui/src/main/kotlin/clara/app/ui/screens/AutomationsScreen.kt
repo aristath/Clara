@@ -1,5 +1,6 @@
 package clara.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,17 +96,28 @@ fun AutomationsScreen(repository: ClaraRepository) {
 	var editor by remember(repository) { mutableStateOf(decodeAutomationEditor(repository.loadDraft(AUTOMATION_EDITOR_DRAFT))) }
 	var notice by rememberSaveable { mutableStateOf<String?>(null) }
 
-	fun setEditor(value: AutomationEditorState?) {
+	fun updateEditor(value: AutomationEditorState) {
 		editor = value
-		repository.saveDraft(AUTOMATION_EDITOR_DRAFT, value?.encode())
+		repository.saveDraft(AUTOMATION_EDITOR_DRAFT, value.encode())
 		notice = null
 	}
+	fun openEditor(initial: AutomationEditorState) {
+		val stored = decodeAutomationEditor(repository.loadDraft(AUTOMATION_EDITOR_DRAFT))
+		updateEditor(stored?.takeIf { it.id == initial.id } ?: initial)
+	}
+	fun closeEditor(discard: Boolean = false) {
+		editor = null
+		if (discard) repository.saveDraft(AUTOMATION_EDITOR_DRAFT, null)
+		notice = null
+	}
+	BackHandler(enabled = editor != null) { closeEditor() }
 
 	if (editor != null) {
 		AutomationRuleEditor(
 			state = editor!!,
-			onChange = ::setEditor,
-			onClose = { setEditor(null) },
+			onChange = ::updateEditor,
+			onClose = { closeEditor() },
+			onDiscard = { closeEditor(discard = true) },
 			onSave = { state ->
 				val draft = state.toRuleDraft()
 				if (draft.isFailure) {
@@ -123,12 +135,12 @@ fun AutomationsScreen(repository: ClaraRepository) {
 							else -> automations.update(current, draft.getOrThrow())
 						}
 					}
-				if (result.isSuccess) setEditor(null) else notice = result.exceptionOrNull()?.message ?: "Unable to save this rule"
+				if (result.isSuccess) closeEditor(discard = true) else notice = result.exceptionOrNull()?.message ?: "Unable to save this rule"
 			},
 			onArchive = { state ->
 				val current = snapshot.rules.firstOrNull { it.rule.id == state.id }?.rule ?: return@AutomationRuleEditor
 				val result = if (current.archived) automations.restore(current) else automations.archive(current)
-				if (result.isSuccess) setEditor(null) else notice = result.exceptionOrNull()?.message
+				if (result.isSuccess) closeEditor(discard = true) else notice = result.exceptionOrNull()?.message
 			},
 			notice = notice,
 		)
@@ -153,7 +165,7 @@ fun AutomationsScreen(repository: ClaraRepository) {
 					archived = archived,
 					archivedExpanded = archivedExpanded,
 					onArchivedExpanded = { archivedExpanded = !archivedExpanded },
-					onEdit = { if (it.editable) setEditor(automationEditorFromRule(it.rule)) },
+					onEdit = { if (it.editable) openEditor(automationEditorFromRule(it.rule)) },
 					onToggle = { state ->
 						automations.setEnabled(state.rule, !state.rule.enabled).exceptionOrNull()?.let { notice = it.message }
 					},
@@ -173,7 +185,7 @@ fun AutomationsScreen(repository: ClaraRepository) {
 		}
 		if (pane == AutomationPane.RULES) {
 			SmallFloatingActionButton(
-				onClick = { setEditor(newAutomationEditor()) },
+				onClick = { openEditor(newAutomationEditor()) },
 				containerColor = MaterialTheme.colorScheme.primaryContainer,
 				contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
 				modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).testTag("Add automation"),
@@ -341,6 +353,7 @@ private fun AutomationRuleEditor(
 	state: AutomationEditorState,
 	onChange: (AutomationEditorState) -> Unit,
 	onClose: () -> Unit,
+	onDiscard: () -> Unit,
 	onSave: (AutomationEditorState) -> Unit,
 	onArchive: (AutomationEditorState) -> Unit,
 	notice: String?,
@@ -413,10 +426,13 @@ private fun AutomationRuleEditor(
 				value.toIntOrNull()?.takeIf { it in 1..3_650 }?.let { onChange(state.copy(retentionDays = it)) }
 			}
 			Button(onClick = { onSave(state) }, modifier = Modifier.fillMaxWidth().testTag("Save automation")) { Text("Save rule") }
-			if (state.id != null) {
-				TextButton(onClick = { onArchive(state) }, modifier = Modifier.align(Alignment.End)) {
-					Text(if (state.archived) "Restore rule" else "Archive rule")
+			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+				if (state.id != null) {
+					TextButton(onClick = { onArchive(state) }) {
+						Text(if (state.archived) "Restore rule" else "Archive rule")
+					}
 				}
+				TextButton(onClick = onDiscard) { Text("Discard draft") }
 			}
 			Spacer(Modifier.height(24.dp))
 		}

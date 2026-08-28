@@ -13,6 +13,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import clara.app.system.data.ClaraDataSource
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.QueuedChange
@@ -93,6 +95,28 @@ class AutomationsScreenInstrumentedTest {
 			assertTrue(source.queued.isEmpty())
 			assertTrue(source.drafts.values.single().contains("Morning check"))
 		}
+	}
+
+	@Test
+	fun systemBackAndEditorBackPreserveDraftsUntilExplicitDiscard() {
+		val source = FakeAutomationSource()
+		compose.setContent { ClaraTheme { AutomationsScreen(ClaraRepository(source)) } }
+
+		compose.onNodeWithTag("Add automation").performClick()
+		compose.onNodeWithTag("Automation name").performTextReplacement("Morning check")
+		val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+		device.pressBack() // Android gives the visible IME the first Back event.
+		device.waitForIdle()
+		device.pressBack()
+		compose.onNodeWithTag("Add automation").assertIsDisplayed().performClick()
+		compose.onNodeWithTag("Automation name").assertTextContains("Morning check")
+		compose.onNodeWithContentDescription("Close automation editor").performClick()
+		compose.onNodeWithTag("Add automation").performClick()
+		compose.onNodeWithTag("Automation name").assertTextContains("Morning check")
+		compose.onNodeWithText("Discard draft").performScrollTo().performClick()
+
+		compose.runOnIdle { assertTrue(source.drafts.isEmpty()) }
+		compose.onNodeWithTag("Add automation").assertIsDisplayed()
 	}
 
 	@Test

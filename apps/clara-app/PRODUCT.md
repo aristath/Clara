@@ -75,6 +75,14 @@ Editors and detail views replace the content area, retain an explicit back
 action, keep destructive actions separated, and preserve unsaved input across
 configuration changes and process recreation.
 
+Android Back follows the same hierarchy. If the software keyboard is visible,
+the first Back dismisses it; the next Back closes the current editor before the
+app can leave. Todo, event, and automation editors synchronously retain their
+latest unsaved value when closed through system/predictive Back, an outside tap,
+or the automation toolbar Back action. Discard is a separate, explicitly named
+action; Save, archive, restore, and successful mutation acknowledgement clear
+the corresponding draft only after the durable change has been queued.
+
 ## Complete feature surface
 
 | Surface     | Required native workflows                                                                                                                                                                                         |
