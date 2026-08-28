@@ -1285,6 +1285,38 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun calendarEditorNeverPresentsInputThatCouldNotBeSavedToItsDraft() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source = FakePrimarySource(rows = mapOf("events" to listOf(eventRow(start))))
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.runOnIdle { source.draftSaveSuccess = false }
+		compose.onNode(hasText("Planning") and hasSetTextAction()).performTextReplacement("Lost event edit")
+
+		compose.onNodeWithText("Couldn’t save this event draft locally. Free storage and try again.").assertIsDisplayed()
+		compose.onNode(hasText("Planning") and hasSetTextAction()).assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.drafts.values.none { it.contains("Lost event edit") })
+			source.draftSaveSuccess = true
+		}
+		compose.onNode(hasText("Planning") and hasSetTextAction()).performTextReplacement("Durable event edit")
+		compose.onNode(hasText("Durable event edit") and hasSetTextAction()).assertIsDisplayed()
+		compose.runOnIdle { assertTrue(source.drafts.values.any { it.contains("Durable event edit") }) }
+	}
+
+	@Test
+	fun calendarEditorDoesNotOpenWhenItsActiveMarkerCannotBeSaved() {
+		val source = FakePrimarySource(draftSaveSuccess = false)
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Add event").performClick()
+
+		compose.onAllNodesWithText("New event").assertCountEquals(0)
+		compose.onNodeWithText("Couldn’t open the event editor safely. Free storage and try again.").assertIsDisplayed()
+	}
+
+	@Test
 	fun calendarTodoToggleReportsARejectedLocalWrite() {
 		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
 		val source = FakePrimarySource(rows = mapOf("todos" to listOf(datedTodoRow(start))), enqueueSuccess = false)

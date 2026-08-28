@@ -487,15 +487,30 @@ fun CalendarScreen(
 	val events = occurrenceRows.events
 	val editing = editorTarget.toIntOrNull()?.let { id -> eventItems.firstOrNull { it.id == id } }
 	val creating = editorTarget == NEW_EVENT_TARGET
-	fun openEditor(target: String) {
-		actionError = null
-		editorTarget = target
-		repository.saveDraft(ACTIVE_EVENT_EDITOR_KEY, target)
+	fun persistDraft(key: String, value: String?, message: String): Boolean {
+		val saved = runCatching { repository.saveDraft(key, value) }.isSuccess
+		if (saved) actionError = null else actionError = message
+		return saved
 	}
-	fun closeEditor() {
-		actionError = null
+	fun openEditor(target: String): Boolean {
+		if (!persistDraft(ACTIVE_EVENT_EDITOR_KEY, target, "Couldn’t open the event editor safely. Free storage and try again.")) return false
+		editorTarget = target
+		return true
+	}
+	fun closeEditor(): Boolean {
+		if (!persistDraft(ACTIVE_EVENT_EDITOR_KEY, null, "Couldn’t close the event editor safely. Try again.")) return false
 		editorTarget = ""
-		repository.saveDraft(ACTIVE_EVENT_EDITOR_KEY, null)
+		return true
+	}
+	fun discardEditorDraft(draftKey: String, failureMessage: String): Boolean {
+		val target = editorTarget
+		if (!persistDraft(ACTIVE_EVENT_EDITOR_KEY, null, failureMessage)) return false
+		if (!persistDraft(draftKey, null, failureMessage)) {
+			runCatching { repository.saveDraft(ACTIVE_EVENT_EDITOR_KEY, target) }
+			return false
+		}
+		editorTarget = ""
+		return true
 	}
 	fun openEvent(event: EventRow) {
 		actionError = null
@@ -513,8 +528,7 @@ fun CalendarScreen(
 	}
 	LaunchedEffect(initialEventId, eventItems) {
 		if (!initialTargetHandled && initialEventId != null && eventItems.any { it.id == initialEventId }) {
-			initialTargetHandled = true
-			openEditor(initialEventId.toString())
+			if (openEditor(initialEventId.toString())) initialTargetHandled = true
 		}
 	}
 
@@ -609,23 +623,24 @@ fun CalendarScreen(
 			initial = initial,
 			isNew = creating,
 			isSeries = event?.isSeries == true,
-			onDraft = { repository.saveDraft(draftKey, storedEventDraft(it)) },
+			onDraft = {
+				persistDraft(draftKey, storedEventDraft(it), "Couldn’t save this event draft locally. Free storage and try again.")
+			},
 			operationError = actionError,
 			pickDate = { initialDate, onPicked -> pickDate(context, initialDate, onPicked) },
 			pickTime = { initialTime, onPicked -> pickTime(context, initialTime, onPicked) },
 			onClose = { draft ->
-				repository.saveDraft(draftKey, storedEventDraft(draft))
-				closeEditor()
+				if (persistDraft(draftKey, storedEventDraft(draft), "Couldn’t save this event draft locally. Free storage and try again.")) {
+					closeEditor()
+				}
 			},
 			onDiscard = {
-				repository.saveDraft(draftKey, null)
-				closeEditor()
+				discardEditorDraft(draftKey, "Couldn’t discard this event draft safely. Try again.")
 			},
 			onSave = { draft ->
 				if (repository.mutate(if (event == null) "event.create" else "event.update", draft.payload(event?.id)).isSuccess) {
 					if (draft.reminderMinutesBefore != null) requestReminderAccess(context)
-					repository.saveDraft(draftKey, null)
-					closeEditor()
+					discardEditorDraft(draftKey, "The event was saved, but its editor draft could not be cleared. Try again.")
 				} else actionError = "Couldn’t save the event locally. Try again."
 			},
 			linkStatus = event?.calendarLink?.let { calendarLinkStatus(it, deviceCalendars.calendarName(it.providerCalendarId)) },
@@ -769,10 +784,12 @@ fun CalendarScreen(
 			onDemote = {
 				val queued = repository.mutate("phone.calendar.demote", buildJsonObject { put("link_id", link.id) })
 				if (queued.isSuccess) {
-					repository.saveDraft(eventDraftKey(event.id), null)
-					closeEditor()
-					managingLinkTarget = null
-					linkActionError = null
+					if (discardEditorDraft(eventDraftKey(event.id), "The ownership change was saved, but its event draft could not be cleared.")) {
+						managingLinkTarget = null
+						linkActionError = null
+					} else {
+						linkActionError = actionError
+					}
 				} else {
 					linkActionError = queued.exceptionOrNull()?.message ?: "Could not queue the ownership change"
 				}
@@ -809,10 +826,12 @@ fun CalendarScreen(
 					onClick = {
 						val queued = repository.mutate("phone.calendar.detach", buildJsonObject { put("link_id", link.id) })
 						if (queued.isSuccess) {
-							repository.saveDraft(eventDraftKey(event.id), null)
-							closeEditor()
-							detachingTarget = null
-							linkActionError = null
+							if (discardEditorDraft(eventDraftKey(event.id), "The Android removal was saved, but its event draft could not be cleared.")) {
+								detachingTarget = null
+								linkActionError = null
+							} else {
+								linkActionError = actionError
+							}
 						} else {
 							linkActionError = queued.exceptionOrNull()?.message ?: "Could not queue the Android removal"
 						}
@@ -1283,7 +1302,7 @@ private fun EventEditor(
 	isSeries: Boolean,
 	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
 	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
-	onDraft: (EventDraft) -> Unit,
+	onDraft: (EventDraft) -> Boolean,
 	operationError: String?,
 	onClose: (EventDraft) -> Unit,
 	onDiscard: () -> Unit,
@@ -1299,9 +1318,10 @@ private fun EventEditor(
 	val attendeeLabels = calendarAttendeeLabels(draft.metadata)
 	val organizer = draft.metadata.objectValue("androidCalendar")?.string("organizer")
 	val providerReminders = calendarProviderReminderMinutes(draft.metadata)
-	fun updateDraft(value: EventDraft) {
-		onDraft(value)
+	fun updateDraft(value: EventDraft): Boolean {
+		if (!onDraft(value)) return false
 		draft = value
+		return true
 	}
 	AlertDialog(
 		onDismissRequest = { onClose(draft) },
@@ -1457,7 +1477,7 @@ private fun EventEditor(
 	if (choosingTimeZone) {
 		TimeZonePicker(
 			selected = draft.timeZone,
-			onSelect = { updateDraft(draft.copy(timeZone = it)); choosingTimeZone = false },
+			onSelect = { if (updateDraft(draft.copy(timeZone = it))) choosingTimeZone = false },
 			onDismiss = { choosingTimeZone = false },
 		)
 	}
