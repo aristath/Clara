@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,12 +116,15 @@ internal fun PhoneHealthAccessControl() {
 	var showSettings by remember { mutableStateOf(false) }
 	var working by remember { mutableStateOf(false) }
 	var feedback by remember { mutableStateOf<String?>(null) }
+	var settingsError by rememberSaveable { mutableStateOf<String?>(null) }
 	var pendingPermissionAction by remember { mutableStateOf<PendingHealthPermissionAction?>(null) }
 	var previewReport by remember { mutableStateOf<PhoneHealthPreviewReport?>(null) }
 	var confirmDisable by remember { mutableStateOf(false) }
+	var disableError by rememberSaveable { mutableStateOf<String?>(null) }
 	var chooseDeletion by remember { mutableStateOf(false) }
 	var deletionTypes by remember { mutableStateOf<Set<String>?>(emptySet()) }
 	var confirmDeletion by remember { mutableStateOf(false) }
+	var deletionError by rememberSaveable { mutableStateOf<String?>(null) }
 
 	suspend fun refreshedState(): PhoneHealthAccessState = withContext(Dispatchers.IO) {
 		access.reconcile()
@@ -143,6 +147,13 @@ internal fun PhoneHealthAccessControl() {
 			feedback = "Saved. ${desired - effective} requested permissions remain off in Android."
 		}
 		working = false
+		if (result.isAccepted()) {
+			settingsError = null
+			showSettings = false
+		} else {
+			settingsError = feedback
+			showSettings = true
+		}
 	}
 
 	suspend fun preview(configuration: PhoneHealthConfiguration) {
@@ -233,7 +244,8 @@ internal fun PhoneHealthAccessControl() {
 			PhoneHealthAccessDialog(
 				state = current,
 				working = working,
-				onSave = { configuration -> showSettings = false; runWithPermissions(PendingHealthPermissionAction.Save(configuration)) },
+				actionError = settingsError,
+				onSave = { configuration -> settingsError = null; runWithPermissions(PendingHealthPermissionAction.Save(configuration)) },
 				onPreview = { configuration -> runWithPermissions(PendingHealthPermissionAction.Preview(configuration)) },
 				onRetry = {
 					val count = access.retryFailedChanges()
@@ -241,30 +253,33 @@ internal fun PhoneHealthAccessControl() {
 					refresh()
 				},
 				onOpenAndroid = { context.startActivity(HealthConnectClient.getHealthConnectManageDataIntent(context)) },
-				onDisable = { showSettings = false; confirmDisable = true },
-				onDelete = { showSettings = false; chooseDeletion = true },
+				onDisable = { disableError = null; showSettings = false; confirmDisable = true },
+				onDelete = { deletionError = null; showSettings = false; chooseDeletion = true },
 				onDismiss = { showSettings = false },
 			)
 		}
 	}
 	previewReport?.let { report -> PhoneHealthPreviewDialog(report, onDismiss = { previewReport = null }) }
 	if (confirmDisable) {
-		AlertDialog(
-			onDismissRequest = { confirmDisable = false; showSettings = true },
-			title = { Text("Turn off Health Connect?") },
-			text = { Text("Clara will stop reading and writing every health type. Clara’s retained health copies are removed; records in Health Connect stay untouched.") },
-			confirmButton = {
-				TextButton(onClick = {
-					confirmDisable = false
-					working = true
-					scope.launch {
-						feedback = withContext(Dispatchers.IO) { access.disable() }.healthFeedback("Health access turned off.")
-						state = refreshedState()
-						working = false
+		PhoneHealthDisableConfirmation(
+			working = working,
+			error = disableError,
+			onConfirm = {
+				working = true
+				scope.launch {
+					val result = withContext(Dispatchers.IO) { access.disable() }
+					feedback = result.healthFeedback("Health access turned off.")
+					state = refreshedState()
+					working = false
+					if (result.isAccepted()) {
+						disableError = null
+						confirmDisable = false
+					} else {
+						disableError = feedback
 					}
-				}) { Text("Turn off") }
+				}
 			},
-			dismissButton = { TextButton(onClick = { confirmDisable = false; showSettings = true }) { Text("Keep on") } },
+			onDismiss = { disableError = null; confirmDisable = false; showSettings = true },
 		)
 	}
 	if (chooseDeletion) {
@@ -276,26 +291,77 @@ internal fun PhoneHealthAccessControl() {
 	if (confirmDeletion) {
 		val selected = deletionTypes.orEmpty()
 		val all = deletionTypes == null
-		AlertDialog(
-			onDismissRequest = { confirmDeletion = false; deletionTypes = emptySet(); chooseDeletion = true },
-			title = { Text(if (all) "Delete all Clara health data?" else "Delete selected health data?") },
-			text = { Text("This removes Clara’s retained copies${if (all) "" else " for the selected categories"}. Android permissions and original Health Connect records stay unchanged.") },
-			confirmButton = {
-				TextButton(onClick = {
-					confirmDeletion = false
-					deletionTypes = emptySet()
-					working = true
-					scope.launch {
-						val result = withContext(Dispatchers.IO) { access.deleteRetainedData(if (all) null else selected) }
-						feedback = result.healthFeedback("Health data deletion queued.")
-						state = refreshedState()
-						working = false
+		PhoneHealthDeleteConfirmation(
+			all = all,
+			working = working,
+			error = deletionError,
+			onConfirm = {
+				working = true
+				scope.launch {
+					val result = withContext(Dispatchers.IO) { access.deleteRetainedData(if (all) null else selected) }
+					feedback = result.healthFeedback("Health data deletion queued.")
+					state = refreshedState()
+					working = false
+					if (result.isAccepted()) {
+						deletionError = null
+						confirmDeletion = false
+						deletionTypes = emptySet()
+					} else {
+						deletionError = feedback
 					}
-				}) { Text("Delete") }
+				}
 			},
-			dismissButton = { TextButton(onClick = { confirmDeletion = false; deletionTypes = emptySet(); chooseDeletion = true }) { Text("Cancel") } },
+			onDismiss = {
+				deletionError = null
+				confirmDeletion = false
+				deletionTypes = emptySet()
+				chooseDeletion = true
+			},
 		)
 	}
+}
+
+@Composable
+internal fun PhoneHealthDisableConfirmation(
+	working: Boolean = false,
+	error: String? = null,
+	onConfirm: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = { if (!working) onDismiss() },
+		title = { Text("Turn off Health Connect?") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text("Clara will stop reading and writing every health type. Clara’s retained health copies are removed; records in Health Connect stay untouched.")
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			}
+		},
+		confirmButton = { TextButton(onClick = onConfirm, enabled = !working) { Text(if (working) "Working…" else "Turn off") } },
+		dismissButton = { TextButton(onClick = onDismiss, enabled = !working) { Text("Keep on") } },
+	)
+}
+
+@Composable
+internal fun PhoneHealthDeleteConfirmation(
+	all: Boolean,
+	working: Boolean = false,
+	error: String? = null,
+	onConfirm: () -> Unit,
+	onDismiss: () -> Unit,
+) {
+	AlertDialog(
+		onDismissRequest = { if (!working) onDismiss() },
+		title = { Text(if (all) "Delete all Clara health data?" else "Delete selected health data?") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text("This removes Clara’s retained copies${if (all) "" else " for the selected categories"}. Android permissions and original Health Connect records stay unchanged.")
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			}
+		},
+		confirmButton = { TextButton(onClick = onConfirm, enabled = !working) { Text(if (working) "Working…" else "Delete") } },
+		dismissButton = { TextButton(onClick = onDismiss, enabled = !working) { Text("Cancel") } },
+	)
 }
 
 @Composable
@@ -327,6 +393,7 @@ internal fun PhoneHealthPrimer(
 internal fun PhoneHealthAccessDialog(
 	state: PhoneHealthAccessState,
 	working: Boolean,
+	actionError: String? = null,
 	onSave: (PhoneHealthConfiguration) -> Unit,
 	onPreview: (PhoneHealthConfiguration) -> Unit,
 	onRetry: () -> Unit,
@@ -369,6 +436,7 @@ internal fun PhoneHealthAccessDialog(
 					item {
 						Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
 							Text(phoneHealthStatus(state), style = MaterialTheme.typography.bodyMedium)
+							actionError?.takeUnless { it == state.error }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 							Text("Read lets Clara use a type as context. Write lets Clara propose new records; each write still needs biometric confirmation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 							if (!hasScopes) Text("Select at least one read or write type.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 						}
@@ -685,3 +753,6 @@ private fun PhoneHealthChangeResult.healthFeedback(success: String): String =
 		PhoneHealthChangeResult.INVALID -> "Health access could not be changed."
 		PhoneHealthChangeResult.PLATFORM_UNAVAILABLE -> "Health Connect is unavailable on this device."
 	}
+
+private fun PhoneHealthChangeResult.isAccepted(): Boolean =
+	this == PhoneHealthChangeResult.QUEUED || this == PhoneHealthChangeResult.UNCHANGED
