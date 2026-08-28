@@ -125,6 +125,9 @@ Command+Enter) sends through the same durable queue path as the visible Send
 button. Each accepted text edit is written to the conversation's durable local
 draft before the field displays it; no debounce window can lose the latest
 characters during immediate navigation, activity recreation, or process death.
+Chat renames follow the same rule and reopen after recreation until Save or
+Cancel. Rename, archive, clear, delete, compact, and stop never dismiss their
+state or navigate away when the local durable queue rejects the operation.
 
 ## Complete feature surface
 

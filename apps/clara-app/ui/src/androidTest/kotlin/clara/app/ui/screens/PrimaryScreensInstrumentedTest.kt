@@ -1581,7 +1581,7 @@ internal class FakePrimarySource(
 	private val rows: Map<String, List<JsonObject>> = emptyMap(),
 	private val uploadResult: UploadResult? = null,
 	private val uploadResults: Map<String, UploadResult> = emptyMap(),
-	private val enqueueSuccess: Boolean = true,
+	var enqueueSuccess: Boolean = true,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
