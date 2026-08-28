@@ -87,9 +87,15 @@ async function exercisePrecision(precision) {
 	const result = JSON.parse(command.result_json ?? "{}")
 	if (result.observation_id !== commandId)
 		throw new Error(`The ${precision} result did not reference its observation`)
-	const observation = observationQuery.get(commandId, pubkey)
-	if (!observation || observation.kind !== "location")
-		throw new Error(`The ${precision} location observation is missing`)
+	let observation = null
+	await waitUntil(
+		() => {
+			observation = observationQuery.get(commandId, pubkey) ?? null
+			return observation?.kind === "location"
+		},
+		180_000,
+		`The ${precision} location observation did not reach Core`,
+	)
 	if (observation.sensitivity !== `${precision}_location`) {
 		throw new Error(`The ${precision} observation has sensitivity ${observation.sensitivity}`)
 	}
