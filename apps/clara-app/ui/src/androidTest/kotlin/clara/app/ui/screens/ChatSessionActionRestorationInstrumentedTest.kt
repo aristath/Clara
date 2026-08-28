@@ -183,15 +183,29 @@ class ChatSessionActionRestorationInstrumentedTest {
 						ChatMsg("42", "assistant", "Original answer", 2),
 					),
 				editAndResendSuccess = false,
+				editDraftUpdates = source::replaceDrafts,
 			)
 		val restoration = StateRestorationTester(this)
 		restoration.setContent { ClaraTheme { ChatSurface(repository, controller) } }
 
+		runOnIdle { source.draftSaveSuccess = false }
+		onNodeWithContentDescription("Edit and resend").performClick()
+		onNodeWithText("Couldn’t save this edit draft locally. Free storage and try again.").assertIsDisplayed()
+		onAllNodesWithText("Edit and resend").assertCountEquals(0)
+		runOnIdle { source.draftSaveSuccess = true }
 		onNodeWithContentDescription("Edit and resend").performClick()
 		onNode(hasText("Original question") and hasSetTextAction()).performTextReplacement("Durable edited question")
 		runOnIdle {
 			assertEquals("41", repository.loadDraft(chatEditActiveKey("session-1")))
 			assertEquals("Durable edited question", repository.loadDraft(chatEditDraftKey("session-1", "41")))
+		}
+		runOnIdle { source.draftSaveSuccess = false }
+		onNode(hasText("Durable edited question") and hasSetTextAction()).performTextReplacement("Lost edited question")
+		onNodeWithText("Couldn’t save this edit draft locally. Free storage and try again.").assertIsDisplayed()
+		onNode(hasText("Durable edited question") and hasSetTextAction()).assertExists()
+		runOnIdle {
+			assertEquals("Durable edited question", repository.loadDraft(chatEditDraftKey("session-1", "41")))
+			source.draftSaveSuccess = true
 		}
 		restoration.emulateSaveAndRestore()
 
@@ -207,7 +221,18 @@ class ChatSessionActionRestorationInstrumentedTest {
 		onNodeWithText("Resend").performClick()
 		onNodeWithText("Couldn’t save the edited message locally. Try again.").assertIsDisplayed()
 		onNodeWithText("Edit and resend").assertIsDisplayed()
-		runOnIdle { controller.editAndResendSuccess = true }
+		runOnIdle {
+			controller.editAndResendSuccess = true
+			source.draftSaveSuccess = false
+		}
+		onNodeWithText("Resend").performClick()
+		onNodeWithText("Couldn’t save the edited message locally. Try again.").assertIsDisplayed()
+		runOnIdle {
+			assertEquals("41", repository.loadDraft(chatEditActiveKey("session-1")))
+			assertEquals("Durable edited question", repository.loadDraft(chatEditDraftKey("session-1", "41")))
+			assertEquals(0, controller.editedResent.size)
+			source.draftSaveSuccess = true
+		}
 		onNodeWithText("Resend").performClick()
 
 		runOnIdle {

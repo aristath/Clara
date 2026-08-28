@@ -1093,14 +1093,28 @@ fun ChatSurface(
 						connected = connection.connected,
 						replying = running && message.id == lastUserMessageId,
 						onEdit = {
-							active?.let { sessionId ->
-								repository.saveDraft(chatEditActiveKey(sessionId), message.id)
+							val sessionId = active
+							if (sessionId != null) {
 								val draftKey = chatEditDraftKey(sessionId, message.id)
-								repository.saveDraft(draftKey, repository.loadDraft(draftKey) ?: message.content)
+								val value = repository.loadDraft(draftKey) ?: message.content
+								if (
+									repository.replaceDrafts(
+										mapOf(
+											chatEditActiveKey(sessionId) to message.id,
+											draftKey to value,
+										),
+									).isSuccess
+								) {
+									editingMessage = message
+									editText = value
+									editActionError = null
+									sendFeedback = null
+									sendFailed = false
+								} else {
+									sendFeedback = "Couldn’t save this edit draft locally. Free storage and try again."
+									sendFailed = true
+								}
 							}
-							editingMessage = message
-							editText = active?.let { repository.loadDraft(chatEditDraftKey(it, message.id)) } ?: message.content
-							editActionError = null
 						},
 						onReact = { messageId, type ->
 							val selected = reactions[messageId]
@@ -1668,25 +1682,24 @@ fun ChatSurface(
 		val externalContexts = message.parts.filterIsInstance<ChatPart.ExternalContext>()
 		val sessionId = active
 		val editDraftKey = sessionId?.let { chatEditDraftKey(it, message.id) }
-		fun closeEdit(discard: Boolean) {
-			if (discard) {
-				editDraftKey?.let { repository.saveDraft(it, null) }
-				sessionId?.let { repository.saveDraft(chatEditActiveKey(it), null) }
-			}
+		fun closeEdit() {
 			editActionError = null
 			editingMessage = null
 		}
 		AlertDialog(
-			onDismissRequest = { closeEdit(discard = false) },
+			onDismissRequest = ::closeEdit,
 			title = { Text("Edit and resend") },
 			text = {
 				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 					OutlinedTextField(
 						editText,
 						{ next ->
-							editDraftKey?.let { repository.saveDraft(it, next) }
-							editText = next
-							editActionError = null
+							if (editDraftKey != null && repository.replaceDrafts(mapOf(editDraftKey to next)).isSuccess) {
+								editText = next
+								editActionError = null
+							} else {
+								editActionError = "Couldn’t save this edit draft locally. Free storage and try again."
+							}
 						},
 						label = { Text("Message") },
 						modifier = Modifier.fillMaxWidth(),
@@ -1703,8 +1716,7 @@ fun ChatSurface(
 					onClick = {
 						if (controller.editAndResend(message.id, editText, images, selectedSkillId, externalContexts)) {
 							selectedSkillId = null
-							controller.updateSelectedSkillId(null)
-							closeEdit(discard = true)
+							closeEdit()
 						} else {
 							editActionError = "Couldn’t save the edited message locally. Try again."
 						}
@@ -1716,12 +1728,26 @@ fun ChatSurface(
 				Row {
 					TextButton(onClick = {
 						if (controller.truncateBefore(message.id)) {
-							closeEdit(discard = true)
+							closeEdit()
 						} else {
 							editActionError = "Couldn’t save the history change locally. Try again."
 						}
 					}) { Text("Revert here") }
-					TextButton(onClick = { closeEdit(discard = true) }) { Text("Cancel") }
+					TextButton(onClick = {
+						if (
+							editDraftKey != null &&
+								repository.replaceDrafts(
+									mapOf(
+										editDraftKey to null,
+										chatEditActiveKey(sessionId) to null,
+									),
+								).isSuccess
+						) {
+							closeEdit()
+						} else {
+							editActionError = "Couldn’t discard this edit draft locally. Free storage and try again."
+						}
+					}) { Text("Cancel") }
 				}
 			},
 		)
@@ -1761,9 +1787,10 @@ internal fun meetingTitleDraftKey(recordingId: String): String = "meeting:title-
 
 internal fun chatRenameDraftKey(sessionId: String): String = "chat:rename-draft:$sessionId"
 
-internal fun chatEditActiveKey(sessionId: String): String = "chat:edit-active:$sessionId"
+internal fun chatEditActiveKey(sessionId: String): String = clara.app.system.chat.chatEditActiveDraftKey(sessionId)
 
-internal fun chatEditDraftKey(sessionId: String, messageId: String): String = "chat:edit-draft:$sessionId:$messageId"
+internal fun chatEditDraftKey(sessionId: String, messageId: String): String =
+	clara.app.system.chat.chatEditMessageDraftKey(sessionId, messageId)
 
 internal const val MEETING_CONSENT_TITLE_DRAFT_KEY = "meeting:consent-title-draft"
 

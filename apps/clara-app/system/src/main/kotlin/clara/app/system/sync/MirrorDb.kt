@@ -3563,6 +3563,7 @@ class MirrorDb(
 		replacementPayload: JsonObject,
 		replacementIdemKey: String,
 		removedPendingIdemKeys: Set<String>,
+		draftUpdates: Map<String, String?> = emptyMap(),
 	): Boolean =
 		enqueueChatHistoryTransaction(
 			replacementPayload,
@@ -3570,6 +3571,7 @@ class MirrorDb(
 			removedPendingIdemKeys,
 			null,
 			null,
+			draftUpdates,
 		)
 
 	/** Both writes commit locally together; the resend remains blocked until replacement acknowledgement. */
@@ -3579,6 +3581,7 @@ class MirrorDb(
 		removedPendingIdemKeys: Set<String>,
 		sendPayload: JsonObject,
 		sendIdemKey: String,
+		draftUpdates: Map<String, String?> = emptyMap(),
 	): Boolean {
 		if (sendPayload[LOCAL_OUTBOX_DEPENDENCY]?.jsonPrimitive?.content != replacementIdemKey) return false
 		return enqueueChatHistoryTransaction(
@@ -3587,6 +3590,7 @@ class MirrorDb(
 			removedPendingIdemKeys,
 			sendPayload,
 			sendIdemKey,
+			draftUpdates,
 		)
 	}
 
@@ -3596,28 +3600,33 @@ class MirrorDb(
 		removedPendingIdemKeys: Set<String>,
 		sendPayload: JsonObject?,
 		sendIdemKey: String?,
+		draftUpdates: Map<String, String?>,
 	): Boolean {
 		val projection = sessionHistoryProjectionForMutation("session.replace", replacementPayload) ?: return false
 		if ((sendPayload == null) != (sendIdemKey == null)) return false
-		val database = writableDatabase
-		database.beginTransaction()
-		return try {
-			for (idemKey in removedPendingIdemKeys) {
-				database.delete(
-					"outbox",
-					"idem_key = ? AND op IN ('chat.send', 'chat.steer')",
-					arrayOf(idemKey),
-				)
+		return runCatching {
+			val database = writableDatabase
+			database.beginTransaction()
+			try {
+				for (idemKey in removedPendingIdemKeys) {
+					database.delete(
+						"outbox",
+						"idem_key = ? AND op IN ('chat.send', 'chat.steer')",
+						arrayOf(idemKey),
+					)
+				}
+				val createdAt = System.currentTimeMillis()
+				val committed =
+					insertOutbox(database, "session.replace", replacementPayload, replacementIdemKey, createdAt) &&
+						insertChatHistoryProjection(database, replacementIdemKey, projection, createdAt) &&
+						(sendPayload == null || insertOutbox(database, "chat.send", sendPayload, checkNotNull(sendIdemKey), createdAt)) &&
+						replaceDraftRows(database, draftUpdates)
+				if (committed) database.setTransactionSuccessful()
+				committed
+			} finally {
+				database.endTransaction()
 			}
-			val createdAt = System.currentTimeMillis()
-			if (!insertOutbox(database, "session.replace", replacementPayload, replacementIdemKey, createdAt)) return false
-			if (!insertChatHistoryProjection(database, replacementIdemKey, projection, createdAt)) return false
-			if (sendPayload != null && sendIdemKey != null && !insertOutbox(database, "chat.send", sendPayload, sendIdemKey, createdAt)) return false
-			database.setTransactionSuccessful()
-			true
-		} finally {
-			database.endTransaction()
-		}
+		}.getOrDefault(false)
 	}
 
 	private fun insertChatHistoryProjection(
