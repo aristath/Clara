@@ -3,11 +3,13 @@ package clara.app.system.sync
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import clara.app.system.security.SensitivePayloadCodec
@@ -960,6 +962,29 @@ class MirrorDbInstrumentedTest {
 			assertEquals("legacy-clear", projection.idemKey)
 			assertEquals(setOf("10"), projection.removedIds)
 			assertEquals(null, projection.ackedAt)
+		}
+	}
+
+	@Test
+	fun queuedChatStopProjectsAcrossFailureProcessDeathAndAcknowledgement() {
+		val running = """{"id":"run-a","ref_id":"chat-a","status":"running","updated_at":10}"""
+		MirrorDb(context).use { db ->
+			db.replaceRows("runs", mapOf("runs:run-a" to running))
+			assertTrue(db.enqueueOutbox("chat.stop", buildJsonObject { put("sessionId", "chat-a") }, "stop-chat"))
+			assertEquals("interrupted", db.projectedRows("runs").single()["status"]!!.jsonPrimitive.content)
+		}
+		MirrorDb(context).use { reopened ->
+			assertEquals("interrupted", reopened.projectedRows("runs").single()["status"]!!.jsonPrimitive.content)
+			reopened.outboxError("stop-chat", "offline", retryable = false)
+			assertEquals("interrupted", reopened.projectedRows("runs").single()["status"]!!.jsonPrimitive.content)
+			assertTrue(reopened.discardOutbox("stop-chat"))
+			assertEquals("running", reopened.projectedRows("runs").single()["status"]!!.jsonPrimitive.content)
+
+			assertTrue(reopened.enqueueOutbox("chat.stop", buildJsonObject { put("runId", "run-a") }, "stop-run"))
+			assertTrue(reopened.prepareOutboxAcknowledgement("chat.stop", "stop-run", null, now = 100))
+			reopened.completeOutboxAcknowledgement("chat.stop", "stop-run")
+			assertTrue(reopened.outboxForOperations(setOf("chat.stop")).isEmpty())
+			assertEquals("interrupted", reopened.rows("runs").values.single().let { Json.parseToJsonElement(it).jsonObject }["status"]!!.jsonPrimitive.content)
 		}
 	}
 
