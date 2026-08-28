@@ -103,6 +103,7 @@ class TodoDraftTest {
 				recurrenceInterval = 2,
 				recurrenceCount = 5,
 				archived = true,
+				tagInput = "unfinished tag",
 			)
 
 		assertEquals(draft, parseStoredTodoDraft(storedTodoDraft(draft)))

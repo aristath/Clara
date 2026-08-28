@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -1511,6 +1512,37 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun todoEditorNeverPresentsInputThatCouldNotBeSavedToItsDraft() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Foundation").performClick()
+		compose.runOnIdle { source.draftSaveSuccess = false }
+		compose.onNode(hasText("Foundation") and hasSetTextAction()).performTextReplacement("Lost edit")
+
+		compose.onNodeWithText("Couldn’t save this todo draft locally. Free storage and try again.").assertIsDisplayed()
+		compose.onNode(hasText("Foundation") and hasSetTextAction()).assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.drafts.values.none { it.contains("Lost edit") })
+			source.draftSaveSuccess = true
+		}
+		compose.onNode(hasText("Foundation") and hasSetTextAction()).performTextReplacement("Durable edit")
+		compose.onNode(hasText("Durable edit") and hasSetTextAction()).assertIsDisplayed()
+		compose.runOnIdle { assertTrue(source.drafts.values.any { it.contains("Durable edit") }) }
+	}
+
+	@Test
+	fun todoEditorDoesNotOpenWhenItsActiveMarkerCannotBeSaved() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()), draftSaveSuccess = false)
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Add todo").performClick()
+
+		compose.onAllNodesWithText("New todo").assertCountEquals(0)
+		compose.onNodeWithText("Couldn’t open the todo editor safely. Free storage and try again.").assertIsDisplayed()
+	}
+
+	@Test
 	fun rejectedAccessibleTodoMoveKeepsTheVisibleOrder() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()), enqueueSuccess = false)
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
@@ -1558,11 +1590,13 @@ class PrimaryScreensInstrumentedTest {
 
 		compose.onNodeWithContentDescription("Edit Foundation").performClick()
 		compose.onNode(hasText("Foundation") and hasSetTextAction()).performTextReplacement("Foundation on phone")
+		compose.onNodeWithTag("Todo tag input").performScrollTo().performTextInput("unfinished tag")
 		compose.runOnIdle { assertTrue(source.drafts.values.any { it.contains("Foundation on phone") }) }
 		UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
 		compose.onNodeWithText("Foundation").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Edit Foundation").performClick()
-		compose.onNode(hasText("Foundation on phone") and hasSetTextAction()).assertIsDisplayed()
+		compose.onNode(hasText("Foundation on phone") and hasSetTextAction()).assertTextContains("Foundation on phone")
+		compose.onNodeWithTag("Todo tag input").performScrollTo().assertTextContains("unfinished tag")
 		compose.onNodeWithText("Discard").performClick()
 
 		compose.runOnIdle { assertTrue(source.drafts.isEmpty()) }
@@ -1823,6 +1857,7 @@ internal class FakePrimarySource(
 	private val uploadResult: UploadResult? = null,
 	private val uploadResults: Map<String, UploadResult> = emptyMap(),
 	var enqueueSuccess: Boolean = true,
+	var draftSaveSuccess: Boolean = true,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
@@ -1833,6 +1868,7 @@ internal class FakePrimarySource(
 	override fun rows(entity: String): List<JsonObject> = rows[entity].orEmpty()
 	override fun loadDraft(key: String): String? = drafts[key]
 	override fun saveDraft(key: String, value: String?) {
+		check(draftSaveSuccess) { "draft storage unavailable" }
 		if (value == null) drafts.remove(key) else drafts[key] = value
 	}
 	override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts[key]

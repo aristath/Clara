@@ -132,6 +132,7 @@ data class TodoDraft(
 	val originalRecurrence: JsonObject? = null,
 	val archived: Boolean = false,
 	val dueTimeZone: String? = null,
+	val tagInput: String = "",
 ) {
 	fun validationError(): String? =
 		when {
@@ -385,29 +386,42 @@ fun TodosScreen(
 		}
 	val editing = editorTarget.toIntOrNull()?.let { id -> all.firstOrNull { it.id == id } }
 	val creating = editorTarget == NEW_TODO_TARGET || editorTarget.startsWith("$NEW_TODO_TARGET:")
-	fun openEditor(target: String) {
-		actionError = null
-		editorTarget = target
-		repository.saveDraft(ACTIVE_TODO_EDITOR_KEY, target)
+	fun persistDraft(key: String, value: String?, message: String): Boolean {
+		val saved = runCatching { repository.saveDraft(key, value) }.isSuccess
+		if (saved) actionError = null else actionError = message
+		return saved
 	}
-	fun closeEditor() {
-		actionError = null
+	fun openEditor(target: String): Boolean {
+		if (!persistDraft(ACTIVE_TODO_EDITOR_KEY, target, "Couldn’t open the todo editor safely. Free storage and try again.")) return false
+		editorTarget = target
+		return true
+	}
+	fun closeEditor(): Boolean {
+		if (!persistDraft(ACTIVE_TODO_EDITOR_KEY, null, "Couldn’t close the todo editor safely. Try again.")) return false
 		editorTarget = ""
-		repository.saveDraft(ACTIVE_TODO_EDITOR_KEY, null)
+		return true
+	}
+	fun discardEditorDraft(draftKey: String, failureMessage: String): Boolean {
+		val target = editorTarget
+		if (!persistDraft(ACTIVE_TODO_EDITOR_KEY, null, failureMessage)) return false
+		if (!persistDraft(draftKey, null, failureMessage)) {
+			runCatching { repository.saveDraft(ACTIVE_TODO_EDITOR_KEY, target) }
+			return false
+		}
+		editorTarget = ""
+		return true
 	}
 	LaunchedEffect(initialTodoId, all) {
 		if (initialTargetHandled) return@LaunchedEffect
 		all.firstOrNull { it.id == initialTodoId }?.let {
-			initialTargetHandled = true
 			section = if (it.archived) TodoSection.ARCHIVED else if (it.done) TodoSection.COMPLETED else TodoSection.OPEN
-			openEditor(it.id.toString())
+			if (openEditor(it.id.toString())) initialTargetHandled = true
 		}
 	}
 	LaunchedEffect(initialCreateRequest) {
 		if (!initialCreateHandled && initialCreateRequest != null) {
-			initialCreateHandled = true
 			section = TodoSection.OPEN
-			openEditor("$NEW_TODO_TARGET:$initialCreateRequest")
+			if (openEditor("$NEW_TODO_TARGET:$initialCreateRequest")) initialCreateHandled = true
 		}
 	}
 
@@ -582,21 +596,22 @@ fun TodosScreen(
 				},
 			pickDate = { initialDate, onPicked -> pickDate(context, initialDate, onPicked) },
 			pickTime = { initialTime, onPicked -> pickTime(context, initialTime, onPicked) },
-			onDraft = { repository.saveDraft(draftKey, storedTodoDraft(it)) },
+			onDraft = {
+				persistDraft(draftKey, storedTodoDraft(it), "Couldn’t save this todo draft locally. Free storage and try again.")
+			},
 			operationError = actionError,
 			onClose = { draft ->
-				repository.saveDraft(draftKey, storedTodoDraft(draft))
-				closeEditor()
+				if (persistDraft(draftKey, storedTodoDraft(draft), "Couldn’t save this todo draft locally. Free storage and try again.")) {
+					closeEditor()
+				}
 			},
 			onDiscard = {
-				repository.saveDraft(draftKey, null)
-				closeEditor()
+				discardEditorDraft(draftKey, "Couldn’t discard this todo draft safely. Try again.")
 			},
 			onSave = { draft ->
 				if (repository.mutate(if (todo == null) "todo.create" else "todo.update", draft.payload(todo?.id)).isSuccess) {
 					if (draft.reminderMinutesBefore != null) requestReminderAccess(context)
-					repository.saveDraft(draftKey, null)
-					closeEditor()
+					discardEditorDraft(draftKey, "The todo was saved, but its editor draft could not be cleared. Try again.")
 				} else actionError = "Couldn’t save the todo locally. Try again."
 			},
 			onArchive =
@@ -605,8 +620,7 @@ fun TodosScreen(
 				} else {
 					{ archived ->
 						if (repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("archived", archived) }).isSuccess) {
-							repository.saveDraft(draftKey, null)
-							closeEditor()
+							discardEditorDraft(draftKey, "The archive change was saved, but its editor draft could not be cleared. Try again.")
 						} else actionError = "Couldn’t save the archive change locally. Try again."
 					}
 				},
@@ -741,7 +755,7 @@ private fun TodoEditor(
 	availableDependencies: List<TodoRow>,
 	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
 	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
-	onDraft: (TodoDraft) -> Unit,
+	onDraft: (TodoDraft) -> Boolean,
 	operationError: String?,
 	onClose: (TodoDraft) -> Unit,
 	onDiscard: () -> Unit,
@@ -753,8 +767,7 @@ private fun TodoEditor(
 	val error = draft.validationError()
 	val due = parseTodoDue(draft.due)
 	fun updateDraft(value: TodoDraft) {
-		onDraft(value)
-		draft = value
+		if (onDraft(value)) draft = value
 	}
 	AlertDialog(
 		onDismissRequest = { onClose(draft) },
@@ -846,8 +859,9 @@ private fun TodoEditor(
 				Text("Organization", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 				TodoTagEditor(
 					tags = draft.tags,
+					query = draft.tagInput,
 					existingTags = existingTags,
-					onTagsChanged = { updateDraft(draft.copy(tags = it)) },
+					onStateChanged = { tags, query -> updateDraft(draft.copy(tags = tags, tagInput = query)) },
 				)
 				if (availableDependencies.isNotEmpty()) {
 					TodoDisclosureRow(
@@ -894,10 +908,10 @@ private fun TodoEditor(
 @Composable
 private fun TodoTagEditor(
 	tags: List<String>,
+	query: String,
 	existingTags: List<String>,
-	onTagsChanged: (List<String>) -> Unit,
+	onStateChanged: (List<String>, String) -> Unit,
 ) {
-	var query by rememberSaveable { mutableStateOf("") }
 	var menuDismissed by rememberSaveable { mutableStateOf(false) }
 	val suggestions = remember(existingTags, tags, query) { todoTagSuggestions(existingTags, tags, query) }
 	val trimmedQuery = query.trim()
@@ -906,8 +920,7 @@ private fun TodoTagEditor(
 	val canCreate = trimmedQuery.isNotEmpty() && !queryAlreadySelected && !queryMatchesExisting
 
 	fun commit(value: String) {
-		onTagsChanged(addTodoTag(tags, value, existingTags))
-		query = ""
+		onStateChanged(addTodoTag(tags, value, existingTags), "")
 		menuDismissed = false
 	}
 
@@ -919,7 +932,7 @@ private fun TodoTagEditor(
 			tags.forEachIndexed { index, tag ->
 				InputChip(
 					selected = index == 0,
-					onClick = { onTagsChanged(promoteTodoTag(tags, tag)) },
+					onClick = { onStateChanged(promoteTodoTag(tags, tag), query) },
 					label = { Text(if (index == 0) "$tag · main" else tag) },
 					trailingIcon = {
 						Icon(
@@ -928,7 +941,7 @@ private fun TodoTagEditor(
 							modifier =
 								Modifier
 									.size(18.dp)
-									.clickable { onTagsChanged(tags.filterIndexed { candidateIndex, _ -> candidateIndex != index }) },
+									.clickable { onStateChanged(tags.filterIndexed { candidateIndex, _ -> candidateIndex != index }, query) },
 						)
 					},
 					modifier = Modifier.semantics {
@@ -951,12 +964,11 @@ private fun TodoTagEditor(
 				menuDismissed = false
 				val comma = value.lastIndexOf(',')
 				if (comma < 0) {
-					query = value
+					onStateChanged(tags, value)
 				} else {
 					var updated = tags
 					value.substring(0, comma).split(',').forEach { updated = addTodoTag(updated, it, existingTags) }
-					onTagsChanged(updated)
-					query = value.substring(comma + 1).trimStart()
+					onStateChanged(updated, value.substring(comma + 1).trimStart())
 				}
 			},
 			label = { Text("Add tag") },
@@ -1072,6 +1084,7 @@ internal fun storedTodoDraft(draft: TodoDraft): String =
 		put("description", draft.description)
 		put("priority", draft.priority)
 		put("tags", buildJsonArray { draft.tags.forEach { add(JsonPrimitive(it)) } })
+		put("tagInput", draft.tagInput)
 		put("due", draft.due)
 		put("dependencyIds", buildJsonArray { draft.dependencyIds.sorted().forEach { add(JsonPrimitive(it)) } })
 		if (draft.reminderMinutesBefore != null) put("reminderMinutesBefore", draft.reminderMinutesBefore)
@@ -1097,6 +1110,7 @@ internal fun parseStoredTodoDraft(value: String?): TodoDraft? =
 					row.arrayValue("tags")?.mapNotNull { (it as? JsonPrimitive)?.content }
 						?: row.string("tags")?.split(',').orEmpty(),
 				),
+			tagInput = row.string("tagInput").orEmpty(),
 			due = row.string("due").orEmpty(),
 			dependencyIds = row.arrayValue("dependencyIds")?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }?.toSet().orEmpty(),
 			reminderMinutesBefore = row.int("reminderMinutesBefore"),
