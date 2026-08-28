@@ -676,6 +676,34 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun chatSettingsRejectTemperatureThatLocalStorageDidNotAccept() {
+		val source =
+			FakePrimarySource(
+				rpc =
+					mapOf(
+						"agents.list" to buildJsonArray {},
+						"settings.get" to Json.parseToJsonElement("""{"device":{},"userPreferences":{}}"""),
+						"health.get" to Json.parseToJsonElement("""{}"""),
+					),
+			)
+		val controller = FakeChatController(temperatureSaveSuccess = false)
+		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
+
+		compose.onNodeWithContentDescription("Chat actions").performClick()
+		compose.onNodeWithText("Chat settings").performClick()
+		compose.onNodeWithContentDescription("Temperature").performSemanticsAction(SemanticsActions.SetProgress) { set -> set(1.2f) }
+		compose.onNodeWithText("Couldn’t save chat temperature locally. Free storage and try again.").assertIsDisplayed()
+		compose.onNodeWithText("0.70").assertIsDisplayed()
+		compose.runOnIdle {
+			assertEquals(0.7, controller.selectedTemperature, 0.001)
+			controller.temperatureSaveSuccess = true
+		}
+		compose.onNodeWithContentDescription("Temperature").performSemanticsAction(SemanticsActions.SetProgress) { set -> set(1.2f) }
+		compose.onNodeWithText("1.20").assertIsDisplayed()
+		compose.onAllNodesWithText("Couldn’t save chat temperature locally. Free storage and try again.").assertCountEquals(0)
+	}
+
+	@Test
 	fun chatCanForceAnEnabledSkillOnTheNextMessage() {
 		val source =
 			FakePrimarySource(
@@ -2056,6 +2084,7 @@ internal class FakeChatController(
 	initialExternalContexts: List<ChatPart.ExternalContext> = emptyList(),
 	var editAndResendSuccess: Boolean = true,
 	var composerDraftSaveSuccess: Boolean = true,
+	var temperatureSaveSuccess: Boolean = true,
 	var sendSuccess: Boolean = true,
 	var steerSuccess: Boolean = true,
 	var editDraftUpdates: ((Map<String, String?>) -> Boolean)? = null,
@@ -2111,7 +2140,11 @@ internal class FakeChatController(
 			clearComposerDraft(includeSkill = false)
 		}
 	override fun temperature(): Double = selectedTemperature
-	override fun updateTemperature(value: Double) { selectedTemperature = value }
+	override fun updateTemperature(value: Double): Boolean {
+		if (!temperatureSaveSuccess) return false
+		selectedTemperature = value
+		return true
+	}
 	override fun contextUsageTokens(): Long? = contextUsage
 	override fun clearContextUsage() { contextUsage = null }
 	override fun selectedSkillId(): String? = selectedSkill
