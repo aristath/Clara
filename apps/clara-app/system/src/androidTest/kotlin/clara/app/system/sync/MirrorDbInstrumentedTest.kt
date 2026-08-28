@@ -59,6 +59,37 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun chatComposerMutationQueuesAndClearsItsDraftInOneTransaction() {
+		val keys = setOf("chat:session", "chat-images:session", "chat-contexts:session", "chat-skill:session")
+		MirrorDb(context).use { db ->
+			keys.forEach { db.saveDraft(it, "retained") }
+			assertTrue(
+				db.enqueueChatComposerMutation(
+					"chat.send",
+					buildJsonObject { put("content", "durable message") },
+					"chat-atomic-success",
+					keys,
+				),
+			)
+			assertTrue(keys.all { db.loadDraft(it) == null })
+			assertEquals("durable message", db.outboxItem("chat-atomic-success")?.payloadObject()?.get("content")?.jsonPrimitive?.content)
+
+			keys.forEach { db.saveDraft(it, "must survive") }
+			assertTrue(db.enqueueOutbox("chat.send", buildJsonObject { put("content", "existing") }, "chat-duplicate"))
+			assertFalse(
+				db.enqueueChatComposerMutation(
+					"chat.send",
+					buildJsonObject { put("content", "must not replace") },
+					"chat-duplicate",
+					keys,
+				),
+			)
+			assertTrue(keys.all { db.loadDraft(it) == "must survive" })
+			assertEquals("existing", db.outboxItem("chat-duplicate")?.payloadObject()?.get("content")?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
 	fun messageUpdateCursorSurvivesReopen() {
 		MirrorDb(context).use { db ->
 			db.setSyncState("messages", "log", cursorId = 42, cursorDel = 3, version = null, cursorUpd = 9)

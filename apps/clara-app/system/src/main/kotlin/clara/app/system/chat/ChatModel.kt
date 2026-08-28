@@ -119,6 +119,12 @@ interface ChatController {
 		externalContexts: List<ChatPart.ExternalContext> = emptyList(),
 	): Boolean
 
+	fun steer(
+		text: String,
+		images: List<ChatPart.Image> = emptyList(),
+		externalContexts: List<ChatPart.ExternalContext> = emptyList(),
+	): Boolean
+
 	fun temperature(): Double
 
 	fun updateTemperature(value: Double)
@@ -129,7 +135,7 @@ interface ChatController {
 
 	fun selectedSkillId(): String?
 
-	fun updateSelectedSkillId(value: String?)
+	fun updateSelectedSkillId(value: String?): Boolean
 
 	fun truncateBefore(messageId: String): Boolean
 
@@ -145,15 +151,22 @@ interface ChatController {
 
 	fun draft(): String
 
-	fun updateDraft(value: String)
+	fun updateDraft(value: String): Boolean
 
 	fun draftImages(): List<ChatPart.Image>
 
-	fun updateDraftImages(images: List<ChatPart.Image>)
+	fun updateDraftImages(images: List<ChatPart.Image>): Boolean
 
 	fun draftExternalContexts(): List<ChatPart.ExternalContext> = emptyList()
 
-	fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>) = Unit
+	fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>): Boolean
+
+	fun updateComposerDraft(
+		text: String,
+		images: List<ChatPart.Image>,
+		skillId: String?,
+		externalContexts: List<ChatPart.ExternalContext>,
+	): Boolean
 
 	fun attach(): () -> Unit
 }
@@ -374,7 +387,6 @@ class ChatModel(
 		val trimmed = text.trim()
 		if (trimmed.isEmpty() && images.isEmpty() && externalContexts.isEmpty()) return false
 		val content = encodedChatContent(trimmed, images, externalContexts)
-		val service = DataSyncService.INSTANCE
 		val idemKey = "chat-${UUID.randomUUID()}"
 		val orderAfterId = messages().mapNotNull(ChatMsg::orderId).maxOrNull()
 		val optimistic =
@@ -392,25 +404,67 @@ class ChatModel(
 			)
 		val queued =
 			stagePendingChatMessage(pending, optimistic) {
-				queueChatMessage(
-					content = content,
-					sessionId = activeSessionId,
-					temperature = temperature(),
-					skillId = skillId,
-					idemKey = idemKey,
-					sendLive =
-						service?.let { live ->
-							{ body, session, temperature, skill, key ->
-								live.sendChat(body, session, temperature, skill, key, optimistic.createdAt, orderAfterId)
-							}
-						},
-					enqueueOffline = { payload, key -> db.enqueueOutbox("chat.send", payload, key) },
-					wake = { DataSyncService.start(appContext) },
-					localCreatedAt = optimistic.createdAt,
-					localOrderAfterId = orderAfterId,
+				db.enqueueChatComposerMutation(
+					"chat.send",
+					buildJsonObject {
+						put("content", content)
+						activeSessionId?.let { put("sessionId", it) }
+						put("temperature", temperature())
+						skillId?.takeIf(String::isNotBlank)?.let { put("skillId", it) }
+						put(CHAT_LOCAL_CREATED_AT, optimistic.createdAt)
+						orderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
+					},
+					idemKey,
+					composerDraftKeys(includeSkill = true),
 				)
 			}
 		if (!queued) return false
+		runCatching { DataSyncService.INSTANCE?.nudgeWrites() ?: DataSyncService.start(appContext) }
+		notifyChanged()
+		return true
+	}
+
+	override fun steer(
+		text: String,
+		images: List<ChatPart.Image>,
+		externalContexts: List<ChatPart.ExternalContext>,
+	): Boolean {
+		val sessionId = activeSessionId ?: return false
+		val trimmed = text.trim()
+		if (trimmed.isEmpty() && images.isEmpty() && externalContexts.isEmpty()) return false
+		val content = encodedChatContent(trimmed, images, externalContexts)
+		val idemKey = "steer-${UUID.randomUUID()}"
+		val orderAfterId = messages().mapNotNull(ChatMsg::orderId).maxOrNull()
+		val createdAt = System.currentTimeMillis()
+		val optimistic =
+			ChatMsg(
+				id = "p-$idemKey",
+				role = "user",
+				content = trimmed,
+				createdAt = createdAt,
+				pending = true,
+				parts = listOfNotNull(trimmed.takeIf(String::isNotEmpty)?.let(ChatPart::Text)) + images + externalContexts,
+				delivery = ChatDelivery.SENDING,
+				idemKey = idemKey,
+				orderAfterId = orderAfterId,
+				orderAnchorKnown = true,
+			)
+		val queued =
+			stagePendingChatMessage(pending, optimistic) {
+				db.enqueueChatComposerMutation(
+					"chat.steer",
+					buildJsonObject {
+						put("sessionId", sessionId)
+						put("content", content)
+						put(CHAT_LOCAL_CREATED_AT, createdAt)
+						orderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
+					},
+					idemKey,
+					composerDraftKeys(includeSkill = false),
+				)
+			}
+		if (!queued) return false
+		runCatching { DataSyncService.INSTANCE?.nudgeWrites() ?: DataSyncService.start(appContext) }
 		notifyChanged()
 		return true
 	}
@@ -498,10 +552,10 @@ class ChatModel(
 
 	override fun selectedSkillId(): String? = db.loadDraft(skillDraftKey())?.takeIf(String::isNotBlank)
 
-	override fun updateSelectedSkillId(value: String?) {
-		val key = skillDraftKey()
-		if (value.isNullOrBlank()) db.deleteDraft(key) else db.saveDraft(key, value)
-		notifyChanged()
+	override fun updateSelectedSkillId(value: String?): Boolean {
+		val saved = updateComposerDraft(draft(), draftImages(), value, draftExternalContexts())
+		if (saved) notifyChanged()
+		return saved
 	}
 
 	override fun truncateBefore(messageId: String): Boolean {
@@ -588,26 +642,34 @@ class ChatModel(
 
 	override fun draft(): String = db.loadDraft(draftKey()).orEmpty()
 
-	override fun updateDraft(value: String) {
-		if (value.isEmpty()) db.deleteDraft(draftKey()) else db.saveDraft(draftKey(), value)
-	}
+	override fun updateDraft(value: String): Boolean =
+		updateComposerDraft(value, draftImages(), selectedSkillId(), draftExternalContexts())
 
 	override fun draftImages(): List<ChatPart.Image> = decodeImageDraft(db.loadDraft(imageDraftKey()))
 
-	override fun updateDraftImages(images: List<ChatPart.Image>) {
-		if (images.isEmpty()) db.deleteDraft(imageDraftKey()) else db.saveDraft(imageDraftKey(), encodeImageDraft(images))
-	}
+	override fun updateDraftImages(images: List<ChatPart.Image>): Boolean =
+		updateComposerDraft(draft(), images, selectedSkillId(), draftExternalContexts())
 
 	override fun draftExternalContexts(): List<ChatPart.ExternalContext> =
 		decodeExternalContextDraft(db.loadDraft(externalContextDraftKey()))
 
-	override fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>) {
-		if (contexts.isEmpty()) {
-			db.deleteDraft(externalContextDraftKey())
-		} else {
-			db.saveDraft(externalContextDraftKey(), encodeExternalContextDraft(contexts))
-		}
-	}
+	override fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>): Boolean =
+		updateComposerDraft(draft(), draftImages(), selectedSkillId(), contexts)
+
+	override fun updateComposerDraft(
+		text: String,
+		images: List<ChatPart.Image>,
+		skillId: String?,
+		externalContexts: List<ChatPart.ExternalContext>,
+	): Boolean =
+		db.replaceDrafts(
+			mapOf(
+				draftKey() to text.takeIf(String::isNotEmpty),
+				imageDraftKey() to images.takeIf { it.isNotEmpty() }?.let(::encodeImageDraft),
+				externalContextDraftKey() to externalContexts.takeIf { it.isNotEmpty() }?.let(::encodeExternalContextDraft),
+				skillDraftKey() to skillId?.takeIf(String::isNotBlank),
+			),
+		)
 
 	private fun draftKey(): String = "chat:${activeSessionId ?: "new"}"
 
@@ -616,6 +678,14 @@ class ChatModel(
 	private fun externalContextDraftKey(): String = "chat-contexts:${activeSessionId ?: "new"}"
 
 	private fun skillDraftKey(): String = "chat-skill:${activeSessionId ?: "new"}"
+
+	private fun composerDraftKeys(includeSkill: Boolean): Set<String> =
+		buildSet {
+			add(draftKey())
+			add(imageDraftKey())
+			add(externalContextDraftKey())
+			if (includeSkill) add(skillDraftKey())
+		}
 
 	/** Wire-up to process-wide service events; returns a removal handle. */
 	override fun attach(): () -> Unit {

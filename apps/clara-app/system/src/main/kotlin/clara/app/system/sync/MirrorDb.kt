@@ -3516,6 +3516,33 @@ class MirrorDb(
 		}
 	}
 
+	/**
+	 * Commit a chat send/steer and remove the exact composer draft that produced
+	 * it in one SQLite transaction. A queued message must never coexist with a
+	 * stale restart-restored copy of its composer fields.
+	 */
+	fun enqueueChatComposerMutation(
+		op: String,
+		payload: JsonObject,
+		idemKey: String,
+		draftKeysToClear: Set<String>,
+	): Boolean {
+		require(op == "chat.send" || op == "chat.steer")
+		return runCatching {
+			val database = writableDatabase
+			database.beginTransaction()
+			try {
+				val committed =
+					insertOutbox(database, op, payload, idemKey, System.currentTimeMillis()) &&
+						replaceDraftRows(database, draftKeysToClear.associateWith { null })
+				if (committed) database.setTransactionSuccessful()
+				committed
+			} finally {
+				database.endTransaction()
+			}
+		}.getOrDefault(false)
+	}
+
 	/** Atomically replace chat history and optionally queue its causally dependent edited resend. */
 	fun enqueueChatHistoryReplacement(
 		replacementPayload: JsonObject,
@@ -4219,6 +4246,43 @@ class MirrorDb(
 
 	fun deleteDraft(key: String) {
 		writableDatabase.delete("drafts", "key = ?", arrayOf(key))
+	}
+
+	/** Replace a related set of draft fields atomically. */
+	fun replaceDrafts(updates: Map<String, String?>): Boolean {
+		if (updates.isEmpty()) return true
+		return runCatching {
+			val database = writableDatabase
+			database.beginTransaction()
+			try {
+				val replaced = replaceDraftRows(database, updates)
+				if (replaced) database.setTransactionSuccessful()
+				replaced
+			} finally {
+				database.endTransaction()
+			}
+		}.getOrDefault(false)
+	}
+
+	private fun replaceDraftRows(
+		database: SQLiteDatabase,
+		updates: Map<String, String?>,
+	): Boolean {
+		val now = System.currentTimeMillis()
+		for ((key, payload) in updates) {
+			if (payload == null) {
+				database.delete("drafts", "key = ?", arrayOf(key))
+				continue
+			}
+			val values =
+				ContentValues().apply {
+					put("key", key)
+					put("payload", payload)
+					put("updated_at", now)
+				}
+			if (database.insertWithOnConflict("drafts", null, values, SQLiteDatabase.CONFLICT_REPLACE) == -1L) return false
+		}
+		return true
 	}
 
 	fun cacheRpc(

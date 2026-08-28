@@ -103,7 +103,6 @@ import clara.app.system.chat.ChatDelivery
 import clara.app.system.chat.ChatMsg
 import clara.app.system.chat.ChatPart
 import clara.app.system.chat.ChatSession
-import clara.app.system.chat.encodedChatContent
 import clara.app.system.chat.imageFromUpload
 import clara.app.system.data.ClaraRepository
 import clara.app.system.files.DownloadedFile
@@ -111,8 +110,6 @@ import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.sync.LOCAL_REACTION_SESSION_ID
-import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
-import clara.app.system.sync.CHAT_LOCAL_ORDER_AFTER_ID
 import clara.app.ui.components.QuietCard
 import clara.app.ui.components.ChatMarkdown
 import clara.app.ui.components.ChatHeaderAction
@@ -251,6 +248,7 @@ fun ChatSurface(
 	var editActionError by remember { mutableStateOf<String?>(null) }
 	var agentDialog by remember { mutableStateOf(false) }
 	var skillDialog by remember { mutableStateOf(false) }
+	var skillDraftError by remember { mutableStateOf<String?>(null) }
 	var chatSettingsDialog by remember { mutableStateOf(false) }
 	var agents by remember { mutableStateOf<List<AgentChoice>>(emptyList()) }
 	var skills by remember { mutableStateOf<List<SkillRecord>>(emptyList()) }
@@ -301,14 +299,34 @@ fun ChatSurface(
 		}
 	}
 
-	fun setImages(images: List<ChatPart.Image>) {
-		draftImages = images
-		controller.updateDraftImages(images)
+	fun saveComposerDraft(
+		text: String,
+		images: List<ChatPart.Image>,
+		skillId: String?,
+		externalContexts: List<ChatPart.ExternalContext>,
+	): Boolean = controller.updateComposerDraft(text, images, skillId, externalContexts)
+
+	fun reportComposerDraftFailure() {
+		sendFeedback = "Couldn’t save this chat draft locally. Free storage and try again."
+		sendFailed = true
 	}
 
-	fun setExternalContexts(contexts: List<ChatPart.ExternalContext>) {
+	fun setImages(images: List<ChatPart.Image>): Boolean {
+		if (!saveComposerDraft(draft, images, selectedSkillId, draftExternalContexts)) {
+			reportComposerDraftFailure()
+			return false
+		}
+		draftImages = images
+		return true
+	}
+
+	fun setExternalContexts(contexts: List<ChatPart.ExternalContext>): Boolean {
+		if (!saveComposerDraft(draft, draftImages, selectedSkillId, contexts)) {
+			reportComposerDraftFailure()
+			return false
+		}
 		draftExternalContexts = contexts
-		controller.updateDraftExternalContexts(contexts)
+		return true
 	}
 
 	fun startUpload(pending: PendingUpload) {
@@ -336,15 +354,20 @@ fun ChatSurface(
 					val image = uploaded?.let(::imageFromUpload)
 					val externalContext = uploaded?.let { externalContextFromUpload(pending, it) }
 					if (image != null || externalContext != null) {
-						if (image != null) setImages((draftImages + image).distinctBy { it.assetId })
-						if (externalContext != null) {
-							setExternalContexts(
-								(draftExternalContexts + externalContext).distinctBy { context -> context.source to context.uri },
-							)
+						val nextImages = image?.let { (draftImages + it).distinctBy(ChatPart.Image::assetId) } ?: draftImages
+						val nextContexts =
+							externalContext?.let {
+								(draftExternalContexts + it).distinctBy { context -> context.source to context.uri }
+							} ?: draftExternalContexts
+						if (saveComposerDraft(draft, nextImages, selectedSkillId, nextContexts)) {
+							draftImages = nextImages
+							draftExternalContexts = nextContexts
+							runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(pending.uploadId) } }
+							pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
+							completed = true
+						} else {
+							uploadError = "Attachment uploaded, but couldn’t be saved in the local chat draft. Retry when storage is available."
 						}
-						runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(pending.uploadId) } }
-						pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
-						completed = true
 					} else {
 						uploadError = "Clara returned invalid attachment metadata"
 					}
@@ -1021,33 +1044,19 @@ fun ChatSurface(
 		}
 		if (!hasComposerContent || pendingUploads.isNotEmpty()) return
 		val text = draft.trim()
-		val content = encodedChatContent(text, draftImages, draftExternalContexts)
 		val queued =
 			if (running && active != null) {
-				val createdAt = System.currentTimeMillis()
-				val orderAfterId = messages.mapNotNull(ChatMsg::orderId).maxOrNull()
-				repository
-					.mutate(
-						"chat.steer",
-						buildJsonObject {
-							put("sessionId", active)
-							put("content", content)
-							put(CHAT_LOCAL_CREATED_AT, createdAt)
-							orderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
-						},
-					).isSuccess
+				controller.steer(text, draftImages, draftExternalContexts)
 			} else {
 				controller.send(text, draftImages, selectedSkillId, draftExternalContexts)
 			}
 		if (queued) {
 			sendFeedback = if (running) "Direction queued" else null
 			draft = ""
-			setImages(emptyList())
-			setExternalContexts(emptyList())
-			controller.updateDraft("")
+			draftImages = emptyList()
+			draftExternalContexts = emptyList()
 			if (!running) {
 				selectedSkillId = null
-				controller.updateSelectedSkillId(null)
 			}
 		} else {
 			sendFeedback = "Couldn’t queue message. Try again."
@@ -1128,7 +1137,13 @@ fun ChatSurface(
 			) {
 				Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
 					Text("Next message uses ${selectedSkill.name}", modifier = Modifier.weight(1f))
-					IconButton(onClick = { selectedSkillId = null; controller.updateSelectedSkillId(null) }) {
+					IconButton(onClick = {
+						if (saveComposerDraft(draft, draftImages, null, draftExternalContexts)) {
+							selectedSkillId = null
+						} else {
+							reportComposerDraftFailure()
+						}
+					}) {
 						Icon(Icons.Outlined.Close, contentDescription = "Remove selected skill")
 					}
 				}
@@ -1281,10 +1296,13 @@ fun ChatSurface(
 			OutlinedTextField(
 				value = draft,
 				onValueChange = {
-					draft = it
-					controller.updateDraft(it)
-					sendFeedback = null
-					sendFailed = false
+					if (saveComposerDraft(it, draftImages, selectedSkillId, draftExternalContexts)) {
+						draft = it
+						sendFeedback = null
+						sendFailed = false
+					} else {
+						reportComposerDraftFailure()
+					}
 				},
 				modifier =
 					Modifier
@@ -1388,8 +1406,14 @@ fun ChatSurface(
 			review = review,
 			text = reviewText,
 			onTextChanged = {
-				textReviewId?.let { id -> repository.saveDraft(textReviewDraftKey(id), it) }
-				reviewText = it
+				val saved = textReviewId?.let { id -> runCatching { repository.saveDraft(textReviewDraftKey(id), it) }.isSuccess } ?: false
+				if (saved) {
+					reviewText = it
+					captureError = null
+				} else {
+					captureError = "Couldn’t save the reviewed text locally. Free storage and try again."
+					captureErrorOffersSettings = false
+				}
 			},
 			onAdd = {
 				val completedReviewId = textReviewId
@@ -1401,12 +1425,13 @@ fun ChatSurface(
 						text = reviewText.trim(),
 						capturedAt = review.capturedAt,
 					)
-				setExternalContexts(draftExternalContexts + contextPart)
-				textReviewId = null
-				textReview = null
-				reviewText = ""
-				completedReviewId?.let { repository.saveDraft(textReviewDraftKey(it), null) }
-				scope.launch { textReviewStore.discard(completedReviewId) }
+				if (setExternalContexts(draftExternalContexts + contextPart)) {
+					textReviewId = null
+					textReview = null
+					reviewText = ""
+					completedReviewId?.let { repository.saveDraft(textReviewDraftKey(it), null) }
+					scope.launch { textReviewStore.discard(completedReviewId) }
+				}
 			},
 			onDismiss = {
 				val dismissedReviewId = textReviewId
@@ -1435,27 +1460,36 @@ fun ChatSurface(
 			onDismissRequest = { skillDialog = false },
 			title = { Text("Skill for the next message") },
 			text = {
-				if (skills.isEmpty()) {
-					Text("No enabled skills are available.")
-				} else {
-					LazyColumn {
-						items(skills, key = { it.id }) { skill ->
-							Row(
-								Modifier.fillMaxWidth().clickable {
-									selectedSkillId = skill.id
-									controller.updateSelectedSkillId(skill.id)
-									skillDialog = false
-								}.padding(vertical = 8.dp),
-								verticalAlignment = Alignment.CenterVertically,
-							) {
-								RadioButton(selected = skill.id == selectedSkillId, onClick = null)
-								Column(Modifier.weight(1f)) {
-									Text(skill.name)
-									if (skill.description.isNotBlank()) Text(skill.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					if (skills.isEmpty()) {
+						Text("No enabled skills are available.")
+					} else {
+						LazyColumn {
+							items(skills, key = { it.id }) { skill ->
+								Row(
+									Modifier.fillMaxWidth().clickable {
+										if (saveComposerDraft(draft, draftImages, skill.id, draftExternalContexts)) {
+											selectedSkillId = skill.id
+											skillDraftError = null
+											skillDialog = false
+										} else {
+											skillDraftError = "Couldn’t save this skill selection locally. Free storage and try again."
+										}
+									}.padding(vertical = 8.dp),
+									verticalAlignment = Alignment.CenterVertically,
+								) {
+									RadioButton(selected = skill.id == selectedSkillId, onClick = null)
+									Column(Modifier.weight(1f)) {
+										Text(skill.name)
+										if (skill.description.isNotBlank()) {
+											Text(skill.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+										}
+									}
 								}
 							}
 						}
 					}
+					skillDraftError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 				}
 			},
 			confirmButton = {},
