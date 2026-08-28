@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.provider.Settings
-import androidx.core.content.edit
 
 data class AccessibilityAppPolicy(
 	val packageName: String,
@@ -42,26 +41,25 @@ class AccessibilityPolicyStore(
 			allowedPackages = preferences.getStringSet(KEY_ALLOWED_PACKAGES, emptySet()).orEmpty().toSet() - appContext.packageName,
 		)
 
-	fun acceptPrimer() = update { putBoolean(KEY_CONSENTED, true) }
+	fun acceptPrimer(): Boolean = update { putBoolean(KEY_CONSENTED, true) }
 
 	fun setPackageAllowed(
 		packageName: String,
 		allowed: Boolean,
-	) {
+	): Boolean {
 		require(validAndroidPackage(packageName) && packageName != appContext.packageName)
 		val packages = state().allowedPackages.toMutableSet()
 		if (allowed) packages += packageName else packages -= packageName
-		update { putStringSet(KEY_ALLOWED_PACKAGES, packages) }
+		return update { putStringSet(KEY_ALLOWED_PACKAGES, packages) }
 	}
 
-	fun disable() {
+	fun disable(): Boolean =
 		update {
 			putBoolean(KEY_CONSENTED, false)
 			remove(KEY_ALLOWED_PACKAGES)
 		}
-	}
 
-	fun clear() = preferences.edit(commit = true) { clear() }
+	fun clear(): Boolean = preferences.edit().clear().commit()
 
 	fun decision(workflow: AccessibilityWorkflow): AccessibilityAuthorityDecision {
 		val state = state()
@@ -115,12 +113,12 @@ class AccessibilityPolicyStore(
 		if (retained != state().allowedPackages) update { putStringSet(KEY_ALLOWED_PACKAGES, retained) }
 	}
 
-	private fun update(block: android.content.SharedPreferences.Editor.() -> Unit) {
-		preferences.edit(commit = true) {
-			block()
-			putLong(KEY_REVISION, preferences.getLong(KEY_REVISION, 0) + 1)
+	private fun update(block: android.content.SharedPreferences.Editor.() -> Unit): Boolean =
+		preferences.edit().let { editor ->
+			block(editor)
+			editor.putLong(KEY_REVISION, preferences.getLong(KEY_REVISION, 0) + 1)
+			editor.commit()
 		}
-	}
 
 	companion object {
 		const val SERVICE_CLASS = "clara.app.system.accessibility.ClaraAccessibilityService"

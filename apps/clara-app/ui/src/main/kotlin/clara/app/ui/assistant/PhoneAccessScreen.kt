@@ -264,9 +264,10 @@ internal class AndroidAssistantAccess(
 		allowed: Boolean,
 	) = deviceControl.setPackageAllowed(packageName, allowed)
 
-	fun disableDeviceControl() {
+	fun disableDeviceControl(): Boolean {
+		if (!deviceControl.disable()) return false
 		ClaraAccessibilityService.stop()
-		deviceControl.disable()
+		return true
 	}
 
 	fun deleteDeviceControlHistory(): Boolean {
@@ -326,8 +327,12 @@ fun PhoneAccessPanel(
 	var contactWorking by remember { mutableStateOf(false) }
 	var showDeviceControlPrimer by remember { mutableStateOf(false) }
 	var showDeviceControlSettings by remember { mutableStateOf(false) }
+	var deviceControlPrimerError by rememberSaveable { mutableStateOf<String?>(null) }
+	var deviceControlSettingsError by rememberSaveable { mutableStateOf<String?>(null) }
 	var protectedDeviceControlApp by remember { mutableStateOf<AccessibilityAppPolicy?>(null) }
+	var protectedDeviceControlError by rememberSaveable { mutableStateOf<String?>(null) }
 	var confirmDeviceControlDisable by remember { mutableStateOf(false) }
+	var deviceControlDisableError by rememberSaveable { mutableStateOf<String?>(null) }
 	var confirmDeviceControlDelete by remember { mutableStateOf(false) }
 	var deviceControlDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
 	var deviceControlFeedback by remember { mutableStateOf<String?>(null) }
@@ -439,14 +444,19 @@ fun PhoneAccessPanel(
 	}
 	if (showDeviceControlPrimer) {
 		DeviceControlPrimer(
+			error = deviceControlPrimerError,
 			onContinue = {
-				access.acceptDeviceControlPrimer()
-				state = access.state()
-				showDeviceControlPrimer = false
-				showDeviceControlSettings = true
-				context.startActivity(access.deviceControlSettingsIntent())
+				if (access.acceptDeviceControlPrimer()) {
+					deviceControlPrimerError = null
+					state = access.state()
+					showDeviceControlPrimer = false
+					showDeviceControlSettings = true
+					context.startActivity(access.deviceControlSettingsIntent())
+				} else {
+					deviceControlPrimerError = "Device-control consent could not be saved locally. Try again."
+				}
 			},
-			onDismiss = { showDeviceControlPrimer = false },
+			onDismiss = { deviceControlPrimerError = null; showDeviceControlPrimer = false },
 		)
 	}
 	if (showDeviceControlSettings) {
@@ -454,17 +464,23 @@ fun PhoneAccessPanel(
 			state = state.accessibilityAccess,
 			apps = state.accessibilityApps,
 			auditEvents = state.accessibilityAuditEvents,
+			actionError = deviceControlSettingsError,
 			onSetAllowed = { app, allowed ->
 				if (allowed && app.protectedReason != null) {
+					protectedDeviceControlError = null
 					protectedDeviceControlApp = app
 				} else {
-					access.setDeviceControlPackage(app.packageName, allowed)
-					state = access.state()
+					if (access.setDeviceControlPackage(app.packageName, allowed)) {
+						deviceControlSettingsError = null
+						state = access.state()
+					} else {
+						deviceControlSettingsError = "The app allowlist could not be saved locally. Try again."
+					}
 				}
 			},
 			onOpenAndroidSettings = { context.startActivity(access.deviceControlSettingsIntent()) },
 			onOpenAppSettings = { context.startActivity(access.applicationSettingsIntent()) },
-			onDisable = { showDeviceControlSettings = false; confirmDeviceControlDisable = true },
+			onDisable = { deviceControlDisableError = null; showDeviceControlSettings = false; confirmDeviceControlDisable = true },
 			onDelete = {
 				deviceControlDeleteError = null
 				showDeviceControlSettings = false
@@ -476,23 +492,34 @@ fun PhoneAccessPanel(
 	protectedDeviceControlApp?.let { app ->
 		ProtectedDeviceControlConfirmation(
 			app = app,
+			error = protectedDeviceControlError,
 			onConfirm = {
-				access.setDeviceControlPackage(app.packageName, true)
-				state = access.state()
-				protectedDeviceControlApp = null
+				if (access.setDeviceControlPackage(app.packageName, true)) {
+					protectedDeviceControlError = null
+					deviceControlSettingsError = null
+					state = access.state()
+					protectedDeviceControlApp = null
+				} else {
+					protectedDeviceControlError = "The app allowlist could not be saved locally. Try again."
+				}
 			},
-			onDismiss = { protectedDeviceControlApp = null },
+			onDismiss = { protectedDeviceControlError = null; protectedDeviceControlApp = null },
 		)
 	}
 	if (confirmDeviceControlDisable) {
 		DeviceControlDisableConfirmation(
+			error = deviceControlDisableError,
 			onConfirm = {
-				access.disableDeviceControl()
-				state = access.state()
-				deviceControlFeedback = "Clara device control is off. Android may still show the service as enabled until you turn it off there."
-				confirmDeviceControlDisable = false
+				if (access.disableDeviceControl()) {
+					deviceControlDisableError = null
+					state = access.state()
+					deviceControlFeedback = "Clara device control is off. Android may still show the service as enabled until you turn it off there."
+					confirmDeviceControlDisable = false
+				} else {
+					deviceControlDisableError = "Device-control authority could not be saved locally. Try again."
+				}
 			},
-			onDismiss = { confirmDeviceControlDisable = false; showDeviceControlSettings = true },
+			onDismiss = { deviceControlDisableError = null; confirmDeviceControlDisable = false; showDeviceControlSettings = true },
 		)
 	}
 	if (confirmDeviceControlDelete) {
@@ -1050,6 +1077,7 @@ internal fun calendarAccessStatus(state: PhoneCalendarAccessState): String {
 
 @Composable
 internal fun DeviceControlPrimer(
+	error: String? = null,
 	onContinue: () -> Unit,
 	onDismiss: () -> Unit,
 ) {
@@ -1069,6 +1097,7 @@ internal fun DeviceControlPrimer(
 					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 				)
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 			}
 		},
 		confirmButton = { TextButton(onClick = onContinue) { Text("Continue to Android") } },
@@ -1081,6 +1110,7 @@ internal fun DeviceControlDialog(
 	state: AccessibilityPolicyState,
 	apps: List<AccessibilityAppPolicy>,
 	auditEvents: Int,
+	actionError: String? = null,
 	onSetAllowed: (AccessibilityAppPolicy, Boolean) -> Unit,
 	onOpenAndroidSettings: () -> Unit,
 	onOpenAppSettings: () -> Unit,
@@ -1100,6 +1130,7 @@ internal fun DeviceControlDialog(
 			LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
 				item {
 					Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+						actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 						Text(deviceControlStatus(state), style = MaterialTheme.typography.bodyMedium)
 						Text(
 							"$auditEvents audit event${if (auditEvents == 1) "" else "s"} retained · ${state.allowedPackages.size} app${if (state.allowedPackages.size == 1) "" else "s"} allowed",
@@ -1157,6 +1188,7 @@ internal fun DeviceControlDialog(
 @Composable
 internal fun ProtectedDeviceControlConfirmation(
 	app: AccessibilityAppPolicy,
+	error: String? = null,
 	onConfirm: () -> Unit,
 	onDismiss: () -> Unit,
 ) {
@@ -1164,7 +1196,10 @@ internal fun ProtectedDeviceControlConfirmation(
 		onDismissRequest = onDismiss,
 		title = { Text("Allow ${app.label}?") },
 		text = {
-			Text("${app.protectedReason ?: "Sensitive app"}. Clara will still require review for every workflow and biometric confirmation for sensitive actions. Android permissions and app authentication remain unchanged.")
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text("${app.protectedReason ?: "Sensitive app"}. Clara will still require review for every workflow and biometric confirmation for sensitive actions. Android permissions and app authentication remain unchanged.")
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			}
 		},
 		confirmButton = { TextButton(onClick = onConfirm) { Text("Allow deliberately") } },
 		dismissButton = { TextButton(onClick = onDismiss) { Text("Keep excluded") } },
@@ -1173,13 +1208,19 @@ internal fun ProtectedDeviceControlConfirmation(
 
 @Composable
 internal fun DeviceControlDisableConfirmation(
+	error: String? = null,
 	onConfirm: () -> Unit,
 	onDismiss: () -> Unit,
 ) {
 	AlertDialog(
 		onDismissRequest = onDismiss,
 		title = { Text("Turn off Clara device control?") },
-		text = { Text("Clara will stop operating apps and forget the app allowlist. Existing audit history remains until you delete it. Android may keep the accessibility service enabled until you turn it off in Android settings.") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text("Clara will stop operating apps and forget the app allowlist. Existing audit history remains until you delete it. Android may keep the accessibility service enabled until you turn it off in Android settings.")
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			}
+		},
 		confirmButton = { TextButton(onClick = onConfirm) { Text("Turn off") } },
 		dismissButton = { TextButton(onClick = onDismiss) { Text("Keep on") } },
 	)
