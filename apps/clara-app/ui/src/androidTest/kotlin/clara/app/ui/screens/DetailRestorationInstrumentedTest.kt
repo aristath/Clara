@@ -71,4 +71,33 @@ class DetailRestorationInstrumentedTest {
 		onNodeWithText("800 × 600 px").assertExists()
 		onNodeWithContentDescription("Back to artifacts").assertExists()
 	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun artifactDetailRejectsUnpersistedOpenAndClose() = runComposeUiTest {
+		val artifact = buildJsonObject {
+			put("id", "asset-1"); put("filename", "garden.png"); put("mimeType", "image/png"); put("sizeBytes", 1200)
+			put("width", 800); put("height", 600); put("source", "chat"); put("createdAt", 1)
+		}
+		val source =
+			FakeSystemSource(
+				mapOf("assets.list" to buildJsonArray { add(artifact) }, "assets.get" to artifact),
+				draftSaveSuccess = false,
+			)
+		setContent { ClaraTheme { ArtifactsScreen(ClaraRepository(source)) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("garden.png").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("garden.png").performClick()
+		onNodeWithText("Couldn’t open this artifact", substring = true).assertExists()
+		onNodeWithContentDescription("Back to artifacts").assertDoesNotExist()
+
+		runOnIdle { source.draftSaveSuccess = true }
+		onNodeWithText("garden.png").performClick()
+		onNodeWithContentDescription("Back to artifacts").assertExists()
+		runOnIdle { source.draftSaveSuccess = false }
+		onNodeWithContentDescription("Back to artifacts").performClick()
+		onNodeWithText("Couldn’t close this artifact", substring = true).assertExists()
+		onNodeWithContentDescription("Back to artifacts").assertExists()
+		runOnIdle { assertEquals("asset-1", source.loadDraft("artifact:active-detail")) }
+	}
 }

@@ -107,9 +107,21 @@ fun ArtifactsScreen(
 	val selected = artifacts.firstOrNull { it.id == selectedId } ?: selectedDetail?.takeIf { it.id == selectedId }
 
 	fun selectArtifact(id: String?) {
-		selectedId = id.orEmpty()
-		if (id == null) selectedDetail = null
-		repository.saveDraft(ACTIVE_ARTIFACT_DETAIL_KEY, id)
+		repository.replaceDrafts(mapOf(ACTIVE_ARTIFACT_DETAIL_KEY to id)).fold(
+			onSuccess = {
+				selectedId = id.orEmpty()
+				if (id == null) selectedDetail = null
+				error = null
+			},
+			onFailure = {
+				error =
+					if (id == null) {
+						"Couldn’t close this artifact because its recovery state could not be saved locally."
+					} else {
+						"Couldn’t open this artifact because its recovery state could not be saved locally."
+					}
+			},
+		)
 	}
 
 	fun loadArtifact(artifact: ArtifactItem, explicit: Boolean = false) {
