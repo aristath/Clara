@@ -75,11 +75,14 @@ import clara.app.system.files.RemoteFileSource
 import clara.app.ui.components.QuietCard
 import clara.app.ui.files.AndroidWorkspaceFileUiActions
 import clara.app.ui.files.PhoneFolderUiActions
+import clara.app.ui.files.UPLOAD_DISCARD_FAILURE
+import clara.app.ui.files.UploadDiscardPendingException
 import clara.app.ui.files.UploadQueueCard
 import clara.app.ui.files.WorkspaceFileUiActions
 import clara.app.ui.model.string
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -198,6 +201,10 @@ private fun WorkspaceFilesPane(
 	}
 
 	fun startUpload(pending: PendingUpload) {
+		if (pending.discardPending) {
+			error = UPLOAD_DISCARD_FAILURE
+			return
+		}
 		uploadJob?.cancel()
 		activeUpload = pending
 		uploadSent = 0
@@ -217,13 +224,17 @@ private fun WorkspaceFilesPane(
 						}
 					}
 				if (result.isSuccess) {
-					runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
-					pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
+					val cleanup = runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
+					pendingUploads =
+						if (cleanup.isSuccess) pendingUploads.filterNot { it.uploadId == pending.uploadId }
+						else pendingUploads.map { if (it.uploadId == pending.uploadId) it.copy(discardPending = cleanup.exceptionOrNull() is UploadDiscardPendingException) else it }
 					parseWorkspaceEntry(result.getOrNull()?.result)?.let { entry ->
 						listing = listing?.apply(WorkspaceMutation.Create(entry))
 					}
-					notice = "${pending.filename} uploaded to Clara"
-					error = null
+					notice =
+						if (cleanup.isSuccess) "${pending.filename} uploaded to Clara"
+						else "${pending.filename} uploaded; its private staged copy still needs deletion"
+					error = cleanup.exceptionOrNull()?.message
 					refresh += 1
 				} else {
 					error = result.exceptionOrNull()?.message ?: "Upload failed"
@@ -231,18 +242,50 @@ private fun WorkspaceFilesPane(
 				}
 				activeUpload = null
 				uploadJob = null
-				if (result.isSuccess) pendingUploads.firstOrNull { it.completedResult != null }?.let(::startUpload)
+				if (result.isSuccess) pendingUploads.firstOrNull { it.completedResult != null && !it.discardPending }?.let(::startUpload)
 			}
 	}
 
 	fun discardUpload(pending: PendingUpload) {
-		if (activeUpload?.uploadId == pending.uploadId) uploadJob?.cancel()
 		scope.launch {
-			if (repository.connection.value.connected) withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
-			runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
-			pendingUploads = pendingUploads.filterNot { it.uploadId == pending.uploadId }
-			if (activeUpload?.uploadId == pending.uploadId) activeUpload = null
-			notice = "Upload discarded"
+			val wasActive = activeUpload?.uploadId == pending.uploadId
+			if (wasActive) uploadJob?.cancelAndJoin()
+			if (pendingUploads.none { it.uploadId == pending.uploadId } && activeUpload?.uploadId != pending.uploadId) return@launch
+			activeUpload = null
+			uploadJob = null
+			val cancellation =
+				if (wasActive && !pending.discardPending) {
+					if (!repository.connection.value.connected) {
+						error = "Upload stopped locally, but cancellation could not be confirmed while Clara is offline. Retry Discard when connected."
+						return@launch
+					}
+					withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
+				} else {
+					null
+				}
+			if (cancellation?.isFailure == true) {
+				error = "Upload stopped locally, but Clara did not confirm cancellation. Retry Discard."
+				return@launch
+			}
+			val completed = cancellation?.getOrNull()
+			if (completed != null) {
+				notice = "Upload finished before cancellation; applying Clara's acknowledged result"
+				startUpload(pending)
+				return@launch
+			}
+			val deletion = runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
+			pendingUploads =
+				if (deletion.isSuccess) pendingUploads.filterNot { it.uploadId == pending.uploadId }
+				else pendingUploads.map {
+					if (it.uploadId == pending.uploadId && deletion.exceptionOrNull() is UploadDiscardPendingException) it.copy(discardPending = true) else it
+				}
+			if (deletion.isSuccess) {
+				notice = "Upload discarded"
+				error = null
+			} else {
+				notice = null
+				error = deletion.exceptionOrNull()?.message ?: UPLOAD_DISCARD_FAILURE
+			}
 		}
 	}
 
@@ -301,7 +344,7 @@ private fun WorkspaceFilesPane(
 
 	LaunchedEffect(actions) {
 		pendingUploads = runCatching { actions.pendingUploads() }.getOrDefault(emptyList())
-		pendingUploads.firstOrNull { it.completedResult != null }?.let(::startUpload)
+		pendingUploads.firstOrNull { it.completedResult != null && !it.discardPending }?.let(::startUpload)
 	}
 
 	BackHandler(enabled = openedPath.isNotEmpty() || currentPath.isNotEmpty()) {

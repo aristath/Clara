@@ -34,8 +34,10 @@ import clara.app.system.service.DataSyncService
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.files.WorkspaceFileUiActions
 import clara.app.ui.files.ArtifactUiActions
+import clara.app.ui.files.UploadDiscardPendingException
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonElement
@@ -480,6 +482,64 @@ class SystemScreensInstrumentedTest {
 	}
 
 	@Test
+	fun uploadedPrivateCopyRemainsVisibleUntilFailedDeletionIsRetried() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		val local = File(context.cacheDir, "test-upload-cleanup.bin").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+		val pending = PendingUpload(file = local, source = clara.app.system.files.RemoteFileSource.WORKSPACE, path = "test-upload-cleanup.bin")
+		val actions = FakeWorkspaceActions(listOf(pending), discardFailure = UploadDiscardPendingException())
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"files.list" to buildJsonObject { put("path", ""); put("parentPath", kotlinx.serialization.json.JsonNull); put("entries", buildJsonArray {}) },
+				),
+			)
+		compose.setContent { ClaraTheme { FilesScreen(ClaraRepository(source), actions) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Retry").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Retry deletion").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Deletion could not finish", substring = true).assertIsDisplayed()
+
+		compose.runOnIdle { actions.discardFailure = null }
+		compose.onNodeWithText("Retry deletion").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Retry deletion").fetchSemanticsNodes().isEmpty() }
+		compose.onNodeWithText("Upload discarded").assertIsDisplayed()
+	}
+
+	@Test
+	fun cancellationThatLosesToFinalPublicationAppliesTheServerReceipt() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		val local = File(context.cacheDir, "test-upload-cancel-race.bin").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+		val pending = PendingUpload(file = local, source = clara.app.system.files.RemoteFileSource.WORKSPACE, path = "test-upload-cancel-race.bin")
+		val actions = FakeWorkspaceActions(listOf(pending))
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"files.list" to buildJsonObject { put("path", ""); put("parentPath", kotlinx.serialization.json.JsonNull); put("entries", buildJsonArray {}) },
+				),
+				uploadBlock = CompletableDeferred(),
+				cancelUploadValue =
+					UploadResult(
+						pending.uploadId,
+						buildJsonObject {
+							put("name", pending.filename); put("path", pending.path!!); put("type", "file"); put("sizeBytes", 3)
+							put("extension", ".bin"); put("textLike", false); put("image", false)
+						},
+					),
+			)
+		compose.setContent { ClaraTheme { FilesScreen(ClaraRepository(source), actions) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Retry").performClick()
+		compose.waitUntil(5_000) { source.uploadCalls == 1 && compose.onAllNodesWithText("Cancel").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Cancel").performClick()
+
+		compose.waitUntil(5_000) { source.uploadCalls == 2 && actions.discarded.contains(pending.uploadId) }
+		compose.onNodeWithText("test-upload-cancel-race.bin uploaded to Clara").assertIsDisplayed()
+		compose.runOnIdle { assertEquals(listOf(pending.uploadId), source.cancelledUploads) }
+	}
+
+	@Test
 	fun artifactsBrowsePreviewAndRetryRetainedImageUpload() {
 		val context = ApplicationProvider.getApplicationContext<Context>()
 		val verified = File(context.cacheDir, "clara-downloads/test/garden.png").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2)) }
@@ -745,6 +805,8 @@ internal class FakeSystemSource(
 	var enqueueSuccess: Boolean = true,
 	var draftSaveSuccess: Boolean = true,
 	var sensitiveDraftSaveSuccess: Boolean = true,
+	var uploadBlock: CompletableDeferred<Unit>? = null,
+	var cancelUploadValue: UploadResult? = null,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = connected, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
@@ -756,6 +818,8 @@ internal class FakeSystemSource(
 	private val sensitiveDrafts = mutableMapOf<String, String>()
 	var lastDownload: RemoteFile? = null
 	var lastUpload: PendingUpload? = null
+	var uploadCalls: Int = 0
+	val cancelledUploads = mutableListOf<String>()
 
 	override fun rows(entity: String): List<JsonObject> = emptyList()
 	override fun loadDraft(key: String): String? = drafts[key]
@@ -833,6 +897,10 @@ internal class FakeSystemSource(
 	}
 	override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult {
 		lastUpload = pending
+		uploadCalls += 1
+		val block = uploadBlock
+		uploadBlock = null
+		block?.await()
 		onProgress(pending.file.length(), pending.file.length())
 		return UploadResult(
 			pending.uploadId,
@@ -849,7 +917,10 @@ internal class FakeSystemSource(
 			},
 		)
 	}
-	override suspend fun cancelUpload(uploadId: String) = Unit
+	override suspend fun cancelUpload(uploadId: String): UploadResult? {
+		cancelledUploads += uploadId
+		return cancelUploadValue
+	}
 
 	override fun close() = Unit
 }
@@ -899,12 +970,16 @@ private fun diagnosticsValues(): Map<String, JsonElement> =
 
 private class FakeWorkspaceActions(
 	private val pending: List<PendingUpload> = emptyList(),
+	var discardFailure: Throwable? = null,
 ) : WorkspaceFileUiActions {
 	val discarded = mutableListOf<String>()
 
 	override suspend fun stageUpload(uri: Uri, directory: String, overwrite: Boolean): PendingUpload = error("unused")
 	override suspend fun pendingUploads(): List<PendingUpload> = pending
-	override suspend fun discardUpload(uploadId: String) { discarded += uploadId }
+	override suspend fun discardUpload(uploadId: String) {
+		discarded += uploadId
+		discardFailure?.let { throw it }
+	}
 	override fun open(download: DownloadedFile) = Unit
 	override fun share(download: DownloadedFile) = Unit
 	override suspend fun export(download: DownloadedFile, destination: Uri) = Unit

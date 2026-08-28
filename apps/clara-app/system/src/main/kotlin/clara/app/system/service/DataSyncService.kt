@@ -734,12 +734,13 @@ class DataSyncService : Service() {
 	}
 
 	/** Discard a resumable upload from Core after a deliberate user cancellation. */
-	suspend fun cancelUpload(uploadId: String) {
-		performPipeIo {
-			val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
-			PipeFileUpload(conn).cancel(uploadId)
+	suspend fun cancelUpload(uploadId: String): UploadResult? =
+		DurableUploadQueue.cancel(uploadStore, uploadId) {
+			performPipeIo {
+				val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+				PipeFileUpload(conn).cancel(uploadId)
+			}
 		}
-	}
 
 	fun mirrorRows(entity: String): List<JsonObject> =
 		db.projectedRows(entity)

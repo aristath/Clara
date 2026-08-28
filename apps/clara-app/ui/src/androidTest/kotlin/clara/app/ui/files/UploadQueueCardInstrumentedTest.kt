@@ -60,6 +60,28 @@ class UploadQueueCardInstrumentedTest {
 		compose.onNodeWithText("4 KB of 4 KB").assertIsDisplayed()
 	}
 
+	@Test
+	fun committedDeletionFailureIsExplainedAndCannotBeRetriedAsAnUpload() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				UploadQueueCard(
+					pending = voiceNote().copy(discardPending = true),
+					active = false,
+					sent = 0,
+					total = 4_096,
+					onRetry = { actions += "upload" },
+					onDiscard = { actions += "delete" },
+				)
+			}
+		}
+
+		compose.onNodeWithText("Deletion could not finish", substring = true).assertIsDisplayed()
+		compose.onAllNodesWithText("Retry").assertCountEquals(0)
+		compose.onNodeWithText("Retry deletion").performClick()
+		compose.runOnIdle { assertEquals(listOf("delete"), actions) }
+	}
+
 	private fun voiceNote() =
 		PendingUpload(
 			file = File("voice.m4a"),

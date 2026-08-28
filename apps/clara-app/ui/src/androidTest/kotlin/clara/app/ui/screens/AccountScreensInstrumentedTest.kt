@@ -163,7 +163,7 @@ private class FakeAccountSource(
 
 	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile = error("unused")
 	override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult = error("unused")
-	override suspend fun cancelUpload(uploadId: String) = Unit
+	override suspend fun cancelUpload(uploadId: String): UploadResult? = null
 
 	override fun close() = Unit
 }

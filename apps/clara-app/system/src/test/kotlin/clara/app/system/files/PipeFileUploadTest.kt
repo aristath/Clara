@@ -18,6 +18,7 @@ import java.util.Base64
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PipeFileUploadTest {
@@ -107,7 +108,7 @@ class PipeFileUploadTest {
 					seen += frame.type()
 					ack(frame, 0, cancelled = true)
 				}
-			upload.cancel("11111111-2222-4333-8444-555555555555")
+			assertNull(upload.cancel("11111111-2222-4333-8444-555555555555"))
 			assertEquals(listOf("file.put.cancel"), seen)
 
 			val oversized = temporary.resolve("huge.png").toFile()
@@ -118,6 +119,17 @@ class PipeFileUploadTest {
 				}
 			assertEquals("file_too_large", error.reason)
 			assertEquals(listOf("file.put.cancel"), seen)
+		}
+
+	@Test
+	fun `cancel returns the authenticated result when final publication already won`() =
+		runTest {
+			val result = buildJsonObject { put("path", "documents/already-finished.txt") }
+			val upload = PipeFileUpload { frame -> ack(frame, 42, complete = true, result = result) }
+
+			val completed = upload.cancel("11111111-2222-4333-8444-555555555555")
+
+			assertEquals(result, completed?.result)
 		}
 
 	@Test
@@ -211,13 +223,14 @@ class PipeFileUploadTest {
 		nextOffset: Long,
 		complete: Boolean = false,
 		cancelled: Boolean = false,
+		result: JsonObject = buildJsonObject { put("ok", true) },
 	) = buildJsonObject {
 		put("t", "file.put.ack")
 		put("uploadId", request.string("uploadId")!!)
 		put("nextOffset", nextOffset)
 		if (complete) {
 			put("complete", true)
-			put("result", buildJsonObject { put("ok", true) })
+			put("result", result)
 		}
 		if (cancelled) put("cancelled", true)
 	}

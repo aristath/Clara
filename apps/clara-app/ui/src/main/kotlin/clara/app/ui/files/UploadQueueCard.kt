@@ -53,7 +53,13 @@ fun UploadQueueCard(
 					)
 				}
 			}
-			if (active) {
+			if (pending.discardPending) {
+				Text(
+					"Deletion could not finish. This private file is blocked from upload; retry deletion after freeing storage.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.error,
+				)
+			} else if (active) {
 				if (transcribing) {
 					LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 					Text("Transcribing on Clara…", style = MaterialTheme.typography.bodySmall)
@@ -64,8 +70,10 @@ fun UploadQueueCard(
 				}
 			}
 			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				if (!active) Button(onClick = onRetry) { Text("Retry") }
-				TextButton(onClick = onDiscard) { Text(if (active) "Cancel" else "Discard") }
+				if (!active && !pending.discardPending) Button(onClick = onRetry) { Text("Retry") }
+				TextButton(onClick = onDiscard) {
+					Text(if (pending.discardPending) "Retry deletion" else if (active) "Cancel" else "Discard")
+				}
 			}
 		}
 	}

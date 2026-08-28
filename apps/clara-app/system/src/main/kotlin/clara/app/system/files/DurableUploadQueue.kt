@@ -21,6 +21,27 @@ data class UploadDrainReport(
 object DurableUploadQueue {
 	private val mutex = Mutex()
 
+	/** Serializes a committed local discard against every foreground or background transfer. */
+	suspend fun discard(
+		store: LocalUploadStore,
+		uploadId: String,
+	): Boolean = mutex.withLock { store.discard(uploadId) }
+
+	/** Resolves the cancel-versus-final-ack race and persists a winning server receipt. */
+	suspend fun cancel(
+		store: LocalUploadStore,
+		uploadId: String,
+		cancelRemote: suspend () -> UploadResult?,
+	): UploadResult? =
+		mutex.withLock {
+			val current = store.find(uploadId) ?: throw LocalUploadException("upload_not_found")
+			if (current.discardPending) return@withLock null
+			current.completedResult?.let { return@withLock UploadResult(uploadId, it) }
+			val completed = cancelRemote()
+			if (completed != null) store.markCompleted(uploadId, completed.result)
+			completed
+		}
+
 	suspend fun upload(
 		store: LocalUploadStore,
 		pending: PendingUpload,
@@ -28,6 +49,7 @@ object DurableUploadQueue {
 	): UploadResult =
 		mutex.withLock {
 			val current = store.find(pending.uploadId) ?: throw LocalUploadException("upload_not_found")
+			if (current.discardPending) throw LocalUploadException("upload_discard_pending")
 			current.completedResult?.let { return@withLock UploadResult(current.uploadId, it) }
 			val result = uploader(current)
 			store.markCompleted(current.uploadId, result.result)
@@ -44,7 +66,7 @@ object DurableUploadQueue {
 			var completed = 0
 			val failures = mutableListOf<String>()
 			for (pending in store.pending()) {
-				if (pending.completedResult != null) continue
+				if (pending.completedResult != null || pending.discardPending) continue
 				attempted += 1
 				try {
 					val result = uploader(pending)

@@ -36,7 +36,9 @@ class AndroidArtifactUiActions(
 	override suspend fun pendingUploads(): List<PendingUpload> =
 		uploads.pending().filter { it.source == RemoteFileSource.ASSET && it.purpose == UploadPurpose.ARTIFACT }
 
-	override suspend fun discardUpload(uploadId: String) = uploads.discard(uploadId)
+	override suspend fun discardUpload(uploadId: String) {
+		discardStagedUpload(uploads, uploadId)
+	}
 
 	override suspend fun decodePreview(download: DownloadedFile): ImageBitmap? =
 		ArtifactPreviewDecoder.decode(download)

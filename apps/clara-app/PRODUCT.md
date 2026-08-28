@@ -268,6 +268,13 @@ Failed cleanup remains visible in the existing recording strip with a retry;
 startup consumes the same tombstone before considering any recording
 reviewable or recoverable.
 
+Staged file, artifact, shared-content, and chat-attachment uploads use the same
+committed-deletion rule. Discard is serialized against foreground and
+background transfer, writes a durable external tombstone before removing the
+private staging directory, and permanently excludes that upload identity from
+all transfer recovery. A partial cleanup remains visible as deletion work, not
+as an upload that can be retried, until the private bytes are gone.
+
 The Files surface also complements Clara's box workspace with persistent,
 user-selected Android folders. Android's system folder picker defines each exact
 tree; Clara requests no blanket storage or media permission. Provider identities

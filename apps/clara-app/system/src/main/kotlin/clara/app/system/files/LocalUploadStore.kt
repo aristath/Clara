@@ -37,6 +37,7 @@ class LocalUploadStore internal constructor(
 	private val root: File,
 	private val documents: UploadDocumentSource,
 	private val onStaged: () -> Unit = {},
+	private val deleteTree: (File) -> Boolean = File::deleteRecursively,
 ) {
 	constructor(context: Context) : this(
 		durableRoot(context.applicationContext),
@@ -195,19 +196,13 @@ class LocalUploadStore internal constructor(
 
 	suspend fun pending(): List<PendingUpload> =
 		withContext(Dispatchers.IO) {
-			root.listFiles()
-				?.asSequence()
-				?.filter(File::isDirectory)
-				?.mapNotNull(::readMetadata)
-				?.sortedBy { it.file.lastModified() }
-				?.toList()
-				.orEmpty()
+			pendingNow()
 		}
 
 	suspend fun find(uploadId: String): PendingUpload? =
 		withContext(Dispatchers.IO) {
 			if (!UPLOAD_ID.matches(uploadId)) throw LocalUploadException("invalid_upload_id")
-			readMetadata(File(root, uploadId))
+			pendingNow().firstOrNull { it.uploadId == uploadId }
 		}
 
 	/** Persist the authenticated server result before callers remove staged bytes. */
@@ -219,6 +214,7 @@ class LocalUploadStore internal constructor(
 			if (!UPLOAD_ID.matches(uploadId)) throw LocalUploadException("invalid_upload_id")
 			val directory = File(root, uploadId)
 			val pending = readMetadata(directory) ?: throw LocalUploadException("upload_not_found")
+			if (deletionMarker(uploadId).isFile) throw LocalUploadException("upload_discard_pending")
 			val completed = pending.copy(completedResult = result, completedAtMs = System.currentTimeMillis())
 			writeMetadata(directory, completed)
 			completed
@@ -228,6 +224,7 @@ class LocalUploadStore internal constructor(
 		withContext(Dispatchers.IO) {
 			pending()
 				.filter { upload ->
+					!upload.discardPending &&
 					upload.purpose != UploadPurpose.CHAT &&
 						upload.completedResult != null &&
 						(upload.completedAtMs ?: Long.MAX_VALUE) < olderThanMs
@@ -235,23 +232,99 @@ class LocalUploadStore internal constructor(
 				.forEach { discard(it.uploadId) }
 		}
 
-	suspend fun discard(uploadId: String) =
+	suspend fun discard(uploadId: String): Boolean =
 		withContext(Dispatchers.IO) {
 			if (!UPLOAD_ID.matches(uploadId)) throw LocalUploadException("invalid_upload_id")
 			val directory = File(root, uploadId)
 			val rootPath = root.canonicalFile.toPath()
 			if (directory.canonicalFile.parentFile?.toPath() != rootPath) throw LocalUploadException("invalid_upload_id")
-			directory.deleteRecursively()
-			Unit
+			val marker = deletionMarker(uploadId)
+			if (!directory.exists()) {
+				marker.delete()
+				return@withContext true
+			}
+			if (marker.isFile) {
+				if (!deleteTree(directory)) return@withContext false
+				marker.delete()
+				return@withContext true
+			}
+			val pending = readMetadata(directory) ?: throw LocalUploadException("upload_not_found")
+			if (!writeDeletionMarker(pending)) throw LocalUploadException("discard_commit_failed")
+			if (!deleteTree(directory)) return@withContext false
+			marker.delete()
+			true
 		}
+
+	private fun pendingNow(): List<PendingUpload> {
+		val deletionFailures = processDeletionMarkers()
+		val deletingIds = deletionFailures.mapTo(mutableSetOf(), PendingUpload::uploadId)
+		val ordinary =
+			root.listFiles()
+				?.asSequence()
+				?.filter(File::isDirectory)
+				?.filterNot { it.name in deletingIds }
+				?.mapNotNull(::readMetadata)
+				?.toList()
+				.orEmpty()
+		return (ordinary + deletionFailures).sortedBy { it.file.lastModified() }
+	}
+
+	private fun processDeletionMarkers(): List<PendingUpload> {
+		if (!root.isDirectory) return emptyList()
+		root.listFiles()?.filter { it.name.endsWith(DELETION_MARKER_PARTIAL_SUFFIX) }?.forEach(File::delete)
+		return root.listFiles()
+			?.mapNotNull { marker ->
+				val id = DELETION_MARKER.matchEntire(marker.name)?.groupValues?.get(1) ?: return@mapNotNull null
+				val directory = File(root, id)
+				if (!directory.exists() || deleteTree(directory)) {
+					marker.delete()
+					return@mapNotNull null
+				}
+				runCatching { readMetadataValue(marker.readText(), directory, requireContent = false) }.getOrNull()?.copy(discardPending = true)
+					?: PendingUpload(
+						uploadId = id,
+						file = File(directory, CONTENT_FILE),
+						source = RemoteFileSource.WORKSPACE,
+						purpose = UploadPurpose.WORKSPACE,
+						path = "Private upload pending deletion",
+						filename = "Private upload pending deletion",
+						discardPending = true,
+					)
+			}.orEmpty()
+	}
+
+	private fun writeDeletionMarker(pending: PendingUpload): Boolean {
+		if (!root.mkdirs() && !root.isDirectory) return false
+		val marker = deletionMarker(pending.uploadId)
+		val temporary = File(root, marker.name + DELETION_MARKER_PARTIAL_SUFFIX)
+		return runCatching {
+			FileOutputStream(temporary).use { output ->
+				output.write(metadataValue(pending).toString().toByteArray(Charsets.UTF_8))
+				output.fd.sync()
+			}
+			moveAtomically(temporary, marker)
+			true
+		}.getOrDefault(false).also { temporary.delete() }
+	}
+
+	private fun deletionMarker(uploadId: String): File = File(root, ".delete-$uploadId.json")
 
 	private fun readMetadata(directory: File): PendingUpload? =
 		runCatching {
-			val objectValue = Json.parseToJsonElement(File(directory, METADATA_FILE).readText()) as JsonObject
+			readMetadataValue(File(directory, METADATA_FILE).readText(), directory)
+		}.getOrNull()
+
+	private fun readMetadataValue(
+		value: String,
+		directory: File,
+		requireContent: Boolean = true,
+	): PendingUpload? =
+		runCatching {
+			val objectValue = Json.parseToJsonElement(value) as JsonObject
 			val uploadId = objectValue.string("uploadId") ?: return null
 			if (!UPLOAD_ID.matches(uploadId) || directory.name != uploadId) return null
 			val file = File(directory, CONTENT_FILE)
-			if (!file.isFile) return null
+			if (requireContent && !file.isFile) return null
 			PendingUpload(
 				uploadId = uploadId,
 				file = file,
@@ -283,7 +356,16 @@ class LocalUploadStore internal constructor(
 	) {
 		val temporary = File(directory, "$METADATA_FILE.part")
 		val destination = File(directory, METADATA_FILE)
-		val value = buildJsonObject {
+		val value = metadataValue(pending)
+		FileOutputStream(temporary).use { output ->
+			output.write(value.toString().toByteArray())
+			output.fd.sync()
+		}
+		moveAtomically(temporary, destination)
+	}
+
+	private fun metadataValue(pending: PendingUpload): JsonObject =
+		buildJsonObject {
 			put("uploadId", pending.uploadId)
 			put("source", pending.source.name)
 			put("purpose", pending.purpose.name)
@@ -299,10 +381,11 @@ class LocalUploadStore internal constructor(
 			pending.completedResult?.let { put("completedResult", it) }
 			pending.completedAtMs?.let { put("completedAtMs", it) }
 		}
-		FileOutputStream(temporary).use { output ->
-			output.write(value.toString().toByteArray())
-			output.fd.sync()
-		}
+
+	private fun moveAtomically(
+		temporary: File,
+		destination: File,
+	) {
 		try {
 			java.nio.file.Files.move(
 				temporary.toPath(),
@@ -343,9 +426,11 @@ class LocalUploadStore internal constructor(
 		const val DIRECTORY = "clara-uploads"
 		private const val CONTENT_FILE = "content"
 		private const val METADATA_FILE = "upload.json"
+		private const val DELETION_MARKER_PARTIAL_SUFFIX = ".part"
 		private const val MAX_WORKSPACE_BYTES = 512L * 1024 * 1024
 		private const val MAX_ASSET_BYTES = 32L * 1024 * 1024
 		private val UPLOAD_ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
+		private val DELETION_MARKER = Regex("^\\.delete-(${UPLOAD_ID.pattern.removePrefix("^").removeSuffix("$")})\\.json$", RegexOption.IGNORE_CASE)
 
 		private fun durableRoot(context: Context): File {
 			val destination = File(context.noBackupFilesDir, DIRECTORY)
