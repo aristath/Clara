@@ -51,6 +51,16 @@ interface ClaraDataSource : AutoCloseable {
 		value: String?,
 	)
 
+	/** Unsupported sources reject related draft changes instead of partially applying them. */
+	fun replaceDrafts(updates: Map<String, String?>): Boolean = false
+
+	/** Queue an ordinary mutation and apply its related draft changes as one durable commit. */
+	fun enqueueWithDraftUpdates(
+		op: String,
+		payload: JsonObject,
+		draftUpdates: Map<String, String?>,
+	): Boolean = false
+
 	fun loadSensitiveDraft(key: String): String?
 
 	fun saveSensitiveDraft(
@@ -112,6 +122,21 @@ class ServiceClaraDataSource(
 	) {
 		val target = DataSyncService.INSTANCE?.db ?: mirror
 		if (value == null) target.deleteDraft(key) else target.saveDraft(key, value)
+	}
+
+	override fun replaceDrafts(updates: Map<String, String?>): Boolean =
+		(DataSyncService.INSTANCE?.db ?: mirror).replaceDrafts(updates)
+
+	override fun enqueueWithDraftUpdates(
+		op: String,
+		payload: JsonObject,
+		draftUpdates: Map<String, String?>,
+	): Boolean {
+		val service = DataSyncService.INSTANCE
+		val target = service?.db ?: mirror
+		val queued = target.enqueueOutboxAndReplaceDrafts(op, payload, java.util.UUID.randomUUID().toString(), draftUpdates)
+		if (queued) runCatching { service?.nudgeWrites() ?: DataSyncService.start(appContext) }
+		return queued
 	}
 
 	override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts.load(key)

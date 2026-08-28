@@ -46,6 +46,14 @@ class ChatSessionActionRestorationInstrumentedTest {
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Rename chat").fetchSemanticsNodes().isNotEmpty() }
 		onNode(hasText("Project") and hasSetTextAction()).performTextReplacement("Durable rename")
 		runOnIdle { assertEquals("Durable rename", repository.loadDraft(chatRenameDraftKey("session-1"))) }
+		runOnIdle { source.draftSaveSuccess = false }
+		onNode(hasText("Durable rename") and hasSetTextAction()).performTextReplacement("Lost rename")
+		onNodeWithText("Couldn’t save this rename draft locally. Free storage and try again.").assertIsDisplayed()
+		onNode(hasText("Durable rename") and hasSetTextAction()).assertExists()
+		runOnIdle {
+			assertEquals("Durable rename", repository.loadDraft(chatRenameDraftKey("session-1")))
+			source.draftSaveSuccess = true
+		}
 		restoration.emulateSaveAndRestore()
 
 		onNode(hasText("Durable rename") and hasSetTextAction()).assertExists()
@@ -60,6 +68,14 @@ class ChatSessionActionRestorationInstrumentedTest {
 			assertEquals("session-1", controller.activeSessionId)
 			assertEquals("Durable rename", repository.loadDraft(chatRenameDraftKey("session-1")))
 			source.enqueueSuccess = true
+			source.draftSaveSuccess = false
+		}
+		onNodeWithText("Save").performClick()
+		onNodeWithText("Couldn’t save the rename locally. Try again.").assertExists()
+		runOnIdle {
+			assertEquals("Durable rename", repository.loadDraft(chatRenameDraftKey("session-1")))
+			assertEquals(0, source.enqueued.size)
+			source.draftSaveSuccess = true
 		}
 		onNodeWithText("Save").performClick()
 

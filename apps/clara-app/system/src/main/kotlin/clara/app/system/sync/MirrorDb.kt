@@ -3526,15 +3526,30 @@ class MirrorDb(
 		payload: JsonObject,
 		idemKey: String,
 		draftKeysToClear: Set<String>,
+	): Boolean =
+		enqueueOutboxAndReplaceDrafts(op, payload, idemKey, draftKeysToClear.associateWith { null })
+
+	/**
+	 * Atomically queue an ordinary mutation and update its UI drafts. Mutations
+	 * that require local-id or history projection rows use their domain-specific
+	 * transaction instead.
+	 */
+	fun enqueueOutboxAndReplaceDrafts(
+		op: String,
+		payload: JsonObject,
+		idemKey: String,
+		draftUpdates: Map<String, String?>,
 	): Boolean {
-		require(op == "chat.send" || op == "chat.steer")
+		require(localReferenceForCreate(op, payload) == null)
+		require(rpcLocalReferenceForCreate(op, payload) == null)
+		require(sessionHistoryProjectionForMutation(op, payload) == null)
 		return runCatching {
 			val database = writableDatabase
 			database.beginTransaction()
 			try {
 				val committed =
 					insertOutbox(database, op, payload, idemKey, System.currentTimeMillis()) &&
-						replaceDraftRows(database, draftKeysToClear.associateWith { null })
+						replaceDraftRows(database, draftUpdates)
 				if (committed) database.setTransactionSuccessful()
 				committed
 			} finally {
