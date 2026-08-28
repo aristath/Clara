@@ -82,15 +82,31 @@ fun MemoryScreen(repository: ClaraRepository) {
 	val hasStoredEditorDraft = editingId?.let { repository.loadDraft(memoryDraftKey(it)) } != null
 
 	fun openEditor(target: String, item: MemoryItem? = null) {
-		editing = item
-		editorTarget = target
-		repository.saveDraft(ACTIVE_MEMORY_EDITOR_KEY, target)
+		repository.replaceDrafts(mapOf(ACTIVE_MEMORY_EDITOR_KEY to target)).fold(
+			onSuccess = {
+				editing = item
+				editorTarget = target
+				error = null
+			},
+			onFailure = { error = "Couldn’t open this memory editor because its recovery state could not be saved locally." },
+		)
 	}
 
-	fun closeEditor() {
+	fun closeEditor(): Result<Unit> =
+		repository.replaceDrafts(mapOf(ACTIVE_MEMORY_EDITOR_KEY to null)).onSuccess {
+			editing = null
+			editorTarget = ""
+			error = null
+		}.onFailure {
+			error = "Couldn’t close this memory editor because its recovery state could not be saved locally."
+	}
+
+	fun finishEditor(message: String?) {
 		editing = null
 		editorTarget = ""
-		repository.saveDraft(ACTIVE_MEMORY_EDITOR_KEY, null)
+		notice = message
+		error = null
+		refresh += 1
 	}
 
 	LaunchedEffect(query, tags) { page = 0 }
@@ -122,8 +138,7 @@ fun MemoryScreen(repository: ClaraRepository) {
 		if (parsed != null) {
 			editing = parsed
 		} else if (repository.loadDraft(memoryDraftKey(id)) == null) {
-			error = loaded.exceptionOrNull()?.message ?: "This memory could not be restored"
-			closeEditor()
+			closeEditor().onSuccess { error = loaded.exceptionOrNull()?.message ?: "This memory could not be restored" }
 		}
 	}
 
@@ -134,13 +149,10 @@ fun MemoryScreen(repository: ClaraRepository) {
 			itemId = editingId,
 			item = editing,
 			onBack = { closeEditor() },
-			onQueued = { message ->
-				notice = message
-				error = null
-				closeEditor()
-				refresh += 1
-			},
+			onDiscarded = { finishEditor(null) },
+			onQueued = { message -> finishEditor(message) },
 			onError = { error = it },
+			screenError = error,
 		)
 		return
 	}
@@ -239,9 +251,11 @@ private fun MemoryEditor(
 	repository: ClaraRepository,
 	itemId: String?,
 	item: MemoryItem?,
-	onBack: () -> Unit,
+	onBack: () -> Result<Unit>,
+	onDiscarded: () -> Unit,
 	onQueued: (String) -> Unit,
 	onError: (String) -> Unit,
+	screenError: String?,
 ) {
 	val focusManager = LocalFocusManager.current
 	val keyboardController = LocalSoftwareKeyboardController.current
@@ -259,22 +273,31 @@ private fun MemoryEditor(
 		nextContent: String = content,
 		nextTags: String = tags,
 		nextMetadata: String = metadata,
-	) {
-		actionError = null
-		repository.saveDraft(draftKey, storedMemoryDraft(MemoryDraft(nextContent, nextTags, nextMetadata)))
-	}
+	): Boolean =
+		repository.replaceDrafts(
+			mapOf(draftKey to storedMemoryDraft(MemoryDraft(nextContent, nextTags, nextMetadata))),
+		).fold(
+			onSuccess = {
+				actionError = null
+				true
+			},
+			onFailure = {
+				actionError = "Couldn’t save this memory draft locally. Free storage and try again."
+				false
+			},
+		)
 
 	Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
-			IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to memory") }
+			IconButton(onClick = { onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to memory") }
 			Text(if (isNew) "New memory" else "Edit memory", style = MaterialTheme.typography.headlineSmall)
 		}
-		actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-		OutlinedTextField(content, { persistDraft(nextContent = it); content = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Memory content") })
-		OutlinedTextField(tags, { persistDraft(nextTags = it); tags = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma separated)") }, singleLine = true)
+		(actionError ?: screenError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+		OutlinedTextField(content, { if (persistDraft(nextContent = it)) content = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Memory content") })
+		OutlinedTextField(tags, { if (persistDraft(nextTags = it)) tags = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma separated)") }, singleLine = true)
 		OutlinedTextField(
 			metadata,
-			{ persistDraft(nextMetadata = it); metadata = it },
+			{ if (persistDraft(nextMetadata = it)) metadata = it },
 			modifier = Modifier.fillMaxWidth(),
 			label = { Text("Metadata JSON") },
 			textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -289,9 +312,13 @@ private fun MemoryEditor(
 				validation = draft.validationError()
 				if (validation == null) {
 					val op = if (isNew) "memory.create" else "memory.update"
-					val queued = repository.mutate(op, draft.payload(itemId))
+					val queued =
+						repository.mutateWithDraftUpdates(
+							op,
+							draft.payload(itemId),
+							mapOf(draftKey to null, ACTIVE_MEMORY_EDITOR_KEY to null),
+						)
 					if (queued.isSuccess) {
-						repository.saveDraft(draftKey, null)
 						onQueued(if (isNew) "Memory creation queued" else "Memory update queued")
 					} else {
 						val message = "Could not queue memory change"
@@ -303,7 +330,12 @@ private fun MemoryEditor(
 			modifier = Modifier.fillMaxWidth(),
 		) { Text("Save memory") }
 		TextButton(
-			onClick = { repository.saveDraft(draftKey, null); onBack() },
+			onClick = {
+				repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_MEMORY_EDITOR_KEY to null)).fold(
+					onSuccess = { onDiscarded() },
+					onFailure = { actionError = "Couldn’t discard this memory draft locally. Free storage and try again." },
+				)
+			},
 			modifier = Modifier.align(Alignment.End),
 		) { Text("Discard draft") }
 		if (itemId != null) {
@@ -312,7 +344,12 @@ private fun MemoryEditor(
 					onClick = {
 						focusManager.clearFocus()
 						keyboardController?.hide()
-						val queued = repository.mutate("memory.reinforce", buildJsonObject { put("id", itemId); put("boost", 0.05) })
+						val queued =
+							repository.mutateWithDraftUpdates(
+								"memory.reinforce",
+								buildJsonObject { put("id", itemId); put("boost", 0.05) },
+								mapOf(ACTIVE_MEMORY_EDITOR_KEY to null),
+							)
 						if (queued.isSuccess) {
 							onQueued("Memory reinforced")
 						} else {
@@ -348,9 +385,13 @@ private fun MemoryEditor(
 			},
 			confirmButton = {
 				TextButton(onClick = {
-					val queued = repository.mutate("memory.delete", buildJsonObject { put("id", itemId) })
+					val queued =
+						repository.mutateWithDraftUpdates(
+							"memory.delete",
+							buildJsonObject { put("id", itemId) },
+							mapOf(draftKey to null, ACTIVE_MEMORY_EDITOR_KEY to null),
+						)
 					if (queued.isSuccess) {
-						repository.saveDraft(draftKey, null)
 						onQueued("Memory deletion queued")
 					} else {
 						val message = "Could not delete memory"
