@@ -61,6 +61,8 @@ import clara.app.ui.files.ChatOcrActions
 import clara.app.ui.files.DocumentScanSelection
 import clara.app.ui.files.OcrPage
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
@@ -942,6 +944,25 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun calendarBackPreservesTheLatestDraftUntilItIsExplicitlyDiscarded() {
+		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val source = FakePrimarySource(rows = mapOf("events" to listOf(eventRow(start))))
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNode(hasText("Planning") and hasSetTextAction()).performTextReplacement("Planning on phone")
+		UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+		compose.onNodeWithText("Planning").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNode(hasText("Planning on phone") and hasSetTextAction()).assertIsDisplayed()
+		compose.onNodeWithText("Discard").performClick()
+
+		compose.runOnIdle { assertTrue(source.drafts.isEmpty()) }
+		compose.onNodeWithContentDescription("Edit Planning").performClick()
+		compose.onNode(hasText("Planning") and hasSetTextAction()).assertIsDisplayed()
+	}
+
+	@Test
 	fun deviceOwnedCalendarEventsStayReadOnlyUntilExplicitlyLinked() {
 		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
 		val source =
@@ -1266,6 +1287,24 @@ class PrimaryScreensInstrumentedTest {
 			assertEquals("[\"personal\",\"release\"]", created["tags"].toString())
 			assertEquals("60", created["metadata"]?.jsonObject?.get("reminderMinutesBefore")?.toString())
 		}
+	}
+
+	@Test
+	fun todoBackPreservesTheLatestDraftUntilItIsExplicitlyDiscarded() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Foundation").performClick()
+		compose.onNode(hasText("Foundation") and hasSetTextAction()).performTextReplacement("Foundation on phone")
+		UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+		compose.onNodeWithText("Foundation").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Edit Foundation").performClick()
+		compose.onNode(hasText("Foundation on phone") and hasSetTextAction()).assertIsDisplayed()
+		compose.onNodeWithText("Discard").performClick()
+
+		compose.runOnIdle { assertTrue(source.drafts.isEmpty()) }
+		compose.onNodeWithContentDescription("Edit Foundation").performClick()
+		compose.onNode(hasText("Foundation") and hasSetTextAction()).assertIsDisplayed()
 	}
 
 	@Test

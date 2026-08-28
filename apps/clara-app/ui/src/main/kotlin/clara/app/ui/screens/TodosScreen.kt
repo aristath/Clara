@@ -560,7 +560,11 @@ fun TodosScreen(
 			pickDate = { initialDate, onPicked -> pickDate(context, initialDate, onPicked) },
 			pickTime = { initialTime, onPicked -> pickTime(context, initialTime, onPicked) },
 			onDraft = { repository.saveDraft(draftKey, storedTodoDraft(it)) },
-			onDismiss = {
+			onClose = { draft ->
+				repository.saveDraft(draftKey, storedTodoDraft(draft))
+				closeEditor()
+			},
+			onDiscard = {
 				repository.saveDraft(draftKey, null)
 				closeEditor()
 			},
@@ -699,7 +703,8 @@ private fun TodoEditor(
 	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
 	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
 	onDraft: (TodoDraft) -> Unit,
-	onDismiss: () -> Unit,
+	onClose: (TodoDraft) -> Unit,
+	onDiscard: () -> Unit,
 	onSave: (TodoDraft) -> Unit,
 	onArchive: ((Boolean) -> Unit)?,
 ) {
@@ -712,7 +717,7 @@ private fun TodoEditor(
 		onDraft(draft)
 	}
 	AlertDialog(
-		onDismissRequest = onDismiss,
+		onDismissRequest = { onClose(draft) },
 		title = { Text(if (isNew) "New todo" else "Edit todo") },
 		text = {
 			Column(
@@ -836,7 +841,7 @@ private fun TodoEditor(
 				onArchive?.let { archive ->
 					TextButton(onClick = { archive(!draft.archived) }) { Text(if (draft.archived) "Restore" else "Archive") }
 				}
-				TextButton(onClick = onDismiss) { Text("Cancel") }
+				TextButton(onClick = onDiscard) { Text("Discard") }
 			}
 		},
 	)

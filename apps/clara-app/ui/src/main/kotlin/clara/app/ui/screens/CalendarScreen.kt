@@ -599,7 +599,11 @@ fun CalendarScreen(
 			onDraft = { repository.saveDraft(draftKey, storedEventDraft(it)) },
 			pickDate = { initialDate, onPicked -> pickDate(context, initialDate, onPicked) },
 			pickTime = { initialTime, onPicked -> pickTime(context, initialTime, onPicked) },
-			onDismiss = {
+			onClose = { draft ->
+				repository.saveDraft(draftKey, storedEventDraft(draft))
+				closeEditor()
+			},
+			onDiscard = {
 				repository.saveDraft(draftKey, null)
 				closeEditor()
 			},
@@ -1234,7 +1238,8 @@ private fun EventEditor(
 	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
 	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
 	onDraft: (EventDraft) -> Unit,
-	onDismiss: () -> Unit,
+	onClose: (EventDraft) -> Unit,
+	onDiscard: () -> Unit,
 	onSave: (EventDraft) -> Unit,
 	linkStatus: String? = null,
 	onManageAndroid: (() -> Unit)? = null,
@@ -1252,7 +1257,7 @@ private fun EventEditor(
 		onDraft(draft)
 	}
 	AlertDialog(
-		onDismissRequest = onDismiss,
+		onDismissRequest = { onClose(draft) },
 		title = { Text(if (isNew) "New event" else if (isSeries) "Edit series" else "Edit event") },
 		text = {
 			Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1398,7 +1403,7 @@ private fun EventEditor(
 			}
 		},
 		confirmButton = { Button(onClick = { onSave(draft) }, enabled = error == null) { Text("Save") } },
-		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+		dismissButton = { TextButton(onClick = onDiscard) { Text("Discard") } },
 	)
 	if (choosingTimeZone) {
 		TimeZonePicker(
