@@ -6,6 +6,7 @@ import { dirname, join } from "node:path"
 import rrule from "rrule"
 import type { Options, RRule as RRuleType, Weekday } from "rrule"
 import { enqueueAutomationEvent, ensureAutomationEventOutbox } from "../automations/event-outbox"
+import { requestAutomationScheduleRefresh } from "../automations/reschedule-signal"
 import { CLARA_DIR } from "../core/paths"
 
 const { RRule, RRuleSet } = rrule
@@ -285,13 +286,19 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 	return {
 		db,
 		createItem(input, context) {
-			return createItemWithEvent(input, context)
+			const item = createItemWithEvent(input, context)
+			requestAutomationScheduleRefresh()
+			return item
 		},
 		updateItem(id, patch, context) {
-			return updateItemWithEvent(id, patch, context)
+			const item = updateItemWithEvent(id, patch, context)
+			if (item) requestAutomationScheduleRefresh()
+			return item
 		},
 		deleteItem(id, context) {
-			return deleteItemWithEvent(id, context)
+			const deleted = deleteItemWithEvent(id, context)
+			if (deleted) requestAutomationScheduleRefresh()
+			return deleted
 		},
 		getItem(id) {
 			const row = getItem.get(requiredId(id)) as EventItemRow | undefined
