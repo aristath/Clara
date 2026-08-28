@@ -9,12 +9,14 @@ import { startSoulUpdate } from "$lib/server/soul/update"
 import { registerMobileNotificationMirror } from "$lib/server/notifications/chat-mirror"
 import { startAutomationScheduler } from "$lib/server/automations/scheduler"
 import { startAutomationEventDispatcher } from "$lib/server/automations/dispatcher"
+import { startClaraAutomationEventBridge } from "$lib/server/automations/clara-events"
 
 let started = false
 
 export function startBackgroundServices(): void {
 	if (started) return
 	started = true
+	startClaraAutomationEventBridge()
 
 	try {
 		const settings = loadDeviceSettings()
