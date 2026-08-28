@@ -1,0 +1,163 @@
+package clara.app.system.sync
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class OfflineMutationsTest {
+	@Test
+	fun `todo create receives a stable private local identity and projects immediately`() {
+		val prepared =
+			prepareOfflineMutation(
+				operation = "todo.create",
+				payload = buildJsonObject { put("title", "Buy milk") },
+				canonicalRows = emptyList(),
+				queued = emptyList(),
+				newClientRef = { "11111111-1111-4111-8111-111111111111" },
+			)
+		val localId = prepared[LOCAL_ENTITY_ID]!!.jsonPrimitive.int
+
+		assertTrue(localId < 0)
+		assertEquals("11111111-1111-4111-8111-111111111111", prepared[LOCAL_ENTITY_REF]!!.jsonPrimitive.content)
+		val projected = projectOfflineRows("todos", emptyList(), listOf(OfflineQueuedMutation("todo.create", prepared))).single()
+		assertEquals(localId, projected["id"]!!.jsonPrimitive.int)
+		assertEquals("Buy milk", projected["title"]!!.jsonPrimitive.content)
+		assertNull(projected[LOCAL_ENTITY_ID])
+		assertNull(projected[LOCAL_ENTITY_REF])
+	}
+
+	@Test
+	fun `local identities never collide with existing or queued rows`() {
+		val refs = ArrayDeque(listOf("same", "different"))
+		val first =
+			prepareOfflineMutation("todo.create", JsonObject(emptyMap()), emptyList(), emptyList()) { "same" }
+		val second =
+			prepareOfflineMutation(
+				"todo.create",
+				JsonObject(emptyMap()),
+				emptyList(),
+				listOf(OfflineQueuedMutation("todo.create", first)),
+			) { refs.removeFirst() }
+
+		assertNotEquals(first[LOCAL_ENTITY_ID], second[LOCAL_ENTITY_ID])
+		assertEquals("different", second[LOCAL_ENTITY_REF]!!.jsonPrimitive.content)
+	}
+
+	@Test
+	fun `queued todo changes replay in order over the canonical mirror`() {
+		val canonical =
+			buildJsonObject {
+				put("id", 7)
+				put("title", "Old")
+				put("done", false)
+				put("dependencies", buildJsonArray { add(JsonPrimitive(1)) })
+				put("due_at", buildJsonObject { put("year", 2026); put("month", 8); put("day", 28) })
+			}
+		val update =
+			buildJsonObject {
+				put("id", 7)
+				put("title", "New")
+				put("done", true)
+				put("dependencyIds", JsonArray(emptyList()))
+				put("dueAt", JsonNull)
+			}
+		val projected = projectOfflineRows("todos", listOf(canonical), listOf(OfflineQueuedMutation("todo.update", update))).single()
+
+		assertEquals("New", projected["title"]!!.jsonPrimitive.content)
+		assertEquals("true", projected["done"]!!.jsonPrimitive.content)
+		assertEquals(JsonArray(emptyList()), projected["dependencyIds"])
+		assertEquals(JsonNull, projected["dueAt"])
+		assertNull(projected["dependencies"])
+		assertNull(projected["due_at"])
+	}
+
+	@Test
+	fun `delete hides an item until Core accepts or the user discards the change`() {
+		val canonical = listOf(buildJsonObject { put("id", 4); put("title", "Remove me") })
+		val delete = OfflineQueuedMutation("todo.delete", buildJsonObject { put("id", 4) })
+
+		assertTrue(projectOfflineRows("todos", canonical, listOf(delete)).isEmpty())
+		assertEquals(canonical, projectOfflineRows("todos", canonical, emptyList()))
+	}
+
+	@Test
+	fun `acknowledged create stays projected until its canonical row arrives`() {
+		val create = buildJsonObject { put("title", "Durable"); put(LOCAL_ENTITY_ID, -9); put(LOCAL_ENTITY_REF, "ref-9") }
+		val reference = LocalEntityReference("todos", -9, "ref-9", create, 42)
+
+		val beforePull = projectOfflineRows("todos", emptyList(), emptyList(), listOf(reference)).single()
+		assertEquals(42, beforePull["id"]!!.jsonPrimitive.int)
+		val canonical = buildJsonObject { put("id", 42); put("title", "Durable") }
+		assertEquals(listOf(canonical), projectOfflineRows("todos", listOf(canonical), emptyList(), listOf(reference)))
+		assertTrue(projectOfflineRows("todos", emptyList(), emptyList(), listOf(reference.copy(canonicalSeen = true))).isEmpty())
+	}
+
+	@Test
+	fun `wire payload resolves local record and dependency identities only after their creates are acknowledged`() {
+		val payload =
+			buildJsonObject {
+				put("id", -7)
+				put("dependencyIds", buildJsonArray { add(JsonPrimitive(-8)); add(JsonPrimitive(3)) })
+			}
+		val waiting = resolveOfflineWirePayload("todo.update", payload) { _, _ -> null }
+		assertEquals(OfflineWirePayload.Waiting("todos", -7), waiting)
+
+		val ready =
+			assertIs<OfflineWirePayload.Ready>(
+				resolveOfflineWirePayload("todo.update", payload) { entity, id ->
+					when (entity to id) {
+						"todos" to -7 -> 70
+						"todos" to -8 -> 80
+						else -> null
+					}
+				},
+			)
+		assertEquals(70, ready.payload["id"]!!.jsonPrimitive.int)
+		assertEquals(listOf(80, 3), (ready.payload["dependencyIds"] as JsonArray).map { it.jsonPrimitive.int })
+	}
+
+	@Test
+	fun `wire create strips Android bookkeeping`() {
+		val payload =
+			buildJsonObject {
+				put("title", "Private")
+				put(LOCAL_ENTITY_ID, -11)
+				put(LOCAL_ENTITY_REF, "ref-11")
+			}
+		val ready = assertIs<OfflineWirePayload.Ready>(resolveOfflineWirePayload("todo.create", payload) { _, _ -> null })
+
+		assertEquals(buildJsonObject { put("title", "Private") }, ready.payload)
+	}
+
+	@Test
+	fun `session mutations project rename archive restore and delete`() {
+		val original = buildJsonObject { put("id", "chat-1"); put("name", "Before"); put("archived_at", JsonNull) }
+		val renamed = OfflineQueuedMutation("session.rename", buildJsonObject { put("sessionId", "chat-1"); put("name", "After") })
+		val archived = OfflineQueuedMutation("session.archive", buildJsonObject { put("sessionId", "chat-1"); put("archived", true) })
+		val restored = OfflineQueuedMutation("session.archive", buildJsonObject { put("sessionId", "chat-1"); put("archived", false) })
+
+		val projection = projectOfflineRows("sessions", listOf(original), listOf(renamed, archived), now = 123).single()
+		assertEquals("After", projection["name"]!!.jsonPrimitive.content)
+		assertEquals(123, projection["archived_at"]!!.jsonPrimitive.int)
+		assertEquals(JsonNull, projectOfflineRows("sessions", listOf(original), listOf(archived, restored), now = 123).single()["archived_at"])
+		assertTrue(
+			projectOfflineRows(
+				"sessions",
+				listOf(original),
+				listOf(OfflineQueuedMutation("session.delete", buildJsonObject { put("sessionId", "chat-1") })),
+			).isEmpty(),
+		)
+	}
+}

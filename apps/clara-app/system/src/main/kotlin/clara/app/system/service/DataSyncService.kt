@@ -47,6 +47,8 @@ import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnector
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.SyncEngine
+import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
+import clara.app.system.sync.CHAT_LOCAL_ORDER_AFTER_ID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -568,6 +570,8 @@ class DataSyncService : Service() {
 		temperature: Double,
 		skillId: String?,
 		idemKey: String = "chat-${UUID.randomUUID()}",
+		localCreatedAt: Long = System.currentTimeMillis(),
+		localOrderAfterId: Long? = null,
 	): Boolean {
 		val payload =
 			buildJsonObject {
@@ -575,6 +579,8 @@ class DataSyncService : Service() {
 				if (sessionId != null) put("sessionId", sessionId)
 				put("temperature", temperature)
 				skillId?.takeIf(String::isNotBlank)?.let { put("skillId", it) }
+				put(CHAT_LOCAL_CREATED_AT, localCreatedAt)
+				localOrderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
 			}
 		return db.enqueueOutbox("chat.send", payload, idemKey).also {
 			if (it) engine.nudge()
@@ -691,9 +697,7 @@ class DataSyncService : Service() {
 	}
 
 	fun mirrorRows(entity: String): List<JsonObject> =
-		db.rows(entity).values.mapNotNull { payload ->
-			runCatching { kotlinx.serialization.json.Json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
-		}
+		db.projectedRows(entity)
 
 	/** Subscribe to a session's run stream (fire-and-forget; chunks are push frames). */
 	fun streamSession(

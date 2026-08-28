@@ -6,6 +6,8 @@ import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadResult
+import clara.app.system.sync.LOCAL_ENTITY_ID
+import clara.app.system.sync.LOCAL_ENTITY_REF
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -16,6 +18,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -42,12 +46,14 @@ class ClaraRepositoryTest {
 	fun `mutations use the outbox and reads use rpc`() =
 		runTest {
 			val source = FakeSource()
-			val repository = ClaraRepository(source)
+			val repository = ClaraRepository(source, newClientRef = { "11111111-1111-4111-8111-111111111111" })
 			val payload = buildJsonObject { put("title", "Call the bank") }
 
 			assertTrue(repository.mutate("todo.create", payload).isSuccess)
 			assertEquals("todo.create", source.lastWrite?.first)
-			assertEquals(payload, source.lastWrite?.second)
+			assertEquals("Call the bank", source.lastWrite?.second?.get("title")?.jsonPrimitive?.content)
+			assertTrue(source.lastWrite?.second?.get(LOCAL_ENTITY_ID)?.jsonPrimitive?.intOrNull?.let { it < 0 } == true)
+			assertEquals("11111111-1111-4111-8111-111111111111", source.lastWrite?.second?.get(LOCAL_ENTITY_REF)?.jsonPrimitive?.content)
 			assertTrue(repository.read("diagnostics.get").isSuccess)
 			assertEquals("diagnostics.get", source.lastRpc)
 			val remote = RemoteFile(RemoteFileSource.ASSET, "asset-1")

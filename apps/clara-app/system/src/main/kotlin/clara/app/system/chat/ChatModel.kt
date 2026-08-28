@@ -5,7 +5,10 @@ import android.content.SharedPreferences
 import clara.app.system.service.ChatStreamChunk
 import clara.app.system.service.ChatStreamEnd
 import clara.app.system.service.DataSyncService
+import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
+import clara.app.system.sync.CHAT_LOCAL_ORDER_AFTER_ID
 import clara.app.system.sync.MirrorDb
+import clara.app.system.sync.payloadObject
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -16,6 +19,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.util.Collections
 import java.util.UUID
@@ -200,8 +204,8 @@ class ChatModel(
 
 	override fun sessions(): List<ChatSession> {
 		val out = ArrayList<ChatSession>()
-		for ((_, payload) in db.rows("sessions")) {
-			parseChatSession(payload)?.let(out::add)
+		for (row in db.projectedRows("sessions")) {
+			parseChatSession(row.toString())?.let(out::add)
 		}
 		return out.sortedByDescending { it.updatedAt }
 	}
@@ -213,6 +217,7 @@ class ChatModel(
 	 */
 	override fun messages(): List<ChatMsg> {
 		val sid = activeSessionId
+		restorePendingChatMessages(sid)
 		val out = ArrayList<ChatMsg>()
 		val rows = db.rows("messages")
 		val mirroredUserContents = mutableSetOf<String>()
@@ -331,7 +336,7 @@ class ChatModel(
 		val orderAfterId = messages().mapNotNull(ChatMsg::orderId).maxOrNull()
 		val optimistic =
 			ChatMsg(
-				id = "p-${System.currentTimeMillis()}",
+				id = "p-$idemKey",
 				role = "user",
 				content = trimmed,
 				createdAt = System.currentTimeMillis(),
@@ -350,14 +355,52 @@ class ChatModel(
 					temperature = temperature(),
 					skillId = skillId,
 					idemKey = idemKey,
-					sendLive = service?.let { live -> { body, session, temperature, skill, key -> live.sendChat(body, session, temperature, skill, key) } },
+					sendLive =
+						service?.let { live ->
+							{ body, session, temperature, skill, key ->
+								live.sendChat(body, session, temperature, skill, key, optimistic.createdAt, orderAfterId)
+							}
+						},
 					enqueueOffline = { payload, key -> db.enqueueOutbox("chat.send", payload, key) },
 					wake = { DataSyncService.start(appContext) },
+					localCreatedAt = optimistic.createdAt,
+					localOrderAfterId = orderAfterId,
 				)
 			}
 		if (!queued) return false
 		notifyChanged()
 		return true
+	}
+
+	private fun restorePendingChatMessages(sessionId: String?) {
+		val known = synchronized(pending) { pending.mapNotNullTo(mutableSetOf(), ChatMsg::idemKey) }
+		val restored = mutableListOf<ChatMsg>()
+		for (item in db.outboxForOperations(setOf("chat.send"))) {
+			if (item.idemKey in known) continue
+			val payload = runCatching(item::payloadObject).getOrNull() ?: continue
+			val targetSession = (payload["sessionId"] as? JsonPrimitive)?.content
+			if (targetSession != sessionId) continue
+			val rawContent = (payload["content"] as? JsonPrimitive)?.content ?: continue
+			val rendered = DisplayContent.render(rawContent)
+			val createdAt = payload[CHAT_LOCAL_CREATED_AT]?.jsonPrimitive?.longOrNull ?: item.createdAt
+			val orderAfterId = payload[CHAT_LOCAL_ORDER_AFTER_ID]?.jsonPrimitive?.longOrNull
+			restored +=
+				ChatMsg(
+					id = "p-${item.idemKey}",
+					role = "user",
+					content = rendered.text,
+					createdAt = createdAt,
+					pending = true,
+					parts = rendered.parts,
+					rawContent = rawContent,
+					delivery = if (item.status == "failed") ChatDelivery.FAILED else ChatDelivery.SENDING,
+					deliveryError = item.lastError,
+					idemKey = item.idemKey,
+					orderAfterId = orderAfterId,
+					orderAnchorKnown = CHAT_LOCAL_ORDER_AFTER_ID in payload || targetSession == null,
+				)
+		}
+		if (restored.isNotEmpty()) synchronized(pending) { pending += restored }
 	}
 
 	override fun retryDelivery(messageId: String): Boolean {
@@ -1022,6 +1065,8 @@ internal fun queueChatMessage(
 	sendLive: ((String, String?, Double, String?, String) -> Boolean)?,
 	enqueueOffline: (JsonObject, String) -> Boolean,
 	wake: () -> Unit,
+	localCreatedAt: Long = System.currentTimeMillis(),
+	localOrderAfterId: Long? = null,
 ): Boolean {
 	if (sendLive != null) return sendLive(content, sessionId, temperature, skillId, idemKey)
 	val queued =
@@ -1031,6 +1076,8 @@ internal fun queueChatMessage(
 				sessionId?.let { put("sessionId", it) }
 				put("temperature", temperature)
 				skillId?.takeIf(String::isNotBlank)?.let { put("skillId", it) }
+				put(CHAT_LOCAL_CREATED_AT, localCreatedAt)
+				localOrderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
 			},
 			idemKey,
 		)

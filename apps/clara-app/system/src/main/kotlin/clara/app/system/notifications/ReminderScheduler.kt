@@ -51,8 +51,8 @@ object ReminderScheduler {
 	): Int {
 		val desired =
 			planReminders(
-				todoRows = db.rows("todos").values,
-				eventRows = db.rows("events").values,
+				todoRows = db.projectedRows("todos").map(JsonObject::toString),
+				eventRows = db.projectedRows("events").map(JsonObject::toString),
 				now = now,
 			).associateBy(ReminderSpec::key)
 		val existing = db.scheduledReminders()
@@ -248,7 +248,7 @@ internal fun storedReminder(reminder: ReminderSpec): String =
 internal fun parseStoredReminder(payload: String): ReminderSpec? {
 	val row = parseRow(payload) ?: return null
 	val type = row.string("type") ?: return null
-	val entityId = row.long("entityId")?.takeIf { it > 0 } ?: return null
+	val entityId = row.long("entityId")?.takeIf { it != 0L } ?: return null
 	val title = row.string("title")?.takeIf(String::isNotBlank) ?: return null
 	val body = row.string("body")?.takeIf(String::isNotBlank) ?: return null
 	val destination = row.string("destination")?.takeIf(String::isNotBlank) ?: return null
