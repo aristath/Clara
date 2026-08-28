@@ -7,6 +7,7 @@ import clara.app.system.service.ChatStreamEnd
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
 import clara.app.system.sync.CHAT_LOCAL_ORDER_AFTER_ID
+import clara.app.system.sync.LOCAL_OUTBOX_DEPENDENCY
 import clara.app.system.sync.LOCAL_SESSION_REMOVED_IDS
 import clara.app.system.sync.LOCAL_SESSION_RETAINED_IDS
 import clara.app.system.sync.MirrorDb
@@ -131,6 +132,14 @@ interface ChatController {
 	fun updateSelectedSkillId(value: String?)
 
 	fun truncateBefore(messageId: String): Boolean
+
+	fun editAndResend(
+		messageId: String,
+		text: String,
+		images: List<ChatPart.Image> = emptyList(),
+		skillId: String? = null,
+		externalContexts: List<ChatPart.ExternalContext> = emptyList(),
+	): Boolean
 
 	fun retryDelivery(messageId: String): Boolean = false
 
@@ -279,15 +288,11 @@ class ChatModel(
 				if (historyOutboxCutoff != null && outbox != null && outbox.id <= historyOutboxCutoff) continue
 				if (queuedReplacement != null && outbox != null && outbox.id <= queuedReplacement.outboxId) continue
 				if (override != null && p.idemKey in override.removedPendingIdemKeys) continue
+				val delivery = pendingDelivery(outbox)
 				kept +=
 					p.copy(
-						delivery =
-							when {
-								outbox?.status == "failed" -> ChatDelivery.FAILED
-								outbox == null -> ChatDelivery.DELIVERED
-								else -> ChatDelivery.SENDING
-							},
-						deliveryError = outbox?.lastError,
+						delivery = delivery.first,
+						deliveryError = delivery.second,
 					)
 			}
 			pending.clear()
@@ -422,6 +427,7 @@ class ChatModel(
 			val rendered = DisplayContent.render(rawContent)
 			val createdAt = payload[CHAT_LOCAL_CREATED_AT]?.jsonPrimitive?.longOrNull ?: item.createdAt
 			val orderAfterId = payload[CHAT_LOCAL_ORDER_AFTER_ID]?.jsonPrimitive?.longOrNull
+			val delivery = pendingDelivery(item)
 			restored +=
 				ChatMsg(
 					id = "p-${item.idemKey}",
@@ -431,8 +437,8 @@ class ChatModel(
 					pending = true,
 					parts = rendered.parts,
 					rawContent = rawContent,
-					delivery = if (item.status == "failed") ChatDelivery.FAILED else ChatDelivery.SENDING,
-					deliveryError = item.lastError,
+					delivery = delivery.first,
+					deliveryError = delivery.second,
 					idemKey = item.idemKey,
 					orderAfterId = orderAfterId,
 					orderAnchorKnown = CHAT_LOCAL_ORDER_AFTER_ID in payload || targetSession == null,
@@ -444,10 +450,32 @@ class ChatModel(
 	override fun retryDelivery(messageId: String): Boolean {
 		val message = synchronized(pending) { pending.firstOrNull { it.id == messageId } } ?: return false
 		val key = message.idemKey ?: return false
+		val item = db.outboxItem(key) ?: return false
+		val retryKey = failedDependency(item) ?: key
 		val service = DataSyncService.INSTANCE
-		val retried = service?.retryWrite(key) ?: db.retryOutbox(key).also { if (it) DataSyncService.start(appContext) }
+		val retried = service?.retryWrite(retryKey) ?: db.retryOutbox(retryKey).also { if (it) DataSyncService.start(appContext) }
 		if (retried) notifyChanged()
 		return retried
+	}
+
+	private fun pendingDelivery(item: MirrorDb.OutboxItem?): Pair<ChatDelivery, String?> {
+		if (item == null) return ChatDelivery.DELIVERED to null
+		if (item.status == "failed") return ChatDelivery.FAILED to item.lastError
+		val dependency = failedDependency(item)?.let(db::outboxItem)
+		return if (dependency == null) {
+			ChatDelivery.SENDING to null
+		} else {
+			ChatDelivery.FAILED to
+				listOfNotNull(EDIT_HISTORY_FAILED, dependency.lastError?.takeIf(String::isNotBlank)).joinToString(": ")
+		}
+	}
+
+	private fun failedDependency(item: MirrorDb.OutboxItem): String? {
+		val dependencyKey =
+			runCatching { item.payloadObject()[LOCAL_OUTBOX_DEPENDENCY]?.jsonPrimitive?.content }
+				.getOrNull()
+				?: return null
+		return dependencyKey.takeIf { db.outboxItem(it)?.status == "failed" }
 	}
 
 	override fun temperature(): Double = normalizeChatTemperature(prefs.getFloat(KEY_TEMPERATURE, DEFAULT_CHAT_TEMPERATURE.toFloat()).toDouble())
@@ -486,12 +514,74 @@ class ChatModel(
 		val removedPendingIdemKeys = current.drop(index).mapNotNull(ChatMsg::idemKey).toSet()
 		val payload = replacementPayload(sid, retained, removedIds)
 		val idemKey = "session-replace-${UUID.randomUUID()}"
-		val service = DataSyncService.INSTANCE
-		val queued = service?.enqueueWrite("session.replace", payload, idemKey) ?: db.enqueueOutbox("session.replace", payload, idemKey)
+		val queued = db.enqueueChatHistoryReplacement(payload, idemKey, removedPendingIdemKeys)
 		if (!queued) return false
 		historyOverrides[sid] = HistoryOverride(retained, removedIds, removedPendingIdemKeys, idemKey)
 		clearContextUsage()
-		if (service == null) DataSyncService.start(appContext)
+		DataSyncService.INSTANCE?.nudgeWrites() ?: DataSyncService.start(appContext)
+		notifyChanged()
+		return true
+	}
+
+	override fun editAndResend(
+		messageId: String,
+		text: String,
+		images: List<ChatPart.Image>,
+		skillId: String?,
+		externalContexts: List<ChatPart.ExternalContext>,
+	): Boolean {
+		val sid = activeSessionId ?: return false
+		val trimmed = text.trim()
+		if (trimmed.isEmpty() && images.isEmpty() && externalContexts.isEmpty()) return false
+		val current = messages()
+		val index = current.indexOfFirst { it.id == messageId }
+		if (index < 0 || messageId.toLongOrNull() == null) return false
+		val retained = current.take(index).filter { it.id.toLongOrNull() != null }
+		val removedIds = current.drop(index).mapNotNull { message -> message.id.takeIf { it.toLongOrNull() != null } }.toSet()
+		val removedPendingIdemKeys = current.drop(index).mapNotNull(ChatMsg::idemKey).toSet()
+		val replacementPayload = replacementPayload(sid, retained, removedIds)
+		val replacementIdemKey = "session-replace-${UUID.randomUUID()}"
+		val sendIdemKey = "chat-${UUID.randomUUID()}"
+		val createdAt = System.currentTimeMillis()
+		val orderAfterId = retained.mapNotNull(ChatMsg::orderId).maxOrNull()
+		val content = encodedChatContent(trimmed, images, externalContexts)
+		val sendPayload =
+			buildJsonObject {
+				put("content", content)
+				put("sessionId", sid)
+				put("temperature", temperature())
+				skillId?.takeIf(String::isNotBlank)?.let { put("skillId", it) }
+				put(CHAT_LOCAL_CREATED_AT, createdAt)
+				orderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
+				put(LOCAL_OUTBOX_DEPENDENCY, replacementIdemKey)
+			}
+		val optimistic =
+			ChatMsg(
+				id = "p-$sendIdemKey",
+				role = "user",
+				content = trimmed,
+				createdAt = createdAt,
+				pending = true,
+				parts = listOfNotNull(trimmed.takeIf(String::isNotEmpty)?.let(ChatPart::Text)) + images + externalContexts,
+				delivery = ChatDelivery.SENDING,
+				idemKey = sendIdemKey,
+				orderAfterId = orderAfterId,
+				orderAnchorKnown = true,
+			)
+		val queued =
+			stagePendingChatMessage(pending, optimistic) {
+				db.enqueueChatEditAndResend(
+					replacementPayload,
+					replacementIdemKey,
+					removedPendingIdemKeys,
+					sendPayload,
+					sendIdemKey,
+				)
+			}
+		if (!queued) return false
+		historyOverrides[sid] = HistoryOverride(retained, removedIds, removedPendingIdemKeys, replacementIdemKey)
+		clearContextUsage()
+		DataSyncService.INSTANCE?.nudgeWrites() ?: DataSyncService.start(appContext)
 		notifyChanged()
 		return true
 	}
@@ -608,6 +698,7 @@ class ChatModel(
 	}
 
 	companion object {
+		private const val EDIT_HISTORY_FAILED = "Could not update the earlier chat history"
 		private const val KEY_SESSION = "active_session"
 		private const val KEY_TEMPERATURE = "temperature_v1"
 	}

@@ -702,8 +702,9 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Revert here").performClick()
 
 		compose.runOnIdle {
-			assertEquals(listOf("41", "41"), controller.truncatedBefore)
-			assertEquals(listOf("Better question"), controller.sent)
+			assertEquals(listOf("41"), controller.editedResent.map { it.first })
+			assertEquals(listOf("41"), controller.truncatedBefore)
+			assertEquals(listOf("Better question"), controller.editedResent.map { it.second })
 			assertEquals(listOf("asset-edit"), controller.sentImages.map { it.assetId })
 		}
 	}
@@ -1746,6 +1747,7 @@ internal class FakeChatController(
 	private val messages: List<ChatMsg> = emptyList(),
 	private val sessions: List<ChatSession> = listOf(ChatSession("session-1", "Project", 1)),
 	initialExternalContexts: List<ChatPart.ExternalContext> = emptyList(),
+	var editAndResendSuccess: Boolean = true,
 ) : ChatController {
 	override var activeSessionId: String? = "session-1"
 	val sent = mutableListOf<String>()
@@ -1755,6 +1757,7 @@ internal class FakeChatController(
 	val persistedImages = mutableListOf<List<ChatPart.Image>>()
 	val persistedExternalContexts = mutableListOf<List<ChatPart.ExternalContext>>()
 	val truncatedBefore = mutableListOf<String>()
+	val editedResent = mutableListOf<Pair<String, String>>()
 	val retried = mutableListOf<String>()
 	private var draftValue = ""
 	private var externalContextDraft = initialExternalContexts
@@ -1786,6 +1789,21 @@ internal class FakeChatController(
 	override fun selectedSkillId(): String? = selectedSkill
 	override fun updateSelectedSkillId(value: String?) { selectedSkill = value }
 	override fun truncateBefore(messageId: String): Boolean = true.also { truncatedBefore += messageId }
+	override fun editAndResend(
+		messageId: String,
+		text: String,
+		images: List<ChatPart.Image>,
+		skillId: String?,
+		externalContexts: List<ChatPart.ExternalContext>,
+	): Boolean =
+		editAndResendSuccess.also { queued ->
+			if (queued) {
+				editedResent += messageId to text
+				sentImages += images
+				sentSkills += skillId
+				sentExternalContexts += externalContexts
+			}
+		}
 	override fun retryDelivery(messageId: String): Boolean = true.also { retried += messageId }
 	override fun draft(): String = draftValue
 	override fun updateDraft(value: String) { draftValue = value }

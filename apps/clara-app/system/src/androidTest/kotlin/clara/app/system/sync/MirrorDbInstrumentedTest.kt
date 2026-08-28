@@ -1023,6 +1023,61 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun editedResendQueuesAtomicallyAndDiscardingItsFailedReplacementCascades() {
+		MirrorDb(context).use { db ->
+			assertTrue(db.enqueueOutbox("chat.send", buildJsonObject { put("content", "stale") }, "stale-send"))
+			val replacement =
+				buildJsonObject {
+					put("sessionId", "chat-a")
+					put(LOCAL_SESSION_RETAINED_IDS, buildJsonArray { add(JsonPrimitive("10")) })
+					put(LOCAL_SESSION_REMOVED_IDS, buildJsonArray { add(JsonPrimitive("11")) })
+				}
+			val send =
+				buildJsonObject {
+					put("sessionId", "chat-a")
+					put("content", "edited")
+					put(LOCAL_OUTBOX_DEPENDENCY, "replace-edit")
+				}
+
+			assertTrue(db.enqueueChatEditAndResend(replacement, "replace-edit", setOf("stale-send"), send, "edited-send"))
+			val queued = db.pendingOutbox(now = Long.MAX_VALUE)
+			assertEquals(listOf("session.replace", "chat.send"), queued.map(MirrorDb.OutboxItem::op))
+			assertEquals("replace-edit", queued.last().payloadObject()[LOCAL_OUTBOX_DEPENDENCY]?.jsonPrimitive?.content)
+			assertEquals(setOf("11"), db.chatHistoryProjections("chat-a").single().removedIds)
+
+			db.outboxError("replace-edit", "rejected", retryable = false)
+			assertTrue(db.discardOutbox("replace-edit"))
+			assertTrue(db.pendingOutbox(now = Long.MAX_VALUE).isEmpty())
+			assertTrue(db.failedOutbox().isEmpty())
+			assertTrue(db.chatHistoryProjections("chat-a").isEmpty())
+		}
+	}
+
+	@Test
+	fun editedResendRollsBackEveryLocalChangeWhenEitherInsertFails() {
+		MirrorDb(context).use { db ->
+			assertTrue(db.enqueueOutbox("chat.send", buildJsonObject { put("content", "existing") }, "duplicate-send"))
+			assertTrue(db.enqueueOutbox("chat.send", buildJsonObject { put("content", "stale") }, "stale-send"))
+			val replacement =
+				buildJsonObject {
+					put("sessionId", "chat-a")
+					put(LOCAL_SESSION_RETAINED_IDS, buildJsonArray { add(JsonPrimitive("10")) })
+					put(LOCAL_SESSION_REMOVED_IDS, buildJsonArray { add(JsonPrimitive("11")) })
+				}
+			val send =
+				buildJsonObject {
+					put("sessionId", "chat-a")
+					put("content", "edited")
+					put(LOCAL_OUTBOX_DEPENDENCY, "replace-edit")
+				}
+
+			assertFalse(db.enqueueChatEditAndResend(replacement, "replace-edit", setOf("stale-send"), send, "duplicate-send"))
+			assertEquals(listOf("duplicate-send", "stale-send"), db.pendingOutbox().map(MirrorDb.OutboxItem::idemKey))
+			assertTrue(db.chatHistoryProjections("chat-a").isEmpty())
+		}
+	}
+
+	@Test
 	fun missingSessionRecoveryPreservesMessagesAndRetargetsTheQueuedConversation() {
 		MirrorDb(context).use { db ->
 			val first = buildJsonObject { put("content", "first"); put("sessionId", "deleted-session") }

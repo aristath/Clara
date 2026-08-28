@@ -10,6 +10,18 @@ import org.junit.jupiter.api.Test
 
 class DiagnosticsScreenTest {
 	@Test
+	fun `discarding a failed history replacement explains its dependent resend`() {
+		assertEquals(
+			"This removes the unapplied history change and its dependent edited resend. Clara's current data will stay as it is.",
+			failedChangeDiscardMessage("session.replace"),
+		)
+		assertEquals(
+			"This removes the unapplied phone change. Clara's current data will stay as it is.",
+			failedChangeDiscardMessage("todo.update"),
+		)
+	}
+
+	@Test
 	fun `parses runtime health memory disk and activity`() {
 		val snapshot =
 			parseDiagnostics(

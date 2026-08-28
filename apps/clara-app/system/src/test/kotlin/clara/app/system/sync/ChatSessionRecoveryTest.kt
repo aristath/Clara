@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ChatSessionRecoveryTest {
 	@Test
@@ -54,7 +55,7 @@ class ChatSessionRecoveryTest {
 	fun `steer wire payload excludes optimistic transcript metadata`() {
 		val payload =
 			Json.parseToJsonElement(
-				"""{"sessionId":"live-session","content":"redirect","$CHAT_LOCAL_CREATED_AT":100,"$CHAT_LOCAL_ORDER_AFTER_ID":9}""",
+				"""{"sessionId":"live-session","content":"redirect","$CHAT_LOCAL_CREATED_AT":100,"$CHAT_LOCAL_ORDER_AFTER_ID":9,"$LOCAL_OUTBOX_DEPENDENCY":"replace-first"}""",
 			).jsonObject
 		val wire = chatWirePayload(payload)
 
@@ -62,6 +63,9 @@ class ChatSessionRecoveryTest {
 		assertEquals("redirect", wire["content"]?.jsonPrimitive?.content)
 		assertFalse(CHAT_LOCAL_CREATED_AT in wire)
 		assertFalse(CHAT_LOCAL_ORDER_AFTER_ID in wire)
+		assertFalse(LOCAL_OUTBOX_DEPENDENCY in wire)
+		assertTrue(shouldDeferOutboxWrite(payload) { it == "replace-first" })
+		assertFalse(shouldDeferOutboxWrite(payload) { false })
 	}
 
 	private fun item(op: String, payload: String) =
