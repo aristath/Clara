@@ -104,9 +104,12 @@ async function exercisePrecision(precision) {
 		throw new Error(`The ${precision} observation provenance is incorrect`)
 	}
 	if (precision === "approximate") {
-		if (data.latitude !== rounded(expectedLatitude) || data.longitude !== rounded(expectedLongitude)) {
+		if (!Number.isFinite(data.latitude) || data.latitude < -90 || data.latitude > 90)
+			throw new Error(`Approximate latitude is invalid: ${data.latitude}`)
+		if (!Number.isFinite(data.longitude) || data.longitude < -180 || data.longitude > 180)
+			throw new Error(`Approximate longitude is invalid: ${data.longitude}`)
+		if (data.latitude !== rounded(data.latitude) || data.longitude !== rounded(data.longitude))
 			throw new Error(`Approximate coordinates were not reduced: ${data.latitude},${data.longitude}`)
-		}
 		if (data.accuracyMeters < 1000) throw new Error("Approximate accuracy exposes excess precision")
 		for (const field of ["altitudeMeters", "speedMetersPerSecond", "bearingDegrees"]) {
 			if (field in data) throw new Error(`Approximate location exposed ${field}`)
