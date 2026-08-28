@@ -1010,7 +1010,16 @@ fun ChatSurface(
 			}
 		}
 	}
-	val contextUsage = remember(liveRevision, active) { controller.contextUsageTokens() }
+	val compactionUnresolved =
+		remember(mirrorRevision, active) {
+			active != null &&
+				repository.queuedChanges(setOf("session.compact")).any { change ->
+					change.payload.string("sessionId") == active
+				}
+		}
+	val contextUsage = remember(liveRevision, mirrorRevision, active, compactionUnresolved) {
+		if (compactionUnresolved) null else controller.contextUsageTokens()
+	}
 	val activeName = activeSession?.name ?: "New chat"
 	val running =
 		remember(mirrorRevision, active) {
