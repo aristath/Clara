@@ -97,6 +97,69 @@ class WorkspaceMutationRestorationInstrumentedTest {
 
 		runOnIdle { assertEquals("file.delete", source.enqueued.single().first) }
 	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun creationDraftRejectsUnpersistedOpenTypingAndDiscard() = runComposeUiTest {
+		val source = FakeSystemSource(mapOf("files.list" to emptyWorkspace()), draftSaveSuccess = false)
+		setContent { ClaraTheme { FilesScreen(ClaraRepository(source)) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("New file").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("New file").performClick()
+		onNodeWithText("Couldn’t open the creation form", substring = true).assertIsDisplayed()
+		onNodeWithText("New text file").assertDoesNotExist()
+
+		runOnIdle { source.draftSaveSuccess = true }
+		onNodeWithText("New file").performClick()
+		onNodeWithText("Name").performTextInput("durable.md")
+		runOnIdle {
+			assertTrue(source.drafts.values.any { it.contains("durable.md") })
+			source.draftSaveSuccess = false
+		}
+		onNode(hasText("durable.md") and hasSetTextAction()).performTextReplacement("must-not-appear.md")
+		onNodeWithText("Couldn’t save this creation draft locally", substring = true).assertIsDisplayed()
+		onNode(hasText("durable.md") and hasSetTextAction()).assertIsDisplayed()
+
+		onNodeWithText("Cancel").performClick()
+		onNodeWithText("Couldn’t discard this creation draft locally", substring = true).assertIsDisplayed()
+		onNodeWithText("New text file").assertIsDisplayed()
+		runOnIdle {
+			assertTrue(source.drafts.values.any { it.contains("durable.md") })
+			assertTrue(source.loadDraft("file:create-active") != null)
+		}
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun renameDraftRejectsUnpersistedOpenTypingAndDiscard() = runComposeUiTest {
+		val source = FakeSystemSource(mapOf("files.list" to workspaceWithFile()), draftSaveSuccess = false)
+		setContent { ClaraTheme { FilesScreen(ClaraRepository(source)) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("today.md").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithContentDescription("Actions for today.md").performClick()
+		onNodeWithText("Rename or move").performClick()
+		onNodeWithText("Couldn’t open the rename form", substring = true).assertIsDisplayed()
+
+		runOnIdle { source.draftSaveSuccess = true }
+		onNodeWithContentDescription("Actions for today.md").performClick()
+		onNodeWithText("Rename or move").performClick()
+		onNode(hasText("today.md") and hasSetTextAction()).performTextReplacement("notes/durable.md")
+		runOnIdle {
+			assertEquals("notes/durable.md", source.loadDraft("file:rename:today.md"))
+			source.draftSaveSuccess = false
+		}
+		onNode(hasText("notes/durable.md") and hasSetTextAction()).performTextReplacement("must/not/appear.md")
+		onNodeWithText("Couldn’t save this rename draft locally", substring = true).assertIsDisplayed()
+		onNode(hasText("notes/durable.md") and hasSetTextAction()).assertIsDisplayed()
+
+		onNodeWithText("Cancel").performClick()
+		onNodeWithText("Couldn’t discard this rename draft locally", substring = true).assertIsDisplayed()
+		onNodeWithText("Rename or move").assertIsDisplayed()
+		runOnIdle {
+			assertEquals("notes/durable.md", source.loadDraft("file:rename:today.md"))
+			assertTrue(source.loadDraft("file:rename-active") != null)
+		}
+	}
 }
 
 private fun emptyWorkspace() =
