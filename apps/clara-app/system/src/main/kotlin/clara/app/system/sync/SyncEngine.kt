@@ -202,7 +202,12 @@ class SyncEngine(
 		pullAndCheckpointSyncBatches(
 			state = state,
 			sink = sink,
-			request = { cursors -> c.request(c.syncReq(cursors, MIRROR_BATCH_CAP), timeoutMs = 30_000).jsonObject },
+			request = { cursors ->
+				val response = c.request(c.syncReq(cursors, MIRROR_BATCH_CAP), timeoutMs = 30_000).jsonObject
+				val error = (response["error"] as? JsonPrimitive)?.content
+				if (!error.isNullOrBlank()) throw PipeConnector.PipeError("Core sync failed: $error")
+				response
+			},
 			checkpoint = ::saveState,
 			shouldContinue = { db.pendingOutbox().isEmpty() },
 			onBatchApplied = {

@@ -660,6 +660,10 @@ async function handleSync(conn: ConnectionState, frame: PipeFrame): Promise<void
 			truncated: result.truncated,
 		})
 	} catch (err) {
+		console.error("[clara-pipe] sync failed", {
+			user: userId,
+			error: err instanceof Error ? err.message : "sync_failed",
+		})
 		sendFrame(conn, {
 			t: "sync.res",
 			req: frame.seq,
