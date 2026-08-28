@@ -3,13 +3,16 @@ package clara.app.ui.screens
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.StateRestorationTester
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
+import clara.app.system.chat.ChatMsg
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.ChatHeaderAction
 import clara.app.ui.design.ClaraTheme
@@ -89,5 +92,57 @@ class ChatSessionActionRestorationInstrumentedTest {
 			assertNull(controller.activeSessionId)
 			assertEquals("session.delete", source.enqueued.single().first)
 		}
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun agentChoiceRemainsOpenUntilTheChangeIsDurablyQueued() = runComposeUiTest {
+		val source = FakePrimarySource(enqueueSuccess = false)
+		var action: ChatHeaderAction? = ChatHeaderAction.CHOOSE_AGENT
+		setContent {
+			ClaraTheme {
+				ChatSurface(
+					ClaraRepository(source),
+					FakeChatController(),
+					headerAction = action,
+					onHeaderActionHandled = { action = null },
+				)
+			}
+		}
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Agent for this chat").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Default").performClick()
+		onNodeWithText("Couldn’t save the agent change locally. Try again.").assertIsDisplayed()
+		onNodeWithText("Agent for this chat").assertIsDisplayed()
+		runOnIdle { source.enqueueSuccess = true }
+		onNodeWithText("Default").performClick()
+
+		onAllNodesWithText("Agent for this chat").assertCountEquals(0)
+		runOnIdle { assertEquals("session.agent", source.enqueued.single().first) }
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun rejectedReactionIsReportedAndCanBeRetried() = runComposeUiTest {
+		val source = FakePrimarySource(enqueueSuccess = false)
+		setContent {
+			ClaraTheme {
+				ChatSurface(
+					ClaraRepository(source),
+					FakeChatController(messages = listOf(ChatMsg("42", "assistant", "Answer", 1))),
+				)
+			}
+		}
+
+		onNodeWithContentDescription("Helpful").performClick()
+		onNodeWithText("Couldn’t save the reaction locally. Try again.").assertIsDisplayed()
+		runOnIdle {
+			assertEquals(emptyList<Pair<String, kotlinx.serialization.json.JsonObject>>(), source.enqueued)
+			source.enqueueSuccess = true
+		}
+		onNodeWithContentDescription("Helpful").performClick()
+
+		onAllNodesWithText("Couldn’t save the reaction locally. Try again.").assertCountEquals(0)
+		runOnIdle { assertEquals("message.react", source.enqueued.single().first) }
 	}
 }

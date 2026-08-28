@@ -952,7 +952,10 @@ fun ChatSurface(
 					rename = true
 				}
 			}
-			ChatHeaderAction.CHOOSE_AGENT -> if (active != null) agentDialog = true
+			ChatHeaderAction.CHOOSE_AGENT -> if (active != null) {
+				chatActionError = null
+				agentDialog = true
+			}
 			ChatHeaderAction.USE_SKILL -> skillDialog = true
 			ChatHeaderAction.COMPACT -> {
 				active?.let {
@@ -1081,6 +1084,13 @@ fun ChatSurface(
 							}
 							if (repository.mutate(op, payload).isSuccess) {
 								reactions = if (selected == type) reactions - messageId else reactions + (messageId to type)
+								if (sendFeedback == "Couldn’t save the reaction locally. Try again.") {
+									sendFeedback = null
+									sendFailed = false
+								}
+							} else {
+								sendFeedback = "Couldn’t save the reaction locally. Try again."
+								sendFailed = true
 							}
 						},
 						onRetryDelivery = { controller.retryDelivery(message.id) },
@@ -1634,17 +1644,32 @@ fun ChatSurface(
 		)
 	}
 	if (agentDialog) {
+		fun selectAgent(agentId: String?) {
+			val sessionId = active ?: return
+			val payload =
+				buildJsonObject {
+					put("sessionId", sessionId)
+					if (agentId == null) put("agentId", kotlinx.serialization.json.JsonNull) else put("agentId", agentId)
+				}
+			if (repository.mutate("session.agent", payload).isSuccess) {
+				chatActionError = null
+				agentDialog = false
+			} else {
+				chatActionError = "Couldn’t save the agent change locally. Try again."
+			}
+		}
 		AlertDialog(
-			onDismissRequest = { agentDialog = false },
+			onDismissRequest = { chatActionError = null; agentDialog = false },
 			title = { Text("Agent for this chat") },
 			text = {
-				Column {
-					AgentChoiceRow("Default", null) { active?.let { repository.mutate("session.agent", buildJsonObject { put("sessionId", it); put("agentId", kotlinx.serialization.json.JsonNull) }) }; agentDialog = false }
-					agents.forEach { agent -> AgentChoiceRow(agent.name, agent.id) { active?.let { repository.mutate("session.agent", buildJsonObject { put("sessionId", it); put("agentId", agent.id) }) }; agentDialog = false } }
+				Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+					chatActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+					AgentChoiceRow("Default", null) { selectAgent(null) }
+					agents.forEach { agent -> AgentChoiceRow(agent.name, agent.id) { selectAgent(agent.id) } }
 				}
 			},
 			confirmButton = {},
-			dismissButton = { TextButton(onClick = { agentDialog = false }) { Text("Cancel") } },
+			dismissButton = { TextButton(onClick = { chatActionError = null; agentDialog = false }) { Text("Cancel") } },
 		)
 	}
 }
