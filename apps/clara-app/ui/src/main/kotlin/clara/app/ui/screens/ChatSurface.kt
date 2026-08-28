@@ -101,6 +101,7 @@ import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.service.DataSyncService
+import clara.app.system.sync.LOCAL_REACTION_SESSION_ID
 import clara.app.ui.components.QuietCard
 import clara.app.ui.components.ChatMarkdown
 import clara.app.ui.components.ChatHeaderAction
@@ -979,6 +980,7 @@ fun ChatSurface(
 							val op = if (selected == type) "message.reaction.clear" else "message.react"
 							val payload = buildJsonObject {
 								put("messageId", messageId)
+								active?.let { put(LOCAL_REACTION_SESSION_ID, it) }
 								if (op == "message.react") put("type", type)
 							}
 							if (repository.mutate(op, payload).isSuccess) {

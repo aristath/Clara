@@ -47,6 +47,7 @@ import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.service.ConnectionSnapshot
+import clara.app.system.sync.LOCAL_REACTION_SESSION_ID
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.components.ChatHeaderAction
 import clara.app.ui.components.ChatHeaderMenu
@@ -468,6 +469,7 @@ class PrimaryScreensInstrumentedTest {
 				listOf("message.reaction.clear", "message.react", "session.rename"),
 				source.enqueued.map { it.first },
 			)
+			assertEquals(listOf("session-1", "session-1"), source.enqueued.take(2).map { it.second[LOCAL_REACTION_SESSION_ID]?.toString()?.trim('"') })
 			assertEquals("Field notes", source.enqueued[2].second["name"]?.toString()?.trim('"'))
 			assertEquals(null, controller.activeSessionId)
 		}

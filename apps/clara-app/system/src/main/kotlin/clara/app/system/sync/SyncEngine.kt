@@ -330,6 +330,15 @@ class SyncEngine(
 			}
 			return
 		}
+		if (operation == "message.react" || operation == "message.reaction.clear") {
+			val affectedSession = payload[LOCAL_REACTION_SESSION_ID]?.jsonPrimitive?.content
+			for ((method, params) in db.cachedRpcRequests(setOf("sessions.reactions"))) {
+				if (affectedSession == null || params["sessionId"]?.jsonPrimitive?.content == affectedSession) {
+					refreshRpcCache(connector, method, params)
+				}
+			}
+			return
+		}
 		if (operation.startsWith("file.")) {
 			refreshFilesAfterWrite(connector, operation, payload)
 			return

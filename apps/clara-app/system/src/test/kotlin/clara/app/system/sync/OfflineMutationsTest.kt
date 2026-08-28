@@ -33,6 +33,21 @@ class OfflineMutationsTest {
 	}
 
 	@Test
+	fun `reaction session ownership is retained locally but stripped from Core payload`() {
+		val payload =
+			buildJsonObject {
+				put("messageId", 42)
+				put("type", "heart")
+				put(LOCAL_REACTION_SESSION_ID, "chat-a")
+			}
+		val ready = assertIs<OfflineWirePayload.Ready>(resolveOfflineWirePayload("message.react", payload) { _, _ -> null })
+
+		assertEquals("42", ready.payload["messageId"]!!.jsonPrimitive.content)
+		assertEquals("heart", ready.payload["type"]!!.jsonPrimitive.content)
+		assertNull(ready.payload[LOCAL_REACTION_SESSION_ID])
+	}
+
+	@Test
 	fun `todo create receives a stable private local identity and projects immediately`() {
 		val prepared =
 			prepareOfflineMutation(
