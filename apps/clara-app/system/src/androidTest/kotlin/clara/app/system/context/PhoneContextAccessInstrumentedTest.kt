@@ -225,6 +225,49 @@ class PhoneContextAccessInstrumentedTest {
 				PhoneGeofenceTransition.EXIT,
 			)
 		assertTrue(access.queueObservation(preciseEvent))
+		MirrorDb(context).use { db ->
+			assertEquals(MirrorDb.AutomationEventQueueStats(queued = 1), db.automationEventQueueStats())
+			assertEquals(1, db.flushAutomationEventBatches(now = 1_002))
+			val event = db.outboxForOperations(setOf("automation.event.batch")).single().payloadObject()["events"]!!.jsonArray.single().jsonObject
+			assertEquals("location", event["kind"]?.jsonPrimitive?.content)
+			assertEquals("exit", event["payload"]?.jsonObject?.get("transition")?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
+	fun deviceSamplesBaselineThenEmitOnlyChargingAndConnectivityTransitions() {
+		val access = PhoneContextAccess(context, { grants }, {})
+		assertEquals(
+			PhoneContextChangeResult.QUEUED,
+			access.configure(PhoneContextConfiguration(deviceStateEnabled = true, retentionDays = 30)),
+		)
+		fun observation(id: String, at: Long, charging: Boolean, network: PhoneNetworkType) =
+			deviceStateObservation(
+				id = id,
+				observedAt = at,
+				batteryPercent = 42,
+				charging = charging,
+				powerSave = false,
+				networkType = network,
+				metered = false,
+				validated = network != PhoneNetworkType.NONE,
+				headset = PhoneHeadsetState.NONE,
+				bluetooth = emptyList(),
+			)
+
+		assertTrue(access.queueObservation(observation("51000000-0000-4000-8000-000000000001", 10_000, false, PhoneNetworkType.NONE)))
+		assertTrue(access.queueObservation(observation("51000000-0000-4000-8000-000000000002", 10_001, false, PhoneNetworkType.NONE)))
+		MirrorDb(context).use { assertEquals(MirrorDb.AutomationEventQueueStats(), it.automationEventQueueStats()) }
+		assertTrue(access.queueObservation(observation("51000000-0000-4000-8000-000000000003", 10_002, true, PhoneNetworkType.NONE)))
+		assertTrue(access.queueObservation(observation("51000000-0000-4000-8000-000000000004", 10_003, true, PhoneNetworkType.WIFI)))
+		MirrorDb(context).use { db ->
+			assertEquals(MirrorDb.AutomationEventQueueStats(queued = 2), db.automationEventQueueStats())
+			assertEquals(1, db.flushAutomationEventBatches(now = 10_004))
+			val events = db.outboxForOperations(setOf("automation.event.batch")).single().payloadObject()["events"]!!.jsonArray
+			assertEquals(listOf("charging", "connectivity"), events.map { it.jsonObject["kind"]!!.jsonPrimitive.content })
+			assertEquals("connected", events[0].jsonObject["payload"]!!.jsonObject["state"]?.jsonPrimitive?.content)
+			assertEquals("online", events[1].jsonObject["payload"]!!.jsonObject["state"]?.jsonPrimitive?.content)
+		}
 	}
 
 	@Test

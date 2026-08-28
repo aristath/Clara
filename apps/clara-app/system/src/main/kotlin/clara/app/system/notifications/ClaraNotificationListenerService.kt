@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import clara.app.system.automation.PhoneAutomationEventFactory
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
@@ -168,6 +169,15 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 						normalized.payload.toString(),
 						normalized.observedAt,
 					)
+					db.enqueueAutomationEvent(
+						PhoneAutomationEventFactory.notification(
+							normalized.payload,
+							lifecycle,
+							normalized.postTime,
+							normalized.observedAt,
+							preferences.retentionDays,
+						),
+					)
 					enqueue(db, "phone.notification.upsert", normalized.payload)
 				}
 			}.onFailure { Log.w(TAG, "notification capture failed", it) }
@@ -181,21 +191,27 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 		val removedAt = System.currentTimeMillis()
 		scope.launch {
 			runCatching {
-				if (!PhoneNotificationSettings(applicationContext).preferences().enabled) return@runCatching
+				val preferences = PhoneNotificationSettings(applicationContext).preferences()
+				if (!preferences.enabled) return@runCatching
 				MirrorDb(applicationContext).use { db ->
 					db.prunePhoneNotificationRecords(
 						removedAt,
-						retentionMs(PhoneNotificationSettings(applicationContext).preferences().retentionDays),
+						retentionMs(preferences.retentionDays),
 					)
 					val record = db.activePhoneNotificationRecord(sbn.key) ?: return@use
 					if (!db.deactivatePhoneNotificationRecord(record.recordId, removedAt)) return@use
+					val reasonName = removalReasonName(reason)
 					val payload =
 						buildJsonObject {
 							put("id", record.recordId)
 							put("removedAt", removedAt)
 							put("reason", reason)
-							put("reasonName", removalReasonName(reason))
+							put("reasonName", reasonName)
 						}
+					val retained = Json.parseToJsonElement(record.payload).jsonObject
+					db.enqueueAutomationEvent(
+						PhoneAutomationEventFactory.notificationRemoved(retained, removedAt, reasonName, preferences.retentionDays),
+					)
 					enqueue(db, "phone.notification.remove", payload)
 				}
 			}.onFailure { Log.w(TAG, "notification removal capture failed", it) }

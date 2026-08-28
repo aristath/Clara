@@ -155,6 +155,60 @@ export function pruneAutomationEventOutbox(db: DatabaseType, before: number): nu
 		.run(before).changes
 }
 
+/** Delete retained phone observations under the same device/category consent boundary. */
+export function purgeAutomationEventObservations(
+	db: DatabaseType,
+	devicePubkey: string,
+	categories: ReadonlySet<string>,
+): number {
+	ensureAutomationEventOutbox(db)
+	const device = boundedText(devicePubkey, MAX_DEVICE_KEY, "automation_event_device_invalid")
+	const normalized = [...categories].map((category) =>
+		boundedText(category, MAX_DELETION_CATEGORY, "automation_event_observation_deletion_invalid"),
+	)
+	if (normalized.length < 1 || normalized.length > 20 || new Set(normalized).size !== normalized.length) {
+		throw new Error("automation_event_observation_deletion_invalid")
+	}
+	const placeholders = normalized.map(() => "?").join(", ")
+	return db
+		.prepare(
+			`DELETE FROM automation_event_outbox
+			 WHERE json_extract(event_json, '$.devicePubkey') = ?
+			   AND json_extract(event_json, '$.observation.deletionCategory') IN (${placeholders})`,
+		)
+		.run(device, ...normalized).changes
+}
+
+export function purgeAutomationHealthObservations(
+	db: DatabaseType,
+	devicePubkey: string,
+	recordTypes: ReadonlySet<string>,
+): number {
+	ensureAutomationEventOutbox(db)
+	const device = boundedText(devicePubkey, MAX_DEVICE_KEY, "automation_event_device_invalid")
+	const normalized = [...recordTypes].map((type) => boundedText(type, 100, "automation_health_record_type_invalid"))
+	if (normalized.length < 1 || normalized.length > 100 || new Set(normalized).size !== normalized.length) {
+		throw new Error("automation_health_record_type_invalid")
+	}
+	const placeholders = normalized.map(() => "?").join(", ")
+	return db
+		.prepare(
+			`DELETE FROM automation_event_outbox
+			 WHERE json_extract(event_json, '$.devicePubkey') = ?
+			   AND json_extract(event_json, '$.observation.deletionCategory') = 'health'
+			   AND json_extract(event_json, '$.payload.recordType') IN (${placeholders})`,
+		)
+		.run(device, ...normalized).changes
+}
+
+export function purgePhoneAutomationObservationsForDevice(db: DatabaseType, devicePubkey: string): number {
+	return purgeAutomationEventObservations(
+		db,
+		devicePubkey,
+		new Set(["notifications", "location", "activity", "device_state", "health"]),
+	)
+}
+
 export function subscribeAutomationEventWake(listener: WakeListener): () => void {
 	wakeListeners.add(listener)
 	return () => wakeListeners.delete(listener)

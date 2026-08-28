@@ -847,6 +847,13 @@ class MirrorDbInstrumentedTest {
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_accessibility_audit'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='phone_accessibility_reviews'", null).use { it.moveToFirst() })
 			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='automation_event_queue'", null).use { it.moveToFirst() })
+			assertTrue(upgraded.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE name='automation_event_source_state'", null).use { it.moveToFirst() })
+			assertTrue(
+				upgraded.readableDatabase.rawQuery("PRAGMA table_info(automation_event_queue)", null).use { cursor ->
+					val name = cursor.getColumnIndexOrThrow("name")
+					generateSequence { if (cursor.moveToNext()) cursor.getString(name) else null }.any { it == "subject" }
+				},
+			)
 		}
 	}
 

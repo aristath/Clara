@@ -112,6 +112,11 @@ import {
 	upsertPhoneHealthBatch,
 } from "$lib/server/phone-health/store"
 import { enqueuePhoneAutomationEventBatch } from "$lib/server/automations/phone-events"
+import {
+	purgeAutomationEventObservations,
+	purgeAutomationHealthObservations,
+	purgePhoneAutomationObservationsForDevice,
+} from "$lib/server/automations/event-outbox"
 import { settleAutomationRunForPhoneCommand } from "$lib/server/automations/phone-command-runs"
 import { createAutomationStore } from "$lib/server/automations/store"
 import {
@@ -419,7 +424,13 @@ async function runOp(
 		}
 		case "phone.notification.purge": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return { ok: true, ref: purgePhoneNotificationHistory(payload, devicePubkey) }
+			const db = getSessionsHandle().db
+			const ref = db.transaction(() => {
+				const result = purgePhoneNotificationHistory(payload, devicePubkey, db)
+				const automationEvents = purgeAutomationEventObservations(db, devicePubkey, new Set(["notifications"]))
+				return { ...result, automationEvents }
+			})()
+			return { ok: true, ref }
 		}
 		case "phone.notification.command.result": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
@@ -629,7 +640,18 @@ async function runOp(
 		}
 		case "phone.context.purge": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return { ok: true, ref: purgePhoneContext(payload, devicePubkey) }
+			const db = getSessionsHandle().db
+			let categories: Set<string> | null = null
+			if (payload.scope === "all") categories = new Set(["location", "activity", "device_state"])
+			else if (payload.scope === "location") categories = new Set(["location"])
+			else if (payload.scope === "activity") categories = new Set(["activity"])
+			else if (payload.scope === "device_state") categories = new Set(["device_state"])
+			const ref = db.transaction(() => {
+				const result = purgePhoneContext(payload, devicePubkey, db)
+				const automationEvents = categories ? purgeAutomationEventObservations(db, devicePubkey, categories) : 0
+				return { ...result, automationEvents }
+			})()
+			return { ok: true, ref }
 		}
 		case "phone.health.configure": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
@@ -641,7 +663,20 @@ async function runOp(
 		}
 		case "phone.health.purge": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return { ok: true, ref: purgePhoneHealth(payload, devicePubkey) }
+			const db = getSessionsHandle().db
+			const ref = db.transaction(() => {
+				const result = purgePhoneHealth(payload, devicePubkey, db)
+				const automationEvents =
+					payload.scope === "types" && Array.isArray(payload.types)
+						? purgeAutomationHealthObservations(
+								db,
+								devicePubkey,
+								new Set(payload.types.filter((type): type is string => typeof type === "string")),
+							)
+						: purgeAutomationEventObservations(db, devicePubkey, new Set(["health"]))
+				return { ...result, automationEvents }
+			})()
+			return { ok: true, ref }
 		}
 		case "file.mkdir":
 			return routeWrite(fileAction, userId, { body: { action: "mkdir", path: payload.path } })
@@ -1001,6 +1036,7 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	purgePhoneContactsForDevice(device.pubkey)
 	purgePhoneContextForDevice(device.pubkey)
 	purgePhoneHealthForDevice(device.pubkey)
+	purgePhoneAutomationObservationsForDevice(getSessionsHandle().db, device.pubkey)
 	return { ok: true, ref: { id, cancelledCommands } }
 }
 
@@ -1015,6 +1051,7 @@ function deviceRevokeAll(userId: string): WriteResult {
 			purgePhoneContactsForDevice(device.pubkey)
 			purgePhoneContextForDevice(device.pubkey)
 			purgePhoneHealthForDevice(device.pubkey)
+			purgePhoneAutomationObservationsForDevice(getSessionsHandle().db, device.pubkey)
 			revoked += 1
 		}
 	}

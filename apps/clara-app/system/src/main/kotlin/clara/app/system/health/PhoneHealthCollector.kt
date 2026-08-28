@@ -8,6 +8,8 @@ import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import clara.app.system.automation.PhoneAutomationEventFactory
+import clara.app.system.automation.PhoneAutomationEventKind
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
@@ -183,6 +185,7 @@ class PhoneHealthCollector(
 						collectType(
 							PhoneHealthCatalog.require(type),
 							state.effective.historyDays,
+							state.effective.retentionDays,
 							db,
 						)
 					}.getOrElse { error ->
@@ -198,15 +201,21 @@ class PhoneHealthCollector(
 	private suspend fun collectType(
 		definition: PhoneHealthRecordDefinition,
 		historyDays: Int,
+		retentionDays: Int,
 		db: MirrorDb?,
 	): PhoneHealthSyncReport {
 		val currentToken = access.changeToken(definition.id)
-		return if (currentToken == null) initialSync(definition, historyDays, db) else incrementalSync(definition, historyDays, currentToken, db)
+		return if (currentToken == null) {
+			initialSync(definition, historyDays, retentionDays, db)
+		} else {
+			incrementalSync(definition, historyDays, retentionDays, currentToken, db)
+		}
 	}
 
 	private suspend fun initialSync(
 		definition: PhoneHealthRecordDefinition,
 		historyDays: Int,
+		retentionDays: Int,
 		db: MirrorDb?,
 	): PhoneHealthSyncReport {
 		val tokenBeforeRead = source.changesToken(definition)
@@ -219,7 +228,7 @@ class PhoneHealthCollector(
 		do {
 			val page = source.readRecords(definition, start, end, pageToken, observedAt)
 			val changes = page.records.map(PhoneHealthSourceChange::Upsert)
-			report += queueChanges(definition, changes, observedAt, db)
+			report += queueChanges(definition, changes, observedAt, retentionDays, emitAutomationEvents = false, db = db)
 			pageToken = page.nextPageToken
 			if (pageToken != null && !seenTokens.add(pageToken)) error("Health Connect repeated an initial-read page token")
 		} while (pageToken != null)
@@ -231,6 +240,7 @@ class PhoneHealthCollector(
 	private suspend fun incrementalSync(
 		definition: PhoneHealthRecordDefinition,
 		historyDays: Int,
+		retentionDays: Int,
 		initialToken: String,
 		db: MirrorDb?,
 	): PhoneHealthSyncReport {
@@ -244,14 +254,14 @@ class PhoneHealthCollector(
 			val page = source.changes(definition, token, observedAt)
 			if (page.tokenExpired) {
 				access.clearChangeTokens(setOf(definition.id))
-				return report + initialSync(definition, historyDays, db)
+				return report + initialSync(definition, historyDays, retentionDays, db)
 			}
 			val cutoff = observedAt - historyDays * DAY_MS
 			val approved =
 				page.changes.filter { change ->
 					change !is PhoneHealthSourceChange.Upsert || change.record.healthEndTime() >= cutoff
 				}
-			report += queueChanges(definition, approved, observedAt, db)
+			report += queueChanges(definition, approved, observedAt, retentionDays, emitAutomationEvents = true, db = db)
 			check(access.saveChangeToken(definition.id, page.nextChangesToken)) { "Health Connect authority changed during collection" }
 			access.markCollected(observedAt)
 			token = page.nextChangesToken
@@ -265,6 +275,8 @@ class PhoneHealthCollector(
 		definition: PhoneHealthRecordDefinition,
 		changes: List<PhoneHealthSourceChange>,
 		observedAt: Long,
+		retentionDays: Int,
+		emitAutomationEvents: Boolean,
 		db: MirrorDb?,
 	): PhoneHealthSyncReport {
 		var batches = 0
@@ -296,7 +308,34 @@ class PhoneHealthCollector(
 						),
 					)
 				}
-			val queued = withDb(db) { it.enqueuePhoneHealthBatch(payload, "phone-health-batch-$id") }
+			val queued =
+				withDb(db) { local ->
+					val retained = local.enqueuePhoneHealthBatch(payload, "phone-health-batch-$id")
+					if (retained) {
+						for (change in chunk) {
+							when (change) {
+								is PhoneHealthSourceChange.Upsert -> {
+									val recordId = change.record["recordId"]?.jsonPrimitive?.content ?: error("Health record ID is missing")
+									val created = if (emitAutomationEvents) PhoneAutomationEventFactory.health(id, change.record, "created", observedAt, retentionDays) else null
+									val updated = if (emitAutomationEvents) PhoneAutomationEventFactory.health(id, change.record, "updated", observedAt, retentionDays) else null
+									local.enqueueAutomationSourceChange(
+										sourceKey = "health:${definition.id}:$recordId",
+										sourceKind = PhoneAutomationEventKind.HEALTH,
+										fingerprint = change.record.toString(),
+										initialEvent = created,
+										changedEvent = updated,
+										expiresAt = observedAt + retentionDays * DAY_MS,
+										now = observedAt,
+										sourceSubject = definition.id,
+									)
+								}
+								is PhoneHealthSourceChange.Delete ->
+									local.clearAutomationSourceState("health:${definition.id}:${change.recordId}")
+							}
+						}
+					}
+					retained
+				}
 			check(queued) { "Health Connect batch could not be retained" }
 			batches++
 		}
