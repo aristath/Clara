@@ -232,15 +232,21 @@ class MainActivity : ComponentActivity() {
 
 		fun scheduleBackgroundStop(context: Context) {
 			cancelPendingBackgroundStop()
+			val scheduledPairingEpoch = DataSyncService.pairingEpoch()
 			pendingBackgroundStop =
 				Runnable {
 					pendingBackgroundStop = null
 					val appStillVisible =
 						ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 					if (!appStillVisible) {
-					ClaraNotifications.visibility = ClaraNotifications.visibility.copy(appVisible = false)
-					clara.app.system.sync.MirrorDb(context).use { PhoneDeviceCommands.reconcile(context, it) }
-					if (!DataSyncService.keepLiveInBackground(context)) {
+						ClaraNotifications.visibility = ClaraNotifications.visibility.copy(appVisible = false)
+						if (!shouldApplyScheduledBackgroundStop(scheduledPairingEpoch, DataSyncService.pairingEpoch(), appStillVisible)) {
+							return@Runnable
+						}
+						if (DataSyncService.hasPairing(context)) {
+							clara.app.system.sync.MirrorDb(context).use { PhoneDeviceCommands.reconcile(context, it) }
+						}
+						if (!DataSyncService.keepLiveInBackground(context)) {
 							DataSyncService.stopLive(context)
 							if (DataSyncService.hasPairing(context)) ClaraBackgroundSync.enqueueCatchUp(context)
 						}
@@ -251,6 +257,12 @@ class MainActivity : ComponentActivity() {
 	}
 
 }
+
+internal fun shouldApplyScheduledBackgroundStop(
+	scheduledPairingEpoch: Long,
+	currentPairingEpoch: Long,
+	appStillVisible: Boolean,
+): Boolean = !appStillVisible && scheduledPairingEpoch == currentPairingEpoch
 
 internal fun destinationFromIntent(intent: Intent?): AppDestination? =
 	destinationFromName(
