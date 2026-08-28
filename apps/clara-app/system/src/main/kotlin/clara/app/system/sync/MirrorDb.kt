@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import clara.app.system.automation.PhoneAutomationEvent
 import clara.app.system.security.SensitivePayloadCodec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -94,6 +95,7 @@ class MirrorDb(
 		createV16Tables(db)
 		createV17Repairs(db)
 		createV18Repairs(db)
+		createV19Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -125,6 +127,7 @@ class MirrorDb(
 		if (oldVersion < 16) createV16Tables(db)
 		if (oldVersion < 17) createV17Repairs(db)
 		if (oldVersion < 18) createV18Repairs(db)
+		if (oldVersion < 19) createV19Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -434,6 +437,28 @@ class MirrorDb(
 				WHERE op = 'notification.ack'
 					AND idem_key LIKE 'notification-ack-batch-%'
 					AND length(idem_key) > 64""",
+		)
+	}
+
+	private fun createV19Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS automation_event_queue (
+				event_id TEXT PRIMARY KEY,
+				kind TEXT NOT NULL CHECK(kind IN ('notification', 'location', 'activity', 'charging', 'connectivity', 'health')),
+				occurred_at INTEGER NOT NULL,
+				observed_at INTEGER NOT NULL,
+				expires_at INTEGER NOT NULL,
+				retention_days INTEGER NOT NULL,
+				batch_id TEXT,
+				payload TEXT NOT NULL,
+				created_at INTEGER NOT NULL
+			)""",
+		)
+		db.execSQL(
+			"CREATE INDEX IF NOT EXISTS idx_automation_event_queue_batch ON automation_event_queue(batch_id, occurred_at, event_id)",
+		)
+		db.execSQL(
+			"CREATE INDEX IF NOT EXISTS idx_automation_event_queue_expiry ON automation_event_queue(expires_at, batch_id)",
 		)
 	}
 
@@ -2323,6 +2348,158 @@ class MirrorDb(
 		writableDatabase.insertWithOnConflict("sync_state", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
 	}
 
+	// --- phone automation events ------------------------------------------------
+
+	/** Retain one immutable observation without opening a network connection. */
+	fun enqueueAutomationEvent(
+		event: PhoneAutomationEvent,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(now > 0) { "Automation event queue time is invalid" }
+		val encoded = event.wirePayload().toString()
+		val expiresAt = Math.addExact(event.occurredAt, event.retentionDays * DAY_MS)
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			val existing =
+				database.query(
+					"automation_event_queue",
+					arrayOf("payload"),
+					"event_id = ?",
+					arrayOf(event.id),
+					null,
+					null,
+					null,
+				).use { cursor ->
+					if (!cursor.moveToFirst()) null
+					else sensitivePayloads.decode(automationEventPayloadScope(event.id), cursor.getString(0))
+				}
+			if (existing != null) {
+				require(existing == encoded) { "Automation event ID conflicts with retained content" }
+				database.setTransactionSuccessful()
+				return false
+			}
+			val values =
+				ContentValues().apply {
+					put("event_id", event.id)
+					put("kind", event.kind.wireValue)
+					put("occurred_at", event.occurredAt)
+					put("observed_at", event.observedAt)
+					put("expires_at", expiresAt)
+					put("retention_days", event.retentionDays)
+					put("payload", sensitivePayloads.encode(automationEventPayloadScope(event.id), encoded))
+					put("created_at", now)
+				}
+			database.insertOrThrow("automation_event_queue", null, values)
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	/**
+	 * Atomically assign queued observations to immutable Pipe writes. Orphaned
+	 * assignments are recovered after an acknowledgement callback crash or a
+	 * user-discarded failed write; Core suppresses the replay by stable event ID.
+	 */
+	fun flushAutomationEventBatches(
+		now: Long = System.currentTimeMillis(),
+		maxBatches: Int = MAX_AUTOMATION_EVENT_BATCHES_PER_FLUSH,
+	): Int {
+		require(now > 0 && maxBatches in 1..MAX_AUTOMATION_EVENT_BATCHES_PER_FLUSH)
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			database.execSQL(
+				"""UPDATE automation_event_queue
+					SET batch_id = NULL
+					WHERE batch_id IS NOT NULL
+						AND NOT EXISTS (
+							SELECT 1 FROM outbox
+							WHERE outbox.idem_key = automation_event_queue.batch_id
+								AND outbox.op = 'automation.event.batch'
+						)""",
+			)
+			database.delete(
+				"automation_event_queue",
+				"batch_id IS NULL AND expires_at < ?",
+				arrayOf(now.toString()),
+			)
+			var batches = 0
+			while (batches < maxBatches) {
+				val candidates = pendingAutomationEventPayloads(database, MAX_AUTOMATION_EVENTS_PER_BATCH)
+				if (candidates.isEmpty()) break
+				val selected = mutableListOf<Pair<String, JsonObject>>()
+				for (candidate in candidates) {
+					val proposed = selected + candidate
+					if (automationEventBatch(proposed.map(Pair<String, JsonObject>::second)).toString().utf8Size() > MAX_AUTOMATION_EVENT_BATCH_BYTES) {
+						break
+					}
+					selected += candidate
+				}
+				check(selected.isNotEmpty()) { "Automation event exceeds the batch limit" }
+				val batchId = "automation-events-${UUID.randomUUID()}"
+				insertOutboxOrThrow(database, "automation.event.batch", automationEventBatch(selected.map { it.second }), batchId, now)
+				val assignment = ContentValues().apply { put("batch_id", batchId) }
+				for ((eventId) in selected) {
+					check(database.update("automation_event_queue", assignment, "event_id = ? AND batch_id IS NULL", arrayOf(eventId)) == 1) {
+						"Automation event batch assignment changed"
+					}
+				}
+				batches++
+			}
+			database.setTransactionSuccessful()
+			batches
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun automationEventQueueStats(): AutomationEventQueueStats =
+		readableDatabase.rawQuery(
+			"""SELECT
+				COALESCE(SUM(CASE WHEN batch_id IS NULL THEN 1 ELSE 0 END), 0),
+				COALESCE(SUM(CASE WHEN batch_id IS NOT NULL THEN 1 ELSE 0 END), 0)
+			FROM automation_event_queue""",
+			null,
+		).use { cursor ->
+			cursor.moveToFirst()
+			AutomationEventQueueStats(cursor.getInt(0), cursor.getInt(1))
+		}
+
+	private fun pendingAutomationEventPayloads(
+		database: SQLiteDatabase,
+		limit: Int,
+	): List<Pair<String, JsonObject>> {
+		val events = mutableListOf<Pair<String, JsonObject>>()
+		database.query(
+			"automation_event_queue",
+			arrayOf("event_id", "payload"),
+			"batch_id IS NULL",
+			null,
+			null,
+			null,
+			"occurred_at, event_id",
+			limit.toString(),
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val id = cursor.getString(0)
+				val payload = sensitivePayloads.decode(automationEventPayloadScope(id), cursor.getString(1))
+				events += id to Json.parseToJsonElement(payload).jsonObject
+			}
+		}
+		return events
+	}
+
+	private fun automationEventBatch(events: List<JsonObject>): JsonObject =
+		buildJsonObject {
+			put("schema_version", 1)
+			put("events", JsonArray(events))
+		}
+
+	private fun String.utf8Size(): Int = toByteArray(Charsets.UTF_8).size
+
 	// --- outbox ----------------------------------------------------------------
 
 	fun enqueueOutbox(
@@ -2404,6 +2581,24 @@ class MirrorDb(
 
 	fun outboxAcked(idemKey: String) {
 		writableDatabase.delete("outbox", "idem_key = ?", arrayOf(idemKey))
+	}
+
+	/** Atomically retire an accepted write and any operation-owned durable source rows. */
+	fun completeOutboxAcknowledgement(
+		op: String,
+		idemKey: String,
+	) {
+		val database = writableDatabase
+		database.beginTransaction()
+		try {
+			if (op == "automation.event.batch") {
+				database.delete("automation_event_queue", "batch_id = ?", arrayOf(idemKey))
+			}
+			database.delete("outbox", "idem_key = ?", arrayOf(idemKey))
+			database.setTransactionSuccessful()
+		} finally {
+			database.endTransaction()
+		}
 	}
 
 	internal fun replaceOutboxForRecovery(
@@ -2737,14 +2932,22 @@ class MirrorDb(
 		val failed: Int = 0,
 	)
 
+	data class AutomationEventQueueStats(
+		val queued: Int = 0,
+		val batched: Int = 0,
+	)
+
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 18
+		const val VERSION = 19
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000
 		private const val PHONE_NOTIFICATION_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
 		private const val PHONE_CONTACT_BATCH_SIZE = 100
+		private const val MAX_AUTOMATION_EVENTS_PER_BATCH = 100
+		private const val MAX_AUTOMATION_EVENT_BATCH_BYTES = 4 * 1_024 * 1_024
+		private const val MAX_AUTOMATION_EVENT_BATCHES_PER_FLUSH = 100
 		private val PHONE_CONTACT_FIELDS =
 			setOf(
 				"names",
@@ -2822,6 +3025,8 @@ class MirrorDb(
 		private fun phoneContactCacheScope(contactId: String): String = "phone-contact-cache:$contactId"
 
 		private fun phoneContextObservationScope(observationId: String): String = "phone-context-observation:$observationId"
+
+		private fun automationEventPayloadScope(eventId: String): String = "automation-event:$eventId"
 
 		private fun phoneContextPlaceScope(placeId: String): String = "phone-context-place:$placeId"
 
