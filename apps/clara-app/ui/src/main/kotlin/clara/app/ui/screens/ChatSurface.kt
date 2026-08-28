@@ -277,7 +277,8 @@ fun ChatSurface(
 	var pendingPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
 	var captureError by rememberSaveable { mutableStateOf<String?>(null) }
 	var captureErrorOffersSettings by rememberSaveable { mutableStateOf(false) }
-	var textReviewId by rememberSaveable { mutableStateOf<String?>(null) }
+	val restoredTextReviewId = remember(repository) { repository.loadDraft(TEXT_REVIEW_ACTIVE_DRAFT_KEY) }
+	var textReviewId by rememberSaveable { mutableStateOf(restoredTextReviewId) }
 	var textReview by remember { mutableStateOf<TextContextReview?>(null) }
 	var reviewText by remember { mutableStateOf("") }
 	var ocrProgress by rememberSaveable { mutableStateOf<String?>(null) }
@@ -304,7 +305,8 @@ fun ChatSurface(
 		images: List<ChatPart.Image>,
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
-	): Boolean = controller.updateComposerDraft(text, images, skillId, externalContexts)
+		relatedDraftUpdates: Map<String, String?> = emptyMap(),
+	): Boolean = controller.updateComposerDraft(text, images, skillId, externalContexts, relatedDraftUpdates)
 
 	fun reportComposerDraftFailure() {
 		sendFeedback = "Couldn’t save this chat draft locally. Free storage and try again."
@@ -320,8 +322,11 @@ fun ChatSurface(
 		return true
 	}
 
-	fun setExternalContexts(contexts: List<ChatPart.ExternalContext>): Boolean {
-		if (!saveComposerDraft(draft, draftImages, selectedSkillId, contexts)) {
+	fun setExternalContexts(
+		contexts: List<ChatPart.ExternalContext>,
+		relatedDraftUpdates: Map<String, String?> = emptyMap(),
+	): Boolean {
+		if (!saveComposerDraft(draft, draftImages, selectedSkillId, contexts, relatedDraftUpdates)) {
 			reportComposerDraftFailure()
 			return false
 		}
@@ -474,11 +479,27 @@ fun ChatSurface(
 	}
 
 	suspend fun showTextReview(review: TextContextReview) {
-		textReviewId?.let { textReviewStore.discard(it) }
-		val id = textReviewStore.save(review)
+		val previousId = textReviewId
+		val id =
+			runCatching { textReviewStore.save(review) }.getOrElse { error ->
+				uploadError = "Couldn’t save the pending text review: ${error.message ?: "storage unavailable"}."
+				return
+			}
+		val updates =
+			buildMap<String, String?> {
+				put(TEXT_REVIEW_ACTIVE_DRAFT_KEY, id)
+				put(textReviewDraftKey(id), review.text)
+				previousId?.let { put(textReviewDraftKey(it), null) }
+			}
+		if (repository.replaceDrafts(updates).isFailure) {
+			textReviewStore.discard(id)
+			uploadError = "Couldn’t save the pending text review locally. Free storage and try again."
+			return
+		}
 		textReviewId = id
 		textReview = review
 		reviewText = review.text
+		previousId?.let { textReviewStore.discard(it) }
 	}
 
 	fun beginOcr(
@@ -852,7 +873,7 @@ fun ChatSurface(
 		if (restored == null) {
 			uploadError = "A pending text review could not be restored. Any attached files remain available."
 			textReviewStore.discard(id)
-			repository.saveDraft(textReviewDraftKey(id), null)
+			repository.replaceDrafts(mapOf(TEXT_REVIEW_ACTIVE_DRAFT_KEY to null, textReviewDraftKey(id) to null))
 			textReviewId = null
 			textReview = null
 			reviewText = ""
@@ -1417,7 +1438,7 @@ fun ChatSurface(
 			review = review,
 			text = reviewText,
 			onTextChanged = {
-				val saved = textReviewId?.let { id -> runCatching { repository.saveDraft(textReviewDraftKey(id), it) }.isSuccess } ?: false
+				val saved = textReviewId?.let { id -> repository.replaceDrafts(mapOf(textReviewDraftKey(id) to it)).isSuccess } ?: false
 				if (saved) {
 					reviewText = it
 					captureError = null
@@ -1436,21 +1457,33 @@ fun ChatSurface(
 						text = reviewText.trim(),
 						capturedAt = review.capturedAt,
 					)
-				if (setExternalContexts(draftExternalContexts + contextPart)) {
+				val cleanup =
+					completedReviewId?.let {
+						mapOf(TEXT_REVIEW_ACTIVE_DRAFT_KEY to null, textReviewDraftKey(it) to null)
+					}.orEmpty()
+				if (setExternalContexts(draftExternalContexts + contextPart, cleanup)) {
 					textReviewId = null
 					textReview = null
 					reviewText = ""
-					completedReviewId?.let { repository.saveDraft(textReviewDraftKey(it), null) }
 					scope.launch { textReviewStore.discard(completedReviewId) }
 				}
 			},
 			onDismiss = {
 				val dismissedReviewId = textReviewId
-				textReviewId = null
-				textReview = null
-				reviewText = ""
-				dismissedReviewId?.let { repository.saveDraft(textReviewDraftKey(it), null) }
-				scope.launch { textReviewStore.discard(dismissedReviewId) }
+				val discarded =
+					dismissedReviewId != null &&
+						repository.replaceDrafts(
+							mapOf(TEXT_REVIEW_ACTIVE_DRAFT_KEY to null, textReviewDraftKey(dismissedReviewId) to null),
+						).isSuccess
+				if (discarded) {
+					textReviewId = null
+					textReview = null
+					reviewText = ""
+					scope.launch { textReviewStore.discard(dismissedReviewId) }
+				} else {
+					captureError = "Couldn’t discard the pending text review locally. Free storage and try again."
+					captureErrorOffersSettings = false
+				}
 			},
 		)
 	}
@@ -2153,6 +2186,8 @@ private const val MAX_ATTACHMENTS_PER_SELECTION = 16
 private const val MAX_SCANNED_DOCUMENT_PAGES = 16
 
 private fun textReviewDraftKey(id: String): String = "chat-text-review:$id"
+
+internal const val TEXT_REVIEW_ACTIVE_DRAFT_KEY = "chat-text-review:active"
 
 private tailrec fun Context.findActivity(): Activity? =
 	when (this) {

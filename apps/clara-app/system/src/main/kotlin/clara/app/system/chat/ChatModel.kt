@@ -166,6 +166,7 @@ interface ChatController {
 		images: List<ChatPart.Image>,
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
+		relatedDraftUpdates: Map<String, String?> = emptyMap(),
 	): Boolean
 
 	fun attach(): () -> Unit
@@ -675,6 +676,7 @@ class ChatModel(
 		images: List<ChatPart.Image>,
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
+		relatedDraftUpdates: Map<String, String?>,
 	): Boolean =
 		db.replaceDrafts(
 			mapOf(
@@ -682,7 +684,7 @@ class ChatModel(
 				imageDraftKey() to images.takeIf { it.isNotEmpty() }?.let(::encodeImageDraft),
 				externalContextDraftKey() to externalContexts.takeIf { it.isNotEmpty() }?.let(::encodeExternalContextDraft),
 				skillDraftKey() to skillId?.takeIf(String::isNotBlank),
-			),
+			) + relatedDraftUpdates,
 		)
 
 	private fun draftKey(): String = "chat:${activeSessionId ?: "new"}"
