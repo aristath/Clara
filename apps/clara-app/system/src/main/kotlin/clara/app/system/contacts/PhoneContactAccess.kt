@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
-import androidx.core.content.edit
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
@@ -87,14 +86,14 @@ class PhoneContactAccess(
 		if (mode == PhoneContactCollectionMode.ALL && !hasReadPermission()) return PhoneContactSyncResult.PERMISSION_REQUIRED
 		val previousMode = mode()
 		val approvedFields = effectiveFields(mode, fields)
-		preferences.edit(commit = true) {
+		if (!commitPreferences {
 			putBoolean(KEY_CONSENTED, true)
 			putBoolean(KEY_ENABLED, true)
 			putString(KEY_MODE, mode.wireName)
 			putStringSet(KEY_FIELDS, approvedFields.mapTo(mutableSetOf(), PhoneContactField::wireName))
 			remove(KEY_LAST_ERROR)
 			putBoolean(KEY_SUSPENDED, false)
-		}
+		}) return providerFailure(IllegalStateException("Contact settings could not be saved locally"))
 		return if (mode == PhoneContactCollectionMode.SELECTED && !hasReadPermission()) {
 			queueRetainedSelection(approvedFields, retainExisting = previousMode == PhoneContactCollectionMode.SELECTED)
 		} else if (mode == PhoneContactCollectionMode.SELECTED && previousMode == PhoneContactCollectionMode.ALL) {
@@ -115,13 +114,13 @@ class PhoneContactAccess(
 		} ?: return providerFailure(IllegalStateException("The selected contact is no longer available"))
 		val records = withDb(MirrorDb::phoneContactCachedRecords).associateByTo(linkedMapOf(), MirrorDb.PhoneContactSnapshotRecord::contactId)
 		records[selected.contactId] = selected.toSnapshotRecord()
-		preferences.edit(commit = true) {
+		if (!commitPreferences {
 			putBoolean(KEY_CONSENTED, true)
 			putBoolean(KEY_ENABLED, true)
 			putString(KEY_MODE, PhoneContactCollectionMode.SELECTED.wireName)
 			remove(KEY_LAST_ERROR)
 			putBoolean(KEY_SUSPENDED, false)
-		}
+		}) return providerFailure(IllegalStateException("Contact selection could not be saved locally"))
 		return queueSnapshot(PhoneContactCollectionMode.SELECTED, approvedFields, records.values.toList())
 	}
 
@@ -146,12 +145,14 @@ class PhoneContactAccess(
 			val queued =
 				withDb(db) { local -> local.disablePhoneContacts(mode().wireName, fields().mapTo(mutableSetOf(), PhoneContactField::wireName)) }
 			if (queued) {
-				preferences.edit(commit = true) { putBoolean(KEY_SUSPENDED, true); putString(KEY_LAST_ERROR, "Android contact access was revoked") }
+				if (!commitPreferences { putBoolean(KEY_SUSPENDED, true); putString(KEY_LAST_ERROR, "Android contact access was revoked") }) {
+					return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
+				}
 				return PhoneContactSyncResult.QUEUED
 			}
 			return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
 		}
-		preferences.edit(commit = true) { putBoolean(KEY_SUSPENDED, false) }
+		if (!commitPreferences { putBoolean(KEY_SUSPENDED, false) }) return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
 		return collectAndQueue(mode(), fields(), db)
 	}
 
@@ -159,17 +160,17 @@ class PhoneContactAccess(
 		val queued =
 			withDb { db -> db.disablePhoneContacts(mode().wireName, fields().mapTo(mutableSetOf(), PhoneContactField::wireName)) }
 		if (!queued) return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
-		preferences.edit(commit = true) { putBoolean(KEY_ENABLED, false); putBoolean(KEY_SUSPENDED, false) }
+		val saved = commitPreferences { putBoolean(KEY_ENABLED, false); putBoolean(KEY_SUSPENDED, false) }
 		nudge()
-		return PhoneContactSyncResult.QUEUED
+		return if (saved) PhoneContactSyncResult.QUEUED else PhoneContactSyncResult.PROVIDER_UNAVAILABLE
 	}
 
 	fun deleteData(): PhoneContactSyncResult {
 		val queued = withDb { it.purgePhoneContacts() }
 		if (!queued) return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
-		preferences.edit(commit = true) { clear() }
+		val saved = commitPreferences { clear() }
 		nudge()
-		return PhoneContactSyncResult.QUEUED
+		return if (saved) PhoneContactSyncResult.QUEUED else PhoneContactSyncResult.PROVIDER_UNAVAILABLE
 	}
 
 	fun retryFailedChanges(): Int {
@@ -180,7 +181,7 @@ class PhoneContactAccess(
 
 	fun markSynced(at: Long = System.currentTimeMillis()) {
 		require(at > 0)
-		preferences.edit(commit = true) { putLong(KEY_LAST_SYNCED_AT, at); remove(KEY_LAST_ERROR) }
+		commitPreferences { putLong(KEY_LAST_SYNCED_AT, at); remove(KEY_LAST_ERROR) }
 	}
 
 	private fun collectAndQueue(
@@ -344,8 +345,11 @@ class PhoneContactAccess(
 					records,
 				)
 			}
-		if (!queued) return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
-		preferences.edit(commit = true) {
+		if (!queued) {
+			providerFailure(IllegalStateException("Contact change could not be queued locally"))
+			return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
+		}
+		commitPreferences {
 			putLong(KEY_LAST_COLLECTED_AT, System.currentTimeMillis())
 			remove(KEY_LAST_ERROR)
 		}
@@ -354,9 +358,15 @@ class PhoneContactAccess(
 	}
 
 	private fun providerFailure(error: Throwable): PhoneContactSyncResult {
-		preferences.edit(commit = true) { putString(KEY_LAST_ERROR, error.message ?: "Android contact provider is unavailable") }
+		commitPreferences { putString(KEY_LAST_ERROR, error.message ?: "Android contact provider is unavailable") }
 		return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
 	}
+
+	private fun commitPreferences(block: android.content.SharedPreferences.Editor.() -> Unit): Boolean =
+		preferences.edit().let { editor ->
+			block(editor)
+			editor.commit()
+		}
 
 	private fun mode(): PhoneContactCollectionMode = PhoneContactCollectionMode.fromWireName(preferences.getString(KEY_MODE, null))
 

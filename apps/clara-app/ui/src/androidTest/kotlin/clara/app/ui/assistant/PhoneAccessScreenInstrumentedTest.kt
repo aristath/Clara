@@ -302,6 +302,22 @@ class PhoneAccessScreenInstrumentedTest {
 	}
 
 	@Test
+	fun contactManagerKeepsARejectedScopeChangeVisible() {
+		compose.setContent {
+			ClaraTheme {
+				ContactAccessDialog(
+					state = contactState(read = true, consented = true, enabled = true),
+					actionError = "Contact change could not be completed. Try again.",
+					onSave = { _, _ -> },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Contact change could not be completed. Try again.").assertIsDisplayed()
+	}
+
+	@Test
 	fun contactStatusDistinguishesRevocationDisableAndSelectedScope() {
 		assertEquals(
 			"Paused; Android contact access was revoked",

@@ -323,6 +323,7 @@ fun PhoneAccessPanel(
 	var confirmContactDelete by remember { mutableStateOf(false) }
 	var contactDisableError by rememberSaveable { mutableStateOf<String?>(null) }
 	var contactDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
+	var contactSettingsError by rememberSaveable { mutableStateOf<String?>(null) }
 	var contactFeedback by remember { mutableStateOf<String?>(null) }
 	var contactWorking by remember { mutableStateOf(false) }
 	var showDeviceControlPrimer by remember { mutableStateOf(false) }
@@ -376,6 +377,7 @@ fun PhoneAccessPanel(
 				coroutineScope.launch {
 					val result = withContext(Dispatchers.IO) { access.addSelectedContact(uri) }
 					contactFeedback = result.contactActionFeedback("Contact shared with Clara.")
+					contactSettingsError = contactFeedback.takeUnless { result.isAccepted() }
 					state = access.state()
 					contactWorking = false
 					showContactSettings = true
@@ -563,16 +565,22 @@ fun PhoneAccessPanel(
 			state = state.contactAccess,
 			initialMode = pendingContactMode ?: state.contactAccess.mode,
 			busy = contactWorking,
+			actionError = contactSettingsError,
 			onSave = { mode, fields ->
 				contactWorking = true
 				contactFeedback = "Updating contacts…"
 				coroutineScope.launch {
 					val result = withContext(Dispatchers.IO) { access.configureContacts(mode, fields) }
 					contactFeedback = result.contactActionFeedback("Contact access updated.")
-					pendingContactMode = null
 					state = access.state()
 					contactWorking = false
-					if (mode == PhoneContactCollectionMode.SELECTED && state.contactAccess.selectedContacts.isEmpty()) {
+					if (result.isAccepted()) {
+						contactSettingsError = null
+						pendingContactMode = null
+					} else {
+						contactSettingsError = contactFeedback
+					}
+					if (result.isAccepted() && mode == PhoneContactCollectionMode.SELECTED && state.contactAccess.selectedContacts.isEmpty()) {
 						showContactSettings = false
 						contactPicker.launch(null)
 					}
@@ -582,11 +590,17 @@ fun PhoneAccessPanel(
 				contactWorking = true
 				contactFeedback = "Saving contact scope…"
 				coroutineScope.launch {
-					withContext(Dispatchers.IO) { access.configureContacts(PhoneContactCollectionMode.SELECTED, fields) }
+					val result = withContext(Dispatchers.IO) { access.configureContacts(PhoneContactCollectionMode.SELECTED, fields) }
+					contactFeedback = result.contactActionFeedback("Contact scope saved.")
 					state = access.state()
 					contactWorking = false
-					showContactSettings = false
-					contactPicker.launch(null)
+					if (result.isAccepted()) {
+						contactSettingsError = null
+						showContactSettings = false
+						contactPicker.launch(null)
+					} else {
+						contactSettingsError = contactFeedback
+					}
 				}
 			},
 			onRemove = { contactId ->
@@ -594,6 +608,7 @@ fun PhoneAccessPanel(
 				coroutineScope.launch {
 					val result = withContext(Dispatchers.IO) { access.removeSelectedContact(contactId) }
 					contactFeedback = result.contactActionFeedback("Contact removed from Clara's selection.")
+					contactSettingsError = contactFeedback.takeUnless { result.isAccepted() }
 					state = access.state()
 					contactWorking = false
 				}
@@ -620,7 +635,7 @@ fun PhoneAccessPanel(
 				context.startActivity(access.applicationSettingsIntent())
 			},
 			onRequestReadPermission = { contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS) },
-			onDismiss = { pendingContactMode = null; showContactSettings = false },
+			onDismiss = { contactSettingsError = null; pendingContactMode = null; showContactSettings = false },
 		)
 	}
 	if (confirmContactDisable) {
@@ -1277,6 +1292,7 @@ internal fun ContactAccessDialog(
 	state: PhoneContactAccessState,
 	initialMode: PhoneContactCollectionMode = state.mode,
 	busy: Boolean = false,
+	actionError: String? = null,
 	onSave: (PhoneContactCollectionMode, Set<PhoneContactField>) -> Unit,
 	onAdd: (Set<PhoneContactField>) -> Unit = {},
 	onRemove: (String) -> Unit = {},
@@ -1314,6 +1330,10 @@ internal fun ContactAccessDialog(
 						)
 					}
 				}
+				actionError?.takeUnless { it == state.error }?.let { message ->
+					item { Text(message, color = MaterialTheme.colorScheme.error) }
+				}
+				state.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
 				if (!state.readGranted && mode == PhoneContactCollectionMode.ALL) {
 					item {
 						Text(
