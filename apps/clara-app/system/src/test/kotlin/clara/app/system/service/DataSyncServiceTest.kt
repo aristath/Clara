@@ -1,11 +1,15 @@
 package clara.app.system.service
 
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 import java.util.concurrent.Executors
+import java.util.concurrent.CancellationException
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -76,6 +80,43 @@ class DataSyncServiceTest {
 			pipe.close()
 		}
 	}
+
+	@Test
+	fun `side effect free Pipe reads retry one lost response deadline`() =
+		runBlocking {
+			var attempts = 0
+			val result =
+				retryTimedOutPipeRead {
+					attempts += 1
+					if (attempts == 1) withTimeout(1) { awaitCancellation() }
+					"recovered"
+				}
+
+			assertEquals("recovered", result)
+			assertEquals(2, attempts)
+		}
+
+	@Test
+	fun `Pipe read retry never repeats semantic failures or caller cancellation`() =
+		runBlocking {
+			var semanticAttempts = 0
+			assertFailsWith<IllegalStateException> {
+				retryTimedOutPipeRead<String> {
+					semanticAttempts += 1
+					error("Core rejected the request")
+				}
+			}
+			assertEquals(1, semanticAttempts)
+
+			var cancellationAttempts = 0
+			assertFailsWith<CancellationException> {
+				retryTimedOutPipeRead<String> {
+					cancellationAttempts += 1
+					throw CancellationException("caller stopped")
+				}
+			}
+			assertEquals(1, cancellationAttempts)
+		}
 
 	@Test
 	fun `heartbeat waits for application traffic instead of closing a busy pipe`() {
