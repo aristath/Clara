@@ -527,32 +527,50 @@ fun ClaraApp(
 			)
 		}
 		if (showNotificationPrimer) {
-			AlertDialog(
-				onDismissRequest = {},
-				title = { Text("Stay in the loop") },
-				text = {
-					Text("Allow Clara to show finished replies and reminders. Background checks remain battery-efficient and use Tor only.")
-				},
-				confirmButton = {
-					TextButton(
-						onClick = {
-							notificationPrefs.edit().putBoolean("permission_asked", true).apply()
+			NotificationPermissionPrimer(
+				onAllow = {
+					notificationPrefs.edit().putBoolean("permission_asked", true).commit().also { saved ->
+						if (saved) {
 							showNotificationPrimer = false
 							notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-						},
-					) { Text("Allow notifications") }
+						}
+					}
 				},
-				dismissButton = {
-					TextButton(
-						onClick = {
-							notificationPrefs.edit().putBoolean("permission_asked", true).apply()
-							showNotificationPrimer = false
-						},
-					) { Text("Not now") }
+				onNotNow = {
+					notificationPrefs.edit().putBoolean("permission_asked", true).commit().also { saved ->
+						if (saved) showNotificationPrimer = false
+					}
 				},
 			)
 		}
 	}
+}
+
+@Composable
+internal fun NotificationPermissionPrimer(
+	onAllow: () -> Boolean,
+	onNotNow: () -> Boolean,
+) {
+	var error by remember { mutableStateOf<String?>(null) }
+	fun answer(action: () -> Boolean) {
+		if (!action()) error = "Couldn’t save this notification choice. Free storage and try again."
+	}
+	AlertDialog(
+		onDismissRequest = {},
+		title = { Text("Stay in the loop") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text("Allow Clara to show finished replies and reminders. Background checks remain battery-efficient and use Tor only.")
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			}
+		},
+		confirmButton = {
+			TextButton(onClick = { answer(onAllow) }) { Text("Allow notifications") }
+		},
+		dismissButton = {
+			TextButton(onClick = { answer(onNotNow) }) { Text("Not now") }
+		},
+	)
 }
 
 @Composable
