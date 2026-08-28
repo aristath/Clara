@@ -32,6 +32,8 @@ import { pendingPhoneDeviceCommands } from "$lib/server/phone-device/commands"
 import { listPhoneCalendars } from "$lib/server/phone-calendar/store"
 import { phoneCalendarLinksForSync } from "$lib/server/phone-calendar/sync"
 import { listPhonePlaces, phoneContextPreferences } from "$lib/server/phone-context/store"
+import { activeAutomationLocalGrant, type AutomationLocalGrant } from "$lib/server/automations/local-grants"
+import { createAutomationStore } from "$lib/server/automations/store"
 
 export interface SyncResult {
 	entities: Record<string, unknown>
@@ -145,7 +147,10 @@ function mapEvent(row: Record<string, unknown>): Record<string, unknown> {
 	}
 }
 
-function mapAutomationRule(row: Record<string, unknown>): Record<string, unknown> {
+function mapAutomationRule(
+	row: Record<string, unknown>,
+	grant: AutomationLocalGrant | null = null,
+): Record<string, unknown> {
 	return {
 		id: row.id,
 		name: row.name,
@@ -162,6 +167,14 @@ function mapAutomationRule(row: Record<string, unknown>): Record<string, unknown
 		revision: row.revision,
 		archived_at: row.archived_at ?? null,
 		last_fired_at: row.last_fired_at ?? null,
+		local_execution: grant
+			? {
+					grant_id: grant.id,
+					rule_revision: grant.ruleRevision,
+					rule_digest: grant.ruleDigest,
+					issued_at: grant.issuedAt,
+				}
+			: null,
 	}
 }
 
@@ -289,7 +302,15 @@ function automationRows(
 			 ORDER BY id`,
 		)
 		.all(devicePubkey) as Record<string, unknown>[]
-	return { rules: rules.map(mapAutomationRule), runs: runs.map(mapAutomationRun) }
+	const store = createAutomationStore(userDb.db)
+	return {
+		rules: rules.map((row) => {
+			const id = String(row.id)
+			const rule = store.getRule(id)
+			return mapAutomationRule(row, rule ? activeAutomationLocalGrant(userDb.db, rule) : null)
+		}),
+		runs: runs.map(mapAutomationRun),
+	}
 }
 
 async function stateDelta(

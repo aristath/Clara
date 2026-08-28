@@ -120,6 +120,13 @@ import {
 import { settleAutomationRunForPhoneCommand } from "$lib/server/automations/phone-command-runs"
 import { createAutomationStore } from "$lib/server/automations/store"
 import {
+	claimAutomationLocalExecution,
+	recordAutomationLocalRun,
+	releaseAutomationLocalExecution,
+	revokeAutomationLocalGrantsForDevice,
+} from "$lib/server/automations/local-execution"
+import { requestAutomationScheduleRefresh } from "$lib/server/automations/reschedule-signal"
+import {
 	androidAutomationActor,
 	archivePipeAutomationRule,
 	createPipeAutomationRule,
@@ -399,6 +406,47 @@ async function runOp(
 			return {
 				ok: true,
 				ref: { ...enqueuePhoneAutomationEventBatch(payload, devicePubkey, Date.now(), getSessionsHandle().db) },
+			}
+		}
+		case "automation.local.claim": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const grant = claimAutomationLocalExecution(
+				payload,
+				devicePubkey,
+				createAutomationStore(getSessionsHandle().db),
+			)
+			requestAutomationScheduleRefresh()
+			return {
+				ok: true,
+				ref: {
+					grant_id: grant.id,
+					rule_id: grant.ruleId,
+					rule_revision: grant.ruleRevision,
+					rule_digest: grant.ruleDigest,
+					issued_at: grant.issuedAt,
+				},
+			}
+		}
+		case "automation.local.release": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const released = releaseAutomationLocalExecution(
+				payload,
+				devicePubkey,
+				createAutomationStore(getSessionsHandle().db),
+			)
+			requestAutomationScheduleRefresh()
+			return { ok: true, ref: { released } }
+		}
+		case "automation.local.run": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const recorded = recordAutomationLocalRun(
+				payload,
+				devicePubkey,
+				createAutomationStore(getSessionsHandle().db),
+			)
+			return {
+				ok: true,
+				ref: { run_id: recorded.run.id, status: recorded.run.status, duplicate: recorded.duplicate },
 			}
 		}
 		case "notification.ack": {
@@ -1037,6 +1085,7 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	purgePhoneContextForDevice(device.pubkey)
 	purgePhoneHealthForDevice(device.pubkey)
 	purgePhoneAutomationObservationsForDevice(getSessionsHandle().db, device.pubkey)
+	revokeAutomationLocalGrantsForDevice(getSessionsHandle().db, device.pubkey)
 	return { ok: true, ref: { id, cancelledCommands } }
 }
 
@@ -1052,6 +1101,7 @@ function deviceRevokeAll(userId: string): WriteResult {
 			purgePhoneContextForDevice(device.pubkey)
 			purgePhoneHealthForDevice(device.pubkey)
 			purgePhoneAutomationObservationsForDevice(getSessionsHandle().db, device.pubkey)
+			revokeAutomationLocalGrantsForDevice(getSessionsHandle().db, device.pubkey)
 			revoked += 1
 		}
 	}

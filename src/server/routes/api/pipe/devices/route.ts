@@ -8,6 +8,7 @@ import { purgePhoneContextForDevice } from "$lib/server/phone-context/store"
 import { purgePhoneHealthForDevice } from "$lib/server/phone-health/store"
 import { purgePhoneAutomationObservationsForDevice } from "$lib/server/automations/event-outbox"
 import { getSessionsHandle } from "$lib/server/core/user-db"
+import { revokeAutomationLocalGrantsForDevice } from "$lib/server/automations/local-grants"
 
 interface DeviceView {
 	id: number
@@ -50,6 +51,7 @@ export const POST: RequestHandler = () => {
 			purgePhoneContextForDevice(device.pubkey)
 			purgePhoneHealthForDevice(device.pubkey)
 			purgePhoneAutomationObservationsForDevice(getSessionsHandle().db, device.pubkey)
+			revokeAutomationLocalGrantsForDevice(getSessionsHandle().db, device.pubkey)
 		})
 	}
 	return json({ revoked: count })

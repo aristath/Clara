@@ -389,6 +389,37 @@ verified bytes are interpreted.
   { "op": "automation.run.cancel", "payload": { "id": "run-uuid" } }
   ```
 
+- Safe offline execution has one explicit owner per rule revision.
+  `automation.local.claim` asks Core to delegate an eligible, device-scoped,
+  execution-authority rule to the authenticated phone. Core revalidates the
+  normalized trigger and immutable action, returns a UUID grant plus a digest,
+  mirrors that grant in the rule's `local_execution` field, and stops evaluating
+  or scheduling only that exact revision. A revision change immediately returns
+  ownership to Core until Android claims the new definition.
+  `automation.local.release` revokes the matching grant. `automation.local.run`
+  reports a terminal local execution with stable run and trigger-event IDs,
+  times, trigger payload, result, and error. For phone-observed triggers the
+  trigger ID is the same source UUID used by `automation.event.batch`; Core
+  applies the same authenticated-device namespace so the local report and
+  uploaded observation deduplicate. Scheduled IDs use Core's deterministic
+  time, todo-due, or calendar-start format. Core validates the report against the
+  immutable grant snapshot, stores the original rule revision and action for
+  audit, and accepts idempotent retries. A historical result completed while
+  the phone was offline remains auditable after the rule changes; a result
+  completed after explicit grant revocation is rejected.
+
+  ```jsonc
+  { "op": "automation.local.claim", "payload": { "id": "rule-uuid", "expected_revision": 6 } }
+  { "op": "automation.local.release", "payload": { "id": "rule-uuid", "grant_id": "grant-uuid" } }
+  { "op": "automation.local.run", "payload": {
+      "grant_id": "grant-uuid", "run_id": "run-uuid", "rule_id": "rule-uuid",
+      "rule_revision": 6, "trigger_event_id": "stable-event-id", "trigger_kind": "charging",
+      "occurred_at": 1787900000000, "trigger_payload": { "state": "connected" },
+      "started_at": 1787900000010, "completed_at": 1787900000040,
+      "status": "executed", "result": { "notificationId": 42 }
+    } }
+  ```
+
 - Assistant requests for one current location and for navigation are delivered
   in the same durable `deviceCommands` state entity as other phone handoffs.
   A `location_current` command is `pending_execution` with policy

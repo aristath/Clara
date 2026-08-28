@@ -23,6 +23,7 @@ import {
 import { completePhoneDeviceCommand, queuePhoneDeviceCommand } from "$lib/server/phone-device/commands"
 import { configurePhoneContext, upsertPhonePlace } from "$lib/server/phone-context/store"
 import { createAutomationStore } from "$lib/server/automations/store"
+import { claimAutomationLocalExecution } from "$lib/server/automations/local-grants"
 
 vi.mock("$lib/server/status/store", () => ({
 	readClaraStatus: () => ({ text: "testing", updatedAt: 111 }),
@@ -356,10 +357,17 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 				name: "Phone A charging",
 				devicePubkey: deviceA,
 				trigger: { kind: "charging", state: "connected" },
-				action: { kind: "record" },
-				authority: "observation",
+				action: { kind: "notify", title: "Charging", body: "Phone A is charging" },
+				authority: "execution",
 			},
 			10_001,
+		)
+		const phoneAGrant = claimAutomationLocalExecution(
+			{ id: phoneARule.id, expected_revision: phoneARule.revision },
+			deviceA,
+			automationStore,
+			10_500,
+			"61000000-0000-4000-8000-000000000001",
 		)
 		const phoneBRule = automationStore.createRule(
 			{
@@ -405,8 +413,14 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		expect(phoneARules[1]).toMatchObject({
 			scope: "device",
 			trigger: '{"kind":"charging","state":"connected"}',
-			action: '{"kind":"record"}',
+			action: '{"body":"Phone A is charging","kind":"notify","title":"Charging"}',
 			revision: 1,
+			local_execution: {
+				grant_id: phoneAGrant.id,
+				rule_revision: 1,
+				rule_digest: phoneAGrant.ruleDigest,
+				issued_at: 10_500,
+			},
 		})
 		expect(phoneARules[1]).not.toHaveProperty("device_pubkey")
 	})

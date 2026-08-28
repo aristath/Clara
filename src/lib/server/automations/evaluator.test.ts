@@ -11,6 +11,7 @@ import {
 	type AutomationActionDependencies,
 	type AutomationEvent,
 } from "./evaluator"
+import { claimAutomationLocalExecution } from "./local-grants"
 
 const DEVICE = "phone-device-a"
 const OTHER_DEVICE = "phone-device-b"
@@ -209,6 +210,31 @@ describe("governed automation evaluator", () => {
 			const result = await evaluateAutomationEvent({ ...item.event, id: `event-${index}` }, deps)
 			expect(result.matchedRuleIds, item.trigger.kind).toContain(id)
 		}
+	})
+
+	it("leaves an actively delegated device rule exclusively to Android", async () => {
+		const delegated = store.createRule(
+			rule({
+				devicePubkey: DEVICE,
+				trigger: { kind: "charging", state: "connected" },
+				action: { kind: "notify", title: "Connected", body: "Charging" },
+			}),
+			10_000,
+		)
+		claimAutomationLocalExecution(
+			{ id: delegated.id, expected_revision: delegated.revision },
+			DEVICE,
+			store,
+			11_000,
+			"55555555-5555-4555-8555-555555555555",
+		)
+
+		const evaluated = await evaluateAutomationEvent(
+			event({ kind: "charging", devicePubkey: DEVICE, payload: { state: "connected" } }),
+			deps,
+		)
+		expect(evaluated).toEqual({ eventId: "event-1", matchedRuleIds: [], runs: [] })
+		expect(notices).toEqual([])
 	})
 
 	it("targets time events to one rule and prevents replays, cross-device events, and lineage cycles", async () => {

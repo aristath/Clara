@@ -17,6 +17,7 @@ import {
 	type AutomationStore,
 	type AutomationTriggerKind,
 } from "./store"
+import { activeAutomationLocalGrant } from "./local-grants"
 
 export interface AutomationEvent {
 	id: string
@@ -154,6 +155,7 @@ export async function evaluateAutomationEvent(
 	const matchedRuleIds: string[] = []
 	const runs: AutomationRun[] = []
 	for (const rule of rules) {
+		if (activeAutomationLocalGrant(deps.store.db, rule)) continue
 		if (!rule.enabled || rule.archivedAt !== null || !automationRuleMatches(rule, event)) continue
 		if (event.lineageRuleIds?.includes(rule.id)) continue
 		matchedRuleIds.push(rule.id)
