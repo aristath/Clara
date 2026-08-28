@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -768,10 +769,10 @@ fun PhoneAccessPanel(
 			rulesVersion = notificationRulesVersion,
 			appMode = access::appMode,
 			channelMode = access::channelMode,
-			onEnabled = { access.setNotificationCaptureEnabled(it); state = access.state() },
-			onSensitive = { access.setIncludeSensitive(it); state = access.state() },
-			onOngoing = { access.setIncludeOngoing(it); state = access.state() },
-			onSystem = { access.setIncludeSystem(it); state = access.state() },
+			onEnabled = { value -> access.setNotificationCaptureEnabled(value).also { saved -> if (saved) state = access.state() } },
+			onSensitive = { value -> access.setIncludeSensitive(value).also { saved -> if (saved) state = access.state() } },
+			onOngoing = { value -> access.setIncludeOngoing(value).also { saved -> if (saved) state = access.state() } },
+			onSystem = { value -> access.setIncludeSystem(value).also { saved -> if (saved) state = access.state() } },
 			onRetentionDays = {
 				access.setRetentionDays(it).also { queued -> if (queued) state = access.state() }
 			},
@@ -779,8 +780,12 @@ fun PhoneAccessPanel(
 			onDelete = {
 				access.deleteNotificationHistory().also { queued -> if (queued) state = access.state() }
 			},
-			onAppMode = { packageName, mode -> access.setAppMode(packageName, mode); notificationRulesVersion += 1 },
-			onChannelMode = { source, mode -> access.setChannelMode(source, mode); notificationRulesVersion += 1 },
+			onAppMode = { packageName, mode ->
+				access.setAppMode(packageName, mode).also { saved -> if (saved) notificationRulesVersion += 1 }
+			},
+			onChannelMode = { source, mode ->
+				access.setChannelMode(source, mode).also { saved -> if (saved) notificationRulesVersion += 1 }
+			},
 			onDismiss = { showNotificationSettings = false },
 		)
 	}
@@ -1609,20 +1614,20 @@ internal fun NotificationAwarenessDialog(
 	rulesVersion: Int,
 	appMode: (String) -> NotificationCaptureMode,
 	channelMode: (MirrorDb.PhoneNotificationSource) -> NotificationCaptureMode,
-	onEnabled: (Boolean) -> Unit,
-	onSensitive: (Boolean) -> Unit,
-	onOngoing: (Boolean) -> Unit,
-	onSystem: (Boolean) -> Unit,
+	onEnabled: (Boolean) -> Boolean,
+	onSensitive: (Boolean) -> Boolean,
+	onOngoing: (Boolean) -> Boolean,
+	onSystem: (Boolean) -> Boolean,
 	onRetentionDays: (Int) -> Boolean,
 	onRetry: () -> Unit,
 	onDelete: () -> Boolean,
-	onAppMode: (String, NotificationCaptureMode) -> Unit,
-	onChannelMode: (MirrorDb.PhoneNotificationSource, NotificationCaptureMode) -> Unit,
+	onAppMode: (String, NotificationCaptureMode) -> Boolean,
+	onChannelMode: (MirrorDb.PhoneNotificationSource, NotificationCaptureMode) -> Boolean,
 	onDismiss: () -> Unit,
 ) {
 	var retentionMenu by remember { mutableStateOf(false) }
 	var confirmDelete by remember { mutableStateOf(false) }
-	var actionError by remember { mutableStateOf<String?>(null) }
+	var actionError by rememberSaveable { mutableStateOf<String?>(null) }
 	AlertDialog(
 		onDismissRequest = onDismiss,
 		title = { Text("Notification awareness") },
@@ -1647,10 +1652,26 @@ internal fun NotificationAwarenessDialog(
 					}
 				}
 				if (!confirmDelete) actionError?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
-				item { SettingSwitch("Capture notifications", preferences.enabled, onChecked = onEnabled) }
-				item { SettingSwitch("Sensitive messages and calls", preferences.includeSensitive, onChecked = onSensitive) }
-				item { SettingSwitch("Ongoing notifications", preferences.includeOngoing, onChecked = onOngoing) }
-				item { SettingSwitch("Android system sources", preferences.includeSystem, onChecked = onSystem) }
+				item {
+					SettingSwitch("Capture notifications", preferences.enabled, tag = "notification-capture") { value ->
+						actionError = if (onEnabled(value)) null else "Could not save notification capture locally. Try again."
+					}
+				}
+				item {
+					SettingSwitch("Sensitive messages and calls", preferences.includeSensitive, tag = "notification-sensitive") { value ->
+						actionError = if (onSensitive(value)) null else "Could not save the sensitive-source setting locally. Try again."
+					}
+				}
+				item {
+					SettingSwitch("Ongoing notifications", preferences.includeOngoing, tag = "notification-ongoing") { value ->
+						actionError = if (onOngoing(value)) null else "Could not save the ongoing-notification setting locally. Try again."
+					}
+				}
+				item {
+					SettingSwitch("Android system sources", preferences.includeSystem, tag = "notification-system") { value ->
+						actionError = if (onSystem(value)) null else "Could not save the system-source setting locally. Try again."
+					}
+				}
 				item {
 					Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
 						Text("Keep history", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -1686,7 +1707,9 @@ internal fun NotificationAwarenessDialog(
 								name = appSources.first().appName,
 								detail = packageName,
 								mode = appMode(packageName),
-								onMode = { onAppMode(packageName, it) },
+								onMode = { mode ->
+									actionError = if (onAppMode(packageName, mode)) null else "Could not save the app rule locally. Try again."
+								},
 							)
 						}
 						items(appSources, key = { "channel:${it.packageName}:${it.channelId}:$rulesVersion" }) { source ->
@@ -1694,7 +1717,9 @@ internal fun NotificationAwarenessDialog(
 								name = source.channelName ?: source.channelId,
 								detail = "Channel",
 								mode = channelMode(source),
-								onMode = { onChannelMode(source, it) },
+								onMode = { mode ->
+									actionError = if (onChannelMode(source, mode)) null else "Could not save the channel rule locally. Try again."
+								},
 								indented = true,
 							)
 						}
@@ -1743,11 +1768,17 @@ private fun SettingSwitch(
 	label: String,
 	checked: Boolean,
 	enabled: Boolean = true,
+	tag: String? = null,
 	onChecked: (Boolean) -> Unit,
 ) {
 	Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
 		Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-		Switch(checked = checked, enabled = enabled, onCheckedChange = onChecked)
+		Switch(
+			checked = checked,
+			enabled = enabled,
+			onCheckedChange = onChecked,
+			modifier = if (tag == null) Modifier else Modifier.testTag(tag),
+		)
 	}
 }
 
