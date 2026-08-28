@@ -978,13 +978,12 @@ class DataSyncService : Service() {
 		fun setKeepLiveInBackground(
 			context: Context,
 			enabled: Boolean,
-		) {
+		): Boolean =
 			context.applicationContext
 				.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 				.edit()
 				.putBoolean(KEY_KEEP_LIVE, enabled)
-				.apply()
-		}
+				.commit()
 
 		fun isPairedBox(
 			context: Context,
