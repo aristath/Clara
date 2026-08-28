@@ -1673,6 +1673,39 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun todoSaveAndDiscardRemainAtomicWithDraftState() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithContentDescription("Edit Foundation").performClick()
+		compose.onNode(hasText("Foundation") and hasSetTextAction()).performTextReplacement("Durable atomic todo")
+		compose.runOnIdle {
+			assertTrue(source.drafts.values.any { it.contains("Durable atomic todo") })
+			source.draftSaveSuccess = false
+		}
+		compose.onNodeWithText("Save").performClick()
+		compose.onNodeWithText("Couldn’t save the todo locally. Try again.").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.enqueued.isEmpty())
+			assertTrue(source.drafts.values.any { it.contains("Durable atomic todo") })
+			assertEquals("1", source.drafts["todo:active-editor"])
+		}
+
+		compose.onNodeWithText("Discard").performClick()
+		compose.onNodeWithText("Couldn’t discard this todo draft safely. Try again.").assertIsDisplayed()
+		compose.onNodeWithText("Edit todo").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.drafts.values.any { it.contains("Durable atomic todo") })
+			source.draftSaveSuccess = true
+		}
+		compose.onNodeWithText("Save").performClick()
+		compose.runOnIdle {
+			assertEquals("todo.update", source.enqueued.single().first)
+			assertTrue(source.drafts.isEmpty())
+		}
+	}
+
+	@Test
 	fun todoEditorDoesNotOpenWhenItsActiveMarkerCannotBeSaved() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()), draftSaveSuccess = false)
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }

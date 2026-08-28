@@ -387,7 +387,7 @@ fun TodosScreen(
 	val editing = editorTarget.toIntOrNull()?.let { id -> all.firstOrNull { it.id == id } }
 	val creating = editorTarget == NEW_TODO_TARGET || editorTarget.startsWith("$NEW_TODO_TARGET:")
 	fun persistDraft(key: String, value: String?, message: String): Boolean {
-		val saved = runCatching { repository.saveDraft(key, value) }.isSuccess
+		val saved = repository.replaceDrafts(mapOf(key to value)).isSuccess
 		if (saved) actionError = null else actionError = message
 		return saved
 	}
@@ -396,18 +396,21 @@ fun TodosScreen(
 		editorTarget = target
 		return true
 	}
-	fun closeEditor(): Boolean {
-		if (!persistDraft(ACTIVE_TODO_EDITOR_KEY, null, "Couldn’t close the todo editor safely. Try again.")) return false
+	fun closeEditor(draftKey: String, draftValue: String): Boolean {
+		if (repository.replaceDrafts(mapOf(draftKey to draftValue, ACTIVE_TODO_EDITOR_KEY to null)).isFailure) {
+			actionError = "Couldn’t save and close this todo draft safely. Free storage and try again."
+			return false
+		}
+		actionError = null
 		editorTarget = ""
 		return true
 	}
 	fun discardEditorDraft(draftKey: String, failureMessage: String): Boolean {
-		val target = editorTarget
-		if (!persistDraft(ACTIVE_TODO_EDITOR_KEY, null, failureMessage)) return false
-		if (!persistDraft(draftKey, null, failureMessage)) {
-			runCatching { repository.saveDraft(ACTIVE_TODO_EDITOR_KEY, target) }
+		if (repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_TODO_EDITOR_KEY to null)).isFailure) {
+			actionError = failureMessage
 			return false
 		}
+		actionError = null
 		editorTarget = ""
 		return true
 	}
@@ -601,27 +604,39 @@ fun TodosScreen(
 			},
 			operationError = actionError,
 			onClose = { draft ->
-				if (persistDraft(draftKey, storedTodoDraft(draft), "Couldn’t save this todo draft locally. Free storage and try again.")) {
-					closeEditor()
-				}
+				closeEditor(draftKey, storedTodoDraft(draft))
 			},
 			onDiscard = {
 				discardEditorDraft(draftKey, "Couldn’t discard this todo draft safely. Try again.")
 			},
 			onSave = { draft ->
-				if (repository.mutate(if (todo == null) "todo.create" else "todo.update", draft.payload(todo?.id)).isSuccess) {
+				if (
+					repository.mutateWithDraftUpdates(
+						if (todo == null) "todo.create" else "todo.update",
+						draft.payload(todo?.id),
+						mapOf(draftKey to null, ACTIVE_TODO_EDITOR_KEY to null),
+					).isSuccess
+				) {
 					if (draft.reminderMinutesBefore != null) requestReminderAccess(context)
-					discardEditorDraft(draftKey, "The todo was saved, but its editor draft could not be cleared. Try again.")
+					actionError = null
+					editorTarget = ""
 				} else actionError = "Couldn’t save the todo locally. Try again."
 			},
 			onArchive =
 				if (todo == null) {
 					null
-				} else {
-					{ archived ->
-						if (repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("archived", archived) }).isSuccess) {
-							discardEditorDraft(draftKey, "The archive change was saved, but its editor draft could not be cleared. Try again.")
-						} else actionError = "Couldn’t save the archive change locally. Try again."
+					} else {
+						{ archived ->
+							if (
+								repository.mutateWithDraftUpdates(
+									"todo.update",
+									buildJsonObject { put("id", todo.id); put("archived", archived) },
+									mapOf(draftKey to null, ACTIVE_TODO_EDITOR_KEY to null),
+								).isSuccess
+							) {
+								actionError = null
+								editorTarget = ""
+							} else actionError = "Couldn’t save the archive change locally. Try again."
 					}
 				},
 		)
