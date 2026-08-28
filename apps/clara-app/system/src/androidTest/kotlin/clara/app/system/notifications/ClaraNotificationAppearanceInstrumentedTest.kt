@@ -54,12 +54,29 @@ class ClaraNotificationAppearanceInstrumentedTest {
 		assertEquals(0xFFCBA6F7.toInt(), notification.color)
 
 		manager.notify(TAG, NOTIFICATION_ID, notification)
+		activeNotification(0xFFCBA6F7.toInt())
 		assertTrue(ClaraAppearancePreference.savePalette(context, "LATTE"))
+		val androidPalette = ClaraAndroidAppearance.palette(context)
+		assertEquals(0xFFEFF1F5.toInt(), androidPalette.base)
+		assertEquals(0xFF4C4F69.toInt(), androidPalette.text)
 		ClaraNotificationAppearance.refreshActive(context)
 
-		val refreshed = manager.activeNotifications.single { it.tag == TAG && it.id == NOTIFICATION_ID }.notification
+		val refreshed = activeNotification(0xFF8839EF.toInt())
 		assertEquals(0xFF8839EF.toInt(), refreshed.color)
 		assertTrue(refreshed.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+	}
+
+	private fun activeNotification(expectedColor: Int): Notification {
+		val deadline = System.currentTimeMillis() + 5_000
+		do {
+			val notification =
+				manager.activeNotifications
+					.firstOrNull { it.tag == TAG && it.id == NOTIFICATION_ID }
+					?.notification
+			if (notification?.color == expectedColor) return notification
+			Thread.sleep(25)
+		} while (System.currentTimeMillis() < deadline)
+		error("Notification $TAG/$NOTIFICATION_ID did not reach color ${expectedColor.toUInt().toString(16)}")
 	}
 
 	private companion object {

@@ -40,7 +40,9 @@ Core palette (derived containers may vary for light and dark themes):
 The selected Catppuccin flavor also owns the accent on every Clara Android
 notification and foreground-service notice. Changing flavor silently retints
 already posted notices, and all such notices use Clara's monochrome status icon
-rather than a generic Android recording or connectivity glyph.
+rather than a generic Android recording or connectivity glyph. The visible
+accessibility stop control uses the same flavor's base, text, and accent pair;
+every flavor is checked against WCAG AA rather than assuming white text is safe.
 
 Typography uses the platform sans face for messages, lists, and forms. A mono
 face is reserved for Clara labels, timestamps, paths, identifiers, code, and
