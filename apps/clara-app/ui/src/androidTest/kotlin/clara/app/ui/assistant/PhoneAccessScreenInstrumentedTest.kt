@@ -24,6 +24,8 @@ import clara.app.system.calendar.DeviceCalendar
 import clara.app.system.calendar.PhoneCalendarAccessState
 import clara.app.system.contacts.PhoneContactAccessState
 import clara.app.system.contacts.PhoneContactCollectionMode
+import clara.app.system.contacts.PhoneContactDraft
+import clara.app.system.contacts.PhoneContactDraftStore
 import clara.app.system.contacts.PhoneContactField
 import clara.app.system.contacts.PhoneContactSummary
 import clara.app.system.context.ApprovedBluetoothDevice
@@ -323,6 +325,52 @@ class PhoneAccessScreenInstrumentedTest {
 		}
 
 		compose.onNodeWithText("Contact change could not be completed. Try again.").assertIsDisplayed()
+	}
+
+	@Test
+	fun contactManagerDoesNotPresentAChangeThatCouldNotBeDrafted() {
+		val original = PhoneContactDraft(PhoneContactCollectionMode.SELECTED, setOf(PhoneContactField.NAMES))
+		val attempted = mutableListOf<PhoneContactDraft>()
+		var savedMode: PhoneContactCollectionMode? = null
+		compose.setContent {
+			ClaraTheme {
+				ContactAccessDialog(
+					state = contactState(read = true, consented = true, enabled = true),
+					initialDraft = original,
+					onSave = { mode, _ -> savedMode = mode },
+					onDraft = { attempted += it; false },
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("All contacts").performClick()
+		compose.onNodeWithText("Save").performClick()
+		compose.runOnIdle {
+			assertEquals(PhoneContactCollectionMode.ALL, attempted.single().mode)
+			assertEquals(PhoneContactCollectionMode.SELECTED, savedMode)
+		}
+	}
+
+	@Test
+	fun contactManagerReopensAndCanDiscardAnEncryptedDraft() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		SensitiveDraftStore.clear(context)
+		val stored = PhoneContactDraft(PhoneContactCollectionMode.SELECTED, setOf(PhoneContactField.NAMES))
+		assertTrue(PhoneContactDraftStore(context).save(stored))
+
+		compose.setContent {
+			ClaraTheme { PhoneAccessPanel() }
+		}
+
+		compose.waitUntil(timeoutMillis = 10_000) {
+			compose.onAllNodesWithText("Contacts Clara can use").fetchSemanticsNodes().isNotEmpty()
+		}
+		compose.onNodeWithText("Cancel").performClick()
+		compose.runOnIdle {
+			assertEquals(null, PhoneContactDraftStore(context).load().getOrThrow())
+		}
+		SensitiveDraftStore.clear(context)
 	}
 
 	@Test
