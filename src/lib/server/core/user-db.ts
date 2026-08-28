@@ -352,6 +352,7 @@ function buildHandle(db: DatabaseType) {
 	db.exec(
 		`CREATE INDEX IF NOT EXISTS idx_phone_accessibility_audit_command ON phone_accessibility_audit(command_id, occurred_at, event_id)`,
 	)
+	repairPhoneDeviceCommandAuditForeignKeys(db)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS phone_calendars (
 	    device_pubkey       TEXT NOT NULL,
@@ -833,6 +834,69 @@ function buildHandle(db: DatabaseType) {
 		  LIMIT ?
 		`),
 	}
+}
+
+/**
+ * SQLite rewrites child foreign keys when a referenced table is renamed. An
+ * older command-kind migration rebuilt phone_device_commands by renaming it to
+ * phone_device_commands_legacy, which left both audit tables permanently
+ * pointing at the temporary name. Rebuild only affected child tables and keep
+ * every audit row.
+ */
+function repairPhoneDeviceCommandAuditForeignKeys(db: DatabaseType): void {
+	const staleTarget = (table: string): boolean =>
+		(db.prepare(`PRAGMA foreign_key_list(${table})`).all() as { table: string }[]).some(
+			(reference) => reference.table !== "phone_device_commands",
+		)
+	const repairCommandAudit = staleTarget("phone_device_command_audit")
+	const repairAccessibilityAudit = staleTarget("phone_accessibility_audit")
+	if (!repairCommandAudit && !repairAccessibilityAudit) return
+
+	db.transaction(() => {
+		if (repairCommandAudit) {
+			db.exec(`
+				ALTER TABLE phone_device_command_audit RENAME TO phone_device_command_audit_legacy_fk;
+				CREATE TABLE phone_device_command_audit (
+				  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+				  command_id    TEXT NOT NULL REFERENCES phone_device_commands(id) ON DELETE CASCADE,
+				  device_pubkey TEXT NOT NULL,
+				  event         TEXT NOT NULL CHECK(event IN ('queued', 'offered', 'acknowledged', 'executed', 'denied', 'expired', 'failed', 'cancelled')),
+				  actor         TEXT NOT NULL,
+				  occurred_at   INTEGER NOT NULL,
+				  detail_json   TEXT NOT NULL CHECK(json_valid(detail_json))
+				);
+				INSERT INTO phone_device_command_audit
+				 (id, command_id, device_pubkey, event, actor, occurred_at, detail_json)
+				SELECT id, command_id, device_pubkey, event, actor, occurred_at, detail_json
+				FROM phone_device_command_audit_legacy_fk;
+				DROP TABLE phone_device_command_audit_legacy_fk;
+				CREATE INDEX idx_phone_device_command_audit_command
+				 ON phone_device_command_audit(command_id, occurred_at, id);
+			`)
+		}
+		if (repairAccessibilityAudit) {
+			db.exec(`
+				ALTER TABLE phone_accessibility_audit RENAME TO phone_accessibility_audit_legacy_fk;
+				CREATE TABLE phone_accessibility_audit (
+				  event_id      TEXT PRIMARY KEY,
+				  device_pubkey TEXT NOT NULL,
+				  command_id    TEXT NOT NULL REFERENCES phone_device_commands(id) ON DELETE CASCADE,
+				  step_id       TEXT,
+				  event_type    TEXT NOT NULL CHECK(event_type IN ('reviewed', 'confirmed', 'started', 'observed', 'step_started', 'step_succeeded', 'blocked', 'failed', 'stopped', 'completed')),
+				  package_name  TEXT,
+				  occurred_at   INTEGER NOT NULL,
+				  detail_json   TEXT NOT NULL
+				);
+				INSERT INTO phone_accessibility_audit
+				 (event_id, device_pubkey, command_id, step_id, event_type, package_name, occurred_at, detail_json)
+				SELECT event_id, device_pubkey, command_id, step_id, event_type, package_name, occurred_at, detail_json
+				FROM phone_accessibility_audit_legacy_fk;
+				DROP TABLE phone_accessibility_audit_legacy_fk;
+				CREATE INDEX idx_phone_accessibility_audit_command
+				 ON phone_accessibility_audit(command_id, occurred_at, event_id);
+			`)
+		}
+	})()
 }
 
 /**
