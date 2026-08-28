@@ -6,6 +6,7 @@ import { normalizePhoneHealthWrite, type PhoneHealthWriteRequest } from "$lib/se
 export type PhoneDeviceCommandKind =
 	| "message_compose"
 	| "call_prepare"
+	| "call_place"
 	| "contact_create"
 	| "contact_edit"
 	| "location_current"
@@ -113,6 +114,7 @@ export type PhoneAccessibilityStep =
 export type PhoneDeviceCommandRequest =
 	| { kind: "message_compose"; recipient?: string; body?: string }
 	| { kind: "call_prepare"; phoneNumber: string }
+	| { kind: "call_place"; phoneNumber: string }
 	| { kind: "contact_create"; draft: PhoneContactDraft }
 	| { kind: "contact_edit"; contactId: string; draft: PhoneContactDraft }
 	| { kind: "location_current"; precision: "approximate" | "precise" }
@@ -598,7 +600,7 @@ function normalizedPayload(request: PhoneDeviceCommandRequest, now: number): Rec
 		if (body && body.length > MAX_MESSAGE_BODY) throw new Error("message_body_too_large")
 		return { recipient, body }
 	}
-	if (request.kind === "call_prepare") {
+	if (request.kind === "call_prepare" || request.kind === "call_place") {
 		return { phone_number: phone(request.phoneNumber, "phone_number_invalid") }
 	}
 	if (request.kind === "contact_create") return contactDraft(request.draft)
@@ -939,7 +941,9 @@ export function queueNormalizedPhoneDeviceCommand(
 	if (!automationRunId && existing) return existing
 
 	const biometric =
-		request.kind === "health_write" || (request.kind === "accessibility_workflow" && payload.risk === "sensitive")
+		request.kind === "health_write" ||
+		(request.kind === "accessibility_workflow" && payload.risk === "sensitive") ||
+		request.kind === "call_place"
 	const preauthorized = request.kind === "location_current" || (options.automationAuthorized === true && !biometric)
 	const command: PhoneDeviceCommand = {
 		id: randomUUID(),

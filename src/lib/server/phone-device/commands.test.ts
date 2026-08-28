@@ -65,6 +65,29 @@ describe("phone device command queue", () => {
 		expect(pendingPhoneDeviceCommands(DEVICE_B, 2_002, db)).toEqual([])
 	})
 
+	it("keeps call preparation distinct from biometric direct placement", () => {
+		const prepare = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "call_prepare", phoneNumber: "+30 690 000 0000" },
+			2_000,
+			db,
+		)
+		const place = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "call_place", phoneNumber: "+30 690 000 0000" },
+			2_001,
+			db,
+		)
+
+		expect(prepare).toMatchObject({ status: "pending_confirmation", confirmation_policy: "always" })
+		expect(place).toMatchObject({ status: "pending_confirmation", confirmation_policy: "biometric" })
+		expect(place.id).not.toBe(prepare.id)
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_002, db)).toEqual([
+			expect.objectContaining({ id: prepare.id, kind: "call_prepare" }),
+			expect.objectContaining({ id: place.id, kind: "call_place" }),
+		])
+	})
+
 	it("queues complete contact drafts for native review without provider identifiers", () => {
 		const create = queuePhoneDeviceCommand(
 			DEVICE_A,

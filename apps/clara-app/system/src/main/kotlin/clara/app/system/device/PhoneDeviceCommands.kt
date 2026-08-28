@@ -151,6 +151,18 @@ data class PhoneDeviceCommandEnvelope(
 	val fingerprint: String,
 )
 
+fun interface PhoneCallLauncher {
+	fun launch(intent: Intent)
+}
+
+sealed interface PhoneCallExecutionResult {
+	data object Executed : PhoneCallExecutionResult
+
+	data object PermissionRequired : PhoneCallExecutionResult
+
+	data class Blocked(val message: String) : PhoneCallExecutionResult
+}
+
 internal enum class PhoneLocationCommandRoute {
 	FOREGROUND,
 	BACKGROUND,
@@ -361,7 +373,8 @@ object PhoneDeviceCommands {
 				runCatching {
 					check(
 						command.kind != "accessibility_workflow" && command.kind != "health_write" &&
-							command.kind != "document_open" && command.kind != "clipboard_read" && command.kind != "clipboard_write",
+							command.kind != "document_open" && command.kind != "clipboard_read" && command.kind != "clipboard_write" &&
+							command.kind != "call_place",
 					) {
 						"This action requires its dedicated local review."
 					}
@@ -424,6 +437,62 @@ object PhoneDeviceCommands {
 		return PhoneDeviceCommandEnvelope(parsed, digest.joinToString("") { "%02x".format(it) })
 	}
 
+	/**
+	 * Execute a direct call only after the dedicated UI has reviewed the exact
+	 * immutable command fingerprint and completed strong biometric authentication.
+	 * The runtime permission is checked again at the final boundary, before the
+	 * command is claimed, so denial leaves it safely reviewable.
+	 */
+	fun executeReviewedCall(
+		context: Context,
+		commandId: String,
+		expectedFingerprint: String,
+		now: Long = System.currentTimeMillis(),
+		launcher: PhoneCallLauncher = PhoneCallLauncher { context.startActivity(it) },
+	): PhoneCallExecutionResult {
+		val appContext = context.applicationContext
+		if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+			return PhoneCallExecutionResult.PermissionRequired
+		}
+		MirrorDb(appContext).use { db ->
+			val delivery = db.phoneDeviceCommandDeliveries()[commandId]
+				?: return PhoneCallExecutionResult.Blocked("This call request is no longer available.")
+			if (delivery.status != "awaiting") {
+				return PhoneCallExecutionResult.Blocked("This call request was already handled.")
+			}
+			val envelope = envelope(db, commandId)
+				?: return PhoneCallExecutionResult.Blocked("This call request is no longer available.")
+			val command = envelope.command
+			if (
+				envelope.fingerprint != expectedFingerprint || command.kind != "call_place" ||
+				command.confirmationPolicy != "biometric"
+			) {
+				return PhoneCallExecutionResult.Blocked("The call request changed. Review the current request again.")
+			}
+			if (command.expiresAt <= now) {
+				if (db.claimPhoneDeviceCommand(commandId, now)) {
+					cancel(appContext, commandId, delivery.notificationId)
+					report(appContext, db, commandId, PhoneDeviceCommandResult("expired"))
+				}
+				return PhoneCallExecutionResult.Blocked("This call request expired. Ask Clara to prepare it again.")
+			}
+			if (!db.claimPhoneDeviceCommand(commandId, now)) {
+				return PhoneCallExecutionResult.Blocked("This call request was already handled.")
+			}
+			cancel(appContext, commandId, delivery.notificationId)
+			val failure =
+				runCatching { launcher.launch(destinationIntent(command)) }
+					.exceptionOrNull()
+			if (failure != null) {
+				val message = failure.message ?: "Android could not place this call."
+				report(appContext, db, commandId, PhoneDeviceCommandResult("failed", message))
+				return PhoneCallExecutionResult.Blocked(message)
+			}
+			report(appContext, db, commandId, PhoneDeviceCommandResult("executed", "Call placed through Android."))
+			return PhoneCallExecutionResult.Executed
+		}
+	}
+
 	internal fun report(
 		context: Context,
 		db: MirrorDb,
@@ -477,6 +546,7 @@ object PhoneDeviceCommands {
 			when (command.kind) {
 				"message_compose" -> "Compose message"
 				"call_prepare" -> "Prepare call"
+				"call_place" -> "Place call"
 				"contact_create" -> "Create contact"
 				"contact_edit" -> "Edit contact"
 				"navigation_prepare" -> if (command.navigationMode == "navigate") "Navigate" else "Show on map"
@@ -501,7 +571,7 @@ object PhoneDeviceCommands {
 		val target =
 			when (command.kind) {
 				"message_compose" -> command.recipient ?: "New conversation"
-				"call_prepare" -> checkNotNull(command.phoneNumber)
+				"call_prepare", "call_place" -> checkNotNull(command.phoneNumber)
 				"navigation_prepare" -> command.navigationLabel ?: command.navigationQuery ?: "Pinned location"
 				"alarm_set" -> alarmSummary(command)
 				"timer_start" -> timerSummary(command)
@@ -527,6 +597,7 @@ object PhoneDeviceCommands {
 			when (command.kind) {
 				"message_compose" -> command.body ?: target
 				"call_prepare" -> target
+				"call_place" -> "Place this call only after strong biometric confirmation."
 				"navigation_prepare" -> navigationSummary(command)
 				"alarm_set" -> command.alarmMessage ?: "Create this alarm in the phone's clock app."
 				"timer_start" -> command.timerMessage ?: "Start this countdown in the phone's clock app."
@@ -552,6 +623,7 @@ object PhoneDeviceCommands {
 			when {
 				command.kind == "accessibility_workflow" -> "Clara device control"
 				command.kind == "health_write" -> "Health Connect"
+				command.kind == "call_place" -> "Android call service"
 				command.kind.startsWith("contact_") -> "Android Contacts"
 				command.kind == "navigation_prepare" -> "Mapping app"
 				command.kind == "alarm_set" || command.kind == "timer_start" -> "Clock app"
@@ -666,13 +738,7 @@ object PhoneDeviceCommands {
 		command: PhoneDeviceCommand,
 	): NotificationCompat.Action {
 		val intent =
-			when (command.kind) {
-				"accessibility_workflow" -> Intent().setClassName(context.packageName, "clara.app.ui.accessibility.AccessibilityReviewActivity")
-				"health_write" -> Intent().setClassName(context.packageName, "clara.app.ui.health.HealthWriteReviewActivity")
-				"document_open" -> Intent().setClassName(context.packageName, "clara.app.ui.documents.DocumentOpenActivity")
-				"clipboard_read", "clipboard_write" -> Intent().setClassName(context.packageName, "clara.app.ui.clipboard.ClipboardReviewActivity")
-				else -> Intent(context, DeviceCommandActivity::class.java)
-			}.apply {
+			phoneDeviceCommandApprovalIntent(context, command).apply {
 				action = ACTION_APPROVE
 				putExtra(EXTRA_COMMAND_ID, command.id)
 			}
@@ -825,6 +891,19 @@ class PhoneLocationCommandWorker(
 	}
 }
 
+fun phoneDeviceCommandApprovalIntent(
+	context: Context,
+	command: PhoneDeviceCommand,
+): Intent =
+	when (command.kind) {
+		"accessibility_workflow" -> Intent().setClassName(context.packageName, "clara.app.ui.accessibility.AccessibilityReviewActivity")
+		"health_write" -> Intent().setClassName(context.packageName, "clara.app.ui.health.HealthWriteReviewActivity")
+		"call_place" -> Intent().setClassName(context.packageName, "clara.app.ui.calling.CallReviewActivity")
+		"document_open" -> Intent().setClassName(context.packageName, "clara.app.ui.documents.DocumentOpenActivity")
+		"clipboard_read", "clipboard_write" -> Intent().setClassName(context.packageName, "clara.app.ui.clipboard.ClipboardReviewActivity")
+		else -> Intent(context, DeviceCommandActivity::class.java)
+	}
+
 fun destinationIntent(
 	command: PhoneDeviceCommand,
 	contactUri: Uri? = null,
@@ -838,6 +917,10 @@ fun destinationIntent(
 			}
 		"call_prepare" ->
 			Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", checkNotNull(command.phoneNumber), null)).apply {
+				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+			}
+		"call_place" ->
+			Intent(Intent.ACTION_CALL, Uri.fromParts("tel", checkNotNull(command.phoneNumber), null)).apply {
 				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 			}
 		"contact_create" ->
@@ -1318,7 +1401,7 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val requestedBy = row.requestedBy() ?: return@runCatching null
 			val confirmationPolicy = row.string("confirmation_policy") ?: "always"
 			if (confirmationPolicy !in CONFIRMATION_POLICIES) return@runCatching null
-			if (kind != "location_current" && kind != "accessibility_workflow" && kind != "health_write" && confirmationPolicy != "always") {
+			if (kind != "location_current" && kind != "accessibility_workflow" && kind != "health_write" && kind != "call_place" && confirmationPolicy != "always") {
 				return@runCatching null
 			}
 			val recipient = row.string("recipient")
@@ -1387,7 +1470,8 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 					if (recipient != null && !validPhone(recipient)) return@runCatching null
 					if (body != null && body.length > MAX_BODY) return@runCatching null
 				}
-				"call_prepare" -> if (phoneNumber == null || !validPhone(phoneNumber)) return@runCatching null
+				"call_prepare" -> if (phoneNumber == null || !validPhone(phoneNumber) || confirmationPolicy != "always") return@runCatching null
+				"call_place" -> if (phoneNumber == null || !validPhone(phoneNumber) || confirmationPolicy != "biometric") return@runCatching null
 				"contact_create" -> if (contactDraft == null) return@runCatching null
 				"contact_edit" -> if (contactId == null || contactDraft == null) return@runCatching null
 				"location_current" -> if (confirmationPolicy != "preauthorized") return@runCatching null
@@ -1673,7 +1757,7 @@ private fun JsonObject.requestedBy(): String? =
 
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 private val KINDS =
-	setOf("message_compose", "call_prepare", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open", "settings_open", "link_open", "email_compose", "contact_open", "document_open", "clipboard_read", "clipboard_write", "health_write", "accessibility_workflow")
+	setOf("message_compose", "call_prepare", "call_place", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open", "settings_open", "link_open", "email_compose", "contact_open", "document_open", "clipboard_read", "clipboard_write", "health_write", "accessibility_workflow")
 private val CONFIRMATION_POLICIES = setOf("always", "biometric", "preauthorized")
 private val DIRECT_DEVICE_ACTIONS = setOf("flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open")
 private val VOLUME_STREAMS = setOf("media", "ring", "notification", "alarm")
