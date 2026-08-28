@@ -60,6 +60,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -639,14 +640,16 @@ class DataSyncService : Service() {
 		method: String,
 		params: JsonObject = JsonObject(emptyMap()),
 	): JsonElement =
-		performPipeIo {
-			val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
-			val response = conn.request(conn.rpc(method, params), timeoutMs = 45_000)
-			if (response["ok"]?.jsonPrimitive?.booleanOrNull != true) {
-				val reason = (response["error"] as? JsonPrimitive)?.content ?: "Request failed"
-				error(reason)
+		retryTimedOutPipeRead {
+			performPipeIo {
+				val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+				val response = conn.request(conn.rpc(method, params), timeoutMs = 45_000)
+				if (response["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+					val reason = (response["error"] as? JsonPrimitive)?.content ?: "Request failed"
+					error(reason)
+				}
+				(response["result"] ?: JsonNull).also { result -> db.cacheRpc(method, params, result) }
 			}
-			(response["result"] ?: JsonNull).also { result -> db.cacheRpc(method, params, result) }
 		}
 
 	/** Materialize the selected conversation before the bounded global log reaches it. */
@@ -1243,6 +1246,14 @@ internal suspend fun <T> performPipeIo(
 	dispatcher: CoroutineDispatcher = Dispatchers.IO,
 	operation: suspend () -> T,
 ): T = withContext(dispatcher) { operation() }
+
+/** Retry a side-effect-free Pipe read once when only its response deadline was lost. */
+internal suspend fun <T> retryTimedOutPipeRead(operation: suspend () -> T): T =
+	try {
+		operation()
+	} catch (_: TimeoutCancellationException) {
+		operation()
+	}
 
 internal class PipeHeartbeatPolicy(
 	private val intervalTicks: Int,
