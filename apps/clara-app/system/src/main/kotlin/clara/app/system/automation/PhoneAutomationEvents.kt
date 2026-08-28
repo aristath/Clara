@@ -30,6 +30,8 @@ data class PhoneAutomationEvent(
 	val payload: JsonObject,
 	val lineageRuleIds: List<String> = emptyList(),
 	val retentionDays: Int,
+	/** Local-only deletion scope finer than the Core observation category. */
+	val subject: String? = null,
 ) {
 	init {
 		require(UUID.matches(id)) { "Automation event ID must be a lowercase UUID" }
@@ -39,6 +41,9 @@ data class PhoneAutomationEvent(
 		require(lineageRuleIds.size <= MAX_LINEAGE_DEPTH) { "Automation event lineage is too deep" }
 		require(lineageRuleIds.all(UUID::matches) && lineageRuleIds.distinct().size == lineageRuleIds.size) {
 			"Automation event lineage is invalid"
+		}
+		require(subject == null || subject == subject.trim() && subject.isNotEmpty() && subject.length <= 100 && subject.none(::invalidControl)) {
+			"Automation event subject is invalid"
 		}
 		require(wirePayload().toString().toByteArray(Charsets.UTF_8).size <= MAX_EVENT_BYTES) {
 			"Automation event payload is too large"
@@ -65,3 +70,5 @@ data class PhoneAutomationEvent(
 		val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 	}
 }
+
+private fun invalidControl(character: Char): Boolean = character.code == 0x7f || character.code < 0x20

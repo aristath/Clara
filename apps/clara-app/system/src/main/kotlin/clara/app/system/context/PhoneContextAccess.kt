@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Base64
 import androidx.core.content.ContextCompat
+import clara.app.system.automation.PhoneAutomationEventFactory
+import clara.app.system.automation.PhoneAutomationEventKind
 import clara.app.system.security.SensitivePayloadCodec
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
@@ -209,17 +211,50 @@ class PhoneContextAccess(
 		if (!observationAllowed(observation, effective)) return false
 		val queued =
 			withDb(db) { local ->
-				local.enqueuePhoneContextObservation(
+				val retained = local.enqueuePhoneContextObservation(
 					observation.toPayload(),
 					effective.retentionDays,
 					"phone-context-observation-${observation.id}",
 				)
+				if (retained) queueAutomationEvents(local, observation, effective.retentionDays)
+				retained
 			}
 		if (queued) {
 			save(stored.copy(lastCollectedAt = observation.observedAt, error = null))
 			nudge()
 		}
 		return queued
+	}
+
+	private fun queueAutomationEvents(
+		db: MirrorDb,
+		observation: PhoneContextObservation,
+		retentionDays: Int,
+	) {
+		PhoneAutomationEventFactory.context(observation, retentionDays)?.let(db::enqueueAutomationEvent)
+		if (observation.kind != PhoneContextKind.DEVICE_STATE) return
+		val candidates = PhoneAutomationEventFactory.deviceState(observation, retentionDays)
+		val expiresAt = observation.observedAt + retentionDays * DAY_MS
+		val chargingState = candidates.charging.payload["state"]!!.jsonPrimitive.content
+		val connectivityState = candidates.connectivity.payload.toString()
+		db.enqueueAutomationSourceChange(
+			sourceKey = "device-state:charging",
+			sourceKind = PhoneAutomationEventKind.CHARGING,
+			fingerprint = chargingState,
+			initialEvent = null,
+			changedEvent = candidates.charging,
+			expiresAt = expiresAt,
+			now = observation.observedAt,
+		)
+		db.enqueueAutomationSourceChange(
+			sourceKey = "device-state:connectivity",
+			sourceKind = PhoneAutomationEventKind.CONNECTIVITY,
+			fingerprint = connectivityState,
+			initialEvent = null,
+			changedEvent = candidates.connectivity,
+			expiresAt = expiresAt,
+			now = observation.observedAt,
+		)
 	}
 
 	fun bluetoothIdentity(providerIdentity: String): String {
@@ -465,3 +500,4 @@ private fun JsonObject.string(key: String): String? =
 	(this[key] as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content?.trim()?.takeIf(String::isNotEmpty)
 
 private val PHONE_CONTEXT_UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+private const val DAY_MS = 24L * 60 * 60 * 1_000

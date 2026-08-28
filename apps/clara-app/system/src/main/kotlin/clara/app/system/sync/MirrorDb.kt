@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import clara.app.system.automation.PhoneAutomationEvent
+import clara.app.system.automation.PhoneAutomationEventKind
 import clara.app.system.security.SensitivePayloadCodec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -96,6 +97,7 @@ class MirrorDb(
 		createV17Repairs(db)
 		createV18Repairs(db)
 		createV19Tables(db)
+		createV20Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -128,6 +130,7 @@ class MirrorDb(
 		if (oldVersion < 17) createV17Repairs(db)
 		if (oldVersion < 18) createV18Repairs(db)
 		if (oldVersion < 19) createV19Tables(db)
+		if (oldVersion < 20) createV20Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -461,6 +464,37 @@ class MirrorDb(
 			"CREATE INDEX IF NOT EXISTS idx_automation_event_queue_expiry ON automation_event_queue(expires_at, batch_id)",
 		)
 	}
+
+	private fun createV20Tables(db: SQLiteDatabase) {
+		if (!tableHasColumn(db, "automation_event_queue", "subject")) {
+			db.execSQL("ALTER TABLE automation_event_queue ADD COLUMN subject TEXT")
+		}
+		db.execSQL("CREATE INDEX IF NOT EXISTS idx_automation_event_queue_subject ON automation_event_queue(kind, subject)")
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS automation_event_source_state (
+				source_key TEXT PRIMARY KEY,
+				kind TEXT NOT NULL CHECK(kind IN ('notification', 'location', 'activity', 'charging', 'connectivity', 'health')),
+				subject TEXT,
+				state_hash TEXT NOT NULL,
+				expires_at INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL
+			)""",
+		)
+		db.execSQL(
+			"CREATE INDEX IF NOT EXISTS idx_automation_event_source_expiry ON automation_event_source_state(expires_at)",
+		)
+	}
+
+	private fun tableHasColumn(
+		db: SQLiteDatabase,
+		table: String,
+		column: String,
+	): Boolean =
+		db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+			val name = cursor.getColumnIndexOrThrow("name")
+			while (cursor.moveToNext()) if (cursor.getString(name) == column) return@use true
+			false
+		}
 
 	// --- mirror rows ---------------------------------------------------------
 
@@ -1467,6 +1501,7 @@ class MirrorDb(
 	}
 
 	private fun clearPhoneNotificationHistory(db: SQLiteDatabase) {
+		purgeAutomationEvents(db, setOf(PhoneAutomationEventKind.NOTIFICATION))
 		db.delete("phone_notification_records", null, null)
 		db.delete("phone_notification_sources", null, null)
 		db.delete("phone_notification_command_delivery", null, null)
@@ -2166,6 +2201,15 @@ class MirrorDb(
 			}
 			for (queuedId in idemKeys) database.delete("outbox", "idem_key = ?", arrayOf(queuedId))
 			database.delete("phone_context_observation_cache", selection, null)
+			val automationKinds =
+				when (scope) {
+					"all" -> setOf(PhoneAutomationEventKind.LOCATION, PhoneAutomationEventKind.ACTIVITY, PhoneAutomationEventKind.CHARGING, PhoneAutomationEventKind.CONNECTIVITY)
+					"location" -> setOf(PhoneAutomationEventKind.LOCATION)
+					"activity" -> setOf(PhoneAutomationEventKind.ACTIVITY)
+					"device_state" -> setOf(PhoneAutomationEventKind.CHARGING, PhoneAutomationEventKind.CONNECTIVITY)
+					else -> emptySet()
+				}
+			purgeAutomationEvents(database, automationKinds)
 			if (scope == "all" || scope == "places") {
 				database.delete("phone_context_place_pending", null, null)
 				database.delete("outbox", "op IN ('phone.context.place.upsert', 'phone.context.place.remove')", null)
@@ -2251,6 +2295,7 @@ class MirrorDb(
 		database.beginTransaction()
 		return try {
 			database.delete("outbox", "op LIKE 'phone.health.%'", null)
+			purgeAutomationEvents(database, setOf(PhoneAutomationEventKind.HEALTH))
 			insertOutboxOrThrow(database, "phone.health.configure", payload, idemKey, now)
 			database.setTransactionSuccessful()
 			true
@@ -2276,6 +2321,14 @@ class MirrorDb(
 		database.beginTransaction()
 		return try {
 			database.delete("outbox", "op IN ('phone.health.batch', 'phone.health.purge')", null)
+			val subjects =
+				if (payload["scope"]?.jsonPrimitive?.content == "types") {
+					(payload["types"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet()
+						?: error("Health purge types are invalid")
+				} else {
+					null
+				}
+			purgeAutomationEvents(database, setOf(PhoneAutomationEventKind.HEALTH), subjects)
 			insertOutboxOrThrow(database, "phone.health.purge", payload, idemKey, now)
 			database.setTransactionSuccessful()
 			true
@@ -2356,46 +2409,160 @@ class MirrorDb(
 		now: Long = System.currentTimeMillis(),
 	): Boolean {
 		require(now > 0) { "Automation event queue time is invalid" }
-		val encoded = event.wirePayload().toString()
-		val expiresAt = Math.addExact(event.occurredAt, event.retentionDays * DAY_MS)
 		val database = writableDatabase
 		database.beginTransaction()
 		return try {
-			val existing =
-				database.query(
-					"automation_event_queue",
-					arrayOf("payload"),
-					"event_id = ?",
-					arrayOf(event.id),
-					null,
-					null,
-					null,
-				).use { cursor ->
-					if (!cursor.moveToFirst()) null
-					else sensitivePayloads.decode(automationEventPayloadScope(event.id), cursor.getString(0))
-				}
-			if (existing != null) {
-				require(existing == encoded) { "Automation event ID conflicts with retained content" }
-				database.setTransactionSuccessful()
-				return false
-			}
-			val values =
-				ContentValues().apply {
-					put("event_id", event.id)
-					put("kind", event.kind.wireValue)
-					put("occurred_at", event.occurredAt)
-					put("observed_at", event.observedAt)
-					put("expires_at", expiresAt)
-					put("retention_days", event.retentionDays)
-					put("payload", sensitivePayloads.encode(automationEventPayloadScope(event.id), encoded))
-					put("created_at", now)
-				}
-			database.insertOrThrow("automation_event_queue", null, values)
+			val inserted = insertAutomationEvent(database, event, now)
 			database.setTransactionSuccessful()
-			true
+			inserted
 		} finally {
 			database.endTransaction()
 		}
+	}
+
+	/**
+	 * Compare a privacy-preserving source fingerprint and retain the matching
+	 * initial or changed event in the same transaction. A null initial event
+	 * establishes a baseline without firing rules.
+	 */
+	fun enqueueAutomationSourceChange(
+		sourceKey: String,
+		sourceKind: PhoneAutomationEventKind,
+		fingerprint: String,
+		initialEvent: PhoneAutomationEvent?,
+		changedEvent: PhoneAutomationEvent?,
+		expiresAt: Long,
+		now: Long = System.currentTimeMillis(),
+		sourceSubject: String? = null,
+	): AutomationSourceChange {
+		require(sourceKey.isNotBlank() && sourceKey.length <= MAX_AUTOMATION_SOURCE_KEY)
+		require(fingerprint.isNotBlank() && fingerprint.length <= MAX_AUTOMATION_SOURCE_FINGERPRINT)
+		require(now > 0 && expiresAt > now)
+		require(sourceSubject == null || sourceSubject.isNotBlank() && sourceSubject.length <= 100)
+		val keyHash = sourceKey.sha256()
+		val stateHash = fingerprint.sha256()
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			database.delete("automation_event_source_state", "expires_at < ?", arrayOf(now.toString()))
+			val previous =
+				database.query(
+					"automation_event_source_state",
+					arrayOf("state_hash"),
+					"source_key = ?",
+					arrayOf(keyHash),
+					null,
+					null,
+					null,
+				).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+			val event = when {
+				previous == null -> initialEvent
+				previous != stateHash -> changedEvent
+				else -> null
+			}
+			val values =
+				ContentValues().apply {
+					put("source_key", keyHash)
+					put("kind", sourceKind.wireValue)
+					put("subject", sourceSubject)
+					put("state_hash", stateHash)
+					put("expires_at", expiresAt)
+					put("updated_at", now)
+				}
+			database.insertWithOnConflict("automation_event_source_state", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+			if (event != null) check(insertAutomationEvent(database, event, now)) { "Automation source event ID was already retained" }
+			database.setTransactionSuccessful()
+			when {
+				event != null -> AutomationSourceChange.EMITTED
+				previous == null -> AutomationSourceChange.BASELINED
+				else -> AutomationSourceChange.UNCHANGED
+			}
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	fun clearAutomationSourceState(sourceKey: String): Boolean {
+		require(sourceKey.isNotBlank() && sourceKey.length <= MAX_AUTOMATION_SOURCE_KEY)
+		return writableDatabase.delete("automation_event_source_state", "source_key = ?", arrayOf(sourceKey.sha256())) == 1
+	}
+
+	private fun purgeAutomationEvents(
+		database: SQLiteDatabase,
+		kinds: Set<PhoneAutomationEventKind>,
+		subjects: Set<String>? = null,
+	) {
+		if (kinds.isEmpty()) return
+		val values = kinds.map(PhoneAutomationEventKind::wireValue).sorted()
+		val placeholders = values.joinToString(",") { "?" }
+		val normalizedSubjects = subjects?.map(String::trim)?.also { entries ->
+			require(entries.isNotEmpty() && entries.all { it.isNotEmpty() && it.length <= 100 } && entries.distinct().size == entries.size)
+		}
+		val subjectClause = normalizedSubjects?.joinToString(",") { "?" }?.let { " AND subject IN ($it)" }.orEmpty()
+		val arguments = (values + normalizedSubjects.orEmpty()).toTypedArray()
+		val batchIds = mutableListOf<String>()
+		database.query(
+			true,
+			"automation_event_queue",
+			arrayOf("batch_id"),
+			"kind IN ($placeholders)$subjectClause AND batch_id IS NOT NULL",
+			arguments,
+			null,
+			null,
+			null,
+			null,
+		).use { cursor -> while (cursor.moveToNext()) batchIds += cursor.getString(0) }
+		for (batchId in batchIds) {
+			database.delete("outbox", "op = 'automation.event.batch' AND idem_key = ?", arrayOf(batchId))
+			database.update(
+				"automation_event_queue",
+				ContentValues().apply { putNull("batch_id") },
+				"batch_id = ?",
+				arrayOf(batchId),
+			)
+		}
+		database.delete("automation_event_queue", "kind IN ($placeholders)$subjectClause", arguments)
+		database.delete("automation_event_source_state", "kind IN ($placeholders)$subjectClause", arguments)
+	}
+
+	private fun insertAutomationEvent(
+		database: SQLiteDatabase,
+		event: PhoneAutomationEvent,
+		now: Long,
+	): Boolean {
+		val encoded = event.wirePayload().toString()
+		val expiresAt = Math.addExact(event.occurredAt, event.retentionDays * DAY_MS)
+		val existing =
+			database.query(
+				"automation_event_queue",
+				arrayOf("payload"),
+				"event_id = ?",
+				arrayOf(event.id),
+				null,
+				null,
+				null,
+			).use { cursor ->
+				if (!cursor.moveToFirst()) null
+				else sensitivePayloads.decode(automationEventPayloadScope(event.id), cursor.getString(0))
+			}
+		if (existing != null) {
+			require(existing == encoded) { "Automation event ID conflicts with retained content" }
+			return false
+		}
+		val values =
+			ContentValues().apply {
+				put("event_id", event.id)
+				put("kind", event.kind.wireValue)
+				put("occurred_at", event.occurredAt)
+				put("observed_at", event.observedAt)
+				put("expires_at", expiresAt)
+				put("retention_days", event.retentionDays)
+				event.subject?.let { put("subject", it) }
+				put("payload", sensitivePayloads.encode(automationEventPayloadScope(event.id), encoded))
+				put("created_at", now)
+			}
+		database.insertOrThrow("automation_event_queue", null, values)
+		return true
 	}
 
 	/**
@@ -2937,9 +3104,15 @@ class MirrorDb(
 		val batched: Int = 0,
 	)
 
+	enum class AutomationSourceChange {
+		BASELINED,
+		UNCHANGED,
+		EMITTED,
+	}
+
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 19
+		const val VERSION = 20
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000
@@ -2948,6 +3121,8 @@ class MirrorDb(
 		private const val MAX_AUTOMATION_EVENTS_PER_BATCH = 100
 		private const val MAX_AUTOMATION_EVENT_BATCH_BYTES = 4 * 1_024 * 1_024
 		private const val MAX_AUTOMATION_EVENT_BATCHES_PER_FLUSH = 100
+		private const val MAX_AUTOMATION_SOURCE_KEY = 2_000
+		private const val MAX_AUTOMATION_SOURCE_FINGERPRINT = 512 * 1_024
 		private val PHONE_CONTACT_FIELDS =
 			setOf(
 				"names",

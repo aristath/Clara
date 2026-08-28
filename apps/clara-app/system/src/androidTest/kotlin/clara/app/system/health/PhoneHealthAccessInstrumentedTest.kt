@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.security.SensitivePayloadCodec
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
+import clara.app.system.sync.payloadObject
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -170,8 +171,30 @@ class PhoneHealthAccessInstrumentedTest {
 				assertEquals("delete", change.getValue("kind").jsonPrimitive.content)
 				assertEquals("steps", change.getValue("recordType").jsonPrimitive.content)
 				assertEquals("step-4", change.getValue("recordId").jsonPrimitive.content)
+				assertEquals(MirrorDb.AutomationEventQueueStats(), db.automationEventQueueStats())
+				db.pendingOutbox().filter { it.op == "phone.health.batch" }.forEach { db.outboxAcked(it.idemKey) }
+
+				source.incremental =
+					ArrayDeque(
+						listOf(
+							PhoneHealthChangePage(
+								changes = listOf(PhoneHealthSourceChange.Upsert(stepRecord("step-4", clock.now() - 4_000, clock.now() + 1_000))),
+								nextChangesToken = "token-3",
+								hasMore = false,
+								tokenExpired = false,
+							),
+						),
+					)
+				clock.value += 1_000
+				assertEquals(1, collector.collect(db).upserts)
+				assertEquals(MirrorDb.AutomationEventQueueStats(queued = 1), db.automationEventQueueStats())
+				db.flushAutomationEventBatches(clock.now() + 1)
+				val automation = db.outboxForOperations(setOf("automation.event.batch")).single().payloadObject()["events"]!!.jsonArray.single().jsonObject
+				assertEquals("health", automation["kind"]?.jsonPrimitive?.content)
+				assertEquals("created", automation["payload"]?.jsonObject?.get("event")?.jsonPrimitive?.content)
+				assertEquals("steps", automation["payload"]?.jsonObject?.get("recordType")?.jsonPrimitive?.content)
 			}
-		assertEquals("token-2", access.changeToken("steps"))
+		assertEquals("token-3", access.changeToken("steps"))
 	}
 
 	@Test

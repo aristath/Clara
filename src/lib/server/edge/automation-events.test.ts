@@ -97,5 +97,17 @@ describe("automation event Pipe write", () => {
 		expect(
 			runWithUserContext(USER, () => pendingAutomationEvents(getSessionsHandle().db, Date.now() + 1_000)),
 		).toHaveLength(2)
+
+		const purged = await dispatchPipeWrite(
+			USER,
+			"phone.context.purge",
+			{ scope: "device_state" },
+			"automation-event-purge-1",
+			DEVICE,
+		)
+		expect(purged).toMatchObject({ ok: true, ref: { observations: 0, automationEvents: 1 } })
+		expect(
+			runWithUserContext(USER, () => pendingAutomationEvents(getSessionsHandle().db, Date.now() + 1_000)),
+		).toHaveLength(1)
 	})
 })

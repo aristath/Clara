@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createSessionsDb } from "$lib/server/core/user-db"
-import { pendingAutomationEvents } from "./event-outbox"
+import {
+	pendingAutomationEvents,
+	purgeAutomationEventObservations,
+	purgeAutomationHealthObservations,
+	purgePhoneAutomationObservationsForDevice,
+} from "./event-outbox"
 import { enqueuePhoneAutomationEventBatch } from "./phone-events"
 
 const DEVICE_A = "phone-automation-device-a"
@@ -112,5 +117,38 @@ describe("authenticated phone automation events", () => {
 			),
 		).toThrow("automation_event_id_conflict")
 		expect(pendingAutomationEvents(db, 30_000)).toHaveLength(1)
+	})
+
+	it("purges only the authenticated device and observation category", () => {
+		const raw = (batch().events as Record<string, unknown>[])[0]
+		enqueuePhoneAutomationEventBatch(
+			batch({
+				events: [
+					raw,
+					{
+						...raw,
+						id: "70000000-0000-4000-8000-000000000003",
+						kind: "health",
+						payload: { event: "created", recordType: "steps" },
+					},
+				],
+			}),
+			DEVICE_A,
+			20_000,
+			db,
+		)
+		enqueuePhoneAutomationEventBatch(batch(), DEVICE_B, 20_001, db)
+
+		expect(purgeAutomationEventObservations(db, DEVICE_A, new Set(["location"]))).toBe(1)
+		expect(
+			pendingAutomationEvents(db, 30_000).map((entry) => [entry.event.devicePubkey, entry.event.kind]),
+		).toEqual([
+			[DEVICE_A, "health"],
+			[DEVICE_B, "location"],
+		])
+		expect(purgeAutomationHealthObservations(db, DEVICE_A, new Set(["steps"]))).toBe(1)
+		expect(pendingAutomationEvents(db, 30_000).map((entry) => entry.event.devicePubkey)).toEqual([DEVICE_B])
+		expect(purgePhoneAutomationObservationsForDevice(db, DEVICE_B)).toBe(1)
+		expect(pendingAutomationEvents(db, 30_000)).toEqual([])
 	})
 })

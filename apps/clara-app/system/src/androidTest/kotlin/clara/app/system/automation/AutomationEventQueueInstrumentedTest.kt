@@ -6,6 +6,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.security.SensitivePayloadCodec
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.payloadObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -104,6 +106,138 @@ class AutomationEventQueueInstrumentedTest {
 			assertEquals(1, db.flushAutomationEventBatches(now = 86_401_001))
 			val events = db.outboxForOperations(setOf("automation.event.batch")).single().payloadObject()["events"]!!.jsonArray
 			assertEquals(listOf(eventId(2)), events.map { it.jsonObject["id"]!!.jsonPrimitive.content })
+		}
+	}
+
+	@Test
+	fun sourceStateSuppressesSamplesAndEmitsOnlyRealTransitions() {
+		MirrorDb(context).use { db ->
+			val disconnected = event(1).copy(kind = PhoneAutomationEventKind.CHARGING, payload = buildJsonObject { put("state", "disconnected") })
+			val connected = event(2).copy(kind = PhoneAutomationEventKind.CHARGING, payload = buildJsonObject { put("state", "connected") })
+			assertEquals(
+				MirrorDb.AutomationSourceChange.BASELINED,
+				db.enqueueAutomationSourceChange("charging", PhoneAutomationEventKind.CHARGING, "disconnected", null, disconnected, expiresAt = 100_000, now = 10_000),
+			)
+			assertEquals(
+				MirrorDb.AutomationSourceChange.UNCHANGED,
+				db.enqueueAutomationSourceChange("charging", PhoneAutomationEventKind.CHARGING, "disconnected", null, disconnected, expiresAt = 100_000, now = 10_001),
+			)
+			assertEquals(
+				MirrorDb.AutomationSourceChange.EMITTED,
+				db.enqueueAutomationSourceChange("charging", PhoneAutomationEventKind.CHARGING, "connected", null, connected, expiresAt = 100_000, now = 10_002),
+			)
+			assertEquals(MirrorDb.AutomationEventQueueStats(queued = 1), db.automationEventQueueStats())
+
+			val healthCreated = event(3).copy(kind = PhoneAutomationEventKind.HEALTH, payload = buildJsonObject { put("event", "created") })
+			val healthUpdated = event(4).copy(kind = PhoneAutomationEventKind.HEALTH, payload = buildJsonObject { put("event", "updated") })
+			assertEquals(
+				MirrorDb.AutomationSourceChange.EMITTED,
+				db.enqueueAutomationSourceChange("health:record-1", PhoneAutomationEventKind.HEALTH, "v1", healthCreated, healthUpdated, expiresAt = 100_000, now = 10_003),
+			)
+			assertEquals(
+				MirrorDb.AutomationSourceChange.EMITTED,
+				db.enqueueAutomationSourceChange("health:record-1", PhoneAutomationEventKind.HEALTH, "v2", healthCreated, healthUpdated, expiresAt = 100_000, now = 10_004),
+			)
+			assertEquals(MirrorDb.AutomationEventQueueStats(queued = 3), db.automationEventQueueStats())
+		}
+	}
+
+	@Test
+	fun categoryDeletionRebuildsMixedBatchesWithoutLosingOtherEvents() {
+		MirrorDb(context).use { db ->
+			val notification = event(1)
+			val health = event(2).copy(kind = PhoneAutomationEventKind.HEALTH, payload = buildJsonObject { put("event", "created"); put("recordType", "steps") })
+			assertTrue(db.enqueueAutomationEvent(notification, now = 20_000))
+			assertTrue(db.enqueueAutomationEvent(health, now = 20_000))
+			db.enqueueAutomationSourceChange(
+				"notification:source",
+				PhoneAutomationEventKind.NOTIFICATION,
+				"one",
+				null,
+				null,
+				expiresAt = 100_000,
+				now = 20_000,
+			)
+			db.enqueueAutomationSourceChange(
+				"health:source",
+				PhoneAutomationEventKind.HEALTH,
+				"one",
+				null,
+				null,
+				expiresAt = 100_000,
+				now = 20_000,
+			)
+			assertEquals(1, db.flushAutomationEventBatches(now = 20_001))
+
+			db.clearPhoneNotificationHistory()
+			assertTrue(db.outboxForOperations(setOf("automation.event.batch")).isEmpty())
+			assertEquals(MirrorDb.AutomationEventQueueStats(queued = 1), db.automationEventQueueStats())
+			assertEquals(1, db.flushAutomationEventBatches(now = 20_002))
+			val remaining = db.outboxForOperations(setOf("automation.event.batch")).single().payloadObject()["events"]!!.jsonArray.single().jsonObject
+			assertEquals("health", remaining["kind"]?.jsonPrimitive?.content)
+			val sourceKinds =
+				db.readableDatabase.rawQuery("SELECT kind FROM automation_event_source_state ORDER BY kind", null).use { cursor ->
+					buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+				}
+			assertEquals(listOf("health"), sourceKinds)
+		}
+	}
+
+	@Test
+	fun healthTypeDeletionRetainsEventsAndSourceStateForOtherTypes() {
+		MirrorDb(context).use { db ->
+			val steps = event(1).copy(
+				kind = PhoneAutomationEventKind.HEALTH,
+				payload = buildJsonObject { put("event", "created"); put("recordType", "steps") },
+				subject = "steps",
+			)
+			val weight = event(2).copy(
+				kind = PhoneAutomationEventKind.HEALTH,
+				payload = buildJsonObject { put("event", "created"); put("recordType", "weight") },
+				subject = "weight",
+			)
+			db.enqueueAutomationEvent(steps, now = 20_000)
+			db.enqueueAutomationEvent(weight, now = 20_000)
+			db.enqueueAutomationSourceChange(
+				"health:steps:one",
+				PhoneAutomationEventKind.HEALTH,
+				"one",
+				null,
+				null,
+				expiresAt = 100_000,
+				now = 20_000,
+				sourceSubject = "steps",
+			)
+			db.enqueueAutomationSourceChange(
+				"health:weight:one",
+				PhoneAutomationEventKind.HEALTH,
+				"one",
+				null,
+				null,
+				expiresAt = 100_000,
+				now = 20_000,
+				sourceSubject = "weight",
+			)
+			db.flushAutomationEventBatches(now = 20_001)
+			assertTrue(
+				db.enqueuePhoneHealthPurge(
+					buildJsonObject {
+						put("scope", "types")
+						put("types", JsonArray(listOf(JsonPrimitive("steps"))))
+					},
+					"health-purge-steps",
+					now = 20_002,
+				),
+			)
+			assertEquals(MirrorDb.AutomationEventQueueStats(queued = 1), db.automationEventQueueStats())
+			db.flushAutomationEventBatches(now = 20_003)
+			val remaining = db.outboxForOperations(setOf("automation.event.batch")).single().payloadObject()["events"]!!.jsonArray.single().jsonObject
+			assertEquals("weight", remaining["payload"]!!.jsonObject["recordType"]?.jsonPrimitive?.content)
+			val subjects =
+				db.readableDatabase.rawQuery("SELECT subject FROM automation_event_source_state", null).use { cursor ->
+					buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+				}
+			assertEquals(listOf("weight"), subjects)
 		}
 	}
 
