@@ -123,6 +123,7 @@ import clara.app.ui.files.DocumentScanSelection
 import clara.app.ui.files.PhotoCaptureStore
 import clara.app.ui.files.TextContextReview
 import clara.app.ui.files.TextContextReviewStore
+import clara.app.ui.files.TextReviewStore
 import clara.app.ui.files.UploadQueueCard
 import clara.app.ui.files.reviewedOcrText
 import clara.app.ui.model.string
@@ -192,6 +193,7 @@ fun ChatSurface(
 	providedVoiceNotePlayer: VoiceNotePlayer? = null,
 	providedMeetingRecorder: MeetingRecorder? = null,
 	providedScreenRecorder: ScreenRecorder? = null,
+	providedTextReviewStore: TextReviewStore? = null,
 	requestAttachments: (((List<Uri>) -> Unit) -> Unit)? = null,
 	requestPhotoCapture: (((AttachmentCandidate?) -> Unit) -> Unit)? = null,
 	requestDocumentScan: (((DocumentScanSelection?) -> Unit) -> Unit)? = null,
@@ -232,7 +234,8 @@ fun ChatSurface(
 		readyMeetingId?.let { repository.loadSensitiveDraft(meetingTitleDraftKey(it)) }
 	}
 	val photoCaptureStore = remember(context) { PhotoCaptureStore(context) }
-	val textReviewStore = remember(context) { TextContextReviewStore(context) }
+	val defaultTextReviewStore = remember(context) { TextContextReviewStore(context) }
+	val textReviewStore = providedTextReviewStore ?: defaultTextReviewStore
 	val scope = rememberCoroutineScope()
 	val messageListState = rememberLazyListState()
 	val composerFocus = remember { FocusRequester() }
@@ -278,7 +281,11 @@ fun ChatSurface(
 	var captureError by rememberSaveable { mutableStateOf<String?>(null) }
 	var captureErrorOffersSettings by rememberSaveable { mutableStateOf(false) }
 	val restoredTextReviewId = remember(repository) { repository.loadDraft(TEXT_REVIEW_ACTIVE_DRAFT_KEY) }
+	val restoredTextReviewCleanupId = remember(repository) { repository.loadDraft(TEXT_REVIEW_CLEANUP_DRAFT_KEY) }
 	var textReviewId by rememberSaveable { mutableStateOf(restoredTextReviewId) }
+	var textReviewCleanupId by rememberSaveable { mutableStateOf(restoredTextReviewCleanupId) }
+	var textReviewRecoveryPending by rememberSaveable { mutableStateOf(false) }
+	var textReviewRecoveryAttempt by rememberSaveable { mutableIntStateOf(0) }
 	var textReview by remember { mutableStateOf<TextContextReview?>(null) }
 	var reviewText by remember { mutableStateOf("") }
 	var ocrProgress by rememberSaveable { mutableStateOf<String?>(null) }
@@ -346,6 +353,20 @@ fun ChatSurface(
 		}
 		draftExternalContexts = contexts
 		return true
+	}
+
+	suspend fun finishTextReviewCleanup(id: String): Boolean {
+		val removed = runCatching { textReviewStore.discard(id) }.getOrDefault(false)
+		if (!removed) return false
+		if (repository.replaceDrafts(mapOf(TEXT_REVIEW_CLEANUP_DRAFT_KEY to null)).isFailure) return false
+		if (textReviewCleanupId == id) textReviewCleanupId = null
+		return true
+	}
+
+	fun reportTextReviewCleanupFailure() {
+		textReviewRecoveryPending = true
+		uploadError =
+			"A private text review still needs local cleanup. Its content was not sent; free storage if needed, then retry."
 	}
 
 	fun startUpload(pending: PendingUpload) {
@@ -496,6 +517,10 @@ fun ChatSurface(
 	}
 
 	suspend fun showTextReview(review: TextContextReview) {
+		if (textReviewCleanupId != null) {
+			reportTextReviewCleanupFailure()
+			return
+		}
 		val previousId = textReviewId
 		val id =
 			runCatching { textReviewStore.save(review) }.getOrElse { error ->
@@ -506,17 +531,26 @@ fun ChatSurface(
 			buildMap<String, String?> {
 				put(TEXT_REVIEW_ACTIVE_DRAFT_KEY, id)
 				put(textReviewDraftKey(id), review.text)
-				previousId?.let { put(textReviewDraftKey(it), null) }
+				previousId?.let {
+					put(textReviewDraftKey(it), null)
+					put(TEXT_REVIEW_CLEANUP_DRAFT_KEY, it)
+				}
 			}
 		if (repository.replaceDrafts(updates).isFailure) {
-			textReviewStore.discard(id)
+			if (!textReviewStore.discard(id)) {
+				textReviewCleanupId = id
+				reportTextReviewCleanupFailure()
+				return
+			}
 			uploadError = "Couldn’t save the pending text review locally. Free storage and try again."
 			return
 		}
 		textReviewId = id
 		textReview = review
 		reviewText = review.text
-		previousId?.let { textReviewStore.discard(it) }
+		if (previousId != null) {
+			textReviewCleanupId = previousId
+		}
 	}
 
 	fun beginOcr(
@@ -907,17 +941,41 @@ fun ChatSurface(
 			detachChange()
 		}
 	}
-	LaunchedEffect(textReviewId) {
+	LaunchedEffect(textReviewId, textReviewCleanupId, textReviewRecoveryAttempt) {
+		textReviewCleanupId?.let { cleanupId ->
+			if (!finishTextReviewCleanup(cleanupId)) {
+				reportTextReviewCleanupFailure()
+				return@LaunchedEffect
+			}
+			textReviewRecoveryPending = false
+		}
 		val id = textReviewId ?: return@LaunchedEffect
 		val restored = textReviewStore.load(id)
 		if (restored == null) {
-			uploadError = "A pending text review could not be restored. Any attached files remain available."
-			textReviewStore.discard(id)
-			repository.replaceDrafts(mapOf(TEXT_REVIEW_ACTIVE_DRAFT_KEY to null, textReviewDraftKey(id) to null))
+			val retained =
+				repository.replaceDrafts(
+					mapOf(
+						TEXT_REVIEW_ACTIVE_DRAFT_KEY to null,
+						textReviewDraftKey(id) to null,
+						TEXT_REVIEW_CLEANUP_DRAFT_KEY to id,
+					),
+				).isSuccess
+			if (!retained) {
+				reportTextReviewCleanupFailure()
+				return@LaunchedEffect
+			}
 			textReviewId = null
+			textReviewCleanupId = id
 			textReview = null
 			reviewText = ""
+			if (finishTextReviewCleanup(id)) {
+				textReviewRecoveryPending = false
+				uploadError = "A pending text review could not be restored and was removed. Any attached files remain available."
+			} else {
+				reportTextReviewCleanupFailure()
+			}
 		} else {
+			textReviewRecoveryPending = false
 			textReview = restored
 			reviewText = repository.loadDraft(textReviewDraftKey(id)) ?: restored.text
 		}
@@ -1352,7 +1410,15 @@ fun ChatSurface(
 			)
 		}
 		uploadError?.let {
-			Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
+			Row(
+				modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+				if (textReviewRecoveryPending) {
+					TextButton(onClick = { textReviewRecoveryAttempt += 1 }) { Text("Retry cleanup") }
+				}
+			}
 		}
 		invocationError?.let {
 			Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
@@ -1521,13 +1587,19 @@ fun ChatSurface(
 					)
 				val cleanup =
 					completedReviewId?.let {
-						mapOf(TEXT_REVIEW_ACTIVE_DRAFT_KEY to null, textReviewDraftKey(it) to null)
+						mapOf(
+							TEXT_REVIEW_ACTIVE_DRAFT_KEY to null,
+							textReviewDraftKey(it) to null,
+							TEXT_REVIEW_CLEANUP_DRAFT_KEY to it,
+						)
 					}.orEmpty()
 				if (setExternalContexts(draftExternalContexts + contextPart, cleanup)) {
 					textReviewId = null
 					textReview = null
 					reviewText = ""
-					scope.launch { textReviewStore.discard(completedReviewId) }
+					if (completedReviewId != null) {
+						textReviewCleanupId = completedReviewId
+					}
 				}
 			},
 			onDismiss = {
@@ -1535,13 +1607,17 @@ fun ChatSurface(
 				val discarded =
 					dismissedReviewId != null &&
 						repository.replaceDrafts(
-							mapOf(TEXT_REVIEW_ACTIVE_DRAFT_KEY to null, textReviewDraftKey(dismissedReviewId) to null),
+							mapOf(
+								TEXT_REVIEW_ACTIVE_DRAFT_KEY to null,
+								textReviewDraftKey(dismissedReviewId) to null,
+								TEXT_REVIEW_CLEANUP_DRAFT_KEY to dismissedReviewId,
+							),
 						).isSuccess
 				if (discarded) {
 					textReviewId = null
+					textReviewCleanupId = dismissedReviewId
 					textReview = null
 					reviewText = ""
-					scope.launch { textReviewStore.discard(dismissedReviewId) }
 				} else {
 					captureError = "Couldn’t discard the pending text review locally. Free storage and try again."
 					captureErrorOffersSettings = false
@@ -2259,6 +2335,7 @@ private const val MAX_SCANNED_DOCUMENT_PAGES = 16
 private fun textReviewDraftKey(id: String): String = "chat-text-review:$id"
 
 internal const val TEXT_REVIEW_ACTIVE_DRAFT_KEY = "chat-text-review:active"
+internal const val TEXT_REVIEW_CLEANUP_DRAFT_KEY = "chat-text-review:cleanup"
 
 private tailrec fun Context.findActivity(): Activity? =
 	when (this) {

@@ -47,6 +47,12 @@ data class TextContextReview(
 	val capturedAt: Long,
 )
 
+interface TextReviewStore {
+	suspend fun save(review: TextContextReview): String
+	suspend fun load(id: String): TextContextReview?
+	suspend fun discard(id: String?): Boolean
+}
+
 interface ChatOcrActions {
 	suspend fun recognize(
 		pages: List<Uri>,
@@ -106,10 +112,10 @@ class PhotoCaptureStore(
 /** Durable pending review so configuration changes or process death never silently approve or lose OCR/QR text. */
 class TextContextReviewStore(
 	context: Context,
-) {
+) : TextReviewStore {
 	private val root = File(context.noBackupFilesDir, "chat-text-reviews")
 
-	suspend fun save(review: TextContextReview): String =
+	override suspend fun save(review: TextContextReview): String =
 		withContext(Dispatchers.IO) {
 			pruneStale()
 			if (!root.mkdirs() && !root.isDirectory) error("Review storage is unavailable")
@@ -118,7 +124,7 @@ class TextContextReviewStore(
 			id
 		}
 
-	suspend fun load(id: String): TextContextReview? =
+	override suspend fun load(id: String): TextContextReview? =
 		withContext(Dispatchers.IO) {
 			if (!REVIEW_ID.matches(id)) return@withContext null
 			val file = File(root, "$id.json")
@@ -143,9 +149,11 @@ class TextContextReviewStore(
 		write(id, review.copy(text = text))
 	}
 
-	suspend fun discard(id: String?) =
+	override suspend fun discard(id: String?): Boolean =
 		withContext(Dispatchers.IO) {
-			if (id != null && REVIEW_ID.matches(id)) File(root, "$id.json").delete()
+			if (id == null || !REVIEW_ID.matches(id)) return@withContext true
+			val file = File(root, "$id.json")
+			!file.exists() || file.delete()
 		}
 
 	private fun write(
