@@ -2,14 +2,19 @@ package clara.app.ui.screens
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.StateRestorationTester
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.swipeUp
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.design.ClaraTheme
 import kotlinx.serialization.json.buildJsonArray
@@ -20,6 +25,45 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ProfileRestorationInstrumentedTest {
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun identityRestoreReportsQueueFailureAndRemainsRetryable() = runComposeUiTest {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"profile.get" to buildJsonObject { put("id", "user-1"); put("label", "User-1"); put("pinConfigured", true) },
+					"identity.get" to buildJsonObject { put("soul", "Clara"); put("user", "User-1") },
+					"identity.versions" to
+						buildJsonObject {
+							put(
+								"versions",
+								buildJsonArray {
+									add(buildJsonObject { put("version", 3); put("content", "Earlier identity"); put("updatedAt", 1) })
+								},
+							)
+						},
+				),
+				enqueueSuccess = false,
+			)
+		val repository = ClaraRepository(source)
+		setContent { ClaraTheme { ProfileScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Save identity").fetchSemanticsNodes().isNotEmpty() }
+		onNode(hasScrollAction()).performTouchInput { swipeUp() }
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Version history").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Version history").performScrollTo()
+		onNode(hasScrollAction()).performTouchInput { swipeUp() }
+		onNodeWithText("Restore").performClick()
+		onNodeWithText("Could not queue version 3 for restore").performScrollTo().assertIsDisplayed()
+		onNodeWithTag("profile-soul").performScrollTo().assertTextContains("Clara")
+		runOnIdle { source.enqueueSuccess = true }
+
+		onNodeWithText("Restore").performScrollTo().performClick()
+		onNodeWithText("Version 3 queued for restore").performScrollTo().assertIsDisplayed()
+		onNodeWithTag("profile-soul").performScrollTo().assertTextContains("Earlier identity")
+		runOnIdle { assertEquals("identity.restore", source.enqueued.single().first) }
+	}
+
 	@OptIn(ExperimentalTestApi::class)
 	@Test
 	fun textAndEncryptedPinEditsSurviveRestorationAndClearAfterSave() = runComposeUiTest {

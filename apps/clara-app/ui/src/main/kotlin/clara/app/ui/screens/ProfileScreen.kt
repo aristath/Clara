@@ -136,7 +136,9 @@ fun ProfileScreen(repository: ClaraRepository) {
 	var userVersions by remember { mutableStateOf<List<IdentityVersionRow>>(emptyList()) }
 	var versionTarget by remember { mutableStateOf("soul") }
 	var accountMessage by remember { mutableStateOf<String?>(null) }
+	var accountMessageIsError by remember { mutableStateOf(false) }
 	var identityMessage by remember { mutableStateOf<String?>(null) }
+	var identityMessageIsError by remember { mutableStateOf(false) }
 
 	fun persistDrafts(
 		nextLabel: String = label,
@@ -220,7 +222,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 					)
 					OutlinedTextField(
 						value = label,
-						onValueChange = { persistDrafts(nextLabel = it); label = it; accountMessage = null },
+						onValueChange = { persistDrafts(nextLabel = it); label = it; accountMessage = null; accountMessageIsError = false },
 						label = { Text("Display name") },
 						singleLine = true,
 						modifier = Modifier.fillMaxWidth().testTag("profile-label"),
@@ -232,6 +234,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 							persistDrafts(nextPin = value)
 							pin = value
 							accountMessage = null
+							accountMessageIsError = false
 						},
 						label = { Text("New PIN (optional)") },
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -246,6 +249,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 							persistDrafts(nextPinConfirmation = value)
 							pinConfirmation = value
 							accountMessage = null
+							accountMessageIsError = false
 						},
 						label = { Text("Confirm new PIN") },
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -257,7 +261,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 						Text(
 							message,
 							style = MaterialTheme.typography.bodyMedium,
-							color = if (profileError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+							color = if (profileError != null || accountMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
 						)
 					}
 					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -268,8 +272,10 @@ fun ProfileScreen(repository: ClaraRepository) {
 										put("label", label.trim())
 										if (pin.isNotEmpty()) put("pin", pin)
 									}
+								val queued = repository.mutate("profile.update", payload).isSuccess
+								accountMessageIsError = !queued
 								accountMessage =
-									if (repository.mutate("profile.update", payload).isSuccess) {
+									if (queued) {
 										label = label.trim()
 										savedLabel = label
 										profile =
@@ -302,28 +308,31 @@ fun ProfileScreen(repository: ClaraRepository) {
 					)
 					OutlinedTextField(
 						value = soul,
-						onValueChange = { persistDrafts(nextSoul = it); soul = it; identityMessage = null },
+						onValueChange = { persistDrafts(nextSoul = it); soul = it; identityMessage = null; identityMessageIsError = false },
 						label = { Text("Clara's identity") },
 						minLines = 6,
 						modifier = Modifier.fillMaxWidth().testTag("profile-soul"),
 					)
 					OutlinedTextField(
 						value = user,
-						onValueChange = { persistDrafts(nextUser = it); user = it; identityMessage = null },
+						onValueChange = { persistDrafts(nextUser = it); user = it; identityMessage = null; identityMessageIsError = false },
 						label = { Text("About you") },
 						minLines = 6,
 						modifier = Modifier.fillMaxWidth().testTag("profile-user"),
 					)
-					identityMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+					identityMessage?.let {
+						Text(it, color = if (identityMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+					}
 					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
 						Button(
 							onClick = {
+								val queued =
+									repository
+										.mutate("identity.update", buildJsonObject { put("soul", soul); put("user", user) })
+										.isSuccess
+								identityMessageIsError = !queued
 								identityMessage =
-									if (
-										repository
-											.mutate("identity.update", buildJsonObject { put("soul", soul); put("user", user) })
-											.isSuccess
-									) {
+									if (queued) {
 										savedSoul = soul
 										savedUser = user
 										persistDrafts()
@@ -377,7 +386,11 @@ fun ProfileScreen(repository: ClaraRepository) {
 											savedUser = version.content
 										}
 										persistDrafts()
+										identityMessageIsError = false
 										identityMessage = "Version ${version.version} queued for restore"
+									} else {
+										identityMessageIsError = true
+										identityMessage = "Could not queue version ${version.version} for restore"
 									}
 								},
 							) { Text("Restore") }
