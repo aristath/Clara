@@ -62,6 +62,52 @@ class SystemEditorRestorationInstrumentedTest {
 
 	@OptIn(ExperimentalTestApi::class)
 	@Test
+	fun memoryEditorRejectsUnpersistedOpenTypingAndDiscard() = runComposeUiTest {
+		val memory =
+			buildJsonObject {
+				put("id", "memory-1")
+				put("content", "Original memory")
+				put("tags", buildJsonArray {})
+				put("metadata", buildJsonObject {})
+			}
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"memory.stats" to buildJsonObject { put("totalMemories", 1) },
+					"memory.list" to buildJsonObject { put("total", 1); put("items", buildJsonArray { add(memory) }) },
+					"memory.get" to memory,
+				),
+				draftSaveSuccess = false,
+			)
+		setContent { ClaraTheme { MemoryScreen(ClaraRepository(source)) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Original memory").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Original memory").performClick()
+		onNodeWithText("Couldn’t open this memory editor", substring = true).assertIsDisplayed()
+		onNodeWithText("New memory").assertIsDisplayed()
+
+		runOnIdle { source.draftSaveSuccess = true }
+		onNodeWithText("Original memory").performClick()
+		onNode(hasText("Original memory") and hasSetTextAction()).performTextReplacement("Durable memory")
+		runOnIdle {
+			assertTrue(source.loadDraft("memory:memory-1")?.contains("Durable memory") == true)
+			source.draftSaveSuccess = false
+		}
+		onNode(hasText("Durable memory") and hasSetTextAction()).performTextReplacement("Must not appear")
+		onNodeWithText("Couldn’t save this memory draft locally", substring = true).assertIsDisplayed()
+		runOnIdle { assertTrue(source.loadDraft("memory:memory-1")?.contains("Durable memory") == true) }
+
+		onNodeWithText("Discard draft").performClick()
+		onNodeWithText("Couldn’t discard this memory draft locally", substring = true).assertIsDisplayed()
+		onNodeWithText("Save memory").assertExists()
+		runOnIdle {
+			assertTrue(source.loadDraft("memory:memory-1")?.contains("Durable memory") == true)
+			assertTrue(source.loadDraft("memory:active-editor") == "memory-1")
+		}
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
 	fun rejectedSkillSaveStaysVisibleAndRetryableWithItsDraft() = runComposeUiTest {
 		val source =
 			FakeSystemSource(
