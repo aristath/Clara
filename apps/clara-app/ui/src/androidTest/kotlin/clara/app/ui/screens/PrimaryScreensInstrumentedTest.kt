@@ -2118,8 +2118,9 @@ internal class FakeChatController(
 		images: List<ChatPart.Image>,
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
+		relatedDraftUpdates: Map<String, String?>,
 	): Boolean =
-		sendSuccess.also { queued ->
+		(sendSuccess && (this.relatedDraftUpdates?.invoke(relatedDraftUpdates) ?: true)).also { queued ->
 			if (!queued) return@also
 			sent += text
 			sentImages += images

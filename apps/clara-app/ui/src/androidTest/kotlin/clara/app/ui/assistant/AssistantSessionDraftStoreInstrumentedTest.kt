@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import clara.app.system.chat.ChatModel
 import clara.app.system.chat.ChatPart
+import clara.app.ui.screens.FakeChatController
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssistantSessionDraftStoreInstrumentedTest {
@@ -19,12 +21,12 @@ class AssistantSessionDraftStoreInstrumentedTest {
 			)
 
 		AssistantSessionDraftStore(context).use { store ->
-			store.clear()
-			store.save(expected)
+			assertTrue(store.clear())
+			assertTrue(store.save(expected))
 		}
 		AssistantSessionDraftStore(context).use { reopened ->
 			assertEquals(expected, reopened.load())
-			reopened.clear()
+			assertTrue(reopened.clear())
 		}
 		AssistantSessionDraftStore(context).use { cleared ->
 			assertEquals(AssistantSessionDraft(), cleared.load())
@@ -41,12 +43,12 @@ class AssistantSessionDraftStoreInstrumentedTest {
 			)
 
 		AssistantSessionDraftStore(context).use { store ->
-			store.clear()
-			store.save(expected)
+			assertTrue(store.clear())
+			assertTrue(store.save(expected))
 		}
 		AssistantSessionDraftStore(context).use { reopened ->
 			assertEquals(expected, reopened.load())
-			reopened.clear()
+			assertTrue(reopened.clear())
 		}
 	}
 
@@ -55,12 +57,12 @@ class AssistantSessionDraftStoreInstrumentedTest {
 		val expected = AssistantSessionDraft(conversationStarted = true, sessionId = "assistant-session-43")
 
 		AssistantSessionDraftStore(context).use { store ->
-			store.clear()
-			store.save(expected)
+			assertTrue(store.clear())
+			assertTrue(store.save(expected))
 		}
 		AssistantSessionDraftStore(context).use { reopened ->
 			assertEquals(expected, reopened.load())
-			reopened.clear()
+			assertTrue(reopened.clear())
 		}
 	}
 
@@ -70,9 +72,11 @@ class AssistantSessionDraftStoreInstrumentedTest {
 		ChatModel(context).use { chat ->
 			chat.setActiveSession("unrelated-chat")
 
-			prepareAssistantHandoff(
-				chat,
-				AssistantSessionDraft(query = "Summarize this", context = screenContext),
+			assertTrue(
+				prepareAssistantHandoff(
+					chat,
+					AssistantSessionDraft(query = "Summarize this", context = screenContext),
+				),
 			)
 
 			assertEquals(null, chat.activeSessionId)
@@ -88,12 +92,14 @@ class AssistantSessionDraftStoreInstrumentedTest {
 		ChatModel(context).use { chat ->
 			chat.setActiveSession("unrelated-chat")
 
-			prepareAssistantHandoff(
-				chat,
-				AssistantSessionDraft(
-					query = "Continue here",
-					conversationStarted = true,
-					sessionId = "assistant-session-42",
+			assertTrue(
+				prepareAssistantHandoff(
+					chat,
+					AssistantSessionDraft(
+						query = "Continue here",
+						conversationStarted = true,
+						sessionId = "assistant-session-42",
+					),
 				),
 			)
 
@@ -102,5 +108,19 @@ class AssistantSessionDraftStoreInstrumentedTest {
 			chat.updateDraft("")
 			chat.setActiveSession(null)
 		}
+	}
+
+	@Test
+	fun rejectedHandoffKeepsBothOverlayAndFullAppDraftsUnchanged() {
+		val chat =
+			FakeChatController(
+				initialExternalContexts = listOf(ChatPart.ExternalContext("android_share", "Existing", text = "Keep", capturedAt = 1)),
+				relatedDraftUpdates = { false },
+			)
+
+		assertEquals(false, prepareAssistantHandoff(chat, AssistantSessionDraft(query = "Do not lose this")))
+		assertEquals("session-1", chat.activeSessionId)
+		assertEquals("", chat.draft())
+		assertEquals(listOf("Keep"), chat.draftExternalContexts().map(ChatPart.ExternalContext::text))
 	}
 }

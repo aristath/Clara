@@ -98,30 +98,35 @@ class MirrorDbInstrumentedTest {
 	@Test
 	fun chatComposerMutationQueuesAndClearsItsDraftInOneTransaction() {
 		val keys = setOf("chat:session", "chat-images:session", "chat-contexts:session", "chat-skill:session")
+		val relatedKey = "assistant-session"
 		MirrorDb(context).use { db ->
 			keys.forEach { db.saveDraft(it, "retained") }
+			db.saveDraft(relatedKey, "unsent assistant prompt")
 			assertTrue(
 				db.enqueueChatComposerMutation(
 					"chat.send",
 					buildJsonObject { put("content", "durable message") },
 					"chat-atomic-success",
-					keys,
+					keys.associateWith { null } + (relatedKey to "started assistant conversation"),
 				),
 			)
 			assertTrue(keys.all { db.loadDraft(it) == null })
+			assertEquals("started assistant conversation", db.loadDraft(relatedKey))
 			assertEquals("durable message", db.outboxItem("chat-atomic-success")?.payloadObject()?.get("content")?.jsonPrimitive?.content)
 
 			keys.forEach { db.saveDraft(it, "must survive") }
+			db.saveDraft(relatedKey, "must survive too")
 			assertTrue(db.enqueueOutbox("chat.send", buildJsonObject { put("content", "existing") }, "chat-duplicate"))
 			assertFalse(
 				db.enqueueChatComposerMutation(
 					"chat.send",
 					buildJsonObject { put("content", "must not replace") },
 					"chat-duplicate",
-					keys,
+					keys.associateWith { null } + (relatedKey to "must not replace"),
 				),
 			)
 			assertTrue(keys.all { db.loadDraft(it) == "must survive" })
+			assertEquals("must survive too", db.loadDraft(relatedKey))
 			assertEquals("existing", db.outboxItem("chat-duplicate")?.payloadObject()?.get("content")?.jsonPrimitive?.content)
 		}
 	}

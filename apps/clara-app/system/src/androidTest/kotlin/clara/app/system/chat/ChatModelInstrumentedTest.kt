@@ -116,6 +116,27 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
+	fun queuedSendAtomicallyCommitsRelatedSurfaceDraftAcrossRecreation() {
+		val assistantKey = "assistant-session"
+		MirrorDb(context).use { db -> assertTrue(db.replaceDrafts(mapOf(assistantKey to "unsent overlay prompt"))) }
+
+		ChatModel(context).use { model ->
+			model.setActiveSession("offline-session")
+			assertTrue(
+				model.send(
+					"Queue from overlay",
+					relatedDraftUpdates = mapOf(assistantKey to "started overlay conversation"),
+				),
+			)
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertEquals("started overlay conversation", reopened.loadDraft(assistantKey))
+			assertEquals("Queue from overlay", reopened.outboxForOperations(setOf("chat.send")).single().payloadObject()["content"]?.jsonPrimitive?.content)
+		}
+	}
+
+	@Test
 	fun queuedSteerClearsItsContentButRetainsTheNextMessageSkill() {
 		ChatModel(context).use { model ->
 			model.setActiveSession("offline-session")

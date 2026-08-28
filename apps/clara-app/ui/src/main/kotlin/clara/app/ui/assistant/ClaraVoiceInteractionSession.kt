@@ -101,12 +101,11 @@ internal class ClaraVoiceInteractionSession(
 	private var error by mutableStateOf<String?>(null)
 	private var voiceState by mutableStateOf(AssistantVoiceState())
 	private val voiceKnownAssistantIds = mutableSetOf<String>()
-	private val persistDraft = Runnable(::persistAssistantDraft)
 	private val voice =
 		AssistantVoiceConversation(
 			input = AssistantSpeechController(context),
 			output = AssistantSpeechOutput(context),
-			onTranscript = ::updateQuery,
+			onTranscript = { updateQuery(it) },
 			onSubmit = ::submitVoiceTranscript,
 			onState = { voiceState = it },
 		)
@@ -184,7 +183,6 @@ internal class ClaraVoiceInteractionSession(
 	}
 
 	override fun onHide() {
-		main.removeCallbacks(persistDraft)
 		if (discardDraft) draftStore.clear() else persistAssistantDraft()
 		voice.destroy()
 		lifecycleRegistry.currentState = Lifecycle.State.CREATED
@@ -202,15 +200,13 @@ internal class ClaraVoiceInteractionSession(
 		content: AssistContent?,
 	) {
 		if (!conversationStarted) {
-			assistContext = AssistContextExtractor.extract(context, structure, content)
-			persistAssistantDraft()
+			updateAssistContext(AssistContextExtractor.extract(context, structure, content))
 		}
 	}
 
 	override fun onHandleAssist(state: AssistState) {
 		if (state.isFocused && !conversationStarted) {
-			assistContext = AssistContextExtractor.extract(context, state.assistStructure, state.assistContent)
-			persistAssistantDraft()
+			updateAssistContext(AssistContextExtractor.extract(context, state.assistStructure, state.assistContent))
 		}
 	}
 
@@ -219,7 +215,6 @@ internal class ClaraVoiceInteractionSession(
 	}
 
 	override fun onDestroy() {
-		main.removeCallbacks(persistDraft)
 		if (discardDraft) draftStore.clear() else persistAssistantDraft()
 		voice.destroy()
 		detachChanges?.invoke()
@@ -232,8 +227,11 @@ internal class ClaraVoiceInteractionSession(
 	}
 
 	override fun onBackPressed() {
+		if (!draftStore.clear()) {
+			error = ASSISTANT_DRAFT_ERROR
+			return
+		}
 		discardDraft = true
-		draftStore.clear()
 		super.onBackPressed()
 	}
 
@@ -248,7 +246,7 @@ internal class ClaraVoiceInteractionSession(
 	}
 
 	private fun submitVoiceTranscript(prompt: String): Boolean {
-		updateQuery(prompt)
+		if (!updateQuery(prompt)) return false
 		markVoiceReplyBoundary()
 		return sendPrompt(prompt)
 	}
@@ -260,17 +258,21 @@ internal class ClaraVoiceInteractionSession(
 			return false
 		}
 		if (!conversationStarted) model.newChat()
+		val sentDraft =
+			AssistantSessionDraft(
+				conversationStarted = true,
+				sessionId = model.activeSessionId,
+			)
 		val sent =
 			model.send(
 				text = prompt,
 				externalContexts = if (conversationStarted) emptyList() else listOfNotNull(assistContext),
+				relatedDraftUpdates = mapOf(ASSISTANT_SESSION_DRAFT_KEY to encodeAssistantSessionDraft(sentDraft)),
 			)
 		if (sent) {
 			conversationStarted = true
 			query = ""
 			assistContext = null
-			main.removeCallbacks(persistDraft)
-			persistAssistantDraft()
 			error = null
 		} else {
 			error = "Clara couldn’t queue this request. Try again."
@@ -307,7 +309,15 @@ internal class ClaraVoiceInteractionSession(
 				conversationStarted = conversationStarted,
 				sessionId = chat?.activeSessionId ?: restoredDraft.sessionId,
 			)
-		chat?.let { prepareAssistantHandoff(it, currentDraft) }
+		if (chat != null) {
+			if (!prepareAssistantHandoff(chat, currentDraft)) {
+				error = "Clara couldn’t retain this draft for the full app. Free storage and try again."
+				return
+			}
+		} else if (!draftStore.clear()) {
+			error = ASSISTANT_DRAFT_ERROR
+			return
+		}
 		val intent =
 			Intent(context, MainActivity::class.java)
 				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -315,8 +325,6 @@ internal class ClaraVoiceInteractionSession(
 		chat?.activeSessionId?.let { intent.putExtra(clara.app.system.notifications.ClaraNotifications.EXTRA_ENTITY_ID, it) }
 		handingOffToApp = true
 		discardDraft = true
-		main.removeCallbacks(persistDraft)
-		draftStore.clear()
 		runCatching { startAssistantActivity(intent) }
 			.onSuccess { hide() }
 			.onFailure {
@@ -327,33 +335,50 @@ internal class ClaraVoiceInteractionSession(
 			}
 	}
 
-	private fun updateQuery(value: String) {
+	private fun updateQuery(value: String): Boolean {
+		val next = currentDraft().copy(query = value)
+		if (!draftStore.save(next)) {
+			error = ASSISTANT_DRAFT_ERROR
+			return false
+		}
 		query = value
 		error = null
-		main.removeCallbacks(persistDraft)
-		main.postDelayed(persistDraft, DRAFT_PERSIST_DELAY_MS)
+		return true
 	}
 
-	private fun persistAssistantDraft() {
-		draftStore.save(
-			AssistantSessionDraft(
-				query = query,
-				context = assistContext.takeUnless { conversationStarted },
-				conversationStarted = conversationStarted,
-				sessionId = chat?.activeSessionId.takeIf { conversationStarted },
-			),
-		)
+	private fun updateAssistContext(value: ChatPart.ExternalContext?) {
+		val next = currentDraft().copy(context = value)
+		if (draftStore.save(next)) {
+			assistContext = value
+		} else {
+			error = ASSISTANT_DRAFT_ERROR
+		}
 	}
+
+	private fun currentDraft(): AssistantSessionDraft =
+		AssistantSessionDraft(
+			query = query,
+			context = assistContext.takeUnless { conversationStarted },
+			conversationStarted = conversationStarted,
+			sessionId = chat?.activeSessionId.takeIf { conversationStarted },
+		)
+
+	private fun persistAssistantDraft(): Boolean =
+		draftStore.save(currentDraft()).also { saved ->
+			if (!saved) error = ASSISTANT_DRAFT_ERROR
+		}
 
 	private fun dismiss() {
-		main.removeCallbacks(persistDraft)
+		if (!draftStore.clear()) {
+			error = ASSISTANT_DRAFT_ERROR
+			return
+		}
 		discardDraft = true
-		draftStore.clear()
 		hide()
 	}
 
 	private companion object {
-		const val DRAFT_PERSIST_DELAY_MS = 250L
+		const val ASSISTANT_DRAFT_ERROR = "Couldn’t save this assistant draft locally. Free storage and try again."
 	}
 }
 
@@ -361,20 +386,30 @@ internal class ClaraVoiceInteractionSession(
 internal fun prepareAssistantHandoff(
 	chat: ChatController,
 	draft: AssistantSessionDraft,
-) {
+): Boolean {
+	val previousSessionId = chat.activeSessionId
 	if (draft.conversationStarted) {
 		draft.sessionId?.let(chat::setActiveSession)
 	} else {
 		chat.newChat()
 	}
-	if (draft.query.isNotEmpty()) chat.updateDraft(draft.query)
-	if (!draft.conversationStarted && draft.context != null) {
-		chat.updateDraftExternalContexts(
+	val contexts =
+		if (!draft.conversationStarted && draft.context != null) {
 			(chat.draftExternalContexts() + draft.context).distinctBy { context ->
 				listOf(context.source, context.packageName, context.uri, context.text, context.capturedAt.toString())
-			},
-		)
-	}
+			}
+		} else {
+			chat.draftExternalContexts()
+		}
+	val saved = chat.updateComposerDraft(
+		text = draft.query.takeIf(String::isNotEmpty) ?: chat.draft(),
+		images = chat.draftImages(),
+		skillId = chat.selectedSkillId(),
+		externalContexts = contexts,
+		relatedDraftUpdates = mapOf(ASSISTANT_SESSION_DRAFT_KEY to null),
+	)
+	if (!saved) chat.setActiveSession(previousSessionId)
+	return saved
 }
 
 @Composable
