@@ -102,6 +102,8 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.LOCAL_REACTION_SESSION_ID
+import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
+import clara.app.system.sync.CHAT_LOCAL_ORDER_AFTER_ID
 import clara.app.ui.components.QuietCard
 import clara.app.ui.components.ChatMarkdown
 import clara.app.ui.components.ChatHeaderAction
@@ -1159,7 +1161,18 @@ fun ChatSurface(
 						val content = encodedChatContent(text, draftImages, draftExternalContexts)
 						val queued =
 							if (running && active != null) {
-								repository.mutate("chat.steer", buildJsonObject { put("sessionId", active); put("content", content) }).isSuccess
+								val createdAt = System.currentTimeMillis()
+								val orderAfterId = messages.mapNotNull(ChatMsg::orderId).maxOrNull()
+								repository
+									.mutate(
+										"chat.steer",
+										buildJsonObject {
+											put("sessionId", active)
+											put("content", content)
+											put(CHAT_LOCAL_CREATED_AT, createdAt)
+											orderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
+										},
+									).isSuccess
 							} else {
 								controller.send(text, draftImages, selectedSkillId, draftExternalContexts)
 							}

@@ -50,6 +50,20 @@ class ChatSessionRecoveryTest {
 		assertEquals("live-session", Json.parseToJsonElement(chat.payload).jsonObject["sessionId"]?.jsonPrimitive?.content)
 	}
 
+	@Test
+	fun `steer wire payload excludes optimistic transcript metadata`() {
+		val payload =
+			Json.parseToJsonElement(
+				"""{"sessionId":"live-session","content":"redirect","$CHAT_LOCAL_CREATED_AT":100,"$CHAT_LOCAL_ORDER_AFTER_ID":9}""",
+			).jsonObject
+		val wire = chatWirePayload(payload)
+
+		assertEquals("live-session", wire["sessionId"]?.jsonPrimitive?.content)
+		assertEquals("redirect", wire["content"]?.jsonPrimitive?.content)
+		assertFalse(CHAT_LOCAL_CREATED_AT in wire)
+		assertFalse(CHAT_LOCAL_ORDER_AFTER_ID in wire)
+	}
+
 	private fun item(op: String, payload: String) =
 		MirrorDb.OutboxItem(1, op, payload, "original", 0, null, "pending", true, 0)
 }
