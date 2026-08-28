@@ -50,6 +50,7 @@ import { CodeEditor } from "../components/CodeEditor"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { confirmDiscardSettingsChanges, setSettingsDirty } from "../dirty-state"
 import { queryKeys } from "../query-keys"
+import { AutomationRulesPanel } from "../features/automations/AutomationRulesPanel"
 
 const DEFAULT_MEM0_PG_HOST = "127.0.0.1"
 const DEFAULT_MEM0_PG_PORT = 5432
@@ -353,6 +354,8 @@ export function SettingsView() {
 				</Tabs.Panel>
 
 				<Tabs.Panel value="automation" pt="md">
+					<AutomationRulesPanel />
+					<div className="settings-section-divider" />
 					<SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
 						<AutonomyCard
 							title="Generic Autonomy"
