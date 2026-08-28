@@ -4,7 +4,7 @@ import { defaultWorkspace, expandSettings } from "../core/workspace"
 import { loadIdentity } from "../core/identity"
 import { resolveAgent } from "../instructions/agents"
 import { listSkills, loadSkill, sanitizeSkillId, type Skill } from "../instructions/skills"
-import { createLLMClient } from "../integrations/llm"
+import { createLLMClient, fetchModelContextWindow } from "../integrations/llm"
 import { getOrCreatePool } from "../integrations/mcp-pool"
 import { toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
 import { getBuiltinToolDefinitions, type AgentRunOpts, type ToolContext } from "../tools/registry"
@@ -29,6 +29,7 @@ export interface ChatContextInput {
 
 export interface ChatExecutionContext {
 	settings: Settings
+	modelContextWindow?: number
 	effectiveTemperature: number | undefined
 	cleanMessages: OpenAI.Chat.ChatCompletionMessageParam[]
 	client: OpenAI
@@ -56,6 +57,12 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		normalizeContent(message.content).parts.some((part) => part.type === "external_context"),
 	)
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
+	const modelContextWindow = await fetchModelContextWindow(
+		settings.llmBaseUrl,
+		settings.llmApiKey,
+		settings.defaultModel,
+		input.signal,
+	)
 	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
 	const skills = await listSkills()
 	const toolContext: ToolContext = {
@@ -85,6 +92,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 
 	return {
 		settings,
+		modelContextWindow,
 		effectiveTemperature,
 		cleanMessages,
 		client,

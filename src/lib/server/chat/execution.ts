@@ -50,6 +50,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		})
 		const {
 			settings,
+			modelContextWindow,
 			effectiveTemperature,
 			cleanMessages,
 			client,
@@ -148,6 +149,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				tools,
 				temperature: effectiveTemperature,
 				maxTokens,
+				contextWindow: modelContextWindow ?? settings.contextSize,
 				signal,
 				tokenSeq,
 				contentPrefix: fullAssistantContent,

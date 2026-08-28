@@ -59,6 +59,35 @@ describe("streamAssistantTurn", () => {
 		vi.clearAllMocks()
 	})
 
+	it("caps the default completion budget to the selected model context", async () => {
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue(chunkStream([]))
+		const { completionTokenBudget, streamAssistantTurn } = await import("./assistant-turn")
+		const messages = [{ role: "user" as const, content: "x".repeat(7_000) }]
+		const tools = [
+			{
+				type: "function" as const,
+				function: { name: "lookup", description: "y".repeat(3_500), parameters: { type: "object" } },
+			},
+		]
+		const expected = completionTokenBudget({ messages, tools, contextWindow: 65_536 })
+
+		await streamAssistantTurn({
+			run: fakeRun(),
+			client: {} as OpenAI,
+			model: "model",
+			messages,
+			tools,
+			contextWindow: 65_536,
+			requestIndex: 1,
+			signal: new AbortController().signal,
+			tokenSeq: 0,
+			contentPrefix: "",
+		})
+
+		expect(expected).toBeLessThan(64_000)
+		expect(mocks.streamLoopProtectedChatCompletion.mock.calls[0][1]).toMatchObject({ max_tokens: expected })
+	})
+
 	it("renders provider thinking deltas as think blocks", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
 			chunkStream([
