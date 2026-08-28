@@ -143,6 +143,8 @@ export interface AutomationRule {
 export interface AutomationRun {
 	id: string
 	ruleId: string
+	ruleName: string
+	ruleRevision: number
 	devicePubkey: string | null
 	triggerEventId: string
 	triggerKind: AutomationTriggerKind
@@ -177,6 +179,8 @@ interface AutomationRuleRow {
 interface AutomationRunRow {
 	id: string
 	rule_id: string
+	rule_name: string | null
+	rule_revision: number | null
 	device_pubkey: string | null
 	trigger_event_id: string
 	trigger_kind: AutomationTriggerKind
@@ -206,16 +210,16 @@ export interface AutomationStore {
 	): { run: AutomationRun; duplicate: boolean } | null
 	completeRun(
 		runId: string,
-		status: Exclude<
-			AutomationRunStatus,
-			"observed" | "recommended" | "prepared" | "pending_confirmation" | "pending_execution"
-		>,
+		status: Exclude<AutomationRunStatus, "observed" | "prepared" | "pending_confirmation" | "pending_execution">,
 		result?: Record<string, unknown> | null,
 		error?: string | null,
 		now?: number,
 	): AutomationRun
+	annotateRun(runId: string, result: Record<string, unknown>): AutomationRun
+	approveRun(runId: string, approvedBy: string, now?: number): AutomationRun
 	getRun(id: string): AutomationRun | null
 	listRuns(ruleId: string, limit?: number): AutomationRun[]
+	listOpenRuns(options?: { devicePubkey?: string; limit?: number }): AutomationRun[]
 	pruneRuns(now?: number): number
 }
 
@@ -231,7 +235,15 @@ const MAX_FILTER_VALUES = 50
 const MAX_COOLDOWN_MS = 30 * 24 * 60 * 60_000
 const MAX_RETENTION_DAYS = 3_650
 const MAX_TRIGGER_PAYLOAD_BYTES = 256 * 1024
-const TERMINAL_STATUSES = new Set<AutomationRunStatus>(["executed", "denied", "skipped", "failed", "cancelled"])
+const TERMINAL_STATUSES = new Set<AutomationRunStatus>([
+	"observed",
+	"recommended",
+	"executed",
+	"denied",
+	"skipped",
+	"failed",
+	"cancelled",
+])
 const PHONE_TRIGGER_KINDS = new Set<AutomationTriggerKind>([
 	"notification",
 	"location",
@@ -354,6 +366,8 @@ export function createAutomationStore(db: DatabaseType): AutomationStore {
 			const run: AutomationRunRow = {
 				id: randomUUID(),
 				rule_id: rule.id,
+				rule_name: rule.name,
+				rule_revision: rule.revision,
 				device_pubkey: rule.devicePubkey,
 				trigger_event_id: eventId,
 				trigger_kind: triggerKind(rule.trigger),
@@ -369,12 +383,14 @@ export function createAutomationStore(db: DatabaseType): AutomationStore {
 			db.transaction(() => {
 				db.prepare(
 					`INSERT INTO automation_runs
-					 (id, rule_id, device_pubkey, trigger_event_id, trigger_kind, trigger_payload_json, action_json,
-					  authority, status, created_at, completed_at, result_json, error)
-					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+					 (id, rule_id, rule_name, rule_revision, device_pubkey, trigger_event_id, trigger_kind,
+					  trigger_payload_json, action_json, authority, status, created_at, completed_at, result_json, error)
+					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
 				).run(
 					run.id,
 					run.rule_id,
+					run.rule_name,
+					run.rule_revision,
 					run.device_pubkey,
 					run.trigger_event_id,
 					run.trigger_kind,
@@ -398,18 +414,60 @@ export function createAutomationStore(db: DatabaseType): AutomationStore {
 			const normalizedError = error === null ? null : bounded(error, 1_000, "automation_run_error_invalid")
 			const current = getRunRow.get(id) as AutomationRunRow | undefined
 			if (!current) throw new Error("automation_run_not_found")
-			if (TERMINAL_STATUSES.has(current.status) || current.completed_at !== null) {
+			if (current.completed_at !== null) {
+				const currentResult = current.result_json
+					? (JSON.parse(current.result_json) as Record<string, unknown>)
+					: null
 				if (
 					current.status === status &&
-					current.result_json === (normalizedResult === null ? null : JSON.stringify(normalizedResult)) &&
+					resultMatches(currentResult, normalizedResult) &&
 					current.error === normalizedError
 				)
 					return mapRun(current)
 				throw new Error("automation_run_already_completed")
 			}
+			const existingResult = current.result_json
+				? (JSON.parse(current.result_json) as Record<string, unknown>)
+				: null
+			const completedResult =
+				normalizedResult === null
+					? existingResult
+					: existingResult === null
+						? normalizedResult
+						: { ...existingResult, ...normalizedResult }
 			db.prepare(
 				`UPDATE automation_runs SET status = ?, completed_at = ?, result_json = ?, error = ? WHERE id = ?`,
-			).run(status, now, normalizedResult === null ? null : JSON.stringify(normalizedResult), normalizedError, id)
+			).run(status, now, completedResult === null ? null : JSON.stringify(completedResult), normalizedError, id)
+			return mapRun(getRunRow.get(id) as AutomationRunRow)
+		},
+		annotateRun(runId, result) {
+			const id = automationId(runId, "automation_run_id_invalid")
+			const normalizedResult = plainObject(result, "automation_run_result_invalid")
+			const current = getRunRow.get(id) as AutomationRunRow | undefined
+			if (!current) throw new Error("automation_run_not_found")
+			if (current.completed_at !== null) {
+				throw new Error("automation_run_already_completed")
+			}
+			db.prepare(`UPDATE automation_runs SET result_json = ? WHERE id = ?`).run(
+				JSON.stringify(normalizedResult),
+				id,
+			)
+			return mapRun(getRunRow.get(id) as AutomationRunRow)
+		},
+		approveRun(runId, approvedBy, now = Date.now()) {
+			const id = automationId(runId, "automation_run_id_invalid")
+			if (!Number.isSafeInteger(now) || now < 0) throw new Error("automation_timestamp_invalid")
+			const actor = bounded(approvedBy, MAX_CREATED_BY, "automation_approved_by_invalid")
+			const current = getRunRow.get(id) as AutomationRunRow | undefined
+			if (!current) throw new Error("automation_run_not_found")
+			if (current.status !== "prepared" && current.status !== "pending_confirmation") {
+				throw new Error("automation_run_not_approvable")
+			}
+			const result = current.result_json ? (JSON.parse(current.result_json) as Record<string, unknown>) : {}
+			db.prepare(`UPDATE automation_runs SET status = 'pending_execution', result_json = ? WHERE id = ?`).run(
+				JSON.stringify({ ...result, approval: { by: actor, at: now } }),
+				id,
+			)
 			return mapRun(getRunRow.get(id) as AutomationRunRow)
 		},
 		getRun(id) {
@@ -425,6 +483,29 @@ export function createAutomationStore(db: DatabaseType): AutomationStore {
 						`SELECT * FROM automation_runs WHERE rule_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`,
 					)
 					.all(automationId(ruleId, "automation_id_invalid"), limit) as AutomationRunRow[]
+			).map(mapRun)
+		},
+		listOpenRuns(options = {}) {
+			const limit = options.limit ?? 100
+			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500)
+				throw new Error("automation_run_limit_invalid")
+			const params: unknown[] = []
+			let deviceClause = ""
+			if (options.devicePubkey !== undefined) {
+				deviceClause = "AND (device_pubkey IS NULL OR device_pubkey = ?)"
+				params.push(deviceKey(options.devicePubkey, true))
+			}
+			params.push(limit)
+			return (
+				db
+					.prepare(
+						`SELECT * FROM automation_runs
+						 WHERE completed_at IS NULL
+						   AND status IN ('prepared', 'pending_confirmation', 'pending_execution')
+						   ${deviceClause}
+						 ORDER BY created_at DESC, id DESC LIMIT ?`,
+					)
+					.all(...params) as AutomationRunRow[]
 			).map(mapRun)
 		},
 		pruneRuns(now = Date.now()) {
@@ -477,6 +558,8 @@ export function ensureAutomationSchema(db: DatabaseType): void {
 		CREATE TABLE IF NOT EXISTS automation_runs (
 		  id TEXT PRIMARY KEY,
 		  rule_id TEXT NOT NULL REFERENCES automation_rules(id) ON DELETE RESTRICT,
+		  rule_name TEXT NOT NULL,
+		  rule_revision INTEGER NOT NULL CHECK(rule_revision >= 1),
 		  device_pubkey TEXT,
 		  trigger_event_id TEXT NOT NULL,
 		  trigger_kind TEXT NOT NULL CHECK(trigger_kind IN ('time', 'calendar', 'todo', 'notification', 'location', 'activity', 'charging', 'connectivity', 'health', 'clara')),
@@ -492,6 +575,19 @@ export function ensureAutomationSchema(db: DatabaseType): void {
 		);
 		CREATE INDEX IF NOT EXISTS idx_automation_runs_rule_time ON automation_runs(rule_id, created_at DESC);
 		CREATE INDEX IF NOT EXISTS idx_automation_runs_pending ON automation_runs(status, created_at);
+	`)
+	const runColumns = db.prepare(`PRAGMA table_info(automation_runs)`).all() as { name: string }[]
+	if (!runColumns.some((column) => column.name === "rule_name")) {
+		db.exec(`ALTER TABLE automation_runs ADD COLUMN rule_name TEXT`)
+	}
+	if (!runColumns.some((column) => column.name === "rule_revision")) {
+		db.exec(`ALTER TABLE automation_runs ADD COLUMN rule_revision INTEGER`)
+	}
+	db.exec(`
+		UPDATE automation_runs
+		SET rule_name = COALESCE(rule_name, (SELECT name FROM automation_rules WHERE id = automation_runs.rule_id), 'Automation'),
+		    rule_revision = COALESCE(rule_revision, (SELECT revision FROM automation_rules WHERE id = automation_runs.rule_id), 1)
+		WHERE rule_name IS NULL OR rule_revision IS NULL
 	`)
 }
 
@@ -803,7 +899,7 @@ function initialRunStatus(authority: AutomationAuthority): AutomationRunStatus {
 }
 
 function initialTerminalTime(authority: AutomationAuthority, now: number): number | null {
-	return authority === "observation" || authority === "recommendation" || authority === "preparation" ? now : null
+	return authority === "observation" ? now : null
 }
 
 function mapRule(row: AutomationRuleRow): AutomationRule {
@@ -830,6 +926,8 @@ function mapRun(row: AutomationRunRow): AutomationRun {
 	return {
 		id: row.id,
 		ruleId: row.rule_id,
+		ruleName: row.rule_name ?? "Automation",
+		ruleRevision: row.rule_revision ?? 1,
 		devicePubkey: row.device_pubkey,
 		triggerEventId: row.trigger_event_id,
 		triggerKind: row.trigger_kind,
@@ -955,4 +1053,10 @@ function requiredEnumList<T extends string>(value: unknown, allowed: readonly T[
 
 function compact<T extends Record<string, unknown>>(value: T): T {
 	return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T
+}
+
+function resultMatches(current: Record<string, unknown> | null, requested: Record<string, unknown> | null): boolean {
+	if (requested === null) return true
+	if (current === null) return false
+	return Object.entries(requested).every(([key, value]) => JSON.stringify(current[key]) === JSON.stringify(value))
 }

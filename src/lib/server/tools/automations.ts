@@ -164,6 +164,8 @@ export function automationHistory(args: AutomationHistoryArgs, store: Automation
 	const limit = args.limit === undefined ? 50 : integerArg(args.limit, "limit")
 	return store.listRuns(id, limit).map((run) => ({
 		id: run.id,
+		rule_name: run.ruleName,
+		rule_revision: run.ruleRevision,
 		trigger_event_id: run.triggerEventId,
 		trigger_kind: run.triggerKind,
 		authority: run.authority,
