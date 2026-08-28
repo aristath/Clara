@@ -4,6 +4,7 @@ import type {
 	AutomationAuthority,
 	AutomationRule,
 	AutomationRuleInput,
+	AutomationRun,
 	AutomationTrigger,
 } from "@clara/shared"
 import {
@@ -272,9 +273,33 @@ function AutomationRuleRow({
 }
 
 function AutomationHistory({ rule }: { rule: AutomationRule }) {
+	const queryClient = useQueryClient()
+	const [notice, setNotice] = useState("")
 	const query = useQuery({
 		queryKey: queryKeys.automations.history(rule.id),
 		queryFn: () => clara.automations.history(rule.id),
+	})
+	const decision = useMutation({
+		mutationFn: ({ run, action }: { run: AutomationRun; action: "approve" | "deny" | "cancel" }) => {
+			if (action === "approve") return clara.automations.approveRun(run.id)
+			if (action === "deny") return clara.automations.denyRun(run.id)
+			return clara.automations.cancelRun(run.id)
+		},
+		onSuccess: async (run, variables) => {
+			setNotice(
+				run.status === "failed"
+					? run.error?.trim()
+						? run.error
+						: "Automation failed"
+					: variables.action === "approve"
+						? "Automation approved"
+						: variables.action === "deny"
+							? "Automation denied"
+							: "Automation cancelled",
+			)
+			await queryClient.invalidateQueries({ queryKey: queryKeys.automations.history(rule.id) })
+		},
+		onError: (error) => setNotice(errorText(error)),
 	})
 	return (
 		<div className="automation-history">
@@ -293,15 +318,71 @@ function AutomationHistory({ rule }: { rule: AutomationRule }) {
 					This rule has not run yet.
 				</Text>
 			) : null}
+			{notice ? (
+				<Text size="sm" c={notice.includes("failed") ? "red" : "dimmed"} role="status">
+					{notice}
+				</Text>
+			) : null}
 			{query.data?.runs.map((run) => (
 				<div key={run.id} className="automation-history-row">
-					<span>{formatDateTime(run.created_at)}</span>
-					<span>{run.status.replaceAll("_", " ")}</span>
+					<div className="automation-history-meta">
+						<span>{formatDateTime(run.created_at)}</span>
+						<span>{run.status.replaceAll("_", " ")}</span>
+					</div>
+					{runPreview(run) ? <span className="automation-history-preview">{runPreview(run)}</span> : null}
 					{run.error ? <span className="automation-rule-warning">{run.error}</span> : null}
+					{run.status === "prepared" || run.status === "pending_confirmation" ? (
+						<div className="automation-history-actions">
+							<Button
+								size="compact-xs"
+								variant="subtle"
+								disabled={decision.isPending}
+								onClick={() => decision.mutate({ run, action: "approve" })}
+							>
+								Approve
+							</Button>
+							<Button
+								size="compact-xs"
+								variant="subtle"
+								color="red"
+								disabled={decision.isPending}
+								onClick={() => decision.mutate({ run, action: "deny" })}
+							>
+								Deny
+							</Button>
+						</div>
+					) : run.status === "pending_execution" ? (
+						<Button
+							size="compact-xs"
+							variant="subtle"
+							color="red"
+							disabled={decision.isPending}
+							onClick={() => decision.mutate({ run, action: "cancel" })}
+						>
+							Cancel
+						</Button>
+					) : null}
 				</div>
 			))}
 		</div>
 	)
+}
+
+function runPreview(run: AutomationRun): string {
+	const preview = run.result?.preview
+	if (!preview || typeof preview !== "object" || Array.isArray(preview)) return ""
+	const value = preview as Record<string, unknown>
+	if (value.kind === "notify") return [value.title, value.body].filter(isText).join(": ")
+	if (value.kind === "todo_create") return isText(value.title) ? `Create todo “${value.title}”` : "Create todo"
+	if (value.kind === "ask_clara") return isText(value.prompt) ? `Ask Clara: ${value.prompt}` : "Ask Clara"
+	if (value.kind === "phone_command") {
+		return isText(value.commandKind) ? `Run ${value.commandKind.replaceAll("_", " ")} on the phone` : "Phone action"
+	}
+	return ""
+}
+
+function isText(value: unknown): value is string {
+	return typeof value === "string" && value.length > 0
 }
 
 function AutomationEditor({

@@ -54,9 +54,28 @@
 
 .automation-history-row {
 	display: grid;
-	grid-template-columns: minmax(9rem, auto) minmax(8rem, auto) 1fr;
+	grid-template-columns: minmax(12rem, auto) minmax(0, 1fr) auto;
+	align-items: center;
 	gap: 0.75rem;
-	padding: 0.25rem 0;
+	padding: 0.35rem 0;
+}
+
+.automation-history-meta,
+.automation-history-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
+}
+
+.automation-history-meta span:last-child {
+	color: var(--mantine-color-text);
+}
+
+.automation-history-preview {
+	overflow: hidden;
+	color: var(--mantine-color-text);
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 @media (max-width: 48rem) {
@@ -75,6 +94,10 @@
 
 	.automation-history-row {
 		grid-template-columns: 1fr;
-		gap: 0;
+		gap: 0.2rem;
+	}
+
+	.automation-history-preview {
+		white-space: normal;
 	}
 }
