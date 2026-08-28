@@ -289,17 +289,21 @@ export type AutomationTrigger =
 	| { kind: "health"; event: "created" | "updated"; recordTypes: string[] }
 	| { kind: "clara"; eventTypes: string[] }
 
-export type AutomationAction =
+export type AutomationActionInput =
 	| { kind: "record" }
 	| { kind: "notify"; title: string; body: string; destination?: string }
 	| { kind: "todo_create"; title: string; description?: string; tags?: string[] }
 	| { kind: "ask_clara"; prompt: string }
 	| { kind: "phone_command"; request: Record<string, unknown> & { kind: string } }
 
+export type AutomationAction =
+	| Exclude<AutomationActionInput, { kind: "phone_command" }>
+	| { kind: "phone_command"; commandKind: string; payload: Record<string, unknown> }
+
 export interface AutomationRuleInput {
 	name: string
 	trigger: AutomationTrigger
-	action: AutomationAction
+	action: AutomationActionInput
 	authority: AutomationAuthority
 	device_id?: number | null
 	enabled?: boolean
@@ -307,11 +311,12 @@ export interface AutomationRuleInput {
 	retention_days?: number
 }
 
-export interface AutomationRule extends AutomationRuleInput {
+export interface AutomationRule extends Omit<AutomationRuleInput, "action"> {
 	id: string
 	device_id: number | null
 	device_scoped: boolean
 	device_available: boolean
+	action: AutomationAction
 	enabled: boolean
 	cooldown_minutes: number
 	retention_days: number

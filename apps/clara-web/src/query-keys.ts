@@ -11,6 +11,11 @@ export const queryKeys = {
 	tools: ["tools"] as const,
 	users: ["users"] as const,
 	userProfile: ["user-profile"] as const,
+	automations: {
+		all: ["automations"] as const,
+		list: (archived: "active" | "archived" | "all") => ["automations", archived] as const,
+		history: (id: string) => ["automation-history", id] as const,
+	},
 
 	files: {
 		all: ["files"] as const,
