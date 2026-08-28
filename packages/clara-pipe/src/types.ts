@@ -186,6 +186,7 @@ export const PIPE_WRITE_OPS = [
 	"skill.reset",
 	"settings.update",
 	"status.update",
+	"automation.event.batch",
 	"notification.ack",
 	"phone.notification.upsert",
 	"phone.notification.remove",

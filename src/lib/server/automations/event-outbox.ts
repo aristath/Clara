@@ -1,6 +1,6 @@
 import type { Database as DatabaseType } from "better-sqlite3"
 import { canonicalJsonLoose } from "@clara/pipe"
-import type { AutomationEvent } from "./evaluator"
+import type { AutomationEvent, AutomationEventObservation } from "./evaluator"
 
 export interface AutomationEventOutboxEntry {
 	event: AutomationEvent
@@ -39,6 +39,9 @@ const MAX_EVENT_BYTES = 256 * 1_024
 const MAX_EVENT_ID = 200
 const MAX_DEVICE_KEY = 1_024
 const MAX_LINEAGE_DEPTH = 8
+const MAX_OBSERVATION_SOURCE = 100
+const MAX_DELETION_CATEGORY = 100
+const MAX_OBSERVATION_RETENTION_DAYS = 3_650
 const MAX_ERROR = 1_000
 const MAX_ATTEMPTS = 1_000_000
 
@@ -175,8 +178,8 @@ function normalizedOutboxEvent(input: AutomationEvent): AutomationEvent {
 		input.targetRuleId === undefined
 			? undefined
 			: boundedText(input.targetRuleId, MAX_EVENT_ID, "automation_event_target_invalid")
-	const lineageRuleIds = input.lineageRuleIds?.map((id) =>
-		boundedText(id, MAX_EVENT_ID, "automation_event_lineage_invalid"),
+	const lineageRuleIds = input.lineageRuleIds?.map((lineageId) =>
+		boundedText(lineageId, MAX_EVENT_ID, "automation_event_lineage_invalid"),
 	)
 	if (
 		lineageRuleIds &&
@@ -184,6 +187,8 @@ function normalizedOutboxEvent(input: AutomationEvent): AutomationEvent {
 	) {
 		throw new Error("automation_event_lineage_invalid")
 	}
+	const observation = normalizeObservation(input.observation)
+	if (observation && !devicePubkey) throw new Error("automation_event_observation_device_required")
 	return {
 		id,
 		kind: input.kind,
@@ -192,6 +197,46 @@ function normalizedOutboxEvent(input: AutomationEvent): AutomationEvent {
 		...(devicePubkey ? { devicePubkey } : {}),
 		...(targetRuleId ? { targetRuleId } : {}),
 		...(lineageRuleIds?.length ? { lineageRuleIds } : {}),
+		...(observation ? { observation } : {}),
+	}
+}
+
+function normalizeObservation(value: unknown): AutomationEventObservation | null {
+	if (value === undefined) return null
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		throw new Error("automation_event_observation_invalid")
+	}
+	const raw = value as Record<string, unknown>
+	if (raw.schemaVersion !== 1) throw new Error("automation_event_observation_schema_invalid")
+	if (!Number.isSafeInteger(raw.observedAt) || (raw.observedAt as number) < 0) {
+		throw new Error("automation_event_observation_time_invalid")
+	}
+	if (
+		!Number.isSafeInteger(raw.retentionDays) ||
+		(raw.retentionDays as number) < 1 ||
+		(raw.retentionDays as number) > MAX_OBSERVATION_RETENTION_DAYS
+	) {
+		throw new Error("automation_event_observation_retention_invalid")
+	}
+	if (raw.sensitivity !== "standard" && raw.sensitivity !== "personal" && raw.sensitivity !== "sensitive") {
+		throw new Error("automation_event_observation_sensitivity_invalid")
+	}
+	if (raw.deletionPolicy !== "category_purge") {
+		throw new Error("automation_event_observation_deletion_invalid")
+	}
+	return {
+		schemaVersion: 1,
+		source: boundedText(raw.source, MAX_OBSERVATION_SOURCE, "automation_event_observation_source_invalid"),
+		sourceEventId: boundedText(raw.sourceEventId, MAX_EVENT_ID, "automation_event_observation_source_id_invalid"),
+		observedAt: raw.observedAt as number,
+		sensitivity: raw.sensitivity,
+		retentionDays: raw.retentionDays as number,
+		deletionPolicy: "category_purge",
+		deletionCategory: boundedText(
+			raw.deletionCategory,
+			MAX_DELETION_CATEGORY,
+			"automation_event_observation_deletion_invalid",
+		),
 	}
 }
 

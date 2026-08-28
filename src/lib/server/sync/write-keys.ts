@@ -45,13 +45,13 @@ export function recordWriteAck(idemKey: string, ack: unknown, handle: SessionsHa
 }
 
 /**
- * Notification ids are local to a device mirror, so their deterministic ack
- * keys must not replay an acknowledgement previously recorded for another
- * phone. Other operations retain the legacy namespace so a write accepted
- * before this change can still replay its original acknowledgement.
+ * Device-local notification acknowledgements and observed event batches must
+ * not replay an acknowledgement recorded for another phone. Other operations
+ * retain the legacy namespace so writes accepted before device scoping still
+ * replay their original acknowledgement.
  */
 export function pipeWriteKey(op: string, idemKey: string, devicePubkey?: string): string {
-	if (op !== "notification.ack" || !devicePubkey) return idemKey
+	if (!devicePubkey || (op !== "notification.ack" && op !== "automation.event.batch")) return idemKey
 	return `device:${devicePubkey}:${idemKey}`
 }
 
