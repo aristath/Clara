@@ -100,6 +100,21 @@ class MainActivityLifecycleInstrumentedTest {
 	}
 
 	@Test
+	fun latestChatDraftSurvivesImmediateActivityRecreation() {
+		ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+			compose.onNodeWithContentDescription("Open navigation menu").performClick()
+			compose.onNodeWithText("Chat").performClick()
+			compose.onNode(hasSetTextAction()).performTextReplacement(CHAT_DRAFT)
+
+			scenario.recreate()
+
+			compose.waitUntil(timeoutMillis = 15_000) {
+				compose.onAllNodes(hasText(CHAT_DRAFT) and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+			}
+		}
+	}
+
+	@Test
 	fun liveSyncExistsOnlyWhileTheActivityIsVisible() {
 		ActivityScenario.launch(MainActivity::class.java).use { scenario ->
 			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE != null }
@@ -147,5 +162,6 @@ class MainActivityLifecycleInstrumentedTest {
 		const val TODO_ID = 90_001
 		const val TODO_TITLE = "Offline rotation todo"
 		const val DRAFT_TITLE = "Offline rotation draft"
+		const val CHAT_DRAFT = "Latest offline chat draft"
 	}
 }
