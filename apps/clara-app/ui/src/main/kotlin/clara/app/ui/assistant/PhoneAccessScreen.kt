@@ -65,6 +65,8 @@ import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.DeviceCalendar
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarAccessState
+import clara.app.system.calendar.PhoneCalendarDraft
+import clara.app.system.calendar.PhoneCalendarDraftStore
 import clara.app.system.contacts.PhoneContactAccess
 import clara.app.system.contacts.PhoneContactAccessState
 import clara.app.system.contacts.PhoneContactCollectionMode
@@ -305,6 +307,8 @@ fun PhoneAccessPanel(
 	val context = LocalContext.current
 	val lifecycleOwner = LocalLifecycleOwner.current
 	val access = remember(context) { AndroidAssistantAccess(context) }
+	val calendarDraftStore = remember(context) { PhoneCalendarDraftStore(context) }
+	val restoredCalendarDraft = remember(calendarDraftStore) { calendarDraftStore.load() }
 	val contactDraftStore = remember(context) { PhoneContactDraftStore(context) }
 	val restoredContactDraft = remember(contactDraftStore) { contactDraftStore.load() }
 	val coroutineScope = rememberCoroutineScope()
@@ -314,13 +318,16 @@ fun PhoneAccessPanel(
 	var notificationPrimerAction by remember { mutableStateOf<NotificationPrimerAction?>(null) }
 	var showDeviceActionsPrimer by remember { mutableStateOf(false) }
 	var showCalendarPrimer by remember { mutableStateOf(false) }
-	var showCalendarPicker by remember { mutableStateOf(false) }
+	var calendarDraft by remember { mutableStateOf(restoredCalendarDraft.getOrNull()) }
+	var showCalendarPicker by rememberSaveable { mutableStateOf(calendarDraft != null) }
 	var confirmCalendarDisable by remember { mutableStateOf(false) }
 	var confirmCalendarDelete by remember { mutableStateOf(false) }
 	var calendarDisableError by rememberSaveable { mutableStateOf<String?>(null) }
 	var calendarDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
 	var calendarSettingsError by rememberSaveable { mutableStateOf<String?>(null) }
-	var calendarFeedback by remember { mutableStateOf<String?>(null) }
+	var calendarFeedback by remember {
+		mutableStateOf(restoredCalendarDraft.exceptionOrNull()?.let { "The unfinished calendar selection could not be restored." })
+	}
 	var showContactPrimer by remember { mutableStateOf(false) }
 	var contactDraft by remember { mutableStateOf(restoredContactDraft.getOrNull()) }
 	var showContactSettings by rememberSaveable { mutableStateOf(contactDraft != null) }
@@ -345,6 +352,36 @@ fun PhoneAccessPanel(
 	var deviceControlDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
 	var deviceControlFeedback by remember { mutableStateOf<String?>(null) }
 	var notificationRulesVersion by remember { mutableIntStateOf(0) }
+
+	fun persistCalendarDraft(draft: PhoneCalendarDraft): Boolean {
+		val saved = calendarDraftStore.save(draft)
+		if (saved) {
+			calendarDraft = draft
+			calendarSettingsError = null
+		} else {
+			calendarSettingsError = "This calendar selection could not be saved locally. Free storage and try again."
+		}
+		return saved
+	}
+
+	fun openCalendarSettings(draft: PhoneCalendarDraft = calendarDraft ?: PhoneCalendarDraft(state.calendarAccess.selectedProviderIds)) {
+		if (persistCalendarDraft(draft)) {
+			showCalendarPrimer = false
+			showCalendarPicker = true
+		} else {
+			calendarFeedback = calendarSettingsError
+		}
+	}
+
+	fun discardCalendarDraft() {
+		if (calendarDraftStore.clear()) {
+			calendarDraft = null
+			calendarSettingsError = null
+			showCalendarPicker = false
+		} else {
+			calendarSettingsError = "The unfinished calendar selection could not be discarded. Try again."
+		}
+	}
 
 	fun contactDraftFor(
 		contactState: PhoneContactAccessState,
@@ -407,6 +444,7 @@ fun PhoneAccessPanel(
 				}
 			} else {
 				calendarFeedback = "Calendar access remains off."
+				showCalendarPicker = calendarDraft != null
 			}
 		}
 	val contactPermissionRequest =
@@ -466,7 +504,7 @@ fun PhoneAccessPanel(
 			if (!state.calendarAccess.consented) {
 				showCalendarPrimer = true
 			} else {
-				showCalendarPicker = true
+				openCalendarSettings()
 			}
 		},
 		onManageContacts = {
@@ -771,13 +809,18 @@ fun PhoneAccessPanel(
 	if (showCalendarPrimer) {
 		CalendarLinkagePrimer(
 			onContinue = {
-				showCalendarPrimer = false
-				if (state.calendarAccess.readGranted) {
-					showCalendarPicker = true
+				val draft = PhoneCalendarDraft(state.calendarAccess.selectedProviderIds)
+				if (persistCalendarDraft(draft)) {
+					showCalendarPrimer = false
+					if (state.calendarAccess.readGranted) {
+						showCalendarPicker = true
+					} else {
+						calendarPermissionRequest.launch(
+							arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
+						)
+					}
 				} else {
-					calendarPermissionRequest.launch(
-						arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
-					)
+					calendarFeedback = calendarSettingsError
 				}
 			},
 			onDismiss = { showCalendarPrimer = false },
@@ -786,8 +829,10 @@ fun PhoneAccessPanel(
 	if (showCalendarPicker) {
 		CalendarLinkageDialog(
 			state = state.calendarAccess,
+			initialDraft = calendarDraft ?: PhoneCalendarDraft(state.calendarAccess.selectedProviderIds),
 			data = state.calendarData,
 			actionError = calendarSettingsError,
+			onDraft = ::persistCalendarDraft,
 			onSave = { selected ->
 				val result = access.configureCalendars(selected)
 				calendarFeedback =
@@ -799,8 +844,14 @@ fun PhoneAccessPanel(
 					}
 				state = access.state()
 				if (result.isAccepted()) {
-					calendarSettingsError = null
-					showCalendarPicker = false
+					if (calendarDraftStore.clear()) {
+						calendarDraft = null
+						calendarSettingsError = null
+						showCalendarPicker = false
+					} else {
+						calendarSettingsError = "Calendar selection was saved, but its local draft could not be cleared. Try cancelling again."
+						showCalendarPicker = true
+					}
 				} else {
 					calendarSettingsError = calendarFeedback
 				}
@@ -824,7 +875,8 @@ fun PhoneAccessPanel(
 				showCalendarPicker = false
 				context.startActivity(access.applicationSettingsIntent())
 			},
-			onDismiss = { calendarSettingsError = null; showCalendarPicker = false },
+			onDismiss = { showCalendarPicker = false },
+			onCancel = ::discardCalendarDraft,
 		)
 	}
 	if (confirmCalendarDisable) {
@@ -835,8 +887,16 @@ fun PhoneAccessPanel(
 				calendarFeedback = result.calendarActionFeedback("Calendar linkage turned off.")
 				state = access.state()
 				if (result.isAccepted()) {
-					calendarDisableError = null
-					confirmCalendarDisable = false
+					if (calendarDraftStore.clear()) {
+						calendarDraft = null
+						calendarDisableError = null
+						confirmCalendarDisable = false
+					} else {
+						calendarDisableError = "Calendar linkage was turned off, but its local draft could not be cleared."
+						calendarFeedback = calendarDisableError
+						confirmCalendarDisable = false
+						showCalendarPicker = true
+					}
 				} else {
 					calendarDisableError = calendarFeedback
 				}
@@ -1586,16 +1646,23 @@ internal fun CalendarLinkagePrimer(
 @Composable
 internal fun CalendarLinkageDialog(
 	state: PhoneCalendarAccessState,
+	initialDraft: PhoneCalendarDraft = PhoneCalendarDraft(state.selectedProviderIds),
 	data: MirrorDb.PhoneCalendarDataSummary = MirrorDb.PhoneCalendarDataSummary(),
 	actionError: String? = null,
 	onSave: (Set<String>) -> Unit,
+	onDraft: (PhoneCalendarDraft) -> Boolean = { true },
 	onDisable: () -> Unit = {},
 	onDelete: () -> Unit = {},
 	onRetry: () -> Unit = {},
 	onOpenAndroidSettings: () -> Unit = {},
 	onDismiss: () -> Unit,
+	onCancel: () -> Unit = onDismiss,
 ) {
-	var selected by remember(state.calendars, state.selectedProviderIds) { mutableStateOf(state.selectedProviderIds) }
+	var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
+	fun updateDraft(next: PhoneCalendarDraft) {
+		if (onDraft(next)) draft = next
+	}
+	val selected = draft.selectedProviderIds
 	val duplicateNames = state.calendars.groupingBy { it.displayName.lowercase() }.eachCount().filterValues { it > 1 }.keys
 	AlertDialog(
 		onDismissRequest = onDismiss,
@@ -1651,9 +1718,12 @@ internal fun CalendarLinkageDialog(
 						modifier =
 							Modifier
 								.fillMaxWidth()
-								.toggleable(checked) {
-									selected =
-										if (checked) selected - calendar.providerCalendarId else selected + calendar.providerCalendarId
+							.toggleable(checked) {
+								updateDraft(
+									PhoneCalendarDraft(
+										if (checked) selected - calendar.providerCalendarId else selected + calendar.providerCalendarId,
+									),
+								)
 								}
 								.padding(vertical = 8.dp),
 						verticalAlignment = Alignment.CenterVertically,
@@ -1679,7 +1749,7 @@ internal fun CalendarLinkageDialog(
 			}
 		},
 		confirmButton = { TextButton(onClick = { onSave(selected) }, enabled = state.readGranted) { Text("Save") } },
-		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+		dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
 	)
 }
 
