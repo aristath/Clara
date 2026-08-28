@@ -33,6 +33,7 @@ import clara.app.system.files.PipeFileTransfer
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.PipeFileUpload
 import clara.app.system.files.LocalUploadStore
+import clara.app.system.files.UploadCancellationOutcome
 import clara.app.system.files.PhoneFolderAccess
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
@@ -719,13 +720,23 @@ class DataSyncService : Service() {
 		uploadDrainJob =
 			scope.launch {
 				val conn = engine.connector?.takeIf { it.isOpen } ?: return@launch
+				val cancellations =
+					DurableUploadQueue.drainCancellations(uploadStore) { pending ->
+						PipeFileUpload(conn).cancel(pending.uploadId)
+					}
 				val report =
 					DurableUploadQueue.drain(uploadStore) { pending ->
 						PipeFileUpload(conn).upload(pending)
 					}
-				if (report.completed > 0) {
+				if (report.completed > 0 || cancellations.cancelled > 0 || cancellations.completed > 0 || cancellations.deletionPending > 0) {
 					publishDataRevision()
 					ClaraDataNotifications.notifyChanged(this@DataSyncService)
+				}
+				if (cancellations.failures.isNotEmpty()) {
+					Log.w(TAG, "${cancellations.failures.size} staged cancellation(s) remain queued: ${cancellations.failures.joinToString()}")
+				}
+				if (cancellations.failures.isNotEmpty() || cancellations.deletionPending > 0) {
+					ClaraBackgroundSync.enqueueCatchUp(this@DataSyncService)
 				}
 				if (report.failures.isNotEmpty()) {
 					Log.w(TAG, "${report.failures.size} staged upload(s) remain queued: ${report.failures.joinToString()}")
@@ -734,13 +745,21 @@ class DataSyncService : Service() {
 	}
 
 	/** Discard a resumable upload from Core after a deliberate user cancellation. */
-	suspend fun cancelUpload(uploadId: String): UploadResult? =
-		DurableUploadQueue.cancel(uploadStore, uploadId) {
-			performPipeIo {
-				val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
-				PipeFileUpload(conn).cancel(uploadId)
+	suspend fun cancelUpload(uploadId: String): UploadCancellationOutcome {
+		return try {
+			DurableUploadQueue.cancel(uploadStore, uploadId) {
+				performPipeIo {
+					val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+					PipeFileUpload(conn).cancel(uploadId)
+				}
 			}
+		} catch (cancelled: CancellationException) {
+			throw cancelled
+		} catch (error: Throwable) {
+			ClaraBackgroundSync.enqueueCatchUp(this)
+			DurableUploadQueue.queueCancellation(uploadStore, uploadId)
 		}
+	}
 
 	fun mirrorRows(entity: String): List<JsonObject> =
 		db.projectedRows(entity)

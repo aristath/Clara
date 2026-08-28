@@ -519,12 +519,15 @@ class SystemScreensInstrumentedTest {
 				),
 				uploadBlock = CompletableDeferred(),
 				cancelUploadValue =
-					UploadResult(
-						pending.uploadId,
+					clara.app.system.files.UploadCancellationOutcome(
+						clara.app.system.files.UploadCancellationState.COMPLETED,
+						UploadResult(
+							pending.uploadId,
 						buildJsonObject {
 							put("name", pending.filename); put("path", pending.path!!); put("type", "file"); put("sizeBytes", 3)
 							put("extension", ".bin"); put("textLike", false); put("image", false)
 						},
+						),
 					),
 			)
 		compose.setContent { ClaraTheme { FilesScreen(ClaraRepository(source), actions) } }
@@ -534,9 +537,49 @@ class SystemScreensInstrumentedTest {
 		compose.waitUntil(5_000) { source.uploadCalls == 1 && compose.onAllNodesWithText("Cancel").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithText("Cancel").performClick()
 
-		compose.waitUntil(5_000) { source.uploadCalls == 2 && actions.discarded.contains(pending.uploadId) }
+		compose.waitUntil(5_000) { actions.discarded.contains(pending.uploadId) }
 		compose.onNodeWithText("test-upload-cancel-race.bin uploaded to Clara").assertIsDisplayed()
-		compose.runOnIdle { assertEquals(listOf(pending.uploadId), source.cancelledUploads) }
+		compose.runOnIdle {
+			assertEquals(1, source.uploadCalls)
+			assertEquals(listOf(pending.uploadId), source.cancelledUploads)
+		}
+	}
+
+	@Test
+	fun activeCancellationCanBeSavedOfflineAndRetriedWithoutUploadingAgain() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		val local = File(context.cacheDir, "test-upload-cancel-offline.bin").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+		val pending = PendingUpload(file = local, source = clara.app.system.files.RemoteFileSource.WORKSPACE, path = "test-upload-cancel-offline.bin")
+		val actions = FakeWorkspaceActions(listOf(pending))
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"files.list" to buildJsonObject { put("path", ""); put("parentPath", kotlinx.serialization.json.JsonNull); put("entries", buildJsonArray {}) },
+				),
+				uploadBlock = CompletableDeferred(),
+				cancelUploadValue =
+					clara.app.system.files.UploadCancellationOutcome(clara.app.system.files.UploadCancellationState.QUEUED),
+			)
+		compose.setContent { ClaraTheme { FilesScreen(ClaraRepository(source), actions) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Retry").performClick()
+		compose.waitUntil(5_000) { source.uploadCalls == 1 && compose.onAllNodesWithText("Cancel").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Cancel").performClick()
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Retry cancellation").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Cancellation is saved", substring = true).assertIsDisplayed()
+		compose.runOnIdle {
+			assertEquals(1, source.uploadCalls)
+			assertTrue(actions.discarded.isEmpty())
+			source.cancelUploadValue =
+				clara.app.system.files.UploadCancellationOutcome(clara.app.system.files.UploadCancellationState.CANCELLED)
+		}
+
+		compose.onNodeWithText("Retry cancellation").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Retry cancellation").fetchSemanticsNodes().isEmpty() }
+		compose.onNodeWithText("Upload discarded").assertIsDisplayed()
+		compose.runOnIdle { assertEquals(1, source.uploadCalls) }
 	}
 
 	@Test
@@ -806,7 +849,8 @@ internal class FakeSystemSource(
 	var draftSaveSuccess: Boolean = true,
 	var sensitiveDraftSaveSuccess: Boolean = true,
 	var uploadBlock: CompletableDeferred<Unit>? = null,
-	var cancelUploadValue: UploadResult? = null,
+	var cancelUploadValue: clara.app.system.files.UploadCancellationOutcome =
+		clara.app.system.files.UploadCancellationOutcome(clara.app.system.files.UploadCancellationState.CANCELLED),
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = connected, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
@@ -917,7 +961,7 @@ internal class FakeSystemSource(
 			},
 		)
 	}
-	override suspend fun cancelUpload(uploadId: String): UploadResult? {
+	override suspend fun cancelUpload(uploadId: String): clara.app.system.files.UploadCancellationOutcome {
 		cancelledUploads += uploadId
 		return cancelUploadValue
 	}

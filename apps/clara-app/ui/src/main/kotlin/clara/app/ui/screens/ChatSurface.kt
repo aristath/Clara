@@ -127,6 +127,7 @@ import clara.app.ui.files.TextReviewStore
 import clara.app.ui.files.UPLOAD_DISCARD_FAILURE
 import clara.app.ui.files.UploadDiscardPendingException
 import clara.app.ui.files.UploadQueueCard
+import clara.app.ui.files.resolveUploadCancellation
 import clara.app.ui.files.reviewedOcrText
 import clara.app.ui.model.string
 import clara.app.ui.model.arrayValue
@@ -373,8 +374,8 @@ fun ChatSurface(
 	}
 
 	fun startUpload(pending: PendingUpload) {
-		if (pending.discardPending) {
-			uploadError = UPLOAD_DISCARD_FAILURE
+		if (pending.discardPending || pending.cancelPending) {
+			uploadError = if (pending.discardPending) UPLOAD_DISCARD_FAILURE else "This upload is waiting for Clara to confirm cancellation."
 			return
 		}
 		uploadJob?.cancel()
@@ -433,7 +434,7 @@ fun ChatSurface(
 				activeUpload = null
 				uploadJob = null
 				if (completed) {
-					pendingUploads.firstOrNull { !it.discardPending && (it.completedResult != null || connection.connected) }?.let(::startUpload)
+					pendingUploads.firstOrNull { !it.discardPending && !it.cancelPending && (it.completedResult != null || connection.connected) }?.let(::startUpload)
 				}
 			}
 	}
@@ -445,24 +446,18 @@ fun ChatSurface(
 			if (pendingUploads.none { it.uploadId == pending.uploadId } && activeUpload?.uploadId != pending.uploadId) return@launch
 			activeUpload = null
 			uploadJob = null
-			val cancellation =
-				if (wasActive && !pending.discardPending) {
-					if (!repository.connection.value.connected) {
-						uploadError = "Upload stopped locally, but cancellation could not be confirmed while Clara is offline. Retry Discard when connected."
-						return@launch
-					}
-					withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
-				} else {
-					null
+			if ((wasActive || pending.cancelPending) && !pending.discardPending) {
+				val cancellation = withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
+				if (cancellation.isFailure) {
+					uploadError = "Couldn’t save the upload cancellation on this phone. Free storage and try again."
+					return@launch
 				}
-			if (cancellation?.isFailure == true) {
-				uploadError = "Upload stopped locally, but Clara did not confirm cancellation. Retry Discard."
-				return@launch
-			}
-			val completed = cancellation?.getOrNull()
-			if (completed != null) {
-				uploadError = "Upload finished before cancellation; applying Clara's acknowledged result"
-				startUpload(pending)
+				val resolution = resolveUploadCancellation(pending, cancellation.getOrThrow())
+				pendingUploads =
+					if (resolution.pending == null) pendingUploads.filterNot { it.uploadId == pending.uploadId }
+					else pendingUploads.map { if (it.uploadId == pending.uploadId) resolution.pending else it }
+				uploadError = resolution.error
+				resolution.completed?.let(::startUpload)
 				return@launch
 			}
 			val deletion = runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(pending.uploadId) } }
@@ -1044,11 +1039,11 @@ fun ChatSurface(
 		val health = repository.read("health.get").getOrNull() as? JsonObject
 		chatSettings = parseChatSettings(settings, health)
 	}
-	LaunchedEffect(attachmentActions, pendingUploadRevision, connection.connected, controller.activeSessionId) {
+	LaunchedEffect(attachmentActions, pendingUploadRevision, connection.connected, controller.activeSessionId, mirrorRevision) {
 		val restored = runCatching { attachmentActions.pendingUploads(controller.activeSessionId) }.getOrDefault(emptyList())
 		pendingUploads = restored
 		if (activeUpload == null) {
-			restored.firstOrNull { !it.discardPending && (it.completedResult != null || connection.connected) }?.let(::startUpload)
+			restored.firstOrNull { !it.discardPending && !it.cancelPending && (it.completedResult != null || connection.connected) }?.let(::startUpload)
 		}
 	}
 	LaunchedEffect(draftRefreshRequest) {

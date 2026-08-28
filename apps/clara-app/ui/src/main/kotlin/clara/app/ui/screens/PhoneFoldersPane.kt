@@ -78,6 +78,7 @@ import clara.app.ui.files.PhoneFolderUiActions
 import clara.app.ui.files.UPLOAD_DISCARD_FAILURE
 import clara.app.ui.files.UploadDiscardPendingException
 import clara.app.ui.files.UploadQueueCard
+import clara.app.ui.files.resolveUploadCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -221,8 +222,8 @@ internal fun PhoneFoldersPane(
 	}
 
 	fun startUpload(pending: PendingUpload) {
-		if (pending.discardPending) {
-			error = UPLOAD_DISCARD_FAILURE
+		if (pending.discardPending || pending.cancelPending) {
+			error = if (pending.discardPending) UPLOAD_DISCARD_FAILURE else "This upload is waiting for Clara to confirm cancellation."
 			return
 		}
 		uploadJob?.cancel()
@@ -495,24 +496,17 @@ internal fun PhoneFoldersPane(
 						if (wasActive) uploadJob?.cancelAndJoin()
 						if (pendingUpload?.uploadId != pending.uploadId) return@launch
 						uploadJob = null
-						val cancellation =
-							if (wasActive && !pending.discardPending) {
-								if (!repository.connection.value.connected) {
-									error = "Upload stopped locally, but cancellation could not be confirmed while Clara is offline. Retry Discard when connected."
-									return@launch
-								}
-								withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
-							} else {
-								null
+						if ((wasActive || pending.cancelPending) && !pending.discardPending) {
+							val cancellation = withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
+							if (cancellation.isFailure) {
+								error = "Couldn’t save the upload cancellation on this phone. Free storage and try again."
+								return@launch
 							}
-						if (cancellation?.isFailure == true) {
-							error = "Upload stopped locally, but Clara did not confirm cancellation. Retry Discard."
-							return@launch
-						}
-						val completed = cancellation?.getOrNull()
-						if (completed != null) {
-							notice = "Upload finished before cancellation; applying Clara's acknowledged result"
-							startUpload(pending)
+							val resolution = resolveUploadCancellation(pending, cancellation.getOrThrow())
+							pendingUpload = resolution.pending
+							notice = resolution.notice
+							error = resolution.error
+							resolution.completed?.let(::startUpload)
 							return@launch
 						}
 						val deletion = runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }

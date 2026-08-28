@@ -159,8 +159,13 @@ object ClaraBackgroundSync {
 						)
 					try {
 						authenticate(conn, identity, pairing.user)
+						val uploadStore = LocalUploadStore(context)
+						val cancellations =
+							DurableUploadQueue.drainCancellations(uploadStore) { pending ->
+								PipeFileUpload(conn).cancel(pending.uploadId)
+							}
 						val uploads =
-							DurableUploadQueue.drain(LocalUploadStore(context)) { pending ->
+							DurableUploadQueue.drain(uploadStore) { pending ->
 								PipeFileUpload(conn).upload(pending)
 							}
 						val engine = SyncEngine(scope, db).apply {
@@ -199,6 +204,12 @@ object ClaraBackgroundSync {
 						}
 						if (uploads.failures.isNotEmpty()) {
 							error("${uploads.failures.size} staged upload(s) could not be synchronized")
+						}
+						if (cancellations.failures.isNotEmpty()) {
+							error("${cancellations.failures.size} staged cancellation(s) could not be synchronized")
+						}
+						if (cancellations.deletionPending > 0) {
+							error("${cancellations.deletionPending} cancelled staged upload(s) still need private-file cleanup")
 						}
 					} finally {
 						conn.close()

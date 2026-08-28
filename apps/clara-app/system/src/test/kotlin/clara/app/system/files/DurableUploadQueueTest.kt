@@ -123,11 +123,84 @@ class DurableUploadQueueTest {
 					UploadResult(pending.uploadId, receipt)
 				}
 
-			assertEquals(receipt, completed?.result)
+			assertEquals(UploadCancellationState.COMPLETED, completed.state)
+			assertEquals(receipt, completed.completed?.result)
 			assertEquals(receipt, store.find(pending.uploadId)?.completedResult)
 			var remoteCalls = 0
 			val replay = DurableUploadQueue.cancel(store, pending.uploadId) { remoteCalls += 1; null }
-			assertEquals(receipt, replay?.result)
+			assertEquals(UploadCancellationState.COMPLETED, replay.state)
+			assertEquals(receipt, replay.completed?.result)
+			assertEquals(0, remoteCalls)
+		}
+
+	@Test
+	fun `queued cancellation blocks every uploader and resolves after restart`() =
+		runTest {
+			val store = store()
+			val pending = store.stageInWorkspaceUri("content://file", "documents")
+			val queued = DurableUploadQueue.queueCancellation(store, pending.uploadId)
+			val uploadCalls = AtomicInteger()
+
+			assertEquals(UploadCancellationState.QUEUED, queued.state)
+			assertFailsWith<LocalUploadException> {
+				DurableUploadQueue.upload(store, pending) {
+					uploadCalls.incrementAndGet()
+					UploadResult(it.uploadId, buildJsonObject {})
+				}
+			}
+			assertEquals(0, DurableUploadQueue.drain(store) {
+				uploadCalls.incrementAndGet()
+				UploadResult(it.uploadId, buildJsonObject {})
+			}.attempted)
+
+			val restored = store()
+			val cancellations = AtomicInteger()
+			val report = DurableUploadQueue.drainCancellations(restored) {
+				cancellations.incrementAndGet()
+				null
+			}
+
+			assertEquals(1, report.attempted)
+			assertEquals(1, report.cancelled)
+			assertEquals(1, cancellations.get())
+			assertEquals(0, uploadCalls.get())
+			assertEquals(null, restored.find(pending.uploadId))
+		}
+
+	@Test
+	fun `failed cancellation recovery retains intent and a later final receipt wins`() =
+		runTest {
+			val store = store()
+			val pending = store.stageInWorkspaceUri("content://file", "documents")
+			DurableUploadQueue.queueCancellation(store, pending.uploadId)
+
+			val failed = DurableUploadQueue.drainCancellations(store) { error("offline") }
+			assertEquals(1, failed.attempted)
+			assertEquals(1, failed.failures.size)
+			assertEquals(true, store.find(pending.uploadId)?.cancelPending)
+
+			val receipt = buildJsonObject { put("path", "documents/upload.txt") }
+			val completed = DurableUploadQueue.drainCancellations(store) { UploadResult(it.uploadId, receipt) }
+
+			assertEquals(1, completed.completed)
+			val restored = assertNotNull(store.find(pending.uploadId))
+			assertFalse(restored.cancelPending)
+			assertEquals(receipt, restored.completedResult)
+		}
+
+	@Test
+	fun `failed private deletion remains retryable background work without contacting Clara`() =
+		runTest {
+			val original = store()
+			val pending = original.stageInWorkspaceUri("content://file", "documents")
+			val blocked = store(deleteTree = { false })
+			assertFalse(blocked.discard(pending.uploadId))
+			var remoteCalls = 0
+
+			val report = DurableUploadQueue.drainCancellations(blocked) { remoteCalls += 1; null }
+
+			assertEquals(1, report.deletionPending)
+			assertEquals(0, report.attempted)
 			assertEquals(0, remoteCalls)
 		}
 

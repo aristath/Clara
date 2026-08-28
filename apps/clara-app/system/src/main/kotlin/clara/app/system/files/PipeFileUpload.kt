@@ -32,6 +32,8 @@ data class PendingUpload(
 	val completedAtMs: Long? = null,
 	/** Explicit deletion was committed locally; this content must never be uploaded again. */
 	val discardPending: Boolean = false,
+	/** A user cancellation was committed locally and must resolve before this identity can upload. */
+	val cancelPending: Boolean = false,
 )
 
 enum class AudioTranscriptionProfile(

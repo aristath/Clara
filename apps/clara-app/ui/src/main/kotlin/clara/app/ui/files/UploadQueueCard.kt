@@ -59,6 +59,12 @@ fun UploadQueueCard(
 					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.error,
 				)
+			} else if (pending.cancelPending) {
+				Text(
+					"Cancellation is saved on this phone and will be confirmed through Tor before this file can upload.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
 			} else if (active) {
 				if (transcribing) {
 					LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -70,9 +76,16 @@ fun UploadQueueCard(
 				}
 			}
 			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				if (!active && !pending.discardPending) Button(onClick = onRetry) { Text("Retry") }
+				if (!active && !pending.discardPending && !pending.cancelPending) Button(onClick = onRetry) { Text("Retry") }
 				TextButton(onClick = onDiscard) {
-					Text(if (pending.discardPending) "Retry deletion" else if (active) "Cancel" else "Discard")
+					Text(
+						when {
+							pending.discardPending -> "Retry deletion"
+							pending.cancelPending -> "Retry cancellation"
+							active -> "Cancel"
+							else -> "Discard"
+						},
+					)
 				}
 			}
 		}
