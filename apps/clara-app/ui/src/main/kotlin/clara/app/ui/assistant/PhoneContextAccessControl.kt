@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,11 +121,16 @@ internal fun PhoneContextAccessControl() {
 	var waitingForBackgroundSettings by remember { mutableStateOf(false) }
 	var feedback by remember { mutableStateOf<String?>(null) }
 	var confirmDisable by remember { mutableStateOf(false) }
+	var settingsError by rememberSaveable { mutableStateOf<String?>(null) }
+	var disableError by rememberSaveable { mutableStateOf<String?>(null) }
 	var chooseDeleteScope by remember { mutableStateOf(false) }
 	var deleteScope by remember { mutableStateOf<String?>(null) }
+	var deleteError by rememberSaveable { mutableStateOf<String?>(null) }
 	var editingPlace by remember { mutableStateOf<PhonePlace?>(null) }
 	var addingPlace by remember { mutableStateOf(false) }
+	var placeError by rememberSaveable { mutableStateOf<String?>(null) }
 	var removingPlace by remember { mutableStateOf<PhonePlace?>(null) }
+	var removePlaceError by rememberSaveable { mutableStateOf<String?>(null) }
 
 	fun refresh() {
 		access.reconcile()
@@ -132,7 +138,8 @@ internal fun PhoneContextAccessControl() {
 	}
 
 	fun finishConfiguration(configuration: PhoneContextConfiguration) {
-		when (val result = access.configure(configuration)) {
+		val result = access.configure(configuration)
+		when (result) {
 			PhoneContextChangeResult.QUEUED -> feedback = "Phone context changes queued for Clara."
 			PhoneContextChangeResult.UNCHANGED -> feedback = "Phone context is up to date."
 			PhoneContextChangeResult.FOREGROUND_LOCATION_REQUIRED,
@@ -144,15 +151,27 @@ internal fun PhoneContextAccessControl() {
 				permissionStep = requiredPhoneContextPermission(configuration, access.permissions())
 				return
 			}
-			PhoneContextChangeResult.INVALID -> feedback = "Phone context changes could not be saved."
+			PhoneContextChangeResult.INVALID -> feedback = "Phone context changes could not be saved. Try again."
 		}
 		pendingConfiguration = null
 		state = access.state()
+		if (result.isAccepted()) {
+			settingsError = null
+			showSettings = false
+		} else {
+			settingsError = feedback
+			showSettings = true
+		}
 	}
 
 	fun advanceConfiguration(configuration: PhoneContextConfiguration) {
 		val required = requiredPhoneContextPermission(configuration, access.permissions())
-		if (required == null) finishConfiguration(configuration) else permissionStep = required
+		if (required == null) {
+			finishConfiguration(configuration)
+		} else {
+			showSettings = false
+			permissionStep = required
+		}
 	}
 
 	fun continueAfterPermission(step: PhoneContextPermissionStep) {
@@ -231,18 +250,19 @@ internal fun PhoneContextAccessControl() {
 	if (showSettings) {
 		PhoneContextDialog(
 			state = state,
+			actionError = settingsError,
 			availableBluetoothDevices = access.availableBluetoothDevices(),
 			previewCurrent = preview::currentLocation,
 			onSave = { configuration ->
-				showSettings = false
+				settingsError = null
 				pendingConfiguration = configuration
 				advanceConfiguration(configuration)
 			},
-			onEditPlace = { place -> editingPlace = place; addingPlace = false; showSettings = false },
-			onAddPlace = { editingPlace = null; addingPlace = true; showSettings = false },
-			onRemovePlace = { removingPlace = it; showSettings = false },
-			onDisable = { showSettings = false; confirmDisable = true },
-			onDelete = { showSettings = false; chooseDeleteScope = true },
+			onEditPlace = { place -> placeError = null; editingPlace = place; addingPlace = false; showSettings = false },
+			onAddPlace = { placeError = null; editingPlace = null; addingPlace = true; showSettings = false },
+			onRemovePlace = { removePlaceError = null; removingPlace = it; showSettings = false },
+			onDisable = { disableError = null; showSettings = false; confirmDisable = true },
+			onDelete = { deleteError = null; showSettings = false; chooseDeleteScope = true },
 			onRetry = {
 				val count = access.retryFailedChanges()
 				feedback = if (count == 1) "Retry queued." else "$count retries queued."
@@ -279,17 +299,28 @@ internal fun PhoneContextAccessControl() {
 	}
 	if (confirmDisable) {
 		AlertDialog(
-			onDismissRequest = { confirmDisable = false; showSettings = true },
+			onDismissRequest = { disableError = null; confirmDisable = false; showSettings = true },
 			title = { Text("Turn off phone context?") },
-			text = { Text("Clara will stop collecting location, activity, device, and approved Bluetooth context. Existing retained history remains until it expires or you delete it.") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("Clara will stop collecting location, activity, device, and approved Bluetooth context. Existing retained history remains until it expires or you delete it.")
+					disableError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
 			confirmButton = {
 				TextButton(onClick = {
-					feedback = access.disable().phoneContextFeedback("Phone context turned off.")
+					val result = access.disable()
+					feedback = result.phoneContextFeedback("Phone context turned off.")
 					refresh()
-					confirmDisable = false
+					if (result.isAccepted()) {
+						disableError = null
+						confirmDisable = false
+					} else {
+						disableError = feedback
+					}
 				}) { Text("Turn off") }
 			},
-			dismissButton = { TextButton(onClick = { confirmDisable = false; showSettings = true }) { Text("Keep on") } },
+			dismissButton = { TextButton(onClick = { disableError = null; confirmDisable = false; showSettings = true }) { Text("Keep on") } },
 		)
 	}
 	if (chooseDeleteScope) {
@@ -301,43 +332,68 @@ internal fun PhoneContextAccessControl() {
 	deleteScope?.let { selected ->
 		PhoneContextDeleteConfirmation(
 			scope = selected,
+			error = deleteError,
 			onConfirm = {
-				feedback = access.deleteData(selected).phoneContextFeedback("Phone context deletion queued.")
+				val result = access.deleteData(selected)
+				feedback = result.phoneContextFeedback("Phone context deletion queued.")
 				state = access.state()
-				deleteScope = null
+				if (result.isAccepted()) {
+					deleteError = null
+					deleteScope = null
+				} else {
+					deleteError = feedback
+				}
 			},
-			onDismiss = { deleteScope = null; chooseDeleteScope = true },
+			onDismiss = { deleteError = null; deleteScope = null; chooseDeleteScope = true },
 		)
 	}
 	if (addingPlace || editingPlace != null) {
 		PhonePlaceDialog(
 			place = editingPlace,
 			precision = state.effective.precision,
+			actionError = placeError,
 			previewCurrent = preview::currentLocation,
 			onSave = { place ->
-				feedback = access.savePlace(place).phoneContextFeedback("Named place queued for Clara.")
+				val result = access.savePlace(place)
+				feedback = result.phoneContextFeedback("Named place queued for Clara.")
 				state = access.state()
-				addingPlace = false
-				editingPlace = null
-				showSettings = true
+				if (result.isAccepted()) {
+					placeError = null
+					addingPlace = false
+					editingPlace = null
+					showSettings = true
+				} else {
+					placeError = feedback
+				}
 			},
-			onDismiss = { addingPlace = false; editingPlace = null; showSettings = true },
+			onDismiss = { placeError = null; addingPlace = false; editingPlace = null; showSettings = true },
 		)
 	}
 	removingPlace?.let { place ->
 		AlertDialog(
-			onDismissRequest = { removingPlace = null; showSettings = true },
+			onDismissRequest = { removePlaceError = null; removingPlace = null; showSettings = true },
 			title = { Text("Remove ${place.name}?") },
-			text = { Text("Clara will stop using this named place. Retained arrival and departure events remain until their retention period ends or you delete location history.") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("Clara will stop using this named place. Retained arrival and departure events remain until their retention period ends or you delete location history.")
+					removePlaceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
 			confirmButton = {
 				TextButton(onClick = {
-					feedback = access.removePlace(place.id).phoneContextFeedback("Named place removal queued.")
+					val result = access.removePlace(place.id)
+					feedback = result.phoneContextFeedback("Named place removal queued.")
 					state = access.state()
-					removingPlace = null
-					showSettings = true
+					if (result.isAccepted()) {
+						removePlaceError = null
+						removingPlace = null
+						showSettings = true
+					} else {
+						removePlaceError = feedback
+					}
 				}) { Text("Remove") }
 			},
-			dismissButton = { TextButton(onClick = { removingPlace = null; showSettings = true }) { Text("Cancel") } },
+			dismissButton = { TextButton(onClick = { removePlaceError = null; removingPlace = null; showSettings = true }) { Text("Cancel") } },
 		)
 	}
 }
@@ -368,6 +424,7 @@ internal fun PhoneContextPrimer(
 @Composable
 internal fun PhoneContextDialog(
 	state: PhoneContextAccessState,
+	actionError: String? = null,
 	availableBluetoothDevices: List<ApprovedBluetoothDevice>,
 	previewCurrent: suspend (PhoneLocationPrecision) -> PhoneLocationPreview?,
 	onSave: (PhoneContextConfiguration) -> Unit,
@@ -414,6 +471,9 @@ internal fun PhoneContextDialog(
 					}
 				}
 				state.error?.let { message ->
+					item { Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+				}
+				actionError?.takeUnless { it == state.error }?.let { message ->
 					item { Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 				}
 				item { SectionLabel("Location") }
@@ -634,6 +694,7 @@ internal fun PhoneContextPermissionPrimer(
 internal fun PhonePlaceDialog(
 	place: PhonePlace?,
 	precision: PhoneLocationPrecision,
+	actionError: String? = null,
 	previewCurrent: suspend (PhoneLocationPrecision) -> PhoneLocationPreview?,
 	onSave: (PhonePlace) -> Unit,
 	onDismiss: () -> Unit,
@@ -709,6 +770,7 @@ internal fun PhonePlaceDialog(
 				}
 				item { ContextSwitch("Use for arrivals and departures", null, enabled) { enabled = it } }
 				error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
+				actionError?.takeUnless { it == error }?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
 				if (candidate == null && name.isNotBlank()) {
 					item { Text("Enter valid coordinates and a radius from 50 to 10000 metres.", style = MaterialTheme.typography.bodySmall) }
 				}
@@ -748,6 +810,7 @@ internal fun PhoneContextDeleteScopeDialog(
 @Composable
 internal fun PhoneContextDeleteConfirmation(
 	scope: String,
+	error: String? = null,
 	onConfirm: () -> Unit,
 	onDismiss: () -> Unit,
 ) {
@@ -762,7 +825,12 @@ internal fun PhoneContextDeleteConfirmation(
 	AlertDialog(
 		onDismissRequest = onDismiss,
 		title = { Text("Delete $target?") },
-		text = { Text("This deletes the selected data from this phone and Clara. It does not change Android location history, paired devices, or system settings.") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text("This deletes the selected data from this phone and Clara. It does not change Android location history, paired devices, or system settings.")
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			}
+		},
 		confirmButton = { TextButton(onClick = onConfirm) { Text("Delete") } },
 		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
 	)
@@ -865,6 +933,9 @@ private fun PhoneContextChangeResult.phoneContextFeedback(success: String): Stri
 		PhoneContextChangeResult.BLUETOOTH_PERMISSION_REQUIRED -> "Android nearby-device access is required."
 		PhoneContextChangeResult.INVALID -> "The phone context change could not be queued."
 	}
+
+private fun PhoneContextChangeResult.isAccepted(): Boolean =
+	this == PhoneContextChangeResult.QUEUED || this == PhoneContextChangeResult.UNCHANGED
 
 private fun validPhonePlace(place: PhonePlace): Boolean =
 	place.name.isNotBlank() && place.name.length <= 100 &&

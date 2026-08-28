@@ -794,6 +794,30 @@ class PhoneAccessScreenInstrumentedTest {
 	}
 
 	@Test
+	fun phoneContextManagerSurfacesARejectedConfiguration() {
+		compose.setContent {
+			ClaraTheme {
+				PhoneContextDialog(
+					state = phoneContextState(),
+					actionError = "Phone context changes could not be saved. Try again.",
+					availableBluetoothDevices = emptyList(),
+					previewCurrent = { null },
+					onSave = {},
+					onEditPlace = {},
+					onAddPlace = {},
+					onRemovePlace = {},
+					onDisable = {},
+					onDelete = {},
+					onRetry = {},
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Phone context changes could not be saved. Try again.").assertIsDisplayed()
+	}
+
+	@Test
 	fun phoneContextPreviewIsClearlyNonPersisting() {
 		compose.setContent {
 			ClaraTheme {
@@ -935,14 +959,35 @@ class PhoneAccessScreenInstrumentedTest {
 			ClaraTheme {
 				PhoneContextDeleteConfirmation(
 					scope = "location",
+					error = "The phone context change could not be queued.",
 					onConfirm = { actions += "delete" },
 					onDismiss = {},
 				)
 			}
 		}
 		compose.onNodeWithText("does not change Android location history", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("The phone context change could not be queued.").assertIsDisplayed()
 		compose.onNodeWithText("Delete").performClick()
 		compose.runOnIdle { assertEquals(listOf("delete"), actions) }
+	}
+
+	@Test
+	fun phonePlaceEditorKeepsARejectedPlaceVisible() {
+		compose.setContent {
+			ClaraTheme {
+				PhonePlaceDialog(
+					place = null,
+					precision = PhoneLocationPrecision.APPROXIMATE,
+					actionError = "The phone context change could not be queued.",
+					previewCurrent = { null },
+					onSave = {},
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Add named place").assertIsDisplayed()
+		compose.onNodeWithText("The phone context change could not be queued.").assertIsDisplayed()
 	}
 
 	@Test
