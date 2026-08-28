@@ -30,13 +30,7 @@ class NotificationListenerLifecycleInstrumentedTest {
 
 	@Before
 	fun prepare() {
-		val listener = "${target.packageName}/clara.app.system.notifications.ClaraNotificationListenerService"
-		shell("cmd notification allow_listener $listener")
-		val listenerDeadline = System.currentTimeMillis() + 2_000
-		while (!PhoneNotificationAccess(target).listenerGranted() && System.currentTimeMillis() < listenerDeadline) {
-			Thread.sleep(25)
-		}
-		check(PhoneNotificationAccess(target).listenerGranted()) { "Notification-listener access was not granted to $listener" }
+		setNotificationListenerAccess(granted = true)
 		shell("pm grant ${target.packageName} android.permission.POST_NOTIFICATIONS")
 		shell("pm grant $FIXTURE_PACKAGE android.permission.POST_NOTIFICATIONS")
 		PhoneNotificationSettings(target).setEnabled(false)
@@ -58,6 +52,7 @@ class NotificationListenerLifecycleInstrumentedTest {
 		publish("cancel")
 		Thread.sleep(250)
 		clearNotificationTestState()
+		setNotificationListenerAccess(granted = false)
 	}
 
 	@Test
@@ -341,6 +336,19 @@ class NotificationListenerLifecycleInstrumentedTest {
 	}
 
 	private fun MirrorDb.OutboxItem.payloadObject() = Json.parseToJsonElement(payload).jsonObject
+
+	private fun setNotificationListenerAccess(granted: Boolean) {
+		val listener = "${target.packageName}/clara.app.system.notifications.ClaraNotificationListenerService"
+		val operation = if (granted) "allow_listener" else "disallow_listener"
+		shell("cmd notification $operation $listener")
+		val deadline = System.currentTimeMillis() + 2_000
+		while (PhoneNotificationAccess(target).listenerGranted() != granted && System.currentTimeMillis() < deadline) {
+			Thread.sleep(25)
+		}
+		check(PhoneNotificationAccess(target).listenerGranted() == granted) {
+			"Notification-listener access for $listener did not become $granted"
+		}
+	}
 
 	private fun shell(command: String): String =
 		ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
