@@ -3,7 +3,9 @@ package clara.app.ui.screens
 import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -21,12 +23,15 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -130,6 +135,33 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Delivered").assertIsDisplayed()
 		compose.onNodeWithText("Retry").performClick()
 		compose.runOnIdle { assertEquals(listOf("failed"), controller.retried) }
+	}
+
+	@Test
+	@OptIn(ExperimentalTestApi::class)
+	fun chatComposerSupportsImeAndHardwareKeyboardSendingWithoutLosingMultilineInput() {
+		val controller = FakeChatController()
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		compose.onNodeWithText("Message Clara…").performTextInput("Software keyboard")
+		compose.onNodeWithText("Software keyboard").performImeAction()
+		compose.runOnIdle { assertEquals(listOf("Software keyboard"), controller.sent) }
+
+		compose.onNodeWithText("Message Clara…").performClick()
+		compose.onNodeWithText("Message Clara…").performTextInput("Hardware")
+		compose.onNodeWithText("Hardware").performKeyInput { pressKey(Key.Enter) }
+		compose.runOnIdle { assertEquals(listOf("Software keyboard"), controller.sent) }
+		compose.onNode(hasSetTextAction()).performTextInput("second line")
+		compose.onNode(hasSetTextAction()).performKeyInput {
+			keyDown(Key.CtrlLeft)
+			pressKey(Key.Enter)
+			keyUp(Key.CtrlLeft)
+		}
+		compose.runOnIdle {
+			assertEquals(2, controller.sent.size)
+			assertTrue(controller.sent.last().startsWith("Hardware"))
+			assertTrue(controller.sent.last().contains("second line"))
+		}
 	}
 
 	@Test

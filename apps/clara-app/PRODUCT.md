@@ -83,6 +83,11 @@ or the automation toolbar Back action. Discard is a separate, explicitly named
 action; Save, archive, restore, and successful mutation acknowledgement clear
 the corresponding draft only after the durable change has been queued.
 
+The chat composer exposes the Android IME Send action. With a hardware
+keyboard, Enter remains available for multiline prompts and Ctrl+Enter (or
+Command+Enter) sends through the same durable queue path as the visible Send
+button.
+
 ## Complete feature surface
 
 | Surface     | Required native workflows                                                                                                                                                                                         |
