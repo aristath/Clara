@@ -238,6 +238,113 @@ export interface TodoItemInput {
 	recurrence?: Record<string, unknown> | null
 }
 
+export type AutomationAuthority = "observation" | "recommendation" | "preparation" | "confirmation" | "execution"
+
+export interface AutomationDateParts {
+	year: number
+	month: number
+	day: number
+	hour?: number
+	minute?: number
+	second?: number
+	timeZone: string
+}
+
+export type AutomationTrigger =
+	| { kind: "time"; at: AutomationDateParts; recurrence?: Record<string, unknown> | null }
+	| {
+			kind: "calendar"
+			event: "created" | "updated" | "deleted" | "starting"
+			minutesBefore?: number
+			query?: string
+			calendarIds?: string[]
+	  }
+	| {
+			kind: "todo"
+			event: "created" | "updated" | "completed" | "reopened" | "due"
+			minutesBefore?: number
+			todoId?: number
+			tags?: string[]
+	  }
+	| {
+			kind: "notification"
+			event: "posted" | "updated" | "removed"
+			packageNames?: string[]
+			channelIds?: string[]
+			categories?: string[]
+			query?: string
+	  }
+	| { kind: "location"; transition: "enter" | "exit" | "dwell"; placeId: string }
+	| {
+			kind: "activity"
+			transition: "enter" | "exit"
+			activities: ("stationary" | "walking" | "running" | "cycling" | "driving")[]
+	  }
+	| { kind: "charging"; state: "connected" | "disconnected"; batteryPercent?: number }
+	| {
+			kind: "connectivity"
+			state: "online" | "offline"
+			networkTypes?: ("wifi" | "cellular" | "ethernet" | "vpn" | "other")[]
+	  }
+	| { kind: "health"; event: "created" | "updated"; recordTypes: string[] }
+	| { kind: "clara"; eventTypes: string[] }
+
+export type AutomationAction =
+	| { kind: "record" }
+	| { kind: "notify"; title: string; body: string; destination?: string }
+	| { kind: "todo_create"; title: string; description?: string; tags?: string[] }
+	| { kind: "ask_clara"; prompt: string }
+	| { kind: "phone_command"; request: Record<string, unknown> & { kind: string } }
+
+export interface AutomationRuleInput {
+	name: string
+	trigger: AutomationTrigger
+	action: AutomationAction
+	authority: AutomationAuthority
+	device_id?: number | null
+	enabled?: boolean
+	cooldown_minutes?: number
+	retention_days?: number
+}
+
+export interface AutomationRule extends AutomationRuleInput {
+	id: string
+	device_id: number | null
+	device_scoped: boolean
+	device_available: boolean
+	enabled: boolean
+	cooldown_minutes: number
+	retention_days: number
+	created_by: string
+	created_at: number
+	updated_at: number
+	revision: number
+	archived_at: number | null
+	last_fired_at: number | null
+}
+
+export interface AutomationRun {
+	id: string
+	trigger_event_id: string
+	trigger_kind: AutomationTrigger["kind"]
+	authority: AutomationAuthority
+	status:
+		| "observed"
+		| "recommended"
+		| "prepared"
+		| "pending_confirmation"
+		| "pending_execution"
+		| "executed"
+		| "denied"
+		| "skipped"
+		| "failed"
+		| "cancelled"
+	created_at: number
+	completed_at: number | null
+	result: Record<string, unknown> | null
+	error: string | null
+}
+
 /** A Core-owned calendar projection. Todos remain todos; this only gives every
  * dated item a common, read-only shape for calendar surfaces. */
 export interface CalendarEntry {

@@ -1,0 +1,168 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import {
+	__setAutomationStoreForTests,
+	createAutomationStore,
+	type AutomationStore,
+} from "$lib/server/automations/store"
+import { __setAppHandleForTests, createAppDb, type AppHandle } from "$lib/server/core/app-db"
+import { createSessionsDb } from "$lib/server/core/user-db"
+import type { RequestEvent } from "$lib/server/http-kit"
+import { DELETE, GET as GET_ONE, PATCH } from "./[id]/route"
+import { POST as RESTORE } from "./[id]/restore/route"
+import { GET as GET_RUNS } from "./[id]/runs/route"
+import { GET, POST } from "./route"
+
+describe("automation API", () => {
+	let app: AppHandle
+	let userDb: ReturnType<typeof createSessionsDb>
+	let store: AutomationStore
+
+	beforeEach(() => {
+		app = createAppDb(":memory:")
+		userDb = createSessionsDb(":memory:")
+		store = createAutomationStore(userDb.db)
+		__setAppHandleForTests(app)
+		__setAutomationStoreForTests(store)
+	})
+
+	afterEach(() => {
+		__setAutomationStoreForTests(null)
+		__setAppHandleForTests(null)
+		app.db.close()
+		userDb.db.close()
+	})
+
+	it("provides the complete create, list, detail, update, archive, restore, and history contract", async () => {
+		const createResponse = await POST(
+			event("http://test/api/automations", {
+				method: "POST",
+				body: {
+					name: "Evening review",
+					trigger: {
+						kind: "time",
+						at: { year: 2026, month: 8, day: 28, hour: 21, timeZone: "Europe/Athens" },
+					},
+					action: { kind: "notify", title: "Review", body: "Review the day." },
+					authority: "confirmation",
+					cooldown_minutes: 15,
+				},
+			}),
+		)
+		expect(createResponse.status).toBe(201)
+		const created = (await createResponse.json()) as { id: string; revision: number; device_available: boolean }
+		expect(created).toMatchObject({ revision: 1, device_available: true })
+
+		const listResponse = GET(event("http://test/api/automations?q=review&archived=active"))
+		const list = (await listResponse.json()) as { automations: { id: string }[] }
+		expect(list.automations.map((rule) => rule.id)).toEqual([created.id])
+
+		const detailResponse = GET_ONE(event(`http://test/api/automations/${created.id}`, {}, created.id))
+		expect(await detailResponse.json()).toMatchObject({ id: created.id, name: "Evening review" })
+
+		const changedResponse = await PATCH(
+			event(
+				`http://test/api/automations/${created.id}`,
+				{ method: "PATCH", body: { expected_revision: 1, enabled: false } },
+				created.id,
+			),
+		)
+		const changed = (await changedResponse.json()) as { revision: number; enabled: boolean }
+		expect(changed).toEqual(expect.objectContaining({ revision: 2, enabled: false }))
+
+		const begun = store.beginRun(created.id, "time:2026-08-28T21:00", { source: "scheduler" }, 10_000)
+		expect(begun).toBeNull()
+		store.updateRule(created.id, { enabled: true }, 2, 11_000)
+		const run = store.beginRun(created.id, "time:2026-08-28T21:00", { source: "scheduler" }, 12_000)!.run
+		const runsResponse = GET_RUNS(event(`http://test/api/automations/${created.id}/runs?limit=10`, {}, created.id))
+		expect(await runsResponse.json()).toEqual({
+			runs: [expect.objectContaining({ id: run.id, trigger_event_id: "time:2026-08-28T21:00" })],
+		})
+
+		const archivedResponse = DELETE(
+			event(`http://test/api/automations/${created.id}?expected_revision=3`, {}, created.id),
+		)
+		const archived = (await archivedResponse.json()) as { revision: number; archived_at: number | null }
+		expect(archived.revision).toBe(4)
+		expect(archived.archived_at).toEqual(expect.any(Number))
+
+		const restoreResponse = await RESTORE(
+			event(
+				`http://test/api/automations/${created.id}/restore`,
+				{ method: "POST", body: { expected_revision: 4 } },
+				created.id,
+			),
+		)
+		expect(await restoreResponse.json()).toMatchObject({ revision: 5, archived_at: null })
+	})
+
+	it("returns specific validation, missing-resource, and conflict statuses", async () => {
+		expect(() => GET(event("http://test/api/automations?archived=maybe"))).toThrow(
+			expect.objectContaining({ status: 400 }),
+		)
+		await expect(
+			POST(
+				event("http://test/api/automations", {
+					method: "POST",
+					body: { name: "Broken", trigger: { kind: "unknown" }, action: { kind: "record" } },
+				}),
+			),
+		).rejects.toEqual(expect.objectContaining({ status: 400 }))
+
+		expect(() =>
+			GET_ONE(
+				event(
+					"http://test/api/automations/00000000-0000-4000-8000-000000000000",
+					{},
+					"00000000-0000-4000-8000-000000000000",
+				),
+			),
+		).toThrow(expect.objectContaining({ status: 404 }))
+
+		const response = await POST(
+			event("http://test/api/automations", {
+				method: "POST",
+				body: {
+					name: "Observe chat",
+					trigger: { kind: "clara", eventTypes: ["chat.completed"] },
+					action: { kind: "record" },
+					authority: "observation",
+				},
+			}),
+		)
+		const created = (await response.json()) as { id: string }
+		await PATCH(
+			event(
+				`http://test/api/automations/${created.id}`,
+				{ method: "PATCH", body: { expected_revision: 1, enabled: false } },
+				created.id,
+			),
+		)
+		await expect(
+			PATCH(
+				event(
+					`http://test/api/automations/${created.id}`,
+					{ method: "PATCH", body: { expected_revision: 1, enabled: true } },
+					created.id,
+				),
+			),
+		).rejects.toEqual(expect.objectContaining({ status: 409 }))
+	})
+})
+
+function event(url: string, options: { method?: string; body?: unknown } = {}, id = ""): RequestEvent {
+	return {
+		url: new URL(url),
+		params: id ? { id } : {},
+		request: new Request(url, {
+			method: options.method ?? "GET",
+			headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
+			body: options.body === undefined ? undefined : JSON.stringify(options.body),
+		}),
+		locals: { userId: "user-1" },
+		cookies: {
+			get: () => undefined,
+			set: () => undefined,
+			delete: () => undefined,
+		},
+	}
+}
