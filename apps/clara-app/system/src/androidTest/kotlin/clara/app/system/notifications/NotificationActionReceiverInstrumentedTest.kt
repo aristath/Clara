@@ -3,6 +3,8 @@ package clara.app.system.notifications
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.service.ClaraBackgroundSync
@@ -84,6 +86,102 @@ class NotificationActionReceiverInstrumentedTest {
 		}
 	}
 
+	@Test
+	fun rejectedInlineReplyKeepsItsNotificationAndReportsRecovery() {
+		val persistence = FakeNotificationActionPersistence(replyAccepted = false)
+		val feedback = RecordingNotificationActionFeedback()
+		val receiver = NotificationActionReceiver().also { it.persistence = persistence; it.feedback = feedback }
+		val intent =
+			Intent(context, NotificationActionReceiver::class.java).apply {
+				action = ClaraNotifications.ACTION_INLINE_REPLY
+				putExtra(ClaraNotifications.EXTRA_SESSION_ID, "session-7")
+				putExtra(ClaraNotifications.EXTRA_NOTIFICATION_ID, 41L)
+				putExtra(ClaraNotifications.EXTRA_NOTIFICATION_KIND, "chat")
+			}
+		RemoteInput.addResultsToIntent(
+			arrayOf(RemoteInput.Builder(ClaraNotifications.REMOTE_INPUT_REPLY).build()),
+			intent,
+			Bundle().apply { putCharSequence(ClaraNotifications.REMOTE_INPUT_REPLY, "Please retry this") },
+		)
+
+		receiver.onReceive(context, intent)
+
+		assertEquals(listOf("session-7" to "Please retry this"), persistence.replies)
+		assertTrue(feedback.remoteCancellations.isEmpty())
+		assertTrue(feedback.syncs == 0)
+		assertEquals(NotificationActionReceiver.PROBLEM_REPLY, feedback.problems.single().first)
+	}
+
+	@Test
+	fun rejectedTodoCompletionAndSnoozeKeepTheReminderVisible() {
+		val persistence =
+			FakeNotificationActionPersistence(
+				todoResult = TodoCompletionResult.STORAGE_FAILED,
+				snoozeAccepted = false,
+			)
+		val feedback = RecordingNotificationActionFeedback()
+		val receiver = NotificationActionReceiver().also { it.persistence = persistence; it.feedback = feedback }
+
+		receiver.onReceive(context, actionIntent(NotificationActionReceiver.ACTION_TODO_DONE))
+		receiver.onReceive(context, actionIntent(NotificationActionReceiver.ACTION_SNOOZE))
+
+		assertTrue(feedback.reminderCancellations.isEmpty())
+		assertTrue(feedback.syncs == 0)
+		assertEquals(
+			setOf(NotificationActionReceiver.PROBLEM_TODO, NotificationActionReceiver.PROBLEM_SNOOZE),
+			feedback.problems.map { it.first }.toSet(),
+		)
+	}
+
+	@Test
+	fun blockedTodoActionExplainsTheDependencyWithoutCancelling() {
+		val persistence = FakeNotificationActionPersistence(todoResult = TodoCompletionResult.BLOCKED)
+		val feedback = RecordingNotificationActionFeedback()
+		val receiver = NotificationActionReceiver().also { it.persistence = persistence; it.feedback = feedback }
+
+		receiver.onReceive(context, actionIntent(NotificationActionReceiver.ACTION_TODO_DONE))
+
+		assertTrue(feedback.reminderCancellations.isEmpty())
+		assertTrue(feedback.syncs == 0)
+		assertEquals(NotificationActionReceiver.PROBLEM_TODO, feedback.problems.single().first)
+		assertEquals("TODOS", feedback.problems.single().second)
+	}
+
+	@Test
+	fun acceptedNotificationActionsCancelOnlyAfterPersistence() {
+		val persistence = FakeNotificationActionPersistence()
+		val feedback = RecordingNotificationActionFeedback()
+		val receiver = NotificationActionReceiver().also { it.persistence = persistence; it.feedback = feedback }
+		val reply =
+			Intent(context, NotificationActionReceiver::class.java).apply {
+				action = ClaraNotifications.ACTION_INLINE_REPLY
+				putExtra(ClaraNotifications.EXTRA_SESSION_ID, "session-9")
+				putExtra(ClaraNotifications.EXTRA_NOTIFICATION_ID, 42L)
+				putExtra(ClaraNotifications.EXTRA_NOTIFICATION_KIND, "chat")
+			}
+		RemoteInput.addResultsToIntent(
+			arrayOf(RemoteInput.Builder(ClaraNotifications.REMOTE_INPUT_REPLY).build()),
+			reply,
+			Bundle().apply { putCharSequence(ClaraNotifications.REMOTE_INPUT_REPLY, "Stored reply") },
+		)
+
+		receiver.onReceive(context, reply)
+		receiver.onReceive(context, actionIntent(NotificationActionReceiver.ACTION_TODO_DONE))
+		receiver.onReceive(context, actionIntent(NotificationActionReceiver.ACTION_SNOOZE))
+
+		assertEquals(listOf(42L to "chat"), feedback.remoteCancellations)
+		assertEquals(2, feedback.reminderCancellations.size)
+		assertEquals(2, feedback.syncs)
+		assertEquals(
+			setOf(
+				NotificationActionReceiver.PROBLEM_REPLY,
+				NotificationActionReceiver.PROBLEM_TODO,
+				NotificationActionReceiver.PROBLEM_SNOOZE,
+			),
+			feedback.clearedProblems.toSet(),
+		)
+	}
+
 	private fun seedTodos(vararg rows: String) {
 		MirrorDb(context).use { db ->
 			db.replaceRows(
@@ -116,4 +214,49 @@ class NotificationActionReceiverInstrumentedTest {
 		archivedAt: String = "null",
 	): String =
 		"""{"id":$id,"title":"Todo $id","done":false,"archived_at":$archivedAt,"dependency_ids":$dependencies}"""
+}
+
+private class FakeNotificationActionPersistence(
+	private val replyAccepted: Boolean = true,
+	private val todoResult: TodoCompletionResult = TodoCompletionResult.QUEUED,
+	private val snoozeAccepted: Boolean = true,
+) : NotificationActionPersistence {
+	val replies = mutableListOf<Pair<String, String>>()
+
+	override fun enqueueReply(context: Context, sessionId: String, reply: String): Boolean {
+		replies += sessionId to reply
+		return replyAccepted
+	}
+
+	override fun completeTodo(context: Context, reminder: ReminderSpec): TodoCompletionResult = todoResult
+
+	override fun snooze(context: Context, reminder: ReminderSpec): Boolean = snoozeAccepted
+}
+
+private class RecordingNotificationActionFeedback : NotificationActionFeedback {
+	val remoteCancellations = mutableListOf<Pair<Long, String>>()
+	val reminderCancellations = mutableListOf<ReminderSpec>()
+	val problems = mutableListOf<Pair<String, String>>()
+	val clearedProblems = mutableListOf<String>()
+	var syncs = 0
+
+	override fun cancelRemote(context: Context, notificationId: Long, kind: String) {
+		remoteCancellations += notificationId to kind
+	}
+
+	override fun cancelReminder(context: Context, reminder: ReminderSpec) {
+		reminderCancellations += reminder
+	}
+
+	override fun problem(context: Context, key: String, title: String, body: String, destination: String) {
+		problems += key to destination
+	}
+
+	override fun clearProblem(context: Context, key: String) {
+		clearedProblems += key
+	}
+
+	override fun sync(context: Context) {
+		syncs += 1
+	}
 }

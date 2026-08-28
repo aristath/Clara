@@ -966,14 +966,19 @@ class MirrorDb(
 		key: String,
 		triggerAt: Long,
 		payload: String,
-	) {
+	): Boolean {
 		val values =
 			ContentValues().apply {
 				put("reminder_key", key)
 				put("trigger_at", triggerAt)
 				put("payload", payload)
 			}
-		writableDatabase.insertWithOnConflict("snoozed_reminders", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+		return writableDatabase.insertWithOnConflict(
+			"snoozed_reminders",
+			null,
+			values,
+			SQLiteDatabase.CONFLICT_REPLACE,
+		) != -1L
 	}
 
 	fun removeSnoozedReminder(key: String) {
