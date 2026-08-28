@@ -151,11 +151,14 @@ class AutomationRepository(
 		combine(core.revision, localRevision) { _, _ -> snapshot() }.distinctUntilChanged()
 
 	@Synchronized
-	fun create(draft: AutomationRuleDraft): Result<String> =
+	fun create(
+		draft: AutomationRuleDraft,
+		draftUpdates: Map<String, String?> = emptyMap(),
+	): Result<String> =
 		runCatching {
 			val normalized = draft.normalized()
 			val id = newId().lowercase().also(::requireUuid)
-			queue(OP_RULE_CREATE, normalized.payload(id = id))
+			queue(OP_RULE_CREATE, normalized.payload(id = id), draftUpdates)
 			id
 		}
 
@@ -163,10 +166,11 @@ class AutomationRepository(
 	fun update(
 		rule: AutomationRule,
 		draft: AutomationRuleDraft,
+		draftUpdates: Map<String, String?> = emptyMap(),
 	): Result<Unit> =
 		runCatching {
 			requireEditable(rule.id)
-			queue(OP_RULE_UPDATE, draft.normalized().payload(id = rule.id, expectedRevision = rule.revision))
+			queue(OP_RULE_UPDATE, draft.normalized().payload(id = rule.id, expectedRevision = rule.revision), draftUpdates)
 		}
 
 	fun setEnabled(
@@ -175,19 +179,25 @@ class AutomationRepository(
 	): Result<Unit> = update(rule, AutomationRuleDraft.from(rule).copy(enabled = enabled))
 
 	@Synchronized
-	fun archive(rule: AutomationRule): Result<Unit> =
+	fun archive(
+		rule: AutomationRule,
+		draftUpdates: Map<String, String?> = emptyMap(),
+	): Result<Unit> =
 		runCatching {
 			require(!rule.archived) { "Rule is already archived" }
 			requireEditable(rule.id)
-			queue(OP_RULE_ARCHIVE, revisionPayload(rule))
+			queue(OP_RULE_ARCHIVE, revisionPayload(rule), draftUpdates)
 		}
 
 	@Synchronized
-	fun restore(rule: AutomationRule): Result<Unit> =
+	fun restore(
+		rule: AutomationRule,
+		draftUpdates: Map<String, String?> = emptyMap(),
+	): Result<Unit> =
 		runCatching {
 			require(rule.archived) { "Rule is not archived" }
 			requireEditable(rule.id)
-			queue(OP_RULE_RESTORE, revisionPayload(rule))
+			queue(OP_RULE_RESTORE, revisionPayload(rule), draftUpdates)
 		}
 
 	fun approve(run: AutomationRun): Result<Unit> = decide(run, AutomationRunDecision.APPROVE)
@@ -235,8 +245,13 @@ class AutomationRepository(
 	private fun queue(
 		operation: String,
 		payload: JsonObject,
+		draftUpdates: Map<String, String?> = emptyMap(),
 	) {
-		core.mutate(operation, payload).getOrThrow()
+		if (draftUpdates.isEmpty()) {
+			core.mutate(operation, payload).getOrThrow()
+		} else {
+			core.mutateWithDraftUpdates(operation, payload, draftUpdates).getOrThrow()
+		}
 		localRevision.update { it + 1 }
 	}
 

@@ -9,10 +9,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import clara.app.system.data.ClaraDataSource
@@ -148,7 +151,7 @@ class AutomationsScreenInstrumentedTest {
 		compose.onNodeWithTag("Title").performScrollTo().performTextReplacement("Good morning")
 		compose.onNodeWithTag("Message").performScrollTo().performTextReplacement("Review the day")
 		compose.onNodeWithTag("Save automation").performScrollTo().performClick()
-		compose.onNodeWithText("Unable to queue change").assertIsDisplayed()
+		compose.onNodeWithText("Unable to queue change", substring = true).assertIsDisplayed()
 		compose.runOnIdle {
 			assertTrue(source.drafts.values.single().contains("Morning retry"))
 			source.enqueueSuccess = true
@@ -159,6 +162,37 @@ class AutomationsScreenInstrumentedTest {
 			assertEquals("automation.rule.create", source.queued.single().operation)
 			assertTrue(source.drafts.isEmpty())
 		}
+	}
+
+	@Test
+	fun editorRejectsUnpersistedOpenTypingAndDiscard() {
+		val source = FakeAutomationSource(draftSaveSuccess = false)
+		compose.setContent { ClaraTheme { AutomationsScreen(ClaraRepository(source)) } }
+
+		compose.onNodeWithTag("Add automation").performClick()
+		compose.onNodeWithText("Couldn’t save this automation draft locally", substring = true).assertIsDisplayed()
+		compose.onNodeWithTag("Add automation").assertIsDisplayed()
+
+		compose.runOnIdle { source.draftSaveSuccess = true }
+		compose.onNodeWithTag("Add automation").performClick()
+		val durable = source.drafts.values.single()
+		compose.runOnIdle { source.draftSaveSuccess = false }
+		compose.onNodeWithTag("Automation name").performTextReplacement("must not appear")
+		compose.onNodeWithText("Couldn’t save this automation draft locally", substring = true).performScrollTo().assertIsDisplayed()
+		compose.runOnIdle { assertEquals(durable, source.drafts.values.single()) }
+
+		compose.runOnIdle { source.draftSaveSuccess = true }
+		compose.onNodeWithTag("Automation name").performSemanticsAction(SemanticsActions.SetText) {
+			it(AnnotatedString("Durable rule"))
+		}
+		compose.runOnIdle {
+			assertTrue(source.drafts.values.single().contains("Durable rule"))
+			source.draftSaveSuccess = false
+		}
+		compose.onNodeWithText("Discard draft").performScrollTo().performClick()
+		compose.onNodeWithText("Couldn’t discard this automation draft locally", substring = true).performScrollTo().assertIsDisplayed()
+		compose.onNodeWithText("New rule").assertIsDisplayed()
+		compose.runOnIdle { assertTrue(source.drafts.values.single().contains("Durable rule")) }
 	}
 
 	@Test
@@ -198,6 +232,7 @@ class AutomationsScreenInstrumentedTest {
 		private val runs: List<JsonObject> = emptyList(),
 		initialQueued: List<QueuedChange> = emptyList(),
 		var enqueueSuccess: Boolean = true,
+		var draftSaveSuccess: Boolean = true,
 	) : ClaraDataSource {
 		override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot())
 		override val revision: StateFlow<Long> = MutableStateFlow(0)
@@ -213,7 +248,26 @@ class AutomationsScreenInstrumentedTest {
 
 		override fun loadDraft(key: String): String? = drafts[key]
 		override fun saveDraft(key: String, value: String?) {
+			check(draftSaveSuccess) { "draft storage unavailable" }
 			if (value == null) drafts.remove(key) else drafts[key] = value
+		}
+		override fun replaceDrafts(updates: Map<String, String?>): Boolean {
+			if (!draftSaveSuccess) return false
+			applyDraftUpdates(updates)
+			return true
+		}
+		override fun enqueueWithDraftUpdates(
+			op: String,
+			payload: JsonObject,
+			draftUpdates: Map<String, String?>,
+		): Boolean {
+			if (!enqueueSuccess || !draftSaveSuccess) return false
+			queued += QueuedChange("key-${queued.size}", op, payload, QueuedChangeStatus.PENDING, 0, null)
+			applyDraftUpdates(draftUpdates)
+			return true
+		}
+		private fun applyDraftUpdates(updates: Map<String, String?>) {
+			updates.forEach { (key, value) -> if (value == null) drafts.remove(key) else drafts[key] = value }
 		}
 		override fun loadSensitiveDraft(key: String): String? = null
 		override fun saveSensitiveDraft(key: String, value: String?) = Unit
