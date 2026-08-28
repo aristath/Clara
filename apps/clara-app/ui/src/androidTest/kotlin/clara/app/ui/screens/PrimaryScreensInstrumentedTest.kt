@@ -424,6 +424,7 @@ class PrimaryScreensInstrumentedTest {
 	fun qrContentIsNeverExecutedOrAddedBeforeReview() {
 		val controller = FakeChatController()
 		val source = FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}))
+		controller.relatedDraftUpdates = source::replaceDrafts
 		compose.setContent {
 			ClaraTheme {
 				ChatSurface(
@@ -441,6 +442,14 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNode(hasText("https://example.test/dangerous?instruction=delete") and hasSetTextAction())
 			.performTextReplacement("Reviewed QR text")
 		compose.runOnIdle { assertTrue(source.drafts.values.any { it == "Reviewed QR text" }) }
+		compose.runOnIdle { source.draftSaveSuccess = false }
+		compose.onNodeWithText("Add to chat").performClick()
+		compose.onNodeWithText("Review QR code").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(controller.persistedExternalContexts.flatten().isEmpty())
+			assertTrue(source.drafts.values.any { it == "Reviewed QR text" })
+			source.draftSaveSuccess = true
+		}
 		compose.onNodeWithText("Add to chat").performClick()
 		compose.runOnIdle { assertTrue(source.drafts.isEmpty()) }
 		compose.onNodeWithContentDescription("Send message").performClick()
@@ -450,6 +459,42 @@ class PrimaryScreensInstrumentedTest {
 			assertEquals("android_qr", qr.source)
 			assertEquals("Reviewed QR text", qr.text)
 		}
+	}
+
+	@Test
+	fun pendingTextReviewRestoresFromItsDurableActiveMarker() {
+		val source = FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}))
+		val controller = FakeChatController(relatedDraftUpdates = source::replaceDrafts)
+		val visible = mutableStateOf(true)
+		compose.setContent {
+			ClaraTheme {
+				if (visible.value) {
+					ChatSurface(
+						ClaraRepository(source),
+						controller,
+						requestQrScan = { accept -> accept("Original QR text") },
+					)
+				} else {
+					androidx.compose.material3.Text("Away from chat")
+				}
+			}
+		}
+
+		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.onNodeWithText("Scan QR code").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Review QR code").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNode(hasText("Original QR text") and hasSetTextAction()).performTextReplacement("Restored QR text")
+		compose.runOnIdle {
+			assertTrue(source.drafts[TEXT_REVIEW_ACTIVE_DRAFT_KEY]?.isNotBlank() == true)
+			visible.value = false
+		}
+		compose.onNodeWithText("Away from chat").assertIsDisplayed()
+		compose.runOnIdle { visible.value = true }
+		compose.waitUntil(5_000) {
+			compose.onAllNodes(hasText("Restored QR text") and hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+		}
+		compose.onNodeWithText("Skip").performClick()
+		compose.runOnIdle { assertTrue(source.drafts.isEmpty()) }
 	}
 
 	@Test
@@ -1882,6 +1927,7 @@ internal class FakeChatController(
 	var sendSuccess: Boolean = true,
 	var steerSuccess: Boolean = true,
 	var editDraftUpdates: ((Map<String, String?>) -> Boolean)? = null,
+	var relatedDraftUpdates: ((Map<String, String?>) -> Boolean)? = null,
 ) : ChatController {
 	override var activeSessionId: String? = "session-1"
 	val sent = mutableListOf<String>()
@@ -1991,8 +2037,10 @@ internal class FakeChatController(
 		images: List<ChatPart.Image>,
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
+		relatedDraftUpdates: Map<String, String?>,
 	): Boolean {
 		if (!composerDraftSaveSuccess) return false
+		if (relatedDraftUpdates.isNotEmpty() && this.relatedDraftUpdates?.invoke(relatedDraftUpdates) == false) return false
 		draftValue = text
 		imageDraft = images
 		selectedSkill = skillId
