@@ -214,6 +214,19 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				request<{ runs: AutomationRun[] }>(
 					`/api/automations/${encodeURIComponent(id)}/runs?limit=${encodeURIComponent(String(limit))}`,
 				),
+			openRuns: (opts?: { deviceId?: number; limit?: number }) => {
+				const search = new URLSearchParams()
+				if (opts?.deviceId !== undefined) search.set("device_id", String(opts.deviceId))
+				if (opts?.limit !== undefined) search.set("limit", String(opts.limit))
+				const query = search.size > 0 ? `?${search.toString()}` : ""
+				return request<{ runs: AutomationRun[] }>(`/api/automations/runs${query}`)
+			},
+			approveRun: (id: string) =>
+				request<AutomationRun>(`/api/automations/runs/${encodeURIComponent(id)}/approve`, jsonInit("POST", {})),
+			denyRun: (id: string) =>
+				request<AutomationRun>(`/api/automations/runs/${encodeURIComponent(id)}/deny`, jsonInit("POST", {})),
+			cancelRun: (id: string) =>
+				request<AutomationRun>(`/api/automations/runs/${encodeURIComponent(id)}/cancel`, jsonInit("POST", {})),
 		},
 
 		pipe: {

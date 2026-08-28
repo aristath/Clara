@@ -10,6 +10,10 @@ import type { RequestEvent } from "$lib/server/http-kit"
 import { DELETE, GET as GET_ONE, PATCH } from "./[id]/route"
 import { POST as RESTORE } from "./[id]/restore/route"
 import { GET as GET_RUNS } from "./[id]/runs/route"
+import { POST as APPROVE_RUN } from "./runs/[id]/approve/route"
+import { POST as CANCEL_RUN } from "./runs/[id]/cancel/route"
+import { POST as DENY_RUN } from "./runs/[id]/deny/route"
+import { GET as GET_OPEN_RUNS } from "./runs/route"
 import { GET, POST } from "./route"
 
 describe("automation API", () => {
@@ -146,6 +150,123 @@ describe("automation API", () => {
 				),
 			),
 		).rejects.toEqual(expect.objectContaining({ status: 409 }))
+	})
+
+	it("lists, approves, denies, and cancels open runs without accepting authority from the request", async () => {
+		const deviceId = app.registerDevice("phone-public-key", "Nothing Phone", "user-1")!
+		const confirmation = store.createRule(
+			{
+				name: "Prepare a message",
+				devicePubkey: "phone-public-key",
+				trigger: { kind: "clara", eventTypes: ["chat.finished"] },
+				action: {
+					kind: "phone_command",
+					request: { kind: "message_compose", recipient: "+30123456789", body: "On my way" },
+				},
+				authority: "confirmation",
+			},
+			1_000,
+		)
+		const confirmationRun = store.beginRun(confirmation.id, "chat:one", {}, 2_000)!.run
+
+		const openResponse = GET_OPEN_RUNS(event(`http://test/api/automations/runs?device_id=${deviceId}&limit=10`))
+		expect(await openResponse.json()).toEqual({
+			runs: [
+				expect.objectContaining({
+					id: confirmationRun.id,
+					rule_id: confirmation.id,
+					device_id: deviceId,
+					device_scoped: true,
+					device_available: true,
+					status: "pending_confirmation",
+				}),
+			],
+		})
+
+		const approvedResponse = await APPROVE_RUN(
+			event(
+				`http://test/api/automations/runs/${confirmationRun.id}/approve`,
+				{ method: "POST", body: {} },
+				confirmationRun.id,
+			),
+		)
+		const approved = (await approvedResponse.json()) as {
+			id: string
+			status: string
+			result: { approval: { by: string; at: number }; delivery: string }
+		}
+		expect(approved).toMatchObject({
+			id: confirmationRun.id,
+			status: "pending_execution",
+			result: {
+				approval: { by: "user:user-1:web" },
+				delivery: "android_automation",
+			},
+		})
+		expect(approved.result.approval.at).toEqual(expect.any(Number))
+
+		const cancelledResponse = await CANCEL_RUN(
+			event(
+				`http://test/api/automations/runs/${confirmationRun.id}/cancel`,
+				{ method: "POST", body: {} },
+				confirmationRun.id,
+			),
+		)
+		const cancelled = (await cancelledResponse.json()) as {
+			status: string
+			result: { cancellation: { by: string; at: number } }
+		}
+		expect(cancelled).toMatchObject({
+			status: "cancelled",
+			result: { cancellation: { by: "user:user-1:web" } },
+		})
+		expect(cancelled.result.cancellation.at).toEqual(expect.any(Number))
+
+		const preparation = store.createRule(
+			{
+				name: "Draft a notice",
+				trigger: { kind: "clara", eventTypes: ["chat.finished"] },
+				action: { kind: "notify", title: "Draft", body: "Review me" },
+				authority: "preparation",
+			},
+			3_000,
+		)
+		const preparedRun = store.beginRun(preparation.id, "chat:two", {}, 4_000)!.run
+		const deniedResponse = await DENY_RUN(
+			event(
+				`http://test/api/automations/runs/${preparedRun.id}/deny`,
+				{ method: "POST", body: {} },
+				preparedRun.id,
+			),
+		)
+		const denied = (await deniedResponse.json()) as {
+			status: string
+			result: { denial: { by: string; at: number } }
+		}
+		expect(denied).toMatchObject({
+			status: "denied",
+			result: { denial: { by: "user:user-1:web" } },
+		})
+		expect(denied.result.denial.at).toEqual(expect.any(Number))
+
+		await expect(
+			APPROVE_RUN(
+				event(
+					`http://test/api/automations/runs/${preparedRun.id}/approve`,
+					{ method: "POST", body: {} },
+					preparedRun.id,
+				),
+			),
+		).rejects.toEqual(expect.objectContaining({ status: 409 }))
+		await expect(
+			DENY_RUN(
+				event(
+					`http://test/api/automations/runs/${preparedRun.id}/deny`,
+					{ method: "POST", body: { actor: "automation" } },
+					preparedRun.id,
+				),
+			),
+		).rejects.toEqual(expect.objectContaining({ status: 400 }))
 	})
 })
 

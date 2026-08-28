@@ -4,6 +4,7 @@ import { createSessionsDb } from "$lib/server/core/user-db"
 import { createAutomationStore, type AutomationRuleInput, type AutomationStore } from "./store"
 import {
 	approveAndExecuteAutomationRun,
+	cancelAutomationRun,
 	denyAutomationRun,
 	evaluateAutomationEvent,
 	renderAutomationTemplate,
@@ -351,6 +352,25 @@ describe("governed automation evaluator", () => {
 			status: "denied",
 			completedAt: 20_000,
 			result: { denial: { by: "user:user-1:android", at: 20_000 } },
+		})
+	})
+
+	it("cancels a pending phone execution before Android can acknowledge it", async () => {
+		store.createRule(
+			rule({
+				devicePubkey: DEVICE,
+				action: { kind: "phone_command", request: { kind: "flashlight_set", enabled: true } },
+				authority: "execution",
+			}),
+			1_000,
+		)
+		const run = (await evaluateAutomationEvent(event(), deps)).runs[0]
+		if (!run) throw new Error("expected pending automation run")
+		const cancelled = cancelAutomationRun(run.id, "user:user-1:web", deps)
+		expect(cancelled).toMatchObject({
+			status: "cancelled",
+			completedAt: 20_000,
+			result: { cancellation: { by: "user:user-1:web", at: 20_000 } },
 		})
 	})
 

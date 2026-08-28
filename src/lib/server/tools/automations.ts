@@ -8,6 +8,7 @@ import {
 	type AutomationRule,
 	type AutomationRuleInput,
 	type AutomationRulePatch,
+	type AutomationRun,
 	type AutomationStore,
 	type AutomationTriggerInput,
 } from "$lib/server/automations/store"
@@ -51,6 +52,11 @@ interface AutomationQueryArgs {
 
 interface AutomationHistoryArgs {
 	id?: unknown
+	limit?: unknown
+}
+
+interface OpenAutomationRunsArgs {
+	device_id?: unknown
 	limit?: unknown
 }
 
@@ -162,10 +168,35 @@ export function queryAutomations(
 export function automationHistory(args: AutomationHistoryArgs, store: AutomationStore = getAutomationStore()) {
 	const id = requiredStringArg(args.id, "id")
 	const limit = args.limit === undefined ? 50 : integerArg(args.limit, "limit")
-	return store.listRuns(id, limit).map((run) => ({
+	return store.listRuns(id, limit).map((run) => publicAutomationRun(run))
+}
+
+export function openAutomationRuns(
+	args: OpenAutomationRunsArgs = {},
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	store: AutomationStore = getAutomationStore(),
+) {
+	const limit = args.limit === undefined ? 100 : integerArg(args.limit, "limit")
+	if (limit > 500) throw new Error("automation_run_limit_invalid")
+	const selectedDevice = optionalPhoneDeviceId(args.device_id)
+	const device = selectedDevice === undefined ? null : resolvePhoneDevice(selectedDevice, userId, app)
+	return store
+		.listOpenRuns({ ...(device ? { devicePubkey: device.pubkey } : {}), limit })
+		.map((run) => publicAutomationRun(run, userId, app))
+}
+
+export function publicAutomationRun(run: AutomationRun, userId = currentUserId(), app?: AppHandle) {
+	const deviceId =
+		run.devicePubkey === null ? undefined : pairedDeviceId(run.devicePubkey, userId, app ?? getAppHandle())
+	return {
 		id: run.id,
+		rule_id: run.ruleId,
 		rule_name: run.ruleName,
 		rule_revision: run.ruleRevision,
+		device_id: deviceId ?? null,
+		device_scoped: run.devicePubkey !== null,
+		device_available: run.devicePubkey === null || deviceId !== undefined,
 		trigger_event_id: run.triggerEventId,
 		trigger_kind: run.triggerKind,
 		authority: run.authority,
@@ -174,7 +205,7 @@ export function automationHistory(args: AutomationHistoryArgs, store: Automation
 		completed_at: run.completedAt,
 		result: run.result,
 		error: run.error,
-	}))
+	}
 }
 
 const authoritySchema = { type: "string", enum: AUTOMATION_AUTHORITIES } as const

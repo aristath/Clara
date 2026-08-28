@@ -330,8 +330,12 @@ export interface AutomationRule extends Omit<AutomationRuleInput, "action"> {
 
 export interface AutomationRun {
 	id: string
+	rule_id: string
 	rule_name: string
 	rule_revision: number
+	device_id: number | null
+	device_scoped: boolean
+	device_available: boolean
 	trigger_event_id: string
 	trigger_kind: AutomationTrigger["kind"]
 	authority: AutomationAuthority

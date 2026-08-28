@@ -41,6 +41,15 @@ function optionalPositiveInteger(value: string | null, field: string): number | 
 export function throwAutomationHttpError(cause: unknown): never {
 	const message = errorMessage(cause, "Invalid automation")
 	if (message === "automation_not_found" || message === "phone_device_not_found") error(404, message)
-	if (message === "automation_revision_conflict" || message === "automation_archived") error(409, message)
+	if (message === "automation_run_not_found") error(404, message)
+	if (
+		message === "automation_revision_conflict" ||
+		message === "automation_archived" ||
+		message === "automation_run_not_approvable" ||
+		message === "automation_run_not_deniable" ||
+		message === "automation_run_not_cancellable" ||
+		message === "automation_run_already_completed"
+	)
+		error(409, message)
 	error(400, message)
 }
