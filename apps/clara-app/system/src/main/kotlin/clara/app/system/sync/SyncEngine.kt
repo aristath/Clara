@@ -115,12 +115,11 @@ class SyncEngine(
 	private suspend fun cycleOnce() {
 		val c = connector ?: return
 		db.flushAutomationEventBatches()
-		drainOutbox(c)
-		pullMirror(c)
-		if (reconcileAutomationLocalOwnership()) {
-			drainOutbox(c)
-			pullMirror(c)
-		}
+		runSyncCycle(
+			pull = { pullMirror(c) },
+			drain = { drainOutbox(c) },
+			reconcile = ::reconcileAutomationLocalOwnership,
+		)
 	}
 
 	/**
@@ -428,6 +427,25 @@ internal val MIRROR_STATE_ENTITIES =
 		"automationRuns",
 		"assets",
 	)
+
+/**
+ * Pull first so a slow or backlogged outbox can never starve commands and
+ * notifications sent from Clara to the phone. A successful drain is followed
+ * by another pull so locally-originated mutations still become canonical in
+ * the same cycle.
+ */
+internal suspend fun runSyncCycle(
+	pull: suspend () -> Unit,
+	drain: suspend () -> Boolean,
+	reconcile: () -> Boolean,
+) {
+	pull()
+	if (drain()) pull()
+	if (reconcile()) {
+		drain()
+		pull()
+	}
+}
 
 /**
  * Apply and durably checkpoint every verified mirror batch. A baseline sync can
