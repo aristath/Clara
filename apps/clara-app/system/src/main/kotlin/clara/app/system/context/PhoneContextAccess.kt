@@ -405,9 +405,8 @@ class PhoneContextAccess(
 
 		private fun newSalt(): ByteArray = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
 
-		fun clear(context: Context) {
+		fun clear(context: Context): Boolean =
 			context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().clear().commit()
-		}
 	}
 }
 

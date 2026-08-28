@@ -108,7 +108,7 @@ fun ConnectScreen(
 	notificationPermissionGranted: (() -> Boolean)? = null,
 	requestNotificationPermission: (((Boolean) -> Unit) -> Unit)? = null,
 	saveBackgroundPreference: (Context, Boolean) -> Boolean = DataSyncService::setKeepLiveInBackground,
-	onUnpair: (Context) -> Unit,
+	onUnpair: (Context) -> Boolean,
 ) {
 	val context = LocalContext.current
 	val connection by repository.connection.collectAsState()
@@ -120,6 +120,7 @@ fun ConnectScreen(
 	var revoke by remember { mutableStateOf<PairedDevice?>(null) }
 	var revokeAll by remember { mutableStateOf(false) }
 	var disconnect by remember { mutableStateOf(false) }
+	var disconnectError by remember { mutableStateOf<String?>(null) }
 	var notice by remember { mutableStateOf<String?>(null) }
 	var revokeError by remember { mutableStateOf<String?>(null) }
 	var keepLive by remember { mutableStateOf(DataSyncService.keepLiveInBackground(context)) }
@@ -333,13 +334,25 @@ fun ConnectScreen(
 	}
 	if (disconnect) {
 		AlertDialog(
-			onDismissRequest = { disconnect = false },
+			onDismissRequest = { disconnectError = null; disconnect = false },
 			title = { Text("Erase Clara from this phone?") },
-			text = { Text("This cannot be undone locally. You can pair again later from Clara's web app.") },
-			confirmButton = {
-				Button(onClick = { disconnect = false; onUnpair(context) }) { Text("Erase and disconnect") }
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("This cannot be undone locally. You can pair again later from Clara's web app.")
+					disconnectError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
 			},
-			dismissButton = { TextButton(onClick = { disconnect = false }) { Text("Cancel") } },
+			confirmButton = {
+				Button(onClick = {
+					if (onUnpair(context)) {
+						disconnectError = null
+						disconnect = false
+					} else {
+						disconnectError = "Couldn’t start secure local cleanup. Free storage and try again."
+					}
+				}) { Text("Erase and disconnect") }
+			},
+			dismissButton = { TextButton(onClick = { disconnectError = null; disconnect = false }) { Text("Cancel") } },
 		)
 	}
 }

@@ -76,6 +76,23 @@ class UnpairInstrumentedTest {
 	}
 
 	@Test
+	fun interruptedUnpairBlocksReconnectAndPairingUntilCleanupResumes() {
+		val boxKey = Base64.getEncoder().encodeToString(ByteArray(32) { 3 })
+		assertTrue(DataSyncService.savePairing(context, boxKey, "ari", "a".repeat(56) + ".onion", 4100))
+		MirrorDb(context).use { db -> db.saveDraft("chat:new", "erase after restart") }
+
+		assertTrue(DataSyncService.beginUnpair(context))
+		assertTrue(DataSyncService.hasPendingUnpair(context))
+		assertFalse(DataSyncService.hasPairing(context))
+		assertFalse(DataSyncService.savePairing(context, boxKey, "ari", "b".repeat(56) + ".onion", 4100))
+
+		assertTrue(DataSyncService.finishPendingUnpair(context))
+		assertFalse(DataSyncService.hasPendingUnpair(context))
+		assertFalse(DataSyncService.hasPairing(context))
+		assertFalse(context.getDatabasePath(MirrorDb.NAME).exists())
+	}
+
+	@Test
 	fun rePairingTheSameBoxPreservesIdentityMirrorDraftsAndOutbox() {
 		val boxKey = Base64.getEncoder().encodeToString(ByteArray(32) { 7 })
 		DataSyncService.savePairing(context, boxKey, "ari", "a".repeat(56) + ".onion", 4100)

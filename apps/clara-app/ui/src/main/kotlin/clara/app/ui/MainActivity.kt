@@ -101,7 +101,9 @@ import clara.app.ui.screens.TodosScreen
 import clara.app.ui.widget.ClaraActionsWidgetProvider
 import clara.app.ui.widget.TodoWidgetProvider
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 	private val pairingLink = mutableStateOf<String?>(null)
@@ -323,7 +325,10 @@ fun ClaraApp(
 	modifier: Modifier = Modifier,
 ) {
 	val context = LocalContext.current
-	var paired by remember { mutableStateOf(DataSyncService.hasPairing(context)) }
+	var cleanupPending by remember { mutableStateOf(DataSyncService.hasPendingUnpair(context)) }
+	var cleanupError by rememberSaveable { mutableStateOf<String?>(null) }
+	var cleanupAttempt by remember { mutableIntStateOf(0) }
+	var paired by remember { mutableStateOf(!cleanupPending && DataSyncService.hasPairing(context)) }
 	var boxKey by remember { mutableStateOf("") }
 	var user by remember { mutableStateOf("") }
 	var onion by remember { mutableStateOf("") }
@@ -336,6 +341,17 @@ fun ClaraApp(
 	var showManual by rememberSaveable { mutableStateOf(false) }
 	var showNotificationPrimer by rememberSaveable { mutableStateOf(false) }
 	val notificationPrefs = remember(context) { context.getSharedPreferences("notification_preferences", Context.MODE_PRIVATE) }
+
+	LaunchedEffect(cleanupPending, cleanupAttempt) {
+		if (!cleanupPending) return@LaunchedEffect
+		cleanupError = null
+		val completed = withContext(Dispatchers.IO) { DataSyncService.finishPendingUnpair(context) }
+		if (completed) {
+			cleanupPending = false
+		} else {
+			cleanupError = "Android couldn’t finish erasing Clara’s local data. Free storage and retry cleanup."
+		}
+	}
 
 	fun notificationPermissionGranted(): Boolean =
 		ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -427,7 +443,12 @@ fun ClaraApp(
 	}
 
 	Box(modifier.fillMaxSize()) {
-		if (!paired) {
+		if (cleanupPending) {
+			PendingUnpairRecoveryPanel(
+				error = cleanupError,
+				onRetry = { cleanupAttempt += 1 },
+			)
+		} else if (!paired) {
 			PairingPanel(
 				boxKey = boxKey,
 				onBoxKey = { boxKey = it; manualError = null },
@@ -484,7 +505,10 @@ fun ClaraApp(
 				pendingUploadRevision,
 				invocationError,
 				onRepair = ::requestScanner,
-				onUnpaired = { paired = false },
+				onUnpaired = {
+					paired = false
+					cleanupPending = DataSyncService.hasPendingUnpair(context)
+				},
 			)
 		}
 
@@ -553,6 +577,29 @@ fun ClaraApp(
 					}
 				},
 			)
+		}
+	}
+}
+
+@Composable
+internal fun PendingUnpairRecoveryPanel(
+	error: String?,
+	onRetry: () -> Unit,
+) {
+	Column(
+		modifier = Modifier.fillMaxSize().padding(28.dp),
+		verticalArrangement = Arrangement.Center,
+		horizontalAlignment = Alignment.CenterHorizontally,
+	) {
+		Text("Finishing secure cleanup", style = MaterialTheme.typography.headlineSmall)
+		Text(
+			"Clara will not reconnect or accept another pairing until the interrupted local cleanup is complete.",
+			style = MaterialTheme.typography.bodyLarge,
+			modifier = Modifier.padding(top = 8.dp),
+		)
+		error?.let {
+			Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
+			Button(onClick = onRetry, modifier = Modifier.padding(top = 12.dp)) { Text("Retry cleanup") }
 		}
 	}
 }
@@ -736,10 +783,14 @@ private fun PairedClaraApp(
 			AppDestination.PROFILE -> ProfileScreen(repository)
 			AppDestination.CONNECT ->
 				ConnectScreen(repository, onRepair = onRepair) { targetContext ->
-					repository.close()
-					chat.close()
-					DataSyncService.unpair(targetContext)
-					onUnpaired()
+					if (!DataSyncService.beginUnpair(targetContext)) {
+						false
+					} else {
+						repository.close()
+						chat.close()
+						onUnpaired()
+						true
+					}
 				}
 			AppDestination.DIAGNOSTICS -> DiagnosticsScreen(repository)
 			AppDestination.FILES -> FilesScreen(repository, startOnPhone = filesStartOnPhone)

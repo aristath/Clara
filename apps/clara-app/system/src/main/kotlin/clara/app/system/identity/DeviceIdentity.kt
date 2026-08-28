@@ -183,15 +183,18 @@ class DeviceIdentity(
 
 	companion object {
 		/** Erase the phone credential when the user deliberately unpairs. */
-		fun clear(context: Context) {
-			File(context.filesDir, "device_identity.bin").delete()
-			File(context.filesDir, "device_dek.bin").delete()
-			File(context.filesDir, "device_pubkey.bin").delete()
-			runCatching {
+		fun clear(context: Context): Boolean {
+			val filesCleared =
+				listOf("device_identity.bin", "device_dek.bin", "device_pubkey.bin")
+					.map { File(context.filesDir, it) }
+					.all { file -> !file.exists() || file.delete() }
+			val keyCleared = runCatching {
 				KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.let { store ->
 					if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
 				}
-			}
+				true
+			}.getOrDefault(false)
+			return filesCleared && keyCleared
 		}
 
 		const val ANDROID_KEYSTORE = "AndroidKeyStore"

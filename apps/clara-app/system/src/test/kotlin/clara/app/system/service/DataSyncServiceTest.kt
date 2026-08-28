@@ -22,6 +22,32 @@ class DataSyncServiceTest {
 	}
 
 	@Test
+	fun `unpair cleanup runs every idempotent step and finalizes only after all succeed`() {
+		val order = mutableListOf<String>()
+		assertFalse(
+			completeUnpairCleanup(
+				steps =
+					listOf(
+						{ order += "first"; true },
+						{ order += "failed"; false },
+						{ order += "last"; true },
+					),
+				finalize = { order += "finalize"; true },
+			),
+		)
+		assertEquals(listOf("first", "failed", "last"), order)
+
+		order.clear()
+		assertTrue(
+			completeUnpairCleanup(
+				steps = listOf({ order += "first"; true }, { order += "last"; true }),
+				finalize = { order += "finalize"; true },
+			),
+		)
+		assertEquals(listOf("first", "last", "finalize"), order)
+	}
+
+	@Test
 	fun `superseded dial cannot close its replacement`() {
 		val oldAttempt = Any()
 		val replacement = Any()

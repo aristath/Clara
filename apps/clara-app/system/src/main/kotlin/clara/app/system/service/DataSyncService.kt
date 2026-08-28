@@ -858,6 +858,7 @@ class DataSyncService : Service() {
 		private const val KEY_RUNG = "rung" // legacy route-ladder key; scrubbed on startup
 		private const val KEY_CHAT_SESSION = "chat_session"
 		private const val KEY_KEEP_LIVE = "keep_live_in_background"
+		private const val KEY_UNPAIR_PENDING = "unpair_pending"
 		private const val CHAT_PREFS_NAME = "chat"
 		private const val CHAT_ACTIVE_SESSION_KEY = "active_session"
 		private const val RETRY_MS = 5_000L
@@ -967,8 +968,13 @@ class DataSyncService : Service() {
 		/** A usable pairing has the box key and its sole onion target. */
 		fun hasPairing(context: Context): Boolean {
 			val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-			return p.contains(KEY_BOX_PUBKEY) && p.contains(KEY_ONION)
+			return !p.getBoolean(KEY_UNPAIR_PENDING, false) && p.contains(KEY_BOX_PUBKEY) && p.contains(KEY_ONION)
 		}
+
+		fun hasPendingUnpair(context: Context): Boolean =
+			context.applicationContext
+				.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+				.getBoolean(KEY_UNPAIR_PENDING, false)
 
 		fun keepLiveInBackground(context: Context): Boolean =
 			context.applicationContext
@@ -1013,6 +1019,7 @@ class DataSyncService : Service() {
 			pairingToken: String? = null,
 		): Boolean {
 			BoxEndpoint(onion, port)
+			if (hasPendingUnpair(context)) return false
 			val e =
 				context
 					.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -1038,29 +1045,17 @@ class DataSyncService : Service() {
 		 * Disconnect this installation and erase all local credentials,
 		 * mirrored content, drafts, cached reads, and queued mutations.
 		 */
-		fun unpair(context: Context) {
+		fun beginUnpair(context: Context): Boolean {
 			val appContext = context.applicationContext
+			val preferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+			if (!preferences.getBoolean(KEY_UNPAIR_PENDING, false) && !preferences.edit().putBoolean(KEY_UNPAIR_PENDING, true).commit()) {
+				return false
+			}
 			pairingEpoch.incrementAndGet()
 			AutomationLocalScheduler.cancel(appContext)
 			ClaraBackgroundSync.cancel(appContext)
 			PhoneContextWork.cancel(appContext)
-			BackgroundProblemMonitor.clear(appContext)
 			INSTANCE?.stopForUnpair()
-			appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-			appContext.getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-			PhoneNotificationSettings(appContext).clear()
-			AccessibilityPolicyStore(appContext).clear()
-			PhoneContextAccess.clear(appContext)
-			PhoneHealthAccess.clear(appContext)
-			PhoneFolderAccess.clear(appContext)
-			DeviceIdentity.clear(appContext)
-			SensitiveDraftStore.clear(appContext)
-			SensitivePayloadCodec.clear(appContext)
-			appContext.deleteDatabase(MirrorDb.NAME)
-			appContext.getSystemService(NotificationManager::class.java).cancelAll()
-			File(appContext.cacheDir, "clara-downloads").deleteRecursively()
-			File(appContext.noBackupFilesDir, LocalUploadStore.DIRECTORY).deleteRecursively()
-			File(appContext.cacheDir, LocalUploadStore.DIRECTORY).deleteRecursively()
 			appContext.stopService(Intent(appContext, DataSyncService::class.java))
 			pendingPin = null
 			pendingPairingToken = null
@@ -1072,6 +1067,42 @@ class DataSyncService : Service() {
 			mutableDataRevision.value += 1
 			ClaraDataNotifications.notifyChanged(appContext)
 			for (observer in observers) runCatching { observer(false, null) }
+			return true
+		}
+
+		fun finishPendingUnpair(context: Context): Boolean {
+			val appContext = context.applicationContext
+			if (!hasPendingUnpair(appContext)) return true
+			return completeUnpairCleanup(
+				steps =
+					listOf(
+						{ BackgroundProblemMonitor.clear(appContext) },
+						{ appContext.getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit() },
+						{ PhoneNotificationSettings(appContext).clear() },
+						{ AccessibilityPolicyStore(appContext).clear() },
+						{ PhoneContextAccess.clear(appContext) },
+						{ PhoneHealthAccess.clear(appContext) },
+						{ PhoneFolderAccess.clear(appContext) },
+						{ SensitiveDraftStore.clear(appContext) },
+						{ SensitivePayloadCodec.clear(appContext) },
+						{ DeviceIdentity.clear(appContext) },
+						{
+							val database = appContext.getDatabasePath(MirrorDb.NAME)
+							!database.exists() || appContext.deleteDatabase(MirrorDb.NAME)
+						},
+						{ clearDirectory(File(appContext.cacheDir, "clara-downloads")) },
+						{ clearDirectory(File(appContext.noBackupFilesDir, LocalUploadStore.DIRECTORY)) },
+						{ clearDirectory(File(appContext.cacheDir, LocalUploadStore.DIRECTORY)) },
+						{ appContext.getSystemService(NotificationManager::class.java).cancelAll(); true },
+					),
+				finalize = { appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit() },
+			)
+		}
+
+		fun unpair(context: Context): Boolean {
+			if (!beginUnpair(context)) return false
+			finishPendingUnpair(context)
+			return true
 		}
 
 		fun start(context: Context) {
@@ -1107,6 +1138,19 @@ internal fun commitPairingState(
 	onCommitted()
 	return true
 }
+
+internal fun completeUnpairCleanup(
+	steps: List<() -> Boolean>,
+	finalize: () -> Boolean,
+): Boolean {
+	var complete = true
+	for (step in steps) {
+		if (!runCatching(step).getOrDefault(false)) complete = false
+	}
+	return complete && runCatching(finalize).getOrDefault(false)
+}
+
+private fun clearDirectory(directory: File): Boolean = !directory.exists() || directory.deleteRecursively()
 
 internal data class SessionMessagePage(
 	val rows: Map<String, String>,

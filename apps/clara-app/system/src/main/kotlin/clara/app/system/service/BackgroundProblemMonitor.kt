@@ -121,12 +121,13 @@ object BackgroundProblemMonitor {
 		if (outcome == BackgroundSyncOutcome.SYNCED) inspectFailedChanges(appContext, prefs)
 	}
 
-	fun clear(context: Context) {
+	fun clear(context: Context): Boolean {
 		val appContext = context.applicationContext
-		appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+		val cleared = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
 		ClaraNotifications.cancelProblem(appContext, PROBLEM_AUTH)
 		ClaraNotifications.cancelProblem(appContext, PROBLEM_TOR)
 		ClaraNotifications.cancelProblem(appContext, PROBLEM_OUTBOX)
+		return cleared
 	}
 
 	private fun inspectFailedChanges(

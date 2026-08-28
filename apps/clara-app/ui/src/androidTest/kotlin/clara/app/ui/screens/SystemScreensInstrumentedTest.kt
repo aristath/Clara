@@ -88,7 +88,7 @@ class SystemScreensInstrumentedTest {
 			)
 		val repository = ClaraRepository(source)
 		var unpaired = false
-		compose.setContent { ClaraTheme { ConnectScreen(repository) { unpaired = true } } }
+		compose.setContent { ClaraTheme { ConnectScreen(repository) { unpaired = true; true } } }
 
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Nothing Phone").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithContentDescription("Revoke Nothing Phone").performClick()
@@ -103,7 +103,7 @@ class SystemScreensInstrumentedTest {
 	@Test
 	fun connectRetainsSingleRevocationUntilItIsDurablyQueued() {
 		val source = FakeSystemSource(connectValues(), enqueueSuccess = false)
-		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source), onUnpair = {}) } }
+		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source), onUnpair = { true }) } }
 
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Nothing Phone").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithContentDescription("Revoke Nothing Phone").performClick()
@@ -120,7 +120,7 @@ class SystemScreensInstrumentedTest {
 	@Test
 	fun connectRetainsBulkRevocationUntilItIsDurablyQueued() {
 		val source = FakeSystemSource(connectValues(), enqueueSuccess = false)
-		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source), onUnpair = {}) } }
+		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source), onUnpair = { true }) } }
 
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Revoke every device").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithText("Revoke every device").performClick()
@@ -144,7 +144,7 @@ class SystemScreensInstrumentedTest {
 				),
 				connected = false,
 			)
-		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source), onUnpair = {}) } }
+		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source), onUnpair = { true }) } }
 
 		compose.onNodeWithText("Offline — showing the last known Clara configuration").assertIsDisplayed()
 		compose.onNodeWithText("Cached Clara Pipe configuration").assertIsDisplayed()
@@ -175,7 +175,7 @@ class SystemScreensInstrumentedTest {
 						},
 				),
 			)
-		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source)) {} } }
+		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source)) { true } } }
 
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Revoked (1)").fetchSemanticsNodes().isNotEmpty() }
 		assertTrue(compose.onAllNodesWithText("Old phone").fetchSemanticsNodes().isEmpty())
@@ -192,7 +192,7 @@ class SystemScreensInstrumentedTest {
 		var unpaired = false
 		compose.setContent {
 			ClaraTheme {
-				ConnectScreen(ClaraRepository(source), onRepair = { repair = true }) { unpaired = true }
+				ConnectScreen(ClaraRepository(source), onRepair = { repair = true }) { unpaired = true; true }
 			}
 		}
 
@@ -215,7 +215,7 @@ class SystemScreensInstrumentedTest {
 						repository = ClaraRepository(FakeSystemSource(diagnosticsValues())),
 						notificationPermissionGranted = { false },
 						requestNotificationPermission = { callback -> permissionResult = callback },
-						onUnpair = {},
+						onUnpair = { true },
 					)
 				}
 			}
@@ -244,7 +244,7 @@ class SystemScreensInstrumentedTest {
 					repository = ClaraRepository(FakeSystemSource(diagnosticsValues())),
 					notificationPermissionGranted = { true },
 					saveBackgroundPreference = { _, _ -> accepted },
-					onUnpair = {},
+					onUnpair = { true },
 				)
 			}
 		}
@@ -256,6 +256,33 @@ class SystemScreensInstrumentedTest {
 		accepted = true
 		compose.onNodeWithContentDescription("Stay connected in background").performClick()
 		compose.onNodeWithContentDescription("Stay connected in background").assertIsOn()
+	}
+
+	@Test
+	fun rejectedSecureCleanupRequestKeepsTheDisconnectConfirmationRetryable() {
+		var accepted = false
+		var attempts = 0
+		compose.setContent {
+			ClaraTheme {
+				ConnectScreen(
+					repository = ClaraRepository(FakeSystemSource(diagnosticsValues())),
+					onUnpair = {
+						attempts += 1
+						accepted
+					},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Disconnect this phone").performScrollTo().performClick()
+		compose.onNodeWithText("Erase and disconnect").performClick()
+		compose.onNodeWithText("Couldn’t start secure local cleanup. Free storage and try again.").assertIsDisplayed()
+		compose.onNodeWithText("Erase Clara from this phone?").assertIsDisplayed()
+
+		compose.runOnIdle { accepted = true }
+		compose.onNodeWithText("Erase and disconnect").performClick()
+		compose.onNodeWithText("Erase Clara from this phone?").assertDoesNotExist()
+		compose.runOnIdle { assertEquals(2, attempts) }
 	}
 
 	@Test
