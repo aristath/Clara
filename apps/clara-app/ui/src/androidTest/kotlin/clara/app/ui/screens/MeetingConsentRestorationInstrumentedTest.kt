@@ -41,4 +41,35 @@ class MeetingConsentRestorationInstrumentedTest {
 
 		onAllNodesWithTag("meeting-consent-title").assertCountEquals(0)
 	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun consentNeverOpensChangesOrClosesPastRejectedSecureWrites() = runComposeUiTest {
+		val source = FakePrimarySource(sensitiveDraftSaveSuccess = false)
+		val repository = ClaraRepository(source)
+		setContent { ClaraTheme { ChatSurface(repository, FakeChatController()) } }
+
+		onNodeWithContentDescription("Attach files").performClick()
+		onNodeWithText("Record meeting").performClick()
+		onAllNodesWithTag("meeting-consent-title").assertCountEquals(0)
+		onNodeWithText("Couldn’t open the meeting recording request", substring = true).assertExists()
+		onNodeWithText("Close").performClick()
+
+		runOnIdle { source.sensitiveDraftSaveSuccess = true }
+		onNodeWithContentDescription("Attach files").performClick()
+		onNodeWithText("Record meeting").performClick()
+		val original = repository.loadSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY)
+		runOnIdle { source.sensitiveDraftSaveSuccess = false }
+		onNodeWithTag("meeting-consent-title").performTextReplacement("Must not appear")
+		onNodeWithText("Couldn’t save the meeting title", substring = true).assertExists()
+		runOnIdle { assertEquals(original, repository.loadSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY)) }
+		onNodeWithText("Close").performClick()
+		onNodeWithTag("meeting-consent-title").assertTextContains(original.orEmpty())
+
+		onNodeWithText("Cancel").performClick()
+		onNodeWithText("Couldn’t dismiss the meeting recording request", substring = true).assertExists()
+		onNodeWithText("Close").performClick()
+		onNodeWithTag("meeting-consent-title").assertExists()
+		runOnIdle { assertEquals(original, repository.loadSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY)) }
+	}
 }

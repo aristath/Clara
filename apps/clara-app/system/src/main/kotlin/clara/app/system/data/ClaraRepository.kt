@@ -60,7 +60,7 @@ class ClaraRepository(
 	fun saveSensitiveDraft(
 		key: String,
 		value: String?,
-	) = source.saveSensitiveDraft(key, value)
+	): Result<Unit> = runCatching { source.saveSensitiveDraft(key, value) }
 
 	fun failedChanges(): List<FailedChange> = source.failedChanges()
 

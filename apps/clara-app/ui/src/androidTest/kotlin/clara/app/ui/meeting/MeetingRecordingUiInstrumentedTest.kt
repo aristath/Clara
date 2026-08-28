@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
@@ -95,7 +97,7 @@ class MeetingRecordingUiInstrumentedTest {
 					onFinish = {},
 					onRetry = {},
 					onRename = { _, _ -> },
-					onTitleDraftChanged = { _, title -> draftedTitle = title },
+					onTitleDraftChanged = { _, title -> draftedTitle = title; true },
 					onAdd = { item, title -> added = item; addedTitle = title },
 					onDiscard = {},
 					addEnabled = true,
@@ -113,6 +115,35 @@ class MeetingRecordingUiInstrumentedTest {
 			assertSame(recording, added)
 			assertEquals("Decisions", addedTitle)
 		}
+		file.delete()
+	}
+
+	@Test
+	fun reviewTitleDoesNotAdvanceWhenItsDurableDraftIsRejected() {
+		val file = File.createTempFile("meeting-ui-rejected", ".m4a").apply { writeBytes(ByteArray(64)) }
+		val recording = MeetingRecording("rejected", file, "Durable title", "Durable title.m4a", "audio/mp4", 1, 5_000, file.length())
+		var attempts = 0
+		compose.setContent {
+			ClaraTheme {
+				MeetingRecordingComposerStrip(
+					state = MeetingRecordingState.Ready(recording),
+					player = FakePlayer(),
+					onPause = {},
+					onResume = {},
+					onFinish = {},
+					onRetry = {},
+					onRename = { _, _ -> },
+					onTitleDraftChanged = { _, _ -> attempts += 1; false },
+					onAdd = { _, _ -> },
+					onDiscard = {},
+					addEnabled = true,
+				)
+			}
+		}
+
+		compose.onNodeWithContentDescription("Meeting title").performTextReplacement("Rejected title")
+		compose.runOnIdle { assertTrue(attempts > 0) }
+		compose.onNodeWithContentDescription("Meeting title").assertTextEquals("Durable title")
 		file.delete()
 	}
 

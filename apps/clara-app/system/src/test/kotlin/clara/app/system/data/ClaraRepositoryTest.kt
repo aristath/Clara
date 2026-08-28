@@ -69,9 +69,13 @@ class ClaraRepositoryTest {
 			assertEquals("unfinished", repository.loadDraft("file:notes/today.md"))
 			repository.saveDraft("file:notes/today.md", null)
 			assertEquals(null, repository.loadDraft("file:notes/today.md"))
-			repository.saveSensitiveDraft("settings:runtime", "private-key")
+			assertTrue(repository.saveSensitiveDraft("settings:runtime", "private-key").isSuccess)
 			assertEquals("private-key", repository.loadSensitiveDraft("settings:runtime"))
-			repository.saveSensitiveDraft("settings:runtime", null)
+			source.sensitiveDraftFailure = IllegalStateException("secure storage full")
+			assertTrue(repository.saveSensitiveDraft("settings:runtime", "lost-key").isFailure)
+			assertEquals("private-key", repository.loadSensitiveDraft("settings:runtime"))
+			source.sensitiveDraftFailure = null
+			assertTrue(repository.saveSensitiveDraft("settings:runtime", null).isSuccess)
 			assertEquals(null, repository.loadSensitiveDraft("settings:runtime"))
 			assertEquals(listOf("todo.create"), repository.failedChanges().map { it.operation })
 			assertTrue(repository.retryFailedChange("failed-key-1234").isSuccess)
@@ -215,6 +219,7 @@ class ClaraRepositoryTest {
 		var rpcResponder: ((String, JsonObject) -> JsonElement)? = null
 		val drafts = mutableMapOf<String, String>()
 		val sensitiveDrafts = mutableMapOf<String, String>()
+		var sensitiveDraftFailure: Throwable? = null
 		val failures = mutableListOf(FailedChange("failed-key-1234", "todo.create", 1, "title_required"))
 
 		override fun rows(entity: String): List<JsonObject> = data[entity].orEmpty()
@@ -228,6 +233,7 @@ class ClaraRepositoryTest {
 		override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts[key]
 
 		override fun saveSensitiveDraft(key: String, value: String?) {
+			sensitiveDraftFailure?.let { throw it }
 			if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value
 		}
 

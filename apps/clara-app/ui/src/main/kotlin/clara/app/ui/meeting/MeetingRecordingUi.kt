@@ -90,7 +90,7 @@ internal fun MeetingRecordingComposerStrip(
 	onRetry: () -> Unit,
 	onRename: (MeetingRecording, String) -> Unit,
 	titleDraft: String? = null,
-	onTitleDraftChanged: (MeetingRecording, String) -> Unit = { _, _ -> },
+	onTitleDraftChanged: (MeetingRecording, String) -> Boolean = { _, _ -> true },
 	onAdd: (MeetingRecording, String) -> Unit,
 	onDiscard: () -> Unit,
 	addEnabled: Boolean,
@@ -204,7 +204,7 @@ private fun MeetingReadyStrip(
 	player: VoiceNotePlayer,
 	onRename: (MeetingRecording, String) -> Unit,
 	titleDraft: String?,
-	onTitleDraftChanged: (MeetingRecording, String) -> Unit,
+	onTitleDraftChanged: (MeetingRecording, String) -> Boolean,
 	onAdd: (MeetingRecording, String) -> Unit,
 	onDiscard: () -> Unit,
 	addEnabled: Boolean,
@@ -229,8 +229,7 @@ private fun MeetingReadyStrip(
 					value = title,
 					onValueChange = { next ->
 						if (next.length <= 120) {
-							onTitleDraftChanged(recording, next)
-							title = next
+							if (onTitleDraftChanged(recording, next)) title = next
 						}
 					},
 					singleLine = true,
