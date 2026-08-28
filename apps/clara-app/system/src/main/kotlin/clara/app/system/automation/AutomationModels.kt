@@ -93,6 +93,13 @@ data class AutomationAction(
 	}
 }
 
+data class AutomationLocalGrant(
+	val id: String,
+	val ruleRevision: Long,
+	val ruleDigest: String,
+	val issuedAt: Long,
+)
+
 private fun JsonElement.camelized(): JsonElement =
 	when (this) {
 		is JsonArray -> JsonArray(map(JsonElement::camelized))
@@ -123,6 +130,7 @@ data class AutomationRule(
 	val revision: Long,
 	val archivedAt: Long?,
 	val lastFiredAt: Long?,
+	val localExecution: AutomationLocalGrant?,
 ) {
 	val archived: Boolean get() = archivedAt != null
 }
@@ -165,6 +173,11 @@ fun parseAutomationRule(row: JsonObject): AutomationRule? =
 	runCatching {
 		val triggerValue = row.objectValue("trigger")
 		val actionValue = row.objectValue("action")
+		val localExecution = row.optionalObject("local_execution")?.toAutomationLocalGrant()
+		val revision = row.long("revision", 1, Long.MAX_VALUE)
+		require(localExecution == null || localExecution.ruleRevision == revision) {
+			"local_execution does not match the rule revision"
+		}
 		AutomationRule(
 			id = row.uuid("id"),
 			name = row.requiredString("name", 160),
@@ -178,9 +191,10 @@ fun parseAutomationRule(row: JsonObject): AutomationRule? =
 			createdBy = row.requiredString("created_by", 200),
 			createdAt = row.long("created_at", 0, Long.MAX_VALUE),
 			updatedAt = row.long("updated_at", 0, Long.MAX_VALUE),
-			revision = row.long("revision", 1, Long.MAX_VALUE),
+			revision = revision,
 			archivedAt = row.optionalLong("archived_at", 0, Long.MAX_VALUE),
 			lastFiredAt = row.optionalLong("last_fired_at", 0, Long.MAX_VALUE),
+			localExecution = localExecution,
 		)
 	}.getOrNull()
 
@@ -217,6 +231,15 @@ private fun JsonObject.triggerKind(): AutomationTriggerKind =
 
 private fun JsonObject.actionKind(): AutomationActionKind =
 	enum("kind", AutomationActionKind.entries, AutomationActionKind::wireValue)
+
+private fun JsonObject.toAutomationLocalGrant(): AutomationLocalGrant =
+	AutomationLocalGrant(
+		id = uuid("grant_id"),
+		ruleRevision = long("rule_revision", 1, Long.MAX_VALUE),
+		ruleDigest = requiredString("rule_digest", 64).lowercase().takeIf(RULE_DIGEST::matches)
+			?: error("rule_digest is invalid"),
+		issuedAt = long("issued_at", 0, Long.MAX_VALUE),
+	)
 
 private fun JsonObject.objectValue(key: String): JsonObject = this[key] as? JsonObject ?: error("$key is invalid")
 
@@ -290,4 +313,5 @@ private fun <T> JsonObject.enum(
 }
 
 private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+private val RULE_DIGEST = Regex("^[0-9a-f]{64}$")
 private val SNAKE_SEGMENT = Regex("_([a-z])")

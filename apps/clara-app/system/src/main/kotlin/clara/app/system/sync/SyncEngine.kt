@@ -1,5 +1,9 @@
 package clara.app.system.sync
 
+import clara.app.system.automation.AutomationLocalPendingChange
+import clara.app.system.automation.AutomationRepository
+import clara.app.system.automation.parseAutomationRules
+import clara.app.system.automation.planAutomationLocalOwnership
 import clara.app.system.pipe.PipeConnector
 import clara.pipe.core.sync.SyncSink
 import clara.pipe.core.sync.SyncState
@@ -20,6 +24,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import java.util.UUID
 
 /**
@@ -110,6 +115,63 @@ class SyncEngine(
 		db.flushAutomationEventBatches()
 		drainOutbox(c)
 		pullMirror(c)
+		if (reconcileAutomationLocalOwnership()) {
+			drainOutbox(c)
+			pullMirror(c)
+		}
+	}
+
+	/**
+	 * Reconcile only after a verified mirror pull. The second drain/pull makes a
+	 * successful claim visible as a mirrored grant in the same live cycle.
+	 */
+	private fun reconcileAutomationLocalOwnership(): Boolean {
+		val rules =
+			parseAutomationRules(
+				db.rows(AutomationRepository.RULES_ENTITY).values.mapNotNull { raw ->
+					runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+				},
+			)
+		val ownershipOps = setOf(AutomationRepository.OP_LOCAL_CLAIM, AutomationRepository.OP_LOCAL_RELEASE)
+		val pending =
+			db.outboxForOperations(ownershipOps).mapNotNull { item ->
+				runCatching {
+					AutomationLocalPendingChange(item.idemKey, item.op, item.payloadObject())
+				}.getOrNull()
+			}
+		val plan = planAutomationLocalOwnership(rules, pending)
+		var changed = false
+		for (idemKey in plan.discardIdemKeys) {
+			changed = db.discardAutomationLocalOwnershipOutbox(idemKey) || changed
+		}
+		for (release in plan.releases) {
+			val payload =
+				buildJsonObject {
+					put("id", release.ruleId)
+					put("grant_id", release.grantId)
+				}
+			changed =
+				db.enqueueOutbox(
+					AutomationRepository.OP_LOCAL_RELEASE,
+					payload,
+					"automation-local-release-${UUID.randomUUID()}",
+				) || changed
+		}
+		for (rule in plan.claims) {
+			val payload =
+				buildJsonObject {
+					put("id", rule.id)
+					put("expected_revision", rule.revision)
+				}
+			changed =
+				db.enqueueOutbox(
+					AutomationRepository.OP_LOCAL_CLAIM,
+					payload,
+					"automation-local-claim-${UUID.randomUUID()}",
+				) || changed
+		}
+		if (changed) onOutboxChanged()
+		return changed
 	}
 
 	private suspend fun pullMirror(c: PipeConnector) {
