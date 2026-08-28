@@ -1,9 +1,11 @@
 import Database from "better-sqlite3"
 import type { Database as DatabaseType } from "better-sqlite3"
+import { randomUUID } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import rrule from "rrule"
 import type { Options, RRule as RRuleType, Weekday } from "rrule"
+import { enqueueAutomationEvent, ensureAutomationEventOutbox } from "../automations/event-outbox"
 import { CLARA_DIR } from "../core/paths"
 
 const { RRule, RRuleSet } = rrule
@@ -58,7 +60,7 @@ export interface EventItem {
 	recurrence: RecurrenceRule | null
 }
 
-interface EventItemInput {
+export interface EventItemInput {
 	title: string
 	description?: string
 	allDay?: boolean
@@ -66,6 +68,14 @@ interface EventItemInput {
 	at: JsonObject
 	duration?: string | null
 	recurrence?: JsonObject | null
+}
+
+/** Trusted source information supplied by Core adapters rather than event
+ * metadata, which remains user-editable calendar content. */
+export interface EventMutationContext {
+	calendarId?: string
+	devicePubkey?: string
+	automationLineage?: string[]
 }
 
 export interface EventItemPatch {
@@ -110,9 +120,9 @@ interface EventItemRow {
 
 export interface EventHandle {
 	db: DatabaseType
-	createItem(input: EventItemInput): EventItem
-	updateItem(id: number, patch: EventItemPatch): EventItem | null
-	deleteItem(id: number): boolean
+	createItem(input: EventItemInput, context?: EventMutationContext): EventItem
+	updateItem(id: number, patch: EventItemPatch, context?: EventMutationContext): EventItem | null
+	deleteItem(id: number, context?: EventMutationContext): boolean
 	getItem(id: number): EventItem | null
 	queryItems(input: { query?: string }): EventItem[]
 	queryOccurrences(input: {
@@ -182,6 +192,7 @@ function initializeEventSchema(db: DatabaseType): void {
 			migrationNow,
 		)
 	}
+	ensureAutomationEventOutbox(db)
 }
 
 function buildEventHandle(db: DatabaseType): EventHandle {
@@ -210,6 +221,42 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 	  FROM event_items
 	  ORDER BY id ASC
 	`)
+	const createItemWithEvent = db.transaction((input: EventItemInput, context?: EventMutationContext) => {
+		const stored = storedItem(input)
+		const now = Date.now()
+		const row = insertItem.get({ ...stored, now }) as EventItemRow
+		const item = mapEventItem(row)
+		enqueueCalendarMutation(item, "created", now, context)
+		return item
+	})
+	const updateItemWithEvent = db.transaction((id: number, patch: EventItemPatch, context?: EventMutationContext) => {
+		const currentRow = getItem.get(requiredId(id)) as EventItemRow | undefined
+		if (!currentRow) return null
+		const current = mapEventItem(currentRow)
+		const stored = storedItem({
+			title: Object.hasOwn(patch, "title") ? (patch.title ?? "") : current.title,
+			description: Object.hasOwn(patch, "description") ? (patch.description ?? "") : current.description,
+			allDay: Object.hasOwn(patch, "allDay") ? patch.allDay : current.allDay,
+			metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
+			at: Object.hasOwn(patch, "at") ? patch.at! : current.at,
+			duration: Object.hasOwn(patch, "duration") ? patch.duration : current.duration,
+			recurrence: Object.hasOwn(patch, "recurrence") ? patch.recurrence : current.recurrence,
+		})
+		const now = Date.now()
+		const row = updateItem.get({ id, ...stored, now }) as EventItemRow
+		const item = mapEventItem(row)
+		enqueueCalendarMutation(item, "updated", now, context)
+		return item
+	})
+	const deleteItemWithEvent = db.transaction((id: number, context?: EventMutationContext) => {
+		const currentRow = getItem.get(requiredId(id)) as EventItemRow | undefined
+		if (!currentRow) return false
+		const current = mapEventItem(currentRow)
+		if (deleteItem.run(id).changes !== 1) return false
+		const now = Date.now()
+		enqueueCalendarMutation(current, "deleted", now, context)
+		return true
+	})
 
 	const queryOccurrences = (input: {
 		query?: string
@@ -237,29 +284,14 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 
 	return {
 		db,
-		createItem(input) {
-			const stored = storedItem(input)
-			const row = insertItem.get({ ...stored, now: Date.now() }) as EventItemRow
-			return mapEventItem(row)
+		createItem(input, context) {
+			return createItemWithEvent(input, context)
 		},
-		updateItem(id, patch) {
-			const currentRow = getItem.get(requiredId(id)) as EventItemRow | undefined
-			if (!currentRow) return null
-			const current = mapEventItem(currentRow)
-			const stored = storedItem({
-				title: Object.hasOwn(patch, "title") ? (patch.title ?? "") : current.title,
-				description: Object.hasOwn(patch, "description") ? (patch.description ?? "") : current.description,
-				allDay: Object.hasOwn(patch, "allDay") ? patch.allDay : current.allDay,
-				metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
-				at: Object.hasOwn(patch, "at") ? patch.at! : current.at,
-				duration: Object.hasOwn(patch, "duration") ? patch.duration : current.duration,
-				recurrence: Object.hasOwn(patch, "recurrence") ? patch.recurrence : current.recurrence,
-			})
-			const row = updateItem.get({ id, ...stored, now: Date.now() }) as EventItemRow
-			return mapEventItem(row)
+		updateItem(id, patch, context) {
+			return updateItemWithEvent(id, patch, context)
 		},
-		deleteItem(id) {
-			return deleteItem.run(requiredId(id)).changes > 0
+		deleteItem(id, context) {
+			return deleteItemWithEvent(id, context)
 		},
 		getItem(id) {
 			const row = getItem.get(requiredId(id)) as EventItemRow | undefined
@@ -276,6 +308,48 @@ function buildEventHandle(db: DatabaseType): EventHandle {
 			return queryOccurrences(input).occurrences
 		},
 	}
+
+	function enqueueCalendarMutation(
+		item: EventItem,
+		event: "created" | "updated" | "deleted",
+		now: number,
+		context?: EventMutationContext,
+	): void {
+		const calendarId = context?.calendarId ?? calendarIdFromMetadata(item.metadata) ?? "clara"
+		enqueueAutomationEvent(
+			db,
+			{
+				id: `calendar:${randomUUID()}`,
+				kind: "calendar",
+				occurredAt: now,
+				payload: {
+					event,
+					eventId: item.id,
+					calendarId,
+					title: item.title,
+					description: item.description,
+					allDay: item.allDay,
+					at: item.at,
+					duration: item.duration,
+					location: typeof item.metadata.location === "string" ? item.metadata.location : null,
+					source: context?.devicePubkey ? "android" : "core",
+				},
+				...(context?.devicePubkey ? { devicePubkey: context.devicePubkey } : {}),
+				...(context?.automationLineage?.length ? { lineageRuleIds: context.automationLineage } : {}),
+			},
+			now,
+		)
+	}
+}
+
+function calendarIdFromMetadata(metadata: JsonObject): string | null {
+	if (typeof metadata.calendarId === "string" && metadata.calendarId.trim()) return metadata.calendarId.trim()
+	const android = metadata.androidCalendar
+	if (android && typeof android === "object" && !Array.isArray(android)) {
+		const providerCalendarId = (android as JsonObject).provider_calendar_id
+		if (typeof providerCalendarId === "string" && providerCalendarId.trim()) return providerCalendarId.trim()
+	}
+	return null
 }
 
 function storedItem(input: EventItemInput) {

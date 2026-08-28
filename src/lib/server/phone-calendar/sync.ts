@@ -39,7 +39,10 @@ export function upsertPhoneCalendarEvent(
 	let calendarMoveConflict = false
 
 	if (!existing) {
-		const created = events.createItem(phoneCalendarEventToClaraInput(incoming, undefined, `android:${device}`))
+		const created = events.createItem(phoneCalendarEventToClaraInput(incoming, undefined, `android:${device}`), {
+			calendarId,
+			devicePubkey: device,
+		})
 		try {
 			const link = linkPhoneCalendarEntity(
 				{
@@ -66,7 +69,7 @@ export function upsertPhoneCalendarEvent(
 				userDb,
 			)
 		} catch (error) {
-			events.deleteItem(created.id)
+			events.deleteItem(created.id, { calendarId, devicePubkey: device })
 			throw error
 		}
 	}
@@ -109,6 +112,7 @@ export function upsertPhoneCalendarEvent(
 			const updated = events.updateItem(
 				current.id,
 				phoneCalendarEventToClaraInput(incoming, current, `android:${device}`),
+				{ calendarId, devicePubkey: device },
 			)!
 			return synchronized(existing, incoming, incomingEtag, updated, now, userDb)
 		}
@@ -120,6 +124,7 @@ export function upsertPhoneCalendarEvent(
 		const updated = events.updateItem(
 			current.id,
 			phoneCalendarEventToClaraInput(incoming, current, `android:${device}`),
+			{ calendarId, devicePubkey: device },
 		)!
 		return synchronized(existing, incoming, incomingEtag, updated, now, userDb)
 	}
@@ -144,6 +149,7 @@ export function upsertPhoneCalendarEvent(
 	const mergedItem = events.updateItem(
 		current.id,
 		phoneCalendarEventToClaraInput(merge.merged, current, `android:${device}`),
+		{ calendarId, devicePubkey: device },
 	)!
 	if (phoneCalendarEventEtag(merge.merged) === incomingEtag) {
 		return synchronized(existing, incoming, incomingEtag, mergedItem, now, userDb)
@@ -190,7 +196,7 @@ export function removePhoneCalendarEvent(
 		}
 	}
 	userDb.prepare(`DELETE FROM phone_calendar_links WHERE id = ? AND device_pubkey = ?`).run(link.id, device)
-	if (current) events.deleteItem(current.id)
+	if (current) events.deleteItem(current.id, { calendarId, devicePubkey: device })
 	return { removed: true, conflict: false }
 }
 
@@ -363,12 +369,17 @@ export function resolvePhoneCalendarConflict(
 		return { link: updateLink(link.id, { state: "pending_update", conflictJson: null }, now, userDb) }
 	}
 	let duplicateEventId: number | undefined
-	if (args.resolution === "duplicate") duplicateEventId = events.createItem(current).id
+	if (args.resolution === "duplicate") {
+		duplicateEventId = events.createItem(current, { calendarId: "clara", devicePubkey: link.device_pubkey }).id
+	}
 	if (!android) {
 		userDb
 			.prepare(`DELETE FROM phone_calendar_links WHERE id = ? AND device_pubkey = ?`)
 			.run(link.id, link.device_pubkey)
-		events.deleteItem(current.id)
+		events.deleteItem(current.id, {
+			calendarId: link.provider_calendar_id,
+			devicePubkey: link.device_pubkey,
+		})
 		return {
 			link: { ...link, state: "active", conflict_json: null },
 			...(duplicateEventId === undefined ? {} : { duplicateEventId }),
@@ -381,6 +392,7 @@ export function resolvePhoneCalendarConflict(
 	const updated = events.updateItem(
 		current.id,
 		phoneCalendarEventToClaraInput(android, current, `android:${link.device_pubkey}`),
+		{ calendarId: target.provider_calendar_id, devicePubkey: link.device_pubkey },
 	)!
 	return {
 		link: synchronized(target, android, phoneCalendarEventEtag(android), updated, now, userDb),
@@ -461,7 +473,14 @@ export function purgePhoneCalendarData(
 	for (const link of links) {
 		if (link.entity_type !== "event") continue
 		if (link.ownership === "device_only") {
-			if (events.deleteItem(link.entity_id)) importedEvents += 1
+			if (
+				events.deleteItem(link.entity_id, {
+					calendarId: link.provider_calendar_id,
+					devicePubkey: device,
+				})
+			) {
+				importedEvents += 1
+			}
 		} else if (events.getItem(link.entity_id)) {
 			preservedEvents += 1
 		}

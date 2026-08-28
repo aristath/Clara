@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createSessionsDb } from "$lib/server/core/user-db"
+import { pendingAutomationEvents } from "$lib/server/automations/event-outbox"
 import { createEventDb, type EventHandle } from "$lib/server/events/store"
 import { configurePhoneCalendars } from "./store"
 import {
@@ -106,6 +107,13 @@ describe("bidirectional phone calendar links", () => {
 		expect(second).toMatchObject({ ownership: "device_only", state: "active", provider_event_id: "42" })
 		expect(events.queryItems({})).toHaveLength(1)
 		expect(events.getItem(first.entity_id)).toMatchObject({ title: "Planning", duration: "PT1H" })
+		expect(pendingAutomationEvents(events.db, Date.now()).map((entry) => entry.event)).toMatchObject([
+			{
+				kind: "calendar",
+				devicePubkey: PHONE,
+				payload: { event: "created", eventId: first.entity_id, calendarId: "10", source: "android" },
+			},
+		])
 	})
 
 	it("deletes Android-only imports and linkage metadata without deleting linked Clara events", () => {
