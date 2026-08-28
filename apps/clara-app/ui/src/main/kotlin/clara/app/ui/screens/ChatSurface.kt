@@ -893,6 +893,13 @@ fun ChatSurface(
 		editText = repository.loadDraft(chatEditDraftKey(sessionId, messageId)) ?: restored.content
 		editActionError = null
 	}
+	LaunchedEffect(active) {
+		val sessionId = active ?: return@LaunchedEffect
+		val restoredRename = repository.loadDraft(chatRenameDraftKey(sessionId)) ?: return@LaunchedEffect
+		renameValue = restoredRename
+		chatActionError = null
+		rename = true
+	}
 	val activeSession = sessions.firstOrNull { it.id == active }
 	val selectedSkill = skills.firstOrNull { it.id == selectedSkillId }
 	val lastUserMessageId = messages.lastOrNull { it.role == "user" }?.id
@@ -1459,7 +1466,6 @@ fun ChatSurface(
 	if (rename) {
 		AlertDialog(
 			onDismissRequest = {
-				active?.let { repository.saveDraft(chatRenameDraftKey(it), null) }
 				chatActionError = null
 				rename = false
 			},
