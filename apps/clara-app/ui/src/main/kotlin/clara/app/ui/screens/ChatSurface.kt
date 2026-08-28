@@ -328,7 +328,9 @@ fun ChatSurface(
 				}
 				activeUpload = null
 				uploadJob = null
-				if (completed && connection.connected) pendingUploads.firstOrNull()?.let(::startUpload)
+				if (completed) {
+					pendingUploads.firstOrNull { it.completedResult != null || connection.connected }?.let(::startUpload)
+				}
 			}
 	}
 
@@ -346,7 +348,7 @@ fun ChatSurface(
 		val staged = mutableListOf<PendingUpload>()
 		var failures = 0
 		candidates.forEach { candidate ->
-			runCatching { attachmentActions.stageAttachment(candidate.uri, candidate.mimeType) }
+			runCatching { attachmentActions.stageAttachment(candidate.uri, candidate.mimeType, controller.activeSessionId) }
 				.onSuccess(staged::add)
 				.onFailure { failures += 1 }
 		}
@@ -374,7 +376,7 @@ fun ChatSurface(
 			val staged =
 				runCatching {
 					withContext(Dispatchers.IO) {
-						attachmentActions.stageVoiceNote(voiceNoteRecorder.contentUri(note))
+						attachmentActions.stageVoiceNote(voiceNoteRecorder.contentUri(note), controller.activeSessionId)
 					}
 				}.getOrElse { error ->
 					uploadError = "Couldn’t prepare the voice note: ${error.message ?: "storage unavailable"}"
@@ -394,6 +396,7 @@ fun ChatSurface(
 						attachmentActions.stageMeetingRecording(
 							meetingRecorder.contentUri(reviewed),
 							reviewed.filename,
+							controller.activeSessionId,
 						)
 					}
 				}.getOrElse { error ->
@@ -410,7 +413,7 @@ fun ChatSurface(
 			val staged =
 				runCatching {
 					withContext(Dispatchers.IO) {
-						attachmentActions.stageScreenRecording(screenRecorder.contentUri(recording))
+						attachmentActions.stageScreenRecording(screenRecorder.contentUri(recording), controller.activeSessionId)
 					}
 				}.getOrElse { error ->
 					uploadError = "Couldn’t prepare the screen recording: ${error.message ?: "storage unavailable"}"
@@ -826,10 +829,12 @@ fun ChatSurface(
 		val health = repository.read("health.get").getOrNull() as? JsonObject
 		chatSettings = parseChatSettings(settings, health)
 	}
-	LaunchedEffect(attachmentActions, pendingUploadRevision, connection.connected) {
-		val restored = runCatching { attachmentActions.pendingUploads() }.getOrDefault(emptyList())
+	LaunchedEffect(attachmentActions, pendingUploadRevision, connection.connected, controller.activeSessionId) {
+		val restored = runCatching { attachmentActions.pendingUploads(controller.activeSessionId) }.getOrDefault(emptyList())
 		pendingUploads = restored
-		if (connection.connected && activeUpload == null) restored.firstOrNull()?.let(::startUpload)
+		if (activeUpload == null) {
+			restored.firstOrNull { it.completedResult != null || connection.connected }?.let(::startUpload)
+		}
 	}
 	LaunchedEffect(draftRefreshRequest) {
 		if (draftRefreshRequest != null) {

@@ -14,15 +14,19 @@ interface ChatAttachmentUiActions {
 	suspend fun stageAttachment(
 		uri: Uri,
 		declaredMimeType: String? = null,
+		chatSessionId: String? = null,
 	): PendingUpload
 
-	suspend fun stageVoiceNote(uri: Uri): PendingUpload = stageAttachment(uri, "audio/mp4")
+	suspend fun stageVoiceNote(uri: Uri, chatSessionId: String? = null): PendingUpload =
+		stageAttachment(uri, "audio/mp4", chatSessionId)
 
-	suspend fun stageMeetingRecording(uri: Uri, filename: String): PendingUpload = stageAttachment(uri, "audio/mp4")
+	suspend fun stageMeetingRecording(uri: Uri, filename: String, chatSessionId: String? = null): PendingUpload =
+		stageAttachment(uri, "audio/mp4", chatSessionId)
 
-	suspend fun stageScreenRecording(uri: Uri): PendingUpload = stageAttachment(uri, "video/mp4")
+	suspend fun stageScreenRecording(uri: Uri, chatSessionId: String? = null): PendingUpload =
+		stageAttachment(uri, "video/mp4", chatSessionId)
 
-	suspend fun pendingUploads(): List<PendingUpload>
+	suspend fun pendingUploads(chatSessionId: String? = null): List<PendingUpload>
 
 	suspend fun discardUpload(uploadId: String)
 
@@ -39,25 +43,27 @@ class AndroidChatAttachmentUiActions(
 	override suspend fun stageAttachment(
 		uri: Uri,
 		declaredMimeType: String?,
+		chatSessionId: String?,
 	): PendingUpload {
 		val mimeType = context.contentResolver.getType(uri) ?: declaredMimeType
 		return if (mimeType?.startsWith("image/", ignoreCase = true) == true) {
-			uploads.stage(uri, RemoteFileSource.ASSET, purpose = UploadPurpose.CHAT)
+			uploads.stage(uri, RemoteFileSource.ASSET, purpose = UploadPurpose.CHAT, chatSessionId = chatSessionId)
 		} else {
-			uploads.stageIncomingWorkspace(uri)
+			uploads.stageIncomingWorkspace(uri, chatSessionId = chatSessionId)
 		}
 	}
 
-	override suspend fun stageVoiceNote(uri: Uri): PendingUpload =
+	override suspend fun stageVoiceNote(uri: Uri, chatSessionId: String?): PendingUpload =
 		uploads.stageIncomingWorkspace(
 			uri,
 			chatContextSource = "android_voice_note",
 			transcribeAudio = true,
 			declaredMimeType = "audio/mp4",
 			transcriptionProfile = AudioTranscriptionProfile.VOICE_NOTE,
+			chatSessionId = chatSessionId,
 		)
 
-	override suspend fun stageMeetingRecording(uri: Uri, filename: String): PendingUpload =
+	override suspend fun stageMeetingRecording(uri: Uri, filename: String, chatSessionId: String?): PendingUpload =
 		uploads.stageIncomingWorkspace(
 			uri,
 			chatContextSource = "android_meeting_recording",
@@ -65,17 +71,19 @@ class AndroidChatAttachmentUiActions(
 			declaredMimeType = "audio/mp4",
 			declaredFilename = filename,
 			transcriptionProfile = AudioTranscriptionProfile.MEETING,
+			chatSessionId = chatSessionId,
 		)
 
-	override suspend fun stageScreenRecording(uri: Uri): PendingUpload =
+	override suspend fun stageScreenRecording(uri: Uri, chatSessionId: String?): PendingUpload =
 		uploads.stageIncomingWorkspace(
 			uri,
 			chatContextSource = "android_screen_recording",
 			declaredMimeType = "video/mp4",
+			chatSessionId = chatSessionId,
 		)
 
-	override suspend fun pendingUploads(): List<PendingUpload> =
-		uploads.pending().filter { it.purpose == UploadPurpose.CHAT }
+	override suspend fun pendingUploads(chatSessionId: String?): List<PendingUpload> =
+		uploads.pending().filter { it.purpose == UploadPurpose.CHAT && it.chatSessionId == chatSessionId }
 
 	override suspend fun discardUpload(uploadId: String) = uploads.discard(uploadId)
 
