@@ -58,6 +58,37 @@ The following scope decisions are settled:
   accessible, responsive, and complete. Placeholder UI and half-functional
   workflows are not acceptable stopping points.
 
+### Offline-first application invariant
+
+- Every user-originated change that the Android app offers is committed to
+  durable local storage before the UI reports success. A temporarily
+  unreachable Clara box must not turn create, edit, reorder, complete,
+  archive, delete, react, configure, attach, or other supported actions into
+  data loss.
+- The local view applies queued changes immediately and remains authoritative
+  for presentation across navigation, configuration changes, process death,
+  device reboot, and application upgrade. This includes stable local identity
+  for newly created records so they can be edited again before their first
+  server acknowledgement.
+- Pending mutations retain their causal order and dependencies. Reconnection
+  replays them automatically through the authenticated Tor Pipe with stable
+  idempotency keys, without duplicate records or repeated side effects.
+- Server acknowledgements reconcile local identities and canonical Core state
+  without a visible rollback or disappearance. Concurrent Core and Android
+  edits are merged only where the operation has defined safe merge semantics;
+  otherwise the app preserves the local intent and presents an explicit,
+  recoverable conflict.
+- Terminal failures remain visible and recoverable. The user can inspect,
+  retry, amend, or deliberately discard the affected local change; the app
+  never silently drops it merely because Core rejected or could not yet apply
+  it.
+- Staged files and attachments are durable local work and join the same
+  automatic synchronization lifecycle. Cancellation and deletion are explicit
+  user actions, not side effects of losing connectivity or closing a screen.
+- Views that inherently require fresh Core computation may honestly report
+  that Clara is unavailable when no cached result exists. This exception never
+  applies to preserving or presenting the user's own pending changes.
+
 ## Core Android experience
 
 ### Pairing and identity
