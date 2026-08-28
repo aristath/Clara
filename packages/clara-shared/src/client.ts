@@ -1,5 +1,8 @@
 import type {
 	AgentConfig,
+	AutomationRule,
+	AutomationRuleInput,
+	AutomationRun,
 	Asset,
 	AuthStatus,
 	CalendarEntry,
@@ -178,6 +181,39 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			update: (id: number, patch: Partial<TodoItemInput>) =>
 				request<TodoItem>(`/api/todos/${id}`, jsonInit("PATCH", patch)),
 			remove: (id: number) => request<{ ok: true }>(`/api/todos/${id}`, { method: "DELETE" }),
+		},
+
+		automations: {
+			list: (opts?: { query?: string; archived?: "active" | "archived" | "all"; deviceId?: number }) => {
+				const search = new URLSearchParams()
+				if (opts?.query) search.set("q", opts.query)
+				if (opts?.archived) search.set("archived", opts.archived)
+				if (opts?.deviceId !== undefined) search.set("device_id", String(opts.deviceId))
+				const query = search.size > 0 ? `?${search.toString()}` : ""
+				return request<{ automations: AutomationRule[] }>(`/api/automations${query}`)
+			},
+			get: (id: string) => request<AutomationRule>(`/api/automations/${encodeURIComponent(id)}`),
+			create: (input: AutomationRuleInput) =>
+				request<AutomationRule>("/api/automations", jsonInit("POST", input)),
+			update: (id: string, expectedRevision: number, patch: Partial<AutomationRuleInput>) =>
+				request<AutomationRule>(
+					`/api/automations/${encodeURIComponent(id)}`,
+					jsonInit("PATCH", { ...patch, expected_revision: expectedRevision }),
+				),
+			archive: (id: string, expectedRevision: number) =>
+				request<AutomationRule>(
+					`/api/automations/${encodeURIComponent(id)}?expected_revision=${expectedRevision}`,
+					{ method: "DELETE" },
+				),
+			restore: (id: string, expectedRevision: number) =>
+				request<AutomationRule>(
+					`/api/automations/${encodeURIComponent(id)}/restore`,
+					jsonInit("POST", { expected_revision: expectedRevision }),
+				),
+			history: (id: string, limit = 50) =>
+				request<{ runs: AutomationRun[] }>(
+					`/api/automations/${encodeURIComponent(id)}/runs?limit=${encodeURIComponent(String(limit))}`,
+				),
 		},
 
 		pipe: {

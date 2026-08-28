@@ -54,6 +54,17 @@ interface AutomationHistoryArgs {
 	limit?: unknown
 }
 
+export function getAutomation(
+	id: unknown,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	store: AutomationStore = getAutomationStore(),
+) {
+	const rule = store.getRule(requiredStringArg(id, "id"))
+	if (!rule) throw new Error("automation_not_found")
+	return publicRule(rule, pairedDeviceId(rule.devicePubkey, userId, app))
+}
+
 export function addAutomation(
 	args: AutomationAddArgs,
 	userId = currentUserId(),
@@ -347,6 +358,8 @@ function publicRule(rule: AutomationRule, deviceId?: number) {
 		name: rule.name,
 		enabled: rule.enabled,
 		device_id: deviceId ?? null,
+		device_scoped: rule.devicePubkey !== null,
+		device_available: rule.devicePubkey === null || deviceId !== undefined,
 		trigger: rule.trigger,
 		action: rule.action,
 		authority: rule.authority,

@@ -37,3 +37,7 @@ export function getAppHandle(): AppHandle {
 	appHandle ??= createAppDb()
 	return appHandle
 }
+
+export function __setAppHandleForTests(handle: AppHandle | null): void {
+	appHandle = handle
+}
