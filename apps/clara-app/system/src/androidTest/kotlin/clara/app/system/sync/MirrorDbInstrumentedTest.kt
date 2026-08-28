@@ -850,6 +850,96 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun offlineCalendarLinkIdentityProjectsAcrossProcessDeathAndAcknowledgement() {
+		val prepared =
+			prepareOfflineMutation(
+				"phone.calendar.link",
+				buildJsonObject { put("provider_calendar_id", "work"); put("event_id", 7) },
+				emptyList(),
+				emptyList(),
+			) { "calendar-ref" }
+		val localId = prepared[LOCAL_RPC_ENTITY_ID]!!.jsonPrimitive.content
+		MirrorDb(context).use { db ->
+			assertTrue(db.enqueueOutbox("phone.calendar.link", prepared, "calendar-link-key"))
+			val projected = db.projectedRows("calendarLinks").single()
+			assertEquals(localId, projected["id"]!!.jsonPrimitive.content)
+			assertEquals("pending_create", projected["state"]!!.jsonPrimitive.content)
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertTrue(reopened.hasRpcLocalEntityReference("calendarLink", localId))
+			assertEquals(localId, reopened.projectedRows("calendarLinks").single()["id"]!!.jsonPrimitive.content)
+			assertTrue(
+				reopened.prepareOutboxAcknowledgement(
+					"phone.calendar.link",
+					"calendar-link-key",
+					buildJsonObject { put("linkId", "remote-link"); put("state", "pending_create") },
+					now = 100,
+				),
+			)
+			reopened.completeOutboxAcknowledgement("phone.calendar.link", "calendar-link-key")
+			assertEquals("remote-link", reopened.remoteRpcIdForLocal("calendarLink", localId))
+			assertEquals("remote-link", reopened.projectedRows("calendarLinks").single()["id"]!!.jsonPrimitive.content)
+
+			assertTrue(
+				reopened.enqueueOutbox(
+					"phone.calendar.move",
+					buildJsonObject { put("link_id", localId); put("provider_calendar_id", "personal") },
+					"calendar-move-key",
+				),
+			)
+			val moved = reopened.projectedRows("calendarLinks").single()
+			assertEquals("remote-link", moved["id"]!!.jsonPrimitive.content)
+			assertEquals("personal", moved["provider_calendar_id"]!!.jsonPrimitive.content)
+			val wire =
+				resolveOfflineWirePayload(
+					"phone.calendar.move",
+					reopened.outboxItem("calendar-move-key")!!.payloadObject(),
+					remoteRpcIdFor = reopened::remoteRpcIdForLocal,
+					remoteIdFor = { _, _ -> null },
+				)
+			assertEquals("remote-link", (wire as OfflineWirePayload.Ready).payload["link_id"]!!.jsonPrimitive.content)
+		}
+	}
+
+	@Test
+	fun upgradeToCalendarLinkReferencesPreservesExistingMemoryIdentity() {
+		MirrorDb(context).use { current ->
+			val prepared =
+				prepareOfflineMutation(
+					"memory.create",
+					buildJsonObject { put("content", "Remember this") },
+					emptyList(),
+					emptyList(),
+				) { "memory-ref" }
+			assertTrue(current.enqueueOutbox("memory.create", prepared, "memory-create-key"))
+			assertTrue(
+				current.prepareOutboxAcknowledgement(
+					"memory.create",
+					"memory-create-key",
+					buildJsonObject { put("id", "remote-memory") },
+					now = 100,
+				),
+			)
+			current.completeOutboxAcknowledgement("memory.create", "memory-create-key")
+			current.writableDatabase.version = 23
+		}
+
+		MirrorDb(context).use { upgraded ->
+			assertEquals("remote-memory", upgraded.remoteRpcIdForLocal("memory", "local-memory-memory-ref"))
+			val calendarLink =
+				prepareOfflineMutation(
+					"phone.calendar.link",
+					buildJsonObject { put("provider_calendar_id", "work"); put("event_id", 7) },
+					emptyList(),
+					emptyList(),
+				) { "calendar-ref" }
+			assertTrue(upgraded.enqueueOutbox("phone.calendar.link", calendarLink, "calendar-link-key"))
+			assertTrue(upgraded.hasRpcLocalEntityReference("calendarLink", "local-calendar-link-calendar-ref"))
+		}
+	}
+
+	@Test
 	fun outboxSeparatesTerminalFailuresFromRetryableBackoff() {
 		MirrorDb(context).use { db ->
 			val payload = buildJsonObject { put("title", "Call the bank") }
