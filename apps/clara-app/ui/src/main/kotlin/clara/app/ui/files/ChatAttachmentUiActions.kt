@@ -83,7 +83,9 @@ class AndroidChatAttachmentUiActions(
 		)
 
 	override suspend fun pendingUploads(chatSessionId: String?): List<PendingUpload> =
-		uploads.pending().filter { it.purpose == UploadPurpose.CHAT && it.chatSessionId == chatSessionId }
+		uploads.pending().filter {
+			it.purpose == UploadPurpose.CHAT && (!it.chatTargetAssigned || it.chatSessionId == chatSessionId)
+		}
 
 	override suspend fun discardUpload(uploadId: String) = uploads.discard(uploadId)
 
