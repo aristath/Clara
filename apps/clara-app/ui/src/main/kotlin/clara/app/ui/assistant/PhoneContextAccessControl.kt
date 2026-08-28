@@ -49,6 +49,7 @@ import clara.app.system.context.PhoneContextAccess
 import clara.app.system.context.PhoneContextAccessState
 import clara.app.system.context.PhoneContextChangeResult
 import clara.app.system.context.PhoneContextConfiguration
+import clara.app.system.context.PhoneContextDraftStore
 import clara.app.system.context.PhoneContextPermissions
 import clara.app.system.context.PhoneContextPreview
 import clara.app.system.context.PhoneLocationMode
@@ -113,13 +114,18 @@ internal fun PhoneContextAccessControl() {
 	val lifecycleOwner = LocalLifecycleOwner.current
 	val access = remember(context) { PhoneContextAccess(context) }
 	val preview = remember(context) { PhoneContextPreview(context) }
+	val draftStore = remember(context) { PhoneContextDraftStore(context) }
+	val restoredDraft = remember(draftStore) { draftStore.loadConfiguration() }
 	var state by remember(access) { mutableStateOf(access.state()) }
 	var showPrimer by remember { mutableStateOf(false) }
-	var showSettings by remember { mutableStateOf(false) }
+	var contextDraft by remember { mutableStateOf(restoredDraft.getOrNull()) }
+	var showSettings by rememberSaveable { mutableStateOf(contextDraft != null) }
 	var permissionStep by remember { mutableStateOf<PhoneContextPermissionStep?>(null) }
 	var pendingConfiguration by remember { mutableStateOf<PhoneContextConfiguration?>(null) }
 	var waitingForBackgroundSettings by remember { mutableStateOf(false) }
-	var feedback by remember { mutableStateOf<String?>(null) }
+	var feedback by remember {
+		mutableStateOf(restoredDraft.exceptionOrNull()?.let { "The unfinished phone-context settings could not be restored." })
+	}
 	var confirmDisable by remember { mutableStateOf(false) }
 	var settingsError by rememberSaveable { mutableStateOf<String?>(null) }
 	var disableError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -131,6 +137,37 @@ internal fun PhoneContextAccessControl() {
 	var placeError by rememberSaveable { mutableStateOf<String?>(null) }
 	var removingPlace by remember { mutableStateOf<PhonePlace?>(null) }
 	var removePlaceError by rememberSaveable { mutableStateOf<String?>(null) }
+
+	fun persistDraft(configuration: PhoneContextConfiguration): Boolean {
+		val saved = draftStore.saveConfiguration(configuration)
+		if (saved) {
+			contextDraft = configuration
+			settingsError = null
+		} else {
+			settingsError = "This phone-context change could not be saved locally. Free storage and try again."
+		}
+		return saved
+	}
+
+	fun openSettings() {
+		val configuration = contextDraft ?: state.desired
+		if (persistDraft(configuration)) {
+			showPrimer = false
+			showSettings = true
+		} else {
+			feedback = settingsError
+		}
+	}
+
+	fun discardDraft() {
+		if (draftStore.clearConfiguration()) {
+			contextDraft = null
+			settingsError = null
+			showSettings = false
+		} else {
+			settingsError = "The unfinished phone-context settings could not be discarded. Try again."
+		}
+	}
 
 	fun refresh() {
 		access.reconcile()
@@ -156,8 +193,14 @@ internal fun PhoneContextAccessControl() {
 		pendingConfiguration = null
 		state = access.state()
 		if (result.isAccepted()) {
-			settingsError = null
-			showSettings = false
+			if (draftStore.clearConfiguration()) {
+				contextDraft = null
+				settingsError = null
+				showSettings = false
+			} else {
+				settingsError = "Phone-context access was saved, but its local draft could not be cleared. Try closing again."
+				showSettings = true
+			}
 		} else {
 			settingsError = feedback
 			showSettings = true
@@ -232,7 +275,7 @@ internal fun PhoneContextAccessControl() {
 			title = "Location & device context",
 			status = phoneContextStatus(state),
 		) {
-			OutlinedButton(onClick = { if (state.consented) showSettings = true else showPrimer = true }) {
+			OutlinedButton(onClick = { if (state.consented) openSettings() else showPrimer = true }) {
 				Text(if (state.consented) "Manage" else "Set up")
 			}
 		}
@@ -243,13 +286,14 @@ internal fun PhoneContextAccessControl() {
 
 	if (showPrimer) {
 		PhoneContextPrimer(
-			onContinue = { showPrimer = false; showSettings = true },
+			onContinue = ::openSettings,
 			onDismiss = { showPrimer = false },
 		)
 	}
 	if (showSettings) {
 		PhoneContextDialog(
 			state = state,
+			initialDraft = contextDraft ?: state.desired,
 			actionError = settingsError,
 			availableBluetoothDevices = access.availableBluetoothDevices(),
 			previewCurrent = preview::currentLocation,
@@ -258,6 +302,7 @@ internal fun PhoneContextAccessControl() {
 				pendingConfiguration = configuration
 				advanceConfiguration(configuration)
 			},
+			onDraft = ::persistDraft,
 			onEditPlace = { place -> placeError = null; editingPlace = place; addingPlace = false; showSettings = false },
 			onAddPlace = { placeError = null; editingPlace = null; addingPlace = true; showSettings = false },
 			onRemovePlace = { removePlaceError = null; removingPlace = it; showSettings = false },
@@ -269,6 +314,7 @@ internal fun PhoneContextAccessControl() {
 				state = access.state()
 			},
 			onDismiss = { showSettings = false },
+			onCancel = ::discardDraft,
 		)
 	}
 	permissionStep?.let { step ->
@@ -313,8 +359,16 @@ internal fun PhoneContextAccessControl() {
 					feedback = result.phoneContextFeedback("Phone context turned off.")
 					refresh()
 					if (result.isAccepted()) {
-						disableError = null
-						confirmDisable = false
+						if (draftStore.clearConfiguration()) {
+							contextDraft = null
+							disableError = null
+							confirmDisable = false
+						} else {
+							disableError = "Phone context was turned off, but its local draft could not be cleared."
+							feedback = disableError
+							confirmDisable = false
+							showSettings = true
+						}
 					} else {
 						disableError = feedback
 					}
@@ -424,10 +478,12 @@ internal fun PhoneContextPrimer(
 @Composable
 internal fun PhoneContextDialog(
 	state: PhoneContextAccessState,
+	initialDraft: PhoneContextConfiguration = state.desired,
 	actionError: String? = null,
 	availableBluetoothDevices: List<ApprovedBluetoothDevice>,
 	previewCurrent: suspend (PhoneLocationPrecision) -> PhoneLocationPreview?,
 	onSave: (PhoneContextConfiguration) -> Unit,
+	onDraft: (PhoneContextConfiguration) -> Boolean = { true },
 	onEditPlace: (PhonePlace) -> Unit,
 	onAddPlace: () -> Unit,
 	onRemovePlace: (PhonePlace) -> Unit,
@@ -435,13 +491,17 @@ internal fun PhoneContextDialog(
 	onDelete: () -> Unit,
 	onRetry: () -> Unit,
 	onDismiss: () -> Unit,
+	onCancel: () -> Unit = onDismiss,
 ) {
-	var draft by remember(state.desired) { mutableStateOf(state.desired) }
+	var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
 	var retentionMenu by remember { mutableStateOf(false) }
 	var intervalMenu by remember { mutableStateOf(false) }
 	var preview by remember { mutableStateOf<PhoneLocationPreview?>(null) }
 	var previewing by remember { mutableStateOf(false) }
 	val scope = rememberCoroutineScope()
+	fun updateDraft(next: PhoneContextConfiguration) {
+		if (onDraft(next)) draft = next
+	}
 	val bluetoothDevices =
 		(availableBluetoothDevices + draft.approvedBluetoothDevices)
 			.distinctBy(ApprovedBluetoothDevice::id)
@@ -483,19 +543,23 @@ internal fun PhoneContextDialog(
 						detail = mode.locationModeDetail(),
 						selected = draft.locationMode == mode,
 						tag = "phone-context-mode-${mode.wireName}",
-					) { draft = draft.copy(locationMode = mode) }
+					) { updateDraft(draft.copy(locationMode = mode)) }
 				}
 				if (draft.locationMode != PhoneLocationMode.OFF) {
 					item {
 						Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
 							Text("Precision", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-							TextButton(onClick = {
-								draft = draft.copy(
-									precision =
-										if (draft.precision == PhoneLocationPrecision.APPROXIMATE) PhoneLocationPrecision.PRECISE
-										else PhoneLocationPrecision.APPROXIMATE,
-								)
-							}) { Text(if (draft.precision == PhoneLocationPrecision.PRECISE) "Precise" else "Approximate") }
+							TextButton(
+								onClick = {
+									updateDraft(
+										draft.copy(
+											precision =
+												if (draft.precision == PhoneLocationPrecision.APPROXIMATE) PhoneLocationPrecision.PRECISE
+												else PhoneLocationPrecision.APPROXIMATE,
+										),
+									)
+								},
+							) { Text(if (draft.precision == PhoneLocationPrecision.PRECISE) "Precise" else "Approximate") }
 						}
 					}
 					item {
@@ -528,7 +592,7 @@ internal fun PhoneContextDialog(
 						draft.activityEnabled,
 						"phone-context-activity",
 					) {
-						draft = draft.copy(activityEnabled = it)
+						updateDraft(draft.copy(activityEnabled = it))
 					}
 				}
 				item {
@@ -538,12 +602,13 @@ internal fun PhoneContextDialog(
 						draft.deviceStateEnabled,
 						"phone-context-device-state",
 					) {
-						draft =
+						updateDraft(
 							draft.copy(
 								deviceStateEnabled = it,
 								bluetoothEnabled = if (it) draft.bluetoothEnabled else false,
 								approvedBluetoothDevices = if (it) draft.approvedBluetoothDevices else emptyList(),
-							)
+							),
+						)
 					}
 				}
 				item {
@@ -553,12 +618,13 @@ internal fun PhoneContextDialog(
 						draft.bluetoothEnabled,
 						"phone-context-bluetooth",
 					) {
-						draft =
+						updateDraft(
 							draft.copy(
 								deviceStateEnabled = draft.deviceStateEnabled || it,
 								bluetoothEnabled = it,
 								approvedBluetoothDevices = if (it) draft.approvedBluetoothDevices else emptyList(),
-							)
+							),
+						)
 					}
 				}
 				if (draft.bluetoothEnabled) {
@@ -569,12 +635,13 @@ internal fun PhoneContextDialog(
 							val checked = draft.approvedBluetoothDevices.any { it.id == device.id }
 							Row(
 								Modifier.fillMaxWidth().toggleable(checked) {
-									draft =
+									updateDraft(
 										draft.copy(
 											approvedBluetoothDevices =
 												if (checked) draft.approvedBluetoothDevices.filterNot { it.id == device.id }
 												else draft.approvedBluetoothDevices + device,
-										)
+										),
+									)
 								}.padding(vertical = 2.dp),
 								verticalAlignment = Alignment.CenterVertically,
 							) {
@@ -590,7 +657,7 @@ internal fun PhoneContextDialog(
 						listOf(15, 30, 60, 180, 360).forEach { minutes ->
 							DropdownMenuItem(
 								text = { Text(minutes.phoneContextIntervalLabel(long = true)) },
-								onClick = { intervalMenu = false; draft = draft.copy(sampleIntervalMinutes = minutes) },
+								onClick = { intervalMenu = false; updateDraft(draft.copy(sampleIntervalMinutes = minutes)) },
 							)
 						}
 					}
@@ -600,7 +667,7 @@ internal fun PhoneContextDialog(
 						listOf(1, 7, 30, 90, 365).forEach { days ->
 							DropdownMenuItem(
 								text = { Text("$days days") },
-								onClick = { retentionMenu = false; draft = draft.copy(retentionDays = days) },
+								onClick = { retentionMenu = false; updateDraft(draft.copy(retentionDays = days)) },
 							)
 						}
 					}
@@ -645,7 +712,7 @@ internal fun PhoneContextDialog(
 			}
 		},
 		confirmButton = { TextButton(onClick = { onSave(draft) }) { Text("Save") } },
-		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+		dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
 	)
 }
 
