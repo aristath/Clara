@@ -15,6 +15,7 @@ internal fun operationsProjectingRpc(method: String): Set<String> =
 		"skills.list" -> setOf("skill.create", "skill.update", "skill.delete", "skill.reset")
 		"memory.list", "memory.get", "memory.stats" -> setOf("memory.create", "memory.update", "memory.delete", "memory.reinforce")
 		"files.list", "files.read" -> setOf("file.mkdir", "file.create", "file.write", "file.rename", "file.delete")
+		"connect.devices" -> setOf("device.revoke", "device.revokeAll")
 		else -> emptySet()
 	}
 
@@ -23,6 +24,7 @@ internal fun rpcRefreshAfterWrite(operation: String): String? =
 		"settings.update" -> "settings.get"
 		"profile.update" -> "profile.get"
 		"skill.create", "skill.update", "skill.delete", "skill.reset" -> "skills.list"
+		"device.revoke", "device.revokeAll" -> "connect.devices"
 		else -> null
 	}
 
@@ -48,6 +50,7 @@ internal fun offlineRpcSeed(
 			)
 		}
 		"files.read" -> JsonObject(emptyMap())
+		"connect.devices" -> JsonObject(mapOf("devices" to JsonArray(emptyList())))
 		else -> null
 	}
 
@@ -86,8 +89,29 @@ internal fun projectOfflineRpc(
 		"memory.stats" -> projectMemoryStats(canonical as? JsonObject ?: return canonical, queued)
 		"files.list" -> projectFilesList(canonical as? JsonObject ?: return canonical, params, queued)
 		"files.read" -> projectFileRead(canonical as? JsonObject ?: return canonical, params, queued)
+		"connect.devices" -> projectConnectedDevices(canonical as? JsonObject ?: return canonical, queued)
 		else -> canonical
 	}
+
+private fun projectConnectedDevices(
+	canonical: JsonObject,
+	queued: List<OfflineQueuedMutation>,
+): JsonObject {
+	val devices = (canonical["devices"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.toMutableList() ?: mutableListOf()
+	for (change in queued) {
+		when (change.operation) {
+			"device.revoke" -> {
+				val id = change.payload.integer("id") ?: continue
+				val index = devices.indexOfFirst { it.integer("id") == id }
+				if (index >= 0) devices[index] = JsonObject(devices[index] + ("revoked" to JsonPrimitive(true)))
+			}
+			"device.revokeAll" -> devices.indices.forEach { index ->
+				devices[index] = JsonObject(devices[index] + ("revoked" to JsonPrimitive(true)))
+			}
+		}
+	}
+	return JsonObject(canonical + ("devices" to JsonArray(devices)))
+}
 
 private fun projectFilesList(
 	canonical: JsonObject,
