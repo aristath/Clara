@@ -52,10 +52,10 @@ class MainActivitySecurityInstrumentedTest {
 					"android.permission.RECEIVE_SMS",
 					"android.permission.READ_CALL_LOG",
 					"android.permission.WRITE_CALL_LOG",
-					"android.permission.CALL_PHONE",
 				),
 			).isEmpty(),
 		)
+		assertTrue("Direct call placement uses only Android's narrow runtime call permission", "android.permission.CALL_PHONE" in requested)
 		assertTrue("Clock handoffs require Android's normal SET_ALARM permission", "com.android.alarm.permission.SET_ALARM" in requested)
 		assertTrue("Direct audio control requires Android's normal audio-settings permission", "android.permission.MODIFY_AUDIO_SETTINGS" in requested)
 		assertTrue("Do Not Disturb remains behind Android's special policy access", "android.permission.ACCESS_NOTIFICATION_POLICY" in requested)

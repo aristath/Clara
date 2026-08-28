@@ -343,6 +343,25 @@ the audit history but can never roll back the current snapshot or resurrect a
 removed notification. Every Android notification action requires a local
 confirmation and executes only against the still-active notification instance.
 
+## Messaging and calling handoffs
+
+Clara complements the user's chosen messaging and Phone applications rather
+than replacing either one. Message drafts use Android's standard `smsto:`
+composer handoff and never request SMS, MMS, or RCS permissions. Supported
+conversation replies use the exact active notification action Android exposed;
+otherwise the user reviews the draft and sends it from their chosen app.
+
+Calls have two deliberately distinct actions. Preparing a call opens the
+system dialer with the exact resolved number, after local confirmation, and the
+user presses Call there. Placing a call uses Android's standard call intent but
+only after a dedicated screen shows the exact number, Android grants the narrow
+runtime call permission, and a strong biometric authenticates the unchanged
+request. The final execution boundary rechecks the command fingerprint,
+expiry, pending state, mode, and permission before it can claim the action.
+Contact names must first resolve to an unambiguous synchronized number. Clara
+does not request SMS or call-log permissions, become the default dialer, replace
+the in-call UI, or claim call-history access.
+
 ## Contacts and relationship knowledge
 
 Contacts are an explicit phone capability, not a replacement address book.

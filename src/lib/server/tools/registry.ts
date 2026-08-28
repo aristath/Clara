@@ -83,6 +83,7 @@ const toolCategories: Record<string, string> = {
 	phone_device_list: "Phone",
 	phone_message_compose: "Phone",
 	phone_call_prepare: "Phone",
+	phone_call_place: "Phone",
 	phone_alarm_set: "Phone",
 	phone_timer_start: "Phone",
 	phone_flashlight_set: "Phone",

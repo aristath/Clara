@@ -8,6 +8,7 @@ import {
 	queuePhoneAlarm,
 	queuePhoneAccessibilityWorkflow,
 	queuePhoneCall,
+	queuePhoneCallPlace,
 	queuePhoneClipboardRead,
 	queuePhoneClipboardWrite,
 	queuePhoneDoNotDisturb,
@@ -63,6 +64,20 @@ describe("phone device tools", () => {
 		const command = queuePhoneCall({ device_id: second, phone_number: "+306900000000" }, "ari", app, userDb.db)
 		expect(command).toMatchObject({ device_id: second, device_label: "Phone B", kind: "call_prepare" })
 		expect(command.device_id).not.toBe(first)
+	})
+
+	it("queues direct call placement as a separate biometric action", () => {
+		const id = app.registerDevice("phone-a-public-key", "Nothing Phone", "ari")!
+		const command = queuePhoneCallPlace({ phone_number: "+306900000000" }, "ari", app, userDb.db)
+
+		expect(command).toMatchObject({
+			device_id: id,
+			kind: "call_place",
+			status: "pending_confirmation",
+			confirmation_policy: "biometric",
+		})
+		const payload = userDb.db.prepare(`SELECT payload_json FROM phone_device_commands`).pluck().get()
+		expect(JSON.parse(String(payload))).toEqual({ phone_number: "+306900000000" })
 	})
 
 	it("never targets another user or a revoked device", () => {

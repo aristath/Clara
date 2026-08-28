@@ -140,6 +140,16 @@ describe("createSessionsDb", () => {
 					)
 					.run(),
 			).not.toThrow()
+			expect(() =>
+				handle.db
+					.prepare(
+						`INSERT INTO phone_device_commands
+						 (id, device_pubkey, kind, payload_json, status, confirmation_policy, created_at, expires_at)
+						 VALUES ('direct-call', 'phone', 'call_place', '{"phone_number":"+306900000000"}',
+						         'pending_confirmation', 'biometric', 2, 3)`,
+					)
+					.run(),
+			).not.toThrow()
 			expect(
 				handle.db
 					.prepare(

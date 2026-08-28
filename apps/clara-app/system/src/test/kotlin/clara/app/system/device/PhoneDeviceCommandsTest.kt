@@ -51,6 +51,31 @@ class PhoneDeviceCommandsTest {
 	}
 
 	@Test
+	fun `parses direct placement only with biometric confirmation and keeps legacy calls as preparation`() {
+		val commands =
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"41a43152-d07a-4e1b-b30f-4e378535a12e","kind":"call_prepare","phone_number":"+306900000000","confirmation_policy":"always","expires_at":100}""",
+					"""{"id":"38a6bfa7-bd6c-4d44-9e96-94151e9b2e72","kind":"call_place","phone_number":"+306900000000","confirmation_policy":"biometric","expires_at":100}""",
+				),
+			)
+
+		val byId = commands.associateBy(PhoneDeviceCommand::id)
+		assertEquals("call_prepare", byId.getValue("41a43152-d07a-4e1b-b30f-4e378535a12e").kind)
+		assertEquals("always", byId.getValue("41a43152-d07a-4e1b-b30f-4e378535a12e").confirmationPolicy)
+		assertEquals("call_place", byId.getValue("38a6bfa7-bd6c-4d44-9e96-94151e9b2e72").kind)
+		assertEquals("biometric", byId.getValue("38a6bfa7-bd6c-4d44-9e96-94151e9b2e72").confirmationPolicy)
+		assertTrue(
+			parsePhoneDeviceCommands(
+				listOf(
+					"""{"id":"41a43152-d07a-4e1b-b30f-4e378535a12e","kind":"call_place","phone_number":"+306900000000","confirmation_policy":"always","expires_at":100}""",
+					"""{"id":"38a6bfa7-bd6c-4d44-9e96-94151e9b2e72","kind":"call_prepare","phone_number":"+306900000000","confirmation_policy":"biometric","expires_at":100}""",
+				),
+			).isEmpty(),
+		)
+	}
+
+	@Test
 	fun `parses complete bounded contact drafts without provider references`() {
 		val commands =
 			parsePhoneDeviceCommands(

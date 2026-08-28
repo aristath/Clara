@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -18,7 +20,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import clara.app.system.device.PhoneDeviceCommands
+import clara.app.system.device.PhoneCallExecutionResult
+import clara.app.system.device.PhoneCallLauncher
 import clara.app.system.device.destinationIntent
+import clara.app.system.device.phoneDeviceCommandApprovalIntent
 import clara.app.system.device.parsePhoneDeviceCommands
 import clara.app.system.context.PhoneContextAccess
 import clara.app.system.context.PhoneContextChangeResult
@@ -55,6 +60,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 	@Before
 	fun prepare() {
 		shell("pm grant ${target.packageName} android.permission.POST_NOTIFICATIONS")
+		shell("pm grant ${target.packageName} android.permission.CALL_PHONE")
 		instrumentation.uiAutomation.adoptShellPermissionIdentity(Manifest.permission.READ_CONTACTS)
 		ClaraNotifications.visibility = NotificationVisibility()
 		clearState()
@@ -83,6 +89,78 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		assertEquals("tel", callIntent.data?.scheme)
 		assertEquals("+306900000000", callIntent.data?.schemeSpecificPart)
 		assertEquals(null, callIntent.component)
+
+		val place = parsePhoneDeviceCommands(listOf(callRow(CALL_PLACE_ID, mode = "place").toString())).single()
+		val placeIntent = destinationIntent(place)
+		assertEquals(Intent.ACTION_CALL, placeIntent.action)
+		assertEquals("tel", placeIntent.data?.scheme)
+		assertEquals("+306900000000", placeIntent.data?.schemeSpecificPart)
+		assertEquals(null, placeIntent.component)
+		assertEquals(
+			clara.app.system.device.DeviceCommandActivity::class.java.name,
+			phoneDeviceCommandApprovalIntent(target, call).component?.className,
+		)
+		assertEquals(
+			"clara.app.ui.calling.CallReviewActivity",
+			phoneDeviceCommandApprovalIntent(target, place).component?.className,
+		)
+	}
+
+	@Test
+	fun directCallExecutesOnlyTheExactBiometricallyReviewedCommand() {
+		MirrorDb(target).use { db ->
+			db.replaceRows("deviceCommands", mapOf("deviceCommands:$CALL_PLACE_ID" to callRow(CALL_PLACE_ID, mode = "place").toString()))
+			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 1)
+		}
+		val envelope = MirrorDb(target).use { checkNotNull(PhoneDeviceCommands.envelope(it, CALL_PLACE_ID)) }
+		var launched: Intent? = null
+		val deniedContext =
+			object : ContextWrapper(target) {
+				override fun getApplicationContext(): Context = this
+
+				override fun checkPermission(
+					permission: String,
+					pid: Int,
+					uid: Int,
+				): Int = PackageManager.PERMISSION_DENIED
+			}
+		assertEquals(
+			PhoneCallExecutionResult.PermissionRequired,
+			PhoneDeviceCommands.executeReviewedCall(
+				deniedContext,
+				CALL_PLACE_ID,
+				envelope.fingerprint,
+				launcher = PhoneCallLauncher { launched = it },
+			),
+		)
+		assertEquals(null, launched)
+		assertFalse(resultExists(CALL_PLACE_ID))
+
+		val stale =
+			PhoneDeviceCommands.executeReviewedCall(
+				target,
+				CALL_PLACE_ID,
+				"0".repeat(64),
+				launcher = PhoneCallLauncher { launched = it },
+			)
+		assertTrue(stale is PhoneCallExecutionResult.Blocked)
+		assertEquals(null, launched)
+		assertFalse(resultExists(CALL_PLACE_ID))
+		MirrorDb(target).use { assertEquals("awaiting", it.phoneDeviceCommandDeliveries().getValue(CALL_PLACE_ID).status) }
+
+		val result =
+			PhoneDeviceCommands.executeReviewedCall(
+				target,
+				CALL_PLACE_ID,
+				envelope.fingerprint,
+				launcher = PhoneCallLauncher { launched = it },
+			)
+		assertEquals(PhoneCallExecutionResult.Executed, result)
+		assertEquals(Intent.ACTION_CALL, launched?.action)
+		assertEquals("tel", launched?.data?.scheme)
+		assertEquals("+306900000000", launched?.data?.schemeSpecificPart)
+		waitForResult(CALL_PLACE_ID, "executed")
+		assertEquals("Call placed through Android.", resultMessage(CALL_PLACE_ID))
 	}
 
 	@Test
@@ -626,10 +704,12 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 	private fun callRow(
 		id: String,
 		expiresAt: Long = System.currentTimeMillis() + 60_000,
+		mode: String = "prepare",
 	) = buildJsonObject {
 		put("id", id)
-		put("kind", "call_prepare")
+		put("kind", if (mode == "place") "call_place" else "call_prepare")
 		put("phone_number", "+306900000000")
+		put("confirmation_policy", if (mode == "place") "biometric" else "always")
 		put("created_at", System.currentTimeMillis())
 		put("expires_at", expiresAt)
 	}
@@ -919,6 +999,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		const val MESSAGE_ID = "38a6bfa7-bd6c-4d44-9e96-94151e9b2e72"
 		const val MESSAGE_APPROVE_ID = "40358011-c901-4a42-bdca-b9173f868415"
 		const val CALL_ID = "41a43152-d07a-4e1b-b30f-4e378535a12e"
+		const val CALL_PLACE_ID = "41a43152-d07a-4e1b-b30f-4e378535a12f"
 		const val CONTACT_CREATE_ID = "82bd357a-4db0-4269-b30f-ab455cba32c1"
 		const val CONTACT_EDIT_ID = "0edb6db4-b2ba-4be5-85ec-e35167147210"
 		const val NAVIGATION_ID = "9fd2f986-0c4d-4fb5-82ea-40e4a6ae9674"

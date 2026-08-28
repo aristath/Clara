@@ -193,6 +193,23 @@ export function queuePhoneCall(
 	return publicCommand(command, device)
 }
 
+export function queuePhoneCallPlace(
+	args: CallArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{ kind: "call_place", phoneNumber: requiredStringArg(args.phone_number, "phone_number") },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicCommand(command, device)
+}
+
 const alarmDays = new Map([
 	["sunday", 1],
 	["monday", 2],
@@ -763,6 +780,36 @@ export const phoneDeviceTools: BuiltinTool[] = [
 			return {
 				ok: true,
 				text: "The call request is waiting for confirmation on the phone.",
+				data: { command },
+			}
+		},
+	},
+	{
+		name: "phone_call_place",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_call_place",
+				description:
+					"Ask Android to place a call to an exact validated phone number after a dedicated on-phone review, strong biometric authentication, and Android's runtime call permission. If only a contact name is known, use phone_contact_resolve first and never guess among ambiguous matches. Clara does not become the dialer or access call history.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: deviceIdProperty,
+						phone_number: {
+							type: "string",
+							description: "Exact phone number to call; contact names and URI schemes are not accepted.",
+						},
+					},
+					required: ["phone_number"],
+				},
+			},
+		},
+		execute: (args) => {
+			const command = queuePhoneCallPlace(args)
+			return {
+				ok: true,
+				text: "The direct call request is waiting for biometric confirmation on the phone.",
 				data: { command },
 			}
 		},

@@ -34,6 +34,7 @@ describe("image tools", () => {
 		expect(names).toContain("phone_device_list")
 		expect(names).toContain("phone_message_compose")
 		expect(names).toContain("phone_call_prepare")
+		expect(names).toContain("phone_call_place")
 		expect(names).toContain("phone_alarm_set")
 		expect(names).toContain("phone_timer_start")
 		expect(names).toContain("phone_flashlight_set")
@@ -77,6 +78,7 @@ describe("image tools", () => {
 			"phone_device_list",
 			"phone_message_compose",
 			"phone_call_prepare",
+			"phone_call_place",
 			"phone_alarm_set",
 			"phone_timer_start",
 			"phone_flashlight_set",
