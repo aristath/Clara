@@ -16,6 +16,14 @@ import java.net.Socket
 
 @RunWith(AndroidJUnit4::class)
 class TorRuntimeInstrumentedTest {
+	private companion object {
+		// A first bootstrap has no cached consensus and can exceed two minutes on
+		// the deliberately bandwidth-limited Android emulator network. Keep this
+		// a bounded live-network proof while allowing the same cold start a newly
+		// installed phone performs.
+		const val COLD_BOOTSTRAP_TIMEOUT_MS = 4 * 60_000L
+	}
+
 	private val context = ApplicationProvider.getApplicationContext<Context>()
 
 	@Test
@@ -25,7 +33,7 @@ class TorRuntimeInstrumentedTest {
 		val identity = TorRuntime.serviceIdentityForTest()
 		val bindAttempts = TorRuntime.bindAttemptsForTest()
 		assertNotNull(identity)
-		val socksPort = TorRuntime.awaitSocksPort(context, 120_000)
+		val socksPort = TorRuntime.awaitSocksPort(context, COLD_BOOTSTRAP_TIMEOUT_MS)
 		assertTrue(
 			"Tor runtime published a SOCKS listener that was not accepting connections",
 			Socket().use { socket ->

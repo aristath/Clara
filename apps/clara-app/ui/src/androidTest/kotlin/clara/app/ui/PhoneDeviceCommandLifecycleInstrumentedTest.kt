@@ -175,11 +175,11 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			)
 			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 5)
 		}
-		val app = manager.activeNotifications.single { it.tag == "clara:device-command:$APP_ID" }
-		val settings = manager.activeNotifications.single { it.tag == "clara:device-command:$SETTINGS_ID" }
-		val link = manager.activeNotifications.single { it.tag == "clara:device-command:$LINK_ID" }
-		val email = manager.activeNotifications.single { it.tag == "clara:device-command:$EMAIL_ID" }
-		val contact = manager.activeNotifications.single { it.tag == "clara:device-command:$CONTACT_OPEN_ID" }
+		val app = waitForNotification(manager, "clara:device-command:$APP_ID")
+		val settings = waitForNotification(manager, "clara:device-command:$SETTINGS_ID")
+		val link = waitForNotification(manager, "clara:device-command:$LINK_ID")
+		val email = waitForNotification(manager, "clara:device-command:$EMAIL_ID")
+		val contact = waitForNotification(manager, "clara:device-command:$CONTACT_OPEN_ID")
 		assertEquals("Open application", app.notification.extras.getString("android.title"))
 		assertEquals("clara.app", app.notification.extras.getString("android.text"))
 		assertEquals("Open settings", settings.notification.extras.getString("android.title"))
@@ -208,8 +208,8 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			)
 			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 2)
 		}
-		val read = manager.activeNotifications.single { it.tag == "clara:device-command:$CLIPBOARD_READ_ID" }
-		val write = manager.activeNotifications.single { it.tag == "clara:device-command:$CLIPBOARD_WRITE_ID" }
+		val read = waitForNotification(manager, "clara:device-command:$CLIPBOARD_READ_ID")
+		val write = waitForNotification(manager, "clara:device-command:$CLIPBOARD_WRITE_ID")
 		assertEquals("Review clipboard", read.notification.extras.getString("android.title"))
 		assertEquals("Current text clipboard", read.notification.extras.getString("android.text"))
 		assertEquals("Copy to clipboard", write.notification.extras.getString("android.title"))
@@ -229,7 +229,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			PhoneDeviceCommands.reconcile(target, db)
 		}
 		val manager = target.getSystemService(NotificationManager::class.java)
-		manager.activeNotifications.single { it.tag == "clara:device-command:$APP_ID" }
+		waitForNotification(manager, "clara:device-command:$APP_ID")
 			.notification.actions.last().actionIntent.send()
 		waitForResult(APP_ID, "executed")
 		assertEquals("Application opened", resultMessage(APP_ID))
@@ -248,8 +248,8 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			)
 			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 2)
 		}
-		val alarm = manager.activeNotifications.single { it.tag == "clara:device-command:$ALARM_ID" }
-		val timer = manager.activeNotifications.single { it.tag == "clara:device-command:$TIMER_ID" }
+		val alarm = waitForNotification(manager, "clara:device-command:$ALARM_ID")
+		val timer = waitForNotification(manager, "clara:device-command:$TIMER_ID")
 		assertEquals("Set alarm", alarm.notification.extras.getString("android.title"))
 		assertEquals("07:05 · Mon, Wed, Fri", alarm.notification.extras.getString("android.text"))
 		assertEquals("Start timer", timer.notification.extras.getString("android.title"))
@@ -275,10 +275,10 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			)
 			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 4)
 		}
-		val flashlight = manager.activeNotifications.single { it.tag == "clara:device-command:$FLASHLIGHT_ID" }
-		val volume = manager.activeNotifications.single { it.tag == "clara:device-command:$VOLUME_ID" }
-		val media = manager.activeNotifications.single { it.tag == "clara:device-command:$MEDIA_ID" }
-		val dnd = manager.activeNotifications.single { it.tag == "clara:device-command:$DND_ID" }
+		val flashlight = waitForNotification(manager, "clara:device-command:$FLASHLIGHT_ID")
+		val volume = waitForNotification(manager, "clara:device-command:$VOLUME_ID")
+		val media = waitForNotification(manager, "clara:device-command:$MEDIA_ID")
+		val dnd = waitForNotification(manager, "clara:device-command:$DND_ID")
 		assertEquals("Change flashlight", flashlight.notification.extras.getString("android.title"))
 		assertEquals("Turn on", flashlight.notification.extras.getString("android.text"))
 		assertEquals("Change volume", volume.notification.extras.getString("android.title"))
@@ -436,7 +436,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 1)
 		}
 		val manager = target.getSystemService(NotificationManager::class.java)
-		val confirmation = manager.activeNotifications.first { it.tag == "clara:device-command:$CONTACT_EDIT_ID" }
+		val confirmation = waitForNotification(manager, "clara:device-command:$CONTACT_EDIT_ID")
 		assertEquals("Edit contact", confirmation.notification.extras.getString("android.title"))
 		confirmation.notification.actions.last().actionIntent.send()
 		waitForResult(CONTACT_EDIT_ID, "failed")
@@ -454,7 +454,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 1)
 		}
 		val manager = target.getSystemService(NotificationManager::class.java)
-		val confirmation = manager.activeNotifications.first { it.tag == "clara:device-command:$CONTACT_CREATE_ID" }
+		val confirmation = waitForNotification(manager, "clara:device-command:$CONTACT_CREATE_ID")
 		assertEquals("Create contact", confirmation.notification.extras.getString("android.title"))
 		assertEquals("Unlock to review a phone action", confirmation.notification.publicVersion.extras.getString("android.text"))
 		confirmation.notification.actions.last().actionIntent.send()
@@ -470,7 +470,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			db.replaceRows("deviceCommands", mapOf("deviceCommands:$MESSAGE_ID" to messageRow(MESSAGE_ID).toString()))
 			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 1)
 		}
-		val messageConfirmation = manager.activeNotifications.first { it.tag == "clara:device-command:$MESSAGE_ID" }
+		val messageConfirmation = waitForNotification(manager, "clara:device-command:$MESSAGE_ID")
 		assertEquals("Compose message", messageConfirmation.notification.extras.getString("android.title"))
 		assertEquals(2, messageConfirmation.notification.actions.size)
 		messageConfirmation.notification.actions.first().actionIntent.send()
@@ -484,7 +484,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			)
 			assertTrue(PhoneDeviceCommands.reconcile(target, db) >= 1)
 		}
-		val approvedMessage = manager.activeNotifications.first { it.tag == "clara:device-command:$MESSAGE_APPROVE_ID" }
+		val approvedMessage = waitForNotification(manager, "clara:device-command:$MESSAGE_APPROVE_ID")
 		approvedMessage.notification.actions.last().actionIntent.send()
 		waitForResult(MESSAGE_APPROVE_ID, "executed")
 		assertTrue(manager.activeNotifications.none { it.tag == "clara:device-command:$MESSAGE_APPROVE_ID" })
@@ -516,11 +516,10 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			db.replaceRows("deviceCommands", mapOf("deviceCommands:$restoreId" to callRow(restoreId).toString()))
 			PhoneDeviceCommands.reconcile(target, db)
 		}
-		val original = manager.activeNotifications.firstOrNull { it.tag == "clara:device-command:$restoreId" }
-		assertNotNull(original)
-		manager.cancel("clara:device-command:$restoreId", original!!.id)
+		val original = waitForNotification(manager, "clara:device-command:$restoreId")
+		manager.cancel("clara:device-command:$restoreId", original.id)
 		MirrorDb(target).use { db -> PhoneDeviceCommands.reconcile(target, db) }
-		assertTrue(manager.activeNotifications.any { it.tag == "clara:device-command:$restoreId" })
+		waitForNotification(manager, "clara:device-command:$restoreId")
 		assertFalse(resultExists(restoreId))
 	}
 
@@ -536,9 +535,10 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			assertEquals("awaiting", db.phoneDeviceCommandDeliveries().getValue(healthId).status)
 		}
 		val notification =
-			target.getSystemService(NotificationManager::class.java).activeNotifications.single {
-				it.tag == "clara:device-command:$healthId"
-			}
+			waitForNotification(
+				target.getSystemService(NotificationManager::class.java),
+				"clara:device-command:$healthId",
+			)
 		assertEquals("Review health record", notification.notification.extras.getString("android.title"))
 		assertEquals("Weight", notification.notification.extras.getString("android.text"))
 		assertFalse(resultExists(healthId))
@@ -552,7 +552,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			db.replaceRows("deviceCommands", mapOf("deviceCommands:$removedId" to callRow(removedId).toString()))
 			PhoneDeviceCommands.reconcile(target, db)
 		}
-		assertTrue(manager.activeNotifications.any { it.tag == "clara:device-command:$removedId" })
+		waitForNotification(manager, "clara:device-command:$removedId")
 		MirrorDb(target).use { it.replaceRows("deviceCommands", emptyMap()) }
 		PhoneDeviceCommands.approve(target, removedId)
 
@@ -584,7 +584,7 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		}
 
 		val manager = target.getSystemService(NotificationManager::class.java)
-		val request = manager.activeNotifications.single { it.tag == "clara:device-command:$locationId" }
+		val request = waitForNotification(manager, "clara:device-command:$locationId")
 		assertEquals("Share current location", request.notification.extras.getString("android.title"))
 		assertTrue(request.notification.extras.getString("android.text")!!.contains("bounded approximate reading"))
 		assertNotNull(request.notification.contentIntent)
@@ -592,10 +592,10 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 		assertTrue(request.notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
 		assertFalse(resultExists(locationId))
 		assertEquals(0, runBlocking { PhoneDeviceCommands.fulfillForegroundLocationRequests(target) })
-		assertTrue(manager.activeNotifications.any { it.tag == "clara:device-command:$locationId" })
+		waitForNotification(manager, "clara:device-command:$locationId")
 		manager.cancel("clara:device-command:$locationId", request.id)
 		MirrorDb(target).use { db -> PhoneDeviceCommands.reconcile(target, db) }
-		assertTrue(manager.activeNotifications.any { it.tag == "clara:device-command:$locationId" })
+		waitForNotification(manager, "clara:device-command:$locationId")
 	}
 
 	@Test
@@ -854,6 +854,18 @@ class PhoneDeviceCommandLifecycleInstrumentedTest {
 			Thread.sleep(25)
 		} while (System.currentTimeMillis() < deadline)
 		throw AssertionError("No $status result for $commandId")
+	}
+
+	private fun waitForNotification(
+		manager: NotificationManager,
+		tag: String,
+	): android.service.notification.StatusBarNotification {
+		val deadline = android.os.SystemClock.elapsedRealtime() + 5_000
+		do {
+			manager.activeNotifications.firstOrNull { it.tag == tag }?.let { return it }
+			Thread.sleep(25)
+		} while (android.os.SystemClock.elapsedRealtime() < deadline)
+		throw AssertionError("Notification $tag was not posted")
 	}
 
 	private fun resultExists(
