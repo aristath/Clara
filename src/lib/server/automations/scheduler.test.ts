@@ -1,13 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createSessionsDb } from "$lib/server/core/user-db"
+import { createEventDb, type EventHandle } from "$lib/server/events/store"
+import { createTodoDb, type TodoHandle } from "$lib/server/todos/store"
+import { linkClaraEventToPhoneCalendar } from "$lib/server/phone-calendar/sync"
+import { configurePhoneCalendars } from "$lib/server/phone-calendar/store"
+import { pendingAutomationEvents } from "./event-outbox"
 import { createAutomationStore, type AutomationStore } from "./store"
 import { createAutomationScheduler, type AutomationScheduler } from "./scheduler"
-import type { AutomationEvent, AutomationEvaluationResult } from "./evaluator"
+import type { AutomationEvent } from "./evaluator"
 
 const RULE_ID = "11111111-1111-4111-8111-111111111111"
 let db: DatabaseType
 let store: AutomationStore
+let todos: TodoHandle
+let calendar: EventHandle
 let scheduler: AutomationScheduler
 let events: AutomationEvent[]
 
@@ -16,12 +23,16 @@ describe("automation time scheduler", () => {
 		vi.useFakeTimers()
 		db = createSessionsDb(":memory:").db
 		store = createAutomationStore(db)
+		todos = createTodoDb(":memory:")
+		calendar = createEventDb(":memory:")
 		events = []
 	})
 
 	afterEach(() => {
 		scheduler?.stop()
 		db.close()
+		todos.db.close()
+		calendar.db.close()
 		vi.useRealTimers()
 	})
 
@@ -38,7 +49,7 @@ describe("automation time scheduler", () => {
 			action: { kind: "record" },
 			authority: "observation",
 		})
-		scheduler = createAutomationScheduler({ store, evaluate: capture })
+		scheduler = createAutomationScheduler({ store, todos, calendar, emit: capture })
 		await scheduler.start()
 		expect(events).toEqual([])
 		expect(vi.getTimerCount()).toBe(1)
@@ -46,7 +57,7 @@ describe("automation time scheduler", () => {
 		await vi.advanceTimersByTimeAsync(10_000)
 		expect(events).toEqual([
 			{
-				id: `time:${now + 10_000}`,
+				id: `time:${RULE_ID}:${now + 10_000}`,
 				kind: "time",
 				occurredAt: now + 10_000,
 				targetRuleId: RULE_ID,
@@ -81,11 +92,11 @@ describe("automation time scheduler", () => {
 			action: { kind: "record" },
 			authority: "observation",
 		})
-		scheduler = createAutomationScheduler({ store, evaluate: capture })
+		scheduler = createAutomationScheduler({ store, todos, calendar, emit: capture })
 		await scheduler.start()
 		expect(events).toHaveLength(1)
 		expect(events[0]).toMatchObject({
-			id: `time:${Date.UTC(2026, 2, 30, 6)}`,
+			id: `time:${RULE_ID}:${Date.UTC(2026, 2, 30, 6)}`,
 			occurredAt: Date.UTC(2026, 2, 30, 6),
 			payload: { at: { day: 30, hour: 9, timeZone: "Europe/Athens" } },
 		})
@@ -116,9 +127,166 @@ describe("automation time scheduler", () => {
 			action: { kind: "record" },
 			authority: "observation",
 		})
-		scheduler = createAutomationScheduler({ store, evaluate: capture })
+		scheduler = createAutomationScheduler({ store, todos, calendar, emit: capture })
 		await scheduler.start()
 		expect(events).toEqual([])
+	})
+
+	it("emits a targeted Todo due event at the configured lead time and applies filters", async () => {
+		const now = Date.UTC(2026, 7, 28, 9)
+		vi.setSystemTime(now)
+		store.createRule({
+			id: RULE_ID,
+			name: "Calls due",
+			trigger: { kind: "todo", event: "due", minutesBefore: 30, tags: ["calls"] },
+			action: { kind: "record" },
+			authority: "observation",
+		})
+		const matched = todos.createItem({
+			title: "Call dentist",
+			description: "Confirm appointment",
+			tags: ["Calls", "health"],
+			dueAt: { year: 2026, month: 8, day: 28, hour: 9, minute: 30, timeZone: "UTC" },
+		})
+		todos.createItem({
+			title: "Buy milk",
+			tags: ["errands"],
+			dueAt: { year: 2026, month: 8, day: 28, hour: 9, minute: 30, timeZone: "UTC" },
+		})
+
+		scheduler = createAutomationScheduler({ store, todos, calendar, emit: capture })
+		await scheduler.start()
+		expect(events).toHaveLength(1)
+		expect(events[0]).toMatchObject({
+			id: `todo-due:${RULE_ID}:${matched.id}:${now + 30 * 60_000}:30`,
+			kind: "todo",
+			occurredAt: now,
+			targetRuleId: RULE_ID,
+			payload: {
+				event: "due",
+				minutesBefore: 30,
+				todoId: matched.id,
+				title: "Call dentist",
+				tags: ["Calls", "health"],
+				dueFor: now + 30 * 60_000,
+				scheduledFor: now,
+			},
+		})
+	})
+
+	it("emits only the latest missed recurring calendar start with provider and device scope", async () => {
+		const now = Date.UTC(2026, 2, 29, 5, 45)
+		vi.setSystemTime(now)
+		const item = calendar.createItem({
+			title: "Dentist appointment",
+			description: "Cleaning",
+			metadata: { location: "Athens clinic" },
+			at: { year: 2026, month: 3, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" },
+			recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 3 },
+		})
+		configurePhoneCalendars(
+			"phone-a",
+			[
+				{
+					provider_calendar_id: "10",
+					account_name: "user-1@example.invalid",
+					account_type: "com.google",
+					owner_account: "user-1@example.invalid",
+					display_name: "Work",
+					color: null,
+					access_level: 700,
+					is_primary: true,
+					time_zone: "Europe/Athens",
+					writable: true,
+					selected: true,
+				},
+			],
+			1_000,
+			db,
+		)
+		linkClaraEventToPhoneCalendar(
+			{ devicePubkey: "phone-a", providerCalendarId: "10", eventId: item.id },
+			1_000,
+			db,
+			calendar,
+		)
+		store.createRule({
+			id: RULE_ID,
+			name: "Dentist starting",
+			devicePubkey: "phone-a",
+			trigger: {
+				kind: "calendar",
+				event: "starting",
+				minutesBefore: 15,
+				query: "dentist",
+				calendarIds: ["10"],
+			},
+			action: { kind: "record" },
+			authority: "observation",
+		})
+
+		scheduler = createAutomationScheduler({ store, todos, calendar, emit: capture })
+		await scheduler.start()
+		expect(events).toHaveLength(1)
+		expect(events[0]).toMatchObject({
+			id: `calendar-start:${RULE_ID}:${item.id}:${Date.UTC(2026, 2, 29, 6)}:15`,
+			kind: "calendar",
+			occurredAt: now,
+			targetRuleId: RULE_ID,
+			devicePubkey: "phone-a",
+			payload: {
+				event: "starting",
+				minutesBefore: 15,
+				eventId: item.id,
+				calendarId: "10",
+				title: "Dentist appointment",
+				location: "Athens clinic",
+				startsAt: Date.UTC(2026, 2, 29, 6),
+				scheduledFor: now,
+				source: "android_calendar",
+			},
+		})
+	})
+
+	it("persists scheduled events durably and wakes after Todo timing changes", async () => {
+		const now = Date.UTC(2026, 7, 28, 9)
+		vi.setSystemTime(now)
+		store.createRule({
+			id: RULE_ID,
+			name: "Immediate Todo",
+			trigger: { kind: "todo", event: "due", minutesBefore: 0 },
+			action: { kind: "record" },
+			authority: "observation",
+		})
+		const onError = vi.fn()
+		scheduler = createAutomationScheduler({ store, todos, calendar, onError })
+		await scheduler.start()
+
+		const item = todos.createItem({
+			title: "Soon",
+			dueAt: { year: 2026, month: 8, day: 28, hour: 9, minute: 0, second: 5, timeZone: "UTC" },
+		})
+		await vi.advanceTimersByTimeAsync(0)
+		expect(pendingAutomationEvents(todos.db, now)).toMatchObject([
+			{ event: { kind: "todo", payload: { event: "created", todoId: item.id } } },
+		])
+
+		await vi.advanceTimersByTimeAsync(5_000)
+		const pending = pendingAutomationEvents(todos.db, now + 5_000).map((entry) => entry.event)
+		expect(pending).toHaveLength(2)
+		expect(pending[1]).toMatchObject({
+			id: `todo-due:${RULE_ID}:${item.id}:${now + 5_000}:0`,
+			kind: "todo",
+			occurredAt: now + 5_000,
+			targetRuleId: RULE_ID,
+		})
+
+		todos.updateItem(item.id, { title: "Soon, renamed" })
+		await vi.advanceTimersByTimeAsync(0)
+		expect(
+			pendingAutomationEvents(todos.db, now + 5_000).filter((entry) => entry.event.id.startsWith("todo-due:")),
+		).toHaveLength(1)
+		expect(onError).not.toHaveBeenCalled()
 	})
 
 	it("rescans immediately after a rule change and caps distant timers", async () => {
@@ -129,7 +297,7 @@ describe("automation time scheduler", () => {
 			delays.push(delayMs)
 			return setTimeout(callback, delayMs)
 		})
-		scheduler = createAutomationScheduler({ store, evaluate: capture, setTimer, maxRescanMs: 60_000 })
+		scheduler = createAutomationScheduler({ store, todos, calendar, emit: capture, setTimer, maxRescanMs: 60_000 })
 		await scheduler.start()
 		expect(delays.at(-1)).toBe(60_000)
 
@@ -147,9 +315,8 @@ describe("automation time scheduler", () => {
 		expect(delays.at(-1)).toBe(5_000)
 	})
 
-	function capture(event: AutomationEvent): Promise<AutomationEvaluationResult> {
+	function capture(event: AutomationEvent): void {
 		events.push(event)
-		if (!event.targetRuleId) throw new Error("expected targeted time event")
-		return Promise.resolve({ eventId: event.id, matchedRuleIds: [event.targetRuleId], runs: [] })
+		if (!event.targetRuleId) throw new Error("expected targeted scheduled event")
 	}
 })

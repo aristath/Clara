@@ -173,7 +173,7 @@ export function automationRuleMatches(rule: AutomationRule, input: AutomationEve
 	const event = normalizeAutomationEvent(input)
 	const trigger = rule.trigger
 	if (trigger.kind !== event.kind) return false
-	if (event.kind === "time" && event.targetRuleId !== rule.id) return false
+	if (event.targetRuleId && event.targetRuleId !== rule.id) return false
 	if (PHONE_EVENT_KINDS.has(event.kind) && (!event.devicePubkey || event.devicePubkey !== rule.devicePubkey)) {
 		return false
 	}
@@ -441,8 +441,8 @@ function previewText(preview: Record<string, unknown>): string {
 }
 
 function candidateRules(event: AutomationEvent, store: AutomationStore): AutomationRule[] {
-	if (event.kind === "time") {
-		const target = store.getRule(event.targetRuleId!)
+	if (event.targetRuleId) {
+		const target = store.getRule(event.targetRuleId)
 		return target ? [target] : []
 	}
 	return store.listRules({ archived: false }).sort((a, b) => a.id.localeCompare(b.id))

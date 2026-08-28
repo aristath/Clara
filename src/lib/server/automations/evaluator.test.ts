@@ -237,6 +237,10 @@ describe("governed automation evaluator", () => {
 			).matchedRuleIds,
 		).toEqual([])
 		expect(
+			(await evaluateAutomationEvent(event({ id: "targeted-clara", targetRuleId: SECOND_RULE_ID }), deps))
+				.matchedRuleIds,
+		).toEqual([SECOND_RULE_ID])
+		expect(
 			(await evaluateAutomationEvent(event({ lineageRuleIds: [SECOND_RULE_ID] }), deps)).matchedRuleIds,
 		).toEqual([])
 	})

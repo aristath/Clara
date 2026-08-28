@@ -4,6 +4,7 @@ import { createSessionsDb } from "$lib/server/core/user-db"
 import { createAutomationEventDispatcher, type AutomationEventDispatcher } from "./dispatcher"
 import {
 	enqueueAutomationEvent,
+	hasAutomationEvent,
 	markAutomationEventDelivered,
 	markAutomationEventFailed,
 	nextAutomationEventAttemptAt,
@@ -38,7 +39,9 @@ describe("durable automation event outbox", () => {
 	})
 
 	it("enqueues canonically, rejects id collisions, and acknowledges once", () => {
+		expect(hasAutomationEvent(db, event().id)).toBe(false)
 		expect(enqueueAutomationEvent(db, event({ payload: { todoId: 1, event: "created" } }), 1_000)).toBe(true)
+		expect(hasAutomationEvent(db, event().id)).toBe(true)
 		expect(enqueueAutomationEvent(db, event({ payload: { event: "created", todoId: 1 } }), 1_000)).toBe(false)
 		expect(() => enqueueAutomationEvent(db, event({ payload: { event: "completed", todoId: 1 } }), 1_000)).toThrow(
 			"automation_event_id_conflict",

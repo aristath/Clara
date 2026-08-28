@@ -97,6 +97,12 @@ export function pendingAutomationEvents(db: DatabaseType, now = Date.now(), limi
 	return rows.map(mapEntry)
 }
 
+export function hasAutomationEvent(db: DatabaseType, eventId: string): boolean {
+	ensureAutomationEventOutbox(db)
+	const id = boundedText(eventId, MAX_EVENT_ID, "automation_event_id_invalid")
+	return db.prepare(`SELECT 1 FROM automation_event_outbox WHERE event_id = ?`).get(id) !== undefined
+}
+
 export function nextAutomationEventAttemptAt(db: DatabaseType): number | null {
 	ensureAutomationEventOutbox(db)
 	const row = db

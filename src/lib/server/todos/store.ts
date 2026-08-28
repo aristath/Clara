@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { enqueueAutomationEvent, ensureAutomationEventOutbox } from "../automations/event-outbox"
+import { requestAutomationScheduleRefresh } from "../automations/reschedule-signal"
 import { CLARA_DIR } from "../core/paths"
 import { nextRecurrenceDateParts, normalizeRecurrenceRule, type RecurrenceRule } from "../events/store"
 
@@ -360,13 +361,19 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 	return {
 		db,
 		createItem(input, context) {
-			return createItemWithDependencies(input, context)
+			const item = createItemWithDependencies(input, context)
+			requestAutomationScheduleRefresh()
+			return item
 		},
 		updateItem(id, patch, context) {
-			return updateItemWithDependencies(id, patch, context)
+			const item = updateItemWithDependencies(id, patch, context)
+			if (item) requestAutomationScheduleRefresh()
+			return item
 		},
 		deleteItem(id, context) {
-			return deleteItemWithDependencyTouch(requiredId(id), context)
+			const deleted = deleteItemWithDependencyTouch(requiredId(id), context)
+			if (deleted) requestAutomationScheduleRefresh()
+			return deleted
 		},
 		getItem(id) {
 			const row = getItem.get(requiredId(id)) as TodoItemRow | undefined
