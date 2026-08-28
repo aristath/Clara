@@ -42,6 +42,11 @@ export interface RecurrenceRule extends JsonObject {
 	skip?: "omit"
 }
 
+export interface DatePartsOccurrence {
+	at: JsonObject
+	epochMs: number
+}
+
 export interface EventItem {
 	id: number
 	title: string
@@ -610,6 +615,79 @@ export function nextRecurrenceDateParts(at: JsonObject, recurrence: JsonObject):
 	const start = new Date(dateObjectToMs(floating, "at", "start"))
 	const next = recurrenceRuleForItem(normalized, start).after(start, false)
 	return next ? floatingDateToObject(next.getTime(), at) : null
+}
+
+/** Resolve complete Clara wall-clock date parts to one exact instant. Ambiguous
+ * fall-back times use the earlier instant; non-existent spring-forward times
+ * are rejected. */
+export function datePartsToEpochMs(at: JsonObject, field = "at"): number {
+	validateDateObject(at, field)
+	return dateObjectToMs(at, field, "start")
+}
+
+/** Find the first valid recurrence at or after an instant without shifting its
+ * configured wall time across daylight-saving changes. */
+export function nextRecurrenceOccurrence(
+	at: JsonObject,
+	recurrence: JsonObject,
+	fromEpochMs: number,
+	inclusive = false,
+): DatePartsOccurrence | null {
+	return adjacentRecurrenceOccurrence(at, recurrence, fromEpochMs, inclusive, "next")
+}
+
+/** Find the most recent valid recurrence at or before an instant. */
+export function previousRecurrenceOccurrence(
+	at: JsonObject,
+	recurrence: JsonObject,
+	fromEpochMs: number,
+	inclusive = false,
+): DatePartsOccurrence | null {
+	return adjacentRecurrenceOccurrence(at, recurrence, fromEpochMs, inclusive, "previous")
+}
+
+function adjacentRecurrenceOccurrence(
+	at: JsonObject,
+	recurrence: JsonObject,
+	fromEpochMs: number,
+	inclusive: boolean,
+	direction: "next" | "previous",
+): DatePartsOccurrence | null {
+	validateDateObject(at, "at")
+	if (!hasFullDate(at)) throw new Error("recurrence at must include year, month, and day")
+	if (!Number.isSafeInteger(fromEpochMs)) throw new Error("recurrence search instant must be an integer epoch")
+	const normalized = normalizeRecurrenceRule(recurrence)
+	validateRecurrenceAnchor(at, normalized)
+	const timeZone = timeZonePart(at)
+	const floatingAnchor = { ...at }
+	delete floatingAnchor.timeZone
+	const start = new Date(dateObjectToMs(floatingAnchor, "at", "start"))
+	const rule = recurrenceRuleForItem(normalized, start)
+	let cursor = new Date(epochToFloatingMs(fromEpochMs, timeZone))
+	let includeCursor = inclusive
+	for (let attempts = 0; attempts < 400; attempts += 1) {
+		const candidate = direction === "next" ? rule.after(cursor, includeCursor) : rule.before(cursor, includeCursor)
+		if (!candidate) return null
+		const candidateAt = floatingDateToObject(candidate.getTime(), at)
+		try {
+			const epochMs = dateObjectToMs(candidateAt, "at", "start")
+			const inRange =
+				direction === "next"
+					? inclusive
+						? epochMs >= fromEpochMs
+						: epochMs > fromEpochMs
+					: inclusive
+						? epochMs <= fromEpochMs
+						: epochMs < fromEpochMs
+			if (inRange) return { at: candidateAt, epochMs }
+		} catch {
+			// A recurring wall time can be absent during a DST jump. JSCalendar
+			// supports skip=omit, and omission is the only supported policy here.
+		}
+		cursor = candidate
+		includeCursor = false
+	}
+	throw new Error("recurrence search exceeded invalid local-time bound")
 }
 
 function normalizedQueryRange(from: JsonObject, to: JsonObject): { fromMs: number; toMs: number } {

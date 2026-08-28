@@ -3,7 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it, vi } from "vitest"
-import { createEventDb, nextRecurrenceDateParts } from "./store"
+import {
+	createEventDb,
+	datePartsToEpochMs,
+	nextRecurrenceDateParts,
+	nextRecurrenceOccurrence,
+	previousRecurrenceOccurrence,
+} from "./store"
 
 describe("event store", () => {
 	it("advances reusable recurrence rules without shifting zoned wall time", () => {
@@ -19,6 +25,33 @@ describe("event store", () => {
 				{ "@type": "RecurrenceRule", frequency: "daily", count: 1 },
 			),
 		).toBeNull()
+	})
+
+	it("finds exact adjacent recurring instants with count and DST semantics intact", () => {
+		const at = { year: 2026, month: 3, day: 28, hour: 9, minute: 0, timeZone: "Europe/Athens" }
+		const recurrence = { "@type": "RecurrenceRule", frequency: "daily", count: 3 }
+		const firstEpoch = datePartsToEpochMs(at)
+		const second = nextRecurrenceOccurrence(at, recurrence, firstEpoch)
+		expect(second).toEqual({
+			at: { year: 2026, month: 3, day: 29, hour: 9, minute: 0, timeZone: "Europe/Athens" },
+			epochMs: Date.UTC(2026, 2, 29, 6),
+		})
+		expect(previousRecurrenceOccurrence(at, recurrence, second!.epochMs, true)).toEqual(second)
+		expect(nextRecurrenceOccurrence(at, recurrence, second!.epochMs)).toEqual({
+			at: { year: 2026, month: 3, day: 30, hour: 9, minute: 0, timeZone: "Europe/Athens" },
+			epochMs: Date.UTC(2026, 2, 30, 6),
+		})
+		expect(nextRecurrenceOccurrence(at, recurrence, Date.UTC(2026, 2, 30, 6))).toBeNull()
+	})
+
+	it("omits a recurring wall time skipped by daylight saving when searching around an instant", () => {
+		const at = { year: 2026, month: 3, day: 28, hour: 3, minute: 30, timeZone: "Europe/Athens" }
+		const recurrence = { "@type": "RecurrenceRule", frequency: "daily", count: 3, skip: "omit" }
+		const next = nextRecurrenceOccurrence(at, recurrence, datePartsToEpochMs(at))
+		expect(next).toEqual({
+			at: { year: 2026, month: 3, day: 30, hour: 3, minute: 30, timeZone: "Europe/Athens" },
+			epochMs: Date.UTC(2026, 2, 30, 0, 30),
+		})
 	})
 
 	it("stores items in the minimal event schema", () => {

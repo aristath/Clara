@@ -13,6 +13,7 @@ import {
 	type AutomationTriggerInput,
 } from "$lib/server/automations/store"
 import { llmString } from "$lib/server/llm/strings"
+import { requestAutomationReschedule } from "$lib/server/automations/scheduler"
 import { optionalPhoneDeviceId, resolvePhoneDevice } from "./phone-device"
 import {
 	optionalBooleanArg,
@@ -91,7 +92,9 @@ export function addAutomation(
 	if (args.enabled !== undefined) input.enabled = optionalBooleanArg(args.enabled, "enabled")
 	if (args.cooldown_minutes !== undefined) input.cooldownMs = minutesArg(args.cooldown_minutes)
 	if (args.retention_days !== undefined) input.retentionDays = integerArg(args.retention_days, "retention_days")
-	return publicRule(store.createRule(input), device?.id)
+	const created = store.createRule(input)
+	requestAutomationReschedule()
+	return publicRule(created, device?.id)
 }
 
 export function changeAutomation(
@@ -126,6 +129,7 @@ export function changeAutomation(
 		if (current.devicePubkey === null) patch.devicePubkey = resolvePhoneDevice(undefined, userId, app).pubkey
 	}
 	const updated = store.updateRule(id, patch, expectedRevision)
+	requestAutomationReschedule()
 	return publicRule(updated, pairedDeviceId(updated.devicePubkey, userId, app))
 }
 
@@ -139,6 +143,7 @@ export function archiveAutomation(
 	const expectedRevision = integerArg(args.expected_revision, "expected_revision")
 	const restored = args.restore === undefined ? false : optionalBooleanArg(args.restore, "restore") === true
 	const rule = restored ? store.restoreRule(id, expectedRevision) : store.archiveRule(id, expectedRevision)
+	requestAutomationReschedule()
 	return publicRule(rule, pairedDeviceId(rule.devicePubkey, userId, app))
 }
 
