@@ -6,8 +6,10 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.security.MessageDigest
 
 internal const val LOCAL_ENTITY_ID = "_clara_local_id"
@@ -45,6 +47,15 @@ internal fun operationsProjecting(entity: String): Set<String> =
 		"todos" -> setOf("todo.create", "todo.update", "todo.delete")
 		"events" -> setOf("event.create", "event.update", "event.delete")
 		"sessions" -> setOf("session.create", "session.rename", "session.agent", "session.archive", "session.delete")
+		"calendarLinks" ->
+			setOf(
+				"phone.calendar.link",
+				"phone.calendar.promote",
+				"phone.calendar.demote",
+				"phone.calendar.detach",
+				"phone.calendar.move",
+				"phone.calendar.conflict.resolve",
+			)
 		else -> emptySet()
 	}
 
@@ -55,9 +66,10 @@ internal fun prepareOfflineMutation(
 	queued: List<OfflineQueuedMutation>,
 	newClientRef: () -> String,
 ): JsonObject {
-	if (operation == "memory.create") {
+	if (operation == "memory.create" || operation == "phone.calendar.link") {
 		if (payload.rpcLocalId() != null) return payload
-		return JsonObject(payload + (LOCAL_RPC_ENTITY_ID to JsonPrimitive("local-memory-${newClientRef()}")))
+		val prefix = if (operation == "memory.create") "local-memory" else "local-calendar-link"
+		return JsonObject(payload + (LOCAL_RPC_ENTITY_ID to JsonPrimitive("$prefix-${newClientRef()}")))
 	}
 	val entity = createEntity(operation) ?: return payload
 	if (payload.localId() != null && payload.clientRef() != null) return payload
@@ -88,8 +100,9 @@ internal fun projectOfflineRows(
 	references: List<LocalEntityReference> = emptyList(),
 	now: Long = System.currentTimeMillis(),
 ): List<JsonObject> {
-	if (entity !in setOf("todos", "events", "sessions")) return canonicalRows
+	if (entity !in setOf("todos", "events", "sessions", "calendarLinks")) return canonicalRows
 	if (entity == "sessions") return projectSessions(canonicalRows, queued, now)
+	if (entity == "calendarLinks") return projectCalendarLinks(canonicalRows, queued, now)
 
 	val rows = linkedMapOf<Int, JsonObject>()
 	val withoutId = mutableListOf<JsonObject>()
@@ -181,6 +194,13 @@ internal fun resolveOfflineWirePayload(
 			output["id"] = JsonPrimitive(remote)
 		}
 	}
+	if (operation in CALENDAR_LINK_ID_OPERATIONS) {
+		val id = output["link_id"]?.jsonPrimitive?.content
+		if (id != null && id.startsWith("local-calendar-link-")) {
+			val remote = remoteRpcIdFor("calendarLink", id) ?: return OfflineWirePayload.WaitingForRpcEntity("calendarLink", id)
+			output["link_id"] = JsonPrimitive(remote)
+		}
+	}
 	return OfflineWirePayload.Ready(JsonObject(output))
 }
 
@@ -188,18 +208,38 @@ internal fun rpcLocalReferenceForCreate(
 	operation: String,
 	payload: JsonObject,
 ): Pair<String, String>? =
-	if (operation == "memory.create") payload.rpcLocalId()?.let { "memory" to it } else null
+	when (operation) {
+		"memory.create" -> payload.rpcLocalId()?.let { "memory" to it }
+		"phone.calendar.link" -> payload.rpcLocalId()?.let { "calendarLink" to it }
+		else -> null
+	}
 
 internal fun resolveRpcProjectionPayload(
 	operation: String,
 	payload: JsonObject,
 	remoteIdFor: (entity: String, localId: String) -> String?,
 ): JsonObject {
-	if (operation !in setOf("memory.update", "memory.delete", "memory.reinforce")) return payload
-	val id = payload["id"]?.jsonPrimitive?.content ?: return payload
-	val remote = remoteIdFor("memory", id) ?: return payload
-	return JsonObject(payload + ("id" to JsonPrimitive(remote)))
+	if (operation in setOf("memory.update", "memory.delete", "memory.reinforce")) {
+		val id = payload["id"]?.jsonPrimitive?.content ?: return payload
+		val remote = remoteIdFor("memory", id) ?: return payload
+		return JsonObject(payload + ("id" to JsonPrimitive(remote)))
+	}
+	if (operation in CALENDAR_LINK_ID_OPERATIONS) {
+		val id = payload["link_id"]?.jsonPrimitive?.content ?: return payload
+		val remote = remoteIdFor("calendarLink", id) ?: return payload
+		return JsonObject(payload + ("link_id" to JsonPrimitive(remote)))
+	}
+	return payload
 }
+
+private val CALENDAR_LINK_ID_OPERATIONS =
+	setOf(
+		"phone.calendar.promote",
+		"phone.calendar.demote",
+		"phone.calendar.detach",
+		"phone.calendar.move",
+		"phone.calendar.conflict.resolve",
+	)
 
 internal fun localReferenceForCreate(
 	operation: String,
@@ -229,6 +269,63 @@ private fun projectSessions(
 			}
 			"session.delete" -> rows.remove(id)
 		}
+	}
+	return rows.values.toList()
+}
+
+private fun projectCalendarLinks(
+	canonicalRows: List<JsonObject>,
+	queued: List<OfflineQueuedMutation>,
+	now: Long,
+): List<JsonObject> {
+	val rows = canonicalRows.associateByTo(linkedMapOf()) { it["id"]?.jsonPrimitive?.content.orEmpty() }
+	for (change in queued) {
+		if (change.operation == "phone.calendar.link") {
+			val id = change.payload.rpcLocalId() ?: continue
+			rows[id] =
+				buildJsonObject {
+					put("id", id)
+					put("provider_calendar_id", change.payload["provider_calendar_id"] ?: JsonPrimitive(""))
+					put("provider_event_id", JsonNull)
+					put("entity_type", "event")
+					put("entity_id", change.payload["event_id"] ?: JsonNull)
+					put("ownership", "linked")
+					put("state", "pending_create")
+					put("conflict_json", JsonNull)
+					put("created_at", now)
+					put("updated_at", now)
+				}
+			continue
+		}
+		val id = change.payload["link_id"]?.jsonPrimitive?.content ?: continue
+		val current = rows[id] ?: continue
+		val patch = current.toMutableMap()
+		when (change.operation) {
+			"phone.calendar.promote" -> {
+				patch["ownership"] = JsonPrimitive("linked")
+				patch["conflict_json"] = JsonNull
+			}
+			"phone.calendar.demote" -> {
+				patch["ownership"] = JsonPrimitive("device_only")
+				patch["state"] = JsonPrimitive("active")
+				patch["conflict_json"] = JsonNull
+			}
+			"phone.calendar.detach" -> {
+				patch["state"] = JsonPrimitive("pending_delete")
+				patch["conflict_json"] = JsonNull
+			}
+			"phone.calendar.move" -> {
+				change.payload["provider_calendar_id"]?.let { patch["provider_calendar_id"] = it }
+				patch["state"] = JsonPrimitive("pending_update")
+				patch["conflict_json"] = JsonNull
+			}
+			"phone.calendar.conflict.resolve" -> {
+				patch["state"] = JsonPrimitive("pending_update")
+				patch["conflict_json"] = JsonNull
+			}
+		}
+		patch["updated_at"] = JsonPrimitive(now)
+		rows[id] = JsonObject(patch)
 	}
 	return rows.values.toList()
 }

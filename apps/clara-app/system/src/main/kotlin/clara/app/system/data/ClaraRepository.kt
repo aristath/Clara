@@ -82,7 +82,7 @@ class ClaraRepository(
 	): Result<Unit> {
 		val entity = if (op == "todo.create") "todos" else if (op == "event.create") "events" else null
 		val prepared =
-			if (entity == null && op != "memory.create") {
+			if (entity == null && op != "memory.create" && op != "phone.calendar.link") {
 				payload
 			} else {
 				prepareOfflineMutation(

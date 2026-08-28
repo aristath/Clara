@@ -29,6 +29,7 @@ import clara.app.system.security.SensitivePayloadCodec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -139,6 +140,7 @@ class MirrorDb(
 		createV21Tables(db)
 		createV22Tables(db)
 		createV23Tables(db)
+		createV24Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -175,6 +177,7 @@ class MirrorDb(
 		if (oldVersion < 21) createV21Tables(db)
 		if (oldVersion < 22) createV22Tables(db)
 		if (oldVersion < 23) createV23Tables(db)
+		if (oldVersion < 24) createV24Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -620,6 +623,26 @@ class MirrorDb(
 		db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_rpc_entity_refs_remote ON local_rpc_entity_refs(entity, remote_id)")
 	}
 
+	private fun createV24Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE local_rpc_entity_refs_v24 (
+				entity TEXT NOT NULL CHECK(entity IN ('memory', 'calendarLink')),
+				local_id TEXT NOT NULL,
+				remote_id TEXT,
+				created_at INTEGER NOT NULL,
+				acked_at INTEGER,
+				PRIMARY KEY (entity, local_id)
+			)""",
+		)
+		db.execSQL(
+			"""INSERT INTO local_rpc_entity_refs_v24(entity, local_id, remote_id, created_at, acked_at)
+			SELECT entity, local_id, remote_id, created_at, acked_at FROM local_rpc_entity_refs""",
+		)
+		db.execSQL("DROP TABLE local_rpc_entity_refs")
+		db.execSQL("ALTER TABLE local_rpc_entity_refs_v24 RENAME TO local_rpc_entity_refs")
+		db.execSQL("CREATE INDEX idx_local_rpc_entity_refs_remote ON local_rpc_entity_refs(entity, remote_id)")
+	}
+
 	private fun tableHasColumn(
 		db: SQLiteDatabase,
 		table: String,
@@ -773,7 +796,8 @@ class MirrorDb(
 		if (operations.isEmpty()) return canonical
 		val queued =
 			outboxForOperations(operations).mapNotNull { item ->
-				val payload = runCatching(item::payloadObject).getOrNull() ?: return@mapNotNull null
+				val rawPayload = runCatching(item::payloadObject).getOrNull() ?: return@mapNotNull null
+				val payload = resolveRpcProjectionPayload(item.op, rawPayload, ::remoteRpcIdForLocal)
 				OfflineQueuedMutation(item.op, payload, item.status == "failed")
 			}
 		return projectOfflineRows(entity, canonical, queued, localEntityReferences(entity))
@@ -3543,18 +3567,45 @@ class MirrorDb(
 		ref: JsonObject?,
 		now: Long = System.currentTimeMillis(),
 	): Boolean {
-		if (op == "memory.create") {
-			val remoteId = ref?.get("id")?.jsonPrimitive?.content?.takeIf(String::isNotBlank) ?: return false
+		if (op == "memory.create" || op == "phone.calendar.link") {
 			val item = outboxItem(idemKey) ?: return false
 			val payload = runCatching(item::payloadObject).getOrNull() ?: return false
 			val local = rpcLocalReferenceForCreate(op, payload) ?: return LOCAL_RPC_ENTITY_ID !in payload
+			val remoteId =
+				ref
+					?.get(if (op == "memory.create") "id" else "linkId")
+					?.jsonPrimitive
+					?.content
+					?.takeIf(String::isNotBlank)
+					?: return false
 			val values = ContentValues().apply { put("remote_id", remoteId); put("acked_at", now) }
-			return writableDatabase.update(
-				"local_rpc_entity_refs",
-				values,
-				"entity = ? AND local_id = ? AND remote_id IS NULL",
-				arrayOf(local.first, local.second),
-			) == 1 || remoteRpcIdForLocal(local.first, local.second) == remoteId
+			val mapped =
+				writableDatabase.update(
+					"local_rpc_entity_refs",
+					values,
+					"entity = ? AND local_id = ? AND remote_id IS NULL",
+					arrayOf(local.first, local.second),
+				) == 1 || remoteRpcIdForLocal(local.first, local.second) == remoteId
+			if (!mapped) return false
+			if (op == "phone.calendar.link") {
+				val rawEventId = payload["event_id"]?.jsonPrimitive?.intOrNull ?: return false
+				val eventId = if (rawEventId < 0) remoteIdForLocal("events", rawEventId) ?: return false else rawEventId
+				val row =
+					buildJsonObject {
+						put("id", remoteId)
+						put("provider_calendar_id", payload["provider_calendar_id"] ?: JsonPrimitive(""))
+						put("provider_event_id", JsonNull)
+						put("entity_type", "event")
+						put("entity_id", eventId)
+						put("ownership", "linked")
+						put("state", ref["state"] ?: JsonPrimitive("pending_create"))
+						put("conflict_json", JsonNull)
+						put("created_at", now)
+						put("updated_at", now)
+					}
+				upsertRows("calendarLinks", mapOf("calendarLinks:$remoteId" to row.toString()))
+			}
+			return true
 		}
 		val entity =
 			when (op) {
@@ -4058,7 +4109,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 23
+		const val VERSION = 24
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000

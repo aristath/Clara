@@ -221,6 +221,85 @@ class OfflineMutationsTest {
 	}
 
 	@Test
+	fun `calendar links receive stable local identities and dependent writes wait for reconciliation`() {
+		val prepared =
+			prepareOfflineMutation(
+				"phone.calendar.link",
+				buildJsonObject { put("provider_calendar_id", "work"); put("event_id", 7) },
+				emptyList(),
+				emptyList(),
+			) { "link-ref" }
+		val localId = prepared[LOCAL_RPC_ENTITY_ID]!!.jsonPrimitive.content
+		assertEquals("local-calendar-link-link-ref", localId)
+		assertEquals("calendarLink" to localId, rpcLocalReferenceForCreate("phone.calendar.link", prepared))
+
+		val createWire =
+			assertIs<OfflineWirePayload.Ready>(
+				resolveOfflineWirePayload("phone.calendar.link", prepared, remoteIdFor = { _, _ -> null }),
+			)
+		assertNull(createWire.payload[LOCAL_RPC_ENTITY_ID])
+
+		val move = buildJsonObject { put("link_id", localId); put("provider_calendar_id", "personal") }
+		assertEquals(
+			OfflineWirePayload.WaitingForRpcEntity("calendarLink", localId),
+			resolveOfflineWirePayload("phone.calendar.move", move, remoteIdFor = { _, _ -> null }),
+		)
+		val ready =
+			assertIs<OfflineWirePayload.Ready>(
+				resolveOfflineWirePayload(
+					"phone.calendar.move",
+					move,
+					remoteRpcIdFor = { _, _ -> "remote-link" },
+					remoteIdFor = { _, _ -> null },
+				),
+			)
+		assertEquals("remote-link", ready.payload["link_id"]!!.jsonPrimitive.content)
+
+		val localEventLink =
+			buildJsonObject {
+				put("provider_calendar_id", "work")
+				put("event_id", -42)
+				put(LOCAL_RPC_ENTITY_ID, "local-calendar-link-event")
+			}
+		assertEquals(
+			OfflineWirePayload.Waiting("events", -42),
+			resolveOfflineWirePayload("phone.calendar.link", localEventLink, remoteIdFor = { _, _ -> null }),
+		)
+		val resolvedEventLink =
+			assertIs<OfflineWirePayload.Ready>(
+				resolveOfflineWirePayload(
+					"phone.calendar.link",
+					localEventLink,
+					remoteIdFor = { entity, localId -> if (entity == "events" && localId == -42) 84 else null },
+				),
+			)
+		assertEquals(84, resolvedEventLink.payload["event_id"]!!.jsonPrimitive.int)
+	}
+
+	@Test
+	fun `calendar link lifecycle projects in causal order`() {
+		val localId = "local-calendar-link-one"
+		val create =
+			OfflineQueuedMutation(
+				"phone.calendar.link",
+				buildJsonObject {
+					put("provider_calendar_id", "work")
+					put("event_id", 7)
+					put(LOCAL_RPC_ENTITY_ID, localId)
+				},
+			)
+		val move = OfflineQueuedMutation("phone.calendar.move", buildJsonObject { put("link_id", localId); put("provider_calendar_id", "personal") })
+		val detach = OfflineQueuedMutation("phone.calendar.detach", buildJsonObject { put("link_id", localId) })
+
+		val projected = projectOfflineRows("calendarLinks", emptyList(), listOf(create, move, detach), now = 123).single()
+		assertEquals(localId, projected["id"]!!.jsonPrimitive.content)
+		assertEquals("7", projected["entity_id"]!!.jsonPrimitive.content)
+		assertEquals("personal", projected["provider_calendar_id"]!!.jsonPrimitive.content)
+		assertEquals("linked", projected["ownership"]!!.jsonPrimitive.content)
+		assertEquals("pending_delete", projected["state"]!!.jsonPrimitive.content)
+	}
+
+	@Test
 	fun `session mutations project rename archive restore and delete`() {
 		val original = buildJsonObject { put("id", "chat-1"); put("name", "Before"); put("archived_at", JsonNull) }
 		val renamed = OfflineQueuedMutation("session.rename", buildJsonObject { put("sessionId", "chat-1"); put("name", "After") })
