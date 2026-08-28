@@ -74,6 +74,7 @@ class ClaraShellInstrumentedTest {
 			compose.onAllNodesWithContentDescription("Navigate to $removed").assertCountEquals(0)
 		}
 		compose.onNodeWithContentDescription("Navigate to Calendar").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Navigate to Automations").assertIsDisplayed()
 		compose.onNodeWithText("Calendar").performClick()
 		compose.runOnIdle {
 			assertEquals(NavigationAction.Select(AppDestination.CALENDAR), action)

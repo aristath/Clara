@@ -12,6 +12,7 @@ enum class AppDestination(
 	CHAT("Chat"),
 	CALENDAR("Calendar"),
 	TODOS("Todos"),
+	AUTOMATIONS("Automations"),
 	OVERVIEW("Overview"),
 	PROFILE("Profile"),
 	FILES("Files"),

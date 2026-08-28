@@ -119,18 +119,12 @@ class AutomationEditorModelTest {
 	fun `every supported phone command remains selectable`() {
 		assertEquals(22, PHONE_COMMAND_KINDS.distinct().size)
 		for (kind in PHONE_COMMAND_KINDS) {
-			val editor =
-				newAutomationEditor(now).copy(
-					name = kind,
-					scope = AutomationScope.DEVICE,
-					action =
-						buildJsonObject {
-							put("kind", "phone_command")
-							put("request", buildJsonObject { put("kind", kind) })
-						},
-				)
-			assertTrue(editor.toRuleDraft().isSuccess, kind)
+			val editor = newAutomationEditor(now).withAction(AutomationActionKind.PHONE_COMMAND).withPhoneCommand(kind)
+			assertEquals(kind, editor.action["request"]?.jsonObject?.get("kind")?.jsonPrimitive?.content)
+			assertEquals(AutomationScope.DEVICE, editor.scope)
 		}
+		val executable = newAutomationEditor(now).withAction(AutomationActionKind.PHONE_COMMAND).withPhoneCommand("flashlight_set").copy(name = "Light")
+		assertTrue(executable.toRuleDraft().isSuccess)
 	}
 
 	@Test

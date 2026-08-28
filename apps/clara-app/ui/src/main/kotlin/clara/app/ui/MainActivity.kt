@@ -85,6 +85,7 @@ import clara.app.ui.navigation.NavigationReducer
 import clara.app.ui.navigation.rememberNavigationState
 import clara.app.ui.screens.ArtifactsScreen
 import clara.app.ui.screens.CalendarScreen
+import clara.app.ui.screens.AutomationsScreen
 import clara.app.ui.screens.ChatSurface
 import clara.app.ui.screens.ConnectScreen
 import clara.app.ui.screens.DiagnosticsScreen
@@ -655,6 +656,7 @@ private fun PairedClaraApp(
 					initialCreateTitle = requestedInvocation?.takeIf { it.createTodo }?.todoTitle,
 					initialCreateDescription = requestedInvocation?.takeIf { it.createTodo }?.todoDescription,
 				)
+			AppDestination.AUTOMATIONS -> AutomationsScreen(repository)
 			AppDestination.OVERVIEW ->
 				OverviewScreen(
 					repository = repository,

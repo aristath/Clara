@@ -30,6 +30,7 @@ import java.time.ZonedDateTime
 internal data class AutomationEditorState(
 	val id: String? = null,
 	val revision: Long? = null,
+	val archived: Boolean = false,
 	val name: String = "",
 	val enabled: Boolean = true,
 	val scope: AutomationScope = AutomationScope.GLOBAL,
@@ -60,6 +61,18 @@ internal data class AutomationEditorState(
 			action = defaultAutomationAction(kind),
 			scope = if (kind == AutomationActionKind.PHONE_COMMAND) AutomationScope.DEVICE else scope,
 		)
+
+	fun withPhoneCommand(kind: String): AutomationEditorState {
+		require(kind in PHONE_COMMAND_KINDS) { "Unsupported phone action" }
+		return copy(
+			action =
+				buildJsonObject {
+					put("kind", AutomationActionKind.PHONE_COMMAND.wireValue)
+					put("request", defaultPhoneRequest(kind))
+				},
+			scope = AutomationScope.DEVICE,
+		)
+	}
 
 	fun withAuthority(value: AutomationAuthority): AutomationEditorState {
 		val allowed = actionKindsForAuthority(value)
@@ -101,6 +114,7 @@ internal data class AutomationEditorState(
 		buildJsonObject {
 			id?.let { put("id", it) }
 			revision?.let { put("revision", it) }
+			put("archived", archived)
 			put("name", name)
 			put("enabled", enabled)
 			put("scope", scope.wireValue)
@@ -122,6 +136,7 @@ internal fun automationEditorFromRule(rule: AutomationRule): AutomationEditorSta
 	AutomationEditorState(
 		id = rule.id,
 		revision = rule.revision,
+		archived = rule.archived,
 		name = rule.name,
 		enabled = rule.enabled,
 		scope = rule.scope,
@@ -138,6 +153,7 @@ internal fun decodeAutomationEditor(value: String?): AutomationEditorState? =
 		AutomationEditorState(
 			id = row.optionalString("id"),
 			revision = row["revision"]?.jsonPrimitive?.longOrNull,
+			archived = row["archived"]?.jsonPrimitive?.booleanOrNull ?: false,
 			name = row.string("name").orEmpty(),
 			enabled = row["enabled"]?.jsonPrimitive?.booleanOrNull ?: true,
 			scope = row.string("scope").toScope() ?: error("Invalid automation scope"),
@@ -205,8 +221,43 @@ internal fun defaultAutomationAction(kind: AutomationActionKind): JsonObject =
 		AutomationActionKind.PHONE_COMMAND ->
 			buildJsonObject {
 				put("kind", kind.wireValue)
-				put("request", buildJsonObject { put("kind", "flashlight_set"); put("enabled", true) })
+				put("request", defaultPhoneRequest("flashlight_set"))
 			}
+	}
+
+internal fun defaultPhoneRequest(kind: String): JsonObject =
+	when (kind) {
+		"message_compose" -> buildJsonObject { put("kind", kind); put("recipient", ""); put("body", "") }
+		"call_prepare" -> buildJsonObject { put("kind", kind); put("phoneNumber", "") }
+		"contact_create" -> buildJsonObject { put("kind", kind); put("draft", buildJsonObject { put("displayName", "") }) }
+		"contact_edit" -> buildJsonObject { put("kind", kind); put("contactId", ""); put("draft", buildJsonObject { put("displayName", "") }) }
+		"location_current" -> buildJsonObject { put("kind", kind); put("precision", "approximate") }
+		"navigation_prepare" -> buildJsonObject { put("kind", kind); put("mode", "navigate"); put("query", "") }
+		"alarm_set" -> buildJsonObject { put("kind", kind); put("hour", 8); put("minutes", 0) }
+		"timer_start" -> buildJsonObject { put("kind", kind); put("seconds", 300) }
+		"flashlight_set" -> buildJsonObject { put("kind", kind); put("enabled", true) }
+		"volume_adjust" ->
+			buildJsonObject { put("kind", kind); put("stream", "media"); put("action", "set"); put("levelPercent", 50) }
+		"media_control" -> buildJsonObject { put("kind", kind); put("action", "toggle") }
+		"dnd_set" -> buildJsonObject { put("kind", kind); put("mode", "off") }
+		"app_open" -> buildJsonObject { put("kind", kind); put("packageName", "") }
+		"settings_open" -> buildJsonObject { put("kind", kind); put("page", "general") }
+		"link_open" -> buildJsonObject { put("kind", kind); put("url", "") }
+		"email_compose" -> buildJsonObject { put("kind", kind); put("to", JsonArray(emptyList())); put("subject", ""); put("body", "") }
+		"contact_open" -> buildJsonObject { put("kind", kind); put("contactId", "") }
+		"document_open" -> buildJsonObject { put("kind", kind); put("source", "workspace"); put("path", "") }
+		"clipboard_read" -> buildJsonObject { put("kind", kind) }
+		"clipboard_write" -> buildJsonObject { put("kind", kind); put("text", ""); put("sensitive", false) }
+		"health_write" -> buildJsonObject { put("kind", kind); put("record", buildJsonObject {}) }
+		"accessibility_workflow" ->
+			buildJsonObject {
+				put("kind", kind)
+				put("userRequest", "")
+				put("allowedPackages", JsonArray(emptyList()))
+				put("steps", JsonArray(emptyList()))
+				put("risk", "ordinary")
+			}
+		else -> error("Unsupported phone action")
 	}
 
 internal fun actionKindsForAuthority(authority: AutomationAuthority): List<AutomationActionKind> =
@@ -351,6 +402,62 @@ private fun validateAction(
 			val request = value["request"] as? JsonObject ?: error("Choose a phone action")
 			val command = request.requiredString("kind", "Choose a phone action")
 			require(command in PHONE_COMMAND_KINDS) { "Choose a supported phone action" }
+			validatePhoneRequest(command, request)
+		}
+	}
+}
+
+private fun validatePhoneRequest(
+	kind: String,
+	request: JsonObject,
+) {
+	when (kind) {
+		"message_compose" ->
+			require(request.string("recipient") != null || request.string("body") != null) { "Enter a recipient or message" }
+		"call_prepare" -> request.requiredString("phoneNumber", "Enter a phone number", 128)
+		"contact_create" -> require((request["draft"] as? JsonObject)?.values?.any { it !is JsonNull && it.toString() != "\"\"" } == true) { "Enter contact details" }
+		"contact_edit" -> {
+			request.requiredString("contactId", "Choose a contact")
+			require((request["draft"] as? JsonObject)?.isNotEmpty() == true) { "Enter contact changes" }
+		}
+		"location_current" -> require(request.string("precision") in setOf("approximate", "precise")) { "Choose location precision" }
+		"navigation_prepare" ->
+			require(request.string("query") != null || (request["latitude"]?.jsonPrimitive?.contentOrNull != null && request["longitude"]?.jsonPrimitive?.contentOrNull != null)) {
+				"Enter a navigation destination"
+			}
+		"alarm_set" -> {
+			require(request.int("hour") in 0..23) { "Choose an alarm hour" }
+			require(request.int("minutes") in 0..59) { "Choose alarm minutes" }
+		}
+		"timer_start" -> require(request.int("seconds") in 1..86_400) { "Timer length must be between 1 second and 24 hours" }
+		"flashlight_set" -> require(request["enabled"]?.jsonPrimitive?.booleanOrNull != null) { "Choose a flashlight state" }
+		"volume_adjust" -> {
+			require(request.string("stream") in setOf("media", "ring", "notification", "alarm")) { "Choose a volume stream" }
+			val action = request.string("action")
+			require(action in setOf("set", "raise", "lower", "mute", "unmute")) { "Choose a volume action" }
+			if (action == "set") require(request.int("levelPercent") in 0..100) { "Volume must be between 0 and 100" }
+		}
+		"media_control" -> require(request.string("action") in setOf("play", "pause", "toggle", "next", "previous", "stop")) { "Choose a media action" }
+		"dnd_set" -> require(request.string("mode") in setOf("off", "priority", "alarms_only", "total_silence")) { "Choose a Do Not Disturb mode" }
+		"app_open" -> request.requiredString("packageName", "Enter an application package")
+		"settings_open" -> request.requiredString("page", "Choose a settings page")
+		"link_open" -> request.requiredString("url", "Enter a link")
+		"email_compose" ->
+			require(request.stringList("to").isNotEmpty() || request.string("subject") != null || request.string("body") != null) { "Enter an email recipient or content" }
+		"contact_open" -> request.requiredString("contactId", "Choose a contact")
+		"document_open" -> {
+			val source = request.string("source")
+			require(source in setOf("workspace", "asset")) { "Choose a document source" }
+			if (source == "workspace") request.requiredString("path", "Enter a workspace path")
+			else request.requiredString("assetId", "Enter an asset ID")
+		}
+		"clipboard_read" -> Unit
+		"clipboard_write" -> request.requiredString("text", "Enter clipboard text", 32_768)
+		"health_write" -> require((request["record"] as? JsonObject)?.isNotEmpty() == true) { "Configure a Health Connect record" }
+		"accessibility_workflow" -> {
+			request.requiredString("userRequest", "Describe the accessibility workflow", 1_000)
+			require(request.stringList("allowedPackages").isNotEmpty()) { "Choose allowed applications" }
+			require((request["steps"] as? JsonArray)?.isNotEmpty() == true) { "Add at least one reviewed step" }
 		}
 	}
 }
