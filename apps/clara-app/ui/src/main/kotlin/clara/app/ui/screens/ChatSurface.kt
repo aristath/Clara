@@ -17,6 +17,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,9 +85,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.chat.ChatController
@@ -940,6 +950,51 @@ fun ChatSurface(
 		}
 		onHeaderActionHandled()
 	}
+	val hasComposerContent = draft.isNotBlank() || draftImages.isNotEmpty() || draftExternalContexts.isNotEmpty()
+	val stopAction = running && !hasComposerContent
+	fun performComposerAction() {
+		dismissInput()
+		sendFeedback = null
+		sendFailed = false
+		if (stopAction && active != null) {
+			repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) })
+			return
+		}
+		if (!hasComposerContent || pendingUploads.isNotEmpty()) return
+		val text = draft.trim()
+		val content = encodedChatContent(text, draftImages, draftExternalContexts)
+		val queued =
+			if (running && active != null) {
+				val createdAt = System.currentTimeMillis()
+				val orderAfterId = messages.mapNotNull(ChatMsg::orderId).maxOrNull()
+				repository
+					.mutate(
+						"chat.steer",
+						buildJsonObject {
+							put("sessionId", active)
+							put("content", content)
+							put(CHAT_LOCAL_CREATED_AT, createdAt)
+							orderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
+						},
+					).isSuccess
+			} else {
+				controller.send(text, draftImages, selectedSkillId, draftExternalContexts)
+			}
+		if (queued) {
+			sendFeedback = if (running) "Direction queued" else null
+			draft = ""
+			setImages(emptyList())
+			setExternalContexts(emptyList())
+			controller.updateDraft("")
+			if (!running) {
+				selectedSkillId = null
+				controller.updateSelectedSkillId(null)
+			}
+		} else {
+			sendFeedback = "Couldn’t queue message. Try again."
+			sendFailed = true
+		}
+	}
 
 	Column(Modifier.fillMaxSize()) {
 		if (messages.isEmpty()) {
@@ -1126,8 +1181,6 @@ fun ChatSurface(
 				if (ocrJob != null) TextButton(onClick = { ocrJob?.cancel() }) { Text("Stop") }
 			}
 		}
-		val hasComposerContent = draft.isNotBlank() || draftImages.isNotEmpty() || draftExternalContexts.isNotEmpty()
-		val stopAction = running && !hasComposerContent
 		Row(
 			Modifier.fillMaxWidth().padding(10.dp),
 			verticalAlignment = Alignment.Bottom,
@@ -1143,54 +1196,34 @@ fun ChatSurface(
 			OutlinedTextField(
 				value = draft,
 				onValueChange = { draft = it; sendFeedback = null; sendFailed = false },
-				modifier = Modifier.weight(1f).focusRequester(composerFocus),
+				modifier =
+					Modifier
+						.weight(1f)
+						.focusRequester(composerFocus)
+						.onPreviewKeyEvent { event ->
+							val shortcut = event.key == Key.Enter && (event.isCtrlPressed || event.isMetaPressed)
+							if (!shortcut) {
+								false
+							} else {
+								if (event.type == KeyEventType.KeyUp && hasComposerContent && pendingUploads.isEmpty()) {
+									performComposerAction()
+								}
+								true
+							}
+						},
 				placeholder = { Text(if (running) "Steer Clara…" else "Message Clara…") },
 				minLines = 1,
 				maxLines = 6,
+				keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+				keyboardActions =
+					KeyboardActions(
+						onSend = {
+							if (hasComposerContent && pendingUploads.isEmpty()) performComposerAction()
+						},
+					),
 			)
 			FilledIconButton(
-				onClick = {
-					dismissInput()
-					sendFeedback = null
-					sendFailed = false
-					if (stopAction && active != null) {
-						repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) })
-					} else {
-						val text = draft.trim()
-						val content = encodedChatContent(text, draftImages, draftExternalContexts)
-						val queued =
-							if (running && active != null) {
-								val createdAt = System.currentTimeMillis()
-								val orderAfterId = messages.mapNotNull(ChatMsg::orderId).maxOrNull()
-								repository
-									.mutate(
-										"chat.steer",
-										buildJsonObject {
-											put("sessionId", active)
-											put("content", content)
-											put(CHAT_LOCAL_CREATED_AT, createdAt)
-											orderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
-										},
-									).isSuccess
-							} else {
-								controller.send(text, draftImages, selectedSkillId, draftExternalContexts)
-							}
-						if (queued) {
-							sendFeedback = if (running) "Direction queued" else null
-							draft = ""
-							setImages(emptyList())
-							setExternalContexts(emptyList())
-							controller.updateDraft("")
-							if (!running) {
-								selectedSkillId = null
-								controller.updateSelectedSkillId(null)
-							}
-						} else {
-							sendFeedback = "Couldn’t queue message. Try again."
-							sendFailed = true
-						}
-					}
-				},
+				onClick = ::performComposerAction,
 				enabled = if (stopAction) active != null else hasComposerContent && pendingUploads.isEmpty(),
 			) {
 				if (stopAction) Icon(Icons.Outlined.StopCircle, contentDescription = "Stop Clara")
