@@ -315,6 +315,7 @@ fun PhoneAccessPanel(
 	var confirmCalendarDelete by remember { mutableStateOf(false) }
 	var calendarDisableError by rememberSaveable { mutableStateOf<String?>(null) }
 	var calendarDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
+	var calendarSettingsError by rememberSaveable { mutableStateOf<String?>(null) }
 	var calendarFeedback by remember { mutableStateOf<String?>(null) }
 	var showContactPrimer by remember { mutableStateOf(false) }
 	var showContactSettings by remember { mutableStateOf(false) }
@@ -710,16 +711,23 @@ fun PhoneAccessPanel(
 		CalendarLinkageDialog(
 			state = state.calendarAccess,
 			data = state.calendarData,
+			actionError = calendarSettingsError,
 			onSave = { selected ->
+				val result = access.configureCalendars(selected)
 				calendarFeedback =
-					when (access.configureCalendars(selected)) {
+					when (result) {
 						CalendarConfigurationResult.QUEUED -> "Calendar selection queued for Clara."
 						CalendarConfigurationResult.UNCHANGED -> "Calendar selection is up to date."
 						CalendarConfigurationResult.PERMISSION_REQUIRED -> "Calendar access was revoked before saving."
 						CalendarConfigurationResult.PROVIDER_UNAVAILABLE -> "Android's calendar provider is unavailable."
 					}
 				state = access.state()
-				showCalendarPicker = false
+				if (result.isAccepted()) {
+					calendarSettingsError = null
+					showCalendarPicker = false
+				} else {
+					calendarSettingsError = calendarFeedback
+				}
 			},
 			onDisable = {
 				calendarDisableError = null
@@ -740,7 +748,7 @@ fun PhoneAccessPanel(
 				showCalendarPicker = false
 				context.startActivity(access.applicationSettingsIntent())
 			},
-			onDismiss = { showCalendarPicker = false },
+			onDismiss = { calendarSettingsError = null; showCalendarPicker = false },
 		)
 	}
 	if (confirmCalendarDisable) {
@@ -1497,6 +1505,7 @@ internal fun CalendarLinkagePrimer(
 internal fun CalendarLinkageDialog(
 	state: PhoneCalendarAccessState,
 	data: MirrorDb.PhoneCalendarDataSummary = MirrorDb.PhoneCalendarDataSummary(),
+	actionError: String? = null,
 	onSave: (Set<String>) -> Unit,
 	onDisable: () -> Unit = {},
 	onDelete: () -> Unit = {},
@@ -1526,6 +1535,10 @@ internal fun CalendarLinkageDialog(
 						)
 					}
 				}
+				actionError?.takeUnless { it == state.error }?.let { message ->
+					item { Text(message, color = MaterialTheme.colorScheme.error) }
+				}
+				state.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
 				if (!state.readGranted) {
 					item {
 						Text(
