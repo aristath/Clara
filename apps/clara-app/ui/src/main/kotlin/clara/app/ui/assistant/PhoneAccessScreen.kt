@@ -700,9 +700,13 @@ fun PhoneAccessPanel(
 			onSensitive = { access.setIncludeSensitive(it); state = access.state() },
 			onOngoing = { access.setIncludeOngoing(it); state = access.state() },
 			onSystem = { access.setIncludeSystem(it); state = access.state() },
-			onRetentionDays = { access.setRetentionDays(it); state = access.state() },
+			onRetentionDays = {
+				access.setRetentionDays(it).also { queued -> if (queued) state = access.state() }
+			},
 			onRetry = { access.retryNotificationFailures(); state = access.state() },
-			onDelete = { access.deleteNotificationHistory(); state = access.state() },
+			onDelete = {
+				access.deleteNotificationHistory().also { queued -> if (queued) state = access.state() }
+			},
 			onAppMode = { packageName, mode -> access.setAppMode(packageName, mode); notificationRulesVersion += 1 },
 			onChannelMode = { source, mode -> access.setChannelMode(source, mode); notificationRulesVersion += 1 },
 			onDismiss = { showNotificationSettings = false },
@@ -1505,15 +1509,16 @@ internal fun NotificationAwarenessDialog(
 	onSensitive: (Boolean) -> Unit,
 	onOngoing: (Boolean) -> Unit,
 	onSystem: (Boolean) -> Unit,
-	onRetentionDays: (Int) -> Unit,
+	onRetentionDays: (Int) -> Boolean,
 	onRetry: () -> Unit,
-	onDelete: () -> Unit,
+	onDelete: () -> Boolean,
 	onAppMode: (String, NotificationCaptureMode) -> Unit,
 	onChannelMode: (MirrorDb.PhoneNotificationSource, NotificationCaptureMode) -> Unit,
 	onDismiss: () -> Unit,
 ) {
 	var retentionMenu by remember { mutableStateOf(false) }
 	var confirmDelete by remember { mutableStateOf(false) }
+	var actionError by remember { mutableStateOf<String?>(null) }
 	AlertDialog(
 		onDismissRequest = onDismiss,
 		title = { Text("Notification awareness") },
@@ -1537,6 +1542,7 @@ internal fun NotificationAwarenessDialog(
 						)
 					}
 				}
+				if (!confirmDelete) actionError?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
 				item { SettingSwitch("Capture notifications", preferences.enabled, onChecked = onEnabled) }
 				item { SettingSwitch("Sensitive messages and calls", preferences.includeSensitive, onChecked = onSensitive) }
 				item { SettingSwitch("Ongoing notifications", preferences.includeOngoing, onChecked = onOngoing) }
@@ -1549,14 +1555,17 @@ internal fun NotificationAwarenessDialog(
 							listOf(7, 30, 90, 365).forEach { days ->
 								DropdownMenuItem(
 									text = { Text("$days days") },
-									onClick = { retentionMenu = false; onRetentionDays(days) },
+									onClick = {
+										retentionMenu = false
+										actionError = if (onRetentionDays(days)) null else "Could not save the retention change locally. Try again."
+									},
 								)
 							}
 						}
 					}
 				}
 				if (status.failed > 0) item { TextButton(onClick = onRetry) { Text("Retry failed") } }
-				item { TextButton(onClick = { confirmDelete = true }) { Text("Delete history") } }
+				item { TextButton(onClick = { actionError = null; confirmDelete = true }) { Text("Delete history") } }
 				item {
 					Text(
 						"Turning capture off or revoking Android access stops new collection. Existing history remains until its retention period ends or you delete it. A source set to Include overrides category filters.",
@@ -1595,11 +1604,23 @@ internal fun NotificationAwarenessDialog(
 		AlertDialog(
 			onDismissRequest = { confirmDelete = false },
 			title = { Text("Delete notification history?") },
-			text = { Text("This deletes notification history from this phone and Clara. It does not dismiss notifications in Android.") },
-			confirmButton = {
-				TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete on phone and Clara") }
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("This deletes notification history from this phone and Clara. It does not dismiss notifications in Android.")
+					actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
 			},
-			dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+			confirmButton = {
+				TextButton(onClick = {
+					if (onDelete()) {
+						actionError = null
+						confirmDelete = false
+					} else {
+						actionError = "Could not save the history deletion locally. Try again."
+					}
+				}) { Text("Delete on phone and Clara") }
+			},
+			dismissButton = { TextButton(onClick = { actionError = null; confirmDelete = false }) { Text("Cancel") } },
 		)
 	}
 }

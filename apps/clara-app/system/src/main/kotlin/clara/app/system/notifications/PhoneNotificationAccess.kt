@@ -55,13 +55,14 @@ class PhoneNotificationAccess(
 
 	fun setIncludeSystem(value: Boolean) = settings.setIncludeSystem(value)
 
-	fun setRetentionDays(days: Int) {
+	fun setRetentionDays(days: Int): Boolean {
 		val bounded = days.coerceIn(1, PhoneNotificationSettings.MAX_RETENTION_DAYS)
+		if (!enqueue("phone.notification.configure", buildJsonObject { put("retentionDays", bounded) })) return false
 		settings.setRetentionDays(bounded)
 		MirrorDb(appContext).use { db ->
 			db.prunePhoneNotificationRecords(retentionMs = bounded * DAY_MS)
 		}
-		enqueue("phone.notification.configure", buildJsonObject { put("retentionDays", bounded) })
+		return true
 	}
 
 	fun retryFailed(): Int {
@@ -70,12 +71,13 @@ class PhoneNotificationAccess(
 		return retried
 	}
 
-	fun deleteHistory() {
+	fun deleteHistory(): Boolean {
 		val queued =
 			MirrorDb(appContext).use { db ->
 				db.clearPhoneNotificationHistoryAndEnqueuePurge("phone-${UUID.randomUUID()}")
 			}
 		if (queued) wake()
+		return queued
 	}
 
 	fun appMode(packageName: String): NotificationCaptureMode = settings.appMode(packageName)
@@ -96,11 +98,12 @@ class PhoneNotificationAccess(
 		mode: NotificationCaptureMode,
 	) = settings.setChannelMode(packageName, channelId, mode)
 
-	private fun enqueue(op: String, payload: kotlinx.serialization.json.JsonObject) {
+	private fun enqueue(op: String, payload: kotlinx.serialization.json.JsonObject): Boolean {
 		val key = "phone-${UUID.randomUUID()}"
 		val live = DataSyncService.INSTANCE
 		val queued = live?.enqueueWrite(op, payload, key) ?: MirrorDb(appContext).use { it.enqueueOutbox(op, payload, key) }
 		if (queued) wake()
+		return queued
 	}
 
 	private fun wake() {
