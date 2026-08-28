@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -19,6 +20,7 @@ const val LOCAL_FILE_ENTRY = "_clara_file_entry"
 const val LOCAL_IDENTITY_CONTENT = "_clara_identity_content"
 const val LOCAL_REACTION_SESSION_ID = "_clara_reaction_session_id"
 const val LOCAL_SESSION_RETAINED_IDS = "_clara_session_retained_ids"
+const val LOCAL_SESSION_REMOVED_IDS = "_clara_session_removed_ids"
 
 internal data class OfflineQueuedMutation(
 	val operation: String,
@@ -33,6 +35,11 @@ internal data class LocalEntityReference(
 	val createPayload: JsonObject,
 	val remoteId: Int?,
 	val canonicalSeen: Boolean = false,
+)
+
+internal data class SessionHistoryProjectionMutation(
+	val sessionId: String,
+	val removedIds: Set<String>,
 )
 
 internal sealed interface OfflineWirePayload {
@@ -66,6 +73,19 @@ internal fun prepareOfflineMutation(
 	queued: List<OfflineQueuedMutation>,
 	newClientRef: () -> String,
 ): JsonObject {
+	if (operation == "session.clear") {
+		if (payload[LOCAL_SESSION_REMOVED_IDS] is JsonArray) return payload
+		val sessionId = payload["sessionId"]?.jsonPrimitive?.content ?: return payload
+		val removedIds =
+			canonicalRows.mapNotNull { row ->
+				if (row["session_id"]?.jsonPrimitive?.content != sessionId) return@mapNotNull null
+				row["id"]?.jsonPrimitive?.content
+			}
+		return JsonObject(
+			payload +
+				(LOCAL_SESSION_REMOVED_IDS to buildJsonArray { removedIds.forEach { add(JsonPrimitive(it)) } }),
+		)
+	}
 	if (operation == "memory.create" || operation == "phone.calendar.link") {
 		if (payload.rpcLocalId() != null) return payload
 		val prefix = if (operation == "memory.create") "local-memory" else "local-calendar-link"
@@ -152,7 +172,8 @@ internal fun resolveOfflineWirePayload(
 					it != LOCAL_FILE_ENTRY &&
 					it != LOCAL_IDENTITY_CONTENT &&
 					it != LOCAL_REACTION_SESSION_ID &&
-					it != LOCAL_SESSION_RETAINED_IDS
+					it != LOCAL_SESSION_RETAINED_IDS &&
+					it != LOCAL_SESSION_REMOVED_IDS
 			}
 			.toMutableMap()
 	val idEntity = mutationIdEntity(operation)
@@ -202,6 +223,19 @@ internal fun resolveOfflineWirePayload(
 		}
 	}
 	return OfflineWirePayload.Ready(JsonObject(output))
+}
+
+internal fun sessionHistoryProjectionForMutation(
+	operation: String,
+	payload: JsonObject,
+): SessionHistoryProjectionMutation? {
+	if (operation !in setOf("session.clear", "session.replace")) return null
+	val sessionId = payload["sessionId"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank) ?: return null
+	val removed = payload[LOCAL_SESSION_REMOVED_IDS] as? JsonArray ?: return null
+	return SessionHistoryProjectionMutation(
+		sessionId,
+		removed.mapNotNull { (it as? JsonPrimitive)?.content?.takeIf(String::isNotBlank) }.toSet(),
+	)
 }
 
 internal fun rpcLocalReferenceForCreate(

@@ -53,12 +53,36 @@ class OfflineMutationsTest {
 			buildJsonObject {
 				put("sessionId", "chat-a")
 				put(LOCAL_SESSION_RETAINED_IDS, buildJsonArray { add(JsonPrimitive("10")); add(JsonPrimitive("11")) })
+				put(LOCAL_SESSION_REMOVED_IDS, buildJsonArray { add(JsonPrimitive("12")) })
 				put("messages", buildJsonArray {})
 			}
 		val ready = assertIs<OfflineWirePayload.Ready>(resolveOfflineWirePayload("session.replace", payload) { _, _ -> null })
 
 		assertEquals("chat-a", ready.payload["sessionId"]!!.jsonPrimitive.content)
 		assertNull(ready.payload[LOCAL_SESSION_RETAINED_IDS])
+		assertNull(ready.payload[LOCAL_SESSION_REMOVED_IDS])
+	}
+
+	@Test
+	fun `clear chat captures only that sessions mirrored message identities`() {
+		val prepared =
+			prepareOfflineMutation(
+				"session.clear",
+				buildJsonObject { put("sessionId", "chat-a") },
+				listOf(
+					buildJsonObject { put("id", 10); put("session_id", "chat-a") },
+					buildJsonObject { put("id", 11); put("session_id", "chat-b") },
+					buildJsonObject { put("id", 12); put("session_id", "chat-a") },
+				),
+				emptyList(),
+			) { "unused" }
+
+		assertEquals(
+			listOf("10", "12"),
+			(prepared[LOCAL_SESSION_REMOVED_IDS] as JsonArray).map { it.jsonPrimitive.content },
+		)
+		val ready = assertIs<OfflineWirePayload.Ready>(resolveOfflineWirePayload("session.clear", prepared) { _, _ -> null })
+		assertNull(ready.payload[LOCAL_SESSION_REMOVED_IDS])
 	}
 
 	@Test

@@ -100,7 +100,6 @@ import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
-import clara.app.system.service.DataSyncService
 import clara.app.system.sync.LOCAL_REACTION_SESSION_ID
 import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
 import clara.app.system.sync.CHAT_LOCAL_ORDER_AFTER_ID
@@ -226,7 +225,7 @@ fun ChatSurface(
 	val scope = rememberCoroutineScope()
 	val messageListState = rememberLazyListState()
 	val composerFocus = remember { FocusRequester() }
-	val mirrorRevision by DataSyncService.dataRevision.collectAsState()
+	val mirrorRevision by repository.revision.collectAsState()
 	var liveRevision by remember { mutableIntStateOf(0) }
 	var rename by remember { mutableStateOf(false) }
 	var renameValue by remember { mutableStateOf("") }

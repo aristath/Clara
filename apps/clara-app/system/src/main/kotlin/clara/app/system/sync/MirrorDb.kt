@@ -56,6 +56,15 @@ data class AutomationLocalScheduledRow(
 	val payload: JsonObject,
 )
 
+data class ChatHistoryProjection(
+	val idemKey: String,
+	val sessionId: String,
+	val removedIds: Set<String>,
+	val outboxId: Long,
+	val createdAt: Long,
+	val ackedAt: Long?,
+)
+
 /**
  * The app's local mirror — the source of truth the UI reads.
  *
@@ -141,6 +150,7 @@ class MirrorDb(
 		createV22Tables(db)
 		createV23Tables(db)
 		createV24Tables(db)
+		createV25Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -178,11 +188,73 @@ class MirrorDb(
 		if (oldVersion < 22) createV22Tables(db)
 		if (oldVersion < 23) createV23Tables(db)
 		if (oldVersion < 24) createV24Tables(db)
+		if (oldVersion < 25) createV25Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
 		super.onOpen(db)
-		if (!db.isReadOnly) migrateSensitivePayloads(db)
+		if (!db.isReadOnly) {
+			migrateSensitivePayloads(db)
+			backfillChatHistoryProjections(db)
+		}
+	}
+
+	private fun backfillChatHistoryProjections(db: SQLiteDatabase) {
+		val queued = mutableListOf<OutboxItem>()
+		db.query(
+			"outbox",
+			null,
+			"op IN ('session.clear', 'session.replace')",
+			null,
+			null,
+			null,
+			"id",
+		).use { cursor -> while (cursor.moveToNext()) queued += readOutboxItem(cursor) }
+		val missing =
+			queued.filterNot { item ->
+				db.query(
+					"chat_history_projections",
+					arrayOf("idem_key"),
+					"idem_key = ?",
+					arrayOf(item.idemKey),
+					null,
+					null,
+					null,
+					"1",
+				).use { it.moveToFirst() }
+			}
+		if (missing.isEmpty()) return
+		val messageIdsBySession = mutableMapOf<String, MutableSet<String>>()
+		db.query("mirror", arrayOf("rowkey", "payload"), "entity = 'messages'", null, null, null, null).use { cursor ->
+			while (cursor.moveToNext()) {
+				val rowkey = cursor.getString(0)
+				val row =
+					runCatching { Json.parseToJsonElement(decodeMirrorPayload("messages", rowkey, cursor.getString(1))).jsonObject }
+						.getOrNull()
+						?: continue
+				val sessionId = row["session_id"]?.jsonPrimitive?.content ?: continue
+				val messageId = row["id"]?.jsonPrimitive?.content ?: continue
+				messageIdsBySession.getOrPut(sessionId) { mutableSetOf() } += messageId
+			}
+		}
+		for (item in missing) {
+			val payload = runCatching(item::payloadObject).getOrNull() ?: continue
+			val sessionId = payload["sessionId"]?.jsonPrimitive?.content ?: continue
+			val projection =
+				sessionHistoryProjectionForMutation(item.op, payload)
+					?: run {
+						val retained =
+							(payload[LOCAL_SESSION_RETAINED_IDS] as? JsonArray)
+								?.mapNotNull { (it as? JsonPrimitive)?.content }
+								?.toSet()
+								.orEmpty()
+						SessionHistoryProjectionMutation(
+							sessionId,
+							if (item.op == "session.clear") messageIdsBySession[sessionId].orEmpty() else messageIdsBySession[sessionId].orEmpty() - retained,
+						)
+					}
+			insertChatHistoryProjection(db, item.idemKey, projection, item.createdAt)
+		}
 	}
 
 	private fun migrateSensitivePayloads(db: SQLiteDatabase) {
@@ -641,6 +713,20 @@ class MirrorDb(
 		db.execSQL("DROP TABLE local_rpc_entity_refs")
 		db.execSQL("ALTER TABLE local_rpc_entity_refs_v24 RENAME TO local_rpc_entity_refs")
 		db.execSQL("CREATE INDEX idx_local_rpc_entity_refs_remote ON local_rpc_entity_refs(entity, remote_id)")
+	}
+
+	private fun createV25Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS chat_history_projections (
+				idem_key TEXT PRIMARY KEY,
+				session_id TEXT NOT NULL,
+				removed_ids TEXT NOT NULL,
+				outbox_id INTEGER NOT NULL,
+				created_at INTEGER NOT NULL,
+				acked_at INTEGER
+			)""",
+		)
+		db.execSQL("CREATE INDEX IF NOT EXISTS idx_chat_history_projections_session ON chat_history_projections(session_id, outbox_id)")
 	}
 
 	private fun tableHasColumn(
@@ -3390,7 +3476,10 @@ class MirrorDb(
 	): Boolean {
 		val reference = localReferenceForCreate(op, payload)
 		val rpcReference = rpcLocalReferenceForCreate(op, payload)
-		if (reference == null && rpcReference == null) return insertOutbox(writableDatabase, op, payload, idemKey, System.currentTimeMillis())
+		val historyProjection = sessionHistoryProjectionForMutation(op, payload)
+		if (reference == null && rpcReference == null && historyProjection == null) {
+			return insertOutbox(writableDatabase, op, payload, idemKey, System.currentTimeMillis())
+		}
 		val database = writableDatabase
 		database.beginTransaction()
 		return try {
@@ -3416,14 +3505,47 @@ class MirrorDb(
 						put("entity", rpcReference.first)
 						put("local_id", rpcReference.second)
 						put("created_at", createdAt)
-					}
+				}
 				if (database.insertWithOnConflict("local_rpc_entity_refs", null, values, SQLiteDatabase.CONFLICT_IGNORE) == -1L) return false
 			}
+			if (historyProjection != null && !insertChatHistoryProjection(database, idemKey, historyProjection, createdAt)) return false
 			database.setTransactionSuccessful()
 			true
 		} finally {
 			database.endTransaction()
 		}
+	}
+
+	private fun insertChatHistoryProjection(
+		database: SQLiteDatabase,
+		idemKey: String,
+		projection: SessionHistoryProjectionMutation,
+		createdAt: Long,
+	): Boolean {
+		val outboxId =
+			database.query("outbox", arrayOf("id"), "idem_key = ?", arrayOf(idemKey), null, null, null).use { cursor ->
+				if (!cursor.moveToFirst()) return false
+				cursor.getLong(0)
+			}
+		val values =
+			ContentValues().apply {
+				put("idem_key", idemKey)
+				put("session_id", projection.sessionId)
+				put("removed_ids", JsonArray(projection.removedIds.sorted().map(::JsonPrimitive)).toString())
+				put("outbox_id", outboxId)
+				put("created_at", createdAt)
+			}
+		return database.insertWithOnConflict("chat_history_projections", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L ||
+			database.query(
+				"chat_history_projections",
+				arrayOf("idem_key"),
+				"idem_key = ?",
+				arrayOf(idemKey),
+				null,
+				null,
+				null,
+				"1",
+			).use { it.moveToFirst() }
 	}
 
 	private fun insertOutbox(
@@ -3567,6 +3689,18 @@ class MirrorDb(
 		ref: JsonObject?,
 		now: Long = System.currentTimeMillis(),
 	): Boolean {
+		if (op == "session.clear" || op == "session.replace") {
+			val values = ContentValues().apply { put("acked_at", now) }
+			val updated =
+				writableDatabase.update(
+					"chat_history_projections",
+					values,
+					"idem_key = ? AND acked_at IS NULL",
+					arrayOf(idemKey),
+				)
+			if (updated == 1) return true
+			return chatHistoryProjectionsForIdemKey(idemKey)?.ackedAt != null || outboxItem(idemKey) != null
+		}
 		if (op == "memory.create" || op == "phone.calendar.link") {
 			val item = outboxItem(idemKey) ?: return false
 			val payload = runCatching(item::payloadObject).getOrNull() ?: return false
@@ -3681,6 +3815,72 @@ class MirrorDb(
 		return out
 	}
 
+	fun chatHistoryProjections(sessionId: String): List<ChatHistoryProjection> {
+		val projections = mutableListOf<ChatHistoryProjection>()
+		readableDatabase.query(
+			"chat_history_projections",
+			arrayOf("idem_key", "session_id", "removed_ids", "outbox_id", "created_at", "acked_at"),
+			"session_id = ?",
+			arrayOf(sessionId),
+			null,
+			null,
+			"outbox_id",
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val removedIds =
+					runCatching { Json.parseToJsonElement(cursor.getString(2)) as JsonArray }
+						.getOrNull()
+						?.mapNotNull { (it as? JsonPrimitive)?.content }
+						?.toSet()
+						.orEmpty()
+				projections +=
+					ChatHistoryProjection(
+						idemKey = cursor.getString(0),
+						sessionId = cursor.getString(1),
+						removedIds = removedIds,
+						outboxId = cursor.getLong(3),
+						createdAt = cursor.getLong(4),
+						ackedAt = if (cursor.isNull(5)) null else cursor.getLong(5),
+					)
+			}
+		}
+		return projections
+	}
+
+	private fun chatHistoryProjectionsForIdemKey(idemKey: String): ChatHistoryProjection? =
+		readableDatabase.query(
+			"chat_history_projections",
+			arrayOf("session_id"),
+			"idem_key = ?",
+			arrayOf(idemKey),
+			null,
+			null,
+			null,
+		).use { cursor ->
+			if (!cursor.moveToFirst()) null else chatHistoryProjections(cursor.getString(0)).firstOrNull { it.idemKey == idemKey }
+		}
+
+	fun pruneAcknowledgedChatHistoryProjections(
+		sessionId: String,
+		mirroredIds: Set<String>,
+	): Int {
+		val priorChatWrites = outboxForOperations(setOf("chat.send", "chat.steer"))
+		var removed = 0
+		for (projection in chatHistoryProjections(sessionId)) {
+			if (projection.ackedAt == null || projection.removedIds.any(mirroredIds::contains)) continue
+			val unresolvedPriorWrite =
+				priorChatWrites.any { item ->
+					if (item.id > projection.outboxId) return@any false
+					val payload = runCatching(item::payloadObject).getOrNull() ?: return@any true
+					payload["sessionId"]?.jsonPrimitive?.content == sessionId
+				}
+			if (!unresolvedPriorWrite) {
+				removed += writableDatabase.delete("chat_history_projections", "idem_key = ?", arrayOf(projection.idemKey))
+			}
+		}
+		return removed
+	}
+
 	fun hasUnresolvedPhoneCalendarEventChanges(): Boolean =
 		readableDatabase.query(
 			"outbox",
@@ -3705,6 +3905,14 @@ class MirrorDb(
 		val database = writableDatabase
 		database.beginTransaction()
 		try {
+			if (op == "session.clear" || op == "session.replace") {
+				database.update(
+					"chat_history_projections",
+					ContentValues().apply { put("acked_at", System.currentTimeMillis()) },
+					"idem_key = ? AND acked_at IS NULL",
+					arrayOf(idemKey),
+				)
+			}
 			if (op == "automation.event.batch") {
 				database.delete("automation_event_queue", "batch_id = ?", arrayOf(idemKey))
 			}
@@ -3838,8 +4046,18 @@ class MirrorDb(
 			arrayOf(idemKey),
 		) == 1
 
-	fun discardOutbox(idemKey: String): Boolean =
-		writableDatabase.delete("outbox", "idem_key = ? AND status = 'failed'", arrayOf(idemKey)) == 1
+	fun discardOutbox(idemKey: String): Boolean {
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			if (database.delete("outbox", "idem_key = ? AND status = 'failed'", arrayOf(idemKey)) != 1) return false
+			database.delete("chat_history_projections", "idem_key = ?", arrayOf(idemKey))
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
 
 	/** Internal ownership rows are derived from the verified rule mirror and may be removed regardless of retry state. */
 	fun discardAutomationLocalOwnershipOutbox(idemKey: String): Boolean =
@@ -4109,7 +4327,7 @@ class MirrorDb(
 
 	companion object {
 		const val NAME = "mirror.db"
-		const val VERSION = 24
+		const val VERSION = 25
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000

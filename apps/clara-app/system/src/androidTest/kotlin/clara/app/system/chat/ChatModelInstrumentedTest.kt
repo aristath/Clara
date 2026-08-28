@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.service.DataSyncService
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
+import clara.app.system.sync.LOCAL_SESSION_REMOVED_IDS
 import clara.app.system.sync.LOCAL_SESSION_RETAINED_IDS
 import clara.app.system.sync.OfflineWirePayload
 import clara.app.system.sync.resolveOfflineWirePayload
@@ -149,9 +150,91 @@ class ChatModelInstrumentedTest {
 		MirrorDb(context).use { db ->
 			val queued = db.outboxForOperations(setOf("session.replace")).single().payloadObject()
 			assertEquals(listOf("10"), (queued[LOCAL_SESSION_RETAINED_IDS] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content })
+			assertEquals(listOf("11", "12"), (queued[LOCAL_SESSION_REMOVED_IDS] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content })
 			val wire = resolveOfflineWirePayload("session.replace", queued, remoteIdFor = { _, _ -> null })
 			assertNull((wire as OfflineWirePayload.Ready).payload[LOCAL_SESSION_RETAINED_IDS])
+			assertNull(wire.payload[LOCAL_SESSION_REMOVED_IDS])
 		}
+	}
+
+	@Test
+	fun clearHistoryProjectionSurvivesFailureAcknowledgementAndProcessDeath() {
+		val payload =
+			buildJsonObject {
+				put("sessionId", "offline-session")
+				put(
+					LOCAL_SESSION_REMOVED_IDS,
+					kotlinx.serialization.json.buildJsonArray {
+						add(kotlinx.serialization.json.JsonPrimitive("10"))
+						add(kotlinx.serialization.json.JsonPrimitive("11"))
+					},
+				)
+			}
+		MirrorDb(context).use { db ->
+			db.replaceRows(
+				"messages",
+				mapOf(
+					"messages:10" to """{"id":10,"session_id":"offline-session","role":"user","content":"Old","created_at":10}""",
+					"messages:11" to """{"id":11,"session_id":"offline-session","role":"assistant","content":"Reply","created_at":11}""",
+				),
+			)
+			assertTrue(db.enqueueOutbox("session.clear", payload, "clear-history"))
+			assertEquals(1, db.chatHistoryProjections("offline-session").size)
+		}
+
+		ChatModel(context).use { model ->
+			model.setActiveSession("offline-session")
+			assertTrue(model.messages().isEmpty())
+		}
+		MirrorDb(context).use { db -> db.outboxError("clear-history", "rejected", retryable = false) }
+		ChatModel(context).use { restored ->
+			assertEquals("offline-session", restored.activeSessionId)
+			assertTrue(restored.messages().isEmpty())
+		}
+		MirrorDb(context).use { db ->
+			assertTrue(db.retryOutbox("clear-history"))
+			assertTrue(db.prepareOutboxAcknowledgement("session.clear", "clear-history", null, now = 100))
+			db.completeOutboxAcknowledgement("session.clear", "clear-history")
+			assertTrue(db.outboxForOperations(setOf("session.clear")).isEmpty())
+			assertEquals(100L, db.chatHistoryProjections("offline-session").single().ackedAt)
+		}
+		ChatModel(context).use { acknowledged ->
+			assertTrue(acknowledged.messages().isEmpty())
+		}
+		MirrorDb(context).use { db -> db.replaceRows("messages", emptyMap()) }
+		ChatModel(context).use { converged ->
+			assertTrue(converged.messages().isEmpty())
+		}
+		MirrorDb(context).use { db -> assertTrue(db.chatHistoryProjections("offline-session").isEmpty()) }
+	}
+
+	@Test
+	fun deliberatelyDiscardingFailedClearHistoryRestoresTheMirroredTranscript() {
+		MirrorDb(context).use { db ->
+			db.replaceRows(
+				"messages",
+				mapOf("messages:10" to """{"id":10,"session_id":"offline-session","role":"user","content":"Restore me","created_at":10}"""),
+			)
+			val payload =
+				buildJsonObject {
+					put("sessionId", "offline-session")
+					put(
+						LOCAL_SESSION_REMOVED_IDS,
+						kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("10")) },
+					)
+				}
+			assertTrue(db.enqueueOutbox("session.clear", payload, "discard-clear"))
+			db.outboxError("discard-clear", "rejected", retryable = false)
+		}
+		ChatModel(context).use { hidden ->
+			hidden.setActiveSession("offline-session")
+			assertTrue(hidden.messages().isEmpty())
+		}
+		MirrorDb(context).use { db ->
+			assertTrue(db.discardOutbox("discard-clear"))
+			assertTrue(db.chatHistoryProjections("offline-session").isEmpty())
+		}
+		ChatModel(context).use { restored -> assertEquals(listOf("10"), restored.messages().map(ChatMsg::id)) }
 	}
 
 	@Test
