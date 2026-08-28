@@ -1,7 +1,9 @@
 package clara.app.ui.assistant
 
+import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import clara.app.ui.design.ClaraTheme
 import clara.app.system.accessibility.AccessibilityAppPolicy
 import clara.app.system.accessibility.AccessibilityPolicyState
@@ -26,6 +29,7 @@ import clara.app.system.contacts.PhoneContactSummary
 import clara.app.system.context.ApprovedBluetoothDevice
 import clara.app.system.context.PhoneContextAccessState
 import clara.app.system.context.PhoneContextConfiguration
+import clara.app.system.context.PhoneContextDraftStore
 import clara.app.system.context.PhoneContextPermissions
 import clara.app.system.context.PhoneLocationMode
 import clara.app.system.context.PhoneLocationPrecision
@@ -43,6 +47,7 @@ import clara.app.system.notifications.NotificationCapturePreferences
 import clara.app.system.notifications.NotificationCaptureMode
 import clara.app.system.notifications.PhoneNotificationPreview
 import clara.app.system.notifications.PhoneNotificationStatus
+import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.sync.MirrorDb
 import clara.app.ui.health.HealthPermissionUsageScreen
 import kotlinx.serialization.json.buildJsonObject
@@ -873,6 +878,58 @@ class PhoneAccessScreenInstrumentedTest {
 				saved,
 			)
 		}
+	}
+
+	@Test
+	fun phoneContextManagerDoesNotPresentAChangeThatCouldNotBeDrafted() {
+		var saved: PhoneContextConfiguration? = null
+		val attempted = mutableListOf<PhoneContextConfiguration>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneContextDialog(
+					state = phoneContextState(),
+					availableBluetoothDevices = emptyList(),
+					previewCurrent = { null },
+					onSave = { saved = it },
+					onDraft = { attempted += it; false },
+					onEditPlace = {},
+					onAddPlace = {},
+					onRemovePlace = {},
+					onDisable = {},
+					onDelete = {},
+					onRetry = {},
+					onDismiss = {},
+				)
+			}
+		}
+
+		compose.onNodeWithTag("phone-context-mode-background").performScrollTo().performClick()
+		compose.onNodeWithText("Save").performClick()
+
+		compose.runOnIdle {
+			assertEquals(PhoneLocationMode.BACKGROUND, attempted.single().locationMode)
+			assertEquals(PhoneContextConfiguration(), saved)
+		}
+	}
+
+	@Test
+	fun phoneContextManagerRestoresAndCanDiscardAnEncryptedDraft() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		SensitiveDraftStore.clear(context)
+		val stored = PhoneContextConfiguration(activityEnabled = true)
+		assertTrue(PhoneContextDraftStore(context).saveConfiguration(stored))
+
+		compose.setContent {
+			ClaraTheme { PhoneContextAccessControl() }
+		}
+
+		compose.onNodeWithTag("phone-context-dialog").assertIsDisplayed()
+		compose.onNodeWithTag("phone-context-activity").performScrollTo().assertIsOn()
+		compose.onNodeWithText("Cancel").performClick()
+		compose.runOnIdle {
+			assertEquals(null, PhoneContextDraftStore(context).loadConfiguration().getOrThrow())
+		}
+		SensitiveDraftStore.clear(context)
 	}
 
 	@Test
