@@ -36,7 +36,6 @@ import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
 import clara.app.ui.model.long
 import clara.app.ui.model.string
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -139,16 +138,22 @@ fun ProfileScreen(repository: ClaraRepository) {
 	var accountMessage by remember { mutableStateOf<String?>(null) }
 	var identityMessage by remember { mutableStateOf<String?>(null) }
 
-	fun persistDrafts() {
+	fun persistDrafts(
+		nextLabel: String = label,
+		nextSoul: String = soul,
+		nextUser: String = user,
+		nextPin: String = pin,
+		nextPinConfirmation: String = pinConfirmation,
+	) {
 		val draft =
 			ProfileTextDraft(
-				label = label.takeIf { it != savedLabel },
-				soul = soul.takeIf { it != savedSoul },
-				user = user.takeIf { it != savedUser },
+				label = nextLabel.takeIf { it != savedLabel },
+				soul = nextSoul.takeIf { it != savedSoul },
+				user = nextUser.takeIf { it != savedUser },
 			).takeUnless { it.label == null && it.soul == null && it.user == null }
 		restoredDraft = draft
 		repository.saveDraft(PROFILE_TEXT_DRAFT_KEY, draft?.let(::storedProfileTextDraft))
-		val pinDraft = ProfilePinDraft(pin, pinConfirmation).takeUnless { it.pin.isEmpty() && it.confirmation.isEmpty() }
+		val pinDraft = ProfilePinDraft(nextPin, nextPinConfirmation).takeUnless { it.pin.isEmpty() && it.confirmation.isEmpty() }
 		repository.saveSensitiveDraft(PROFILE_PIN_DRAFT_KEY, pinDraft?.let(::storedProfilePinDraft))
 	}
 
@@ -178,12 +183,6 @@ fun ProfileScreen(repository: ClaraRepository) {
 				?.exceptionOrNull()
 				?.message
 		loading = false
-	}
-
-	LaunchedEffect(label, soul, user, pin, pinConfirmation, savedLabel, savedSoul, savedUser, loading) {
-		if (loading) return@LaunchedEffect
-		delay(250)
-		persistDrafts()
 	}
 
 	val draft = ProfileDraft(label, pin, pinConfirmation)
@@ -221,14 +220,19 @@ fun ProfileScreen(repository: ClaraRepository) {
 					)
 					OutlinedTextField(
 						value = label,
-						onValueChange = { label = it; accountMessage = null },
+						onValueChange = { persistDrafts(nextLabel = it); label = it; accountMessage = null },
 						label = { Text("Display name") },
 						singleLine = true,
 						modifier = Modifier.fillMaxWidth().testTag("profile-label"),
 					)
 					OutlinedTextField(
 						value = pin,
-						onValueChange = { pin = it.filter(Char::isDigit).take(4); accountMessage = null },
+						onValueChange = {
+							val value = it.filter(Char::isDigit).take(4)
+							persistDrafts(nextPin = value)
+							pin = value
+							accountMessage = null
+						},
 						label = { Text("New PIN (optional)") },
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
 						visualTransformation = PasswordVisualTransformation(),
@@ -237,7 +241,12 @@ fun ProfileScreen(repository: ClaraRepository) {
 					)
 					OutlinedTextField(
 						value = pinConfirmation,
-						onValueChange = { pinConfirmation = it.filter(Char::isDigit).take(4); accountMessage = null },
+						onValueChange = {
+							val value = it.filter(Char::isDigit).take(4)
+							persistDrafts(nextPinConfirmation = value)
+							pinConfirmation = value
+							accountMessage = null
+						},
 						label = { Text("Confirm new PIN") },
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
 						visualTransformation = PasswordVisualTransformation(),
@@ -293,14 +302,14 @@ fun ProfileScreen(repository: ClaraRepository) {
 					)
 					OutlinedTextField(
 						value = soul,
-						onValueChange = { soul = it; identityMessage = null },
+						onValueChange = { persistDrafts(nextSoul = it); soul = it; identityMessage = null },
 						label = { Text("Clara's identity") },
 						minLines = 6,
 						modifier = Modifier.fillMaxWidth().testTag("profile-soul"),
 					)
 					OutlinedTextField(
 						value = user,
-						onValueChange = { user = it; identityMessage = null },
+						onValueChange = { persistDrafts(nextUser = it); user = it; identityMessage = null },
 						label = { Text("About you") },
 						minLines = 6,
 						modifier = Modifier.fillMaxWidth().testTag("profile-user"),

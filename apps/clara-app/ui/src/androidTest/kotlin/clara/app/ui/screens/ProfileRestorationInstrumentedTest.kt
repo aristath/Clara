@@ -40,12 +40,12 @@ class ProfileRestorationInstrumentedTest {
 		onNodeWithTag("profile-pin").performTextInput("1234")
 		onNodeWithTag("profile-pin-confirmation").performTextInput("1234")
 		onNodeWithTag("profile-soul").performTextReplacement("Clara restored")
-		waitUntil(timeoutMillis = 5_000) {
+		runOnIdle {
 			val stored = source.loadDraft("profile:text").orEmpty()
-			stored.contains("Ari restored") && stored.contains("Clara restored")
+			assertEquals(true, stored.contains("Ari restored") && stored.contains("Clara restored"))
+			assertEquals(true, source.loadSensitiveDraft("profile:pin").orEmpty().contains("1234"))
 		}
 		assertFalse(source.loadDraft("profile:text").orEmpty().contains("1234"))
-		waitUntil(timeoutMillis = 5_000) { source.loadSensitiveDraft("profile:pin").orEmpty().contains("1234") }
 		restoration.emulateSaveAndRestore()
 
 		onNodeWithTag("profile-label").assertTextContains("Ari restored")
@@ -53,6 +53,6 @@ class ProfileRestorationInstrumentedTest {
 		onNodeWithText("Save account").performClick()
 		assertFalse(source.loadDraft("profile:text").orEmpty().contains("1234"))
 		assertEquals("1234", source.enqueued.single().second["pin"]?.toString()?.trim('"'))
-		waitUntil(timeoutMillis = 5_000) { source.loadSensitiveDraft("profile:pin") == null }
+		runOnIdle { assertEquals(null, source.loadSensitiveDraft("profile:pin")) }
 	}
 }
