@@ -243,6 +243,7 @@ fun ChatSurface(
 	var liveRevision by remember { mutableIntStateOf(0) }
 	var rename by remember { mutableStateOf(false) }
 	var renameValue by remember { mutableStateOf("") }
+	var chatActionError by remember { mutableStateOf<String?>(null) }
 	var clearSession by remember { mutableStateOf(false) }
 	var deleteSession by remember { mutableStateOf(false) }
 	var editingMessage by remember { mutableStateOf<ChatMsg?>(null) }
@@ -911,6 +912,13 @@ fun ChatSurface(
 	}
 	val contextUsage = remember(liveRevision, active) { controller.contextUsageTokens() }
 	val activeName = activeSession?.name ?: "New chat"
+	LaunchedEffect(active) {
+		val sessionId = active ?: return@LaunchedEffect
+		val restored = repository.loadDraft(chatRenameDraftKey(sessionId)) ?: return@LaunchedEffect
+		renameValue = restored
+		chatActionError = null
+		rename = true
+	}
 	val running =
 		remember(mirrorRevision, active) {
 			active != null &&
@@ -937,7 +945,10 @@ fun ChatSurface(
 			ChatHeaderAction.SETTINGS -> chatSettingsDialog = true
 			ChatHeaderAction.RENAME -> {
 				if (active != null) {
-					renameValue = activeName
+					val value = repository.loadDraft(chatRenameDraftKey(active)) ?: activeName
+					repository.saveDraft(chatRenameDraftKey(active), value)
+					renameValue = value
+					chatActionError = null
 					rename = true
 				}
 			}
@@ -945,17 +956,33 @@ fun ChatSurface(
 			ChatHeaderAction.USE_SKILL -> skillDialog = true
 			ChatHeaderAction.COMPACT -> {
 				active?.let {
-					if (repository.mutate("session.compact", buildJsonObject { put("sessionId", it) }).isSuccess) controller.clearContextUsage()
+					if (repository.mutate("session.compact", buildJsonObject { put("sessionId", it) }).isSuccess) {
+						controller.clearContextUsage()
+					} else {
+						sendFeedback = "Couldn’t queue chat compaction. Try again."
+						sendFailed = true
+					}
 				}
 			}
-			ChatHeaderAction.CLEAR -> if (active != null) clearSession = true
+			ChatHeaderAction.CLEAR -> if (active != null) {
+				chatActionError = null
+				clearSession = true
+			}
 			ChatHeaderAction.ARCHIVE -> {
 				active?.let {
-					repository.mutate("session.archive", buildJsonObject { put("sessionId", it); put("archived", activeSession?.archived != true) })
-					if (activeSession?.archived != true) controller.newChat()
+					val archiving = activeSession?.archived != true
+					if (repository.mutate("session.archive", buildJsonObject { put("sessionId", it); put("archived", archiving) }).isSuccess) {
+						if (archiving) controller.newChat()
+					} else {
+						sendFeedback = "Couldn’t queue the archive change. Try again."
+						sendFailed = true
+					}
 				}
 			}
-			ChatHeaderAction.DELETE -> if (active != null) deleteSession = true
+			ChatHeaderAction.DELETE -> if (active != null) {
+				chatActionError = null
+				deleteSession = true
+			}
 			null -> return@LaunchedEffect
 		}
 		onHeaderActionHandled()
@@ -967,7 +994,10 @@ fun ChatSurface(
 		sendFeedback = null
 		sendFailed = false
 		if (stopAction && active != null) {
-			repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) })
+			if (repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) }).isFailure) {
+				sendFeedback = "Couldn’t queue the stop request. Try again."
+				sendFailed = true
+			}
 			return
 		}
 		if (!hasComposerContent || pendingUploads.isNotEmpty()) return
@@ -1403,47 +1433,98 @@ fun ChatSurface(
 
 	if (rename) {
 		AlertDialog(
-			onDismissRequest = { rename = false },
+			onDismissRequest = {
+				active?.let { repository.saveDraft(chatRenameDraftKey(it), null) }
+				chatActionError = null
+				rename = false
+			},
 			title = { Text("Rename chat") },
-			text = { OutlinedTextField(renameValue, { renameValue = it }, label = { Text("Name") }) },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					OutlinedTextField(
+						renameValue,
+						{ next ->
+							active?.let { repository.saveDraft(chatRenameDraftKey(it), next) }
+							renameValue = next
+							chatActionError = null
+						},
+						label = { Text("Name") },
+					)
+					chatActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
 			confirmButton = {
 				Button(
-					onClick = { active?.let { repository.mutate("session.rename", buildJsonObject { put("sessionId", it); put("name", renameValue.trim()) }) }; rename = false },
+					onClick = {
+						val sessionId = active ?: return@Button
+						if (repository.mutate("session.rename", buildJsonObject { put("sessionId", sessionId); put("name", renameValue.trim()) }).isSuccess) {
+							repository.saveDraft(chatRenameDraftKey(sessionId), null)
+							chatActionError = null
+							rename = false
+						} else {
+							chatActionError = "Couldn’t save the rename locally. Try again."
+						}
+					},
 					enabled = renameValue.isNotBlank(),
 				) { Text("Save") }
 			},
-			dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } },
+			dismissButton = {
+				TextButton(onClick = {
+					active?.let { repository.saveDraft(chatRenameDraftKey(it), null) }
+					chatActionError = null
+					rename = false
+				}) { Text("Cancel") }
+			},
 		)
 	}
 	if (deleteSession) {
 		AlertDialog(
-			onDismissRequest = { deleteSession = false },
+			onDismissRequest = { chatActionError = null; deleteSession = false },
 			title = { Text("Delete this chat?") },
-			text = { Text("The conversation and its messages will be removed from Clara.") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("The conversation and its messages will be removed from Clara.")
+					chatActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
 			confirmButton = {
 				TextButton(onClick = {
-					active?.let { repository.mutate("session.delete", buildJsonObject { put("sessionId", it) }) }
-					controller.newChat()
-					deleteSession = false
+					val sessionId = active ?: return@TextButton
+					if (repository.mutate("session.delete", buildJsonObject { put("sessionId", sessionId) }).isSuccess) {
+						controller.newChat()
+						chatActionError = null
+						deleteSession = false
+					} else {
+						chatActionError = "Couldn’t save the deletion locally. Try again."
+					}
 				}) { Text("Delete", color = MaterialTheme.colorScheme.error) }
 			},
-			dismissButton = { TextButton(onClick = { deleteSession = false }) { Text("Cancel") } },
+			dismissButton = { TextButton(onClick = { chatActionError = null; deleteSession = false }) { Text("Cancel") } },
 		)
 	}
 	if (clearSession) {
 		AlertDialog(
-			onDismissRequest = { clearSession = false },
+			onDismissRequest = { chatActionError = null; clearSession = false },
 			title = { Text("Clear this chat?") },
-			text = { Text("All messages and reactions in this chat will be removed. The chat itself will remain.") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("All messages and reactions in this chat will be removed. The chat itself will remain.")
+					chatActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
 			confirmButton = {
 				TextButton(onClick = {
-					active?.let {
-						if (repository.mutate("session.clear", buildJsonObject { put("sessionId", it) }).isSuccess) controller.clearContextUsage()
+					val sessionId = active ?: return@TextButton
+					if (repository.mutate("session.clear", buildJsonObject { put("sessionId", sessionId) }).isSuccess) {
+						controller.clearContextUsage()
+						chatActionError = null
+						clearSession = false
+					} else {
+						chatActionError = "Couldn’t save the clear action locally. Try again."
 					}
-					clearSession = false
 				}) { Text("Clear", color = MaterialTheme.colorScheme.error) }
 			},
-			dismissButton = { TextButton(onClick = { clearSession = false }) { Text("Cancel") } },
+			dismissButton = { TextButton(onClick = { chatActionError = null; clearSession = false }) { Text("Cancel") } },
 		)
 	}
 	if (chatSettingsDialog) {
@@ -1569,6 +1650,8 @@ fun ChatSurface(
 }
 
 internal fun meetingTitleDraftKey(recordingId: String): String = "meeting:title-draft:$recordingId"
+
+internal fun chatRenameDraftKey(sessionId: String): String = "chat:rename-draft:$sessionId"
 
 internal const val MEETING_CONSENT_TITLE_DRAFT_KEY = "meeting:consent-title-draft"
 
