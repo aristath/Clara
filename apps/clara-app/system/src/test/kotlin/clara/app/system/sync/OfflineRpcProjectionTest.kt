@@ -16,7 +16,28 @@ class OfflineRpcProjectionTest {
 		assertEquals("settings.get", rpcRefreshAfterWrite("settings.update"))
 		assertEquals("profile.get", rpcRefreshAfterWrite("profile.update"))
 		assertEquals("skills.list", rpcRefreshAfterWrite("skill.reset"))
+		assertEquals("connect.devices", rpcRefreshAfterWrite("device.revoke"))
 		assertEquals(null, rpcRefreshAfterWrite("todo.update"))
+	}
+
+	@Test
+	fun `queued device revocations remain visible over cached pairing state`() {
+		val canonical =
+			json(
+				"""{"devices":[{"id":1,"label":"Phone","user":"user-1","pubkey":"one","createdAt":1,"revoked":false},{"id":2,"label":"Tablet","user":"user-1","pubkey":"two","createdAt":2,"revoked":false}]}""",
+			)
+		val one =
+			projectOfflineRpc(
+				"connect.devices",
+				canonical,
+				listOf(change("device.revoke", """{"id":1}""")),
+			).jsonObject
+		val oneDevices = (one["devices"] as JsonArray).map { it.jsonObject }
+		assertEquals("true", oneDevices.first { it["id"]!!.jsonPrimitive.content == "1" }["revoked"]!!.jsonPrimitive.content)
+		assertEquals("false", oneDevices.first { it["id"]!!.jsonPrimitive.content == "2" }["revoked"]!!.jsonPrimitive.content)
+
+		val all = projectOfflineRpc("connect.devices", canonical, listOf(change("device.revokeAll", "{}"))).jsonObject
+		assertTrue((all["devices"] as JsonArray).all { it.jsonObject["revoked"]!!.jsonPrimitive.content == "true" })
 	}
 
 	@Test

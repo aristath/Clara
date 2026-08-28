@@ -99,6 +99,22 @@ class SystemScreensInstrumentedTest {
 	}
 
 	@Test
+	fun connectLabelsCachedServerStateWhileTorIsOffline() {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"connect.status" to buildJsonObject { put("enabled", true); put("rungs", buildJsonArray { add(JsonPrimitive("tor")) }); put("onion", "cached.onion") },
+					"connect.devices" to buildJsonObject { put("devices", buildJsonArray {}) },
+				),
+				connected = false,
+			)
+		compose.setContent { ClaraTheme { ConnectScreen(ClaraRepository(source), onUnpair = {}) } }
+
+		compose.onNodeWithText("Offline — showing the last known Clara configuration").assertIsDisplayed()
+		compose.onNodeWithText("Cached Clara Pipe configuration").assertIsDisplayed()
+	}
+
+	@Test
 	fun connectKeepsRevokedDevicesCollapsedUntilRequested() {
 		val source =
 			FakeSystemSource(
@@ -639,8 +655,9 @@ internal class FakeSystemSource(
 	private val rpcValues: Map<String, JsonElement>,
 	private val downloadValue: DownloadedFile? = null,
 	failures: List<FailedChange> = emptyList(),
+	connected: Boolean = true,
 ) : ClaraDataSource {
-	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
+	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = connected, route = "TOR"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
 	private val failures = failures.toMutableList()

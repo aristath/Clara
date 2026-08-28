@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -109,6 +110,7 @@ fun ConnectScreen(
 	onUnpair: (Context) -> Unit,
 ) {
 	val context = LocalContext.current
+	val connection by repository.connection.collectAsState()
 	var refresh by remember { mutableIntStateOf(0) }
 	var loading by remember { mutableStateOf(true) }
 	var error by remember { mutableStateOf<String?>(null) }
@@ -183,12 +185,22 @@ fun ConnectScreen(
 		}
 		error?.let { item { Text("Live connection details are unavailable: $it", color = MaterialTheme.colorScheme.error) } }
 		notice?.let { item { Text(it, color = MaterialTheme.colorScheme.primary) } }
+		if (!connection.connected && status != null) {
+			item { Text("Offline — showing the last known Clara configuration", color = MaterialTheme.colorScheme.tertiary) }
+		}
 		item {
 			QuietCard {
 				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 					Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
 						Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-						Text(if (status?.enabled == true) "Clara Pipe is running" else "Clara Pipe status unavailable", style = MaterialTheme.typography.titleMedium)
+						Text(
+							when {
+								connection.connected && status?.enabled == true -> "Clara Pipe is running"
+								status != null -> "Cached Clara Pipe configuration"
+								else -> "Clara Pipe status unavailable"
+							},
+							style = MaterialTheme.typography.titleMedium,
+						)
 					}
 					ConnectionFact("Port", status?.port?.toString() ?: "—")
 					ConnectionFact("Transport", status?.rungs?.singleOrNull()?.uppercase() ?: "—")
