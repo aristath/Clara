@@ -894,7 +894,10 @@ class PhoneAccessScreenInstrumentedTest {
 			}
 		}
 
-		compose.onNodeWithText("Example Chat").performScrollTo().assertIsDisplayed()
+		compose.onNode(hasScrollAction()).performScrollToNode(hasText("Excluded content is not retained", substring = true))
+		compose.onNodeWithText("Excluded content is not retained", substring = true).assertIsDisplayed()
+		compose.onNode(hasScrollAction()).performScrollToNode(hasText("Example Chat"))
+		compose.onNodeWithText("Example Chat").assertIsDisplayed()
 		compose.onNode(hasScrollAction()).performScrollToNode(hasText("Mentions"))
 		compose.onNodeWithText("Mentions").assertIsDisplayed()
 		compose.onNodeWithText("Default").performClick()

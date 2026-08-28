@@ -1977,7 +1977,7 @@ internal fun NotificationAwarenessDialog(
 				item { TextButton(onClick = { actionError = null; confirmDelete = true }) { Text("Delete history") } }
 				item {
 					Text(
-						"Turning capture off or revoking Android access stops new collection. Existing history remains until its retention period ends or you delete it. A source set to Include overrides category filters.",
+						"Turning capture off stops new collection; history remains until expiry or deletion. Excluded content is not retained, but source names remain visible for selective inclusion. Include overrides category filters.",
 						style = MaterialTheme.typography.bodySmall,
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
