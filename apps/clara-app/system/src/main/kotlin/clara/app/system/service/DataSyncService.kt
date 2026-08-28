@@ -21,6 +21,8 @@ import clara.app.system.automation.AutomationLocalScheduler
 import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
+import clara.app.system.chat.CHAT_PREFERENCES_NAME
+import clara.app.system.chat.commitActiveChatSession
 import clara.app.system.contacts.PhoneContactAccess
 import clara.app.system.context.PhoneContextAccess
 import clara.app.system.context.PhoneContextWork
@@ -279,10 +281,9 @@ class DataSyncService : Service() {
 					val runId = (ref["runId"] as? JsonPrimitive)?.content
 					val userMessageId = (ref["userMessageId"] as? JsonPrimitive)?.longOrNull
 					val assistantMessageId = (ref["assistantMessageId"] as? JsonPrimitive)?.longOrNull
-					prefs()
-						.edit()
-						.putString(KEY_CHAT_SESSION, sid)
-						.apply()
+					reportChatSelectionStorage(
+						commitActiveChatSession(getSharedPreferences(CHAT_PREFERENCES_NAME, Context.MODE_PRIVATE), sid),
+					)
 					// Canonical ids must reach the optimistic row before any assistant
 					// stream frame can be rendered and sorted against it.
 					deliverChatAckBeforeStream(
@@ -410,9 +411,24 @@ class DataSyncService : Service() {
 	}
 
 	private fun invalidateChatSession() {
-		prefs().edit().remove(KEY_CHAT_SESSION).apply()
-		getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().remove(CHAT_ACTIVE_SESSION_KEY).apply()
+		reportChatSelectionStorage(
+			commitActiveChatSession(getSharedPreferences(CHAT_PREFERENCES_NAME, Context.MODE_PRIVATE), null),
+		)
 		notifyChatSessionInvalidated()
+	}
+
+	private fun reportChatSelectionStorage(saved: Boolean) {
+		if (saved) {
+			ClaraNotifications.cancelProblem(this, PROBLEM_CHAT_SELECTION_STORAGE)
+		} else {
+			ClaraNotifications.postProblem(
+				this,
+				PROBLEM_CHAT_SELECTION_STORAGE,
+				"Chat selection wasn’t saved",
+				"Clara received the chat update, but this phone could not retain its session locally. Free storage, then reopen Chat.",
+				"CHAT",
+			)
+		}
 	}
 
 	// --- pairing + endpoint ----------------------------------------------------
@@ -788,7 +804,7 @@ class DataSyncService : Service() {
 	}
 
 	private fun notifyChatAcks(ack: ChatWriteAck) {
-		for (l in chatAckListeners) runCatching { l(ack) }
+		notifyChatAck(ack)
 	}
 
 	private fun prefs(): SharedPreferences = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -856,11 +872,9 @@ class DataSyncService : Service() {
 		private const val KEY_ONION = "onion"
 		private const val KEY_PORT = "port"
 		private const val KEY_RUNG = "rung" // legacy route-ladder key; scrubbed on startup
-		private const val KEY_CHAT_SESSION = "chat_session"
 		private const val KEY_KEEP_LIVE = "keep_live_in_background"
 		private const val KEY_UNPAIR_PENDING = "unpair_pending"
-		private const val CHAT_PREFS_NAME = "chat"
-		private const val CHAT_ACTIVE_SESSION_KEY = "active_session"
+		private const val PROBLEM_CHAT_SELECTION_STORAGE = "chat-selection-storage"
 		private const val RETRY_MS = 5_000L
 		private const val HEARTBEAT_TICKS = 50
 		private const val CALENDAR_OBSERVER_DEBOUNCE_MS = 500L
@@ -938,6 +952,10 @@ class DataSyncService : Service() {
 
 		internal fun notifyChatSessionInvalidated() {
 			for (listener in chatSessionInvalidatedListeners) runCatching { listener() }
+		}
+
+		internal fun notifyChatAck(ack: ChatWriteAck) {
+			for (listener in chatAckListeners) runCatching { listener(ack) }
 		}
 
 		fun onStreamChunk(block: (ChatStreamChunk) -> Unit): () -> Unit {
@@ -1077,7 +1095,7 @@ class DataSyncService : Service() {
 				steps =
 					listOf(
 						{ BackgroundProblemMonitor.clear(appContext) },
-						{ appContext.getSharedPreferences(CHAT_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit() },
+						{ appContext.getSharedPreferences(CHAT_PREFERENCES_NAME, Context.MODE_PRIVATE).edit().clear().commit() },
 						{ PhoneNotificationSettings(appContext).clear() },
 						{ AccessibilityPolicyStore(appContext).clear() },
 						{ PhoneContextAccess.clear(appContext) },
