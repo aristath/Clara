@@ -55,6 +55,8 @@ import clara.app.system.notifications.NotificationCaptureMode
 import clara.app.system.notifications.PhoneNotificationPreview
 import clara.app.system.notifications.PhoneNotificationStatus
 import clara.app.system.security.SensitiveDraftStore
+import clara.app.system.security.PhoneAccessDraftEditor
+import clara.app.system.security.PhoneAccessDraftSessionStore
 import clara.app.system.sync.MirrorDb
 import clara.app.ui.health.HealthPermissionUsageScreen
 import kotlinx.serialization.json.buildJsonObject
@@ -360,6 +362,7 @@ class PhoneAccessScreenInstrumentedTest {
 		SensitiveDraftStore.clear(context)
 		val stored = PhoneContactDraft(PhoneContactCollectionMode.SELECTED, setOf(PhoneContactField.NAMES))
 		assertTrue(PhoneContactDraftStore(context).save(stored))
+		assertTrue(PhoneAccessDraftSessionStore(context).activate(PhoneAccessDraftEditor.CONTACTS))
 
 		compose.setContent {
 			ClaraTheme { PhoneAccessPanel() }
@@ -529,6 +532,7 @@ class PhoneAccessScreenInstrumentedTest {
 		val context = ApplicationProvider.getApplicationContext<Context>()
 		SensitiveDraftStore.clear(context)
 		assertTrue(PhoneCalendarDraftStore(context).save(PhoneCalendarDraft(setOf("10"))))
+		assertTrue(PhoneAccessDraftSessionStore(context).activate(PhoneAccessDraftEditor.CALENDARS))
 
 		compose.setContent {
 			ClaraTheme { PhoneAccessPanel() }
@@ -540,6 +544,34 @@ class PhoneAccessScreenInstrumentedTest {
 		compose.onNodeWithText("Cancel").performClick()
 		compose.runOnIdle {
 			assertEquals(null, PhoneCalendarDraftStore(context).load().getOrThrow())
+		}
+		SensitiveDraftStore.clear(context)
+	}
+
+	@Test
+	fun phoneAccessRestartRestoresOnlyTheEditorThatWasActuallyActive() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		SensitiveDraftStore.clear(context)
+		assertTrue(
+			PhoneContactDraftStore(context).save(
+				PhoneContactDraft(PhoneContactCollectionMode.SELECTED, setOf(PhoneContactField.NAMES)),
+			),
+		)
+		assertTrue(PhoneCalendarDraftStore(context).save(PhoneCalendarDraft(setOf("10"))))
+		assertTrue(PhoneAccessDraftSessionStore(context).activate(PhoneAccessDraftEditor.CALENDARS))
+
+		compose.setContent {
+			ClaraTheme { PhoneAccessPanel() }
+		}
+
+		compose.waitUntil(timeoutMillis = 10_000) {
+			compose.onAllNodesWithText("Calendars Clara can use").fetchSemanticsNodes().isNotEmpty()
+		}
+		assertTrue(compose.onAllNodesWithText("Contacts Clara can use").fetchSemanticsNodes().isEmpty())
+		compose.onNodeWithText("Cancel").performClick()
+		compose.runOnIdle {
+			assertEquals(null, PhoneCalendarDraftStore(context).load().getOrThrow())
+			assertEquals(PhoneContactCollectionMode.SELECTED, PhoneContactDraftStore(context).load().getOrThrow()?.mode)
 		}
 		SensitiveDraftStore.clear(context)
 	}
@@ -1022,6 +1054,7 @@ class PhoneAccessScreenInstrumentedTest {
 		SensitiveDraftStore.clear(context)
 		val stored = PhoneContextConfiguration(activityEnabled = true)
 		assertTrue(PhoneContextDraftStore(context).saveConfiguration(stored))
+		assertTrue(PhoneAccessDraftSessionStore(context).activate(PhoneAccessDraftEditor.PHONE_CONTEXT))
 
 		compose.setContent {
 			ClaraTheme { PhoneContextAccessControl() }
@@ -1575,6 +1608,7 @@ class PhoneAccessScreenInstrumentedTest {
 				retentionInput = "",
 			)
 		assertTrue(PhoneHealthDraftStore(context).save(stored))
+		assertTrue(PhoneAccessDraftSessionStore(context).activate(PhoneAccessDraftEditor.HEALTH_CONNECT))
 
 		compose.setContent {
 			ClaraTheme { PhoneHealthAccessControl() }

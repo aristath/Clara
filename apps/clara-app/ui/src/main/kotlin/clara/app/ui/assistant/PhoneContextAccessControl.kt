@@ -56,6 +56,8 @@ import clara.app.system.context.PhoneLocationMode
 import clara.app.system.context.PhoneLocationPrecision
 import clara.app.system.context.PhoneLocationPreview
 import clara.app.system.context.PhonePlace
+import clara.app.system.security.PhoneAccessDraftEditor
+import clara.app.system.security.PhoneAccessDraftSessionStore
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -115,16 +117,27 @@ internal fun PhoneContextAccessControl() {
 	val access = remember(context) { PhoneContextAccess(context) }
 	val preview = remember(context) { PhoneContextPreview(context) }
 	val draftStore = remember(context) { PhoneContextDraftStore(context) }
+	val draftSession = remember(context) { PhoneAccessDraftSessionStore(context) }
 	val restoredDraft = remember(draftStore) { draftStore.loadConfiguration() }
+	val restoredSession = remember(draftSession) { draftSession.active() }
 	var state by remember(access) { mutableStateOf(access.state()) }
 	var showPrimer by remember { mutableStateOf(false) }
 	var contextDraft by remember { mutableStateOf(restoredDraft.getOrNull()) }
-	var showSettings by rememberSaveable { mutableStateOf(contextDraft != null) }
+	var showSettings by rememberSaveable {
+		mutableStateOf(contextDraft != null && restoredSession.getOrNull() == PhoneAccessDraftEditor.PHONE_CONTEXT)
+	}
 	var permissionStep by remember { mutableStateOf<PhoneContextPermissionStep?>(null) }
 	var pendingConfiguration by remember { mutableStateOf<PhoneContextConfiguration?>(null) }
 	var waitingForBackgroundSettings by remember { mutableStateOf(false) }
 	var feedback by remember {
-		mutableStateOf(restoredDraft.exceptionOrNull()?.let { "The unfinished phone-context settings could not be restored." })
+		mutableStateOf(
+			when {
+				restoredDraft.isFailure || restoredSession.isFailure -> "The unfinished phone-context settings could not be restored."
+				restoredSession.getOrNull() == PhoneAccessDraftEditor.PHONE_CONTEXT && contextDraft == null ->
+					"The active phone-context draft is no longer available."
+				else -> null
+			},
+		)
 	}
 	var confirmDisable by remember { mutableStateOf(false) }
 	var settingsError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -151,16 +164,32 @@ internal fun PhoneContextAccessControl() {
 
 	fun openSettings() {
 		val configuration = contextDraft ?: state.desired
-		if (persistDraft(configuration)) {
+		if (persistDraft(configuration) && draftSession.activate(PhoneAccessDraftEditor.PHONE_CONTEXT)) {
 			showPrimer = false
 			showSettings = true
 		} else {
+			if (settingsError == null) settingsError = "The phone-context editor could not be marked active. Try again."
 			feedback = settingsError
 		}
 	}
 
+	fun clearDraftAndSession(): Boolean {
+		if (!draftSession.deactivate(PhoneAccessDraftEditor.PHONE_CONTEXT)) return false
+		if (draftStore.clearConfiguration()) return true
+		draftSession.activate(PhoneAccessDraftEditor.PHONE_CONTEXT)
+		return false
+	}
+
+	fun closeSettings() {
+		if (draftSession.deactivate(PhoneAccessDraftEditor.PHONE_CONTEXT)) {
+			showSettings = false
+		} else {
+			settingsError = "The phone-context editor state could not be closed safely. Try again."
+		}
+	}
+
 	fun discardDraft() {
-		if (draftStore.clearConfiguration()) {
+		if (clearDraftAndSession()) {
 			contextDraft = null
 			settingsError = null
 			showSettings = false
@@ -193,7 +222,7 @@ internal fun PhoneContextAccessControl() {
 		pendingConfiguration = null
 		state = access.state()
 		if (result.isAccepted()) {
-			if (draftStore.clearConfiguration()) {
+			if (clearDraftAndSession()) {
 				contextDraft = null
 				settingsError = null
 				showSettings = false
@@ -313,7 +342,7 @@ internal fun PhoneContextAccessControl() {
 				feedback = if (count == 1) "Retry queued." else "$count retries queued."
 				state = access.state()
 			},
-			onDismiss = { showSettings = false },
+			onDismiss = ::closeSettings,
 			onCancel = ::discardDraft,
 		)
 	}
@@ -359,7 +388,7 @@ internal fun PhoneContextAccessControl() {
 					feedback = result.phoneContextFeedback("Phone context turned off.")
 					refresh()
 					if (result.isAccepted()) {
-						if (draftStore.clearConfiguration()) {
+						if (clearDraftAndSession()) {
 							contextDraft = null
 							disableError = null
 							confirmDisable = false
