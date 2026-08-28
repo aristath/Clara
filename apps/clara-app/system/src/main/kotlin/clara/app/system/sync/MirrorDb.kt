@@ -3527,7 +3527,15 @@ class MirrorDb(
 		idemKey: String,
 		draftKeysToClear: Set<String>,
 	): Boolean =
-		enqueueOutboxAndReplaceDrafts(op, payload, idemKey, draftKeysToClear.associateWith { null })
+		enqueueChatComposerMutation(op, payload, idemKey, draftKeysToClear.associateWith { null })
+
+	/** Commit a chat send/steer together with all resulting draft projections. */
+	fun enqueueChatComposerMutation(
+		op: String,
+		payload: JsonObject,
+		idemKey: String,
+		draftUpdates: Map<String, String?>,
+	): Boolean = enqueueOutboxAndReplaceDrafts(op, payload, idemKey, draftUpdates)
 
 	/**
 	 * Atomically queue an ordinary mutation and update its UI drafts. Mutations

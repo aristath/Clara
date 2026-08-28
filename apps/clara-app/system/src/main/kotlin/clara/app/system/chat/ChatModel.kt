@@ -117,6 +117,7 @@ interface ChatController {
 		images: List<ChatPart.Image> = emptyList(),
 		skillId: String? = null,
 		externalContexts: List<ChatPart.ExternalContext> = emptyList(),
+		relatedDraftUpdates: Map<String, String?> = emptyMap(),
 	): Boolean
 
 	fun steer(
@@ -384,6 +385,7 @@ class ChatModel(
 		images: List<ChatPart.Image>,
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
+		relatedDraftUpdates: Map<String, String?>,
 	): Boolean {
 		val trimmed = text.trim()
 		if (trimmed.isEmpty() && images.isEmpty() && externalContexts.isEmpty()) return false
@@ -416,7 +418,7 @@ class ChatModel(
 						orderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
 					},
 					idemKey,
-					composerDraftKeys(includeSkill = true),
+					composerDraftKeys(includeSkill = true).associateWith { null } + relatedDraftUpdates,
 				)
 			}
 		if (!queued) return false

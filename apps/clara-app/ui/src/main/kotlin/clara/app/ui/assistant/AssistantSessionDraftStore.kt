@@ -18,6 +18,8 @@ internal data class AssistantSessionDraft(
 	val sessionId: String? = null,
 )
 
+internal const val ASSISTANT_SESSION_DRAFT_KEY = "assistant-session"
+
 /** Cross-process durable draft for an assistant overlay that Android may kill independently. */
 internal class AssistantSessionDraftStore(
 	context: Context,
@@ -25,25 +27,23 @@ internal class AssistantSessionDraftStore(
 	private val db = MirrorDb(context.applicationContext)
 
 	fun load(): AssistantSessionDraft {
-		val stored = db.loadDraft(KEY) ?: return AssistantSessionDraft()
-		return decodeAssistantSessionDraft(stored) ?: AssistantSessionDraft().also { db.deleteDraft(KEY) }
+		val stored = db.loadDraft(ASSISTANT_SESSION_DRAFT_KEY) ?: return AssistantSessionDraft()
+		return decodeAssistantSessionDraft(stored) ?: AssistantSessionDraft().also { db.deleteDraft(ASSISTANT_SESSION_DRAFT_KEY) }
 	}
 
-	fun save(draft: AssistantSessionDraft) {
-		if (draft.query.isEmpty() && draft.context == null && !draft.conversationStarted) {
-			db.deleteDraft(KEY)
-		} else {
-			db.saveDraft(KEY, encodeAssistantSessionDraft(draft))
-		}
-	}
+	fun save(draft: AssistantSessionDraft): Boolean =
+		db.replaceDrafts(
+			mapOf(
+				ASSISTANT_SESSION_DRAFT_KEY to
+					draft
+						.takeUnless { it.query.isEmpty() && it.context == null && !it.conversationStarted }
+						?.let(::encodeAssistantSessionDraft),
+			),
+		)
 
-	fun clear() = db.deleteDraft(KEY)
+	fun clear(): Boolean = db.replaceDrafts(mapOf(ASSISTANT_SESSION_DRAFT_KEY to null))
 
 	override fun close() = db.close()
-
-	private companion object {
-		const val KEY = "assistant-session"
-	}
 }
 
 internal fun encodeAssistantSessionDraft(
