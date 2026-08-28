@@ -2370,6 +2370,26 @@ class MirrorDb(
 			readOutboxItem(it)
 		}
 
+	/** All durable rows for the requested operations, including delayed retries and terminal failures. */
+	fun outboxForOperations(operations: Set<String>): List<OutboxItem> {
+		if (operations.isEmpty()) return emptyList()
+		val out = ArrayList<OutboxItem>()
+		val ordered = operations.sorted()
+		val placeholders = ordered.joinToString(",") { "?" }
+		readableDatabase.query(
+			"outbox",
+			null,
+			"op IN ($placeholders)",
+			ordered.toTypedArray(),
+			null,
+			null,
+			"id ASC",
+		).use {
+			while (it.moveToNext()) out += readOutboxItem(it)
+		}
+		return out
+	}
+
 	fun hasUnresolvedPhoneCalendarEventChanges(): Boolean =
 		readableDatabase.query(
 			"outbox",

@@ -46,6 +46,8 @@ class ClaraRepository(
 
 	fun failedChanges(): List<FailedChange> = source.failedChanges()
 
+	fun queuedChanges(operations: Set<String>): List<QueuedChange> = source.queuedChanges(operations)
+
 	fun observeFailedChanges(): Flow<List<FailedChange>> =
 		combine(source.revision, recoveryRevision) { _, _ -> source.failedChanges() }.distinctUntilChanged()
 

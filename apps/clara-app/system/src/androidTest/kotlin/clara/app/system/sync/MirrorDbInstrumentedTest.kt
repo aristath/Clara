@@ -216,6 +216,9 @@ class MirrorDbInstrumentedTest {
 			db.replaceRows("automationRules", mapOf("automationRules:rule-1" to rule))
 			db.replaceRows("automationRuns", mapOf("automationRuns:run-1" to run))
 			assertTrue(db.enqueueOutbox("automation.rule.create", mutation, "automation-create-secret"))
+			assertTrue(db.enqueueOutbox("automation.rule.update", mutation, "automation-update-secret"))
+			db.outboxError("automation-update-secret", "automation_revision_conflict", retryable = false)
+			assertTrue(db.enqueueOutbox("todo.create", buildJsonObject { put("title", "unrelated") }, "todo-unrelated"))
 
 			val rawMirror =
 				db.readableDatabase.rawQuery(
@@ -233,13 +236,19 @@ class MirrorDbInstrumentedTest {
 			assertFalse(rawOutbox.contains(secret))
 			assertEquals(rule, db.rows("automationRules").values.single())
 			assertEquals(run, db.rows("automationRuns").values.single())
-			assertEquals(mutation.toString(), db.pendingOutbox().single().payload)
+			assertEquals(mutation.toString(), db.outboxItem("automation-create-secret")?.payload)
+			val automationRows = db.outboxForOperations(setOf("automation.rule.create", "automation.rule.update"))
+			assertEquals(listOf("automation-create-secret", "automation-update-secret"), automationRows.map { it.idemKey })
+			assertEquals("failed", automationRows.last().status)
+			assertEquals("automation_revision_conflict", automationRows.last().lastError)
 		}
 
 		MirrorDb(context).use { reopened ->
 			assertEquals(rule, reopened.rows("automationRules").values.single())
 			assertEquals(run, reopened.rows("automationRuns").values.single())
-			assertEquals(mutation.toString(), reopened.pendingOutbox().single().payload)
+			val automationRows = reopened.outboxForOperations(setOf("automation.rule.create", "automation.rule.update"))
+			assertEquals(2, automationRows.size)
+			assertTrue(automationRows.all { it.payload == mutation.toString() })
 		}
 	}
 
