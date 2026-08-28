@@ -324,6 +324,12 @@ class SyncEngine(
 		rpcRefreshAfterWrite(operation)?.let { method ->
 			refreshRpcCache(connector, method, JsonObject(emptyMap()))
 		}
+		if (operation == "identity.update" || operation == "identity.restore") {
+			for ((method, params) in db.cachedRpcRequests(setOf("identity.versions"))) {
+				refreshRpcCache(connector, method, params)
+			}
+			return
+		}
 		if (operation.startsWith("file.")) {
 			refreshFilesAfterWrite(connector, operation, payload)
 			return
