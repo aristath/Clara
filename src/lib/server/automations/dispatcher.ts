@@ -1,0 +1,186 @@
+import type { Database as DatabaseType } from "better-sqlite3"
+import { errorMessage } from "@clara/shared"
+import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getEventHandle } from "$lib/server/events/store"
+import { getTodoHandle } from "$lib/server/todos/store"
+import { evaluateAutomationEvent, type AutomationEvent, type AutomationEvaluationResult } from "./evaluator"
+import {
+	ensureAutomationEventOutbox,
+	markAutomationEventDelivered,
+	markAutomationEventFailed,
+	nextAutomationEventAttemptAt,
+	pendingAutomationEvents,
+	pruneAutomationEventOutbox,
+	subscribeAutomationEventWake,
+} from "./event-outbox"
+
+type DispatcherTimer = ReturnType<typeof setTimeout>
+
+export interface AutomationEventSource {
+	name: string
+	db: DatabaseType
+}
+
+export interface AutomationEventDispatcherDependencies {
+	sources: () => AutomationEventSource[]
+	evaluate: (event: AutomationEvent) => Promise<AutomationEvaluationResult>
+	now: () => number
+	setTimer: (callback: () => void, delayMs: number) => DispatcherTimer
+	clearTimer: (timer: DispatcherTimer) => void
+	pollMs: number
+	retentionMs: number
+	onError: (message: string) => void
+}
+
+export interface AutomationEventDispatcher {
+	start(): Promise<void>
+	stop(): void
+	wake(): Promise<void>
+	drainNow(): Promise<void>
+}
+
+const DEFAULT_POLL_MS = 30_000
+const DEFAULT_RETENTION_MS = 30 * 24 * 60 * 60_000
+const BATCH_SIZE = 100
+
+export function createAutomationEventDispatcher(
+	input: Partial<AutomationEventDispatcherDependencies> = {},
+): AutomationEventDispatcher {
+	const deps = dispatcherDependencies(input)
+	let active = false
+	let draining = false
+	let wakeRequested = false
+	let timer: DispatcherTimer | null = null
+	let unsubscribe: (() => void) | null = null
+
+	function clearScheduledTimer(): void {
+		if (!timer) return
+		deps.clearTimer(timer)
+		timer = null
+	}
+
+	function arm(sources: AutomationEventSource[], now: number, immediate: boolean): void {
+		if (!active) return
+		clearScheduledTimer()
+		let delay = immediate ? 1 : deps.pollMs
+		for (const source of sources) {
+			try {
+				const next = nextAutomationEventAttemptAt(source.db)
+				if (next !== null) delay = Math.min(delay, Math.max(1, next - now))
+			} catch (cause) {
+				deps.onError(`Automation outbox ${source.name} could not be scheduled: ${errorMessage(cause)}`)
+			}
+		}
+		timer = deps.setTimer(() => void drain(), delay)
+		timer.unref?.()
+	}
+
+	async function drain(): Promise<void> {
+		if (!active) return
+		if (draining) {
+			wakeRequested = true
+			return
+		}
+		draining = true
+		clearScheduledTimer()
+		let batchWasFull = false
+		const sources = deps.sources()
+		try {
+			const now = validTime(deps.now())
+			for (const source of sources) {
+				try {
+					ensureAutomationEventOutbox(source.db)
+					const entries = pendingAutomationEvents(source.db, now, BATCH_SIZE)
+					batchWasFull ||= entries.length === BATCH_SIZE
+					for (const entry of entries) {
+						try {
+							await deps.evaluate(entry.event)
+							markAutomationEventDelivered(source.db, entry.event.id, validTime(deps.now()))
+						} catch (cause) {
+							const message = errorMessage(cause).trim().slice(0, 1_000) || "Unknown dispatch failure"
+							markAutomationEventFailed(source.db, entry.event.id, message, validTime(deps.now()))
+							deps.onError(`Automation event ${entry.event.id} failed: ${message}`)
+						}
+					}
+					pruneAutomationEventOutbox(source.db, Math.max(0, now - deps.retentionMs))
+				} catch (cause) {
+					deps.onError(`Automation outbox ${source.name} failed: ${errorMessage(cause)}`)
+				}
+			}
+		} finally {
+			draining = false
+			const immediate = wakeRequested || batchWasFull
+			wakeRequested = false
+			arm(sources, deps.now(), immediate)
+		}
+	}
+
+	return {
+		async start() {
+			if (active) return
+			active = true
+			unsubscribe = subscribeAutomationEventWake(() => void drain())
+			await drain()
+		},
+		stop() {
+			active = false
+			wakeRequested = false
+			unsubscribe?.()
+			unsubscribe = null
+			clearScheduledTimer()
+		},
+		async wake() {
+			await drain()
+		},
+		async drainNow() {
+			await drain()
+		},
+	}
+}
+
+let defaultDispatcher: AutomationEventDispatcher | null = null
+
+export function startAutomationEventDispatcher(): void {
+	defaultDispatcher ??= createAutomationEventDispatcher()
+	void defaultDispatcher.start()
+}
+
+export function stopAutomationEventDispatcher(): void {
+	defaultDispatcher?.stop()
+	defaultDispatcher = null
+}
+
+function dispatcherDependencies(
+	input: Partial<AutomationEventDispatcherDependencies>,
+): AutomationEventDispatcherDependencies {
+	return {
+		sources: input.sources ?? defaultSources,
+		evaluate: input.evaluate ?? ((event) => evaluateAutomationEvent(event)),
+		now: input.now ?? (() => Date.now()),
+		setTimer: input.setTimer ?? ((callback, delay) => setTimeout(callback, delay)),
+		clearTimer: input.clearTimer ?? ((handle) => clearTimeout(handle)),
+		pollMs: positiveDuration(input.pollMs ?? DEFAULT_POLL_MS),
+		retentionMs: positiveDuration(input.retentionMs ?? DEFAULT_RETENTION_MS),
+		onError: input.onError ?? ((message) => console.error(`[automations] ${message}`)),
+	}
+}
+
+function defaultSources(): AutomationEventSource[] {
+	return [
+		{ name: "core", db: getSessionsHandle().db },
+		{ name: "todos", db: getTodoHandle().db },
+		{ name: "calendar", db: getEventHandle().db },
+	]
+}
+
+function positiveDuration(value: number): number {
+	if (!Number.isSafeInteger(value) || value < 1 || value > 365 * 24 * 60 * 60_000) {
+		throw new Error("automation_dispatcher_duration_invalid")
+	}
+	return value
+}
+
+function validTime(value: number): number {
+	if (!Number.isSafeInteger(value) || value < 0) throw new Error("automation_dispatcher_time_invalid")
+	return value
+}

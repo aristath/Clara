@@ -8,6 +8,7 @@ import { startActivityHeartbeat } from "$lib/server/observability/activity"
 import { startSoulUpdate } from "$lib/server/soul/update"
 import { registerMobileNotificationMirror } from "$lib/server/notifications/chat-mirror"
 import { startAutomationScheduler } from "$lib/server/automations/scheduler"
+import { startAutomationEventDispatcher } from "$lib/server/automations/dispatcher"
 
 let started = false
 
@@ -24,6 +25,7 @@ export function startBackgroundServices(): void {
 	}
 	startAutonomy()
 	startAutomationScheduler()
+	startAutomationEventDispatcher()
 	startSoulUpdate()
 	registerTelegramMirror()
 	registerMobileNotificationMirror()
