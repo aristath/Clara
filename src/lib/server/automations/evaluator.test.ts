@@ -24,6 +24,7 @@ let notificationId: number
 let todoId: number
 let notices: Parameters<AutomationActionDependencies["notify"]>[0][]
 let todos: Parameters<AutomationActionDependencies["createTodo"]>[0][]
+let todoContexts: Parameters<AutomationActionDependencies["createTodo"]>[1][]
 let questions: Parameters<AutomationActionDependencies["askClara"]>[0][]
 let deps: AutomationActionDependencies
 
@@ -56,6 +57,7 @@ describe("governed automation evaluator", () => {
 		todoId = 90
 		notices = []
 		todos = []
+		todoContexts = []
 		questions = []
 		deps = {
 			store,
@@ -64,8 +66,9 @@ describe("governed automation evaluator", () => {
 				notices.push(input)
 				return ++notificationId
 			},
-			createTodo: (input) => {
+			createTodo: (input, context) => {
 				todos.push(input)
+				todoContexts.push(context)
 				return { id: ++todoId }
 			},
 			askClara: (input) => {
@@ -311,6 +314,7 @@ describe("governed automation evaluator", () => {
 			tags: ["automation"],
 		})
 		expect(todos[0]?.metadata).toMatchObject({ automationRuleId: RULE_ID, automationRunId: pending.id })
+		expect(todoContexts).toEqual([{ automationLineage: [RULE_ID] }])
 		expect(completed).toMatchObject({
 			status: "executed",
 			result: {

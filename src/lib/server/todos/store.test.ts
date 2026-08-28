@@ -3,11 +3,116 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { pendingAutomationEvents } from "../automations/event-outbox"
 import { createTodoDb } from "./store"
 
 afterEach(() => vi.useRealTimers())
 
 describe("todo store", () => {
+	it("commits typed mutation events with trusted provenance", () => {
+		vi.useFakeTimers()
+		const todo = createTodoDb(":memory:")
+		const lineage = ["11111111-1111-4111-8111-111111111111"]
+		try {
+			vi.setSystemTime(1_000)
+			const item = todo.createItem(
+				{
+					title: "Call dentist",
+					description: "Ask about Thursday",
+					priority: "high",
+					tags: ["calls", "health"],
+					dueAt: { year: 2026, month: 8, day: 31, hour: 9, timeZone: "Europe/Athens" },
+				},
+				{ devicePubkey: "phone-a", automationLineage: lineage },
+			)
+			vi.setSystemTime(2_000)
+			todo.updateItem(item.id, { description: "Ask for Maria" }, { devicePubkey: "phone-a" })
+			vi.setSystemTime(3_000)
+			todo.updateItem(item.id, { done: true })
+			vi.setSystemTime(4_000)
+			todo.updateItem(item.id, { done: false })
+
+			const events = pendingAutomationEvents(todo.db, 4_000).map((entry) => entry.event)
+			expect(events.map((event) => event.payload.event)).toEqual(["created", "updated", "completed", "reopened"])
+			expect(events[0]).toMatchObject({
+				kind: "todo",
+				occurredAt: 1_000,
+				devicePubkey: "phone-a",
+				lineageRuleIds: lineage,
+				payload: {
+					event: "created",
+					todoId: item.id,
+					title: "Call dentist",
+					description: "Ask about Thursday",
+					priority: "high",
+					tags: ["calls", "health"],
+					dueAt: { year: 2026, month: 8, day: 31, hour: 9, timeZone: "Europe/Athens" },
+					source: "android",
+				},
+			})
+			expect(events[2]?.payload.done).toBe(true)
+			expect(events[3]?.payload.done).toBe(false)
+		} finally {
+			todo.db.close()
+		}
+	})
+
+	it("rolls back the todo when its durable event cannot be committed", () => {
+		const todo = createTodoDb(":memory:")
+		try {
+			todo.db.exec(`
+				CREATE TRIGGER reject_todo_event
+				BEFORE INSERT ON automation_event_outbox
+				BEGIN
+					SELECT RAISE(ABORT, 'outbox unavailable');
+				END
+			`)
+			expect(() => todo.createItem({ title: "Never half-commit" })).toThrow("outbox unavailable")
+			expect(todo.queryItems({ archived: "all" })).toEqual([])
+		} finally {
+			todo.db.close()
+		}
+	})
+
+	it("emits one created event for a new recurrence successor and updates dependents after deletion", () => {
+		vi.useFakeTimers()
+		vi.setSystemTime(1_000)
+		const todo = createTodoDb(":memory:")
+		try {
+			const dependency = todo.createItem({ title: "Dependency" })
+			const recurring = todo.createItem({
+				title: "Daily task",
+				dependencyIds: [dependency.id],
+				dueAt: { year: 2026, month: 8, day: 28, hour: 9 },
+				recurrence: { "@type": "RecurrenceRule", frequency: "daily", count: 2 },
+			})
+			vi.setSystemTime(2_000)
+			todo.updateItem(dependency.id, { done: true })
+			todo.updateItem(recurring.id, { done: true })
+			todo.updateItem(recurring.id, { done: true })
+			const successor = todo
+				.queryItems({ archived: "all" })
+				.find((item) => item.recurrenceParentId === recurring.id)
+			expect(successor).toBeDefined()
+
+			vi.setSystemTime(3_000)
+			todo.deleteItem(dependency.id)
+			const events = pendingAutomationEvents(todo.db, 3_000).map((entry) => entry.event)
+			expect(
+				events.filter((event) => event.payload.event === "created" && event.payload.todoId === successor?.id),
+			).toHaveLength(1)
+			const dependencyUpdates = events.filter(
+				(event) => event.occurredAt === 3_000 && event.payload.event === "updated",
+			)
+			expect(dependencyUpdates.map((event) => event.payload.todoId).sort()).toEqual(
+				[recurring.id, successor!.id].sort(),
+			)
+			expect(dependencyUpdates.every((event) => JSON.stringify(event.payload.dependencyIds) === "[]")).toBe(true)
+		} finally {
+			todo.db.close()
+		}
+	})
+
 	it("archives without deleting and keeps archived items out of the active query", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)

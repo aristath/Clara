@@ -2,7 +2,8 @@ import Database from "better-sqlite3"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { pendingAutomationEvents } from "../automations/event-outbox"
 import {
 	createEventDb,
 	datePartsToEpochMs,
@@ -11,7 +12,94 @@ import {
 	previousRecurrenceOccurrence,
 } from "./store"
 
+afterEach(() => vi.useRealTimers())
+
 describe("event store", () => {
+	it("commits typed calendar mutation events with source identity and calendar scope", () => {
+		vi.useFakeTimers()
+		const event = createEventDb(":memory:")
+		const lineage = ["11111111-1111-4111-8111-111111111111"]
+		try {
+			vi.setSystemTime(1_000)
+			const item = event.createItem(
+				{
+					title: "Dentist appointment",
+					description: "Cleaning",
+					metadata: { location: "Athens clinic" },
+					at: { year: 2026, month: 9, day: 3, hour: 10, timeZone: "Europe/Athens" },
+					duration: "PT1H",
+				},
+				{ calendarId: "work", devicePubkey: "phone-a", automationLineage: lineage },
+			)
+			vi.setSystemTime(2_000)
+			event.updateItem(item.id, { title: "Dental cleaning" }, { calendarId: "work", devicePubkey: "phone-a" })
+			vi.setSystemTime(3_000)
+			event.deleteItem(item.id, { calendarId: "work", devicePubkey: "phone-a" })
+
+			const events = pendingAutomationEvents(event.db, 3_000).map((entry) => entry.event)
+			expect(events.map((entry) => entry.payload.event)).toEqual(["created", "updated", "deleted"])
+			expect(events[0]).toMatchObject({
+				kind: "calendar",
+				occurredAt: 1_000,
+				devicePubkey: "phone-a",
+				lineageRuleIds: lineage,
+				payload: {
+					event: "created",
+					eventId: item.id,
+					calendarId: "work",
+					title: "Dentist appointment",
+					description: "Cleaning",
+					at: { year: 2026, month: 9, day: 3, hour: 10, timeZone: "Europe/Athens" },
+					duration: "PT1H",
+					location: "Athens clinic",
+					source: "android",
+				},
+			})
+			expect(events[2]?.payload.title).toBe("Dental cleaning")
+			expect(event.getItem(item.id)).toBeNull()
+		} finally {
+			event.db.close()
+		}
+	})
+
+	it("defaults Core-owned events to Clara's calendar and honors explicit metadata calendar ids", () => {
+		vi.useFakeTimers()
+		vi.setSystemTime(1_000)
+		const event = createEventDb(":memory:")
+		try {
+			event.createItem({ title: "Core event", at: { year: 2026, month: 9, day: 1 } })
+			vi.setSystemTime(2_000)
+			event.createItem({
+				title: "Imported event",
+				at: { year: 2026, month: 9, day: 2 },
+				metadata: { calendarId: "family" },
+			})
+			const events = pendingAutomationEvents(event.db, 2_000)
+			expect(events.map((entry) => entry.event.payload.calendarId)).toEqual(["clara", "family"])
+		} finally {
+			event.db.close()
+		}
+	})
+
+	it("rolls back the calendar mutation when its durable event cannot be committed", () => {
+		const event = createEventDb(":memory:")
+		try {
+			event.db.exec(`
+				CREATE TRIGGER reject_calendar_event
+				BEFORE INSERT ON automation_event_outbox
+				BEGIN
+					SELECT RAISE(ABORT, 'outbox unavailable');
+				END
+			`)
+			expect(() =>
+				event.createItem({ title: "Never half-commit", at: { year: 2026, month: 9, day: 1 } }),
+			).toThrow("outbox unavailable")
+			expect(event.queryItems({})).toEqual([])
+		} finally {
+			event.db.close()
+		}
+	})
+
 	it("advances reusable recurrence rules without shifting zoned wall time", () => {
 		expect(
 			nextRecurrenceDateParts(

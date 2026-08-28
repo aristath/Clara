@@ -3,7 +3,7 @@ import { loadDeviceSettings } from "$lib/server/core/settings"
 import { createLLMClient } from "$lib/server/integrations/llm"
 import { createLoopProtectedChatCompletion } from "$lib/server/llm/loop-protected-chat"
 import { enqueueMobileNotification, type MobileNotificationInput } from "$lib/server/notifications/store"
-import { getTodoHandle, type TodoItemInput } from "$lib/server/todos/store"
+import { getTodoHandle, type TodoItemInput, type TodoMutationContext } from "$lib/server/todos/store"
 import {
 	getAutomationStore,
 	type AutomationActionKind,
@@ -36,7 +36,7 @@ export interface AutomationActionDependencies {
 	store: AutomationStore
 	now: () => number
 	notify: (input: MobileNotificationInput) => number | Promise<number>
-	createTodo: (input: TodoItemInput) => { id: number } | Promise<{ id: number }>
+	createTodo: (input: TodoItemInput, context: TodoMutationContext) => { id: number } | Promise<{ id: number }>
 	askClara: (input: AutomationAskInput) => Promise<string>
 }
 
@@ -86,7 +86,7 @@ const defaultDependencies: AutomationActionDependencies = {
 	store: undefined as unknown as AutomationStore,
 	now: () => Date.now(),
 	notify: (input) => enqueueMobileNotification(input),
-	createTodo: (input) => createTodoIdempotently(input),
+	createTodo: (input, context) => createTodoIdempotently(input, context),
 	askClara: askClaraWithoutTools,
 }
 
@@ -317,19 +317,23 @@ async function executeCoreAction(
 		return { notificationId }
 	}
 	if (kind === "todo_create") {
-		const created = await deps.createTodo({
-			title: renderActionText(run.action.title, run, event, "automation_todo_title_invalid"),
-			description: renderOptionalActionText(run.action.description, run, event),
-			tags: stringArray(run.action.tags),
-			metadata: {
-				source: "automation",
-				automationRuleId: run.ruleId,
-				automationRuleRevision: run.ruleRevision,
-				automationRunId: run.id,
-				automationEventId: run.triggerEventId,
-				automationLineage: event.lineageRuleIds ?? [run.ruleId],
+		const lineage = event.lineageRuleIds ?? [run.ruleId]
+		const created = await deps.createTodo(
+			{
+				title: renderActionText(run.action.title, run, event, "automation_todo_title_invalid"),
+				description: renderOptionalActionText(run.action.description, run, event),
+				tags: stringArray(run.action.tags),
+				metadata: {
+					source: "automation",
+					automationRuleId: run.ruleId,
+					automationRuleRevision: run.ruleRevision,
+					automationRunId: run.id,
+					automationEventId: run.triggerEventId,
+					automationLineage: lineage,
+				},
 			},
-		})
+			{ automationLineage: lineage },
+		)
 		return { todoId: created.id }
 	}
 	if (kind === "ask_clara") {
@@ -571,14 +575,14 @@ async function askClaraWithoutTools(input: AutomationAskInput): Promise<string> 
 	return result.choices[0]?.message?.content?.trim() ?? ""
 }
 
-function createTodoIdempotently(input: TodoItemInput): { id: number } {
+function createTodoIdempotently(input: TodoItemInput, context: TodoMutationContext): { id: number } {
 	const handle = getTodoHandle()
 	const runId = input.metadata?.automationRunId
 	if (typeof runId === "string") {
 		const existing = handle.queryItems({ archived: "all" }).find((item) => item.metadata.automationRunId === runId)
 		if (existing) return { id: existing.id }
 	}
-	return handle.createItem(input)
+	return handle.createItem(input, context)
 }
 
 function renderActionText(value: unknown, run: AutomationRun, event: AutomationEvent, error: string): string {

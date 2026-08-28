@@ -3,6 +3,7 @@ import type { Database as DatabaseType } from "better-sqlite3"
 import { randomUUID } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { enqueueAutomationEvent, ensureAutomationEventOutbox } from "../automations/event-outbox"
 import { CLARA_DIR } from "../core/paths"
 import { nextRecurrenceDateParts, normalizeRecurrenceRule, type RecurrenceRule } from "../events/store"
 
@@ -78,6 +79,13 @@ export interface TodoQuery {
 	archived?: boolean | "all"
 }
 
+/** Trusted mutation provenance supplied by Core integrations, never decoded
+ * from user-editable todo metadata. */
+export interface TodoMutationContext {
+	devicePubkey?: string
+	automationLineage?: string[]
+}
+
 interface TodoItemRow {
 	id: number
 	title: string
@@ -100,9 +108,9 @@ interface TodoItemRow {
 
 export interface TodoHandle {
 	db: DatabaseType
-	createItem(input: TodoItemInput): TodoItem
-	updateItem(id: number, patch: TodoItemPatch): TodoItem | null
-	deleteItem(id: number): boolean
+	createItem(input: TodoItemInput, context?: TodoMutationContext): TodoItem
+	updateItem(id: number, patch: TodoItemPatch, context?: TodoMutationContext): TodoItem | null
+	deleteItem(id: number, context?: TodoMutationContext): boolean
 	getItem(id: number): TodoItem | null
 	queryItems(input?: TodoQuery): TodoItem[]
 }
@@ -183,6 +191,7 @@ function initializeTodoSchema(db: DatabaseType): void {
 	    ON todo_dependencies(depends_on_id);
 	`)
 	backfillDependencyTable(db)
+	ensureAutomationEventOutbox(db)
 }
 
 function buildTodoHandle(db: DatabaseType): TodoHandle {
@@ -257,7 +266,7 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 	  INSERT INTO todo_dependencies (todo_id, depends_on_id, created_at)
 	  VALUES (@todoId, @dependsOnId, @createdAt)
 	`)
-	const createItemWithDependencies = db.transaction((input: TodoItemInput) => {
+	const createItemWithDependencies = db.transaction((input: TodoItemInput, context?: TodoMutationContext) => {
 		const now = Date.now()
 		const done = input.done === true
 		const stored = storedFields(input)
@@ -278,75 +287,86 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 		}) as TodoItemRow
 		replaceDependencies(row.id, stored.dependencyIds, now)
 		const item = mapTodoItem(row, stored.dependencyIds)
-		if (done) createRecurrenceSuccessor(item, now)
+		enqueueTodoMutation(item, "created", now, context)
+		if (done) createRecurrenceSuccessor(item, now, context)
 		return item
 	})
-	const updateItemWithDependencies = db.transaction((id: number, patch: TodoItemPatch) => {
-		const currentRow = getItem.get(requiredId(id)) as TodoItemRow | undefined
-		if (!currentRow) return null
-		const current = mapTodoItem(currentRow, dependencyIdsFor(id))
-		const now = Date.now()
-		const done = Object.hasOwn(patch, "done") ? patch.done === true : current.done
-		const stored = storedFields({
-			title: Object.hasOwn(patch, "title") ? (patch.title ?? "") : current.title,
-			description: Object.hasOwn(patch, "description") ? (patch.description ?? "") : current.description,
-			priority: Object.hasOwn(patch, "priority") ? patch.priority : current.priority,
-			tags: Object.hasOwn(patch, "tags") ? patch.tags : current.tags,
-			dependencyIds: Object.hasOwn(patch, "dependencyIds") ? patch.dependencyIds : current.dependencyIds,
-			dueAt: Object.hasOwn(patch, "dueAt") ? patch.dueAt : current.dueAt,
-			metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
-			recurrence: Object.hasOwn(patch, "recurrence") ? patch.recurrence : current.recurrence,
-		})
-		validateDependencies(db, id, stored.dependencyIds)
-		const dependenciesChanged =
-			stored.dependencyIds.length !== current.dependencyIds.length ||
-			stored.dependencyIds.some((dependencyId) => !current.dependencyIds.includes(dependencyId))
-		if (done && (!current.done || dependenciesChanged)) validateCanComplete(stored.dependencyIds)
-		const sortOrder =
-			Object.hasOwn(patch, "sortOrder") && patch.sortOrder != null ? patch.sortOrder : current.sortOrder
-		const completedAt = done ? (current.completedAt ?? now) : null
-		const archivedAt = Object.hasOwn(patch, "archived")
-			? patch.archived === true
-				? (current.archivedAt ?? now)
-				: null
-			: current.archivedAt
-		const recurrenceSeriesId = current.recurrenceSeriesId ?? (stored.recurrenceRule ? randomUUID() : null)
-		const row = updateItem.get({
-			id,
-			...stored,
-			done: done ? 1 : 0,
-			sortOrder,
-			updatedAt: now,
-			completedAt,
-			archivedAt,
-			recurrenceSeriesId,
-			recurrenceParentId: current.recurrenceParentId,
-			recurrenceIndex: current.recurrenceIndex,
-		}) as TodoItemRow
-		replaceDependencies(id, stored.dependencyIds, now)
-		const item = mapTodoItem(row, stored.dependencyIds)
-		if (done && stored.recurrenceRule) createRecurrenceSuccessor(item, now)
-		return item
-	})
-	const deleteItemWithDependencyTouch = db.transaction((id: number) => {
+	const updateItemWithDependencies = db.transaction(
+		(id: number, patch: TodoItemPatch, context?: TodoMutationContext) => {
+			const currentRow = getItem.get(requiredId(id)) as TodoItemRow | undefined
+			if (!currentRow) return null
+			const current = mapTodoItem(currentRow, dependencyIdsFor(id))
+			const now = Date.now()
+			const done = Object.hasOwn(patch, "done") ? patch.done === true : current.done
+			const stored = storedFields({
+				title: Object.hasOwn(patch, "title") ? (patch.title ?? "") : current.title,
+				description: Object.hasOwn(patch, "description") ? (patch.description ?? "") : current.description,
+				priority: Object.hasOwn(patch, "priority") ? patch.priority : current.priority,
+				tags: Object.hasOwn(patch, "tags") ? patch.tags : current.tags,
+				dependencyIds: Object.hasOwn(patch, "dependencyIds") ? patch.dependencyIds : current.dependencyIds,
+				dueAt: Object.hasOwn(patch, "dueAt") ? patch.dueAt : current.dueAt,
+				metadata: Object.hasOwn(patch, "metadata") ? patch.metadata : current.metadata,
+				recurrence: Object.hasOwn(patch, "recurrence") ? patch.recurrence : current.recurrence,
+			})
+			validateDependencies(db, id, stored.dependencyIds)
+			const dependenciesChanged =
+				stored.dependencyIds.length !== current.dependencyIds.length ||
+				stored.dependencyIds.some((dependencyId) => !current.dependencyIds.includes(dependencyId))
+			if (done && (!current.done || dependenciesChanged)) validateCanComplete(stored.dependencyIds)
+			const sortOrder =
+				Object.hasOwn(patch, "sortOrder") && patch.sortOrder != null ? patch.sortOrder : current.sortOrder
+			const completedAt = done ? (current.completedAt ?? now) : null
+			const archivedAt = Object.hasOwn(patch, "archived")
+				? patch.archived === true
+					? (current.archivedAt ?? now)
+					: null
+				: current.archivedAt
+			const recurrenceSeriesId = current.recurrenceSeriesId ?? (stored.recurrenceRule ? randomUUID() : null)
+			const row = updateItem.get({
+				id,
+				...stored,
+				done: done ? 1 : 0,
+				sortOrder,
+				updatedAt: now,
+				completedAt,
+				archivedAt,
+				recurrenceSeriesId,
+				recurrenceParentId: current.recurrenceParentId,
+				recurrenceIndex: current.recurrenceIndex,
+			}) as TodoItemRow
+			replaceDependencies(id, stored.dependencyIds, now)
+			const item = mapTodoItem(row, stored.dependencyIds)
+			const mutation =
+				!current.done && item.done ? "completed" : current.done && !item.done ? "reopened" : "updated"
+			enqueueTodoMutation(item, mutation, now, context)
+			if (done && stored.recurrenceRule) createRecurrenceSuccessor(item, now, context)
+			return item
+		},
+	)
+	const deleteItemWithDependencyTouch = db.transaction((id: number, context?: TodoMutationContext) => {
 		const dependentIds = (listDependentIds.all(id) as { todo_id: number }[]).map((row) => row.todo_id)
 		const deleted = deleteItem.run(id).changes > 0
 		if (!deleted) return false
 		const now = Date.now()
-		for (const dependentId of dependentIds) touchItem.run({ id: dependentId, updatedAt: now })
+		for (const dependentId of dependentIds) {
+			touchItem.run({ id: dependentId, updatedAt: now })
+			const dependentRow = getItem.get(dependentId) as TodoItemRow | undefined
+			if (dependentRow)
+				enqueueTodoMutation(mapTodoItem(dependentRow, dependencyIdsFor(dependentId)), "updated", now, context)
+		}
 		return true
 	})
 
 	return {
 		db,
-		createItem(input) {
-			return createItemWithDependencies(input)
+		createItem(input, context) {
+			return createItemWithDependencies(input, context)
 		},
-		updateItem(id, patch) {
-			return updateItemWithDependencies(id, patch)
+		updateItem(id, patch, context) {
+			return updateItemWithDependencies(id, patch, context)
 		},
-		deleteItem(id) {
-			return deleteItemWithDependencyTouch(requiredId(id))
+		deleteItem(id, context) {
+			return deleteItemWithDependencyTouch(requiredId(id), context)
 		},
 		getItem(id) {
 			const row = getItem.get(requiredId(id)) as TodoItemRow | undefined
@@ -369,7 +389,7 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 		},
 	}
 
-	function createRecurrenceSuccessor(item: TodoItem, now: number): TodoItem | null {
+	function createRecurrenceSuccessor(item: TodoItem, now: number, context?: TodoMutationContext): TodoItem | null {
 		if (!item.recurrence || !item.dueAt) return null
 		const existing = getRecurrenceSuccessor.get(item.id) as TodoItemRow | undefined
 		if (existing) return mapTodoItem(existing, dependencyIdsFor(existing.id))
@@ -396,7 +416,44 @@ function buildTodoHandle(db: DatabaseType): TodoHandle {
 			recurrenceIndex: item.recurrenceIndex + 1,
 		}) as TodoItemRow
 		replaceDependencies(row.id, item.dependencyIds, now)
-		return mapTodoItem(row, item.dependencyIds)
+		const successor = mapTodoItem(row, item.dependencyIds)
+		enqueueTodoMutation(successor, "created", now, context)
+		return successor
+	}
+
+	function enqueueTodoMutation(
+		item: TodoItem,
+		event: "created" | "updated" | "completed" | "reopened",
+		now: number,
+		context?: TodoMutationContext,
+	): void {
+		enqueueAutomationEvent(
+			db,
+			{
+				id: `todo:${randomUUID()}`,
+				kind: "todo",
+				occurredAt: now,
+				payload: {
+					event,
+					todoId: item.id,
+					title: item.title,
+					description: item.description,
+					done: item.done,
+					priority: item.priority,
+					tags: item.tags,
+					dependencyIds: item.dependencyIds,
+					dueAt: item.dueAt,
+					archived: item.archivedAt !== null,
+					recurrenceSeriesId: item.recurrenceSeriesId,
+					recurrenceParentId: item.recurrenceParentId,
+					recurrenceIndex: item.recurrenceIndex,
+					source: context?.devicePubkey ? "android" : "core",
+				},
+				...(context?.devicePubkey ? { devicePubkey: context.devicePubkey } : {}),
+				...(context?.automationLineage?.length ? { lineageRuleIds: context.automationLineage } : {}),
+			},
+			now,
+		)
 	}
 
 	function dependencyIdsFor(id: number): number[] {

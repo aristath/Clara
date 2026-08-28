@@ -300,17 +300,17 @@ async function runOp(
 		case "session.compact":
 			return routeWrite(compactSession, userId, { params: { id: requiredString(payload, "sessionId") } })
 		case "todo.create":
-			return todoCreate(payload)
+			return todoCreate(payload, devicePubkey)
 		case "todo.update":
-			return todoUpdate(payload)
+			return todoUpdate(payload, devicePubkey)
 		case "todo.delete":
-			return todoDelete(payload)
+			return todoDelete(payload, devicePubkey)
 		case "event.create":
-			return eventCreate(payload)
+			return eventCreate(payload, devicePubkey)
 		case "event.update":
-			return eventUpdate(payload)
+			return eventUpdate(payload, devicePubkey)
 		case "event.delete":
-			return eventDelete(payload)
+			return eventDelete(payload, devicePubkey)
 		case "profile.update":
 			return routeWrite(updateProfile, userId, { body: payload })
 		case "identity.update":
@@ -766,32 +766,35 @@ function sessionDelete(payload: Record<string, unknown>): WriteResult {
 // Todos
 // ---------------------------------------------------------------------------
 
-function todoCreate(payload: Record<string, unknown>): WriteResult {
+function todoCreate(payload: Record<string, unknown>, devicePubkey?: string): WriteResult {
 	const title = str(payload.title)
 	if (!title) return { ok: false, error: "title_required" }
 	const priority =
 		payload.priority === "low" || payload.priority === "high" || payload.priority === "urgent"
 			? payload.priority
 			: "normal"
-	const item = getTodoHandle().createItem({
-		title,
-		description: typeof payload.description === "string" ? payload.description : "",
-		done: payload.done === true,
-		priority,
-		tags: Array.isArray(payload.tags) ? payload.tags.filter((t) => typeof t === "string") : undefined,
-		dependencyIds: Array.isArray(payload.dependencyIds)
-			? payload.dependencyIds.filter((id): id is number => typeof id === "number" && Number.isSafeInteger(id))
-			: undefined,
-		dueAt: jsonObj(payload.dueAt),
-		metadata: jsonObj(payload.metadata) ?? undefined,
-		sortOrder: typeof payload.sortOrder === "number" ? payload.sortOrder : undefined,
-		archived: payload.archived === true,
-		recurrence: jsonObj(payload.recurrence),
-	})
+	const item = getTodoHandle().createItem(
+		{
+			title,
+			description: typeof payload.description === "string" ? payload.description : "",
+			done: payload.done === true,
+			priority,
+			tags: Array.isArray(payload.tags) ? payload.tags.filter((t) => typeof t === "string") : undefined,
+			dependencyIds: Array.isArray(payload.dependencyIds)
+				? payload.dependencyIds.filter((id): id is number => typeof id === "number" && Number.isSafeInteger(id))
+				: undefined,
+			dueAt: jsonObj(payload.dueAt),
+			metadata: jsonObj(payload.metadata) ?? undefined,
+			sortOrder: typeof payload.sortOrder === "number" ? payload.sortOrder : undefined,
+			archived: payload.archived === true,
+			recurrence: jsonObj(payload.recurrence),
+		},
+		devicePubkey ? { devicePubkey } : undefined,
+	)
 	return { ok: true, ref: { id: item.id } }
 }
 
-function todoUpdate(payload: Record<string, unknown>): WriteResult {
+function todoUpdate(payload: Record<string, unknown>, devicePubkey?: string): WriteResult {
 	const id = num(payload.id)
 	if (id === null) return { ok: false, error: "id_required" }
 	const patch: Record<string, unknown> = {}
@@ -808,7 +811,7 @@ function todoUpdate(payload: Record<string, unknown>): WriteResult {
 	if (payload.recurrence !== undefined) patch.recurrence = payload.recurrence
 	if (Object.keys(patch).length === 0) return { ok: false, error: "no_fields_to_update" }
 	// SAFETY: patch fields are validated against TodoItemPatch at the store boundary.
-	const item = getTodoHandle().updateItem(id, patch)
+	const item = getTodoHandle().updateItem(id, patch, devicePubkey ? { devicePubkey } : undefined)
 	if (!item) return { ok: false, error: "todo_not_found" }
 	const next = item.done
 		? getTodoHandle()
@@ -818,10 +821,12 @@ function todoUpdate(payload: Record<string, unknown>): WriteResult {
 	return { ok: true, ref: { id: item.id, ...(next ? { nextId: next.id } : {}) } }
 }
 
-function todoDelete(payload: Record<string, unknown>): WriteResult {
+function todoDelete(payload: Record<string, unknown>, devicePubkey?: string): WriteResult {
 	const id = num(payload.id)
 	if (id === null) return { ok: false, error: "id_required" }
-	if (!getTodoHandle().deleteItem(id)) return { ok: false, error: "todo_not_found" }
+	if (!getTodoHandle().deleteItem(id, devicePubkey ? { devicePubkey } : undefined)) {
+		return { ok: false, error: "todo_not_found" }
+	}
 	return { ok: true, ref: { id } }
 }
 
@@ -829,23 +834,26 @@ function todoDelete(payload: Record<string, unknown>): WriteResult {
 // Events
 // ---------------------------------------------------------------------------
 
-function eventCreate(payload: Record<string, unknown>): WriteResult {
+function eventCreate(payload: Record<string, unknown>, devicePubkey?: string): WriteResult {
 	const title = str(payload.title)
 	const at = payload.at
 	if (!title || typeof at !== "object" || at === null) return { ok: false, error: "title_and_at_required" }
-	const item = getEventHandle().createItem({
-		title,
-		description: typeof payload.description === "string" ? payload.description : "",
-		allDay: payload.allDay === true,
-		metadata: jsonObj(payload.metadata) ?? undefined,
-		at: at as never,
-		duration: typeof payload.duration === "string" ? payload.duration : undefined,
-		recurrence: payload.recurrence as never,
-	})
+	const item = getEventHandle().createItem(
+		{
+			title,
+			description: typeof payload.description === "string" ? payload.description : "",
+			allDay: payload.allDay === true,
+			metadata: jsonObj(payload.metadata) ?? undefined,
+			at: at as never,
+			duration: typeof payload.duration === "string" ? payload.duration : undefined,
+			recurrence: payload.recurrence as never,
+		},
+		devicePubkey ? { calendarId: "clara", devicePubkey } : undefined,
+	)
 	return { ok: true, ref: { id: item.id } }
 }
 
-function eventUpdate(payload: Record<string, unknown>): WriteResult {
+function eventUpdate(payload: Record<string, unknown>, devicePubkey?: string): WriteResult {
 	const id = num(payload.id)
 	if (id === null) return { ok: false, error: "id_required" }
 	const patch: Record<string, unknown> = {}
@@ -858,15 +866,21 @@ function eventUpdate(payload: Record<string, unknown>): WriteResult {
 	if (payload.recurrence !== undefined) patch.recurrence = payload.recurrence
 	if (Object.keys(patch).length === 0) return { ok: false, error: "no_fields_to_update" }
 	// SAFETY: patch fields are validated against EventItemPatch at the store boundary.
-	const item = getEventHandle().updateItem(id, patch)
+	const item = getEventHandle().updateItem(
+		id,
+		patch,
+		devicePubkey ? { calendarId: "clara", devicePubkey } : undefined,
+	)
 	if (!item) return { ok: false, error: "event_not_found" }
 	return { ok: true, ref: { id: item.id } }
 }
 
-function eventDelete(payload: Record<string, unknown>): WriteResult {
+function eventDelete(payload: Record<string, unknown>, devicePubkey?: string): WriteResult {
 	const id = num(payload.id)
 	if (id === null) return { ok: false, error: "id_required" }
-	if (!getEventHandle().deleteItem(id)) return { ok: false, error: "event_not_found" }
+	if (!getEventHandle().deleteItem(id, devicePubkey ? { calendarId: "clara", devicePubkey } : undefined)) {
+		return { ok: false, error: "event_not_found" }
+	}
 	return { ok: true, ref: { id } }
 }
 
