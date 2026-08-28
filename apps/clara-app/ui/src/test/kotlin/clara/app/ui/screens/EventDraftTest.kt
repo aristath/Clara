@@ -254,6 +254,24 @@ class EventDraftTest {
 			)
 
 		assertEquals(true, todos.single().blocked)
+		assertEquals(listOf("Prerequisite"), todos.single().blockedBy)
+	}
+
+	@Test
+	fun `dated todos explain missing dependencies without pretending they are complete`() {
+		val todos =
+			datedTodoRows(
+				listOf(
+					buildJsonObject {
+						put("id", 2)
+						put("title", "Blocked")
+						put("dependencyIds", buildJsonArray { add(99) })
+						put("dueAt", buildJsonObject { put("year", 2026); put("month", 8); put("day", 25) })
+					},
+				),
+			)
+
+		assertEquals(listOf("todo #99"), todos.single().blockedBy)
 	}
 
 	@Test

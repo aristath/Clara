@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -138,8 +139,10 @@ data class DatedTodoRow(
 	val priority: String,
 	val due: LocalDateTime,
 	val allDay: Boolean,
-	val blocked: Boolean,
-)
+	val blockedBy: List<String>,
+) {
+	val blocked: Boolean get() = blockedBy.isNotEmpty()
+}
 
 data class EventDraft(
 	val title: String = "",
@@ -408,6 +411,7 @@ internal fun eventOccurrenceRows(
 
 internal fun datedTodoRows(rows: List<JsonObject>): List<DatedTodoRow> {
 	val doneById = rows.mapNotNull { row -> row.int("id")?.let { it to (row.bool("done") == true) } }.toMap()
+	val titleById = rows.mapNotNull { row -> row.int("id")?.let { it to row.string("title").orEmpty().trim() } }.toMap()
 	return rows.mapNotNull { row ->
 		if (row.long("archived_at", "archivedAt") != null || row.bool("archived") == true) return@mapNotNull null
 		val due = row.objectValue("due_at", "dueAt") ?: return@mapNotNull null
@@ -417,6 +421,16 @@ internal fun datedTodoRows(rows: List<JsonObject>): List<DatedTodoRow> {
 		val date =
 			runCatching { LocalDateTime.of(year, month, day, due.int("hour") ?: 0, due.int("minute") ?: 0) }
 				.getOrNull() ?: return@mapNotNull null
+		val incompleteDependencies =
+			if (row.bool("done") == true) {
+				emptyList()
+			} else {
+				row.arrayValue("dependency_ids", "dependencyIds")
+					?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+					.orEmpty()
+					.filter { doneById[it] != true }
+					.distinct()
+			}
 		DatedTodoRow(
 			id = row.int("id") ?: return@mapNotNull null,
 			title = row.string("title") ?: "Untitled",
@@ -425,15 +439,13 @@ internal fun datedTodoRows(rows: List<JsonObject>): List<DatedTodoRow> {
 			priority = row.string("priority") ?: "normal",
 			due = date,
 			allDay = due.int("hour") == null,
-			blocked =
-				row.bool("done") != true &&
-					row.arrayValue("dependency_ids", "dependencyIds")
-						?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
-						.orEmpty()
-						.any { doneById[it] != true },
+			blockedBy = incompleteDependencies.map { id -> titleById[id]?.takeIf(String::isNotBlank) ?: "todo #$id" },
 		)
 	}.sortedBy { it.due }
 }
+
+internal fun DatedTodoRow.blockedExplanation(): String? =
+	blockedBy.takeIf(List<String>::isNotEmpty)?.joinToString(prefix = "Blocked until ")
 
 @Composable
 fun CalendarScreen(
@@ -525,6 +537,10 @@ fun CalendarScreen(
 		}
 	}
 	fun toggleTodo(todo: DatedTodoRow) {
+		if (!todo.done && todo.blocked) {
+			actionError = todo.blockedExplanation()
+			return
+		}
 		if (repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }).isSuccess) {
 			actionError = null
 		} else actionError = "Couldn’t save the todo change locally. Try again."
@@ -1183,11 +1199,13 @@ internal fun calendarAgendaRows(events: List<EventRow>, todos: List<DatedTodoRow
 
 @Composable
 private fun TodoCalendarCard(todo: DatedTodoRow, onToggle: () -> Unit) {
+	val blockedExplanation = todo.blockedExplanation()
 	Column(
 		Modifier
 			.fillMaxWidth()
 			.alpha(if (todo.blocked) 0.58f else 1f)
-			.then(if (todo.blocked) Modifier else Modifier.clickable(onClick = onToggle)),
+			.then(if (todo.blocked) Modifier else Modifier.clickable(onClick = onToggle))
+			.semantics { if (blockedExplanation != null) stateDescription = blockedExplanation },
 	) {
 		Row(
 			modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 6.dp),
@@ -1198,7 +1216,12 @@ private fun TodoCalendarCard(todo: DatedTodoRow, onToggle: () -> Unit) {
 				onCheckedChange = { onToggle() },
 				enabled = !todo.blocked,
 				modifier = Modifier.semantics {
-					contentDescription = if (todo.blocked) "Blocked ${todo.title}" else "${if (todo.done) "Reopen" else "Complete"} ${todo.title}"
+					contentDescription =
+						if (blockedExplanation != null) {
+							"Complete ${todo.title}, ${blockedExplanation.replaceFirstChar(Char::lowercase)}"
+						} else {
+							"${if (todo.done) "Reopen" else "Complete"} ${todo.title}"
+						}
 				},
 			)
 			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1213,6 +1236,9 @@ private fun TodoCalendarCard(todo: DatedTodoRow, onToggle: () -> Unit) {
 					style = MaterialTheme.typography.labelMedium,
 					color = LocalCatppuccinColors.current.yellow,
 				)
+				blockedExplanation?.let {
+					Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+				}
 			}
 		}
 		HorizontalDivider(

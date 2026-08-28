@@ -204,6 +204,10 @@ request; images enter chat through Clara's reviewed attachment pipeline.
 - Todo and calendar notifications are opt-in per item. Android schedules them
   locally, restores alarms and snoozes after reboot or app replacement, and
   offers Snooze plus Done for todos without keeping Tor connected.
+- Dated todos retain their todo semantics in Calendar. An unfinished dependency
+  disables completion there just as it does in Todos, names the exact blockers
+  visually and to accessibility services, and cannot be queued through the
+  Calendar action path until those prerequisites are complete.
 - Pairing rejection alerts immediately. Transient Tor failures stay quiet unless
   scheduled checks have failed for roughly an hour, and terminal queued-change
   alerts open the existing retry/discard controls. Recovery clears stale alerts.
