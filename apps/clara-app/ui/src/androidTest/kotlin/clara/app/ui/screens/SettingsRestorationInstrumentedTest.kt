@@ -2,6 +2,7 @@ package clara.app.ui.screens
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.StateRestorationTester
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onAllNodesWithText
@@ -193,6 +194,7 @@ class SettingsRestorationInstrumentedTest {
 					"settings.get" to settingsSnapshot(servers),
 					"tools.list" to buildJsonObject { put("tools", buildJsonArray {}) },
 				),
+				enqueueSuccess = false,
 			)
 		val repository = ClaraRepository(source)
 		val restoration = StateRestorationTester(this)
@@ -212,6 +214,12 @@ class SettingsRestorationInstrumentedTest {
 		onNodeWithText("private").performClick()
 		onNodeWithTag("mcp-value:Authorization").assertTextContains("Bearer restored")
 		onNodeWithText("Discard draft").performScrollTo().assertExists()
+		onNodeWithText("Save server").performScrollTo().performClick()
+		onNodeWithText("Could not queue server change").performScrollTo().assertIsDisplayed()
+		runOnIdle {
+			assertTrue(source.loadSensitiveDraft("settings:mcp-server").orEmpty().contains("Bearer restored"))
+			source.enqueueSuccess = true
+		}
 		onNodeWithText("Save server").performScrollTo().performClick()
 		val mcp = source.enqueued.single().second["mcp"]!!.jsonObject
 		assertEquals("Bearer restored", mcp["server"]!!.jsonObject["headers"]!!.jsonObject["Authorization"]?.toString()?.trim('"'))

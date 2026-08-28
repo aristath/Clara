@@ -23,6 +23,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -37,15 +39,16 @@ fun McpSettingsPanel(
 	servers: List<McpServerSettings>,
 	onServersChanged: (List<McpServerSettings>) -> Unit,
 	onNotice: (String) -> Unit,
-	onError: (String) -> Unit,
 ) {
 	var editorDraft by remember(repository) {
 		mutableStateOf(parseStoredMcpServerDraft(repository.loadSensitiveDraft(MCP_SERVER_DRAFT_KEY)))
 	}
+	var editorError by remember { mutableStateOf<String?>(null) }
 
 	fun updateEditor(value: McpServerDraft) {
 		repository.saveSensitiveDraft(MCP_SERVER_DRAFT_KEY, storedMcpServerDraft(value))
 		editorDraft = value
+		editorError = null
 	}
 
 	fun openEditor(initial: McpServerDraft) {
@@ -55,6 +58,7 @@ fun McpSettingsPanel(
 
 	fun closeEditor(discard: Boolean = false) {
 		editorDraft = null
+		editorError = null
 		if (discard) repository.saveSensitiveDraft(MCP_SERVER_DRAFT_KEY, null)
 	}
 
@@ -62,6 +66,7 @@ fun McpSettingsPanel(
 	if (editorDraft != null) {
 		McpServerEditor(
 			draft = editorDraft!!,
+			actionError = editorError,
 			onDraftChange = ::updateEditor,
 			onBack = { closeEditor() },
 			onDiscard = { closeEditor(discard = true) },
@@ -71,7 +76,7 @@ fun McpSettingsPanel(
 					onServersChanged(servers.withQueuedUpsert(draft))
 					onNotice(if (draft.originalName == null) "Server creation queued for Clara" else "Server update queued for Clara")
 					closeEditor(discard = true)
-				} else onError(result.exceptionOrNull()?.message ?: "Could not queue server change")
+				} else editorError = "Could not queue server change"
 			},
 			onDelete = { draft ->
 				val result = repository.mutate("settings.update", draft.deletePayload())
@@ -79,7 +84,7 @@ fun McpSettingsPanel(
 					onServersChanged(servers.withoutServer(draft.originalName ?: draft.name))
 					onNotice("Server deletion queued for Clara")
 					closeEditor(discard = true)
-				} else onError(result.exceptionOrNull()?.message ?: "Could not queue server deletion")
+				} else editorError = "Could not queue server deletion"
 			},
 		)
 		return
@@ -121,17 +126,24 @@ fun McpSettingsPanel(
 @Composable
 private fun McpServerEditor(
 	draft: McpServerDraft,
+	actionError: String?,
 	onDraftChange: (McpServerDraft) -> Unit,
 	onBack: () -> Unit,
 	onDiscard: () -> Unit,
 	onSave: (McpServerDraft) -> Unit,
 	onDelete: (McpServerDraft) -> Unit,
 ) {
+	val focusManager = LocalFocusManager.current
+	val keyboardController = LocalSoftwareKeyboardController.current
 	var validation by remember { mutableStateOf<String?>(null) }
 	var confirmDelete by remember { mutableStateOf(false) }
 	val variables = if (draft.transport == "stdio") draft.env else draft.headers
+	fun updateDraft(value: McpServerDraft) {
+		validation = null
+		onDraftChange(value)
+	}
 	fun updateVariables(next: List<McpVariableDraft>) {
-		onDraftChange(if (draft.transport == "stdio") draft.copy(env = next) else draft.copy(headers = next))
+		updateDraft(if (draft.transport == "stdio") draft.copy(env = next) else draft.copy(headers = next))
 	}
 
 	Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -142,19 +154,19 @@ private fun McpServerEditor(
 			}
 			TextButton(onClick = onBack) { Text("Back") }
 		}
-		SettingTextField("Server name", draft.name) { onDraftChange(draft.copy(name = it)) }
+		SettingTextField("Server name", draft.name) { updateDraft(draft.copy(name = it)) }
 		Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
 			listOf("http" to "HTTP", "http-adapter" to "Adapter", "stdio" to "Local").forEach { (value, label) ->
-				FilterChip(selected = draft.transport == value, onClick = { onDraftChange(draft.copy(transport = value)) }, label = { Text(label) })
+				FilterChip(selected = draft.transport == value, onClick = { updateDraft(draft.copy(transport = value)) }, label = { Text(label) })
 			}
 		}
 		SettingTextField(if (draft.transport == "stdio") "Command" else "Server URL", draft.endpoint) {
-			onDraftChange(draft.copy(endpoint = it))
+			updateDraft(draft.copy(endpoint = it))
 		}
 		if (draft.transport == "stdio") {
 			OutlinedTextField(
 				draft.args,
-				{ onDraftChange(draft.copy(args = it)) },
+				{ updateDraft(draft.copy(args = it)) },
 				modifier = Modifier.fillMaxWidth(),
 				label = { Text("Arguments") },
 				supportingText = { Text("One argument per line") },
@@ -171,9 +183,14 @@ private fun McpServerEditor(
 			Icon(Icons.Outlined.Add, contentDescription = null)
 			Text(if (draft.transport == "stdio") "Add environment value" else "Add header")
 		}
-		validation?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+		(validation ?: actionError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 		Button(
-			onClick = { validation = draft.validationError(); if (validation == null) onSave(draft) },
+			onClick = {
+				focusManager.clearFocus()
+				keyboardController?.hide()
+				validation = draft.validationError()
+				if (validation == null) onSave(draft)
+			},
 			modifier = Modifier.fillMaxWidth(),
 		) {
 			Icon(Icons.Outlined.Save, contentDescription = null)
@@ -181,7 +198,7 @@ private fun McpServerEditor(
 		}
 		TextButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) { Text("Discard draft") }
 		if (draft.originalName != null) {
-			TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+			TextButton(onClick = { focusManager.clearFocus(); keyboardController?.hide(); confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
 				Icon(Icons.Outlined.Delete, contentDescription = null)
 				Text("Delete server", color = MaterialTheme.colorScheme.error)
 			}
@@ -191,7 +208,12 @@ private fun McpServerEditor(
 		AlertDialog(
 			onDismissRequest = { confirmDelete = false },
 			title = { Text("Delete ${draft.originalName}?") },
-			text = { Text("Clara will lose every tool supplied by this server until it is configured again.") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("Clara will lose every tool supplied by this server until it is configured again.")
+					actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
 			confirmButton = { TextButton(onClick = { onDelete(draft) }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
 			dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
 		)

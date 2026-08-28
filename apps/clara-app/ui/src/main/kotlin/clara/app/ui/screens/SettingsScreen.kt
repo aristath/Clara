@@ -344,7 +344,6 @@ fun SettingsScreen(
 						servers = mcpServers,
 						onServersChanged = { mcpServers = it },
 						onNotice = { notice = it; error = null },
-						onError = { error = it },
 					)
 				}
 			}
