@@ -212,7 +212,7 @@ describe("phone device command queue", () => {
 			2_000,
 			db,
 			"automation:rule-a",
-			{ automationRunId: runA },
+			{ automationRunId: runA, automationAuthorized: true },
 		)
 		const replay = queuePhoneDeviceCommand(
 			DEVICE_A,
@@ -220,7 +220,7 @@ describe("phone device command queue", () => {
 			2_100,
 			db,
 			"automation:rule-a",
-			{ automationRunId: runA },
+			{ automationRunId: runA, automationAuthorized: true },
 		)
 		const distinctRun = queuePhoneDeviceCommand(
 			DEVICE_A,
@@ -228,10 +228,11 @@ describe("phone device command queue", () => {
 			2_200,
 			db,
 			"automation:rule-a",
-			{ automationRunId: runB },
+			{ automationRunId: runB, automationAuthorized: true },
 		)
 
 		expect(first.automation_run_id).toBe(runA)
+		expect(first).toMatchObject({ status: "pending_execution", confirmation_policy: "preauthorized" })
 		expect(replay.id).toBe(first.id)
 		expect(distinctRun.id).not.toBe(first.id)
 		expect(() =>
@@ -241,7 +242,7 @@ describe("phone device command queue", () => {
 				2_300,
 				db,
 				"automation:rule-a",
-				{ automationRunId: runA },
+				{ automationRunId: runA, automationAuthorized: true },
 			),
 		).toThrow("automation_phone_command_conflict")
 	})

@@ -13,6 +13,7 @@ import {
 	pruneAutomationEventOutbox,
 	subscribeAutomationEventWake,
 } from "./event-outbox"
+import { reconcileAutomationPhoneCommandRuns } from "./phone-command-runs"
 
 type DispatcherTimer = ReturnType<typeof setTimeout>
 
@@ -30,6 +31,7 @@ export interface AutomationEventDispatcherDependencies {
 	pollMs: number
 	retentionMs: number
 	onError: (message: string) => void
+	reconcileCommands: (now: number) => { expired: number; settled: number }
 }
 
 export interface AutomationEventDispatcher {
@@ -87,6 +89,11 @@ export function createAutomationEventDispatcher(
 		const sources = deps.sources()
 		try {
 			const now = validTime(deps.now())
+			try {
+				deps.reconcileCommands(now)
+			} catch (cause) {
+				deps.onError(`Automation phone commands could not be reconciled: ${errorMessage(cause)}`)
+			}
 			for (const source of sources) {
 				try {
 					ensureAutomationEventOutbox(source.db)
@@ -162,6 +169,7 @@ function dispatcherDependencies(
 		pollMs: positiveDuration(input.pollMs ?? DEFAULT_POLL_MS),
 		retentionMs: positiveDuration(input.retentionMs ?? DEFAULT_RETENTION_MS),
 		onError: input.onError ?? ((message) => console.error(`[automations] ${message}`)),
+		reconcileCommands: input.reconcileCommands ?? ((now) => reconcileAutomationPhoneCommandRuns(now)),
 	}
 }
 

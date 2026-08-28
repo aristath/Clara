@@ -66,6 +66,7 @@ describe("durable automation event outbox", () => {
 		enqueueAutomationEvent(db, event(), 1_000)
 		const received: string[] = []
 		let fail = true
+		const reconcileCommands = vi.fn(() => ({ expired: 0, settled: 0 }))
 		dispatcher = createAutomationEventDispatcher({
 			sources: () => [{ name: "test", db }],
 			evaluate: (input) => {
@@ -74,8 +75,10 @@ describe("durable automation event outbox", () => {
 				return Promise.resolve({ eventId: input.id, matchedRuleIds: [], runs: [] })
 			},
 			onError: vi.fn(),
+			reconcileCommands,
 		})
 		await dispatcher.start()
+		expect(reconcileCommands).toHaveBeenCalledWith(1_000)
 		expect(received).toEqual([event().id])
 		expect(pendingAutomationEvents(db, 1_999)).toEqual([])
 

@@ -200,7 +200,7 @@ describe("automation API", () => {
 			status: "pending_execution",
 			result: {
 				approval: { by: "user:user-1:web" },
-				delivery: "android_automation",
+				delivery: "phone_device_command",
 			},
 		})
 		expect(approved.result.approval.at).toEqual(expect.any(Number))

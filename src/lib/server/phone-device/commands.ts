@@ -229,6 +229,13 @@ export interface PhoneDeviceCommandAudit {
 
 export interface PhoneDeviceCommandQueueOptions {
 	automationRunId?: string
+	/** The user-approved automation authority satisfies ordinary local review. */
+	automationAuthorized?: boolean
+}
+
+export interface NormalizedPhoneDeviceCommand {
+	kind: PhoneDeviceCommandKind
+	payload: Record<string, unknown>
 }
 
 const COMMAND_TTL_MS = 60 * 60_000
@@ -845,14 +852,24 @@ function expireCommand(id: string, devicePubkey: string, now: number, db: Databa
 	})()
 }
 
-function expireCommandsForDevice(devicePubkey: string, now: number, db: DatabaseType): void {
+export function expirePendingPhoneDeviceCommands(
+	now = Date.now(),
+	db: DatabaseType = getSessionsHandle().db,
+	devicePubkey?: string,
+): number {
+	const whereDevice = devicePubkey === undefined ? "" : "AND device_pubkey = ?"
+	const params = devicePubkey === undefined ? [now] : [devicePubkey, now]
 	const expired = db
 		.prepare(
-			`SELECT id FROM phone_device_commands
-			 WHERE device_pubkey = ? AND status IN ${pendingStatusSql()} AND expires_at <= ?`,
+			`SELECT id, device_pubkey FROM phone_device_commands
+			 WHERE status IN ${pendingStatusSql()} ${whereDevice} AND expires_at <= ?`,
 		)
-		.all(devicePubkey, now) as { id: string }[]
-	for (const command of expired) expireCommand(command.id, devicePubkey, now, db)
+		.all(...params) as { id: string; device_pubkey: string }[]
+	let changed = 0
+	for (const command of expired) {
+		if (expireCommand(command.id, command.device_pubkey, now, db)) changed += 1
+	}
+	return changed
 }
 
 export function queuePhoneDeviceCommand(
@@ -863,11 +880,36 @@ export function queuePhoneDeviceCommand(
 	requestedBy = "clara",
 	options: PhoneDeviceCommandQueueOptions = {},
 ): PhoneDeviceCommand {
+	return queueNormalizedPhoneDeviceCommand(
+		devicePubkey,
+		normalizePhoneDeviceCommandRequest(request, now),
+		now,
+		db,
+		requestedBy,
+		options,
+	)
+}
+
+/** Queue a command already normalized and frozen in an automation action snapshot. */
+export function queueNormalizedPhoneDeviceCommand(
+	devicePubkey: string,
+	request: NormalizedPhoneDeviceCommand,
+	now = Date.now(),
+	db: DatabaseType = getSessionsHandle().db,
+	requestedBy = "clara",
+	options: PhoneDeviceCommandQueueOptions = {},
+): PhoneDeviceCommand {
 	const target = devicePubkey.trim()
 	if (!target || target.length > MAX_DEVICE_KEY) throw new Error("device_pubkey_invalid")
 	const requester = requestedBy.trim() || "clara"
 	if (requester.length > MAX_REQUESTED_BY) throw new Error("phone_device_requested_by_invalid")
-	const payload = normalizedPayload(request, now)
+	if (!request || typeof request !== "object" || typeof request.kind !== "string") {
+		throw new Error("phone_device_command_invalid")
+	}
+	if (!request.payload || typeof request.payload !== "object" || Array.isArray(request.payload)) {
+		throw new Error("phone_device_command_payload_invalid")
+	}
+	const payload = structuredClone(request.payload)
 	const payloadJson = JSON.stringify(payload)
 	const automationRunId = options.automationRunId?.trim().toLowerCase() ?? null
 	if (automationRunId && !UUID.test(automationRunId)) throw new Error("automation_run_id_invalid")
@@ -896,9 +938,9 @@ export function queuePhoneDeviceCommand(
 		.get(target, request.kind, payloadJson, now) as PhoneDeviceCommand | undefined
 	if (!automationRunId && existing) return existing
 
-	const preauthorized = request.kind === "location_current"
 	const biometric =
 		request.kind === "health_write" || (request.kind === "accessibility_workflow" && payload.risk === "sensitive")
+	const preauthorized = request.kind === "location_current" || (options.automationAuthorized === true && !biometric)
 	const command: PhoneDeviceCommand = {
 		id: randomUUID(),
 		device_pubkey: target,
@@ -951,7 +993,7 @@ export function pendingPhoneDeviceCommands(
 	now = Date.now(),
 	db: DatabaseType = getSessionsHandle().db,
 ): Record<string, unknown>[] {
-	expireCommandsForDevice(devicePubkey, now, db)
+	expirePendingPhoneDeviceCommands(now, db, devicePubkey)
 	const rows = db
 		.prepare(
 			`SELECT * FROM phone_device_commands
@@ -1180,6 +1222,17 @@ export function phoneDeviceCommandStatus(
 		health_record_id: typeof result.health_record_id === "string" ? result.health_record_id : null,
 		clipboard_text: typeof result.clipboard_text === "string" ? result.clipboard_text : null,
 	}
+}
+
+export function getPhoneDeviceCommand(
+	id: string,
+	db: DatabaseType = getSessionsHandle().db,
+): PhoneDeviceCommand | null {
+	if (!UUID.test(id)) throw new Error("phone_device_command_id_invalid")
+	return (
+		(db.prepare(`SELECT * FROM phone_device_commands WHERE id = ?`).get(id) as PhoneDeviceCommand | undefined) ??
+		null
+	)
 }
 
 export function phoneDeviceCommandAudit(

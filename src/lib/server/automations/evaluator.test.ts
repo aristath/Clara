@@ -17,6 +17,7 @@ const OTHER_DEVICE = "phone-device-b"
 const RULE_ID = "11111111-1111-4111-8111-111111111111"
 const SECOND_RULE_ID = "22222222-2222-4222-8222-222222222222"
 const PLACE_ID = "33333333-3333-4333-8333-333333333333"
+const COMMAND_ID = "44444444-4444-4444-8444-444444444444"
 
 let db: DatabaseType
 let store: AutomationStore
@@ -26,6 +27,8 @@ let notices: Parameters<AutomationActionDependencies["notify"]>[0][]
 let todos: Parameters<AutomationActionDependencies["createTodo"]>[0][]
 let todoContexts: Parameters<AutomationActionDependencies["createTodo"]>[1][]
 let questions: Parameters<AutomationActionDependencies["askClara"]>[0][]
+let phoneCommands: Parameters<AutomationActionDependencies["queuePhoneCommand"]>[0][]
+let cancelledPhoneCommands: string[]
 let deps: AutomationActionDependencies
 
 function rule(input: Partial<AutomationRuleInput> = {}): AutomationRuleInput {
@@ -59,6 +62,8 @@ describe("governed automation evaluator", () => {
 		todos = []
 		todoContexts = []
 		questions = []
+		phoneCommands = []
+		cancelledPhoneCommands = []
 		deps = {
 			store,
 			now: () => 20_000,
@@ -74,6 +79,19 @@ describe("governed automation evaluator", () => {
 			askClara: (input) => {
 				questions.push(input)
 				return Promise.resolve("Clara's bounded answer")
+			},
+			queuePhoneCommand: (input) => {
+				phoneCommands.push(input)
+				return {
+					id: COMMAND_ID,
+					status: "pending_execution",
+					confirmation_policy: "preauthorized",
+					expires_at: 3_620_000,
+				}
+			},
+			cancelPhoneCommand: (id) => {
+				cancelledPhoneCommands.push(id)
+				return true
 			},
 		}
 	})
@@ -331,7 +349,7 @@ describe("governed automation evaluator", () => {
 		)
 	})
 
-	it("leaves phone commands in a durable pending-execution state for the authenticated device", async () => {
+	it("queues one attributed phone command and leaves the automation pending until its result", async () => {
 		store.createRule(
 			rule({
 				devicePubkey: DEVICE,
@@ -345,10 +363,23 @@ describe("governed automation evaluator", () => {
 			devicePubkey: DEVICE,
 			status: "pending_execution",
 			result: {
-				delivery: "android_automation",
-				command: { kind: "flashlight_set", payload: { enabled: true } },
+				delivery: "phone_device_command",
+				commandId: COMMAND_ID,
+				commandKind: "flashlight_set",
+				commandStatus: "pending_execution",
+				confirmationPolicy: "preauthorized",
+				commandExpiresAt: 3_620_000,
 			},
 		})
+		expect(phoneCommands).toEqual([
+			expect.objectContaining({
+				devicePubkey: DEVICE,
+				kind: "flashlight_set",
+				payload: { enabled: true },
+				runId: run?.id,
+				ruleId: RULE_ID,
+			}),
+		])
 	})
 
 	it("denies open runs with an auditable actor and never performs their action", async () => {
@@ -380,6 +411,7 @@ describe("governed automation evaluator", () => {
 			completedAt: 20_000,
 			result: { cancellation: { by: "user:user-1:web", at: 20_000 } },
 		})
+		expect(cancelledPhoneCommands).toEqual([COMMAND_ID])
 	})
 
 	it("settles action failures and sends a device-scoped problem notice", async () => {
