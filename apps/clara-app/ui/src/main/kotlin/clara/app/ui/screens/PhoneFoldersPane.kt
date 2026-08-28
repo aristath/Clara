@@ -1,0 +1,867 @@
+package clara.app.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import clara.app.system.data.ClaraRepository
+import clara.app.system.files.LinkedPhoneFolder
+import clara.app.system.files.PendingUpload
+import clara.app.system.files.PhoneFolderDocument
+import clara.app.system.files.PhoneFolderException
+import clara.app.system.files.PhoneFolderListing
+import clara.app.system.files.PhoneFolderState
+import clara.app.system.files.phoneFolderErrorMessage
+import clara.app.ui.files.AndroidPhoneFolderUiActions
+import clara.app.ui.files.OpenPhoneFolderContract
+import clara.app.ui.files.PhoneFolderUiActions
+import clara.app.ui.files.UploadQueueCard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+
+private enum class PhoneCreateKind { FILE, FOLDER }
+
+private data class PhoneTextEditor(
+	val document: PhoneFolderDocument,
+	val original: String,
+	val text: String,
+	val conflict: Boolean = false,
+)
+
+@Composable
+internal fun PhoneFoldersPane(
+	repository: ClaraRepository,
+	workspaceDirectory: String,
+	providedActions: PhoneFolderUiActions? = null,
+) {
+	val context = LocalContext.current
+	val actions = providedActions ?: remember(context) { AndroidPhoneFolderUiActions(context) }
+	val scope = rememberCoroutineScope()
+	var folders by remember { mutableStateOf<List<LinkedPhoneFolder>>(emptyList()) }
+	var loadingFolders by remember { mutableStateOf(true) }
+	var activeFolderId by rememberSaveable { mutableStateOf<String?>(null) }
+	val directoryStack = remember { mutableStateListOf<PhoneFolderDocument>() }
+	var listing by remember { mutableStateOf<PhoneFolderListing?>(null) }
+	var query by rememberSaveable { mutableStateOf("") }
+	var refresh by remember { mutableIntStateOf(0) }
+	var error by remember { mutableStateOf<String?>(null) }
+	var notice by remember { mutableStateOf<String?>(null) }
+	var reconnecting by remember { mutableStateOf<LinkedPhoneFolder?>(null) }
+	var unlinking by remember { mutableStateOf<LinkedPhoneFolder?>(null) }
+	var createKind by remember { mutableStateOf<PhoneCreateKind?>(null) }
+	var renameTarget by remember { mutableStateOf<PhoneFolderDocument?>(null) }
+	var deleteTarget by remember { mutableStateOf<PhoneFolderDocument?>(null) }
+	var editor by remember { mutableStateOf<PhoneTextEditor?>(null) }
+	var editorLoading by remember { mutableStateOf(false) }
+	var editorError by remember { mutableStateOf<String?>(null) }
+	var editorExitRequested by remember { mutableStateOf(false) }
+	var pendingUpload by remember { mutableStateOf<PendingUpload?>(null) }
+	var uploadSent by remember { mutableStateOf(0L) }
+	var uploadTotal by remember { mutableStateOf(0L) }
+	var uploadJob by remember { mutableStateOf<Job?>(null) }
+
+	fun reloadFolders() {
+		refresh += 1
+	}
+
+	fun reloadDirectory() {
+		refresh += 1
+	}
+
+	fun leaveFolder() {
+		activeFolderId = null
+		directoryStack.clear()
+		listing = null
+		query = ""
+		error = null
+		notice = null
+		reloadFolders()
+	}
+
+	fun finishClosingEditor(discardDraft: Boolean) {
+		val current = editor
+		repository.saveSensitiveDraft(PHONE_TEXT_ACTIVE_DETAIL, null)
+		if (discardDraft && current != null) repository.saveSensitiveDraft(phoneTextDraftKey(current.document.uri), null)
+		editor = null
+		editorError = null
+		editorExitRequested = false
+	}
+
+	fun closeEditor() {
+		val current = editor
+		if (current != null && (current.text != current.original || current.conflict)) {
+			editorExitRequested = true
+		} else {
+			finishClosingEditor(discardDraft = true)
+		}
+	}
+
+	fun openDocument(document: PhoneFolderDocument) {
+		error = null
+		notice = null
+		if (!document.textLike) {
+			runCatching { actions.open(document) }.onFailure { error = it.message ?: "No app can open ${document.displayName}" }
+			return
+		}
+		editorLoading = true
+		scope.launch {
+			val result = runCatching { withContext(Dispatchers.IO) { actions.readText(document.folderId, document.uri) } }
+			editorLoading = false
+			result.onSuccess { text ->
+				val saved = repository.loadSensitiveDraft(phoneTextDraftKey(document.uri))?.let(::parsePhoneTextDraft)
+				editor = PhoneTextEditor(document, text, saved?.text ?: text, conflict = saved != null && saved.original != text)
+				persistPhoneTextState(repository, editor)
+				if (editor?.conflict == true) editorError = "This file changed outside Clara. Review both versions before replacing it."
+			}.onFailure { editorError = phoneFolderErrorMessage(it, "The file could not be read.") }
+		}
+	}
+
+	fun startUpload(pending: PendingUpload) {
+		uploadJob?.cancel()
+		pendingUpload = pending
+		uploadSent = 0
+		uploadTotal = pending.file.length()
+		uploadJob =
+			scope.launch {
+				val result =
+					withContext(Dispatchers.IO) {
+						repository.upload(pending) { sent, total ->
+							scope.launch {
+								if (pendingUpload?.uploadId == pending.uploadId) {
+									uploadSent = sent
+									uploadTotal = total
+								}
+							}
+						}
+					}
+				if (result.isSuccess) {
+					runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
+					pendingUpload = null
+					notice = "${pending.filename} uploaded to Clara"
+					error = null
+				} else {
+					error = result.exceptionOrNull()?.message ?: "Upload failed"
+					notice = "Upload kept on this phone — tap Retry when ready"
+				}
+				uploadJob = null
+			}
+	}
+
+	fun stageUpload(document: PhoneFolderDocument) {
+		scope.launch {
+			val result = runCatching { withContext(Dispatchers.IO) { actions.stageUpload(document, workspaceDirectory) } }
+			result.onSuccess(::startUpload).onFailure { error = phoneFolderErrorMessage(it, "The file could not be prepared for upload.") }
+		}
+	}
+
+	val picker =
+		rememberLauncherForActivityResult(OpenPhoneFolderContract()) { selection ->
+			if (selection != null) {
+				val replacing = reconnecting
+				reconnecting = null
+				scope.launch {
+					val result =
+						runCatching {
+							withContext(Dispatchers.IO) { actions.link(selection.uri, selection.grantedFlags) }
+						}
+					result.onSuccess { linked ->
+						if (replacing != null && replacing.id != linked.id) {
+							runCatching { withContext(Dispatchers.IO) { actions.unlink(replacing.id) } }
+						}
+						notice = "${linked.displayName} linked"
+						error = null
+						reloadFolders()
+					}.onFailure { error = phoneFolderErrorMessage(it, "Android could not link that folder.") }
+				}
+			} else {
+				reconnecting = null
+			}
+		}
+
+	LaunchedEffect(actions, refresh, activeFolderId) {
+		if (activeFolderId != null) return@LaunchedEffect
+		loadingFolders = true
+		val result = runCatching { withContext(Dispatchers.IO) { actions.folders() } }
+		result.onSuccess { folders = it }.onFailure { error = phoneFolderErrorMessage(it, "Linked folders could not be loaded.") }
+		loadingFolders = false
+	}
+
+	LaunchedEffect(actions, activeFolderId, directoryStack.lastOrNull()?.uri, refresh) {
+		val folderId = activeFolderId ?: return@LaunchedEffect
+		val target = directoryStack.lastOrNull()?.uri
+		val result = runCatching { withContext(Dispatchers.IO) { actions.list(folderId, target) } }
+		result.onSuccess { value ->
+			listing = value
+			if (directoryStack.isEmpty()) directoryStack += value.directory
+			error = null
+		}.onFailure { error = phoneFolderErrorMessage(it, "The folder could not be opened.") }
+	}
+
+	LaunchedEffect(actions) {
+		val saved = repository.loadSensitiveDraft(PHONE_TEXT_ACTIVE_DETAIL) ?: return@LaunchedEffect
+		val active = parsePhoneTextActive(saved) ?: run {
+			repository.saveSensitiveDraft(PHONE_TEXT_ACTIVE_DETAIL, null)
+			return@LaunchedEffect
+		}
+		editorLoading = true
+		val restored =
+			runCatching {
+				val document = withContext(Dispatchers.IO) { actions.inspect(active.folderId, active.uri) }
+				val current = withContext(Dispatchers.IO) { actions.readText(active.folderId, active.uri) }
+				val draft = repository.loadSensitiveDraft(phoneTextDraftKey(active.uri))?.let(::parsePhoneTextDraft)
+				PhoneTextEditor(document, current, draft?.text ?: current, conflict = draft != null && current != draft.original)
+			}
+		editorLoading = false
+		restored.onSuccess { value ->
+			editor = value
+			activeFolderId = value.document.folderId
+			if (value.conflict) editorError = "This file changed outside Clara. Review both versions before replacing it."
+		}.onFailure {
+			editorError = phoneFolderErrorMessage(it, "The saved phone-file draft could not be restored.")
+		}
+	}
+
+	LaunchedEffect(editor?.text, editor?.original) {
+		delay(250)
+		persistPhoneTextState(repository, editor)
+	}
+
+	BackHandler(enabled = editor != null || activeFolderId != null) {
+		when {
+			editor != null -> closeEditor()
+			directoryStack.size > 1 -> {
+				directoryStack.removeAt(directoryStack.lastIndex)
+				query = ""
+			}
+			else -> leaveFolder()
+		}
+	}
+
+	if (editor != null || editorLoading) {
+		PhoneTextEditorPane(
+			editor = editor,
+			loading = editorLoading,
+			error = editorError,
+			onBack = ::closeEditor,
+			onText = { text -> editor = editor?.copy(text = text) },
+			onResolveConflict = { editor = editor?.copy(conflict = false); editorError = null },
+			onSave = {
+				val current = editor ?: return@PhoneTextEditorPane
+				scope.launch {
+					val result =
+						runCatching {
+							withContext(Dispatchers.IO) {
+								actions.writeText(current.document.folderId, current.document.uri, current.original, current.text)
+							}
+						}
+					result.onSuccess {
+						editor = current.copy(original = current.text, conflict = false)
+						editorError = null
+						notice = "${current.document.displayName} saved"
+						persistPhoneTextState(repository, editor)
+					}.onFailure { failure ->
+						if ((failure as? PhoneFolderException)?.reason == "document_changed") {
+							val latest = runCatching { withContext(Dispatchers.IO) { actions.readText(current.document.folderId, current.document.uri) } }.getOrNull()
+							if (latest != null) editor = current.copy(original = latest, conflict = true)
+						}
+						editorError = phoneFolderErrorMessage(failure, "The file could not be saved.")
+					}
+				}
+			},
+			onOpen = { editor?.document?.let { runCatching { actions.open(it) }.onFailure { error = it.message } } },
+			onEdit = { editor?.document?.let { runCatching { actions.edit(it) }.onFailure { error = it.message } } },
+			onShare = { editor?.document?.let { runCatching { actions.share(it) }.onFailure { error = it.message } } },
+		)
+		if (editorExitRequested) {
+			val current = editor
+			AlertDialog(
+				onDismissRequest = { editorExitRequested = false },
+				title = { Text("Keep changes for later?") },
+				text = { Text("Clara can keep this unfinished phone-file edit encrypted on this phone.") },
+				confirmButton = {
+					TextButton(onClick = {
+						persistPhoneTextState(repository, current)
+						finishClosingEditor(discardDraft = false)
+					}) { Text("Keep draft") }
+				},
+				dismissButton = {
+					TextButton(onClick = { finishClosingEditor(discardDraft = true) }) {
+						Text("Discard changes", color = MaterialTheme.colorScheme.error)
+					}
+				},
+			)
+		}
+		return
+	}
+
+	if (activeFolderId == null) {
+		PhoneFolderRoots(
+			folders = folders,
+			loading = loadingFolders,
+			error = error,
+			notice = notice,
+			onAdd = { reconnecting = null; picker.launch(null) },
+			onRefresh = ::reloadFolders,
+			onOpen = { folder ->
+				if (folder.state == PhoneFolderState.AVAILABLE) {
+					activeFolderId = folder.id
+					directoryStack.clear()
+					listing = null
+					query = ""
+					error = null
+					notice = null
+				}
+			},
+			onReconnect = { folder -> reconnecting = folder; picker.launch(Uri.parse(folder.treeUri)) },
+			onUnlink = { unlinking = it },
+		)
+	} else {
+		PhoneFolderDirectory(
+			listing = listing,
+			query = query,
+			onQuery = { query = it },
+			workspaceDirectory = workspaceDirectory,
+			error = error,
+			notice = notice,
+			pendingUpload = pendingUpload,
+			uploading = uploadJob != null,
+			uploadSent = uploadSent,
+			uploadTotal = uploadTotal,
+			onBack = {
+				if (directoryStack.size > 1) {
+					directoryStack.removeAt(directoryStack.lastIndex)
+					query = ""
+					notice = null
+				} else leaveFolder()
+			},
+			onRefresh = ::reloadDirectory,
+			onCreateFile = { createKind = PhoneCreateKind.FILE },
+			onCreateFolder = { createKind = PhoneCreateKind.FOLDER },
+			onOpen = { document ->
+				notice = null
+				if (document.directory) {
+					directoryStack += document
+					query = ""
+				} else openDocument(document)
+			},
+			onUpload = ::stageUpload,
+			onExternalOpen = { document -> runCatching { actions.open(document) }.onFailure { error = it.message } },
+			onExternalEdit = { document -> runCatching { actions.edit(document) }.onFailure { error = it.message } },
+			onShare = { document -> runCatching { actions.share(document) }.onFailure { error = it.message } },
+			onRename = { renameTarget = it },
+			onDelete = { deleteTarget = it },
+			onRetryUpload = { pendingUpload?.let(::startUpload) },
+			onDiscardUpload = {
+				pendingUpload?.let { pending ->
+					uploadJob?.cancel()
+					scope.launch { runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }; pendingUpload = null }
+				}
+			},
+		)
+	}
+
+	unlinking?.let { folder ->
+		AlertDialog(
+			onDismissRequest = { unlinking = null },
+			title = { Text("Unlink ${folder.displayName}?") },
+			text = { Text("Clara will release Android's folder access. Files in the folder will not be deleted.") },
+			confirmButton = {
+				TextButton(onClick = {
+					scope.launch {
+						runCatching { withContext(Dispatchers.IO) { actions.unlink(folder.id) } }
+							.onSuccess { notice = "${folder.displayName} unlinked"; error = null }
+							.onFailure { error = phoneFolderErrorMessage(it, "The folder could not be unlinked.") }
+						unlinking = null
+						reloadFolders()
+					}
+				}) { Text("Unlink", color = MaterialTheme.colorScheme.error) }
+			},
+			dismissButton = { TextButton(onClick = { unlinking = null }) { Text("Cancel") } },
+		)
+	}
+
+	createKind?.let { kind ->
+		PhoneCreateDialog(
+			kind = kind,
+			onDismiss = { createKind = null },
+			onCreate = { name, content ->
+				val parent = listing?.directory ?: return@PhoneCreateDialog
+				scope.launch {
+					val result =
+						runCatching {
+							withContext(Dispatchers.IO) {
+								if (kind == PhoneCreateKind.FOLDER) actions.createDirectory(parent.folderId, parent.uri, name)
+								else actions.createTextFile(parent.folderId, parent.uri, name, content)
+							}
+						}
+					result.onSuccess { created ->
+						createKind = null
+						notice = "${created.displayName} created"
+						error = null
+						reloadDirectory()
+					}.onFailure { error = phoneFolderErrorMessage(it, "The item could not be created.") }
+				}
+			},
+		)
+	}
+
+	renameTarget?.let { document ->
+		PhoneRenameDialog(
+			document = document,
+			onDismiss = { renameTarget = null },
+			onRename = { name ->
+				scope.launch {
+					val result = runCatching { withContext(Dispatchers.IO) { actions.rename(document.folderId, document.uri, name) } }
+					result.onSuccess { renamed ->
+						renameTarget = null
+						notice = "Renamed to ${renamed.displayName}"
+						error = null
+						reloadDirectory()
+					}.onFailure { error = phoneFolderErrorMessage(it, "The item could not be renamed.") }
+				}
+			},
+		)
+	}
+
+	deleteTarget?.let { document ->
+		AlertDialog(
+			onDismissRequest = { deleteTarget = null },
+			title = { Text("Delete ${document.displayName}?") },
+			text = { Text(if (document.directory) "Android will delete this folder and its contents from the phone." else "Android will delete this file from the phone.") },
+			confirmButton = {
+				TextButton(onClick = {
+					scope.launch {
+						val result = runCatching { withContext(Dispatchers.IO) { actions.delete(document.folderId, document.uri) } }
+						result.onSuccess {
+							deleteTarget = null
+							notice = "${document.displayName} deleted"
+							error = null
+							reloadDirectory()
+						}.onFailure { error = phoneFolderErrorMessage(it, "The item could not be deleted.") }
+					}
+				}) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+			},
+			dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
+		)
+	}
+}
+
+@Composable
+private fun PhoneFolderRoots(
+	folders: List<LinkedPhoneFolder>,
+	loading: Boolean,
+	error: String?,
+	notice: String?,
+	onAdd: () -> Unit,
+	onRefresh: () -> Unit,
+	onOpen: (LinkedPhoneFolder) -> Unit,
+	onReconnect: (LinkedPhoneFolder) -> Unit,
+	onUnlink: (LinkedPhoneFolder) -> Unit,
+) {
+	LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+		item {
+			Row(
+				Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				Column(Modifier.weight(1f)) {
+					Text("Phone folders", style = MaterialTheme.typography.headlineSmall)
+					Text("Only folders you choose", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+				}
+				IconButton(onClick = onRefresh, enabled = !loading) { Icon(Icons.Outlined.Refresh, "Refresh phone folders") }
+				IconButton(onClick = onAdd) { Icon(Icons.Outlined.Add, "Link a phone folder") }
+			}
+		}
+		error?.let { item { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) } }
+		notice?.let { item { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp)) } }
+		when {
+			loading && folders.isEmpty() -> item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+			folders.isEmpty() -> item {
+				Column(Modifier.fillMaxWidth().padding(vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+					Text("No linked folders", style = MaterialTheme.typography.titleMedium)
+					Text("Choose a folder when Clara needs ongoing access to its files.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+					TextButton(onClick = onAdd) { Text("Choose folder") }
+				}
+			}
+			else -> items(folders, key = LinkedPhoneFolder::id) { folder ->
+				PhoneFolderRootRow(folder, { onOpen(folder) }, { onReconnect(folder) }, { onUnlink(folder) })
+				HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+			}
+		}
+		item { Spacer(Modifier.height(16.dp)) }
+	}
+}
+
+@Composable
+private fun PhoneFolderRootRow(
+	folder: LinkedPhoneFolder,
+	onOpen: () -> Unit,
+	onReconnect: () -> Unit,
+	onUnlink: () -> Unit,
+) {
+	var menu by remember { mutableStateOf(false) }
+	Row(
+		Modifier.fillMaxWidth().clickable(enabled = folder.state == PhoneFolderState.AVAILABLE, role = Role.Button, onClick = onOpen).padding(vertical = 9.dp),
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(12.dp),
+	) {
+		Icon(Icons.Outlined.Folder, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+		Column(Modifier.weight(1f)) {
+			Text(folder.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+			Text(
+				when (folder.state) {
+					PhoneFolderState.AVAILABLE -> if (folder.writable) "Read and write" else "Read-only"
+					PhoneFolderState.PERMISSION_LOST -> "Access removed"
+					PhoneFolderState.UNAVAILABLE -> "Unavailable"
+				},
+				style = MaterialTheme.typography.bodySmall,
+				color = if (folder.state == PhoneFolderState.AVAILABLE) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+			)
+			folder.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+		}
+		Box {
+			IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Actions for ${folder.displayName}") }
+			DropdownMenu(menu, { menu = false }) {
+				DropdownMenuItem(text = { Text("Choose again") }, onClick = { menu = false; onReconnect() })
+				DropdownMenuItem(text = { Text("Unlink") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; onUnlink() })
+			}
+		}
+	}
+}
+
+@Composable
+private fun PhoneFolderDirectory(
+	listing: PhoneFolderListing?,
+	query: String,
+	onQuery: (String) -> Unit,
+	workspaceDirectory: String,
+	error: String?,
+	notice: String?,
+	pendingUpload: PendingUpload?,
+	uploading: Boolean,
+	uploadSent: Long,
+	uploadTotal: Long,
+	onBack: () -> Unit,
+	onRefresh: () -> Unit,
+	onCreateFile: () -> Unit,
+	onCreateFolder: () -> Unit,
+	onOpen: (PhoneFolderDocument) -> Unit,
+	onUpload: (PhoneFolderDocument) -> Unit,
+	onExternalOpen: (PhoneFolderDocument) -> Unit,
+	onExternalEdit: (PhoneFolderDocument) -> Unit,
+	onShare: (PhoneFolderDocument) -> Unit,
+	onRename: (PhoneFolderDocument) -> Unit,
+	onDelete: (PhoneFolderDocument) -> Unit,
+	onRetryUpload: () -> Unit,
+	onDiscardUpload: () -> Unit,
+) {
+	var menu by remember { mutableStateOf(false) }
+	val entries =
+		listing?.entries.orEmpty().filter { query.isBlank() || it.displayName.contains(query.trim(), ignoreCase = true) }
+	LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+		item {
+			Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+				IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back from phone folder") }
+				Column(Modifier.weight(1f)) {
+					Text(listing?.directory?.displayName ?: "Opening folder…", style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+					Text("This phone", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+				}
+				IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, "Refresh this phone folder") }
+				if (listing?.directory?.canCreate == true) {
+					Box {
+						IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Phone folder actions") }
+						DropdownMenu(menu, { menu = false }) {
+							DropdownMenuItem(text = { Text("New folder") }, leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null) }, onClick = { menu = false; onCreateFolder() })
+							DropdownMenuItem(text = { Text("New text file") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, null) }, onClick = { menu = false; onCreateFile() })
+						}
+					}
+				}
+			}
+		}
+		item {
+			OutlinedTextField(
+				query,
+				onQuery,
+				Modifier.fillMaxWidth().padding(bottom = 6.dp),
+				label = { Text("Search this folder") },
+				leadingIcon = { Icon(Icons.Outlined.Search, null) },
+				singleLine = true,
+			)
+		}
+		error?.let { item { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 6.dp)) } }
+		notice?.let { item { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 6.dp)) } }
+		pendingUpload?.let { pending ->
+			item {
+				Text(
+					"Uploading to ${if (workspaceDirectory.isBlank()) "Clara's workspace" else "@/$workspaceDirectory"}",
+					style = MaterialTheme.typography.labelMedium,
+					modifier = Modifier.padding(top = 4.dp),
+				)
+				UploadQueueCard(pending, uploading, uploadSent, uploadTotal, onRetryUpload, onDiscardUpload)
+			}
+		}
+		if (listing == null) {
+			item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+		} else if (entries.isEmpty()) {
+			item { Text(if (query.isBlank()) "This folder is empty." else "No files match “${query.trim()}”.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp)) }
+		} else {
+			items(entries, key = PhoneFolderDocument::uri) { document ->
+				PhoneDocumentRow(document, { onOpen(document) }, { onUpload(document) }, { onExternalOpen(document) }, { onExternalEdit(document) }, { onShare(document) }, { onRename(document) }, { onDelete(document) })
+				HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+			}
+		}
+		if (listing?.truncated == true) {
+			item { Text("This folder contains more than 10,000 items. Clara stopped loading before Android became unresponsive.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 12.dp)) }
+		}
+		item { Spacer(Modifier.height(16.dp)) }
+	}
+}
+
+@Composable
+private fun PhoneDocumentRow(
+	document: PhoneFolderDocument,
+	onOpen: () -> Unit,
+	onUpload: () -> Unit,
+	onExternalOpen: () -> Unit,
+	onExternalEdit: () -> Unit,
+	onShare: () -> Unit,
+	onRename: () -> Unit,
+	onDelete: () -> Unit,
+) {
+	var menu by remember { mutableStateOf(false) }
+	Row(
+		Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).padding(vertical = 8.dp),
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(12.dp),
+	) {
+		Icon(if (document.directory) Icons.Outlined.Folder else Icons.Outlined.Description, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+		Column(Modifier.weight(1f)) {
+			Text(document.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+			Text(if (document.directory) "Folder" else formatFileSize(document.sizeBytes ?: 0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
+		Box {
+			IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Actions for ${document.displayName}") }
+			DropdownMenu(menu, { menu = false }) {
+				if (!document.directory) {
+					DropdownMenuItem(text = { Text("Upload to Clara") }, leadingIcon = { Icon(Icons.Outlined.FileUpload, null) }, onClick = { menu = false; onUpload() })
+					DropdownMenuItem(text = { Text("Open in another app") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) }, onClick = { menu = false; onExternalOpen() })
+					if (document.canWrite) DropdownMenuItem(text = { Text("Edit in another app") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onExternalEdit() })
+					DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = { menu = false; onShare() })
+				}
+				if (document.canRename) DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() })
+				if (document.canDelete) DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; onDelete() })
+			}
+		}
+	}
+}
+
+@Composable
+private fun PhoneTextEditorPane(
+	editor: PhoneTextEditor?,
+	loading: Boolean,
+	error: String?,
+	onBack: () -> Unit,
+	onText: (String) -> Unit,
+	onResolveConflict: () -> Unit,
+	onSave: () -> Unit,
+	onOpen: () -> Unit,
+	onEdit: () -> Unit,
+	onShare: () -> Unit,
+) {
+	Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to phone folder") }
+			Column(Modifier.weight(1f)) {
+				Text(editor?.document?.displayName ?: "Restoring file…", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				Text("This phone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			}
+		}
+		error?.let { SelectionContainer { Text(it, color = MaterialTheme.colorScheme.error) } }
+		if (loading || editor == null) {
+			Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+		} else {
+			if (editor.conflict) {
+				OutlinedButton(onClick = onResolveConflict, modifier = Modifier.fillMaxWidth()) { Text("Use saved draft") }
+			}
+			OutlinedTextField(
+				editor.text,
+				onText,
+				Modifier.fillMaxWidth().weight(1f),
+				label = { Text("File contents") },
+				textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+			)
+			Button(onClick = onSave, enabled = editor.document.canWrite && editor.text != editor.original && !editor.conflict, modifier = Modifier.fillMaxWidth()) { Text("Save to phone") }
+			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+				OutlinedButton(onClick = onOpen, modifier = Modifier.weight(1f)) { Text("Open") }
+				if (editor.document.canWrite) OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("External edit") }
+				OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) { Text("Share") }
+			}
+		}
+	}
+}
+
+@Composable
+private fun PhoneCreateDialog(
+	kind: PhoneCreateKind,
+	onDismiss: () -> Unit,
+	onCreate: (String, String) -> Unit,
+) {
+	var name by rememberSaveable { mutableStateOf("") }
+	var content by rememberSaveable { mutableStateOf("") }
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text(if (kind == PhoneCreateKind.FOLDER) "New phone folder" else "New phone text file") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+				if (kind == PhoneCreateKind.FILE) OutlinedTextField(content, { content = it }, label = { Text("Initial contents") }, minLines = 4)
+			}
+		},
+		confirmButton = { TextButton(onClick = { onCreate(name, content) }) { Text("Create") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+@Composable
+private fun PhoneRenameDialog(
+	document: PhoneFolderDocument,
+	onDismiss: () -> Unit,
+	onRename: (String) -> Unit,
+) {
+	var name by rememberSaveable(document.uri) { mutableStateOf(document.displayName) }
+	AlertDialog(
+		onDismissRequest = onDismiss,
+		title = { Text("Rename on phone") },
+		text = { OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true) },
+		confirmButton = { TextButton(onClick = { onRename(name) }) { Text("Rename") } },
+		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+	)
+}
+
+private data class StoredPhoneTextDraft(
+	val original: String,
+	val text: String,
+)
+
+private data class StoredPhoneTextActive(
+	val folderId: String,
+	val uri: String,
+)
+
+private fun persistPhoneTextState(repository: ClaraRepository, editor: PhoneTextEditor?) {
+	if (editor == null) return
+	repository.saveSensitiveDraft(
+		PHONE_TEXT_ACTIVE_DETAIL,
+		buildJsonObject {
+			put("folderId", editor.document.folderId)
+			put("uri", editor.document.uri)
+		}.toString(),
+	)
+	val draftKey = phoneTextDraftKey(editor.document.uri)
+	if (editor.text == editor.original && !editor.conflict) {
+		repository.saveSensitiveDraft(draftKey, null)
+	} else {
+		repository.saveSensitiveDraft(
+			draftKey,
+			buildJsonObject {
+				put("original", editor.original)
+				put("text", editor.text)
+			}.toString(),
+		)
+	}
+}
+
+private fun parsePhoneTextDraft(value: String): StoredPhoneTextDraft? =
+	runCatching {
+		val row = Json.parseToJsonElement(value).jsonObject
+		StoredPhoneTextDraft(
+			original = row.getValue("original").jsonPrimitive.content,
+			text = row.getValue("text").jsonPrimitive.content,
+		)
+	}.getOrNull()
+
+private fun parsePhoneTextActive(value: String): StoredPhoneTextActive? =
+	runCatching {
+		val row = Json.parseToJsonElement(value).jsonObject
+		StoredPhoneTextActive(
+			folderId = row.getValue("folderId").jsonPrimitive.content,
+			uri = row.getValue("uri").jsonPrimitive.content,
+		)
+	}.getOrNull()
+
+internal fun phoneTextDraftKey(uri: String): String {
+	val digest = MessageDigest.getInstance("SHA-256").digest(uri.toByteArray(StandardCharsets.UTF_8))
+	return "phone-folder:text-draft:" + digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+}
+
+internal const val PHONE_TEXT_ACTIVE_DETAIL = "phone-folder:text-active-v2"

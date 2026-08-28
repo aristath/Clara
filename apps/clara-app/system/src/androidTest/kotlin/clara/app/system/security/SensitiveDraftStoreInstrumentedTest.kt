@@ -54,6 +54,8 @@ class SensitiveDraftStoreInstrumentedTest {
 
 		assertNull(store.load("settings:memory"))
 		assertNull(store.load("settings:mcp"))
+		assertTrue(store.loadResult("settings:memory").isFailure)
+		assertTrue(store.loadResult("settings:mcp").isFailure)
 		store.clear()
 		assertFalse(File(context.filesDir, SensitiveDraftStore.DIRECTORY).exists())
 		assertFalse(KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(SensitiveDraftStore.KEY_ALIAS))

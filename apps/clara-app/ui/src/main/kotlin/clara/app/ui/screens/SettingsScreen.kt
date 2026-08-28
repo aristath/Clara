@@ -75,6 +75,7 @@ fun SettingsScreen(
 	repository: ClaraRepository,
 	palette: ClaraPalette = ClaraPalette.Default,
 	initialSection: SettingsSection? = null,
+	onOpenPhoneFolders: () -> Unit = {},
 	onPaletteChanged: (ClaraPalette) -> Unit = {},
 ) {
 	var restoredBasic by remember(repository) { mutableStateOf(parseStoredBasicSettingsDrafts(repository.loadDraft(BASIC_SETTINGS_DRAFT_KEY))) }
@@ -194,7 +195,7 @@ fun SettingsScreen(
 		error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
 		notice?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.primary) } }
 		if (section == SettingsSection.PHONE) {
-			item { PhoneAccessPanel() }
+			item { PhoneAccessPanel(onManagePhoneFolders = onOpenPhoneFolders) }
 		} else if (section == SettingsSection.APPEARANCE) {
 			item { PaletteSettings(palette, onPaletteChanged) }
 		} else if (loading && runtime == null) {

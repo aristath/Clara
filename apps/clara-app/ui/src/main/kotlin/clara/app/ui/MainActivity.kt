@@ -559,6 +559,7 @@ private fun PairedClaraApp(
 	var chatHeaderAction by remember { mutableStateOf<ChatHeaderAction?>(null) }
 	var chatHeaderState by remember { mutableStateOf(ChatHeaderState()) }
 	var chatRevision by remember { mutableIntStateOf(0) }
+	var filesStartOnPhone by rememberSaveable { mutableStateOf(false) }
 	LaunchedEffect(Unit) {
 		DataSyncService.dataRevision.collect {
 			PhoneDeviceCommands.fulfillForegroundLocationRequests(context)
@@ -579,6 +580,7 @@ private fun PairedClaraApp(
 	}
 	LaunchedEffect(requestedDestination, requestedEntityId) {
 		if (requestedDestination != null) {
+			filesStartOnPhone = false
 			if (requestedDestination == AppDestination.CHAT && !requestedEntityId.isNullOrBlank()) {
 				chat.setActiveSession(requestedEntityId)
 			}
@@ -617,7 +619,10 @@ private fun PairedClaraApp(
 			chat.setActiveSession(sessionId)
 			navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CHAT))
 		},
-		onNavigate = { action -> navigation = NavigationReducer.reduce(navigation, action) },
+		onNavigate = { action ->
+			filesStartOnPhone = false
+			navigation = NavigationReducer.reduce(navigation, action)
+		},
 		headerActions = {
 			if (navigation.destination == AppDestination.CHAT) {
 				ChatHeaderMenu(chatHeaderState, onAction = { chatHeaderAction = it })
@@ -673,7 +678,7 @@ private fun PairedClaraApp(
 					onUnpaired()
 				}
 			AppDestination.DIAGNOSTICS -> DiagnosticsScreen(repository)
-			AppDestination.FILES -> FilesScreen(repository)
+			AppDestination.FILES -> FilesScreen(repository, startOnPhone = filesStartOnPhone)
 			AppDestination.ARTIFACTS -> ArtifactsScreen(repository)
 			AppDestination.MEMORY -> MemoryScreen(repository)
 			AppDestination.SKILLS -> SkillsScreen(repository)
@@ -683,6 +688,10 @@ private fun PairedClaraApp(
 					palette = palette,
 					onPaletteChanged = onPaletteChanged,
 					initialSection = requestedSettingsSection,
+					onOpenPhoneFolders = {
+						filesStartOnPhone = true
+						navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.FILES))
+					},
 				)
 		}
 	}

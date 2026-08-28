@@ -424,6 +424,32 @@ class PhoneAccessScreenInstrumentedTest {
 	}
 
 	@Test
+	fun phoneFoldersHaveAContextualEntryWithoutBecomingAnotherPermission() {
+		val actions = mutableListOf<String>()
+		compose.setContent {
+			ClaraTheme {
+				PhoneAccessPanel(
+					state =
+						AssistantAccessState(
+							roleAvailable = false,
+							roleHeld = false,
+							microphoneGranted = true,
+						),
+					onRequestAssistant = {},
+					onRequestMicrophone = {},
+					onOpenAssistantSettings = {},
+					onManagePhoneFolders = { actions += "folders" },
+					onAddQuickSettingsTile = {},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Use only the folders you choose in Android").assertIsDisplayed()
+		compose.onNodeWithText("Open").performClick()
+		compose.runOnIdle { assertEquals(listOf("folders"), actions) }
+	}
+
+	@Test
 	fun calendarManagerShowsEffectiveDataStatusAndRecoveryActions() {
 		val actions = mutableListOf<String>()
 		compose.setContent {

@@ -1,11 +1,15 @@
 package clara.app.ui
 
 import android.content.Context
+import android.content.Intent
+import android.provider.DocumentsContract
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.files.LocalUploadStore
+import clara.app.system.files.PhoneFolderAccess
+import clara.app.system.files.PhoneFolderState
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadPurpose
 import clara.app.system.security.SensitiveDraftStore
@@ -68,6 +72,7 @@ class UpgradeInstallInstrumentedTest {
 			assertTrue(db.enqueueOutbox("todo.create", buildJsonObject { put("title", "queued across upgrade") }, OUTBOX_KEY))
 		}
 		SensitiveDraftStore(context).save(SENSITIVE_KEY, SENSITIVE_PAYLOAD)
+		seedPhoneFolderGrant()
 		val download = File(context.cacheDir, DOWNLOAD_PATH)
 		assertTrue(download.parentFile!!.mkdirs() || download.parentFile!!.isDirectory)
 		download.writeText(DOWNLOAD_PAYLOAD)
@@ -99,6 +104,10 @@ class UpgradeInstallInstrumentedTest {
 			assertEquals(OUTBOX_KEY, db.pendingOutbox(now = Long.MAX_VALUE).single().idemKey)
 		}
 		assertEquals(SENSITIVE_PAYLOAD, SensitiveDraftStore(context).load(SENSITIVE_KEY))
+		val phoneFolder = runBlocking { PhoneFolderAccess(context).folders().single() }
+		assertEquals("Upgrade folder", phoneFolder.displayName)
+		assertEquals(PhoneFolderState.AVAILABLE, phoneFolder.state)
+		assertTrue(phoneFolder.writable)
 		val download = File(context.cacheDir, DOWNLOAD_PATH)
 		assertTrue(download.isFile)
 		assertEquals(DOWNLOAD_PAYLOAD, download.readText())
@@ -114,7 +123,7 @@ class UpgradeInstallInstrumentedTest {
 	}
 
 	private fun seedPendingUpload() {
-		val directory = File(context.cacheDir, "${LocalUploadStore.DIRECTORY}/$UPLOAD_ID")
+		val directory = File(context.noBackupFilesDir, "${LocalUploadStore.DIRECTORY}/$UPLOAD_ID")
 		assertTrue(directory.mkdirs() || directory.isDirectory)
 		File(directory, "content").writeText(UPLOAD_PAYLOAD)
 		File(directory, "upload.json").writeText(
@@ -128,6 +137,23 @@ class UpgradeInstallInstrumentedTest {
 				put("overwrite", true)
 			}.toString(),
 		)
+	}
+
+	private fun seedPhoneFolderGrant() {
+		val instrumentationContext = InstrumentationRegistry.getInstrumentation().context
+		val tree = DocumentsContract.buildTreeDocumentUri("${instrumentationContext.packageName}.phone-folder-upgrade", UpgradeDocumentsProvider.ROOT_ID)
+		val flags =
+			Intent.FLAG_GRANT_READ_URI_PERMISSION or
+				Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+				Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+				Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+		instrumentationContext.grantUriPermission(context.packageName, tree, flags)
+		runBlocking {
+			PhoneFolderAccess(context).link(
+				tree,
+				Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+			)
+		}
 	}
 
 	private fun currentVersionCode(): Long =

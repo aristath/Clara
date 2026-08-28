@@ -294,7 +294,9 @@ internal class AndroidAssistantAccess(
 }
 
 @Composable
-fun PhoneAccessPanel() {
+fun PhoneAccessPanel(
+	onManagePhoneFolders: () -> Unit = {},
+) {
 	val context = LocalContext.current
 	val lifecycleOwner = LocalLifecycleOwner.current
 	val access = remember(context) { AndroidAssistantAccess(context) }
@@ -408,6 +410,7 @@ fun PhoneAccessPanel() {
 			if (!state.accessibilityAccess.consented) showDeviceControlPrimer = true else showDeviceControlSettings = true
 		},
 		onManageDeviceActions = { showDeviceActionsPrimer = true },
+		onManagePhoneFolders = onManagePhoneFolders,
 		calendarFeedback = calendarFeedback,
 		contactFeedback = contactFeedback,
 		deviceControlFeedback = deviceControlFeedback,
@@ -800,6 +803,7 @@ internal fun PhoneAccessPanel(
 	onManageContacts: () -> Unit = {},
 	onManageDeviceControl: () -> Unit = {},
 	onManageDeviceActions: () -> Unit = {},
+	onManagePhoneFolders: () -> Unit = {},
 	calendarFeedback: String? = null,
 	contactFeedback: String? = null,
 	deviceControlFeedback: String? = null,
@@ -912,6 +916,12 @@ internal fun PhoneAccessPanel(
 		}
 		calendarFeedback?.let {
 			Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
+		AccessRow(
+			title = "Phone folders",
+			status = "Use only the folders you choose in Android",
+		) {
+			OutlinedButton(onClick = onManagePhoneFolders) { Text("Open") }
 		}
 		phoneContext()
 		phoneHealth()

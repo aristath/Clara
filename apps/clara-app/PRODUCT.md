@@ -193,6 +193,17 @@ incomplete capture is deleted. A finalized MP4 is previewed before the user adds
 it to the existing durable Tor upload queue. Screen recording is video-only;
 audio recording remains a separate explicit authority.
 
+The Files surface also complements Clara's box workspace with persistent,
+user-selected Android folders. Android's system folder picker defines each exact
+tree; Clara requests no blanket storage or media permission. Provider identities
+and unfinished text edits remain Keystore-encrypted on the phone. Read-only
+grants stay read-only, every target is checked against its granted tree, and
+unlink or unpair releases the persisted authority without deleting phone files.
+Within the selected tree the native UI can browse, edit bounded UTF-8 text,
+create, rename, delete, open, share, and send individual files through the
+existing durable Tor workspace-upload path. Lost grants, external edits, provider
+failures, and unfinished drafts remain visible and recoverable.
+
 ## Contacts and relationship knowledge
 
 Contacts are an explicit phone capability, not a replacement address book.
