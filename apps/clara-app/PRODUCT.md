@@ -274,6 +274,13 @@ background transfer, writes a durable external tombstone before removing the
 private staging directory, and permanently excludes that upload identity from
 all transfer recovery. A partial cleanup remains visible as deletion work, not
 as an upload that can be retried, until the private bytes are gone.
+Cancelling an active transfer first commits a distinct cancellation state on
+the phone. It survives process death, blocks every uploader, and is resolved
+before ordinary uploads during both live and WorkManager Tor synchronization.
+An acknowledged cancellation removes the staged bytes; a final publication
+that won the race is retained as an authenticated completion receipt; an
+unreachable box leaves a visible, retryable cancellation instead of reviving
+or silently deleting the upload.
 
 The Files surface also complements Clara's box workspace with persistent,
 user-selected Android folders. Android's system folder picker defines each exact

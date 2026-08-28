@@ -6,6 +6,8 @@ import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadResult
+import clara.app.system.files.UploadCancellationOutcome
+import clara.app.system.files.UploadCancellationState
 import clara.app.system.sync.LOCAL_ENTITY_ID
 import clara.app.system.sync.LOCAL_ENTITY_REF
 import clara.app.system.sync.LOCAL_SESSION_REMOVED_IDS
@@ -309,9 +311,9 @@ class ClaraRepositoryTest {
 			return UploadResult(pending.uploadId, buildJsonObject { put("path", pending.path ?: "") })
 		}
 
-		override suspend fun cancelUpload(uploadId: String): UploadResult? {
+		override suspend fun cancelUpload(uploadId: String): UploadCancellationOutcome {
 			lastCancelledUpload = uploadId
-			return null
+			return UploadCancellationOutcome(UploadCancellationState.CANCELLED)
 		}
 
 		override fun close() = Unit

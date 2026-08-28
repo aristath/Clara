@@ -2400,7 +2400,8 @@ internal class FakePrimarySource(
 	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile = error("unused")
 	override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult =
 		uploadResults[pending.uploadId] ?: uploadResult ?: error("unused")
-	override suspend fun cancelUpload(uploadId: String): UploadResult? = null
+	override suspend fun cancelUpload(uploadId: String): clara.app.system.files.UploadCancellationOutcome =
+		clara.app.system.files.UploadCancellationOutcome(clara.app.system.files.UploadCancellationState.CANCELLED)
 	override fun close() = Unit
 }
 

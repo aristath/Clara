@@ -215,9 +215,22 @@ class LocalUploadStore internal constructor(
 			val directory = File(root, uploadId)
 			val pending = readMetadata(directory) ?: throw LocalUploadException("upload_not_found")
 			if (deletionMarker(uploadId).isFile) throw LocalUploadException("upload_discard_pending")
-			val completed = pending.copy(completedResult = result, completedAtMs = System.currentTimeMillis())
+			val completed = pending.copy(completedResult = result, completedAtMs = System.currentTimeMillis(), cancelPending = false)
 			writeMetadata(directory, completed)
 			completed
+		}
+
+	/** Commit cancellation intent before any remote cancellation attempt. */
+	suspend fun markCancellationPending(uploadId: String): PendingUpload =
+		withContext(Dispatchers.IO) {
+			if (!UPLOAD_ID.matches(uploadId)) throw LocalUploadException("invalid_upload_id")
+			val directory = File(root, uploadId)
+			val pending = readMetadata(directory) ?: throw LocalUploadException("upload_not_found")
+			if (deletionMarker(uploadId).isFile) throw LocalUploadException("upload_discard_pending")
+			if (pending.completedResult != null || pending.cancelPending) return@withContext pending
+			val cancelling = pending.copy(cancelPending = true)
+			writeMetadata(directory, cancelling)
+			cancelling
 		}
 
 	suspend fun pruneCompleted(olderThanMs: Long) =
@@ -347,6 +360,7 @@ class LocalUploadStore internal constructor(
 				chatTargetAssigned = objectValue.boolean("chatTargetAssigned"),
 				completedResult = objectValue["completedResult"] as? JsonObject,
 				completedAtMs = objectValue.string("completedAtMs")?.toLongOrNull(),
+				cancelPending = objectValue.boolean("cancelPending"),
 			)
 		}.getOrNull()
 
@@ -380,6 +394,7 @@ class LocalUploadStore internal constructor(
 			if (pending.chatTargetAssigned) put("chatTargetAssigned", true)
 			pending.completedResult?.let { put("completedResult", it) }
 			pending.completedAtMs?.let { put("completedAtMs", it) }
+			if (pending.cancelPending) put("cancelPending", true)
 		}
 
 	private fun moveAtomically(

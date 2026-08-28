@@ -5,6 +5,7 @@ import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
+import clara.app.system.files.UploadCancellationOutcome
 import clara.app.system.sync.OfflineQueuedMutation
 import clara.app.system.sync.prepareOfflineMutation
 import clara.app.system.sync.operationsProjectingRpc
@@ -194,7 +195,7 @@ class ClaraRepository(
 			?.let { Result.success(UploadResult(pending.uploadId, it)) }
 			?: runCatching { source.upload(pending, onProgress) }
 
-	suspend fun cancelUpload(uploadId: String): Result<UploadResult?> = runCatching { source.cancelUpload(uploadId) }
+	suspend fun cancelUpload(uploadId: String): Result<UploadCancellationOutcome> = runCatching { source.cancelUpload(uploadId) }
 
 	override fun close() {
 		source.close()

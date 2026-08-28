@@ -57,6 +57,22 @@ class LocalUploadStoreTest {
 		}
 
 	@Test
+	fun `cancellation intent survives store recreation without deleting recovery bytes`() =
+		runTest {
+			val bytes = "private document".toByteArray()
+			val source = FakeDocuments(UploadDocument("cancel.txt", "text/plain", bytes.size.toLong()), bytes)
+			val store = LocalUploadStore(temporary, source)
+			val staged = store.stageUri("content://notes/cancel", RemoteFileSource.WORKSPACE, "cancel.txt")
+
+			store.markCancellationPending(staged.uploadId)
+
+			val restored = LocalUploadStore(temporary, source).pending().single()
+			assertTrue(restored.cancelPending)
+			assertFalse(restored.discardPending)
+			assertContentEquals(bytes, restored.file.readBytes())
+		}
+
+	@Test
 	fun `external tombstone retries after a partial delete removes upload metadata`() =
 		runTest {
 			val bytes = "private document".toByteArray()

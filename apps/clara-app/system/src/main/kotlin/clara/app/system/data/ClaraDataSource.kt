@@ -8,9 +8,13 @@ import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.resolveRpcProjectionPayload
 import clara.app.system.files.DownloadedFile
+import clara.app.system.files.DurableUploadQueue
+import clara.app.system.files.LocalUploadStore
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
+import clara.app.system.files.UploadCancellationOutcome
 import clara.app.system.files.UploadResult
+import clara.app.system.service.ClaraBackgroundSync
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -106,7 +110,7 @@ interface ClaraDataSource : AutoCloseable {
 		onProgress: (sent: Long, total: Long) -> Unit = { _, _ -> },
 	): UploadResult
 
-	suspend fun cancelUpload(uploadId: String): UploadResult?
+	suspend fun cancelUpload(uploadId: String): UploadCancellationOutcome
 }
 
 /** Production data source: local mirror/outbox plus the live service pipe. */
@@ -259,8 +263,13 @@ class ServiceClaraDataSource(
 	): UploadResult =
 		(DataSyncService.INSTANCE ?: error("Clara is offline")).uploadFile(pending, onProgress)
 
-	override suspend fun cancelUpload(uploadId: String): UploadResult? =
-		(DataSyncService.INSTANCE ?: error("Clara is offline")).cancelUpload(uploadId)
+	override suspend fun cancelUpload(uploadId: String): UploadCancellationOutcome {
+		val service = DataSyncService.INSTANCE
+		if (service != null) return service.cancelUpload(uploadId)
+		val queued = DurableUploadQueue.queueCancellation(LocalUploadStore(appContext), uploadId)
+		ClaraBackgroundSync.enqueueCatchUp(appContext)
+		return queued
+	}
 
 	override fun close() {
 		mirror.close()

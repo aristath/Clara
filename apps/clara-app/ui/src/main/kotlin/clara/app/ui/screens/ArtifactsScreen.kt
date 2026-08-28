@@ -37,6 +37,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,6 +65,7 @@ import clara.app.ui.files.ArtifactUiActions
 import clara.app.ui.files.UPLOAD_DISCARD_FAILURE
 import clara.app.ui.files.UploadDiscardPendingException
 import clara.app.ui.files.UploadQueueCard
+import clara.app.ui.files.resolveUploadCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -88,6 +90,7 @@ fun ArtifactsScreen(
 	val defaultActions = remember(context) { AndroidArtifactUiActions(context) }
 	val actions = providedActions ?: defaultActions
 	val scope = rememberCoroutineScope()
+	val revision by repository.revision.collectAsState()
 	val previewGate = remember { Semaphore(2) }
 	val downloads = remember { mutableStateMapOf<String, DownloadedFile>() }
 	val previews = remember { mutableStateMapOf<String, ImageBitmap>() }
@@ -151,8 +154,8 @@ fun ArtifactsScreen(
 	}
 
 	fun startUpload(pending: PendingUpload) {
-		if (pending.discardPending) {
-			error = UPLOAD_DISCARD_FAILURE
+		if (pending.discardPending || pending.cancelPending) {
+			error = if (pending.discardPending) UPLOAD_DISCARD_FAILURE else "This upload is waiting for Clara to confirm cancellation."
 			return
 		}
 		uploadJob?.cancel()
@@ -193,7 +196,7 @@ fun ArtifactsScreen(
 				}
 				activeUpload = null
 				uploadJob = null
-				if (result.isSuccess) pendingUploads.firstOrNull { it.completedResult != null && !it.discardPending }?.let(::startUpload)
+				if (result.isSuccess) pendingUploads.firstOrNull { it.completedResult != null && !it.discardPending && !it.cancelPending }?.let(::startUpload)
 			}
 	}
 
@@ -204,24 +207,19 @@ fun ArtifactsScreen(
 			if (pendingUploads.none { it.uploadId == pending.uploadId } && activeUpload?.uploadId != pending.uploadId) return@launch
 			activeUpload = null
 			uploadJob = null
-			val cancellation =
-				if (wasActive && !pending.discardPending) {
-					if (!repository.connection.value.connected) {
-						error = "Upload stopped locally, but cancellation could not be confirmed while Clara is offline. Retry Discard when connected."
-						return@launch
-					}
-					withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
-				} else {
-					null
+			if ((wasActive || pending.cancelPending) && !pending.discardPending) {
+				val cancellation = withContext(Dispatchers.IO) { repository.cancelUpload(pending.uploadId) }
+				if (cancellation.isFailure) {
+					error = "Couldn’t save the upload cancellation on this phone. Free storage and try again."
+					return@launch
 				}
-			if (cancellation?.isFailure == true) {
-				error = "Upload stopped locally, but Clara did not confirm cancellation. Retry Discard."
-				return@launch
-			}
-			val completed = cancellation?.getOrNull()
-			if (completed != null) {
-				notice = "Upload finished before cancellation; applying Clara's acknowledged result"
-				startUpload(pending)
+				val resolution = resolveUploadCancellation(pending, cancellation.getOrThrow())
+				pendingUploads =
+					if (resolution.pending == null) pendingUploads.filterNot { it.uploadId == pending.uploadId }
+					else pendingUploads.map { if (it.uploadId == pending.uploadId) resolution.pending else it }
+				notice = resolution.notice
+				error = resolution.error
+				resolution.completed?.let(::startUpload)
 				return@launch
 			}
 			val deletion = runCatching { withContext(Dispatchers.IO) { actions.discardUpload(pending.uploadId) } }
@@ -277,9 +275,11 @@ fun ArtifactsScreen(
 		selectedDetail = parseArtifact(result.getOrNull() as? JsonObject)
 		if (selectedDetail == null) error = result.exceptionOrNull()?.message ?: "This artifact could not be restored"
 	}
-	LaunchedEffect(actions) {
-		pendingUploads = runCatching { actions.pendingUploads() }.getOrDefault(emptyList())
-		pendingUploads.firstOrNull { it.completedResult != null && !it.discardPending }?.let(::startUpload)
+	LaunchedEffect(actions, revision) {
+		if (activeUpload == null) {
+			pendingUploads = runCatching { actions.pendingUploads() }.getOrDefault(emptyList())
+			pendingUploads.firstOrNull { it.completedResult != null && !it.discardPending && !it.cancelPending }?.let(::startUpload)
+		}
 	}
 
 	BackHandler(enabled = selectedId.isNotBlank()) { selectArtifact(null) }
