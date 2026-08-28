@@ -12,14 +12,19 @@ companion, not an admin dashboard. The first useful action is always within one
 thumb movement. Connection problems are described in plain language and never
 erase local data or drafts.
 
-Primary navigation is `Chat · Calendar · Todos · More`. More contains every
-other Clara surface: Overview, Profile, Files, Artifacts, Memory, Skills,
-Settings, Connect, and Diagnostics. No web menu capability is omitted.
+Primary navigation lives in the quiet drawer opened by the header hamburger.
+It contains Chat, Calendar, Todos, Automations, Profile, Settings, Connect, and
+Diagnostics. Active conversations are nested beneath Chat; archived
+conversations remain inside their own collapsed submenu. Less-frequent Core
+surfaces are opened contextually by the workflows that need them rather than
+occupying permanent navigation space.
 
-The persistent signature is the **Clara thread**: a slim vertical stroke at the
-leading edge of the active surface. Its texture and adjacent text communicate
-`Tor connected`, `Starting private route`, `Connecting through Tor`, or `Offline`; colour is never the
-only signal.
+The compact header is Clara's persistent presence: hamburger on the left,
+Clara's connectivity dot plus actual emoji/status in the middle, and contextual
+actions on the right. Connectivity always has a text alternative such as `Tor
+connected`, `Starting private route`, `Connecting through Tor`, or `Offline`;
+colour is never the only signal. There is no decorative leading rail or pinned
+bottom navigation.
 
 ### Tokens
 
@@ -38,8 +43,8 @@ small headings. Body text is never smaller than 15sp and controls have at least
 a 48dp target.
 
 Surfaces use 8dp corners, one-pixel keylines, and restrained elevation. Motion
-is limited to navigation continuity, the active thread, and state changes; all
-motion respects the system animation setting.
+is limited to navigation continuity and state changes; all motion respects the
+system animation setting.
 
 ## Layout contract
 
@@ -61,13 +66,11 @@ Primary screen:
 
 ```text
 ┌──────────────────────────────┐
-│ Screen title     Tor connected│
+│ ☰     ● 👋 Clara status     ⋮ │
 ├──────────────────────────────┤
-│┃                             │
-│┃  screen content             │
-│┃                             │
-├──────────────────────────────┤
-│ Chat  Calendar  Todos  More  │
+│                              │
+│  focused screen content      │
+│                              │
 └──────────────────────────────┘
 ```
 
