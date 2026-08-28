@@ -2883,6 +2883,14 @@ class MirrorDb(
 	fun discardOutbox(idemKey: String): Boolean =
 		writableDatabase.delete("outbox", "idem_key = ? AND status = 'failed'", arrayOf(idemKey)) == 1
 
+	/** Internal ownership rows are derived from the verified rule mirror and may be removed regardless of retry state. */
+	fun discardAutomationLocalOwnershipOutbox(idemKey: String): Boolean =
+		writableDatabase.delete(
+			"outbox",
+			"idem_key = ? AND op IN ('automation.local.claim', 'automation.local.release')",
+			arrayOf(idemKey),
+		) == 1
+
 	private fun outboxByStatus(status: String): List<OutboxItem> {
 		val out = ArrayList<OutboxItem>()
 		readableDatabase.query("outbox", null, "status = ?", arrayOf(status), null, null, "id ASC").use {
@@ -3155,6 +3163,9 @@ class MirrorDb(
 				"automation.run.deny",
 				"automation.run.cancel",
 				"automation.event.batch",
+				"automation.local.claim",
+				"automation.local.release",
+				"automation.local.run",
 				"phone.device.command.ack",
 				"phone.device.command.result",
 				"phone.notification.upsert",

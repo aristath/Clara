@@ -32,6 +32,24 @@ class AutomationModelsTest {
 	}
 
 	@Test
+	fun `parses the exact mirrored local execution grant`() {
+		val parsed =
+			parseAutomationRule(
+				json(
+					rule(
+						localExecution =
+							"""{"grant_id":"30000000-0000-4000-8000-000000000001","rule_revision":7,"rule_digest":"${"a".repeat(64)}","issued_at":1234}""",
+					),
+				),
+			) ?: error("expected rule")
+
+		assertEquals("30000000-0000-4000-8000-000000000001", parsed.localExecution?.id)
+		assertEquals(7, parsed.localExecution?.ruleRevision)
+		assertEquals("a".repeat(64), parsed.localExecution?.ruleDigest)
+		assertEquals(1234, parsed.localExecution?.issuedAt)
+	}
+
+	@Test
 	fun `parses every trigger action authority and run status wire value`() {
 		for (trigger in AutomationTriggerKind.entries) {
 			val parsed = parseAutomationRule(json(rule(triggerKind = trigger.wireValue)))
@@ -109,6 +127,17 @@ class AutomationModelsTest {
 		assertNull(parseAutomationRule(json(rule()).let { JsonObject(it + ("scope" to Json.parseToJsonElement("\"other\""))) }))
 		assertNull(parseAutomationRule(json(rule()).let { JsonObject(it + ("retention_days" to Json.parseToJsonElement("0"))) }))
 		assertNull(parseAutomationRule(json(rule()).let { JsonObject(it + ("trigger" to Json.parseToJsonElement("[]"))) }))
+		assertNull(parseAutomationRule(json(rule(localExecution = """{"grant_id":"bad"}"""))))
+		assertNull(
+			parseAutomationRule(
+				json(
+					rule(
+						localExecution =
+							"""{"grant_id":"30000000-0000-4000-8000-000000000001","rule_revision":6,"rule_digest":"${"a".repeat(64)}","issued_at":1234}""",
+					),
+				),
+			),
+		)
 		assertNull(parseAutomationRun(json(run("not_a_status"))))
 	}
 
@@ -122,8 +151,9 @@ class AutomationModelsTest {
 		action: String = actionJson(AutomationActionKind.NOTIFY),
 		authority: String = "confirmation",
 		archivedAt: Long? = null,
+		localExecution: String = "null",
 	): String =
-		"""{"id":"$id","name":"$name","enabled":true,"scope":"$scope","trigger":{"kind":"$triggerKind"},"action":$action,"authority":"$authority","cooldown_ms":0,"retention_days":90,"created_by":"user:ari:android:abc","created_at":1,"updated_at":2,"revision":1,"archived_at":${archivedAt ?: "null"},"last_fired_at":null}"""
+		"""{"id":"$id","name":"$name","enabled":true,"scope":"$scope","trigger":{"kind":"$triggerKind"},"action":$action,"authority":"$authority","cooldown_ms":0,"retention_days":90,"created_by":"user:ari:android:abc","created_at":1,"updated_at":2,"revision":7,"archived_at":${archivedAt ?: "null"},"last_fired_at":null,"local_execution":$localExecution}"""
 
 	private fun actionJson(kind: AutomationActionKind): String =
 		when (kind) {

@@ -343,6 +343,7 @@ class AutomationRepository(
 				revision = current?.revision ?: 1,
 				archivedAt = current?.archivedAt,
 				lastFiredAt = current?.lastFiredAt,
+				localExecution = current?.localExecution,
 			)
 		}.getOrNull()
 
@@ -423,6 +424,9 @@ class AutomationRepository(
 		const val OP_RULE_UPDATE = "automation.rule.update"
 		const val OP_RULE_ARCHIVE = "automation.rule.archive"
 		const val OP_RULE_RESTORE = "automation.rule.restore"
+		const val OP_LOCAL_CLAIM = "automation.local.claim"
+		const val OP_LOCAL_RELEASE = "automation.local.release"
+		const val OP_LOCAL_RUN = "automation.local.run"
 
 		val AUTOMATION_OPERATIONS =
 			setOf(
