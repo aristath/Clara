@@ -96,6 +96,11 @@ no-backup review file and the latest edited text in an immediate local-draft
 overlay. Restoration combines both layers; Add or Discard clears both so an
 obsolete review cannot reappear.
 
+Tool-server drafts, including write-only replacement credentials, stay wholly
+inside the Keystore-protected sensitive draft store. Every editor change is
+persisted before display; Back preserves it, successful queueing removes it,
+and Discard draft is the only non-save path that clears it.
+
 The chat composer exposes the Android IME Send action. With a hardware
 keyboard, Enter remains available for multiline prompts and Ctrl+Enter (or
 Command+Enter) sends through the same durable queue path as the visible Send

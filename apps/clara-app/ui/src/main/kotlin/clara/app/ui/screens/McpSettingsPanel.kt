@@ -18,7 +18,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +28,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.QuietCard
-import kotlinx.coroutines.delay
 
 private const val MCP_SERVER_DRAFT_KEY = "settings:mcp-server"
 
@@ -45,28 +43,34 @@ fun McpSettingsPanel(
 		mutableStateOf(parseStoredMcpServerDraft(repository.loadSensitiveDraft(MCP_SERVER_DRAFT_KEY)))
 	}
 
-	fun closeEditor() {
+	fun updateEditor(value: McpServerDraft) {
+		repository.saveSensitiveDraft(MCP_SERVER_DRAFT_KEY, storedMcpServerDraft(value))
+		editorDraft = value
+	}
+
+	fun openEditor(initial: McpServerDraft) {
+		val stored = parseStoredMcpServerDraft(repository.loadSensitiveDraft(MCP_SERVER_DRAFT_KEY))
+		updateEditor(stored?.takeIf { it.originalName == initial.originalName } ?: initial)
+	}
+
+	fun closeEditor(discard: Boolean = false) {
 		editorDraft = null
-		repository.saveSensitiveDraft(MCP_SERVER_DRAFT_KEY, null)
+		if (discard) repository.saveSensitiveDraft(MCP_SERVER_DRAFT_KEY, null)
 	}
 
-	LaunchedEffect(editorDraft) {
-		delay(250)
-		repository.saveSensitiveDraft(MCP_SERVER_DRAFT_KEY, editorDraft?.let(::storedMcpServerDraft))
-	}
-
-	BackHandler(enabled = editorDraft != null, onBack = ::closeEditor)
+	BackHandler(enabled = editorDraft != null) { closeEditor() }
 	if (editorDraft != null) {
 		McpServerEditor(
 			draft = editorDraft!!,
-			onDraftChange = { editorDraft = it },
-			onBack = ::closeEditor,
+			onDraftChange = ::updateEditor,
+			onBack = { closeEditor() },
+			onDiscard = { closeEditor(discard = true) },
 			onSave = { draft ->
 				val result = repository.mutate("settings.update", draft.upsertPayload())
 				if (result.isSuccess) {
 					onServersChanged(servers.withQueuedUpsert(draft))
 					onNotice(if (draft.originalName == null) "Server creation queued for Clara" else "Server update queued for Clara")
-					closeEditor()
+					closeEditor(discard = true)
 				} else onError(result.exceptionOrNull()?.message ?: "Could not queue server change")
 			},
 			onDelete = { draft ->
@@ -74,7 +78,7 @@ fun McpSettingsPanel(
 				if (result.isSuccess) {
 					onServersChanged(servers.withoutServer(draft.originalName ?: draft.name))
 					onNotice("Server deletion queued for Clara")
-					closeEditor()
+					closeEditor(discard = true)
 				} else onError(result.exceptionOrNull()?.message ?: "Could not queue server deletion")
 			},
 		)
@@ -88,7 +92,7 @@ fun McpSettingsPanel(
 			style = MaterialTheme.typography.bodySmall,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
-		Button(onClick = { editorDraft = McpServerDraft() }, modifier = Modifier.fillMaxWidth()) {
+		Button(onClick = { openEditor(McpServerDraft()) }, modifier = Modifier.fillMaxWidth()) {
 			Icon(Icons.Outlined.Add, contentDescription = null)
 			Text("Add server")
 		}
@@ -96,7 +100,7 @@ fun McpSettingsPanel(
 			Text("No tool servers configured.", color = MaterialTheme.colorScheme.onSurfaceVariant)
 		} else {
 			servers.forEach { server ->
-				QuietCard(onClick = { editorDraft = server.toDraft() }) {
+				QuietCard(onClick = { openEditor(server.toDraft()) }) {
 					Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
 						Text(server.name, style = MaterialTheme.typography.titleMedium)
 						Text(
@@ -119,6 +123,7 @@ private fun McpServerEditor(
 	draft: McpServerDraft,
 	onDraftChange: (McpServerDraft) -> Unit,
 	onBack: () -> Unit,
+	onDiscard: () -> Unit,
 	onSave: (McpServerDraft) -> Unit,
 	onDelete: (McpServerDraft) -> Unit,
 ) {
@@ -174,6 +179,7 @@ private fun McpServerEditor(
 			Icon(Icons.Outlined.Save, contentDescription = null)
 			Text("Save server")
 		}
+		TextButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) { Text("Discard draft") }
 		if (draft.originalName != null) {
 			TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
 				Icon(Icons.Outlined.Delete, contentDescription = null)
