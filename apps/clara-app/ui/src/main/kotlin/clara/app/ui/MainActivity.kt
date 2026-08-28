@@ -65,6 +65,7 @@ import clara.app.system.pipe.ManualPairingValidation
 import clara.app.system.pipe.PairingInfo
 import clara.app.system.pipe.QrPayload
 import clara.app.system.notifications.ClaraNotifications
+import clara.app.system.notifications.ClaraNotificationAppearance
 import clara.app.system.notifications.NotificationVisibility
 import clara.app.system.notifications.ReminderScheduler
 import clara.app.system.service.ClaraBackgroundSync
@@ -150,6 +151,7 @@ class MainActivity : ComponentActivity() {
 							val saved = ClaraPalettePreference.save(this@MainActivity, selected)
 							if (saved) {
 								palette = selected
+								ClaraNotificationAppearance.refreshActive(this@MainActivity)
 								TodoWidgetProvider.updateAll(this@MainActivity)
 								ClaraActionsWidgetProvider.updateAll(this@MainActivity)
 							}

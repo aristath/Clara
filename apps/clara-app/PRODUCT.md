@@ -37,6 +37,11 @@ Core palette (derived containers may vary for light and dark themes):
 - Amber `#D99A32` — attention, due soon, degraded state
 - Coral `#CB5C52` — destructive action and failure
 
+The selected Catppuccin flavor also owns the accent on every Clara Android
+notification and foreground-service notice. Changing flavor silently retints
+already posted notices, and all such notices use Clara's monochrome status icon
+rather than a generic Android recording or connectivity glyph.
+
 Typography uses the platform sans face for messages, lists, and forms. A mono
 face is reserved for Clara labels, timestamps, paths, identifiers, code, and
 small headings. Body text is never smaller than 15sp and controls have at least

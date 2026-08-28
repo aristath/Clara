@@ -192,6 +192,7 @@ object PhoneNotificationCommands {
 		val publicVersion =
 			NotificationCompat
 				.Builder(context, CHANNEL)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle("Clara needs confirmation")
 				.setContentText("Unlock to review an action")
@@ -199,6 +200,7 @@ object PhoneNotificationCommands {
 		val notification =
 			NotificationCompat
 				.Builder(context, CHANNEL)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle("Clara wants to $actionName")
 				.setContentText(body.ifBlank { command.packageName })

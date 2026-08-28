@@ -41,6 +41,7 @@ import clara.app.system.health.PhoneHealthAccess
 import clara.app.system.health.PhoneHealthCollector
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.notifications.ClaraNotifications
+import clara.app.system.notifications.withClaraAppearance
 import clara.app.system.notifications.PhoneNotificationCommands
 import clara.app.system.device.PhoneDeviceCommands
 import clara.app.system.notifications.PhoneNotificationSettings
@@ -858,9 +859,10 @@ class DataSyncService : Service() {
 		val builder =
 			androidx.core.app.NotificationCompat
 				.Builder(this, CHANNEL)
+				.withClaraAppearance(this)
 				.setContentTitle("Clara")
 				.setContentText(liveNotificationText(connected, lastError))
-				.setSmallIcon(android.R.drawable.presence_online)
+				.setSmallIcon(clara.app.system.R.drawable.ic_stat_clara)
 				.setOnlyAlertOnce(true)
 				.setOngoing(true)
 		packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->

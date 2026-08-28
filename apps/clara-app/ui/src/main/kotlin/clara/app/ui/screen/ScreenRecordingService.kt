@@ -23,6 +23,7 @@ import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import clara.app.system.notifications.withClaraAppearance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -444,7 +445,8 @@ class ScreenRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRec
 	): Notification {
 		val launch = packageManager.getLaunchIntentForPackage(packageName)
 		return NotificationCompat.Builder(this, CHANNEL_ID)
-			.setSmallIcon(android.R.drawable.presence_video_online)
+			.withClaraAppearance(this)
+			.setSmallIcon(clara.app.system.R.drawable.ic_stat_clara)
 			.setContentTitle("Clara screen recording")
 			.setContentText(text)
 			.setOnlyAlertOnce(true)

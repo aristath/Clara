@@ -47,6 +47,7 @@ import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.ClaraNotificationListenerService
 import clara.app.system.notifications.stableLocalNotificationId
 import clara.app.system.notifications.PhoneNotificationAccess
+import clara.app.system.notifications.withClaraAppearance
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
@@ -567,6 +568,7 @@ object PhoneDeviceCommands {
 		val publicVersion =
 			NotificationCompat
 				.Builder(context, CHANNEL)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle("Clara needs confirmation")
 				.setContentText("Unlock to review a phone action")
@@ -574,6 +576,7 @@ object PhoneDeviceCommands {
 		val notification =
 			NotificationCompat
 				.Builder(context, CHANNEL)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle(title)
 				.setContentText(target)
@@ -600,6 +603,7 @@ object PhoneDeviceCommands {
 		val publicVersion =
 			NotificationCompat
 				.Builder(context, CHANNEL)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle("Clara needs attention")
 				.setContentText("Open Clara to continue a location request")
@@ -607,6 +611,7 @@ object PhoneDeviceCommands {
 		val notification =
 			NotificationCompat
 				.Builder(context, CHANNEL)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle("Share current location")
 				.setContentText("Open Clara for the bounded ${command.locationPrecision?.wireName ?: "approved"} reading you requested.")

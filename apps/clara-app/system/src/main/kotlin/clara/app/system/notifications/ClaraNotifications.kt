@@ -96,12 +96,14 @@ object ClaraNotifications {
 		val publicVersion =
 			NotificationCompat
 				.Builder(context, CHANNEL_PROBLEMS)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle("Clara needs attention")
 				.build()
 		val notification =
 			NotificationCompat
 				.Builder(context, CHANNEL_PROBLEMS)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle(title)
 				.setContentText(body)
@@ -134,12 +136,14 @@ object ClaraNotifications {
 		val publicVersion =
 			NotificationCompat
 				.Builder(context, CHANNEL_AUTOMATIONS)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle("Clara automation")
 				.build()
 		val notification =
 			NotificationCompat
 				.Builder(context, CHANNEL_AUTOMATIONS)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle(title)
 				.setContentText(plainNotificationText(body))
@@ -190,6 +194,7 @@ object ClaraNotifications {
 		val publicVersion =
 			NotificationCompat
 				.Builder(context, channel)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle("Clara")
 				.setContentText(if (item.kind == "problem") "Clara needs attention" else "Clara has a message")
@@ -197,6 +202,7 @@ object ClaraNotifications {
 		val builder =
 			NotificationCompat
 				.Builder(context, channel)
+				.withClaraAppearance(context)
 				.setSmallIcon(R.drawable.ic_stat_clara)
 				.setContentTitle(item.title)
 				.setContentText(plainNotificationText(item.body))

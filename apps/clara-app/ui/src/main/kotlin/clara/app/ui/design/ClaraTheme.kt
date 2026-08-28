@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import clara.app.system.notifications.ClaraAppearancePreference
 
 @Immutable
 data class CatppuccinColors(
@@ -119,18 +120,11 @@ enum class ClaraPalette(
 }
 
 object ClaraPalettePreference {
-	private const val PREFERENCES = "appearance_preferences"
-	private const val PALETTE = "palette"
-
 	fun load(context: Context): ClaraPalette =
-		ClaraPalette.fromStored(context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(PALETTE, null))
+		ClaraPalette.fromStored(ClaraAppearancePreference.storedPalette(context))
 
 	fun save(context: Context, palette: ClaraPalette): Boolean =
-		context.applicationContext
-			.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-			.edit()
-			.putString(PALETTE, palette.name)
-			.commit()
+		ClaraAppearancePreference.savePalette(context, palette.name)
 }
 
 internal val LocalCatppuccinColors = staticCompositionLocalOf { ClaraPalette.Default.colors }
