@@ -48,6 +48,8 @@ import clara.app.system.chat.ChatPart
 import clara.app.system.chat.ChatSession
 import clara.app.system.data.ClaraDataSource
 import clara.app.system.data.ClaraRepository
+import clara.app.system.data.QueuedChange
+import clara.app.system.data.QueuedChangeStatus
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
@@ -2235,6 +2237,18 @@ internal class FakePrimarySource(
 		if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value
 	}
 	override fun enqueue(op: String, payload: JsonObject): Boolean = enqueueSuccess.also { if (it) enqueued += op to payload }
+	override fun queuedChanges(operations: Set<String>): List<QueuedChange> =
+		enqueued.mapIndexedNotNull { index, (operation, payload) ->
+			if (operation !in operations) return@mapIndexedNotNull null
+			QueuedChange(
+				idemKey = "fake-$index",
+				operation = operation,
+				payload = payload,
+				status = QueuedChangeStatus.PENDING,
+				attempts = 0,
+				error = null,
+			)
+		}
 	override suspend fun rpc(method: String, params: JsonObject): JsonElement = rpc[method] ?: error("missing $method")
 	override suspend fun download(remote: RemoteFile, expectedSha256: String?): DownloadedFile = error("unused")
 	override suspend fun upload(pending: PendingUpload, onProgress: (Long, Long) -> Unit): UploadResult =

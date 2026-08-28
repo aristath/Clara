@@ -120,6 +120,37 @@ class ChatSessionActionRestorationInstrumentedTest {
 
 	@OptIn(ExperimentalTestApi::class)
 	@Test
+	fun queuedCompactionKeepsContextClearedAfterStateRestoration() = runComposeUiTest {
+		val source = FakePrimarySource()
+		val repository = ClaraRepository(source)
+		val controller = FakeChatController().apply { contextUsage = 1_234 }
+		val action = mutableStateOf<ChatHeaderAction?>(ChatHeaderAction.COMPACT)
+		val restoration = StateRestorationTester(this)
+		restoration.setContent {
+			ClaraTheme {
+				ChatSurface(
+					repository,
+					controller,
+					headerAction = action.value,
+					onHeaderActionHandled = { action.value = null },
+				)
+			}
+		}
+
+		waitUntil(timeoutMillis = 5_000) { source.enqueued.any { it.first == "session.compact" } }
+		runOnIdle {
+			assertNull(controller.contextUsage)
+			controller.contextUsage = 1_234
+		}
+		restoration.emulateSaveAndRestore()
+		runOnIdle { action.value = ChatHeaderAction.SETTINGS }
+
+		onNodeWithText("Reported after Clara's next reply").assertIsDisplayed()
+		onAllNodesWithText("1,234 tokens used", substring = true).assertCountEquals(0)
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
 	fun agentChoiceRemainsOpenUntilTheChangeIsDurablyQueued() = runComposeUiTest {
 		val source = FakePrimarySource(enqueueSuccess = false)
 		var action: ChatHeaderAction? = ChatHeaderAction.CHOOSE_AGENT
