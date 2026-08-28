@@ -139,6 +139,29 @@ class AutomationsScreenInstrumentedTest {
 	}
 
 	@Test
+	fun rejectedEditorSaveKeepsItsDraftVisibleAndRetryable() {
+		val source = FakeAutomationSource(enqueueSuccess = false)
+		compose.setContent { ClaraTheme { AutomationsScreen(ClaraRepository(source)) } }
+
+		compose.onNodeWithTag("Add automation").performClick()
+		compose.onNodeWithTag("Automation name").performTextReplacement("Morning retry")
+		compose.onNodeWithTag("Title").performScrollTo().performTextReplacement("Good morning")
+		compose.onNodeWithTag("Message").performScrollTo().performTextReplacement("Review the day")
+		compose.onNodeWithTag("Save automation").performScrollTo().performClick()
+		compose.onNodeWithText("Unable to queue change").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.drafts.values.single().contains("Morning retry"))
+			source.enqueueSuccess = true
+		}
+
+		compose.onNodeWithTag("Save automation").performScrollTo().performClick()
+		compose.runOnIdle {
+			assertEquals("automation.rule.create", source.queued.single().operation)
+			assertTrue(source.drafts.isEmpty())
+		}
+	}
+
+	@Test
 	fun failedChangesAreActionableWithoutHidingTheSyncedRule() {
 		val failed =
 			QueuedChange(
@@ -174,6 +197,7 @@ class AutomationsScreenInstrumentedTest {
 		private val rules: List<JsonObject> = emptyList(),
 		private val runs: List<JsonObject> = emptyList(),
 		initialQueued: List<QueuedChange> = emptyList(),
+		var enqueueSuccess: Boolean = true,
 	) : ClaraDataSource {
 		override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot())
 		override val revision: StateFlow<Long> = MutableStateFlow(0)
@@ -203,6 +227,7 @@ class AutomationsScreenInstrumentedTest {
 		}
 
 		override fun enqueue(op: String, payload: JsonObject): Boolean {
+			if (!enqueueSuccess) return false
 			queued += QueuedChange("key-${queued.size}", op, payload, QueuedChangeStatus.PENDING, 0, null)
 			return true
 		}
