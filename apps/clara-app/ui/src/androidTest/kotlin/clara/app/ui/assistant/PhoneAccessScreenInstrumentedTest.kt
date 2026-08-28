@@ -352,11 +352,17 @@ class PhoneAccessScreenInstrumentedTest {
 		val actions = mutableListOf<String>()
 		compose.setContent {
 			ClaraTheme {
-				ContactDeleteConfirmation(3, onConfirm = { actions += "delete" }, onDismiss = {})
+				ContactDeleteConfirmation(
+					retained = 3,
+					error = "Contact change could not be completed. Try again.",
+					onConfirm = { actions += "delete" },
+					onDismiss = {},
+				)
 			}
 		}
 		compose.onNodeWithText("Clara person knowledge", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("Nothing in Android Contacts is deleted", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Contact change could not be completed. Try again.").assertIsDisplayed()
 		compose.onNodeWithText("Delete from Clara").performClick()
 		compose.runOnIdle { assertEquals(listOf("delete"), actions) }
 	}
@@ -497,6 +503,7 @@ class PhoneAccessScreenInstrumentedTest {
 		compose.setContent {
 			ClaraTheme {
 				CalendarLinkageDisableConfirmation(
+					error = "Calendar change could not be queued. Try again.",
 					onConfirm = { actions += "disable" },
 					onDismiss = {},
 				)
@@ -504,6 +511,7 @@ class PhoneAccessScreenInstrumentedTest {
 		}
 		compose.onNodeWithText("selection and stable links are retained", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("No events are deleted", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Calendar change could not be queued. Try again.").assertIsDisplayed()
 		compose.onNodeWithText("Turn off").performClick()
 		compose.runOnIdle { assertEquals(listOf("disable"), actions) }
 	}
@@ -515,6 +523,7 @@ class PhoneAccessScreenInstrumentedTest {
 			ClaraTheme {
 				CalendarDataDeleteConfirmation(
 					data = MirrorDb.PhoneCalendarDataSummary(calendars = 2, links = 4, importedEvents = 1, preservedEvents = 3),
+					error = "Calendar change could not be queued. Try again.",
 					onConfirm = { actions += "delete" },
 					onDismiss = {},
 				)
@@ -522,6 +531,7 @@ class PhoneAccessScreenInstrumentedTest {
 		}
 		compose.onNodeWithText("Android-only imports and linkage records", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("Nothing in Android Calendar is deleted", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Calendar change could not be queued. Try again.").assertIsDisplayed()
 		compose.onNodeWithText("Delete from Clara").performClick()
 		compose.runOnIdle { assertEquals(listOf("delete"), actions) }
 	}
@@ -1034,6 +1044,7 @@ class PhoneAccessScreenInstrumentedTest {
 			ClaraTheme {
 				DeviceControlDeleteConfirmation(
 					auditEvents = 3,
+					error = "Device-control history could not be queued for deletion. Try again.",
 					onConfirm = { actions += "delete" },
 					onDismiss = { actions += "cancel" },
 				)
@@ -1042,6 +1053,7 @@ class PhoneAccessScreenInstrumentedTest {
 
 		compose.onNodeWithText("3 local audit events", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("asks Clara Core to delete its copy", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Device-control history could not be queued for deletion. Try again.").assertIsDisplayed()
 		compose.onNodeWithText("Delete on phone and Clara").performClick()
 		compose.runOnIdle { assertEquals(listOf("delete"), actions) }
 	}

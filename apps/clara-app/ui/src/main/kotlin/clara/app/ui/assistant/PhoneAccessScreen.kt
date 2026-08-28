@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -310,12 +311,16 @@ fun PhoneAccessPanel(
 	var showCalendarPicker by remember { mutableStateOf(false) }
 	var confirmCalendarDisable by remember { mutableStateOf(false) }
 	var confirmCalendarDelete by remember { mutableStateOf(false) }
+	var calendarDisableError by rememberSaveable { mutableStateOf<String?>(null) }
+	var calendarDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
 	var calendarFeedback by remember { mutableStateOf<String?>(null) }
 	var showContactPrimer by remember { mutableStateOf(false) }
 	var showContactSettings by remember { mutableStateOf(false) }
 	var pendingContactMode by remember { mutableStateOf<PhoneContactCollectionMode?>(null) }
 	var confirmContactDisable by remember { mutableStateOf(false) }
 	var confirmContactDelete by remember { mutableStateOf(false) }
+	var contactDisableError by rememberSaveable { mutableStateOf<String?>(null) }
+	var contactDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
 	var contactFeedback by remember { mutableStateOf<String?>(null) }
 	var contactWorking by remember { mutableStateOf(false) }
 	var showDeviceControlPrimer by remember { mutableStateOf(false) }
@@ -323,6 +328,7 @@ fun PhoneAccessPanel(
 	var protectedDeviceControlApp by remember { mutableStateOf<AccessibilityAppPolicy?>(null) }
 	var confirmDeviceControlDisable by remember { mutableStateOf(false) }
 	var confirmDeviceControlDelete by remember { mutableStateOf(false) }
+	var deviceControlDeleteError by rememberSaveable { mutableStateOf<String?>(null) }
 	var deviceControlFeedback by remember { mutableStateOf<String?>(null) }
 	var notificationRulesVersion by remember { mutableIntStateOf(0) }
 	val roleRequest =
@@ -458,7 +464,11 @@ fun PhoneAccessPanel(
 			onOpenAndroidSettings = { context.startActivity(access.deviceControlSettingsIntent()) },
 			onOpenAppSettings = { context.startActivity(access.applicationSettingsIntent()) },
 			onDisable = { showDeviceControlSettings = false; confirmDeviceControlDisable = true },
-			onDelete = { showDeviceControlSettings = false; confirmDeviceControlDelete = true },
+			onDelete = {
+				deviceControlDeleteError = null
+				showDeviceControlSettings = false
+				confirmDeviceControlDelete = true
+			},
 			onDismiss = { showDeviceControlSettings = false },
 		)
 	}
@@ -487,12 +497,22 @@ fun PhoneAccessPanel(
 	if (confirmDeviceControlDelete) {
 		DeviceControlDeleteConfirmation(
 			auditEvents = state.accessibilityAuditEvents,
+			error = deviceControlDeleteError,
 			onConfirm = {
-				deviceControlFeedback = if (access.deleteDeviceControlHistory()) "Device-control history deletion queued for this phone and Clara." else "Device-control history could not be queued for deletion."
-				state = access.state()
-				confirmDeviceControlDelete = false
+				if (access.deleteDeviceControlHistory()) {
+					deviceControlDeleteError = null
+					deviceControlFeedback = "Device-control history deletion queued for this phone and Clara."
+					state = access.state()
+					confirmDeviceControlDelete = false
+				} else {
+					deviceControlDeleteError = "Device-control history could not be queued for deletion. Try again."
+				}
 			},
-			onDismiss = { confirmDeviceControlDelete = false; showDeviceControlSettings = true },
+			onDismiss = {
+				deviceControlDeleteError = null
+				confirmDeviceControlDelete = false
+				showDeviceControlSettings = true
+			},
 		)
 	}
 	if (showContactPrimer) {
@@ -550,8 +570,16 @@ fun PhoneAccessPanel(
 					contactWorking = false
 				}
 			},
-			onDisable = { showContactSettings = false; confirmContactDisable = true },
-			onDelete = { showContactSettings = false; confirmContactDelete = true },
+			onDisable = {
+				contactDisableError = null
+				showContactSettings = false
+				confirmContactDisable = true
+			},
+			onDelete = {
+				contactDeleteError = null
+				showContactSettings = false
+				confirmContactDelete = true
+			},
 			onRetry = {
 				coroutineScope.launch {
 					val retried = withContext(Dispatchers.IO) { access.retryContactFailures() }
@@ -569,29 +597,55 @@ fun PhoneAccessPanel(
 	}
 	if (confirmContactDisable) {
 		ContactDisableConfirmation(
+			busy = contactWorking,
+			error = contactDisableError,
 			onConfirm = {
+				contactWorking = true
 				coroutineScope.launch {
 					val result = withContext(Dispatchers.IO) { access.disableContacts() }
 					contactFeedback = result.contactActionFeedback("Contact access turned off.")
 					state = access.state()
-					confirmContactDisable = false
+					contactWorking = false
+					if (result.isAccepted()) {
+						contactDisableError = null
+						confirmContactDisable = false
+					} else {
+						contactDisableError = contactFeedback
+					}
 				}
 			},
-			onDismiss = { confirmContactDisable = false; showContactSettings = true },
+			onDismiss = {
+				contactDisableError = null
+				confirmContactDisable = false
+				showContactSettings = true
+			},
 		)
 	}
 	if (confirmContactDelete) {
 		ContactDeleteConfirmation(
 			retained = state.contactAccess.retainedContacts,
+			busy = contactWorking,
+			error = contactDeleteError,
 			onConfirm = {
+				contactWorking = true
 				coroutineScope.launch {
 					val result = withContext(Dispatchers.IO) { access.deleteContactData() }
 					contactFeedback = result.contactActionFeedback("Android contact data deletion queued.")
 					state = access.state()
-					confirmContactDelete = false
+					contactWorking = false
+					if (result.isAccepted()) {
+						contactDeleteError = null
+						confirmContactDelete = false
+					} else {
+						contactDeleteError = contactFeedback
+					}
 				}
 			},
-			onDismiss = { confirmContactDelete = false; showContactSettings = true },
+			onDismiss = {
+				contactDeleteError = null
+				confirmContactDelete = false
+				showContactSettings = true
+			},
 		)
 	}
 	if (showCalendarPrimer) {
@@ -625,10 +679,12 @@ fun PhoneAccessPanel(
 				showCalendarPicker = false
 			},
 			onDisable = {
+				calendarDisableError = null
 				showCalendarPicker = false
 				confirmCalendarDisable = true
 			},
 			onDelete = {
+				calendarDeleteError = null
 				showCalendarPicker = false
 				confirmCalendarDelete = true
 			},
@@ -646,12 +702,20 @@ fun PhoneAccessPanel(
 	}
 	if (confirmCalendarDisable) {
 		CalendarLinkageDisableConfirmation(
+			error = calendarDisableError,
 			onConfirm = {
-				calendarFeedback = access.disableCalendars().calendarActionFeedback("Calendar linkage turned off.")
+				val result = access.disableCalendars()
+				calendarFeedback = result.calendarActionFeedback("Calendar linkage turned off.")
 				state = access.state()
-				confirmCalendarDisable = false
+				if (result.isAccepted()) {
+					calendarDisableError = null
+					confirmCalendarDisable = false
+				} else {
+					calendarDisableError = calendarFeedback
+				}
 			},
 			onDismiss = {
+				calendarDisableError = null
 				confirmCalendarDisable = false
 				showCalendarPicker = true
 			},
@@ -660,12 +724,20 @@ fun PhoneAccessPanel(
 	if (confirmCalendarDelete) {
 		CalendarDataDeleteConfirmation(
 			data = state.calendarData,
+			error = calendarDeleteError,
 			onConfirm = {
-				calendarFeedback = access.deleteCalendarData().calendarActionFeedback("Android calendar data deletion queued.")
+				val result = access.deleteCalendarData()
+				calendarFeedback = result.calendarActionFeedback("Android calendar data deletion queued.")
 				state = access.state()
-				confirmCalendarDelete = false
+				if (result.isAccepted()) {
+					calendarDeleteError = null
+					confirmCalendarDelete = false
+				} else {
+					calendarDeleteError = calendarFeedback
+				}
 			},
 			onDismiss = {
+				calendarDeleteError = null
 				confirmCalendarDelete = false
 				showCalendarPicker = true
 			},
@@ -1111,13 +1183,19 @@ internal fun DeviceControlDisableConfirmation(
 @Composable
 internal fun DeviceControlDeleteConfirmation(
 	auditEvents: Int,
+	error: String? = null,
 	onConfirm: () -> Unit,
 	onDismiss: () -> Unit,
 ) {
 	AlertDialog(
 		onDismissRequest = onDismiss,
 		title = { Text("Delete device-control history?") },
-		text = { Text("This deletes $auditEvents local audit event${if (auditEvents == 1) "" else "s"} and asks Clara Core to delete its copy. It does not change any app or Android setting.") },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text("This deletes $auditEvents local audit event${if (auditEvents == 1) "" else "s"} and asks Clara Core to delete its copy. It does not change any app or Android setting.")
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			}
+		},
 		confirmButton = { TextButton(onClick = onConfirm) { Text("Delete on phone and Clara") } },
 		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
 	)
@@ -1264,30 +1342,44 @@ internal fun ContactAccessDialog(
 
 @Composable
 internal fun ContactDisableConfirmation(
+	busy: Boolean = false,
+	error: String? = null,
 	onConfirm: () -> Unit,
 	onDismiss: () -> Unit,
 ) {
 	AlertDialog(
-		onDismissRequest = onDismiss,
+		onDismissRequest = { if (!busy) onDismiss() },
 		title = { Text("Turn off contact access?") },
-		text = { Text("Clara will stop reading Android contacts. Your encrypted selection and person links are retained so access can resume without losing identity. No Android contacts are changed.") },
-		confirmButton = { TextButton(onClick = onConfirm) { Text("Turn off") } },
-		dismissButton = { TextButton(onClick = onDismiss) { Text("Keep on") } },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text("Clara will stop reading Android contacts. Your encrypted selection and person links are retained so access can resume without losing identity. No Android contacts are changed.")
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			}
+		},
+		confirmButton = { TextButton(onClick = onConfirm, enabled = !busy) { Text(if (busy) "Working…" else "Turn off") } },
+		dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Keep on") } },
 	)
 }
 
 @Composable
 internal fun ContactDeleteConfirmation(
 	retained: Int,
+	busy: Boolean = false,
+	error: String? = null,
 	onConfirm: () -> Unit,
 	onDismiss: () -> Unit,
 ) {
 	AlertDialog(
-		onDismissRequest = onDismiss,
+		onDismissRequest = { if (!busy) onDismiss() },
 		title = { Text("Delete Android contact data from Clara?") },
-		text = { Text("$retained retained contact records and their phone-side provider links will be deleted. Clara person knowledge already created through explicit linking remains. Nothing in Android Contacts is deleted.") },
-		confirmButton = { TextButton(onClick = onConfirm) { Text("Delete from Clara") } },
-		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+		text = {
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text("$retained retained contact records and their phone-side provider links will be deleted. Clara person knowledge already created through explicit linking remains. Nothing in Android Contacts is deleted.")
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			}
+		},
+		confirmButton = { TextButton(onClick = onConfirm, enabled = !busy) { Text(if (busy) "Working…" else "Delete from Clara") } },
+		dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
 	)
 }
 
@@ -1432,6 +1524,7 @@ internal fun CalendarLinkageDialog(
 
 @Composable
 internal fun CalendarLinkageDisableConfirmation(
+	error: String? = null,
 	onConfirm: () -> Unit,
 	onDismiss: () -> Unit,
 ) {
@@ -1439,9 +1532,12 @@ internal fun CalendarLinkageDisableConfirmation(
 		onDismissRequest = onDismiss,
 		title = { Text("Turn off calendar linkage?") },
 		text = {
-			Text(
-				"Clara will stop reading Android calendars and stop changing linked phone events. Your calendar selection and stable links are retained so linkage can resume safely. No events are deleted.",
-			)
+			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Text(
+					"Clara will stop reading Android calendars and stop changing linked phone events. Your calendar selection and stable links are retained so linkage can resume safely. No events are deleted.",
+				)
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+			}
 		},
 		confirmButton = { TextButton(onClick = onConfirm) { Text("Turn off") } },
 		dismissButton = { TextButton(onClick = onDismiss) { Text("Keep on") } },
@@ -1451,6 +1547,7 @@ internal fun CalendarLinkageDisableConfirmation(
 @Composable
 internal fun CalendarDataDeleteConfirmation(
 	data: MirrorDb.PhoneCalendarDataSummary,
+	error: String? = null,
 	onConfirm: () -> Unit,
 	onDismiss: () -> Unit,
 ) {
@@ -1463,6 +1560,7 @@ internal fun CalendarDataDeleteConfirmation(
 				Text(
 					"Android-only imports and linkage records will be deleted from Clara. Events that already belong to Clara remain as ordinary Clara events. Nothing in Android Calendar is deleted.",
 				)
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 			}
 		},
 		confirmButton = { TextButton(onClick = onConfirm) { Text("Delete from Clara") } },
@@ -1481,12 +1579,18 @@ private fun CalendarConfigurationResult.calendarActionFeedback(success: String):
 		CalendarConfigurationResult.PROVIDER_UNAVAILABLE -> "Calendar change could not be queued. Try again."
 	}
 
+private fun CalendarConfigurationResult.isAccepted(): Boolean =
+	this == CalendarConfigurationResult.QUEUED || this == CalendarConfigurationResult.UNCHANGED
+
 private fun PhoneContactSyncResult.contactActionFeedback(success: String): String =
 	when (this) {
 		PhoneContactSyncResult.QUEUED, PhoneContactSyncResult.UNCHANGED -> success
 		PhoneContactSyncResult.PERMISSION_REQUIRED -> "Android contact permission is required."
 		PhoneContactSyncResult.PROVIDER_UNAVAILABLE -> "Contact change could not be completed. Try again."
 	}
+
+private fun PhoneContactSyncResult.isAccepted(): Boolean =
+	this == PhoneContactSyncResult.QUEUED || this == PhoneContactSyncResult.UNCHANGED
 
 private fun calendarDetail(
 	calendar: DeviceCalendar,
