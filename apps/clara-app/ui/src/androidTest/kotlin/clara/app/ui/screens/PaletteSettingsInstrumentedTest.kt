@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -34,7 +36,7 @@ class PaletteSettingsInstrumentedTest {
 		compose.setContent {
 			ClaraTheme(selected) {
 				primary = MaterialTheme.colorScheme.primary
-				SettingsScreen(repository, selected) { selected = it }
+				SettingsScreen(repository, selected) { selected = it; true }
 			}
 		}
 
@@ -46,5 +48,22 @@ class PaletteSettingsInstrumentedTest {
 				assertEquals(palette.colors.mauve, primary)
 			}
 		}
+	}
+
+	@Test
+	fun rejectedPaletteWriteKeepsTheLastDurableFlavor() {
+		var selected by mutableStateOf(ClaraPalette.MOCHA)
+		val repository = ClaraRepository(FakeSystemSource(mapOf("settings.get" to settingsSnapshot())))
+		compose.setContent {
+			ClaraTheme(selected) {
+				SettingsScreen(repository, selected) { false }
+			}
+		}
+
+		compose.onNodeWithText("Appearance").performClick()
+		compose.onNodeWithTag("palette:latte").performClick().assertIsNotSelected()
+		compose.onNodeWithTag("palette:mocha").assertIsSelected()
+		compose.onNodeWithText("Couldn’t save the palette locally. Free storage and try again.").assertIsDisplayed()
+		compose.runOnIdle { assertEquals(ClaraPalette.MOCHA, selected) }
 	}
 }

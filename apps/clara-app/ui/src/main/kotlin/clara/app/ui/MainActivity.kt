@@ -145,10 +145,13 @@ class MainActivity : ComponentActivity() {
 					ClaraApp(
 						palette = palette,
 						onPaletteChanged = { selected ->
-							ClaraPalettePreference.save(this@MainActivity, selected)
-							palette = selected
-							TodoWidgetProvider.updateAll(this@MainActivity)
-							ClaraActionsWidgetProvider.updateAll(this@MainActivity)
+							val saved = ClaraPalettePreference.save(this@MainActivity, selected)
+							if (saved) {
+								palette = selected
+								TodoWidgetProvider.updateAll(this@MainActivity)
+								ClaraActionsWidgetProvider.updateAll(this@MainActivity)
+							}
+							saved
 						},
 						pairingLink = pairingLink.value,
 						requestedDestination = requestedDestination.value,
@@ -297,7 +300,7 @@ internal fun sanitizeConsumedInvocationIntent(
 @Composable
 fun ClaraApp(
 	palette: ClaraPalette = ClaraPalette.Default,
-	onPaletteChanged: (ClaraPalette) -> Unit = {},
+	onPaletteChanged: (ClaraPalette) -> Boolean = { true },
 	pairingLink: String? = null,
 	requestedDestination: AppDestination? = null,
 	requestedEntityId: String? = null,
@@ -556,7 +559,7 @@ fun ClaraApp(
 private fun PairedClaraApp(
 	context: Context,
 	palette: ClaraPalette,
-	onPaletteChanged: (ClaraPalette) -> Unit,
+	onPaletteChanged: (ClaraPalette) -> Boolean,
 	requestedDestination: AppDestination?,
 	requestedEntityId: String?,
 	requestedInvocation: AndroidInvocation?,

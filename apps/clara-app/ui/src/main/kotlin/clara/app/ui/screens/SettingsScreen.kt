@@ -80,7 +80,7 @@ fun SettingsScreen(
 	palette: ClaraPalette = ClaraPalette.Default,
 	initialSection: SettingsSection? = null,
 	onOpenPhoneFolders: () -> Unit = {},
-	onPaletteChanged: (ClaraPalette) -> Unit = {},
+	onPaletteChanged: (ClaraPalette) -> Boolean = { true },
 ) {
 	var restoredBasic by remember(repository) {
 		mutableStateOf(
@@ -259,7 +259,15 @@ fun SettingsScreen(
 		if (section == SettingsSection.PHONE) {
 			item { PhoneAccessPanel(onManagePhoneFolders = onOpenPhoneFolders) }
 		} else if (section == SettingsSection.APPEARANCE) {
-			item { PaletteSettings(palette, onPaletteChanged) }
+			item {
+				PaletteSettings(palette) { selected ->
+					if (onPaletteChanged(selected)) {
+						error = null
+					} else {
+						error = "Couldn’t save the palette locally. Free storage and try again."
+					}
+				}
+			}
 		} else if (loading && runtime == null) {
 			item {
 				Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {

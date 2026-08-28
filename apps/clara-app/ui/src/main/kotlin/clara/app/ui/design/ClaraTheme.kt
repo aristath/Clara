@@ -125,9 +125,12 @@ object ClaraPalettePreference {
 	fun load(context: Context): ClaraPalette =
 		ClaraPalette.fromStored(context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(PALETTE, null))
 
-	fun save(context: Context, palette: ClaraPalette) {
-		context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putString(PALETTE, palette.name).apply()
-	}
+	fun save(context: Context, palette: ClaraPalette): Boolean =
+		context.applicationContext
+			.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+			.edit()
+			.putString(PALETTE, palette.name)
+			.commit()
 }
 
 internal val LocalCatppuccinColors = staticCompositionLocalOf { ClaraPalette.Default.colors }
