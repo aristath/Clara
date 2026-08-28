@@ -188,15 +188,18 @@ class SettingsRestorationInstrumentedTest {
 		onNodeWithText("Servers").performClick()
 		onNodeWithText("private").performClick()
 		onNodeWithTag("mcp-value:Authorization").performScrollTo().performTextInput("Bearer restored")
-		waitUntil(timeoutMillis = 5_000) {
-			source.loadSensitiveDraft("settings:mcp-server").orEmpty().contains("Bearer restored")
-		}
+		runOnIdle { assertEquals(true, source.loadSensitiveDraft("settings:mcp-server").orEmpty().contains("Bearer restored")) }
 		assertFalse(source.loadDraft("settings:basic").orEmpty().contains("Bearer restored"))
 		restoration.emulateSaveAndRestore()
 
+		onNodeWithText("Back").performClick()
+		runOnIdle { assertEquals(true, source.loadSensitiveDraft("settings:mcp-server").orEmpty().contains("Bearer restored")) }
+		onNodeWithText("private").performClick()
+		onNodeWithTag("mcp-value:Authorization").assertTextContains("Bearer restored")
+		onNodeWithText("Discard draft").performScrollTo().assertExists()
 		onNodeWithText("Save server").performScrollTo().performClick()
 		val mcp = source.enqueued.single().second["mcp"]!!.jsonObject
 		assertEquals("Bearer restored", mcp["server"]!!.jsonObject["headers"]!!.jsonObject["Authorization"]?.toString()?.trim('"'))
-		waitUntil(timeoutMillis = 5_000) { source.loadSensitiveDraft("settings:mcp-server") == null }
+		runOnIdle { assertEquals(null, source.loadSensitiveDraft("settings:mcp-server")) }
 	}
 }
