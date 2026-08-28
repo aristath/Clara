@@ -1011,11 +1011,8 @@ class DataSyncService : Service() {
 			port: Int,
 			pin: String? = null,
 			pairingToken: String? = null,
-		) {
+		): Boolean {
 			BoxEndpoint(onion, port)
-			if (pin != null) pendingPin = pin
-			if (pairingToken != null) pendingPairingToken = pairingToken
-			if (user.isNotBlank()) pairedUser = user
 			val e =
 				context
 					.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -1028,9 +1025,13 @@ class DataSyncService : Service() {
 					.remove(KEY_RUNG)
 			e.remove(KEY_PIN)
 			e.remove(KEY_PAIRING_TOKEN)
-			check(e.commit()) { "Could not persist Clara pairing" }
-			pairingEpoch.incrementAndGet()
-			INSTANCE?.reconfigure()
+			return commitPairingState(e::commit) {
+				if (pin != null) pendingPin = pin
+				if (pairingToken != null) pendingPairingToken = pairingToken
+				if (user.isNotBlank()) pairedUser = user
+				pairingEpoch.incrementAndGet()
+				INSTANCE?.reconfigure()
+			}
 		}
 
 		/**
@@ -1096,6 +1097,15 @@ class DataSyncService : Service() {
 			return BackgroundPairing(key, p.getString(KEY_USER, null), endpoint)
 		}
 	}
+}
+
+internal fun commitPairingState(
+	commit: () -> Boolean,
+	onCommitted: () -> Unit,
+): Boolean {
+	if (!runCatching(commit).getOrDefault(false)) return false
+	onCommitted()
+	return true
 }
 
 internal data class SessionMessagePage(

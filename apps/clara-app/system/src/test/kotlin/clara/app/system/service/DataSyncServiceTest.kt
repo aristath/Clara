@@ -11,6 +11,17 @@ import kotlin.test.assertTrue
 
 class DataSyncServiceTest {
 	@Test
+	fun `pairing secrets and reconnect are staged only after durable identity commit`() {
+		var staged = 0
+		assertFalse(commitPairingState(commit = { false }) { staged += 1 })
+		assertEquals(0, staged)
+		assertFalse(commitPairingState(commit = { error("storage unavailable") }) { staged += 1 })
+		assertEquals(0, staged)
+		assertTrue(commitPairingState(commit = { true }) { staged += 1 })
+		assertEquals(1, staged)
+	}
+
+	@Test
 	fun `superseded dial cannot close its replacement`() {
 		val oldAttempt = Any()
 		val replacement = Any()

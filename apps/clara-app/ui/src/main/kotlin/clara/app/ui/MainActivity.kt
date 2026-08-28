@@ -319,6 +319,7 @@ fun ClaraApp(
 	cameraPermissionGranted: (() -> Boolean)? = null,
 	requestCameraPermission: (((Boolean) -> Unit) -> Unit)? = null,
 	openAppSettings: (() -> Unit)? = null,
+	savePairing: (Context, String, String, String, Int, String?, String?) -> Boolean = DataSyncService::savePairing,
 	modifier: Modifier = Modifier,
 ) {
 	val context = LocalContext.current
@@ -404,14 +405,11 @@ fun ClaraApp(
 			scanError = "That code belongs to another Clara box. Disconnect this phone first."
 			return
 		}
-		DataSyncService.savePairing(
-			context = context,
-			boxPubkeyB64 = info.boxPubkeyB64,
-			user = "",
-			onion = info.onion,
-			port = info.port,
-			pairingToken = info.pairingToken,
-		)
+		val saved = savePairing(context, info.boxPubkeyB64, "", info.onion, info.port, null, info.pairingToken)
+		if (!saved) {
+			scanError = "Couldn’t save this pairing on the phone. Free storage and scan the code again."
+			return
+		}
 		showScanner = false
 		paired = true
 	}
@@ -453,17 +451,23 @@ fun ClaraApp(
 						is ManualPairingValidation.Invalid -> manualError = result.message
 						is ManualPairingValidation.Valid -> {
 							val recovery = result.pairing
-							DataSyncService.savePairing(
-								context,
-								recovery.boxPubkeyB64,
-								recovery.user,
-								recovery.onion,
-								recovery.port,
-								pin = recovery.pin,
-							)
-							pin = ""
-							manualError = null
-							paired = true
+							val saved =
+								savePairing(
+									context,
+									recovery.boxPubkeyB64,
+									recovery.user,
+									recovery.onion,
+									recovery.port,
+									recovery.pin,
+									null,
+								)
+							if (!saved) {
+								manualError = "Couldn’t save this pairing on the phone. Free storage and try again."
+							} else {
+								pin = ""
+								manualError = null
+								paired = true
+							}
 						}
 					}
 				},

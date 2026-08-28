@@ -76,4 +76,38 @@ class PairingPermissionInstrumentedTest {
 
 		compose.runOnIdle { assertFalse(DataSyncService.hasPairing(context)) }
 	}
+
+	@Test
+	fun rejectedPairingCommitRetainsTheRecoveryFormAndCanBeRetried() {
+		val context = ApplicationProvider.getApplicationContext<Context>()
+		DataSyncService.unpair(context)
+		var acceptPairing = false
+		var attempts = 0
+		compose.setContent {
+			ClaraTheme {
+				ClaraApp(
+					savePairing = { _, _, _, _, _, _, _ ->
+						attempts += 1
+						acceptPairing
+					},
+				)
+			}
+		}
+
+		compose.onNodeWithText("Manual pairing (advanced)").performClick()
+		compose.onNodeWithText("Box public key (base64)").performTextInput("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+		compose.onNodeWithText("User").performTextInput("user-1")
+		compose.onNodeWithText("Onion address").performTextInput("a".repeat(56) + ".onion")
+		compose.onNodeWithText("4-digit PIN").performTextInput("1234")
+		compose.onNodeWithText("Connect").performScrollTo().performClick()
+
+		compose.onNodeWithText("Couldn’t save this pairing on the phone. Free storage and try again.").assertIsDisplayed()
+		compose.onNodeWithText("user-1").assertIsDisplayed()
+		compose.runOnIdle { acceptPairing = true }
+		compose.onNodeWithText("Connect").performScrollTo().performClick()
+
+		compose.onNodeWithText("Couldn’t save this pairing on the phone. Free storage and try again.").assertDoesNotExist()
+		compose.onNodeWithText("Manual pairing (advanced)").assertDoesNotExist()
+		compose.runOnIdle { assertEquals(2, attempts) }
+	}
 }
