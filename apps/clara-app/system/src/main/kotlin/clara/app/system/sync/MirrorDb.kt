@@ -3516,6 +3516,68 @@ class MirrorDb(
 		}
 	}
 
+	/** Atomically replace chat history and optionally queue its causally dependent edited resend. */
+	fun enqueueChatHistoryReplacement(
+		replacementPayload: JsonObject,
+		replacementIdemKey: String,
+		removedPendingIdemKeys: Set<String>,
+	): Boolean =
+		enqueueChatHistoryTransaction(
+			replacementPayload,
+			replacementIdemKey,
+			removedPendingIdemKeys,
+			null,
+			null,
+		)
+
+	/** Both writes commit locally together; the resend remains blocked until replacement acknowledgement. */
+	fun enqueueChatEditAndResend(
+		replacementPayload: JsonObject,
+		replacementIdemKey: String,
+		removedPendingIdemKeys: Set<String>,
+		sendPayload: JsonObject,
+		sendIdemKey: String,
+	): Boolean {
+		if (sendPayload[LOCAL_OUTBOX_DEPENDENCY]?.jsonPrimitive?.content != replacementIdemKey) return false
+		return enqueueChatHistoryTransaction(
+			replacementPayload,
+			replacementIdemKey,
+			removedPendingIdemKeys,
+			sendPayload,
+			sendIdemKey,
+		)
+	}
+
+	private fun enqueueChatHistoryTransaction(
+		replacementPayload: JsonObject,
+		replacementIdemKey: String,
+		removedPendingIdemKeys: Set<String>,
+		sendPayload: JsonObject?,
+		sendIdemKey: String?,
+	): Boolean {
+		val projection = sessionHistoryProjectionForMutation("session.replace", replacementPayload) ?: return false
+		if ((sendPayload == null) != (sendIdemKey == null)) return false
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			for (idemKey in removedPendingIdemKeys) {
+				database.delete(
+					"outbox",
+					"idem_key = ? AND op IN ('chat.send', 'chat.steer')",
+					arrayOf(idemKey),
+				)
+			}
+			val createdAt = System.currentTimeMillis()
+			if (!insertOutbox(database, "session.replace", replacementPayload, replacementIdemKey, createdAt)) return false
+			if (!insertChatHistoryProjection(database, replacementIdemKey, projection, createdAt)) return false
+			if (sendPayload != null && sendIdemKey != null && !insertOutbox(database, "chat.send", sendPayload, sendIdemKey, createdAt)) return false
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
 	private fun insertChatHistoryProjection(
 		database: SQLiteDatabase,
 		idemKey: String,
@@ -4076,8 +4138,26 @@ class MirrorDb(
 		val database = writableDatabase
 		database.beginTransaction()
 		return try {
-			if (database.delete("outbox", "idem_key = ? AND status = 'failed'", arrayOf(idemKey)) != 1) return false
-			database.delete("chat_history_projections", "idem_key = ?", arrayOf(idemKey))
+			val rootFailed =
+				database.query("outbox", arrayOf("idem_key"), "idem_key = ? AND status = 'failed'", arrayOf(idemKey), null, null, null)
+					.use { it.moveToFirst() }
+			if (!rootFailed) return false
+			val items = mutableListOf<OutboxItem>()
+			database.query("outbox", null, null, null, null, null, "id ASC").use { cursor ->
+				while (cursor.moveToNext()) items += readOutboxItem(cursor)
+			}
+			val discarded = mutableSetOf(idemKey)
+			do {
+				val before = discarded.size
+				for (item in items) {
+					val dependency = runCatching { item.payloadObject()[LOCAL_OUTBOX_DEPENDENCY]?.jsonPrimitive?.content }.getOrNull()
+					if (dependency in discarded) discarded += item.idemKey
+				}
+			} while (discarded.size != before)
+			for (discardedIdemKey in discarded) {
+				database.delete("outbox", "idem_key = ?", arrayOf(discardedIdemKey))
+				database.delete("chat_history_projections", "idem_key = ?", arrayOf(discardedIdemKey))
+			}
 			database.setTransactionSuccessful()
 			true
 		} finally {

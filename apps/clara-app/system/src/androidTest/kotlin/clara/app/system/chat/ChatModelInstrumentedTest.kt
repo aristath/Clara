@@ -9,6 +9,7 @@ import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.LOCAL_SESSION_REMOVED_IDS
 import clara.app.system.sync.LOCAL_SESSION_RETAINED_IDS
+import clara.app.system.sync.LOCAL_OUTBOX_DEPENDENCY
 import clara.app.system.sync.OfflineWirePayload
 import clara.app.system.sync.resolveOfflineWirePayload
 import clara.app.system.sync.payloadObject
@@ -154,6 +155,46 @@ class ChatModelInstrumentedTest {
 			val wire = resolveOfflineWirePayload("session.replace", queued, remoteIdFor = { _, _ -> null })
 			assertNull((wire as OfflineWirePayload.Ready).payload[LOCAL_SESSION_RETAINED_IDS])
 			assertNull(wire.payload[LOCAL_SESSION_REMOVED_IDS])
+		}
+	}
+
+	@Test
+	fun editAndResendAtomicallyReplacesHistoryAndItsPendingTailAcrossRecreation() {
+		MirrorDb(context).use { db ->
+			db.replaceRows(
+				"messages",
+				mapOf(
+					"messages:10" to """{"id":10,"session_id":"offline-session","role":"user","content":"Keep","created_at":10}""",
+					"messages:11" to """{"id":11,"session_id":"offline-session","role":"user","content":"Original","created_at":11}""",
+					"messages:12" to """{"id":12,"session_id":"offline-session","role":"assistant","content":"Old reply","created_at":12}""",
+				),
+			)
+		}
+
+		ChatModel(context).use { model ->
+			model.setActiveSession("offline-session")
+			assertTrue(model.send("Pending tail"))
+			assertTrue(model.editAndResend("11", "Edited question"))
+			assertEquals(listOf("Keep", "Edited question"), model.messages().map(ChatMsg::content))
+		}
+
+		val replacementKey = MirrorDb(context).use { db ->
+			val queued = db.pendingOutbox(now = Long.MAX_VALUE)
+			assertEquals(listOf("session.replace", "chat.send"), queued.map(MirrorDb.OutboxItem::op))
+			assertEquals(queued.first().idemKey, queued.last().payloadObject()[LOCAL_OUTBOX_DEPENDENCY]?.jsonPrimitive?.content)
+			assertEquals("Edited question", queued.last().payloadObject()["content"]?.jsonPrimitive?.content)
+			queued.first().idemKey
+		}
+
+		ChatModel(context).use { restored ->
+			assertEquals("offline-session", restored.activeSessionId)
+			assertEquals(listOf("Keep", "Edited question"), restored.messages().map(ChatMsg::content))
+			MirrorDb(context).use { db -> db.outboxError(replacementKey, "server rejected replacement", retryable = false) }
+			val failed = restored.messages().last()
+			assertEquals(ChatDelivery.FAILED, failed.delivery)
+			assertEquals("Could not update the earlier chat history: server rejected replacement", failed.deliveryError)
+			assertTrue(restored.retryDelivery(failed.id))
+			assertEquals(ChatDelivery.SENDING, restored.messages().last().delivery)
 		}
 	}
 

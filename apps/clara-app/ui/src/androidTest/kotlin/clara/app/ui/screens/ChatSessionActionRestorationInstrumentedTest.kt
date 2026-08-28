@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import clara.app.system.chat.ChatMsg
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.ChatHeaderAction
@@ -144,5 +146,52 @@ class ChatSessionActionRestorationInstrumentedTest {
 
 		onAllNodesWithText("Couldn’t save the reaction locally. Try again.").assertCountEquals(0)
 		runOnIdle { assertEquals("message.react", source.enqueued.single().first) }
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun editedMessageDraftRestoresAndQueuesAsOneRecoverableAction() = runComposeUiTest {
+		val source = FakePrimarySource()
+		val repository = ClaraRepository(source)
+		val controller =
+			FakeChatController(
+				messages =
+					listOf(
+						ChatMsg("41", "user", "Original question", 1),
+						ChatMsg("42", "assistant", "Original answer", 2),
+					),
+				editAndResendSuccess = false,
+			)
+		val restoration = StateRestorationTester(this)
+		restoration.setContent { ClaraTheme { ChatSurface(repository, controller) } }
+
+		onNodeWithContentDescription("Edit and resend").performClick()
+		onNode(hasText("Original question") and hasSetTextAction()).performTextReplacement("Durable edited question")
+		runOnIdle {
+			assertEquals("41", repository.loadDraft(chatEditActiveKey("session-1")))
+			assertEquals("Durable edited question", repository.loadDraft(chatEditDraftKey("session-1", "41")))
+		}
+		restoration.emulateSaveAndRestore()
+
+		onNode(hasText("Durable edited question") and hasSetTextAction()).assertIsDisplayed()
+		UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+		onAllNodesWithText("Edit and resend").assertCountEquals(0)
+		runOnIdle {
+			assertEquals("41", repository.loadDraft(chatEditActiveKey("session-1")))
+			assertEquals("Durable edited question", repository.loadDraft(chatEditDraftKey("session-1", "41")))
+		}
+		restoration.emulateSaveAndRestore()
+		onNode(hasText("Durable edited question") and hasSetTextAction()).assertIsDisplayed()
+		onNodeWithText("Resend").performClick()
+		onNodeWithText("Couldn’t save the edited message locally. Try again.").assertIsDisplayed()
+		onNodeWithText("Edit and resend").assertIsDisplayed()
+		runOnIdle { controller.editAndResendSuccess = true }
+		onNodeWithText("Resend").performClick()
+
+		runOnIdle {
+			assertEquals(listOf("41" to "Durable edited question"), controller.editedResent)
+			assertNull(repository.loadDraft(chatEditActiveKey("session-1")))
+			assertNull(repository.loadDraft(chatEditDraftKey("session-1", "41")))
+		}
 	}
 }

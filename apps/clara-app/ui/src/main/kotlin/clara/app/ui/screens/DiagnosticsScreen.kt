@@ -296,7 +296,9 @@ fun DiagnosticsScreen(
 		AlertDialog(
 			onDismissRequest = { discard = null },
 			title = { Text("Discard $label?") },
-			text = { Text("This removes the unapplied phone change. Clara's current data will stay as it is.") },
+			text = {
+				Text(failedChangeDiscardMessage(change.operation))
+			},
 			confirmButton = {
 				TextButton(
 					onClick = {
@@ -408,6 +410,13 @@ internal fun failedOperationLabel(operation: String): String =
 
 internal fun failedChangeReason(error: String): String =
 	error.trim().replace(Regex("\\s+"), " ").take(240).ifBlank { "Clara rejected this change" }
+
+internal fun failedChangeDiscardMessage(operation: String): String =
+	if (operation == "session.replace") {
+		"This removes the unapplied history change and its dependent edited resend. Clara's current data will stay as it is."
+	} else {
+		"This removes the unapplied phone change. Clara's current data will stay as it is."
+	}
 
 @Composable
 private fun DiagnosticFact(

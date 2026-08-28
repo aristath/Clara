@@ -239,6 +239,7 @@ class SyncEngine(
 		var changed = false
 		for (item in db.pendingOutbox()) {
 			val payload = item.payloadObject()
+			if (shouldDeferOutboxWrite(payload) { dependency -> db.outboxItem(dependency) != null }) continue
 			try {
 				val candidate = if (item.op == "chat.send" || item.op == "chat.steer") chatWirePayload(payload) else payload
 				val wirePayload =
@@ -482,7 +483,12 @@ internal fun missingChatSessionRecovery(
 }
 
 internal fun chatWirePayload(payload: JsonObject): JsonObject =
-	JsonObject(payload.filterKeys { it !in setOf(CHAT_RECOVERY_SESSION, CHAT_LOCAL_CREATED_AT, CHAT_LOCAL_ORDER_AFTER_ID) })
+	JsonObject(payload.filterKeys { it !in setOf(CHAT_RECOVERY_SESSION, CHAT_LOCAL_CREATED_AT, CHAT_LOCAL_ORDER_AFTER_ID, LOCAL_OUTBOX_DEPENDENCY) })
+
+internal fun shouldDeferOutboxWrite(
+	payload: JsonObject,
+	isUnresolved: (String) -> Boolean,
+): Boolean = payload[LOCAL_OUTBOX_DEPENDENCY]?.jsonPrimitive?.content?.let(isUnresolved) == true
 
 internal fun chatRecoverySession(payload: JsonObject): String? =
 	payload[CHAT_RECOVERY_SESSION]?.jsonPrimitive?.content?.takeIf(String::isNotBlank)

@@ -248,6 +248,7 @@ fun ChatSurface(
 	var deleteSession by remember { mutableStateOf(false) }
 	var editingMessage by remember { mutableStateOf<ChatMsg?>(null) }
 	var editText by remember { mutableStateOf("") }
+	var editActionError by remember { mutableStateOf<String?>(null) }
 	var agentDialog by remember { mutableStateOf(false) }
 	var skillDialog by remember { mutableStateOf(false) }
 	var chatSettingsDialog by remember { mutableStateOf(false) }
@@ -884,6 +885,14 @@ fun ChatSurface(
 			reactions = parseSessionReactions(result.getOrNull())
 		}
 	}
+	LaunchedEffect(active, messages.map(ChatMsg::id)) {
+		val sessionId = active ?: return@LaunchedEffect
+		val messageId = repository.loadDraft(chatEditActiveKey(sessionId)) ?: return@LaunchedEffect
+		val restored = messages.firstOrNull { it.id == messageId } ?: return@LaunchedEffect
+		editingMessage = restored
+		editText = repository.loadDraft(chatEditDraftKey(sessionId, messageId)) ?: restored.content
+		editActionError = null
+	}
 	val activeSession = sessions.firstOrNull { it.id == active }
 	val selectedSkill = skills.firstOrNull { it.id == selectedSkillId }
 	val lastUserMessageId = messages.lastOrNull { it.role == "user" }?.id
@@ -1071,8 +1080,14 @@ fun ChatSurface(
 						connected = connection.connected,
 						replying = running && message.id == lastUserMessageId,
 						onEdit = {
+							active?.let { sessionId ->
+								repository.saveDraft(chatEditActiveKey(sessionId), message.id)
+								val draftKey = chatEditDraftKey(sessionId, message.id)
+								repository.saveDraft(draftKey, repository.loadDraft(draftKey) ?: message.content)
+							}
 							editingMessage = message
-							editText = message.content
+							editText = active?.let { repository.loadDraft(chatEditDraftKey(it, message.id)) } ?: message.content
+							editActionError = null
 						},
 						onReact = { messageId, type ->
 							val selected = reactions[messageId]
@@ -1601,14 +1616,28 @@ fun ChatSurface(
 	editingMessage?.let { message ->
 		val images = message.parts.filterIsInstance<ChatPart.Image>()
 		val externalContexts = message.parts.filterIsInstance<ChatPart.ExternalContext>()
+		val sessionId = active
+		val editDraftKey = sessionId?.let { chatEditDraftKey(it, message.id) }
+		fun closeEdit(discard: Boolean) {
+			if (discard) {
+				editDraftKey?.let { repository.saveDraft(it, null) }
+				sessionId?.let { repository.saveDraft(chatEditActiveKey(it), null) }
+			}
+			editActionError = null
+			editingMessage = null
+		}
 		AlertDialog(
-			onDismissRequest = { editingMessage = null },
+			onDismissRequest = { closeEdit(discard = false) },
 			title = { Text("Edit and resend") },
 			text = {
 				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 					OutlinedTextField(
 						editText,
-						{ editText = it },
+						{ next ->
+							editDraftKey?.let { repository.saveDraft(it, next) }
+							editText = next
+							editActionError = null
+						},
 						label = { Text("Message") },
 						modifier = Modifier.fillMaxWidth(),
 						minLines = 3,
@@ -1616,18 +1645,18 @@ fun ChatSurface(
 					if (images.isNotEmpty()) Text("${images.size} image attachment${if (images.size == 1) "" else "s"} will be kept")
 					if (externalContexts.isNotEmpty()) Text("Screen context will be kept")
 					Text("Later messages will be replaced by Clara's new reply.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+					editActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 				}
 			},
 			confirmButton = {
 				Button(
 					onClick = {
-						if (
-							controller.truncateBefore(message.id) &&
-							controller.send(editText, images, selectedSkillId, externalContexts)
-						) {
+						if (controller.editAndResend(message.id, editText, images, selectedSkillId, externalContexts)) {
 							selectedSkillId = null
 							controller.updateSelectedSkillId(null)
-							editingMessage = null
+							closeEdit(discard = true)
+						} else {
+							editActionError = "Couldn’t save the edited message locally. Try again."
 						}
 					},
 					enabled = editText.isNotBlank() || images.isNotEmpty() || externalContexts.isNotEmpty(),
@@ -1636,9 +1665,13 @@ fun ChatSurface(
 			dismissButton = {
 				Row {
 					TextButton(onClick = {
-						if (controller.truncateBefore(message.id)) editingMessage = null
+						if (controller.truncateBefore(message.id)) {
+							closeEdit(discard = true)
+						} else {
+							editActionError = "Couldn’t save the history change locally. Try again."
+						}
 					}) { Text("Revert here") }
-					TextButton(onClick = { editingMessage = null }) { Text("Cancel") }
+					TextButton(onClick = { closeEdit(discard = true) }) { Text("Cancel") }
 				}
 			},
 		)
@@ -1677,6 +1710,10 @@ fun ChatSurface(
 internal fun meetingTitleDraftKey(recordingId: String): String = "meeting:title-draft:$recordingId"
 
 internal fun chatRenameDraftKey(sessionId: String): String = "chat:rename-draft:$sessionId"
+
+internal fun chatEditActiveKey(sessionId: String): String = "chat:edit-active:$sessionId"
+
+internal fun chatEditDraftKey(sessionId: String, messageId: String): String = "chat:edit-draft:$sessionId:$messageId"
 
 internal const val MEETING_CONSENT_TITLE_DRAFT_KEY = "meeting:consent-title-draft"
 
