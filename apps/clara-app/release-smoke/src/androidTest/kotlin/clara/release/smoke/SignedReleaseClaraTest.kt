@@ -17,6 +17,7 @@ import androidx.test.uiautomator.Until
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.util.regex.Pattern
 import kotlin.math.roundToInt
@@ -27,8 +28,14 @@ class SignedReleaseClaraTest {
 	fun pairsNavigatesAndExposesEveryNativeSurface() {
 		val instrumentation = InstrumentationRegistry.getInstrumentation()
 		val arguments = InstrumentationRegistry.getArguments()
+		val expectedVersionArgument = arguments.getString(ARG_VERSION_NAME)
+		val pairingPayloadArgument = arguments.getString(ARG_PAIRING_PAYLOAD)
+		assumeTrue(
+			"Signed-release acceptance requires the dedicated test-release-clara.sh or test-phone-clara.sh gate",
+			expectedVersionArgument != null || pairingPayloadArgument != null,
+		)
 		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
-		val expectedVersion = requireNotNull(arguments.getString(ARG_VERSION_NAME))
+		val expectedVersion = requireNotNull(expectedVersionArgument)
 		val handoffKind = arguments.getString(ARG_HANDOFF_KIND) ?: "call"
 		val expectedClockPackage = arguments.getString(ARG_CLOCK_PACKAGE).orEmpty()
 		require(handoffKind in setOf("call", "timer", "volume", "clipboard", "document"))
@@ -52,7 +59,7 @@ class SignedReleaseClaraTest {
 		assertEquals(expectedVersion, packageInfo.versionName)
 		assertFalse(packageInfo.applicationInfo!!.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
 
-		val encoded = requireNotNull(arguments.getString(ARG_PAIRING_PAYLOAD))
+		val encoded = requireNotNull(pairingPayloadArgument)
 		val payload = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
 		context.startActivity(
 			Intent(Intent.ACTION_VIEW, Uri.parse(payload))
