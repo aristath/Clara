@@ -106,6 +106,54 @@ class SystemEditorRestorationInstrumentedTest {
 
 	@OptIn(ExperimentalTestApi::class)
 	@Test
+	fun skillEditorRejectsUnpersistedOpenTypingAndDiscard() = runComposeUiTest {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"skills.list" to buildJsonArray {
+						add(buildJsonObject {
+							put("id", "research")
+							put("name", "Research")
+							put("description", "Use reliable sources")
+							put("content", "Use primary sources.")
+							put("source", "overlay")
+							put("disabled", false)
+							put("hasCore", true)
+							put("hasOverlay", true)
+						})
+					},
+				),
+				draftSaveSuccess = false,
+			)
+		setContent { ClaraTheme { SkillsScreen(ClaraRepository(source)) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Research").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Research").performClick()
+		onNodeWithText("Couldn’t open this skill editor", substring = true).assertIsDisplayed()
+		onNodeWithText("New skill").assertIsDisplayed()
+
+		runOnIdle { source.draftSaveSuccess = true }
+		onNodeWithText("Research").performClick()
+		onNodeWithText("Use primary sources.").performTextReplacement("Durable instructions")
+		runOnIdle {
+			assertTrue(source.loadDraft("skill:research")?.contains("Durable instructions") == true)
+			source.draftSaveSuccess = false
+		}
+		onNode(hasText("Durable instructions") and hasSetTextAction()).performTextReplacement("Must not appear")
+		onNodeWithText("Couldn’t save this skill draft locally", substring = true).assertIsDisplayed()
+		runOnIdle { assertTrue(source.loadDraft("skill:research")?.contains("Durable instructions") == true) }
+
+		onNodeWithText("Discard draft").performClick()
+		onNodeWithText("Couldn’t discard this skill draft locally", substring = true).assertIsDisplayed()
+		onNodeWithText("Save skill").assertExists()
+		runOnIdle {
+			assertTrue(source.loadDraft("skill:research")?.contains("Durable instructions") == true)
+			assertTrue(source.loadDraft("skill:active-editor") == "research")
+		}
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
 	fun editedMemoryAndDraftSurviveSavedStateRestoration() = runComposeUiTest {
 		val memory = buildJsonObject {
 			put("id", "memory-1")
