@@ -403,11 +403,12 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 
 		const phoneARules = stateDeltaOf(phoneA, "automationRules").snapshot ?? []
 		expect(phoneARules[1]).toMatchObject({
-			device_pubkey: deviceA,
+			scope: "device",
 			trigger: '{"kind":"charging","state":"connected"}',
 			action: '{"kind":"record"}',
 			revision: 1,
 		})
+		expect(phoneARules[1]).not.toHaveProperty("device_pubkey")
 	})
 
 	it("syncs context authority and named places only to their authenticated phone", async () => {

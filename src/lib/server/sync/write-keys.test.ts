@@ -40,6 +40,18 @@ describe("pipe write idempotency", () => {
 		expect(pipeWriteKey("phone.device.command.ack", "command-ack-0001", "phone-a")).not.toBe(
 			pipeWriteKey("phone.device.command.ack", "command-ack-0001", "phone-b"),
 		)
+		expect(pipeWriteKey("phone.device.command.result", "command-result-0001", "phone-a")).not.toBe(
+			pipeWriteKey("phone.device.command.result", "command-result-0001", "phone-b"),
+		)
+	})
+
+	it("scopes automation management writes to their authenticated device", () => {
+		expect(pipeWriteKey("automation.rule.create", "automation-create-1", "phone-a")).not.toBe(
+			pipeWriteKey("automation.rule.create", "automation-create-1", "phone-b"),
+		)
+		expect(pipeWriteKey("automation.run.approve", "automation-approve-1", "phone-a")).not.toBe(
+			pipeWriteKey("automation.run.approve", "automation-approve-1", "phone-b"),
+		)
 	})
 
 	it("retains the legacy namespace for other operations and unauthenticated writes", () => {
