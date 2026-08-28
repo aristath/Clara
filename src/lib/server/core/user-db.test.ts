@@ -241,6 +241,73 @@ describe("createSessionsDb", () => {
 		}
 	})
 
+	it("repairs audit foreign keys rewritten to a temporary command table", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-phone-command-fk-repair-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const original = createSessionsDb(path)
+			original.db
+				.prepare(
+					`INSERT INTO phone_device_commands
+					 (id, device_pubkey, kind, payload_json, status, created_at, expires_at)
+					 VALUES ('command', 'phone', 'call_prepare', '{}', 'pending_confirmation', 1, 1000)`,
+				)
+				.run()
+			original.db
+				.prepare(
+					`INSERT INTO phone_device_command_audit
+					 (command_id, device_pubkey, event, actor, occurred_at, detail_json)
+					 VALUES ('command', 'phone', 'queued', 'test', 1, '{}')`,
+				)
+				.run()
+			original.db
+				.prepare(
+					`INSERT INTO phone_accessibility_audit
+					 (event_id, device_pubkey, command_id, event_type, occurred_at, detail_json)
+					 VALUES ('event', 'phone', 'command', 'reviewed', 1, '{}')`,
+				)
+				.run()
+			const commandSchema = original.db
+				.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'phone_device_commands'`)
+				.pluck()
+				.get() as string
+			original.db.pragma("foreign_keys = OFF")
+			original.db.transaction(() => {
+				original.db.exec(`ALTER TABLE phone_device_commands RENAME TO phone_device_commands_legacy`)
+				original.db.exec(commandSchema)
+				original.db.exec(`INSERT INTO phone_device_commands SELECT * FROM phone_device_commands_legacy`)
+				original.db.exec(`DROP TABLE phone_device_commands_legacy`)
+			})()
+			original.db.close()
+
+			const repaired = createSessionsDb(path)
+			for (const table of ["phone_device_command_audit", "phone_accessibility_audit"]) {
+				const targets = repaired.db.prepare(`PRAGMA foreign_key_list(${table})`).all() as { table: string }[]
+				expect(targets.map((row) => row.table)).toEqual(["phone_device_commands"])
+			}
+			expect(repaired.db.prepare(`SELECT COUNT(*) FROM phone_device_command_audit`).pluck().get()).toBe(1)
+			expect(repaired.db.prepare(`SELECT COUNT(*) FROM phone_accessibility_audit`).pluck().get()).toBe(1)
+			expect(
+				repaired.db
+					.prepare(`SELECT COUNT(*) FROM sqlite_master WHERE sql LIKE '%phone_device_commands_legacy%'`)
+					.pluck()
+					.get(),
+			).toBe(0)
+			expect(() =>
+				repaired.db
+					.prepare(
+						`INSERT INTO phone_device_command_audit
+						 (command_id, device_pubkey, event, actor, occurred_at, detail_json)
+						 VALUES ('command', 'phone', 'offered', 'core:pipe', 2, '{}')`,
+					)
+					.run(),
+			).not.toThrow()
+			repaired.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
 	it("migrates existing calendar links with their confirmed Android calendar", () => {
 		const dir = mkdtempSync(join(tmpdir(), "clara-calendar-link-migration-"))
 		const path = join(dir, "sessions.db")
