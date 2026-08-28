@@ -91,6 +91,48 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
+	fun queuedSendAtomicallyClearsEveryComposerFieldAcrossRecreation() {
+		val image = ChatPart.Image("asset-1", "reference.png", "image/png", "Reference")
+		val external = ChatPart.ExternalContext("android_share", "Shared page", uri = "https://example.test", text = "Context", capturedAt = 10)
+		ChatModel(context).use { model ->
+			model.setActiveSession("offline-session")
+			assertTrue(model.updateComposerDraft("Keep until queued", listOf(image), "research", listOf(external)))
+			assertTrue(model.send("Keep until queued", listOf(image), "research", listOf(external)))
+			assertEquals("", model.draft())
+			assertTrue(model.draftImages().isEmpty())
+			assertTrue(model.draftExternalContexts().isEmpty())
+			assertNull(model.selectedSkillId())
+		}
+
+		ChatModel(context).use { restored ->
+			assertEquals("", restored.draft())
+			assertTrue(restored.draftImages().isEmpty())
+			assertTrue(restored.draftExternalContexts().isEmpty())
+			assertNull(restored.selectedSkillId())
+			val pending = restored.messages().single()
+			assertEquals("Keep until queued", pending.content)
+			assertEquals(listOf("asset-1"), pending.parts.filterIsInstance<ChatPart.Image>().map(ChatPart.Image::assetId))
+		}
+	}
+
+	@Test
+	fun queuedSteerClearsItsContentButRetainsTheNextMessageSkill() {
+		ChatModel(context).use { model ->
+			model.setActiveSession("offline-session")
+			assertTrue(model.updateComposerDraft("Direction", emptyList(), "research", emptyList()))
+			assertTrue(model.steer("Direction"))
+			assertEquals("", model.draft())
+			assertEquals("research", model.selectedSkillId())
+		}
+
+		ChatModel(context).use { restored ->
+			assertEquals("", restored.draft())
+			assertEquals("research", restored.selectedSkillId())
+			assertEquals("Direction", restored.messages().single().content)
+		}
+	}
+
+	@Test
 	fun queuedSteerSurvivesModelAndProcessRecreationAsTranscriptMessage() {
 		MirrorDb(context).use { db ->
 			assertTrue(

@@ -54,7 +54,6 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.system.sync.LOCAL_REACTION_SESSION_ID
-import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.components.ChatHeaderAction
 import clara.app.ui.components.ChatHeaderMenu
@@ -162,6 +161,27 @@ class PrimaryScreensInstrumentedTest {
 			assertEquals(2, controller.sent.size)
 			assertTrue(controller.sent.last().startsWith("Hardware"))
 			assertTrue(controller.sent.last().contains("second line"))
+		}
+	}
+
+	@Test
+	fun chatComposerRejectsTextThatLocalStorageDidNotAccept() {
+		val controller = FakeChatController(composerDraftSaveSuccess = false)
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		compose.onNodeWithText("Message Clara…").performTextInput("Lost text")
+		compose.onNodeWithText("Couldn’t save this chat draft locally. Free storage and try again.").assertIsDisplayed()
+		compose.onAllNodesWithText("Lost text").assertCountEquals(0)
+		compose.runOnIdle {
+			assertEquals("", controller.draft())
+			controller.composerDraftSaveSuccess = true
+		}
+
+		compose.onNodeWithText("Message Clara…").performTextInput("Durable text")
+		compose.onNodeWithContentDescription("Send message").performClick()
+		compose.runOnIdle {
+			assertEquals(listOf("Durable text"), controller.sent)
+			assertEquals("", controller.draft())
 		}
 	}
 
@@ -669,9 +689,8 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Compact history").performClick()
 
 		compose.runOnIdle {
-			assertEquals(listOf("chat.steer", "chat.stop", "session.compact"), source.enqueued.map { it.first })
-			assertEquals("Check the source", source.enqueued.first().second["content"]?.toString()?.trim('"'))
-			assertTrue(source.enqueued.first().second[CHAT_LOCAL_CREATED_AT]?.jsonPrimitive?.content?.toLongOrNull()?.let { it > 0 } == true)
+			assertEquals(listOf("Check the source"), controller.steered)
+			assertEquals(listOf("chat.stop", "session.compact"), source.enqueued.map { it.first })
 		}
 	}
 
@@ -772,6 +791,51 @@ class PrimaryScreensInstrumentedTest {
 			assertEquals(listOf("asset-chat"), controller.sentImages.map { it.assetId })
 			assertEquals(listOf("asset-chat"), controller.persistedImages.flatten().map { it.assetId })
 			assertEquals(listOf(pending.uploadId), actions.discarded)
+		}
+	}
+
+	@Test
+	fun chatKeepsAStagedUploadWhenItsDraftMetadataCannotBeSaved() {
+		val local = File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "chat-undurable.png").apply {
+			writeBytes(byteArrayOf(1, 2, 3))
+		}
+		val pending = PendingUpload(file = local, source = clara.app.system.files.RemoteFileSource.ASSET, purpose = clara.app.system.files.UploadPurpose.CHAT, mimeType = "image/png")
+		val source =
+			FakePrimarySource(
+				rpc = mapOf("agents.list" to buildJsonArray {}),
+				uploadResult =
+					UploadResult(
+						pending.uploadId,
+						buildJsonObject {
+							put("id", "asset-undurable")
+							put("filename", "undurable.png")
+							put("mimeType", "image/png")
+							put("sizeBytes", 3)
+						},
+					),
+			)
+		val controller = FakeChatController(composerDraftSaveSuccess = false)
+		val actions = FakeChatAttachmentActions(pending)
+		compose.setContent {
+			ClaraTheme {
+				ChatSurface(
+					ClaraRepository(source),
+					controller,
+					providedAttachmentActions = actions,
+					requestAttachments = { accept -> accept(listOf(Uri.parse("content://test/undurable"))) },
+				)
+			}
+		}
+
+		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.onNodeWithText("Choose files").performClick()
+		compose.waitUntil(5_000) {
+			compose.onAllNodesWithText("Attachment uploaded, but couldn’t be saved in the local chat draft. Retry when storage is available.")
+				.fetchSemanticsNodes().isNotEmpty()
+		}
+		compose.runOnIdle {
+			assertTrue(actions.discarded.isEmpty())
+			assertTrue(controller.draftImages().isEmpty())
 		}
 	}
 
@@ -1814,18 +1878,23 @@ internal class FakeChatController(
 	private val sessions: List<ChatSession> = listOf(ChatSession("session-1", "Project", 1)),
 	initialExternalContexts: List<ChatPart.ExternalContext> = emptyList(),
 	var editAndResendSuccess: Boolean = true,
+	var composerDraftSaveSuccess: Boolean = true,
+	var sendSuccess: Boolean = true,
+	var steerSuccess: Boolean = true,
 ) : ChatController {
 	override var activeSessionId: String? = "session-1"
 	val sent = mutableListOf<String>()
 	val sentSkills = mutableListOf<String?>()
 	val sentImages = mutableListOf<ChatPart.Image>()
 	val sentExternalContexts = mutableListOf<ChatPart.ExternalContext>()
+	val steered = mutableListOf<String>()
 	val persistedImages = mutableListOf<List<ChatPart.Image>>()
 	val persistedExternalContexts = mutableListOf<List<ChatPart.ExternalContext>>()
 	val truncatedBefore = mutableListOf<String>()
 	val editedResent = mutableListOf<Pair<String, String>>()
 	val retried = mutableListOf<String>()
 	private var draftValue = ""
+	private var imageDraft = emptyList<ChatPart.Image>()
 	private var externalContextDraft = initialExternalContexts
 	var selectedTemperature = 0.7
 	var contextUsage: Long? = null
@@ -1842,18 +1911,33 @@ internal class FakeChatController(
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
 	): Boolean =
-		true.also {
+		sendSuccess.also { queued ->
+			if (!queued) return@also
 			sent += text
 			sentImages += images
 			sentSkills += skillId
 			sentExternalContexts += externalContexts
+			clearComposerDraft(includeSkill = true)
+		}
+	override fun steer(
+		text: String,
+		images: List<ChatPart.Image>,
+		externalContexts: List<ChatPart.ExternalContext>,
+	): Boolean =
+		steerSuccess.also { queued ->
+			if (!queued) return@also
+			steered += text
+			sentImages += images
+			sentExternalContexts += externalContexts
+			clearComposerDraft(includeSkill = false)
 		}
 	override fun temperature(): Double = selectedTemperature
 	override fun updateTemperature(value: Double) { selectedTemperature = value }
 	override fun contextUsageTokens(): Long? = contextUsage
 	override fun clearContextUsage() { contextUsage = null }
 	override fun selectedSkillId(): String? = selectedSkill
-	override fun updateSelectedSkillId(value: String?) { selectedSkill = value }
+	override fun updateSelectedSkillId(value: String?): Boolean =
+		updateComposerDraft(draftValue, imageDraft, value, externalContextDraft)
 	override fun truncateBefore(messageId: String): Boolean = true.also { truncatedBefore += messageId }
 	override fun editAndResend(
 		messageId: String,
@@ -1872,13 +1956,36 @@ internal class FakeChatController(
 		}
 	override fun retryDelivery(messageId: String): Boolean = true.also { retried += messageId }
 	override fun draft(): String = draftValue
-	override fun updateDraft(value: String) { draftValue = value }
-	override fun draftImages(): List<ChatPart.Image> = emptyList()
-	override fun updateDraftImages(images: List<ChatPart.Image>) { persistedImages += images }
+	override fun updateDraft(value: String): Boolean =
+		updateComposerDraft(value, imageDraft, selectedSkill, externalContextDraft)
+	override fun draftImages(): List<ChatPart.Image> = imageDraft
+	override fun updateDraftImages(images: List<ChatPart.Image>): Boolean =
+		updateComposerDraft(draftValue, images, selectedSkill, externalContextDraft)
 	override fun draftExternalContexts(): List<ChatPart.ExternalContext> = externalContextDraft
-	override fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>) {
-		externalContextDraft = contexts
-		persistedExternalContexts += contexts
+	override fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>): Boolean =
+		updateComposerDraft(draftValue, imageDraft, selectedSkill, contexts)
+	override fun updateComposerDraft(
+		text: String,
+		images: List<ChatPart.Image>,
+		skillId: String?,
+		externalContexts: List<ChatPart.ExternalContext>,
+	): Boolean {
+		if (!composerDraftSaveSuccess) return false
+		draftValue = text
+		imageDraft = images
+		selectedSkill = skillId
+		externalContextDraft = externalContexts
+		persistedImages += images
+		persistedExternalContexts += externalContexts
+		return true
+	}
+	private fun clearComposerDraft(includeSkill: Boolean) {
+		draftValue = ""
+		imageDraft = emptyList()
+		externalContextDraft = emptyList()
+		if (includeSkill) selectedSkill = null
+		persistedImages.add(emptyList())
+		persistedExternalContexts.add(emptyList())
 	}
 	override fun attach(): () -> Unit = {}
 }
