@@ -142,6 +142,41 @@ class OfflineMutationsTest {
 	}
 
 	@Test
+	fun `memory creates receive durable local identities and dependent writes wait for reconciliation`() {
+		val prepared =
+			prepareOfflineMutation(
+				"memory.create",
+				buildJsonObject { put("content", "Offline memory") },
+				emptyList(),
+				emptyList(),
+			) { "memory-ref" }
+		val localId = prepared[LOCAL_RPC_ENTITY_ID]!!.jsonPrimitive.content
+		assertEquals("local-memory-memory-ref", localId)
+
+		val createWire =
+			assertIs<OfflineWirePayload.Ready>(
+				resolveOfflineWirePayload("memory.create", prepared, remoteIdFor = { _, _ -> null }),
+			)
+		assertEquals(buildJsonObject { put("content", "Offline memory") }, createWire.payload)
+
+		val update = buildJsonObject { put("id", localId); put("content", "Edited offline") }
+		assertEquals(
+			OfflineWirePayload.WaitingForRpcEntity("memory", localId),
+			resolveOfflineWirePayload("memory.update", update, remoteIdFor = { _, _ -> null }),
+		)
+		val ready =
+			assertIs<OfflineWirePayload.Ready>(
+				resolveOfflineWirePayload(
+					"memory.update",
+					update,
+					remoteRpcIdFor = { _, _ -> "remote-memory" },
+					remoteIdFor = { _, _ -> null },
+				),
+			)
+		assertEquals("remote-memory", ready.payload["id"]!!.jsonPrimitive.content)
+	}
+
+	@Test
 	fun `session mutations project rename archive restore and delete`() {
 		val original = buildJsonObject { put("id", "chat-1"); put("name", "Before"); put("archived_at", JsonNull) }
 		val renamed = OfflineQueuedMutation("session.rename", buildJsonObject { put("sessionId", "chat-1"); put("name", "After") })

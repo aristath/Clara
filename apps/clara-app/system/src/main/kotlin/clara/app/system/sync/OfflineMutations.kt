@@ -12,6 +12,7 @@ import java.security.MessageDigest
 
 internal const val LOCAL_ENTITY_ID = "_clara_local_id"
 internal const val LOCAL_ENTITY_REF = "_clara_local_ref"
+internal const val LOCAL_RPC_ENTITY_ID = "_clara_rpc_local_id"
 
 internal data class OfflineQueuedMutation(
 	val operation: String,
@@ -31,6 +32,7 @@ internal data class LocalEntityReference(
 internal sealed interface OfflineWirePayload {
 	data class Ready(val payload: JsonObject) : OfflineWirePayload
 	data class Waiting(val entity: String, val localId: Int) : OfflineWirePayload
+	data class WaitingForRpcEntity(val entity: String, val localId: String) : OfflineWirePayload
 	data class Invalid(val reason: String) : OfflineWirePayload
 }
 
@@ -49,6 +51,10 @@ internal fun prepareOfflineMutation(
 	queued: List<OfflineQueuedMutation>,
 	newClientRef: () -> String,
 ): JsonObject {
+	if (operation == "memory.create") {
+		if (payload.rpcLocalId() != null) return payload
+		return JsonObject(payload + (LOCAL_RPC_ENTITY_ID to JsonPrimitive("local-memory-${newClientRef()}")))
+	}
 	val entity = createEntity(operation) ?: return payload
 	if (payload.localId() != null && payload.clientRef() != null) return payload
 	val occupied = buildSet {
@@ -117,9 +123,10 @@ internal fun projectOfflineRows(
 internal fun resolveOfflineWirePayload(
 	operation: String,
 	payload: JsonObject,
+	remoteRpcIdFor: (entity: String, localId: String) -> String? = { _, _ -> null },
 	remoteIdFor: (entity: String, localId: Int) -> Int?,
 ): OfflineWirePayload {
-	val output = payload.filterKeys { it != LOCAL_ENTITY_ID && it != LOCAL_ENTITY_REF }.toMutableMap()
+	val output = payload.filterKeys { it != LOCAL_ENTITY_ID && it != LOCAL_ENTITY_REF && it != LOCAL_RPC_ENTITY_ID }.toMutableMap()
 	val idEntity = mutationIdEntity(operation)
 	if (idEntity != null) {
 		val id = output["id"]?.jsonPrimitive?.intOrNull
@@ -152,7 +159,31 @@ internal fun resolveOfflineWirePayload(
 			output["event_id"] = JsonPrimitive(remote)
 		}
 	}
+	if (operation in setOf("memory.update", "memory.delete", "memory.reinforce")) {
+		val id = output["id"]?.jsonPrimitive?.content
+		if (id != null && id.startsWith("local-memory-")) {
+			val remote = remoteRpcIdFor("memory", id) ?: return OfflineWirePayload.WaitingForRpcEntity("memory", id)
+			output["id"] = JsonPrimitive(remote)
+		}
+	}
 	return OfflineWirePayload.Ready(JsonObject(output))
+}
+
+internal fun rpcLocalReferenceForCreate(
+	operation: String,
+	payload: JsonObject,
+): Pair<String, String>? =
+	if (operation == "memory.create") payload.rpcLocalId()?.let { "memory" to it } else null
+
+internal fun resolveRpcProjectionPayload(
+	operation: String,
+	payload: JsonObject,
+	remoteIdFor: (entity: String, localId: String) -> String?,
+): JsonObject {
+	if (operation !in setOf("memory.update", "memory.delete", "memory.reinforce")) return payload
+	val id = payload["id"]?.jsonPrimitive?.content ?: return payload
+	val remote = remoteIdFor("memory", id) ?: return payload
+	return JsonObject(payload + ("id" to JsonPrimitive(remote)))
 }
 
 internal fun localReferenceForCreate(
@@ -273,6 +304,9 @@ private fun JsonObject.localId(): Int? = this[LOCAL_ENTITY_ID]?.jsonPrimitive?.i
 
 private fun JsonObject.clientRef(): String? =
 	(this[LOCAL_ENTITY_REF] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+
+private fun JsonObject.rpcLocalId(): String? =
+	(this[LOCAL_RPC_ENTITY_ID] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
 
 private fun localIdFor(entity: String, clientRef: String): Int {
 	val digest = MessageDigest.getInstance("SHA-256").digest("$entity:$clientRef".toByteArray(Charsets.UTF_8))

@@ -136,6 +136,19 @@ class ClaraRepositoryTest {
 			assertEquals("queued", (result["device"] as JsonObject)["defaultModel"]?.jsonPrimitive?.content)
 		}
 
+	@Test
+	fun `queued memory remains readable without any prior server snapshot`() =
+		runTest {
+			val source = FakeSource()
+			source.rpcFailure = IllegalStateException("offline")
+			val repository = ClaraRepository(source, newClientRef = { "stable-ref" })
+
+			repository.mutate("memory.create", buildJsonObject { put("content", "Available offline") }).getOrThrow()
+			val page = repository.read("memory.list", buildJsonObject { put("limit", 25); put("offset", 0) }).getOrThrow() as JsonObject
+
+			assertEquals("Available offline", ((page["items"] as kotlinx.serialization.json.JsonArray).single() as JsonObject)["content"]?.jsonPrimitive?.content)
+		}
+
 	private class FakeSource : ClaraDataSource {
 		override val connection = MutableStateFlow(ConnectionSnapshot())
 		override val revision = MutableStateFlow(0L)
@@ -146,6 +159,7 @@ class ClaraRepositoryTest {
 		var lastUpload: PendingUpload? = null
 		var lastCancelledUpload: String? = null
 		var rpcResult: JsonElement = buildJsonObject { put("ok", true) }
+		var rpcFailure: Throwable? = null
 		val drafts = mutableMapOf<String, String>()
 		val sensitiveDrafts = mutableMapOf<String, String>()
 		val failures = mutableListOf(FailedChange("failed-key-1234", "todo.create", 1, "title_required"))
@@ -188,6 +202,7 @@ class ClaraRepositoryTest {
 			params: JsonObject,
 		): JsonElement {
 			lastRpc = method
+			rpcFailure?.let { throw it }
 			return rpcResult
 		}
 

@@ -6,6 +6,7 @@ import clara.app.system.service.ConnectionSnapshot
 import clara.app.system.service.DataSyncService
 import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.sync.MirrorDb
+import clara.app.system.sync.resolveRpcProjectionPayload
 import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
@@ -127,11 +128,12 @@ class ServiceClaraDataSource(
 
 	override fun queuedChanges(operations: Set<String>): List<QueuedChange> =
 		(DataSyncService.INSTANCE?.db ?: mirror).outboxForOperations(operations).mapNotNull { item ->
+			val target = DataSyncService.INSTANCE?.db ?: mirror
 			val payload = MirrorJson.parseObject(item.payload) ?: return@mapNotNull null
 			QueuedChange(
 				idemKey = item.idemKey,
 				operation = item.op,
-				payload = payload,
+				payload = resolveRpcProjectionPayload(item.op, payload, target::remoteRpcIdForLocal),
 				status = if (item.status == "failed") QueuedChangeStatus.FAILED else QueuedChangeStatus.PENDING,
 				attempts = item.attempts,
 				error = item.lastError,

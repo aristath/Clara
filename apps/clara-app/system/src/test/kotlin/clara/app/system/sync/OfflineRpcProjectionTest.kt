@@ -60,6 +60,52 @@ class OfflineRpcProjectionTest {
 	}
 
 	@Test
+	fun `queued memory lifecycle projects across list item and stats reads`() {
+		val localId = "local-memory-abc"
+		val create =
+			change(
+				"memory.create",
+				"""{"content":"Offline note","tags":["project"],"metadata":{"kind":"note"},"$LOCAL_RPC_ENTITY_ID":"$localId"}""",
+			)
+		val update = change("memory.update", """{"id":"$localId","content":"Edited offline","tags":["project","important"],"metadata":{"kind":"note"}}""")
+		val reinforce = change("memory.reinforce", """{"id":"$localId","boost":0.2}""")
+		val params = json("""{"limit":25,"offset":0,"tags":["project"]}""")
+		val list =
+			projectOfflineRpc(
+				"memory.list",
+				offlineRpcSeed("memory.list")!!,
+				listOf(create, update, reinforce),
+				params,
+				now = 1_000,
+			).jsonObject
+		val item = (list["items"] as JsonArray).single().jsonObject
+
+		assertEquals(1, list["total"]!!.jsonPrimitive.content.toInt())
+		assertEquals(localId, item["id"]!!.jsonPrimitive.content)
+		assertEquals("Edited offline", item["content"]!!.jsonPrimitive.content)
+		assertEquals("0.7", item["salience"]!!.jsonPrimitive.content)
+		assertFalse(item.toString().contains(LOCAL_RPC_ENTITY_ID))
+
+		val detail =
+			projectOfflineRpc(
+				"memory.get",
+				offlineRpcSeed("memory.get")!!,
+				listOf(create, update),
+				json("""{"id":"$localId"}"""),
+				now = 1_000,
+			).jsonObject
+		assertEquals("Edited offline", detail["content"]!!.jsonPrimitive.content)
+
+		val stats = projectOfflineRpc("memory.stats", offlineRpcSeed("memory.stats")!!, listOf(create)).jsonObject
+		assertEquals("1", stats["totalMemories"]!!.jsonPrimitive.content)
+		assertEquals("1", stats["recentMemories"]!!.jsonPrimitive.content)
+
+		val deleted = projectOfflineRpc("memory.list", list, listOf(change("memory.delete", """{"id":"$localId"}""")), params).jsonObject
+		assertEquals(0, (deleted["items"] as JsonArray).size)
+		assertEquals("0", deleted["total"]!!.jsonPrimitive.content)
+	}
+
+	@Test
 	fun `queued settings patches project over cached values without exposing secrets`() {
 		val canonical =
 			json(

@@ -5,12 +5,15 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 
 internal fun operationsProjectingRpc(method: String): Set<String> =
 	when (method) {
 		"settings.get" -> setOf("settings.update")
 		"profile.get" -> setOf("profile.update")
 		"skills.list" -> setOf("skill.create", "skill.update", "skill.delete", "skill.reset")
+		"memory.list", "memory.get", "memory.stats" -> setOf("memory.create", "memory.update", "memory.delete", "memory.reinforce")
 		else -> emptySet()
 	}
 
@@ -22,17 +25,152 @@ internal fun rpcRefreshAfterWrite(operation: String): String? =
 		else -> null
 	}
 
+internal fun offlineRpcSeed(method: String): JsonElement? =
+	when (method) {
+		"settings.get" -> JsonObject(mapOf("userPreferences" to JsonObject(emptyMap()), "device" to JsonObject(emptyMap())))
+		"profile.get" -> JsonObject(emptyMap())
+		"skills.list" -> JsonArray(emptyList())
+		"memory.list" -> JsonObject(mapOf("items" to JsonArray(emptyList()), "total" to JsonPrimitive(0), "source" to JsonPrimitive("offline")))
+		"memory.get" -> JsonObject(emptyMap())
+		"memory.stats" -> JsonObject(mapOf("totalMemories" to JsonPrimitive(0), "recentMemories" to JsonPrimitive(0), "source" to JsonPrimitive("offline")))
+		else -> null
+	}
+
 /** Apply durable queued writes over a cached RPC snapshot after process death or offline startup. */
 internal fun projectOfflineRpc(
 	method: String,
 	canonical: JsonElement,
 	queued: List<OfflineQueuedMutation>,
+	params: JsonObject = JsonObject(emptyMap()),
+	now: Long = System.currentTimeMillis(),
 ): JsonElement =
 	when (method) {
 		"settings.get" -> projectSettings(canonical as? JsonObject ?: return canonical, queued)
 		"profile.get" -> projectProfile(canonical as? JsonObject ?: return canonical, queued)
 		"skills.list" -> projectSkills(canonical as? JsonArray ?: return canonical, queued)
+		"memory.list" -> projectMemoryList(canonical as? JsonObject ?: return canonical, params, queued, now)
+		"memory.get" -> projectMemoryGet(canonical as? JsonObject ?: return canonical, params, queued, now)
+		"memory.stats" -> projectMemoryStats(canonical as? JsonObject ?: return canonical, queued)
 		else -> canonical
+	}
+
+private fun projectMemoryList(
+	canonical: JsonObject,
+	params: JsonObject,
+	queued: List<OfflineQueuedMutation>,
+	now: Long,
+): JsonObject {
+	val initial = (canonical["items"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+	val rows = initial.associateByTo(linkedMapOf()) { it.string("id").orEmpty() }
+	val createdIds = linkedSetOf<String>()
+	var total = canonical.integer("total") ?: initial.size
+	for (change in queued) {
+		val id = memoryMutationId(change) ?: continue
+		when (change.operation) {
+			"memory.create" -> {
+				val created = memoryProjection(id, null, change.payload, now)
+				if (memoryMatches(created, params)) {
+					total += 1
+					if ((params.integer("offset") ?: 0) == 0) {
+						rows[id] = created
+						createdIds += id
+					}
+				}
+			}
+			"memory.update" -> {
+				val current = rows[id] ?: continue
+				val updated = memoryProjection(id, current, change.payload, now)
+				if (memoryMatches(updated, params)) rows[id] = updated else { rows.remove(id); total = (total - 1).coerceAtLeast(0) }
+			}
+			"memory.delete" -> if (rows.remove(id) != null) total = (total - 1).coerceAtLeast(0)
+			"memory.reinforce" -> rows[id]?.let { rows[id] = reinforceMemory(it, change.payload, now) }
+		}
+	}
+	val limit = (params.integer("limit") ?: 25).coerceAtLeast(1)
+	val items = rows.values.sortedByDescending { it.string("id") in createdIds }.take(limit)
+	return JsonObject(canonical + mapOf("items" to JsonArray(items), "total" to JsonPrimitive(total)))
+}
+
+private fun projectMemoryGet(
+	canonical: JsonObject,
+	params: JsonObject,
+	queued: List<OfflineQueuedMutation>,
+	now: Long,
+): JsonElement {
+	val requestedId = params.string("id") ?: canonical.string("id") ?: return canonical
+	var result: JsonObject? = canonical
+	for (change in queued) {
+		val id = memoryMutationId(change) ?: continue
+		if (id != requestedId) continue
+		result =
+			when (change.operation) {
+				"memory.create", "memory.update" -> memoryProjection(id, result, change.payload, now)
+				"memory.delete" -> null
+				"memory.reinforce" -> result?.let { reinforceMemory(it, change.payload, now) }
+				else -> result
+			}
+	}
+	return result ?: JsonNull
+}
+
+private fun projectMemoryStats(
+	canonical: JsonObject,
+	queued: List<OfflineQueuedMutation>,
+): JsonObject {
+	var total = canonical.integer("totalMemories") ?: 0
+	var recent = canonical.integer("recentMemories") ?: 0
+	for (change in queued) {
+		when (change.operation) {
+			"memory.create" -> { total += 1; recent += 1 }
+			"memory.delete" -> total = (total - 1).coerceAtLeast(0)
+		}
+	}
+	return JsonObject(canonical + mapOf("totalMemories" to JsonPrimitive(total), "recentMemories" to JsonPrimitive(recent)))
+}
+
+private fun memoryProjection(
+	id: String,
+	current: JsonObject?,
+	patch: JsonObject,
+	now: Long,
+): JsonObject {
+	val values = current?.toMutableMap() ?: linkedMapOf()
+	for (key in listOf("content", "tags", "metadata")) patch[key]?.let { values[key] = it }
+	values["id"] = JsonPrimitive(id)
+	values.putIfAbsent("tags", JsonArray(emptyList()))
+	values.putIfAbsent("metadata", JsonObject(emptyMap()))
+	values.putIfAbsent("created_at", JsonPrimitive(now))
+	values["updated_at"] = JsonPrimitive(now)
+	values.putIfAbsent("salience", JsonPrimitive(0.5))
+	return JsonObject(values.filterKeys { it != LOCAL_RPC_ENTITY_ID })
+}
+
+private fun reinforceMemory(
+	current: JsonObject,
+	patch: JsonObject,
+	now: Long,
+): JsonObject {
+	val salience = (current["salience"] as? JsonPrimitive)?.doubleOrNull ?: 0.5
+	val boost = (patch["boost"] as? JsonPrimitive)?.doubleOrNull ?: 0.05
+	return JsonObject(current + mapOf("salience" to JsonPrimitive((salience + boost).coerceIn(0.0, 1.0)), "updated_at" to JsonPrimitive(now)))
+}
+
+private fun memoryMatches(
+	row: JsonObject,
+	params: JsonObject,
+): Boolean {
+	val query = params.string("query")?.trim().orEmpty()
+	if (query.isNotEmpty() && row.string("content")?.contains(query, ignoreCase = true) != true) return false
+	val requiredTags = (params["tags"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.toSet().orEmpty()
+	val rowTags = (row["tags"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.toSet().orEmpty()
+	return rowTags.containsAll(requiredTags)
+}
+
+private fun memoryMutationId(change: OfflineQueuedMutation): String? =
+	if (change.operation == "memory.create") {
+		change.payload.string(LOCAL_RPC_ENTITY_ID)
+	} else {
+		change.payload.string("id")
 	}
 
 private fun projectSkills(
@@ -252,6 +390,8 @@ private fun JsonObject.string(key: String): String? =
 
 private fun JsonObject.boolean(key: String): Boolean =
 	(this[key] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() == true
+
+private fun JsonObject.integer(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
 
 private fun JsonObject?.orEmpty(): JsonObject = this ?: JsonObject(emptyMap())
 

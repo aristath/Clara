@@ -8,6 +8,7 @@ import clara.app.system.files.UploadResult
 import clara.app.system.sync.OfflineQueuedMutation
 import clara.app.system.sync.prepareOfflineMutation
 import clara.app.system.sync.operationsProjectingRpc
+import clara.app.system.sync.offlineRpcSeed
 import clara.app.system.sync.projectOfflineRpc
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -80,13 +81,13 @@ class ClaraRepository(
 	): Result<Unit> {
 		val entity = if (op == "todo.create") "todos" else if (op == "event.create") "events" else null
 		val prepared =
-			if (entity == null) {
+			if (entity == null && op != "memory.create") {
 				payload
 			} else {
 				prepareOfflineMutation(
 					op,
 					payload,
-					source.rows(entity),
+					entity?.let(source::rows).orEmpty(),
 					source.queuedChanges(setOf(op)).map { OfflineQueuedMutation(it.operation, it.payload, it.status == QueuedChangeStatus.FAILED) },
 					newClientRef,
 				)
@@ -101,17 +102,24 @@ class ClaraRepository(
 		params: JsonObject = buildJsonObject {},
 	): Result<JsonElement> =
 		runCatching {
-			val canonical = source.rpc(method, params)
 			val operations = operationsProjectingRpc(method)
 			if (operations.isEmpty()) {
-				canonical
+				source.rpc(method, params)
 			} else {
+				val queued =
+					source.queuedChanges(operations).map {
+						OfflineQueuedMutation(it.operation, it.payload, it.status == QueuedChangeStatus.FAILED)
+					}
+				val canonical =
+					runCatching { source.rpc(method, params) }.getOrElse { failure ->
+						if (queued.isEmpty()) throw failure
+						offlineRpcSeed(method) ?: throw failure
+					}
 				projectOfflineRpc(
 					method,
 					canonical,
-					source.queuedChanges(operations).map {
-						OfflineQueuedMutation(it.operation, it.payload, it.status == QueuedChangeStatus.FAILED)
-					},
+					queued,
+					params,
 				)
 			}
 		}
