@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.runtime.mutableStateOf
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import clara.app.system.chat.ChatMsg
@@ -29,15 +30,15 @@ class ChatSessionActionRestorationInstrumentedTest {
 		val source = FakePrimarySource(enqueueSuccess = false)
 		val repository = ClaraRepository(source)
 		val controller = FakeChatController()
-		var action: ChatHeaderAction? = ChatHeaderAction.RENAME
+		val action = mutableStateOf<ChatHeaderAction?>(ChatHeaderAction.RENAME)
 		val restoration = StateRestorationTester(this)
 		restoration.setContent {
 			ClaraTheme {
 				ChatSurface(
 					repository,
 					controller,
-					headerAction = action,
-					onHeaderActionHandled = { action = null },
+					headerAction = action.value,
+					onHeaderActionHandled = { action.value = null },
 				)
 			}
 		}
@@ -47,6 +48,11 @@ class ChatSessionActionRestorationInstrumentedTest {
 		runOnIdle { assertEquals("Durable rename", repository.loadDraft(chatRenameDraftKey("session-1"))) }
 		restoration.emulateSaveAndRestore()
 
+		onNode(hasText("Durable rename") and hasSetTextAction()).assertExists()
+		UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+		onAllNodesWithText("Rename chat").assertCountEquals(0)
+		runOnIdle { assertEquals("Durable rename", repository.loadDraft(chatRenameDraftKey("session-1"))) }
+		restoration.emulateSaveAndRestore()
 		onNode(hasText("Durable rename") and hasSetTextAction()).assertExists()
 		onNodeWithText("Save").performClick()
 		onNodeWithText("Couldn’t save the rename locally. Try again.").assertExists()
