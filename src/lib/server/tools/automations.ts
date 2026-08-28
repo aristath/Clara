@@ -1,0 +1,394 @@
+import { currentUserId } from "$lib/server/core/users"
+import { getAppHandle, type AppHandle } from "$lib/server/core/app-db"
+import {
+	AUTOMATION_AUTHORITIES,
+	getAutomationStore,
+	type AutomationActionInput,
+	type AutomationAuthority,
+	type AutomationRule,
+	type AutomationRuleInput,
+	type AutomationRulePatch,
+	type AutomationStore,
+	type AutomationTriggerInput,
+} from "$lib/server/automations/store"
+import { llmString } from "$lib/server/llm/strings"
+import { optionalPhoneDeviceId, resolvePhoneDevice } from "./phone-device"
+import {
+	optionalBooleanArg,
+	optionalFiniteNumberArg,
+	optionalStringArg,
+	requiredStringArg,
+	type BuiltinTool,
+} from "./types"
+
+interface AutomationAddArgs {
+	name?: unknown
+	trigger?: unknown
+	action?: unknown
+	authority?: unknown
+	device_id?: unknown
+	enabled?: unknown
+	cooldown_minutes?: unknown
+	retention_days?: unknown
+}
+
+interface AutomationChangeArgs extends Partial<AutomationAddArgs> {
+	id?: unknown
+	expected_revision?: unknown
+}
+
+interface AutomationArchiveArgs {
+	id?: unknown
+	expected_revision?: unknown
+	restore?: unknown
+}
+
+interface AutomationQueryArgs {
+	query?: unknown
+	archived?: unknown
+	device_id?: unknown
+}
+
+interface AutomationHistoryArgs {
+	id?: unknown
+	limit?: unknown
+}
+
+export function addAutomation(
+	args: AutomationAddArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	store: AutomationStore = getAutomationStore(),
+) {
+	const trigger = objectArg(args.trigger, "trigger") as unknown as AutomationTriggerInput
+	const action = objectArg(args.action, "action") as unknown as AutomationActionInput
+	const device = automationDevice(args.device_id, trigger, action, userId, app)
+	const input: AutomationRuleInput = {
+		name: requiredStringArg(args.name, "name"),
+		trigger,
+		action,
+		authority: authorityArg(args.authority),
+		devicePubkey: device?.pubkey ?? null,
+		createdBy: `user:${userId}:assistant`,
+	}
+	if (args.enabled !== undefined) input.enabled = optionalBooleanArg(args.enabled, "enabled")
+	if (args.cooldown_minutes !== undefined) input.cooldownMs = minutesArg(args.cooldown_minutes)
+	if (args.retention_days !== undefined) input.retentionDays = integerArg(args.retention_days, "retention_days")
+	return publicRule(store.createRule(input), device?.id)
+}
+
+export function changeAutomation(
+	args: AutomationChangeArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	store: AutomationStore = getAutomationStore(),
+) {
+	const id = requiredStringArg(args.id, "id")
+	const expectedRevision = integerArg(args.expected_revision, "expected_revision")
+	const current = store.getRule(id)
+	if (!current) throw new Error("automation_not_found")
+	const patch: AutomationRulePatch = {}
+	if (args.name !== undefined) patch.name = requiredStringArg(args.name, "name")
+	if (args.enabled !== undefined) patch.enabled = optionalBooleanArg(args.enabled, "enabled")
+	if (args.trigger !== undefined)
+		patch.trigger = objectArg(args.trigger, "trigger") as unknown as AutomationTriggerInput
+	if (args.action !== undefined) patch.action = objectArg(args.action, "action") as unknown as AutomationActionInput
+	if (args.authority !== undefined) patch.authority = authorityArg(args.authority)
+	if (args.cooldown_minutes !== undefined) patch.cooldownMs = minutesArg(args.cooldown_minutes)
+	if (args.retention_days !== undefined) patch.retentionDays = integerArg(args.retention_days, "retention_days")
+
+	const effectiveTrigger = patch.trigger ?? (current.trigger as unknown as AutomationTriggerInput)
+	const effectiveAction = patch.action ?? (current.action as unknown as AutomationActionInput)
+	const requestedDeviceId = args.device_id === null ? null : optionalPhoneDeviceId(args.device_id)
+	if (typeof requestedDeviceId === "number") {
+		patch.devicePubkey = resolvePhoneDevice(requestedDeviceId, userId, app).pubkey
+	} else if (requestedDeviceId === null) {
+		if (requiresPhone(effectiveTrigger, effectiveAction)) throw new Error("automation_device_required")
+		patch.devicePubkey = null
+	} else if (requiresPhone(effectiveTrigger, effectiveAction)) {
+		if (current.devicePubkey === null) patch.devicePubkey = resolvePhoneDevice(undefined, userId, app).pubkey
+	}
+	const updated = store.updateRule(id, patch, expectedRevision)
+	return publicRule(updated, pairedDeviceId(updated.devicePubkey, userId, app))
+}
+
+export function archiveAutomation(
+	args: AutomationArchiveArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	store: AutomationStore = getAutomationStore(),
+) {
+	const id = requiredStringArg(args.id, "id")
+	const expectedRevision = integerArg(args.expected_revision, "expected_revision")
+	const restored = args.restore === undefined ? false : optionalBooleanArg(args.restore, "restore") === true
+	const rule = restored ? store.restoreRule(id, expectedRevision) : store.archiveRule(id, expectedRevision)
+	return publicRule(rule, pairedDeviceId(rule.devicePubkey, userId, app))
+}
+
+export function queryAutomations(
+	args: AutomationQueryArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	store: AutomationStore = getAutomationStore(),
+) {
+	const archived = archivedArg(args.archived)
+	const query = optionalStringArg(args.query, "query")?.trim().toLocaleLowerCase() ?? ""
+	const selectedDevice = optionalPhoneDeviceId(args.device_id)
+	const device = selectedDevice === undefined ? null : resolvePhoneDevice(selectedDevice, userId, app)
+	return store
+		.listRules({ archived })
+		.filter((rule) => device === null || rule.devicePubkey === device.pubkey)
+		.filter(
+			(rule) =>
+				!query ||
+				[rule.name, JSON.stringify(rule.trigger), JSON.stringify(rule.action)].some((value) =>
+					value.toLocaleLowerCase().includes(query),
+				),
+		)
+		.map((rule) => publicRule(rule, pairedDeviceId(rule.devicePubkey, userId, app)))
+}
+
+export function automationHistory(args: AutomationHistoryArgs, store: AutomationStore = getAutomationStore()) {
+	const id = requiredStringArg(args.id, "id")
+	const limit = args.limit === undefined ? 50 : integerArg(args.limit, "limit")
+	return store.listRuns(id, limit).map((run) => ({
+		id: run.id,
+		trigger_event_id: run.triggerEventId,
+		trigger_kind: run.triggerKind,
+		authority: run.authority,
+		status: run.status,
+		created_at: run.createdAt,
+		completed_at: run.completedAt,
+		result: run.result,
+		error: run.error,
+	}))
+}
+
+const authoritySchema = { type: "string", enum: AUTOMATION_AUTHORITIES } as const
+const objectSchema = { type: "object", additionalProperties: true } as const
+const deviceIdSchema = { anyOf: [{ type: "integer", minimum: 1 }, { type: "null" }] } as const
+
+export const automationTools: BuiltinTool[] = [
+	{
+		name: "automation_add",
+		definition: {
+			type: "function",
+			function: {
+				name: "automation_add",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						name: { type: "string", description: "" },
+						trigger: { ...objectSchema, description: "" },
+						action: { ...objectSchema, description: "" },
+						authority: { ...authoritySchema, description: "" },
+						device_id: { ...deviceIdSchema, description: "" },
+						enabled: { type: "boolean", description: "" },
+						cooldown_minutes: { type: "integer", minimum: 0, maximum: 43_200, description: "" },
+						retention_days: { type: "integer", minimum: 1, maximum: 3_650, description: "" },
+					},
+					required: ["name", "trigger", "action", "authority"],
+				},
+			},
+		},
+		execute: (args) => {
+			const rule = addAutomation(args)
+			return { ok: true, text: llmString("tool_results.automation.created", { id: rule.id }), data: { rule } }
+		},
+	},
+	{
+		name: "automation_change",
+		definition: {
+			type: "function",
+			function: {
+				name: "automation_change",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						id: { type: "string", description: "" },
+						expected_revision: { type: "integer", minimum: 1, description: "" },
+						name: { type: "string", description: "" },
+						trigger: { ...objectSchema, description: "" },
+						action: { ...objectSchema, description: "" },
+						authority: { ...authoritySchema, description: "" },
+						device_id: { ...deviceIdSchema, description: "" },
+						enabled: { type: "boolean", description: "" },
+						cooldown_minutes: { type: "integer", minimum: 0, maximum: 43_200, description: "" },
+						retention_days: { type: "integer", minimum: 1, maximum: 3_650, description: "" },
+					},
+					required: ["id", "expected_revision"],
+				},
+			},
+		},
+		execute: (args) => {
+			const rule = changeAutomation(args)
+			return { ok: true, text: llmString("tool_results.automation.changed", { id: rule.id }), data: { rule } }
+		},
+	},
+	{
+		name: "automation_archive",
+		definition: {
+			type: "function",
+			function: {
+				name: "automation_archive",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						id: { type: "string", description: "" },
+						expected_revision: { type: "integer", minimum: 1, description: "" },
+						restore: { type: "boolean", description: "" },
+					},
+					required: ["id", "expected_revision"],
+				},
+			},
+		},
+		execute: (args) => {
+			const rule = archiveAutomation(args)
+			return {
+				ok: true,
+				text: llmString(
+					rule.archived_at === null ? "tool_results.automation.restored" : "tool_results.automation.archived",
+					{ id: rule.id },
+				),
+				data: { rule },
+			}
+		},
+	},
+	{
+		name: "automation_query",
+		definition: {
+			type: "function",
+			function: {
+				name: "automation_query",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						query: { type: "string", description: "" },
+						archived: { type: "string", enum: ["active", "archived", "all"], description: "" },
+						device_id: { ...deviceIdSchema, description: "" },
+					},
+				},
+			},
+		},
+		execute: (args) => {
+			const rules = queryAutomations(args)
+			return {
+				ok: true,
+				text: llmString("tool_results.automation.query", { count: rules.length }),
+				data: { rules },
+			}
+		},
+	},
+	{
+		name: "automation_history",
+		definition: {
+			type: "function",
+			function: {
+				name: "automation_history",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						id: { type: "string", description: "" },
+						limit: { type: "integer", minimum: 1, maximum: 500, description: "" },
+					},
+					required: ["id"],
+				},
+			},
+		},
+		execute: (args) => {
+			const runs = automationHistory(args)
+			return {
+				ok: true,
+				text: llmString("tool_results.automation.history", { count: runs.length }),
+				data: { runs },
+			}
+		},
+	},
+]
+
+function automationDevice(
+	value: unknown,
+	trigger: AutomationTriggerInput,
+	action: AutomationActionInput,
+	userId: string,
+	app: AppHandle,
+) {
+	if (value === null && requiresPhone(trigger, action)) throw new Error("automation_device_required")
+	const requested = optionalPhoneDeviceId(value)
+	if (requested !== undefined) return resolvePhoneDevice(requested, userId, app)
+	return requiresPhone(trigger, action) ? resolvePhoneDevice(undefined, userId, app) : null
+}
+
+function requiresPhone(trigger: { kind: string }, action: { kind: string }): boolean {
+	return (
+		["notification", "location", "activity", "charging", "connectivity", "health"].includes(trigger.kind) ||
+		action.kind === "phone_command"
+	)
+}
+
+function pairedDeviceId(pubkey: string | null, userId: string, app: AppHandle): number | undefined {
+	if (pubkey === null) return undefined
+	return app.listDevices(userId).find((device) => !device.revoked && device.pubkey === pubkey)?.id
+}
+
+function publicRule(rule: AutomationRule, deviceId?: number) {
+	return {
+		id: rule.id,
+		name: rule.name,
+		enabled: rule.enabled,
+		device_id: deviceId ?? null,
+		trigger: rule.trigger,
+		action: rule.action,
+		authority: rule.authority,
+		cooldown_minutes: rule.cooldownMs / 60_000,
+		retention_days: rule.retentionDays,
+		created_by: rule.createdBy,
+		created_at: rule.createdAt,
+		updated_at: rule.updatedAt,
+		revision: rule.revision,
+		archived_at: rule.archivedAt,
+		last_fired_at: rule.lastFiredAt,
+	}
+}
+
+function authorityArg(value: unknown): AutomationAuthority {
+	const authority = requiredStringArg(value, "authority") as AutomationAuthority
+	if (!AUTOMATION_AUTHORITIES.includes(authority)) throw new Error("automation_authority_invalid")
+	return authority
+}
+
+function objectArg(value: unknown, field: string): Record<string, unknown> {
+	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${field}_invalid`)
+	return value as Record<string, unknown>
+}
+
+function integerArg(value: unknown, field: string): number {
+	const parsed = optionalFiniteNumberArg(value, field)
+	if (parsed === undefined || !Number.isSafeInteger(parsed) || parsed < 1) throw new Error(`${field}_invalid`)
+	return parsed
+}
+
+function minutesArg(value: unknown): number {
+	const minutes = optionalFiniteNumberArg(value, "cooldown_minutes")
+	if (minutes === undefined || !Number.isSafeInteger(minutes) || minutes < 0 || minutes > 43_200) {
+		throw new Error("cooldown_minutes_invalid")
+	}
+	return minutes * 60_000
+}
+
+function archivedArg(value: unknown): boolean | "all" {
+	if (value === undefined || value === "active") return false
+	if (value === "archived") return true
+	if (value === "all") return "all"
+	throw new Error("archived_invalid")
+}
