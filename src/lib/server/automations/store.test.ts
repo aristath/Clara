@@ -189,6 +189,55 @@ describe("user-defined automation store", () => {
 		)
 	})
 
+	it("settles recommendations and audits preparation or confirmation approval before execution", () => {
+		const recommendedRule = store.createRule(notificationRule(), 1_000)
+		const recommended = store.beginRun(recommendedRule.id, "notification:recommended", {}, 2_000)!.run
+		expect(recommended).toMatchObject({
+			status: "recommended",
+			completedAt: null,
+			ruleName: "Messages from family",
+			ruleRevision: 1,
+		})
+		store.updateRule(recommendedRule.id, { name: "Renamed later" }, 1, 2_050)
+		const delivered = store.completeRun(recommended.id, "recommended", { notificationId: 7 }, null, 2_100)
+		expect(delivered).toMatchObject({
+			status: "recommended",
+			completedAt: 2_100,
+			ruleName: "Messages from family",
+			ruleRevision: 1,
+		})
+
+		const preparedRule = store.createRule(
+			{
+				...notificationRule(),
+				id: SECOND_RULE_ID,
+				authority: "preparation",
+			},
+			3_000,
+		)
+		const prepared = store.beginRun(preparedRule.id, "notification:prepared", {}, 4_000)!.run
+		expect(store.annotateRun(prepared.id, { preview: "Family message" })).toMatchObject({
+			status: "prepared",
+			result: { preview: "Family message" },
+		})
+		expect(store.listOpenRuns({ devicePubkey: DEVICE })).toHaveLength(1)
+		const approved = store.approveRun(prepared.id, "user:user-1:web", 5_000)
+		expect(approved).toMatchObject({
+			status: "pending_execution",
+			result: { preview: "Family message", approval: { by: "user:user-1:web", at: 5_000 } },
+		})
+		expect(() => store.approveRun(prepared.id, "user:user-1:web", 5_100)).toThrow("automation_run_not_approvable")
+		expect(store.completeRun(prepared.id, "executed", { delivered: true }, null, 6_000)).toMatchObject({
+			status: "executed",
+			completedAt: 6_000,
+			result: {
+				preview: "Family message",
+				approval: { by: "user:user-1:web", at: 5_000 },
+				delivered: true,
+			},
+		})
+	})
+
 	it("archives and restores rules without erasing their authority or audit history", () => {
 		const rule = store.createRule(notificationRule(), 1_000)
 		const run = store.beginRun(rule.id, "notification:event:1", {}, 2_000)!.run
@@ -206,8 +255,10 @@ describe("user-defined automation store", () => {
 	it("prunes completed audit rows using each rule retention while preserving pending confirmation", () => {
 		const short = store.createRule({ ...notificationRule(), retentionDays: 1 }, 1_000)
 		const long = store.createRule({ ...notificationRule(), id: SECOND_RULE_ID, retentionDays: 30 }, 1_000)
-		store.beginRun(short.id, "short:done", {}, 2_000)
-		store.beginRun(long.id, "long:done", {}, 2_000)
+		const shortDone = store.beginRun(short.id, "short:done", {}, 2_000)!.run
+		const longDone = store.beginRun(long.id, "long:done", {}, 2_000)!.run
+		store.completeRun(shortDone.id, "recommended", null, null, 2_100)
+		store.completeRun(longDone.id, "recommended", null, null, 2_100)
 		store.updateRule(short.id, { authority: "confirmation" }, 1, 3_000)
 		store.beginRun(short.id, "short:pending", {}, 4_000)
 
