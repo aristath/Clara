@@ -179,7 +179,11 @@ state or navigate away when the local durable queue rejects the operation.
   that opt-in, and its persistent notification never exposes route details.
 - Finished replies and proactive notices wait in Core's durable per-device queue
   until this installation syncs and acknowledges them. Inline replies enter the
-  same crash-safe outbox as messages sent inside the app.
+  same crash-safe outbox as messages sent inside the app. Inline Reply, todo
+  Done, and reminder Snooze cancel their source notification only after the
+  phone has durably accepted the action. A blocked todo or rejected local write
+  keeps the original notification and posts a private recovery notice that
+  opens the relevant Clara surface.
 - Todo and calendar notifications are opt-in per item. Android schedules them
   locally, restores alarms and snoozes after reboot or app replacement, and
   offers Snooze plus Done for todos without keeping Tor connected.

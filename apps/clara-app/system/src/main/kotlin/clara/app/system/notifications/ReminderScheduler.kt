@@ -100,10 +100,16 @@ object ReminderScheduler {
 		db: MirrorDb,
 		reminder: ReminderSpec,
 		now: Long = System.currentTimeMillis(),
-	) {
+	): Boolean {
 		val snoozed = reminder.copy(key = "snooze:${reminder.key}", triggerAt = now + 10 * 60_000L)
-		db.setSnoozedReminder(snoozed.key, snoozed.triggerAt, storedReminder(snoozed))
-		schedule(context, snoozed)
+		if (!db.setSnoozedReminder(snoozed.key, snoozed.triggerAt, storedReminder(snoozed))) return false
+		return runCatching {
+			schedule(context, snoozed)
+			true
+		}.getOrElse {
+			db.removeSnoozedReminder(snoozed.key)
+			false
+		}
 	}
 
 	internal fun pendingIntent(
