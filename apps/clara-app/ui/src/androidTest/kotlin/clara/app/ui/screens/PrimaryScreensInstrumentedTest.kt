@@ -48,6 +48,7 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.system.sync.LOCAL_REACTION_SESSION_ID
+import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.components.ChatHeaderAction
 import clara.app.ui.components.ChatHeaderMenu
@@ -630,6 +631,7 @@ class PrimaryScreensInstrumentedTest {
 		compose.runOnIdle {
 			assertEquals(listOf("chat.steer", "chat.stop", "session.compact"), source.enqueued.map { it.first })
 			assertEquals("Check the source", source.enqueued.first().second["content"]?.toString()?.trim('"'))
+			assertTrue(source.enqueued.first().second[CHAT_LOCAL_CREATED_AT]?.jsonPrimitive?.content?.toLongOrNull()?.let { it > 0 } == true)
 		}
 	}
 

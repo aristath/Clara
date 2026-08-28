@@ -11,7 +11,11 @@ import clara.app.system.sync.LOCAL_SESSION_RETAINED_IDS
 import clara.app.system.sync.OfflineWirePayload
 import clara.app.system.sync.resolveOfflineWirePayload
 import clara.app.system.sync.payloadObject
+import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
+import clara.app.system.sync.CHAT_LOCAL_ORDER_AFTER_ID
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -81,6 +85,40 @@ class ChatModelInstrumentedTest {
 			assertEquals("Keep this while Clara is offline", message.content)
 			assertEquals(originalId, message.id)
 			assertTrue(message.id.startsWith("p-chat-"))
+		}
+	}
+
+	@Test
+	fun queuedSteerSurvivesModelAndProcessRecreationAsTranscriptMessage() {
+		MirrorDb(context).use { db ->
+			assertTrue(
+				db.enqueueOutbox(
+					"chat.steer",
+					buildJsonObject {
+						put("sessionId", "offline-session")
+						put("content", "Change direction")
+						put(CHAT_LOCAL_CREATED_AT, 123)
+						put(CHAT_LOCAL_ORDER_AFTER_ID, 9)
+					},
+					"steer-offline",
+				),
+			)
+		}
+
+		ChatModel(context).use { model ->
+			model.setActiveSession("offline-session")
+			val steer = model.messages().single()
+			assertEquals("Change direction", steer.content)
+			assertEquals(123, steer.createdAt)
+			assertEquals(9L, steer.orderAfterId)
+			assertEquals(ChatDelivery.SENDING, steer.delivery)
+		}
+
+		ChatModel(context).use { restored ->
+			val steer = restored.messages().single()
+			assertEquals("Change direction", steer.content)
+			assertEquals("steer-offline", steer.idemKey)
+			assertTrue(steer.pending)
 		}
 	}
 

@@ -268,6 +268,7 @@ class ChatModel(
 			for (p in pending) {
 				if (messageFingerprint(p.content, p.parts) in mirroredUserContents) continue
 				val outbox = p.idemKey?.let(db::outboxItem)
+				if (outbox == null && p.delivery == ChatDelivery.FAILED) continue
 				if (queuedReplacement != null && outbox != null && outbox.id <= queuedReplacement.outboxId) continue
 				if (override != null && p.idemKey in override.removedPendingIdemKeys) continue
 				kept +=
@@ -396,7 +397,7 @@ class ChatModel(
 	private fun restorePendingChatMessages(sessionId: String?) {
 		val known = synchronized(pending) { pending.mapNotNullTo(mutableSetOf(), ChatMsg::idemKey) }
 		val restored = mutableListOf<ChatMsg>()
-		for (item in db.outboxForOperations(setOf("chat.send"))) {
+		for (item in db.outboxForOperations(setOf("chat.send", "chat.steer"))) {
 			if (item.idemKey in known) continue
 			val payload = runCatching(item::payloadObject).getOrNull() ?: continue
 			val targetSession = (payload["sessionId"] as? JsonPrimitive)?.content

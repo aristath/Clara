@@ -240,7 +240,7 @@ class SyncEngine(
 		for (item in db.pendingOutbox()) {
 			val payload = item.payloadObject()
 			try {
-				val candidate = if (item.op == "chat.send") chatWirePayload(payload) else payload
+				val candidate = if (item.op == "chat.send" || item.op == "chat.steer") chatWirePayload(payload) else payload
 				val wirePayload =
 					when (
 						val resolution =
@@ -451,8 +451,8 @@ internal suspend fun pullAndCheckpointSyncBatches(
 }
 
 internal const val CHAT_RECOVERY_SESSION = "_claraRecoverySessionId"
-internal const val CHAT_LOCAL_CREATED_AT = "_claraLocalCreatedAt"
-internal const val CHAT_LOCAL_ORDER_AFTER_ID = "_claraLocalOrderAfterId"
+const val CHAT_LOCAL_CREATED_AT = "_claraLocalCreatedAt"
+const val CHAT_LOCAL_ORDER_AFTER_ID = "_claraLocalOrderAfterId"
 private const val MIRROR_BATCH_CAP = 100
 
 internal data class ChatSessionRecovery(
