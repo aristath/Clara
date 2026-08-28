@@ -185,6 +185,7 @@ class ChatContentTest {
 		val message = payload["messages"]!!.jsonArray.single().jsonObject
 
 		assertEquals("session-1", payload["sessionId"]!!.jsonPrimitive.content)
+		assertEquals(listOf("11"), payload[clara.app.system.sync.LOCAL_SESSION_RETAINED_IDS]!!.jsonArray.map { it.jsonPrimitive.content })
 		assertEquals("user", message["role"]!!.jsonPrimitive.content)
 		assertEquals(structured, message["content"]!!.jsonPrimitive.content)
 	}
