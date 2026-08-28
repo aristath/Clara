@@ -138,6 +138,14 @@ derived-state write, Clara still applies the authoritative server event in
 memory but posts a private Chat recovery notice instead of silently pretending
 the selection will survive process death.
 
+Both user and Clara prose use the shared GFM renderer, but rendered content is
+never granted device authority. A link accepts only an explicit HTTP or HTTPS
+URL with an unambiguous host, shows the exact destination for confirmation, and
+does not reach Android until the user chooses Open. Local, custom, pairing,
+intent, file, content, telephone, mail, malformed, credential-bearing, and
+oversized links are refused. Markdown images never trigger an implicit network
+request; images enter chat through Clara's reviewed attachment pipeline.
+
 ## Complete feature surface
 
 | Surface     | Required native workflows                                                                                                                                                                                         |
