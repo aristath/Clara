@@ -1252,9 +1252,9 @@ private fun EventEditor(
 	val attendeeLabels = calendarAttendeeLabels(draft.metadata)
 	val organizer = draft.metadata.objectValue("androidCalendar")?.string("organizer")
 	val providerReminders = calendarProviderReminderMinutes(draft.metadata)
-	LaunchedEffect(draft) {
-		delay(250)
-		onDraft(draft)
+	fun updateDraft(value: EventDraft) {
+		onDraft(value)
+		draft = value
 	}
 	AlertDialog(
 		onDismissRequest = { onClose(draft) },
@@ -1278,17 +1278,17 @@ private fun EventEditor(
 						Text("Move to another Android calendar", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
 					}
 				}
-				OutlinedTextField(draft.title, { draft = draft.copy(title = it) }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
-				OutlinedTextField(draft.description, { draft = draft.copy(description = it) }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+				OutlinedTextField(draft.title, { updateDraft(draft.copy(title = it)) }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
+				OutlinedTextField(draft.description, { updateDraft(draft.copy(description = it)) }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
 				Row(verticalAlignment = Alignment.CenterVertically) {
 					Checkbox(
 						checked = draft.allDay,
 						onCheckedChange = { checked ->
-							draft = draft.copy(
+							updateDraft(draft.copy(
 								allDay = checked,
 								start = if (checked) draft.start.take(10) else draft.start.take(10) + " 09:00",
 								end = if (checked) draft.end.take(10) else draft.end.take(10) + " 10:00",
-							)
+							))
 						},
 					)
 					Text("All day")
@@ -1299,7 +1299,7 @@ private fun EventEditor(
 					allDay = draft.allDay,
 					pickDate = pickDate,
 					pickTime = pickTime,
-					onValue = { draft = draft.copy(start = it) },
+					onValue = { updateDraft(draft.copy(start = it)) },
 				)
 				EventDateTimeRow(
 					label = "Ends",
@@ -1307,7 +1307,7 @@ private fun EventEditor(
 					allDay = draft.allDay,
 					pickDate = pickDate,
 					pickTime = pickTime,
-					onValue = { draft = draft.copy(end = it) },
+					onValue = { updateDraft(draft.copy(end = it)) },
 				)
 				if (!draft.allDay) {
 					Text("Time zone", style = MaterialTheme.typography.labelMedium)
@@ -1319,7 +1319,7 @@ private fun EventEditor(
 						Text("Change")
 					}
 				}
-				OutlinedTextField(draft.location, { draft = draft.copy(location = it) }, label = { Text("Location") }, modifier = Modifier.fillMaxWidth())
+				OutlinedTextField(draft.location, { updateDraft(draft.copy(location = it)) }, label = { Text("Location") }, modifier = Modifier.fillMaxWidth())
 				if (organizer != null || attendeeLabels.isNotEmpty()) {
 					Text("People", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 					organizer?.let { Text("Organizer · $it", style = MaterialTheme.typography.bodyMedium) }
@@ -1330,14 +1330,14 @@ private fun EventEditor(
 					label = "Repeat",
 					value = recurrenceChoices.firstOrNull { it.first == draft.recurrence }?.second ?: "Custom schedule",
 					choices = recurrenceChoices + if (draft.recurrence == "custom") listOf("custom" to "Custom schedule") else emptyList(),
-					onSelected = { draft = draft.copy(recurrence = it) },
+					onSelected = { updateDraft(draft.copy(recurrence = it)) },
 				)
 				if (draft.recurrence !in setOf("none", "custom")) {
 					ScheduleNumberRow(
 						label = "Every",
 						value = draft.recurrenceInterval,
 						valueLabel = recurrenceIntervalLabel(draft.recurrence, draft.recurrenceInterval),
-						onValue = { draft = draft.copy(recurrenceInterval = it) },
+						onValue = { updateDraft(draft.copy(recurrenceInterval = it)) },
 						maximum = Int.MAX_VALUE,
 					)
 					ScheduleChoiceRow(
@@ -1350,12 +1350,13 @@ private fun EventEditor(
 							},
 						choices = listOf("never" to "Never", "count" to "After a number of occurrences", "until" to "On a date"),
 						onSelected = {
-							draft =
+							updateDraft(
 								draft.copy(
 									recurrenceEnd = it,
 									recurrenceCount = if (it == "count") draft.recurrenceCount ?: 2 else null,
 									recurrenceUntil = if (it == "until") draft.recurrenceUntil else "",
-								)
+								),
+							)
 						},
 					)
 					if (draft.recurrenceEnd == "count") {
@@ -1363,7 +1364,7 @@ private fun EventEditor(
 							label = "Occurrences",
 							value = draft.recurrenceCount ?: 2,
 							valueLabel = (draft.recurrenceCount ?: 2).toString(),
-							onValue = { draft = draft.copy(recurrenceCount = it) },
+							onValue = { updateDraft(draft.copy(recurrenceCount = it)) },
 							maximum = Int.MAX_VALUE,
 						)
 					}
@@ -1371,7 +1372,7 @@ private fun EventEditor(
 						TextButton(
 							onClick = {
 								val current = runCatching { LocalDate.parse(draft.recurrenceUntil, eventDate) }.getOrNull()
-								pickDate(current) { draft = draft.copy(recurrenceUntil = it.format(eventDate)) }
+								pickDate(current) { updateDraft(draft.copy(recurrenceUntil = it.format(eventDate))) }
 							},
 							modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Repeat through ${draft.recurrenceUntil.ifBlank { "date not chosen" }}" },
 						) {
@@ -1391,7 +1392,7 @@ private fun EventEditor(
 					label = "Reminder",
 					value = calendarReminderChoices(draft.allDay).firstOrNull { it.first == draft.reminderMinutesBefore }?.second ?: "${draft.reminderMinutesBefore} min",
 					choices = calendarReminderChoices(draft.allDay).map { (minutes, label) -> (minutes?.toString() ?: "off") to label },
-					onSelected = { value -> draft = draft.copy(reminderMinutesBefore = value.takeUnless { it == "off" }?.toInt()) },
+					onSelected = { value -> updateDraft(draft.copy(reminderMinutesBefore = value.takeUnless { it == "off" }?.toInt())) },
 				)
 				if (providerReminders.size > 1 && draft.reminderMinutesBefore == providerReminders.firstOrNull()) {
 					Text(
@@ -1408,7 +1409,7 @@ private fun EventEditor(
 	if (choosingTimeZone) {
 		TimeZonePicker(
 			selected = draft.timeZone,
-			onSelect = { draft = draft.copy(timeZone = it); choosingTimeZone = false },
+			onSelect = { updateDraft(draft.copy(timeZone = it)); choosingTimeZone = false },
 			onDismiss = { choosingTimeZone = false },
 		)
 	}

@@ -712,9 +712,9 @@ private fun TodoEditor(
 	var dependenciesExpanded by rememberSaveable(initial.dependencyIds) { mutableStateOf(initial.dependencyIds.isNotEmpty()) }
 	val error = draft.validationError()
 	val due = parseTodoDue(draft.due)
-	LaunchedEffect(draft) {
-		delay(250)
-		onDraft(draft)
+	fun updateDraft(value: TodoDraft) {
+		onDraft(value)
+		draft = value
 	}
 	AlertDialog(
 		onDismissRequest = { onClose(draft) },
@@ -724,10 +724,10 @@ private fun TodoEditor(
 				Modifier.verticalScroll(rememberScrollState()),
 				verticalArrangement = Arrangement.spacedBy(8.dp),
 			) {
-				OutlinedTextField(draft.title, { draft = draft.copy(title = it) }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
+				OutlinedTextField(draft.title, { updateDraft(draft.copy(title = it)) }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
 				OutlinedTextField(
 					draft.description,
-					{ draft = draft.copy(description = it) },
+					{ updateDraft(draft.copy(description = it)) },
 					label = { Text("Notes") },
 					minLines = 2,
 					modifier = Modifier.fillMaxWidth(),
@@ -739,22 +739,22 @@ private fun TodoEditor(
 				) {
 					TextButton(
 						onClick = {
-							pickDate(due?.date) { date -> draft = draft.copy(due = formatTodoDue(date, due?.time)) }
+							pickDate(due?.date) { date -> updateDraft(draft.copy(due = formatTodoDue(date, due?.time))) }
 						},
 					) { Text(due?.date?.format(todoDateOnlyFormat) ?: "Choose date") }
 					if (due != null) {
 						TextButton(
 							onClick = {
-								pickTime(due.time) { time -> draft = draft.copy(due = formatTodoDue(due.date, time)) }
+								pickTime(due.time) { time -> updateDraft(draft.copy(due = formatTodoDue(due.date, time))) }
 							},
 						) { Text(due.time?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "Add time") }
 						if (due.time != null) {
 							TextButton(
-								onClick = { draft = draft.copy(due = formatTodoDue(due.date, null), reminderMinutesBefore = null) },
+								onClick = { updateDraft(draft.copy(due = formatTodoDue(due.date, null), reminderMinutesBefore = null)) },
 							) { Text("Date only") }
 						}
 						TextButton(
-							onClick = { draft = draft.copy(due = "", reminderMinutesBefore = null, recurrence = "none") },
+							onClick = { updateDraft(draft.copy(due = "", reminderMinutesBefore = null, recurrence = "none")) },
 						) { Text("Clear") }
 					}
 				}
@@ -763,12 +763,13 @@ private fun TodoEditor(
 					value = recurrenceChoices.firstOrNull { it.first == draft.recurrence }?.second ?: "Custom schedule",
 					choices = recurrenceChoices + if (draft.recurrence == "custom") listOf("custom" to "Custom schedule") else emptyList(),
 					onSelected = { selected ->
-						draft =
+						updateDraft(
 							draft.copy(
 								recurrence = selected,
 								originalRecurrence =
 									if (draft.recurrence == "custom" && selected != "custom") null else draft.originalRecurrence,
-							)
+							),
+						)
 					},
 				)
 				if (draft.recurrence != "none" && draft.recurrence != "custom") {
@@ -776,21 +777,21 @@ private fun TodoEditor(
 						label = "Every",
 						value = draft.recurrenceInterval,
 						valueLabel = recurrenceIntervalLabel(draft.recurrence, draft.recurrenceInterval),
-						onValue = { draft = draft.copy(recurrenceInterval = it) },
+						onValue = { updateDraft(draft.copy(recurrenceInterval = it)) },
 						maximum = Int.MAX_VALUE,
 					)
 					ScheduleChoiceRow(
 						label = "Ends",
 						value = if (draft.recurrenceCount == null) "Never" else "After ${draft.recurrenceCount} occurrences",
 						choices = listOf("never" to "Never", "count" to "After a number of occurrences"),
-						onSelected = { draft = draft.copy(recurrenceCount = if (it == "count") draft.recurrenceCount ?: 2 else null) },
+						onSelected = { updateDraft(draft.copy(recurrenceCount = if (it == "count") draft.recurrenceCount ?: 2 else null)) },
 					)
 					draft.recurrenceCount?.let { count ->
 						ScheduleNumberRow(
 							label = "Occurrences",
 							value = count,
 							valueLabel = count.toString(),
-							onValue = { draft = draft.copy(recurrenceCount = it) },
+							onValue = { updateDraft(draft.copy(recurrenceCount = it)) },
 							maximum = Int.MAX_VALUE,
 						)
 					}
@@ -799,14 +800,14 @@ private fun TodoEditor(
 					label = "Reminder",
 					value = reminderChoices.firstOrNull { it.first == draft.reminderMinutesBefore }?.second ?: "${draft.reminderMinutesBefore} min",
 					choices = reminderChoices.map { (minutes, label) -> (minutes?.toString() ?: "off") to label },
-					onSelected = { value -> draft = draft.copy(reminderMinutesBefore = value.takeUnless { it == "off" }?.toInt()) },
+					onSelected = { value -> updateDraft(draft.copy(reminderMinutesBefore = value.takeUnless { it == "off" }?.toInt())) },
 					enabled = due?.time != null,
 				)
 				Text("Organization", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 				TodoTagEditor(
 					tags = draft.tags,
 					existingTags = existingTags,
-					onTagsChanged = { draft = draft.copy(tags = it) },
+					onTagsChanged = { updateDraft(draft.copy(tags = it)) },
 				)
 				if (availableDependencies.isNotEmpty()) {
 					TodoDisclosureRow(
@@ -821,9 +822,11 @@ private fun TodoEditor(
 								Checkbox(
 									checked = dependency.id in draft.dependencyIds,
 									onCheckedChange = { checked ->
-										draft = draft.copy(
+									updateDraft(
+										draft.copy(
 											dependencyIds = if (checked) draft.dependencyIds + dependency.id else draft.dependencyIds - dependency.id,
-										)
+										),
+									)
 									},
 									modifier = Modifier.semantics { contentDescription = "Depends on ${dependency.title}" },
 								)
