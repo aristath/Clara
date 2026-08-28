@@ -45,7 +45,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.QuietCard
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -189,9 +188,14 @@ private fun SkillEditor(
 	var validation by remember { mutableStateOf<String?>(null) }
 	var destructiveAction by remember { mutableStateOf<String?>(null) }
 
-	LaunchedEffect(id, name, description, content, disabled, draftKey) {
-		delay(250)
-		repository.saveDraft(draftKey, storedSkillDraft(SkillDraft(id, name, description, content, disabled)))
+	fun persistDraft(
+		nextId: String = id,
+		nextName: String = name,
+		nextDescription: String = description,
+		nextContent: String = content,
+		nextDisabled: Boolean = disabled,
+	) {
+		repository.saveDraft(draftKey, storedSkillDraft(SkillDraft(nextId, nextName, nextDescription, nextContent, nextDisabled)))
 	}
 
 	Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -202,12 +206,12 @@ private fun SkillEditor(
 				skill?.let { Text(skillStatus(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 			}
 		}
-		if (isNew) OutlinedTextField(id, { id = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Skill ID") }, supportingText = { Text("Lowercase letters, numbers, dashes, and underscores") }, singleLine = true)
-		OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-		OutlinedTextField(description, { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
+		if (isNew) OutlinedTextField(id, { persistDraft(nextId = it); id = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Skill ID") }, supportingText = { Text("Lowercase letters, numbers, dashes, and underscores") }, singleLine = true)
+		OutlinedTextField(name, { persistDraft(nextName = it); name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+		OutlinedTextField(description, { persistDraft(nextDescription = it); description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
 		OutlinedTextField(
 			content,
-			{ content = it },
+			{ persistDraft(nextContent = it); content = it },
 			modifier = Modifier.fillMaxWidth().weight(1f),
 			label = { Text("Instructions") },
 			textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -217,7 +221,7 @@ private fun SkillEditor(
 				Text("Disabled", style = MaterialTheme.typography.titleMedium)
 				Text("Keep the skill but prevent Clara from using it", color = MaterialTheme.colorScheme.onSurfaceVariant)
 			}
-			Switch(checked = disabled, onCheckedChange = { disabled = it })
+			Switch(checked = disabled, onCheckedChange = { persistDraft(nextDisabled = it); disabled = it })
 		}
 		validation?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 		Button(
@@ -225,7 +229,7 @@ private fun SkillEditor(
 				val draft = SkillDraft(id, name, description, content, disabled)
 				validation = draft.validationError(isNew)
 				if (validation == null) {
-					val payload = if (isNew) draft.payload(true) else buildJsonObject { put("id", skillId!!); draft.payload(false).forEach { (key, value) -> put(key, value) } }
+					val payload = if (isNew) draft.payload(true) else buildJsonObject { put("id", skillId); draft.payload(false).forEach { (key, value) -> put(key, value) } }
 					val queued = repository.mutate(if (isNew) "skill.create" else "skill.update", payload)
 					if (queued.isSuccess) {
 						repository.saveDraft(draftKey, null)
@@ -235,6 +239,10 @@ private fun SkillEditor(
 			},
 			modifier = Modifier.fillMaxWidth(),
 		) { Text("Save skill") }
+		TextButton(
+			onClick = { repository.saveDraft(draftKey, null); onBack() },
+			modifier = Modifier.align(Alignment.End),
+		) { Text("Discard draft") }
 		if (!isNew && skill != null) {
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 				if (skill.hasCore && skill.hasOverlay) {

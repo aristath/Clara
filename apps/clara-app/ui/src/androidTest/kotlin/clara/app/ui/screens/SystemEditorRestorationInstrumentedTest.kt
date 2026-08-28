@@ -15,6 +15,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SystemEditorRestorationInstrumentedTest {
@@ -45,11 +47,16 @@ class SystemEditorRestorationInstrumentedTest {
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Original memory").fetchSemanticsNodes().isNotEmpty() }
 		onNodeWithText("Original memory").performClick()
 		onNode(hasText("Original memory") and hasSetTextAction()).performTextReplacement("Restored memory")
-		waitUntil(timeoutMillis = 5_000) { source.loadDraft("memory:memory-1")?.contains("Restored memory") == true }
+		runOnIdle { assertTrue(source.loadDraft("memory:memory-1")?.contains("Restored memory") == true) }
 		restoration.emulateSaveAndRestore()
 
 		onNodeWithText("Edit memory").assertExists()
 		onNode(hasText("Restored memory") and hasSetTextAction()).assertExists()
+		onNodeWithText("Discard draft").performClick()
+		runOnIdle {
+			assertNull(source.loadDraft("memory:memory-1"))
+			assertNull(source.loadDraft("memory:active-editor"))
+		}
 	}
 
 	@OptIn(ExperimentalTestApi::class)
@@ -79,10 +86,15 @@ class SystemEditorRestorationInstrumentedTest {
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Research").fetchSemanticsNodes().isNotEmpty() }
 		onNodeWithText("Research").performClick()
 		onNodeWithText("Use primary sources.").performTextReplacement("Restored instructions")
-		waitUntil(timeoutMillis = 5_000) { source.loadDraft("skill:research")?.contains("Restored instructions") == true }
+		runOnIdle { assertTrue(source.loadDraft("skill:research")?.contains("Restored instructions") == true) }
 		restoration.emulateSaveAndRestore()
 
 		onNodeWithText("Save skill").assertExists()
 		onNode(hasText("Restored instructions") and hasSetTextAction()).assertExists()
+		onNodeWithText("Discard draft").performClick()
+		runOnIdle {
+			assertNull(source.loadDraft("skill:research"))
+			assertNull(source.loadDraft("skill:active-editor"))
+		}
 	}
 }

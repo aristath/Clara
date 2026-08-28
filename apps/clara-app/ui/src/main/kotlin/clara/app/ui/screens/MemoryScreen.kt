@@ -250,9 +250,12 @@ private fun MemoryEditor(
 	var validation by remember { mutableStateOf<String?>(null) }
 	var confirmDelete by remember { mutableStateOf(false) }
 
-	LaunchedEffect(content, tags, metadata, draftKey) {
-		delay(250)
-		repository.saveDraft(draftKey, storedMemoryDraft(MemoryDraft(content, tags, metadata)))
+	fun persistDraft(
+		nextContent: String = content,
+		nextTags: String = tags,
+		nextMetadata: String = metadata,
+	) {
+		repository.saveDraft(draftKey, storedMemoryDraft(MemoryDraft(nextContent, nextTags, nextMetadata)))
 	}
 
 	Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -260,11 +263,11 @@ private fun MemoryEditor(
 			IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to memory") }
 			Text(if (isNew) "New memory" else "Edit memory", style = MaterialTheme.typography.headlineSmall)
 		}
-		OutlinedTextField(content, { content = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Memory content") })
-		OutlinedTextField(tags, { tags = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma separated)") }, singleLine = true)
+		OutlinedTextField(content, { persistDraft(nextContent = it); content = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Memory content") })
+		OutlinedTextField(tags, { persistDraft(nextTags = it); tags = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma separated)") }, singleLine = true)
 		OutlinedTextField(
 			metadata,
-			{ metadata = it },
+			{ persistDraft(nextMetadata = it); metadata = it },
 			modifier = Modifier.fillMaxWidth(),
 			label = { Text("Metadata JSON") },
 			textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -286,6 +289,10 @@ private fun MemoryEditor(
 			},
 			modifier = Modifier.fillMaxWidth(),
 		) { Text("Save memory") }
+		TextButton(
+			onClick = { repository.saveDraft(draftKey, null); onBack() },
+			modifier = Modifier.align(Alignment.End),
+		) { Text("Discard draft") }
 		if (itemId != null) {
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 				OutlinedButton(

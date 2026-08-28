@@ -84,7 +84,9 @@ action; Save, archive, restore, and successful mutation acknowledgement clear
 the corresponding draft only after the durable change has been queued. Todo
 and event field edits cross the durable draft boundary before their updated
 value is rendered, so rotation or process death has no debounce window in which
-to lose the latest edit.
+to lose the latest edit. Memory and skill editors use the same boundary: Back
+preserves their latest draft, Save clears it only after queueing succeeds, and
+Discard draft is the explicit destructive path back to Core's canonical value.
 
 The chat composer exposes the Android IME Send action. With a hardware
 keyboard, Enter remains available for multiline prompts and Ctrl+Enter (or
