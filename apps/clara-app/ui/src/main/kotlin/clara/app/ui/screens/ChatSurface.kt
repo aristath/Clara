@@ -230,6 +230,10 @@ fun ChatSurface(
 	val defaultScreenRecorder = remember(context) { AndroidScreenRecorder(context) }
 	val screenRecorder = providedScreenRecorder ?: defaultScreenRecorder
 	val screenRecordingState by screenRecorder.state.collectAsState()
+	val readyMeetingId = (meetingRecordingState as? MeetingRecordingState.Ready)?.recording?.id
+	val meetingReviewTitleDraft = remember(readyMeetingId) {
+		readyMeetingId?.let { repository.loadSensitiveDraft(meetingTitleDraftKey(it)) }
+	}
 	val photoCaptureStore = remember(context) { PhotoCaptureStore(context) }
 	val textReviewStore = remember(context) { TextContextReviewStore(context) }
 	val scope = rememberCoroutineScope()
@@ -264,8 +268,9 @@ fun ChatSurface(
 	var sendFeedback by remember { mutableStateOf<String?>(null) }
 	var sendFailed by remember { mutableStateOf(false) }
 	var showAttachmentSources by rememberSaveable { mutableStateOf(false) }
-	var showMeetingConsent by rememberSaveable { mutableStateOf(false) }
-	var meetingTitle by rememberSaveable { mutableStateOf(MeetingRecordingStore.defaultTitle()) }
+	val restoredMeetingConsentTitle = remember(repository) { repository.loadSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY) }
+	var showMeetingConsent by remember(repository) { mutableStateOf(restoredMeetingConsentTitle != null) }
+	var meetingTitle by remember(repository) { mutableStateOf(restoredMeetingConsentTitle ?: MeetingRecordingStore.defaultTitle()) }
 	var pendingMicrophoneAction by rememberSaveable { mutableStateOf<String?>(null) }
 	var showQrScanner by rememberSaveable { mutableStateOf(false) }
 	var pendingCameraAction by rememberSaveable { mutableStateOf<String?>(null) }
@@ -287,6 +292,12 @@ fun ChatSurface(
 	LaunchedEffect(voiceNoteRecorder) { voiceNoteRecorder.restore() }
 	LaunchedEffect(meetingRecorder) { meetingRecorder.restore() }
 	LaunchedEffect(screenRecorder) { screenRecorder.restore() }
+	LaunchedEffect(meetingRecordingState) {
+		if (meetingRecordingState !is MeetingRecordingState.Idle && showMeetingConsent) {
+			repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null)
+			showMeetingConsent = false
+		}
+	}
 
 	fun setImages(images: List<ChatPart.Image>) {
 		draftImages = images
@@ -416,6 +427,7 @@ fun ChatSurface(
 					return@launch
 				}
 			enqueueStaged(listOf(staged))
+			repository.saveSensitiveDraft(meetingTitleDraftKey(recording.id), null)
 			meetingRecorder.discard()
 		}
 	}
@@ -592,9 +604,13 @@ fun ChatSurface(
 			if (granted) {
 				when (action) {
 					"voice_note" -> voiceNoteRecorder.start()
-					"meeting" -> meetingRecorder.start(meetingTitle)
+					"meeting" -> {
+						meetingRecorder.start(meetingTitle)
+						repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null)
+					}
 				}
 			} else {
+				if (action == "meeting") repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null)
 				captureError = "Microphone access is required to record audio. You can allow it in Clara’s app settings."
 				captureErrorOffersSettings = true
 			}
@@ -637,7 +653,9 @@ fun ChatSurface(
 			captureErrorOffersSettings = false
 			return
 		}
-		meetingTitle = MeetingRecordingStore.defaultTitle()
+		val defaultTitle = MeetingRecordingStore.defaultTitle()
+		repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, defaultTitle)
+		meetingTitle = defaultTitle
 		showMeetingConsent = true
 	}
 
@@ -645,6 +663,7 @@ fun ChatSurface(
 		showMeetingConsent = false
 		if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
 			meetingRecorder.start(meetingTitle)
+			repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null)
 		} else {
 			pendingMicrophoneAction = "meeting"
 			microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -1124,10 +1143,23 @@ fun ChatSurface(
 				onRetry = meetingRecorder::retryFinalization,
 				onRename = { recording, title ->
 					runCatching { meetingRecorder.rename(recording, title) }
+						.onSuccess { renamed ->
+							val key = meetingTitleDraftKey(recording.id)
+							if (shouldClearMeetingTitleDraft(repository.loadSensitiveDraft(key), title, renamed.title)) {
+								repository.saveSensitiveDraft(key, null)
+							}
+						}
+				},
+				titleDraft = meetingReviewTitleDraft,
+				onTitleDraftChanged = { recording, title ->
+					repository.saveSensitiveDraft(meetingTitleDraftKey(recording.id), title)
 				},
 				onAdd = ::stageMeetingRecording,
 				onDiscard = {
 					voiceNotePlayer.stop()
+					(meetingRecordingState as? MeetingRecordingState.Ready)?.recording?.id?.let { recordingId ->
+						repository.saveSensitiveDraft(meetingTitleDraftKey(recordingId), null)
+					}
 					meetingRecorder.discard()
 				},
 				addEnabled = activeUpload == null,
@@ -1264,9 +1296,15 @@ fun ChatSurface(
 	if (showMeetingConsent) {
 		MeetingConsentDialog(
 			title = meetingTitle,
-			onTitleChanged = { meetingTitle = it },
+			onTitleChanged = { next ->
+				repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, next)
+				meetingTitle = next
+			},
 			onStart = ::startMeetingRecording,
-			onDismiss = { showMeetingConsent = false },
+			onDismiss = {
+				repository.saveSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null)
+				showMeetingConsent = false
+			},
 		)
 	}
 	previewRecording?.let { recording ->
@@ -1529,6 +1567,16 @@ fun ChatSurface(
 		)
 	}
 }
+
+internal fun meetingTitleDraftKey(recordingId: String): String = "meeting:title-draft:$recordingId"
+
+internal const val MEETING_CONSENT_TITLE_DRAFT_KEY = "meeting:consent-title-draft"
+
+internal fun shouldClearMeetingTitleDraft(
+	storedTitle: String?,
+	requestedTitle: String,
+	renamedTitle: String,
+): Boolean = storedTitle == requestedTitle && renamedTitle == requestedTitle
 
 internal fun externalContextFromUpload(
 	pending: PendingUpload,
