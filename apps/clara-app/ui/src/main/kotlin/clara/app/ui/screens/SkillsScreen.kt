@@ -40,6 +40,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -177,6 +179,8 @@ private fun SkillEditor(
 	onQueued: (String) -> Unit,
 	onError: (String) -> Unit,
 ) {
+	val focusManager = LocalFocusManager.current
+	val keyboardController = LocalSoftwareKeyboardController.current
 	val isNew = skillId == null
 	val draftKey = skillDraftKey(skillId)
 	val restored = remember(draftKey) { parseStoredSkillDraft(repository.loadDraft(draftKey)) }
@@ -186,6 +190,7 @@ private fun SkillEditor(
 	var content by rememberSaveable(draftKey) { mutableStateOf(restored?.content ?: skill?.content.orEmpty()) }
 	var disabled by rememberSaveable(draftKey) { mutableStateOf(restored?.disabled ?: skill?.disabled ?: false) }
 	var validation by remember { mutableStateOf<String?>(null) }
+	var actionError by remember { mutableStateOf<String?>(null) }
 	var destructiveAction by remember { mutableStateOf<String?>(null) }
 
 	fun persistDraft(
@@ -195,6 +200,7 @@ private fun SkillEditor(
 		nextContent: String = content,
 		nextDisabled: Boolean = disabled,
 	) {
+		actionError = null
 		repository.saveDraft(draftKey, storedSkillDraft(SkillDraft(nextId, nextName, nextDescription, nextContent, nextDisabled)))
 	}
 
@@ -206,6 +212,7 @@ private fun SkillEditor(
 				skill?.let { Text(skillStatus(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 			}
 		}
+		actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 		if (isNew) OutlinedTextField(id, { persistDraft(nextId = it); id = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Skill ID") }, supportingText = { Text("Lowercase letters, numbers, dashes, and underscores") }, singleLine = true)
 		OutlinedTextField(name, { persistDraft(nextName = it); name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
 		OutlinedTextField(description, { persistDraft(nextDescription = it); description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
@@ -226,6 +233,8 @@ private fun SkillEditor(
 		validation?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 		Button(
 			onClick = {
+				focusManager.clearFocus()
+				keyboardController?.hide()
 				val draft = SkillDraft(id, name, description, content, disabled)
 				validation = draft.validationError(isNew)
 				if (validation == null) {
@@ -234,7 +243,11 @@ private fun SkillEditor(
 					if (queued.isSuccess) {
 						repository.saveDraft(draftKey, null)
 						onQueued(if (isNew) "Skill creation queued" else "Skill update queued")
-					} else onError(queued.exceptionOrNull()?.message ?: "Could not queue skill change")
+					} else {
+						val message = "Could not queue skill change"
+						actionError = message
+						onError(message)
+					}
 				}
 			},
 			modifier = Modifier.fillMaxWidth(),
@@ -246,9 +259,25 @@ private fun SkillEditor(
 		if (!isNew && skill != null) {
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 				if (skill.hasCore && skill.hasOverlay) {
-					OutlinedButton(onClick = { destructiveAction = "reset" }, modifier = Modifier.weight(1f)) { Text("Reset built-in") }
+					OutlinedButton(
+						onClick = {
+							focusManager.clearFocus()
+							keyboardController?.hide()
+							actionError = null
+							destructiveAction = "reset"
+						},
+						modifier = Modifier.weight(1f),
+					) { Text("Reset built-in") }
 				}
-				TextButton(onClick = { destructiveAction = "delete" }, modifier = Modifier.weight(1f)) {
+				TextButton(
+					onClick = {
+						focusManager.clearFocus()
+						keyboardController?.hide()
+						actionError = null
+						destructiveAction = "delete"
+					},
+					modifier = Modifier.weight(1f),
+				) {
 					Text(if (skill.hasCore) "Disable built-in" else "Delete skill", color = MaterialTheme.colorScheme.error)
 				}
 			}
@@ -260,15 +289,27 @@ private fun SkillEditor(
 		AlertDialog(
 			onDismissRequest = { destructiveAction = null },
 			title = { Text(if (reset) "Reset ${skill?.name}?" else if (skill?.hasCore == true) "Disable ${skill.name}?" else "Delete ${skill?.name}?") },
-			text = { Text(if (reset) "Your custom version will be removed and Clara's built-in instructions restored." else if (skill?.hasCore == true) "The built-in skill remains available to re-enable later." else "This custom skill will be permanently removed from Clara.") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text(if (reset) "Your custom version will be removed and Clara's built-in instructions restored." else if (skill?.hasCore == true) "The built-in skill remains available to re-enable later." else "This custom skill will be permanently removed from Clara.")
+					actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
 			confirmButton = {
 				TextButton(onClick = {
 					val op = if (reset) "skill.reset" else "skill.delete"
 					val queued = repository.mutate(op, buildJsonObject { put("id", skill!!.id) })
-					if (queued.isSuccess) { repository.saveDraft(draftKey, null); onQueued(if (reset) "Built-in skill restored" else "Skill change queued") } else onError("Could not queue skill change")
+					if (queued.isSuccess) {
+						repository.saveDraft(draftKey, null)
+						onQueued(if (reset) "Built-in skill restored" else "Skill change queued")
+					} else {
+						val message = "Could not queue skill change"
+						actionError = message
+						onError(message)
+					}
 				}) { Text(if (reset) "Reset" else if (skill?.hasCore == true) "Disable" else "Delete", color = if (reset) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
 			},
-			dismissButton = { TextButton(onClick = { destructiveAction = null }) { Text("Cancel") } },
+			dismissButton = { TextButton(onClick = { actionError = null; destructiveAction = null }) { Text("Cancel") } },
 		)
 	}
 }

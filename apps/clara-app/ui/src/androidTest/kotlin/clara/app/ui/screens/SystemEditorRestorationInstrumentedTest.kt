@@ -2,6 +2,7 @@ package clara.app.ui.screens
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.StateRestorationTester
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,6 +21,89 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SystemEditorRestorationInstrumentedTest {
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun rejectedMemorySaveStaysVisibleAndRetryableWithItsDraft() = runComposeUiTest {
+		val memory =
+			buildJsonObject {
+				put("id", "memory-1")
+				put("content", "Original memory")
+				put("tags", buildJsonArray {})
+				put("metadata", buildJsonObject {})
+			}
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"memory.stats" to buildJsonObject { put("totalMemories", 1) },
+					"memory.list" to buildJsonObject { put("total", 1); put("items", buildJsonArray { add(memory) }) },
+					"memory.get" to memory,
+				),
+				enqueueSuccess = false,
+			)
+		val repository = ClaraRepository(source)
+		setContent { ClaraTheme { MemoryScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Original memory").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Original memory").performClick()
+		onNode(hasText("Original memory") and hasSetTextAction()).performTextReplacement("Retry this memory")
+		onNodeWithText("Save memory").performClick()
+		onNodeWithText("Could not queue memory change").assertIsDisplayed()
+		runOnIdle {
+			assertTrue(source.loadDraft("memory:memory-1")?.contains("Retry this memory") == true)
+			source.enqueueSuccess = true
+		}
+		onNodeWithText("Save memory").performClick()
+		onNodeWithText("Memory update queued").assertIsDisplayed()
+		runOnIdle {
+			assertNull(source.loadDraft("memory:memory-1"))
+			assertNull(source.loadDraft("memory:active-editor"))
+		}
+	}
+
+	@OptIn(ExperimentalTestApi::class)
+	@Test
+	fun rejectedSkillSaveStaysVisibleAndRetryableWithItsDraft() = runComposeUiTest {
+		val source =
+			FakeSystemSource(
+				mapOf(
+					"skills.list" to
+						buildJsonArray {
+							add(
+								buildJsonObject {
+									put("id", "research")
+									put("name", "Research")
+									put("description", "Use reliable sources")
+									put("content", "Use primary sources.")
+									put("source", "overlay")
+									put("disabled", false)
+									put("hasCore", true)
+									put("hasOverlay", true)
+								},
+							)
+						},
+				),
+				enqueueSuccess = false,
+			)
+		val repository = ClaraRepository(source)
+		setContent { ClaraTheme { SkillsScreen(repository) } }
+
+		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Research").fetchSemanticsNodes().isNotEmpty() }
+		onNodeWithText("Research").performClick()
+		onNodeWithText("Use primary sources.").performTextReplacement("Retry these instructions")
+		onNodeWithText("Save skill").performClick()
+		onNodeWithText("Could not queue skill change").assertIsDisplayed()
+		runOnIdle {
+			assertTrue(source.loadDraft("skill:research")?.contains("Retry these instructions") == true)
+			source.enqueueSuccess = true
+		}
+		onNodeWithText("Save skill").performClick()
+		onNodeWithText("Skill update queued").assertIsDisplayed()
+		runOnIdle {
+			assertNull(source.loadDraft("skill:research"))
+			assertNull(source.loadDraft("skill:active-editor"))
+		}
+	}
+
 	@OptIn(ExperimentalTestApi::class)
 	@Test
 	fun editedMemoryAndDraftSurviveSavedStateRestoration() = runComposeUiTest {

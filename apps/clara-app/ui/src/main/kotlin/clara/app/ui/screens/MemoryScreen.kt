@@ -41,6 +41,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -241,6 +243,8 @@ private fun MemoryEditor(
 	onQueued: (String) -> Unit,
 	onError: (String) -> Unit,
 ) {
+	val focusManager = LocalFocusManager.current
+	val keyboardController = LocalSoftwareKeyboardController.current
 	val isNew = itemId == null
 	val draftKey = memoryDraftKey(itemId)
 	val restored = remember(draftKey) { parseStoredMemoryDraft(repository.loadDraft(draftKey)) }
@@ -248,6 +252,7 @@ private fun MemoryEditor(
 	var tags by rememberSaveable(draftKey) { mutableStateOf(restored?.tags ?: item?.tags?.joinToString(", ").orEmpty()) }
 	var metadata by rememberSaveable(draftKey) { mutableStateOf(restored?.metadata ?: item?.metadata?.toString().orEmpty().ifBlank { "{}" }) }
 	var validation by remember { mutableStateOf<String?>(null) }
+	var actionError by remember { mutableStateOf<String?>(null) }
 	var confirmDelete by remember { mutableStateOf(false) }
 
 	fun persistDraft(
@@ -255,6 +260,7 @@ private fun MemoryEditor(
 		nextTags: String = tags,
 		nextMetadata: String = metadata,
 	) {
+		actionError = null
 		repository.saveDraft(draftKey, storedMemoryDraft(MemoryDraft(nextContent, nextTags, nextMetadata)))
 	}
 
@@ -263,6 +269,7 @@ private fun MemoryEditor(
 			IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to memory") }
 			Text(if (isNew) "New memory" else "Edit memory", style = MaterialTheme.typography.headlineSmall)
 		}
+		actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 		OutlinedTextField(content, { persistDraft(nextContent = it); content = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Memory content") })
 		OutlinedTextField(tags, { persistDraft(nextTags = it); tags = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma separated)") }, singleLine = true)
 		OutlinedTextField(
@@ -276,6 +283,8 @@ private fun MemoryEditor(
 		validation?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 		Button(
 			onClick = {
+				focusManager.clearFocus()
+				keyboardController?.hide()
 				val draft = MemoryDraft(content, tags, metadata)
 				validation = draft.validationError()
 				if (validation == null) {
@@ -284,7 +293,11 @@ private fun MemoryEditor(
 					if (queued.isSuccess) {
 						repository.saveDraft(draftKey, null)
 						onQueued(if (isNew) "Memory creation queued" else "Memory update queued")
-					} else onError(queued.exceptionOrNull()?.message ?: "Could not queue memory change")
+					} else {
+						val message = "Could not queue memory change"
+						actionError = message
+						onError(message)
+					}
 				}
 			},
 			modifier = Modifier.fillMaxWidth(),
@@ -297,12 +310,28 @@ private fun MemoryEditor(
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 				OutlinedButton(
 					onClick = {
+						focusManager.clearFocus()
+						keyboardController?.hide()
 						val queued = repository.mutate("memory.reinforce", buildJsonObject { put("id", itemId); put("boost", 0.05) })
-						if (queued.isSuccess) onQueued("Memory reinforced") else onError("Could not reinforce memory")
+						if (queued.isSuccess) {
+							onQueued("Memory reinforced")
+						} else {
+							val message = "Could not reinforce memory"
+							actionError = message
+							onError(message)
+						}
 					},
 					modifier = Modifier.weight(1f),
 				) { Icon(Icons.Outlined.AutoAwesome, contentDescription = null); Text("Reinforce") }
-				TextButton(onClick = { confirmDelete = true }, modifier = Modifier.weight(1f)) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+				TextButton(
+					onClick = {
+						focusManager.clearFocus()
+						keyboardController?.hide()
+						actionError = null
+						confirmDelete = true
+					},
+					modifier = Modifier.weight(1f),
+				) { Text("Delete", color = MaterialTheme.colorScheme.error) }
 			}
 		}
 	}
@@ -311,14 +340,26 @@ private fun MemoryEditor(
 		AlertDialog(
 			onDismissRequest = { confirmDelete = false },
 			title = { Text("Delete this memory?") },
-			text = { Text("Clara will no longer use this memory in future context.") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("Clara will no longer use this memory in future context.")
+					actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
 			confirmButton = {
 				TextButton(onClick = {
 					val queued = repository.mutate("memory.delete", buildJsonObject { put("id", itemId) })
-					if (queued.isSuccess) { repository.saveDraft(draftKey, null); onQueued("Memory deletion queued") } else onError("Could not delete memory")
+					if (queued.isSuccess) {
+						repository.saveDraft(draftKey, null)
+						onQueued("Memory deletion queued")
+					} else {
+						val message = "Could not delete memory"
+						actionError = message
+						onError(message)
+					}
 				}) { Text("Delete", color = MaterialTheme.colorScheme.error) }
 			},
-			dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+			dismissButton = { TextButton(onClick = { actionError = null; confirmDelete = false }) { Text("Cancel") } },
 		)
 	}
 }
