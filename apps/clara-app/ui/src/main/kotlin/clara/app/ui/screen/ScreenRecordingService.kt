@@ -49,7 +49,10 @@ sealed interface ScreenRecordingState {
 		val notice: String? = null,
 	) : ScreenRecordingState
 
-	data class Failed(val message: String) : ScreenRecordingState
+	data class Failed(
+		val message: String,
+		val retainedId: String? = null,
+	) : ScreenRecordingState
 }
 
 interface ScreenRecorder {
@@ -65,9 +68,12 @@ interface ScreenRecorder {
 	fun contentUri(recording: ScreenRecording): Uri
 }
 
-class AndroidScreenRecorder(
+class AndroidScreenRecorder internal constructor(
 	context: Context,
+	private val discardStored: (String?) -> Boolean,
 ) : ScreenRecorder {
+	constructor(context: Context) : this(context, ScreenRecordingStore(context.applicationContext)::discard)
+
 	private val appContext = context.applicationContext
 	private val projectionManager = appContext.getSystemService(MediaProjectionManager::class.java)
 
@@ -102,10 +108,15 @@ class AndroidScreenRecorder(
 		when (val current = state.value) {
 			is ScreenRecordingState.Recording -> command(ScreenRecordingService.ACTION_DISCARD)
 			is ScreenRecordingState.Ready -> {
-				ScreenRecordingStore(appContext).discard(current.recording.id)
-				ScreenRecordingService.resetState()
+				if (runCatching { discardStored(current.recording.id) }.getOrDefault(false)) ScreenRecordingService.resetState()
+				else ScreenRecordingService.reportDiscardFailure(current.recording.id)
 			}
-			else -> ScreenRecordingService.resetState()
+			is ScreenRecordingState.Failed -> {
+				val id = current.retainedId
+				if (id == null || runCatching { discardStored(id) }.getOrDefault(false)) ScreenRecordingService.resetState()
+				else ScreenRecordingService.reportDiscardFailure(id)
+			}
+			is ScreenRecordingState.Idle -> ScreenRecordingService.resetState()
 		}
 	}
 
@@ -240,9 +251,10 @@ class ScreenRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRec
 			updateNotification()
 		} catch (error: Throwable) {
 			releaseCapture(stopProjection = true)
-			target?.let { store.discard(it.id) }
+			val id = target?.id
+			val discarded = runCatching { store.discard(id) }.getOrDefault(false)
 			target = null
-			fail(screenRecordingError(error))
+			fail(if (discarded) screenRecordingError(error) else DISCARD_FAILURE, if (discarded) null else id)
 		}
 	}
 
@@ -290,9 +302,12 @@ class ScreenRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRec
 			stopSelf()
 		} catch (_: Throwable) {
 			releaseCapture(stopProjection = !projectionAlreadyStopped)
-			store.discard(currentTarget.id)
+			val discarded = runCatching { store.discard(currentTarget.id) }.getOrDefault(false)
 			target = null
-			fail("The recording was too short or could not be saved. Try again.")
+			fail(
+				if (discarded) "The recording was too short or could not be saved. Try again." else DISCARD_FAILURE,
+				if (discarded) null else currentTarget.id,
+			)
 		} finally {
 			stopping = false
 		}
@@ -301,11 +316,10 @@ class ScreenRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRec
 	private fun discardCapture() {
 		stopping = true
 		releaseCapture(stopProjection = true)
-		target?.let { store.discard(it.id) }
-		val readyId = (mutableState.value as? ScreenRecordingState.Ready)?.recording?.id
-		store.discard(readyId)
+		val id = target?.id ?: (mutableState.value as? ScreenRecordingState.Ready)?.recording?.id
+		val discarded = runCatching { store.discard(id) }.getOrDefault(false)
 		target = null
-		mutableState.value = ScreenRecordingState.Idle()
+		mutableState.value = if (discarded) ScreenRecordingState.Idle() else ScreenRecordingState.Failed(DISCARD_FAILURE, id)
 		stopForeground(STOP_FOREGROUND_REMOVE)
 		stopSelf()
 		stopping = false
@@ -317,14 +331,18 @@ class ScreenRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRec
 	) {
 		stopping = true
 		releaseCapture(stopProjection = !projectionAlreadyStopped)
-		target?.let { store.discard(it.id) }
+		val id = target?.id
+		val discarded = runCatching { store.discard(id) }.getOrDefault(false)
 		target = null
-		fail(message)
+		fail(if (discarded) message else DISCARD_FAILURE, if (discarded) null else id)
 		stopping = false
 	}
 
-	private fun fail(message: String) {
-		mutableState.value = ScreenRecordingState.Failed(message)
+	private fun fail(
+		message: String,
+		retainedId: String? = null,
+	) {
+		mutableState.value = ScreenRecordingState.Failed(message, retainedId)
 		stopForeground(STOP_FOREGROUND_REMOVE)
 		stopSelf()
 	}
@@ -385,9 +403,14 @@ class ScreenRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRec
 	override fun onDestroy() {
 		if (recorder != null && !stopping) {
 			releaseCapture(stopProjection = true)
-			target?.let { store.discard(it.id) }
+			val id = target?.id
+			val discarded = runCatching { store.discard(id) }.getOrDefault(false)
 			target = null
-			mutableState.value = ScreenRecordingState.Failed("Screen recording was interrupted before it could be saved.")
+			mutableState.value =
+				ScreenRecordingState.Failed(
+					if (discarded) "Screen recording was interrupted before it could be saved." else DISCARD_FAILURE,
+					if (discarded) null else id,
+				)
 		}
 		scope.cancel()
 		super.onDestroy()
@@ -485,6 +508,7 @@ class ScreenRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRec
 			val restored = ScreenRecordingStore(context.applicationContext).restore()
 			mutableState.value =
 				when {
+					restored.cleanupFailedId != null -> ScreenRecordingState.Failed(DISCARD_FAILURE, restored.cleanupFailedId)
 					restored.recording != null -> ScreenRecordingState.Ready(restored.recording)
 					restored.interruptedRecordingDiscarded -> ScreenRecordingState.Idle("An interrupted screen recording was discarded.")
 					else -> ScreenRecordingState.Idle()
@@ -495,6 +519,10 @@ class ScreenRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRec
 			mutableState.value = ScreenRecordingState.Failed(screenRecordingError(error))
 		}
 
+		internal fun reportDiscardFailure(id: String?) {
+			mutableState.value = ScreenRecordingState.Failed(DISCARD_FAILURE, id)
+		}
+
 		internal fun resetState() {
 			mutableState.value = ScreenRecordingState.Idle()
 		}
@@ -503,6 +531,8 @@ class ScreenRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRec
 			val totalSeconds = durationMs.coerceAtLeast(0) / 1_000
 			return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 		}
+
+		private const val DISCARD_FAILURE = "The screen recording could not be deleted. Free storage and try Discard again."
 	}
 }
 

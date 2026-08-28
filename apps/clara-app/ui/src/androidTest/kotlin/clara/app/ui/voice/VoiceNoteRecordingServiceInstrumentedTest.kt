@@ -89,6 +89,26 @@ class VoiceNoteRecordingServiceInstrumentedTest {
 		assertTrue(!note.file.exists())
 	}
 
+	@Test
+	fun rejectedReadyDiscardStaysVisibleAndCanBeRetried() {
+		val store = VoiceNoteCaptureStore(context)
+		val target = store.prepare()
+		target.partialFile.writeBytes(ByteArray(2_048))
+		val note = store.finish(target, 1_000)
+		VoiceNoteRecordingService.resetState()
+		recorder.restore()
+		waitFor { recorder.state.value is VoiceNoteState.Ready }
+
+		AndroidVoiceNoteRecorder(context) { false }.discard()
+
+		val failed = recorder.state.value as VoiceNoteState.Failed
+		assertEquals(note.id, failed.retainedId)
+		assertTrue(note.file.exists())
+		AndroidVoiceNoteRecorder(context, store::discard).discard()
+		waitFor { recorder.state.value is VoiceNoteState.Idle }
+		assertTrue(!note.file.exists())
+	}
+
 	private fun grant(permission: String) {
 		if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
 		InstrumentationRegistry.getInstrumentation().uiAutomation

@@ -49,6 +49,7 @@ sealed interface VoiceNoteState {
 
 	data class Failed(
 		val message: String,
+		val retainedId: String? = null,
 	) : VoiceNoteState
 }
 
@@ -70,9 +71,12 @@ interface VoiceNoteRecorder {
 	fun contentUri(note: VoiceNote): Uri
 }
 
-class AndroidVoiceNoteRecorder(
+class AndroidVoiceNoteRecorder internal constructor(
 	context: Context,
+	private val discardStored: (String?) -> Boolean,
 ) : VoiceNoteRecorder {
+	constructor(context: Context) : this(context, VoiceNoteCaptureStore(context.applicationContext)::discard)
+
 	private val appContext = context.applicationContext
 
 	override val state: StateFlow<VoiceNoteState> = VoiceNoteRecordingService.state
@@ -100,10 +104,15 @@ class AndroidVoiceNoteRecorder(
 		when (val current = state.value) {
 			is VoiceNoteState.Recording -> command(VoiceNoteRecordingService.ACTION_DISCARD)
 			is VoiceNoteState.Ready -> {
-				VoiceNoteCaptureStore(appContext).discard(current.note.id)
-				VoiceNoteRecordingService.resetState()
+				if (runCatching { discardStored(current.note.id) }.getOrDefault(false)) VoiceNoteRecordingService.resetState()
+				else VoiceNoteRecordingService.reportDiscardFailure(current.note.id)
 			}
-			else -> VoiceNoteRecordingService.resetState()
+			is VoiceNoteState.Failed -> {
+				val id = current.retainedId
+				if (id == null || runCatching { discardStored(id) }.getOrDefault(false)) VoiceNoteRecordingService.resetState()
+				else VoiceNoteRecordingService.reportDiscardFailure(id)
+			}
+			is VoiceNoteState.Idle -> VoiceNoteRecordingService.resetState()
 		}
 	}
 
@@ -221,9 +230,10 @@ class VoiceNoteRecordingService : Service(), MediaRecorder.OnInfoListener, Media
 			updateNotification()
 		} catch (error: Throwable) {
 			releaseRecorder()
-			target?.let { store.discard(it.id) }
+			val id = target?.id
+			val discarded = runCatching { store.discard(id) }.getOrDefault(false)
 			target = null
-			fail(error.message ?: "The microphone could not start")
+			fail(if (discarded) error.message ?: "The microphone could not start" else DISCARD_FAILURE, if (discarded) null else id)
 		}
 	}
 
@@ -272,9 +282,12 @@ class VoiceNoteRecordingService : Service(), MediaRecorder.OnInfoListener, Media
 			stopSelf()
 		} catch (_: Throwable) {
 			releaseRecorder()
-			store.discard(currentTarget.id)
+			val discarded = runCatching { store.discard(currentTarget.id) }.getOrDefault(false)
 			target = null
-			fail("The recording was too short or could not be saved. Try again.")
+			fail(
+				if (discarded) "The recording was too short or could not be saved. Try again." else DISCARD_FAILURE,
+				if (discarded) null else currentTarget.id,
+			)
 		} finally {
 			stopping = false
 		}
@@ -283,11 +296,10 @@ class VoiceNoteRecordingService : Service(), MediaRecorder.OnInfoListener, Media
 	private fun discardCapture() {
 		stopping = true
 		releaseRecorder()
-		target?.let { store.discard(it.id) }
-		val readyId = (mutableState.value as? VoiceNoteState.Ready)?.note?.id
-		store.discard(readyId)
+		val id = target?.id ?: (mutableState.value as? VoiceNoteState.Ready)?.note?.id
+		val discarded = runCatching { store.discard(id) }.getOrDefault(false)
 		target = null
-		mutableState.value = VoiceNoteState.Idle()
+		mutableState.value = if (discarded) VoiceNoteState.Idle() else VoiceNoteState.Failed(DISCARD_FAILURE, id)
 		stopForeground(STOP_FOREGROUND_REMOVE)
 		stopSelf()
 		stopping = false
@@ -296,14 +308,18 @@ class VoiceNoteRecordingService : Service(), MediaRecorder.OnInfoListener, Media
 	private fun failCapture(message: String) {
 		stopping = true
 		releaseRecorder()
-		target?.let { store.discard(it.id) }
+		val id = target?.id
+		val discarded = runCatching { store.discard(id) }.getOrDefault(false)
 		target = null
-		fail(message)
+		fail(if (discarded) message else DISCARD_FAILURE, if (discarded) null else id)
 		stopping = false
 	}
 
-	private fun fail(message: String) {
-		mutableState.value = VoiceNoteState.Failed(message)
+	private fun fail(
+		message: String,
+		retainedId: String? = null,
+	) {
+		mutableState.value = VoiceNoteState.Failed(message, retainedId)
 		stopForeground(STOP_FOREGROUND_REMOVE)
 		stopSelf()
 	}
@@ -362,9 +378,14 @@ class VoiceNoteRecordingService : Service(), MediaRecorder.OnInfoListener, Media
 	override fun onDestroy() {
 		if (recorder != null && !stopping) {
 			releaseRecorder()
-			target?.let { store.discard(it.id) }
+			val id = target?.id
+			val discarded = runCatching { store.discard(id) }.getOrDefault(false)
 			target = null
-			mutableState.value = VoiceNoteState.Failed("Recording was interrupted before it could be saved.")
+			mutableState.value =
+				VoiceNoteState.Failed(
+					if (discarded) "Recording was interrupted before it could be saved." else DISCARD_FAILURE,
+					if (discarded) null else id,
+				)
 		}
 		scope.cancel()
 		super.onDestroy()
@@ -455,6 +476,7 @@ class VoiceNoteRecordingService : Service(), MediaRecorder.OnInfoListener, Media
 			val restored = VoiceNoteCaptureStore(context.applicationContext).restore()
 			mutableState.value =
 				when {
+					restored.cleanupFailedId != null -> VoiceNoteState.Failed(DISCARD_FAILURE, restored.cleanupFailedId)
 					restored.note != null -> VoiceNoteState.Ready(restored.note)
 					restored.interruptedRecordingDiscarded -> VoiceNoteState.Idle("An interrupted recording was discarded.")
 					else -> VoiceNoteState.Idle()
@@ -465,6 +487,10 @@ class VoiceNoteRecordingService : Service(), MediaRecorder.OnInfoListener, Media
 			mutableState.value = VoiceNoteState.Failed(error.message ?: "Voice-note controls are unavailable")
 		}
 
+		internal fun reportDiscardFailure(id: String?) {
+			mutableState.value = VoiceNoteState.Failed(DISCARD_FAILURE, id)
+		}
+
 		internal fun resetState() {
 			mutableState.value = VoiceNoteState.Idle()
 		}
@@ -473,5 +499,7 @@ class VoiceNoteRecordingService : Service(), MediaRecorder.OnInfoListener, Media
 			val totalSeconds = (durationMs.coerceAtLeast(0L) / 1_000L)
 			return "%d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
 		}
+
+		private const val DISCARD_FAILURE = "The voice note could not be deleted. Free storage and try Discard again."
 	}
 }

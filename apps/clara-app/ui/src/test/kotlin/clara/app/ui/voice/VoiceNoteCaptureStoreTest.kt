@@ -52,8 +52,28 @@ class VoiceNoteCaptureStoreTest {
 		val note = store.finish(target, 2_000)
 
 		assertThrows(IllegalStateException::class.java) { store.prepare() }
-		store.discard(note.id)
+		assertTrue(store.discard(note.id))
 		assertTrue(store.prepare().partialFile.isFile)
+	}
+
+	@Test
+	fun `deletion intent resumes after process interruption`() {
+		val store = VoiceNoteCaptureStore(temporary)
+		val target = store.prepare()
+		target.partialFile.writeBytes(ByteArray(2_048))
+		val note = store.finish(target, 2_000)
+		File(temporary, ".delete-${note.id}").writeText(note.id)
+		val blocked = VoiceNoteCaptureStore(temporary, deleteTree = { false }).restore()
+		assertNull(blocked.note)
+		assertEquals(note.id, blocked.cleanupFailedId)
+		assertTrue(File(temporary, ".delete-${note.id}").isFile)
+		assertThrows(IllegalStateException::class.java) { VoiceNoteCaptureStore(temporary, deleteTree = { false }).prepare() }
+
+		val restored = VoiceNoteCaptureStore(temporary).restore()
+
+		assertNull(restored.note)
+		assertNull(restored.cleanupFailedId)
+		assertFalse(File(temporary, note.id).exists())
 	}
 
 	@Test

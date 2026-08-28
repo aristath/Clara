@@ -119,6 +119,26 @@ class ScreenRecordingServiceInstrumentedTest {
 		assertNotNull(context.getSystemService(NotificationManager::class.java).getNotificationChannel("clara_screen_recording"))
 	}
 
+	@Test
+	fun rejectedReadyDiscardStaysVisibleAndCanBeRetried() {
+		val store = ScreenRecordingStore(context)
+		val target = store.prepare(720, 1_280)
+		target.partialFile.writeBytes(ByteArray(4_096))
+		val recording = store.finish(target, 1_000)
+		ScreenRecordingService.resetState()
+		recorder.restore()
+		waitFor { recorder.state.value is ScreenRecordingState.Ready }
+
+		AndroidScreenRecorder(context) { false }.discard()
+
+		val failed = recorder.state.value as ScreenRecordingState.Failed
+		assertEquals(recording.id, failed.retainedId)
+		assertTrue(recording.file.exists())
+		AndroidScreenRecorder(context, store::discard).discard()
+		waitFor { recorder.state.value is ScreenRecordingState.Idle }
+		assertTrue(!recording.file.exists())
+	}
+
 	private fun approveSystemProjection() {
 		assertTrue(
 			"Android did not show its screen-sharing consent UI",
