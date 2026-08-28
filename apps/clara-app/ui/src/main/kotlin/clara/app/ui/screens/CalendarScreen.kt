@@ -469,6 +469,7 @@ fun CalendarScreen(
 	var managingLinkTarget by remember { mutableStateOf<EventRow?>(null) }
 	var detachingTarget by remember { mutableStateOf<EventRow?>(null) }
 	var linkActionError by remember { mutableStateOf<String?>(null) }
+	var actionError by remember { mutableStateOf<String?>(null) }
 	val mode = runCatching { CalendarMode.valueOf(modeName) }.getOrDefault(CalendarMode.AGENDA)
 	val month = runCatching { YearMonth.parse(monthValue) }.getOrDefault(YearMonth.now())
 	val selectedDate = runCatching { LocalDate.parse(selectedDateValue) }.getOrDefault(LocalDate.now())
@@ -487,19 +488,28 @@ fun CalendarScreen(
 	val editing = editorTarget.toIntOrNull()?.let { id -> eventItems.firstOrNull { it.id == id } }
 	val creating = editorTarget == NEW_EVENT_TARGET
 	fun openEditor(target: String) {
+		actionError = null
 		editorTarget = target
 		repository.saveDraft(ACTIVE_EVENT_EDITOR_KEY, target)
 	}
 	fun closeEditor() {
+		actionError = null
 		editorTarget = ""
 		repository.saveDraft(ACTIVE_EVENT_EDITOR_KEY, null)
 	}
 	fun openEvent(event: EventRow) {
+		actionError = null
 		if (event.calendarLink?.ownership == "device_only" || event.calendarLink?.state == "conflict") {
+			linkActionError = null
 			ownershipTarget = event
 		} else {
 			openEditor(event.id.toString())
 		}
+	}
+	fun toggleTodo(todo: DatedTodoRow) {
+		if (repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }).isSuccess) {
+			actionError = null
+		} else actionError = "Couldn’t save the todo change locally. Try again."
 	}
 	LaunchedEffect(initialEventId, eventItems) {
 		if (!initialTargetHandled && initialEventId != null && eventItems.any { it.id == initialEventId }) {
@@ -520,6 +530,9 @@ fun CalendarScreen(
 				Spacer(Modifier.weight(1f))
 				TextButton(onClick = { monthValue = YearMonth.now().toString(); selectedDateValue = LocalDate.now().toString() }) { Text("Today") }
 			}
+			if (!creating && editing == null && deleting == null) {
+				actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
+			}
 			when (mode) {
 				CalendarMode.MONTH ->
 					MonthView(
@@ -530,7 +543,7 @@ fun CalendarScreen(
 						{ monthValue = it.toString() },
 						{ selectedDateValue = it.toString() },
 						::openEvent,
-						{ todo -> repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
+						::toggleTodo,
 						occurrenceRows.truncated,
 					)
 				CalendarMode.AGENDA ->
@@ -538,8 +551,8 @@ fun CalendarScreen(
 						events,
 						todos,
 						onEdit = ::openEvent,
-						onDelete = { deleting = it },
-						onToggleTodo = { todo -> repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
+						onDelete = { actionError = null; deleting = it },
+						onToggleTodo = ::toggleTodo,
 						onShowLater = { agendaYears += 1 },
 						truncated = occurrenceRows.truncated,
 					)
@@ -597,6 +610,7 @@ fun CalendarScreen(
 			isNew = creating,
 			isSeries = event?.isSeries == true,
 			onDraft = { repository.saveDraft(draftKey, storedEventDraft(it)) },
+			operationError = actionError,
 			pickDate = { initialDate, onPicked -> pickDate(context, initialDate, onPicked) },
 			pickTime = { initialTime, onPicked -> pickTime(context, initialTime, onPicked) },
 			onClose = { draft ->
@@ -612,7 +626,7 @@ fun CalendarScreen(
 					if (draft.reminderMinutesBefore != null) requestReminderAccess(context)
 					repository.saveDraft(draftKey, null)
 					closeEditor()
-				}
+				} else actionError = "Couldn’t save the event locally. Try again."
 			},
 			linkStatus = event?.calendarLink?.let { calendarLinkStatus(it, deviceCalendars.calendarName(it.providerCalendarId)) },
 			onManageAndroid =
@@ -626,7 +640,10 @@ fun CalendarScreen(
 				},
 			onLinkToAndroid =
 				if (event != null && event.calendarLink == null && deviceCalendars.any(DeviceCalendarRow::isUsableLinkTarget)) {
-					{ linkingTarget = event }
+					{
+						linkActionError = null
+						linkingTarget = event
+					}
 				} else {
 					null
 				},
@@ -637,7 +654,10 @@ fun CalendarScreen(
 							deviceCalendars.any { it.isUsableLinkTarget() && it.providerCalendarId != link.providerCalendarId }
 					} == true
 				) {
-					{ movingTarget = event }
+					{
+						linkActionError = null
+						movingTarget = event
+					}
 				} else {
 					null
 				},
@@ -645,23 +665,31 @@ fun CalendarScreen(
 	}
 	deleting?.let { event ->
 		AlertDialog(
-			onDismissRequest = { deleting = null },
+			onDismissRequest = { actionError = null; deleting = null },
 			title = { Text("Delete “${event.title}”?") },
 			text = {
-				Text(
-					if (event.calendarLink?.ownership == "linked") {
-						"This deletes the event from Clara and ${deviceCalendars.calendarName(event.calendarLink.providerCalendarId)}."
-					} else {
-						"This event will disappear from Clara's calendar."
-					},
-				)
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text(
+						if (event.calendarLink?.ownership == "linked") {
+							"This deletes the event from Clara and ${deviceCalendars.calendarName(event.calendarLink.providerCalendarId)}."
+						} else {
+							"This event will disappear from Clara's calendar."
+						},
+					)
+					actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
 			},
 			confirmButton = {
-				TextButton(onClick = { repository.mutate("event.delete", buildJsonObject { put("id", event.id) }); deleting = null }) {
+				TextButton(onClick = {
+					if (repository.mutate("event.delete", buildJsonObject { put("id", event.id) }).isSuccess) {
+						actionError = null
+						deleting = null
+					} else actionError = "Couldn’t save the deletion locally. Try again."
+				}) {
 					Text("Delete", color = MaterialTheme.colorScheme.error)
 				}
 			},
-			dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+			dismissButton = { TextButton(onClick = { actionError = null; deleting = null }) { Text("Cancel") } },
 		)
 	}
 	ownershipTarget?.let { event ->
@@ -670,32 +698,40 @@ fun CalendarScreen(
 			event = event,
 			link = link,
 			calendar = deviceCalendars.firstOrNull { it.providerCalendarId == link.providerCalendarId },
+			error = linkActionError,
 			onPromote = {
-				repository.mutate("phone.calendar.promote", buildJsonObject { put("link_id", link.id) })
-				ownershipTarget = null
+				if (repository.mutate("phone.calendar.promote", buildJsonObject { put("link_id", link.id) }).isSuccess) {
+					linkActionError = null
+					ownershipTarget = null
+				} else linkActionError = "Unable to queue change"
 			},
 			onResolve = { resolution ->
-				repository.mutate(
+				if (repository.mutate(
 					"phone.calendar.conflict.resolve",
 					buildJsonObject { put("link_id", link.id); put("resolution", resolution) },
-				)
-				ownershipTarget = null
+				).isSuccess) {
+					linkActionError = null
+					ownershipTarget = null
+				} else linkActionError = "Unable to queue change"
 			},
-			onDismiss = { ownershipTarget = null },
+			onDismiss = { linkActionError = null; ownershipTarget = null },
 		)
 	}
 	linkingTarget?.let { event ->
 		CalendarLinkTargetDialog(
 			event = event,
 			calendars = deviceCalendars.filter(DeviceCalendarRow::isUsableLinkTarget),
+			error = linkActionError,
 			onSelect = { calendar ->
-				repository.mutate(
+				if (repository.mutate(
 					"phone.calendar.link",
 					buildJsonObject { put("provider_calendar_id", calendar.providerCalendarId); put("event_id", event.id) },
-				)
-				linkingTarget = null
+				).isSuccess) {
+					linkActionError = null
+					linkingTarget = null
+				} else linkActionError = "Unable to queue change"
 			},
-			onDismiss = { linkingTarget = null },
+			onDismiss = { linkActionError = null; linkingTarget = null },
 		)
 	}
 	movingTarget?.let { event ->
@@ -706,17 +742,20 @@ fun CalendarScreen(
 				deviceCalendars.filter {
 					it.isUsableLinkTarget() && it.providerCalendarId != link.providerCalendarId
 				},
+			error = linkActionError,
 			onSelect = { calendar ->
-				repository.mutate(
+				if (repository.mutate(
 					"phone.calendar.move",
 					buildJsonObject {
 						put("link_id", link.id)
 						put("provider_calendar_id", calendar.providerCalendarId)
 					},
-				)
-				movingTarget = null
+				).isSuccess) {
+					linkActionError = null
+					movingTarget = null
+				} else linkActionError = "Unable to queue change"
 			},
-			onDismiss = { movingTarget = null },
+			onDismiss = { linkActionError = null; movingTarget = null },
 		)
 	}
 	managingLinkTarget?.let { event ->
@@ -815,6 +854,7 @@ private fun CalendarOwnershipDialog(
 	event: EventRow,
 	link: CalendarLinkRow,
 	calendar: DeviceCalendarRow?,
+	error: String?,
 	onPromote: () -> Unit,
 	onResolve: (String) -> Unit,
 	onDismiss: () -> Unit,
@@ -827,6 +867,7 @@ private fun CalendarOwnershipDialog(
 			text = {
 				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 					Text(calendarConflictMessage(link.conflictReason, fields))
+					error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 					TextButton(onClick = { onResolve("android") }, modifier = Modifier.fillMaxWidth()) {
 						Text("Keep Android", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
 					}
@@ -857,6 +898,7 @@ private fun CalendarOwnershipDialog(
 				)
 				if (event.description.isNotBlank()) Text(event.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
 				if (!canPromote) Text("This calendar is not currently writable.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 			}
 		},
 		confirmButton = {
@@ -871,6 +913,7 @@ private fun CalendarOwnershipDialog(
 private fun CalendarLinkTargetDialog(
 	event: EventRow,
 	calendars: List<DeviceCalendarRow>,
+	error: String?,
 	onSelect: (DeviceCalendarRow) -> Unit,
 	onDismiss: () -> Unit,
 ) {
@@ -880,6 +923,7 @@ private fun CalendarLinkTargetDialog(
 		text = {
 			Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
 				Text("Choose the calendar Clara should keep linked.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 				calendars.forEach { calendar ->
 					TextButton(onClick = { onSelect(calendar) }, modifier = Modifier.fillMaxWidth()) {
 						Text(calendar.displayName, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
@@ -896,6 +940,7 @@ private fun CalendarLinkTargetDialog(
 private fun CalendarMoveTargetDialog(
 	event: EventRow,
 	calendars: List<DeviceCalendarRow>,
+	error: String?,
 	onSelect: (DeviceCalendarRow) -> Unit,
 	onDismiss: () -> Unit,
 ) {
@@ -905,6 +950,7 @@ private fun CalendarMoveTargetDialog(
 		text = {
 			Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
 				Text("Choose its Android calendar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 				calendars.forEach { calendar ->
 					TextButton(onClick = { onSelect(calendar) }, modifier = Modifier.fillMaxWidth()) {
 						Text(calendar.displayName, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
@@ -1238,6 +1284,7 @@ private fun EventEditor(
 	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
 	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
 	onDraft: (EventDraft) -> Unit,
+	operationError: String?,
 	onClose: (EventDraft) -> Unit,
 	onDiscard: () -> Unit,
 	onSave: (EventDraft) -> Unit,
@@ -1261,6 +1308,7 @@ private fun EventEditor(
 		title = { Text(if (isNew) "New event" else if (isSeries) "Edit series" else "Edit event") },
 		text = {
 			Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+				operationError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
 				linkStatus?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 				onManageAndroid?.let { manage ->
 					TextButton(onClick = manage, enabled = draft == initial, modifier = Modifier.fillMaxWidth()) {

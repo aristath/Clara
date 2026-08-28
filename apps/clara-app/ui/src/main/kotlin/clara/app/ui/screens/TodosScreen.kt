@@ -361,6 +361,7 @@ fun TodosScreen(
 	var initialTargetHandled by rememberSaveable(initialTodoId) { mutableStateOf(false) }
 	var initialCreateHandled by rememberSaveable(initialCreateRequest) { mutableStateOf(false) }
 	var deleting by remember { mutableStateOf<TodoRow?>(null) }
+	var actionError by remember { mutableStateOf<String?>(null) }
 	val canonicalVisible = remember(all, section, searchQuery) { todoDisplayOrder(all, section, searchQuery) }
 	var visible by remember(canonicalVisible) { mutableStateOf(canonicalVisible) }
 	val latestVisible by rememberUpdatedState(visible)
@@ -385,10 +386,12 @@ fun TodosScreen(
 	val editing = editorTarget.toIntOrNull()?.let { id -> all.firstOrNull { it.id == id } }
 	val creating = editorTarget == NEW_TODO_TARGET || editorTarget.startsWith("$NEW_TODO_TARGET:")
 	fun openEditor(target: String) {
+		actionError = null
 		editorTarget = target
 		repository.saveDraft(ACTIVE_TODO_EDITOR_KEY, target)
 	}
 	fun closeEditor() {
+		actionError = null
 		editorTarget = ""
 		repository.saveDraft(ACTIVE_TODO_EDITOR_KEY, null)
 	}
@@ -432,6 +435,9 @@ fun TodosScreen(
 					modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("Todo search"),
 				)
 			}
+			if (!creating && editing == null && deleting == null) {
+				actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
+			}
 			if (visible.isEmpty()) {
 				Box(
 					Modifier.weight(1f).fillMaxWidth(),
@@ -460,9 +466,14 @@ fun TodosScreen(
 									val from = visible.indexOfFirst { it.id == todo.id }
 									val moved = moveTodoWithinAvailability(visible, from, from + direction, todosById)
 									if (moved === visible) return false
-									visible = moved
-									persistTodoOrder(repository, moved, todo.id, todosById)
-									return true
+									return if (persistTodoOrder(repository, moved, todo.id, todosById)) {
+										actionError = null
+										visible = moved
+										true
+									} else {
+										actionError = "Couldn’t save the new todo order locally. Try again."
+										false
+									}
 								}
 								TodoRowItem(
 									todo = todo,
@@ -476,9 +487,15 @@ fun TodosScreen(
 											}
 										},
 									isDragging = isDragging,
-									onDone = { repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }) },
+									onDone = {
+										if (repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }).isSuccess) {
+											actionError = null
+										} else {
+											actionError = "Couldn’t save the todo change locally. Try again."
+										}
+									},
 									onEdit = { openEditor(todo.id.toString()) },
-									onDelete = { deleting = todo },
+									onDelete = { actionError = null; deleting = todo },
 									onMoveEarlier = { moveBy(-1) },
 									onMoveLater = { moveBy(1) },
 									modifier =
@@ -491,8 +508,14 @@ fun TodosScreen(
 													},
 													onDragStopped = {
 														haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-														if (todoOrderChanged(dragStartOrder, latestVisible)) {
-															persistTodoOrder(repository, latestVisible, todo.id, todosById)
+														val startingOrder = dragStartOrder
+														if (todoOrderChanged(startingOrder, latestVisible)) {
+															if (persistTodoOrder(repository, latestVisible, todo.id, todosById)) {
+																actionError = null
+															} else {
+																visible = restoreTodoOrder(latestVisible, startingOrder.orEmpty())
+																actionError = "Couldn’t save the new todo order locally. Try again."
+															}
 														}
 														dragStartOrder = null
 													},
@@ -560,6 +583,7 @@ fun TodosScreen(
 			pickDate = { initialDate, onPicked -> pickDate(context, initialDate, onPicked) },
 			pickTime = { initialTime, onPicked -> pickTime(context, initialTime, onPicked) },
 			onDraft = { repository.saveDraft(draftKey, storedTodoDraft(it)) },
+			operationError = actionError,
 			onClose = { draft ->
 				repository.saveDraft(draftKey, storedTodoDraft(draft))
 				closeEditor()
@@ -573,7 +597,7 @@ fun TodosScreen(
 					if (draft.reminderMinutesBefore != null) requestReminderAccess(context)
 					repository.saveDraft(draftKey, null)
 					closeEditor()
-				}
+				} else actionError = "Couldn’t save the todo locally. Try again."
 			},
 			onArchive =
 				if (todo == null) {
@@ -583,7 +607,7 @@ fun TodosScreen(
 						if (repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("archived", archived) }).isSuccess) {
 							repository.saveDraft(draftKey, null)
 							closeEditor()
-						}
+						} else actionError = "Couldn’t save the archive change locally. Try again."
 					}
 				},
 		)
@@ -591,15 +615,25 @@ fun TodosScreen(
 
 	deleting?.let { todo ->
 		AlertDialog(
-			onDismissRequest = { deleting = null },
+			onDismissRequest = { actionError = null; deleting = null },
 			title = { Text("Delete “${todo.title}”?") },
-			text = { Text("This removes the task from Clara and every paired device.") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("This removes the task from Clara and every paired device.")
+					actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
 			confirmButton = {
-				TextButton(onClick = { repository.mutate("todo.delete", buildJsonObject { put("id", todo.id) }); deleting = null }) {
+				TextButton(onClick = {
+					if (repository.mutate("todo.delete", buildJsonObject { put("id", todo.id) }).isSuccess) {
+						actionError = null
+						deleting = null
+					} else actionError = "Couldn’t save the deletion locally. Try again."
+				}) {
 					Text("Delete", color = MaterialTheme.colorScheme.error)
 				}
 			},
-			dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+			dismissButton = { TextButton(onClick = { actionError = null; deleting = null }) { Text("Cancel") } },
 		)
 	}
 }
@@ -687,11 +721,16 @@ private fun persistTodoOrder(
 	items: List<TodoRow>,
 	movedId: Int,
 	todosById: Map<Int, TodoRow>,
-) {
-	val todo = todosById[movedId] ?: return
-	val sortOrder = sortOrderAfterDrop(items, movedId, todosById) ?: return
-	if (sortOrder == todo.sortOrder) return
-	repository.mutate("todo.update", buildJsonObject { put("id", movedId); put("sortOrder", sortOrder) })
+): Boolean {
+	val todo = todosById[movedId] ?: return false
+	val sortOrder = sortOrderAfterDrop(items, movedId, todosById) ?: return false
+	if (sortOrder == todo.sortOrder) return true
+	return repository.mutate("todo.update", buildJsonObject { put("id", movedId); put("sortOrder", sortOrder) }).isSuccess
+}
+
+internal fun restoreTodoOrder(items: List<TodoRow>, ids: List<Int>): List<TodoRow> {
+	val byId = items.associateBy(TodoRow::id)
+	return ids.mapNotNull(byId::get) + items.filter { it.id !in ids }
 }
 
 @Composable
@@ -703,6 +742,7 @@ private fun TodoEditor(
 	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
 	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
 	onDraft: (TodoDraft) -> Unit,
+	operationError: String?,
 	onClose: (TodoDraft) -> Unit,
 	onDiscard: () -> Unit,
 	onSave: (TodoDraft) -> Unit,
@@ -836,6 +876,7 @@ private fun TodoEditor(
 					}
 				}
 				error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+				operationError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
 			}
 		},
 		confirmButton = { Button(onClick = { onSave(draft) }, enabled = error == null) { Text("Save") } },

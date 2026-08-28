@@ -186,6 +186,18 @@ class TodoDraftTest {
 		assertEquals(true, todoOrderChanged(listOf(1, 2), listOf(second, first)))
 	}
 
+	@Test
+	fun `failed drag restores the exact pre-drag order without losing new rows`() {
+		val first = todo(1, "First", sortOrder = 10.0)
+		val second = todo(2, "Second", sortOrder = 20.0)
+		val arrivedDuringDrag = todo(3, "New", sortOrder = 30.0)
+
+		assertEquals(
+			listOf(1, 2, 3),
+			restoreTodoOrder(listOf(second, arrivedDuringDrag, first), listOf(1, 2)).map(TodoRow::id),
+		)
+	}
+
 	private fun todo(
 		id: Int,
 		title: String,
