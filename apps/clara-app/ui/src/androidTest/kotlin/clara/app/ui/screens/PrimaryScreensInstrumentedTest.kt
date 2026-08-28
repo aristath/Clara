@@ -67,6 +67,8 @@ import clara.app.ui.files.AttachmentCandidate
 import clara.app.ui.files.ChatOcrActions
 import clara.app.ui.files.DocumentScanSelection
 import clara.app.ui.files.OcrPage
+import clara.app.ui.files.TextContextReview
+import clara.app.ui.files.TextReviewStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
@@ -497,6 +499,94 @@ class PrimaryScreensInstrumentedTest {
 		}
 		compose.onNodeWithText("Skip").performClick()
 		compose.runOnIdle { assertTrue(source.drafts.isEmpty()) }
+	}
+
+	@Test
+	fun missingTextReviewKeepsItsRecoveryMarkerUntilCleanupCommits() {
+		val id = "00000000-0000-0000-0000-000000000077"
+		val source = FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}), draftSaveSuccess = false)
+		source.drafts[TEXT_REVIEW_ACTIVE_DRAFT_KEY] = id
+		val store = FakeTextReviewStore(loadResult = null)
+		val controller = FakeChatController(relatedDraftUpdates = source::replaceDrafts)
+		compose.setContent {
+			ClaraTheme {
+				ChatSurface(ClaraRepository(source), controller, providedTextReviewStore = store)
+			}
+		}
+
+		compose.onNodeWithText("Retry cleanup").assertIsDisplayed()
+		compose.runOnIdle {
+			assertEquals(id, source.drafts[TEXT_REVIEW_ACTIVE_DRAFT_KEY])
+			source.draftSaveSuccess = true
+		}
+		compose.onNodeWithText("Retry cleanup").performClick()
+		compose.waitUntil(5_000) { source.drafts.isEmpty() }
+		compose.runOnIdle { assertTrue(store.discarded.contains(id)) }
+	}
+
+	@Test
+	fun addedTextReviewRetainsADeletionMarkerUntilPrivateFileCleanupSucceeds() {
+		val source = FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}))
+		val controller = FakeChatController(relatedDraftUpdates = source::replaceDrafts)
+		val review = TextContextReview("Review QR code", "QR code", "android_qr", "Private QR text", 1234)
+		val store = FakeTextReviewStore(loadResult = review, discardAccepted = false)
+		compose.setContent {
+			ClaraTheme {
+				ChatSurface(
+					ClaraRepository(source),
+					controller,
+					providedTextReviewStore = store,
+					requestQrScan = { accept -> accept(review.text) },
+				)
+			}
+		}
+
+		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.onNodeWithText("Scan QR code").performClick()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Review QR code").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Add to chat").performClick()
+		compose.onNodeWithText("Retry cleanup").assertIsDisplayed()
+		compose.runOnIdle {
+			assertEquals(store.id, source.drafts[TEXT_REVIEW_CLEANUP_DRAFT_KEY])
+			assertTrue(source.drafts[TEXT_REVIEW_ACTIVE_DRAFT_KEY] == null)
+			assertEquals("Private QR text", controller.persistedExternalContexts.last().single().text)
+			store.discardAccepted = true
+		}
+		compose.onNodeWithText("Retry cleanup").performClick()
+		compose.waitUntil(5_000) { source.drafts[TEXT_REVIEW_CLEANUP_DRAFT_KEY] == null }
+	}
+
+	@Test
+	fun rejectedTextReviewCreationKeepsFailedFileCleanupRetryable() {
+		val source = FakePrimarySource(rpc = mapOf("agents.list" to buildJsonArray {}), draftSaveSuccess = false)
+		val controller = FakeChatController(relatedDraftUpdates = source::replaceDrafts)
+		val store =
+			FakeTextReviewStore(
+				loadResult = TextContextReview("Review QR code", "QR code", "android_qr", "Rejected QR text", 1234),
+				discardAccepted = false,
+			)
+		compose.setContent {
+			ClaraTheme {
+				ChatSurface(
+					ClaraRepository(source),
+					controller,
+					providedTextReviewStore = store,
+					requestQrScan = { accept -> accept("Rejected QR text") },
+				)
+			}
+		}
+
+		compose.onNodeWithContentDescription("Attach files").performClick()
+		compose.onNodeWithText("Scan QR code").performClick()
+		compose.onNodeWithText("Retry cleanup").assertIsDisplayed()
+		compose.runOnIdle {
+			assertTrue(source.drafts.isEmpty())
+			store.discardAccepted = true
+			source.draftSaveSuccess = true
+		}
+		compose.onNodeWithText("Retry cleanup").performClick()
+		compose.waitUntil(5_000) { store.discarded.count { it == store.id } >= 2 }
+		compose.onAllNodesWithText("Retry cleanup").assertCountEquals(0)
 	}
 
 	@Test
@@ -2340,6 +2430,23 @@ private class FakeChatOcrActions(
 		onProgress(0, pages.size)
 		onProgress(pages.size, pages.size)
 		return this.pages
+	}
+}
+
+private class FakeTextReviewStore(
+	private val loadResult: TextContextReview?,
+	var discardAccepted: Boolean = true,
+) : TextReviewStore {
+	val id = "00000000-0000-0000-0000-000000000088"
+	val discarded = mutableListOf<String?>()
+
+	override suspend fun save(review: TextContextReview): String = id
+
+	override suspend fun load(id: String): TextContextReview? = loadResult
+
+	override suspend fun discard(id: String?): Boolean {
+		discarded += id
+		return discardAccepted
 	}
 }
 

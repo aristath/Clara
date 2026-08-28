@@ -56,8 +56,10 @@ class ChatCaptureActionsInstrumentedTest {
 			store.updateText(id, "reviewed")
 			assertEquals("reviewed", TextContextReviewStore(context).load(id)?.text)
 
-			store.discard(id)
+			assertTrue(store.discard(id))
 			assertNull(store.load(id))
+			assertTrue(store.discard(id))
+			assertTrue(store.discard("not-a-review-id"))
 		}
 
 	@Test

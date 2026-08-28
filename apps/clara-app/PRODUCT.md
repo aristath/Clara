@@ -94,7 +94,11 @@ draft storage and logs never receive the PIN value.
 Pending OCR and QR reviews keep immutable capture metadata in their atomic
 no-backup review file and the latest edited text in an immediate local-draft
 overlay. Restoration combines both layers; Add or Discard clears both so an
-obsolete review cannot reappear.
+obsolete review cannot reappear. File deletion is itself represented by a
+durable cleanup marker before the editor closes. A missing or corrupt review,
+storage rejection, or interrupted cleanup remains visible with an explicit
+retry and resumes after process recreation rather than silently abandoning a
+private file or looping on a stale active marker.
 
 Tool-server drafts, including write-only replacement credentials, stay wholly
 inside the Keystore-protected sensitive draft store. Every editor change is
