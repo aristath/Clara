@@ -5,6 +5,7 @@ import { emitChatActivity, emitRunContextUsage, emitRunText, maybePersistAssista
 import { ThinkTagWrapper } from "./think-wrapper"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { reasoningDelta } from "../llm/chat-deltas"
+import { estimateTokens } from "./compaction"
 
 interface ChatChunkUsage {
 	prompt_tokens?: unknown
@@ -33,6 +34,7 @@ export interface AssistantTurnInput {
 	tools: OpenAI.Chat.ChatCompletionTool[]
 	temperature?: number
 	maxTokens?: number
+	contextWindow?: number
 	requestIndex: number
 	signal: AbortSignal
 	tokenSeq: number
@@ -96,7 +98,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			stream: true as const,
 			stream_options: { include_usage: true },
 			temperature: input.temperature,
-			max_tokens: normalizeMaxTokens(input.maxTokens),
+			max_tokens: completionTokenBudget(input),
 		},
 		{
 			signal: input.signal,
@@ -214,6 +216,18 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 function normalizeMaxTokens(value: number | undefined): number {
 	if (typeof value !== "number" || !Number.isFinite(value)) return 64_000
 	return Math.max(1, Math.floor(value))
+}
+
+export function completionTokenBudget(
+	input: Pick<AssistantTurnInput, "maxTokens" | "contextWindow" | "messages" | "tools">,
+): number {
+	const desired = normalizeMaxTokens(input.maxTokens)
+	const contextWindow = input.contextWindow
+	if (typeof contextWindow !== "number" || !Number.isFinite(contextWindow) || contextWindow <= 0) return desired
+	const toolTokens = Math.ceil(JSON.stringify(input.tools).length / 3.5)
+	const promptTokens = estimateTokens(input.messages) + toolTokens
+	const safetyMargin = Math.max(512, Math.ceil(contextWindow * 0.01))
+	return Math.max(1, Math.min(desired, Math.floor(contextWindow) - promptTokens - safetyMargin))
 }
 
 function emitContextUsage(run: ChatRun, usage: { model: string; requestIndex: number } & ChatUsageSnapshot) {

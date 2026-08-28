@@ -40,6 +40,16 @@ export async function checkLLMHealth(baseUrl?: string, apiKey?: string, timeoutM
 	}
 }
 
+export async function fetchModelContextWindow(
+	baseUrl: string | undefined,
+	apiKey: string | undefined,
+	model: string,
+	signal: AbortSignal,
+): Promise<number | undefined> {
+	const contexts = await fetchRouterModelContexts(baseUrl, apiKey, signal)
+	return contexts[model]
+}
+
 async function fetchRouterModelContexts(
 	baseUrl: string | undefined,
 	apiKey: string | undefined,
@@ -68,10 +78,38 @@ async function fetchRouterModelContexts(
 				contexts[id] = Math.floor(context)
 			}
 		}
-		return contexts
+		try {
+			const aliasesResponse = await fetch(`${url}/api/aliases`, { headers, signal })
+			if (!aliasesResponse.ok) return contexts
+			const aliasesPayload: unknown = await aliasesResponse.json()
+			return addAliasModelContexts(contexts, Array.isArray(aliasesPayload) ? aliasesPayload : [])
+		} catch {
+			return contexts
+		}
 	} catch {
 		return {}
 	}
+}
+
+export function addAliasModelContexts(modelContexts: Record<string, number>, rows: unknown[]): Record<string, number> {
+	const contexts = { ...modelContexts }
+	const targets = new Map<string, string>()
+	for (const row of rows) {
+		if (typeof row !== "object" || row === null) continue
+		const alias = (row as { alias?: unknown }).alias
+		const target = (row as { target?: unknown }).target
+		if (typeof alias === "string" && typeof target === "string" && alias && target) targets.set(alias, target)
+	}
+	for (const alias of targets.keys()) {
+		let target: string | undefined = alias
+		const seen = new Set<string>()
+		while (target && targets.has(target) && !seen.has(target)) {
+			seen.add(target)
+			target = targets.get(target)
+		}
+		if (target && contexts[target]) contexts[alias] = contexts[target]
+	}
+	return contexts
 }
 
 function routerApiUrl(baseUrl: string | undefined): string | null {
