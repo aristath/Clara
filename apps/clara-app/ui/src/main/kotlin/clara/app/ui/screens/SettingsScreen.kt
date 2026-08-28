@@ -52,7 +52,6 @@ import clara.app.ui.assistant.PhoneAccessPanel
 import clara.app.ui.components.QuietCard
 import clara.app.ui.components.QuietTab
 import clara.app.ui.design.ClaraPalette
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 
 private const val BASIC_SETTINGS_DRAFT_KEY = "settings:basic"
@@ -104,11 +103,22 @@ fun SettingsScreen(
 		if (initialSection != null) section = initialSection
 	}
 
-	fun persistSettingsDrafts() {
-		val runtimeDraft = runtime?.copy(llmApiKey = "")?.takeIf { it != savedRuntime }
-		val userDraft = user?.takeIf { it != savedUser }
-		val automationDraft = automation?.takeIf { it != savedAutomation }
-		val permissionsDraft = toolPermissions?.takeIf { it != savedToolPermissions }
+	fun persistSettingsDrafts(
+		currentRuntime: RuntimeSettingsDraft? = runtime,
+		currentUser: UserSettingsDraft? = user,
+		currentAutomation: AutomationDraft? = automation,
+		currentMemoryStore: MemoryStoreDraft? = memoryStore,
+		currentToolPermissions: ToolPermissionsDraft? = toolPermissions,
+		baselineRuntime: RuntimeSettingsDraft? = savedRuntime,
+		baselineUser: UserSettingsDraft? = savedUser,
+		baselineAutomation: AutomationDraft? = savedAutomation,
+		baselineMemoryStore: MemoryStoreDraft? = savedMemoryStore,
+		baselineToolPermissions: ToolPermissionsDraft? = savedToolPermissions,
+	) {
+		val runtimeDraft = currentRuntime?.copy(llmApiKey = "")?.takeIf { it != baselineRuntime }
+		val userDraft = currentUser?.takeIf { it != baselineUser }
+		val automationDraft = currentAutomation?.takeIf { it != baselineAutomation }
+		val permissionsDraft = currentToolPermissions?.takeIf { it != baselineToolPermissions }
 		val drafts =
 			BasicSettingsDrafts(runtimeDraft, userDraft, automationDraft, permissionsDraft)
 				.takeUnless {
@@ -116,8 +126,8 @@ fun SettingsScreen(
 				}
 		restoredBasic = drafts
 		repository.saveDraft(BASIC_SETTINGS_DRAFT_KEY, drafts?.let(::storedBasicSettingsDrafts))
-		repository.saveSensitiveDraft(RUNTIME_SECRET_DRAFT_KEY, runtime?.llmApiKey?.takeIf(String::isNotEmpty))
-		val memoryDraft = memoryStore?.takeIf { it != savedMemoryStore }
+		repository.saveSensitiveDraft(RUNTIME_SECRET_DRAFT_KEY, currentRuntime?.llmApiKey?.takeIf(String::isNotEmpty))
+		val memoryDraft = currentMemoryStore?.takeIf { it != baselineMemoryStore }
 		repository.saveSensitiveDraft(MEMORY_SETTINGS_DRAFT_KEY, memoryDraft?.let(::storedMemoryStoreDraft))
 	}
 
@@ -148,24 +158,6 @@ fun SettingsScreen(
 		}
 		toolCatalog = parseToolCatalog(catalogResult.getOrNull() as? JsonObject)
 		loading = false
-	}
-
-	LaunchedEffect(
-		runtime,
-		user,
-		automation,
-		memoryStore,
-		toolPermissions,
-		savedRuntime,
-		savedUser,
-		savedAutomation,
-		savedMemoryStore,
-		savedToolPermissions,
-		loading,
-	) {
-		if (loading) return@LaunchedEffect
-		delay(250)
-		persistSettingsDrafts()
 	}
 
 	LaunchedEffect(notice, error) {
@@ -214,7 +206,11 @@ fun SettingsScreen(
 						RuntimeSettingsCard(
 							draft = draft,
 							apiKeyConfigured = apiKeyConfigured,
-							onChange = { runtime = it; notice = null },
+							onChange = { next ->
+								persistSettingsDrafts(currentRuntime = next)
+								runtime = next
+								notice = null
+							},
 							onSave = {
 								val validation = runtime?.validationError()
 								if (validation != null) {
@@ -227,9 +223,10 @@ fun SettingsScreen(
 									if (runtime!!.llmApiKey.isNotEmpty()) {
 										apiKeyConfigured = true
 									}
-									runtime = runtime!!.copy(llmApiKey = "")
-									savedRuntime = runtime
-									persistSettingsDrafts()
+									val saved = runtime!!.copy(llmApiKey = "")
+									persistSettingsDrafts(currentRuntime = saved, baselineRuntime = saved)
+									runtime = saved
+									savedRuntime = saved
 									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 								}
 							},
@@ -240,7 +237,11 @@ fun SettingsScreen(
 					item {
 						ContextSettingsCard(
 							draft = draft,
-							onChange = { user = it; notice = null },
+							onChange = { next ->
+								persistSettingsDrafts(currentUser = next)
+								user = next
+								notice = null
+							},
 							onSave = {
 								val validation = user?.validationError()
 								if (validation != null) {
@@ -250,8 +251,9 @@ fun SettingsScreen(
 									if (queued.isSuccess) {
 										notice = "Context settings queued for Clara"
 										error = null
-										savedUser = user
-										persistSettingsDrafts()
+										val saved = user
+										persistSettingsDrafts(currentUser = saved, baselineUser = saved)
+										savedUser = saved
 									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 								}
 							},
@@ -262,7 +264,11 @@ fun SettingsScreen(
 					item {
 						AutomationSettingsCard(
 							draft = draft,
-							onChange = { automation = it; notice = null },
+							onChange = { next ->
+								persistSettingsDrafts(currentAutomation = next)
+								automation = next
+								notice = null
+							},
 							onSave = {
 								val validation = automation?.validationError()
 								if (validation != null) {
@@ -272,8 +278,9 @@ fun SettingsScreen(
 									if (queued.isSuccess) {
 										notice = "Automation settings queued for Clara"
 										error = null
-										savedAutomation = automation
-										persistSettingsDrafts()
+										val saved = automation
+										persistSettingsDrafts(currentAutomation = saved, baselineAutomation = saved)
+										savedAutomation = saved
 									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 								}
 							},
@@ -284,7 +291,11 @@ fun SettingsScreen(
 					item {
 						MemoryStoreSettingsCard(
 							draft = draft,
-							onChange = { memoryStore = it; notice = null },
+							onChange = { next ->
+								persistSettingsDrafts(currentMemoryStore = next)
+								memoryStore = next
+								notice = null
+							},
 							onSave = {
 								val validation = memoryStore?.validationError()
 								if (validation != null) {
@@ -295,9 +306,9 @@ fun SettingsScreen(
 										notice = "Memory backend settings queued for Clara"
 										error = null
 										val saved = memoryStore!!.copy(embeddingApiKey = "", llmApiKey = "")
+										persistSettingsDrafts(currentMemoryStore = saved, baselineMemoryStore = saved)
 										memoryStore = saved
 										savedMemoryStore = saved
-										persistSettingsDrafts()
 									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 								}
 							},
@@ -309,14 +320,19 @@ fun SettingsScreen(
 						ToolPermissionsSettingsCard(
 							draft = draft,
 							tools = toolCatalog,
-							onChange = { toolPermissions = it; notice = null },
+							onChange = { next ->
+								persistSettingsDrafts(currentToolPermissions = next)
+								toolPermissions = next
+								notice = null
+							},
 							onSave = {
 								val queued = repository.mutate("settings.update", toolPermissions!!.mutationPayload())
 								if (queued.isSuccess) {
 									notice = "Tool permissions queued for Clara"
 									error = null
-									savedToolPermissions = toolPermissions
-									persistSettingsDrafts()
+									val saved = toolPermissions
+									persistSettingsDrafts(currentToolPermissions = saved, baselineToolPermissions = saved)
+									savedToolPermissions = saved
 								} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 							},
 						)

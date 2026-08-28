@@ -101,6 +101,12 @@ inside the Keystore-protected sensitive draft store. Every editor change is
 persisted before display; Back preserves it, successful queueing removes it,
 and Discard draft is the only non-save path that clears it.
 
+Runtime, context, automation, memory-backend, and tool-permission settings use
+that same lossless edit boundary. Each change is persisted before it appears;
+successful queueing clears only the saved section while retaining unrelated
+unfinished settings. Runtime API keys and the complete memory-backend draft
+remain exclusively in the Keystore-protected store, never in ordinary drafts.
+
 The chat composer exposes the Android IME Send action. With a hardware
 keyboard, Enter remains available for multiline prompts and Ctrl+Enter (or
 Command+Enter) sends through the same durable queue path as the visible Send
