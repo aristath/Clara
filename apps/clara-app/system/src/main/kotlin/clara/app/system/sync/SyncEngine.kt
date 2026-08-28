@@ -1,5 +1,6 @@
 package clara.app.system.sync
 
+import android.util.Log
 import clara.app.system.automation.AutomationLocalPendingChange
 import clara.app.system.automation.AutomationRepository
 import clara.app.system.automation.parseAutomationRules
@@ -43,6 +44,10 @@ class SyncEngine(
 	private val scope: CoroutineScope,
 	private val db: MirrorDb,
 ) {
+	private companion object {
+		const val TAG = "SyncEngine"
+	}
+
 	private val mutex = Mutex()
 	private val cycleMs = 5_000L
 
@@ -77,12 +82,28 @@ class SyncEngine(
 			lastError = "pipe closed: $reason"
 			// The owning service re-dials the onion endpoint.
 		}
-		if (cycle == null) {
+		if (cycle?.isActive != true) {
 			cycle =
 				scope.launch {
+					Log.i(TAG, "periodic sync started")
+					var completedCycles = 0L
 					while (isActive) {
-						mutex.withLock { runCatching { cycleOnce() } }
+						val result = mutex.withLock { runCatching { cycleOnce() } }
+						result.onFailure { failure ->
+							lastError = "sync failed: ${failure.message ?: failure::class.java.simpleName}"
+							Log.w(TAG, "periodic sync failed", failure)
+						}
+						if (result.isSuccess) {
+							completedCycles += 1
+							if (completedCycles <= 3 || completedCycles % 12 == 0L) {
+								Log.d(TAG, "periodic sync completed cycle=$completedCycles")
+							}
+						}
 						delay(cycleMs)
+					}
+				}.also { job ->
+					job.invokeOnCompletion { failure ->
+						if (failure != null) Log.w(TAG, "periodic sync stopped", failure) else Log.i(TAG, "periodic sync stopped")
 					}
 				}
 		}
