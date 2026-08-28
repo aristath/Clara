@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,8 +61,8 @@ class AssistantSessionScreenInstrumentedTest {
 		compose.onAllNodesWithText("Visible page").assertCountEquals(0)
 		compose.onNodeWithContentDescription("Expand screen context").performClick()
 		compose.onNodeWithText("Visible page").assertIsDisplayed()
-		compose.onNodeWithText("Summary").assertIsDisplayed()
-		compose.onNodeWithText("Sending…").assertIsDisplayed()
+		compose.onNodeWithText("Summary").performScrollTo().assertIsDisplayed()
+		compose.onNodeWithText("Sending…").performScrollTo().assertIsDisplayed()
 		compose.onNodeWithText("Ask Clara…").performTextInput("hello")
 		compose.onNodeWithContentDescription("Start voice conversation").performClick()
 		compose.onNodeWithContentDescription("Continue in Clara").performClick()
