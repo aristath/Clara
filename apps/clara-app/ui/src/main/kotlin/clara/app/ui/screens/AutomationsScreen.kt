@@ -99,18 +99,28 @@ fun AutomationsScreen(repository: ClaraRepository) {
 	var editor by remember(repository) { mutableStateOf(decodeAutomationEditor(repository.loadDraft(AUTOMATION_EDITOR_DRAFT))) }
 	var notice by rememberSaveable { mutableStateOf<String?>(null) }
 
-	fun updateEditor(value: AutomationEditorState) {
-		editor = value
-		repository.saveDraft(AUTOMATION_EDITOR_DRAFT, value.encode())
-		notice = null
-	}
+	fun updateEditor(value: AutomationEditorState): Boolean =
+		repository.replaceDrafts(mapOf(AUTOMATION_EDITOR_DRAFT to value.encode())).fold(
+			onSuccess = {
+				editor = value
+				notice = null
+				true
+			},
+			onFailure = {
+				notice = "Couldn’t save this automation draft locally. Free storage and try again."
+				false
+			},
+		)
 	fun openEditor(initial: AutomationEditorState) {
 		val stored = decodeAutomationEditor(repository.loadDraft(AUTOMATION_EDITOR_DRAFT))
 		updateEditor(stored?.takeIf { it.id == initial.id } ?: initial)
 	}
 	fun closeEditor(discard: Boolean = false) {
+		if (discard && repository.replaceDrafts(mapOf(AUTOMATION_EDITOR_DRAFT to null)).isFailure) {
+			notice = "Couldn’t discard this automation draft locally. Free storage and try again."
+			return
+		}
 		editor = null
-		if (discard) repository.saveDraft(AUTOMATION_EDITOR_DRAFT, null)
 		notice = null
 	}
 	BackHandler(enabled = editor != null) { closeEditor() }
@@ -118,7 +128,7 @@ fun AutomationsScreen(repository: ClaraRepository) {
 	if (editor != null) {
 		AutomationRuleEditor(
 			state = editor!!,
-			onChange = ::updateEditor,
+			onChange = { updateEditor(it) },
 			onClose = { closeEditor() },
 			onDiscard = { closeEditor(discard = true) },
 			onSave = { state ->
@@ -129,21 +139,26 @@ fun AutomationsScreen(repository: ClaraRepository) {
 				}
 				val result =
 					if (state.id == null) {
-						automations.create(draft.getOrThrow()).map { Unit }
+						automations.create(draft.getOrThrow(), mapOf(AUTOMATION_EDITOR_DRAFT to null)).map { Unit }
 					} else {
 						val current = snapshot.rules.firstOrNull { it.rule.id == state.id }?.rule
 						when {
 							current == null -> Result.failure(IllegalStateException("This rule no longer exists"))
 							current.revision != state.revision -> Result.failure(IllegalStateException("This rule changed. Close and reopen it before saving."))
-							else -> automations.update(current, draft.getOrThrow())
+							else -> automations.update(current, draft.getOrThrow(), mapOf(AUTOMATION_EDITOR_DRAFT to null))
 						}
 					}
-				if (result.isSuccess) closeEditor(discard = true) else notice = result.exceptionOrNull()?.message ?: "Unable to save this rule"
+				if (result.isSuccess) closeEditor() else notice = result.exceptionOrNull()?.message ?: "Unable to save this rule"
 			},
 			onArchive = { state ->
 				val current = snapshot.rules.firstOrNull { it.rule.id == state.id }?.rule ?: return@AutomationRuleEditor
-				val result = if (current.archived) automations.restore(current) else automations.archive(current)
-				if (result.isSuccess) closeEditor(discard = true) else notice = result.exceptionOrNull()?.message
+				val result =
+					if (current.archived) {
+						automations.restore(current, mapOf(AUTOMATION_EDITOR_DRAFT to null))
+					} else {
+						automations.archive(current, mapOf(AUTOMATION_EDITOR_DRAFT to null))
+					}
+				if (result.isSuccess) closeEditor() else notice = result.exceptionOrNull()?.message
 			},
 			notice = notice,
 		)
