@@ -13,6 +13,8 @@ recovery are specified in [Android voice notes](android-voice-notes.md).
 Long-form checkpointing, visible recording state, review, and time-indexed
 transcription are specified in
 [Android meeting recording](android-meeting-recording.md).
+Persistent browsing and editing of explicitly selected directory trees is
+specified in [Android phone folders](android-phone-folders.md).
 
 Android's share sheet is a second entry point for the same workflow. Shared
 text, links, one file, or several files open a new Clara chat. `content://`

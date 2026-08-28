@@ -45,6 +45,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,6 +73,7 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
 import clara.app.ui.components.QuietCard
 import clara.app.ui.files.AndroidWorkspaceFileUiActions
+import clara.app.ui.files.PhoneFolderUiActions
 import clara.app.ui.files.UploadQueueCard
 import clara.app.ui.files.WorkspaceFileUiActions
 import kotlinx.coroutines.Dispatchers
@@ -85,19 +88,50 @@ import java.nio.charset.StandardCharsets
 import java.text.DecimalFormat
 
 private enum class CreateKind { FILE, FOLDER }
+private enum class FilesSource { CLARA, PHONE }
 private const val ACTIVE_FILE_DETAIL_KEY = "file:active-detail"
 
 @Composable
 fun FilesScreen(
 	repository: ClaraRepository,
 	providedActions: WorkspaceFileUiActions? = null,
+	providedPhoneActions: PhoneFolderUiActions? = null,
+	startOnPhone: Boolean = false,
+) {
+	var source by rememberSaveable(startOnPhone) { mutableStateOf(if (startOnPhone) FilesSource.PHONE else FilesSource.CLARA) }
+	var workspaceDirectory by rememberSaveable { mutableStateOf("") }
+	Column(Modifier.fillMaxSize()) {
+		TabRow(selectedTabIndex = source.ordinal) {
+			Tab(selected = source == FilesSource.CLARA, onClick = { source = FilesSource.CLARA }, text = { Text("Clara") })
+			Tab(selected = source == FilesSource.PHONE, onClick = { source = FilesSource.PHONE }, text = { Text("Phone") })
+		}
+		Box(Modifier.weight(1f)) {
+			when (source) {
+				FilesSource.CLARA ->
+					WorkspaceFilesPane(
+						repository = repository,
+						providedActions = providedActions,
+						currentPath = workspaceDirectory,
+						onCurrentPath = { workspaceDirectory = it },
+					)
+				FilesSource.PHONE -> PhoneFoldersPane(repository, workspaceDirectory, providedPhoneActions)
+			}
+		}
+	}
+}
+
+@Composable
+private fun WorkspaceFilesPane(
+	repository: ClaraRepository,
+	providedActions: WorkspaceFileUiActions?,
+	currentPath: String,
+	onCurrentPath: (String) -> Unit,
 ) {
 	val context = LocalContext.current
 	val defaultActions = remember(context) { AndroidWorkspaceFileUiActions(context) }
 	val actions = providedActions ?: defaultActions
 	val scope = rememberCoroutineScope()
 	val revision by repository.revision.collectAsState()
-	var currentPath by rememberSaveable { mutableStateOf("") }
 	var query by rememberSaveable { mutableStateOf("") }
 	var listing by remember { mutableStateOf<WorkspaceListing?>(null) }
 	var openedPath by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_FILE_DETAIL_KEY).orEmpty()) }
@@ -223,7 +257,7 @@ fun FilesScreen(
 		if (openedPath.isNotEmpty()) {
 			closeFile()
 		} else {
-			currentPath = listing?.parentPath.orEmpty()
+			onCurrentPath(listing?.parentPath.orEmpty())
 			query = ""
 		}
 	}
@@ -344,7 +378,7 @@ fun FilesScreen(
 				horizontalArrangement = Arrangement.spacedBy(8.dp),
 			) {
 				if (listing?.parentPath != null) {
-					IconButton(onClick = { currentPath = listing?.parentPath.orEmpty(); query = "" }) {
+					IconButton(onClick = { onCurrentPath(listing?.parentPath.orEmpty()); query = "" }) {
 						Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Parent folder")
 					}
 				}
@@ -430,7 +464,7 @@ fun FilesScreen(
 						entry = entry,
 						onOpen = {
 							if (entry.directory) {
-								currentPath = entry.path
+								onCurrentPath(entry.path)
 								query = ""
 							} else {
 								openFile(entry)
@@ -815,7 +849,7 @@ private fun DetailRestoringHeader(title: String, backDescription: String, onBack
 	}
 }
 
-private fun formatFileSize(bytes: Long): String {
+internal fun formatFileSize(bytes: Long): String {
 	if (bytes < 1024) return "$bytes B"
 	val units = arrayOf("KB", "MB", "GB")
 	var value = bytes.toDouble()

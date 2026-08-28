@@ -29,6 +29,7 @@ import clara.app.system.files.PipeFileTransfer
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.PipeFileUpload
 import clara.app.system.files.LocalUploadStore
+import clara.app.system.files.PhoneFolderAccess
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.health.PhoneHealthAccess
@@ -1010,12 +1011,14 @@ class DataSyncService : Service() {
 			AccessibilityPolicyStore(appContext).clear()
 			PhoneContextAccess.clear(appContext)
 			PhoneHealthAccess.clear(appContext)
+			PhoneFolderAccess.clear(appContext)
 			DeviceIdentity.clear(appContext)
 			SensitiveDraftStore.clear(appContext)
 			SensitivePayloadCodec.clear(appContext)
 			appContext.deleteDatabase(MirrorDb.NAME)
 			appContext.getSystemService(NotificationManager::class.java).cancelAll()
 			File(appContext.cacheDir, "clara-downloads").deleteRecursively()
+			File(appContext.noBackupFilesDir, LocalUploadStore.DIRECTORY).deleteRecursively()
 			File(appContext.cacheDir, LocalUploadStore.DIRECTORY).deleteRecursively()
 			appContext.stopService(Intent(appContext, DataSyncService::class.java))
 			pendingPin = null

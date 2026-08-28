@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 	<application>
+		<provider
+			android:name="clara.app.ui.UpgradeDocumentsProvider"
+			android:authorities="${applicationId}.phone-folder-upgrade"
+			android:exported="true"
+			android:grantUriPermissions="true"
+			android:process=":upgrade_provider" />
 		<activity
 			android:name="clara.app.ui.assistant.AssistFixtureActivity"
 			android:exported="true" />

@@ -28,9 +28,11 @@ class SensitiveDraftStore(
 ) {
 	private val directory = File(context.applicationContext.filesDir, DIRECTORY)
 
-	fun load(key: String): String? = synchronized(fileLock) {
+	fun load(key: String): String? = loadResult(key).getOrNull()
+
+	fun loadResult(key: String): Result<String?> = synchronized(fileLock) {
 		val file = fileFor(key)
-		if (!file.isFile) return@synchronized null
+		if (!file.isFile) return@synchronized Result.success(null)
 		runCatching {
 			val encoded = file.readBytes()
 			require(encoded.size > MAGIC.size + 1 && encoded.copyOfRange(0, MAGIC.size).contentEquals(MAGIC))
@@ -45,7 +47,7 @@ class SensitiveDraftStore(
 			)
 			cipher.updateAAD(key.toByteArray(StandardCharsets.UTF_8))
 			String(cipher.doFinal(encoded.copyOfRange(payloadStart, encoded.size)), StandardCharsets.UTF_8)
-		}.getOrNull()
+		}
 	}
 
 	fun save(
