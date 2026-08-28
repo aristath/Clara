@@ -2,9 +2,11 @@ package clara.app.system.sync
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -93,6 +95,7 @@ internal fun prepareOfflineMutation(
 		val prefix = if (operation == "memory.create") "local-memory" else "local-calendar-link"
 		return JsonObject(payload + (LOCAL_RPC_ENTITY_ID to JsonPrimitive("$prefix-${newClientRef()}")))
 	}
+	prepareEntityPrecondition(operation, payload, canonicalRows)?.let { return it }
 	val entity = createEntity(operation) ?: return payload
 	if (payload.localId() != null && payload.clientRef() != null) return payload
 	val occupied = buildSet {
@@ -113,6 +116,98 @@ internal fun prepareOfflineMutation(
 		}
 	}
 	error("Unable to allocate a local entity identity")
+}
+
+private fun prepareEntityPrecondition(
+	operation: String,
+	payload: JsonObject,
+	rows: List<JsonObject>,
+): JsonObject? {
+	if (payload["ifMatch"] is JsonObject) return payload
+	val entity = mutationIdEntity(operation) ?: return null
+	val id = payload["id"]?.jsonPrimitive?.intOrNull ?: return payload
+	val current = rows.firstOrNull { it["id"]?.jsonPrimitive?.intOrNull == id } ?: return payload
+	val fields =
+		if (operation == deleteOperation(entity)) {
+			entityMutableFields(entity)
+		} else {
+			entityMutableFields(entity).filterTo(linkedSetOf()) { it in payload }
+		}
+	if (fields.isEmpty()) return payload
+	val base = buildJsonObject {
+		for (field in fields) put(field, entityFieldValue(entity, field, current))
+	}
+	return JsonObject(payload + ("ifMatch" to base))
+}
+
+private fun entityMutableFields(entity: String): LinkedHashSet<String> =
+	when (entity) {
+		"todos" ->
+			linkedSetOf(
+				"title",
+				"description",
+				"done",
+				"priority",
+				"tags",
+				"dependencyIds",
+				"dueAt",
+				"metadata",
+				"sortOrder",
+				"archived",
+				"recurrence",
+			)
+		"events" -> linkedSetOf("title", "description", "allDay", "metadata", "at", "duration", "recurrence")
+		else -> linkedSetOf()
+	}
+
+private fun entityFieldValue(
+	entity: String,
+	field: String,
+	row: JsonObject,
+): JsonElement =
+	when (entity to field) {
+		"todos" to "title" -> row.value("title") ?: JsonPrimitive("Untitled")
+		"todos" to "description" -> row.value("description") ?: JsonPrimitive("")
+		"todos" to "done" -> JsonPrimitive(row.booleanValue("done") ?: false)
+		"todos" to "priority" -> row.value("priority") ?: JsonPrimitive("normal")
+		"todos" to "tags" -> row.jsonValue("tags") ?: JsonArray(emptyList())
+		"todos" to "dependencyIds" -> row.jsonValue("dependencyIds", "dependencies") ?: JsonArray(emptyList())
+		"todos" to "dueAt" -> row.jsonValue("dueAt", "due_at") ?: JsonNull
+		"todos" to "metadata" -> row.jsonValue("metadata") ?: JsonObject(emptyMap())
+		"todos" to "sortOrder" -> JsonPrimitive(row.numberValue("sortOrder", "sort_order") ?: 0.0)
+		"todos" to "archived" ->
+			JsonPrimitive(
+				row.booleanValue("archived")
+					?: row.value("archivedAt", "archived_at")?.let { it !is JsonNull }
+					?: false,
+			)
+		"todos" to "recurrence" -> row.jsonValue("recurrence") ?: JsonNull
+		"events" to "title" -> row.value("title") ?: JsonPrimitive("Untitled")
+		"events" to "description" -> row.value("description") ?: JsonPrimitive("")
+		"events" to "allDay" -> JsonPrimitive(row.booleanValue("allDay", "all_day") ?: false)
+		"events" to "metadata" -> row.jsonValue("metadata") ?: JsonObject(emptyMap())
+		"events" to "at" -> row.jsonValue("at") ?: JsonObject(emptyMap())
+		"events" to "duration" -> row.value("duration") ?: JsonPrimitive("PT0S")
+		"events" to "recurrence" -> row.jsonValue("recurrence") ?: JsonNull
+		else -> JsonNull
+	}
+
+private fun JsonObject.value(vararg names: String): JsonElement? = names.firstNotNullOfOrNull { this[it] }
+
+private fun JsonObject.jsonValue(vararg names: String): JsonElement? {
+	val value = value(*names) ?: return null
+	if (value !is JsonPrimitive || !value.isString) return value
+	return runCatching { Json.parseToJsonElement(value.content) }.getOrElse { value }
+}
+
+private fun JsonObject.booleanValue(vararg names: String): Boolean? {
+	val value = value(*names) as? JsonPrimitive ?: return null
+	return value.booleanOrNull ?: value.intOrNull?.let { it != 0 } ?: value.content.toBooleanStrictOrNull()
+}
+
+private fun JsonObject.numberValue(vararg names: String): Double? {
+	val value = value(*names) as? JsonPrimitive ?: return null
+	return value.doubleOrNull ?: value.content.toDoubleOrNull()
 }
 
 internal fun projectOfflineRows(
@@ -203,6 +298,21 @@ internal fun resolveOfflineWirePayload(
 				}
 			}
 			output["dependencyIds"] = JsonArray(resolved)
+		}
+		val ifMatch = output["ifMatch"] as? JsonObject
+		val baseDependencies = ifMatch?.get("dependencyIds") as? JsonArray
+		if (ifMatch != null && baseDependencies != null) {
+			val resolved = mutableListOf<JsonElement>()
+			for (value in baseDependencies) {
+				val id = value.jsonPrimitive.intOrNull ?: return OfflineWirePayload.Invalid("todo_precondition_invalid")
+				if (id < 0) {
+					val remote = remoteIdFor("todos", id) ?: return OfflineWirePayload.Waiting("todos", id)
+					resolved += JsonPrimitive(remote)
+				} else {
+					resolved += value
+				}
+			}
+			output["ifMatch"] = JsonObject(ifMatch + ("dependencyIds" to JsonArray(resolved)))
 		}
 	}
 	if (operation == "phone.calendar.link") {

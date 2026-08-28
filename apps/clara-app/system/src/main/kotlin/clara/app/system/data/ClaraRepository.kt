@@ -89,6 +89,12 @@ class ClaraRepository(
 		return Result.success(Unit)
 	}
 
+	fun keepFailedConflict(idemKey: String): Result<Unit> {
+		if (!source.keepFailedConflict(idemKey)) return Result.failure(IllegalStateException("Conflict is not ready to resolve"))
+		recoveryRevision.update { it + 1 }
+		return Result.success(Unit)
+	}
+
 	fun observeRows(entity: String): Flow<List<JsonObject>> = source.revision.map { source.rows(entity) }
 
 	fun mutate(
@@ -107,6 +113,14 @@ class ClaraRepository(
 		draftUpdates: Map<String, String?>,
 	): Result<Unit> {
 		val prepared = prepareMutation(op, payload)
+		when (source.amendFailedConflictWithDraftUpdates(op, prepared, draftUpdates)) {
+			ConflictAmendResult.AMENDED -> {
+				mutationRevision.update { it + 1 }
+				return Result.success(Unit)
+			}
+			ConflictAmendResult.FAILED -> return Result.failure(IllegalStateException("Unable to amend conflicted change"))
+			ConflictAmendResult.NOT_FOUND -> Unit
+		}
 		if (!runCatching { source.enqueueWithDraftUpdates(op, prepared, draftUpdates) }.getOrDefault(false)) {
 			return Result.failure(IllegalStateException("Unable to queue change and update drafts"))
 		}
@@ -135,6 +149,8 @@ class ClaraRepository(
 			when (op) {
 				"todo.create" -> "todos"
 				"event.create" -> "events"
+				"todo.update", "todo.delete" -> "todos"
+				"event.update", "event.delete" -> "events"
 				"session.clear" -> "messages"
 				else -> null
 			}
@@ -145,7 +161,13 @@ class ClaraRepository(
 					op,
 					payload,
 					entity?.let(source::rows).orEmpty(),
-					source.queuedChanges(setOf(op)).map { OfflineQueuedMutation(it.operation, it.payload, it.status == QueuedChangeStatus.FAILED) },
+					source.queuedChanges(
+						when (entity) {
+							"todos" -> setOf("todo.create", "todo.update", "todo.delete")
+							"events" -> setOf("event.create", "event.update", "event.delete")
+							else -> setOf(op)
+						},
+					).map { OfflineQueuedMutation(it.operation, it.payload, it.status == QueuedChangeStatus.FAILED) },
 					newClientRef,
 				)
 			}

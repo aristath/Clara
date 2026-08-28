@@ -364,6 +364,32 @@ class SystemScreensInstrumentedTest {
 	}
 
 	@Test
+	fun diagnosticsMakesSameFieldConflictsInspectableAndExplicitlyResolvable() {
+		val source =
+			FakeSystemSource(
+				diagnosticsValues(),
+				failures =
+					listOf(
+						FailedChange(
+							"todo-conflict-1234",
+							"todo.update",
+							1,
+							"todo_conflict",
+							listOf("title", "dueAt"),
+						),
+					),
+			)
+		compose.setContent { ClaraTheme { DiagnosticsScreen(ClaraRepository(source)) } }
+
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("Review conflict").fetchSemanticsNodes().isNotEmpty() }
+		compose.onNodeWithText("Review conflict").performClick()
+		compose.onNodeWithText("Both versions changed: title, due date").assertIsDisplayed()
+		compose.onNodeWithText("Keep phone").performClick()
+		compose.onNodeWithText("Update todo queued with the phone version").assertIsDisplayed()
+		compose.runOnIdle { assertEquals(listOf("todo-conflict-1234"), source.keptConflicts) }
+	}
+
+	@Test
 	fun filesBrowseEditAndQueueWorkspaceMutations() {
 		val listing =
 			buildJsonObject {
@@ -858,6 +884,7 @@ internal class FakeSystemSource(
 	private val failures = failures.toMutableList()
 	val retried = mutableListOf<String>()
 	val discarded = mutableListOf<String>()
+	val keptConflicts = mutableListOf<String>()
 	val drafts = mutableMapOf<String, String>()
 	private val sensitiveDrafts = mutableMapOf<String, String>()
 	var lastDownload: RemoteFile? = null
@@ -925,6 +952,10 @@ internal class FakeSystemSource(
 	}
 	override fun discardFailedChange(idemKey: String): Boolean {
 		discarded += idemKey
+		return failures.removeAll { it.idemKey == idemKey }
+	}
+	override fun keepFailedConflict(idemKey: String): Boolean {
+		keptConflicts += idemKey
 		return failures.removeAll { it.idemKey == idemKey }
 	}
 

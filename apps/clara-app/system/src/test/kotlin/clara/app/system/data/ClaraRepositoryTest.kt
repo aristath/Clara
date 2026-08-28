@@ -116,6 +116,47 @@ class ClaraRepositoryTest {
 	}
 
 	@Test
+	fun `entity edits carry the exact projected field base to Core`() {
+		val source = FakeSource()
+		source.data["todos"] =
+			listOf(
+				buildJsonObject {
+					put("id", 7)
+					put("title", "Original")
+					put("description", "Untouched")
+				},
+			)
+		val repository = ClaraRepository(source)
+
+		repository.mutate("todo.update", buildJsonObject { put("id", 7); put("title", "Phone edit") }).getOrThrow()
+
+		assertEquals(
+			buildJsonObject { put("title", "Original") },
+			source.lastWrite?.second?.get("ifMatch"),
+		)
+	}
+
+	@Test
+	fun `normal editor save amends an existing conflict instead of stacking a write`() {
+		val source = FakeSource()
+		source.conflictAmendResult = ConflictAmendResult.AMENDED
+		source.data["events"] = listOf(buildJsonObject { put("id", 4); put("title", "Phone version") })
+		val repository = ClaraRepository(source)
+
+		val result =
+			repository.mutateWithDraftUpdates(
+				"event.update",
+				buildJsonObject { put("id", 4); put("title", "Amended version") },
+				mapOf("event:4" to null),
+			)
+
+		assertTrue(result.isSuccess)
+		assertEquals("event.update", source.amendedWrite?.first)
+		assertEquals("Amended version", source.amendedWrite?.second?.get("title")?.jsonPrimitive?.content)
+		assertEquals(null, source.lastWrite)
+	}
+
+	@Test
 	@OptIn(ExperimentalCoroutinesApi::class)
 	fun `failed changes update after recovery actions and mirror revisions`() =
 		runTest {
@@ -232,6 +273,8 @@ class ClaraRepositoryTest {
 		val drafts = mutableMapOf<String, String>()
 		val sensitiveDrafts = mutableMapOf<String, String>()
 		var sensitiveDraftFailure: Throwable? = null
+		var conflictAmendResult = ConflictAmendResult.NOT_FOUND
+		var amendedWrite: Pair<String, JsonObject>? = null
 		val failures = mutableListOf(FailedChange("failed-key-1234", "todo.create", 1, "title_required"))
 
 		override fun rows(entity: String): List<JsonObject> = data[entity].orEmpty()
@@ -253,6 +296,25 @@ class ClaraRepositoryTest {
 			if (sensitiveDraftFailure != null) return false
 			updates.forEach { (key, value) -> if (value == null) sensitiveDrafts.remove(key) else sensitiveDrafts[key] = value }
 			return true
+		}
+
+		override fun enqueueWithDraftUpdates(
+			op: String,
+			payload: JsonObject,
+			draftUpdates: Map<String, String?>,
+		): Boolean {
+			lastWrite = op to payload
+			draftUpdates.forEach { (key, value) -> if (value == null) drafts.remove(key) else drafts[key] = value }
+			return true
+		}
+
+		override fun amendFailedConflictWithDraftUpdates(
+			op: String,
+			payload: JsonObject,
+			draftUpdates: Map<String, String?>,
+		): ConflictAmendResult {
+			if (conflictAmendResult == ConflictAmendResult.AMENDED) amendedWrite = op to payload
+			return conflictAmendResult
 		}
 
 		override fun enqueueWithSensitiveDraftUpdates(
