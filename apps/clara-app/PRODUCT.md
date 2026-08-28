@@ -338,7 +338,9 @@ for the selected period. Posted, updated, ranking-changed, and removed states
 retain Android's visible application, channel, category, conversation, sender,
 timestamps, grouping, ranking, progress, redaction, and actions without claiming
 private app history. Core exposes searchable, correlated, grouped, prioritized,
-and reminder-aware tools. Every Android notification action requires a local
+and reminder-aware tools. Delayed or duplicate lifecycle delivery remains in
+the audit history but can never roll back the current snapshot or resurrect a
+removed notification. Every Android notification action requires a local
 confirmation and executes only against the still-active notification instance.
 
 ## Contacts and relationship knowledge

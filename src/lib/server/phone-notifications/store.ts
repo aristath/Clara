@@ -229,7 +229,8 @@ export function upsertPhoneNotification(
 			   removed_at = NULL,
 			   removal_reason = NULL,
 			   searchable_text = excluded.searchable_text,
-			   payload_json = excluded.payload_json`,
+			   payload_json = excluded.payload_json
+			 WHERE excluded.updated_at >= phone_notifications.updated_at`,
 		).run(key, id, devicePubkey, packageName, appName, channelId, category, postedAt, observedAt, search, encoded)
 		db.prepare(
 			`INSERT INTO phone_notification_events (record_key, event_type, occurred_at, payload_json)
@@ -259,9 +260,9 @@ export function removePhoneNotification(
 			.prepare(
 				`UPDATE phone_notifications
 				 SET active = 0, updated_at = MAX(updated_at, ?), removed_at = ?, removal_reason = ?
-				 WHERE record_key = ?`,
+				 WHERE record_key = ? AND active = 1 AND updated_at <= ?`,
 			)
-			.run(removedAt, removedAt, reason, key).changes
+			.run(removedAt, removedAt, reason, key, removedAt).changes
 		if (changed === 0) return false
 		db.prepare(
 			`INSERT INTO phone_notification_events (record_key, event_type, occurred_at, payload_json)
