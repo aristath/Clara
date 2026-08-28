@@ -1678,6 +1678,29 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun calendarExplainsBlockedTodosAndCannotQueueTheirCompletion() {
+		val due = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
+		val prerequisite =
+			buildJsonObject {
+				put("id", 10)
+				put("title", "Finish the prerequisite")
+				put("done", false)
+			}
+		val blocked =
+			datedTodoRow(due).let { row ->
+				JsonObject(row + ("dependency_ids" to buildJsonArray { add(JsonPrimitive(10)) }))
+			}
+		val source = FakePrimarySource(rows = mapOf("todos" to listOf(prerequisite, blocked)))
+		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithText("Blocked until Finish the prerequisite").assertIsDisplayed()
+		compose
+			.onNodeWithContentDescription("Complete Calendar commitment, blocked until Finish the prerequisite")
+			.assertIsNotEnabled()
+		compose.runOnIdle { assertTrue(source.enqueued.isEmpty()) }
+	}
+
+	@Test
 	fun calendarLinkSelectionStaysOpenUntilTheLinkIsDurablyQueued() {
 		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
 		val source =
