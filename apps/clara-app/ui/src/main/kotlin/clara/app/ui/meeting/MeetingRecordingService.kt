@@ -83,7 +83,12 @@ interface MeetingRecorder {
 	fun contentUri(recording: MeetingRecording): Uri
 }
 
-class AndroidMeetingRecorder(context: Context) : MeetingRecorder {
+class AndroidMeetingRecorder internal constructor(
+	context: Context,
+	private val discardStored: (String?) -> Boolean,
+) : MeetingRecorder {
+	constructor(context: Context) : this(context, MeetingRecordingStore(context.applicationContext)::discard)
+
 	private val appContext = context.applicationContext
 	override val state: StateFlow<MeetingRecordingState> = MeetingRecordingService.state
 
@@ -121,12 +126,13 @@ class AndroidMeetingRecorder(context: Context) : MeetingRecorder {
 		when (val current = state.value) {
 			is MeetingRecordingState.Recording, is MeetingRecordingState.Finalizing -> command(MeetingRecordingService.ACTION_DISCARD)
 			is MeetingRecordingState.Ready -> {
-				MeetingRecordingStore(appContext).discard(current.recording.id)
-				MeetingRecordingService.resetState()
+				if (runCatching { discardStored(current.recording.id) }.getOrDefault(false)) MeetingRecordingService.resetState()
+				else MeetingRecordingService.reportDiscardFailure(current.recording.id)
 			}
 			is MeetingRecordingState.Failed -> {
-				MeetingRecordingStore(appContext).discard(current.meetingId)
-				MeetingRecordingService.resetState()
+				val id = current.meetingId
+				if (id == null || runCatching { discardStored(id) }.getOrDefault(false)) MeetingRecordingService.resetState()
+				else MeetingRecordingService.reportDiscardFailure(id)
 			}
 			is MeetingRecordingState.Idle -> MeetingRecordingService.resetState()
 		}
@@ -212,10 +218,14 @@ class MeetingRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRe
 			updateNotification()
 		} catch (error: Throwable) {
 			releaseRecorder()
-			target?.let { store.discard(it.id) }
 			val id = target?.id
+			val discarded = runCatching { store.discard(id) }.getOrDefault(false)
 			target = null
-			fail(id, error.message ?: "The microphone could not start", recoverable = false)
+			fail(
+				id,
+				if (discarded) error.message ?: "The microphone could not start" else DISCARD_FAILURE,
+				recoverable = false,
+			)
 		}
 	}
 
@@ -405,12 +415,14 @@ class MeetingRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRe
 				?: (mutableState.value as? MeetingRecordingState.Finalizing)?.meetingId
 				?: (mutableState.value as? MeetingRecordingState.Ready)?.recording?.id
 				?: (mutableState.value as? MeetingRecordingState.Failed)?.meetingId
-		store.discard(id)
+		val discarded = runCatching { store.discard(id) }.getOrDefault(false)
 		target = null
 		segmentTarget = null
 		segments.clear()
 		savedDurationMs = 0L
-		mutableState.value = MeetingRecordingState.Idle()
+		mutableState.value =
+			if (discarded) MeetingRecordingState.Idle()
+			else MeetingRecordingState.Failed(id, DISCARD_FAILURE, recoverable = false)
 		shuttingDown = true
 		stopForeground(STOP_FOREGROUND_REMOVE)
 		stopSelf()
@@ -598,6 +610,8 @@ class MeetingRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRe
 			if (current !is MeetingRecordingState.Idle || current.notice != null) return
 			val restored = MeetingRecordingStore(context.applicationContext).restore()
 			when {
+				restored.cleanupFailedId != null ->
+					mutableState.value = MeetingRecordingState.Failed(restored.cleanupFailedId, DISCARD_FAILURE, recoverable = false)
 				restored.recording != null -> mutableState.value = MeetingRecordingState.Ready(restored.recording)
 				restored.recoverable != null -> {
 					val meeting = restored.recoverable
@@ -626,6 +640,10 @@ class MeetingRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRe
 			mutableState.value = MeetingRecordingState.Failed(id, error.message ?: "Meeting controls are unavailable", id != null)
 		}
 
+		internal fun reportDiscardFailure(id: String?) {
+			mutableState.value = MeetingRecordingState.Failed(id, DISCARD_FAILURE, recoverable = false)
+		}
+
 		internal fun resetState() {
 			mutableState.value = MeetingRecordingState.Idle()
 		}
@@ -637,5 +655,7 @@ class MeetingRecordingService : Service(), MediaRecorder.OnInfoListener, MediaRe
 			val seconds = totalSeconds % 60L
 			return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, seconds) else "%d:%02d".format(minutes, seconds)
 		}
+
+		private const val DISCARD_FAILURE = "The meeting recording could not be deleted. Free storage and try Discard again."
 	}
 }

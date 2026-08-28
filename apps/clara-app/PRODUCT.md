@@ -260,6 +260,14 @@ incomplete capture is deleted. A finalized MP4 is previewed before the user adds
 it to the existing durable Tor upload queue. Screen recording is video-only;
 audio recording remains a separate explicit authority.
 
+Voice notes, meeting recordings, and screen recordings treat Discard as a
+durable private-file transaction. A fsynced tombstone outside the recording
+directory is written before recursive deletion begins, so a process death or
+partial filesystem failure cannot resurrect content that the user discarded.
+Failed cleanup remains visible in the existing recording strip with a retry;
+startup consumes the same tombstone before considering any recording
+reviewable or recoverable.
+
 The Files surface also complements Clara's box workspace with persistent,
 user-selected Android folders. Android's system folder picker defines each exact
 tree; Clara requests no blanket storage or media permission. Provider identities

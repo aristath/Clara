@@ -81,8 +81,29 @@ class MeetingRecordingStoreTest {
 		checkpoint(store, meeting, 0, 1_000)
 
 		assertThrows(IllegalStateException::class.java) { store.prepare("Two") }
-		store.discard(meeting.id)
+		assertTrue(store.discard(meeting.id))
 		assertEquals("Two", store.prepare("Two").title)
+	}
+
+	@Test
+	fun `deletion intent resumes instead of finalizing after process interruption`() {
+		val store = MeetingRecordingStore(temporary)
+		val meeting = store.prepare("Delete me")
+		checkpoint(store, meeting, 0, 1_000)
+		File(temporary, ".delete-${meeting.id}").writeText(meeting.id)
+		val blocked = MeetingRecordingStore(temporary, deleteTree = { false }).restore()
+		assertNull(blocked.recording)
+		assertNull(blocked.recoverable)
+		assertEquals(meeting.id, blocked.cleanupFailedId)
+		assertTrue(File(temporary, ".delete-${meeting.id}").isFile)
+		assertThrows(IllegalStateException::class.java) { MeetingRecordingStore(temporary, deleteTree = { false }).prepare("Blocked") }
+
+		val restored = MeetingRecordingStore(temporary).restore()
+
+		assertNull(restored.recording)
+		assertNull(restored.recoverable)
+		assertNull(restored.cleanupFailedId)
+		assertFalse(File(temporary, meeting.id).exists())
 	}
 
 	@Test

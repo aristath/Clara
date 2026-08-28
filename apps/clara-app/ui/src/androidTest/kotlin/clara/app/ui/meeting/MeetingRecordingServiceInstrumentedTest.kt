@@ -127,6 +127,30 @@ class MeetingRecordingServiceInstrumentedTest {
 		assertTrue(recovered.durationMs >= MeetingRecordingStore.MIN_SEGMENT_MS)
 	}
 
+	@Test
+	fun rejectedReadyDiscardStaysVisibleAndCanBeRetried() {
+		val store = MeetingRecordingStore(context)
+		val meeting = store.prepare("Discard recovery")
+		val segment = store.prepareSegment(meeting)
+		segment.partialFile.writeBytes(ByteArray(2_048))
+		store.finishSegment(segment, 1_000)
+		val recoverable = store.beginFinalization(meeting)
+		val recording = store.publish(recoverable.target, store.mergedPartial(meeting).apply { writeBytes(ByteArray(2_048)) })
+		MeetingRecordingService.resetState()
+		recorder.restore()
+		waitFor { recorder.state.value is MeetingRecordingState.Ready }
+
+		AndroidMeetingRecorder(context) { false }.discard()
+
+		val failed = recorder.state.value as MeetingRecordingState.Failed
+		assertEquals(recording.id, failed.meetingId)
+		assertFalse(failed.recoverable)
+		assertTrue(recording.file.exists())
+		AndroidMeetingRecorder(context, store::discard).discard()
+		waitFor { recorder.state.value is MeetingRecordingState.Idle }
+		assertTrue(!recording.file.exists())
+	}
+
 	private fun grant(permission: String) {
 		if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
 		InstrumentationRegistry.getInstrumentation().uiAutomation

@@ -43,12 +43,14 @@ internal data class ScreenRecordingTarget(
 internal data class ScreenRecordingRestoration(
 	val recording: ScreenRecording?,
 	val interruptedRecordingDiscarded: Boolean,
+	val cleanupFailedId: String? = null,
 )
 
 /** Durable single-draft storage; unfinished projections are never presented as valid video. */
 internal class ScreenRecordingStore(
 	private val root: File,
 	private val now: () -> Long = System::currentTimeMillis,
+	private val deleteTree: (File) -> Boolean = File::deleteRecursively,
 ) {
 	constructor(context: Context) : this(File(context.filesDir, DIRECTORY))
 
@@ -58,7 +60,8 @@ internal class ScreenRecordingStore(
 		height: Int,
 	): ScreenRecordingTarget {
 		check(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0) { "Invalid screen-recording dimensions" }
-		check(restore().recording == null) { "A screen recording is already waiting for review" }
+		val restored = restore()
+		check(restored.recording == null && restored.cleanupFailedId == null) { "A screen recording is already waiting for review or deletion" }
 		if (!root.mkdirs() && !root.isDirectory) error("Screen-recording storage is unavailable")
 		val id = UUID.randomUUID().toString()
 		val directory = File(root, id)
@@ -104,8 +107,16 @@ internal class ScreenRecordingStore(
 	fun restore(): ScreenRecordingRestoration {
 		if (!root.isDirectory) return ScreenRecordingRestoration(null, false)
 		var interrupted = false
+		var cleanupFailedId: String? = null
+		val pendingDeletionIds = processDeletionMarkers().also { cleanupFailedId = it.firstOrNull() }.toSet()
 		val ready = mutableListOf<ScreenRecording>()
 		root.listFiles()?.forEach { directory ->
+			if (directory.name.endsWith(DELETION_MARKER_PARTIAL_SUFFIX)) {
+				directory.delete()
+				return@forEach
+			}
+			if (DELETION_MARKER.matches(directory.name)) return@forEach
+			if (directory.name in pendingDeletionIds) return@forEach
 			if (!directory.isDirectory || !ID.matches(directory.name)) {
 				directory.deleteRecursively()
 				return@forEach
@@ -124,14 +135,45 @@ internal class ScreenRecordingStore(
 		}
 		val latest = ready.maxByOrNull(ScreenRecording::createdAt)
 		ready.filterNot { it.id == latest?.id }.forEach { checkedDirectory(it.id).deleteRecursively() }
-		return ScreenRecordingRestoration(latest, interrupted)
+		return ScreenRecordingRestoration(latest, interrupted, cleanupFailedId)
 	}
 
 	@Synchronized
-	fun discard(id: String?) {
-		if (id == null || !ID.matches(id)) return
-		checkedDirectory(id).deleteRecursively()
+	fun discard(id: String?): Boolean {
+		if (id == null || !ID.matches(id)) return true
+		val directory = checkedDirectory(id)
+		if (!directory.exists()) return true
+		if (!writeDeletionMarker(id)) return false
+		if (!deleteTree(directory)) return false
+		deletionMarker(id).delete()
+		return true
 	}
+
+	private fun processDeletionMarkers(): List<String> {
+		val failed = mutableListOf<String>()
+		root.listFiles()?.forEach { marker ->
+			val id = DELETION_MARKER.matchEntire(marker.name)?.groupValues?.get(1) ?: return@forEach
+			val directory = checkedDirectory(id)
+			if (!directory.exists() || deleteTree(directory)) marker.delete() else failed += id
+		}
+		return failed
+	}
+
+	private fun writeDeletionMarker(id: String): Boolean {
+		val marker = deletionMarker(id)
+		if (marker.isFile) return true
+		val partial = File(root, marker.name + DELETION_MARKER_PARTIAL_SUFFIX)
+		return runCatching {
+			FileOutputStream(partial).use { output ->
+				output.write(id.toByteArray(Charsets.UTF_8))
+				output.fd.sync()
+			}
+			moveAtomically(partial, marker)
+			true
+		}.getOrDefault(false).also { partial.delete() }
+	}
+
+	private fun deletionMarker(id: String): File = File(root, ".delete-$id")
 
 	fun contentUri(
 		context: Context,
@@ -242,8 +284,10 @@ internal class ScreenRecordingStore(
 		private const val METADATA_FILE = "screen-recording.json"
 		private const val STATUS_RECORDING = "recording"
 		private const val STATUS_READY = "ready"
+		private const val DELETION_MARKER_PARTIAL_SUFFIX = ".part"
 		private const val RETENTION_MS = 7L * 24L * 60L * 60L * 1_000L
 		private val ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
+		private val DELETION_MARKER = Regex("^\\.delete-(${ID.pattern.removePrefix("^").removeSuffix("$")})$", RegexOption.IGNORE_CASE)
 		private val FILENAME_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss")
 
 		private fun displayFilename(createdAt: Long): String =

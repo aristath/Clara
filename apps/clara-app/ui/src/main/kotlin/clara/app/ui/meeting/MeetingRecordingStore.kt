@@ -65,19 +65,23 @@ internal data class MeetingRestoration(
 	val recording: MeetingRecording?,
 	val recoverable: RecoverableMeeting?,
 	val interruptedDraftDiscarded: Boolean,
+	val cleanupFailedId: String? = null,
 )
 
 /** Durable private storage for one visible meeting recording or review draft. */
 internal class MeetingRecordingStore(
 	private val root: File,
 	private val now: () -> Long = System::currentTimeMillis,
+	private val deleteTree: (File) -> Boolean = File::deleteRecursively,
 ) {
 	constructor(context: Context) : this(File(context.filesDir, DIRECTORY))
 
 	@Synchronized
 	fun prepare(title: String): MeetingRecordingTarget {
 		val restored = restore()
-		check(restored.recording == null && restored.recoverable == null) { "A meeting recording is already waiting for review" }
+		check(restored.recording == null && restored.recoverable == null && restored.cleanupFailedId == null) {
+			"A meeting recording is already waiting for review or deletion"
+		}
 		if (!root.mkdirs() && !root.isDirectory) error("Meeting-recording storage is unavailable")
 		val id = UUID.randomUUID().toString()
 		val directory = File(root, id)
@@ -206,8 +210,16 @@ internal class MeetingRecordingStore(
 	fun restore(): MeetingRestoration {
 		if (!root.isDirectory) return MeetingRestoration(null, null, false)
 		var interrupted = false
+		var cleanupFailedId: String? = null
+		val pendingDeletionIds = processDeletionMarkers().also { cleanupFailedId = it.firstOrNull() }.toSet()
 		val candidates = mutableListOf<Candidate>()
 		root.listFiles()?.forEach { directory ->
+			if (directory.name.endsWith(DELETION_MARKER_PARTIAL_SUFFIX)) {
+				directory.delete()
+				return@forEach
+			}
+			if (DELETION_MARKER.matches(directory.name)) return@forEach
+			if (directory.name in pendingDeletionIds) return@forEach
 			if (!directory.isDirectory || !ID.matches(directory.name)) {
 				directory.deleteRecursively()
 				return@forEach
@@ -247,14 +259,46 @@ internal class MeetingRecordingStore(
 			recording = (latest as? Candidate.Ready)?.recording,
 			recoverable = (latest as? Candidate.Recoverable)?.meeting,
 			interruptedDraftDiscarded = interrupted,
+			cleanupFailedId = cleanupFailedId,
 		)
 	}
 
 	@Synchronized
-	fun discard(id: String?) {
-		if (id == null || !ID.matches(id)) return
-		checkedDirectory(id).deleteRecursively()
+	fun discard(id: String?): Boolean {
+		if (id == null || !ID.matches(id)) return true
+		val directory = checkedDirectory(id)
+		if (!directory.exists()) return true
+		if (!writeDeletionMarker(id)) return false
+		if (!deleteTree(directory)) return false
+		deletionMarker(id).delete()
+		return true
 	}
+
+	private fun processDeletionMarkers(): List<String> {
+		val failed = mutableListOf<String>()
+		root.listFiles()?.forEach { marker ->
+			val id = DELETION_MARKER.matchEntire(marker.name)?.groupValues?.get(1) ?: return@forEach
+			val directory = checkedDirectory(id)
+			if (!directory.exists() || deleteTree(directory)) marker.delete() else failed += id
+		}
+		return failed
+	}
+
+	private fun writeDeletionMarker(id: String): Boolean {
+		val marker = deletionMarker(id)
+		if (marker.isFile) return true
+		val partial = File(root, marker.name + DELETION_MARKER_PARTIAL_SUFFIX)
+		return runCatching {
+			FileOutputStream(partial).use { output ->
+				output.write(id.toByteArray(Charsets.UTF_8))
+				output.fd.sync()
+			}
+			moveAtomically(partial, marker)
+			true
+		}.getOrDefault(false).also { partial.delete() }
+	}
+
+	private fun deletionMarker(id: String): File = File(root, ".delete-$id")
 
 	fun contentUri(
 		context: Context,
@@ -517,9 +561,11 @@ internal class MeetingRecordingStore(
 		private const val STATUS_RECORDING = "recording"
 		private const val STATUS_FINALIZING = "finalizing"
 		private const val STATUS_READY = "ready"
+		private const val DELETION_MARKER_PARTIAL_SUFFIX = ".part"
 		private const val RETENTION_MS = 7L * 24L * 60L * 60L * 1_000L
 		private const val CLOCK_SKEW_MS = 5L * 60L * 1_000L
 		private val ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
+		private val DELETION_MARKER = Regex("^\\.delete-(${ID.pattern.removePrefix("^").removeSuffix("$")})$", RegexOption.IGNORE_CASE)
 		private val INVALID_FILENAME = Regex("[\\u0000-\\u001f\\u007f/\\\\?%*:|\"<>]")
 		private val TITLE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm")
 

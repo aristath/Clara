@@ -66,6 +66,26 @@ class ScreenRecordingStoreTest {
 	}
 
 	@Test
+	fun `deletion intent resumes after process interruption`() {
+		val store = ScreenRecordingStore(temporary)
+		val target = store.prepare(720, 1_280)
+		target.partialFile.writeBytes(ByteArray(4_096))
+		val recording = store.finish(target, 1_000)
+		File(temporary, ".delete-${recording.id}").writeText(recording.id)
+		val blocked = ScreenRecordingStore(temporary, deleteTree = { false }).restore()
+		assertNull(blocked.recording)
+		assertEquals(recording.id, blocked.cleanupFailedId)
+		assertTrue(File(temporary, ".delete-${recording.id}").isFile)
+		assertThrows(IllegalStateException::class.java) { ScreenRecordingStore(temporary, deleteTree = { false }).prepare(720, 1_280) }
+
+		val restored = ScreenRecordingStore(temporary).restore()
+
+		assertNull(restored.recording)
+		assertNull(restored.cleanupFailedId)
+		assertFalse(File(temporary, recording.id).exists())
+	}
+
+	@Test
 	fun `encoder dimensions preserve aspect ratio cap and even pixels`() {
 		assertEquals(RecordingDimensions(864, 1_920), recordingDimensions(1_080, 2_400))
 		assertEquals(RecordingDimensions(1_920, 1_080), recordingDimensions(2_400, 1_350))
