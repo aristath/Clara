@@ -45,19 +45,28 @@ export function recordWriteAck(idemKey: string, ack: unknown, handle: SessionsHa
 }
 
 /**
- * Device-local notification acknowledgements and observed event batches must
- * not replay an acknowledgement recorded for another phone. Other operations
- * retain the legacy namespace so writes accepted before device scoping still
- * replay their original acknowledgement.
+ * Device-originated writes must not replay an acknowledgement recorded for
+ * another phone. Other operations retain the legacy namespace so writes
+ * accepted before device scoping still replay their original acknowledgement.
  */
 export function pipeWriteKey(op: string, idemKey: string, devicePubkey?: string): string {
-	if (
-		!devicePubkey ||
-		(op !== "notification.ack" && op !== "automation.event.batch" && op !== "phone.device.command.ack")
-	)
-		return idemKey
+	if (!devicePubkey || !DEVICE_SCOPED_WRITE_OPS.has(op)) return idemKey
 	return `device:${devicePubkey}:${idemKey}`
 }
+
+const DEVICE_SCOPED_WRITE_OPS = new Set([
+	"notification.ack",
+	"automation.rule.create",
+	"automation.rule.update",
+	"automation.rule.archive",
+	"automation.rule.restore",
+	"automation.run.approve",
+	"automation.run.deny",
+	"automation.run.cancel",
+	"automation.event.batch",
+	"phone.device.command.ack",
+	"phone.device.command.result",
+])
 
 function pruneWriteKeys(handle: SessionsHandle): void {
 	const cutoff = Date.now() - WRITE_KEY_TTL_MS

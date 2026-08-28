@@ -114,6 +114,13 @@ import {
 import { enqueuePhoneAutomationEventBatch } from "$lib/server/automations/phone-events"
 import { settleAutomationRunForPhoneCommand } from "$lib/server/automations/phone-command-runs"
 import { createAutomationStore } from "$lib/server/automations/store"
+import {
+	androidAutomationActor,
+	archivePipeAutomationRule,
+	createPipeAutomationRule,
+	decidePipeAutomationRun,
+	updatePipeAutomationRule,
+} from "$lib/server/automations/pipe-management"
 
 export interface WriteResult {
 	ok: boolean
@@ -342,6 +349,46 @@ async function runOp(
 			return settingsUpdate(userId, payload)
 		case "status.update":
 			return routeWrite(updateStatus, userId, { body: payload })
+		case "automation.rule.create": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const rule = createPipeAutomationRule(
+				payload,
+				devicePubkey,
+				androidAutomationActor(userId, devicePubkey),
+				createAutomationStore(getSessionsHandle().db),
+			)
+			return { ok: true, ref: { rule } }
+		}
+		case "automation.rule.update": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const rule = updatePipeAutomationRule(payload, devicePubkey, createAutomationStore(getSessionsHandle().db))
+			return { ok: true, ref: { rule } }
+		}
+		case "automation.rule.archive":
+		case "automation.rule.restore": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const rule = archivePipeAutomationRule(
+				payload,
+				devicePubkey,
+				createAutomationStore(getSessionsHandle().db),
+				op === "automation.rule.restore",
+			)
+			return { ok: true, ref: { rule } }
+		}
+		case "automation.run.approve":
+		case "automation.run.deny":
+		case "automation.run.cancel": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const decision = op.slice("automation.run.".length) as "approve" | "deny" | "cancel"
+			const run = await decidePipeAutomationRun(
+				payload,
+				devicePubkey,
+				androidAutomationActor(userId, devicePubkey),
+				createAutomationStore(getSessionsHandle().db),
+				decision,
+			)
+			return { ok: true, ref: { run } }
+		}
 		case "automation.event.batch": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			return {

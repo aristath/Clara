@@ -236,7 +236,8 @@ Row shapes (v1):
   execution/audit history. Global Core rules are visible to every authenticated
   phone for the paired user; a device-bound rule or run is visible only to that
   exact authenticated device. Neither entity is returned without device
-  identity.
+  identity. Rows expose `scope` as `global` or `device`; cryptographic device
+  keys remain inside Core and are never mirrored into application data.
 
 ## 7. Writes (idempotent op dispatch)
 
@@ -345,6 +346,49 @@ verified bytes are interpreted.
   injects device identity plus source/sensitivity/deletion policy, and enqueues
   the entire batch transactionally before acknowledging it. Identical retries
   are duplicates; reusing an event ID with different content rejects the batch.
+- Authenticated phones manage rules through `automation.rule.create`,
+  `automation.rule.update`, `automation.rule.archive`, and
+  `automation.rule.restore`. Creation requires an explicit `scope` of `global`
+  or `device`; updates may change it. The client never submits a device key or
+  audit actor: Core binds device-scoped rules and `created_by` to the
+  authenticated pairing. Phone triggers and phone-command actions cannot be
+  global. Updates, archive, and restore require `expected_revision`, and a
+  stale edit fails instead of overwriting a newer one. A phone cannot discover
+  or mutate another phone's device-scoped rule.
+
+  ```jsonc
+  // Client-generated id permits a stable optimistic row while offline.
+  { "op": "automation.rule.create", "payload": {
+    "id": "uuid", "name": "Pause media when driving", "scope": "device",
+    "trigger": { "kind": "activity", "transition": "enter", "activities": ["driving"] },
+    "action": { "kind": "phone_command", "request": { "kind": "media_control", "action": "pause" } },
+    "authority": "execution", "enabled": true, "cooldown_ms": 60000, "retention_days": 90
+  }}
+  { "op": "automation.rule.update", "payload": {
+    "id": "uuid", "expected_revision": 3, "enabled": false
+  }}
+  { "op": "automation.rule.archive", "payload": { "id": "uuid", "expected_revision": 4 } }
+  { "op": "automation.rule.restore", "payload": { "id": "uuid", "expected_revision": 5 } }
+  ```
+
+  Create accepts only the fields shown above (`id`, `enabled`, cooldown, and
+  retention are optional); update accepts the same mutable fields plus required
+  `id` and `expected_revision`, with `scope` optional. Archive and restore
+  accept only those two required fields.
+
+- `automation.run.approve`, `automation.run.deny`, and
+  `automation.run.cancel` decide a retained open run. Core records the
+  authenticated phone in the audit actor, allows global runs or runs bound to
+  that exact device, and applies the same immutable action snapshot and
+  authority checks as the web UI. Approval is not a bypass for Android's
+  biometric command policy.
+
+  ```jsonc
+  { "op": "automation.run.approve", "payload": { "id": "run-uuid" } }
+  { "op": "automation.run.deny", "payload": { "id": "run-uuid" } }
+  { "op": "automation.run.cancel", "payload": { "id": "run-uuid" } }
+  ```
+
 - Assistant requests for one current location and for navigation are delivered
   in the same durable `deviceCommands` state entity as other phone handoffs.
   A `location_current` command is `pending_execution` with policy
