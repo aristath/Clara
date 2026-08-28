@@ -10,7 +10,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Path
 import android.graphics.Rect
@@ -28,6 +27,7 @@ import clara.app.system.R
 import clara.app.system.device.PhoneDeviceCommand
 import clara.app.system.device.PhoneDeviceCommandResult
 import clara.app.system.device.PhoneDeviceCommands
+import clara.app.system.notifications.ClaraAndroidAppearance
 import clara.app.system.notifications.withClaraAppearance
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.sync.MirrorDb
@@ -453,16 +453,22 @@ class ClaraAccessibilityService : AccessibilityService() {
 
 	private fun showVisibleControl(command: PhoneDeviceCommand) {
 		showNotification(command)
+		val appearance = ClaraAndroidAppearance.palette(this)
 		val button =
 			Button(this).apply {
 				text = "Clara  •  Stop"
 				contentDescription = "Clara is controlling ${command.accessibilityWorkflow?.allowedPackages?.joinToString { appLabel(it) }}. Stop now."
-				setTextColor(Color.WHITE)
+				setTextColor(appearance.text)
 				textSize = 14f
 				minHeight = 0
 				minWidth = 0
 				setPadding(dp(18), dp(8), dp(18), dp(8))
-				background = GradientDrawable().apply { color = android.content.res.ColorStateList.valueOf(Color.rgb(36, 39, 58)); cornerRadius = dp(24).toFloat() }
+				background =
+					GradientDrawable().apply {
+						color = android.content.res.ColorStateList.valueOf(appearance.base)
+						setStroke(dp(1), appearance.accent)
+						cornerRadius = dp(24).toFloat()
+					}
 				setOnClickListener { stopActive(StopReason.USER) }
 			}
 		val params =

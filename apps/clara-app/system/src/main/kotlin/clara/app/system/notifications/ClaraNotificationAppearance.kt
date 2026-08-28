@@ -21,9 +21,19 @@ object ClaraAppearancePreference {
 			.commit()
 }
 
+data class ClaraAndroidPalette(
+	val accent: Int,
+	val base: Int,
+	val text: Int,
+)
+
+object ClaraAndroidAppearance {
+	fun palette(context: Context): ClaraAndroidPalette = androidPalette(ClaraAppearancePreference.storedPalette(context))
+}
+
 /** Applies the selected Catppuccin flavor to Android-owned Clara surfaces. */
 object ClaraNotificationAppearance {
-	fun accent(context: Context): Int = notificationAccent(ClaraAppearancePreference.storedPalette(context))
+	fun accent(context: Context): Int = ClaraAndroidAppearance.palette(context).accent
 
 	/** Retints already posted Clara notifications without replaying their alert. */
 	fun refreshActive(context: Context): Int {
@@ -51,10 +61,10 @@ object ClaraNotificationAppearance {
 fun NotificationCompat.Builder.withClaraAppearance(context: Context): NotificationCompat.Builder =
 	setColor(ClaraNotificationAppearance.accent(context))
 
-internal fun notificationAccent(storedPalette: String?): Int =
+internal fun androidPalette(storedPalette: String?): ClaraAndroidPalette =
 	when (storedPalette?.uppercase(Locale.ROOT)) {
-		"LATTE" -> 0xFF8839EF.toInt()
-		"FRAPPE" -> 0xFFCA9EE6.toInt()
-		"MACCHIATO" -> 0xFFC6A0F6.toInt()
-		else -> 0xFFCBA6F7.toInt()
+		"LATTE" -> ClaraAndroidPalette(0xFF8839EF.toInt(), 0xFFEFF1F5.toInt(), 0xFF4C4F69.toInt())
+		"FRAPPE" -> ClaraAndroidPalette(0xFFCA9EE6.toInt(), 0xFF303446.toInt(), 0xFFC6D0F5.toInt())
+		"MACCHIATO" -> ClaraAndroidPalette(0xFFC6A0F6.toInt(), 0xFF24273A.toInt(), 0xFFCAD3F5.toInt())
+		else -> ClaraAndroidPalette(0xFFCBA6F7.toInt(), 0xFF1E1E2E.toInt(), 0xFFCDD6F4.toInt())
 	}
