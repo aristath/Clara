@@ -51,7 +51,11 @@ export function recordWriteAck(idemKey: string, ack: unknown, handle: SessionsHa
  * replay their original acknowledgement.
  */
 export function pipeWriteKey(op: string, idemKey: string, devicePubkey?: string): string {
-	if (!devicePubkey || (op !== "notification.ack" && op !== "automation.event.batch")) return idemKey
+	if (
+		!devicePubkey ||
+		(op !== "notification.ack" && op !== "automation.event.batch" && op !== "phone.device.command.ack")
+	)
+		return idemKey
 	return `device:${devicePubkey}:${idemKey}`
 }
 

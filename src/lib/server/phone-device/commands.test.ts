@@ -3,8 +3,12 @@ import type { Database as DatabaseType } from "better-sqlite3"
 import { createSessionsDb } from "$lib/server/core/user-db"
 import { configurePhoneContext, upsertPhoneContextObservations } from "$lib/server/phone-context/store"
 import {
+	acknowledgePhoneDeviceCommand,
+	cancelPhoneDeviceCommand,
+	cancelPhoneDeviceCommandsForDevice,
 	completePhoneDeviceCommand,
 	pendingPhoneDeviceCommands,
+	phoneDeviceCommandAudit,
 	phoneDeviceCommandStatus,
 	queuePhoneDeviceCommand,
 } from "./commands"
@@ -197,6 +201,108 @@ describe("phone device command queue", () => {
 
 		expect(replay.id).toBe(first.id)
 		expect(different.id).not.toBe(first.id)
+	})
+
+	it("uses the automation run as the idempotent command identity", () => {
+		const runA = "81000000-0000-4000-8000-000000000001"
+		const runB = "81000000-0000-4000-8000-000000000002"
+		const first = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "flashlight_set", enabled: true },
+			2_000,
+			db,
+			"automation:rule-a",
+			{ automationRunId: runA },
+		)
+		const replay = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "flashlight_set", enabled: true },
+			2_100,
+			db,
+			"automation:rule-a",
+			{ automationRunId: runA },
+		)
+		const distinctRun = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "flashlight_set", enabled: true },
+			2_200,
+			db,
+			"automation:rule-a",
+			{ automationRunId: runB },
+		)
+
+		expect(first.automation_run_id).toBe(runA)
+		expect(replay.id).toBe(first.id)
+		expect(distinctRun.id).not.toBe(first.id)
+		expect(() =>
+			queuePhoneDeviceCommand(
+				DEVICE_A,
+				{ kind: "flashlight_set", enabled: false },
+				2_300,
+				db,
+				"automation:rule-a",
+				{ automationRunId: runA },
+			),
+		).toThrow("automation_phone_command_conflict")
+	})
+
+	it("records offer, receipt, cancellation, and terminal-safe audit history", () => {
+		const command = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{ kind: "call_prepare", phoneNumber: "+306900000000" },
+			2_000,
+			db,
+			"user:ari:assistant",
+		)
+		expect(phoneDeviceCommandAudit(command.id, db).map((row) => row.event)).toEqual(["queued"])
+
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_100, db)).toEqual([
+			expect.objectContaining({ id: command.id, status: "pending_confirmation", automation_run_id: null }),
+		])
+		pendingPhoneDeviceCommands(DEVICE_A, 2_200, db)
+		expect(phoneDeviceCommandStatus(command.id, db, 2_200)).toMatchObject({
+			first_offered_at: 2_100,
+			last_offered_at: 2_200,
+			delivery_attempts: 2,
+		})
+		expect(phoneDeviceCommandAudit(command.id, db).map((row) => row.event)).toEqual(["queued", "offered"])
+
+		expect(acknowledgePhoneDeviceCommand({ id: command.id }, DEVICE_B, 2_300, db)).toBe(false)
+		expect(acknowledgePhoneDeviceCommand({ id: command.id }, DEVICE_A, 2_301, db)).toBe(true)
+		expect(acknowledgePhoneDeviceCommand({ id: command.id }, DEVICE_A, 2_302, db)).toBe(true)
+		expect(phoneDeviceCommandStatus(command.id, db, 2_302)).toMatchObject({ acknowledged_at: 2_301 })
+		expect(phoneDeviceCommandAudit(command.id, db).map((row) => row.event)).toEqual([
+			"queued",
+			"offered",
+			"acknowledged",
+		])
+
+		expect(cancelPhoneDeviceCommand(command.id, "user:ari:web", 2_400, db)).toBe(true)
+		expect(cancelPhoneDeviceCommand(command.id, "user:ari:web", 2_401, db)).toBe(true)
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_500, db)).toEqual([])
+		expect(completePhoneDeviceCommand({ id: command.id, status: "executed" }, DEVICE_A, 2_600, db)).toBe(false)
+		expect(phoneDeviceCommandStatus(command.id, db, 2_600)).toMatchObject({
+			status: "cancelled",
+			completed_by: "user:ari:web",
+			completed_at: 2_400,
+		})
+		expect(phoneDeviceCommandAudit(command.id, db).map((row) => row.event)).toEqual([
+			"queued",
+			"offered",
+			"acknowledged",
+			"cancelled",
+		])
+	})
+
+	it("cancels every pending command for a revoked device without touching another phone", () => {
+		const phoneA = queuePhoneDeviceCommand(DEVICE_A, { kind: "flashlight_set", enabled: true }, 2_000, db)
+		const phoneB = queuePhoneDeviceCommand(DEVICE_B, { kind: "flashlight_set", enabled: true }, 2_001, db)
+
+		expect(cancelPhoneDeviceCommandsForDevice(DEVICE_A, "device_revoke:ari", 2_100, db)).toBe(1)
+		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_101, db)).toEqual([])
+		expect(pendingPhoneDeviceCommands(DEVICE_B, 2_101, db)).toEqual([expect.objectContaining({ id: phoneB.id })])
+		expect(phoneDeviceCommandStatus(phoneA.id, db, 2_101)).toMatchObject({ status: "cancelled" })
+		expect(phoneDeviceCommandAudit(phoneA.id, db).map((row) => row.event)).toEqual(["queued", "cancelled"])
 	})
 
 	it("normalizes alarms and timers into locally confirmed durable commands", () => {
@@ -575,6 +681,7 @@ describe("phone device command queue", () => {
 			completed_by: "android_device",
 			confirmation_policy: "always",
 		})
+		expect(phoneDeviceCommandAudit(command.id, db).map((row) => row.event)).toEqual(["queued", "executed"])
 	})
 
 	it("expires stale requests and never revives them with a late result", () => {
@@ -594,6 +701,7 @@ describe("phone device command queue", () => {
 		).toBe(true)
 		expect(pendingPhoneDeviceCommands(DEVICE_A, command.expires_at, db)).toEqual([])
 		expect(phoneDeviceCommandStatus(command.id, db)).toMatchObject({ status: "expired", message: null })
+		expect(phoneDeviceCommandAudit(command.id, db).map((row) => row.event)).toEqual(["queued", "expired"])
 	})
 
 	it("reports expiry truthfully even before the phone performs another sync", () => {

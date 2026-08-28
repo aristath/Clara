@@ -33,6 +33,7 @@ export type PhoneDeviceCommandStatus =
 	| "denied"
 	| "expired"
 	| "failed"
+	| "cancelled"
 
 export interface PhoneContactLabeledValue {
 	value: string
@@ -205,10 +206,29 @@ export interface PhoneDeviceCommand {
 	requested_by: string
 	confirmation_policy: "always" | "biometric" | "preauthorized"
 	completed_by: string | null
+	automation_run_id: string | null
+	first_offered_at: number | null
+	last_offered_at: number | null
+	acknowledged_at: number | null
+	delivery_attempts: number
 	created_at: number
 	expires_at: number
 	completed_at: number | null
 	result_json: string | null
+}
+
+export interface PhoneDeviceCommandAudit {
+	id: number
+	command_id: string
+	device_pubkey: string
+	event: "queued" | "offered" | "acknowledged" | "executed" | "denied" | "expired" | "failed" | "cancelled"
+	actor: string
+	occurred_at: number
+	detail_json: string
+}
+
+export interface PhoneDeviceCommandQueueOptions {
+	automationRunId?: string
 }
 
 const COMMAND_TTL_MS = 60 * 60_000
@@ -784,15 +804,55 @@ function pendingStatusSql(): string {
 	return "('pending_confirmation', 'pending_execution')"
 }
 
+function auditCommand(
+	db: DatabaseType,
+	command: Pick<PhoneDeviceCommand, "id" | "device_pubkey">,
+	event: PhoneDeviceCommandAudit["event"],
+	actor: string,
+	occurredAt: number,
+	detail: Record<string, unknown> = {},
+): void {
+	const normalizedActor = actor.trim()
+	if (!normalizedActor || normalizedActor.length > MAX_REQUESTED_BY) {
+		throw new Error("phone_device_audit_actor_invalid")
+	}
+	db.prepare(
+		`INSERT INTO phone_device_command_audit
+		 (command_id, device_pubkey, event, actor, occurred_at, detail_json)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+	).run(command.id, command.device_pubkey, event, normalizedActor, occurredAt, JSON.stringify(detail))
+}
+
 function expireCommand(id: string, devicePubkey: string, now: number, db: DatabaseType): boolean {
-	return (
-		db
+	const command = db
+		.prepare(
+			`SELECT * FROM phone_device_commands
+			 WHERE id = ? AND device_pubkey = ? AND status IN ${pendingStatusSql()} AND expires_at <= ?`,
+		)
+		.get(id, devicePubkey, now) as PhoneDeviceCommand | undefined
+	if (!command) return false
+	return db.transaction(() => {
+		const changed = db
 			.prepare(
-				`UPDATE phone_device_commands SET status = 'expired', completed_at = ?, result_json = NULL
+				`UPDATE phone_device_commands
+				 SET status = 'expired', completed_at = ?, completed_by = 'core:expiry', result_json = NULL
 				 WHERE id = ? AND device_pubkey = ? AND status IN ${pendingStatusSql()} AND expires_at <= ?`,
 			)
-			.run(now, id, devicePubkey, now).changes === 1
-	)
+			.run(now, id, devicePubkey, now).changes
+		if (changed !== 1) return false
+		auditCommand(db, command, "expired", "core:expiry", now)
+		return true
+	})()
+}
+
+function expireCommandsForDevice(devicePubkey: string, now: number, db: DatabaseType): void {
+	const expired = db
+		.prepare(
+			`SELECT id FROM phone_device_commands
+			 WHERE device_pubkey = ? AND status IN ${pendingStatusSql()} AND expires_at <= ?`,
+		)
+		.all(devicePubkey, now) as { id: string }[]
+	for (const command of expired) expireCommand(command.id, devicePubkey, now, db)
 }
 
 export function queuePhoneDeviceCommand(
@@ -801,6 +861,7 @@ export function queuePhoneDeviceCommand(
 	now = Date.now(),
 	db: DatabaseType = getSessionsHandle().db,
 	requestedBy = "clara",
+	options: PhoneDeviceCommandQueueOptions = {},
 ): PhoneDeviceCommand {
 	const target = devicePubkey.trim()
 	if (!target || target.length > MAX_DEVICE_KEY) throw new Error("device_pubkey_invalid")
@@ -808,6 +869,23 @@ export function queuePhoneDeviceCommand(
 	if (requester.length > MAX_REQUESTED_BY) throw new Error("phone_device_requested_by_invalid")
 	const payload = normalizedPayload(request, now)
 	const payloadJson = JSON.stringify(payload)
+	const automationRunId = options.automationRunId?.trim().toLowerCase() ?? null
+	if (automationRunId && !UUID.test(automationRunId)) throw new Error("automation_run_id_invalid")
+	if (automationRunId) {
+		const existingForRun = db
+			.prepare(`SELECT * FROM phone_device_commands WHERE automation_run_id = ?`)
+			.get(automationRunId) as PhoneDeviceCommand | undefined
+		if (existingForRun) {
+			if (
+				existingForRun.device_pubkey !== target ||
+				existingForRun.kind !== request.kind ||
+				existingForRun.payload_json !== payloadJson
+			) {
+				throw new Error("automation_phone_command_conflict")
+			}
+			return existingForRun
+		}
+	}
 	const existing = db
 		.prepare(
 			`SELECT * FROM phone_device_commands
@@ -816,7 +894,7 @@ export function queuePhoneDeviceCommand(
 			 ORDER BY created_at DESC LIMIT 1`,
 		)
 		.get(target, request.kind, payloadJson, now) as PhoneDeviceCommand | undefined
-	if (existing) return existing
+	if (!automationRunId && existing) return existing
 
 	const preauthorized = request.kind === "location_current"
 	const biometric =
@@ -830,27 +908,41 @@ export function queuePhoneDeviceCommand(
 		requested_by: requester,
 		confirmation_policy: preauthorized ? "preauthorized" : biometric ? "biometric" : "always",
 		completed_by: null,
+		automation_run_id: automationRunId,
+		first_offered_at: null,
+		last_offered_at: null,
+		acknowledged_at: null,
+		delivery_attempts: 0,
 		created_at: now,
 		expires_at: now + COMMAND_TTL_MS,
 		completed_at: null,
 		result_json: null,
 	}
-	db.prepare(
-		`INSERT INTO phone_device_commands
-		 (id, device_pubkey, kind, payload_json, status, requested_by, confirmation_policy, completed_by,
-		  created_at, expires_at, completed_at, result_json)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, NULL)`,
-	).run(
-		command.id,
-		command.device_pubkey,
-		command.kind,
-		command.payload_json,
-		command.status,
-		command.requested_by,
-		command.confirmation_policy,
-		command.created_at,
-		command.expires_at,
-	)
+	db.transaction(() => {
+		db.prepare(
+			`INSERT INTO phone_device_commands
+			 (id, device_pubkey, kind, payload_json, status, requested_by, confirmation_policy, completed_by,
+			  automation_run_id, first_offered_at, last_offered_at, acknowledged_at, delivery_attempts,
+			  created_at, expires_at, completed_at, result_json)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, NULL, NULL, 0, ?, ?, NULL, NULL)`,
+		).run(
+			command.id,
+			command.device_pubkey,
+			command.kind,
+			command.payload_json,
+			command.status,
+			command.requested_by,
+			command.confirmation_policy,
+			command.automation_run_id,
+			command.created_at,
+			command.expires_at,
+		)
+		auditCommand(db, command, "queued", requester, now, {
+			kind: command.kind,
+			confirmation_policy: command.confirmation_policy,
+			...(automationRunId ? { automation_run_id: automationRunId } : {}),
+		})
+	})()
 	return command
 }
 
@@ -859,10 +951,7 @@ export function pendingPhoneDeviceCommands(
 	now = Date.now(),
 	db: DatabaseType = getSessionsHandle().db,
 ): Record<string, unknown>[] {
-	db.prepare(
-		`UPDATE phone_device_commands SET status = 'expired', completed_at = ?, result_json = NULL
-		 WHERE device_pubkey = ? AND status IN ${pendingStatusSql()} AND expires_at <= ?`,
-	).run(now, devicePubkey, now)
+	expireCommandsForDevice(devicePubkey, now, db)
 	const rows = db
 		.prepare(
 			`SELECT * FROM phone_device_commands
@@ -870,15 +959,116 @@ export function pendingPhoneDeviceCommands(
 			 ORDER BY created_at, id`,
 		)
 		.all(devicePubkey, now) as PhoneDeviceCommand[]
+	db.transaction(() => {
+		for (const command of rows) {
+			const changed = db
+				.prepare(
+					`UPDATE phone_device_commands
+				 SET first_offered_at = COALESCE(first_offered_at, ?), last_offered_at = ?,
+				     delivery_attempts = delivery_attempts + 1
+				 WHERE id = ? AND status IN ${pendingStatusSql()}`,
+				)
+				.run(now, now, command.id).changes
+			if (changed === 1 && command.first_offered_at === null) {
+				auditCommand(db, command, "offered", "core:pipe", now)
+			}
+		}
+	})()
 	return rows.map((command) => ({
 		id: command.id,
 		kind: command.kind,
+		status: command.status,
 		...(JSON.parse(command.payload_json) as Record<string, unknown>),
 		requested_by: command.requested_by,
 		confirmation_policy: command.confirmation_policy,
+		automation_run_id: command.automation_run_id,
 		created_at: command.created_at,
 		expires_at: command.expires_at,
 	}))
+}
+
+export function acknowledgePhoneDeviceCommand(
+	payload: Record<string, unknown>,
+	devicePubkey: string,
+	now = Date.now(),
+	db: DatabaseType = getSessionsHandle().db,
+): boolean {
+	if (typeof payload.id !== "string" || !UUID.test(payload.id)) throw new Error("phone_device_command_id_invalid")
+	if (expireCommand(payload.id, devicePubkey, now, db)) return false
+	const command = db
+		.prepare(
+			`SELECT * FROM phone_device_commands
+			 WHERE id = ? AND device_pubkey = ? AND status IN ${pendingStatusSql()} AND expires_at > ?`,
+		)
+		.get(payload.id, devicePubkey, now) as PhoneDeviceCommand | undefined
+	if (!command) return false
+	if (command.acknowledged_at !== null) return true
+	return db.transaction(() => {
+		const changed = db
+			.prepare(
+				`UPDATE phone_device_commands SET acknowledged_at = ?
+				 WHERE id = ? AND device_pubkey = ? AND acknowledged_at IS NULL
+				   AND status IN ${pendingStatusSql()} AND expires_at > ?`,
+			)
+			.run(now, command.id, devicePubkey, now).changes
+		if (changed !== 1) return false
+		auditCommand(db, command, "acknowledged", "android_device", now)
+		return true
+	})()
+}
+
+export function cancelPhoneDeviceCommand(
+	id: string,
+	cancelledBy: string,
+	now = Date.now(),
+	db: DatabaseType = getSessionsHandle().db,
+): boolean {
+	if (!UUID.test(id)) throw new Error("phone_device_command_id_invalid")
+	const command = db.prepare(`SELECT * FROM phone_device_commands WHERE id = ?`).get(id) as
+		| PhoneDeviceCommand
+		| undefined
+	if (!command) return false
+	if (command.status === "cancelled") return true
+	if (command.status !== "pending_confirmation" && command.status !== "pending_execution") return false
+	if (command.expires_at <= now) {
+		expireCommand(id, command.device_pubkey, now, db)
+		return false
+	}
+	const actor = cancelledBy.trim()
+	if (!actor || actor.length > MAX_REQUESTED_BY) throw new Error("phone_device_cancelled_by_invalid")
+	return db.transaction(() => {
+		const changed = db
+			.prepare(
+				`UPDATE phone_device_commands
+				 SET status = 'cancelled', completed_at = ?, completed_by = ?, result_json = NULL
+				 WHERE id = ? AND status IN ${pendingStatusSql()} AND expires_at > ?`,
+			)
+			.run(now, actor, id, now).changes
+		if (changed !== 1) return false
+		auditCommand(db, command, "cancelled", actor, now)
+		return true
+	})()
+}
+
+export function cancelPhoneDeviceCommandsForDevice(
+	devicePubkey: string,
+	cancelledBy: string,
+	now = Date.now(),
+	db: DatabaseType = getSessionsHandle().db,
+): number {
+	const device = devicePubkey.trim()
+	if (!device || device.length > MAX_DEVICE_KEY) throw new Error("device_pubkey_invalid")
+	const ids = db
+		.prepare(
+			`SELECT id FROM phone_device_commands
+			 WHERE device_pubkey = ? AND status IN ${pendingStatusSql()} ORDER BY created_at, id`,
+		)
+		.all(device) as { id: string }[]
+	let cancelled = 0
+	for (const command of ids) {
+		if (cancelPhoneDeviceCommand(command.id, cancelledBy, now, db)) cancelled += 1
+	}
+	return cancelled
 }
 
 export function completePhoneDeviceCommand(
@@ -894,8 +1084,8 @@ export function completePhoneDeviceCommand(
 	}
 	if (expireCommand(payload.id, devicePubkey, now, db)) return true
 	const command = db
-		.prepare(`SELECT kind FROM phone_device_commands WHERE id = ? AND device_pubkey = ?`)
-		.get(payload.id, devicePubkey) as Pick<PhoneDeviceCommand, "kind"> | undefined
+		.prepare(`SELECT * FROM phone_device_commands WHERE id = ? AND device_pubkey = ?`)
+		.get(payload.id, devicePubkey) as PhoneDeviceCommand | undefined
 	const observationId = typeof payload.observation_id === "string" ? payload.observation_id.toLowerCase() : ""
 	const healthRecordId = typeof payload.health_record_id === "string" ? payload.health_record_id.trim() : ""
 	const hasClipboardText = Object.hasOwn(payload, "clipboard_text")
@@ -936,15 +1126,23 @@ export function completePhoneDeviceCommand(
 		...(healthRecordId ? { health_record_id: healthRecordId } : {}),
 		...(clipboardText !== null ? { clipboard_text: clipboardText } : {}),
 	})
-	return (
-		db
+	if (!command) return false
+	return db.transaction(() => {
+		const changed = db
 			.prepare(
 				`UPDATE phone_device_commands
 				 SET status = ?, completed_at = ?, completed_by = 'android_device', result_json = ?
 				 WHERE id = ? AND device_pubkey = ? AND status IN ${pendingStatusSql()} AND expires_at > ?`,
 			)
-			.run(status, now, resultJson, payload.id, devicePubkey, now).changes === 1
-	)
+			.run(status, now, resultJson, payload.id, devicePubkey, now).changes
+		if (changed !== 1) return false
+		auditCommand(db, command, status, "android_device", now, {
+			message: status === "expired" ? null : message || null,
+			...(observationId ? { observation_id: observationId } : {}),
+			...(healthRecordId ? { health_record_id: healthRecordId } : {}),
+		})
+		return true
+	})()
 }
 
 export function phoneDeviceCommandStatus(
@@ -953,10 +1151,10 @@ export function phoneDeviceCommandStatus(
 	now = Date.now(),
 ): Record<string, unknown> | null {
 	if (!UUID.test(id)) return null
-	db.prepare(
-		`UPDATE phone_device_commands SET status = 'expired', completed_at = ?, result_json = NULL
-		 WHERE id = ? AND status IN ${pendingStatusSql()} AND expires_at <= ?`,
-	).run(now, id, now)
+	const current = db.prepare(`SELECT device_pubkey FROM phone_device_commands WHERE id = ?`).get(id) as
+		| { device_pubkey: string }
+		| undefined
+	if (current) expireCommand(id, current.device_pubkey, now, db)
 	const row = db.prepare(`SELECT * FROM phone_device_commands WHERE id = ?`).get(id) as PhoneDeviceCommand | undefined
 	if (!row) return null
 	const payload = JSON.parse(row.payload_json) as Record<string, unknown>
@@ -968,6 +1166,11 @@ export function phoneDeviceCommandStatus(
 		requested_by: row.requested_by,
 		confirmation_policy: row.confirmation_policy,
 		completed_by: row.completed_by,
+		automation_run_id: row.automation_run_id,
+		first_offered_at: row.first_offered_at,
+		last_offered_at: row.last_offered_at,
+		acknowledged_at: row.acknowledged_at,
+		delivery_attempts: row.delivery_attempts,
 		...payload,
 		created_at: row.created_at,
 		expires_at: row.expires_at,
@@ -977,4 +1180,27 @@ export function phoneDeviceCommandStatus(
 		health_record_id: typeof result.health_record_id === "string" ? result.health_record_id : null,
 		clipboard_text: typeof result.clipboard_text === "string" ? result.clipboard_text : null,
 	}
+}
+
+export function phoneDeviceCommandAudit(
+	id: string,
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown>[] {
+	if (!UUID.test(id)) throw new Error("phone_device_command_id_invalid")
+	return (
+		db
+			.prepare(
+				`SELECT id, command_id, device_pubkey, event, actor, occurred_at, detail_json
+				 FROM phone_device_command_audit WHERE command_id = ? ORDER BY occurred_at, id`,
+			)
+			.all(id) as PhoneDeviceCommandAudit[]
+	).map((row) => ({
+		id: row.id,
+		command_id: row.command_id,
+		device_pubkey: row.device_pubkey,
+		event: row.event,
+		actor: row.actor,
+		occurred_at: row.occurred_at,
+		detail: JSON.parse(row.detail_json) as Record<string, unknown>,
+	}))
 }

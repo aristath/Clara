@@ -36,6 +36,12 @@ describe("pipe write idempotency", () => {
 		expect(checkWriteKey(phoneB, handle)).toEqual({ seen: false })
 	})
 
+	it("scopes phone command receipt acknowledgements to their authenticated device", () => {
+		expect(pipeWriteKey("phone.device.command.ack", "command-ack-0001", "phone-a")).not.toBe(
+			pipeWriteKey("phone.device.command.ack", "command-ack-0001", "phone-b"),
+		)
+	})
+
 	it("retains the legacy namespace for other operations and unauthenticated writes", () => {
 		expect(pipeWriteKey("chat.send", "chat-request-1234", "phone-a")).toBe("chat-request-1234")
 		expect(pipeWriteKey("notification.ack", "notification-ack-17", undefined)).toBe("notification-ack-17")

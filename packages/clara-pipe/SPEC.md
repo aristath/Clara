@@ -355,6 +355,14 @@ verified bytes are interpreted.
   a location observation owned by the same phone. A `navigation_prepare`
   command remains `pending_confirmation` with policy `always`; it contains only
   a bounded plain query or validated coordinates, never an arbitrary URI.
+- Every `deviceCommands` row includes its pending status and optional originating
+  automation run. Core records the first and most recent delivery offer plus an
+  attempt count; Android sends `phone.device.command.ack` as soon as the command
+  is durably received, before local confirmation or execution. Receipt is not a
+  terminal result. Queueing, first offer, receipt, execution, denial, failure,
+  expiry, and Core cancellation are retained in the command audit history.
+  Cancelled commands immediately disappear from the pending snapshot and a late
+  Android result cannot revive them.
 - The box maps ops into the core's existing endpoints (bridge); ops the box
   doesn't implement return `ok:false, error:"unsupported-op"` (non-retryable).
 - Auth: writes are scoped to the authenticated device's user.
