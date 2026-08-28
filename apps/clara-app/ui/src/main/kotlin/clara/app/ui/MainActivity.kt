@@ -187,19 +187,26 @@ class MainActivity : ComponentActivity() {
 				"$count shared item${if (count == 1) " was" else "s were"} unavailable because Android did not provide readable content."
 			}
 		if (invocation == null) return
+		var invocationTargetReady = true
 		if (invocation.createNewChat) {
 			ChatModel(applicationContext).use { chat ->
-				chat.newChat()
-				if (invocation.externalContexts.isNotEmpty()) {
-					chat.updateDraftExternalContexts(
+				if (!chat.newChat()) {
+					invocationTargetReady = false
+					invocationError.value = "Couldn’t save the new chat locally. Free storage and try sharing again."
+				} else if (
+					invocation.externalContexts.isNotEmpty() &&
+					!chat.updateDraftExternalContexts(
 						(chat.draftExternalContexts() + invocation.externalContexts).distinctBy { context ->
 							listOf(context.source, context.packageName, context.uri, context.text, context.capturedAt.toString())
 						},
 					)
+				) {
+					invocationTargetReady = false
+					invocationError.value = "Couldn’t retain the shared context locally. Free storage and try sharing again."
 				}
 			}
 		}
-		if (invocation.streams.isNotEmpty()) {
+		if (invocationTargetReady && invocation.streams.isNotEmpty()) {
 			val actions = AndroidChatAttachmentUiActions(applicationContext)
 			val targetSessionId = ChatModel(applicationContext).use { it.activeSessionId }
 			lifecycleScope.launch {
@@ -598,6 +605,7 @@ private fun PairedClaraApp(
 	var chatHeaderAction by remember { mutableStateOf<ChatHeaderAction?>(null) }
 	var chatHeaderState by remember { mutableStateOf(ChatHeaderState()) }
 	var chatRevision by remember { mutableIntStateOf(0) }
+	var chatSelectionError by remember { mutableStateOf<String?>(null) }
 	var filesStartOnPhone by rememberSaveable { mutableStateOf(false) }
 	LaunchedEffect(Unit) {
 		DataSyncService.dataRevision.collect {
@@ -607,13 +615,19 @@ private fun PairedClaraApp(
 	LaunchedEffect(requestedInvocation?.id) {
 		val invocation = requestedInvocation ?: return@LaunchedEffect
 		if (invocation.createNewChat) {
-			chat.newChat()
-			if (invocation.externalContexts.isNotEmpty()) {
-				chat.updateDraftExternalContexts(
+			if (!chat.newChat()) {
+				chatSelectionError = "Couldn’t save the new chat locally. Free storage and try sharing again."
+			} else if (
+				invocation.externalContexts.isNotEmpty() &&
+				!chat.updateDraftExternalContexts(
 					(chat.draftExternalContexts() + invocation.externalContexts).distinctBy { context ->
 						listOf(context.source, context.packageName, context.uri, context.text, context.capturedAt.toString())
 					},
 				)
+			) {
+				chatSelectionError = "Couldn’t retain the shared context locally. Free storage and try sharing again."
+			} else {
+				chatSelectionError = null
 			}
 		}
 	}
@@ -621,7 +635,9 @@ private fun PairedClaraApp(
 		if (requestedDestination != null) {
 			filesStartOnPhone = false
 			if (requestedDestination == AppDestination.CHAT && !requestedEntityId.isNullOrBlank()) {
-				chat.setActiveSession(requestedEntityId)
+				chatSelectionError =
+					if (chat.setActiveSession(requestedEntityId)) null
+					else "Couldn’t save the requested chat selection locally. Free storage and try again."
 			}
 			navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(requestedDestination))
 		}
@@ -655,7 +671,9 @@ private fun PairedClaraApp(
 		chatSessions = drawerChatSessions,
 		activeChatSessionId = chat.activeSessionId,
 		onChatSessionSelected = { sessionId ->
-			chat.setActiveSession(sessionId)
+			chatSelectionError =
+				if (chat.setActiveSession(sessionId)) null
+				else "Couldn’t save that chat selection locally. Free storage and try again."
 			navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CHAT))
 		},
 		onNavigate = { action ->
@@ -679,7 +697,7 @@ private fun PairedClaraApp(
 					draftRefreshRequest = requestedInvocation?.id,
 					composerFocusRequest = requestedInvocation?.takeIf { it.focusComposer }?.id,
 					pendingUploadRevision = pendingUploadRevision,
-					invocationError = invocationError,
+					invocationError = listOfNotNull(invocationError, chatSelectionError).joinToString("\n").takeIf(String::isNotEmpty),
 				)
 			AppDestination.CALENDAR ->
 				CalendarScreen(
@@ -699,7 +717,9 @@ private fun PairedClaraApp(
 				OverviewScreen(
 					repository = repository,
 					onOpenChat = { sessionId ->
-						chat.setActiveSession(sessionId)
+						chatSelectionError =
+							if (chat.setActiveSession(sessionId)) null
+							else "Couldn’t save that chat selection locally. Free storage and try again."
 						navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CHAT))
 					},
 					onOpenCalendar = {

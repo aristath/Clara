@@ -1038,12 +1038,18 @@ fun ChatSurface(
 	}
 	LaunchedEffect(headerAction) {
 		when (headerAction) {
-				ChatHeaderAction.NEW_CHAT -> {
-					controller.newChat()
+			ChatHeaderAction.NEW_CHAT -> {
+				if (controller.newChat()) {
 					draft = controller.draft()
 					draftImages = controller.draftImages()
 					draftExternalContexts = controller.draftExternalContexts()
+					sendFeedback = null
+					sendFailed = false
+				} else {
+					sendFeedback = "Couldn’t save the new chat locally. Free storage and try again."
+					sendFailed = true
 				}
+			}
 			ChatHeaderAction.SETTINGS -> chatSettingsDialog = true
 			ChatHeaderAction.RENAME -> {
 				if (active != null) {
@@ -1081,7 +1087,10 @@ fun ChatSurface(
 				active?.let {
 					val archiving = activeSession?.archived != true
 					if (repository.mutate("session.archive", buildJsonObject { put("sessionId", it); put("archived", archiving) }).isSuccess) {
-						if (archiving) controller.newChat()
+						if (archiving && !controller.newChat()) {
+							sendFeedback = "Archive queued, but Clara couldn’t open a new chat locally. Try New chat again."
+							sendFailed = true
+						}
 					} else {
 						sendFeedback = "Couldn’t queue the archive change. Try again."
 						sendFailed = true
@@ -1666,9 +1675,13 @@ fun ChatSurface(
 				TextButton(onClick = {
 					val sessionId = active ?: return@TextButton
 					if (repository.mutate("session.delete", buildJsonObject { put("sessionId", sessionId) }).isSuccess) {
-						controller.newChat()
+						val openedNewChat = controller.newChat()
 						chatActionError = null
 						deleteSession = false
+						if (!openedNewChat) {
+							sendFeedback = "Deletion queued, but Clara couldn’t open a new chat locally. Try New chat again."
+							sendFailed = true
+						}
 					} else {
 						chatActionError = "Couldn’t save the deletion locally. Try again."
 					}

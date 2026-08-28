@@ -71,6 +71,17 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
+	fun newChatSelectionIsCommittedAcrossProcessRecreation() {
+		ChatModel(context).use { model ->
+			assertTrue(model.setActiveSession("previous-session"))
+			assertTrue(model.newChat())
+			assertNull(model.activeSessionId)
+		}
+
+		ChatModel(context).use { restored -> assertNull(restored.activeSessionId) }
+	}
+
+	@Test
 	fun pendingMessageSurvivesModelAndProcessRecreation() {
 		val originalId =
 			ChatModel(context).use { model ->

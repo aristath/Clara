@@ -104,9 +104,9 @@ interface ChatController {
 
 	fun onChange(block: () -> Unit): () -> Unit
 
-	fun setActiveSession(id: String?)
+	fun setActiveSession(id: String?): Boolean
 
-	fun newChat()
+	fun newChat(): Boolean
 
 	fun sessions(): List<ChatSession>
 
@@ -219,14 +219,18 @@ class ChatModel(
 		for (l in onChangeListeners) runCatching { l() }
 	}
 
-	override fun setActiveSession(id: String?) {
+	override fun setActiveSession(id: String?): Boolean {
+		val saved =
+			if (id == null) prefs.edit().remove(KEY_SESSION).commit()
+			else prefs.edit().putString(KEY_SESSION, id).commit()
+		if (!saved) return false
 		activeSessionId = id
-		prefs.edit().putString(KEY_SESSION, id).apply()
 		id?.let { DataSyncService.INSTANCE?.prioritizeChatSession(it) }
 		notifyChanged()
+		return true
 	}
 
-	override fun newChat() = setActiveSession(null)
+	override fun newChat(): Boolean = setActiveSession(null)
 
 	override fun sessions(): List<ChatSession> {
 		val out = ArrayList<ChatSession>()

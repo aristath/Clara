@@ -648,6 +648,24 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun rejectedNewChatSelectionStaysOnCurrentChatAndIsRetryable() {
+		val controller = FakeChatController(sessionSelectionSaveSuccess = false)
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		compose.onNodeWithContentDescription("Chat actions").performClick()
+		compose.onNodeWithText("New chat").performClick()
+		compose.onNodeWithText("Couldn’t save the new chat locally. Free storage and try again.").assertIsDisplayed()
+		compose.runOnIdle {
+			assertEquals("session-1", controller.activeSessionId)
+			controller.sessionSelectionSaveSuccess = true
+		}
+
+		compose.onNodeWithContentDescription("Chat actions").performClick()
+		compose.onNodeWithText("New chat").performClick()
+		compose.runOnIdle { assertEquals(null, controller.activeSessionId) }
+	}
+
+	@Test
 	fun chatSettingsControlTemperatureContextAndDefaultModel() {
 		val source =
 			FakePrimarySource(
@@ -2084,6 +2102,7 @@ internal class FakeChatController(
 	initialExternalContexts: List<ChatPart.ExternalContext> = emptyList(),
 	var editAndResendSuccess: Boolean = true,
 	var composerDraftSaveSuccess: Boolean = true,
+	var sessionSelectionSaveSuccess: Boolean = true,
 	var temperatureSaveSuccess: Boolean = true,
 	var sendSuccess: Boolean = true,
 	var steerSuccess: Boolean = true,
@@ -2109,8 +2128,12 @@ internal class FakeChatController(
 	var selectedSkill: String? = null
 
 	override fun onChange(block: () -> Unit): () -> Unit = {}
-	override fun setActiveSession(id: String?) { activeSessionId = id }
-	override fun newChat() { activeSessionId = null }
+	override fun setActiveSession(id: String?): Boolean {
+		if (!sessionSelectionSaveSuccess) return false
+		activeSessionId = id
+		return true
+	}
+	override fun newChat(): Boolean = setActiveSession(null)
 	override fun sessions(): List<ChatSession> = sessions
 	override fun messages(): List<ChatMsg> = messages
 	override fun send(
