@@ -1,7 +1,7 @@
 import type { Database as DatabaseType } from "better-sqlite3"
 import { randomUUID } from "node:crypto"
 import { getSessionsHandle } from "$lib/server/core/user-db"
-import { normalizeRecurrenceRule, type JsonObject } from "$lib/server/events/store"
+import { datePartsToEpochMs, normalizeRecurrenceRule, type JsonObject } from "$lib/server/events/store"
 import {
 	normalizePhoneDeviceCommandRequest,
 	type PhoneDeviceCommandKind,
@@ -865,7 +865,13 @@ function normalizeDateParts(value: unknown): AutomationDateParts {
 	} catch {
 		throw new Error("automation_timezone_invalid")
 	}
-	return compact({ year, month, day, hour, minute, second, timeZone })
+	const normalized = compact({ year, month, day, hour, minute, second, timeZone }) as AutomationDateParts
+	try {
+		datePartsToEpochMs(normalized, "automation time")
+	} catch (cause) {
+		throw new Error("automation_time_invalid", { cause })
+	}
+	return normalized
 }
 
 function changeArchiveState(

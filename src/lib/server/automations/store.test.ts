@@ -282,6 +282,18 @@ describe("user-defined automation store", () => {
 		).toThrow("automation_time_day_invalid")
 		expect(() =>
 			store.createRule({
+				id: RULE_ID,
+				name: "Skipped local time",
+				trigger: {
+					kind: "time",
+					at: { year: 2026, month: 3, day: 29, hour: 3, minute: 30, timeZone: "Europe/Athens" },
+				},
+				action: { kind: "record" },
+				authority: "observation",
+			}),
+		).toThrow("automation_time_invalid")
+		expect(() =>
+			store.createRule({
 				...notificationRule(),
 				trigger: { kind: "notification", event: "posted", packageNames: ["not a package"] },
 			}),

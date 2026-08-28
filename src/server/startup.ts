@@ -7,6 +7,7 @@ import { registerTelegramMirror } from "$lib/server/integrations/telegram-mirror
 import { startActivityHeartbeat } from "$lib/server/observability/activity"
 import { startSoulUpdate } from "$lib/server/soul/update"
 import { registerMobileNotificationMirror } from "$lib/server/notifications/chat-mirror"
+import { startAutomationScheduler } from "$lib/server/automations/scheduler"
 
 let started = false
 
@@ -22,6 +23,7 @@ export function startBackgroundServices(): void {
 		startActivityHeartbeat()
 	}
 	startAutonomy()
+	startAutomationScheduler()
 	startSoulUpdate()
 	registerTelegramMirror()
 	registerMobileNotificationMirror()
