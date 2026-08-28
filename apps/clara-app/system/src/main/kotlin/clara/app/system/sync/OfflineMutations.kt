@@ -13,6 +13,7 @@ import java.security.MessageDigest
 internal const val LOCAL_ENTITY_ID = "_clara_local_id"
 internal const val LOCAL_ENTITY_REF = "_clara_local_ref"
 internal const val LOCAL_RPC_ENTITY_ID = "_clara_rpc_local_id"
+const val LOCAL_FILE_ENTRY = "_clara_file_entry"
 
 internal data class OfflineQueuedMutation(
 	val operation: String,
@@ -126,7 +127,10 @@ internal fun resolveOfflineWirePayload(
 	remoteRpcIdFor: (entity: String, localId: String) -> String? = { _, _ -> null },
 	remoteIdFor: (entity: String, localId: Int) -> Int?,
 ): OfflineWirePayload {
-	val output = payload.filterKeys { it != LOCAL_ENTITY_ID && it != LOCAL_ENTITY_REF && it != LOCAL_RPC_ENTITY_ID }.toMutableMap()
+	val output =
+		payload
+			.filterKeys { it != LOCAL_ENTITY_ID && it != LOCAL_ENTITY_REF && it != LOCAL_RPC_ENTITY_ID && it != LOCAL_FILE_ENTRY }
+			.toMutableMap()
 	val idEntity = mutationIdEntity(operation)
 	if (idEntity != null) {
 		val id = output["id"]?.jsonPrimitive?.intOrNull

@@ -106,6 +106,75 @@ class OfflineRpcProjectionTest {
 	}
 
 	@Test
+	fun `queued file lifecycle projects listings and text content across moves`() {
+		val emptyRoot = json("""{"path":"","parentPath":null,"entries":[]}""")
+		val create = change("file.create", """{"path":"draft.md","content":"first"}""")
+		val write = change("file.write", """{"path":"draft.md","content":"second"}""")
+		val rename =
+			change(
+				"file.rename",
+				"""{"path":"draft.md","nextPath":"notes/final.md","$LOCAL_FILE_ENTRY":{"name":"draft.md","path":"draft.md","type":"file","sizeBytes":5,"extension":".md","textLike":true,"image":false}}""",
+			)
+		val root = projectOfflineRpc("files.list", emptyRoot, listOf(create, write, rename), json("""{"path":""}""")).jsonObject
+		assertEquals(0, (root["entries"] as JsonArray).size)
+
+		val notes =
+			projectOfflineRpc(
+				"files.list",
+				json("""{"path":"notes","parentPath":"","entries":[]}"""),
+				listOf(create, write, rename),
+				json("""{"path":"notes"}"""),
+			).jsonObject
+		val moved = (notes["entries"] as JsonArray).single().jsonObject
+		assertEquals("notes/final.md", moved["path"]!!.jsonPrimitive.content)
+		assertEquals("5", moved["sizeBytes"]!!.jsonPrimitive.content)
+
+		val oldContent = json("""{"path":"draft.md","name":"draft.md","sizeBytes":5,"updatedAt":"","mimeType":"text/plain","textLike":true,"image":false,"content":"first","truncated":false}""")
+		val fallback = offlineRpcFallbackParams("files.read", json("""{"path":"notes/final.md"}"""), listOf(rename))!!
+		assertEquals("draft.md", fallback["path"]!!.jsonPrimitive.content)
+		val movedContent =
+			projectOfflineRpc(
+				"files.read",
+				oldContent,
+				listOf(write, rename),
+				json("""{"path":"notes/final.md"}"""),
+			).jsonObject
+		assertEquals("notes/final.md", movedContent["path"]!!.jsonPrimitive.content)
+		assertEquals("second", movedContent["content"]!!.jsonPrimitive.content)
+
+		val deleted =
+			projectOfflineRpc(
+				"files.list",
+				notes,
+				listOf(change("file.delete", """{"path":"notes/final.md"}""")),
+				json("""{"path":"notes"}"""),
+			).jsonObject
+		assertEquals(0, (deleted["entries"] as JsonArray).size)
+	}
+
+	@Test
+	fun `queued directory rename retargets a cached nested listing`() {
+		val cached =
+			json(
+				"""{"path":"old/sub","parentPath":"old","entries":[{"name":"note.txt","path":"old/sub/note.txt","type":"file","sizeBytes":3,"updatedAt":null,"extension":".txt","textLike":true,"image":false}]}""",
+			)
+		val rename = change("file.rename", """{"path":"old","nextPath":"new"}""")
+		val fallback = offlineRpcFallbackParams("files.list", json("""{"path":"new/sub"}"""), listOf(rename))!!
+		assertEquals("old/sub", fallback["path"]!!.jsonPrimitive.content)
+
+		val projected = projectOfflineRpc("files.list", cached, listOf(rename), json("""{"path":"new/sub"}""")).jsonObject
+		assertEquals("new/sub", projected["path"]!!.jsonPrimitive.content)
+		assertEquals("new/sub/note.txt", (projected["entries"] as JsonArray).single().jsonObject["path"]!!.jsonPrimitive.content)
+
+		val content =
+			json(
+				"""{"path":"old/sub/note.txt","name":"note.txt","sizeBytes":3,"updatedAt":"","mimeType":"text/plain","textLike":true,"image":false,"content":"hey","truncated":false}""",
+			)
+		val movedContent = projectOfflineRpc("files.read", content, listOf(rename), json("""{"path":"new/sub/note.txt"}""")).jsonObject
+		assertEquals("new/sub/note.txt", movedContent["path"]!!.jsonPrimitive.content)
+	}
+
+	@Test
 	fun `queued settings patches project over cached values without exposing secrets`() {
 		val canonical =
 			json(
