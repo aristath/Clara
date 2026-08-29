@@ -447,7 +447,14 @@ On the physical phone, use the non-destructive signed-release gate. It replaces
 Clara in place, keeps app data and the resulting pairing, and removes only its
 temporary UI-automation helper. Set `CLARA_EXPECTED_PHONE_MODEL` to guard
 against selecting the wrong attached device. Every release gate rejects pairing
-payloads that expose a direct host and accepts only a Tor connection:
+payloads that expose a direct host and accepts only a Tor connection. The phone
+gate also records the device page size and battery restrictions, proves the
+live Tor foreground service stops when Clara is inactive, verifies WorkManager
+remains scheduled, waits five minutes for opportunistic work to settle, and
+then requires a silent Core notification plus its acknowledgement to cross the
+onion Pipe while the app remains closed. The default 45-minute deadline allows
+Android's inexact 15-minute periodic schedule and OEM deferral without keeping
+Clara connected:
 
 ```sh
 ANDROID_SERIAL=<phone-serial> \
@@ -472,5 +479,6 @@ Direct `storePassword` and `keyPassword` values are also supported, but
 password files avoid duplicating secrets in configuration.
 
 The release gate is `./scripts/package-release.sh`. It builds the optimized APK,
-refuses unsigned or unexpectedly signed output, and writes the installable APK
-plus its SHA-256 checksum to `dist/`.
+refuses unsigned or unexpectedly signed output, requires Android 16 KB ZIP
+alignment and at least `0x4000` alignment for every arm64 ELF load segment, and
+writes the installable APK plus its SHA-256 checksum to `dist/`.
