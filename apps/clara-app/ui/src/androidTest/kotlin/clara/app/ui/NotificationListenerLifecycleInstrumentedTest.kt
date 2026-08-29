@@ -105,9 +105,18 @@ class NotificationListenerLifecycleInstrumentedTest {
 
 	@Test
 	fun confirmedCommandInvokesRemoteInputAndReportsThePlatformResult() {
-		publish("post", "command-source", slot = "invoke-${System.nanoTime()}")
+		val slot = "invoke-${System.nanoTime()}"
+		publish("post", "command-source", slot = slot)
 		val captured = waitForRows { rows -> rows.any { it.op == "phone.notification.upsert" && it.payloadObject()["text"]?.jsonPrimitive?.content == "command-source" } }
 		val recordId = captured.firstNotNullOf { row -> row.payloadObject()["id"]?.jsonPrimitive?.content.takeIf { row.payloadObject()["text"]?.jsonPrimitive?.content == "command-source" } }
+		publish("post", "command-source-updated", slot = slot)
+		waitForRows { rows ->
+			rows.any {
+				it.op == "phone.notification.upsert" &&
+					it.payloadObject()["id"]?.jsonPrimitive?.content == recordId &&
+					it.payloadObject()["text"]?.jsonPrimitive?.content == "command-source-updated"
+			}
+		}
 		val commandId = "a8f0098e-6e46-40c7-badc-d528c0d9176d"
 		val command =
 			buildJsonObject {
