@@ -24,6 +24,18 @@ import clara.app.system.chat.ChatPart
 import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
+import clara.app.system.automation.AutomationAction
+import clara.app.system.automation.AutomationActionKind
+import clara.app.system.automation.AutomationAuthority
+import clara.app.system.automation.AutomationRepository
+import clara.app.system.automation.AutomationRule
+import clara.app.system.automation.AutomationRuleDraft
+import clara.app.system.automation.AutomationRunStatus
+import clara.app.system.automation.AutomationScope
+import clara.app.system.automation.AutomationTrigger
+import clara.app.system.automation.AutomationTriggerKind
+import clara.app.system.automation.PhoneAutomationEvent
+import clara.app.system.automation.PhoneAutomationEventKind
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.ServiceClaraDataSource
 import clara.app.system.files.AudioTranscriptionProfile
@@ -90,6 +102,7 @@ class LiveClaraInstrumentedTest {
 				assertLiveReads(repository)
 				verifyPrimaryNavigation()
 				verifyReversibleWrites(repository)
+				verifyAutomationLifecycle(repository)
 				verifyBidirectionalAndroidCalendar(repository)
 				verifySecondaryNavigation()
 			}
@@ -142,6 +155,83 @@ class LiveClaraInstrumentedTest {
 				assertEquals(BackgroundSyncOutcome.SYNCED, runBlocking { ClaraBackgroundSync.runNow(context) })
 			}
 		}
+	}
+
+	private fun verifyAutomationLifecycle(repository: ClaraRepository) {
+		val arguments = InstrumentationRegistry.getArguments()
+		val ruleId = requireNotNull(arguments.getString(ARG_AUTOMATION_RULE_ID)).lowercase()
+		val eventId = requireNotNull(arguments.getString(ARG_AUTOMATION_EVENT_ID)).lowercase()
+		require(LOWERCASE_UUID.matches(ruleId) && LOWERCASE_UUID.matches(eventId))
+		val name = "Android Tor automation ${ruleId.take(8)}"
+		val automations = AutomationRepository(repository, newId = { ruleId })
+		val draft =
+			AutomationRuleDraft(
+				name = name,
+				enabled = true,
+				scope = AutomationScope.DEVICE,
+				trigger =
+					AutomationTrigger(
+						AutomationTriggerKind.CONNECTIVITY,
+						buildJsonObject {
+							put("kind", "connectivity")
+							put("state", "online")
+							put("networkTypes", buildJsonArray { add(JsonPrimitive("wifi")) })
+						},
+					),
+				action = AutomationAction(AutomationActionKind.RECORD, buildJsonObject { put("kind", "record") }),
+				authority = AutomationAuthority.OBSERVATION,
+				cooldownMs = 0,
+				retentionDays = 1,
+			)
+
+		assertEquals(ruleId, automations.create(draft).getOrThrow())
+		var rule = awaitAutomationRule(automations, ruleId, revision = 1, archived = false)
+		automations.update(rule, draft.copy(name = "$name updated")).getOrThrow()
+		rule = awaitAutomationRule(automations, ruleId, revision = 2, archived = false)
+		automations.archive(rule).getOrThrow()
+		rule = awaitAutomationRule(automations, ruleId, revision = 3, archived = true)
+		automations.restore(rule).getOrThrow()
+		rule = awaitAutomationRule(automations, ruleId, revision = 4, archived = false)
+
+		val now = System.currentTimeMillis()
+		MirrorDb(context).use { db ->
+			assertTrue(
+				db.enqueueAutomationEvent(
+					PhoneAutomationEvent(
+						id = eventId,
+						kind = PhoneAutomationEventKind.CONNECTIVITY,
+						occurredAt = now,
+						observedAt = now,
+						payload = buildJsonObject { put("state", "online"); put("networkType", "wifi") },
+						retentionDays = 1,
+					),
+					now = now,
+				),
+			)
+			assertEquals(1, db.flushAutomationEventBatches(now + 1))
+		}
+		compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
+			automations.snapshot().runs.any { state ->
+				state.run.ruleId == ruleId && state.run.triggerEventId == eventId &&
+					state.run.status == AutomationRunStatus.OBSERVED && state.run.terminal
+			}
+		}
+		automations.archive(rule).getOrThrow()
+		awaitAutomationRule(automations, ruleId, revision = 5, archived = true)
+	}
+
+	private fun awaitAutomationRule(
+		automations: AutomationRepository,
+		id: String,
+		revision: Long,
+		archived: Boolean,
+	): AutomationRule {
+		compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
+			automations.snapshot().rules.any { state ->
+				state.rule.id == id && state.rule.revision == revision && state.rule.archived == archived && state.changes.isEmpty()
+			}
+		}
+		return checkNotNull(automations.snapshot().rules.singleOrNull { it.rule.id == id }) { "Live automation rule disappeared" }.rule
 	}
 
 	private fun assertLiveReads(repository: ClaraRepository) = runBlocking {
@@ -680,6 +770,8 @@ class LiveClaraInstrumentedTest {
 		const val ARG_PAIRING_PAYLOAD = "pairingPayloadBase64"
 		const val ARG_USER_ID = "claraUserId"
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
+		const val ARG_AUTOMATION_RULE_ID = "automationRuleId"
+		const val ARG_AUTOMATION_EVENT_ID = "automationEventId"
 		const val PAIRING_TIMEOUT_MS = 180_000L
 		const val RPC_TIMEOUT_MS = 30_000L
 		// A durable write crosses Tor twice before it is visible locally: once for
@@ -688,5 +780,6 @@ class LiveClaraInstrumentedTest {
 		// acceptance budget must cover both operations plus the sync-cycle nudge.
 		const val WRITE_TIMEOUT_MS = 90_000L
 		const val CHAT_TIMEOUT_MS = 300_000L
+		val LOWERCASE_UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 	}
 }
