@@ -61,8 +61,8 @@ The feature-specific authority, failure, recovery, and test contracts are in:
 
 ## Current verified checkpoint
 
-The following evidence was regenerated against commit `68c09b91` with Clara
-Core `8247c4aa` deployed on `clara.local`:
+The following evidence was regenerated through app/tooling commit `58ebeeb8`,
+with Clara Core `8247c4aa` deployed on `clara.local`:
 
 - Core pre-commit gate: formatting, lint, TypeScript checks, both production
   builds, 1,097 unit tests, and 48 E2E tests passed.
@@ -78,11 +78,14 @@ Core `8247c4aa` deployed on `clara.local`:
 - Replacement install from version code `26082910` to `26082911` preserved
   pairing, mirror data, drafts, queued work, a verified download, and a staged
   upload.
-- Signed optimized `2026.8.29.11` passed clean-install pairing, navigation, and
-  a real Core-to-phone action through Tor. The served APK bytes match SHA-256
-  `8996941da69f92a9ce07e588c4eb92da4524eac9fd1c638210e9478790107304`.
-- The APK passes 16 KB ZIP alignment. Every arm64 native library has `0x4000`
-  `PT_LOAD` alignment. Release inspection confirms a non-debuggable API 36
+- Signed optimized `2026.8.29.12` passed pairing, navigation, and a real
+  Core-to-phone action through Tor. With the emulator left inactive and the
+  live service stopped, WorkManager fetched a targeted silent notification and
+  acknowledged it to Core. The served APK bytes match SHA-256
+  `3b61d95fbfab8826f4e164e28ec9d3c71fba061ecc55259cca254c4f71f4cd49`.
+- APK packaging now fails unless 16 KB ZIP alignment passes and every arm64
+  native-library `PT_LOAD` segment is aligned to at least `0x4000`. All eight
+  arm64 libraries pass. Release inspection confirms a non-debuggable API 36
   application signed by the pinned production certificate.
 
 ## Physical-phone closeout
@@ -101,7 +104,12 @@ CLARA_EXPECTED_PHONE_MODEL='<adb model>' \
 That gate replaces Clara in place, preserves its data, validates the exact
 signed version, accepts only a v3 onion payload, navigates every native surface,
 executes a real Core-to-phone command, and leaves the app installed and paired.
-The final hardware session must additionally record the phone's page size,
-background restriction state, and a bounded inactive-app WorkManager catch-up
-under Nothing OS. Until that is observed on the target phone, physical-device
-and OEM battery acceptance remain pending.
+It records the phone's page size, standby bucket, and background app-op; rejects
+an inactive persistent live service; proves WorkManager remains scheduled; then
+keeps the app closed while requiring a targeted silent notification and its
+Core acknowledgement through Tor. Its five-minute settle period excludes the
+opportunistic leave-app job, so the default 45-minute deadline exercises
+Android's inexact periodic schedule and Nothing OS battery management. Until
+that exact gate passes on the target phone, physical-device and OEM battery
+acceptance remain pending. The accelerated emulator run used a zero-second
+settle only to validate the end-to-end probe mechanics and is not OEM evidence.
