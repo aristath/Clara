@@ -118,3 +118,24 @@ execution, notification delivery, process reopening, and the real Android
 sources used by eligible triggers. Production Tor acceptance verifies rule
 sync, authenticated event upload, durable commands and results, and cleanup of
 the temporary paired device.
+
+The focused production gate is:
+
+```bash
+ANDROID_SERIAL=emulator-5554 CLARA_LIVE_AUTOMATIONS_ONLY=true \
+  ./apps/clara-app/scripts/test-live-clara.sh
+```
+
+It pairs a fresh device through the v3 onion payload, creates a device rule,
+waits for Android to mirror each canonical Core revision, updates, archives,
+restores, uploads a signed namespaced connectivity event, observes its terminal
+Core run on Android, archives the rule again, independently verifies the exact
+Core database state, and then removes the test rule, run, event, and pairing.
+The same lifecycle also runs inside the complete live Clara gate without the
+focused environment flag. Release acceptance additionally installs the signed,
+minified APK and proves its Tor pairing, navigation, and reviewed phone-command
+round trip with:
+
+```bash
+ANDROID_SERIAL=emulator-5554 ./apps/clara-app/scripts/test-release-clara.sh
+```
