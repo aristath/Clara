@@ -11,12 +11,22 @@ APP_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 ANDROID_SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 CLARA_SSH_TARGET="${CLARA_SSH_TARGET:-user-1@clara.local}"
 CLARA_USER_ID="${CLARA_USER_ID:-user-1}"
+BACKGROUND_SETTLE_SECONDS="${CLARA_PHONE_BACKGROUND_SETTLE_SECONDS:-300}"
+BACKGROUND_TIMEOUT_SECONDS="${CLARA_PHONE_BACKGROUND_TIMEOUT_SECONDS:-2700}"
 if [[ -z "$ANDROID_SDK_ROOT" ]]; then
 	echo "Set ANDROID_HOME or ANDROID_SDK_ROOT." >&2
 	exit 2
 fi
 if [[ ! "$CLARA_USER_ID" =~ ^[a-zA-Z0-9_-]+$ ]]; then
 	echo "CLARA_USER_ID contains unsupported characters." >&2
+	exit 2
+fi
+if [[ ! "$BACKGROUND_SETTLE_SECONDS" =~ ^[0-9]+$ ]] || ((BACKGROUND_SETTLE_SECONDS > 900)); then
+	echo "CLARA_PHONE_BACKGROUND_SETTLE_SECONDS must be an integer from 0 to 900." >&2
+	exit 2
+fi
+if [[ ! "$BACKGROUND_TIMEOUT_SECONDS" =~ ^[0-9]+$ ]] || ((BACKGROUND_TIMEOUT_SECONDS < 60 || BACKGROUND_TIMEOUT_SECONDS > 5400)); then
+	echo "CLARA_PHONE_BACKGROUND_TIMEOUT_SECONDS must be an integer from 60 to 5400." >&2
 	exit 2
 fi
 
@@ -48,6 +58,11 @@ if [[ -n "${CLARA_EXPECTED_PHONE_MODEL:-}" && "$DEVICE_MODEL" != "$CLARA_EXPECTE
 	echo "Selected device model mismatch: expected $CLARA_EXPECTED_PHONE_MODEL, got $DEVICE_MODEL" >&2
 	exit 2
 fi
+PAGE_SIZE="$($ADB -s "$ANDROID_SERIAL" shell getconf PAGE_SIZE | tr -d '\r')"
+if [[ "$PAGE_SIZE" != "4096" && "$PAGE_SIZE" != "16384" ]]; then
+	echo "Unsupported or unreadable Android memory page size: $PAGE_SIZE" >&2
+	exit 1
+fi
 REMOTE_STARTED_AT="$(ssh "$CLARA_SSH_TARGET" 'date +%s%3N')"
 if [[ ! "$REMOTE_STARTED_AT" =~ ^[0-9]+$ ]]; then
 	echo "Could not read Clara's clock." >&2
@@ -55,6 +70,8 @@ if [[ ! "$REMOTE_STARTED_AT" =~ ^[0-9]+$ ]]; then
 fi
 COMMAND_JOB=""
 COMMAND_LOG=""
+BACKGROUND_JOB=""
+BACKGROUND_LOG=""
 NAVIGATION_DONE_MARKER="/data/local/tmp/clara-release-smoke-navigation-done"
 
 cleanup() {
@@ -64,6 +81,13 @@ cleanup() {
 	fi
 	if [[ -n "$COMMAND_LOG" ]]; then
 		rm -f -- "$COMMAND_LOG"
+	fi
+	if [[ -n "$BACKGROUND_JOB" ]]; then
+		kill "$BACKGROUND_JOB" >/dev/null 2>&1 || true
+		wait "$BACKGROUND_JOB" >/dev/null 2>&1 || true
+	fi
+	if [[ -n "$BACKGROUND_LOG" ]]; then
+		rm -f -- "$BACKGROUND_LOG"
 	fi
 	"$ADB" -s "$ANDROID_SERIAL" shell rm -f -- "$NAVIGATION_DONE_MARKER" >/dev/null 2>&1 || true
 	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke.test >/dev/null 2>&1 || true
@@ -102,6 +126,96 @@ run_acceptance() {
 		echo "Signed phone acceptance failed for route $expected_route." >&2
 		return 1
 	fi
+}
+
+require_inactive_background_delivery() {
+	local title="Clara background acceptance $REMOTE_STARTED_AT"
+	local title_q timeout_ms notification_dump jobs_dump services_dump standby_bucket background_appop
+	local queued_deadline delivery_deadline notification_seen=0
+
+	"$ADB" -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_HOME
+	sleep 3
+	services_dump="$("$ADB" -s "$ANDROID_SERIAL" shell dumpsys activity services clara.app)"
+	if [[ "$services_dump" == *"clara.app.system.service.DataSyncService"* ]]; then
+		echo "Clara's live Tor service is still running while inactive. Disable Keep Clara connected and rerun the phone gate." >&2
+		return 1
+	fi
+	jobs_dump="$("$ADB" -s "$ANDROID_SERIAL" shell dumpsys jobscheduler clara.app 2>&1)"
+	if [[ "$jobs_dump" != *"androidx.work.impl.background.systemjob.SystemJobService"* ]]; then
+		echo "Android did not retain Clara's WorkManager scheduler after pairing." >&2
+		printf '%s\n' "$jobs_dump" >&2
+		return 1
+	fi
+	standby_bucket="$("$ADB" -s "$ANDROID_SERIAL" shell am get-standby-bucket clara.app 2>&1 | tr -d '\r' || true)"
+	background_appop="$("$ADB" -s "$ANDROID_SERIAL" shell cmd appops get clara.app RUN_ANY_IN_BACKGROUND 2>&1 | tr -d '\r' || true)"
+	echo "Physical environment: page_size=$PAGE_SIZE standby_bucket=$standby_bucket"
+	echo "Background app-op: $background_appop"
+
+	if ((BACKGROUND_SETTLE_SECONDS > 0)); then
+		echo "Waiting ${BACKGROUND_SETTLE_SECONDS}s for opportunistic catch-up to settle before the periodic-only probe"
+		local settle_deadline=$((SECONDS + BACKGROUND_SETTLE_SECONDS))
+		while ((SECONDS < settle_deadline)); do
+			services_dump="$("$ADB" -s "$ANDROID_SERIAL" shell dumpsys activity services clara.app)"
+			if [[ "$services_dump" == *"clara.app.system.service.DataSyncService"* ]]; then
+				echo "Clara unexpectedly started a persistent live service while inactive." >&2
+				return 1
+			fi
+			sleep 5
+		done
+	fi
+
+	BACKGROUND_LOG="$(mktemp)"
+	printf -v title_q '%q' "$title"
+	timeout_ms=$((BACKGROUND_TIMEOUT_SECONDS * 1000))
+	(
+		ssh "$CLARA_SSH_TARGET" \
+			"/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath --env CLARA_BACKGROUND_SMOKE_DEVICE_LABEL=$DEVICE_MODEL_Q --env CLARA_BACKGROUND_SMOKE_USER='$CLARA_USER_ID' --env CLARA_BACKGROUND_SMOKE_STARTED_AT='$REMOTE_STARTED_AT' --env CLARA_BACKGROUND_SMOKE_TITLE=$title_q --env CLARA_BACKGROUND_SMOKE_TIMEOUT_MS='$timeout_ms' -w /var/home/aristath/clara clara /usr/bin/node apps/clara-app/scripts/queue-phone-background-smoke.mjs"
+	) >"$BACKGROUND_LOG" 2>&1 &
+	BACKGROUND_JOB="$!"
+	queued_deadline=$((SECONDS + 120))
+	until grep -Fq '"event":"queued"' "$BACKGROUND_LOG"; do
+		if ! kill -0 "$BACKGROUND_JOB" >/dev/null 2>&1; then
+			wait "$BACKGROUND_JOB" || true
+			cat "$BACKGROUND_LOG" >&2
+			echo "Could not queue the inactive-phone notification probe." >&2
+			return 1
+		fi
+		if ((SECONDS >= queued_deadline)); then
+			echo "Clara Core did not queue the inactive-phone notification probe in time." >&2
+			return 1
+		fi
+		sleep 0.25
+	done
+
+	echo "Phone remains inactive; waiting up to ${BACKGROUND_TIMEOUT_SECONDS}s for WorkManager delivery through Tor"
+	delivery_deadline=$((SECONDS + BACKGROUND_TIMEOUT_SECONDS))
+	while ((SECONDS < delivery_deadline)); do
+		notification_dump="$("$ADB" -s "$ANDROID_SERIAL" shell dumpsys notification --noredact)"
+		if [[ "$notification_dump" == *"$title"* ]]; then
+			notification_seen=1
+			break
+		fi
+		if ! kill -0 "$BACKGROUND_JOB" >/dev/null 2>&1; then
+			wait "$BACKGROUND_JOB" || true
+			cat "$BACKGROUND_LOG" >&2
+			echo "The background probe ended before Android posted its notification." >&2
+			return 1
+		fi
+		sleep 5
+	done
+	if ((notification_seen == 0)); then
+		cat "$BACKGROUND_LOG" >&2
+		echo "Nothing OS did not deliver Clara's inactive-app notification before the deadline." >&2
+		return 1
+	fi
+	if ! wait "$BACKGROUND_JOB"; then
+		cat "$BACKGROUND_LOG" >&2
+		echo "The phone displayed the notification but did not acknowledge it to Clara Core." >&2
+		return 1
+	fi
+	BACKGROUND_JOB=""
+	cat "$BACKGROUND_LOG"
+	echo "Inactive-app WorkManager delivery and Core acknowledgement passed through Tor"
 }
 
 cd "$APP_DIR"
@@ -144,6 +258,8 @@ if ! wait "$COMMAND_JOB"; then
 fi
 COMMAND_JOB=""
 cat "$COMMAND_LOG"
+
+require_inactive_background_delivery
 
 echo "Signed phone acceptance passed on $DEVICE_MODEL ($ANDROID_SERIAL) through Tor"
 echo "Clara remains installed and paired; only the temporary test helper was removed."
