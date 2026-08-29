@@ -61,13 +61,12 @@ The feature-specific authority, failure, recovery, and test contracts are in:
 
 ## Current verified checkpoint
 
-The full-suite baseline below was regenerated through app/tooling commit
-`96fccce8`, with release-specific acceptance regenerated through `9453ced1`
-and Clara Core `8247c4aa` deployed on `clara.local`:
+The evidence below was regenerated against app/tooling commit `9453ced1`, with
+Clara Core `8247c4aa` deployed on `clara.local`:
 
 - Core pre-commit gate: formatting, lint, TypeScript checks, both production
   builds, 1,097 unit tests, and 48 E2E tests passed.
-- Android `check connectedCheck`: 963 JVM tests with two intentional skips and
+- Android `check connectedCheck`: 965 JVM tests with two intentional skips and
   515 connected-device tests with eight intentional live/fixture-only skips;
   zero failures or errors. All Android lint and module checks passed.
 - Aggregate production gate: every native surface, reversible chat/todo/event
