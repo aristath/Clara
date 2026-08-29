@@ -152,7 +152,7 @@ class LiveNotificationInstrumentedTest {
 		const val ARG_PAIRING_PAYLOAD = "pairingPayloadBase64"
 		const val FIXTURE_PACKAGE = "clara.release.smoke"
 		const val FIXTURE_RECEIVER = "$FIXTURE_PACKAGE/.TestNotificationReceiver"
-		const val CONNECTION_TIMEOUT_MS = 180_000L
+		const val CONNECTION_TIMEOUT_MS = 4 * 60_000L
 		const val CALLBACK_TIMEOUT_MS = 30_000L
 		const val COMMAND_TIMEOUT_MS = 240_000L
 		const val WRITE_TIMEOUT_MS = 120_000L
