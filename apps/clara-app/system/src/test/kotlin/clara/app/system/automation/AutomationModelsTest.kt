@@ -13,6 +13,20 @@ import kotlin.test.assertTrue
 
 class AutomationModelsTest {
 	@Test
+	fun `parses the exact Core connectivity rule snapshot`() {
+		val parsed =
+			parseAutomationRule(
+				json(
+					"""{"id":"d49b3f78-8d4b-4add-a012-ffc2686e19a9","name":"Android Tor automation d49b3f78","enabled":true,"scope":"device","trigger":{"kind":"connectivity","state":"online","networkTypes":["wifi"]},"action":{"kind":"record"},"authority":"observation","cooldown_ms":0,"retention_days":1,"created_by":"user:ari:android:39c1f171322a1eec","created_at":1787968609543,"updated_at":1787968609543,"revision":1,"archived_at":null,"last_fired_at":null,"local_execution":null}""",
+				),
+			) ?: error("expected Core rule snapshot to parse")
+
+		assertEquals("d49b3f78-8d4b-4add-a012-ffc2686e19a9", parsed.id)
+		assertEquals(AutomationTriggerKind.CONNECTIVITY, parsed.trigger.kind)
+		assertEquals(AutomationActionKind.RECORD, parsed.action.kind)
+	}
+
+	@Test
 	fun `parses and orders complete rules without exposing device keys`() {
 		val rules =
 			parseAutomationRules(

@@ -412,8 +412,8 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		const phoneARules = stateDeltaOf(phoneA, "automationRules").snapshot ?? []
 		expect(phoneARules[1]).toMatchObject({
 			scope: "device",
-			trigger: '{"kind":"charging","state":"connected"}',
-			action: '{"body":"Phone A is charging","kind":"notify","title":"Charging"}',
+			trigger: { kind: "charging", state: "connected" },
+			action: { body: "Phone A is charging", kind: "notify", title: "Charging" },
 			revision: 1,
 			local_execution: {
 				grant_id: phoneAGrant.id,
