@@ -71,6 +71,15 @@ assert_manifest_value target-sdk 36
 assert_manifest_value debuggable false
 assert_manifest_value version-name "$VERSION_NAME"
 assert_manifest_value version-code "$VERSION_CODE"
+RELEASE_MANIFEST="$(ANDROID_HOME="$ANDROID_SDK_ROOT" "$APKANALYZER" manifest print "$DIST_APK")"
+if [[ "$RELEASE_MANIFEST" != *'android:allowBackup="false"'* ]]; then
+	echo "Release manifest must disable Android backups." >&2
+	exit 1
+fi
+if [[ "$RELEASE_MANIFEST" != *'android:usesCleartextTraffic="false"'* ]]; then
+	echo "Release manifest must explicitly reject cleartext traffic." >&2
+	exit 1
+fi
 
 VERIFY_OUTPUT="$($APKSIGNER verify --verbose --print-certs "$DIST_APK" 2>&1)"
 if [[ "$VERIFY_OUTPUT" != *"Verifies"* ]]; then
