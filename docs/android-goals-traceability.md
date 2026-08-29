@@ -61,7 +61,7 @@ The feature-specific authority, failure, recovery, and test contracts are in:
 
 ## Current verified checkpoint
 
-The following evidence was regenerated through app/tooling commit `58ebeeb8`,
+The following evidence was regenerated through app/tooling commit `96fccce8`,
 with Clara Core `8247c4aa` deployed on `clara.local`:
 
 - Core pre-commit gate: formatting, lint, TypeScript checks, both production
@@ -75,18 +75,20 @@ with Clara Core `8247c4aa` deployed on `clara.local`:
 - Dedicated production gates passed for notification lifecycle/actions,
   contacts and reviewed writes, approximate/precise context, Health Connect
   import/write/revocation/purge, and accessibility operation.
-- Replacement install from version code `26082910` to `26082911` preserved
+- Replacement install from version code `26082912` to `26082913` preserved
   pairing, mirror data, drafts, queued work, a verified download, and a staged
   upload.
-- Signed optimized `2026.8.29.12` passed pairing, navigation, and a real
-  Core-to-phone action through Tor. With the emulator left inactive and the
-  live service stopped, WorkManager fetched a targeted silent notification and
-  acknowledged it to Core. The served APK bytes match SHA-256
-  `3b61d95fbfab8826f4e164e28ec9d3c71fba061ecc55259cca254c4f71f4cd49`.
+- Signed optimized `2026.8.29.13` passed pairing, navigation, and a real
+  Core-to-phone action through Tor. The served APK bytes match SHA-256
+  `fda5c923f35325d050ffddc311f671cce1939364a6b9839d52ef751260323a10`.
+  The immediately preceding `.12` checkpoint also passed the accelerated
+  inactive-app probe: with the live service stopped, WorkManager fetched a
+  targeted silent notification and acknowledged it to Core.
 - APK packaging now fails unless 16 KB ZIP alignment passes and every arm64
   native-library `PT_LOAD` segment is aligned to at least `0x4000`. All eight
   arm64 libraries pass. Release inspection confirms a non-debuggable API 36
-  application signed by the pinned production certificate.
+  application signed by the pinned production certificate, with backups and
+  cleartext traffic explicitly prohibited by the merged manifest.
 
 ## Physical-phone closeout
 
