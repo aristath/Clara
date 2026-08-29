@@ -48,7 +48,7 @@ class LiveHealthConnectInstrumentedTest {
 		get() = HealthConnectClient.getOrCreate(context)
 
 	@Test
-	fun importsExternalOriginWritesReviewedClaraRecordAndContractsAuthority() {
+	fun importsExternalOriginAndWritesReviewedClaraRecord() {
 		val arguments = InstrumentationRegistry.getArguments()
 		val encoded = arguments.getString(ARG_PAIRING_PAYLOAD)
 		val externalClientRecordId = arguments.getString(ARG_EXTERNAL_CLIENT_RECORD_ID)
@@ -129,9 +129,51 @@ class LiveHealthConnectInstrumentedTest {
 				assertEquals(75.5, barrierKilograms, 0.000_001)
 				assertTrue(PhoneHealthWriteCoordinator.denyReviewed(context, barrier.id))
 				awaitOutboxDrained(setOf("phone.device.command.result"))
+			}
+		} finally {
+			writtenCommandId?.let { commandId ->
+				runBlocking {
+					runCatching {
+						healthClient.deleteRecords(
+							WeightRecord::class,
+							emptyList(),
+							listOf("clara-health:$commandId"),
+						)
+					}
+				}
+			}
+			stopLiveSync()
+		}
+	}
 
-				instrumentation.uiAutomation.revokeRuntimePermission(context.packageName, "android.permission.health.READ_STEPS")
-				assertEquals(PhoneHealthChangeResult.QUEUED, runBlocking { access.reconcile() })
+	/**
+	 * Runs after the host revokes step access. Android kills the application when
+	 * a runtime permission is revoked, so this must be a fresh instrumentation
+	 * process to exercise the same restart boundary a user experiences.
+	 */
+	@Test
+	fun contractsAuthorityAfterPlatformRevocationAndPurgesRetainedCopies() {
+		val arguments = InstrumentationRegistry.getArguments()
+		assumeTrue(
+			"Run through scripts/test-live-health-connect.sh",
+			arguments.getString(ARG_REVOCATION_PHASE) == "true",
+		)
+		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		grant(Manifest.permission.POST_NOTIFICATIONS)
+		grant("android.permission.health.READ_WEIGHT")
+		grant("android.permission.health.WRITE_WEIGHT")
+		try {
+			ActivityScenario.launch(MainActivity::class.java).use {
+				compose.waitUntil(timeoutMillis = PAIRING_TIMEOUT_MS) {
+					val state = DataSyncService.connectionState.value
+					state.connected && state.route == expectedRoute
+				}
+				val access = PhoneHealthAccess(context)
+				val reconciliation = runBlocking { access.reconcile() }
+				assertTrue(
+					"Unexpected Health Connect reconciliation result: $reconciliation",
+					reconciliation == PhoneHealthChangeResult.QUEUED || reconciliation == PhoneHealthChangeResult.UNCHANGED,
+				)
 				awaitOutboxDrained(setOf("phone.health.configure"))
 				val contracted = runBlocking { access.state() }
 				assertFalse(contracted.effective.readTypes.contains("steps"))
@@ -149,21 +191,7 @@ class LiveHealthConnectInstrumentedTest {
 				assertNotNull(final.lastSyncedAt)
 			}
 		} finally {
-			writtenCommandId?.let { commandId ->
-				runBlocking {
-					runCatching {
-						healthClient.deleteRecords(
-							WeightRecord::class,
-							emptyList(),
-							listOf("clara-health:$commandId"),
-						)
-					}
-				}
-			}
-			DataSyncService.setKeepLiveInBackground(context, false)
-			DataSyncService.stopLive(context)
-			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE == null }
-			ClaraBackgroundSync.cancel(context)
+			stopLiveSync()
 		}
 	}
 
@@ -217,10 +245,18 @@ class LiveHealthConnectInstrumentedTest {
 		}
 	}
 
+	private fun stopLiveSync() {
+		DataSyncService.setKeepLiveInBackground(context, false)
+		DataSyncService.stopLive(context)
+		compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE == null }
+		ClaraBackgroundSync.cancel(context)
+	}
+
 	private companion object {
 		const val ARG_PAIRING_PAYLOAD = "pairingPayloadBase64"
 		const val ARG_EXTERNAL_CLIENT_RECORD_ID = "externalClientRecordId"
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
+		const val ARG_REVOCATION_PHASE = "revocationPhase"
 		const val PAIRING_TIMEOUT_MS = 180_000L
 		const val COMMAND_TIMEOUT_MS = 240_000L
 		const val WRITE_TIMEOUT_MS = 120_000L

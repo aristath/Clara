@@ -32,6 +32,8 @@ FIXTURE_APK="$APP_DIR/health-fixture/build/outputs/apk/debug/health-fixture-debu
 FIXTURE_TEST_APK="$APP_DIR/health-fixture/build/outputs/apk/androidTest/debug/health-fixture-debug-androidTest.apk"
 RUNNER="clara.app.test/androidx.test.runner.AndroidJUnitRunner"
 TEST_CLASS="clara.app.ui.LiveHealthConnectInstrumentedTest"
+WRITE_TEST="$TEST_CLASS#importsExternalOriginAndWritesReviewedClaraRecord"
+REVOCATION_TEST="$TEST_CLASS#contractsAuthorityAfterPlatformRevocationAndPurgesRetainedCopies"
 FIXTURE_RUNNER="clara.app.healthfixture.test/androidx.test.runner.AndroidJUnitRunner"
 FIXTURE_CLASS="clara.app.healthfixture.HealthFixtureInstrumentedTest"
 if [[ ! -x "$ADB" ]]; then
@@ -153,7 +155,7 @@ VERIFY_JOB="$!"
 
 OUTPUT="$(
 	"$ADB" -s "$ANDROID_SERIAL" shell am instrument -w \
-		-e class "$TEST_CLASS" \
+		-e class "$WRITE_TEST" \
 		-e pairingPayloadBase64 "$PAIRING_PAYLOAD_BASE64" \
 		-e externalClientRecordId "$EXTERNAL_CLIENT_RECORD_ID" \
 		-e expectedConnectionRoute TOR \
@@ -161,7 +163,24 @@ OUTPUT="$(
 )"
 printf '%s\n' "$OUTPUT"
 if [[ "$OUTPUT" != *"OK (1 test)"* ]]; then
-	echo "Live Health Connect Android acceptance failed." >&2
+	echo "Live Health Connect Android write acceptance failed." >&2
+	exit 1
+fi
+
+# Runtime permission revocation kills the Android application by design. Keep
+# it outside instrumentation, then prove the production app recovers its
+# pairing and contracts Core authority after a clean process restart.
+"$ADB" -s "$ANDROID_SERIAL" shell pm revoke clara.app android.permission.health.READ_STEPS
+OUTPUT="$(
+	"$ADB" -s "$ANDROID_SERIAL" shell am instrument -w \
+		-e class "$REVOCATION_TEST" \
+		-e revocationPhase true \
+		-e expectedConnectionRoute TOR \
+		"$RUNNER" 2>&1
+)"
+printf '%s\n' "$OUTPUT"
+if [[ "$OUTPUT" != *"OK (1 test)"* ]]; then
+	echo "Live Health Connect Android revocation-recovery acceptance failed." >&2
 	exit 1
 fi
 if ! wait "$VERIFY_JOB"; then
