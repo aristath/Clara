@@ -93,6 +93,7 @@ class MirrorDb(
 	override fun onConfigure(db: SQLiteDatabase) {
 		super.onConfigure(db)
 		db.setForeignKeyConstraintsEnabled(true)
+		db.execPerConnectionSQL("PRAGMA busy_timeout = $SQLITE_BUSY_TIMEOUT_MS", emptyArray())
 	}
 
 	override fun onCreate(db: SQLiteDatabase) {
@@ -4738,6 +4739,7 @@ class MirrorDb(
 	}
 
 	companion object {
+		private const val SQLITE_BUSY_TIMEOUT_MS = 5_000
 		const val NAME = "mirror.db"
 		const val VERSION = 25
 		private const val BASE_RETRY_DELAY_MS = 2_000L

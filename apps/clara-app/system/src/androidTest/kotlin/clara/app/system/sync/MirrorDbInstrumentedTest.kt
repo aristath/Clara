@@ -23,6 +23,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class MirrorDbInstrumentedTest {
@@ -56,6 +59,48 @@ class MirrorDbInstrumentedTest {
 			assertEquals("unfinished", reopened.loadDraft("chat:s1"))
 			assertEquals(rpcResult.toString(), reopened.cachedRpc("health.get", rpcParams))
 			assertEquals(true, reopened.readableDatabase.isWriteAheadLoggingEnabled)
+		}
+	}
+
+	@Test
+	fun concurrentWritersWaitForTheActiveLocalTransaction() {
+		val first = MirrorDb(context)
+		val second = MirrorDb(context)
+		val executor = Executors.newSingleThreadExecutor()
+		try {
+			first.writableDatabase
+			second.writableDatabase
+			val writerStarted = CountDownLatch(1)
+			val database = first.writableDatabase
+			database.beginTransaction()
+			val future =
+				try {
+					database.execSQL(
+						"INSERT OR REPLACE INTO sync_state(entity, kind, cursor_id, cursor_del, cursor_upd) VALUES ('writer-lock', 'log', 0, 0, 0)",
+					)
+					val queued =
+						executor.submit<Boolean> {
+							writerStarted.countDown()
+							second.enqueueOutbox(
+								"todo.create",
+								buildJsonObject { put("title", "Wait for the writer") },
+								"concurrent-writer",
+							)
+						}
+					assertTrue(writerStarted.await(1, TimeUnit.SECONDS))
+					Thread.sleep(250)
+					assertFalse("The second writer did not wait for the active transaction", queued.isDone)
+					database.setTransactionSuccessful()
+					queued
+				} finally {
+					database.endTransaction()
+				}
+			assertTrue(future.get(3, TimeUnit.SECONDS))
+			assertNotNull(second.outboxItem("concurrent-writer"))
+		} finally {
+			executor.shutdownNow()
+			second.close()
+			first.close()
 		}
 	}
 
