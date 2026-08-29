@@ -42,6 +42,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ import clara.app.system.automation.AutomationRun
 import clara.app.system.automation.AutomationRunState
 import clara.app.system.automation.AutomationRunStatus
 import clara.app.system.automation.AutomationScope
+import clara.app.system.automation.AutomationSnapshot
 import clara.app.system.automation.AutomationTriggerKind
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.QuietTab
@@ -84,6 +86,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -92,30 +96,37 @@ private enum class AutomationPane { RULES, ACTIVITY }
 
 @Composable
 fun AutomationsScreen(repository: ClaraRepository) {
+	val actionScope = rememberCoroutineScope()
 	val automations = remember(repository) { AutomationRepository(repository) }
-	val snapshot by automations.observeSnapshot().collectAsState(initial = automations.snapshot())
+	val snapshotFlow = remember(automations) { automations.observeSnapshot() }
+	val snapshot by snapshotFlow.collectAsState(initial = AutomationSnapshot(emptyList(), emptyList(), emptyList()))
 	var pane by rememberSaveable { mutableStateOf(AutomationPane.RULES) }
 	var archivedExpanded by rememberSaveable { mutableStateOf(false) }
-	var editor by remember(repository) { mutableStateOf(decodeAutomationEditor(repository.loadDraft(AUTOMATION_EDITOR_DRAFT))) }
+	var editor by remember(repository) { mutableStateOf<AutomationEditorState?>(null) }
+	LaunchedEffect(repository) { editor = decodeAutomationEditor(repository.loadDraft(AUTOMATION_EDITOR_DRAFT)) }
 	var notice by rememberSaveable { mutableStateOf<String?>(null) }
 
-	fun updateEditor(value: AutomationEditorState): Boolean =
-		repository.replaceDrafts(mapOf(AUTOMATION_EDITOR_DRAFT to value.encode())).fold(
-			onSuccess = {
-				editor = value
-				notice = null
-				true
-			},
-			onFailure = {
+	fun updateEditor(value: AutomationEditorState): Boolean {
+		editor = value
+		notice = null
+		clara.app.ui.DurableUiWrites.launch {
+			if (repository.replaceDrafts(mapOf(AUTOMATION_EDITOR_DRAFT to value.encode())).isFailure) {
 				notice = "Couldn’t save this automation draft locally. Free storage and try again."
-				false
-			},
-		)
-	fun openEditor(initial: AutomationEditorState) {
-		val stored = decodeAutomationEditor(repository.loadDraft(AUTOMATION_EDITOR_DRAFT))
-		updateEditor(stored?.takeIf { it.id == initial.id } ?: initial)
+			} else if (notice?.startsWith("Couldn’t save this automation draft") == true) notice = null
+		}
+		return true
 	}
-	fun closeEditor(discard: Boolean = false) {
+	suspend fun openEditor(initial: AutomationEditorState) {
+		val stored = decodeAutomationEditor(repository.loadDraft(AUTOMATION_EDITOR_DRAFT))
+		val next = stored?.takeIf { it.id == initial.id } ?: initial
+		if (repository.replaceDrafts(mapOf(AUTOMATION_EDITOR_DRAFT to next.encode())).isFailure) {
+			notice = "Couldn’t open this automation safely because its recovery draft could not be saved."
+			return
+		}
+		editor = next
+		notice = null
+	}
+	suspend fun closeEditor(discard: Boolean = false) {
 		if (discard && repository.replaceDrafts(mapOf(AUTOMATION_EDITOR_DRAFT to null)).isFailure) {
 			notice = "Couldn’t discard this automation draft locally. Free storage and try again."
 			return
@@ -123,19 +134,20 @@ fun AutomationsScreen(repository: ClaraRepository) {
 		editor = null
 		notice = null
 	}
-	BackHandler(enabled = editor != null) { closeEditor() }
+	BackHandler(enabled = editor != null) { actionScope.launch { closeEditor() } }
 
 	if (editor != null) {
 		AutomationRuleEditor(
 			state = editor!!,
 			onChange = { updateEditor(it) },
-			onClose = { closeEditor() },
-			onDiscard = { closeEditor(discard = true) },
+			onClose = { actionScope.launch { closeEditor() } },
+			onDiscard = { actionScope.launch { closeEditor(discard = true) } },
 			onSave = { state ->
+				actionScope.launch {
 				val draft = state.toRuleDraft()
 				if (draft.isFailure) {
 					notice = draft.exceptionOrNull()?.message ?: "Check this rule"
-					return@AutomationRuleEditor
+					return@launch
 				}
 				val result =
 					if (state.id == null) {
@@ -149,9 +161,11 @@ fun AutomationsScreen(repository: ClaraRepository) {
 						}
 					}
 				if (result.isSuccess) closeEditor() else notice = result.exceptionOrNull()?.message ?: "Unable to save this rule"
+				}
 			},
 			onArchive = { state ->
-				val current = snapshot.rules.firstOrNull { it.rule.id == state.id }?.rule ?: return@AutomationRuleEditor
+				actionScope.launch {
+				val current = snapshot.rules.firstOrNull { it.rule.id == state.id }?.rule ?: return@launch
 				val result =
 					if (current.archived) {
 						automations.restore(current, mapOf(AUTOMATION_EDITOR_DRAFT to null))
@@ -159,6 +173,7 @@ fun AutomationsScreen(repository: ClaraRepository) {
 						automations.archive(current, mapOf(AUTOMATION_EDITOR_DRAFT to null))
 					}
 				if (result.isSuccess) closeEditor() else notice = result.exceptionOrNull()?.message
+				}
 			},
 			notice = notice,
 		)
@@ -183,27 +198,27 @@ fun AutomationsScreen(repository: ClaraRepository) {
 					archived = archived,
 					archivedExpanded = archivedExpanded,
 					onArchivedExpanded = { archivedExpanded = !archivedExpanded },
-					onEdit = { if (it.editable) openEditor(automationEditorFromRule(it.rule)) },
+					onEdit = { if (it.editable) actionScope.launch { openEditor(automationEditorFromRule(it.rule)) } },
 					onToggle = { state ->
-						automations.setEnabled(state.rule, !state.rule.enabled).exceptionOrNull()?.let { notice = it.message }
+						actionScope.launch { automations.setEnabled(state.rule, !state.rule.enabled).exceptionOrNull()?.let { notice = it.message } }
 					},
-					onRetry = { automations.retry(it).exceptionOrNull()?.let { failure -> notice = failure.message } },
-					onDiscard = { automations.discard(it).exceptionOrNull()?.let { failure -> notice = failure.message } },
+					onRetry = { change -> actionScope.launch { automations.retry(change).exceptionOrNull()?.let { failure -> notice = failure.message } } },
+					onDiscard = { change -> actionScope.launch { automations.discard(change).exceptionOrNull()?.let { failure -> notice = failure.message } } },
 				)
 			} else {
 				ActivityList(
 					runs = snapshot.runs,
-					onApprove = { automations.approve(it).exceptionOrNull()?.let { failure -> notice = failure.message } },
-					onDeny = { automations.deny(it).exceptionOrNull()?.let { failure -> notice = failure.message } },
-					onCancel = { automations.cancel(it).exceptionOrNull()?.let { failure -> notice = failure.message } },
-					onRetry = { automations.retry(it).exceptionOrNull()?.let { failure -> notice = failure.message } },
-					onDiscard = { automations.discard(it).exceptionOrNull()?.let { failure -> notice = failure.message } },
+					onApprove = { run -> actionScope.launch { automations.approve(run).exceptionOrNull()?.let { failure -> notice = failure.message } } },
+					onDeny = { run -> actionScope.launch { automations.deny(run).exceptionOrNull()?.let { failure -> notice = failure.message } } },
+					onCancel = { run -> actionScope.launch { automations.cancel(run).exceptionOrNull()?.let { failure -> notice = failure.message } } },
+					onRetry = { change -> actionScope.launch { automations.retry(change).exceptionOrNull()?.let { failure -> notice = failure.message } } },
+					onDiscard = { change -> actionScope.launch { automations.discard(change).exceptionOrNull()?.let { failure -> notice = failure.message } } },
 				)
 			}
 		}
 		if (pane == AutomationPane.RULES) {
 			SmallFloatingActionButton(
-				onClick = { openEditor(newAutomationEditor()) },
+				onClick = { actionScope.launch { openEditor(newAutomationEditor()) } },
 				containerColor = MaterialTheme.colorScheme.primaryContainer,
 				contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
 				modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).testTag("Add automation"),

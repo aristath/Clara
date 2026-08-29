@@ -84,10 +84,10 @@ class ProfileRestorationInstrumentedTest {
 		onNodeWithTag("profile-pin").performTextInput("1234")
 		onNodeWithTag("profile-pin-confirmation").performTextInput("1234")
 		onNodeWithTag("profile-soul").performTextReplacement("Clara restored")
-		runOnIdle {
+		waitUntil(timeoutMillis = 5_000) {
 			val stored = source.loadSensitiveDraft("profile:text").orEmpty()
-			assertEquals(true, stored.contains("Ari restored") && stored.contains("Clara restored"))
-			assertEquals(true, source.loadSensitiveDraft("profile:pin").orEmpty().contains("1234"))
+			stored.contains("Ari restored") && stored.contains("Clara restored") &&
+				source.loadSensitiveDraft("profile:pin").orEmpty().contains("1234")
 		}
 		assertFalse(source.loadSensitiveDraft("profile:text").orEmpty().contains("1234"))
 		restoration.emulateSaveAndRestore()
@@ -107,7 +107,7 @@ class ProfileRestorationInstrumentedTest {
 
 	@OptIn(ExperimentalTestApi::class)
 	@Test
-	fun profileRejectsUnpersistedEditsAndRetainsIdentityDraftWhenQueueFails() = runComposeUiTest {
+	fun profileKeepsCurrentInputVisibleAndRetainsDurableIdentityWhenQueueingFails() = runComposeUiTest {
 		val source =
 			FakeSystemSource(
 				mapOf(
@@ -121,17 +121,15 @@ class ProfileRestorationInstrumentedTest {
 
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Save account").fetchSemanticsNodes().isNotEmpty() }
 		runOnIdle { source.sensitiveDraftSaveSuccess = false }
-		onNodeWithTag("profile-label").performTextReplacement("Must not appear")
-		onNodeWithText("Couldn’t save this profile draft securely", substring = true).assertIsDisplayed()
-		onNodeWithTag("profile-label").assertTextContains("Ari")
+		onNodeWithTag("profile-label").performTextReplacement("Current unsaved label")
+		onNodeWithText("Couldn’t save this draft securely on the phone", substring = true).assertIsDisplayed()
+		onNodeWithTag("profile-label").assertTextContains("Current unsaved label")
 		runOnIdle { assertEquals(null, source.loadSensitiveDraft("profile:text")) }
 
 		runOnIdle { source.sensitiveDraftSaveSuccess = true }
 		onNodeWithTag("profile-soul").performTextReplacement("Durable identity")
-		runOnIdle {
-			assertEquals(true, source.loadSensitiveDraft("profile:text").orEmpty().contains("Durable identity"))
-			source.enqueueSuccess = false
-		}
+		waitUntil(timeoutMillis = 5_000) { source.loadSensitiveDraft("profile:text").orEmpty().contains("Durable identity") }
+		runOnIdle { source.enqueueSuccess = false }
 		onNodeWithText("Save identity").performScrollTo().performClick()
 		onNodeWithText("Could not queue the identity update").performScrollTo().assertIsDisplayed()
 		runOnIdle {

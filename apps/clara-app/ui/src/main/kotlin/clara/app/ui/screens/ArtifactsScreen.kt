@@ -98,7 +98,8 @@ fun ArtifactsScreen(
 	val previewLoading = remember { mutableStateMapOf<String, Boolean>() }
 	var artifacts by remember { mutableStateOf<List<ArtifactItem>>(emptyList()) }
 	var query by rememberSaveable { mutableStateOf("") }
-	var selectedId by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_ARTIFACT_DETAIL_KEY).orEmpty()) }
+	var selectedId by remember(repository) { mutableStateOf("") }
+	LaunchedEffect(repository) { selectedId = repository.loadDraft(ACTIVE_ARTIFACT_DETAIL_KEY).orEmpty() }
 	var selectedDetail by remember { mutableStateOf<ArtifactItem?>(null) }
 	var loading by remember { mutableStateOf(true) }
 	var refresh by remember { mutableIntStateOf(0) }
@@ -113,7 +114,7 @@ fun ArtifactsScreen(
 	val selected = artifacts.firstOrNull { it.id == selectedId } ?: selectedDetail?.takeIf { it.id == selectedId }
 
 	fun selectArtifact(id: String?) {
-		repository.replaceDrafts(mapOf(ACTIVE_ARTIFACT_DETAIL_KEY to id)).fold(
+		scope.launch { repository.replaceDrafts(mapOf(ACTIVE_ARTIFACT_DETAIL_KEY to id)).fold(
 			onSuccess = {
 				selectedId = id.orEmpty()
 				if (id == null) selectedDetail = null
@@ -127,7 +128,7 @@ fun ArtifactsScreen(
 						"Couldn’t open this artifact because its recovery state could not be saved locally."
 					}
 			},
-		)
+		) }
 	}
 
 	fun loadArtifact(artifact: ArtifactItem, explicit: Boolean = false) {

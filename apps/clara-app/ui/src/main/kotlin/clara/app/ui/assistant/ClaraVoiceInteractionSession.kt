@@ -79,6 +79,12 @@ import clara.app.ui.design.ClaraTheme
 import clara.app.ui.screens.ExternalContextPart
 import clara.app.ui.screens.ThinkingPart
 import clara.app.ui.screens.ToolPart
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal class ClaraVoiceInteractionSession(
 	context: Context,
@@ -88,6 +94,7 @@ internal class ClaraVoiceInteractionSession(
 	override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
 	override val viewModelStore = ViewModelStore()
 	private val main = Handler(Looper.getMainLooper())
+	private val storageScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 	private val paired = DataSyncService.hasPairing(context)
 	private val chat = if (paired) ChatModel(context) else null
 	private val draftStore = AssistantSessionDraftStore(context)
@@ -100,6 +107,7 @@ internal class ClaraVoiceInteractionSession(
 	private var discardDraft = false
 	private var error by mutableStateOf<String?>(null)
 	private var voiceState by mutableStateOf(AssistantVoiceState())
+	private var messages by mutableStateOf<List<ChatMsg>>(emptyList())
 	private val voiceKnownAssistantIds = mutableSetOf<String>()
 	private val voice =
 		AssistantVoiceConversation(
@@ -111,23 +119,34 @@ internal class ClaraVoiceInteractionSession(
 		)
 
 	init {
-		if (conversationStarted) {
-			val restoredSessionId = restoredDraft.sessionId
-			if (restoredSessionId != null && chat?.setActiveSession(restoredSessionId) == false) {
-				error = "Clara couldn’t restore this assistant chat locally. Free storage and try again."
+		storageScope.launch {
+			if (conversationStarted) {
+				val restoredSessionId = restoredDraft.sessionId
+				if (restoredSessionId != null && chat?.setActiveSession(restoredSessionId) == false) {
+					withContext(Dispatchers.Main) { error = "Clara couldn’t restore this assistant chat locally. Free storage and try again." }
+				}
 			}
+			refreshMessages()
 		}
 	}
 
 	private val detachChat = chat?.attach()
 	private val detachChanges =
 		chat?.onChange {
-			main.post {
-				revision += 1
-				maybeSpeakVoiceResponse()
-				if (conversationStarted && !discardDraft) persistAssistantDraft()
+			storageScope.launch {
+				refreshMessages()
+				withContext(Dispatchers.Main) {
+					revision += 1
+					maybeSpeakVoiceResponse()
+					if (conversationStarted && !discardDraft) persistAssistantDraft()
+				}
 			}
 		}
+
+	private suspend fun refreshMessages() {
+		val loaded = chat?.messages().orEmpty()
+		withContext(Dispatchers.Main) { messages = loaded }
+	}
 
 	override val lifecycle: Lifecycle get() = lifecycleRegistry
 
@@ -151,7 +170,7 @@ internal class ClaraVoiceInteractionSession(
 					AssistantSessionScreen(
 						paired = paired,
 						connection = connection,
-						messages = if (ignoredRevision >= 0 && conversationStarted) chat?.messages().orEmpty() else emptyList(),
+						messages = if (ignoredRevision >= 0 && conversationStarted) messages else emptyList(),
 						assistContext = assistContext.takeUnless { conversationStarted },
 						query = query,
 						voiceState = voiceState,
@@ -224,8 +243,11 @@ internal class ClaraVoiceInteractionSession(
 		voice.destroy()
 		detachChanges?.invoke()
 		detachChat?.invoke()
-		chat?.close()
-		draftStore.close()
+		storageScope.launch {
+			chat?.close()
+			draftStore.close()
+			storageScope.cancel()
+		}
 		viewModelStore.clear()
 		lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
 		super.onDestroy()
@@ -247,23 +269,26 @@ internal class ClaraVoiceInteractionSession(
 			markVoiceReplyBoundary()
 			voice.waitForAssistant()
 		}
-		if (!sendPrompt(prompt) && voiceState.enabled) voice.submissionFailed()
+		storageScope.launch {
+			if (!sendPrompt(prompt) && voiceState.enabled) withContext(Dispatchers.Main) { voice.submissionFailed() }
+		}
 	}
 
 	private fun submitVoiceTranscript(prompt: String): Boolean {
 		if (!updateQuery(prompt)) return false
 		markVoiceReplyBoundary()
-		return sendPrompt(prompt)
+		storageScope.launch { sendPrompt(prompt) }
+		return true
 	}
 
-	private fun sendPrompt(prompt: String): Boolean {
+	private suspend fun sendPrompt(prompt: String): Boolean {
 		val model = chat
 		if (model == null) {
-			error = "Pair this phone with Clara before sending a request."
+			withContext(Dispatchers.Main) { error = "Pair this phone with Clara before sending a request." }
 			return false
 		}
 		if (!conversationStarted && !model.newChat()) {
-			error = "Clara couldn’t save the new chat locally. Free storage and try again."
+			withContext(Dispatchers.Main) { error = "Clara couldn’t save the new chat locally. Free storage and try again." }
 			return false
 		}
 		val sentDraft =
@@ -277,27 +302,28 @@ internal class ClaraVoiceInteractionSession(
 				externalContexts = if (conversationStarted) emptyList() else listOfNotNull(assistContext),
 				relatedDraftUpdates = mapOf(ASSISTANT_SESSION_DRAFT_KEY to encodeAssistantSessionDraft(sentDraft)),
 			)
-		if (sent) {
-			conversationStarted = true
-			query = ""
-			assistContext = null
-			error = null
-		} else {
-			error = "Clara couldn’t queue this request. Try again."
+		withContext(Dispatchers.Main) {
+			if (sent) {
+				conversationStarted = true
+				query = ""
+				assistContext = null
+				error = null
+			} else {
+				error = "Clara couldn’t queue this request. Try again."
+			}
 		}
 		return sent
 	}
 
 	private fun markVoiceReplyBoundary() {
 		voiceKnownAssistantIds.clear()
-		chat?.messages()?.filter { it.role == "assistant" }?.mapTo(voiceKnownAssistantIds, ChatMsg::id)
+		messages.filter { it.role == "assistant" }.mapTo(voiceKnownAssistantIds, ChatMsg::id)
 	}
 
 	private fun maybeSpeakVoiceResponse() {
 		if (voiceState.phase != AssistantVoicePhase.WAITING) return
 		val response =
-			chat
-				?.messages()
+			messages
 				?.lastOrNull { message ->
 					message.role == "assistant" &&
 						!message.live &&
@@ -317,15 +343,17 @@ internal class ClaraVoiceInteractionSession(
 				conversationStarted = conversationStarted,
 				sessionId = chat?.activeSessionId ?: restoredDraft.sessionId,
 			)
+		storageScope.launch {
 		if (chat != null) {
 			if (!prepareAssistantHandoff(chat, currentDraft)) {
-				error = "Clara couldn’t retain this draft for the full app. Free storage and try again."
-				return
+				withContext(Dispatchers.Main) { error = "Clara couldn’t retain this draft for the full app. Free storage and try again." }
+				return@launch
 			}
 		} else if (!draftStore.clear()) {
 			error = ASSISTANT_DRAFT_ERROR
-			return
+			return@launch
 		}
+		withContext(Dispatchers.Main) {
 		val intent =
 			Intent(context, MainActivity::class.java)
 				.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -341,6 +369,8 @@ internal class ClaraVoiceInteractionSession(
 				persistAssistantDraft()
 				error = "Clara couldn’t open the full app. Try again."
 			}
+		}
+		}
 	}
 
 	private fun updateQuery(value: String): Boolean {
@@ -391,14 +421,14 @@ internal class ClaraVoiceInteractionSession(
 }
 
 /** Moves an overlay interaction into the exact full-app chat without dropping unsent state. */
-internal fun prepareAssistantHandoff(
+internal suspend fun prepareAssistantHandoff(
 	chat: ChatController,
 	draft: AssistantSessionDraft,
 ): Boolean {
 	val previousSessionId = chat.activeSessionId
 	val selected =
 		if (draft.conversationStarted) {
-			draft.sessionId?.let(chat::setActiveSession) ?: true
+			if (draft.sessionId != null) chat.setActiveSession(draft.sessionId) else true
 	} else {
 		chat.newChat()
 	}

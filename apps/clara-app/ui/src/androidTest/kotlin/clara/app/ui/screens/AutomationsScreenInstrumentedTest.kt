@@ -44,10 +44,15 @@ class AutomationsScreenInstrumentedTest {
 	@get:Rule
 	val compose = createComposeRule()
 
+	private fun show(source: FakeAutomationSource) {
+		val repository = ClaraRepository(source)
+		compose.setContent { ClaraTheme { Surface(Modifier.fillMaxSize()) { AutomationsScreen(repository) } } }
+	}
+
 	@Test
 	fun rulesAreQuietStatementsAndArchivedRulesStayCollapsed() {
 		val source = FakeAutomationSource(rules = listOf(json(rule()), json(rule(id = ARCHIVED_ID, name = "Old rule", archivedAt = 4))))
-		compose.setContent { ClaraTheme { Surface(Modifier.fillMaxSize()) { AutomationsScreen(ClaraRepository(source)) } } }
+		show(source)
 
 		compose.onNodeWithText("Quiet hours").assertIsDisplayed()
 		compose.onNodeWithText("When charging is connected, notify me").assertIsDisplayed()
@@ -67,7 +72,7 @@ class AutomationsScreenInstrumentedTest {
 				rules = listOf(json(rule())),
 				runs = listOf(json(run())),
 			)
-		compose.setContent { ClaraTheme { AutomationsScreen(ClaraRepository(source)) } }
+		show(source)
 
 		compose.onNodeWithContentDescription("Disable Quiet hours").performClick()
 		compose.runOnIdle {
@@ -88,7 +93,7 @@ class AutomationsScreenInstrumentedTest {
 	@Test
 	fun editorKeepsDraftsAndExplainsInvalidRulesBeforeQueueing() {
 		val source = FakeAutomationSource()
-		compose.setContent { ClaraTheme { AutomationsScreen(ClaraRepository(source)) } }
+		show(source)
 
 		compose.onNodeWithTag("Add automation").performClick()
 		compose.onNodeWithTag("Automation name").performTextReplacement("Morning check")
@@ -103,7 +108,7 @@ class AutomationsScreenInstrumentedTest {
 	@Test
 	fun systemBackAndEditorBackPreserveDraftsUntilExplicitDiscard() {
 		val source = FakeAutomationSource()
-		compose.setContent { ClaraTheme { AutomationsScreen(ClaraRepository(source)) } }
+		show(source)
 
 		compose.onNodeWithTag("Add automation").performClick()
 		compose.onNodeWithTag("Automation name").performTextReplacement("Morning check")
@@ -125,7 +130,7 @@ class AutomationsScreenInstrumentedTest {
 	@Test
 	fun validEditorSaveQueuesTheCompleteRuleContract() {
 		val source = FakeAutomationSource()
-		compose.setContent { ClaraTheme { AutomationsScreen(ClaraRepository(source)) } }
+		show(source)
 
 		compose.onNodeWithTag("Add automation").performClick()
 		compose.onNodeWithTag("Automation name").performTextReplacement("Morning check")
@@ -144,7 +149,7 @@ class AutomationsScreenInstrumentedTest {
 	@Test
 	fun rejectedEditorSaveKeepsItsDraftVisibleAndRetryable() {
 		val source = FakeAutomationSource(enqueueSuccess = false)
-		compose.setContent { ClaraTheme { AutomationsScreen(ClaraRepository(source)) } }
+		show(source)
 
 		compose.onNodeWithTag("Add automation").performClick()
 		compose.onNodeWithTag("Automation name").performTextReplacement("Morning retry")
@@ -165,30 +170,30 @@ class AutomationsScreenInstrumentedTest {
 	}
 
 	@Test
-	fun editorRejectsUnpersistedOpenTypingAndDiscard() {
+	fun editorOpensAtomicallyReportsDraftFailuresAndKeepsCurrentInputVisible() {
 		val source = FakeAutomationSource(draftSaveSuccess = false)
-		compose.setContent { ClaraTheme { AutomationsScreen(ClaraRepository(source)) } }
+		show(source)
 
 		compose.onNodeWithTag("Add automation").performClick()
-		compose.onNodeWithText("Couldn’t save this automation draft locally", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Couldn’t open this automation safely", substring = true).assertIsDisplayed()
 		compose.onNodeWithTag("Add automation").assertIsDisplayed()
 
 		compose.runOnIdle { source.draftSaveSuccess = true }
 		compose.onNodeWithTag("Add automation").performClick()
+		compose.waitUntil(5_000) { source.drafts.size == 1 }
 		val durable = source.drafts.values.single()
 		compose.runOnIdle { source.draftSaveSuccess = false }
-		compose.onNodeWithTag("Automation name").performTextReplacement("must not appear")
+		compose.onNodeWithTag("Automation name").performTextReplacement("Current unsaved rule")
 		compose.onNodeWithText("Couldn’t save this automation draft locally", substring = true).performScrollTo().assertIsDisplayed()
+		compose.onNodeWithTag("Automation name").assertTextContains("Current unsaved rule")
 		compose.runOnIdle { assertEquals(durable, source.drafts.values.single()) }
 
 		compose.runOnIdle { source.draftSaveSuccess = true }
 		compose.onNodeWithTag("Automation name").performSemanticsAction(SemanticsActions.SetText) {
 			it(AnnotatedString("Durable rule"))
 		}
-		compose.runOnIdle {
-			assertTrue(source.drafts.values.single().contains("Durable rule"))
-			source.draftSaveSuccess = false
-		}
+		compose.waitUntil(5_000) { source.drafts.values.single().contains("Durable rule") }
+		compose.runOnIdle { source.draftSaveSuccess = false }
 		compose.onNodeWithText("Discard draft").performScrollTo().performClick()
 		compose.onNodeWithText("Couldn’t discard this automation draft locally", substring = true).performScrollTo().assertIsDisplayed()
 		compose.onNodeWithText("New rule").assertIsDisplayed()
@@ -207,7 +212,7 @@ class AutomationsScreenInstrumentedTest {
 				"automation_revision_conflict",
 			)
 		val source = FakeAutomationSource(rules = listOf(json(rule())), initialQueued = listOf(failed))
-		compose.setContent { ClaraTheme { AutomationsScreen(ClaraRepository(source)) } }
+		show(source)
 
 		compose.onNodeWithText("Quiet hours").assertIsDisplayed()
 		compose.onNodeWithText("This rule changed elsewhere. Discard this change and edit the latest version.").assertIsDisplayed()

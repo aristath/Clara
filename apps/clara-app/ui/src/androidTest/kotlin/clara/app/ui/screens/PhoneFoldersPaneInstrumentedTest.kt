@@ -27,6 +27,7 @@ import clara.app.system.files.PhoneFolderState
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadPurpose
 import clara.app.ui.design.ClaraTheme
+import kotlinx.coroutines.runBlocking
 import clara.app.ui.files.PhoneFolderUiActions
 import clara.app.ui.files.OpenPhoneFolderContract
 import clara.app.ui.files.WorkspaceFileUiActions
@@ -132,11 +133,11 @@ class PhoneFoldersPaneInstrumentedTest {
 		val source = FakeSystemSource(emptyMap())
 		val repository = ClaraRepository(source)
 		val actions = FakePhoneFolderActions()
-		repository.saveSensitiveDraft(
+		runBlocking { repository.saveSensitiveDraft(
 			PHONE_TEXT_ACTIVE_DETAIL,
 			"""{"folderId":"folder","uri":"content://phone/root/notes.txt"}""",
-		)
-		repository.saveSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt"), """{"original":"before","text":"draft"}""")
+		) }
+		runBlocking { repository.saveSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt"), """{"original":"before","text":"draft"}""") }
 		compose.setContent { ClaraTheme { PhoneFoldersPane(repository, "", actions) } }
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("draft").fetchSemanticsNodes().isNotEmpty() }
 		compose.onNodeWithText("Save to phone").assertIsEnabled()
@@ -148,16 +149,16 @@ class PhoneFoldersPaneInstrumentedTest {
 		val repository = ClaraRepository(source)
 		val actions = FakePhoneFolderActions()
 		actions.text = "changed elsewhere"
-		repository.saveSensitiveDraft(
+		runBlocking { repository.saveSensitiveDraft(
 			PHONE_TEXT_ACTIVE_DETAIL,
 			"""{"folderId":"folder","uri":"content://phone/root/notes.txt"}""",
-		)
-		repository.saveSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt"), """{"original":"before","text":"my draft"}""")
+		) }
+		runBlocking { repository.saveSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt"), """{"original":"before","text":"my draft"}""") }
 		compose.setContent { ClaraTheme { PhoneFoldersPane(repository, "", actions) } }
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("Use saved draft").fetchSemanticsNodes().isNotEmpty() }
 		compose.runOnIdle {
 			assertTrue(
-				repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")).orEmpty()
+				runBlocking { repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")) }.orEmpty()
 					.contains("\"conflict\":true"),
 			)
 		}
@@ -179,7 +180,7 @@ class PhoneFoldersPaneInstrumentedTest {
 		compose.onNodeWithText("before").performTextReplacement("unfinished")
 		compose.runOnIdle {
 			assertTrue(
-				repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")).orEmpty()
+				runBlocking { repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")) }.orEmpty()
 					.contains("unfinished"),
 			)
 		}
@@ -192,7 +193,7 @@ class PhoneFoldersPaneInstrumentedTest {
 	}
 
 	@Test
-	fun editorRejectsUnpersistedTextAndCannotDiscardPastStorageFailure() {
+	fun editorKeepsCurrentTextVisibleAndCannotDiscardPastStorageFailure() {
 		val source = FakeSystemSource(emptyMap())
 		val repository = ClaraRepository(source)
 		val actions = FakePhoneFolderActions()
@@ -203,25 +204,25 @@ class PhoneFoldersPaneInstrumentedTest {
 		compose.onNodeWithText("notes.txt").performClick()
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("before").fetchSemanticsNodes().isNotEmpty() }
 		compose.runOnIdle { source.sensitiveDraftSaveSuccess = false }
-		compose.onNodeWithText("before").performTextReplacement("must not appear")
+		compose.onNodeWithText("before").performTextReplacement("current unsaved phone text")
 		compose.onNodeWithText("Couldn’t save this phone-file draft securely", substring = true).assertIsDisplayed()
-		compose.onNodeWithText("before").assertIsDisplayed()
-		compose.runOnIdle { assertEquals(null, repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt"))) }
+		compose.onNodeWithText("current unsaved phone text").assertIsDisplayed()
+		compose.runOnIdle { assertEquals(null, runBlocking { repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")) }) }
 
 		compose.runOnIdle { source.sensitiveDraftSaveSuccess = true }
-		compose.onNodeWithText("before").performSemanticsAction(SemanticsActions.SetText) {
+		compose.onNodeWithText("current unsaved phone text").performSemanticsAction(SemanticsActions.SetText) {
 			it(AnnotatedString("durable draft"))
 		}
-		compose.runOnIdle {
-			assertTrue(repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")).orEmpty().contains("durable draft"))
-			source.sensitiveDraftSaveSuccess = false
+		compose.waitUntil(5_000) {
+			runBlocking { repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")) }.orEmpty().contains("durable draft")
 		}
+		compose.runOnIdle { source.sensitiveDraftSaveSuccess = false }
 		compose.onNodeWithContentDescription("Back to phone folder").performClick()
 		compose.onNodeWithText("Discard changes").performClick()
 		compose.onAllNodesWithText("Couldn’t discard this phone-file draft securely", substring = true).assertCountEquals(2)
 		compose.onNodeWithText("Keep changes for later?").assertIsDisplayed()
 		compose.runOnIdle {
-			assertTrue(repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")).orEmpty().contains("durable draft"))
+			assertTrue(runBlocking { repository.loadSensitiveDraft(phoneTextDraftKey("content://phone/root/notes.txt")) }.orEmpty().contains("durable draft"))
 		}
 	}
 

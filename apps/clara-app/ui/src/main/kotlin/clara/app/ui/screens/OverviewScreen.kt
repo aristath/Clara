@@ -170,6 +170,10 @@ fun OverviewScreen(
 	var activity by remember { mutableStateOf<List<ActivityRow>>(emptyList()) }
 	var loading by remember { mutableStateOf(true) }
 	var error by remember { mutableStateOf<String?>(null) }
+	val todos by remember(repository) { repository.observeRows("todos") }.collectAsState(initial = emptyList())
+	val events by remember(repository) { repository.observeRows("events") }.collectAsState(initial = emptyList())
+	val runs by remember(repository) { repository.observeRows("runs") }.collectAsState(initial = emptyList())
+	val sessions by remember(repository) { repository.observeRows("sessions") }.collectAsState(initial = emptyList())
 
 	LaunchedEffect(refresh) {
 		loading = true
@@ -191,15 +195,15 @@ fun OverviewScreen(
 	}
 
 	val snapshot =
-		remember(profile, health, settings, activity, mirrorRevision) {
+		remember(profile, health, settings, activity, mirrorRevision, todos, events, runs, sessions) {
 			buildOverviewSnapshot(
 				profile = profile,
 				health = health,
 				settings = settings,
-				todos = repository.rows("todos"),
-				events = repository.rows("events"),
-				runs = repository.rows("runs"),
-				sessions = repository.rows("sessions"),
+				todos = todos,
+				events = events,
+				runs = runs,
+				sessions = sessions,
 				activity = activity,
 			)
 		}

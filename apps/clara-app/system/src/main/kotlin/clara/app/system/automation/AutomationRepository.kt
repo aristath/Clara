@@ -145,13 +145,12 @@ class AutomationRepository(
 ) {
 	private val localRevision = MutableStateFlow(0L)
 
-	fun snapshot(): AutomationSnapshot = buildSnapshot(core.rows(RULES_ENTITY), core.rows(RUNS_ENTITY), queued())
+	suspend fun snapshot(): AutomationSnapshot = buildSnapshot(core.rows(RULES_ENTITY), core.rows(RUNS_ENTITY), queued())
 
 	fun observeSnapshot(): Flow<AutomationSnapshot> =
 		combine(core.revision, localRevision) { _, _ -> snapshot() }.distinctUntilChanged()
 
-	@Synchronized
-	fun create(
+	suspend fun create(
 		draft: AutomationRuleDraft,
 		draftUpdates: Map<String, String?> = emptyMap(),
 	): Result<String> =
@@ -162,8 +161,7 @@ class AutomationRepository(
 			id
 		}
 
-	@Synchronized
-	fun update(
+	suspend fun update(
 		rule: AutomationRule,
 		draft: AutomationRuleDraft,
 		draftUpdates: Map<String, String?> = emptyMap(),
@@ -173,13 +171,12 @@ class AutomationRepository(
 			queue(OP_RULE_UPDATE, draft.normalized().payload(id = rule.id, expectedRevision = rule.revision), draftUpdates)
 		}
 
-	fun setEnabled(
+	suspend fun setEnabled(
 		rule: AutomationRule,
 		enabled: Boolean,
 	): Result<Unit> = update(rule, AutomationRuleDraft.from(rule).copy(enabled = enabled))
 
-	@Synchronized
-	fun archive(
+	suspend fun archive(
 		rule: AutomationRule,
 		draftUpdates: Map<String, String?> = emptyMap(),
 	): Result<Unit> =
@@ -189,8 +186,7 @@ class AutomationRepository(
 			queue(OP_RULE_ARCHIVE, revisionPayload(rule), draftUpdates)
 		}
 
-	@Synchronized
-	fun restore(
+	suspend fun restore(
 		rule: AutomationRule,
 		draftUpdates: Map<String, String?> = emptyMap(),
 	): Result<Unit> =
@@ -200,30 +196,27 @@ class AutomationRepository(
 			queue(OP_RULE_RESTORE, revisionPayload(rule), draftUpdates)
 		}
 
-	fun approve(run: AutomationRun): Result<Unit> = decide(run, AutomationRunDecision.APPROVE)
+	suspend fun approve(run: AutomationRun): Result<Unit> = decide(run, AutomationRunDecision.APPROVE)
 
-	fun deny(run: AutomationRun): Result<Unit> = decide(run, AutomationRunDecision.DENY)
+	suspend fun deny(run: AutomationRun): Result<Unit> = decide(run, AutomationRunDecision.DENY)
 
-	fun cancel(run: AutomationRun): Result<Unit> = decide(run, AutomationRunDecision.CANCEL)
+	suspend fun cancel(run: AutomationRun): Result<Unit> = decide(run, AutomationRunDecision.CANCEL)
 
-	@Synchronized
-	fun retry(change: AutomationChange): Result<Unit> =
+	suspend fun retry(change: AutomationChange): Result<Unit> =
 		if (change.phase != AutomationChangePhase.FAILED) {
 			Result.failure(IllegalStateException("Only failed changes can be retried"))
 		} else {
 			core.retryFailedChange(change.idemKey).onSuccess { localRevision.update { it + 1 } }
 		}
 
-	@Synchronized
-	fun discard(change: AutomationChange): Result<Unit> =
+	suspend fun discard(change: AutomationChange): Result<Unit> =
 		if (change.phase != AutomationChangePhase.FAILED) {
 			Result.failure(IllegalStateException("Only failed changes can be discarded"))
 		} else {
 			core.discardFailedChange(change.idemKey).onSuccess { localRevision.update { it + 1 } }
 		}
 
-	@Synchronized
-	private fun decide(
+	private suspend fun decide(
 		run: AutomationRun,
 		decision: AutomationRunDecision,
 	): Result<Unit> =
@@ -238,11 +231,11 @@ class AutomationRepository(
 			queue(decision.operation, buildJsonObject { put("id", run.id) })
 		}
 
-	private fun requireEditable(id: String) {
+	private suspend fun requireEditable(id: String) {
 		require(queued().none { it.targetId() == id }) { "A change for this rule is already pending" }
 	}
 
-	private fun queue(
+	private suspend fun queue(
 		operation: String,
 		payload: JsonObject,
 		draftUpdates: Map<String, String?> = emptyMap(),
@@ -255,7 +248,7 @@ class AutomationRepository(
 		localRevision.update { it + 1 }
 	}
 
-	private fun queued(): List<QueuedChange> = core.queuedChanges(AUTOMATION_OPERATIONS)
+	private suspend fun queued(): List<QueuedChange> = core.queuedChanges(AUTOMATION_OPERATIONS)
 
 	private fun AutomationRuleDraft.payload(
 		id: String,

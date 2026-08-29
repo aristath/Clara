@@ -19,6 +19,7 @@ import clara.app.system.chat.ChatMsg
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.ChatHeaderAction
 import clara.app.ui.design.ClaraTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -37,7 +38,7 @@ class ChatSessionActionRestorationInstrumentedTest {
 				ChatSurface(
 					repository,
 					controller,
-					headerAction = action.value,
+					headerAction = action.value ?: ChatHeaderAction.NONE,
 					onHeaderActionHandled = { action.value = null },
 				)
 			}
@@ -45,13 +46,13 @@ class ChatSessionActionRestorationInstrumentedTest {
 
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Rename chat").fetchSemanticsNodes().isNotEmpty() }
 		onNode(hasText("Project") and hasSetTextAction()).performTextReplacement("Durable rename")
-		runOnIdle { assertEquals("Durable rename", repository.loadDraft(chatRenameDraftKey("session-1"))) }
+		runOnIdle { assertEquals("Durable rename", runBlocking { repository.loadDraft(chatRenameDraftKey("session-1")) }) }
 		runOnIdle { source.draftSaveSuccess = false }
 		onNode(hasText("Durable rename") and hasSetTextAction()).performTextReplacement("Lost rename")
 		onNodeWithText("Couldn’t save this rename draft locally. Free storage and try again.").assertIsDisplayed()
-		onNode(hasText("Durable rename") and hasSetTextAction()).assertExists()
+		onNode(hasText("Lost rename") and hasSetTextAction()).assertExists()
 		runOnIdle {
-			assertEquals("Durable rename", repository.loadDraft(chatRenameDraftKey("session-1")))
+			assertEquals("Durable rename", runBlocking { repository.loadDraft(chatRenameDraftKey("session-1")) })
 			source.draftSaveSuccess = true
 		}
 		restoration.emulateSaveAndRestore()
@@ -59,21 +60,21 @@ class ChatSessionActionRestorationInstrumentedTest {
 		onNode(hasText("Durable rename") and hasSetTextAction()).assertExists()
 		UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
 		onAllNodesWithText("Rename chat").assertCountEquals(0)
-		runOnIdle { assertEquals("Durable rename", repository.loadDraft(chatRenameDraftKey("session-1"))) }
+		runOnIdle { assertEquals("Durable rename", runBlocking { repository.loadDraft(chatRenameDraftKey("session-1")) }) }
 		restoration.emulateSaveAndRestore()
 		onNode(hasText("Durable rename") and hasSetTextAction()).assertExists()
 		onNodeWithText("Save").performClick()
 		onNodeWithText("Couldn’t save the rename locally. Try again.").assertExists()
 		runOnIdle {
 			assertEquals("session-1", controller.activeSessionId)
-			assertEquals("Durable rename", repository.loadDraft(chatRenameDraftKey("session-1")))
+			assertEquals("Durable rename", runBlocking { repository.loadDraft(chatRenameDraftKey("session-1")) })
 			source.enqueueSuccess = true
 			source.draftSaveSuccess = false
 		}
 		onNodeWithText("Save").performClick()
 		onNodeWithText("Couldn’t save the rename locally. Try again.").assertExists()
 		runOnIdle {
-			assertEquals("Durable rename", repository.loadDraft(chatRenameDraftKey("session-1")))
+			assertEquals("Durable rename", runBlocking { repository.loadDraft(chatRenameDraftKey("session-1")) })
 			assertEquals(0, source.enqueued.size)
 			source.draftSaveSuccess = true
 		}
@@ -81,7 +82,7 @@ class ChatSessionActionRestorationInstrumentedTest {
 
 		onAllNodesWithText("Rename chat").assertCountEquals(0)
 		runOnIdle {
-			assertNull(repository.loadDraft(chatRenameDraftKey("session-1")))
+			assertNull(runBlocking { repository.loadDraft(chatRenameDraftKey("session-1")) })
 			assertEquals("session.rename", source.enqueued.single().first)
 		}
 	}
@@ -97,7 +98,7 @@ class ChatSessionActionRestorationInstrumentedTest {
 				ChatSurface(
 					ClaraRepository(source),
 					controller,
-					headerAction = action,
+					headerAction = action ?: ChatHeaderAction.NONE,
 					onHeaderActionHandled = { action = null },
 				)
 			}
@@ -131,7 +132,7 @@ class ChatSessionActionRestorationInstrumentedTest {
 				ChatSurface(
 					repository,
 					controller,
-					headerAction = action.value,
+					headerAction = action.value ?: ChatHeaderAction.NONE,
 					onHeaderActionHandled = { action.value = null },
 				)
 			}
@@ -159,7 +160,7 @@ class ChatSessionActionRestorationInstrumentedTest {
 				ChatSurface(
 					ClaraRepository(source),
 					FakeChatController(),
-					headerAction = action,
+					headerAction = action ?: ChatHeaderAction.NONE,
 					onHeaderActionHandled = { action = null },
 				)
 			}
@@ -227,15 +228,15 @@ class ChatSessionActionRestorationInstrumentedTest {
 		onNodeWithContentDescription("Edit and resend").performClick()
 		onNode(hasText("Original question") and hasSetTextAction()).performTextReplacement("Durable edited question")
 		runOnIdle {
-			assertEquals("41", repository.loadDraft(chatEditActiveKey("session-1")))
-			assertEquals("Durable edited question", repository.loadDraft(chatEditDraftKey("session-1", "41")))
+			assertEquals("41", runBlocking { repository.loadDraft(chatEditActiveKey("session-1")) })
+			assertEquals("Durable edited question", runBlocking { repository.loadDraft(chatEditDraftKey("session-1", "41")) })
 		}
 		runOnIdle { source.draftSaveSuccess = false }
-		onNode(hasText("Durable edited question") and hasSetTextAction()).performTextReplacement("Lost edited question")
+		onNode(hasText("Durable edited question") and hasSetTextAction()).performTextReplacement("Current unsaved edited question")
 		onNodeWithText("Couldn’t save this edit draft locally. Free storage and try again.").assertIsDisplayed()
-		onNode(hasText("Durable edited question") and hasSetTextAction()).assertExists()
+		onNode(hasText("Current unsaved edited question") and hasSetTextAction()).assertExists()
 		runOnIdle {
-			assertEquals("Durable edited question", repository.loadDraft(chatEditDraftKey("session-1", "41")))
+			assertEquals("Durable edited question", runBlocking { repository.loadDraft(chatEditDraftKey("session-1", "41")) })
 			source.draftSaveSuccess = true
 		}
 		restoration.emulateSaveAndRestore()
@@ -244,8 +245,8 @@ class ChatSessionActionRestorationInstrumentedTest {
 		UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
 		onAllNodesWithText("Edit and resend").assertCountEquals(0)
 		runOnIdle {
-			assertEquals("41", repository.loadDraft(chatEditActiveKey("session-1")))
-			assertEquals("Durable edited question", repository.loadDraft(chatEditDraftKey("session-1", "41")))
+			assertEquals("41", runBlocking { repository.loadDraft(chatEditActiveKey("session-1")) })
+			assertEquals("Durable edited question", runBlocking { repository.loadDraft(chatEditDraftKey("session-1", "41")) })
 		}
 		restoration.emulateSaveAndRestore()
 		onNode(hasText("Durable edited question") and hasSetTextAction()).assertIsDisplayed()
@@ -259,8 +260,8 @@ class ChatSessionActionRestorationInstrumentedTest {
 		onNodeWithText("Resend").performClick()
 		onNodeWithText("Couldn’t save the edited message locally. Try again.").assertIsDisplayed()
 		runOnIdle {
-			assertEquals("41", repository.loadDraft(chatEditActiveKey("session-1")))
-			assertEquals("Durable edited question", repository.loadDraft(chatEditDraftKey("session-1", "41")))
+			assertEquals("41", runBlocking { repository.loadDraft(chatEditActiveKey("session-1")) })
+			assertEquals("Durable edited question", runBlocking { repository.loadDraft(chatEditDraftKey("session-1", "41")) })
 			assertEquals(0, controller.editedResent.size)
 			source.draftSaveSuccess = true
 		}
@@ -268,8 +269,8 @@ class ChatSessionActionRestorationInstrumentedTest {
 
 		runOnIdle {
 			assertEquals(listOf("41" to "Durable edited question"), controller.editedResent)
-			assertNull(repository.loadDraft(chatEditActiveKey("session-1")))
-			assertNull(repository.loadDraft(chatEditDraftKey("session-1", "41")))
+			assertNull(runBlocking { repository.loadDraft(chatEditActiveKey("session-1")) })
+			assertNull(runBlocking { repository.loadDraft(chatEditDraftKey("session-1", "41")) })
 		}
 	}
 }

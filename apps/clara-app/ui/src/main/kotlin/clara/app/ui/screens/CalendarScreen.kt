@@ -44,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +71,7 @@ import clara.app.ui.model.long
 import clara.app.ui.model.objectValue
 import clara.app.ui.model.string
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -456,14 +458,15 @@ fun CalendarScreen(
 	pickTime: (android.content.Context, LocalTime?, (LocalTime) -> Unit) -> Unit = ::showScheduleTimePicker,
 ) {
 	val context = LocalContext.current
+	val actionScope = rememberCoroutineScope()
 	val eventFlow = remember(repository) { repository.observeRows("events") }
 	val todoFlow = remember(repository) { repository.observeRows("todos") }
 	val calendarLinkFlow = remember(repository) { repository.observeRows("calendarLinks") }
 	val deviceCalendarFlow = remember(repository) { repository.observeRows("deviceCalendars") }
-	val rawEvents by eventFlow.collectAsState(initial = repository.rows("events"))
-	val rawTodos by todoFlow.collectAsState(initial = repository.rows("todos"))
-	val rawCalendarLinks by calendarLinkFlow.collectAsState(initial = repository.rows("calendarLinks"))
-	val rawDeviceCalendars by deviceCalendarFlow.collectAsState(initial = repository.rows("deviceCalendars"))
+	val rawEvents by eventFlow.collectAsState(initial = emptyList())
+	val rawTodos by todoFlow.collectAsState(initial = emptyList())
+	val rawCalendarLinks by calendarLinkFlow.collectAsState(initial = emptyList())
+	val rawDeviceCalendars by deviceCalendarFlow.collectAsState(initial = emptyList())
 	val calendarLinks = remember(rawCalendarLinks) { calendarLinkRows(rawCalendarLinks) }
 	val deviceCalendars = remember(rawDeviceCalendars) { deviceCalendarRows(rawDeviceCalendars) }
 	val eventItems = remember(rawEvents, calendarLinks) { eventRows(rawEvents, calendarLinks) }
@@ -472,7 +475,8 @@ fun CalendarScreen(
 	var monthValue by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
 	var selectedDateValue by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
 	var agendaYears by rememberSaveable { mutableStateOf(1) }
-	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_EVENT_EDITOR_KEY).orEmpty()) }
+	var editorTarget by remember(repository) { mutableStateOf("") }
+	LaunchedEffect(repository) { editorTarget = repository.loadDraft(ACTIVE_EVENT_EDITOR_KEY).orEmpty() }
 	var initialTargetHandled by rememberSaveable(initialEventId) { mutableStateOf(false) }
 	var deleting by remember { mutableStateOf<EventRow?>(null) }
 	var ownershipTarget by remember { mutableStateOf<EventRow?>(null) }
@@ -499,17 +503,17 @@ fun CalendarScreen(
 	val events = occurrenceRows.events
 	val editing = editorTarget.toIntOrNull()?.let { id -> eventItems.firstOrNull { it.id == id } }
 	val creating = editorTarget == NEW_EVENT_TARGET
-	fun persistDraft(key: String, value: String?, message: String): Boolean {
+	suspend fun persistDraft(key: String, value: String?, message: String): Boolean {
 		val saved = repository.replaceDrafts(mapOf(key to value)).isSuccess
 		if (saved) actionError = null else actionError = message
 		return saved
 	}
-	fun openEditor(target: String): Boolean {
+	suspend fun openEditor(target: String): Boolean {
 		if (!persistDraft(ACTIVE_EVENT_EDITOR_KEY, target, "Couldn’t open the event editor safely. Free storage and try again.")) return false
 		editorTarget = target
 		return true
 	}
-	fun closeEditor(draftKey: String, draftValue: String): Boolean {
+	suspend fun closeEditor(draftKey: String, draftValue: String): Boolean {
 		if (repository.replaceDrafts(mapOf(draftKey to draftValue, ACTIVE_EVENT_EDITOR_KEY to null)).isFailure) {
 			actionError = "Couldn’t save and close this event draft safely. Free storage and try again."
 			return false
@@ -518,7 +522,7 @@ fun CalendarScreen(
 		editorTarget = ""
 		return true
 	}
-	fun discardEditorDraft(draftKey: String, failureMessage: String): Boolean {
+	suspend fun discardEditorDraft(draftKey: String, failureMessage: String): Boolean {
 		if (repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_EVENT_EDITOR_KEY to null)).isFailure) {
 			actionError = failureMessage
 			return false
@@ -533,7 +537,7 @@ fun CalendarScreen(
 			linkActionError = null
 			ownershipTarget = event
 		} else {
-			openEditor(event.id.toString())
+			actionScope.launch { openEditor(event.id.toString()) }
 		}
 	}
 	fun toggleTodo(todo: DatedTodoRow) {
@@ -541,9 +545,11 @@ fun CalendarScreen(
 			actionError = todo.blockedExplanation()
 			return
 		}
-		if (repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }).isSuccess) {
-			actionError = null
-		} else actionError = "Couldn’t save the todo change locally. Try again."
+		actionScope.launch {
+			if (repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }).isSuccess) {
+				actionError = null
+			} else actionError = "Couldn’t save the todo change locally. Try again."
+		}
 	}
 	LaunchedEffect(initialEventId, eventItems) {
 		if (!initialTargetHandled && initialEventId != null && eventItems.any { it.id == initialEventId }) {
@@ -591,7 +597,7 @@ fun CalendarScreen(
 					)
 			}
 		}
-		SmallFloatingActionButton(onClick = { openEditor(NEW_EVENT_TARGET) }, modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
+		SmallFloatingActionButton(onClick = { actionScope.launch { openEditor(NEW_EVENT_TARGET) } }, modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
 			Icon(Icons.Outlined.Add, contentDescription = "Add event")
 		}
 	}
@@ -600,8 +606,9 @@ fun CalendarScreen(
 		val event = editing
 		val now = LocalDateTime.now().withSecond(0).withNano(0)
 		val draftKey = eventDraftKey(event?.id)
-		val initial =
-			remember(draftKey) {
+		var initial by remember(draftKey) { mutableStateOf<EventDraft?>(null) }
+		LaunchedEffect(draftKey, event) {
+			initial = run {
 				val restored = parseStoredEventDraft(repository.loadDraft(draftKey))
 				if (restored != null) {
 					upgradeStoredEventDraft(restored, event)
@@ -638,8 +645,9 @@ fun CalendarScreen(
 					} ?: EventDraft(start = now.format(eventDateTime), end = now.plusHours(1).format(eventDateTime))
 				}
 			}
-		EventEditor(
-			initial = initial,
+		}
+		initial?.let { loaded -> EventEditor(
+			initial = loaded,
 			isNew = creating,
 			isSeries = event?.isSeries == true,
 			onDraft = {
@@ -648,14 +656,12 @@ fun CalendarScreen(
 			operationError = actionError,
 			pickDate = { initialDate, onPicked -> pickDate(context, initialDate, onPicked) },
 			pickTime = { initialTime, onPicked -> pickTime(context, initialTime, onPicked) },
-			onClose = { draft ->
-				closeEditor(draftKey, storedEventDraft(draft))
-			},
+			onClose = { draft -> actionScope.launch { closeEditor(draftKey, storedEventDraft(draft)) } },
 			onDiscard = {
-				discardEditorDraft(draftKey, "Couldn’t discard this event draft safely. Try again.")
+				actionScope.launch { discardEditorDraft(draftKey, "Couldn’t discard this event draft safely. Try again.") }
 			},
 			onSave = { draft ->
-				if (
+				actionScope.launch { if (
 					repository.mutateWithDraftUpdates(
 						if (event == null) "event.create" else "event.update",
 						draft.payload(event?.id),
@@ -665,7 +671,7 @@ fun CalendarScreen(
 					if (draft.reminderMinutesBefore != null) requestReminderAccess(context)
 					actionError = null
 					editorTarget = ""
-				} else actionError = "Couldn’t save the event locally. Try again."
+				} else actionError = "Couldn’t save the event locally. Try again." }
 			},
 			linkStatus = event?.calendarLink?.let { calendarLinkStatus(it, deviceCalendars.calendarName(it.providerCalendarId)) },
 			onManageAndroid =
@@ -701,6 +707,7 @@ fun CalendarScreen(
 					null
 				},
 		)
+		}
 	}
 	deleting?.let { event ->
 		AlertDialog(
@@ -719,12 +726,12 @@ fun CalendarScreen(
 				}
 			},
 			confirmButton = {
-				TextButton(onClick = {
+				TextButton(onClick = { actionScope.launch {
 					if (repository.mutate("event.delete", buildJsonObject { put("id", event.id) }).isSuccess) {
 						actionError = null
 						deleting = null
 					} else actionError = "Couldn’t save the deletion locally. Try again."
-				}) {
+				} }) {
 					Text("Delete", color = MaterialTheme.colorScheme.error)
 				}
 			},
@@ -739,12 +746,15 @@ fun CalendarScreen(
 			calendar = deviceCalendars.firstOrNull { it.providerCalendarId == link.providerCalendarId },
 			error = linkActionError,
 			onPromote = {
+				actionScope.launch {
 				if (repository.mutate("phone.calendar.promote", buildJsonObject { put("link_id", link.id) }).isSuccess) {
 					linkActionError = null
 					ownershipTarget = null
 				} else linkActionError = "Unable to queue change"
+				}
 			},
 			onResolve = { resolution ->
+				actionScope.launch {
 				if (repository.mutate(
 					"phone.calendar.conflict.resolve",
 					buildJsonObject { put("link_id", link.id); put("resolution", resolution) },
@@ -752,6 +762,7 @@ fun CalendarScreen(
 					linkActionError = null
 					ownershipTarget = null
 				} else linkActionError = "Unable to queue change"
+				}
 			},
 			onDismiss = { linkActionError = null; ownershipTarget = null },
 		)
@@ -762,6 +773,7 @@ fun CalendarScreen(
 			calendars = deviceCalendars.filter(DeviceCalendarRow::isUsableLinkTarget),
 			error = linkActionError,
 			onSelect = { calendar ->
+				actionScope.launch {
 				if (repository.mutate(
 					"phone.calendar.link",
 					buildJsonObject { put("provider_calendar_id", calendar.providerCalendarId); put("event_id", event.id) },
@@ -769,6 +781,7 @@ fun CalendarScreen(
 					linkActionError = null
 					linkingTarget = null
 				} else linkActionError = "Unable to queue change"
+				}
 			},
 			onDismiss = { linkActionError = null; linkingTarget = null },
 		)
@@ -783,6 +796,7 @@ fun CalendarScreen(
 				},
 			error = linkActionError,
 			onSelect = { calendar ->
+				actionScope.launch {
 				if (repository.mutate(
 					"phone.calendar.move",
 					buildJsonObject {
@@ -793,6 +807,7 @@ fun CalendarScreen(
 					linkActionError = null
 					movingTarget = null
 				} else linkActionError = "Unable to queue change"
+				}
 			},
 			onDismiss = { linkActionError = null; movingTarget = null },
 		)
@@ -806,6 +821,7 @@ fun CalendarScreen(
 			calendar = calendar,
 			error = linkActionError,
 			onDemote = {
+				actionScope.launch {
 				val queued =
 					repository.mutateWithDraftUpdates(
 						"phone.calendar.demote",
@@ -818,6 +834,7 @@ fun CalendarScreen(
 					linkActionError = null
 				} else {
 					linkActionError = "Unable to queue change"
+				}
 				}
 			},
 			onDetach = {
@@ -849,7 +866,7 @@ fun CalendarScreen(
 			},
 			confirmButton = {
 				TextButton(
-					onClick = {
+					onClick = { actionScope.launch {
 						val queued =
 							repository.mutateWithDraftUpdates(
 								"phone.calendar.detach",
@@ -863,7 +880,7 @@ fun CalendarScreen(
 						} else {
 							linkActionError = "Could not queue the Android removal"
 						}
-					},
+					} },
 				) { Text("Remove from Android", color = MaterialTheme.colorScheme.error) }
 			},
 			dismissButton = {
@@ -1340,7 +1357,7 @@ private fun EventEditor(
 	isSeries: Boolean,
 	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
 	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
-	onDraft: (EventDraft) -> Boolean,
+	onDraft: suspend (EventDraft) -> Boolean,
 	operationError: String?,
 	onClose: (EventDraft) -> Unit,
 	onDiscard: () -> Unit,
@@ -1357,8 +1374,8 @@ private fun EventEditor(
 	val organizer = draft.metadata.objectValue("androidCalendar")?.string("organizer")
 	val providerReminders = calendarProviderReminderMinutes(draft.metadata)
 	fun updateDraft(value: EventDraft): Boolean {
-		if (!onDraft(value)) return false
 		draft = value
+		clara.app.ui.DurableUiWrites.launch { onDraft(value) }
 		return true
 	}
 	AlertDialog(

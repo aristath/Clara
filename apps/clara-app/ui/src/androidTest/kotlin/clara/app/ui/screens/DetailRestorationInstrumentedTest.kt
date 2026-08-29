@@ -53,7 +53,7 @@ class DetailRestorationInstrumentedTest {
 
 	@OptIn(ExperimentalTestApi::class)
 	@Test
-	fun fileDetailRejectsUnpersistedOpenTypingCloseAndSave() = runComposeUiTest {
+	fun fileDetailOpensAtomicallyKeepsCurrentInputVisibleAndProtectsItsLastDurableDraft() = runComposeUiTest {
 		val listing = buildJsonObject {
 			put("path", "")
 			put("parentPath", JsonNull)
@@ -87,9 +87,9 @@ class DetailRestorationInstrumentedTest {
 			assertEquals("Durable file", source.loadDraft("file:today.md"))
 			source.draftSaveSuccess = false
 		}
-		onNode(hasText("Durable file") and hasSetTextAction()).performTextReplacement("Must not appear")
+		onNode(hasText("Durable file") and hasSetTextAction()).performTextReplacement("Current unsaved file")
 		onNodeWithText("Couldn’t save this file draft locally", substring = true).assertExists()
-		onNode(hasText("Durable file") and hasSetTextAction()).assertExists()
+		onNode(hasText("Current unsaved file") and hasSetTextAction()).assertExists()
 
 		onNodeWithContentDescription("Back to files").performClick()
 		onNodeWithText("Couldn’t close this file", substring = true).assertExists()

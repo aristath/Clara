@@ -25,10 +25,15 @@ import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 @RunWith(AndroidJUnit4::class)
 class MainActivityLifecycleInstrumentedTest {
@@ -93,6 +98,40 @@ class MainActivityLifecycleInstrumentedTest {
 			compose.onNodeWithText("Edit todo").assertExists()
 			compose.onNodeWithText(TODO_TITLE).assertExists()
 			scenario.onActivity { activity -> activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+		}
+	}
+
+	@Test
+	fun appLaunchRemainsResponsiveWhileBackgroundSyncOwnsTheDatabase() {
+		val databaseHeld = CountDownLatch(1)
+		val releaseDatabase = CountDownLatch(1)
+		val executor = Executors.newFixedThreadPool(2)
+		val holder =
+			executor.submit {
+				MirrorDb(context).use { db ->
+					db.writableDatabase.beginTransaction()
+					try {
+						databaseHeld.countDown()
+						releaseDatabase.await(10, TimeUnit.SECONDS)
+					} finally {
+						db.writableDatabase.endTransaction()
+					}
+				}
+			}
+		check(databaseHeld.await(5, TimeUnit.SECONDS)) { "Could not establish the concurrent sync transaction" }
+		val launch = executor.submit<ActivityScenario<MainActivity>> { ActivityScenario.launch(MainActivity::class.java) }
+		var scenario: ActivityScenario<MainActivity>? = null
+		try {
+			scenario = launch.get(2, TimeUnit.SECONDS)
+			compose.onNodeWithContentDescription("Open navigation menu").assertExists()
+		} catch (_: TimeoutException) {
+			fail("Launching Clara blocked on the background database transaction")
+		} finally {
+			releaseDatabase.countDown()
+			runCatching { scenario?.close() }
+			runCatching { launch.get(10, TimeUnit.SECONDS).close() }
+			holder.get(10, TimeUnit.SECONDS)
+			executor.shutdownNow()
 		}
 	}
 

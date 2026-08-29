@@ -129,12 +129,11 @@ class SettingsRestorationInstrumentedTest {
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("http://router/v1").fetchSemanticsNodes().isNotEmpty() }
 		onNodeWithText("Automation").performClick()
 		onNodeWithTag("Reflection interval (ms)").performScrollTo().performTextReplacement("3600000")
-		runOnIdle { assertTrue(source.loadSensitiveDraft("settings:basic").orEmpty().contains("3600000")) }
+		waitUntil(timeoutMillis = 5_000) { source.loadSensitiveDraft("settings:basic").orEmpty().contains("3600000") }
 		onNodeWithTag("automation-pre-turn-phrases").performScrollTo().performTextReplacement("inspect\nverify")
-		runOnIdle {
+		waitUntil(timeoutMillis = 5_000) {
 			val stored = source.loadSensitiveDraft("settings:basic").orEmpty()
-			assertTrue(stored.contains("3600000"))
-			assertTrue(stored.contains("inspect\\nverify"))
+			stored.contains("3600000") && stored.contains("inspect\\nverify")
 		}
 		restoration.emulateSaveAndRestore()
 
@@ -266,7 +265,7 @@ class SettingsRestorationInstrumentedTest {
 
 	@OptIn(ExperimentalTestApi::class)
 	@Test
-	fun mcpEditorRefusesUnpersistedOpenEditsAndDiscard() = runComposeUiTest {
+	fun mcpEditorOpensAtomicallyKeepsCurrentInputVisibleAndProtectsDurableDraft() = runComposeUiTest {
 		val source =
 			FakeSystemSource(
 				mapOf(
@@ -282,7 +281,7 @@ class SettingsRestorationInstrumentedTest {
 		onNodeWithTag("settings-sections").performScrollToIndex(6)
 		onNodeWithText("Servers").performClick()
 		onNodeWithText("Add server").performClick()
-		onNodeWithText("Couldn’t save this server draft securely", substring = true).assertIsDisplayed()
+		onNodeWithText("Couldn’t open this server safely", substring = true).assertIsDisplayed()
 		onAllNodesWithText("Save server").assertCountEquals(0)
 
 		runOnIdle { source.sensitiveDraftSaveSuccess = true }
@@ -290,8 +289,9 @@ class SettingsRestorationInstrumentedTest {
 		onNodeWithText("Save server").assertIsDisplayed()
 		val durable = source.loadSensitiveDraft("settings:mcp-server")
 		runOnIdle { source.sensitiveDraftSaveSuccess = false }
-		onNodeWithText("Server name").performTextInput("must-not-appear")
+		onNodeWithText("Server name").performTextInput("current-unsaved-server")
 		onNodeWithText("Couldn’t save this server draft securely", substring = true).performScrollTo().assertIsDisplayed()
+		onNodeWithText("current-unsaved-server").assertIsDisplayed()
 		runOnIdle { assertEquals(durable, source.loadSensitiveDraft("settings:mcp-server")) }
 
 		onNodeWithText("Discard draft").performScrollTo().performClick()

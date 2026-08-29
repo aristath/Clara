@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import clara.app.ui.model.string
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -111,6 +113,7 @@ fun ConnectScreen(
 	onUnpair: (Context) -> Boolean,
 ) {
 	val context = LocalContext.current
+	val actionScope = rememberCoroutineScope()
 	val connection by repository.connection.collectAsState()
 	var refresh by remember { mutableIntStateOf(0) }
 	var loading by remember { mutableStateOf(true) }
@@ -292,7 +295,7 @@ fun ConnectScreen(
 				}
 			},
 			confirmButton = {
-				TextButton(onClick = {
+				TextButton(onClick = { actionScope.launch {
 					val result = repository.mutate("device.revoke", buildJsonObject { put("id", device.id) })
 					if (result.isSuccess) {
 						devices = devices.map { if (it.id == device.id) it.copy(revoked = true) else it }
@@ -302,7 +305,7 @@ fun ConnectScreen(
 					} else {
 						revokeError = "Could not queue the revocation"
 					}
-				}) { Text("Revoke", color = MaterialTheme.colorScheme.error) }
+				} }) { Text("Revoke", color = MaterialTheme.colorScheme.error) }
 			},
 			dismissButton = { TextButton(onClick = { revokeError = null; revoke = null }) { Text("Cancel") } },
 		)
@@ -318,7 +321,7 @@ fun ConnectScreen(
 				}
 			},
 			confirmButton = {
-				TextButton(onClick = {
+				TextButton(onClick = { actionScope.launch {
 					if (repository.mutate("device.revokeAll").isSuccess) {
 						devices = devices.map { it.copy(revoked = true) }
 						notice = "All revocations queued"
@@ -327,7 +330,7 @@ fun ConnectScreen(
 					} else {
 						revokeError = "Could not queue all revocations"
 					}
-				}) { Text("Revoke all", color = MaterialTheme.colorScheme.error) }
+				} }) { Text("Revoke all", color = MaterialTheme.colorScheme.error) }
 			},
 			dismissButton = { TextButton(onClick = { revokeError = null; revokeAll = false }) { Text("Cancel") } },
 		)

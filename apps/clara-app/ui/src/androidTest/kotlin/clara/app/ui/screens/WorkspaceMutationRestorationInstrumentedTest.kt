@@ -100,7 +100,7 @@ class WorkspaceMutationRestorationInstrumentedTest {
 
 	@OptIn(ExperimentalTestApi::class)
 	@Test
-	fun creationDraftRejectsUnpersistedOpenTypingAndDiscard() = runComposeUiTest {
+	fun creationDraftOpensAtomicallyKeepsCurrentInputVisibleAndProtectsDurableState() = runComposeUiTest {
 		val source = FakeSystemSource(mapOf("files.list" to emptyWorkspace()), draftSaveSuccess = false)
 		setContent { ClaraTheme { FilesScreen(ClaraRepository(source)) } }
 
@@ -116,9 +116,9 @@ class WorkspaceMutationRestorationInstrumentedTest {
 			assertTrue(source.drafts.values.any { it.contains("durable.md") })
 			source.draftSaveSuccess = false
 		}
-		onNode(hasText("durable.md") and hasSetTextAction()).performTextReplacement("must-not-appear.md")
+		onNode(hasText("durable.md") and hasSetTextAction()).performTextReplacement("current-unsaved.md")
 		onNodeWithText("Couldn’t save this creation draft locally", substring = true).assertIsDisplayed()
-		onNode(hasText("durable.md") and hasSetTextAction()).assertIsDisplayed()
+		onNode(hasText("current-unsaved.md") and hasSetTextAction()).assertIsDisplayed()
 
 		onNodeWithText("Cancel").performClick()
 		onNodeWithText("Couldn’t discard this creation draft locally", substring = true).assertIsDisplayed()
@@ -131,7 +131,7 @@ class WorkspaceMutationRestorationInstrumentedTest {
 
 	@OptIn(ExperimentalTestApi::class)
 	@Test
-	fun renameDraftRejectsUnpersistedOpenTypingAndDiscard() = runComposeUiTest {
+	fun renameDraftOpensAtomicallyKeepsCurrentInputVisibleAndProtectsDurableState() = runComposeUiTest {
 		val source = FakeSystemSource(mapOf("files.list" to workspaceWithFile()), draftSaveSuccess = false)
 		setContent { ClaraTheme { FilesScreen(ClaraRepository(source)) } }
 
@@ -148,9 +148,9 @@ class WorkspaceMutationRestorationInstrumentedTest {
 			assertEquals("notes/durable.md", source.loadDraft("file:rename:today.md"))
 			source.draftSaveSuccess = false
 		}
-		onNode(hasText("notes/durable.md") and hasSetTextAction()).performTextReplacement("must/not/appear.md")
+		onNode(hasText("notes/durable.md") and hasSetTextAction()).performTextReplacement("current/unsaved.md")
 		onNodeWithText("Couldn’t save this rename draft locally", substring = true).assertIsDisplayed()
-		onNode(hasText("notes/durable.md") and hasSetTextAction()).assertIsDisplayed()
+		onNode(hasText("current/unsaved.md") and hasSetTextAction()).assertIsDisplayed()
 
 		onNodeWithText("Cancel").performClick()
 		onNodeWithText("Couldn’t discard this rename draft locally", substring = true).assertIsDisplayed()

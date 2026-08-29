@@ -73,14 +73,14 @@ class AndroidInvocationInstrumentedTest {
 		ActivityScenario.launch(MainActivity::class.java).use { scenario ->
 			scenario.onActivity { it.acceptIntent(intent) }
 			compose.onNodeWithText("Shared text").assertIsDisplayed()
-			ChatModel(context).use { chat ->
+			runBlocking { ChatModel(context).use { chat ->
 				assertNull(chat.activeSessionId)
 				assertEquals("android_share", chat.draftExternalContexts().single().source)
-			}
+			} }
 
 			scenario.recreate()
 			compose.onNodeWithText("Shared text").assertIsDisplayed()
-			ChatModel(context).use { chat -> assertEquals(1, chat.draftExternalContexts().size) }
+			runBlocking { ChatModel(context).use { chat -> assertEquals(1, chat.draftExternalContexts().size) } }
 		}
 	}
 

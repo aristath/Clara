@@ -81,6 +81,7 @@ import clara.app.ui.files.UploadDiscardPendingException
 import clara.app.ui.files.UploadQueueCard
 import clara.app.ui.files.resolveUploadCancellation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -147,16 +148,13 @@ internal fun PhoneFoldersPane(
 
 	fun updateEditor(next: PhoneTextEditor?): Boolean {
 		next ?: return false
-		return persistPhoneTextState(repository, next).fold(
-			onSuccess = {
-				editor = next
-				true
-			},
-			onFailure = {
+		editor = next
+		clara.app.ui.DurableUiWrites.launch {
+			if (persistPhoneTextState(repository, next).isFailure) {
 				editorError = "Couldn’t save this phone-file draft securely. Free storage and try again."
-				false
-			},
-		)
+			} else if (editorError?.startsWith("Couldn’t save this phone-file draft") == true) editorError = null
+		}
+		return true
 	}
 
 	fun leaveFolder() {
@@ -169,7 +167,7 @@ internal fun PhoneFoldersPane(
 		reloadFolders()
 	}
 
-	fun finishClosingEditor(discardDraft: Boolean): Boolean {
+	suspend fun finishClosingEditor(discardDraft: Boolean): Boolean {
 		val current = editor
 		val updates = buildMap {
 			put(PHONE_TEXT_ACTIVE_DETAIL, null)
@@ -190,7 +188,7 @@ internal fun PhoneFoldersPane(
 		if (current != null && (current.text != current.original || current.conflict)) {
 			editorExitRequested = true
 		} else {
-			finishClosingEditor(discardDraft = true)
+			scope.launch { finishClosingEditor(discardDraft = true) }
 		}
 	}
 
@@ -468,16 +466,16 @@ internal fun PhoneFoldersPane(
 					}
 				},
 				confirmButton = {
-					TextButton(onClick = {
+					TextButton(onClick = { scope.launch {
 						if (current != null && persistPhoneTextState(repository, current).isFailure) {
 							editorError = "Couldn’t preserve this phone-file draft securely. Free storage and try again."
 						} else {
 							finishClosingEditor(discardDraft = false)
 						}
-					}) { Text("Keep draft") }
+					} }) { Text("Keep draft") }
 				},
 				dismissButton = {
-					TextButton(onClick = { finishClosingEditor(discardDraft = true) }) {
+					TextButton(onClick = { scope.launch { finishClosingEditor(discardDraft = true) } }) {
 						Text("Discard changes", color = MaterialTheme.colorScheme.error)
 					}
 				},
@@ -978,7 +976,7 @@ private data class StoredPhoneTextActive(
 	val uri: String,
 )
 
-private fun persistPhoneTextState(
+private suspend fun persistPhoneTextState(
 	repository: ClaraRepository,
 	editor: PhoneTextEditor,
 ): Result<Unit> {

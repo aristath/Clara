@@ -51,6 +51,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -84,6 +85,7 @@ import clara.app.ui.model.long
 import clara.app.ui.model.objectValue
 import clara.app.ui.model.string
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -350,15 +352,17 @@ fun TodosScreen(
 	pickTime: (Context, LocalTime?, (LocalTime) -> Unit) -> Unit = ::showScheduleTimePicker,
 ) {
 	val context = LocalContext.current
+	val actionScope = rememberCoroutineScope()
 	val flow = remember(repository) { repository.observeRows("todos") }
-	val rawRows by flow.collectAsState(initial = repository.rows("todos"))
+	val rawRows by flow.collectAsState(initial = emptyList())
 	val all = remember(rawRows) { todoRows(rawRows) }
 	val existingTags = remember(all) { normalizeTodoTags(all.flatMap(TodoRow::tags)) }
 	val todosById = remember(all) { all.associateBy(TodoRow::id) }
 	var section by rememberSaveable { mutableStateOf(TodoSection.OPEN) }
 	var searchVisible by rememberSaveable { mutableStateOf(false) }
 	var searchQuery by rememberSaveable { mutableStateOf("") }
-	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_TODO_EDITOR_KEY).orEmpty()) }
+	var editorTarget by remember(repository) { mutableStateOf("") }
+	LaunchedEffect(repository) { editorTarget = repository.loadDraft(ACTIVE_TODO_EDITOR_KEY).orEmpty() }
 	var initialTargetHandled by rememberSaveable(initialTodoId) { mutableStateOf(false) }
 	var initialCreateHandled by rememberSaveable(initialCreateRequest) { mutableStateOf(false) }
 	var deleting by remember { mutableStateOf<TodoRow?>(null) }
@@ -386,17 +390,17 @@ fun TodosScreen(
 		}
 	val editing = editorTarget.toIntOrNull()?.let { id -> all.firstOrNull { it.id == id } }
 	val creating = editorTarget == NEW_TODO_TARGET || editorTarget.startsWith("$NEW_TODO_TARGET:")
-	fun persistDraft(key: String, value: String?, message: String): Boolean {
+	suspend fun persistDraft(key: String, value: String?, message: String): Boolean {
 		val saved = repository.replaceDrafts(mapOf(key to value)).isSuccess
 		if (saved) actionError = null else actionError = message
 		return saved
 	}
-	fun openEditor(target: String): Boolean {
+	suspend fun openEditor(target: String): Boolean {
 		if (!persistDraft(ACTIVE_TODO_EDITOR_KEY, target, "Couldn’t open the todo editor safely. Free storage and try again.")) return false
 		editorTarget = target
 		return true
 	}
-	fun closeEditor(draftKey: String, draftValue: String): Boolean {
+	suspend fun closeEditor(draftKey: String, draftValue: String): Boolean {
 		if (repository.replaceDrafts(mapOf(draftKey to draftValue, ACTIVE_TODO_EDITOR_KEY to null)).isFailure) {
 			actionError = "Couldn’t save and close this todo draft safely. Free storage and try again."
 			return false
@@ -405,7 +409,7 @@ fun TodosScreen(
 		editorTarget = ""
 		return true
 	}
-	fun discardEditorDraft(draftKey: String, failureMessage: String): Boolean {
+	suspend fun discardEditorDraft(draftKey: String, failureMessage: String): Boolean {
 		if (repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_TODO_EDITOR_KEY to null)).isFailure) {
 			actionError = failureMessage
 			return false
@@ -483,14 +487,17 @@ fun TodosScreen(
 									val from = visible.indexOfFirst { it.id == todo.id }
 									val moved = moveTodoWithinAvailability(visible, from, from + direction, todosById)
 									if (moved === visible) return false
-									return if (persistTodoOrder(repository, moved, todo.id, todosById)) {
-										actionError = null
-										visible = moved
-										true
-									} else {
-										actionError = "Couldn’t save the new todo order locally. Try again."
-										false
+									val prior = visible
+									visible = moved
+									actionScope.launch {
+										if (persistTodoOrder(repository, moved, todo.id, todosById)) {
+											actionError = null
+										} else {
+											visible = prior
+											actionError = "Couldn’t save the new todo order locally. Try again."
+										}
 									}
+									return true
 								}
 								TodoRowItem(
 									todo = todo,
@@ -505,13 +512,15 @@ fun TodosScreen(
 										},
 									isDragging = isDragging,
 									onDone = {
-										if (repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }).isSuccess) {
-											actionError = null
-										} else {
-											actionError = "Couldn’t save the todo change locally. Try again."
+										actionScope.launch {
+											if (repository.mutate("todo.update", buildJsonObject { put("id", todo.id); put("done", !todo.done) }).isSuccess) {
+												actionError = null
+											} else {
+												actionError = "Couldn’t save the todo change locally. Try again."
+											}
 										}
 									},
-									onEdit = { openEditor(todo.id.toString()) },
+									onEdit = { actionScope.launch { openEditor(todo.id.toString()) } },
 									onDelete = { actionError = null; deleting = todo },
 									onMoveEarlier = { moveBy(-1) },
 									onMoveLater = { moveBy(1) },
@@ -527,12 +536,14 @@ fun TodosScreen(
 														haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 														val startingOrder = dragStartOrder
 														if (todoOrderChanged(startingOrder, latestVisible)) {
-															if (persistTodoOrder(repository, latestVisible, todo.id, todosById)) {
-																actionError = null
-															} else {
-																visible = restoreTodoOrder(latestVisible, startingOrder.orEmpty())
-																actionError = "Couldn’t save the new todo order locally. Try again."
-															}
+																actionScope.launch {
+																	if (persistTodoOrder(repository, latestVisible, todo.id, todosById)) {
+																		actionError = null
+																	} else {
+																		visible = restoreTodoOrder(latestVisible, startingOrder.orEmpty())
+																		actionError = "Couldn’t save the new todo order locally. Try again."
+																	}
+																}
 														}
 														dragStartOrder = null
 													},
@@ -551,7 +562,7 @@ fun TodosScreen(
 			}
 		}
 		SmallFloatingActionButton(
-			onClick = { openEditor(NEW_TODO_TARGET) },
+			onClick = { actionScope.launch { openEditor(NEW_TODO_TARGET) } },
 			modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
 		) { Icon(Icons.Outlined.Add, contentDescription = "Add todo") }
 	}
@@ -559,8 +570,9 @@ fun TodosScreen(
 	if (creating || editing != null) {
 		val todo = editing
 		val draftKey = todoDraftKey(todo?.id, editorTarget)
-		val initial =
-			remember(draftKey) {
+		var initial by remember(draftKey) { mutableStateOf<TodoDraft?>(null) }
+		LaunchedEffect(draftKey, todo) {
+			initial =
 				parseStoredTodoDraft(repository.loadDraft(draftKey))
 					?: todo?.let {
 						TodoDraft(
@@ -588,9 +600,9 @@ fun TodosScreen(
 						title = initialCreateTitle.orEmpty(),
 						description = initialCreateDescription.orEmpty(),
 					)
-			}
-		TodoEditor(
-			initial = initial,
+		}
+		initial?.let { loaded -> TodoEditor(
+			initial = loaded,
 			isNew = creating,
 			existingTags = existingTags,
 			availableDependencies =
@@ -599,18 +611,16 @@ fun TodosScreen(
 				},
 			pickDate = { initialDate, onPicked -> pickDate(context, initialDate, onPicked) },
 			pickTime = { initialTime, onPicked -> pickTime(context, initialTime, onPicked) },
-			onDraft = {
-				persistDraft(draftKey, storedTodoDraft(it), "Couldn’t save this todo draft locally. Free storage and try again.")
+			onDraft = { draft ->
+				persistDraft(draftKey, storedTodoDraft(draft), "Couldn’t save this todo draft locally. Free storage and try again.")
 			},
 			operationError = actionError,
-			onClose = { draft ->
-				closeEditor(draftKey, storedTodoDraft(draft))
-			},
+			onClose = { draft -> actionScope.launch { closeEditor(draftKey, storedTodoDraft(draft)) } },
 			onDiscard = {
-				discardEditorDraft(draftKey, "Couldn’t discard this todo draft safely. Try again.")
+				actionScope.launch { discardEditorDraft(draftKey, "Couldn’t discard this todo draft safely. Try again.") }
 			},
 			onSave = { draft ->
-				if (
+				actionScope.launch { if (
 					repository.mutateWithDraftUpdates(
 						if (todo == null) "todo.create" else "todo.update",
 						draft.payload(todo?.id),
@@ -620,14 +630,14 @@ fun TodosScreen(
 					if (draft.reminderMinutesBefore != null) requestReminderAccess(context)
 					actionError = null
 					editorTarget = ""
-				} else actionError = "Couldn’t save the todo locally. Try again."
+				} else actionError = "Couldn’t save the todo locally. Try again." }
 			},
 			onArchive =
 				if (todo == null) {
 					null
 					} else {
 						{ archived ->
-							if (
+							actionScope.launch { if (
 								repository.mutateWithDraftUpdates(
 									"todo.update",
 									buildJsonObject { put("id", todo.id); put("archived", archived) },
@@ -636,10 +646,11 @@ fun TodosScreen(
 							) {
 								actionError = null
 								editorTarget = ""
-							} else actionError = "Couldn’t save the archive change locally. Try again."
+							} else actionError = "Couldn’t save the archive change locally. Try again." }
 					}
 				},
 		)
+		}
 	}
 
 	deleting?.let { todo ->
@@ -653,12 +664,12 @@ fun TodosScreen(
 				}
 			},
 			confirmButton = {
-				TextButton(onClick = {
+				TextButton(onClick = { actionScope.launch {
 					if (repository.mutate("todo.delete", buildJsonObject { put("id", todo.id) }).isSuccess) {
 						actionError = null
 						deleting = null
 					} else actionError = "Couldn’t save the deletion locally. Try again."
-				}) {
+				} }) {
 					Text("Delete", color = MaterialTheme.colorScheme.error)
 				}
 			},
@@ -745,7 +756,7 @@ private fun TodoRowItem(
 	}
 }
 
-private fun persistTodoOrder(
+private suspend fun persistTodoOrder(
 	repository: ClaraRepository,
 	items: List<TodoRow>,
 	movedId: Int,
@@ -770,7 +781,7 @@ private fun TodoEditor(
 	availableDependencies: List<TodoRow>,
 	pickDate: (LocalDate?, (LocalDate) -> Unit) -> Unit,
 	pickTime: (LocalTime?, (LocalTime) -> Unit) -> Unit,
-	onDraft: (TodoDraft) -> Boolean,
+	onDraft: suspend (TodoDraft) -> Boolean,
 	operationError: String?,
 	onClose: (TodoDraft) -> Unit,
 	onDiscard: () -> Unit,
@@ -782,7 +793,8 @@ private fun TodoEditor(
 	val error = draft.validationError()
 	val due = parseTodoDue(draft.due)
 	fun updateDraft(value: TodoDraft) {
-		if (onDraft(value)) draft = value
+		draft = value
+		clara.app.ui.DurableUiWrites.launch { onDraft(value) }
 	}
 	AlertDialog(
 		onDismissRequest = { onClose(draft) },
