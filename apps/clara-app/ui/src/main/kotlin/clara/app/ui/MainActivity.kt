@@ -715,7 +715,10 @@ private fun PairedClaraApp(
 			chat.close()
 		}
 	}
-	val drawerChatSessions = remember(mirrorRevision, chatRevision) { chat.sessions() }
+	var drawerChatSessions by remember(chat) { mutableStateOf<List<clara.app.system.chat.ChatSession>>(emptyList()) }
+	LaunchedEffect(chat, mirrorRevision, chatRevision) {
+		drawerChatSessions = withContext(Dispatchers.IO) { chat.sessions() }
+	}
 	ClaraShell(
 		navigation = navigation,
 		connection = connection,

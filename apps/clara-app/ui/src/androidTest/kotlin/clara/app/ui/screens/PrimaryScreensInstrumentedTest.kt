@@ -1,6 +1,7 @@
 package clara.app.ui.screens
 
 import android.net.Uri
+import android.os.Looper
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
@@ -84,6 +85,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -91,6 +93,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class PrimaryScreensInstrumentedTest {
 	@get:Rule
@@ -119,6 +124,27 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("First").assertIsDisplayed()
 		compose.onAllNodesWithText("### My heading").assertCountEquals(0)
 		compose.onAllNodesWithText("### Clara heading").assertCountEquals(0)
+	}
+
+	@Test
+	fun chatHistoryLoadingNeverBlocksTheAndroidMainThread() {
+		val releaseLoad = CountDownLatch(1)
+		val loadedOnMain = AtomicBoolean(true)
+		val controller =
+			FakeChatController(
+				messagesLoader = {
+					loadedOnMain.set(Looper.myLooper() == Looper.getMainLooper())
+					releaseLoad.await(5, TimeUnit.SECONDS)
+					listOf(ChatMsg("history", "assistant", "History loaded", 1))
+				},
+			)
+
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		compose.onNodeWithContentDescription("Loading chat history").assertIsDisplayed()
+		assertFalse(loadedOnMain.get())
+		releaseLoad.countDown()
+		compose.waitUntil(5_000) { compose.onAllNodesWithText("History loaded").fetchSemanticsNodes().isNotEmpty() }
 	}
 
 	@Test
@@ -2211,6 +2237,7 @@ private fun ChatTestApp(
 
 internal class FakeChatController(
 	private val messages: List<ChatMsg> = emptyList(),
+	private val messagesLoader: (() -> List<ChatMsg>)? = null,
 	private val sessions: List<ChatSession> = listOf(ChatSession("session-1", "Project", 1)),
 	initialExternalContexts: List<ChatPart.ExternalContext> = emptyList(),
 	var editAndResendSuccess: Boolean = true,
@@ -2248,7 +2275,7 @@ internal class FakeChatController(
 	}
 	override fun newChat(): Boolean = setActiveSession(null)
 	override fun sessions(): List<ChatSession> = sessions
-	override fun messages(): List<ChatMsg> = messages
+	override fun messages(): List<ChatMsg> = messagesLoader?.invoke() ?: messages
 	override fun send(
 		text: String,
 		images: List<ChatPart.Image>,
