@@ -38,58 +38,54 @@ appDb.close()
 if (!pubkey) throw new Error("The live automation phone did not pair in time")
 const triggerEventId = `phone:${createHash("sha256").update(pubkey).digest("hex")}:${eventId}`
 
-try {
-	const sessions = new Database(sessionsPath, { readonly: true })
-	const ruleQuery = sessions.prepare(`SELECT * FROM automation_rules WHERE id = ?`)
-	const runQuery = sessions.prepare(`SELECT * FROM automation_runs WHERE rule_id = ? AND trigger_event_id = ?`)
-	let rule = null
-	let run = null
-	const acceptanceDeadline = Date.now() + 300_000
-	while (Date.now() < acceptanceDeadline) {
-		rule = ruleQuery.get(ruleId) ?? null
-		run = runQuery.get(ruleId, triggerEventId) ?? null
-		if (rule?.revision === 5 && rule.archived_at !== null && run?.status === "observed") break
-		await delay(250)
-	}
-	sessions.close()
-
-	if (!rule || rule.revision !== 5 || rule.archived_at === null) {
-		throw new Error(
-			"The Android rule create, update, archive, restore, and final archive lifecycle did not reach Core",
-		)
-	}
-	if (rule.device_pubkey !== pubkey || rule.enabled !== 1 || rule.authority !== "observation") {
-		throw new Error("Core did not retain the automation's device scope and authority")
-	}
-	if (rule.name !== `Android Tor automation ${ruleId.slice(0, 8)} updated`) {
-		throw new Error("Core did not retain the updated automation name")
-	}
-	if (
-		JSON.stringify(JSON.parse(rule.trigger_json)) !==
-		JSON.stringify({ kind: "connectivity", state: "online", networkTypes: ["wifi"] })
-	) {
-		throw new Error("Core did not retain the normalized automation trigger")
-	}
-	if (JSON.stringify(JSON.parse(rule.action_json)) !== JSON.stringify({ kind: "record" })) {
-		throw new Error("Core did not retain the observation action")
-	}
-	if (
-		!run ||
-		run.device_pubkey !== pubkey ||
-		run.trigger_kind !== "connectivity" ||
-		run.status !== "observed" ||
-		run.completed_at === null
-	) {
-		throw new Error("The authenticated Android event did not produce a terminal Core automation run")
-	}
-	const trigger = JSON.parse(run.trigger_payload_json)
-	if (trigger.state !== "online" || trigger.networkType !== "wifi") {
-		throw new Error("Core did not retain the exact phone event payload")
-	}
-	console.log(JSON.stringify({ ruleId, eventId, revision: rule.revision, runStatus: run.status }))
-} finally {
-	cleanup()
+// The parent harness removes these rows only after Android has mirrored the
+// terminal revision; deleting them here races the final phone sync.
+const sessions = new Database(sessionsPath, { readonly: true })
+const ruleQuery = sessions.prepare(`SELECT * FROM automation_rules WHERE id = ?`)
+const runQuery = sessions.prepare(`SELECT * FROM automation_runs WHERE rule_id = ? AND trigger_event_id = ?`)
+let rule = null
+let run = null
+const acceptanceDeadline = Date.now() + 300_000
+while (Date.now() < acceptanceDeadline) {
+	rule = ruleQuery.get(ruleId) ?? null
+	run = runQuery.get(ruleId, triggerEventId) ?? null
+	if (rule?.revision === 5 && rule.archived_at !== null && run?.status === "observed") break
+	await delay(250)
 }
+sessions.close()
+
+if (!rule || rule.revision !== 5 || rule.archived_at === null) {
+	throw new Error("The Android rule create, update, archive, restore, and final archive lifecycle did not reach Core")
+}
+if (rule.device_pubkey !== pubkey || rule.enabled !== 1 || rule.authority !== "observation") {
+	throw new Error("Core did not retain the automation's device scope and authority")
+}
+if (rule.name !== `Android Tor automation ${ruleId.slice(0, 8)} updated`) {
+	throw new Error("Core did not retain the updated automation name")
+}
+if (
+	JSON.stringify(JSON.parse(rule.trigger_json)) !==
+	JSON.stringify({ kind: "connectivity", state: "online", networkTypes: ["wifi"] })
+) {
+	throw new Error("Core did not retain the normalized automation trigger")
+}
+if (JSON.stringify(JSON.parse(rule.action_json)) !== JSON.stringify({ kind: "record" })) {
+	throw new Error("Core did not retain the observation action")
+}
+if (
+	!run ||
+	run.device_pubkey !== pubkey ||
+	run.trigger_kind !== "connectivity" ||
+	run.status !== "observed" ||
+	run.completed_at === null
+) {
+	throw new Error("The authenticated Android event did not produce a terminal Core automation run")
+}
+const trigger = JSON.parse(run.trigger_payload_json)
+if (trigger.state !== "online" || trigger.networkType !== "wifi") {
+	throw new Error("Core did not retain the exact phone event payload")
+}
+console.log(JSON.stringify({ ruleId, eventId, revision: rule.revision, runStatus: run.status }))
 
 function cleanup() {
 	const sessions = new Database(sessionsPath)
