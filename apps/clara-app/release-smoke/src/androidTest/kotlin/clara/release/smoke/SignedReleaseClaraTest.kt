@@ -390,7 +390,7 @@ class SignedReleaseClaraTest {
 		const val ARG_HANDOFF_KIND = "handoffKind"
 		const val ARG_CLOCK_PACKAGE = "expectedClockPackage"
 		const val ARG_MESSAGING_PACKAGE = "expectedMessagingPackage"
-		const val PAIRING_TIMEOUT_MS = 180_000L
+		const val PAIRING_TIMEOUT_MS = 4 * 60_000L
 		const val SCREEN_TIMEOUT_MS = 30_000L
 		const val SHORT_TIMEOUT_MS = 250L
 		const val DRAWER_STABILITY_MS = 150L

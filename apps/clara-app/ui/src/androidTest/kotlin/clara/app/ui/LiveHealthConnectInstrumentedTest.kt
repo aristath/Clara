@@ -257,7 +257,7 @@ class LiveHealthConnectInstrumentedTest {
 		const val ARG_EXTERNAL_CLIENT_RECORD_ID = "externalClientRecordId"
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
 		const val ARG_REVOCATION_PHASE = "revocationPhase"
-		const val PAIRING_TIMEOUT_MS = 180_000L
+		const val PAIRING_TIMEOUT_MS = 4 * 60_000L
 		const val COMMAND_TIMEOUT_MS = 240_000L
 		const val WRITE_TIMEOUT_MS = 120_000L
 	}

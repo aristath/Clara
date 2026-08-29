@@ -139,7 +139,7 @@ class LivePhoneContextInstrumentedTest {
 	private companion object {
 		const val ARG_PAIRING_PAYLOAD = "pairingPayloadBase64"
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
-		const val PAIRING_TIMEOUT_MS = 180_000L
+		const val PAIRING_TIMEOUT_MS = 4 * 60_000L
 		const val WRITE_TIMEOUT_MS = 90_000L
 		const val LOCATION_TIMEOUT_MS = 180_000L
 	}

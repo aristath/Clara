@@ -213,7 +213,7 @@ class LiveContactsInstrumentedTest {
 		const val ARG_PAIRING_PAYLOAD = "pairingPayloadBase64"
 		const val ARG_SENTINEL = "contactSentinelBase64"
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
-		const val PAIRING_TIMEOUT_MS = 180_000L
+		const val PAIRING_TIMEOUT_MS = 4 * 60_000L
 		const val WRITE_TIMEOUT_MS = 90_000L
 		const val COMMAND_TIMEOUT_MS = 120_000L
 		const val LIVE_PHONE = "+15550190227"

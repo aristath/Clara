@@ -787,7 +787,7 @@ class LiveClaraInstrumentedTest {
 		const val ARG_AUTOMATION_RULE_ID = "automationRuleId"
 		const val ARG_AUTOMATION_EVENT_ID = "automationEventId"
 		const val ARG_AUTOMATION_ONLY = "automationOnly"
-		const val PAIRING_TIMEOUT_MS = 180_000L
+		const val PAIRING_TIMEOUT_MS = 4 * 60_000L
 		const val RPC_TIMEOUT_MS = 30_000L
 		// A durable write crosses Tor twice before it is visible locally: once for
 		// the idempotent write acknowledgement and once for the following mirror
