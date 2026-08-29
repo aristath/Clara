@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import Database from "better-sqlite3"
+import { createHash } from "node:crypto"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
@@ -35,6 +36,7 @@ while (Date.now() < pairingDeadline) {
 }
 appDb.close()
 if (!pubkey) throw new Error("The live automation phone did not pair in time")
+const triggerEventId = `phone:${createHash("sha256").update(pubkey).digest("hex")}:${eventId}`
 
 try {
 	const sessions = new Database(sessionsPath, { readonly: true })
@@ -45,7 +47,7 @@ try {
 	const acceptanceDeadline = Date.now() + 300_000
 	while (Date.now() < acceptanceDeadline) {
 		rule = ruleQuery.get(ruleId) ?? null
-		run = runQuery.get(ruleId, eventId) ?? null
+		run = runQuery.get(ruleId, triggerEventId) ?? null
 		if (rule?.revision === 5 && rule.archived_at !== null && run?.status === "observed") break
 		await delay(250)
 	}
