@@ -77,6 +77,17 @@ function jsonColumn(value: unknown): string | null {
 	return canonicalJsonLoose(value)
 }
 
+/** Automation wire rows are consumed as typed JSON, not encoded JSON text. */
+function structuredJsonColumn(value: unknown): unknown {
+	if (value === null || value === undefined) return null
+	if (typeof value !== "string") return value
+	try {
+		return JSON.parse(value)
+	} catch {
+		return null
+	}
+}
+
 function realColumn(value: unknown): string | null {
 	if (value === null || value === undefined) return null
 	if (typeof value === "number") return String(value)
@@ -156,8 +167,8 @@ function mapAutomationRule(
 		name: row.name,
 		enabled: row.enabled === 1,
 		scope: row.device_pubkey == null ? "global" : "device",
-		trigger: jsonColumn(row.trigger_json),
-		action: jsonColumn(row.action_json),
+		trigger: structuredJsonColumn(row.trigger_json),
+		action: structuredJsonColumn(row.action_json),
 		authority: row.authority,
 		cooldown_ms: row.cooldown_ms,
 		retention_days: row.retention_days,
@@ -187,13 +198,13 @@ function mapAutomationRun(row: Record<string, unknown>): Record<string, unknown>
 		scope: row.device_pubkey == null ? "global" : "device",
 		trigger_event_id: row.trigger_event_id,
 		trigger_kind: row.trigger_kind,
-		trigger_payload: jsonColumn(row.trigger_payload_json),
-		action: jsonColumn(row.action_json),
+		trigger_payload: structuredJsonColumn(row.trigger_payload_json),
+		action: structuredJsonColumn(row.action_json),
 		authority: row.authority,
 		status: row.status,
 		created_at: row.created_at,
 		completed_at: row.completed_at ?? null,
-		result: jsonColumn(row.result_json),
+		result: structuredJsonColumn(row.result_json),
 		error: row.error ?? null,
 	}
 }
