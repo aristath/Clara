@@ -26,7 +26,7 @@ val releaseKeyAlias = releaseSigning.getProperty("keyAlias")?.trim()?.takeIf(Str
 val releaseKeyPassword = releaseSigningSecret("keyPassword")
 val hasReleaseSigning =
 	releaseStoreFile != null && releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null
-val claraVersionCode = providers.gradleProperty("claraVersionCode").orNull?.toInt() ?: 26_082_914
+val claraVersionCode = providers.gradleProperty("claraVersionCode").orNull?.toInt() ?: 26_082_915
 check(claraVersionCode > 0) { "claraVersionCode must be positive" }
 
 android {
