@@ -275,9 +275,10 @@ fun ChatSurface(
 	var draft by remember(controller.activeSessionId) { mutableStateOf("") }
 	var draftImages by remember(controller.activeSessionId) { mutableStateOf<List<ChatPart.Image>>(emptyList()) }
 	var draftExternalContexts by remember(controller.activeSessionId) { mutableStateOf<List<ChatPart.ExternalContext>>(emptyList()) }
-	var composerRestored by remember(controller.activeSessionId) { mutableStateOf(false) }
+	var composerRevision by remember(controller.activeSessionId) { mutableIntStateOf(0) }
+	val composerWriteLane = remember(controller, controller.activeSessionId) { "chat-composer:${controller.activeSessionId ?: "new"}" }
 	LaunchedEffect(controller, controller.activeSessionId) {
-		composerRestored = false
+		val restoreRevision = composerRevision
 		val restored = withContext(Dispatchers.IO) {
 			ComposerRestore(
 				skillId = controller.selectedSkillId(),
@@ -287,12 +288,13 @@ fun ChatSurface(
 				externalContexts = controller.draftExternalContexts(),
 			)
 		}
-		selectedSkillId = restored.skillId
-		temperature = restored.temperature
-		draft = restored.text
-		draftImages = restored.images
-		draftExternalContexts = restored.externalContexts
-		composerRestored = true
+		if (composerRevision == restoreRevision) {
+			selectedSkillId = restored.skillId
+			temperature = restored.temperature
+			draft = restored.text
+			draftImages = restored.images
+			draftExternalContexts = restored.externalContexts
+		}
 	}
 	var pendingUploads by remember { mutableStateOf<List<PendingUpload>>(emptyList()) }
 	var activeUpload by remember { mutableStateOf<PendingUpload?>(null) }
@@ -1277,6 +1279,11 @@ fun ChatSurface(
 		dismissInput()
 		sendFeedback = null
 		sendFailed = false
+		val actionRevision = composerRevision
+		val actionText = draft.trim()
+		val actionImages = draftImages
+		val actionExternalContexts = draftExternalContexts
+		val actionSkillId = selectedSkillId
 		scope.launch {
 			if (stopAction && active != null) {
 				if (repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) }).isFailure) {
@@ -1286,20 +1293,23 @@ fun ChatSurface(
 				return@launch
 			}
 			if (!hasComposerContent || pendingUploads.isNotEmpty()) return@launch
-			val text = draft.trim()
-			val queued = withContext(Dispatchers.IO) {
-				if (running && active != null) {
-					controller.steer(text, draftImages, draftExternalContexts)
-				} else {
-					controller.send(text, draftImages, selectedSkillId, draftExternalContexts)
+			val queued = clara.app.ui.DurableUiWrites.runOrdered(composerWriteLane) {
+				withContext(Dispatchers.IO) {
+					if (running && active != null) {
+						controller.steer(actionText, actionImages, actionExternalContexts)
+					} else {
+						controller.send(actionText, actionImages, actionSkillId, actionExternalContexts)
+					}
 				}
 			}
 			if (queued) {
 				sendFeedback = if (running) "Direction queued" else null
-				draft = ""
-				draftImages = emptyList()
-				draftExternalContexts = emptyList()
-				if (!running) selectedSkillId = null
+				if (composerRevision == actionRevision) {
+					draft = ""
+					draftImages = emptyList()
+					draftExternalContexts = emptyList()
+					if (!running) selectedSkillId = null
+				}
 			} else {
 				sendFeedback = "Couldn’t queue message. Try again."
 				sendFailed = true
@@ -1574,10 +1584,11 @@ fun ChatSurface(
 				value = draft,
 				onValueChange = {
 					draft = it
+					composerRevision += 1
 					sendFeedback = null
 					sendFailed = false
 					val next = it
-					clara.app.ui.DurableUiWrites.launch {
+					clara.app.ui.DurableUiWrites.launchOrdered(composerWriteLane) {
 						if (!saveComposerDraft(next, draftImages, selectedSkillId, draftExternalContexts)) reportComposerDraftFailure()
 						else if (sendFeedback == "Couldn’t save this chat draft locally. Free storage and try again.") {
 							sendFeedback = null

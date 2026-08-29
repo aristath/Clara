@@ -244,6 +244,73 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun chatComposerNeverLetsLateRestorationOverwriteNewInput() {
+		val restoreStarted = CountDownLatch(1)
+		val releaseRestore = CountDownLatch(1)
+		val controller =
+			FakeChatController(
+				draftLoader = {
+					restoreStarted.countDown()
+					releaseRestore.await(5, TimeUnit.SECONDS)
+					"Older restored draft"
+				},
+			)
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		assertTrue(restoreStarted.await(5, TimeUnit.SECONDS))
+		compose.onNodeWithText("Message Clara…").performTextInput("Current message")
+		releaseRestore.countDown()
+
+		compose.waitUntil(5_000) {
+			compose.onAllNodesWithText("Current message").fetchSemanticsNodes().isNotEmpty()
+		}
+		compose.onAllNodesWithText("Older restored draft").assertCountEquals(0)
+	}
+
+	@Test
+	fun chatSendWaitsForAcceptedDraftPersistenceAndQueuesTheVisibleMessage() {
+		val draftWriteStarted = CountDownLatch(1)
+		val releaseDraftWrite = CountDownLatch(1)
+		val controller = FakeChatController()
+		controller.beforeComposerDraftSave = {
+			draftWriteStarted.countDown()
+			releaseDraftWrite.await(5, TimeUnit.SECONDS)
+		}
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		compose.onNodeWithText("Message Clara…").performTextInput("Ordered delivery")
+		assertTrue(draftWriteStarted.await(5, TimeUnit.SECONDS))
+		compose.onNodeWithContentDescription("Send message").performClick()
+		compose.runOnIdle { assertTrue(controller.sent.isEmpty()) }
+
+		releaseDraftWrite.countDown()
+		compose.waitUntil(5_000) { controller.sent == listOf("Ordered delivery") }
+		compose.runOnIdle { assertEquals(listOf("draft", "send"), controller.composerEvents) }
+	}
+
+	@Test
+	fun chatSendNeverErasesTheNextMessageTypedWhileQueueing() {
+		val draftWriteStarted = CountDownLatch(1)
+		val releaseDraftWrite = CountDownLatch(1)
+		val controller = FakeChatController()
+		controller.beforeComposerDraftSave = {
+			draftWriteStarted.countDown()
+			releaseDraftWrite.await(5, TimeUnit.SECONDS)
+		}
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		compose.onNodeWithText("Message Clara…").performTextInput("First message")
+		assertTrue(draftWriteStarted.await(5, TimeUnit.SECONDS))
+		compose.onNodeWithContentDescription("Send message").performClick()
+		compose.onNodeWithText("First message").performTextReplacement("Next message")
+		releaseDraftWrite.countDown()
+
+		compose.waitUntil(5_000) { controller.sent == listOf("First message") }
+		compose.onNodeWithText("Next message").assertIsDisplayed()
+		compose.runOnIdle { assertEquals("Next message", runBlocking { controller.draft() }) }
+	}
+
+	@Test
 	fun chatKeepsExternalPhoneContextCollapsedUntilRequested() {
 		val context =
 			ChatPart.ExternalContext(
@@ -2270,6 +2337,7 @@ private fun ChatTestApp(
 internal class FakeChatController(
 	private val messages: List<ChatMsg> = emptyList(),
 	private val messagesLoader: (() -> List<ChatMsg>)? = null,
+	private val draftLoader: (() -> String)? = null,
 	private val sessions: List<ChatSession> = listOf(ChatSession("session-1", "Project", 1)),
 	initialExternalContexts: List<ChatPart.ExternalContext> = emptyList(),
 	var editAndResendSuccess: Boolean = true,
@@ -2292,6 +2360,8 @@ internal class FakeChatController(
 	val truncatedBefore = mutableListOf<String>()
 	val editedResent = mutableListOf<Pair<String, String>>()
 	val retried = mutableListOf<String>()
+	val composerEvents = mutableListOf<String>()
+	var beforeComposerDraftSave: (() -> Unit)? = null
 	private var draftValue = ""
 	private var imageDraft = emptyList<ChatPart.Image>()
 	private var externalContextDraft = initialExternalContexts
@@ -2317,6 +2387,7 @@ internal class FakeChatController(
 	): Boolean =
 		(sendSuccess && (this.relatedDraftUpdates?.invoke(relatedDraftUpdates) ?: true)).also { queued ->
 			if (!queued) return@also
+			composerEvents += "send"
 			sent += text
 			sentImages += images
 			sentSkills += skillId
@@ -2384,7 +2455,7 @@ internal class FakeChatController(
 		}
 	}
 	override suspend fun retryDelivery(messageId: String): Boolean = true.also { retried += messageId }
-	override suspend fun draft(): String = draftValue
+	override suspend fun draft(): String = draftLoader?.invoke() ?: draftValue
 	override suspend fun updateDraft(value: String): Boolean =
 		updateComposerDraft(value, imageDraft, selectedSkill, externalContextDraft)
 	override suspend fun draftImages(): List<ChatPart.Image> = imageDraft
@@ -2400,6 +2471,7 @@ internal class FakeChatController(
 		externalContexts: List<ChatPart.ExternalContext>,
 		relatedDraftUpdates: Map<String, String?>,
 	): Boolean {
+		beforeComposerDraftSave?.invoke()
 		if (!composerDraftSaveSuccess) return false
 		if (relatedDraftUpdates.isNotEmpty() && this.relatedDraftUpdates?.invoke(relatedDraftUpdates) == false) return false
 		draftValue = text
@@ -2408,6 +2480,7 @@ internal class FakeChatController(
 		externalContextDraft = externalContexts
 		persistedImages += images
 		persistedExternalContexts += externalContexts
+		composerEvents += "draft"
 		return true
 	}
 	private fun clearComposerDraft(includeSkill: Boolean) {
