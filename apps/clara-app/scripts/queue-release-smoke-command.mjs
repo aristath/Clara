@@ -92,7 +92,7 @@ const expectedMessage =
 	commandKind === "timer"
 		? "Timer started in the clock app"
 		: commandKind === "message"
-			? "Message composer opened"
+			? "Messaging app opened"
 			: commandKind === "clipboard"
 				? "Text copied to the Android clipboard."
 				: commandKind === "document"
