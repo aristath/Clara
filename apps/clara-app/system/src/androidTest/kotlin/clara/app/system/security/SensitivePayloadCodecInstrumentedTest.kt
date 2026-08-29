@@ -42,4 +42,15 @@ class SensitivePayloadCodecInstrumentedTest {
 	fun acceptsLegacyPlaintextOnlyForUpgradeMigration() {
 		assertEquals("legacy payload", SensitivePayloadCodec(context).decode("notification:legacy", "legacy payload"))
 	}
+
+	@Test
+	fun clearingThePhoneIdentityAlsoClearsDecryptedPayloadsFromMemory() {
+		val encoded = SensitivePayloadCodec(context).encode("notification:one", "private notification")
+		assertEquals("private notification", SensitivePayloadCodec(context).decode("notification:one", encoded))
+
+		assertEquals(true, SensitivePayloadCodec.clear(context))
+		assertThrows(IllegalArgumentException::class.java) {
+			SensitivePayloadCodec(context).decode("notification:one", encoded)
+		}
+	}
 }
