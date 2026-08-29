@@ -76,6 +76,13 @@ interface WriteAck {
 	ok: boolean
 	ref?: AckRef
 	error?: string
+	retryable?: boolean
+}
+
+let releaseBlockedChat: (() => void) | null = null
+
+function finishBlockedChat(): void {
+	releaseBlockedChat?.()
 }
 
 async function api(path: string, init?: RequestInit): Promise<Response> {
@@ -247,7 +254,16 @@ beforeAll(async () => {
 				temperature: params.temperature,
 			})
 			return {
-				*[Symbol.asyncIterator]() {
+				async *[Symbol.asyncIterator]() {
+					if (
+						params.messages.some((message) =>
+							JSON.stringify(message.content).includes("hold the active run"),
+						)
+					) {
+						await new Promise<void>((resolve) => {
+							releaseBlockedChat = resolve
+						})
+					}
 					yield { choices: [{ index: 0, delta: { content: "hello from the pipe" } }] }
 				},
 			}
@@ -885,6 +901,32 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 			.filter((message) => message.role === "user" || message.role === "assistant")
 			.map((message) => message.content)
 		expect(dialogue?.slice(0, 3)).toEqual(["hi via pipe", "hello from the pipe", "follow up via pipe"])
+	})
+
+	it("keeps a message retryable when an earlier response is still running", async () => {
+		releaseBlockedChat = null
+		const active = await write("chat.send", { content: "hold the active run" }, "e2e-pipe-chat-held-0001")
+		expect(active.ok).toBe(true)
+		const sessionId = active.ref?.sessionId
+		expect(sessionId).toBeTypeOf("string")
+
+		let competing: WriteAck
+		try {
+			competing = await write(
+				"chat.send",
+				{ sessionId, content: "deliver me when the response finishes" },
+				"e2e-pipe-chat-held-0002",
+			)
+		} finally {
+			await vi.waitFor(() => expect(releaseBlockedChat).not.toBeNull())
+			finishBlockedChat()
+			client!.send({ t: "stream.sub", sessionId: sessionId! })
+			while ((await client!.next()).t !== "stream.end") {
+				// Drain the held run so the shared e2e session remains clean.
+			}
+		}
+
+		expect(competing!).toMatchObject({ ok: false, error: "run_in_progress", retryable: true })
 	})
 
 	it("atomically replaces chat history and replays the idempotent acknowledgement", async () => {
