@@ -38,7 +38,8 @@ class SignedReleaseClaraTest {
 		val expectedVersion = requireNotNull(expectedVersionArgument)
 		val handoffKind = arguments.getString(ARG_HANDOFF_KIND) ?: "call"
 		val expectedClockPackage = arguments.getString(ARG_CLOCK_PACKAGE).orEmpty()
-		require(handoffKind in setOf("call", "timer", "volume", "clipboard", "document"))
+		val expectedMessagingPackage = arguments.getString(ARG_MESSAGING_PACKAGE).orEmpty()
+		require(handoffKind in setOf("call", "message", "timer", "volume", "clipboard", "document"))
 		val expectedLabel = "Tor connected"
 		val context = instrumentation.context
 		val viewerContext = instrumentation.targetContext
@@ -77,7 +78,7 @@ class SignedReleaseClaraTest {
 			openAndRequire(device, destination, marker)
 		}
 		try {
-			confirmHandoff(device, handoffKind, expectedClockPackage, audioManager)
+			confirmHandoff(device, handoffKind, expectedClockPackage, expectedMessagingPackage, audioManager)
 		} finally {
 			if (handoffKind == "volume") {
 				audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, originalMediaVolume, 0)
@@ -89,12 +90,14 @@ class SignedReleaseClaraTest {
 		device: UiDevice,
 		kind: String,
 		expectedClockPackage: String,
+		expectedMessagingPackage: String,
 		audioManager: AudioManager,
 	) {
 		device.executeShellCommand("touch $NAVIGATION_DONE_MARKER")
 		device.openNotification()
 		val title =
 			when (kind) {
+				"message" -> "Compose message"
 				"timer" -> "Start timer"
 				"volume" -> "Change volume"
 				"clipboard" -> "Copy to clipboard"
@@ -112,6 +115,17 @@ class SignedReleaseClaraTest {
 			}
 		clickAction(device, continueAction)
 		when (kind) {
+			"message" -> {
+				require(expectedMessagingPackage.matches(Regex("^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+$")))
+				assertTrue(
+					"Confirmed handoff did not open Android's messaging application",
+					device.wait(Until.hasObject(By.pkg(expectedMessagingPackage)), SCREEN_TIMEOUT_MS),
+				)
+				assertTrue(
+					"Messaging application did not receive Clara's exact draft",
+					device.wait(Until.hasObject(By.text("Clara Tor message acceptance")), SCREEN_TIMEOUT_MS),
+				)
+			}
 			"call" ->
 				assertTrue(
 					"Confirmed handoff did not open Android's dialer",
@@ -375,6 +389,7 @@ class SignedReleaseClaraTest {
 		const val ARG_VERSION_NAME = "expectedVersionName"
 		const val ARG_HANDOFF_KIND = "handoffKind"
 		const val ARG_CLOCK_PACKAGE = "expectedClockPackage"
+		const val ARG_MESSAGING_PACKAGE = "expectedMessagingPackage"
 		const val PAIRING_TIMEOUT_MS = 180_000L
 		const val SCREEN_TIMEOUT_MS = 30_000L
 		const val SHORT_TIMEOUT_MS = 250L

@@ -20,8 +20,8 @@ if [[ ! "$CLARA_USER_ID" =~ ^[a-zA-Z0-9_-]+$ ]]; then
 	echo "CLARA_USER_ID contains unsupported characters." >&2
 	exit 2
 fi
-if [[ "$SMOKE_COMMAND" != "call" && "$SMOKE_COMMAND" != "timer" && "$SMOKE_COMMAND" != "volume" && "$SMOKE_COMMAND" != "clipboard" && "$SMOKE_COMMAND" != "document" ]]; then
-	echo "CLARA_RELEASE_SMOKE_COMMAND must be call, timer, volume, clipboard, or document." >&2
+if [[ "$SMOKE_COMMAND" != "call" && "$SMOKE_COMMAND" != "message" && "$SMOKE_COMMAND" != "timer" && "$SMOKE_COMMAND" != "volume" && "$SMOKE_COMMAND" != "clipboard" && "$SMOKE_COMMAND" != "document" ]]; then
+	echo "CLARA_RELEASE_SMOKE_COMMAND must be call, message, timer, volume, clipboard, or document." >&2
 	exit 2
 fi
 
@@ -49,10 +49,18 @@ if [[ ! "$DEVICE_MODEL" =~ ^[a-zA-Z0-9_.-]+$ ]]; then
 	exit 2
 fi
 CLOCK_PACKAGE=""
+MESSAGE_PACKAGE=""
 if [[ "$SMOKE_COMMAND" == "timer" ]]; then
 	CLOCK_PACKAGE="$($ADB -s "$ANDROID_SERIAL" shell cmd package resolve-activity --brief -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 60 | tr -d '\r' | tail -1 | cut -d/ -f1)"
 	if [[ ! "$CLOCK_PACKAGE" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$ ]]; then
 		echo "No safe Android clock handler is available: $CLOCK_PACKAGE" >&2
+		exit 2
+	fi
+fi
+if [[ "$SMOKE_COMMAND" == "message" ]]; then
+	MESSAGE_PACKAGE="$($ADB -s "$ANDROID_SERIAL" shell cmd package resolve-activity --brief -a android.intent.action.SENDTO -d 'smsto:+306900000000' | tr -d '\r' | tail -1 | cut -d/ -f1)"
+	if [[ ! "$MESSAGE_PACKAGE" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$ ]]; then
+		echo "No safe Android messaging handler is available: $MESSAGE_PACKAGE" >&2
 		exit 2
 	fi
 fi
@@ -143,6 +151,9 @@ INSTRUMENTATION_ARGS=(
 )
 if [[ -n "$CLOCK_PACKAGE" ]]; then
 	INSTRUMENTATION_ARGS+=(-e expectedClockPackage "$CLOCK_PACKAGE")
+fi
+if [[ -n "$MESSAGE_PACKAGE" ]]; then
+	INSTRUMENTATION_ARGS+=(-e expectedMessagingPackage "$MESSAGE_PACKAGE")
 fi
 OUTPUT="$(
 	"$ADB" -s "$ANDROID_SERIAL" shell am instrument -w \

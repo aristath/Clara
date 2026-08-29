@@ -10,7 +10,7 @@ const label = requiredEnv("CLARA_SMOKE_DEVICE_LABEL", /^[^\r\n]{1,200}$/)
 const user = requiredEnv("CLARA_SMOKE_USER", /^[a-zA-Z0-9_-]+$/)
 const startedAt = Number(requiredEnv("CLARA_SMOKE_STARTED_AT", /^[0-9]+$/))
 const commandKind = process.env.CLARA_SMOKE_COMMAND?.trim() || "call"
-if (!["call", "timer", "volume", "clipboard", "document"].includes(commandKind))
+if (!["call", "message", "timer", "volume", "clipboard", "document"].includes(commandKind))
 	throw new Error("CLARA_SMOKE_COMMAND is invalid")
 const claraDir = join(homedir(), ".clara")
 const appDb = new Database(join(claraDir, "app.sqlite"), { readonly: true })
@@ -48,23 +48,27 @@ sessions
 		pubkey,
 		commandKind === "timer"
 			? "timer_start"
-			: commandKind === "volume"
-				? "volume_adjust"
-				: commandKind === "clipboard"
-					? "clipboard_write"
-					: commandKind === "document"
-						? "document_open"
-						: "call_prepare",
+			: commandKind === "message"
+				? "message_compose"
+				: commandKind === "volume"
+					? "volume_adjust"
+					: commandKind === "clipboard"
+						? "clipboard_write"
+						: commandKind === "document"
+							? "document_open"
+							: "call_prepare",
 		JSON.stringify(
 			commandKind === "timer"
 				? { seconds: 600, message: "Clara Tor acceptance" }
-				: commandKind === "volume"
-					? { stream: "media", action: "set", level_percent: 35 }
-					: commandKind === "clipboard"
-						? { text: "  Clara Tor clipboard acceptance\nexact  ", sensitive: true }
-						: commandKind === "document"
-							? { source: "workspace", path: "release-smoke/document.txt" }
-							: { phone_number: "+306900000000" },
+				: commandKind === "message"
+					? { recipient: "+306900000000", body: "Clara Tor message acceptance" }
+					: commandKind === "volume"
+						? { stream: "media", action: "set", level_percent: 35 }
+						: commandKind === "clipboard"
+							? { text: "  Clara Tor clipboard acceptance\nexact  ", sensitive: true }
+							: commandKind === "document"
+								? { source: "workspace", path: "release-smoke/document.txt" }
+								: { phone_number: "+306900000000" },
 		),
 		now,
 		now + 60 * 60_000,
@@ -87,11 +91,13 @@ const detail = result.result_json ? JSON.parse(result.result_json) : {}
 const expectedMessage =
 	commandKind === "timer"
 		? "Timer started in the clock app"
-		: commandKind === "clipboard"
-			? "Text copied to the Android clipboard."
-			: commandKind === "document"
-				? "Document handed to an Android viewer."
-				: "Dialer opened"
+		: commandKind === "message"
+			? "Message composer opened"
+			: commandKind === "clipboard"
+				? "Text copied to the Android clipboard."
+				: commandKind === "document"
+					? "Document handed to an Android viewer."
+					: "Dialer opened"
 if (
 	commandKind === "volume"
 		? typeof detail.message !== "string" || !/^Media volume is \d+%(?: \(muted\))?$/.test(detail.message)
