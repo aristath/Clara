@@ -29,12 +29,13 @@ class SyncCycleOrderTest {
 	fun `successful outbound work is pulled back in the same cycle`() =
 		runTest {
 			val calls = mutableListOf<String>()
+			var pending = true
 
 			runSyncCycle(
 				pull = { calls += "pull" },
 				drain = {
 					calls += "drain"
-					true
+					pending.also { pending = false }
 				},
 				reconcile = {
 					calls += "reconcile"
@@ -42,13 +43,68 @@ class SyncCycleOrderTest {
 				},
 			)
 
-			assertEquals(listOf("pull", "drain", "pull", "reconcile"), calls)
+			assertEquals(listOf("pull", "drain", "reconcile", "pull", "drain", "reconcile"), calls)
+		}
+
+	@Test
+	fun `outbound work discovered by a follow-up pull is drained before the bounded cycle exits`() =
+		runTest {
+			val calls = mutableListOf<String>()
+			var pullCount = 0
+			var ordinaryWritePending = true
+			var notificationReceiptPending = false
+
+			runSyncCycle(
+				pull = {
+					pullCount += 1
+					calls += "pull:$pullCount"
+					if (pullCount == 2) notificationReceiptPending = true
+				},
+				drain = {
+					when {
+						ordinaryWritePending -> {
+							ordinaryWritePending = false
+							calls += "drain:ordinary"
+							true
+						}
+						notificationReceiptPending -> {
+							notificationReceiptPending = false
+							calls += "drain:receipt"
+							true
+						}
+						else -> {
+							calls += "drain:empty"
+							false
+						}
+					}
+				},
+				reconcile = {
+					calls += "reconcile"
+					false
+				},
+			)
+
+			assertEquals(
+				listOf(
+					"pull:1",
+					"drain:ordinary",
+					"reconcile",
+					"pull:2",
+					"drain:receipt",
+					"reconcile",
+					"pull:3",
+					"drain:empty",
+					"reconcile",
+				),
+				calls,
+			)
 		}
 
 	@Test
 	fun `ownership reconciliation is drained and pulled immediately`() =
 		runTest {
 			val calls = mutableListOf<String>()
+			var ownershipPending = true
 
 			runSyncCycle(
 				pull = { calls += "pull" },
@@ -58,10 +114,10 @@ class SyncCycleOrderTest {
 				},
 				reconcile = {
 					calls += "reconcile"
-					true
+					ownershipPending.also { ownershipPending = false }
 				},
 			)
 
-			assertEquals(listOf("pull", "drain", "reconcile", "drain", "pull"), calls)
+			assertEquals(listOf("pull", "drain", "reconcile", "drain", "pull", "drain", "reconcile"), calls)
 		}
 }
