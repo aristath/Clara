@@ -22,6 +22,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -134,6 +135,12 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 					db.prunePhoneNotificationRecords(observedAt, retentionMs(preferences.retentionDays))
 					val existing = db.activePhoneNotificationRecord(sbn.key)
 					val lifecycle = requestedLifecycle ?: if (existing?.active == true) "updated" else "posted"
+					val postedAt =
+						existing?.payload?.let { payload ->
+							runCatching {
+								Json.parseToJsonElement(payload).jsonObject["postedAt"]?.jsonPrimitive?.longOrNull
+							}.getOrNull()
+						} ?: sbn.postTime
 					val normalized =
 						PhoneNotificationNormalizer.normalize(
 							applicationContext,
@@ -142,7 +149,7 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 							lifecycle,
 							observedAt,
 							recordId = existing?.recordId ?: UUID.randomUUID().toString(),
-							postedAt = existing?.postTime ?: sbn.postTime,
+							postedAt = postedAt,
 						)
 					val decision =
 						PhoneNotificationPolicy(packageName).decide(
@@ -170,7 +177,7 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 						normalized.id,
 						normalized.notificationKey,
 						normalized.packageName,
-						normalized.postTime,
+						sbn.postTime,
 						normalized.payload.toString(),
 						normalized.observedAt,
 					)
@@ -178,7 +185,7 @@ class ClaraNotificationListenerService : NotificationListenerService() {
 						PhoneAutomationEventFactory.notification(
 							normalized.payload,
 							lifecycle,
-							normalized.postTime,
+							sbn.postTime,
 							normalized.observedAt,
 							preferences.retentionDays,
 						),

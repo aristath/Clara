@@ -83,7 +83,9 @@ try {
 		"The confirmed notification reply did not return through Tor",
 	)
 	if (command?.status !== "executed" || command.completed_by !== "android_device") {
-		throw new Error(`The notification reply ended as ${command?.status ?? "missing"}`)
+		throw new Error(
+			`The notification reply ended as ${command?.status ?? "missing"}: ${command?.result_json ?? "no result"}`,
+		)
 	}
 	const result = JSON.parse(command.result_json ?? "{}")
 	if (result.status !== "executed" || result.message != null) {
