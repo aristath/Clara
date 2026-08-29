@@ -15,6 +15,11 @@ adb() {
 	"$ADB" -s "$DEVICE" "$@"
 }
 
+if [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != "1" ]]; then
+	echo "The accessibility-service acceptance resets Clara and must run on a disposable emulator." >&2
+	exit 2
+fi
+
 previous_services="$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')"
 previous_enabled="$(adb shell settings get secure accessibility_enabled | tr -d '\r')"
 if [[ "$previous_services" != "null" && -n "$previous_services" && ! "$previous_services" =~ ^[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+(:[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+)*$ ]]; then
@@ -41,6 +46,8 @@ restore() {
 trap restore EXIT
 
 "$APP_DIR/gradlew" -p "$APP_DIR" :ui:assembleDebug :release-smoke:assembleDebug >/dev/null
+adb uninstall clara.app >/dev/null 2>&1 || true
+adb uninstall clara.release.smoke >/dev/null 2>&1 || true
 adb install -r -t "$APP_APK" >/dev/null
 adb install -r -t "$SMOKE_APK" >/dev/null
 if adb shell dumpsys package clara.app | grep -Fq 'android.permission.POST_NOTIFICATIONS: granted=true'; then
