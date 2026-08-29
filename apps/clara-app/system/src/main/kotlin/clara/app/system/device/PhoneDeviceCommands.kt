@@ -1788,7 +1788,16 @@ private const val MAX_DOCUMENT_PATH = 4_096
 private const val MAX_DOCUMENT_ASSET_ID = 256
 
 private val COMMAND_ENVELOPE_FIELDS =
-	setOf("id", "kind", "requested_by", "confirmation_policy", "created_at", "expires_at")
+	setOf(
+		"id",
+		"kind",
+		"status",
+		"requested_by",
+		"confirmation_policy",
+		"automation_run_id",
+		"created_at",
+		"expires_at",
+	)
 private val DOCUMENT_FIELDS = setOf("source", "path", "asset_id", "expected_sha256")
 private val DOCUMENT_ASSET_ID = Regex("^[A-Za-z0-9_-]+$")
 private val SHA256 = Regex("^[0-9a-f]{64}$")
