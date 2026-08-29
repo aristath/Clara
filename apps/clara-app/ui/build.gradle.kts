@@ -38,7 +38,7 @@ android {
 		minSdk = 36
 		targetSdk = 36
 		versionCode = claraVersionCode
-		versionName = "2026.8.29.14"
+		versionName = "2026.8.29.15"
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 	}
 
