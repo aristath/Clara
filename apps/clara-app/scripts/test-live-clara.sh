@@ -25,6 +25,11 @@ APP_APK="$APP_DIR/ui/build/outputs/apk/debug/ui-debug.apk"
 TEST_APK="$APP_DIR/ui/build/outputs/apk/androidTest/debug/ui-debug-androidTest.apk"
 RUNNER="clara.app.test/androidx.test.runner.AndroidJUnitRunner"
 TEST_CLASS="clara.app.ui.LiveClaraInstrumentedTest"
+AUTOMATION_ONLY="${CLARA_LIVE_AUTOMATIONS_ONLY:-false}"
+if [[ "$AUTOMATION_ONLY" != "true" && "$AUTOMATION_ONLY" != "false" ]]; then
+	echo "CLARA_LIVE_AUTOMATIONS_ONLY must be true or false." >&2
+	exit 2
+fi
 
 if [[ ! -x "$ADB" ]]; then
 	echo "Android Debug Bridge is missing: $ADB" >&2
@@ -107,6 +112,7 @@ OUTPUT="$(
 		-e expectedConnectionRoute "TOR" \
 		-e automationRuleId "$AUTOMATION_RULE_ID" \
 		-e automationEventId "$AUTOMATION_EVENT_ID" \
+		-e automationOnly "$AUTOMATION_ONLY" \
 		"$RUNNER" 2>&1
 )"
 printf '%s\n' "$OUTPUT"

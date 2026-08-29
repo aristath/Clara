@@ -78,11 +78,13 @@ class LiveClaraInstrumentedTest {
 
 	@Test
 	fun pairsAndExercisesEveryNativeSurfaceAgainstClara() {
-		val encoded = InstrumentationRegistry.getArguments().getString(ARG_PAIRING_PAYLOAD)
+		val arguments = InstrumentationRegistry.getArguments()
+		val encoded = arguments.getString(ARG_PAIRING_PAYLOAD)
 		assumeTrue("Run through scripts/test-live-clara.sh", !encoded.isNullOrBlank())
 		val payload = String(Base64.decode(requireNotNull(encoded), Base64.DEFAULT), Charsets.UTF_8)
-		val expectedUser = InstrumentationRegistry.getArguments().getString(ARG_USER_ID) ?: "ari"
-		val expectedConnectionRoute = InstrumentationRegistry.getArguments().getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		val expectedUser = arguments.getString(ARG_USER_ID) ?: "ari"
+		val expectedConnectionRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		val automationOnly = arguments.getString(ARG_AUTOMATION_ONLY)?.toBooleanStrictOrNull() == true
 		val expectedConnectionLabel = "Tor connected"
 
 		val intent = Intent(Intent.ACTION_VIEW, Uri.parse(payload), context, MainActivity::class.java)
@@ -99,12 +101,16 @@ class LiveClaraInstrumentedTest {
 			}
 
 			ClaraRepository(ServiceClaraDataSource(context)).use { repository ->
-				assertLiveReads(repository)
-				verifyPrimaryNavigation()
-				verifyReversibleWrites(repository)
-				verifyAutomationLifecycle(repository)
-				verifyBidirectionalAndroidCalendar(repository)
-				verifySecondaryNavigation()
+				if (automationOnly) {
+					verifyAutomationLifecycle(repository)
+				} else {
+					assertLiveReads(repository)
+					verifyPrimaryNavigation()
+					verifyReversibleWrites(repository)
+					verifyAutomationLifecycle(repository)
+					verifyBidirectionalAndroidCalendar(repository)
+					verifySecondaryNavigation()
+				}
 			}
 			DataSyncService.setKeepLiveInBackground(context, true)
 		}
@@ -115,7 +121,7 @@ class LiveClaraInstrumentedTest {
 		DataSyncService.setKeepLiveInBackground(context, false)
 		DataSyncService.stopLive(context)
 		compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE == null }
-		verifyBoundedBackgroundCatchUp()
+		if (!automationOnly) verifyBoundedBackgroundCatchUp()
 	}
 
 	private fun verifyBoundedBackgroundCatchUp() {
@@ -226,12 +232,20 @@ class LiveClaraInstrumentedTest {
 		revision: Long,
 		archived: Boolean,
 	): AutomationRule {
-		compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
-			automations.snapshot().rules.any { state ->
+		val deadline = SystemClock.elapsedRealtime() + WRITE_TIMEOUT_MS
+		var snapshot = automations.snapshot()
+		while (SystemClock.elapsedRealtime() < deadline) {
+			snapshot = automations.snapshot()
+			val ready = snapshot.rules.any { state ->
 				state.rule.id == id && state.rule.revision == revision && state.rule.archived == archived && state.changes.isEmpty()
 			}
+			if (ready) return checkNotNull(snapshot.rules.singleOrNull { it.rule.id == id }).rule
+			SystemClock.sleep(100)
 		}
-		return checkNotNull(automations.snapshot().rules.singleOrNull { it.rule.id == id }) { "Live automation rule disappeared" }.rule
+		error(
+			"Automation rule $id did not reach revision=$revision archived=$archived; " +
+				"rules=${snapshot.rules} unattached=${snapshot.unattachedChanges} connection=${DataSyncService.connectionState.value}",
+		)
 	}
 
 	private fun assertLiveReads(repository: ClaraRepository) = runBlocking {
@@ -772,6 +786,7 @@ class LiveClaraInstrumentedTest {
 		const val ARG_CONNECTION_ROUTE = "expectedConnectionRoute"
 		const val ARG_AUTOMATION_RULE_ID = "automationRuleId"
 		const val ARG_AUTOMATION_EVENT_ID = "automationEventId"
+		const val ARG_AUTOMATION_ONLY = "automationOnly"
 		const val PAIRING_TIMEOUT_MS = 180_000L
 		const val RPC_TIMEOUT_MS = 30_000L
 		// A durable write crosses Tor twice before it is visible locally: once for
