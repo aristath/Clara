@@ -1060,9 +1060,19 @@ fun ChatSurface(
 		}
 	}
 
-	val sessions = remember(mirrorRevision, liveRevision) { controller.sessions() }
-	val messages = remember(mirrorRevision, liveRevision, controller.activeSessionId) { controller.messages() }
 	val active = controller.activeSessionId
+	var sessions by remember(controller) { mutableStateOf<List<ChatSession>>(emptyList()) }
+	var messages by remember(controller) { mutableStateOf<List<ChatMsg>>(emptyList()) }
+	var loadedSessionId by remember(controller) { mutableStateOf<String?>(null) }
+	var historyLoaded by remember(controller) { mutableStateOf(false) }
+	val historyLoading = !historyLoaded || loadedSessionId != active
+	LaunchedEffect(controller, mirrorRevision, liveRevision, active) {
+		val snapshot = withContext(Dispatchers.IO) { controller.sessions() to controller.messages() }
+		sessions = snapshot.first
+		messages = snapshot.second
+		loadedSessionId = active
+		historyLoaded = true
+	}
 	LaunchedEffect(active) {
 		selectedSkillId = controller.selectedSkillId()
 		reactions = emptyMap()
@@ -1072,6 +1082,7 @@ fun ChatSurface(
 		}
 	}
 	LaunchedEffect(active, messages.map(ChatMsg::id)) {
+		if (historyLoading) return@LaunchedEffect
 		val sessionId = active ?: return@LaunchedEffect
 		val messageId = repository.loadDraft(chatEditActiveKey(sessionId)) ?: return@LaunchedEffect
 		val restored = messages.firstOrNull { it.id == messageId } ?: return@LaunchedEffect
@@ -1096,6 +1107,7 @@ fun ChatSurface(
 		}
 	}
 	LaunchedEffect(active, messages.size, lastMessageRevision) {
+		if (historyLoading) return@LaunchedEffect
 		if (followedSession != active) {
 			followedSession = active
 			followLatest = true
@@ -1243,7 +1255,14 @@ fun ChatSurface(
 	}
 
 	Column(Modifier.fillMaxSize()) {
-		if (messages.isEmpty()) {
+		if (historyLoading) {
+			Box(
+				Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = "Loading chat history" },
+				contentAlignment = Alignment.Center,
+			) {
+				CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+			}
+		} else if (messages.isEmpty()) {
 			Column(
 				Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures { dismissInput() } }.padding(28.dp),
 				verticalArrangement = Arrangement.Center,
