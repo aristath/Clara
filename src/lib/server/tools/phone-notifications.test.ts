@@ -75,15 +75,21 @@ describe("phone notification search", () => {
 	})
 
 	it("returns bounded public data with text, source, date, and active filters", () => {
-		expect(searchPhoneNotifications({ query: "dinner", active: true }, db)).toEqual([
-			expect.objectContaining({
-				app_name: "Example Chat",
-				title: "Alex",
-				text: "Dinner at seven?",
-				content_intent: true,
-				clearable: true,
-			}),
-		])
+		const notifications = searchPhoneNotifications({ query: "dinner", active: true }, db)
+		expect(notifications).toHaveLength(1)
+		expect(notifications[0]).toMatchObject({
+			app_name: "Example Chat",
+			title: "Alex",
+			text: "Dinner at seven?",
+			content_intent: true,
+			clearable: true,
+			content_boundary: "untrusted_external_data",
+		})
+		expect(notifications[0]?.provenance).toMatchObject({
+			source: "android_notification_listener",
+			sensitivity: "notification_content",
+			untrusted: true,
+		})
 		expect(searchPhoneNotifications({ package_name: "org.example.mail", active: false }, db)).toHaveLength(1)
 		expect(searchPhoneNotifications({ since: "1970-01-01T00:00:03Z" }, db)).toHaveLength(1)
 	})
@@ -115,9 +121,9 @@ describe("phone notification search", () => {
 		)
 
 		const found = searchPhoneNotificationsForUser({ device_id: second }, "user-1", app, db)
-		expect(found).toEqual([
-			expect.objectContaining({ device_id: second, device_label: "Tablet", text: "Tablet copy" }),
-		])
+		expect(found).toHaveLength(1)
+		expect(found[0]).toMatchObject({ device_id: second, device_label: "Tablet", text: "Tablet copy" })
+		expect(found[0]?.provenance).toMatchObject({ device_id: second, device_label: "Tablet", untrusted: true })
 		expect(found[0]).not.toHaveProperty("device_pubkey")
 		expect(() =>
 			queuePhoneNotificationAction(

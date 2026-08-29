@@ -389,7 +389,9 @@ function publicContact(candidate: SearchCandidate): Record<string, unknown> {
 			device_id: candidate.device.id,
 			schema_version: 1,
 			sensitivity: "personal_contact",
+			untrusted: true,
 		},
+		content_boundary: "untrusted_external_data",
 	}
 }
 
@@ -419,9 +421,12 @@ export function searchPhoneContacts(
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
 	db: DatabaseType = getSessionsHandle().db,
-): { contacts: Record<string, unknown>[] } {
+): { contacts: Record<string, unknown>[]; untrusted_external_data: true } {
 	const limit = integer(args.limit, "contact_limit", 1, 100) ?? 25
-	return { contacts: candidates(args, userId, app, db).slice(0, limit).map(publicContact) }
+	return {
+		contacts: candidates(args, userId, app, db).slice(0, limit).map(publicContact),
+		untrusted_external_data: true,
+	}
 }
 
 export function resolvePhoneContact(
@@ -434,10 +439,12 @@ export function resolvePhoneContact(
 	if (reference.length > MAX_QUERY) throw new Error("contact_reference_invalid")
 	const found = candidates({ device_id: args.device_id, query: reference, limit: 25 }, userId, app, db)
 	const exact = found.filter((candidate) => candidate.exact)
-	if (exact.length === 1) return { status: "found", contact: publicContact(exact[0]) }
+	if (exact.length === 1) {
+		return { status: "found", contact: publicContact(exact[0]), untrusted_external_data: true }
+	}
 	const options = (exact.length > 1 ? exact : found).slice(0, 10).map(publicContact)
-	if (options.length === 0) return { status: "not_found", candidates: [] }
-	return { status: "ambiguous", candidates: options }
+	if (options.length === 0) return { status: "not_found", candidates: [], untrusted_external_data: true }
+	return { status: "ambiguous", candidates: options, untrusted_external_data: true }
 }
 
 function contactReference(value: unknown, userId: string, app: AppHandle, db: DatabaseType): ContactRow {
@@ -728,7 +735,7 @@ export const phoneContactTools: BuiltinTool[] = [
 			return {
 				ok: true,
 				text: `${candidates.length} possible contact duplicate${candidates.length === 1 ? "" : "s"} found; none were merged.`,
-				data: { candidates },
+				data: { candidates, untrusted_external_data: true },
 			}
 		},
 	},

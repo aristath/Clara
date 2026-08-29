@@ -96,8 +96,13 @@ describe("phone context tools", () => {
 			device_id: phoneId,
 			device_label: "Nothing Phone",
 			fresh: true,
-			location: { id: LOCATION_ID, data: { latitude: 51.5, longitude: -0.12 } },
+			location: {
+				id: LOCATION_ID,
+				data: { latitude: 51.5, longitude: -0.12 },
+				content_boundary: "untrusted_external_data",
+			},
 			command: null,
+			untrusted_external_data: true,
 		})
 	})
 
