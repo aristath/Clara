@@ -794,7 +794,7 @@ function chatSend(payload: Record<string, unknown>): WriteResult {
 		return { ok: false, error: "session_not_found" }
 	}
 	if (sessionId && hasRunningChatRun(sessionId)) {
-		return { ok: false, error: "run_in_progress" }
+		return { ok: false, error: "run_in_progress", retryable: true }
 	}
 
 	const userDb = getSessionsHandle()
