@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MainActivitySecurityInstrumentedTest {
 	@Test
-	fun allowsScreenshotsButStillDisablesBackups() {
+	fun allowsScreenshotsButDisablesBackupsAndCleartextTraffic() {
 		ActivityScenario.launch(MainActivity::class.java).use { scenario ->
 			scenario.onActivity { activity ->
 				val flags = activity.window.attributes.flags
@@ -31,6 +31,7 @@ class MainActivitySecurityInstrumentedTest {
 		val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 		val appInfo = context.packageManager.getApplicationInfo(context.packageName, 0)
 		assertEquals(0, appInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
+		assertEquals(0, appInfo.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC)
 	}
 
 	@Test
