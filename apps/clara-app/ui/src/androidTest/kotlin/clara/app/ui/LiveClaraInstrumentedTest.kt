@@ -218,7 +218,7 @@ class LiveClaraInstrumentedTest {
 		}
 		compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
 			automations.snapshot().runs.any { state ->
-				state.run.ruleId == ruleId && state.run.triggerEventId == eventId &&
+				state.run.ruleId == ruleId && state.run.triggerEventId.endsWith(":$eventId") &&
 					state.run.status == AutomationRunStatus.OBSERVED && state.run.terminal
 			}
 		}
