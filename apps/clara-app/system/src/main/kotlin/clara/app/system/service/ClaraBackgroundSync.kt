@@ -122,7 +122,9 @@ object ClaraBackgroundSync {
 			val job = currentCoroutineContext().job
 			if (!activeJob.compareAndSet(null, job)) return@withContext BackgroundSyncOutcome.LIVE_CHANNEL_ACTIVE
 			try {
-				withTimeoutOrNull(TOTAL_TIMEOUT_MS) { catchUp(context.applicationContext, pairing) }
+				withTimeoutOrNull(TOTAL_TIMEOUT_MS) {
+					PipeTransportCoordinator.withTransport { catchUp(context.applicationContext, pairing) }
+				}
 					?: BackgroundSyncOutcome.RETRY
 			} finally {
 				activeJob.compareAndSet(job, null)

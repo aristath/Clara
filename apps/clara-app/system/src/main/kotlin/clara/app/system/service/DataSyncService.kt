@@ -491,6 +491,10 @@ class DataSyncService : Service() {
 		val ep = endpoint ?: return
 		dialing =
 			scope.launch {
+				// Cancellation asks a bounded catch-up to stop; the coordinator below
+				// also waits for its socket and engine to finish closing before this
+				// live channel can become their replacement.
+				ClaraBackgroundSync.cancelActive()
 				while (isActive) {
 					activeConn?.close()
 					var attempt: PipeConnector? = null
@@ -504,83 +508,88 @@ class DataSyncService : Service() {
 						continue
 					}
 					try {
-						val conn =
-							PipeConnector(
-								scope,
-								ep,
-								android.util.Base64.decode(prefs().getString(KEY_BOX_PUBKEY, "") ?: "", android.util.Base64.NO_WRAP),
-								socksPort = socks,
-								connectTimeoutMs = 30_000,
-							)
-						attempt = conn
-						activeConn = conn
-						conn.onPush = { frame -> routePush(frame) }
-						val phone = identity.publicKeyBase64
-						val hello = conn.request(conn.hello("phone"), timeoutMs = 20_000, expectTypes = setOf("hello.ack", "hello.reject"))
-						val t = (hello["t"] as? JsonPrimitive)?.content
-						if (t != "hello.ack") {
-							Log.w(TAG, "hello rejected: $hello")
-							lastError = "hello rejected: $hello"
-							conn.close()
-							continue
-						}
-						val challenge = (hello["authChallenge"] as? JsonPrimitive)?.content
-						if (challenge.isNullOrBlank()) {
-							lastError = "Box did not provide a secure phone challenge"
-							conn.close()
-							continue
-						}
-						val qrToken = pendingPairingToken
-						// Pairing secrets live only for this process and are cleared
-						// after the first successful possession-proven auth.
-						val manualPin = pendingPin
-						val signature = identity.signAuthChallenge(challenge)
-						val authFrame =
-							if (qrToken != null) {
-								// Scan-and-pair: the one-time token proves the web
-								// session; the box derives the user (no PIN).
-								conn.auth(phone, signature, pairingToken = qrToken, label = android.os.Build.MODEL)
-							} else {
-								conn.auth(phone, signature, user = pairedUser, pin = manualPin, label = android.os.Build.MODEL)
+						val stopDialing = PipeTransportCoordinator.withTransport {
+							kotlin.coroutines.coroutineContext.ensureActive()
+							val conn =
+								PipeConnector(
+									scope,
+									ep,
+									android.util.Base64.decode(prefs().getString(KEY_BOX_PUBKEY, "") ?: "", android.util.Base64.NO_WRAP),
+									socksPort = socks,
+									connectTimeoutMs = 30_000,
+								)
+							attempt = conn
+							activeConn = conn
+							conn.onPush = { frame -> routePush(frame) }
+							val phone = identity.publicKeyBase64
+							val hello = conn.request(conn.hello("phone"), timeoutMs = 20_000, expectTypes = setOf("hello.ack", "hello.reject"))
+							val t = (hello["t"] as? JsonPrimitive)?.content
+							if (t != "hello.ack") {
+								Log.w(TAG, "hello rejected: $hello")
+								lastError = "hello rejected: $hello"
+								conn.close()
+								return@withTransport false
 							}
-						val auth = conn.request(authFrame, timeoutMs = 20_000, expectTypes = setOf("auth.ack", "auth.reject"))
-						val authT = (auth["t"] as? JsonPrimitive)?.content
-						if (authT != "auth.ack") {
-							val reason = (auth["reason"] as? JsonPrimitive)?.content
-							// A reject is permanent for the proof just presented. Never
-							// retain or automatically replay a PIN/token, and never expose
-							// the raw protocol frame through UI state or notifications.
+							val challenge = (hello["authChallenge"] as? JsonPrimitive)?.content
+							if (challenge.isNullOrBlank()) {
+								lastError = "Box did not provide a secure phone challenge"
+								conn.close()
+								return@withTransport false
+							}
+							val qrToken = pendingPairingToken
+							// Pairing secrets live only for this process and are cleared
+							// after the first successful possession-proven auth.
+							val manualPin = pendingPin
+							val signature = identity.signAuthChallenge(challenge)
+							val authFrame =
+								if (qrToken != null) {
+									// Scan-and-pair: the one-time token proves the web
+									// session; the box derives the user (no PIN).
+									conn.auth(phone, signature, pairingToken = qrToken, label = android.os.Build.MODEL)
+								} else {
+									conn.auth(phone, signature, user = pairedUser, pin = manualPin, label = android.os.Build.MODEL)
+								}
+							val auth = conn.request(authFrame, timeoutMs = 20_000, expectTypes = setOf("auth.ack", "auth.reject"))
+							val authT = (auth["t"] as? JsonPrimitive)?.content
+							if (authT != "auth.ack") {
+								val reason = (auth["reason"] as? JsonPrimitive)?.content
+								// A reject is permanent for the proof just presented. Never
+								// retain or automatically replay a PIN/token, and never expose
+								// the raw protocol frame through UI state or notifications.
+								pendingPairingToken = null
+								pendingPin = null
+								Log.w(TAG, "auth rejected: ${reason ?: "unknown"}")
+								lastError = authRejectionMessage(reason, qrToken != null, manualPin != null)
+								connected = false
+								conn.close()
+								notifyObservers()
+								return@withTransport true
+							}
+							// Auth OK: the box tells us the bound user (authoritative
+							// for QR pairing) — persist it and consume one-time secrets.
+							val authUser = (auth["user"] as? JsonPrimitive)?.content
+							if (authUser != null) {
+								pairedUser = authUser
+								prefs().edit().putString(KEY_USER, authUser).apply()
+							}
 							pendingPairingToken = null
 							pendingPin = null
-							Log.w(TAG, "auth rejected: ${reason ?: "unknown"}")
-							lastError = authRejectionMessage(reason, qrToken != null, manualPin != null)
-							connected = false
-							conn.close()
+							pairedDeviceId = (auth["deviceId"] as? JsonPrimitive)?.content
+							engine.adopt(conn)
+							connected = true
+							lastError = null
 							notifyObservers()
-							return@launch
+							drainUploads()
+							// Connected: the engine's cycle loop now drives sync.
+							// Wait for the connection to die, then re-dial.
+							Log.i(TAG, "connected to onion ${ep.onion}:${ep.port} user=$pairedUser")
+							awaitClosed(conn)
+							connected = false
+							lastError = "pipe closed — reconnecting"
+							notifyObservers()
+							false
 						}
-						// Auth OK: the box tells us the bound user (authoritative
-						// for QR pairing) — persist it and consume one-time secrets.
-						val authUser = (auth["user"] as? JsonPrimitive)?.content
-						if (authUser != null) {
-							pairedUser = authUser
-							prefs().edit().putString(KEY_USER, authUser).apply()
-						}
-						pendingPairingToken = null
-						pendingPin = null
-						pairedDeviceId = (auth["deviceId"] as? JsonPrimitive)?.content
-						engine.adopt(conn)
-						connected = true
-						lastError = null
-						notifyObservers()
-						drainUploads()
-						// Connected: the engine's cycle loop now drives sync.
-						// Wait for the connection to die, then re-dial.
-						Log.i(TAG, "connected to onion ${ep.onion}:${ep.port} user=$pairedUser")
-						awaitClosed(conn)
-						connected = false
-						lastError = "pipe closed — reconnecting"
-						notifyObservers()
+						if (stopDialing) return@launch
 					} catch (t: kotlinx.coroutines.CancellationException) {
 						// Dial was superseded by a new pairing —
 						// release only this attempt, never a replacement loop's socket.
