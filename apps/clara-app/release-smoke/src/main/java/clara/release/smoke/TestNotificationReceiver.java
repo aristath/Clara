@@ -18,6 +18,7 @@ public final class TestNotificationReceiver extends BroadcastReceiver {
 	private static final String RESULT_TAG = "clara-listener-result";
 	private static final int RESULT_ID = 84_027;
 	private static final String REMOTE_REPLY = "reply";
+	private static final String RESULT_PREFS = "notification-fixture";
 
 	@Override
 	public void onReceive(Context context, Intent intent) {
@@ -64,12 +65,20 @@ public final class TestNotificationReceiver extends BroadcastReceiver {
 			Bundle results = RemoteInput.getResultsFromIntent(intent);
 			CharSequence reply = results == null ? null : results.getCharSequence(REMOTE_REPLY);
 			String text = operation + (reply == null ? "" : ":" + reply);
+			context.getSharedPreferences(RESULT_PREFS, Context.MODE_PRIVATE).edit().putString("last_result", text).commit();
 			Notification result = new Notification.Builder(context, CHANNEL)
 				.setSmallIcon(android.R.drawable.ic_dialog_info)
 				.setContentTitle("Action result")
 				.setContentText(text)
 				.build();
 			manager.notify(RESULT_TAG, RESULT_ID, result);
+		} else if ("notification_status".equals(operation)) {
+			String result = context.getSharedPreferences(RESULT_PREFS, Context.MODE_PRIVATE).getString("last_result", "none");
+			setResultData("result=" + result);
+		} else if ("notification_reset".equals(operation)) {
+			manager.cancelAll();
+			context.getSharedPreferences(RESULT_PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+			setResultData("reset=true");
 		} else if ("accessibility_status".equals(operation)) {
 			boolean clicked = context.getSharedPreferences("accessibility-fixture", Context.MODE_PRIVATE)
 				.getBoolean("clicked", false);
