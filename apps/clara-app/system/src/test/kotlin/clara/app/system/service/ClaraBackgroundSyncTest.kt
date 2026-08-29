@@ -2,12 +2,61 @@ package clara.app.system.service
 
 import clara.app.system.pipe.BoxEndpoint
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ClaraBackgroundSyncTest {
+	@Test
+	fun `foreground and background Tor sessions never overlap during handoff`() =
+		runTest {
+			val foregroundEntered = CompletableDeferred<Unit>()
+			val releaseForeground = CompletableDeferred<Unit>()
+			var activeSessions = 0
+			var maximumActiveSessions = 0
+
+			val foreground =
+				launch {
+					PipeTransportCoordinator.withTransport {
+						activeSessions += 1
+						maximumActiveSessions = maxOf(maximumActiveSessions, activeSessions)
+						foregroundEntered.complete(Unit)
+						try {
+							releaseForeground.await()
+						} finally {
+							activeSessions -= 1
+						}
+					}
+				}
+			foregroundEntered.await()
+
+			val backgroundEntered = CompletableDeferred<Unit>()
+			val background =
+				async {
+					PipeTransportCoordinator.withTransport {
+						activeSessions += 1
+						maximumActiveSessions = maxOf(maximumActiveSessions, activeSessions)
+						backgroundEntered.complete(Unit)
+						activeSessions -= 1
+					}
+				}
+			testScheduler.runCurrent()
+			assertFalse(backgroundEntered.isCompleted)
+
+			releaseForeground.complete(Unit)
+			foreground.join()
+			background.await()
+
+			assertTrue(backgroundEntered.isCompleted)
+			assertEquals(1, maximumActiveSessions)
+		}
+
 	@Test
 	fun `Tor is usable only after bootstrap reaches one hundred percent`() {
 		assertEquals(false, ClaraBackgroundSync.isTorBootstrapComplete(null))
