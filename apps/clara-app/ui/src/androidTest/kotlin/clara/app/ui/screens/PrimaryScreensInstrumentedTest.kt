@@ -78,6 +78,7 @@ import androidx.test.uiautomator.UiDevice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -102,6 +103,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class PrimaryScreensInstrumentedTest {
 	@get:Rule
@@ -151,6 +153,41 @@ class PrimaryScreensInstrumentedTest {
 		assertFalse(loadedOnMain.get())
 		releaseLoad.countDown()
 		compose.waitUntil(5_000) { compose.onAllNodesWithText("History loaded").fetchSemanticsNodes().isNotEmpty() }
+	}
+
+	@Test
+	fun chatHistoryFinishesWhileMirrorRevisionsContinueArriving() {
+		val source = FakePrimarySource()
+		val loads = AtomicInteger()
+		val controller =
+			FakeChatController(
+				messagesLoader = {
+					loads.incrementAndGet()
+					delay(500)
+					listOf(ChatMsg("history", "assistant", "History survived catch-up", 1))
+				},
+			)
+
+		compose.setContent { ChatTestApp(ClaraRepository(source), controller) }
+		val flooding = AtomicBoolean(true)
+		val revisions =
+			Thread {
+				while (flooding.get()) {
+					source.advanceRevision()
+					Thread.sleep(25)
+				}
+				}.apply { start() }
+		try {
+			compose.waitUntil(1_000) { source.revision.value >= 8 }
+			assertEquals("Mirror revisions restarted the in-flight chat read", 1, loads.get())
+			flooding.set(false)
+			compose.waitUntil(2_000) {
+				compose.onAllNodesWithText("History survived catch-up").fetchSemanticsNodes().isNotEmpty()
+			}
+		} finally {
+			flooding.set(false)
+			revisions.join(1_000)
+		}
 	}
 
 	@Test
@@ -2336,7 +2373,7 @@ private fun ChatTestApp(
 
 internal class FakeChatController(
 	private val messages: List<ChatMsg> = emptyList(),
-	private val messagesLoader: (() -> List<ChatMsg>)? = null,
+	private val messagesLoader: (suspend () -> List<ChatMsg>)? = null,
 	private val draftLoader: (() -> String)? = null,
 	private val sessions: List<ChatSession> = listOf(ChatSession("session-1", "Project", 1)),
 	initialExternalContexts: List<ChatPart.ExternalContext> = emptyList(),
@@ -2505,10 +2542,15 @@ internal class FakePrimarySource(
 	var sensitiveDraftSaveSuccess: Boolean = true,
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
-	override val revision: StateFlow<Long> = MutableStateFlow(0)
+	private val revisions = MutableStateFlow(0L)
+	override val revision: StateFlow<Long> = revisions
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
 	val drafts = mutableMapOf<String, String>()
 	private val sensitiveDrafts = mutableMapOf<String, String>()
+
+	fun advanceRevision() {
+		revisions.value += 1
+	}
 
 	override fun rows(entity: String): List<JsonObject> = rowsLoader?.invoke(entity) ?: rows[entity].orEmpty()
 	override fun loadDraft(key: String): String? = drafts[key]
