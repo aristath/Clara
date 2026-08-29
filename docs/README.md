@@ -7,6 +7,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 - [Architecture](architecture.md) - Runtime boundaries, persistence, and module map
 - [Architecture Reset](architecture-reset.md) - Target architecture for trustworthy personal infrastructure
 - [Android Product Goals](android-goals.md) - Complete native assistant scope and completion contract
+- [Android Goals Traceability](android-goals-traceability.md) - Current implementation, acceptance evidence, and physical-phone closeout
 - [Android Assistant Presence](android-assistant.md) - Default-assistant role, invocation surfaces, voice, context, and handoff
 - [Android Attachments](android-attachments.md) - System picker, share targets, durable staging, and Tor upload behavior
 - [Android Phone Folders](android-phone-folders.md) - Persistent user-selected SAF trees, local editing, revocation, and upload
