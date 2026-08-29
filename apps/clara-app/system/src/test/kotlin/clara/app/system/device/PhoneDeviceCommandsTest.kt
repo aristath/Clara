@@ -299,7 +299,7 @@ class PhoneDeviceCommandsTest {
 		val commands =
 			parsePhoneDeviceCommands(
 				listOf(
-					"""{"id":"00000000-0000-4000-8000-000000000081","kind":"document_open","source":"workspace","path":"reports/Quarter 3.pdf","confirmation_policy":"always","created_at":10,"expires_at":100}""",
+					"""{"id":"00000000-0000-4000-8000-000000000081","kind":"document_open","status":"pending_confirmation","source":"workspace","path":"reports/Quarter 3.pdf","requested_by":"clara","confirmation_policy":"always","automation_run_id":null,"created_at":10,"expires_at":100}""",
 					"""{"id":"00000000-0000-4000-8000-000000000082","kind":"document_open","source":"asset","asset_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","expected_sha256":"${"ab".repeat(32)}","confirmation_policy":"always","created_at":20,"expires_at":200}""",
 				),
 			)
@@ -335,7 +335,7 @@ class PhoneDeviceCommandsTest {
 		val commands =
 			parsePhoneDeviceCommands(
 				listOf(
-					"""{"id":"00000000-0000-4000-8000-000000000075","kind":"clipboard_read","confirmation_policy":"always","created_at":10,"expires_at":100}""",
+					"""{"id":"00000000-0000-4000-8000-000000000075","kind":"clipboard_read","status":"pending_confirmation","requested_by":"clara","confirmation_policy":"always","automation_run_id":null,"created_at":10,"expires_at":100}""",
 					"""{"id":"00000000-0000-4000-8000-000000000076","kind":"clipboard_write","text":"$exact","sensitive":true,"confirmation_policy":"always","created_at":20,"expires_at":200}""",
 				),
 			)
