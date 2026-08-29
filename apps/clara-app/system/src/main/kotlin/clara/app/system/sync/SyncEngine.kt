@@ -456,9 +456,10 @@ internal val MIRROR_STATE_ENTITIES =
 
 /**
  * Pull first so a slow or backlogged outbox can never starve commands and
- * notifications sent from Clara to the phone. A successful drain is followed
- * by another pull so locally-originated mutations still become canonical in
- * the same cycle.
+ * notifications sent from Clara to the phone. Pulls, drains, and local
+ * reconciliation then settle as a bounded loop: a follow-up pull may itself
+ * create durable work, such as a newly displayed notification receipt, which
+ * must be sent before a one-time background worker exits.
  */
 internal suspend fun runSyncCycle(
 	pull: suspend () -> Unit,
@@ -466,12 +467,17 @@ internal suspend fun runSyncCycle(
 	reconcile: () -> Boolean,
 ) {
 	pull()
-	if (drain()) pull()
-	if (reconcile()) {
-		drain()
+	repeat(MAX_SYNC_SETTLE_PASSES) {
+		val drained = drain()
+		val reconciled = reconcile()
+		val reconciledDrain = if (reconciled) drain() else false
+		if (!drained && !reconciled && !reconciledDrain) return
 		pull()
 	}
+	error("Sync cycle did not settle after $MAX_SYNC_SETTLE_PASSES passes")
 }
+
+private const val MAX_SYNC_SETTLE_PASSES = 8
 
 /**
  * Apply and durably checkpoint every verified mirror batch. A baseline sync can
