@@ -63,18 +63,24 @@ if [[ "$PAGE_SIZE" != "4096" && "$PAGE_SIZE" != "16384" ]]; then
 	echo "Unsupported or unreadable Android memory page size: $PAGE_SIZE" >&2
 	exit 1
 fi
-REMOTE_STARTED_AT="$(ssh "$CLARA_SSH_TARGET" 'date +%s%3N')"
-if [[ ! "$REMOTE_STARTED_AT" =~ ^[0-9]+$ ]]; then
-	echo "Could not read Clara's clock." >&2
-	exit 2
-fi
 COMMAND_JOB=""
 COMMAND_LOG=""
 BACKGROUND_JOB=""
 BACKGROUND_LOG=""
+ORIGINAL_STAY_AWAKE=""
+INTERACTIVE_POWER_HELD=0
 NAVIGATION_DONE_MARKER="/data/local/tmp/clara-release-smoke-navigation-done"
 
+restore_interactive_power() {
+	if ((INTERACTIVE_POWER_HELD == 0)); then
+		return
+	fi
+	"$ADB" -s "$ANDROID_SERIAL" shell settings put global stay_on_while_plugged_in "$ORIGINAL_STAY_AWAKE" >/dev/null 2>&1 || true
+	INTERACTIVE_POWER_HELD=0
+}
+
 cleanup() {
+	restore_interactive_power
 	if [[ -n "$COMMAND_JOB" ]]; then
 		kill "$COMMAND_JOB" >/dev/null 2>&1 || true
 		wait "$COMMAND_JOB" >/dev/null 2>&1 || true
@@ -94,6 +100,32 @@ cleanup() {
 	"$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+
+prepare_interactive_phone() {
+	local policy
+	"$ADB" -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
+	"$ADB" -s "$ANDROID_SERIAL" shell wm dismiss-keyguard
+	sleep 1
+	policy="$("$ADB" -s "$ANDROID_SERIAL" shell dumpsys window policy | tr -d '\r')"
+	if [[ "$policy" != *"mKeyguardUnlocked=  true"* && "$policy" != *"mKeyguardUnlocked=true"* ]]; then
+		echo "Unlock the selected phone before running the physical acceptance gate." >&2
+		return 1
+	fi
+	ORIGINAL_STAY_AWAKE="$("$ADB" -s "$ANDROID_SERIAL" shell settings get global stay_on_while_plugged_in | tr -d '\r')"
+	if [[ ! "$ORIGINAL_STAY_AWAKE" =~ ^[0-9]+$ ]]; then
+		echo "Could not read Android's current stay-awake setting safely." >&2
+		return 1
+	fi
+	INTERACTIVE_POWER_HELD=1
+	"$ADB" -s "$ANDROID_SERIAL" shell settings put global stay_on_while_plugged_in 7
+}
+
+prepare_interactive_phone
+REMOTE_STARTED_AT="$(ssh "$CLARA_SSH_TARGET" 'date +%s%3N')"
+if [[ ! "$REMOTE_STARTED_AT" =~ ^[0-9]+$ ]]; then
+	echo "Could not read Clara's clock." >&2
+	exit 2
+fi
 
 mint_pairing_payload() {
 	ssh "$CLARA_SSH_TARGET" \
@@ -259,6 +291,7 @@ fi
 COMMAND_JOB=""
 cat "$COMMAND_LOG"
 
+restore_interactive_power
 require_inactive_background_delivery
 
 echo "Signed phone acceptance passed on $DEVICE_MODEL ($ANDROID_SERIAL) through Tor"
