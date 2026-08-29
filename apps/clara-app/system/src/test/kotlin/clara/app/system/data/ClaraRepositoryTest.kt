@@ -12,11 +12,15 @@ import clara.app.system.sync.LOCAL_ENTITY_ID
 import clara.app.system.sync.LOCAL_ENTITY_REF
 import clara.app.system.sync.LOCAL_SESSION_REMOVED_IDS
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -26,6 +30,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
@@ -95,7 +102,7 @@ class ClaraRepositoryTest {
 		}
 
 	@Test
-	fun `clear chat durably captures the affected mirrored transcript`() {
+	fun `clear chat durably captures the affected mirrored transcript`() = runTest {
 		val source = FakeSource()
 		source.data["messages"] =
 			listOf(
@@ -116,7 +123,7 @@ class ClaraRepositoryTest {
 	}
 
 	@Test
-	fun `entity edits carry the exact projected field base to Core`() {
+	fun `entity edits carry the exact projected field base to Core`() = runTest {
 		val source = FakeSource()
 		source.data["todos"] =
 			listOf(
@@ -137,7 +144,7 @@ class ClaraRepositoryTest {
 	}
 
 	@Test
-	fun `normal editor save amends an existing conflict instead of stacking a write`() {
+	fun `normal editor save amends an existing conflict instead of stacking a write`() = runTest {
 		val source = FakeSource()
 		source.conflictAmendResult = ConflictAmendResult.AMENDED
 		source.data["events"] = listOf(buildJsonObject { put("id", 4); put("title", "Phone version") })
@@ -157,31 +164,64 @@ class ClaraRepositoryTest {
 	}
 
 	@Test
-	@OptIn(ExperimentalCoroutinesApi::class)
 	fun `failed changes update after recovery actions and mirror revisions`() =
 		runTest {
 			val source = FakeSource()
 			val repository = ClaraRepository(source)
-			val sizes = mutableListOf<Int>()
-			val collection =
-				backgroundScope.launch {
-					repository.observeFailedChanges().collect { sizes += it.size }
-				}
-
-			runCurrent()
-			assertEquals(listOf(1), sizes)
+			assertEquals(1, repository.observeFailedChanges().first().size)
 			assertTrue(repository.retryFailedChange("failed-key-1234").isSuccess)
-			runCurrent()
-			assertEquals(listOf(1, 0), sizes)
+			assertTrue(repository.observeFailedChanges().first { it.isEmpty() }.isEmpty())
 			source.failures += FailedChange("failed-file-1234", "file.write", 1, "read_only")
 			source.revision.value += 1
-			runCurrent()
-			assertEquals(listOf(1, 0, 1), sizes)
+			assertEquals(1, repository.observeFailedChanges().first { it.size == 1 }.size)
 			assertTrue(repository.discardFailedChange("failed-file-1234").isSuccess)
-			runCurrent()
-			assertEquals(listOf(1, 0, 1, 0), sizes)
-			collection.cancel()
+			assertTrue(repository.observeFailedChanges().first { it.isEmpty() }.isEmpty())
 		}
+
+	@Test
+	fun `an accepted durable draft write finishes after its screen coroutine is cancelled`() = runBlocking {
+		val source = FakeSource()
+		val started = CountDownLatch(1)
+		val release = CountDownLatch(1)
+		source.draftWriteStarted = started
+		source.releaseDraftWrite = release
+		Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { storage ->
+			val repository = ClaraRepository(source, storageDispatcher = storage)
+			val write = launch(start = CoroutineStart.UNDISPATCHED) { repository.replaceDrafts(mapOf("todo:editor" to "latest title")) }
+
+			assertTrue(started.await(5, TimeUnit.SECONDS))
+			write.cancel()
+			release.countDown()
+			write.join()
+
+			assertEquals("latest title", source.drafts["todo:editor"])
+		}
+	}
+
+	@Test
+	fun `a blocked transfer cannot prevent local persistence or its own cancellation`() = runBlocking {
+		val source = FakeSource()
+		val uploadStarted = CountDownLatch(1)
+		val releaseUpload = CountDownLatch(1)
+		source.uploadStarted = uploadStarted
+		source.releaseUpload = releaseUpload
+		val pending = PendingUpload(file = File("test"), source = RemoteFileSource.WORKSPACE, path = "test")
+		val repository = ClaraRepository(source)
+		val upload = launch(start = CoroutineStart.UNDISPATCHED) { repository.upload(pending) }
+
+		assertTrue(uploadStarted.await(5, TimeUnit.SECONDS))
+		try {
+			withTimeout(2_000) {
+				repository.replaceDrafts(mapOf("chat:draft" to "still responsive")).getOrThrow()
+				repository.cancelUpload(pending.uploadId).getOrThrow()
+			}
+			assertEquals("still responsive", source.drafts["chat:draft"])
+			assertEquals(pending.uploadId, source.lastCancelledUpload)
+		} finally {
+			releaseUpload.countDown()
+			upload.join()
+		}
+	}
 
 	@Test
 	fun `rpc fallback preserves cached data and the real live failure`() {
@@ -275,6 +315,10 @@ class ClaraRepositoryTest {
 		var sensitiveDraftFailure: Throwable? = null
 		var conflictAmendResult = ConflictAmendResult.NOT_FOUND
 		var amendedWrite: Pair<String, JsonObject>? = null
+		var draftWriteStarted: CountDownLatch? = null
+		var releaseDraftWrite: CountDownLatch? = null
+		var uploadStarted: CountDownLatch? = null
+		var releaseUpload: CountDownLatch? = null
 		val failures = mutableListOf(FailedChange("failed-key-1234", "todo.create", 1, "title_required"))
 
 		override fun rows(entity: String): List<JsonObject> = data[entity].orEmpty()
@@ -283,6 +327,13 @@ class ClaraRepositoryTest {
 
 		override fun saveDraft(key: String, value: String?) {
 			if (value == null) drafts.remove(key) else drafts[key] = value
+		}
+
+		override fun replaceDrafts(updates: Map<String, String?>): Boolean {
+			draftWriteStarted?.countDown()
+			releaseDraftWrite?.await(5, TimeUnit.SECONDS)
+			updates.forEach { (key, value) -> if (value == null) drafts.remove(key) else drafts[key] = value }
+			return true
 		}
 
 		override fun loadSensitiveDraft(key: String): String? = sensitiveDrafts[key]
@@ -370,6 +421,8 @@ class ClaraRepositoryTest {
 			onProgress: (sent: Long, total: Long) -> Unit,
 		): UploadResult {
 			lastUpload = pending
+			uploadStarted?.countDown()
+			releaseUpload?.await(5, TimeUnit.SECONDS)
 			return UploadResult(pending.uploadId, buildJsonObject { put("path", pending.path ?: "") })
 		}
 

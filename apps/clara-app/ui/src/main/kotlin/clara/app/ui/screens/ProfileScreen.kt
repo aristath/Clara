@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -123,22 +126,17 @@ fun parseIdentityVersions(value: JsonObject?): List<IdentityVersionRow> =
 
 @Composable
 fun ProfileScreen(repository: ClaraRepository) {
-	var restoredDraft by remember(repository) {
-		mutableStateOf(
-			parseStoredProfileTextDraft(
-				repository.loadSensitiveDraft(PROFILE_TEXT_DRAFT_KEY) ?: repository.loadDraft(PROFILE_TEXT_DRAFT_KEY),
-			),
-		)
-	}
-	val restoredPinDraft = remember(repository) { parseStoredProfilePinDraft(repository.loadSensitiveDraft(PROFILE_PIN_DRAFT_KEY)) }
+	val actionScope = rememberCoroutineScope()
+	var restoredDraft by remember(repository) { mutableStateOf<ProfileTextDraft?>(null) }
+	var draftsLoaded by remember(repository) { mutableStateOf(false) }
 	var reload by remember { mutableIntStateOf(0) }
 	var loading by remember { mutableStateOf(true) }
 	var error by remember { mutableStateOf<String?>(null) }
 	var profile by remember { mutableStateOf<ProfileDetails?>(null) }
 	var label by remember { mutableStateOf("") }
 	var savedLabel by remember { mutableStateOf("") }
-	var pin by remember(repository) { mutableStateOf(restoredPinDraft?.pin.orEmpty()) }
-	var pinConfirmation by remember(repository) { mutableStateOf(restoredPinDraft?.confirmation.orEmpty()) }
+	var pin by remember(repository) { mutableStateOf("") }
+	var pinConfirmation by remember(repository) { mutableStateOf("") }
 	var soul by remember { mutableStateOf("") }
 	var user by remember { mutableStateOf("") }
 	var savedSoul by remember { mutableStateOf("") }
@@ -178,13 +176,13 @@ fun ProfileScreen(repository: ClaraRepository) {
 		)
 	}
 
-	fun acceptDraftPersistence(persistence: ProfileDraftPersistence) {
+	suspend fun acceptDraftPersistence(persistence: ProfileDraftPersistence) {
 		restoredDraft = persistence.text
 		// The encrypted row is authoritative; this only retires a pre-migration plaintext draft.
 		runCatching { repository.saveDraft(PROFILE_TEXT_DRAFT_KEY, null) }
 	}
 
-	fun persistDrafts(
+	suspend fun persistDrafts(
 		nextLabel: String = label,
 		nextSoul: String = soul,
 		nextUser: String = user,
@@ -201,7 +199,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 		)
 	}
 
-	fun queueProfileMutation(
+	suspend fun queueProfileMutation(
 		op: String,
 		payload: JsonObject,
 		persistence: ProfileDraftPersistence,
@@ -211,7 +209,20 @@ fun ProfileScreen(repository: ClaraRepository) {
 		return result
 	}
 
-	LaunchedEffect(reload) {
+	LaunchedEffect(repository) {
+		restoredDraft =
+			parseStoredProfileTextDraft(
+				repository.loadSensitiveDraft(PROFILE_TEXT_DRAFT_KEY) ?: repository.loadDraft(PROFILE_TEXT_DRAFT_KEY),
+			)
+		parseStoredProfilePinDraft(repository.loadSensitiveDraft(PROFILE_PIN_DRAFT_KEY))?.let {
+			pin = it.pin
+			pinConfirmation = it.confirmation
+		}
+		draftsLoaded = true
+	}
+
+	LaunchedEffect(reload, draftsLoaded) {
+		if (!draftsLoaded) return@LaunchedEffect
 		loading = true
 		error = null
 		val profileResult = repository.read("profile.get")
@@ -237,6 +248,25 @@ fun ProfileScreen(repository: ClaraRepository) {
 				?.exceptionOrNull()
 				?.message
 		loading = false
+	}
+
+	fun requestDraftPersistence(
+		nextLabel: String = label,
+		nextSoul: String = soul,
+		nextUser: String = user,
+		nextPin: String = pin,
+		nextPinConfirmation: String = pinConfirmation,
+	) {
+		if (!draftsLoaded || loading) return
+		clara.app.ui.DurableUiWrites.launch {
+			if (!persistDrafts(nextLabel, nextSoul, nextUser, nextPin, nextPinConfirmation)) {
+				accountMessage = "Couldn’t save this draft securely on the phone. Free storage and try again."
+				accountMessageIsError = true
+			} else if (accountMessage?.startsWith("Couldn’t save this draft securely") == true) {
+				accountMessage = null
+				accountMessageIsError = false
+			}
+		}
 	}
 
 	val draft = ProfileDraft(label, pin, pinConfirmation)
@@ -274,33 +304,14 @@ fun ProfileScreen(repository: ClaraRepository) {
 					)
 					OutlinedTextField(
 						value = label,
-						onValueChange = { next ->
-							if (persistDrafts(nextLabel = next)) {
-								label = next
-								accountMessage = null
-								accountMessageIsError = false
-							} else {
-								accountMessage = "Couldn’t save this profile draft securely on the phone. Free storage and try again."
-								accountMessageIsError = true
-							}
-						},
+						onValueChange = { label = it; accountMessage = null; accountMessageIsError = false; requestDraftPersistence(nextLabel = it) },
 						label = { Text("Display name") },
 						singleLine = true,
 						modifier = Modifier.fillMaxWidth().testTag("profile-label"),
 					)
 					OutlinedTextField(
 						value = pin,
-						onValueChange = {
-							val value = it.filter(Char::isDigit).take(4)
-							if (persistDrafts(nextPin = value)) {
-								pin = value
-								accountMessage = null
-								accountMessageIsError = false
-							} else {
-								accountMessage = "Couldn’t save this profile draft securely on the phone. Free storage and try again."
-								accountMessageIsError = true
-							}
-						},
+						onValueChange = { value -> pin = value.filter(Char::isDigit).take(4); accountMessage = null; accountMessageIsError = false; requestDraftPersistence(nextPin = pin) },
 						label = { Text("New PIN (optional)") },
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
 						visualTransformation = PasswordVisualTransformation(),
@@ -309,17 +320,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 					)
 					OutlinedTextField(
 						value = pinConfirmation,
-						onValueChange = {
-							val value = it.filter(Char::isDigit).take(4)
-							if (persistDrafts(nextPinConfirmation = value)) {
-								pinConfirmation = value
-								accountMessage = null
-								accountMessageIsError = false
-							} else {
-								accountMessage = "Couldn’t save this profile draft securely on the phone. Free storage and try again."
-								accountMessageIsError = true
-							}
-						},
+						onValueChange = { value -> pinConfirmation = value.filter(Char::isDigit).take(4); accountMessage = null; accountMessageIsError = false; requestDraftPersistence(nextPinConfirmation = pinConfirmation) },
 						label = { Text("Confirm new PIN") },
 						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
 						visualTransformation = PasswordVisualTransformation(),
@@ -335,7 +336,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 					}
 					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
 						Button(
-							onClick = {
+							onClick = { actionScope.launch {
 								val payload =
 									buildJsonObject {
 										put("label", label.trim())
@@ -366,7 +367,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 									} else {
 										"Could not queue the profile update"
 									}
-							},
+							} },
 							enabled = profileError == null && label.isNotBlank(),
 						) { Text("Save account") }
 					}
@@ -384,32 +385,14 @@ fun ProfileScreen(repository: ClaraRepository) {
 					)
 					OutlinedTextField(
 						value = soul,
-						onValueChange = { next ->
-							if (persistDrafts(nextSoul = next)) {
-								soul = next
-								identityMessage = null
-								identityMessageIsError = false
-							} else {
-								identityMessage = "Couldn’t save this identity draft securely on the phone. Free storage and try again."
-								identityMessageIsError = true
-							}
-						},
+						onValueChange = { soul = it; identityMessage = null; identityMessageIsError = false; requestDraftPersistence(nextSoul = it) },
 						label = { Text("Clara's identity") },
 						minLines = 6,
 						modifier = Modifier.fillMaxWidth().testTag("profile-soul"),
 					)
 					OutlinedTextField(
 						value = user,
-						onValueChange = { next ->
-							if (persistDrafts(nextUser = next)) {
-								user = next
-								identityMessage = null
-								identityMessageIsError = false
-							} else {
-								identityMessage = "Couldn’t save this identity draft securely on the phone. Free storage and try again."
-								identityMessageIsError = true
-							}
-						},
+						onValueChange = { user = it; identityMessage = null; identityMessageIsError = false; requestDraftPersistence(nextUser = it) },
 						label = { Text("About you") },
 						minLines = 6,
 						modifier = Modifier.fillMaxWidth().testTag("profile-user"),
@@ -419,7 +402,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 					}
 					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
 						Button(
-							onClick = {
+							onClick = { actionScope.launch {
 								val persistence = profileDraftPersistence(baselineSoul = soul, baselineUser = user)
 								val queued =
 									queueProfileMutation(
@@ -436,7 +419,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 									} else {
 										"Could not queue the identity update"
 									}
-							},
+							} },
 						) { Text("Save identity") }
 					}
 				}
@@ -463,7 +446,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 						Row(verticalAlignment = Alignment.CenterVertically) {
 							Text("Version ${version.version}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
 							TextButton(
-								onClick = {
+								onClick = { actionScope.launch {
 									val persistence =
 										if (versionTarget == "soul") {
 											profileDraftPersistence(nextSoul = version.content, baselineSoul = version.content)
@@ -494,7 +477,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 										identityMessageIsError = true
 										identityMessage = "Could not queue version ${version.version} for restore"
 									}
-								},
+								} },
 							) { Text("Restore") }
 						}
 						Text(formatVersionTime(version.updatedAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

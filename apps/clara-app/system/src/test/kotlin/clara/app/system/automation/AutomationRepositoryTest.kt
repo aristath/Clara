@@ -11,10 +11,8 @@ import clara.app.system.files.UploadResult
 import clara.app.system.files.UploadCancellationOutcome
 import clara.app.system.files.UploadCancellationState
 import clara.app.system.service.ConnectionSnapshot
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -31,7 +29,7 @@ import kotlin.test.assertTrue
 
 class AutomationRepositoryTest {
 	@Test
-	fun `created rules are durable optimistic and use the exact Pipe contract`() {
+	fun `created rules are durable optimistic and use the exact Pipe contract`() = runTest {
 		val source = FakeSource()
 		val core = ClaraRepository(source)
 		val id = "30000000-0000-4000-8000-000000000001"
@@ -56,7 +54,7 @@ class AutomationRepositoryTest {
 	}
 
 	@Test
-	fun `updates use exact revisions and failed changes reveal the synced value`() {
+	fun `updates use exact revisions and failed changes reveal the synced value`() = runTest {
 		val source = FakeSource(ruleRows = listOf(json(rule())))
 		val repository = AutomationRepository(ClaraRepository(source), now = { 200 })
 		val current = repository.snapshot().rules.single().rule
@@ -75,7 +73,7 @@ class AutomationRepositoryTest {
 	}
 
 	@Test
-	fun `archive restore retry and discard retain recoverable state`() {
+	fun `archive restore retry and discard retain recoverable state`() = runTest {
 		val source = FakeSource(ruleRows = listOf(json(rule())))
 		val repository = AutomationRepository(ClaraRepository(source), now = { 250 })
 		val current = repository.snapshot().rules.single().rule
@@ -98,7 +96,7 @@ class AutomationRepositoryTest {
 	}
 
 	@Test
-	fun `run decisions are optimistic guarded and recoverable`() {
+	fun `run decisions are optimistic guarded and recoverable`() = runTest {
 		val source = FakeSource(runRows = listOf(json(run("pending_confirmation"))))
 		val repository = AutomationRepository(ClaraRepository(source))
 		val pending = repository.snapshot().runs.single().run
@@ -119,7 +117,7 @@ class AutomationRepositoryTest {
 	}
 
 	@Test
-	fun `invalid authority scope and unsafe autonomous commands never enter the outbox`() {
+	fun `invalid authority scope and unsafe autonomous commands never enter the outbox`() = runTest {
 		val source = FakeSource()
 		val repository = AutomationRepository(ClaraRepository(source), newId = { "30000000-0000-4000-8000-000000000001" })
 		assertTrue(repository.create(devicePhoneDraft().copy(scope = AutomationScope.GLOBAL)).isFailure)
@@ -140,7 +138,6 @@ class AutomationRepositoryTest {
 	}
 
 	@Test
-	@OptIn(ExperimentalCoroutinesApi::class)
 	fun `observers receive local durable mutations without waiting for a network sync`() =
 		runTest {
 			val source = FakeSource()
@@ -150,14 +147,9 @@ class AutomationRepositoryTest {
 					newId = { "30000000-0000-4000-8000-000000000001" },
 					now = { 100 },
 				)
-			val sizes = mutableListOf<Int>()
-			val collection = backgroundScope.launch { repository.observeSnapshot().collect { sizes += it.rules.size } }
-			runCurrent()
-			assertEquals(listOf(0), sizes)
+			assertEquals(0, repository.observeSnapshot().first().rules.size)
 			repository.create(devicePhoneDraft()).getOrThrow()
-			runCurrent()
-			assertEquals(listOf(0, 1), sizes)
-			collection.cancel()
+			assertEquals(1, repository.observeSnapshot().first { it.rules.size == 1 }.rules.size)
 		}
 
 	private fun devicePhoneDraft(name: String = "Quiet hours"): AutomationRuleDraft =

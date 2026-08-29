@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +52,7 @@ import clara.app.ui.model.string
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -127,6 +129,7 @@ fun DiagnosticsScreen(
 	onShareReport: ((String) -> Unit)? = null,
 ) {
 	val context = LocalContext.current
+	val actionScope = rememberCoroutineScope()
 	val connection by repository.connection.collectAsState()
 	var refresh by remember { mutableIntStateOf(0) }
 	var loading by remember { mutableStateOf(true) }
@@ -190,6 +193,7 @@ fun DiagnosticsScreen(
 				FailedChangeCard(
 					change = change,
 					onRetry = {
+						actionScope.launch {
 						val result = repository.retryFailedChange(change.idemKey)
 						if (result.isSuccess) {
 							failedChanges = failedChanges.filterNot { it.idemKey == change.idemKey }
@@ -197,6 +201,7 @@ fun DiagnosticsScreen(
 						} else {
 							notice = "That change is no longer waiting for recovery"
 							failedChanges = repository.failedChanges()
+						}
 						}
 					},
 					onDiscard = { discard = change },
@@ -260,12 +265,12 @@ fun DiagnosticsScreen(
 						Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
 							Button(
 								onClick = {
-									notice =
+									actionScope.launch { notice =
 										if (repository.mutate("chatEmbeddings.index", buildJsonObject { put("limit", 1000) }).isSuccess) {
 											"Chat indexing queued"
 										} else {
 											"Could not queue chat indexing"
-										}
+										} }
 								},
 							) { Text("Index missing chat memory") }
 						}
@@ -303,12 +308,12 @@ fun DiagnosticsScreen(
 			},
 			confirmButton = {
 				TextButton(
-					onClick = {
+					onClick = { actionScope.launch {
 						val result = repository.discardFailedChange(change.idemKey)
 						failedChanges = repository.failedChanges()
 						notice = if (result.isSuccess) "$label discarded" else "That change was already resolved"
 						discard = null
-					},
+					} },
 					modifier = Modifier.semantics { contentDescription = "Confirm discard $label" },
 				) { Text("Discard", color = MaterialTheme.colorScheme.error) }
 			},
@@ -335,7 +340,7 @@ fun DiagnosticsScreen(
 			},
 			confirmButton = {
 				Button(
-					onClick = {
+					onClick = { actionScope.launch {
 						val result = repository.keepFailedConflict(change.idemKey)
 						if (result.isSuccess) {
 							failedChanges = repository.failedChanges()
@@ -344,18 +349,18 @@ fun DiagnosticsScreen(
 						} else {
 							notice = "Sync Clara's latest data, then review this conflict again"
 						}
-					},
+					} },
 				) { Text("Keep phone") }
 			},
 			dismissButton = {
 				Row {
 					TextButton(
-						onClick = {
+						onClick = { actionScope.launch {
 							val result = repository.discardFailedChange(change.idemKey)
 							failedChanges = repository.failedChanges()
 							notice = if (result.isSuccess) "$label resolved with Clara's version" else "That conflict was already resolved"
 							conflictReview = null
-						},
+						} },
 					) { Text("Use Clara", color = MaterialTheme.colorScheme.error) }
 					TextButton(onClick = { conflictReview = null }) { Text("Not now") }
 				}

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.design.ClaraTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -20,18 +21,18 @@ class PhoneFolderRestorationInstrumentedTest {
 		val repository = ClaraRepository(FakeSystemSource(emptyMap()))
 		val actions = FakePhoneFolderActions().apply { text = "changed elsewhere" }
 		val uri = "content://phone/root/notes.txt"
-		repository.saveSensitiveDraft(
+		runBlocking { repository.saveSensitiveDraft(
 			PHONE_TEXT_ACTIVE_DETAIL,
 			"""{"folderId":"folder","uri":"$uri"}""",
-		)
-		repository.saveSensitiveDraft(phoneTextDraftKey(uri), """{"original":"before","text":"my draft"}""")
+		) }
+		runBlocking { repository.saveSensitiveDraft(phoneTextDraftKey(uri), """{"original":"before","text":"my draft"}""") }
 		val restoration = StateRestorationTester(this)
 		restoration.setContent { ClaraTheme { PhoneFoldersPane(repository, "", actions) } }
 
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Use saved draft").fetchSemanticsNodes().isNotEmpty() }
 		onNodeWithText("Save to phone").assertIsNotEnabled()
 		runOnIdle {
-			assertTrue(repository.loadSensitiveDraft(phoneTextDraftKey(uri)).orEmpty().contains("\"conflict\":true"))
+			assertTrue(runBlocking { repository.loadSensitiveDraft(phoneTextDraftKey(uri)) }.orEmpty().contains("\"conflict\":true"))
 		}
 		restoration.emulateSaveAndRestore()
 
@@ -39,7 +40,7 @@ class PhoneFolderRestorationInstrumentedTest {
 		onNodeWithText("Save to phone").assertIsNotEnabled()
 		onNodeWithText("my draft").performTextReplacement("latest draft")
 		runOnIdle {
-			val stored = repository.loadSensitiveDraft(phoneTextDraftKey(uri)).orEmpty()
+			val stored = runBlocking { repository.loadSensitiveDraft(phoneTextDraftKey(uri)) }.orEmpty()
 			assertTrue(stored.contains("latest draft"))
 			assertTrue(stored.contains("\"conflict\":true"))
 		}
@@ -57,15 +58,15 @@ class PhoneFolderRestorationInstrumentedTest {
 		val repository = ClaraRepository(source)
 		val actions = FakePhoneFolderActions().apply { text = "committed text" }
 		val uri = "content://phone/root/notes.txt"
-		repository.saveSensitiveDraft(
+		runBlocking { repository.saveSensitiveDraft(
 			PHONE_TEXT_ACTIVE_DETAIL,
 			"""{"folderId":"folder","uri":"$uri"}""",
-		)
-		repository.saveSensitiveDraft(phoneTextDraftKey(uri), """{"original":"before","text":"committed text"}""")
+		) }
+		runBlocking { repository.saveSensitiveDraft(phoneTextDraftKey(uri), """{"original":"before","text":"committed text"}""") }
 		setContent { ClaraTheme { PhoneFoldersPane(repository, "", actions) } }
 
 		waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("committed text").fetchSemanticsNodes().isNotEmpty() }
 		onNodeWithText("Save to phone").assertIsNotEnabled()
-		runOnIdle { assertNull(repository.loadSensitiveDraft(phoneTextDraftKey(uri))) }
+		runOnIdle { assertNull(runBlocking { repository.loadSensitiveDraft(phoneTextDraftKey(uri)) }) }
 	}
 }

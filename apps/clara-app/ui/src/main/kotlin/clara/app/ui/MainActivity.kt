@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -121,9 +122,11 @@ class MainActivity : ComponentActivity() {
 		lifecycleScope.launch { PhoneDeviceCommands.fulfillForegroundLocationRequests(this@MainActivity) }
 		cancelPendingBackgroundStop()
 		if (DataSyncService.hasPairing(this)) {
-			clara.app.system.sync.MirrorDb(this).use {
-				ReminderScheduler.reconcile(this, it, force = true)
-				AutomationLocalScheduler.reconcile(this, it, force = true)
+			lifecycleScope.launch(Dispatchers.IO) {
+				clara.app.system.sync.MirrorDb(this@MainActivity).use {
+					ReminderScheduler.reconcile(this@MainActivity, it, force = true)
+					AutomationLocalScheduler.reconcile(this@MainActivity, it, force = true)
+				}
 			}
 			DataSyncService.start(this)
 		}
@@ -191,9 +194,10 @@ class MainActivity : ComponentActivity() {
 				"$count shared item${if (count == 1) " was" else "s were"} unavailable because Android did not provide readable content."
 			}
 		if (invocation == null) return
-		var invocationTargetReady = true
-		if (invocation.createNewChat) {
-			ChatModel(applicationContext).use { chat ->
+		lifecycleScope.launch {
+			var invocationTargetReady = true
+			if (invocation.createNewChat) {
+				withContext(Dispatchers.IO) { ChatModel(applicationContext).use { chat ->
 				if (!chat.newChat()) {
 					invocationTargetReady = false
 					invocationError.value = "Couldn’t save the new chat locally. Free storage and try sharing again."
@@ -208,12 +212,11 @@ class MainActivity : ComponentActivity() {
 					invocationTargetReady = false
 					invocationError.value = "Couldn’t retain the shared context locally. Free storage and try sharing again."
 				}
+				} }
 			}
-		}
-		if (invocationTargetReady && invocation.streams.isNotEmpty()) {
-			val actions = AndroidChatAttachmentUiActions(applicationContext)
-			val targetSessionId = ChatModel(applicationContext).use { it.activeSessionId }
-			lifecycleScope.launch {
+			if (invocationTargetReady && invocation.streams.isNotEmpty()) {
+				val actions = AndroidChatAttachmentUiActions(applicationContext)
+				val targetSessionId = withContext(Dispatchers.IO) { ChatModel(applicationContext).use { it.activeSessionId } }
 				val failures =
 					invocation.streams.count { rawUri ->
 						runCatching { actions.stageAttachment(Uri.parse(rawUri), invocation.mimeType, targetSessionId) }.isFailure
@@ -257,12 +260,14 @@ class MainActivity : ComponentActivity() {
 						if (!shouldApplyScheduledBackgroundStop(scheduledPairingEpoch, DataSyncService.pairingEpoch(), appStillVisible)) {
 							return@Runnable
 						}
-						if (DataSyncService.hasPairing(context)) {
-							clara.app.system.sync.MirrorDb(context).use { PhoneDeviceCommands.reconcile(context, it) }
-						}
-						if (!DataSyncService.keepLiveInBackground(context)) {
-							DataSyncService.stopLive(context)
-							if (DataSyncService.hasPairing(context)) ClaraBackgroundSync.enqueueCatchUp(context)
+						ProcessLifecycleOwner.get().lifecycleScope.launch(Dispatchers.IO) {
+							if (DataSyncService.hasPairing(context)) {
+								clara.app.system.sync.MirrorDb(context).use { PhoneDeviceCommands.reconcile(context, it) }
+							}
+							if (!DataSyncService.keepLiveInBackground(context)) {
+								DataSyncService.stopLive(context)
+								if (DataSyncService.hasPairing(context)) ClaraBackgroundSync.enqueueCatchUp(context)
+							}
 						}
 					}
 				}
@@ -361,9 +366,11 @@ fun ClaraApp(
 	val notificationPermission =
 		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
 			if (granted) {
-				clara.app.system.sync.MirrorDb(context).use {
-					ClaraNotifications.reconcile(context, it)
-					ReminderScheduler.reconcile(context, it, force = true)
+				ProcessLifecycleOwner.get().lifecycleScope.launch(Dispatchers.IO) {
+					clara.app.system.sync.MirrorDb(context).use {
+						ClaraNotifications.reconcile(context, it)
+						ReminderScheduler.reconcile(context, it, force = true)
+					}
 				}
 			}
 		}
@@ -650,9 +657,12 @@ private fun PairedClaraApp(
 	val source = remember(context) { ServiceClaraDataSource(context) }
 	val repository = remember(source) { ClaraRepository(source) }
 	val chat = remember(context) { ChatModel(context) }
+	val actionScope = rememberCoroutineScope()
 	val connection by repository.connection.collectAsState()
-	val statusRows by repository.observeRows("status").collectAsState(initial = repository.rows("status"))
-	val failedChanges by repository.observeFailedChanges().collectAsState(initial = emptyList())
+	val statusFlow = remember(repository) { repository.observeRows("status") }
+	val failedChangesFlow = remember(repository) { repository.observeFailedChanges() }
+	val statusRows by statusFlow.collectAsState(initial = emptyList())
+	val failedChanges by failedChangesFlow.collectAsState(initial = emptyList())
 	val mirrorRevision by DataSyncService.dataRevision.collectAsState()
 	var navigation by rememberNavigationState()
 	var chatHeaderAction by remember { mutableStateOf<ChatHeaderAction?>(null) }
@@ -668,16 +678,25 @@ private fun PairedClaraApp(
 	LaunchedEffect(requestedInvocation?.id) {
 		val invocation = requestedInvocation ?: return@LaunchedEffect
 		if (invocation.createNewChat) {
-			if (!chat.newChat()) {
+			val invocationPrepared = withContext(Dispatchers.IO) {
+				if (!chat.newChat()) {
+					InvocationChatPreparation.NEW_CHAT_FAILED
+				} else if (
+					invocation.externalContexts.isNotEmpty() &&
+					!chat.updateDraftExternalContexts(
+						(chat.draftExternalContexts() + invocation.externalContexts).distinctBy { context ->
+							listOf(context.source, context.packageName, context.uri, context.text, context.capturedAt.toString())
+						},
+					)
+				) {
+					InvocationChatPreparation.CONTEXT_FAILED
+				} else {
+					InvocationChatPreparation.READY
+				}
+			}
+			if (invocationPrepared == InvocationChatPreparation.NEW_CHAT_FAILED) {
 				chatSelectionError = "Couldn’t save the new chat locally. Free storage and try sharing again."
-			} else if (
-				invocation.externalContexts.isNotEmpty() &&
-				!chat.updateDraftExternalContexts(
-					(chat.draftExternalContexts() + invocation.externalContexts).distinctBy { context ->
-						listOf(context.source, context.packageName, context.uri, context.text, context.capturedAt.toString())
-					},
-				)
-			) {
+			} else if (invocationPrepared == InvocationChatPreparation.CONTEXT_FAILED) {
 				chatSelectionError = "Couldn’t retain the shared context locally. Free storage and try sharing again."
 			} else {
 				chatSelectionError = null
@@ -689,7 +708,7 @@ private fun PairedClaraApp(
 			filesStartOnPhone = false
 			if (requestedDestination == AppDestination.CHAT && !requestedEntityId.isNullOrBlank()) {
 				chatSelectionError =
-					if (chat.setActiveSession(requestedEntityId)) null
+					if (withContext(Dispatchers.IO) { chat.setActiveSession(requestedEntityId) }) null
 					else "Couldn’t save the requested chat selection locally. Free storage and try again."
 			}
 			navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(requestedDestination))
@@ -711,8 +730,10 @@ private fun PairedClaraApp(
 		val detachChatChanges = chat.onChange { chatRevision += 1 }
 		onDispose {
 			detachChatChanges()
-			repository.close()
-			chat.close()
+			ProcessLifecycleOwner.get().lifecycleScope.launch(Dispatchers.IO) {
+				repository.close()
+				chat.close()
+			}
 		}
 	}
 	var drawerChatSessions by remember(chat) { mutableStateOf<List<clara.app.system.chat.ChatSession>>(emptyList()) }
@@ -727,10 +748,12 @@ private fun PairedClaraApp(
 		chatSessions = drawerChatSessions,
 		activeChatSessionId = chat.activeSessionId,
 		onChatSessionSelected = { sessionId ->
-			chatSelectionError =
-				if (chat.setActiveSession(sessionId)) null
-				else "Couldn’t save that chat selection locally. Free storage and try again."
-			navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CHAT))
+			actionScope.launch {
+				chatSelectionError =
+					if (withContext(Dispatchers.IO) { chat.setActiveSession(sessionId) }) null
+					else "Couldn’t save that chat selection locally. Free storage and try again."
+				navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CHAT))
+			}
 		},
 		onNavigate = { action ->
 			filesStartOnPhone = false
@@ -747,7 +770,7 @@ private fun PairedClaraApp(
 				ChatSurface(
 					repository = repository,
 					controller = chat,
-					headerAction = chatHeaderAction,
+					headerAction = chatHeaderAction ?: ChatHeaderAction.NONE,
 					onHeaderActionHandled = { chatHeaderAction = null },
 					onHeaderStateChanged = { chatHeaderState = it },
 					draftRefreshRequest = requestedInvocation?.id,
@@ -772,11 +795,13 @@ private fun PairedClaraApp(
 			AppDestination.OVERVIEW ->
 				OverviewScreen(
 					repository = repository,
-					onOpenChat = { sessionId ->
-						chatSelectionError =
-							if (chat.setActiveSession(sessionId)) null
-							else "Couldn’t save that chat selection locally. Free storage and try again."
-						navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CHAT))
+						onOpenChat = { sessionId ->
+							actionScope.launch {
+								chatSelectionError =
+									if (withContext(Dispatchers.IO) { chat.setActiveSession(sessionId) }) null
+									else "Couldn’t save that chat selection locally. Free storage and try again."
+								navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CHAT))
+							}
 					},
 					onOpenCalendar = {
 						navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CALENDAR))
@@ -791,9 +816,11 @@ private fun PairedClaraApp(
 					if (!DataSyncService.beginUnpair(targetContext)) {
 						false
 					} else {
-						repository.close()
-						chat.close()
-						onUnpaired()
+						ProcessLifecycleOwner.get().lifecycleScope.launch(Dispatchers.IO) {
+							repository.close()
+							chat.close()
+							withContext(Dispatchers.Main) { onUnpaired() }
+						}
 						true
 					}
 				}
@@ -815,6 +842,12 @@ private fun PairedClaraApp(
 				)
 		}
 	}
+}
+
+private enum class InvocationChatPreparation {
+	READY,
+	NEW_CHAT_FAILED,
+	CONTEXT_FAILED,
 }
 
 @Composable

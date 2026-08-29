@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import clara.app.system.chat.ChatModel
 import clara.app.system.chat.ChatPart
 import clara.app.ui.screens.FakeChatController
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,6 +69,7 @@ class AssistantSessionDraftStoreInstrumentedTest {
 
 	@Test
 	fun handoffMovesAnUnsentAssistantPromptAndContextIntoTheFullAppDraft() {
+		runBlocking {
 		val screenContext = ChatPart.ExternalContext("android_assist", "Browser", text = "Visible article", capturedAt = 1)
 		ChatModel(context).use { chat ->
 			chat.setActiveSession("unrelated-chat")
@@ -85,10 +87,12 @@ class AssistantSessionDraftStoreInstrumentedTest {
 			chat.updateDraft("")
 			chat.updateDraftExternalContexts(emptyList())
 		}
+		}
 	}
 
 	@Test
 	fun handoffReturnsToTheExactStartedConversationAndKeepsItsFollowUpDraft() {
+		runBlocking {
 		ChatModel(context).use { chat ->
 			chat.setActiveSession("unrelated-chat")
 
@@ -108,10 +112,12 @@ class AssistantSessionDraftStoreInstrumentedTest {
 			chat.updateDraft("")
 			chat.setActiveSession(null)
 		}
+		}
 	}
 
 	@Test
 	fun rejectedHandoffKeepsBothOverlayAndFullAppDraftsUnchanged() {
+		runBlocking {
 		val chat =
 			FakeChatController(
 				initialExternalContexts = listOf(ChatPart.ExternalContext("android_share", "Existing", text = "Keep", capturedAt = 1)),
@@ -122,5 +128,6 @@ class AssistantSessionDraftStoreInstrumentedTest {
 		assertEquals("session-1", chat.activeSessionId)
 		assertEquals("", chat.draft())
 		assertEquals(listOf("Keep"), chat.draftExternalContexts().map(ChatPart.ExternalContext::text))
+		}
 	}
 }

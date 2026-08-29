@@ -77,7 +77,7 @@ class LiveClaraInstrumentedTest {
 		get() = ApplicationProvider.getApplicationContext<android.content.Context>()
 
 	@Test
-	fun pairsAndExercisesEveryNativeSurfaceAgainstClara() {
+	fun pairsAndExercisesEveryNativeSurfaceAgainstClara() = runBlocking {
 		val arguments = InstrumentationRegistry.getArguments()
 		val encoded = arguments.getString(ARG_PAIRING_PAYLOAD)
 		assumeTrue("Run through scripts/test-live-clara.sh", !encoded.isNullOrBlank())
@@ -163,7 +163,7 @@ class LiveClaraInstrumentedTest {
 		}
 	}
 
-	private fun verifyAutomationLifecycle(repository: ClaraRepository) {
+	private suspend fun verifyAutomationLifecycle(repository: ClaraRepository) {
 		val arguments = InstrumentationRegistry.getArguments()
 		val ruleId = requireNotNull(arguments.getString(ARG_AUTOMATION_RULE_ID)).lowercase()
 		val eventId = requireNotNull(arguments.getString(ARG_AUTOMATION_EVENT_ID)).lowercase()
@@ -217,7 +217,7 @@ class LiveClaraInstrumentedTest {
 			assertEquals(1, db.flushAutomationEventBatches(now + 1))
 		}
 		compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
-			automations.snapshot().runs.any { state ->
+			runBlocking { automations.snapshot() }.runs.any { state ->
 				state.run.ruleId == ruleId && state.run.triggerEventId.endsWith(":$eventId") &&
 					state.run.status == AutomationRunStatus.OBSERVED && state.run.terminal
 			}
@@ -226,7 +226,7 @@ class LiveClaraInstrumentedTest {
 		awaitAutomationRule(automations, ruleId, revision = 5, archived = true)
 	}
 
-	private fun awaitAutomationRule(
+	private suspend fun awaitAutomationRule(
 		automations: AutomationRepository,
 		id: String,
 		revision: Long,
@@ -318,7 +318,7 @@ class LiveClaraInstrumentedTest {
 		}
 	}
 
-	private fun verifyReversibleWrites(repository: ClaraRepository) {
+	private suspend fun verifyReversibleWrites(repository: ClaraRepository) {
 		val suffix = System.currentTimeMillis().toString(36)
 		val todoTitle = "Android E2E todo $suffix"
 		val eventTitle = "Android E2E event $suffix"
@@ -387,10 +387,10 @@ class LiveClaraInstrumentedTest {
 				),
 			)
 			compose.waitUntil(timeoutMillis = CHAT_TIMEOUT_MS) {
-				liveChat.messages().any { message -> message.role == "assistant" && message.content.isNotBlank() }
+				runBlocking { liveChat.messages() }.any { message -> message.role == "assistant" && message.content.isNotBlank() }
 			}
 			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
-				liveChat.messages().count { message -> message.id.toLongOrNull() != null } >= 2
+				runBlocking { liveChat.messages() }.count { message -> message.id.toLongOrNull() != null } >= 2
 			}
 			val mirroredShare =
 				liveChat.messages().firstOrNull { message ->
@@ -524,13 +524,13 @@ class LiveClaraInstrumentedTest {
 					.isSuccess,
 			)
 			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
-				val messages = liveChat.messages().filter { message -> message.id.toLongOrNull() != null }
+				val messages = runBlocking { liveChat.messages() }.filter { message -> message.id.toLongOrNull() != null }
 				messages.size == 1 && messages.single().content == editedQuestion
 			}
 
 			assertTrue(repository.mutate("session.clear", buildJsonObject { put("sessionId", createdSessionId) }).isSuccess)
 			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
-				repository.rows("messages").none { it.text("session_id") == createdSessionId }
+				runBlocking { repository.rows("messages").none { it.text("session_id") == createdSessionId } }
 			}
 			chatCompleted = true
 		} finally {
@@ -546,13 +546,13 @@ class LiveClaraInstrumentedTest {
 			sessionId?.let { id ->
 				if (!chatCompleted) repository.mutate("chat.stop", buildJsonObject { put("sessionId", id) })
 				repository.mutate("session.delete", buildJsonObject { put("sessionId", id) })
-				runCatching { compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) { repository.rows("sessions").none { it.text("id") == id } } }
+				runCatching { compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) { runBlocking { repository.rows("sessions").none { it.text("id") == id } } } }
 			}
 		}
 		assertTrue("Live writes left failed outbox entries", repository.failedChanges().isEmpty())
 	}
 
-	private fun verifyBidirectionalAndroidCalendar(repository: ClaraRepository) {
+	private suspend fun verifyBidirectionalAndroidCalendar(repository: ClaraRepository) {
 		val instrumentation = InstrumentationRegistry.getInstrumentation()
 		instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_CALENDAR)
 		instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.WRITE_CALENDAR)
@@ -731,19 +731,19 @@ class LiveClaraInstrumentedTest {
 			.appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
 			.build()
 
-	private fun awaitRow(
+	private suspend fun awaitRow(
 		repository: ClaraRepository,
 		entity: String,
 		predicate: (JsonObject) -> Boolean,
 	): JsonObject {
 		compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
-			repository.rows(entity).any(predicate) || repository.failedChanges().isNotEmpty()
+			runBlocking { repository.rows(entity).any(predicate) || repository.failedChanges().isNotEmpty() }
 		}
 		assertTrue("Live write failed for $entity: ${repository.failedChanges()}", repository.failedChanges().isEmpty())
 		return checkNotNull(repository.rows(entity).firstOrNull(predicate)) { "Live $entity row did not arrive" }
 	}
 
-	private fun cleanupRow(
+	private suspend fun cleanupRow(
 		repository: ClaraRepository,
 		op: String,
 		entity: String,
@@ -753,7 +753,7 @@ class LiveClaraInstrumentedTest {
 		repository.mutate(op, buildJsonObject { put("id", id) })
 		runCatching {
 			compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
-				repository.rows(entity).none { it.text("id")?.toIntOrNull() == id }
+				runBlocking { repository.rows(entity).none { it.text("id")?.toIntOrNull() == id } }
 			}
 		}
 	}

@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.QuietCard
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -65,6 +67,7 @@ private const val ACTIVE_MEMORY_EDITOR_KEY = "memory:active-editor"
 
 @Composable
 fun MemoryScreen(repository: ClaraRepository) {
+	val actionScope = rememberCoroutineScope()
 	val revision by repository.revision.collectAsState()
 	var page by rememberSaveable { mutableIntStateOf(0) }
 	var query by rememberSaveable { mutableStateOf("") }
@@ -76,12 +79,14 @@ fun MemoryScreen(repository: ClaraRepository) {
 	var error by remember { mutableStateOf<String?>(null) }
 	var notice by remember { mutableStateOf<String?>(null) }
 	var editing by remember { mutableStateOf<MemoryItem?>(null) }
-	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_MEMORY_EDITOR_KEY).orEmpty()) }
+	var editorTarget by remember(repository) { mutableStateOf("") }
+	LaunchedEffect(repository) { editorTarget = repository.loadDraft(ACTIVE_MEMORY_EDITOR_KEY).orEmpty() }
 	val creating = editorTarget == NEW_MEMORY_TARGET
 	val editingId = editorTarget.takeIf { it.isNotBlank() && it != NEW_MEMORY_TARGET }
-	val hasStoredEditorDraft = editingId?.let { repository.loadDraft(memoryDraftKey(it)) } != null
+	var hasStoredEditorDraft by remember(editingId) { mutableStateOf(false) }
+	LaunchedEffect(editingId) { hasStoredEditorDraft = editingId?.let { repository.loadDraft(memoryDraftKey(it)) } != null }
 
-	fun openEditor(target: String, item: MemoryItem? = null) {
+	suspend fun openEditor(target: String, item: MemoryItem? = null) {
 		repository.replaceDrafts(mapOf(ACTIVE_MEMORY_EDITOR_KEY to target)).fold(
 			onSuccess = {
 				editing = item
@@ -92,7 +97,7 @@ fun MemoryScreen(repository: ClaraRepository) {
 		)
 	}
 
-	fun closeEditor(): Result<Unit> =
+	suspend fun closeEditor(): Result<Unit> =
 		repository.replaceDrafts(mapOf(ACTIVE_MEMORY_EDITOR_KEY to null)).onSuccess {
 			editing = null
 			editorTarget = ""
@@ -142,13 +147,13 @@ fun MemoryScreen(repository: ClaraRepository) {
 		}
 	}
 
-	BackHandler(enabled = editorTarget.isNotBlank()) { closeEditor() }
+	BackHandler(enabled = editorTarget.isNotBlank()) { actionScope.launch { closeEditor() } }
 	if (creating || editing != null || (editingId != null && hasStoredEditorDraft)) {
 		MemoryEditor(
 			repository = repository,
 			itemId = editingId,
 			item = editing,
-			onBack = { closeEditor() },
+			onBack = { actionScope.launch { closeEditor() } },
 			onDiscarded = { finishEditor(null) },
 			onQueued = { message -> finishEditor(message) },
 			onError = { error = it },
@@ -201,7 +206,7 @@ fun MemoryScreen(repository: ClaraRepository) {
 			)
 		}
 		item {
-			Button(onClick = { openEditor(NEW_MEMORY_TARGET) }, modifier = Modifier.fillMaxWidth()) {
+			Button(onClick = { actionScope.launch { openEditor(NEW_MEMORY_TARGET) } }, modifier = Modifier.fillMaxWidth()) {
 				Icon(Icons.Outlined.Add, contentDescription = null)
 				Text("New memory")
 			}
@@ -214,7 +219,7 @@ fun MemoryScreen(repository: ClaraRepository) {
 			item { Text("No matching memories.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp)) }
 		} else {
 			items(result!!.items, key = { it.id }) { memory ->
-				QuietCard(onClick = { openEditor(memory.id, memory) }) {
+				QuietCard(onClick = { actionScope.launch { openEditor(memory.id, memory) } }) {
 					Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
 						Text(memory.content, style = MaterialTheme.typography.bodyLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)
 						if (memory.tags.isNotEmpty()) Text(memory.tags.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -251,41 +256,38 @@ private fun MemoryEditor(
 	repository: ClaraRepository,
 	itemId: String?,
 	item: MemoryItem?,
-	onBack: () -> Result<Unit>,
+	onBack: () -> Unit,
 	onDiscarded: () -> Unit,
 	onQueued: (String) -> Unit,
 	onError: (String) -> Unit,
 	screenError: String?,
 ) {
+	val actionScope = rememberCoroutineScope()
 	val focusManager = LocalFocusManager.current
 	val keyboardController = LocalSoftwareKeyboardController.current
 	val isNew = itemId == null
 	val draftKey = memoryDraftKey(itemId)
-	val restored = remember(draftKey) { parseStoredMemoryDraft(repository.loadDraft(draftKey)) }
-	var content by rememberSaveable(draftKey) { mutableStateOf(restored?.content ?: item?.content.orEmpty()) }
-	var tags by rememberSaveable(draftKey) { mutableStateOf(restored?.tags ?: item?.tags?.joinToString(", ").orEmpty()) }
-	var metadata by rememberSaveable(draftKey) { mutableStateOf(restored?.metadata ?: item?.metadata?.toString().orEmpty().ifBlank { "{}" }) }
+	var content by rememberSaveable(draftKey) { mutableStateOf(item?.content.orEmpty()) }
+	var tags by rememberSaveable(draftKey) { mutableStateOf(item?.tags?.joinToString(", ").orEmpty()) }
+	var metadata by rememberSaveable(draftKey) { mutableStateOf(item?.metadata?.toString().orEmpty().ifBlank { "{}" }) }
+	LaunchedEffect(draftKey) {
+		parseStoredMemoryDraft(repository.loadDraft(draftKey))?.let {
+			content = it.content
+			tags = it.tags
+			metadata = it.metadata
+		}
+	}
 	var validation by remember { mutableStateOf<String?>(null) }
 	var actionError by remember { mutableStateOf<String?>(null) }
 	var confirmDelete by remember { mutableStateOf(false) }
 
-	fun persistDraft(
-		nextContent: String = content,
-		nextTags: String = tags,
-		nextMetadata: String = metadata,
-	): Boolean =
-		repository.replaceDrafts(
-			mapOf(draftKey to storedMemoryDraft(MemoryDraft(nextContent, nextTags, nextMetadata))),
-		).fold(
-			onSuccess = {
-				actionError = null
-				true
-			},
-			onFailure = {
+	fun persistDraft(next: MemoryDraft) {
+		clara.app.ui.DurableUiWrites.launch {
+			if (repository.replaceDrafts(mapOf(draftKey to storedMemoryDraft(next))).isFailure) {
 				actionError = "Couldn’t save this memory draft locally. Free storage and try again."
-				false
-			},
-		)
+			} else actionError = null
+		}
+	}
 
 	Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
@@ -293,11 +295,11 @@ private fun MemoryEditor(
 			Text(if (isNew) "New memory" else "Edit memory", style = MaterialTheme.typography.headlineSmall)
 		}
 		(actionError ?: screenError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-		OutlinedTextField(content, { if (persistDraft(nextContent = it)) content = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Memory content") })
-		OutlinedTextField(tags, { if (persistDraft(nextTags = it)) tags = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma separated)") }, singleLine = true)
+		OutlinedTextField(content, { content = it; persistDraft(MemoryDraft(it, tags, metadata)) }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Memory content") })
+		OutlinedTextField(tags, { tags = it; persistDraft(MemoryDraft(content, it, metadata)) }, modifier = Modifier.fillMaxWidth(), label = { Text("Tags (comma separated)") }, singleLine = true)
 		OutlinedTextField(
 			metadata,
-			{ if (persistDraft(nextMetadata = it)) metadata = it },
+			{ metadata = it; persistDraft(MemoryDraft(content, tags, it)) },
 			modifier = Modifier.fillMaxWidth(),
 			label = { Text("Metadata JSON") },
 			textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -305,7 +307,7 @@ private fun MemoryEditor(
 		)
 		validation?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 		Button(
-			onClick = {
+			onClick = { actionScope.launch {
 				focusManager.clearFocus()
 				keyboardController?.hide()
 				val draft = MemoryDraft(content, tags, metadata)
@@ -326,22 +328,22 @@ private fun MemoryEditor(
 						onError(message)
 					}
 				}
-			},
+			} },
 			modifier = Modifier.fillMaxWidth(),
 		) { Text("Save memory") }
 		TextButton(
-			onClick = {
+			onClick = { actionScope.launch {
 				repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_MEMORY_EDITOR_KEY to null)).fold(
 					onSuccess = { onDiscarded() },
 					onFailure = { actionError = "Couldn’t discard this memory draft locally. Free storage and try again." },
 				)
-			},
+			} },
 			modifier = Modifier.align(Alignment.End),
 		) { Text("Discard draft") }
 		if (itemId != null) {
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 				OutlinedButton(
-					onClick = {
+					onClick = { actionScope.launch {
 						focusManager.clearFocus()
 						keyboardController?.hide()
 						val queued =
@@ -357,7 +359,7 @@ private fun MemoryEditor(
 							actionError = message
 							onError(message)
 						}
-					},
+					} },
 					modifier = Modifier.weight(1f),
 				) { Icon(Icons.Outlined.AutoAwesome, contentDescription = null); Text("Reinforce") }
 				TextButton(
@@ -384,7 +386,7 @@ private fun MemoryEditor(
 				}
 			},
 			confirmButton = {
-				TextButton(onClick = {
+				TextButton(onClick = { actionScope.launch {
 					val queued =
 						repository.mutateWithDraftUpdates(
 							"memory.delete",
@@ -398,7 +400,7 @@ private fun MemoryEditor(
 						actionError = message
 						onError(message)
 					}
-				}) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+				} }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
 			},
 			dismissButton = { TextButton(onClick = { actionError = null; confirmDelete = false }) { Text("Cancel") } },
 		)

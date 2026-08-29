@@ -18,9 +18,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -30,6 +32,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.QuietCard
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val MCP_SERVER_DRAFT_KEY = "settings:mcp-server"
 
@@ -40,30 +44,35 @@ fun McpSettingsPanel(
 	onServersChanged: (List<McpServerSettings>) -> Unit,
 	onNotice: (String) -> Unit,
 ) {
-	var editorDraft by remember(repository) {
-		mutableStateOf(parseStoredMcpServerDraft(repository.loadSensitiveDraft(MCP_SERVER_DRAFT_KEY)))
-	}
+	val actionScope = rememberCoroutineScope()
+	var editorDraft by remember(repository) { mutableStateOf<McpServerDraft?>(null) }
+	LaunchedEffect(repository) { editorDraft = parseStoredMcpServerDraft(repository.loadSensitiveDraft(MCP_SERVER_DRAFT_KEY)) }
 	var editorError by remember { mutableStateOf<String?>(null) }
 
-	fun updateEditor(value: McpServerDraft): Boolean =
-		repository.replaceSensitiveDrafts(mapOf(MCP_SERVER_DRAFT_KEY to storedMcpServerDraft(value))).fold(
-			onSuccess = {
-				editorDraft = value
-				editorError = null
-				true
-			},
-			onFailure = {
+	fun updateEditor(value: McpServerDraft): Boolean {
+		editorDraft = value
+		clara.app.ui.DurableUiWrites.launch {
+			if (repository.replaceSensitiveDrafts(mapOf(MCP_SERVER_DRAFT_KEY to storedMcpServerDraft(value))).isFailure) {
 				editorError = "Couldn’t save this server draft securely on the phone. Free storage and try again."
-				false
-			},
-		)
-
-	fun openEditor(initial: McpServerDraft) {
-		val stored = parseStoredMcpServerDraft(repository.loadSensitiveDraft(MCP_SERVER_DRAFT_KEY))
-		updateEditor(stored?.takeIf { it.originalName == initial.originalName } ?: initial)
+			} else {
+				editorError = null
+			}
+		}
+		return true
 	}
 
-	fun closeEditor(discard: Boolean = false) {
+	suspend fun openEditor(initial: McpServerDraft) {
+		val stored = parseStoredMcpServerDraft(repository.loadSensitiveDraft(MCP_SERVER_DRAFT_KEY))
+		val next = stored?.takeIf { it.originalName == initial.originalName } ?: initial
+		if (repository.replaceSensitiveDrafts(mapOf(MCP_SERVER_DRAFT_KEY to storedMcpServerDraft(next))).isFailure) {
+			editorError = "Couldn’t open this server safely because its recovery draft could not be saved."
+			return
+		}
+		editorDraft = next
+		editorError = null
+	}
+
+	suspend fun closeEditor(discard: Boolean = false) {
 		if (discard && repository.replaceSensitiveDrafts(mapOf(MCP_SERVER_DRAFT_KEY to null)).isFailure) {
 			editorError = "Couldn’t discard this server draft securely on the phone. Free storage and try again."
 			return
@@ -72,15 +81,16 @@ fun McpSettingsPanel(
 		editorError = null
 	}
 
-	BackHandler(enabled = editorDraft != null) { closeEditor() }
+	BackHandler(enabled = editorDraft != null) { actionScope.launch { closeEditor() } }
 	if (editorDraft != null) {
 		McpServerEditor(
 			draft = editorDraft!!,
 			actionError = editorError,
 			onDraftChange = { updateEditor(it) },
-			onBack = { closeEditor() },
-			onDiscard = { closeEditor(discard = true) },
+			onBack = { actionScope.launch { closeEditor() } },
+			onDiscard = { actionScope.launch { closeEditor(discard = true) } },
 			onSave = { draft ->
+				actionScope.launch {
 				val result =
 					repository.mutateWithSensitiveDraftUpdates(
 						"settings.update",
@@ -92,8 +102,10 @@ fun McpSettingsPanel(
 					onNotice(if (draft.originalName == null) "Server creation queued for Clara" else "Server update queued for Clara")
 					closeEditor()
 				} else editorError = "Could not queue server change"
+				}
 			},
 			onDelete = { draft ->
+				actionScope.launch {
 				val result =
 					repository.mutateWithSensitiveDraftUpdates(
 						"settings.update",
@@ -105,6 +117,7 @@ fun McpSettingsPanel(
 					onNotice("Server deletion queued for Clara")
 					closeEditor()
 				} else editorError = "Could not queue server deletion"
+				}
 			},
 		)
 		return
@@ -118,7 +131,7 @@ fun McpSettingsPanel(
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
 		editorError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-		Button(onClick = { openEditor(McpServerDraft()) }, modifier = Modifier.fillMaxWidth()) {
+		Button(onClick = { actionScope.launch { openEditor(McpServerDraft()) } }, modifier = Modifier.fillMaxWidth()) {
 			Icon(Icons.Outlined.Add, contentDescription = null)
 			Text("Add server")
 		}
@@ -126,7 +139,7 @@ fun McpSettingsPanel(
 			Text("No tool servers configured.", color = MaterialTheme.colorScheme.onSurfaceVariant)
 		} else {
 			servers.forEach { server ->
-				QuietCard(onClick = { openEditor(server.toDraft()) }) {
+				QuietCard(onClick = { actionScope.launch { openEditor(server.toDraft()) } }) {
 					Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
 						Text(server.name, style = MaterialTheme.typography.titleMedium)
 						Text(

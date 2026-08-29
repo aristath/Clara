@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.ui.components.QuietCard
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -58,6 +61,7 @@ private const val ACTIVE_SKILL_EDITOR_KEY = "skill:active-editor"
 
 @Composable
 fun SkillsScreen(repository: ClaraRepository) {
+	val actionScope = rememberCoroutineScope()
 	val revision by repository.revision.collectAsState()
 	var skills by remember { mutableStateOf<List<SkillRecord>>(emptyList()) }
 	var query by rememberSaveable { mutableStateOf("") }
@@ -65,13 +69,15 @@ fun SkillsScreen(repository: ClaraRepository) {
 	var refresh by remember { mutableIntStateOf(0) }
 	var error by remember { mutableStateOf<String?>(null) }
 	var notice by remember { mutableStateOf<String?>(null) }
-	var editorTarget by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_SKILL_EDITOR_KEY).orEmpty()) }
+	var editorTarget by remember(repository) { mutableStateOf("") }
+	LaunchedEffect(repository) { editorTarget = repository.loadDraft(ACTIVE_SKILL_EDITOR_KEY).orEmpty() }
 	val creating = editorTarget == NEW_SKILL_TARGET
 	val editingId = editorTarget.takeIf { it.isNotBlank() && it != NEW_SKILL_TARGET }
 	val editing = editingId?.let { id -> skills.firstOrNull { it.id == id } }
-	val hasStoredEditorDraft = editingId?.let { repository.loadDraft(skillDraftKey(it)) } != null
+	var hasStoredEditorDraft by remember(editingId) { mutableStateOf(false) }
+	LaunchedEffect(editingId) { hasStoredEditorDraft = editingId?.let { repository.loadDraft(skillDraftKey(it)) } != null }
 
-	fun openEditor(target: String) {
+	suspend fun openEditor(target: String) {
 		repository.replaceDrafts(mapOf(ACTIVE_SKILL_EDITOR_KEY to target)).fold(
 			onSuccess = {
 				editorTarget = target
@@ -81,7 +87,7 @@ fun SkillsScreen(repository: ClaraRepository) {
 		)
 	}
 
-	fun closeEditor(): Result<Unit> =
+	suspend fun closeEditor(): Result<Unit> =
 		repository.replaceDrafts(mapOf(ACTIVE_SKILL_EDITOR_KEY to null)).onSuccess {
 			editorTarget = ""
 			error = null
@@ -110,13 +116,13 @@ fun SkillsScreen(repository: ClaraRepository) {
 		}
 	}
 
-	BackHandler(enabled = editorTarget.isNotBlank()) { closeEditor() }
+	BackHandler(enabled = editorTarget.isNotBlank()) { actionScope.launch { closeEditor() } }
 	if (creating || editing != null || (editingId != null && hasStoredEditorDraft)) {
 		SkillEditor(
 			repository = repository,
 			skillId = editingId,
 			skill = editing,
-			onBack = { closeEditor() },
+			onBack = { actionScope.launch { closeEditor() } },
 			onDiscarded = { finishEditor(null) },
 			onQueued = { message -> finishEditor(message) },
 			onError = { error = it },
@@ -149,7 +155,7 @@ fun SkillsScreen(repository: ClaraRepository) {
 			)
 		}
 		item {
-			Button(onClick = { openEditor(NEW_SKILL_TARGET) }, modifier = Modifier.fillMaxWidth()) {
+			Button(onClick = { actionScope.launch { openEditor(NEW_SKILL_TARGET) } }, modifier = Modifier.fillMaxWidth()) {
 				Icon(Icons.Outlined.Add, contentDescription = null)
 				Text("New skill")
 			}
@@ -164,7 +170,7 @@ fun SkillsScreen(repository: ClaraRepository) {
 				item { Text("No matching skills.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp)) }
 			} else {
 				items(visible, key = { it.id }) { skill ->
-					QuietCard(onClick = { openEditor(skill.id) }) {
+					QuietCard(onClick = { actionScope.launch { openEditor(skill.id) } }) {
 						Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
 							Icon(Icons.Outlined.Extension, contentDescription = null, tint = if (skill.disabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
 							Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -186,61 +192,61 @@ private fun SkillEditor(
 	repository: ClaraRepository,
 	skillId: String?,
 	skill: SkillRecord?,
-	onBack: () -> Result<Unit>,
+	onBack: () -> Unit,
 	onDiscarded: () -> Unit,
 	onQueued: (String) -> Unit,
 	onError: (String) -> Unit,
 	screenError: String?,
 ) {
+	val actionScope = rememberCoroutineScope()
 	val focusManager = LocalFocusManager.current
 	val keyboardController = LocalSoftwareKeyboardController.current
 	val isNew = skillId == null
 	val draftKey = skillDraftKey(skillId)
-	val restored = remember(draftKey) { parseStoredSkillDraft(repository.loadDraft(draftKey)) }
-	var id by rememberSaveable(draftKey) { mutableStateOf(restored?.id ?: skill?.id.orEmpty()) }
-	var name by rememberSaveable(draftKey) { mutableStateOf(restored?.name ?: skill?.name.orEmpty()) }
-	var description by rememberSaveable(draftKey) { mutableStateOf(restored?.description ?: skill?.description.orEmpty()) }
-	var content by rememberSaveable(draftKey) { mutableStateOf(restored?.content ?: skill?.content.orEmpty()) }
-	var disabled by rememberSaveable(draftKey) { mutableStateOf(restored?.disabled ?: skill?.disabled ?: false) }
+	var id by rememberSaveable(draftKey) { mutableStateOf(skill?.id.orEmpty()) }
+	var name by rememberSaveable(draftKey) { mutableStateOf(skill?.name.orEmpty()) }
+	var description by rememberSaveable(draftKey) { mutableStateOf(skill?.description.orEmpty()) }
+	var content by rememberSaveable(draftKey) { mutableStateOf(skill?.content.orEmpty()) }
+	var disabled by rememberSaveable(draftKey) { mutableStateOf(skill?.disabled ?: false) }
+	LaunchedEffect(draftKey) {
+		parseStoredSkillDraft(repository.loadDraft(draftKey))?.let {
+			id = it.id
+			name = it.name
+			description = it.description
+			content = it.content
+			disabled = it.disabled
+		}
+	}
 	var validation by remember { mutableStateOf<String?>(null) }
 	var actionError by remember { mutableStateOf<String?>(null) }
 	var destructiveAction by remember { mutableStateOf<String?>(null) }
 
-	fun persistDraft(
-		nextId: String = id,
-		nextName: String = name,
-		nextDescription: String = description,
-		nextContent: String = content,
-		nextDisabled: Boolean = disabled,
-	): Boolean =
-		repository.replaceDrafts(
-			mapOf(draftKey to storedSkillDraft(SkillDraft(nextId, nextName, nextDescription, nextContent, nextDisabled))),
-		).fold(
-			onSuccess = {
-				actionError = null
-				true
-			},
-			onFailure = {
+	fun persistDraft(next: SkillDraft) {
+		clara.app.ui.DurableUiWrites.launch {
+			if (repository.replaceDrafts(mapOf(draftKey to storedSkillDraft(next))).isFailure) {
 				actionError = "Couldn’t save this skill draft locally. Free storage and try again."
-				false
-			},
-		)
+			} else actionError = null
+		}
+	}
+	fun updateDraft(nextId: String = id, nextName: String = name, nextDescription: String = description, nextContent: String = content, nextDisabled: Boolean = disabled) {
+		persistDraft(SkillDraft(nextId, nextName, nextDescription, nextContent, nextDisabled))
+	}
 
 	Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			IconButton(onClick = { onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back to skills") }
 			Column {
-				Text(if (isNew) "New skill" else skill?.name ?: restored?.name ?: skillId.orEmpty(), style = MaterialTheme.typography.headlineSmall)
+				Text(if (isNew) "New skill" else skill?.name ?: name.ifBlank { skillId.orEmpty() }, style = MaterialTheme.typography.headlineSmall)
 				skill?.let { Text(skillStatus(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 			}
 		}
 		(actionError ?: screenError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-		if (isNew) OutlinedTextField(id, { if (persistDraft(nextId = it)) id = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Skill ID") }, supportingText = { Text("Lowercase letters, numbers, dashes, and underscores") }, singleLine = true)
-		OutlinedTextField(name, { if (persistDraft(nextName = it)) name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-		OutlinedTextField(description, { if (persistDraft(nextDescription = it)) description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
+		if (isNew) OutlinedTextField(id, { id = it; updateDraft(nextId = it) }, modifier = Modifier.fillMaxWidth(), label = { Text("Skill ID") }, supportingText = { Text("Lowercase letters, numbers, dashes, and underscores") }, singleLine = true)
+		OutlinedTextField(name, { name = it; updateDraft(nextName = it) }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+		OutlinedTextField(description, { description = it; updateDraft(nextDescription = it) }, modifier = Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
 		OutlinedTextField(
 			content,
-			{ if (persistDraft(nextContent = it)) content = it },
+			{ content = it; updateDraft(nextContent = it) },
 			modifier = Modifier.fillMaxWidth().weight(1f),
 			label = { Text("Instructions") },
 			textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -250,11 +256,11 @@ private fun SkillEditor(
 				Text("Disabled", style = MaterialTheme.typography.titleMedium)
 				Text("Keep the skill but prevent Clara from using it", color = MaterialTheme.colorScheme.onSurfaceVariant)
 			}
-			Switch(checked = disabled, onCheckedChange = { if (persistDraft(nextDisabled = it)) disabled = it })
+			Switch(checked = disabled, onCheckedChange = { disabled = it; updateDraft(nextDisabled = it) })
 		}
 		validation?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 		Button(
-			onClick = {
+			onClick = { actionScope.launch {
 				focusManager.clearFocus()
 				keyboardController?.hide()
 				val draft = SkillDraft(id, name, description, content, disabled)
@@ -275,16 +281,16 @@ private fun SkillEditor(
 						onError(message)
 					}
 				}
-			},
+			} },
 			modifier = Modifier.fillMaxWidth(),
 		) { Text("Save skill") }
 		TextButton(
-			onClick = {
+			onClick = { actionScope.launch {
 				repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_SKILL_EDITOR_KEY to null)).fold(
 					onSuccess = { onDiscarded() },
 					onFailure = { actionError = "Couldn’t discard this skill draft locally. Free storage and try again." },
 				)
-			},
+			} },
 			modifier = Modifier.align(Alignment.End),
 		) { Text("Discard draft") }
 		if (!isNew && skill != null) {
@@ -327,7 +333,7 @@ private fun SkillEditor(
 				}
 			},
 			confirmButton = {
-				TextButton(onClick = {
+				TextButton(onClick = { actionScope.launch {
 					val op = if (reset) "skill.reset" else "skill.delete"
 					val queued =
 						repository.mutateWithDraftUpdates(
@@ -342,7 +348,7 @@ private fun SkillEditor(
 						actionError = message
 						onError(message)
 					}
-				}) { Text(if (reset) "Reset" else if (skill?.hasCore == true) "Disable" else "Delete", color = if (reset) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
+				} }) { Text(if (reset) "Reset" else if (skill?.hasCore == true) "Disable" else "Delete", color = if (reset) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
 			},
 			dismissButton = { TextButton(onClick = { actionError = null; destructiveAction = null }) { Text("Cancel") } },
 		)

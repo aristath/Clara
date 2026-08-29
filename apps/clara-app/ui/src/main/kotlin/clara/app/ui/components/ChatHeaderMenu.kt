@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
 enum class ChatHeaderAction {
+	NONE,
 	NEW_CHAT,
 	SETTINGS,
 	RENAME,

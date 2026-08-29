@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,8 @@ import clara.app.ui.components.QuietCard
 import clara.app.ui.components.QuietTab
 import clara.app.ui.design.ClaraPalette
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val BASIC_SETTINGS_DRAFT_KEY = "settings:basic"
 private const val RUNTIME_SECRET_DRAFT_KEY = "settings:runtime-secret"
@@ -82,14 +85,10 @@ fun SettingsScreen(
 	onOpenPhoneFolders: () -> Unit = {},
 	onPaletteChanged: (ClaraPalette) -> Boolean = { true },
 ) {
-	var restoredBasic by remember(repository) {
-		mutableStateOf(
-			parseStoredBasicSettingsDrafts(
-				repository.loadSensitiveDraft(BASIC_SETTINGS_DRAFT_KEY) ?: repository.loadDraft(BASIC_SETTINGS_DRAFT_KEY),
-			),
-		)
-	}
-	val restoredMemoryStore = remember(repository) { parseStoredMemoryStoreDraft(repository.loadSensitiveDraft(MEMORY_SETTINGS_DRAFT_KEY)) }
+	val actionScope = rememberCoroutineScope()
+	var restoredBasic by remember(repository) { mutableStateOf<BasicSettingsDrafts?>(null) }
+	var restoredMemoryStore by remember(repository) { mutableStateOf<MemoryStoreDraft?>(null) }
+	var draftsLoaded by remember(repository) { mutableStateOf(false) }
 	var refresh by remember { mutableIntStateOf(0) }
 	var loading by remember { mutableStateOf(true) }
 	var error by remember { mutableStateOf<String?>(null) }
@@ -147,13 +146,13 @@ fun SettingsScreen(
 		)
 	}
 
-	fun acceptDraftPersistence(persistence: SettingsDraftPersistence) {
+	suspend fun acceptDraftPersistence(persistence: SettingsDraftPersistence) {
 		restoredBasic = persistence.basic
 		// The encrypted row is authoritative; this only retires a pre-migration plaintext draft.
 		runCatching { repository.saveDraft(BASIC_SETTINGS_DRAFT_KEY, null) }
 	}
 
-	fun persistSettingsDrafts(
+	suspend fun persistSettingsDrafts(
 		currentRuntime: RuntimeSettingsDraft? = runtime,
 		currentUser: UserSettingsDraft? = user,
 		currentAutomation: AutomationDraft? = automation,
@@ -192,7 +191,7 @@ fun SettingsScreen(
 		)
 	}
 
-	fun queueSettingsUpdate(
+	suspend fun queueSettingsUpdate(
 		payload: JsonObject,
 		persistence: SettingsDraftPersistence,
 	): Result<Unit> {
@@ -201,7 +200,17 @@ fun SettingsScreen(
 		return result
 	}
 
-	LaunchedEffect(refresh) {
+	LaunchedEffect(repository) {
+		restoredBasic =
+			parseStoredBasicSettingsDrafts(
+				repository.loadSensitiveDraft(BASIC_SETTINGS_DRAFT_KEY) ?: repository.loadDraft(BASIC_SETTINGS_DRAFT_KEY),
+			)
+		restoredMemoryStore = parseStoredMemoryStoreDraft(repository.loadSensitiveDraft(MEMORY_SETTINGS_DRAFT_KEY))
+		draftsLoaded = true
+	}
+
+	LaunchedEffect(refresh, draftsLoaded) {
+		if (!draftsLoaded) return@LaunchedEffect
 		loading = true
 		error = null
 		val result = repository.read("settings.get")
@@ -228,6 +237,19 @@ fun SettingsScreen(
 		}
 		toolCatalog = parseToolCatalog(catalogResult.getOrNull() as? JsonObject)
 		loading = false
+	}
+
+	fun requestSettingsDraftPersistence(
+		currentRuntime: RuntimeSettingsDraft? = runtime,
+		currentUser: UserSettingsDraft? = user,
+		currentAutomation: AutomationDraft? = automation,
+		currentMemoryStore: MemoryStoreDraft? = memoryStore,
+		currentToolPermissions: ToolPermissionsDraft? = toolPermissions,
+	) {
+		if (!draftsLoaded || loading) return
+		clara.app.ui.DurableUiWrites.launch {
+			persistSettingsDrafts(currentRuntime, currentUser, currentAutomation, currentMemoryStore, currentToolPermissions)
+		}
 	}
 
 	LaunchedEffect(notice, error) {
@@ -284,13 +306,8 @@ fun SettingsScreen(
 						RuntimeSettingsCard(
 							draft = draft,
 							apiKeyConfigured = apiKeyConfigured,
-							onChange = { next ->
-								if (persistSettingsDrafts(currentRuntime = next)) {
-									runtime = next
-									notice = null
-								}
-							},
-							onSave = {
+							onChange = { runtime = it; notice = null; requestSettingsDraftPersistence(currentRuntime = it) },
+							onSave = { actionScope.launch {
 								val validation = runtime?.validationError()
 								if (validation != null) {
 									error = validation
@@ -309,7 +326,7 @@ fun SettingsScreen(
 										savedRuntime = saved
 									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 								}
-							},
+							} },
 						)
 					}
 				}
@@ -317,13 +334,8 @@ fun SettingsScreen(
 					item {
 						ContextSettingsCard(
 							draft = draft,
-							onChange = { next ->
-								if (persistSettingsDrafts(currentUser = next)) {
-									user = next
-									notice = null
-								}
-							},
-							onSave = {
+							onChange = { user = it; notice = null; requestSettingsDraftPersistence(currentUser = it) },
+							onSave = { actionScope.launch {
 								val validation = user?.validationError()
 								if (validation != null) {
 									error = validation
@@ -337,7 +349,7 @@ fun SettingsScreen(
 										savedUser = current
 									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 								}
-							},
+							} },
 						)
 					}
 				}
@@ -345,13 +357,8 @@ fun SettingsScreen(
 					item {
 						AutomationSettingsCard(
 							draft = draft,
-							onChange = { next ->
-								if (persistSettingsDrafts(currentAutomation = next)) {
-									automation = next
-									notice = null
-								}
-							},
-							onSave = {
+							onChange = { automation = it; notice = null; requestSettingsDraftPersistence(currentAutomation = it) },
+							onSave = { actionScope.launch {
 								val validation = automation?.validationError()
 								if (validation != null) {
 									error = validation
@@ -365,7 +372,7 @@ fun SettingsScreen(
 										savedAutomation = current
 									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 								}
-							},
+							} },
 						)
 					}
 				}
@@ -373,13 +380,8 @@ fun SettingsScreen(
 					item {
 						MemoryStoreSettingsCard(
 							draft = draft,
-							onChange = { next ->
-								if (persistSettingsDrafts(currentMemoryStore = next)) {
-									memoryStore = next
-									notice = null
-								}
-							},
-							onSave = {
+							onChange = { memoryStore = it; notice = null; requestSettingsDraftPersistence(currentMemoryStore = it) },
+							onSave = { actionScope.launch {
 								val validation = memoryStore?.validationError()
 								if (validation != null) {
 									error = validation
@@ -395,7 +397,7 @@ fun SettingsScreen(
 										savedMemoryStore = saved
 									} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
 								}
-							},
+							} },
 						)
 					}
 				}
@@ -404,13 +406,8 @@ fun SettingsScreen(
 						ToolPermissionsSettingsCard(
 							draft = draft,
 							tools = toolCatalog,
-							onChange = { next ->
-								if (persistSettingsDrafts(currentToolPermissions = next)) {
-									toolPermissions = next
-									notice = null
-								}
-							},
-							onSave = {
+							onChange = { toolPermissions = it; notice = null; requestSettingsDraftPersistence(currentToolPermissions = it) },
+							onSave = { actionScope.launch {
 								val current = toolPermissions!!
 								val persistence = settingsDraftPersistence(currentToolPermissions = current, baselineToolPermissions = current)
 								val queued = queueSettingsUpdate(current.mutationPayload(), persistence)
@@ -419,7 +416,7 @@ fun SettingsScreen(
 									error = null
 									savedToolPermissions = current
 								} else error = queued.exceptionOrNull()?.message ?: "Could not queue settings"
-							},
+							} },
 						)
 					}
 				}

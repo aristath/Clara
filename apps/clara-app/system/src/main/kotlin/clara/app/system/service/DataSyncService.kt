@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -128,6 +129,8 @@ data class ChatStreamEnd(
  */
 class DataSyncService : Service() {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+	@Volatile
+	private var startRequested = false
 
 	lateinit var identity: DeviceIdentity
 		private set
@@ -180,34 +183,57 @@ class DataSyncService : Service() {
 
 	override fun onCreate() {
 		super.onCreate()
-		identity = DeviceIdentity(this)
-		db = MirrorDb(this)
-		engine = SyncEngine(scope, db)
-		// Restore the paired user for manual recovery pairings: the auth frame
-		// needs it until the box confirms the device (QR pairings derive the
-		// user from the token server-side, so they don't need it).
-		pairedUser = prefs().getString(KEY_USER, null)
-		// Remove credentials written by pre-production builds. Pairing secrets
-		// are now memory-only; process death before auth deliberately requires a
-		// fresh QR/PIN instead of leaving a reusable bearer secret at rest.
-		prefs().edit().remove(KEY_PAIRING_TOKEN).remove(KEY_PIN).remove(KEY_HOST).remove(KEY_RUNG).apply()
-		wireEngine()
-		if (db.recoverOldestMissingChatSession("chat-${UUID.randomUUID()}") != null) invalidateChatSession()
-		TorRuntime.start(this)
-		torPoll =
-			scope.launch {
-				TorRuntime.state.collect { state ->
-					torAlive = state.alive
-					torSocksPort = state.socksPort
-					notifyObservers()
+		// Keystore and encrypted SQLite initialization can contend with background
+		// sync for seconds. A Service shares the app's main thread, so performing
+		// either here freezes every visible Activity even though the service itself
+		// has an IO scope.
+		scope.launch { initializeStorageAndTransport() }
+	}
+
+	private suspend fun initializeStorageAndTransport() {
+		val initializedIdentity = DeviceIdentity(this)
+		val initializedDb = MirrorDb(this)
+		try {
+			kotlin.coroutines.coroutineContext.ensureActive()
+			identity = initializedIdentity
+			db = initializedDb
+			engine = SyncEngine(scope, db)
+			// Restore the paired user for manual recovery pairings: the auth frame
+			// needs it until the box confirms the device (QR pairings derive the
+			// user from the token server-side, so they don't need it).
+			pairedUser = prefs().getString(KEY_USER, null)
+			// Remove credentials written by pre-production builds. Pairing secrets
+			// are now memory-only; process death before auth deliberately requires a
+			// fresh QR/PIN instead of leaving a reusable bearer secret at rest.
+			prefs().edit().remove(KEY_PAIRING_TOKEN).remove(KEY_PIN).remove(KEY_HOST).remove(KEY_RUNG).apply()
+			wireEngine()
+			if (db.recoverOldestMissingChatSession("chat-${UUID.randomUUID()}") != null) invalidateChatSession()
+			kotlin.coroutines.coroutineContext.ensureActive()
+			TorRuntime.start(this)
+			torPoll =
+				scope.launch {
+					TorRuntime.state.collect { state ->
+						torAlive = state.alive
+						torSocksPort = state.socksPort
+						notifyObservers()
+					}
 				}
-			}
-		INSTANCE = this
-		registerCalendarObservers()
-		scheduleCalendarReconciliation(delayMs = 0)
-		refreshContactObserverRegistration()
-		scheduleContactReconciliation(delayMs = 0)
-		scheduleHealthCollection(force = true)
+			kotlin.coroutines.coroutineContext.ensureActive()
+			INSTANCE = this
+			registerCalendarObservers()
+			scheduleCalendarReconciliation(delayMs = 0)
+			refreshContactObserverRegistration()
+			scheduleContactReconciliation(delayMs = 0)
+			scheduleHealthCollection(force = true)
+			if (startRequested && hasPairing(this)) configureSavedEndpoint()
+		} catch (error: Throwable) {
+			initializedDb.close()
+			if (error is CancellationException) throw error
+			Log.e(TAG, "Could not initialize encrypted sync storage", error)
+			lastError = "Clara's encrypted local storage could not be opened"
+			notifyObservers()
+			stopSelf()
+		}
 	}
 
 	override fun onStartCommand(
@@ -216,7 +242,10 @@ class DataSyncService : Service() {
 		startId: Int,
 	): Int {
 		startForegroundMessaging()
-		if (connected) {
+		startRequested = true
+		if (!::engine.isInitialized) {
+			Unit
+		} else if (connected) {
 			// App reopened while already live — don't disturb the connection.
 			Unit
 		} else if (hasPairing(this)) {
@@ -238,9 +267,9 @@ class DataSyncService : Service() {
 		chatHistoryJob?.cancel()
 		uploadDrainJob?.cancel()
 		activeConn?.close()
-		engine.stop()
+		if (::engine.isInitialized) engine.stop()
 		scope.cancel()
-		db.close()
+		if (::db.isInitialized) db.close()
 		if (INSTANCE == this) INSTANCE = null
 		connected = false
 		notifyObservers()

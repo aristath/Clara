@@ -181,6 +181,14 @@ private data class AgentChoice(
 	val name: String,
 )
 
+private data class ComposerRestore(
+	val skillId: String?,
+	val temperature: Double,
+	val text: String,
+	val images: List<ChatPart.Image>,
+	val externalContexts: List<ChatPart.ExternalContext>,
+)
+
 internal data class ChatSettingsState(
 	val models: List<String>,
 	val defaultModel: String,
@@ -204,7 +212,7 @@ fun ChatSurface(
 	requestQrScan: (((String?) -> Unit) -> Unit)? = null,
 	requestOcrImages: (((List<Uri>) -> Unit) -> Unit)? = null,
 	requestScreenCapture: (() -> Unit)? = null,
-	headerAction: ChatHeaderAction? = null,
+	headerAction: ChatHeaderAction = ChatHeaderAction.NONE,
 	onHeaderActionHandled: () -> Unit = {},
 	onHeaderStateChanged: (ChatHeaderState) -> Unit = {},
 	draftRefreshRequest: String? = null,
@@ -234,8 +242,9 @@ fun ChatSurface(
 	val screenRecorder = providedScreenRecorder ?: defaultScreenRecorder
 	val screenRecordingState by screenRecorder.state.collectAsState()
 	val readyMeetingId = (meetingRecordingState as? MeetingRecordingState.Ready)?.recording?.id
-	val meetingReviewTitleDraft = remember(readyMeetingId) {
-		readyMeetingId?.let { repository.loadSensitiveDraft(meetingTitleDraftKey(it)) }
+	var meetingReviewTitleDraft by remember(readyMeetingId) { mutableStateOf<String?>(null) }
+	LaunchedEffect(readyMeetingId) {
+		meetingReviewTitleDraft = readyMeetingId?.let { repository.loadSensitiveDraft(meetingTitleDraftKey(it)) }
 	}
 	val photoCaptureStore = remember(context) { PhotoCaptureStore(context) }
 	val defaultTextReviewStore = remember(context) { TextContextReviewStore(context) }
@@ -259,13 +268,32 @@ fun ChatSurface(
 	var chatSettingsDialog by remember { mutableStateOf(false) }
 	var agents by remember { mutableStateOf<List<AgentChoice>>(emptyList()) }
 	var skills by remember { mutableStateOf<List<SkillRecord>>(emptyList()) }
-	var selectedSkillId by remember { mutableStateOf(controller.selectedSkillId()) }
+	var selectedSkillId by remember { mutableStateOf<String?>(null) }
 	var chatSettings by remember { mutableStateOf(ChatSettingsState(emptyList(), "", null)) }
 	var chatSettingsError by remember { mutableStateOf<String?>(null) }
-	var temperature by remember { mutableStateOf(controller.temperature()) }
-	var draft by remember(controller.activeSessionId) { mutableStateOf(controller.draft()) }
-	var draftImages by remember(controller.activeSessionId) { mutableStateOf(controller.draftImages()) }
-	var draftExternalContexts by remember(controller.activeSessionId) { mutableStateOf(controller.draftExternalContexts()) }
+	var temperature by remember { mutableStateOf(1.0) }
+	var draft by remember(controller.activeSessionId) { mutableStateOf("") }
+	var draftImages by remember(controller.activeSessionId) { mutableStateOf<List<ChatPart.Image>>(emptyList()) }
+	var draftExternalContexts by remember(controller.activeSessionId) { mutableStateOf<List<ChatPart.ExternalContext>>(emptyList()) }
+	var composerRestored by remember(controller.activeSessionId) { mutableStateOf(false) }
+	LaunchedEffect(controller, controller.activeSessionId) {
+		composerRestored = false
+		val restored = withContext(Dispatchers.IO) {
+			ComposerRestore(
+				skillId = controller.selectedSkillId(),
+				temperature = controller.temperature(),
+				text = controller.draft(),
+				images = controller.draftImages(),
+				externalContexts = controller.draftExternalContexts(),
+			)
+		}
+		selectedSkillId = restored.skillId
+		temperature = restored.temperature
+		draft = restored.text
+		draftImages = restored.images
+		draftExternalContexts = restored.externalContexts
+		composerRestored = true
+	}
 	var pendingUploads by remember { mutableStateOf<List<PendingUpload>>(emptyList()) }
 	var activeUpload by remember { mutableStateOf<PendingUpload?>(null) }
 	var uploadSent by remember { mutableStateOf(0L) }
@@ -275,19 +303,24 @@ fun ChatSurface(
 	var sendFeedback by remember { mutableStateOf<String?>(null) }
 	var sendFailed by remember { mutableStateOf(false) }
 	var showAttachmentSources by rememberSaveable { mutableStateOf(false) }
-	val restoredMeetingConsentTitle = remember(repository) { repository.loadSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY) }
-	var showMeetingConsent by remember(repository) { mutableStateOf(restoredMeetingConsentTitle != null) }
-	var meetingTitle by remember(repository) { mutableStateOf(restoredMeetingConsentTitle ?: MeetingRecordingStore.defaultTitle()) }
+	var showMeetingConsent by remember(repository) { mutableStateOf(false) }
+	var meetingTitle by remember(repository) { mutableStateOf(MeetingRecordingStore.defaultTitle()) }
 	var pendingMicrophoneAction by rememberSaveable { mutableStateOf<String?>(null) }
 	var showQrScanner by rememberSaveable { mutableStateOf(false) }
 	var pendingCameraAction by rememberSaveable { mutableStateOf<String?>(null) }
 	var pendingPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
 	var captureError by rememberSaveable { mutableStateOf<String?>(null) }
 	var captureErrorOffersSettings by rememberSaveable { mutableStateOf(false) }
-	val restoredTextReviewId = remember(repository) { repository.loadDraft(TEXT_REVIEW_ACTIVE_DRAFT_KEY) }
-	val restoredTextReviewCleanupId = remember(repository) { repository.loadDraft(TEXT_REVIEW_CLEANUP_DRAFT_KEY) }
-	var textReviewId by rememberSaveable { mutableStateOf(restoredTextReviewId) }
-	var textReviewCleanupId by rememberSaveable { mutableStateOf(restoredTextReviewCleanupId) }
+	var textReviewId by rememberSaveable { mutableStateOf<String?>(null) }
+	var textReviewCleanupId by rememberSaveable { mutableStateOf<String?>(null) }
+	LaunchedEffect(repository) {
+		repository.loadSensitiveDraft(MEETING_CONSENT_TITLE_DRAFT_KEY)?.let {
+			meetingTitle = it
+			showMeetingConsent = true
+		}
+		textReviewId = repository.loadDraft(TEXT_REVIEW_ACTIVE_DRAFT_KEY)
+		textReviewCleanupId = repository.loadDraft(TEXT_REVIEW_CLEANUP_DRAFT_KEY)
+	}
 	var textReviewRecoveryPending by rememberSaveable { mutableStateOf(false) }
 	var textReviewRecoveryAttempt by rememberSaveable { mutableIntStateOf(0) }
 	var textReview by remember { mutableStateOf<TextContextReview?>(null) }
@@ -301,7 +334,7 @@ fun ChatSurface(
 	var pinningLatest by remember { mutableStateOf(false) }
 	val connection by repository.connection.collectAsState()
 
-	fun saveMeetingDraft(
+	suspend fun saveMeetingDraft(
 		key: String,
 		value: String?,
 		action: String,
@@ -325,20 +358,23 @@ fun ChatSurface(
 		}
 	}
 
-	fun saveComposerDraft(
+	suspend fun saveComposerDraft(
 		text: String,
 		images: List<ChatPart.Image>,
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
 		relatedDraftUpdates: Map<String, String?> = emptyMap(),
-	): Boolean = controller.updateComposerDraft(text, images, skillId, externalContexts, relatedDraftUpdates)
+	): Boolean =
+		withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+			controller.updateComposerDraft(text, images, skillId, externalContexts, relatedDraftUpdates)
+		}
 
 	fun reportComposerDraftFailure() {
 		sendFeedback = "Couldn’t save this chat draft locally. Free storage and try again."
 		sendFailed = true
 	}
 
-	fun setImages(images: List<ChatPart.Image>): Boolean {
+	suspend fun setImages(images: List<ChatPart.Image>): Boolean {
 		if (!saveComposerDraft(draft, images, selectedSkillId, draftExternalContexts)) {
 			reportComposerDraftFailure()
 			return false
@@ -347,7 +383,7 @@ fun ChatSurface(
 		return true
 	}
 
-	fun setExternalContexts(
+	suspend fun setExternalContexts(
 		contexts: List<ChatPart.ExternalContext>,
 		relatedDraftUpdates: Map<String, String?> = emptyMap(),
 	): Boolean {
@@ -748,7 +784,7 @@ fun ChatSurface(
 					"meeting" -> {
 						if (meetingRecorder.start(meetingTitle)) {
 							showMeetingConsent = false
-							saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null, "finish starting the meeting recording")
+							scope.launch { saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null, "finish starting the meeting recording") }
 						} else {
 							showMeetingConsent = true
 							captureError = "Couldn’t start the meeting recording. Try again."
@@ -758,15 +794,17 @@ fun ChatSurface(
 				}
 			} else {
 				if (action == "meeting") {
-					val dismissed = saveMeetingDraft(
-						MEETING_CONSENT_TITLE_DRAFT_KEY,
-						null,
-						"dismiss the meeting recording request",
-					)
-					showMeetingConsent = !dismissed
-					if (dismissed) {
-						captureError = "Microphone access is required to record audio. You can allow it in Clara’s app settings."
-						captureErrorOffersSettings = true
+					scope.launch {
+						val dismissed = saveMeetingDraft(
+							MEETING_CONSENT_TITLE_DRAFT_KEY,
+							null,
+							"dismiss the meeting recording request",
+						)
+						showMeetingConsent = !dismissed
+						if (dismissed) {
+							captureError = "Microphone access is required to record audio. You can allow it in Clara’s app settings."
+							captureErrorOffersSettings = true
+						}
 					}
 				} else {
 					captureError = "Microphone access is required to record audio. You can allow it in Clara’s app settings."
@@ -813,16 +851,18 @@ fun ChatSurface(
 			return
 		}
 		val defaultTitle = MeetingRecordingStore.defaultTitle()
-		if (!saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, defaultTitle, "open the meeting recording request")) return
-		meetingTitle = defaultTitle
-		showMeetingConsent = true
+		scope.launch {
+			if (!saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, defaultTitle, "open the meeting recording request")) return@launch
+			meetingTitle = defaultTitle
+			showMeetingConsent = true
+		}
 	}
 
 	fun startMeetingRecording() {
 		if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
 			if (meetingRecorder.start(meetingTitle)) {
 				showMeetingConsent = false
-				saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null, "finish starting the meeting recording")
+				scope.launch { saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null, "finish starting the meeting recording") }
 			} else {
 				captureError = "Couldn’t start the meeting recording. Try again."
 				captureErrorOffersSettings = false
@@ -1048,9 +1088,12 @@ fun ChatSurface(
 	}
 	LaunchedEffect(draftRefreshRequest) {
 		if (draftRefreshRequest != null) {
-			draft = controller.draft()
-			draftImages = controller.draftImages()
-			draftExternalContexts = controller.draftExternalContexts()
+			val restored = withContext(Dispatchers.IO) {
+				Triple(controller.draft(), controller.draftImages(), controller.draftExternalContexts())
+			}
+			draft = restored.first
+			draftImages = restored.second
+			draftExternalContexts = restored.third
 		}
 	}
 	LaunchedEffect(composerFocusRequest) {
@@ -1074,7 +1117,7 @@ fun ChatSurface(
 		historyLoaded = true
 	}
 	LaunchedEffect(active) {
-		selectedSkillId = controller.selectedSkillId()
+		selectedSkillId = withContext(Dispatchers.IO) { controller.selectedSkillId() }
 		reactions = emptyMap()
 		if (active != null) {
 			val result = repository.read("sessions.reactions", buildJsonObject { put("sessionId", active) })
@@ -1124,21 +1167,24 @@ fun ChatSurface(
 			}
 		}
 	}
-	val compactionUnresolved =
-		remember(mirrorRevision, active) {
-			active != null &&
-				repository.queuedChanges(setOf("session.compact")).any { change ->
-					change.payload.string("sessionId") == active
-				}
-		}
-	val contextUsage = remember(liveRevision, mirrorRevision, active, compactionUnresolved) {
-		if (compactionUnresolved) null else controller.contextUsageTokens()
+	var compactionUnresolved by remember { mutableStateOf(false) }
+	LaunchedEffect(mirrorRevision, active) {
+		compactionUnresolved =
+			active != null && repository.queuedChanges(setOf("session.compact")).any { change ->
+				change.payload.string("sessionId") == active
+			}
+	}
+	var contextUsage by remember { mutableStateOf<Long?>(null) }
+	LaunchedEffect(liveRevision, mirrorRevision, active, compactionUnresolved) {
+		contextUsage = if (compactionUnresolved) null else withContext(Dispatchers.IO) { controller.contextUsageTokens() }
 	}
 	val activeName = activeSession?.name ?: "New chat"
+	val runRowsFlow = remember(repository) { repository.observeRows("runs") }
+	val runRows by runRowsFlow.collectAsState(emptyList())
 	val running =
-		remember(mirrorRevision, active) {
+		remember(runRows, active) {
 			active != null &&
-				repository.rows("runs").any { row ->
+				runRows.any { row ->
 					row.string("ref_id") == active && row.string("status") == "running"
 				}
 		}
@@ -1151,13 +1197,19 @@ fun ChatSurface(
 		)
 	}
 	LaunchedEffect(headerAction, historyLoading) {
+		if (headerAction == ChatHeaderAction.NONE) return@LaunchedEffect
 		if (historyLoading && headerAction in setOf(ChatHeaderAction.RENAME, ChatHeaderAction.ARCHIVE)) return@LaunchedEffect
 		when (headerAction) {
+			ChatHeaderAction.NONE -> return@LaunchedEffect
 			ChatHeaderAction.NEW_CHAT -> {
-				if (controller.newChat()) {
-					draft = controller.draft()
-					draftImages = controller.draftImages()
-					draftExternalContexts = controller.draftExternalContexts()
+				val opened = withContext(Dispatchers.IO) { controller.newChat() }
+				if (opened) {
+					val restored = withContext(Dispatchers.IO) {
+						Triple(controller.draft(), controller.draftImages(), controller.draftExternalContexts())
+					}
+					draft = restored.first
+					draftImages = restored.second
+					draftExternalContexts = restored.third
 					sendFeedback = null
 					sendFailed = false
 				} else {
@@ -1187,7 +1239,7 @@ fun ChatSurface(
 			ChatHeaderAction.COMPACT -> {
 				active?.let {
 					if (repository.mutate("session.compact", buildJsonObject { put("sessionId", it) }).isSuccess) {
-						controller.clearContextUsage()
+						withContext(Dispatchers.IO) { controller.clearContextUsage() }
 					} else {
 						sendFeedback = "Couldn’t queue chat compaction. Try again."
 						sendFailed = true
@@ -1202,7 +1254,7 @@ fun ChatSurface(
 				active?.let {
 					val archiving = activeSession?.archived != true
 					if (repository.mutate("session.archive", buildJsonObject { put("sessionId", it); put("archived", archiving) }).isSuccess) {
-						if (archiving && !controller.newChat()) {
+						if (archiving && !withContext(Dispatchers.IO) { controller.newChat() }) {
 							sendFeedback = "Archive queued, but Clara couldn’t open a new chat locally. Try New chat again."
 							sendFailed = true
 						}
@@ -1216,7 +1268,6 @@ fun ChatSurface(
 				chatActionError = null
 				deleteSession = true
 			}
-			null -> return@LaunchedEffect
 		}
 		onHeaderActionHandled()
 	}
@@ -1226,32 +1277,33 @@ fun ChatSurface(
 		dismissInput()
 		sendFeedback = null
 		sendFailed = false
-		if (stopAction && active != null) {
-			if (repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) }).isFailure) {
-				sendFeedback = "Couldn’t queue the stop request. Try again."
+		scope.launch {
+			if (stopAction && active != null) {
+				if (repository.mutate("chat.stop", buildJsonObject { put("sessionId", active) }).isFailure) {
+					sendFeedback = "Couldn’t queue the stop request. Try again."
+					sendFailed = true
+				}
+				return@launch
+			}
+			if (!hasComposerContent || pendingUploads.isNotEmpty()) return@launch
+			val text = draft.trim()
+			val queued = withContext(Dispatchers.IO) {
+				if (running && active != null) {
+					controller.steer(text, draftImages, draftExternalContexts)
+				} else {
+					controller.send(text, draftImages, selectedSkillId, draftExternalContexts)
+				}
+			}
+			if (queued) {
+				sendFeedback = if (running) "Direction queued" else null
+				draft = ""
+				draftImages = emptyList()
+				draftExternalContexts = emptyList()
+				if (!running) selectedSkillId = null
+			} else {
+				sendFeedback = "Couldn’t queue message. Try again."
 				sendFailed = true
 			}
-			return
-		}
-		if (!hasComposerContent || pendingUploads.isNotEmpty()) return
-		val text = draft.trim()
-		val queued =
-			if (running && active != null) {
-				controller.steer(text, draftImages, draftExternalContexts)
-			} else {
-				controller.send(text, draftImages, selectedSkillId, draftExternalContexts)
-			}
-		if (queued) {
-			sendFeedback = if (running) "Direction queued" else null
-			draft = ""
-			draftImages = emptyList()
-			draftExternalContexts = emptyList()
-			if (!running) {
-				selectedSkillId = null
-			}
-		} else {
-			sendFeedback = "Couldn’t queue message. Try again."
-			sendFailed = true
 		}
 	}
 
@@ -1296,16 +1348,15 @@ fun ChatSurface(
 						onEdit = {
 							val sessionId = active
 							if (sessionId != null) {
-								val draftKey = chatEditDraftKey(sessionId, message.id)
-								val value = repository.loadDraft(draftKey) ?: message.content
-								if (
-									repository.replaceDrafts(
+								scope.launch {
+									val draftKey = chatEditDraftKey(sessionId, message.id)
+									val value = repository.loadDraft(draftKey) ?: message.content
+									if (repository.replaceDrafts(
 										mapOf(
 											chatEditActiveKey(sessionId) to message.id,
 											draftKey to value,
 										),
-									).isSuccess
-								) {
+									).isSuccess) {
 									editingMessage = message
 									editText = value
 									editActionError = null
@@ -1314,18 +1365,20 @@ fun ChatSurface(
 								} else {
 									sendFeedback = "Couldn’t save this edit draft locally. Free storage and try again."
 									sendFailed = true
+									}
 								}
 							}
 						},
 						onReact = { messageId, type ->
-							val selected = reactions[messageId]
-							val op = if (selected == type) "message.reaction.clear" else "message.react"
-							val payload = buildJsonObject {
-								put("messageId", messageId)
-								active?.let { put(LOCAL_REACTION_SESSION_ID, it) }
-								if (op == "message.react") put("type", type)
-							}
-							if (repository.mutate(op, payload).isSuccess) {
+							scope.launch {
+								val selected = reactions[messageId]
+								val op = if (selected == type) "message.reaction.clear" else "message.react"
+								val payload = buildJsonObject {
+									put("messageId", messageId)
+									active?.let { put(LOCAL_REACTION_SESSION_ID, it) }
+									if (op == "message.react") put("type", type)
+								}
+								if (repository.mutate(op, payload).isSuccess) {
 								reactions = if (selected == type) reactions - messageId else reactions + (messageId to type)
 								if (sendFeedback == "Couldn’t save the reaction locally. Try again.") {
 									sendFeedback = null
@@ -1334,9 +1387,10 @@ fun ChatSurface(
 							} else {
 								sendFeedback = "Couldn’t save the reaction locally. Try again."
 								sendFailed = true
+								}
 							}
 						},
-						onRetryDelivery = { controller.retryDelivery(message.id) },
+						onRetryDelivery = { scope.launch { withContext(Dispatchers.IO) { controller.retryDelivery(message.id) } } },
 					)
 				}
 			}
@@ -1349,13 +1403,7 @@ fun ChatSurface(
 			) {
 				Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
 					Text("Next message uses ${selectedSkill.name}", modifier = Modifier.weight(1f))
-					IconButton(onClick = {
-						if (saveComposerDraft(draft, draftImages, null, draftExternalContexts)) {
-							selectedSkillId = null
-						} else {
-							reportComposerDraftFailure()
-						}
-					}) {
+					IconButton(onClick = { selectedSkillId = null }) {
 						Icon(Icons.Outlined.Close, contentDescription = "Remove selected skill")
 					}
 				}
@@ -1371,7 +1419,7 @@ fun ChatSurface(
 					Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
 						Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
 							Text(image.filename, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 210.dp))
-							IconButton(onClick = { setImages(draftImages.filterNot { it.assetId == image.assetId }) }) {
+							IconButton(onClick = { scope.launch { setImages(draftImages.filterNot { it.assetId == image.assetId }) } }) {
 								Icon(Icons.Outlined.Close, contentDescription = "Remove ${image.filename}")
 							}
 						}
@@ -1390,7 +1438,7 @@ fun ChatSurface(
 						Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
 							Text(external.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 210.dp))
 							IconButton(
-								onClick = { setExternalContexts(draftExternalContexts.filterNot { it == external }) },
+								onClick = { scope.launch { setExternalContexts(draftExternalContexts.filterNot { it == external }) } },
 							) { Icon(Icons.Outlined.Close, contentDescription = "Remove ${external.label}") }
 						}
 					}
@@ -1431,7 +1479,7 @@ fun ChatSurface(
 				onFinish = meetingRecorder::finish,
 				onRetry = meetingRecorder::retryFinalization,
 				onRename = { recording, title ->
-					runCatching { meetingRecorder.rename(recording, title) }
+					scope.launch { runCatching { meetingRecorder.rename(recording, title) }
 						.onSuccess { renamed ->
 							val key = meetingTitleDraftKey(recording.id)
 							if (shouldClearMeetingTitleDraft(repository.loadSensitiveDraft(key), title, renamed.title)) {
@@ -1442,17 +1490,22 @@ fun ChatSurface(
 							captureError = "Couldn’t rename the meeting recording: ${it.message ?: "storage unavailable"}"
 							captureErrorOffersSettings = false
 						}
+					}
 				},
 				titleDraft = meetingReviewTitleDraft,
 				onTitleDraftChanged = { recording, title ->
-					saveMeetingDraft(meetingTitleDraftKey(recording.id), title, "save the meeting title")
+					meetingReviewTitleDraft = title
+					scope.launch { saveMeetingDraft(meetingTitleDraftKey(recording.id), title, "save the meeting title") }
+					true
 				},
 				onAdd = ::stageMeetingRecording,
 				onDiscard = {
 					val ready = (meetingRecordingState as? MeetingRecordingState.Ready)?.recording
-					if (ready == null || saveMeetingDraft(meetingTitleDraftKey(ready.id), null, "discard the meeting recording")) {
-						voiceNotePlayer.stop()
-						meetingRecorder.discard()
+					scope.launch {
+						if (ready == null || saveMeetingDraft(meetingTitleDraftKey(ready.id), null, "discard the meeting recording")) {
+							voiceNotePlayer.stop()
+							meetingRecorder.discard()
+						}
 					}
 				},
 				addEnabled = activeUpload == null,
@@ -1520,12 +1573,16 @@ fun ChatSurface(
 			OutlinedTextField(
 				value = draft,
 				onValueChange = {
-					if (saveComposerDraft(it, draftImages, selectedSkillId, draftExternalContexts)) {
-						draft = it
-						sendFeedback = null
-						sendFailed = false
-					} else {
-						reportComposerDraftFailure()
+					draft = it
+					sendFeedback = null
+					sendFailed = false
+					val next = it
+					clara.app.ui.DurableUiWrites.launch {
+						if (!saveComposerDraft(next, draftImages, selectedSkillId, draftExternalContexts)) reportComposerDraftFailure()
+						else if (sendFeedback == "Couldn’t save this chat draft locally. Free storage and try again.") {
+							sendFeedback = null
+							sendFailed = false
+						}
 					}
 				},
 				modifier =
@@ -1600,14 +1657,17 @@ fun ChatSurface(
 	if (showMeetingConsent) {
 		MeetingConsentDialog(
 			title = meetingTitle,
-			onTitleChanged = { next ->
-				if (saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, next, "save the meeting title")) meetingTitle = next
+				onTitleChanged = { next ->
+					meetingTitle = next
+					scope.launch { saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, next, "save the meeting title") }
 			},
 			onStart = ::startMeetingRecording,
-			onDismiss = {
-				if (saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null, "dismiss the meeting recording request")) {
-					showMeetingConsent = false
-				}
+				onDismiss = {
+					scope.launch {
+						if (saveMeetingDraft(MEETING_CONSENT_TITLE_DRAFT_KEY, null, "dismiss the meeting recording request")) {
+							showMeetingConsent = false
+						}
+					}
 			},
 		)
 	}
@@ -1630,18 +1690,21 @@ fun ChatSurface(
 			review = review,
 			text = reviewText,
 			onTextChanged = {
-				val saved = textReviewId?.let { id -> repository.replaceDrafts(mapOf(textReviewDraftKey(id) to it)).isSuccess } ?: false
-				if (saved) {
-					reviewText = it
-					captureError = null
-				} else {
-					captureError = "Couldn’t save the reviewed text locally. Free storage and try again."
-					captureErrorOffersSettings = false
+				reviewText = it
+				captureError = null
+				val id = textReviewId
+				val next = it
+				if (id != null) clara.app.ui.DurableUiWrites.launch {
+					if (repository.replaceDrafts(mapOf(textReviewDraftKey(id) to next)).isFailure) {
+						captureError = "Couldn’t save the reviewed text locally. Free storage and try again."
+						captureErrorOffersSettings = false
+					} else if (captureError == "Couldn’t save the reviewed text locally. Free storage and try again.") captureError = null
 				}
 			},
 			onAdd = {
-				val completedReviewId = textReviewId
-				val contextPart =
+				scope.launch {
+					val completedReviewId = textReviewId
+					val contextPart =
 					ChatPart.ExternalContext(
 						source = review.source,
 						label = review.label,
@@ -1649,7 +1712,7 @@ fun ChatSurface(
 						text = reviewText.trim(),
 						capturedAt = review.capturedAt,
 					)
-				val cleanup =
+					val cleanup =
 					completedReviewId?.let {
 						mapOf(
 							TEXT_REVIEW_ACTIVE_DRAFT_KEY to null,
@@ -1657,18 +1720,20 @@ fun ChatSurface(
 							TEXT_REVIEW_CLEANUP_DRAFT_KEY to it,
 						)
 					}.orEmpty()
-				if (setExternalContexts(draftExternalContexts + contextPart, cleanup)) {
+					if (setExternalContexts(draftExternalContexts + contextPart, cleanup)) {
 					textReviewId = null
 					textReview = null
 					reviewText = ""
 					if (completedReviewId != null) {
 						textReviewCleanupId = completedReviewId
 					}
+					}
 				}
 			},
 			onDismiss = {
-				val dismissedReviewId = textReviewId
-				val discarded =
+				scope.launch {
+					val dismissedReviewId = textReviewId
+					val discarded =
 					dismissedReviewId != null &&
 						repository.replaceDrafts(
 							mapOf(
@@ -1677,7 +1742,7 @@ fun ChatSurface(
 								TEXT_REVIEW_CLEANUP_DRAFT_KEY to dismissedReviewId,
 							),
 						).isSuccess
-				if (discarded) {
+					if (discarded) {
 					textReviewId = null
 					textReviewCleanupId = dismissedReviewId
 					textReview = null
@@ -1685,6 +1750,7 @@ fun ChatSurface(
 				} else {
 					captureError = "Couldn’t discard the pending text review locally. Free storage and try again."
 					captureErrorOffersSettings = false
+					}
 				}
 			},
 		)
@@ -1712,15 +1778,11 @@ fun ChatSurface(
 					} else {
 						LazyColumn {
 							items(skills, key = { it.id }) { skill ->
-								Row(
-									Modifier.fillMaxWidth().clickable {
-										if (saveComposerDraft(draft, draftImages, skill.id, draftExternalContexts)) {
-											selectedSkillId = skill.id
-											skillDraftError = null
-											skillDialog = false
-										} else {
-											skillDraftError = "Couldn’t save this skill selection locally. Free storage and try again."
-										}
+							Row(
+								Modifier.fillMaxWidth().clickable {
+									selectedSkillId = skill.id
+									skillDraftError = null
+									skillDialog = false
 									}.padding(vertical = 8.dp),
 									verticalAlignment = Alignment.CenterVertically,
 								) {
@@ -1755,12 +1817,13 @@ fun ChatSurface(
 					OutlinedTextField(
 						renameValue,
 						{ next ->
+							renameValue = next
+							chatActionError = null
 							val sessionId = active
-							if (sessionId != null && repository.replaceDrafts(mapOf(chatRenameDraftKey(sessionId) to next)).isSuccess) {
-								renameValue = next
-								chatActionError = null
-							} else {
-								chatActionError = "Couldn’t save this rename draft locally. Free storage and try again."
+							if (sessionId != null) clara.app.ui.DurableUiWrites.launch {
+								if (repository.replaceDrafts(mapOf(chatRenameDraftKey(sessionId) to next)).isFailure) {
+									chatActionError = "Couldn’t save this rename draft locally. Free storage and try again."
+								} else if (chatActionError?.startsWith("Couldn’t save this rename draft") == true) chatActionError = null
 							}
 						},
 						label = { Text("Name") },
@@ -1769,11 +1832,11 @@ fun ChatSurface(
 				}
 			},
 			confirmButton = {
-				Button(
-					onClick = {
-						val sessionId = active ?: return@Button
-						if (
-							repository.mutateWithDraftUpdates(
+					Button(
+						onClick = {
+							val sessionId = active ?: return@Button
+							scope.launch { if (
+								repository.mutateWithDraftUpdates(
 								"session.rename",
 								buildJsonObject { put("sessionId", sessionId); put("name", renameValue.trim()) },
 								mapOf(chatRenameDraftKey(sessionId) to null),
@@ -1781,22 +1844,22 @@ fun ChatSurface(
 						) {
 							chatActionError = null
 							rename = false
-						} else {
-							chatActionError = "Couldn’t save the rename locally. Try again."
-						}
+							} else {
+								chatActionError = "Couldn’t save the rename locally. Try again."
+							} }
 					},
 					enabled = renameValue.isNotBlank(),
 				) { Text("Save") }
 			},
-			dismissButton = {
-				TextButton(onClick = {
-					val sessionId = active
-					if (sessionId != null && repository.replaceDrafts(mapOf(chatRenameDraftKey(sessionId) to null)).isSuccess) {
+				dismissButton = {
+					TextButton(onClick = {
+						val sessionId = active
+						scope.launch { if (sessionId != null && repository.replaceDrafts(mapOf(chatRenameDraftKey(sessionId) to null)).isSuccess) {
 						chatActionError = null
 						rename = false
-					} else {
-						chatActionError = "Couldn’t discard the rename draft locally. Free storage and try again."
-					}
+						} else {
+							chatActionError = "Couldn’t discard the rename draft locally. Free storage and try again."
+						} }
 				}) { Text("Cancel") }
 			},
 		)
@@ -1811,20 +1874,20 @@ fun ChatSurface(
 					chatActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 				}
 			},
-			confirmButton = {
-				TextButton(onClick = {
-					val sessionId = active ?: return@TextButton
-					if (repository.mutate("session.delete", buildJsonObject { put("sessionId", sessionId) }).isSuccess) {
-						val openedNewChat = controller.newChat()
+				confirmButton = {
+					TextButton(onClick = {
+						val sessionId = active ?: return@TextButton
+						scope.launch { if (repository.mutate("session.delete", buildJsonObject { put("sessionId", sessionId) }).isSuccess) {
+							val openedNewChat = withContext(Dispatchers.IO) { controller.newChat() }
 						chatActionError = null
 						deleteSession = false
 						if (!openedNewChat) {
 							sendFeedback = "Deletion queued, but Clara couldn’t open a new chat locally. Try New chat again."
 							sendFailed = true
 						}
-					} else {
-						chatActionError = "Couldn’t save the deletion locally. Try again."
-					}
+						} else {
+							chatActionError = "Couldn’t save the deletion locally. Try again."
+						} }
 				}) { Text("Delete", color = MaterialTheme.colorScheme.error) }
 			},
 			dismissButton = { TextButton(onClick = { chatActionError = null; deleteSession = false }) { Text("Cancel") } },
@@ -1840,16 +1903,16 @@ fun ChatSurface(
 					chatActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 				}
 			},
-			confirmButton = {
-				TextButton(onClick = {
-					val sessionId = active ?: return@TextButton
-					if (repository.mutate("session.clear", buildJsonObject { put("sessionId", sessionId) }).isSuccess) {
-						controller.clearContextUsage()
+				confirmButton = {
+					TextButton(onClick = {
+						val sessionId = active ?: return@TextButton
+						scope.launch { if (repository.mutate("session.clear", buildJsonObject { put("sessionId", sessionId) }).isSuccess) {
+							withContext(Dispatchers.IO) { controller.clearContextUsage() }
 						chatActionError = null
 						clearSession = false
-					} else {
-						chatActionError = "Couldn’t save the clear action locally. Try again."
-					}
+						} else {
+							chatActionError = "Couldn’t save the clear action locally. Try again."
+						} }
 				}) { Text("Clear", color = MaterialTheme.colorScheme.error) }
 			},
 			dismissButton = { TextButton(onClick = { chatActionError = null; clearSession = false }) { Text("Cancel") } },
@@ -1870,12 +1933,13 @@ fun ChatSurface(
 							Slider(
 								value = temperature.toFloat(),
 								onValueChange = {
-									val proposed = it.toDouble()
-									if (controller.updateTemperature(proposed)) {
-										temperature = proposed
-										chatSettingsError = null
-									} else {
-										chatSettingsError = "Couldn’t save chat temperature locally. Free storage and try again."
+									temperature = it.toDouble()
+									chatSettingsError = null
+									val next = it.toDouble()
+									clara.app.ui.DurableUiWrites.launch {
+										if (!withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { controller.updateTemperature(next) }) {
+											chatSettingsError = "Couldn’t save chat temperature locally. Free storage and try again."
+										} else chatSettingsError = null
 									}
 								},
 								valueRange = 0f..2f,
@@ -1901,12 +1965,12 @@ fun ChatSurface(
 										put("scope", "device")
 										put("patch", buildJsonObject { put("defaultModel", model) })
 									}
-									if (repository.mutate("settings.update", payload).isSuccess) {
+									scope.launch { if (repository.mutate("settings.update", payload).isSuccess) {
 										chatSettings = chatSettings.copy(defaultModel = model)
 										chatSettingsError = null
 									} else {
 										chatSettingsError = "Could not queue the model change"
-									}
+									} }
 								}.padding(vertical = 6.dp),
 								verticalAlignment = Alignment.CenterVertically,
 							) {
@@ -1935,15 +1999,16 @@ fun ChatSurface(
 			title = { Text("Edit and resend") },
 			text = {
 				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-					OutlinedTextField(
-						editText,
-						{ next ->
-							if (editDraftKey != null && repository.replaceDrafts(mapOf(editDraftKey to next)).isSuccess) {
+						OutlinedTextField(
+							editText,
+							{ next ->
 								editText = next
 								editActionError = null
-							} else {
-								editActionError = "Couldn’t save this edit draft locally. Free storage and try again."
-							}
+								if (editDraftKey != null) clara.app.ui.DurableUiWrites.launch {
+									if (repository.replaceDrafts(mapOf(editDraftKey to next)).isFailure) {
+										editActionError = "Couldn’t save this edit draft locally. Free storage and try again."
+									} else if (editActionError?.startsWith("Couldn’t save this edit draft") == true) editActionError = null
+								}
 						},
 						label = { Text("Message") },
 						modifier = Modifier.fillMaxWidth(),
@@ -1956,29 +2021,29 @@ fun ChatSurface(
 				}
 			},
 			confirmButton = {
-				Button(
-					onClick = {
-						if (controller.editAndResend(message.id, editText, images, selectedSkillId, externalContexts)) {
+					Button(
+						onClick = {
+							scope.launch { if (withContext(Dispatchers.IO) { controller.editAndResend(message.id, editText, images, selectedSkillId, externalContexts) }) {
 							selectedSkillId = null
 							closeEdit()
-						} else {
-							editActionError = "Couldn’t save the edited message locally. Try again."
-						}
+							} else {
+								editActionError = "Couldn’t save the edited message locally. Try again."
+							} }
 					},
 					enabled = editText.isNotBlank() || images.isNotEmpty() || externalContexts.isNotEmpty(),
 				) { Text("Resend") }
 			},
-			dismissButton = {
-				Row {
-					TextButton(onClick = {
-						if (controller.truncateBefore(message.id)) {
+				dismissButton = {
+					Row {
+						TextButton(onClick = {
+							scope.launch { if (withContext(Dispatchers.IO) { controller.truncateBefore(message.id) }) {
 							closeEdit()
-						} else {
-							editActionError = "Couldn’t save the history change locally. Try again."
-						}
-					}) { Text("Revert here") }
-					TextButton(onClick = {
-						if (
+							} else {
+								editActionError = "Couldn’t save the history change locally. Try again."
+							} }
+						}) { Text("Revert here") }
+						TextButton(onClick = {
+							scope.launch { if (
 							editDraftKey != null &&
 								repository.replaceDrafts(
 									mapOf(
@@ -1988,9 +2053,9 @@ fun ChatSurface(
 								).isSuccess
 						) {
 							closeEdit()
-						} else {
-							editActionError = "Couldn’t discard this edit draft locally. Free storage and try again."
-						}
+							} else {
+								editActionError = "Couldn’t discard this edit draft locally. Free storage and try again."
+							} }
 					}) { Text("Cancel") }
 				}
 			},
@@ -2004,12 +2069,12 @@ fun ChatSurface(
 					put("sessionId", sessionId)
 					if (agentId == null) put("agentId", kotlinx.serialization.json.JsonNull) else put("agentId", agentId)
 				}
-			if (repository.mutate("session.agent", payload).isSuccess) {
+			scope.launch { if (repository.mutate("session.agent", payload).isSuccess) {
 				chatActionError = null
 				agentDialog = false
 			} else {
 				chatActionError = "Couldn’t save the agent change locally. Try again."
-			}
+			} }
 		}
 		AlertDialog(
 			onDismissRequest = { chatActionError = null; agentDialog = false },

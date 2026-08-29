@@ -104,15 +104,15 @@ interface ChatController {
 
 	fun onChange(block: () -> Unit): () -> Unit
 
-	fun setActiveSession(id: String?): Boolean
+	suspend fun setActiveSession(id: String?): Boolean
 
-	fun newChat(): Boolean
+	suspend fun newChat(): Boolean
 
-	fun sessions(): List<ChatSession>
+	suspend fun sessions(): List<ChatSession>
 
-	fun messages(): List<ChatMsg>
+	suspend fun messages(): List<ChatMsg>
 
-	fun send(
+	suspend fun send(
 		text: String,
 		images: List<ChatPart.Image> = emptyList(),
 		skillId: String? = null,
@@ -120,27 +120,27 @@ interface ChatController {
 		relatedDraftUpdates: Map<String, String?> = emptyMap(),
 	): Boolean
 
-	fun steer(
+	suspend fun steer(
 		text: String,
 		images: List<ChatPart.Image> = emptyList(),
 		externalContexts: List<ChatPart.ExternalContext> = emptyList(),
 	): Boolean
 
-	fun temperature(): Double
+	suspend fun temperature(): Double
 
-	fun updateTemperature(value: Double): Boolean
+	suspend fun updateTemperature(value: Double): Boolean
 
-	fun contextUsageTokens(): Long?
+	suspend fun contextUsageTokens(): Long?
 
-	fun clearContextUsage()
+	suspend fun clearContextUsage()
 
-	fun selectedSkillId(): String?
+	suspend fun selectedSkillId(): String?
 
-	fun updateSelectedSkillId(value: String?): Boolean
+	suspend fun updateSelectedSkillId(value: String?): Boolean
 
-	fun truncateBefore(messageId: String): Boolean
+	suspend fun truncateBefore(messageId: String): Boolean
 
-	fun editAndResend(
+	suspend fun editAndResend(
 		messageId: String,
 		text: String,
 		images: List<ChatPart.Image> = emptyList(),
@@ -148,21 +148,21 @@ interface ChatController {
 		externalContexts: List<ChatPart.ExternalContext> = emptyList(),
 	): Boolean
 
-	fun retryDelivery(messageId: String): Boolean = false
+	suspend fun retryDelivery(messageId: String): Boolean = false
 
-	fun draft(): String
+	suspend fun draft(): String
 
-	fun updateDraft(value: String): Boolean
+	suspend fun updateDraft(value: String): Boolean
 
-	fun draftImages(): List<ChatPart.Image>
+	suspend fun draftImages(): List<ChatPart.Image>
 
-	fun updateDraftImages(images: List<ChatPart.Image>): Boolean
+	suspend fun updateDraftImages(images: List<ChatPart.Image>): Boolean
 
-	fun draftExternalContexts(): List<ChatPart.ExternalContext> = emptyList()
+	suspend fun draftExternalContexts(): List<ChatPart.ExternalContext> = emptyList()
 
-	fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>): Boolean
+	suspend fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>): Boolean
 
-	fun updateComposerDraft(
+	suspend fun updateComposerDraft(
 		text: String,
 		images: List<ChatPart.Image>,
 		skillId: String?,
@@ -219,7 +219,7 @@ class ChatModel(
 		for (l in onChangeListeners) runCatching { l() }
 	}
 
-	override fun setActiveSession(id: String?): Boolean {
+	override suspend fun setActiveSession(id: String?): Boolean {
 		val saved = commitActiveChatSession(prefs, id)
 		if (!saved) return false
 		activeSessionId = id
@@ -228,9 +228,9 @@ class ChatModel(
 		return true
 	}
 
-	override fun newChat(): Boolean = setActiveSession(null)
+	override suspend fun newChat(): Boolean = setActiveSession(null)
 
-	override fun sessions(): List<ChatSession> {
+	override suspend fun sessions(): List<ChatSession> {
 		val out = ArrayList<ChatSession>()
 		for (row in db.projectedRows("sessions")) {
 			parseChatSession(row.toString())?.let(out::add)
@@ -243,7 +243,7 @@ class ChatModel(
 	 * optimistic pending sends + the live stream buffer. A pending send drops
 	 * out once a mirrored user row with the same content appears.
 	 */
-	override fun messages(): List<ChatMsg> {
+	override suspend fun messages(): List<ChatMsg> {
 		val sid = activeSessionId
 		restorePendingChatMessages(sid)
 		val out = ArrayList<ChatMsg>()
@@ -382,7 +382,7 @@ class ChatModel(
 	 * (`{"version":1,"parts":[{type:"text",text},...]}`) — render only the
 	 * text parts. Plain (non-JSON) content passes through unchanged.
 	 */
-	override fun send(
+	override suspend fun send(
 		text: String,
 		images: List<ChatPart.Image>,
 		skillId: String?,
@@ -394,6 +394,7 @@ class ChatModel(
 		val content = encodedChatContent(trimmed, images, externalContexts)
 		val idemKey = "chat-${UUID.randomUUID()}"
 		val orderAfterId = messages().mapNotNull(ChatMsg::orderId).maxOrNull()
+		val chatTemperature = temperature()
 		val optimistic =
 			ChatMsg(
 				id = "p-$idemKey",
@@ -414,7 +415,7 @@ class ChatModel(
 					buildJsonObject {
 						put("content", content)
 						activeSessionId?.let { put("sessionId", it) }
-						put("temperature", temperature())
+						put("temperature", chatTemperature)
 						skillId?.takeIf(String::isNotBlank)?.let { put("skillId", it) }
 						put(CHAT_LOCAL_CREATED_AT, optimistic.createdAt)
 						orderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
@@ -429,7 +430,7 @@ class ChatModel(
 		return true
 	}
 
-	override fun steer(
+	override suspend fun steer(
 		text: String,
 		images: List<ChatPart.Image>,
 		externalContexts: List<ChatPart.ExternalContext>,
@@ -506,7 +507,7 @@ class ChatModel(
 		if (restored.isNotEmpty()) synchronized(pending) { pending += restored }
 	}
 
-	override fun retryDelivery(messageId: String): Boolean {
+	override suspend fun retryDelivery(messageId: String): Boolean {
 		val message = synchronized(pending) { pending.firstOrNull { it.id == messageId } } ?: return false
 		val key = message.idemKey ?: return false
 		val item = db.outboxItem(key) ?: return false
@@ -537,34 +538,34 @@ class ChatModel(
 		return dependencyKey.takeIf { db.outboxItem(it)?.status == "failed" }
 	}
 
-	override fun temperature(): Double = normalizeChatTemperature(prefs.getFloat(KEY_TEMPERATURE, DEFAULT_CHAT_TEMPERATURE.toFloat()).toDouble())
+	override suspend fun temperature(): Double = normalizeChatTemperature(prefs.getFloat(KEY_TEMPERATURE, DEFAULT_CHAT_TEMPERATURE.toFloat()).toDouble())
 
-	override fun updateTemperature(value: Double): Boolean {
+	override suspend fun updateTemperature(value: Double): Boolean {
 		val saved = prefs.edit().putFloat(KEY_TEMPERATURE, normalizeChatTemperature(value).toFloat()).commit()
 		if (saved) notifyChanged()
 		return saved
 	}
 
-	override fun contextUsageTokens(): Long? {
+	override suspend fun contextUsageTokens(): Long? {
 		val sid = activeSessionId ?: return null
 		val key = contextUsageKey(sid)
 		return if (prefs.contains(key)) prefs.getLong(key, 0) else null
 	}
 
-	override fun clearContextUsage() {
+	override suspend fun clearContextUsage() {
 		activeSessionId?.let { prefs.edit().remove(contextUsageKey(it)).apply() }
 		notifyChanged()
 	}
 
-	override fun selectedSkillId(): String? = db.loadDraft(skillDraftKey())?.takeIf(String::isNotBlank)
+	override suspend fun selectedSkillId(): String? = db.loadDraft(skillDraftKey())?.takeIf(String::isNotBlank)
 
-	override fun updateSelectedSkillId(value: String?): Boolean {
+	override suspend fun updateSelectedSkillId(value: String?): Boolean {
 		val saved = updateComposerDraft(draft(), draftImages(), value, draftExternalContexts())
 		if (saved) notifyChanged()
 		return saved
 	}
 
-	override fun truncateBefore(messageId: String): Boolean {
+	override suspend fun truncateBefore(messageId: String): Boolean {
 		val sid = activeSessionId ?: return false
 		val current = messages()
 		val index = current.indexOfFirst { it.id == messageId }
@@ -592,7 +593,7 @@ class ChatModel(
 		return true
 	}
 
-	override fun editAndResend(
+	override suspend fun editAndResend(
 		messageId: String,
 		text: String,
 		images: List<ChatPart.Image>,
@@ -660,23 +661,23 @@ class ChatModel(
 		return true
 	}
 
-	override fun draft(): String = db.loadDraft(draftKey()).orEmpty()
+	override suspend fun draft(): String = db.loadDraft(draftKey()).orEmpty()
 
-	override fun updateDraft(value: String): Boolean =
+	override suspend fun updateDraft(value: String): Boolean =
 		updateComposerDraft(value, draftImages(), selectedSkillId(), draftExternalContexts())
 
-	override fun draftImages(): List<ChatPart.Image> = decodeImageDraft(db.loadDraft(imageDraftKey()))
+	override suspend fun draftImages(): List<ChatPart.Image> = decodeImageDraft(db.loadDraft(imageDraftKey()))
 
-	override fun updateDraftImages(images: List<ChatPart.Image>): Boolean =
+	override suspend fun updateDraftImages(images: List<ChatPart.Image>): Boolean =
 		updateComposerDraft(draft(), images, selectedSkillId(), draftExternalContexts())
 
-	override fun draftExternalContexts(): List<ChatPart.ExternalContext> =
+	override suspend fun draftExternalContexts(): List<ChatPart.ExternalContext> =
 		decodeExternalContextDraft(db.loadDraft(externalContextDraftKey()))
 
-	override fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>): Boolean =
+	override suspend fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>): Boolean =
 		updateComposerDraft(draft(), draftImages(), selectedSkillId(), contexts)
 
-	override fun updateComposerDraft(
+	override suspend fun updateComposerDraft(
 		text: String,
 		images: List<ChatPart.Image>,
 		skillId: String?,

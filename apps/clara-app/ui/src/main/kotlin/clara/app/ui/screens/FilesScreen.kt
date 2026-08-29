@@ -84,6 +84,7 @@ import clara.app.ui.model.string
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -146,7 +147,8 @@ private fun WorkspaceFilesPane(
 	val revision by repository.revision.collectAsState()
 	var query by rememberSaveable { mutableStateOf("") }
 	var listing by remember { mutableStateOf<WorkspaceListing?>(null) }
-	var openedPath by remember(repository) { mutableStateOf(repository.loadDraft(ACTIVE_FILE_DETAIL_KEY).orEmpty()) }
+	var openedPath by remember(repository) { mutableStateOf("") }
+	LaunchedEffect(repository) { openedPath = repository.loadDraft(ACTIVE_FILE_DETAIL_KEY).orEmpty() }
 	var openedEntry by remember { mutableStateOf<WorkspaceEntry?>(null) }
 	var openedContent by remember { mutableStateOf<WorkspaceContent?>(null) }
 	var editorText by remember { mutableStateOf("") }
@@ -155,8 +157,12 @@ private fun WorkspaceFilesPane(
 	var error by remember { mutableStateOf<String?>(null) }
 	var notice by remember { mutableStateOf<String?>(null) }
 	var refresh by remember { mutableIntStateOf(0) }
-	var createTarget by remember(repository) { mutableStateOf(parseStoredWorkspaceCreateTarget(repository.loadDraft(ACTIVE_WORKSPACE_CREATE_KEY))) }
-	var renameTarget by remember(repository) { mutableStateOf(parseStoredWorkspaceEntry(repository.loadDraft(ACTIVE_WORKSPACE_RENAME_KEY))) }
+	var createTarget by remember(repository) { mutableStateOf<WorkspaceCreateTarget?>(null) }
+	var renameTarget by remember(repository) { mutableStateOf<WorkspaceEntry?>(null) }
+	LaunchedEffect(repository) {
+		createTarget = parseStoredWorkspaceCreateTarget(repository.loadDraft(ACTIVE_WORKSPACE_CREATE_KEY))
+		renameTarget = parseStoredWorkspaceEntry(repository.loadDraft(ACTIVE_WORKSPACE_RENAME_KEY))
+	}
 	var deleteTarget by remember { mutableStateOf<WorkspaceEntry?>(null) }
 	var downloaded by remember { mutableStateOf<DownloadedFile?>(null) }
 	var downloading by remember { mutableStateOf(false) }
@@ -169,7 +175,7 @@ private fun WorkspaceFilesPane(
 	var showUploadDialog by remember { mutableStateOf(false) }
 	var uploadOverwrite by rememberSaveable { mutableStateOf(false) }
 
-	fun openCreate(kind: CreateKind) {
+	suspend fun openCreate(kind: CreateKind) {
 		val target = WorkspaceCreateTarget(kind, currentPath)
 		repository.replaceDrafts(mapOf(ACTIVE_WORKSPACE_CREATE_KEY to storedWorkspaceCreateTarget(target))).fold(
 			onSuccess = {
@@ -180,7 +186,7 @@ private fun WorkspaceFilesPane(
 		)
 	}
 
-	fun openRename(entry: WorkspaceEntry) {
+	suspend fun openRename(entry: WorkspaceEntry) {
 		val draftKey = workspaceRenameDraftKey(entry.path)
 		repository.replaceDrafts(
 			mapOf(
@@ -310,7 +316,7 @@ private fun WorkspaceFilesPane(
 			}
 		}
 
-	fun closeFile() {
+	suspend fun closeFile() {
 		repository.replaceDrafts(mapOf(ACTIVE_FILE_DETAIL_KEY to null)).fold(
 			onSuccess = {
 				openedPath = ""
@@ -326,7 +332,7 @@ private fun WorkspaceFilesPane(
 		)
 	}
 
-	fun openFile(entry: WorkspaceEntry) {
+	suspend fun openFile(entry: WorkspaceEntry) {
 		repository.replaceDrafts(mapOf(ACTIVE_FILE_DETAIL_KEY to entry.path)).fold(
 			onSuccess = {
 				notice = null
@@ -347,7 +353,7 @@ private fun WorkspaceFilesPane(
 
 	BackHandler(enabled = openedPath.isNotEmpty() || currentPath.isNotEmpty()) {
 		if (openedPath.isNotEmpty()) {
-			closeFile()
+			scope.launch { closeFile() }
 		} else {
 			onCurrentPath(listing?.parentPath.orEmpty())
 			query = ""
@@ -394,9 +400,8 @@ private fun WorkspaceFilesPane(
 		}
 		loading = false
 	}
-
 	if (openedPath.isNotBlank() && openedEntry == null) {
-		DetailRestoringHeader("Restoring file", "Back to files", ::closeFile)
+		DetailRestoringHeader("Restoring file", "Back to files") { scope.launch { closeFile() } }
 		return
 	}
 
@@ -407,21 +412,20 @@ private fun WorkspaceFilesPane(
 			text = editorText,
 			dirty = editorText != originalText,
 			onText = { next ->
-				val content = openedContent ?: return@FileDetail
-				repository.replaceDrafts(mapOf(fileDraftKey(content.path) to next.takeIf { it != originalText })).fold(
-					onSuccess = {
-						editorText = next
-						error = null
-					},
-					onFailure = { error = "Couldn’t save this file draft locally. Free storage and try again." },
-				)
+				editorText = next
+				val content = openedContent
+				if (content != null) clara.app.ui.DurableUiWrites.launch {
+					if (repository.replaceDrafts(mapOf(fileDraftKey(content.path) to next.takeIf { it != originalText })).isFailure) {
+						error = "Couldn’t save this file draft locally. Free storage and try again."
+					} else if (error?.startsWith("Couldn’t save this file draft") == true) error = null
+				}
 			},
 			loading = loading,
 			downloading = downloading,
 			downloaded = downloaded,
 			error = error,
 			notice = notice,
-			onBack = ::closeFile,
+			onBack = { scope.launch { closeFile() } },
 			onDownload = {
 				val entry = openedEntry ?: return@FileDetail
 				downloading = true
@@ -443,9 +447,9 @@ private fun WorkspaceFilesPane(
 					exportLauncher.launch(file.displayName)
 				}
 			},
-			onSave = {
-				val content = openedContent ?: return@FileDetail
-				if (content.truncated) return@FileDetail
+			onSave = { scope.launch {
+				val content = openedContent ?: return@launch
+				if (content.truncated) return@launch
 				val queued =
 					repository.mutateWithDraftUpdates(
 						"file.write",
@@ -459,7 +463,7 @@ private fun WorkspaceFilesPane(
 				} else {
 					error = queued.exceptionOrNull()?.message ?: "Could not queue the save"
 				}
-			},
+			} },
 		)
 		return
 	}
@@ -505,13 +509,13 @@ private fun WorkspaceFilesPane(
 		}
 		item {
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				OutlinedButton(onClick = { openCreate(CreateKind.FOLDER) }, modifier = Modifier.weight(1f)) {
+				OutlinedButton(onClick = { scope.launch { openCreate(CreateKind.FOLDER) } }, modifier = Modifier.weight(1f)) {
 					Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
 						Icon(Icons.Outlined.CreateNewFolder, contentDescription = null)
 						Text("New folder")
 					}
 				}
-				Button(onClick = { openCreate(CreateKind.FILE) }, modifier = Modifier.weight(1f)) {
+				Button(onClick = { scope.launch { openCreate(CreateKind.FILE) } }, modifier = Modifier.weight(1f)) {
 					Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
 						Icon(Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = null)
 						Text("New file")
@@ -566,10 +570,10 @@ private fun WorkspaceFilesPane(
 								onCurrentPath(entry.path)
 								query = ""
 							} else {
-								openFile(entry)
+								scope.launch { openFile(entry) }
 							}
 						},
-						onRename = { openRename(entry) },
+						onRename = { scope.launch { openRename(entry) } },
 						onDelete = { error = null; deleteTarget = entry },
 					)
 				}
@@ -580,9 +584,11 @@ private fun WorkspaceFilesPane(
 
 	createTarget?.let { target ->
 		val draftKey = workspaceCreateDraftKey(target)
-		CreateWorkspaceDialog(
+		var initialCreate by remember(draftKey) { mutableStateOf<WorkspaceCreateDraft?>(null) }
+		LaunchedEffect(draftKey) { initialCreate = parseStoredWorkspaceCreateDraft(repository.loadDraft(draftKey)) ?: WorkspaceCreateDraft() }
+		initialCreate?.let { loaded -> CreateWorkspaceDialog(
 			kind = target.kind,
-			initial = parseStoredWorkspaceCreateDraft(repository.loadDraft(draftKey)) ?: WorkspaceCreateDraft(),
+			initial = loaded,
 			operationError = error,
 			onDraft = {
 				repository.replaceDrafts(mapOf(draftKey to storedWorkspaceCreateDraft(it))).fold(
@@ -593,23 +599,24 @@ private fun WorkspaceFilesPane(
 					},
 				)
 			},
-			onClose = {
+			onClose = { scope.launch {
 				repository.replaceDrafts(mapOf(ACTIVE_WORKSPACE_CREATE_KEY to null)).fold(
 					onSuccess = { error = null; createTarget = null },
 					onFailure = { error = "Couldn’t close this creation form because its recovery state could not be saved locally." },
 				)
-			},
-			onDiscard = {
+			} },
+			onDiscard = { scope.launch {
 				repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_WORKSPACE_CREATE_KEY to null)).fold(
 					onSuccess = { error = null; createTarget = null },
 					onFailure = { error = "Couldn’t discard this creation draft locally. Free storage and try again." },
 				)
-			},
+			} },
 			onCreate = { name, content ->
+				scope.launch {
 				val pathResult = runCatching { workspaceChildPath(target.directory, name) }
 				if (pathResult.isFailure) {
 					error = pathResult.exceptionOrNull()?.message
-					return@CreateWorkspaceDialog
+					return@launch
 				}
 				val path = pathResult.getOrThrow()
 				val op = if (target.kind == CreateKind.FOLDER) "file.mkdir" else "file.create"
@@ -640,15 +647,19 @@ private fun WorkspaceFilesPane(
 				} else {
 					error = "Could not save the creation locally. Try again."
 				}
+				}
 			},
 		)
+		}
 	}
 
 	renameTarget?.let { entry ->
 		val draftKey = workspaceRenameDraftKey(entry.path)
-		RenameWorkspaceDialog(
+		var initialRename by remember(draftKey) { mutableStateOf<String?>(null) }
+		LaunchedEffect(draftKey) { initialRename = repository.loadDraft(draftKey) ?: entry.path }
+		initialRename?.let { loaded -> RenameWorkspaceDialog(
 			entry = entry,
-			initialPath = repository.loadDraft(draftKey) ?: entry.path,
+			initialPath = loaded,
 			operationError = error,
 			onDraft = {
 				repository.replaceDrafts(mapOf(draftKey to it)).fold(
@@ -659,23 +670,24 @@ private fun WorkspaceFilesPane(
 					},
 				)
 			},
-			onClose = {
+			onClose = { scope.launch {
 				repository.replaceDrafts(mapOf(ACTIVE_WORKSPACE_RENAME_KEY to null)).fold(
 					onSuccess = { error = null; renameTarget = null },
 					onFailure = { error = "Couldn’t close this rename form because its recovery state could not be saved locally." },
 				)
-			},
-			onDiscard = {
+			} },
+			onDiscard = { scope.launch {
 				repository.replaceDrafts(mapOf(draftKey to null, ACTIVE_WORKSPACE_RENAME_KEY to null)).fold(
 					onSuccess = { error = null; renameTarget = null },
 					onFailure = { error = "Couldn’t discard this rename draft locally. Free storage and try again." },
 				)
-			},
+			} },
 			onRename = { rawPath ->
+				scope.launch {
 				val pathResult = runCatching { normalizeWorkspacePath(rawPath) }
 				if (pathResult.isFailure) {
 					error = pathResult.exceptionOrNull()?.message
-					return@RenameWorkspaceDialog
+					return@launch
 				}
 				val nextPath = pathResult.getOrThrow()
 				if (nextPath == entry.path) {
@@ -683,7 +695,7 @@ private fun WorkspaceFilesPane(
 						onSuccess = { error = null; renameTarget = null },
 						onFailure = { error = "Couldn’t discard this unchanged rename locally. Free storage and try again." },
 					)
-					return@RenameWorkspaceDialog
+					return@launch
 				}
 				val queued =
 					repository.mutateWithDraftUpdates(
@@ -715,8 +727,10 @@ private fun WorkspaceFilesPane(
 				} else {
 					error = "Could not save the rename locally. Try again."
 				}
+				}
 			},
 		)
+		}
 	}
 
 	deleteTarget?.let { entry ->
@@ -731,7 +745,7 @@ private fun WorkspaceFilesPane(
 			},
 			confirmButton = {
 				TextButton(
-					onClick = {
+					onClick = { scope.launch {
 						val queued = repository.mutate("file.delete", buildJsonObject { put("path", entry.path) })
 						if (queued.isSuccess) {
 							listing = listing?.apply(WorkspaceMutation.Delete(entry.path))
@@ -741,7 +755,7 @@ private fun WorkspaceFilesPane(
 						} else {
 							error = "Could not save the deletion locally. Try again."
 						}
-					},
+					} },
 				) { Text("Delete", color = MaterialTheme.colorScheme.error) }
 			},
 			dismissButton = { TextButton(onClick = { error = null; deleteTarget = null }) { Text("Cancel") } },
@@ -930,14 +944,15 @@ private fun CreateWorkspaceDialog(
 	kind: CreateKind,
 	initial: WorkspaceCreateDraft,
 	operationError: String?,
-	onDraft: (WorkspaceCreateDraft) -> Boolean,
+	onDraft: suspend (WorkspaceCreateDraft) -> Boolean,
 	onClose: () -> Unit,
 	onDiscard: () -> Unit,
 	onCreate: (name: String, content: String) -> Unit,
 ) {
 	var draft by remember(initial) { mutableStateOf(initial) }
 	fun updateDraft(value: WorkspaceCreateDraft) {
-		if (onDraft(value)) draft = value
+		draft = value
+		clara.app.ui.DurableUiWrites.launch { onDraft(value) }
 	}
 	AlertDialog(
 		onDismissRequest = onClose,
@@ -961,19 +976,23 @@ private fun RenameWorkspaceDialog(
 	entry: WorkspaceEntry,
 	initialPath: String,
 	operationError: String?,
-	onDraft: (String) -> Boolean,
+	onDraft: suspend (String) -> Boolean,
 	onClose: () -> Unit,
 	onDiscard: () -> Unit,
 	onRename: (path: String) -> Unit,
 ) {
 	var path by remember(initialPath) { mutableStateOf(initialPath) }
+	fun updatePath(value: String) {
+		path = value
+		clara.app.ui.DurableUiWrites.launch { onDraft(value) }
+	}
 	AlertDialog(
 		onDismissRequest = onClose,
 		title = { Text("Rename or move") },
 		text = {
 			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 				Text("Enter a path relative to Clara's workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-				OutlinedTextField(path, { next -> if (onDraft(next)) path = next }, label = { Text("Destination path") }, singleLine = true)
+				OutlinedTextField(path, ::updatePath, label = { Text("Destination path") }, singleLine = true)
 				operationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 			}
 		},

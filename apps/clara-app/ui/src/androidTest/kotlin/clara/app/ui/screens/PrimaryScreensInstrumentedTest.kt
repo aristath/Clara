@@ -38,9 +38,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import clara.app.system.chat.ChatController
 import clara.app.system.chat.ChatDelivery
@@ -75,6 +77,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -148,6 +154,28 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun chatRemainsInteractiveWhileEncryptedMirrorStateIsLoading() {
+		val releaseLoad = CountDownLatch(1)
+		val loadedOnMain = AtomicBoolean(true)
+		val source =
+			FakePrimarySource(
+				rowsLoader = { entity ->
+					if (entity == "runs") {
+						loadedOnMain.set(Looper.myLooper() == Looper.getMainLooper())
+						releaseLoad.await(5, TimeUnit.SECONDS)
+					}
+					emptyList()
+				},
+			)
+
+		compose.setContent { ChatTestApp(ClaraRepository(source), FakeChatController()) }
+
+		compose.onNodeWithText("Message Clara…").assertIsDisplayed()
+		assertFalse("Encrypted mirror state was loaded on Android's main thread", loadedOnMain.get())
+		releaseLoad.countDown()
+	}
+
+	@Test
 	fun chatShowsOutgoingDeliveryLifecycleAndRetriesFailures() {
 		val controller =
 			FakeChatController(
@@ -195,23 +223,23 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
-	fun chatComposerRejectsTextThatLocalStorageDidNotAccept() {
+	fun chatComposerStaysResponsiveAndReportsWhenDraftPersistenceFails() {
 		val controller = FakeChatController(composerDraftSaveSuccess = false)
 		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
 
 		compose.onNodeWithText("Message Clara…").performTextInput("Lost text")
+		compose.onNodeWithText("Lost text").assertIsDisplayed()
 		compose.onNodeWithText("Couldn’t save this chat draft locally. Free storage and try again.").assertIsDisplayed()
-		compose.onAllNodesWithText("Lost text").assertCountEquals(0)
 		compose.runOnIdle {
-			assertEquals("", controller.draft())
+			assertEquals("", runBlocking { controller.draft() })
 			controller.composerDraftSaveSuccess = true
 		}
 
-		compose.onNodeWithText("Message Clara…").performTextInput("Durable text")
+		compose.onNodeWithText("Lost text").performTextReplacement("Durable text")
 		compose.onNodeWithContentDescription("Send message").performClick()
 		compose.runOnIdle {
 			assertEquals(listOf("Durable text"), controller.sent)
-			assertEquals("", controller.draft())
+			assertEquals("", runBlocking { controller.draft() })
 		}
 	}
 
@@ -810,7 +838,7 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
-	fun chatSettingsRejectTemperatureThatLocalStorageDidNotAccept() {
+	fun chatSettingsStayResponsiveAndReportWhenTemperaturePersistenceFails() {
 		val source =
 			FakePrimarySource(
 				rpc =
@@ -827,13 +855,13 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("Chat settings").performClick()
 		compose.onNodeWithContentDescription("Temperature").performSemanticsAction(SemanticsActions.SetProgress) { set -> set(1.2f) }
 		compose.onNodeWithText("Couldn’t save chat temperature locally. Free storage and try again.").assertIsDisplayed()
-		compose.onNodeWithText("0.70").assertIsDisplayed()
+		compose.onNodeWithText("1.20").assertIsDisplayed()
 		compose.runOnIdle {
 			assertEquals(0.7, controller.selectedTemperature, 0.001)
 			controller.temperatureSaveSuccess = true
 		}
-		compose.onNodeWithContentDescription("Temperature").performSemanticsAction(SemanticsActions.SetProgress) { set -> set(1.2f) }
-		compose.onNodeWithText("1.20").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Temperature").performSemanticsAction(SemanticsActions.SetProgress) { set -> set(1.1f) }
+		compose.onNodeWithText("1.10").assertIsDisplayed()
 		compose.onAllNodesWithText("Couldn’t save chat temperature locally. Free storage and try again.").assertCountEquals(0)
 	}
 
@@ -1044,7 +1072,7 @@ class PrimaryScreensInstrumentedTest {
 		}
 		compose.runOnIdle {
 			assertTrue(actions.discarded.isEmpty())
-			assertTrue(controller.draftImages().isEmpty())
+			assertTrue(runBlocking { controller.draftImages() }.isEmpty())
 		}
 	}
 
@@ -1621,7 +1649,7 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
-	fun calendarEditorNeverPresentsInputThatCouldNotBeSavedToItsDraft() {
+	fun calendarEditorKeepsCurrentInputVisibleAndReportsDraftPersistenceFailure() {
 		val start = LocalDateTime.now().plusDays(2).withHour(10).withMinute(30).withSecond(0).withNano(0)
 		val source = FakePrimarySource(rows = mapOf("events" to listOf(eventRow(start))))
 		compose.setContent { ClaraTheme { CalendarScreen(ClaraRepository(source), requestReminderAccess = {}) } }
@@ -1631,14 +1659,14 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNode(hasText("Planning") and hasSetTextAction()).performTextReplacement("Lost event edit")
 
 		compose.onNodeWithText("Couldn’t save this event draft locally. Free storage and try again.").assertIsDisplayed()
-		compose.onNode(hasText("Planning") and hasSetTextAction()).assertIsDisplayed()
+		compose.onNode(hasText("Lost event edit") and hasSetTextAction()).assertIsDisplayed()
 		compose.runOnIdle {
 			assertTrue(source.drafts.values.none { it.contains("Lost event edit") })
 			source.draftSaveSuccess = true
 		}
-		compose.onNode(hasText("Planning") and hasSetTextAction()).performTextReplacement("Durable event edit")
+		compose.onNode(hasText("Lost event edit") and hasSetTextAction()).performTextReplacement("Durable event edit")
 		compose.onNode(hasText("Durable event edit") and hasSetTextAction()).assertIsDisplayed()
-		compose.runOnIdle { assertTrue(source.drafts.values.any { it.contains("Durable event edit") }) }
+		compose.waitUntil(5_000) { source.drafts.values.any { it.contains("Durable event edit") } }
 	}
 
 	@Test
@@ -1937,7 +1965,7 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
-	fun todoEditorNeverPresentsInputThatCouldNotBeSavedToItsDraft() {
+	fun todoEditorKeepsCurrentInputVisibleAndReportsDraftPersistenceFailure() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
 
@@ -1946,14 +1974,14 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNode(hasText("Foundation") and hasSetTextAction()).performTextReplacement("Lost edit")
 
 		compose.onNodeWithText("Couldn’t save this todo draft locally. Free storage and try again.").assertIsDisplayed()
-		compose.onNode(hasText("Foundation") and hasSetTextAction()).assertIsDisplayed()
+		compose.onNode(hasText("Lost edit") and hasSetTextAction()).assertIsDisplayed()
 		compose.runOnIdle {
 			assertTrue(source.drafts.values.none { it.contains("Lost edit") })
 			source.draftSaveSuccess = true
 		}
-		compose.onNode(hasText("Foundation") and hasSetTextAction()).performTextReplacement("Durable edit")
+		compose.onNode(hasText("Lost edit") and hasSetTextAction()).performTextReplacement("Durable edit")
 		compose.onNode(hasText("Durable edit") and hasSetTextAction()).assertIsDisplayed()
-		compose.runOnIdle { assertTrue(source.drafts.values.any { it.contains("Durable edit") }) }
+		compose.waitUntil(5_000) { source.drafts.values.any { it.contains("Durable edit") } }
 	}
 
 	@Test
@@ -2008,12 +2036,13 @@ class PrimaryScreensInstrumentedTest {
 		val moveEarlier =
 			compose.onNodeWithTag("Todo item 3").fetchSemanticsNode().config[SemanticsActions.CustomActions]
 				.first { it.label == "Move earlier" }
-		compose.runOnIdle { assertTrue(!moveEarlier.action()) }
+		compose.runOnIdle { assertTrue(moveEarlier.action()) }
 
 		compose.onNodeWithText("Couldn’t save the new todo order locally. Try again.").assertIsDisplayed()
-		val foundationTop = compose.onNodeWithText("Foundation").fetchSemanticsNode().boundsInRoot.top
-		val independentTop = compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top
-		assertTrue(foundationTop < independentTop)
+		compose.waitUntil(5_000) {
+			compose.onNodeWithText("Foundation").fetchSemanticsNode().boundsInRoot.top <
+				compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top
+		}
 		compose.runOnIdle { assertTrue(source.enqueued.isEmpty()) }
 	}
 
@@ -2212,14 +2241,17 @@ private fun ChatTestApp(
 ) {
 	var action by remember { mutableStateOf<ChatHeaderAction?>(null) }
 	var state by remember { mutableStateOf(ChatHeaderState(hasActiveChat = controller.activeSessionId != null)) }
+	var chatSessions by remember { mutableStateOf<List<ChatSession>>(emptyList()) }
+	val scope = rememberCoroutineScope()
+	LaunchedEffect(controller) { chatSessions = withContext(Dispatchers.IO) { controller.sessions() } }
 	ClaraTheme {
 		ClaraShell(
 			navigation = NavigationState(),
 			connection = ConnectionSnapshot(connected = true, route = "TOR"),
 			statusText = "🌿 Ready",
-			chatSessions = controller.sessions(),
+			chatSessions = chatSessions,
 			activeChatSessionId = controller.activeSessionId,
-			onChatSessionSelected = controller::setActiveSession,
+			onChatSessionSelected = { id -> scope.launch { withContext(Dispatchers.IO) { controller.setActiveSession(id) } } },
 			onNavigate = {},
 			headerActions = { ChatHeaderMenu(state, onAction = { action = it }) },
 		) {
@@ -2227,7 +2259,7 @@ private fun ChatTestApp(
 				repository = repository,
 				controller = controller,
 				requestScreenCapture = requestScreenCapture,
-				headerAction = action,
+				headerAction = action ?: ChatHeaderAction.NONE,
 				onHeaderActionHandled = { action = null },
 				onHeaderStateChanged = { state = it },
 			)
@@ -2268,15 +2300,15 @@ internal class FakeChatController(
 	var selectedSkill: String? = null
 
 	override fun onChange(block: () -> Unit): () -> Unit = {}
-	override fun setActiveSession(id: String?): Boolean {
+	override suspend fun setActiveSession(id: String?): Boolean {
 		if (!sessionSelectionSaveSuccess) return false
 		activeSessionId = id
 		return true
 	}
-	override fun newChat(): Boolean = setActiveSession(null)
-	override fun sessions(): List<ChatSession> = sessions
-	override fun messages(): List<ChatMsg> = messagesLoader?.invoke() ?: messages
-	override fun send(
+	override suspend fun newChat(): Boolean = setActiveSession(null)
+	override suspend fun sessions(): List<ChatSession> = sessions
+	override suspend fun messages(): List<ChatMsg> = messagesLoader?.invoke() ?: messages
+	override suspend fun send(
 		text: String,
 		images: List<ChatPart.Image>,
 		skillId: String?,
@@ -2291,7 +2323,7 @@ internal class FakeChatController(
 			sentExternalContexts += externalContexts
 			clearComposerDraft(includeSkill = true)
 		}
-	override fun steer(
+	override suspend fun steer(
 		text: String,
 		images: List<ChatPart.Image>,
 		externalContexts: List<ChatPart.ExternalContext>,
@@ -2303,18 +2335,18 @@ internal class FakeChatController(
 			sentExternalContexts += externalContexts
 			clearComposerDraft(includeSkill = false)
 		}
-	override fun temperature(): Double = selectedTemperature
-	override fun updateTemperature(value: Double): Boolean {
+	override suspend fun temperature(): Double = selectedTemperature
+	override suspend fun updateTemperature(value: Double): Boolean {
 		if (!temperatureSaveSuccess) return false
 		selectedTemperature = value
 		return true
 	}
-	override fun contextUsageTokens(): Long? = contextUsage
-	override fun clearContextUsage() { contextUsage = null }
-	override fun selectedSkillId(): String? = selectedSkill
-	override fun updateSelectedSkillId(value: String?): Boolean =
+	override suspend fun contextUsageTokens(): Long? = contextUsage
+	override suspend fun clearContextUsage() { contextUsage = null }
+	override suspend fun selectedSkillId(): String? = selectedSkill
+	override suspend fun updateSelectedSkillId(value: String?): Boolean =
 		updateComposerDraft(draftValue, imageDraft, value, externalContextDraft)
-	override fun truncateBefore(messageId: String): Boolean {
+	override suspend fun truncateBefore(messageId: String): Boolean {
 		val sessionId = activeSessionId ?: return false
 		val committed =
 			editDraftUpdates?.invoke(
@@ -2326,7 +2358,7 @@ internal class FakeChatController(
 		if (committed) truncatedBefore += messageId
 		return committed
 	}
-	override fun editAndResend(
+	override suspend fun editAndResend(
 		messageId: String,
 		text: String,
 		images: List<ChatPart.Image>,
@@ -2351,17 +2383,17 @@ internal class FakeChatController(
 			}
 		}
 	}
-	override fun retryDelivery(messageId: String): Boolean = true.also { retried += messageId }
-	override fun draft(): String = draftValue
-	override fun updateDraft(value: String): Boolean =
+	override suspend fun retryDelivery(messageId: String): Boolean = true.also { retried += messageId }
+	override suspend fun draft(): String = draftValue
+	override suspend fun updateDraft(value: String): Boolean =
 		updateComposerDraft(value, imageDraft, selectedSkill, externalContextDraft)
-	override fun draftImages(): List<ChatPart.Image> = imageDraft
-	override fun updateDraftImages(images: List<ChatPart.Image>): Boolean =
+	override suspend fun draftImages(): List<ChatPart.Image> = imageDraft
+	override suspend fun updateDraftImages(images: List<ChatPart.Image>): Boolean =
 		updateComposerDraft(draftValue, images, selectedSkill, externalContextDraft)
-	override fun draftExternalContexts(): List<ChatPart.ExternalContext> = externalContextDraft
-	override fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>): Boolean =
+	override suspend fun draftExternalContexts(): List<ChatPart.ExternalContext> = externalContextDraft
+	override suspend fun updateDraftExternalContexts(contexts: List<ChatPart.ExternalContext>): Boolean =
 		updateComposerDraft(draftValue, imageDraft, selectedSkill, contexts)
-	override fun updateComposerDraft(
+	override suspend fun updateComposerDraft(
 		text: String,
 		images: List<ChatPart.Image>,
 		skillId: String?,
@@ -2392,6 +2424,7 @@ internal class FakeChatController(
 internal class FakePrimarySource(
 	private val rpc: Map<String, JsonElement> = emptyMap(),
 	private val rows: Map<String, List<JsonObject>> = emptyMap(),
+	private val rowsLoader: ((String) -> List<JsonObject>)? = null,
 	private val uploadResult: UploadResult? = null,
 	private val uploadResults: Map<String, UploadResult> = emptyMap(),
 	var enqueueSuccess: Boolean = true,
@@ -2404,7 +2437,7 @@ internal class FakePrimarySource(
 	val drafts = mutableMapOf<String, String>()
 	private val sensitiveDrafts = mutableMapOf<String, String>()
 
-	override fun rows(entity: String): List<JsonObject> = rows[entity].orEmpty()
+	override fun rows(entity: String): List<JsonObject> = rowsLoader?.invoke(entity) ?: rows[entity].orEmpty()
 	override fun loadDraft(key: String): String? = drafts[key]
 	override fun saveDraft(key: String, value: String?) {
 		check(draftSaveSuccess) { "draft storage unavailable" }
