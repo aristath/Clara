@@ -233,6 +233,13 @@ export function phoneAccessibilityAudit(
 		...(row.package_name ? { package_name: row.package_name } : {}),
 		occurred_at: row.occurred_at,
 		detail: JSON.parse(row.detail_json) as Record<string, unknown>,
+		provenance: {
+			source: "android_accessibility_service",
+			schema_version: 1,
+			sensitivity: "device_control_audit",
+			untrusted: true,
+		},
+		content_boundary: "untrusted_external_data",
 	}))
 }
 

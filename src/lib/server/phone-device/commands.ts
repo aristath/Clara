@@ -1225,6 +1225,18 @@ export function phoneDeviceCommandStatus(
 		observation_id: typeof result.observation_id === "string" ? result.observation_id : null,
 		health_record_id: typeof result.health_record_id === "string" ? result.health_record_id : null,
 		clipboard_text: typeof result.clipboard_text === "string" ? result.clipboard_text : null,
+		...(row.result_json
+			? {
+					result_provenance: {
+						source: "android_device_command_result",
+						schema_version: 1,
+						authenticated_device: true,
+						completed_by: row.completed_by,
+						untrusted: true,
+					},
+					result_content_boundary: "untrusted_external_data",
+				}
+			: {}),
 	}
 }
 

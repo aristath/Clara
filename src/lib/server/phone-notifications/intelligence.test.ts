@@ -87,6 +87,8 @@ describe("phone notification intelligence", () => {
 
 		const digest = buildPhoneNotificationDigest(notifications, "app")
 		expect(digest.total).toBe(2)
+		expect(digest.untrusted_external_data).toBe(true)
+		expect(digest.items.every((item) => item.content_boundary === "untrusted_external_data")).toBe(true)
 		expect(digest.items.map((item) => item.id)).toEqual(["alarm", "delivery"])
 		expect(digest.groups).toEqual(
 			expect.arrayContaining([

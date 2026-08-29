@@ -79,10 +79,18 @@ describe("phone contact knowledge tools", () => {
 
 	it("searches approved fields across the user's live devices without exposing device keys", () => {
 		const result = searchPhoneContacts({ query: "alex", limit: 10 }, "ari", app, userDb.db)
+		expect(result.untrusted_external_data).toBe(true)
 		expect(result.contacts).toHaveLength(3)
 		expect(result.contacts.map((row) => row.device_label)).toEqual(["Nothing Phone", "Nothing Phone", "Tablet"])
 		expect(result.contacts.every((row) => !("device_pubkey" in row))).toBe(true)
 		expect(result.contacts.every((row) => JSON.stringify(row).includes("dataBase64") === false)).toBe(true)
+		expect(
+			result.contacts.every(
+				(row) =>
+					row.content_boundary === "untrusted_external_data" &&
+					(row.provenance as Record<string, unknown>).untrusted === true,
+			),
+		).toBe(true)
 	})
 
 	it("resolves explicit relationship aliases but reports ambiguous names", () => {

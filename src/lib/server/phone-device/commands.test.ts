@@ -704,6 +704,14 @@ describe("phone device command queue", () => {
 			completed_at: 2_200,
 			completed_by: "android_device",
 			confirmation_policy: "always",
+			result_content_boundary: "untrusted_external_data",
+			result_provenance: {
+				source: "android_device_command_result",
+				schema_version: 1,
+				authenticated_device: true,
+				completed_by: "android_device",
+				untrusted: true,
+			},
 		})
 		expect(phoneDeviceCommandAudit(command.id, db).map((row) => row.event)).toEqual(["queued", "executed"])
 	})

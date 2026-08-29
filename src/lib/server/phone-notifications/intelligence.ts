@@ -239,6 +239,7 @@ export function buildPhoneNotificationDigest(
 	return {
 		total: sorted.length,
 		active: sorted.filter((item) => item.active === true).length,
+		untrusted_external_data: true,
 		groups: [...groups.values()],
 		items: sorted.map((item) => ({
 			id: item.id,
@@ -247,6 +248,8 @@ export function buildPhoneNotificationDigest(
 			summary: item.summary,
 			updated_at: item.updated_at,
 			correlations: item.correlations,
+			provenance: item.provenance,
+			content_boundary: "untrusted_external_data",
 		})),
 	}
 }

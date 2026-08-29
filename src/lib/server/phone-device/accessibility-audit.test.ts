@@ -66,7 +66,10 @@ describe("phone accessibility audit", () => {
 		}
 		expect(upsertPhoneAccessibilityAudit(reviewed, DEVICE_A, db)).toMatchObject({ event_type: "reviewed" })
 		expect(upsertPhoneAccessibilityAudit(reviewed, DEVICE_A, db)).toMatchObject({ event_type: "reviewed" })
-		expect(phoneAccessibilityAudit(commandId, db)).toHaveLength(1)
+		const audit = phoneAccessibilityAudit(commandId, db)
+		expect(audit).toHaveLength(1)
+		expect(audit[0]?.content_boundary).toBe("untrusted_external_data")
+		expect(audit[0]?.provenance).toMatchObject({ source: "android_accessibility_service", untrusted: true })
 		expect(() =>
 			upsertPhoneAccessibilityAudit(
 				{
