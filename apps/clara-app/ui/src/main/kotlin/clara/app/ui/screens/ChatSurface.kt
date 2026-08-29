@@ -160,6 +160,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -1111,12 +1112,14 @@ fun ChatSurface(
 	var loadedSessionId by remember(controller) { mutableStateOf<String?>(null) }
 	var historyLoaded by remember(controller) { mutableStateOf(false) }
 	val historyLoading = !historyLoaded || loadedSessionId != active
-	LaunchedEffect(controller, mirrorRevision, liveRevision, active) {
-		val snapshot = withContext(Dispatchers.IO) { controller.sessions() to controller.messages() }
-		sessions = snapshot.first
-		messages = snapshot.second
-		loadedSessionId = active
-		historyLoaded = true
+	LaunchedEffect(controller, active) {
+		snapshotFlow { mirrorRevision to liveRevision }.collect {
+			val snapshot = withContext(Dispatchers.IO) { controller.sessions() to controller.messages() }
+			sessions = snapshot.first
+			messages = snapshot.second
+			loadedSessionId = active
+			historyLoaded = true
+		}
 	}
 	LaunchedEffect(active) {
 		selectedSkillId = withContext(Dispatchers.IO) { controller.selectedSkillId() }
