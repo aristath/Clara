@@ -13,7 +13,12 @@
 			android:exported="true" />
 		<activity
 			android:name=".AccessibilityFixtureActivity"
-			android:exported="true" />
+			android:exported="true">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN" />
+				<category android:name="android.intent.category.LAUNCHER" />
+			</intent-filter>
+		</activity>
 		<activity
 			android:name=".DocumentViewerActivity"
 			android:exported="true"

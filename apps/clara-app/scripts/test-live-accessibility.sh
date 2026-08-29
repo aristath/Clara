@@ -26,11 +26,9 @@ fi
 
 ADB="$ANDROID_SDK_ROOT/platform-tools/adb"
 APP_APK="$APP_DIR/ui/build/outputs/apk/debug/ui-debug.apk"
-TEST_APK="$APP_DIR/ui/build/outputs/apk/androidTest/debug/ui-debug-androidTest.apk"
 FIXTURE_APK="$APP_DIR/release-smoke/build/outputs/apk/debug/release-smoke-debug.apk"
-RUNNER="clara.app.test/androidx.test.runner.AndroidJUnitRunner"
-TEST_CLASS="clara.app.ui.accessibility.LiveAccessibilityInstrumentedTest"
 APP_COMPONENT="clara.app/.system.accessibility.ClaraAccessibilityService"
+APP_RECEIVER="clara.app/clara.app.ui.accessibility.AccessibilityDebugReceiver"
 FIXTURE_RECEIVER="clara.release.smoke/.TestNotificationReceiver"
 if [[ ! -x "$ADB" ]]; then
 	echo "Android Debug Bridge is missing: $ADB" >&2
@@ -93,12 +91,11 @@ cleanup() {
 trap cleanup EXIT
 
 cd "$APP_DIR"
-./gradlew --no-daemon :ui:assembleDebug :ui:assembleDebugAndroidTest :release-smoke:assembleDebug
+./gradlew --no-daemon :ui:assembleDebug :release-smoke:assembleDebug
 "$ADB" -s "$ANDROID_SERIAL" uninstall clara.app.test >/dev/null 2>&1 || true
 "$ADB" -s "$ANDROID_SERIAL" uninstall clara.app >/dev/null 2>&1 || true
 "$ADB" -s "$ANDROID_SERIAL" uninstall clara.release.smoke >/dev/null 2>&1 || true
 "$ADB" -s "$ANDROID_SERIAL" install -r -t "$APP_APK" >/dev/null
-"$ADB" -s "$ANDROID_SERIAL" install -r -t "$TEST_APK" >/dev/null
 "$ADB" -s "$ANDROID_SERIAL" install -r -t "$FIXTURE_APK" >/dev/null
 "$ADB" -s "$ANDROID_SERIAL" shell pm grant clara.app android.permission.POST_NOTIFICATIONS
 "$ADB" -s "$ANDROID_SERIAL" shell am broadcast -n "$FIXTURE_RECEIVER" --es op accessibility_reset >/dev/null
@@ -142,20 +139,65 @@ VERIFY_LOG="$(mktemp)"
 ) >"$VERIFY_LOG" 2>&1 &
 VERIFY_JOB="$!"
 
-OUTPUT="$(
-	"$ADB" -s "$ANDROID_SERIAL" shell am instrument -w \
-		-e class "$TEST_CLASS" \
-		-e liveAccessibility true \
-		-e pairingPayloadBase64 "$PAIRING_PAYLOAD_BASE64" \
-		-e expectedConnectionRoute TOR \
-		"$RUNNER" 2>&1
-)"
-printf '%s\n' "$OUTPUT"
-if [[ "$OUTPUT" != *"OK (1 test)"* ]]; then
-	if [[ -s "$VERIFY_LOG" ]]; then
-		cat "$VERIFY_LOG" >&2
+PAIR_STATUS="$($ADB -s "$ANDROID_SERIAL" shell am broadcast -n "$APP_RECEIVER" --es op live_pair --es payload_base64 "$PAIRING_PAYLOAD_BASE64" | tr -d '\r')"
+grep -Fq "pairing_started=true" <<<"$PAIR_STATUS"
+
+deadline=$((SECONDS + 180))
+CONNECTION_STATUS=""
+while ((SECONDS < deadline)); do
+	CONNECTION_STATUS="$($ADB -s "$ANDROID_SERIAL" shell am broadcast -n "$APP_RECEIVER" --es op live_connection | tr -d '\r')"
+	if grep -Fq "connected=true,route=TOR" <<<"$CONNECTION_STATUS"; then
+		break
 	fi
-	echo "Live accessibility Android acceptance failed." >&2
+	sleep 0.25
+done
+grep -Fq "connected=true,route=TOR" <<<"$CONNECTION_STATUS"
+
+deadline=$((SECONDS + 240))
+PENDING_STATUS=""
+while ((SECONDS < deadline)); do
+	PENDING_STATUS="$($ADB -s "$ANDROID_SERIAL" shell am broadcast -n "$APP_RECEIVER" --es op live_pending | tr -d '\r')"
+	if grep -Fq "pending=true,id=" <<<"$PENDING_STATUS"; then
+		break
+	fi
+	sleep 0.25
+done
+COMMAND_ID="$(sed -n 's/.*pending=true,id=\([0-9a-fA-F-]*\).*/\1/p' <<<"$PENDING_STATUS")"
+if [[ ! "$COMMAND_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+	echo "The Core accessibility workflow did not reach Android." >&2
+	exit 1
+fi
+
+deadline=$((SECONDS + 30))
+NOTIFICATION_STATUS=""
+while ((SECONDS < deadline)); do
+	NOTIFICATION_STATUS="$($ADB -s "$ANDROID_SERIAL" shell am broadcast -n "$APP_RECEIVER" --es op live_notification --es command_id "$COMMAND_ID" | tr -d '\r')"
+	if grep -Fq "present=true,title=Review device control,text=Perform the external reviewed action,subtext=Clara device control" <<<"$NOTIFICATION_STATUS"; then
+		break
+	fi
+	sleep 0.1
+done
+grep -Fq "present=true,title=Review device control,text=Perform the external reviewed action,subtext=Clara device control" <<<"$NOTIFICATION_STATUS"
+
+START_STATUS="$($ADB -s "$ANDROID_SERIAL" shell am broadcast -n "$APP_RECEIVER" --es op live_start --es command_id "$COMMAND_ID" | tr -d '\r')"
+grep -Fq "started=true,request=Perform the external reviewed action,apps=1,steps=3,label=Clara release smoke" <<<"$START_STATUS"
+
+deadline=$((SECONDS + 30))
+RUN_STATUS=""
+while ((SECONDS < deadline)); do
+	RUN_STATUS="$($ADB -s "$ANDROID_SERIAL" shell am broadcast -n "$APP_RECEIVER" --es op live_status --es command_id "$COMMAND_ID" | tr -d '\r')"
+	if grep -Eq "status=(completed|failed|stopped)" <<<"$RUN_STATUS"; then
+		break
+	fi
+	sleep 0.1
+done
+if ! grep -Fq "status=completed" <<<"$RUN_STATUS"; then
+	echo "The Android accessibility workflow did not complete: $RUN_STATUS" >&2
+	exit 1
+fi
+grep -Eq "audit=.*reviewed.*confirmed.*started.*step_started.*step_succeeded.*completed" <<<"$RUN_STATUS"
+if grep -Eq "audit=.*(blocked|failed|stopped)" <<<"$RUN_STATUS"; then
+	echo "The Android accessibility audit contains a failure lifecycle: $RUN_STATUS" >&2
 	exit 1
 fi
 FIXTURE_STATUS="$($ADB -s "$ANDROID_SERIAL" shell am broadcast -n "$FIXTURE_RECEIVER" --es op accessibility_status | tr -d '\r')"
