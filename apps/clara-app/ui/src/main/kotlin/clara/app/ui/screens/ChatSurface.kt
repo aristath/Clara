@@ -1150,7 +1150,8 @@ fun ChatSurface(
 			),
 		)
 	}
-	LaunchedEffect(headerAction) {
+	LaunchedEffect(headerAction, historyLoading) {
+		if (historyLoading && headerAction in setOf(ChatHeaderAction.RENAME, ChatHeaderAction.ARCHIVE)) return@LaunchedEffect
 		when (headerAction) {
 			ChatHeaderAction.NEW_CHAT -> {
 				if (controller.newChat()) {
