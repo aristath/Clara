@@ -12,6 +12,7 @@ if [[ -z "$ANDROID_SDK_ROOT" ]]; then
 fi
 BUILD_TOOLS_VERSION="$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -1)"
 APKSIGNER="$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/apksigner"
+ZIPALIGN="$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/zipalign"
 APKANALYZER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/apkanalyzer"
 if [[ ! -x "$APKSIGNER" ]]; then
 	echo "Android apksigner is missing: $APKSIGNER" >&2
@@ -21,8 +22,20 @@ if [[ ! -x "$APKANALYZER" ]]; then
 	echo "Android APK Analyzer is missing: $APKANALYZER" >&2
 	exit 2
 fi
+if [[ ! -x "$ZIPALIGN" ]]; then
+	echo "Android zipalign is missing: $ZIPALIGN" >&2
+	exit 2
+fi
 if ! command -v jq >/dev/null 2>&1; then
 	echo "jq is required to read Android's release metadata." >&2
+	exit 2
+fi
+if ! command -v unzip >/dev/null 2>&1; then
+	echo "unzip is required to inspect Android native libraries." >&2
+	exit 2
+fi
+if ! command -v readelf >/dev/null 2>&1; then
+	echo "readelf is required to inspect Android native-library load alignment." >&2
 	exit 2
 fi
 
@@ -70,10 +83,44 @@ if [[ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
 	exit 1
 fi
 
+# Android 15+ devices may use 16 KB memory pages. ZIP alignment alone is not
+# sufficient: every arm64 ELF load segment must also be built for 16 KB pages.
+"$ZIPALIGN" -c -P 16 4 "$DIST_APK"
+mapfile -t ARM64_LIBRARIES < <(unzip -Z1 "$DIST_APK" 'lib/arm64-v8a/*.so' 2>/dev/null || true)
+if ((${#ARM64_LIBRARIES[@]} == 0)); then
+	echo "Release APK has no arm64-v8a native libraries." >&2
+	exit 1
+fi
+ALIGNMENT_TEMP="$(mktemp -d /tmp/clara-release-alignment.XXXXXX)"
+cleanup_alignment() {
+	if [[ -n "${ALIGNMENT_TEMP:-}" && -d "$ALIGNMENT_TEMP" ]]; then
+		find "$ALIGNMENT_TEMP" -depth -delete
+	fi
+}
+trap cleanup_alignment EXIT
+for library in "${ARM64_LIBRARIES[@]}"; do
+	extracted="$ALIGNMENT_TEMP/library.so"
+	unzip -p "$DIST_APK" "$library" >"$extracted"
+	mapfile -t load_alignments < <(readelf -lW "$extracted" | awk '$1 == "LOAD" {print $NF}')
+	if ((${#load_alignments[@]} == 0)); then
+		echo "Could not inspect ELF load segments in $library." >&2
+		exit 1
+	fi
+	for alignment in "${load_alignments[@]}"; do
+		if [[ ! "$alignment" =~ ^0x[0-9a-fA-F]+$ ]] || ((alignment < 0x4000)); then
+			echo "$library has an incompatible PT_LOAD alignment: $alignment" >&2
+			exit 1
+		fi
+	done
+done
+cleanup_alignment
+trap - EXIT
+
 (
 	cd "$DIST_DIR"
 	sha256sum "$(basename "$DIST_APK")" >"$(basename "$DIST_APK").sha256"
 )
 echo "Packaged $DIST_APK"
 echo "Certificate SHA-256: $ACTUAL_CERT_SHA256"
+echo "16 KB ZIP and arm64 ELF alignment verified (${#ARM64_LIBRARIES[@]} libraries)"
 cat "$DIST_APK.sha256"
