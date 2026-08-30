@@ -71,6 +71,9 @@ if [[ ! "$REMOTE_STARTED_AT" =~ ^[0-9]+$ ]]; then
 fi
 COMMAND_JOB=""
 COMMAND_LOG=""
+CHAT_FIXTURE_ID=""
+CHAT_FIXTURE_NAME="Android release smoke chat $REMOTE_STARTED_AT"
+CHAT_FIXTURE_MESSAGE="Signed release cached conversation $REMOTE_STARTED_AT"
 READY_MARKER="/data/local/tmp/clara-release-smoke-ready"
 NAVIGATION_DONE_MARKER="/data/local/tmp/clara-release-smoke-navigation-done"
 
@@ -90,11 +93,31 @@ cleanup() {
 	if [[ -n "$CLOCK_PACKAGE" ]]; then
 		"$ADB" -s "$ANDROID_SERIAL" shell pm clear "$CLOCK_PACKAGE" >/dev/null 2>&1 || true
 	fi
+	if [[ -n "$CHAT_FIXTURE_ID" ]]; then
+		ssh "$CLARA_SSH_TARGET" \
+			"service_token=\$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); curl -fsS -X DELETE -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" http://127.0.0.1:3000/api/sessions/$CHAT_FIXTURE_ID >/dev/null" \
+			>/dev/null 2>&1 || true
+	fi
 	ssh "$CLARA_SSH_TARGET" \
 		"rm -f /var/home/aristath/.clara/release-smoke/document.txt; rmdir /var/home/aristath/.clara/release-smoke 2>/dev/null || true; service_token=\$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); device_ids=\$(curl -fsS -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" http://127.0.0.1:3000/api/pipe/devices | jq -r --arg label '$DEVICE_MODEL' --arg user '$CLARA_USER_ID' --argjson started '$REMOTE_STARTED_AT' '.devices[] | select(.label == \$label and .user == \$user and .createdAt >= \$started and (.revoked | not)) | .id'); for device_id in \$device_ids; do curl -fsS -X POST -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" \"http://127.0.0.1:3000/api/pipe/devices/\$device_id/revoke\" >/dev/null; done" \
 		>/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+
+CHAT_FIXTURE_JSON="$(
+	jq -nc --arg name "$CHAT_FIXTURE_NAME" '{name: $name}' |
+		ssh "$CLARA_SSH_TARGET" \
+			'service_token=$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); curl -fsS -H "content-type: application/json" -H "x-clara-service-token: $service_token" -H "x-clara-service-user: '"$CLARA_USER_ID"'" --data-binary @- http://127.0.0.1:3000/api/sessions'
+)"
+CHAT_FIXTURE_ID="$(jq -er '.id' <<<"$CHAT_FIXTURE_JSON")"
+if [[ ! "$CHAT_FIXTURE_ID" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+	echo "Clara returned an invalid release-smoke chat id: $CHAT_FIXTURE_ID" >&2
+	exit 1
+fi
+jq -nc --arg role user --arg content "$CHAT_FIXTURE_MESSAGE" '{role: $role, content: $content}' |
+	ssh "$CLARA_SSH_TARGET" \
+		"service_token=\$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); curl -fsS -H 'content-type: application/json' -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" --data-binary @- http://127.0.0.1:3000/api/sessions/$CHAT_FIXTURE_ID/messages" \
+		>/dev/null
 
 cd "$APP_DIR"
 if [[ -n "$CLOCK_PACKAGE" ]]; then
@@ -148,6 +171,8 @@ INSTRUMENTATION_ARGS=(
 	-e expectedConnectionRoute "TOR"
 	-e expectedVersionName "$VERSION_NAME"
 	-e handoffKind "$SMOKE_COMMAND"
+	-e expectedChatName "$CHAT_FIXTURE_NAME"
+	-e expectedChatMessage "$CHAT_FIXTURE_MESSAGE"
 )
 if [[ -n "$CLOCK_PACKAGE" ]]; then
 	INSTRUMENTATION_ARGS+=(-e expectedClockPackage "$CLOCK_PACKAGE")
