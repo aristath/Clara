@@ -39,6 +39,8 @@ class SignedReleaseClaraTest {
 		val handoffKind = arguments.getString(ARG_HANDOFF_KIND) ?: "call"
 		val expectedClockPackage = arguments.getString(ARG_CLOCK_PACKAGE).orEmpty()
 		val expectedMessagingPackage = arguments.getString(ARG_MESSAGING_PACKAGE).orEmpty()
+		val expectedChatName = requireNotNull(arguments.getString(ARG_CHAT_NAME))
+		val expectedChatMessage = requireNotNull(arguments.getString(ARG_CHAT_MESSAGE))
 		require(handoffKind in setOf("call", "message", "timer", "volume", "clipboard", "document"))
 		val expectedLabel = "Tor connected"
 		val context = instrumentation.context
@@ -69,7 +71,7 @@ class SignedReleaseClaraTest {
 		)
 		allowNotifications(device, context.packageManager)
 		assertTrue(device.wait(Until.hasObject(By.descContains("Connectivity: $expectedLabel.")), PAIRING_TIMEOUT_MS))
-		openFirstPreviousChat(device)
+		openKnownPreviousChat(device, expectedChatName, expectedChatMessage)
 
 		openAndRequire(device, "Calendar", "Agenda")
 		openAndRequire(device, "Todos", "Open")
@@ -256,23 +258,28 @@ class SignedReleaseClaraTest {
 		device.wait(Until.gone(By.text("Stay in the loop")), SCREEN_TIMEOUT_MS)
 	}
 
-	private fun openFirstPreviousChat(device: UiDevice) {
+	private fun openKnownPreviousChat(
+		device: UiDevice,
+		expectedName: String,
+		expectedMessage: String,
+	) {
 		clickDescription(device, "Open navigation menu")
 		device.waitForIdle()
+		val chatDescription = "Open chat: $expectedName"
 		assertTrue(
-			"No previous chats appeared under Chat",
-			device.wait(Until.hasObject(By.descStartsWith("Open chat: ")), SCREEN_TIMEOUT_MS),
+			"The known Core conversation did not appear under Chat",
+			device.wait(Until.hasObject(By.desc(chatDescription)), SCREEN_TIMEOUT_MS),
 		)
 		repeat(4) {
-			val previousChat = device.findObjects(By.descStartsWith("Open chat: ")).firstOrNull { clickableTarget(it) != null }
+			val previousChat = device.findObjects(By.desc(chatDescription)).firstOrNull { clickableTarget(it) != null }
 			if (previousChat != null) {
 				try {
 					clickAction(device, previousChat)
 					assertTrue("Previous chat did not open", device.wait(Until.hasObject(By.desc("Chat screen")), SCREEN_TIMEOUT_MS))
 					assertTrue("Previous chat input did not load", device.wait(Until.hasObject(By.text("Message Clara…")), SCREEN_TIMEOUT_MS))
 					assertTrue(
-						"Previous chat opened without rendering any messages",
-						device.wait(Until.hasObject(By.descStartsWith("Chat message: ")), SCREEN_TIMEOUT_MS),
+						"The known Core conversation opened without its cached message",
+						device.wait(Until.hasObject(By.text(expectedMessage)), SCREEN_TIMEOUT_MS),
 					)
 					return
 				} catch (_: StaleObjectException) {
@@ -390,6 +397,8 @@ class SignedReleaseClaraTest {
 		const val ARG_HANDOFF_KIND = "handoffKind"
 		const val ARG_CLOCK_PACKAGE = "expectedClockPackage"
 		const val ARG_MESSAGING_PACKAGE = "expectedMessagingPackage"
+		const val ARG_CHAT_NAME = "expectedChatName"
+		const val ARG_CHAT_MESSAGE = "expectedChatMessage"
 		const val PAIRING_TIMEOUT_MS = 4 * 60_000L
 		const val SCREEN_TIMEOUT_MS = 30_000L
 		const val SHORT_TIMEOUT_MS = 250L
