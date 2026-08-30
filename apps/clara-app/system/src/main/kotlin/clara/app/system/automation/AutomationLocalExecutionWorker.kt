@@ -59,7 +59,7 @@ class AutomationLocalExecutionWorker(
 		}
 		if (terminalRuns > 0) {
 			val live = DataSyncService.INSTANCE
-			if (live != null) live.engine.nudge() else ClaraBackgroundSync.enqueueCatchUp(applicationContext)
+			if (live != null) live.engine.nudgeWrites() else ClaraBackgroundSync.enqueueCatchUp(applicationContext)
 		}
 		if (more) enqueue(applicationContext)
 		return Result.success()
