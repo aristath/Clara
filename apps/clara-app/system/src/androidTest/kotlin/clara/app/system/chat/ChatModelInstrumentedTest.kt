@@ -19,6 +19,7 @@ import clara.app.system.sync.CHAT_LOCAL_ORDER_AFTER_ID
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -56,7 +57,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun invalidatedBoxSessionClearsTheLiveAndPersistedSelection() {
+	fun invalidatedBoxSessionClearsTheLiveAndPersistedSelection() = runBlocking {
 		ChatModel(context).use { model ->
 			model.setActiveSession("deleted-session")
 			val detach = model.attach()
@@ -72,7 +73,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun newChatSelectionIsCommittedAcrossProcessRecreation() {
+	fun newChatSelectionIsCommittedAcrossProcessRecreation() = runBlocking {
 		ChatModel(context).use { model ->
 			assertTrue(model.setActiveSession("previous-session"))
 			assertTrue(model.newChat())
@@ -83,7 +84,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun acknowledgedSessionIsCommittedBeforeTheLiveModelChanges() {
+	fun acknowledgedSessionIsCommittedBeforeTheLiveModelChanges() = runBlocking {
 		ChatModel(context).use { model ->
 			val detach = model.attach()
 			try {
@@ -103,7 +104,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun pendingMessageSurvivesModelAndProcessRecreation() {
+	fun pendingMessageSurvivesModelAndProcessRecreation() = runBlocking {
 		val originalId =
 			ChatModel(context).use { model ->
 				model.setActiveSession("offline-session")
@@ -123,7 +124,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun queuedSendAtomicallyClearsEveryComposerFieldAcrossRecreation() {
+	fun queuedSendAtomicallyClearsEveryComposerFieldAcrossRecreation() = runBlocking {
 		val image = ChatPart.Image("asset-1", "reference.png", "image/png", "Reference")
 		val external = ChatPart.ExternalContext("android_share", "Shared page", uri = "https://example.test", text = "Context", capturedAt = 10)
 		ChatModel(context).use { model ->
@@ -148,7 +149,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun queuedSendAtomicallyCommitsRelatedSurfaceDraftAcrossRecreation() {
+	fun queuedSendAtomicallyCommitsRelatedSurfaceDraftAcrossRecreation() = runBlocking {
 		val assistantKey = "assistant-session"
 		MirrorDb(context).use { db -> assertTrue(db.replaceDrafts(mapOf(assistantKey to "unsent overlay prompt"))) }
 
@@ -169,7 +170,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun queuedSteerClearsItsContentButRetainsTheNextMessageSkill() {
+	fun queuedSteerClearsItsContentButRetainsTheNextMessageSkill() = runBlocking {
 		ChatModel(context).use { model ->
 			model.setActiveSession("offline-session")
 			assertTrue(model.updateComposerDraft("Direction", emptyList(), "research", emptyList()))
@@ -186,7 +187,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun queuedSteerSurvivesModelAndProcessRecreationAsTranscriptMessage() {
+	fun queuedSteerSurvivesModelAndProcessRecreationAsTranscriptMessage() = runBlocking {
 		MirrorDb(context).use { db ->
 			assertTrue(
 				db.enqueueOutbox(
@@ -220,7 +221,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun editedHistoryProjectionSurvivesModelAndProcessRecreation() {
+	fun editedHistoryProjectionSurvivesModelAndProcessRecreation() = runBlocking {
 		MirrorDb(context).use { db ->
 			db.replaceRows(
 				"messages",
@@ -254,7 +255,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun editAndResendAtomicallyReplacesHistoryAndItsPendingTailAcrossRecreation() {
+	fun editAndResendAtomicallyReplacesHistoryAndItsPendingTailAcrossRecreation() = runBlocking {
 		MirrorDb(context).use { db ->
 			db.replaceRows(
 				"messages",
@@ -294,7 +295,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun clearHistoryProjectionSurvivesFailureAcknowledgementAndProcessDeath() {
+	fun clearHistoryProjectionSurvivesFailureAcknowledgementAndProcessDeath() = runBlocking {
 		val payload =
 			buildJsonObject {
 				put("sessionId", "offline-session")
@@ -345,7 +346,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun deliberatelyDiscardingFailedClearHistoryRestoresTheMirroredTranscript() {
+	fun deliberatelyDiscardingFailedClearHistoryRestoresTheMirroredTranscript() = runBlocking {
 		MirrorDb(context).use { db ->
 			db.replaceRows(
 				"messages",
@@ -374,7 +375,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun outgoingMessageTracksSendingFailureRetryAndDelivery() {
+	fun outgoingMessageTracksSendingFailureRetryAndDelivery() = runBlocking {
 		ChatModel(context).use { model ->
 			assertTrue(model.send("Are you there?"))
 			val sending = model.messages().single()
@@ -396,7 +397,7 @@ class ChatModelInstrumentedTest {
 	}
 
 	@Test
-	fun outgoingMessageCapturesItsCanonicalTranscriptAnchor() {
+	fun outgoingMessageCapturesItsCanonicalTranscriptAnchor() = runBlocking {
 		MirrorDb(context).use { db ->
 			db.replaceRows(
 				"messages",
