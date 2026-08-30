@@ -1,5 +1,6 @@
 package clara.app.system.sync
 
+import android.content.ContentValues
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -127,6 +128,38 @@ class MirrorDbInstrumentedTest {
 			assertEquals(setOf("messages:7"), upgraded.messageRows("cached").keys)
 			assertTrue(upgraded.messageRows("cached").values.single().contains("Still here"))
 			assertFalse(upgraded.chatHistoryCacheState("cached").complete)
+		}
+	}
+
+	@Test
+	fun upgradingAFullPhoneCacheKeepsLargeChatsUsableAcrossRepeatedAppLaunches() {
+		val message = "A".repeat(3 * 1_024 * 1_024)
+		val payload =
+			buildJsonObject {
+				put("id", 88)
+				put("session_id", "large-cached-chat")
+				put("role", "assistant")
+				put("content", message)
+				put("created_at", 88)
+			}.toString()
+		MirrorDb(context).use { installed ->
+			installed.upsertRows("messages", mapOf("messages:88" to payload))
+			installed.writableDatabase.update(
+				"mirror",
+				ContentValues().apply { put("payload", payload) },
+				"entity = 'messages' AND rowkey = 'messages:88'",
+				null,
+			)
+			installed.writableDatabase.delete("message_index", null, null)
+			installed.writableDatabase.execSQL("DROP TABLE maintenance_state")
+			installed.writableDatabase.version = 27
+		}
+
+		repeat(3) {
+			MirrorDb(context).use { launched ->
+				val restored = launched.messageRows("large-cached-chat").values.single()
+				assertEquals(message.length, Json.parseToJsonElement(restored).jsonObject["content"]!!.jsonPrimitive.content.length)
+			}
 		}
 	}
 
@@ -895,11 +928,13 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
-	fun migratesLegacyPlaintextSensitiveCommandRowsOnReopen() {
+	fun upgradingAnInstalledCachePreservesAndProtectsSensitiveCommands() {
 		MirrorDb(context).use { db ->
 			db.writableDatabase.execSQL(
 				"INSERT INTO mirror(entity, rowkey, payload, updated_at) VALUES ('phoneCommands', 'legacy', '{\"input_text\":\"legacy secret\"}', 1)",
 			)
+			db.writableDatabase.execSQL("DROP TABLE maintenance_state")
+			db.writableDatabase.version = 27
 		}
 		MirrorDb(context).use { reopened ->
 			assertTrue(reopened.rows("phoneCommands").values.single().contains("legacy secret"))

@@ -163,6 +163,7 @@ class MirrorDb(
 		createV25Tables(db)
 		createV26Tables(db)
 		createV27Tables(db)
+		createV28Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -203,16 +204,52 @@ class MirrorDb(
 		if (oldVersion < 25) createV25Tables(db)
 		if (oldVersion < 26) createV26Tables(db)
 		if (oldVersion < 27) createV27Tables(db)
+		if (oldVersion < 28) {
+			createV28Tables(db)
+			db.delete("maintenance_state", "maintenance_key = ?", arrayOf(LEGACY_CACHE_MAINTENANCE))
+		}
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
 		super.onOpen(db)
 		if (!db.isReadOnly) {
-			migrateSensitivePayloads(db)
-			backfillMessageIndex(db)
-			backfillChatHistoryProjections(db)
+			runLegacyCacheMaintenanceOnce(db)
 		}
 	}
+
+	private fun runLegacyCacheMaintenanceOnce(db: SQLiteDatabase) {
+		if (legacyCacheMaintenanceComplete(db)) return
+		db.beginTransaction()
+		try {
+			if (!legacyCacheMaintenanceComplete(db)) {
+				migrateSensitivePayloads(db)
+				backfillMessageIndex(db)
+				backfillChatHistoryProjections(db)
+				db.insertOrThrow(
+					"maintenance_state",
+					null,
+					ContentValues().apply {
+						put("maintenance_key", LEGACY_CACHE_MAINTENANCE)
+						put("completed_at", System.currentTimeMillis())
+					},
+				)
+			}
+			db.setTransactionSuccessful()
+		} finally {
+			db.endTransaction()
+		}
+	}
+
+	private fun legacyCacheMaintenanceComplete(db: SQLiteDatabase): Boolean =
+		db.query(
+			"maintenance_state",
+			arrayOf("maintenance_key"),
+			"maintenance_key = ?",
+			arrayOf(LEGACY_CACHE_MAINTENANCE),
+			null,
+			null,
+			null,
+		).use { it.moveToFirst() }
 
 	private fun backfillMessageIndex(db: SQLiteDatabase) {
 		val indexed =
@@ -226,19 +263,14 @@ class MirrorDb(
 				cursor.getLong(0)
 			}
 		if (indexed == mirrored) return
-		db.beginTransaction()
-		try {
-			db.delete("message_index", null, null)
-			db.query("mirror", arrayOf("rowkey", "payload"), "entity = 'messages'", null, null, null, null).use { cursor ->
-				while (cursor.moveToNext()) {
-					val rowkey = cursor.getString(0)
-					val payload = decodeMirrorPayload("messages", rowkey, cursor.getString(1))
-					indexMessageRow(db, rowkey, payload)
-				}
-			}
-			db.setTransactionSuccessful()
-		} finally {
-			db.endTransaction()
+		db.delete("message_index", null, null)
+		val rowkeys = mutableListOf<String>()
+		db.query("mirror", arrayOf("rowkey"), "entity = 'messages'", null, null, null, null).use { cursor ->
+			while (cursor.moveToNext()) rowkeys += cursor.getString(0)
+		}
+		for (rowkey in rowkeys) {
+			val stored = readTextInChunks(db, "mirror", "payload", "entity = ? AND rowkey = ?", arrayOf("messages", rowkey)) ?: continue
+			indexMessageRow(db, rowkey, decodeMirrorPayload("messages", rowkey, stored))
 		}
 	}
 
@@ -246,13 +278,15 @@ class MirrorDb(
 		val queued = mutableListOf<OutboxItem>()
 		db.query(
 			"outbox",
-			null,
+			arrayOf("id"),
 			"op IN ('session.clear', 'session.replace')",
 			null,
 			null,
 			null,
 			"id",
-		).use { cursor -> while (cursor.moveToNext()) queued += readOutboxItem(cursor) }
+		).use { cursor ->
+			while (cursor.moveToNext()) readOutboxItemById(db, cursor.getLong(0))?.let(queued::add)
+		}
 		val missing =
 			queued.filterNot { item ->
 				db.query(
@@ -268,17 +302,19 @@ class MirrorDb(
 			}
 		if (missing.isEmpty()) return
 		val messageIdsBySession = mutableMapOf<String, MutableSet<String>>()
-		db.query("mirror", arrayOf("rowkey", "payload"), "entity = 'messages'", null, null, null, null).use { cursor ->
-			while (cursor.moveToNext()) {
-				val rowkey = cursor.getString(0)
-				val row =
-					runCatching { Json.parseToJsonElement(decodeMirrorPayload("messages", rowkey, cursor.getString(1))).jsonObject }
-						.getOrNull()
-						?: continue
-				val sessionId = row["session_id"]?.jsonPrimitive?.content ?: continue
-				val messageId = row["id"]?.jsonPrimitive?.content ?: continue
-				messageIdsBySession.getOrPut(sessionId) { mutableSetOf() } += messageId
-			}
+		val messageRowkeys = mutableListOf<String>()
+		db.query("mirror", arrayOf("rowkey"), "entity = 'messages'", null, null, null, null).use { cursor ->
+			while (cursor.moveToNext()) messageRowkeys += cursor.getString(0)
+		}
+		for (rowkey in messageRowkeys) {
+			val stored = readTextInChunks(db, "mirror", "payload", "entity = ? AND rowkey = ?", arrayOf("messages", rowkey)) ?: continue
+			val row =
+				runCatching { Json.parseToJsonElement(decodeMirrorPayload("messages", rowkey, stored)).jsonObject }
+					.getOrNull()
+					?: continue
+			val sessionId = row["session_id"]?.jsonPrimitive?.content ?: continue
+			val messageId = row["id"]?.jsonPrimitive?.content ?: continue
+			messageIdsBySession.getOrPut(sessionId) { mutableSetOf() } += messageId
 		}
 		for (item in missing) {
 			val payload = runCatching(item::payloadObject).getOrNull() ?: continue
@@ -301,55 +337,40 @@ class MirrorDb(
 	}
 
 	private fun migrateSensitivePayloads(db: SQLiteDatabase) {
-		val mirrored = mutableListOf<Triple<String, String, String>>()
-		db.query("mirror", arrayOf("entity", "rowkey", "payload"), null, null, null, null, null).use { cursor ->
+		val prefixArgs = arrayOf(SensitivePayloadCodec.ENCODED_PREFIX.length.toString(), SensitivePayloadCodec.ENCODED_PREFIX)
+		val mirrored = mutableListOf<Pair<String, String>>()
+		db.query("mirror", arrayOf("entity", "rowkey"), "substr(payload, 1, ?) != ?", prefixArgs, null, null, null).use { cursor ->
 			while (cursor.moveToNext()) {
-				val entity = cursor.getString(0)
-				val rowkey = cursor.getString(1)
-				val payload = cursor.getString(2)
-				if (!SensitivePayloadCodec.isEncoded(payload)) {
-					mirrored += Triple(entity, rowkey, payload)
-				}
+				mirrored += cursor.getString(0) to cursor.getString(1)
 			}
 		}
-		val records = mutableListOf<Triple<String, String, String>>()
-		db.query("phone_notification_records", arrayOf("record_id", "payload"), null, null, null, null, null).use { cursor ->
+		val records = mutableListOf<String>()
+		db.query("phone_notification_records", arrayOf("record_id"), "substr(payload, 1, ?) != ?", prefixArgs, null, null, null).use { cursor ->
 			while (cursor.moveToNext()) {
-				val recordId = cursor.getString(0)
-				val payload = cursor.getString(1)
-				if (!SensitivePayloadCodec.isEncoded(payload)) {
-					records += Triple(recordId, recordPayloadScope(recordId), payload)
-				}
+				records += cursor.getString(0)
 			}
 		}
-		val queued = mutableListOf<Triple<String, String, String>>()
-		db.query("outbox", arrayOf("idem_key", "payload"), null, null, null, null, null).use { cursor ->
+		val queued = mutableListOf<String>()
+		db.query("outbox", arrayOf("idem_key"), "substr(payload, 1, ?) != ?", prefixArgs, null, null, null).use { cursor ->
 			while (cursor.moveToNext()) {
-				val idemKey = cursor.getString(0)
-				val payload = cursor.getString(1)
-				if (!SensitivePayloadCodec.isEncoded(payload)) {
-					queued += Triple(idemKey, outboxPayloadScope(idemKey), payload)
-				}
+				queued += cursor.getString(0)
 			}
 		}
 		if (mirrored.isEmpty() && records.isEmpty() && queued.isEmpty()) return
-		db.beginTransaction()
-		try {
-			for ((entity, rowkey, payload) in mirrored) {
-				val values = ContentValues().apply { put("payload", encodeMirrorPayload(entity, rowkey, payload)) }
-				db.update("mirror", values, "entity = ? AND rowkey = ?", arrayOf(entity, rowkey))
-			}
-			for ((recordId, scope, payload) in records) {
-				val values = ContentValues().apply { put("payload", sensitivePayloads.encode(scope, payload)) }
-				db.update("phone_notification_records", values, "record_id = ?", arrayOf(recordId))
-			}
-			for ((idemKey, scope, payload) in queued) {
-				val values = ContentValues().apply { put("payload", sensitivePayloads.encode(scope, payload)) }
-				db.update("outbox", values, "idem_key = ?", arrayOf(idemKey))
-			}
-			db.setTransactionSuccessful()
-		} finally {
-			db.endTransaction()
+		for ((entity, rowkey) in mirrored) {
+			val payload = readTextInChunks(db, "mirror", "payload", "entity = ? AND rowkey = ?", arrayOf(entity, rowkey)) ?: continue
+			val values = ContentValues().apply { put("payload", encodeMirrorPayload(entity, rowkey, payload)) }
+			db.update("mirror", values, "entity = ? AND rowkey = ?", arrayOf(entity, rowkey))
+		}
+		for (recordId in records) {
+			val payload = readTextInChunks(db, "phone_notification_records", "payload", "record_id = ?", arrayOf(recordId)) ?: continue
+			val values = ContentValues().apply { put("payload", sensitivePayloads.encode(recordPayloadScope(recordId), payload)) }
+			db.update("phone_notification_records", values, "record_id = ?", arrayOf(recordId))
+		}
+		for (idemKey in queued) {
+			val payload = readTextInChunks(db, "outbox", "payload", "idem_key = ?", arrayOf(idemKey)) ?: continue
+			val values = ContentValues().apply { put("payload", sensitivePayloads.encode(outboxPayloadScope(idemKey), payload)) }
+			db.update("outbox", values, "idem_key = ?", arrayOf(idemKey))
 		}
 	}
 
@@ -795,6 +816,15 @@ class MirrorDb(
 		)
 	}
 
+	private fun createV28Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS maintenance_state (
+				maintenance_key TEXT PRIMARY KEY,
+				completed_at INTEGER NOT NULL
+			)""",
+		)
+	}
+
 	private fun tableHasColumn(
 		db: SQLiteDatabase,
 		table: String,
@@ -935,11 +965,21 @@ class MirrorDb(
 
 	fun rows(entity: String): Map<String, String> {
 		val out = LinkedHashMap<String, String>()
-		val c = readableDatabase.query("mirror", arrayOf("rowkey", "payload"), "entity = ?", arrayOf(entity), null, null, null)
-		c.use {
-			while (it.moveToNext()) {
-				val rowkey = it.getString(0)
-				out[rowkey] = decodeMirrorPayload(entity, rowkey, it.getString(1))
+		val db = readableDatabase
+		db.rawQuery(
+			"SELECT rowkey, length(payload), substr(payload, 1, ?) FROM mirror WHERE entity = ?",
+			arrayOf(TEXT_READ_CHUNK_CHARS.toString(), entity),
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val rowkey = cursor.getString(0)
+				val firstChunk = cursor.getString(2)
+				val stored =
+					if (cursor.getInt(1) <= firstChunk.length) {
+						firstChunk
+					} else {
+						readTextInChunks(db, "mirror", "payload", "entity = ? AND rowkey = ?", arrayOf(entity, rowkey)) ?: continue
+					}
+				out[rowkey] = decodeMirrorPayload(entity, rowkey, stored)
 			}
 		}
 		return out
@@ -948,18 +988,26 @@ class MirrorDb(
 	/** Only the cached canonical rows for one conversation, ordered as Core assigned them. */
 	fun messageRows(sessionId: String): Map<String, String> {
 		val out = LinkedHashMap<String, String>()
-		readableDatabase
+		val db = readableDatabase
+		db
 			.rawQuery(
-				"""SELECT m.rowkey, m.payload
+				"""SELECT m.rowkey, length(m.payload), substr(m.payload, 1, ?)
 				FROM message_index i
 				JOIN mirror m ON m.entity = 'messages' AND m.rowkey = i.rowkey
 				WHERE i.session_hash = ?
 				ORDER BY i.message_id""",
-				arrayOf(sessionId.sha256()),
+				arrayOf(TEXT_READ_CHUNK_CHARS.toString(), sessionId.sha256()),
 			).use { cursor ->
 				while (cursor.moveToNext()) {
 					val rowkey = cursor.getString(0)
-					out[rowkey] = decodeMirrorPayload("messages", rowkey, cursor.getString(1))
+					val firstChunk = cursor.getString(2)
+					val stored =
+						if (cursor.getInt(1) <= firstChunk.length) {
+							firstChunk
+						} else {
+							readTextInChunks(db, "mirror", "payload", "entity = ? AND rowkey = ?", arrayOf("messages", rowkey)) ?: continue
+						}
+					out[rowkey] = decodeMirrorPayload("messages", rowkey, stored)
 				}
 			}
 		return out
@@ -4581,10 +4629,39 @@ class MirrorDb(
 	private fun readOutboxItem(cursor: Cursor): OutboxItem {
 		val op = cursor.getString(cursor.getColumnIndexOrThrow("op"))
 		val idemKey = cursor.getString(cursor.getColumnIndexOrThrow("idem_key"))
+		return readOutboxItem(cursor, cursor.getString(cursor.getColumnIndexOrThrow("payload")), op, idemKey)
+	}
+
+	private fun readOutboxItemById(
+		db: SQLiteDatabase,
+		id: Long,
+	): OutboxItem? =
+		db.query(
+			"outbox",
+			arrayOf("id", "op", "idem_key", "attempts", "last_error", "status", "retryable", "next_attempt_at", "created_at"),
+			"id = ?",
+			arrayOf(id.toString()),
+			null,
+			null,
+			null,
+		).use { cursor ->
+			if (!cursor.moveToFirst()) return@use null
+			val stored = readTextInChunks(db, "outbox", "payload", "id = ?", arrayOf(id.toString())) ?: return@use null
+			val op = cursor.getString(cursor.getColumnIndexOrThrow("op"))
+			val idemKey = cursor.getString(cursor.getColumnIndexOrThrow("idem_key"))
+			readOutboxItem(cursor, stored, op, idemKey)
+		}
+
+	private fun readOutboxItem(
+		cursor: Cursor,
+		storedPayload: String,
+		op: String,
+		idemKey: String,
+	): OutboxItem {
 		return OutboxItem(
 			id = cursor.getLong(cursor.getColumnIndexOrThrow("id")),
 			op = op,
-			payload = decodeOutboxPayload(op, idemKey, cursor.getString(cursor.getColumnIndexOrThrow("payload"))),
+			payload = decodeOutboxPayload(op, idemKey, storedPayload),
 			idemKey = idemKey,
 			attempts = cursor.getInt(cursor.getColumnIndexOrThrow("attempts")),
 			lastError = cursor.getString(cursor.getColumnIndexOrThrow("last_error")),
@@ -4593,6 +4670,35 @@ class MirrorDb(
 			nextAttemptAt = cursor.getLong(cursor.getColumnIndexOrThrow("next_attempt_at")),
 			createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("created_at")),
 		)
+	}
+
+	private fun readTextInChunks(
+		db: SQLiteDatabase,
+		table: String,
+		column: String,
+		selection: String,
+		selectionArgs: Array<String>,
+	): String? {
+		val length =
+			db.rawQuery("SELECT length($column) FROM $table WHERE $selection", selectionArgs).use { cursor ->
+				if (!cursor.moveToFirst() || cursor.isNull(0)) return null
+				cursor.getInt(0)
+			}
+		if (length == 0) return ""
+		val result = StringBuilder(length)
+		var offset = 1
+		while (offset <= length) {
+			val args = arrayOf(offset.toString(), TEXT_READ_CHUNK_CHARS.toString(), *selectionArgs)
+			val part =
+				db.rawQuery("SELECT substr($column, ?, ?) FROM $table WHERE $selection", args).use { cursor ->
+					if (!cursor.moveToFirst() || cursor.isNull(0)) return null
+					cursor.getString(0)
+				}
+			result.append(part)
+			offset += part.length
+			if (part.isEmpty()) break
+		}
+		return result.toString()
 	}
 
 	fun saveDraft(
@@ -4911,7 +5017,9 @@ class MirrorDb(
 	companion object {
 		private const val SQLITE_BUSY_TIMEOUT_MS = 5_000
 		const val NAME = "mirror.db"
-		const val VERSION = 27
+		const val VERSION = 28
+		private const val LEGACY_CACHE_MAINTENANCE = "legacy-cache-v28"
+		private const val TEXT_READ_CHUNK_CHARS = 256 * 1_024
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000
