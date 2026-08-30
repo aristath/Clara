@@ -342,7 +342,7 @@ class DataSyncService : Service() {
 					if (report.errors.isNotEmpty()) {
 						Log.w(TAG, "Health Connect collection failed: ${report.errors.joinToString()}")
 					}
-					if (report.batches > 0) engine.nudge()
+					if (report.batches > 0) engine.nudgeWrites()
 				}
 			}
 	}
@@ -392,7 +392,7 @@ class DataSyncService : Service() {
 						report.appliedWrites > 0 ||
 						report.failedWrites > 0
 					) {
-						engine.nudge()
+						engine.nudgeWrites()
 					}
 				}
 			}
@@ -432,7 +432,7 @@ class DataSyncService : Service() {
 				delay(delayMs)
 				contactMutex.withLock {
 					if (PhoneContactAccess(this@DataSyncService).reconcile(db) == clara.app.system.contacts.PhoneContactSyncResult.QUEUED) {
-						engine.nudge()
+						engine.nudgeWrites()
 					}
 					refreshContactObserverRegistration()
 				}
@@ -644,13 +644,13 @@ class DataSyncService : Service() {
 				localOrderAfterId?.let { put(CHAT_LOCAL_ORDER_AFTER_ID, it) }
 			}
 		return db.enqueueOutbox("chat.send", payload, idemKey).also {
-			if (it) engine.nudge()
+			if (it) engine.nudgeWrites()
 		}
 	}
 
 	fun retryWrite(idemKey: String): Boolean =
 		db.retryOutbox(idemKey).also { retried ->
-			if (retried) engine.nudge()
+			if (retried) engine.nudgeWrites()
 		}
 
 	/** Queue any Core mutation on the crash-safe idempotent outbox. */
@@ -660,14 +660,14 @@ class DataSyncService : Service() {
 		idemKey: String = "app-${UUID.randomUUID()}",
 	): Boolean =
 		db.enqueueOutbox(op, payload, idemKey).also { queued ->
-			if (queued) engine.nudge()
+			if (queued) engine.nudgeWrites()
 		}
 
-	fun nudgeWrites() = engine.nudge()
+	fun nudgeWrites() = engine.nudgeWrites()
 
 	fun contactAccessChanged() {
 		refreshContactObserverRegistration()
-		engine.nudge()
+		engine.nudgeWrites()
 	}
 
 	/** Execute a side-effect-free authenticated read over the live pipe. */

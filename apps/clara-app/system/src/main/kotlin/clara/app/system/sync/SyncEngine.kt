@@ -30,6 +30,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Drives mirror freshness over a live [PipeConnector], delegating the
@@ -91,7 +92,7 @@ class SyncEngine(
 		liveSync =
 			EventDrivenSyncLoop(
 				scope = scope,
-				synchronize = { mutex.withLock { cycleOnce() } },
+				synchronize = { outboundFirst -> mutex.withLock { cycleOnce(outboundFirst) } },
 				onFailure = { failure ->
 					lastError = "sync failed: ${failure.message ?: failure::class.java.simpleName}"
 					Log.w(TAG, "event-driven sync failed", failure)
@@ -104,6 +105,13 @@ class SyncEngine(
 		val c = connector ?: return
 		if (!c.isOpen) return
 		liveSync?.wake()
+	}
+
+	/** Deliver locally queued user/device events before doing any opportunistic cache refresh. */
+	fun nudgeWrites() {
+		val c = connector ?: return
+		if (!c.isOpen) return
+		liveSync?.wake(outboundFirst = true)
 	}
 
 	/** Perform one bounded caller-owned catch-up without starting the live loop. */
@@ -123,13 +131,14 @@ class SyncEngine(
 		connector = null
 	}
 
-	private suspend fun cycleOnce() {
+	private suspend fun cycleOnce(outboundFirst: Boolean = false) {
 		val c = connector ?: return
 		db.flushAutomationEventBatches()
 		runSyncCycle(
 			pull = { pullMirror(c) },
 			drain = { drainOutbox(c) },
 			reconcile = ::reconcileAutomationLocalOwnership,
+			outboundFirst = outboundFirst,
 		)
 	}
 
@@ -431,18 +440,21 @@ class SyncEngine(
  */
 internal class EventDrivenSyncLoop(
 	scope: CoroutineScope,
-	private val synchronize: suspend () -> Unit,
+	private val synchronize: suspend (outboundFirst: Boolean) -> Unit,
 	private val onFailure: (Throwable) -> Unit = {},
 	private val initialRetryDelayMs: Long = 1_000L,
 	private val maximumRetryDelayMs: Long = 30_000L,
 ) : AutoCloseable {
 	private val wakeups = Channel<Unit>(Channel.CONFLATED)
+	private val outboundRequested = AtomicBoolean(false)
 	private val job: Job =
 		scope.launch {
 			for (ignored in wakeups) {
 				var retryDelayMs = initialRetryDelayMs
+				var outboundFirst = outboundRequested.getAndSet(false)
 				while (isActive) {
-					val failure = runCatching { synchronize() }.exceptionOrNull()
+					outboundFirst = outboundFirst || outboundRequested.getAndSet(false)
+					val failure = runCatching { synchronize(outboundFirst) }.exceptionOrNull()
 					if (failure == null) break
 					onFailure(failure)
 					delay(retryDelayMs)
@@ -455,7 +467,8 @@ internal class EventDrivenSyncLoop(
 		wake()
 	}
 
-	fun wake() {
+	fun wake(outboundFirst: Boolean = false) {
+		if (outboundFirst) outboundRequested.set(true)
 		wakeups.trySend(Unit)
 	}
 
@@ -496,7 +509,9 @@ internal suspend fun runSyncCycle(
 	pull: suspend () -> Unit,
 	drain: suspend () -> Boolean,
 	reconcile: () -> Boolean,
+	outboundFirst: Boolean = false,
 ) {
+	if (outboundFirst) drain()
 	pull()
 	repeat(MAX_SYNC_SETTLE_PASSES) {
 		val drained = drain()

@@ -6,6 +6,27 @@ import kotlin.test.assertEquals
 
 class SyncCycleOrderTest {
 	@Test
+	fun `a local user action is sent to Core before any cache refresh`() =
+		runTest {
+			val calls = mutableListOf<String>()
+
+			runSyncCycle(
+				pull = { calls += "pull" },
+				drain = {
+					calls += "send"
+					false
+				},
+				reconcile = {
+					calls += "reconcile"
+					false
+				},
+				outboundFirst = true,
+			)
+
+			assertEquals(listOf("send", "pull", "send", "reconcile"), calls)
+		}
+
+	@Test
 	fun `inbound state is pulled before outbound work`() =
 		runTest {
 			val calls = mutableListOf<String>()
