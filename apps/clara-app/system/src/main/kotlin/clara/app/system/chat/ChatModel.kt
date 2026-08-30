@@ -174,9 +174,9 @@ interface ChatController {
 }
 
 /**
- * The UI-facing view over the local mirror: sessions, messages, optimistic
- * user sends, and the live stream buffer. All reads are local — the network
- * is driven by the sync engine, never the UI.
+ * The UI-facing view over Core's local cached replica: sessions, messages,
+ * optimistic user sends, and the live stream buffer. Reads stay local; the
+ * transport updates the cache independently of rendering and selection.
  */
 class ChatModel(
 	context: Context,

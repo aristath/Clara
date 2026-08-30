@@ -66,8 +66,16 @@ data class ChatHistoryProjection(
 	val ackedAt: Long?,
 )
 
+data class ChatHistoryCacheState(
+	val started: Boolean,
+	val complete: Boolean,
+	val nextBeforeId: Long?,
+)
+
 /**
- * The app's local mirror — the source of truth the UI reads.
+ * The app's encrypted working replica. Core remains authoritative; the UI
+ * reads this last-confirmed cache plus durable optimistic events while Core is
+ * unreachable, then replaces temporary truth with canonical sync results.
  *
  * Tables mirror the changelog entities 1:1 (rows stored as canonical JSON
  * under a stable `rowkey`), plus sync_state (per-entity cursors/versions)
@@ -154,6 +162,7 @@ class MirrorDb(
 		createV24Tables(db)
 		createV25Tables(db)
 		createV26Tables(db)
+		createV27Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -193,6 +202,7 @@ class MirrorDb(
 		if (oldVersion < 24) createV24Tables(db)
 		if (oldVersion < 25) createV25Tables(db)
 		if (oldVersion < 26) createV26Tables(db)
+		if (oldVersion < 27) createV27Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
@@ -774,6 +784,17 @@ class MirrorDb(
 		db.execSQL("CREATE INDEX IF NOT EXISTS idx_message_index_session ON message_index(session_hash, message_id)")
 	}
 
+	private fun createV27Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS chat_history_cache (
+				session_hash TEXT PRIMARY KEY,
+				complete INTEGER NOT NULL DEFAULT 0,
+				next_before_id INTEGER,
+				updated_at INTEGER NOT NULL
+			)""",
+		)
+	}
+
 	private fun tableHasColumn(
 		db: SQLiteDatabase,
 		table: String,
@@ -942,6 +963,68 @@ class MirrorDb(
 				}
 			}
 		return out
+	}
+
+	fun chatHistoryCacheState(sessionId: String): ChatHistoryCacheState {
+		readableDatabase.query(
+			"chat_history_cache",
+			arrayOf("complete", "next_before_id"),
+			"session_hash = ?",
+			arrayOf(sessionId.sha256()),
+			null,
+			null,
+			null,
+		).use { cursor ->
+			if (!cursor.moveToFirst()) return ChatHistoryCacheState(started = false, complete = false, nextBeforeId = null)
+			return ChatHistoryCacheState(
+				started = true,
+				complete = cursor.getInt(0) != 0,
+				nextBeforeId = if (cursor.isNull(1)) null else cursor.getLong(1),
+			)
+		}
+	}
+
+	/** Atomically publish one canonical transcript page and its crash-resume checkpoint. */
+	fun applyChatHistoryPage(
+		sessionId: String,
+		rows: Map<String, String>,
+		nextBeforeId: Long?,
+	) {
+		require(sessionId.isNotBlank())
+		require(nextBeforeId == null || nextBeforeId > 0)
+		for ((rowkey, payload) in rows) {
+			val row = Json.parseToJsonElement(payload).jsonObject
+			val messageId = requireNotNull(row["id"]?.jsonPrimitive?.longOrNull)
+			require(row["session_id"]?.jsonPrimitive?.content == sessionId)
+			require(rowkey == "messages:$messageId")
+		}
+		val now = System.currentTimeMillis()
+		val db = writableDatabase
+		db.beginTransaction()
+		try {
+			for ((rowkey, payload) in rows) {
+				val values =
+					ContentValues().apply {
+						put("entity", "messages")
+						put("rowkey", rowkey)
+						put("payload", encodeMirrorPayload("messages", rowkey, payload))
+						put("updated_at", now)
+					}
+				db.insertWithOnConflict("mirror", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+				indexMessageRow(db, rowkey, payload)
+			}
+			val cache =
+				ContentValues().apply {
+					put("session_hash", sessionId.sha256())
+					put("complete", if (nextBeforeId == null) 1 else 0)
+					if (nextBeforeId == null) putNull("next_before_id") else put("next_before_id", nextBeforeId)
+					put("updated_at", now)
+				}
+			db.insertWithOnConflict("chat_history_cache", null, cache, SQLiteDatabase.CONFLICT_REPLACE)
+			db.setTransactionSuccessful()
+		} finally {
+			db.endTransaction()
+		}
 	}
 
 	private fun indexMessageRow(
@@ -4828,7 +4911,7 @@ class MirrorDb(
 	companion object {
 		private const val SQLITE_BUSY_TIMEOUT_MS = 5_000
 		const val NAME = "mirror.db"
-		const val VERSION = 26
+		const val VERSION = 27
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000

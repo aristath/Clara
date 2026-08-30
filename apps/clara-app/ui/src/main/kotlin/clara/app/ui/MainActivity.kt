@@ -722,8 +722,8 @@ private fun PairedClaraApp(
 				entityId = if (navigation.destination == AppDestination.CHAT) chat.activeSessionId else null,
 			)
 	}
-	LaunchedEffect(connection.connected) {
-		if (connection.connected) chat.activeSessionId?.let { DataSyncService.INSTANCE?.prioritizeChatSession(it) }
+	LaunchedEffect(connection.connected, chatRevision, chat.activeSessionId) {
+		if (connection.connected) chat.activeSessionId?.let { DataSyncService.INSTANCE?.ensureChatHistoryCached(it) }
 	}
 
 	DisposableEffect(repository, chat) {
@@ -752,6 +752,7 @@ private fun PairedClaraApp(
 				chatSelectionError =
 					if (withContext(Dispatchers.IO) { chat.setActiveSession(sessionId) }) null
 					else "Couldn’t save that chat selection locally. Free storage and try again."
+				if (chatSelectionError == null) DataSyncService.INSTANCE?.ensureChatHistoryCached(sessionId)
 				navigation = NavigationReducer.reduce(navigation, NavigationAction.Select(AppDestination.CHAT))
 			}
 		},

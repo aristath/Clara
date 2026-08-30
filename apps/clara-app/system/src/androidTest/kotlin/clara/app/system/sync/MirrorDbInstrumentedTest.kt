@@ -82,6 +82,35 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun downloadedConversationPagesBecomeVisibleImmediatelyAndResumeAfterProcessDeath() {
+		MirrorDb(context).use { db ->
+			db.applyChatHistoryPage(
+				"selected",
+				linkedMapOf(
+					"messages:5" to """{"id":5,"session_id":"selected","role":"assistant","content":"Newest","created_at":5}""",
+					"messages:4" to """{"id":4,"session_id":"selected","role":"user","content":"Question","created_at":4}""",
+				),
+				nextBeforeId = 4,
+			)
+			assertEquals(listOf("messages:4", "messages:5"), db.messageRows("selected").keys.toList())
+			assertEquals(ChatHistoryCacheState(started = true, complete = false, nextBeforeId = 4), db.chatHistoryCacheState("selected"))
+		}
+
+		MirrorDb(context).use { reopened ->
+			assertEquals(ChatHistoryCacheState(started = true, complete = false, nextBeforeId = 4), reopened.chatHistoryCacheState("selected"))
+			reopened.applyChatHistoryPage(
+				"selected",
+				mapOf(
+					"messages:1" to """{"id":1,"session_id":"selected","role":"user","content":"Oldest","created_at":1}""",
+				),
+				nextBeforeId = null,
+			)
+			assertEquals(listOf("messages:1", "messages:4", "messages:5"), reopened.messageRows("selected").keys.toList())
+			assertEquals(ChatHistoryCacheState(started = true, complete = true, nextBeforeId = null), reopened.chatHistoryCacheState("selected"))
+		}
+	}
+
+	@Test
 	fun upgradingAnInstalledAppPreservesItsCachedConversations() {
 		MirrorDb(context).use { current ->
 			current.upsertRows(
@@ -97,6 +126,7 @@ class MirrorDbInstrumentedTest {
 		MirrorDb(context).use { upgraded ->
 			assertEquals(setOf("messages:7"), upgraded.messageRows("cached").keys)
 			assertTrue(upgraded.messageRows("cached").values.single().contains("Still here"))
+			assertFalse(upgraded.chatHistoryCacheState("cached").complete)
 		}
 	}
 

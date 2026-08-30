@@ -456,6 +456,7 @@ export async function computeUserSync(
 	batchCap: number = DEFAULT_BATCH_CAP,
 	stores: SyncStores = defaultStores(),
 	devicePubkey?: string,
+	messageHistory: "all" | "on-demand" = "all",
 ): Promise<SyncResult> {
 	const { userDb } = stores
 	const entities: Record<string, unknown> = {}
@@ -466,73 +467,105 @@ export async function computeUserSync(
 	// messages
 	{
 		const requestedCursor = logCursor(cursors.messages)
-		const deletes = sqlDeleteDelta(userDb.db, "messages", requestedCursor.del)
-		const cursor = { ...requestedCursor, del: deletes.cursor }
-		// Capture a stable update watermark before reading current rows. Updates at
-		// or below it for rows beyond the append cursor are already represented by
-		// those rows' current content, even when append paging delivers them later.
-		const updateCursor = cursor.upd ?? 0
-		const updateHighWater =
-			(
-				userDb.db.prepare(`SELECT MAX(seq) AS seq FROM sync_updates WHERE entity = 'messages'`).get() as {
-					seq: number | null
-				}
-			).seq ?? updateCursor
-		const rows = userDb.db.prepare(`SELECT * FROM messages WHERE id > ? ORDER BY id`).all(cursor.id) as Record<
-			string,
-			unknown
-		>[]
-		const byId = new Map(rows.map((r) => [r.id as number, r]))
-		const newIds = rows.map((r) => r.id as number)
-		const { delta, truncated, used } = logDeltaFromRows(
-			cursor,
-			newIds,
-			byId,
-			mapMessage,
-			deletes.tombstones,
-			remaining,
-		)
-		remaining -= used
+		if (messageHistory === "on-demand" && cursors.messages == null) {
+			const messageHighWater =
+				(
+					userDb.db.prepare(`SELECT MAX(id) AS id FROM messages`).get() as {
+						id: number | null
+					}
+				).id ?? 0
+			const deleteHighWater =
+				(
+					userDb.db.prepare(`SELECT MAX(seq) AS seq FROM sync_deletes WHERE entity = 'messages'`).get() as {
+						seq: number | null
+					}
+				).seq ?? 0
+			const updateHighWater =
+				(
+					userDb.db.prepare(`SELECT MAX(seq) AS seq FROM sync_updates WHERE entity = 'messages'`).get() as {
+						seq: number | null
+					}
+				).seq ?? 0
+			entities.messages = {
+				kind: "log",
+				added: [],
+				deleted: [],
+				cursor: { id: messageHighWater, del: deleteHighWater, upd: updateHighWater },
+			}
+		} else {
+			const deletes = sqlDeleteDelta(userDb.db, "messages", requestedCursor.del)
+			const cursor = { ...requestedCursor, del: deletes.cursor }
+			// Capture a stable update watermark before reading current rows. Updates at
+			// or below it for rows beyond the append cursor are already represented by
+			// those rows' current content, even when append paging delivers them later.
+			const updateCursor = cursor.upd ?? 0
+			const updateHighWater =
+				(
+					userDb.db.prepare(`SELECT MAX(seq) AS seq FROM sync_updates WHERE entity = 'messages'`).get() as {
+						seq: number | null
+					}
+				).seq ?? updateCursor
+			const rows = userDb.db.prepare(`SELECT * FROM messages WHERE id > ? ORDER BY id`).all(cursor.id) as Record<
+				string,
+				unknown
+			>[]
+			const byId = new Map(rows.map((r) => [r.id as number, r]))
+			const newIds = rows.map((r) => r.id as number)
+			const { delta, truncated, used } = logDeltaFromRows(
+				cursor,
+				newIds,
+				byId,
+				mapMessage,
+				deletes.tombstones,
+				remaining,
+			)
+			remaining -= used
 
-		// Assistant rows are created before streaming and updated in place as the
-		// response and structured tool parts arrive. Their numeric id therefore
-		// cannot reveal revisions to an already-caught-up phone. The update cursor
-		// reports those revisions as ordinary upserts. Events for ids beyond the
-		// client's incoming append cursor are skipped: the append path sends those
-		// rows with their current content, so replaying their entire update history
-		// would only delay a fresh phone over Tor.
-		const updateEvents = userDb.db
-			.prepare(
-				`SELECT u.seq AS update_seq, m.id, m.session_id, m.role, m.content, m.created_at
+			// Assistant rows are created before streaming and updated in place as the
+			// response and structured tool parts arrive. Their numeric id therefore
+			// cannot reveal revisions to an already-caught-up phone. The update cursor
+			// reports those revisions as ordinary upserts. Events for ids beyond the
+			// client's incoming append cursor are skipped: the append path sends those
+			// rows with their current content, so replaying their entire update history
+			// would only delay a fresh phone over Tor.
+			const updateEvents = userDb.db
+				.prepare(
+					`SELECT u.seq AS update_seq, m.id, m.session_id, m.role, m.content, m.created_at
 				 FROM sync_updates u
 				 JOIN messages m ON m.id = u.id
 				 WHERE u.entity = 'messages' AND u.seq > ? AND u.seq <= ? AND m.id <= ?
 				 ORDER BY u.seq
 				 LIMIT ?`,
-			)
-			.all(updateCursor, updateHighWater, requestedCursor.id, remaining + 1) as Record<string, unknown>[]
-		const takenUpdates = updateEvents.slice(0, remaining)
-		const updatesTruncated = takenUpdates.length < updateEvents.length
-		const updatedRows = takenUpdates.map(mapMessage)
-		const nextUpdateCursor =
-			updatesTruncated && takenUpdates.length > 0
-				? (takenUpdates[takenUpdates.length - 1].update_seq as number)
-				: updatesTruncated
-					? updateCursor
-					: Math.max(updateCursor, updateHighWater)
-		entities.messages = {
-			kind: "log",
-			...delta,
-			added: [...delta.added, ...updatedRows],
-			cursor: { ...delta.cursor, upd: nextUpdateCursor },
-		}
-		remaining -= takenUpdates.length
-		if (truncated || updatesTruncated) {
-			const runsCursor = logCursor(cursors.runs)
-			entities.runs = { kind: "log", added: [], deleted: [], cursor: { id: runsCursor.id, del: runsCursor.del } }
-			await addStateEntities(entities, cursors, stores, devicePubkey)
-			const batchSha256 = await canonicalSha256HexLoose(entities)
-			return { entities, batchSha256, truncated: true }
+				)
+				.all(updateCursor, updateHighWater, requestedCursor.id, remaining + 1) as Record<string, unknown>[]
+			const takenUpdates = updateEvents.slice(0, remaining)
+			const updatesTruncated = takenUpdates.length < updateEvents.length
+			const updatedRows = takenUpdates.map(mapMessage)
+			const nextUpdateCursor =
+				updatesTruncated && takenUpdates.length > 0
+					? (takenUpdates[takenUpdates.length - 1].update_seq as number)
+					: updatesTruncated
+						? updateCursor
+						: Math.max(updateCursor, updateHighWater)
+			entities.messages = {
+				kind: "log",
+				...delta,
+				added: [...delta.added, ...updatedRows],
+				cursor: { ...delta.cursor, upd: nextUpdateCursor },
+			}
+			remaining -= takenUpdates.length
+			if (truncated || updatesTruncated) {
+				const runsCursor = logCursor(cursors.runs)
+				entities.runs = {
+					kind: "log",
+					added: [],
+					deleted: [],
+					cursor: { id: runsCursor.id, del: runsCursor.del },
+				}
+				await addStateEntities(entities, cursors, stores, devicePubkey)
+				const batchSha256 = await canonicalSha256HexLoose(entities)
+				return { entities, batchSha256, truncated: true }
+			}
 		}
 	}
 

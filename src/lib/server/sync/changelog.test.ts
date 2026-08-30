@@ -235,6 +235,29 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		}
 	})
 
+	it("a newly paired phone skips old transcripts but receives every later message", async () => {
+		seedSession("lazy-history")
+		seedMessage("lazy-history", "old transcript")
+
+		const baseline = (await computeUserSync({}, 500, stores, undefined, "on-demand")) as unknown as SyncResponse
+		expect(logDeltaOf(baseline, "messages").added).toEqual([])
+		expect(stateDeltaOf(baseline, "sessions").snapshot).toEqual(
+			expect.arrayContaining([expect.objectContaining({ id: "lazy-history" })]),
+		)
+
+		seedMessage("lazy-history", "new after pairing")
+		const next = (await computeUserSync(
+			resCursors(baseline),
+			500,
+			stores,
+			undefined,
+			"on-demand",
+		)) as unknown as SyncResponse
+		expect(logDeltaOf(next, "messages").added).toEqual([
+			expect.objectContaining({ session_id: "lazy-history", content: "new after pairing" }),
+		])
+	})
+
 	it("syncs durable notifications per device until that device acknowledges", async () => {
 		const phoneAKey = "notification-phone-a"
 		const phoneBKey = "notification-phone-b"

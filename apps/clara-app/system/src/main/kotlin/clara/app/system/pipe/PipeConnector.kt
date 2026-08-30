@@ -252,6 +252,7 @@ class PipeConnector(
 			put("t", "sync.req")
 			put("cursors", cursors)
 			put("batchCap", batchCap)
+			put("messageHistory", "on-demand")
 		}
 
 	fun write(
