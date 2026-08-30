@@ -72,6 +72,13 @@ data class ChatHistoryCacheState(
 	val nextBeforeId: Long?,
 )
 
+private data class MessagePayloadChunk(
+	val rowkey: String,
+	val messageId: Long,
+	val length: Int,
+	val firstChunk: String,
+)
+
 /**
  * The app's encrypted working replica. Core remains authoritative; the UI
  * reads this last-confirmed cache plus durable optimistic events while Core is
@@ -966,22 +973,31 @@ class MirrorDb(
 	fun rows(entity: String): Map<String, String> {
 		val out = LinkedHashMap<String, String>()
 		val db = readableDatabase
-		db.rawQuery(
-			"SELECT rowkey, length(payload), substr(payload, 1, ?) FROM mirror WHERE entity = ?",
-			arrayOf(TEXT_READ_CHUNK_CHARS.toString(), entity),
-		).use { cursor ->
-			while (cursor.moveToNext()) {
-				val rowkey = cursor.getString(0)
-				val firstChunk = cursor.getString(2)
-				val stored =
-					if (cursor.getInt(1) <= firstChunk.length) {
-						firstChunk
-					} else {
-						readTextInChunks(db, "mirror", "payload", "entity = ? AND rowkey = ?", arrayOf(entity, rowkey)) ?: continue
-					}
+		var afterRowkey = ""
+		do {
+			val page = mutableListOf<Triple<String, Int, String>>()
+			db.rawQuery(
+				"""SELECT rowkey, length(payload), substr(payload, 1, ?)
+				FROM mirror
+				WHERE entity = ? AND rowkey > ?
+				ORDER BY rowkey
+				LIMIT $CACHE_READ_PAGE_SIZE""",
+				arrayOf(CACHE_INLINE_PAYLOAD_CHARS.toString(), entity, afterRowkey),
+			).use { cursor ->
+				while (cursor.moveToNext()) page += Triple(cursor.getString(0), cursor.getInt(1), cursor.getString(2))
+			}
+			for ((rowkey, length, firstChunk) in page) {
+				val stored = if (length <= firstChunk.length) firstChunk else readTextInChunks(
+					db,
+					"mirror",
+					"payload",
+					"entity = ? AND rowkey = ?",
+					arrayOf(entity, rowkey),
+				) ?: continue
 				out[rowkey] = decodeMirrorPayload(entity, rowkey, stored)
 			}
-		}
+			afterRowkey = page.lastOrNull()?.first ?: break
+		} while (page.size == CACHE_READ_PAGE_SIZE)
 		return out
 	}
 
@@ -989,27 +1005,45 @@ class MirrorDb(
 	fun messageRows(sessionId: String): Map<String, String> {
 		val out = LinkedHashMap<String, String>()
 		val db = readableDatabase
-		db
-			.rawQuery(
-				"""SELECT m.rowkey, length(m.payload), substr(m.payload, 1, ?)
+		val sessionHash = sessionId.sha256()
+		var afterMessageId = Long.MIN_VALUE
+		var afterRowkey = ""
+		do {
+			val page = mutableListOf<MessagePayloadChunk>()
+			db.rawQuery(
+				"""SELECT m.rowkey, i.message_id, length(m.payload), substr(m.payload, 1, ?)
 				FROM message_index i
 				JOIN mirror m ON m.entity = 'messages' AND m.rowkey = i.rowkey
 				WHERE i.session_hash = ?
-				ORDER BY i.message_id""",
-				arrayOf(TEXT_READ_CHUNK_CHARS.toString(), sessionId.sha256()),
+				AND (i.message_id > ? OR (i.message_id = ? AND m.rowkey > ?))
+				ORDER BY i.message_id, m.rowkey
+				LIMIT $CACHE_READ_PAGE_SIZE""",
+				arrayOf(
+					CACHE_INLINE_PAYLOAD_CHARS.toString(),
+					sessionHash,
+					afterMessageId.toString(),
+					afterMessageId.toString(),
+					afterRowkey,
+				),
 			).use { cursor ->
 				while (cursor.moveToNext()) {
-					val rowkey = cursor.getString(0)
-					val firstChunk = cursor.getString(2)
-					val stored =
-						if (cursor.getInt(1) <= firstChunk.length) {
-							firstChunk
-						} else {
-							readTextInChunks(db, "mirror", "payload", "entity = ? AND rowkey = ?", arrayOf("messages", rowkey)) ?: continue
-						}
-					out[rowkey] = decodeMirrorPayload("messages", rowkey, stored)
+					page += MessagePayloadChunk(cursor.getString(0), cursor.getLong(1), cursor.getInt(2), cursor.getString(3))
 				}
 			}
+			for (chunk in page) {
+				val stored = if (chunk.length <= chunk.firstChunk.length) chunk.firstChunk else readTextInChunks(
+					db,
+					"mirror",
+					"payload",
+					"entity = ? AND rowkey = ?",
+					arrayOf("messages", chunk.rowkey),
+				) ?: continue
+				out[chunk.rowkey] = decodeMirrorPayload("messages", chunk.rowkey, stored)
+			}
+			val last = page.lastOrNull() ?: break
+			afterMessageId = last.messageId
+			afterRowkey = last.rowkey
+		} while (page.size == CACHE_READ_PAGE_SIZE)
 		return out
 	}
 
@@ -5019,6 +5053,8 @@ class MirrorDb(
 		const val NAME = "mirror.db"
 		const val VERSION = 28
 		private const val LEGACY_CACHE_MAINTENANCE = "legacy-cache-v28"
+		private const val CACHE_READ_PAGE_SIZE = 64
+		private const val CACHE_INLINE_PAYLOAD_CHARS = 8 * 1_024
 		private const val TEXT_READ_CHUNK_CHARS = 256 * 1_024
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L

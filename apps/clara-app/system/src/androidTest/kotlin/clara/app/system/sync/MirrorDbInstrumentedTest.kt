@@ -164,6 +164,27 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun aLargeCachedCollectionLoadsCompletelyWithoutCrashingTheApp() {
+		val expected =
+			(1..160).associate { id ->
+				"todos:$id" to
+					buildJsonObject {
+						put("id", id)
+						put("title", "Cached todo $id")
+						put("description", "D".repeat(12 * 1_024))
+					}.toString()
+			}
+
+		MirrorDb(context).use { db -> db.replaceRows("todos", expected) }
+
+		MirrorDb(context).use { reopened ->
+			val visible = reopened.rows("todos")
+			assertEquals(expected.keys, visible.keys)
+			assertTrue(visible.getValue("todos:160").contains("Cached todo 160"))
+		}
+	}
+
+	@Test
 	fun concurrentWritersWaitForTheActiveLocalTransaction() {
 		val first = MirrorDb(context)
 		val second = MirrorDb(context)
