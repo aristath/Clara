@@ -27,7 +27,7 @@ class SensitivePayloadCodec(
 			cipher.updateAAD(scope.toByteArray(StandardCharsets.UTF_8))
 			val ciphertext = cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8))
 			val packed = byteArrayOf(cipher.iv.size.toByte()) + cipher.iv + ciphertext
-			(PREFIX + Base64.encodeToString(packed, Base64.NO_WRAP)).also { encoded -> cacheDecoded(scope, encoded, value) }
+			(ENCODED_PREFIX + Base64.encodeToString(packed, Base64.NO_WRAP)).also { encoded -> cacheDecoded(scope, encoded, value) }
 		}
 
 	/** Plain values are accepted only so an existing database can be migrated in place on first open. */
@@ -39,7 +39,7 @@ class SensitivePayloadCodec(
 		return synchronized(cryptoLock) {
 			cachedDecoded(scope, value)?.let { return@synchronized it }
 			try {
-				val packed = Base64.decode(value.removePrefix(PREFIX), Base64.NO_WRAP)
+				val packed = Base64.decode(value.removePrefix(ENCODED_PREFIX), Base64.NO_WRAP)
 				require(packed.isNotEmpty())
 				val ivSize = packed[0].toInt() and 0xff
 				require(ivSize in 12..32 && packed.size > 1 + ivSize)
@@ -57,7 +57,7 @@ class SensitivePayloadCodec(
 
 	companion object {
 		const val KEY_ALIAS = "clara_sensitive_payloads_aes_v1"
-		private const val PREFIX = "clara-sealed:v1:"
+		internal const val ENCODED_PREFIX = "clara-sealed:v1:"
 		private const val TRANSFORMATION = "AES/GCM/NoPadding"
 		private const val MAX_DECODED_CACHE_CHARS = 16 * 1024 * 1024
 		private val cryptoLock = Any()
@@ -66,7 +66,7 @@ class SensitivePayloadCodec(
 		private var decodedCacheChars = 0
 		private var cachedKey: SecretKey? = null
 
-		fun isEncoded(value: String): Boolean = value.startsWith(PREFIX)
+		fun isEncoded(value: String): Boolean = value.startsWith(ENCODED_PREFIX)
 
 		fun clear(
 			@Suppress("UNUSED_PARAMETER") context: Context,
