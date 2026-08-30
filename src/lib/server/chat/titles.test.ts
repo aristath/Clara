@@ -8,6 +8,7 @@ import {
 	fallbackChatTitle,
 	generateChatTitle,
 	repairPendingChatTitles,
+	shouldWaitForChatTitle,
 } from "./titles"
 
 function openingConversation() {
@@ -117,10 +118,46 @@ describe("chat titles", () => {
 		})
 	})
 
+	it("waits for an actual subject when a chat begins with only a greeting", async () => {
+		const store = createSessionsDb(":memory:")
+		store.stmts.insertSession.run("chat-1", "New chat", 1, 1, null)
+		store.stmts.markSessionNamePending.run("chat-1")
+		store.stmts.insertMessage.run("chat-1", "user", serializeContent(textContent("Hey Clara!")), 2)
+		store.stmts.insertMessage.run("chat-1", "assistant", serializeContent(textContent("Hey! What's up?")), 3)
+		assignFallbackChatTitle(store, "chat-1", "Hey Clara!")
+		const client = completionClient("Kitchen Renovation Budget")
+
+		expect(await generateChatTitle({ store, sessionId: "chat-1", client, model: "local-model" })).toBeNull()
+		expect(client.chat.completions.create).not.toHaveBeenCalled()
+
+		store.stmts.insertMessage.run(
+			"chat-1",
+			"user",
+			serializeContent(textContent("I need to set a budget for the kitchen renovation")),
+			4,
+		)
+		store.stmts.insertMessage.run(
+			"chat-1",
+			"assistant",
+			serializeContent(textContent("Let's break down materials and labour.")),
+			5,
+		)
+
+		expect(await generateChatTitle({ store, sessionId: "chat-1", client, model: "local-model" })).toBe(
+			"Kitchen Renovation Budget",
+		)
+		expect(store.stmts.getSession.get("chat-1")).toMatchObject({
+			name: "Kitchen Renovation Budget",
+			name_source: "generated",
+		})
+	})
+
 	it("normalizes model formatting and keeps fallback titles compact", () => {
 		expect(cleanGeneratedChatTitle('### Chat title: "Android Notification Reliability"')).toBe(
 			"Android Notification Reliability",
 		)
 		expect(fallbackChatTitle("A very long request ".repeat(10)).length).toBeLessThanOrEqual(72)
+		expect(shouldWaitForChatTitle("Good morning! ")).toBe(true)
+		expect(shouldWaitForChatTitle("Good morning, review my calendar")).toBe(false)
 	})
 })
