@@ -7,6 +7,7 @@ import type { SessionStmts } from "../core/user-db"
 export const EMPTY_CHAT_TITLE = "New chat"
 const MAX_TITLE_LENGTH = 72
 const TITLE_CONTEXT_LENGTH = 2_000
+const TITLE_CONTEXT_MESSAGES = 8
 
 interface TitleStore {
 	db: {
@@ -49,6 +50,18 @@ export function cleanGeneratedChatTitle(value: string): string | null {
 	const cleaned = cleanTitle(withoutHeading.replace(/^\s*(?:title|chat title)\s*:\s*/iu, ""))
 	if (!cleaned || cleaned === EMPTY_CHAT_TITLE) return null
 	return cleaned
+}
+
+/** Greetings and conversational openers do not yet contain a subject to name. */
+export function shouldWaitForChatTitle(userText: string): boolean {
+	const normalized = userText
+		.toLocaleLowerCase()
+		.replace(/[^\p{L}\p{N}\s]/gu, " ")
+		.replace(/\s+/gu, " ")
+		.trim()
+	return /^(?:(?:hi|hey|hello|helo+)(?: clara)?|yo|clara|good (?:morning|afternoon|evening)|how are you|are you there|you there|we need to talk|can we talk|quick question|help)$/u.test(
+		normalized,
+	)
 }
 
 function cleanTitle(value: string): string {
@@ -112,12 +125,14 @@ export async function generateChatTitle(input: {
 	const session = input.store.stmts.getSession.get(input.sessionId) as TitleSession | undefined
 	if (!session || !["pending", "fallback"].includes(session.name_source)) return null
 
-	const user = firstMessage(input.store, input.sessionId, "user")
-	if (!user) return null
-	const assistant = firstMessage(input.store, input.sessionId, "assistant")
-	const userText = messageText(user).slice(0, TITLE_CONTEXT_LENGTH)
-	const assistantText = assistant ? messageText(assistant).slice(0, TITLE_CONTEXT_LENGTH) : ""
-	if (!userText && !assistantText) return null
+	const conversation = (input.store.stmts.loadMessages.all(input.sessionId) as TitleMessage[])
+		.filter((message) => message.role === "user" || message.role === "assistant")
+		.map((message) => ({ role: message.role, text: messageText(message).slice(0, TITLE_CONTEXT_LENGTH) }))
+		.filter((message) => message.text.length > 0)
+		.slice(0, TITLE_CONTEXT_MESSAGES)
+	const userMessages = conversation.filter((message) => message.role === "user")
+	if (userMessages.length === 0) return null
+	if (userMessages.length === 1 && shouldWaitForChatTitle(userMessages[0].text)) return null
 
 	try {
 		const request: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & {
@@ -134,10 +149,7 @@ export async function generateChatTitle(input: {
 				},
 				{
 					role: "user",
-					content: JSON.stringify({
-						opening_user_message: userText,
-						opening_assistant_response: assistantText,
-					}),
+					content: JSON.stringify({ opening_conversation: conversation }),
 				},
 			],
 			temperature: 0.2,
