@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderUi, type RenderResult } from "@/test/render"
 import { inputToDueAt, sortOrderAfterDrop, todoDisplayOrder, todoMatchesSearch, TodosView } from "./TodosView"
 import { recurrencePayload } from "./schedule"
+import { todoTagColors } from "./todo-tag-colors"
 
 const { list, create, update, remove } = vi.hoisted(() => ({
 	list: vi.fn(),
@@ -48,7 +49,7 @@ const allTodos = [
 	todo(3, "Independent", 2, {
 		description: "Private detail",
 		priority: "urgent",
-		tags: ["studio"],
+		tags: ["studio", "secondary"],
 		dueAt: { year: 2099, month: 8, day: 27 },
 	}),
 	todo(4, "Finished", 3, { done: true, completedAt: 2 }),
@@ -172,6 +173,14 @@ describe("TodosView", () => {
 		])
 		expect(rows[1].textContent).not.toContain("Private detail")
 		expect(rows[1].textContent).not.toContain("urgent")
+		const flavor = document.documentElement.dataset.mantineColorScheme === "dark" ? "mocha" : "latte"
+		const expectedTagColors = todoTagColors("studio", flavor)!
+		const colorProbe = document.createElement("div")
+		colorProbe.style.backgroundColor = expectedTagColors.container
+		colorProbe.style.color = expectedTagColors.content
+		expect(rows[1].style.backgroundColor).toBe(colorProbe.style.backgroundColor)
+		expect(rows[1].style.color).toBe(colorProbe.style.color)
+		expect(rows[0].style.backgroundColor).toBe("")
 		expect(rows[1].querySelectorAll("button, input")).toHaveLength(4)
 		expect(rows[2].querySelector('input[type="checkbox"]')).toHaveProperty("disabled", true)
 		expect(rows[2].querySelector('input[type="checkbox"]')?.getAttribute("aria-label")).toBe(

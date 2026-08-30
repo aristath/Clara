@@ -15,6 +15,7 @@ import {
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
+import { useComputedColorScheme } from "@mantine/core"
 import type { EventDateParts, TodoItem, TodoItemInput } from "@clara/shared"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Archive, ArchiveRestore, Pencil, Plus, Search, Trash2 } from "lucide-react"
@@ -30,6 +31,7 @@ import {
 	REMINDER_OPTIONS,
 	type RecurrenceChoice,
 } from "./schedule"
+import { todoTagColors } from "./todo-tag-colors"
 import "./todos.css"
 
 const TODOS_KEY = ["todos"] as const
@@ -161,11 +163,18 @@ interface SortableTodoRowProps {
 }
 
 function SortableTodoRow({ todo, blockedBy, reorderable, onToggle, onEdit, onDelete }: SortableTodoRowProps) {
+	const colorScheme = useComputedColorScheme("dark")
 	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
 		id: todo.id,
 		disabled: !reorderable,
 	})
-	const style: CSSProperties = { transform: CSS.Transform.toString(transform), transition }
+	const tagColors = todoTagColors(todo.tags[0], colorScheme === "light" ? "latte" : "mocha")
+	const style: CSSProperties = {
+		transform: CSS.Transform.toString(transform),
+		transition,
+		backgroundColor: tagColors?.container,
+		color: tagColors?.content,
+	}
 	const blocked = blockedBy.length > 0
 	const archived = todo.archivedAt !== null
 	const explanation = blocked ? `Blocked until ${blockedBy.join(", ")}` : archived ? "Archived" : undefined
