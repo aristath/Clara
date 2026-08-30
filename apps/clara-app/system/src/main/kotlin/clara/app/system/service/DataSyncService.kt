@@ -821,6 +821,10 @@ class DataSyncService : Service() {
 	/** Route pipe push frames (stream.chunk / stream.end). */
 	private fun routePush(frame: kotlinx.serialization.json.JsonObject) {
 		val t = (frame["t"] as? JsonPrimitive)?.content ?: return
+		if (t == "event.push") {
+			if ((frame["type"] as? JsonPrimitive)?.content == "sync.available") engine.nudge()
+			return
+		}
 		val sessionId = (frame["sessionId"] as? JsonPrimitive)?.content ?: return
 		when (t) {
 			"stream.chunk" -> {

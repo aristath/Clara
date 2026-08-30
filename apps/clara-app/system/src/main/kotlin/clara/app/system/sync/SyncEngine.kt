@@ -11,6 +11,7 @@ import clara.pipe.core.sync.SyncState
 import clara.pipe.core.sync.applySyncResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -49,7 +50,6 @@ class SyncEngine(
 	}
 
 	private val mutex = Mutex()
-	private val cycleMs = 5_000L
 
 	var connector: PipeConnector? = null
 	var onSynced: () -> Unit = {}
@@ -59,7 +59,7 @@ class SyncEngine(
 	var onOutboxChanged: () -> Unit = {}
 	var onChatSessionInvalidated: () -> Unit = {}
 
-	private var cycle: Job? = null
+	private var liveSync: EventDrivenSyncLoop? = null
 
 	@Volatile
 	var lastError: String? = null
@@ -82,38 +82,28 @@ class SyncEngine(
 			lastError = "pipe closed: $reason"
 			// The owning service re-dials the onion endpoint.
 		}
-		if (cycle?.isActive != true) {
-			cycle =
-				scope.launch {
-					Log.i(TAG, "periodic sync started")
-					var completedCycles = 0L
-					while (isActive) {
-						val result = mutex.withLock { runCatching { cycleOnce() } }
-						result.onFailure { failure ->
-							lastError = "sync failed: ${failure.message ?: failure::class.java.simpleName}"
-							Log.w(TAG, "periodic sync failed", failure)
-						}
-						if (result.isSuccess) {
-							completedCycles += 1
-							if (completedCycles <= 3 || completedCycles % 12 == 0L) {
-								Log.d(TAG, "periodic sync completed cycle=$completedCycles")
-							}
-						}
-						delay(cycleMs)
-					}
-				}.also { job ->
-					job.invokeOnCompletion { failure ->
-						if (failure != null) Log.w(TAG, "periodic sync stopped", failure) else Log.i(TAG, "periodic sync stopped")
-					}
-				}
+		val existing = liveSync
+		if (existing != null) {
+			existing.wake()
+			return
 		}
+		Log.i(TAG, "event-driven sync started")
+		liveSync =
+			EventDrivenSyncLoop(
+				scope = scope,
+				synchronize = { mutex.withLock { cycleOnce() } },
+				onFailure = { failure ->
+					lastError = "sync failed: ${failure.message ?: failure::class.java.simpleName}"
+					Log.w(TAG, "event-driven sync failed", failure)
+				},
+			)
 	}
 
 	/** Run one sync cycle immediately (e.g. after a stream.end or an enqueue). */
 	fun nudge() {
 		val c = connector ?: return
 		if (!c.isOpen) return
-		scope.launch { mutex.withLock { runCatching { cycleOnce() } } }
+		liveSync?.wake()
 	}
 
 	/** Perform one bounded caller-owned catch-up without starting the live loop. */
@@ -127,8 +117,8 @@ class SyncEngine(
 	}
 
 	fun stop() {
-		cycle?.cancel()
-		cycle = null
+		liveSync?.close()
+		liveSync = null
 		connector?.close()
 		connector = null
 	}
@@ -431,6 +421,47 @@ class SyncEngine(
 			error((refreshed["error"] as? JsonPrimitive)?.content ?: "rpc_refresh_failed")
 		}
 		db.cacheRpc(method, params, refreshed["result"] ?: JsonNull)
+	}
+}
+
+/**
+ * Keeps a connected phone fully caught up without polling an idle Core.
+ * Wake-ups are conflated, but one received during synchronization remains
+ * queued for a follow-up pass, so no canonical change can be stranded.
+ */
+internal class EventDrivenSyncLoop(
+	scope: CoroutineScope,
+	private val synchronize: suspend () -> Unit,
+	private val onFailure: (Throwable) -> Unit = {},
+	private val initialRetryDelayMs: Long = 1_000L,
+	private val maximumRetryDelayMs: Long = 30_000L,
+) : AutoCloseable {
+	private val wakeups = Channel<Unit>(Channel.CONFLATED)
+	private val job: Job =
+		scope.launch {
+			for (ignored in wakeups) {
+				var retryDelayMs = initialRetryDelayMs
+				while (isActive) {
+					val failure = runCatching { synchronize() }.exceptionOrNull()
+					if (failure == null) break
+					onFailure(failure)
+					delay(retryDelayMs)
+					retryDelayMs = (retryDelayMs * 2).coerceAtMost(maximumRetryDelayMs)
+				}
+			}
+		}
+
+	init {
+		wake()
+	}
+
+	fun wake() {
+		wakeups.trySend(Unit)
+	}
+
+	override fun close() {
+		wakeups.close()
+		job.cancel()
 	}
 }
 
