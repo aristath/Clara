@@ -84,6 +84,7 @@ enum class RouteTone { CONNECTED, CONNECTING, OFFLINE }
 
 fun routePresentation(connection: ConnectionSnapshot): RoutePresentation =
 	when {
+		connection.connected && connection.lastSyncAt <= 0 -> RoutePresentation("Syncing with Clara", RouteTone.CONNECTING)
 		connection.connected -> RoutePresentation("Tor connected", RouteTone.CONNECTED)
 		connection.message?.contains("Tor", ignoreCase = true) == true -> RoutePresentation("Starting private route", RouteTone.CONNECTING)
 		connection.message?.contains("connect", ignoreCase = true) == true -> RoutePresentation("Connecting through Tor", RouteTone.CONNECTING)

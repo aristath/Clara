@@ -52,7 +52,7 @@ class ClaraShellInstrumentedTest {
 			ClaraTheme {
 				ClaraShell(
 					navigation = NavigationState(),
-					connection = ConnectionSnapshot(connected = true, route = "TOR"),
+					connection = ConnectionSnapshot(connected = true, route = "TOR", lastSyncAt = 1),
 					statusText = "🌿 Ready to help",
 					onNavigate = { action = it },
 					headerActions = {
@@ -201,7 +201,7 @@ class ClaraShellInstrumentedTest {
 				ClaraTheme(palette = ClaraPalette.MOCHA) {
 					ClaraShell(
 						navigation = NavigationState(destination = AppDestination.CHAT),
-						connection = ConnectionSnapshot(connected = true, route = "TOR"),
+						connection = ConnectionSnapshot(connected = true, route = "TOR", lastSyncAt = 1),
 						onNavigate = {},
 					) { Text("Large text chat") }
 				}
