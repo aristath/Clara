@@ -39,8 +39,8 @@ class SignedReleaseClaraTest {
 		val handoffKind = arguments.getString(ARG_HANDOFF_KIND) ?: "call"
 		val expectedClockPackage = arguments.getString(ARG_CLOCK_PACKAGE).orEmpty()
 		val expectedMessagingPackage = arguments.getString(ARG_MESSAGING_PACKAGE).orEmpty()
-		val expectedChatName = requireNotNull(arguments.getString(ARG_CHAT_NAME))
-		val expectedChatMessage = requireNotNull(arguments.getString(ARG_CHAT_MESSAGE))
+		val expectedChatName = String(Base64.decode(requireNotNull(arguments.getString(ARG_CHAT_NAME)), Base64.DEFAULT), Charsets.UTF_8)
+		val expectedChatMessage = String(Base64.decode(requireNotNull(arguments.getString(ARG_CHAT_MESSAGE)), Base64.DEFAULT), Charsets.UTF_8)
 		require(handoffKind in setOf("call", "message", "timer", "volume", "clipboard", "document"))
 		val expectedLabel = "Tor connected"
 		val context = instrumentation.context
@@ -397,8 +397,8 @@ class SignedReleaseClaraTest {
 		const val ARG_HANDOFF_KIND = "handoffKind"
 		const val ARG_CLOCK_PACKAGE = "expectedClockPackage"
 		const val ARG_MESSAGING_PACKAGE = "expectedMessagingPackage"
-		const val ARG_CHAT_NAME = "expectedChatName"
-		const val ARG_CHAT_MESSAGE = "expectedChatMessage"
+		const val ARG_CHAT_NAME = "expectedChatNameBase64"
+		const val ARG_CHAT_MESSAGE = "expectedChatMessageBase64"
 		const val PAIRING_TIMEOUT_MS = 4 * 60_000L
 		const val SCREEN_TIMEOUT_MS = 30_000L
 		const val SHORT_TIMEOUT_MS = 250L
