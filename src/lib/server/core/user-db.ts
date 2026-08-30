@@ -3,6 +3,7 @@ import type { Database as DatabaseType } from "better-sqlite3"
 import { join } from "node:path"
 import { mkdirSync } from "node:fs"
 import { currentUserId, ensureUserDir, sanitizeUserId } from "./users.ts"
+import { installSyncAvailableTriggers } from "../sync/change-signal.ts"
 
 interface SessionsHandle {
 	db: DatabaseType
@@ -903,9 +904,28 @@ function repairPhoneDeviceCommandAuditForeignKeys(db: DatabaseType): void {
  * Open a sessions database (file or `:memory:`) and create schema +
  * prepared statements. Use this for tests that need an isolated DB.
  */
-export function createSessionsDb(path: string) {
+export function createSessionsDb(path: string, syncUserId?: string) {
 	const db = new Database(path)
 	const stmts = buildHandle(db)
+	if (syncUserId) {
+		installSyncAvailableTriggers(db, () => syncUserId, [
+			{ table: "sessions", entity: "sessions" },
+			{ table: "messages", entity: "messages", operations: ["INSERT", "DELETE"] },
+			{ table: "chat_run_records", entity: "runs" },
+			{ table: "assets", entity: "assets" },
+			{ table: "mobile_notifications", entity: "notifications" },
+			{ table: "mobile_notification_receipts", entity: "notifications" },
+			{ table: "phone_notification_commands", entity: "phoneCommands" },
+			{ table: "phone_device_commands", entity: "deviceCommands" },
+			{ table: "phone_calendars", entity: "deviceCalendars" },
+			{ table: "phone_calendar_links", entity: "calendarLinks" },
+			{ table: "phone_context_preferences", entity: "contextPreferences" },
+			{ table: "phone_places", entity: "contextPlaces" },
+			{ table: "automation_rules", entity: "automationRules" },
+			{ table: "automation_runs", entity: "automationRuns" },
+			{ table: "automation_local_grants", entity: "automationRules" },
+		])
+	}
 	return { db, stmts }
 }
 
@@ -919,7 +939,7 @@ export function getSessionsHandle(userId = currentUserId()): SessionsHandle {
 	if (existing) return existing
 	const dataDir = ensureUserDir(cleanUserId)
 	mkdirSync(dataDir, { recursive: true })
-	const handle = createSessionsDb(join(dataDir, ".sessions.sqlite"))
+	const handle = createSessionsDb(join(dataDir, ".sessions.sqlite"), cleanUserId)
 	handles.set(cleanUserId, handle)
 	return handle
 }

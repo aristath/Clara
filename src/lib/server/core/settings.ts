@@ -5,6 +5,8 @@ import { deepMerge } from "./overlay.ts"
 import { userSettingsPath } from "./users.ts"
 import { defaultWorkspace } from "./workspace.ts"
 import { getAppHandle } from "./app-db/index.ts"
+import { currentUserId } from "./users.ts"
+import { publishSyncAvailable } from "$lib/server/sync/change-signal"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
 	defaultToolIntentGuard,
@@ -74,6 +76,7 @@ export async function saveUserPreferences(preferences: UserPreferences): Promise
 	const path = userSettingsPath()
 	mkdirSync(dirname(path), { recursive: true })
 	await writeFile(path, JSON.stringify(userPreferencesFrom(preferences), null, 2))
+	publishSyncAvailable(currentUserId(), "settings")
 }
 
 async function loadJson(path: string): Promise<Record<string, unknown>> {

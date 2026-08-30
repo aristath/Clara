@@ -9,7 +9,7 @@
  */
 
 import { createServer as createTlsServer } from "node:tls"
-import { createHash, createPublicKey, randomBytes, verify } from "node:crypto"
+import { createHash, createPublicKey, randomBytes, randomUUID, verify } from "node:crypto"
 import { appendFileSync, createReadStream, statSync, type ReadStream } from "node:fs"
 import { join } from "node:path"
 import type { Socket } from "node:net"
@@ -30,6 +30,7 @@ import { getChatRun, streamChatRun } from "$lib/server/chat/run-state"
 import { getAsset, getAssetPath } from "$lib/server/chat/assets"
 import { openWorkspaceReadStream } from "$lib/server/files/workspace"
 import { abortPipeUpload, appendPipeUpload, beginPipeUpload, cancelPipeUpload, UploadError } from "./uploads"
+import { runWithSyncMutationOrigin, subscribeSyncAvailable } from "$lib/server/sync/change-signal"
 
 export interface PipeServer {
 	port: number
@@ -39,6 +40,7 @@ export interface PipeServer {
 export const PIPE_DEFAULT_PORT = 4100
 
 interface ConnectionState {
+	id: string
 	socket: Socket
 	parser: FrameParser
 	inputChain: Promise<void>
@@ -57,6 +59,7 @@ interface ConnectionState {
 
 function makeConnection(socket: Socket): ConnectionState {
 	return {
+		id: randomUUID(),
 		socket,
 		parser: new FrameParser(),
 		inputChain: Promise.resolve(),
@@ -134,9 +137,23 @@ function startPipeServer(port: number): Promise<PipeServer> {
 	const pipeCert = ensurePipeCert()
 	const chainPem = pipeCert.leafCertPem.replace(/\s+$/, "") + "\n" + pipeCert.rootCertPem
 
+	const connections = new Set<ConnectionState>()
+	const unsubscribeSync = subscribeSyncAvailable((signal) => {
+		for (const conn of connections) {
+			if (conn.phase !== "ready" || !conn.deviceUser || conn.closing) continue
+			if (signal.userId !== null && signal.userId !== conn.deviceUser) continue
+			if (signal.origin === conn.id) continue
+			sendFrame(conn, {
+				t: "event.push",
+				type: "sync.available",
+				data: { generation: signal.generation, entities: signal.entities },
+			})
+		}
+	})
 	const server = createTlsServer({ key: pipeCert.leafKeyPem, cert: chainPem }, (socket) => {
 		logTlsEvent("handshake-ok", socket.remoteAddress)
 		const conn = makeConnection(socket)
+		connections.add(conn)
 		socket.on("data", (chunk: Buffer) => {
 			try {
 				for (const frame of conn.parser.feed(new Uint8Array(chunk))) {
@@ -164,12 +181,14 @@ function startPipeServer(port: number): Promise<PipeServer> {
 			}
 		})
 		socket.on("close", () => {
+			connections.delete(conn)
 			conn.closing = true
 			cancelActiveStream(conn)
 			cancelActiveFiles(conn)
 			cancelActiveUploads(conn)
 		})
 		socket.on("error", () => {
+			connections.delete(conn)
 			conn.closing = true
 			cancelActiveStream(conn)
 			cancelActiveFiles(conn)
@@ -191,6 +210,9 @@ function startPipeServer(port: number): Promise<PipeServer> {
 				port,
 				close: () =>
 					new Promise<void>((res) => {
+						unsubscribeSync()
+						for (const conn of connections) socketEnd(conn)
+						connections.clear()
 						server.close(() => res())
 					}),
 			})
@@ -682,12 +704,8 @@ async function handleWrite(conn: ConnectionState, frame: PipeFrame): Promise<voi
 	const op = frame.op as string
 	const payload = (frame.payload ?? {}) as Record<string, unknown>
 	const idemKey = typeof frame.idemKey === "string" ? frame.idemKey : ""
-	const result = await dispatchPipeWrite(
-		conn.deviceUser,
-		op as never,
-		payload,
-		idemKey,
-		conn.devicePubkey ?? undefined,
+	const result = await runWithSyncMutationOrigin(conn.id, () =>
+		dispatchPipeWrite(conn.deviceUser!, op as never, payload, idemKey, conn.devicePubkey ?? undefined),
 	)
 	sendFrame(conn, {
 		t: "write.ack",

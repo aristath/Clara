@@ -40,7 +40,10 @@ const phoneLabel = "test-phone"
 interface PipeClient {
 	socket: TLSSocket
 	send(frame: Omit<PipeFrame, "seq">): void
+	/** Next request response or chat/file stream frame. */
 	next(): Promise<PipeFrame>
+	/** Next unsolicited Core event, independently multiplexed from responses. */
+	nextEvent(): Promise<PipeFrame>
 	close(): void
 }
 
@@ -154,10 +157,15 @@ function makeClient(socket: TLSSocket): PipeClient {
 	let seq = 0
 	const queue: PipeFrame[] = []
 	const waiters: ((frame: PipeFrame) => void)[] = []
+	const eventQueue: PipeFrame[] = []
+	const eventWaiters: ((frame: PipeFrame) => void)[] = []
 	socket.on("data", (chunk: Buffer) => {
 		try {
 			for (const frame of parser.feed(new Uint8Array(chunk))) {
-				if (waiters.length > 0) waiters.shift()!(frame)
+				if (frame.t === "event.push") {
+					if (eventWaiters.length > 0) eventWaiters.shift()!(frame)
+					else eventQueue.push(frame)
+				} else if (waiters.length > 0) waiters.shift()!(frame)
 				else queue.push(frame)
 			}
 		} catch {
@@ -174,6 +182,10 @@ function makeClient(socket: TLSSocket): PipeClient {
 		next() {
 			if (queue.length > 0) return Promise.resolve(queue.shift()!)
 			return new Promise<PipeFrame>((resolve) => waiters.push(resolve))
+		},
+		nextEvent() {
+			if (eventQueue.length > 0) return Promise.resolve(eventQueue.shift()!)
+			return new Promise<PipeFrame>((resolve) => eventWaiters.push(resolve))
 		},
 		close() {
 			socket.end()
@@ -340,6 +352,30 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const base = await sync()
 		expect(base.entities.messages).toBeDefined()
 		expect(base.entities.todos).toBeDefined()
+
+		// A canonical change made somewhere other than this phone (the web UI in
+		// this case) wakes the connected client immediately. The phone does not
+		// need to poll Core on a timer to discover it.
+		const webTodo = await json<{ id: number }>(
+			await api("/api/todos", {
+				method: "POST",
+				body: JSON.stringify({ title: "Created in the web UI" }),
+			}),
+		)
+		const wake = await Promise.race([
+			client!.nextEvent(),
+			new Promise<never>((_, reject) => setTimeout(() => reject(new Error("phone was not woken")), 1_000)),
+		])
+		expect(wake.t).toBe("event.push")
+		expect(wake.type).toBe("sync.available")
+		const wakeData = wake.data as { entities?: unknown }
+		expect(wakeData.entities).toEqual(expect.arrayContaining(["todos"]))
+		const afterWebChange = await sync()
+		expect(
+			stateDeltaOf(afterWebChange, "todos").snapshot?.some(
+				(todo) => todo.id === webTodo.id && todo.title === "Created in the web UI",
+			),
+		).toBe(true)
 
 		// Phones can request smaller resumable frames for constrained Tor links.
 		const boundedSession = await write("session.create", { name: "Bounded sync" }, "e2e-session-bounded-0001")
