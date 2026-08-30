@@ -369,7 +369,7 @@ export interface StreamRejectFrame extends PipeFrame {
 
 export interface EventPushFrame extends PipeFrame {
 	t: "event.push"
-	type: "activity" | "run.status" | "edge.ready"
+	type: "activity" | "run.status" | "edge.ready" | "sync.available"
 	data: Record<string, unknown>
 }
 

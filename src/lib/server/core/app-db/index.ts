@@ -8,11 +8,16 @@ import { initializeAppSchema } from "./schema.ts"
 import { buildSettingsStore } from "./settings-store.ts"
 import { prepareAppStatements } from "./statements.ts"
 import { buildPairedDevicesStore } from "../../edge/devices.ts"
+import { installSyncAvailableTriggers } from "../../sync/change-signal.ts"
 
 const APP_DB_PATH = join(CLARA_DIR, "app.sqlite")
 
 function buildAppHandle(db: DatabaseType) {
 	initializeAppSchema(db)
+	installSyncAvailableTriggers(db, () => null, [
+		{ table: "app_settings", entity: "settings" },
+		{ table: "identity", entity: "identity" },
+	])
 	const stmts = prepareAppStatements(db)
 	return {
 		db,

@@ -8,6 +8,8 @@ import type { Options, RRule as RRuleType, Weekday } from "rrule"
 import { enqueueAutomationEvent, ensureAutomationEventOutbox } from "../automations/event-outbox"
 import { requestAutomationScheduleRefresh } from "../automations/reschedule-signal"
 import { CLARA_DIR } from "../core/paths"
+import { currentUserId } from "../core/users"
+import { installSyncAvailableTriggers } from "../sync/change-signal"
 
 const { RRule, RRuleSet } = rrule
 
@@ -150,6 +152,7 @@ export function createEventDb(path = EVENT_DB_PATH): EventHandle {
 	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true })
 	const db = new Database(path)
 	initializeEventSchema(db)
+	installSyncAvailableTriggers(db, currentUserId, [{ table: "event_items", entity: "events" }])
 	return buildEventHandle(db)
 }
 

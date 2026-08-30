@@ -6,7 +6,9 @@ import { dirname, join } from "node:path"
 import { enqueueAutomationEvent, ensureAutomationEventOutbox } from "../automations/event-outbox"
 import { requestAutomationScheduleRefresh } from "../automations/reschedule-signal"
 import { CLARA_DIR } from "../core/paths"
+import { currentUserId } from "../core/users"
 import { nextRecurrenceDateParts, normalizeRecurrenceRule, type RecurrenceRule } from "../events/store"
+import { installSyncAvailableTriggers } from "../sync/change-signal"
 
 const TODO_DB_PATH = join(CLARA_DIR, "todos.sqlite")
 
@@ -120,6 +122,10 @@ export function createTodoDb(path = TODO_DB_PATH): TodoHandle {
 	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true })
 	const db = new Database(path)
 	initializeTodoSchema(db)
+	installSyncAvailableTriggers(db, currentUserId, [
+		{ table: "todo_items", entity: "todos" },
+		{ table: "todo_dependencies", entity: "todos" },
+	])
 	return buildTodoHandle(db)
 }
 
