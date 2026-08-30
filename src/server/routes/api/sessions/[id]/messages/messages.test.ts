@@ -9,6 +9,7 @@ vi.mock("$lib/server/core/user-db", async () => {
 		createSessionsDb: real.createSessionsDb,
 		db: handle.db,
 		stmts: handle.stmts,
+		getSessionsHandle: () => handle,
 	}
 })
 
@@ -41,6 +42,18 @@ function makeEvent(body?: unknown) {
 }
 
 describe("messages route — bumps session.updated_at", () => {
+	it("names a new chat from its first message instead of leaving a placeholder", async () => {
+		stmts.updateSessionName.run("New chat", 1000, SESSION_ID)
+		stmts.markSessionNamePending.run(SESSION_ID)
+
+		await POST(makeEvent({ role: "user", content: "Compare solar panel quotes for the house" }))
+
+		expect(stmts.getSession.get(SESSION_ID)).toMatchObject({
+			name: "Compare solar panel quotes for the house",
+			name_source: "fallback",
+		})
+	})
+
 	it("POST /messages bumps updated_at on the session", async () => {
 		await POST(makeEvent({ role: "user", content: "hi" }))
 		const row = stmts.getSession.get(SESSION_ID) as { updated_at: number }

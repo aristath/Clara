@@ -1,4 +1,4 @@
-import { db, stmts } from "../core/user-db"
+import { db, getSessionsHandle, stmts } from "../core/user-db"
 import {
 	displayText,
 	normalizeContent,
@@ -8,6 +8,7 @@ import {
 	type MessageRole,
 } from "$lib/types/chat"
 import { queueChatEmbeddingIndex } from "./search"
+import { assignFallbackChatTitle, EMPTY_CHAT_TITLE, fallbackChatTitle, repairPendingChatTitles } from "./titles"
 
 export interface SessionRow {
 	id: string
@@ -17,6 +18,7 @@ export interface SessionRow {
 	agent_id: string | null
 	archived_at?: number | null
 	latest_message?: string | null
+	name_source?: string
 }
 
 export interface StoredChatMessage {
@@ -27,18 +29,8 @@ export interface StoredChatMessage {
 	created_at: number
 }
 
-export function formatDefaultChatSessionName(timestamp: number): string {
-	const date = new Date(timestamp)
-	const two = (part: number) => String(part).padStart(2, "0")
-	return `${two(date.getFullYear() % 100)}${two(date.getMonth() + 1)}${two(date.getDate())}-${two(date.getHours())}${two(date.getMinutes())}`
-}
-
-function firstMessageCreatedAt(sessionId: string): number | null {
-	const row = stmts.loadMessages.get(sessionId) as { created_at: number } | undefined
-	return typeof row?.created_at === "number" ? row.created_at : null
-}
-
 export function listChatSessions(archived: boolean): SessionRow[] {
+	repairPendingChatTitles(getSessionsHandle())
 	const rows = (archived ? stmts.listArchivedSessions : stmts.listSessions).all() as (SessionRow & {
 		latest_message: string | null
 	})[]
@@ -51,10 +43,11 @@ export function listChatSessions(archived: boolean): SessionRow[] {
 export function createChatSession(name: unknown): SessionRow {
 	const id = crypto.randomUUID()
 	const now = Date.now()
-	const displayName =
-		typeof name === "string" && name.trim().length > 0 ? name.trim() : formatDefaultChatSessionName(now)
+	const explicitName = typeof name === "string" ? name.trim() : ""
+	const displayName = explicitName || EMPTY_CHAT_TITLE
 
 	stmts.insertSession.run(id, displayName, now, now, null)
+	if (!explicitName) stmts.markSessionNamePending.run(id)
 	return stmts.getSession.get(id) as SessionRow
 }
 
@@ -71,9 +64,20 @@ export function updateChatSession(
 
 	const now = Date.now()
 	if (changes.name !== undefined) {
-		const nextName =
-			changes.name.trim() || formatDefaultChatSessionName(firstMessageCreatedAt(id) ?? existing.created_at)
-		stmts.updateSessionName.run(nextName, now, id)
+		const nextName = changes.name.trim()
+		if (nextName) {
+			stmts.updateSessionManualName.run(nextName, now, id)
+		} else {
+			const firstUser = loadChatMessages(id).find((message) => message.role === "user")
+			if (firstUser) {
+				stmts.updateSessionName.run(fallbackChatTitle(displayText(firstUser.content)), now, id)
+				stmts.markSessionNamePending.run(id)
+				assignFallbackChatTitle(getSessionsHandle(), id, firstUser.content)
+			} else {
+				stmts.updateSessionName.run(EMPTY_CHAT_TITLE, now, id)
+				stmts.markSessionNamePending.run(id)
+			}
+		}
 	}
 	if (changes.agent_id !== undefined) stmts.updateSessionAgent.run(changes.agent_id, now, id)
 	if (changes.archived !== undefined) stmts.updateSessionArchive.run(changes.archived ? now : null, now, id)
@@ -112,6 +116,8 @@ export function replaceChatMessages(sessionId: string, messages: { role: Message
 		}
 		stmts.bumpSession.run(now, sessionId)
 	})()
+	const firstUser = messages.find((message) => message.role === "user")
+	if (firstUser) assignFallbackChatTitle(getSessionsHandle(), sessionId, firstUser.content)
 	queueChatEmbeddingIndex()
 	return true
 }
@@ -141,6 +147,7 @@ export function appendChatMessage(
 		stmts.bumpSession.run(now, sessionId)
 		return inserted
 	})()
+	if (role === "user") assignFallbackChatTitle(getSessionsHandle(), sessionId, content)
 	queueChatEmbeddingIndex()
 
 	return { id: result.lastInsertRowid as number, created_at: now }

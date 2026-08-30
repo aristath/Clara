@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
 	enqueueSteer: vi.fn(),
 	splitAssistantMessage: vi.fn(),
 	toWireMessages: vi.fn(),
+	generateChatTitle: vi.fn(),
+	getSessionsHandle: vi.fn(),
 }))
 
 vi.mock("../autonomy/service", () => ({
@@ -79,6 +81,14 @@ vi.mock("./messages", () => ({
 	toWireMessages: mocks.toWireMessages,
 }))
 
+vi.mock("./titles", () => ({
+	generateChatTitle: mocks.generateChatTitle,
+}))
+
+vi.mock("../core/user-db", () => ({
+	getSessionsHandle: mocks.getSessionsHandle,
+}))
+
 function fakeRun(): ChatRun {
 	return {
 		id: "chat-run-1",
@@ -105,6 +115,8 @@ describe("chat execution", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
+		mocks.getSessionsHandle.mockReturnValue({ id: "user-store" })
+		mocks.generateChatTitle.mockResolvedValue("Generated title")
 		mocks.prepareChatExecutionContext.mockResolvedValue({
 			settings: { defaultModel: "model", contextSize: 0 },
 			effectiveTemperature: undefined,
@@ -486,6 +498,12 @@ describe("chat execution steering", () => {
 		expect(firstCall.messages).toContainEqual({ role: "user", content: "start with the API instead" })
 		expect(mocks.splitAssistantMessage).toHaveBeenCalledTimes(1)
 		expect(mocks.emitRunSteer).toHaveBeenCalledWith(run, [7], 10)
+		expect(mocks.generateChatTitle).toHaveBeenCalledWith({
+			store: { id: "user-store" },
+			sessionId: "session-1",
+			client: {},
+			model: "model",
+		})
 	})
 
 	it("honors a steer that arrives while the final turn is streaming", async () => {

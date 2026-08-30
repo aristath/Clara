@@ -8,6 +8,7 @@ vi.mock("$lib/server/core/user-db", async () => {
 		createSessionsDb: real.createSessionsDb,
 		db: handle.db,
 		stmts: handle.stmts,
+		getSessionsHandle: () => handle,
 	}
 })
 
@@ -61,14 +62,12 @@ describe("sessions list route", () => {
 		expect(rows.map((row) => row.id)).toEqual(["archived-1"])
 	})
 
-	it("creates unnamed sessions with a timestamp default name", async () => {
-		vi.useFakeTimers()
-		vi.setSystemTime(new Date(2026, 4, 19, 8, 23))
-
+	it("creates an unnamed session ready to be titled from its opening conversation", async () => {
 		const res = await POST(makeCreateEvent({}))
-		const session = (await res.json()) as { id: string; name: string }
+		const session = (await res.json()) as { id: string; name: string; name_source: string }
 
-		expect(session.name).toBe("260519-0823")
+		expect(session.name).toBe("New chat")
+		expect(session.name_source).toBe("pending")
 		stmts.deleteSession.run(session.id)
 	})
 })

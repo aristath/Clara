@@ -43,6 +43,7 @@ import { POST as saveDeviceSettings } from "../../../server/routes/api/settings/
 import { POST as saveUserPreferences } from "../../../server/routes/api/settings/user-preferences/route"
 import {
 	getChatSession,
+	createChatSession,
 	deleteChatSession,
 	appendChatMessage,
 	loadChatMessages,
@@ -797,15 +798,11 @@ function chatSend(payload: Record<string, unknown>): WriteResult {
 		return { ok: false, error: "run_in_progress", retryable: true }
 	}
 
-	const userDb = getSessionsHandle()
 	if (!sessionId) {
 		// No session: create a persistent one so the run is streamable and
 		// synced (the app learns the id from this ack + the next sync).
-		const id = `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-		const now = Date.now()
-		userDb.stmts.insertSession.run(id, "App chat", now, now, null)
-		sessionId = id
-		session = getChatSession(id)
+		session = createChatSession(undefined)
+		sessionId = session.id
 	}
 	if (!session) return { ok: false, error: "session_not_found" }
 
@@ -894,8 +891,8 @@ function sessionRename(payload: Record<string, unknown>): WriteResult {
 	const name = str(payload.name)
 	if (!sessionId || !name) return { ok: false, error: "session_id_and_name_required" }
 	if (!getChatSession(sessionId)) return { ok: false, error: "session_not_found" }
-	getSessionsHandle().stmts.updateSessionName.run(name, Date.now(), sessionId)
-	return { ok: true, ref: { sessionId } }
+	const updated = updateChatSession(sessionId, { name })
+	return updated ? { ok: true, ref: { sessionId } } : { ok: false, error: "session_not_found" }
 }
 
 function sessionAgent(payload: Record<string, unknown>): WriteResult {

@@ -18,6 +18,7 @@ function buildHandle(db: DatabaseType) {
 	  CREATE TABLE IF NOT EXISTS sessions (
 	    id         TEXT PRIMARY KEY,
 	    name       TEXT NOT NULL,
+	    name_source TEXT NOT NULL DEFAULT 'manual',
 	    created_at INTEGER NOT NULL,
 	    updated_at INTEGER NOT NULL,
 	    agent_id   TEXT,
@@ -28,6 +29,21 @@ function buildHandle(db: DatabaseType) {
 	if (!sessionCols.some((col) => col.name === "archived_at")) {
 		db.exec(`ALTER TABLE sessions ADD COLUMN archived_at INTEGER`)
 	}
+	if (!sessionCols.some((col) => col.name === "name_source")) {
+		db.exec(`ALTER TABLE sessions ADD COLUMN name_source TEXT NOT NULL DEFAULT 'manual'`)
+	}
+	// Names produced by older Clara releases were placeholders, not user choices.
+	// Mark only those recognizable formats for replacement; every other existing
+	// title is treated as a manual name and is never overwritten automatically.
+	db.exec(`
+	  UPDATE sessions
+	  SET name_source = 'pending'
+	  WHERE name_source = 'manual'
+	    AND (
+	      lower(trim(name)) IN ('app chat', 'new chat')
+	      OR trim(name) GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]'
+	    )
+	`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS messages (
 	    id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -665,6 +681,16 @@ function buildHandle(db: DatabaseType) {
 			`INSERT INTO sessions (id, name, created_at, updated_at, agent_id) VALUES (?, ?, ?, ?, ?)`,
 		),
 		updateSessionName: db.prepare(`UPDATE sessions SET name = ?, updated_at = ? WHERE id = ?`),
+		updateSessionManualName: db.prepare(
+			`UPDATE sessions SET name = ?, name_source = 'manual', updated_at = ? WHERE id = ?`,
+		),
+		markSessionNamePending: db.prepare(`UPDATE sessions SET name_source = 'pending' WHERE id = ?`),
+		setSessionFallbackName: db.prepare(
+			`UPDATE sessions SET name = ?, name_source = 'fallback' WHERE id = ? AND name_source = 'pending'`,
+		),
+		setSessionGeneratedName: db.prepare(
+			`UPDATE sessions SET name = ?, name_source = 'generated' WHERE id = ? AND name_source IN ('pending', 'fallback')`,
+		),
 		updateSessionAgent: db.prepare(`UPDATE sessions SET agent_id = ?, updated_at = ? WHERE id = ?`),
 		updateSessionArchive: db.prepare(`UPDATE sessions SET archived_at = ?, updated_at = ? WHERE id = ?`),
 		bumpSession: db.prepare(`UPDATE sessions SET updated_at = ? WHERE id = ?`),

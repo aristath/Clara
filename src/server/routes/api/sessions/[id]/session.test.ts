@@ -8,6 +8,7 @@ vi.mock("$lib/server/core/user-db", async () => {
 		createSessionsDb: real.createSessionsDb,
 		db: handle.db,
 		stmts: handle.stmts,
+		getSessionsHandle: () => handle,
 	}
 })
 
@@ -19,7 +20,6 @@ beforeAll(async () => {
 })
 
 const { PUT } = await import("./route")
-const { formatDefaultChatSessionName } = await import("$lib/server/chat/sessions")
 
 const SESSION_ID = "sess-1"
 
@@ -61,20 +61,17 @@ describe("session route", () => {
 		const session = (await response.json()) as { name: string }
 
 		expect(session.name).toBe("Portfolio review")
-		expect((stmts.getSession.get(SESSION_ID) as { name: string }).name).toBe("Portfolio review")
+		expect(stmts.getSession.get(SESSION_ID)).toMatchObject({ name: "Portfolio review", name_source: "manual" })
 	})
 
-	it("resets blank session names to the first message timestamp", async () => {
-		const firstMessageAt = new Date(2026, 4, 19, 8, 23).getTime()
-		stmts.insertMessage.run(SESSION_ID, "user", "Hello", firstMessageAt)
+	it("resets blank session names from the conversation instead of a date", async () => {
+		stmts.insertMessage.run(SESSION_ID, "user", "Plan the kitchen renovation budget and timeline", 1001)
 
 		const response = await PUT(makeEvent({ name: "   " }))
-		const session = (await response.json()) as { name: string }
+		const session = (await response.json()) as { name: string; name_source: string }
 
-		expect(session.name).toBe("260519-0823")
-		expect((stmts.getSession.get(SESSION_ID) as { name: string }).name).toBe(
-			formatDefaultChatSessionName(firstMessageAt),
-		)
+		expect(session.name).toBe("Plan the kitchen renovation budget and timeline")
+		expect(session.name_source).toBe("fallback")
 	})
 
 	it("archives and unarchives a session", async () => {
