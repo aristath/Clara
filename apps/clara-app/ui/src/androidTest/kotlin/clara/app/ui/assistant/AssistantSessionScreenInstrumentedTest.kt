@@ -35,7 +35,7 @@ class AssistantSessionScreenInstrumentedTest {
 			ClaraTheme {
 				AssistantSessionScreen(
 					paired = true,
-					connection = ConnectionSnapshot(connected = true),
+					connection = ConnectionSnapshot(connected = true, lastSyncAt = 1),
 					messages =
 						listOf(
 							ChatMsg("pending", "user", "Summarize it", 1, delivery = ChatDelivery.SENDING),
