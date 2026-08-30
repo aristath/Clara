@@ -171,8 +171,8 @@ INSTRUMENTATION_ARGS=(
 	-e expectedConnectionRoute "TOR"
 	-e expectedVersionName "$VERSION_NAME"
 	-e handoffKind "$SMOKE_COMMAND"
-	-e expectedChatName "$CHAT_FIXTURE_NAME"
-	-e expectedChatMessage "$CHAT_FIXTURE_MESSAGE"
+	-e expectedChatNameBase64 "$(printf '%s' "$CHAT_FIXTURE_NAME" | base64 -w0)"
+	-e expectedChatMessageBase64 "$(printf '%s' "$CHAT_FIXTURE_MESSAGE" | base64 -w0)"
 )
 if [[ -n "$CLOCK_PACKAGE" ]]; then
 	INSTRUMENTATION_ARGS+=(-e expectedClockPackage "$CLOCK_PACKAGE")
