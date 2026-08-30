@@ -72,11 +72,12 @@ describe("chat titles", () => {
 	it("stores a concise generated name after the opening exchange", async () => {
 		const store = openingConversation()
 		assignFallbackChatTitle(store, "chat-1", "Help me plan a quiet three-day trip to Naxos")
+		const client = completionClient("Naxos Three-Day Trip Planning")
 
 		const title = await generateChatTitle({
 			store,
 			sessionId: "chat-1",
-			client: completionClient("Naxos Three-Day Trip Planning"),
+			client,
 			model: "local-model",
 		})
 
@@ -85,6 +86,10 @@ describe("chat titles", () => {
 			name: "Naxos Three-Day Trip Planning",
 			name_source: "generated",
 		})
+		expect(client.chat.completions.create).toHaveBeenCalledWith(
+			expect.objectContaining({ chat_template_kwargs: { enable_thinking: false } }),
+			expect.any(Object),
+		)
 	})
 
 	it("never overwrites a manual rename made while generation is running", async () => {
