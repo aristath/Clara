@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
 import clara.app.system.notifications.ReminderScheduler
@@ -734,6 +735,7 @@ private fun TodoRowItem(
 		modifier =
 			modifier
 				.fillMaxWidth()
+				.alpha(if (blocked) BLOCKED_ALPHA else 1f)
 				.background(tagColors?.container ?: Color.Transparent)
 				.testTag("Todo item ${todo.id}")
 				.semantics {
@@ -757,14 +759,24 @@ private fun TodoRowItem(
 				enabled = allowCompletion && (todo.done || !blocked),
 				modifier = Modifier.semantics { contentDescription = "${if (todo.done) "Reopen" else "Complete"} ${todo.title}" },
 			)
-			Text(
-				todo.title,
-				modifier = Modifier.weight(1f).alpha(if (blocked && tagColors == null) BLOCKED_ALPHA else 1f),
-				style = MaterialTheme.typography.bodyLarge,
-				fontWeight = FontWeight.Medium,
-				textDecoration = if (todo.done) TextDecoration.LineThrough else null,
-				color = if (isDragging && tagColors == null) MaterialTheme.colorScheme.primary else rowContent,
-			)
+			Column(modifier = Modifier.weight(1f)) {
+				Text(
+					todo.title,
+					style = MaterialTheme.typography.bodyLarge,
+					fontWeight = FontWeight.Medium,
+					textDecoration = if (todo.done) TextDecoration.LineThrough else null,
+					color = if (isDragging && tagColors == null) MaterialTheme.colorScheme.primary else rowContent,
+				)
+				if (blocked) {
+					Text(
+						"Blocked by ${blockedBy.joinToString()}",
+						style = MaterialTheme.typography.labelSmall,
+						color = rowSecondaryContent,
+						maxLines = 1,
+						overflow = TextOverflow.Ellipsis,
+					)
+				}
+			}
 			IconButton(onClick = onEdit) {
 				Icon(
 					Icons.Outlined.Edit,

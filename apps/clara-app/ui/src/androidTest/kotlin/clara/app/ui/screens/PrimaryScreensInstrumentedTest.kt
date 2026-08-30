@@ -2027,6 +2027,18 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun blockedTodosExplainWhyTheyRemainAtTheBottom() {
+		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		compose.onNodeWithText("Blocked by Foundation").assertIsDisplayed()
+		val independentTop = compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top
+		val blockedTop = compose.onNodeWithText("Dependent").fetchSemanticsNode().boundsInRoot.top
+		assertTrue(independentTop < blockedTop)
+		compose.onNodeWithContentDescription("Complete Dependent").assertIsNotEnabled()
+	}
+
+	@Test
 	fun todoActionsRemainRecoverableWhenQueueingFails() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()), enqueueSuccess = false)
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
