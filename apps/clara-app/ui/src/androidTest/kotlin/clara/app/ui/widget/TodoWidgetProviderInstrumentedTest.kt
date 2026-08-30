@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteDatabase.CursorFactory
+import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -17,6 +18,7 @@ import clara.app.system.sync.MirrorDb
 import clara.app.ui.R
 import clara.app.ui.design.ClaraPalette
 import clara.app.ui.design.ClaraPalettePreference
+import clara.app.ui.design.todoTagColors
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.add
@@ -63,6 +65,7 @@ class TodoWidgetProviderInstrumentedTest {
 							put("done", false)
 							put("priority", "high")
 							put("sort_order", id.toString())
+							if (id == 12) put("tags", buildJsonArray { add("admin"); add("renewal") })
 							if (id % 2 == 0) put("due_at", """{"year":2099,"month":8,"day":26}""")
 						}.toString()
 				},
@@ -81,9 +84,12 @@ class TodoWidgetProviderInstrumentedTest {
 		assertEquals(12L, collection.getItemId(0))
 		assertEquals(19L, collection.getItemId(7))
 		val firstRow = collection.getItemView(0).apply(context, FrameLayout(context))
+		val tagColors = requireNotNull(todoTagColors("admin", ClaraPalette.LATTE.colors))
 		assertEquals("Renew passport", firstRow.findViewById<TextView>(R.id.todo_title).text.toString())
-		assertEquals(ClaraPalette.LATTE.colors.text.toArgb(), firstRow.findViewById<TextView>(R.id.todo_title).currentTextColor)
+		assertEquals(tagColors.container.toArgb(), (firstRow.background as ColorDrawable).color)
+		assertEquals(tagColors.content.toArgb(), firstRow.findViewById<TextView>(R.id.todo_title).currentTextColor)
 		assertEquals("TOMORROW", firstRow.findViewById<TextView>(R.id.todo_due).text.toString())
+		assertEquals(tagColors.content.toArgb(), firstRow.findViewById<TextView>(R.id.todo_due).currentTextColor)
 		assertTrue(firstRow.findViewById<ImageView>(R.id.todo_check).drawable != null)
 		val lastRow = collection.getItemView(7).apply(context, FrameLayout(context))
 		assertEquals("Todo 19", lastRow.findViewById<TextView>(R.id.todo_title).text.toString())
