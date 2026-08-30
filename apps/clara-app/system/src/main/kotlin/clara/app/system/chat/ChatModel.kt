@@ -223,7 +223,6 @@ class ChatModel(
 		val saved = commitActiveChatSession(prefs, id)
 		if (!saved) return false
 		activeSessionId = id
-		id?.let { DataSyncService.INSTANCE?.prioritizeChatSession(it) }
 		notifyChanged()
 		return true
 	}
@@ -247,7 +246,7 @@ class ChatModel(
 		val sid = activeSessionId
 		restorePendingChatMessages(sid)
 		val out = ArrayList<ChatMsg>()
-		val rows = db.rows("messages")
+		val rows = sid?.let(db::messageRows).orEmpty()
 		val mirroredUserContents = mutableSetOf<String>()
 		for ((_, payload) in rows) {
 			try {
