@@ -58,15 +58,20 @@ The following scope decisions are settled:
   accessible, responsive, and complete. Placeholder UI and half-functional
   workflows are not acceptable stopping points.
 
-### Offline-first application invariant
+### Core-authoritative, offline-capable application invariant
+
+- Clara Core is the single source of permanent truth. Android keeps an
+  encrypted last-confirmed replica plus durable optimistic events so the app
+  remains useful while disconnected; that temporary view yields to ordered,
+  canonical Core results when synchronization succeeds.
 
 - Every user-originated change that the Android app offers is committed to
   durable local storage before the UI reports success. A temporarily
   unreachable Clara box must not turn create, edit, reorder, complete,
   archive, delete, react, configure, attach, or other supported actions into
   data loss.
-- The local view applies queued changes immediately and remains authoritative
-  for presentation across navigation, configuration changes, process death,
+- The local view applies queued changes immediately and remains stable for
+  presentation across navigation, configuration changes, process death,
   device reboot, and application upgrade. This includes stable local identity
   for newly created records so they can be edited again before their first
   server acknowledgement.
@@ -88,6 +93,11 @@ The following scope decisions are settled:
 - Views that inherently require fresh Core computation may honestly report
   that Clara is unavailable when no cached result exists. This exception never
   applies to preserving or presenting the user's own pending changes.
+- First pairing synchronizes conversation metadata and a canonical message
+  high-water cursor, not the owner's entire transcript archive. Opening an
+  uncached conversation publishes its newest page first and checkpoints older
+  pages as they arrive through Tor. Opening a complete cached conversation is
+  a local-only operation and makes no network request.
 
 ## Core Android experience
 

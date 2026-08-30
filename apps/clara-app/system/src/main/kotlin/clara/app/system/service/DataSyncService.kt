@@ -22,7 +22,9 @@ import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
 import clara.app.system.chat.CHAT_PREFERENCES_NAME
+import clara.app.system.chat.ChatHistoryPage
 import clara.app.system.chat.commitActiveChatSession
+import clara.app.system.chat.loadChatHistoryUntilComplete
 import clara.app.system.contacts.PhoneContactAccess
 import clara.app.system.context.PhoneContextAccess
 import clara.app.system.context.PhoneContextWork
@@ -74,6 +76,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -175,6 +178,7 @@ class DataSyncService : Service() {
 	private var healthJob: Job? = null
 	private var lastHealthCollectionAttemptAt = 0L
 	private var uploadDrainJob: Job? = null
+	private val chatHistoryJobs = mutableMapOf<String, Job>()
 	private val uploadStore by lazy { LocalUploadStore(this) }
 
 	override fun onBind(intent: Intent?): IBinder? = null
@@ -664,6 +668,89 @@ class DataSyncService : Service() {
 		}
 
 	fun nudgeWrites() = engine.nudgeWrites()
+
+	/**
+	 * Populate an uncached conversation without making chat selection itself a
+	 * network operation. A complete cache is a strict zero-request fast path.
+	 */
+	fun ensureChatHistoryCached(sessionId: String) {
+		if (sessionId.isBlank() || !::db.isInitialized || db.chatHistoryCacheState(sessionId).complete) return
+		synchronized(chatHistoryJobs) {
+			for ((otherSession, job) in chatHistoryJobs.toMap()) {
+				if (otherSession != sessionId) {
+					job.cancel()
+					chatHistoryJobs.remove(otherSession)
+				}
+			}
+			if (chatHistoryJobs[sessionId]?.isActive == true) return
+			chatHistoryJobs[sessionId] =
+				scope.launch {
+					var retryDelayMs = 1_000L
+					try {
+						while (isActive && !db.chatHistoryCacheState(sessionId).complete) {
+							try {
+								loadChatHistoryUntilComplete(
+									readState = { db.chatHistoryCacheState(sessionId) },
+									fetchAndCommitPage = { beforeId ->
+										engine.updateCanonicalCache { conn ->
+											requestChatHistoryPage(conn, sessionId, beforeId).also { page ->
+												require(page.nextBeforeId == null || page.nextBeforeId > 0) { "Invalid chat history continuation" }
+												if (beforeId != null && page.nextBeforeId != null) {
+													require(page.nextBeforeId < beforeId) { "Chat history pagination made no progress" }
+												}
+												db.applyChatHistoryPage(sessionId, page.rows, page.nextBeforeId)
+											}
+										}
+									},
+									onPageVisible = {
+										publishDataRevision()
+										ClaraDataNotifications.notifyChanged(this@DataSyncService)
+									},
+								)
+								engine.nudge()
+							} catch (error: CancellationException) {
+								throw error
+							} catch (error: Throwable) {
+								if (engine.connector?.isOpen != true) return@launch
+								engine.nudge()
+								Log.w(TAG, "Could not finish cached chat history", error)
+								delay(retryDelayMs)
+								retryDelayMs = (retryDelayMs * 2).coerceAtMost(30_000L)
+							}
+						}
+					} finally {
+						synchronized(chatHistoryJobs) { chatHistoryJobs.remove(sessionId) }
+					}
+				}
+		}
+	}
+
+	private suspend fun requestChatHistoryPage(
+		conn: PipeConnector,
+		sessionId: String,
+		beforeId: Long?,
+	): ChatHistoryPage {
+		val params =
+			buildJsonObject {
+				put("sessionId", sessionId)
+				put("limit", 100)
+				if (beforeId != null) put("beforeId", beforeId)
+			}
+		val response = conn.request(conn.rpc("sessions.messages", params), timeoutMs = 45_000).jsonObject
+		if (response["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+			error((response["error"] as? JsonPrimitive)?.content ?: "Could not load chat history")
+		}
+		val result = (response["result"] ?: JsonNull).jsonObject
+		require(result["sessionId"]?.jsonPrimitive?.content == sessionId) { "Core returned another conversation" }
+		val rows = linkedMapOf<String, String>()
+		for (element in result["messages"] as? JsonArray ?: error("Core returned no chat messages")) {
+			val row = element.jsonObject
+			val id = requireNotNull(row["id"]?.jsonPrimitive?.longOrNull)
+			rows["messages:$id"] = row.toString()
+		}
+		val nextBeforeId = (result["nextBeforeId"] as? JsonPrimitive)?.longOrNull
+		return ChatHistoryPage(rows, nextBeforeId)
+	}
 
 	fun contactAccessChanged() {
 		refreshContactObserverRegistration()

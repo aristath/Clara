@@ -121,6 +121,12 @@ export interface SyncReqFrame extends PipeFrame {
 	cursors: SyncCursors
 	/** Optional response row bound; the box clamps it to its supported range. */
 	batchCap?: number
+	/**
+	 * A phone can keep historical transcripts as an on-demand cache instead of
+	 * transferring every old message during first pairing. Existing clients
+	 * omit this field and retain the complete-baseline behavior.
+	 */
+	messageHistory?: "all" | "on-demand"
 }
 
 /**

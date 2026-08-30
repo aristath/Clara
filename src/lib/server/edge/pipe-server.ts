@@ -669,10 +669,11 @@ async function handleSync(conn: ConnectionState, frame: PipeFrame): Promise<void
 		typeof requestedBatchCap === "number" && Number.isSafeInteger(requestedBatchCap) && requestedBatchCap > 0
 			? Math.min(requestedBatchCap, 5000)
 			: undefined
+	const messageHistory = frame.messageHistory === "on-demand" ? "on-demand" : "all"
 	const userId = conn.deviceUser
 	try {
 		const result = await runWithUserContext(userId, () =>
-			computeUserSync(cursors, batchCap, undefined, conn.devicePubkey ?? undefined),
+			computeUserSync(cursors, batchCap, undefined, conn.devicePubkey ?? undefined, messageHistory),
 		)
 		sendFrame(conn, {
 			t: "sync.res",

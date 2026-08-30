@@ -131,6 +131,13 @@ class SyncEngine(
 		connector = null
 	}
 
+	/** Serialize one canonical cache page with cursor application. */
+	suspend fun <T> updateCanonicalCache(block: suspend (PipeConnector) -> T): T =
+		mutex.withLock {
+			val c = connector?.takeIf { it.isOpen } ?: error("Clara is offline")
+			block(c)
+		}
+
 	private suspend fun cycleOnce(outboundFirst: Boolean = false) {
 		val c = connector ?: return
 		db.flushAutomationEventBatches()

@@ -223,8 +223,17 @@ function authSignature(challenge: string, pubkey: string, privateKey: KeyObject)
 	return sign(null, Buffer.from(`clara-pipe-auth-v1\n${challenge}\n${pubkey}`, "utf8"), privateKey).toString("base64")
 }
 
-async function sync(cursors: Record<string, unknown> = {}, batchCap?: number): Promise<SyncRes> {
-	client!.send({ t: "sync.req", cursors, ...(batchCap === undefined ? {} : { batchCap }) })
+async function sync(
+	cursors: Record<string, unknown> = {},
+	batchCap?: number,
+	messageHistory?: "all" | "on-demand",
+): Promise<SyncRes> {
+	client!.send({
+		t: "sync.req",
+		cursors,
+		...(batchCap === undefined ? {} : { batchCap }),
+		...(messageHistory === undefined ? {} : { messageHistory }),
+	})
 	const res = await client!.next()
 	expect(res.t).toBe("sync.res")
 	// SAFETY: the server's sync.res matches SyncRes; the checksum check below is the real guard.
@@ -419,6 +428,12 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const after2 = await sync()
 		const todos2 = stateDeltaOf(after2, "todos")
 		expect(todos2.snapshot?.filter((t) => t.title === "Pipe todo")).toHaveLength(1)
+	})
+
+	it("lets a fresh phone defer historical transcripts without hiding its conversations", async () => {
+		const deferred = await sync({}, undefined, "on-demand")
+		expect((deferred.entities.messages as LogDelta).added).toEqual([])
+		expect(stateDeltaOf(deferred, "sessions").snapshot?.length).toBeGreaterThan(0)
 	})
 
 	it("pairs a fresh device via the web QR (one-time token, no PIN)", async () => {
