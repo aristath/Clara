@@ -340,6 +340,11 @@ internal fun sortOrderAfterDrop(
 internal fun todoOrderChanged(initialIds: List<Int>?, items: List<TodoRow>): Boolean =
 	initialIds != null && initialIds != items.map(TodoRow::id)
 
+private data class TodoDragSession(
+	val initialIds: List<Int>,
+	val todosById: Map<Int, TodoRow>,
+)
+
 @Composable
 fun TodosScreen(
 	repository: ClaraRepository,
@@ -368,9 +373,12 @@ fun TodosScreen(
 	var deleting by remember { mutableStateOf<TodoRow?>(null) }
 	var actionError by remember { mutableStateOf<String?>(null) }
 	val canonicalVisible = remember(all, section, searchQuery) { todoDisplayOrder(all, section, searchQuery) }
-	var visible by remember(canonicalVisible) { mutableStateOf(canonicalVisible) }
+	var visible by remember(section, searchQuery) { mutableStateOf(canonicalVisible) }
 	val latestVisible by rememberUpdatedState(visible)
-	var dragStartOrder by remember { mutableStateOf<List<Int>?>(null) }
+	val latestCanonicalVisible by rememberUpdatedState(canonicalVisible)
+	var dragSession by remember { mutableStateOf<TodoDragSession?>(null) }
+	var dropInFlight by remember { mutableStateOf(false) }
+	var optimisticOrder by remember { mutableStateOf<List<Int>?>(null) }
 	val listState = rememberLazyListState()
 	val haptic = LocalHapticFeedback.current
 	val viewConfiguration = LocalViewConfiguration.current
@@ -382,12 +390,24 @@ fun TodosScreen(
 		}
 	val reorderState =
 		rememberReorderableLazyListState(listState) { from, to ->
-			val moved = moveTodoWithinAvailability(visible, from.index, to.index, todosById)
+			val moved = moveTodoWithinAvailability(visible, from.index, to.index, dragSession?.todosById ?: todosById)
 			if (moved !== visible) {
 				visible = moved
 				haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
 			}
 		}
+	LaunchedEffect(canonicalVisible, dragSession, dropInFlight, optimisticOrder) {
+		if (dragSession != null || dropInFlight) return@LaunchedEffect
+		val desired = optimisticOrder
+		if (desired == null) {
+			visible = canonicalVisible
+		} else if (canonicalReflectsTodoOrder(canonicalVisible, desired)) {
+			optimisticOrder = null
+			visible = canonicalVisible
+		} else {
+			visible = restoreTodoOrder(canonicalVisible, desired)
+		}
+	}
 	val editing = editorTarget.toIntOrNull()?.let { id -> all.firstOrNull { it.id == id } }
 	val creating = editorTarget == NEW_TODO_TARGET || editorTarget.startsWith("$NEW_TODO_TARGET:")
 	suspend fun persistDraft(key: String, value: String?, message: String): Boolean {
@@ -478,7 +498,7 @@ fun TodosScreen(
 			} else {
 				CompositionLocalProvider(LocalViewConfiguration provides todoDragViewConfiguration) {
 					LazyColumn(
-						modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+						modifier = Modifier.weight(1f).padding(horizontal = 12.dp).testTag("Todo list"),
 						state = listState,
 					) {
 						items(visible, key = { it.id }) { todo ->
@@ -525,27 +545,41 @@ fun TodosScreen(
 									onMoveEarlier = { moveBy(-1) },
 									onMoveLater = { moveBy(1) },
 									modifier =
-										if (section == TodoSection.OPEN && searchQuery.isBlank()) {
+										if (section == TodoSection.OPEN && searchQuery.isBlank() && !dropInFlight) {
 											Modifier
 												.longPressDraggableHandle(
 													onDragStarted = {
-														dragStartOrder = latestVisible.map(TodoRow::id)
+														dragSession = TodoDragSession(latestVisible.map(TodoRow::id), todosById)
 														haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 													},
 													onDragStopped = {
 														haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-														val startingOrder = dragStartOrder
-														if (todoOrderChanged(startingOrder, latestVisible)) {
-																actionScope.launch {
-																	if (persistTodoOrder(repository, latestVisible, todo.id, todosById)) {
-																		actionError = null
-																	} else {
-																		visible = restoreTodoOrder(latestVisible, startingOrder.orEmpty())
-																		actionError = "Couldn’t save the new todo order locally. Try again."
-																	}
-																}
+														val session = dragSession
+														val dropped = latestVisible
+														if (session == null || !todoOrderChanged(session.initialIds, dropped)) {
+															visible = latestCanonicalVisible
+															dragSession = null
+															return@longPressDraggableHandle
 														}
-														dragStartOrder = null
+														dropInFlight = true
+														dragSession = null
+														actionScope.launch {
+															if (persistTodoOrder(repository, dropped, todo.id, session.todosById)) {
+																actionError = null
+																optimisticOrder = dropped.map(TodoRow::id)
+																val fresh = todoRows(repository.rows("todos"))
+																visible =
+																	restoreTodoOrder(
+																		todoDisplayOrder(fresh, section, searchQuery),
+																		dropped.map(TodoRow::id),
+																	)
+															} else {
+																optimisticOrder = null
+																visible = restoreTodoOrder(latestCanonicalVisible, session.initialIds)
+																actionError = "Couldn’t save the new todo order locally. Try again."
+															}
+															dropInFlight = false
+														}
 													},
 												)
 										} else {
@@ -771,6 +805,11 @@ private suspend fun persistTodoOrder(
 internal fun restoreTodoOrder(items: List<TodoRow>, ids: List<Int>): List<TodoRow> {
 	val byId = items.associateBy(TodoRow::id)
 	return ids.mapNotNull(byId::get) + items.filter { it.id !in ids }
+}
+
+internal fun canonicalReflectsTodoOrder(items: List<TodoRow>, ids: List<Int>): Boolean {
+	val available = items.mapTo(mutableSetOf(), TodoRow::id)
+	return items.map(TodoRow::id).filter(ids::contains) == ids.filter(available::contains)
 }
 
 @Composable

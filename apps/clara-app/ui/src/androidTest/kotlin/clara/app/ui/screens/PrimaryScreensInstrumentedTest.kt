@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
@@ -2285,17 +2286,61 @@ class PrimaryScreensInstrumentedTest {
 		assertTrue(previewTop < foundationTop)
 		compose.runOnIdle { assertTrue(source.enqueued.isEmpty()) }
 
+		source.replaceRows(
+			"todos",
+			todoRows() +
+				buildJsonObject {
+					put("id", 5); put("title", "Arrived during drag"); put("description", "Concurrent Core update")
+					put("done", false); put("priority", "normal"); put("sortOrder", "3")
+					put("tags", buildJsonArray {}); put("dependencyIds", buildJsonArray {})
+				},
+		)
 		compose.mainClock.advanceTimeBy(1_000)
 		compose.waitForIdle()
 		val settledPreviewTop = compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top
 		assertEquals(previewTop, settledPreviewTop, 0.5f)
+		compose.onAllNodesWithText("Arrived during drag").assertCountEquals(0)
 		compose.runOnIdle { assertTrue(source.enqueued.isEmpty()) }
 
 		independent.performTouchInput { up() }
 		compose.waitUntil(5_000) { source.enqueued.size == 1 }
+		compose.onNodeWithText("Arrived during drag").assertIsDisplayed()
+		assertTrue(
+			compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top <
+				compose.onNodeWithText("Foundation").fetchSemanticsNode().boundsInRoot.top,
+		)
 		compose.runOnIdle {
 			assertEquals("todo.update", source.enqueued.single().first)
 			assertEquals("3", source.enqueued.single().second["id"].toString())
+		}
+	}
+
+	@Test
+	fun thirtiethTodoStaysMovedDuringALongDragAndPersistsOnlyOnDrop() {
+		val initial = longTodoRows()
+		val source = FakePrimarySource(rows = mapOf("todos" to initial))
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+		compose.onNodeWithTag("Todo list").performScrollToIndex(29)
+
+		val last = compose.onNodeWithTag("Todo item 30")
+		val height = last.fetchSemanticsNode().boundsInRoot.height
+		last.performTouchInput {
+			down(center)
+			advanceEventTime(300)
+			moveBy(Offset(0f, -8f))
+			advanceEventTime(100)
+			repeat(20) {
+				moveBy(Offset(0f, -(height * 0.8f)), 200)
+				advanceEventTime(100)
+			}
+			up()
+		}
+		compose.waitUntil(5_000) { source.enqueued.size == 1 }
+		compose.runOnIdle {
+			assertEquals("todo.update", source.enqueued.single().first)
+			assertEquals("30", source.enqueued.single().second["id"].toString())
+			val finalOrder = source.enqueued.single().second["sortOrder"].toString().toDouble()
+			assertTrue("Todo 30 stopped at sort order $finalOrder instead of crossing nine positions", finalOrder < 21.0)
 		}
 	}
 
@@ -2533,7 +2578,7 @@ internal class FakeChatController(
 
 internal class FakePrimarySource(
 	private val rpc: Map<String, JsonElement> = emptyMap(),
-	private val rows: Map<String, List<JsonObject>> = emptyMap(),
+	rows: Map<String, List<JsonObject>> = emptyMap(),
 	private val rowsLoader: ((String) -> List<JsonObject>)? = null,
 	private val uploadResult: UploadResult? = null,
 	private val uploadResults: Map<String, UploadResult> = emptyMap(),
@@ -2543,6 +2588,7 @@ internal class FakePrimarySource(
 ) : ClaraDataSource {
 	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
 	private val revisions = MutableStateFlow(0L)
+	private val currentRows = rows.toMutableMap()
 	override val revision: StateFlow<Long> = revisions
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
 	val drafts = mutableMapOf<String, String>()
@@ -2552,7 +2598,12 @@ internal class FakePrimarySource(
 		revisions.value += 1
 	}
 
-	override fun rows(entity: String): List<JsonObject> = rowsLoader?.invoke(entity) ?: rows[entity].orEmpty()
+	fun replaceRows(entity: String, next: List<JsonObject>) {
+		currentRows[entity] = next
+		advanceRevision()
+	}
+
+	override fun rows(entity: String): List<JsonObject> = rowsLoader?.invoke(entity) ?: currentRows[entity].orEmpty()
 	override fun loadDraft(key: String): String? = drafts[key]
 	override fun saveDraft(key: String, value: String?) {
 		check(draftSaveSuccess) { "draft storage unavailable" }
@@ -2750,3 +2801,12 @@ private fun todoRows(): List<JsonObject> =
 			put("archived_at", 1); put("tags", buildJsonArray {}); put("dependencyIds", buildJsonArray {})
 		},
 	)
+
+private fun longTodoRows(): List<JsonObject> =
+	(1..30).map { id ->
+		buildJsonObject {
+			put("id", id); put("title", "Todo $id"); put("description", "Item $id")
+			put("done", false); put("priority", "normal"); put("sortOrder", id.toString())
+			put("tags", buildJsonArray {}); put("dependencyIds", buildJsonArray {})
+		}
+	}
