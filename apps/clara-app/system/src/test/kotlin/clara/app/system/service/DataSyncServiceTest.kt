@@ -4,7 +4,6 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 import java.util.concurrent.Executors
 import java.util.concurrent.CancellationException
@@ -153,44 +152,4 @@ class DataSyncServiceTest {
 		assertFalse(text.contains("secret-box.onion"))
 	}
 
-	@Test
-	fun `selected session history accepts only ordered rows for the exact session`() {
-		val page =
-			parseSessionMessagePage(
-				Json.parseToJsonElement(
-					"""{"sessionId":"selected","messages":[{"id":7,"session_id":"selected","role":"user","content":"one","created_at":10},{"id":9,"session_id":"selected","role":"assistant","content":"two","created_at":11}],"nextBeforeId":7}""",
-				),
-				"selected",
-			)
-		assertEquals(setOf("messages:7", "messages:9"), page?.rows?.keys)
-		assertEquals(7L, page?.nextBeforeId)
-
-		assertEquals(
-			null,
-			parseSessionMessagePage(
-				Json.parseToJsonElement(
-					"""{"sessionId":"selected","messages":[{"id":9,"session_id":"other","role":"user","content":"private","created_at":11}],"nextBeforeId":null}""",
-				),
-				"selected",
-			),
-		)
-		assertEquals(
-			null,
-			parseSessionMessagePage(
-				Json.parseToJsonElement(
-					"""{"sessionId":"selected","messages":[{"id":9,"session_id":"selected","role":"user","content":"newer","created_at":11},{"id":7,"session_id":"selected","role":"assistant","content":"older","created_at":10}],"nextBeforeId":null}""",
-				),
-				"selected",
-			),
-		)
-		assertEquals(
-			null,
-			parseSessionMessagePage(
-				Json.parseToJsonElement(
-					"""{"sessionId":"selected","messages":[{"id":7,"session_id":"selected","role":"user","content":"one","created_at":10},{"id":9,"session_id":"selected","role":"assistant","content":"two","created_at":11}],"nextBeforeId":6}""",
-				),
-				"selected",
-			),
-		)
-	}
 }

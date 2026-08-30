@@ -153,6 +153,7 @@ class MirrorDb(
 		createV23Tables(db)
 		createV24Tables(db)
 		createV25Tables(db)
+		createV26Tables(db)
 	}
 
 	override fun onUpgrade(
@@ -191,13 +192,43 @@ class MirrorDb(
 		if (oldVersion < 23) createV23Tables(db)
 		if (oldVersion < 24) createV24Tables(db)
 		if (oldVersion < 25) createV25Tables(db)
+		if (oldVersion < 26) createV26Tables(db)
 	}
 
 	override fun onOpen(db: SQLiteDatabase) {
 		super.onOpen(db)
 		if (!db.isReadOnly) {
 			migrateSensitivePayloads(db)
+			backfillMessageIndex(db)
 			backfillChatHistoryProjections(db)
+		}
+	}
+
+	private fun backfillMessageIndex(db: SQLiteDatabase) {
+		val indexed =
+			db.rawQuery("SELECT COUNT(*) FROM message_index", null).use { cursor ->
+				cursor.moveToFirst()
+				cursor.getLong(0)
+			}
+		val mirrored =
+			db.rawQuery("SELECT COUNT(*) FROM mirror WHERE entity = 'messages'", null).use { cursor ->
+				cursor.moveToFirst()
+				cursor.getLong(0)
+			}
+		if (indexed == mirrored) return
+		db.beginTransaction()
+		try {
+			db.delete("message_index", null, null)
+			db.query("mirror", arrayOf("rowkey", "payload"), "entity = 'messages'", null, null, null, null).use { cursor ->
+				while (cursor.moveToNext()) {
+					val rowkey = cursor.getString(0)
+					val payload = decodeMirrorPayload("messages", rowkey, cursor.getString(1))
+					indexMessageRow(db, rowkey, payload)
+				}
+			}
+			db.setTransactionSuccessful()
+		} finally {
+			db.endTransaction()
 		}
 	}
 
@@ -731,6 +762,18 @@ class MirrorDb(
 		db.execSQL("CREATE INDEX IF NOT EXISTS idx_chat_history_projections_session ON chat_history_projections(session_id, outbox_id)")
 	}
 
+	private fun createV26Tables(db: SQLiteDatabase) {
+		db.execSQL(
+			"""CREATE TABLE IF NOT EXISTS message_index (
+				rowkey TEXT PRIMARY KEY,
+				session_hash TEXT NOT NULL,
+				message_id INTEGER NOT NULL,
+				created_at INTEGER NOT NULL
+			)""",
+		)
+		db.execSQL("CREATE INDEX IF NOT EXISTS idx_message_index_session ON message_index(session_hash, message_id)")
+	}
+
 	private fun tableHasColumn(
 		db: SQLiteDatabase,
 		table: String,
@@ -761,6 +804,7 @@ class MirrorDb(
 						put("updated_at", now)
 					}
 				db.insertWithOnConflict("mirror", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+				if (entity == "messages") indexMessageRow(db, rowkey, payload)
 			}
 			db.setTransactionSuccessful()
 		} finally {
@@ -778,6 +822,7 @@ class MirrorDb(
 		try {
 			for (rk in rowkeys) {
 				db.delete("mirror", "entity = ? AND rowkey = ?", arrayOf(entity, rk))
+				if (entity == "messages") db.delete("message_index", "rowkey = ?", arrayOf(rk))
 			}
 			db.setTransactionSuccessful()
 		} finally {
@@ -795,6 +840,7 @@ class MirrorDb(
 		db.beginTransaction()
 		try {
 			db.delete("mirror", "entity = ?", arrayOf(entity))
+			if (entity == "messages") db.delete("message_index", null, null)
 			for ((rowkey, payload) in rows) {
 				val values =
 					ContentValues().apply {
@@ -804,6 +850,7 @@ class MirrorDb(
 						put("updated_at", now)
 					}
 				db.insertOrThrow("mirror", null, values)
+				if (entity == "messages") indexMessageRow(db, rowkey, payload)
 			}
 			db.setTransactionSuccessful()
 		} finally {
@@ -875,6 +922,46 @@ class MirrorDb(
 			}
 		}
 		return out
+	}
+
+	/** Only the cached canonical rows for one conversation, ordered as Core assigned them. */
+	fun messageRows(sessionId: String): Map<String, String> {
+		val out = LinkedHashMap<String, String>()
+		readableDatabase
+			.rawQuery(
+				"""SELECT m.rowkey, m.payload
+				FROM message_index i
+				JOIN mirror m ON m.entity = 'messages' AND m.rowkey = i.rowkey
+				WHERE i.session_hash = ?
+				ORDER BY i.message_id""",
+				arrayOf(sessionId.sha256()),
+			).use { cursor ->
+				while (cursor.moveToNext()) {
+					val rowkey = cursor.getString(0)
+					out[rowkey] = decodeMirrorPayload("messages", rowkey, cursor.getString(1))
+				}
+			}
+		return out
+	}
+
+	private fun indexMessageRow(
+		db: SQLiteDatabase,
+		rowkey: String,
+		payload: String,
+	) {
+		db.delete("message_index", "rowkey = ?", arrayOf(rowkey))
+		val row = runCatching { Json.parseToJsonElement(payload).jsonObject }.getOrNull() ?: return
+		val sessionId = row["session_id"]?.jsonPrimitive?.content ?: return
+		val messageId = row["id"]?.jsonPrimitive?.longOrNull ?: return
+		val createdAt = row["created_at"]?.jsonPrimitive?.longOrNull ?: 0L
+		val values =
+			ContentValues().apply {
+				put("rowkey", rowkey)
+				put("session_hash", sessionId.sha256())
+				put("message_id", messageId)
+				put("created_at", createdAt)
+			}
+		db.insertWithOnConflict("message_index", null, values, SQLiteDatabase.CONFLICT_REPLACE)
 	}
 
 	/** Canonical mirror rows with every unresolved app mutation replayed in durable outbox order. */
@@ -4741,7 +4828,7 @@ class MirrorDb(
 	companion object {
 		private const val SQLITE_BUSY_TIMEOUT_MS = 5_000
 		const val NAME = "mirror.db"
-		const val VERSION = 25
+		const val VERSION = 26
 		private const val BASE_RETRY_DELAY_MS = 2_000L
 		private const val MAX_RETRY_DELAY_MS = 5 * 60_000L
 		private const val DAY_MS = 24L * 60 * 60 * 1_000

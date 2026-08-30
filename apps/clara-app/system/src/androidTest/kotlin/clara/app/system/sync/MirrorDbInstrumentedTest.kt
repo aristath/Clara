@@ -63,6 +63,44 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
+	fun cachedConversationLoadsOnlyItsOwnCanonicalMessagesInOrder() {
+		MirrorDb(context).use { db ->
+			db.upsertRows(
+				"messages",
+				linkedMapOf(
+					"messages:4" to """{"id":4,"session_id":"other","role":"user","content":"Private other chat","created_at":4}""",
+					"messages:3" to """{"id":3,"session_id":"selected","role":"assistant","content":"Second","created_at":3}""",
+					"messages:1" to """{"id":1,"session_id":"selected","role":"user","content":"First","created_at":1}""",
+				),
+			)
+
+			val selected = db.messageRows("selected")
+
+			assertEquals(listOf("messages:1", "messages:3"), selected.keys.toList())
+			assertFalse(selected.values.any { it.contains("Private other chat") })
+		}
+	}
+
+	@Test
+	fun upgradingAnInstalledAppPreservesItsCachedConversations() {
+		MirrorDb(context).use { current ->
+			current.upsertRows(
+				"messages",
+				mapOf(
+					"messages:7" to """{"id":7,"session_id":"cached","role":"user","content":"Still here","created_at":7}""",
+				),
+			)
+			current.writableDatabase.execSQL("DROP TABLE message_index")
+			current.writableDatabase.version = 25
+		}
+
+		MirrorDb(context).use { upgraded ->
+			assertEquals(setOf("messages:7"), upgraded.messageRows("cached").keys)
+			assertTrue(upgraded.messageRows("cached").values.single().contains("Still here"))
+		}
+	}
+
+	@Test
 	fun concurrentWritersWaitForTheActiveLocalTransaction() {
 		val first = MirrorDb(context)
 		val second = MirrorDb(context)

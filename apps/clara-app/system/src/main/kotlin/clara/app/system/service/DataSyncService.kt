@@ -73,7 +73,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -175,7 +174,6 @@ class DataSyncService : Service() {
 	private val healthMutex = Mutex()
 	private var healthJob: Job? = null
 	private var lastHealthCollectionAttemptAt = 0L
-	private var chatHistoryJob: Job? = null
 	private var uploadDrainJob: Job? = null
 	private val uploadStore by lazy { LocalUploadStore(this) }
 
@@ -264,7 +262,6 @@ class DataSyncService : Service() {
 		contactObserver?.let { contentResolver.unregisterContentObserver(it) }
 		contactObserver = null
 		healthJob?.cancel()
-		chatHistoryJob?.cancel()
 		uploadDrainJob?.cancel()
 		activeConn?.close()
 		if (::engine.isInitialized) engine.stop()
@@ -690,54 +687,6 @@ class DataSyncService : Service() {
 			}
 		}
 
-	/** Materialize the selected conversation before the bounded global log reaches it. */
-	fun prioritizeChatSession(sessionId: String) {
-		if (sessionId.isBlank() || sessionId.length > 256) return
-		chatHistoryJob?.cancel()
-		chatHistoryJob =
-			scope.launch {
-				try {
-					var beforeId: Long? = null
-					do {
-						val response =
-							performPipeIo {
-								val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
-								conn.request(
-									conn.rpc(
-										"sessions.messages",
-										buildJsonObject {
-											put("sessionId", sessionId)
-											put("limit", SESSION_HISTORY_PAGE_SIZE)
-											beforeId?.let { put("beforeId", it) }
-										},
-									),
-									timeoutMs = 30_000,
-								).jsonObject
-							}
-						if (response["ok"]?.jsonPrimitive?.booleanOrNull != true) {
-							error((response["error"] as? JsonPrimitive)?.content ?: "Session history request failed")
-						}
-						val page = parseSessionMessagePage(response["result"], sessionId) ?: error("Session history response was invalid")
-						if (page.rows.isNotEmpty()) {
-							db.upsertRows("messages", page.rows)
-							publishDataRevision()
-							ClaraDataNotifications.notifyChanged(this@DataSyncService)
-						}
-						val next = page.nextBeforeId
-						if (next != null && (page.rows.isEmpty() || beforeId != null && next >= beforeId)) {
-							error("Session history cursor did not advance")
-						}
-						beforeId = next
-					} while (beforeId != null)
-				} catch (cancelled: CancellationException) {
-					throw cancelled
-				} catch (error: Throwable) {
-					Log.w(TAG, "Could not prioritize selected chat history", error)
-					engine.nudge()
-				}
-			}
-	}
-
 	/** Download into app-private cache; publication occurs only after SHA-256 verification. */
 	suspend fun downloadFile(
 		remote: RemoteFile,
@@ -947,7 +896,6 @@ class DataSyncService : Service() {
 		private const val CALENDAR_OBSERVER_DEBOUNCE_MS = 500L
 		private const val CONTACT_OBSERVER_DEBOUNCE_MS = 750L
 		private const val HEALTH_COLLECTION_INTERVAL_MS = 15 * 60_000L
-		private const val SESSION_HISTORY_PAGE_SIZE = 100
 
 		@Volatile
 		var INSTANCE: DataSyncService? = null
@@ -1236,43 +1184,6 @@ internal fun completeUnpairCleanup(
 }
 
 private fun clearDirectory(directory: File): Boolean = !directory.exists() || directory.deleteRecursively()
-
-internal data class SessionMessagePage(
-	val rows: Map<String, String>,
-	val nextBeforeId: Long?,
-)
-
-internal fun parseSessionMessagePage(
-	result: JsonElement?,
-	expectedSessionId: String,
-): SessionMessagePage? {
-	val page = result as? JsonObject ?: return null
-	if (page["sessionId"]?.jsonPrimitive?.content != expectedSessionId) return null
-	val messages = page["messages"] as? JsonArray ?: return null
-	if (messages.size > 200) return null
-	val rows = LinkedHashMap<String, String>()
-	var previousId = 0L
-	var oldestId: Long? = null
-	for (element in messages) {
-		val row = element as? JsonObject ?: return null
-		val id = row["id"]?.jsonPrimitive?.longOrNull?.takeIf { it > previousId } ?: return null
-		if (oldestId == null) oldestId = id
-		if (row["session_id"]?.jsonPrimitive?.content != expectedSessionId) return null
-		if (row["role"]?.jsonPrimitive?.content !in setOf("user", "assistant")) return null
-		val content = row["content"] as? JsonPrimitive ?: return null
-		if (!content.isString || row["created_at"]?.jsonPrimitive?.longOrNull == null) return null
-		rows["messages:$id"] = row.toString()
-		previousId = id
-	}
-	val next =
-		when (val value = page["nextBeforeId"] ?: return null) {
-			JsonNull -> null
-			is JsonPrimitive -> value.longOrNull?.takeIf { it > 0 } ?: return null
-			else -> return null
-		}
-	if (next != null && (oldestId == null || next != oldestId)) return null
-	return SessionMessagePage(rows, next)
-}
 
 internal fun deliverChatAckBeforeStream(
 	ack: ChatWriteAck,
