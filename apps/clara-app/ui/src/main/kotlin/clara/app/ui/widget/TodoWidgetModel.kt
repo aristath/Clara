@@ -8,6 +8,7 @@ import clara.app.ui.model.objectValue
 import clara.app.ui.model.string
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -20,6 +21,7 @@ data class TodoWidgetItem(
 	val allDay: Boolean,
 	val sortOrder: Double,
 	val blocked: Boolean,
+	val mainTag: String?,
 )
 
 internal fun todoWidgetItems(
@@ -54,6 +56,10 @@ internal fun todoWidgetItems(
 					?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
 					.orEmpty()
 					.any { doneById[it] != true },
+			mainTag =
+				row.arrayValue("tags")
+					?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
+					?.firstOrNull(),
 		)
 	}.sortedWith(compareBy<TodoWidgetItem> { it.blocked }.thenBy { it.sortOrder }.thenBy { it.id })
 }

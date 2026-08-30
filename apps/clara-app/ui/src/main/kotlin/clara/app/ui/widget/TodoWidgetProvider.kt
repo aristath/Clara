@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
@@ -16,6 +17,7 @@ import clara.app.system.sync.MirrorDb
 import clara.app.ui.MainActivity
 import clara.app.ui.R
 import clara.app.ui.design.ClaraPalettePreference
+import clara.app.ui.design.todoTagColors
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.LocalDateTime
@@ -134,14 +136,21 @@ class TodoWidgetProvider : AppWidgetProvider() {
 		): RemoteViews =
 			RemoteViews(context.packageName, R.layout.todo_widget_item).apply {
 				val colors = ClaraPalettePreference.load(context).colors
+				val tagColors = item.mainTag?.let { todoTagColors(it, colors) }
+				setInt(R.id.todo_row, "setBackgroundColor", tagColors?.container?.toArgb() ?: Color.TRANSPARENT)
 				setTextViewText(R.id.todo_title, item.title)
-				setTextColor(R.id.todo_title, colors.text.toArgb())
+				setTextColor(R.id.todo_title, (tagColors?.content ?: colors.text).toArgb())
 				setTextViewText(R.id.todo_due, widgetDueLabel(item, now))
 				setTextColor(
 					R.id.todo_due,
-					if (item.due?.toLocalDate()?.isBefore(now.toLocalDate()) == true) colors.red.toArgb() else colors.mauve.toArgb(),
+					tagColors?.content?.toArgb()
+						?: if (item.due?.toLocalDate()?.isBefore(now.toLocalDate()) == true) colors.red.toArgb() else colors.mauve.toArgb(),
 				)
-				setColorStateList(R.id.todo_check, "setImageTintList", ColorStateList.valueOf(colors.mauve.toArgb()))
+				setColorStateList(
+					R.id.todo_check,
+					"setImageTintList",
+					ColorStateList.valueOf((tagColors?.content ?: colors.mauve).toArgb()),
+				)
 				setOnClickFillInIntent(R.id.todo_row, Intent().setAction(ACTION_OPEN))
 				setBoolean(R.id.todo_check, "setEnabled", !item.blocked)
 				setInt(R.id.todo_check, "setImageAlpha", if (item.blocked) 96 else 255)
