@@ -34,6 +34,7 @@ import { phoneCalendarLinksForSync } from "$lib/server/phone-calendar/sync"
 import { listPhonePlaces, phoneContextPreferences } from "$lib/server/phone-context/store"
 import { activeAutomationLocalGrant, type AutomationLocalGrant } from "$lib/server/automations/local-grants"
 import { createAutomationStore } from "$lib/server/automations/store"
+import { repairPendingChatTitles } from "$lib/server/chat/titles"
 
 export interface SyncResult {
 	entities: Record<string, unknown>
@@ -276,6 +277,7 @@ function rowKey(row: Record<string, unknown>): string {
 }
 
 function sessionRows(userDb: SyncStores["userDb"]): Record<string, unknown>[] {
+	repairPendingChatTitles(userDb)
 	return userDb.db
 		.prepare(`SELECT id, name, agent_id, created_at, updated_at, archived_at FROM sessions`)
 		.all() as Record<string, unknown>[]

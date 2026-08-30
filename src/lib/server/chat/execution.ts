@@ -21,6 +21,8 @@ import { prepareChatExecutionContext } from "./context"
 import { streamAssistantTurn } from "./assistant-turn"
 import { executeToolCalls } from "./tool-execution"
 import { displayText, normalizeContent } from "$lib/types/chat"
+import { getSessionsHandle } from "../core/user-db"
+import { generateChatTitle } from "./titles"
 
 const MAX_TOOL_ITERATIONS = 100
 const MAX_TOOL_INTENT_CORRECTIONS = 2
@@ -260,6 +262,16 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		if (run.sessionId) queueChatEmbeddingIndex()
 		emitChatActivity(run, "chat.finished", { status: "done" })
 		finishRun(run, "done")
+		if (run.sessionId) {
+			// The transcript stream is already complete. Generate the title as
+			// post-response bookkeeping so naming never delays Clara's answer.
+			void generateChatTitle({
+				store: getSessionsHandle(),
+				sessionId: run.sessionId,
+				client,
+				model: settings.defaultModel,
+			})
+		}
 	} catch (err: unknown) {
 		if (isAbortError(err) || signal.aborted) {
 			if (run.sessionId) persistAssistant(run, run.assistantContent)

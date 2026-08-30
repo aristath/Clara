@@ -28,6 +28,7 @@ vi.mock("$lib/server/core/user-db", async () => {
 		createSessionsDb: real.createSessionsDb,
 		db: handle.db,
 		stmts: handle.stmts,
+		getSessionsHandle: () => handle,
 	}
 })
 
