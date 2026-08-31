@@ -272,17 +272,6 @@ export function todoOverviewRows(
 	return rows
 }
 
-function TodoGraphCell({ graph }: { graph: TodoOverviewGraph }) {
-	const style = { "--depth": graph.depth, "--parent-depth": Math.max(0, graph.depth - 1) } as CSSProperties
-	return (
-		<div className={`todo-graph-cell active child${graph.hasChildren ? " parent" : ""}`} aria-hidden="true">
-			<span className="todo-graph-branch-up" style={style} />
-			{graph.hasChildren ? <span className="todo-graph-branch-down" style={style} /> : null}
-			<span className="todo-graph-join" style={style} />
-		</div>
-	)
-}
-
 function SortableTodoRow({ todo, graph, blockedBy, reorderable, onToggle, onEdit, onDelete }: SortableTodoRowProps) {
 	const colorScheme = useComputedColorScheme("dark")
 	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -290,24 +279,23 @@ function SortableTodoRow({ todo, graph, blockedBy, reorderable, onToggle, onEdit
 		disabled: !reorderable,
 	})
 	const tagColors = todoTagColors(todo.tags[0], colorScheme === "light" ? "latte" : "mocha")
-	const style: CSSProperties = {
+	const style = {
 		transform: CSS.Transform.toString(transform),
 		transition,
 		backgroundColor: tagColors?.container,
 		color: tagColors?.content,
-	}
+		"--todo-depth": graph.depth,
+	} as CSSProperties & { "--todo-depth": number }
 	const blocked = blockedBy.length > 0
 	const archived = todo.archivedAt !== null
 	const explanation = blocked ? `Blocked until ${blockedBy.join(", ")}` : archived ? "Archived" : undefined
-	const participatesInGraph = graph.hasParent
 
 	return (
 		<div
 			ref={setNodeRef}
 			style={style}
-			className={`todo-row${participatesInGraph ? "" : " graphless"}${blocked ? " blocked" : ""}${todo.done ? " done" : ""}${isDragging ? " dragging" : ""}`}
+			className={`todo-row${blocked ? " blocked" : ""}${todo.done ? " done" : ""}${isDragging ? " dragging" : ""}`}
 		>
-			{participatesInGraph ? <TodoGraphCell graph={graph} /> : null}
 			<Checkbox
 				checked={todo.done}
 				disabled={archived || (blocked && !todo.done)}

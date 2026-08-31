@@ -25,15 +25,13 @@
 .todo-row {
 	display: grid;
 	min-height: 3.5rem;
-	grid-template-columns: 5rem auto minmax(0, 1fr) auto auto;
+	grid-template-columns: auto minmax(0, 1fr) auto auto;
 	align-items: center;
 	gap: 0.25rem;
+	padding-left: calc(var(--todo-depth, 0) * var(--todo-indent));
 	border-bottom: 1px solid light-dark(rgba(30, 38, 36, 0.1), rgba(239, 233, 216, 0.1));
 	background: light-dark(#fffdf7, #121615);
-}
-
-.todo-row.graphless {
-	grid-template-columns: auto minmax(0, 1fr) auto auto;
+	--todo-indent: 2rem;
 }
 
 .todo-row.dragging {
@@ -74,53 +72,6 @@
 .todo-row.done .todo-title {
 	opacity: 0.58;
 	text-decoration: line-through;
-}
-
-.todo-graph-cell {
-	position: relative;
-	align-self: stretch;
-	width: 4.4rem;
-	overflow: hidden;
-	--lane-gap: 0.86rem;
-	--lane-origin: 0.8rem;
-	--graph-color: light-dark(#267c70, #7fdbc8);
-}
-
-.todo-graph-branch-up,
-.todo-graph-branch-down,
-.todo-graph-join {
-	position: absolute;
-	pointer-events: none;
-}
-
-.todo-graph-branch-up,
-.todo-graph-branch-down {
-	left: calc(var(--lane-origin) + var(--graph-lane) * var(--lane-gap));
-	width: 2px;
-	transform: translateX(-1px);
-	border-radius: 999px;
-	background: var(--graph-color);
-}
-
-.todo-graph-branch-up {
-	top: 0;
-	bottom: 50%;
-	--graph-lane: var(--parent-depth);
-}
-
-.todo-graph-branch-down {
-	top: 50%;
-	bottom: 0;
-	--graph-lane: var(--depth);
-}
-
-.todo-graph-join {
-	top: calc(50% - 1px);
-	left: calc(var(--lane-origin) + var(--parent-depth) * var(--lane-gap));
-	width: var(--lane-gap);
-	height: 2px;
-	border-radius: 999px;
-	background: var(--graph-color);
 }
 
 .todo-done {
@@ -242,17 +193,8 @@
 	}
 
 	.todo-row {
-		grid-template-columns: 3.4rem auto minmax(0, 1fr) auto auto;
-	}
-
-	.todo-row.graphless {
 		grid-template-columns: auto minmax(0, 1fr) auto auto;
-	}
-
-	.todo-graph-cell {
-		width: 3.4rem;
-		--lane-gap: 0.62rem;
-		--lane-origin: 0.56rem;
+		--todo-indent: 1.5rem;
 	}
 
 	.todo-form-row {
