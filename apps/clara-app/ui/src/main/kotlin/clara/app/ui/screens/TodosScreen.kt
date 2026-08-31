@@ -861,10 +861,8 @@ fun TodosScreen(
 
 @Composable
 private fun TodoGraphCell(graph: TodoOverviewGraph) {
-	val participates = graph.hasParent || graph.hasChildren
 	val active = MaterialTheme.colorScheme.primary
 	Canvas(Modifier.size(width = 56.dp, height = 56.dp)) {
-		if (!participates) return@Canvas
 		val origin = 11.dp.toPx()
 		val gap = 10.dp.toPx()
 		val stroke = 2.dp.toPx()
@@ -919,7 +917,7 @@ private fun TodoRowItem(
 	val tagColors = todo.tags.firstOrNull()?.let { todoTagColors(it, LocalCatppuccinColors.current) }
 	val rowContent = tagColors?.content ?: MaterialTheme.colorScheme.onSurface
 	val rowSecondaryContent = tagColors?.content ?: MaterialTheme.colorScheme.onSurfaceVariant
-	val participatesInGraph = graph.hasParent || graph.hasChildren
+	val participatesInGraph = graph.hasParent
 	Column(
 		modifier =
 			modifier
