@@ -273,36 +273,16 @@ export function todoOverviewRows(
 }
 
 function TodoGraphCell({ graph }: { graph: TodoOverviewGraph }) {
-	const participates = graph.hasParent || graph.hasChildren || graph.hiddenBlockerCount > 0
-	const lanes = Array.from({ length: graph.depth + 1 }, (_, lane) => lane)
+	const participates = graph.hasParent || graph.hasChildren
+	const style = { "--depth": graph.depth, "--parent-depth": Math.max(0, graph.depth - 1) } as CSSProperties
 	return (
 		<div
-			className={`todo-graph-cell${participates ? " active" : ""}${graph.hasParent ? " child" : ""}${graph.hasChildren ? " parent" : ""}${graph.hiddenBlockerCount ? " hidden-blockers" : ""}`}
+			className={`todo-graph-cell${participates ? " active" : ""}${graph.hasParent ? " child" : ""}${graph.hasChildren ? " parent" : ""}`}
 			aria-hidden="true"
-			title={
-				graph.hiddenBlockerCount
-					? `${graph.hiddenBlockerCount} more blocker${graph.hiddenBlockerCount === 1 ? "" : "s"}`
-					: undefined
-			}
 		>
-			{participates
-				? lanes.map((lane) => (
-						<span
-							key={lane}
-							className={`todo-graph-lane${lane === graph.depth ? " current" : ""}`}
-							style={{ "--lane": lane } as CSSProperties}
-						/>
-					))
-				: null}
-			{graph.hasParent ? (
-				<span className="todo-graph-join" style={{ "--depth": graph.depth } as CSSProperties} />
-			) : null}
-			{participates ? (
-				<span className="todo-graph-dot" style={{ "--depth": graph.depth } as CSSProperties} />
-			) : null}
-			{graph.hiddenBlockerCount ? (
-				<span className="todo-graph-more" style={{ "--depth": graph.depth } as CSSProperties} />
-			) : null}
+			{graph.hasParent ? <span className="todo-graph-branch-up" style={style} /> : null}
+			{graph.hasChildren ? <span className="todo-graph-branch-down" style={style} /> : null}
+			{graph.hasParent ? <span className="todo-graph-join" style={style} /> : null}
 		</div>
 	)
 }
