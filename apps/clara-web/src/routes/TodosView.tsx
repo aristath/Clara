@@ -273,16 +273,12 @@ export function todoOverviewRows(
 }
 
 function TodoGraphCell({ graph }: { graph: TodoOverviewGraph }) {
-	const participates = graph.hasParent || graph.hasChildren
 	const style = { "--depth": graph.depth, "--parent-depth": Math.max(0, graph.depth - 1) } as CSSProperties
 	return (
-		<div
-			className={`todo-graph-cell${participates ? " active" : ""}${graph.hasParent ? " child" : ""}${graph.hasChildren ? " parent" : ""}`}
-			aria-hidden="true"
-		>
-			{graph.hasParent ? <span className="todo-graph-branch-up" style={style} /> : null}
+		<div className={`todo-graph-cell active child${graph.hasChildren ? " parent" : ""}`} aria-hidden="true">
+			<span className="todo-graph-branch-up" style={style} />
 			{graph.hasChildren ? <span className="todo-graph-branch-down" style={style} /> : null}
-			{graph.hasParent ? <span className="todo-graph-join" style={style} /> : null}
+			<span className="todo-graph-join" style={style} />
 		</div>
 	)
 }
@@ -303,7 +299,7 @@ function SortableTodoRow({ todo, graph, blockedBy, reorderable, onToggle, onEdit
 	const blocked = blockedBy.length > 0
 	const archived = todo.archivedAt !== null
 	const explanation = blocked ? `Blocked until ${blockedBy.join(", ")}` : archived ? "Archived" : undefined
-	const participatesInGraph = graph.hasParent || graph.hasChildren
+	const participatesInGraph = graph.hasParent
 
 	return (
 		<div
