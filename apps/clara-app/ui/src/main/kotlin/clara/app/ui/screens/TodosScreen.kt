@@ -861,42 +861,41 @@ fun TodosScreen(
 
 @Composable
 private fun TodoGraphCell(graph: TodoOverviewGraph) {
-	val participates = graph.hasParent || graph.hasChildren || graph.hiddenBlockerCount > 0
+	val participates = graph.hasParent || graph.hasChildren
 	val active = MaterialTheme.colorScheme.primary
-	val muted = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
-	val hidden = Color(0xFFF5BD5F)
 	Canvas(Modifier.size(width = 56.dp, height = 56.dp)) {
 		if (!participates) return@Canvas
 		val origin = 11.dp.toPx()
 		val gap = 10.dp.toPx()
-		val radius = 4.5.dp.toPx()
 		val stroke = 2.dp.toPx()
 		val currentLane = graph.depth.coerceAtMost(4)
-		for (lane in 0..currentLane) {
-			val x = origin + lane * gap
+		val rowMiddle = size.height / 2f
+		if (graph.hasParent && currentLane > 0) {
+			val parentX = origin + (currentLane - 1) * gap
 			drawLine(
-				color = if (lane == currentLane) active else muted,
-				start = Offset(x, 0f),
+				color = active,
+				start = Offset(parentX, 0f),
+				end = Offset(parentX, rowMiddle),
+				strokeWidth = stroke,
+				cap = StrokeCap.Round,
+			)
+			drawLine(
+				color = active,
+				start = Offset(parentX, rowMiddle),
+				end = Offset(origin + currentLane * gap, rowMiddle),
+				strokeWidth = stroke,
+				cap = StrokeCap.Round,
+			)
+		}
+		if (graph.hasChildren) {
+			val x = origin + currentLane * gap
+			drawLine(
+				color = active,
+				start = Offset(x, rowMiddle),
 				end = Offset(x, size.height),
 				strokeWidth = stroke,
 				cap = StrokeCap.Round,
 			)
-		}
-		if (graph.hasParent && currentLane > 0) {
-			val y = size.height / 2f
-			drawLine(
-				color = active,
-				start = Offset(origin + (currentLane - 1) * gap, y),
-				end = Offset(origin + currentLane * gap, y),
-				strokeWidth = stroke,
-				cap = StrokeCap.Round,
-			)
-		}
-		val dotX = origin + currentLane * gap
-		val dotY = size.height / 2f
-		drawCircle(color = active, radius = radius, center = Offset(dotX, dotY))
-		if (graph.hiddenBlockerCount > 0) {
-			drawCircle(color = hidden, radius = 2.4.dp.toPx(), center = Offset(dotX + 5.dp.toPx(), dotY + 6.dp.toPx()))
 		}
 	}
 }

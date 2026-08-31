@@ -75,65 +75,48 @@
 .todo-graph-cell {
 	position: relative;
 	align-self: stretch;
-	width: 5rem;
+	width: 4.4rem;
 	overflow: hidden;
 	--lane-gap: 0.86rem;
 	--lane-origin: 0.8rem;
 	--graph-color: light-dark(#267c70, #7fdbc8);
-	--graph-muted: light-dark(rgba(38, 124, 112, 0.3), rgba(127, 219, 200, 0.34));
 }
 
-.todo-graph-lane,
-.todo-graph-join,
-.todo-graph-dot,
-.todo-graph-more {
+.todo-graph-branch-up,
+.todo-graph-branch-down,
+.todo-graph-join {
 	position: absolute;
 	pointer-events: none;
 }
 
-.todo-graph-lane {
-	top: 0;
-	bottom: 0;
-	left: calc(var(--lane-origin) + var(--lane) * var(--lane-gap));
+.todo-graph-branch-up,
+.todo-graph-branch-down {
+	left: calc(var(--lane-origin) + var(--graph-lane) * var(--lane-gap));
 	width: 2px;
 	transform: translateX(-1px);
 	border-radius: 999px;
-	background: var(--graph-muted);
+	background: var(--graph-color);
 }
 
-.todo-graph-lane.current {
-	background: var(--graph-color);
+.todo-graph-branch-up {
+	top: 0;
+	bottom: 50%;
+	--graph-lane: var(--parent-depth);
+}
+
+.todo-graph-branch-down {
+	top: 50%;
+	bottom: 0;
+	--graph-lane: var(--depth);
 }
 
 .todo-graph-join {
 	top: calc(50% - 1px);
-	left: calc(var(--lane-origin) + (var(--depth) - 1) * var(--lane-gap));
+	left: calc(var(--lane-origin) + var(--parent-depth) * var(--lane-gap));
 	width: var(--lane-gap);
 	height: 2px;
 	border-radius: 999px;
 	background: var(--graph-color);
-}
-
-.todo-graph-dot {
-	top: 50%;
-	left: calc(var(--lane-origin) + var(--depth) * var(--lane-gap));
-	width: 0.6rem;
-	height: 0.6rem;
-	transform: translate(-50%, -50%);
-	border: 2px solid var(--graph-color);
-	border-radius: 50%;
-	background: light-dark(#fffdf7, #121615);
-	box-shadow: 0 0 0 2px light-dark(#fffdf7, #121615);
-}
-
-.todo-graph-more {
-	top: calc(50% + 0.36rem);
-	left: calc(var(--lane-origin) + var(--depth) * var(--lane-gap) + 0.34rem);
-	width: 0.28rem;
-	height: 0.28rem;
-	transform: translate(-50%, -50%);
-	border-radius: 50%;
-	background: light-dark(#b46b27, #f5bd5f);
 }
 
 .todo-done {

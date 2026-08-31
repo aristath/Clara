@@ -226,6 +226,10 @@ describe("TodosView", () => {
 		)
 		expect(rows[0].querySelector(".todo-graph-cell.active")).toBeTruthy()
 		expect(rows[1].querySelector(".todo-graph-cell.child")).toBeTruthy()
+		expect(rows[0].querySelector(".todo-graph-branch-down")).toBeTruthy()
+		expect(rows[1].querySelector(".todo-graph-branch-up")).toBeTruthy()
+		expect(rows[1].querySelector(".todo-graph-join")).toBeTruthy()
+		expect(view!.container.querySelector(".todo-graph-dot, .todo-graph-lane, .todo-graph-more")).toBeNull()
 	})
 
 	it("switches between completed and archived lists and searches locally", async () => {
