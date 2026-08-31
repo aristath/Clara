@@ -143,6 +143,7 @@ class PhoneHealthAccess(
 	/** Re-publishes the exact effective authority after grant, revocation, auto-reset, or feature changes. */
 	suspend fun reconcile(db: MirrorDb? = null): PhoneHealthChangeResult {
 		val stored = load()
+		if (!stored.hasConfiguredCollection()) return PhoneHealthChangeResult.UNCHANGED
 		val platform = runCatching { permissionSource.snapshot() }.getOrElse { return recordError(it.safeMessage()) }
 		val effective = effective(stored.desired, platform, nextRevision(stored))
 		if (!stored.published.sameAuthority(effective)) return publish(stored, effective, db)
@@ -158,6 +159,11 @@ class PhoneHealthAccess(
 
 	suspend fun disable(): PhoneHealthChangeResult =
 		configureInternal(PhoneHealthConfiguration(), allowUnavailableContraction = true)
+
+	fun hasConfiguredCollection(): Boolean {
+		val stored = load()
+		return stored.hasConfiguredCollection()
+	}
 
 	suspend fun removeTypesAndDeleteData(types: Set<String>): PhoneHealthChangeResult {
 		if (types.isEmpty() || types.any { PhoneHealthCatalog.get(it) == null }) return PhoneHealthChangeResult.INVALID
@@ -405,7 +411,10 @@ class PhoneHealthAccess(
 		val lastCollectedAt: Long? = null,
 		val lastSyncedAt: Long? = null,
 		val error: String? = null,
-	)
+	) {
+		fun hasConfiguredCollection(): Boolean =
+			desired.enabled || published.enabled || pendingConfigurationIdemKey != null
+	}
 
 	companion object {
 		private const val PREFERENCES = "clara_phone_health_v1"

@@ -92,11 +92,15 @@ class PipeConnector(
 						// rejects the record ("wrong version number"). Field-
 						// verified 2026-08-24 via box-side strace.
 						val s = Socket(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort)))
+						s.tcpNoDelay = true
+						s.keepAlive = true
 						s.connect(InetSocketAddress.createUnresolved(endpoint.onion, endpoint.port), connectTimeoutMs)
 						s
 					}
 				val factory = PinnedBoxTrust.sslContext(pinnedBoxPubkey).socketFactory
 				val tls = factory.createSocket(plain, endpoint.onion, endpoint.port, true) as SSLSocket
+				tls.tcpNoDelay = true
+				tls.keepAlive = true
 				tls.soTimeout = connectTimeoutMs
 				tls.startHandshake() // throws if the box identity doesn't match the pin
 				tls.soTimeout = 0

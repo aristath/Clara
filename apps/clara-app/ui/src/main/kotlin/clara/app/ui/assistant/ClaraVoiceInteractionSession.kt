@@ -67,7 +67,6 @@ import clara.app.system.chat.ChatController
 import clara.app.system.chat.ChatModel
 import clara.app.system.chat.ChatMsg
 import clara.app.system.chat.ChatPart
-import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.ConnectionSnapshot
 import clara.app.system.service.DataSyncService
 import clara.app.ui.MainActivity
@@ -212,7 +211,6 @@ internal class ClaraVoiceInteractionSession(
 		lifecycleRegistry.currentState = Lifecycle.State.CREATED
 		if (paired && !handingOffToApp && !DataSyncService.keepLiveInBackground(context)) {
 			DataSyncService.stopLive(context)
-			ClaraBackgroundSync.enqueueCatchUp(context)
 		}
 		super.onHide()
 	}

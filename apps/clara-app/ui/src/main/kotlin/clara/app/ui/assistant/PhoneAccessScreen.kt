@@ -82,6 +82,7 @@ import clara.app.system.notifications.PhoneNotificationStatus
 import clara.app.system.security.PhoneAccessDraftEditor
 import clara.app.system.security.PhoneAccessDraftSessionStore
 import clara.app.system.service.ClaraBackgroundSync
+import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -278,12 +279,12 @@ internal class AndroidAssistantAccess(
 
 	fun deleteDeviceControlHistory(): Boolean {
 		val queued =
-			MirrorDb(appContext).use { db ->
-				db.clearPhoneAccessibilityDataAndEnqueuePurge("phone-accessibility-purge-${UUID.randomUUID()}")
-			}
-		if (queued) ClaraBackgroundSync.enqueueCatchUp(appContext)
-		return queued
-	}
+				MirrorDb(appContext).use { db ->
+					db.clearPhoneAccessibilityDataAndEnqueuePurge("phone-accessibility-purge-${UUID.randomUUID()}")
+				}
+			if (queued) DataSyncService.INSTANCE?.nudgeWrites() ?: ClaraBackgroundSync.enqueueCatchUp(appContext)
+			return queued
+		}
 
 	fun requestQuickPromptTile(onResult: (QuickSettingsTileRequest) -> Unit) {
 		val statusBar = appContext.getSystemService(StatusBarManager::class.java)

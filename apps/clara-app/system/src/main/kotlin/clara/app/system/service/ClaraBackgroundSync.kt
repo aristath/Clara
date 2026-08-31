@@ -88,6 +88,10 @@ object ClaraBackgroundSync {
 
 	fun enqueueCatchUp(context: Context) {
 		if (!DataSyncService.hasPairing(context)) return
+		DataSyncService.INSTANCE?.let {
+			it.nudge()
+			return
+		}
 		val request =
 			OneTimeWorkRequestBuilder<ClaraCatchUpWorker>()
 				.setInitialDelay(5, TimeUnit.SECONDS)
@@ -144,8 +148,10 @@ object ClaraBackgroundSync {
 			PhoneContactAccess(context).reconcile(db)
 			PhoneContextAccess(context).reconcile(db)
 			val healthAccess = PhoneHealthAccess(context)
-			healthAccess.reconcile(db)
-			PhoneHealthCollector(context, healthAccess).collect(db, background = true)
+			if (healthAccess.hasConfiguredCollection()) {
+				healthAccess.reconcile(db)
+				PhoneHealthCollector(context, healthAccess).collect(db, background = true)
+			}
 			val initialCalendarScan = calendarEvents.scanSelectedCalendars()
 			tryTorRoute(
 				endpoint = pairing.endpoint,

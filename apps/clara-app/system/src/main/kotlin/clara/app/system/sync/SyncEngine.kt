@@ -557,7 +557,7 @@ internal suspend fun pullAndCheckpointSyncBatches(
 internal const val CHAT_RECOVERY_SESSION = "_claraRecoverySessionId"
 const val CHAT_LOCAL_CREATED_AT = "_claraLocalCreatedAt"
 const val CHAT_LOCAL_ORDER_AFTER_ID = "_claraLocalOrderAfterId"
-private const val MIRROR_BATCH_CAP = 100
+private const val MIRROR_BATCH_CAP = 500
 
 internal data class ChatSessionRecovery(
 	val staleSessionId: String,
