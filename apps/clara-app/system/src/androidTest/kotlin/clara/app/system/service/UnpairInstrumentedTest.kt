@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import clara.app.system.identity.DeviceIdentity
 import clara.app.system.notifications.NotificationCaptureMode
 import clara.app.system.notifications.PhoneNotificationSettings
+import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.buildJsonObject
@@ -39,7 +40,7 @@ class UnpairInstrumentedTest {
 	@Test
 	fun unpairErasesPairingIdentityAndAllOfflineData() {
 		val boxKey = Base64.getEncoder().encodeToString(ByteArray(32))
-		DataSyncService.savePairing(context, boxKey, "ari", "a".repeat(56) + ".onion", 4100)
+		DataSyncService.savePairing(context, boxKey, "ari", testEndpoint())
 		DeviceIdentity(context).publicKeyRaw
 		SensitiveDraftStore(context).save("settings:memory", "private key")
 		PhoneNotificationSettings(context).apply {
@@ -78,13 +79,13 @@ class UnpairInstrumentedTest {
 	@Test
 	fun interruptedUnpairBlocksReconnectAndPairingUntilCleanupResumes() {
 		val boxKey = Base64.getEncoder().encodeToString(ByteArray(32) { 3 })
-		assertTrue(DataSyncService.savePairing(context, boxKey, "ari", "a".repeat(56) + ".onion", 4100))
+		assertTrue(DataSyncService.savePairing(context, boxKey, "ari", testEndpoint()))
 		MirrorDb(context).use { db -> db.saveDraft("chat:new", "erase after restart") }
 
 		assertTrue(DataSyncService.beginUnpair(context))
 		assertTrue(DataSyncService.hasPendingUnpair(context))
 		assertFalse(DataSyncService.hasPairing(context))
-		assertFalse(DataSyncService.savePairing(context, boxKey, "ari", "b".repeat(56) + ".onion", 4100))
+		assertFalse(DataSyncService.savePairing(context, boxKey, "ari", testEndpoint(user = "daphne")))
 
 		assertTrue(DataSyncService.finishPendingUnpair(context))
 		assertFalse(DataSyncService.hasPendingUnpair(context))
@@ -95,7 +96,7 @@ class UnpairInstrumentedTest {
 	@Test
 	fun rePairingTheSameBoxPreservesIdentityMirrorDraftsAndOutbox() {
 		val boxKey = Base64.getEncoder().encodeToString(ByteArray(32) { 7 })
-		DataSyncService.savePairing(context, boxKey, "ari", "a".repeat(56) + ".onion", 4100)
+		DataSyncService.savePairing(context, boxKey, "ari", testEndpoint())
 		val identity = DeviceIdentity(context).publicKeyRaw
 		MirrorDb(context).use { db ->
 			db.upsertRows("todos", mapOf("todos:1" to "{\"id\":1}"))
@@ -105,7 +106,7 @@ class UnpairInstrumentedTest {
 
 		assertTrue(DataSyncService.isPairedBox(context, boxKey))
 		assertFalse(DataSyncService.isPairedBox(context, Base64.getEncoder().encodeToString(ByteArray(32) { 8 })))
-		DataSyncService.savePairing(context, boxKey, "", "b".repeat(56) + ".onion", 4200, pairingToken = "one-time")
+		DataSyncService.savePairing(context, boxKey, "", testEndpoint(user = "daphne"), pairingToken = "one-time")
 
 		assertArrayEquals(identity, DeviceIdentity(context).publicKeyRaw)
 		MirrorDb(context).use { db ->
@@ -114,4 +115,7 @@ class UnpairInstrumentedTest {
 			assertEquals("repair-test", db.pendingOutbox(now = Long.MAX_VALUE).single().idemKey)
 		}
 	}
+
+	private fun testEndpoint(user: String = "aristath"): BoxEndpoint =
+		BoxEndpoint("wss://clara.aristath.com/api/pipe/ws", user, "token_12345678901234567890")
 }

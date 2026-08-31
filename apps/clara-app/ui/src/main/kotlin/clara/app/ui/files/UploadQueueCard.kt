@@ -61,7 +61,7 @@ fun UploadQueueCard(
 				)
 			} else if (pending.cancelPending) {
 				Text(
-					"Cancellation is saved on this phone and will be confirmed through Tor before this file can upload.",
+					"Cancellation is saved on this phone and will be confirmed before this file can upload.",
 					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 				)

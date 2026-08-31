@@ -83,7 +83,7 @@ record imported from another data origin.
 Configuration and unfinished selection drafts are Keystore-protected and are
 committed locally before the UI reports success. Changes remain visible and
 retryable while Clara Core is unreachable, then synchronize automatically
-through the authenticated Tor Pipe. Health listeners do not create their own
+through the authenticated Cloudflare Pipe. Health listeners do not create their own
 network connection.
 
 Turning Health Connect off removes Clara's retained copies and stops all reads
@@ -108,5 +108,5 @@ encrypted authority and draft state, collection and deletion changes,
 provider-write success and rejection, process recovery, strong-biometric review
 UI, stale-command refusal, category deletion, and every visible access state.
 The optimized release suite additionally verifies that Phone access and the
-native review activity survive R8 and remain reachable through the Tor-only
+native review activity survive R8 and remain reachable through the Cloudflare-only
 paired application.

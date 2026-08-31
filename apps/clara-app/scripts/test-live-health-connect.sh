@@ -133,9 +133,9 @@ PAIRING_PAYLOAD="$(
 		"service_token=\$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); curl -fsS -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" http://127.0.0.1:3000/api/pipe/qr | jq -r .payload"
 )"
 case "$PAIRING_PAYLOAD" in
-	clara-pipe://v3\?*) ;;
+	clara-pipe://v4\?*) ;;
 	*)
-		echo "Clara did not mint a v3 pairing payload." >&2
+		echo "Clara did not mint a v4 pairing payload." >&2
 		exit 1
 		;;
 esac
@@ -158,7 +158,7 @@ OUTPUT="$(
 		-e class "$WRITE_TEST" \
 		-e pairingPayloadBase64 "$PAIRING_PAYLOAD_BASE64" \
 		-e externalClientRecordId "$EXTERNAL_CLIENT_RECORD_ID" \
-		-e expectedConnectionRoute TOR \
+		-e expectedConnectionRoute CLOUDFLARE \
 		"$RUNNER" 2>&1
 )"
 printf '%s\n' "$OUTPUT"
@@ -175,7 +175,7 @@ OUTPUT="$(
 	"$ADB" -s "$ANDROID_SERIAL" shell am instrument -w \
 		-e class "$REVOCATION_TEST" \
 		-e revocationPhase true \
-		-e expectedConnectionRoute TOR \
+		-e expectedConnectionRoute CLOUDFLARE \
 		"$RUNNER" 2>&1
 )"
 printf '%s\n' "$OUTPUT"
@@ -191,4 +191,4 @@ fi
 VERIFY_JOB=""
 cat "$VERIFY_LOG"
 
-echo "Live Android 16 Health Connect acceptance passed on $ANDROID_SERIAL through Tor"
+echo "Live Android 16 Health Connect acceptance passed on $ANDROID_SERIAL through Clara"

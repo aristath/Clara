@@ -22,7 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** Real Android notification-listener and production Tor-pipe acceptance. */
+/** Real Android notification-listener and production pipe acceptance. */
 class LiveNotificationInstrumentedTest {
 	private val context: Context
 		get() = ApplicationProvider.getApplicationContext()
@@ -54,7 +54,7 @@ class LiveNotificationInstrumentedTest {
 			ActivityScenario.launch<MainActivity>(intent).use {
 				waitUntil(CONNECTION_TIMEOUT_MS) {
 					val state = DataSyncService.connectionState.value
-					state.connected && state.route == "TOR"
+					state.connected && state.route == "CLOUDFLARE"
 				}
 				shell("am broadcast -n $FIXTURE_RECEIVER --es op post --es slot live --es text live-notification-first")
 				waitUntil(CALLBACK_TIMEOUT_MS) { fixtureRecordCount(active = true) == 1 }

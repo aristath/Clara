@@ -12,6 +12,7 @@ import clara.app.system.files.PhoneFolderAccess
 import clara.app.system.files.PhoneFolderState
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadPurpose
+import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
@@ -61,8 +62,7 @@ class UpgradeInstallInstrumentedTest {
 			context = context,
 			boxPubkeyB64 = BOX_PUBLIC_KEY,
 			user = "upgrade-user",
-			onion = "a".repeat(56) + ".onion",
-			port = 4100,
+			endpoint = BoxEndpoint("wss://clara.aristath.com/api/pipe/ws", "aristath", "token_12345678901234567890"),
 		)
 		MirrorDb(context).use { db ->
 			db.upsertRows("todos", mapOf("todos:upgrade" to TODO_PAYLOAD))

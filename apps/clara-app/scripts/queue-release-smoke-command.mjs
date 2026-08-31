@@ -35,7 +35,7 @@ const id = randomUUID()
 const now = Date.now()
 if (commandKind === "document") {
 	await mkdir(join(claraDir, "release-smoke"), { recursive: true })
-	await writeFile(join(claraDir, "release-smoke", "document.txt"), "Clara Tor document acceptance\nexact bytes\n")
+	await writeFile(join(claraDir, "release-smoke", "document.txt"), "Clara Clara document acceptance\nexact bytes\n")
 }
 sessions
 	.prepare(
@@ -59,13 +59,13 @@ sessions
 							: "call_prepare",
 		JSON.stringify(
 			commandKind === "timer"
-				? { seconds: 600, message: "Clara Tor acceptance" }
+				? { seconds: 600, message: "Clara Clara acceptance" }
 				: commandKind === "message"
-					? { recipient: "+306900000000", body: "Clara Tor message acceptance" }
+					? { recipient: "+306900000000", body: "Clara message acceptance" }
 					: commandKind === "volume"
 						? { stream: "media", action: "set", level_percent: 35 }
 						: commandKind === "clipboard"
-							? { text: "  Clara Tor clipboard acceptance\nexact  ", sensitive: true }
+							? { text: "  Clara clipboard acceptance\nexact  ", sensitive: true }
 							: commandKind === "document"
 								? { source: "workspace", path: "release-smoke/document.txt" }
 								: { phone_number: "+306900000000" },

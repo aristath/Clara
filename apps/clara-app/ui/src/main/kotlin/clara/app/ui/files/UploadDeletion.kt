@@ -55,7 +55,7 @@ internal fun resolveUploadCancellation(
 		UploadCancellationState.QUEUED ->
 			UploadCancellationUiResolution(
 				pending = pending.copy(cancelPending = true),
-				notice = "Cancellation saved — Clara will confirm it through Tor when available",
+				notice = "Cancellation saved — Clara will confirm it when connected",
 			)
 		UploadCancellationState.COMPLETED -> {
 			val result = checkNotNull(outcome.completed) { "Completed cancellation is missing its authenticated result" }

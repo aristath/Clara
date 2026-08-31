@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.service.DataSyncService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,8 +100,7 @@ class AssistantRoleInstrumentedTest {
 				context = context,
 				boxPubkeyB64 = Base64.encodeToString(ByteArray(32) { (it + 1).toByte() }, Base64.NO_WRAP),
 				user = "assistant-test",
-				onion = "b".repeat(56) + ".onion",
-				port = 1,
+				endpoint = BoxEndpoint("wss://clara.aristath.com/api/pipe/ws", "aristath", "token_12345678901234567890"),
 			)
 			device.executeShellCommand("cmd role clear-role-holders --user $userId $role")
 			val addResult = device.executeShellCommand("cmd role add-role-holder --user $userId $role ${context.packageName}")

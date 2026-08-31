@@ -1,7 +1,7 @@
 # Android destinations
 
 Clara can prepare and open standard Android destinations through the same
-durable, per-device Tor command queue used by the other phone actions. Every
+durable, per-device Clara command queue used by the other phone actions. Every
 destination requires an explicit local confirmation. An executed result means
 Android accepted or opened the destination; it does not claim that the user
 completed a later action in another application.

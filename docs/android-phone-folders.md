@@ -55,7 +55,7 @@ as complete.
 
 Uploading never gives Clara Core general access to the phone tree. The selected
 file is copied into the same bounded, resumable, app-private staging used by
-other Android uploads, then transferred through the authenticated Tor Pipe.
+other Android uploads, then transferred through the authenticated Cloudflare Pipe.
 Interrupted uploads remain retryable and are deleted locally only after Core
 acknowledges them or the user discards them.
 

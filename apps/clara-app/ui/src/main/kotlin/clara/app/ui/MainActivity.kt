@@ -15,23 +15,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,8 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -61,8 +54,6 @@ import clara.app.system.automation.AutomationLocalScheduler
 import clara.app.system.data.ClaraRepository
 import clara.app.system.data.ServiceClaraDataSource
 import clara.app.system.device.PhoneDeviceCommands
-import clara.app.system.pipe.ManualPairing
-import clara.app.system.pipe.ManualPairingValidation
 import clara.app.system.pipe.PairingInfo
 import clara.app.system.pipe.QrPayload
 import clara.app.system.pipe.BoxEndpoint
@@ -327,7 +318,7 @@ fun ClaraApp(
 	cameraPermissionGranted: (() -> Boolean)? = null,
 	requestCameraPermission: (((Boolean) -> Unit) -> Unit)? = null,
 	openAppSettings: (() -> Unit)? = null,
-	savePairing: (Context, String, String, BoxEndpoint, String?, String?) -> Boolean = DataSyncService::savePairing,
+	savePairing: (Context, String, String, BoxEndpoint, String?) -> Boolean = DataSyncService::savePairing,
 	modifier: Modifier = Modifier,
 ) {
 	val context = LocalContext.current
@@ -335,16 +326,9 @@ fun ClaraApp(
 	var cleanupError by rememberSaveable { mutableStateOf<String?>(null) }
 	var cleanupAttempt by remember { mutableIntStateOf(0) }
 	var paired by remember { mutableStateOf(!cleanupPending && DataSyncService.hasPairing(context)) }
-	var boxKey by remember { mutableStateOf("") }
-	var user by remember { mutableStateOf("") }
-	var onion by remember { mutableStateOf("") }
-	var port by remember { mutableStateOf("4100") }
-	var pin by remember { mutableStateOf("") }
 	var showScanner by rememberSaveable { mutableStateOf(false) }
 	var scanError by rememberSaveable { mutableStateOf<String?>(null) }
-	var manualError by rememberSaveable { mutableStateOf<String?>(null) }
 	var cameraPermissionDenied by rememberSaveable { mutableStateOf(false) }
-	var showManual by rememberSaveable { mutableStateOf(false) }
 	var showNotificationPrimer by rememberSaveable { mutableStateOf(false) }
 	val notificationPrefs = remember(context) { context.getSharedPreferences("notification_preferences", Context.MODE_PRIVATE) }
 
@@ -431,7 +415,6 @@ fun ClaraApp(
 				info.boxPubkeyB64,
 				"",
 				info.endpoint,
-				null,
 				info.pairingToken,
 			)
 		if (!saved) {
@@ -463,48 +446,10 @@ fun ClaraApp(
 			)
 		} else if (!paired) {
 			PairingPanel(
-				boxKey = boxKey,
-				onBoxKey = { boxKey = it; manualError = null },
-				user = user,
-				onUser = { user = it; manualError = null },
-				onion = onion,
-				onOnion = { onion = it; manualError = null },
-				port = port,
-				onPort = { port = it; manualError = null },
-				pin = pin,
-				onPin = { pin = it; manualError = null },
 				scanError = scanError,
-				manualError = manualError,
 				cameraPermissionDenied = cameraPermissionDenied,
-				showManual = showManual,
-				onToggleManual = { showManual = it },
 				onScanClick = ::requestScanner,
 				onOpenCameraSettings = ::openCameraSettings,
-				onManualConnect = {
-					when (val result = ManualPairing.validate(boxKey, user, onion, port, pin)) {
-						is ManualPairingValidation.Invalid -> manualError = result.message
-						is ManualPairingValidation.Valid -> {
-							val recovery = result.pairing
-							val saved =
-								savePairing(
-									context,
-									recovery.boxPubkeyB64,
-									recovery.user,
-									BoxEndpoint(recovery.onion, recovery.port),
-									recovery.pin,
-									null,
-								)
-							if (!saved) {
-								manualError = "Couldn’t save this pairing on the phone. Free storage and try again."
-							} else {
-								pin = ""
-								manualError = null
-								paired = true
-								DataSyncService.start(context)
-							}
-						}
-					}
-				},
 			)
 		} else {
 			PairedClaraApp(
@@ -631,7 +576,7 @@ internal fun NotificationPermissionPrimer(
 		title = { Text("Stay in the loop") },
 		text = {
 			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-				Text("Allow Clara to show finished replies and reminders. Background checks remain battery-efficient and use Tor only.")
+				Text("Allow Clara to show finished replies and reminders. Background checks remain battery-efficient.")
 				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 			}
 		},
@@ -857,24 +802,10 @@ private enum class InvocationChatPreparation {
 
 @Composable
 fun PairingPanel(
-	boxKey: String,
-	onBoxKey: (String) -> Unit,
-	user: String,
-	onUser: (String) -> Unit,
-	onion: String,
-	onOnion: (String) -> Unit,
-	port: String,
-	onPort: (String) -> Unit,
-	pin: String,
-	onPin: (String) -> Unit,
 	scanError: String?,
-	manualError: String?,
 	cameraPermissionDenied: Boolean,
-	showManual: Boolean,
-	onToggleManual: (Boolean) -> Unit,
 	onScanClick: () -> Unit,
 	onOpenCameraSettings: () -> Unit,
-	onManualConnect: () -> Unit,
 ) {
 	Column(
 		modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -889,36 +820,6 @@ fun PairingPanel(
 		scanError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 		if (cameraPermissionDenied) {
 			TextButton(onClick = onOpenCameraSettings) { Text("Open camera settings") }
-		}
-		HorizontalDivider()
-		TextButton(onClick = { onToggleManual(!showManual) }) {
-			Text(if (showManual) "Hide manual pairing" else "Manual pairing (advanced)")
-		}
-		if (showManual) {
-			Text(
-				"Recovery path only — box public key, your username, Clara's onion address, and the PIN for first pairing.",
-				style = MaterialTheme.typography.bodySmall,
-			)
-			OutlinedTextField(boxKey, onBoxKey, label = { Text("Box public key (base64)") }, modifier = Modifier.fillMaxWidth())
-			OutlinedTextField(user, onUser, label = { Text("User") }, modifier = Modifier.fillMaxWidth())
-			OutlinedTextField(onion, onOnion, label = { Text("Onion address") }, modifier = Modifier.fillMaxWidth())
-			OutlinedTextField(port, onPort, label = { Text("Port") }, modifier = Modifier.width(112.dp))
-			OutlinedTextField(
-				pin,
-				onPin,
-				label = { Text("4-digit PIN") },
-				visualTransformation = PasswordVisualTransformation(),
-				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-				singleLine = true,
-				isError = manualError != null,
-				modifier = Modifier.fillMaxWidth(),
-			)
-			manualError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-			Button(
-				onClick = onManualConnect,
-				enabled = boxKey.isNotBlank() && user.isNotBlank() && onion.isNotBlank() && port.isNotBlank() && pin.isNotBlank(),
-				modifier = Modifier.fillMaxWidth(),
-			) { Text("Connect") }
 		}
 	}
 }

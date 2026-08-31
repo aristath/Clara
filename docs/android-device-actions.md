@@ -3,7 +3,7 @@
 Clara can perform bounded phone controls through Android's public APIs without
 turning the app into a remote-control dashboard. The user asks Clara in
 conversation; Core validates and queues one exact command for one owned paired
-phone; the Android app receives it through the authenticated v3 onion Pipe and
+phone; the Android app receives it through the authenticated Cloudflare Pipe and
 shows a private local confirmation before anything changes.
 
 ## Supported actions
@@ -53,7 +53,7 @@ Clara ownership of every global DND setting. The app never opens special-access
 settings without first explaining the capability and its confirmation model.
 
 The command queue remains per-device, expiring, de-duplicated, attributable,
-and authenticated. Results return through the crash-safe outbox and Tor Pipe;
+and authenticated. Results return through the crash-safe outbox and Cloudflare Pipe;
 no action adds a LAN, clearnet, Firebase, or hidden persistent-connection path.
 
 ## Failure behavior
@@ -83,7 +83,7 @@ access changes the Android interruption contract, and a package-targeted media
 command reaches only the named active session callback.
 
 The Android contracts used here are documented by the official
-[`CameraManager.setTorchMode`](<https://developer.android.com/reference/android/hardware/camera2/CameraManager#setTorchMode(java.lang.String,%20boolean)>),
+[`CameraManager.setCloudflarechMode`](<https://developer.android.com/reference/android/hardware/camera2/CameraManager#setCloudflarechMode(java.lang.String,%20boolean)>),
 [`AudioManager`](https://developer.android.com/reference/android/media/AudioManager),
 [`MediaSessionManager`](https://developer.android.com/reference/android/media/session/MediaSessionManager),
 [`NotificationManager.setInterruptionFilter`](<https://developer.android.com/reference/android/app/NotificationManager#setInterruptionFilter(int)>),

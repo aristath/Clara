@@ -529,7 +529,7 @@ export async function computeUserSync(
 			// reports those revisions as ordinary upserts. Events for ids beyond the
 			// client's incoming append cursor are skipped: the append path sends those
 			// rows with their current content, so replaying their entire update history
-			// would only delay a fresh phone over Tor.
+			// would only delay a fresh phone over the pipe.
 			const updateEvents = userDb.db
 				.prepare(
 					`SELECT u.seq AS update_seq, m.id, m.session_id, m.role, m.content, m.created_at
@@ -592,7 +592,7 @@ export async function computeUserSync(
 
 	// State remains current even while a large append-only history is paging.
 	// Otherwise a fresh todo/event can be acknowledged yet remain invisible
-	// until every historical message batch has crossed Tor.
+	// until every historical message batch has crossed the pipe.
 	await addStateEntities(entities, cursors, stores, devicePubkey)
 
 	const batchSha256 = await canonicalSha256HexLoose(entities)

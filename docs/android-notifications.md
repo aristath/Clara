@@ -31,7 +31,7 @@ OTP or other content Android withheld.
 ## Durable history and intelligence
 
 Posting, update, ranking change, removal, and removal reason are delivered
-through the encrypted, crash-safe phone outbox and the authenticated Tor Pipe.
+through the encrypted, crash-safe phone outbox and the authenticated Cloudflare Pipe.
 An update retains one stable notification identity and the original semantic
 posting time while also tracking the current Android platform notification, so
 an action remains valid after the source application updates its notification.
@@ -78,9 +78,9 @@ capability. Clara does not request restricted SMS permissions.
 
 Captured lifecycle events and action results are committed locally before sync.
 They remain encrypted and retryable while Core is unreachable, then drain over
-Tor on the next foreground connection or battery-safe scheduled catch-up.
+Cloudflare on the next foreground connection or battery-safe scheduled catch-up.
 Pending Core commands are durable per device until acknowledged or expired.
-Clara does not keep Tor connected solely to reduce notification latency.
+Clara does not keep Cloudflare connected solely to reduce notification latency.
 
 Turning notification awareness off stops capture without changing Android's
 listener grant. Revoking the Android grant disconnects capture immediately.
@@ -101,7 +101,7 @@ source discovery, real listener callbacks, updated-notification actions,
 deletion, and unpairing.
 
 The live acceptance installs an external fixture and a clean Clara app, pairs
-with Core using only a v3 onion payload, captures a posted and then updated
+with Core using only a v4 Cloudflare payload, captures a posted and then updated
 notification, queues a reply from Core, confirms it on Android, proves the
 fixture received the exact `RemoteInput` text, returns the executed result to
 Core, removes the notification, and observes the removal on Core:
@@ -115,6 +115,6 @@ ANDROID_SERIAL=emulator-5554 ./scripts/test-live-notifications.sh
 ```
 
 The optimized signed APK is separately installed from `dist/` and exercised
-through the Tor-only release acceptance. Physical-phone acceptance remains
+through the Cloudflare-only release acceptance. Physical-phone acceptance remains
 required for manufacturer-specific notification-listener and battery-management
 behavior.

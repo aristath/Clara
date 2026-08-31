@@ -27,7 +27,7 @@ class UploadDeletionTest {
 
 		assertTrue(resolution.pending!!.cancelPending)
 		assertNull(resolution.completed)
-		assertEquals("Cancellation saved — Clara will confirm it through Tor when available", resolution.notice)
+		assertEquals("Cancellation saved — Clara will confirm it when connected", resolution.notice)
 	}
 
 	@Test

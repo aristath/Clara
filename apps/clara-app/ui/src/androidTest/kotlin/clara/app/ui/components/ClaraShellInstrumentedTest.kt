@@ -52,7 +52,7 @@ class ClaraShellInstrumentedTest {
 			ClaraTheme {
 				ClaraShell(
 					navigation = NavigationState(),
-					connection = ConnectionSnapshot(connected = true, route = "TOR", lastSyncAt = 1),
+					connection = ConnectionSnapshot(connected = true, route = "CLOUDFLARE", lastSyncAt = 1),
 					statusText = "🌿 Ready to help",
 					onNavigate = { action = it },
 					headerActions = {
@@ -65,7 +65,7 @@ class ClaraShellInstrumentedTest {
 		}
 
 		compose.onNodeWithText("🌿 Ready to help").assertIsDisplayed()
-		compose.onNodeWithContentDescription("Connectivity: Tor connected. Clara status: 🌿 Ready to help").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Connectivity: Clara connected. Clara status: 🌿 Ready to help").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Chat screen").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Chat actions").performClick()
 		compose.runOnIdle { assertEquals(true, contextMenuOpened) }
@@ -88,7 +88,7 @@ class ClaraShellInstrumentedTest {
 			ClaraTheme {
 				ClaraShell(
 					navigation = NavigationState(),
-					connection = ConnectionSnapshot(connected = true, route = "TOR"),
+					connection = ConnectionSnapshot(connected = true, route = "CLOUDFLARE"),
 					chatSessions =
 						listOf(
 							ChatSession("session-current", "Garden plans", 2),
@@ -141,7 +141,7 @@ class ClaraShellInstrumentedTest {
 			ClaraTheme {
 				ClaraShell(
 					navigation = NavigationState(destination = AppDestination.CALENDAR),
-					connection = ConnectionSnapshot(connected = true, route = "TOR"),
+					connection = ConnectionSnapshot(connected = true, route = "CLOUDFLARE"),
 					syncIssueCount = 2,
 					onNavigate = { action = it },
 				) { Text("Calendar body") }
@@ -201,7 +201,7 @@ class ClaraShellInstrumentedTest {
 				ClaraTheme(palette = ClaraPalette.MOCHA) {
 					ClaraShell(
 						navigation = NavigationState(destination = AppDestination.CHAT),
-						connection = ConnectionSnapshot(connected = true, route = "TOR", lastSyncAt = 1),
+						connection = ConnectionSnapshot(connected = true, route = "CLOUDFLARE", lastSyncAt = 1),
 						onNavigate = {},
 					) { Text("Large text chat") }
 				}
@@ -209,7 +209,7 @@ class ClaraShellInstrumentedTest {
 		}
 
 		compose.onNodeWithText("Large text chat").assertIsDisplayed()
-		compose.onNodeWithContentDescription("Connectivity: Tor connected. Clara status: Clara").assertIsDisplayed()
+		compose.onNodeWithContentDescription("Connectivity: Clara connected. Clara status: Clara").assertIsDisplayed()
 		compose.onNodeWithContentDescription("Open navigation menu").performClick()
 		compose.onNode(hasText("Chat") and hasClickAction()).assertIsDisplayed().assertIsSelected().assertHeightIsAtLeast(48.dp)
 		compose.onNodeWithText("Calendar").assertIsDisplayed().assertHeightIsAtLeast(48.dp)

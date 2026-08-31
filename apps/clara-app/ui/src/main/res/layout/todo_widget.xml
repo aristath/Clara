@@ -51,7 +51,7 @@
 			android:id="@+id/widget_refresh"
 			android:layout_width="34dp"
 			android:layout_height="34dp"
-			android:contentDescription="Refresh todos over Tor"
+			android:contentDescription="Refresh todos from Clara"
 			android:padding="7dp"
 			android:src="@drawable/ic_widget_refresh" />
 	</LinearLayout>

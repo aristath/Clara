@@ -9,10 +9,9 @@
 
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { emitActivity } from "$lib/server/observability/activity"
-import { getBoxIdentity, pipeCloudflareQrPayload, pipeQrPayload } from "./identity"
+import { getBoxIdentity, pipeCloudflareQrPayload } from "./identity"
 import { issuePairingToken } from "./pairing"
 import { startPipeServer, PIPE_DEFAULT_PORT, type PipeServer } from "./pipe-server"
-import { startTorSupervisor, stopTorSupervisor, torState } from "./tor"
 import {
 	cloudflareProxyState,
 	publicCloudflarePipeUrl,
@@ -26,14 +25,11 @@ let active: PipeServer | null = null
 export function pipeState(): {
 	running: boolean
 	port: number | null
-	onion: string | null
 	cloudflare: ReturnType<typeof cloudflareProxyState>
 } {
-	const tor = torState()
 	return {
 		running: active !== null,
 		port: active?.port ?? null,
-		onion: tor.onionAddress,
 		cloudflare: cloudflareProxyState(),
 	}
 }
@@ -62,13 +58,8 @@ export function startPipeEdge(): void {
 			emitActivity({
 				type: "edge.ready",
 				port: server.port,
-				rungs: ["tor", ...(cloudflare.running ? ["cloudflare"] : [])],
+				rungs: cloudflare.running ? ["cloudflare"] : [],
 				pubkey: getBoxIdentity().publicKeyBase64,
-			})
-			// The pipe listener is loopback-only. Tor and the optional Cloudflare
-			// proxy are the externally reachable transports.
-			startTorSupervisor(server.port, {
-				onEvent: (type, payload) => emitActivity({ type, ...payload }),
 			})
 		})
 		.catch((err) => {
@@ -85,7 +76,6 @@ export async function stopPipeEdge(): Promise<void> {
 	active = null
 	if (server) await server.close().catch(() => undefined)
 	await stopCloudflareProxy()
-	await stopTorSupervisor()
 }
 
 /**
@@ -107,6 +97,5 @@ export function currentQrPayload(userId: string): string | null {
 			expiresAt,
 		})
 	}
-	if (!state.onion) return null
-	return pipeQrPayload(state.port, { onion: state.onion, token, expiresAt })
+	return null
 }

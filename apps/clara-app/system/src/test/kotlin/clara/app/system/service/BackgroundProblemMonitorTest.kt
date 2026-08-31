@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 class BackgroundProblemMonitorTest {
 	@Test
-	fun `Tor outage is reported only after four failures spanning forty five minutes`() {
+	fun `connection outage is reported only after four failures spanning forty five minutes`() {
 		var state = BackgroundProblemState()
 		val start = 1_000L
 		for (offset in listOf(0L, 15 * 60_000L, 30 * 60_000L)) {
@@ -17,7 +17,7 @@ class BackgroundProblemMonitorTest {
 			state = transition.state
 		}
 		val alert = backgroundProblemTransition(state, BackgroundSyncOutcome.RETRY, start + 45 * 60_000L)
-		assertEquals(BackgroundProblemAlert.TOR_UNAVAILABLE, alert.alert)
+		assertEquals(BackgroundProblemAlert.CLARA_UNREACHABLE, alert.alert)
 		assertTrue(alert.state.outageAlerted)
 
 		val repeated = backgroundProblemTransition(alert.state, BackgroundSyncOutcome.RETRY, start + 60 * 60_000L)
@@ -67,7 +67,7 @@ class BackgroundProblemMonitorTest {
 				100 + 60 * 60_000L,
 				notificationsAvailable = true,
 			)
-		assertEquals(BackgroundProblemAlert.TOR_UNAVAILABLE, available.alert)
+		assertEquals(BackgroundProblemAlert.CLARA_UNREACHABLE, available.alert)
 	}
 
 	@Test

@@ -4,7 +4,7 @@ Clara can complete an explicitly requested workflow in another Android
 application through a separately enabled accessibility service. Device control
 is an extension of Clara Core: Core prepares a bounded command, the paired phone
 reviews and executes it, and every command and result travels through the
-durable Clara Pipe over Tor.
+durable Clara Pipe through Cloudflare.
 
 ## Enabling access
 
@@ -84,11 +84,11 @@ visible active state, safe screen mismatch, immediate stop, live allowlist
 revocation, durable completion, and audit behavior:
 
 The live acceptance additionally pairs a clean Android installation with Core,
-accepts only a v3 onion pairing payload, receives an ordinary reviewed workflow
+accepts only a v4 Cloudflare pairing payload, receives an ordinary reviewed workflow
 through the production Pipe, validates its review notification and immutable
 contents in the app process, operates the external fixture, and verifies the
 complete result and selector-redacted audit after they return to Core through
-Tor.
+Cloudflare.
 
 ```sh
 cd apps/clara-app

@@ -96,7 +96,7 @@ device-scoped events from crossing phones. The phone reconciles ownership only
 from a freshly verified mirror, releases ineligible grants, and stops scheduled
 work when a rule is disabled, archived, changed, or revoked.
 
-Automations use the shared bounded WorkManager and opportunistic Tor sync. No
+Automations use the shared bounded WorkManager and opportunistic Cloudflare sync. No
 listener creates its own connection and no rule adds LAN, clearnet, FCM, or a
 hidden always-on transport. Local execution records remain queued while Core is
 unreachable and reconcile without repeating the local side effect.
@@ -115,7 +115,7 @@ reconciliation, grant digests, deterministic run IDs, local scheduling,
 cooldown, lineage, and failure recovery. Instrumented tests cover the native
 editor, lifecycle restoration, durable event queues, local WorkManager
 execution, notification delivery, process reopening, and the real Android
-sources used by eligible triggers. Production Tor acceptance verifies rule
+sources used by eligible triggers. Production Cloudflare acceptance verifies rule
 sync, authenticated event upload, durable commands and results, and cleanup of
 the temporary paired device.
 
@@ -126,14 +126,14 @@ ANDROID_SERIAL=emulator-5554 CLARA_LIVE_AUTOMATIONS_ONLY=true \
   ./apps/clara-app/scripts/test-live-clara.sh
 ```
 
-It pairs a fresh device through the v3 onion payload, creates a device rule,
+It pairs a fresh device through the v4 Cloudflare payload, creates a device rule,
 waits for Android to mirror each canonical Core revision, updates, archives,
 restores, uploads a signed namespaced connectivity event, observes its terminal
 Core run on Android, archives the rule again, independently verifies the exact
 Core database state, and then removes the test rule, run, event, and pairing.
 The same lifecycle also runs inside the complete live Clara gate without the
 focused environment flag. Release acceptance additionally installs the signed,
-minified APK and proves its Tor pairing, navigation, and reviewed phone-command
+minified APK and proves its Cloudflare pairing, navigation, and reviewed phone-command
 round trip with:
 
 ```bash

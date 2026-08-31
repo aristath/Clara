@@ -4,8 +4,8 @@ Clara can use selected phone context as a sensor extension of Clara Core. The
 capability is off by default and is managed under **Phone access**. Collection
 is independent from the transport: Android listeners and providers write to an
 encrypted local queue, and bounded synchronization later carries approved
-observations through the authenticated Tor Pipe. No context source opens a LAN,
-clearnet, Firebase, or permanent Tor connection.
+observations through the authenticated Cloudflare Pipe. No context source opens a LAN,
+Firebase, or permanent background connection.
 
 ## Authority and collection
 
@@ -90,7 +90,7 @@ Instrumented tests cover encrypted persistence, process reopening, permission
 revocation, previews, scoped deletion, named-place drafts, WorkManager and
 Android subscription reconciliation, and the complete Phone access UI. The
 live acceptance gate uses emulator-provided approximate and precise locations,
-pairs normally, synchronizes through the production v3 onion Pipe, verifies the
+pairs normally, synchronizes through the production Cloudflare Pipe, verifies the
 Core observation and tool response, and revokes only its temporary device:
 
 ```sh

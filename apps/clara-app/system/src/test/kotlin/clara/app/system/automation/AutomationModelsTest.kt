@@ -17,7 +17,7 @@ class AutomationModelsTest {
 		val parsed =
 			parseAutomationRule(
 				json(
-					"""{"id":"d49b3f78-8d4b-4add-a012-ffc2686e19a9","name":"Android Tor automation d49b3f78","enabled":true,"scope":"device","trigger":{"kind":"connectivity","state":"online","networkTypes":["wifi"]},"action":{"kind":"record"},"authority":"observation","cooldown_ms":0,"retention_days":1,"created_by":"user:ari:android:39c1f171322a1eec","created_at":1787968609543,"updated_at":1787968609543,"revision":1,"archived_at":null,"last_fired_at":null,"local_execution":null}""",
+					"""{"id":"d49b3f78-8d4b-4add-a012-ffc2686e19a9","name":"Android Clara automation d49b3f78","enabled":true,"scope":"device","trigger":{"kind":"connectivity","state":"online","networkTypes":["wifi"]},"action":{"kind":"record"},"authority":"observation","cooldown_ms":0,"retention_days":1,"created_by":"user:ari:android:39c1f171322a1eec","created_at":1787968609543,"updated_at":1787968609543,"revision":1,"archived_at":null,"last_fired_at":null,"local_execution":null}""",
 				),
 			) ?: error("expected Core rule snapshot to parse")
 

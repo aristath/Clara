@@ -53,7 +53,7 @@ Core commands are device-bound, expire after one hour, and remain pending
 until the phone returns an attributable executed, denied, expired, or failed
 result. The encrypted Android command mirror and crash-safe result outbox
 survive temporary Core unavailability and process death. Delivery and results
-use only the authenticated Tor Pipe.
+use only the authenticated Cloudflare Pipe.
 
 Confirmation is committed locally before its notification is dismissed. A
 replayed identifier with changed content, an expired command, or an interrupted
@@ -71,8 +71,8 @@ deny and approve paths, encrypted persistence, process recovery, runtime call
 permission, immutable fingerprints, and the dedicated biometric call review.
 
 The signed-release acceptance installs the optimized APK cleanly, pairs using
-only a v3 onion payload, traverses the native app, receives the command from
-Core through Tor, confirms it through Android UI, proves that the real
+only a v4 Cloudflare payload, traverses the native app, receives the command from
+Core through Cloudflare, confirms it through Android UI, proves that the real
 destination application opened, and returns the terminal result to Core:
 
 ```sh

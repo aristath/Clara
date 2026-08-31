@@ -85,9 +85,9 @@ PAIRING_PAYLOAD="$(
 		"service_token=\$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); curl -fsS -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" http://127.0.0.1:3000/api/pipe/qr | jq -r .payload"
 )"
 case "$PAIRING_PAYLOAD" in
-	clara-pipe://v3\?*) ;;
+	clara-pipe://v4\?*) ;;
 	*)
-		echo "Clara did not mint a v3 pairing payload." >&2
+		echo "Clara did not mint a v4 pairing payload." >&2
 		exit 1
 		;;
 esac
@@ -109,7 +109,7 @@ OUTPUT="$(
 		-e class "$TEST_CLASS" \
 		-e pairingPayloadBase64 "$PAIRING_PAYLOAD_BASE64" \
 		-e claraUserId "$CLARA_USER_ID" \
-		-e expectedConnectionRoute "TOR" \
+		-e expectedConnectionRoute "CLOUDFLARE" \
 		-e automationRuleId "$AUTOMATION_RULE_ID" \
 		-e automationEventId "$AUTOMATION_EVENT_ID" \
 		-e automationOnly "$AUTOMATION_ONLY" \
@@ -128,4 +128,4 @@ fi
 AUTOMATION_VERIFY_JOB=""
 cat "$AUTOMATION_VERIFY_LOG"
 
-echo "Live Clara Android acceptance passed on $ANDROID_SERIAL for $CLARA_USER_ID through Tor"
+echo "Live Clara Android acceptance passed on $ANDROID_SERIAL for $CLARA_USER_ID through Clara"

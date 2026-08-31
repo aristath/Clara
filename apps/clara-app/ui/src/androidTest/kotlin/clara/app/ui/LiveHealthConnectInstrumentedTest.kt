@@ -35,7 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
 
-/** Real Android 16 Health Connect and production Tor-pipe acceptance. */
+/** Real Android 16 Health Connect and production pipe acceptance. */
 class LiveHealthConnectInstrumentedTest {
 	@get:Rule
 	val compose = createEmptyComposeRule()
@@ -57,7 +57,7 @@ class LiveHealthConnectInstrumentedTest {
 			!encoded.isNullOrBlank() && !externalClientRecordId.isNullOrBlank(),
 		)
 		val payload = String(Base64.decode(requireNotNull(encoded), Base64.DEFAULT), Charsets.UTF_8)
-		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "CLOUDFLARE"
 		grant(Manifest.permission.POST_NOTIFICATIONS)
 		grant("android.permission.health.READ_STEPS")
 		grant("android.permission.health.READ_WEIGHT")
@@ -158,7 +158,7 @@ class LiveHealthConnectInstrumentedTest {
 			"Run through scripts/test-live-health-connect.sh",
 			arguments.getString(ARG_REVOCATION_PHASE) == "true",
 		)
-		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "CLOUDFLARE"
 		grant(Manifest.permission.POST_NOTIFICATIONS)
 		grant("android.permission.health.READ_WEIGHT")
 		grant("android.permission.health.WRITE_WEIGHT")

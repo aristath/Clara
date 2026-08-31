@@ -12,7 +12,7 @@ internal data class BackgroundProblemState(
 	val authAlerted: Boolean = false,
 )
 
-internal enum class BackgroundProblemAlert { AUTH_REJECTED, TOR_UNAVAILABLE }
+internal enum class BackgroundProblemAlert { AUTH_REJECTED, CLARA_UNREACHABLE }
 
 internal data class BackgroundProblemTransition(
 	val state: BackgroundProblemState,
@@ -41,7 +41,7 @@ internal fun backgroundProblemTransition(
 					consecutiveFailures = failures,
 					outageAlerted = state.outageAlerted || shouldAlert,
 				),
-				alert = BackgroundProblemAlert.TOR_UNAVAILABLE.takeIf { shouldAlert },
+				alert = BackgroundProblemAlert.CLARA_UNREACHABLE.takeIf { shouldAlert },
 			)
 		}
 
@@ -66,7 +66,7 @@ object BackgroundProblemMonitor {
 	private const val KEY_AUTH_ALERTED = "auth_alerted"
 	private const val KEY_FAILED_OUTBOX_SIGNATURE = "failed_outbox_signature"
 	private const val PROBLEM_AUTH = "pairing-rejected"
-	private const val PROBLEM_TOR = "tor-unavailable"
+	private const val PROBLEM_CONNECTION = "clara-unreachable"
 	private const val PROBLEM_OUTBOX = "failed-changes"
 
 	fun record(
@@ -97,7 +97,7 @@ object BackgroundProblemMonitor {
 
 		if (transition.clearConnectionAlerts) {
 			ClaraNotifications.cancelProblem(appContext, PROBLEM_AUTH)
-			ClaraNotifications.cancelProblem(appContext, PROBLEM_TOR)
+			ClaraNotifications.cancelProblem(appContext, PROBLEM_CONNECTION)
 		}
 		when (transition.alert) {
 			BackgroundProblemAlert.AUTH_REJECTED ->
@@ -108,12 +108,12 @@ object BackgroundProblemMonitor {
 					"Clara rejected this phone's credentials. Open Connect to pair it again.",
 				)
 
-			BackgroundProblemAlert.TOR_UNAVAILABLE ->
+			BackgroundProblemAlert.CLARA_UNREACHABLE ->
 				ClaraNotifications.postProblem(
 					appContext,
-					PROBLEM_TOR,
+					PROBLEM_CONNECTION,
 					"Clara has been unreachable",
-					"Scheduled Tor checks have failed for about an hour. Open Connect to see the current status.",
+					"Scheduled Clara checks have failed for about an hour. Open Connect to see the current status.",
 				)
 
 			null -> Unit
@@ -125,7 +125,7 @@ object BackgroundProblemMonitor {
 		val appContext = context.applicationContext
 		val cleared = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
 		ClaraNotifications.cancelProblem(appContext, PROBLEM_AUTH)
-		ClaraNotifications.cancelProblem(appContext, PROBLEM_TOR)
+		ClaraNotifications.cancelProblem(appContext, PROBLEM_CONNECTION)
 		ClaraNotifications.cancelProblem(appContext, PROBLEM_OUTBOX)
 		return cleared
 	}

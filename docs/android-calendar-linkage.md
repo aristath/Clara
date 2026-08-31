@@ -52,7 +52,7 @@ mistaken for “leave the provider unchanged.”
 
 Android provider observations and write results enter the encrypted local
 outbox. Bounded background work and active sessions deliver that outbox to Core
-through the paired onion service. Calendar observers never establish their own
+through the paired Cloudflare endpoint. Calendar observers never establish their own
 connection, and there is no LAN or clearnet fallback.
 
 ## Dated todos
@@ -109,7 +109,7 @@ content or creating duplicates.
 
 The implementation is covered by Kotlin unit tests, Android provider
 instrumented tests, Compose interaction tests, TypeScript Core tests, and the
-repository's signed Tor release gate. Important Android checks include real
+repository's signed Cloudflare release gate. Important Android checks include real
 provider create/update/delete behavior, recurrence exceptions, permission and
 configuration recovery, durable idempotency, encrypted storage, conflict
 ordering, disable/re-enable semantics, failure retry, and proof that category

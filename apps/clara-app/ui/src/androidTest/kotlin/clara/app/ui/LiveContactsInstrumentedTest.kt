@@ -49,7 +49,7 @@ class LiveContactsInstrumentedTest {
 		assumeTrue("Run through scripts/test-live-contacts.sh", !encoded.isNullOrBlank() && !sentinelEncoded.isNullOrBlank())
 		val payload = String(Base64.decode(requireNotNull(encoded), Base64.DEFAULT), Charsets.UTF_8)
 		val displayName = String(Base64.decode(requireNotNull(sentinelEncoded), Base64.DEFAULT), Charsets.UTF_8)
-		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "CLOUDFLARE"
 		instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_CONTACTS)
 		instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
 		assertEquals(PackageManager.PERMISSION_DENIED, context.checkSelfPermission(Manifest.permission.WRITE_CONTACTS))

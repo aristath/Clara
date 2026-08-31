@@ -21,8 +21,8 @@ occupying permanent navigation space.
 
 The compact header is Clara's persistent presence: hamburger on the left,
 Clara's connectivity dot plus actual emoji/status in the middle, and contextual
-actions on the right. Connectivity always has a text alternative such as `Tor
-connected`, `Starting private route`, `Connecting through Tor`, or `Offline`;
+actions on the right. Connectivity always has a text alternative such as `Clara
+connected`, `Starting private route`, `Connecting to Clara`, or `Offline`;
 colour is never the only signal. There is no decorative leading rail or pinned
 bottom navigation.
 
@@ -160,9 +160,9 @@ request; images enter chat through Clara's reviewed attachment pipeline.
 
 | Surface     | Required native workflows                                                                                                                                                                                         |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pairing     | Scan QR, open pairing link, validate expiry/key/onion, manual recovery, retry, unpair                                                                                                                             |
+| Pairing     | Scan QR, open pairing link, validate expiry/key/Cloudflare endpoint, retry, unpair                                                                                                                                |
 | Chat        | Create/select/rename/archive/clear/delete sessions, edit/resend/revert, structured messages, images, tools, forced skills, reactions, stream/reconnect, steer, stop, compact                                      |
-| Capture     | Camera photos, document scan, QR, OCR review, voice notes, durable visible meeting recording with local box transcription, and per-session Android screen recording with private review and Tor upload            |
+| Capture     | Camera photos, document scan, QR, OCR review, voice notes, durable visible meeting recording with local box transcription, and per-session Android screen recording with private review and Clara upload          |
 | Assistant   | Select Clara as Android's default assistant; invoke by the configured assist action; enter text or use on-device speech; include permitted visible-screen context; continue the same conversation in the full app |
 | Calendar    | Month/agenda navigation, create/edit/delete events, all-day/time-zone/recurrence/duration/location/notes                                                                                                          |
 | Todos       | Open/completed views, create/edit/complete/delete, due date, tags, drag ordering, dependency graph                                                                                                                |
@@ -183,8 +183,8 @@ request; images enter chat through Clara's reviewed attachment pipeline.
   backups, screenshots, or unencrypted preferences.
 - A pairing code is short-lived and single-use. The pairing deep link and QR
   carry the same payload and follow the same validation path.
-- Tor is the only phone-to-box transport. The box pipe listens only on loopback
-  behind its v3 onion service; QR payloads and saved pairing state contain no
+- Tunnel is the only phone-to-box transport. The box pipe listens only on loopback
+  behind its v4 Cloudflare service; QR payloads and saved pairing state contain no
   LAN, public-IP, hostname, discovery, or fallback endpoint.
 - Android assist content is stored in the existing Clara chat envelope with
   provenance, stays collapsed in transcripts, and is always framed to Core as
@@ -195,11 +195,11 @@ request; images enter chat through Clara's reviewed attachment pipeline.
   idempotency keys until acknowledged. Conflict and retry states are visible.
 - Background work follows Android lifecycle limits: foreground live sync only
   while the user is actively using it or explicitly requests it. Otherwise,
-  WorkManager performs bounded Tor catch-up on Android's 15-minute minimum
+  WorkManager performs bounded network catch-up on Android's 15-minute minimum
   periodic cadence, plus a short one-time catch-up after the app leaves.
 - Leaving the app stops the non-sticky live service and queues network-constrained
   catch-up. Unique WorkManager jobs retry with backoff, run at most four minutes,
-  and use the same pinned onion endpoint without starting a background foreground
+  and use the same pinned Cloudflare endpoint without starting a background foreground
   service.
 - A user may explicitly keep the realtime Pipe connected after leaving Clara.
   Android notification consent is required, the service becomes sticky only for
@@ -213,12 +213,12 @@ request; images enter chat through Clara's reviewed attachment pipeline.
   opens the relevant Clara surface.
 - Todo and calendar notifications are opt-in per item. Android schedules them
   locally, restores alarms and snoozes after reboot or app replacement, and
-  offers Snooze plus Done for todos without keeping Tor connected.
+  offers Snooze plus Done for todos without keeping Clara connected.
 - Dated todos retain their todo semantics in Calendar. An unfinished dependency
   disables completion there just as it does in Todos, names the exact blockers
   visually and to accessibility services, and cannot be queued through the
   Calendar action path until those prerequisites are complete.
-- Pairing rejection alerts immediately. Transient Tor failures stay quiet unless
+- Pairing rejection alerts immediately. Transient Tunnel failures stay quiet unless
   scheduled checks have failed for roughly an hour, and terminal queued-change
   alerts open the existing retry/discard controls. Recovery clears stale alerts.
 - Every database schema has forward migrations and recovery tests. App upgrades
@@ -237,7 +237,7 @@ tile provide deliberate alternatives without keeping Clara connected.
 
 The assistant session supports typed input and an explicit turn-based voice
 conversation. Android's on-device recognizer provides partial and final
-transcripts; the final transcript enters the same durable Tor chat path as typed
+transcripts; the final transcript enters the same durable Tunnel chat path as typed
 input. Completed prose replies use an installed offline Android voice, excluding
 thinking, tools, and code, before a new discrete listening turn starts. The
 microphone is closed while Clara reasons and speaks, speech can be interrupted,
@@ -266,7 +266,7 @@ are available from both launcher shortcuts and the compact actions widget.
 
 Core can also ask the phone to open a Clara workspace file or immutable asset.
 This is a reviewed two-step action: the first local action downloads over the
-authenticated Tor Pipe into private storage, with a 512 MB cap, resumability,
+authenticated Pipe into private storage, with a 512 MB cap, resumability,
 SHA-256 verification, and atomic publication; the screen then shows the actual
 filename, MIME type, and size. Only a separate Open action gives the selected
 Android viewer a temporary read-only content URI. Downloading never counts as
@@ -279,7 +279,7 @@ Clara cannot reuse the grant or initiate projection remotely. A private
 foreground service records bounded H.264 video with visible pause, resume,
 finish, and discard controls. Secure-content redaction remains Android's, and an
 incomplete capture is deleted. A finalized MP4 is previewed before the user adds
-it to the existing durable Tor upload queue. Screen recording is video-only;
+it to the existing durable Clara upload queue. Screen recording is video-only;
 audio recording remains a separate explicit authority.
 
 Voice notes, meeting recordings, and screen recordings treat Discard as a
@@ -298,7 +298,7 @@ all transfer recovery. A partial cleanup remains visible as deletion work, not
 as an upload that can be retried, until the private bytes are gone.
 Cancelling an active transfer first commits a distinct cancellation state on
 the phone. It survives process death, blocks every uploader, and is resolved
-before ordinary uploads during both live and WorkManager Tor synchronization.
+before ordinary uploads during both live and WorkManager Clara synchronization.
 An acknowledged cancellation removes the staged bytes; a final publication
 that won the race is retained as an authenticated completion receipt; an
 unreachable box leaves a visible, retryable cancellation instead of reviving
@@ -312,7 +312,7 @@ grants stay read-only, every target is checked against its granted tree, and
 unlink or unpair releases the persisted authority without deleting phone files.
 Within the selected tree the native UI can browse, edit bounded UTF-8 text,
 create, rename, delete, open, share, and send individual files through the
-existing durable Tor workspace-upload path. Lost grants, external edits, provider
+existing durable Tunnel workspace-upload path. Lost grants, external edits, provider
 failures, and unfinished drafts remain visible and recoverable.
 
 ## Notification awareness
@@ -333,7 +333,7 @@ off stops collection immediately, while revocation and history deletion remain
 separate, legible actions.
 
 Approved notification snapshots are Keystore-encrypted in the phone database,
-delivered through the crash-safe Tor outbox, and retained on both phone and Core
+delivered through the crash-safe Tunnel outbox, and retained on both phone and Core
 for the selected period. Posted, updated, ranking-changed, and removed states
 retain Android's visible application, channel, category, conversation, sender,
 timestamps, grouping, ranking, progress, redaction, and actions without claiming
@@ -397,7 +397,7 @@ paired device purges its Core contact data.
 
 Every screen has pure state/reducer tests and Compose interaction tests. The
 transport, pairing parser, certificate pinning, database migrations, sync,
-outbox, Tor reconnect, file transfer, and redaction have unit and
+outbox, Clara reconnect, file transfer, and redaction have unit and
 integration tests. Instrumented tests cover process death, rotation, dark/light
 theme, large text, TalkBack semantics, offline recovery, deep links, QR camera
 denial, and upgrade installs. Release acceptance additionally requires Core's
@@ -426,7 +426,7 @@ exercises reversible chat, todo, and calendar writes, and revokes only the test
 device registration it created.
 
 The dedicated Contacts acceptance seeds a disposable Android provider record,
-synchronizes every approved field over the production onion Pipe, verifies the
+synchronizes every approved field over the production Cloudflare Pipe, verifies the
 Core snapshot, then sends a real Core contact-create command back to Android and
 proves the native editor does not save without user action:
 
@@ -447,12 +447,12 @@ On the physical phone, use the non-destructive signed-release gate. It replaces
 Clara in place, keeps app data and the resulting pairing, and removes only its
 temporary UI-automation helper. Set `CLARA_EXPECTED_PHONE_MODEL` to guard
 against selecting the wrong attached device. Every release gate rejects pairing
-payloads that expose a direct host and accepts only a Tor connection. The phone
+payloads that expose a direct host and accepts only a Clara connection. The phone
 gate also records the device page size and battery restrictions, proves the
-live Tor foreground service stops when Clara is inactive, verifies WorkManager
+live Cloudflare foreground service stops when Clara is inactive, verifies WorkManager
 remains scheduled, waits five minutes for opportunistic work to settle, and
 then requires a silent Core notification plus its acknowledgement to cross the
-onion Pipe while the app remains closed. The default 45-minute deadline allows
+Cloudflare Pipe while the app remains closed. The default 45-minute deadline allows
 Android's inexact 15-minute periodic schedule and OEM deferral without keeping
 Clara connected:
 

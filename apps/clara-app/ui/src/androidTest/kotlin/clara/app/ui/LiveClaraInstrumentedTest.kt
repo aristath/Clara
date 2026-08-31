@@ -83,9 +83,9 @@ class LiveClaraInstrumentedTest {
 		assumeTrue("Run through scripts/test-live-clara.sh", !encoded.isNullOrBlank())
 		val payload = String(Base64.decode(requireNotNull(encoded), Base64.DEFAULT), Charsets.UTF_8)
 		val expectedUser = arguments.getString(ARG_USER_ID) ?: "ari"
-		val expectedConnectionRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		val expectedConnectionRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "CLOUDFLARE"
 		val automationOnly = arguments.getString(ARG_AUTOMATION_ONLY)?.toBooleanStrictOrNull() == true
-		val expectedConnectionLabel = "Tor connected"
+		val expectedConnectionLabel = "Clara connected"
 
 		val intent = Intent(Intent.ACTION_VIEW, Uri.parse(payload), context, MainActivity::class.java)
 		ActivityScenario.launch<MainActivity>(intent).use {
@@ -168,7 +168,7 @@ class LiveClaraInstrumentedTest {
 		val ruleId = requireNotNull(arguments.getString(ARG_AUTOMATION_RULE_ID)).lowercase()
 		val eventId = requireNotNull(arguments.getString(ARG_AUTOMATION_EVENT_ID)).lowercase()
 		require(LOWERCASE_UUID.matches(ruleId) && LOWERCASE_UUID.matches(eventId))
-		val name = "Android Tor automation ${ruleId.take(8)}"
+		val name = "Android Clara automation ${ruleId.take(8)}"
 		val automations = AutomationRepository(repository, newId = { ruleId })
 		val draft =
 			AutomationRuleDraft(
@@ -397,7 +397,7 @@ class LiveClaraInstrumentedTest {
 					message.role == "user" &&
 						message.parts.filterIsInstance<ChatPart.ExternalContext>().any { it.uri == "@/${staged.path}" }
 				}
-			assertNotNull("Shared file context did not cross the production Tor Pipe", mirroredShare)
+			assertNotNull("Shared file context did not cross the production Pipe", mirroredShare)
 
 			val instrumentation = InstrumentationRegistry.getInstrumentation()
 			instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
@@ -415,7 +415,7 @@ class LiveClaraInstrumentedTest {
 			val voiceUpload = runBlocking { repository.upload(voiceStaged).getOrThrow() }
 			val voiceStatus = voiceUpload.result.text("transcriptionStatus")
 			assertTrue(
-				"Voice-note transcription did not complete through Tor: $voiceStatus",
+				"Voice-note transcription did not complete through Clara: $voiceStatus",
 				voiceStatus == "complete" || voiceStatus == "no_speech",
 			)
 			assertEquals("whisper-small-multilingual", voiceUpload.result.text("transcriptionModel"))
@@ -459,7 +459,7 @@ class LiveClaraInstrumentedTest {
 			val meetingUpload = runBlocking { repository.upload(meetingStaged).getOrThrow() }
 			val meetingStatus = meetingUpload.result.text("transcriptionStatus")
 			assertTrue(
-				"Meeting transcription did not complete through Tor: $meetingStatus",
+				"Meeting transcription did not complete through Clara: $meetingStatus",
 				meetingStatus == "complete" || meetingStatus == "no_speech",
 			)
 			assertEquals("whisper-small-multilingual", meetingUpload.result.text("transcriptionModel"))
@@ -682,7 +682,7 @@ class LiveClaraInstrumentedTest {
 			ContentValues().apply {
 				put(CalendarContract.Events.CALENDAR_ID, calendarId)
 				put(CalendarContract.Events.TITLE, title)
-				put(CalendarContract.Events.DESCRIPTION, "Production Tor calendar acceptance")
+				put(CalendarContract.Events.DESCRIPTION, "Production Clara calendar acceptance")
 				put(CalendarContract.Events.DTSTART, start)
 				put(CalendarContract.Events.DTEND, start + 3_600_000)
 				put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
@@ -789,7 +789,7 @@ class LiveClaraInstrumentedTest {
 		const val ARG_AUTOMATION_ONLY = "automationOnly"
 		const val PAIRING_TIMEOUT_MS = 4 * 60_000L
 		const val RPC_TIMEOUT_MS = 30_000L
-		// A durable write crosses Tor twice before it is visible locally: once for
+		// A durable write crosses Clara twice before it is visible locally: once for
 		// the idempotent write acknowledgement and once for the following mirror
 		// pull. Each Pipe request has its own 30-second transport timeout, so the
 		// acceptance budget must cover both operations plus the sync-cycle nudge.

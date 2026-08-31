@@ -26,11 +26,11 @@ The app requests no media-library permission. Its own `FileProvider` grants
 only the URI needed by Clara's durable upload staging, and application backups
 are disabled.
 
-## Tor transfer and transcription
+## Cloudflare transfer and transcription
 
 Adding a reviewed note copies it into the same crash-safe local upload queue as
 other chat attachments. The authenticated, identity-pinned Clara Pipe transfers
-it through the paired v3 onion service; there is no LAN or clearnet route. The
+it through the paired v4 Cloudflare endpoint; there is no LAN fallback or second route. The
 upload is resumable by stable ID and SHA-256. The composer distinguishes byte
 transfer from **Transcribing on Clara…**, and Cancel interrupts active box-side
 inference instead of waiting behind it.
@@ -95,5 +95,5 @@ Coverage includes recorder-store process recovery, an actual emulator
 `MediaRecorder` capture and metadata check, notification actions, preview
 controls, durable upload metadata, resumable protocol frames, final-phase UI,
 private cache permissions, invalid media and duration rejection, silent audio,
-queue bounds, cancellation, retry, model integrity, and live Tor acceptance
+queue bounds, cancellation, retry, model integrity, and live Cloudflare acceptance
 against Clara.

@@ -469,7 +469,7 @@ internal fun PhoneHealthPrimer(
 		text = {
 			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 				Text("Choose every health type Clara may read or write. Nothing is selected by default, and Android asks for the same exact permissions.")
-				Text("Clara keeps encrypted sync state on this phone and sends approved records only to your paired Clara over Tor. You can preview representative data before saving.")
+				Text("Clara keeps encrypted sync state on this phone and sends approved records only to your paired Clara. You can preview representative data before saving.")
 				Text(
 					"Health context can support questions, trends, routines, and reminders. Clara is not medical diagnosis or emergency monitoring.",
 					style = MaterialTheme.typography.bodySmall,

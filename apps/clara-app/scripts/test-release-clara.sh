@@ -137,9 +137,9 @@ PAIRING_PAYLOAD="$(
 		"service_token=\$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); curl -fsS -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" http://127.0.0.1:3000/api/pipe/qr | jq -r .payload"
 )"
 case "$PAIRING_PAYLOAD" in
-	clara-pipe://v3\?*) ;;
+	clara-pipe://v4\?*) ;;
 	*)
-		echo "Clara did not mint a v3 pairing payload." >&2
+		echo "Clara did not mint a v4 pairing payload." >&2
 		exit 1
 		;;
 esac
@@ -168,7 +168,7 @@ COMMAND_JOB="$!"
 INSTRUMENTATION_ARGS=(
 	-e class "$TEST_CLASS"
 	-e pairingPayloadBase64 "$PAIRING_PAYLOAD_BASE64"
-	-e expectedConnectionRoute "TOR"
+	-e expectedConnectionRoute "CLOUDFLARE"
 	-e expectedVersionName "$VERSION_NAME"
 	-e handoffKind "$SMOKE_COMMAND"
 	-e expectedChatNameBase64 "$(printf '%s' "$CHAT_FIXTURE_NAME" | base64 -w0)"
@@ -201,4 +201,4 @@ fi
 COMMAND_JOB=""
 cat "$COMMAND_LOG"
 
-echo "Signed optimized release acceptance passed on $ANDROID_SERIAL through Tor"
+echo "Signed optimized release acceptance passed on $ANDROID_SERIAL through Clara"

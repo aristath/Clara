@@ -66,7 +66,16 @@ class SystemScreensInstrumentedTest {
 						buildJsonObject {
 							put("enabled", true)
 							put("port", 4100)
-							put("rungs", buildJsonArray { add(JsonPrimitive("tor")) })
+							put("rungs", buildJsonArray { add(JsonPrimitive("cloudflare")) })
+							put(
+								"cloudflare",
+								buildJsonObject {
+									put("enabled", true)
+									put("host", "clara.aristath.com")
+									put("path", "/api/pipe/ws")
+									put("user", "aristath")
+								},
+							)
 						},
 					"connect.devices" to
 						buildJsonObject {
@@ -141,7 +150,19 @@ class SystemScreensInstrumentedTest {
 		val source =
 			FakeSystemSource(
 				mapOf(
-					"connect.status" to buildJsonObject { put("enabled", true); put("rungs", buildJsonArray { add(JsonPrimitive("tor")) }); put("onion", "cached.onion") },
+					"connect.status" to buildJsonObject {
+						put("enabled", true)
+						put("rungs", buildJsonArray { add(JsonPrimitive("cloudflare")) })
+						put(
+							"cloudflare",
+							buildJsonObject {
+								put("enabled", true)
+								put("host", "clara.aristath.com")
+								put("path", "/api/pipe/ws")
+								put("user", "aristath")
+							},
+						)
+					},
 					"connect.devices" to buildJsonObject { put("devices", buildJsonArray {}) },
 				),
 				connected = false,
@@ -878,7 +899,7 @@ internal class FakeSystemSource(
 	var cancelUploadValue: clara.app.system.files.UploadCancellationOutcome =
 		clara.app.system.files.UploadCancellationOutcome(clara.app.system.files.UploadCancellationState.CANCELLED),
 ) : ClaraDataSource {
-	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = connected, route = "TOR"))
+	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = connected, route = "CLOUDFLARE"))
 	override val revision: StateFlow<Long> = MutableStateFlow(0)
 	val enqueued = mutableListOf<Pair<String, JsonObject>>()
 	private val failures = failures.toMutableList()
@@ -1006,7 +1027,16 @@ private fun connectValues(): Map<String, JsonElement> =
 			buildJsonObject {
 				put("enabled", true)
 				put("port", 4100)
-				put("rungs", buildJsonArray { add(JsonPrimitive("tor")) })
+				put("rungs", buildJsonArray { add(JsonPrimitive("cloudflare")) })
+				put(
+					"cloudflare",
+					buildJsonObject {
+						put("enabled", true)
+						put("host", "clara.aristath.com")
+						put("path", "/api/pipe/ws")
+						put("user", "aristath")
+					},
+				)
 			},
 		"connect.devices" to
 			buildJsonObject {

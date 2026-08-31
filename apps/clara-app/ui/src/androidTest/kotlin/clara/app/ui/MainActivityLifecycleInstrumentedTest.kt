@@ -18,6 +18,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.lifecycle.Lifecycle
+import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import kotlinx.serialization.json.buildJsonObject
@@ -50,8 +51,7 @@ class MainActivityLifecycleInstrumentedTest {
 			context = context,
 			boxPubkeyB64 = Base64.encodeToString(ByteArray(32) { it.toByte() }, Base64.NO_WRAP),
 			user = "offline-user",
-			onion = "a".repeat(56) + ".onion",
-			port = 1,
+			endpoint = BoxEndpoint("wss://clara.aristath.com/api/pipe/ws", "aristath", "token_12345678901234567890"),
 		)
 		MirrorDb(context).use { db ->
 			val todo = buildJsonObject {

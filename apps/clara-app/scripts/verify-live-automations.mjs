@@ -60,7 +60,7 @@ if (!rule || rule.revision !== 5 || rule.archived_at === null) {
 if (rule.device_pubkey !== pubkey || rule.enabled !== 1 || rule.authority !== "observation") {
 	throw new Error("Core did not retain the automation's device scope and authority")
 }
-if (rule.name !== `Android Tor automation ${ruleId.slice(0, 8)} updated`) {
+if (rule.name !== `Android Clara automation ${ruleId.slice(0, 8)} updated`) {
 	throw new Error("Core did not retain the updated automation name")
 }
 if (

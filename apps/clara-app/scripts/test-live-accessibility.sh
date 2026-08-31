@@ -120,9 +120,9 @@ PAIRING_PAYLOAD="$(
 		"service_token=\$(jq -r .token /var/home/aristath/.clara/shared/service-auth.json); curl -fsS -H \"x-clara-service-token: \$service_token\" -H \"x-clara-service-user: $CLARA_USER_ID\" http://127.0.0.1:3000/api/pipe/qr | jq -r .payload"
 )"
 case "$PAIRING_PAYLOAD" in
-	clara-pipe://v3\?*) ;;
+	clara-pipe://v4\?*) ;;
 	*)
-		echo "Clara did not mint a v3 pairing payload." >&2
+		echo "Clara did not mint a v4 pairing payload." >&2
 		exit 1
 		;;
 esac
@@ -146,12 +146,12 @@ deadline=$((SECONDS + 180))
 CONNECTION_STATUS=""
 while ((SECONDS < deadline)); do
 	CONNECTION_STATUS="$($ADB -s "$ANDROID_SERIAL" shell am broadcast -n "$APP_RECEIVER" --es op live_connection | tr -d '\r')"
-	if grep -Fq "connected=true,route=TOR" <<<"$CONNECTION_STATUS"; then
+	if grep -Fq "connected=true,route=CLOUDFLARE" <<<"$CONNECTION_STATUS"; then
 		break
 	fi
 	sleep 0.25
 done
-grep -Fq "connected=true,route=TOR" <<<"$CONNECTION_STATUS"
+grep -Fq "connected=true,route=CLOUDFLARE" <<<"$CONNECTION_STATUS"
 
 deadline=$((SECONDS + 240))
 PENDING_STATUS=""
@@ -213,4 +213,4 @@ fi
 VERIFY_JOB=""
 cat "$VERIFY_LOG"
 
-echo "Live Android accessibility acceptance passed on $ANDROID_SERIAL through Tor"
+echo "Live Android accessibility acceptance passed on $ANDROID_SERIAL through Clara"

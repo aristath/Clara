@@ -133,13 +133,9 @@ class DataSyncServiceTest {
 	fun `auth rejections are actionable and never echo protocol input`() {
 		assertEquals(
 			"Pairing code expired or already used — scan a fresh one",
-			authRejectionMessage("invalid_pairing_token", usedPairingToken = true, usedManualPin = false),
+			authRejectionMessage("invalid_pairing_token", usedPairingToken = true),
 		)
-		assertEquals(
-			"User or PIN was not accepted — check both before trying again",
-			authRejectionMessage("invalid_credentials", usedPairingToken = false, usedManualPin = true),
-		)
-		val unknown = authRejectionMessage("private-protocol-detail", usedPairingToken = false, usedManualPin = false)
+		val unknown = authRejectionMessage("private-protocol-detail", usedPairingToken = false)
 		assertFalse(unknown.contains("private-protocol-detail"))
 	}
 
@@ -147,9 +143,9 @@ class DataSyncServiceTest {
 	fun `persistent notification never echoes private dial details`() {
 		assertEquals("Private connection active", liveNotificationText(connected = true, error = "ignored"))
 		assertEquals("Connecting privately", liveNotificationText(connected = false, error = null))
-		val text = liveNotificationText(connected = false, error = "secret-box.onion:4100 refused")
+		val text = liveNotificationText(connected = false, error = "private endpoint refused")
 		assertEquals("Private connection unavailable — retrying", text)
-		assertFalse(text.contains("secret-box.onion"))
+		assertFalse(text.contains("private endpoint"))
 	}
 
 }
