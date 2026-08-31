@@ -25,7 +25,7 @@
 .todo-row {
 	display: grid;
 	min-height: 3.5rem;
-	grid-template-columns: auto minmax(0, 1fr) auto auto;
+	grid-template-columns: 5rem auto minmax(0, 1fr) auto auto;
 	align-items: center;
 	gap: 0.25rem;
 	border-bottom: 1px solid light-dark(rgba(30, 38, 36, 0.1), rgba(239, 233, 216, 0.1));
@@ -70,6 +70,70 @@
 .todo-row.done .todo-title {
 	opacity: 0.58;
 	text-decoration: line-through;
+}
+
+.todo-graph-cell {
+	position: relative;
+	align-self: stretch;
+	width: 5rem;
+	overflow: hidden;
+	--lane-gap: 0.86rem;
+	--lane-origin: 0.8rem;
+	--graph-color: light-dark(#267c70, #7fdbc8);
+	--graph-muted: light-dark(rgba(38, 124, 112, 0.3), rgba(127, 219, 200, 0.34));
+}
+
+.todo-graph-lane,
+.todo-graph-join,
+.todo-graph-dot,
+.todo-graph-more {
+	position: absolute;
+	pointer-events: none;
+}
+
+.todo-graph-lane {
+	top: 0;
+	bottom: 0;
+	left: calc(var(--lane-origin) + var(--lane) * var(--lane-gap));
+	width: 2px;
+	transform: translateX(-1px);
+	border-radius: 999px;
+	background: var(--graph-muted);
+}
+
+.todo-graph-lane.current {
+	background: var(--graph-color);
+}
+
+.todo-graph-join {
+	top: calc(50% - 1px);
+	left: calc(var(--lane-origin) + (var(--depth) - 1) * var(--lane-gap));
+	width: var(--lane-gap);
+	height: 2px;
+	border-radius: 999px;
+	background: var(--graph-color);
+}
+
+.todo-graph-dot {
+	top: 50%;
+	left: calc(var(--lane-origin) + var(--depth) * var(--lane-gap));
+	width: 0.6rem;
+	height: 0.6rem;
+	transform: translate(-50%, -50%);
+	border: 2px solid var(--graph-color);
+	border-radius: 50%;
+	background: light-dark(#fffdf7, #121615);
+	box-shadow: 0 0 0 2px light-dark(#fffdf7, #121615);
+}
+
+.todo-graph-more {
+	top: calc(50% + 0.36rem);
+	left: calc(var(--lane-origin) + var(--depth) * var(--lane-gap) + 0.34rem);
+	width: 0.28rem;
+	height: 0.28rem;
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
+	background: light-dark(#b46b27, #f5bd5f);
 }
 
 .todo-done {
@@ -188,6 +252,16 @@
 
 	.todo-search {
 		max-width: none;
+	}
+
+	.todo-row {
+		grid-template-columns: 3.4rem auto minmax(0, 1fr) auto auto;
+	}
+
+	.todo-graph-cell {
+		width: 3.4rem;
+		--lane-gap: 0.62rem;
+		--lane-origin: 0.56rem;
 	}
 
 	.todo-form-row {
