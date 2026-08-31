@@ -2027,14 +2027,16 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
-	fun blockedTodosExplainWhyTheyRemainAtTheBottom() {
+	fun blockedTodosSitUnderTheirVisibleBlocker() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
 
 		compose.onNodeWithText("Blocked by Foundation").assertIsDisplayed()
+		val foundationTop = compose.onNodeWithText("Foundation").fetchSemanticsNode().boundsInRoot.top
 		val independentTop = compose.onNodeWithText("Independent").fetchSemanticsNode().boundsInRoot.top
 		val blockedTop = compose.onNodeWithText("Dependent").fetchSemanticsNode().boundsInRoot.top
-		assertTrue(independentTop < blockedTop)
+		assertTrue(foundationTop < blockedTop)
+		assertTrue(blockedTop < independentTop)
 		compose.onNodeWithContentDescription("Complete Dependent").assertIsNotEnabled()
 	}
 

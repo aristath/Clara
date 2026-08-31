@@ -155,6 +155,7 @@ export function sortOrderAfterDrop(items: TodoItem[], movedId: number, todoById:
 
 interface SortableTodoRowProps {
 	todo: TodoItem
+	graph: TodoOverviewGraph
 	blockedBy: string[]
 	reorderable: boolean
 	onToggle: () => void
@@ -162,7 +163,151 @@ interface SortableTodoRowProps {
 	onDelete: () => void
 }
 
-function SortableTodoRow({ todo, blockedBy, reorderable, onToggle, onEdit, onDelete }: SortableTodoRowProps) {
+export interface TodoOverviewGraph {
+	depth: number
+	hasParent: boolean
+	hasChildren: boolean
+	hiddenBlockerCount: number
+}
+
+export interface TodoOverviewRow {
+	todo: TodoItem
+	activeParentId: number | null
+	graph: TodoOverviewGraph
+}
+
+function incompleteDependencyIds(todo: TodoItem, todoById: Map<number, TodoItem>): number[] {
+	return todo.dependencyIds.filter((id) => !todoById.get(id)?.done)
+}
+
+function activeDependencyParent(
+	todo: TodoItem,
+	todoById: Map<number, TodoItem>,
+	candidateIds: Set<number>,
+	baseIndex: Map<number, number>,
+	depthMemo = new Map<number, number>(),
+): number | null {
+	const candidates = incompleteDependencyIds(todo, todoById).filter((id) => candidateIds.has(id))
+	if (!candidates.length) return null
+	return candidates
+		.map((id) => ({ id, depth: activeDependencyDepth(id, todoById, candidateIds, baseIndex, depthMemo) }))
+		.sort((a, b) => b.depth - a.depth || (baseIndex.get(a.id) ?? 0) - (baseIndex.get(b.id) ?? 0) || a.id - b.id)[0]
+		.id
+}
+
+function activeDependencyDepth(
+	id: number,
+	todoById: Map<number, TodoItem>,
+	candidateIds: Set<number>,
+	baseIndex: Map<number, number>,
+	depthMemo: Map<number, number>,
+): number {
+	const cached = depthMemo.get(id)
+	if (cached !== undefined) return cached
+	const todo = todoById.get(id)
+	if (!todo) return 0
+	const parent = activeDependencyParent(todo, todoById, candidateIds, baseIndex, depthMemo)
+	const depth = parent === null ? 0 : 1 + activeDependencyDepth(parent, todoById, candidateIds, baseIndex, depthMemo)
+	depthMemo.set(id, depth)
+	return depth
+}
+
+export function todoOverviewRows(
+	todos: TodoItem[],
+	todoById: Map<number, TodoItem>,
+	section: TodoSection = "open",
+	query = "",
+): TodoOverviewRow[] {
+	const base = todoDisplayOrder(todos, todoById, section, query)
+	if (section !== "open") {
+		return base.map((todo) => ({
+			todo,
+			activeParentId: null,
+			graph: { depth: 0, hasParent: false, hasChildren: false, hiddenBlockerCount: 0 },
+		}))
+	}
+	const candidateIds = new Set(base.map((todo) => todo.id))
+	const baseIndex = new Map(base.map((todo, index) => [todo.id, index]))
+	const parentById = new Map<number, number | null>()
+	const depthMemo = new Map<number, number>()
+	for (const todo of base) {
+		parentById.set(todo.id, activeDependencyParent(todo, todoById, candidateIds, baseIndex, depthMemo))
+	}
+	const childrenByParent = new Map<number, TodoItem[]>()
+	for (const todo of base) {
+		const parentId = parentById.get(todo.id)
+		if (parentId === null || parentId === undefined) continue
+		childrenByParent.set(parentId, [...(childrenByParent.get(parentId) ?? []), todo])
+	}
+	for (const children of childrenByParent.values()) {
+		children.sort((a, b) => (baseIndex.get(a.id) ?? 0) - (baseIndex.get(b.id) ?? 0) || a.id - b.id)
+	}
+	const rows: TodoOverviewRow[] = []
+	const emitted = new Set<number>()
+	function append(todo: TodoItem, depth: number) {
+		if (emitted.has(todo.id)) return
+		emitted.add(todo.id)
+		const activeParentId = parentById.get(todo.id) ?? null
+		const childRows = childrenByParent.get(todo.id) ?? []
+		const hiddenBlockerCount = Math.max(
+			0,
+			incompleteDependencyIds(todo, todoById).length - (activeParentId === null ? 0 : 1),
+		)
+		rows.push({
+			todo,
+			activeParentId,
+			graph: {
+				depth,
+				hasParent: activeParentId !== null,
+				hasChildren: childRows.length > 0,
+				hiddenBlockerCount,
+			},
+		})
+		for (const child of childRows) append(child, depth + 1)
+	}
+	for (const todo of base) {
+		if (parentById.get(todo.id) === null) append(todo, 0)
+	}
+	for (const todo of base) append(todo, 0)
+	return rows
+}
+
+function TodoGraphCell({ graph }: { graph: TodoOverviewGraph }) {
+	const participates = graph.hasParent || graph.hasChildren || graph.hiddenBlockerCount > 0
+	const lanes = Array.from({ length: graph.depth + 1 }, (_, lane) => lane)
+	return (
+		<div
+			className={`todo-graph-cell${participates ? " active" : ""}${graph.hasParent ? " child" : ""}${graph.hasChildren ? " parent" : ""}${graph.hiddenBlockerCount ? " hidden-blockers" : ""}`}
+			aria-hidden="true"
+			title={
+				graph.hiddenBlockerCount
+					? `${graph.hiddenBlockerCount} more blocker${graph.hiddenBlockerCount === 1 ? "" : "s"}`
+					: undefined
+			}
+		>
+			{participates
+				? lanes.map((lane) => (
+						<span
+							key={lane}
+							className={`todo-graph-lane${lane === graph.depth ? " current" : ""}`}
+							style={{ "--lane": lane } as CSSProperties}
+						/>
+					))
+				: null}
+			{graph.hasParent ? (
+				<span className="todo-graph-join" style={{ "--depth": graph.depth } as CSSProperties} />
+			) : null}
+			{participates ? (
+				<span className="todo-graph-dot" style={{ "--depth": graph.depth } as CSSProperties} />
+			) : null}
+			{graph.hiddenBlockerCount ? (
+				<span className="todo-graph-more" style={{ "--depth": graph.depth } as CSSProperties} />
+			) : null}
+		</div>
+	)
+}
+
+function SortableTodoRow({ todo, graph, blockedBy, reorderable, onToggle, onEdit, onDelete }: SortableTodoRowProps) {
 	const colorScheme = useComputedColorScheme("dark")
 	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
 		id: todo.id,
@@ -185,6 +330,7 @@ function SortableTodoRow({ todo, blockedBy, reorderable, onToggle, onEdit, onDel
 			style={style}
 			className={`todo-row${blocked ? " blocked" : ""}${todo.done ? " done" : ""}${isDragging ? " dragging" : ""}`}
 		>
+			<TodoGraphCell graph={graph} />
 			<Checkbox
 				checked={todo.done}
 				disabled={archived || (blocked && !todo.done)}
@@ -381,7 +527,9 @@ export function TodosView() {
 		saveMutation.mutate()
 	}
 
-	const visible = todoDisplayOrder(todos, todoById, section, search)
+	const visibleRows = todoOverviewRows(todos, todoById, section, search)
+	const visible = visibleRows.map((row) => row.todo)
+	const overviewById = new Map(visibleRows.map((row) => [row.todo.id, row]))
 	const serverSignature = visible.map((todo) => `${todo.id}:${todo.sortOrder}`).join("|")
 	const orderScope = `${section}:${search.trim().toLocaleLowerCase()}`
 	const activeOverride =
@@ -390,6 +538,16 @@ export function TodosView() {
 	const orderedVisible = activeOverride
 		? activeOverride.ids.map((id) => visibleById.get(id)).filter((todo): todo is TodoItem => Boolean(todo))
 		: visible
+	const orderedVisibleRows = orderedVisible.map((todo) => ({
+		todo,
+		graph: overviewById.get(todo.id)?.graph ?? {
+			depth: 0,
+			hasParent: false,
+			hasChildren: false,
+			hiddenBlockerCount: 0,
+		},
+		activeParentId: overviewById.get(todo.id)?.activeParentId ?? null,
+	}))
 	const canReorder = section === "open" && !search.trim()
 	const dependencyOptions = todos.filter(
 		(todo) => todo.id !== editingId && (todo.archivedAt === null || dependencyIds.includes(todo.id)),
@@ -429,6 +587,12 @@ export function TodosView() {
 		if (from < 0 || to < 0) return
 		if (todoIsBlocked(orderedVisible[from], todoById) !== todoIsBlocked(orderedVisible[to], todoById)) {
 			setNotice({ text: "Blocked todos stay below todos that are ready", error: true })
+			return
+		}
+		const fromParent = overviewById.get(orderedVisible[from].id)?.activeParentId ?? null
+		const toParent = overviewById.get(orderedVisible[to].id)?.activeParentId ?? null
+		if (fromParent !== toParent) {
+			setNotice({ text: "Tasks stay under the blocker shown in the overview", error: true })
 			return
 		}
 		const reordered = arrayMove(orderedVisible, from, to)
@@ -497,7 +661,7 @@ export function TodosView() {
 						strategy={verticalListSortingStrategy}
 					>
 						<div className="todo-list" aria-label={`${section} todos`}>
-							{orderedVisible.map((todo) => {
+							{orderedVisibleRows.map(({ todo, graph }) => {
 								const blockedBy = todo.dependencyIds
 									.filter((id) => !todoById.get(id)?.done)
 									.map((id) => dependencyTitle(todoById, id))
@@ -505,6 +669,7 @@ export function TodosView() {
 									<SortableTodoRow
 										key={todo.id}
 										todo={todo}
+										graph={graph}
 										blockedBy={blockedBy}
 										reorderable={canReorder}
 										onToggle={() => toggleMutation.mutate(todo)}

@@ -156,6 +156,36 @@ class TodoDraftTest {
 	}
 
 	@Test
+	fun `overview shows one active blocking chain and falls through to the remaining blocker`() {
+		val d = todo(4, "D", sortOrder = 0.0)
+		val b = todo(2, "B", sortOrder = 1.0, dependencies = listOf(4))
+		val a = todo(1, "A", sortOrder = 2.0, dependencies = listOf(2, 3))
+		val c = todo(3, "C", sortOrder = 3.0)
+		val all = listOf(a, b, c, d)
+
+		val rows = todoOverviewRows(all, TodoSection.OPEN)
+
+		assertEquals(listOf(4, 2, 1, 3), rows.map { it.todo.id })
+		assertEquals(
+			listOf(
+				listOf(4, null, 0, 0),
+				listOf(2, 4, 1, 0),
+				listOf(1, 2, 2, 1),
+				listOf(3, null, 0, 0),
+			),
+			rows.map { listOf(it.todo.id, it.activeParentId, it.graph.depth, it.graph.hiddenBlockerCount) },
+		)
+
+		val fallthrough = todoOverviewRows(all.map { if (it.id == 2 || it.id == 4) it.copy(done = true) else it }, TodoSection.OPEN)
+
+		assertEquals(listOf(3, 1), fallthrough.map { it.todo.id })
+		assertEquals(
+			listOf(listOf(3, null, 0), listOf(1, 3, 1)),
+			fallthrough.map { listOf(it.todo.id, it.activeParentId, it.graph.depth) },
+		)
+	}
+
+	@Test
 	fun `dragging reorders only within the same availability section`() {
 		val first = todo(1, "First", sortOrder = 10.0)
 		val second = todo(2, "Second", sortOrder = 20.0)
@@ -165,6 +195,25 @@ class TodoDraftTest {
 
 		assertEquals(listOf(2, 1, 3), moveTodoWithinAvailability(items, 0, 1, byId).map(TodoRow::id))
 		assertSame(items, moveTodoWithinAvailability(items, 1, 2, byId))
+	}
+
+	@Test
+	fun `dragging overview rows keeps tasks under their visible blocker`() {
+		val parent = todo(1, "Parent", sortOrder = 10.0)
+		val firstChild = todo(2, "First child", sortOrder = 20.0, dependencies = listOf(1))
+		val secondChild = todo(3, "Second child", sortOrder = 30.0, dependencies = listOf(1))
+		val otherParent = todo(4, "Other parent", sortOrder = 40.0)
+		val otherChild = todo(5, "Other child", sortOrder = 50.0, dependencies = listOf(4))
+		val rows = todoOverviewRows(listOf(parent, firstChild, secondChild, otherParent, otherChild), TodoSection.OPEN)
+		val items = rows.map(TodoOverviewRow::todo)
+		val byId = items.associateBy(TodoRow::id)
+		val activeParentById = rows.associate { it.todo.id to it.activeParentId }
+
+		assertEquals(
+			listOf(1, 3, 2, 4, 5),
+			moveTodoWithinOverviewGroup(items, 1, 2, byId, activeParentById).map(TodoRow::id),
+		)
+		assertSame(items, moveTodoWithinOverviewGroup(items, 2, 4, byId, activeParentById))
 	}
 
 	@Test

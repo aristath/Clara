@@ -3,6 +3,7 @@ package clara.app.ui.screens
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +59,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
@@ -268,21 +271,16 @@ internal fun isTodoBlocked(todo: TodoRow, todosById: Map<Int, TodoRow>): Boolean
 	!todo.done && todo.dependencies.any { todosById[it]?.done != true }
 
 internal fun todoDisplayOrder(all: List<TodoRow>, completed: Boolean): List<TodoRow> {
-	val todosById = all.associateBy(TodoRow::id)
-	return all
-		.filter { !it.archived && it.done == completed }
-		.sortedWith(
-			compareBy<TodoRow> { if (isTodoBlocked(it, todosById)) 1 else 0 }
-				.thenBy(TodoRow::sortOrder)
-				.thenBy(TodoRow::id),
-		)
+	val section = if (completed) TodoSection.COMPLETED else TodoSection.OPEN
+	return todoDisplayOrder(all, section)
 }
 
 internal enum class TodoSection { OPEN, COMPLETED, ARCHIVED }
 
 internal fun todoDisplayOrder(all: List<TodoRow>, section: TodoSection, query: String = ""): List<TodoRow> {
 	val todosById = all.associateBy(TodoRow::id)
-	return all
+	val base =
+		all
 		.filter {
 			when (section) {
 				TodoSection.OPEN -> !it.archived && !it.done
@@ -296,6 +294,114 @@ internal fun todoDisplayOrder(all: List<TodoRow>, section: TodoSection, query: S
 				.thenBy(TodoRow::sortOrder)
 				.thenBy(TodoRow::id),
 		)
+	if (section != TodoSection.OPEN) return base
+	return todoOverviewRows(all, section, query).map(TodoOverviewRow::todo)
+}
+
+data class TodoOverviewGraph(
+	val depth: Int,
+	val hasParent: Boolean,
+	val hasChildren: Boolean,
+	val hiddenBlockerCount: Int,
+)
+
+data class TodoOverviewRow(
+	val todo: TodoRow,
+	val activeParentId: Int?,
+	val graph: TodoOverviewGraph,
+)
+
+private fun incompleteDependencyIds(todo: TodoRow, todosById: Map<Int, TodoRow>): List<Int> =
+	todo.dependencies.filter { todosById[it]?.done != true }
+
+private fun activeDependencyParent(
+	todo: TodoRow,
+	todosById: Map<Int, TodoRow>,
+	candidateIds: Set<Int>,
+	baseIndex: Map<Int, Int>,
+	depthMemo: MutableMap<Int, Int> = mutableMapOf(),
+): Int? {
+	val candidates = incompleteDependencyIds(todo, todosById).filter(candidateIds::contains)
+	return candidates
+		.map { id -> id to activeDependencyDepth(id, todosById, candidateIds, baseIndex, depthMemo) }
+		.sortedWith(compareByDescending<Pair<Int, Int>> { it.second }.thenBy { baseIndex[it.first] ?: 0 }.thenBy { it.first })
+		.firstOrNull()
+		?.first
+}
+
+private fun activeDependencyDepth(
+	id: Int,
+	todosById: Map<Int, TodoRow>,
+	candidateIds: Set<Int>,
+	baseIndex: Map<Int, Int>,
+	depthMemo: MutableMap<Int, Int>,
+): Int {
+	depthMemo[id]?.let { return it }
+	val todo = todosById[id] ?: return 0
+	val parent = activeDependencyParent(todo, todosById, candidateIds, baseIndex, depthMemo)
+	val depth = parent?.let { 1 + activeDependencyDepth(it, todosById, candidateIds, baseIndex, depthMemo) } ?: 0
+	depthMemo[id] = depth
+	return depth
+}
+
+internal fun todoOverviewRows(all: List<TodoRow>, section: TodoSection, query: String = ""): List<TodoOverviewRow> {
+	val todosById = all.associateBy(TodoRow::id)
+	val base =
+		all
+			.filter {
+				when (section) {
+					TodoSection.OPEN -> !it.archived && !it.done
+					TodoSection.COMPLETED -> !it.archived && it.done
+					TodoSection.ARCHIVED -> it.archived
+				}
+			}
+			.filter { todoMatchesSearch(it, query) }
+			.sortedWith(
+				compareBy<TodoRow> { if (section == TodoSection.OPEN && isTodoBlocked(it, todosById)) 1 else 0 }
+					.thenBy(TodoRow::sortOrder)
+					.thenBy(TodoRow::id),
+			)
+	if (section != TodoSection.OPEN) {
+		return base.map {
+			TodoOverviewRow(it, null, TodoOverviewGraph(depth = 0, hasParent = false, hasChildren = false, hiddenBlockerCount = 0))
+		}
+	}
+	val candidateIds = base.mapTo(mutableSetOf(), TodoRow::id)
+	val baseIndex = base.mapIndexed { index, todo -> todo.id to index }.toMap()
+	val depthMemo = mutableMapOf<Int, Int>()
+	val parentById =
+		base.associate { todo ->
+			todo.id to activeDependencyParent(todo, todosById, candidateIds, baseIndex, depthMemo)
+		}
+	val childrenByParent =
+		base
+			.mapNotNull { todo -> parentById[todo.id]?.let { parent -> parent to todo } }
+			.groupBy({ it.first }, { it.second })
+			.mapValues { (_, children) -> children.sortedWith(compareBy<TodoRow> { baseIndex[it.id] ?: 0 }.thenBy(TodoRow::id)) }
+	val rows = mutableListOf<TodoOverviewRow>()
+	val emitted = mutableSetOf<Int>()
+	fun append(todo: TodoRow, depth: Int) {
+		if (!emitted.add(todo.id)) return
+		val parentId = parentById[todo.id]
+		val children = childrenByParent[todo.id].orEmpty()
+		val hiddenBlockerCount = (incompleteDependencyIds(todo, todosById).size - if (parentId == null) 0 else 1).coerceAtLeast(0)
+		rows +=
+			TodoOverviewRow(
+				todo = todo,
+				activeParentId = parentId,
+				graph =
+					TodoOverviewGraph(
+						depth = depth,
+						hasParent = parentId != null,
+						hasChildren = children.isNotEmpty(),
+						hiddenBlockerCount = hiddenBlockerCount,
+					),
+			)
+		children.forEach { append(it, depth + 1) }
+	}
+	base.filter { parentById[it.id] == null }.forEach { append(it, 0) }
+	base.forEach { append(it, 0) }
+	return rows
 }
 
 internal fun todoMatchesSearch(todo: TodoRow, query: String): Boolean {
@@ -315,6 +421,19 @@ internal fun moveTodoWithinAvailability(
 ): List<TodoRow> {
 	if (fromIndex !in items.indices || toIndex !in items.indices || fromIndex == toIndex) return items
 	if (isTodoBlocked(items[fromIndex], todosById) != isTodoBlocked(items[toIndex], todosById)) return items
+	return items.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+}
+
+internal fun moveTodoWithinOverviewGroup(
+	items: List<TodoRow>,
+	fromIndex: Int,
+	toIndex: Int,
+	todosById: Map<Int, TodoRow>,
+	activeParentByTodoId: Map<Int, Int?>,
+): List<TodoRow> {
+	if (fromIndex !in items.indices || toIndex !in items.indices || fromIndex == toIndex) return items
+	if (isTodoBlocked(items[fromIndex], todosById) != isTodoBlocked(items[toIndex], todosById)) return items
+	if (activeParentByTodoId[items[fromIndex].id] != activeParentByTodoId[items[toIndex].id]) return items
 	return items.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
 }
 
@@ -344,6 +463,7 @@ internal fun todoOrderChanged(initialIds: List<Int>?, items: List<TodoRow>): Boo
 private data class TodoDragSession(
 	val initialIds: List<Int>,
 	val todosById: Map<Int, TodoRow>,
+	val activeParentByTodoId: Map<Int, Int?>,
 )
 
 @Composable
@@ -373,7 +493,10 @@ fun TodosScreen(
 	var initialCreateHandled by rememberSaveable(initialCreateRequest) { mutableStateOf(false) }
 	var deleting by remember { mutableStateOf<TodoRow?>(null) }
 	var actionError by remember { mutableStateOf<String?>(null) }
-	val canonicalVisible = remember(all, section, searchQuery) { todoDisplayOrder(all, section, searchQuery) }
+	val canonicalOverviewRows = remember(all, section, searchQuery) { todoOverviewRows(all, section, searchQuery) }
+	val graphByTodoId = remember(canonicalOverviewRows) { canonicalOverviewRows.associate { it.todo.id to it.graph } }
+	val activeParentByTodoId = remember(canonicalOverviewRows) { canonicalOverviewRows.associate { it.todo.id to it.activeParentId } }
+	val canonicalVisible = remember(canonicalOverviewRows) { canonicalOverviewRows.map(TodoOverviewRow::todo) }
 	var visible by remember(section, searchQuery) { mutableStateOf(canonicalVisible) }
 	val latestVisible by rememberUpdatedState(visible)
 	val latestCanonicalVisible by rememberUpdatedState(canonicalVisible)
@@ -391,7 +514,15 @@ fun TodosScreen(
 		}
 	val reorderState =
 		rememberReorderableLazyListState(listState) { from, to ->
-			val moved = moveTodoWithinAvailability(visible, from.index, to.index, dragSession?.todosById ?: todosById)
+			val session = dragSession
+			val moved =
+				moveTodoWithinOverviewGroup(
+					visible,
+					from.index,
+					to.index,
+					session?.todosById ?: todosById,
+					session?.activeParentByTodoId ?: activeParentByTodoId,
+				)
 			if (moved !== visible) {
 				visible = moved
 				haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -506,7 +637,14 @@ fun TodosScreen(
 							ReorderableItem(reorderState, key = todo.id) { isDragging ->
 								fun moveBy(direction: Int): Boolean {
 									val from = visible.indexOfFirst { it.id == todo.id }
-									val moved = moveTodoWithinAvailability(visible, from, from + direction, todosById)
+									val moved =
+										moveTodoWithinOverviewGroup(
+											visible,
+											from,
+											from + direction,
+											todosById,
+											activeParentByTodoId,
+										)
 									if (moved === visible) return false
 									val prior = visible
 									visible = moved
@@ -522,6 +660,9 @@ fun TodosScreen(
 								}
 								TodoRowItem(
 									todo = todo,
+									graph =
+										graphByTodoId[todo.id]
+											?: TodoOverviewGraph(depth = 0, hasParent = false, hasChildren = false, hiddenBlockerCount = 0),
 									blockedBy =
 										todo.dependencies.mapNotNull { dependency ->
 											val item = todosById[dependency]
@@ -550,7 +691,12 @@ fun TodosScreen(
 											Modifier
 												.longPressDraggableHandle(
 													onDragStarted = {
-														dragSession = TodoDragSession(latestVisible.map(TodoRow::id), todosById)
+														dragSession =
+															TodoDragSession(
+																latestVisible.map(TodoRow::id),
+																todosById,
+																activeParentByTodoId,
+															)
 														haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 													},
 													onDragStopped = {
@@ -714,8 +860,51 @@ fun TodosScreen(
 }
 
 @Composable
+private fun TodoGraphCell(graph: TodoOverviewGraph) {
+	val participates = graph.hasParent || graph.hasChildren || graph.hiddenBlockerCount > 0
+	val active = MaterialTheme.colorScheme.primary
+	val muted = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+	val hidden = Color(0xFFF5BD5F)
+	Canvas(Modifier.size(width = 56.dp, height = 56.dp)) {
+		if (!participates) return@Canvas
+		val origin = 11.dp.toPx()
+		val gap = 10.dp.toPx()
+		val radius = 4.5.dp.toPx()
+		val stroke = 2.dp.toPx()
+		val currentLane = graph.depth.coerceAtMost(4)
+		for (lane in 0..currentLane) {
+			val x = origin + lane * gap
+			drawLine(
+				color = if (lane == currentLane) active else muted,
+				start = Offset(x, 0f),
+				end = Offset(x, size.height),
+				strokeWidth = stroke,
+				cap = StrokeCap.Round,
+			)
+		}
+		if (graph.hasParent && currentLane > 0) {
+			val y = size.height / 2f
+			drawLine(
+				color = active,
+				start = Offset(origin + (currentLane - 1) * gap, y),
+				end = Offset(origin + currentLane * gap, y),
+				strokeWidth = stroke,
+				cap = StrokeCap.Round,
+			)
+		}
+		val dotX = origin + currentLane * gap
+		val dotY = size.height / 2f
+		drawCircle(color = active, radius = radius, center = Offset(dotX, dotY))
+		if (graph.hiddenBlockerCount > 0) {
+			drawCircle(color = hidden, radius = 2.4.dp.toPx(), center = Offset(dotX + 5.dp.toPx(), dotY + 6.dp.toPx()))
+		}
+	}
+}
+
+@Composable
 private fun TodoRowItem(
 	todo: TodoRow,
+	graph: TodoOverviewGraph,
 	blockedBy: List<String>,
 	isDragging: Boolean,
 	onDone: () -> Unit,
@@ -753,6 +942,7 @@ private fun TodoRowItem(
 			modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
 			verticalAlignment = Alignment.CenterVertically,
 		) {
+			TodoGraphCell(graph)
 			Checkbox(
 				checked = todo.done,
 				onCheckedChange = { onDone() },

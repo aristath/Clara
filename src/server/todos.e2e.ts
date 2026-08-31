@@ -67,9 +67,9 @@ describe("todos (browser e2e)", () => {
 		await page.locator(".todo-row").first().waitFor({ state: "visible" })
 		expect(await page.locator(".todo-title > span:first-child").allTextContents()).toEqual([
 			"First",
+			"Blocked",
 			"Second",
 			"Third",
-			"Blocked",
 		])
 
 		const source = await page.getByRole("button", { name: "First", exact: true }).boundingBox()
@@ -87,7 +87,7 @@ describe("todos (browser e2e)", () => {
 		expect(reordered.request().postDataJSON()).toEqual({ sortOrder: 1536 })
 		await expect
 			.poll(async () => page.locator(".todo-title > span:first-child").allTextContents())
-			.toEqual(["Second", "First", "Third", "Blocked"])
+			.toEqual(["Second", "First", "Blocked", "Third"])
 		await page.waitForTimeout(300)
 
 		await page.getByRole("button", { name: "New" }).click()

@@ -4,7 +4,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderUi, type RenderResult } from "@/test/render"
-import { inputToDueAt, sortOrderAfterDrop, todoDisplayOrder, todoMatchesSearch, TodosView } from "./TodosView"
+import {
+	inputToDueAt,
+	sortOrderAfterDrop,
+	todoDisplayOrder,
+	todoMatchesSearch,
+	todoOverviewRows,
+	TodosView,
+} from "./TodosView"
 import { recurrencePayload } from "./schedule"
 import { todoTagColors } from "./todo-tag-colors"
 
@@ -84,8 +91,39 @@ describe("todo behavior", () => {
 	it("groups ready work before blocked work and separates completed and archived items", () => {
 		const byId = new Map(allTodos.map((item) => [item.id, item]))
 		expect(todoDisplayOrder(allTodos, byId, "open").map((item) => item.id)).toEqual([1, 3, 2])
+		expect(todoOverviewRows(allTodos, byId, "open").map((row) => row.todo.id)).toEqual([1, 2, 3])
 		expect(todoDisplayOrder(allTodos, byId, "completed").map((item) => item.id)).toEqual([4])
 		expect(todoDisplayOrder(allTodos, byId, "archived").map((item) => item.id)).toEqual([5])
+	})
+
+	it("shows one active blocking chain and falls through to the remaining blocker", () => {
+		const d = todo(4, "D", 0)
+		const b = todo(2, "B", 1, { dependencyIds: [4] })
+		const a = todo(1, "A", 2, { dependencyIds: [2, 3] })
+		const c = todo(3, "C", 3)
+		const all = [a, b, c, d]
+		const byId = new Map(all.map((item) => [item.id, item]))
+		const rows = todoOverviewRows(all, byId, "open")
+
+		expect(rows.map((row) => row.todo.id)).toEqual([4, 2, 1, 3])
+		expect(
+			rows.map((row) => [row.todo.id, row.activeParentId, row.graph.depth, row.graph.hiddenBlockerCount]),
+		).toEqual([
+			[4, null, 0, 0],
+			[2, 4, 1, 0],
+			[1, 2, 2, 1],
+			[3, null, 0, 0],
+		])
+
+		const bDone = all.map((item) => (item.id === 2 || item.id === 4 ? { ...item, done: true } : item))
+		const fallthroughById = new Map(bDone.map((item) => [item.id, item]))
+		const fallthrough = todoOverviewRows(bDone, fallthroughById, "open")
+
+		expect(fallthrough.map((row) => row.todo.id)).toEqual([3, 1])
+		expect(fallthrough.map((row) => [row.todo.id, row.activeParentId, row.graph.depth])).toEqual([
+			[3, null, 0],
+			[1, 3, 1],
+		])
 	})
 
 	it("searches details tags and structured due values without changing the Core data", () => {
@@ -168,24 +206,26 @@ describe("TodosView", () => {
 		const rows = [...view!.container.querySelectorAll<HTMLElement>(".todo-row")]
 		expect(rows.map((row) => row.querySelector(".todo-title > span")?.textContent)).toEqual([
 			"Prerequisite",
-			"Independent",
 			"Blocked first",
+			"Independent",
 		])
-		expect(rows[1].textContent).not.toContain("Private detail")
-		expect(rows[1].textContent).not.toContain("urgent")
+		expect(rows[2].textContent).not.toContain("Private detail")
+		expect(rows[2].textContent).not.toContain("urgent")
 		const flavor = document.documentElement.dataset.mantineColorScheme === "dark" ? "mocha" : "latte"
 		const expectedTagColors = todoTagColors("studio", flavor)!
 		const colorProbe = document.createElement("div")
 		colorProbe.style.backgroundColor = expectedTagColors.container
 		colorProbe.style.color = expectedTagColors.content
-		expect(rows[1].style.backgroundColor).toBe(colorProbe.style.backgroundColor)
-		expect(rows[1].style.color).toBe(colorProbe.style.color)
+		expect(rows[2].style.backgroundColor).toBe(colorProbe.style.backgroundColor)
+		expect(rows[2].style.color).toBe(colorProbe.style.color)
 		expect(rows[0].style.backgroundColor).toBe("")
-		expect(rows[1].querySelectorAll("button, input")).toHaveLength(4)
-		expect(rows[2].querySelector('input[type="checkbox"]')).toHaveProperty("disabled", true)
-		expect(rows[2].querySelector('input[type="checkbox"]')?.getAttribute("aria-label")).toBe(
+		expect(rows[2].querySelectorAll("button, input")).toHaveLength(4)
+		expect(rows[1].querySelector('input[type="checkbox"]')).toHaveProperty("disabled", true)
+		expect(rows[1].querySelector('input[type="checkbox"]')?.getAttribute("aria-label")).toBe(
 			"Complete Blocked first. Blocked until Prerequisite",
 		)
+		expect(rows[0].querySelector(".todo-graph-cell.active")).toBeTruthy()
+		expect(rows[1].querySelector(".todo-graph-cell.child")).toBeTruthy()
 	})
 
 	it("switches between completed and archived lists and searches locally", async () => {
