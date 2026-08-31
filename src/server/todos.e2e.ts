@@ -59,8 +59,8 @@ afterAll(async () => {
 describe("todos (browser e2e)", () => {
 	it("reorders by pointer and completes the native editor workflow against Core", async () => {
 		const first = await createTodo({ title: "First", sortOrder: 0 })
-		await createTodo({ title: "Second", sortOrder: 1024 })
-		await createTodo({ title: "Third", sortOrder: 2048 })
+		const second = await createTodo({ title: "Second", sortOrder: 1024 })
+		const third = await createTodo({ title: "Third", sortOrder: 2048 })
 		await createTodo({ title: "Blocked", sortOrder: -1024, dependencyIds: [first.id] })
 
 		await page.goto(`${baseURL}/app/todos`, { waitUntil: "domcontentloaded" })
@@ -89,6 +89,25 @@ describe("todos (browser e2e)", () => {
 			.poll(async () => page.locator(".todo-title > span:first-child").allTextContents())
 			.toEqual(["Second", "First", "Blocked", "Third"])
 		await page.waitForTimeout(300)
+
+		const thirdSource = await page.getByRole("button", { name: "Third", exact: true }).boundingBox()
+		const firstTarget = await page.getByRole("button", { name: "First", exact: true }).boundingBox()
+		if (!thirdSource || !firstTarget) throw new Error("Todo nesting drag targets are not visible")
+		const nestingResponse = page.waitForResponse(
+			(response) => response.request().method() === "PATCH" && response.url().endsWith(`/api/todos/${third.id}`),
+		)
+		await page.mouse.move(thirdSource.x + thirdSource.width / 2, thirdSource.y + thirdSource.height / 2)
+		await page.mouse.down()
+		await page.mouse.move(firstTarget.x + firstTarget.width / 2 + 72, firstTarget.y + firstTarget.height / 2, {
+			steps: 12,
+		})
+		await page.mouse.up()
+		const nested = await nestingResponse
+		expect(nested.ok()).toBe(true)
+		expect(nested.request().postDataJSON()).toMatchObject({ dependencyIds: [second.id] })
+		await expect
+			.poll(async () => page.locator(".todo-title > span:first-child").allTextContents())
+			.toEqual(["Second", "Third", "First", "Blocked"])
 
 		await page.getByRole("button", { name: "New" }).click()
 		await page.locator("input[required]").fill("Weekly planning")

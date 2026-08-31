@@ -36,6 +36,7 @@ import "./todos.css"
 
 const TODOS_KEY = ["todos"] as const
 const SORT_ORDER_STEP = 1024
+export const TODO_NEST_THRESHOLD_PX = 32
 
 type TodoSection = "open" | "completed" | "archived"
 
@@ -151,6 +152,58 @@ export function sortOrderAfterDrop(items: TodoItem[], movedId: number, todoById:
 	if (previous === undefined) return next - SORT_ORDER_STEP
 	if (next === undefined) return previous + SORT_ORDER_STEP
 	return previous + (next - previous) / 2
+}
+
+export interface TodoDropPatch { sortOrder: number; dependencyIds?: number[] }
+export type TodoDropIntent = TodoDropPatch | { error: string }
+
+function dependencyIdsWithParent(todo: TodoItem, parentId: number): number[] {
+	return todo.dependencyIds.includes(parentId) ? todo.dependencyIds : [...todo.dependencyIds, parentId]
+}
+
+function sortOrderWithinParent(
+	items: TodoItem[],
+	movedId: number,
+	parentId: number,
+	activeParentByTodoId: Map<number, number | null>,
+): number | null {
+	const moved = items.find((todo) => todo.id === movedId)
+	if (!moved) return null
+	const siblings = items.filter(
+		(todo) => (todo.id === movedId ? parentId : (activeParentByTodoId.get(todo.id) ?? null)) === parentId,
+	)
+	const index = siblings.findIndex((todo) => todo.id === movedId)
+	if (index < 0) return null
+	const previous = siblings[index - 1]?.sortOrder
+	const next = siblings[index + 1]?.sortOrder
+	if (previous === undefined && next === undefined) return moved.sortOrder
+	if (previous === undefined) return next - SORT_ORDER_STEP
+	if (next === undefined) return previous + SORT_ORDER_STEP
+	return previous + (next - previous) / 2
+}
+
+export function todoDependencyPatchAfterDrop(
+	items: TodoItem[],
+	movedId: number,
+	todoById: Map<number, TodoItem>,
+	activeParentByTodoId: Map<number, number | null>,
+	horizontalDelta: number,
+): TodoDropIntent | null {
+	if (horizontalDelta < TODO_NEST_THRESHOLD_PX) return null
+	const movedIndex = items.findIndex((todo) => todo.id === movedId)
+	const moved = todoById.get(movedId)
+	const parent = movedIndex > 0 ? items[movedIndex - 1] : null
+	if (!moved || !parent) return { error: "Drop a task below another task before nesting it" }
+	if (parent.id === moved.id) return null
+	if (reachesDependency(dependencyGraph([...todoById.values()]), parent.id, moved.id)) {
+		return { error: `${parent.title} already depends on this todo` }
+	}
+	const dependencyIds = dependencyIdsWithParent(moved, parent.id)
+	const sortOrder = sortOrderWithinParent(items, moved.id, parent.id, activeParentByTodoId)
+	if (sortOrder === null) return null
+	const patch: TodoDropPatch = { sortOrder }
+	if (dependencyIds.length !== moved.dependencyIds.length) patch.dependencyIds = dependencyIds
+	return patch.dependencyIds || patch.sortOrder !== moved.sortOrder ? patch : null
 }
 
 interface SortableTodoRowProps {
@@ -474,7 +527,8 @@ export function TodosView() {
 	})
 
 	const reorderMutation = useMutation({
-		mutationFn: ({ id, sortOrder }: { id: number; sortOrder: number }) => clara.todos.update(id, { sortOrder }),
+		mutationFn: ({ id, sortOrder, dependencyIds }: { id: number; sortOrder: number; dependencyIds?: number[] }) =>
+			clara.todos.update(id, dependencyIds ? { sortOrder, dependencyIds } : { sortOrder }),
 		onSuccess: invalidate,
 		onError: (error) => {
 			setOrderOverride(null)
@@ -550,6 +604,23 @@ export function TodosView() {
 		const from = orderedVisible.findIndex((todo) => todo.id === event.active.id)
 		const to = orderedVisible.findIndex((todo) => todo.id === event.over?.id)
 		if (from < 0 || to < 0) return
+		const reordered = arrayMove(orderedVisible, from, to)
+		const dependencyPatch = todoDependencyPatchAfterDrop(
+			reordered,
+			orderedVisible[from].id,
+			todoById,
+			new Map(orderedVisibleRows.map((row) => [row.todo.id, row.activeParentId])),
+			event.delta.x,
+		)
+		if (dependencyPatch && "error" in dependencyPatch) {
+			setNotice({ text: dependencyPatch.error, error: true })
+			return
+		}
+		if (dependencyPatch) {
+			setOrderOverride({ scope: orderScope, serverSignature, ids: reordered.map((todo) => todo.id) })
+			reorderMutation.mutate({ id: orderedVisible[from].id, ...dependencyPatch })
+			return
+		}
 		if (todoIsBlocked(orderedVisible[from], todoById) !== todoIsBlocked(orderedVisible[to], todoById)) {
 			setNotice({ text: "Blocked todos stay below todos that are ready", error: true })
 			return
@@ -560,7 +631,6 @@ export function TodosView() {
 			setNotice({ text: "Tasks stay under the blocker shown in the overview", error: true })
 			return
 		}
-		const reordered = arrayMove(orderedVisible, from, to)
 		const sortOrder = sortOrderAfterDrop(reordered, orderedVisible[from].id, todoById)
 		if (sortOrder === null || sortOrder === orderedVisible[from].sortOrder) return
 		setOrderOverride({ scope: orderScope, serverSignature, ids: reordered.map((todo) => todo.id) })

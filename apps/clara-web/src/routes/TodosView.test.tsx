@@ -7,6 +7,7 @@ import { renderUi, type RenderResult } from "@/test/render"
 import {
 	inputToDueAt,
 	sortOrderAfterDrop,
+	todoDependencyPatchAfterDrop,
 	todoDisplayOrder,
 	todoMatchesSearch,
 	todoOverviewRows,
@@ -138,6 +139,38 @@ describe("todo behavior", () => {
 		const reordered = [allTodos[2], allTodos[1], allTodos[0]]
 		expect(sortOrderAfterDrop(reordered, 1, byId)).toBe(2 + 1024)
 		expect(sortOrderAfterDrop(reordered, 2, byId)).toBe(0)
+	})
+
+	it("adds the row above as a dependency when a dropped todo is dragged right", () => {
+		const parent = todo(1, "Parent", 0)
+		const moved = todo(2, "Moved", 1024)
+		const sibling = todo(3, "Sibling", 2048, { dependencyIds: [1] })
+		const byId = new Map([parent, moved, sibling].map((item) => [item.id, item]))
+		const activeParentById = new Map<number, number | null>([
+			[1, null],
+			[2, null],
+			[3, 1],
+		])
+
+		expect(todoDependencyPatchAfterDrop([parent, moved, sibling], 2, byId, activeParentById, 48)).toEqual({
+			sortOrder: 1024,
+			dependencyIds: [1],
+		})
+		expect(todoDependencyPatchAfterDrop([parent, moved], 2, byId, activeParentById, 8)).toBeNull()
+	})
+
+	it("rejects drag nesting that would create a dependency cycle", () => {
+		const moved = todo(1, "Moved", 0)
+		const parent = todo(2, "Parent", 1024, { dependencyIds: [1] })
+		const byId = new Map([moved, parent].map((item) => [item.id, item]))
+		const activeParentById = new Map<number, number | null>([
+			[1, null],
+			[2, 1],
+		])
+
+		expect(todoDependencyPatchAfterDrop([parent, moved], 1, byId, activeParentById, 48)).toEqual({
+			error: "Parent already depends on this todo",
+		})
 	})
 
 	it("keeps date-only and timed due values distinct and records an IANA zone for timed values", () => {
