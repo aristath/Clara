@@ -3,6 +3,7 @@ package clara.app.ui.screens
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,8 +59,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -95,6 +99,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import sh.calvin.reorderable.DragGestureDetector
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.time.LocalDate
@@ -429,9 +434,27 @@ internal fun moveTodoWithinOverviewGroup(
 	activeParentByTodoId: Map<Int, Int?>,
 ): List<TodoRow> {
 	if (fromIndex !in items.indices || toIndex !in items.indices || fromIndex == toIndex) return items
-	if (isTodoBlocked(items[fromIndex], todosById) != isTodoBlocked(items[toIndex], todosById)) return items
-	if (activeParentByTodoId[items[fromIndex].id] != activeParentByTodoId[items[toIndex].id]) return items
-	return items.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+	val adjustedToIndex = overviewMoveTargetIndex(items, fromIndex, toIndex, activeParentByTodoId) ?: return items
+	if (isTodoBlocked(items[fromIndex], todosById) != isTodoBlocked(items[adjustedToIndex], todosById)) return items
+	if (adjustedToIndex == fromIndex) return items
+	return items.toMutableList().apply { add(adjustedToIndex, removeAt(fromIndex)) }
+}
+
+private fun overviewMoveTargetIndex(
+	items: List<TodoRow>,
+	fromIndex: Int,
+	toIndex: Int,
+	activeParentByTodoId: Map<Int, Int?>,
+): Int? {
+	val fromParent = activeParentByTodoId[items[fromIndex].id]
+	val toParent = activeParentByTodoId[items[toIndex].id]
+	if (fromParent == toParent) return toIndex
+	if (fromParent != null || toParent == null) return null
+	val parentIndex = items.indexOfFirst { it.id == toParent }
+	if (parentIndex < 0) return null
+	if (toIndex < fromIndex) return parentIndex
+	val afterChildren = (parentIndex + 1..items.lastIndex).firstOrNull { activeParentByTodoId[items[it].id] != toParent }
+	return (afterChildren ?: items.size) - 1
 }
 
 internal fun sortOrderAfterDrop(
@@ -454,6 +477,79 @@ internal fun sortOrderAfterDrop(
 	}
 }
 
+internal data class TodoDropPatch(val sortOrder: Double, val dependencyIds: List<Int>? = null)
+
+internal sealed interface TodoDropIntent {
+	data class Patch(val patch: TodoDropPatch) : TodoDropIntent
+	data class Error(val message: String) : TodoDropIntent
+}
+
+private fun dependencyGraph(todos: Iterable<TodoRow>): Map<Int, Set<Int>> =
+	todos.associate { it.id to it.dependencies.toSet() }
+
+internal fun reachesDependency(graph: Map<Int, Set<Int>>, fromId: Int, targetId: Int): Boolean {
+	val seen = mutableSetOf<Int>()
+	fun visit(id: Int): Boolean {
+		if (!seen.add(id)) return false
+		val dependencies = graph[id].orEmpty()
+		if (targetId in dependencies) return true
+		return dependencies.any(::visit)
+	}
+	return visit(fromId)
+}
+
+private fun dependencyIdsWithParent(todo: TodoRow, parentId: Int): List<Int> =
+	if (parentId in todo.dependencies) todo.dependencies else todo.dependencies + parentId
+
+internal fun sortOrderWithinParent(
+	items: List<TodoRow>,
+	movedId: Int,
+	parentId: Int,
+	activeParentByTodoId: Map<Int, Int?>,
+): Double? {
+	val moved = items.firstOrNull { it.id == movedId } ?: return null
+	val siblings =
+		items.filter { todo ->
+			(if (todo.id == movedId) parentId else activeParentByTodoId[todo.id]) == parentId
+		}
+	val index = siblings.indexOfFirst { it.id == movedId }
+	if (index < 0) return null
+	val previous = siblings.getOrNull(index - 1)?.sortOrder
+	val next = siblings.getOrNull(index + 1)?.sortOrder
+	return when {
+		previous == null && next == null -> moved.sortOrder
+		previous == null -> next!! - SORT_ORDER_STEP
+		next == null -> previous + SORT_ORDER_STEP
+		else -> previous + (next - previous) / 2.0
+	}
+}
+
+internal fun todoDependencyPatchAfterDrop(
+	items: List<TodoRow>,
+	movedId: Int,
+	todosById: Map<Int, TodoRow>,
+	activeParentByTodoId: Map<Int, Int?>,
+	horizontalDelta: Float,
+): TodoDropIntent? {
+	if (horizontalDelta < TODO_NEST_THRESHOLD_PX) return null
+	val movedIndex = items.indexOfFirst { it.id == movedId }
+	val moved = todosById[movedId]
+	val parent = if (movedIndex > 0) items[movedIndex - 1] else null
+	if (moved == null || parent == null) return TodoDropIntent.Error("Drop a task below another task before nesting it")
+	if (parent.id == moved.id) return null
+	if (reachesDependency(dependencyGraph(todosById.values), parent.id, moved.id)) {
+		return TodoDropIntent.Error("${parent.title} already depends on this todo")
+	}
+	val dependencyIds = dependencyIdsWithParent(moved, parent.id)
+	val sortOrder = sortOrderWithinParent(items, moved.id, parent.id, activeParentByTodoId) ?: return null
+	val patch =
+		TodoDropPatch(
+			sortOrder = sortOrder,
+			dependencyIds = if (dependencyIds.size != moved.dependencies.size) dependencyIds else null,
+		)
+	return if (patch.dependencyIds != null || patch.sortOrder != moved.sortOrder) TodoDropIntent.Patch(patch) else null
+}
+
 internal fun todoOrderChanged(initialIds: List<Int>?, items: List<TodoRow>): Boolean =
 	initialIds != null && initialIds != items.map(TodoRow::id)
 
@@ -462,6 +558,31 @@ private data class TodoDragSession(
 	val todosById: Map<Int, TodoRow>,
 	val activeParentByTodoId: Map<Int, Int?>,
 )
+
+@Composable
+private fun rememberTodoDragGestureDetector(onDragDeltaX: (Float) -> Unit): DragGestureDetector {
+	val latestOnDragDeltaX by rememberUpdatedState(onDragDeltaX)
+	return remember {
+		object : DragGestureDetector {
+			override suspend fun PointerInputScope.detect(
+				onDragStart: (Offset) -> Unit,
+				onDragEnd: () -> Unit,
+				onDragCancel: () -> Unit,
+				onDrag: (PointerInputChange, Offset) -> Unit,
+			) {
+				detectDragGesturesAfterLongPress(
+					onDragStart = onDragStart,
+					onDragEnd = onDragEnd,
+					onDragCancel = onDragCancel,
+					onDrag = { change, dragAmount ->
+						latestOnDragDeltaX(dragAmount.x)
+						onDrag(change, dragAmount)
+					},
+				)
+			}
+		}
+	}
+}
 
 @Composable
 fun TodosScreen(
@@ -498,6 +619,8 @@ fun TodosScreen(
 	val latestVisible by rememberUpdatedState(visible)
 	val latestCanonicalVisible by rememberUpdatedState(canonicalVisible)
 	var dragSession by remember { mutableStateOf<TodoDragSession?>(null) }
+	var dragHorizontalOffsetPx by remember { mutableStateOf(0f) }
+	var dragCurrentHorizontalOffsetPx by remember { mutableStateOf(0f) }
 	var dropInFlight by remember { mutableStateOf(false) }
 	var optimisticOrder by remember { mutableStateOf<List<Int>?>(null) }
 	val listState = rememberLazyListState()
@@ -524,6 +647,11 @@ fun TodosScreen(
 				visible = moved
 				haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
 			}
+		}
+	val dragGestureDetector =
+		rememberTodoDragGestureDetector { deltaX ->
+			dragCurrentHorizontalOffsetPx += deltaX
+			dragHorizontalOffsetPx = dragCurrentHorizontalOffsetPx.coerceAtLeast(0f)
 		}
 	LaunchedEffect(canonicalVisible, dragSession, dropInFlight, optimisticOrder) {
 		if (dragSession != null || dropInFlight) return@LaunchedEffect
@@ -686,8 +814,11 @@ fun TodosScreen(
 									modifier =
 										if (section == TodoSection.OPEN && searchQuery.isBlank() && !dropInFlight) {
 											Modifier
-												.longPressDraggableHandle(
+												.draggableHandle(
+													dragGestureDetector = dragGestureDetector,
 													onDragStarted = {
+														dragHorizontalOffsetPx = 0f
+														dragCurrentHorizontalOffsetPx = 0f
 														dragSession =
 															TodoDragSession(
 																latestVisible.map(TodoRow::id),
@@ -700,15 +831,41 @@ fun TodosScreen(
 														haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 														val session = dragSession
 														val dropped = latestVisible
-														if (session == null || !todoOrderChanged(session.initialIds, dropped)) {
+														if (session == null) {
 															visible = latestCanonicalVisible
 															dragSession = null
-															return@longPressDraggableHandle
+															return@draggableHandle
+														}
+														val dependencyIntent =
+															todoDependencyPatchAfterDrop(
+																dropped,
+																todo.id,
+																session.todosById,
+																session.activeParentByTodoId,
+																dragHorizontalOffsetPx,
+															)
+														if (dependencyIntent is TodoDropIntent.Error) {
+															visible = restoreTodoOrder(latestCanonicalVisible, session.initialIds)
+															dragSession = null
+															actionError = dependencyIntent.message
+															return@draggableHandle
+														}
+														if (dependencyIntent == null && !todoOrderChanged(session.initialIds, dropped)) {
+															visible = latestCanonicalVisible
+															dragSession = null
+															return@draggableHandle
 														}
 														dropInFlight = true
 														dragSession = null
 														actionScope.launch {
-															if (persistTodoOrder(repository, dropped, todo.id, session.todosById)) {
+															val persisted =
+																when (dependencyIntent) {
+																	is TodoDropIntent.Patch ->
+																		persistTodoDropPatch(repository, todo.id, dependencyIntent.patch)
+																	null -> persistTodoOrder(repository, dropped, todo.id, session.todosById)
+																	is TodoDropIntent.Error -> false
+																}
+															if (persisted) {
 																actionError = null
 																optimisticOrder = dropped.map(TodoRow::id)
 																val fresh = todoRows(repository.rows("todos"))
@@ -958,6 +1115,23 @@ private suspend fun persistTodoOrder(
 	if (sortOrder == todo.sortOrder) return true
 	return repository.mutate("todo.update", buildJsonObject { put("id", movedId); put("sortOrder", sortOrder) }).isSuccess
 }
+
+private suspend fun persistTodoDropPatch(
+	repository: ClaraRepository,
+	movedId: Int,
+	patch: TodoDropPatch,
+): Boolean =
+	repository
+		.mutate(
+			"todo.update",
+			buildJsonObject {
+				put("id", movedId)
+				put("sortOrder", patch.sortOrder)
+				patch.dependencyIds?.let { ids ->
+					put("dependencyIds", buildJsonArray { ids.forEach { add(JsonPrimitive(it)) } })
+				}
+			},
+		).isSuccess
 
 internal fun restoreTodoOrder(items: List<TodoRow>, ids: List<Int>): List<TodoRow> {
 	val byId = items.associateBy(TodoRow::id)
@@ -1400,6 +1574,7 @@ private const val ACTIVE_TODO_EDITOR_KEY = "todo:active-editor"
 private const val SORT_ORDER_STEP = 1024.0
 private const val BLOCKED_ALPHA = 0.48f
 private const val TODO_DRAG_LONG_PRESS_MS = 250L
+private const val TODO_NEST_THRESHOLD_PX = 32f
 
 private val reminderChoices = listOf(null to "Off", 0 to "At time", 10 to "10 min", 60 to "1 hour", 1440 to "1 day")
 internal val recurrenceChoices =

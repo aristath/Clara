@@ -2280,6 +2280,43 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun todosRightwardDragNestsUnderRowAbove() {
+		val source =
+			FakePrimarySource(
+				rows =
+					mapOf(
+						"todos" to
+							listOf(
+								todoRow(1, "Parent", "0"),
+								todoRow(2, "Sibling", "1024"),
+								todoRow(3, "Moved", "2048"),
+							),
+					),
+			)
+		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
+
+		val moved = compose.onNodeWithTag("Todo item 3")
+		val height = moved.fetchSemanticsNode().boundsInRoot.height
+		moved.performTouchInput {
+			down(center)
+			advanceEventTime(300)
+			moveBy(Offset(64f, -8f))
+			advanceEventTime(100)
+			moveBy(Offset(0f, -(height + 24f)), 600)
+			advanceEventTime(100)
+			up()
+		}
+
+		compose.waitUntil(5_000) { source.enqueued.size == 1 }
+		compose.runOnIdle {
+			val update = source.enqueued.single()
+			assertEquals("todo.update", update.first)
+			assertEquals("3", update.second["id"].toString())
+			assertEquals("[1]", update.second["dependencyIds"].toString())
+		}
+	}
+
+	@Test
 	fun todosKeepThePreviewStableAndPersistOnlyAfterRelease() {
 		val source = FakePrimarySource(rows = mapOf("todos" to todoRows()))
 		compose.setContent { ClaraTheme { TodosScreen(ClaraRepository(source), requestReminderAccess = {}) } }
@@ -2815,6 +2852,13 @@ private fun todoRows(): List<JsonObject> =
 			put("archived_at", 1); put("tags", buildJsonArray {}); put("dependencyIds", buildJsonArray {})
 		},
 	)
+
+private fun todoRow(id: Int, title: String, sortOrder: String): JsonObject =
+	buildJsonObject {
+		put("id", id); put("title", title); put("description", title)
+		put("done", false); put("priority", "normal"); put("sortOrder", sortOrder)
+		put("tags", buildJsonArray {}); put("dependencyIds", buildJsonArray {})
+	}
 
 private fun longTodoRows(): List<JsonObject> =
 	(1..30).map { id ->
