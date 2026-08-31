@@ -5,13 +5,18 @@ import { getBoxIdentity } from "$lib/server/edge/identity"
 /** Pipe status for the web Connect screen: is the edge up, on what port. */
 export const GET: RequestHandler = () => {
 	const state = pipeState()
-	const enabled = state.running && state.onion !== null
-	const identity = enabled ? getBoxIdentity() : null
+	const identity = state.running ? getBoxIdentity() : null
 	return json({
-		enabled,
+		enabled: state.running,
 		port: state.port,
-		rungs: enabled ? ["tor"] : [],
+		rungs: state.running ? ["tor", ...(state.cloudflare.running ? ["cloudflare"] : [])] : [],
 		pubkey: identity?.publicKeyBase64 ?? null,
 		onion: state.onion,
+		cloudflare: {
+			enabled: state.cloudflare.running,
+			host: state.cloudflare.host,
+			path: state.cloudflare.path,
+			user: state.cloudflare.defaultUser,
+		},
 	})
 }

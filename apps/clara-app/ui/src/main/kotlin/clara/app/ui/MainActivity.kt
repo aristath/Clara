@@ -65,6 +65,7 @@ import clara.app.system.pipe.ManualPairing
 import clara.app.system.pipe.ManualPairingValidation
 import clara.app.system.pipe.PairingInfo
 import clara.app.system.pipe.QrPayload
+import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.ClaraNotificationAppearance
 import clara.app.system.notifications.NotificationVisibility
@@ -326,7 +327,7 @@ fun ClaraApp(
 	cameraPermissionGranted: (() -> Boolean)? = null,
 	requestCameraPermission: (((Boolean) -> Unit) -> Unit)? = null,
 	openAppSettings: (() -> Unit)? = null,
-	savePairing: (Context, String, String, String, Int, String?, String?) -> Boolean = DataSyncService::savePairing,
+	savePairing: (Context, String, String, BoxEndpoint, String?, String?) -> Boolean = DataSyncService::savePairing,
 	modifier: Modifier = Modifier,
 ) {
 	val context = LocalContext.current
@@ -424,7 +425,15 @@ fun ClaraApp(
 			scanError = "That code belongs to another Clara box. Disconnect this phone first."
 			return
 		}
-		val saved = savePairing(context, info.boxPubkeyB64, "", info.onion, info.port, null, info.pairingToken)
+		val saved =
+			savePairing(
+				context,
+				info.boxPubkeyB64,
+				"",
+				info.endpoint,
+				null,
+				info.pairingToken,
+			)
 		if (!saved) {
 			scanError = "Couldn’t save this pairing on the phone. Free storage and scan the code again."
 			return
@@ -481,8 +490,7 @@ fun ClaraApp(
 									context,
 									recovery.boxPubkeyB64,
 									recovery.user,
-									recovery.onion,
-									recovery.port,
+									BoxEndpoint(recovery.onion, recovery.port),
 									recovery.pin,
 									null,
 								)

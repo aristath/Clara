@@ -52,7 +52,15 @@ import clara.app.system.notifications.ReminderScheduler
 import clara.app.system.security.SensitiveDraftStore
 import clara.app.system.security.SensitivePayloadCodec
 import clara.app.system.pipe.BoxEndpoint
+import clara.app.system.pipe.PipeConnection
 import clara.app.system.pipe.PipeConnector
+import clara.app.system.pipe.WebSocketPipeConnector
+import clara.app.system.pipe.auth
+import clara.app.system.pipe.fileGet
+import clara.app.system.pipe.hello
+import clara.app.system.pipe.ping
+import clara.app.system.pipe.rpc
+import clara.app.system.pipe.streamSub
 import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.SyncEngine
 import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
@@ -117,7 +125,7 @@ data class ChatStreamEnd(
 
 /**
  * The phone's live Clara channel: a remoteMessaging foreground service with a
- * persistent notification. Owns the PipeConnector + SyncEngine lifecycle.
+ * persistent notification. Owns the PipeConnection + SyncEngine lifecycle.
  *
  * Handshake:
  *   hello {role:"phone"} → hello.ack
@@ -149,7 +157,7 @@ class DataSyncService : Service() {
 	private var dialing: Job? = null
 
 	@Volatile
-	private var activeConn: PipeConnector? = null
+	private var activeConn: PipeConnection? = null
 	private val fileTransfer by lazy {
 		PipeFileTransfer(File(cacheDir, "clara-downloads")) { remote, offset, onFrame ->
 			val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
@@ -205,22 +213,14 @@ class DataSyncService : Service() {
 			// needs it until the box confirms the device (QR pairings derive the
 			// user from the token server-side, so they don't need it).
 			pairedUser = prefs().getString(KEY_USER, null)
-			// Remove credentials written by pre-production builds. Pairing secrets
-			// are now memory-only; process death before auth deliberately requires a
-			// fresh QR/PIN instead of leaving a reusable bearer secret at rest.
+			// Remove credentials written by pre-production builds. QR/PIN pairing
+			// secrets are memory-only; Cloudflare bearer access is persisted only
+			// as part of the selected endpoint.
 			prefs().edit().remove(KEY_PAIRING_TOKEN).remove(KEY_PIN).remove(KEY_HOST).remove(KEY_RUNG).apply()
 			wireEngine()
 			if (db.recoverOldestMissingChatSession("chat-${UUID.randomUUID()}") != null) invalidateChatSession()
 			kotlin.coroutines.coroutineContext.ensureActive()
-			TorRuntime.start(this)
-			torPoll =
-				scope.launch {
-					TorRuntime.state.collect { state ->
-						torAlive = state.alive
-						torSocksPort = state.socksPort
-						notifyObservers()
-					}
-				}
+			if (usesTorEndpoint(this)) startTorRuntime()
 			kotlin.coroutines.coroutineContext.ensureActive()
 			INSTANCE = this
 			refreshCalendarIntegration()
@@ -502,18 +502,29 @@ class DataSyncService : Service() {
 	}
 
 	private fun configureSavedEndpoint() {
-		val p = prefs()
-		val onion = p.getString(KEY_ONION, null) ?: return
-		val port = p.getInt(KEY_PORT, DEFAULT_PORT)
-		setEndpoint(BoxEndpoint(onion, port))
+		setEndpoint(endpointFromPrefs(prefs()) ?: return)
 	}
 
 	private fun setEndpoint(newEndpoint: BoxEndpoint) {
 		endpoint = newEndpoint
+		if (newEndpoint.transport == BoxEndpoint.Transport.TOR) startTorRuntime()
 		dial()
 	}
 
-	/** Retry the single pinned onion endpoint through the embedded Tor client. */
+	private fun startTorRuntime() {
+		if (torPoll != null) return
+		TorRuntime.start(this)
+		torPoll =
+			scope.launch {
+				TorRuntime.state.collect { state ->
+					torAlive = state.alive
+					torSocksPort = state.socksPort
+					notifyObservers()
+				}
+			}
+	}
+
+	/** Retry the paired endpoint. */
 	private fun dial() {
 		dialing?.cancel()
 		val ep = endpoint ?: return
@@ -525,10 +536,10 @@ class DataSyncService : Service() {
 				ClaraBackgroundSync.cancelActive()
 				while (isActive) {
 					activeConn?.close()
-					var attempt: PipeConnector? = null
-					Log.i(TAG, "dialing onion ${ep.onion}:${ep.port}")
+					var attempt: PipeConnection? = null
+					Log.i(TAG, "dialing ${ep.routeName.lowercase()}")
 					val socks = torSocksPort
-					if (socks == null) {
+					if (ep.transport == BoxEndpoint.Transport.TOR && socks == null) {
 						lastError = if (torAlive) "Starting Tor…" else "Tor unavailable — check network"
 						connected = false
 						notifyObservers()
@@ -538,14 +549,7 @@ class DataSyncService : Service() {
 					try {
 						val stopDialing = PipeTransportCoordinator.withTransport {
 							kotlin.coroutines.coroutineContext.ensureActive()
-							val conn =
-								PipeConnector(
-									scope,
-									ep,
-									android.util.Base64.decode(prefs().getString(KEY_BOX_PUBKEY, "") ?: "", android.util.Base64.NO_WRAP),
-									socksPort = socks,
-									connectTimeoutMs = 30_000,
-								)
+							val conn = openConnection(ep, socks ?: 0)
 							attempt = conn
 							activeConn = conn
 							conn.onPush = { frame -> routePush(frame) }
@@ -610,7 +614,7 @@ class DataSyncService : Service() {
 							drainUploads()
 							// Connected: the engine's cycle loop now drives sync.
 							// Wait for the connection to die, then re-dial.
-							Log.i(TAG, "connected to onion ${ep.onion}:${ep.port} user=$pairedUser")
+							Log.i(TAG, "connected to ${ep.routeName.lowercase()} user=$pairedUser")
 							awaitClosed(conn)
 							connected = false
 							lastError = "pipe closed — reconnecting"
@@ -626,7 +630,7 @@ class DataSyncService : Service() {
 					} catch (t: Throwable) {
 						// Full stack in logcat — the UI only shows the message, and
 						// field failures (TLS, crypto, dial) are otherwise invisible.
-						Log.w(TAG, "onion dial failed: ${ep.onion}:${ep.port}", t)
+						Log.w(TAG, "${ep.routeName.lowercase()} dial failed", t)
 						lastError = t.message ?: "dial failed"
 						connected = false
 						notifyObservers()
@@ -636,7 +640,28 @@ class DataSyncService : Service() {
 			}
 	}
 
-	private suspend fun awaitClosed(conn: PipeConnector) {
+	private fun openConnection(
+		ep: BoxEndpoint,
+		socksPort: Int,
+	): PipeConnection =
+		when (ep.transport) {
+			BoxEndpoint.Transport.TOR ->
+				PipeConnector(
+					scope,
+					ep,
+					android.util.Base64.decode(prefs().getString(KEY_BOX_PUBKEY, "") ?: "", android.util.Base64.NO_WRAP),
+					socksPort = socksPort,
+					connectTimeoutMs = 30_000,
+				)
+			BoxEndpoint.Transport.CLOUDFLARE ->
+				WebSocketPipeConnector(
+					scope,
+					ep,
+					connectTimeoutMs = 30_000,
+				)
+		}
+
+	private suspend fun awaitClosed(conn: PipeConnection) {
 		val heartbeat = PipeHeartbeatPolicy(HEARTBEAT_TICKS)
 		while (conn.isOpen) {
 			delay(500)
@@ -755,7 +780,7 @@ class DataSyncService : Service() {
 	}
 
 	private suspend fun requestChatHistoryPage(
-		conn: PipeConnector,
+		conn: PipeConnection,
 		sessionId: String,
 		beforeId: Long?,
 	): ChatHistoryPage {
@@ -997,12 +1022,16 @@ class DataSyncService : Service() {
 		private const val KEY_BOX_PUBKEY = "box_pubkey"
 		private const val KEY_USER = "user"
 		// Legacy keys retained only so onCreate can delete data written by old
-		// builds. New pairing secrets are never persisted.
+		// builds. QR/PIN pairing secrets are never persisted.
 		private const val KEY_PAIRING_TOKEN = "pairing_token"
 		private const val KEY_HOST = "host" // legacy direct-route key; scrubbed on startup
 		private const val KEY_PIN = "pin"
 		private const val KEY_ONION = "onion"
 		private const val KEY_PORT = "port"
+		private const val KEY_TRANSPORT = "transport"
+		private const val KEY_CLOUDFLARE_URL = "cloudflare_url"
+		private const val KEY_CLOUDFLARE_USER = "cloudflare_user"
+		private const val KEY_CLOUDFLARE_BEARER = "cloudflare_bearer"
 		private const val KEY_RUNG = "rung" // legacy route-ladder key; scrubbed on startup
 		private const val KEY_KEEP_LIVE = "keep_live_in_background"
 		private const val KEY_UNPAIR_PENDING = "unpair_pending"
@@ -1106,7 +1135,7 @@ class DataSyncService : Service() {
 				ConnectionSnapshot(
 					connected = c,
 					message = e,
-					route = if (service?.endpoint != null) "TOR" else null,
+					route = service?.endpoint?.routeName,
 					lastSyncAt = service?.engine?.lastSyncAt ?: 0,
 					user = pairedUser,
 				)
@@ -1114,10 +1143,10 @@ class DataSyncService : Service() {
 			for (o in observers) runCatching { o(c, e) }
 		}
 
-		/** A usable pairing has the box key and its sole onion target. */
+		/** A usable pairing has the box key and a Tor or Cloudflare target. */
 		fun hasPairing(context: Context): Boolean {
 			val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-			return !p.getBoolean(KEY_UNPAIR_PENDING, false) && p.contains(KEY_BOX_PUBKEY) && p.contains(KEY_ONION)
+			return !p.getBoolean(KEY_UNPAIR_PENDING, false) && p.contains(KEY_BOX_PUBKEY) && endpointFromPrefs(p) != null
 		}
 
 		fun hasPendingUnpair(context: Context): Boolean =
@@ -1167,7 +1196,17 @@ class DataSyncService : Service() {
 			pin: String? = null,
 			pairingToken: String? = null,
 		): Boolean {
-			BoxEndpoint(onion, port)
+			return savePairing(context, boxPubkeyB64, user, BoxEndpoint(onion, port), pin, pairingToken)
+		}
+
+		fun savePairing(
+			context: Context,
+			boxPubkeyB64: String,
+			user: String,
+			endpoint: BoxEndpoint,
+			pin: String? = null,
+			pairingToken: String? = null,
+		): Boolean {
 			if (hasPendingUnpair(context)) return false
 			val e =
 				context
@@ -1175,10 +1214,26 @@ class DataSyncService : Service() {
 					.edit()
 					.putString(KEY_BOX_PUBKEY, boxPubkeyB64)
 					.putString(KEY_USER, user)
-					.putString(KEY_ONION, onion)
-					.putInt(KEY_PORT, port)
 					.remove(KEY_HOST)
 					.remove(KEY_RUNG)
+			when (endpoint.transport) {
+				BoxEndpoint.Transport.TOR ->
+					e
+						.putString(KEY_TRANSPORT, "tor")
+						.putString(KEY_ONION, endpoint.onion)
+						.putInt(KEY_PORT, endpoint.port)
+						.remove(KEY_CLOUDFLARE_URL)
+						.remove(KEY_CLOUDFLARE_USER)
+						.remove(KEY_CLOUDFLARE_BEARER)
+				BoxEndpoint.Transport.CLOUDFLARE ->
+					e
+						.putString(KEY_TRANSPORT, "cloudflare")
+						.putString(KEY_CLOUDFLARE_URL, endpoint.wsUrl)
+						.putString(KEY_CLOUDFLARE_USER, endpoint.accessUser)
+						.putString(KEY_CLOUDFLARE_BEARER, endpoint.bearerToken)
+						.remove(KEY_ONION)
+						.remove(KEY_PORT)
+			}
 			e.remove(KEY_PIN)
 			e.remove(KEY_PAIRING_TOKEN)
 			return commitPairingState(e::commit) {
@@ -1271,11 +1326,24 @@ class DataSyncService : Service() {
 			val encodedKey = p.getString(KEY_BOX_PUBKEY, null) ?: return null
 			val key = runCatching { android.util.Base64.decode(encodedKey, android.util.Base64.DEFAULT) }.getOrNull() ?: return null
 			if (key.size != 32) return null
-			val port = p.getInt(KEY_PORT, DEFAULT_PORT)
-			val onion = p.getString(KEY_ONION, null) ?: return null
-			val endpoint = runCatching { BoxEndpoint(onion, port) }.getOrNull() ?: return null
+			val endpoint = endpointFromPrefs(p) ?: return null
 			return BackgroundPairing(key, p.getString(KEY_USER, null), endpoint)
 		}
+
+		internal fun endpointFromPrefs(p: SharedPreferences): BoxEndpoint? {
+			if (p.getString(KEY_TRANSPORT, null) == "cloudflare") {
+				val url = p.getString(KEY_CLOUDFLARE_URL, null) ?: return null
+				val accessUser = p.getString(KEY_CLOUDFLARE_USER, null) ?: return null
+				val bearer = p.getString(KEY_CLOUDFLARE_BEARER, null) ?: return null
+				return runCatching { BoxEndpoint.cloudflare(url, accessUser, bearer) }.getOrNull()
+			}
+			val onion = p.getString(KEY_ONION, null) ?: return null
+			val port = p.getInt(KEY_PORT, DEFAULT_PORT)
+			return runCatching { BoxEndpoint(onion, port) }.getOrNull()
+		}
+
+		internal fun usesTorEndpoint(context: Context): Boolean =
+			endpointFromPrefs(context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))?.transport == BoxEndpoint.Transport.TOR
 	}
 }
 

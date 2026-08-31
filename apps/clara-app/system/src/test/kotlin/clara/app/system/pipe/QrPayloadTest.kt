@@ -22,6 +22,7 @@ class QrPayloadTest {
 		val result = assertNotNull(QrPayload.parse(payload))
 
 		assertEquals(key, result.boxPubkeyB64)
+		assertEquals(BoxEndpoint.Transport.TOR, result.endpoint.transport)
 		assertEquals(4100, result.port)
 		assertEquals(onion, result.onion)
 		assertEquals(token, result.pairingToken)
@@ -40,6 +41,33 @@ class QrPayloadTest {
 		assertNull(QrPayload.parse("$base&host=192.168.1.4"))
 		assertNull(QrPayload.parse(base.replace("&onion=$onion", "")))
 		assertNull(QrPayload.parse(base.replace("clara-pipe://v3", "https://example.test")))
+	}
+
+	@Test
+	fun `parses cloudflare websocket payload`() {
+		val url = "wss://clara.aristath.com/api/pipe/ws"
+		val payload =
+			"clara-pipe://v4?pk=${encode(key)}&url=${encode(url)}&user=aristath&bearer=$token&token=$token&exp=1999999999999"
+		val result = assertNotNull(QrPayload.parse(payload))
+
+		assertEquals(key, result.boxPubkeyB64)
+		assertEquals(BoxEndpoint.Transport.CLOUDFLARE, result.endpoint.transport)
+		assertEquals(url, result.endpoint.wsUrl)
+		assertEquals("aristath", result.endpoint.accessUser)
+		assertEquals(token, result.endpoint.bearerToken)
+		assertEquals(token, result.pairingToken)
+	}
+
+	@Test
+	fun `rejects malformed cloudflare payloads`() {
+		val base =
+			"clara-pipe://v4?pk=${encode(key)}&url=${encode("wss://clara.aristath.com/api/pipe/ws")}&user=aristath&bearer=$token&token=$token&exp=1999999999999"
+
+		assertNull(QrPayload.parse(base.replace("wss%3A%2F%2F", "https%3A%2F%2F")))
+		assertNull(QrPayload.parse(base.replace("user=aristath", "user=ari smith")))
+		assertNull(QrPayload.parse(base.replace("bearer=$token", "bearer=short")))
+		assertNull(QrPayload.parse("$base&onion=$onion"))
+		assertNull(QrPayload.parse(base.replace("&url=${encode("wss://clara.aristath.com/api/pipe/ws")}", "")))
 	}
 
 	private fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)

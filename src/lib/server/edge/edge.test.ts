@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { existsSync } from "node:fs"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 let dir: string
@@ -119,6 +119,45 @@ describe("box identity", () => {
 		expect(params.get("onion")).toBe("xajmcc2cnvkifb4muio4wveo4bkoszhzzgthub5ql2v4lhujazuli7id.onion")
 		expect(params.get("token")).toBe("tok123")
 		expect(params.get("exp")).toBe("1780000000000")
+	})
+
+	it("creates Cloudflare QR payloads without exposing the bearer in status", async () => {
+		const { edgeDir } = await import("$lib/server/edge/identity")
+		mkdirSync(edgeDir(), { recursive: true })
+		writeFileSync(
+			join(edgeDir(), "cloudflare-proxy.json"),
+			JSON.stringify({
+				host: "clara.aristath.com",
+				port: 44444,
+				path: "/api/pipe/ws",
+				users: ["aristath", "daphne"],
+				defaultUser: "aristath",
+				bearerToken: "bearer_token_12345678901234567890",
+			}),
+		)
+
+		const { loadCloudflareProxyConfig, publicCloudflarePipeUrl, cloudflareProxyState } =
+			await import("$lib/server/edge/cloudflare-proxy")
+		const { pipeCloudflareQrPayload } = await import("$lib/server/edge/identity")
+		const config = loadCloudflareProxyConfig()
+		expect(config?.users).toEqual(["aristath", "daphne"])
+		expect(config && publicCloudflarePipeUrl(config)).toBe("wss://clara.aristath.com/api/pipe/ws")
+
+		const payload = pipeCloudflareQrPayload({
+			url: "wss://clara.aristath.com/api/pipe/ws",
+			user: "aristath",
+			bearerToken: "bearer_token_12345678901234567890",
+			token: "pairing_token_1234567890",
+			expiresAt: 1780000000000,
+		})
+		const [scheme, query] = payload.split("?")
+		expect(scheme).toBe("clara-pipe://v4")
+		const params = new URLSearchParams(query ?? "")
+		expect(params.get("url")).toBe("wss://clara.aristath.com/api/pipe/ws")
+		expect(params.get("user")).toBe("aristath")
+		expect(params.get("bearer")).toBe("bearer_token_12345678901234567890")
+
+		expect(JSON.stringify(cloudflareProxyState())).not.toContain("bearer_token")
 	})
 })
 

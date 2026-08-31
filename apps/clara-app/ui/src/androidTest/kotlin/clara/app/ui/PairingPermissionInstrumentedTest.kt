@@ -86,7 +86,7 @@ class PairingPermissionInstrumentedTest {
 		compose.setContent {
 			ClaraTheme {
 				ClaraApp(
-					savePairing = { _, _, _, _, _, _, _ ->
+					savePairing = { _, _, _, _, _, _ ->
 						attempts += 1
 						acceptPairing
 					},

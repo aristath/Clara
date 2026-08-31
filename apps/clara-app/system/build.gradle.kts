@@ -34,6 +34,7 @@ dependencies {
 	implementation(libs.androidx.work.runtime.ktx)
 	implementation(libs.androidx.health.connect)
 	implementation(libs.play.services.location)
+	implementation(libs.okhttp)
 	implementation(libs.kotlinx.coroutines.core)
 	implementation(libs.kotlinx.serialization.json)
 	implementation("org.dmfs:lib-recur:0.17.1")

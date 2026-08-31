@@ -41,7 +41,7 @@ class PipeConnector(
 	/** Local SOCKS5 proxy (the app's own Tor) — required for .onion hosts. */
 	socksPort: Int,
 	connectTimeoutMs: Int = 8_000,
-) : AutoCloseable {
+) : PipeConnection {
 	private val ssl: SSLSocket
 	private val out: BufferedOutputStream
 	private val input: java.io.InputStream
@@ -65,18 +65,18 @@ class PipeConnector(
 	private var pump: Job? = null
 
 	/** True while the socket is open (the dial loop waits on this). */
-	val isOpen: Boolean
+	override val isOpen: Boolean
 		get() = !closed.get()
 
 	/** Requests whose replies still depend on this socket remaining open. */
-	val inFlightRequestCount: Int
+	override val inFlightRequestCount: Int
 		get() = pending.size + pendingStreams.size
 
 	/** Push frames (stream.chunk, stream.end, pong, unsolicited rejects). */
-	var onPush: (JsonObject) -> Unit = {}
+	override var onPush: (JsonObject) -> Unit = {}
 
 	/** Invoked once when the connection dies (EOF, TLS error, close). */
-	var onClosed: (String) -> Unit = {}
+	override var onClosed: (String) -> Unit = {}
 
 	init {
 		ssl =
@@ -94,11 +94,11 @@ class PipeConnector(
 						val s = Socket(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort)))
 						s.tcpNoDelay = true
 						s.keepAlive = true
-						s.connect(InetSocketAddress.createUnresolved(endpoint.onion, endpoint.port), connectTimeoutMs)
+						s.connect(InetSocketAddress.createUnresolved(endpoint.onion!!, endpoint.port), connectTimeoutMs)
 						s
 					}
 				val factory = PinnedBoxTrust.sslContext(pinnedBoxPubkey).socketFactory
-				val tls = factory.createSocket(plain, endpoint.onion, endpoint.port, true) as SSLSocket
+				val tls = factory.createSocket(plain, endpoint.onion!!, endpoint.port, true) as SSLSocket
 				tls.tcpNoDelay = true
 				tls.keepAlive = true
 				tls.soTimeout = connectTimeoutMs
@@ -118,10 +118,10 @@ class PipeConnector(
 	 * (echoes the request seq) when the box provides one; [expectTypes] covers
 	 * reply frames without `req` (hello.ack, auth.ack, …) — matched FIFO by `t`.
 	 */
-	suspend fun request(
+	override suspend fun request(
 		frame: JsonObject,
-		timeoutMs: Long = 30_000,
-		expectTypes: Set<String>? = null,
+		timeoutMs: Long,
+		expectTypes: Set<String>?,
 	): JsonObject {
 		val seq = seqCounter.incrementAndGet()
 		val toSend =
@@ -151,9 +151,9 @@ class PipeConnector(
 	 * large download into an in-memory queue. Cancelling the consumer sends a
 	 * best-effort file.cancel to stop the box-side read stream.
 	 */
-	suspend fun collectFile(
+	override suspend fun collectFile(
 		frame: JsonObject,
-		timeoutMs: Long = 45_000,
+		timeoutMs: Long,
 		onFrame: suspend (JsonObject) -> Unit,
 	) {
 		val seq = seqCounter.incrementAndGet()
@@ -198,7 +198,7 @@ class PipeConnector(
 	 * responses are push frames). A reply carrying this seq (e.g. a
 	 * stream.reject) is dropped by the dispatcher.
 	 */
-	fun sendFrame(frame: JsonObject) {
+	override fun sendFrame(frame: JsonObject) {
 		val seq = seqCounter.incrementAndGet()
 		writeWithSeq(frame, seq)
 	}

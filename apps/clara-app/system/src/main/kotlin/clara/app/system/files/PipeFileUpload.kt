@@ -1,6 +1,6 @@
 package clara.app.system.files
 
-import clara.app.system.pipe.PipeConnector
+import clara.app.system.pipe.PipeConnection
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -64,7 +64,7 @@ data class UploadResult(
 class PipeFileUpload(
 	private val exchange: suspend (JsonObject) -> JsonObject,
 ) {
-	constructor(connector: PipeConnector) : this({ frame ->
+	constructor(connector: PipeConnection) : this({ frame ->
 		val finalChunk = frame.string("t") == "file.put.chunk" && frame.boolean("final")
 		connector.request(frame, timeoutMs = if (finalChunk) FINAL_ACK_TIMEOUT_MS else 60_000)
 	})

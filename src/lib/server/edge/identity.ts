@@ -246,3 +246,22 @@ export function pipeQrPayload(port: number, opts: { onion: string; token: string
 	})
 	return `clara-pipe://v3?${params.toString()}`
 }
+
+export function pipeCloudflareQrPayload(opts: {
+	url: string
+	user: string
+	bearerToken: string
+	token: string
+	expiresAt: number
+}): string {
+	const identity = getBoxIdentity()
+	const params = new URLSearchParams({
+		pk: identity.publicKeyBase64,
+		url: opts.url,
+		user: opts.user,
+		bearer: opts.bearerToken,
+		token: opts.token,
+		exp: String(opts.expiresAt),
+	})
+	return `clara-pipe://v4?${params.toString()}`
+}
