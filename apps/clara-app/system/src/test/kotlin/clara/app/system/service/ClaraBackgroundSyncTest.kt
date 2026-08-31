@@ -75,12 +75,12 @@ class ClaraBackgroundSyncTest {
 	}
 
 	@Test
-	fun `bounded catch-up always acquires Tor before dialing the onion`() =
+	fun `bounded catch-up acquires Tor before dialing an onion endpoint`() =
 		runTest {
 			val endpoint = BoxEndpoint("a".repeat(56) + ".onion", 4100)
 			var attempted: Pair<BoxEndpoint, Int>? = null
 			val outcome =
-				ClaraBackgroundSync.tryTorRoute(
+				ClaraBackgroundSync.tryRoute(
 					endpoint = endpoint,
 					acquireTorSocks = { 9050 },
 					attempt = { endpoint, socks ->
@@ -93,11 +93,34 @@ class ClaraBackgroundSyncTest {
 		}
 
 	@Test
-	fun `bounded catch-up retries after the onion attempt fails`() =
+	fun `bounded catch-up skips Tor for a cloudflare endpoint`() =
+		runTest {
+			val endpoint = BoxEndpoint.cloudflare("wss://clara.example.invalid/api/pipe/ws", "user-1", "token_12345678901234567890")
+			var torAcquired = false
+			var attempted: Pair<BoxEndpoint, Int>? = null
+			val outcome =
+				ClaraBackgroundSync.tryRoute(
+					endpoint = endpoint,
+					acquireTorSocks = {
+						torAcquired = true
+						9050
+					},
+					attempt = { attemptedEndpoint, socks ->
+						attempted = attemptedEndpoint to socks
+					},
+				)
+
+			assertEquals(BackgroundSyncOutcome.SYNCED, outcome)
+			assertEquals(false, torAcquired)
+			assertEquals(endpoint to 0, attempted)
+		}
+
+	@Test
+	fun `bounded catch-up retries after the endpoint attempt fails`() =
 		runTest {
 			var attempts = 0
 			val outcome =
-				ClaraBackgroundSync.tryTorRoute(
+				ClaraBackgroundSync.tryRoute(
 					endpoint = BoxEndpoint("a".repeat(56) + ".onion", 4100),
 					acquireTorSocks = { 9050 },
 					attempt = { _, _ ->
@@ -114,7 +137,7 @@ class ClaraBackgroundSyncTest {
 	fun `bounded catch-up converts an individual Pipe timeout into a retry`() =
 		runTest {
 			val outcome =
-				ClaraBackgroundSync.tryTorRoute(
+				ClaraBackgroundSync.tryRoute(
 					endpoint = BoxEndpoint("a".repeat(56) + ".onion", 4100),
 					acquireTorSocks = { 9050 },
 					attempt = { _, _ -> withTimeout(1) { awaitCancellation() } },

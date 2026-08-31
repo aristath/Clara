@@ -5,7 +5,11 @@ import clara.app.system.automation.AutomationLocalPendingChange
 import clara.app.system.automation.AutomationRepository
 import clara.app.system.automation.parseAutomationRules
 import clara.app.system.automation.planAutomationLocalOwnership
-import clara.app.system.pipe.PipeConnector
+import clara.app.system.pipe.PipeConnection
+import clara.app.system.pipe.PipeError
+import clara.app.system.pipe.rpc
+import clara.app.system.pipe.syncReq
+import clara.app.system.pipe.write
 import clara.pipe.core.sync.SyncSink
 import clara.pipe.core.sync.SyncState
 import clara.pipe.core.sync.applySyncResponse
@@ -33,7 +37,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Drives mirror freshness over a live [PipeConnector], delegating the
+ * Drives mirror freshness over a live [PipeConnection], delegating the
  * protocol state machine to :core (the vector-proven Kotlin port of
  * packages/clara-pipe/sync-client): request → verify batchSha256 → apply →
  * advance cursors, until a non-truncated response arrives.
@@ -52,7 +56,7 @@ class SyncEngine(
 
 	private val mutex = Mutex()
 
-	var connector: PipeConnector? = null
+	var connector: PipeConnection? = null
 	var onSynced: () -> Unit = {}
 
 	/** A write was acked; [ref] is the op's ref (e.g. {sessionId, runId} for chat.send). */
@@ -75,7 +79,7 @@ class SyncEngine(
 	 * the sync cycle loop is running against it.
 	 */
 	fun adopt(
-		conn: PipeConnector,
+		conn: PipeConnection,
 	) {
 		connector?.close()
 		connector = conn
@@ -115,7 +119,7 @@ class SyncEngine(
 	}
 
 	/** Perform one bounded caller-owned catch-up without starting the live loop. */
-	suspend fun catchUpOnce(conn: PipeConnector) {
+	suspend fun catchUpOnce(conn: PipeConnection) {
 		connector = conn
 		try {
 			mutex.withLock { cycleOnce() }
@@ -132,7 +136,7 @@ class SyncEngine(
 	}
 
 	/** Serialize one canonical cache page with cursor application. */
-	suspend fun <T> updateCanonicalCache(block: suspend (PipeConnector) -> T): T =
+	suspend fun <T> updateCanonicalCache(block: suspend (PipeConnection) -> T): T =
 		mutex.withLock {
 			val c = connector?.takeIf { it.isOpen } ?: error("Clara is offline")
 			block(c)
@@ -202,7 +206,7 @@ class SyncEngine(
 		return changed
 	}
 
-	private suspend fun pullMirror(c: PipeConnector) {
+	private suspend fun pullMirror(c: PipeConnection) {
 		val state = loadState()
 		val sink = MirrorSink(db)
 		pullAndCheckpointSyncBatches(
@@ -211,7 +215,7 @@ class SyncEngine(
 			request = { cursors ->
 				val response = c.request(c.syncReq(cursors, MIRROR_BATCH_CAP), timeoutMs = 30_000).jsonObject
 				val error = (response["error"] as? JsonPrimitive)?.content
-				if (!error.isNullOrBlank()) throw PipeConnector.PipeError("Core sync failed: $error")
+				if (!error.isNullOrBlank()) throw PipeError("Core sync failed: $error")
 				response
 			},
 			checkpoint = ::saveState,
@@ -266,7 +270,7 @@ class SyncEngine(
 
 	// --- outbox -----------------------------------------------------------------
 
-	private suspend fun drainOutbox(c: PipeConnector): Boolean {
+	private suspend fun drainOutbox(c: PipeConnection): Boolean {
 		var changed = false
 		for (item in db.pendingOutbox()) {
 			val payload = item.payloadObject()
@@ -348,7 +352,7 @@ class SyncEngine(
 	}
 
 	private suspend fun refreshRpcAfterWrite(
-		connector: PipeConnector,
+		connector: PipeConnection,
 		operation: String,
 		payload: JsonObject,
 		ref: JsonObject?,
@@ -395,7 +399,7 @@ class SyncEngine(
 	}
 
 	private suspend fun refreshFilesAfterWrite(
-		connector: PipeConnector,
+		connector: PipeConnection,
 		operation: String,
 		payload: JsonObject,
 	) {
@@ -428,7 +432,7 @@ class SyncEngine(
 	}
 
 	private suspend fun refreshRpcCache(
-		connector: PipeConnector,
+		connector: PipeConnection,
 		method: String,
 		params: JsonObject,
 	) {
