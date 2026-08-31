@@ -32,6 +32,10 @@
 	background: light-dark(#fffdf7, #121615);
 }
 
+.todo-row.graphless {
+	grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
 .todo-row.dragging {
 	position: relative;
 	z-index: 2;
@@ -239,6 +243,10 @@
 
 	.todo-row {
 		grid-template-columns: 3.4rem auto minmax(0, 1fr) auto auto;
+	}
+
+	.todo-row.graphless {
+		grid-template-columns: auto minmax(0, 1fr) auto auto;
 	}
 
 	.todo-graph-cell {

@@ -303,14 +303,15 @@ function SortableTodoRow({ todo, graph, blockedBy, reorderable, onToggle, onEdit
 	const blocked = blockedBy.length > 0
 	const archived = todo.archivedAt !== null
 	const explanation = blocked ? `Blocked until ${blockedBy.join(", ")}` : archived ? "Archived" : undefined
+	const participatesInGraph = graph.hasParent || graph.hasChildren
 
 	return (
 		<div
 			ref={setNodeRef}
 			style={style}
-			className={`todo-row${blocked ? " blocked" : ""}${todo.done ? " done" : ""}${isDragging ? " dragging" : ""}`}
+			className={`todo-row${participatesInGraph ? "" : " graphless"}${blocked ? " blocked" : ""}${todo.done ? " done" : ""}${isDragging ? " dragging" : ""}`}
 		>
-			<TodoGraphCell graph={graph} />
+			{participatesInGraph ? <TodoGraphCell graph={graph} /> : null}
 			<Checkbox
 				checked={todo.done}
 				disabled={archived || (blocked && !todo.done)}
