@@ -919,6 +919,7 @@ private fun TodoRowItem(
 	val tagColors = todo.tags.firstOrNull()?.let { todoTagColors(it, LocalCatppuccinColors.current) }
 	val rowContent = tagColors?.content ?: MaterialTheme.colorScheme.onSurface
 	val rowSecondaryContent = tagColors?.content ?: MaterialTheme.colorScheme.onSurfaceVariant
+	val participatesInGraph = graph.hasParent || graph.hasChildren
 	Column(
 		modifier =
 			modifier
@@ -941,7 +942,7 @@ private fun TodoRowItem(
 			modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
 			verticalAlignment = Alignment.CenterVertically,
 		) {
-			TodoGraphCell(graph)
+			if (participatesInGraph) TodoGraphCell(graph)
 			Checkbox(
 				checked = todo.done,
 				onCheckedChange = { onDone() },

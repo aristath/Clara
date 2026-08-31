@@ -224,6 +224,8 @@ describe("TodosView", () => {
 		expect(rows[1].querySelector('input[type="checkbox"]')?.getAttribute("aria-label")).toBe(
 			"Complete Blocked first. Blocked until Prerequisite",
 		)
+		expect(rows[2].classList.contains("graphless")).toBe(true)
+		expect(rows[2].querySelector(".todo-graph-cell")).toBeNull()
 		expect(rows[0].querySelector(".todo-graph-cell.active")).toBeTruthy()
 		expect(rows[1].querySelector(".todo-graph-cell.child")).toBeTruthy()
 		expect(rows[0].querySelector(".todo-graph-branch-down")).toBeTruthy()
