@@ -5,7 +5,6 @@ import android.content.Context
 import clara.app.system.device.PhoneDeviceCommandEnvelope
 import clara.app.system.device.PhoneDeviceCommandResult
 import clara.app.system.device.PhoneDeviceCommands
-import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
 import kotlinx.coroutines.CancellationException
@@ -131,7 +130,6 @@ object PhoneDocumentCoordinator {
 		val appContext = context.applicationContext
 		if (!DataSyncService.keepLiveInBackground(appContext)) {
 			DataSyncService.stopLive(appContext)
-			if (DataSyncService.hasPairing(appContext)) ClaraBackgroundSync.enqueueCatchUp(appContext)
 		}
 	}
 

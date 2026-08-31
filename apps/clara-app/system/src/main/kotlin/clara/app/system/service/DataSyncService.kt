@@ -26,6 +26,7 @@ import clara.app.system.chat.ChatHistoryPage
 import clara.app.system.chat.commitActiveChatSession
 import clara.app.system.chat.loadChatHistoryUntilComplete
 import clara.app.system.contacts.PhoneContactAccess
+import clara.app.system.contacts.PhoneContactAccessState
 import clara.app.system.context.PhoneContextAccess
 import clara.app.system.context.PhoneContextWork
 import clara.app.system.contacts.shouldObservePhoneContactProvider
@@ -222,10 +223,8 @@ class DataSyncService : Service() {
 				}
 			kotlin.coroutines.coroutineContext.ensureActive()
 			INSTANCE = this
-			registerCalendarObservers()
-			scheduleCalendarReconciliation(delayMs = 0)
-			refreshContactObserverRegistration()
-			scheduleContactReconciliation(delayMs = 0)
+			refreshCalendarIntegration()
+			refreshContactIntegration()
 			scheduleHealthCollection(force = true)
 			if (startRequested && hasPairing(this)) configureSavedEndpoint()
 		} catch (error: Throwable) {
@@ -289,7 +288,7 @@ class DataSyncService : Service() {
 			publishDataRevision()
 			ClaraDataNotifications.notifyChanged(this)
 			notifyObservers()
-			scheduleCalendarReconciliation(delayMs = 0)
+			refreshCalendarIntegration()
 			scheduleHealthCollection()
 		}
 		engine.onOutboxChanged = {
@@ -333,6 +332,7 @@ class DataSyncService : Service() {
 	}
 
 	private fun scheduleHealthCollection(force: Boolean = false) {
+		if (!PhoneHealthAccess(this).hasConfiguredCollection()) return
 		val current = System.currentTimeMillis()
 		if (!force && current - lastHealthCollectionAttemptAt < HEALTH_COLLECTION_INTERVAL_MS) return
 		if (healthJob?.isActive == true) return
@@ -351,7 +351,21 @@ class DataSyncService : Service() {
 			}
 	}
 
+	private fun refreshCalendarIntegration() {
+		val state = PhoneCalendarAccess(this).state()
+		if (state.consented && state.readGranted) {
+			registerCalendarObservers()
+		} else {
+			unregisterCalendarObservers()
+		}
+		if (state.consented) scheduleCalendarReconciliation(delayMs = 0)
+	}
+
 	private fun registerCalendarObservers() {
+		if (!PhoneCalendarAccess(this).hasReadPermission()) {
+			unregisterCalendarObservers()
+			return
+		}
 		if (calendarObserver != null) return
 		val observer =
 			object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -378,6 +392,11 @@ class DataSyncService : Service() {
 		}
 	}
 
+	private fun unregisterCalendarObservers() {
+		calendarObserver?.let { contentResolver.unregisterContentObserver(it) }
+		calendarObserver = null
+	}
+
 	private fun scheduleCalendarReconciliation(delayMs: Long) {
 		calendarJob?.cancel()
 		calendarJob =
@@ -402,9 +421,17 @@ class DataSyncService : Service() {
 			}
 	}
 
+	private fun refreshContactIntegration() {
+		val state = PhoneContactAccess(this).state()
+		refreshContactObserverRegistration(state)
+		if (state.consented && state.enabled) scheduleContactReconciliation(delayMs = 0)
+	}
+
 	private fun refreshContactObserverRegistration() {
-		val access = PhoneContactAccess(this)
-		val state = access.state()
+		refreshContactObserverRegistration(PhoneContactAccess(this).state())
+	}
+
+	private fun refreshContactObserverRegistration(state: PhoneContactAccessState) {
 		val shouldObserve = shouldObservePhoneContactProvider(state.consented, state.enabled, state.readGranted)
 		if (!shouldObserve) {
 			contactObserver?.let { contentResolver.unregisterContentObserver(it) }
@@ -668,6 +695,8 @@ class DataSyncService : Service() {
 		}
 
 	fun nudgeWrites() = engine.nudgeWrites()
+
+	fun nudge() = engine.nudge()
 
 	/**
 	 * Populate an uncached conversation without making chat selection itself a

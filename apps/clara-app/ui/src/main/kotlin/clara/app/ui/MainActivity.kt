@@ -69,7 +69,6 @@ import clara.app.system.notifications.ClaraNotifications
 import clara.app.system.notifications.ClaraNotificationAppearance
 import clara.app.system.notifications.NotificationVisibility
 import clara.app.system.notifications.ReminderScheduler
-import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.ui.components.ClaraShell
 import clara.app.ui.components.ChatHeaderAction
@@ -236,7 +235,7 @@ class MainActivity : ComponentActivity() {
 	}
 
 	companion object {
-		const val ACTIVITY_REPLACEMENT_GRACE_MS = 1_000L
+		const val ACTIVITY_REPLACEMENT_GRACE_MS = 120_000L
 		const val EXTRA_DESTINATION = "clara.destination"
 		const val EXTRA_SETTINGS_SECTION = "clara.settings.section"
 		val lifecycleHandler = Handler(Looper.getMainLooper())
@@ -266,7 +265,6 @@ class MainActivity : ComponentActivity() {
 							}
 							if (!DataSyncService.keepLiveInBackground(context)) {
 								DataSyncService.stopLive(context)
-								if (DataSyncService.hasPairing(context)) ClaraBackgroundSync.enqueueCatchUp(context)
 							}
 						}
 					}
@@ -381,10 +379,6 @@ fun ClaraApp(
 		}
 	}
 
-	LaunchedEffect(paired) {
-		if (paired) DataSyncService.start(context)
-	}
-
 	fun onCameraPermissionResult(granted: Boolean) {
 		cameraPermissionDenied = !granted
 		if (granted) {
@@ -437,6 +431,7 @@ fun ClaraApp(
 		}
 		showScanner = false
 		paired = true
+		DataSyncService.start(context)
 	}
 
 	LaunchedEffect(pairingLink) {
@@ -497,6 +492,7 @@ fun ClaraApp(
 								pin = ""
 								manualError = null
 								paired = true
+								DataSyncService.start(context)
 							}
 						}
 					}

@@ -151,6 +151,8 @@ function startPipeServer(port: number): Promise<PipeServer> {
 		}
 	})
 	const server = createTlsServer({ key: pipeCert.leafKeyPem, cert: chainPem }, (socket) => {
+		socket.setNoDelay(true)
+		socket.setKeepAlive(true, 30_000)
 		logTlsEvent("handshake-ok", socket.remoteAddress)
 		const conn = makeConnection(socket)
 		connections.add(conn)
