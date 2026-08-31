@@ -213,6 +213,10 @@ class TodoDraftTest {
 			listOf(1, 3, 2, 4, 5),
 			moveTodoWithinOverviewGroup(items, 1, 2, byId, activeParentById).map(TodoRow::id),
 		)
+		assertEquals(
+			listOf(4, 1, 2, 3, 5),
+			moveTodoWithinOverviewGroup(items, 3, 2, byId, activeParentById).map(TodoRow::id),
+		)
 		assertSame(items, moveTodoWithinOverviewGroup(items, 2, 4, byId, activeParentById))
 	}
 
@@ -224,6 +228,36 @@ class TodoDraftTest {
 		val items = listOf(first, moved, last)
 
 		assertEquals(15.0, sortOrderAfterDrop(items, moved.id, items.associateBy(TodoRow::id)))
+	}
+
+	@Test
+	fun `rightward drop nests a todo under the row above`() {
+		val parent = todo(1, "Parent", sortOrder = 0.0)
+		val moved = todo(2, "Moved", sortOrder = 1024.0)
+		val sibling = todo(3, "Sibling", sortOrder = 2048.0, dependencies = listOf(1))
+		val items = listOf(parent, moved, sibling)
+		val byId = items.associateBy(TodoRow::id)
+		val activeParentById = mapOf(1 to null, 2 to null, 3 to 1)
+
+		assertEquals(
+			TodoDropIntent.Patch(TodoDropPatch(sortOrder = 1024.0, dependencyIds = listOf(1))),
+			todoDependencyPatchAfterDrop(items, moved.id, byId, activeParentById, 48f),
+		)
+		assertNull(todoDependencyPatchAfterDrop(items, moved.id, byId, activeParentById, 8f))
+	}
+
+	@Test
+	fun `rightward drop rejects dependency cycles`() {
+		val moved = todo(1, "Moved", sortOrder = 0.0)
+		val parent = todo(2, "Parent", sortOrder = 1024.0, dependencies = listOf(1))
+		val items = listOf(parent, moved)
+		val byId = items.associateBy(TodoRow::id)
+		val activeParentById = mapOf(1 to null, 2 to 1)
+
+		assertEquals(
+			TodoDropIntent.Error("Parent already depends on this todo"),
+			todoDependencyPatchAfterDrop(items, moved.id, byId, activeParentById, 48f),
+		)
 	}
 
 	@Test
