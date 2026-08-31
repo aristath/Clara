@@ -3,7 +3,6 @@ package clara.app.ui.screens
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,9 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
@@ -860,45 +857,6 @@ fun TodosScreen(
 }
 
 @Composable
-private fun TodoGraphCell(graph: TodoOverviewGraph) {
-	val active = MaterialTheme.colorScheme.primary
-	Canvas(Modifier.size(width = 56.dp, height = 56.dp)) {
-		val origin = 11.dp.toPx()
-		val gap = 10.dp.toPx()
-		val stroke = 2.dp.toPx()
-		val currentLane = graph.depth.coerceAtMost(4)
-		val rowMiddle = size.height / 2f
-		if (graph.hasParent && currentLane > 0) {
-			val parentX = origin + (currentLane - 1) * gap
-			drawLine(
-				color = active,
-				start = Offset(parentX, 0f),
-				end = Offset(parentX, rowMiddle),
-				strokeWidth = stroke,
-				cap = StrokeCap.Round,
-			)
-			drawLine(
-				color = active,
-				start = Offset(parentX, rowMiddle),
-				end = Offset(origin + currentLane * gap, rowMiddle),
-				strokeWidth = stroke,
-				cap = StrokeCap.Round,
-			)
-		}
-		if (graph.hasChildren) {
-			val x = origin + currentLane * gap
-			drawLine(
-				color = active,
-				start = Offset(x, rowMiddle),
-				end = Offset(x, size.height),
-				strokeWidth = stroke,
-				cap = StrokeCap.Round,
-			)
-		}
-	}
-}
-
-@Composable
 private fun TodoRowItem(
 	todo: TodoRow,
 	graph: TodoOverviewGraph,
@@ -917,7 +875,7 @@ private fun TodoRowItem(
 	val tagColors = todo.tags.firstOrNull()?.let { todoTagColors(it, LocalCatppuccinColors.current) }
 	val rowContent = tagColors?.content ?: MaterialTheme.colorScheme.onSurface
 	val rowSecondaryContent = tagColors?.content ?: MaterialTheme.colorScheme.onSurfaceVariant
-	val participatesInGraph = graph.hasParent
+	val hierarchyIndent = (graph.depth.coerceAtLeast(0) * 24).dp
 	Column(
 		modifier =
 			modifier
@@ -937,10 +895,9 @@ private fun TodoRowItem(
 				},
 	) {
 		Row(
-			modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+			modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = hierarchyIndent),
 			verticalAlignment = Alignment.CenterVertically,
 		) {
-			if (participatesInGraph) TodoGraphCell(graph)
 			Checkbox(
 				checked = todo.done,
 				onCheckedChange = { onDone() },

@@ -224,14 +224,8 @@ describe("TodosView", () => {
 		expect(rows[1].querySelector('input[type="checkbox"]')?.getAttribute("aria-label")).toBe(
 			"Complete Blocked first. Blocked until Prerequisite",
 		)
-		expect(rows[0].classList.contains("graphless")).toBe(true)
-		expect(rows[0].querySelector(".todo-graph-cell")).toBeNull()
-		expect(rows[2].classList.contains("graphless")).toBe(true)
-		expect(rows[2].querySelector(".todo-graph-cell")).toBeNull()
-		expect(rows[1].querySelector(".todo-graph-cell.child")).toBeTruthy()
-		expect(rows[1].querySelector(".todo-graph-branch-up")).toBeTruthy()
-		expect(rows[1].querySelector(".todo-graph-join")).toBeTruthy()
-		expect(view!.container.querySelector(".todo-graph-dot, .todo-graph-lane, .todo-graph-more")).toBeNull()
+		expect(rows.map((row) => row.style.getPropertyValue("--todo-depth"))).toEqual(["0", "1", "0"])
+		expect(view!.container.querySelector('[class*="todo-graph"]')).toBeNull()
 	})
 
 	it("switches between completed and archived lists and searches locally", async () => {
