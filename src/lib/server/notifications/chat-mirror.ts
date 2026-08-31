@@ -34,7 +34,7 @@ function nonBlank(value: string | undefined, fallback: string): string {
 	return clean
 }
 
-/** Queue finished chat turns for every paired phone; delivery itself happens only through Pipe/Tor sync. */
+/** Queue finished chat turns for every paired phone; delivery itself happens only through Pipe sync. */
 export function registerMobileNotificationMirror(): void {
 	if (registered) return
 	registered = true

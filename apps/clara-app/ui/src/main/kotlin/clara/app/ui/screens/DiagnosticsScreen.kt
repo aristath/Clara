@@ -392,7 +392,7 @@ internal fun buildDiagnosticReport(
 
 private fun diagnosticRoute(route: String?): String =
 	when (route?.uppercase()) {
-		"TOR" -> "Tor onion service"
+		"CLOUDFLARE" -> "Cloudflare tunnel"
 		else -> "unavailable"
 	}
 

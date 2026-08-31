@@ -3,9 +3,7 @@
  *
  * Born at first boot: an Ed25519 keypair (node:crypto) whose public key is
  * the box's pipe identity. Everything derives from it: the TLS certificate
- * (self-signed, pubkey = device key — what the phone pins from the QR), the
- * DHT peer key (M5: SHA1 of the pubkey), and the Tor v3 onion address
- * (M5: the HS key IS the device key).
+ * (self-signed, pubkey = device key — what the phone pins from the QR).
  *
  * Storage: `~/.clara/edge/identity.key.pem` (0600) + `identity.cert.pem`,
  * created once and reused forever. Regenerating the key would strand every
@@ -222,29 +220,6 @@ function certValidAgainstIdentity(certPath: string, idKeyPath: string, isRoot: b
 	} catch {
 		return false
 	}
-}
-
-/**
- * The QR payload: a compact URL-style string the app parses at pairing.
- *
- * v3: carries the box identity (pk), the Tor onion (the sole transport and
- * the v3 hidden-service address Tor derived for the box; NOT derivable from
- * pk, so it must be carried here), its port, and a one-time
- * pairing token minted for the web session's user — scanning is the entire
- * pairing interaction (no PIN, no manual entry). The token is single-use +
- * 5-min TTL; the QR is only shown on an already-authenticated web screen,
- * so nothing in it leaks to strangers.
- */
-export function pipeQrPayload(port: number, opts: { onion: string; token: string; expiresAt: number }): string {
-	const identity = getBoxIdentity()
-	const params = new URLSearchParams({
-		pk: identity.publicKeyBase64,
-		port: String(port),
-		onion: opts.onion,
-		token: opts.token,
-		exp: String(opts.expiresAt),
-	})
-	return `clara-pipe://v3?${params.toString()}`
 }
 
 export function pipeCloudflareQrPayload(opts: {

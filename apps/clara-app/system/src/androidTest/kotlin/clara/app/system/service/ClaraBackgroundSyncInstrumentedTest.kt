@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import clara.app.system.pipe.BoxEndpoint
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,8 +31,7 @@ class ClaraBackgroundSyncInstrumentedTest {
 			context = context,
 			boxPubkeyB64 = Base64.encodeToString(ByteArray(32) { it.toByte() }, Base64.NO_WRAP),
 			user = "scheduler-test",
-			onion = "a".repeat(56) + ".onion",
-			port = 1,
+			endpoint = testEndpoint(),
 		)
 
 		ClaraBackgroundSync.schedule(context)
@@ -45,4 +45,7 @@ class ClaraBackgroundSyncInstrumentedTest {
 		assertTrue(periodic.single().state == WorkInfo.State.ENQUEUED || periodic.single().state == WorkInfo.State.RUNNING)
 		assertTrue(oneTime.single().state == WorkInfo.State.ENQUEUED || oneTime.single().state == WorkInfo.State.RUNNING)
 	}
+
+	private fun testEndpoint(): BoxEndpoint =
+		BoxEndpoint("wss://clara.example.invalid/api/pipe/ws", "user-1", "token_12345678901234567890")
 }

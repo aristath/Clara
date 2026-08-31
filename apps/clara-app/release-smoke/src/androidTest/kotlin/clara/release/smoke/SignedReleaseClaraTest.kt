@@ -34,7 +34,7 @@ class SignedReleaseClaraTest {
 			"Signed-release acceptance requires the dedicated test-release-clara.sh or test-phone-clara.sh gate",
 			expectedVersionArgument != null || pairingPayloadArgument != null,
 		)
-		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "CLOUDFLARE"
 		val expectedVersion = requireNotNull(expectedVersionArgument)
 		val handoffKind = arguments.getString(ARG_HANDOFF_KIND) ?: "call"
 		val expectedClockPackage = arguments.getString(ARG_CLOCK_PACKAGE).orEmpty()
@@ -42,7 +42,7 @@ class SignedReleaseClaraTest {
 		val expectedChatName = String(Base64.decode(requireNotNull(arguments.getString(ARG_CHAT_NAME)), Base64.DEFAULT), Charsets.UTF_8)
 		val expectedChatMessage = String(Base64.decode(requireNotNull(arguments.getString(ARG_CHAT_MESSAGE)), Base64.DEFAULT), Charsets.UTF_8)
 		require(handoffKind in setOf("call", "message", "timer", "volume", "clipboard", "document"))
-		val expectedLabel = "Tor connected"
+		val expectedLabel = "Clara connected"
 		val context = instrumentation.context
 		val viewerContext = instrumentation.targetContext
 		if (handoffKind == "document") {
@@ -125,7 +125,7 @@ class SignedReleaseClaraTest {
 				)
 				assertTrue(
 					"Messaging application did not receive Clara's exact draft",
-					device.wait(Until.hasObject(By.text("Clara Tor message acceptance")), SCREEN_TIMEOUT_MS),
+					device.wait(Until.hasObject(By.text("Clara message acceptance")), SCREEN_TIMEOUT_MS),
 				)
 			}
 			"call" ->
@@ -168,7 +168,7 @@ class SignedReleaseClaraTest {
 				clickAction(device, requireNotNull(device.wait(Until.findObject(By.text("Show text")), SCREEN_TIMEOUT_MS)))
 				assertTrue(
 					"Clipboard review did not preserve the exact Core text",
-					device.wait(Until.hasObject(By.text("  Clara Tor clipboard acceptance\nexact  ")), SCREEN_TIMEOUT_MS),
+					device.wait(Until.hasObject(By.text("  Clara clipboard acceptance\nexact  ")), SCREEN_TIMEOUT_MS),
 				)
 				clickAction(device, requireNotNull(device.wait(Until.findObject(By.text("Copy")), SCREEN_TIMEOUT_MS)))
 				assertTrue(
@@ -408,7 +408,7 @@ class SignedReleaseClaraTest {
 			listOf(
 				"Profile" to "Account",
 				"Settings" to "Runtime",
-				"Connect" to "Tor connection",
+				"Connect" to "Clara connection",
 				"Diagnostics" to "Runtime",
 			)
 	}

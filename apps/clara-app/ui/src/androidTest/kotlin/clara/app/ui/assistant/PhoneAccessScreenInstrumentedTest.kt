@@ -1248,7 +1248,7 @@ class PhoneAccessScreenInstrumentedTest {
 		}
 
 		compose.onNodeWithText("samples no more often than every 60 minutes", substring = true).assertIsDisplayed()
-		compose.onNodeWithText("it does not keep Tor connected", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("it does not keep Clara connected", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("Open Android settings").performClick()
 		compose.runOnIdle { assertEquals(listOf("continue"), actions) }
 	}
@@ -1588,7 +1588,7 @@ class PhoneAccessScreenInstrumentedTest {
 			}
 		}
 		compose.onNodeWithText("Nothing is selected by default", substring = true).assertIsDisplayed()
-		compose.onNodeWithText("over Tor", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("paired Clara", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("not medical diagnosis", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("Choose access").performClick()
 		compose.runOnIdle { assertEquals(listOf("choose"), actions) }
@@ -1820,7 +1820,7 @@ class PhoneAccessScreenInstrumentedTest {
 				)
 			}
 		}
-		compose.onNodeWithText("only to your paired Clara over Tor", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("only to your paired Clara", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("Manage in Clara").performClick()
 		compose.onNodeWithText("Manage in Health Connect").performScrollTo().performClick()
 		compose.runOnIdle { assertEquals(listOf("clara", "android"), actions) }

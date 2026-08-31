@@ -59,7 +59,7 @@ The generic QR action reuses Clara's CameraX and ZXing decoder. Camera frames
 stay on-device. A decoded value closes the camera and opens an editable review
 dialog; Clara neither follows URLs nor interprets QR text as an instruction.
 Only Add to chat creates an `android_qr` untrusted-context part. Pairing QR
-codes continue to use the stricter version, expiry, onion identity, key, and
+codes continue to use the stricter version, expiry, Cloudflare endpoint, key, and
 single-use pairing validator instead of this generic chat path.
 
 ## Verification
@@ -70,5 +70,5 @@ durable review recovery, the native English/Greek OCR engines, and mixed-page
 ordering. `PrimaryScreensInstrumentedTest` verifies the compact source sheet,
 photo and document staging, page and PDF upload sequencing, mandatory OCR and
 QR review, and final chat-part provenance. The normal full Android
-instrumentation, unit, lint, signed-release smoke, and live Tor upload gates
+instrumentation, unit, lint, signed-release smoke, and live Cloudflare upload gates
 remain mandatory before publishing an APK.

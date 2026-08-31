@@ -28,6 +28,6 @@ class DocumentViewerActivity : Activity() {
 	companion object {
 		const val PREFERENCES = "document-viewer"
 		const val RESULT = "result"
-		const val EXPECTED_TEXT = "Clara Tor document acceptance\nexact bytes\n"
+		const val EXPECTED_TEXT = "Clara document acceptance\nexact bytes\n"
 	}
 }

@@ -364,7 +364,7 @@ private fun ChangeNotice(
 	val text =
 		when (change.phase) {
 			AutomationChangePhase.QUEUED -> "Waiting to sync"
-			AutomationChangePhase.RETRYING -> "Retrying through Tor"
+			AutomationChangePhase.RETRYING -> "Retrying with Clara"
 			AutomationChangePhase.FAILED -> change.error?.humanAutomationError() ?: "Clara rejected this change"
 		}
 	Row(verticalAlignment = Alignment.CenterVertically) {

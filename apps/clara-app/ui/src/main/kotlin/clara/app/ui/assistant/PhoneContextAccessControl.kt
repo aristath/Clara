@@ -828,7 +828,7 @@ internal fun PhoneContextPermissionPrimer(
 		}
 		PhoneContextPermissionStep.BACKGROUND_LOCATION -> {
 			title = "Allow background location"
-			explanation = "Choose Location, then Allow all the time in Android settings. This enables named-place arrivals and departures and samples no more often than every $sampleIntervalMinutes minutes; it does not keep Tor connected."
+			explanation = "Choose Location, then Allow all the time in Android settings. This enables named-place arrivals and departures and samples no more often than every $sampleIntervalMinutes minutes; it does not keep Clara connected."
 			action = "Open Android settings"
 		}
 		PhoneContextPermissionStep.ACTIVITY -> {

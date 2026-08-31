@@ -53,7 +53,7 @@ try {
 			return notification !== null
 		},
 		240_000,
-		"Core did not receive the updated external notification through Tor",
+		"Core did not receive the updated external notification through Clara",
 	)
 	const initialTypes = eventQuery.all(notification.record_key).map((event) => event.event_type)
 	assertSubsequence(initialTypes, ["posted", "updated"])
@@ -80,7 +80,7 @@ try {
 			return command?.status !== "pending_confirmation"
 		},
 		240_000,
-		"The confirmed notification reply did not return through Tor",
+		"The confirmed notification reply did not return through Clara",
 	)
 	if (command?.status !== "executed" || command.completed_by !== "android_device") {
 		throw new Error(

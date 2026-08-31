@@ -216,7 +216,7 @@ private fun DocumentRequest(
 		)
 		SelectionContainer { Text(state.key, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium) }
 		Text(
-			"Clara will transfer this file over Tor into private app storage. Nothing is opened or shared yet.",
+			"Clara will transfer this file into private app storage. Nothing is opened or shared yet.",
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
 		state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

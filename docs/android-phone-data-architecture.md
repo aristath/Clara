@@ -1,9 +1,9 @@
 # Android phone data architecture
 
 The phone extends Clara Core; it does not replace Core records or become an
-independent assistant backend. Every transfer uses the authenticated v3 onion
+independent assistant backend. Every transfer uses the authenticated v4 Cloudflare
 Pipe. Android providers, listeners, receivers, and workers never open their own
-LAN, clearnet, Firebase, or long-lived Tor connection.
+LAN fallback, Firebase transport, or second connection path.
 
 ## The three flows
 
@@ -79,8 +79,8 @@ retention, scoped purge, command audit, and revocation. Android tests cover the
 encrypted queues, process reopening, permission reduction, provider behavior,
 background work, and visible capability states.
 
-The production Tor gates use a disposable Android 16 emulator and real Clara
-Core. A cold embedded-Tor installation is allowed a bounded four-minute
+The production Cloudflare gates use a disposable Android 16 emulator and real Clara
+Core. A cold Cloudflare installation is allowed a bounded four-minute
 bootstrap; it never falls back to another transport.
 
 ```sh

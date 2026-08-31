@@ -32,7 +32,6 @@ import clara.app.system.health.PhoneHealthCollector
 import clara.app.system.notifications.ReminderScheduler
 import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.pipe.PipeConnection
-import clara.app.system.pipe.PipeConnector
 import clara.app.system.pipe.WebSocketPipeConnector
 import clara.app.system.pipe.auth
 import clara.app.system.pipe.hello
@@ -62,7 +61,6 @@ enum class BackgroundSyncOutcome {
 }
 
 internal data class BackgroundPairing(
-	val boxKey: ByteArray,
 	val user: String?,
 	val endpoint: BoxEndpoint,
 )
@@ -73,7 +71,6 @@ object ClaraBackgroundSync {
 	internal const val ONE_TIME_WORK = "clara-one-time-catch-up"
 	private const val TAG = "ClaraBackgroundSync"
 	private const val TOTAL_TIMEOUT_MS = 4 * 60_000L
-	private const val TOR_BOOTSTRAP_TIMEOUT_MS = 90_000L
 	private val activeJob = AtomicReference<Job?>(null)
 
 	fun schedule(context: Context) {
@@ -120,9 +117,6 @@ object ClaraBackgroundSync {
 		activeJob.get()?.cancel()
 	}
 
-	internal fun isTorBootstrapComplete(phase: String?): Boolean =
-		TorRuntime.isBootstrapComplete(phase)
-
 	suspend fun runNow(context: Context): BackgroundSyncOutcome =
 		withContext(Dispatchers.IO) {
 			if (DataSyncService.INSTANCE != null) return@withContext BackgroundSyncOutcome.LIVE_CHANNEL_ACTIVE
@@ -159,9 +153,8 @@ object ClaraBackgroundSync {
 			val initialCalendarScan = calendarEvents.scanSelectedCalendars()
 			tryRoute(
 				endpoint = pairing.endpoint,
-				acquireTorSocks = { TorRuntime.awaitSocksPort(context, TOR_BOOTSTRAP_TIMEOUT_MS) },
-				attempt = { endpoint, socksPort ->
-					val conn = openConnection(scope, endpoint, pairing.boxKey, socksPort)
+				attempt = { endpoint ->
+					val conn = openConnection(scope, endpoint)
 					try {
 						authenticate(conn, identity, pairing.user)
 						val uploadStore = LocalUploadStore(context)
@@ -259,36 +252,19 @@ object ClaraBackgroundSync {
 	private fun openConnection(
 		scope: CoroutineScope,
 		endpoint: BoxEndpoint,
-		boxKey: ByteArray,
-		socksPort: Int,
 	): PipeConnection =
-		when (endpoint.transport) {
-			BoxEndpoint.Transport.TOR ->
-				PipeConnector(
-					scope,
-					endpoint,
-					boxKey,
-					socksPort = socksPort,
-					connectTimeoutMs = 30_000,
-				)
-			BoxEndpoint.Transport.CLOUDFLARE ->
-				WebSocketPipeConnector(
-					scope,
-					endpoint,
-					connectTimeoutMs = 30_000,
-				)
-		}
+		WebSocketPipeConnector(
+			scope,
+			endpoint,
+			connectTimeoutMs = 30_000,
+		)
 
 	internal suspend fun tryRoute(
 		endpoint: BoxEndpoint,
-		acquireTorSocks: suspend () -> Int,
-		attempt: suspend (BoxEndpoint, Int) -> Unit,
+		attempt: suspend (BoxEndpoint) -> Unit,
 	): BackgroundSyncOutcome {
 		return try {
-			attempt(
-				endpoint,
-				if (endpoint.transport == BoxEndpoint.Transport.TOR) acquireTorSocks() else 0,
-			)
+			attempt(endpoint)
 			BackgroundSyncOutcome.SYNCED
 		} catch (_: BackgroundAuthRejected) {
 			BackgroundSyncOutcome.AUTH_REJECTED
@@ -301,7 +277,6 @@ object ClaraBackgroundSync {
 			BackgroundSyncOutcome.RETRY
 		}
 	}
-
 }
 
 class ClaraCatchUpWorker(

@@ -43,7 +43,7 @@ class LivePhoneContextInstrumentedTest {
 		val encoded = arguments.getString(ARG_PAIRING_PAYLOAD)
 		assumeTrue("Run through scripts/test-live-phone-context.sh", !encoded.isNullOrBlank())
 		val payload = String(Base64.decode(requireNotNull(encoded), Base64.DEFAULT), Charsets.UTF_8)
-		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "TOR"
+		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "CLOUDFLARE"
 		instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
 		instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
 

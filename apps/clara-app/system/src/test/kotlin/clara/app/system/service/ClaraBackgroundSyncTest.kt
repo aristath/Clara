@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 
 class ClaraBackgroundSyncTest {
 	@Test
-	fun `foreground and background Tor sessions never overlap during handoff`() =
+	fun `foreground and background pipe sessions never overlap during handoff`() =
 		runTest {
 			val foregroundEntered = CompletableDeferred<Unit>()
 			val releaseForeground = CompletableDeferred<Unit>()
@@ -58,61 +58,20 @@ class ClaraBackgroundSyncTest {
 		}
 
 	@Test
-	fun `Tor is usable only after bootstrap reaches one hundred percent`() {
-		assertEquals(false, ClaraBackgroundSync.isTorBootstrapComplete(null))
-		assertEquals(false, ClaraBackgroundSync.isTorBootstrapComplete("NOTICE BOOTSTRAP PROGRESS=85 TAG=handshake"))
-		assertEquals(true, ClaraBackgroundSync.isTorBootstrapComplete("NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\""))
-	}
-
-	@Test
-	fun `Tor runtime parses every valid TCP socks listener representation`() {
-		assertEquals(9050, TorRuntime.socksPortFromInfo("\"127.0.0.1:9050\""))
-		assertEquals(39051, TorRuntime.socksPortFromInfo("\"[::1]:39051\""))
-		assertEquals(9150, TorRuntime.socksPortFromInfo("\"unix:/data/local/tor.sock\" \"127.0.0.1:9150\""))
-		assertEquals(null, TorRuntime.socksPortFromInfo(null))
-		assertEquals(null, TorRuntime.socksPortFromInfo("\"unix:/data/local/tor.sock\""))
-		assertEquals(null, TorRuntime.socksPortFromInfo("\"127.0.0.1:70000\""))
-	}
-
-	@Test
-	fun `bounded catch-up acquires Tor before dialing an onion endpoint`() =
+	fun `bounded catch-up dials the configured cloudflare endpoint`() =
 		runTest {
-			val endpoint = BoxEndpoint("a".repeat(56) + ".onion", 4100)
-			var attempted: Pair<BoxEndpoint, Int>? = null
+			val endpoint = testEndpoint()
+			var attempted: BoxEndpoint? = null
 			val outcome =
 				ClaraBackgroundSync.tryRoute(
 					endpoint = endpoint,
-					acquireTorSocks = { 9050 },
-					attempt = { endpoint, socks ->
-						attempted = endpoint to socks
+					attempt = { attemptedEndpoint ->
+						attempted = attemptedEndpoint
 					},
 				)
 
 			assertEquals(BackgroundSyncOutcome.SYNCED, outcome)
-			assertEquals(endpoint to 9050, attempted)
-		}
-
-	@Test
-	fun `bounded catch-up skips Tor for a cloudflare endpoint`() =
-		runTest {
-			val endpoint = BoxEndpoint.cloudflare("wss://clara.example.invalid/api/pipe/ws", "user-1", "token_12345678901234567890")
-			var torAcquired = false
-			var attempted: Pair<BoxEndpoint, Int>? = null
-			val outcome =
-				ClaraBackgroundSync.tryRoute(
-					endpoint = endpoint,
-					acquireTorSocks = {
-						torAcquired = true
-						9050
-					},
-					attempt = { attemptedEndpoint, socks ->
-						attempted = attemptedEndpoint to socks
-					},
-				)
-
-			assertEquals(BackgroundSyncOutcome.SYNCED, outcome)
-			assertEquals(false, torAcquired)
-			assertEquals(endpoint to 0, attempted)
+			assertEquals(endpoint, attempted)
 		}
 
 	@Test
@@ -121,9 +80,8 @@ class ClaraBackgroundSyncTest {
 			var attempts = 0
 			val outcome =
 				ClaraBackgroundSync.tryRoute(
-					endpoint = BoxEndpoint("a".repeat(56) + ".onion", 4100),
-					acquireTorSocks = { 9050 },
-					attempt = { _, _ ->
+					endpoint = testEndpoint(),
+					attempt = {
 						attempts += 1
 						error("offline")
 					},
@@ -138,11 +96,13 @@ class ClaraBackgroundSyncTest {
 		runTest {
 			val outcome =
 				ClaraBackgroundSync.tryRoute(
-					endpoint = BoxEndpoint("a".repeat(56) + ".onion", 4100),
-					acquireTorSocks = { 9050 },
-					attempt = { _, _ -> withTimeout(1) { awaitCancellation() } },
+					endpoint = testEndpoint(),
+					attempt = { withTimeout(1) { awaitCancellation() } },
 				)
 
 			assertEquals(BackgroundSyncOutcome.RETRY, outcome)
 		}
+
+	private fun testEndpoint(): BoxEndpoint =
+		BoxEndpoint("wss://clara.example.invalid/api/pipe/ws", "user-1", "token_12345678901234567890")
 }

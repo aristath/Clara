@@ -285,7 +285,7 @@ internal data class NotificationAckBatch(
 	val idemKey: String,
 )
 
-/** Core accepts up to 200 receipt ids; one stable batch avoids serial Tor round trips after a catch-up. */
+/** Core accepts up to 200 receipt ids; one stable batch avoids serial network round trips after a catch-up. */
 internal fun notificationAckBatches(ids: Collection<Long>): List<NotificationAckBatch> =
 	ids
 		.asSequence()

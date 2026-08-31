@@ -3,7 +3,7 @@
  *
  * The web Connect screen is only reachable by an authenticated web session,
  * so a token minted there is bound to that session's user. The QR carries
- * the token (plus the box identity + onion endpoint); a phone that scans it
+ * the token (plus the box identity + Cloudflare endpoint); a phone that scans it
  * presents the token on `auth` and is paired to the bound user — no PIN,
  * no manual entry.
  *

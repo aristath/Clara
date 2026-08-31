@@ -3,7 +3,7 @@
 Clara can be selected as Android's default digital assistant. The assistant
 surface is a native `VoiceInteractionSession`, not a shortcut that merely opens
 the main application. Clara Core remains the reasoning runtime and every box
-connection still uses the paired onion service.
+connection still uses the paired Cloudflare endpoint.
 
 ## Android role
 
@@ -60,7 +60,7 @@ a busy recognizer, and engine failures remain visible and retryable while text
 entry stays available.
 
 Prompts use the ordinary durable chat model and Clara Pipe. The surface shows
-the current Tor state, message delivery, streamed responses, Markdown,
+the current Cloudflare state, message delivery, streamed responses, Markdown,
 thinking, and collapsed tool activity. Hiding the assistant preserves an
 unfinished prompt and an active conversation across process death. Closing it
 deliberately discards that transient state. Continue in Clara transfers the
@@ -82,10 +82,10 @@ started assistant conversation and is visible to the user before handoff.
 
 ## Battery and lifecycle
 
-Invoking Clara starts the ordinary active-use Tor service. Hiding the session
+Invoking Clara starts the ordinary active-use Clara service. Hiding the session
 stops the live connection unless the user explicitly enabled background live
 mode, then schedules the same bounded background catch-up used by the main app.
-Merely holding the Android Assistant role does not keep Clara or Tor connected.
+Merely holding the Android Assistant role does not keep Clara or Cloudflare connected.
 
 ## Verification
 
@@ -112,4 +112,4 @@ cd apps/clara-app
 ```
 
 The signed release gate then proves that an optimized, non-debuggable APK can
-pair and receive a Core-triggered device command through Tor.
+pair and receive a Core-triggered device command through Cloudflare.

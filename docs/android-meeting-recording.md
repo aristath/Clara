@@ -38,7 +38,7 @@ during finalization.
 
 After finalization, the composer provides title editing, playback, seeking,
 duration, size, discard, and **Transcribe & add**. The reviewed filename is used
-for the durable Clara Files entry. Upload uses the resumable authenticated Tor
+for the durable Clara Files entry. Upload uses the resumable authenticated Cloudflare
 file protocol with `chatContextSource: android_meeting_recording`,
 `transcribeAudio: true`, and the immutable `meeting` transcription profile.
 

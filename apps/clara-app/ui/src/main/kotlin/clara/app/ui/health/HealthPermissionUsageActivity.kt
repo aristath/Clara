@@ -53,7 +53,7 @@ internal fun HealthPermissionUsageScreen(
 	) {
 		Text("How Clara uses health data", style = MaterialTheme.typography.headlineSmall)
 		Text("Clara reads and writes only the Health Connect record types you select. Read access helps Clara answer questions, identify trends, prepare summaries, and support routines and reminders.")
-		Text("Approved records sync only to your paired Clara over Tor. Clara preserves their source, encrypts sensitive phone state, and never sells or shares this information with an advertising service.")
+		Text("Approved records sync only to your paired Clara. Clara preserves their source, encrypts sensitive phone state, and never sells or shares this information with an advertising service.")
 		Text("Writing is separately authorized by record type. Clara can add a record only as its legitimate source, after you review the exact values and confirm with a strong biometric.")
 		Text("You choose the history range and how long Clara retains its copy. You can preview access, stop collection, or delete Clara’s retained copies at any time. Those actions never delete original records from Health Connect.")
 		Text(

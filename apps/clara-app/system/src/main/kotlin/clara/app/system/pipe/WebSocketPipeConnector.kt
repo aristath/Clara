@@ -59,13 +59,12 @@ class WebSocketPipeConnector(
 	override var onClosed: (String) -> Unit = {}
 
 	init {
-		require(endpoint.transport == BoxEndpoint.Transport.CLOUDFLARE) { "WebSocket connector requires a Cloudflare endpoint" }
 		val request =
 			Request
 				.Builder()
-				.url(endpoint.wsUrl!!)
-				.header("X-Clara-User", endpoint.accessUser!!)
-				.header("Authorization", "Bearer ${endpoint.bearerToken!!}")
+				.url(endpoint.wsUrl)
+				.header("X-Clara-User", endpoint.accessUser)
+				.header("Authorization", "Bearer ${endpoint.bearerToken}")
 				.build()
 		socket =
 			client.newWebSocket(

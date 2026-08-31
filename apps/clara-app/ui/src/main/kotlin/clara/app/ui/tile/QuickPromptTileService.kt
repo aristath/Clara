@@ -15,7 +15,7 @@ class QuickPromptTileService : TileService() {
 		qsTile?.apply {
 			state = Tile.STATE_ACTIVE
 			label = "Clara"
-			subtitle = if (DataSyncService.connectionState.value.connected) "Tor connected" else "Quick prompt"
+			subtitle = if (DataSyncService.connectionState.value.connected) "Clara connected" else "Quick prompt"
 			contentDescription = "Ask Clara"
 			updateTile()
 		}

@@ -19,7 +19,7 @@ specified in [Android phone folders](android-phone-folders.md).
 Android's share sheet is a second entry point for the same workflow. Shared
 text, links, one file, or several files open a new Clara chat. `content://`
 streams are copied immediately into Clara's durable private staging area so the
-draft survives navigation, process death, a lost Tor circuit, and a compatible
+draft survives navigation, process death, a lost Cloudflare circuit, and a compatible
 application upgrade. File-provider grants are not treated as durable storage.
 
 Images are uploaded to Clara's existing asset store and become native image
@@ -28,8 +28,8 @@ parts in the message. Video, audio, and documents are uploaded to a unique
 attachment context. This preserves Clara's existing Files and chat models
 instead of creating a separate Android-only media store.
 
-All file bytes use the authenticated paired Pipe over Tor. There is no LAN,
-clearnet, or Google transport. Uploads are resumable and identified by a stable
+All file bytes use the authenticated paired Pipe through Cloudflare. There is no LAN
+fallback, Google transport, or second connection path. Uploads are resumable and identified by a stable
 upload ID. The app retains a failed or interrupted staged upload and exposes
 retry and discard controls. Successful staging is removed only after Core has
 acknowledged the upload and the resulting image or file reference has been

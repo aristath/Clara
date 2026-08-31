@@ -17,7 +17,7 @@ Conversation exposes two Core tools:
   and an optional label.
 
 Core validates and durably queues the request for one owned, non-revoked paired
-phone. The Android app receives it only through the authenticated v3 onion
+phone. The Android app receives it only through the authenticated v4 Cloudflare endpoint
 Pipe. A private notification shows the exact time or duration, repeat schedule,
 and label. **Cancel** records a durable denial and does nothing to the clock.
 **Continue** is required for every request; there is no silent or preauthorized
@@ -54,7 +54,7 @@ exact notification content, denial, intent action and extras, permission
 declaration, component neutrality, and durable outbox reporting.
 
 The disposable-emulator release gate can exercise a real timer through the
-production Tor Pipe and exact signed, minified APK:
+production Cloudflare Pipe and exact signed, minified APK:
 
 ```sh
 cd apps/clara-app

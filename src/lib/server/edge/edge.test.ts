@@ -83,7 +83,7 @@ describe("paired devices store", () => {
 
 describe("box identity", () => {
 	it("creates the Ed25519 identity once and keeps it stable (QR carries the pubkey)", async () => {
-		const { getBoxIdentity, pipeQrPayload } = await import("$lib/server/edge/identity")
+		const { getBoxIdentity } = await import("$lib/server/edge/identity")
 		const first = getBoxIdentity()
 		expect(existsSync(first.keyPath)).toBe(true)
 		expect(existsSync(first.certPath)).toBe(true)
@@ -100,25 +100,6 @@ describe("box identity", () => {
 		const cert = new X509Certificate(readFileSync(first.certPath, "utf8"))
 		const spki = cert.publicKey.export({ type: "spki", format: "der" }) as Buffer
 		expect(spki.subarray(spki.length - 32).toString("base64")).toBe(first.publicKeyBase64)
-
-		// QR payload v3: identity + Tor onion (the sole transport and not
-		// derivable from the pubkey, so it must be carried) + one-time
-		// pairing token. (Query values are percent-encoded — base64's += —
-		// the app decodes them with URLSearchParams.)
-		const payload = pipeQrPayload(4100, {
-			onion: "example.onion.invalid",
-			token: "tok123",
-			expiresAt: 1780000000000,
-		})
-		const [scheme, query] = payload.split("?")
-		expect(scheme).toBe("clara-pipe://v3")
-		const params = new URLSearchParams(query ?? "")
-		expect(params.get("pk")).toBe(first.publicKeyBase64)
-		expect(params.has("host")).toBe(false)
-		expect(params.get("port")).toBe("4100")
-		expect(params.get("onion")).toBe("example.onion.invalid")
-		expect(params.get("token")).toBe("tok123")
-		expect(params.get("exp")).toBe("1780000000000")
 	})
 
 	it("creates Cloudflare QR payloads without exposing the bearer in status", async () => {

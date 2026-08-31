@@ -64,7 +64,7 @@ class ChatHistoryLoaderTest {
 					readState = { state },
 					fetchAndCommitPage = { beforeId ->
 						firstRequested += beforeId
-						if (beforeId != null) error("Tor unavailable")
+						if (beforeId != null) error("Clara unavailable")
 						ChatHistoryPage(mapOf("messages:50" to "newest"), 50).also { page ->
 							state = ChatHistoryCacheState(started = true, complete = false, nextBeforeId = page.nextBeforeId)
 						}

@@ -66,9 +66,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 		hostname,
 		close: () => {
 			closing ??= (async () => {
-				// Reap the detached Tor process before waiting for HTTP keep-alive
-				// connections. A service restart may otherwise SIGKILL the Core while
-				// close() is still waiting and leave Tor holding its data-directory lock.
+				// Stop the pipe edge before waiting for HTTP keep-alive connections.
 				await stopPipeEdge()
 				await closeHttpServer()
 			})()

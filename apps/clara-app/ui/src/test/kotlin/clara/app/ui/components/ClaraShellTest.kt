@@ -9,9 +9,9 @@ import org.junit.jupiter.api.Test
 class ClaraShellTest {
 	@Test
 	fun `route label communicates meaning without relying on colour`() {
-		assertEquals("Syncing with Clara", routePresentation(ConnectionSnapshot(connected = true, route = "TOR")).label)
-		assertEquals("Tor connected", routePresentation(ConnectionSnapshot(connected = true, route = "TOR", lastSyncAt = 1)).label)
-		assertEquals("Starting private route", routePresentation(ConnectionSnapshot(message = "Starting Tor…")).label)
+		assertEquals("Syncing with Clara", routePresentation(ConnectionSnapshot(connected = true, route = "CLOUDFLARE")).label)
+		assertEquals("Clara connected", routePresentation(ConnectionSnapshot(connected = true, route = "CLOUDFLARE", lastSyncAt = 1)).label)
+		assertEquals("Connecting to Clara", routePresentation(ConnectionSnapshot(message = "pipe closed — reconnecting")).label)
 		assertEquals("Offline", routePresentation(ConnectionSnapshot()).label)
 	}
 

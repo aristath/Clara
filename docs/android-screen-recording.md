@@ -36,7 +36,7 @@ MP4 is atomically published for review. Process-death remnants, invalid metadata
 expired drafts, oversized files, and incomplete video are deleted rather than
 shown as recordings. A finished recording remains private until the user previews
 it and taps **Add**. It then enters the existing durable, resumable workspace
-upload queue and crosses only the authenticated Tor Pipe into
+upload queue and crosses only the authenticated Cloudflare Pipe into
 `Incoming/Android`; it is never a public media-library item.
 
 ## Verification

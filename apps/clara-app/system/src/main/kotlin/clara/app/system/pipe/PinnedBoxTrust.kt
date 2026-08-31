@@ -25,7 +25,7 @@ import javax.net.ssl.X509TrustManager
  * cannot pass.
  *
  * Hostname checking is disabled because the box presents CN=clara-pipe behind
- * its onion service; the identity pin is the trust anchor.
+ * its configured endpoint; the identity pin is the trust anchor.
  */
 class PinnedBoxTrust(
 	private val pinnedPubkey: ByteArray,

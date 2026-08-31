@@ -9,9 +9,8 @@ export const GET: RequestHandler = () => {
 	return json({
 		enabled: state.running,
 		port: state.port,
-		rungs: state.running ? ["tor", ...(state.cloudflare.running ? ["cloudflare"] : [])] : [],
+		rungs: state.running && state.cloudflare.running ? ["cloudflare"] : [],
 		pubkey: identity?.publicKeyBase64 ?? null,
-		onion: state.onion,
 		cloudflare: {
 			enabled: state.cloudflare.running,
 			host: state.cloudflare.host,

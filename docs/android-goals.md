@@ -35,8 +35,8 @@ The following scope decisions are settled:
   and other Core capabilities. Device providers and Android system roles are
   additional interfaces, context sources, and action surfaces; they do not
   displace Clara's data models, tools, web interface, or Core behavior.
-- **Tor only.** Every Clara phone-to-box connection uses the authenticated Clara
-  Pipe over the paired v3 onion service. There is no LAN route, IP route,
+- **Cloudflare only.** Every Clara phone-to-box connection uses the authenticated Clara
+  Pipe over the paired v4 Cloudflare endpoint. There is no LAN fallback,
   discovery route, clearnet fallback, or Firebase Cloud Messaging dependency.
 - **Capability without clutter.** Clara should gain every useful capability
   Android legitimately exposes, but the app must not turn each capability into
@@ -51,7 +51,7 @@ The following scope decisions are settled:
   by appearing on the phone.
 - **Battery is a product constraint.** Clara does not remain connected merely
   to simulate push delivery. Android-managed listeners collect locally; durable
-  queues and bounded WorkManager synchronization deliver data through Tor. A
+  queues and bounded WorkManager synchronization deliver data through Cloudflare. A
   persistent live connection exists only while Clara is in active use or when
   the user explicitly enables it.
 - **Native, final-quality experience.** Every screen is minimal, coherent,
@@ -76,7 +76,7 @@ The following scope decisions are settled:
   for newly created records so they can be edited again before their first
   server acknowledgement.
 - Pending mutations retain their causal order and dependencies. Reconnection
-  replays them automatically through the authenticated Tor Pipe with stable
+  replays them automatically through the authenticated Cloudflare Pipe with stable
   idempotency keys, without duplicate records or repeated side effects.
 - Server acknowledgements reconcile local identities and canonical Core state
   without a visible rollback or disappearance. Concurrent Core and Android
@@ -96,7 +96,7 @@ The following scope decisions are settled:
 - First pairing synchronizes conversation metadata and a canonical message
   high-water cursor, not the owner's entire transcript archive. Opening an
   uncached conversation publishes its newest page first and checkpoints older
-  pages as they arrive through Tor. Opening a complete cached conversation is
+  pages as they arrive through Cloudflare. Opening a complete cached conversation is
   a local-only operation and makes no network request.
 
 ## Core Android experience
@@ -105,11 +105,11 @@ The following scope decisions are settled:
 
 - Pair by scanning the QR code in Clara's web interface.
 - Pair by opening the same single-use payload as an Android app link.
-- Validate payload version, expiry, onion identity, device keys, replay, and
+- Validate payload version, expiry, Cloudflare endpoint, device keys, replay, and
   malformed input through one shared validation path.
-- Offer manual recovery without introducing a non-Tor connection path.
+- Pair only through the QR payload without introducing a non-Cloudflare connection path.
 - Preserve the phone identity and pinned box identity across upgrades.
-- Display pairing, Tor bootstrap, authentication, synchronization, offline,
+- Display pairing, Cloudflare connection, authentication, synchronization, offline,
   retry, revocation, and recovery states in plain language.
 - Allow the user to inspect paired-device identity, revoke the phone, unpair,
   and pair again safely.
@@ -388,7 +388,7 @@ The following scope decisions are settled:
 - Open applications, settings pages, links, documents, maps, contacts, compose
   screens, and other supported Android destinations.
 - For Core-requested documents, validate the exact workspace path or immutable
-  asset before queueing; stream only through the authenticated Tor Pipe into
+  asset before queueing; stream only through the authenticated Cloudflare Pipe into
   private storage; cap, resume, checksum-verify, and atomically publish the
   download; then show the actual filename, MIME type, and size before a separate
   local Open action grants the selected Android viewer temporary read-only
@@ -435,7 +435,7 @@ content cannot grant itself tool authority or override user, agent, or system
 instructions.
 
 Android listeners and observers write promptly to the encrypted local queue but
-do not each establish their own Tor connection. Synchronization uses the
+do not each establish their own Cloudflare connection. Synchronization uses the
 existing bounded background schedule, opportunistic connected sessions, and an
 explicit live mode. No feature may add a hidden LAN or clearnet transport.
 
@@ -474,9 +474,9 @@ explicit live mode. No feature may add a hidden LAN or clearnet transport.
 - Support notification actions and inline replies through the same crash-safe
   outbox as actions performed in the app.
 - Keep Core notifications durable per device until acknowledged.
-- Schedule periodic Tor catch-up through WorkManager at Android's supported
+- Schedule periodic Cloudflare catch-up through WorkManager at Android's supported
   cadence and perform bounded opportunistic work after meaningful local events.
-- Do not keep Tor connected solely to reduce notification latency.
+- Do not keep Cloudflare connected solely to reduce notification latency.
 - Allow an explicit realtime mode with an honest persistent notification and
   visible battery implications.
 - Restore reminders, listeners, observers, widgets, and eligible work after
@@ -512,7 +512,7 @@ a justification for misrepresenting these boundaries.
 - Replacing the user's SMS application.
 - Replacing the user's dialer or in-call UI.
 - Using FCM or any Google push service as Clara's transport.
-- LAN, IP, mDNS, hostname, public relay, or clearnet transport and fallback.
+- LAN, IP, mDNS, hostname, Firebase transport, or fallback connection path.
 - Requesting a permission merely because it exists, without delivering a
   complete useful capability behind it.
 - Building a VPN, device-administrator mode, or other intimidating system
@@ -543,7 +543,7 @@ A feature is complete only when all applicable parts of this contract are met:
 - Instrumented tests cover real Android permissions, roles, special access,
   services, providers, widgets, notifications, background work, process death,
   rotation, accessibility, and system UI handoffs.
-- End-to-end tests exercise the production Pipe against Clara Core over Tor.
+- End-to-end tests exercise the production Pipe against Clara Core through Cloudflare.
 - Sensitive and assistant-powered actions have adversarial tests for prompt
   injection, stale confirmation, unexpected UI, replay, and unauthorized scope.
 - The optimized signed APK is tested on a representative Android 16 emulator and

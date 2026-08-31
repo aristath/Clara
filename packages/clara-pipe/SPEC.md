@@ -13,9 +13,8 @@ compatibly; removing or changing existing wire semantics requires CLP2.
 
 One bidirectional, resumable, idempotent, checksummed channel carrying sync
 deltas, idempotent writes, live run streams, liveness events, and lazy file
-fetches. It runs over TLS 1.3 (platform stack, pinned device keys) on a single
-TCP port. The protocol is transport-agnostic: the same frames flow over LAN
-direct, IPv6/IPv4 direct, hole-punched sockets, and Tor.
+fetches. It runs over TLS 1.3 (platform stack, pinned device keys) behind a
+single Cloudflare WebSocket endpoint.
 
 ## 2. Invariants (what never changes)
 
@@ -57,22 +56,22 @@ verified by signature or health.
 
 ## 4. Frame types
 
-| `t`               | dir       | reply                                             | notes                                                                                                                                                                                     |
-| ----------------- | --------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hello`           | both      | `hello.ack` / `hello.reject`                      | first app frame; carries `role` (`box`/`phone`) and `client {name, version}`                                                                                                              |
-| `auth`            | phone→box | `auth.ack` / `auth.reject`                        | right after `hello`; `{phonePubkey, signature, user?, pin?, pairingToken?, label?}` — every path proves key possession; QR pairing adds `pairingToken`; manual recovery adds `user`+`pin` |
-| `sync.req`        | app→box   | `sync.res`                                        | cursor-based changelog pull (§6)                                                                                                                                                          |
-| `write`           | app→box   | `write.ack`                                       | idempotent op dispatch (§7)                                                                                                                                                               |
-| `rpc.req`         | app→box   | `rpc.res`                                         | authenticated, side-effect-free reads (§7.1)                                                                                                                                              |
-| `stream.sub`      | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                                                                                      |
-| `event.push`      | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                                                                                     |
-| `file.get`        | app→box   | `file.chunk`\* / `file.reject`                    | resumable workspace/asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                                                                     |
-| `file.cancel`     | app→box   | —                                                 | stops an in-flight `file.get` selected by `targetReq`; used when the local consumer is cancelled                                                                                          |
-| `file.put`        | app→box   | `file.put.ack` / `file.put.reject`                | starts or resumes a hash-addressed workspace/asset upload; ack returns the durable `nextOffset`                                                                                           |
-| `file.put.chunk`  | app→box   | `file.put.ack` / `file.put.reject`                | one base64 chunk at the exact acknowledged offset; final chunk verifies and atomically publishes                                                                                          |
-| `file.put.cancel` | app→box   | `file.put.ack`                                    | removes an incomplete staged upload                                                                                                                                                       |
-| `ping` / `pong`   | both      | each other                                        | liveness                                                                                                                                                                                  |
-| `bye`             | both      | —                                                 | polite close                                                                                                                                                                              |
+| `t`               | dir       | reply                                             | notes                                                                                                                                     |
+| ----------------- | --------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `hello`           | both      | `hello.ack` / `hello.reject`                      | first app frame; carries `role` (`box`/`phone`) and `client {name, version}`                                                              |
+| `auth`            | phone→box | `auth.ack` / `auth.reject`                        | right after `hello`; `{phonePubkey, signature, pairingToken?, label?}` — every path proves key possession; QR pairing adds `pairingToken` |
+| `sync.req`        | app→box   | `sync.res`                                        | cursor-based changelog pull (§6)                                                                                                          |
+| `write`           | app→box   | `write.ack`                                       | idempotent op dispatch (§7)                                                                                                               |
+| `rpc.req`         | app→box   | `rpc.res`                                         | authenticated, side-effect-free reads (§7.1)                                                                                              |
+| `stream.sub`      | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                                      |
+| `event.push`      | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                                     |
+| `file.get`        | app→box   | `file.chunk`\* / `file.reject`                    | resumable workspace/asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                     |
+| `file.cancel`     | app→box   | —                                                 | stops an in-flight `file.get` selected by `targetReq`; used when the local consumer is cancelled                                          |
+| `file.put`        | app→box   | `file.put.ack` / `file.put.reject`                | starts or resumes a hash-addressed workspace/asset upload; ack returns the durable `nextOffset`                                           |
+| `file.put.chunk`  | app→box   | `file.put.ack` / `file.put.reject`                | one base64 chunk at the exact acknowledged offset; final chunk verifies and atomically publishes                                          |
+| `file.put.cancel` | app→box   | `file.put.ack`                                    | removes an incomplete staged upload                                                                                                       |
+| `ping` / `pong`   | both      | each other                                        | liveness                                                                                                                                  |
+| `bye`             | both      | —                                                 | polite close                                                                                                                              |
 
 `auth.ack` carries `{deviceId, user}`. `write.ack` carries
 `{ok, ref?, error?, retryable?}` — `retryable` means "retry the same
@@ -568,31 +567,22 @@ The web Connect screen (reachable only by an authenticated web session)
 renders a QR encoding:
 
 ```
-clara-pipe://v3?pk=<box pub, base64>&port=<pipe port>&onion=<v3 onion>&token=<one-time>&exp=<epoch ms>
+clara-pipe://v4?pk=<box pub, base64>&url=<wss URL>&user=<access user>&bearer=<bearer token>&token=<one-time>&exp=<epoch ms>
 ```
 
 Query values are URL-encoded (base64's `+ / =`). The phone parses it, pins
-`pk` as the TLS trust anchor, starts its local Tor client, dials
-`onion:<pipe port>` through it, and sends `auth {phonePubkey, signature, pairingToken}`
-— the box consumes the token (single-use, 5-minute TTL, in-memory) and pairs
-the device to the user the web session minted it for. No PIN, no manual
-entry: scanning is the whole interaction.
+`pk` as the TLS trust anchor, dials the Cloudflare WebSocket endpoint in
+`url`, sends `X-Clara-User` and `Authorization: Bearer <bearer>`, and then
+sends `auth {phonePubkey, signature, pairingToken}`. The box consumes the
+token (single-use, 5-minute TTL, in-memory) and pairs the device to the user
+the web session minted it for. No PIN, no manual entry: scanning is the whole
+interaction.
 
-`onion` is the box's v3 hidden-service address, served over the same TLS
-pipe (the onion port maps to the local pipe port). It is **not derivable
-from `pk`**: tor 0.4.9 ignores every text seed format for
-`hs_ed25519_secret_key` (base32 with/without `ED25519 V3` prefix, 64- and
-66-byte — verified against 0.4.9.11), so the address key is random and
-tor-managed. The QR must therefore carry the onion. The key PERSISTS in
-the box's durable Clara data directory, so the onion is stable across
-restarts, reboots, and deployment rebuilds. The first published hostname is
-pinned separately; a missing/replaced Tor key is reported as an identity
-failure and is never silently advertised as a new Clara address.
-Trust is still anchored on `pk` alone — a forged QR with a different onion
-fails the TLS pin check at the handshake. `onion` is absent while the
-box's tor hasn't published (yet); the app refuses to pair from such a QR
-(refresh the screen). The Android app accepts no direct-host field and dials
-only the pinned onion endpoint through its embedded Tor client.
+The server-side Cloudflare proxy accepts only the configured access users and
+bearer token before forwarding to Clara's loopback pipe. Trust is still
+anchored on `pk`; a forged QR with a different backend identity fails the TLS
+pin check at the handshake. The Android app accepts only the v4 QR shape and
+dials only the configured `wss://` endpoint.
 
 Threat model: the QR is only shown on an already-authenticated screen; a
 photographed QR is a time-boxed (5 min) single-use pair to the owner's own

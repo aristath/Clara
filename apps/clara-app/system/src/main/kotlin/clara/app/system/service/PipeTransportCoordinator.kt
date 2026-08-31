@@ -4,7 +4,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Process-wide ownership of Clara's authenticated Tor pipe.
+ * Process-wide ownership of Clara's authenticated pipe.
  *
  * A foreground service can start while a bounded WorkManager catch-up is
  * still unwinding. Cancellation is cooperative, so cancellation alone cannot

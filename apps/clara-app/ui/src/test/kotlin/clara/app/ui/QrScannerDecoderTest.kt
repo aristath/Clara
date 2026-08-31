@@ -10,7 +10,7 @@ class QrScannerDecoderTest {
 	@Test
 	fun `decodes a real Clara QR from a padded CameraX luminance plane`() {
 		val payload =
-			"clara-pipe://v3?pk=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8%3D&port=4100&onion=${"a".repeat(56)}.onion&token=pairing_token_1234567890&exp=1999999999999"
+			"clara-pipe://v4?pk=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8%3D&url=wss%3A%2F%2Fclara.example.invalid%2Fapi%2Fpipe%2Fws&user=user-1&bearer=pairing_token_1234567890&token=pairing_token_1234567890&exp=1999999999999"
 		val width = 640
 		val height = 640
 		val rowStride = width + 19

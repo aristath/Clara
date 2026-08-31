@@ -63,7 +63,14 @@ data class ConnectStatus(
 	val enabled: Boolean,
 	val port: Int?,
 	val rungs: List<String>,
-	val onion: String?,
+	val cloudflare: CloudflareStatus?,
+)
+
+data class CloudflareStatus(
+	val enabled: Boolean,
+	val host: String?,
+	val path: String?,
+	val user: String?,
 )
 
 data class PairedDevice(
@@ -82,7 +89,15 @@ fun parseConnectStatus(value: JsonObject?): ConnectStatus? {
 		enabled = value.bool("enabled") ?: false,
 		port = value.int("port"),
 		rungs = value.arrayValue("rungs")?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty(),
-		onion = value.string("onion"),
+		cloudflare =
+			(value["cloudflare"] as? JsonObject)?.let { cloudflare ->
+				CloudflareStatus(
+					enabled = cloudflare.bool("enabled") ?: false,
+					host = cloudflare.string("host"),
+					path = cloudflare.string("path"),
+					user = cloudflare.string("user"),
+				)
+			},
 	)
 }
 
@@ -189,7 +204,7 @@ fun ConnectScreen(
 				Modifier.fillMaxWidth(),
 				verticalAlignment = Alignment.CenterVertically,
 			) {
-				Text("Tor connection", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+				Text("Clara connection", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
 				TextButton(onClick = { refresh += 1 }, enabled = !loading) { Text(if (loading) "Reading…" else "Refresh") }
 			}
 		}
@@ -214,7 +229,8 @@ fun ConnectScreen(
 					}
 					ConnectionFact("Port", status?.port?.toString() ?: "—")
 					ConnectionFact("Transport", status?.rungs?.singleOrNull()?.uppercase() ?: "—")
-					ConnectionFact("Private address", status?.onion ?: "Not published")
+					ConnectionFact("Endpoint", status?.cloudflare?.let { "${it.host ?: "—"}${it.path ?: ""}" } ?: "—")
+					ConnectionFact("Access user", status?.cloudflare?.user ?: "—")
 				}
 			}
 		}
@@ -256,7 +272,7 @@ fun ConnectScreen(
 						Column(Modifier.weight(1f)) {
 							Text("Stay connected after leaving Clara", style = MaterialTheme.typography.titleMedium)
 							Text(
-								"Uses a persistent Android notification for realtime chat through Tor.",
+								"Uses a persistent Android notification for realtime chat.",
 								style = MaterialTheme.typography.bodyMedium,
 								color = MaterialTheme.colorScheme.onSurfaceVariant,
 							)
@@ -268,7 +284,7 @@ fun ConnectScreen(
 						)
 					}
 					Text(
-						"Scan a fresh code from this Clara box to restore access or refresh its onion address. Your offline data and drafts stay on this phone.",
+						"Scan a fresh code from this Clara box to restore access. Your offline data and drafts stay on this phone.",
 						style = MaterialTheme.typography.bodyMedium,
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 					)

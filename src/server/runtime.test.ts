@@ -22,7 +22,7 @@ describe("Clara server runtime", () => {
 		mocks.closeHttp.mockImplementation((callback) => callback())
 	})
 
-	it("stops the Pipe and Tor supervisor before closing HTTP", async () => {
+	it("stops the Pipe edge before closing HTTP", async () => {
 		const handle = startClaraServer({ port: 3210, log: false })
 
 		await handle.close()

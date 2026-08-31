@@ -2447,7 +2447,7 @@ private fun ChatTestApp(
 	ClaraTheme {
 		ClaraShell(
 			navigation = NavigationState(),
-			connection = ConnectionSnapshot(connected = true, route = "TOR"),
+			connection = ConnectionSnapshot(connected = true, route = "CLOUDFLARE"),
 			statusText = "🌿 Ready",
 			chatSessions = chatSessions,
 			activeChatSessionId = controller.activeSessionId,
@@ -2637,7 +2637,7 @@ internal class FakePrimarySource(
 	var draftSaveSuccess: Boolean = true,
 	var sensitiveDraftSaveSuccess: Boolean = true,
 ) : ClaraDataSource {
-	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "TOR"))
+	override val connection: StateFlow<ConnectionSnapshot> = MutableStateFlow(ConnectionSnapshot(connected = true, route = "CLOUDFLARE"))
 	private val revisions = MutableStateFlow(0L)
 	private val currentRows = rows.toMutableMap()
 	override val revision: StateFlow<Long> = revisions

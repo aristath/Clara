@@ -15,8 +15,16 @@ class ConnectScreenTest {
 				buildJsonObject {
 					put("enabled", true)
 					put("port", 4100)
-					put("rungs", buildJsonArray { add(JsonPrimitive("tor")) })
-					put("onion", "private.onion")
+					put("rungs", buildJsonArray { add(JsonPrimitive("cloudflare")) })
+					put(
+						"cloudflare",
+						buildJsonObject {
+							put("enabled", true)
+							put("host", "clara.example.invalid")
+							put("path", "/api/pipe/ws")
+							put("user", "user-1")
+						},
+					)
 				},
 			)
 		val devices =
@@ -41,8 +49,9 @@ class ConnectScreenTest {
 				},
 			)
 
-		assertEquals(listOf("tor"), status?.rungs)
+		assertEquals(listOf("cloudflare"), status?.rungs)
 		assertEquals(4100, status?.port)
+		assertEquals("clara.example.invalid", status?.cloudflare?.host)
 		assertEquals("Nothing Phone", devices.single().label)
 	}
 }

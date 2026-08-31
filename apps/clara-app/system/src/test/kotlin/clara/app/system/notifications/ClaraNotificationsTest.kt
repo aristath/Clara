@@ -62,8 +62,8 @@ class ClaraNotificationsTest {
 
 	@Test
 	fun `local problem ids are deterministic positive and avoid foreground service id`() {
-		val first = stableLocalNotificationId("problem:tor-unavailable")
-		assertEquals(first, stableLocalNotificationId("problem:tor-unavailable"))
+		val first = stableLocalNotificationId("problem:clara-unavailable")
+		assertEquals(first, stableLocalNotificationId("problem:clara-unavailable"))
 		assertTrue(first >= 2)
 	}
 }

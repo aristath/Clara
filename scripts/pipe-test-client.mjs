@@ -14,7 +14,6 @@
  */
 
 import { X509Certificate, createPublicKey, generateKeyPairSync, randomUUID } from "node:crypto"
-import { connect as netConnect } from "node:net"
 import { connect as tlsConnect } from "node:tls"
 import process from "node:process"
 
@@ -34,7 +33,6 @@ const user = args.user
 const pin = args.pin
 const content = args.content ?? "hello from the pipe smoke client"
 const host = args.host ?? "127.0.0.1"
-const socks5 = args.socks5 // "host:port" — route the connection through a SOCKS5 proxy (e.g. a local tor)
 
 if (!boxPubkey || !user || !pin) {
 	console.error(
@@ -96,72 +94,6 @@ class FrameReader {
 }
 
 // ---------------------------------------------------------------------------
-// Optional SOCKS5 tunnel (minimal client, no auth) — for reaching the box
-// through a local tor when the target is an .onion address.
-// ---------------------------------------------------------------------------
-function socksReader(sock) {
-	// Buffer-aware: a TCP chunk may carry more bytes than the current wait
-	// expects (tor sends the whole SOCKS5 reply in one packet); the excess
-	// must be retained, not discarded.
-	let pending = Buffer.alloc(0)
-	let waiter = null
-	sock.on("data", (c) => {
-		pending = Buffer.concat([pending, c])
-		if (waiter && pending.length >= waiter.n) {
-			const { n, res } = waiter
-			waiter = null
-			const out = pending.subarray(0, n)
-			pending = pending.subarray(n)
-			res(out)
-		}
-	})
-	sock.on("error", (e) => {
-		if (waiter) {
-			waiter.rej(e)
-			waiter = null
-		}
-	})
-	return (n) =>
-		new Promise((res, rej) => {
-			if (pending.length >= n) {
-				const out = pending.subarray(0, n)
-				pending = pending.subarray(n)
-				res(out)
-			} else waiter = { n, res, rej }
-		})
-}
-
-async function socks5Tunnel(proxyHost, proxyPort, host, port) {
-	const sock = netConnect(proxyPort, proxyHost)
-	await new Promise((res, rej) => {
-		sock.once("connect", res)
-		sock.once("error", rej)
-	})
-	const read = socksReader(sock)
-	sock.write(Buffer.from([0x05, 0x01, 0x00]))
-	const greet = await read(2)
-	if (greet[0] !== 0x05 || greet[1] !== 0x00) throw new Error(`socks5: no acceptable auth method (got ${greet[1]})`)
-	const hBuf = Buffer.from(host, "utf8")
-	sock.write(
-		Buffer.concat([
-			Buffer.from([0x05, 0x01, 0x00, 0x03, hBuf.length]),
-			hBuf,
-			Buffer.from([(port >> 8) & 0xff, port & 0xff]),
-		]),
-	)
-	const head = await read(4)
-	if (head[0] !== 0x05 || head[1] !== 0x00) throw new Error(`socks5: connect failed (rep=${head[1]})`)
-	const atyp = head[3]
-	if (atyp === 3) {
-		const [lenByte] = await read(1)
-		await read(lenByte + 2)
-	} else {
-		await read((atyp === 1 ? 4 : 16) + 2)
-	}
-	return sock
-}
-
-// ---------------------------------------------------------------------------
 // Client
 // ---------------------------------------------------------------------------
 const keypair = generateKeyPairSync("ed25519")
@@ -206,9 +138,7 @@ function onTlsConnected() {
 		socket.destroy()
 		process.exit(1)
 	}
-	console.log(
-		`✔ pinned identity verified (leaf issued by pinned Ed25519, TLS to ${host}:${port}${socks5 ? ` via socks5 ${socks5}` : ""})`,
-	)
+	console.log(`✔ pinned identity verified (leaf issued by pinned Ed25519, TLS to ${host}:${port})`)
 	start()
 }
 
@@ -222,14 +152,7 @@ function attach(s) {
 }
 
 async function openConnection() {
-	if (socks5) {
-		const [sh, sp] = socks5.split(":")
-		console.log(`socks5 tunnel via ${sh}:${sp} → ${host}:${port}`)
-		const raw = await socks5Tunnel(sh, Number(sp), host, port)
-		attach(tlsConnect({ socket: raw, rejectUnauthorized: false, servername: host }, onTlsConnected))
-	} else {
-		attach(tlsConnect({ host, port, rejectUnauthorized: false }, onTlsConnected))
-	}
+	attach(tlsConnect({ host, port, rejectUnauthorized: false }, onTlsConnected))
 }
 void openConnection().catch((err) => {
 	console.error("✘ connect failed:", err.message)

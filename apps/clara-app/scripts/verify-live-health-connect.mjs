@@ -83,7 +83,7 @@ try {
 			return firstCommand?.status === "executed" && claraRecord !== null
 		},
 		240_000,
-		"The reviewed Clara Health Connect write did not complete and return through Tor",
+		"The reviewed Clara Health Connect write did not complete and return through Clara",
 	)
 	assertExecuted(firstCommand)
 	assertClaraRecord(claraRecord, firstCommandId)

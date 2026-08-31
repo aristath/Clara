@@ -56,7 +56,7 @@ class AssistantSessionScreenInstrumentedTest {
 			}
 		}
 
-		compose.onNodeWithText("Tor connected").assertIsDisplayed()
+		compose.onNodeWithText("Clara connected").assertIsDisplayed()
 		compose.onNodeWithText("Screen context · Firefox").assertIsDisplayed()
 		compose.onAllNodesWithText("Visible page").assertCountEquals(0)
 		compose.onNodeWithContentDescription("Expand screen context").performClick()

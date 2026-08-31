@@ -85,7 +85,7 @@ class SyncEngine(
 		connector = conn
 		conn.onClosed = { reason ->
 			lastError = "pipe closed: $reason"
-			// The owning service re-dials the onion endpoint.
+			// The owning service re-dials the configured endpoint.
 		}
 		val existing = liveSync
 		if (existing != null) {

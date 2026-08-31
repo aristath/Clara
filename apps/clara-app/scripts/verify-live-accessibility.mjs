@@ -84,7 +84,7 @@ try {
 			return command?.status !== "pending_confirmation"
 		},
 		240_000,
-		"The reviewed accessibility workflow did not return through Tor",
+		"The reviewed accessibility workflow did not return through Clara",
 	)
 	if (command?.status !== "executed" || command.completed_by !== "android_device") {
 		throw new Error(`The reviewed accessibility workflow ended as ${command?.status ?? "missing"}`)

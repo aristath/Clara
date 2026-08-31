@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { X509Certificate, createHash, createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto"
 import { connect as tlsConnect, type TLSSocket } from "node:tls"
+import { createServer } from "node:net"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import type { ServerType } from "@hono/node-server"
 import { canonicalSha256HexLoose, encodeFrame, FrameParser } from "@clara/pipe"
@@ -49,6 +50,19 @@ interface PipeClient {
 
 let client: PipeClient | null = null
 const openedClients = new Set<PipeClient>()
+
+async function unusedTcpPort(): Promise<number> {
+	const server = createServer()
+	await new Promise<void>((resolve, reject) => {
+		server.once("error", reject)
+		server.listen(0, "127.0.0.1", () => resolve())
+	})
+	const address = server.address()
+	if (!address || typeof address === "string") throw new Error("Could not allocate TCP port")
+	const port = address.port
+	await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())))
+	return port
+}
 
 // Wire delta shapes (SPEC §6) — typed for assertions.
 interface LogDelta {
@@ -318,17 +332,32 @@ beforeAll(async () => {
 	})
 	expect(prefs.ok).toBe(true)
 
+	const cloudflarePort = await unusedTcpPort()
+	const edgeDir = join(claraDir, "edge")
+	mkdirSync(edgeDir, { recursive: true })
+	writeFileSync(
+		join(edgeDir, "cloudflare-proxy.json"),
+		JSON.stringify({
+			host: "clara.test",
+			port: cloudflarePort,
+			path: "/api/pipe/ws",
+			users: ["user-1"],
+			defaultUser: "user-1",
+			bearerToken: "bearer_token_12345678901234567890",
+		}),
+	)
+
 	// Start the pipe edge (production starts it via startBackgroundServices).
 	const { startPipeEdge, pipeState } = await import("$lib/server/edge")
 	startPipeEdge()
 	const deadline = Date.now() + 90_000
 	while (Date.now() < deadline) {
 		const state = pipeState()
-		if (state.running && state.onion) break
+		if (state.running && state.cloudflare?.running) break
 		await new Promise((r) => setTimeout(r, 50))
 	}
 	expect(pipeState().running).toBe(true)
-	expect(pipeState().onion).toMatch(/^[a-z2-7]{56}\.onion$/)
+	expect(pipeState().cloudflare?.running).toBe(true)
 	pipePort = pipeState().port!
 
 	// The "pinned identity" the phone got from the QR (here: the status API).
@@ -386,7 +415,7 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 			),
 		).toBe(true)
 
-		// Phones can request smaller resumable frames for constrained Tor links.
+		// Phones can request smaller resumable frames for constrained links.
 		const boundedSession = await write("session.create", { name: "Bounded sync" }, "e2e-session-bounded-0001")
 		const boundedSessionId = boundedSession.ref?.id
 		expect(boundedSessionId).toBeTypeOf("string")
@@ -439,13 +468,14 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 	it("pairs a fresh device via the web QR (one-time token, no PIN)", async () => {
 		// The web Connect screen mints the QR for the session's user.
 		const qr = await json<{ payload: string }>(await api("/api/pipe/qr"))
-		expect(qr.payload.startsWith("clara-pipe://v3?")).toBe(true)
+		expect(qr.payload.startsWith("clara-pipe://v4?")).toBe(true)
 		const [, query] = qr.payload.split("?")
 		const params = new URLSearchParams(query ?? "")
 		expect(params.get("pk")).toBe(boxPubkey)
 		expect(params.has("host")).toBe(false)
-		expect(params.get("onion")).toMatch(/^[a-z2-7]{56}\.onion$/)
-		expect(params.get("port")).toBe(String(pipePort))
+		expect(params.get("url")).toBe("wss://clara.test/api/pipe/ws")
+		expect(params.get("user")).toBe("user-1")
+		expect(params.get("bearer")).toBe("bearer_token_12345678901234567890")
 		expect(params.get("token")).toBeTruthy()
 		expect(Number(params.get("exp")).valueOf()).toBeGreaterThan(Date.now())
 

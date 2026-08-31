@@ -25,7 +25,7 @@ conflicting, duplicate, revoked, or out-of-order scans cannot expose a partial
 address book as current state.
 
 The encrypted phone mirror retains enough approved data for offline resolution
-and queues changes through the authenticated Tor Pipe. Contact observation
+and queues changes through the authenticated Cloudflare Pipe. Contact observation
 does not open a direct network connection or use LAN or clearnet fallback.
 
 ## People, relationships, and resolution
@@ -87,8 +87,8 @@ broad address-book permission.
 
 The live acceptance creates a disposable real Android provider contact with a
 name, phone, email, organization, birthday, and relationship, pairs a clean app
-using only a v3 onion payload, synchronizes the approved snapshot to Core,
-verifies every field there, receives a Core contact-create command through Tor,
+using only a v4 Cloudflare payload, synchronizes the approved snapshot to Core,
+verifies every field there, receives a Core contact-create command through Cloudflare,
 opens the native review editor, proves no contact was silently inserted, and
 returns an attributable result:
 

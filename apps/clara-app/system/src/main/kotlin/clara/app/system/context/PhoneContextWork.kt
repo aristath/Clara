@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** Android-managed local sampling; Tor catch-up remains a separate bounded worker. */
+/** Android-managed local sampling; network catch-up remains a separate bounded worker. */
 object PhoneContextWork {
 	internal const val PERIODIC_WORK = "clara-phone-context-sampling"
 

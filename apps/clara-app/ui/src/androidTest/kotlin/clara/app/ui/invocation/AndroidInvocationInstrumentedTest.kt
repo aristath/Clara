@@ -14,6 +14,7 @@ import clara.app.system.chat.ChatModel
 import clara.app.system.files.LocalUploadStore
 import clara.app.system.files.RemoteFileSource
 import clara.app.system.files.UploadPurpose
+import clara.app.system.pipe.BoxEndpoint
 import clara.app.system.service.DataSyncService
 import clara.app.ui.MainActivity
 import clara.app.ui.files.AndroidChatAttachmentUiActions
@@ -47,8 +48,7 @@ class AndroidInvocationInstrumentedTest {
 			context = context,
 			boxPubkeyB64 = Base64.encodeToString(ByteArray(32) { (it + 1).toByte() }, Base64.NO_WRAP),
 			user = "invocation-test",
-			onion = "b".repeat(56) + ".onion",
-			port = 1,
+			endpoint = BoxEndpoint("wss://clara.example.invalid/api/pipe/ws", "user-1", "token_12345678901234567890"),
 		)
 		context.getSharedPreferences("notification_preferences", Context.MODE_PRIVATE).edit().putBoolean("permission_asked", true).commit()
 	}

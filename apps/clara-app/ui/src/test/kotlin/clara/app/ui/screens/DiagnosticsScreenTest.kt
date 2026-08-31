@@ -89,13 +89,13 @@ class DiagnosticsScreenTest {
 		val report =
 			buildDiagnosticReport(
 				"2026.8.24",
-				ConnectionSnapshot(connected = true, route = "TOR", lastSyncAt = 1_700_000_000_000, user = "private-user"),
+				ConnectionSnapshot(connected = true, route = "CLOUDFLARE", lastSyncAt = 1_700_000_000_000, user = "private-user"),
 				snapshot,
 			)
 
 		assertTrue(report.contains("Android app: 2026.8.24"))
 		assertTrue(report.contains("Clara Core: 2026.8.24-core"))
-		assertTrue(report.contains("Route: Tor onion service"))
+		assertTrue(report.contains("Route: Cloudflare tunnel"))
 		assertTrue(report.contains("Tool servers: 1/2 connected"))
 		assertTrue(!report.contains("private-user"))
 		assertTrue(!report.contains("/secret/workspace"))

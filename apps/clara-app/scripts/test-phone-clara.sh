@@ -138,9 +138,9 @@ run_acceptance() {
 	local expected_version="$3"
 	local encoded output
 	case "$payload" in
-		clara-pipe://v3\?*) ;;
+		clara-pipe://v4\?*) ;;
 		*)
-			echo "Clara did not mint a v3 pairing payload." >&2
+			echo "Clara did not mint a v4 pairing payload." >&2
 			return 1
 			;;
 	esac
@@ -169,7 +169,7 @@ require_inactive_background_delivery() {
 	sleep 3
 	services_dump="$("$ADB" -s "$ANDROID_SERIAL" shell dumpsys activity services clara.app)"
 	if [[ "$services_dump" == *"clara.app.system.service.DataSyncService"* ]]; then
-		echo "Clara's live Tor service is still running while inactive. Disable Keep Clara connected and rerun the phone gate." >&2
+		echo "Clara's live Clara service is still running while inactive. Disable Keep Clara connected and rerun the phone gate." >&2
 		return 1
 	fi
 	jobs_dump="$("$ADB" -s "$ANDROID_SERIAL" shell dumpsys jobscheduler clara.app 2>&1)"
@@ -219,7 +219,7 @@ require_inactive_background_delivery() {
 		sleep 0.25
 	done
 
-	echo "Phone remains inactive; waiting up to ${BACKGROUND_TIMEOUT_SECONDS}s for WorkManager delivery through Tor"
+	echo "Phone remains inactive; waiting up to ${BACKGROUND_TIMEOUT_SECONDS}s for WorkManager delivery through Clara"
 	delivery_deadline=$((SECONDS + BACKGROUND_TIMEOUT_SECONDS))
 	while ((SECONDS < delivery_deadline)); do
 		notification_dump="$("$ADB" -s "$ANDROID_SERIAL" shell dumpsys notification --noredact)"
@@ -247,7 +247,7 @@ require_inactive_background_delivery() {
 	fi
 	BACKGROUND_JOB=""
 	cat "$BACKGROUND_LOG"
-	echo "Inactive-app WorkManager delivery and Core acknowledgement passed through Tor"
+	echo "Inactive-app WorkManager delivery and Core acknowledgement passed through Clara"
 }
 
 cd "$APP_DIR"
@@ -282,7 +282,7 @@ COMMAND_LOG="$(mktemp)"
 		"/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath --env CLARA_SMOKE_DEVICE_LABEL=$DEVICE_MODEL_Q --env CLARA_SMOKE_USER='$CLARA_USER_ID' --env CLARA_SMOKE_STARTED_AT='$REMOTE_STARTED_AT' -w /var/home/aristath/clara clara /usr/bin/node apps/clara-app/scripts/queue-release-smoke-command.mjs"
 ) >"$COMMAND_LOG" 2>&1 &
 COMMAND_JOB="$!"
-run_acceptance "$PAIRING_PAYLOAD" "TOR" "$VERSION_NAME"
+run_acceptance "$PAIRING_PAYLOAD" "CLOUDFLARE" "$VERSION_NAME"
 if ! wait "$COMMAND_JOB"; then
 	cat "$COMMAND_LOG" >&2
 	echo "Signed phone command round-trip failed." >&2
@@ -294,5 +294,5 @@ cat "$COMMAND_LOG"
 restore_interactive_power
 require_inactive_background_delivery
 
-echo "Signed phone acceptance passed on $DEVICE_MODEL ($ANDROID_SERIAL) through Tor"
+echo "Signed phone acceptance passed on $DEVICE_MODEL ($ANDROID_SERIAL) through Clara"
 echo "Clara remains installed and paired; only the temporary test helper was removed."
