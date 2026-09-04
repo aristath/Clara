@@ -33,7 +33,7 @@ import { executeToolCalls } from "./tool-execution"
 import { displayText, normalizeContent, type MessageRole } from "$lib/types/chat"
 import { getSessionsHandle } from "../core/user-db"
 import { generateChatTitle } from "./titles"
-import { loadChatMessages, replaceChatMessages, replaceChatMessagesWithAssistantAnchor } from "./sessions"
+import { loadChatMessages, replaceChatMessagesWithAssistantAnchor } from "./sessions"
 
 const MAX_TOOL_ITERATIONS = 100
 const MAX_TOOL_INTENT_CORRECTIONS = 2
@@ -90,14 +90,11 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 
 		let currentMessages = [...systemMessages, ...cleanMessages]
 		let pendingTransientMessages: typeof currentMessages = []
-		let lastAssistantContent = ""
 		let fullAssistantContent = ""
-		let lastUsageTokens = 0
 		let terminalError: string | null = null
 		let tokenSeq = 0
 		let toolIntentCorrections = 0
 		let executedToolCalls = false
-		let sessionCompacted = false
 		const compactionSettings = {
 			enabled: settings.contextCompaction?.enabled !== false,
 			reservePercent: settings.contextCompaction?.reservePercent ?? 25,
@@ -160,7 +157,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				currentMessages.push(...steeredWireMessages)
 				const newAssistantMessageId = splitAssistantMessage(run)
 				fullAssistantContent = ""
-				lastAssistantContent = ""
 				emitRunSteer(
 					run,
 					steered.map((entry) => entry.messageId),
@@ -253,11 +249,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							...compactingSteerMessages,
 						]
 						fullAssistantContent = ""
-						lastAssistantContent = ""
-						// Provider usage belongs to the request that reported it. Once the
-						// request history is replaced, carrying that value forward can make
-						// postflight immediately compact the fresh summary a second time.
-						lastUsageTokens = 0
 						run.acceptingSteers = true
 						pausedSteers = false
 						promptTokens = estimateRequestTokens(currentMessages, tools)
@@ -301,7 +292,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			pendingTransientMessages = []
 			fullAssistantContent += turn.emittedContent
 			tokenSeq = turn.tokenSeq
-			if (turn.lastUsageTokens > 0) lastUsageTokens = turn.lastUsageTokens
 			if (run.sessionId) persistAssistant(run, fullAssistantContent)
 
 			if (turn.toolCalls.length === 0) {
@@ -340,7 +330,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 						continue
 					}
 				}
-				lastAssistantContent = turn.assistantContent
 				run.acceptingSteers = false
 				break
 			}
@@ -379,62 +368,12 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			return
 		}
 
-		if (compactionSettings.enabled && compactAt) {
-			const messagesWithFinal = [
-				...currentMessages,
-				{ role: "assistant" as const, content: lastAssistantContent },
-			]
-			const tokenCount = lastUsageTokens || estimateRequestTokens(messagesWithFinal, tools)
-			if (tokenCount >= compactAt) {
-				try {
-					const options = {
-						keepRecentTokens: compactionSettings.keepRecentTokens,
-						summaryMaxTokens: compactionSettings.summaryMaxTokens,
-						contextWindow: effectiveContextWindow,
-					}
-					const compactedResult = run.sessionId
-						? await compactStoredConversation(
-								client,
-								settings.defaultModel,
-								storedConversation(run.sessionId),
-								signal,
-								options,
-							)
-						: null
-					const compactedWire =
-						compactedResult?.wireMessages ??
-						(await compactConversation(
-							client,
-							settings.defaultModel,
-							currentMessages,
-							lastAssistantContent,
-							signal,
-							options,
-						))
-					const compactedStored = compactedResult?.storedMessages ?? wireMessagesForStorage(compactedWire)
-					if (run.sessionId) {
-						if (!replaceChatMessages(run.sessionId, compactedStored)) {
-							throw new Error(`Cannot persist compaction: session '${run.sessionId}' no longer exists`)
-						}
-						sessionCompacted = true
-					}
-					const payload = Buffer.from(JSON.stringify(compactedStored)).toString("base64")
-					emitRunCompact(run, payload)
-					emitChatActivity(run, "chat.compaction.completed", {
-						phase: "postflight",
-						tokenCount,
-						contextWindow: effectiveContextWindow,
-					})
-				} catch (err: unknown) {
-					const message = errorMessage(err)
-					console.error("Postflight context compaction failed:", message)
-					emitChatActivity(run, "chat.compaction.failed", { phase: "postflight", error: message })
-				}
-			}
-		}
-
-		if (run.sessionId && !sessionCompacted) persistAssistant(run, fullAssistantContent)
-		if (run.sessionId && !sessionCompacted) queueChatEmbeddingIndex()
+		// Automatic compaction is a preflight operation. Replacing the transcript
+		// after the response has already streamed creates a client-visible gap and
+		// invalidates the assistant row clients are rendering. The next request runs
+		// the same threshold and hard-limit checks before any provider dispatch.
+		if (run.sessionId) persistAssistant(run, fullAssistantContent)
+		if (run.sessionId) queueChatEmbeddingIndex()
 		emitChatActivity(run, "chat.finished", { status: "done" })
 		finishRun(run, "done")
 		if (run.sessionId) {

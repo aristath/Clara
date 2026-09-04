@@ -157,7 +157,12 @@ export function emitRunContextUsage(run: ChatRun, usage: ChatContextUsage) {
 }
 
 export function emitRunCompact(run: ChatRun, payload: string) {
-	emitRunEvent(run, { type: "compaction_committed", payload }, "compaction_committed", { payload })
+	emitRunEvent(
+		run,
+		{ type: "compaction_committed", payload, assistantMessageId: run.assistantMessageId },
+		"compaction_committed",
+		{ payload, assistantMessageId: run.assistantMessageId },
+	)
 }
 
 export function emitRunError(run: ChatRun, error: string) {

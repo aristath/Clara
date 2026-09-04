@@ -497,7 +497,7 @@ describe("chat execution", () => {
 		)
 	})
 
-	it("does not reuse pre-compaction provider usage for the postflight decision", async () => {
+	it("checks the current prompt before each tool-loop provider request", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
 		const toolCall = { id: "tool-1", function: { name: "read_file", arguments: '{"path":"notes.md"}' } }
@@ -682,7 +682,7 @@ describe("chat execution steering", () => {
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
 
-	it("persists automatic compaction on the server before notifying clients", async () => {
+	it("does not replace a persistent transcript after the final response has streamed", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
@@ -705,22 +705,12 @@ describe("chat execution steering", () => {
 			tokenSeq: 0,
 			toolCalls: [],
 		})
-		const compacted = [
-			{ role: "user" as const, content: "[Previous conversation has been summarized.]" },
-			{ role: "assistant" as const, content: "Summary" },
-		]
-		mocks.compactStoredConversation.mockImplementationOnce(() => {
-			expect(run.acceptingSteers).toBe(false)
-			return Promise.resolve({ storedMessages: compacted, wireMessages: compacted })
-		})
-
 		await executeChatRun(run, { messages: [{ role: "user", content: "do the thing" }] })
 
-		expect(mocks.compactStoredConversation).toHaveBeenCalledTimes(1)
-		expect(mocks.replaceChatMessages).toHaveBeenCalledWith("session-1", compacted)
-		expect(mocks.replaceChatMessages.mock.invocationCallOrder[0]).toBeLessThan(
-			mocks.emitRunCompact.mock.invocationCallOrder[0],
-		)
+		expect(mocks.compactStoredConversation).not.toHaveBeenCalled()
+		expect(mocks.replaceChatMessages).not.toHaveBeenCalled()
+		expect(mocks.emitRunCompact).not.toHaveBeenCalled()
+		expect(mocks.persistAssistant).toHaveBeenLastCalledWith(run, "final answer")
 		expect(run.acceptingSteers).toBe(false)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})

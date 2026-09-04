@@ -4,6 +4,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
 import java.util.concurrent.Executors
 import java.util.concurrent.CancellationException
@@ -146,6 +148,31 @@ class DataSyncServiceTest {
 		val text = liveNotificationText(connected = false, error = "private endpoint refused")
 		assertEquals("Private connection unavailable — retrying", text)
 		assertFalse(text.contains("private endpoint"))
+	}
+
+	@Test
+	fun `running selected chat is resumable after reconnect or UI reattach`() {
+		val rows =
+			listOf(
+				buildJsonObject { put("id", "done"); put("ref_id", "a"); put("status", "done"); put("updated_at", 30) },
+				buildJsonObject { put("id", "older"); put("ref_id", "a"); put("status", "running"); put("updated_at", 10) },
+				buildJsonObject { put("id", "latest"); put("ref_id", "a"); put("status", "running"); put("updated_at", 20) },
+				buildJsonObject { put("id", "other"); put("ref_id", "b"); put("status", "running"); put("updated_at", 40) },
+			)
+
+		val target = runningChatStreamSubscription("a", rows)
+		assertEquals(ChatStreamSubscription("a", "latest"), target)
+		assertTrue(target!!.matches("a", "latest"))
+		assertFalse(target.matches("b", "latest"))
+		assertEquals(null, runningChatStreamSubscription("missing", rows))
+		assertEquals(
+			ChatStreamSubscription("a", "acknowledged-before-sync"),
+			resumableChatStreamSubscription("a", emptyList(), ChatStreamSubscription("a", "acknowledged-before-sync")),
+		)
+		assertEquals(
+			null,
+			resumableChatStreamSubscription("a", emptyList(), ChatStreamSubscription("b", "other-session")),
+		)
 	}
 
 }

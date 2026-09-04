@@ -31,7 +31,7 @@ import kotlinx.serialization.json.put
  *   cursors (the state is not mutated before verification).
  */
 
-/** Last good cursor per entity. Log: `{id, del}` object. State: version string. Absent = baseline. */
+/** Last good cursor per entity. Log: `{id, del, upd?}` object. State: version string. Absent = baseline. */
 class SyncState(
 	var cursors: JsonObject = JsonObject(emptyMap()),
 )
@@ -109,7 +109,9 @@ fun applySyncResponse(
 						?: throw SyncError("sync: invalid log cursor for $entity")
 				val id = c["id"]?.jsonPrimitive?.longOrNull
 				val del = c["del"]?.jsonPrimitive?.longOrNull
-				if (id == null || id < 0 || del == null || del < 0) {
+				val updElement = c["upd"]
+				val upd = updElement?.jsonPrimitive?.longOrNull
+				if (id == null || id < 0 || del == null || del < 0 || (updElement != null && (upd == null || upd < 0))) {
 					throw SyncError("sync: invalid log cursor for $entity")
 				}
 				val added = delta["added"]?.jsonArray?.map { it.jsonObject } ?: emptyList()

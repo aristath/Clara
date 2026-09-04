@@ -9,8 +9,8 @@
  *   are emitted as canonical JSON STRINGS (like messages.content).
  * - REAL columns (todo sort_order) are emitted as strings.
  *
- * Log class: messages + runs, dual cursor {id, del} (tombstones from the
- * sync_deletes triggers). State class: sessions, todos, events, identity,
+ * Log class: messages + runs, revision cursor {id, del, upd} (tombstones and
+ * in-place updates come from sync triggers). State class: sessions, todos, events, identity,
  * settings (redacted), status, assets.
  */
 
@@ -563,7 +563,7 @@ export async function computeUserSync(
 					kind: "log",
 					added: [],
 					deleted: [],
-					cursor: { id: runsCursor.id, del: runsCursor.del },
+					cursor: runsCursor,
 				}
 				await addStateEntities(entities, cursors, stores, devicePubkey)
 				const batchSha256 = await canonicalSha256HexLoose(entities)
@@ -577,14 +577,45 @@ export async function computeUserSync(
 		const requestedCursor = logCursor(cursors.runs)
 		const deletes = sqlDeleteDelta(userDb.db, "runs", requestedCursor.del)
 		const cursor = { ...requestedCursor, del: deletes.cursor }
+		const updateCursor = cursor.upd ?? 0
+		const updateHighWater =
+			(
+				userDb.db.prepare(`SELECT MAX(seq) AS seq FROM sync_updates WHERE entity = 'runs'`).get() as {
+					seq: number | null
+				}
+			).seq ?? updateCursor
 		const rows = userDb.db
 			.prepare(`SELECT rowid, * FROM chat_run_records WHERE rowid > ? ORDER BY rowid`)
 			.all(cursor.id) as Record<string, unknown>[]
 		const byId = new Map(rows.map((r) => [r.rowid as number, r]))
 		const newIds = rows.map((r) => r.rowid as number)
-		const { delta, truncated } = logDeltaFromRows(cursor, newIds, byId, mapRun, deletes.tombstones, remaining)
-		entities.runs = { kind: "log", ...delta }
-		if (truncated) {
+		const { delta, truncated, used } = logDeltaFromRows(cursor, newIds, byId, mapRun, deletes.tombstones, remaining)
+		remaining -= used
+		const updateEvents = userDb.db
+			.prepare(
+				`SELECT u.seq AS update_seq, r.rowid, r.*
+				 FROM sync_updates u
+				 JOIN chat_run_records r ON r.rowid = u.id
+				 WHERE u.entity = 'runs' AND u.seq > ? AND u.seq <= ? AND r.rowid <= ?
+				 ORDER BY u.seq
+				 LIMIT ?`,
+			)
+			.all(updateCursor, updateHighWater, requestedCursor.id, remaining + 1) as Record<string, unknown>[]
+		const takenUpdates = updateEvents.slice(0, remaining)
+		const updatesTruncated = takenUpdates.length < updateEvents.length
+		const nextUpdateCursor =
+			updatesTruncated && takenUpdates.length > 0
+				? (takenUpdates[takenUpdates.length - 1].update_seq as number)
+				: updatesTruncated
+					? updateCursor
+					: Math.max(updateCursor, updateHighWater)
+		entities.runs = {
+			kind: "log",
+			...delta,
+			added: [...delta.added, ...takenUpdates.map(mapRun)],
+			cursor: { ...delta.cursor, upd: nextUpdateCursor },
+		}
+		if (truncated || updatesTruncated) {
 			await addStateEntities(entities, cursors, stores, devicePubkey)
 			const batchSha256 = await canonicalSha256HexLoose(entities)
 			return { entities, batchSha256, truncated: true }

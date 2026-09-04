@@ -523,6 +523,52 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		expect(logDeltaOf(replay, "messages").added).toEqual([])
 	})
 
+	it("reports run completion once through the update cursor", async () => {
+		userDb.stmts.insertRunRecord.run("run-update", "chat", "s-update", "running", null, null, 1, 1)
+		const before = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+
+		userDb.stmts.updateRunRecord.run("done", "finished", null, 2, "run-update")
+		const after = (await computeUserSync(resCursors(before), 500, stores)) as unknown as SyncResponse
+		const runs = logDeltaOf(after, "runs")
+		expect(runs.added).toEqual([
+			expect.objectContaining({ id: "run-update", status: "done", summary: "finished", updated_at: 2 }),
+		])
+		expect(runs.cursor.upd).toBeGreaterThan(0)
+
+		const replay = (await computeUserSync(resCursors(after), 500, stores)) as unknown as SyncResponse
+		expect(logDeltaOf(replay, "runs").added).toEqual([])
+	})
+
+	it("backfills current runs once when upgrading a database without the update trigger", async () => {
+		const path = join(dir, "legacy-run-updates.sqlite")
+		const legacy = createSessionsDb(path)
+		legacy.db.exec(`DROP TRIGGER trg_sync_updates_runs`)
+		legacy.stmts.insertSession.run("s-legacy-run", "Legacy run", 1, 1, null)
+		legacy.stmts.insertRunRecord.run("run-before-trigger", "chat", "s-legacy-run", "running", null, null, 1, 1)
+		legacy.stmts.updateRunRecord.run("done", "already finished", null, 2, "run-before-trigger")
+		const row = legacy.db.prepare(`SELECT rowid FROM chat_run_records WHERE id = ?`).get("run-before-trigger") as {
+			rowid: number
+		}
+		legacy.db.close()
+
+		const upgraded = createSessionsDb(path)
+		const upgradedStores = { ...stores, userDb: upgraded }
+		try {
+			const sync = (await computeUserSync(
+				{ runs: { id: row.rowid, del: 0, upd: 0 } },
+				500,
+				upgradedStores,
+			)) as unknown as SyncResponse
+			expect(logDeltaOf(sync, "runs").added).toEqual([
+				expect.objectContaining({ id: "run-before-trigger", status: "done", summary: "already finished" }),
+			])
+			const replay = (await computeUserSync(resCursors(sync), 500, upgradedStores)) as unknown as SyncResponse
+			expect(logDeltaOf(replay, "runs").added).toEqual([])
+		} finally {
+			upgraded.db.close()
+		}
+	})
+
 	it("does not replay historical updates for rows delivered by the append snapshot", async () => {
 		const isolatedUserDb = createSessionsDb(join(dir, "fresh-message-updates.sqlite"))
 		const isolatedStores = { ...stores, userDb: isolatedUserDb }

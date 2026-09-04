@@ -1,7 +1,9 @@
 package clara.app.ui.screens
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -36,5 +38,15 @@ class ChatSurfaceModelTest {
 	@Test
 	fun `tool details preserve non-json output without surrounding whitespace`() {
 		assertEquals("Search completed\n2 matches", formatToolDetail("  Search completed\n2 matches  "))
+	}
+
+	@Test
+	fun `composer blocks a second session without trusting stale run rows`() {
+		val runningA = buildJsonObject { put("id", "run-a"); put("ref_id", "a"); put("status", "running") }
+		val staleRunningB = buildJsonObject { put("id", "run-b"); put("ref_id", "b"); put("status", "running") }
+		assertEquals(true, hasRunningChatOutside("b", listOf(runningA), emptyMap()) { false })
+		assertEquals(true, hasRunningChatOutside("b", emptyList(), mapOf("a" to "run-a")) { false })
+		assertEquals(false, hasRunningChatOutside("b", listOf(staleRunningB), emptyMap()) { it == "run-b" })
+		assertEquals(false, hasRunningChatOutside("a", listOf(runningA), mapOf("a" to "run-a")) { false })
 	}
 }

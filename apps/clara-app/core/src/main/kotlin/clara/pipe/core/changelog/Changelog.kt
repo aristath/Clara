@@ -54,12 +54,14 @@ typealias EntityDelta = JsonObject
 data class LogCursor(
 	val id: Long,
 	val del: Long,
+	val upd: Long? = null,
 ) {
 	val asJson: JsonObject
 		get() =
 			buildJsonObject {
 				put("id", JsonPrimitive(id))
 				put("del", JsonPrimitive(del))
+				upd?.let { put("upd", JsonPrimitive(it)) }
 			}
 }
 
@@ -123,7 +125,7 @@ fun computeChangelog(
 				put("kind", JsonPrimitive("log"))
 				put("added", JsonArray(added))
 				put("deleted", JsonArray(ts.map { it.id }.sorted().map { JsonPrimitive(it) }))
-				put("cursor", LogCursor(nextIdCursor, nextDelCursor).asJson)
+				put("cursor", LogCursor(nextIdCursor, nextDelCursor, cursor.upd).asJson)
 			}
 		addedSoFar += added.size
 	}
@@ -147,12 +149,13 @@ fun computeChangelog(
 	return ChangelogResult(entitiesJson, sha256Hex(canonicalJsonLoose(toCValue(entitiesJson))), truncated)
 }
 
-/** Parse a log-entity cursor into its dual form; absent/null → {id:0, del:0}. */
+/** Parse a log-entity revision cursor; absent/null → {id:0, del:0}. */
 fun logCursor(cursor: JsonElement?): LogCursor {
 	if (cursor is JsonObject) {
 		val id = (cursor["id"] as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 } ?: 0L
 		val del = (cursor["del"] as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 } ?: 0L
-		return LogCursor(id, del)
+		val upd = (cursor["upd"] as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 }
+		return LogCursor(id, del, upd)
 	}
 	return LogCursor(0, 0)
 }

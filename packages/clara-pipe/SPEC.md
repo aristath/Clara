@@ -129,14 +129,18 @@ digest — every implementation must reproduce them.
 
 Two entity classes:
 
-**Log class** — append-only rows with numeric ids: `messages`, `runs`.
-Each log entity carries a **dual cursor**:
+**Log class** — rows addressed by an append cursor: `messages`, `runs`.
+Rows can also be updated in place (assistant content and run lifecycle state),
+so each log entity carries a **revision cursor**:
 
 ```json
-{ "id": <max row id synced>, "del": <max tombstone seq synced> }
+{ "id": <max append id synced>, "del": <max tombstone seq synced>, "upd": <max update seq synced> }
 ```
 
-- `added`: rows with `id > cursor.id`, ascending, capped by the batch cap.
+- `added`: new rows beyond `cursor.id` plus current snapshots of rows revised
+  after `cursor.upd`, capped by the batch cap. Consumers MUST upsert these rows;
+  a revised row can therefore appear in `added` more than once. Older clients
+  may omit `upd`; the server treats that as zero.
 
 **Row canonicalization:** DB JSON columns are stored as text but travel as
 their **loose-canonical string** (parsed + `canonicalJsonLoose`), so
@@ -149,10 +153,12 @@ reason — the strict canonical form never sees a non-integer number in a row.
   `entity, id, seq` — the core records a tombstone whenever it deletes a log
   row) with `seq > cursor.del`. Tombstones are reported in full (unbounded);
   the `del` cursor makes each tombstone reported exactly once.
-- The committed cursor is `{id: <last added id, or max existing id when the
-whole range is covered>, del: <max reported tombstone seq>}`. When the
+- The committed cursor is `{id: <last append id, or max existing append id when
+the whole range is covered>, del: <max reported tombstone seq>, upd: <max
+reported update seq>}`. When the
   batch cap truncates a response, `id` advances only to the last row actually
-  included; continuation resumes exactly there.
+  included and `upd` only to the last revision included; continuation resumes
+  exactly there.
 - Deleting a tombstoned row the client never synced is a client no-op
   (harmless).
 

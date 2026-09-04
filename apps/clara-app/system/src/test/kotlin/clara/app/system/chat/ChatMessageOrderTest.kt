@@ -7,6 +7,64 @@ import org.junit.jupiter.api.Test
 
 class ChatMessageOrderTest {
 	@Test
+	fun `unacknowledged send blocks a duplicate start only in its own session`() {
+		val starting =
+			ChatMsg(
+				id = "p-chat-one",
+				role = "user",
+				content = "hello",
+				createdAt = 1,
+				idemKey = "chat-one",
+				sessionId = null,
+			)
+		assertEquals(true, isUnacknowledgedChatSend(starting, null))
+		assertEquals(false, isUnacknowledgedChatSend(starting, "a"))
+		assertEquals(false, isUnacknowledgedChatSend(starting.copy(orderId = 41), null))
+		assertEquals(false, isUnacknowledgedChatSend(starting.copy(idemKey = "steer-one"), null))
+		assertEquals(false, isUnacknowledgedChatSend(starting.copy(delivery = ChatDelivery.FAILED), null))
+	}
+
+	@Test
+	fun `only a new-chat acknowledgement selects its assigned session`() {
+		assertEquals(true, shouldSelectAcknowledgedSession(null, null))
+		assertEquals(false, shouldSelectAcknowledgedSession("chat-b", null))
+		assertEquals(false, shouldSelectAcknowledgedSession(null, "chat-a"))
+		assertEquals(false, shouldSelectAcknowledgedSession("chat-b", "chat-a"))
+	}
+
+	@Test
+	fun `repeated pending text stays visible until its own canonical id arrives`() {
+		val pending =
+			ChatMsg(
+				"pending-2",
+				"user",
+				"yes",
+				2_000,
+				pending = true,
+				sessionId = "chat-a",
+				orderId = 12,
+			)
+
+		assertEquals(true, shouldDisplayPendingMessage(pending, "chat-a", setOf(10)))
+		assertEquals(false, shouldDisplayPendingMessage(pending, "chat-a", setOf(10, 12)))
+	}
+
+	@Test
+	fun `pending messages never leak across sessions`() {
+		val pending = ChatMsg("pending", "user", "question", 1_000, pending = true, sessionId = "chat-a")
+
+		assertEquals(false, shouldDisplayPendingMessage(pending, "chat-b", emptySet()))
+		assertEquals(true, shouldDisplayPendingMessage(pending, "chat-a", emptySet()))
+	}
+
+	@Test
+	fun `compacted stream remains until its old row leaves the mirror`() {
+		assertEquals(false, shouldRetireCompactedStream(42, setOf(41, 42)))
+		assertEquals(true, shouldRetireCompactedStream(42, setOf(51, 52)))
+		assertEquals(false, shouldRetireCompactedStream(null, emptySet()))
+	}
+
+	@Test
 	fun `compaction stream events are recognized as server refresh signals`() {
 		assertEquals(true, isCompactionEvent(buildJsonObject { put("type", "compaction_committed") }))
 		assertEquals(true, isCompactionEvent(buildJsonObject { put("type", "compact") }))

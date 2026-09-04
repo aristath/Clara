@@ -101,7 +101,7 @@ export interface AuthRejectFrame extends PipeFrame {
 // ---------------------------------------------------------------------------
 
 /**
- * Entity cursors. Log-class entities carry a dual cursor (SPEC §6): `id` is
+ * Entity cursors. Log-class entities carry a revision cursor (SPEC §6): `id` is
  * the high-water mark for appends, `del` is the high-water mark for delete
  * tombstones (tombstones have their own monotonic sequence). State-class
  * entities use the box-computed version hash (hex string). `null`/absent =
@@ -110,7 +110,7 @@ export interface AuthRejectFrame extends PipeFrame {
 export interface LogCursor {
 	id: number
 	del: number
-	/** Optional high-water mark for mutable-row revisions (currently messages). */
+	/** Optional high-water mark for mutable-row revisions (messages and runs). */
 	upd?: number
 }
 
@@ -130,8 +130,9 @@ export interface SyncReqFrame extends PipeFrame {
 }
 
 /**
- * Log-class delta: rows added since the id cursor, tombstoned rows since the
- * del cursor. `cursor` is the committed dual cursor (advance both, atomically).
+ * Log-class delta: rows added since the id cursor, current snapshots revised
+ * since the upd cursor, and tombstoned rows since the del cursor. `cursor` is
+ * committed atomically.
  */
 export interface LogDelta {
 	kind: "log"

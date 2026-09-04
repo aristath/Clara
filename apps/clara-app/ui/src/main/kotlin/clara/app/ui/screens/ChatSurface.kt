@@ -1186,13 +1186,34 @@ fun ChatSurface(
 	val activeName = activeSession?.name ?: "New chat"
 	val runRowsFlow = remember(repository) { repository.observeRows("runs") }
 	val runRows by runRowsFlow.collectAsState(emptyList())
+	val liveRuns = controller.activeLiveRuns()
 	val running =
-		remember(runRows, active) {
-			active != null &&
-				runRows.any { row ->
-					row.string("ref_id") == active && row.string("status") == "running"
-				}
+		remember(runRows, active, liveRevision, liveRuns) {
+			if (active == null) {
+				false
+			} else {
+				val liveRunId = controller.activeLiveRunId(active)
+				val liveRunRow = liveRunId?.let { id -> runRows.firstOrNull { it.string("id") == id } }
+				val liveRunStillActive =
+					liveRunId != null &&
+						!controller.isLiveRunFinished(liveRunId) &&
+						(liveRunRow == null || liveRunRow.string("status") == "running")
+				liveRunStillActive ||
+					runRows.any { row ->
+						val runId = row.string("id")
+						row.string("ref_id") == active &&
+							row.string("status") == "running" &&
+							(runId == null || !controller.isLiveRunFinished(runId))
+					}
+			}
 		}
+	val anotherSessionRunning =
+		remember(runRows, active, liveRevision, liveRuns) {
+			hasRunningChatOutside(active, runRows, liveRuns, controller::isLiveRunFinished)
+		}
+	val chatStartPending = controller.hasPendingChatSend(active)
+	val anotherChatStartPending = controller.hasPendingChatSendOutside(active)
+	val composerBlockedByOtherRun = chatStartPending || (!running && (anotherSessionRunning || anotherChatStartPending))
 	SideEffect {
 		onHeaderStateChanged(
 			ChatHeaderState(
@@ -1279,6 +1300,12 @@ fun ChatSurface(
 	val hasComposerContent = draft.isNotBlank() || draftImages.isNotEmpty() || draftExternalContexts.isNotEmpty()
 	val stopAction = running && !hasComposerContent
 	fun performComposerAction() {
+		if (composerBlockedByOtherRun) {
+			sendFeedback =
+				if (chatStartPending) "Waiting for Clara to accept this message"
+				else "Clara is finishing another chat"
+			return
+		}
 		dismissInput()
 		sendFeedback = null
 		sendFailed = false
@@ -1578,13 +1605,14 @@ fun ChatSurface(
 		) {
 			IconButton(
 				onClick = { dismissInput(); showAttachmentSources = true },
-				enabled = activeUpload == null,
+				enabled = activeUpload == null && !composerBlockedByOtherRun,
 			) {
 				if (activeUpload != null) CircularProgressIndicator(Modifier.size(24.dp))
 				else Icon(Icons.Outlined.AttachFile, contentDescription = "Attach files")
 			}
 			OutlinedTextField(
 				value = draft,
+				enabled = !composerBlockedByOtherRun,
 				onValueChange = {
 					draft = it
 					composerRevision += 1
@@ -1614,7 +1642,16 @@ fun ChatSurface(
 								true
 							}
 						},
-				placeholder = { Text(if (running) "Steer Clara…" else "Message Clara…") },
+				placeholder = {
+					Text(
+						when {
+							chatStartPending -> "Waiting for Clara to accept this message…"
+							composerBlockedByOtherRun -> "Clara is finishing another chat…"
+							running -> "Steer Clara…"
+							else -> "Message Clara…"
+						},
+					)
+				},
 				minLines = 1,
 				maxLines = 6,
 				keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -1627,7 +1664,9 @@ fun ChatSurface(
 			)
 			FilledIconButton(
 				onClick = ::performComposerAction,
-				enabled = if (stopAction) active != null else hasComposerContent && pendingUploads.isEmpty(),
+				enabled =
+					!composerBlockedByOtherRun &&
+						(if (stopAction) active != null else hasComposerContent && pendingUploads.isEmpty()),
 			) {
 				if (stopAction) Icon(Icons.Outlined.StopCircle, contentDescription = "Stop Clara")
 				else Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = if (running) "Steer Clara" else "Send message")
@@ -2576,3 +2615,26 @@ internal fun parseSessionReactions(value: JsonElement?): Map<Int, String> =
 		}
 		?.toMap()
 		.orEmpty()
+
+internal fun hasRunningChatOutside(
+	activeSessionId: String?,
+	runRows: List<JsonObject>,
+	liveRuns: Map<String, String>,
+	isLiveRunFinished: (String) -> Boolean,
+): Boolean {
+	fun isStillRunning(sessionId: String, runId: String): Boolean {
+		if (isLiveRunFinished(runId)) return false
+		val mirrored = runRows.firstOrNull { it.string("id") == runId && it.string("ref_id") == sessionId }
+		return mirrored == null || mirrored.string("status") == "running"
+	}
+
+	if (liveRuns.any { (sessionId, runId) -> sessionId != activeSessionId && isStillRunning(sessionId, runId) }) return true
+	return runRows.any { row ->
+		val sessionId = row.string("ref_id")
+		val runId = row.string("id")
+		sessionId != null &&
+			sessionId != activeSessionId &&
+			row.string("status") == "running" &&
+			(runId == null || !isLiveRunFinished(runId))
+	}
+}
