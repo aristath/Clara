@@ -440,6 +440,7 @@ export function redactedSettings(settings: Settings): Record<string, unknown> {
 		userPreferences: {
 			contextSize: typeof settings.contextSize === "number" ? settings.contextSize : null,
 			workspace: typeof settings.workspace === "string" ? settings.workspace : null,
+			contextCompaction: isRecord(settings.contextCompaction) ? settings.contextCompaction : null,
 			memoryContext: isRecord(settings.memoryContext) ? settings.memoryContext : null,
 		},
 	}

@@ -53,7 +53,7 @@ import {
 	cleanupRecentChatRuns,
 	createPersistentChatRun,
 	executeChatRun,
-	getChatRun,
+	getSteerableChatRun,
 	hasRunningChatRun,
 } from "$lib/server/chat/runner"
 import { getTodoHandle } from "$lib/server/todos/store"
@@ -856,7 +856,7 @@ function chatSteer(payload: Record<string, unknown>): WriteResult {
 	if (!sessionId) return { ok: false, error: "session_id_required" }
 	if (!getChatSession(sessionId)) return { ok: false, error: "session_not_found" }
 
-	const run = getChatRun(null, sessionId)
+	const run = getSteerableChatRun(sessionId)
 	if (!run) return { ok: false, error: "no_active_run" }
 
 	const content = str(payload.content)
@@ -1138,6 +1138,7 @@ async function settingsUpdate(userId: string, payload: Record<string, unknown>):
 		const base = {
 			contextSize: current.contextSize,
 			workspace: current.workspace,
+			contextCompaction: current.contextCompaction,
 			memoryContext: current.memoryContext,
 		}
 		return routeWrite(saveUserPreferences, userId, { body: deepMerge(base, patch) })

@@ -151,7 +151,42 @@ export async function toWireMessages(
 	if (message.role !== "assistant") {
 		return [await toOpenAIMessage(message, options)]
 	}
+	return assistantWireMessages(message, options)
+}
 
+/**
+ * Project a stored message for compaction planning and summary input without
+ * reading image bytes from disk. Images retain both a textual label for the
+ * summary and an image-shaped placeholder so recent-tail budgeting still
+ * charges the normal multimodal allowance.
+ */
+export function toCompactionWireMessages(
+	message: IncomingChatMessage,
+	options: ToOpenAIMessageOptions = {},
+): OpenAI.Chat.ChatCompletionMessageParam[] {
+	if (message.role === "assistant") return assistantWireMessages(message, options)
+
+	const content = normalizeContent(message.content)
+	const contexts = content.parts.filter((part): part is ExternalContextPart => part.type === "external_context")
+	const parts: OpenAI.Chat.ChatCompletionContentPart[] = []
+	const contextNote = externalContextNote(contexts)
+	if (contextNote) parts.push({ type: "text", text: contextNote })
+	for (const part of content.parts) {
+		if (part.type === "text" && part.text.trim()) parts.push({ type: "text", text: part.text })
+		if (part.type === "image") {
+			const label = part.alt?.trim() ? part.alt : part.filename.trim() ? part.filename : "image"
+			parts.push({ type: "text", text: `[Image: ${label}]` })
+			parts.push({ type: "image_url", image_url: { url: `clara-compaction:${part.assetId}` } })
+		}
+	}
+	if (parts.length === 0) parts.push({ type: "text", text: "" })
+	return [{ role: "user", content: parts }]
+}
+
+function assistantWireMessages(
+	message: IncomingChatMessage,
+	options: ToOpenAIMessageOptions,
+): OpenAI.Chat.ChatCompletionMessageParam[] {
 	const content = normalizeContent(message.content)
 	const text = stripToolAnnotations(contentText(content))
 	const toolCalls = content.parts.filter((p): p is ToolCallPart => p.type === "tool_call")

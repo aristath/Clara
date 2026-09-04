@@ -278,9 +278,10 @@ export function ChatScreen() {
 	const configuredContextSize = settingsQuery.data?.contextSize
 	const modelContexts = healthQuery.data?.llm?.modelContexts
 	const modelContextWindow = useMemo(() => {
-		const fallback = configuredContextSize && configuredContextSize > 0 ? configuredContextSize : null
-		if (!defaultModel) return fallback
-		return modelContexts?.[defaultModel] ?? fallback
+		const configured = configuredContextSize && configuredContextSize > 0 ? configuredContextSize : null
+		const discovered = defaultModel ? (modelContexts?.[defaultModel] ?? null) : null
+		if (configured && discovered) return Math.min(configured, discovered)
+		return configured ?? discovered
 	}, [defaultModel, modelContexts, configuredContextSize])
 	const enabledSkills = useMemo(
 		() =>
@@ -804,7 +805,7 @@ export function ChatScreen() {
 		if (controller.signal.aborted || activeIdRef.current !== sessionId) return
 
 		if (result.type === "compact") {
-			await replaceCompactedMessages(sessionId, result.payload)
+			await refreshCompactedSession(sessionId)
 			notifyBrowser("Clara compacted", "Context was compacted.")
 		} else if (result.type === "error") {
 			setStreamError(result.error)
@@ -859,13 +860,18 @@ export function ChatScreen() {
 		)
 	}
 
-	async function replaceCompactedMessages(sessionId: string, payload: string) {
-		const compacted = JSON.parse(atob(payload)) as { role: "user" | "assistant"; content: unknown }[]
-		await clara.sessions.replaceMessages(
-			sessionId,
-			compacted.map((message) => ({ role: message.role, content: normalizeContent(message.content) })),
-		)
-		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(sessionId) })
+	async function refreshCompactedSession(sessionId: string) {
+		const loaded = await loadSessionMessages(sessionId)
+		if (activeIdRef.current === sessionId) {
+			setMessages(loaded.messages.map(messageFromRow))
+			setReactions(loaded.reactions)
+			setEditingIndex(null)
+			clearContextUsageForSession(sessionId)
+		}
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(sessionId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all }),
+		])
 	}
 
 	function notifyBrowser(title: string, body: string) {

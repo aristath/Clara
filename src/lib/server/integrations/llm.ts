@@ -8,6 +8,21 @@ export interface LLMHealth {
 	error?: string
 }
 
+const MODEL_CONTEXT_WINDOW_CACHE_TTL_MS = 60_000
+const MODEL_CONTEXT_DISCOVERY_TIMEOUT_MS = 2_000
+
+interface CachedModelContextWindow {
+	value: number
+	expiresAt: number
+}
+
+interface RouterModelContexts {
+	contexts: Record<string, number>
+	complete: boolean
+}
+
+const modelContextWindowCache = new Map<string, CachedModelContextWindow>()
+
 export function createLLMClient(baseUrl?: string, apiKey?: string) {
 	return new OpenAI({
 		baseURL: baseUrl ?? process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
@@ -29,8 +44,12 @@ export async function checkLLMHealth(baseUrl?: string, apiKey?: string, timeoutM
 	const timer = setTimeout(() => controller.abort(), timeoutMs)
 	try {
 		const list = await client.models.list({ signal: controller.signal })
-		const modelContexts = await fetchRouterModelContexts(baseUrl, apiKey, controller.signal)
-		return { ok: true, models: list.data.map((m) => m.id), modelContexts }
+		const discovered = await fetchRouterModelContexts(baseUrl, apiKey, controller.signal)
+		return {
+			ok: true,
+			models: list.data.map((m) => m.id),
+			...(discovered ? { modelContexts: discovered.contexts } : {}),
+		}
 	} catch (err: unknown) {
 		// Slow / down LLM shouldn't block page load — return empty so the
 		// settings UI still renders. The user can re-open settings to retry.
@@ -45,24 +64,50 @@ export async function fetchModelContextWindow(
 	apiKey: string | undefined,
 	model: string,
 	signal: AbortSignal,
+	timeoutMs = MODEL_CONTEXT_DISCOVERY_TIMEOUT_MS,
 ): Promise<number | undefined> {
-	const contexts = await fetchRouterModelContexts(baseUrl, apiKey, signal)
-	return contexts[model]
+	const timeoutSignal = AbortSignal.timeout(Math.max(1, timeoutMs))
+	const discoverySignal = AbortSignal.any([signal, timeoutSignal])
+	const discoveredContexts = await fetchRouterModelContexts(baseUrl, apiKey, discoverySignal)
+	const cacheKey = `${baseUrl ?? process.env.LLM_BASE_URL ?? "http://localhost:8080/v1"}\n${model}`
+	if (discoveredContexts !== null) {
+		const discovered = discoveredContexts.contexts[model]
+		if (discovered) {
+			modelContextWindowCache.set(cacheKey, {
+				value: discovered,
+				expiresAt: Date.now() + MODEL_CONTEXT_WINDOW_CACHE_TTL_MS,
+			})
+			return discovered
+		}
+		if (discoveredContexts.complete) {
+			// A complete authoritative response that no longer contains this model
+			// invalidates any prior value immediately.
+			modelContextWindowCache.delete(cacheKey)
+			return undefined
+		}
+	}
+	const cached = modelContextWindowCache.get(cacheKey)
+	if (!cached) return undefined
+	if (cached.expiresAt <= Date.now()) {
+		modelContextWindowCache.delete(cacheKey)
+		return undefined
+	}
+	return cached.value
 }
 
 async function fetchRouterModelContexts(
 	baseUrl: string | undefined,
 	apiKey: string | undefined,
 	signal: AbortSignal,
-): Promise<Record<string, number>> {
+): Promise<RouterModelContexts | null> {
 	const url = routerApiUrl(baseUrl)
-	if (!url) return {}
+	if (!url) return null
 	try {
 		const headers: Record<string, string> = {}
 		const effectiveApiKey = apiKey ?? process.env.LLM_API_KEY ?? "local"
 		if (effectiveApiKey) headers.Authorization = `Bearer ${effectiveApiKey}`
 		const response = await fetch(`${url}/api/models`, { headers, signal })
-		if (!response.ok) return {}
+		if (!response.ok) return null
 		const payload: unknown = await response.json()
 		const rows = Array.isArray(payload)
 			? payload
@@ -80,14 +125,17 @@ async function fetchRouterModelContexts(
 		}
 		try {
 			const aliasesResponse = await fetch(`${url}/api/aliases`, { headers, signal })
-			if (!aliasesResponse.ok) return contexts
+			if (!aliasesResponse.ok) return { contexts, complete: false }
 			const aliasesPayload: unknown = await aliasesResponse.json()
-			return addAliasModelContexts(contexts, Array.isArray(aliasesPayload) ? aliasesPayload : [])
+			return {
+				contexts: addAliasModelContexts(contexts, Array.isArray(aliasesPayload) ? aliasesPayload : []),
+				complete: Array.isArray(aliasesPayload),
+			}
 		} catch {
-			return contexts
+			return { contexts, complete: false }
 		}
 	} catch {
-		return {}
+		return null
 	}
 }
 

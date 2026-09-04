@@ -121,6 +121,11 @@ export function splitAssistantMessage(run: ChatRun): number {
 	const inserted = stmts.insertMessage.run(run.sessionId, "assistant", serializeContent(textContent("")), now)
 	const newId = inserted.lastInsertRowid as number
 	stmts.bumpSession.run(now, run.sessionId)
+	return reanchorAssistantMessage(run, newId, now)
+}
+
+/** Point an active run at an assistant row created transactionally elsewhere. */
+export function reanchorAssistantMessage(run: ChatRun, newId: number, now = Date.now()): number {
 	run.assistantMessageId = newId
 	run.assistantContent = ""
 	run.toolParts = []
@@ -152,7 +157,7 @@ export function emitRunContextUsage(run: ChatRun, usage: ChatContextUsage) {
 }
 
 export function emitRunCompact(run: ChatRun, payload: string) {
-	emitRunEvent(run, { type: "compact", payload }, "compact", { payload })
+	emitRunEvent(run, { type: "compaction_committed", payload }, "compaction_committed", { payload })
 }
 
 export function emitRunError(run: ChatRun, error: string) {
@@ -314,6 +319,10 @@ function encodeLegacyChatStreamEvent(event: ChatStreamEvent): string | null {
 	if (event.type === "context") {
 		return `${CONTEXT_USAGE_SENTINEL}${Buffer.from(JSON.stringify(event.usage)).toString("base64")}\n`
 	}
+	// Server-owned compaction must be invisible to stale legacy clients. Older
+	// clients treat the compact sentinel as an instruction to overwrite Core's
+	// transcript after the stream ends, which can erase a post-compaction reply.
+	if (event.type === "compaction_committed") return null
 	if (event.type === "compact") return `${COMPACT_SENTINEL}${event.payload}`
 	if (event.type === "error") return `${ERROR_SENTINEL}${event.error}`
 	// Steer events have no legacy representation; stale clients simply don't see them.

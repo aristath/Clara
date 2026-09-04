@@ -91,10 +91,10 @@ The `[RESPONSE N]` header indicates this is the Nth LLM turn after tool executio
 ### Context Compaction
 
 ```json
-{ "type": "compact", "payload": "base64-encoded-compacted-messages" }
+{ "type": "compaction_committed", "payload": "base64-encoded-compacted-messages" }
 ```
 
-Sent as a chat stream event when context compaction is triggered. The payload is a base64-encoded JSON array of compacted messages that the client should use to replace the conversation history.
+Sent as a chat stream event after context compaction is committed by Core. For persistent sessions, the server has already atomically replaced the conversation history; clients refresh their session state and must not write the payload back. The distinct event name is intentional: clients from the earlier client-owned protocol ignore it instead of overwriting the newer server transcript. Updated clients also accept the old `compact` event when connected to an older Core.
 
 ### Error
 
@@ -124,9 +124,10 @@ The chat endpoint runs an LLM call loop:
    c. Execute each tool (builtin first, then MCP)
    d. Add tool results to the message history
    e. Loop back to step 1
-4. If the model produces text only (no tool calls):
+4. Before every model request, including tool continuations, Core checks whether the prompt has entered the configured reserve and compacts first when needed
+5. If the model produces text only (no tool calls):
    a. Send the final content
-   b. Check if context compaction is needed
+   b. Perform a post-response compaction check using provider usage
    c. Exit the loop
 
 ## Tool Call Handling
@@ -161,27 +162,37 @@ If a tool call fails (JSON parse error, tool execution error), the error message
 
 ## Context Compaction
 
-When enabled (`contextSize > 0` in settings), the system monitors token usage and compacts the conversation when it reaches 80% of the configured limit.
+Automatic compaction is server-owned and enabled by default. Core uses the router-reported model context window, capped by `contextSize` when that setting is greater than zero. A `contextSize` of zero means "use the model limit," not "disable compaction." A non-zero value is an explicit, trusted capacity override for providers that do not expose router metadata. Core caches successful discovery for at most 60 seconds and invalidates the cache immediately when an authoritative response no longer contains the model. If neither current/recent metadata nor a trusted override is available, chat fails closed with a configuration error. The dedicated `contextCompaction.enabled` setting controls whether automatic summarization runs; the context safety guard remains active when summarization is disabled.
+
+The default policy reserves 25% of the effective window, keeps up to 16,000 tokens of recent user/assistant text outside the summary, and limits the generated summary to 8,000 tokens. The latest user turn and everything after it always remain verbatim, even when the configured recent-token value is zero. Compaction is refused when there is no older completed turn to summarize. All three values are configurable in web and Android settings.
 
 ### How It Works
 
-1. After each LLM turn, the system checks `lastUsageTokens` (from the API response) or estimates tokens using a simple character-based heuristic (`chars / 3.5`)
-2. If usage >= `contextSize * 0.8`, compaction is triggered
-3. The conversation is summarized: all user/assistant turns are extracted, cleaned (reasoning tags removed), and fed to the LLM with a summarization prompt
-4. The result is a two-message replacement:
-   - System message: `[Previous conversation has been summarized to free up context.]`
+1. Before every LLM request, Core estimates the complete prompt, including message framing, non-ASCII text, multimodal inputs, tool definitions, tool calls, arguments, and tool results
+2. Core compacts when the estimate reaches `effectiveContextWindow * (1 - reservePercent / 100)`
+3. A post-response check uses the provider's exact `total_tokens` when available and falls back to the complete request estimate
+4. Older conversation is summarized under a dedicated system-level trust boundary. The transcript is JSON encoded and delimiter characters are escaped; reasoning tags are removed, while exact tool arguments and results remain in the summary input
+5. For persistent active sessions, Core atomically replaces the stored history and creates the new assistant stream row in the same SQLite transaction. The replacement contains:
+   - User message: `[Previous conversation has been summarized to free up context.]`
    - Assistant message: `Summary of our conversation so far:\n<summary>`
-5. The compacted messages are base64-encoded and sent to the client as a `compact` chat stream event
+   - The configured recent canonical message tail, including structured attachments, external context, and tool parts
+6. For preflight compaction during an active run, Core creates a fresh assistant row and emits a stream re-anchor event
+7. After the server commit succeeds, the compacted messages are sent as a `compaction_committed` stream event so clients can refresh their view
+
+The summary request has its own bounded output budget and a safety margin of the greater of 2,048 tokens or 5% of the model window. It is rejected before dispatch if its estimated prompt cannot fit safely. An empty model summary is also rejected. The original history remains intact and no `compaction_committed` event is emitted when either check fails.
+
+The external-data authority boundary is part of every chat system prompt. This keeps compacted phone/application context untrusted even after its structured provenance has been summarized into text.
 
 ### Token Estimation
 
-When the API doesn't return token usage (or it's unavailable), a simple heuristic is used:
+The OpenAI-compatible API and current router do not expose an authoritative preflight tokenizer. Until one is available, Core keeps two estimates: a calibrated planning estimate for compaction decisions and a stricter safety estimate for dispatch/output limits.
 
 ```
-estimatedTokens = totalCharacters / 3.5
+planningTokens = calibrated UTF8 text ratio + protocol overhead + multimodal allowances
+safetyTokens   = stricter UTF8 text ratio + larger multimodal allowances
 ```
 
-This is a rough approximation — actual token counts vary by model and content.
+ASCII prose uses four bytes per planning token. The dispatch estimate uses three bytes for ordinary short ASCII words, but charges one token per byte for identifiers, numbers, long unbroken spans, symbol-heavy text, and non-ASCII byte-fallback input. Structured JSON receives an additional multiplier, message/tool framing receives enlarged protocol allowances, and media receives substantially larger fixed allowances. Automatic compaction runs when either the planning threshold or the conservative dispatch boundary is reached. Actual provider usage remains authoritative after a request and is discarded whenever compaction replaces the request history.
 
 ## Agent Integration
 

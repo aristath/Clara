@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest"
-import { addAliasModelContexts } from "./llm"
+import { describe, expect, it, vi } from "vitest"
+import { addAliasModelContexts, fetchModelContextWindow } from "./llm"
 
 describe("LLM model contexts", () => {
 	it("projects physical model context windows through alias chains", () => {
@@ -19,5 +19,105 @@ describe("LLM model contexts", () => {
 				{ alias: "missing", target: "gone" },
 			]),
 		).toEqual({ physical: 8_192 })
+	})
+
+	it("uses the last known model window when router metadata is temporarily unavailable", async () => {
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(
+				new Response(JSON.stringify([{ id: "cached-model", context: 131_072 }]), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				}),
+			)
+			.mockResolvedValueOnce(new Response("[]", { status: 200 }))
+			.mockRejectedValueOnce(new Error("router unavailable"))
+		try {
+			const signal = new AbortController().signal
+			expect(await fetchModelContextWindow("http://cache-test.invalid/v1", "local", "cached-model", signal)).toBe(
+				131_072,
+			)
+			expect(await fetchModelContextWindow("http://cache-test.invalid/v1", "local", "cached-model", signal)).toBe(
+				131_072,
+			)
+		} finally {
+			fetchMock.mockRestore()
+		}
+	})
+
+	it("invalidates a cached window when an authoritative response drops the model", async () => {
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(new Response(JSON.stringify([{ id: "removed-model", context: 65_536 }])))
+			.mockResolvedValueOnce(new Response("[]"))
+			.mockResolvedValueOnce(new Response("[]"))
+			.mockResolvedValueOnce(new Response("[]"))
+		try {
+			const signal = new AbortController().signal
+			expect(
+				await fetchModelContextWindow("http://removed-cache.invalid/v1", "local", "removed-model", signal),
+			).toBe(65_536)
+			expect(
+				await fetchModelContextWindow("http://removed-cache.invalid/v1", "local", "removed-model", signal),
+			).toBeUndefined()
+		} finally {
+			fetchMock.mockRestore()
+		}
+	})
+
+	it("expires a cached window instead of trusting stale capacity indefinitely", async () => {
+		const now = vi.spyOn(Date, "now").mockReturnValue(1_000)
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(new Response(JSON.stringify([{ id: "expired-model", context: 262_144 }])))
+			.mockResolvedValueOnce(new Response("[]"))
+			.mockRejectedValueOnce(new Error("router unavailable"))
+		try {
+			const signal = new AbortController().signal
+			expect(
+				await fetchModelContextWindow("http://expired-cache.invalid/v1", "local", "expired-model", signal),
+			).toBe(262_144)
+			now.mockReturnValue(61_001)
+			expect(
+				await fetchModelContextWindow("http://expired-cache.invalid/v1", "local", "expired-model", signal),
+			).toBeUndefined()
+		} finally {
+			fetchMock.mockRestore()
+			now.mockRestore()
+		}
+	})
+
+	it("bounds metadata discovery when the router never responds", async () => {
+		let fetchSignal: AbortSignal | undefined
+		const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
+			(_input, init) =>
+				new Promise<Response>((_resolve, reject) => {
+					fetchSignal = init?.signal as AbortSignal | undefined
+					fetchSignal?.addEventListener(
+						"abort",
+						() =>
+							reject(
+								fetchSignal?.reason instanceof Error
+									? fetchSignal.reason
+									: new Error("metadata discovery aborted"),
+							),
+						{ once: true },
+					)
+				}),
+		)
+		try {
+			await expect(
+				fetchModelContextWindow(
+					"http://hung-metadata.invalid/v1",
+					"local",
+					"hung-model",
+					new AbortController().signal,
+					5,
+				),
+			).resolves.toBeUndefined()
+			expect(fetchSignal?.aborted).toBe(true)
+		} finally {
+			fetchMock.mockRestore()
+		}
 	})
 })

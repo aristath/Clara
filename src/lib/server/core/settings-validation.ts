@@ -140,6 +140,22 @@ export function validateUserPreferences(input: unknown): UserPreferences {
 		contextSize: Math.max(0, Math.floor(input.contextSize)),
 		workspace: rawWorkspace || defaultWorkspace(),
 	}
+	if (isRecord(input.contextCompaction)) {
+		const raw = input.contextCompaction
+		result.contextCompaction = {
+			enabled: typeof raw.enabled === "boolean" ? raw.enabled : true,
+			reservePercent:
+				typeof raw.reservePercent === "number" ? Math.max(5, Math.min(50, Math.floor(raw.reservePercent))) : 25,
+			keepRecentTokens:
+				typeof raw.keepRecentTokens === "number"
+					? Math.max(0, Math.min(1_000_000, Math.floor(raw.keepRecentTokens)))
+					: 16_000,
+			summaryMaxTokens:
+				typeof raw.summaryMaxTokens === "number"
+					? Math.max(256, Math.min(64_000, Math.floor(raw.summaryMaxTokens)))
+					: 8_000,
+		}
+	}
 	if (isRecord(input.memoryContext)) {
 		const memoryContext: UserPreferences["memoryContext"] = {}
 		if (typeof input.memoryContext.enabled === "boolean") memoryContext.enabled = input.memoryContext.enabled

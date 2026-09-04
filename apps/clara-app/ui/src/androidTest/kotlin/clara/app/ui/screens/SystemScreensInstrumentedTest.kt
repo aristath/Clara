@@ -737,10 +737,10 @@ class SystemScreensInstrumentedTest {
 
 		compose.onNodeWithTag("settings-list").performScrollToIndex(0)
 		compose.onNodeWithText("Context").performClick()
-		compose.onNodeWithTag("Context size (tokens)").performScrollTo().performSemanticsAction(SemanticsActions.SetText) { action ->
+		compose.onNodeWithTag("Trusted context limit override (0 = router)").performScrollTo().performSemanticsAction(SemanticsActions.SetText) { action ->
 			action(AnnotatedString("65536"))
 		}
-		compose.onNodeWithTag("Context size (tokens)").assertTextContains("65536")
+		compose.onNodeWithTag("Trusted context limit override (0 = router)").assertTextContains("65536")
 		compose.onNodeWithText("Save context settings").performClick()
 		compose.runOnIdle {
 			assertEquals("user", source.enqueued.last().second["scope"]?.toString()?.trim('"'))

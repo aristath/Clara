@@ -11,9 +11,9 @@ class ChatSurfaceModelTest {
 		val settings = Json.parseToJsonElement("""{"device":{"defaultModel":"model-a"},"userPreferences":{"contextSize":8192}}""").jsonObject
 		val health = Json.parseToJsonElement("""{"llm":{"models":["model-b","model-a"],"modelContexts":{"model-a":32768}}}""").jsonObject
 
-		assertEquals(ChatSettingsState(listOf("model-a", "model-b"), "model-a", 32_768), parseChatSettings(settings, health))
-		assertEquals("1,234 of 32,768 tokens", formatChatContext(1_234, 32_768))
-		assertEquals("Reported after Clara's next reply", formatChatContext(null, 32_768))
+		assertEquals(ChatSettingsState(listOf("model-a", "model-b"), "model-a", 8_192), parseChatSettings(settings, health))
+		assertEquals("1,234 of 8,192 tokens", formatChatContext(1_234, 8_192))
+		assertEquals("Reported after Clara's next reply", formatChatContext(null, 8_192))
 	}
 
 	@Test

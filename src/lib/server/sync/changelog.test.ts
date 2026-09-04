@@ -34,6 +34,7 @@ vi.mock("$lib/server/core/settings", () => ({
 		defaultModel: "test-model",
 		soulUpdate: { enabled: true },
 		contextSize: 128_000,
+		contextCompaction: { enabled: true, reservePercent: 25, keepRecentTokens: 16_000, summaryMaxTokens: 8_000 },
 		workspace: "/tmp/ws",
 		// Float settings must survive the digest (regression: the box's
 		// memoryContext.minScore = 0.35 crashed the strict canonical form).
@@ -211,6 +212,12 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		expect(snapshot?.defaultModel).toBe("test-model")
 		expect(snapshot?.soulUpdate).toEqual({ enabled: true })
 		expect((snapshot?.userPreferences as Record<string, unknown>)?.contextSize).toBe(128_000)
+		expect((snapshot?.userPreferences as Record<string, unknown>)?.contextCompaction).toEqual({
+			enabled: true,
+			reservePercent: 25,
+			keepRecentTokens: 16_000,
+			summaryMaxTokens: 8_000,
+		})
 		expect((snapshot?.userPreferences as Record<string, unknown>)?.workspace).toBe("/tmp/ws")
 		const serialized = JSON.stringify(snapshot)
 		expect(serialized).not.toContain("super-secret-key")

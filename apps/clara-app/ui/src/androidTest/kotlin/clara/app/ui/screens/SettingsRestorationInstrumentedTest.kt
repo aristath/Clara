@@ -55,7 +55,7 @@ class SettingsRestorationInstrumentedTest {
 			assertFalse(source.loadSensitiveDraft("settings:basic").orEmpty().contains("runtime-secret"))
 		}
 		onNodeWithText("Context").performClick()
-		onNodeWithTag("Context size (tokens)").performScrollTo().performSemanticsAction(SemanticsActions.SetText) {
+		onNodeWithTag("Trusted context limit override (0 = router)").performScrollTo().performSemanticsAction(SemanticsActions.SetText) {
 			it(AnnotatedString("65536"))
 		}
 		runOnIdle {
@@ -65,7 +65,7 @@ class SettingsRestorationInstrumentedTest {
 		}
 		restoration.emulateSaveAndRestore()
 
-		onNodeWithTag("Context size (tokens)").assertTextContains("65536")
+		onNodeWithTag("Trusted context limit override (0 = router)").assertTextContains("65536")
 		onNodeWithTag("settings-list").performScrollToIndex(0)
 		onNodeWithText("Runtime").performClick()
 		onNodeWithText("http://router/v2").performScrollTo().assertExists()

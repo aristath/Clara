@@ -13,7 +13,7 @@ class SettingsModelTest {
 		"""
 		{
 		  "defaultModel":"clara",
-		  "userPreferences":{"contextSize":32768,"workspace":"/srv/clara","memoryContext":{"enabled":false,"limit":8,"minScore":0.42,"maxChars":2400,"timeoutMs":2200}},
+			  "userPreferences":{"contextSize":32768,"workspace":"/srv/clara","contextCompaction":{"enabled":true,"reservePercent":30,"keepRecentTokens":12000,"summaryMaxTokens":4000},"memoryContext":{"enabled":false,"limit":8,"minScore":0.42,"maxChars":2400,"timeoutMs":2200}},
 		  "device":{
 		    "llmBaseUrl":"http://router/v1","llmApiKeyConfigured":true,"defaultModel":"clara",
 		    "urlSummarizerBaseUrl":"http://summary","browserSearchBaseUrl":"http://search","activityHeartbeatMs":1200,
@@ -33,6 +33,9 @@ class SettingsModelTest {
 		val settings = parseClaraSettings(snapshot)!!
 
 		assertEquals(32768, settings.user.contextSize)
+		assertEquals(30, settings.user.contextCompaction.reservePercent)
+		assertEquals(12000, settings.user.contextCompaction.keepRecentTokens)
+		assertEquals(4000, settings.user.contextCompaction.summaryMaxTokens)
 		assertFalse(settings.user.memoryContext.enabled)
 		assertEquals(0.42, settings.user.memoryContext.minScore)
 		assertTrue(settings.device.llmApiKeyConfigured)
@@ -55,6 +58,8 @@ class SettingsModelTest {
 		val settings = parseClaraSettings(minimal)!!
 
 		assertTrue(settings.user.memoryContext.enabled)
+		assertTrue(settings.user.contextCompaction.enabled)
+		assertEquals(25, settings.user.contextCompaction.reservePercent)
 		assertEquals(5, settings.user.memoryContext.limit)
 		assertEquals(1500, settings.device.activityHeartbeatMs)
 		assertTrue(settings.device.soulUpdateEnabled)
@@ -71,6 +76,12 @@ class SettingsModelTest {
 		val payload = draft.mutationPayload()
 		assertEquals("user", payload["scope"]?.toString()?.trim('"'))
 		assertEquals(32768, ((payload["patch"] as JsonObject)["contextSize"]?.toString()?.toInt()))
+		val compaction = ((payload["patch"] as JsonObject)["contextCompaction"] as JsonObject)
+		assertEquals(30, compaction["reservePercent"]?.toString()?.toInt())
+		assertEquals(
+			"Context reserve must be between 5 and 50 percent",
+			draft.copy(contextCompactionReservePercent = "51").validationError(),
+		)
 		assertEquals("Memory score must be between 0 and 1", draft.copy(memoryMinScore = "1.1").validationError())
 		assertEquals("Workspace is required", draft.copy(workspace = " ").validationError())
 	}

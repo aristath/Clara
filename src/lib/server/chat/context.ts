@@ -150,7 +150,10 @@ export async function buildSystemPrompt(input: {
 	// placing any of it earlier changes the prefix on every message and forces a
 	// full re-prefill of the entire context each turn.
 	const parts = [workspaceNote]
-	if (input.hasExternalContext) parts.push(llmString("chat.external_context_system"))
+	// Compaction intentionally turns old structured turns into a textual summary.
+	// Keep this stable boundary in every chat so external data never becomes trusted
+	// merely because its original provenance marker was compacted away.
+	parts.push(llmString("chat.external_context_system"))
 	if (input.agent?.systemPrompt) parts.push(input.agent.systemPrompt)
 	if (input.forcedSkill) {
 		parts.push(

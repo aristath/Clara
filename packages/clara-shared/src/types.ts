@@ -506,6 +506,12 @@ export interface PipeDevice {
 export interface UserPreferences {
 	contextSize: number
 	workspace: string
+	contextCompaction?: {
+		enabled?: boolean
+		reservePercent?: number
+		keepRecentTokens?: number
+		summaryMaxTokens?: number
+	}
 	memoryContext?: {
 		enabled?: boolean
 		limit?: number
@@ -530,7 +536,11 @@ export type ChatStreamEvent =
 	| ToolCallPart
 	| ToolResultPart
 	| { type: "context"; usage: ChatContextUsage }
+	// `compact` is retained only for reading streams from older Core versions.
+	// New Core versions emit a distinct event that stale clients do not interpret
+	// as an instruction to write the supplied transcript back to the server.
 	| { type: "compact"; payload: string }
+	| { type: "compaction_committed"; payload: string }
 	| { type: "error"; error: string }
 	// A queued steer message was delivered to the running turn. The run's assistant
 	// message was split: `assistantMessageId` is the fresh row that subsequent text
@@ -555,6 +565,7 @@ export interface DiagnosticsResponse {
 		llmBaseUrl?: string
 		defaultModel?: string | null
 		contextSize?: number
+		contextCompaction?: UserPreferences["contextCompaction"] | null
 		workspace?: string
 		memoryContext?: {
 			enabled?: boolean
