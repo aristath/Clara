@@ -66,7 +66,8 @@ export async function applySyncResponse(
 				!Number.isSafeInteger(c.id) ||
 				c.id < 0 ||
 				!Number.isSafeInteger(c.del) ||
-				c.del < 0
+				c.del < 0 ||
+				(c.upd !== undefined && (!Number.isSafeInteger(c.upd) || c.upd < 0))
 			) {
 				throw new Error(`sync: invalid log cursor for ${entity}`)
 			}

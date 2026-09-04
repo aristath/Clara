@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { computeChangelog, type MemoryStore } from "./changelog.ts"
+import { canonicalSha256HexLoose } from "./canonical.ts"
 import {
 	applySyncResponse,
 	buildSyncRequest,
@@ -79,6 +80,21 @@ describe("applySyncResponse", () => {
 		).rejects.toThrow(/checksum mismatch/)
 		expect(state.cursors).toEqual({})
 		expect(Object.keys(sink.added)).toEqual([])
+	})
+
+	it("rejects an invalid mutable-row revision cursor", async () => {
+		const entities = {
+			messages: { kind: "log" as const, added: [], deleted: [], cursor: { id: 0, del: 0, upd: -1 } },
+		}
+		const state = createSyncState()
+		await expect(
+			applySyncResponse(
+				state,
+				{ batchSha256: await canonicalSha256HexLoose(entities), entities },
+				new RecordingSink(),
+			),
+		).rejects.toThrow(/invalid log cursor/)
+		expect(state.cursors).toEqual({})
 	})
 
 	it("repeat fetch after baseline: unchanged state entities carry no snapshot, cursors stable", async () => {

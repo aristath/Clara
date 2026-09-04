@@ -55,6 +55,14 @@ describe("structured chat streams", () => {
 		})
 	})
 
+	it("preserves the assistant row assigned at the compaction boundary", () => {
+		expect(
+			parseChatStreamLine(
+				JSON.stringify({ type: "compaction_committed", payload: "replacement", assistantMessageId: 88 }),
+			),
+		).toEqual({ type: "compaction_committed", payload: "replacement", assistantMessageId: 88 })
+	})
+
 	it("continues to understand client-owned compaction from older Core versions", () => {
 		expect(parseChatStreamLine(JSON.stringify({ type: "compact", payload: "legacy" }))).toEqual({
 			type: "compact",

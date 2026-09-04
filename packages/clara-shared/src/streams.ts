@@ -51,7 +51,17 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 		return { type: "compact", payload: event.payload }
 	}
 	if (event.type === "compaction_committed" && typeof event.payload === "string") {
-		return { type: "compaction_committed", payload: event.payload }
+		const assistantMessageId =
+			typeof event.assistantMessageId === "number" &&
+			Number.isSafeInteger(event.assistantMessageId) &&
+			event.assistantMessageId > 0
+				? event.assistantMessageId
+				: undefined
+		return {
+			type: "compaction_committed",
+			payload: event.payload,
+			...(assistantMessageId === undefined ? {} : { assistantMessageId }),
+		}
 	}
 	if (event.type === "error" && typeof event.error === "string") {
 		return { type: "error", error: event.error }

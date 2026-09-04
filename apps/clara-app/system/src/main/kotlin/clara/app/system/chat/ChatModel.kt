@@ -45,6 +45,8 @@ data class ChatMsg(
 	val delivery: ChatDelivery? = null,
 	val deliveryError: String? = null,
 	val idemKey: String? = null,
+	/** Session this optimistic row belongs to; null means the not-yet-created chat. */
+	val sessionId: String? = null,
 	/** Canonical Core message id for optimistic/stream rows whose display id is local. */
 	val orderId: Long? = id.toLongOrNull(),
 	/** Last Core message visible when an optimistic user row was created. */
@@ -103,6 +105,17 @@ interface ChatController {
 	val activeSessionId: String?
 
 	fun onChange(block: () -> Unit): () -> Unit
+
+	/** Immediate transport state used to override a lagging mirrored run row. */
+	fun activeLiveRunId(sessionId: String): String? = null
+
+	fun activeLiveRuns(): Map<String, String> = emptyMap()
+
+	fun isLiveRunFinished(runId: String): Boolean = false
+
+	fun hasPendingChatSend(sessionId: String?): Boolean = false
+
+	fun hasPendingChatSendOutside(sessionId: String?): Boolean = false
 
 	suspend fun setActiveSession(id: String?): Boolean
 
@@ -204,6 +217,9 @@ class ChatModel(
 	 * whichever assistant message happens to be newest.
 	 */
 	private val streamFinal = mutableMapOf<ChatStreamKey, FinalizedChatStream>()
+	private val compactionInvalidatedStreams = mutableSetOf<ChatStreamKey>()
+	private val activeLiveRuns = mutableMapOf<String, String>()
+	private val finishedLiveRuns = mutableSetOf<String>()
 
 	/** Optimistic replacement shown until the removed mirror rows disappear. */
 	private val historyOverrides = Collections.synchronizedMap(mutableMapOf<String, HistoryOverride>())
@@ -215,6 +231,22 @@ class ChatModel(
 		return { onChangeListeners.remove(block) }
 	}
 
+	override fun activeLiveRunId(sessionId: String): String? = synchronized(streamLock) { activeLiveRuns[sessionId] }
+
+	override fun activeLiveRuns(): Map<String, String> = synchronized(streamLock) { activeLiveRuns.toMap() }
+
+	override fun isLiveRunFinished(runId: String): Boolean = synchronized(streamLock) { runId in finishedLiveRuns }
+
+	override fun hasPendingChatSend(sessionId: String?): Boolean =
+		synchronized(pending) { pending.any { isUnacknowledgedChatSend(it, sessionId) } }
+
+	override fun hasPendingChatSendOutside(sessionId: String?): Boolean =
+		synchronized(pending) {
+			pending.any { message ->
+				message.sessionId != sessionId && isUnacknowledgedChatSend(message, message.sessionId)
+			}
+		}
+
 	fun notifyChanged() {
 		for (l in onChangeListeners) runCatching { l() }
 	}
@@ -224,6 +256,7 @@ class ChatModel(
 		if (!saved) return false
 		activeSessionId = id
 		notifyChanged()
+		id?.let { DataSyncService.INSTANCE?.resumeChatSession(it, force = true) }
 		return true
 	}
 
@@ -240,27 +273,28 @@ class ChatModel(
 	/**
 	 * Messages for the active session: mirror rows (oldest → newest) +
 	 * optimistic pending sends + the live stream buffer. A pending send drops
-	 * out once a mirrored user row with the same content appears.
+	 * out only when its exact canonical Core row appears.
 	 */
 	override suspend fun messages(): List<ChatMsg> {
 		val sid = activeSessionId
 		restorePendingChatMessages(sid)
 		val out = ArrayList<ChatMsg>()
 		val rows = sid?.let(db::messageRows).orEmpty()
-		val mirroredUserContents = mutableSetOf<String>()
+		val mirroredOrderIds = mutableSetOf<Long>()
 		for ((_, payload) in rows) {
 			try {
 				val o = json.parseToJsonElement(payload).jsonObject
 				if (o["session_id"]?.jsonPrimitive?.content != sid) continue
+				val messageId = o["id"]?.jsonPrimitive?.content ?: ""
+				messageId.toLongOrNull()?.let(mirroredOrderIds::add)
 				val content = o["content"]?.jsonPrimitive?.content ?: ""
 				val rendered = DisplayContent.render(content)
 				val text = rendered.text
 				if (text.isEmpty() && rendered.parts.isEmpty()) continue // empty pre-run assistant placeholder
 				val role = o["role"]?.jsonPrimitive?.content ?: "user"
-				if (role == "user") mirroredUserContents += messageFingerprint(text, rendered.parts)
 				out +=
 					ChatMsg(
-						id = o["id"]?.jsonPrimitive?.content ?: "",
+						id = messageId,
 						role = role,
 						content = text,
 						createdAt = o["created_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
@@ -290,32 +324,43 @@ class ChatModel(
 				out += override.retained
 			}
 		}
-		mirroredUserContents.clear()
-		out.filter { it.role == "user" }.forEach { message ->
-			mirroredUserContents += messageFingerprint(message.content, message.parts)
-		}
 		// Optimistic sends still absent from the mirror.
-		val kept = ArrayList<ChatMsg>()
+		val retainedPending = ArrayList<ChatMsg>()
+		val visiblePending = ArrayList<ChatMsg>()
 		synchronized(pending) {
 			for (p in pending) {
-				if (messageFingerprint(p.content, p.parts) in mirroredUserContents) continue
 				val outbox = p.idemKey?.let(db::outboxItem)
 				if (outbox == null && p.delivery == ChatDelivery.FAILED) continue
+				val delivery = pendingDelivery(outbox)
+				val refreshed = p.copy(delivery = delivery.first, deliveryError = delivery.second)
+				if (p.orderId == null || p.orderId !in mirroredOrderIds) retainedPending += refreshed
+				if (!shouldDisplayPendingMessage(p, sid, mirroredOrderIds)) continue
 				if (historyOutboxCutoff != null && outbox != null && outbox.id <= historyOutboxCutoff) continue
 				if (queuedReplacement != null && outbox != null && outbox.id <= queuedReplacement.outboxId) continue
 				if (override != null && p.idemKey in override.removedPendingIdemKeys) continue
-				val delivery = pendingDelivery(outbox)
-				kept +=
-					p.copy(
-						delivery = delivery.first,
-						deliveryError = delivery.second,
-					)
+				visiblePending += refreshed
 			}
 			pending.clear()
-			pending += kept
+			pending += retainedPending
 		}
-		out += kept
+		out += visiblePending
 		out.replaceWithOrderedMessages()
+		// A compaction invalidates old assistant ids, but the old overlay remains
+		// visible until the replacement rows have actually reached the local mirror.
+		// This prevents both thinking and prose from blinking out on the event alone.
+		if (sid != null) {
+			synchronized(streamLock) {
+				val resolved =
+					compactionInvalidatedStreams.filter { key ->
+						key.sessionId == sid && shouldRetireCompactedStream(key.assistantMessageId, mirroredOrderIds)
+					}
+				for (key in resolved) {
+					streaming.remove(key)
+					streamFinal.remove(key)
+					compactionInvalidatedStreams.remove(key)
+				}
+			}
+		}
 		val finalized =
 			if (sid == null) {
 				emptyList()
@@ -388,8 +433,10 @@ class ChatModel(
 		externalContexts: List<ChatPart.ExternalContext>,
 		relatedDraftUpdates: Map<String, String?>,
 	): Boolean {
+		val targetSessionId = activeSessionId
 		val trimmed = text.trim()
 		if (trimmed.isEmpty() && images.isEmpty() && externalContexts.isEmpty()) return false
+		if (hasPendingChatSend(targetSessionId)) return false
 		val content = encodedChatContent(trimmed, images, externalContexts)
 		val idemKey = "chat-${UUID.randomUUID()}"
 		val orderAfterId = messages().mapNotNull(ChatMsg::orderId).maxOrNull()
@@ -404,6 +451,7 @@ class ChatModel(
 				parts = listOfNotNull(trimmed.takeIf(String::isNotEmpty)?.let(ChatPart::Text)) + images + externalContexts,
 				delivery = ChatDelivery.SENDING,
 				idemKey = idemKey,
+				sessionId = targetSessionId,
 				orderAfterId = orderAfterId,
 				orderAnchorKnown = true,
 			)
@@ -413,7 +461,7 @@ class ChatModel(
 					"chat.send",
 					buildJsonObject {
 						put("content", content)
-						activeSessionId?.let { put("sessionId", it) }
+						targetSessionId?.let { put("sessionId", it) }
 						put("temperature", chatTemperature)
 						skillId?.takeIf(String::isNotBlank)?.let { put("skillId", it) }
 						put(CHAT_LOCAL_CREATED_AT, optimistic.createdAt)
@@ -451,6 +499,7 @@ class ChatModel(
 				parts = listOfNotNull(trimmed.takeIf(String::isNotEmpty)?.let(ChatPart::Text)) + images + externalContexts,
 				delivery = ChatDelivery.SENDING,
 				idemKey = idemKey,
+				sessionId = sessionId,
 				orderAfterId = orderAfterId,
 				orderAnchorKnown = true,
 			)
@@ -499,6 +548,7 @@ class ChatModel(
 					delivery = delivery.first,
 					deliveryError = delivery.second,
 					idemKey = item.idemKey,
+					sessionId = targetSession,
 					orderAfterId = orderAfterId,
 					orderAnchorKnown = CHAT_LOCAL_ORDER_AFTER_ID in payload || targetSession == null,
 				)
@@ -634,6 +684,7 @@ class ChatModel(
 				parts = listOfNotNull(trimmed.takeIf(String::isNotEmpty)?.let(ChatPart::Text)) + images + externalContexts,
 				delivery = ChatDelivery.SENDING,
 				idemKey = sendIdemKey,
+				sessionId = sid,
 				orderAfterId = orderAfterId,
 				orderAnchorKnown = true,
 			)
@@ -716,27 +767,49 @@ class ChatModel(
 			notifyChanged()
 		}
 		val removeAck = DataSyncService.onChatAck { ack ->
-			commitActiveChatSession(prefs, ack.sessionId)
-			activeSessionId = ack.sessionId
-			acknowledgePendingChatMessage(pending, ack.idemKey, ack.userMessageId)
+			val pendingTarget =
+				synchronized(pending) { pending.firstOrNull { it.idemKey == ack.idemKey }?.sessionId }
+					?: runCatching {
+						db.outboxItem(ack.idemKey)?.payloadObject()?.get("sessionId")?.jsonPrimitive?.content
+					}.getOrNull()
+			// A delayed acknowledgement must not pull the user away from a chat they
+			// selected meanwhile. Only a send that created the currently open new-chat
+			// surface is allowed to select its newly assigned Core session.
+			if (shouldSelectAcknowledgedSession(activeSessionId, pendingTarget)) {
+				commitActiveChatSession(prefs, ack.sessionId)
+				activeSessionId = ack.sessionId
+			}
+			acknowledgePendingChatMessage(pending, ack.idemKey, ack.userMessageId, ack.sessionId)
+			ack.runId?.let { acknowledgedRunId ->
+				synchronized(streamLock) {
+					activeLiveRuns[ack.sessionId] = acknowledgedRunId
+					finishedLiveRuns.remove(acknowledgedRunId)
+				}
+			}
 			notifyChanged()
 		}
 		val removeChunk = DataSyncService.onStreamChunk { chunk ->
 			if (isCompactionEvent(chunk.event)) {
-				// Core has already replaced the session rows. Drop overlays tied to the
-				// deleted assistant row and let the normal stream-end sync load the summary.
+				// Core has replaced the rows, but the mirror may still contain the old
+				// transcript. Mark its overlays stale and retire them only after the new
+				// canonical rows arrive, so visible content never has a sync-sized gap.
 				synchronized(streamLock) {
-					streaming.keys.removeAll { it.sessionId == chunk.sessionId }
-					streamFinal.keys.removeAll { it.sessionId == chunk.sessionId }
+					compactionInvalidatedStreams += streaming.keys.filter { it.sessionId == chunk.sessionId }
+					compactionInvalidatedStreams += streamFinal.keys.filter { it.sessionId == chunk.sessionId }
 				}
 				prefs.edit().remove(contextUsageKey(chunk.sessionId)).apply()
 				notifyChanged()
 				return@onStreamChunk
 			}
-			if (chunk.sessionId != activeSessionId) return@onStreamChunk
+			chunk.runId?.let { observedRunId ->
+				synchronized(streamLock) {
+					activeLiveRuns[chunk.sessionId] = observedRunId
+					finishedLiveRuns.remove(observedRunId)
+				}
+			}
 			parseContextUsage(chunk.event)?.let { usage ->
 				prefs.edit().putLong(contextUsageKey(chunk.sessionId), usage).apply()
-				notifyChanged()
+				if (chunk.sessionId == activeSessionId) notifyChanged()
 				return@onStreamChunk
 			}
 			val type = chunk.event["type"]?.jsonPrimitive?.content
@@ -764,6 +837,10 @@ class ChatModel(
 		}
 		val removeEnd = DataSyncService.onStreamEnd { end ->
 			synchronized(streamLock) {
+				end.runId?.let { finishedRunId ->
+					finishedLiveRuns += finishedRunId
+					if (activeLiveRuns[end.sessionId] == finishedRunId) activeLiveRuns.remove(end.sessionId)
+				}
 				val finished = streaming.entries.filter { it.key.belongsTo(end) }.map { it.key to it.value }
 				for ((key, buffer) in finished) {
 					streaming.remove(key)
@@ -787,6 +864,7 @@ class ChatModel(
 			// stream-finalized text covers the in-place-update gap until then.
 			notifyChanged()
 		}
+		activeSessionId?.let { DataSyncService.INSTANCE?.resumeChatSession(it, force = true) }
 		return {
 			removeInvalidated()
 			removeAck()
@@ -813,6 +891,9 @@ internal const val CHAT_ACTIVE_SESSION_KEY = "active_session"
 internal fun commitActiveChatSession(preferences: SharedPreferences, sessionId: String?): Boolean =
 	if (sessionId == null) preferences.edit().remove(CHAT_ACTIVE_SESSION_KEY).commit()
 	else preferences.edit().putString(CHAT_ACTIVE_SESSION_KEY, sessionId).commit()
+
+internal fun shouldSelectAcknowledgedSession(currentSessionId: String?, requestedSessionId: String?): Boolean =
+	currentSessionId == null && requestedSessionId == null
 
 private data class HistoryOverride(
 	val retained: List<ChatMsg>,
@@ -1357,13 +1438,34 @@ internal fun acknowledgePendingChatMessage(
 	pending: MutableList<ChatMsg>,
 	idemKey: String,
 	userMessageId: Long?,
+	sessionId: String? = null,
 ) {
 	if (userMessageId == null) return
 	synchronized(pending) {
 		val index = pending.indexOfFirst { it.idemKey == idemKey }
-		if (index >= 0) pending[index] = pending[index].copy(orderId = userMessageId)
+		if (index >= 0) pending[index] = pending[index].copy(orderId = userMessageId, sessionId = sessionId)
 	}
 }
+
+internal fun shouldDisplayPendingMessage(
+	message: ChatMsg,
+	activeSessionId: String?,
+	mirroredOrderIds: Set<Long>,
+): Boolean = message.sessionId == activeSessionId && (message.orderId == null || message.orderId !in mirroredOrderIds)
+
+internal fun isUnacknowledgedChatSend(
+	message: ChatMsg,
+	sessionId: String?,
+): Boolean =
+	message.sessionId == sessionId &&
+		message.orderId == null &&
+		message.delivery != ChatDelivery.FAILED &&
+		message.idemKey?.startsWith("chat-") == true
+
+internal fun shouldRetireCompactedStream(
+	assistantMessageId: Long?,
+	mirroredOrderIds: Set<Long>,
+): Boolean = assistantMessageId != null && assistantMessageId !in mirroredOrderIds
 
 const val DEFAULT_CHAT_TEMPERATURE = 0.7
 
@@ -1404,18 +1506,6 @@ fun imageFromUpload(value: JsonObject): ChatPart.Image? {
 		sizeBytes = (value["sizeBytes"] as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it >= 0 },
 	)
 }
-
-private fun messageFingerprint(
-	text: String,
-	parts: List<ChatPart>,
-): String =
-	buildString {
-		append(text)
-		parts.filterIsInstance<ChatPart.Image>().forEach { image -> append('\u0000').append(image.assetId) }
-		parts.filterIsInstance<ChatPart.ExternalContext>().forEach { context ->
-			append('\u0000').append(context.source).append('\u0000').append(context.capturedAt)
-		}
-	}
 
 internal fun encodeImageDraft(images: List<ChatPart.Image>): String =
 	buildJsonArray { images.forEach { add(it.toJson()) } }.toString()

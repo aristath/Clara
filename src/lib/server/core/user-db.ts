@@ -665,6 +665,39 @@ function buildHandle(db: DatabaseType) {
 	    VALUES ('runs', old.rowid, CAST(strftime('%s', 'now') AS INTEGER) * 1000);
 	  END
 	`)
+	const runUpdateTriggerInstalled =
+		db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_sync_updates_runs'`).get() !==
+		undefined
+	const createRunUpdateTrigger = `
+	  CREATE TRIGGER IF NOT EXISTS trg_sync_updates_runs
+	  AFTER UPDATE OF title, ref_id, status, summary, error, updated_at ON chat_run_records
+	  WHEN old.title IS NOT new.title
+	    OR old.ref_id IS NOT new.ref_id
+	    OR old.status IS NOT new.status
+	    OR old.summary IS NOT new.summary
+	    OR old.error IS NOT new.error
+	    OR old.updated_at IS NOT new.updated_at
+	  BEGIN
+	    INSERT INTO sync_updates (entity, id, created_at)
+	    VALUES ('runs', new.rowid, CAST(strftime('%s', 'now') AS INTEGER) * 1000);
+	  END
+	`
+	if (runUpdateTriggerInstalled) {
+		db.exec(createRunUpdateTrigger)
+	} else {
+		// Existing installations may already have terminal run rows that phones
+		// cached while the original schema only synchronized inserts. Publish one
+		// revision for every current row exactly once when this trigger is installed.
+		// The DDL and backfill share a transaction so a crash cannot commit only half.
+		db.transaction(() => {
+			db.exec(createRunUpdateTrigger)
+			db.exec(`
+			  INSERT INTO sync_updates (entity, id, created_at)
+			  SELECT 'runs', rowid, CAST(strftime('%s', 'now') AS INTEGER) * 1000
+			  FROM chat_run_records
+			`)
+		})()
+	}
 	// Pipe write idempotency (SPEC §7): accepted idem keys with the original ack,
 	// 24h retention, pruned on access.
 	db.exec(`

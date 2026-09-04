@@ -22,9 +22,11 @@ import clara.app.system.calendar.CalendarConfigurationResult
 import clara.app.system.calendar.PhoneCalendarAccess
 import clara.app.system.calendar.PhoneCalendarEvents
 import clara.app.system.chat.CHAT_PREFERENCES_NAME
+import clara.app.system.chat.CHAT_ACTIVE_SESSION_KEY
 import clara.app.system.chat.ChatHistoryPage
 import clara.app.system.chat.commitActiveChatSession
 import clara.app.system.chat.loadChatHistoryUntilComplete
+import clara.app.system.chat.shouldSelectAcknowledgedSession
 import clara.app.system.contacts.PhoneContactAccess
 import clara.app.system.contacts.PhoneContactAccessState
 import clara.app.system.context.PhoneContextAccess
@@ -64,6 +66,7 @@ import clara.app.system.sync.MirrorDb
 import clara.app.system.sync.SyncEngine
 import clara.app.system.sync.CHAT_LOCAL_CREATED_AT
 import clara.app.system.sync.CHAT_LOCAL_ORDER_AFTER_ID
+import clara.app.system.sync.payloadObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -122,6 +125,39 @@ data class ChatStreamEnd(
 	val assistantMessageId: Long?,
 )
 
+internal data class ChatStreamSubscription(
+	val sessionId: String,
+	val runId: String,
+) {
+	fun matches(
+		endedSessionId: String,
+		endedRunId: String?,
+	): Boolean = sessionId == endedSessionId && (endedRunId == null || runId == endedRunId)
+}
+
+internal fun runningChatStreamSubscription(
+	activeSessionId: String,
+	runRows: List<JsonObject>,
+): ChatStreamSubscription? =
+	runRows
+		.asSequence()
+		.filter { it["ref_id"]?.jsonPrimitive?.content == activeSessionId }
+		.filter { it["status"]?.jsonPrimitive?.content == "running" }
+		.mapNotNull { row ->
+			val runId = row["id"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+			val updatedAt = row["updated_at"]?.jsonPrimitive?.longOrNull ?: 0L
+			Triple(updatedAt, runId, ChatStreamSubscription(activeSessionId, runId))
+		}
+		.maxWithOrNull(compareBy<Triple<Long, String, ChatStreamSubscription>> { it.first }.thenBy { it.second })
+		?.third
+
+internal fun resumableChatStreamSubscription(
+	activeSessionId: String,
+	runRows: List<JsonObject>,
+	current: ChatStreamSubscription?,
+): ChatStreamSubscription? =
+	runningChatStreamSubscription(activeSessionId, runRows) ?: current?.takeIf { it.sessionId == activeSessionId }
+
 /**
  * The phone's live Clara channel: a remoteMessaging foreground service with a
  * persistent notification. Owns the PipeConnection + SyncEngine lifecycle.
@@ -157,6 +193,8 @@ class DataSyncService : Service() {
 
 	@Volatile
 	private var activeConn: PipeConnection? = null
+	private val chatStreamLock = Any()
+	private var activeChatStream: ChatStreamSubscription? = null
 	private val fileTransfer by lazy {
 		PipeFileTransfer(File(cacheDir, "clara-downloads")) { remote, offset, onFrame ->
 			val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
@@ -275,6 +313,7 @@ class DataSyncService : Service() {
 			notifyObservers()
 			refreshCalendarIntegration()
 			scheduleHealthCollection()
+			resumeSelectedChatStream()
 		}
 		engine.onOutboxChanged = {
 			publishDataRevision()
@@ -292,15 +331,22 @@ class DataSyncService : Service() {
 			}
 			if (op.startsWith("phone.context.")) PhoneContextAccess(this).markSynced(idemKey)
 			if (op.startsWith("phone.health.")) PhoneHealthAccess(this).markSynced(op, idemKey)
-			if (idemKey.startsWith("chat-")) {
+			if (op == "chat.send" || op == "chat.steer") {
 				val sid = (ref?.get("sessionId") as? JsonPrimitive)?.content
 				if (sid != null) {
 					val runId = (ref["runId"] as? JsonPrimitive)?.content
 					val userMessageId = (ref["userMessageId"] as? JsonPrimitive)?.longOrNull
 					val assistantMessageId = (ref["assistantMessageId"] as? JsonPrimitive)?.longOrNull
-					reportChatSelectionStorage(
-						commitActiveChatSession(getSharedPreferences(CHAT_PREFERENCES_NAME, Context.MODE_PRIVATE), sid),
-					)
+					val preferences = getSharedPreferences(CHAT_PREFERENCES_NAME, Context.MODE_PRIVATE)
+					val requestedSession =
+						runCatching { db.outboxItem(idemKey)?.payloadObject()?.get("sessionId")?.jsonPrimitive?.content }
+							.getOrNull()
+					// Only a send from the unassigned new-chat surface may choose the
+					// returned session. A late ack from an existing chat must not overwrite
+					// a newer user selection in durable preferences.
+					if (shouldSelectAcknowledgedSession(preferences.getString(CHAT_ACTIVE_SESSION_KEY, null), requestedSession)) {
+						reportChatSelectionStorage(commitActiveChatSession(preferences, sid))
+					}
 					// Canonical ids must reach the optimistic row before any assistant
 					// stream frame can be rendered and sorted against it.
 					deliverChatAckBeforeStream(
@@ -561,6 +607,7 @@ class DataSyncService : Service() {
 							pendingPairingToken = null
 							pairedDeviceId = (auth["deviceId"] as? JsonPrimitive)?.content
 							engine.adopt(conn)
+							synchronized(chatStreamLock) { activeChatStream = null }
 							connected = true
 							lastError = null
 							notifyObservers()
@@ -841,12 +888,44 @@ class DataSyncService : Service() {
 	fun streamSession(
 		sessionId: String,
 		runId: String? = null,
+		force: Boolean = false,
 	) {
 		val conn = engine.connector ?: return
 		if (!conn.isOpen) return
+		val subscription = runId?.let { ChatStreamSubscription(sessionId, it) }
+		if (subscription != null) {
+			synchronized(chatStreamLock) {
+				if (!force && activeChatStream == subscription) return
+				activeChatStream = subscription
+			}
+		}
 		scope.launch {
 			runCatching { conn.sendFrame(conn.streamSub(sessionId, runId)) }
+				.onFailure {
+					if (subscription != null) {
+						synchronized(chatStreamLock) {
+							if (activeChatStream == subscription) activeChatStream = null
+						}
+					}
+				}
 		}
+	}
+
+	fun resumeChatSession(
+		sessionId: String,
+		force: Boolean = false,
+	) {
+		val current = synchronized(chatStreamLock) { activeChatStream }
+		val target = resumableChatStreamSubscription(sessionId, db.projectedRows("runs"), current) ?: return
+		streamSession(target.sessionId, target.runId, force)
+	}
+
+	private fun resumeSelectedChatStream() {
+		val sessionId =
+			getSharedPreferences(CHAT_PREFERENCES_NAME, Context.MODE_PRIVATE)
+				.getString(CHAT_ACTIVE_SESSION_KEY, null)
+				?: return
+		resumeChatSession(sessionId)
 	}
 
 	/** Route pipe push frames (stream.chunk / stream.end). */
@@ -880,6 +959,9 @@ class DataSyncService : Service() {
 						(frame["runId"] as? JsonPrimitive)?.content,
 						(frame["assistantMessageId"] as? JsonPrimitive)?.longOrNull,
 					)
+				synchronized(chatStreamLock) {
+					if (activeChatStream?.matches(end.sessionId, end.runId) == true) activeChatStream = null
+				}
 				for (l in streamEndListeners) runCatching { l(end) }
 			}
 
@@ -891,6 +973,9 @@ class DataSyncService : Service() {
 				Log.w(TAG, "stream rejected: $reason (session $sessionId)")
 				engine.nudge()
 				val end = ChatStreamEnd(sessionId, (frame["runId"] as? JsonPrimitive)?.content, null)
+				synchronized(chatStreamLock) {
+					if (activeChatStream?.matches(end.sessionId, end.runId) == true) activeChatStream = null
+				}
 				for (l in streamEndListeners) runCatching { l(end) }
 			}
 

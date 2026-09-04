@@ -230,7 +230,7 @@ class SyncEngine(
 
 	// --- cursor persistence ---------------------------------------------------
 	// sync_state rows: log entities store cursor_id/cursor_del; state entities
-	// store the version string. SyncState.cursors JSON: entity → {id,del} | "v".
+	// store the version string. SyncState.cursors JSON: entity → {id,del,upd} | "v".
 
 	private val logEntities = listOf("messages", "runs")
 	private val stateEntities = MIRROR_STATE_ENTITIES
@@ -243,7 +243,7 @@ class SyncEngine(
 				buildJsonObject {
 					put("id", JsonPrimitive(st.cursorId.toString()))
 					put("del", JsonPrimitive(st.cursorDel.toString()))
-					if (entity == "messages") put("upd", JsonPrimitive(st.cursorUpd.toString()))
+					put("upd", JsonPrimitive(st.cursorUpd.toString()))
 				}
 		}
 		for (entity in stateEntities) {
@@ -620,7 +620,11 @@ internal class MirrorSink(
 		entity: String,
 		ids: List<Long>,
 	) {
-		if (ids.isNotEmpty()) db.deleteRows(entity, ids.map { "$entity:$it" })
+		if (ids.isEmpty()) return
+		val rowKeys =
+			if (entity == "runs") runRowKeysForTombstones(db.rows(entity), ids.toSet())
+			else ids.map { "$entity:$it" }
+		if (rowKeys.isNotEmpty()) db.deleteRows(entity, rowKeys)
 	}
 
 	override fun onStateSnapshot(
@@ -651,3 +655,13 @@ internal class MirrorSink(
 		db.setSyncState(entity, "state", 0, 0, version)
 	}
 }
+
+internal fun runRowKeysForTombstones(
+	rows: Map<String, String>,
+	deletedRowIds: Set<Long>,
+): List<String> =
+	rows.mapNotNull { (rowKey, payload) ->
+		val rowId =
+			runCatching { Json.parseToJsonElement(payload).jsonObject["rowid"]?.jsonPrimitive?.longOrNull }.getOrNull()
+		rowKey.takeIf { rowId in deletedRowIds }
+	}

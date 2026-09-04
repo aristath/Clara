@@ -870,7 +870,16 @@ function chatSteer(payload: Record<string, unknown>): WriteResult {
 	userDb.stmts.bumpSession.run(now, sessionId)
 	const messageId = inserted.lastInsertRowid as number
 	enqueueSteer(run, { messageId, content: normalized })
-	return { ok: true, ref: { messageId } }
+	return {
+		ok: true,
+		ref: {
+			messageId,
+			sessionId,
+			runId: run.id,
+			userMessageId: messageId,
+			assistantMessageId: run.assistantMessageId,
+		},
+	}
 }
 
 // ---------------------------------------------------------------------------

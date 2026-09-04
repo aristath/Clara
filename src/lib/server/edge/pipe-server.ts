@@ -16,7 +16,7 @@ import type { Socket } from "node:net"
 import type { PipeFrame } from "@clara/pipe"
 import { encodeFrame, FrameParser, PipeFrameError } from "@clara/pipe"
 import type { SyncCursors } from "@clara/pipe"
-import { parseChatStreamLine } from "@clara/shared"
+import { parseChatStreamLine, type ChatStreamEvent } from "@clara/shared"
 import { edgeDir, ensurePipeCert } from "./identity"
 import { consumePairingToken } from "./pairing"
 import { dispatchPipeWrite } from "./bridge"
@@ -839,7 +839,11 @@ async function relayStream(
 						event,
 					})
 					eventIndex += 1
-					if (event.type === "steer") assistantMessageId = event.assistantMessageId
+					assistantMessageId = assistantMessageIdAfterRelayEvent(
+						assistantMessageId,
+						run.assistantMessageId,
+						event,
+					)
 				}
 			}
 			if (conn.closing || conn.streamGeneration !== generation) {
@@ -861,6 +865,17 @@ async function relayStream(
 			})
 		}
 	}
+}
+
+export function assistantMessageIdAfterRelayEvent(
+	currentAssistantMessageId: number,
+	runAssistantMessageId: number,
+	event: ChatStreamEvent,
+): number {
+	if (event.type === "steer") return event.assistantMessageId
+	if (event.type === "compaction_committed") return event.assistantMessageId ?? runAssistantMessageId
+	if (event.type === "compact") return runAssistantMessageId
+	return currentAssistantMessageId
 }
 
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex")

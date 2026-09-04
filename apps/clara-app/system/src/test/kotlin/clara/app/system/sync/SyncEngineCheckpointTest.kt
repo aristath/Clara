@@ -22,6 +22,17 @@ import kotlin.test.assertFailsWith
 
 class SyncEngineCheckpointTest {
 	@Test
+	fun `run tombstones resolve the UUID keyed mirror row by its numeric cursor id`() {
+		val rows =
+			mapOf(
+				"runs:run-a" to """{"rowid":7,"id":"run-a","status":"running"}""",
+				"runs:run-b" to """{"rowid":8,"id":"run-b","status":"done"}""",
+			)
+
+		assertEquals(listOf("runs:run-a"), runRowKeysForTombstones(rows, setOf(7)))
+	}
+
+	@Test
 	fun `automation rules and runs participate in every state checkpoint`() {
 		assertEquals(true, "automationRules" in MIRROR_STATE_ENTITIES)
 		assertEquals(true, "automationRuns" in MIRROR_STATE_ENTITIES)

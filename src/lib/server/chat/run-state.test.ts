@@ -99,7 +99,11 @@ describe("chat run streaming", () => {
 		emitRunCompact(run, "replacement")
 		emitRunText(run, "answer")
 
-		expect(run.streamEvents[0]).toEqual({ type: "compaction_committed", payload: "replacement" })
+		expect(run.streamEvents[0]).toEqual({
+			type: "compaction_committed",
+			payload: "replacement",
+			assistantMessageId: run.assistantMessageId,
+		})
 		await expect(streamChatRun(run, false).text()).resolves.toBe("answer")
 		await expect(streamChatRun(run, true).text()).resolves.toContain('"type":"compaction_committed"')
 	})

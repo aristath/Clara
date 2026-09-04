@@ -95,7 +95,7 @@ export async function computeChangelog(
 				kind: "log",
 				added: [],
 				deleted: [],
-				cursor: { id: cursor.id, del: cursor.del },
+				cursor: logCursorWithRevision(cursor.id, cursor.del, cursor.upd),
 			} satisfies LogDelta
 			continue
 		}
@@ -115,7 +115,7 @@ export async function computeChangelog(
 			kind: "log",
 			added,
 			deleted: tombstones.map((t) => t.id).sort((a, b) => a - b),
-			cursor: { id: nextIdCursor, del: nextDelCursor },
+			cursor: logCursorWithRevision(nextIdCursor, nextDelCursor, cursor.upd),
 		} satisfies LogDelta
 		addedSoFar += added.length
 	}
@@ -134,7 +134,11 @@ export async function computeChangelog(
 	return { entities, batchSha256, truncated }
 }
 
-/** Parse a log-entity cursor into its dual form; absent/null → {id:0, del:0}. */
+function logCursorWithRevision(id: number, del: number, upd: number | undefined): LogCursor {
+	return upd === undefined ? { id, del } : { id, del, upd }
+}
+
+/** Parse a log-entity revision cursor; absent/null → {id:0, del:0}. */
 export function logCursor(cursor: LogCursor | string | null | undefined): LogCursor {
 	if (cursor && typeof cursor === "object") {
 		const id = typeof cursor.id === "number" && Number.isSafeInteger(cursor.id) && cursor.id >= 0 ? cursor.id : 0
@@ -144,7 +148,7 @@ export function logCursor(cursor: LogCursor | string | null | undefined): LogCur
 			typeof cursor.upd === "number" && Number.isSafeInteger(cursor.upd) && cursor.upd >= 0
 				? cursor.upd
 				: undefined
-		return upd === undefined ? { id, del } : { id, del, upd }
+		return logCursorWithRevision(id, del, upd)
 	}
 	return { id: 0, del: 0 }
 }
