@@ -2221,7 +2221,8 @@ internal fun parseChatSettings(
 	val models = (listOf(defaultModel) + reported).filter(String::isNotBlank).distinct()
 	val modelContext = defaultModel.takeIf(String::isNotBlank)?.let { llm?.objectValue("modelContexts")?.int(it) }
 	val configuredContext = settings?.objectValue("userPreferences")?.int("contextSize")?.takeIf { it > 0 }
-	return ChatSettingsState(models, defaultModel, modelContext ?: configuredContext)
+	val effectiveContext = listOfNotNull(modelContext, configuredContext).minOrNull()
+	return ChatSettingsState(models, defaultModel, effectiveContext)
 }
 
 internal fun formatChatContext(

@@ -53,7 +53,7 @@ Cancel an active chat run by `runId` or `sessionId`.
 | `DELETE` | `/api/sessions/<id>`           | Delete a session and messages                               |
 | `GET`    | `/api/sessions/<id>/messages`  | Read messages                                               |
 | `POST`   | `/api/sessions/<id>/messages`  | Append one message                                          |
-| `PUT`    | `/api/sessions/<id>/messages`  | Replace all messages, used after compaction                 |
+| `PUT`    | `/api/sessions/<id>/messages`  | Replace all messages for history edits or legacy clients    |
 | `POST`   | `/api/messages/<id>/reaction`  | Record a message reaction                                   |
 | `GET`    | `/api/sessions/<id>/reactions` | List reactions for a session                                |
 
@@ -90,6 +90,8 @@ Assets are stored under the active user's `assets/` directory and referenced fro
 | `PUT`    | `/api/identity`                  | Save active identity files                      |
 | `GET`    | `/api/health`                    | Check LLM connectivity                          |
 | `GET`    | `/api/diagnostics`               | Runtime diagnostics                             |
+
+User preferences include `contextSize` (a trusted context-capacity override; `0` uses current or recently cached router metadata) and `contextCompaction` with `enabled`, `reservePercent`, `keepRecentTokens`, and `summaryMaxTokens`. Router metadata is cached for at most 60 seconds and authoritative model removal invalidates it immediately. If no model limit or trusted override is available, chat and manual compaction fail closed instead of dispatching an unbounded request.
 
 ## Memory And Activity
 

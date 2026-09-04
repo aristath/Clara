@@ -32,6 +32,7 @@ export async function GET() {
 			llmBaseUrl: settings.llmBaseUrl,
 			defaultModel: model,
 			contextSize: settings.contextSize,
+			contextCompaction: settings.contextCompaction ?? null,
 			workspace: settings.workspace,
 			memoryContext: settings.memoryContext ?? null,
 		},

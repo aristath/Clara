@@ -298,11 +298,47 @@ export function SettingsView() {
 							<Stack gap="sm">
 								<Title order={2}>User Preferences</Title>
 								<NumberInput
-									label="Context size (tokens)"
+									label="Trusted context limit override (tokens)"
+									description="0 uses router metadata. A non-zero value is trusted as model capacity when metadata is temporarily unavailable."
 									value={draft.contextSize}
 									min={0}
 									step={1024}
 									onChange={(value) => patch({ contextSize: numeric(value, 0) })}
+								/>
+								<Checkbox
+									label="Automatically compact context"
+									checked={draft.contextCompactionEnabled}
+									onChange={(event) =>
+										patch({ contextCompactionEnabled: event.currentTarget.checked })
+									}
+								/>
+								<NumberInput
+									label="Context reserve (%)"
+									description="Compaction starts while this percentage of the effective model window is still unused."
+									value={draft.contextCompactionReservePercent}
+									min={5}
+									max={50}
+									onChange={(value) => patch({ contextCompactionReservePercent: numeric(value, 25) })}
+								/>
+								<NumberInput
+									label="Keep recent context (tokens)"
+									value={draft.contextCompactionKeepRecentTokens}
+									min={0}
+									max={1_000_000}
+									step={1024}
+									onChange={(value) =>
+										patch({ contextCompactionKeepRecentTokens: numeric(value, 16_000) })
+									}
+								/>
+								<NumberInput
+									label="Maximum summary tokens"
+									value={draft.contextCompactionSummaryMaxTokens}
+									min={256}
+									max={64_000}
+									step={256}
+									onChange={(value) =>
+										patch({ contextCompactionSummaryMaxTokens: numeric(value, 8_000) })
+									}
 								/>
 								<TextInput
 									label="Workspace"
@@ -1002,6 +1038,7 @@ function IdentityHistory({ target, label }: { target: IdentityTarget; label: str
 function draftFromSettings(settings: Settings, identity: Identity) {
 	const autonomy = normalizeAutonomy(settings.autonomy)
 	const memoryContext = settings.memoryContext ?? {}
+	const contextCompaction = settings.contextCompaction ?? {}
 	const mem0 = settings.memoryStore?.mem0 ?? {}
 	const mem0VectorStoreConfig = vectorStoreDraftFromConfig(mem0.vectorStoreConfig)
 	const toolIntentGuard = settings.toolIntentGuard ?? { enabled: true, preTurnPhrases: [], postTurnPhrases: [] }
@@ -1013,6 +1050,10 @@ function draftFromSettings(settings: Settings, identity: Identity) {
 		browserSearchBaseUrl: settings.browserSearchBaseUrl ?? "",
 		activityHeartbeatMs: settings.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 		contextSize: settings.contextSize ?? 0,
+		contextCompactionEnabled: contextCompaction.enabled !== false,
+		contextCompactionReservePercent: contextCompaction.reservePercent ?? 25,
+		contextCompactionKeepRecentTokens: contextCompaction.keepRecentTokens ?? 16_000,
+		contextCompactionSummaryMaxTokens: contextCompaction.summaryMaxTokens ?? 8_000,
 		workspace: settings.workspace ?? "",
 		soulUpdateEnabled: settings.soulUpdate?.enabled !== false,
 		soul: identity.soul ?? "",
@@ -1101,6 +1142,12 @@ function payloadFromDraft(
 	const preferences: UserPreferences = {
 		contextSize: Math.max(0, Math.floor(draft.contextSize)),
 		workspace: draft.workspace,
+		contextCompaction: {
+			enabled: draft.contextCompactionEnabled,
+			reservePercent: Math.max(5, Math.min(50, Math.floor(draft.contextCompactionReservePercent))),
+			keepRecentTokens: Math.max(0, Math.min(1_000_000, Math.floor(draft.contextCompactionKeepRecentTokens))),
+			summaryMaxTokens: Math.max(256, Math.min(64_000, Math.floor(draft.contextCompactionSummaryMaxTokens))),
+		},
 		memoryContext: {
 			enabled: draft.memoryContextEnabled,
 			limit: Math.max(1, Math.floor(draft.memoryContextLimit)),

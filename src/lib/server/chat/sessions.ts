@@ -4,6 +4,7 @@ import {
 	normalizeContent,
 	parseStoredContent,
 	serializeContent,
+	textContent,
 	type MessageContent,
 	type MessageRole,
 } from "$lib/types/chat"
@@ -120,6 +121,30 @@ export function replaceChatMessages(sessionId: string, messages: { role: Message
 	if (firstUser) assignFallbackChatTitle(getSessionsHandle(), sessionId, firstUser.content)
 	queueChatEmbeddingIndex()
 	return true
+}
+
+/**
+ * Replace a session transcript and create the assistant row that an active run
+ * will stream into as one SQLite transaction. This prevents compaction from
+ * committing a replacement that leaves the run anchored to a deleted row.
+ */
+export function replaceChatMessagesWithAssistantAnchor(
+	sessionId: string,
+	messages: { role: MessageRole; content: unknown }[],
+): number | null {
+	if (!getChatSession(sessionId)) return null
+
+	const now = Date.now()
+	const assistantMessageId = db.transaction(() => {
+		stmts.deleteMessages.run(sessionId)
+		for (const message of messages) {
+			stmts.insertMessage.run(sessionId, message.role, serializeContent(normalizeContent(message.content)), now)
+		}
+		const inserted = stmts.insertMessage.run(sessionId, "assistant", serializeContent(textContent("")), now)
+		stmts.bumpSession.run(now, sessionId)
+		return inserted.lastInsertRowid as number
+	})()
+	return assistantMessageId
 }
 
 export function deleteChatMessages(sessionId: string): boolean {

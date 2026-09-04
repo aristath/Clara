@@ -722,6 +722,17 @@ class ChatModel(
 			notifyChanged()
 		}
 		val removeChunk = DataSyncService.onStreamChunk { chunk ->
+			if (isCompactionEvent(chunk.event)) {
+				// Core has already replaced the session rows. Drop overlays tied to the
+				// deleted assistant row and let the normal stream-end sync load the summary.
+				synchronized(streamLock) {
+					streaming.keys.removeAll { it.sessionId == chunk.sessionId }
+					streamFinal.keys.removeAll { it.sessionId == chunk.sessionId }
+				}
+				prefs.edit().remove(contextUsageKey(chunk.sessionId)).apply()
+				notifyChanged()
+				return@onStreamChunk
+			}
 			if (chunk.sessionId != activeSessionId) return@onStreamChunk
 			parseContextUsage(chunk.event)?.let { usage ->
 				prefs.edit().putLong(contextUsageKey(chunk.sessionId), usage).apply()
@@ -1371,6 +1382,9 @@ internal fun parseContextUsage(event: JsonObject): Long? {
 	val usage = event["usage"] as? JsonObject ?: return null
 	return (usage["totalTokens"] as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it >= 0 }
 }
+
+internal fun isCompactionEvent(event: JsonObject): Boolean =
+	(event["type"] as? JsonPrimitive)?.content in setOf("compact", "compaction_committed")
 
 fun imageFromUpload(value: JsonObject): ChatPart.Image? {
 	val id =

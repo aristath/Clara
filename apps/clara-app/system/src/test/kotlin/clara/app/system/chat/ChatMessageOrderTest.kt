@@ -7,6 +7,13 @@ import org.junit.jupiter.api.Test
 
 class ChatMessageOrderTest {
 	@Test
+	fun `compaction stream events are recognized as server refresh signals`() {
+		assertEquals(true, isCompactionEvent(buildJsonObject { put("type", "compaction_committed") }))
+		assertEquals(true, isCompactionEvent(buildJsonObject { put("type", "compact") }))
+		assertEquals(false, isCompactionEvent(buildJsonObject { put("type", "text") }))
+	}
+
+	@Test
 	fun `replayed stream chunks are deduplicated and restored by event chronology`() {
 		val stream = BufferedChatStream(startedAt = 1_000)
 

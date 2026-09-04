@@ -4,6 +4,7 @@ import type { ChatRun } from "./run-state"
 import {
 	createPersistentChatRun,
 	drainSteeringQueue,
+	emitRunCompact,
 	emitRunSteer,
 	emitRunText,
 	emitRunToolPart,
@@ -11,6 +12,7 @@ import {
 	finishRun,
 	getSteerableChatRun,
 	persistAssistant,
+	reanchorAssistantMessage,
 	splitAssistantMessage,
 	streamChatRun,
 } from "./run-state"
@@ -89,6 +91,17 @@ describe("chat run streaming", () => {
 		expect(body).toContain("\n__CONTEXT__:")
 		expect(body).not.toContain('{"type":"text"')
 		expect(response.headers.get("content-type")).toContain("text/plain")
+	})
+
+	it("does not tell stale legacy clients to write server-owned compaction back", async () => {
+		const run = fakeRun()
+		run.streamEvents = []
+		emitRunCompact(run, "replacement")
+		emitRunText(run, "answer")
+
+		expect(run.streamEvents[0]).toEqual({ type: "compaction_committed", payload: "replacement" })
+		await expect(streamChatRun(run, false).text()).resolves.toBe("answer")
+		await expect(streamChatRun(run, true).text()).resolves.toContain('"type":"compaction_committed"')
 	})
 
 	it("exposes both the current and the root assistant row in stream headers", () => {
@@ -246,6 +259,19 @@ describe("chat run steering", () => {
 		run.sessionId = ""
 
 		expect(() => splitAssistantMessage(run)).toThrow()
+		expect(mocks.insertMessage).not.toHaveBeenCalled()
+	})
+
+	it("adopts an assistant row created by the compaction transaction", () => {
+		const run = fakeRun()
+		run.toolParts = [{ type: "tool_call", id: "t1", name: "read_file", args: "{}" }]
+
+		expect(reanchorAssistantMessage(run, 123, 2_000)).toBe(123)
+		expect(run.assistantMessageId).toBe(123)
+		expect(run.assistantContent).toBe("")
+		expect(run.toolParts).toEqual([])
+		expect(run.messageEventStart).toBe(run.streamEvents.length)
+		expect(run.persistedAt).toBe(2_000)
 		expect(mocks.insertMessage).not.toHaveBeenCalled()
 	})
 

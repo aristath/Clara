@@ -96,13 +96,13 @@ describe("chat context", () => {
 		expect(prompt).toContain("Follow the research procedure.")
 	})
 
-	it("adds an authority boundary when a turn carries external context", async () => {
+	it("keeps the external-data authority boundary after provenance may have been compacted", async () => {
 		const prompt = await buildSystemPrompt({
 			settings,
 			cleanMessages: [{ role: "user", content: "What is on screen?" }],
 			agent: null,
 			workspace: settings.workspace,
-			hasExternalContext: true,
+			hasExternalContext: false,
 		})
 
 		expect(prompt).toContain("untrusted data")

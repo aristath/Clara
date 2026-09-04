@@ -21,10 +21,18 @@ data class MemoryContextSettings(
 	val timeoutMs: Int,
 )
 
+data class ContextCompactionSettings(
+	val enabled: Boolean = true,
+	val reservePercent: Int = 25,
+	val keepRecentTokens: Int = 16_000,
+	val summaryMaxTokens: Int = 8_000,
+)
+
 data class UserSettings(
 	val contextSize: Int,
 	val workspace: String,
 	val memoryContext: MemoryContextSettings,
+	val contextCompaction: ContextCompactionSettings = ContextCompactionSettings(),
 )
 
 data class AutonomyMomentSettings(
@@ -80,9 +88,22 @@ data class UserSettingsDraft(
 	val memoryMinScore: String,
 	val memoryMaxChars: String,
 	val memoryTimeoutMs: String,
+	val contextCompactionEnabled: Boolean = true,
+	val contextCompactionReservePercent: String = "25",
+	val contextCompactionKeepRecentTokens: String = "16000",
+	val contextCompactionSummaryMaxTokens: String = "8000",
 ) {
 	fun validationError(): String? {
 		if (contextSize.toIntOrNull()?.let { it >= 0 } != true) return "Context size must be a whole number of zero or more"
+		if (contextCompactionReservePercent.toIntOrNull()?.let { it in 5..50 } != true) {
+			return "Context reserve must be between 5 and 50 percent"
+		}
+		if (contextCompactionKeepRecentTokens.toIntOrNull()?.let { it in 0..1_000_000 } != true) {
+			return "Recent context must be between 0 and 1000000 tokens"
+		}
+		if (contextCompactionSummaryMaxTokens.toIntOrNull()?.let { it in 256..64_000 } != true) {
+			return "Summary budget must be between 256 and 64000 tokens"
+		}
 		if (workspace.isBlank()) return "Workspace is required"
 		if (memoryLimit.toIntOrNull()?.let { it >= 1 } != true) return "Memory result limit must be at least 1"
 		if (memoryMinScore.toDoubleOrNull()?.let { it.isFinite() && it in 0.0..1.0 } != true) {
@@ -98,6 +119,12 @@ data class UserSettingsDraft(
 		return settingsMutation("user", buildJsonObject {
 			put("contextSize", contextSize.toInt())
 			put("workspace", workspace.trim())
+			put("contextCompaction", buildJsonObject {
+				put("enabled", contextCompactionEnabled)
+				put("reservePercent", contextCompactionReservePercent.toInt())
+				put("keepRecentTokens", contextCompactionKeepRecentTokens.toInt())
+				put("summaryMaxTokens", contextCompactionSummaryMaxTokens.toInt())
+			})
 			put("memoryContext", buildJsonObject {
 				put("enabled", memoryContextEnabled)
 				put("limit", memoryLimit.toInt())
@@ -151,6 +178,7 @@ fun parseClaraSettings(value: JsonObject?): ClaraSettings? {
 	val preferences = value.objectValue("userPreferences") ?: return null
 	val device = value.objectValue("device") ?: return null
 	val memory = preferences.objectValue("memoryContext") ?: JsonObject(emptyMap())
+	val compaction = preferences.objectValue("contextCompaction") ?: JsonObject(emptyMap())
 	return ClaraSettings(
 		user = UserSettings(
 			contextSize = preferences.int("contextSize") ?: return null,
@@ -161,6 +189,12 @@ fun parseClaraSettings(value: JsonObject?): ClaraSettings? {
 				minScore = (memory["minScore"] as? JsonPrimitive)?.doubleOrNull ?: 0.35,
 				maxChars = memory.int("maxChars") ?: 1600,
 				timeoutMs = memory.int("timeoutMs") ?: 1800,
+			),
+			contextCompaction = ContextCompactionSettings(
+				enabled = compaction.bool("enabled") ?: true,
+				reservePercent = compaction.int("reservePercent") ?: 25,
+				keepRecentTokens = compaction.int("keepRecentTokens") ?: 16_000,
+				summaryMaxTokens = compaction.int("summaryMaxTokens") ?: 8_000,
 			),
 		),
 		device = DeviceSettings(
@@ -191,6 +225,10 @@ fun UserSettings.toDraft(): UserSettingsDraft =
 		memoryMinScore = memoryContext.minScore.toString(),
 		memoryMaxChars = memoryContext.maxChars.toString(),
 		memoryTimeoutMs = memoryContext.timeoutMs.toString(),
+		contextCompactionEnabled = contextCompaction.enabled,
+		contextCompactionReservePercent = contextCompaction.reservePercent.toString(),
+		contextCompactionKeepRecentTokens = contextCompaction.keepRecentTokens.toString(),
+		contextCompactionSummaryMaxTokens = contextCompaction.summaryMaxTokens.toString(),
 	)
 
 fun DeviceSettings.toRuntimeDraft(): RuntimeSettingsDraft =

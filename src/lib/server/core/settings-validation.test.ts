@@ -209,6 +209,48 @@ describe("validateUserPreferences — workspace", () => {
 	})
 })
 
+describe("validateUserPreferences — context compaction", () => {
+	it("normalizes explicit context compaction settings", () => {
+		const result = validateUserPreferences({
+			contextSize: 0,
+			workspace: "/workspace",
+			contextCompaction: {
+				enabled: false,
+				reservePercent: 30,
+				keepRecentTokens: 12_000,
+				summaryMaxTokens: 4_000,
+			},
+		})
+
+		expect(result.contextCompaction).toEqual({
+			enabled: false,
+			reservePercent: 30,
+			keepRecentTokens: 12_000,
+			summaryMaxTokens: 4_000,
+		})
+	})
+
+	it("clamps unsafe context compaction settings", () => {
+		const result = validateUserPreferences({
+			contextSize: 0,
+			workspace: "/workspace",
+			contextCompaction: {
+				enabled: true,
+				reservePercent: 99,
+				keepRecentTokens: -1,
+				summaryMaxTokens: 1,
+			},
+		})
+
+		expect(result.contextCompaction).toEqual({
+			enabled: true,
+			reservePercent: 50,
+			keepRecentTokens: 0,
+			summaryMaxTokens: 256,
+		})
+	})
+})
+
 describe("validateUserPreferences — memoryContext", () => {
 	it("preserves memory context settings when present", () => {
 		const result = validateUserPreferences({

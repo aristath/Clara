@@ -50,6 +50,9 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 	if (event.type === "compact" && typeof event.payload === "string") {
 		return { type: "compact", payload: event.payload }
 	}
+	if (event.type === "compaction_committed" && typeof event.payload === "string") {
+		return { type: "compaction_committed", payload: event.payload }
+	}
 	if (event.type === "error" && typeof event.error === "string") {
 		return { type: "error", error: event.error }
 	}
@@ -121,7 +124,7 @@ export async function readChatStream(
 			// belongs to the fresh row, so the run-level accumulation restarts.
 			options.onSteer?.(event)
 			visibleText = ""
-		} else if (event.type === "compact") {
+		} else if (event.type === "compact" || event.type === "compaction_committed") {
 			terminal = { type: "compact", visibleText, payload: event.payload }
 		} else if (event.type === "error") {
 			terminal = { type: "error", visibleText, error: event.error }
@@ -140,7 +143,10 @@ export async function readChatStream(
 
 	buffer += decoder.decode()
 	if (buffer.trim()) consumeLine(buffer)
-	if (terminal) return terminal
+	// TypeScript cannot follow assignments made inside consumeLine, so preserve
+	// the declared union explicitly before refreshing the final visible text.
+	const completed = terminal as Extract<ChatStreamResult, { visibleText: string }> | null
+	if (completed) return { ...completed, visibleText }
 	if (!sawEvent && !visibleText) return { type: "empty" }
 	return { type: "message", text: visibleText }
 }

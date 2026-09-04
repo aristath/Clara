@@ -38,7 +38,8 @@ export const GET: RequestHandler = ({ params }) => {
 	}
 }
 
-// Atomically replace all messages for a session (used after context compaction)
+// Atomically replace all messages for explicit history edits and older clients.
+// Server-owned compaction does not use this route.
 export const PUT: RequestHandler = async ({ params, request }) => {
 	try {
 		const body = await readJsonObjectBody(request)

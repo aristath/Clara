@@ -5,7 +5,7 @@ import { emitChatActivity, emitRunContextUsage, emitRunText, maybePersistAssista
 import { ThinkTagWrapper } from "./think-wrapper"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { reasoningDelta } from "../llm/chat-deltas"
-import { estimateTokens } from "./compaction"
+import { contextSafetyMargin, estimateRequestSafetyTokens } from "./compaction"
 
 interface ChatChunkUsage {
 	prompt_tokens?: unknown
@@ -224,9 +224,8 @@ export function completionTokenBudget(
 	const desired = normalizeMaxTokens(input.maxTokens)
 	const contextWindow = input.contextWindow
 	if (typeof contextWindow !== "number" || !Number.isFinite(contextWindow) || contextWindow <= 0) return desired
-	const toolTokens = Math.ceil(JSON.stringify(input.tools).length / 3.5)
-	const promptTokens = estimateTokens(input.messages) + toolTokens
-	const safetyMargin = Math.max(512, Math.ceil(contextWindow * 0.01))
+	const promptTokens = estimateRequestSafetyTokens(input.messages, input.tools)
+	const safetyMargin = contextSafetyMargin(contextWindow)
 	return Math.max(1, Math.min(desired, Math.floor(contextWindow) - promptTokens - safetyMargin))
 }
 

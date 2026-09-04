@@ -122,6 +122,11 @@ beforeAll(async () => {
 		}),
 	})
 	expect(prefs.ok).toBe(true)
+	const userPrefs = await api("/api/settings/user-preferences", {
+		method: "POST",
+		body: JSON.stringify({ contextSize: 262_144, workspace: claraDir }),
+	})
+	expect(userPrefs.ok).toBe(true)
 }, 120_000)
 
 afterAll(async () => {

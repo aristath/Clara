@@ -173,6 +173,12 @@ describe("settings ownership", () => {
 		const savedUserPreferences = JSON.parse(await readFile(mockState.userSettingsPath, "utf8")) as unknown
 		expect(savedUserPreferences).toEqual({
 			contextSize: 4096,
+			contextCompaction: {
+				enabled: true,
+				reservePercent: 25,
+				keepRecentTokens: 16_000,
+				summaryMaxTokens: 8_000,
+			},
 			workspace: "~/workspace",
 			memoryContext: { enabled: false, limit: 3 },
 		})

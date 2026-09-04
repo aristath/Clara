@@ -48,6 +48,12 @@ function userPreferenceDefaults(): UserPreferences {
 	return {
 		contextSize: 0,
 		workspace: defaultWorkspace(),
+		contextCompaction: {
+			enabled: true,
+			reservePercent: 25,
+			keepRecentTokens: 16_000,
+			summaryMaxTokens: 8_000,
+		},
 	}
 }
 
@@ -150,6 +156,7 @@ function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>)
 	return {
 		...(typeof raw.contextSize === "number" ? { contextSize: raw.contextSize } : {}),
 		workspace,
+		...(isRecord(raw.contextCompaction) ? { contextCompaction: raw.contextCompaction } : {}),
 		...(isRecord(raw.memoryContext) ? { memoryContext: raw.memoryContext } : {}),
 	}
 }
