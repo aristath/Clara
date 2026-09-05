@@ -154,7 +154,10 @@ export function sortOrderAfterDrop(items: TodoItem[], movedId: number, todoById:
 	return previous + (next - previous) / 2
 }
 
-export interface TodoDropPatch { sortOrder: number; dependencyIds?: number[] }
+export interface TodoDropPatch {
+	sortOrder: number
+	dependencyIds?: number[]
+}
 export type TodoDropIntent = TodoDropPatch | { error: string }
 
 function dependencyIdsWithParent(todo: TodoItem, parentId: number): number[] {
