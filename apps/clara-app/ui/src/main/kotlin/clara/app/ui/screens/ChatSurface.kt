@@ -1207,13 +1207,8 @@ fun ChatSurface(
 					}
 			}
 		}
-	val anotherSessionRunning =
-		remember(runRows, active, liveRevision, liveRuns) {
-			hasRunningChatOutside(active, runRows, liveRuns, controller::isLiveRunFinished)
-		}
 	val chatStartPending = controller.hasPendingChatSend(active)
-	val anotherChatStartPending = controller.hasPendingChatSendOutside(active)
-	val composerBlockedByOtherRun = chatStartPending || (!running && (anotherSessionRunning || anotherChatStartPending))
+	val composerBlockedByPendingSend = isComposerBlocked(chatStartPending)
 	SideEffect {
 		onHeaderStateChanged(
 			ChatHeaderState(
@@ -1300,10 +1295,8 @@ fun ChatSurface(
 	val hasComposerContent = draft.isNotBlank() || draftImages.isNotEmpty() || draftExternalContexts.isNotEmpty()
 	val stopAction = running && !hasComposerContent
 	fun performComposerAction() {
-		if (composerBlockedByOtherRun) {
-			sendFeedback =
-				if (chatStartPending) "Waiting for Clara to accept this message"
-				else "Clara is finishing another chat"
+		if (composerBlockedByPendingSend) {
+			sendFeedback = "Waiting for Clara to accept this message"
 			return
 		}
 		dismissInput()
@@ -1605,14 +1598,14 @@ fun ChatSurface(
 		) {
 			IconButton(
 				onClick = { dismissInput(); showAttachmentSources = true },
-				enabled = activeUpload == null && !composerBlockedByOtherRun,
+				enabled = activeUpload == null && !composerBlockedByPendingSend,
 			) {
 				if (activeUpload != null) CircularProgressIndicator(Modifier.size(24.dp))
 				else Icon(Icons.Outlined.AttachFile, contentDescription = "Attach files")
 			}
 			OutlinedTextField(
 				value = draft,
-				enabled = !composerBlockedByOtherRun,
+				enabled = !composerBlockedByPendingSend,
 				onValueChange = {
 					draft = it
 					composerRevision += 1
@@ -1646,7 +1639,7 @@ fun ChatSurface(
 					Text(
 						when {
 							chatStartPending -> "Waiting for Clara to accept this message…"
-							composerBlockedByOtherRun -> "Clara is finishing another chat…"
+							composerBlockedByPendingSend -> "Waiting for Clara to accept this message…"
 							running -> "Steer Clara…"
 							else -> "Message Clara…"
 						},
@@ -1665,7 +1658,7 @@ fun ChatSurface(
 			FilledIconButton(
 				onClick = ::performComposerAction,
 				enabled =
-					!composerBlockedByOtherRun &&
+					!composerBlockedByPendingSend &&
 						(if (stopAction) active != null else hasComposerContent && pendingUploads.isEmpty()),
 			) {
 				if (stopAction) Icon(Icons.Outlined.StopCircle, contentDescription = "Stop Clara")
@@ -2616,25 +2609,4 @@ internal fun parseSessionReactions(value: JsonElement?): Map<Int, String> =
 		?.toMap()
 		.orEmpty()
 
-internal fun hasRunningChatOutside(
-	activeSessionId: String?,
-	runRows: List<JsonObject>,
-	liveRuns: Map<String, String>,
-	isLiveRunFinished: (String) -> Boolean,
-): Boolean {
-	fun isStillRunning(sessionId: String, runId: String): Boolean {
-		if (isLiveRunFinished(runId)) return false
-		val mirrored = runRows.firstOrNull { it.string("id") == runId && it.string("ref_id") == sessionId }
-		return mirrored == null || mirrored.string("status") == "running"
-	}
-
-	if (liveRuns.any { (sessionId, runId) -> sessionId != activeSessionId && isStillRunning(sessionId, runId) }) return true
-	return runRows.any { row ->
-		val sessionId = row.string("ref_id")
-		val runId = row.string("id")
-		sessionId != null &&
-			sessionId != activeSessionId &&
-			row.string("status") == "running" &&
-			(runId == null || !isLiveRunFinished(runId))
-	}
-}
+internal fun isComposerBlocked(chatStartPending: Boolean): Boolean = chatStartPending

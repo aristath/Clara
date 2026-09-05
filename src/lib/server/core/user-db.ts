@@ -966,6 +966,7 @@ function repairPhoneDeviceCommandAuditForeignKeys(db: DatabaseType): void {
 export function createSessionsDb(path: string, syncUserId?: string) {
 	const db = new Database(path)
 	const stmts = buildHandle(db)
+	const openedAt = Date.now()
 	if (syncUserId) {
 		installSyncAvailableTriggers(db, () => syncUserId, [
 			{ table: "sessions", entity: "sessions" },
@@ -984,6 +985,9 @@ export function createSessionsDb(path: string, syncUserId?: string) {
 			{ table: "automation_runs", entity: "automationRuns" },
 			{ table: "automation_local_grants", entity: "automationRules" },
 		])
+	}
+	if (path !== ":memory:") {
+		stmts.markRunningRunsInterrupted.run(openedAt)
 	}
 	return { db, stmts }
 }
