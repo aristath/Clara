@@ -23,11 +23,28 @@ cexec_root() {
 
 podman start clara >/dev/null 2>&1 || true
 
-echo "--- [$(date +%T)] toolbox dnf upgrade ---"
-if cexec_root 'dnf -y upgrade --refresh'; then
-	echo "[toolbox] dnf upgrade OK"
+refresh_toolbox_trust() {
+	# Toolbx replaces the container trust module with a client for this socket.
+	# A raw `podman start` does not create the server, so package scriptlets that
+	# run update-ca-trust would otherwise replace the CA bundles with empty files.
+	toolbox run --container clara true >/dev/null 2>&1 &&
+		cexec_root 'update-ca-trust && test -s /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem'
+}
+
+echo "--- [$(date +%T)] toolbox trust initialization ---"
+if refresh_toolbox_trust; then
+	echo "[toolbox] CA trust ready"
+	toolbox_trust_ready=1
 else
-	echo "[toolbox] dnf upgrade FAILED"
+	echo "[toolbox] CA trust initialization FAILED; skipping dnf upgrade"
+	toolbox_trust_ready=0
+fi
+
+echo "--- [$(date +%T)] toolbox dnf upgrade ---"
+if [ "$toolbox_trust_ready" -eq 1 ] && cexec_root 'dnf -y upgrade --refresh' && refresh_toolbox_trust; then
+	echo "[toolbox] dnf upgrade and CA trust refresh OK"
+else
+	echo "[toolbox] dnf upgrade skipped or FAILED"
 fi
 
 repo_status() {
