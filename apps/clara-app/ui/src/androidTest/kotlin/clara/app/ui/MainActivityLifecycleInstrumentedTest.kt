@@ -124,6 +124,11 @@ class MainActivityLifecycleInstrumentedTest {
 		try {
 			scenario = launch.get(2, TimeUnit.SECONDS)
 			compose.onNodeWithContentDescription("Open navigation menu").assertExists()
+			// Keep the competing writer past MirrorDb's five-second busy timeout.
+			// Startup must remain alive instead of throwing from a detached IO job.
+			val survivedBusyTimeoutAt = SystemClock.elapsedRealtime() + 5_500
+			compose.waitUntil(timeoutMillis = 7_000) { SystemClock.elapsedRealtime() >= survivedBusyTimeoutAt }
+			compose.onNodeWithContentDescription("Open navigation menu").assertExists()
 		} catch (_: TimeoutException) {
 			fail("Launching Clara blocked on the background database transaction")
 		} finally {
