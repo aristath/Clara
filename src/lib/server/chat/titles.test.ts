@@ -87,6 +87,7 @@ describe("chat titles", () => {
 			name: "Naxos Three-Day Trip Planning",
 			name_source: "generated",
 		})
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- OpenAI method is a Vitest mock in this test client
 		expect(client.chat.completions.create).toHaveBeenCalledWith(
 			expect.objectContaining({ chat_template_kwargs: { enable_thinking: false } }),
 			expect.any(Object),
@@ -128,6 +129,7 @@ describe("chat titles", () => {
 		const client = completionClient("Kitchen Renovation Budget")
 
 		expect(await generateChatTitle({ store, sessionId: "chat-1", client, model: "local-model" })).toBeNull()
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- OpenAI method is a Vitest mock in this test client
 		expect(client.chat.completions.create).not.toHaveBeenCalled()
 
 		store.stmts.insertMessage.run(
