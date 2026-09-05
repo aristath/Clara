@@ -32,7 +32,6 @@ class WebSocketPipeConnector(
 	val endpoint: BoxEndpoint,
 	connectTimeoutMs: Int = 30_000,
 ) : PipeConnection {
-	private val parser = FrameParser()
 	private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonObject>>()
 	private val pendingStreams = ConcurrentHashMap<Long, Channel<JsonObject>>()
 	private val pendingByType = ConcurrentLinkedQueue<TypeWaiter>()
@@ -58,6 +57,13 @@ class WebSocketPipeConnector(
 	override var onPush: (JsonObject) -> Unit = {}
 	override var onClosed: (String) -> Unit = {}
 
+	private val inbound =
+		SerialPipeFrameInbox(
+			scope = scope,
+			onFrame = ::dispatch,
+			onError = { t -> connectionDied(t.message ?: "read error", t) },
+		)
+
 	init {
 		val request =
 			Request
@@ -81,13 +87,7 @@ class WebSocketPipeConnector(
 						webSocket: WebSocket,
 						bytes: ByteString,
 					) {
-						scope.launch {
-							try {
-								for (frame in parser.feed(bytes.toByteArray())) dispatch(frame.payload)
-							} catch (t: Throwable) {
-								connectionDied(t.message ?: "read error", t)
-							}
-						}
+						inbound.offer(bytes.toByteArray())
 					}
 
 					override fun onClosing(
@@ -246,6 +246,7 @@ class WebSocketPipeConnector(
 		cause: Throwable,
 	) {
 		if (!closed.compareAndSet(false, true)) return
+		inbound.close()
 		failPending(cause)
 		socket.cancel()
 		client.dispatcher.executorService.shutdown()
@@ -263,6 +264,7 @@ class WebSocketPipeConnector(
 
 	override fun close() {
 		if (closed.compareAndSet(false, true)) {
+			inbound.close()
 			failPending(PipeError("connection closed"))
 			socket.close(1000, "closed")
 			client.dispatcher.executorService.shutdown()
@@ -273,4 +275,33 @@ class WebSocketPipeConnector(
 		val types: Set<String>,
 		val deferred: CompletableDeferred<JsonObject>,
 	)
+}
+
+internal class SerialPipeFrameInbox(
+	scope: CoroutineScope,
+	private val onFrame: suspend (JsonObject) -> Unit,
+	private val onError: (Throwable) -> Unit,
+) {
+	private val chunks = Channel<ByteArray>(Channel.UNLIMITED)
+	private val parser = FrameParser()
+
+	init {
+		scope.launch {
+			try {
+				for (chunk in chunks) {
+					for (frame in parser.feed(chunk)) onFrame(frame.payload)
+				}
+			} catch (t: Throwable) {
+				onError(t)
+			}
+		}
+	}
+
+	fun offer(chunk: ByteArray) {
+		chunks.trySend(chunk)
+	}
+
+	fun close() {
+		chunks.close()
+	}
 }

@@ -20,14 +20,6 @@ interface RunEventRow {
 	created_at: number
 }
 
-let interruptedMarked = false
-
-function markInterruptedChatRunsOnce(): void {
-	if (interruptedMarked) return
-	interruptedMarked = true
-	stmts.markRunningRunsInterrupted.run(Date.now())
-}
-
 export function createChatRunRecord(input: {
 	id: string
 	title: string
@@ -73,12 +65,10 @@ export function appendChatRunEvent(runId: string, eventType: string, payload: un
 }
 
 export function listChatRunRecords(limit = 50): RunViewRecord[] {
-	markInterruptedChatRunsOnce()
 	return (stmts.listRunRecords.all(limit) as RunRecordRow[]).map(chatRunFromRow)
 }
 
 export function getChatRunRecord(id: string): RunViewRecord | null {
-	markInterruptedChatRunsOnce()
 	const row = stmts.getRunRecord.get(id) as RunRecordRow | undefined
 	return row ? chatRunFromRow(row) : null
 }

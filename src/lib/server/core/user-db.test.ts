@@ -59,6 +59,49 @@ describe("createSessionsDb", () => {
 		expect(events).toMatchObject([{ event_type: "chunk" }])
 	})
 
+	it("marks abandoned running chat runs interrupted when reopening a file database", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-abandoned-run-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const original = createSessionsDb(path)
+			original.stmts.insertRunRecord.run("abandoned", "Chat", "s1", "running", null, null, 1000, 1000)
+			original.stmts.insertRunRecord.run("finished", "Chat", "s1", "done", "ok", null, 1000, 1000)
+			original.db.close()
+
+			const reopened = createSessionsDb(path, "user-1")
+			try {
+				const runs = reopened.stmts.listRunRecords.all(10) as {
+					id: string
+					status: string
+					error: string | null
+				}[]
+				expect(runs).toEqual(
+					expect.arrayContaining([
+						expect.objectContaining({
+							id: "abandoned",
+							status: "interrupted",
+							error: "Process restarted before this run finished",
+						}),
+						expect.objectContaining({ id: "finished", status: "done", error: null }),
+					]),
+				)
+				const update = reopened.db
+					.prepare(
+						`SELECT u.seq
+						 FROM sync_updates u
+						 JOIN chat_run_records r ON r.rowid = u.id
+						 WHERE u.entity = 'runs' AND r.id = ?`,
+					)
+					.get("abandoned")
+				expect(update).toBeTruthy()
+			} finally {
+				reopened.db.close()
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
 	it("migrates existing mobile notifications to optional per-device delivery", () => {
 		const dir = mkdtempSync(join(tmpdir(), "clara-mobile-notification-migration-"))
 		const path = join(dir, "sessions.db")
