@@ -245,6 +245,11 @@ class DataSyncService : Service() {
 			prefs().edit().remove(KEY_PAIRING_TOKEN).remove(KEY_PIN).remove(KEY_HOST).remove(KEY_RUNG).remove(KEY_LEGACY_ADDRESS).remove(KEY_LEGACY_PORT).apply()
 			wireEngine()
 			if (db.recoverOldestMissingChatSession("chat-${UUID.randomUUID()}") != null) invalidateChatSession()
+			// Keep startup schedule writes on this service-owned helper. MainActivity
+			// used to open a second writer concurrently, which could exhaust SQLite's
+			// busy timeout and crash the whole app from an uncaught IO coroutine.
+			ReminderScheduler.reconcile(this, db, force = true)
+			AutomationLocalScheduler.reconcile(this, db, force = true)
 			kotlin.coroutines.coroutineContext.ensureActive()
 			INSTANCE = this
 			refreshCalendarIntegration()
