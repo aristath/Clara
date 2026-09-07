@@ -1,6 +1,8 @@
 import type { DeviceSettings, MCPServerConfig, UserPreferences } from "$lib/types/settings"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
+	MCP_SERVER_DESCRIPTION_MAX_LENGTH,
+	MCP_SERVER_TITLE_MAX_LENGTH,
 	normalizeActivityHeartbeatMs,
 	normalizeAutonomySettings,
 	normalizeToolIntentGuard,
@@ -15,6 +17,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function asString(value: unknown, field: string): string {
 	if (typeof value !== "string") throw new Error(`${field} must be a string`)
 	return value
+}
+
+function asBoundedString(value: unknown, field: string, maxLength: number): string {
+	const result = asString(value, field).trim()
+	if (result.length > maxLength) throw new Error(`${field} must be at most ${maxLength} characters`)
+	return result
 }
 
 function asStringArray(value: unknown, field: string): string[] {
@@ -37,6 +45,22 @@ function asStringRecord(value: unknown, field: string): Record<string, string> {
 function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig {
 	if (!isRecord(value)) throw new Error(`mcpServers[${index}] must be an object`)
 	const name = asString(value.name, `mcpServers[${index}].name`).trim()
+	const discovery = {
+		...(value.title === undefined
+			? {}
+			: {
+					title: asBoundedString(value.title, `mcpServers[${index}].title`, MCP_SERVER_TITLE_MAX_LENGTH),
+				}),
+		...(value.description === undefined
+			? {}
+			: {
+					description: asBoundedString(
+						value.description,
+						`mcpServers[${index}].description`,
+						MCP_SERVER_DESCRIPTION_MAX_LENGTH,
+					),
+				}),
+	}
 	const transport = typeof value.transport === "string" ? value.transport.trim() : undefined
 	if (transport !== undefined && !["stdio", "http", "http-adapter"].includes(transport)) {
 		throw new Error(`mcpServers[${index}].transport must be stdio, http, or http-adapter`)
@@ -46,6 +70,7 @@ function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig
 			value.headers === undefined ? undefined : asStringRecord(value.headers, `mcpServers[${index}].headers`)
 		return {
 			name,
+			...discovery,
 			transport: transport === "http-adapter" ? "http-adapter" : "http",
 			url: asString(value.url, `mcpServers[${index}].url`).trim(),
 			headers,
@@ -57,6 +82,8 @@ function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig
 	}
 	return {
 		name,
+		...discovery,
+		transport: "stdio",
 		command: asString(value.command, `mcpServers[${index}].command`).trim(),
 		args: value.args === undefined ? undefined : asStringArray(value.args, `mcpServers[${index}].args`),
 		env,
@@ -66,12 +93,16 @@ function validateMCPServerConfig(value: unknown, index: number): MCPServerConfig
 export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (!isRecord(input)) throw new Error("Settings payload must be an object")
 	if (!Array.isArray(input.mcpServers)) throw new Error("mcpServers must be an array")
+	const mcpServers = input.mcpServers.map(validateMCPServerConfig)
+	if (new Set(mcpServers.map((server) => server.name)).size !== mcpServers.length) {
+		throw new Error("mcpServers names must be unique")
+	}
 	const result: DeviceSettings = {
 		llmBaseUrl: asString(input.llmBaseUrl, "llmBaseUrl"),
 		llmApiKey: asString(input.llmApiKey, "llmApiKey"),
 		defaultModel: asString(input.defaultModel, "defaultModel"),
 		activityHeartbeatMs: normalizeActivityHeartbeatMs(input.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS),
-		mcpServers: input.mcpServers.map(validateMCPServerConfig),
+		mcpServers,
 	}
 	if (input.urlSummarizerBaseUrl !== undefined) {
 		result.urlSummarizerBaseUrl = asString(input.urlSummarizerBaseUrl, "urlSummarizerBaseUrl").trim()

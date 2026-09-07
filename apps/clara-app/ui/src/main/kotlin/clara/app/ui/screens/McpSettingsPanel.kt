@@ -141,9 +141,12 @@ fun McpSettingsPanel(
 			servers.forEach { server ->
 				QuietCard(onClick = { actionScope.launch { openEditor(server.toDraft()) } }) {
 					Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-						Text(server.name, style = MaterialTheme.typography.titleMedium)
+						Text(server.title, style = MaterialTheme.typography.titleMedium)
+						if (server.description.isNotBlank()) {
+							Text(server.description, style = MaterialTheme.typography.bodySmall)
+						}
 						Text(
-							"${server.transport} · ${server.endpoint}",
+							"${server.name} · ${server.transport} · ${server.endpoint}",
 							style = MaterialTheme.typography.bodySmall,
 							color = MaterialTheme.colorScheme.onSurfaceVariant,
 						)
@@ -189,6 +192,16 @@ private fun McpServerEditor(
 			TextButton(onClick = onBack) { Text("Back") }
 		}
 		SettingTextField("Server name", draft.name) { updateDraft(draft.copy(name = it)) }
+		SettingTextField("Title", draft.title) { updateDraft(draft.copy(title = it)) }
+		OutlinedTextField(
+			draft.description,
+			{ updateDraft(draft.copy(description = it)) },
+			modifier = Modifier.fillMaxWidth(),
+			label = { Text("Description") },
+			supportingText = { Text("${draft.description.trim().length}/$MCP_SERVER_DESCRIPTION_MAX_LENGTH") },
+			isError = draft.description.trim().length > MCP_SERVER_DESCRIPTION_MAX_LENGTH,
+			minLines = 2,
+		)
 		Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
 			listOf("http" to "HTTP", "http-adapter" to "Adapter", "stdio" to "Local").forEach { (value, label) ->
 				FilterChip(selected = draft.transport == value, onClick = { updateDraft(draft.copy(transport = value)) }, label = { Text(label) })

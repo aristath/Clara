@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs"
+import { createHash } from "node:crypto"
 import { join } from "node:path"
 import { firstNonEmpty } from "@clara/shared"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
@@ -6,24 +7,36 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { DEFAULT_BROWSER_SEARCH_BASE_URL, type MCPServerConfig } from "$lib/types/settings"
 import type OpenAI from "openai"
+import type { ToolCatalogItem } from "$lib/types/tools"
 import { loadDeviceSettings } from "../core/settings"
 import { llmString, maybeLlmString } from "../llm/strings"
 
 const MCP_TOOL_TIMEOUT_MS = 60_000
 const SEARXNG_SEARCH_TOOL = "searxng_web_search"
 const SEARCH_FALLBACK_TIMEOUT_MS = 60_000
+const MAX_MODEL_TOOL_NAME_LENGTH = 64
 
 export interface MCPClientHandle {
 	name: string
+	title?: string
+	description?: string
 	transport?: "stdio" | "http" | "http-adapter"
 	client?: Client
 	url?: string
 	headers?: Record<string, string>
 	markUnhealthy?: (reason: unknown) => void
-	tools: { name: string; inputSchema: unknown }[]
+	tools: { name: string; description?: string; inputSchema: unknown }[]
 }
 
-async function connectMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
+export interface ResolvedMcpTool {
+	handle: MCPClientHandle
+	rawToolName: string
+	name: string
+	definition: OpenAI.Chat.ChatCompletionTool
+	catalog: ToolCatalogItem
+}
+
+export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {
 	if (config.transport === "http") return connectStreamableHttpMCPServerWithAdapterFallback(config)
 	if (config.transport === "http-adapter") return connectHttpAdapterMCPServer(config)
 	if (!config.command) throw new Error(`MCP server "${config.name}" has no command`)
@@ -41,10 +54,13 @@ async function connectMCPServer(config: MCPServerConfig): Promise<MCPClientHandl
 
 	return {
 		name: config.name,
+		title: config.title,
+		description: config.description,
 		transport: "stdio",
 		client,
 		tools: tools.map((t) => ({
 			name: t.name,
+			description: t.description,
 			inputSchema: t.inputSchema,
 		})),
 	}
@@ -70,10 +86,13 @@ async function connectStreamableHttpMCPServer(config: MCPServerConfig): Promise<
 		const { tools } = await client.listTools()
 		return {
 			name: config.name,
+			title: config.title,
+			description: config.description,
 			transport: "http",
 			client,
 			tools: tools.map((t) => ({
 				name: t.name,
+				description: t.description,
 				inputSchema: t.inputSchema,
 			})),
 		}
@@ -97,12 +116,15 @@ async function connectHttpAdapterMCPServer(config: MCPServerConfig): Promise<MCP
 					.filter(isRecord)
 					.map((tool) => ({
 						name: typeof tool.name === "string" ? tool.name : "",
+						description: typeof tool.description === "string" ? tool.description : undefined,
 						inputSchema: tool.inputSchema ?? {},
 					}))
 					.filter((tool) => tool.name)
 			: []
 	return {
 		name: config.name,
+		title: config.title,
+		description: config.description,
 		transport: "http-adapter",
 		url: normalizedHttpMcpUrl(config.url),
 		headers: resolvedHeaders(config.headers),
@@ -118,40 +140,85 @@ export async function connectAllMCPServers(configs: MCPServerConfig[]): Promise<
 }
 
 export async function disconnectAllMCPServers(handles: MCPClientHandle[]): Promise<void> {
-	await Promise.allSettled(handles.map((h) => (h.client ? h.client.close() : Promise.resolve())))
+	await Promise.allSettled(handles.map(disconnectMCPServer))
+}
+
+export async function disconnectMCPServer(handle: MCPClientHandle): Promise<void> {
+	if (handle.client) await handle.client.close()
 }
 
 export function toOpenAITools(handles: MCPClientHandle[]): OpenAI.Chat.ChatCompletionTool[] {
-	const nameCounts = mcpToolNameCounts(handles)
-	const tools: OpenAI.Chat.ChatCompletionTool[] = []
-	for (const h of handles) {
-		for (const t of h.tools) {
-			tools.push({
+	return getResolvedMcpTools(handles).map((tool) => tool.definition)
+}
+
+export function getMcpToolCatalog(handles: MCPClientHandle[]): ToolCatalogItem[] {
+	return getResolvedMcpTools(handles).map((tool) => tool.catalog)
+}
+
+export function getResolvedMcpTools(handles: MCPClientHandle[]): ResolvedMcpTool[] {
+	return mcpToolEntries(handles).map(({ handle, tool, name }) => {
+		const override = maybeLlmString(`mcp_tools.${handle.name}.${tool.name}.description`, {
+			server_name: handle.name,
+			tool_name: tool.name,
+		})
+		const external = compactMcpDescription(tool.description)
+		const catalog: ToolCatalogItem = {
+			name,
+			description: override ?? (external || mcpToolDescription(handle.name, tool.name)),
+			descriptionSource: override ? "clara" : external ? "mcp" : "fallback",
+			category: "MCP",
+			source: "mcp",
+			serverName: handle.name,
+		}
+		return {
+			handle,
+			rawToolName: tool.name,
+			name,
+			definition: {
 				type: "function" as const,
 				function: {
-					name: exposedMcpToolName(h.name, t.name, nameCounts),
-					description: mcpToolDescription(h.name, t.name),
-					parameters: centralizeMcpInputSchema(h.name, t.name, t.inputSchema),
+					name,
+					description: mcpToolDescription(handle.name, tool.name),
+					parameters: centralizeMcpInputSchema(handle.name, tool.name, tool.inputSchema),
 				},
-			})
+			},
+			catalog,
 		}
-	}
-	return tools
+	})
 }
 
-function mcpToolNameCounts(handles: MCPClientHandle[]): Map<string, number> {
+function compactMcpDescription(value: string | undefined): string {
+	return (value ?? "").replace(/\s+/g, " ").trim().slice(0, 500)
+}
+
+export function canonicalMcpToolName(serverName: string, toolName: string, forceHash = false): string {
+	const raw = `mcp__${serverName}__${toolName}`
+	const normalized = raw.replace(/[^a-zA-Z0-9_-]/g, "_")
+	const ambiguousSeparator = serverName.includes("__") || toolName.includes("__")
+	if (!forceHash && !ambiguousSeparator && normalized === raw && normalized.length <= MAX_MODEL_TOOL_NAME_LENGTH) {
+		return normalized
+	}
+
+	const hash = createHash("sha256").update(`${serverName}\0${toolName}`).digest("hex").slice(0, 8)
+	const suffix = `__${hash}`
+	return `${normalized.slice(0, MAX_MODEL_TOOL_NAME_LENGTH - suffix.length)}${suffix}`
+}
+
+function mcpToolEntries(handles: MCPClientHandle[]): {
+	handle: MCPClientHandle
+	tool: MCPClientHandle["tools"][number]
+	name: string
+}[] {
+	const entries = handles.flatMap((handle) =>
+		handle.tools.map((tool) => ({ handle, tool, name: canonicalMcpToolName(handle.name, tool.name) })),
+	)
 	const counts = new Map<string, number>()
-	for (const handle of handles) {
-		for (const tool of handle.tools) {
-			counts.set(tool.name, (counts.get(tool.name) ?? 0) + 1)
-		}
-	}
-	return counts
-}
-
-function exposedMcpToolName(serverName: string, toolName: string, nameCounts: Map<string, number>): string {
-	if ((nameCounts.get(toolName) ?? 0) <= 1) return toolName
-	return `${serverName}__${toolName}`.replace(/[^a-zA-Z0-9_-]/g, "_")
+	for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1)
+	return entries.map((entry) =>
+		counts.get(entry.name)! > 1
+			? { ...entry, name: canonicalMcpToolName(entry.handle.name, entry.tool.name, true) }
+			: entry,
+	)
 }
 
 function mcpToolDescription(serverName: string, toolName: string): string {
@@ -248,35 +315,42 @@ export async function callMCPTool(
 	toolName: string,
 	args: Record<string, unknown>,
 ): Promise<string> {
-	const nameCounts = mcpToolNameCounts(handles)
-	for (const handle of handles) {
-		const tool = handle.tools.find(
-			(t) => t.name === toolName || exposedMcpToolName(handle.name, t.name, nameCounts) === toolName,
-		)
-		if (!tool) continue
+	const entry = mcpToolEntries(handles).find((candidate) => candidate.name === toolName)
+	if (entry) return callMCPToolByRawName(entry.handle, entry.tool.name, args, toolName)
+	return llmString("tool_results.mcp.not_found", { tool_name: toolName })
+}
+
+export async function callMCPToolByRawName(
+	handle: MCPClientHandle,
+	rawToolName: string,
+	args: Record<string, unknown>,
+	modelToolName = canonicalMcpToolName(handle.name, rawToolName),
+): Promise<string> {
+	const tool = handle.tools.find((candidate) => candidate.name === rawToolName)
+	if (tool) {
 		if (handle.transport === "http-adapter") {
-			const result = await callMcpWithFallback(handle, toolName, args, () =>
+			const result = await callMcpWithFallback(handle, tool.name, args, () =>
 				callHttpAdapterMCPTool(handle, tool.name, args),
 			)
 			if (result.isError) {
 				const err = new Error(
-					result.text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }),
+					result.text || llmString("tool_results.mcp.returned_error", { tool_name: modelToolName }),
 				)
-				if (toolName === SEARXNG_SEARCH_TOOL) return callSearchFallback(args, err)
+				if (tool.name === SEARXNG_SEARCH_TOOL) return callSearchFallback(args, err)
 				throw err
 			}
-			if (toolName === SEARXNG_SEARCH_TOOL && looksLikeSearchFailure(result.text)) {
+			if (tool.name === SEARXNG_SEARCH_TOOL && looksLikeSearchFailure(result.text)) {
 				return callSearchFallback(args, new Error(result.text))
 			}
 			return result.text
 		}
-		if (!handle.client) continue
-		const result = await callMcpWithFallback(handle, toolName, args, async () => {
+		if (!handle.client) return llmString("tool_results.mcp.not_found", { tool_name: modelToolName })
+		const result = await callMcpWithFallback(handle, tool.name, args, async () => {
 			const raw = await withTimeout(
 				handle.client!.callTool({ name: tool.name, arguments: args }),
 				MCP_TOOL_TIMEOUT_MS,
 				llmString("tool_results.mcp.timeout", {
-					tool_name: toolName,
+					tool_name: modelToolName,
 					seconds: MCP_TOOL_TIMEOUT_MS / 1000,
 				}),
 			)
@@ -286,16 +360,18 @@ export async function callMCPTool(
 			}
 		})
 		if (result.isError) {
-			const err = new Error(result.text || llmString("tool_results.mcp.returned_error", { tool_name: toolName }))
-			if (toolName === SEARXNG_SEARCH_TOOL) return callSearchFallback(args, err)
+			const err = new Error(
+				result.text || llmString("tool_results.mcp.returned_error", { tool_name: modelToolName }),
+			)
+			if (tool.name === SEARXNG_SEARCH_TOOL) return callSearchFallback(args, err)
 			throw err
 		}
-		if (toolName === SEARXNG_SEARCH_TOOL && looksLikeSearchFailure(result.text)) {
+		if (tool.name === SEARXNG_SEARCH_TOOL && looksLikeSearchFailure(result.text)) {
 			return callSearchFallback(args, new Error(result.text))
 		}
 		return result.text
 	}
-	return llmString("tool_results.mcp.not_found", { tool_name: toolName })
+	return llmString("tool_results.mcp.not_found", { tool_name: modelToolName })
 }
 
 async function callMcpWithFallback(

@@ -7,6 +7,9 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+internal const val MCP_SERVER_TITLE_MAX_LENGTH = 120
+internal const val MCP_SERVER_DESCRIPTION_MAX_LENGTH = 500
+
 data class McpVariableDraft(
 	val originalKey: String? = null,
 	val key: String = "",
@@ -18,6 +21,8 @@ data class McpVariableDraft(
 data class McpServerDraft(
 	val originalName: String? = null,
 	val name: String = "",
+	val title: String = "",
+	val description: String = "",
 	val transport: String = "http",
 	val endpoint: String = "",
 	val args: String = "",
@@ -26,6 +31,8 @@ data class McpServerDraft(
 ) {
 	fun validationError(): String? {
 		if (name.isBlank()) return "Server name is required"
+		if (title.trim().length > MCP_SERVER_TITLE_MAX_LENGTH) return "Title must be at most $MCP_SERVER_TITLE_MAX_LENGTH characters"
+		if (description.trim().length > MCP_SERVER_DESCRIPTION_MAX_LENGTH) return "Description must be at most $MCP_SERVER_DESCRIPTION_MAX_LENGTH characters"
 		if (transport !in setOf("http", "http-adapter", "stdio")) return "Choose a supported transport"
 		if (endpoint.isBlank()) return if (transport == "stdio") "Command is required" else "Server URL is required"
 		return variableError(if (transport == "stdio") env else headers)
@@ -42,6 +49,8 @@ data class McpServerDraft(
 				originalName?.let { put("originalName", it) }
 				put("server", buildJsonObject {
 					put("name", name.trim())
+					put("title", title.trim())
+					put("description", description.trim())
 					put("transport", transport)
 					if (transport == "stdio") {
 						put("command", endpoint.trim())
@@ -76,6 +85,8 @@ fun McpServerSettings.toDraft(): McpServerDraft =
 	McpServerDraft(
 		originalName = name,
 		name = name,
+		title = title,
+		description = description,
 		transport = transport,
 		endpoint = endpoint,
 		args = args.joinToString("\n"),
@@ -92,6 +103,8 @@ fun List<McpServerSettings>.withQueuedUpsert(draft: McpServerDraft): List<McpSer
 	}
 	val server = McpServerSettings(
 		name = draft.name.trim(),
+		title = draft.title.trim().ifEmpty { humanMcpTitle(draft.name.trim()) },
+		description = draft.description.trim(),
 		transport = draft.transport,
 		endpoint = draft.endpoint.trim(),
 		args = if (draft.transport == "stdio") draft.args.lineSequence().map(String::trim).filter(String::isNotEmpty).toList() else emptyList(),

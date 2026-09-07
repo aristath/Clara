@@ -4,12 +4,13 @@ import { json } from "$lib/server/http-kit"
 import { checkLLMHealth } from "$lib/server/integrations/llm"
 import { loadSettings } from "$lib/server/core/settings"
 import { expandSettings } from "$lib/server/core/workspace"
-import { getOrCreatePool } from "$lib/server/integrations/mcp-pool"
+import { acquireMcpPool } from "$lib/server/integrations/mcp-pool"
 import { errorMessage, modelCapabilitiesFor, recommendedModels } from "@clara/shared"
 import { readChatEmbeddingStats } from "$lib/server/chat/search"
 import { appRoot } from "$lib/server/core/app-root"
 import packageMetadata from "../../../../../package.json"
 import { audioTranscriptionStatus } from "$lib/server/audio/transcription"
+import type { Settings } from "$lib/types/settings"
 
 const execFileAsync = promisify(execFile)
 
@@ -18,7 +19,7 @@ export async function GET() {
 	const [health, disk, mcpResult, audioTranscription] = await Promise.allSettled([
 		checkLLMHealth(settings.llmBaseUrl, settings.llmApiKey),
 		readDisk(),
-		getOrCreatePool(settings.mcpServers ?? []),
+		readMcpDiagnostics(settings.mcpServers ?? []),
 		audioTranscriptionStatus(),
 	])
 	const llm =
@@ -56,9 +57,10 @@ export async function GET() {
 		mcp:
 			mcpResult.status === "fulfilled"
 				? {
-						ok: true,
+						ok: mcpResult.value.servers.every((server) => server.status === "available"),
 						configured: settings.mcpServers.length,
-						connected: mcpResult.value.map((handle) => ({ name: handle.name, tools: handle.tools.length })),
+						connected: mcpResult.value.connected,
+						servers: mcpResult.value.servers,
 					}
 				: {
 						ok: false,
@@ -67,6 +69,21 @@ export async function GET() {
 					},
 		disk: disk.status === "fulfilled" ? disk.value : { ok: false, error: errorMessage(disk.reason) },
 	})
+}
+
+async function readMcpDiagnostics(configs: Settings["mcpServers"]): Promise<{
+	connected: { name: string; tools: number }[]
+	servers: ReturnType<Awaited<ReturnType<typeof acquireMcpPool>>["states"]>
+}> {
+	const lease = await acquireMcpPool(configs)
+	try {
+		return {
+			connected: lease.handles().map((handle) => ({ name: handle.name, tools: handle.tools.length })),
+			servers: lease.states(),
+		}
+	} finally {
+		await lease.release()
+	}
 }
 
 async function readDisk(): Promise<{

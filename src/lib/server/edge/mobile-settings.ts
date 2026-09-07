@@ -1,4 +1,9 @@
-import type { DeviceSettings, MCPServerConfig } from "$lib/types/settings"
+import {
+	MCP_SERVER_DESCRIPTION_MAX_LENGTH,
+	MCP_SERVER_TITLE_MAX_LENGTH,
+	type DeviceSettings,
+	type MCPServerConfig,
+} from "@clara/shared"
 
 type JsonObject = Record<string, unknown>
 
@@ -23,13 +28,14 @@ export function applyMobileMcpMutation(settings: DeviceSettings, input: unknown)
 	}
 
 	const current = index >= 0 ? settings.mcpServers[index] : undefined
+	const discovery = discoveryFields(patch, current)
 	const transport = transportValue(
 		patch.transport ?? current?.transport ?? (patch.url !== undefined ? "http" : "stdio"),
 	)
 	const next =
 		transport === "stdio"
-			? stdioServer(name, patch, current, mutation)
-			: httpServer(name, transport, patch, current, mutation)
+			? stdioServer(name, discovery, patch, current, mutation)
+			: httpServer(name, discovery, transport, patch, current, mutation)
 	const servers = [...settings.mcpServers]
 	if (index >= 0) servers[index] = next
 	else servers.push(next)
@@ -38,6 +44,7 @@ export function applyMobileMcpMutation(settings: DeviceSettings, input: unknown)
 
 function stdioServer(
 	name: string,
+	discovery: Pick<MCPServerConfig, "title" | "description">,
 	patch: JsonObject,
 	current: MCPServerConfig | undefined,
 	mutation: JsonObject,
@@ -50,11 +57,19 @@ function stdioServer(
 	const existingEnv =
 		current?.transport !== "http" && current?.transport !== "http-adapter" ? current?.env : undefined
 	const env = mergeStringMap(existingEnv, patch.env, mutation.removeEnv, "mcp_env_invalid")
-	return { name, transport: "stdio", command: command.trim(), ...(args ? { args } : {}), ...(env ? { env } : {}) }
+	return {
+		name,
+		...discovery,
+		transport: "stdio",
+		command: command.trim(),
+		...(args ? { args } : {}),
+		...(env ? { env } : {}),
+	}
 }
 
 function httpServer(
 	name: string,
+	discovery: Pick<MCPServerConfig, "title" | "description">,
 	transport: "http" | "http-adapter",
 	patch: JsonObject,
 	current: MCPServerConfig | undefined,
@@ -67,7 +82,25 @@ function httpServer(
 	const existingHeaders =
 		current?.transport === "http" || current?.transport === "http-adapter" ? current.headers : undefined
 	const headers = mergeStringMap(existingHeaders, patch.headers, mutation.removeHeaders, "mcp_headers_invalid")
-	return { name, transport, url: url.trim(), ...(headers ? { headers } : {}) }
+	return { name, ...discovery, transport, url: url.trim(), ...(headers ? { headers } : {}) }
+}
+
+function discoveryFields(
+	patch: JsonObject,
+	current: MCPServerConfig | undefined,
+): Pick<MCPServerConfig, "title" | "description"> {
+	const title = optionalString(patch.title) ?? current?.title
+	const description = optionalString(patch.description) ?? current?.description
+	const normalizedTitle = title?.trim()
+	const normalizedDescription = description?.trim()
+	if (normalizedTitle && normalizedTitle.length > MCP_SERVER_TITLE_MAX_LENGTH) throw new Error("mcp_title_too_long")
+	if (normalizedDescription && normalizedDescription.length > MCP_SERVER_DESCRIPTION_MAX_LENGTH) {
+		throw new Error("mcp_description_too_long")
+	}
+	return {
+		...(normalizedTitle === undefined ? {} : { title: normalizedTitle }),
+		...(normalizedDescription === undefined ? {} : { description: normalizedDescription }),
+	}
 }
 
 function mergeStringMap(

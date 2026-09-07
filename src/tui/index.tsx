@@ -20,8 +20,8 @@ import {
 	type TodoItem,
 } from "@clara/shared"
 import { getEventHandle, type JsonObject } from "$lib/server/events/store"
-import { callMCPTool } from "$lib/server/integrations/mcp"
-import { getOrCreatePool } from "$lib/server/integrations/mcp-pool"
+import { callMCPTool, canonicalMcpToolName } from "$lib/server/integrations/mcp"
+import { acquireMcpPool } from "$lib/server/integrations/mcp-pool"
 import { serviceAuthHeaders } from "$lib/server/core/service-auth"
 import { startClaraServer } from "../server/runtime"
 
@@ -403,16 +403,28 @@ async function refreshWeather(force: boolean) {
 	weatherRefreshInFlight = true
 	try {
 		const settings = await clara.settings.get()
-		const handles = await getOrCreatePool(settings.mcpServers ?? [])
-		if (!handles.some((handle) => handle.tools.some((tool) => tool.name === "get_forecast"))) {
-			state.weather = emptyWeather("")
-			renderSoon()
-			return
+		const lease = await acquireMcpPool(settings.mcpServers ?? [])
+		let forecastRaw: string
+		let alertsRaw: string
+		try {
+			const handles = lease.handles()
+			const weatherHandle = handles.find((handle) => handle.tools.some((tool) => tool.name === "get_forecast"))
+			if (!weatherHandle) {
+				state.weather = emptyWeather("")
+				renderSoon()
+				return
+			}
+			;[forecastRaw, alertsRaw] = await Promise.all([
+				callMCPTool([weatherHandle], canonicalMcpToolName(weatherHandle.name, "get_forecast"), {
+					location_id: EMY_LOCATION_ID,
+				}),
+				callMCPTool([weatherHandle], canonicalMcpToolName(weatherHandle.name, "get_alerts"), {}).catch(
+					() => "",
+				),
+			])
+		} finally {
+			await lease.release()
 		}
-		const [forecastRaw, alertsRaw] = await Promise.all([
-			callMCPTool(handles, "get_forecast", { location_id: EMY_LOCATION_ID }),
-			callMCPTool(handles, "get_alerts", {}).catch(() => ""),
-		])
 		const days = parseEmyForecast(forecastRaw)
 		if (days.length === 0) {
 			state.weather = emptyWeather(truncate(forecastRaw.replace(/\s+/g, " ").trim(), 120))

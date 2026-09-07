@@ -62,6 +62,8 @@ internal fun storedMcpServerDraft(draft: McpServerDraft): String =
 	buildJsonObject {
 		draft.originalName?.let { put("originalName", it) }
 		put("name", draft.name)
+		put("title", draft.title)
+		put("description", draft.description)
 		put("transport", draft.transport)
 		put("endpoint", draft.endpoint)
 		put("args", draft.args)
@@ -76,6 +78,8 @@ internal fun parseStoredMcpServerDraft(value: String?): McpServerDraft? =
 		McpServerDraft(
 			originalName = row.string("originalName"),
 			name = row.string("name") ?: return null,
+			title = row.string("title") ?: "",
+			description = row.string("description") ?: "",
 			transport = row.string("transport") ?: return null,
 			endpoint = row.string("endpoint") ?: return null,
 			args = row.string("args") ?: return null,

@@ -11,7 +11,7 @@ import {
 	type AutonomyKind,
 } from "@clara/shared"
 import { createLLMClient } from "../integrations/llm"
-import { getOrCreatePool } from "../integrations/mcp-pool"
+import { acquireMcpPool } from "../integrations/mcp-pool"
 import { listSkills } from "../instructions/skills"
 import { llmString } from "../llm/strings"
 import { createMemoryStore } from "../memory/factory"
@@ -360,24 +360,31 @@ function buildAutonomyPrompt(input: {
 async function runModelAutonomyTurn(input: AutonomyTurnInput, settings: Settings): Promise<string> {
 	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
-	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
-	const skills = await listSkills()
-	let response = ""
-	const systemPrompt =
-		input.kind === "user" ? llmString("autonomy.user.system_prompt") : llmString("autonomy.generic.system_prompt")
-	for await (const chunk of streamWithTools(client, settings.defaultModel, input.prompt, mcpHandles, {
-		workspace: settings.workspace,
-		toolCtx: { skills: skills.length > 0 ? skills : undefined },
-		toolPermissionScope: { profile: "autonomy", settings },
-		runMode: "fast",
-		maxToolRounds: AUTONOMY_MAX_TOOL_ROUNDS,
-		logFn: input.logFn,
-		signal: input.signal,
-		systemPrompt,
-	})) {
-		if (chunk.kind === "done") response = chunk.result
+	const mcpLease = await acquireMcpPool(settings.mcpServers ?? [])
+	try {
+		const skills = await listSkills()
+		let response = ""
+		const systemPrompt =
+			input.kind === "user"
+				? llmString("autonomy.user.system_prompt")
+				: llmString("autonomy.generic.system_prompt")
+		for await (const chunk of streamWithTools(client, settings.defaultModel, input.prompt, mcpLease, {
+			workspace: settings.workspace,
+			toolCtx: { skills: skills.length > 0 ? skills : undefined },
+			toolPermissionScope: { profile: "autonomy", settings },
+			mcpServers: settings.mcpServers ?? [],
+			runMode: "fast",
+			maxToolRounds: AUTONOMY_MAX_TOOL_ROUNDS,
+			logFn: input.logFn,
+			signal: input.signal,
+			systemPrompt,
+		})) {
+			if (chunk.kind === "done") response = chunk.result
+		}
+		return response.trim()
+	} finally {
+		await mcpLease.release()
 	}
-	return response.trim()
 }
 
 function autonomyKindLabel(kind: AutonomyKind): string {

@@ -387,8 +387,13 @@ export interface AutonomyMomentSettings {
 
 export type AutonomySettings = Record<"generic" | "user", AutonomyMomentSettings>
 
+export const MCP_SERVER_TITLE_MAX_LENGTH = 120
+export const MCP_SERVER_DESCRIPTION_MAX_LENGTH = 500
+
 export interface MCPServerConfig {
 	name: string
+	title?: string
+	description?: string
 	transport?: "stdio" | "http" | "http-adapter"
 	command?: string
 	args?: string[]
@@ -424,6 +429,7 @@ export interface ToolIntentGuardSettings {
 export interface ToolCatalogItem {
 	name: string
 	description: string
+	descriptionSource?: "clara" | "mcp" | "fallback"
 	category: string
 	source: "builtin" | "mcp"
 	serverName?: string

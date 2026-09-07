@@ -1,3 +1,4 @@
+import type OpenAI from "openai"
 import { describe, it, expect, vi } from "vitest"
 import { runAgent, type AgentConfig, type AgentEvent, type AgentResult, type AgentStream } from "./engine"
 import type { StreamChunk } from "./decode"
@@ -60,6 +61,23 @@ describe("runAgent", () => {
 		expect(result.rounds).toBe(1)
 		expect(result.messages.map((m) => m.role)).toEqual(["assistant", "tool", "assistant"])
 		expect(events.map((e) => e.kind)).toEqual(["tool-start", "tool-result", "content"])
+	})
+
+	it("reads the visible tool definitions again after each tool round", async () => {
+		const initial: OpenAI.Chat.ChatCompletionTool[] = [
+			{ type: "function", function: { name: "capability_tool_reveal" } },
+		]
+		const revealed: OpenAI.Chat.ChatCompletionTool[] = [
+			...initial,
+			{ type: "function", function: { name: "get_weather" } },
+		]
+		const tools = vi.fn().mockReturnValueOnce(initial).mockReturnValue(revealed)
+		const stream = vi.fn(scripted([[callTool("capability_tool_reveal", "{}")], [say("done")]]))
+
+		await drive({ messages: [], tools, maxRounds: 5, stream, run: () => Promise.resolve("revealed") })
+
+		expect(stream.mock.calls[0][1]).toEqual(initial)
+		expect(stream.mock.calls[1][1]).toEqual(revealed)
 	})
 
 	it("stops at maxRounds when the model keeps calling tools", async () => {

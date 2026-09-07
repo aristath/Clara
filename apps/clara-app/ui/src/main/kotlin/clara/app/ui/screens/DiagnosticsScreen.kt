@@ -112,15 +112,23 @@ fun parseActivity(value: JsonObject?): List<ActivityRow> =
 				timestamp = envelope.string("ts").orEmpty(),
 				type = envelope.string("type") ?: "activity",
 				scope = event?.string("scope") ?: "system",
-				detail =
-					listOfNotNull(
-						event?.string("status"),
-						event?.string("label", "detail", "message", "error"),
-					).joinToString(" · ").ifBlank { "No additional detail" },
+				detail = activityDetail(envelope.string("type").orEmpty(), event),
 			)
 		}
 		.orEmpty()
 		.sortedByDescending { it.seq }
+
+private fun activityDetail(type: String, event: JsonObject?): String {
+	if (type.startsWith("capability.discovery.")) {
+		val target = event?.string("tool", "parent")
+		val operation = event?.string("name") ?: "Capability discovery"
+		if (!target.isNullOrBlank()) return "$operation · $target"
+	}
+	return listOfNotNull(
+		event?.string("status"),
+		event?.string("label", "detail", "message", "error", "name"),
+	).joinToString(" · ").ifBlank { "No additional detail" }
+}
 
 @Composable
 fun DiagnosticsScreen(

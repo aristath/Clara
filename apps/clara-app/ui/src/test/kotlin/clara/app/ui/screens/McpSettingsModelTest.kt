@@ -13,15 +13,29 @@ class McpSettingsModelTest {
 	private val snapshot = Json.parseToJsonElement(
 		"""
 		{"userPreferences":{"contextSize":1,"workspace":"/w"},"device":{"llmBaseUrl":"x","defaultModel":"m","mcpServers":[
-		 {"name":"private","transport":"http","url":"https://mcp.example","headers":{"AuthorizationConfigured":true,"X-Label":"safe"}},
+		 {"name":"private","title":"Private records","description":"Read private account records","transport":"http","url":"https://mcp.example","headers":{"AuthorizationConfigured":true,"X-Label":"safe"}},
 		 {"name":"files","command":"npx","args":["-y","files-mcp"],"env":{"API_TOKENConfigured":true,"MODE":"safe"}}
 		]}}
 		""".trimIndent(),
 	) as JsonObject
 
 	@Test
+	fun `rejects oversized discovery metadata`() {
+		assertEquals(
+			"Title must be at most 120 characters",
+			McpServerDraft(name = "search", title = "x".repeat(121), endpoint = "https://mcp.example").validationError(),
+		)
+		assertEquals(
+			"Description must be at most 500 characters",
+			McpServerDraft(name = "search", description = "x".repeat(501), endpoint = "https://mcp.example").validationError(),
+		)
+	}
+
+	@Test
 	fun `parser restores configured key names without inventing secret values`() {
 		val servers = parseClaraSettings(snapshot)!!.device.mcpServers
+		assertEquals("Private records", servers[0].title)
+		assertEquals("Read private account records", servers[0].description)
 		assertEquals("Authorization", servers[0].headers[0].key)
 		assertTrue(servers[0].headers[0].configured)
 		assertEquals("", servers[0].headers[0].value)
@@ -34,6 +48,8 @@ class McpSettingsModelTest {
 		val payload = parseClaraSettings(snapshot)!!.device.mcpServers[0].toDraft().upsertPayload()
 		val mcp = payload["mcp"] as JsonObject
 		val server = mcp["server"] as JsonObject
+		assertEquals("Private records", server["title"]?.toString()?.trim('"'))
+		assertEquals("Read private account records", server["description"]?.toString()?.trim('"'))
 		val headers = server["headers"] as JsonObject
 		assertFalse(headers.containsKey("Authorization"))
 		assertEquals("safe", headers["X-Label"]?.toString()?.trim('"'))

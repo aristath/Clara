@@ -25,7 +25,7 @@ export type AgentEvent =
 
 export interface AgentConfig {
 	messages: Message[]
-	tools?: ToolDef[]
+	tools?: ToolDef[] | (() => ToolDef[] | undefined)
 	maxRounds: number
 	stream: AgentStream
 	run: ToolRunner
@@ -47,7 +47,8 @@ export async function* runAgent(config: AgentConfig): AsyncGenerator<AgentEvent,
 	while (true) {
 		if (config.signal?.aborted) return { content, messages, rounds, stoppedReason: "aborted" }
 
-		const decoded = decodeStream(config.stream(messages, config.tools))
+		const tools = typeof config.tools === "function" ? config.tools() : config.tools
+		const decoded = decodeStream(config.stream(messages, tools))
 		let next = await decoded.next()
 		while (!next.done) {
 			yield next.value

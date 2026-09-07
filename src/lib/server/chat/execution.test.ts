@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
 	replaceChatMessages: vi.fn(),
 	replaceChatMessagesWithAssistantAnchor: vi.fn(),
 	loadChatMessages: vi.fn(),
+	releaseMcpLease: vi.fn(),
 }))
 
 vi.mock("../autonomy/service", () => ({
@@ -150,14 +151,17 @@ describe("chat execution", () => {
 		mocks.compactionThreshold.mockReturnValue(Number.POSITIVE_INFINITY)
 		mocks.contextSafetyMargin.mockReturnValue(1)
 		mocks.generateChatTitle.mockResolvedValue("Generated title")
+		mocks.releaseMcpLease.mockResolvedValue(undefined)
 		mocks.prepareChatExecutionContext.mockResolvedValue({
 			settings: { defaultModel: "model", contextSize: 0 },
 			modelContextWindow: 262_144,
 			effectiveTemperature: undefined,
 			cleanMessages: [],
 			client: {},
-			mcpHandles: [],
+			mcpLease: { release: mocks.releaseMcpLease },
 			toolContext: {},
+			toolPermissionScope: { profile: "chat", settings: {} },
+			toolExposure: { visibleTools: () => [], execute: vi.fn(), isDiscoveryTool: () => false },
 			tools: [],
 			workspace: "/tmp",
 			systemMessages: [],
@@ -205,6 +209,7 @@ describe("chat execution", () => {
 		expect(mocks.interruptAutonomy.mock.invocationCallOrder[0]).toBeLessThan(
 			mocks.beginAgentWork.mock.invocationCallOrder[0],
 		)
+		expect(mocks.releaseMcpLease).toHaveBeenCalledOnce()
 	})
 
 	it("emits the latest user message to the activity stream", async () => {
@@ -279,6 +284,58 @@ describe("chat execution", () => {
 			"tool_call",
 			"tool_result",
 		])
+	})
+
+	it("uses newly revealed definitions on the next inference request", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		const discoveryTool = { type: "function", function: { name: "capability_tool_reveal" } }
+		const revealedTool = { type: "function", function: { name: "mcp__search__web_search" } }
+		const toolExposure = {
+			execute: vi.fn(),
+			visibleTools: vi.fn(() => [discoveryTool, revealedTool]),
+		}
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: { defaultModel: "model", contextSize: 0 },
+			modelContextWindow: 262_144,
+			effectiveTemperature: undefined,
+			cleanMessages: [],
+			client: {},
+			mcpHandles: [],
+			toolContext: {},
+			toolPermissionScope: { profile: "chat", settings: {} },
+			toolExposure,
+			tools: [discoveryTool],
+			workspace: "/tmp",
+			systemMessages: [],
+		})
+		mocks.streamAssistantTurn
+			.mockResolvedValueOnce({
+				emittedContent: "",
+				assistantContent: "",
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [{ id: "reveal-1", function: { name: "capability_tool_reveal", arguments: "{}" } }],
+			})
+			.mockResolvedValueOnce({
+				emittedContent: "done",
+				assistantContent: "done",
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [],
+			})
+		mocks.executeToolCalls.mockResolvedValueOnce([
+			{ role: "tool", tool_call_id: "reveal-1", content: "Tool revealed" },
+		])
+
+		await executeChatRun(run, { messages: [{ role: "user", content: "search" }] })
+
+		expect((mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput).tools).toEqual([discoveryTool])
+		expect((mocks.streamAssistantTurn.mock.calls[1][0] as AssistantTurnInput).tools).toEqual([
+			discoveryTool,
+			revealedTool,
+		])
+		expect(mocks.executeToolCalls).toHaveBeenCalledWith(expect.objectContaining({ toolExposure }))
 	})
 
 	it("adds a pre-turn tool-intent notice when the user request matches configured phrases", async () => {

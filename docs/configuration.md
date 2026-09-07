@@ -14,6 +14,14 @@ Device settings live in `~/.clara/app.sqlite`. They include the LLM endpoint,
 MCP servers, memory backend, tool permissions, the
 tool-intent guard, and soul update settings.
 
+Each MCP server has a unique machine `name` plus optional model-facing `title`
+and `description`. The title is limited to 120 characters and the description
+to 500 characters; oversized values are rejected by Core and by both settings
+clients. Editing either metadata field does not reconnect the MCP server.
+Connection fields (`transport`, `command`, `args`, `env`, `url`, and `headers`)
+remain editable and an operational change replaces only that server's pooled
+connection.
+
 User preferences live in `~/.clara/users/<user-id>/settings.json`. They include
 profile-level preferences such as context size, profile workspace label, and
 memory-context display settings.
@@ -36,7 +44,9 @@ Tool permissions are device settings edited in Settings. They have separate
 profiles for chat and autonomy, so a tool can be available in normal
 conversation without being exposed to autonomous turns.
 
-Chat runs use `chat`; autonomy turns use `autonomy`.
+Chat runs use `chat`; autonomy turns use `autonomy`. Permission keys use the
+exact model-facing tool name. MCP permissions therefore use canonical names
+such as `mcp__search__web_search`; old raw MCP names are not aliases.
 
 ## Tool Intent Guard
 

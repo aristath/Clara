@@ -1,14 +1,16 @@
 import type OpenAI from "openai"
 import { errorMessage, formatLocalDateTimeWithWeekday, shouldShowToolStreamTrace, type RunMode } from "@clara/shared"
 import { defaultWorkspace, expandPaths } from "../core/workspace"
-import { callMCPTool, toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
+import type { MCPServerConfig } from "$lib/types/settings"
+import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { runModeInstruction } from "./run-mode"
 import { llmString } from "./strings"
-import { callBuiltinTool, getBuiltinToolDefinitions, type ToolContext } from "../tools/registry"
-import { assertToolAllowed, filterToolsForProfile, type ToolPermissionScope } from "../tools/permissions"
+import type { ToolContext } from "../tools/registry"
+import type { ToolPermissionScope } from "../tools/permissions"
 import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from "./loop-protected-chat"
 import { runAgent, type AgentStream } from "./agent/engine"
 import type { ToolRunner } from "./agent/execute"
+import { createRunToolExposure } from "../chat/tool-exposure"
 
 export type ToolLoopChunk =
 	| { kind: "token"; text: string }
@@ -47,6 +49,7 @@ export interface StreamWithToolsOptions {
 	toolPermissionScope?: ToolPermissionScope
 	loopGuard?: LoopProtectedChatOptions["loopGuard"]
 	loopProtection?: Omit<LoopProtectedChatOptions, "signal" | "loopGuard">
+	mcpServers?: MCPServerConfig[]
 }
 
 const DEFAULT_MAX_TOOL_ROUNDS = 40
@@ -62,13 +65,15 @@ export async function* streamWithTools(
 	client: OpenAI,
 	model: string,
 	userContent: string,
-	mcpHandles: MCPClientHandle[],
+	mcpLease: MCPPoolLease,
 	opts?: StreamWithToolsOptions,
 ): AsyncGenerator<ToolLoopChunk> {
-	const allTools = filterToolsForProfile(
-		[...getBuiltinToolDefinitions(opts?.toolCtx), ...toOpenAITools(mcpHandles)],
-		opts?.toolPermissionScope,
-	)
+	const toolExposure = createRunToolExposure({
+		toolContext: opts?.toolCtx,
+		mcpLease,
+		mcpServers: opts?.mcpServers ?? [],
+		permissionScope: opts?.toolPermissionScope,
+	})
 	const workspace = opts?.workspace ?? defaultWorkspace()
 	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTimeWithWeekday() })
 	const workspaceNote = llmString("system.workspace_note", { workspace })
@@ -97,15 +102,11 @@ export async function* streamWithTools(
 	const run: ToolRunner = async (name, args) => {
 		try {
 			const resolved = expandPaths(args, workspace)
-			assertToolAllowed(opts?.toolPermissionScope, name)
 			if (opts?.toolPermissionScope?.profile === "autonomy") {
 				const autonomyError = autonomyToolUseError(name, autonomyToolUseState)
 				if (autonomyError) throw new Error(autonomyError)
 			}
-			return (
-				(await callBuiltinTool(name, resolved, opts?.toolCtx)) ??
-				(await callMCPTool(mcpHandles, name, resolved))
-			)
+			return await toolExposure.execute(name, resolved)
 		} catch (err) {
 			return llmString("tool_results.execution_error", { tool_name: name, error: errorMessage(err) })
 		}
@@ -113,7 +114,7 @@ export async function* streamWithTools(
 
 	const agent = runAgent({
 		messages,
-		tools: allTools.length > 0 ? allTools : undefined,
+		tools: () => toolExposure.visibleTools(),
 		maxRounds,
 		stream,
 		run,

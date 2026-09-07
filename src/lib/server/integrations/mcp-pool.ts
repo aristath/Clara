@@ -1,25 +1,51 @@
-import { connectAllMCPServers, disconnectAllMCPServers, type MCPClientHandle } from "./mcp"
 import type { MCPServerConfig } from "$lib/types/settings"
+import { connectMCPServer, disconnectMCPServer, type MCPClientHandle } from "./mcp"
 
-/**
- * Process-lifetime pool for MCP server connections. Spawning the npx-based
- * servers can cost multiple seconds per chat turn, so
- * we only want to pay that once, not on every request.
- *
- * The pool keys on JSON.stringify(mcpServers). When the configuration
- * changes (settings save) the previous handles are torn down and a fresh
- * set is spawned on next access.
- */
-interface Entry {
-	key: string
-	handles: MCPClientHandle[] | Promise<MCPClientHandle[]>
+export type MCPConnectionStatus = "available" | "connecting" | "unavailable"
+export type MCPFailureReason =
+	| "authentication_failed"
+	| "connection_refused"
+	| "invalid_response"
+	| "timeout"
+	| "connection_failed"
+
+export interface MCPServerState {
+	name: string
+	status: MCPConnectionStatus
+	reason?: MCPFailureReason
+	lastAttemptAt?: number
 }
 
-let current: Entry | null = null
+export interface MCPPoolLease {
+	handles(): MCPClientHandle[]
+	states(): MCPServerState[]
+	ensureConnected(name: string): Promise<MCPClientHandle | null>
+	release(): Promise<void>
+}
+
+interface Generation {
+	config: MCPServerConfig
+	operationalKey: string
+	handle: MCPClientHandle | null
+	connecting: Promise<MCPClientHandle | null> | null
+	reason?: MCPFailureReason
+	lastAttemptAt?: number
+	refs: number
+	retired: boolean
+	closed: boolean
+}
+
+const current = new Map<string, Generation>()
+const retired = new Set<Generation>()
 let shutdownRegistered = false
 
-function configKey(config: MCPServerConfig[]): string {
-	return JSON.stringify(config ?? [])
+function connectionKey(config: MCPServerConfig): string {
+	const transport = config.transport ?? (config.url ? "http" : "stdio")
+	return JSON.stringify(
+		transport === "http" || transport === "http-adapter"
+			? { name: config.name, transport, url: config.url, headers: config.headers }
+			: { name: config.name, transport: "stdio", command: config.command, args: config.args, env: config.env },
+	)
 }
 
 function registerShutdown() {
@@ -28,11 +54,8 @@ function registerShutdown() {
 	process.once("beforeExit", () => {
 		void shutdownPool()
 	})
-	for (const sig of ["SIGINT", "SIGTERM"] as const) {
-		// Catch the signal, await teardown so MCP child processes are reaped
-		// before the parent exits. Without this, void shutdownPool() loses the
-		// race against the default exit.
-		process.once(sig, () => {
+	for (const signal of ["SIGINT", "SIGTERM"] as const) {
+		process.once(signal, () => {
 			void (async () => {
 				try {
 					await shutdownPool()
@@ -46,51 +69,146 @@ function registerShutdown() {
 	}
 }
 
-export async function getOrCreatePool(config: MCPServerConfig[]): Promise<MCPClientHandle[]> {
+export async function acquireMcpPool(configs: MCPServerConfig[]): Promise<MCPPoolLease> {
 	registerShutdown()
-	const key = configKey(config)
-
-	if (current?.key === key) {
-		return await current.handles
+	const normalized = configs ?? []
+	synchronize(normalized)
+	const generations = new Map<string, Generation>()
+	for (const config of normalized) {
+		const generation = current.get(config.name)
+		if (!generation) continue
+		generation.refs += 1
+		generations.set(config.name, generation)
 	}
+	await Promise.all([...generations.values()].map((generation) => connectGeneration(generation)))
 
-	if (current) {
-		const prev = current
-		// Best-effort teardown of old handles
-		void Promise.resolve(prev.handles).then((h) => disconnectAllMCPServers(h))
+	let released = false
+	return {
+		handles: () =>
+			[...generations.values()].flatMap((generation) => (generation.handle ? [generation.handle] : [])),
+		states: () => normalized.map((config) => stateFor(config.name, generations.get(config.name))),
+		ensureConnected: async (name) => {
+			const generation = generations.get(name)
+			if (!generation) return null
+			return await connectGeneration(generation, true)
+		},
+		release: async () => {
+			if (released) return
+			released = true
+			await Promise.allSettled(
+				[...generations.values()].map(async (generation) => {
+					generation.refs = Math.max(0, generation.refs - 1)
+					if (generation.retired && generation.refs === 0) await closeGeneration(generation)
+				}),
+			)
+		},
 	}
-
-	const promise = connectAllMCPServers(config ?? [])
-	current = { key, handles: promise }
-	const handles = await promise
-	attachHealthCallbacks(key, handles)
-	if (current?.key === key) current = { key, handles }
-	return handles
 }
 
-function attachHealthCallbacks(key: string, handles: MCPClientHandle[]) {
-	for (const handle of handles) {
-		handle.markUnhealthy = (reason: unknown) => {
-			if (current?.key !== key) return
-			const prev = current
-			current = null
-			void Promise.resolve(prev.handles)
-				.then((h) => disconnectAllMCPServers(h))
-				.catch((err) => console.error("MCP pool reset error:", err))
-			console.warn(`MCP pool reset after ${handle.name} failure:`, reason)
+function synchronize(configs: MCPServerConfig[]): void {
+	const configuredNames = new Set(configs.map((config) => config.name))
+	for (const [name, generation] of current) {
+		if (!configuredNames.has(name)) {
+			current.delete(name)
+			retireGeneration(generation)
 		}
 	}
+	for (const config of configs) {
+		const key = connectionKey(config)
+		const existing = current.get(config.name)
+		if (existing?.operationalKey === key) {
+			existing.config = config
+			continue
+		}
+		if (existing) retireGeneration(existing)
+		current.set(config.name, {
+			config,
+			operationalKey: key,
+			handle: null,
+			connecting: null,
+			refs: 0,
+			retired: false,
+			closed: false,
+		})
+	}
+}
+
+function retireGeneration(generation: Generation): void {
+	generation.retired = true
+	retired.add(generation)
+	if (generation.refs === 0) {
+		void closeGeneration(generation).catch((error) => console.error("MCP generation close failed:", error))
+	}
+}
+
+async function connectGeneration(generation: Generation, retryUnavailable = false): Promise<MCPClientHandle | null> {
+	if (generation.closed) return null
+	if (generation.handle) return generation.handle
+	if (generation.connecting) return await generation.connecting
+	if (generation.reason && !retryUnavailable) return null
+
+	generation.lastAttemptAt = Date.now()
+	const attempt = connectMCPServer(generation.config)
+		.then((handle) => {
+			generation.handle = handle
+			generation.reason = undefined
+			handle.markUnhealthy = (reason: unknown) => {
+				if (generation.handle !== handle) return
+				generation.handle = null
+				generation.reason = safeFailureReason(reason)
+				void disconnectMCPServer(handle).catch((err) => console.error("MCP disconnect error:", err))
+			}
+			return handle
+		})
+		.catch((reason: unknown) => {
+			generation.handle = null
+			generation.reason = safeFailureReason(reason)
+			return null
+		})
+		.finally(() => {
+			generation.connecting = null
+		})
+	generation.connecting = attempt
+	return await attempt
+}
+
+function stateFor(name: string, generation: Generation | undefined): MCPServerState {
+	if (!generation) return { name, status: "unavailable", reason: "connection_failed" }
+	if (generation.handle) return { name, status: "available", lastAttemptAt: generation.lastAttemptAt }
+	if (generation.connecting) return { name, status: "connecting", lastAttemptAt: generation.lastAttemptAt }
+	return {
+		name,
+		status: "unavailable",
+		...(generation.reason ? { reason: generation.reason } : {}),
+		...(generation.lastAttemptAt ? { lastAttemptAt: generation.lastAttemptAt } : {}),
+	}
+}
+
+function safeFailureReason(reason: unknown): MCPFailureReason {
+	const message = reason instanceof Error ? reason.message.toLocaleLowerCase() : String(reason).toLocaleLowerCase()
+	if (/\b(401|403|auth|credential|token)\b/.test(message)) return "authentication_failed"
+	if (/timed?\s*out|timeout/.test(message)) return "timeout"
+	if (/econnrefused|connection refused/.test(message)) return "connection_refused"
+	if (/invalid|parse|protocol|json/.test(message)) return "invalid_response"
+	return "connection_failed"
+}
+
+async function closeGeneration(generation: Generation): Promise<void> {
+	if (generation.closed) return
+	generation.closed = true
+	retired.delete(generation)
+	const handle = generation.handle ?? (generation.connecting ? await generation.connecting : null)
+	generation.handle = null
+	if (handle) await disconnectMCPServer(handle)
 }
 
 export async function shutdownPool(): Promise<void> {
-	if (!current) return
-	const prev = current
-	current = null
-	const handles = await Promise.resolve(prev.handles)
-	await disconnectAllMCPServers(handles)
+	const generations = new Set([...current.values(), ...retired])
+	current.clear()
+	retired.clear()
+	await Promise.all([...generations].map(closeGeneration))
 }
 
-// Test-only — reset state between tests
-export function __resetPoolForTests() {
-	current = null
+export async function __resetPoolForTests(): Promise<void> {
+	await shutdownPool()
 }
