@@ -90,11 +90,13 @@ fun PipeConnection.rpc(
 fun PipeConnection.streamSub(
 	sessionId: String,
 	runId: String? = null,
+	afterEventIndex: Long? = null,
 ): JsonObject =
 	buildJsonObject {
 		put("t", "stream.sub")
 		put("sessionId", sessionId)
 		if (runId != null) put("runId", runId)
+		if (afterEventIndex != null) put("afterEventIndex", afterEventIndex)
 	}
 
 fun PipeConnection.fileGet(

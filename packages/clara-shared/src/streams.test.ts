@@ -43,7 +43,7 @@ describe("structured chat streams", () => {
 	it("recognizes server-owned compaction without losing later streamed text", async () => {
 		const result = await readChatStream(
 			streamLines([
-				{ type: "compaction_committed", payload: "replacement" },
+				{ type: "compaction_committed", assistantMessageId: 88 },
 				{ type: "text", text: "answer after compaction" },
 			]),
 		)
@@ -51,7 +51,7 @@ describe("structured chat streams", () => {
 		expect(result).toEqual({
 			type: "compact",
 			visibleText: "answer after compaction",
-			payload: "replacement",
+			payload: "",
 		})
 	})
 
@@ -61,6 +61,14 @@ describe("structured chat streams", () => {
 				JSON.stringify({ type: "compaction_committed", payload: "replacement", assistantMessageId: 88 }),
 			),
 		).toEqual({ type: "compaction_committed", payload: "replacement", assistantMessageId: 88 })
+	})
+
+	it("preserves stream event indexes for reconnect cursors", () => {
+		expect(parseChatStreamLine(JSON.stringify({ type: "text", text: "next", eventIndex: 17 }))).toEqual({
+			type: "text",
+			text: "next",
+			eventIndex: 17,
+		})
 	})
 
 	it("continues to understand client-owned compaction from older Core versions", () => {

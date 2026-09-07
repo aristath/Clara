@@ -50,11 +50,7 @@ describe("run-scoped tool exposure", () => {
 			mcpServers: [searchServer],
 		})
 
-		expect(names(exposure.visibleTools())).toEqual([
-			"capability_groups",
-			"capability_tools",
-			"capability_tool_reveal",
-		])
+		expect(names(exposure.visibleTools())).toEqual(["capability_groups", "capability_tools"])
 		const result = JSON.parse(await exposure.execute("capability_groups", {})) as { groups: unknown[] }
 		expect(result.groups).toEqual(
 			expect.arrayContaining([
@@ -70,7 +66,7 @@ describe("run-scoped tool exposure", () => {
 		)
 	})
 
-	it("lists bounded child metadata and reveals only the selected canonical definition", async () => {
+	it("lists bounded child metadata and exposes every child in the selected parent", async () => {
 		const handle: MCPClientHandle = {
 			name: "search",
 			tools: [
@@ -96,14 +92,9 @@ describe("run-scoped tool exposure", () => {
 		expect(children.tools[0].description).not.toContain("\n")
 		expect(children.tools[0].description.length).toBeLessThanOrEqual(500)
 
-		await exposure.execute("capability_tool_reveal", {
-			parent: "mcp:search",
-			tool: "mcp__search__web_search",
-		})
 		expect(names(exposure.visibleTools())).toEqual([
 			"capability_groups",
 			"capability_tools",
-			"capability_tool_reveal",
 			"mcp__search__web_search",
 		])
 		expect(
@@ -114,6 +105,24 @@ describe("run-scoped tool exposure", () => {
 				}).visibleTools(),
 			),
 		).not.toContain("mcp__search__web_search")
+	})
+
+	it("accepts legacy reveal calls without exposing the reveal schema", async () => {
+		const handle: MCPClientHandle = {
+			name: "search",
+			tools: [{ name: "web_search", inputSchema: { type: "object", properties: {} } }],
+		}
+		const exposure = createRunToolExposure({
+			mcpLease: lease({ handles: [handle], states: [{ name: "search", status: "available" }] }),
+			mcpServers: [searchServer],
+		})
+
+		await exposure.execute("capability_tool_reveal", {
+			parent: "mcp:search",
+			tool: "mcp__search__web_search",
+		})
+		expect(names(exposure.visibleTools())).not.toContain("capability_tool_reveal")
+		expect(names(exposure.visibleTools())).toContain("mcp__search__web_search")
 	})
 
 	it("routes colliding MCP names through their exact resolved binding", async () => {
@@ -178,6 +187,27 @@ describe("run-scoped tool exposure", () => {
 		expect(recovered).toMatchObject({ status: "available" })
 		expect(recovered.tools).toHaveLength(1)
 		expect(ensureConnected).toHaveBeenCalledTimes(2)
+	})
+
+	it("discovers tools reconnected by the pool after the run started", async () => {
+		const handles: MCPClientHandle[] = []
+		const states: MCPServerState[] = [{ name: "search", status: "unavailable", reason: "connection_refused" }]
+		const exposure = createRunToolExposure({
+			mcpLease: lease({ handles, states }),
+			mcpServers: [searchServer],
+		})
+
+		handles.push({
+			name: "search",
+			tools: [{ name: "web_search", inputSchema: { type: "object", properties: {} } }],
+		})
+		states[0] = { name: "search", status: "available", lastAttemptAt: 200 }
+
+		const recovered = JSON.parse(await exposure.execute("capability_tools", { parent: "mcp:search" })) as {
+			tools: { name: string }[]
+		}
+		expect(recovered.tools.map((tool) => tool.name)).toEqual(["mcp__search__web_search"])
+		expect(names(exposure.visibleTools())).toContain("mcp__search__web_search")
 	})
 
 	it("does not list or reveal tools denied by the active profile", async () => {

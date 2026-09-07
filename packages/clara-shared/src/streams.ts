@@ -10,8 +10,8 @@ export type ChatStreamResult =
 	| { type: "error"; visibleText: string; error: string }
 	| { type: "empty" }
 
-export function encodeChatStreamEvent(event: ChatStreamEvent): string {
-	return `${JSON.stringify(event)}\n`
+export function encodeChatStreamEvent(event: ChatStreamEvent, eventIndex?: number): string {
+	return `${JSON.stringify(eventIndex === undefined ? event : { ...event, eventIndex })}\n`
 }
 
 export function parseChatStreamLine(line: string): ChatStreamEvent | null {
@@ -27,11 +27,14 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 
 	if (!parsed || typeof parsed !== "object") return null
 	const event = parsed as Record<string, unknown>
+	const eventIndex = numericEventIndex(event.eventIndex)
+	const indexed = <T extends ChatStreamEvent>(value: T): T =>
+		eventIndex === undefined ? value : { ...value, eventIndex }
 	if (event.type === "text" && typeof event.text === "string") {
-		return { type: "text", text: event.text }
+		return indexed({ type: "text", text: event.text })
 	}
 	if (event.type === "tool_call" && typeof event.id === "string" && typeof event.name === "string") {
-		return { type: "tool_call", id: event.id, name: event.name, args: event.args ?? {} }
+		return indexed({ type: "tool_call", id: event.id, name: event.name, args: event.args ?? {} })
 	}
 	if (
 		event.type === "tool_result" &&
@@ -39,36 +42,39 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 		typeof event.name === "string" &&
 		typeof event.result === "string"
 	) {
-		return {
+		return indexed({
 			type: "tool_result",
 			id: event.id,
 			name: event.name,
 			result: event.result,
 			...(event.isError === true ? { isError: true } : {}),
-		}
+		})
 	}
 	if (event.type === "compact" && typeof event.payload === "string") {
-		return { type: "compact", payload: event.payload }
+		return indexed({ type: "compact", payload: event.payload })
 	}
-	if (event.type === "compaction_committed" && typeof event.payload === "string") {
+	if (event.type === "compaction_committed") {
 		const assistantMessageId =
 			typeof event.assistantMessageId === "number" &&
 			Number.isSafeInteger(event.assistantMessageId) &&
 			event.assistantMessageId > 0
 				? event.assistantMessageId
 				: undefined
-		return {
-			type: "compaction_committed",
-			payload: event.payload,
-			...(assistantMessageId === undefined ? {} : { assistantMessageId }),
+		if (assistantMessageId === undefined) {
+			return typeof event.payload === "string" ? indexed({ type: "compact", payload: event.payload }) : null
 		}
+		return indexed({
+			type: "compaction_committed",
+			...(typeof event.payload === "string" ? { payload: event.payload } : {}),
+			assistantMessageId,
+		})
 	}
 	if (event.type === "error" && typeof event.error === "string") {
-		return { type: "error", error: event.error }
+		return indexed({ type: "error", error: event.error })
 	}
 	if (event.type === "context") {
 		const usage = parseChatContextUsage(event.usage)
-		if (usage) return { type: "context", usage }
+		if (usage) return indexed({ type: "context", usage })
 	}
 	if (
 		event.type === "steer" &&
@@ -76,10 +82,18 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 		event.deliveredIds.every((id) => typeof id === "number") &&
 		typeof event.assistantMessageId === "number"
 	) {
-		return { type: "steer", deliveredIds: event.deliveredIds, assistantMessageId: event.assistantMessageId }
+		return indexed({
+			type: "steer",
+			deliveredIds: event.deliveredIds,
+			assistantMessageId: event.assistantMessageId,
+		})
 	}
 
 	return null
+}
+
+function numericEventIndex(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined
 }
 
 export function parseChatContextUsage(value: unknown): ChatContextUsage | null {
@@ -105,18 +119,21 @@ export async function readChatStream(
 		onVisibleText?: (text: string) => void
 		onContextUsage?: (usage: ChatContextUsage) => void
 		onSteer?: (steer: Extract<ChatStreamEvent, { type: "steer" }>) => void
+		onEventIndex?: (eventIndex: number) => void
+		initialVisibleText?: string
 	} = {},
 ): Promise<ChatStreamResult> {
 	const reader = body.getReader()
 	const decoder = new TextDecoder()
 	let buffer = ""
-	let visibleText = ""
+	let visibleText = options.initialVisibleText ?? ""
 	let terminal: ChatStreamResult | null = null
 	let sawEvent = false
 
 	const consumeLine = (line: string) => {
 		const event = parseChatStreamLine(line)
 		if (!event) return
+		if (event.eventIndex !== undefined) options.onEventIndex?.(event.eventIndex)
 		sawEvent = true
 		if (event.type === "text") {
 			visibleText += event.text
@@ -135,7 +152,7 @@ export async function readChatStream(
 			options.onSteer?.(event)
 			visibleText = ""
 		} else if (event.type === "compact" || event.type === "compaction_committed") {
-			terminal = { type: "compact", visibleText, payload: event.payload }
+			terminal = { type: "compact", visibleText, payload: event.payload ?? "" }
 		} else if (event.type === "error") {
 			terminal = { type: "error", visibleText, error: event.error }
 		}

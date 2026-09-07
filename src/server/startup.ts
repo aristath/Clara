@@ -10,6 +10,7 @@ import { registerMobileNotificationMirror } from "$lib/server/notifications/chat
 import { startAutomationScheduler } from "$lib/server/automations/scheduler"
 import { startAutomationEventDispatcher } from "$lib/server/automations/dispatcher"
 import { startClaraAutomationEventBridge } from "$lib/server/automations/clara-events"
+import { reconcileMcpPool } from "$lib/server/integrations/mcp-pool"
 
 let started = false
 
@@ -21,6 +22,7 @@ export function startBackgroundServices(): void {
 	try {
 		const settings = loadDeviceSettings()
 		startActivityHeartbeat(settings.activityHeartbeatMs)
+		reconcileMcpPool(settings.mcpServers ?? [])
 	} catch (err) {
 		console.error("Failed to load activity heartbeat settings:", errorMessage(err))
 		startActivityHeartbeat()

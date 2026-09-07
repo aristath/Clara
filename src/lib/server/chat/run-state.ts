@@ -32,7 +32,7 @@ export interface ChatRun {
 	streamEvents: ChatStreamEvent[]
 	/** First run event owned by the current assistant row (moves after a steer split). */
 	messageEventStart: number
-	listeners: Set<(event: ChatStreamEvent | null) => void>
+	listeners: Set<(event: ChatStreamEvent | null, eventIndex?: number) => void>
 	status: ChatRunStatus
 	error?: string
 	createdAt: number
@@ -78,6 +78,15 @@ export function cleanupRecentChatRuns() {
 
 export function getChatRun(runId: string | null, sessionId: string | null): ChatRun | null {
 	return runId ? (runsById.get(runId) ?? null) : sessionId ? (activeRunBySession.get(sessionId) ?? null) : null
+}
+
+export function getActiveOrRecentChatRun(sessionId: string): ChatRun | null {
+	const active = activeRunBySession.get(sessionId)
+	if (active) return active
+	const row = db
+		.prepare(`SELECT id FROM chat_run_records WHERE ref_id = ? ORDER BY rowid DESC LIMIT 1`)
+		.get(sessionId) as { id: string } | undefined
+	return row ? (runsById.get(row.id) ?? null) : null
 }
 
 export function hasRunningChatRun(sessionId: string): boolean {
@@ -156,12 +165,12 @@ export function emitRunContextUsage(run: ChatRun, usage: ChatContextUsage) {
 	emitRunEvent(run, { type: "context", usage }, "context_usage", usage)
 }
 
-export function emitRunCompact(run: ChatRun, payload: string) {
+export function emitRunCompact(run: ChatRun) {
 	emitRunEvent(
 		run,
-		{ type: "compaction_committed", payload, assistantMessageId: run.assistantMessageId },
+		{ type: "compaction_committed", assistantMessageId: run.assistantMessageId },
 		"compaction_committed",
-		{ payload, assistantMessageId: run.assistantMessageId },
+		{ assistantMessageId: run.assistantMessageId },
 	)
 }
 
@@ -171,11 +180,12 @@ export function emitRunError(run: ChatRun, error: string) {
 
 function emitRunEvent(run: ChatRun, event: ChatStreamEvent, historyType: string, historyPayload: unknown) {
 	run.streamEvents.push(event)
+	const eventIndex = run.streamEvents.length - 1
 	run.updatedAt = Date.now()
 	appendChatRunEvent(run.id, historyType, historyPayload)
 	for (const listener of run.listeners) {
 		try {
-			listener(event)
+			listener(event, eventIndex)
 		} catch {
 			run.listeners.delete(listener)
 		}
@@ -266,13 +276,13 @@ export function maybePersistAssistant(run: ChatRun, content: string) {
 	persistAssistant(run, content)
 }
 
-export function streamChatRun(run: ChatRun, structured = false): Response {
+export function streamChatRun(run: ChatRun, structured = false, afterEventIndex = -1): Response {
 	const encoder = new TextEncoder()
-	let listener: ((event: ChatStreamEvent | null) => void) | null = null
+	let listener: ((event: ChatStreamEvent | null, eventIndex?: number) => void) | null = null
 	const stream = new ReadableStream({
 		start(controller) {
 			let closed = false
-			const write = (event: ChatStreamEvent | null) => {
+			const write = (event: ChatStreamEvent | null, eventIndex?: number) => {
 				if (closed) return
 				if (!event && run.status !== "running") {
 					closed = true
@@ -284,7 +294,9 @@ export function streamChatRun(run: ChatRun, structured = false): Response {
 					return
 				}
 				if (!event) return
-				const payload = structured ? encodeChatStreamEvent(event) : encodeLegacyChatStreamEvent(event)
+				const payload = structured
+					? encodeChatStreamEvent(event, eventIndex)
+					: encodeLegacyChatStreamEvent(event)
 				if (!payload) return
 				try {
 					controller.enqueue(encoder.encode(payload))
@@ -292,7 +304,9 @@ export function streamChatRun(run: ChatRun, structured = false): Response {
 					closed = true
 				}
 			}
-			for (const event of run.streamEvents) write(event)
+			for (let index = Math.max(0, afterEventIndex + 1); index < run.streamEvents.length; index++) {
+				write(run.streamEvents[index], index)
+			}
 			if (run.status !== "running") {
 				write(null)
 				return

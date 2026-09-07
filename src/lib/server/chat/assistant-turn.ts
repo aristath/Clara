@@ -95,6 +95,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			model: input.model,
 			messages: input.messages,
 			tools: input.tools.length > 0 ? input.tools : undefined,
+			parallel_tool_calls: false,
 			stream: true as const,
 			stream_options: { include_usage: true },
 			temperature: input.temperature,
@@ -202,6 +203,12 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	}
 	// eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows the exact value caught from the stream (typed unknown); wrapping it would change the error identity callers depend on
 	if (streamError && toolCalls.length === 0) throw streamError
+	// Backends are instructed not to batch calls, but enforce the invariant here as
+	// well so XML recovery or a non-conforming provider cannot bypass it.
+	toolCalls = toolCalls
+		.filter((call) => call?.function?.name)
+		.sort((a, b) => a.index - b.index)
+		.slice(0, 1)
 
 	if (lastUsage)
 		emitContextUsage(input.run, {

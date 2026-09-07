@@ -96,10 +96,10 @@ interface WriteAck {
 	retryable?: boolean
 }
 
-let releaseBlockedChat: (() => void) | null = null
+const releaseBlockedChats: (() => void)[] = []
 
 function finishBlockedChat(): void {
-	releaseBlockedChat?.()
+	for (const release of releaseBlockedChats.splice(0)) release()
 }
 
 async function api(path: string, init?: RequestInit): Promise<Response> {
@@ -296,7 +296,7 @@ beforeAll(async () => {
 						)
 					) {
 						await new Promise<void>((resolve) => {
-							releaseBlockedChat = resolve
+							releaseBlockedChats.push(resolve)
 						})
 					}
 					yield { choices: [{ index: 0, delta: { content: "hello from the pipe" } }] }
@@ -949,6 +949,16 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		expect(replayEnd).toBe("done")
 		expect(replayEventIndexes).toEqual(firstEventIndexes)
 
+		const resumeAfter = firstEventIndexes.at(-2) ?? firstEventIndexes.at(-1) ?? 0
+		client!.send({ t: "stream.sub", sessionId: sessionId!, runId, afterEventIndex: resumeAfter })
+		const resumedEventIndexes: number[] = []
+		while (true) {
+			const frame = await client!.next()
+			if (frame.t === "stream.chunk") resumedEventIndexes.push(frame.eventIndex as number)
+			if (frame.t === "stream.end") break
+		}
+		expect(resumedEventIndexes).toEqual(firstEventIndexes.filter((index) => index > resumeAfter))
+
 		const agentAck = await write("session.agent", { sessionId, agentId: "magi" }, "e2e-pipe-chat-agent-0001")
 		expect(agentAck.ok).toBe(true)
 		const requestCount = llmRequests.length
@@ -990,7 +1000,7 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 	})
 
 	it("keeps a message retryable when an earlier response is still running", async () => {
-		releaseBlockedChat = null
+		releaseBlockedChats.length = 0
 		const active = await write("chat.send", { content: "hold the active run" }, "e2e-pipe-chat-held-0001")
 		expect(active.ok).toBe(true)
 		const sessionId = active.ref?.sessionId
@@ -1004,7 +1014,7 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 				"e2e-pipe-chat-held-0002",
 			)
 		} finally {
-			await vi.waitFor(() => expect(releaseBlockedChat).not.toBeNull())
+			await vi.waitFor(() => expect(releaseBlockedChats).toHaveLength(1))
 			finishBlockedChat()
 			client!.send({ t: "stream.sub", sessionId: sessionId! })
 			while ((await client!.next()).t !== "stream.end") {
@@ -1013,6 +1023,28 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		}
 
 		expect(competing!).toMatchObject({ ok: false, error: "run_in_progress", retryable: true })
+	})
+
+	it("keeps two chat stream subscriptions alive on one pipe connection", async () => {
+		releaseBlockedChats.length = 0
+		const first = await write("chat.send", { content: "hold the active run one" }, "e2e-pipe-parallel-0001")
+		const second = await write("chat.send", { content: "hold the active run two" }, "e2e-pipe-parallel-0002")
+		expect(first.ok).toBe(true)
+		expect(second.ok).toBe(true)
+		client!.send({ t: "stream.sub", sessionId: first.ref!.sessionId!, runId: first.ref!.runId! })
+		client!.send({ t: "stream.sub", sessionId: second.ref!.sessionId!, runId: second.ref!.runId! })
+		await vi.waitFor(() => expect(releaseBlockedChats).toHaveLength(2))
+		finishBlockedChat()
+
+		const chunks = new Set<string>()
+		const ended = new Set<string>()
+		while (ended.size < 2) {
+			const frame = await client!.next()
+			if (frame.t === "stream.chunk") chunks.add(String(frame.runId))
+			if (frame.t === "stream.end") ended.add(String(frame.runId))
+		}
+		expect(chunks).toEqual(new Set([first.ref!.runId!, second.ref!.runId!]))
+		expect(ended).toEqual(new Set([first.ref!.runId!, second.ref!.runId!]))
 	})
 
 	it("atomically replaces chat history and replays the idempotent acknowledgement", async () => {

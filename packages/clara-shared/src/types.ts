@@ -537,7 +537,7 @@ export interface ChatContextUsage {
 	totalTokens: number
 }
 
-export type ChatStreamEvent =
+export type ChatStreamEvent = (
 	| { type: "text"; text: string }
 	| ToolCallPart
 	| ToolResultPart
@@ -546,13 +546,14 @@ export type ChatStreamEvent =
 	// New Core versions emit a distinct event that stale clients do not interpret
 	// as an instruction to write the supplied transcript back to the server.
 	| { type: "compact"; payload: string }
-	| { type: "compaction_committed"; payload: string; assistantMessageId?: number }
+	| { type: "compaction_committed"; payload?: string; assistantMessageId: number }
 	| { type: "error"; error: string }
 	// A queued steer message was delivered to the running turn. The run's assistant
 	// message was split: `assistantMessageId` is the fresh row that subsequent text
 	// events stream into, and `deliveredIds` are the persisted user message ids that
 	// triggered the split.
 	| { type: "steer"; deliveredIds: number[]; assistantMessageId: number }
+) & { eventIndex?: number }
 
 export interface HealthResponse {
 	llm?: {

@@ -319,16 +319,22 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				})
 				return await expectStream(response)
 			},
-			reconnect: async (sessionId: string, signal?: AbortSignal): Promise<ChatRunStream | null> => {
-				const response = await fetcher(
-					apiUrl(baseUrl, `/api/chat?sessionId=${encodeURIComponent(sessionId)}`),
-					{
-						signal,
-						headers: { [STRUCTURED_CHAT_STREAM_HEADER]: STRUCTURED_CHAT_STREAM_VALUE },
-					},
-				)
+			reconnect: async (
+				sessionId: string,
+				signal?: AbortSignal,
+				options: { runId?: string | null; afterEventIndex?: number; allowRecent?: boolean } = {},
+			): Promise<ChatRunStream | null> => {
+				const query = new URLSearchParams()
+				query.set(options.runId ? "runId" : "sessionId", options.runId ?? sessionId)
+				if (options.afterEventIndex !== undefined) query.set("afterEventIndex", String(options.afterEventIndex))
+				if (options.allowRecent) query.set("includeRecent", "1")
+				const response = await fetcher(apiUrl(baseUrl, `/api/chat?${query}`), {
+					signal,
+					headers: { [STRUCTURED_CHAT_STREAM_HEADER]: STRUCTURED_CHAT_STREAM_VALUE },
+				})
 				if (response.status === 204) return null
-				if (!response.ok || !response.body) return null
+				if (!response.ok) throw await errorFromResponse(response)
+				if (!response.body) throw new ClaraApiError("Empty response", response.status, "")
 				return readStreamHeaders(response)
 			},
 			stop: async (sessionId: string, runId: string | null = null) => {

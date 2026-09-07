@@ -73,6 +73,7 @@ export async function* streamWithTools(
 		mcpLease,
 		mcpServers: opts?.mcpServers ?? [],
 		permissionScope: opts?.toolPermissionScope,
+		signal: opts?.signal,
 	})
 	const workspace = opts?.workspace ?? defaultWorkspace()
 	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTimeWithWeekday() })
@@ -92,6 +93,7 @@ export async function* streamWithTools(
 				model,
 				messages: msgs,
 				tools: tools && tools.length > 0 ? tools : undefined,
+				parallel_tool_calls: false,
 				temperature: opts?.temperature,
 				stream: true as const,
 			},

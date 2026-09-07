@@ -86,6 +86,7 @@ describe("streamAssistantTurn", () => {
 
 		expect(expected).toBeLessThan(64_000)
 		expect(mocks.streamLoopProtectedChatCompletion.mock.calls[0][1]).toMatchObject({ max_tokens: expected })
+		expect(mocks.streamLoopProtectedChatCompletion.mock.calls[0][1]).toMatchObject({ parallel_tool_calls: false })
 	})
 
 	it("renders provider thinking deltas as think blocks", async () => {
@@ -113,6 +114,42 @@ describe("streamAssistantTurn", () => {
 		expect(mocks.emitRunText.mock.calls.map((call: unknown[]) => call[1] as string).join("")).toBe(
 			"<think>ponder</think>answer",
 		)
+	})
+
+	it("executes only the first call when a backend ignores parallel_tool_calls", async () => {
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
+			chunkStream([
+				{
+					choices: [
+						{
+							index: 0,
+							delta: {
+								tool_calls: [
+									{ index: 0, id: "first", function: { name: "first_tool", arguments: "{}" } },
+									{ index: 1, id: "second", function: { name: "second_tool", arguments: "{}" } },
+								],
+							},
+						},
+					],
+				},
+			]),
+		)
+		const { streamAssistantTurn } = await import("./assistant-turn")
+
+		const result = await streamAssistantTurn({
+			run: fakeRun(),
+			client: {} as OpenAI,
+			model: "model",
+			messages: [{ role: "user", content: "hi" }],
+			tools: [],
+			requestIndex: 1,
+			signal: new AbortController().signal,
+			tokenSeq: 0,
+			contentPrefix: "",
+		})
+
+		expect(result.toolCalls).toHaveLength(1)
+		expect(result.toolCalls[0]?.function?.name).toBe("first_tool")
 	})
 
 	it("closes an open think block before appending the loop retry marker", async () => {

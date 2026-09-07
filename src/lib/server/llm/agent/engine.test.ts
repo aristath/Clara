@@ -20,6 +20,20 @@ const callTool = (name: string, args: string): StreamChunk => ({
 	],
 })
 
+const callTwoTools = (): StreamChunk => ({
+	choices: [
+		{
+			delta: {
+				tool_calls: [
+					{ index: 0, id: "t1", function: { name: "first", arguments: "{}" } },
+					{ index: 1, id: "t2", function: { name: "second", arguments: "{}" } },
+				],
+			},
+			finish_reason: "tool_calls",
+		},
+	],
+})
+
 /** A scripted transport: round N returns scripted[N]. */
 function scripted(rounds: StreamChunk[][]): AgentStream {
 	let i = 0
@@ -78,6 +92,14 @@ describe("runAgent", () => {
 
 		expect(stream.mock.calls[0][1]).toEqual(initial)
 		expect(stream.mock.calls[1][1]).toEqual(revealed)
+	})
+
+	it("enforces one tool per round when the transport returns a batch", async () => {
+		const run = vi.fn(() => Promise.resolve("ok"))
+		await drive({ messages: [], maxRounds: 2, stream: scripted([[callTwoTools()], [say("done")]]), run })
+
+		expect(run).toHaveBeenCalledTimes(1)
+		expect(run).toHaveBeenCalledWith("first", {})
 	})
 
 	it("stops at maxRounds when the model keeps calling tools", async () => {

@@ -176,91 +176,122 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				if (promptTokens >= compactAt || safetyTokens >= hardLimit) {
 					let pausedSteers = false
 					let bufferedSteers: SteeredMessage[] = []
-					let replacementCommitted = false
 					try {
-						const options = {
-							keepRecentTokens: compactionSettings.keepRecentTokens,
-							summaryMaxTokens: compactionSettings.summaryMaxTokens,
-							contextWindow: effectiveContextWindow,
-						}
-						const compactedResult = run.sessionId
-							? await compactStoredConversation(
+						const storedSnapshot = run.sessionId ? storedConversation(run.sessionId) : null
+						const transientSet = new Set(pendingTransientMessages)
+						const ephemeralConversation = currentMessages
+							.slice(systemMessages.length)
+							.filter((message) => !transientSet.has(message))
+						const immutableSafety = estimateRequestSafetyTokens(
+							[...systemMessages, ...pendingTransientMessages],
+							tools,
+						)
+						const initialRecentBudget = Math.min(
+							compactionSettings.keepRecentTokens,
+							Math.max(0, hardLimit - immutableSafety - compactionSettings.summaryMaxTokens - 2_048),
+						)
+						let committed = false
+						let lastFailure = "No compacted candidate fit safely"
+						for (const keepRecentTokens of decreasingBudgets(initialRecentBudget)) {
+							const options = {
+								keepRecentTokens,
+								summaryMaxTokens: compactionSettings.summaryMaxTokens,
+								contextWindow: effectiveContextWindow,
+							}
+							const compactedResult = storedSnapshot
+								? await compactStoredConversation(
+										client,
+										settings.defaultModel,
+										storedSnapshot,
+										signal,
+										options,
+									)
+								: null
+							const compactedWire =
+								compactedResult?.wireMessages ??
+								(await compactConversation(
 									client,
 									settings.defaultModel,
-									storedConversation(run.sessionId),
+									ephemeralConversation,
+									"",
 									signal,
 									options,
-								)
-							: null
-						const compactedWire =
-							compactedResult?.wireMessages ??
-							(await compactConversation(
-								client,
-								settings.defaultModel,
-								currentMessages,
-								"",
-								signal,
-								options,
-							))
-						const compactedStored = compactedResult?.storedMessages ?? wireMessagesForStorage(compactedWire)
-						// Steers may arrive while the summarizer is running. Pause new
-						// acceptance, drain those already persisted, and include them in both
-						// the replacement history and the request that follows compaction.
-						run.acceptingSteers = false
-						pausedSteers = true
-						bufferedSteers = drainSteeringQueue(run)
-						const compactingSteerMessages = (
-							await Promise.all(
-								bufferedSteers.map((entry) =>
-									toWireMessages(
-										{ role: "user", content: entry.content },
-										{ model: settings.defaultModel },
+								))
+							const compactedStored =
+								compactedResult?.storedMessages ?? wireMessagesForStorage(compactedWire)
+
+							// Freeze steering only for the validation-and-commit boundary. If the
+							// candidate is too large, restore every queued steer before retrying
+							// with fewer retained turns.
+							run.acceptingSteers = false
+							pausedSteers = true
+							bufferedSteers = drainSteeringQueue(run)
+							const compactingSteerMessages = (
+								await Promise.all(
+									bufferedSteers.map((entry) =>
+										toWireMessages(
+											{ role: "user", content: entry.content },
+											{ model: settings.defaultModel },
+										),
 									),
-								),
-							)
-						).flat()
-						const replacement = [
-							...compactedStored,
-							...bufferedSteers.map((entry) => ({ role: "user" as const, content: entry.content })),
-						]
-						let assistantMessageId: number | null = null
-						if (run.sessionId) {
-							assistantMessageId = replaceChatMessagesWithAssistantAnchor(run.sessionId, replacement)
-							if (assistantMessageId === null) {
-								throw new Error(
-									`Cannot persist compaction: session '${run.sessionId}' no longer exists`,
+								)
+							).flat()
+							const candidateMessages = [
+								...systemMessages,
+								...compactedWire,
+								...pendingTransientMessages,
+								...compactingSteerMessages,
+							]
+							const candidatePromptTokens = estimateRequestTokens(candidateMessages, tools)
+							const candidateSafetyTokens = estimateRequestSafetyTokens(candidateMessages, tools)
+							if (candidatePromptTokens >= compactAt || candidateSafetyTokens >= hardLimit) {
+								lastFailure = `Compacted candidate is still too large (${candidateSafetyTokens} safety-estimated tokens)`
+								run.steeringQueue.unshift(...bufferedSteers)
+								bufferedSteers = []
+								run.acceptingSteers = true
+								pausedSteers = false
+								continue
+							}
+
+							const replacement = [
+								...compactedStored,
+								...bufferedSteers.map((entry) => ({ role: "user" as const, content: entry.content })),
+							]
+							if (run.sessionId) {
+								const assistantMessageId = replaceChatMessagesWithAssistantAnchor(
+									run.sessionId,
+									replacement,
+								)
+								if (assistantMessageId === null) {
+									throw new Error(
+										`Cannot persist compaction: session '${run.sessionId}' no longer exists`,
+									)
+								}
+								reanchorAssistantMessage(run, assistantMessageId)
+								emitRunCompact(run)
+								emitRunSteer(
+									run,
+									bufferedSteers.map((entry) => entry.messageId),
+									assistantMessageId,
 								)
 							}
-							reanchorAssistantMessage(run, assistantMessageId)
+							currentMessages = candidateMessages
+							fullAssistantContent = ""
+							run.acceptingSteers = true
+							pausedSteers = false
+							promptTokens = candidatePromptTokens
+							safetyTokens = candidateSafetyTokens
+							committed = true
+							break
 						}
-						replacementCommitted = true
-						const payload = Buffer.from(JSON.stringify(replacement)).toString("base64")
-						emitRunCompact(run, payload)
-						if (run.sessionId && assistantMessageId !== null) {
-							emitRunSteer(
-								run,
-								bufferedSteers.map((entry) => entry.messageId),
-								assistantMessageId,
-							)
-						}
-						currentMessages = [
-							...systemMessages,
-							...compactedWire,
-							...pendingTransientMessages,
-							...compactingSteerMessages,
-						]
-						fullAssistantContent = ""
-						run.acceptingSteers = true
-						pausedSteers = false
-						promptTokens = estimateRequestTokens(currentMessages, tools)
-						safetyTokens = estimateRequestSafetyTokens(currentMessages, tools)
+						if (!committed) throw new Error(lastFailure)
 						emitChatActivity(run, "chat.compaction.completed", {
 							phase: "preflight",
 							promptTokens,
 							contextWindow: effectiveContextWindow,
 						})
 					} catch (err: unknown) {
-						if (!replacementCommitted && bufferedSteers.length > 0) {
+						if (bufferedSteers.length > 0) {
 							run.steeringQueue.unshift(...bufferedSteers)
 						}
 						if (pausedSteers) run.acceptingSteers = true
@@ -418,6 +449,16 @@ function latestUserMessageText(messages: IncomingChatMessage[]): string {
 		return displayText(normalizeContent(message.content))
 	}
 	return ""
+}
+
+function decreasingBudgets(initial: number): number[] {
+	const budgets: number[] = []
+	let current = Math.max(0, Math.floor(initial))
+	for (;;) {
+		if (!budgets.includes(current)) budgets.push(current)
+		if (current === 0) return budgets
+		current = current <= 1_024 ? 0 : Math.floor(current / 2)
+	}
 }
 
 function storedConversation(sessionId: string): { role: "user" | "assistant"; content: unknown }[] {

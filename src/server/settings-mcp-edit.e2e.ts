@@ -25,6 +25,10 @@ beforeAll(async () => {
 		GLOBAL_TASK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
+	vi.doMock("$lib/server/integrations/mcp-pool", async (importOriginal) => ({
+		...(await importOriginal<typeof import("$lib/server/integrations/mcp-pool")>()),
+		reconcileMcpPool: vi.fn(),
+	}))
 
 	const { saveDeviceSettings } = await import("$lib/server/core/settings")
 	saveDeviceSettings({
@@ -81,8 +85,11 @@ afterAll(async () => {
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	const { __resetPoolForTests } = await import("$lib/server/integrations/mcp-pool")
+	await __resetPoolForTests()
 	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
+	vi.doUnmock("$lib/server/integrations/mcp-pool")
 })
 
 describe("MCP settings editor", () => {

@@ -85,7 +85,12 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		},
 	]
 
-	const mcpLease = await acquireMcpPool(settings.mcpServers ?? [])
+	// The process-owned pool connects and retries in the background. A broken MCP
+	// must not delay an otherwise unrelated assistant run.
+	const mcpLease = await acquireMcpPool(settings.mcpServers ?? [], {
+		waitForInitial: false,
+		signal: input.signal,
+	})
 	try {
 		const toolPermissionScope: ToolPermissionScope = { profile: "chat", settings }
 		const toolExposure = createRunToolExposure({
@@ -93,6 +98,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			mcpLease,
 			mcpServers: settings.mcpServers,
 			permissionScope: toolPermissionScope,
+			signal: input.signal,
 		})
 		return {
 			settings,
