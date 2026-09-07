@@ -6,6 +6,7 @@ export {
 	createPersistentChatRun,
 	enqueueSteer,
 	getChatRun,
+	getActiveOrRecentChatRun,
 	getSteerableChatRun,
 	hasRunningChatRun,
 	streamChatRun,

@@ -106,6 +106,50 @@ describe("per-server MCP pool", () => {
 		await lease.release()
 	})
 
+	it("can acquire immediately while initial connections continue in the background", async () => {
+		let resolveConnection: ((value: MCPClientHandle) => void) | undefined
+		connectMock.mockImplementation(() => new Promise<MCPClientHandle>((resolve) => (resolveConnection = resolve)))
+
+		const lease = await acquireMcpPool([{ name: "search", command: "server" }], { waitForInitial: false })
+		expect(lease.handles()).toEqual([])
+		resolveConnection!(handle("search"))
+		await expect(lease.ensureConnected("search", { wait: true })).resolves.toMatchObject({ name: "search" })
+		await lease.release()
+	})
+
+	it("stops waiting for a shared connection when the caller is aborted", async () => {
+		let resolveConnection: ((value: MCPClientHandle) => void) | undefined
+		connectMock.mockImplementation(() => new Promise<MCPClientHandle>((resolve) => (resolveConnection = resolve)))
+		const lease = await acquireMcpPool([{ name: "search", command: "server" }], { waitForInitial: false })
+		const controller = new AbortController()
+		const waiting = lease.ensureConnected("search", { wait: true, signal: controller.signal })
+		controller.abort()
+		await expect(waiting).resolves.toBeNull()
+		resolveConnection!(handle("search"))
+		await expect(lease.ensureConnected("search", { wait: true })).resolves.toMatchObject({ name: "search" })
+		await lease.release()
+	})
+
+	it("reconnects a transport that becomes unhealthy without another assistant run", async () => {
+		vi.useFakeTimers()
+		try {
+			const firstHandle = handle("search")
+			const recoveredHandle = handle("search", "recovered")
+			connectMock.mockResolvedValueOnce(firstHandle).mockResolvedValueOnce(recoveredHandle)
+			const lease = await acquireMcpPool([{ name: "search", command: "server" }])
+			await lease.release()
+
+			firstHandle.markUnhealthy?.(new Error("transport closed"))
+			await vi.advanceTimersByTimeAsync(1_000)
+			expect(connectMock).toHaveBeenCalledTimes(2)
+			const laterLease = await acquireMcpPool([{ name: "search", command: "server" }])
+			expect(laterLease.handles()[0]).toBe(recoveredHandle)
+			await laterLease.release()
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
 	it("shuts down current and retired generations", async () => {
 		connectMock.mockImplementation((config: MCPServerConfig) =>
 			Promise.resolve(handle(config.name, config.command)),

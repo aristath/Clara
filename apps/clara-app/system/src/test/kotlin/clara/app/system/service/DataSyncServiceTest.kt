@@ -162,6 +162,10 @@ class DataSyncServiceTest {
 
 		val target = runningChatStreamSubscription("a", rows)
 		assertEquals(ChatStreamSubscription("a", "latest"), target)
+		assertEquals(
+			listOf(ChatStreamSubscription("a", "latest"), ChatStreamSubscription("b", "other")),
+			runningChatStreamSubscriptions(rows),
+		)
 		assertTrue(target!!.matches("a", "latest"))
 		assertFalse(target.matches("b", "latest"))
 		assertEquals(null, runningChatStreamSubscription("missing", rows))

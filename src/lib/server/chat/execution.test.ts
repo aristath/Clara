@@ -772,6 +772,38 @@ describe("chat execution steering", () => {
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
 
+	it("compacts only conversation messages for an ephemeral run", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		const conversation = [{ role: "user" as const, content: "latest request" }]
+		const compacted = [
+			{ role: "user" as const, content: "summary marker" },
+			{ role: "assistant" as const, content: "summary" },
+		]
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: { defaultModel: "model", contextSize: 10_000, toolIntentGuard: { enabled: false } },
+			modelContextWindow: 10_000,
+			effectiveTemperature: undefined,
+			cleanMessages: conversation,
+			client: {},
+			mcpHandles: [],
+			toolContext: {},
+			tools: [],
+			workspace: "/tmp",
+			systemMessages: [{ role: "system", content: "system" }],
+		})
+		mocks.resolveEffectiveContextWindow.mockReturnValue(10_000)
+		mocks.compactionThreshold.mockReturnValue(7_500)
+		mocks.estimateRequestTokens.mockReturnValueOnce(8_000).mockReturnValue(100)
+		mocks.compactConversation.mockResolvedValueOnce(compacted)
+
+		await executeChatRun(run, { messages: conversation })
+
+		expect(mocks.compactConversation.mock.calls[0][2]).toEqual(conversation)
+		const request = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
+		expect(request.messages).toEqual([{ role: "system", content: "system" }, ...compacted])
+	})
+
 	it("compacts and reanchors a persistent session before an unsafe model request", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
@@ -857,6 +889,8 @@ describe("chat execution steering", () => {
 		await executeChatRun(run, { messages: [{ role: "user", content: "oversized request" }] })
 
 		expect(mocks.streamAssistantTurn).not.toHaveBeenCalled()
+		expect(mocks.replaceChatMessagesWithAssistantAnchor).not.toHaveBeenCalled()
+		expect(mocks.emitRunCompact).not.toHaveBeenCalled()
 		expect(mocks.emitRunError).toHaveBeenCalledWith(
 			run,
 			"Context is too large to send safely (9900 safety-estimated tokens for a 10000-token model)",
@@ -866,6 +900,39 @@ describe("chat execution steering", () => {
 			"error",
 			"Context is too large to send safely (9900 safety-estimated tokens for a 10000-token model)",
 		)
+	})
+
+	it("does not commit a compacted candidate that still exceeds the safety limit", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = persistentRun()
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: { defaultModel: "model", contextSize: 0 },
+			modelContextWindow: 10_000,
+			effectiveTemperature: undefined,
+			cleanMessages: [{ role: "user", content: "oversized request" }],
+			client: {},
+			mcpHandles: [],
+			toolContext: {},
+			tools: [],
+			workspace: "/tmp",
+			systemMessages: [],
+		})
+		mocks.resolveEffectiveContextWindow.mockReturnValue(10_000)
+		mocks.compactionThreshold.mockReturnValue(7_500)
+		mocks.contextSafetyMargin.mockReturnValue(512)
+		mocks.estimateRequestTokens.mockReturnValue(9_900)
+		mocks.estimateRequestSafetyTokens.mockReturnValue(9_900)
+		mocks.compactStoredConversation.mockResolvedValue({
+			storedMessages: [{ role: "user", content: "still too large" }],
+			wireMessages: [{ role: "user", content: "still too large" }],
+		})
+
+		await executeChatRun(run, { messages: [{ role: "user", content: "oversized request" }] })
+
+		expect(mocks.replaceChatMessagesWithAssistantAnchor).not.toHaveBeenCalled()
+		expect(mocks.emitRunCompact).not.toHaveBeenCalled()
+		expect(mocks.streamAssistantTurn).not.toHaveBeenCalled()
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "error", expect.stringContaining("Context is too large"))
 	})
 
 	it("keeps the absolute context guard active when automatic compaction is disabled", async () => {

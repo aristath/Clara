@@ -52,7 +52,7 @@ export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClie
 
 	const { tools } = await client.listTools()
 
-	return {
+	return supervisedHandle(client, {
 		name: config.name,
 		title: config.title,
 		description: config.description,
@@ -63,7 +63,7 @@ export async function connectMCPServer(config: MCPServerConfig): Promise<MCPClie
 			description: t.description,
 			inputSchema: t.inputSchema,
 		})),
-	}
+	})
 }
 
 async function connectStreamableHttpMCPServerWithAdapterFallback(config: MCPServerConfig): Promise<MCPClientHandle> {
@@ -84,7 +84,7 @@ async function connectStreamableHttpMCPServer(config: MCPServerConfig): Promise<
 	try {
 		await client.connect(transport)
 		const { tools } = await client.listTools()
-		return {
+		return supervisedHandle(client, {
 			name: config.name,
 			title: config.title,
 			description: config.description,
@@ -95,11 +95,17 @@ async function connectStreamableHttpMCPServer(config: MCPServerConfig): Promise<
 				description: t.description,
 				inputSchema: t.inputSchema,
 			})),
-		}
+		})
 	} catch (err) {
 		await client.close().catch(() => undefined)
 		throw err
 	}
+}
+
+function supervisedHandle(client: Client, handle: MCPClientHandle): MCPClientHandle {
+	client.onclose = () => handle.markUnhealthy?.(new Error(`MCP server "${handle.name}" closed its transport`))
+	client.onerror = (error) => handle.markUnhealthy?.(error)
+	return handle
 }
 
 async function connectHttpAdapterMCPServer(config: MCPServerConfig): Promise<MCPClientHandle> {

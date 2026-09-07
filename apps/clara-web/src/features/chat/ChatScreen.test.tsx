@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ChatStreamResult, Message, SessionRow } from "@clara/shared"
+import { ClaraApiError, type ChatStreamResult, type Message, type SessionRow } from "@clara/shared"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act } from "react"
@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
 	appendMessage: vi.fn(),
 	chatStart: vi.fn(),
 	chatReadStream: vi.fn(),
+	chatReconnect: vi.fn(),
+	chatSteer: vi.fn(),
 }))
 
 vi.mock("@/client", () => ({
@@ -33,7 +35,8 @@ vi.mock("@/client", () => ({
 		chat: {
 			start: mocks.chatStart,
 			readStream: mocks.chatReadStream,
-			reconnect: () => Promise.resolve(null),
+			reconnect: mocks.chatReconnect,
+			steer: mocks.chatSteer,
 		},
 		assets: { url: (id: string) => `/assets/${id}` },
 	},
@@ -71,6 +74,8 @@ describe("chat/ChatScreen", () => {
 		window.localStorage.clear()
 		mocks.sessionsList.mockResolvedValue([session("a", "Alpha")])
 		mocks.sessionMessages.mockResolvedValue([])
+		mocks.chatReconnect.mockResolvedValue(null)
+		mocks.chatSteer.mockResolvedValue({ messageId: 99 })
 	})
 
 	afterEach(() => {
@@ -238,22 +243,115 @@ describe("chat/ChatScreen", () => {
 		act(() => resolveInitial?.([]))
 	})
 
-	it("keeps consuming a stream while another session is selected", async () => {
-		mocks.sessionsList.mockResolvedValue([session("a", "Alpha"), session("b", "Beta")])
-		mocks.appendMessage.mockResolvedValue({ id: 51, created_at: 1 })
+	it("resumes the same run after a stream NetworkError without creating an assistant error bubble", async () => {
+		mocks.appendMessage.mockResolvedValue({ id: 71, created_at: 1 })
+		const firstBody = new ReadableStream<Uint8Array>()
+		const resumedBody = new ReadableStream<Uint8Array>()
 		mocks.chatStart.mockResolvedValue({
-			body: new ReadableStream<Uint8Array>(),
-			runId: "run-a",
-			assistantMessageId: 52,
-			originalAssistantMessageId: 52,
+			body: firstBody,
+			runId: "run-network",
+			assistantMessageId: 72,
+			originalAssistantMessageId: 72,
 		})
-		let streamOptions: { onVisibleText?: (text: string) => void } | null = null
-		let finishStream: ((result: ChatStreamResult) => void) | null = null
+		mocks.chatReadStream
+			.mockImplementationOnce(
+				(
+					_body: ReadableStream<Uint8Array>,
+					options: { onVisibleText?: (text: string) => void; onEventIndex?: (index: number) => void },
+				) => {
+					options.onVisibleText?.("<think>still working</think>Partial")
+					options.onEventIndex?.(4)
+					return Promise.reject(new Error("NetworkError"))
+				},
+			)
+			.mockImplementationOnce(
+				(
+					_body: ReadableStream<Uint8Array>,
+					options: { initialVisibleText?: string; onVisibleText?: (text: string) => void },
+				) => {
+					expect(options.initialVisibleText).toBe("<think>still working</think>Partial")
+					options.onVisibleText?.("<think>still working</think>Partial done")
+					return Promise.resolve<ChatStreamResult>({
+						type: "message",
+						text: "<think>still working</think>Partial done",
+					})
+				},
+			)
+
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+		view = await renderUi(
+			<QueryClientProvider client={client}>
+				<SessionProvider>
+					<ChatScreen />
+				</SessionProvider>
+			</QueryClientProvider>,
+		)
+		await flush()
+		mocks.chatReconnect.mockResolvedValue({
+			body: resumedBody,
+			runId: "run-network",
+			assistantMessageId: 72,
+			originalAssistantMessageId: 72,
+		})
+		mocks.sessionMessages.mockResolvedValue([
+			{
+				id: 71,
+				session_id: "a",
+				role: "user",
+				content: { version: 1, parts: [{ type: "text", text: "Stay connected" }] },
+				created_at: 1,
+			},
+			{
+				id: 72,
+				session_id: "a",
+				role: "assistant",
+				content: { version: 1, parts: [{ type: "text", text: "<think>still working</think>Partial done" }] },
+				created_at: 2,
+			},
+		])
+		const field = view.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- native setter drives React's input event
+		const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set
+		act(() => {
+			nativeSetter?.call(field, "Stay connected")
+			field?.dispatchEvent(new Event("input", { bubbles: true }))
+		})
+		await flush()
+		act(() => view?.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')?.click())
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 350))
+		})
+		await flush()
+
+		expect(mocks.chatReconnect).toHaveBeenCalledWith("a", expect.any(AbortSignal), {
+			runId: "run-network",
+			afterEventIndex: 4,
+			allowRecent: false,
+		})
+		expect(view.container.textContent).toContain("Partial done")
+		expect(view.container.textContent).not.toContain("Error: NetworkError")
+	})
+
+	it("runs two sessions concurrently and keeps both streams alive", async () => {
+		mocks.sessionsList.mockResolvedValue([session("a", "Alpha"), session("b", "Beta")])
+		mocks.appendMessage.mockImplementation((id: string) =>
+			Promise.resolve({ id: id === "a" ? 51 : 61, created_at: 1 }),
+		)
+		mocks.chatStart.mockImplementation((input: { sessionId: string }) =>
+			Promise.resolve({
+				body: new ReadableStream<Uint8Array>(),
+				runId: `run-${input.sessionId}`,
+				assistantMessageId: input.sessionId === "a" ? 52 : 62,
+				originalAssistantMessageId: input.sessionId === "a" ? 52 : 62,
+			}),
+		)
+		const streamOptions: { onVisibleText?: (text: string) => void }[] = []
+		const finishStreams: ((result: ChatStreamResult) => void)[] = []
 		mocks.chatReadStream.mockImplementation(
 			(_body: ReadableStream<Uint8Array>, options: { onVisibleText?: (text: string) => void }) =>
 				new Promise<ChatStreamResult>((resolve) => {
-					streamOptions = options
-					finishStream = resolve
+					streamOptions.push(options)
+					finishStreams.push(resolve)
 				}),
 		)
 
@@ -282,9 +380,19 @@ describe("chat/ChatScreen", () => {
 				?.click(),
 		)
 		await flush()
-		expect(view.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')?.disabled).toBe(true)
+		const fieldB = view.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+		expect(fieldB?.disabled).toBe(false)
+		act(() => {
+			nativeSetter?.call(fieldB, "Question in B")
+			fieldB?.dispatchEvent(new Event("input", { bubbles: true }))
+		})
+		await flush()
+		act(() => view?.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')?.click())
+		await flush()
+		expect(mocks.chatStart).toHaveBeenCalledTimes(2)
+		expect(streamOptions).toHaveLength(2)
 
-		act(() => streamOptions?.onVisibleText?.("<think>off-screen plan</think>partial"))
+		act(() => streamOptions[0]?.onVisibleText?.("<think>off-screen plan</think>partial"))
 		await flush()
 		act(() =>
 			[...(view?.container.querySelectorAll("button") ?? [])]
@@ -323,11 +431,99 @@ describe("chat/ChatScreen", () => {
 			),
 		)
 		await act(async () => {
-			finishStream?.({ type: "message", text: "<think>off-screen plan</think>complete" })
+			finishStreams[0]?.({ type: "message", text: "<think>off-screen plan</think>complete" })
+			finishStreams[1]?.({ type: "message", text: "B complete" })
 			await Promise.resolve()
 		})
 		await flush()
 		expect(view.container.textContent).toContain("complete")
+	})
+
+	it("sends a rejected steer as a fresh turn after the active run finishes", async () => {
+		mocks.appendMessage
+			.mockResolvedValueOnce({ id: 81, created_at: 1 })
+			.mockResolvedValueOnce({ id: 83, created_at: 3 })
+		mocks.chatStart
+			.mockResolvedValueOnce({
+				body: new ReadableStream<Uint8Array>(),
+				runId: "run-before-compaction",
+				assistantMessageId: 82,
+				originalAssistantMessageId: 82,
+			})
+			.mockResolvedValueOnce({
+				body: new ReadableStream<Uint8Array>(),
+				runId: "run-after-compaction",
+				assistantMessageId: 84,
+				originalAssistantMessageId: 84,
+			})
+		let finishFirst: ((result: ChatStreamResult) => void) | null = null
+		mocks.chatReadStream
+			.mockImplementationOnce(
+				() =>
+					new Promise<ChatStreamResult>((resolve) => {
+						finishFirst = resolve
+					}),
+			)
+			.mockResolvedValueOnce({ type: "message", text: "second answer" })
+		mocks.chatSteer.mockRejectedValueOnce(new ClaraApiError("No active chat run to steer", 404, ""))
+
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+		view = await renderUi(
+			<QueryClientProvider client={client}>
+				<SessionProvider>
+					<ChatScreen />
+				</SessionProvider>
+			</QueryClientProvider>,
+		)
+		await flush()
+		const field = view.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- native setter drives React's input event
+		const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set
+		act(() => {
+			nativeSetter?.call(field, "first turn")
+			field?.dispatchEvent(new Event("input", { bubbles: true }))
+		})
+		await flush()
+		act(() => view?.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')?.click())
+		await flush()
+
+		act(() => {
+			nativeSetter?.call(field, "keep this steer")
+			field?.dispatchEvent(new Event("input", { bubbles: true }))
+		})
+		await flush()
+		act(() => view?.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')?.click())
+		await flush()
+
+		expect(mocks.chatSteer).toHaveBeenCalledTimes(1)
+		expect(mocks.chatStart).toHaveBeenCalledTimes(1)
+		expect(mocks.appendMessage).toHaveBeenCalledTimes(1)
+
+		mocks.sessionMessages.mockResolvedValue([
+			{
+				id: 81,
+				session_id: "a",
+				role: "user",
+				content: { version: 1, parts: [{ type: "text", text: "first turn" }] },
+				created_at: 1,
+			},
+			{
+				id: 82,
+				session_id: "a",
+				role: "assistant",
+				content: { version: 1, parts: [{ type: "text", text: "first answer" }] },
+				created_at: 2,
+			},
+		])
+		await act(async () => {
+			finishFirst?.({ type: "message", text: "first answer" })
+			await new Promise((resolve) => setTimeout(resolve, 80))
+		})
+		await flush()
+
+		expect(mocks.chatStart).toHaveBeenCalledTimes(2)
+		expect(mocks.appendMessage).toHaveBeenCalledTimes(2)
+		expect(JSON.stringify(mocks.appendMessage.mock.calls[1])).toContain("keep this steer")
 	})
 
 	it("does not replace a completed local transcript when reconciliation fails", async () => {

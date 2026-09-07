@@ -6,6 +6,7 @@ import {
 	createPersistentChatRun,
 	executeChatRun,
 	getChatRun,
+	getActiveOrRecentChatRun,
 	hasRunningChatRun,
 	streamChatRun,
 	type ChatRequestBody,
@@ -16,9 +17,22 @@ import { getChatSession } from "$lib/server/chat/sessions"
 
 export function GET({ request, url }: RequestEvent) {
 	cleanupRecentChatRuns()
-	const run = getChatRun(url.searchParams.get("runId"), url.searchParams.get("sessionId"))
+	const runId = url.searchParams.get("runId")
+	const sessionId = url.searchParams.get("sessionId")
+	const run =
+		getChatRun(runId, sessionId) ??
+		(!runId && sessionId && url.searchParams.get("includeRecent") === "1"
+			? getActiveOrRecentChatRun(sessionId)
+			: null)
 	if (!run) return new Response(null, { status: 204 })
-	return streamChatRun(run, wantsStructuredChatStream(request))
+	return streamChatRun(run, wantsStructuredChatStream(request), readAfterEventIndex(url))
+}
+
+function readAfterEventIndex(url: URL): number {
+	const raw = url.searchParams.get("afterEventIndex")
+	if (raw === null || raw.trim() === "") return -1
+	const value = Number(raw)
+	return Number.isSafeInteger(value) && value >= 0 ? value : -1
 }
 
 export function DELETE({ url }: RequestEvent) {

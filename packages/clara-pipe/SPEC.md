@@ -485,7 +485,7 @@ feed mirrors that Clara-origin record back to Core.
 
 ## 8. Streaming
 
-`stream.sub {sessionId, runId}` attaches the app to the exact run returned by
+`stream.sub {sessionId, runId, afterEventIndex?}` attaches the app to the exact run returned by
 `chat.send`. `runId` may be omitted only for legacy/recovery callers, in which
 case the box selects the active or most recently completed run for the session. The box
 tails the core's structured stream and re-emits it frame-by-frame:
@@ -500,11 +500,9 @@ tails the core's structured stream and re-emits it frame-by-frame:
 - `stream.end {sessionId, runId, assistantMessageId, status}` — terminal:
   `done | error | interrupted | cancelled`.
 - `stream.reject {sessionId, runId?, reason}` — no matching run / unauthorized.
-- Resubscribing mid-run replays from the run's root anchor (same semantics as
-  the web's reconnect replay). Multiple subscribers (web + app) of one run are
-  supported.
-- There is at most ONE active subscription per app connection (the box closes
-  the previous one on a new `stream.sub`).
+- Resubscribing without a cursor replays from the run's root anchor. Supplying
+  `afterEventIndex` resumes strictly after that event. Multiple subscribers
+  (web + app) and multiple runs on one app connection are supported.
 
 ## 9. Vectors (the executable spec)
 

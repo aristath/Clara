@@ -55,17 +55,18 @@ export async function* runAgent(config: AgentConfig): AsyncGenerator<AgentEvent,
 			next = await decoded.next()
 		}
 		const turn = next.value
+		const toolCalls = turn.toolCalls.slice(0, 1)
 		content = turn.content
-		messages.push(buildAssistantMessage(turn.content, turn.toolCalls))
+		messages.push(buildAssistantMessage(turn.content, toolCalls))
 
 		// No tools: the turn is the final answer. Otherwise spend a tool round —
 		// but only after letting the model produce this turn, so once the budget
 		// is exhausted it still gets a chance to finalize before we stop.
-		if (turn.toolCalls.length === 0) return { content, messages, rounds, stoppedReason: "done" }
+		if (toolCalls.length === 0) return { content, messages, rounds, stoppedReason: "done" }
 		if (rounds >= config.maxRounds) return { content, messages, rounds, stoppedReason: "max_rounds" }
 		rounds++
 
-		for (const call of turn.toolCalls) {
+		for (const call of toolCalls) {
 			yield { kind: "tool-start", call }
 			const message = await executeToolCall(call, config.run)
 			yield { kind: "tool-result", call, message }

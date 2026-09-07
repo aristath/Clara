@@ -24,9 +24,8 @@ import { dispatchPipeRpc } from "./rpc"
 import { computeUserSync } from "$lib/server/sync/changelog"
 import { getAppHandle } from "$lib/server/core/app-db/index"
 import { runWithUserContext } from "$lib/server/core/users"
-import { getSessionsHandle } from "$lib/server/core/user-db"
 import { loginWithPin } from "$lib/server/core/auth"
-import { getChatRun, streamChatRun } from "$lib/server/chat/run-state"
+import { getActiveOrRecentChatRun, getChatRun, streamChatRun } from "$lib/server/chat/run-state"
 import { getAsset, getAssetPath } from "$lib/server/chat/assets"
 import { openWorkspaceReadStream } from "$lib/server/files/workspace"
 import { abortPipeUpload, appendPipeUpload, beginPipeUpload, cancelPipeUpload, UploadError } from "./uploads"
@@ -51,8 +50,7 @@ interface ConnectionState {
 	connectedAt: number
 	closing: boolean
 	authChallenge: string
-	streamGeneration: number
-	activeStream: ReadableStreamDefaultReader<Uint8Array> | null
+	activeStreams: Map<string, ReadableStreamDefaultReader<Uint8Array>>
 	activeFiles: Map<number, ReadStream>
 	activeUploads: Set<string>
 }
@@ -70,8 +68,7 @@ function makeConnection(socket: Socket): ConnectionState {
 		connectedAt: Date.now(),
 		closing: false,
 		authChallenge: randomBytes(32).toString("base64url"),
-		streamGeneration: 0,
-		activeStream: null,
+		activeStreams: new Map(),
 		activeFiles: new Map(),
 		activeUploads: new Set(),
 	}
@@ -91,7 +88,7 @@ function sendFrame(conn: ConnectionState, frame: Omit<PipeFrame, "seq">): void {
 
 function socketEnd(conn: ConnectionState): void {
 	conn.closing = true
-	cancelActiveStream(conn)
+	cancelActiveStreams(conn)
 	cancelActiveFiles(conn)
 	cancelActiveUploads(conn)
 	if (conn.socket.destroyed) return
@@ -185,14 +182,14 @@ function startPipeServer(port: number): Promise<PipeServer> {
 		socket.on("close", () => {
 			connections.delete(conn)
 			conn.closing = true
-			cancelActiveStream(conn)
+			cancelActiveStreams(conn)
 			cancelActiveFiles(conn)
 			cancelActiveUploads(conn)
 		})
 		socket.on("error", () => {
 			connections.delete(conn)
 			conn.closing = true
-			cancelActiveStream(conn)
+			cancelActiveStreams(conn)
 			cancelActiveFiles(conn)
 			cancelActiveUploads(conn)
 		})
@@ -747,6 +744,12 @@ function handleStreamSub(conn: ConnectionState, frame: PipeFrame): void {
 	}
 	const sessionId = typeof frame.sessionId === "string" ? frame.sessionId : null
 	const requestedRunId = typeof frame.runId === "string" ? frame.runId : null
+	const afterEventIndex =
+		typeof frame.afterEventIndex === "number" &&
+		Number.isSafeInteger(frame.afterEventIndex) &&
+		frame.afterEventIndex >= 0
+			? frame.afterEventIndex
+			: -1
 	if (!sessionId) {
 		sendFrame(conn, {
 			t: "stream.reject",
@@ -768,12 +771,7 @@ function handleStreamSub(conn: ConnectionState, frame: PipeFrame): void {
 			const exact = getChatRun(requestedRunId, null)
 			return exact?.sessionId === sessionId ? exact : null
 		}
-		const active = getChatRun(null, sessionId)
-		if (active) return active
-		const last = getSessionsHandle()
-			.db.prepare(`SELECT id FROM chat_run_records WHERE ref_id = ? ORDER BY rowid DESC LIMIT 1`)
-			.get(sessionId) as { id: string } | undefined
-		return last ? (getChatRun(last.id, null) ?? null) : null
+		return getActiveOrRecentChatRun(sessionId)
 	})
 	if (!run) {
 		sendFrame(conn, {
@@ -789,23 +787,28 @@ function handleStreamSub(conn: ConnectionState, frame: PipeFrame): void {
 	// Relay the core's structured stream (NDJSON ChatStreamEvents) as
 	// stream.chunk frames until the run ends, then stream.end with the
 	// terminal status.
-	const response = runWithUserContext(userId, () => streamChatRun(run, true))
+	const response = runWithUserContext(userId, () => streamChatRun(run, true, afterEventIndex))
 	const reader = response.body?.getReader()
 	if (!reader) {
 		sendFrame(conn, { t: "stream.reject", req: frame.seq, sessionId, runId: run.id, reason: "stream_unavailable" })
 		return
 	}
-	cancelActiveStream(conn)
-	const generation = ++conn.streamGeneration
-	conn.activeStream = reader
-	void relayStream(conn, reader, sessionId, run, generation)
+	const previous = conn.activeStreams.get(run.id)
+	if (previous) void previous.cancel().catch(() => undefined)
+	conn.activeStreams.set(run.id, reader)
+	const assistantMessageId = assistantMessageIdAtEventCursor(
+		run.rootAssistantMessageId,
+		run.assistantMessageId,
+		run.streamEvents,
+		afterEventIndex,
+	)
+	void relayStream(conn, reader, sessionId, run, assistantMessageId)
 }
 
-function cancelActiveStream(conn: ConnectionState): void {
-	const reader = conn.activeStream
-	conn.activeStream = null
-	conn.streamGeneration += 1
-	if (reader) void reader.cancel().catch(() => undefined)
+function cancelActiveStreams(conn: ConnectionState): void {
+	const readers = [...conn.activeStreams.values()]
+	conn.activeStreams.clear()
+	for (const reader of readers) void reader.cancel().catch(() => undefined)
 }
 
 async function relayStream(
@@ -813,12 +816,11 @@ async function relayStream(
 	reader: ReadableStreamDefaultReader<Uint8Array>,
 	sessionId: string,
 	run: ReturnType<typeof getChatRun> & {},
-	generation: number,
+	initialAssistantMessageId: number,
 ): Promise<void> {
 	const decoder = new TextDecoder()
 	let buffer = ""
-	let assistantMessageId = run.rootAssistantMessageId
-	let eventIndex = 0
+	let assistantMessageId = initialAssistantMessageId
 	try {
 		for (;;) {
 			const { done, value } = await reader.read()
@@ -830,6 +832,7 @@ async function relayStream(
 				buffer = buffer.slice(nl + 1)
 				const event = parseChatStreamLine(line)
 				if (event && !conn.closing) {
+					const eventIndex = event.eventIndex ?? 0
 					sendFrame(conn, {
 						t: "stream.chunk",
 						sessionId,
@@ -838,7 +841,6 @@ async function relayStream(
 						eventIndex,
 						event,
 					})
-					eventIndex += 1
 					assistantMessageId = assistantMessageIdAfterRelayEvent(
 						assistantMessageId,
 						run.assistantMessageId,
@@ -846,7 +848,7 @@ async function relayStream(
 					)
 				}
 			}
-			if (conn.closing || conn.streamGeneration !== generation) {
+			if (conn.closing || conn.activeStreams.get(run.id) !== reader) {
 				await reader.cancel().catch(() => undefined)
 				break
 			}
@@ -854,8 +856,8 @@ async function relayStream(
 	} catch {
 		// Client vanished mid-relay.
 	} finally {
-		if (conn.activeStream === reader) conn.activeStream = null
-		if (!conn.closing && conn.streamGeneration === generation) {
+		if (conn.activeStreams.get(run.id) === reader) conn.activeStreams.delete(run.id)
+		if (!conn.closing && conn.activeStreams.get(run.id) === undefined) {
 			sendFrame(conn, {
 				t: "stream.end",
 				sessionId,
@@ -865,6 +867,21 @@ async function relayStream(
 			})
 		}
 	}
+}
+
+/** Reconstruct the assistant row already selected by events omitted from a cursor resume. */
+export function assistantMessageIdAtEventCursor(
+	rootAssistantMessageId: number,
+	runAssistantMessageId: number,
+	events: ChatStreamEvent[],
+	afterEventIndex: number,
+): number {
+	let assistantMessageId = rootAssistantMessageId
+	const lastSkippedIndex = Math.min(afterEventIndex, events.length - 1)
+	for (let index = 0; index <= lastSkippedIndex; index += 1) {
+		assistantMessageId = assistantMessageIdAfterRelayEvent(assistantMessageId, runAssistantMessageId, events[index])
+	}
+	return assistantMessageId
 }
 
 export function assistantMessageIdAfterRelayEvent(

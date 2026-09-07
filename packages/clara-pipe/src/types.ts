@@ -336,6 +336,8 @@ export interface StreamSubFrame extends PipeFrame {
 	sessionId: string
 	/** Exact run returned by chat.send. Omit only for legacy session-based recovery. */
 	runId?: string
+	/** Resume strictly after this stable zero-based run event index. */
+	afterEventIndex?: number
 }
 
 /**

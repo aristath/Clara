@@ -39,10 +39,11 @@ export function createRunToolExposure(input: {
 	mcpLease: MCPPoolLease
 	mcpServers: MCPServerConfig[]
 	permissionScope?: ToolPermissionScope
+	signal?: AbortSignal
 }): ToolExposure {
 	const discoveryDefinitions = createDiscoveryDefinitions()
 	const bindings = new Map<string, ResolvedToolBinding>()
-	const revealed = new Set<string>()
+	const openedParents = new Set<string>()
 	const builtinParentIds = new Set<string>()
 
 	for (const binding of builtinBindings(input.toolContext, input.permissionScope)) {
@@ -54,7 +55,12 @@ export function createRunToolExposure(input: {
 		for (const [name, binding] of bindings) {
 			if (binding.catalog.source === "mcp") bindings.delete(name)
 		}
-		for (const binding of mcpBindings(input.mcpLease.handles(), input.permissionScope))
+		for (const binding of mcpBindings(
+			input.mcpLease.handles(),
+			input.mcpLease,
+			input.permissionScope,
+			input.signal,
+		))
 			addBinding(bindings, binding)
 	}
 	syncMcpBindings()
@@ -66,23 +72,28 @@ export function createRunToolExposure(input: {
 		let state = stateFor(input.mcpLease, serverName)
 		if (state.status !== "available") {
 			await input.mcpLease.ensureConnected(serverName)
-			syncMcpBindings()
 			state = stateFor(input.mcpLease, serverName)
 		}
+		// The pool reconnects independently of assistant runs. Its live handle may
+		// have changed even when the state was already available.
+		syncMcpBindings()
 		return state
 	}
 
 	return {
-		visibleTools: () => [
-			...discoveryDefinitions,
-			...[...revealed].flatMap((name) => {
-				const binding = bindings.get(name)
-				return binding ? [binding.definition] : []
-			}),
-		],
+		visibleTools: () => {
+			syncMcpBindings()
+			return [
+				...discoveryDefinitions,
+				...[...bindings.values()]
+					.filter((binding) => openedParents.has(binding.parentId))
+					.map((binding) => binding.definition),
+			]
+		},
 		isDiscoveryTool: (name) => DISCOVERY_TOOL_NAME_SET.has(name),
 		execute: async (name, args) => {
 			if (name === "capability_groups") {
+				syncMcpBindings()
 				return JSON.stringify({
 					groups: capabilityGroups(bindings, builtinParentIds, input.mcpServers, input.mcpLease),
 				})
@@ -94,6 +105,7 @@ export function createRunToolExposure(input: {
 				if (state && state.status !== "available") {
 					return JSON.stringify({ parent, ...publicState(state), tools: [] })
 				}
+				openedParents.add(parent)
 				return JSON.stringify({
 					parent,
 					status: "available",
@@ -118,11 +130,22 @@ export function createRunToolExposure(input: {
 				if (binding?.parentId !== parent) {
 					throw new Error(llmString("tool_errors.capability.tool_unavailable", { parent, tool }))
 				}
-				revealed.add(tool)
+				openedParents.add(parent)
 				return JSON.stringify({ parent, tool, revealed: true, status: "available" })
 			}
 
-			const binding = bindings.get(name)
+			let binding = bindings.get(name)
+			if (!binding && name.startsWith("mcp__")) {
+				const likelyServers = input.mcpServers.filter((server) =>
+					name.startsWith(`mcp__${server.name.replace(/[^a-zA-Z0-9_-]/g, "_")}__`),
+				)
+				for (const server of likelyServers) {
+					await input.mcpLease.ensureConnected(server.name, { wait: true, signal: input.signal })
+					syncMcpBindings()
+					binding = bindings.get(name)
+					if (binding) break
+				}
+			}
 			if (!binding) throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))
 			return await binding.execute(args)
 		},
@@ -153,28 +176,6 @@ function createDiscoveryDefinitions(): OpenAI.Chat.ChatCompletionTool[] {
 						},
 					},
 					required: ["parent"],
-					additionalProperties: false,
-				},
-			},
-		},
-		{
-			type: "function",
-			function: {
-				name: "capability_tool_reveal",
-				description: llmString("tools.capability_tool_reveal.description"),
-				parameters: {
-					type: "object",
-					properties: {
-						parent: {
-							type: "string",
-							description: llmString("tools.capability_tool_reveal.parameters.parent.description"),
-						},
-						tool: {
-							type: "string",
-							description: llmString("tools.capability_tool_reveal.parameters.tool.description"),
-						},
-					},
-					required: ["parent", "tool"],
 					additionalProperties: false,
 				},
 			},
@@ -213,7 +214,12 @@ function builtinBindings(
 	})
 }
 
-function mcpBindings(handles: MCPClientHandle[], scope: ToolPermissionScope | undefined): ResolvedToolBinding[] {
+function mcpBindings(
+	handles: MCPClientHandle[],
+	lease: MCPPoolLease,
+	scope: ToolPermissionScope | undefined,
+	signal: AbortSignal | undefined,
+): ResolvedToolBinding[] {
 	const resolvedTools = getResolvedMcpTools(handles)
 	const allowedNames = new Set(
 		filterToolsForProfile(
@@ -223,22 +229,32 @@ function mcpBindings(handles: MCPClientHandle[], scope: ToolPermissionScope | un
 	)
 	return resolvedTools
 		.filter((tool) => allowedNames.has(tool.name))
-		.map((tool) => bindingForMcp(tool.name, tool.definition, tool.catalog, tool.handle, tool.rawToolName))
+		.map((tool) =>
+			bindingForMcp(tool.name, tool.definition, tool.catalog, lease, tool.handle.name, tool.rawToolName, signal),
+		)
 }
 
 function bindingForMcp(
 	name: string,
 	definition: OpenAI.Chat.ChatCompletionTool,
 	catalog: ToolCatalogItem,
-	handle: MCPClientHandle,
+	lease: MCPPoolLease,
+	serverName: string,
 	rawToolName: string,
+	signal: AbortSignal | undefined,
 ): ResolvedToolBinding {
 	return {
 		name,
 		definition,
 		catalog,
 		parentId: `mcp:${catalog.serverName}`,
-		execute: (args) => callMCPToolByRawName(handle, rawToolName, args, name),
+		execute: async (args) => {
+			const handle =
+				lease.handles().find((candidate) => candidate.name === serverName) ??
+				(await lease.ensureConnected(serverName, { wait: true, signal }))
+			if (!handle) throw new Error(`MCP server '${serverName}' is reconnecting`)
+			return callMCPToolByRawName(handle, rawToolName, args, name)
+		},
 	}
 }
 

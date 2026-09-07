@@ -96,12 +96,11 @@ describe("chat run streaming", () => {
 	it("does not tell stale legacy clients to write server-owned compaction back", async () => {
 		const run = fakeRun()
 		run.streamEvents = []
-		emitRunCompact(run, "replacement")
+		emitRunCompact(run)
 		emitRunText(run, "answer")
 
 		expect(run.streamEvents[0]).toEqual({
 			type: "compaction_committed",
-			payload: "replacement",
 			assistantMessageId: run.assistantMessageId,
 		})
 		await expect(streamChatRun(run, false).text()).resolves.toBe("answer")
@@ -117,6 +116,18 @@ describe("chat run streaming", () => {
 
 		expect(response.headers.get("X-Assistant-Message-Id")).toBe("10")
 		expect(response.headers.get("X-Chat-Original-Assistant-Message-Id")).toBe("5")
+	})
+
+	it("indexes structured events and resumes strictly after the supplied cursor", async () => {
+		const run = fakeRun()
+		const body = await streamChatRun(run, true, 0).text()
+		const events = body
+			.trim()
+			.split("\n")
+			.map((line) => JSON.parse(line) as { eventIndex: number; type: string })
+
+		expect(events[0]?.eventIndex).toBe(1)
+		expect(events.every((event, index) => event.eventIndex === index + 1)).toBe(true)
 	})
 
 	it("skips steer events in the legacy stream instead of emitting an error sentinel", async () => {

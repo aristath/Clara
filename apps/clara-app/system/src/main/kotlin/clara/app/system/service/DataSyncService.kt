@@ -139,17 +139,25 @@ internal fun runningChatStreamSubscription(
 	activeSessionId: String,
 	runRows: List<JsonObject>,
 ): ChatStreamSubscription? =
+	runningChatStreamSubscriptions(runRows).firstOrNull { it.sessionId == activeSessionId }
+
+internal fun runningChatStreamSubscriptions(runRows: List<JsonObject>): List<ChatStreamSubscription> =
 	runRows
 		.asSequence()
-		.filter { it["ref_id"]?.jsonPrimitive?.content == activeSessionId }
 		.filter { it["status"]?.jsonPrimitive?.content == "running" }
 		.mapNotNull { row ->
+			val sessionId = row["ref_id"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank) ?: return@mapNotNull null
 			val runId = row["id"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank) ?: return@mapNotNull null
 			val updatedAt = row["updated_at"]?.jsonPrimitive?.longOrNull ?: 0L
-			Triple(updatedAt, runId, ChatStreamSubscription(activeSessionId, runId))
+			Triple(updatedAt, runId, ChatStreamSubscription(sessionId, runId))
 		}
-		.maxWithOrNull(compareBy<Triple<Long, String, ChatStreamSubscription>> { it.first }.thenBy { it.second })
-		?.third
+		.groupBy { it.third.sessionId }
+		.values
+		.mapNotNull { candidates ->
+			candidates.maxWithOrNull(compareBy<Triple<Long, String, ChatStreamSubscription>> { it.first }.thenBy { it.second })
+		}
+		.map { it.third }
+		.sortedBy { it.sessionId }
 
 internal fun resumableChatStreamSubscription(
 	activeSessionId: String,
@@ -194,7 +202,8 @@ class DataSyncService : Service() {
 	@Volatile
 	private var activeConn: PipeConnection? = null
 	private val chatStreamLock = Any()
-	private var activeChatStream: ChatStreamSubscription? = null
+	private val activeChatStreams = mutableMapOf<String, ChatStreamSubscription>()
+	private val chatStreamCursors = mutableMapOf<String, Long>()
 	private val fileTransfer by lazy {
 		PipeFileTransfer(File(cacheDir, "clara-downloads")) { remote, offset, onFrame ->
 			val conn = engine.connector?.takeIf { it.isOpen } ?: error("Clara is offline")
@@ -318,7 +327,7 @@ class DataSyncService : Service() {
 			notifyObservers()
 			refreshCalendarIntegration()
 			scheduleHealthCollection()
-			resumeSelectedChatStream()
+			resumeRunningChatStreams()
 		}
 		engine.onOutboxChanged = {
 			publishDataRevision()
@@ -612,10 +621,10 @@ class DataSyncService : Service() {
 							pendingPairingToken = null
 							pairedDeviceId = (auth["deviceId"] as? JsonPrimitive)?.content
 							engine.adopt(conn)
-							synchronized(chatStreamLock) { activeChatStream = null }
 							connected = true
 							lastError = null
 							notifyObservers()
+							resumeTrackedChatStreams()
 							drainUploads()
 							// Connected: the engine's cycle loop now drives sync.
 							// Wait for the connection to die, then re-dial.
@@ -900,19 +909,14 @@ class DataSyncService : Service() {
 		val subscription = runId?.let { ChatStreamSubscription(sessionId, it) }
 		if (subscription != null) {
 			synchronized(chatStreamLock) {
-				if (!force && activeChatStream == subscription) return
-				activeChatStream = subscription
+				if (!force && activeChatStreams[subscription.runId] == subscription) return
+				activeChatStreams[subscription.runId] = subscription
 			}
 		}
 		scope.launch {
-			runCatching { conn.sendFrame(conn.streamSub(sessionId, runId)) }
-				.onFailure {
-					if (subscription != null) {
-						synchronized(chatStreamLock) {
-							if (activeChatStream == subscription) activeChatStream = null
-						}
-					}
-				}
+			val cursor = runId?.let { synchronized(chatStreamLock) { chatStreamCursors[it] } }
+			runCatching { conn.sendFrame(conn.streamSub(sessionId, runId, cursor)) }
+				.onFailure { Log.w(TAG, "chat stream subscription failed; retaining it for reconnect", it) }
 		}
 	}
 
@@ -920,12 +924,20 @@ class DataSyncService : Service() {
 		sessionId: String,
 		force: Boolean = false,
 	) {
-		val current = synchronized(chatStreamLock) { activeChatStream }
+		val current = synchronized(chatStreamLock) { activeChatStreams.values.firstOrNull { it.sessionId == sessionId } }
 		val target = resumableChatStreamSubscription(sessionId, db.projectedRows("runs"), current) ?: return
 		streamSession(target.sessionId, target.runId, force)
 	}
 
-	private fun resumeSelectedChatStream() {
+	private fun resumeTrackedChatStreams() {
+		val subscriptions = synchronized(chatStreamLock) { activeChatStreams.values.toList() }
+		for (subscription in subscriptions) streamSession(subscription.sessionId, subscription.runId, force = true)
+	}
+
+	private fun resumeRunningChatStreams() {
+		for (subscription in runningChatStreamSubscriptions(db.projectedRows("runs"))) {
+			streamSession(subscription.sessionId, subscription.runId)
+		}
 		val sessionId =
 			getSharedPreferences(CHAT_PREFERENCES_NAME, Context.MODE_PRIVATE)
 				.getString(CHAT_ACTIVE_SESSION_KEY, null)
@@ -952,6 +964,11 @@ class DataSyncService : Service() {
 						eventIndex = (frame["eventIndex"] as? JsonPrimitive)?.longOrNull,
 						event = event,
 					)
+				if (chunk.runId != null && chunk.eventIndex != null) {
+					synchronized(chatStreamLock) {
+						chatStreamCursors[chunk.runId] = maxOf(chatStreamCursors[chunk.runId] ?: -1L, chunk.eventIndex)
+					}
+				}
 				for (l in streamListeners) runCatching { l(chunk) }
 			}
 
@@ -965,7 +982,10 @@ class DataSyncService : Service() {
 						(frame["assistantMessageId"] as? JsonPrimitive)?.longOrNull,
 					)
 				synchronized(chatStreamLock) {
-					if (activeChatStream?.matches(end.sessionId, end.runId) == true) activeChatStream = null
+					end.runId?.let {
+						activeChatStreams.remove(it)
+						chatStreamCursors.remove(it)
+					}
 				}
 				for (l in streamEndListeners) runCatching { l(end) }
 			}
@@ -979,7 +999,10 @@ class DataSyncService : Service() {
 				engine.nudge()
 				val end = ChatStreamEnd(sessionId, (frame["runId"] as? JsonPrimitive)?.content, null)
 				synchronized(chatStreamLock) {
-					if (activeChatStream?.matches(end.sessionId, end.runId) == true) activeChatStream = null
+					end.runId?.let {
+						activeChatStreams.remove(it)
+						chatStreamCursors.remove(it)
+					}
 				}
 				for (l in streamEndListeners) runCatching { l(end) }
 			}

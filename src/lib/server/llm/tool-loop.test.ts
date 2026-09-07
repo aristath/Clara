@@ -61,9 +61,8 @@ describe("streamWithTools", () => {
 												index: 0,
 												id: "reveal-1",
 												function: {
-													name: "capability_tool_reveal",
-													arguments:
-														'{"parent":"mcp:search","tool":"mcp__search__web_search"}',
+													name: "capability_tools",
+													arguments: '{"parent":"mcp:search"}',
 												},
 											},
 										],
@@ -126,8 +125,9 @@ describe("streamWithTools", () => {
 
 		const toolNames = (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
 			request.tools?.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : [])) ?? []
-		expect(toolNames(requests[0])).toEqual(["capability_groups", "capability_tools", "capability_tool_reveal"])
+		expect(toolNames(requests[0])).toEqual(["capability_groups", "capability_tools"])
 		expect(toolNames(requests[1])).toContain("mcp__search__web_search")
+		expect(requests.every((request) => request.parallel_tool_calls === false)).toBe(true)
 		expect(callTool).toHaveBeenCalledWith({ name: "web_search", arguments: { query: "Clara" } })
 		expect(chunks.at(-1)).toEqual({ kind: "done", result: "Found it." })
 	})
