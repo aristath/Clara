@@ -1,0 +1,343 @@
+import type OpenAI from "openai"
+import type { MCPServerConfig } from "$lib/types/settings"
+import type { ToolCatalogItem } from "$lib/types/tools"
+import { callMCPToolByRawName, getResolvedMcpTools, type MCPClientHandle } from "../integrations/mcp"
+import type { MCPPoolLease, MCPServerState } from "../integrations/mcp-pool"
+import { llmString, maybeLlmString } from "../llm/strings"
+import { callBuiltinTool, getBuiltinToolCatalog, getBuiltinToolDefinitions, type ToolContext } from "../tools/registry"
+import { filterToolsForProfile, type ToolPermissionScope } from "../tools/permissions"
+
+const DISCOVERY_TOOL_NAMES = ["capability_groups", "capability_tools", "capability_tool_reveal"] as const
+const DISCOVERY_TOOL_NAME_SET = new Set<string>(DISCOVERY_TOOL_NAMES)
+
+interface ResolvedToolBinding {
+	name: string
+	definition: OpenAI.Chat.ChatCompletionTool
+	catalog: ToolCatalogItem
+	parentId: string
+	execute(args: Record<string, unknown>): Promise<string>
+}
+
+interface CapabilityGroup {
+	id: string
+	title: string
+	description: string
+	source: "core" | "mcp"
+	status: "available" | "connecting" | "unavailable"
+	reason?: MCPServerState["reason"]
+	lastAttemptAt?: number
+}
+
+export interface ToolExposure {
+	visibleTools: () => OpenAI.Chat.ChatCompletionTool[]
+	execute: (name: string, args: Record<string, unknown>) => Promise<string>
+	isDiscoveryTool: (name: string) => boolean
+}
+
+export function createRunToolExposure(input: {
+	toolContext?: ToolContext
+	mcpLease: MCPPoolLease
+	mcpServers: MCPServerConfig[]
+	permissionScope?: ToolPermissionScope
+}): ToolExposure {
+	const discoveryDefinitions = createDiscoveryDefinitions()
+	const bindings = new Map<string, ResolvedToolBinding>()
+	const revealed = new Set<string>()
+	const builtinParentIds = new Set<string>()
+
+	for (const binding of builtinBindings(input.toolContext, input.permissionScope)) {
+		addBinding(bindings, binding)
+		builtinParentIds.add(binding.parentId)
+	}
+
+	const syncMcpBindings = (): void => {
+		for (const [name, binding] of bindings) {
+			if (binding.catalog.source === "mcp") bindings.delete(name)
+		}
+		for (const binding of mcpBindings(input.mcpLease.handles(), input.permissionScope))
+			addBinding(bindings, binding)
+	}
+	syncMcpBindings()
+
+	const ensureMcpParent = async (parentId: string): Promise<MCPServerState | null> => {
+		if (!parentId.startsWith("mcp:")) return null
+		const serverName = parentId.slice("mcp:".length)
+		if (!input.mcpServers.some((server) => server.name === serverName)) return null
+		let state = stateFor(input.mcpLease, serverName)
+		if (state.status !== "available") {
+			await input.mcpLease.ensureConnected(serverName)
+			syncMcpBindings()
+			state = stateFor(input.mcpLease, serverName)
+		}
+		return state
+	}
+
+	return {
+		visibleTools: () => [
+			...discoveryDefinitions,
+			...[...revealed].flatMap((name) => {
+				const binding = bindings.get(name)
+				return binding ? [binding.definition] : []
+			}),
+		],
+		isDiscoveryTool: (name) => DISCOVERY_TOOL_NAME_SET.has(name),
+		execute: async (name, args) => {
+			if (name === "capability_groups") {
+				return JSON.stringify({
+					groups: capabilityGroups(bindings, builtinParentIds, input.mcpServers, input.mcpLease),
+				})
+			}
+			if (name === "capability_tools") {
+				const parent = requiredString(args.parent, "tool_errors.capability.parent_required")
+				const state = await ensureMcpParent(parent)
+				assertKnownParent(parent, bindings, builtinParentIds, input.mcpServers)
+				if (state && state.status !== "available") {
+					return JSON.stringify({ parent, ...publicState(state), tools: [] })
+				}
+				return JSON.stringify({
+					parent,
+					status: "available",
+					tools: [...bindings.values()]
+						.filter((binding) => binding.parentId === parent)
+						.map(({ catalog }) => ({
+							name: catalog.name,
+							description: catalog.description,
+							descriptionSource: catalog.descriptionSource ?? "clara",
+						})),
+				})
+			}
+			if (name === "capability_tool_reveal") {
+				const parent = requiredString(args.parent, "tool_errors.capability.parent_required")
+				const tool = requiredString(args.tool, "tool_errors.capability.tool_required")
+				const state = await ensureMcpParent(parent)
+				assertKnownParent(parent, bindings, builtinParentIds, input.mcpServers)
+				if (state && state.status !== "available") {
+					return JSON.stringify({ parent, tool, revealed: false, ...publicState(state) })
+				}
+				const binding = bindings.get(tool)
+				if (binding?.parentId !== parent) {
+					throw new Error(llmString("tool_errors.capability.tool_unavailable", { parent, tool }))
+				}
+				revealed.add(tool)
+				return JSON.stringify({ parent, tool, revealed: true, status: "available" })
+			}
+
+			const binding = bindings.get(name)
+			if (!binding) throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))
+			return await binding.execute(args)
+		},
+	}
+}
+
+function createDiscoveryDefinitions(): OpenAI.Chat.ChatCompletionTool[] {
+	return [
+		{
+			type: "function",
+			function: {
+				name: "capability_groups",
+				description: llmString("tools.capability_groups.description"),
+				parameters: { type: "object", properties: {}, additionalProperties: false },
+			},
+		},
+		{
+			type: "function",
+			function: {
+				name: "capability_tools",
+				description: llmString("tools.capability_tools.description"),
+				parameters: {
+					type: "object",
+					properties: {
+						parent: {
+							type: "string",
+							description: llmString("tools.capability_tools.parameters.parent.description"),
+						},
+					},
+					required: ["parent"],
+					additionalProperties: false,
+				},
+			},
+		},
+		{
+			type: "function",
+			function: {
+				name: "capability_tool_reveal",
+				description: llmString("tools.capability_tool_reveal.description"),
+				parameters: {
+					type: "object",
+					properties: {
+						parent: {
+							type: "string",
+							description: llmString("tools.capability_tool_reveal.parameters.parent.description"),
+						},
+						tool: {
+							type: "string",
+							description: llmString("tools.capability_tool_reveal.parameters.tool.description"),
+						},
+					},
+					required: ["parent", "tool"],
+					additionalProperties: false,
+				},
+			},
+		},
+	]
+}
+
+function builtinBindings(
+	context: ToolContext | undefined,
+	scope: ToolPermissionScope | undefined,
+): ResolvedToolBinding[] {
+	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(context), scope)
+	const catalogByName = new Map(getBuiltinToolCatalog(context).map((item) => [item.name, item]))
+	return definitions.flatMap((definition) => {
+		if (definition.type !== "function") return []
+		const name = definition.function.name
+		if (name.startsWith("mcp__") || DISCOVERY_TOOL_NAME_SET.has(name)) {
+			throw new Error(`Reserved builtin tool name: ${name}`)
+		}
+		const catalog = catalogByName.get(name)
+		if (!catalog) throw new Error(`Builtin tool catalog is missing ${name}`)
+		return [
+			{
+				name,
+				definition,
+				catalog: { ...catalog, descriptionSource: "clara" },
+				parentId: `core:${categorySlug(catalog.category)}`,
+				execute: async (args: Record<string, unknown>) => {
+					const result = await callBuiltinTool(name, args, context)
+					if (result === null)
+						throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))
+					return result
+				},
+			},
+		]
+	})
+}
+
+function mcpBindings(handles: MCPClientHandle[], scope: ToolPermissionScope | undefined): ResolvedToolBinding[] {
+	const resolvedTools = getResolvedMcpTools(handles)
+	const allowedNames = new Set(
+		filterToolsForProfile(
+			resolvedTools.map((tool) => tool.definition),
+			scope,
+		).flatMap((definition) => (definition.type === "function" ? [definition.function.name] : [])),
+	)
+	return resolvedTools
+		.filter((tool) => allowedNames.has(tool.name))
+		.map((tool) => bindingForMcp(tool.name, tool.definition, tool.catalog, tool.handle, tool.rawToolName))
+}
+
+function bindingForMcp(
+	name: string,
+	definition: OpenAI.Chat.ChatCompletionTool,
+	catalog: ToolCatalogItem,
+	handle: MCPClientHandle,
+	rawToolName: string,
+): ResolvedToolBinding {
+	return {
+		name,
+		definition,
+		catalog,
+		parentId: `mcp:${catalog.serverName}`,
+		execute: (args) => callMCPToolByRawName(handle, rawToolName, args, name),
+	}
+}
+
+function addBinding(bindings: Map<string, ResolvedToolBinding>, binding: ResolvedToolBinding): void {
+	if (bindings.has(binding.name)) throw new Error(`Duplicate model tool name: ${binding.name}`)
+	bindings.set(binding.name, binding)
+}
+
+function capabilityGroups(
+	bindings: Map<string, ResolvedToolBinding>,
+	builtinParentIds: Set<string>,
+	mcpServers: MCPServerConfig[],
+	mcpLease: MCPPoolLease,
+): CapabilityGroup[] {
+	const core = [...builtinParentIds]
+		.map((id): CapabilityGroup => {
+			const category =
+				[...bindings.values()].find((binding) => binding.parentId === id)?.catalog.category ?? id.slice(5)
+			const slug = categorySlug(category)
+			return {
+				id,
+				title: category,
+				description:
+					maybeLlmString(`capabilities.core.${slug}.description`) ??
+					llmString("capabilities.core.default_description", { category }),
+				source: "core",
+				status: "available",
+			}
+		})
+		.sort((a, b) => a.title.localeCompare(b.title))
+
+	const mcp = mcpServers.map((server): CapabilityGroup => {
+		const state = stateFor(mcpLease, server.name)
+		const title = trimmedOrUndefined(server.title) ?? humanize(server.name)
+		return {
+			id: `mcp:${server.name}`,
+			title,
+			description:
+				trimmedOrUndefined(server.description) ?? llmString("capabilities.mcp.default_description", { title }),
+			source: "mcp",
+			...publicState(state),
+		}
+	})
+	return [...core, ...mcp]
+}
+
+function stateFor(lease: MCPPoolLease, serverName: string): MCPServerState {
+	return (
+		lease.states().find((state) => state.name === serverName) ?? {
+			name: serverName,
+			status: "unavailable",
+			reason: "connection_failed",
+		}
+	)
+}
+
+function publicState(state: MCPServerState): Pick<MCPServerState, "status" | "reason" | "lastAttemptAt"> {
+	return {
+		status: state.status,
+		...(state.reason ? { reason: state.reason } : {}),
+		...(state.lastAttemptAt ? { lastAttemptAt: state.lastAttemptAt } : {}),
+	}
+}
+
+function assertKnownParent(
+	parent: string,
+	bindings: Map<string, ResolvedToolBinding>,
+	builtinParentIds: Set<string>,
+	mcpServers: MCPServerConfig[],
+): void {
+	if (builtinParentIds.has(parent) || [...bindings.values()].some((binding) => binding.parentId === parent)) return
+	if (parent.startsWith("mcp:") && mcpServers.some((server) => `mcp:${server.name}` === parent)) return
+	throw new Error(llmString("tool_errors.capability.parent_unavailable", { parent }))
+}
+
+function requiredString(value: unknown, errorKey: string): string {
+	if (typeof value !== "string" || !value.trim()) throw new Error(llmString(errorKey))
+	return value.trim()
+}
+
+function categorySlug(category: string): string {
+	return (
+		category
+			.trim()
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-|-$/g, "") || "other"
+	)
+}
+
+function humanize(value: string): string {
+	return value
+		.replace(/[_-]+/g, " ")
+		.replace(/\b\w/g, (character) => character.toUpperCase())
+		.trim()
+}
+
+function trimmedOrUndefined(value: string | undefined): string | undefined {
+	const trimmed = value?.trim()
+	if (!trimmed) return undefined
+	return trimmed
+}

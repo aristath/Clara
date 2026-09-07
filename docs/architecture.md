@@ -31,9 +31,10 @@ API routes should stay small. They validate request shape, choose status codes, 
 
 The chat runtime internals are split by responsibility:
 
-- `context.ts` builds settings, agent, memory, identity, tool, MCP, and system-prompt context for a run.
+- `context.ts` builds settings, agent, memory, identity, a leased MCP generation, and system-prompt context for a run.
 - `assistant-turn.ts` performs one streamed LLM request, emits LLM activity, wraps reasoning tags, and recovers XML-style tool calls from local models.
-- `tool-execution.ts` expands workspace paths, calls built-in or MCP tools, and emits tool activity.
+- `tool-exposure.ts` owns the run-scoped discovery catalog and exact built-in/MCP execution bindings. Only its three discovery schemas are present initially; selected operational schemas are revealed for the current run.
+- `tool-execution.ts` expands workspace paths, executes the resolved binding, and emits transcript plus detailed discovery activity.
 - `compaction.ts` owns the context-size compaction estimate and stream sentinel protocol.
 
 Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming.

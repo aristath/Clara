@@ -27,7 +27,7 @@ import {
 	estimateRequestSafetyTokens,
 	resolveEffectiveContextWindow,
 } from "./compaction"
-import { prepareChatExecutionContext } from "./context"
+import { prepareChatExecutionContext, type ChatExecutionContext } from "./context"
 import { streamAssistantTurn } from "./assistant-turn"
 import { executeToolCalls } from "./tool-execution"
 import { displayText, normalizeContent, type MessageRole } from "$lib/types/chat"
@@ -52,6 +52,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 	const finishAgentWork = beginAgentWork("chat", run.id)
 	const { messages, agentId, temperature, maxTokens } = body
 	const signal = run.abort.signal
+	let mcpLease: ChatExecutionContext["mcpLease"] | undefined
 
 	try {
 		const context = await prepareChatExecutionContext({
@@ -61,16 +62,15 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			temperature,
 			signal,
 		})
+		mcpLease = context.mcpLease
 		const {
 			settings,
 			modelContextWindow,
 			effectiveTemperature,
 			cleanMessages,
 			client,
-			mcpHandles,
-			toolContext,
-			toolPermissionScope,
-			tools,
+			toolExposure,
+			tools: initialTools,
 			workspace,
 			systemMessages,
 		} = context
@@ -88,6 +88,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			messageCount: messages.length,
 		})
 
+		let tools = initialTools
 		let currentMessages = [...systemMessages, ...cleanMessages]
 		let pendingTransientMessages: typeof currentMessages = []
 		let fullAssistantContent = ""
@@ -349,15 +350,14 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				requestIndex,
 				toolCalls: turn.toolCalls,
 				workspace,
-				toolContext,
-				toolPermissionScope,
-				mcpHandles,
+				toolExposure,
 				onPart: (part) => {
 					emitRunToolPart(run, part)
 					if (run.sessionId) persistAssistant(run, fullAssistantContent)
 				},
 			})
 			currentMessages.push(...toolResultMessages)
+			tools = toolExposure?.visibleTools() ?? tools
 			if (run.sessionId) persistAssistant(run, fullAssistantContent)
 		}
 
@@ -401,7 +401,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		emitChatActivity(run, "chat.failed", { error: message })
 		finishRun(run, "error", message)
 	} finally {
-		finishAgentWork()
+		try {
+			await mcpLease?.release()
+		} catch (error) {
+			console.error("MCP lease release failed:", error)
+		} finally {
+			finishAgentWork()
+		}
 	}
 }
 

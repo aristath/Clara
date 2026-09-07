@@ -21,14 +21,16 @@ import {
 	Tooltip,
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Plus, RefreshCw, RotateCcw, Save, Trash2 } from "lucide-react"
+import { Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, X } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { useRef } from "react"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
 	defaultToolPermissionProfile,
+	firstNonEmpty,
+	MCP_SERVER_DESCRIPTION_MAX_LENGTH,
+	MCP_SERVER_TITLE_MAX_LENGTH,
 	normalizeToolPermissions,
-	parseArgs,
 	TOOL_PERMISSION_PROFILES,
 	toolPermissionFor,
 	type AutonomySettings,
@@ -705,35 +707,84 @@ function McpServersEditor({
 	servers: MCPServerConfig[]
 	onChange: (servers: MCPServerConfig[]) => void
 }) {
+	const [editingIndex, setEditingIndex] = useState<number | null>(null)
 	const [name, setName] = useState("")
+	const [title, setTitle] = useState("")
+	const [description, setDescription] = useState("")
 	const [transport, setTransport] = useState<"stdio" | "http" | "http-adapter">("stdio")
 	const [command, setCommand] = useState("")
 	const [args, setArgs] = useState("")
+	const [env, setEnv] = useState("")
 	const [url, setUrl] = useState("")
 	const [headers, setHeaders] = useState("")
-	const canAdd = name.trim() && (transport === "stdio" ? command.trim() : url.trim())
+	const duplicateName = servers.some((server, index) => index !== editingIndex && server.name === name.trim())
+	const titleTooLong = title.trim().length > MCP_SERVER_TITLE_MAX_LENGTH
+	const descriptionTooLong = description.trim().length > MCP_SERVER_DESCRIPTION_MAX_LENGTH
+	const canSave =
+		name.trim() &&
+		!duplicateName &&
+		!titleTooLong &&
+		!descriptionTooLong &&
+		(transport === "stdio" ? command.trim() : url.trim())
 
-	function addServer() {
-		if (!canAdd) return
+	function saveServer() {
+		if (!canSave) return
 		const next: MCPServerConfig =
 			transport === "http" || transport === "http-adapter"
-				? { name: name.trim(), transport, url: url.trim(), headers: parseHeaders(headers) }
+				? {
+						name: name.trim(),
+						title: title.trim(),
+						description: description.trim(),
+						transport,
+						url: url.trim(),
+						headers: parseHeaders(headers),
+					}
 				: {
 						name: name.trim(),
+						title: title.trim(),
+						description: description.trim(),
+						transport: "stdio",
 						command: command.trim(),
-						args: args.trim() ? parseArgs(args) : [],
+						args: parseMcpArgs(args),
+						env: parseEnvironment(env),
 					}
-		onChange([...servers, next])
+		if (editingIndex === null) onChange([...servers, next])
+		else onChange(servers.map((server, index) => (index === editingIndex ? next : server)))
+		resetEditor()
+	}
+
+	function editServer(index: number) {
+		const server = servers[index]
+		if (!server) return
+		setEditingIndex(index)
+		setName(server.name)
+		setTitle(server.title ?? humanMcpTitle(server.name))
+		setDescription(server.description ?? "")
+		setTransport(server.transport ?? (server.url ? "http" : "stdio"))
+		setCommand(server.command ?? "")
+		setArgs(server.args?.join("\n") ?? "")
+		setEnv(formatEnvironment(server.env))
+		setUrl(server.url ?? "")
+		setHeaders(formatHeaders(server.headers))
+	}
+
+	function resetEditor() {
+		setEditingIndex(null)
 		setName("")
+		setTitle("")
+		setDescription("")
 		setTransport("stdio")
 		setCommand("")
 		setArgs("")
+		setEnv("")
 		setUrl("")
 		setHeaders("")
 	}
 
 	function removeServer(index: number) {
 		onChange(servers.filter((_, itemIndex) => itemIndex !== index))
+		if (editingIndex === index) resetEditor()
+		else if (editingIndex !== null && index < editingIndex) setEditingIndex(editingIndex - 1)
 	}
 
 	return (
@@ -749,10 +800,11 @@ function McpServersEditor({
 						>
 							<div className="min-w-0">
 								<Text size="sm" fw={800}>
-									{server.name}
+									{mcpServerTitle(server)}
 								</Text>
+								{server.description?.trim() ? <Text size="xs">{server.description}</Text> : null}
 								<Text size="xs" c="dimmed" className="truncate">
-									{serverLabel(server)}
+									{server.name} · {serverLabel(server)}
 								</Text>
 								{server.headers && Object.keys(server.headers).length > 0 ? (
 									<Badge size="xs" variant="light">
@@ -760,16 +812,27 @@ function McpServersEditor({
 									</Badge>
 								) : null}
 							</div>
-							<Tooltip label="Remove server">
-								<ActionIcon
-									aria-label="Remove server"
-									color="red"
-									variant="subtle"
-									onClick={() => removeServer(index)}
-								>
-									<Trash2 size={15} />
-								</ActionIcon>
-							</Tooltip>
+							<Group gap={4} wrap="nowrap">
+								<Tooltip label="Edit server">
+									<ActionIcon
+										aria-label="Edit server"
+										variant="subtle"
+										onClick={() => editServer(index)}
+									>
+										<Pencil size={15} />
+									</ActionIcon>
+								</Tooltip>
+								<Tooltip label="Remove server">
+									<ActionIcon
+										aria-label="Remove server"
+										color="red"
+										variant="subtle"
+										onClick={() => removeServer(index)}
+									>
+										<Trash2 size={15} />
+									</ActionIcon>
+								</Tooltip>
+							</Group>
 						</Group>
 					))}
 				</Stack>
@@ -780,7 +843,12 @@ function McpServersEditor({
 			)}
 
 			<div className="mcp-add-grid">
-				<TextInput label="Name" value={name} onChange={(event) => setName(event.currentTarget.value)} />
+				<TextInput
+					label="Name"
+					value={name}
+					error={duplicateName ? "Server names must be unique" : undefined}
+					onChange={(event) => setName(event.currentTarget.value)}
+				/>
 				<Select
 					label="Transport"
 					data={[
@@ -790,6 +858,28 @@ function McpServersEditor({
 					]}
 					value={transport}
 					onChange={(value) => setTransport(value === "http" || value === "http-adapter" ? value : "stdio")}
+				/>
+				<TextInput
+					className="mcp-wide"
+					label="Title"
+					value={title}
+					maxLength={MCP_SERVER_TITLE_MAX_LENGTH + 1}
+					error={titleTooLong ? `Title must be at most ${MCP_SERVER_TITLE_MAX_LENGTH} characters` : undefined}
+					onChange={(event) => setTitle(event.currentTarget.value)}
+				/>
+				<Textarea
+					className="mcp-wide"
+					label="Description"
+					value={description}
+					maxLength={MCP_SERVER_DESCRIPTION_MAX_LENGTH + 1}
+					error={
+						descriptionTooLong
+							? `Description must be at most ${MCP_SERVER_DESCRIPTION_MAX_LENGTH} characters`
+							: undefined
+					}
+					autosize
+					minRows={2}
+					onChange={(event) => setDescription(event.currentTarget.value)}
 				/>
 				{transport === "http" || transport === "http-adapter" ? (
 					<>
@@ -816,22 +906,44 @@ function McpServersEditor({
 							value={command}
 							onChange={(event) => setCommand(event.currentTarget.value)}
 						/>
-						<TextInput
+						<Textarea
 							className="mcp-wide"
 							label="Args"
 							value={args}
+							autosize
+							minRows={2}
+							description="One argument per line"
 							onChange={(event) => setArgs(event.currentTarget.value)}
+						/>
+						<Textarea
+							className="mcp-wide"
+							label="Environment"
+							value={env}
+							autosize
+							minRows={2}
+							description="One NAME=value entry per line"
+							onChange={(event) => setEnv(event.currentTarget.value)}
 						/>
 					</>
 				)}
 				<Button
 					className="mcp-add-button"
-					leftSection={<Plus size={15} />}
-					disabled={!canAdd}
-					onClick={addServer}
+					leftSection={editingIndex === null ? <Plus size={15} /> : <Save size={15} />}
+					disabled={!canSave}
+					onClick={saveServer}
 				>
-					Add
+					{editingIndex === null ? "Add" : "Save changes"}
 				</Button>
+				{editingIndex !== null ? (
+					<Button
+						className="mcp-add-button"
+						variant="subtle"
+						leftSection={<X size={15} />}
+						onClick={resetEditor}
+					>
+						Cancel editing
+					</Button>
+				) : null}
 			</div>
 		</Stack>
 	)
@@ -1198,6 +1310,46 @@ function parseHeaders(value: string): Record<string, string> | undefined {
 		headers[trimmed.slice(0, index).trim()] = trimmed.slice(index + 1).trim()
 	}
 	return Object.keys(headers).length ? headers : undefined
+}
+
+function formatHeaders(value: Record<string, string> | undefined): string {
+	return Object.entries(value ?? {})
+		.map(([name, content]) => `${name}: ${content}`)
+		.join("\n")
+}
+
+function parseEnvironment(value: string): Record<string, string> | undefined {
+	const environment: Record<string, string> = {}
+	for (const line of value.split(/\r?\n/)) {
+		const index = line.indexOf("=")
+		if (index <= 0) continue
+		environment[line.slice(0, index).trim()] = line.slice(index + 1).trim()
+	}
+	return Object.keys(environment).length ? environment : undefined
+}
+
+function formatEnvironment(value: Record<string, string> | undefined): string {
+	return Object.entries(value ?? {})
+		.map(([name, content]) => `${name}=${content}`)
+		.join("\n")
+}
+
+function parseMcpArgs(value: string): string[] {
+	return value
+		.split(/\r?\n/)
+		.map((argument) => argument.trim())
+		.filter(Boolean)
+}
+
+function humanMcpTitle(name: string): string {
+	return name
+		.trim()
+		.replace(/[-_]+/g, " ")
+		.replace(/\b\w/g, (character) => character.toLocaleUpperCase())
+}
+
+function mcpServerTitle(server: MCPServerConfig): string {
+	return firstNonEmpty(server.title) ?? humanMcpTitle(server.name)
 }
 
 function vectorStoreDraftFromConfig(value: unknown) {

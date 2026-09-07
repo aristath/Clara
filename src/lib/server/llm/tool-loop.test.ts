@@ -2,6 +2,16 @@ import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { autonomyToolUseError, streamWithTools, type AutonomyToolUseState } from "./tool-loop"
 import { LLMOutputLoopError } from "./repetition-guard"
+import type { MCPPoolLease } from "../integrations/mcp-pool"
+
+function emptyMcpLease(): MCPPoolLease {
+	return {
+		handles: () => [],
+		states: () => [],
+		ensureConnected: () => Promise.resolve(null),
+		release: () => Promise.resolve(),
+	}
+}
 
 function chunkStream(chunks: unknown[]) {
 	return {
@@ -21,7 +31,7 @@ describe("streamWithTools", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(new Date(2026, 5, 22, 9, 8, 7))
 		try {
-			for await (const _chunk of streamWithTools(client, "model", "prompt", [])) {
+			for await (const _chunk of streamWithTools(client, "model", "prompt", emptyMcpLease())) {
 				// Drain the generator.
 			}
 		} finally {
@@ -31,6 +41,95 @@ describe("streamWithTools", () => {
 		const request = (create.mock.calls[0] as unknown[])?.[0] as OpenAI.Chat.ChatCompletionCreateParamsStreaming
 		const system = request.messages[0]?.content
 		expect(system).toContain("2026-06-22 09:08:07 (Monday)")
+	})
+
+	it("reveals and executes an MCP tool through the real agent loop", async () => {
+		let call = 0
+		const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
+		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+			requests.push(request)
+			call++
+			if (call === 1) {
+				return Promise.resolve(
+					chunkStream([
+						{
+							choices: [
+								{
+									delta: {
+										tool_calls: [
+											{
+												index: 0,
+												id: "reveal-1",
+												function: {
+													name: "capability_tool_reveal",
+													arguments:
+														'{"parent":"mcp:search","tool":"mcp__search__web_search"}',
+												},
+											},
+										],
+									},
+								},
+							],
+						},
+					]),
+				)
+			}
+			if (call === 2) {
+				return Promise.resolve(
+					chunkStream([
+						{
+							choices: [
+								{
+									delta: {
+										tool_calls: [
+											{
+												index: 0,
+												id: "search-1",
+												function: {
+													name: "mcp__search__web_search",
+													arguments: '{"query":"Clara"}',
+												},
+											},
+										],
+									},
+								},
+							],
+						},
+					]),
+				)
+			}
+			return Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Found it." } }] }]))
+		})
+		const callTool = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: "search result" }] }))
+		const mcpLease: MCPPoolLease = {
+			handles: () => [
+				{
+					name: "search",
+					transport: "stdio",
+					client: { callTool } as never,
+					tools: [{ name: "web_search", inputSchema: { type: "object", properties: {} } }],
+				},
+			],
+			states: () => [{ name: "search", status: "available" }],
+			ensureConnected: () => Promise.resolve(null),
+			release: () => Promise.resolve(),
+		}
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const chunks = []
+
+		for await (const chunk of streamWithTools(client, "model", "Search", mcpLease, {
+			mcpServers: [{ name: "search", command: "server" }],
+			maxToolRounds: 3,
+		})) {
+			chunks.push(chunk)
+		}
+
+		const toolNames = (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
+			request.tools?.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : [])) ?? []
+		expect(toolNames(requests[0])).toEqual(["capability_groups", "capability_tools", "capability_tool_reveal"])
+		expect(toolNames(requests[1])).toContain("mcp__search__web_search")
+		expect(callTool).toHaveBeenCalledWith({ name: "web_search", arguments: { query: "Clara" } })
+		expect(chunks.at(-1)).toEqual({ kind: "done", result: "Found it." })
 	})
 
 	it("hardens autonomy against calendar mutation and notification spam", () => {
@@ -70,7 +169,7 @@ describe("streamWithTools", () => {
 		} as unknown as OpenAI
 
 		await expect(async () => {
-			for await (const _chunk of streamWithTools(client, "model", "Use tools forever", [], {
+			for await (const _chunk of streamWithTools(client, "model", "Use tools forever", emptyMcpLease(), {
 				maxToolRounds: 2,
 			})) {
 				// Drain the generator.
@@ -111,7 +210,9 @@ describe("streamWithTools", () => {
 		} as unknown as OpenAI
 
 		const chunks = []
-		for await (const chunk of streamWithTools(client, "model", "Use one tool", [], { maxToolRounds: 2 })) {
+		for await (const chunk of streamWithTools(client, "model", "Use one tool", emptyMcpLease(), {
+			maxToolRounds: 2,
+		})) {
 			chunks.push(chunk)
 		}
 
@@ -134,7 +235,7 @@ describe("streamWithTools", () => {
 		} as unknown as OpenAI
 
 		const chunks = []
-		for await (const chunk of streamWithTools(client, "model", "loop", [], {
+		for await (const chunk of streamWithTools(client, "model", "loop", emptyMcpLease(), {
 			loopGuard: { repeats: 3, checkIntervalMs: 0 },
 		})) {
 			chunks.push(chunk)
@@ -153,7 +254,7 @@ describe("streamWithTools", () => {
 		} as unknown as OpenAI
 
 		await expect(async () => {
-			for await (const _chunk of streamWithTools(client, "model", "loop", [], {
+			for await (const _chunk of streamWithTools(client, "model", "loop", emptyMcpLease(), {
 				loopGuard: { repeats: 3, checkIntervalMs: 0 },
 				loopProtection: { maxRetries: 1 },
 			})) {
@@ -186,7 +287,7 @@ describe("streamWithTools", () => {
 		} as unknown as OpenAI
 
 		await expect(async () => {
-			for await (const _chunk of streamWithTools(client, "model", "prompt", [])) {
+			for await (const _chunk of streamWithTools(client, "model", "prompt", emptyMcpLease())) {
 				// Drain the generator.
 			}
 		}).rejects.toThrow("Failed to parse input")
@@ -211,7 +312,7 @@ describe("streamWithTools", () => {
 		} as unknown as OpenAI
 
 		await expect(async () => {
-			for await (const _chunk of streamWithTools(client, "model", "prompt", [])) {
+			for await (const _chunk of streamWithTools(client, "model", "prompt", emptyMcpLease())) {
 				// Drain the generator.
 			}
 		}).rejects.toThrow("Failed to parse input")

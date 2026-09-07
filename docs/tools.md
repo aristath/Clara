@@ -1,6 +1,6 @@
 # Tools
 
-Tools are model-call capabilities. The app exposes built-in tools, MCP tools, and context-only tools.
+Tools are model-call capabilities. Built-in, contextual, and MCP tools remain enabled for the whole run, but Clara receives their full schemas only when it asks to reveal a tool.
 
 Built-ins are grouped under `src/lib/server/tools/` and composed by `src/lib/server/tools/registry.ts`. MCP tools are discovered from configured MCP servers in `settings.mcpServers`. Context-only tools appear when the caller provides the matching `ToolContext` capability.
 
@@ -163,6 +163,22 @@ Available when skills are loaded into the context. Returns the selected skill's 
 
 ## MCP Tools
 
+### Run-scoped discovery
+
+Every assistant run starts with three small discovery definitions instead of every operational tool schema:
+
+| Tool                     | Result                                                                |
+| ------------------------ | --------------------------------------------------------------------- |
+| `capability_groups`      | Compact JSON describing available core categories and configured MCPs |
+| `capability_tools`       | Compact JSON metadata for the tools under one parent                  |
+| `capability_tool_reveal` | Adds one selected native tool definition to the current assistant run |
+
+Core parents are presented by useful category names such as Files, Events, Images, and Memory. There is no model-facing "Core MCP" parent. MCP parents use their configured title and description. Discovery calls and results are ordinary transcript tool parts, and live activity includes the parent and selected tool where applicable.
+
+Revealing a tool changes only what is present in the model request. It does not enable or disable the underlying tool. The revealed definition remains visible for subsequent inference steps in the same assistant run, including after in-run compaction, and is not carried into a later assistant run.
+
+MCP child names use the stable `mcp__<server>__<tool>` namespace. Invalid model-name characters, overlong names, and ambiguous collisions receive a deterministic short hash. Raw MCP names and old unqualified aliases are intentionally not accepted.
+
 MCP servers are configured in settings:
 
 ```json
@@ -170,6 +186,8 @@ MCP servers are configured in settings:
   "mcpServers": [
     {
       "name": "local-tools",
+      "title": "Local tools",
+      "description": "Work with local project data",
       "command": "npx",
       "args": ["-y", "example-mcp-server"]
     }
@@ -200,15 +218,16 @@ Older local HTTP adapters that expose Clara's `/tools` and `/call` shape use
 `"transport": "http-adapter"`.
 
 Browser automation is provided through the configured Firefox MCP server rather
-than built-in browser tools. Its discovered tool names include `new_page`,
+than built-in browser tools. The server's raw child names include `new_page`,
 `take_snapshot`, `click_by_uid`, `fill_by_uid`, `screenshot_page`,
-`list_console_messages`, and `list_network_requests`.
+`list_console_messages`, and `list_network_requests`; Clara sees and calls their
+canonical `mcp__<server>__<tool>` names.
 
-The MCP pool keeps connections alive for a stable configuration and reconnects when settings change. Tool resolution order is:
+The MCP pool owns one leased connection generation per configured server. Title-only or description-only edits reuse the existing connection. An operational edit creates a replacement connection for new runs while active runs drain the previous generation. Removing a server follows the same drain-before-close rule.
 
-1. Built-in/context tools through `callBuiltinTool`
-2. MCP tools through `callMCPTool`
-3. Unknown tool error
+Unavailable configured MCP parents remain visible with a safe status and reason such as `authentication_failed`, `connection_refused`, or `timeout`. Exploring or directly revealing one retries that server every time; healthy servers are unaffected. Raw connection messages and credentials are not placed in model context.
+
+Execution uses the binding selected during discovery, so a built-in and an MCP child cannot accidentally route through each other's registry.
 
 ## Tool Context
 

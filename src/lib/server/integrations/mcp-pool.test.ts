@@ -1,78 +1,122 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
-import type { MCPClientHandle } from "./mcp"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { MCPServerConfig } from "$lib/types/settings"
+import type { MCPClientHandle } from "./mcp"
 
 const connectMock = vi.hoisted(() => vi.fn())
 const disconnectMock = vi.hoisted(() => vi.fn())
 
 vi.mock("./mcp", () => ({
-	connectAllMCPServers: connectMock,
-	disconnectAllMCPServers: disconnectMock,
-	toOpenAITools: vi.fn(),
-	callMCPTool: vi.fn(),
+	connectMCPServer: connectMock,
+	disconnectMCPServer: disconnectMock,
 }))
 
-import { getOrCreatePool, shutdownPool, __resetPoolForTests } from "./mcp-pool"
+import { __resetPoolForTests, acquireMcpPool, shutdownPool } from "./mcp-pool"
 
-const fakeHandles = (tag: string): MCPClientHandle[] => [
-	{ name: tag, client: {} as unknown as MCPClientHandle["client"], tools: [] },
-]
+function handle(name: string, tag = name): MCPClientHandle {
+	return { name, title: tag, client: {} as MCPClientHandle["client"], tools: [] }
+}
 
-beforeEach(() => {
+beforeEach(async () => {
+	await __resetPoolForTests()
 	connectMock.mockReset()
 	disconnectMock.mockReset()
 	disconnectMock.mockResolvedValue(undefined)
-	__resetPoolForTests()
 })
 
-describe("mcp-pool", () => {
-	it("connects once for the same config and returns the same handles", async () => {
-		connectMock.mockResolvedValue(fakeHandles("a"))
-		const cfg: MCPServerConfig[] = [{ name: "s", command: "x", args: [] }]
-		const h1 = await getOrCreatePool(cfg)
-		const h2 = await getOrCreatePool(cfg)
+describe("per-server MCP pool", () => {
+	it("reuses a connection when only discovery metadata changes", async () => {
+		connectMock.mockImplementation((config: MCPServerConfig) => Promise.resolve(handle(config.name)))
+		const first = await acquireMcpPool([{ name: "search", command: "server", title: "Search" }])
+		const second = await acquireMcpPool([
+			{ name: "search", command: "server", title: "Web Search", description: "Find current pages" },
+		])
+
 		expect(connectMock).toHaveBeenCalledTimes(1)
-		expect(h1).toBe(h2)
+		expect(second.handles()[0]).toBe(first.handles()[0])
+
+		await first.release()
+		await second.release()
 	})
 
-	it("tears down old handles and reconnects when config changes", async () => {
-		connectMock.mockResolvedValueOnce(fakeHandles("a")).mockResolvedValueOnce(fakeHandles("b"))
-		await getOrCreatePool([{ name: "a", command: "x" }])
-		await getOrCreatePool([{ name: "b", command: "y" }])
-		// Yield once so the deferred disconnect of the first set fires
-		await new Promise((r) => setTimeout(r, 0))
-		expect(connectMock).toHaveBeenCalledTimes(2)
-		expect(disconnectMock).toHaveBeenCalledTimes(1)
+	it("treats omitted and explicit stdio transport as the same operation", async () => {
+		connectMock.mockImplementation((config: MCPServerConfig) => Promise.resolve(handle(config.name)))
+		const first = await acquireMcpPool([{ name: "files", command: "server" }])
+		const second = await acquireMcpPool([{ name: "files", title: "Files", transport: "stdio", command: "server" }])
+
+		expect(connectMock).toHaveBeenCalledTimes(1)
+		expect(second.handles()[0]).toBe(first.handles()[0])
+		await first.release()
+		await second.release()
 	})
 
-	it("shutdownPool tears down the current handles and clears state", async () => {
-		connectMock.mockResolvedValue(fakeHandles("a"))
-		await getOrCreatePool([{ name: "s", command: "x" }])
+	it("replaces only the operationally changed server and drains the old generation", async () => {
+		connectMock.mockImplementation((config: MCPServerConfig) =>
+			Promise.resolve(handle(config.name, config.command)),
+		)
+		const first = await acquireMcpPool([
+			{ name: "search", command: "v1" },
+			{ name: "files", command: "stable" },
+		])
+		const oldSearch = first.handles().find((candidate) => candidate.name === "search")!
+		const stableFiles = first.handles().find((candidate) => candidate.name === "files")!
+		const second = await acquireMcpPool([
+			{ name: "search", command: "v2" },
+			{ name: "files", command: "stable" },
+		])
+
+		expect(connectMock).toHaveBeenCalledTimes(3)
+		expect(second.handles().find((candidate) => candidate.name === "files")).toBe(stableFiles)
+		expect(second.handles().find((candidate) => candidate.name === "search")).not.toBe(oldSearch)
+		expect(disconnectMock).not.toHaveBeenCalledWith(oldSearch)
+
+		await first.release()
+		expect(disconnectMock).toHaveBeenCalledWith(oldSearch)
+		await second.release()
+	})
+
+	it("keeps unavailable servers visible and retries on every exploration", async () => {
+		connectMock
+			.mockRejectedValueOnce(new Error("401 token=secret"))
+			.mockRejectedValueOnce(new Error("still unavailable"))
+			.mockResolvedValueOnce(handle("search"))
+		const lease = await acquireMcpPool([{ name: "search", command: "server" }])
+
+		expect(lease.states()).toEqual([
+			expect.objectContaining({ name: "search", status: "unavailable", reason: "authentication_failed" }),
+		])
+		await expect(lease.ensureConnected("search")).resolves.toBeNull()
+		await expect(lease.ensureConnected("search")).resolves.toMatchObject({ name: "search" })
+		expect(connectMock).toHaveBeenCalledTimes(3)
+		expect(lease.states()[0]).toMatchObject({ name: "search", status: "available" })
+
+		await lease.release()
+	})
+
+	it("coalesces simultaneous attempts for the same server", async () => {
+		connectMock.mockRejectedValueOnce(new Error("offline"))
+		const lease = await acquireMcpPool([{ name: "search", command: "server" }])
+		let resolveConnection: ((value: MCPClientHandle) => void) | undefined
+		connectMock.mockImplementation(() => new Promise<MCPClientHandle>((resolve) => (resolveConnection = resolve)))
+		const first = lease.ensureConnected("search")
+		const second = lease.ensureConnected("search")
+		await vi.waitFor(() => expect(connectMock).toHaveBeenCalledTimes(2))
+		resolveConnection!(handle("search"))
+		expect(await first).toBe(await second)
+
+		await lease.release()
+	})
+
+	it("shuts down current and retired generations", async () => {
+		connectMock.mockImplementation((config: MCPServerConfig) =>
+			Promise.resolve(handle(config.name, config.command)),
+		)
+		const first = await acquireMcpPool([{ name: "search", command: "v1" }])
+		const second = await acquireMcpPool([{ name: "search", command: "v2" }])
+
 		await shutdownPool()
-		expect(disconnectMock).toHaveBeenCalledTimes(1)
-		// After shutdown, next call reconnects
-		connectMock.mockResolvedValueOnce(fakeHandles("a"))
-		await getOrCreatePool([{ name: "s", command: "x" }])
-		expect(connectMock).toHaveBeenCalledTimes(2)
-	})
+		expect(disconnectMock).toHaveBeenCalledTimes(2)
 
-	it("drops the cached pool when a handle is marked unhealthy", async () => {
-		connectMock.mockResolvedValueOnce(fakeHandles("a")).mockResolvedValueOnce(fakeHandles("b"))
-		const h1 = await getOrCreatePool([{ name: "s", command: "x" }])
-		h1[0]?.markUnhealthy?.(new Error("stuck"))
-		await new Promise((r) => setTimeout(r, 0))
-
-		const h2 = await getOrCreatePool([{ name: "s", command: "x" }])
-
-		expect(connectMock).toHaveBeenCalledTimes(2)
-		expect(disconnectMock).toHaveBeenCalledTimes(1)
-		expect(h2[0]?.name).toBe("b")
-	})
-
-	it("treats undefined and [] as the same config", async () => {
-		connectMock.mockResolvedValue([])
-		await getOrCreatePool([])
-		await getOrCreatePool(undefined as unknown as MCPServerConfig[])
-		expect(connectMock).toHaveBeenCalledTimes(1)
+		await first.release()
+		await second.release()
 	})
 })

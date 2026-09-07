@@ -69,6 +69,36 @@ class DiagnosticsScreenTest {
 	}
 
 	@Test
+	fun `shows the capability parent or child in discovery activity`() {
+		val activity =
+			parseActivity(
+				buildJsonObject {
+					put(
+						"events",
+						buildJsonArray {
+							add(
+								buildJsonObject {
+									put("seq", 5)
+									put("type", "capability.discovery.started")
+									put(
+										"event",
+										buildJsonObject {
+											put("name", "capability_tool_reveal")
+											put("parent", "mcp:search")
+											put("tool", "mcp__search__web_search")
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+
+		assertEquals("capability_tool_reveal · mcp__search__web_search", activity.single().detail)
+	}
+
+	@Test
 	fun `builds a useful report without sensitive diagnostics`() {
 		val snapshot =
 			DiagnosticsSnapshot(

@@ -5,10 +5,10 @@ import { loadIdentity } from "../core/identity"
 import { resolveAgent } from "../instructions/agents"
 import { listSkills, loadSkill, sanitizeSkillId, type Skill } from "../instructions/skills"
 import { createLLMClient, fetchModelContextWindow } from "../integrations/llm"
-import { getOrCreatePool } from "../integrations/mcp-pool"
-import { toOpenAITools, type MCPClientHandle } from "../integrations/mcp"
-import { getBuiltinToolDefinitions, type AgentRunOpts, type ToolContext } from "../tools/registry"
-import { filterToolsForProfile, type ToolPermissionScope } from "../tools/permissions"
+import { acquireMcpPool, type MCPPoolLease } from "../integrations/mcp-pool"
+import { type AgentRunOpts, type ToolContext } from "../tools/registry"
+import type { ToolPermissionScope } from "../tools/permissions"
+import { createRunToolExposure, type ToolExposure } from "./tool-exposure"
 import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
 import { formatLocalDateTimeWithWeekday, isSlashCommandName, parseSlashCommand } from "@clara/shared"
@@ -33,9 +33,10 @@ export interface ChatExecutionContext {
 	effectiveTemperature: number | undefined
 	cleanMessages: OpenAI.Chat.ChatCompletionMessageParam[]
 	client: OpenAI
-	mcpHandles: MCPClientHandle[]
+	mcpLease: MCPPoolLease
 	toolContext: ToolContext
 	toolPermissionScope: ToolPermissionScope
+	toolExposure: ToolExposure
 	tools: OpenAI.Chat.ChatCompletionTool[]
 	workspace: string
 	systemMessages: OpenAI.Chat.ChatCompletionMessageParam[]
@@ -63,18 +64,12 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		settings.defaultModel,
 		input.signal,
 	)
-	const mcpHandles = await getOrCreatePool(settings.mcpServers ?? [])
 	const skills = await listSkills()
 	const toolContext: ToolContext = {
 		skills: skills.length > 0 ? skills : undefined,
 		agentRunner: async (prompt, opts) =>
 			runSubAgent({ client, model: settings.defaultModel, prompt, opts, signal: input.signal }),
 	}
-	const toolPermissionScope: ToolPermissionScope = { profile: "chat", settings }
-	const tools = filterToolsForProfile(
-		[...getBuiltinToolDefinitions(toolContext), ...toOpenAITools(mcpHandles)],
-		toolPermissionScope,
-	)
 	const workspace = settings.workspace || defaultWorkspace()
 	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{
@@ -90,18 +85,32 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		},
 	]
 
-	return {
-		settings,
-		modelContextWindow,
-		effectiveTemperature,
-		cleanMessages,
-		client,
-		mcpHandles,
-		toolContext,
-		toolPermissionScope,
-		tools,
-		workspace,
-		systemMessages,
+	const mcpLease = await acquireMcpPool(settings.mcpServers ?? [])
+	try {
+		const toolPermissionScope: ToolPermissionScope = { profile: "chat", settings }
+		const toolExposure = createRunToolExposure({
+			toolContext,
+			mcpLease,
+			mcpServers: settings.mcpServers,
+			permissionScope: toolPermissionScope,
+		})
+		return {
+			settings,
+			modelContextWindow,
+			effectiveTemperature,
+			cleanMessages,
+			client,
+			mcpLease,
+			toolContext,
+			toolPermissionScope,
+			toolExposure,
+			tools: toolExposure.visibleTools(),
+			workspace,
+			systemMessages,
+		}
+	} catch (error) {
+		await mcpLease.release()
+		throw error
 	}
 }
 

@@ -15,6 +15,55 @@ describe("validateDeviceSettings — required fields", () => {
 })
 
 describe("validateDeviceSettings — MCP servers", () => {
+	it("rejects duplicate MCP server names", () => {
+		expect(() =>
+			validateDeviceSettings({
+				llmBaseUrl: "",
+				llmApiKey: "",
+				defaultModel: "",
+				mcpServers: [
+					{ name: "search", command: "first" },
+					{ name: "search", command: "second" },
+				],
+			}),
+		).toThrow(/unique/)
+	})
+
+	it("rejects discovery metadata over the context-safe limits", () => {
+		const settings = (server: Record<string, unknown>) => ({
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			mcpServers: [{ name: "search", command: "server", ...server }],
+		})
+
+		expect(() => validateDeviceSettings(settings({ title: "t".repeat(121) }))).toThrow(/title.*120/)
+		expect(() => validateDeviceSettings(settings({ description: "d".repeat(501) }))).toThrow(/description.*500/)
+	})
+
+	it("preserves discovery titles and descriptions", () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			mcpServers: [
+				{
+					name: "search",
+					title: "Search",
+					description: "Search the public web",
+					transport: "http",
+					url: "http://localhost:8000/mcp",
+				},
+			],
+		})
+
+		expect(result.mcpServers[0]).toMatchObject({
+			name: "search",
+			title: "Search",
+			description: "Search the public web",
+		})
+	})
+
 	it("preserves remote HTTP MCP headers", () => {
 		const result = validateDeviceSettings({
 			llmBaseUrl: "",

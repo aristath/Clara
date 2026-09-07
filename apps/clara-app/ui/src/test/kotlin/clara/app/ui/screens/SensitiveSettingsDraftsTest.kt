@@ -39,6 +39,8 @@ class SensitiveSettingsDraftsTest {
 			McpServerDraft(
 				originalName = "private",
 				name = "private-v2",
+				title = "Private records",
+				description = "Read private account records",
 				transport = "http",
 				endpoint = "https://mcp.invalid",
 				headers =

@@ -49,6 +49,8 @@ data class McpVariable(
 
 data class McpServerSettings(
 	val name: String,
+	val title: String,
+	val description: String,
 	val transport: String,
 	val endpoint: String,
 	val args: List<String>,
@@ -253,9 +255,12 @@ private fun settingsMutation(scope: String, patch: JsonObject): JsonObject =
 private fun parseMcpServers(value: JsonArray?): List<McpServerSettings> =
 	value?.mapNotNull { element ->
 		val server = element as? JsonObject ?: return@mapNotNull null
+		val name = server.string("name") ?: return@mapNotNull null
 		val transport = server.string("transport") ?: if (server.string("url") != null) "http" else "stdio"
 		McpServerSettings(
-			name = server.string("name") ?: return@mapNotNull null,
+			name = name,
+			title = server.string("title")?.ifBlank { null } ?: humanMcpTitle(name),
+			description = server.string("description").orEmpty(),
 			transport = transport,
 			endpoint = server.string("url", "command").orEmpty(),
 			args = server.arrayValue("args")?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty(),
@@ -263,6 +268,11 @@ private fun parseMcpServers(value: JsonArray?): List<McpServerSettings> =
 			env = parseMcpVariables(server.objectValue("env")),
 		)
 	}.orEmpty()
+
+internal fun humanMcpTitle(name: String): String =
+	name.replace(Regex("[-_]+"), " ").split(' ').filter(String::isNotBlank).joinToString(" ") { word ->
+		word.replaceFirstChar { character -> character.uppercase() }
+	}
 
 private fun parseMcpVariables(value: JsonObject?): List<McpVariable> =
 	value?.mapNotNull { (key, raw) ->

@@ -388,6 +388,10 @@ function capacityPercent(value: string | undefined): number {
 
 function activityDetail(event: ActivityEnvelope): string {
 	const payload = event.event
+	if (event.type.startsWith("capability.discovery.")) {
+		const target = stringField(payload.tool) || stringField(payload.parent)
+		return target ? `${stringField(payload.name) || "Capability discovery"}: ${target}` : event.type
+	}
 	return (
 		stringField(payload.text) ||
 		stringField(payload.error) ||

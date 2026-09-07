@@ -3,7 +3,7 @@ import { homedir } from "node:os"
 
 const checkLLMHealthMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
-const getOrCreatePoolMock = vi.hoisted(() => vi.fn())
+const acquireMcpPoolMock = vi.hoisted(() => vi.fn())
 const getSessionsHandleMock = vi.hoisted(() => vi.fn())
 const execFileMock = vi.hoisted(() => vi.fn())
 const audioTranscriptionStatusMock = vi.hoisted(() => vi.fn())
@@ -26,7 +26,7 @@ vi.mock("$lib/server/core/settings", () => ({
 }))
 
 vi.mock("$lib/server/integrations/mcp-pool", () => ({
-	getOrCreatePool: getOrCreatePoolMock,
+	acquireMcpPool: acquireMcpPoolMock,
 }))
 
 vi.mock("$lib/model-capabilities", () => ({
@@ -44,7 +44,7 @@ const CLARA = `${homedir()}/.clara`
 beforeEach(() => {
 	checkLLMHealthMock.mockReset()
 	loadSettingsMock.mockReset()
-	getOrCreatePoolMock.mockReset()
+	acquireMcpPoolMock.mockReset()
 	getSessionsHandleMock.mockReset()
 	execFileMock.mockReset()
 	audioTranscriptionStatusMock.mockReset()
@@ -56,7 +56,11 @@ beforeEach(() => {
 		threads: 6,
 		modelSha256: "a".repeat(64),
 	})
-	getOrCreatePoolMock.mockResolvedValue([{ name: "local-toolbox", tools: [] }])
+	acquireMcpPoolMock.mockResolvedValue({
+		handles: () => [{ name: "local-toolbox", tools: [] }],
+		states: () => [{ name: "local-toolbox", status: "available" }],
+		release: vi.fn(() => Promise.resolve()),
+	})
 	getSessionsHandleMock.mockReturnValue({
 		db: {
 			prepare: vi.fn(() => ({
@@ -104,7 +108,7 @@ describe("/api/diagnostics", () => {
 		const res = await GET()
 		expect(res.ok).toBe(true)
 
-		expect(getOrCreatePoolMock).toHaveBeenCalledWith([
+		expect(acquireMcpPoolMock).toHaveBeenCalledWith([
 			{
 				name: "local-toolbox",
 				command: "npx",
@@ -128,6 +132,33 @@ describe("/api/diagnostics", () => {
 		const body = (await res.json()) as { core?: { version?: string } }
 
 		expect(body.core?.version).toBe("0.0.1")
+	})
+
+	it("reports unavailable MCP servers with only the safe categorized reason", async () => {
+		loadSettingsMock.mockResolvedValue({
+			llmBaseUrl: "http://llm/v1",
+			llmApiKey: "local",
+			defaultModel: "m",
+			contextSize: 0,
+			workspace: "/tmp/profile",
+			mcpServers: [{ name: "private", command: "server" }],
+		})
+		acquireMcpPoolMock.mockResolvedValueOnce({
+			handles: () => [],
+			states: () => [{ name: "private", status: "unavailable", reason: "authentication_failed" }],
+			release: vi.fn(() => Promise.resolve()),
+		})
+
+		const body = (await (await GET()).json()) as {
+			mcp: { ok: boolean; servers: unknown[] }
+		}
+
+		expect(body.mcp).toEqual({
+			ok: false,
+			configured: 1,
+			connected: [],
+			servers: [{ name: "private", status: "unavailable", reason: "authentication_failed" }],
+		})
 	})
 
 	it("reports the verified local speech runtime", async () => {

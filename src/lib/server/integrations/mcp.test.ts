@@ -3,12 +3,24 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { llmString } from "../llm/strings"
-import { __mcpTestHooks, callMCPTool, connectAllMCPServers, toOpenAITools, type MCPClientHandle } from "./mcp"
+import {
+	__mcpTestHooks,
+	callMCPTool,
+	canonicalMcpToolName,
+	connectAllMCPServers,
+	getMcpToolCatalog,
+	toOpenAITools,
+	type MCPClientHandle,
+} from "./mcp"
 
 const sdkMocks = vi.hoisted(() => ({
 	connectedTransports: [] as unknown[],
 	streamableTransports: [] as { url: URL; opts: unknown }[],
-	tools: [{ name: "get_records", inputSchema: { type: "object", properties: {} } }],
+	tools: [{ name: "get_records", inputSchema: { type: "object", properties: {} } }] as {
+		name: string
+		description?: string
+		inputSchema: { type: string; properties: Record<string, unknown> }
+	}[],
 	failConnect: false,
 }))
 
@@ -87,9 +99,50 @@ afterEach(() => {
 	sdkMocks.connectedTransports.length = 0
 	sdkMocks.streamableTransports.length = 0
 	sdkMocks.failConnect = false
+	sdkMocks.tools = [{ name: "get_records", inputSchema: { type: "object", properties: {} } }]
 })
 
 describe("MCP OpenAI tool conversion", () => {
+	it("always gives MCP tools stable model-safe names", () => {
+		expect(canonicalMcpToolName("search", "web_search")).toBe("mcp__search__web_search")
+		const normalized = canonicalMcpToolName("Search service", "find/current.pages")
+		expect(normalized).toMatch(/^mcp__Search_service__find_current_pages__[a-f0-9]{8}$/)
+		expect(canonicalMcpToolName("very-long-server-name".repeat(4), "very-long-tool-name".repeat(4))).toMatch(
+			/^mcp__[A-Za-z0-9_-]+__[a-f0-9]{8}$/,
+		)
+		expect(canonicalMcpToolName("very-long-server-name".repeat(4), "very-long-tool-name".repeat(4))).toHaveLength(
+			64,
+		)
+	})
+
+	it("adds deterministic hashes when clean server and tool names would collide", async () => {
+		const firstCall = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: "first" }] }))
+		const secondCall = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: "second" }] }))
+		const handles: MCPClientHandle[] = [
+			{
+				name: "a",
+				transport: "stdio",
+				client: { callTool: firstCall } as unknown as MCPClientHandle["client"],
+				tools: [{ name: "b__c", inputSchema: {} }],
+			},
+			{
+				name: "a__b",
+				transport: "stdio",
+				client: { callTool: secondCall } as unknown as MCPClientHandle["client"],
+				tools: [{ name: "c", inputSchema: {} }],
+			},
+		]
+		const exposed = toOpenAITools(handles).flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
+
+		expect(canonicalMcpToolName("a", "b__c")).toBe(canonicalMcpToolName("a", "b__c", true))
+		expect(canonicalMcpToolName("a__b", "c")).toBe(canonicalMcpToolName("a__b", "c", true))
+		expect(new Set(exposed).size).toBe(2)
+		expect(exposed).toEqual([canonicalMcpToolName("a", "b__c", true), canonicalMcpToolName("a__b", "c", true)])
+		await expect(callMCPTool(handles, exposed[1], {})).resolves.toBe("second")
+		expect(firstCall).not.toHaveBeenCalled()
+		expect(secondCall).toHaveBeenCalledWith({ name: "c", arguments: {} })
+	})
+
 	it("uses central editable text instead of exposing external MCP descriptions", () => {
 		const tools = toOpenAITools([
 			{
@@ -117,6 +170,7 @@ describe("MCP OpenAI tool conversion", () => {
 		const first = tools[0]
 		if (first?.type !== "function") throw new Error("expected function tool")
 		const tool = first.function
+		expect(tool?.name).toBe("mcp__demo__external_search")
 		expect(tool?.description).toBe(
 			llmString("mcp_tools.default.description", {
 				server_name: "demo",
@@ -126,7 +180,7 @@ describe("MCP OpenAI tool conversion", () => {
 		expect(JSON.stringify(tool?.parameters)).not.toContain("External")
 	})
 
-	it("namespaces duplicate MCP tool names by server", async () => {
+	it("always namespaces MCP tools by server and accepts no raw-name execution alias", async () => {
 		const firstCall = vi.fn(() =>
 			Promise.resolve({
 				content: [{ type: "text", text: "first" }],
@@ -154,16 +208,39 @@ describe("MCP OpenAI tool conversion", () => {
 
 		const tools = toOpenAITools(handles)
 		expect(tools.map((tool) => (tool.type === "function" ? tool.function.name : ""))).toEqual([
-			"corpora-kke__search",
-			"corpora-902__search",
+			"mcp__corpora-kke__search",
+			"mcp__corpora-902__search",
 		])
-		await expect(callMCPTool(handles, "corpora-902__search", { query: "lignite" })).resolves.toBe("second")
+		expect(getMcpToolCatalog(handles).map((tool) => [tool.serverName, tool.name])).toEqual([
+			["corpora-kke", "mcp__corpora-kke__search"],
+			["corpora-902", "mcp__corpora-902__search"],
+		])
+		await expect(callMCPTool(handles, "mcp__corpora-902__search", { query: "lignite" })).resolves.toBe("second")
 		expect(firstCall).not.toHaveBeenCalled()
 		expect(secondCall).toHaveBeenCalledWith({ name: "search", arguments: { query: "lignite" } })
+
+		await expect(callMCPTool(handles, "search", { query: "legacy" })).resolves.toContain("not found")
 	})
 })
 
 describe("HTTP MCP transport", () => {
+	it("retains MCP descriptions for compact capability discovery", async () => {
+		sdkMocks.tools = [
+			{
+				name: "get_records",
+				description: "Read account records without changing them.",
+				inputSchema: { type: "object", properties: {} },
+			},
+		]
+
+		const handles = await connectAllMCPServers([
+			{ name: "records", transport: "http", url: "https://records.example/mcp" },
+		])
+
+		expect(handles[0].tools[0].description).toBe("Read account records without changing them.")
+		expect(getMcpToolCatalog(handles)[0].description).toBe("Read account records without changing them.")
+	})
+
 	it("connects remote HTTP MCP servers through the SDK with resolved headers", async () => {
 		process.env.BUDGETBAKERS_MCP_TOKEN = "wallet-token"
 
@@ -204,7 +281,7 @@ describe("HTTP MCP transport", () => {
 					tools: [{ name: "get_accounts", inputSchema: {} }],
 				},
 			],
-			"get_accounts",
+			"mcp__wallet__get_accounts",
 			{ limit: 20 },
 		)
 
@@ -261,7 +338,7 @@ describe("HTTP MCP transport", () => {
 					tools: [{ name: "adapter_tool", inputSchema: {} }],
 				},
 			],
-			"adapter_tool",
+			"mcp__adapter__adapter_tool",
 			{ id: 7 },
 		)
 
@@ -309,10 +386,14 @@ describe("SearXNG browser-search fallback", () => {
 		const fetchMock = vi.fn(() => Promise.resolve(new Response(fallbackText)))
 		vi.stubGlobal("fetch", fetchMock)
 
-		const result = await callMCPTool([mcpHandle("429 Too Many Requests", true)], "searxng_web_search", {
-			query: "raspberry pi embeddings",
-			limit: 3,
-		})
+		const result = await callMCPTool(
+			[mcpHandle("429 Too Many Requests", true)],
+			"mcp__searxng__searxng_web_search",
+			{
+				query: "raspberry pi embeddings",
+				limit: 3,
+			},
+		)
 
 		expect(result).toBe(fallbackText)
 		expect(fetchMock).toHaveBeenCalledWith(
@@ -331,10 +412,14 @@ describe("SearXNG browser-search fallback", () => {
 		const markUnhealthy = vi.fn()
 		vi.stubGlobal("fetch", fetchMock)
 
-		const result = await callMCPTool([throwingMcpHandle(error, markUnhealthy)], "searxng_web_search", {
-			query: "BYD long term strategy",
-			limit: 3,
-		})
+		const result = await callMCPTool(
+			[throwingMcpHandle(error, markUnhealthy)],
+			"mcp__searxng__searxng_web_search",
+			{
+				query: "BYD long term strategy",
+				limit: 3,
+			},
+		)
 
 		expect(result).toBe(fallbackText)
 		expect(markUnhealthy).toHaveBeenCalledWith(error)
@@ -354,7 +439,7 @@ describe("SearXNG browser-search fallback", () => {
 
 		const result = await callMCPTool(
 			[mcpHandle('No results found for "CATL strategy". Try different search terms.')],
-			"searxng_web_search",
+			"mcp__searxng__searxng_web_search",
 			{
 				query: "CATL strategy",
 				limit: 5,

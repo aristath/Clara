@@ -9,6 +9,8 @@ const settings: DeviceSettings = {
 	mcpServers: [
 		{
 			name: "private",
+			title: "Private",
+			description: "Private records",
 			transport: "http",
 			url: "https://old.example",
 			headers: { Authorization: "Bearer secret", "X-Label": "old" },
@@ -21,12 +23,21 @@ describe("mobile MCP settings mutations", () => {
 		const next = applyMobileMcpMutation(settings, {
 			action: "upsert",
 			originalName: "private",
-			server: { name: "renamed", transport: "http", url: "https://new.example", headers: { "X-Label": "new" } },
+			server: {
+				name: "renamed",
+				title: "Private data",
+				description: "Read private records",
+				transport: "http",
+				url: "https://new.example",
+				headers: { "X-Label": "new" },
+			},
 		})
 
 		expect(next.mcpServers).toEqual([
 			{
 				name: "renamed",
+				title: "Private data",
+				description: "Read private records",
 				transport: "http",
 				url: "https://new.example",
 				headers: { Authorization: "Bearer secret", "X-Label": "new" },
@@ -41,6 +52,7 @@ describe("mobile MCP settings mutations", () => {
 			removeHeaders: ["X-Label"],
 		})
 		expect(replaced.mcpServers[0]?.headers).toEqual({ Authorization: "Bearer replacement" })
+		expect(replaced.mcpServers[0]).toMatchObject({ title: "Private", description: "Private records" })
 	})
 
 	it("adds stdio servers and deletes by stable name", () => {
@@ -68,5 +80,25 @@ describe("mobile MCP settings mutations", () => {
 		expect(() =>
 			applyMobileMcpMutation(settings, { action: "upsert", server: { name: "private", headers: { A: 1 } } }),
 		).toThrow("mcp_headers_invalid")
+	})
+
+	it("rejects oversized discovery metadata", () => {
+		expect(() =>
+			applyMobileMcpMutation(settings, {
+				action: "upsert",
+				server: { name: "new", title: "x".repeat(121), transport: "http", url: "https://mcp.example" },
+			}),
+		).toThrow("mcp_title_too_long")
+		expect(() =>
+			applyMobileMcpMutation(settings, {
+				action: "upsert",
+				server: {
+					name: "new",
+					description: "x".repeat(501),
+					transport: "http",
+					url: "https://mcp.example",
+				},
+			}),
+		).toThrow("mcp_description_too_long")
 	})
 })
