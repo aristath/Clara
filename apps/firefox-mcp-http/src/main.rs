@@ -146,7 +146,7 @@ fn default_max_session_seconds() -> u64 {
 }
 
 fn default_max_firefox_memory_mb() -> u64 {
-    1200
+    2048
 }
 
 fn config_path() -> PathBuf {
@@ -289,10 +289,10 @@ impl ManagedSession {
 
     async fn client(&mut self, config: &Config) -> Result<&mut McpClient> {
         let mut needs_start = self.client.is_none();
-        if let Some(client) = self.client.as_mut() {
-            if client.has_exited()? {
-                needs_start = true;
-            }
+        if let Some(client) = self.client.as_mut()
+            && client.has_exited()?
+        {
+            needs_start = true;
         }
 
         if needs_start {
@@ -726,45 +726,8 @@ fn parse_page_idx(line: &str) -> Option<u64> {
 }
 
 async fn session_memory_mb(pid: u32) -> Result<u64> {
-    match cgroup_memory_mb(pid).await {
-        Ok(Some(value)) => Ok(value),
-        Ok(None) => process_group_rss_mb(pid).await,
-        Err(err) => {
-            tracing::debug!("cgroup memory check failed: {err:#}");
-            process_group_rss_mb(pid).await
-        }
-    }
-}
-
-async fn cgroup_memory_mb(pid: u32) -> Result<Option<u64>> {
-    let cgroup = tokio::fs::read_to_string(format!("/proc/{pid}/cgroup"))
-        .await
-        .with_context(|| format!("read /proc/{pid}/cgroup"))?;
-    let Some(path) = parse_unified_cgroup_path(&cgroup) else {
-        return Ok(None);
-    };
-    let memory_path = Path::new("/sys/fs/cgroup")
-        .join(path.trim_start_matches('/'))
-        .join("memory.current");
-    let text = tokio::fs::read_to_string(&memory_path)
-        .await
-        .with_context(|| format!("read {}", memory_path.display()))?;
-    let bytes = text
-        .trim()
-        .parse::<u64>()
-        .with_context(|| format!("parse {}", memory_path.display()))?;
-    Ok(Some((bytes + 1024 * 1024 - 1) / (1024 * 1024)))
-}
-
-fn parse_unified_cgroup_path(text: &str) -> Option<&str> {
-    text.lines()
-        .find_map(|line| line.strip_prefix("0::"))
-        .filter(|path| !path.is_empty())
-}
-
-async fn process_group_rss_mb(pgid: u32) -> Result<u64> {
     let output = Command::new("ps")
-        .args(["-eo", "pgid=,rss="])
+        .args(["-eo", "pid=,ppid=,pgid=,rss="])
         .output()
         .await
         .context("measure process RSS")?;
@@ -772,16 +735,44 @@ async fn process_group_rss_mb(pgid: u32) -> Result<u64> {
         bail!("ps failed with {}", output.status);
     }
     let text = String::from_utf8_lossy(&output.stdout);
-    let rss_kb = text
+    let rss_kb = session_rss_kb(&text, pid);
+    Ok(rss_kb.div_ceil(1024))
+}
+
+fn session_rss_kb(text: &str, root_pid: u32) -> u64 {
+    let processes = text
         .lines()
         .filter_map(|line| {
             let mut parts = line.split_whitespace();
-            let group = parts.next()?.parse::<u32>().ok()?;
-            let rss = parts.next()?.parse::<u64>().ok()?;
-            (group == pgid).then_some(rss)
+            Some((
+                parts.next()?.parse::<u32>().ok()?,
+                parts.next()?.parse::<u32>().ok()?,
+                parts.next()?.parse::<u32>().ok()?,
+                parts.next()?.parse::<u64>().ok()?,
+            ))
         })
-        .sum::<u64>();
-    Ok((rss_kb + 1023) / 1024)
+        .collect::<Vec<_>>();
+
+    let mut descendants = std::collections::HashSet::from([root_pid]);
+    loop {
+        let mut changed = false;
+        for (pid, parent_pid, _, _) in &processes {
+            if descendants.contains(parent_pid) && descendants.insert(*pid) {
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    processes
+        .iter()
+        .filter(|(pid, _, process_group, _)| {
+            descendants.contains(pid) || *process_group == root_pid
+        })
+        .map(|(_, _, _, rss_kb)| rss_kb)
+        .sum()
 }
 
 #[cfg(unix)]
@@ -827,7 +818,7 @@ mod tests {
             max_pages: 3,
             idle_ttl_seconds: 600,
             max_session_seconds: 3600,
-            max_firefox_memory_mb: 1200,
+            max_firefox_memory_mb: 2048,
         }
     }
 
@@ -870,11 +861,13 @@ mod tests {
     }
 
     #[test]
-    fn parses_unified_cgroup_path() {
+    fn sums_process_group_and_descendant_rss() {
         assert_eq!(
-            parse_unified_cgroup_path("0::/user.slice/user-1000.slice/app.slice/foo.service\n"),
-            Some("/user.slice/user-1000.slice/app.slice/foo.service")
+            session_rss_kb(
+                "100 1 100 100\n101 100 100 200\n102 101 102 300\n103 1 100 400\n104 1 200 500\n",
+                100,
+            ),
+            1000
         );
-        assert_eq!(parse_unified_cgroup_path("12:cpu:/legacy\n"), None);
     }
 }
