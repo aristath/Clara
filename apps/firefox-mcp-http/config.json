@@ -1,12 +1,12 @@
 {
 	"host": "0.0.0.0",
 	"port": 8892,
-	"mcpCommand": "iota-firefox-mcp",
+	"mcpCommand": "/var/home/aristath/clara/apps/firefox-mcp-http/firefox-mcp",
 	"timeoutMs": 60000,
 	"publicBaseUrl": "http://192.168.1.22:8892",
 	"fileRoots": ["/tmp"],
 	"maxPages": 3,
 	"idleTtlSeconds": 600,
 	"maxSessionSeconds": 3600,
-	"maxFirefoxMemoryMb": 1200
+	"maxFirefoxMemoryMb": 2048
 }
