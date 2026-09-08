@@ -4,7 +4,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteDiskIOException
+import android.database.sqlite.SQLiteFullException
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import clara.app.system.automation.AutomationAction
 import clara.app.system.automation.AutomationActionKind
 import clara.app.system.automation.AutomationLocalRunRecord
@@ -39,6 +43,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.io.Closeable
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -79,6 +84,23 @@ private data class MessagePayloadChunk(
 	val firstChunk: String,
 )
 
+enum class MirrorWriteFailure {
+	BUSY,
+	STORAGE_FULL,
+	DISK_IO,
+	REJECTED,
+	UNKNOWN,
+}
+
+data class MirrorWriteResult(
+	val committed: Boolean,
+	val failure: MirrorWriteFailure? = null,
+) {
+	companion object {
+		val SUCCESS = MirrorWriteResult(committed = true)
+	}
+}
+
 /**
  * The app's encrypted working replica. Core remains authoritative; the UI
  * reads this last-confirmed cache plus durable optimistic events while Core is
@@ -97,21 +119,22 @@ private data class MessagePayloadChunk(
  */
 class MirrorDb(
 	context: Context,
-) : SQLiteOpenHelper(context, NAME, null, VERSION) {
+) : Closeable {
 	private val appContext = context.applicationContext
 	private val sensitivePayloads = SensitivePayloadCodec(appContext)
+	private val databaseLease = acquireDatabase(appContext, this)
 
-	init {
-		setWriteAheadLoggingEnabled(true)
-	}
+	val readableDatabase: SQLiteDatabase
+		get() = databaseLease.helper.readableDatabase
 
-	override fun onConfigure(db: SQLiteDatabase) {
-		super.onConfigure(db)
+	val writableDatabase: SQLiteDatabase
+		get() = databaseLease.helper.writableDatabase
+
+	private fun configureDatabase(db: SQLiteDatabase) {
 		db.setForeignKeyConstraintsEnabled(true)
-		db.execPerConnectionSQL("PRAGMA busy_timeout = $SQLITE_BUSY_TIMEOUT_MS", emptyArray())
 	}
 
-	override fun onCreate(db: SQLiteDatabase) {
+	private fun createDatabase(db: SQLiteDatabase) {
 		db.execSQL(
 			"""CREATE TABLE mirror (
 				entity TEXT NOT NULL,
@@ -173,7 +196,7 @@ class MirrorDb(
 		createV28Tables(db)
 	}
 
-	override fun onUpgrade(
+	private fun upgradeDatabase(
 		db: SQLiteDatabase,
 		oldVersion: Int,
 		newVersion: Int,
@@ -217,8 +240,7 @@ class MirrorDb(
 		}
 	}
 
-	override fun onOpen(db: SQLiteDatabase) {
-		super.onOpen(db)
+	private fun openDatabase(db: SQLiteDatabase) {
 		if (!db.isReadOnly) {
 			runLegacyCacheMaintenanceOnce(db)
 		}
@@ -850,15 +872,16 @@ class MirrorDb(
 		rows: Map<String, String>,
 	) {
 		val now = System.currentTimeMillis()
+		val prepared = rows.map { (rowkey, payload) -> Triple(rowkey, payload, encodeMirrorPayload(entity, rowkey, payload)) }
 		val db = writableDatabase
 		db.beginTransaction()
 		try {
-			for ((rowkey, payload) in rows) {
+			for ((rowkey, payload, encodedPayload) in prepared) {
 				val cv =
 					ContentValues().apply {
 						put("entity", entity)
 						put("rowkey", rowkey)
-						put("payload", encodeMirrorPayload(entity, rowkey, payload))
+						put("payload", encodedPayload)
 						put("updated_at", now)
 					}
 				db.insertWithOnConflict("mirror", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
@@ -894,17 +917,18 @@ class MirrorDb(
 		rows: Map<String, String>,
 	) {
 		val now = System.currentTimeMillis()
+		val prepared = rows.map { (rowkey, payload) -> Triple(rowkey, payload, encodeMirrorPayload(entity, rowkey, payload)) }
 		val db = writableDatabase
 		db.beginTransaction()
 		try {
 			db.delete("mirror", "entity = ?", arrayOf(entity))
 			if (entity == "messages") db.delete("message_index", null, null)
-			for ((rowkey, payload) in rows) {
+			for ((rowkey, payload, encodedPayload) in prepared) {
 				val values =
 					ContentValues().apply {
 						put("entity", entity)
 						put("rowkey", rowkey)
-						put("payload", encodeMirrorPayload(entity, rowkey, payload))
+						put("payload", encodedPayload)
 						put("updated_at", now)
 					}
 				db.insertOrThrow("mirror", null, values)
@@ -926,30 +950,30 @@ class MirrorDb(
 		now: Long = System.currentTimeMillis(),
 	): Int {
 		require(now > 0)
-		val commands =
+		val prepared =
 			rows.map { (rowkey, payload) ->
 				val value = Json.parseToJsonElement(payload).jsonObject
 				val id = value["id"]?.jsonPrimitive?.content?.lowercase()?.takeIf(UUID_PATTERN::matches)
 					?: throw IllegalArgumentException("Invalid device command id")
 				require(rowkey == "deviceCommands:$id") { "Device command row key does not match its id" }
-				id
+				Triple(rowkey, encodeMirrorPayload("deviceCommands", rowkey, payload), id)
 			}
 		val database = writableDatabase
 		database.beginTransaction()
 		try {
 			database.delete("mirror", "entity = ?", arrayOf("deviceCommands"))
-			for ((rowkey, payload) in rows) {
+			for ((rowkey, encodedPayload) in prepared) {
 				val values =
 					ContentValues().apply {
 						put("entity", "deviceCommands")
 						put("rowkey", rowkey)
-						put("payload", encodeMirrorPayload("deviceCommands", rowkey, payload))
+						put("payload", encodedPayload)
 						put("updated_at", now)
 					}
 				database.insertOrThrow("mirror", null, values)
 			}
 			var queued = 0
-			for (id in commands) {
+			for ((_, _, id) in prepared) {
 				val idemKey = "device-command-ack-$id"
 				val payload = buildJsonObject { put("id", id) }
 				val values =
@@ -1081,15 +1105,16 @@ class MirrorDb(
 			require(rowkey == "messages:$messageId")
 		}
 		val now = System.currentTimeMillis()
+		val prepared = rows.map { (rowkey, payload) -> Triple(rowkey, payload, encodeMirrorPayload("messages", rowkey, payload)) }
 		val db = writableDatabase
 		db.beginTransaction()
 		try {
-			for ((rowkey, payload) in rows) {
+			for ((rowkey, payload, encodedPayload) in prepared) {
 				val values =
 					ContentValues().apply {
 						put("entity", "messages")
 						put("rowkey", rowkey)
-						put("payload", encodeMirrorPayload("messages", rowkey, payload))
+						put("payload", encodedPayload)
 						put("updated_at", now)
 					}
 				db.insertWithOnConflict("mirror", null, values, SQLiteDatabase.CONFLICT_REPLACE)
@@ -3796,6 +3821,20 @@ class MirrorDb(
 		draftUpdates: Map<String, String?>,
 	): Boolean = enqueueOutboxAndReplaceDrafts(op, payload, idemKey, draftUpdates)
 
+	fun enqueueChatComposerMutationResult(
+		op: String,
+		payload: JsonObject,
+		idemKey: String,
+		draftKeysToClear: Set<String>,
+	): MirrorWriteResult = enqueueChatComposerMutationResult(op, payload, idemKey, draftKeysToClear.associateWith { null })
+
+	fun enqueueChatComposerMutationResult(
+		op: String,
+		payload: JsonObject,
+		idemKey: String,
+		draftUpdates: Map<String, String?>,
+	): MirrorWriteResult = enqueueOutboxAndReplaceDraftsResult(op, payload, idemKey, draftUpdates)
+
 	/**
 	 * Atomically queue an ordinary mutation and update its UI drafts. Mutations
 	 * that require local-id or history projection rows use their domain-specific
@@ -3806,11 +3845,18 @@ class MirrorDb(
 		payload: JsonObject,
 		idemKey: String,
 		draftUpdates: Map<String, String?>,
-	): Boolean {
+	): Boolean = enqueueOutboxAndReplaceDraftsResult(op, payload, idemKey, draftUpdates).committed
+
+	fun enqueueOutboxAndReplaceDraftsResult(
+		op: String,
+		payload: JsonObject,
+		idemKey: String,
+		draftUpdates: Map<String, String?>,
+	): MirrorWriteResult {
 		require(localReferenceForCreate(op, payload) == null)
 		require(rpcLocalReferenceForCreate(op, payload) == null)
 		require(sessionHistoryProjectionForMutation(op, payload) == null)
-		return runCatching {
+		return captureWriteFailure("queue $op") {
 			val database = writableDatabase
 			database.beginTransaction()
 			try {
@@ -3822,7 +3868,7 @@ class MirrorDb(
 			} finally {
 				database.endTransaction()
 			}
-		}.getOrDefault(false)
+		}
 	}
 
 	/** Queue a mutation and update encrypted form drafts in the same SQLite transaction. */
@@ -4758,8 +4804,12 @@ class MirrorDb(
 
 	/** Replace a related set of draft fields atomically. */
 	fun replaceDrafts(updates: Map<String, String?>): Boolean {
-		if (updates.isEmpty()) return true
-		return runCatching {
+		return replaceDraftsResult(updates).committed
+	}
+
+	fun replaceDraftsResult(updates: Map<String, String?>): MirrorWriteResult {
+		if (updates.isEmpty()) return MirrorWriteResult.SUCCESS
+		return captureWriteFailure("replace drafts") {
 			val database = writableDatabase
 			database.beginTransaction()
 			try {
@@ -4769,7 +4819,7 @@ class MirrorDb(
 			} finally {
 				database.endTransaction()
 			}
-		}.getOrDefault(false)
+		}
 	}
 
 	/** Replace a related set of Keystore-encrypted form drafts atomically. */
@@ -4786,6 +4836,38 @@ class MirrorDb(
 				database.endTransaction()
 			}
 		}.getOrDefault(false)
+	}
+
+	private inline fun captureWriteFailure(
+		operation: String,
+		block: () -> Boolean,
+	): MirrorWriteResult =
+		try {
+			if (block()) MirrorWriteResult.SUCCESS else MirrorWriteResult(false, MirrorWriteFailure.REJECTED)
+		} catch (error: Throwable) {
+			val failure = classifyWriteFailure(error)
+			Log.w(TAG, "$operation failed: ${failure.name.lowercase()}", error)
+			MirrorWriteResult(false, failure)
+		}
+
+	private fun classifyWriteFailure(error: Throwable): MirrorWriteFailure {
+		var current: Throwable? = error
+		while (current != null) {
+			when (current) {
+				is SQLiteDatabaseLockedException -> return MirrorWriteFailure.BUSY
+				is SQLiteFullException -> return MirrorWriteFailure.STORAGE_FULL
+				is SQLiteDiskIOException -> return MirrorWriteFailure.DISK_IO
+			}
+			val message = current.message.orEmpty()
+			if (message.contains("SQLITE_BUSY", ignoreCase = true) || message.contains("database is locked", ignoreCase = true)) {
+				return MirrorWriteFailure.BUSY
+			}
+			if (message.contains("SQLITE_FULL", ignoreCase = true) || message.contains("database or disk is full", ignoreCase = true)) {
+				return MirrorWriteFailure.STORAGE_FULL
+			}
+			current = current.cause
+		}
+		return MirrorWriteFailure.UNKNOWN
 	}
 
 	fun loadSensitiveDraft(key: String): String? {
@@ -5048,10 +5130,100 @@ class MirrorDb(
 		EMITTED,
 	}
 
+	override fun close() {
+		databaseLease.close()
+	}
+
+	/**
+	 * Every repository, service, receiver, and activity in the app process must
+	 * share Android's one SQLite connection pool for the mirror. Independent
+	 * SQLiteOpenHelper instances each create their own writer pool and can time
+	 * one another out even though they target the same WAL database.
+	 */
+	private class SharedOpenHelper(
+		context: Context,
+		private val owner: MirrorDb,
+	) : SQLiteOpenHelper(context, NAME, null, VERSION) {
+		init {
+			setWriteAheadLoggingEnabled(true)
+		}
+
+		override fun onConfigure(db: SQLiteDatabase) {
+			super.onConfigure(db)
+			owner.configureDatabase(db)
+		}
+
+		override fun onCreate(db: SQLiteDatabase) = owner.createDatabase(db)
+
+		override fun onUpgrade(
+			db: SQLiteDatabase,
+			oldVersion: Int,
+			newVersion: Int,
+		) = owner.upgradeDatabase(db, oldVersion, newVersion)
+
+		override fun onOpen(db: SQLiteDatabase) {
+			super.onOpen(db)
+			owner.openDatabase(db)
+		}
+	}
+
+	private data class SharedDatabase(
+		val helper: SharedOpenHelper,
+		var references: Int,
+	)
+
+	private class DatabaseLease(
+		private val key: String,
+		private val shared: SharedDatabase,
+	) : Closeable {
+		val helper: SharedOpenHelper
+			get() = shared.helper
+
+		private var closed = false
+
+		override fun close() {
+			synchronized(this) {
+				if (closed) return
+				closed = true
+			}
+			releaseDatabase(key, shared)
+		}
+	}
+
 	companion object {
-		private const val SQLITE_BUSY_TIMEOUT_MS = 5_000
+		private const val TAG = "MirrorDb"
 		const val NAME = "mirror.db"
 		const val VERSION = 28
+		private val sharedDatabases = mutableMapOf<String, SharedDatabase>()
+
+		private fun acquireDatabase(
+			context: Context,
+			owner: MirrorDb,
+		): DatabaseLease {
+			val key = context.getDatabasePath(NAME).absolutePath
+			val shared =
+				synchronized(sharedDatabases) {
+					sharedDatabases[key]?.also { it.references += 1 }
+						?: SharedDatabase(SharedOpenHelper(context, owner), references = 1).also { sharedDatabases[key] = it }
+				}
+			return DatabaseLease(key, shared)
+		}
+
+		private fun releaseDatabase(
+			key: String,
+			shared: SharedDatabase,
+		) {
+			synchronized(sharedDatabases) {
+				if (sharedDatabases[key] !== shared) return
+				shared.references -= 1
+				check(shared.references >= 0) { "Mirror database reference count underflow" }
+				if (shared.references == 0) {
+					sharedDatabases.remove(key)
+					shared.helper.close()
+				}
+			}
+		}
+
 		private const val LEGACY_CACHE_MAINTENANCE = "legacy-cache-v28"
 		private const val CACHE_READ_PAGE_SIZE = 64
 		private const val CACHE_INLINE_PAYLOAD_CHARS = 8 * 1_024

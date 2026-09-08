@@ -1,5 +1,6 @@
 package clara.app.ui.screens
 
+import clara.app.system.chat.ChatWriteFailure
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -42,5 +43,21 @@ class ChatSurfaceModelTest {
 	fun `composer only blocks while this chat send is awaiting acknowledgement`() {
 		assertEquals(true, isComposerBlocked(chatStartPending = true))
 		assertEquals(false, isComposerBlocked(chatStartPending = false))
+	}
+
+	@Test
+	fun `chat write failures distinguish contention storage and disk errors`() {
+		assertEquals(
+			"Clara is updating local chat history. Your message is still here; try again in a moment.",
+			chatWriteFailureMessage(ChatWriteFailure.DATABASE_BUSY, "message"),
+		)
+		assertEquals(
+			"This phone is out of storage, so Clara couldn’t save your draft.",
+			chatWriteFailureMessage(ChatWriteFailure.STORAGE_FULL, "draft"),
+		)
+		assertEquals(
+			"Android couldn’t write Clara’s local data. Your attachment is still here; try again.",
+			chatWriteFailureMessage(ChatWriteFailure.DISK_IO, "attachment"),
+		)
 	}
 }
