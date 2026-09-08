@@ -2,7 +2,7 @@ import { json } from "$lib/server/http-kit"
 import type { RequestHandler } from "$lib/server/http-kit"
 import { errorMessage } from "@clara/shared"
 import { readJsonObjectBody } from "$lib/server/http"
-import { createChatSession, listChatSessions } from "$lib/server/chat/sessions"
+import { createChatSession, listChatSessions, publicChatSession } from "$lib/server/chat/sessions"
 
 export const GET: RequestHandler = ({ url }) => {
 	try {
@@ -17,7 +17,7 @@ export const GET: RequestHandler = ({ url }) => {
 export const POST: RequestHandler = async ({ request }) => {
 	try {
 		const body = await readJsonObjectBody(request)
-		return json(createChatSession(body?.name), { status: 201 })
+		return json(publicChatSession(createChatSession(body?.name)), { status: 201 })
 	} catch (err: unknown) {
 		console.error("Failed to create session:", errorMessage(err))
 		throw err

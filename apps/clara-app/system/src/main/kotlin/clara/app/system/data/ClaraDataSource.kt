@@ -290,6 +290,10 @@ class ServiceClaraDataSource(
 		params: JsonObject,
 	): JsonElement {
 		val live = DataSyncService.INSTANCE
+		if (method in PRIVATE_SESSION_RPC_METHODS) {
+			if (live == null) error("Clara is offline")
+			return live.rpc(method, params)
+		}
 		if (live != null) {
 			val result = runCatching { live.rpc(method, params) }
 			result.getOrNull()?.let { return it }
@@ -323,6 +327,8 @@ class ServiceClaraDataSource(
 		mirror.close()
 	}
 }
+
+private val PRIVATE_SESSION_RPC_METHODS = setOf("sessions.private", "sessions.public", "sessions.unlock", "sessions.lock")
 
 internal object MirrorJson {
 	fun parseObject(value: String): JsonObject? =

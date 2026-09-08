@@ -27,6 +27,10 @@ export interface SessionStore {
 	isCreating: boolean
 	rename: (id: string, name: string) => Promise<SessionRow>
 	setArchived: (id: string, archived: boolean) => Promise<SessionRow>
+	markPrivate: (id: string, password: string) => Promise<SessionRow>
+	makePublic: (id: string) => Promise<SessionRow>
+	unlock: (id: string, password: string) => Promise<SessionRow>
+	lock: (id: string) => Promise<SessionRow>
 	remove: (id: string) => Promise<void>
 	isMutating: boolean
 	setPollingPaused: (paused: boolean) => void
@@ -135,6 +139,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 		onError: (error) => notifications.show({ color: "red", title: "Delete failed", message: errorMessage(error) }),
 	})
 
+	const privacyMutation = useMutation({
+		mutationFn: (input: { id: string; action: "private" | "public" | "unlock" | "lock"; password?: string }) => {
+			switch (input.action) {
+				case "private":
+					return clara.sessions.markPrivate(input.id, input.password ?? "")
+				case "public":
+					return clara.sessions.makePublic(input.id)
+				case "unlock":
+					return clara.sessions.unlock(input.id, input.password ?? "")
+				case "lock":
+					return clara.sessions.lock(input.id)
+			}
+		},
+		onSuccess: async (updated) => {
+			for (const archived of [false, true]) {
+				queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(archived), (current = []) =>
+					current.map((item) => (item.id === updated.id ? updated : item)),
+				)
+			}
+			if (updated.locked) queryClient.removeQueries({ queryKey: queryKeys.sessions.messages(updated.id) })
+			await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
+		},
+	})
+
 	const store: SessionStore = {
 		sessions,
 		isLoading: sessionsQuery.isLoading,
@@ -153,8 +181,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 		isCreating: createMutation.isPending,
 		rename: (id, name) => updateMutation.mutateAsync({ id, patch: { name } }),
 		setArchived: (id, archived) => updateMutation.mutateAsync({ id, patch: { archived } }),
+		markPrivate: (id, password) => privacyMutation.mutateAsync({ id, action: "private", password }),
+		makePublic: (id) => privacyMutation.mutateAsync({ id, action: "public" }),
+		unlock: (id, password) => privacyMutation.mutateAsync({ id, action: "unlock", password }),
+		lock: (id) => privacyMutation.mutateAsync({ id, action: "lock" }),
 		remove: (id) => deleteMutation.mutateAsync(id).then(() => undefined),
-		isMutating: updateMutation.isPending || deleteMutation.isPending || createMutation.isPending,
+		isMutating:
+			updateMutation.isPending ||
+			deleteMutation.isPending ||
+			createMutation.isPending ||
+			privacyMutation.isPending,
 		setPollingPaused,
 	}
 

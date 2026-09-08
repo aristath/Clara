@@ -98,6 +98,8 @@ export interface SessionRow {
 	agent_id: string | null
 	archived_at?: number | null
 	latest_message?: string | null
+	private: boolean
+	locked: boolean
 }
 
 export type Session = SessionRow

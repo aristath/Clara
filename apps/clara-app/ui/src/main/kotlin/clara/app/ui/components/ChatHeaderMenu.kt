@@ -6,6 +6,9 @@ import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -28,6 +31,10 @@ enum class ChatHeaderAction {
 	USE_SKILL,
 	COMPACT,
 	CLEAR,
+	MAKE_PRIVATE,
+	MAKE_PUBLIC,
+	UNLOCK,
+	LOCK,
 	ARCHIVE,
 	DELETE,
 }
@@ -35,6 +42,8 @@ enum class ChatHeaderAction {
 data class ChatHeaderState(
 	val hasActiveChat: Boolean = false,
 	val archived: Boolean = false,
+	val isPrivate: Boolean = false,
+	val locked: Boolean = false,
 )
 
 @Composable
@@ -63,12 +72,37 @@ fun ChatHeaderMenu(
 			DropdownMenuItem(
 				text = { Text("Rename") },
 				onClick = { choose(ChatHeaderAction.RENAME) },
-				enabled = state.hasActiveChat,
+				enabled = state.hasActiveChat && !state.locked,
 			)
+			if (!state.isPrivate) {
+				DropdownMenuItem(
+					text = { Text("Make private") },
+					leadingIcon = { Icon(Icons.Outlined.Shield, contentDescription = null) },
+					onClick = { choose(ChatHeaderAction.MAKE_PRIVATE) },
+					enabled = state.hasActiveChat,
+				)
+			} else if (state.locked) {
+				DropdownMenuItem(
+					text = { Text("Unlock") },
+					leadingIcon = { Icon(Icons.Outlined.LockOpen, contentDescription = null) },
+					onClick = { choose(ChatHeaderAction.UNLOCK) },
+				)
+			} else {
+				DropdownMenuItem(
+					text = { Text("Lock") },
+					leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+					onClick = { choose(ChatHeaderAction.LOCK) },
+				)
+				DropdownMenuItem(
+					text = { Text("Remove privacy") },
+					leadingIcon = { Icon(Icons.Outlined.LockOpen, contentDescription = null) },
+					onClick = { choose(ChatHeaderAction.MAKE_PUBLIC) },
+				)
+			}
 			DropdownMenuItem(
 				text = { Text("Compact history") },
 				onClick = { choose(ChatHeaderAction.COMPACT) },
-				enabled = state.hasActiveChat,
+				enabled = state.hasActiveChat && !state.locked,
 			)
 			DropdownMenuItem(
 				text = { Text(if (state.archived) "Restore from archive" else "Archive") },

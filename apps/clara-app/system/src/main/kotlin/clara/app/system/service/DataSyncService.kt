@@ -813,7 +813,7 @@ class DataSyncService : Service() {
 		engine.nudgeWrites()
 	}
 
-	/** Execute a side-effect-free authenticated read over the live pipe. */
+	/** Execute an authenticated request/response operation over the live pipe. */
 	suspend fun rpc(
 		method: String,
 		params: JsonObject = JsonObject(emptyMap()),
@@ -826,7 +826,9 @@ class DataSyncService : Service() {
 					val reason = (response["error"] as? JsonPrimitive)?.content ?: "Request failed"
 					error(reason)
 				}
-				(response["result"] ?: JsonNull).also { result -> db.cacheRpc(method, params, result) }
+				(response["result"] ?: JsonNull).also { result ->
+					if (method !in PRIVATE_SESSION_RPC_METHODS) db.cacheRpc(method, params, result)
+				}
 			}
 		}
 
@@ -1354,6 +1356,8 @@ class DataSyncService : Service() {
 		}
 	}
 }
+
+private val PRIVATE_SESSION_RPC_METHODS = setOf("sessions.private", "sessions.public", "sessions.unlock", "sessions.lock")
 
 internal fun commitPairingState(
 	commit: () -> Boolean,

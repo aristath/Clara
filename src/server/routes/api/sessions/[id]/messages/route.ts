@@ -3,7 +3,14 @@ import type { RequestHandler } from "$lib/server/http-kit"
 import { errorMessage, errorStatus } from "@clara/shared"
 import { readJsonObjectBody } from "$lib/server/http"
 import type { MessageRole } from "$lib/types/chat"
-import { appendChatMessage, deleteChatMessages, loadChatMessages, replaceChatMessages } from "$lib/server/chat/sessions"
+import { SessionLockedError } from "$lib/server/chat/privacy"
+import {
+	appendChatMessage,
+	deleteChatMessages,
+	loadChatMessages,
+	replaceChatMessages,
+	requireUnlockedChatSession,
+} from "$lib/server/chat/sessions"
 
 const VALID_ROLES: MessageRole[] = ["user", "assistant"]
 
@@ -31,8 +38,10 @@ function validateReplacementMessages(value: unknown): { role: MessageRole; conte
 
 export const GET: RequestHandler = ({ params }) => {
 	try {
+		if (!requireUnlockedChatSession(params.id)) error(404, "Session not found")
 		return json(loadChatMessages(params.id))
 	} catch (err: unknown) {
+		if (err instanceof SessionLockedError) error(423, err.message)
 		console.error("Failed to load messages:", errorMessage(err))
 		throw err
 	}
@@ -42,6 +51,7 @@ export const GET: RequestHandler = ({ params }) => {
 // Server-owned compaction does not use this route.
 export const PUT: RequestHandler = async ({ params, request }) => {
 	try {
+		if (!requireUnlockedChatSession(params.id)) error(404, "Session not found")
 		const body = await readJsonObjectBody(request)
 		const messages = validateReplacementMessages(body.messages)
 
@@ -49,6 +59,7 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 
 		return json({ ok: true })
 	} catch (err: unknown) {
+		if (err instanceof SessionLockedError) error(423, err.message)
 		if (errorStatus(err)) throw err
 		console.error("Failed to replace messages:", errorMessage(err))
 		throw err
@@ -57,10 +68,12 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 
 export const DELETE: RequestHandler = ({ params }) => {
 	try {
+		if (!requireUnlockedChatSession(params.id)) error(404, "Session not found")
 		if (!deleteChatMessages(params.id)) error(404, "Session not found")
 
 		return json({ ok: true })
 	} catch (err: unknown) {
+		if (err instanceof SessionLockedError) error(423, err.message)
 		if (errorStatus(err)) throw err
 		console.error("Failed to delete messages:", errorMessage(err))
 		throw err
@@ -69,6 +82,7 @@ export const DELETE: RequestHandler = ({ params }) => {
 
 export const POST: RequestHandler = async ({ params, request }) => {
 	try {
+		if (!requireUnlockedChatSession(params.id)) error(404, "Session not found")
 		const body = await readJsonObjectBody(request)
 		const role = body?.role
 		const content = body?.content
@@ -84,6 +98,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
 
 		return json(result)
 	} catch (err: unknown) {
+		if (err instanceof SessionLockedError) error(423, err.message)
 		if (errorStatus(err)) throw err
 		console.error("Failed to append message:", errorMessage(err))
 		throw err

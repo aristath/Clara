@@ -35,4 +35,16 @@ describe("chat completion notifications", () => {
 			body: "Clara could not finish: model offline",
 		})
 	})
+
+	it("does not put private chat content in phone notifications", () => {
+		const notification = chatCompletionNotification(
+			{ id: "run-private", sessionId: "private", assistantContent: "The confidential answer" },
+			"done",
+			undefined,
+			"Confidential title",
+			true,
+		)
+		expect(notification).toMatchObject({ title: "Private chat", body: "Clara finished a private chat." })
+		expect(JSON.stringify(notification)).not.toContain("confidential")
+	})
 })

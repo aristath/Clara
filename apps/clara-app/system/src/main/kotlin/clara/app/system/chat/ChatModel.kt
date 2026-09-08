@@ -118,6 +118,8 @@ data class ChatSession(
 	val name: String,
 	val updatedAt: Long,
 	val archived: Boolean = false,
+	val isPrivate: Boolean = false,
+	val locked: Boolean = false,
 )
 
 /** Test seam for the native chat surface. */
@@ -1173,6 +1175,8 @@ internal fun parseChatSession(payload: String): ChatSession? =
 			name = row["name"]?.jsonPrimitive?.content ?: "Session",
 			updatedAt = row["updated_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
 			archived = row["archived_at"]?.let { it !is JsonNull } == true,
+			isPrivate = row["private"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
+			locked = row["locked"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
 		)
 	}.getOrNull()
 

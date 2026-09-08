@@ -1,4 +1,5 @@
-import type { SessionRow as Session } from "@clara/shared"
+import { errorMessage, type SessionRow as Session } from "@clara/shared"
+import { notifications } from "@mantine/notifications"
 import { MessageSquarePlus } from "lucide-react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
@@ -7,6 +8,7 @@ import { useSessions } from "../session-context"
 import { DeleteSessionModal } from "./DeleteSessionModal"
 import { RenameSessionModal } from "./RenameSessionModal"
 import { SessionRow } from "./SessionRow"
+import { PrivacySessionModal } from "./PrivacySessionModal"
 
 /**
  * The drawer's chat history. Lists active/archived sessions, opens one into the
@@ -17,11 +19,28 @@ export function Recents({ onAfterSelect }: { onAfterSelect: () => void }) {
 	const navigate = useNavigate()
 	const [renameTarget, setRenameTarget] = useState<Session | null>(null)
 	const [deleteTarget, setDeleteTarget] = useState<Session | null>(null)
+	const [privacyTarget, setPrivacyTarget] = useState<Session | null>(null)
+	const [privacyMode, setPrivacyMode] = useState<"protect" | "unlock">("protect")
 
 	function open(id: string) {
+		const target = store.sessions.find((session) => session.id === id)
+		if (target?.locked) {
+			setPrivacyTarget(target)
+			setPrivacyMode("unlock")
+			return
+		}
 		store.selectSession(id)
 		void navigate("/chat")
 		onAfterSelect()
+	}
+
+	function openPrivacy(session: Session, mode: "protect" | "unlock") {
+		setPrivacyTarget(session)
+		setPrivacyMode(mode)
+	}
+
+	function reportPrivacyError(error: unknown) {
+		notifications.show({ color: "red", title: "Chat privacy failed", message: errorMessage(error) })
 	}
 
 	function newChat() {
@@ -76,6 +95,10 @@ export function Recents({ onAfterSelect }: { onAfterSelect: () => void }) {
 						onRename={() => setRenameTarget(session)}
 						onArchiveToggle={() => void store.setArchived(session.id, !store.archivedMode)}
 						onDelete={() => setDeleteTarget(session)}
+						onMakePrivate={() => openPrivacy(session, "protect")}
+						onMakePublic={() => void store.makePublic(session.id).catch(reportPrivacyError)}
+						onUnlock={() => openPrivacy(session, "unlock")}
+						onLock={() => void store.lock(session.id).catch(reportPrivacyError)}
 					/>
 				))}
 				{store.sessions.length === 0 ? (
@@ -101,6 +124,24 @@ export function Recents({ onAfterSelect }: { onAfterSelect: () => void }) {
 				busy={store.isMutating}
 				onClose={() => setDeleteTarget(null)}
 				onConfirm={confirmDelete}
+			/>
+			<PrivacySessionModal
+				key={`${privacyMode}:${privacyTarget?.id ?? "none"}`}
+				session={privacyTarget}
+				mode={privacyMode}
+				busy={store.isMutating}
+				onClose={() => setPrivacyTarget(null)}
+				onSubmit={async (password) => {
+					if (!privacyTarget) return
+					if (privacyMode === "protect") {
+						await store.markPrivate(privacyTarget.id, password)
+					} else {
+						await store.unlock(privacyTarget.id, password)
+						store.selectSession(privacyTarget.id)
+						void navigate("/chat")
+						onAfterSelect()
+					}
+				}}
 			/>
 		</div>
 	)

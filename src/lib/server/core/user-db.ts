@@ -22,7 +22,8 @@ function buildHandle(db: DatabaseType) {
 	    created_at INTEGER NOT NULL,
 	    updated_at INTEGER NOT NULL,
 	    agent_id   TEXT,
-	    archived_at INTEGER
+	    archived_at INTEGER,
+	    meta       TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(meta))
 	  )
 	`)
 	const sessionCols = db.prepare(`PRAGMA table_info(sessions)`).all() as { name: string }[]
@@ -31,6 +32,9 @@ function buildHandle(db: DatabaseType) {
 	}
 	if (!sessionCols.some((col) => col.name === "name_source")) {
 		db.exec(`ALTER TABLE sessions ADD COLUMN name_source TEXT NOT NULL DEFAULT 'manual'`)
+	}
+	if (!sessionCols.some((col) => col.name === "meta")) {
+		db.exec(`ALTER TABLE sessions ADD COLUMN meta TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(meta))`)
 	}
 	// Names produced by older Clara releases were placeholders, not user choices.
 	// Mark only those recognizable formats for replacement; every other existing
@@ -726,6 +730,8 @@ function buildHandle(db: DatabaseType) {
 		),
 		updateSessionAgent: db.prepare(`UPDATE sessions SET agent_id = ?, updated_at = ? WHERE id = ?`),
 		updateSessionArchive: db.prepare(`UPDATE sessions SET archived_at = ?, updated_at = ? WHERE id = ?`),
+		updateSessionMeta: db.prepare(`UPDATE sessions SET meta = ?, updated_at = ? WHERE id = ?`),
+		touchSessionPrivacy: db.prepare(`UPDATE sessions SET meta = meta WHERE id = ?`),
 		bumpSession: db.prepare(`UPDATE sessions SET updated_at = ? WHERE id = ?`),
 		deleteSession: db.prepare(`DELETE FROM sessions WHERE id = ?`),
 		listSessions: db.prepare(`
@@ -776,6 +782,7 @@ function buildHandle(db: DatabaseType) {
 		  JOIN sessions s ON s.id = m.session_id
 		  LEFT JOIN message_embeddings e ON e.message_id = m.id
 		  WHERE m.created_at < ?
+		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
@@ -790,6 +797,7 @@ function buildHandle(db: DatabaseType) {
 		  LEFT JOIN message_embeddings e ON e.message_id = m.id
 		  WHERE m.created_at < ?
 		    AND m.id < ?
+		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
@@ -800,6 +808,7 @@ function buildHandle(db: DatabaseType) {
 		  FROM message_embeddings e
 		  JOIN messages m ON m.id = e.message_id
 		  JOIN sessions s ON s.id = m.session_id
+		  WHERE COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
@@ -821,6 +830,7 @@ function buildHandle(db: DatabaseType) {
 		  WHERE m.id > COALESCE(r.reviewed_through_id, 0)
 		    AND m.created_at < ?
 		    AND m.content <> ''
+		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
 		  GROUP BY s.id
 		  HAVING unreviewed_count > 0
 		  ORDER BY first_unreviewed_id ASC

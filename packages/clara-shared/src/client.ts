@@ -272,6 +272,14 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			get: (id: string) => request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}`),
 			update: (id: string, patch: { name?: string; agent_id?: string | null; archived?: boolean }) =>
 				request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}`, jsonInit("PUT", patch)),
+			markPrivate: (id: string, password: string) =>
+				request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}/privacy`, jsonInit("POST", { password })),
+			makePublic: (id: string) =>
+				request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}/privacy`, { method: "DELETE" }),
+			unlock: (id: string, password: string) =>
+				request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}/unlock`, jsonInit("POST", { password })),
+			lock: (id: string) =>
+				request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}/unlock`, { method: "DELETE" }),
 			delete: (id: string) =>
 				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
 			messages: (id: string) => request<Message[]>(`/api/sessions/${encodeURIComponent(id)}/messages`),

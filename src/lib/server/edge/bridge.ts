@@ -48,6 +48,7 @@ import {
 	appendChatMessage,
 	loadChatMessages,
 	updateChatSession,
+	chatSessionIsLocked,
 } from "$lib/server/chat/sessions"
 import {
 	cleanupRecentChatRuns,
@@ -794,6 +795,7 @@ function chatSend(payload: Record<string, unknown>): WriteResult {
 	if (sessionId && !session) {
 		return { ok: false, error: "session_not_found" }
 	}
+	if (sessionId && chatSessionIsLocked(sessionId)) return { ok: false, error: "session_locked" }
 	if (sessionId && hasRunningChatRun(sessionId)) {
 		return { ok: false, error: "run_in_progress", retryable: true }
 	}
@@ -855,6 +857,7 @@ function chatSteer(payload: Record<string, unknown>): WriteResult {
 	const sessionId = str(payload.sessionId)
 	if (!sessionId) return { ok: false, error: "session_id_required" }
 	if (!getChatSession(sessionId)) return { ok: false, error: "session_not_found" }
+	if (chatSessionIsLocked(sessionId)) return { ok: false, error: "session_locked" }
 
 	const run = getSteerableChatRun(sessionId)
 	if (!run) return { ok: false, error: "no_active_run" }
