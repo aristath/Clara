@@ -6,6 +6,7 @@ import {
 	Checkbox,
 	Code,
 	Group,
+	Modal,
 	NumberInput,
 	PasswordInput,
 	ScrollArea,
@@ -21,9 +22,8 @@ import {
 	Tooltip,
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, X } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
-import { useRef } from "react"
+import { ChevronRight, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, X } from "lucide-react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
 	defaultToolPermissionProfile,
@@ -526,53 +526,30 @@ export function SettingsView() {
 				</Tabs.Panel>
 
 				<Tabs.Panel value="tools" pt="md">
-					<SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
-						<Card className="panel settings-card">
-							<Stack gap="sm">
-								<Title order={2}>MCP Servers</Title>
-								<McpServersEditor
-									servers={draft.mcpServers}
-									onChange={(mcpServers) => patch({ mcpServers })}
-								/>
-							</Stack>
-						</Card>
-						<Card className="panel settings-card">
-							<Stack gap="sm">
-								<Title order={2}>Permissions And Guard</Title>
-								<ToolPermissionsEditor
-									permissions={draft.toolPermissions}
-									tools={toolsQuery.data?.tools ?? []}
-									error={
-										toolsQuery.data?.mcp?.error ??
-										(toolsQuery.isError ? errorMessage(toolsQuery.error) : "")
-									}
-									loading={toolsQuery.isLoading}
-									onChange={(toolPermissions) => patch({ toolPermissions })}
-								/>
-								<Checkbox
-									label="Enable deterministic tool-intent guard"
-									checked={draft.toolIntentGuardEnabled}
-									onChange={(event) => patch({ toolIntentGuardEnabled: event.currentTarget.checked })}
-								/>
-								<Textarea
-									label="User request trigger phrases"
-									value={draft.toolIntentPreTurnPhrases}
-									onChange={(event) => patch({ toolIntentPreTurnPhrases: event.currentTarget.value })}
-									minRows={6}
-									autosize
-								/>
-								<Textarea
-									label="Assistant action-claim phrases"
-									value={draft.toolIntentPostTurnPhrases}
-									onChange={(event) =>
-										patch({ toolIntentPostTurnPhrases: event.currentTarget.value })
-									}
-									minRows={6}
-									autosize
-								/>
-							</Stack>
-						</Card>
-					</SimpleGrid>
+					<Card className="panel settings-card">
+						<ToolAdministration
+							servers={draft.mcpServers}
+							onServersChange={(mcpServers) => patch({ mcpServers })}
+							permissions={draft.toolPermissions}
+							onPermissionsChange={(toolPermissions) => patch({ toolPermissions })}
+							tools={toolsQuery.data?.tools ?? []}
+							error={
+								toolsQuery.data?.mcp?.error ??
+								(toolsQuery.isError ? errorMessage(toolsQuery.error) : "")
+							}
+							loading={toolsQuery.isLoading}
+							guardEnabled={draft.toolIntentGuardEnabled}
+							guardPreTurnPhrases={draft.toolIntentPreTurnPhrases}
+							guardPostTurnPhrases={draft.toolIntentPostTurnPhrases}
+							onGuardEnabledChange={(toolIntentGuardEnabled) => patch({ toolIntentGuardEnabled })}
+							onGuardPreTurnPhrasesChange={(toolIntentPreTurnPhrases) =>
+								patch({ toolIntentPreTurnPhrases })
+							}
+							onGuardPostTurnPhrasesChange={(toolIntentPostTurnPhrases) =>
+								patch({ toolIntentPostTurnPhrases })
+							}
+						/>
+					</Card>
 				</Tabs.Panel>
 
 				<Tabs.Panel value="raw" pt="md">
@@ -700,13 +677,36 @@ function AutonomyCard({
 	)
 }
 
-function McpServersEditor({
+export function ToolAdministration({
 	servers,
-	onChange,
+	onServersChange,
+	permissions,
+	onPermissionsChange,
+	tools,
+	error,
+	loading,
+	guardEnabled,
+	guardPreTurnPhrases,
+	guardPostTurnPhrases,
+	onGuardEnabledChange,
+	onGuardPreTurnPhrasesChange,
+	onGuardPostTurnPhrasesChange,
 }: {
 	servers: MCPServerConfig[]
-	onChange: (servers: MCPServerConfig[]) => void
+	onServersChange: (servers: MCPServerConfig[]) => void
+	permissions: ToolPermissionsSettings
+	onPermissionsChange: (permissions: ToolPermissionsSettings) => void
+	tools: ToolCatalogItem[]
+	error: string
+	loading: boolean
+	guardEnabled: boolean
+	guardPreTurnPhrases: string
+	guardPostTurnPhrases: string
+	onGuardEnabledChange: (enabled: boolean) => void
+	onGuardPreTurnPhrasesChange: (phrases: string) => void
+	onGuardPostTurnPhrasesChange: (phrases: string) => void
 }) {
+	const [editorOpened, setEditorOpened] = useState(false)
 	const [editingIndex, setEditingIndex] = useState<number | null>(null)
 	const [name, setName] = useState("")
 	const [title, setTitle] = useState("")
@@ -726,6 +726,56 @@ function McpServersEditor({
 		!titleTooLong &&
 		!descriptionTooLong &&
 		(transport === "stdio" ? command.trim() : url.trim())
+	const mcpToolsByServer = useMemo(() => {
+		const grouped = new Map<string, ToolCatalogItem[]>()
+		for (const tool of tools) {
+			if (tool.source !== "mcp" || !tool.serverName) continue
+			grouped.set(tool.serverName, [...(grouped.get(tool.serverName) ?? []), tool])
+		}
+		return grouped
+	}, [tools])
+	const builtinGroups = useMemo(() => groupTools(tools.filter((tool) => tool.source === "builtin")), [tools])
+
+	function profileSettings(profile: ToolPermissionProfileId): ToolPermissionProfileSettings {
+		return normalizeToolPermissions(permissions).profiles[profile] ?? defaultToolPermissionProfile(profile)
+	}
+
+	function defaultValue(profile: ToolPermissionProfileId): ToolPermissionValue {
+		return profileSettings(profile).default
+	}
+
+	function isAllowed(profile: ToolPermissionProfileId, toolName: string): boolean {
+		return toolPermissionFor({ toolPermissions: permissions }, profile, toolName) === "allow"
+	}
+
+	function updateProfile(profile: ToolPermissionProfileId, update: (profile: ToolPermissionProfileSettings) => void) {
+		const normalized = normalizeToolPermissions(permissions)
+		const current = normalized.profiles[profile] ?? defaultToolPermissionProfile(profile)
+		const nextProfile: ToolPermissionProfileSettings = {
+			default: current.default,
+			tools: { ...current.tools },
+		}
+		update(nextProfile)
+		onPermissionsChange({
+			profiles: {
+				...normalized.profiles,
+				[profile]: nextProfile,
+			},
+		})
+	}
+
+	function setDefault(profile: ToolPermissionProfileId, value: string | null) {
+		if (value !== "allow" && value !== "deny") return
+		updateProfile(profile, (settings) => {
+			settings.default = value
+		})
+	}
+
+	function setTool(profile: ToolPermissionProfileId, toolName: string, allowed: boolean) {
+		updateProfile(profile, (settings) => {
+			settings.tools[toolName] = allowed ? "allow" : "deny"
+		})
+	}
 
 	function saveServer() {
 		if (!canSave) return
@@ -748,9 +798,14 @@ function McpServersEditor({
 						args: parseMcpArgs(args),
 						env: parseEnvironment(env),
 					}
-		if (editingIndex === null) onChange([...servers, next])
-		else onChange(servers.map((server, index) => (index === editingIndex ? next : server)))
+		if (editingIndex === null) onServersChange([...servers, next])
+		else onServersChange(servers.map((server, index) => (index === editingIndex ? next : server)))
+		closeEditor()
+	}
+
+	function addServer() {
 		resetEditor()
+		setEditorOpened(true)
 	}
 
 	function editServer(index: number) {
@@ -766,6 +821,7 @@ function McpServersEditor({
 		setEnv(formatEnvironment(server.env))
 		setUrl(server.url ?? "")
 		setHeaders(formatHeaders(server.headers))
+		setEditorOpened(true)
 	}
 
 	function resetEditor() {
@@ -781,246 +837,30 @@ function McpServersEditor({
 		setHeaders("")
 	}
 
+	function closeEditor() {
+		setEditorOpened(false)
+		resetEditor()
+	}
+
 	function removeServer(index: number) {
-		onChange(servers.filter((_, itemIndex) => itemIndex !== index))
-		if (editingIndex === index) resetEditor()
-		else if (editingIndex !== null && index < editingIndex) setEditingIndex(editingIndex - 1)
+		onServersChange(servers.filter((_, itemIndex) => itemIndex !== index))
 	}
 
 	return (
 		<Stack gap="sm">
-			{servers.length > 0 ? (
-				<Stack gap="xs">
-					{servers.map((server, index) => (
-						<Group
-							key={`${server.name}-${index}`}
-							justify="space-between"
-							wrap="nowrap"
-							className="mcp-server-row"
-						>
-							<div className="min-w-0">
-								<Text size="sm" fw={800}>
-									{mcpServerTitle(server)}
-								</Text>
-								{server.description?.trim() ? <Text size="xs">{server.description}</Text> : null}
-								<Text size="xs" c="dimmed" className="truncate">
-									{server.name} · {serverLabel(server)}
-								</Text>
-								{server.headers && Object.keys(server.headers).length > 0 ? (
-									<Badge size="xs" variant="light">
-										headers
-									</Badge>
-								) : null}
-							</div>
-							<Group gap={4} wrap="nowrap">
-								<Tooltip label="Edit server">
-									<ActionIcon
-										aria-label="Edit server"
-										variant="subtle"
-										onClick={() => editServer(index)}
-									>
-										<Pencil size={15} />
-									</ActionIcon>
-								</Tooltip>
-								<Tooltip label="Remove server">
-									<ActionIcon
-										aria-label="Remove server"
-										color="red"
-										variant="subtle"
-										onClick={() => removeServer(index)}
-									>
-										<Trash2 size={15} />
-									</ActionIcon>
-								</Tooltip>
-							</Group>
-						</Group>
-					))}
-				</Stack>
-			) : (
-				<Text c="dimmed" size="sm">
-					No MCP servers configured.
-				</Text>
-			)}
-
-			<div className="mcp-add-grid">
-				<TextInput
-					label="Name"
-					value={name}
-					error={duplicateName ? "Server names must be unique" : undefined}
-					onChange={(event) => setName(event.currentTarget.value)}
-				/>
-				<Select
-					label="Transport"
-					data={[
-						{ value: "stdio", label: "stdio" },
-						{ value: "http", label: "HTTP" },
-						{ value: "http-adapter", label: "HTTP adapter" },
-					]}
-					value={transport}
-					onChange={(value) => setTransport(value === "http" || value === "http-adapter" ? value : "stdio")}
-				/>
-				<TextInput
-					className="mcp-wide"
-					label="Title"
-					value={title}
-					maxLength={MCP_SERVER_TITLE_MAX_LENGTH + 1}
-					error={titleTooLong ? `Title must be at most ${MCP_SERVER_TITLE_MAX_LENGTH} characters` : undefined}
-					onChange={(event) => setTitle(event.currentTarget.value)}
-				/>
-				<Textarea
-					className="mcp-wide"
-					label="Description"
-					value={description}
-					maxLength={MCP_SERVER_DESCRIPTION_MAX_LENGTH + 1}
-					error={
-						descriptionTooLong
-							? `Description must be at most ${MCP_SERVER_DESCRIPTION_MAX_LENGTH} characters`
-							: undefined
-					}
-					autosize
-					minRows={2}
-					onChange={(event) => setDescription(event.currentTarget.value)}
-				/>
-				{transport === "http" || transport === "http-adapter" ? (
-					<>
-						<TextInput
-							className="mcp-wide"
-							label="URL"
-							value={url}
-							onChange={(event) => setUrl(event.currentTarget.value)}
-						/>
-						<Textarea
-							className="mcp-wide"
-							label="Headers"
-							value={headers}
-							autosize
-							minRows={2}
-							onChange={(event) => setHeaders(event.currentTarget.value)}
-						/>
-					</>
-				) : (
-					<>
-						<TextInput
-							className="mcp-wide"
-							label="Command"
-							value={command}
-							onChange={(event) => setCommand(event.currentTarget.value)}
-						/>
-						<Textarea
-							className="mcp-wide"
-							label="Args"
-							value={args}
-							autosize
-							minRows={2}
-							description="One argument per line"
-							onChange={(event) => setArgs(event.currentTarget.value)}
-						/>
-						<Textarea
-							className="mcp-wide"
-							label="Environment"
-							value={env}
-							autosize
-							minRows={2}
-							description="One NAME=value entry per line"
-							onChange={(event) => setEnv(event.currentTarget.value)}
-						/>
-					</>
-				)}
-				<Button
-					className="mcp-add-button"
-					leftSection={editingIndex === null ? <Plus size={15} /> : <Save size={15} />}
-					disabled={!canSave}
-					onClick={saveServer}
-				>
-					{editingIndex === null ? "Add" : "Save changes"}
-				</Button>
-				{editingIndex !== null ? (
-					<Button
-						className="mcp-add-button"
-						variant="subtle"
-						leftSection={<X size={15} />}
-						onClick={resetEditor}
-					>
-						Cancel editing
-					</Button>
-				) : null}
-			</div>
-		</Stack>
-	)
-}
-
-function ToolPermissionsEditor({
-	permissions,
-	tools,
-	error,
-	loading,
-	onChange,
-}: {
-	permissions: ToolPermissionsSettings
-	tools: ToolCatalogItem[]
-	error: string
-	loading: boolean
-	onChange: (permissions: ToolPermissionsSettings) => void
-}) {
-	const groups = useMemo(() => groupTools(tools), [tools])
-
-	function profileSettings(profile: ToolPermissionProfileId): ToolPermissionProfileSettings {
-		return normalizeToolPermissions(permissions).profiles[profile] ?? defaultToolPermissionProfile(profile)
-	}
-
-	function defaultValue(profile: ToolPermissionProfileId): ToolPermissionValue {
-		return profileSettings(profile).default
-	}
-
-	function isAllowed(profile: ToolPermissionProfileId, toolName: string): boolean {
-		return toolPermissionFor({ toolPermissions: permissions }, profile, toolName) === "allow"
-	}
-
-	function updateProfile(profile: ToolPermissionProfileId, update: (profile: ToolPermissionProfileSettings) => void) {
-		const normalized = normalizeToolPermissions(permissions)
-		const current = normalized.profiles[profile] ?? defaultToolPermissionProfile(profile)
-		const nextProfile: ToolPermissionProfileSettings = {
-			default: current.default,
-			tools: { ...current.tools },
-		}
-		update(nextProfile)
-		onChange({
-			profiles: {
-				...normalized.profiles,
-				[profile]: nextProfile,
-			},
-		})
-	}
-
-	function setDefault(profile: ToolPermissionProfileId, value: string | null) {
-		if (value !== "allow" && value !== "deny") return
-		updateProfile(profile, (settings) => {
-			settings.default = value
-		})
-	}
-
-	function setTool(profile: ToolPermissionProfileId, toolName: string, allowed: boolean) {
-		updateProfile(profile, (settings) => {
-			settings.tools[toolName] = allowed ? "allow" : "deny"
-		})
-	}
-
-	return (
-		<Stack gap="sm">
-			<SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-				{TOOL_PERMISSION_PROFILES.map((profile) => (
-					<Select
-						key={profile.id}
-						label={`${profile.label} default`}
-						data={[
-							{ value: "allow", label: "Allow" },
-							{ value: "deny", label: "Deny" },
-						]}
-						value={defaultValue(profile.id)}
-						onChange={(value) => setDefault(profile.id, value)}
-					/>
-				))}
-			</SimpleGrid>
+			<Group justify="space-between" align="center" gap="sm">
+				<div>
+					<Title order={2}>Tools</Title>
+					<Text size="sm" c="dimmed">
+						Configure tool sources and choose where Clara may use each capability.
+					</Text>
+				</div>
+				<Tooltip label="Add MCP server">
+					<ActionIcon aria-label="Add MCP server" variant="subtle" onClick={addServer}>
+						<Plus size={17} />
+					</ActionIcon>
+				</Tooltip>
+			</Group>
 
 			{error ? <StatusLine text={error} error /> : null}
 			{loading ? (
@@ -1028,21 +868,306 @@ function ToolPermissionsEditor({
 					Loading tool catalog...
 				</Text>
 			) : null}
-			{!loading && tools.length === 0 ? (
+
+			{servers.length === 0 ? (
 				<Text c="dimmed" size="sm">
-					No tools found.
+					No MCP servers configured.
 				</Text>
 			) : null}
 
-			<div className="tool-permissions-list">
-				{groups.map((group) => (
-					<details className="tool-permission-group" key={group.category} open>
-						<summary>
-							<Text span size="sm" fw={800}>
-								{group.category}
+			<div className="tool-administration-list">
+				{servers.map((server, index) => {
+					const serverTools = [...(mcpToolsByServer.get(server.name) ?? [])].sort((a, b) =>
+						a.name.localeCompare(b.name),
+					)
+					return (
+						<CollapsibleToolGroup
+							key={`mcp:${server.name}`}
+							title={mcpServerTitle(server)}
+							description={server.description?.trim() ? server.description.trim() : undefined}
+							meta={`${server.name} · ${serverLabel(server)}`}
+							tools={serverTools}
+							toolLabel={(tool) => mcpChildToolName(tool.name, server.name)}
+							emptyText="No tools are currently available from this server."
+							isAllowed={isAllowed}
+							onPermissionChange={setTool}
+							actions={
+								<Group gap={4} wrap="nowrap">
+									{server.headers && Object.keys(server.headers).length > 0 ? (
+										<Badge size="xs" variant="light">
+											headers
+										</Badge>
+									) : null}
+									<Tooltip label="Edit server">
+										<ActionIcon
+											aria-label="Edit server"
+											variant="subtle"
+											onClick={() => editServer(index)}
+										>
+											<Pencil size={15} />
+										</ActionIcon>
+									</Tooltip>
+									<Tooltip label="Remove server">
+										<ActionIcon
+											aria-label="Remove server"
+											color="red"
+											variant="subtle"
+											onClick={() => removeServer(index)}
+										>
+											<Trash2 size={15} />
+										</ActionIcon>
+									</Tooltip>
+								</Group>
+							}
+						/>
+					)
+				})}
+
+				{builtinGroups.map((group) => (
+					<CollapsibleToolGroup
+						key={`builtin:${group.category}`}
+						title={group.category}
+						meta="Built-in tools"
+						tools={group.tools}
+						isAllowed={isAllowed}
+						onPermissionChange={setTool}
+					/>
+				))}
+			</div>
+
+			<details className="tool-administration-settings">
+				<summary>
+					<Text span size="sm" fw={800}>
+						Permission defaults
+					</Text>
+					<Text size="xs" c="dimmed">
+						Fallback access for tools without an explicit override
+					</Text>
+				</summary>
+				<div className="tool-administration-settings-body">
+					<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+						{TOOL_PERMISSION_PROFILES.map((profile) => (
+							<Select
+								key={profile.id}
+								label={`${profile.label} default`}
+								description={profile.description}
+								data={[
+									{ value: "allow", label: "Allow" },
+									{ value: "deny", label: "Deny" },
+								]}
+								value={defaultValue(profile.id)}
+								onChange={(value) => setDefault(profile.id, value)}
+							/>
+						))}
+					</SimpleGrid>
+				</div>
+			</details>
+
+			<details className="tool-administration-settings">
+				<summary>
+					<Text span size="sm" fw={800}>
+						Tool intent guard
+					</Text>
+					<Text size="xs" c="dimmed">
+						Checks that claimed actions are backed by tool use
+					</Text>
+				</summary>
+				<Stack gap="sm" className="tool-administration-settings-body">
+					<Checkbox
+						label="Enable deterministic tool-intent guard"
+						checked={guardEnabled}
+						onChange={(event) => onGuardEnabledChange(event.currentTarget.checked)}
+					/>
+					<Textarea
+						label="User request trigger phrases"
+						value={guardPreTurnPhrases}
+						onChange={(event) => onGuardPreTurnPhrasesChange(event.currentTarget.value)}
+						minRows={6}
+						autosize
+					/>
+					<Textarea
+						label="Assistant action-claim phrases"
+						value={guardPostTurnPhrases}
+						onChange={(event) => onGuardPostTurnPhrasesChange(event.currentTarget.value)}
+						minRows={6}
+						autosize
+					/>
+				</Stack>
+			</details>
+
+			<Modal
+				opened={editorOpened}
+				onClose={closeEditor}
+				title={editingIndex === null ? "Add MCP server" : "Edit MCP server"}
+				size="lg"
+				centered
+			>
+				<div className="mcp-editor-grid">
+					<TextInput
+						label="Name"
+						value={name}
+						error={duplicateName ? "Server names must be unique" : undefined}
+						onChange={(event) => setName(event.currentTarget.value)}
+					/>
+					<Select
+						label="Transport"
+						data={[
+							{ value: "stdio", label: "stdio" },
+							{ value: "http", label: "HTTP" },
+							{ value: "http-adapter", label: "HTTP adapter" },
+						]}
+						value={transport}
+						onChange={(value) =>
+							setTransport(value === "http" || value === "http-adapter" ? value : "stdio")
+						}
+					/>
+					<TextInput
+						className="mcp-wide"
+						label="Title"
+						value={title}
+						maxLength={MCP_SERVER_TITLE_MAX_LENGTH + 1}
+						error={
+							titleTooLong ? `Title must be at most ${MCP_SERVER_TITLE_MAX_LENGTH} characters` : undefined
+						}
+						onChange={(event) => setTitle(event.currentTarget.value)}
+					/>
+					<Textarea
+						className="mcp-wide"
+						label="Description"
+						value={description}
+						maxLength={MCP_SERVER_DESCRIPTION_MAX_LENGTH + 1}
+						error={
+							descriptionTooLong
+								? `Description must be at most ${MCP_SERVER_DESCRIPTION_MAX_LENGTH} characters`
+								: undefined
+						}
+						autosize
+						minRows={2}
+						onChange={(event) => setDescription(event.currentTarget.value)}
+					/>
+					{transport === "http" || transport === "http-adapter" ? (
+						<>
+							<TextInput
+								className="mcp-wide"
+								label="URL"
+								value={url}
+								onChange={(event) => setUrl(event.currentTarget.value)}
+							/>
+							<Textarea
+								className="mcp-wide"
+								label="Headers"
+								value={headers}
+								autosize
+								minRows={2}
+								onChange={(event) => setHeaders(event.currentTarget.value)}
+							/>
+						</>
+					) : (
+						<>
+							<TextInput
+								className="mcp-wide"
+								label="Command"
+								value={command}
+								onChange={(event) => setCommand(event.currentTarget.value)}
+							/>
+							<Textarea
+								className="mcp-wide"
+								label="Args"
+								value={args}
+								autosize
+								minRows={2}
+								description="One argument per line"
+								onChange={(event) => setArgs(event.currentTarget.value)}
+							/>
+							<Textarea
+								className="mcp-wide"
+								label="Environment"
+								value={env}
+								autosize
+								minRows={2}
+								description="One NAME=value entry per line"
+								onChange={(event) => setEnv(event.currentTarget.value)}
+							/>
+						</>
+					)}
+					<Group className="mcp-editor-actions" justify="flex-end" gap="xs">
+						<Button variant="subtle" leftSection={<X size={15} />} onClick={closeEditor}>
+							Cancel
+						</Button>
+						<Button
+							leftSection={editingIndex === null ? <Plus size={15} /> : <Save size={15} />}
+							disabled={!canSave}
+							onClick={saveServer}
+						>
+							{editingIndex === null ? "Add server" : "Save changes"}
+						</Button>
+					</Group>
+				</div>
+			</Modal>
+		</Stack>
+	)
+}
+
+function CollapsibleToolGroup({
+	title,
+	description,
+	meta,
+	tools,
+	toolLabel = (tool) => tool.name,
+	emptyText = "No tools found in this group.",
+	actions,
+	isAllowed,
+	onPermissionChange,
+}: {
+	title: string
+	description?: string
+	meta: string
+	tools: ToolCatalogItem[]
+	toolLabel?: (tool: ToolCatalogItem) => string
+	emptyText?: string
+	actions?: ReactNode
+	isAllowed: (profile: ToolPermissionProfileId, toolName: string) => boolean
+	onPermissionChange: (profile: ToolPermissionProfileId, toolName: string, allowed: boolean) => void
+}) {
+	const [expanded, setExpanded] = useState(false)
+
+	return (
+		<section className="tool-administration-group">
+			<div className="tool-administration-group-header">
+				<button
+					type="button"
+					className="tool-administration-group-toggle"
+					aria-expanded={expanded}
+					onClick={() => setExpanded((current) => !current)}
+				>
+					<ChevronRight
+						size={17}
+						aria-hidden="true"
+						className={expanded ? "tool-administration-chevron expanded" : "tool-administration-chevron"}
+					/>
+					<span className="tool-administration-group-copy">
+						<Text span size="sm" fw={800}>
+							{title}
+						</Text>
+						{description ? (
+							<Text component="span" size="xs">
+								{description}
 							</Text>
-							<Badge variant="light">{group.tools.length}</Badge>
-						</summary>
+						) : null}
+						<Text component="span" size="xs" c="dimmed">
+							{meta}
+						</Text>
+					</span>
+					<Badge variant="light" className="tool-administration-count">
+						{tools.length}
+					</Badge>
+				</button>
+				{actions ? <div className="tool-administration-group-actions">{actions}</div> : null}
+			</div>
+
+			{expanded ? (
+				<div className="tool-administration-group-body">
+					{tools.length > 0 ? (
 						<Table.ScrollContainer minWidth={680}>
 							<Table className="tool-permission-table">
 								<Table.Thead>
@@ -1054,15 +1179,17 @@ function ToolPermissionsEditor({
 									</Table.Tr>
 								</Table.Thead>
 								<Table.Tbody>
-									{group.tools.map((tool) => (
+									{tools.map((tool) => (
 										<Table.Tr key={`${tool.source}-${tool.serverName ?? ""}-${tool.name}`}>
 											<Table.Td>
-												<Text size="sm" fw={700} className="mono-value">
-													{tool.name}
+												<Text size="sm" fw={700} className="mono-value" title={tool.name}>
+													{toolLabel(tool)}
 												</Text>
-												<Text size="xs" c="dimmed">
-													{tool.source === "mcp" ? (tool.serverName ?? "MCP") : tool.category}
-												</Text>
+												{tool.description ? (
+													<Text size="xs" c="dimmed">
+														{tool.description}
+													</Text>
+												) : null}
 											</Table.Td>
 											{TOOL_PERMISSION_PROFILES.map((profile) => (
 												<Table.Td key={profile.id}>
@@ -1070,7 +1197,11 @@ function ToolPermissionsEditor({
 														aria-label={`${profile.label} ${tool.name}`}
 														checked={isAllowed(profile.id, tool.name)}
 														onChange={(event) =>
-															setTool(profile.id, tool.name, event.currentTarget.checked)
+															onPermissionChange(
+																profile.id,
+																tool.name,
+																event.currentTarget.checked,
+															)
 														}
 													/>
 												</Table.Td>
@@ -1080,10 +1211,14 @@ function ToolPermissionsEditor({
 								</Table.Tbody>
 							</Table>
 						</Table.ScrollContainer>
-					</details>
-				))}
-			</div>
-		</Stack>
+					) : (
+						<Text c="dimmed" size="sm">
+							{emptyText}
+						</Text>
+					)}
+				</div>
+			) : null}
+		</section>
 	)
 }
 
@@ -1417,6 +1552,11 @@ function groupTools(items: ToolCatalogItem[]): { category: string; tools: ToolCa
 			tools: [...group].sort((a, b) => a.name.localeCompare(b.name)),
 		}))
 		.sort((a, b) => a.category.localeCompare(b.category))
+}
+
+function mcpChildToolName(toolName: string, serverName: string): string {
+	const prefix = `mcp__${serverName}__`
+	return toolName.startsWith(prefix) ? toolName.slice(prefix.length) : toolName
 }
 
 function phrasesToText(phrases: string[] | undefined): string {

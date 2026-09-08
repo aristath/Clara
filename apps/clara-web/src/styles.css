@@ -959,46 +959,100 @@ select {
 	font-family: inherit;
 }
 
-.mcp-server-row {
-	padding: 0.62rem 0.7rem;
-	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
-	border-radius: 7px;
-	background: light-dark(rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.03));
-}
-
-.mcp-add-grid {
+.mcp-editor-grid {
 	display: grid;
 	grid-template-columns: minmax(9rem, 1fr) minmax(7rem, 0.45fr);
 	gap: 0.75rem;
 	align-items: end;
-	padding-top: 0.75rem;
-	border-top: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
 }
 
 .mcp-wide,
-.mcp-add-button {
+.mcp-editor-actions {
 	grid-column: 1 / -1;
 }
 
-.tool-permissions-list {
+.tool-administration-list {
 	display: flex;
 	flex-direction: column;
 	gap: 0.65rem;
 }
 
-.tool-permission-group {
+.tool-administration-group,
+.tool-administration-settings {
 	border: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
 	border-radius: 7px;
 	overflow: hidden;
 	background: light-dark(rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.025));
 }
 
-.tool-permission-group summary {
+.tool-administration-group-header {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: 0.75rem;
-	padding: 0.55rem 0.7rem;
+}
+
+.tool-administration-group-toggle {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.7rem;
+	min-width: 0;
+	flex: 1;
+	padding: 0.62rem 0.7rem;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.tool-administration-group-toggle:hover {
+	background: light-dark(rgba(18, 24, 22, 0.035), rgba(255, 255, 255, 0.035));
+}
+
+.tool-administration-group-toggle:focus-visible {
+	outline: 2px solid var(--mantine-primary-color-filled);
+	outline-offset: -2px;
+}
+
+.tool-administration-group-copy {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	align-items: flex-start;
+}
+
+.tool-administration-group-copy > span {
+	max-width: 100%;
+}
+
+.tool-administration-chevron {
+	transition: transform 120ms ease;
+}
+
+.tool-administration-chevron.expanded {
+	transform: rotate(90deg);
+}
+
+.tool-administration-count {
+	justify-self: end;
+}
+
+.tool-administration-group-actions {
+	padding-right: 0.5rem;
+}
+
+.tool-administration-group-body,
+.tool-administration-settings-body {
+	padding: 0.7rem;
+	border-top: 1px solid light-dark(rgba(18, 24, 22, 0.08), rgba(229, 222, 205, 0.07));
+}
+
+.tool-administration-settings summary {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+	padding: 0.62rem 0.7rem;
 	cursor: pointer;
 	user-select: none;
 }
@@ -1011,6 +1065,12 @@ select {
 
 .tool-permission-table td:not(:first-child) .mantine-Checkbox-root {
 	display: inline-flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tool-administration-chevron {
+		transition: none;
+	}
 }
 
 .skills-workbench {
