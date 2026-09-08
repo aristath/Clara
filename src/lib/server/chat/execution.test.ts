@@ -286,6 +286,106 @@ describe("chat execution", () => {
 		])
 	})
 
+	it("does not force another model step after a completed reply only sets status", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		const statusCall = {
+			id: "status-1",
+			function: { name: "set_status", arguments: '{"text":"Ready"}' },
+		}
+		mocks.streamAssistantTurn.mockResolvedValueOnce({
+			emittedContent: "Here is my answer.",
+			assistantContent: "Here is my answer.",
+			hasVisibleContent: true,
+			lastUsageTokens: 0,
+			tokenSeq: 0,
+			toolCalls: [statusCall],
+		})
+		mocks.executeToolCalls.mockResolvedValueOnce([
+			{ role: "tool", tool_call_id: "status-1", content: "Status set" },
+		])
+
+		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+
+		expect(mocks.executeToolCalls).toHaveBeenCalledOnce()
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+
+	it("continues after a status call when Clara has only been thinking", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		const statusCall = {
+			id: "status-1",
+			function: { name: "set_status", arguments: '{"text":"Working"}' },
+		}
+		mocks.streamAssistantTurn
+			.mockResolvedValueOnce({
+				emittedContent: "<think>planning</think>",
+				assistantContent: "planning",
+				hasVisibleContent: false,
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [statusCall],
+			})
+			.mockResolvedValueOnce({
+				emittedContent: "Here is my answer.",
+				assistantContent: "Here is my answer.",
+				hasVisibleContent: true,
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [],
+			})
+		mocks.executeToolCalls.mockResolvedValueOnce([
+			{ role: "tool", tool_call_id: "status-1", content: "Status set" },
+		])
+
+		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+
+	it("continues after a completed status turn when a real steer is waiting", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = { ...fakeRun(), sessionId: "session-1", assistantMessageId: 5, rootAssistantMessageId: 5 }
+		const statusCall = {
+			id: "status-1",
+			function: { name: "set_status", arguments: '{"text":"Ready"}' },
+		}
+		mocks.streamAssistantTurn
+			.mockResolvedValueOnce({
+				emittedContent: "Here is my answer.",
+				assistantContent: "Here is my answer.",
+				hasVisibleContent: true,
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [statusCall],
+			})
+			.mockResolvedValueOnce({
+				emittedContent: "Reply to the steer.",
+				assistantContent: "Reply to the steer.",
+				hasVisibleContent: true,
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [],
+			})
+		mocks.executeToolCalls.mockImplementationOnce(() => {
+			run.steeringQueue.push({
+				messageId: 77,
+				content: { version: 1, parts: [{ type: "text", text: "one more thing" }] },
+			})
+			return Promise.resolve([{ role: "tool", tool_call_id: "status-1", content: "Status set" }])
+		})
+
+		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		const secondCall = mocks.streamAssistantTurn.mock.calls[1][0] as AssistantTurnInput
+		expect(secondCall.messages).toContainEqual({ role: "user", content: "one more thing" })
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+
 	it("uses newly revealed definitions on the next inference request", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()

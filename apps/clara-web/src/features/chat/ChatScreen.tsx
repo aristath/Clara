@@ -22,7 +22,7 @@ import {
 } from "@clara/shared"
 import { notifications } from "@mantine/notifications"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { clara } from "@/client"
 import { ErrorPane, LoadingPane } from "@/components/DataState"
 import { queryKeys } from "@/query-keys"
@@ -115,6 +115,22 @@ export function ChatScreen() {
 	const steerRequestRef = useRef(new Map<string, string>())
 	const sessionIdleWaitersRef = useRef(new Map<string, Set<(idle: boolean) => void>>())
 	const failedDraftsRef = useRef(new Map<string, { text: string; images: ImagePart[] }>())
+	const updateFollowLatest = useCallback((event: Event) => {
+		followLatestRef.current = isChatViewportNearBottom(event.currentTarget as HTMLDivElement)
+	}, [])
+	const bindChatViewport = useCallback(
+		(viewport: HTMLDivElement | null) => {
+			const previous = viewportRef.current
+			if (previous === viewport) return
+			previous?.removeEventListener("scroll", updateFollowLatest)
+			viewportRef.current = viewport
+			if (viewport) {
+				followLatestRef.current = isChatViewportNearBottom(viewport)
+				viewport.addEventListener("scroll", updateFollowLatest, { passive: true })
+			}
+		},
+		[updateFollowLatest],
+	)
 	const activeRunning = Boolean(activeId && runningSessions.has(activeId))
 	const activeStarting = Boolean(activeId && startingSessions.has(activeId))
 	const isRunning = activeRunning || activeStarting
@@ -230,16 +246,6 @@ export function ChatScreen() {
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- reconnect lifecycle is intentionally owned by this effect
 	}, [queryClient])
-
-	useEffect(() => {
-		const viewport = viewportRef.current
-		if (!viewport) return
-		const updateFollowLatest = () => {
-			followLatestRef.current = isChatViewportNearBottom(viewport)
-		}
-		viewport.addEventListener("scroll", updateFollowLatest, { passive: true })
-		return () => viewport.removeEventListener("scroll", updateFollowLatest)
-	}, [])
 
 	useLayoutEffect(() => {
 		const viewport = viewportRef.current
@@ -1205,7 +1211,7 @@ export function ChatScreen() {
 				queuedSteerIds={queuedSteerIds}
 				editingIndex={editingIndex}
 				editContent={editContent}
-				viewportRef={viewportRef}
+				viewportRef={bindChatViewport}
 				onEditContentChange={setEditContent}
 				onStartEdit={startEdit}
 				onSaveEdit={() => void saveEdit()}

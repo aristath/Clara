@@ -44,6 +44,7 @@ export interface AssistantTurnInput {
 export interface AssistantTurnResult {
 	assistantContent: string
 	emittedContent: string
+	hasVisibleContent: boolean
 	toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[]
 	lastUsageTokens: number
 	tokenSeq: number
@@ -217,7 +218,21 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			...lastUsage,
 		})
 
-	return { assistantContent, emittedContent, toolCalls, lastUsageTokens: lastUsage?.totalTokens ?? 0, tokenSeq }
+	return {
+		assistantContent,
+		emittedContent,
+		hasVisibleContent: visibleAssistantContent(emittedContent).length > 0,
+		toolCalls,
+		lastUsageTokens: lastUsage?.totalTokens ?? 0,
+		tokenSeq,
+	}
+}
+
+function visibleAssistantContent(content: string): string {
+	return stripXmlToolCalls(content)
+		.replace(/<think>[\s\S]*?<\/think>/giu, " ")
+		.replace(/<think>[\s\S]*$/giu, " ")
+		.trim()
 }
 
 function normalizeMaxTokens(value: number | undefined): number {

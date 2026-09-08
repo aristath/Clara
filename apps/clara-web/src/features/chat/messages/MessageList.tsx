@@ -1,5 +1,5 @@
 import type { LocalChatMessage, ReactionType } from "@clara/shared"
-import type { RefObject } from "react"
+import type { Ref } from "react"
 import { Text } from "@/ui"
 import { hasMessageBody, isMessageStreaming } from "../message-utils"
 import { MessageRow } from "./MessageRow"
@@ -16,7 +16,7 @@ export interface MessageListProps {
 	queuedSteerIds: Set<number>
 	editingIndex: number | null
 	editContent: string
-	viewportRef: RefObject<HTMLDivElement | null>
+	viewportRef: Ref<HTMLDivElement>
 	onEditContentChange: (value: string) => void
 	onStartEdit: (index: number) => void
 	onSaveEdit: () => void

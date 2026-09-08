@@ -111,9 +111,32 @@ describe("streamAssistantTurn", () => {
 		})
 
 		expect(result.emittedContent).toBe("<think>ponder</think>answer")
+		expect(result.hasVisibleContent).toBe(true)
 		expect(mocks.emitRunText.mock.calls.map((call: unknown[]) => call[1] as string).join("")).toBe(
 			"<think>ponder</think>answer",
 		)
+	})
+
+	it("does not count reasoning as visible assistant content", async () => {
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
+			chunkStream([{ choices: [{ index: 0, delta: { reasoning: "still planning" } }] }]),
+		)
+		const { streamAssistantTurn } = await import("./assistant-turn")
+
+		const result = await streamAssistantTurn({
+			run: fakeRun(),
+			client: {} as OpenAI,
+			model: "model",
+			messages: [{ role: "user", content: "hi" }],
+			tools: [],
+			requestIndex: 1,
+			signal: new AbortController().signal,
+			tokenSeq: 0,
+			contentPrefix: "",
+		})
+
+		expect(result.emittedContent).toBe("<think>still planning</think>")
+		expect(result.hasVisibleContent).toBe(false)
 	})
 
 	it("executes only the first call when a backend ignores parallel_tool_calls", async () => {

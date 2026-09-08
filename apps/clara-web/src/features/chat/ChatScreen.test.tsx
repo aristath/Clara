@@ -162,6 +162,28 @@ describe("chat/ChatScreen", () => {
 		expect(thinking?.open).toBe(true)
 		expect(view.container.textContent).toContain("Do not disappear")
 
+		const viewport = view.container.querySelector<HTMLDivElement>(".chat-message-scroll")
+		expect(viewport).toBeTruthy()
+		Object.defineProperties(viewport, {
+			scrollHeight: { configurable: true, value: 1_000 },
+			clientHeight: { configurable: true, value: 400 },
+		})
+		if (viewport) viewport.scrollTop = 100
+		act(() => {
+			viewport?.dispatchEvent(new Event("scroll"))
+		})
+		act(() => streamOptions?.onVisibleText?.("<think>still planning safely</think>"))
+		await flush()
+		expect(viewport?.scrollTop).toBe(100)
+
+		if (viewport) viewport.scrollTop = 600
+		act(() => {
+			viewport?.dispatchEvent(new Event("scroll"))
+		})
+		act(() => streamOptions?.onVisibleText?.("<think>planning safely</think>Almost done"))
+		await flush()
+		expect(viewport?.scrollTop).toBe(1_000)
+
 		const canonical: Message[] = [
 			{
 				id: 41,

@@ -1,3 +1,4 @@
+import type OpenAI from "openai"
 import type { IncomingChatMessage } from "./messages"
 import { messageParamText, toWireMessages } from "./messages"
 import { queueChatEmbeddingIndex } from "./search"
@@ -390,6 +391,16 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			currentMessages.push(...toolResultMessages)
 			tools = toolExposure?.visibleTools() ?? tools
 			if (run.sessionId) persistAssistant(run, fullAssistantContent)
+
+			// set_status is conversational metadata, not a request for another model
+			// step. If Clara already produced a visible reply, a status-only call is
+			// complete on its own. Thinking-only or empty turns still continue so a
+			// status update at the beginning or during reasoning cannot swallow the
+			// answer. A real steer queued during execution also always wins.
+			if (turn.hasVisibleContent && statusOnlyToolCalls(turn.toolCalls) && run.steeringQueue.length === 0) {
+				run.acceptingSteers = false
+				break
+			}
 		}
 
 		if (terminalError) {
@@ -440,6 +451,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			finishAgentWork()
 		}
 	}
+}
+
+function statusOnlyToolCalls(toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[]): boolean {
+	return toolCalls.length > 0 && toolCalls.every((toolCall) => toolCall.function?.name === "set_status")
 }
 
 function latestUserMessageText(messages: IncomingChatMessage[]): string {
