@@ -11,6 +11,8 @@ import clara.app.system.sync.LOCAL_OUTBOX_DEPENDENCY
 import clara.app.system.sync.LOCAL_SESSION_REMOVED_IDS
 import clara.app.system.sync.LOCAL_SESSION_RETAINED_IDS
 import clara.app.system.sync.MirrorDb
+import clara.app.system.sync.MirrorWriteFailure
+import clara.app.system.sync.MirrorWriteResult
 import clara.app.system.sync.payloadObject
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -31,6 +33,24 @@ enum class ChatDelivery {
 	SENDING,
 	DELIVERED,
 	FAILED,
+}
+
+enum class ChatWriteFailure {
+	DATABASE_BUSY,
+	STORAGE_FULL,
+	DISK_IO,
+	REJECTED,
+	UNKNOWN,
+}
+
+data class ChatWriteResult(
+	val queued: Boolean,
+	val failure: ChatWriteFailure? = null,
+) {
+	companion object {
+		val SUCCESS = ChatWriteResult(queued = true)
+		val REJECTED = ChatWriteResult(queued = false, failure = ChatWriteFailure.REJECTED)
+	}
 }
 
 /** One chat message for display. [pending] = optimistic (not yet mirrored). */
@@ -133,11 +153,26 @@ interface ChatController {
 		relatedDraftUpdates: Map<String, String?> = emptyMap(),
 	): Boolean
 
+	suspend fun sendResult(
+		text: String,
+		images: List<ChatPart.Image> = emptyList(),
+		skillId: String? = null,
+		externalContexts: List<ChatPart.ExternalContext> = emptyList(),
+		relatedDraftUpdates: Map<String, String?> = emptyMap(),
+	): ChatWriteResult =
+		if (send(text, images, skillId, externalContexts, relatedDraftUpdates)) ChatWriteResult.SUCCESS else ChatWriteResult.REJECTED
+
 	suspend fun steer(
 		text: String,
 		images: List<ChatPart.Image> = emptyList(),
 		externalContexts: List<ChatPart.ExternalContext> = emptyList(),
 	): Boolean
+
+	suspend fun steerResult(
+		text: String,
+		images: List<ChatPart.Image> = emptyList(),
+		externalContexts: List<ChatPart.ExternalContext> = emptyList(),
+	): ChatWriteResult = if (steer(text, images, externalContexts)) ChatWriteResult.SUCCESS else ChatWriteResult.REJECTED
 
 	suspend fun temperature(): Double
 
@@ -182,6 +217,19 @@ interface ChatController {
 		externalContexts: List<ChatPart.ExternalContext>,
 		relatedDraftUpdates: Map<String, String?> = emptyMap(),
 	): Boolean
+
+	suspend fun updateComposerDraftResult(
+		text: String,
+		images: List<ChatPart.Image>,
+		skillId: String?,
+		externalContexts: List<ChatPart.ExternalContext>,
+		relatedDraftUpdates: Map<String, String?> = emptyMap(),
+	): ChatWriteResult =
+		if (updateComposerDraft(text, images, skillId, externalContexts, relatedDraftUpdates)) {
+			ChatWriteResult.SUCCESS
+		} else {
+			ChatWriteResult.REJECTED
+		}
 
 	fun attach(): () -> Unit
 }
@@ -432,11 +480,19 @@ class ChatModel(
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
 		relatedDraftUpdates: Map<String, String?>,
-	): Boolean {
+	): Boolean = sendResult(text, images, skillId, externalContexts, relatedDraftUpdates).queued
+
+	override suspend fun sendResult(
+		text: String,
+		images: List<ChatPart.Image>,
+		skillId: String?,
+		externalContexts: List<ChatPart.ExternalContext>,
+		relatedDraftUpdates: Map<String, String?>,
+	): ChatWriteResult {
 		val targetSessionId = activeSessionId
 		val trimmed = text.trim()
-		if (trimmed.isEmpty() && images.isEmpty() && externalContexts.isEmpty()) return false
-		if (hasPendingChatSend(targetSessionId)) return false
+		if (trimmed.isEmpty() && images.isEmpty() && externalContexts.isEmpty()) return ChatWriteResult.REJECTED
+		if (hasPendingChatSend(targetSessionId)) return ChatWriteResult.REJECTED
 		val content = encodedChatContent(trimmed, images, externalContexts)
 		val idemKey = "chat-${UUID.randomUUID()}"
 		val orderAfterId = messages().mapNotNull(ChatMsg::orderId).maxOrNull()
@@ -455,9 +511,10 @@ class ChatModel(
 				orderAfterId = orderAfterId,
 				orderAnchorKnown = true,
 			)
+		var writeResult = MirrorWriteResult(false, MirrorWriteFailure.UNKNOWN)
 		val queued =
 			stagePendingChatMessage(pending, optimistic) {
-				db.enqueueChatComposerMutation(
+				writeResult = db.enqueueChatComposerMutationResult(
 					"chat.send",
 					buildJsonObject {
 						put("content", content)
@@ -470,21 +527,28 @@ class ChatModel(
 					idemKey,
 					composerDraftKeys(includeSkill = true).associateWith { null } + relatedDraftUpdates,
 				)
+				writeResult.committed
 			}
-		if (!queued) return false
+		if (!queued) return writeResult.toChatWriteResult()
 		runCatching { DataSyncService.INSTANCE?.nudgeWrites() ?: DataSyncService.start(appContext) }
 		notifyChanged()
-		return true
+		return ChatWriteResult.SUCCESS
 	}
 
 	override suspend fun steer(
 		text: String,
 		images: List<ChatPart.Image>,
 		externalContexts: List<ChatPart.ExternalContext>,
-	): Boolean {
-		val sessionId = activeSessionId ?: return false
+	): Boolean = steerResult(text, images, externalContexts).queued
+
+	override suspend fun steerResult(
+		text: String,
+		images: List<ChatPart.Image>,
+		externalContexts: List<ChatPart.ExternalContext>,
+	): ChatWriteResult {
+		val sessionId = activeSessionId ?: return ChatWriteResult.REJECTED
 		val trimmed = text.trim()
-		if (trimmed.isEmpty() && images.isEmpty() && externalContexts.isEmpty()) return false
+		if (trimmed.isEmpty() && images.isEmpty() && externalContexts.isEmpty()) return ChatWriteResult.REJECTED
 		val content = encodedChatContent(trimmed, images, externalContexts)
 		val idemKey = "steer-${UUID.randomUUID()}"
 		val orderAfterId = messages().mapNotNull(ChatMsg::orderId).maxOrNull()
@@ -503,9 +567,10 @@ class ChatModel(
 				orderAfterId = orderAfterId,
 				orderAnchorKnown = true,
 			)
+		var writeResult = MirrorWriteResult(false, MirrorWriteFailure.UNKNOWN)
 		val queued =
 			stagePendingChatMessage(pending, optimistic) {
-				db.enqueueChatComposerMutation(
+				writeResult = db.enqueueChatComposerMutationResult(
 					"chat.steer",
 					buildJsonObject {
 						put("sessionId", sessionId)
@@ -516,11 +581,12 @@ class ChatModel(
 					idemKey,
 					composerDraftKeys(includeSkill = false),
 				)
+				writeResult.committed
 			}
-		if (!queued) return false
+		if (!queued) return writeResult.toChatWriteResult()
 		runCatching { DataSyncService.INSTANCE?.nudgeWrites() ?: DataSyncService.start(appContext) }
 		notifyChanged()
-		return true
+		return ChatWriteResult.SUCCESS
 	}
 
 	private fun restorePendingChatMessages(sessionId: String?) {
@@ -733,15 +799,23 @@ class ChatModel(
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
 		relatedDraftUpdates: Map<String, String?>,
-	): Boolean =
-		db.replaceDrafts(
+	): Boolean = updateComposerDraftResult(text, images, skillId, externalContexts, relatedDraftUpdates).queued
+
+	override suspend fun updateComposerDraftResult(
+		text: String,
+		images: List<ChatPart.Image>,
+		skillId: String?,
+		externalContexts: List<ChatPart.ExternalContext>,
+		relatedDraftUpdates: Map<String, String?>,
+	): ChatWriteResult =
+		db.replaceDraftsResult(
 			mapOf(
 				draftKey() to text.takeIf(String::isNotEmpty),
 				imageDraftKey() to images.takeIf { it.isNotEmpty() }?.let(::encodeImageDraft),
 				externalContextDraftKey() to externalContexts.takeIf { it.isNotEmpty() }?.let(::encodeExternalContextDraft),
 				skillDraftKey() to skillId?.takeIf(String::isNotBlank),
 			) + relatedDraftUpdates,
-		)
+		).toChatWriteResult()
 
 	private fun draftKey(): String = "chat:${activeSessionId ?: "new"}"
 
@@ -883,6 +957,19 @@ class ChatModel(
 	}
 
 	private fun contextUsageKey(sessionId: String): String = "context_usage:$sessionId"
+}
+
+private fun MirrorWriteResult.toChatWriteResult(): ChatWriteResult {
+	if (committed) return ChatWriteResult.SUCCESS
+	val chatFailure =
+		when (failure) {
+			MirrorWriteFailure.BUSY -> ChatWriteFailure.DATABASE_BUSY
+			MirrorWriteFailure.STORAGE_FULL -> ChatWriteFailure.STORAGE_FULL
+			MirrorWriteFailure.DISK_IO -> ChatWriteFailure.DISK_IO
+			MirrorWriteFailure.REJECTED -> ChatWriteFailure.REJECTED
+			MirrorWriteFailure.UNKNOWN, null -> ChatWriteFailure.UNKNOWN
+		}
+	return ChatWriteResult(queued = false, failure = chatFailure)
 }
 
 internal const val CHAT_PREFERENCES_NAME = "chat"

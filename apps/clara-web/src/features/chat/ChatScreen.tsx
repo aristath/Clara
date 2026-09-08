@@ -22,7 +22,7 @@ import {
 } from "@clara/shared"
 import { notifications } from "@mantine/notifications"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { clara } from "@/client"
 import { ErrorPane, LoadingPane } from "@/components/DataState"
 import { queryKeys } from "@/query-keys"
@@ -103,6 +103,8 @@ export function ChatScreen() {
 
 	const abortControllersRef = useRef(new Map<string, AbortController>())
 	const viewportRef = useRef<HTMLDivElement>(null)
+	const followLatestRef = useRef(true)
+	const followedSessionRef = useRef<string | null>(null)
 	const activeIdRef = useRef<string | null>(null)
 	const runningSessionsRef = useRef(new Set<string>())
 	const reconnectSessionsRef = useRef(new Set<string>())
@@ -231,9 +233,23 @@ export function ChatScreen() {
 
 	useEffect(() => {
 		const viewport = viewportRef.current
-		if (!viewport || typeof viewport.scrollTo !== "function") return
-		viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" })
-	}, [messages, activeRunning])
+		if (!viewport) return
+		const updateFollowLatest = () => {
+			followLatestRef.current = isChatViewportNearBottom(viewport)
+		}
+		viewport.addEventListener("scroll", updateFollowLatest, { passive: true })
+		return () => viewport.removeEventListener("scroll", updateFollowLatest)
+	}, [])
+
+	useLayoutEffect(() => {
+		const viewport = viewportRef.current
+		if (!viewport) return
+		if (activeId !== followedSessionRef.current) {
+			followedSessionRef.current = activeId
+			followLatestRef.current = true
+		}
+		if (followLatestRef.current) viewport.scrollTop = viewport.scrollHeight
+	}, [activeId, messages, activeRunning])
 
 	useEffect(() => {
 		const controllers = abortControllersRef.current
@@ -1292,6 +1308,13 @@ function readStoredTemperature(): number {
 	if (raw === null || raw.trim() === "") return DEFAULT_TEMPERATURE
 	const stored = Number(raw)
 	return Number.isFinite(stored) && stored >= 0 && stored <= 2 ? stored : DEFAULT_TEMPERATURE
+}
+
+export function isChatViewportNearBottom(
+	viewport: Pick<HTMLElement, "scrollHeight" | "scrollTop" | "clientHeight">,
+	threshold = 48,
+): boolean {
+	return viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= threshold
 }
 
 function loadContextUsageCache(): Record<string, number> {

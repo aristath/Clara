@@ -103,6 +103,8 @@ import clara.app.system.chat.ChatDelivery
 import clara.app.system.chat.ChatMsg
 import clara.app.system.chat.ChatPart
 import clara.app.system.chat.ChatSession
+import clara.app.system.chat.ChatWriteFailure
+import clara.app.system.chat.ChatWriteResult
 import clara.app.system.chat.imageFromUpload
 import clara.app.system.data.ClaraRepository
 import clara.app.system.files.DownloadedFile
@@ -305,6 +307,7 @@ fun ChatSurface(
 	var uploadError by remember { mutableStateOf<String?>(null) }
 	var sendFeedback by remember { mutableStateOf<String?>(null) }
 	var sendFailed by remember { mutableStateOf(false) }
+	var composerDraftWriteFailed by remember { mutableStateOf(false) }
 	var showAttachmentSources by rememberSaveable { mutableStateOf(false) }
 	var showMeetingConsent by remember(repository) { mutableStateOf(false) }
 	var meetingTitle by remember(repository) { mutableStateOf(MeetingRecordingStore.defaultTitle()) }
@@ -367,19 +370,21 @@ fun ChatSurface(
 		skillId: String?,
 		externalContexts: List<ChatPart.ExternalContext>,
 		relatedDraftUpdates: Map<String, String?> = emptyMap(),
-	): Boolean =
+	): ChatWriteResult =
 		withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-			controller.updateComposerDraft(text, images, skillId, externalContexts, relatedDraftUpdates)
+			controller.updateComposerDraftResult(text, images, skillId, externalContexts, relatedDraftUpdates)
 		}
 
-	fun reportComposerDraftFailure() {
-		sendFeedback = "Couldn’t save this chat draft locally. Free storage and try again."
+	fun reportComposerDraftFailure(result: ChatWriteResult) {
+		sendFeedback = chatWriteFailureMessage(result.failure, "draft")
 		sendFailed = true
+		composerDraftWriteFailed = true
 	}
 
 	suspend fun setImages(images: List<ChatPart.Image>): Boolean {
-		if (!saveComposerDraft(draft, images, selectedSkillId, draftExternalContexts)) {
-			reportComposerDraftFailure()
+		val saved = saveComposerDraft(draft, images, selectedSkillId, draftExternalContexts)
+		if (!saved.queued) {
+			reportComposerDraftFailure(saved)
 			return false
 		}
 		draftImages = images
@@ -390,8 +395,9 @@ fun ChatSurface(
 		contexts: List<ChatPart.ExternalContext>,
 		relatedDraftUpdates: Map<String, String?> = emptyMap(),
 	): Boolean {
-		if (!saveComposerDraft(draft, draftImages, selectedSkillId, contexts, relatedDraftUpdates)) {
-			reportComposerDraftFailure()
+		val saved = saveComposerDraft(draft, draftImages, selectedSkillId, contexts, relatedDraftUpdates)
+		if (!saved.queued) {
+			reportComposerDraftFailure(saved)
 			return false
 		}
 		draftExternalContexts = contexts
@@ -446,7 +452,8 @@ fun ChatSurface(
 							externalContext?.let {
 								(draftExternalContexts + it).distinctBy { context -> context.source to context.uri }
 							} ?: draftExternalContexts
-						if (saveComposerDraft(draft, nextImages, selectedSkillId, nextContexts)) {
+						val savedDraft = saveComposerDraft(draft, nextImages, selectedSkillId, nextContexts)
+						if (savedDraft.queued) {
 							draftImages = nextImages
 							draftExternalContexts = nextContexts
 							val cleanup = runCatching { withContext(Dispatchers.IO) { attachmentActions.discardUpload(pending.uploadId) } }
@@ -462,7 +469,7 @@ fun ChatSurface(
 							if (cleanup.isFailure) uploadError = cleanup.exceptionOrNull()?.message ?: UPLOAD_DISCARD_FAILURE
 							completed = true
 						} else {
-							uploadError = "Attachment uploaded, but couldn’t be saved in the local chat draft. Retry when storage is available."
+							uploadError = chatWriteFailureMessage(savedDraft.failure, "attachment")
 						}
 					} else {
 						uploadError = "Clara returned invalid attachment metadata"
@@ -1156,7 +1163,8 @@ fun ChatSurface(
 	}
 	LaunchedEffect(active, messages.size, lastMessageRevision) {
 		if (historyLoading) return@LaunchedEffect
-		if (followedSession != active) {
+		val sessionChanged = followedSession != active
+		if (sessionChanged) {
 			followedSession = active
 			followLatest = true
 		}
@@ -1165,7 +1173,10 @@ fun ChatSurface(
 			delay(16)
 			pinningLatest = true
 			try {
-				messageListState.scrollToItem(messages.lastIndex)
+				// Position a newly opened transcript once. During streaming, repeatedly
+				// aligning the growing message's start before pinning its end makes the
+				// viewport oscillate between those two positions on every chunk.
+				if (sessionChanged) messageListState.scrollToItem(messages.lastIndex)
 				messageListState.scrollBy(Float.MAX_VALUE)
 			} finally {
 				pinningLatest = false
@@ -1316,17 +1327,18 @@ fun ChatSurface(
 				return@launch
 			}
 			if (!hasComposerContent || pendingUploads.isNotEmpty()) return@launch
-			val queued = clara.app.ui.DurableUiWrites.runOrdered(composerWriteLane) {
+			val result = clara.app.ui.DurableUiWrites.runOrdered(composerWriteLane) {
 				withContext(Dispatchers.IO) {
 					if (running && active != null) {
-						controller.steer(actionText, actionImages, actionExternalContexts)
+						controller.steerResult(actionText, actionImages, actionExternalContexts)
 					} else {
-						controller.send(actionText, actionImages, actionSkillId, actionExternalContexts)
+						controller.sendResult(actionText, actionImages, actionSkillId, actionExternalContexts)
 					}
 				}
 			}
-			if (queued) {
+			if (result.queued) {
 				sendFeedback = if (running) "Direction queued" else null
+				composerDraftWriteFailed = false
 				if (composerRevision == actionRevision) {
 					draft = ""
 					draftImages = emptyList()
@@ -1334,7 +1346,7 @@ fun ChatSurface(
 					if (!running) selectedSkillId = null
 				}
 			} else {
-				sendFeedback = "Couldn’t queue message. Try again."
+				sendFeedback = chatWriteFailureMessage(result.failure, "message")
 				sendFailed = true
 			}
 		}
@@ -1613,10 +1625,12 @@ fun ChatSurface(
 					sendFailed = false
 					val next = it
 					clara.app.ui.DurableUiWrites.launchOrdered(composerWriteLane) {
-						if (!saveComposerDraft(next, draftImages, selectedSkillId, draftExternalContexts)) reportComposerDraftFailure()
-						else if (sendFeedback == "Couldn’t save this chat draft locally. Free storage and try again.") {
+						val saved = saveComposerDraft(next, draftImages, selectedSkillId, draftExternalContexts)
+						if (!saved.queued) reportComposerDraftFailure(saved)
+						else if (composerDraftWriteFailed) {
 							sendFeedback = null
 							sendFailed = false
+							composerDraftWriteFailed = false
 						}
 					}
 				},
@@ -2507,6 +2521,17 @@ private fun ChatImagePart(
 
 private const val MAX_ATTACHMENTS_PER_SELECTION = 16
 private const val MAX_SCANNED_DOCUMENT_PAGES = 16
+
+internal fun chatWriteFailureMessage(
+	failure: ChatWriteFailure?,
+	item: String,
+): String =
+	when (failure) {
+		ChatWriteFailure.DATABASE_BUSY -> "Clara is updating local chat history. Your $item is still here; try again in a moment."
+		ChatWriteFailure.STORAGE_FULL -> "This phone is out of storage, so Clara couldn’t save your $item."
+		ChatWriteFailure.DISK_IO -> "Android couldn’t write Clara’s local data. Your $item is still here; try again."
+		ChatWriteFailure.REJECTED, ChatWriteFailure.UNKNOWN, null -> "Couldn’t save your $item locally. Try again."
+	}
 
 private fun textReviewDraftKey(id: String): String = "chat-text-review:$id"
 

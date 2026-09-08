@@ -19,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -43,6 +44,23 @@ class MirrorDbInstrumentedTest {
 	fun clean() {
 		context.deleteDatabase(MirrorDb.NAME)
 		SensitivePayloadCodec.clear(context)
+	}
+
+	@Test
+	fun wrappersShareOneConnectionPoolUntilTheLastLeaseCloses() {
+		val first = MirrorDb(context)
+		val second = MirrorDb(context)
+		try {
+			assertSame(first.writableDatabase, second.writableDatabase)
+			first.close()
+			second.saveDraft("shared-pool", "still open")
+			assertEquals("still open", second.loadDraft("shared-pool"))
+		} finally {
+			first.close()
+			second.close()
+		}
+
+		MirrorDb(context).use { reopened -> assertEquals("still open", reopened.loadDraft("shared-pool")) }
 	}
 
 	@Test

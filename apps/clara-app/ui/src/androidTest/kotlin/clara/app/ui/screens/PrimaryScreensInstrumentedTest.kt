@@ -267,7 +267,7 @@ class PrimaryScreensInstrumentedTest {
 
 		compose.onNodeWithText("Message Clara…").performTextInput("Lost text")
 		compose.onNodeWithText("Lost text").assertIsDisplayed()
-		compose.onNodeWithText("Couldn’t save this chat draft locally. Free storage and try again.").assertIsDisplayed()
+		compose.onNodeWithText("Couldn’t save your draft locally. Try again.").assertIsDisplayed()
 		compose.runOnIdle {
 			assertEquals("", runBlocking { controller.draft() })
 			controller.composerDraftSaveSuccess = true
@@ -1172,7 +1172,7 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithContentDescription("Attach files").performClick()
 		compose.onNodeWithText("Choose files").performClick()
 		compose.waitUntil(5_000) {
-			compose.onAllNodesWithText("Attachment uploaded, but couldn’t be saved in the local chat draft. Retry when storage is available.")
+			compose.onAllNodesWithText("Couldn’t save your attachment locally. Try again.")
 				.fetchSemanticsNodes().isNotEmpty()
 		}
 		compose.runOnIdle {

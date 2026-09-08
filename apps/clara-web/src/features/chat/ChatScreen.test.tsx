@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act } from "react"
 import { renderUi, type RenderResult } from "@/test/render"
-import { ChatScreen } from "./ChatScreen"
+import { ChatScreen, isChatViewportNearBottom } from "./ChatScreen"
 import { SessionProvider, useSessions } from "./session-context"
 
 const mocks = vi.hoisted(() => ({
@@ -76,6 +76,11 @@ describe("chat/ChatScreen", () => {
 		mocks.sessionMessages.mockResolvedValue([])
 		mocks.chatReconnect.mockResolvedValue(null)
 		mocks.chatSteer.mockResolvedValue({ messageId: 99 })
+	})
+
+	it("follows streaming content only while the viewport remains near the bottom", () => {
+		expect(isChatViewportNearBottom({ scrollHeight: 1_000, scrollTop: 550, clientHeight: 400 })).toBe(false)
+		expect(isChatViewportNearBottom({ scrollHeight: 1_000, scrollTop: 570, clientHeight: 400 })).toBe(true)
 	})
 
 	afterEach(() => {
