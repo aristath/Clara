@@ -2,11 +2,18 @@ import { json, error } from "$lib/server/http-kit"
 import type { RequestHandler } from "$lib/server/http-kit"
 import { errorMessage, errorStatus } from "@clara/shared"
 import { readJsonObjectBody } from "$lib/server/http"
-import { deleteChatSession, getChatSession, updateChatSession } from "$lib/server/chat/sessions"
+import {
+	deleteChatSession,
+	getChatSession,
+	getPublicChatSession,
+	publicChatSession,
+	updateChatSession,
+} from "$lib/server/chat/sessions"
+import { SessionLockedError } from "$lib/server/chat/privacy"
 
 export const GET: RequestHandler = ({ params }) => {
 	try {
-		const session = getChatSession(params.id)
+		const session = getPublicChatSession(params.id)
 		if (!session) error(404, "Session not found")
 		return json(session)
 	} catch (err: unknown) {
@@ -44,8 +51,9 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 
 		const session = updateChatSession(params.id, changes)
 		if (!session) error(404, "Session not found")
-		return json(session)
+		return json(publicChatSession(session))
 	} catch (err: unknown) {
+		if (err instanceof SessionLockedError) error(423, err.message)
 		if (errorStatus(err)) throw err
 		console.error("Failed to update session:", errorMessage(err))
 		throw err

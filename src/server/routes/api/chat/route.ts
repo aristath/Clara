@@ -13,7 +13,7 @@ import {
 } from "$lib/server/chat/runner"
 import { STRUCTURED_CHAT_STREAM_HEADER, STRUCTURED_CHAT_STREAM_VALUE } from "$lib/chat-stream"
 import { readJsonBody } from "$lib/server/http"
-import { getChatSession } from "$lib/server/chat/sessions"
+import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
 
 export function GET({ request, url }: RequestEvent) {
 	cleanupRecentChatRuns()
@@ -25,6 +25,7 @@ export function GET({ request, url }: RequestEvent) {
 			? getActiveOrRecentChatRun(sessionId)
 			: null)
 	if (!run) return new Response(null, { status: 204 })
+	if (run.sessionId && chatSessionIsLocked(run.sessionId)) error(423, "Session is locked")
 	return streamChatRun(run, wantsStructuredChatStream(request), readAfterEventIndex(url))
 }
 
@@ -55,6 +56,7 @@ export async function POST({ request }: RequestEvent) {
 	}
 
 	if (!getChatSession(sessionId)) error(404, "Session not found")
+	if (chatSessionIsLocked(sessionId)) error(423, "Session is locked")
 	if (hasRunningChatRun(sessionId)) error(409, "Chat run already in progress")
 
 	const run = createPersistentChatRun(sessionId)

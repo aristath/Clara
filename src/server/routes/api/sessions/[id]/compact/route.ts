@@ -2,13 +2,14 @@ import { error, json } from "$lib/server/http-kit"
 import type { RequestHandler } from "$lib/server/http-kit"
 import { errorMessage, errorStatus } from "@clara/shared"
 import { compactStoredConversation, resolveEffectiveContextWindow } from "$lib/server/chat/compaction"
-import { getChatSession, loadChatMessages, replaceChatMessages } from "$lib/server/chat/sessions"
+import { chatSessionIsLocked, getChatSession, loadChatMessages, replaceChatMessages } from "$lib/server/chat/sessions"
 import { loadSettings } from "$lib/server/core/settings"
 import { createLLMClient, fetchModelContextWindow } from "$lib/server/integrations/llm"
 
 export const POST: RequestHandler = async ({ params, request }) => {
 	try {
 		if (!getChatSession(params.id)) error(404, "Session not found")
+		if (chatSessionIsLocked(params.id)) error(423, "Session is locked")
 
 		const messages = loadChatMessages(params.id)
 			.filter((message) => message.role === "user" || message.role === "assistant")

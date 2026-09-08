@@ -87,6 +87,28 @@ describe("searchPreviousChats", () => {
 		expect(results).toEqual([])
 	})
 
+	it("does not index or return private conversations", async () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		stmts.insertSession.run("private", "Private plans", now, now, null)
+		stmts.updateSessionMeta.run(JSON.stringify({ privacy: { private: true } }), now, "private")
+		stmts.insertMessage.run(
+			"private",
+			"user",
+			serializeContent(textContent("yellow curtains in the living room")),
+			now,
+		)
+
+		const results = await searchPreviousChats(settings, "yellow living room", {
+			stmts,
+			embedTexts: fakeEmbed,
+			indexBefore: now + 10_000,
+		})
+
+		expect(results).toEqual([])
+		expect(stmts.listSearchableMessageEmbeddings.all(10)).toEqual([])
+	})
+
 	it("uses the configured Mem0 embedding endpoint for previous-chat search", async () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const now = Date.now()

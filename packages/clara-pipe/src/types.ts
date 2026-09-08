@@ -278,13 +278,14 @@ export interface WriteAckFrame extends PipeFrame {
 }
 
 // ---------------------------------------------------------------------------
-// Read RPC (authenticated, side-effect free)
+// Authenticated request/response RPC
 // ---------------------------------------------------------------------------
 
 /**
- * Bounded read methods used for data that is too large, transient, or costly
- * to keep in the offline mirror. Mutations never use RPC; they stay on the
- * idempotent write/outbox path above.
+ * Bounded reads plus privacy actions that must return an immediate result.
+ * Privacy password payloads deliberately bypass the durable phone outbox so
+ * plaintext passwords are never written to its database. Other durable
+ * mutations stay on the idempotent write/outbox path above.
  */
 export const PIPE_RPC_METHODS = [
 	"profile.get",
@@ -309,6 +310,10 @@ export const PIPE_RPC_METHODS = [
 	"telegram.status",
 	"sessions.reactions",
 	"sessions.messages",
+	"sessions.private",
+	"sessions.public",
+	"sessions.unlock",
+	"sessions.lock",
 	"activity.list",
 ] as const
 

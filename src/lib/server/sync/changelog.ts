@@ -35,6 +35,7 @@ import { listPhonePlaces, phoneContextPreferences } from "$lib/server/phone-cont
 import { activeAutomationLocalGrant, type AutomationLocalGrant } from "$lib/server/automations/local-grants"
 import { createAutomationStore } from "$lib/server/automations/store"
 import { repairPendingChatTitles } from "$lib/server/chat/titles"
+import { publicSessionPrivacy } from "$lib/server/chat/privacy"
 
 export interface SyncResult {
 	entities: Record<string, unknown>
@@ -278,9 +279,13 @@ function rowKey(row: Record<string, unknown>): string {
 
 function sessionRows(userDb: SyncStores["userDb"]): Record<string, unknown>[] {
 	repairPendingChatTitles(userDb)
-	return userDb.db
-		.prepare(`SELECT id, name, agent_id, created_at, updated_at, archived_at FROM sessions`)
-		.all() as Record<string, unknown>[]
+	const rows = userDb.db
+		.prepare(`SELECT id, name, agent_id, created_at, updated_at, archived_at, meta FROM sessions`)
+		.all() as (Record<string, unknown> & { id: string; name: string; meta?: string | null })[]
+	return rows.map(({ meta: _meta, ...row }) => {
+		const privacy = publicSessionPrivacy({ id: row.id, name: row.name, meta: _meta })
+		return { ...row, name: privacy.name, private: privacy.private, locked: privacy.locked }
+	})
 }
 
 function automationRows(

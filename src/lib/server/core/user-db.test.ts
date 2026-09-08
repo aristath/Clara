@@ -10,8 +10,34 @@ describe("createSessionsDb", () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const now = Date.now()
 		stmts.insertSession.run("s1", "first", now, now, null)
-		const row = stmts.getSession.get("s1") as { name: string }
+		const row = stmts.getSession.get("s1") as { name: string; meta: string }
 		expect(row.name).toBe("first")
+		expect(row.meta).toBe("{}")
+	})
+
+	it("adds metadata to existing session databases without changing sessions", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-session-meta-migration-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const legacy = new Database(path)
+			legacy.exec(`
+				CREATE TABLE sessions (
+					id TEXT PRIMARY KEY,
+					name TEXT NOT NULL,
+					created_at INTEGER NOT NULL,
+					updated_at INTEGER NOT NULL,
+					agent_id TEXT
+				);
+				INSERT INTO sessions VALUES ('legacy', 'Legacy chat', 1, 2, NULL);
+			`)
+			legacy.close()
+
+			const migrated = createSessionsDb(path)
+			expect(migrated.stmts.getSession.get("legacy")).toMatchObject({ name: "Legacy chat", meta: "{}" })
+			migrated.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
 	})
 
 	it("bumpSession updates updated_at without touching name", () => {

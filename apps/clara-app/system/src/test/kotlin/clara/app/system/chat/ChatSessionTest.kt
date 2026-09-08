@@ -12,4 +12,11 @@ class ChatSessionTest {
 		assertTrue(parseChatSession("""{"id":"old","name":"Old","updated_at":1,"archived_at":123}""")!!.archived)
 		assertNull(parseChatSession("not-json"))
 	}
+
+	@Test
+	fun privacyStateIsParsed() {
+		val session = parseChatSession("""{"id":"secret","name":"abc","updated_at":2,"private":true,"locked":true}""")!!
+		assertTrue(session.isPrivate)
+		assertTrue(session.locked)
+	}
 }

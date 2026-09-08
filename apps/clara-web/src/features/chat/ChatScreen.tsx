@@ -38,6 +38,7 @@ import { MessageList } from "./messages/MessageList"
 import { hasMessageBody, messageFromRow, steerSplitRows } from "./message-utils"
 import { DeleteSessionModal } from "./sessions/DeleteSessionModal"
 import { RenameSessionModal } from "./sessions/RenameSessionModal"
+import { PrivacySessionModal } from "./sessions/PrivacySessionModal"
 import { useSessions } from "./session-context"
 import "./chat.css"
 
@@ -98,6 +99,9 @@ export function ChatScreen() {
 	const [renameTarget, setRenameTarget] = useState(activeSession)
 	const [showRename, setShowRename] = useState(false)
 	const [showDelete, setShowDelete] = useState(false)
+	const [privacyTarget, setPrivacyTarget] = useState(activeSession)
+	const [privacyMode, setPrivacyMode] = useState<"protect" | "unlock">("protect")
+	const [showPrivacy, setShowPrivacy] = useState(false)
 	const [queuedSteerKeysBySession, setQueuedSteerKeysBySession] = useState<Record<string, Set<string>>>({})
 	const [queuedSteerIdsBySession, setQueuedSteerIdsBySession] = useState<Record<string, Set<number>>>({})
 
@@ -138,7 +142,10 @@ export function ChatScreen() {
 	const contextUsage = activeId ? (contextUsageByRunSession[activeId] ?? null) : null
 	const queuedSteerKeys = activeId ? (queuedSteerKeysBySession[activeId] ?? new Set<string>()) : new Set<string>()
 	const queuedSteerIds = activeId ? (queuedSteerIdsBySession[activeId] ?? new Set<number>()) : new Set<number>()
-	const messages = useMemo(() => (activeId ? (messagesBySession[activeId] ?? []) : []), [activeId, messagesBySession])
+	const messages = useMemo(
+		() => (activeId && !activeSession?.locked ? (messagesBySession[activeId] ?? []) : []),
+		[activeId, activeSession?.locked, messagesBySession],
+	)
 
 	const settingsQuery = useQuery({ queryKey: queryKeys.settings, queryFn: () => clara.settings.get() })
 	const healthQuery = useQuery({ queryKey: queryKeys.health, queryFn: () => clara.health.get() })
@@ -147,7 +154,7 @@ export function ChatScreen() {
 	const messagesQuery = useQuery({
 		queryKey: queryKeys.sessions.messages(activeId),
 		queryFn: () => (activeId ? loadSessionMessages(activeId) : Promise.resolve({ messages: [], reactions: {} })),
-		enabled: Boolean(activeId),
+		enabled: Boolean(activeId && !activeSession?.locked),
 		staleTime: isRunning ? Infinity : 0,
 	})
 
@@ -183,7 +190,8 @@ export function ChatScreen() {
 
 	// While a run is active the composer stays open: sending then queues a steer
 	// for the next step boundary instead of starting a new run.
-	const chatInputDisabled = archivedMode || activeStarting || commandBusy || uploadMutation.isPending
+	const chatInputDisabled =
+		archivedMode || Boolean(activeSession?.locked) || activeStarting || commandBusy || uploadMutation.isPending
 
 	useEffect(() => {
 		activeIdRef.current = activeId
@@ -199,6 +207,11 @@ export function ChatScreen() {
 	/* eslint-disable react-hooks/set-state-in-effect -- streaming reconnect lifecycle; reconnectActiveRun is declared below */
 	useEffect(() => {
 		if (!activeId) {
+			setReactions({})
+			setEditingIndex(null)
+			return
+		}
+		if (activeSession?.locked) {
 			setReactions({})
 			setEditingIndex(null)
 			return
@@ -226,7 +239,7 @@ export function ChatScreen() {
 		setEditingIndex(null)
 		if (!archivedMode && !runningSessions.has(activeId)) void reconnectActiveRun(activeId)
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- reconnect lifecycle is intentionally owned by this effect
-	}, [activeId, archivedMode, messagesQuery.data, runningSessions])
+	}, [activeId, activeSession?.locked, archivedMode, messagesQuery.data, runningSessions])
 	/* eslint-enable react-hooks/set-state-in-effect */
 
 	useEffect(() => {
@@ -277,7 +290,39 @@ export function ChatScreen() {
 				hasActiveSession={Boolean(activeSession)}
 				archived={archivedMode}
 				disabled={isRunning || session.isMutating}
+				private={activeSession?.private ?? false}
+				locked={activeSession?.locked ?? false}
 				onNewChat={() => void session.create()}
+				onMakePrivate={() => {
+					setPrivacyTarget(activeSession)
+					setPrivacyMode("protect")
+					setShowPrivacy(true)
+				}}
+				onMakePublic={() => {
+					if (!activeSession) return
+					void session.makePublic(activeSession.id).catch((error) =>
+						notifications.show({
+							color: "red",
+							title: "Chat privacy failed",
+							message: errorMessage(error),
+						}),
+					)
+				}}
+				onUnlock={() => {
+					setPrivacyTarget(activeSession)
+					setPrivacyMode("unlock")
+					setShowPrivacy(true)
+				}}
+				onLock={() => {
+					if (!activeSession) return
+					void session.lock(activeSession.id).catch((error) =>
+						notifications.show({
+							color: "red",
+							title: "Chat privacy failed",
+							message: errorMessage(error),
+						}),
+					)
+				}}
 				onRename={openRename}
 				onClear={() => void clearCurrentChat()}
 				onCompact={() => void compactCurrentChat()}
@@ -1194,6 +1239,7 @@ export function ChatScreen() {
 
 	function placeholder(): string {
 		if (archivedMode) return "Unarchive this chat to continue"
+		if (activeSession?.locked) return "Unlock this chat to continue"
 		if (activeStarting) return "Waiting for Clara to accept this message"
 		if (activeRunning) return "Steer Clara — delivered at her next step"
 		return "Ask Clara"
@@ -1247,7 +1293,7 @@ export function ChatScreen() {
 				) : null}
 
 				<Composer
-					draft={draft}
+					draft={activeSession?.locked ? "" : draft}
 					onDraftChange={setDraft}
 					onKeyDown={handleKeyDown}
 					onSubmit={() => void sendMessage()}
@@ -1258,7 +1304,7 @@ export function ChatScreen() {
 					onStop={() => void stopMessage()}
 					uploading={uploadMutation.isPending}
 					onUpload={(files) => uploadMutation.mutate(files)}
-					pendingImages={pendingImages}
+					pendingImages={activeSession?.locked ? [] : pendingImages}
 					uploadError={uploadError}
 					onRemoveImage={(index) => setPendingImages((current) => current.filter((_, i) => i !== index))}
 				/>
@@ -1291,6 +1337,18 @@ export function ChatScreen() {
 				onClose={() => setShowDelete(false)}
 				onConfirm={() => {
 					if (activeSession) void session.remove(activeSession.id).then(() => setShowDelete(false))
+				}}
+			/>
+			<PrivacySessionModal
+				key={`${privacyMode}:${showPrivacy ? privacyTarget?.id : "none"}`}
+				session={showPrivacy ? privacyTarget : null}
+				mode={privacyMode}
+				busy={session.isMutating}
+				onClose={() => setShowPrivacy(false)}
+				onSubmit={async (password) => {
+					if (!privacyTarget) return
+					if (privacyMode === "protect") await session.markPrivate(privacyTarget.id, password)
+					else await session.unlock(privacyTarget.id, password)
 				}}
 			/>
 		</div>

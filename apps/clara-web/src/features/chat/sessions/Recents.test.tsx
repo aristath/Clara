@@ -14,8 +14,16 @@ vi.mock("@/client", () => ({
 	clara: { sessions: { list, create, update: vi.fn(), delete: vi.fn() } },
 }))
 
-function session(id: string, name: string): SessionRow {
-	return { id, name, latest_message: null, agent_id: null } as unknown as SessionRow
+function session(id: string, name: string, privacy: Partial<Pick<SessionRow, "private" | "locked">> = {}): SessionRow {
+	return {
+		id,
+		name,
+		latest_message: null,
+		agent_id: null,
+		private: false,
+		locked: false,
+		...privacy,
+	} as unknown as SessionRow
 }
 
 function LocationProbe() {
@@ -77,6 +85,22 @@ describe("chat/Recents", () => {
 		await flush()
 		expect(view?.container.querySelector("[data-testid='location']")?.textContent).toBe("/chat")
 		expect(onAfterSelect).toHaveBeenCalledOnce()
+	})
+
+	it("asks for the password before opening a locked chat", async () => {
+		list.mockResolvedValue([session("private", "0f0f", { private: true, locked: true })])
+		const onAfterSelect = await mount()
+		const locked = [...(view?.container.querySelectorAll("button") ?? [])].find((button) =>
+			button.textContent?.includes("0f0f"),
+		)
+		act(() => {
+			locked?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+		})
+		await flush()
+
+		expect(document.body.textContent).toContain("Unlock private chat")
+		expect(view?.container.querySelector("[data-testid='location']")?.textContent).toBe("/overview")
+		expect(onAfterSelect).not.toHaveBeenCalled()
 	})
 
 	it("starts a new chat from the New chat button", async () => {

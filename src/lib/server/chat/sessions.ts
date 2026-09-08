@@ -10,6 +10,7 @@ import {
 } from "$lib/types/chat"
 import { queueChatEmbeddingIndex } from "./search"
 import { assignFallbackChatTitle, EMPTY_CHAT_TITLE, fallbackChatTitle, repairPendingChatTitles } from "./titles"
+import { lockSession, publicSessionPrivacy, sessionIsLocked, SessionLockedError } from "./privacy"
 
 export interface SessionRow {
 	id: string
@@ -20,6 +21,9 @@ export interface SessionRow {
 	archived_at?: number | null
 	latest_message?: string | null
 	name_source?: string
+	meta?: string
+	private?: boolean
+	locked?: boolean
 }
 
 export interface StoredChatMessage {
@@ -35,10 +39,40 @@ export function listChatSessions(archived: boolean): SessionRow[] {
 	const rows = (archived ? stmts.listArchivedSessions : stmts.listSessions).all() as (SessionRow & {
 		latest_message: string | null
 	})[]
-	return rows.map((session) => ({
-		...session,
-		latest_message: session.latest_message ? displayText(parseStoredContent(session.latest_message)) : null,
-	}))
+	return rows.map(publicChatSession)
+}
+
+export function publicChatSession(session: SessionRow): SessionRow {
+	const privacy = publicSessionPrivacy(session)
+	return {
+		id: session.id,
+		name: privacy.name,
+		created_at: session.created_at,
+		updated_at: session.updated_at,
+		agent_id: session.agent_id,
+		archived_at: session.archived_at ?? null,
+		name_source: session.name_source,
+		latest_message:
+			privacy.locked || !session.latest_message ? null : displayText(parseStoredContent(session.latest_message)),
+		private: privacy.private,
+		locked: privacy.locked,
+	}
+}
+
+export function getPublicChatSession(id: string): SessionRow | null {
+	const session = getChatSession(id)
+	return session ? publicChatSession(session) : null
+}
+
+export function requireUnlockedChatSession(id: string): SessionRow | null {
+	const session = getChatSession(id)
+	if (session && sessionIsLocked(session)) throw new SessionLockedError()
+	return session
+}
+
+export function chatSessionIsLocked(id: string): boolean {
+	const session = getChatSession(id)
+	return session ? sessionIsLocked(session) : false
 }
 
 export function createChatSession(name: unknown): SessionRow {
@@ -62,6 +96,7 @@ export function updateChatSession(
 ): SessionRow | null {
 	const existing = getChatSession(id)
 	if (!existing) return null
+	if (changes.name !== undefined && sessionIsLocked(existing)) throw new SessionLockedError()
 
 	const now = Date.now()
 	if (changes.name !== undefined) {
@@ -88,6 +123,7 @@ export function updateChatSession(
 export function deleteChatSession(id: string): boolean {
 	const existing = getChatSession(id)
 	if (!existing) return false
+	lockSession(id, getSessionsHandle(), false)
 	stmts.deleteSession.run(id)
 	return true
 }

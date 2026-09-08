@@ -1,6 +1,6 @@
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonBody } from "$lib/server/http"
-import { getChatSession } from "$lib/server/chat/sessions"
+import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
 import { enqueueSteer, getSteerableChatRun } from "$lib/server/chat/runner"
 import { interruptAutonomy } from "$lib/server/autonomy/service"
 import { stmts } from "$lib/server/core/user-db"
@@ -22,6 +22,7 @@ export async function POST({ request }: RequestEvent) {
 	const { sessionId, content } = body
 	if (!sessionId) error(400, "sessionId is required")
 	if (!getChatSession(sessionId)) error(404, "Session not found")
+	if (chatSessionIsLocked(sessionId)) error(423, "Session is locked")
 
 	// Validate content before the run check so bad input gets a stable 400 even when
 	// no run happens to be active.

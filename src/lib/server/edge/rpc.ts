@@ -27,6 +27,14 @@ import type { Settings } from "$lib/types/settings"
 import { runWithUserContext } from "$lib/server/core/users"
 import { recentActivity } from "$lib/server/observability/activity"
 import { redactedSettings } from "$lib/server/sync/changelog"
+import { chatSessionIsLocked, getPublicChatSession } from "$lib/server/chat/sessions"
+import {
+	lockSession,
+	makeSessionPublic,
+	markSessionPrivate,
+	SessionLockedError,
+	unlockSession,
+} from "$lib/server/chat/privacy"
 
 export interface RpcResult {
 	ok: boolean
@@ -117,6 +125,41 @@ async function runRpc(userId: string, method: PipeRpcMethod, params: Record<stri
 			return invoke(sessionReactions, userId, { params: { id: paramString(params, "sessionId") } })
 		case "sessions.messages":
 			return sessionMessagePage(params)
+		case "sessions.private": {
+			const sessionId = paramString(params, "sessionId")
+			const password = requiredRawString(params, "password")
+			try {
+				if (!markSessionPrivate(sessionId, password)) throw new Error("session_not_found")
+			} catch (err) {
+				if (err instanceof SessionLockedError) throw new Error("session_locked", { cause: err })
+				throw err
+			}
+			return getPublicChatSession(sessionId)
+		}
+		case "sessions.public": {
+			const sessionId = paramString(params, "sessionId")
+			try {
+				if (!makeSessionPublic(sessionId)) throw new Error("session_not_found")
+			} catch (err) {
+				if (err instanceof SessionLockedError) throw new Error("session_locked", { cause: err })
+				throw err
+			}
+			return getPublicChatSession(sessionId)
+		}
+		case "sessions.unlock": {
+			const sessionId = paramString(params, "sessionId")
+			const password = requiredRawString(params, "password")
+			const result = unlockSession(sessionId, password)
+			if (result === "not_found") throw new Error("session_not_found")
+			if (result === "invalid") throw new Error("incorrect_password")
+			return getPublicChatSession(sessionId)
+		}
+		case "sessions.lock": {
+			const sessionId = paramString(params, "sessionId")
+			if (!getPublicChatSession(sessionId)) throw new Error("session_not_found")
+			lockSession(sessionId)
+			return getPublicChatSession(sessionId)
+		}
 		case "activity.list": {
 			const sinceSeq = optionalInteger(params.sinceSeq) ?? 0
 			const limit = boundedInteger(params.limit, 100, 1, 500)
@@ -138,6 +181,7 @@ export function sessionMessagePage(
 	if (beforeId !== undefined && beforeId < 1) throw new Error("before_id_out_of_range")
 	const session = db.prepare(`SELECT id FROM sessions WHERE id = ?`).get(sessionId)
 	if (!session) throw new Error("session_not_found")
+	if (chatSessionIsLocked(sessionId)) throw new Error("session_locked")
 	const rows = (
 		beforeId === undefined
 			? db
@@ -257,6 +301,12 @@ function slug(value: string): string {
 function paramString(params: Record<string, unknown>, key: string): string {
 	const value = optionalString(params[key])
 	if (!value) throw new Error(`${key}_required`)
+	return value
+}
+
+function requiredRawString(params: Record<string, unknown>, key: string): string {
+	const value = params[key]
+	if (typeof value !== "string" || value.length === 0) throw new Error(`${key}_required`)
 	return value
 }
 

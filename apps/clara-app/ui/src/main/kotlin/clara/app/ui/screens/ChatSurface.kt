@@ -96,6 +96,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import clara.app.system.chat.ChatController
@@ -111,6 +112,7 @@ import clara.app.system.files.DownloadedFile
 import clara.app.system.files.PendingUpload
 import clara.app.system.files.RemoteFile
 import clara.app.system.files.RemoteFileSource
+import clara.app.system.service.DataSyncService
 import clara.app.system.sync.LOCAL_REACTION_SESSION_ID
 import clara.app.ui.components.QuietCard
 import clara.app.ui.components.ChatMarkdown
@@ -262,6 +264,10 @@ fun ChatSurface(
 	var chatActionError by remember { mutableStateOf<String?>(null) }
 	var clearSession by remember { mutableStateOf(false) }
 	var deleteSession by remember { mutableStateOf(false) }
+	var privacyDialog by remember { mutableStateOf<ChatHeaderAction?>(null) }
+	var privacyPassword by remember { mutableStateOf("") }
+	var privacyConfirmation by remember { mutableStateOf("") }
+	var privacyError by remember { mutableStateOf<String?>(null) }
 	var editingMessage by remember { mutableStateOf<ChatMsg?>(null) }
 	var editText by remember { mutableStateOf("") }
 	var editActionError by remember { mutableStateOf<String?>(null) }
@@ -1121,7 +1127,11 @@ fun ChatSurface(
 	val historyLoading = !historyLoaded || loadedSessionId != active
 	LaunchedEffect(controller, active) {
 		snapshotFlow { mirrorRevision to liveRevision }.collect {
-			val snapshot = withContext(Dispatchers.IO) { controller.sessions() to controller.messages() }
+			val snapshot = withContext(Dispatchers.IO) {
+				val sessionRows = controller.sessions()
+				val locked = sessionRows.firstOrNull { row -> row.id == active }?.locked == true
+				sessionRows to if (locked) emptyList() else controller.messages()
+			}
 			sessions = snapshot.first
 			messages = snapshot.second
 			loadedSessionId = active
@@ -1153,6 +1163,15 @@ fun ChatSurface(
 		rename = true
 	}
 	val activeSession = sessions.firstOrNull { it.id == active }
+	val activeLocked = activeSession?.locked == true
+	LaunchedEffect(activeSession?.id, activeLocked) {
+		if (activeLocked) {
+			privacyPassword = ""
+			privacyConfirmation = ""
+			privacyError = null
+			privacyDialog = ChatHeaderAction.UNLOCK
+		}
+	}
 	val selectedSkill = skills.firstOrNull { it.id == selectedSkillId }
 	val lastUserMessageId = messages.lastOrNull { it.role == "user" }?.id
 	val lastMessageRevision = messages.lastOrNull()?.let { "${it.id}:${it.rawContent.length}:${it.parts.size}:${it.live}" }
@@ -1225,6 +1244,8 @@ fun ChatSurface(
 			ChatHeaderState(
 				hasActiveChat = active != null,
 				archived = activeSession?.archived == true,
+				isPrivate = activeSession?.isPrivate == true,
+				locked = activeLocked,
 			),
 		)
 	}
@@ -1282,6 +1303,40 @@ fun ChatSurface(
 				chatActionError = null
 				clearSession = true
 			}
+			ChatHeaderAction.MAKE_PRIVATE -> if (active != null) {
+				privacyPassword = ""
+				privacyConfirmation = ""
+				privacyError = null
+				privacyDialog = ChatHeaderAction.MAKE_PRIVATE
+			}
+			ChatHeaderAction.UNLOCK -> if (active != null) {
+				privacyPassword = ""
+				privacyConfirmation = ""
+				privacyError = null
+				privacyDialog = ChatHeaderAction.UNLOCK
+			}
+			ChatHeaderAction.LOCK -> if (active != null) {
+				scope.launch {
+					val result = repository.read("sessions.lock", buildJsonObject { put("sessionId", active) })
+					if (result.isSuccess) {
+						messages = emptyList()
+						DataSyncService.INSTANCE?.nudge()
+					} else {
+						sendFeedback = "Couldn’t lock this chat. Try again."
+						sendFailed = true
+					}
+				}
+			}
+			ChatHeaderAction.MAKE_PUBLIC -> if (active != null) {
+				scope.launch {
+					if (repository.read("sessions.public", buildJsonObject { put("sessionId", active) }).isSuccess) {
+						DataSyncService.INSTANCE?.nudge()
+					} else {
+						sendFeedback = "Couldn’t remove privacy. Try again."
+						sendFailed = true
+					}
+				}
+			}
 			ChatHeaderAction.ARCHIVE -> {
 				active?.let {
 					val archiving = activeSession?.archived != true
@@ -1306,6 +1361,7 @@ fun ChatSurface(
 	val hasComposerContent = draft.isNotBlank() || draftImages.isNotEmpty() || draftExternalContexts.isNotEmpty()
 	val stopAction = running && !hasComposerContent
 	fun performComposerAction() {
+		if (activeLocked) return
 		if (composerBlockedByPendingSend) {
 			sendFeedback = "Waiting for Clara to accept this message"
 			return
@@ -1359,6 +1415,18 @@ fun ChatSurface(
 				contentAlignment = Alignment.Center,
 			) {
 				CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+			}
+		} else if (activeLocked) {
+			Column(
+				Modifier.weight(1f).fillMaxWidth().padding(28.dp),
+				verticalArrangement = Arrangement.Center,
+			) {
+				Text("Private chat locked", style = MaterialTheme.typography.headlineSmall)
+				Text(
+					"Unlock this chat to show its name and messages.",
+					style = MaterialTheme.typography.bodyLarge,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
 			}
 		} else if (messages.isEmpty()) {
 			Column(
@@ -1454,7 +1522,7 @@ fun ChatSurface(
 				}
 			}
 		}
-		if (draftImages.isNotEmpty()) {
+		if (!activeLocked && draftImages.isNotEmpty()) {
 			FlowRow(
 				modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
 				horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1472,7 +1540,7 @@ fun ChatSurface(
 				}
 			}
 		}
-		if (draftExternalContexts.isNotEmpty()) {
+		if (!activeLocked && draftExternalContexts.isNotEmpty()) {
 			FlowRow(
 				modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
 				horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1610,14 +1678,14 @@ fun ChatSurface(
 		) {
 			IconButton(
 				onClick = { dismissInput(); showAttachmentSources = true },
-				enabled = activeUpload == null && !composerBlockedByPendingSend,
+				enabled = !activeLocked && activeUpload == null && !composerBlockedByPendingSend,
 			) {
 				if (activeUpload != null) CircularProgressIndicator(Modifier.size(24.dp))
 				else Icon(Icons.Outlined.AttachFile, contentDescription = "Attach files")
 			}
 			OutlinedTextField(
-				value = draft,
-				enabled = !composerBlockedByPendingSend,
+				value = if (activeLocked) "" else draft,
+				enabled = !activeLocked && !composerBlockedByPendingSend,
 				onValueChange = {
 					draft = it
 					composerRevision += 1
@@ -1652,6 +1720,7 @@ fun ChatSurface(
 				placeholder = {
 					Text(
 						when {
+							activeLocked -> "Unlock this chat to continue…"
 							chatStartPending -> "Waiting for Clara to accept this message…"
 							composerBlockedByPendingSend -> "Waiting for Clara to accept this message…"
 							running -> "Steer Clara…"
@@ -1672,7 +1741,7 @@ fun ChatSurface(
 			FilledIconButton(
 				onClick = ::performComposerAction,
 				enabled =
-					!composerBlockedByPendingSend &&
+					!activeLocked && !composerBlockedByPendingSend &&
 						(if (stopAction) active != null else hasComposerContent && pendingUploads.isEmpty()),
 			) {
 				if (stopAction) Icon(Icons.Outlined.StopCircle, contentDescription = "Stop Clara")
@@ -1862,6 +1931,78 @@ fun ChatSurface(
 			},
 			confirmButton = {},
 			dismissButton = { TextButton(onClick = { skillDialog = false }) { Text("Cancel") } },
+		)
+	}
+
+	if (privacyDialog == ChatHeaderAction.MAKE_PRIVATE || privacyDialog == ChatHeaderAction.UNLOCK) {
+		val protecting = privacyDialog == ChatHeaderAction.MAKE_PRIVATE
+		val passwordsMatch = !protecting || privacyPassword == privacyConfirmation
+		AlertDialog(
+			onDismissRequest = { privacyDialog = null; privacyError = null },
+			title = { Text(if (protecting) "Make chat private" else "Unlock private chat") },
+			text = {
+				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text(
+						if (protecting) "The chat name and messages will remain hidden in Clara until it is unlocked."
+						else "Enter this chat’s password to show its name and messages.",
+					)
+					OutlinedTextField(
+						value = privacyPassword,
+						onValueChange = { privacyPassword = it; privacyError = null },
+						label = { Text("Password") },
+						visualTransformation = PasswordVisualTransformation(),
+						singleLine = true,
+					)
+					if (protecting) {
+						OutlinedTextField(
+							value = privacyConfirmation,
+							onValueChange = { privacyConfirmation = it; privacyError = null },
+							label = { Text("Confirm password") },
+							visualTransformation = PasswordVisualTransformation(),
+							singleLine = true,
+							isError = privacyConfirmation.isNotEmpty() && !passwordsMatch,
+						)
+					}
+					privacyError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+				}
+			},
+			confirmButton = {
+				Button(
+					onClick = {
+						val sessionId = active ?: return@Button
+						scope.launch {
+							if (protecting) {
+								val result = repository.read(
+									"sessions.private",
+									buildJsonObject { put("sessionId", sessionId); put("password", privacyPassword) },
+								)
+								if (result.isSuccess) {
+									privacyDialog = null
+									messages = emptyList()
+									DataSyncService.INSTANCE?.nudge()
+								} else {
+									privacyError = "Couldn’t make this chat private. Try again."
+								}
+							} else {
+								val result = repository.read(
+									"sessions.unlock",
+									buildJsonObject { put("sessionId", sessionId); put("password", privacyPassword) },
+								)
+								if (result.isSuccess) {
+									privacyDialog = null
+									DataSyncService.INSTANCE?.nudge()
+								} else {
+									privacyError = "Incorrect password"
+								}
+							}
+						}
+					},
+					enabled = privacyPassword.isNotEmpty() && passwordsMatch,
+				) { Text(if (protecting) "Make private" else "Unlock") }
+			},
+			dismissButton = {
+				TextButton(onClick = { privacyDialog = null; privacyError = null }) { Text("Cancel") }
+			},
 		)
 	}
 
