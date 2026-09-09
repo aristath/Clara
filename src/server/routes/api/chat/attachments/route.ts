@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { basename } from "node:path"
-import { imagePartFromAsset, type ExternalContextPart } from "@clara/shared"
+import { imagePartFromAsset, isTemporalVisualMimeType, type ExternalContextPart } from "@clara/shared"
 import { saveUploadedAsset, UnsupportedImageFormatError } from "$lib/server/chat/assets"
 import { createWorkspaceStreamFile, deleteWorkspacePath, mimeTypeFor } from "$lib/server/files/workspace"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
@@ -21,10 +21,13 @@ export async function POST({ request }: RequestEvent) {
 			: MIME_TYPE.test(declaredMimeType)
 				? declaredMimeType
 				: inferredMimeType
-	const image = mimeType.startsWith("image/") || inferredMimeType.startsWith("image/")
+	const imageFamily = mimeType.startsWith("image/") || inferredMimeType.startsWith("image/")
+	const temporalVisual = isTemporalVisualMimeType(mimeType) || isTemporalVisualMimeType(inferredMimeType)
+	const image = imageFamily && !temporalVisual
+	const maxBytes = imageFamily ? MAX_IMAGE_BYTES : MAX_ATTACHMENT_BYTES
 	const advertisedBytes = Number(request.headers.get("content-length"))
-	if (Number.isFinite(advertisedBytes) && advertisedBytes > (image ? MAX_IMAGE_BYTES : MAX_ATTACHMENT_BYTES)) {
-		error(413, image ? "Image attachments may be up to 32 MiB" : "Attachments may be up to 512 MiB")
+	if (Number.isFinite(advertisedBytes) && advertisedBytes > maxBytes) {
+		error(413, imageFamily ? "Image attachments may be up to 32 MiB" : "Attachments may be up to 512 MiB")
 	}
 
 	if (image) {
@@ -45,11 +48,12 @@ export async function POST({ request }: RequestEvent) {
 	try {
 		await createWorkspaceStreamFile(
 			path,
-			boundedBody(body, MAX_ATTACHMENT_BYTES, (size) => (sizeBytes = size)),
+			boundedBody(body, maxBytes, (size) => (sizeBytes = size)),
 		)
 	} catch (err) {
 		await deleteWorkspacePath(directory).catch(() => undefined)
-		if (err instanceof AttachmentTooLargeError) error(413, "Attachments may be up to 512 MiB")
+		if (err instanceof AttachmentTooLargeError)
+			error(413, imageFamily ? "Image attachments may be up to 32 MiB" : "Attachments may be up to 512 MiB")
 		throw err
 	}
 	const part: ExternalContextPart = {

@@ -35,6 +35,10 @@ interface ChatAttachmentUiActions {
 	fun open(download: DownloadedFile)
 }
 
+internal fun usesStillImageAsset(mimeType: String?): Boolean =
+	mimeType?.startsWith("image/", ignoreCase = true) == true &&
+		!mimeType.equals("image/gif", ignoreCase = true)
+
 class AndroidChatAttachmentUiActions(
 	private val context: Context,
 ) : ChatAttachmentUiActions {
@@ -46,7 +50,7 @@ class AndroidChatAttachmentUiActions(
 		chatSessionId: String?,
 	): PendingUpload {
 		val mimeType = context.contentResolver.getType(uri) ?: declaredMimeType
-		return if (mimeType?.startsWith("image/", ignoreCase = true) == true) {
+		return if (usesStillImageAsset(mimeType)) {
 			uploads.stage(uri, RemoteFileSource.ASSET, purpose = UploadPurpose.CHAT, chatSessionId = chatSessionId)
 		} else {
 			uploads.stageIncomingWorkspace(uri, chatSessionId = chatSessionId)

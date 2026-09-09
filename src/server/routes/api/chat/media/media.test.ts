@@ -29,6 +29,22 @@ describe("internal chat media API", () => {
 		await expect(response.text()).resolves.toBe("video")
 	})
 
+	it("streams GIF bytes through the temporal visual input path", async () => {
+		openWorkspaceReadStreamMock.mockResolvedValue({
+			stream: Readable.from([Buffer.from("gif")]),
+			sizeBytes: 3,
+			mimeType: "image/gif",
+			filename: "animation.gif",
+		})
+		const response = await route.GET({
+			locals: { userId: "user-1" },
+			url: new URL("http://test/api/chat/media?path=Incoming/Web/id/animation.gif"),
+		} as unknown as Parameters<typeof route.GET>[0])
+
+		expect(response.headers.get("content-type")).toBe("image/gif")
+		await expect(response.text()).resolves.toBe("gif")
+	})
+
 	it("does not expose non-video workspace files", async () => {
 		openWorkspaceReadStreamMock.mockResolvedValue({
 			stream: Readable.from([Buffer.from("secret")]),

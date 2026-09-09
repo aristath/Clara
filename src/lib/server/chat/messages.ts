@@ -4,6 +4,7 @@ import { inspectWorkspaceFile } from "$lib/server/files/workspace"
 import {
 	formatToolCallTrace,
 	formatToolResultTrace,
+	isTemporalVisualMimeType,
 	modelCapabilitiesFor,
 	modelSupportsMultimodalInput,
 	stripToolTraceBlocks,
@@ -100,7 +101,11 @@ export async function toOpenAIMessage(
 					url: part.url ?? `/api/assets/${part.assetId}`,
 				}),
 			)
-			parts.push({ type: "image_url", image_url: { url: dataUrl } })
+			if (isTemporalVisualMimeType(part.mimeType)) {
+				parts.push({ type: "video_url", video_url: { url: dataUrl } })
+			} else {
+				parts.push({ type: "image_url", image_url: { url: dataUrl } })
+			}
 		}
 	}
 	if (imageNotes.length > 0) {
@@ -125,7 +130,7 @@ async function nativeVideoUrl(context: ExternalContextPart): Promise<string | nu
 	if (!context.uri?.startsWith("@/")) return null
 	try {
 		const file = await inspectWorkspaceFile(context.uri)
-		if (!file.mimeType.startsWith("video/")) return null
+		if (!isTemporalVisualMimeType(file.mimeType)) return null
 		const configuredBaseValue = process.env.CLARA_INTERNAL_MEDIA_BASE_URL?.trim()
 		const configuredBase = configuredBaseValue?.length ? configuredBaseValue : undefined
 		const configuredPort = Number(process.env.PORT)
@@ -207,11 +212,16 @@ export function toCompactionWireMessages(
 		if (part.type === "text" && part.text.trim()) parts.push({ type: "text", text: part.text })
 		if (part.type === "image") {
 			const label = part.alt?.trim() ? part.alt : part.filename.trim() ? part.filename : "image"
-			parts.push({ type: "text", text: `[Image: ${label}]` })
-			parts.push({ type: "image_url", image_url: { url: `clara-compaction:${part.assetId}` } })
+			if (isTemporalVisualMimeType(part.mimeType)) {
+				parts.push({ type: "text", text: `[Temporal visual: ${label}]` })
+				parts.push({ type: "video_url", video_url: { url: `clara-compaction:${part.assetId}` } })
+			} else {
+				parts.push({ type: "text", text: `[Image: ${label}]` })
+				parts.push({ type: "image_url", image_url: { url: `clara-compaction:${part.assetId}` } })
+			}
 		}
-		if (part.type === "external_context" && part.mimeType?.startsWith("video/")) {
-			parts.push({ type: "text", text: `[Video: ${part.label}]` })
+		if (part.type === "external_context" && isTemporalVisualMimeType(part.mimeType)) {
+			parts.push({ type: "text", text: `[Temporal visual: ${part.label}]` })
 			parts.push({ type: "video_url", video_url: { url: `clara-compaction:${part.uri ?? part.label}` } })
 		}
 	}
