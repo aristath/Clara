@@ -1,7 +1,14 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
-import { toWireMessages } from "./messages"
+import { toCompactionWireMessages, toWireMessages } from "./messages"
 import { TOOL_RESULT_LIMIT_CHARS } from "../tools/output-limit"
+
+const getAssetDataUrlMock = vi.hoisted(() => vi.fn())
+
+vi.mock("./assets", () => ({
+	getAssetDataUrl: getAssetDataUrlMock,
+	getAssetLocalPath: (id: string) => `/assets/${id}.gif`,
+}))
 
 function assistant(parts: unknown[]): { role: "assistant"; content: unknown } {
 	return { role: "assistant", content: { version: 2, parts } }
@@ -145,6 +152,87 @@ describe("toWireMessages", () => {
 		if (note?.type !== "text") throw new Error("Expected attachment context note")
 		expect(note.text).toContain('"mimeType":"video/mp4"')
 		expect(note.text).toContain('"sizeBytes":1024')
+	})
+
+	it("sends an attached GIF through the temporal video input", async () => {
+		const msgs = await toWireMessages(
+			{
+				role: "user",
+				content: {
+					version: 3,
+					parts: [
+						{ type: "text", text: "What happens in this GIF?" },
+						{
+							type: "external_context",
+							source: "web_upload",
+							label: "animation.gif",
+							uri: "@/Incoming/Web/id/animation.gif",
+							mimeType: "image/gif",
+							capturedAt: 1234,
+							untrusted: true,
+						},
+					],
+				},
+			},
+			{ nativeVideoUrl: () => Promise.resolve("http://127.0.0.1:3000/api/chat/media?path=animation.gif") },
+		)
+
+		expect(msgs[0].content).toEqual(
+			expect.arrayContaining([
+				{
+					type: "video_url",
+					video_url: { url: "http://127.0.0.1:3000/api/chat/media?path=animation.gif" },
+				},
+			]),
+		)
+	})
+
+	it("replays an already-stored GIF asset through temporal video input", async () => {
+		getAssetDataUrlMock.mockResolvedValueOnce("data:image/gif;base64,R0lGODlh")
+		const msgs = await toWireMessages({
+			role: "user",
+			content: {
+				version: 1,
+				parts: [
+					{ type: "text", text: "Describe this animation" },
+					{
+						type: "image",
+						assetId: "legacy-gif",
+						filename: "animation.gif",
+						mimeType: "image/gif",
+						source: "upload",
+					},
+				],
+			},
+		})
+
+		const content = msgs[0].content
+		expect(content).toEqual(
+			expect.arrayContaining([{ type: "video_url", video_url: { url: "data:image/gif;base64,R0lGODlh" } }]),
+		)
+		expect(content).not.toEqual(expect.arrayContaining([expect.objectContaining({ type: "image_url" })]))
+	})
+
+	it("budgets a stored GIF asset as temporal input during compaction", () => {
+		const msgs = toCompactionWireMessages({
+			role: "user",
+			content: {
+				version: 1,
+				parts: [
+					{
+						type: "image",
+						assetId: "legacy-gif",
+						filename: "animation.gif",
+						mimeType: "image/gif",
+						source: "upload",
+					},
+				],
+			},
+		})
+
+		expect(msgs[0].content).toEqual(
+			expect.arrayContaining([{ type: "video_url", video_url: { url: "clara-compaction:legacy-gif" } }]),
+		)
 	})
 
 	it("keeps a generic file as explicit context without inventing native input", async () => {

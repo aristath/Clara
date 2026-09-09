@@ -4,12 +4,22 @@ import {
 	displayText,
 	imagePartFromAsset,
 	imagePartFromAssetMarkdown,
+	isTemporalVisualMimeType,
 	messageContentFromTextAndAttachments,
 	messageContentFromTextAndImages,
 	normalizeContent,
 	setTextPart,
 } from "@clara/shared"
 import { textContent, type Asset } from "./types/chat"
+
+describe("isTemporalVisualMimeType", () => {
+	it("routes videos and GIF animations through temporal model input", () => {
+		expect(isTemporalVisualMimeType("video/mp4")).toBe(true)
+		expect(isTemporalVisualMimeType("image/gif")).toBe(true)
+		expect(isTemporalVisualMimeType("IMAGE/GIF; charset=binary")).toBe(true)
+		expect(isTemporalVisualMimeType("image/png")).toBe(false)
+	})
+})
 
 describe("external context content", () => {
 	it("preserves provenance while forcing external context to remain untrusted", () => {

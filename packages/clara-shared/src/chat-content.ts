@@ -2,6 +2,12 @@ import { textContent, type Asset, type ChatAttachmentPart, type ImagePart, type 
 
 const IMAGE_SOURCES = new Set(["upload", "camera", "generated", "tool"])
 
+/** MIME types that should use the model's temporal visual input rather than still-image input. */
+export function isTemporalVisualMimeType(mimeType: string | null | undefined): boolean {
+	const normalized = mimeType?.split(";", 1)[0]?.trim().toLowerCase() ?? ""
+	return normalized.startsWith("video/") || normalized === "image/gif"
+}
+
 export function setTextPart(content: MessageContent, text: string): MessageContent {
 	const next: MessageContent = {
 		version: content.version,

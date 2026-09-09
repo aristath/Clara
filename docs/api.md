@@ -66,7 +66,7 @@ Cancel an active chat run by `runId` or `sessionId`.
 
 Assets are stored under the active user's `assets/` directory and referenced from chat message content.
 
-`POST /api/chat/attachments` is the unified browser-chat upload endpoint. Its raw request body contains the file bytes; `Content-Type` carries the MIME type and `X-Clara-Filename` carries the URI-encoded filename. Images enter the asset store; other files stream into a unique `@/Incoming/Web/` path and return as durable external-context message parts. Video context is passed to compatible local inference backends as native video input.
+`POST /api/chat/attachments` is the unified browser-chat upload endpoint. Its raw request body contains the file bytes; `Content-Type` carries the MIME type and `X-Clara-Filename` carries the URI-encoded filename. Still images enter the asset store; animated GIFs and other files stream into a unique `@/Incoming/Web/` path and return as durable external-context message parts. Video and GIF context is passed to compatible local inference backends as native temporal visual input.
 
 ## Configuration And Metadata
 
