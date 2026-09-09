@@ -7,7 +7,7 @@ import type { ServerType } from "@hono/node-server"
 
 /**
  * Guards the composer attachment flow end-to-end: choosing a file must upload it
- * (POST /api/assets) and render a pending image ready to send. Reproduces the bug
+ * (POST /api/chat/attachments) and render it ready to send. Reproduces the bug
  * where the picked file went nowhere — the input's live FileList was cleared
  * (`value = ""`) before the async upload read it, so zero files were uploaded.
  */
@@ -62,7 +62,7 @@ describe("composer attachment upload (browser e2e)", () => {
 	it("uploads a chosen photo and shows it as a pending attachment", async () => {
 		const uploads: number[] = []
 		page.on("response", (r) => {
-			if (r.url().includes("/api/assets") && r.request().method() === "POST") uploads.push(r.status())
+			if (r.url().includes("/api/chat/attachments") && r.request().method() === "POST") uploads.push(r.status())
 		})
 
 		await page.goto(`${baseURL}/app/chat`, { waitUntil: "domcontentloaded" })
@@ -76,8 +76,32 @@ describe("composer attachment upload (browser e2e)", () => {
 		await photos.setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: PNG_1x1 })
 
 		// The pending thumbnail only appears if the file was uploaded and accepted.
-		await page.locator(".pending-image img").first().waitFor({ state: "visible", timeout: 15_000 })
+		await page.locator(".pending-attachment-image img").first().waitFor({ state: "visible", timeout: 15_000 })
 		expect(uploads).toEqual([201])
-		expect(await page.locator(".pending-image img").count()).toBe(1)
+		expect(await page.locator(".pending-attachment-image img").count()).toBe(1)
+	})
+
+	it("uploads a chosen MP4 and shows it as a pending file attachment", async () => {
+		const uploads: number[] = []
+		page.on("response", (r) => {
+			if (r.url().includes("/api/chat/attachments") && r.request().method() === "POST") uploads.push(r.status())
+		})
+
+		await page.goto(`${baseURL}/app/chat`, { waitUntil: "domcontentloaded" })
+		await page.getByLabel("Message").waitFor({ state: "visible" })
+
+		const inputs = page.locator('input[type="file"]')
+		const meta = await inputs.evaluateAll((els) => els.map((e) => e.getAttribute("accept")))
+		const files = inputs.nth(meta.findIndex((accept) => accept === null))
+		await files.setInputFiles({
+			name: "clip.mp4",
+			mimeType: "video/mp4",
+			buffer: Buffer.from("small-test-video"),
+		})
+
+		const pending = page.locator(".pending-attachment-file", { hasText: "clip.mp4" })
+		await pending.waitFor({ state: "visible", timeout: 15_000 })
+		expect(uploads).toEqual([201])
+		await expect(pending.textContent()).resolves.toContain("video/mp4")
 	})
 })

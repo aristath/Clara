@@ -36,6 +36,8 @@ describe("Hono app", () => {
 	it("only allows local service auth for internal API routes", () => {
 		expect(isLocalInternalApiRoute("/api/memory/dedup-store")).toBe(true)
 		expect(isLocalInternalApiRoute("/api/memory/memories")).toBe(true)
+		expect(isLocalInternalApiRoute("/api/chat/media")).toBe(true)
+		expect(isLocalInternalApiRoute("/api/chat/attachments")).toBe(false)
 		expect(isLocalInternalApiRoute("/api/health")).toBe(false)
 	})
 })

@@ -13,7 +13,7 @@ vi.mock("./app", () => ({ app: { fetch: vi.fn() } }))
 vi.mock("./startup", () => ({ startBackgroundServices: mocks.startBackgroundServices }))
 vi.mock("$lib/server/edge", () => ({ stopPipeEdge: mocks.stopPipeEdge }))
 
-import { startClaraServer } from "./runtime"
+import { requestBodySizeLimit, startClaraServer } from "./runtime"
 
 describe("Clara server runtime", () => {
 	beforeEach(() => {
@@ -39,5 +39,14 @@ describe("Clara server runtime", () => {
 
 		expect(mocks.stopPipeEdge).toHaveBeenCalledOnce()
 		expect(mocks.closeHttp).toHaveBeenCalledOnce()
+	})
+
+	it("lets the streaming attachment route enforce its own size limit", () => {
+		expect(requestBodySizeLimit(new Request("http://localhost/api/chat/attachments", { method: "POST" }))).toBe(
+			Number.POSITIVE_INFINITY,
+		)
+		expect(requestBodySizeLimit(new Request("http://localhost/api/chat", { method: "POST" }))).toBe(
+			50 * 1024 * 1024,
+		)
 	})
 })

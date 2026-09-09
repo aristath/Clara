@@ -38,8 +38,15 @@ describe("estimateTokens", () => {
 		const image = estimateTokens([
 			{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,x" } }] },
 		])
+		const video = estimateTokens([
+			{
+				role: "user",
+				content: [{ type: "video_url", video_url: { url: "http://127.0.0.1/video.mp4" } }] as never,
+			},
+		])
 		expect(greek).toBeGreaterThan(ascii)
 		expect(image).toBeGreaterThanOrEqual(8_000)
+		expect(video).toBeGreaterThanOrEqual(32_000)
 	})
 
 	it("uses a stricter estimate for the final dispatch guard than for planning", () => {

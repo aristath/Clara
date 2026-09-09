@@ -2322,6 +2322,8 @@ internal fun externalContextFromUpload(
 		source = pending.chatContextSource ?: "android_share",
 		label = pending.filename,
 		uri = "@/$path",
+		mimeType = pending.mimeType,
+		sizeBytes = pending.file.length().takeIf { it >= 0 },
 		text =
 			if (pending.chatContextSource == "android_voice_note") {
 				val transcript = result.string("transcript")?.trim().orEmpty()
@@ -2526,8 +2528,11 @@ internal fun ExternalContextPart(part: ChatPart.ExternalContext) {
 			part.uri?.let {
 				Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 			}
+			listOfNotNull(part.mimeType, part.sizeBytes?.let(::formatAttachmentBytes)).takeIf(List<String>::isNotEmpty)?.let {
+				Text(it.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			}
 			Text(
-				part.text.ifEmpty { "No readable screen text was provided." },
+				part.text.ifEmpty { "No readable context was provided." },
 				style = MaterialTheme.typography.bodySmall,
 				fontFamily = FontFamily.Monospace,
 			)
@@ -2566,10 +2571,19 @@ private fun externalContextKind(source: String): ExternalContextKind =
 		"android_assist" -> ExternalContextKind("Screen context", "screen context")
 		"android_process_text" -> ExternalContextKind("Selected text", "selected text")
 		"android_share" -> ExternalContextKind("Attachment", "attachment")
+		"android_screen_recording" -> ExternalContextKind("Attachment", "attachment")
 		"android_voice_note" -> ExternalContextKind("Voice note", "voice note")
+		"android_meeting_recording" -> ExternalContextKind("Attachment", "attachment")
 		"android_ocr" -> ExternalContextKind("Scanned text", "scanned text")
 		"android_qr" -> ExternalContextKind("QR code", "QR code content")
 		else -> ExternalContextKind("Context", "context")
+	}
+
+private fun formatAttachmentBytes(bytes: Long): String =
+	when {
+		bytes < 1_024 -> "$bytes B"
+		bytes < 1_024 * 1_024 -> "%.1f KiB".format(Locale.ROOT, bytes / 1_024.0)
+		else -> "%.1f MiB".format(Locale.ROOT, bytes / (1_024.0 * 1_024.0))
 	}
 
 @Composable

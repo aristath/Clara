@@ -4,17 +4,16 @@ import {
 	displayText,
 	errorMessage,
 	firstNonEmpty,
-	imagePartFromAsset,
 	isAbortError,
-	messageContentFromTextAndImages,
+	messageContentFromTextAndAttachments,
 	normalizeContent,
 	parseSlashCommand,
 	SLASH_COMMANDS,
 	setTextPart,
 	textContent,
 	type ChatContextUsage,
+	type ChatAttachmentPart,
 	type ChatRunStream,
-	type ImagePart,
 	type LocalChatMessage,
 	type MessageContent,
 	type Message,
@@ -57,7 +56,7 @@ interface StreamTarget {
 
 interface SendChatMessageOptions {
 	skillId?: string
-	imageOverride?: ImagePart[]
+	attachmentOverride?: ChatAttachmentPart[]
 	existingOverride?: LocalChatMessage[]
 	targetSessionId?: string
 	agentId?: string | null
@@ -89,7 +88,7 @@ export function ChatScreen() {
 	const [commandPanel, setCommandPanel] = useState<CommandPanelMode>(null)
 	const [commandBusy, setCommandBusy] = useState(false)
 	const [commandStatus, setCommandStatus] = useState<{ kind: "info" | "error"; text: string } | null>(null)
-	const [pendingImages, setPendingImages] = useState<ImagePart[]>([])
+	const [pendingAttachments, setPendingAttachments] = useState<ChatAttachmentPart[]>([])
 	const [uploadError, setUploadError] = useState("")
 	const [contextUsageByRunSession, setContextUsageByRunSession] = useState<Record<string, ChatContextUsage>>({})
 	const [contextUsageBySession, setContextUsageBySession] = useState<Record<string, number>>(() =>
@@ -118,7 +117,7 @@ export function ChatScreen() {
 	const creatingSessionRef = useRef(false)
 	const steerRequestRef = useRef(new Map<string, string>())
 	const sessionIdleWaitersRef = useRef(new Map<string, Set<(idle: boolean) => void>>())
-	const failedDraftsRef = useRef(new Map<string, { text: string; images: ImagePart[] }>())
+	const failedDraftsRef = useRef(new Map<string, { text: string; attachments: ChatAttachmentPart[] }>())
 	const updateFollowLatest = useCallback((event: Event) => {
 		followLatestRef.current = isChatViewportNearBottom(event.currentTarget as HTMLDivElement)
 	}, [])
@@ -159,14 +158,9 @@ export function ChatScreen() {
 	})
 
 	const uploadMutation = useMutation({
-		mutationFn: async (files: File[]) =>
-			Promise.all(
-				files.map(async (file) =>
-					imagePartFromAsset(await clara.assets.upload(file), { urlForAsset: clara.assets.url }),
-				),
-			),
-		onSuccess: (images) => {
-			setPendingImages((current) => [...current, ...images])
+		mutationFn: async (files: File[]) => Promise.all(files.map((file) => clara.attachments.upload(file))),
+		onSuccess: (attachments) => {
+			setPendingAttachments((current) => [...current, ...attachments])
 			setUploadError("")
 		},
 		onError: (error) => setUploadError(errorMessage(error)),
@@ -220,7 +214,7 @@ export function ChatScreen() {
 		if (failedDraft) {
 			failedDraftsRef.current.delete(activeId)
 			setDraft(failedDraft.text)
-			setPendingImages(failedDraft.images)
+			setPendingAttachments(failedDraft.attachments)
 		}
 		if (runningSessions.has(activeId)) {
 			// The session-scoped local transcript kept receiving the stream while it
@@ -481,17 +475,17 @@ export function ChatScreen() {
 
 	async function sendMessage() {
 		const text = draft.trim()
-		if (archivedMode || (!text && pendingImages.length === 0)) return
+		if (archivedMode || (!text && pendingAttachments.length === 0)) return
 		if (!activeId && creatingSessionRef.current) return
 		if (activeId && (preparingSendRef.current.has(activeId) || startingSessions.has(activeId))) return
 		if (chatInputDisabled) return
 		// While a run is active in THIS session the composer is a steering input: the text
-		// (and any attached images) queue for the next step boundary, never a slash command.
+		// (and any attachments) queue for the next step boundary, never a slash command.
 		if (activeRunning) {
 			await sendSteerMessage(text)
 			return
 		}
-		if (text.startsWith("/") && pendingImages.length === 0) {
+		if (text.startsWith("/") && pendingAttachments.length === 0) {
 			const handled = await runSlashCommand(text)
 			if (handled) return
 		}
@@ -499,8 +493,8 @@ export function ChatScreen() {
 	}
 
 	async function sendChatMessage(text: string, options: SendChatMessageOptions = {}) {
-		const images = options.imageOverride ?? pendingImages
-		if (archivedMode || (!text && images.length === 0)) return
+		const attachments = options.attachmentOverride ?? pendingAttachments
+		if (archivedMode || (!text && attachments.length === 0)) return
 		let targetSessionId = options.targetSessionId ?? ""
 		let targetIsActive: boolean
 		let targetWillBeActive: boolean
@@ -522,7 +516,7 @@ export function ChatScreen() {
 		}
 		const generation = (runGenerationsRef.current.get(targetSessionId) ?? 0) + 1
 		runGenerationsRef.current.set(targetSessionId, generation)
-		const content = options.contentOverride ?? messageContentFromTextAndImages(text, images)
+		const content = options.contentOverride ?? messageContentFromTextAndAttachments(text, attachments)
 		const agentId = options.agentId ?? (targetIsActive ? (firstNonEmpty(activeSession?.agent_id) ?? null) : null)
 		// Local de-dup key. crypto.randomUUID() is unavailable on Clara's plain-HTTP LAN deployment.
 		const keySeed = `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -541,7 +535,7 @@ export function ChatScreen() {
 			setDraft("")
 			setCommandPanel(null)
 			setCommandStatus(null)
-			setPendingImages([])
+			setPendingAttachments([])
 			setUploadError("")
 			setEditingIndex(null)
 		}
@@ -610,9 +604,9 @@ export function ChatScreen() {
 						// The server never accepted this message. Put its exact composer payload
 						// back instead of letting reconciliation erase the only remaining copy.
 						setDraft(text)
-						setPendingImages(images)
+						setPendingAttachments(attachments)
 					} else {
-						failedDraftsRef.current.set(targetSessionId, { text, images })
+						failedDraftsRef.current.set(targetSessionId, { text, attachments })
 					}
 					setSessionMessages(targetSessionId, (current) =>
 						current.filter((item) => item.clientKey !== userKey && item.clientKey !== assistantKey),
@@ -651,13 +645,13 @@ export function ChatScreen() {
 	}
 
 	async function sendSteerMessage(text: string, targetOverride?: string) {
-		const images = pendingImages
-		if (archivedMode || (!text && images.length === 0)) return
+		const attachments = pendingAttachments
+		if (archivedMode || (!text && attachments.length === 0)) return
 		const targetSessionId = targetOverride ?? activeIdRef.current
 		if (!targetSessionId) return
 		if (steerRequestRef.current.has(targetSessionId)) return
 		const targetAgentId = firstNonEmpty(activeSession?.agent_id) ?? null
-		const content = messageContentFromTextAndImages(text, images)
+		const content = messageContentFromTextAndAttachments(text, attachments)
 		// Local de-dup key. crypto.randomUUID() is unavailable on Clara's plain-HTTP LAN deployment.
 		const keySeed = `${Date.now()}-${Math.random().toString(36).slice(2)}`
 		const steerKey = `user-steer-${keySeed}`
@@ -665,7 +659,7 @@ export function ChatScreen() {
 		const steerMessage: LocalChatMessage = { role: "user", content, clientKey: steerKey }
 
 		setDraft("")
-		setPendingImages([])
+		setPendingAttachments([])
 		setUploadError("")
 		setEditingIndex(null)
 		setSessionMessages(targetSessionId, (current) => [...current, steerMessage])
@@ -699,7 +693,7 @@ export function ChatScreen() {
 				if (!(await waitForSessionIdle(targetSessionId))) return
 				const loaded = await loadSessionMessages(targetSessionId)
 				await sendChatMessage(text, {
-					imageOverride: images,
+					attachmentOverride: attachments,
 					existingOverride: loaded.messages.map(messageFromRow),
 					targetSessionId,
 					agentId: targetAgentId,
@@ -707,16 +701,16 @@ export function ChatScreen() {
 				return
 			}
 			// Any other failure means the steer was never accepted, so nothing was
-			// persisted. Restore the draft (text and images) and surface the error so
+			// persisted. Restore the draft and attachments and surface the error so
 			// the user can retry instead of losing the message.
 			setSessionMessages(targetSessionId, (current) =>
 				current.filter((message) => message.clientKey !== steerKey),
 			)
 			if (activeIdRef.current === targetSessionId) {
 				setDraft(text)
-				setPendingImages(images)
+				setPendingAttachments(attachments)
 			} else {
-				failedDraftsRef.current.set(targetSessionId, { text, images })
+				failedDraftsRef.current.set(targetSessionId, { text, attachments })
 			}
 			const message = errorMessage(error)
 			setSessionStreamError(targetSessionId, message)
@@ -793,7 +787,7 @@ export function ChatScreen() {
 		await clara.sessions.clearMessages(activeId)
 		setSessionMessages(activeId, [])
 		setReactions({})
-		setPendingImages([])
+		setPendingAttachments([])
 		setEditingIndex(null)
 		clearContextUsageForSession(activeId)
 		setCommandStatus({ kind: "info", text: "Chat cleared." })
@@ -900,13 +894,15 @@ export function ChatScreen() {
 		if (!original) return
 		const text = editContent.trim()
 		const originalContent = normalizeContent(original.content)
-		const images = originalContent.parts.filter((part): part is ImagePart => part.type === "image")
-		if (!text && images.length === 0) return
+		const attachments = originalContent.parts.filter(
+			(part): part is ChatAttachmentPart => part.type === "image" || part.type === "external_context",
+		)
+		if (!text && attachments.length === 0) return
 		const truncated = await truncateAt(editingIndex)
 		cancelEdit()
 		if (truncated) {
 			await sendChatMessage(text, {
-				imageOverride: images,
+				attachmentOverride: attachments,
 				contentOverride: setTextPart(originalContent, text),
 				existingOverride: truncated,
 			})
@@ -1299,14 +1295,16 @@ export function ChatScreen() {
 					onSubmit={() => void sendMessage()}
 					placeholder={placeholder()}
 					disabled={chatInputDisabled}
-					canSend={Boolean(draft.trim()) || pendingImages.length > 0}
+					canSend={Boolean(draft.trim()) || pendingAttachments.length > 0}
 					isRunning={activeRunning && !activeStarting}
 					onStop={() => void stopMessage()}
 					uploading={uploadMutation.isPending}
 					onUpload={(files) => uploadMutation.mutate(files)}
-					pendingImages={activeSession?.locked ? [] : pendingImages}
+					pendingAttachments={activeSession?.locked ? [] : pendingAttachments}
 					uploadError={uploadError}
-					onRemoveImage={(index) => setPendingImages((current) => current.filter((_, i) => i !== index))}
+					onRemoveAttachment={(index) =>
+						setPendingAttachments((current) => current.filter((_, i) => i !== index))
+					}
 				/>
 			</div>
 

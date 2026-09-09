@@ -110,6 +110,8 @@ sealed interface ChatPart {
 		val uri: String? = null,
 		val text: String,
 		val capturedAt: Long,
+		val mimeType: String? = null,
+		val sizeBytes: Long? = null,
 	) : ChatPart
 }
 
@@ -1267,6 +1269,8 @@ internal object DisplayContent {
 								uri = (po["uri"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank),
 								text = (po["text"] as? JsonPrimitive)?.content.orEmpty(),
 								capturedAt = (po["capturedAt"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L,
+								mimeType = (po["mimeType"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank),
+								sizeBytes = (po["sizeBytes"] as? JsonPrimitive)?.content?.toLongOrNull(),
 							)
 					}
 
@@ -1625,6 +1629,8 @@ fun decodeExternalContextDraft(value: String?): List<ChatPart.ExternalContext> =
 				uri = row["uri"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank),
 				text = row["text"]?.jsonPrimitive?.content.orEmpty(),
 				capturedAt = row["capturedAt"]?.jsonPrimitive?.content?.toLongOrNull()?.takeIf { it >= 0 } ?: return@mapNotNull null,
+				mimeType = row["mimeType"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank),
+				sizeBytes = row["sizeBytes"]?.jsonPrimitive?.content?.toLongOrNull()?.takeIf { it >= 0 },
 			)
 		}
 	}.getOrDefault(emptyList())
@@ -1649,6 +1655,8 @@ private fun ChatPart.ExternalContext.toJson(): JsonObject =
 		put("label", label)
 		packageName?.let { put("packageName", it) }
 		uri?.let { put("uri", it) }
+		mimeType?.let { put("mimeType", it) }
+		sizeBytes?.let { put("sizeBytes", it) }
 		put("text", text)
 		put("capturedAt", capturedAt)
 		put("untrusted", true)

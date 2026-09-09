@@ -21,6 +21,8 @@ class ChatContentTest {
 					uri = "@/Incoming/Android/agenda.ics",
 					text = "Shared calendar file",
 					capturedAt = 1_725_000_000_000,
+					mimeType = "text/calendar",
+					sizeBytes = 4_096,
 				),
 			)
 

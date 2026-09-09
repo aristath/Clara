@@ -52,6 +52,27 @@ const AUDIO_TYPES: Record<string, string> = {
 	".wav": "audio/wav",
 }
 
+const VIDEO_TYPES: Record<string, string> = {
+	".avi": "video/x-msvideo",
+	".m4v": "video/x-m4v",
+	".mkv": "video/x-matroska",
+	".mov": "video/quicktime",
+	".mp4": "video/mp4",
+	".webm": "video/webm",
+}
+
+const DOCUMENT_TYPES: Record<string, string> = {
+	".doc": "application/msword",
+	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	".epub": "application/epub+zip",
+	".pdf": "application/pdf",
+	".ppt": "application/vnd.ms-powerpoint",
+	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	".xls": "application/vnd.ms-excel",
+	".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	".zip": "application/zip",
+}
+
 const PROTECTED_PATHS = [
 	/^\.sessions\.sqlite(?:-.+)?$/,
 	/^edge(?:\/|$)/,
@@ -191,6 +212,35 @@ export async function createWorkspaceBinaryFile(path: string, content: Buffer): 
 	return workspaceEntryFor(target.relative, target.absolute)
 }
 
+/** Atomically create a workspace file from a bounded stream without buffering it in memory. */
+export async function createWorkspaceStreamFile(
+	path: string,
+	content: AsyncIterable<Buffer | Uint8Array>,
+): Promise<WorkspaceFileEntry> {
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), forWrite: true })
+	assertNotProtected(target.relative)
+	await mkdir(dirname(target.absolute), { recursive: true })
+	const temporary = join(dirname(target.absolute), `.${basename(target.absolute)}.upload-${randomUUID()}`)
+	const handle = await open(temporary, "wx")
+	try {
+		for await (const chunk of content) {
+			const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+			let offset = 0
+			while (offset < buffer.byteLength) {
+				const { bytesWritten } = await handle.write(buffer, offset, buffer.byteLength - offset)
+				offset += bytesWritten
+			}
+		}
+		await handle.sync()
+		await handle.close()
+		await link(temporary, target.absolute)
+		return workspaceEntryFor(target.relative, target.absolute)
+	} finally {
+		await handle.close().catch(() => undefined)
+		await unlink(temporary).catch(() => undefined)
+	}
+}
+
 export async function createWorkspaceDirectory(path: string): Promise<WorkspaceFileEntry> {
 	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), forWrite: true })
 	assertNotProtected(target.relative)
@@ -296,6 +346,8 @@ export function mimeTypeFor(path: string): string {
 	const extension = extname(path).toLowerCase()
 	if (IMAGE_TYPES[extension]) return IMAGE_TYPES[extension]
 	if (AUDIO_TYPES[extension]) return AUDIO_TYPES[extension]
+	if (VIDEO_TYPES[extension]) return VIDEO_TYPES[extension]
+	if (DOCUMENT_TYPES[extension]) return DOCUMENT_TYPES[extension]
 	if (isTextLike(path)) return "text/plain; charset=utf-8"
 	return "application/octet-stream"
 }

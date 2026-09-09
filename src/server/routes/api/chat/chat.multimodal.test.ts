@@ -31,6 +31,7 @@ const { modelSupportsMultimodalInput, toOpenAIMessage } = await import("$lib/ser
 
 describe("chat multimodal conversion", () => {
 	it("recognizes qwen multimodal model aliases", () => {
+		expect(modelSupportsMultimodalInput("qwen3.8-27b")).toBe(true)
 		expect(modelSupportsMultimodalInput("qwen35-35b-a3b-q8")).toBe(true)
 		expect(modelSupportsMultimodalInput("qwen3.5-35b-a3b-q8")).toBe(true)
 		expect(modelSupportsMultimodalInput("qwen36-35b-a3b-q8")).toBe(true)

@@ -23,12 +23,14 @@ export interface CompactedStoredConversation {
 const MESSAGE_PROTOCOL_TOKENS = 8
 const TOOL_PROTOCOL_TOKENS = 16
 const IMAGE_INPUT_TOKENS = 8_192
+const VIDEO_INPUT_TOKENS = 32_768
 const AUDIO_INPUT_TOKENS = 16_000
 const TEXT_BYTES_PER_TOKEN = 4
 const SAFETY_TEXT_BYTES_PER_TOKEN = 3
 const SAFETY_MESSAGE_PROTOCOL_TOKENS = 64
 const SAFETY_TOOL_PROTOCOL_TOKENS = 64
 const SAFETY_IMAGE_INPUT_TOKENS = 32_768
+const SAFETY_VIDEO_INPUT_TOKENS = 65_536
 const SAFETY_AUDIO_INPUT_TOKENS = 64_000
 
 export function estimateTokens(messages: OpenAI.Chat.ChatCompletionMessageParam[]): number {
@@ -42,6 +44,7 @@ export function estimateTokens(messages: OpenAI.Chat.ChatCompletionMessageParam[
 				if (typeof part !== "object" || part === null) continue
 				if ("text" in part && typeof part.text === "string") tokens += estimateTextTokens(part.text)
 				else if ("image_url" in part) tokens += IMAGE_INPUT_TOKENS
+				else if ("video_url" in part) tokens += VIDEO_INPUT_TOKENS
 				else if ("input_audio" in part) tokens += AUDIO_INPUT_TOKENS
 			}
 		}
@@ -78,6 +81,7 @@ export function estimateRequestSafetyTokens(
 		messages,
 		estimateSafetyTextTokens,
 		SAFETY_IMAGE_INPUT_TOKENS,
+		SAFETY_VIDEO_INPUT_TOKENS,
 		SAFETY_AUDIO_INPUT_TOKENS,
 		SAFETY_MESSAGE_PROTOCOL_TOKENS,
 	)
@@ -318,6 +322,7 @@ function estimateTokensWith(
 	messages: OpenAI.Chat.ChatCompletionMessageParam[],
 	estimator: (text: string) => number,
 	imageTokens: number,
+	videoTokens: number,
 	audioTokens: number,
 	messageProtocolTokens = MESSAGE_PROTOCOL_TOKENS,
 ): number {
@@ -331,6 +336,7 @@ function estimateTokensWith(
 				if (typeof part !== "object" || part === null) continue
 				if ("text" in part && typeof part.text === "string") tokens += estimator(part.text)
 				else if ("image_url" in part) tokens += imageTokens
+				else if ("video_url" in part) tokens += videoTokens
 				else if ("input_audio" in part) tokens += audioTokens
 			}
 		}
