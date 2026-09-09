@@ -1,5 +1,6 @@
 import { contentText, normalizeContent, type ExternalContextPart } from "$lib/types/chat"
 import { getAssetDataUrl, getAssetLocalPath } from "./assets"
+import { inspectWorkspaceFile } from "$lib/server/files/workspace"
 import {
 	formatToolCallTrace,
 	formatToolResultTrace,
@@ -20,8 +21,14 @@ export interface IncomingChatMessage {
 
 export { modelSupportsMultimodalInput }
 
+interface VllmVideoContentPart {
+	type: "video_url"
+	video_url: { url: string }
+}
+
 interface ToOpenAIMessageOptions {
 	model?: string | null
+	nativeVideoUrl?: (context: ExternalContextPart) => Promise<string | null>
 }
 
 export function stripToolAnnotations(text: string): string {
@@ -36,6 +43,7 @@ export function messageParamText(message: OpenAI.Chat.ChatCompletionMessageParam
 			.map((part) => {
 				if (part.type === "text") return part.text
 				if (part.type === "image_url") return llmString("chat.image_attachment_placeholder")
+				if ("video_url" in part) return "[Attached video]"
 				return ""
 			})
 			.filter(Boolean)
@@ -57,7 +65,10 @@ export async function toOpenAIMessage(
 	const contexts = content.parts.filter((part): part is ExternalContextPart => part.type === "external_context")
 	const contextNote = externalContextNote(contexts)
 	const hasImages = content.parts.some((part) => part.type === "image")
-	if (!hasImages) {
+	const nativeVideos = (
+		await Promise.all(contexts.map((context) => (options.nativeVideoUrl ?? nativeVideoUrl)(context)))
+	).filter((url): url is string => Boolean(url))
+	if (!hasImages && nativeVideos.length === 0) {
 		const text = contentText(content)
 		return { role: "user", content: [contextNote, text].filter(Boolean).join("\n\n") }
 	}
@@ -73,7 +84,7 @@ export async function toOpenAIMessage(
 		}),
 	)
 
-	const parts: OpenAI.Chat.ChatCompletionContentPart[] = []
+	const parts: (OpenAI.Chat.ChatCompletionContentPart | VllmVideoContentPart)[] = []
 	const imageNotes: string[] = []
 	for (const { part, dataUrl } of resolved) {
 		if (part.type === "text" && part.text.trim()) {
@@ -103,18 +114,39 @@ export async function toOpenAIMessage(
 		})
 	}
 	if (contextNote) parts.unshift({ type: "text", text: contextNote })
+	for (const url of nativeVideos) {
+		parts.push({ type: "video_url", video_url: { url } })
+	}
 	if (parts.length === 0) parts.push({ type: "text", text: llmString("chat.inspect_attached_image") })
-	return { role: "user", content: parts }
+	return { role: "user", content: parts as OpenAI.Chat.ChatCompletionContentPart[] }
+}
+
+async function nativeVideoUrl(context: ExternalContextPart): Promise<string | null> {
+	if (!context.uri?.startsWith("@/")) return null
+	try {
+		const file = await inspectWorkspaceFile(context.uri)
+		if (!file.mimeType.startsWith("video/")) return null
+		const configuredBaseValue = process.env.CLARA_INTERNAL_MEDIA_BASE_URL?.trim()
+		const configuredBase = configuredBaseValue?.length ? configuredBaseValue : undefined
+		const configuredPort = Number(process.env.PORT)
+		const internalPort = Number.isFinite(configuredPort) && configuredPort > 0 ? configuredPort : 3000
+		const base = (configuredBase ?? `http://127.0.0.1:${internalPort}`).replace(/\/$/, "")
+		return `${base}/api/chat/media?path=${encodeURIComponent(file.path)}`
+	} catch {
+		return null
+	}
 }
 
 function externalContextNote(contexts: ExternalContextPart[]): string {
 	if (contexts.length === 0) return ""
 	const serialized = JSON.stringify(
-		contexts.map(({ source, label, packageName, uri, text, capturedAt }) => ({
+		contexts.map(({ source, label, packageName, uri, mimeType, sizeBytes, text, capturedAt }) => ({
 			source,
 			label,
 			packageName,
 			uri,
+			mimeType,
+			sizeBytes,
 			text,
 			capturedAt,
 		})),
@@ -168,7 +200,7 @@ export function toCompactionWireMessages(
 
 	const content = normalizeContent(message.content)
 	const contexts = content.parts.filter((part): part is ExternalContextPart => part.type === "external_context")
-	const parts: OpenAI.Chat.ChatCompletionContentPart[] = []
+	const parts: (OpenAI.Chat.ChatCompletionContentPart | VllmVideoContentPart)[] = []
 	const contextNote = externalContextNote(contexts)
 	if (contextNote) parts.push({ type: "text", text: contextNote })
 	for (const part of content.parts) {
@@ -178,9 +210,13 @@ export function toCompactionWireMessages(
 			parts.push({ type: "text", text: `[Image: ${label}]` })
 			parts.push({ type: "image_url", image_url: { url: `clara-compaction:${part.assetId}` } })
 		}
+		if (part.type === "external_context" && part.mimeType?.startsWith("video/")) {
+			parts.push({ type: "text", text: `[Video: ${part.label}]` })
+			parts.push({ type: "video_url", video_url: { url: `clara-compaction:${part.uri ?? part.label}` } })
+		}
 	}
 	if (parts.length === 0) parts.push({ type: "text", text: "" })
-	return [{ role: "user", content: parts }]
+	return [{ role: "user", content: parts as OpenAI.Chat.ChatCompletionContentPart[] }]
 }
 
 function assistantWireMessages(

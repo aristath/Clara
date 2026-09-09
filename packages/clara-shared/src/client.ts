@@ -11,6 +11,7 @@ import type {
 	DiagnosticsResponse,
 	CalendarEvent,
 	CalendarEventInput,
+	ChatAttachmentPart,
 	HealthResponse,
 	Identity,
 	IdentityTarget,
@@ -402,6 +403,21 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				const response = await fetcher(apiUrl(baseUrl, "/api/assets"), { method: "POST", body: form })
 				if (!response.ok) throw await errorFromResponse(response)
 				return (await response.json()) as Asset
+			},
+		},
+
+		attachments: {
+			upload: async (file: File) => {
+				const response = await fetcher(apiUrl(baseUrl, "/api/chat/attachments"), {
+					method: "POST",
+					headers: {
+						"Content-Type": file.type || "application/octet-stream",
+						"X-Clara-Filename": encodeURIComponent(file.name || "attachment"),
+					},
+					body: file,
+				})
+				if (!response.ok) throw await errorFromResponse(response)
+				return (await response.json()) as ChatAttachmentPart
 			},
 		},
 

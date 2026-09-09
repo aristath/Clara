@@ -1,9 +1,9 @@
-import type { ImagePart } from "@clara/shared"
+import type { ChatAttachmentPart } from "@clara/shared"
 import { CircleStop, SendHorizontal } from "lucide-react"
 import { type FormEvent, type KeyboardEvent } from "react"
 import { IconButton, Textarea } from "@/ui"
 import { AssetMenu } from "./AssetMenu"
-import { PendingImages } from "./PendingImages"
+import { PendingAttachments } from "./PendingAttachments"
 
 export interface ComposerProps {
 	draft: string
@@ -17,9 +17,9 @@ export interface ComposerProps {
 	onStop: () => void
 	uploading: boolean
 	onUpload: (files: File[]) => void
-	pendingImages: ImagePart[]
+	pendingAttachments: ChatAttachmentPart[]
 	uploadError: string
-	onRemoveImage: (index: number) => void
+	onRemoveAttachment: (index: number) => void
 }
 
 /** The bottom input bar: attachments, message field, and send / stop. */
@@ -35,9 +35,9 @@ export function Composer({
 	onStop,
 	uploading,
 	onUpload,
-	pendingImages,
+	pendingAttachments,
 	uploadError,
-	onRemoveImage,
+	onRemoveAttachment,
 }: ComposerProps) {
 	function handleSubmit(event: FormEvent) {
 		event.preventDefault()
@@ -46,7 +46,11 @@ export function Composer({
 
 	return (
 		<form className="composer" onSubmit={handleSubmit}>
-			<PendingImages images={pendingImages} uploadError={uploadError} onRemove={onRemoveImage} />
+			<PendingAttachments
+				attachments={pendingAttachments}
+				uploadError={uploadError}
+				onRemove={onRemoveAttachment}
+			/>
 			<div className="composer-row">
 				<AssetMenu disabled={disabled || uploading} onUpload={onUpload} />
 				<Textarea

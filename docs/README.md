@@ -26,7 +26,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 
 ## Key Concepts
 
-**Chat** - Session-based conversations with streaming LLM responses, tool-call loops, agent selection, image assets, and optional memory context injection.
+**Chat** - Session-based conversations with streaming LLM responses, tool-call loops, agent selection, image/video/file attachments, and optional memory context injection.
 
 **Tasks** - Scheduled automation. A task is a self-contained Markdown file with metadata, schedule, inputs, and inline steps. There is no separate reusable step-task registry.
 

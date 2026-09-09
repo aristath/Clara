@@ -27,8 +27,6 @@ export interface StartClaraServerOptions {
 export function startClaraServer(options: StartClaraServerOptions = {}): ClaraServerHandle {
 	const port = options.port ?? (Number(process.env.PORT) || 3000)
 	const hostname = options.hostname ?? firstNonEmpty(process.env.HOST) ?? "0.0.0.0"
-	const bodySizeLimit = DEFAULT_BODY_SIZE_LIMIT_BYTES
-
 	startBackgroundServices()
 
 	const server = serve(
@@ -36,7 +34,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 			fetch: async (request, env) => {
 				const appRequest = withLocalServiceRequestMarker(request, env)
 				try {
-					await enforceRequestBodyLimit(appRequest, env, bodySizeLimit)
+					await enforceRequestBodyLimit(appRequest, env, requestBodySizeLimit(appRequest))
 				} catch (err) {
 					if (err instanceof PayloadTooLargeError) return payloadTooLargeResponse()
 					throw err
@@ -73,4 +71,10 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 			return closing
 		},
 	}
+}
+
+export function requestBodySizeLimit(request: Request): number {
+	return new URL(request.url).pathname === "/api/chat/attachments"
+		? Number.POSITIVE_INFINITY
+		: DEFAULT_BODY_SIZE_LIMIT_BYTES
 }

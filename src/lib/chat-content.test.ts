@@ -4,6 +4,7 @@ import {
 	displayText,
 	imagePartFromAsset,
 	imagePartFromAssetMarkdown,
+	messageContentFromTextAndAttachments,
 	messageContentFromTextAndImages,
 	normalizeContent,
 	setTextPart,
@@ -102,6 +103,27 @@ describe("messageContentFromTextAndImages", () => {
 		expect(messageContentFromTextAndImages("caption", [image])).toEqual({
 			version: 1,
 			parts: [{ type: "text", text: "caption" }, image],
+		})
+	})
+})
+
+describe("messageContentFromTextAndAttachments", () => {
+	it("builds version 3 content for a non-image attachment", () => {
+		const attachment = {
+			type: "external_context" as const,
+			source: "web_upload",
+			label: "clip.mp4",
+			uri: "@/Incoming/Web/id/clip.mp4",
+			mimeType: "video/mp4",
+			sizeBytes: 42,
+			text: "Attached video",
+			capturedAt: 1234,
+			untrusted: true as const,
+		}
+
+		expect(messageContentFromTextAndAttachments("Review this", [attachment])).toEqual({
+			version: 3,
+			parts: [{ type: "text", text: "Review this" }, attachment],
 		})
 	})
 })

@@ -19,6 +19,14 @@ const DEFAULT_CAPABILITIES: ModelCapabilities = {
 
 const RULES: { pattern: RegExp; capabilities: Partial<ModelCapabilities> }[] = [
 	{
+		pattern: /^qwen38-27b(?:-|$)/,
+		capabilities: {
+			multimodal: true,
+			contextWindow: 262144,
+			notes: "Qwen 3.8 27B vision and video projector configured locally.",
+		},
+	},
+	{
 		pattern: /^qwen35-35b-a3b(?:-|$)/,
 		capabilities: {
 			multimodal: true,

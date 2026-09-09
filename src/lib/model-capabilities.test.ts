@@ -13,6 +13,7 @@ describe("model capabilities", () => {
 	})
 
 	it("recognizes configured local multimodal models", () => {
+		expect(modelSupportsMultimodalInput("qwen3.8-27b")).toBe(true)
 		expect(modelSupportsMultimodalInput("qwen3.5-35b-a3b-q8")).toBe(true)
 		expect(modelSupportsMultimodalInput("qwen36-35b-a3b-q8")).toBe(true)
 		expect(modelSupportsMultimodalInput("qwen36-27b-q4")).toBe(true)

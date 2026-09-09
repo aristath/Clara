@@ -27,6 +27,10 @@ parts in the message. Video, audio, and documents are uploaded to a unique
 `@/Incoming/Android/<upload-id>/` path in Clara Files and become clearly labeled
 attachment context. This preserves Clara's existing Files and chat models
 instead of creating a separate Android-only media store.
+When Core builds a model request, video attachments from Android and the web
+become native video inputs for compatible local inference backends. Other file
+types remain explicit `@/` references with MIME type and size metadata so Clara
+can inspect them with the relevant tools.
 
 All file bytes use the authenticated paired Pipe through Cloudflare. There is no LAN
 fallback, Google transport, or second connection path. Uploads are resumable and identified by a stable

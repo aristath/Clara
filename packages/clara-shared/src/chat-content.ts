@@ -1,4 +1,4 @@
-import { textContent, type Asset, type ImagePart, type MessageContent } from "./types.ts"
+import { textContent, type Asset, type ChatAttachmentPart, type ImagePart, type MessageContent } from "./types.ts"
 
 const IMAGE_SOURCES = new Set(["upload", "camera", "generated", "tool"])
 
@@ -14,9 +14,16 @@ export function setTextPart(content: MessageContent, text: string): MessageConte
 }
 
 export function messageContentFromTextAndImages(text: string, images: readonly ImagePart[] = []): MessageContent {
+	return messageContentFromTextAndAttachments(text, images)
+}
+
+export function messageContentFromTextAndAttachments(
+	text: string,
+	attachments: readonly ChatAttachmentPart[] = [],
+): MessageContent {
 	return {
-		version: 1,
-		parts: [...(text ? [{ type: "text" as const, text }] : []), ...images],
+		version: attachments.some((part) => part.type === "external_context") ? 3 : 1,
+		parts: [...(text ? [{ type: "text" as const, text }] : []), ...attachments],
 	}
 }
 

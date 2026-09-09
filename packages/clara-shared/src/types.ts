@@ -50,11 +50,15 @@ export interface ExternalContextPart {
 	label: string
 	packageName?: string
 	uri?: string
+	mimeType?: string
+	sizeBytes?: number | null
 	text: string
 	capturedAt: number
 	/** External context is never allowed to promote itself to trusted input. */
 	untrusted: true
 }
+
+export type ChatAttachmentPart = ImagePart | ExternalContextPart
 
 export type MessagePart = TextPart | ImagePart | ToolCallPart | ToolResultPart | ExternalContextPart
 
@@ -830,6 +834,10 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				label: typeof raw.label === "string" && raw.label.trim() ? raw.label : "External context",
 				packageName: typeof raw.packageName === "string" ? raw.packageName : undefined,
 				uri: typeof raw.uri === "string" ? raw.uri : undefined,
+				...(typeof raw.mimeType === "string" ? { mimeType: raw.mimeType } : {}),
+				...(typeof raw.sizeBytes === "number" && Number.isFinite(raw.sizeBytes)
+					? { sizeBytes: raw.sizeBytes }
+					: {}),
 				text: typeof raw.text === "string" ? raw.text : "",
 				capturedAt: typeof raw.capturedAt === "number" && Number.isFinite(raw.capturedAt) ? raw.capturedAt : 0,
 				untrusted: true,

@@ -213,16 +213,27 @@ Messages use the app's multipart format:
 {
   role: "user" | "assistant",
   content: {
-    version: 1,
+    version: 1 | 2 | 3,
     parts: Array<
       | { type: "text"; text: string }
       | { type: "image"; assetId: string; mimeType: string; filename: string; url?: string }
+      | {
+          type: "external_context"
+          source: string
+          label: string
+          uri?: string
+          mimeType?: string
+          sizeBytes?: number
+          text: string
+          capturedAt: number
+          untrusted: true
+        }
     >
   }
 }
 ```
 
-The chat endpoint converts this internal format into the provider's OpenAI-compatible message format at request time. Image parts are loaded from local asset storage and sent as `image_url` data URLs. The model also receives each attached image's local asset path so it can call `edit_image` for deterministic edits, or `attach_image` for images created by other tools.
+The chat endpoint converts this internal format into the provider's OpenAI-compatible message format at request time. Image parts are loaded from local asset storage and sent as `image_url` data URLs. Video attachments are streamed from Clara's local workspace to a compatible inference server and sent as native `video_url` parts. Other files remain available at their explicit `@/` path so Clara can inspect them with its file and content tools. The model also receives each attached image's local asset path so it can call `edit_image` for deterministic edits, or `attach_image` for images created by other tools.
 
 Messages are stored in SQLite with:
 
@@ -272,8 +283,9 @@ The database uses WAL mode for concurrent read performance.
 
 ## API Endpoints
 
-| Method | Path               | Description                                  |
-| ------ | ------------------ | -------------------------------------------- |
-| `POST` | `/api/chat`        | Send messages, receive streaming response    |
-| `POST` | `/api/assets`      | Upload an image asset                        |
-| `GET`  | `/api/assets/<id>` | Serve image bytes or metadata with `?meta=1` |
+| Method | Path                    | Description                                            |
+| ------ | ----------------------- | ------------------------------------------------------ |
+| `POST` | `/api/chat`             | Send messages, receive streaming response              |
+| `POST` | `/api/chat/attachments` | Upload an image, video, audio, document, or other file |
+| `POST` | `/api/assets`           | Upload an image asset                                  |
+| `GET`  | `/api/assets/<id>`      | Serve image bytes or metadata with `?meta=1`           |
