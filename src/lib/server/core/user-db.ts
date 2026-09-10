@@ -945,7 +945,9 @@ function buildHandle(db: DatabaseType) {
 			`SELECT * FROM messages WHERE session_id = ? AND kind = 'raw' AND state = 'final' ORDER BY id ASC`,
 		),
 		loadAllMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY id ASC`),
-		getLatestMessageActivity: db.prepare(`SELECT MAX(created_at) AS latest FROM messages`),
+		getLatestMessageActivity: db.prepare(
+			`SELECT MAX(created_at) AS latest FROM messages WHERE session_id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'`,
+		),
 		deleteMessages: db.prepare(`DELETE FROM messages WHERE session_id = ?`),
 		upsertMessageEmbedding: db.prepare(`
 		  INSERT INTO message_embeddings (message_id, model, dim, embedding, content_hash, created_at)

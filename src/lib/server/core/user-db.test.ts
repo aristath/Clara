@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, it, expect } from "vitest"
+import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants"
 import { getSessionsHandle, createSessionsDb } from "./user-db"
 
 describe("createSessionsDb", () => {
@@ -138,6 +139,26 @@ describe("createSessionsDb", () => {
 		const row = stmts.getSession.get("s1") as { name: string; updated_at: number }
 		expect(row.name).toBe("first")
 		expect(row.updated_at).toBe(2000)
+	})
+
+	it("does not let a newer system notification replace the latest chat activity", () => {
+		const { db, stmts } = createSessionsDb(":memory:")
+		stmts.insertSession.run("chat", "Chat", 1, 1, null)
+		stmts.insertSession.run(SYSTEM_NOTIFICATIONS_SESSION_ID, SYSTEM_NOTIFICATIONS_SESSION_ID, 1, 1, null)
+		stmts.insertMessage.run("chat", "user", "hello", 100)
+		stmts.insertMessage.run(SYSTEM_NOTIFICATIONS_SESSION_ID, "assistant", "notice", 200)
+
+		expect(stmts.getLatestMessageActivity.get()).toEqual({ latest: 100 })
+		db.close()
+	})
+
+	it("reports no latest chat activity when only system notifications exist", () => {
+		const { db, stmts } = createSessionsDb(":memory:")
+		stmts.insertSession.run(SYSTEM_NOTIFICATIONS_SESSION_ID, SYSTEM_NOTIFICATIONS_SESSION_ID, 1, 1, null)
+		stmts.insertMessage.run(SYSTEM_NOTIFICATIONS_SESSION_ID, "assistant", "notice", 200)
+
+		expect(stmts.getLatestMessageActivity.get()).toEqual({ latest: null })
+		db.close()
 	})
 
 	it("listSessions orders by updated_at DESC", () => {
