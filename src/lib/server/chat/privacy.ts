@@ -1,6 +1,7 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto"
 import { getSessionsHandle } from "../core/user-db"
 import { currentUserId } from "../core/users"
+import { isSystemNotificationsSession } from "../notifications/constants"
 
 interface PasswordVerifier {
 	algorithm: "scrypt"
@@ -82,6 +83,7 @@ export function markSessionPrivate(
 	password: string,
 	handle: ReturnType<typeof getSessionsHandle> = getSessionsHandle(),
 ): boolean {
+	if (isSystemNotificationsSession(sessionId)) return false
 	if (!password) throw new Error("Password is required")
 	const row = handle.stmts.getSession.get(sessionId) as PrivacySessionRow | undefined
 	if (!row) return false
@@ -108,6 +110,7 @@ export function unlockSession(
 	password: string,
 	handle: ReturnType<typeof getSessionsHandle> = getSessionsHandle(),
 ): "ok" | "invalid" | "not_found" {
+	if (isSystemNotificationsSession(sessionId)) return "not_found"
 	const row = handle.stmts.getSession.get(sessionId) as PrivacySessionRow | undefined
 	if (!row) return "not_found"
 	const privacy = parseSessionMetadata(row.meta).privacy
@@ -134,6 +137,7 @@ export function makeSessionPublic(
 	sessionId: string,
 	handle: ReturnType<typeof getSessionsHandle> = getSessionsHandle(),
 ): boolean {
+	if (isSystemNotificationsSession(sessionId)) return false
 	const row = handle.stmts.getSession.get(sessionId) as PrivacySessionRow | undefined
 	if (!row) return false
 	if (sessionIsLocked(row)) throw new SessionLockedError()
