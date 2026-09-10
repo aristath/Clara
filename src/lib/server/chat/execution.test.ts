@@ -14,12 +14,18 @@ const mocks = vi.hoisted(() => ({
 	executeToolCalls: vi.fn(),
 	compactConversation: vi.fn(),
 	compactStoredConversation: vi.fn(),
+	boundedSummaryMaxTokens: vi.fn(),
 	estimateTokens: vi.fn(),
 	estimateRequestTokens: vi.fn(),
 	estimateRequestSafetyTokens: vi.fn(),
 	resolveEffectiveContextWindow: vi.fn(),
+	resolvePlanningContextWindow: vi.fn(),
 	compactionThreshold: vi.fn(),
 	contextSafetyMargin: vi.fn(),
+	isContextSizeError: vi.fn(
+		(error: unknown) =>
+			error instanceof Error && /maximum context length|context_length_exceeded/i.test(error.message),
+	),
 	emitChatActivity: vi.fn(),
 	emitRunCompact: vi.fn(),
 	emitRunError: vi.fn(),
@@ -37,8 +43,12 @@ const mocks = vi.hoisted(() => ({
 	generateChatTitle: vi.fn(),
 	getSessionsHandle: vi.fn(),
 	replaceChatMessages: vi.fn(),
-	replaceChatMessagesWithAssistantAnchor: vi.fn(),
 	loadChatMessages: vi.fn(),
+	activateContextSummary: vi.fn(),
+	loadActiveContext: vi.fn(),
+	loadActiveContextSnapshot: vi.fn(),
+	queueBackgroundContextCompaction: vi.fn(),
+	fetchModelContextWindow: vi.fn(),
 	releaseMcpLease: vi.fn(),
 }))
 
@@ -73,12 +83,15 @@ vi.mock("./tool-execution", () => ({
 vi.mock("./compaction", () => ({
 	compactConversation: mocks.compactConversation,
 	compactStoredConversation: mocks.compactStoredConversation,
+	boundedSummaryMaxTokens: mocks.boundedSummaryMaxTokens,
 	estimateTokens: mocks.estimateTokens,
 	estimateRequestTokens: mocks.estimateRequestTokens,
 	estimateRequestSafetyTokens: mocks.estimateRequestSafetyTokens,
 	resolveEffectiveContextWindow: mocks.resolveEffectiveContextWindow,
+	resolvePlanningContextWindow: mocks.resolvePlanningContextWindow,
 	compactionThreshold: mocks.compactionThreshold,
 	contextSafetyMargin: mocks.contextSafetyMargin,
+	isContextSizeError: mocks.isContextSizeError,
 }))
 
 vi.mock("./run-state", () => ({
@@ -111,8 +124,22 @@ vi.mock("../core/user-db", () => ({
 
 vi.mock("./sessions", () => ({
 	replaceChatMessages: mocks.replaceChatMessages,
-	replaceChatMessagesWithAssistantAnchor: mocks.replaceChatMessagesWithAssistantAnchor,
 	loadChatMessages: mocks.loadChatMessages,
+}))
+
+vi.mock("./context-store", () => ({
+	activateContextSummary: mocks.activateContextSummary,
+	loadActiveContext: mocks.loadActiveContext,
+	loadActiveContextSnapshot: mocks.loadActiveContextSnapshot,
+	StaleContextSnapshotError: class StaleContextSnapshotError extends Error {},
+}))
+
+vi.mock("./background-compaction", () => ({
+	queueBackgroundContextCompaction: mocks.queueBackgroundContextCompaction,
+}))
+
+vi.mock("../integrations/llm", () => ({
+	fetchModelContextWindow: mocks.fetchModelContextWindow,
 }))
 
 function fakeRun(): ChatRun {
@@ -143,13 +170,22 @@ describe("chat execution", () => {
 		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
 		mocks.getSessionsHandle.mockReturnValue({ id: "user-store" })
 		mocks.replaceChatMessages.mockReturnValue(true)
-		mocks.replaceChatMessagesWithAssistantAnchor.mockReturnValue(10)
 		mocks.loadChatMessages.mockReturnValue([])
+		mocks.activateContextSummary.mockReturnValue({ summaryMessageId: 90, snapshotId: 91, highWaterMessageId: 13 })
+		mocks.loadActiveContext.mockReturnValue([])
+		mocks.loadActiveContextSnapshot.mockReturnValue({ snapshotId: null, highWaterMessageId: null, messages: [] })
+		mocks.queueBackgroundContextCompaction.mockResolvedValue(null)
+		mocks.fetchModelContextWindow.mockResolvedValue(8_000)
 		mocks.estimateRequestTokens.mockReturnValue(0)
 		mocks.estimateRequestSafetyTokens.mockReturnValue(0)
 		mocks.resolveEffectiveContextWindow.mockReturnValue(262_144)
+		mocks.resolvePlanningContextWindow.mockImplementation(
+			(configured: number | undefined, discovered: number | undefined) =>
+				(configured && configured > 0 ? configured : discovered) ?? 16_384,
+		)
 		mocks.compactionThreshold.mockReturnValue(Number.POSITIVE_INFINITY)
 		mocks.contextSafetyMargin.mockReturnValue(1)
+		mocks.boundedSummaryMaxTokens.mockImplementation((configured: number) => configured)
 		mocks.generateChatTitle.mockResolvedValue("Generated title")
 		mocks.releaseMcpLease.mockResolvedValue(undefined)
 		mocks.prepareChatExecutionContext.mockResolvedValue({
@@ -443,6 +479,8 @@ describe("chat execution", () => {
 		const run = fakeRun()
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
 			settings: {
+				llmBaseUrl: "http://localhost:8080/v1",
+				llmApiKey: "local",
 				defaultModel: "model",
 				contextSize: 0,
 				toolIntentGuard: {
@@ -706,6 +744,21 @@ describe("chat execution", () => {
 		expect(mocks.compactConversation).toHaveBeenCalledTimes(1)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
+
+	it("does not retry a context error after response text has already streamed", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		mocks.streamAssistantTurn.mockImplementationOnce((input: AssistantTurnInput) => {
+			input.run.streamEvents.push({ type: "text", text: "partial response" })
+			return Promise.reject(new Error("maximum context length is 8192 tokens"))
+		})
+
+		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+		expect(mocks.compactConversation).not.toHaveBeenCalled()
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "error", "maximum context length is 8192 tokens")
+	})
 })
 
 describe("chat execution steering", () => {
@@ -870,6 +923,15 @@ describe("chat execution steering", () => {
 		expect(mocks.persistAssistant).toHaveBeenLastCalledWith(run, "final answer")
 		expect(run.acceptingSteers).toBe(false)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+		expect(mocks.queueBackgroundContextCompaction).toHaveBeenCalledWith({
+			sessionId: "session-1",
+			client: {},
+			summaryModel: "model",
+			wireModel: "model",
+			contextWindow: 1_000,
+			activeContextWindow: 1_000,
+			summaryMaxTokens: 8_000,
+		})
 	})
 
 	it("compacts only conversation messages for an ephemeral run", async () => {
@@ -892,7 +954,10 @@ describe("chat execution steering", () => {
 			workspace: "/tmp",
 			systemMessages: [{ role: "system", content: "system" }],
 		})
-		mocks.resolveEffectiveContextWindow.mockReturnValue(10_000)
+		mocks.resolveEffectiveContextWindow.mockImplementation(
+			(configured: number | undefined, discovered: number | undefined) =>
+				configured && configured > 0 ? configured : discovered,
+		)
 		mocks.compactionThreshold.mockReturnValue(7_500)
 		mocks.estimateRequestTokens.mockReturnValueOnce(8_000).mockReturnValue(100)
 		mocks.compactConversation.mockResolvedValueOnce(compacted)
@@ -904,15 +969,18 @@ describe("chat execution steering", () => {
 		expect(request.messages).toEqual([{ role: "system", content: "system" }, ...compacted])
 	})
 
-	it("compacts and reanchors a persistent session before an unsafe model request", async () => {
+	it("commits a durable summary without replacing or reanchoring raw history", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
 			settings: {
+				llmBaseUrl: "http://localhost:8080/v1",
+				llmApiKey: "local",
 				defaultModel: "model",
 				contextSize: 0,
 				contextCompaction: {
 					enabled: true,
+					model: "summary-model",
 					reservePercent: 25,
 					keepRecentTokens: 16,
 					summaryMaxTokens: 8,
@@ -929,7 +997,10 @@ describe("chat execution steering", () => {
 			workspace: "/tmp",
 			systemMessages: [{ role: "system", content: "system" }],
 		})
-		mocks.resolveEffectiveContextWindow.mockReturnValue(10_000)
+		mocks.resolveEffectiveContextWindow.mockImplementation(
+			(configured: number | undefined, discovered: number | undefined) =>
+				configured && configured > 0 ? configured : discovered,
+		)
 		mocks.compactionThreshold.mockReturnValue(7_500)
 		mocks.estimateRequestTokens.mockReturnValueOnce(8_000).mockReturnValue(100)
 		const compacted = [
@@ -941,20 +1012,51 @@ describe("chat execution steering", () => {
 			messageId: 77,
 			content: { version: 1 as const, parts: [{ type: "text" as const, text: "steered during compaction" }] },
 		}
+		const storedMessages = [
+			{ id: 11, role: "user", content: "old" },
+			{ id: 12, role: "assistant", content: "answer" },
+			{ id: 13, role: "user", content: "latest request" },
+		]
+		mocks.loadActiveContext.mockReturnValue(storedMessages)
+		mocks.loadActiveContextSnapshot.mockReturnValue({
+			snapshotId: null,
+			highWaterMessageId: null,
+			messages: storedMessages,
+		})
 		mocks.compactStoredConversation.mockImplementationOnce(() => {
 			run.steeringQueue.push(duringCompaction)
-			return Promise.resolve({ storedMessages: compacted, wireMessages: compacted })
+			return Promise.resolve({
+				storedMessages: compacted,
+				wireMessages: compacted,
+				summaryContent: "summary",
+				summaryMode: "semantic",
+				sourceMessageIds: [11, 12],
+				retainedMessageIds: [13],
+			})
 		})
 
 		await executeChatRun(run, { messages: [{ role: "user", content: "latest request" }] })
 
 		expect(mocks.compactStoredConversation).toHaveBeenCalledBefore(mocks.streamAssistantTurn)
-		expect(mocks.replaceChatMessagesWithAssistantAnchor).toHaveBeenCalledWith("session-1", [
-			...compacted,
-			{ role: "user", content: duringCompaction.content },
-		])
-		expect(mocks.reanchorAssistantMessage).toHaveBeenCalledWith(run, 10)
-		expect(mocks.reanchorAssistantMessage).toHaveBeenCalledBefore(mocks.emitRunCompact)
+		expect(mocks.activateContextSummary).toHaveBeenCalledWith({
+			sessionId: "session-1",
+			expectedSnapshotId: null,
+			content: "summary",
+			sourceMessageIds: [11, 12],
+			retainedMessageIds: [13, 77],
+			mode: "semantic",
+			model: "summary-model",
+		})
+		expect(mocks.compactStoredConversation.mock.calls[0][1]).toBe("summary-model")
+		expect(mocks.fetchModelContextWindow).toHaveBeenCalledWith(
+			expect.any(String),
+			expect.any(String),
+			"summary-model",
+			run.abort.signal,
+		)
+		expect(mocks.compactStoredConversation.mock.calls[0][4]).toMatchObject({ contextWindow: 8_000 })
+		expect(mocks.reanchorAssistantMessage).not.toHaveBeenCalled()
+		expect(mocks.splitAssistantMessage).toHaveBeenCalledWith(run)
 		expect(mocks.emitRunSteer).toHaveBeenCalledWith(run, [77], 10)
 		const request = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
 		expect(request.messages).toEqual([
@@ -964,7 +1066,7 @@ describe("chat execution steering", () => {
 		])
 	})
 
-	it("fails before dispatch when compaction cannot make the prompt fit safely", async () => {
+	it("fails before dispatch when persistent compaction has no stable source IDs", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
@@ -982,14 +1084,19 @@ describe("chat execution steering", () => {
 		mocks.resolveEffectiveContextWindow.mockReturnValue(10_000)
 		mocks.compactionThreshold.mockReturnValue(7_500)
 		mocks.contextSafetyMargin.mockReturnValue(512)
-		mocks.estimateRequestTokens.mockReturnValue(9_900)
-		mocks.estimateRequestSafetyTokens.mockReturnValue(9_900)
-		mocks.compactStoredConversation.mockRejectedValueOnce(new Error("summary cannot fit"))
+		mocks.estimateRequestTokens.mockReturnValueOnce(9_900).mockReturnValue(100)
+		mocks.estimateRequestSafetyTokens.mockReturnValueOnce(9_900).mockReturnValue(100)
+		mocks.compactStoredConversation.mockResolvedValueOnce({
+			storedMessages: [],
+			wireMessages: [{ role: "assistant", content: "summary" }],
+			summaryContent: "summary",
+			sourceMessageIds: [],
+			retainedMessageIds: [],
+		})
 
 		await executeChatRun(run, { messages: [{ role: "user", content: "oversized request" }] })
 
 		expect(mocks.streamAssistantTurn).not.toHaveBeenCalled()
-		expect(mocks.replaceChatMessagesWithAssistantAnchor).not.toHaveBeenCalled()
 		expect(mocks.emitRunCompact).not.toHaveBeenCalled()
 		expect(mocks.emitRunError).toHaveBeenCalledWith(
 			run,
@@ -1029,7 +1136,6 @@ describe("chat execution steering", () => {
 
 		await executeChatRun(run, { messages: [{ role: "user", content: "oversized request" }] })
 
-		expect(mocks.replaceChatMessagesWithAssistantAnchor).not.toHaveBeenCalled()
 		expect(mocks.emitRunCompact).not.toHaveBeenCalled()
 		expect(mocks.streamAssistantTurn).not.toHaveBeenCalled()
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "error", expect.stringContaining("Context is too large"))
@@ -1065,17 +1171,81 @@ describe("chat execution steering", () => {
 		)
 	})
 
-	it("fails closed when neither router metadata nor a trusted context override is available", async () => {
+	it("uses a conservative planning window instead of refusing unknown provider metadata", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: { defaultModel: "generic-model", contextSize: 0 },
+			modelContextWindow: undefined,
+			effectiveTemperature: undefined,
+			cleanMessages: [{ role: "user", content: "hello" }],
+			client: {},
+			mcpLease: { release: mocks.releaseMcpLease },
+			toolContext: {},
+			toolPermissionScope: { profile: "chat", settings: {} },
+			toolExposure: { visibleTools: () => [], execute: vi.fn(), isDiscoveryTool: () => false },
+			tools: [],
+			workspace: "/tmp",
+			systemMessages: [],
+		})
+		mocks.resolveEffectiveContextWindow.mockReturnValue(undefined)
+		mocks.estimateRequestTokens.mockReturnValue(10)
+		mocks.estimateRequestSafetyTokens.mockReturnValue(10)
+		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+		expect(mocks.contextSafetyMargin).toHaveBeenCalledWith(16_384)
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+	})
+
+	it("learns from a provider context rejection, compacts, and retries the same turn", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
-		mocks.resolveEffectiveContextWindow.mockReturnValue(undefined)
+		const storedMessages = [
+			{ id: 11, kind: "raw" as const, role: "user", content: "old request" },
+			{ id: 12, kind: "raw" as const, role: "assistant", content: "old answer" },
+			{ id: 13, kind: "raw" as const, role: "user", content: "latest request" },
+		]
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: { defaultModel: "generic-model", contextSize: 0 },
+			modelContextWindow: undefined,
+			effectiveTemperature: undefined,
+			cleanMessages: [{ role: "user", content: "latest request" }],
+			client: {},
+			mcpLease: { release: mocks.releaseMcpLease },
+			toolContext: {},
+			toolPermissionScope: { profile: "chat", settings: {} },
+			toolExposure: { visibleTools: () => [], execute: vi.fn(), isDiscoveryTool: () => false },
+			tools: [],
+			workspace: "/tmp",
+			systemMessages: [],
+		})
+		mocks.loadActiveContextSnapshot.mockReturnValue({
+			snapshotId: null,
+			highWaterMessageId: null,
+			messages: storedMessages,
+		})
+		mocks.compactStoredConversation.mockResolvedValueOnce({
+			storedMessages: [],
+			wireMessages: [
+				{ role: "user", content: "summary marker" },
+				{ role: "assistant", content: "small summary" },
+				{ role: "user", content: "latest request" },
+			],
+			summaryContent: "small summary",
+			summaryMode: "semantic",
+			sourceMessageIds: [11, 12],
+			retainedMessageIds: [13],
+		})
+		mocks.streamAssistantTurn.mockRejectedValueOnce(new Error("maximum context length is 8192 tokens"))
 
-		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+		await executeChatRun(run, { messages: [{ role: "user", content: "latest request" }] })
 
-		expect(mocks.streamAssistantTurn).not.toHaveBeenCalled()
-		expect(mocks.emitRunError).toHaveBeenCalledWith(
-			run,
-			"Cannot determine the model context window safely. Restore router model metadata or set a trusted context limit override in settings.",
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		expect((mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput).contextWindow).toBe(16_384)
+		expect((mocks.streamAssistantTurn.mock.calls[1][0] as AssistantTurnInput).contextWindow).toBe(8_192)
+		expect(mocks.compactStoredConversation).toHaveBeenCalledOnce()
+		expect(mocks.activateContextSummary).toHaveBeenCalledWith(
+			expect.objectContaining({ sourceMessageIds: [11, 12], retainedMessageIds: [13] }),
 		)
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
 })

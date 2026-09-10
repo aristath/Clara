@@ -69,6 +69,19 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 			assistantMessageId,
 		})
 	}
+	if (
+		event.type === "context_snapshot_committed" &&
+		positiveSafeInteger(event.snapshotId) &&
+		Array.isArray(event.summaryMessageIds) &&
+		event.summaryMessageIds.length > 0 &&
+		event.summaryMessageIds.every(positiveSafeInteger)
+	) {
+		return indexed({
+			type: "context_snapshot_committed",
+			snapshotId: event.snapshotId,
+			summaryMessageIds: event.summaryMessageIds,
+		})
+	}
 	if (event.type === "error" && typeof event.error === "string") {
 		return indexed({ type: "error", error: event.error })
 	}
@@ -96,6 +109,10 @@ function numericEventIndex(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined
 }
 
+function positiveSafeInteger(value: unknown): value is number {
+	return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+}
+
 export function parseChatContextUsage(value: unknown): ChatContextUsage | null {
 	if (!value || typeof value !== "object") return null
 	const raw = value as Record<string, unknown>
@@ -119,6 +136,7 @@ export async function readChatStream(
 		onVisibleText?: (text: string) => void
 		onContextUsage?: (usage: ChatContextUsage) => void
 		onSteer?: (steer: Extract<ChatStreamEvent, { type: "steer" }>) => void
+		onContextSnapshot?: (snapshot: Extract<ChatStreamEvent, { type: "context_snapshot_committed" }>) => void
 		onEventIndex?: (eventIndex: number) => void
 		initialVisibleText?: string
 	} = {},
@@ -151,6 +169,8 @@ export async function readChatStream(
 			// belongs to the fresh row, so the run-level accumulation restarts.
 			options.onSteer?.(event)
 			visibleText = ""
+		} else if (event.type === "context_snapshot_committed") {
+			options.onContextSnapshot?.(event)
 		} else if (event.type === "compact" || event.type === "compaction_committed") {
 			terminal = { type: "compact", visibleText, payload: event.payload ?? "" }
 		} else if (event.type === "error") {

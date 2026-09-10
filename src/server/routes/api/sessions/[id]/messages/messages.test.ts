@@ -75,6 +75,57 @@ describe("messages route — bumps session.updated_at", () => {
 		expect(row.updated_at).toBeGreaterThan(1000)
 	})
 
+	it("GET exposes only finalized raw transcript messages", async () => {
+		const raw = stmts.insertMessage.run(SESSION_ID, "user", "visible", 1001)
+		const { db } = await import("$lib/server/core/user-db")
+		db.prepare(
+			`INSERT INTO messages (session_id, role, content, kind, state, finalized_at, created_at)
+			 VALUES (?, 'assistant', 'hidden summary', 'summary', 'final', 1002, 1002)`,
+		).run(SESSION_ID)
+		stmts.insertStreamingMessage.run(SESSION_ID, "assistant", "unfinished", 1003)
+
+		const response = await GET(makeEvent())
+		const messages = (await response.json()) as { id: number; content: unknown }[]
+
+		expect(messages).toHaveLength(1)
+		expect(messages[0].id).toBe(Number(raw.lastInsertRowid))
+	})
+
+	it.each(["PUT", "DELETE"] as const)(
+		"%s resets active context history with the explicit transcript mutation",
+		async (method) => {
+			const source = Number(stmts.insertMessage.run(SESSION_ID, "user", "old", 1001).lastInsertRowid)
+			const { activateContextSummary } = await import("$lib/server/chat/context-store")
+			const { db } = await import("$lib/server/core/user-db")
+			activateContextSummary(
+				{
+					sessionId: SESSION_ID,
+					expectedSnapshotId: null,
+					content: "summary",
+					sourceMessageIds: [source],
+					retainedMessageIds: [],
+					mode: "semantic",
+					hierarchyLevel: 0,
+				},
+				db,
+			)
+
+			if (method === "PUT") await PUT(makeEvent({ messages: [{ role: "user", content: "replacement" }] }))
+			else await DELETE(makeEvent())
+
+			expect(
+				db.prepare(`SELECT COUNT(*) AS count FROM session_context_state WHERE session_id = ?`).get(SESSION_ID),
+			).toEqual({
+				count: 0,
+			})
+			expect(
+				db.prepare(`SELECT COUNT(*) AS count FROM context_snapshots WHERE session_id = ?`).get(SESSION_ID),
+			).toEqual({
+				count: 0,
+			})
+		},
+	)
+
 	it("GET /messages does not modify updated_at", async () => {
 		await GET(makeEvent())
 		const row = stmts.getSession.get(SESSION_ID) as { updated_at: number }

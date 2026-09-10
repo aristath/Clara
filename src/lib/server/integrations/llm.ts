@@ -86,6 +86,16 @@ export async function fetchModelContextWindow(
 			return undefined
 		}
 	}
+	if (!discoverySignal.aborted && discoveredContexts === null) {
+		const compatible = await fetchCompatibleModelContext(baseUrl, apiKey, model, discoverySignal)
+		if (compatible) {
+			modelContextWindowCache.set(cacheKey, {
+				value: compatible,
+				expiresAt: Date.now() + MODEL_CONTEXT_WINDOW_CACHE_TTL_MS,
+			})
+			return compatible
+		}
+	}
 	const cached = modelContextWindowCache.get(cacheKey)
 	if (!cached) return undefined
 	if (cached.expiresAt <= Date.now()) {
@@ -93,6 +103,33 @@ export async function fetchModelContextWindow(
 		return undefined
 	}
 	return cached.value
+}
+
+async function fetchCompatibleModelContext(
+	baseUrl: string | undefined,
+	apiKey: string | undefined,
+	model: string,
+	signal: AbortSignal,
+): Promise<number | undefined> {
+	try {
+		const raw = baseUrl ?? process.env.LLM_BASE_URL ?? "http://localhost:8080/v1"
+		const url = new URL(raw)
+		url.pathname = `${url.pathname.replace(/\/+$/, "")}/models/${encodeURIComponent(model)}`
+		const headers: Record<string, string> = {}
+		const effectiveApiKey = apiKey ?? process.env.LLM_API_KEY ?? "local"
+		if (effectiveApiKey) headers.Authorization = `Bearer ${effectiveApiKey}`
+		const response = await fetch(url.toString(), { headers, signal })
+		if (!response.ok) return undefined
+		const payload: unknown = await response.json()
+		if (typeof payload !== "object" || payload === null) return undefined
+		for (const key of ["context_length", "max_model_len", "max_context_length", "context_window"] as const) {
+			const value = (payload as Record<string, unknown>)[key]
+			if (typeof value === "number" && Number.isFinite(value) && value > 0) return Math.floor(value)
+		}
+		return undefined
+	} catch {
+		return undefined
+	}
 }
 
 async function fetchRouterModelContexts(

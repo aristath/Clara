@@ -16,6 +16,7 @@ import { limitToolResultText } from "../tools/output-limit"
 import type OpenAI from "openai"
 
 export interface IncomingChatMessage {
+	id?: number
 	role: "user" | "assistant"
 	content: unknown
 }

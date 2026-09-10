@@ -8,10 +8,22 @@ import {
 	estimateRequestSafetyTokens,
 	estimateTokens,
 	resolveEffectiveContextWindow,
+	boundedSummaryMaxTokens,
+	resolvePlanningContextWindow,
+	isContextSizeError,
 } from "./compaction"
 import { llmString } from "../llm/strings"
 
 describe("estimateTokens", () => {
+	it("caps summaries so they can fit back into the active model context", () => {
+		expect(boundedSummaryMaxTokens(8_000, 8_192)).toBe(4_096)
+		expect(boundedSummaryMaxTokens(1_000, 8_192)).toBe(1_000)
+	})
+
+	it("uses configured or discovered capacity before the unknown-model fallback", () => {
+		expect(resolvePlanningContextWindow(4_096, 8_192)).toBe(4_096)
+		expect(resolvePlanningContextWindow(0, undefined)).toBe(16_384)
+	})
 	it("counts text across plain and multipart chat messages", () => {
 		expect(
 			estimateTokens([
@@ -68,6 +80,24 @@ describe("estimateTokens", () => {
 			Buffer.byteLength(unicode, "utf8"),
 		)
 	})
+})
+
+describe("context-size error classification", () => {
+	it.each([
+		"maximum context length is 8192 tokens",
+		"context_length_exceeded",
+		"prompt is too long for this model",
+		"input length exceeds the context window",
+	])("recognizes provider overflow: %s", (message) => {
+		expect(isContextSizeError(new Error(message))).toBe(true)
+	})
+
+	it.each(["context deadline exceeded", "context canceled", "failed to fetch context metadata"])(
+		"does not mistake an unrelated context error for overflow: %s",
+		(message) => {
+			expect(isContextSizeError(new Error(message))).toBe(false)
+		},
+	)
 })
 
 describe("context compaction policy", () => {
@@ -343,6 +373,208 @@ describe("compactConversation", () => {
 		expect(compacted.storedMessages.at(-1)).toEqual({ role: "user", content: "latest request" })
 		const request = (create.mock.calls as unknown as [OpenAI.Chat.ChatCompletionCreateParamsStreaming][])[0][0]
 		expect(request.messages[1]?.content).toContain("old-screen.png")
+	})
+
+	it("returns stable source and retained message ids for durable compaction", async () => {
+		const create = vi.fn(() =>
+			Promise.resolve({
+				async *[Symbol.asyncIterator]() {
+					await Promise.resolve()
+					yield { choices: [{ delta: { content: "durable summary" } }] }
+				},
+			}),
+		)
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+
+		const compacted = await compactStoredConversation(
+			client,
+			"model",
+			[
+				{ id: 11, role: "user", content: "old question" },
+				{ id: 12, role: "assistant", content: "old answer" },
+				{ id: 13, role: "user", content: "latest request" },
+			],
+			undefined,
+			{ keepRecentTokens: 0 },
+		)
+
+		expect(compacted).toMatchObject({
+			summaryContent: "durable summary",
+			summaryMode: "semantic",
+			sourceMessageIds: [11, 12],
+			retainedMessageIds: [13],
+		})
+	})
+
+	it("can recompact an existing summary while preserving the latest user request", async () => {
+		const create = vi.fn(async () => {
+			await Promise.resolve()
+			return (async function* () {
+				await Promise.resolve()
+				yield { choices: [{ delta: { content: "smaller summary" } }] }
+			})()
+		})
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+
+		const compacted = await compactStoredConversation(
+			client,
+			"model",
+			[
+				{ id: 90, kind: "summary", role: "assistant", content: "existing summary" },
+				{ id: 91, kind: "raw", role: "user", content: "latest request" },
+			],
+			undefined,
+			{ keepRecentTokens: 0, contextWindow: 8_192 },
+		)
+
+		expect(compacted.summaryContent).toBe("smaller summary")
+		expect(compacted.sourceMessageIds).toEqual([90])
+		expect(compacted.retainedMessageIds).toEqual([91])
+	})
+
+	it("stops retrying non-context failures and preserves an actionable summary handle", async () => {
+		const create = vi.fn(() => Promise.reject(new Error("backend unavailable")))
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+
+		const compacted = await compactStoredConversation(
+			client,
+			"any-model",
+			[
+				{ id: 6754, role: "user", content: "x".repeat(800) },
+				{ id: 6755, role: "assistant", content: "y".repeat(800) },
+				{ id: 6756, role: "user", content: "latest request" },
+			],
+			undefined,
+			{ keepRecentTokens: 0, contextWindow: 16_000 },
+		)
+
+		expect(compacted.summaryContent).toContain("this context summary")
+		expect(compacted.summaryContent).toContain("read_chat_messages")
+		expect(compacted.summaryMode).toBe("reference_only")
+		expect(compacted.sourceMessageIds).toEqual([6754, 6755])
+		expect(compacted.retainedMessageIds).toEqual([6756])
+		expect(create).toHaveBeenCalledOnce()
+	})
+
+	it("recompacts successful child summaries into one bounded parent summary", async () => {
+		let call = 0
+		const create = vi.fn(async () => {
+			await Promise.resolve()
+			await Promise.resolve()
+			call++
+			if (call === 1) throw new Error("bulk request too large")
+			const content = call === 2 ? "first child" : call === 3 ? "second child" : "bounded parent"
+			return (async function* () {
+				await Promise.resolve()
+				yield { choices: [{ delta: { content } }] }
+			})()
+		})
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+
+		const compacted = await compactStoredConversation(
+			client,
+			"model",
+			[
+				{ id: 1, role: "user", content: "old question" },
+				{ id: 2, role: "assistant", content: "old answer" },
+				{ id: 3, role: "user", content: "latest request" },
+			],
+			undefined,
+			{ keepRecentTokens: 0, contextWindow: 16_000 },
+		)
+
+		expect(compacted.summaryContent).toBe("bounded parent")
+		expect(compacted.summaryMode).toBe("semantic")
+		expect(create).toHaveBeenCalledTimes(4)
+	})
+
+	it("uses a successful one-sentence micro-summary after a singleton bulk failure", async () => {
+		let call = 0
+		const create = vi.fn(async () => {
+			await Promise.resolve()
+			call++
+			if (call === 1) throw new Error("context length exceeded")
+			return (async function* () {
+				await Promise.resolve()
+				yield { choices: [{ delta: { content: "kept the exact decision" } }] }
+			})()
+		})
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+
+		const compacted = await compactStoredConversation(
+			client,
+			"model",
+			[
+				{ id: 41, role: "user", content: "old decision" },
+				{ id: 42, role: "user", content: "latest request" },
+			],
+			undefined,
+			{ keepRecentTokens: 0, contextWindow: 16_000 },
+		)
+
+		expect(compacted.summaryContent).toBe("Message #41: kept the exact decision")
+		expect(compacted.summaryMode).toBe("single_sentence")
+		const calls = create.mock.calls as unknown as [OpenAI.Chat.ChatCompletionCreateParamsStreaming][]
+		expect(calls[1][0].max_tokens).toBe(150)
+	})
+
+	it("falls back to an exact raw-message handle when micro-compaction also fails", async () => {
+		const create = vi.fn(() => Promise.reject(new Error("context length exceeded")))
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const compacted = await compactStoredConversation(client, "model", [
+			{ id: 41, kind: "raw", role: "user", content: "old decision" },
+			{ id: 42, kind: "raw", role: "user", content: "latest request" },
+		])
+		expect(compacted).toMatchObject({ summaryMode: "reference_only" })
+		expect(compacted.summaryContent).toContain("read_chat_messages(message_ids=[41])")
+		expect(create).toHaveBeenCalledTimes(2)
+	})
+
+	it("bounds recovery when child summaries cannot be recompressed", async () => {
+		let call = 0
+		const create = vi.fn(async () => {
+			await Promise.resolve()
+			call++
+			if (call === 1 || call === 4) throw new Error("context length exceeded")
+			return (async function* () {
+				await Promise.resolve()
+				yield { choices: [{ delta: { content: `child ${call}` } }] }
+			})()
+		})
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const compacted = await compactStoredConversation(client, "model", [
+			{ id: 1, role: "user", content: "old question" },
+			{ id: 2, role: "assistant", content: "old answer" },
+			{ id: 3, role: "user", content: "latest" },
+		])
+		expect(compacted.summaryMode).toBe("reference_only")
+		expect(compacted.summaryContent.length).toBeLessThan(500)
+	})
+
+	it("rethrows cancellation without attempting recovery", async () => {
+		const aborted = Object.assign(new Error("cancelled"), { name: "AbortError" })
+		const create = vi.fn(() => Promise.reject(aborted))
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		await expect(
+			compactStoredConversation(client, "model", [
+				{ id: 1, role: "user", content: "old" },
+				{ id: 2, role: "user", content: "latest" },
+			]),
+		).rejects.toBe(aborted)
+		expect(create).toHaveBeenCalledOnce()
+	})
+
+	it("uses the correct retrieval argument for an existing summary source", async () => {
+		const create = vi.fn(() => Promise.reject(new Error("context length exceeded")))
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const compacted = await compactStoredConversation(client, "model", [
+			{ id: 90, kind: "summary", role: "assistant", content: "older summary" },
+			{ id: 91, kind: "raw", role: "user", content: "older follow-up" },
+			{ id: 92, kind: "raw", role: "assistant", content: "older answer" },
+			{ id: 93, kind: "raw", role: "user", content: "latest" },
+		])
+		expect(compacted.summaryContent).toContain("summary_id=90")
+		expect(compacted.summaryContent).not.toContain("message_ids=[90]")
 	})
 
 	it("rejects a summary request that cannot fit its own safety margin", async () => {

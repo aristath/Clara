@@ -73,43 +73,80 @@ export async function searchPreviousChats(
 	if (!shouldSearch(normalizedQuery)) return []
 
 	const handle = options.stmts ?? stmts
+	const limit = clampInt(options.limit ?? DEFAULT_SEARCH_LIMIT, 1, 20)
+	const lexical = lexicalSearch(handle, normalizedQuery, limit)
 	const config = chatEmbeddingConfig(settings)
 	const embedTexts = options.embedTexts ?? embedWithOpenAICompatibleApi
-	const indexBatch = clampInt(options.indexBatch ?? DEFAULT_INDEX_BATCH, 0, 1000)
-	if (indexBatch > 0) {
-		await indexRecentMessages(settings, {
-			stmts: handle,
-			limit: indexBatch,
-			embedTexts,
-			before: options.indexBefore,
-		})
+	try {
+		const indexBatch = clampInt(options.indexBatch ?? DEFAULT_INDEX_BATCH, 0, 1000)
+		if (indexBatch > 0) {
+			await indexRecentMessages(settings, {
+				stmts: handle,
+				limit: indexBatch,
+				embedTexts,
+				before: options.indexBefore,
+			})
+		}
+
+		const [queryVector] = await embedTexts([truncate(normalizedQuery, MAX_EMBED_TEXT_CHARS)], config)
+		if (!queryVector?.length) return lexical
+
+		const rows = handle.listSearchableMessageEmbeddings.all(
+			clampInt(options.searchPool ?? DEFAULT_SEARCH_POOL, 1, 50_000),
+		) as MessageRow[]
+		const semantic = rows
+			.map((row) => {
+				const vector = bufferToVector(row.embedding!, row.dim!)
+				if (vector?.length !== queryVector.length) return null
+				const score = cosineSimilarity(queryVector, vector)
+				return { row, score }
+			})
+			.filter((item): item is { row: MessageRow; score: number } => Boolean(item))
+			.sort((a, b) => b.score - a.score)
+			.slice(0, limit)
+			.map(({ row, score }) => searchResult(handle, row, score))
+		return mergeSearchResults(semantic, lexical, limit)
+	} catch {
+		return lexical
 	}
+}
 
-	const [queryVector] = await embedTexts([truncate(normalizedQuery, MAX_EMBED_TEXT_CHARS)], config)
-	if (!queryVector?.length) return []
+function lexicalSearch(handle: SessionStmts, query: string, limit: number): PreviousChatSearchResult[] {
+	const match = query
+		.match(/[\p{L}\p{N}][\p{L}\p{N}_-]*/gu)
+		?.slice(0, 12)
+		.map((token) => `"${token}"`)
+		.join(" OR ")
+	if (!match) return []
+	const rows = handle.searchRawMessagesLexically.all(match, limit) as MessageRow[]
+	return rows.map((row, index) => searchResult(handle, row, 1 / (index + 1)))
+}
 
-	const rows = handle.listSearchableMessageEmbeddings.all(
-		clampInt(options.searchPool ?? DEFAULT_SEARCH_POOL, 1, 50_000),
-	) as MessageRow[]
-	const ranked = rows
-		.map((row) => {
-			const vector = bufferToVector(row.embedding!, row.dim!)
-			if (vector?.length !== queryVector.length) return null
-			const score = cosineSimilarity(queryVector, vector)
-			return { row, score }
-		})
-		.filter((item): item is { row: MessageRow; score: number } => Boolean(item))
-		.sort((a, b) => b.score - a.score)
-		.slice(0, clampInt(options.limit ?? DEFAULT_SEARCH_LIMIT, 1, 20))
-
-	return ranked.map(({ row, score }) => ({
+function searchResult(handle: SessionStmts, row: MessageRow, score: number): PreviousChatSearchResult {
+	return {
 		messageId: row.id,
 		sessionId: row.session_id,
 		sessionName: row.session_name,
 		createdAt: row.created_at,
 		score,
 		snippet: buildContextSnippet(handle, row),
-	}))
+	}
+}
+
+function mergeSearchResults(
+	semantic: PreviousChatSearchResult[],
+	lexical: PreviousChatSearchResult[],
+	limit: number,
+): PreviousChatSearchResult[] {
+	const merged = [...semantic]
+	const seen = new Set(semantic.map((result) => result.messageId))
+	for (const result of lexical) {
+		if (seen.has(result.messageId)) continue
+		merged.push(result)
+		seen.add(result.messageId)
+		if (merged.length >= limit) break
+	}
+	return merged.slice(0, limit)
 }
 
 export async function indexRecentMessages(
@@ -265,6 +302,8 @@ export function formatPreviousChatResults(results: PreviousChatSearchResult[]): 
 			index: index + 1,
 			date,
 			session_name: result.sessionName,
+			message_id: result.messageId,
+			session_id: result.sessionId,
 			score: result.score.toFixed(3),
 			snippet: result.snippet,
 		})

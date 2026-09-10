@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest"
 import type { Settings } from "$lib/types/settings"
 import { textContent } from "$lib/types/chat"
-import { buildSystemPrompt, slashSkillIdFromLatestUserMessage } from "./context"
+import {
+	buildSystemPrompt,
+	prepareChatExecutionContext,
+	resolveRunMessages,
+	slashSkillIdFromLatestUserMessage,
+} from "./context"
 import { buildMemoryContext } from "../memory/context"
 import { formatEventContext } from "../events/context"
 
@@ -22,6 +27,41 @@ vi.mock("../core/users", () => ({
 	userDataDir: vi.fn(() => "/tmp/assistant/users/user-1"),
 }))
 
+vi.mock("../core/settings", () => ({
+	loadSettings: vi.fn(() => Promise.resolve({ ...settings })),
+}))
+
+vi.mock("../core/workspace", () => ({
+	expandSettings: vi.fn((value: typeof settings) => value),
+	defaultWorkspace: vi.fn(() => "/tmp/assistant/users/user-1"),
+}))
+
+vi.mock("../instructions/agents", () => ({ resolveAgent: vi.fn(() => Promise.resolve(null)) }))
+vi.mock("../instructions/skills", async () => {
+	const real = await vi.importActual<typeof import("../instructions/skills")>("../instructions/skills")
+	return {
+		...real,
+		listSkills: vi.fn(() => Promise.resolve([])),
+		loadSkill: vi.fn(() => Promise.resolve(null)),
+	}
+})
+vi.mock("../integrations/llm", () => ({
+	createLLMClient: vi.fn(() => ({})),
+	fetchModelContextWindow: vi.fn(() => Promise.resolve(32_000)),
+}))
+vi.mock("../integrations/mcp-pool", () => ({
+	acquireMcpPool: vi.fn(() => Promise.resolve({ release: vi.fn() })),
+}))
+vi.mock("./tool-exposure", () => ({
+	createRunToolExposure: vi.fn(() => ({ visibleTools: () => [] })),
+}))
+vi.mock("./context-store", () => ({
+	loadActiveContext: vi.fn(() => [
+		{ id: 80, role: "assistant", content: textContent("stored summary"), kind: "summary" },
+		{ id: 81, role: "user", content: textContent("latest raw request"), kind: "raw" },
+	]),
+}))
+
 const settings: Settings = {
 	llmBaseUrl: "http://localhost:8080/v1",
 	llmApiKey: "local",
@@ -32,6 +72,52 @@ const settings: Settings = {
 }
 
 describe("chat context", () => {
+	it("uses server-owned stored context for persistent sessions and request messages only for ephemeral runs", () => {
+		const supplied = [{ role: "user" as const, content: textContent("stale client history") }]
+		const canonical = [{ id: 7, role: "user", content: textContent("canonical history"), kind: "raw" as const }]
+		const load = vi.fn(() => canonical)
+
+		expect(resolveRunMessages(supplied, "session-1", load)).toEqual([
+			{ id: 7, role: "user", content: textContent("canonical history") },
+		])
+		expect(load).toHaveBeenCalledWith("session-1")
+		expect(resolveRunMessages(supplied, undefined, load)).toBe(supplied)
+		expect(load).toHaveBeenCalledOnce()
+	})
+
+	it("expands persisted summaries into a self-describing, retrievable continuity boundary", () => {
+		const load = vi.fn(() => [
+			{
+				id: 80,
+				role: "assistant",
+				content: textContent("The user chose the ochre option."),
+				kind: "summary" as const,
+			},
+			{ id: 81, role: "user", content: textContent("What was the exact product code?"), kind: "raw" as const },
+		])
+
+		const messages = resolveRunMessages([], "session-1", load)
+
+		expect(messages).toHaveLength(3)
+		expect(messages[0]).toMatchObject({ role: "user" })
+		expect(String(messages[0].content)).toContain("read_chat_messages(summary_id=80)")
+		expect(messages[1]).toMatchObject({ role: "assistant" })
+		expect(String(messages[1].content)).toContain("ochre option")
+		expect(messages[2]).toMatchObject({ id: 81, role: "user" })
+	})
+
+	it("builds provider context from the persistent server-owned snapshot", async () => {
+		const prepared = await prepareChatExecutionContext({
+			messages: [{ role: "user", content: "stale client copy" }],
+			sessionId: "session-1",
+			signal: new AbortController().signal,
+		})
+
+		expect(prepared.cleanMessages).toHaveLength(3)
+		expect(prepared.cleanMessages.map((message) => message.role)).toEqual(["user", "assistant", "user"])
+		expect(prepared.cleanMessages.at(-1)).toMatchObject({ role: "user", content: "latest raw request" })
+	})
+
 	it("does not add attached-image guidance to text-only chats", async () => {
 		const prompt = await buildSystemPrompt({
 			settings,

@@ -8,7 +8,7 @@ import {
 	type ToolResultPart,
 } from "@clara/shared"
 import { expandPaths } from "../core/workspace"
-import { limitToolResultText } from "../tools/output-limit"
+import { materializeToolResult } from "./tool-result-files"
 import { emitChatActivity, type ChatRun } from "./run-state"
 import type { ToolExposure } from "./tool-exposure"
 
@@ -67,19 +67,32 @@ export async function executeToolCalls(
 			}
 		}
 
-		result = limitToolResultText(result)
+		const error = result.startsWith("Error: ") ? result.slice("Error: ".length) : undefined
+		try {
+			result = (
+				await materializeToolResult({
+					sessionId: input.run.sessionId || undefined,
+					messageId: input.run.assistantMessageId || undefined,
+					toolCallId: toolCall.id!,
+					result,
+				})
+			).contextResult
+		} catch {
+			// The tool may already have changed external state. Preserve its exact
+			// result inline so a storage problem cannot turn success into a rerun.
+		}
 
 		emitChatActivity(input.run, "tool.call.finished", {
 			requestIndex: input.requestIndex,
 			toolCallId: toolCall.id,
 			name,
 			result,
-			error: result.startsWith("Error: ") ? result.slice("Error: ".length) : undefined,
+			error,
 		})
 		if (discovery) {
 			emitChatActivity(input.run, "capability.discovery.finished", {
 				...discoveryActivity(name, expandedArgs),
-				error: result.startsWith("Error: ") ? result.slice("Error: ".length) : undefined,
+				error,
 			})
 		}
 		input.onPart?.({
@@ -87,7 +100,7 @@ export async function executeToolCalls(
 			id: toolCall.id!,
 			name,
 			result,
-			...(result.startsWith("Error: ") ? { isError: true } : {}),
+			...(error ? { isError: true } : {}),
 		})
 		if (showTrace) input.onTrace?.(formatToolResultTrace(name, result))
 		messages.push({ role: "tool", tool_call_id: toolCall.id!, content: result })

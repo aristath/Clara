@@ -1,5 +1,6 @@
 import type {
 	AgentConfig,
+	ActiveContextSummary,
 	AutomationRule,
 	AutomationRuleInput,
 	AutomationRun,
@@ -284,6 +285,8 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			delete: (id: string) =>
 				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
 			messages: (id: string) => request<Message[]>(`/api/sessions/${encodeURIComponent(id)}/messages`),
+			contextSummaries: (id: string) =>
+				request<ActiveContextSummary[]>(`/api/sessions/${encodeURIComponent(id)}/context-summaries`),
 			appendMessage: (id: string, role: "user" | "assistant", content: MessageContent | string) =>
 				request<{ id: number; created_at: number }>(
 					`/api/sessions/${encodeURIComponent(id)}/messages`,

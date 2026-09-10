@@ -16,6 +16,7 @@ export interface AgentRunOpts {
 
 export interface ToolContext {
 	skills?: Skill[]
+	sessionId?: string
 	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
 }
 

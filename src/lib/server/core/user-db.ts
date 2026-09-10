@@ -54,11 +54,181 @@ function buildHandle(db: DatabaseType) {
 	    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
 	    role       TEXT NOT NULL,
 	    content    TEXT NOT NULL,
+	    kind       TEXT NOT NULL DEFAULT 'raw' CHECK(kind IN ('raw', 'summary')),
+	    state      TEXT NOT NULL DEFAULT 'final' CHECK(state IN ('streaming', 'final')),
+	    finalized_at INTEGER,
 	    created_at INTEGER NOT NULL
 	  )
 	`)
+	const messageCols = db.prepare(`PRAGMA table_info(messages)`).all() as { name: string }[]
+	if (!messageCols.some((col) => col.name === "kind")) {
+		db.exec(`ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'raw' CHECK(kind IN ('raw', 'summary'))`)
+	}
+	if (!messageCols.some((col) => col.name === "state")) {
+		db.exec(
+			`ALTER TABLE messages ADD COLUMN state TEXT NOT NULL DEFAULT 'final' CHECK(state IN ('streaming', 'final'))`,
+		)
+	}
+	if (!messageCols.some((col) => col.name === "finalized_at")) {
+		db.exec(`ALTER TABLE messages ADD COLUMN finalized_at INTEGER`)
+	}
+	db.exec(`
+	  CREATE VIRTUAL TABLE IF NOT EXISTS message_search USING fts5(
+	    session_id UNINDEXED,
+	    content,
+	    tokenize = 'unicode61'
+	  );
+	  CREATE TABLE IF NOT EXISTS message_search_meta (
+	    schema_version INTEGER PRIMARY KEY,
+	    indexed_at INTEGER NOT NULL
+	  );
+	  CREATE TRIGGER IF NOT EXISTS messages_search_insert
+	  AFTER INSERT ON messages
+	  WHEN NEW.kind = 'raw' AND NEW.state = 'final'
+	  BEGIN
+	    INSERT INTO message_search(rowid, session_id, content) VALUES (NEW.id, NEW.session_id, NEW.content);
+	  END;
+	  CREATE TRIGGER IF NOT EXISTS messages_search_delete
+	  AFTER DELETE ON messages
+	  BEGIN
+	    DELETE FROM message_search WHERE rowid = OLD.id;
+	  END;
+	  CREATE TRIGGER IF NOT EXISTS messages_search_update
+	  AFTER UPDATE OF session_id, content, kind, state ON messages
+	  BEGIN
+	    DELETE FROM message_search WHERE rowid = OLD.id;
+	    INSERT INTO message_search(rowid, session_id, content)
+	      SELECT NEW.id, NEW.session_id, NEW.content
+	      WHERE NEW.kind = 'raw' AND NEW.state = 'final';
+	  END;
+	`)
+	const searchSchemaVersion = 1
+	const searchReady = db
+		.prepare(`SELECT 1 FROM message_search_meta WHERE schema_version = ?`)
+		.get(searchSchemaVersion)
+	if (!searchReady) {
+		db.transaction(() => {
+			db.exec(`DELETE FROM message_search`)
+			db.exec(
+				`INSERT INTO message_search(rowid, session_id, content)
+				 SELECT id, session_id, content FROM messages WHERE kind = 'raw' AND state = 'final'`,
+			)
+			db.prepare(`INSERT INTO message_search_meta (schema_version, indexed_at) VALUES (?, ?)`).run(
+				searchSchemaVersion,
+				Date.now(),
+			)
+		})()
+	}
 	// Speeds up loadMessages and the listSessions latest_message subquery.
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_session_created ON messages(session_id, created_at)`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS message_summaries (
+	    summary_message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+	    mode               TEXT NOT NULL CHECK(mode IN ('semantic', 'single_sentence', 'reference_only')),
+	    hierarchy_level    INTEGER NOT NULL DEFAULT 0 CHECK(hierarchy_level >= 0),
+	    model              TEXT,
+	    prompt_version     INTEGER NOT NULL DEFAULT 1,
+	    source_digest      TEXT NOT NULL,
+	    estimated_tokens   INTEGER NOT NULL CHECK(estimated_tokens >= 0),
+	    created_at         INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS summary_sources (
+	    summary_message_id INTEGER NOT NULL REFERENCES message_summaries(summary_message_id) ON DELETE CASCADE,
+	    source_message_id  INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+	    ordinal            INTEGER NOT NULL CHECK(ordinal >= 0),
+	    PRIMARY KEY(summary_message_id, source_message_id),
+	    UNIQUE(summary_message_id, ordinal),
+	    CHECK(summary_message_id <> source_message_id)
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_summary_sources_source ON summary_sources(source_message_id)`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS summary_raw_sources (
+	    summary_message_id INTEGER NOT NULL REFERENCES message_summaries(summary_message_id) ON DELETE CASCADE,
+	    raw_message_id     INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+	    ordinal            INTEGER NOT NULL CHECK(ordinal >= 0),
+	    PRIMARY KEY(summary_message_id, raw_message_id),
+	    UNIQUE(summary_message_id, ordinal)
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_summary_raw_sources_raw ON summary_raw_sources(raw_message_id)`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS context_snapshots (
+	    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+	    session_id            TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+	    high_water_message_id INTEGER NOT NULL,
+	    supersedes_snapshot_id INTEGER REFERENCES context_snapshots(id) ON DELETE SET NULL,
+	    created_at            INTEGER NOT NULL
+	  )
+	`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_context_snapshots_session ON context_snapshots(session_id, id DESC)`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS context_snapshot_items (
+	    snapshot_id INTEGER NOT NULL REFERENCES context_snapshots(id) ON DELETE CASCADE,
+	    ordinal     INTEGER NOT NULL CHECK(ordinal >= 0),
+	    message_id  INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+	    PRIMARY KEY(snapshot_id, ordinal),
+	    UNIQUE(snapshot_id, message_id)
+	  )
+	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS session_context_state (
+	    session_id        TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+	    active_snapshot_id INTEGER REFERENCES context_snapshots(id) ON DELETE SET NULL
+	  )
+	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS tool_result_files (
+	    id               TEXT PRIMARY KEY,
+	    session_id       TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+	    message_id       INTEGER REFERENCES messages(id) ON DELETE SET NULL,
+	    tool_call_id     TEXT NOT NULL,
+	    path             TEXT NOT NULL UNIQUE,
+	    sha256           TEXT NOT NULL,
+	    size_bytes       INTEGER NOT NULL CHECK(size_bytes >= 0),
+	    estimated_tokens INTEGER NOT NULL CHECK(estimated_tokens >= 0),
+	    created_at       INTEGER NOT NULL,
+	    expires_at       INTEGER NOT NULL,
+	    deleted_at       INTEGER,
+	    content          TEXT
+	  )
+	`)
+	const toolResultForeignKeys = db.prepare(`PRAGMA foreign_key_list(tool_result_files)`).all() as {
+		on_delete: string
+	}[]
+	if (toolResultForeignKeys.some((foreignKey) => foreignKey.on_delete !== "SET NULL")) {
+		db.transaction(() => {
+			db.exec(`ALTER TABLE tool_result_files RENAME TO tool_result_files_legacy`)
+			db.exec(`
+			  CREATE TABLE tool_result_files (
+			    id               TEXT PRIMARY KEY,
+			    session_id       TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+			    message_id       INTEGER REFERENCES messages(id) ON DELETE SET NULL,
+			    tool_call_id     TEXT NOT NULL,
+			    path             TEXT NOT NULL UNIQUE,
+			    sha256           TEXT NOT NULL,
+			    size_bytes       INTEGER NOT NULL CHECK(size_bytes >= 0),
+			    estimated_tokens INTEGER NOT NULL CHECK(estimated_tokens >= 0),
+			    created_at       INTEGER NOT NULL,
+			    expires_at       INTEGER NOT NULL,
+			    deleted_at       INTEGER,
+			    content          TEXT
+			  )
+			`)
+			db.exec(`INSERT INTO tool_result_files
+			 (id, session_id, message_id, tool_call_id, path, sha256, size_bytes, estimated_tokens, created_at, expires_at, deleted_at)
+			 SELECT id, session_id, message_id, tool_call_id, path, sha256, size_bytes, estimated_tokens, created_at, expires_at, deleted_at
+			 FROM tool_result_files_legacy`)
+			db.exec(`DROP TABLE tool_result_files_legacy`)
+		})()
+	}
+	const toolResultColumns = db.prepare(`PRAGMA table_info(tool_result_files)`).all() as { name: string }[]
+	if (!toolResultColumns.some((column) => column.name === "content")) {
+		db.exec(`ALTER TABLE tool_result_files ADD COLUMN content TEXT`)
+	}
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_tool_result_files_expiry ON tool_result_files(expires_at, deleted_at)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS assets (
 	    id          TEXT PRIMARY KEY,
@@ -736,14 +906,18 @@ function buildHandle(db: DatabaseType) {
 		deleteSession: db.prepare(`DELETE FROM sessions WHERE id = ?`),
 		listSessions: db.prepare(`
 		  SELECT s.*,
-		         (SELECT m.content FROM messages m WHERE m.session_id = s.id ORDER BY m.id DESC LIMIT 1) AS latest_message
+		         (SELECT m.content FROM messages m
+		          WHERE m.session_id = s.id AND m.kind = 'raw' AND m.state = 'final'
+		          ORDER BY m.id DESC LIMIT 1) AS latest_message
 		  FROM sessions s
 		  WHERE s.archived_at IS NULL
 		  ORDER BY s.updated_at DESC
 		`),
 		listArchivedSessions: db.prepare(`
 		  SELECT s.*,
-		         (SELECT m.content FROM messages m WHERE m.session_id = s.id ORDER BY m.id DESC LIMIT 1) AS latest_message
+		         (SELECT m.content FROM messages m
+		          WHERE m.session_id = s.id AND m.kind = 'raw' AND m.state = 'final'
+		          ORDER BY m.id DESC LIMIT 1) AS latest_message
 		  FROM sessions s
 		  WHERE s.archived_at IS NOT NULL
 		  ORDER BY s.updated_at DESC
@@ -756,10 +930,17 @@ function buildHandle(db: DatabaseType) {
 		  LIMIT 1
 		`),
 		insertMessage: db.prepare(`INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)`),
+		insertStreamingMessage: db.prepare(
+			`INSERT INTO messages (session_id, role, content, state, created_at) VALUES (?, ?, ?, 'streaming', ?)`,
+		),
+		finalizeMessage: db.prepare(`UPDATE messages SET state = 'final', finalized_at = ? WHERE id = ?`),
 		updateMessageContent: db.prepare(`UPDATE messages SET content = ? WHERE id = ?`),
 		getMessage: db.prepare(`SELECT id FROM messages WHERE id = ?`),
 		deleteMessage: db.prepare(`DELETE FROM messages WHERE id = ?`),
-		loadMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY id ASC`),
+		loadMessages: db.prepare(
+			`SELECT * FROM messages WHERE session_id = ? AND kind = 'raw' AND state = 'final' ORDER BY id ASC`,
+		),
+		loadAllMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY id ASC`),
 		getLatestMessageActivity: db.prepare(`SELECT MAX(created_at) AS latest FROM messages`),
 		deleteMessages: db.prepare(`DELETE FROM messages WHERE session_id = ?`),
 		upsertMessageEmbedding: db.prepare(`
@@ -782,6 +963,8 @@ function buildHandle(db: DatabaseType) {
 		  JOIN sessions s ON s.id = m.session_id
 		  LEFT JOIN message_embeddings e ON e.message_id = m.id
 		  WHERE m.created_at < ?
+		    AND m.kind = 'raw'
+		    AND m.state = 'final'
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
 		  ORDER BY m.id DESC
 		  LIMIT ?
@@ -797,6 +980,8 @@ function buildHandle(db: DatabaseType) {
 		  LEFT JOIN message_embeddings e ON e.message_id = m.id
 		  WHERE m.created_at < ?
 		    AND m.id < ?
+		    AND m.kind = 'raw'
+		    AND m.state = 'final'
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
 		  ORDER BY m.id DESC
 		  LIMIT ?
@@ -808,14 +993,28 @@ function buildHandle(db: DatabaseType) {
 		  FROM message_embeddings e
 		  JOIN messages m ON m.id = e.message_id
 		  JOIN sessions s ON s.id = m.session_id
-		  WHERE COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
+		  WHERE m.kind = 'raw'
+		    AND m.state = 'final'
+		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
 		  ORDER BY m.id DESC
+		  LIMIT ?
+		`),
+		searchRawMessagesLexically: db.prepare(`
+		  SELECT m.id, m.session_id, m.role, m.content, m.created_at,
+		         s.name AS session_name,
+		         bm25(message_search) AS lexical_rank
+		  FROM message_search
+		  JOIN messages m ON m.id = message_search.rowid
+		  JOIN sessions s ON s.id = m.session_id
+		  WHERE message_search MATCH ?
+		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
+		  ORDER BY lexical_rank ASC, m.id DESC
 		  LIMIT ?
 		`),
 		listMessageContextWindow: db.prepare(`
 		  SELECT id, session_id, role, content, created_at
 		  FROM messages
-		  WHERE session_id = ? AND id BETWEEN ? AND ?
+		  WHERE session_id = ? AND id BETWEEN ? AND ? AND kind = 'raw' AND state = 'final'
 		  ORDER BY id ASC
 		`),
 		listMemoryReviewSessions: db.prepare(`
@@ -830,6 +1029,8 @@ function buildHandle(db: DatabaseType) {
 		  WHERE m.id > COALESCE(r.reviewed_through_id, 0)
 		    AND m.created_at < ?
 		    AND m.content <> ''
+		    AND m.kind = 'raw'
+		    AND m.state = 'final'
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
 		  GROUP BY s.id
 		  HAVING unreviewed_count > 0
@@ -843,6 +1044,8 @@ function buildHandle(db: DatabaseType) {
 		    AND id > ?
 		    AND created_at < ?
 		    AND content <> ''
+		    AND kind = 'raw'
+		    AND state = 'final'
 		  ORDER BY id ASC
 		  LIMIT ?
 		`),

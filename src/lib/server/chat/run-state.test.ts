@@ -21,6 +21,8 @@ import { subscribeActivity } from "../observability/activity"
 const mocks = vi.hoisted(() => ({
 	deleteMessage: vi.fn(),
 	insertMessage: vi.fn(),
+	insertStreamingMessage: vi.fn(),
+	finalizeMessage: vi.fn(),
 	insertRunRecord: vi.fn(),
 	bumpSession: vi.fn(),
 	appendRunEvent: vi.fn(),
@@ -34,6 +36,8 @@ vi.mock("../core/user-db", () => ({
 	stmts: {
 		deleteMessage: { run: mocks.deleteMessage },
 		insertMessage: { run: mocks.insertMessage },
+		insertStreamingMessage: { run: mocks.insertStreamingMessage },
+		finalizeMessage: { run: mocks.finalizeMessage },
 		insertRunRecord: { run: mocks.insertRunRecord },
 		bumpSession: { run: mocks.bumpSession },
 		appendRunEvent: { run: mocks.appendRunEvent },
@@ -73,6 +77,7 @@ describe("chat run streaming", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		mocks.insertMessage.mockReturnValue({ lastInsertRowid: 99 })
+		mocks.insertStreamingMessage.mockReturnValue({ lastInsertRowid: 99 })
 	})
 
 	it("streams structured events only when requested", async () => {
@@ -93,18 +98,19 @@ describe("chat run streaming", () => {
 		expect(response.headers.get("content-type")).toContain("text/plain")
 	})
 
-	it("does not tell stale legacy clients to write server-owned compaction back", async () => {
+	it("announces committed context snapshots only to structured clients", async () => {
 		const run = fakeRun()
 		run.streamEvents = []
-		emitRunCompact(run)
+		emitRunCompact(run, { snapshotId: 11, summaryMessageIds: [12] })
 		emitRunText(run, "answer")
 
 		expect(run.streamEvents[0]).toEqual({
-			type: "compaction_committed",
-			assistantMessageId: run.assistantMessageId,
+			type: "context_snapshot_committed",
+			snapshotId: 11,
+			summaryMessageIds: [12],
 		})
 		await expect(streamChatRun(run, false).text()).resolves.toBe("answer")
-		await expect(streamChatRun(run, true).text()).resolves.toContain('"type":"compaction_committed"')
+		await expect(streamChatRun(run, true).text()).resolves.toContain('"type":"context_snapshot_committed"')
 	})
 
 	it("exposes both the current and the root assistant row in stream headers", () => {
@@ -248,7 +254,8 @@ describe("chat run steering", () => {
 		expect(run.messageEventStart).toBe(run.streamEvents.length)
 		expect(run.persistedLength).toBe(0)
 		expect(mocks.deleteMessage).not.toHaveBeenCalled()
-		expect(mocks.insertMessage).toHaveBeenCalledWith(
+		expect(mocks.finalizeMessage).toHaveBeenCalledWith(expect.any(Number), 42)
+		expect(mocks.insertStreamingMessage).toHaveBeenCalledWith(
 			"session-1",
 			"assistant",
 			expect.any(String),
@@ -266,7 +273,7 @@ describe("chat run steering", () => {
 
 		expect(newId).toBe(99)
 		expect(mocks.deleteMessage).toHaveBeenCalledWith(42)
-		expect(mocks.insertMessage).toHaveBeenCalledTimes(1)
+		expect(mocks.insertStreamingMessage).toHaveBeenCalledTimes(1)
 	})
 
 	it("refuses to split an ephemeral run", () => {
@@ -301,6 +308,7 @@ describe("chat run steering", () => {
 		unsubscribe()
 
 		expect(run.status).toBe("done")
+		expect(mocks.finalizeMessage).toHaveBeenCalledWith(expect.any(Number), run.assistantMessageId)
 		expect(seen.some((envelope) => envelope.type === "chat.steer.deferred" && envelope.event.count === 1)).toBe(
 			true,
 		)

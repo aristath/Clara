@@ -11,6 +11,16 @@ import kotlin.test.assertTrue
 
 class ChatContentTest {
 	@Test
+	fun `active context summaries become ordered divider messages`() {
+		val rows = mapOf(
+			"summary" to """{"id":"s1:90","session_id":"s1","summary_message_id":90,"covered_through_message_id":12,"source_message_count":12,"hierarchy_level":1,"created_at":100}""",
+		)
+		val messages = contextSummaryMessages(rows, "s1")
+		assertEquals(1, messages.size)
+		assertEquals(12L, messages.single().orderId)
+		assertEquals(ChatContextSummary(90, 12, 12L, 1), messages.single().contextSummary)
+	}
+	@Test
 	fun `round trips durable untrusted Android context drafts`() {
 		val contexts =
 			listOf(

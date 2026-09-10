@@ -1447,7 +1447,10 @@ fun ChatSurface(
 				verticalArrangement = Arrangement.spacedBy(6.dp),
 			) {
 				items(messages, key = { it.id }) { message ->
-					ChatMessageRow(
+					val contextSummary = message.contextSummary
+					if (contextSummary != null) {
+						ContextSummaryDivider(contextSummary.sourceMessageCount)
+					} else ChatMessageRow(
 						repository = repository,
 						message = message,
 						imageActions = attachmentActions,
@@ -2289,6 +2292,24 @@ fun ChatSurface(
 			},
 			confirmButton = {},
 			dismissButton = { TextButton(onClick = { chatActionError = null; agentDialog = false }) { Text("Cancel") } },
+		)
+	}
+}
+
+internal fun contextSummaryLabel(sourceMessageCount: Int): String =
+	"Earlier context compacted · $sourceMessageCount messages preserved"
+
+@Composable
+private fun ContextSummaryDivider(sourceMessageCount: Int) {
+	Row(
+		Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+			.semantics { contentDescription = "Context summary boundary" },
+		horizontalArrangement = Arrangement.Center,
+	) {
+		Text(
+			contextSummaryLabel(sourceMessageCount),
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
 	}
 }

@@ -1,11 +1,12 @@
-import type { LocalChatMessage, ReactionType } from "@clara/shared"
-import type { Ref } from "react"
+import { displayText, type ActiveContextSummary, type LocalChatMessage, type ReactionType } from "@clara/shared"
+import { Fragment, type Ref } from "react"
 import { Text } from "@/ui"
 import { hasMessageBody, isMessageStreaming } from "../message-utils"
 import { MessageRow } from "./MessageRow"
 
 export interface MessageListProps {
 	messages: LocalChatMessage[]
+	contextSummaries: ActiveContextSummary[]
 	reactions: Record<number, ReactionType>
 	isRunning: boolean
 	isLoading: boolean
@@ -39,6 +40,7 @@ function EmptyChat() {
 /** Scrollable transcript of the active session. */
 export function MessageList({
 	messages,
+	contextSummaries,
 	reactions,
 	isRunning,
 	isLoading,
@@ -61,32 +63,48 @@ export function MessageList({
 			({ message, index }) =>
 				isMessageStreaming(message, index, messages.length, isRunning) || hasMessageBody(message),
 		)
+	const summariesByIndex = new Map<number, ActiveContextSummary[]>()
+	for (const summary of contextSummaries) {
+		const index = rendered.findLastIndex(
+			({ message }) => (message.id ?? Infinity) <= summary.coveredThroughMessageId,
+		)
+		if (index >= 0) summariesByIndex.set(index, [...(summariesByIndex.get(index) ?? []), summary])
+	}
 
 	return (
 		<div className="chat-message-scroll" ref={viewportRef}>
 			<div className="chat-message-stack">
-				{rendered.map(({ message, index }) => (
-					<MessageRow
-						key={message.id ? `server-${message.id}` : (message.clientKey ?? `local-${index}`)}
-						message={message}
-						streaming={isMessageStreaming(message, index, messages.length, isRunning)}
-						queued={
-							(message.clientKey !== undefined && queuedSteerKeys.has(message.clientKey)) ||
-							(message.id !== undefined && queuedSteerIds.has(message.id))
-						}
-						editing={editingIndex === index}
-						editable={message.role === "user" && !isRunning && editingIndex === null}
-						editContent={editContent}
-						reaction={message.id ? reactions[message.id] : undefined}
-						onEditContentChange={onEditContentChange}
-						onStartEdit={() => onStartEdit(index)}
-						onSaveEdit={onSaveEdit}
-						onRevert={() => onRevert(index)}
-						onCancelEdit={onCancelEdit}
-						onReact={(type) => {
-							if (message.id) onReact(message.id, type)
-						}}
-					/>
+				{rendered.map(({ message, index }, renderedIndex) => (
+					<Fragment key={message.id ? `server-${message.id}` : (message.clientKey ?? `local-${index}`)}>
+						<MessageRow
+							message={message}
+							streaming={isMessageStreaming(message, index, messages.length, isRunning)}
+							queued={
+								(message.clientKey !== undefined && queuedSteerKeys.has(message.clientKey)) ||
+								(message.id !== undefined && queuedSteerIds.has(message.id))
+							}
+							editing={editingIndex === index}
+							editable={message.role === "user" && !isRunning && editingIndex === null}
+							editContent={editContent}
+							reaction={message.id ? reactions[message.id] : undefined}
+							onEditContentChange={onEditContentChange}
+							onStartEdit={() => onStartEdit(index)}
+							onSaveEdit={onSaveEdit}
+							onRevert={() => onRevert(index)}
+							onCancelEdit={onCancelEdit}
+							onReact={(type) => {
+								if (message.id) onReact(message.id, type)
+							}}
+						/>
+						{(summariesByIndex.get(renderedIndex) ?? []).map((summary) => (
+							<details className="context-summary-divider" key={summary.summaryMessageId}>
+								<summary>{summary.sourceMessageCount} earlier messages compacted</summary>
+								<Text size="sm" tone="dimmed">
+									{displayText(summary.content)}
+								</Text>
+							</details>
+						))}
+					</Fragment>
 				))}
 				{rendered.length === 0 && !isLoading ? <EmptyChat /> : null}
 				{streamError ? (

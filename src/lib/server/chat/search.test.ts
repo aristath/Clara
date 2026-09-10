@@ -76,6 +76,8 @@ describe("searchPreviousChats", () => {
 		expect(results[0].sessionName).toBe("Living room redesign")
 		expect(results[0].snippet).toContain("yellow curtains")
 		expect(formatPreviousChatResults(results)).toContain("not curated long-term memories")
+		expect(formatPreviousChatResults(results)).toContain(`Exact message ID: #${results[0].messageId}`)
+		expect(formatPreviousChatResults(results)).toContain(`Session ID: ${results[0].sessionId}`)
 	})
 
 	it("does not search tiny acknowledgements", async () => {
@@ -85,6 +87,59 @@ describe("searchPreviousChats", () => {
 			embedTexts: fakeEmbed,
 		})
 		expect(results).toEqual([])
+	})
+
+	it("falls back to local full-text search when embeddings are unavailable", async () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		stmts.insertSession.run("s1", "Curtain plan", now, now, null)
+		const message = stmts.insertMessage.run(
+			"s1",
+			"user",
+			serializeContent(textContent("Use ochre curtains in the reading room")),
+			now,
+		)
+
+		const results = await searchPreviousChats(settings, "ochre reading room", {
+			stmts,
+			embedTexts: () => Promise.reject(new Error("embedding service offline")),
+			indexBefore: now + 10_000,
+		})
+
+		expect(results).toMatchObject([
+			{ messageId: Number(message.lastInsertRowid), sessionId: "s1", sessionName: "Curtain plan" },
+		])
+	})
+
+	it("adds unembedded lexical matches after semantic results", async () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		stmts.insertSession.run("s1", "Mixed index", now, now, null)
+		const semantic = stmts.insertMessage.run("s1", "user", "semantic-only message", now)
+		const lexical = stmts.insertMessage.run("s1", "assistant", "ochre reading room details", now + 1)
+		const vector = Buffer.alloc(8)
+		vector.writeFloatLE(0, 0)
+		vector.writeFloatLE(1, 4)
+		stmts.upsertMessageEmbedding.run(
+			semantic.lastInsertRowid,
+			"test-embedding",
+			2,
+			vector,
+			createHash("sha256").update("semantic-only message").digest("hex"),
+			now,
+		)
+
+		const results = await searchPreviousChats(settings, "ochre reading room", {
+			stmts,
+			embedTexts: fakeEmbed,
+			indexBatch: 0,
+			limit: 2,
+		})
+
+		expect(results.map((result) => result.messageId)).toEqual([
+			Number(semantic.lastInsertRowid),
+			Number(lexical.lastInsertRowid),
+		])
 	})
 
 	it("does not index or return private conversations", async () => {
@@ -135,7 +190,7 @@ describe("searchPreviousChats", () => {
 		})
 	})
 
-	it("times out previous-chat embedding requests", async () => {
+	it("falls back locally when previous-chat embedding requests time out", async () => {
 		vi.useFakeTimers()
 		const { stmts } = createSessionsDb(":memory:")
 		const fetchMock = vi.fn(
@@ -160,10 +215,9 @@ describe("searchPreviousChats", () => {
 				indexBatch: 0,
 			},
 		)
-		const assertion = expect(promise).rejects.toThrow("Embedding request timed out after 100ms")
 		await vi.advanceTimersByTimeAsync(100)
 
-		await assertion
+		await expect(promise).resolves.toEqual([])
 		const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
 		expect(init.signal).toBeInstanceOf(AbortSignal)
 	})

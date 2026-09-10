@@ -33,6 +33,7 @@ internal fun storedBasicSettingsDrafts(drafts: BasicSettingsDrafts): String =
 			put("user", buildJsonObject {
 				put("contextSize", user.contextSize)
 				put("contextCompactionEnabled", user.contextCompactionEnabled)
+				put("contextCompactionModel", user.contextCompactionModel)
 				put("contextCompactionReservePercent", user.contextCompactionReservePercent)
 				put("contextCompactionKeepRecentTokens", user.contextCompactionKeepRecentTokens)
 				put("contextCompactionSummaryMaxTokens", user.contextCompactionSummaryMaxTokens)
@@ -103,6 +104,7 @@ private fun JsonObject.toUserDraft(): UserSettingsDraft? {
 	return UserSettingsDraft(
 		contextSize = string("contextSize") ?: return null,
 		contextCompactionEnabled = bool("contextCompactionEnabled") ?: true,
+		contextCompactionModel = string("contextCompactionModel") ?: "",
 		contextCompactionReservePercent = string("contextCompactionReservePercent") ?: "25",
 		contextCompactionKeepRecentTokens = string("contextCompactionKeepRecentTokens") ?: "16000",
 		contextCompactionSummaryMaxTokens = string("contextCompactionSummaryMaxTokens") ?: "8000",

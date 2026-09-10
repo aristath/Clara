@@ -24,6 +24,7 @@ import { completePhoneDeviceCommand, queuePhoneDeviceCommand } from "$lib/server
 import { configurePhoneContext, upsertPhonePlace } from "$lib/server/phone-context/store"
 import { createAutomationStore } from "$lib/server/automations/store"
 import { claimAutomationLocalExecution } from "$lib/server/automations/local-grants"
+import { activateContextSummary } from "$lib/server/chat/context-store"
 
 vi.mock("$lib/server/status/store", () => ({
 	readClaraStatus: () => ({ text: "testing", updatedAt: 111 }),
@@ -116,10 +117,55 @@ function seedMessage(sessionId: string, content: string): void {
 }
 
 describe("computeUserSync (SQL changelog — SPEC §6)", () => {
+	it("syncs active context-summary dividers without exposing summary content as chat messages", async () => {
+		try {
+			seedSession("summary-sync")
+			const first = Number(userDb.stmts.insertMessage.run("summary-sync", "user", "first", 1).lastInsertRowid)
+			const second = Number(
+				userDb.stmts.insertMessage.run("summary-sync", "assistant", "second", 2).lastInsertRowid,
+			)
+			const latest = Number(userDb.stmts.insertMessage.run("summary-sync", "user", "latest", 3).lastInsertRowid)
+			const summary = activateContextSummary(
+				{
+					sessionId: "summary-sync",
+					expectedSnapshotId: null,
+					content: "private compacted content",
+					sourceMessageIds: [first, second],
+					retainedMessageIds: [latest],
+					mode: "semantic",
+				},
+				userDb.db,
+			)
+			const response = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+			const synced = stateDeltaOf(response, "contextSummaries").snapshot?.find(
+				(row) => row.summary_message_id === summary.summaryMessageId,
+			)
+			expect(synced).toMatchObject({
+				id: `summary-sync:${summary.summaryMessageId}`,
+				session_id: "summary-sync",
+				summary_message_id: summary.summaryMessageId,
+				covered_through_message_id: second,
+				source_message_count: 2,
+				hierarchy_level: 0,
+			})
+			expect(typeof synced?.created_at).toBe("number")
+		} finally {
+			userDb.stmts.deleteSession.run("summary-sync")
+			userDb.db.prepare(`DELETE FROM sync_deletes`).run()
+		}
+	})
 	it("baseline sync returns everything with a verifiable checksum", async () => {
 		seedSession("s1")
 		seedMessage("s1", "hello")
 		seedMessage("s1", "world")
+		const summaryId = Number(
+			userDb.db
+				.prepare(
+					`INSERT INTO messages (session_id, role, content, kind, state, finalized_at, created_at)
+				 VALUES ('s1', 'assistant', 'internal summary', 'summary', 'final', 2, 2)`,
+				)
+				.run().lastInsertRowid,
+		)
 		userDb.stmts.insertRunRecord.run("run-1", "test run", "s1", "done", null, null, 1, 1)
 		todoDb.db
 			.prepare(
@@ -169,7 +215,8 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		const messages = logDeltaOf(res, "messages")
 		expect(messages.added).toHaveLength(2)
 		expect(messages.added[0].content).toBe("hello")
-		expect(messages.cursor).toEqual({ id: 2, del: 0, upd: 0 })
+		expect(messages.added.map((message) => message.id)).not.toContain(summaryId)
+		expect(messages.cursor).toEqual({ id: summaryId, del: 0, upd: 0 })
 		expect(messages.deleted).toEqual([])
 
 		const runs = logDeltaOf(res, "runs")

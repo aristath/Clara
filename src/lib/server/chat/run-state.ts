@@ -126,8 +126,15 @@ export function splitAssistantMessage(run: ChatRun): number {
 	const now = Date.now()
 	if (run.assistantMessageId > 0 && run.assistantContent.trim() === "" && run.toolParts.length === 0) {
 		stmts.deleteMessage.run(run.assistantMessageId)
+	} else if (run.assistantMessageId > 0) {
+		stmts.finalizeMessage.run(now, run.assistantMessageId)
 	}
-	const inserted = stmts.insertMessage.run(run.sessionId, "assistant", serializeContent(textContent("")), now)
+	const inserted = stmts.insertStreamingMessage.run(
+		run.sessionId,
+		"assistant",
+		serializeContent(textContent("")),
+		now,
+	)
 	const newId = inserted.lastInsertRowid as number
 	stmts.bumpSession.run(now, run.sessionId)
 	return reanchorAssistantMessage(run, newId, now)
@@ -165,13 +172,8 @@ export function emitRunContextUsage(run: ChatRun, usage: ChatContextUsage) {
 	emitRunEvent(run, { type: "context", usage }, "context_usage", usage)
 }
 
-export function emitRunCompact(run: ChatRun) {
-	emitRunEvent(
-		run,
-		{ type: "compaction_committed", assistantMessageId: run.assistantMessageId },
-		"compaction_committed",
-		{ assistantMessageId: run.assistantMessageId },
-	)
+export function emitRunCompact(run: ChatRun, commit: { snapshotId: number; summaryMessageIds: number[] }) {
+	emitRunEvent(run, { type: "context_snapshot_committed", ...commit }, "context_snapshot_committed", commit)
 }
 
 export function emitRunError(run: ChatRun, error: string) {
@@ -213,6 +215,13 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 		// received any content: delete it so no empty bubble trails the transcript.
 		// (The pre-split root row is left as-is — an empty root is pre-existing behavior.)
 		stmts.deleteMessage.run(run.assistantMessageId)
+	}
+	if (
+		run.sessionId &&
+		run.assistantMessageId > 0 &&
+		(run.assistantContent.trim() !== "" || run.toolParts.length > 0)
+	) {
+		stmts.finalizeMessage.run(run.updatedAt, run.assistantMessageId)
 	}
 	finishChatRunRecord(run.id, status, run.assistantContent.slice(0, 500) || null, errorMessage ?? null)
 	activeRunBySession.delete(run.sessionId)
@@ -341,7 +350,7 @@ function encodeLegacyChatStreamEvent(event: ChatStreamEvent): string | null {
 	// Server-owned compaction must be invisible to stale legacy clients. Older
 	// clients treat the compact sentinel as an instruction to overwrite Core's
 	// transcript after the stream ends, which can erase a post-compaction reply.
-	if (event.type === "compaction_committed") return null
+	if (event.type === "compaction_committed" || event.type === "context_snapshot_committed") return null
 	if (event.type === "compact") return `${COMPACT_SENTINEL}${event.payload}`
 	if (event.type === "error") return `${ERROR_SENTINEL}${event.error}`
 	// Steer events have no legacy representation; stale clients simply don't see them.
@@ -357,7 +366,7 @@ export function createEphemeralChatRun(): ChatRun {
 export function createPersistentChatRun(sessionId: string): ChatRun {
 	const now = Date.now()
 	const inserted = db.transaction(() => {
-		const result = stmts.insertMessage.run(sessionId, "assistant", serializeContent(textContent("")), now)
+		const result = stmts.insertStreamingMessage.run(sessionId, "assistant", serializeContent(textContent("")), now)
 		stmts.bumpSession.run(now, sessionId)
 		return result
 	})()

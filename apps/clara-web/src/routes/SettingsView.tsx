@@ -120,9 +120,11 @@ export function SettingsView() {
 
 	const modelOptions = useMemo(() => {
 		const models = healthQuery.data?.llm?.models ?? []
-		const current = draft?.defaultModel ? [draft.defaultModel] : []
+		const current = [draft?.defaultModel, draft?.contextCompactionModel].filter((model): model is string =>
+			Boolean(model),
+		)
 		return [...new Set([...current, ...models])].map((model) => ({ value: model, label: model }))
-	}, [draft?.defaultModel, healthQuery.data?.llm?.models])
+	}, [draft?.contextCompactionModel, draft?.defaultModel, healthQuery.data?.llm?.models])
 
 	const saveMutation = useMutation({
 		mutationFn: async (current: SettingsDraft) => {
@@ -313,6 +315,15 @@ export function SettingsView() {
 									onChange={(event) =>
 										patch({ contextCompactionEnabled: event.currentTarget.checked })
 									}
+								/>
+								<Select
+									label="Compaction model"
+									description="Leave blank to use the active chat model."
+									data={modelOptions}
+									value={draft.contextCompactionModel || null}
+									clearable
+									searchable
+									onChange={applyContextCompactionModel.bind(null, patch)}
 								/>
 								<NumberInput
 									label="Context reserve (%)"
@@ -562,6 +573,13 @@ export function SettingsView() {
 			</Tabs>
 		</Stack>
 	)
+}
+
+export function applyContextCompactionModel(
+	patch: (change: { contextCompactionModel: string }) => void,
+	value: string | null,
+): void {
+	patch({ contextCompactionModel: value ?? "" })
 }
 
 function Mem0VectorStoreEditor({
@@ -1298,6 +1316,7 @@ function draftFromSettings(settings: Settings, identity: Identity) {
 		activityHeartbeatMs: settings.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 		contextSize: settings.contextSize ?? 0,
 		contextCompactionEnabled: contextCompaction.enabled !== false,
+		contextCompactionModel: contextCompaction.model ?? "",
 		contextCompactionReservePercent: contextCompaction.reservePercent ?? 25,
 		contextCompactionKeepRecentTokens: contextCompaction.keepRecentTokens ?? 16_000,
 		contextCompactionSummaryMaxTokens: contextCompaction.summaryMaxTokens ?? 8_000,
@@ -1391,6 +1410,7 @@ function payloadFromDraft(
 		workspace: draft.workspace,
 		contextCompaction: {
 			enabled: draft.contextCompactionEnabled,
+			model: draft.contextCompactionModel.trim() || undefined,
 			reservePercent: Math.max(5, Math.min(50, Math.floor(draft.contextCompactionReservePercent))),
 			keepRecentTokens: Math.max(0, Math.min(1_000_000, Math.floor(draft.contextCompactionKeepRecentTokens))),
 			summaryMaxTokens: Math.max(256, Math.min(64_000, Math.floor(draft.contextCompactionSummaryMaxTokens))),
