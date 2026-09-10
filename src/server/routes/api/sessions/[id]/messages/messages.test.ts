@@ -30,9 +30,9 @@ beforeEach(() => {
 	stmts.insertSession.run(SESSION_ID, "Test", 1000, 1000, null)
 })
 
-function makeEvent(body?: unknown) {
+function makeEvent(body?: unknown, id = SESSION_ID) {
 	return {
-		params: { id: SESSION_ID } as Record<string, string>,
+		params: { id } as Record<string, string>,
 		request: new Request("http://test/api/sessions/sess-1/messages", {
 			method: body !== undefined ? "POST" : "GET",
 			headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
@@ -41,7 +41,29 @@ function makeEvent(body?: unknown) {
 	} as unknown as Parameters<typeof POST>[0]
 }
 
+function expectSyncStatus(run: () => unknown, status: number): void {
+	try {
+		run()
+		throw new Error("expected route to reject")
+	} catch (error) {
+		expect(errorStatus(error)).toBe(status)
+	}
+}
+
 describe("messages route — bumps session.updated_at", () => {
+	it("rejects every normal transcript operation for the system notification session", async () => {
+		stmts.insertSession.run("system_notifications", "system_notifications", 1, 1, null)
+		const read = makeEvent(undefined, "system_notifications")
+		const append = makeEvent({ role: "assistant", content: "forbidden" }, "system_notifications")
+		const replace = makeEvent({ messages: [] }, "system_notifications")
+
+		expectSyncStatus(() => GET(read), 404)
+		await expect(POST(append)).rejects.toMatchObject({ status: 404 })
+		await expect(PUT(replace)).rejects.toMatchObject({ status: 404 })
+		expectSyncStatus(() => DELETE(read), 404)
+		expect(stmts.loadMessages.all("system_notifications")).toEqual([])
+		stmts.deleteSession.run("system_notifications")
+	})
 	it("names a new chat from its first message instead of leaving a placeholder", async () => {
 		stmts.updateSessionName.run("New chat", 1000, SESSION_ID)
 		stmts.markSessionNamePending.run(SESSION_ID)

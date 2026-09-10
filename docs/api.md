@@ -131,13 +131,6 @@ User preferences include `contextSize` (a trusted context-capacity override; `0`
 }
 ```
 
-## Telegram
-
-| Method | Route                  | Purpose                     |
-| ------ | ---------------------- | --------------------------- |
-| `POST` | `/api/telegram/send`   | Send a Telegram message     |
-| `GET`  | `/api/telegram/status` | Read Telegram bridge status |
-
 ## Error Format
 
 API errors are JSON objects:

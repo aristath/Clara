@@ -250,7 +250,6 @@ export const PIPE_WRITE_OPS = [
 	"memory.reinforce",
 	"device.revoke",
 	"device.revokeAll",
-	"telegram.send",
 	"chatEmbeddings.index",
 ] as const
 
@@ -308,7 +307,6 @@ export const PIPE_RPC_METHODS = [
 	"connect.status",
 	"connect.devices",
 	"health.get",
-	"telegram.status",
 	"sessions.reactions",
 	"sessions.messages",
 	"sessions.private",

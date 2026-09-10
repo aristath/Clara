@@ -306,7 +306,7 @@ verified bytes are interpreted.
   `{messageId, sessionId}`); `{ok: false, error, retryable?}` on failure.
 - **ops** are enumerated by `PIPE_WRITE_OPS` in `src/types.ts`. Chat,
   sessions, todos, calendar, profile, identity, skills, settings, status,
-  workspace files, memory, device management, Telegram, and embedding-index
+  workspace files, memory, device management, and embedding-index
   mutations all use this same exactly-once path.
 - Consented Android notification capture uses two authenticated, device-scoped
   ops. `phone.notification.upsert` carries a stable UUID `id`, `lifecycle`

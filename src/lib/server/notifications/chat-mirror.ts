@@ -1,9 +1,9 @@
 import { onChatRunComplete, type ChatRun, type ChatRunStatus } from "$lib/server/chat/run-state"
 import { currentUserId, runWithUserContext } from "$lib/server/core/users"
 import { getSessionsHandle } from "$lib/server/core/user-db"
-import { visibleTelegramReply } from "$lib/server/integrations/telegram-session"
 import { enqueueMobileNotification, type MobileNotificationInput } from "./store"
 import { sessionIsPrivate } from "$lib/server/chat/privacy"
+import { stripToolTraceBlocks } from "@clara/shared"
 
 let registered = false
 
@@ -23,7 +23,7 @@ export function chatCompletionNotification(
 			: "Clara finished a private chat."
 		: status === "error"
 			? `Clara could not finish: ${cleanError}`
-			: visibleTelegramReply(run.assistantContent)
+			: visibleChatReply(run.assistantContent)
 	if (!body.trim()) return null
 	return {
 		dedupeKey: `chat:${run.id}:${status}`,
@@ -33,6 +33,10 @@ export function chatCompletionNotification(
 		destination: "CHAT",
 		entityId: run.sessionId,
 	}
+}
+
+function visibleChatReply(text: string): string {
+	return stripToolTraceBlocks(text.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<think>[\s\S]*/g, "")).trim()
 }
 
 function nonBlank(value: string | undefined, fallback: string): string {

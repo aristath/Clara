@@ -4,6 +4,8 @@ import type { RunLogger } from "../observability/run-logs"
 import type { Settings } from "$lib/types/settings"
 import { createEventDb } from "../events/store"
 import { llmString } from "../llm/strings"
+import { createSessionsDb } from "../core/user-db"
+import { queueUserNotification } from "../notifications/system-channel"
 
 // RunLogger's method-shorthand signatures trip `unbound-method` whenever a mock
 // method is referenced for assertions. Typing the mock's methods as plain
@@ -100,6 +102,29 @@ describe("autonomy service", () => {
 		expect(runTurn).not.toHaveBeenCalled()
 	})
 
+	it("does not treat recent notifications as a reason to run user autonomy", async () => {
+		const eventHandle = createEventDb(":memory:")
+		const sessionsHandle = createSessionsDb(":memory:")
+		const runTurn = vi.fn()
+		queueUserNotification({ message: "Already sent", now: 1000 }, sessionsHandle)
+
+		const result = await runAutonomyTick({
+			kind: "user",
+			settings: fakeSettings(),
+			eventHandle,
+			sessionsHandle,
+			identity: { soul: "", user: "" },
+			now: 1500,
+			isAgentBusy: () => false,
+			runTurn,
+			logger: null,
+		})
+
+		expect(result).toEqual({ ran: false, response: null })
+		expect(runTurn).not.toHaveBeenCalled()
+		sessionsHandle.db.close()
+	})
+
 	it("skips user autonomy when the only event context is in the past", async () => {
 		const eventHandle = createEventDb(":memory:")
 		const runTurn = vi.fn()
@@ -178,7 +203,7 @@ describe("autonomy service", () => {
 
 	it("includes user-relevant events in the user autonomy context", async () => {
 		const eventHandle = createEventDb(":memory:")
-		const runTurn = vi.fn(() => Promise.resolve("noticed"))
+		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("noticed"))
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
 		eventHandle.createItem({
 			title: "Project planning meeting",
@@ -203,6 +228,57 @@ describe("autonomy service", () => {
 				prompt: expect.stringContaining("John has a project planning meeting today at 15:00 UTC.") as unknown,
 			}),
 		)
+	})
+
+	it("includes the five newest sent notifications in user autonomy context", async () => {
+		const eventHandle = createEventDb(":memory:")
+		const sessionsHandle = createSessionsDb(":memory:")
+		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("noticed"))
+		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
+		eventHandle.createItem({ title: "Project planning meeting", at: { year: 2030, month: 1, day: 14, hour: 15 } })
+		for (let index = 1; index <= 6; index += 1) {
+			queueUserNotification({ message: `Notice ${index}`, now: now - (7 - index) * 60_000 }, sessionsHandle)
+		}
+
+		await runAutonomyTick({
+			kind: "user",
+			settings: fakeSettings(),
+			eventHandle,
+			sessionsHandle,
+			identity: { soul: "", user: "" },
+			now,
+			isAgentBusy: () => false,
+			runTurn,
+			logger: null,
+		})
+
+		const prompt = runTurn.mock.calls[0]?.[0].prompt ?? ""
+		expect(prompt).toContain("# Recently sent notifications")
+		expect(prompt).not.toContain("Notice 1")
+		for (let index = 2; index <= 6; index += 1) expect(prompt).toContain(`Notice ${index}`)
+		expect(prompt.indexOf("Notice 2")).toBeLessThan(prompt.indexOf("Notice 6"))
+		sessionsHandle.db.close()
+	})
+
+	it("includes recent sent notifications in generic autonomy context", async () => {
+		const sessionsHandle = createSessionsDb(":memory:")
+		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("noticed"))
+		queueUserNotification({ message: "Generic context notice", now: 1000 }, sessionsHandle)
+
+		await runAutonomyTick({
+			settings: fakeSettings(),
+			sessionsHandle,
+			identity: { soul: "", user: "" },
+			now: 1500,
+			isAgentBusy: () => false,
+			runTurn,
+			logger: null,
+		})
+
+		expect(runTurn).toHaveBeenCalledWith(
+			expect.objectContaining({ prompt: expect.stringContaining("Generic context notice") as unknown }),
+		)
+		sessionsHandle.db.close()
 	})
 
 	it("keeps generic autonomy running when the seed picker is unavailable", async () => {

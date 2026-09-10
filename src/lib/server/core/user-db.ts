@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { mkdirSync } from "node:fs"
 import { currentUserId, ensureUserDir, sanitizeUserId } from "./users.ts"
 import { installSyncAvailableTriggers } from "../sync/change-signal.ts"
+import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants.ts"
 
 interface SessionsHandle {
 	db: DatabaseType
@@ -912,6 +913,7 @@ function buildHandle(db: DatabaseType) {
 		          ORDER BY m.id DESC LIMIT 1) AS latest_message
 		  FROM sessions s
 		  WHERE s.archived_at IS NULL
+		    AND s.id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'
 		  ORDER BY s.updated_at DESC
 		`),
 		listArchivedSessions: db.prepare(`
@@ -921,6 +923,7 @@ function buildHandle(db: DatabaseType) {
 		          ORDER BY m.id DESC LIMIT 1) AS latest_message
 		  FROM sessions s
 		  WHERE s.archived_at IS NOT NULL
+		    AND s.id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'
 		  ORDER BY s.updated_at DESC
 		`),
 		getSession: db.prepare(`SELECT * FROM sessions WHERE id = ?`),
@@ -1028,6 +1031,7 @@ function buildHandle(db: DatabaseType) {
 		  JOIN messages m ON m.session_id = s.id
 		  LEFT JOIN chat_memory_reviews r ON r.session_id = s.id
 		  WHERE m.id > COALESCE(r.reviewed_through_id, 0)
+		    AND s.id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'
 		    AND m.created_at < ?
 		    AND m.content <> ''
 		    AND m.kind = 'raw'

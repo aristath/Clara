@@ -36,6 +36,7 @@ import { activeAutomationLocalGrant, type AutomationLocalGrant } from "$lib/serv
 import { createAutomationStore } from "$lib/server/automations/store"
 import { repairPendingChatTitles } from "$lib/server/chat/titles"
 import { publicSessionPrivacy } from "$lib/server/chat/privacy"
+import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "$lib/server/notifications/constants"
 
 export interface SyncResult {
 	entities: Record<string, unknown>
@@ -280,8 +281,12 @@ function rowKey(row: Record<string, unknown>): string {
 function sessionRows(userDb: SyncStores["userDb"]): Record<string, unknown>[] {
 	repairPendingChatTitles(userDb)
 	const rows = userDb.db
-		.prepare(`SELECT id, name, agent_id, created_at, updated_at, archived_at, meta FROM sessions`)
-		.all() as (Record<string, unknown> & { id: string; name: string; meta?: string | null })[]
+		.prepare(`SELECT id, name, agent_id, created_at, updated_at, archived_at, meta FROM sessions WHERE id <> ?`)
+		.all(SYSTEM_NOTIFICATIONS_SESSION_ID) as (Record<string, unknown> & {
+		id: string
+		name: string
+		meta?: string | null
+	})[]
 	return rows.map(({ meta: _meta, ...row }) => {
 		const privacy = publicSessionPrivacy({ id: row.id, name: row.name, meta: _meta })
 		return { ...row, name: privacy.name, private: privacy.private, locked: privacy.locked }
@@ -536,8 +541,12 @@ export async function computeUserSync(
 					}
 				).seq ?? updateCursor
 			const rows = userDb.db
-				.prepare(`SELECT * FROM messages WHERE id > ? AND kind = 'raw' AND state = 'final' ORDER BY id`)
-				.all(cursor.id) as Record<string, unknown>[]
+				.prepare(
+					`SELECT * FROM messages
+					 WHERE id > ? AND session_id <> ? AND kind = 'raw' AND state = 'final'
+					 ORDER BY id`,
+				)
+				.all(cursor.id, SYSTEM_NOTIFICATIONS_SESSION_ID) as Record<string, unknown>[]
 			const byId = new Map(rows.map((r) => [r.id as number, r]))
 			const newIds = rows.map((r) => r.id as number)
 			const { delta, truncated, used } = logDeltaFromRows(
@@ -564,11 +573,18 @@ export async function computeUserSync(
 				 FROM sync_updates u
 				 JOIN messages m ON m.id = u.id
 					 WHERE u.entity = 'messages' AND u.seq > ? AND u.seq <= ? AND m.id <= ?
+					   AND m.session_id <> ?
 					   AND m.kind = 'raw' AND m.state = 'final'
 				 ORDER BY u.seq
 				 LIMIT ?`,
 				)
-				.all(updateCursor, updateHighWater, requestedCursor.id, remaining + 1) as Record<string, unknown>[]
+				.all(
+					updateCursor,
+					updateHighWater,
+					requestedCursor.id,
+					SYSTEM_NOTIFICATIONS_SESSION_ID,
+					remaining + 1,
+				) as Record<string, unknown>[]
 			const takenUpdates = updateEvents.slice(0, remaining)
 			const updatesTruncated = takenUpdates.length < updateEvents.length
 			const updatedRows = takenUpdates.map(mapMessage)

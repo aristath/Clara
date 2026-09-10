@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SessionStmts } from "$lib/server/core/user-db"
+import { errorStatus } from "@clara/shared"
 
 vi.mock("$lib/server/core/user-db", async () => {
 	const real = await vi.importActual<typeof import("$lib/server/core/user-db")>("$lib/server/core/user-db")
@@ -19,7 +20,7 @@ beforeAll(async () => {
 	stmts = mod.stmts
 })
 
-const { PUT } = await import("./route")
+const { DELETE, GET, PUT } = await import("./route")
 
 const SESSION_ID = "sess-1"
 
@@ -28,9 +29,9 @@ beforeEach(() => {
 	stmts.insertSession.run(SESSION_ID, "Test", 1000, 1000, null)
 })
 
-function makeEvent(body: unknown) {
+function makeEvent(body: unknown, id = SESSION_ID) {
 	return {
-		params: { id: SESSION_ID } as Record<string, string>,
+		params: { id } as Record<string, string>,
 		request: new Request("http://test/api/sessions/sess-1", {
 			method: "PUT",
 			headers: { "Content-Type": "application/json" },
@@ -39,7 +40,26 @@ function makeEvent(body: unknown) {
 	} as unknown as Parameters<typeof PUT>[0]
 }
 
+function expectSyncStatus(run: () => unknown, status: number): void {
+	try {
+		run()
+		throw new Error("expected route to reject")
+	} catch (error) {
+		expect(errorStatus(error)).toBe(status)
+	}
+}
+
 describe("session route", () => {
+	it("does not expose or mutate the system notification session", async () => {
+		stmts.insertSession.run("system_notifications", "system_notifications", 1, 1, null)
+		const event = makeEvent({ name: "changed" }, "system_notifications")
+
+		expectSyncStatus(() => GET(event), 404)
+		await expect(PUT(event)).rejects.toMatchObject({ status: 404 })
+		expectSyncStatus(() => DELETE(event), 404)
+		expect(stmts.getSession.get("system_notifications")).toMatchObject({ name: "system_notifications" })
+		stmts.deleteSession.run("system_notifications")
+	})
 	it("accepts string and null agent_id values", async () => {
 		await PUT(makeEvent({ agent_id: "magi" }))
 		expect((stmts.getSession.get(SESSION_ID) as { agent_id: string | null }).agent_id).toBe("magi")

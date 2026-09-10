@@ -4,6 +4,19 @@ import { listChatMemoryReviewCandidates, markChatMemoryReviewed } from "./memory
 import { serializeContent, textContent } from "$lib/types/chat"
 
 describe("chat memory review candidates", () => {
+	it("does not turn the system notification log into memory", () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const now = 10_000_000
+		stmts.insertSession.run("system_notifications", "system_notifications", 1, 1, null)
+		stmts.insertMessage.run(
+			"system_notifications",
+			"assistant",
+			serializeContent(textContent("A notification Clara already sent.")),
+			now - 3_600_000,
+		)
+
+		expect(listChatMemoryReviewCandidates({ stmts, now, olderThanMinutes: 45 })).toEqual([])
+	})
 	it("returns bounded unreviewed chat windows older than the cutoff, including archived sessions", () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const now = 10_000_000

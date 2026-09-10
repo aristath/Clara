@@ -26,7 +26,7 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `query_memory_ids`      | Query the memory database with deterministic filters and return only matching IDs |
 | `update_memory`         | Update memory content, tags, or metadata                                          |
 | `delete_memory`         | Delete a memory                                                                   |
-| `notify_user`           | Send a Telegram notification                                                      |
+| `notify_user`           | Send a notification to the user's paired devices                                  |
 | `search_previous_chats` | Semantic search over previous chats                                               |
 | `list_tasks`            | List configured Clara tasks                                                       |
 | `run_task`              | Start a configured Clara task and return the durable run ID                       |

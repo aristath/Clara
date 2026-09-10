@@ -1,4 +1,4 @@
-import { deliverProactiveMessage } from "../integrations/telegram-session"
+import { queueUserNotification } from "../notifications/system-channel"
 import { llmString } from "../llm/strings"
 import { optionalBooleanArg, requiredStringArg, type BuiltinTool } from "./types"
 
@@ -20,17 +20,16 @@ export const notificationTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ message, silent }) => {
+		execute: ({ message, silent }) => {
 			const text = requiredStringArg(message, "message").trim()
-			const result = await deliverProactiveMessage(text, {
+			const result = queueUserNotification({
+				message: text,
 				silent: optionalBooleanArg(silent, "silent") === true,
 			})
 			return {
-				ok: result.ok,
-				text: result.ok
-					? llmString("tool_results.notification.sent", { chunks: result.chunks })
-					: (result.message ?? llmString("tool_results.notification.not_sent")),
-				data: { skipped: result.skipped === true, chunks: result.chunks },
+				ok: true,
+				text: llmString("tool_results.notification.sent"),
+				data: { notificationId: result.notificationId },
 			}
 		},
 	},

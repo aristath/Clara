@@ -24,8 +24,10 @@ const { GET, POST } = await import("./route")
 beforeEach(() => {
 	stmts.deleteSession.run("active-1")
 	stmts.deleteSession.run("archived-1")
+	stmts.deleteSession.run("system_notifications")
 	stmts.insertSession.run("active-1", "Active", 1000, 1000, null)
 	stmts.insertSession.run("archived-1", "Archived", 1000, 2000, null)
+	stmts.insertSession.run("system_notifications", "system_notifications", 1000, 3000, null)
 	stmts.updateSessionArchive.run(3000, 3000, "archived-1")
 })
 
@@ -57,6 +59,7 @@ describe("sessions list route", () => {
 	})
 
 	it("lists archived sessions when requested", async () => {
+		stmts.updateSessionArchive.run(3000, 3000, "system_notifications")
 		const res = await GET(makeEvent("http://test/api/sessions?archived=1"))
 		const rows = (await res.json()) as { id: string }[]
 		expect(rows.map((row) => row.id)).toEqual(["archived-1"])
