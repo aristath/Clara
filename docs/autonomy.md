@@ -93,5 +93,5 @@ and `event_query`.
 
 ## Startup
 
-`src/hooks.server.ts` starts autonomy beside the scheduler, Telegram bridge, and
-activity heartbeat. It does not deploy or run outside the app process.
+`src/hooks.server.ts` starts autonomy beside the scheduler and activity heartbeat.
+It does not deploy or run outside the app process.

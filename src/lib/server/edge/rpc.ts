@@ -17,7 +17,6 @@ import { GET as connectStatus } from "../../../server/routes/api/pipe/status/rou
 import { GET as sessionReactions } from "../../../server/routes/api/sessions/[id]/reactions/route"
 import { GET as skillGet } from "../../../server/routes/api/skills/[id]/route"
 import { GET as skillsList } from "../../../server/routes/api/skills/route"
-import { GET as telegramStatus } from "../../../server/routes/api/telegram/status/route"
 import { GET as toolsList } from "../../../server/routes/api/tools/route"
 import { GET as profileGet } from "../../../server/routes/api/users/me/route"
 import { isHttpError, type Cookies, type RequestEvent, type RequestHandler } from "$lib/server/http-kit"
@@ -119,8 +118,6 @@ async function runRpc(userId: string, method: PipeRpcMethod, params: Record<stri
 		}
 		case "health.get":
 			return invoke(healthGet, userId)
-		case "telegram.status":
-			return invoke(telegramStatus, userId)
 		case "sessions.reactions":
 			return invoke(sessionReactions, userId, { params: { id: paramString(params, "sessionId") } })
 		case "sessions.messages":

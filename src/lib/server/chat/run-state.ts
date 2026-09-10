@@ -62,7 +62,7 @@ const completionListeners = new Set<ChatRunCompletionListener>()
 /**
  * Subscribe to chat-run completion. Listeners fire synchronously inside finishRun, within the
  * run's user context, with the final persisted assistant content available on `run`. Used to
- * mirror Telegram-backed conversations out to Telegram. Returns an unsubscribe function.
+ * mirror completed conversations to external delivery surfaces. Returns an unsubscribe function.
  */
 export function onChatRunComplete(listener: ChatRunCompletionListener): () => void {
 	completionListeners.add(listener)

@@ -5,6 +5,7 @@ import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
 import { expandSettings } from "../core/workspace"
 import {
 	errorMessage,
+	formatLocalDateTime,
 	formatLocalDateTimeWithWeekday,
 	isAbortError,
 	normalizeAutonomySettings,
@@ -22,6 +23,8 @@ import { streamWithTools } from "../llm/tool-loop"
 import { emitActivity } from "../observability/activity"
 import { startRunLog, type RunLogger, type StepLogFields, type StepLogFn } from "../observability/run-logs"
 import type { Settings } from "$lib/types/settings"
+import { getSessionsHandle } from "../core/user-db"
+import { loadRecentNotifications } from "../notifications/system-channel"
 
 const AUTONOMY_MAX_TOOL_ROUNDS = 8
 
@@ -40,6 +43,7 @@ export interface AutonomyTickOptions {
 	logger?: RunLogger | null
 	isAgentBusy?: () => boolean
 	runTurn?: (input: AutonomyTurnInput) => Promise<string>
+	sessionsHandle?: ReturnType<typeof getSessionsHandle>
 }
 
 const autonomyTimers: Partial<Record<AutonomyKind, ReturnType<typeof setInterval>>> = {}
@@ -231,17 +235,35 @@ async function loadAutonomyContext(input: {
 }): Promise<AutonomyContext> {
 	if (input.kind === "generic") {
 		const seedText = await pickAutonomySeed(input.settings).catch(() => "")
+		const notifications = loadAutonomyNotifications(input.options.sessionsHandle)
+		const sections = [seedText ? `From your memory:\n\n${seedText}` : "", notifications].filter(
+			(section): section is string => Boolean(section?.trim()),
+		)
 		return {
-			text: seedText ? `From your memory:\n\n${seedText}` : "",
+			text: sections.join("\n\n"),
 			hasUserRelevantContext: false,
 		}
 	}
 	const events = loadAutonomyEvents(input)
-	const sections = [events].filter((section): section is string => Boolean(section?.trim()))
+	const notifications = loadAutonomyNotifications(input.options.sessionsHandle)
+	const sections = [events, notifications].filter((section): section is string => Boolean(section?.trim()))
 	return {
 		text: sections.join("\n\n") || llmString("autonomy.user.no_relevant_context"),
-		hasUserRelevantContext: sections.length > 0,
+		hasUserRelevantContext: Boolean(events?.trim()),
 	}
+}
+
+function loadAutonomyNotifications(handle?: ReturnType<typeof getSessionsHandle>): string | null {
+	const notifications = loadRecentNotifications(handle)
+	if (notifications.length === 0) return null
+	return [
+		"# Recently sent notifications",
+		"These notifications were already sent to the user. Do not repeat them unless something materially changed.",
+		"",
+		...notifications.map(
+			(notification) => `- ${formatLocalDateTime(notification.createdAt)}: ${notification.text}`,
+		),
+	].join("\n")
 }
 
 const SEED_SAMPLE_SIZE = 200

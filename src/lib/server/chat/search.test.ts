@@ -39,6 +39,25 @@ function fakeEmbed(texts: string[]): Promise<number[][]> {
 }
 
 describe("searchPreviousChats", () => {
+	it("keeps system notifications searchable as read-only history", async () => {
+		const { stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		stmts.insertSession.run("system_notifications", "system_notifications", now, now, null)
+		stmts.insertMessage.run(
+			"system_notifications",
+			"assistant",
+			serializeContent(textContent("Your passport appointment is next Wednesday.")),
+			now,
+		)
+
+		const results = await searchPreviousChats(settings, "passport appointment Wednesday", {
+			stmts,
+			embedTexts: fakeEmbed,
+			indexBefore: now + 1000,
+		})
+
+		expect(results).toMatchObject([{ sessionId: "system_notifications", sessionName: "system_notifications" }])
+	})
 	it("indexes recent messages and returns matching snippets, including archived sessions", async () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const now = Date.now()

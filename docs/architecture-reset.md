@@ -181,7 +181,7 @@ task control, images, and notifications.
 
 ### Integrations
 
-Owns external and local process boundaries: MCP servers, Telegram, browser
+Owns external and local process boundaries: MCP servers, browser
 automation, local LLM endpoints, Obscura, system services, and hardware status.
 
 Integrations are adapters. They should not own application concepts.
@@ -304,7 +304,6 @@ src/lib/server/tools/
 src/lib/server/integrations/
   llm.ts
   mcp.ts
-  telegram.ts
   shell.ts
   shell-exec.ts
 ````

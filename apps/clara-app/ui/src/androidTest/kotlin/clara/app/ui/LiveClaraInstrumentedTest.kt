@@ -260,7 +260,6 @@ class LiveClaraInstrumentedTest {
 				"connect.status" to emptyParams(),
 				"connect.devices" to emptyParams(),
 				"health.get" to emptyParams(),
-				"telegram.status" to emptyParams(),
 				"activity.list" to buildJsonObject { put("limit", 5) },
 			)
 		for ((method, params) in calls) {

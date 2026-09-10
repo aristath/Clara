@@ -28,7 +28,6 @@ import { POST as compactSession } from "../../../server/routes/api/sessions/[id]
 import { POST as createSkill } from "../../../server/routes/api/skills/route"
 import { DELETE as deleteSkill, PUT as updateSkill } from "../../../server/routes/api/skills/[id]/route"
 import { POST as updateStatus } from "../../../server/routes/api/status/route"
-import { POST as sendTelegram } from "../../../server/routes/api/telegram/send/route"
 import { PUT as updateProfile } from "../../../server/routes/api/users/me/route"
 import { POST as fileAction } from "../../../server/routes/api/files/route"
 import { PUT as writeFile } from "../../../server/routes/api/files/content/route"
@@ -766,8 +765,6 @@ async function runOp(
 			return deviceRevoke(userId, payload)
 		case "device.revokeAll":
 			return deviceRevokeAll(userId)
-		case "telegram.send":
-			return routeWrite(sendTelegram, userId, { body: payload })
 		case "chatEmbeddings.index":
 			return routeWrite(indexEmbeddings, userId, { body: payload })
 		default:

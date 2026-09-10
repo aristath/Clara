@@ -15,6 +15,7 @@ import { computeUserSync, redactedSettings } from "$lib/server/sync/changelog"
 import type { SyncStores } from "$lib/server/sync/changelog"
 import type { Settings } from "$lib/types/settings"
 import { acknowledgeMobileNotifications, enqueueMobileNotification } from "$lib/server/notifications/store"
+import { queueUserNotification } from "$lib/server/notifications/system-channel"
 import { upsertPhoneNotification } from "$lib/server/phone-notifications/store"
 import {
 	completePhoneNotificationCommand,
@@ -117,6 +118,45 @@ function seedMessage(sessionId: string, content: string): void {
 }
 
 describe("computeUserSync (SQL changelog — SPEC §6)", () => {
+	it("does not sync the system notification session or its log messages", async () => {
+		let notificationId: number | undefined
+		try {
+			seedSession("visible-session")
+			seedMessage("visible-session", "visible message")
+			notificationId = queueUserNotification(
+				{ message: "hidden notification log", now: Date.now() },
+				userDb,
+			).notificationId
+
+			const response = (await computeUserSync({}, 500, stores, "system-log-phone")) as unknown as SyncResponse
+
+			expect(stateDeltaOf(response, "sessions").snapshot).toEqual(
+				expect.arrayContaining([expect.objectContaining({ id: "visible-session" })]),
+			)
+			expect(stateDeltaOf(response, "sessions").snapshot).not.toEqual(
+				expect.arrayContaining([expect.objectContaining({ id: "system_notifications" })]),
+			)
+			expect(logDeltaOf(response, "messages").added).toEqual(
+				expect.arrayContaining([expect.objectContaining({ session_id: "visible-session" })]),
+			)
+			expect(logDeltaOf(response, "messages").added).not.toEqual(
+				expect.arrayContaining([expect.objectContaining({ session_id: "system_notifications" })]),
+			)
+			expect(stateDeltaOf(response, "notifications").snapshot).toMatchObject([
+				{ id: notificationId, body: "hidden notification log" },
+			])
+		} finally {
+			if (notificationId !== undefined) {
+				userDb.db
+					.prepare(`DELETE FROM mobile_notification_receipts WHERE notification_id = ?`)
+					.run(notificationId)
+				userDb.db.prepare(`DELETE FROM mobile_notifications WHERE id = ?`).run(notificationId)
+			}
+			userDb.stmts.deleteSession.run("visible-session")
+			userDb.stmts.deleteSession.run("system_notifications")
+			userDb.db.prepare(`DELETE FROM sync_deletes`).run()
+		}
+	})
 	it("syncs active context-summary dividers without exposing summary content as chat messages", async () => {
 		try {
 			seedSession("summary-sync")
