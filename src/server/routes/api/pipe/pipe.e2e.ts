@@ -1089,6 +1089,7 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const contact = {
 			id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
 			schemaVersion: 1,
+			providerFingerprint: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			displayName: "Alex Example",
 			name: { given: "Alex", family: "Example" },
 			phones: [{ number: "+30 111 222", normalizedNumber: "30111222", label: "Mobile", isPrimary: true }],

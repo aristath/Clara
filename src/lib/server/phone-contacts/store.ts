@@ -10,6 +10,7 @@ export const PHONE_CONTACT_FIELDS = [
 	"birthdays",
 	"photos",
 	"relationships",
+	"notes",
 ] as const
 
 export type PhoneContactField = (typeof PHONE_CONTACT_FIELDS)[number]
@@ -39,11 +40,12 @@ export interface PhoneContactPreferences {
 const DEVICE_KEY = /^[A-Za-z0-9_+/=-]{16,256}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const SHA256 = /^[0-9a-f]{64}$/
-const EMAIL = /^[^\s@]+@[^\s@]+$/
 const MAX_CONTACTS_PER_BATCH = 100
-const MAX_CONTACT_PAYLOAD_BYTES = 256 * 1024
+const MAX_CONTACT_PAYLOAD_BYTES = 1024 * 1024
 const MAX_BATCH_PAYLOAD_BYTES = 2 * 1024 * 1024
 const MAX_PHOTO_BYTES = 128 * 1024
+const MAX_PROVIDER_TEXT = 200_000
+const MAX_PROVIDER_VALUES = 10_000
 const SCOPED_PROPERTIES: Record<PhoneContactField, string> = {
 	names: "name",
 	phone_numbers: "phones",
@@ -52,8 +54,16 @@ const SCOPED_PROPERTIES: Record<PhoneContactField, string> = {
 	birthdays: "birthdays",
 	photos: "photo",
 	relationships: "relationships",
+	notes: "notes",
 }
-const BASE_PROPERTIES = new Set(["id", "schemaVersion", "displayName", "sourceUpdatedAt", "observedAt"])
+const BASE_PROPERTIES = new Set([
+	"id",
+	"schemaVersion",
+	"providerFingerprint",
+	"displayName",
+	"sourceUpdatedAt",
+	"observedAt",
+])
 const ALL_PROPERTIES = new Set([...BASE_PROPERTIES, ...Object.values(SCOPED_PROPERTIES)])
 
 function object(value: unknown, error: string): Record<string, unknown> {
@@ -115,18 +125,18 @@ function normalizeName(value: unknown): Record<string, unknown> {
 	const row = object(value, "contact_name_invalid")
 	const output: Record<string, unknown> = {}
 	for (const key of ["prefix", "given", "middle", "family", "suffix", "phonetic"] as const) {
-		const clean = bounded(row[key], `name_${key}`, 300)
+		const clean = bounded(row[key], `name_${key}`, MAX_PROVIDER_TEXT)
 		if (clean) output[key] = clean
 	}
 	return output
 }
 
 function normalizePhones(value: unknown): Record<string, unknown>[] {
-	return array(value, "phones", 50).map((item) => {
+	return array(value, "phones", MAX_PROVIDER_VALUES).map((item) => {
 		const row = object(item, "contact_phone_invalid")
-		const number = bounded(row.number, "phone_number", 200, true)!
-		const normalized = bounded(row.normalizedNumber, "phone_normalized", 200)
-		const label = bounded(row.label, "phone_label", 200)
+		const number = bounded(row.number, "phone_number", MAX_PROVIDER_TEXT, true)!
+		const normalized = bounded(row.normalizedNumber, "phone_normalized", MAX_PROVIDER_TEXT)
+		const label = bounded(row.label, "phone_label", MAX_PROVIDER_TEXT)
 		const type = integer(row.type, "phone_type", 0, 10_000)
 		const result: Record<string, unknown> = { number }
 		if (normalized) result.normalizedNumber = normalized
@@ -139,11 +149,10 @@ function normalizePhones(value: unknown): Record<string, unknown>[] {
 }
 
 function normalizeEmails(value: unknown): Record<string, unknown>[] {
-	return array(value, "emails", 50).map((item) => {
+	return array(value, "emails", MAX_PROVIDER_VALUES).map((item) => {
 		const row = object(item, "contact_email_invalid")
-		const address = bounded(row.address, "email_address", 500, true)!
-		if (!EMAIL.test(address)) throw new Error("contact_email_address_invalid")
-		const label = bounded(row.label, "email_label", 200)
+		const address = bounded(row.address, "email_address", MAX_PROVIDER_TEXT, true)!
+		const label = bounded(row.label, "email_label", MAX_PROVIDER_TEXT)
 		const type = integer(row.type, "email_type", 0, 10_000)
 		const result: Record<string, unknown> = { address }
 		if (label) result.label = label
@@ -155,11 +164,11 @@ function normalizeEmails(value: unknown): Record<string, unknown>[] {
 }
 
 function normalizeOrganizations(value: unknown): Record<string, unknown>[] {
-	return array(value, "organizations", 20).map((item) => {
+	return array(value, "organizations", MAX_PROVIDER_VALUES).map((item) => {
 		const row = object(item, "contact_organization_invalid")
 		const result: Record<string, unknown> = {}
 		for (const key of ["company", "title", "department", "label"] as const) {
-			const clean = bounded(row[key], `organization_${key}`, 500)
+			const clean = bounded(row[key], `organization_${key}`, MAX_PROVIDER_TEXT)
 			if (clean) result[key] = clean
 		}
 		if (Object.keys(result).length === 0) throw new Error("contact_organization_empty")
@@ -168,28 +177,34 @@ function normalizeOrganizations(value: unknown): Record<string, unknown>[] {
 }
 
 function normalizeBirthdays(value: unknown): Record<string, unknown>[] {
-	return array(value, "birthdays", 10).map((item) => {
+	return array(value, "birthdays", MAX_PROVIDER_VALUES).map((item) => {
 		const row = object(item, "contact_birthday_invalid")
 		const date = bounded(row.date, "birthday_date", 10, true)!
 		if (!/^(?:\d{4}-|--)(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(date)) {
 			throw new Error("contact_birthday_date_invalid")
 		}
-		const label = bounded(row.label, "birthday_label", 200)
+		const label = bounded(row.label, "birthday_label", MAX_PROVIDER_TEXT)
 		return label ? { date, label } : { date }
 	})
 }
 
 function normalizeRelationships(value: unknown): Record<string, unknown>[] {
-	return array(value, "relationships", 20).map((item) => {
+	return array(value, "relationships", MAX_PROVIDER_VALUES).map((item) => {
 		const row = object(item, "contact_relationship_invalid")
-		const name = bounded(row.name, "relationship_name", 500, true)!
-		const label = bounded(row.label, "relationship_label", 200)
+		const name = bounded(row.name, "relationship_name", MAX_PROVIDER_TEXT, true)!
+		const label = bounded(row.label, "relationship_label", MAX_PROVIDER_TEXT)
 		const type = integer(row.type, "relationship_type", 0, 10_000)
 		const result: Record<string, unknown> = { name }
 		if (label) result.label = label
 		if (type !== null) result.type = type
 		return result
 	})
+}
+
+function normalizeNotes(value: unknown): string | null {
+	if (value === null || value === undefined || value === "") return null
+	if (typeof value !== "string" || value.length > 200_000) throw new Error("contact_notes_invalid")
+	return value
 }
 
 function normalizePhoto(value: unknown): Record<string, unknown> {
@@ -221,10 +236,12 @@ function normalizeContact(value: unknown, approved: Set<PhoneContactField>): Rec
 	const result: Record<string, unknown> = {
 		id: uuid(row.id, "contact_id_invalid"),
 		schemaVersion,
-		displayName: bounded(row.displayName, "display_name", 500, true),
+		providerFingerprint: bounded(row.providerFingerprint, "provider_fingerprint", 64, true)?.toLowerCase(),
+		displayName: bounded(row.displayName, "display_name", MAX_PROVIDER_TEXT, true),
 		sourceUpdatedAt: timestamp(row.sourceUpdatedAt, "source_updated_at", true),
 		observedAt: timestamp(row.observedAt, "observed_at"),
 	}
+	if (!SHA256.test(result.providerFingerprint as string)) throw new Error("contact_provider_fingerprint_invalid")
 	if (row.name !== undefined) result.name = normalizeName(row.name)
 	if (row.phones !== undefined) result.phones = normalizePhones(row.phones)
 	if (row.emails !== undefined) result.emails = normalizeEmails(row.emails)
@@ -232,6 +249,7 @@ function normalizeContact(value: unknown, approved: Set<PhoneContactField>): Rec
 	if (row.birthdays !== undefined) result.birthdays = normalizeBirthdays(row.birthdays)
 	if (row.photo !== undefined) result.photo = normalizePhoto(row.photo)
 	if (row.relationships !== undefined) result.relationships = normalizeRelationships(row.relationships)
+	if (row.notes !== undefined) result.notes = normalizeNotes(row.notes)
 	const encoded = JSON.stringify(result)
 	if (Buffer.byteLength(encoded, "utf8") > MAX_CONTACT_PAYLOAD_BYTES) throw new Error("contact_payload_too_large")
 	return result
@@ -245,7 +263,7 @@ function searchableText(contact: Record<string, unknown>): string {
 		else if (typeof value === "object" && value !== null) Object.values(value).forEach(collect)
 	}
 	collect(contact.displayName)
-	for (const field of ["name", "phones", "emails", "organizations", "birthdays", "relationships"]) {
+	for (const field of ["name", "phones", "emails", "organizations", "birthdays", "relationships", "notes"]) {
 		collect(contact[field])
 	}
 	return [...values].join("\n").slice(0, 48_000)
@@ -489,27 +507,43 @@ export function finishPhoneContactScan(
 		batches.reduce((sum, batch) => sum + batch.contact_count, 0) === contactCount &&
 		staged === contactCount
 	if (!complete) throw new Error("contact_scan_incomplete")
-	const existing = db
-		.prepare(`SELECT contact_id FROM phone_contacts WHERE device_pubkey = ?`)
+	const removed = db
+		.prepare(
+			`SELECT COUNT(*) FROM phone_contacts AS contact
+			 WHERE contact.device_pubkey = ?
+			   AND NOT EXISTS (
+			    SELECT 1 FROM phone_contact_stage AS staged
+			    WHERE staged.device_pubkey = ? AND staged.scan_id = ?
+			      AND staged.contact_id = contact.contact_id
+			   )`,
+		)
 		.pluck()
-		.all(device) as string[]
-	const stagedIds = new Set(
-		db
-			.prepare(`SELECT contact_id FROM phone_contact_stage WHERE device_pubkey = ? AND scan_id = ?`)
-			.pluck()
-			.all(device, scanId) as string[],
-	)
-	const removed = existing.filter((id) => !stagedIds.has(id)).length
+		.get(device, device, scanId) as number
 	const transaction = db.transaction(() => {
-		db.prepare(`DELETE FROM phone_contacts WHERE device_pubkey = ?`).run(device)
 		db.prepare(
 			`INSERT INTO phone_contacts
 			 (record_key, contact_id, device_pubkey, display_name, searchable_text, payload_json,
 			  source_updated_at, observed_at, published_at)
 			 SELECT ? || ':' || contact_id, contact_id, device_pubkey, display_name, searchable_text,
 			        payload_json, source_updated_at, observed_at, ?
-			 FROM phone_contact_stage WHERE device_pubkey = ? AND scan_id = ?`,
+			 FROM phone_contact_stage WHERE device_pubkey = ? AND scan_id = ?
+			 ON CONFLICT(device_pubkey, contact_id) DO UPDATE SET
+			  display_name = excluded.display_name,
+			  searchable_text = excluded.searchable_text,
+			  payload_json = excluded.payload_json,
+			  source_updated_at = excluded.source_updated_at,
+			  observed_at = excluded.observed_at,
+			  published_at = excluded.published_at`,
 		).run(device, now, device, scanId)
+		db.prepare(
+			`DELETE FROM phone_contacts AS contact
+			 WHERE contact.device_pubkey = ?
+			   AND NOT EXISTS (
+			    SELECT 1 FROM phone_contact_stage AS staged
+			    WHERE staged.device_pubkey = ? AND staged.scan_id = ?
+			      AND staged.contact_id = contact.contact_id
+			   )`,
+		).run(device, device, scanId)
 		db.prepare(
 			`UPDATE phone_contact_preferences SET last_scan_at = ?, updated_at = MAX(updated_at, ?)
 			 WHERE device_pubkey = ?`,
@@ -523,6 +557,109 @@ export function finishPhoneContactScan(
 	})
 	transaction()
 	return { published: contactCount, removed }
+}
+
+/**
+ * Apply one bounded incremental provider delta directly to the authoritative
+ * server copy. Pipe write idempotency is handled by the edge before this
+ * function is called, so no second phone-contact journal is required here.
+ */
+export function applyPhoneContactChanges(
+	payload: Record<string, unknown>,
+	devicePubkey: string,
+	now = Date.now(),
+	db: DatabaseType = getSessionsHandle().db,
+): { upserted: number; removed: number } {
+	const device = deviceKey(devicePubkey)
+	timestamp(now, "changes_received_at")
+	const preferences = readPreferences(device, db)
+	if (!preferences?.enabled) throw new Error("contact_access_disabled")
+	const expectedFingerprint = (value: unknown, nullable = false): string | null => {
+		if (nullable && value === null) return null
+		if (typeof value !== "string" || !SHA256.test(value)) throw new Error("contact_expected_fingerprint_invalid")
+		return value
+	}
+	const upserts = array(payload.upserts, "upserts", MAX_CONTACTS_PER_BATCH).map((value) => {
+		const row = object(value, "contact_change_invalid")
+		if (Object.keys(row).some((key) => key !== "contact" && key !== "expectedProviderFingerprint")) {
+			throw new Error("contact_change_invalid")
+		}
+		return {
+			contact: normalizeContact(row.contact, new Set(preferences.fields)),
+			expectedProviderFingerprint: expectedFingerprint(row.expectedProviderFingerprint, true),
+		}
+	})
+	const removals = array(payload.removals, "removals", MAX_CONTACTS_PER_BATCH).map((value) => {
+		const row = object(value, "contact_change_invalid")
+		if (Object.keys(row).some((key) => key !== "id" && key !== "expectedProviderFingerprint")) {
+			throw new Error("contact_change_invalid")
+		}
+		return {
+			id: uuid(row.id, "contact_id_invalid"),
+			expectedProviderFingerprint: expectedFingerprint(row.expectedProviderFingerprint)!,
+		}
+	})
+	const upsertIds = upserts.map(({ contact }) => contact.id as string)
+	const removalIds = removals.map(({ id }) => id)
+	if (new Set(upsertIds).size !== upsertIds.length || new Set(removalIds).size !== removalIds.length) {
+		throw new Error("contact_id_duplicate")
+	}
+	if (removalIds.some((id) => upsertIds.includes(id))) throw new Error("contact_change_conflict")
+	const encoded = JSON.stringify({ upserts, removals })
+	if (Buffer.byteLength(encoded, "utf8") > MAX_BATCH_PAYLOAD_BYTES) throw new Error("contact_batch_too_large")
+
+	const transaction = db.transaction(() => {
+		const currentFingerprint = (id: string): string | null => {
+			const current = db
+				.prepare(`SELECT payload_json FROM phone_contacts WHERE device_pubkey = ? AND contact_id = ?`)
+				.get(device, id) as { payload_json: string } | undefined
+			if (!current) return null
+			const fingerprint = (JSON.parse(current.payload_json) as Record<string, unknown>).providerFingerprint
+			return typeof fingerprint === "string" && SHA256.test(fingerprint) ? fingerprint : null
+		}
+		for (const { contact, expectedProviderFingerprint } of upserts) {
+			if (currentFingerprint(contact.id as string) !== expectedProviderFingerprint)
+				throw new Error("contact_change_conflict")
+		}
+		for (const { id, expectedProviderFingerprint } of removals) {
+			if (currentFingerprint(id) !== expectedProviderFingerprint) throw new Error("contact_change_conflict")
+		}
+		const upsert = db.prepare(
+			`INSERT INTO phone_contacts
+			 (record_key, contact_id, device_pubkey, display_name, searchable_text, payload_json,
+			  source_updated_at, observed_at, published_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 ON CONFLICT(device_pubkey, contact_id) DO UPDATE SET
+			   display_name = excluded.display_name,
+			   searchable_text = excluded.searchable_text,
+			   payload_json = excluded.payload_json,
+			   source_updated_at = excluded.source_updated_at,
+			   observed_at = excluded.observed_at,
+			   published_at = excluded.published_at`,
+		)
+		for (const { contact } of upserts) {
+			upsert.run(
+				`${device}:${contact.id as string}`,
+				contact.id,
+				device,
+				contact.displayName,
+				searchableText(contact),
+				JSON.stringify(contact),
+				contact.sourceUpdatedAt,
+				contact.observedAt,
+				now,
+			)
+		}
+		const remove = db.prepare(`DELETE FROM phone_contacts WHERE device_pubkey = ? AND contact_id = ?`)
+		let removed = 0
+		for (const { id } of removals) removed += remove.run(device, id).changes
+		db.prepare(
+			`UPDATE phone_contact_preferences SET last_scan_at = ?, updated_at = MAX(updated_at, ?)
+			 WHERE device_pubkey = ?`,
+		).run(now, now, device)
+		return removed
+	})
+	return { upserted: upserts.length, removed: transaction() }
 }
 
 export function listPhoneContacts(

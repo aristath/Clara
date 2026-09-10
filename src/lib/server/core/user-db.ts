@@ -402,7 +402,7 @@ function buildHandle(db: DatabaseType) {
 	  CREATE TABLE IF NOT EXISTS phone_device_commands (
 	    id            TEXT PRIMARY KEY,
 	    device_pubkey TEXT NOT NULL,
-		    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'call_place', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'flashlight_set', 'volume_adjust', 'media_control', 'dnd_set', 'app_open', 'settings_open', 'link_open', 'email_compose', 'contact_open', 'document_open', 'clipboard_read', 'clipboard_write', 'health_write', 'accessibility_workflow')),
+		    kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'call_place', 'contact_create', 'contact_edit', 'contact_delete', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'flashlight_set', 'volume_adjust', 'media_control', 'dnd_set', 'app_open', 'settings_open', 'link_open', 'email_compose', 'contact_open', 'document_open', 'clipboard_read', 'clipboard_write', 'health_write', 'accessibility_workflow')),
 	    payload_json  TEXT NOT NULL,
 	    status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed', 'cancelled')),
 	    requested_by  TEXT NOT NULL DEFAULT 'clara',
@@ -470,6 +470,7 @@ function buildHandle(db: DatabaseType) {
 		!phoneDeviceCommandSchema.includes("'document_open'") ||
 		!phoneDeviceCommandSchema.includes("'clipboard_read'") ||
 		!phoneDeviceCommandSchema.includes("'clipboard_write'") ||
+		!phoneDeviceCommandSchema.includes("'contact_delete'") ||
 		!phoneDeviceCommandSchema.includes("'cancelled'")
 	) {
 		db.transaction(() => {
@@ -478,7 +479,7 @@ function buildHandle(db: DatabaseType) {
 				CREATE TABLE phone_device_commands (
 				  id            TEXT PRIMARY KEY,
 				  device_pubkey TEXT NOT NULL,
-					  kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'call_place', 'contact_create', 'contact_edit', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'flashlight_set', 'volume_adjust', 'media_control', 'dnd_set', 'app_open', 'settings_open', 'link_open', 'email_compose', 'contact_open', 'document_open', 'clipboard_read', 'clipboard_write', 'health_write', 'accessibility_workflow')),
+					  kind          TEXT NOT NULL CHECK(kind IN ('message_compose', 'call_prepare', 'call_place', 'contact_create', 'contact_edit', 'contact_delete', 'location_current', 'navigation_prepare', 'alarm_set', 'timer_start', 'flashlight_set', 'volume_adjust', 'media_control', 'dnd_set', 'app_open', 'settings_open', 'link_open', 'email_compose', 'contact_open', 'document_open', 'clipboard_read', 'clipboard_write', 'health_write', 'accessibility_workflow')),
 				  payload_json  TEXT NOT NULL,
 				  status        TEXT NOT NULL CHECK(status IN ('pending_confirmation', 'pending_execution', 'executed', 'denied', 'expired', 'failed', 'cancelled')),
 				  requested_by  TEXT NOT NULL DEFAULT 'clara',

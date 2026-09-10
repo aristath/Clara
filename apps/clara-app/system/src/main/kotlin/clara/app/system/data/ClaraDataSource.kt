@@ -247,8 +247,16 @@ class ServiceClaraDataSource(
 		return changed
 	}
 
-	override fun discardFailedChange(idemKey: String): Boolean =
-		(DataSyncService.INSTANCE?.db ?: mirror).discardOutbox(idemKey)
+	override fun discardFailedChange(idemKey: String): Boolean {
+		val service = DataSyncService.INSTANCE
+		val database = service?.db ?: mirror
+		val contactChange = database.outboxItem(idemKey)?.op?.startsWith("phone.contact.") == true
+		val changed = database.discardOutbox(idemKey)
+		if (changed && contactChange) {
+			if (service != null) service.contactAccessChanged() else ClaraBackgroundSync.enqueueCatchUp(appContext)
+		}
+		return changed
+	}
 
 	override fun keepFailedConflict(idemKey: String): Boolean {
 		val service = DataSyncService.INSTANCE

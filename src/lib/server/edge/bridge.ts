@@ -94,6 +94,7 @@ import {
 	upsertPhoneCalendarEvent,
 } from "$lib/server/phone-calendar/sync"
 import {
+	applyPhoneContactChanges,
 	beginPhoneContactScan,
 	configurePhoneContacts,
 	finishPhoneContactScan,
@@ -663,6 +664,10 @@ async function runOp(
 		case "phone.contact.batch": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			return { ok: true, ref: upsertPhoneContactBatch(payload, devicePubkey) }
+		}
+		case "phone.contact.changes": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return { ok: true, ref: applyPhoneContactChanges(payload, devicePubkey) }
 		}
 		case "phone.contact.scan.finish": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }

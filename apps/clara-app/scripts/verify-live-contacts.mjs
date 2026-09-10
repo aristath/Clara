@@ -9,6 +9,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const label = requiredEnv("CLARA_CONTACT_DEVICE_LABEL", /^[^\r\n]{1,200}$/)
 const user = requiredEnv("CLARA_CONTACT_USER", /^[a-zA-Z0-9_-]+$/)
 const sentinel = requiredEnv("CLARA_CONTACT_SENTINEL", /^[a-zA-Z0-9 ._-]{1,200}$/)
+const createdDisplayName = `Clara automatic ${sentinel}`
 const startedAt = Number(requiredEnv("CLARA_CONTACT_STARTED_AT", /^[0-9]+$/))
 const claraDir = join(homedir(), ".clara")
 const appDb = new Database(join(claraDir, "app.sqlite"), { readonly: true })
@@ -36,18 +37,18 @@ sessions
 		`INSERT INTO phone_device_commands
 		 (id, device_pubkey, kind, payload_json, status, requested_by, confirmation_policy,
 		  created_at, expires_at, completed_at, result_json)
-		 VALUES (?, ?, 'contact_create', ?, 'pending_confirmation', 'live_acceptance', 'always', ?, ?, NULL, NULL)`,
+			 VALUES (?, ?, 'contact_create', ?, 'pending_execution', 'live_acceptance', 'preauthorized', ?, ?, NULL, NULL)`,
 	)
 	.run(
 		commandId,
 		pubkey,
 		JSON.stringify({
-			display_name: "Clara reviewed contact",
+			display_name: createdDisplayName,
 			phones: [{ value: "+15550190228", label: "mobile" }],
 			emails: [{ value: "reviewed-contact@example.com", label: "work" }],
 			organization: "Clara Live Acceptance",
-			job_title: "Native editor review",
-			notes: "This draft must not be saved without Android user review.",
+			job_title: "Automatic synchronization",
+			notes: "Created by the Clara live acceptance test.",
 			birthday: "--12-10",
 			relationships: [{ name: "Clara", label: "assistant" }],
 		}),
@@ -65,15 +66,21 @@ const preferenceQuery = sessions.prepare(
 const commandQuery = sessions.prepare(
 	`SELECT status, completed_by, result_json FROM phone_device_commands WHERE id = ? AND device_pubkey = ?`,
 )
+const createdContactQuery = sessions.prepare(
+	`SELECT contact_id, payload_json FROM phone_contacts
+	 WHERE device_pubkey = ? AND display_name = ? LIMIT 1`,
+)
 const acceptanceDeadline = Date.now() + 240_000
 let contact = null
 let preferences = null
 let command = null
+let createdContact = null
 while (Date.now() < acceptanceDeadline) {
 	contact = contactQuery.get(pubkey, sentinel) ?? null
 	preferences = preferenceQuery.get(pubkey) ?? null
 	command = commandQuery.get(commandId, pubkey) ?? null
-	if (contact && preferences?.enabled === 1 && command?.status !== "pending_confirmation") break
+	createdContact = createdContactQuery.get(pubkey, createdDisplayName) ?? null
+	if (contact && createdContact && preferences?.enabled === 1 && command?.status === "executed") break
 	await delay(250)
 }
 sessions.close()
@@ -111,16 +118,22 @@ for (const field of [
 	"birthdays",
 	"photos",
 	"relationships",
+	"notes",
 ]) {
 	if (!fields.includes(field)) throw new Error(`Core did not retain the ${field} consent scope`)
 }
 
 if (command?.status !== "executed" || command.completed_by !== "android_device") {
-	throw new Error(`The reviewable contact command ended as ${command?.status ?? "missing"}`)
+	throw new Error(`The automatic contact command ended as ${command?.status ?? "missing"}`)
 }
 const result = JSON.parse(command.result_json ?? "{}")
-if (result.message !== "Android Contacts editor opened; saving remains under user control") {
+if (result.message !== "Contact synchronized with Android") {
 	throw new Error(`Unexpected contact command result: ${command.result_json ?? "missing"}`)
+}
+if (!createdContact) throw new Error("The automatically created Android contact did not return to Clara Core")
+const createdPayload = JSON.parse(createdContact.payload_json)
+if (createdPayload.notes !== "Created by the Clara live acceptance test.") {
+	throw new Error("The automatically created contact note did not synchronize")
 }
 
 console.log(

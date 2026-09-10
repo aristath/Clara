@@ -161,20 +161,48 @@ function relationshipMutationValues(value: unknown): PhoneContactRelationship[] 
 	})
 }
 
+function nullableMutationString(value: unknown, field: string): string | null {
+	return value === null ? null : requiredStringArg(value, field)
+}
+
 function contactMutationDraft(args: ContactMutationArgs): PhoneContactDraft {
 	return {
 		...(args.display_name === undefined
 			? {}
-			: { displayName: requiredStringArg(args.display_name, "display_name") }),
+			: { displayName: nullableMutationString(args.display_name, "display_name") }),
 		...(args.phones === undefined ? {} : { phones: labeledMutationValues(args.phones, "phones") }),
 		...(args.emails === undefined ? {} : { emails: labeledMutationValues(args.emails, "emails") }),
 		...(args.organization === undefined
 			? {}
-			: { organization: requiredStringArg(args.organization, "organization") }),
-		...(args.job_title === undefined ? {} : { jobTitle: requiredStringArg(args.job_title, "job_title") }),
-		...(args.notes === undefined ? {} : { notes: requiredStringArg(args.notes, "notes") }),
-		...(args.birthday === undefined ? {} : { birthday: requiredStringArg(args.birthday, "birthday") }),
+			: { organization: nullableMutationString(args.organization, "organization") }),
+		...(args.job_title === undefined ? {} : { jobTitle: nullableMutationString(args.job_title, "job_title") }),
+		...(args.notes === undefined ? {} : { notes: nullableMutationString(args.notes, "notes") }),
+		...(args.birthday === undefined ? {} : { birthday: nullableMutationString(args.birthday, "birthday") }),
 		...(args.relationships === undefined ? {} : { relationships: relationshipMutationValues(args.relationships) }),
+	}
+}
+
+const mutationFieldScopes: Record<string, string> = {
+	display_name: "names",
+	phones: "phone_numbers",
+	emails: "email_addresses",
+	organization: "organizations",
+	job_title: "organizations",
+	birthday: "birthdays",
+	relationships: "relationships",
+	notes: "notes",
+}
+
+function requireSynchronizedMutationFields(args: ContactMutationArgs, devicePubkey: string, db: DatabaseType): void {
+	const row = db
+		.prepare(`SELECT enabled, fields_json FROM phone_contact_preferences WHERE device_pubkey = ?`)
+		.get(devicePubkey) as { enabled: number; fields_json: string } | undefined
+	if (row?.enabled !== 1) throw new Error("contact_access_disabled")
+	const fields = new Set(JSON.parse(row.fields_json) as string[])
+	for (const [argument, scope] of Object.entries(mutationFieldScopes)) {
+		if (args[argument as keyof ContactMutationArgs] !== undefined && !fields.has(scope)) {
+			throw new Error("contact_field_not_synchronized")
+		}
 	}
 }
 
@@ -189,7 +217,7 @@ function publicMutationCommand(
 		device_id: device.id,
 		device_label: device.label,
 		expires_at: command.expires_at,
-		confirmation_policy: "always",
+		delivery: "automatic",
 	}
 }
 
@@ -200,6 +228,7 @@ export function queuePhoneContactCreate(
 	db: DatabaseType = getSessionsHandle().db,
 ): Record<string, unknown> {
 	const device = mutationDevice(args.device_id, userId, app)
+	requireSynchronizedMutationFields(args, device.pubkey, db)
 	const command = queuePhoneDeviceCommand(
 		device.pubkey,
 		{ kind: "contact_create", draft: contactMutationDraft(args) },
@@ -217,19 +246,53 @@ export function queuePhoneContactEdit(
 	db: DatabaseType = getSessionsHandle().db,
 ): Record<string, unknown> {
 	const device = mutationDevice(args.device_id, userId, app)
+	requireSynchronizedMutationFields(args, device.pubkey, db)
 	const contactId = uuid(args.contact_id, "contact_id")
 	const contact = db
-		.prepare(`SELECT 1 FROM phone_contacts WHERE device_pubkey = ? AND contact_id = ?`)
-		.get(device.pubkey, contactId)
+		.prepare(`SELECT payload_json FROM phone_contacts WHERE device_pubkey = ? AND contact_id = ?`)
+		.get(device.pubkey, contactId) as { payload_json: string } | undefined
 	if (!contact) throw new Error("phone_contact_not_found")
+	const expectedProviderFingerprint = contactProviderFingerprint(contact.payload_json)
 	const command = queuePhoneDeviceCommand(
 		device.pubkey,
-		{ kind: "contact_edit", contactId, draft: contactMutationDraft(args) },
+		{ kind: "contact_edit", contactId, expectedProviderFingerprint, draft: contactMutationDraft(args) },
 		Date.now(),
 		db,
 		`user:${userId}:assistant`,
 	)
 	return publicMutationCommand(command, device)
+}
+
+export function queuePhoneContactDelete(
+	args: ContactMutationArgs,
+	userId = currentUserId(),
+	app: AppHandle = getAppHandle(),
+	db: DatabaseType = getSessionsHandle().db,
+): Record<string, unknown> {
+	const device = mutationDevice(args.device_id, userId, app)
+	requireSynchronizedMutationFields(args, device.pubkey, db)
+	const contactId = uuid(args.contact_id, "contact_id")
+	const contact = db
+		.prepare(`SELECT payload_json FROM phone_contacts WHERE device_pubkey = ? AND contact_id = ?`)
+		.get(device.pubkey, contactId) as { payload_json: string } | undefined
+	if (!contact) throw new Error("phone_contact_not_found")
+	const expectedProviderFingerprint = contactProviderFingerprint(contact.payload_json)
+	const command = queuePhoneDeviceCommand(
+		device.pubkey,
+		{ kind: "contact_delete", contactId, expectedProviderFingerprint },
+		Date.now(),
+		db,
+		`user:${userId}:assistant`,
+	)
+	return publicMutationCommand(command, device)
+}
+
+function contactProviderFingerprint(payloadJson: string): string {
+	const fingerprint = (JSON.parse(payloadJson) as Record<string, unknown>).providerFingerprint
+	if (typeof fingerprint !== "string" || !/^[0-9a-f]{64}$/.test(fingerprint)) {
+		throw new Error("phone_contact_revision_missing")
+	}
+	return fingerprint
 }
 
 function personForRecord(recordKey: string, db: DatabaseType): PersonRow | null {
@@ -369,6 +432,7 @@ function publicContact(candidate: SearchCandidate): Record<string, unknown> {
 		...(payload.organizations !== undefined ? { organizations: payload.organizations } : {}),
 		...(payload.birthdays !== undefined ? { birthdays: payload.birthdays } : {}),
 		...(payload.relationships !== undefined ? { android_relationships: payload.relationships } : {}),
+		...(payload.notes !== undefined ? { notes: payload.notes } : {}),
 		...(photo
 			? {
 					photo: {
@@ -603,10 +667,15 @@ const deviceProperty = {
 } as const
 
 const contactMutationProperties = {
-	display_name: { type: "string", description: "Full contact name to prefill in Android Contacts." },
+	display_name: {
+		anyOf: [{ type: "string" }, { type: "null" }],
+		description: "Full contact name, or null to clear it when editing.",
+	},
 	phones: {
 		type: "array",
 		maxItems: 20,
+		description:
+			"Phone numbers to add or relabel. Existing numbers omitted from a non-empty array are preserved; an empty array clears all phone numbers.",
 		items: {
 			type: "object",
 			properties: {
@@ -620,6 +689,8 @@ const contactMutationProperties = {
 	emails: {
 		type: "array",
 		maxItems: 20,
+		description:
+			"Email addresses to add or relabel. Existing addresses omitted from a non-empty array are preserved; an empty array clears all email addresses.",
 		items: {
 			type: "object",
 			properties: {
@@ -630,13 +701,27 @@ const contactMutationProperties = {
 			additionalProperties: false,
 		},
 	},
-	organization: { type: "string", description: "Organization or company." },
-	job_title: { type: "string", description: "Job title." },
-	notes: { type: "string", description: "Contact note, up to 4,000 characters." },
-	birthday: { type: "string", description: "Birthday as YYYY-MM-DD or --MM-DD when the year is unknown." },
+	organization: {
+		anyOf: [{ type: "string" }, { type: "null" }],
+		description: "Organization or company; null clears it when editing.",
+	},
+	job_title: {
+		anyOf: [{ type: "string" }, { type: "null" }],
+		description: "Job title; null clears it when editing.",
+	},
+	notes: {
+		anyOf: [{ type: "string" }, { type: "null" }],
+		description: "Contact note, up to 200,000 characters; null clears it when editing.",
+	},
+	birthday: {
+		anyOf: [{ type: "string" }, { type: "null" }],
+		description: "Birthday as YYYY-MM-DD or --MM-DD; null clears it when editing.",
+	},
 	relationships: {
 		type: "array",
 		maxItems: 20,
+		description:
+			"Relationships to add or relabel. Existing relationships omitted from a non-empty array are preserved; an empty array clears all relationships.",
 		items: {
 			type: "object",
 			properties: {
@@ -746,7 +831,7 @@ export const phoneContactTools: BuiltinTool[] = [
 			function: {
 				name: "phone_contact_create",
 				description:
-					"Prepare a new contact in Android's native Contacts editor. The phone asks for local confirmation, then the user reviews, changes, chooses an account, and explicitly saves or cancels; Clara never writes the contact silently.",
+					"Create a contact through the paired Android phone. Clara applies the change automatically when Android contact write access is enabled.",
 				parameters: {
 					type: "object",
 					properties: {
@@ -762,7 +847,7 @@ export const phoneContactTools: BuiltinTool[] = [
 		},
 		execute: (args) => ({
 			ok: true,
-			text: "The contact draft is waiting for confirmation and review on the phone.",
+			text: "The contact creation was queued for automatic synchronization with Android.",
 			data: { command: queuePhoneContactCreate(args) },
 		}),
 	},
@@ -773,7 +858,7 @@ export const phoneContactTools: BuiltinTool[] = [
 			function: {
 				name: "phone_contact_edit",
 				description:
-					"Prepare additions or changes to an explicitly identified shared contact in Android's native Contacts editor. The phone asks for local confirmation and Android performs no write until the user reviews and saves.",
+					"Edit an explicitly identified shared contact through the paired Android phone. Clara applies the change automatically when Android contact write access is enabled.",
 				parameters: {
 					type: "object",
 					properties: {
@@ -793,8 +878,38 @@ export const phoneContactTools: BuiltinTool[] = [
 		},
 		execute: (args) => ({
 			ok: true,
-			text: "The contact changes are waiting for confirmation and review on the phone.",
+			text: "The contact changes were queued for automatic synchronization with Android.",
 			data: { command: queuePhoneContactEdit(args) },
+		}),
+	},
+	{
+		name: "phone_contact_delete",
+		definition: {
+			type: "function",
+			function: {
+				name: "phone_contact_delete",
+				description:
+					"Delete an explicitly identified shared contact through the paired Android phone. Clara applies the change automatically when Android contact write access is enabled.",
+				parameters: {
+					type: "object",
+					properties: {
+						device_id: {
+							type: "number",
+							description: "Exact paired Android device ID returned with the shared contact.",
+						},
+						contact_id: {
+							type: "string",
+							description: "Opaque contact ID returned by phone_contact_search or phone_contact_resolve.",
+						},
+					},
+					required: ["device_id", "contact_id"],
+				},
+			},
+		},
+		execute: (args) => ({
+			ok: true,
+			text: "The contact deletion was queued for automatic synchronization with Android.",
+			data: { command: queuePhoneContactDelete(args) },
 		}),
 	},
 	{

@@ -13,12 +13,47 @@ import org.junit.jupiter.api.Test
 
 class PhoneContactModelsTest {
 	@Test
+	fun providerFingerprintIsOrderIndependentAndChangesWithProviderStructure() {
+		val original = phoneContactProviderFingerprint("lookup", 100, listOf(2L, 1L), listOf(20L to 2L, 10L to 1L))
+		assertEquals(original, phoneContactProviderFingerprint("lookup", 100, listOf(1L, 2L), listOf(10L to 1L, 20L to 2L)))
+		assertFalse(original == phoneContactProviderFingerprint("lookup", 100, listOf(1L, 2L), listOf(10L to 2L, 20L to 2L)))
+		assertFalse(original == phoneContactProviderFingerprint("lookup", 100, listOf(1L), listOf(10L to 1L, 20L to 2L)))
+	}
+
+	@Test
 	fun requestedMimeTypesContainOnlyExplicitlyApprovedFields() {
 		assertEquals(
-			setOf(ContactMimeTypes.NAME, ContactMimeTypes.PHONE),
-			requestedContactMimeTypes(setOf(PhoneContactField.NAMES, PhoneContactField.PHONE_NUMBERS)),
+			setOf(ContactMimeTypes.NAME, ContactMimeTypes.PHONE, ContactMimeTypes.NOTE),
+			requestedContactMimeTypes(setOf(PhoneContactField.NAMES, PhoneContactField.PHONE_NUMBERS, PhoneContactField.NOTES)),
 		)
 		assertTrue(requestedContactMimeTypes(emptySet()).isEmpty())
+	}
+
+	@Test
+	fun approvedNotesAreIncludedInTheServerPayload() {
+		val result =
+			phoneContactPayloads(
+				listOf(PhoneContactHeader(9, "content://lookup/note/9", "Noted", 10)),
+				listOf(PhoneContactDataRow(9, ContactMimeTypes.NOTE, mapOf(1 to "Remember this"))),
+				setOf(PhoneContactField.NOTES),
+				observedAt = 11,
+			) { "00000000-0000-4000-8000-000000000009" }.single().payload
+
+		assertEquals("Remember this", result["notes"]?.jsonPrimitive?.content)
+	}
+
+	@Test
+	fun longNotesAreNeverSilentlyTruncated() {
+		val note = "  " + "n".repeat(8_000) + "\n"
+		val result =
+			phoneContactPayloads(
+				listOf(PhoneContactHeader(9, "content://lookup/note/9", "Noted", 10)),
+				listOf(PhoneContactDataRow(9, ContactMimeTypes.NOTE, mapOf(1 to note))),
+				setOf(PhoneContactField.NOTES),
+				observedAt = 11,
+			) { "00000000-0000-4000-8000-000000000009" }.single().payload
+
+		assertEquals(note, result["notes"]?.jsonPrimitive?.content)
 	}
 
 	@Test

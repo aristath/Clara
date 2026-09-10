@@ -167,8 +167,9 @@ internal fun resumableChatStreamSubscription(
 	runningChatStreamSubscription(activeSessionId, runRows) ?: current?.takeIf { it.sessionId == activeSessionId }
 
 /**
- * The phone's live Clara channel: a remoteMessaging foreground service with a
- * persistent notification. Owns the PipeConnection + SyncEngine lifecycle.
+ * The phone's live Clara channel while the app is visible. It owns the
+ * PipeConnection + SyncEngine lifecycle and is stopped when Clara becomes
+ * inactive; WorkManager owns background catch-up.
  *
  * Handshake:
  *   hello {role:"phone"} → hello.ack
@@ -251,7 +252,7 @@ class DataSyncService : Service() {
 			// Remove credentials and endpoint data written by older transport
 			// builds. QR pairing secrets are memory-only; Cloudflare bearer access
 			// is persisted only as part of the selected endpoint.
-			prefs().edit().remove(KEY_PAIRING_TOKEN).remove(KEY_PIN).remove(KEY_HOST).remove(KEY_RUNG).remove(KEY_LEGACY_ADDRESS).remove(KEY_LEGACY_PORT).apply()
+			prefs().edit().remove(KEY_PAIRING_TOKEN).remove(KEY_PIN).remove(KEY_HOST).remove(KEY_RUNG).remove(KEY_LEGACY_ADDRESS).remove(KEY_LEGACY_PORT).remove(KEY_KEEP_LIVE).apply()
 			wireEngine()
 			if (db.recoverOldestMissingChatSession("chat-${UUID.randomUUID()}") != null) invalidateChatSession()
 			// Keep startup schedule writes on this service-owned helper. MainActivity
@@ -290,7 +291,7 @@ class DataSyncService : Service() {
 		} else if (hasPairing(this)) {
 			configureSavedEndpoint()
 		}
-		return if (keepLiveInBackground(this)) START_STICKY else START_NOT_STICKY
+		return START_NOT_STICKY
 	}
 
 	override fun onDestroy() {
@@ -333,6 +334,10 @@ class DataSyncService : Service() {
 			publishDataRevision()
 			ClaraDataNotifications.notifyChanged(this)
 		}
+		engine.onPhoneContactResyncRequired = {
+			PhoneContactAccess(this).invalidateRunningReconciliation()
+			scheduleContactReconciliation(delayMs = 0)
+		}
 		engine.onWriteAcked = { op, idemKey, ref ->
 			Log.i(TAG, "write acked: $idemKey ref=${ref?.toString() ?: "null"}")
 			if (op.startsWith("phone.notification.")) PhoneNotificationSettings(this).markSynced()
@@ -340,7 +345,7 @@ class DataSyncService : Service() {
 			if (op == "phone.calendar.configure") {
 				PhoneCalendarAccess(this).markConfigurationAcknowledged(idemKey, db)
 			}
-			if (op == "phone.contact.scan.finish" || op == "phone.contact.configure" || op == "phone.contact.purge") {
+			if (op == "phone.contact.scan.finish" || op == "phone.contact.changes" || op == "phone.contact.configure" || op == "phone.contact.purge") {
 				PhoneContactAccess(this).markSynced()
 			}
 			if (op.startsWith("phone.context.")) PhoneContextAccess(this).markSynced(idemKey)
@@ -507,9 +512,8 @@ class DataSyncService : Service() {
 			scope.launch {
 				delay(delayMs)
 				contactMutex.withLock {
-					if (PhoneContactAccess(this@DataSyncService).reconcile(db) == clara.app.system.contacts.PhoneContactSyncResult.QUEUED) {
-						engine.nudgeWrites()
-					}
+					PhoneContactAccess(this@DataSyncService).reconcile(db)
+					engine.nudgeWrites()
 					refreshContactObserverRegistration()
 				}
 			}
@@ -810,7 +814,7 @@ class DataSyncService : Service() {
 
 	fun contactAccessChanged() {
 		refreshContactObserverRegistration()
-		engine.nudgeWrites()
+		scheduleContactReconciliation(delayMs = 0)
 	}
 
 	/** Execute an authenticated request/response operation over the live pipe. */
@@ -1203,21 +1207,6 @@ class DataSyncService : Service() {
 				.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 				.getBoolean(KEY_UNPAIR_PENDING, false)
 
-		fun keepLiveInBackground(context: Context): Boolean =
-			context.applicationContext
-				.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-				.getBoolean(KEY_KEEP_LIVE, false)
-
-		fun setKeepLiveInBackground(
-			context: Context,
-			enabled: Boolean,
-		): Boolean =
-			context.applicationContext
-				.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-				.edit()
-				.putBoolean(KEY_KEEP_LIVE, enabled)
-				.commit()
-
 		fun isPairedBox(
 			context: Context,
 			boxPubkeyB64: String,
@@ -1297,7 +1286,6 @@ class DataSyncService : Service() {
 			return completeUnpairCleanup(
 				steps =
 					listOf(
-						{ BackgroundProblemMonitor.clear(appContext) },
 						{ appContext.getSharedPreferences(CHAT_PREFERENCES_NAME, Context.MODE_PRIVATE).edit().clear().commit() },
 						{ PhoneNotificationSettings(appContext).clear() },
 						{ AccessibilityPolicyStore(appContext).clear() },

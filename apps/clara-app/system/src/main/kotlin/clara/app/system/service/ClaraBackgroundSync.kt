@@ -101,7 +101,7 @@ object ClaraBackgroundSync {
 				.build()
 		WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
 			ONE_TIME_WORK,
-			ExistingWorkPolicy.REPLACE,
+			ExistingWorkPolicy.KEEP,
 			request,
 		)
 	}
@@ -167,12 +167,18 @@ object ClaraBackgroundSync {
 								PipeFileUpload(conn).upload(pending)
 							}
 						val engine = SyncEngine(scope, db).apply {
+							onPhoneContactResyncRequired = {
+								PhoneContactAccess(context).run {
+									invalidateRunningReconciliation()
+									reconcile(db)
+								}
+							}
 							onWriteAcked = { op, idemKey, _ ->
 								if (op.startsWith("phone.notification.")) PhoneNotificationSettings(context).markSynced()
 								if (op.startsWith("phone.calendar.")) PhoneCalendarAccess(context).markSynced()
 								if (op.startsWith("phone.context.")) PhoneContextAccess(context).markSynced(idemKey)
 								if (op.startsWith("phone.health.")) PhoneHealthAccess(context).markSynced(op, idemKey)
-								if (op == "phone.contact.scan.finish" || op == "phone.contact.configure" || op == "phone.contact.purge") {
+								if (op == "phone.contact.scan.finish" || op == "phone.contact.changes" || op == "phone.contact.configure" || op == "phone.contact.purge") {
 									PhoneContactAccess(context).markSynced()
 								}
 								if (op == "phone.calendar.configure") {
@@ -285,7 +291,6 @@ class ClaraCatchUpWorker(
 ) : CoroutineWorker(appContext, params) {
 	override suspend fun doWork(): Result {
 		val outcome = ClaraBackgroundSync.runNow(applicationContext)
-		BackgroundProblemMonitor.record(applicationContext, outcome)
 		if (outcome == BackgroundSyncOutcome.SYNCED) ClaraDataNotifications.notifyChanged(applicationContext)
 		return ClaraBackgroundSync.workerResult(outcome)
 	}

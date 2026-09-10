@@ -109,18 +109,17 @@ class DelegatedContactPickerInstrumentedTest {
 		val result = access.addSelectedContact(selected!!)
 		assertEquals("Provider failure: ${access.state().error}", PhoneContactSyncResult.QUEUED, result)
 		MirrorDb(context).use { db ->
-			val retained = db.phoneContactCachedRecords().single()
-			assertEquals(displayName, retained.payload.payloadObject()["displayName"]?.jsonPrimitive?.content)
-			assertTrue("Only picker-readable basic identity may be retained without broad permission", "phones" !in retained.payload.payloadObject())
-			val batches = db.pendingOutbox().filter { it.op == "phone.contact.batch" }
-			assertEquals(1, batches.single().payload.payloadObject()["contacts"]?.jsonArray?.size)
+			val retained = db.phoneContactProviderStates().single { it.included }
+			assertEquals(displayName, retained.displayName)
+			val batches = db.pendingOutbox().filter { it.op == "phone.contact.changes" }
+			assertEquals(1, batches.single().payload.payloadObject()["upserts"]?.jsonArray?.size)
 			assertFalse(batches.single().payload.contains("content://"))
 			val rawReference =
 				db.readableDatabase.rawQuery("SELECT provider_reference FROM phone_contact_provider_map", null).use { cursor ->
 					assertTrue(cursor.moveToFirst())
 					cursor.getString(0)
 				}
-			assertFalse(rawReference.startsWith("content://"))
+			assertTrue(rawReference.startsWith("content://"))
 		}
 	}
 

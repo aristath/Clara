@@ -88,7 +88,7 @@ describe("phone device command queue", () => {
 		])
 	})
 
-	it("queues complete contact drafts for native review without provider identifiers", () => {
+	it("queues complete contact changes for automatic native sync without provider identifiers", () => {
 		const create = queuePhoneDeviceCommand(
 			DEVICE_A,
 			{
@@ -112,11 +112,14 @@ describe("phone device command queue", () => {
 			{
 				kind: "contact_edit",
 				contactId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+				expectedProviderFingerprint: "a".repeat(64),
 				draft: { emails: [{ value: "ada@lovelace.example" }] },
 			},
 			2_001,
 			db,
 		)
+		expect(create).toMatchObject({ status: "pending_execution", confirmation_policy: "preauthorized" })
+		expect(edit).toMatchObject({ status: "pending_execution", confirmation_policy: "preauthorized" })
 
 		expect(pendingPhoneDeviceCommands(DEVICE_A, 2_002, db)).toEqual([
 			expect.objectContaining({
@@ -135,10 +138,57 @@ describe("phone device command queue", () => {
 				id: edit.id,
 				kind: "contact_edit",
 				contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+				expected_provider_fingerprint: "a".repeat(64),
 				emails: [{ value: "ada@lovelace.example" }],
 			}),
 		])
 		expect(create.payload_json).not.toContain("content://")
+	})
+
+	it("preserves explicit empty contact collections as edit clear operations", () => {
+		const edit = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{
+				kind: "contact_edit",
+				contactId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+				expectedProviderFingerprint: "a".repeat(64),
+				draft: { phones: [], emails: [], relationships: [] },
+			},
+			2_000,
+			db,
+		)
+		expect(JSON.parse(edit.payload_json)).toEqual({
+			contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+			expected_provider_fingerprint: "a".repeat(64),
+			phones: [],
+			emails: [],
+			relationships: [],
+		})
+		expect(() =>
+			queuePhoneDeviceCommand(DEVICE_A, { kind: "contact_create", draft: { phones: [] } }, 2_001, db),
+		).toThrow("contact_content_required")
+	})
+
+	it("preserves explicit null contact scalars as edit clear operations", () => {
+		const edit = queuePhoneDeviceCommand(
+			DEVICE_A,
+			{
+				kind: "contact_edit",
+				contactId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+				expectedProviderFingerprint: "a".repeat(64),
+				draft: { organization: null, jobTitle: null, notes: null, birthday: null },
+			},
+			2_000,
+			db,
+		)
+		expect(JSON.parse(edit.payload_json)).toEqual({
+			contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+			expected_provider_fingerprint: "a".repeat(64),
+			organization: null,
+			job_title: null,
+			notes: null,
+			birthday: null,
+		})
 	})
 
 	it("validates bounded intent data without accepting arbitrary URIs", () => {
@@ -195,7 +245,12 @@ describe("phone device command queue", () => {
 		expect(() =>
 			queuePhoneDeviceCommand(
 				DEVICE_A,
-				{ kind: "contact_edit", contactId: "content://contacts/1", draft: { displayName: "Ada" } },
+				{
+					kind: "contact_edit",
+					contactId: "content://contacts/1",
+					expectedProviderFingerprint: "a".repeat(64),
+					draft: { displayName: "Ada" },
+				},
 				2_000,
 				db,
 			),

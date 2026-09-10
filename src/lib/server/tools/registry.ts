@@ -106,6 +106,7 @@ const toolCategories: Record<string, string> = {
 	phone_contact_duplicate_candidates: "Phone",
 	phone_contact_create: "Phone",
 	phone_contact_edit: "Phone",
+	phone_contact_delete: "Phone",
 	phone_person_link: "Phone",
 	phone_location_current: "Phone",
 	phone_context_history: "Phone",

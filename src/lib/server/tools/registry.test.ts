@@ -56,6 +56,7 @@ describe("image tools", () => {
 		expect(names).toContain("phone_contact_duplicate_candidates")
 		expect(names).toContain("phone_contact_create")
 		expect(names).toContain("phone_contact_edit")
+		expect(names).toContain("phone_contact_delete")
 		expect(names).toContain("phone_person_link")
 		expect(names).toContain("phone_health_access")
 		expect(names).toContain("phone_health_search")

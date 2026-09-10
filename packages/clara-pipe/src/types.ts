@@ -228,6 +228,7 @@ export const PIPE_WRITE_OPS = [
 	"phone.contact.configure",
 	"phone.contact.scan.begin",
 	"phone.contact.batch",
+	"phone.contact.changes",
 	"phone.contact.scan.finish",
 	"phone.contact.purge",
 	"phone.context.configure",

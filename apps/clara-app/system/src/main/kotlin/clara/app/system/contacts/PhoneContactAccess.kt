@@ -9,9 +9,8 @@ import androidx.core.content.ContextCompat
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicLong
 
 data class PhoneContactSummary(
 	val contactId: String,
@@ -20,6 +19,7 @@ data class PhoneContactSummary(
 
 data class PhoneContactAccessState(
 	val readGranted: Boolean,
+	val writeGranted: Boolean,
 	val consented: Boolean,
 	val enabled: Boolean,
 	val mode: PhoneContactCollectionMode,
@@ -40,7 +40,7 @@ enum class PhoneContactSyncResult {
 	PROVIDER_UNAVAILABLE,
 }
 
-/** Owns explicit consent, scoped Android Contacts reads, local retention, and durable Pipe delivery. */
+/** Owns consent, scoped Android Contacts reads, provider cursors, and durable Pipe delivery. */
 class PhoneContactAccess(
 	context: Context,
 ) {
@@ -50,21 +50,18 @@ class PhoneContactAccess(
 	fun hasReadPermission(): Boolean =
 		ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
+	fun hasWritePermission(): Boolean =
+		ContextCompat.checkSelfPermission(appContext, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
 	fun state(): PhoneContactAccessState {
 		val summary = withDb(MirrorDb::phoneContactDataSummary)
 		val selectedContacts =
 			if (mode() == PhoneContactCollectionMode.SELECTED) {
-				withDb(MirrorDb::phoneContactCachedRecords).mapNotNull { record ->
-					val name = runCatching {
-						Json.parseToJsonElement(record.payload).jsonObject["displayName"]?.jsonPrimitive?.content
-					}.getOrNull() ?: return@mapNotNull null
-					PhoneContactSummary(record.contactId, name)
-				}.sortedBy { it.displayName.lowercase() }
-			} else {
-				emptyList()
-			}
+				withDb(MirrorDb::phoneContactSelectedSummaries).map { PhoneContactSummary(it.contactId, it.displayName) }
+			} else emptyList()
 		return PhoneContactAccessState(
 			readGranted = hasReadPermission(),
+			writeGranted = hasWritePermission(),
 			consented = preferences.getBoolean(KEY_CONSENTED, false),
 			enabled = preferences.getBoolean(KEY_ENABLED, false),
 			mode = mode(),
@@ -84,7 +81,7 @@ class PhoneContactAccess(
 		fields: Set<PhoneContactField>,
 	): PhoneContactSyncResult {
 		if (mode == PhoneContactCollectionMode.ALL && !hasReadPermission()) return PhoneContactSyncResult.PERMISSION_REQUIRED
-		val previousMode = mode()
+		configurationGeneration.incrementAndGet()
 		val approvedFields = effectiveFields(mode, fields)
 		if (!commitPreferences {
 			putBoolean(KEY_CONSENTED, true)
@@ -93,14 +90,12 @@ class PhoneContactAccess(
 			putStringSet(KEY_FIELDS, approvedFields.mapTo(mutableSetOf(), PhoneContactField::wireName))
 			remove(KEY_LAST_ERROR)
 			putBoolean(KEY_SUSPENDED, false)
+			putBoolean(KEY_FORCE_FULL, true)
 		}) return providerFailure(IllegalStateException("Contact settings could not be saved locally"))
-		return if (mode == PhoneContactCollectionMode.SELECTED && !hasReadPermission()) {
-			queueRetainedSelection(approvedFields, retainExisting = previousMode == PhoneContactCollectionMode.SELECTED)
-		} else if (mode == PhoneContactCollectionMode.SELECTED && previousMode == PhoneContactCollectionMode.ALL) {
-			queueSnapshot(mode, approvedFields, emptyList())
-		} else {
-			collectAndQueue(mode, approvedFields)
-		}
+		val queued = withDb { it.configurePhoneContacts(mode.wireName, approvedFields.mapTo(mutableSetOf(), PhoneContactField::wireName)) }
+		if (!queued) return providerFailure(IllegalStateException("Contact settings could not be queued"))
+		nudge()
+		return PhoneContactSyncResult.QUEUED
 	}
 
 	/** Add or refresh the one contact the user chose in Android's delegated picker. */
@@ -112,8 +107,13 @@ class PhoneContactAccess(
 		val selected = runCatching { collectSelectedUri(uri, approvedFields) }.getOrElse {
 			return providerFailure(it)
 		} ?: return providerFailure(IllegalStateException("The selected contact is no longer available"))
-		val records = withDb(MirrorDb::phoneContactCachedRecords).associateByTo(linkedMapOf(), MirrorDb.PhoneContactSnapshotRecord::contactId)
-		records[selected.contactId] = selected.toSnapshotRecord()
+		configurationGeneration.incrementAndGet()
+		val expectedProviderFingerprint = withDb {
+			it.phoneContactMutationTarget(selected.contactId)?.takeIf(MirrorDb.PhoneContactMutationTarget::included)?.providerFingerprint
+		}
+		if (!withDb { it.setPhoneContactSelected(selected.contactId, true) }) {
+			return providerFailure(IllegalStateException("Contact selection could not be saved locally"))
+		}
 		if (!commitPreferences {
 			putBoolean(KEY_CONSENTED, true)
 			putBoolean(KEY_ENABLED, true)
@@ -121,42 +121,63 @@ class PhoneContactAccess(
 			remove(KEY_LAST_ERROR)
 			putBoolean(KEY_SUSPENDED, false)
 		}) return providerFailure(IllegalStateException("Contact selection could not be saved locally"))
-		return queueSnapshot(PhoneContactCollectionMode.SELECTED, approvedFields, records.values.toList())
+		return queueIncremental(listOf(selected.toSnapshotRecord(expectedProviderFingerprint)), emptyList())
 	}
 
 	fun removeSelectedContact(contactId: String): PhoneContactSyncResult {
-		val current = withDb(MirrorDb::phoneContactCachedRecords)
-		val records = current.filterNot { it.contactId == contactId }
-		if (records.size == current.size) return PhoneContactSyncResult.UNCHANGED
-		return queueSnapshot(PhoneContactCollectionMode.SELECTED, fields(), records)
+		val selected = withDb(MirrorDb::phoneContactSelectedSummaries).any { it.contactId == contactId }
+		if (!selected) return PhoneContactSyncResult.UNCHANGED
+		configurationGeneration.incrementAndGet()
+		val queued = withDb { it.removePhoneContactSelection(contactId) }
+		if (!queued) return providerFailure(IllegalStateException("Contact removal could not be queued locally"))
+		commitPreferences { putLong(KEY_LAST_COLLECTED_AT, System.currentTimeMillis()); remove(KEY_LAST_ERROR) }
+		nudge()
+		return PhoneContactSyncResult.QUEUED
+	}
+
+	internal fun reconcileCreatedContact(
+		uri: Uri,
+		db: MirrorDb,
+	): PhoneContactSyncResult {
+		configurationGeneration.incrementAndGet()
+		if (mode() != PhoneContactCollectionMode.SELECTED) return reconcile(db)
+		val selected = runCatching { collectSelectedUri(uri, fields()) }.getOrElse { return providerFailure(it) }
+			?: return providerFailure(IllegalStateException("The created Android contact is unavailable"))
+		if (!db.setPhoneContactSelected(selected.contactId, true)) {
+			return providerFailure(IllegalStateException("Created contact selection could not be saved locally"))
+		}
+		return queueIncremental(listOf(selected.toSnapshotRecord()), emptyList(), db)
 	}
 
 	/**
-	 * Reconcile provider edits and runtime permission revocation. Revocation turns
-	 * Core access off but retains encrypted local data for explicit restoration.
+	 * Reconcile provider edits. Runtime permission revocation silently pauses this
+	 * domain while the authoritative server copy remains available.
 	 */
 	fun reconcile(db: MirrorDb? = null): PhoneContactSyncResult {
 		if (!preferences.getBoolean(KEY_CONSENTED, false) || !preferences.getBoolean(KEY_ENABLED, false)) {
 			return PhoneContactSyncResult.UNCHANGED
 		}
 		if (!hasReadPermission()) {
-			if (mode() == PhoneContactCollectionMode.SELECTED) return PhoneContactSyncResult.UNCHANGED
-			if (preferences.getBoolean(KEY_SUSPENDED, false)) return PhoneContactSyncResult.UNCHANGED
-			val queued =
-				withDb(db) { local -> local.disablePhoneContacts(mode().wireName, fields().mapTo(mutableSetOf(), PhoneContactField::wireName)) }
-			if (queued) {
-				if (!commitPreferences { putBoolean(KEY_SUSPENDED, true); putString(KEY_LAST_ERROR, "Android contact access was revoked") }) {
-					return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
-				}
-				return PhoneContactSyncResult.QUEUED
-			}
-			return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
+			commitPreferences { putBoolean(KEY_SUSPENDED, true) }
+			return PhoneContactSyncResult.UNCHANGED
 		}
 		if (!commitPreferences { putBoolean(KEY_SUSPENDED, false) }) return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
-		return collectAndQueue(mode(), fields(), db)
+		val generation = configurationGeneration.get()
+		val mode = mode()
+		val fields = fields()
+		val forceFull = preferences.getBoolean(KEY_FORCE_FULL, false)
+		val result = if (forceFull) collectAndQueue(mode, fields, generation, db) else collectIncremental(mode, fields, generation, db)
+		if (
+			configurationGeneration.get() == generation &&
+			(result == PhoneContactSyncResult.QUEUED || result == PhoneContactSyncResult.UNCHANGED)
+		) {
+			commitPreferences { putBoolean(KEY_FORCE_FULL, false) }
+		}
+		return result
 	}
 
 	fun disable(): PhoneContactSyncResult {
+		configurationGeneration.incrementAndGet()
 		val queued =
 			withDb { db -> db.disablePhoneContacts(mode().wireName, fields().mapTo(mutableSetOf(), PhoneContactField::wireName)) }
 		if (!queued) return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
@@ -166,6 +187,7 @@ class PhoneContactAccess(
 	}
 
 	fun deleteData(): PhoneContactSyncResult {
+		configurationGeneration.incrementAndGet()
 		val queued = withDb { it.purgePhoneContacts() }
 		if (!queued) return PhoneContactSyncResult.PROVIDER_UNAVAILABLE
 		val saved = commitPreferences { clear() }
@@ -174,9 +196,14 @@ class PhoneContactAccess(
 	}
 
 	fun retryFailedChanges(): Int {
+		configurationGeneration.incrementAndGet()
 		val retried = withDb(MirrorDb::retryFailedPhoneContactOutbox)
 		if (retried > 0) nudge()
 		return retried
+	}
+
+	internal fun invalidateRunningReconciliation() {
+		configurationGeneration.incrementAndGet()
 	}
 
 	fun markSynced(at: Long = System.currentTimeMillis()) {
@@ -187,40 +214,111 @@ class PhoneContactAccess(
 	private fun collectAndQueue(
 		mode: PhoneContactCollectionMode,
 		fields: Set<PhoneContactField>,
+		generation: Long = configurationGeneration.get(),
 		db: MirrorDb? = null,
 	): PhoneContactSyncResult {
-		if (db == null) return withDb { collectAndQueue(mode, fields, it) }
-		val collected =
-			runCatching {
+		if (db == null) return withDb { collectAndQueue(mode, fields, generation, it) }
+		return runCatching {
+			queueSnapshot(mode, fields, snapshotRecords(mode, fields, generation, db).asIterable(), db)
+		}.getOrElse { if (configurationGeneration.get() != generation) PhoneContactSyncResult.UNCHANGED else providerFailure(it) }
+	}
+
+	private fun collectIncremental(
+		mode: PhoneContactCollectionMode,
+		fields: Set<PhoneContactField>,
+		generation: Long = configurationGeneration.get(),
+		db: MirrorDb? = null,
+	): PhoneContactSyncResult {
+		if (db == null) return withDb { collectIncremental(mode, fields, generation, it) }
+		return runCatching {
+			val states = db.phoneContactProviderStates()
+			val included = states.filter(MirrorDb.PhoneContactProviderState::included)
+			val headers =
 				when (mode) {
-					PhoneContactCollectionMode.ALL -> collectAll(fields, db)
-					PhoneContactCollectionMode.SELECTED -> collectRetainedSelection(fields, db)
+					PhoneContactCollectionMode.ALL -> queryHeaders()
+					PhoneContactCollectionMode.SELECTED -> selectedHeaders(db)
 				}
-			}.getOrElse { return providerFailure(it) }
-		return queueSnapshot(mode, fields, collected.map(PhoneContactPayload::toSnapshotRecord), db)
-	}
-
-	private fun collectAll(
-		fields: Set<PhoneContactField>,
-		db: MirrorDb?,
-	): List<PhoneContactPayload> {
-		val headers = queryHeaders()
-		return payloads(headers, queryData(headers.map(PhoneContactHeader::providerContactId), fields), fields, db)
-	}
-
-	private fun collectRetainedSelection(
-		fields: Set<PhoneContactField>,
-		db: MirrorDb?,
-	): List<PhoneContactPayload> {
-		val cached = withDb(db, MirrorDb::phoneContactCachedRecords)
-		val headers =
-			cached.mapNotNull { record ->
-				val reference = withDb(db) { it.phoneContactProviderReference(record.contactId) } ?: return@mapNotNull null
-				val current = ContactsContract.Contacts.lookupContact(appContext.contentResolver, Uri.parse(reference)) ?: return@mapNotNull null
-				queryHeader(current)
+			val stateByDigest = states.associateBy(MirrorDb.PhoneContactProviderState::providerKeyHash).toMutableMap()
+			val headerDigests = headers.map { it.providerIdentity.sha256() }.toSet()
+			val unmatchedDigests = headerDigests.filterNot(stateByDigest::containsKey).toSet()
+			for (state in included.filter { it.providerKeyHash !in headerDigests }) {
+				val current = ContactsContract.Contacts.lookupContact(appContext.contentResolver, Uri.parse(state.providerReference))
+					?: continue
+				val currentHeader = queryHeader(current) ?: continue
+				val digest = currentHeader.providerIdentity.sha256()
+				if (digest in unmatchedDigests && db.rebindPhoneContactProvider(state.contactId, currentHeader.providerReference, currentHeader.providerIdentity)) {
+					stateByDigest[digest] = state
+				}
 			}
-		return payloads(headers, queryData(headers.map(PhoneContactHeader::providerContactId), fields), fields, db)
+			val matchedStates = headers.associateWith { header -> stateByDigest[header.providerIdentity.sha256()] }
+			val expectedByContactId = matchedStates.values.filterNotNull().filter { it.included }
+				.associate { it.contactId to it.providerFingerprint }
+			val changedHeaders = headers.filter { header ->
+				val state = matchedStates[header]
+				state == null ||
+					!state.included ||
+					state.sourceUpdatedAt != header.sourceUpdatedAt ||
+					state.providerFingerprint != phoneContactProviderFingerprint(
+						header.providerIdentity,
+						header.sourceUpdatedAt,
+						header.rawContactIds,
+						header.dataVersions,
+					)
+			}
+			val presentContactIds = matchedStates.values.filterNotNull().mapTo(mutableSetOf(), MirrorDb.PhoneContactProviderState::contactId)
+			val removals = included.filter { it.contactId !in presentContactIds }.map {
+				MirrorDb.PhoneContactRemoval(it.contactId, checkNotNull(it.providerFingerprint) { "Contact revision is missing" })
+			}
+			if (changedHeaders.isEmpty() && removals.isEmpty()) return PhoneContactSyncResult.UNCHANGED
+			val upserts = changedHeaders.asSequence().chunked(CONTACT_PAYLOAD_CHUNK).flatMap { headers ->
+				payloads(
+					headers,
+					queryData(headers.map(PhoneContactHeader::providerContactId), fields),
+					fields,
+					db,
+				).asSequence().map { payload -> payload.toSnapshotRecord(expectedByContactId[payload.contactId]) }
+			} + sequence {
+				check(configurationGeneration.get() == generation) { "Contact configuration changed during reconciliation" }
+			}
+			queueIncremental(upserts.asIterable(), removals, db)
+		}.getOrElse { if (configurationGeneration.get() != generation) PhoneContactSyncResult.UNCHANGED else providerFailure(it) }
 	}
+
+	private fun snapshotRecords(
+		mode: PhoneContactCollectionMode,
+		fields: Set<PhoneContactField>,
+		generation: Long,
+		db: MirrorDb,
+	): Sequence<MirrorDb.PhoneContactSnapshotRecord> = sequence {
+		val headers =
+			when (mode) {
+				PhoneContactCollectionMode.ALL -> queryBasicHeaders()
+				PhoneContactCollectionMode.SELECTED -> selectedHeaders(db)
+			}
+		for (basicHeaders in headers.chunked(CONTACT_PAYLOAD_CHUNK)) {
+			val revisedHeaders =
+				if (mode == PhoneContactCollectionMode.ALL) attachProviderRevision(basicHeaders) else basicHeaders
+			yieldAll(
+				payloads(
+					revisedHeaders,
+					queryData(revisedHeaders.map(PhoneContactHeader::providerContactId), fields),
+					fields,
+					db,
+				).asSequence().map(PhoneContactPayload::toSnapshotRecord),
+			)
+		}
+		check(configurationGeneration.get() == generation) { "Contact configuration changed during reconciliation" }
+	}
+
+	private fun selectedHeaders(db: MirrorDb): List<PhoneContactHeader> =
+		db.phoneContactSelectedReferences().mapNotNull { selected ->
+			val current =
+				ContactsContract.Contacts.lookupContact(appContext.contentResolver, Uri.parse(selected.providerReference))
+					?: return@mapNotNull null
+			queryHeader(current)?.also { header ->
+				db.rebindPhoneContactProvider(selected.contactId, header.providerReference, header.providerIdentity)
+			}
+		}
 
 	private fun collectSelectedUri(
 		uri: Uri,
@@ -231,22 +329,6 @@ class PhoneContactAccess(
 		return payloads(listOf(header), rows, fields, db = null).single()
 	}
 
-	private fun queueRetainedSelection(
-		fields: Set<PhoneContactField>,
-		retainExisting: Boolean,
-	): PhoneContactSyncResult {
-		val records =
-			if (retainExisting) withDb(MirrorDb::phoneContactCachedRecords) else emptyList()
-		return queueSnapshot(
-			PhoneContactCollectionMode.SELECTED,
-			fields,
-			records.map { record ->
-				val payload = Json.parseToJsonElement(record.payload).jsonObject
-				record.copy(payload = scopedPhoneContactPayload(payload, fields).toString())
-			},
-		)
-	}
-
 	private fun payloads(
 		headers: List<PhoneContactHeader>,
 		rows: List<PhoneContactDataRow>,
@@ -255,11 +337,21 @@ class PhoneContactAccess(
 	): List<PhoneContactPayload> {
 		val observedAt = System.currentTimeMillis().coerceAtLeast(1)
 		return phoneContactPayloads(headers, rows, fields, observedAt) { header ->
-			withDb(db) { it.phoneContactId(header.providerReference, header.providerIdentity, observedAt) }
+			withDb(db) {
+				it.phoneContactId(
+					header.providerReference,
+					header.providerIdentity,
+					now = observedAt,
+				)
+			}
 		}
 	}
 
 	private fun queryHeaders(): List<PhoneContactHeader> {
+		return attachProviderRevision(queryBasicHeaders())
+	}
+
+	private fun queryBasicHeaders(): List<PhoneContactHeader> {
 		val result = mutableListOf<PhoneContactHeader>()
 		appContext.contentResolver.query(
 			ContactsContract.Contacts.CONTENT_URI,
@@ -275,8 +367,41 @@ class PhoneContactAccess(
 
 	private fun queryHeader(uri: Uri): PhoneContactHeader? =
 		appContext.contentResolver.query(uri, HEADER_PROJECTION, null, null, null)?.use { cursor ->
-			if (cursor.moveToFirst()) cursor.header() else null
+			if (cursor.moveToFirst()) cursor.header()?.let { attachProviderRevision(listOf(it)).single() } else null
 		}
+
+	private fun attachProviderRevision(headers: List<PhoneContactHeader>): List<PhoneContactHeader> {
+		if (headers.isEmpty()) return headers
+		val rawIds = mutableMapOf<Long, MutableList<Long>>()
+		val dataVersions = mutableMapOf<Long, MutableList<Pair<Long, Long>>>()
+		for (ids in headers.map(PhoneContactHeader::providerContactId).distinct().chunked(PROVIDER_QUERY_CHUNK)) {
+			val placeholders = ids.joinToString { "?" }
+			appContext.contentResolver.query(
+				ContactsContract.RawContacts.CONTENT_URI,
+				arrayOf(ContactsContract.RawContacts.CONTACT_ID, ContactsContract.RawContacts._ID),
+				"${ContactsContract.RawContacts.CONTACT_ID} IN ($placeholders) AND ${ContactsContract.RawContacts.DELETED} = 0",
+				ids.map(Long::toString).toTypedArray(),
+				ContactsContract.RawContacts._ID,
+			)?.use { cursor ->
+				while (cursor.moveToNext()) rawIds.getOrPut(cursor.getLong(0), ::mutableListOf).add(cursor.getLong(1))
+			} ?: error("Android's contact provider returned no raw-contact cursor")
+			appContext.contentResolver.query(
+				ContactsContract.Data.CONTENT_URI,
+				arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.Data._ID, ContactsContract.Data.DATA_VERSION),
+				"${ContactsContract.Data.CONTACT_ID} IN ($placeholders)",
+				ids.map(Long::toString).toTypedArray(),
+				ContactsContract.Data._ID,
+			)?.use { cursor ->
+				while (cursor.moveToNext()) dataVersions.getOrPut(cursor.getLong(0), ::mutableListOf).add(cursor.getLong(1) to cursor.getLong(2))
+			} ?: error("Android's contact provider returned no contact-data revision cursor")
+		}
+		return headers.map {
+			it.copy(
+				rawContactIds = rawIds[it.providerContactId].orEmpty(),
+				dataVersions = dataVersions[it.providerContactId].orEmpty(),
+			)
+		}
+	}
 
 	private fun android.database.Cursor.header(): PhoneContactHeader? {
 		val providerId = getLong(getColumnIndexOrThrow(ContactsContract.Contacts._ID))
@@ -334,7 +459,7 @@ class PhoneContactAccess(
 	private fun queueSnapshot(
 		mode: PhoneContactCollectionMode,
 		fields: Set<PhoneContactField>,
-		records: List<MirrorDb.PhoneContactSnapshotRecord>,
+		records: Iterable<MirrorDb.PhoneContactSnapshotRecord>,
 		db: MirrorDb? = null,
 	): PhoneContactSyncResult {
 		val queued =
@@ -355,6 +480,23 @@ class PhoneContactAccess(
 		}
 		nudge()
 		return PhoneContactSyncResult.QUEUED
+	}
+
+	private fun queueIncremental(
+		upserts: Iterable<MirrorDb.PhoneContactSnapshotRecord>,
+		removals: List<MirrorDb.PhoneContactRemoval>,
+		db: MirrorDb? = null,
+	): PhoneContactSyncResult {
+		val queued = withDb(db) { it.enqueuePhoneContactChanges(upserts, removals) }
+		if (!queued) {
+			return providerFailure(IllegalStateException("Contact change could not be queued locally"))
+		}
+		commitPreferences {
+			putLong(KEY_LAST_COLLECTED_AT, System.currentTimeMillis())
+			remove(KEY_LAST_ERROR)
+		}
+		if (queued) nudge()
+		return if (queued) PhoneContactSyncResult.QUEUED else PhoneContactSyncResult.UNCHANGED
 	}
 
 	private fun providerFailure(error: Throwable): PhoneContactSyncResult {
@@ -402,16 +544,19 @@ class PhoneContactAccess(
 	private fun android.content.SharedPreferences.longOrNull(key: String): Long? = getLong(key, 0).takeIf { it > 0 }
 
 	private companion object {
+		val configurationGeneration = AtomicLong()
 		const val PREFERENCES = "phone_contact_access"
 		const val KEY_CONSENTED = "consented"
 		const val KEY_ENABLED = "enabled"
 		const val KEY_MODE = "mode"
 		const val KEY_FIELDS = "fields"
 		const val KEY_SUSPENDED = "suspended_for_permission"
+		const val KEY_FORCE_FULL = "force_full_reconciliation"
 		const val KEY_LAST_COLLECTED_AT = "last_collected_at"
 		const val KEY_LAST_SYNCED_AT = "last_synced_at"
 		const val KEY_LAST_ERROR = "last_error"
 		const val PROVIDER_QUERY_CHUNK = 400
+		const val CONTACT_PAYLOAD_CHUNK = 20
 		val DEFAULT_FIELDS =
 			setOf(
 				PhoneContactField.NAMES,
@@ -420,6 +565,7 @@ class PhoneContactAccess(
 				PhoneContactField.ORGANIZATIONS,
 				PhoneContactField.BIRTHDAYS,
 				PhoneContactField.RELATIONSHIPS,
+				PhoneContactField.NOTES,
 			)
 		val HEADER_PROJECTION =
 			arrayOf(
@@ -456,5 +602,8 @@ class PhoneContactAccess(
 	}
 }
 
-private fun PhoneContactPayload.toSnapshotRecord(): MirrorDb.PhoneContactSnapshotRecord =
-	MirrorDb.PhoneContactSnapshotRecord(contactId, payload.toString(), sourceUpdatedAt, observedAt)
+private fun PhoneContactPayload.toSnapshotRecord(expectedProviderFingerprint: String? = null): MirrorDb.PhoneContactSnapshotRecord =
+	MirrorDb.PhoneContactSnapshotRecord(contactId, payload.toString(), sourceUpdatedAt, observedAt, expectedProviderFingerprint)
+
+private fun String.sha256(): String =
+	MessageDigest.getInstance("SHA-256").digest(toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

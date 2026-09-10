@@ -1,9 +1,10 @@
 # Clara for Android — product contract
 
 This is the final native companion for one owner of one Clara box. It is not a
-web wrapper and it is not a reduced mobile edition. The box remains the source
-of truth; the phone keeps a safe offline mirror and an idempotent outbox for
-work that must survive a lost connection.
+web wrapper and it is not a reduced mobile edition. The box is the durable,
+queryable source of truth. The phone is a connector to Android providers and
+keeps only credentials, provider-id mappings, sync cursors, temporary files,
+bounded disposable UI caches, and an idempotent outbox for unacknowledged work.
 
 ## Experience
 
@@ -191,8 +192,9 @@ request; images enter chat through Clara's reviewed attachment pipeline.
   untrusted data. Password inputs, assist-blocked trees, secure screens, and
   content Android withholds are never bypassed. Speech recognition uses only
   Android's on-device recognizer; text remains available when it is absent.
-- Mirror updates are transactional and checksum-verified. Mutations use stable
-  idempotency keys until acknowledged. Conflict and retry states are visible.
+- Provider deltas and temporary UI-cache updates are transactional. Mutations
+  use stable idempotency keys until acknowledged; acknowledged provider payloads
+  are not retained in the Android database.
 - Background work follows Android lifecycle limits: foreground live sync only
   while the user is actively using it or explicitly requests it. Otherwise,
   WorkManager performs bounded network catch-up on Android's 15-minute minimum
@@ -201,16 +203,15 @@ request; images enter chat through Clara's reviewed attachment pipeline.
   catch-up. Unique WorkManager jobs retry with backoff, run at most four minutes,
   and use the same pinned Cloudflare endpoint without starting a background foreground
   service.
-- A user may explicitly keep the realtime Pipe connected after leaving Clara.
-  Android notification consent is required, the service becomes sticky only for
-  that opt-in, and its persistent notification never exposes route details.
+- The live Pipe exists only while Clara is visibly active. Inactive delivery is
+  exclusively WorkManager catch-up; it never starts a foreground service.
 - Finished replies and proactive notices wait in Core's durable per-device queue
   until this installation syncs and acknowledges them. Inline replies enter the
   same crash-safe outbox as messages sent inside the app. Inline Reply, todo
   Done, and reminder Snooze cancel their source notification only after the
   phone has durably accepted the action. A blocked todo or rejected local write
-  keeps the original notification and posts a private recovery notice that
-  opens the relevant Clara surface.
+  keeps the original notification. Retry and failure state is available when
+  the user opens the relevant Clara surface; synchronization itself stays silent.
 - Todo and calendar notifications are opt-in per item. Android schedules them
   locally, restores alarms and snoozes after reboot or app replacement, and
   offers Snooze plus Done for todos without keeping Clara connected.
@@ -218,11 +219,11 @@ request; images enter chat through Clara's reviewed attachment pipeline.
   disables completion there just as it does in Todos, names the exact blockers
   visually and to accessibility services, and cannot be queued through the
   Calendar action path until those prerequisites are complete.
-- Pairing rejection alerts immediately. Transient Tunnel failures stay quiet unless
-  scheduled checks have failed for roughly an hour, and terminal queued-change
-  alerts open the existing retry/discard controls. Recovery clears stale alerts.
+- Pairing rejection, Tunnel failure, conflicts, and queued-change retries remain
+  silent in the background and are shown only in Connect or the relevant screen
+  when the user opens the app.
 - Every database schema has forward migrations and recovery tests. App upgrades
-  must preserve pairing, mirror data, drafts, downloads, and queued work.
+  must preserve pairing, provider mappings, drafts, downloads, and queued work.
 
 ## Android assistant presence
 
@@ -332,9 +333,11 @@ rules; an explicit Include is consent for that exact source. Turning capture
 off stops collection immediately, while revocation and history deletion remain
 separate, legible actions.
 
-Approved notification snapshots are Keystore-encrypted in the phone database,
-delivered through the crash-safe Tunnel outbox, and retained on both phone and Core
-for the selected period. Posted, updated, ranking-changed, and removed states
+Approved notification snapshots are delivered through the Keystore-encrypted,
+crash-safe Tunnel outbox and retained by Core for the selected period. The phone
+keeps an encrypted operational copy only while the Android notification is active
+or its removal remains unacknowledged; acknowledgement deletes that copy. Posted,
+updated, ranking-changed, and removed states
 retain Android's visible application, channel, category, conversation, sender,
 timestamps, grouping, ranking, progress, redaction, and actions without claiming
 private app history. Core exposes searchable, correlated, grouped, prioritized,
@@ -376,22 +379,26 @@ Clara supports two scopes:
   starts with an empty selection and never carries the address book into it.
 - **All contacts** requires `READ_CONTACTS`, observes provider changes while the
   capability is enabled, and synchronizes only the individually enabled fields.
-  Revocation stops provider observation, queues a Core-side disable, and retains
-  encrypted recovery data until the user explicitly deletes it.
+  Revocation silently pauses provider observation while the server retains the
+  last synchronized copy.
 
-Provider lookup URIs and identities are encrypted on the phone and never enter
-the Pipe. Core receives stable opaque UUIDs, atomic field-scoped snapshots, and
-provenance timestamps. It can search by approved names, endpoints, aliases, and
-relationships; ambiguous references remain ambiguous. Potential duplicates are
-proposals until the user explicitly links them to one person.
+The phone retains only app-private provider lookup URIs, hashed provider identities,
+source timestamps, selected/included flags, and display labels needed to reconcile
+Android. Provider identifiers never enter the Pipe. Core receives stable opaque
+UUIDs, one bounded initial snapshot, then incremental field-scoped upserts and
+removals with provenance timestamps. It can search by approved names, endpoints,
+aliases, and relationships; ambiguous references remain ambiguous. Potential
+duplicates are proposals until the user explicitly links them to one person.
 
-Contact creation and editing are always reviewable native handoffs. Clara queues
-a bounded, expiring, device-bound draft, Android shows a private confirmation,
-and the system Contacts editor owns the final Save action. The production app
-does not request `WRITE_CONTACTS` and cannot silently apply the draft. Disabling
-collection retains recovery state; deleting contact data removes the phone cache,
-provider links, and Core snapshot through the crash-safe outbox; revoking the
-paired device purges its Core contact data.
+Contact creation, editing, and deletion are device-bound server commands. With
+contact synchronization enabled and `READ_CONTACTS` plus `WRITE_CONTACTS`
+granted, Android applies them silently through the native provider and returns the resulting provider
+delta to Core; routine changes do not create prompts, toasts, or notifications.
+Phone-side changes upload before server commands are applied, so the later server
+command wins an offline collision. Disabling collection stops synchronization but
+retains provider mappings and the server snapshot. Deleting contact data separately
+removes the provider mappings and Core snapshot through the crash-safe outbox;
+revoking the paired device purges its Core contact data.
 
 ## Verification contract
 
@@ -410,7 +417,7 @@ Run the literal replacement-install check on an explicit disposable emulator:
 ANDROID_SERIAL=emulator-5554 ./scripts/test-upgrade-install.sh
 ```
 
-It installs a lower-version APK; seeds pairing, mirrored data, drafts, queued
+It installs a lower-version APK; seeds pairing, cached data, drafts, queued
 RPC work, a verified download, and a staged upload; replaces it with the current
 APK; and verifies that the new process can still use every preserved item.
 
@@ -426,9 +433,9 @@ exercises reversible chat, todo, and calendar writes, and revokes only the test
 device registration it created.
 
 The dedicated Contacts acceptance seeds a disposable Android provider record,
-synchronizes every approved field over the production Cloudflare Pipe, verifies the
-Core snapshot, then sends a real Core contact-create command back to Android and
-proves the native editor does not save without user action:
+synchronizes every approved field over the production Cloudflare Pipe, verifies
+the Core snapshot, then sends a real Core contact-create command back to Android
+and proves that the provider write returns to Core:
 
 ```sh
 ANDROID_SERIAL=emulator-5554 ./scripts/test-live-contacts.sh

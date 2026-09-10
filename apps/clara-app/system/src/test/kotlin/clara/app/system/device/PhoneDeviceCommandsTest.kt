@@ -13,6 +13,21 @@ import kotlin.test.assertTrue
 
 class PhoneDeviceCommandsTest {
 	@Test
+	fun `automatic contact delivery is reset only before execution`() {
+		assertTrue(shouldResetAutomaticContactDelivery("contact_create", "awaiting"))
+		assertTrue(!shouldResetAutomaticContactDelivery("contact_create", "processing"))
+		assertTrue(!shouldResetAutomaticContactDelivery("contact_create", "reported"))
+		assertTrue(!shouldResetAutomaticContactDelivery("message_compose", "awaiting"))
+	}
+
+	@Test
+	fun `contact mutations must remain inside the current synchronized fields`() {
+		assertTrue(contactFieldsAllowed(setOf("phones", "notes"), setOf("phone_numbers", "notes")))
+		assertTrue(!contactFieldsAllowed(setOf("phones", "notes"), setOf("phone_numbers")))
+		assertTrue(!contactFieldsAllowed(setOf("unknown"), setOf("phone_numbers")))
+	}
+
+	@Test
 	fun `current location obeys Android foreground and notification boundaries`() {
 		assertEquals(
 			PhoneLocationCommandRoute.FOREGROUND,
@@ -77,20 +92,40 @@ class PhoneDeviceCommandsTest {
 
 	@Test
 	fun `parses complete bounded contact drafts without provider references`() {
+		val fingerprint = "a".repeat(64)
 		val commands =
 			parsePhoneDeviceCommands(
 				listOf(
-					"""{"id":"82bd357a-4db0-4269-b30f-ab455cba32c1","kind":"contact_create","display_name":"Ada Lovelace","phones":[{"value":"+44 20 1234","label":"mobile"}],"emails":[{"value":"ada@example.com","label":"work"}],"organization":"Analytical Engines","job_title":"Programmer","notes":"Introduced by Charles","birthday":"--12-10","relationships":[{"name":"Charles Babbage","label":"colleague"}],"created_at":30,"expires_at":300}""",
-					"""{"id":"0edb6db4-b2ba-4be5-85ec-e35167147210","kind":"contact_edit","contact_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","emails":[{"value":"ada@lovelace.example"}],"created_at":40,"expires_at":400}""",
+					"""{"id":"82bd357a-4db0-4269-b30f-ab455cba32c1","kind":"contact_create","display_name":"Ada Lovelace","phones":[{"value":"+44 20 1234","label":"mobile"}],"emails":[{"value":"ada@example.com","label":"work"}],"organization":"Analytical Engines","job_title":"Programmer","notes":"Introduced by Charles","birthday":"--12-10","relationships":[{"name":"Charles Babbage","label":"colleague"}],"confirmation_policy":"preauthorized","created_at":30,"expires_at":300}""",
+					"""{"id":"0edb6db4-b2ba-4be5-85ec-e35167147210","kind":"contact_edit","contact_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","expected_provider_fingerprint":"$fingerprint","emails":[{"value":"ada@lovelace.example"}],"confirmation_policy":"preauthorized","created_at":40,"expires_at":400}""",
+					"""{"id":"1edb6db4-b2ba-4be5-85ec-e35167147210","kind":"contact_edit","contact_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","expected_provider_fingerprint":"$fingerprint","phones":[],"emails":[],"relationships":[],"confirmation_policy":"preauthorized","created_at":50,"expires_at":500}""",
+					"""{"id":"2edb6db4-b2ba-4be5-85ec-e35167147210","kind":"contact_edit","contact_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","expected_provider_fingerprint":"$fingerprint","organization":null,"job_title":null,"notes":null,"birthday":null,"confirmation_policy":"preauthorized","created_at":60,"expires_at":600}""",
+					"""{"id":"3edb6db4-b2ba-4be5-85ec-e35167147210","kind":"contact_delete","contact_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","expected_provider_fingerprint":"$fingerprint","confirmation_policy":"preauthorized","created_at":70,"expires_at":700}""",
 				),
 			)
 
-		assertEquals(listOf("contact_create", "contact_edit"), commands.map(PhoneDeviceCommand::kind))
+		assertEquals(listOf("contact_create", "contact_edit", "contact_edit", "contact_edit", "contact_delete"), commands.map(PhoneDeviceCommand::kind))
 		assertEquals("Ada Lovelace", commands.first().contactDraft?.displayName)
 		assertEquals("+44 20 1234", commands.first().contactDraft?.phones?.single()?.value)
 		assertEquals("--12-10", commands.first().contactDraft?.birthday)
+		assertEquals("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", commands[1].contactId)
+		assertEquals("ada@lovelace.example", commands[1].contactDraft?.emails?.single()?.value)
+		assertEquals(setOf("phones", "emails", "relationships"), commands[2].contactDraft?.suppliedFields)
+		assertEquals(setOf("organization", "job_title", "notes", "birthday"), commands[3].contactDraft?.suppliedFields)
+		assertEquals(null, commands[3].contactDraft?.organization)
 		assertEquals("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", commands.last().contactId)
-		assertEquals("ada@lovelace.example", commands.last().contactDraft?.emails?.single()?.value)
+		assertEquals(fingerprint, commands.last().expectedProviderFingerprint)
+	}
+
+	@Test
+	fun `drops contact mutations without an exact provider fingerprint`() {
+		val commands = parsePhoneDeviceCommands(
+			listOf(
+				"""{"id":"0edb6db4-b2ba-4be5-85ec-e35167147210","kind":"contact_edit","contact_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","display_name":"Ada","confirmation_policy":"preauthorized","expires_at":400}""",
+				"""{"id":"3edb6db4-b2ba-4be5-85ec-e35167147210","kind":"contact_delete","contact_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","expected_provider_fingerprint":"short","confirmation_policy":"preauthorized","expires_at":700}""",
+			),
+		)
+		assertTrue(commands.isEmpty())
 	}
 
 	@Test
@@ -109,6 +144,7 @@ class PhoneDeviceCommandsTest {
 				"""{"id":"82bd357a-4db0-4269-b30f-ab455cba32c1","kind":"contact_create","emails":[{"value":"not an email"}],"expires_at":100}""",
 				"""{"id":"82bd357a-4db0-4269-b30f-ab455cba32c1","kind":"contact_create","birthday":"2025-02-29","expires_at":100}""",
 				"""{"id":"0edb6db4-b2ba-4be5-85ec-e35167147210","kind":"contact_edit","contact_id":"content://contacts/1","display_name":"Ada","expires_at":100}""",
+				"""{"id":"0edb6db4-b2ba-4be5-85ec-e35167147211","kind":"contact_create","display_name":"Legacy draft","confirmation_policy":"always","expires_at":100}""",
 			)
 
 		assertTrue(parsePhoneDeviceCommands(rows).isEmpty())

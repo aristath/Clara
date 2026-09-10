@@ -186,16 +186,12 @@ class MainActivityLifecycleInstrumentedTest {
 	}
 
 	@Test
-	fun explicitBackgroundConnectionKeepsTheLiveServiceRunning() {
-		DataSyncService.setKeepLiveInBackground(context, true)
+	fun leavingTheAppStopsTheLiveService() {
 		ActivityScenario.launch(MainActivity::class.java).use { scenario ->
 			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE != null }
 
 			scenario.moveToState(Lifecycle.State.CREATED)
-			val stableAt = SystemClock.elapsedRealtime() + 1_000
-			compose.waitUntil(timeoutMillis = 2_000) {
-				SystemClock.elapsedRealtime() >= stableAt && DataSyncService.INSTANCE != null
-			}
+			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE == null }
 		}
 	}
 

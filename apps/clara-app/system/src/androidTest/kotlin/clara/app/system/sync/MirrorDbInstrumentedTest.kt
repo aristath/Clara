@@ -19,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -373,8 +374,14 @@ class MirrorDbInstrumentedTest {
 			assertTrue(reopened.deactivatePhoneNotificationRecord("record-1", 300))
 			assertFalse(reopened.deactivatePhoneNotificationRecord("record-1", 400))
 			assertFalse(reopened.phoneNotificationRecord("key-1", 90)?.active == true)
-			assertEquals(0, reopened.prunePhoneNotificationRecords(now = 1_100, retentionMs = 800))
-			assertEquals(1, reopened.prunePhoneNotificationRecords(now = 1_101, retentionMs = 800))
+			assertTrue(
+				reopened.enqueueOutbox(
+					"phone.notification.remove",
+					buildJsonObject { put("id", "record-1") },
+					"notification-remove-record-1",
+				),
+			)
+			reopened.completeOutboxAcknowledgement("phone.notification.remove", "notification-remove-record-1")
 			assertEquals(null, reopened.phoneNotificationRecord("key-1", 90))
 		}
 	}
@@ -621,11 +628,13 @@ class MirrorDbInstrumentedTest {
 			assertTrue(SensitivePayloadCodec.isEncoded(rawOutbox))
 			assertFalse(raw.contains("37.9838"))
 			assertFalse(rawOutbox.contains("37.9838"))
+			db.completeOutboxAcknowledgement("phone.context.observe", "context-observation")
+			assertNull(db.phoneContextObservation(observationId))
 		}
 
 		MirrorDb(context).use { reopened ->
-			assertEquals(observation.toString(), reopened.phoneContextObservation(observationId)?.payload)
-			assertEquals(1, reopened.phoneContextDataSummary().retained)
+			assertNull(reopened.phoneContextObservation(observationId))
+			assertEquals(0, reopened.phoneContextDataSummary().retained)
 		}
 	}
 
@@ -719,7 +728,7 @@ class MirrorDbInstrumentedTest {
 		val commandId = "00000000-0000-4000-8000-000000000023"
 		MirrorDb(context).use { db ->
 			assertTrue(
-				db.appendPhoneAccessibilityAudit(
+					db.appendPhoneAccessibilityAudit(
 					MirrorDb.PhoneAccessibilityAuditEvent(
 						"00000000-0000-4000-8000-000000000024",
 						commandId,
@@ -736,6 +745,26 @@ class MirrorDbInstrumentedTest {
 				listOf("todo.create", "phone.accessibility.purge"),
 				db.pendingOutbox(now = Long.MAX_VALUE).map { it.op },
 			)
+		}
+	}
+
+	@Test
+	fun acknowledgedAccessibilityAuditIsRemovedFromThePhone() {
+		val eventId = "00000000-0000-4000-8000-000000000025"
+		MirrorDb(context).use { db ->
+			assertTrue(
+				db.appendPhoneAccessibilityAudit(
+					MirrorDb.PhoneAccessibilityAuditEvent(
+						eventId = eventId,
+						commandId = "00000000-0000-4000-8000-000000000026",
+						eventType = "completed",
+						occurredAt = 100,
+					),
+					),
+				)
+				val write = db.pendingOutbox(now = Long.MAX_VALUE).single()
+			db.completeOutboxAcknowledgement(write.op, write.idemKey)
+			assertEquals(0, db.phoneAccessibilityAuditCount())
 		}
 	}
 
@@ -833,7 +862,7 @@ class MirrorDbInstrumentedTest {
 	}
 
 	@Test
-	fun contactProviderIdentityIsStableEncryptedAndNeverPlacedInTheOutbox() {
+	fun contactProviderIdentityIsStableAppPrivateAndNeverPlacedInTheOutbox() {
 		val providerReference = "content://com.android.contacts/contacts/lookup/private-key/42"
 		MirrorDb(context).use { db ->
 			val first = db.phoneContactId(providerReference, providerIdentity = "private-key", now = 100)
@@ -846,27 +875,57 @@ class MirrorDbInstrumentedTest {
 					"SELECT provider_reference FROM phone_contact_provider_map WHERE contact_id = ?",
 					arrayOf(first),
 				).use { cursor -> cursor.moveToFirst(); cursor.getString(0) }
-			assertTrue(SensitivePayloadCodec.isEncoded(raw))
-			assertFalse(raw.contains("private-key"))
+			assertEquals(movedReference, raw)
 		}
 	}
 
 	@Test
-	fun contactSnapshotCacheAndOrderedBatchOutboxCommitTogetherEncrypted() {
+	fun contactIdIsNeverReboundFromAReusedNumericAndroidId() {
 		MirrorDb(context).use { db ->
-			val records =
+			val first =
+				db.phoneContactId(
+					"content://com.android.contacts/contacts/lookup/old-key/42",
+					providerIdentity = "old-key",
+					now = 100,
+				)
+			val rebound =
+				db.phoneContactId(
+					"content://com.android.contacts/contacts/lookup/new-key/42",
+					providerIdentity = "new-key",
+					now = 200,
+				)
+			assertFalse(first == rebound)
+			assertEquals("content://com.android.contacts/contacts/lookup/old-key/42", db.phoneContactProviderReference(first))
+		}
+	}
+
+	@Test
+	fun contactSnapshotKeepsOnlyProviderStateAndEncryptsBatchedOutbox() {
+		MirrorDb(context).use { db ->
+			val sourceRecords =
 				(0 until 101).map { index ->
 					val contactId = db.phoneContactId("content://contacts/lookup/key-$index/$index", now = 100)
 					val payload =
 						buildJsonObject {
 							put("id", contactId)
 							put("schemaVersion", 1)
+							put("providerFingerprint", "a".repeat(64))
 							put("displayName", "Private contact $index")
 							put("sourceUpdatedAt", 90)
 							put("observedAt", 100)
 						}.toString()
 					MirrorDb.PhoneContactSnapshotRecord(contactId, payload, 90, 100)
 				}
+			var iteratorRequested = false
+			val records = object : AbstractList<MirrorDb.PhoneContactSnapshotRecord>() {
+				override val size: Int get() = sourceRecords.size
+				override fun get(index: Int) = sourceRecords[index]
+				override fun iterator(): Iterator<MirrorDb.PhoneContactSnapshotRecord> {
+					check(!iteratorRequested) { "The full contact snapshot was traversed more than once" }
+					iteratorRequested = true
+					return sourceRecords.iterator()
+				}
+			}
 			assertTrue(
 				db.replacePhoneContactSnapshot(
 					mode = "all",
@@ -889,36 +948,90 @@ class MirrorDbInstrumentedTest {
 			assertEquals(100, db.pendingOutbox(limit = 20)[2].payloadObject()["contacts"]?.jsonArray?.size)
 			assertEquals(1, db.pendingOutbox(limit = 20)[3].payloadObject()["contacts"]?.jsonArray?.size)
 			assertEquals(MirrorDb.PhoneContactDataSummary(retained = 101, pendingChanges = 5), db.phoneContactDataSummary())
-			val rawCache =
-				db.readableDatabase.rawQuery("SELECT payload FROM phone_contact_cache LIMIT 1", null).use { cursor ->
-					cursor.moveToFirst()
-					cursor.getString(0)
-				}
 			val rawOutbox =
 				db.readableDatabase.rawQuery("SELECT payload FROM outbox WHERE op = 'phone.contact.batch' LIMIT 1", null).use { cursor ->
 					cursor.moveToFirst()
 					cursor.getString(0)
 				}
-			assertTrue(SensitivePayloadCodec.isEncoded(rawCache))
 			assertTrue(SensitivePayloadCodec.isEncoded(rawOutbox))
-			assertFalse(rawCache.contains("Private contact"))
 			assertFalse(rawOutbox.contains("Private contact"))
+			assertFalse(db.readableDatabase.rawQuery("SELECT 1 FROM sqlite_master WHERE name='phone_contact_cache'", null).use { it.moveToFirst() })
 		}
 
 		MirrorDb(context).use { reopened ->
-			assertEquals(101, reopened.phoneContactCachedRecords().size)
+			assertEquals(101, reopened.phoneContactProviderStates().count { it.included })
 			assertEquals(5, reopened.pendingOutbox(limit = 20).size)
 		}
 	}
 
 	@Test
-	fun contactDisableRetainsRecoveryDataWhileExplicitPurgeDeletesIt() {
+	fun contactSnapshotBatchesStayWithinTheServerPayloadLimit() {
+		MirrorDb(context).use { db ->
+			val records = (0 until 12).map { index ->
+				val contactId = db.phoneContactId("content://contacts/lookup/large-$index/$index", now = 100)
+				val payload = buildJsonObject {
+					put("id", contactId)
+					put("schemaVersion", 1)
+					put("providerFingerprint", "a".repeat(64))
+					put("displayName", "Large contact $index")
+					put("notes", "n".repeat(200_000))
+					put("sourceUpdatedAt", 90)
+					put("observedAt", 100)
+				}.toString()
+				MirrorDb.PhoneContactSnapshotRecord(contactId, payload, 90, 100)
+			}
+
+			assertTrue(db.replacePhoneContactSnapshot("all", setOf("names", "notes"), records, now = 100))
+
+			val batches = db.pendingOutbox(limit = 100).filter { it.op == "phone.contact.batch" }
+			assertTrue(batches.size > 1)
+			assertTrue(batches.all { it.payloadObject().toString().toByteArray(Charsets.UTF_8).size <= 2 * 1_024 * 1_024 })
+		}
+	}
+
+	@Test
+	fun incrementalContactChangesAreConsumedOnceAndBatchedByEncodedSize() {
+		MirrorDb(context).use { db ->
+			val sourceRecords = (0 until 12).map { index ->
+				val contactId = db.phoneContactId("content://contacts/lookup/incremental-$index/$index", now = 100)
+				val payload = buildJsonObject {
+					put("id", contactId)
+					put("schemaVersion", 1)
+					put("providerFingerprint", "c".repeat(64))
+					put("displayName", "Incremental $index")
+					put("notes", "n".repeat(200_000))
+					put("sourceUpdatedAt", 90)
+					put("observedAt", 100)
+				}.toString()
+				MirrorDb.PhoneContactSnapshotRecord(contactId, payload, 90, 100)
+			}
+			var iteratorRequested = false
+			val records = object : AbstractList<MirrorDb.PhoneContactSnapshotRecord>() {
+				override val size: Int get() = sourceRecords.size
+				override fun get(index: Int) = sourceRecords[index]
+				override fun iterator(): Iterator<MirrorDb.PhoneContactSnapshotRecord> {
+					check(!iteratorRequested) { "Incremental contacts were traversed more than once" }
+					iteratorRequested = true
+					return sourceRecords.iterator()
+				}
+			}
+
+			assertTrue(db.enqueuePhoneContactChanges(records, emptyList(), now = 100))
+			val batches = db.pendingOutbox(limit = 20).filter { it.op == "phone.contact.changes" }
+			assertTrue(batches.size > 1)
+			assertTrue(batches.all { it.payloadObject().toString().toByteArray().size <= 2 * 1_024 * 1_024 })
+		}
+	}
+
+	@Test
+	fun contactDisableRetainsProviderMappingWhileExplicitPurgeDeletesIt() {
 		MirrorDb(context).use { db ->
 			val contactId = db.phoneContactId("content://contacts/lookup/key/1", now = 100)
 			val payload =
 				buildJsonObject {
 					put("id", contactId)
 					put("schemaVersion", 1)
+					put("providerFingerprint", "a".repeat(64))
 					put("displayName", "Retained person")
 					put("sourceUpdatedAt", 90)
 					put("observedAt", 100)
@@ -932,14 +1045,56 @@ class MirrorDbInstrumentedTest {
 				),
 			)
 			assertTrue(db.disablePhoneContacts("selected", setOf("names"), now = 200))
-			assertEquals(1, db.phoneContactCachedRecords().size)
+			assertEquals(1, db.phoneContactProviderStates().count { it.included })
 			assertEquals(listOf("phone.contact.configure"), db.pendingOutbox().map { it.op })
 			assertFalse(db.pendingOutbox().single().payloadObject()["enabled"]!!.jsonPrimitive.content.toBoolean())
 
 			assertTrue(db.purgePhoneContacts(now = 300))
-			assertTrue(db.phoneContactCachedRecords().isEmpty())
+			assertTrue(db.phoneContactProviderStates().isEmpty())
 			assertEquals(null, db.phoneContactProviderReference(contactId))
 			assertEquals(listOf("phone.contact.purge"), db.pendingOutbox().map { it.op })
+		}
+	}
+
+	@Test
+	fun contactMutationTargetCarriesCurrentScopeAndRevision() {
+		MirrorDb(context).use { db ->
+			val contactId = db.phoneContactId("content://contacts/lookup/scope/1", providerIdentity = "scope", now = 100)
+			assertTrue(db.setPhoneContactSelected(contactId, true, now = 110))
+			val payload = buildJsonObject {
+				put("id", contactId)
+				put("schemaVersion", 1)
+				put("providerFingerprint", "b".repeat(64))
+				put("displayName", "Scoped Ada")
+				put("sourceUpdatedAt", 90)
+				put("observedAt", 100)
+			}.toString()
+			assertTrue(db.replacePhoneContactSnapshot("selected", setOf("names"), listOf(MirrorDb.PhoneContactSnapshotRecord(contactId, payload, 90, 100)), now = 120))
+
+			assertEquals(
+				MirrorDb.PhoneContactMutationTarget("content://contacts/lookup/scope/1", included = true, selected = true, providerFingerprint = "b".repeat(64)),
+				db.phoneContactMutationTarget(contactId),
+			)
+			assertTrue(db.removePhoneContactSelection(contactId, now = 130))
+			assertEquals(false, db.phoneContactMutationTarget(contactId)?.included)
+			val removal = db.pendingOutbox(now = Long.MAX_VALUE).last { it.op == "phone.contact.changes" }
+			assertEquals(
+				"b".repeat(64),
+				removal.payloadObject()["removals"]!!.jsonArray.single().jsonObject["expectedProviderFingerprint"]!!.jsonPrimitive.content,
+			)
+		}
+	}
+
+	@Test
+	fun defaultContactFieldsIncludingNotesCanBeConfigured() {
+		MirrorDb(context).use { db ->
+			assertTrue(
+				db.configurePhoneContacts(
+					"all",
+					setOf("names", "phone_numbers", "email_addresses", "organizations", "birthdays", "relationships", "notes"),
+					now = 100,
+				),
+			)
 		}
 	}
 
@@ -1511,6 +1666,117 @@ class MirrorDbInstrumentedTest {
 					generateSequence { if (cursor.moveToNext()) cursor.getString(name) else null }.any { it == "subject" }
 				},
 			)
+		}
+	}
+
+	@Test
+	fun v29ContactMigrationPreservesThePublishedSetBeforeDroppingPayloads() {
+		context.getSharedPreferences("phone_contact_access", Context.MODE_PRIVATE).edit().putString("mode", "selected").commit()
+		lateinit var contactId: String
+		MirrorDb(context).use { current ->
+			contactId = current.phoneContactId("content://contacts/lookup/legacy/1", providerIdentity = "legacy", now = 100)
+			current.writableDatabase.execSQL(
+				"CREATE TABLE phone_contact_cache (contact_id TEXT PRIMARY KEY, payload TEXT NOT NULL, source_updated_at INTEGER NOT NULL, observed_at INTEGER NOT NULL)",
+			)
+			current.writableDatabase.execSQL(
+				"INSERT INTO phone_contact_cache(contact_id, payload, source_updated_at, observed_at) VALUES (?, '{}', 90, 100)",
+				arrayOf(contactId),
+			)
+			current.writableDatabase.version = 28
+		}
+
+		MirrorDb(context).use { upgraded ->
+			val state = upgraded.phoneContactProviderStates().single { it.contactId == contactId }
+			assertTrue(state.included)
+			assertEquals(listOf(contactId), upgraded.phoneContactSelectedReferences().map { it.contactId })
+			assertFalse(upgraded.readableDatabase.rawQuery("SELECT 1 FROM sqlite_master WHERE name='phone_contact_cache'", null).use { it.moveToFirst() })
+		}
+	}
+
+	@Test
+	fun discardingAContactDeltaForcesAFullReconciliation() {
+		val preferences = context.getSharedPreferences("phone_contact_access", Context.MODE_PRIVATE)
+		preferences.edit().putBoolean("force_full_reconciliation", false).commit()
+		MirrorDb(context).use { db ->
+			val contactId = db.phoneContactId("content://contacts/lookup/discard/1", providerIdentity = "discard", now = 100)
+			val payload =
+				buildJsonObject {
+					put("id", contactId)
+					put("schemaVersion", 1)
+					put("providerFingerprint", "a".repeat(64))
+					put("displayName", "Discarded Ada")
+					put("sourceUpdatedAt", 90)
+					put("observedAt", 100)
+				}.toString()
+			assertTrue(db.enqueuePhoneContactChanges(listOf(MirrorDb.PhoneContactSnapshotRecord(contactId, payload, 90, 100)), emptyList(), now = 100))
+			val write = db.pendingOutbox(now = Long.MAX_VALUE).single()
+			db.outboxError(write.idemKey, "terminal", retryable = false, now = 101)
+			assertTrue(db.discardOutbox(write.idemKey))
+			assertTrue(preferences.getBoolean("force_full_reconciliation", false))
+		}
+	}
+
+	@Test
+	fun terminalContactDeltaFailureForcesAFullReconciliationWithoutManualDiscard() {
+		val preferences = context.getSharedPreferences("phone_contact_access", Context.MODE_PRIVATE)
+		preferences.edit().putBoolean("force_full_reconciliation", false).commit()
+		MirrorDb(context).use { db ->
+			val contactId = db.phoneContactId("content://contacts/lookup/rejected/1", providerIdentity = "rejected", now = 100)
+			val payload =
+				buildJsonObject {
+					put("id", contactId)
+					put("schemaVersion", 1)
+					put("providerFingerprint", "a".repeat(64))
+					put("displayName", "Rejected Ada")
+					put("sourceUpdatedAt", 90)
+					put("observedAt", 100)
+				}.toString()
+			assertTrue(db.enqueuePhoneContactChanges(listOf(MirrorDb.PhoneContactSnapshotRecord(contactId, payload, 90, 100)), emptyList(), now = 100))
+			val write = db.pendingOutbox(now = Long.MAX_VALUE).single()
+
+			db.outboxError(write.idemKey, "contact_change_conflict", retryable = false, now = 101)
+
+			assertTrue(preferences.getBoolean("force_full_reconciliation", false))
+		}
+	}
+
+	@Test
+	fun retryingARejectedContactWriteRebuildsInsteadOfReplayingItsIdempotencyKey() {
+		val preferences = context.getSharedPreferences("phone_contact_access", Context.MODE_PRIVATE)
+		preferences.edit().putBoolean("force_full_reconciliation", false).commit()
+		MirrorDb(context).use { db ->
+			assertTrue(
+				db.enqueueOutbox(
+					"phone.contact.changes",
+					buildJsonObject { put("upserts", buildJsonArray { }); put("removals", buildJsonArray { }) },
+					"rejected-contact-change",
+				),
+			)
+			db.outboxError("rejected-contact-change", "contact_change_conflict", retryable = false, now = 101)
+
+			assertEquals(1, db.retryFailedPhoneContactOutbox())
+
+			assertNull(db.outboxItem("rejected-contact-change"))
+			assertTrue(preferences.getBoolean("force_full_reconciliation", false))
+		}
+	}
+
+	@Test
+	fun terminalContactSnapshotFailureAlsoForcesAFullReconciliation() {
+		val preferences = context.getSharedPreferences("phone_contact_access", Context.MODE_PRIVATE)
+		preferences.edit().putBoolean("force_full_reconciliation", false).commit()
+		MirrorDb(context).use { db ->
+			assertTrue(
+				db.enqueueOutbox(
+					"phone.contact.batch",
+					buildJsonObject { put("scanId", "00000000-0000-4000-8000-000000000031") },
+					"rejected-contact-batch",
+				),
+			)
+
+			db.outboxError("rejected-contact-batch", "contact_batch_too_large", retryable = false, now = 101)
+
+			assertTrue(preferences.getBoolean("force_full_reconciliation", false))
 		}
 	}
 

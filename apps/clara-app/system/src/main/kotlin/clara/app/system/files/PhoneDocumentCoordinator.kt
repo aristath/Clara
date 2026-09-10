@@ -128,9 +128,7 @@ object PhoneDocumentCoordinator {
 
 	fun releasePrivateConnection(context: Context) {
 		val appContext = context.applicationContext
-		if (!DataSyncService.keepLiveInBackground(appContext)) {
-			DataSyncService.stopLive(appContext)
-		}
+		DataSyncService.stopLive(appContext)
 	}
 
 	private suspend fun downloadViaPipe(

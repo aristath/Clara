@@ -18,6 +18,7 @@ enum class PhoneContactField(
 	BIRTHDAYS("birthdays"),
 	PHOTOS("photos"),
 	RELATIONSHIPS("relationships"),
+	NOTES("notes"),
 	;
 
 	companion object {
@@ -50,7 +51,29 @@ internal data class PhoneContactHeader(
 	val displayName: String,
 	val sourceUpdatedAt: Long,
 	val providerIdentity: String = providerReference,
+	val rawContactIds: List<Long> = emptyList(),
+	val dataVersions: List<Pair<Long, Long>> = emptyList(),
 )
+
+internal fun phoneContactProviderFingerprint(
+	providerIdentity: String,
+	sourceUpdatedAt: Long,
+	rawContactIds: List<Long>,
+	dataVersions: List<Pair<Long, Long>> = emptyList(),
+): String =
+	MessageDigest.getInstance("SHA-256")
+		.digest(
+			buildString {
+				append(providerIdentity)
+				append('\n')
+				append(sourceUpdatedAt.coerceAtLeast(0))
+				append('\n')
+				append(rawContactIds.distinct().sorted().joinToString(","))
+				append('\n')
+				append(dataVersions.distinct().sortedWith(compareBy<Pair<Long, Long>> { it.first }.thenBy { it.second }).joinToString(",") { "${it.first}:${it.second}" })
+			}.toByteArray(Charsets.UTF_8),
+		)
+		.joinToString("") { "%02x".format(it) }
 
 internal data class PhoneContactDataRow(
 	val providerContactId: Long,
@@ -68,6 +91,7 @@ internal object ContactMimeTypes {
 	const val EVENT = "vnd.android.cursor.item/contact_event"
 	const val PHOTO = "vnd.android.cursor.item/photo"
 	const val RELATION = "vnd.android.cursor.item/relation"
+	const val NOTE = "vnd.android.cursor.item/note"
 }
 
 internal data class PhoneContactPayload(
@@ -107,6 +131,10 @@ internal fun phoneContactPayloads(
 			buildJsonObject {
 				put("id", id)
 				put("schemaVersion", 1)
+				put(
+					"providerFingerprint",
+					phoneContactProviderFingerprint(header.providerIdentity, header.sourceUpdatedAt, header.rawContactIds, header.dataVersions),
+				)
 				put("displayName", header.displayName.trim().ifBlank { "Unnamed contact" })
 				put("sourceUpdatedAt", header.sourceUpdatedAt.coerceAtLeast(0))
 				put("observedAt", observedAt)
@@ -117,6 +145,7 @@ internal fun phoneContactPayloads(
 				if (PhoneContactField.BIRTHDAYS in fields) put("birthdays", contactBirthdays(contactRows))
 				if (PhoneContactField.PHOTOS in fields) contactPhoto(contactRows)?.let { put("photo", it) }
 				if (PhoneContactField.RELATIONSHIPS in fields) put("relationships", contactRelationships(contactRows))
+				if (PhoneContactField.NOTES in fields) put("notes", contactNotes(contactRows))
 			}
 		PhoneContactPayload(id, payload, header.sourceUpdatedAt.coerceAtLeast(0), observedAt)
 	}
@@ -131,7 +160,15 @@ internal fun requestedContactMimeTypes(fields: Set<PhoneContactField>): Set<Stri
 		if (PhoneContactField.BIRTHDAYS in fields) add(ContactMimeTypes.EVENT)
 		if (PhoneContactField.PHOTOS in fields) add(ContactMimeTypes.PHOTO)
 		if (PhoneContactField.RELATIONSHIPS in fields) add(ContactMimeTypes.RELATION)
+		if (PhoneContactField.NOTES in fields) add(ContactMimeTypes.NOTE)
 	}
+
+private fun contactNotes(rows: List<PhoneContactDataRow>): String =
+	rows.asSequence()
+		.filter { it.mimeType == ContactMimeTypes.NOTE }
+		.mapNotNull { it.values[1] }
+		.distinct()
+		.joinToString("\n")
 
 private fun contactName(rows: List<PhoneContactDataRow>): JsonObject {
 	val row = rows.firstOrNull { it.mimeType == ContactMimeTypes.NAME } ?: return JsonObject(emptyMap())
@@ -235,7 +272,7 @@ private fun kotlinx.serialization.json.JsonObjectBuilder.putTypeAndLabel(row: Ph
 }
 
 private val REQUIRED_CONTACT_PROPERTIES =
-	setOf("id", "schemaVersion", "displayName", "sourceUpdatedAt", "observedAt")
+	setOf("id", "schemaVersion", "providerFingerprint", "displayName", "sourceUpdatedAt", "observedAt")
 
 private val CONTACT_PROPERTY_BY_FIELD =
 	mapOf(
@@ -246,6 +283,7 @@ private val CONTACT_PROPERTY_BY_FIELD =
 		PhoneContactField.BIRTHDAYS to "birthdays",
 		PhoneContactField.PHOTOS to "photo",
 		PhoneContactField.RELATIONSHIPS to "relationships",
+		PhoneContactField.NOTES to "notes",
 	)
 
 private fun kotlinx.serialization.json.JsonObjectBuilder.putClean(
