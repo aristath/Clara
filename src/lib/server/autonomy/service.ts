@@ -233,9 +233,10 @@ async function loadAutonomyContext(input: {
 	options: AutonomyTickOptions
 	kind: AutonomyKind
 }): Promise<AutonomyContext> {
+	const sessionsHandle = input.options.sessionsHandle ?? getSessionsHandle(input.userId)
 	if (input.kind === "generic") {
 		const seedText = await pickAutonomySeed(input.settings).catch(() => "")
-		const notifications = loadAutonomyNotifications(input.options.sessionsHandle)
+		const notifications = loadAutonomyNotifications(sessionsHandle)
 		const sections = [seedText ? `From your memory:\n\n${seedText}` : "", notifications].filter(
 			(section): section is string => Boolean(section?.trim()),
 		)
@@ -245,7 +246,7 @@ async function loadAutonomyContext(input: {
 		}
 	}
 	const events = loadAutonomyEvents(input)
-	const notifications = loadAutonomyNotifications(input.options.sessionsHandle)
+	const notifications = loadAutonomyNotifications(sessionsHandle)
 	const sections = [events, notifications].filter((section): section is string => Boolean(section?.trim()))
 	return {
 		text: sections.join("\n\n") || llmString("autonomy.user.no_relevant_context"),

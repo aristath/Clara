@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest"
 import { createSessionsDb } from "../core/user-db"
+import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants"
 import { lockSession, makeSessionPublic, markSessionPrivate, publicSessionPrivacy, unlockSession } from "./privacy"
 
 describe("chat privacy", () => {
+	it("does not apply normal chat privacy operations to the system notification log", () => {
+		const handle = createSessionsDb(":memory:")
+		handle.stmts.insertSession.run(SYSTEM_NOTIFICATIONS_SESSION_ID, SYSTEM_NOTIFICATIONS_SESSION_ID, 1, 1, null)
+
+		expect(markSessionPrivate(SYSTEM_NOTIFICATIONS_SESSION_ID, "password", handle)).toBe(false)
+		expect(makeSessionPublic(SYSTEM_NOTIFICATIONS_SESSION_ID, handle)).toBe(false)
+		expect(unlockSession(SYSTEM_NOTIFICATIONS_SESSION_ID, "password", handle)).toBe("not_found")
+		expect(handle.stmts.getSession.get(SYSTEM_NOTIFICATIONS_SESSION_ID)).toMatchObject({ meta: "{}" })
+		handle.db.close()
+	})
+
 	it("stores a password verifier in metadata and masks the title until unlock", () => {
 		const handle = createSessionsDb(":memory:")
 		handle.stmts.insertSession.run("private-1", "Athens plans", 1, 1, null)
