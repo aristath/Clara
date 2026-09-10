@@ -265,7 +265,7 @@ class PhoneAccessScreenInstrumentedTest {
 				)
 			}
 		}
-		compose.onNodeWithText("Provider identifiers stay encrypted", substring = true).assertIsDisplayed()
+		compose.onNodeWithText("Provider identifiers stay inside Clara's app-private storage", substring = true).assertIsDisplayed()
 		compose.onNodeWithText("Use all contacts").performClick()
 		compose.runOnIdle { assertEquals(listOf("all"), actions) }
 	}
@@ -281,6 +281,7 @@ class PhoneAccessScreenInstrumentedTest {
 					state =
 						PhoneContactAccessState(
 							readGranted = true,
+							writeGranted = true,
 							consented = true,
 							enabled = true,
 							mode = PhoneContactCollectionMode.SELECTED,
@@ -387,7 +388,10 @@ class PhoneAccessScreenInstrumentedTest {
 			"Paused; Android contact access was revoked",
 			contactAccessStatus(contactState(read = false, consented = true, enabled = true, mode = PhoneContactCollectionMode.ALL)),
 		)
-		assertEquals("0 selected", contactAccessStatus(contactState(read = false, consented = true, enabled = true)))
+		assertEquals(
+			"Read only; Android contact changes are paused",
+			contactAccessStatus(contactState(read = false, consented = true, enabled = true)),
+		)
 		assertEquals("Off; access disabled", contactAccessStatus(contactState(read = true, consented = true, enabled = false)))
 		assertEquals(
 			"1 selected",
@@ -399,6 +403,10 @@ class PhoneAccessScreenInstrumentedTest {
 					selected = listOf(PhoneContactSummary("contact-1", "Ada")),
 				),
 			),
+		)
+		assertEquals(
+			"Read only; Android contact changes are paused",
+			contactState(read = true, write = false, consented = true, enabled = true).let(::contactAccessStatus),
 		)
 	}
 
@@ -418,7 +426,7 @@ class PhoneAccessScreenInstrumentedTest {
 			}
 		}
 		compose.onNodeWithText("without broad address-book permission", substring = true).assertIsDisplayed()
-		compose.onNodeWithText("Allow richer selected fields").performClick()
+		compose.onNodeWithText("Allow contact changes").performClick()
 		compose.onNodeWithText("Save").performClick()
 		compose.runOnIdle {
 			assertEquals(listOf("permission"), actions)
@@ -1845,12 +1853,14 @@ class PhoneAccessScreenInstrumentedTest {
 
 	private fun contactState(
 		read: Boolean,
+		write: Boolean = read,
 		consented: Boolean,
 		enabled: Boolean,
 		selected: List<PhoneContactSummary> = emptyList(),
 		mode: PhoneContactCollectionMode = PhoneContactCollectionMode.SELECTED,
 	) = PhoneContactAccessState(
 		readGranted = read,
+		writeGranted = write,
 		consented = consented,
 		enabled = enabled,
 		mode = mode,

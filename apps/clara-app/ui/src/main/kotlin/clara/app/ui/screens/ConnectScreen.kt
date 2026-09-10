@@ -1,10 +1,6 @@
 package clara.app.ui.screens
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +18,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,13 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import clara.app.system.data.ClaraRepository
-import clara.app.system.service.DataSyncService
 import clara.app.ui.components.QuietCard
 import clara.app.ui.model.arrayValue
 import clara.app.ui.model.bool
@@ -122,9 +113,6 @@ fun parsePairedDevices(value: JsonObject?): List<PairedDevice> =
 fun ConnectScreen(
 	repository: ClaraRepository,
 	onRepair: () -> Unit = {},
-	notificationPermissionGranted: (() -> Boolean)? = null,
-	requestNotificationPermission: (((Boolean) -> Unit) -> Unit)? = null,
-	saveBackgroundPreference: (Context, Boolean) -> Boolean = DataSyncService::setKeepLiveInBackground,
 	onUnpair: (Context) -> Boolean,
 ) {
 	val context = LocalContext.current
@@ -141,46 +129,7 @@ fun ConnectScreen(
 	var disconnectError by remember { mutableStateOf<String?>(null) }
 	var notice by remember { mutableStateOf<String?>(null) }
 	var revokeError by remember { mutableStateOf<String?>(null) }
-	var keepLive by remember { mutableStateOf(DataSyncService.keepLiveInBackground(context)) }
 	var showRevoked by rememberSaveable { mutableStateOf(false) }
-
-	fun applyBackgroundPreference(enabled: Boolean): Boolean {
-		if (!saveBackgroundPreference(context, enabled)) {
-			notice = "Couldn’t save the background connection setting. Free storage and try again."
-			return false
-		}
-		keepLive = enabled
-		notice =
-			if (enabled) {
-				"Clara will keep a private live connection with a persistent notification"
-			} else {
-				"Clara will use bounded background catch-up after you leave"
-			}
-		return true
-	}
-
-	fun onNotificationPermission(granted: Boolean) {
-		if (granted) applyBackgroundPreference(true) else notice = "Notification permission is required for a persistent live connection"
-	}
-
-	val notificationPermission =
-		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), ::onNotificationPermission)
-
-	fun changeBackgroundPreference(enabled: Boolean) {
-		if (!enabled) {
-			applyBackgroundPreference(false)
-			return
-		}
-		val granted =
-			notificationPermissionGranted?.invoke()
-				?: (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
-		if (granted) {
-			applyBackgroundPreference(true)
-		} else {
-			requestNotificationPermission?.invoke(::onNotificationPermission)
-				?: notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-		}
-	}
 
 	LaunchedEffect(refresh) {
 		loading = true
@@ -268,21 +217,11 @@ fun ConnectScreen(
 			QuietCard {
 				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 					Text("This phone", style = MaterialTheme.typography.titleMedium)
-					Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-						Column(Modifier.weight(1f)) {
-							Text("Stay connected after leaving Clara", style = MaterialTheme.typography.titleMedium)
-							Text(
-								"Uses a persistent Android notification for realtime chat.",
-								style = MaterialTheme.typography.bodyMedium,
-								color = MaterialTheme.colorScheme.onSurfaceVariant,
-							)
-						}
-						Switch(
-							checked = keepLive,
-							onCheckedChange = ::changeBackgroundPreference,
-							modifier = Modifier.semantics { contentDescription = "Stay connected in background" },
-						)
-					}
+					Text(
+						"When Clara is closed, Android performs periodic background catch-up without keeping a live connection or persistent notification.",
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
 					Text(
 						"Scan a fresh code from this Clara box to restore access. Your offline data and drafts stay on this phone.",
 						style = MaterialTheme.typography.bodyMedium,

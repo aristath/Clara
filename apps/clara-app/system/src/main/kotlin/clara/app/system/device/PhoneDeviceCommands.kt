@@ -7,7 +7,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -39,6 +38,8 @@ import clara.app.system.context.PhoneContextAccess
 import clara.app.system.context.PhoneLocationCollector
 import clara.app.system.context.PhoneLocationMode
 import clara.app.system.context.PhoneLocationPrecision
+import clara.app.system.contacts.PhoneContactAccess
+import clara.app.system.contacts.PhoneContactWriter
 import clara.app.system.health.PhoneHealthWriteRequest
 import clara.app.system.health.PhoneHealthCatalog
 import clara.app.system.health.parsePhoneHealthWrite
@@ -54,6 +55,7 @@ import clara.app.system.sync.MirrorDb
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -87,6 +89,7 @@ data class PhoneContactDraft(
 	val notes: String?,
 	val birthday: String?,
 	val relationships: List<PhoneContactRelationship>,
+	val suppliedFields: Set<String> = emptySet(),
 )
 
 data class PhoneDeviceCommand(
@@ -96,6 +99,7 @@ data class PhoneDeviceCommand(
 	val body: String?,
 	val phoneNumber: String?,
 	val contactId: String?,
+	val expectedProviderFingerprint: String? = null,
 	val contactDraft: PhoneContactDraft?,
 	val locationPrecision: PhoneLocationPrecision?,
 	val navigationQuery: String?,
@@ -202,11 +206,19 @@ object PhoneDeviceCommands {
 		val activeTags = manager.activeNotifications.mapNotNull { it.tag }.toSet()
 		val canNotify = canPost(context)
 		val locationState by lazy { PhoneContextAccess(context).state() }
+		val contactWriter by lazy { PhoneContactWriter(context) }
+		val contactAccess by lazy { PhoneContactAccess(context) }
 		var changed = 0
 
 		for ((id, delivery) in deliveries.toMap()) {
 			when {
 				id !in byId -> {
+					cancel(context, id, delivery.notificationId)
+					db.removePhoneDeviceCommandDelivery(id)
+					deliveries.remove(id)
+					changed += 1
+				}
+				shouldResetAutomaticContactDelivery(byId[id]?.kind, delivery.status) -> {
 					cancel(context, id, delivery.notificationId)
 					db.removePhoneDeviceCommandDelivery(id)
 					deliveries.remove(id)
@@ -262,6 +274,58 @@ object PhoneDeviceCommands {
 			if (command.id in deliveries) continue
 			if (command.expiresAt <= now) {
 				report(context, db, command.id, PhoneDeviceCommandResult("expired"))
+				changed += 1
+				continue
+			}
+			if (command.kind in CONTACT_SYNC_KINDS) {
+				val contactState = contactAccess.state()
+				if (
+					!contactWriter.canWrite() ||
+					!contactState.enabled ||
+					!contactState.readGranted
+				) continue
+				db.markPhoneDeviceCommandAwaiting(command.id, 0, now)
+				if (!db.claimPhoneDeviceCommand(command.id, now)) continue
+				val result =
+					runCatching {
+						val draft = command.contactDraft
+						if (draft != null && !contactFieldsAllowed(draft.suppliedFields, contactState.fields.mapTo(mutableSetOf()) { it.wireName })) {
+							error("The requested contact fields are no longer synchronized")
+						}
+						val syncResult = when (command.kind) {
+							"contact_create" -> contactAccess.reconcileCreatedContact(contactWriter.create(checkNotNull(draft)), db)
+							"contact_edit" -> {
+								val contactId = checkNotNull(command.contactId)
+								val target = db.phoneContactMutationTarget(contactId)
+									?: error("The Android contact is no longer available")
+								check(target.included && (contactState.mode.wireName != "selected" || target.selected)) {
+									"The Android contact is no longer in the synchronized scope"
+								}
+								val expected = checkNotNull(command.expectedProviderFingerprint)
+								check(target.providerFingerprint == expected) { "The contact changed after this edit was requested" }
+								contactWriter.edit(Uri.parse(target.providerReference), checkNotNull(draft), expected)
+								contactAccess.reconcile(db)
+							}
+							"contact_delete" -> {
+								val contactId = checkNotNull(command.contactId)
+								val target = db.phoneContactMutationTarget(contactId)
+									?: error("The Android contact is no longer available")
+								check(target.included && (contactState.mode.wireName != "selected" || target.selected)) {
+									"The Android contact is no longer in the synchronized scope"
+								}
+								val expected = checkNotNull(command.expectedProviderFingerprint)
+								check(target.providerFingerprint == expected) { "The contact changed after deletion was requested" }
+								contactWriter.delete(Uri.parse(target.providerReference), expected)
+								contactAccess.reconcile(db)
+							}
+							else -> error("Unsupported contact operation")
+						}
+						if (syncResult == clara.app.system.contacts.PhoneContactSyncResult.PROVIDER_UNAVAILABLE) {
+							error("Android changed the contact but reconciliation failed")
+						}
+						PhoneDeviceCommandResult("executed", "Contact synchronized with Android")
+					}.getOrElse { PhoneDeviceCommandResult("failed", it.message ?: "Android could not update the contact") }
+				report(context, db, command.id, result)
 				changed += 1
 				continue
 			}
@@ -404,7 +468,7 @@ object PhoneDeviceCommands {
 								"link_open" -> "Link opened"
 								"email_compose" -> "Email app opened"
 								"contact_open" -> "Android contact opened"
-								else -> "Android Contacts editor opened; saving remains under user control"
+								else -> error("Unsupported phone device command")
 							}
 						}
 					PhoneDeviceCommandResult(
@@ -547,8 +611,6 @@ object PhoneDeviceCommands {
 				"message_compose" -> "Compose message"
 				"call_prepare" -> "Prepare call"
 				"call_place" -> "Place call"
-				"contact_create" -> "Create contact"
-				"contact_edit" -> "Edit contact"
 				"navigation_prepare" -> if (command.navigationMode == "navigate") "Navigate" else "Show on map"
 				"alarm_set" -> "Set alarm"
 				"timer_start" -> "Start timer"
@@ -617,7 +679,7 @@ object PhoneDeviceCommands {
 					else "Review the exact text inside Clara before copying it."
 				"health_write" -> "Review exactly what Clara will add to Health Connect. Strong biometric confirmation is required."
 				"accessibility_workflow" -> command.accessibilityWorkflow?.let { "${it.steps.size} reviewed steps in ${it.allowedPackages.size} app(s)" } ?: target
-				else -> contactDraftSummary(checkNotNull(command.contactDraft))
+				else -> error("Unsupported phone device command")
 			}
 		val destination =
 			when {
@@ -923,17 +985,6 @@ fun destinationIntent(
 			Intent(Intent.ACTION_CALL, Uri.fromParts("tel", checkNotNull(command.phoneNumber), null)).apply {
 				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 			}
-		"contact_create" ->
-			contactEditorIntent(Intent.ACTION_INSERT, null, checkNotNull(command.contactDraft)).apply {
-				type = ContactsContract.Contacts.CONTENT_TYPE
-			}
-		"contact_edit" -> {
-			val target = checkNotNull(contactUri) { "The Android contact is no longer available on this phone." }
-			check(target.scheme == "content" && target.authority == ContactsContract.AUTHORITY) {
-				"The Android contact reference is invalid."
-			}
-			contactEditorIntent(Intent.ACTION_EDIT, target, checkNotNull(command.contactDraft))
-		}
 		"contact_open" -> {
 			val target = checkNotNull(contactUri) { "The Android contact is no longer available on this phone." }
 			check(target.scheme == "content" && target.authority == ContactsContract.AUTHORITY) {
@@ -1313,84 +1364,6 @@ private fun mediaSummary(command: PhoneDeviceCommand): String {
 	return command.mediaPackageName?.let { "$label · $it" } ?: "$label · active session"
 }
 
-private fun contactEditorIntent(
-	action: String,
-	uri: Uri?,
-	draft: PhoneContactDraft,
-): Intent =
-	Intent(action, uri).apply {
-		draft.displayName?.let { putExtra(ContactsContract.Intents.Insert.NAME, it) }
-		putExtra(ContactsContract.Intents.Insert.FULL_MODE, true)
-		val rows = contactDataRows(draft)
-		if (rows.isNotEmpty()) putParcelableArrayListExtra(ContactsContract.Intents.Insert.DATA, ArrayList(rows))
-		addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-	}
-
-private fun contactDataRows(draft: PhoneContactDraft): List<ContentValues> = buildList {
-	for (phone in draft.phones) {
-		add(
-			ContentValues().apply {
-				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
-				put(ContactsContract.CommonDataKinds.Phone.NUMBER, phone.value)
-				phone.label?.let {
-					put(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM)
-					put(ContactsContract.CommonDataKinds.Phone.LABEL, it)
-				}
-			},
-		)
-	}
-	for (email in draft.emails) {
-		add(
-			ContentValues().apply {
-				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE)
-				put(ContactsContract.CommonDataKinds.Email.ADDRESS, email.value)
-				email.label?.let {
-					put(ContactsContract.CommonDataKinds.Email.TYPE, ContactsContract.CommonDataKinds.Email.TYPE_CUSTOM)
-					put(ContactsContract.CommonDataKinds.Email.LABEL, it)
-				}
-			},
-		)
-	}
-	if (draft.organization != null || draft.jobTitle != null) {
-		add(
-			ContentValues().apply {
-				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE)
-				draft.organization?.let { put(ContactsContract.CommonDataKinds.Organization.COMPANY, it) }
-				draft.jobTitle?.let { put(ContactsContract.CommonDataKinds.Organization.TITLE, it) }
-			},
-		)
-	}
-	draft.notes?.let { note ->
-		add(
-			ContentValues().apply {
-				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE)
-				put(ContactsContract.CommonDataKinds.Note.NOTE, note)
-			},
-		)
-	}
-	draft.birthday?.let { birthday ->
-		add(
-			ContentValues().apply {
-				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE)
-				put(ContactsContract.CommonDataKinds.Event.START_DATE, birthday)
-				put(ContactsContract.CommonDataKinds.Event.TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY)
-			},
-		)
-	}
-	for (relationship in draft.relationships) {
-		add(
-			ContentValues().apply {
-				put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Relation.CONTENT_ITEM_TYPE)
-				put(ContactsContract.CommonDataKinds.Relation.NAME, relationship.name)
-				if (relationship.label != null) {
-					put(ContactsContract.CommonDataKinds.Relation.TYPE, ContactsContract.CommonDataKinds.Relation.TYPE_CUSTOM)
-					put(ContactsContract.CommonDataKinds.Relation.LABEL, relationship.label)
-				}
-			},
-		)
-	}
-}
-
 fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand> =
 	rows.mapNotNull { raw ->
 		runCatching {
@@ -1401,16 +1374,19 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 			val requestedBy = row.requestedBy() ?: return@runCatching null
 			val confirmationPolicy = row.string("confirmation_policy") ?: "always"
 			if (confirmationPolicy !in CONFIRMATION_POLICIES) return@runCatching null
-			if (kind != "location_current" && kind != "accessibility_workflow" && kind != "health_write" && kind != "call_place" && confirmationPolicy != "always") {
+			if (kind !in CONTACT_SYNC_KINDS && kind != "location_current" && kind != "accessibility_workflow" && kind != "health_write" && kind != "call_place" && confirmationPolicy != "always") {
 				return@runCatching null
 			}
 			val recipient = row.string("recipient")
 			val body = row.string("body", trim = false)?.trim()?.takeIf(String::isNotEmpty)
 			val phoneNumber = row.string("phone_number")
 			val contactId =
-				if (kind == "contact_edit" || kind == "contact_open") row.string("contact_id")?.lowercase()?.takeIf(UUID::matches)
+				if (kind == "contact_edit" || kind == "contact_delete" || kind == "contact_open") row.string("contact_id")?.lowercase()?.takeIf(UUID::matches)
 				else null
-			val contactDraft = if (kind.startsWith("contact_")) row.contactDraft() else null
+			val expectedProviderFingerprint =
+				if (kind == "contact_edit" || kind == "contact_delete") row.string("expected_provider_fingerprint")?.lowercase()?.takeIf(SHA256::matches)
+				else null
+			val contactDraft = if (kind == "contact_create" || kind == "contact_edit") row.contactDraft() else null
 			val locationPrecision =
 				if (kind == "location_current") {
 					when (row.string("precision")) {
@@ -1472,8 +1448,9 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				}
 				"call_prepare" -> if (phoneNumber == null || !validPhone(phoneNumber) || confirmationPolicy != "always") return@runCatching null
 				"call_place" -> if (phoneNumber == null || !validPhone(phoneNumber) || confirmationPolicy != "biometric") return@runCatching null
-				"contact_create" -> if (contactDraft == null) return@runCatching null
-				"contact_edit" -> if (contactId == null || contactDraft == null) return@runCatching null
+				"contact_create" -> if (contactDraft == null || confirmationPolicy != "preauthorized") return@runCatching null
+				"contact_edit" -> if (contactId == null || expectedProviderFingerprint == null || contactDraft == null || confirmationPolicy != "preauthorized") return@runCatching null
+				"contact_delete" -> if (contactId == null || expectedProviderFingerprint == null || confirmationPolicy != "preauthorized") return@runCatching null
 				"location_current" -> if (confirmationPolicy != "preauthorized") return@runCatching null
 				"navigation_prepare" -> {
 					if (confirmationPolicy != "always" || navigationMode == null) return@runCatching null
@@ -1541,6 +1518,7 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 				body = body,
 				phoneNumber = phoneNumber,
 				contactId = contactId,
+				expectedProviderFingerprint = expectedProviderFingerprint,
 				contactDraft = contactDraft,
 				locationPrecision = locationPrecision,
 				navigationQuery = navigationQuery,
@@ -1588,6 +1566,23 @@ fun parsePhoneDeviceCommands(rows: Collection<String>): List<PhoneDeviceCommand>
 private fun validPhone(value: String): Boolean =
 	value.length <= MAX_PHONE && value.any(Char::isDigit) && value.all { it.isDigit() || it in "+*#(). -\t" }
 
+internal fun contactFieldsAllowed(suppliedFields: Set<String>, synchronizedFields: Set<String>): Boolean =
+	suppliedFields.all { field ->
+		when (field) {
+			"display_name" -> "names"
+			"phones" -> "phone_numbers"
+			"emails" -> "email_addresses"
+			"organization", "job_title" -> "organizations"
+			"birthday" -> "birthdays"
+			"relationships" -> "relationships"
+			"notes" -> "notes"
+			else -> return@all false
+		} in synchronizedFields
+	}
+
+internal fun shouldResetAutomaticContactDelivery(kind: String?, status: String): Boolean =
+	kind in CONTACT_SYNC_KINDS && status == "awaiting"
+
 private fun validDocumentPath(value: String?): Boolean =
 	value != null &&
 		!value.startsWith('/') &&
@@ -1596,20 +1591,26 @@ private fun validDocumentPath(value: String?): Boolean =
 		value.split('/').none { it.isEmpty() || it == "." || it == ".." }
 
 private fun JsonObject.contactDraft(): PhoneContactDraft? {
-	val displayName = boundedString("display_name", MAX_CONTACT_NAME)
+	val suppliedFields = CONTACT_DRAFT_FIELDS.filterTo(mutableSetOf()) { it in this }
+	val displayName = nullableBoundedString("display_name", MAX_CONTACT_NAME)
 	val phones = labeledValues("phones", ::validPhone, MAX_PHONE)
 	val emails = labeledValues("emails", { EMAIL.matches(it) }, MAX_EMAIL)
-	val organization = boundedString("organization", MAX_CONTACT_NAME)
-	val jobTitle = boundedString("job_title", MAX_CONTACT_NAME)
-	val notes = boundedString("notes", MAX_CONTACT_NOTES, multiline = true)
-	val birthday = boundedString("birthday", 10)?.takeIf(::validBirthday) ?: if ("birthday" in this) return null else null
+	val organization = nullableBoundedString("organization", MAX_CONTACT_NAME)
+	val jobTitle = nullableBoundedString("job_title", MAX_CONTACT_NAME)
+	val notes = nullableBoundedString("notes", MAX_CONTACT_NOTES, multiline = true)
+	val birthday =
+		if (this["birthday"] is JsonNull) null
+		else nullableBoundedString("birthday", 10)?.takeIf(::validBirthday) ?: if ("birthday" in this) return null else null
 	val relationships = relationshipValues()
-	if (
-		displayName == null && phones.isEmpty() && emails.isEmpty() && organization == null && jobTitle == null &&
-		notes == null && birthday == null && relationships.isEmpty()
-	) return null
-	return PhoneContactDraft(displayName, phones, emails, organization, jobTitle, notes, birthday, relationships)
+	if (suppliedFields.isEmpty()) return null
+	return PhoneContactDraft(displayName, phones, emails, organization, jobTitle, notes, birthday, relationships, suppliedFields)
 }
+
+private fun JsonObject.nullableBoundedString(
+	key: String,
+	max: Int,
+	multiline: Boolean = false,
+): String? = if (this[key] is JsonNull) null else boundedString(key, max, multiline)
 
 private fun JsonObject.safeWebUrl(key: String): String? {
 	val value = boundedString(key, MAX_URL) ?: return null
@@ -1690,20 +1691,6 @@ private fun validBirthday(value: String): Boolean =
 		if (value.startsWith("--")) MonthDay.parse(value) else LocalDate.parse(value)
 	}.isSuccess
 
-private fun contactDraftSummary(draft: PhoneContactDraft): String =
-	buildList {
-		draft.displayName?.let { add("Name: $it") }
-		for (phone in draft.phones) add("Phone${phone.label?.let { " ($it)" }.orEmpty()}: ${phone.value}")
-		for (email in draft.emails) add("Email${email.label?.let { " ($it)" }.orEmpty()}: ${email.value}")
-		draft.organization?.let { add("Organization: $it") }
-		draft.jobTitle?.let { add("Job title: $it") }
-		draft.birthday?.let { add("Birthday: $it") }
-		for (relationship in draft.relationships) {
-			add("Relationship${relationship.label?.let { " ($it)" }.orEmpty()}: ${relationship.name}")
-		}
-		draft.notes?.let { add("Notes: $it") }
-	}.joinToString("\n").take(MAX_NOTIFICATION_DETAIL)
-
 private fun JsonObject.string(
 	key: String,
 	trim: Boolean = true,
@@ -1757,9 +1744,12 @@ private fun JsonObject.requestedBy(): String? =
 
 private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 private val KINDS =
-	setOf("message_compose", "call_prepare", "call_place", "contact_create", "contact_edit", "location_current", "navigation_prepare", "alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open", "settings_open", "link_open", "email_compose", "contact_open", "document_open", "clipboard_read", "clipboard_write", "health_write", "accessibility_workflow")
+	setOf("message_compose", "call_prepare", "call_place", "contact_create", "contact_edit", "contact_delete", "location_current", "navigation_prepare", "alarm_set", "timer_start", "flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open", "settings_open", "link_open", "email_compose", "contact_open", "document_open", "clipboard_read", "clipboard_write", "health_write", "accessibility_workflow")
 private val CONFIRMATION_POLICIES = setOf("always", "biometric", "preauthorized")
 private val DIRECT_DEVICE_ACTIONS = setOf("flashlight_set", "volume_adjust", "media_control", "dnd_set", "app_open")
+private val CONTACT_SYNC_KINDS = setOf("contact_create", "contact_edit", "contact_delete")
+private val CONTACT_DRAFT_FIELDS =
+	setOf("display_name", "phones", "emails", "organization", "job_title", "notes", "birthday", "relationships")
 private val VOLUME_STREAMS = setOf("media", "ring", "notification", "alarm")
 private val VOLUME_ACTIONS = setOf("set", "raise", "lower", "mute", "unmute")
 private val MEDIA_ACTIONS = setOf("play", "pause", "toggle", "next", "previous", "stop")
@@ -1773,7 +1763,7 @@ private const val MAX_EMAIL = 320
 private const val MAX_CONTACT_NAME = 500
 private const val MAX_CONTACT_LABEL = 100
 private const val MAX_CONTACT_VALUES = 20
-private const val MAX_CONTACT_NOTES = 4_000
+private const val MAX_CONTACT_NOTES = 200_000
 private const val MAX_NOTIFICATION_DETAIL = 2_000
 private const val MAX_BODY = 4_000
 private const val MAX_REQUESTED_BY = 200

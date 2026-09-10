@@ -9,6 +9,7 @@ export type PhoneDeviceCommandKind =
 	| "call_place"
 	| "contact_create"
 	| "contact_edit"
+	| "contact_delete"
 	| "location_current"
 	| "navigation_prepare"
 	| "alarm_set"
@@ -47,13 +48,13 @@ export interface PhoneContactRelationship {
 }
 
 export interface PhoneContactDraft {
-	displayName?: string
+	displayName?: string | null
 	phones?: PhoneContactLabeledValue[]
 	emails?: PhoneContactLabeledValue[]
-	organization?: string
-	jobTitle?: string
-	notes?: string
-	birthday?: string
+	organization?: string | null
+	jobTitle?: string | null
+	notes?: string | null
+	birthday?: string | null
 	relationships?: PhoneContactRelationship[]
 }
 
@@ -116,7 +117,8 @@ export type PhoneDeviceCommandRequest =
 	| { kind: "call_prepare"; phoneNumber: string }
 	| { kind: "call_place"; phoneNumber: string }
 	| { kind: "contact_create"; draft: PhoneContactDraft }
-	| { kind: "contact_edit"; contactId: string; draft: PhoneContactDraft }
+	| { kind: "contact_edit"; contactId: string; expectedProviderFingerprint: string; draft: PhoneContactDraft }
+	| { kind: "contact_delete"; contactId: string; expectedProviderFingerprint: string }
 	| { kind: "location_current"; precision: "approximate" | "precise" }
 	| {
 			kind: "navigation_prepare"
@@ -247,7 +249,7 @@ const MAX_EMAIL = 320
 const MAX_CONTACT_NAME = 500
 const MAX_CONTACT_LABEL = 100
 const MAX_CONTACT_VALUES = 20
-const MAX_CONTACT_NOTES = 4_000
+const MAX_CONTACT_NOTES = 200_000
 const MAX_MESSAGE_BODY = 4_000
 const MAX_RESULT_MESSAGE = 1_000
 const MAX_HEALTH_RECORD_ID = 256
@@ -292,7 +294,7 @@ const SETTINGS_PAGES = new Set([
 	"app_notifications",
 ])
 
-function trimmedOptional(value: string | undefined): string | null {
+function trimmedOptional(value: string | null | undefined): string | null {
 	const trimmed = value?.trim() ?? ""
 	return trimmed || null
 }
@@ -314,7 +316,7 @@ function hasInvalidControl(value: string, multiline: boolean): boolean {
 	return false
 }
 
-function bounded(value: string | undefined, max: number, error: string, multiline = false): string | null {
+function bounded(value: string | null | undefined, max: number, error: string, multiline = false): string | null {
 	const trimmed = trimmedOptional(value)
 	if (!trimmed) return null
 	if (trimmed.length > max || hasInvalidControl(trimmed, multiline)) throw new Error(error)
@@ -401,27 +403,46 @@ function webUrl(value: string): string {
 	return parsed.href
 }
 
-function contactDraft(draft: PhoneContactDraft): Record<string, unknown> {
+function contactDraft(draft: PhoneContactDraft, allowEmptyCollections = false): Record<string, unknown> {
 	if (!draft || typeof draft !== "object" || Array.isArray(draft)) throw new Error("contact_draft_invalid")
-	const displayName = bounded(draft.displayName, MAX_CONTACT_NAME, "contact_display_name_invalid")
-	const phones = labeledValues(draft.phones, "phone")
-	const emails = labeledValues(draft.emails, "email")
-	const organization = bounded(draft.organization, MAX_CONTACT_NAME, "contact_organization_invalid")
-	const jobTitle = bounded(draft.jobTitle, MAX_CONTACT_NAME, "contact_job_title_invalid")
-	const notes = bounded(draft.notes, MAX_CONTACT_NOTES, "contact_notes_invalid", true)
-	const birthdayValue = birthday(draft.birthday)
-	const relationshipValues = relationships(draft.relationships)
-	const result = {
-		...(displayName ? { display_name: displayName } : {}),
-		...(phones.length > 0 ? { phones } : {}),
-		...(emails.length > 0 ? { emails } : {}),
-		...(organization ? { organization } : {}),
-		...(jobTitle ? { job_title: jobTitle } : {}),
-		...(notes ? { notes } : {}),
-		...(birthdayValue ? { birthday: birthdayValue } : {}),
-		...(relationshipValues.length > 0 ? { relationships: relationshipValues } : {}),
+	const scalar = (value: string | null | undefined, max: number, error: string, multiline = false) => {
+		if (value === undefined || value === null) return value
+		const normalized = bounded(value, max, error, multiline)
+		if (normalized === null) throw new Error(error)
+		return normalized
 	}
-	if (Object.keys(result).length === 0) throw new Error("contact_content_required")
+	const displayName = scalar(draft.displayName, MAX_CONTACT_NAME, "contact_display_name_invalid")
+	const phones = draft.phones === undefined ? undefined : labeledValues(draft.phones, "phone")
+	const emails = draft.emails === undefined ? undefined : labeledValues(draft.emails, "email")
+	const organization = scalar(draft.organization, MAX_CONTACT_NAME, "contact_organization_invalid")
+	const jobTitle = scalar(draft.jobTitle, MAX_CONTACT_NAME, "contact_job_title_invalid")
+	const notes = (() => {
+		if (draft.notes === undefined || draft.notes === null) return draft.notes
+		if (!draft.notes.trim() || draft.notes.length > MAX_CONTACT_NOTES || hasInvalidControl(draft.notes, true)) {
+			throw new Error("contact_notes_invalid")
+		}
+		return draft.notes
+	})()
+	const birthdayValue =
+		draft.birthday === undefined || draft.birthday === null ? draft.birthday : birthday(draft.birthday)
+	const relationshipValues = draft.relationships === undefined ? undefined : relationships(draft.relationships)
+	const result = {
+		...(displayName !== undefined ? { display_name: displayName } : {}),
+		...(phones !== undefined ? { phones } : {}),
+		...(emails !== undefined ? { emails } : {}),
+		...(organization !== undefined ? { organization } : {}),
+		...(jobTitle !== undefined ? { job_title: jobTitle } : {}),
+		...(notes !== undefined ? { notes } : {}),
+		...(birthdayValue !== undefined ? { birthday: birthdayValue } : {}),
+		...(relationshipValues !== undefined ? { relationships: relationshipValues } : {}),
+	}
+	if (
+		Object.keys(result).length === 0 ||
+		(!allowEmptyCollections &&
+			Object.values(result).every((value) => value === null || (Array.isArray(value) && value.length === 0)))
+	) {
+		throw new Error("contact_content_required")
+	}
 	return result
 }
 
@@ -604,10 +625,18 @@ function normalizedPayload(request: PhoneDeviceCommandRequest, now: number): Rec
 		return { phone_number: phone(request.phoneNumber, "phone_number_invalid") }
 	}
 	if (request.kind === "contact_create") return contactDraft(request.draft)
-	if (request.kind === "contact_edit") {
+	if (request.kind === "contact_edit" || request.kind === "contact_delete") {
 		const contactId = request.contactId.trim().toLowerCase()
 		if (!CONTACT_ID.test(contactId)) throw new Error("phone_contact_id_invalid")
-		return { contact_id: contactId, ...contactDraft(request.draft) }
+		const expectedProviderFingerprint = request.expectedProviderFingerprint.trim().toLowerCase()
+		if (!SHA256.test(expectedProviderFingerprint)) throw new Error("phone_contact_fingerprint_invalid")
+		return request.kind === "contact_delete"
+			? { contact_id: contactId, expected_provider_fingerprint: expectedProviderFingerprint }
+			: {
+					contact_id: contactId,
+					expected_provider_fingerprint: expectedProviderFingerprint,
+					...contactDraft(request.draft, true),
+				}
 	}
 	if (request.kind === "location_current") {
 		if (request.precision !== "approximate" && request.precision !== "precise") {
@@ -944,7 +973,10 @@ export function queueNormalizedPhoneDeviceCommand(
 		request.kind === "health_write" ||
 		(request.kind === "accessibility_workflow" && payload.risk === "sensitive") ||
 		request.kind === "call_place"
-	const preauthorized = request.kind === "location_current" || (options.automationAuthorized === true && !biometric)
+	const contactSync =
+		request.kind === "contact_create" || request.kind === "contact_edit" || request.kind === "contact_delete"
+	const preauthorized =
+		contactSync || request.kind === "location_current" || (options.automationAuthorized === true && !biometric)
 	const command: PhoneDeviceCommand = {
 		id: randomUUID(),
 		device_pubkey: target,

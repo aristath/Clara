@@ -209,7 +209,7 @@ internal class ClaraVoiceInteractionSession(
 		if (discardDraft) draftStore.clear() else persistAssistantDraft()
 		voice.destroy()
 		lifecycleRegistry.currentState = Lifecycle.State.CREATED
-		if (paired && !handingOffToApp && !DataSyncService.keepLiveInBackground(context)) {
+		if (paired && !handingOffToApp) {
 			DataSyncService.stopLive(context)
 		}
 		super.onHide()

@@ -3,8 +3,6 @@ package clara.app.ui.screens
 import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -30,7 +28,6 @@ import clara.app.system.files.RemoteFile
 import clara.app.system.files.UploadResult
 import clara.app.system.data.ClaraRepository
 import clara.app.system.service.ConnectionSnapshot
-import clara.app.system.service.DataSyncService
 import clara.app.ui.design.ClaraTheme
 import clara.app.ui.files.WorkspaceFileUiActions
 import clara.app.ui.files.ArtifactUiActions
@@ -227,58 +224,21 @@ class SystemScreensInstrumentedTest {
 	}
 
 	@Test
-	fun backgroundLiveConnectionRequiresNotificationConsentAndCanBeDisabled() {
-		val context = ApplicationProvider.getApplicationContext<Context>()
-		DataSyncService.setKeepLiveInBackground(context, false)
-		var permissionResult: ((Boolean) -> Unit)? = null
-		try {
-			compose.setContent {
-				ClaraTheme {
-					ConnectScreen(
-						repository = ClaraRepository(FakeSystemSource(diagnosticsValues())),
-						notificationPermissionGranted = { false },
-						requestNotificationPermission = { callback -> permissionResult = callback },
-						onUnpair = { true },
-					)
-				}
-			}
-
-			compose.onNodeWithContentDescription("Stay connected in background").performScrollTo().performClick()
-			compose.runOnIdle {
-				assertFalse(DataSyncService.keepLiveInBackground(context))
-				checkNotNull(permissionResult)(true)
-			}
-			compose.onNodeWithText("Clara will keep a private live connection with a persistent notification").assertIsDisplayed()
-			compose.runOnIdle { assertTrue(DataSyncService.keepLiveInBackground(context)) }
-
-			compose.onNodeWithContentDescription("Stay connected in background").performClick()
-			compose.runOnIdle { assertFalse(DataSyncService.keepLiveInBackground(context)) }
-		} finally {
-			DataSyncService.setKeepLiveInBackground(context, false)
-		}
-	}
-
-	@Test
-	fun rejectedBackgroundConnectionPreferenceStaysVisibleAndRetryable() {
-		var accepted = false
+	fun backgroundCatchUpDoesNotOfferAPersistentConnection() {
 		compose.setContent {
 			ClaraTheme {
 				ConnectScreen(
 					repository = ClaraRepository(FakeSystemSource(diagnosticsValues())),
-					notificationPermissionGranted = { true },
-					saveBackgroundPreference = { _, _ -> accepted },
 					onUnpair = { true },
 				)
 			}
 		}
 
-		compose.onNodeWithContentDescription("Stay connected in background").performScrollTo().performClick()
-		compose.onNodeWithText("Couldn’t save the background connection setting. Free storage and try again.").assertIsDisplayed()
-		compose.onNodeWithContentDescription("Stay connected in background").assertIsOff()
-
-		accepted = true
-		compose.onNodeWithContentDescription("Stay connected in background").performClick()
-		compose.onNodeWithContentDescription("Stay connected in background").assertIsOn()
+		compose
+			.onNodeWithText("When Clara is closed, Android performs periodic background catch-up without keeping a live connection or persistent notification.")
+			.performScrollTo()
+			.assertIsDisplayed()
+		compose.onNodeWithContentDescription("Stay connected in background").assertDoesNotExist()
 	}
 
 	@Test

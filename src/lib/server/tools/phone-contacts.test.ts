@@ -12,6 +12,7 @@ import {
 	linkPhonePerson,
 	potentialPhoneContactDuplicates,
 	queuePhoneContactCreate,
+	queuePhoneContactDelete,
 	queuePhoneContactEdit,
 	resolvePhoneContact,
 	searchPhoneContacts,
@@ -20,11 +21,13 @@ import { pendingPhoneDeviceCommands } from "$lib/server/phone-device/commands"
 
 const PHONE_A = "phone-a-public-key"
 const PHONE_B = "phone-b-public-key"
+const PROVIDER_FINGERPRINT = "a".repeat(64)
 
 function contact(id: string, displayName: string, phone: string, email?: string): Record<string, unknown> {
 	return {
 		id,
 		schemaVersion: 1,
+		providerFingerprint: PROVIDER_FINGERPRINT,
 		displayName,
 		name: { given: displayName.split(" ")[0], family: displayName.split(" ").slice(1).join(" ") },
 		phones: [{ number: phone, normalizedNumber: phone.replace(/\D/g, ""), isPrimary: true }],
@@ -61,7 +64,11 @@ describe("phone contact knowledge tools", () => {
 			],
 		] as const) {
 			configurePhoneContacts(
-				{ enabled: true, mode: "all", fields: ["names", "phone_numbers", "email_addresses"] },
+				{
+					enabled: true,
+					mode: "all",
+					fields: ["names", "phone_numbers", "email_addresses", "birthdays", "notes"],
+				},
 				device,
 				900,
 				userDb.db,
@@ -170,18 +177,46 @@ describe("phone contact knowledge tools", () => {
 			app,
 			userDb.db,
 		)
+		const remove = queuePhoneContactDelete(
+			{ device_id: phoneAId, contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+			"ari",
+			app,
+			userDb.db,
+		)
 
-		expect(create).toMatchObject({ kind: "contact_create", device_id: phoneAId, confirmation_policy: "always" })
-		expect(edit).toMatchObject({ kind: "contact_edit", device_id: phoneAId, confirmation_policy: "always" })
+		expect(create).toMatchObject({
+			kind: "contact_create",
+			status: "pending_execution",
+			device_id: phoneAId,
+			delivery: "automatic",
+		})
+		expect(edit).toMatchObject({
+			kind: "contact_edit",
+			status: "pending_execution",
+			device_id: phoneAId,
+			delivery: "automatic",
+		})
+		expect(remove).toMatchObject({
+			kind: "contact_delete",
+			status: "pending_execution",
+			device_id: phoneAId,
+			delivery: "automatic",
+		})
 		const pending = pendingPhoneDeviceCommands(PHONE_A, Date.now(), userDb.db)
-		expect(pending).toHaveLength(2)
+		expect(pending).toHaveLength(3)
 		expect(pending).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({ kind: "contact_create", display_name: "Ada Lovelace" }),
 				expect.objectContaining({
 					kind: "contact_edit",
 					contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+					expected_provider_fingerprint: PROVIDER_FINGERPRINT,
 					emails: [{ value: "alex.new@example.com" }],
+				}),
+				expect.objectContaining({
+					kind: "contact_delete",
+					contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+					expected_provider_fingerprint: PROVIDER_FINGERPRINT,
 				}),
 			]),
 		)
@@ -197,6 +232,46 @@ describe("phone contact knowledge tools", () => {
 				userDb.db,
 			),
 		).toThrow("phone_contact_not_found")
+	})
+
+	it("preserves scalar clears and rejects writes outside the synchronized field scope", () => {
+		queuePhoneContactEdit(
+			{
+				device_id: phoneAId,
+				contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+				notes: null,
+			},
+			"ari",
+			app,
+			userDb.db,
+		)
+		expect(pendingPhoneDeviceCommands(PHONE_A, Date.now(), userDb.db)).toEqual(
+			expect.arrayContaining([expect.objectContaining({ kind: "contact_edit", notes: null })]),
+		)
+
+		configurePhoneContacts({ enabled: true, mode: "all", fields: ["names"] }, PHONE_A, Date.now(), userDb.db)
+		expect(() =>
+			queuePhoneContactEdit(
+				{
+					device_id: phoneAId,
+					contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+					emails: [{ value: "hidden@example.com" }],
+				},
+				"ari",
+				app,
+				userDb.db,
+			),
+		).toThrow("contact_field_not_synchronized")
+
+		configurePhoneContacts({ enabled: false, mode: "all", fields: ["names"] }, PHONE_A, Date.now(), userDb.db)
+		expect(() =>
+			queuePhoneContactDelete(
+				{ device_id: phoneAId, contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+				"ari",
+				app,
+				userDb.db,
+			),
+		).toThrow("contact_access_disabled")
 	})
 
 	it("never searches another user's or revoked device's contacts", () => {

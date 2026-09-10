@@ -112,14 +112,7 @@ class LiveClaraInstrumentedTest {
 					verifySecondaryNavigation()
 				}
 			}
-			DataSyncService.setKeepLiveInBackground(context, true)
 		}
-		val stableAt = SystemClock.elapsedRealtime() + 2_000
-		compose.waitUntil(timeoutMillis = 5_000) {
-			SystemClock.elapsedRealtime() >= stableAt && DataSyncService.connectionState.value.connected
-		}
-		DataSyncService.setKeepLiveInBackground(context, false)
-		DataSyncService.stopLive(context)
 		compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE == null }
 		if (!automationOnly) verifyBoundedBackgroundCatchUp()
 	}

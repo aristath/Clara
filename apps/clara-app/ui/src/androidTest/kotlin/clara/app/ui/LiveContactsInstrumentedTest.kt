@@ -1,12 +1,10 @@
 package clara.app.ui
 
 import android.Manifest
-import android.app.NotificationManager
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
 import android.util.Base64
@@ -21,9 +19,6 @@ import clara.app.system.contacts.PhoneContactSyncResult
 import clara.app.system.service.ClaraBackgroundSync
 import clara.app.system.service.DataSyncService
 import clara.app.system.sync.MirrorDb
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,19 +37,20 @@ class LiveContactsInstrumentedTest {
 		get() = InstrumentationRegistry.getInstrumentation()
 
 	@Test
-	fun synchronizesScopedContactAndRequiresNativeReviewForCoreWrite() {
+	fun synchronizesScopedContactAndAppliesCoreWriteAutomatically() {
 		val arguments = InstrumentationRegistry.getArguments()
 		val encoded = arguments.getString(ARG_PAIRING_PAYLOAD)
 		val sentinelEncoded = arguments.getString(ARG_SENTINEL)
 		assumeTrue("Run through scripts/test-live-contacts.sh", !encoded.isNullOrBlank() && !sentinelEncoded.isNullOrBlank())
 		val payload = String(Base64.decode(requireNotNull(encoded), Base64.DEFAULT), Charsets.UTF_8)
 		val displayName = String(Base64.decode(requireNotNull(sentinelEncoded), Base64.DEFAULT), Charsets.UTF_8)
+		val createdDisplayName = "Clara automatic $displayName"
 		val expectedRoute = arguments.getString(ARG_CONNECTION_ROUTE) ?: "CLOUDFLARE"
 		instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.READ_CONTACTS)
-		instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
-		assertEquals(PackageManager.PERMISSION_DENIED, context.checkSelfPermission(Manifest.permission.WRITE_CONTACTS))
+		instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.WRITE_CONTACTS)
 
 		val rawContactId = createProviderContact(displayName)
+		var createdRawContactId: Long? = null
 		try {
 			val intent = Intent(Intent.ACTION_VIEW, Uri.parse(payload), context, MainActivity::class.java)
 			ActivityScenario.launch<MainActivity>(intent).use {
@@ -71,22 +67,16 @@ class LiveContactsInstrumentedTest {
 				assertTrue("Contact collection was not acknowledged by Core", access.state().lastSyncedAt != null)
 				assertTrue("The disposable provider contact was not retained locally", access.state().retainedContacts >= 1)
 
-				val beforeReview = contactCount()
-				val notification = awaitContactCommandNotification()
-				assertEquals("Create contact", notification.notification.extras.getString("android.title"))
-				assertEquals("Android Contacts", notification.notification.extras.getString("android.subText"))
-				assertEquals("Unlock to review a phone action", notification.notification.publicVersion.extras.getString("android.text"))
-				notification.notification.actions.last().actionIntent.send()
-				awaitContactCommandResult()
-				assertEquals("Opening the native review editor silently wrote a contact", beforeReview, contactCount())
-				instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK").close()
+				createdRawContactId = awaitRawContact(createdDisplayName)
+				awaitContactWrites()
+				assertTrue("The Core contact command did not create an Android contact", contactCount() >= 2)
 			}
 		} finally {
-			DataSyncService.setKeepLiveInBackground(context, false)
 			DataSyncService.stopLive(context)
 			compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE == null }
 			ClaraBackgroundSync.cancel(context)
 			deleteProviderContact(rawContactId)
+			createdRawContactId?.let(::deleteProviderContact)
 		}
 	}
 
@@ -99,34 +89,31 @@ class LiveContactsInstrumentedTest {
 		}
 	}
 
-	private fun awaitContactCommandNotification(): android.service.notification.StatusBarNotification {
-		val manager = context.getSystemService(NotificationManager::class.java)
-		var result: android.service.notification.StatusBarNotification? = null
+	private fun awaitRawContact(displayName: String): Long {
+		var result: Long? = null
 		compose.waitUntil(timeoutMillis = COMMAND_TIMEOUT_MS) {
-			result = manager.activeNotifications.firstOrNull { notification ->
-				notification.tag?.startsWith("clara:device-command:") == true &&
-					notification.notification.extras.getString("android.title") == "Create contact"
-			}
+			result = rawContactIdForDisplayName(displayName)
 			result != null
 		}
 		return checkNotNull(result)
 	}
 
-	private fun awaitContactCommandResult() {
-		compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
-			val service = DataSyncService.INSTANCE ?: return@waitUntil false
-			service.db.pendingOutbox(limit = 200, now = Long.MAX_VALUE).any { item ->
-				if (item.op != "phone.device.command.result") return@any false
-				val body = Json.parseToJsonElement(item.payload).jsonObject
-				body["status"]?.jsonPrimitive?.content == "executed" &&
-					body["message"]?.jsonPrimitive?.content == "Android Contacts editor opened; saving remains under user control"
-			}
-		}
-		DataSyncService.INSTANCE?.nudgeWrites()
-		compose.waitUntil(timeoutMillis = WRITE_TIMEOUT_MS) {
-			val service = DataSyncService.INSTANCE ?: return@waitUntil false
-			service.db.pendingOutbox(limit = 200, now = Long.MAX_VALUE).none { it.op == "phone.device.command.result" }
-		}
+	private fun rawContactIdForDisplayName(displayName: String): Long? {
+		val contactId =
+			context.contentResolver.query(
+				ContactsContract.Contacts.CONTENT_URI,
+				arrayOf(ContactsContract.Contacts._ID),
+				"${ContactsContract.Contacts.DISPLAY_NAME_PRIMARY} = ?",
+				arrayOf(displayName),
+				null,
+			)?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null } ?: return null
+		return context.contentResolver.query(
+			ContactsContract.RawContacts.CONTENT_URI,
+			arrayOf(ContactsContract.RawContacts._ID),
+			"${ContactsContract.RawContacts.CONTACT_ID} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
+			arrayOf(contactId.toString()),
+			null,
+		)?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
 	}
 
 	private fun createProviderContact(displayName: String): Long {

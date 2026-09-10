@@ -89,6 +89,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+private val CONTACT_PERMISSIONS = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+
 internal data class AssistantAccessState(
 	val roleAvailable: Boolean,
 	val roleHeld: Boolean,
@@ -112,6 +114,7 @@ internal data class AssistantAccessState(
 	val contactAccess: PhoneContactAccessState =
 		PhoneContactAccessState(
 			readGranted = false,
+			writeGranted = false,
 			consented = false,
 			enabled = false,
 			mode = PhoneContactCollectionMode.SELECTED,
@@ -505,9 +508,12 @@ fun PhoneAccessPanel(
 			}
 		}
 	val contactPermissionRequest =
-		rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+		rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
 			state = access.state()
-			if (granted) {
+			if (state.contactAccess.readGranted && state.contactAccess.writeGranted) {
+				showContactSettings = true
+			} else if (permissions[Manifest.permission.READ_CONTACTS] == true) {
+				contactFeedback = "Contact reading is enabled. Allow contact changes to synchronize edits from Clara."
 				showContactSettings = true
 			} else {
 				contactFeedback = "Contact access remains off."
@@ -701,7 +707,7 @@ fun PhoneAccessPanel(
 				val draft = contactDraftFor(state.contactAccess, PhoneContactCollectionMode.ALL)
 				if (persistContactDraft(draft) && draftSession.activate(PhoneAccessDraftEditor.CONTACTS)) {
 					showContactPrimer = false
-					if (state.contactAccess.readGranted) showContactSettings = true else contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS)
+					contactPermissionRequest.launch(CONTACT_PERMISSIONS)
 				} else {
 					if (contactSettingsError == null) contactSettingsError = "The contact editor could not be marked active. Try again."
 					contactFeedback = contactSettingsError
@@ -798,7 +804,7 @@ fun PhoneAccessPanel(
 				showContactSettings = false
 				context.startActivity(access.applicationSettingsIntent())
 			},
-			onRequestReadPermission = { contactPermissionRequest.launch(Manifest.permission.READ_CONTACTS) },
+			onRequestReadPermission = { contactPermissionRequest.launch(CONTACT_PERMISSIONS) },
 			onDismiss = ::closeContactSettings,
 			onCancel = ::discardContactDraft,
 		)
@@ -1275,8 +1281,9 @@ internal fun contactAccessStatus(state: PhoneContactAccessState): String {
 	}
 	state.error?.let { return it }
 	if (!state.enabled) return if (state.consented) "Off; access disabled" else "Off"
+	if (!state.writeGranted) return "Read only; Android contact changes are paused"
 	return when (state.mode) {
-		PhoneContactCollectionMode.ALL -> "All contacts · ${state.retainedContacts} retained"
+		PhoneContactCollectionMode.ALL -> "All contacts · ${state.retainedContacts} synchronized"
 		PhoneContactCollectionMode.SELECTED -> "${state.selectedContacts.size} selected"
 	}
 }
@@ -1478,7 +1485,7 @@ internal fun ContactAccessPrimer(
 			Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
 				Text("Start with contacts you choose, or allow Clara to resolve people across your address book.")
 				Text(
-					"You choose the fields. Provider identifiers stay encrypted on this phone; Clara receives opaque IDs and only the approved content. Disabling retains recovery data. Deletion is separate.",
+					"You choose the fields. Provider identifiers stay inside Clara's app-private storage; Clara's server receives opaque IDs and only the approved content. Disabling pauses synchronization. Deletion is separate.",
 					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 				)
@@ -1546,23 +1553,35 @@ internal fun ContactAccessDialog(
 				if (!state.readGranted && mode == PhoneContactCollectionMode.ALL) {
 					item {
 						Text(
-							"Android contact permission is required for automatic address-book access. Existing encrypted recovery data remains until you delete it.",
+							"Android contact permission is required for automatic address-book synchronization. Clara's server copy remains available while access is paused.",
 							style = MaterialTheme.typography.bodySmall,
 							color = MaterialTheme.colorScheme.onSurfaceVariant,
 						)
 					}
 					item { TextButton(onClick = onRequestReadPermission) { Text("Allow contact access") } }
 					item { TextButton(onClick = onOpenAndroidSettings) { Text("Open Android settings") } }
-				}
-				if (delegatedPicker) {
+				} else if (!state.writeGranted) {
 					item {
 						Text(
-							"Android's picker can share a chosen contact's basic identity without broad address-book permission. Allow contact access only if you want Clara to retain selected phone numbers, email, organization, birthdays, photos, or relationship labels.",
+							"Contact changes from Clara are paused until Android allows contact writing.",
 							style = MaterialTheme.typography.bodySmall,
 							color = MaterialTheme.colorScheme.onSurfaceVariant,
 						)
 					}
-					item { TextButton(onClick = onRequestReadPermission) { Text("Allow richer selected fields") } }
+					item { TextButton(onClick = onRequestReadPermission) { Text("Allow contact changes") } }
+					item { TextButton(onClick = onOpenAndroidSettings) { Text("Open Android settings") } }
+				}
+				if (delegatedPicker) {
+					item {
+						Text(
+							"Android's picker can share a chosen contact's basic identity without broad address-book permission. Allow contact access only if you want Clara to synchronize selected phone numbers, email, organization, birthdays, photos, or relationship labels.",
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+						)
+					}
+					if (state.writeGranted) {
+						item { TextButton(onClick = onRequestReadPermission) { Text("Allow richer selected fields") } }
+					}
 				}
 				item { Text("Access", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp)) }
 				items(PhoneContactCollectionMode.entries) { option ->
@@ -1627,7 +1646,7 @@ internal fun ContactDisableConfirmation(
 		title = { Text("Turn off contact access?") },
 		text = {
 			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-				Text("Clara will stop reading Android contacts. Your encrypted selection and person links are retained so access can resume without losing identity. No Android contacts are changed.")
+				Text("Clara will stop synchronizing Android contacts. The server copy and phone-side provider mappings remain so access can resume without losing identity. No Android contacts are changed.")
 				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 			}
 		},
@@ -1649,7 +1668,7 @@ internal fun ContactDeleteConfirmation(
 		title = { Text("Delete Android contact data from Clara?") },
 		text = {
 			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-				Text("$retained retained contact records and their phone-side provider links will be deleted. Clara person knowledge already created through explicit linking remains. Nothing in Android Contacts is deleted.")
+				Text("$retained synchronized contacts will be deleted from Clara's server, together with their phone-side provider mappings. Clara person knowledge already created through explicit linking remains. Nothing in Android Contacts is deleted.")
 				error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 			}
 		},
@@ -1667,6 +1686,7 @@ private fun contactFieldLabel(field: PhoneContactField): String =
 		PhoneContactField.BIRTHDAYS -> "Birthdays"
 		PhoneContactField.PHOTOS -> "Contact photos"
 		PhoneContactField.RELATIONSHIPS -> "Relationship labels"
+		PhoneContactField.NOTES -> "Notes"
 	}
 
 private val DEFAULT_CONTACT_FIELDS =
@@ -1677,6 +1697,7 @@ private val DEFAULT_CONTACT_FIELDS =
 		PhoneContactField.ORGANIZATIONS,
 		PhoneContactField.BIRTHDAYS,
 		PhoneContactField.RELATIONSHIPS,
+		PhoneContactField.NOTES,
 	)
 
 @Composable

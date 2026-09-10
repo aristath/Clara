@@ -194,6 +194,8 @@ class MirrorDb(
 		createV26Tables(db)
 		createV27Tables(db)
 		createV28Tables(db)
+		createV29Tables(db)
+		createV30Tables(db)
 	}
 
 	private fun upgradeDatabase(
@@ -238,6 +240,8 @@ class MirrorDb(
 			createV28Tables(db)
 			db.delete("maintenance_state", "maintenance_key = ?", arrayOf(LEGACY_CACHE_MAINTENANCE))
 		}
+		if (oldVersion < 29) createV29Tables(db)
+		if (oldVersion < 30) createV30Tables(db)
 	}
 
 	private fun openDatabase(db: SQLiteDatabase) {
@@ -538,18 +542,49 @@ class MirrorDb(
 				contact_id TEXT PRIMARY KEY,
 				provider_key_hash TEXT NOT NULL UNIQUE,
 				provider_reference TEXT NOT NULL,
+				source_updated_at INTEGER NOT NULL DEFAULT -1,
+				display_name TEXT NOT NULL DEFAULT '',
+				included INTEGER NOT NULL DEFAULT 0 CHECK(included IN (0, 1)),
+				selected INTEGER NOT NULL DEFAULT 0 CHECK(selected IN (0, 1)),
 				updated_at INTEGER NOT NULL
 			)""",
 		)
-		db.execSQL(
-			"""CREATE TABLE IF NOT EXISTS phone_contact_cache (
-				contact_id TEXT PRIMARY KEY,
-				payload TEXT NOT NULL,
-				source_updated_at INTEGER NOT NULL,
-				observed_at INTEGER NOT NULL,
-				FOREIGN KEY(contact_id) REFERENCES phone_contact_provider_map(contact_id) ON DELETE CASCADE
-			)""",
-		)
+	}
+
+	private fun createV29Tables(db: SQLiteDatabase) {
+		val legacyCacheExists = tableExists(db, "phone_contact_cache")
+		if (!tableHasColumn(db, "phone_contact_provider_map", "source_updated_at")) {
+			db.execSQL("ALTER TABLE phone_contact_provider_map ADD COLUMN source_updated_at INTEGER NOT NULL DEFAULT -1")
+		}
+		if (!tableHasColumn(db, "phone_contact_provider_map", "display_name")) {
+			db.execSQL("ALTER TABLE phone_contact_provider_map ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
+		}
+		if (!tableHasColumn(db, "phone_contact_provider_map", "included")) {
+			db.execSQL("ALTER TABLE phone_contact_provider_map ADD COLUMN included INTEGER NOT NULL DEFAULT 0")
+		}
+		if (!tableHasColumn(db, "phone_contact_provider_map", "selected")) {
+			db.execSQL("ALTER TABLE phone_contact_provider_map ADD COLUMN selected INTEGER NOT NULL DEFAULT 0")
+		}
+		if (legacyCacheExists) {
+			db.execSQL(
+				"UPDATE phone_contact_provider_map SET included = 1 WHERE contact_id IN (SELECT contact_id FROM phone_contact_cache)",
+			)
+			if (appContext.getSharedPreferences("phone_contact_access", Context.MODE_PRIVATE).getString("mode", null) == "selected") {
+				db.execSQL(
+					"UPDATE phone_contact_provider_map SET selected = 1 WHERE contact_id IN (SELECT contact_id FROM phone_contact_cache)",
+				)
+			}
+			db.execSQL("DROP TABLE phone_contact_cache")
+		}
+	}
+
+	private fun createV30Tables(db: SQLiteDatabase) {
+		if (!tableHasColumn(db, "phone_contact_provider_map", "provider_fingerprint")) {
+			db.execSQL("ALTER TABLE phone_contact_provider_map ADD COLUMN provider_fingerprint TEXT")
+			appContext.getSharedPreferences(PHONE_CONTACT_PREFERENCES, Context.MODE_PRIVATE).edit()
+				.putBoolean(PHONE_CONTACT_FORCE_FULL, true)
+				.apply()
+		}
 	}
 
 	private fun createV13Tables(db: SQLiteDatabase) {
@@ -864,6 +899,20 @@ class MirrorDb(
 			while (cursor.moveToNext()) if (cursor.getString(name) == column) return@use true
 			false
 		}
+
+	private fun tableExists(
+		db: SQLiteDatabase,
+		table: String,
+	): Boolean =
+		db.query(
+			"sqlite_master",
+			arrayOf("name"),
+			"type = 'table' AND name = ?",
+			arrayOf(table),
+			null,
+			null,
+			null,
+		).use { it.moveToFirst() }
 
 	// --- mirror rows ---------------------------------------------------------
 
@@ -1281,10 +1330,7 @@ class MirrorDb(
 		payload: String,
 	): String = sensitivePayloads.decode(outboxPayloadScope(idemKey), payload)
 
-	/**
-	 * Resolve Android's long-lived lookup URI to an opaque Clara identifier.
-	 * The provider reference never leaves the phone and is encrypted at rest.
-	 */
+	/** Resolve Android's long-lived lookup URI to an opaque Clara identifier. */
 	fun phoneContactId(
 		providerReference: String,
 		providerIdentity: String = providerReference,
@@ -1295,7 +1341,7 @@ class MirrorDb(
 		val database = writableDatabase
 		database.beginTransaction()
 		try {
-			val existing =
+			val existingByIdentity =
 				database.query(
 					"phone_contact_provider_map",
 					arrayOf("contact_id"),
@@ -1305,10 +1351,12 @@ class MirrorDb(
 					null,
 					null,
 				).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+			val existing = existingByIdentity
 			if (existing != null) {
 				val values =
 					ContentValues().apply {
-						put("provider_reference", encodePhoneContactProviderReference(existing, providerReference))
+						put("provider_key_hash", digest)
+						put("provider_reference", providerReference)
 						put("updated_at", now)
 					}
 				database.update("phone_contact_provider_map", values, "contact_id = ?", arrayOf(existing))
@@ -1320,7 +1368,9 @@ class MirrorDb(
 				ContentValues().apply {
 					put("contact_id", contactId)
 					put("provider_key_hash", digest)
-					put("provider_reference", encodePhoneContactProviderReference(contactId, providerReference))
+					// This is only an opaque Android lookup URI in the app-private DB.
+					// Avoid one hardware-Keystore operation for every provider row.
+					put("provider_reference", providerReference)
 					put("updated_at", now)
 				}
 			database.insertOrThrow("phone_contact_provider_map", null, values)
@@ -1331,11 +1381,25 @@ class MirrorDb(
 		}
 	}
 
-	fun phoneContactProviderReference(contactId: String): String? =
+	fun rebindPhoneContactProvider(contactId: String, providerReference: String, providerIdentity: String, now: Long = System.currentTimeMillis()): Boolean =
+		runCatching {
+			writableDatabase.update(
+				"phone_contact_provider_map",
+				ContentValues().apply {
+					put("provider_key_hash", providerIdentity.sha256())
+					put("provider_reference", providerReference)
+					put("updated_at", now)
+				},
+				"contact_id = ?",
+				arrayOf(contactId),
+			) == 1
+		}.getOrDefault(false)
+
+	fun phoneContactMutationTarget(contactId: String): PhoneContactMutationTarget? =
 		readableDatabase
 			.query(
 				"phone_contact_provider_map",
-				arrayOf("provider_reference"),
+				arrayOf("provider_reference", "included", "selected", "provider_fingerprint"),
 				"contact_id = ?",
 				arrayOf(contactId),
 				null,
@@ -1344,14 +1408,21 @@ class MirrorDb(
 			)
 			.use { cursor ->
 				if (!cursor.moveToFirst()) return@use null
-				decodePhoneContactProviderReference(contactId, cursor.getString(0))
+				PhoneContactMutationTarget(
+					decodePhoneContactProviderReference(contactId, cursor.getString(0)),
+					cursor.getInt(1) == 1,
+					cursor.getInt(2) == 1,
+					if (cursor.isNull(3)) null else cursor.getString(3),
+				)
 			}
 
-	fun phoneContactCachedRecords(): List<PhoneContactSnapshotRecord> {
-		val result = mutableListOf<PhoneContactSnapshotRecord>()
+	fun phoneContactProviderReference(contactId: String): String? = phoneContactMutationTarget(contactId)?.providerReference
+
+	fun phoneContactProviderStates(): List<PhoneContactProviderState> {
+		val result = mutableListOf<PhoneContactProviderState>()
 		readableDatabase.query(
-			"phone_contact_cache",
-			arrayOf("contact_id", "payload", "source_updated_at", "observed_at"),
+			"phone_contact_provider_map",
+			arrayOf("contact_id", "provider_key_hash", "provider_reference", "source_updated_at", "display_name", "included", "selected", "provider_fingerprint"),
 			null,
 			null,
 			null,
@@ -1359,55 +1430,150 @@ class MirrorDb(
 			"contact_id",
 		).use { cursor ->
 			while (cursor.moveToNext()) {
-				val contactId = cursor.getString(0)
-				result +=
-					PhoneContactSnapshotRecord(
-						contactId = contactId,
-						payload = sensitivePayloads.decode(phoneContactCacheScope(contactId), cursor.getString(1)),
-						sourceUpdatedAt = cursor.getLong(2),
-						observedAt = cursor.getLong(3),
-					)
+				result += PhoneContactProviderState(
+					contactId = cursor.getString(0),
+					providerKeyHash = cursor.getString(1),
+					providerReference = decodePhoneContactProviderReference(cursor.getString(0), cursor.getString(2)),
+					sourceUpdatedAt = cursor.getLong(3),
+					displayName = cursor.getString(4),
+					included = cursor.getInt(5) == 1,
+					selected = cursor.getInt(6) == 1,
+					providerFingerprint = if (cursor.isNull(7)) null else cursor.getString(7),
+				)
 			}
 		}
 		return result
 	}
 
+	fun phoneContactSelectedReferences(): List<PhoneContactSelectedReference> {
+		val result = mutableListOf<PhoneContactSelectedReference>()
+		readableDatabase.query(
+			"phone_contact_provider_map",
+			arrayOf("contact_id", "provider_reference", "display_name"),
+			"selected = 1",
+			null,
+			null,
+			null,
+			"display_name COLLATE NOCASE, contact_id",
+		).use { cursor ->
+			while (cursor.moveToNext()) {
+				val contactId = cursor.getString(0)
+				result += PhoneContactSelectedReference(
+					contactId = contactId,
+					providerReference = decodePhoneContactProviderReference(contactId, cursor.getString(1)),
+					displayName = cursor.getString(2),
+				)
+			}
+		}
+		return result
+	}
+
+	fun phoneContactSelectedSummaries(): List<PhoneContactSummaryState> {
+		val result = mutableListOf<PhoneContactSummaryState>()
+		readableDatabase.query(
+			"phone_contact_provider_map",
+			arrayOf("contact_id", "display_name"),
+			"selected = 1",
+			null,
+			null,
+			null,
+			"display_name COLLATE NOCASE, contact_id",
+		).use { cursor ->
+			while (cursor.moveToNext()) result += PhoneContactSummaryState(cursor.getString(0), cursor.getString(1))
+		}
+		return result
+	}
+
+	fun setPhoneContactSelected(
+		contactId: String,
+		selected: Boolean,
+		now: Long = System.currentTimeMillis(),
+	): Boolean =
+		writableDatabase.update(
+			"phone_contact_provider_map",
+			ContentValues().apply {
+				put("selected", if (selected) 1 else 0)
+				put("updated_at", now)
+			},
+			"contact_id = ?",
+			arrayOf(contactId),
+		) == 1
+
+	fun removePhoneContactSelection(
+		contactId: String,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			val fingerprint =
+				database.query(
+					"phone_contact_provider_map",
+					arrayOf("provider_fingerprint"),
+					"contact_id = ? AND selected = 1",
+					arrayOf(contactId),
+					null,
+					null,
+					null,
+				).use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null }
+					?: return false
+			val changed =
+				database.update(
+					"phone_contact_provider_map",
+					ContentValues().apply {
+						put("selected", 0)
+						put("included", 0)
+						put("updated_at", now)
+					},
+					"contact_id = ? AND selected = 1",
+					arrayOf(contactId),
+				) == 1
+			if (!changed) return false
+			insertOutboxOrThrow(
+				database,
+				"phone.contact.changes",
+				buildJsonObject {
+					put("upserts", JsonArray(emptyList()))
+					put(
+						"removals",
+						JsonArray(
+							listOf(
+								buildJsonObject {
+									put("id", contactId)
+									put("expectedProviderFingerprint", fingerprint)
+								},
+							),
+						),
+					)
+				},
+				"phone-contact-changes-${UUID.randomUUID()}",
+				now,
+			)
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
 	/**
-	 * Publish one authoritative contact snapshot. Local encrypted cache replacement
-	 * and the complete ordered outbox sequence commit together or not at all.
+	 * Publish one authoritative contact snapshot. Only lightweight provider state
+	 * remains after the encrypted, crash-safe outbox sequence is acknowledged.
 	 */
 	fun replacePhoneContactSnapshot(
 		mode: String,
 		fields: Set<String>,
-		records: List<PhoneContactSnapshotRecord>,
+		records: Iterable<PhoneContactSnapshotRecord>,
 		scanId: String = UUID.randomUUID().toString(),
 		now: Long = System.currentTimeMillis(),
 	): Boolean {
 		require(mode == "all" || mode == "selected")
 		require(fields.all { it in PHONE_CONTACT_FIELDS } && now > 0)
-		require(records.map { it.contactId }.distinct().size == records.size)
-		val parsed = records.map { record ->
-			require(record.contactId.isNotBlank() && record.sourceUpdatedAt >= 0 && record.observedAt > 0)
-			val payload = Json.parseToJsonElement(record.payload).jsonObject
-			require(payload["id"]?.jsonPrimitive?.content == record.contactId)
-			payload
-		}
 		val database = writableDatabase
 		database.beginTransaction()
 		return try {
 			database.delete("outbox", "op LIKE 'phone.contact.%'", null)
-			database.delete("phone_contact_cache", null, null)
-			for (index in records.indices) {
-				val record = records[index]
-				val values =
-					ContentValues().apply {
-						put("contact_id", record.contactId)
-						put("payload", sensitivePayloads.encode(phoneContactCacheScope(record.contactId), record.payload))
-						put("source_updated_at", record.sourceUpdatedAt)
-						put("observed_at", record.observedAt)
-					}
-				database.insertOrThrow("phone_contact_cache", null, values)
-			}
+			database.update("phone_contact_provider_map", ContentValues().apply { put("included", 0) }, null, null)
 			insertOutboxOrThrow(
 				database,
 				"phone.contact.configure",
@@ -1426,27 +1592,52 @@ class MirrorDb(
 				"phone-contact-begin-$scanId",
 				now,
 			)
-			val batches = parsed.chunked(PHONE_CONTACT_BATCH_SIZE)
-			for ((batchIndex, contacts) in batches.withIndex()) {
+			val contactIds = mutableSetOf<String>()
+			val batch = ArrayList<JsonObject>(PHONE_CONTACT_BATCH_SIZE)
+			var batchIndex = 0
+			var batchBytes = 0
+			var contactCount = 0
+			fun flushBatch() {
+				if (batch.isEmpty()) return
 				insertOutboxOrThrow(
 					database,
 					"phone.contact.batch",
 					buildJsonObject {
 						put("scanId", scanId)
 						put("batchIndex", batchIndex)
-						put("contacts", JsonArray(contacts))
+						put("contacts", JsonArray(batch))
 					},
 					"phone-contact-batch-$scanId-$batchIndex",
 					now,
 				)
+				batch.clear()
+				batchBytes = 0
+				batchIndex += 1
 			}
+			for (record in records) {
+				require(record.contactId.isNotBlank() && record.sourceUpdatedAt >= 0 && record.observedAt > 0)
+				require(contactIds.add(record.contactId))
+				val payload = Json.parseToJsonElement(record.payload).jsonObject
+				require(payload["id"]?.jsonPrimitive?.content == record.contactId)
+				updatePhoneContactProviderState(database, record, included = true, now)
+				val payloadBytes = payload.encodedSize()
+				require(payloadBytes <= PHONE_CONTACT_BATCH_CONTENT_BYTES)
+				if (
+					batch.isNotEmpty() &&
+					(batch.size == PHONE_CONTACT_BATCH_SIZE || batchBytes + payloadBytes + 1 > PHONE_CONTACT_BATCH_CONTENT_BYTES)
+				) flushBatch()
+				batch += payload
+				batchBytes += payloadBytes + if (batch.size == 1) 0 else 1
+				contactCount += 1
+			}
+			flushBatch()
 			insertOutboxOrThrow(
 				database,
 				"phone.contact.scan.finish",
 				buildJsonObject {
 					put("scanId", scanId)
-					put("batchCount", batches.size)
-					put("contactCount", records.size)
+					put("batchCount", batchIndex)
+					put("contactCount", contactCount)
 				},
 				"phone-contact-finish-$scanId",
 				now,
@@ -1457,6 +1648,147 @@ class MirrorDb(
 			database.endTransaction()
 		}
 	}
+
+	/** Queue a bounded incremental delta and advance provider cursors atomically. */
+	fun enqueuePhoneContactChanges(
+		upserts: Iterable<PhoneContactSnapshotRecord>,
+		removals: List<PhoneContactRemoval>,
+		now: Long = System.currentTimeMillis(),
+	): Boolean {
+		require(now > 0)
+		require(removals.map { it.contactId }.distinct().size == removals.size)
+		val removalIds = removals.mapTo(mutableSetOf(), PhoneContactRemoval::contactId)
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			val contactIds = mutableSetOf<String>()
+			val upsertBatch = ArrayList<JsonObject>(PHONE_CONTACT_BATCH_SIZE)
+			var upsertBatchBytes = 0
+			var changed = false
+			fun queue(upsertsForWrite: List<JsonObject>, removalsForWrite: List<JsonObject>) {
+				val idemKey = "phone-contact-changes-${UUID.randomUUID()}"
+				insertOutboxOrThrow(
+					database,
+					"phone.contact.changes",
+					buildJsonObject {
+						put("upserts", JsonArray(upsertsForWrite))
+						put("removals", JsonArray(removalsForWrite))
+					},
+					idemKey,
+					now,
+				)
+			}
+			fun flushUpserts() {
+				if (upsertBatch.isEmpty()) return
+				queue(upsertBatch, emptyList())
+				upsertBatch.clear()
+				upsertBatchBytes = 0
+			}
+			for (record in upserts) {
+				require(record.contactId.isNotBlank() && record.sourceUpdatedAt >= 0 && record.observedAt > 0)
+				require(contactIds.add(record.contactId) && record.contactId !in removalIds)
+				val contact = Json.parseToJsonElement(record.payload).jsonObject
+				require(contact["id"]?.jsonPrimitive?.content == record.contactId)
+				val change = buildJsonObject {
+					put("contact", contact)
+					record.expectedProviderFingerprint?.let { put("expectedProviderFingerprint", it) }
+						?: put("expectedProviderFingerprint", JsonNull)
+				}
+				val changeBytes = change.encodedSize()
+				require(changeBytes <= PHONE_CONTACT_BATCH_CONTENT_BYTES)
+				if (
+					upsertBatch.isNotEmpty() &&
+					(upsertBatch.size == PHONE_CONTACT_BATCH_SIZE || upsertBatchBytes + changeBytes + 1 > PHONE_CONTACT_BATCH_CONTENT_BYTES)
+				) flushUpserts()
+				upsertBatch += change
+				upsertBatchBytes += changeBytes + if (upsertBatch.size == 1) 0 else 1
+				updatePhoneContactProviderState(database, record, included = true, now)
+				changed = true
+			}
+			flushUpserts()
+			val removalChanges =
+				removals.map { removal ->
+					buildJsonObject {
+						put("id", removal.contactId)
+						put("expectedProviderFingerprint", removal.expectedProviderFingerprint)
+					}
+				}
+			for (batch in phoneContactBatches(removalChanges)) queue(emptyList(), batch)
+			for ((contactId) in removals) {
+				database.update(
+					"phone_contact_provider_map",
+					ContentValues().apply { put("included", 0) },
+					"contact_id = ?",
+					arrayOf(contactId),
+				)
+				changed = true
+			}
+			if (!changed) return false
+			database.setTransactionSuccessful()
+			true
+		} finally {
+			database.endTransaction()
+		}
+	}
+
+	private fun phoneContactBatches(values: List<JsonObject>): List<List<JsonObject>> {
+		if (values.isEmpty()) return emptyList()
+		val result = mutableListOf<List<JsonObject>>()
+		var batch = ArrayList<JsonObject>(PHONE_CONTACT_BATCH_SIZE)
+		var batchBytes = 0
+		for (value in values) {
+			val valueBytes = value.encodedSize()
+			require(valueBytes <= PHONE_CONTACT_BATCH_CONTENT_BYTES)
+			if (
+				batch.isNotEmpty() &&
+				(batch.size == PHONE_CONTACT_BATCH_SIZE || batchBytes + valueBytes + 1 > PHONE_CONTACT_BATCH_CONTENT_BYTES)
+			) {
+				result += batch
+				batch = ArrayList(PHONE_CONTACT_BATCH_SIZE)
+				batchBytes = 0
+			}
+			batch += value
+			batchBytes += valueBytes + if (batch.size == 1) 0 else 1
+		}
+		if (batch.isNotEmpty()) result += batch
+		return result
+	}
+
+	private fun updatePhoneContactProviderState(
+		database: SQLiteDatabase,
+		record: PhoneContactSnapshotRecord,
+		included: Boolean,
+		now: Long,
+	) {
+		val payload = Json.parseToJsonElement(record.payload).jsonObject
+		val values =
+			ContentValues().apply {
+				put("source_updated_at", record.sourceUpdatedAt)
+				put("provider_fingerprint", payload["providerFingerprint"]?.jsonPrimitive?.content)
+				put("display_name", payload["displayName"]?.jsonPrimitive?.content.orEmpty())
+				put("included", if (included) 1 else 0)
+				put("updated_at", now)
+			}
+		check(database.update("phone_contact_provider_map", values, "contact_id = ?", arrayOf(record.contactId)) == 1) {
+			"Contact provider mapping is missing"
+		}
+	}
+
+	fun configurePhoneContacts(
+		mode: String,
+		fields: Set<String>,
+		now: Long = System.currentTimeMillis(),
+	): Boolean = replacePhoneContactControlOperation(
+		"phone.contact.configure",
+		buildJsonObject {
+			put("enabled", true)
+			put("mode", mode)
+			put("fields", JsonArray(fields.sorted().map(::JsonPrimitive)))
+		},
+		"phone-contact-configure-${UUID.randomUUID()}",
+		now,
+		forgetLocalData = false,
+	)
 
 	fun disablePhoneContacts(
 		mode: String,
@@ -1483,22 +1815,25 @@ class MirrorDb(
 			forgetLocalData = true,
 		)
 
-	fun retryFailedPhoneContactOutbox(): Int =
-		writableDatabase.update(
-			"outbox",
-			ContentValues().apply {
-				put("status", "pending")
-				put("retryable", 1)
-				put("attempts", 0)
-				putNull("last_error")
-				put("next_attempt_at", 0)
-			},
-			"status = 'failed' AND op LIKE 'phone.contact.%'",
-			null,
-		)
+	fun retryFailedPhoneContactOutbox(): Int {
+		val database = writableDatabase
+		database.beginTransaction()
+		return try {
+			val failed = database.delete("outbox", "status = 'failed' AND op LIKE 'phone.contact.%'", null)
+			if (failed == 0) return 0
+			if (
+				!appContext.getSharedPreferences(PHONE_CONTACT_PREFERENCES, Context.MODE_PRIVATE)
+					.edit().putBoolean(PHONE_CONTACT_FORCE_FULL, true).commit()
+			) return 0
+			database.setTransactionSuccessful()
+			failed
+		} finally {
+			database.endTransaction()
+		}
+	}
 
 	fun phoneContactDataSummary(): PhoneContactDataSummary {
-		val retained = readableDatabase.rawQuery("SELECT COUNT(*) FROM phone_contact_cache", null).use {
+		val retained = readableDatabase.rawQuery("SELECT COUNT(*) FROM phone_contact_provider_map WHERE included = 1", null).use {
 			it.moveToFirst()
 			it.getInt(0)
 		}
@@ -1525,7 +1860,6 @@ class MirrorDb(
 		return try {
 			database.delete("outbox", "op LIKE 'phone.contact.%'", null)
 			if (forgetLocalData) {
-				database.delete("phone_contact_cache", null, null)
 				database.delete("phone_contact_provider_map", null, null)
 			}
 			insertOutboxOrThrow(database, op, payload, idemKey, now)
@@ -1552,11 +1886,6 @@ class MirrorDb(
 			}
 		database.insertOrThrow("outbox", null, values)
 	}
-
-	private fun encodePhoneContactProviderReference(
-		contactId: String,
-		providerReference: String,
-	): String = sensitivePayloads.encode(phoneContactProviderScope(contactId), providerReference)
 
 	private fun decodePhoneContactProviderReference(
 		contactId: String,
@@ -4404,6 +4733,49 @@ class MirrorDb(
 					arrayOf(idemKey),
 				)
 			}
+			if (op == "phone.context.observe") {
+				database.delete("phone_context_observation_cache", "idem_key = ?", arrayOf(idemKey))
+			}
+			if (op == "phone.accessibility.audit") {
+				val eventId =
+					database.query(
+						"outbox",
+						arrayOf("payload"),
+						"idem_key = ?",
+						arrayOf(idemKey),
+						null,
+						null,
+						null,
+					).use { cursor ->
+						if (!cursor.moveToFirst()) return@use null
+						runCatching {
+							Json.parseToJsonElement(decodeOutboxPayload(op, idemKey, cursor.getString(0)))
+								.jsonObject["event_id"]?.jsonPrimitive?.content
+						}.getOrNull()
+					}
+				if (eventId != null) database.delete("phone_accessibility_audit", "event_id = ?", arrayOf(eventId))
+			}
+			if (op == "phone.notification.remove") {
+				val recordId =
+					database.query(
+						"outbox",
+						arrayOf("payload"),
+						"idem_key = ?",
+						arrayOf(idemKey),
+						null,
+						null,
+						null,
+					).use { cursor ->
+						if (!cursor.moveToFirst()) return@use null
+						runCatching {
+							Json.parseToJsonElement(decodeOutboxPayload(op, idemKey, cursor.getString(0)))
+								.jsonObject["id"]?.jsonPrimitive?.content
+						}.getOrNull()
+					}
+				if (recordId != null) {
+					database.delete("phone_notification_records", "record_id = ? AND active = 0", arrayOf(recordId))
+				}
+			}
 			database.delete("outbox", "idem_key = ?", arrayOf(idemKey))
 			database.setTransactionSuccessful()
 		} finally {
@@ -4488,13 +4860,13 @@ class MirrorDb(
 		error: String,
 		retryable: Boolean = true,
 		now: Long = System.currentTimeMillis(),
-	) {
+	): Boolean {
 		val db = writableDatabase
 		val current =
-			db.query("outbox", arrayOf("attempts"), "idem_key = ?", arrayOf(idemKey), null, null, null).use {
-				if (it.moveToFirst()) it.getInt(0) else return
+			db.query("outbox", arrayOf("attempts", "op"), "idem_key = ?", arrayOf(idemKey), null, null, null).use {
+				if (it.moveToFirst()) it.getInt(0) to it.getString(1) else return false
 			}
-		val attempts = current + 1
+		val attempts = current.first + 1
 		val backoff = minOf(MAX_RETRY_DELAY_MS, BASE_RETRY_DELAY_MS * (1L shl minOf(attempts - 1, 10)))
 		val values =
 			ContentValues().apply {
@@ -4505,6 +4877,12 @@ class MirrorDb(
 				put("next_attempt_at", if (retryable) now + backoff else Long.MAX_VALUE)
 			}
 		db.update("outbox", values, "idem_key = ?", arrayOf(idemKey))
+		val requiresContactResync = !retryable && current.second.startsWith("phone.contact.")
+		if (requiresContactResync) {
+			appContext.getSharedPreferences(PHONE_CONTACT_PREFERENCES, Context.MODE_PRIVATE)
+				.edit().putBoolean(PHONE_CONTACT_FORCE_FULL, true).commit()
+		}
+		return requiresContactResync
 	}
 
 	fun failedOutbox(): List<OutboxItem> = outboxByStatus("failed")
@@ -4677,10 +5055,16 @@ class MirrorDb(
 					if (dependency in discarded) discarded += item.idemKey
 				}
 			} while (discarded.size != before)
+			val contactDiscarded = items.any { it.idemKey in discarded && it.op.startsWith("phone.contact.") }
 			for (discardedIdemKey in discarded) {
 				database.delete("outbox", "idem_key = ?", arrayOf(discardedIdemKey))
 				database.delete("chat_history_projections", "idem_key = ?", arrayOf(discardedIdemKey))
 			}
+			if (
+				contactDiscarded &&
+				!appContext.getSharedPreferences(PHONE_CONTACT_PREFERENCES, Context.MODE_PRIVATE)
+					.edit().putBoolean(PHONE_CONTACT_FORCE_FULL, true).commit()
+			) return false
 			database.setTransactionSuccessful()
 			true
 		} finally {
@@ -5035,6 +5419,38 @@ class MirrorDb(
 		val payload: String,
 		val sourceUpdatedAt: Long,
 		val observedAt: Long,
+		val expectedProviderFingerprint: String? = null,
+	)
+
+	data class PhoneContactRemoval(val contactId: String, val expectedProviderFingerprint: String)
+
+	data class PhoneContactProviderState(
+		val contactId: String,
+		val providerKeyHash: String,
+		val providerReference: String,
+		val sourceUpdatedAt: Long,
+		val displayName: String,
+		val included: Boolean,
+		val selected: Boolean,
+		val providerFingerprint: String?,
+	)
+
+	data class PhoneContactMutationTarget(
+		val providerReference: String,
+		val included: Boolean,
+		val selected: Boolean,
+		val providerFingerprint: String?,
+	)
+
+	data class PhoneContactSelectedReference(
+		val contactId: String,
+		val providerReference: String,
+		val displayName: String,
+	)
+
+	data class PhoneContactSummaryState(
+		val contactId: String,
+		val displayName: String,
 	)
 
 	data class PhoneContactDataSummary(
@@ -5193,7 +5609,9 @@ class MirrorDb(
 	companion object {
 		private const val TAG = "MirrorDb"
 		const val NAME = "mirror.db"
-		const val VERSION = 28
+		private const val PHONE_CONTACT_PREFERENCES = "phone_contact_access"
+		private const val PHONE_CONTACT_FORCE_FULL = "force_full_reconciliation"
+		const val VERSION = 30
 		private val sharedDatabases = mutableMapOf<String, SharedDatabase>()
 
 		private fun acquireDatabase(
@@ -5233,6 +5651,7 @@ class MirrorDb(
 		private const val DAY_MS = 24L * 60 * 60 * 1_000
 		private const val PHONE_NOTIFICATION_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
 		private const val PHONE_CONTACT_BATCH_SIZE = 100
+		private const val PHONE_CONTACT_BATCH_CONTENT_BYTES = 2 * 1_024 * 1_024 - 1_024
 		private const val MAX_AUTOMATION_EVENTS_PER_BATCH = 100
 		private const val MAX_AUTOMATION_EVENT_BATCH_BYTES = 4 * 1_024 * 1_024
 		private const val MAX_AUTOMATION_EVENT_BATCHES_PER_FLUSH = 100
@@ -5248,6 +5667,7 @@ class MirrorDb(
 				"birthdays",
 				"photos",
 				"relationships",
+				"notes",
 			)
 		private val PHONE_ACCESSIBILITY_TERMINAL_STATUSES = setOf("stopped", "failed", "completed")
 		private val PHONE_ACCESSIBILITY_EVENT_TYPES =
@@ -5280,8 +5700,6 @@ class MirrorDb(
 
 		private fun phoneContactProviderScope(contactId: String): String = "phone-contact-provider:$contactId"
 
-		private fun phoneContactCacheScope(contactId: String): String = "phone-contact-cache:$contactId"
-
 		private fun phoneContextObservationScope(observationId: String): String = "phone-context-observation:$observationId"
 
 		private fun automationEventPayloadScope(eventId: String): String = "automation-event:$eventId"
@@ -5302,3 +5720,5 @@ class MirrorDb(
 
 private fun String.sha256(): String =
 	MessageDigest.getInstance("SHA-256").digest(toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+private fun JsonObject.encodedSize(): Int = toString().toByteArray(Charsets.UTF_8).size

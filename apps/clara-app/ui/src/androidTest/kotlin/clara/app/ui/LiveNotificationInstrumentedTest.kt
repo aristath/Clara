@@ -89,7 +89,6 @@ class LiveNotificationInstrumentedTest {
 		} finally {
 			PhoneNotificationSettings(context).clear()
 			shell("am broadcast -n $FIXTURE_RECEIVER --es op notification_reset")
-			DataSyncService.setKeepLiveInBackground(context, false)
 			DataSyncService.stopLive(context)
 			waitUntil(5_000) { DataSyncService.INSTANCE == null }
 			ClaraBackgroundSync.cancel(context)

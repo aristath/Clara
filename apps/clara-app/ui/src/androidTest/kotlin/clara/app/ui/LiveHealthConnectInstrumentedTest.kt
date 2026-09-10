@@ -246,7 +246,6 @@ class LiveHealthConnectInstrumentedTest {
 	}
 
 	private fun stopLiveSync() {
-		DataSyncService.setKeepLiveInBackground(context, false)
 		DataSyncService.stopLive(context)
 		compose.waitUntil(timeoutMillis = 5_000) { DataSyncService.INSTANCE == null }
 		ClaraBackgroundSync.cancel(context)

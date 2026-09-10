@@ -34,7 +34,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Drives mirror freshness over a live [PipeConnection], delegating the
@@ -63,6 +62,7 @@ class SyncEngine(
 	var onWriteAcked: (op: String, idemKey: String, ref: JsonObject?) -> Unit = { _, _, _ -> }
 	var onOutboxChanged: () -> Unit = {}
 	var onChatSessionInvalidated: () -> Unit = {}
+	var onPhoneContactResyncRequired: () -> Unit = {}
 
 	private var liveSync: EventDrivenSyncLoop? = null
 
@@ -96,7 +96,7 @@ class SyncEngine(
 		liveSync =
 			EventDrivenSyncLoop(
 				scope = scope,
-				synchronize = { outboundFirst -> mutex.withLock { cycleOnce(outboundFirst) } },
+				synchronize = { mutex.withLock { cycleOnce() } },
 				onFailure = { failure ->
 					lastError = "sync failed: ${failure.message ?: failure::class.java.simpleName}"
 					Log.w(TAG, "event-driven sync failed", failure)
@@ -115,7 +115,7 @@ class SyncEngine(
 	fun nudgeWrites() {
 		val c = connector ?: return
 		if (!c.isOpen) return
-		liveSync?.wake(outboundFirst = true)
+		liveSync?.wake()
 	}
 
 	/** Perform one bounded caller-owned catch-up without starting the live loop. */
@@ -142,14 +142,14 @@ class SyncEngine(
 			block(c)
 		}
 
-	private suspend fun cycleOnce(outboundFirst: Boolean = false) {
+	private suspend fun cycleOnce() {
 		val c = connector ?: return
 		db.flushAutomationEventBatches()
 		runSyncCycle(
 			pull = { pullMirror(c) },
 			drain = { drainOutbox(c) },
 			reconcile = ::reconcileAutomationLocalOwnership,
-			outboundFirst = outboundFirst,
+			outboundFirst = true,
 		)
 	}
 
@@ -273,6 +273,7 @@ class SyncEngine(
 	private suspend fun drainOutbox(c: PipeConnection): Boolean {
 		var changed = false
 		for (item in db.pendingOutbox()) {
+			if (db.outboxItem(item.idemKey) == null) continue
 			val payload = item.payloadObject()
 			if (shouldDeferOutboxWrite(payload) { dependency -> db.outboxItem(dependency) != null }) continue
 			try {
@@ -339,7 +340,10 @@ class SyncEngine(
 						onChatSessionInvalidated()
 						return true
 					}
-					db.outboxError(item.idemKey, error ?: "write failed", retryable = retryable)
+					if (db.outboxError(item.idemKey, error ?: "write failed", retryable = retryable)) {
+						onPhoneContactResyncRequired()
+						changed = true
+					}
 					onOutboxChanged()
 				}
 			} catch (t: Throwable) {
@@ -451,21 +455,18 @@ class SyncEngine(
  */
 internal class EventDrivenSyncLoop(
 	scope: CoroutineScope,
-	private val synchronize: suspend (outboundFirst: Boolean) -> Unit,
+	private val synchronize: suspend () -> Unit,
 	private val onFailure: (Throwable) -> Unit = {},
 	private val initialRetryDelayMs: Long = 1_000L,
 	private val maximumRetryDelayMs: Long = 30_000L,
 ) : AutoCloseable {
 	private val wakeups = Channel<Unit>(Channel.CONFLATED)
-	private val outboundRequested = AtomicBoolean(false)
 	private val job: Job =
 		scope.launch {
 			for (ignored in wakeups) {
 				var retryDelayMs = initialRetryDelayMs
-				var outboundFirst = outboundRequested.getAndSet(false)
 				while (isActive) {
-					outboundFirst = outboundFirst || outboundRequested.getAndSet(false)
-					val failure = runCatching { synchronize(outboundFirst) }.exceptionOrNull()
+					val failure = runCatching { synchronize() }.exceptionOrNull()
 					if (failure == null) break
 					onFailure(failure)
 					delay(retryDelayMs)
@@ -478,8 +479,7 @@ internal class EventDrivenSyncLoop(
 		wake()
 	}
 
-	fun wake(outboundFirst: Boolean = false) {
-		if (outboundFirst) outboundRequested.set(true)
+	fun wake() {
 		wakeups.trySend(Unit)
 	}
 
@@ -511,11 +511,12 @@ internal val MIRROR_STATE_ENTITIES =
 	)
 
 /**
- * Pull first so a slow or backlogged outbox can never starve commands and
- * notifications sent from Clara to the phone. Pulls, drains, and local
- * reconciliation then settle as a bounded loop: a follow-up pull may itself
- * create durable work, such as a newly displayed notification receipt, which
- * must be sent before a one-time background worker exits.
+ * Upload durable phone-side changes before pulling commands from Clara. This
+ * gives a later server mutation deterministic last-writer precedence when the
+ * same provider record changed on both sides while the phone was offline.
+ * Pulls, drains, and local reconciliation then settle as a bounded loop: a
+ * follow-up pull may itself create durable work which must be sent before a
+ * one-time background worker exits.
  */
 internal suspend fun runSyncCycle(
 	pull: suspend () -> Unit,

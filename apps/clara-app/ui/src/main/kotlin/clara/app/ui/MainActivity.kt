@@ -248,9 +248,7 @@ class MainActivity : ComponentActivity() {
 							if (DataSyncService.hasPairing(context)) {
 								clara.app.system.sync.MirrorDb(context).use { PhoneDeviceCommands.reconcile(context, it) }
 							}
-							if (!DataSyncService.keepLiveInBackground(context)) {
-								DataSyncService.stopLive(context)
-							}
+							DataSyncService.stopLive(context)
 						}
 					}
 				}

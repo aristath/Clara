@@ -41,6 +41,7 @@ class SyncCycleOrderTest {
 					calls += "reconcile"
 					false
 				},
+				outboundFirst = false,
 			)
 
 			assertEquals(listOf("pull", "drain", "reconcile"), calls)
