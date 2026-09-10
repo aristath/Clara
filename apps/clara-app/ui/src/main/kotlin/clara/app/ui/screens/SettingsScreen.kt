@@ -773,6 +773,9 @@ private fun ContextSettingsCard(
 				"Compact on Core before the model runs out of context",
 				draft.contextCompactionEnabled,
 			) { onChange(draft.copy(contextCompactionEnabled = it)) }
+			SettingTextField("Compaction model (blank = active model)", draft.contextCompactionModel) {
+				onChange(draft.copy(contextCompactionModel = it))
+			}
 			NumberField("Context reserve (%)", draft.contextCompactionReservePercent) {
 				onChange(draft.copy(contextCompactionReservePercent = it))
 			}

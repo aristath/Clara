@@ -47,6 +47,7 @@ const tools: BuiltinTool[] = [
 const toolByName = buildToolIndex(tools)
 
 const toolCategories: Record<string, string> = {
+	read_tool_result: "Files",
 	read_file: "Files",
 	write_file: "Files",
 	list_directory: "Files",
@@ -124,6 +125,7 @@ const toolCategories: Record<string, string> = {
 	update_memory: "Memory",
 	delete_memory: "Memory",
 	search_previous_chats: "Chat",
+	read_chat_messages: "Chat",
 	edit_image: "Images",
 	attach_image: "Images",
 	spawn_agent: "Context",

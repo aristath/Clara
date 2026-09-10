@@ -40,6 +40,96 @@ describe("createSessionsDb", () => {
 		}
 	})
 
+	it("adds non-destructive context tables without rewriting existing history", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-context-schema-migration-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const legacy = new Database(path)
+			legacy.pragma("foreign_keys = ON")
+			legacy.exec(`
+				CREATE TABLE sessions (
+					id TEXT PRIMARY KEY,
+					name TEXT NOT NULL,
+					created_at INTEGER NOT NULL,
+					updated_at INTEGER NOT NULL,
+					agent_id TEXT
+				);
+				CREATE TABLE messages (
+					id INTEGER PRIMARY KEY AUTOINCREMENT,
+					session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+					role TEXT NOT NULL,
+					content TEXT NOT NULL,
+					created_at INTEGER NOT NULL
+				);
+				CREATE TABLE reactions (
+					message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+					type TEXT NOT NULL,
+					created_at INTEGER NOT NULL,
+					processed INTEGER NOT NULL DEFAULT 0
+				);
+				CREATE TABLE message_embeddings (
+					message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+					model TEXT NOT NULL,
+					dim INTEGER NOT NULL,
+					embedding BLOB NOT NULL,
+					content_hash TEXT NOT NULL,
+					created_at INTEGER NOT NULL
+				);
+				INSERT INTO sessions VALUES ('legacy', 'Legacy', 1, 2, NULL);
+				INSERT INTO messages (id, session_id, role, content, created_at)
+				VALUES (41, 'legacy', 'user', '{"version":1,"parts":[{"type":"text","text":"exact"}]}', 3);
+				INSERT INTO reactions VALUES (41, 'heart', 4, 0);
+				INSERT INTO message_embeddings VALUES (41, 'embed', 1, X'00000000', 'hash', 5);
+			`)
+			legacy.close()
+
+			const migrated = createSessionsDb(path)
+			try {
+				const message = migrated.db.prepare(`SELECT * FROM messages WHERE id = 41`).get() as Record<
+					string,
+					unknown
+				>
+				expect(message).toMatchObject({
+					id: 41,
+					session_id: "legacy",
+					role: "user",
+					content: '{"version":1,"parts":[{"type":"text","text":"exact"}]}',
+					created_at: 3,
+					kind: "raw",
+					state: "final",
+				})
+				expect(migrated.db.prepare(`SELECT * FROM reactions WHERE message_id = 41`).get()).toBeTruthy()
+				expect(migrated.db.prepare(`SELECT * FROM message_embeddings WHERE message_id = 41`).get()).toBeTruthy()
+				expect(migrated.stmts.searchRawMessagesLexically.all('"exact"', 10)).toMatchObject([{ id: 41 }])
+				const tables = migrated.db
+					.prepare(
+						`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN
+						 ('message_summaries', 'summary_sources', 'summary_raw_sources', 'context_snapshots',
+						  'context_snapshot_items', 'session_context_state', 'tool_result_files') ORDER BY name`,
+					)
+					.all() as { name: string }[]
+				expect(tables.map((row) => row.name)).toEqual([
+					"context_snapshot_items",
+					"context_snapshots",
+					"message_summaries",
+					"session_context_state",
+					"summary_raw_sources",
+					"summary_sources",
+					"tool_result_files",
+				])
+				expect(
+					(migrated.db.prepare(`PRAGMA table_info(tool_result_files)`).all() as { name: string }[]).map(
+						(column) => column.name,
+					),
+				).toContain("content")
+			} finally {
+				migrated.db.close()
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
 	it("bumpSession updates updated_at without touching name", () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const t0 = 1000
@@ -59,17 +149,32 @@ describe("createSessionsDb", () => {
 		expect(rows.map((r) => r.id)).toEqual(["b", "c", "a"])
 	})
 
-	it("uses append-only message ids as chronology even when timestamps go backwards", () => {
-		const { stmts } = createSessionsDb(":memory:")
+	it("uses finalized raw append-only messages for transcript chronology and session previews", () => {
+		const { db, stmts } = createSessionsDb(":memory:")
 		stmts.insertSession.run("s1", "Chat", 1000, 1000, null)
 		stmts.insertMessage.run("s1", "user", "first", 2000)
 		stmts.insertMessage.run("s1", "assistant", "second", 1000)
+		db.prepare(
+			`INSERT INTO messages (session_id, role, content, kind, state, finalized_at, created_at)
+			 VALUES ('s1', 'assistant', 'internal summary', 'summary', 'final', 3, 3)`,
+		).run()
+		stmts.insertStreamingMessage.run("s1", "assistant", "unfinished", 4)
 
 		const messages = stmts.loadMessages.all("s1") as { content: string }[]
+		const allMessages = stmts.loadAllMessages.all("s1") as { content: string }[]
 		const session = (stmts.listSessions.all() as { latest_message: string }[])[0]
 
 		expect(messages.map((message) => message.content)).toEqual(["first", "second"])
+		expect(allMessages.map((message) => message.content)).toEqual([
+			"first",
+			"second",
+			"internal summary",
+			"unfinished",
+		])
 		expect(session.latest_message).toBe("second")
+		expect(
+			(stmts.listRecentMessagesForEmbedding.all(10_000, 10) as { content: string }[]).map((row) => row.content),
+		).toEqual(["second", "first"])
 	})
 
 	it("creates durable chat run history tables", () => {
@@ -83,6 +188,123 @@ describe("createSessionsDb", () => {
 		const events = stmts.listRunEvents.all("r1", 10) as { event_type: string }[]
 		expect(runs).toMatchObject([{ id: "r1", status: "done" }])
 		expect(events).toMatchObject([{ event_type: "chunk" }])
+	})
+
+	it("keeps finalized raw messages in the local full-text recovery index", () => {
+		const { db, stmts } = createSessionsDb(":memory:")
+		stmts.insertSession.run("s1", "Chat", 1, 1, null)
+		const raw = Number(stmts.insertMessage.run("s1", "user", "yellow curtains", 2).lastInsertRowid)
+		const streaming = Number(
+			stmts.insertStreamingMessage.run("s1", "assistant", "unfinished yellow", 3).lastInsertRowid,
+		)
+		db.prepare(
+			`INSERT INTO messages (session_id, role, content, kind, state, finalized_at, created_at)
+			 VALUES ('s1', 'assistant', 'yellow internal summary', 'summary', 'final', 4, 4)`,
+		).run()
+
+		expect((stmts.searchRawMessagesLexically.all('"yellow"', 10) as { id: number }[]).map((row) => row.id)).toEqual(
+			[raw],
+		)
+
+		stmts.finalizeMessage.run(5, streaming)
+
+		expect(
+			(stmts.searchRawMessagesLexically.all('"unfinished"', 10) as { id: number }[]).map((row) => row.id),
+		).toEqual([streaming])
+	})
+
+	it("retains tool-file expiry metadata after explicit message or session deletion", () => {
+		const { db, stmts } = createSessionsDb(":memory:")
+		stmts.insertSession.run("s1", "Chat", 1, 1, null)
+		const messageId = Number(stmts.insertMessage.run("s1", "assistant", "result", 2).lastInsertRowid)
+		db.prepare(
+			`INSERT INTO tool_result_files
+			 (id, session_id, message_id, tool_call_id, path, sha256, size_bytes, estimated_tokens, created_at, expires_at)
+			 VALUES ('file-1', 's1', ?, 'call-1', '@/tool-results/file-1.txt', 'hash', 1, 1, 2, 3)`,
+		).run(messageId)
+
+		stmts.deleteSession.run("s1")
+
+		expect(db.prepare(`SELECT session_id, message_id FROM tool_result_files WHERE id = 'file-1'`).get()).toEqual({
+			session_id: null,
+			message_id: null,
+		})
+	})
+
+	it("migrates cascading tool-file metadata links without losing registered files", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-tool-file-migration-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const original = createSessionsDb(path)
+			original.stmts.insertSession.run("s1", "Chat", 1, 1, null)
+			const messageId = Number(original.stmts.insertMessage.run("s1", "assistant", "result", 2).lastInsertRowid)
+			original.db.pragma("foreign_keys = OFF")
+			original.db.exec(`
+				DROP TABLE tool_result_files;
+				CREATE TABLE tool_result_files (
+				 id TEXT PRIMARY KEY,
+				 session_id TEXT REFERENCES sessions(id) ON DELETE CASCADE,
+				 message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE,
+				 tool_call_id TEXT NOT NULL, path TEXT NOT NULL UNIQUE, sha256 TEXT NOT NULL,
+				 size_bytes INTEGER NOT NULL, estimated_tokens INTEGER NOT NULL,
+				 created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, deleted_at INTEGER
+				);
+			`)
+			original.db
+				.prepare(
+					`INSERT INTO tool_result_files VALUES ('file-1', 's1', ?, 'call', '@/tool-results/file.txt', 'hash', 1, 1, 2, 3, NULL)`,
+				)
+				.run(messageId)
+			original.db.close()
+
+			const migrated = createSessionsDb(path)
+			try {
+				expect(migrated.db.prepare(`SELECT id, session_id, message_id FROM tool_result_files`).get()).toEqual({
+					id: "file-1",
+					session_id: "s1",
+					message_id: messageId,
+				})
+				expect(
+					(
+						migrated.db.prepare(`PRAGMA foreign_key_list(tool_result_files)`).all() as {
+							on_delete: string
+						}[]
+					).map((row) => row.on_delete),
+				).toEqual(["SET NULL", "SET NULL"])
+			} finally {
+				migrated.db.close()
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
+	it("adds database-backed tool result content to an existing non-cascading table", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-tool-content-migration-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const original = createSessionsDb(path)
+			original.db.exec(`DROP TABLE tool_result_files; CREATE TABLE tool_result_files (
+				id TEXT PRIMARY KEY, session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+				message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL, tool_call_id TEXT NOT NULL,
+				path TEXT NOT NULL UNIQUE, sha256 TEXT NOT NULL, size_bytes INTEGER NOT NULL,
+				estimated_tokens INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+				deleted_at INTEGER
+			)`)
+			original.db.close()
+			const migrated = createSessionsDb(path)
+			try {
+				expect(
+					(migrated.db.prepare(`PRAGMA table_info(tool_result_files)`).all() as { name: string }[]).map(
+						(row) => row.name,
+					),
+				).toContain("content")
+			} finally {
+				migrated.db.close()
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
 	})
 
 	it("marks abandoned running chat runs interrupted when reopening a file database", () => {

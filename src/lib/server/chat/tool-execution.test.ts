@@ -1,15 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { executeToolCalls } from "./tool-execution"
-import { TOOL_RESULT_LIMIT_CHARS } from "../tools/output-limit"
 import type { ToolExposure } from "./tool-exposure"
 
 const mocks = vi.hoisted(() => ({
 	emitChatActivity: vi.fn(),
+	materializeToolResult: vi.fn(),
 }))
 
 vi.mock("./run-state", () => ({
 	emitChatActivity: mocks.emitChatActivity,
+}))
+
+vi.mock("./tool-result-files", () => ({
+	materializeToolResult: mocks.materializeToolResult,
 }))
 
 function toolCall(name: string): OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall {
@@ -32,6 +36,9 @@ function exposure(input: { result?: string; discovery?: boolean; error?: Error }
 describe("executeToolCalls", () => {
 	beforeEach(() => {
 		mocks.emitChatActivity.mockReset()
+		mocks.materializeToolResult.mockImplementation((input: { result: string }) =>
+			Promise.resolve({ contextResult: input.result, file: null }),
+		)
 	})
 
 	it("keeps status tool traces visible", async () => {
@@ -117,12 +124,17 @@ describe("executeToolCalls", () => {
 		expect(messages[0].content).toContain('Tool "run_shell" is denied for Autonomy')
 	})
 
-	it("omits oversized tool results before tracing or returning them", async () => {
-		const oversized = "x".repeat(TOOL_RESULT_LIMIT_CHARS + 1)
+	it("materializes tool results before persisting, tracing, or returning them", async () => {
+		const oversized = "x".repeat(70_000)
 		const onTrace = vi.fn()
+		mocks.materializeToolResult.mockResolvedValueOnce({
+			contextResult: "Saved at @/tool-results/result.txt",
+			file: { path: "@/tool-results/result.txt" },
+		})
+		const run = { sessionId: "s1", assistantMessageId: 42 } as Parameters<typeof executeToolCalls>[0]["run"]
 
 		const messages = await executeToolCalls({
-			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+			run,
 			requestIndex: 0,
 			toolCalls: [toolCall("run_shell")],
 			workspace: "/tmp",
@@ -130,10 +142,29 @@ describe("executeToolCalls", () => {
 			onTrace,
 		})
 
-		expect(messages[0].content).toContain("Tool output omitted because it was too large.")
+		expect(mocks.materializeToolResult).toHaveBeenCalledWith({
+			sessionId: "s1",
+			messageId: 42,
+			toolCallId: "call-run_shell",
+			result: oversized,
+		})
+		expect(messages[0].content).toContain("Saved at @/tool-results/result.txt")
 		expect(messages[0].content).not.toContain(oversized)
 		const trace = onTrace.mock.calls.map((call) => call[0] as string).join("")
-		expect(trace).toContain("Tool output omitted because it was too large.")
+		expect(trace).toContain("Saved at @/tool-results/result.txt")
 		expect(trace).not.toContain(oversized)
+	})
+
+	it("keeps the exact result inline when materialization itself fails", async () => {
+		const exact = "completed side effect and returned this exact value"
+		mocks.materializeToolResult.mockRejectedValueOnce(new Error("storage unavailable"))
+		const messages = await executeToolCalls({
+			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [toolCall("run_shell")],
+			workspace: "/tmp",
+			toolExposure: exposure({ result: exact }),
+		})
+		expect(messages).toEqual([{ role: "tool", tool_call_id: "call-run_shell", content: exact }])
 	})
 })

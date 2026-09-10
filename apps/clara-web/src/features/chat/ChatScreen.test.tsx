@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { ClaraApiError, type ChatStreamResult, type Message, type SessionRow } from "@clara/shared"
+import { ClaraApiError, textContent, type ChatStreamResult, type Message, type SessionRow } from "@clara/shared"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act } from "react"
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 	sessionsList: vi.fn(),
 	sessionCreate: vi.fn(),
 	sessionMessages: vi.fn(),
+	contextSummaries: vi.fn(),
 	appendMessage: vi.fn(),
 	chatStart: vi.fn(),
 	chatReadStream: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("@/client", () => ({
 			update: vi.fn(),
 			delete: vi.fn(),
 			messages: mocks.sessionMessages,
+			contextSummaries: mocks.contextSummaries,
 			appendMessage: mocks.appendMessage,
 			reactions: () => Promise.resolve({}),
 		},
@@ -67,6 +69,21 @@ async function flush() {
 	})
 }
 
+async function waitForUi(assertion: () => void, timeoutMs = 1_000) {
+	const deadline = Date.now() + timeoutMs
+	let failure: unknown
+	while (Date.now() < deadline) {
+		try {
+			assertion()
+			return
+		} catch (error) {
+			failure = error
+		}
+		await flush()
+	}
+	throw failure
+}
+
 describe("chat/ChatScreen", () => {
 	let view: RenderResult | null = null
 
@@ -74,6 +91,7 @@ describe("chat/ChatScreen", () => {
 		window.localStorage.clear()
 		mocks.sessionsList.mockResolvedValue([session("a", "Alpha")])
 		mocks.sessionMessages.mockResolvedValue([])
+		mocks.contextSummaries.mockResolvedValue([])
 		mocks.chatReconnect.mockResolvedValue(null)
 		mocks.chatSteer.mockResolvedValue({ messageId: 99 })
 	})
@@ -103,6 +121,38 @@ describe("chat/ChatScreen", () => {
 		// messages query settling, which is timing-sensitive under full-suite load.
 		expect(view.container.querySelector('textarea[aria-label="Message"]')).toBeTruthy()
 		expect(view.container.querySelector('button[aria-label="Send"]')).toBeTruthy()
+	})
+
+	it("loads and renders the active compacted-history divider", async () => {
+		mocks.sessionMessages.mockResolvedValue([
+			{ id: 10, session_id: "a", role: "user", content: textContent("older"), created_at: 1 },
+			{ id: 20, session_id: "a", role: "assistant", content: textContent("newer"), created_at: 2 },
+		])
+		mocks.contextSummaries.mockResolvedValue([
+			{
+				snapshotId: 1,
+				summaryMessageId: 15,
+				content: textContent("Earlier context summary"),
+				coveredThroughMessageId: 10,
+				sourceMessageCount: 1,
+				hierarchyLevel: 0,
+				createdAt: 2,
+			},
+		])
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+		view = await renderUi(
+			<QueryClientProvider client={client}>
+				<SessionProvider>
+					<ChatScreen />
+				</SessionProvider>
+			</QueryClientProvider>,
+		)
+		await waitForUi(() => {
+			expect(mocks.contextSummaries).toHaveBeenCalledWith("a")
+			expect(view!.container.querySelector("details.context-summary-divider")?.textContent).toContain(
+				"Earlier context summary",
+			)
+		})
 	})
 
 	it("keeps a new-chat send and streamed thinking visible before completion", async () => {

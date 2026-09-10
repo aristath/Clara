@@ -12,6 +12,7 @@ import {
 	setTextPart,
 	textContent,
 	type ChatContextUsage,
+	type ActiveContextSummary,
 	type ChatAttachmentPart,
 	type ChatRunStream,
 	type LocalChatMessage,
@@ -152,7 +153,10 @@ export function ChatScreen() {
 
 	const messagesQuery = useQuery({
 		queryKey: queryKeys.sessions.messages(activeId),
-		queryFn: () => (activeId ? loadSessionMessages(activeId) : Promise.resolve({ messages: [], reactions: {} })),
+		queryFn: () =>
+			activeId
+				? loadSessionMessages(activeId)
+				: Promise.resolve({ messages: [], reactions: {}, contextSummaries: [] }),
 		enabled: Boolean(activeId && !activeSession?.locked),
 		staleTime: isRunning ? Infinity : 0,
 	})
@@ -1245,6 +1249,7 @@ export function ChatScreen() {
 		<div className="chat-screen">
 			<MessageList
 				messages={messages}
+				contextSummaries={messagesQuery.data?.contextSummaries ?? []}
 				reactions={reactions}
 				isRunning={activeRunning}
 				isLoading={messagesQuery.isLoading}
@@ -1353,14 +1358,17 @@ export function ChatScreen() {
 	)
 }
 
-async function loadSessionMessages(
-	sessionId: string,
-): Promise<{ messages: Message[]; reactions: Record<number, ReactionType> }> {
-	const [messages, reactions] = await Promise.all([
+async function loadSessionMessages(sessionId: string): Promise<{
+	messages: Message[]
+	reactions: Record<number, ReactionType>
+	contextSummaries: ActiveContextSummary[]
+}> {
+	const [messages, reactions, contextSummaries] = await Promise.all([
 		clara.sessions.messages(sessionId),
 		clara.sessions.reactions(sessionId),
+		clara.sessions.contextSummaries(sessionId),
 	])
-	return { messages, reactions }
+	return { messages, reactions, contextSummaries }
 }
 
 function readStoredTemperature(): number {

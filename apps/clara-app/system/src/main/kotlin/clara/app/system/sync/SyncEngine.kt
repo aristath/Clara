@@ -507,6 +507,7 @@ internal val MIRROR_STATE_ENTITIES =
 		"automationRules",
 		"automationRuns",
 		"assets",
+		"contextSummaries",
 	)
 
 /**

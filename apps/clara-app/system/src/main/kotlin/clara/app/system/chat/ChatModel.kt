@@ -74,6 +74,14 @@ data class ChatMsg(
 	/** Distinguishes a new-chat anchor from older provisional rows with no anchor metadata. */
 	val orderAnchorKnown: Boolean = false,
 	val live: Boolean = false,
+	val contextSummary: ChatContextSummary? = null,
+)
+
+data class ChatContextSummary(
+	val summaryMessageId: Long,
+	val sourceMessageCount: Int,
+	val coveredThroughMessageId: Long,
+	val hierarchyLevel: Int,
 )
 
 sealed interface ChatPart {
@@ -357,6 +365,7 @@ class ChatModel(
 			} catch (_: Exception) {
 			}
 		}
+		if (sid != null) out += contextSummaryMessages(db.rows("contextSummaries"), sid)
 		out.replaceWithOrderedMessages()
 		val mirroredIds = out.mapTo(mutableSetOf()) { it.id }
 		val historyProjections = sid?.let(db::chatHistoryProjections).orEmpty()
@@ -1452,6 +1461,24 @@ internal fun orderChatMessages(messages: List<ChatMsg>): List<ChatMsg> {
 	}
 	return canonical
 }
+
+internal fun contextSummaryMessages(rows: Map<String, String>, sessionId: String): List<ChatMsg> =
+	rows.values.mapNotNull { payload ->
+		val row = runCatching { Json.parseToJsonElement(payload).jsonObject }.getOrNull() ?: return@mapNotNull null
+		if (row["session_id"]?.jsonPrimitive?.content != sessionId) return@mapNotNull null
+		val summaryId = row["summary_message_id"]?.jsonPrimitive?.content?.toLongOrNull() ?: return@mapNotNull null
+		val coveredThrough = row["covered_through_message_id"]?.jsonPrimitive?.content?.toLongOrNull() ?: return@mapNotNull null
+		val sourceCount = row["source_message_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: return@mapNotNull null
+		val hierarchyLevel = row["hierarchy_level"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+		ChatMsg(
+			id = "context-summary-$summaryId",
+			role = "context_summary",
+			content = "",
+			createdAt = row["created_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
+			orderId = coveredThrough,
+			contextSummary = ChatContextSummary(summaryId, sourceCount, coveredThrough, hierarchyLevel),
+		)
+	}
 
 private fun MutableList<ChatMsg>.replaceWithOrderedMessages() {
 	val ordered = orderChatMessages(this)

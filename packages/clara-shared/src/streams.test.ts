@@ -40,27 +40,31 @@ describe("structured chat streams", () => {
 		expect(snapshots.at(-1)).toBe(result.text)
 	})
 
-	it("recognizes server-owned compaction without losing later streamed text", async () => {
+	it("treats a committed context snapshot as non-terminal and keeps later streamed text", async () => {
+		const snapshots: unknown[] = []
 		const result = await readChatStream(
 			streamLines([
-				{ type: "compaction_committed", assistantMessageId: 88 },
+				{ type: "context_snapshot_committed", snapshotId: 7, summaryMessageIds: [81, 82] },
 				{ type: "text", text: "answer after compaction" },
 			]),
+			{ onContextSnapshot: (snapshot) => snapshots.push(snapshot) },
 		)
 
-		expect(result).toEqual({
-			type: "compact",
-			visibleText: "answer after compaction",
-			payload: "",
-		})
+		expect(result).toEqual({ type: "message", text: "answer after compaction" })
+		expect(snapshots).toEqual([{ type: "context_snapshot_committed", snapshotId: 7, summaryMessageIds: [81, 82] }])
 	})
 
-	it("preserves the assistant row assigned at the compaction boundary", () => {
+	it("rejects malformed context snapshot events", () => {
 		expect(
 			parseChatStreamLine(
-				JSON.stringify({ type: "compaction_committed", payload: "replacement", assistantMessageId: 88 }),
+				JSON.stringify({ type: "context_snapshot_committed", snapshotId: 0, summaryMessageIds: [88] }),
 			),
-		).toEqual({ type: "compaction_committed", payload: "replacement", assistantMessageId: 88 })
+		).toBeNull()
+		expect(
+			parseChatStreamLine(
+				JSON.stringify({ type: "context_snapshot_committed", snapshotId: 7, summaryMessageIds: [0] }),
+			),
+		).toBeNull()
 	})
 
 	it("preserves stream event indexes for reconnect cursors", () => {

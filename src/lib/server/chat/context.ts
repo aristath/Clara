@@ -18,9 +18,11 @@ import { buildMemoryContext } from "../memory/context"
 import { formatEventContext } from "../events/context"
 import { toWireMessages, type IncomingChatMessage } from "./messages"
 import { contentText, normalizeContent } from "$lib/types/chat"
+import { loadActiveContext, type ContextMessage } from "./context-store"
 
 export interface ChatContextInput {
 	messages: IncomingChatMessage[]
+	sessionId?: string
 	agentId?: string
 	skillId?: string
 	temperature?: number
@@ -46,15 +48,16 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const settings = expandSettings(await loadSettings())
 	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
 
+	const messages = resolveRunMessages(input.messages, input.sessionId)
 	const agent = input.agentId ? await resolveAgent(input.agentId) : null
 	if (input.agentId && !agent) throw new Error(`Agent '${input.agentId}' not found`)
 	const forcedSkill = await resolveForcedSkill(input)
 
 	const effectiveTemperature = typeof input.temperature === "number" ? input.temperature : agent?.temperature
 	const cleanMessages = (
-		await Promise.all(input.messages.map((message) => toWireMessages(message, { model: settings.defaultModel })))
+		await Promise.all(messages.map((message) => toWireMessages(message, { model: settings.defaultModel })))
 	).flat()
-	const hasExternalContext = input.messages.some((message) =>
+	const hasExternalContext = messages.some((message) =>
 		normalizeContent(message.content).parts.some((part) => part.type === "external_context"),
 	)
 	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
@@ -67,6 +70,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const skills = await listSkills()
 	const toolContext: ToolContext = {
 		skills: skills.length > 0 ? skills : undefined,
+		sessionId: input.sessionId,
 		agentRunner: async (prompt, opts) =>
 			runSubAgent({ client, model: settings.defaultModel, prompt, opts, signal: input.signal }),
 	}
@@ -118,6 +122,39 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		await mcpLease.release()
 		throw error
 	}
+}
+
+export function resolveRunMessages(
+	messages: IncomingChatMessage[],
+	sessionId?: string,
+	load: (id: string) => Pick<ContextMessage, "id" | "role" | "content" | "kind">[] = loadActiveContext,
+): IncomingChatMessage[] {
+	if (!sessionId) return messages
+	const resolved: IncomingChatMessage[] = []
+	for (const message of load(sessionId)) {
+		if (message.kind === "summary") {
+			resolved.push(
+				{
+					role: "user" as const,
+					content: llmString("compaction.persisted_continuation_user", { summary_id: message.id }),
+				},
+				{
+					id: message.id,
+					role: "assistant" as const,
+					content: llmString("compaction.continuation_assistant", {
+						summary: contentText(normalizeContent(message.content)),
+					}),
+				},
+			)
+			continue
+		}
+		resolved.push({
+			id: message.id,
+			role: message.role === "user" ? "user" : "assistant",
+			content: message.content,
+		})
+	}
+	return resolved
 }
 
 async function runSubAgent(input: {

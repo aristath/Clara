@@ -400,6 +400,21 @@ async function collectStateRows(
 		: []
 	const contextPlaces = devicePubkey ? listPhonePlaces(devicePubkey, userDb.db) : []
 	const automations = automationRows(userDb, devicePubkey)
+	const contextSummaries = (
+		userDb.db
+			.prepare(
+				`SELECT m.session_id, m.id AS summary_message_id, m.created_at,
+			        ms.hierarchy_level, COUNT(r.raw_message_id) AS source_message_count,
+			        MAX(r.raw_message_id) AS covered_through_message_id
+			 FROM session_context_state s
+			 JOIN context_snapshot_items i ON i.snapshot_id = s.active_snapshot_id
+			 JOIN messages m ON m.id = i.message_id AND m.kind = 'summary'
+			 JOIN message_summaries ms ON ms.summary_message_id = m.id
+			 JOIN summary_raw_sources r ON r.summary_message_id = m.id
+			 GROUP BY m.session_id, m.id, m.created_at, ms.hierarchy_level`,
+			)
+			.all() as Record<string, unknown>[]
+	).map((row) => ({ id: `${String(row.session_id)}:${String(row.summary_message_id)}`, ...row }))
 
 	return {
 		sessions,
@@ -418,6 +433,7 @@ async function collectStateRows(
 		automationRules: automations.rules,
 		automationRuns: automations.runs,
 		assets,
+		contextSummaries,
 	}
 }
 
@@ -503,6 +519,12 @@ export async function computeUserSync(
 		} else {
 			const deletes = sqlDeleteDelta(userDb.db, "messages", requestedCursor.del)
 			const cursor = { ...requestedCursor, del: deletes.cursor }
+			const appendHighWater =
+				(
+					userDb.db.prepare(`SELECT MAX(id) AS id FROM messages`).get() as {
+						id: number | null
+					}
+				).id ?? cursor.id
 			// Capture a stable update watermark before reading current rows. Updates at
 			// or below it for rows beyond the append cursor are already represented by
 			// those rows' current content, even when append paging delivers them later.
@@ -513,10 +535,9 @@ export async function computeUserSync(
 						seq: number | null
 					}
 				).seq ?? updateCursor
-			const rows = userDb.db.prepare(`SELECT * FROM messages WHERE id > ? ORDER BY id`).all(cursor.id) as Record<
-				string,
-				unknown
-			>[]
+			const rows = userDb.db
+				.prepare(`SELECT * FROM messages WHERE id > ? AND kind = 'raw' AND state = 'final' ORDER BY id`)
+				.all(cursor.id) as Record<string, unknown>[]
 			const byId = new Map(rows.map((r) => [r.id as number, r]))
 			const newIds = rows.map((r) => r.id as number)
 			const { delta, truncated, used } = logDeltaFromRows(
@@ -527,6 +548,7 @@ export async function computeUserSync(
 				deletes.tombstones,
 				remaining,
 			)
+			if (!truncated) delta.cursor.id = Math.max(delta.cursor.id, appendHighWater)
 			remaining -= used
 
 			// Assistant rows are created before streaming and updated in place as the
@@ -541,7 +563,8 @@ export async function computeUserSync(
 					`SELECT u.seq AS update_seq, m.id, m.session_id, m.role, m.content, m.created_at
 				 FROM sync_updates u
 				 JOIN messages m ON m.id = u.id
-				 WHERE u.entity = 'messages' AND u.seq > ? AND u.seq <= ? AND m.id <= ?
+					 WHERE u.entity = 'messages' AND u.seq > ? AND u.seq <= ? AND m.id <= ?
+					   AND m.kind = 'raw' AND m.state = 'final'
 				 ORDER BY u.seq
 				 LIMIT ?`,
 				)

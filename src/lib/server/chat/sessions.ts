@@ -4,7 +4,6 @@ import {
 	normalizeContent,
 	parseStoredContent,
 	serializeContent,
-	textContent,
 	type MessageContent,
 	type MessageRole,
 } from "$lib/types/chat"
@@ -147,6 +146,7 @@ export function replaceChatMessages(sessionId: string, messages: { role: Message
 
 	const now = Date.now()
 	db.transaction(() => {
+		resetContextHistory(sessionId)
 		stmts.deleteMessages.run(sessionId)
 		for (const message of messages) {
 			stmts.insertMessage.run(sessionId, message.role, serializeContent(normalizeContent(message.content)), now)
@@ -159,40 +159,22 @@ export function replaceChatMessages(sessionId: string, messages: { role: Message
 	return true
 }
 
-/**
- * Replace a session transcript and create the assistant row that an active run
- * will stream into as one SQLite transaction. This prevents compaction from
- * committing a replacement that leaves the run anchored to a deleted row.
- */
-export function replaceChatMessagesWithAssistantAnchor(
-	sessionId: string,
-	messages: { role: MessageRole; content: unknown }[],
-): number | null {
-	if (!getChatSession(sessionId)) return null
-
-	const now = Date.now()
-	const assistantMessageId = db.transaction(() => {
-		stmts.deleteMessages.run(sessionId)
-		for (const message of messages) {
-			stmts.insertMessage.run(sessionId, message.role, serializeContent(normalizeContent(message.content)), now)
-		}
-		const inserted = stmts.insertMessage.run(sessionId, "assistant", serializeContent(textContent("")), now)
-		stmts.bumpSession.run(now, sessionId)
-		return inserted.lastInsertRowid as number
-	})()
-	return assistantMessageId
-}
-
 export function deleteChatMessages(sessionId: string): boolean {
 	if (!getChatSession(sessionId)) return false
 
 	const now = Date.now()
 	db.transaction(() => {
+		resetContextHistory(sessionId)
 		stmts.deleteMessages.run(sessionId)
 		stmts.bumpSession.run(now, sessionId)
 	})()
 	queueChatEmbeddingIndex()
 	return true
+}
+
+function resetContextHistory(sessionId: string): void {
+	db.prepare(`DELETE FROM session_context_state WHERE session_id = ?`).run(sessionId)
+	db.prepare(`DELETE FROM context_snapshots WHERE session_id = ?`).run(sessionId)
 }
 
 export function appendChatMessage(

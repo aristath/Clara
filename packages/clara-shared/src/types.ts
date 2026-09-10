@@ -116,6 +116,16 @@ export interface Message {
 	created_at: number
 }
 
+export interface ActiveContextSummary {
+	snapshotId: number
+	summaryMessageId: number
+	content: MessageContent
+	coveredThroughMessageId: number
+	sourceMessageCount: number
+	hierarchyLevel: number
+	createdAt: number
+}
+
 export interface AgentConfig {
 	id: string
 	name: string
@@ -520,6 +530,7 @@ export interface UserPreferences {
 	workspace: string
 	contextCompaction?: {
 		enabled?: boolean
+		model?: string
 		reservePercent?: number
 		keepRecentTokens?: number
 		summaryMaxTokens?: number
@@ -553,6 +564,7 @@ export type ChatStreamEvent = (
 	// as an instruction to write the supplied transcript back to the server.
 	| { type: "compact"; payload: string }
 	| { type: "compaction_committed"; payload?: string; assistantMessageId: number }
+	| { type: "context_snapshot_committed"; snapshotId: number; summaryMessageIds: number[] }
 	| { type: "error"; error: string }
 	// A queued steer message was delivered to the running turn. The run's assistant
 	// message was split: `assistantMessageId` is the fresh row that subsequent text

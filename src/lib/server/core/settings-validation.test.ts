@@ -265,6 +265,7 @@ describe("validateUserPreferences — context compaction", () => {
 			workspace: "/workspace",
 			contextCompaction: {
 				enabled: false,
+				model: "  summary-model  ",
 				reservePercent: 30,
 				keepRecentTokens: 12_000,
 				summaryMaxTokens: 4_000,
@@ -273,10 +274,22 @@ describe("validateUserPreferences — context compaction", () => {
 
 		expect(result.contextCompaction).toEqual({
 			enabled: false,
+			model: "summary-model",
 			reservePercent: 30,
 			keepRecentTokens: 12_000,
 			summaryMaxTokens: 4_000,
 		})
+	})
+
+	it("omits an invalid or blank compaction model", () => {
+		for (const model of ["   ", 42]) {
+			const result = validateUserPreferences({
+				contextSize: 0,
+				workspace: "/workspace",
+				contextCompaction: { model },
+			})
+			expect(result.contextCompaction?.model).toBeUndefined()
+		}
 	})
 
 	it("clamps unsafe context compaction settings", () => {

@@ -23,6 +23,7 @@ data class MemoryContextSettings(
 
 data class ContextCompactionSettings(
 	val enabled: Boolean = true,
+	val model: String = "",
 	val reservePercent: Int = 25,
 	val keepRecentTokens: Int = 16_000,
 	val summaryMaxTokens: Int = 8_000,
@@ -91,6 +92,7 @@ data class UserSettingsDraft(
 	val memoryMaxChars: String,
 	val memoryTimeoutMs: String,
 	val contextCompactionEnabled: Boolean = true,
+	val contextCompactionModel: String = "",
 	val contextCompactionReservePercent: String = "25",
 	val contextCompactionKeepRecentTokens: String = "16000",
 	val contextCompactionSummaryMaxTokens: String = "8000",
@@ -123,6 +125,7 @@ data class UserSettingsDraft(
 			put("workspace", workspace.trim())
 			put("contextCompaction", buildJsonObject {
 				put("enabled", contextCompactionEnabled)
+				put("model", contextCompactionModel.trim())
 				put("reservePercent", contextCompactionReservePercent.toInt())
 				put("keepRecentTokens", contextCompactionKeepRecentTokens.toInt())
 				put("summaryMaxTokens", contextCompactionSummaryMaxTokens.toInt())
@@ -194,6 +197,7 @@ fun parseClaraSettings(value: JsonObject?): ClaraSettings? {
 			),
 			contextCompaction = ContextCompactionSettings(
 				enabled = compaction.bool("enabled") ?: true,
+				model = compaction.string("model").orEmpty(),
 				reservePercent = compaction.int("reservePercent") ?: 25,
 				keepRecentTokens = compaction.int("keepRecentTokens") ?: 16_000,
 				summaryMaxTokens = compaction.int("summaryMaxTokens") ?: 8_000,
@@ -228,6 +232,7 @@ fun UserSettings.toDraft(): UserSettingsDraft =
 		memoryMaxChars = memoryContext.maxChars.toString(),
 		memoryTimeoutMs = memoryContext.timeoutMs.toString(),
 		contextCompactionEnabled = contextCompaction.enabled,
+		contextCompactionModel = contextCompaction.model,
 		contextCompactionReservePercent = contextCompaction.reservePercent.toString(),
 		contextCompactionKeepRecentTokens = contextCompaction.keepRecentTokens.toString(),
 		contextCompactionSummaryMaxTokens = contextCompaction.summaryMaxTokens.toString(),

@@ -120,4 +120,43 @@ describe("LLM model contexts", () => {
 			fetchMock.mockRestore()
 		}
 	})
+
+	it("discovers context capacity from an OpenAI-compatible model descriptor", async () => {
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(new Response("not found", { status: 404 }))
+			.mockResolvedValueOnce(new Response(JSON.stringify({ id: "generic-model", max_model_len: 49_152 })))
+		try {
+			await expect(
+				fetchModelContextWindow(
+					"http://generic-provider.invalid/v1",
+					"secret",
+					"generic-model",
+					new AbortController().signal,
+				),
+			).resolves.toBe(49_152)
+			expect(fetchMock.mock.calls[1]?.[0]).toBe("http://generic-provider.invalid/v1/models/generic-model")
+		} finally {
+			fetchMock.mockRestore()
+		}
+	})
+
+	it("returns unknown when a compatible descriptor has no capacity field", async () => {
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(new Response("not found", { status: 404 }))
+			.mockResolvedValueOnce(new Response(JSON.stringify({ id: "opaque-model" })))
+		try {
+			await expect(
+				fetchModelContextWindow(
+					"http://opaque.invalid/v1",
+					"local",
+					"opaque-model",
+					new AbortController().signal,
+				),
+			).resolves.toBeUndefined()
+		} finally {
+			fetchMock.mockRestore()
+		}
+	})
 })

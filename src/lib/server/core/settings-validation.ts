@@ -173,8 +173,10 @@ export function validateUserPreferences(input: unknown): UserPreferences {
 	}
 	if (isRecord(input.contextCompaction)) {
 		const raw = input.contextCompaction
+		const model = typeof raw.model === "string" ? raw.model.trim() : ""
 		result.contextCompaction = {
 			enabled: typeof raw.enabled === "boolean" ? raw.enabled : true,
+			...(model ? { model } : {}),
 			reservePercent:
 				typeof raw.reservePercent === "number" ? Math.max(5, Math.min(50, Math.floor(raw.reservePercent))) : 25,
 			keepRecentTokens:
