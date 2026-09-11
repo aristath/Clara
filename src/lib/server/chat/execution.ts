@@ -13,7 +13,6 @@ import {
 	emitRunSteer,
 	emitRunToolPart,
 	finishRun,
-	persistAssistant,
 	splitAssistantMessage,
 	type ChatRun,
 	type SteeredMessage,
@@ -97,7 +96,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let tools = initialTools
 		let currentMessages = [...systemMessages, ...cleanMessages]
 		let pendingTransientMessages: typeof currentMessages = []
-		let fullAssistantContent = ""
 		let terminalError: string | null = null
 		let tokenSeq = 0
 		let toolIntentCorrections = 0
@@ -172,7 +170,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				).flat()
 				currentMessages.push(...steeredWireMessages)
 				const newAssistantMessageId = splitAssistantMessage(run)
-				fullAssistantContent = ""
 				emitRunSteer(
 					run,
 					steered.map((entry) => entry.messageId),
@@ -301,7 +298,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 								)
 							}
 							currentMessages = candidateMessages
-							fullAssistantContent = ""
 							run.acceptingSteers = true
 							pausedSteers = false
 							promptTokens = candidatePromptTokens
@@ -349,7 +345,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					contextWindow: activeContextWindow,
 					signal,
 					tokenSeq,
-					contentPrefix: fullAssistantContent,
 				})
 			} catch (error) {
 				const emittedText = run.streamEvents.slice(streamEventStart).some((event) => event.type === "text")
@@ -364,10 +359,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				throw error
 			}
 			pendingTransientMessages = []
-			fullAssistantContent += turn.emittedContent
 			tokenSeq = turn.tokenSeq
-			if (run.sessionId) persistAssistant(run, fullAssistantContent)
-
 			if (turn.toolCalls.length === 0) {
 				// A steer that arrived while this final turn was streaming is honored in the
 				// same run: loop back so the top-of-loop drain injects it before the next call.
@@ -426,12 +418,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				toolExposure,
 				onPart: (part) => {
 					emitRunToolPart(run, part)
-					if (run.sessionId) persistAssistant(run, fullAssistantContent)
 				},
 			})
 			currentMessages.push(...toolResultMessages)
 			tools = toolExposure?.visibleTools() ?? tools
-			if (run.sessionId) persistAssistant(run, fullAssistantContent)
 
 			// set_status is conversational metadata, not a request for another model
 			// step. If Clara already produced a visible reply, a status-only call is
@@ -445,7 +435,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		}
 
 		if (terminalError) {
-			if (run.sessionId) persistAssistant(run, fullAssistantContent)
 			emitChatActivity(run, "chat.failed", { error: terminalError })
 			finishRun(run, "error", terminalError)
 			return
@@ -455,7 +444,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		// after the response has already streamed creates a client-visible gap and
 		// invalidates the assistant row clients are rendering. The next request runs
 		// the same threshold and hard-limit checks before any provider dispatch.
-		if (run.sessionId) persistAssistant(run, fullAssistantContent)
 		if (run.sessionId) queueChatEmbeddingIndex()
 		emitChatActivity(run, "chat.finished", { status: "done" })
 		finishRun(run, "done")
@@ -482,14 +470,12 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		}
 	} catch (err: unknown) {
 		if (isAbortError(err) || signal.aborted) {
-			if (run.sessionId) persistAssistant(run, run.assistantContent)
 			if (run.sessionId) queueChatEmbeddingIndex()
 			emitChatActivity(run, "chat.cancelled")
 			finishRun(run, "cancelled")
 			return
 		}
 		const message = errorMessage(err)
-		if (run.sessionId) persistAssistant(run, run.assistantContent)
 		if (run.sessionId) queueChatEmbeddingIndex()
 		emitRunError(run, message)
 		emitChatActivity(run, "chat.failed", { error: message })

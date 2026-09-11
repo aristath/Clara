@@ -170,7 +170,7 @@ describe("createSessionsDb", () => {
 		expect(rows.map((r) => r.id)).toEqual(["b", "c", "a"])
 	})
 
-	it("uses finalized raw append-only messages for transcript chronology and session previews", () => {
+	it("uses every non-empty raw message for transcript chronology and session previews", () => {
 		const { db, stmts } = createSessionsDb(":memory:")
 		stmts.insertSession.run("s1", "Chat", 1000, 1000, null)
 		stmts.insertMessage.run("s1", "user", "first", 2000)
@@ -180,35 +180,66 @@ describe("createSessionsDb", () => {
 			 VALUES ('s1', 'assistant', 'internal summary', 'summary', 'final', 3, 3)`,
 		).run()
 		stmts.insertStreamingMessage.run("s1", "assistant", "unfinished", 4)
+		stmts.insertStreamingMessage.run("s1", "assistant", '{"version":1,"parts":[]}', 5)
 
 		const messages = stmts.loadMessages.all("s1") as { content: string }[]
 		const allMessages = stmts.loadAllMessages.all("s1") as { content: string }[]
 		const session = (stmts.listSessions.all() as { latest_message: string }[])[0]
 
-		expect(messages.map((message) => message.content)).toEqual(["first", "second"])
+		expect(messages.map((message) => message.content)).toEqual(["first", "second", "unfinished"])
 		expect(allMessages.map((message) => message.content)).toEqual([
 			"first",
 			"second",
 			"internal summary",
 			"unfinished",
+			'{"version":1,"parts":[]}',
 		])
-		expect(session.latest_message).toBe("second")
+		expect(session.latest_message).toBe("unfinished")
 		expect(
 			(stmts.listRecentMessagesForEmbedding.all(10_000, 10) as { content: string }[]).map((row) => row.content),
 		).toEqual(["second", "first"])
 	})
 
-	it("creates durable chat run history tables", () => {
-		const { stmts } = createSessionsDb(":memory:")
+	it("stores run lifecycle records without a second durable token log", () => {
+		const { db, stmts } = createSessionsDb(":memory:")
 		const now = Date.now()
 		stmts.insertRunRecord.run("r1", "Chat", "s1", "running", null, null, now, now)
-		stmts.appendRunEvent.run("r1", "chunk", JSON.stringify({ text: "hi" }), now)
 		stmts.updateRunRecord.run("done", "ok", null, now + 1, "r1")
 
 		const runs = stmts.listRunRecords.all(10) as { id: string; status: string }[]
-		const events = stmts.listRunEvents.all("r1", 10) as { event_type: string }[]
 		expect(runs).toMatchObject([{ id: "r1", status: "done" }])
-		expect(events).toMatchObject([{ event_type: "chunk" }])
+		expect(
+			db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'chat_run_events'`).get(),
+		).toBeUndefined()
+	})
+
+	it("leaves legacy durable run events untouched when reopening an existing database", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-legacy-run-events-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const original = createSessionsDb(path)
+			original.db.exec(`
+				CREATE TABLE chat_run_events (
+				 id INTEGER PRIMARY KEY, run_id TEXT NOT NULL, event_type TEXT NOT NULL,
+				 payload TEXT NOT NULL, created_at INTEGER NOT NULL
+				);
+				INSERT INTO chat_run_events VALUES (7, 'old-run', 'chunk', '{"text":"history"}', 1000);
+			`)
+			original.db.close()
+
+			const reopened = createSessionsDb(path)
+			try {
+				expect(reopened.db.prepare(`SELECT * FROM chat_run_events WHERE id = 7`).get()).toMatchObject({
+					run_id: "old-run",
+					event_type: "chunk",
+					payload: '{"text":"history"}',
+				})
+			} finally {
+				reopened.db.close()
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
 	})
 
 	it("keeps finalized raw messages in the local full-text recovery index", () => {
@@ -363,6 +394,51 @@ describe("createSessionsDb", () => {
 					)
 					.get("abandoned")
 				expect(update).toBeTruthy()
+			} finally {
+				reopened.db.close()
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
+	it("recovers durable assistant content and removes only empty placeholders after restart", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-abandoned-message-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const original = createSessionsDb(path, "user-1")
+			original.stmts.insertSession.run("s1", "Chat", 1, 1, null)
+			const content = '{"version":2,"parts":[{"type":"text","text":"partial answer"}]}'
+			const durableId = Number(
+				original.stmts.insertStreamingMessage.run("s1", "assistant", content, 2).lastInsertRowid,
+			)
+			const emptyId = Number(
+				original.stmts.insertStreamingMessage.run("s1", "assistant", '{"version":1,"parts":[]}', 3)
+					.lastInsertRowid,
+			)
+			original.stmts.insertRunRecord.run("abandoned", "Chat", "s1", "running", null, null, 2, 2)
+			const syncBeforeRestart = Number(
+				(original.db.prepare(`SELECT COALESCE(MAX(seq), 0) AS seq FROM sync_updates`).get() as { seq: number })
+					.seq,
+			)
+			original.db.close()
+
+			const reopened = createSessionsDb(path, "user-1")
+			try {
+				expect(reopened.db.prepare(`SELECT * FROM messages WHERE id = ?`).get(durableId)).toMatchObject({
+					content,
+					state: "final",
+				})
+				expect(reopened.db.prepare(`SELECT * FROM messages WHERE id = ?`).get(emptyId)).toBeUndefined()
+				expect(reopened.stmts.loadMessages.all("s1")).toEqual([
+					expect.objectContaining({ id: durableId, content }),
+				])
+				expect(
+					reopened.db
+						.prepare(`SELECT 1 FROM sync_updates WHERE entity = 'messages' AND id = ? AND seq > ?`)
+						.get(durableId, syncBeforeRestart),
+				).toBeTruthy()
+				expect(reopened.stmts.getSession.get("s1")).toMatchObject({ updated_at: 1 })
 			} finally {
 				reopened.db.close()
 			}

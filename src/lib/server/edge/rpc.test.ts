@@ -37,6 +37,31 @@ describe("pipe read RPC", () => {
 		}
 	})
 
+	it("uses the same raw non-empty transcript projection as the chat API", () => {
+		const handle = createSessionsDb(":memory:")
+		try {
+			handle.stmts.insertSession.run("selected", "Selected", 1, 1, null)
+			handle.stmts.insertMessage.run("selected", "user", "visible", 1)
+			handle.db
+				.prepare(
+					`INSERT INTO messages (session_id, role, content, kind, state, finalized_at, created_at)
+					 VALUES ('selected', 'assistant', 'summary', 'summary', 'final', 2, 2)`,
+				)
+				.run()
+			handle.stmts.insertStreamingMessage.run("selected", "assistant", "durable partial", 3)
+			handle.stmts.insertStreamingMessage.run("selected", "assistant", '{"version":1,"parts":[]}', 4)
+
+			const page = sessionMessagePage({ sessionId: "selected" }, handle.db)
+
+			expect(page.messages).toEqual([
+				expect.objectContaining({ content: "visible" }),
+				expect.objectContaining({ content: "durable partial" }),
+			])
+		} finally {
+			handle.db.close()
+		}
+	})
+
 	it("rejects missing sessions and unsafe history cursors", () => {
 		const handle = createSessionsDb(":memory:")
 		try {

@@ -47,6 +47,32 @@ describe("toWireMessages", () => {
 		expect(asst.tool_calls).toHaveLength(1)
 	})
 
+	it("replays an interrupted tool call as plain assistant history instead of an invalid native tool turn", async () => {
+		const msgs = await toWireMessages(
+			assistant([
+				{ type: "text", text: "I started checking." },
+				{ type: "tool_call", id: "interrupted", name: "run_shell", args: { cmd: "date" } },
+			]),
+		)
+
+		expect(msgs).toHaveLength(1)
+		expect(msgs[0]).toMatchObject({ role: "assistant" })
+		expect(msgs[0].content).toContain("I started checking.")
+		expect(msgs[0].content).toContain("run_shell")
+		expect("tool_calls" in msgs[0]).toBe(false)
+	})
+
+	it("replays an orphaned tool result as plain assistant history", async () => {
+		const msgs = await toWireMessages(
+			assistant([{ type: "tool_result", id: "orphaned", name: "search", result: "partial result" }]),
+		)
+
+		expect(msgs).toHaveLength(1)
+		expect(msgs[0].content).toContain("search")
+		expect(msgs[0].content).toContain("partial result")
+		expect("tool_calls" in msgs[0]).toBe(false)
+	})
+
 	it("omits oversized structured tool results before replaying history to the model", async () => {
 		const oversized = "x".repeat(TOOL_RESULT_LIMIT_CHARS + 1)
 		const msgs = await toWireMessages(

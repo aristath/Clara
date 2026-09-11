@@ -238,22 +238,37 @@ function assistantWireMessages(
 	const text = stripToolAnnotations(contentText(content))
 	const toolCalls = content.parts.filter((p): p is ToolCallPart => p.type === "tool_call")
 	const toolResults = content.parts.filter((p): p is ToolResultPart => p.type === "tool_result")
+	const resultIds = new Set(toolResults.map((result) => result.id))
+	const callIds = new Set(toolCalls.map((call) => call.id))
+	const completeCalls = toolCalls.filter((call) => resultIds.has(call.id))
+	const completeResults = toolResults.filter((result) => callIds.has(result.id))
+	const incompleteTrace = [
+		...toolCalls.filter((call) => !resultIds.has(call.id)).map((call) => formatToolCallTrace(call.name, call.args)),
+		...toolResults
+			.filter((result) => !callIds.has(result.id))
+			.map((result) => formatToolResultTrace(result.name, limitToolResultText(result.result))),
+	].join("")
 
-	if (toolCalls.length === 0) {
-		return [{ role: "assistant", content: text || EMPTY_ASSISTANT_FALLBACK }]
+	if (completeCalls.length === 0) {
+		return [
+			{
+				role: "assistant",
+				content: [text, incompleteTrace].filter(Boolean).join("") || EMPTY_ASSISTANT_FALLBACK,
+			},
+		]
 	}
 
 	if (modelCapabilitiesFor(options.model).tools) {
 		const assistant: OpenAI.Chat.ChatCompletionAssistantMessageParam = {
 			role: "assistant",
-			content: text || null,
-			tool_calls: toolCalls.map((call) => ({
+			content: [text, incompleteTrace].filter(Boolean).join("") || null,
+			tool_calls: completeCalls.map((call) => ({
 				id: call.id,
 				type: "function",
 				function: { name: call.name, arguments: stringifyToolArgs(call.args) },
 			})),
 		}
-		const toolMessages: OpenAI.Chat.ChatCompletionToolMessageParam[] = toolResults.map((r) => ({
+		const toolMessages: OpenAI.Chat.ChatCompletionToolMessageParam[] = completeResults.map((r) => ({
 			role: "tool",
 			tool_call_id: r.id,
 			content: limitToolResultText(r.result),

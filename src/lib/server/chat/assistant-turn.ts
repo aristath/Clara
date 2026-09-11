@@ -1,7 +1,7 @@
 import type OpenAI from "openai"
 import { errorMessage, isAbortError } from "@clara/shared"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
-import { emitChatActivity, emitRunContextUsage, emitRunText, maybePersistAssistant, type ChatRun } from "./run-state"
+import { emitChatActivity, emitRunContextUsage, emitRunText, type ChatRun } from "./run-state"
 import { ThinkTagWrapper } from "./think-wrapper"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { reasoningDelta } from "../llm/chat-deltas"
@@ -38,7 +38,6 @@ export interface AssistantTurnInput {
 	requestIndex: number
 	signal: AbortSignal
 	tokenSeq: number
-	contentPrefix: string
 }
 
 export interface AssistantTurnResult {
@@ -87,7 +86,6 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		assistantContent += text
 		emittedContent += text
 		emitRunText(input.run, text)
-		if (input.run.sessionId) maybePersistAssistant(input.run, input.contentPrefix + emittedContent)
 	}
 
 	const response = streamLoopProtectedChatCompletion(

@@ -11,11 +11,3 @@ export interface RunViewRecord {
 	createdAt: number
 	updatedAt: number
 }
-
-export interface RunViewEvent {
-	id: number
-	runId: string
-	eventType: string
-	payload: unknown
-	createdAt: number
-}

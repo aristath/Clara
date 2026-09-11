@@ -183,12 +183,16 @@ export function sessionMessagePage(
 		beforeId === undefined
 			? db
 					.prepare(
-						`SELECT id, session_id, role, content, created_at FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT ?`,
+						`SELECT id, session_id, role, content, created_at FROM messages
+						 WHERE session_id = ? AND kind = 'raw' AND message_has_content(content) = 1
+						 ORDER BY id DESC LIMIT ?`,
 					)
 					.all(sessionId, limit + 1)
 			: db
 					.prepare(
-						`SELECT id, session_id, role, content, created_at FROM messages WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?`,
+						`SELECT id, session_id, role, content, created_at FROM messages
+						 WHERE session_id = ? AND id < ? AND kind = 'raw' AND message_has_content(content) = 1
+						 ORDER BY id DESC LIMIT ?`,
 					)
 					.all(sessionId, beforeId, limit + 1)
 	) as Record<string, unknown>[]

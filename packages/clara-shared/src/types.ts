@@ -801,6 +801,10 @@ export function contentText(content: MessageContent): string {
 		.join("")
 }
 
+export function messageHasContent(content: MessageContent): boolean {
+	return content.parts.some((part) => part.type !== "text" || part.text.trim().length > 0)
+}
+
 export function displayText(content: MessageContent): string {
 	const parts = content.parts
 		// Structured tool and external-context parts have dedicated disclosures in the UI.
