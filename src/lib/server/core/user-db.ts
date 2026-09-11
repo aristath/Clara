@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs"
 import { currentUserId, ensureUserDir, sanitizeUserId } from "./users.ts"
 import { installSyncAvailableTriggers } from "../sync/change-signal.ts"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants.ts"
+import { messageHasContent, parseStoredContent } from "@clara/shared"
 
 interface SessionsHandle {
 	db: DatabaseType
@@ -14,6 +15,9 @@ interface SessionsHandle {
 function buildHandle(db: DatabaseType) {
 	db.pragma("journal_mode = WAL")
 	db.pragma("foreign_keys = OFF")
+	db.function("message_has_content", { deterministic: true }, (content: unknown) =>
+		typeof content === "string" && messageHasContent(parseStoredContent(content)) ? 1 : 0,
+	)
 
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS sessions (
@@ -788,16 +792,6 @@ function buildHandle(db: DatabaseType) {
 	  )
 	`)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_phone_contact_person_links_person ON phone_contact_person_links(person_id)`)
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS chat_run_events (
-	    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-	    run_id     TEXT NOT NULL REFERENCES chat_run_records(id) ON DELETE CASCADE,
-	    event_type TEXT NOT NULL,
-	    payload    TEXT NOT NULL,
-	    created_at INTEGER NOT NULL
-	  )
-	`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_run_events_run_created ON chat_run_events(run_id, created_at, id)`)
 	// Pipe sync (SPEC §6): append-only delete tombstones, recorded by trigger so
 	// every delete path (direct, cascade, compaction) is covered without touching
 	// the chat code. `seq` is the tombstone cursor (the log delta's `del`).
@@ -827,8 +821,10 @@ function buildHandle(db: DatabaseType) {
 	  END
 	`)
 	db.exec(`
-	  CREATE TRIGGER IF NOT EXISTS trg_sync_updates_messages AFTER UPDATE OF content ON messages
-	  WHEN old.content IS NOT new.content
+	  DROP TRIGGER IF EXISTS trg_sync_updates_messages;
+	  CREATE TRIGGER trg_sync_updates_messages AFTER UPDATE OF content, state ON messages
+	  WHEN new.kind = 'raw' AND new.state = 'final'
+	    AND (old.content IS NOT new.content OR old.state IS NOT new.state)
 	  BEGIN
 	    INSERT INTO sync_updates (entity, id, created_at)
 	    VALUES ('messages', new.id, CAST(strftime('%s', 'now') AS INTEGER) * 1000);
@@ -909,7 +905,7 @@ function buildHandle(db: DatabaseType) {
 		listSessions: db.prepare(`
 		  SELECT s.*,
 		         (SELECT m.content FROM messages m
-		          WHERE m.session_id = s.id AND m.kind = 'raw' AND m.state = 'final'
+		          WHERE m.session_id = s.id AND m.kind = 'raw' AND message_has_content(m.content) = 1
 		          ORDER BY m.id DESC LIMIT 1) AS latest_message
 		  FROM sessions s
 		  WHERE s.archived_at IS NULL
@@ -919,7 +915,7 @@ function buildHandle(db: DatabaseType) {
 		listArchivedSessions: db.prepare(`
 		  SELECT s.*,
 		         (SELECT m.content FROM messages m
-		          WHERE m.session_id = s.id AND m.kind = 'raw' AND m.state = 'final'
+		          WHERE m.session_id = s.id AND m.kind = 'raw' AND message_has_content(m.content) = 1
 		          ORDER BY m.id DESC LIMIT 1) AS latest_message
 		  FROM sessions s
 		  WHERE s.archived_at IS NOT NULL
@@ -942,9 +938,13 @@ function buildHandle(db: DatabaseType) {
 		getMessage: db.prepare(`SELECT id FROM messages WHERE id = ?`),
 		deleteMessage: db.prepare(`DELETE FROM messages WHERE id = ?`),
 		loadMessages: db.prepare(
-			`SELECT * FROM messages WHERE session_id = ? AND kind = 'raw' AND state = 'final' ORDER BY id ASC`,
+			`SELECT * FROM messages
+			 WHERE session_id = ? AND kind = 'raw' AND message_has_content(content) = 1 ORDER BY id ASC`,
 		),
 		loadAllMessages: db.prepare(`SELECT * FROM messages WHERE session_id = ? ORDER BY id ASC`),
+		loadStreamingMessages: db.prepare(
+			`SELECT id, session_id, content FROM messages WHERE kind = 'raw' AND state = 'streaming' ORDER BY id`,
+		),
 		getLatestMessageActivity: db.prepare(
 			`SELECT MAX(created_at) AS latest FROM messages WHERE session_id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'`,
 		),
@@ -1087,22 +1087,12 @@ function buildHandle(db: DatabaseType) {
 		updateRunRecord: db.prepare(
 			`UPDATE chat_run_records SET status = ?, summary = ?, error = ?, updated_at = ? WHERE id = ?`,
 		),
-		touchRunRecord: db.prepare(`UPDATE chat_run_records SET updated_at = ? WHERE id = ?`),
-		appendRunEvent: db.prepare(
-			`INSERT INTO chat_run_events (run_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)`,
-		),
 		listRunRecords: db.prepare(`
 		  SELECT * FROM chat_run_records
 		  ORDER BY updated_at DESC
 		  LIMIT ?
 		`),
 		getRunRecord: db.prepare(`SELECT * FROM chat_run_records WHERE id = ?`),
-		listRunEvents: db.prepare(`
-		  SELECT * FROM chat_run_events
-		  WHERE run_id = ?
-		  ORDER BY created_at ASC, id ASC
-		  LIMIT ?
-		`),
 		markRunningRunsInterrupted: db.prepare(`
 		  UPDATE chat_run_records
 		  SET status = 'interrupted', error = COALESCE(error, 'Process restarted before this run finished'), updated_at = ?
@@ -1207,7 +1197,21 @@ export function createSessionsDb(path: string, syncUserId?: string) {
 		])
 	}
 	if (path !== ":memory:") {
-		stmts.markRunningRunsInterrupted.run(openedAt)
+		db.transaction(() => {
+			const openMessages = stmts.loadStreamingMessages.all() as {
+				id: number
+				session_id: string
+				content: string
+			}[]
+			for (const message of openMessages) {
+				if (messageHasContent(parseStoredContent(message.content))) {
+					stmts.finalizeMessage.run(openedAt, message.id)
+				} else {
+					stmts.deleteMessage.run(message.id)
+				}
+			}
+			stmts.markRunningRunsInterrupted.run(openedAt)
+		})()
 	}
 	return { db, stmts }
 }

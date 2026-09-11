@@ -1,6 +1,7 @@
 export {
 	contentText,
 	displayText,
+	messageHasContent,
 	normalizeContent,
 	parseStoredContent,
 	serializeContent,

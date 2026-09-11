@@ -3,15 +3,17 @@ import type { ActivityEnvelope, MessageContent } from "@clara/shared"
 import type { ChatRun } from "./run-state"
 import {
 	createPersistentChatRun,
+	createEphemeralChatRun,
 	drainSteeringQueue,
 	emitRunCompact,
+	emitRunContextUsage,
+	emitRunError,
 	emitRunSteer,
 	emitRunText,
 	emitRunToolPart,
 	enqueueSteer,
 	finishRun,
 	getSteerableChatRun,
-	persistAssistant,
 	reanchorAssistantMessage,
 	splitAssistantMessage,
 	streamChatRun,
@@ -19,20 +21,28 @@ import {
 import { subscribeActivity } from "../observability/activity"
 
 const mocks = vi.hoisted(() => ({
+	transactionDepth: 0,
 	deleteMessage: vi.fn(),
 	insertMessage: vi.fn(),
 	insertStreamingMessage: vi.fn(),
 	finalizeMessage: vi.fn(),
 	insertRunRecord: vi.fn(),
 	bumpSession: vi.fn(),
-	appendRunEvent: vi.fn(),
-	touchRunRecord: vi.fn(),
 	updateRunRecord: vi.fn(),
 	updateMessageContent: vi.fn(),
 }))
 
 vi.mock("../core/user-db", () => ({
-	db: { transaction: (fn: () => unknown) => fn },
+	db: {
+		transaction: (fn: () => unknown) => () => {
+			mocks.transactionDepth++
+			try {
+				return fn()
+			} finally {
+				mocks.transactionDepth--
+			}
+		},
+	},
 	stmts: {
 		deleteMessage: { run: mocks.deleteMessage },
 		insertMessage: { run: mocks.insertMessage },
@@ -40,8 +50,6 @@ vi.mock("../core/user-db", () => ({
 		finalizeMessage: { run: mocks.finalizeMessage },
 		insertRunRecord: { run: mocks.insertRunRecord },
 		bumpSession: { run: mocks.bumpSession },
-		appendRunEvent: { run: mocks.appendRunEvent },
-		touchRunRecord: { run: mocks.touchRunRecord },
 		updateRunRecord: { run: mocks.updateRunRecord },
 		updateMessageContent: { run: mocks.updateMessageContent },
 	},
@@ -64,18 +72,25 @@ function fakeRun(): ChatRun {
 		status: "done",
 		createdAt: 0,
 		updatedAt: 0,
-		persistedAt: 0,
-		persistedLength: 0,
 		assistantContent: "hello world",
+		pendingMessageEvents: [],
+		pendingMessageFlush: null,
 		toolParts: [],
 		steeringQueue: [],
 		acceptingSteers: true,
 	}
 }
 
+function resetMocks(): void {
+	for (const mock of Object.values(mocks)) {
+		if (typeof mock === "function" && "mockReset" in mock) mock.mockReset()
+	}
+	mocks.transactionDepth = 0
+}
+
 describe("chat run streaming", () => {
 	beforeEach(() => {
-		vi.clearAllMocks()
+		resetMocks()
 		mocks.insertMessage.mockReturnValue({ lastInsertRowid: 99 })
 		mocks.insertStreamingMessage.mockReturnValue({ lastInsertRowid: 99 })
 	})
@@ -101,16 +116,196 @@ describe("chat run streaming", () => {
 	it("announces committed context snapshots only to structured clients", async () => {
 		const run = fakeRun()
 		run.streamEvents = []
-		emitRunCompact(run, { snapshotId: 11, summaryMessageIds: [12] })
 		emitRunText(run, "answer")
+		emitRunCompact(run, { snapshotId: 11, summaryMessageIds: [12] })
 
-		expect(run.streamEvents[0]).toEqual({
+		expect(run.streamEvents[1]).toEqual({
 			type: "context_snapshot_committed",
 			snapshotId: 11,
 			summaryMessageIds: [12],
 		})
 		await expect(streamChatRun(run, false).text()).resolves.toBe("answer")
 		await expect(streamChatRun(run, true).text()).resolves.toContain('"type":"context_snapshot_committed"')
+	})
+
+	it("keeps non-content stream metadata in memory only", () => {
+		const run = fakeRun()
+		run.streamEvents = []
+
+		emitRunContextUsage(run, { model: "model", requestIndex: 1, totalTokens: 12 })
+		emitRunError(run, "stopped")
+
+		expect(run.streamEvents).toEqual([
+			{ type: "context", usage: { model: "model", requestIndex: 1, totalTokens: 12 } },
+			{ type: "error", error: "stopped" },
+		])
+		expect(mocks.updateMessageContent).not.toHaveBeenCalled()
+	})
+
+	it("records and finishes an ephemeral run without a message row", () => {
+		const run = createEphemeralChatRun()
+		const toolPart = { type: "tool_call" as const, id: "call-1", name: "search", args: { q: "one" } }
+
+		emitRunText(run, "answer")
+		emitRunToolPart(run, toolPart)
+
+		finishRun(run, "done")
+
+		expect(run.sessionId).toBe("")
+		expect(run.assistantMessageId).toBe(0)
+		expect(mocks.insertRunRecord).toHaveBeenCalledOnce()
+		expect(mocks.updateRunRecord).toHaveBeenCalledOnce()
+		expect(mocks.insertStreamingMessage).not.toHaveBeenCalled()
+		expect(mocks.updateMessageContent).not.toHaveBeenCalled()
+		expect(run.streamEvents).toEqual([{ type: "text", text: "answer" }, toolPart])
+	})
+
+	it("persists message content before broadcasting it without writing a duplicate event log", () => {
+		const run = fakeRun()
+		run.status = "running"
+		run.streamEvents = []
+		run.assistantContent = ""
+		const listener = vi.fn(() => expect(mocks.updateMessageContent).toHaveBeenCalledTimes(1))
+		run.listeners.add(listener)
+
+		const durable = "x".repeat(512)
+		emitRunText(run, durable)
+
+		expect(listener).toHaveBeenCalledOnce()
+		expect(run.assistantContent).toBe(durable)
+		expect(JSON.parse(mocks.updateMessageContent.mock.calls[0][0] as string)).toMatchObject({
+			parts: [{ type: "text", text: durable }],
+		})
+		expect(mocks.bumpSession).not.toHaveBeenCalled()
+	})
+
+	it("does not expose text that failed to persist", () => {
+		const run = fakeRun()
+		run.status = "running"
+		run.streamEvents = []
+		run.assistantContent = ""
+		const listener = vi.fn()
+		run.listeners.add(listener)
+		mocks.updateMessageContent.mockImplementationOnce(() => {
+			throw new Error("database unavailable")
+		})
+
+		expect(() => emitRunText(run, "x".repeat(512))).toThrow("database unavailable")
+
+		expect(run.streamEvents).toEqual([])
+		expect(run.assistantContent).toBe("")
+		expect(listener).not.toHaveBeenCalled()
+	})
+
+	it("coalesces small text chunks before persisting and broadcasting them", () => {
+		vi.useFakeTimers()
+		try {
+			const run = fakeRun()
+			run.status = "running"
+			run.streamEvents = []
+			run.assistantContent = ""
+			const listener = vi.fn()
+			run.listeners.add(listener)
+
+			emitRunText(run, "hello")
+			emitRunText(run, " world")
+
+			expect(mocks.updateMessageContent).not.toHaveBeenCalled()
+			expect(listener).not.toHaveBeenCalled()
+
+			vi.runAllTimers()
+
+			expect(mocks.updateMessageContent).toHaveBeenCalledOnce()
+			expect(run.assistantContent).toBe("hello world")
+			expect(run.streamEvents).toEqual([{ type: "text", text: "hello world" }])
+			expect(listener).toHaveBeenCalledWith({ type: "text", text: "hello world" }, 0)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it("ignores empty provider chunks", () => {
+		const run = fakeRun()
+		run.status = "running"
+		run.streamEvents = []
+		run.assistantContent = ""
+
+		emitRunText(run, "")
+
+		expect(run.pendingMessageEvents).toEqual([])
+		expect(run.pendingMessageFlush).toBeNull()
+		expect(mocks.updateMessageContent).not.toHaveBeenCalled()
+	})
+
+	it("retries a timed flush at the next stream boundary without exposing the failed batch", () => {
+		vi.useFakeTimers()
+		try {
+			const run = fakeRun()
+			run.status = "running"
+			run.streamEvents = []
+			run.assistantContent = ""
+			const listener = vi.fn()
+			run.listeners.add(listener)
+			mocks.updateMessageContent.mockImplementationOnce(() => {
+				throw new Error("database unavailable")
+			})
+
+			emitRunText(run, "pending")
+			vi.runAllTimers()
+
+			expect(run.streamEvents).toEqual([])
+			expect(listener).not.toHaveBeenCalled()
+
+			emitRunContextUsage(run, { model: "model", requestIndex: 1, totalTokens: 12 })
+
+			expect(run.assistantContent).toBe("pending")
+			expect(run.streamEvents).toEqual([
+				{ type: "text", text: "pending" },
+				{ type: "context", usage: { model: "model", requestIndex: 1, totalTokens: 12 } },
+			])
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it("reflects a whole persisted batch in memory before notifying listeners", () => {
+		const run = fakeRun()
+		run.status = "running"
+		run.streamEvents = []
+		run.assistantContent = ""
+		const part = { type: "tool_call" as const, id: "call-1", name: "search", args: { q: "one" } }
+		const listener = vi.fn(() => expect(run.toolParts).toEqual([part]))
+		run.listeners.add(listener)
+
+		emitRunText(run, "before")
+		emitRunToolPart(run, part)
+
+		expect(listener).toHaveBeenCalledTimes(2)
+	})
+
+	it("keeps failed tool output pending for the terminal retry without replaying it early", () => {
+		const run = fakeRun()
+		run.status = "running"
+		run.streamEvents = []
+		run.assistantContent = ""
+		run.toolParts = []
+		const part = { type: "tool_result" as const, id: "call-1", name: "search", result: "answer" }
+		const listener = vi.fn()
+		run.listeners.add(listener)
+		mocks.updateMessageContent.mockImplementationOnce(() => {
+			throw new Error("database unavailable")
+		})
+
+		expect(() => emitRunToolPart(run, part)).toThrow("database unavailable")
+		expect(run.streamEvents).toEqual([])
+		expect(run.toolParts).toEqual([])
+		expect(listener).not.toHaveBeenCalled()
+
+		finishRun(run, "error", "database unavailable")
+
+		expect(run.streamEvents).toEqual([part])
+		expect(run.toolParts).toEqual([part])
+		expect(listener).toHaveBeenCalledWith(part, 0)
 	})
 
 	it("exposes both the current and the root assistant row in stream headers", () => {
@@ -157,7 +352,7 @@ describe("chat run streaming", () => {
 		emitRunToolPart(run, { type: "tool_result", id: "call-1", name: "search", result: "one result" })
 		emitRunText(run, "After")
 
-		persistAssistant(run, "<think>plan</think>BeforeBetweenAfter")
+		finishRun(run, "done")
 
 		const stored = JSON.parse(mocks.updateMessageContent.mock.calls.at(-1)?.[0] as string) as MessageContent
 		expect(stored.parts).toEqual([
@@ -176,7 +371,7 @@ describe("chat run streaming", () => {
 		emitRunToolPart(run, { type: "tool_result", id: "call-1", name: "search", result: "one" })
 		emitRunToolPart(run, { type: "tool_call", id: "call-2", name: "search", args: "two" })
 		emitRunToolPart(run, { type: "tool_result", id: "call-2", name: "search", result: "two" })
-		persistAssistant(run, "")
+		finishRun(run, "done")
 
 		const stored = JSON.parse(mocks.updateMessageContent.mock.calls.at(-1)?.[0] as string) as MessageContent
 		expect(
@@ -193,7 +388,7 @@ describe("chat run streaming", () => {
 		emitRunToolPart(run, { type: "tool_call", id: "call-1", name: "search", args: { q: "one" } })
 		emitRunToolPart(run, { type: "tool_result", id: "call-1", name: "search", result: "answer" })
 		emitRunText(run, "After")
-		run.status = "done"
+		finishRun(run, "done")
 
 		const body = await streamChatRun(run, false).text()
 
@@ -203,8 +398,9 @@ describe("chat run streaming", () => {
 
 describe("chat run steering", () => {
 	beforeEach(() => {
-		vi.clearAllMocks()
+		resetMocks()
 		mocks.insertMessage.mockReturnValue({ lastInsertRowid: 99 })
+		mocks.insertStreamingMessage.mockReturnValue({ lastInsertRowid: 99 })
 	})
 
 	it("queues and drains steer messages in order", () => {
@@ -222,6 +418,7 @@ describe("chat run steering", () => {
 	})
 
 	it("only returns a steerable run while the run accepts steers", () => {
+		mocks.insertRunRecord.mockImplementation(() => expect(mocks.transactionDepth).toBe(1))
 		const run = createPersistentChatRun("session-1")
 
 		expect(getSteerableChatRun("session-1")).toBe(run)
@@ -229,6 +426,71 @@ describe("chat run steering", () => {
 		run.acceptingSteers = false
 
 		expect(getSteerableChatRun("session-1")).toBeNull()
+	})
+
+	it("commits message content and terminal run state in one transaction", () => {
+		const run = fakeRun()
+		run.status = "running"
+		run.streamEvents = []
+		run.assistantContent = ""
+		emitRunText(run, "complete answer")
+		for (const operation of [mocks.updateMessageContent, mocks.finalizeMessage, mocks.updateRunRecord]) {
+			operation.mockImplementation(() => expect(mocks.transactionDepth).toBe(1))
+		}
+
+		finishRun(run, "done")
+
+		expect(mocks.updateMessageContent).toHaveBeenCalledOnce()
+		expect(mocks.finalizeMessage).toHaveBeenCalledWith(expect.any(Number), run.assistantMessageId)
+		expect(mocks.updateRunRecord).toHaveBeenCalledWith("done", null, null, expect.any(Number), run.id)
+		expect(run.assistantContent).toBe("complete answer")
+	})
+
+	it("commits pending content and a steer split in one transaction", () => {
+		const run = fakeRun()
+		run.status = "running"
+		run.streamEvents = []
+		run.assistantContent = ""
+		emitRunText(run, "before steer")
+		for (const operation of [mocks.updateMessageContent, mocks.finalizeMessage, mocks.insertStreamingMessage]) {
+			operation.mockImplementation(() => {
+				expect(mocks.transactionDepth).toBe(1)
+				return operation === mocks.insertStreamingMessage ? { lastInsertRowid: 99 } : undefined
+			})
+		}
+
+		splitAssistantMessage(run)
+
+		expect(run.streamEvents).toEqual([{ type: "text", text: "before steer" }])
+		expect(run.assistantContent).toBe("")
+		expect(run.assistantMessageId).toBe(99)
+	})
+
+	it("does not mark the in-memory run finished when its transaction fails", () => {
+		const run = fakeRun()
+		run.status = "running"
+		run.acceptingSteers = true
+		mocks.updateRunRecord.mockImplementationOnce(() => {
+			throw new Error("database unavailable")
+		})
+
+		expect(() => finishRun(run, "done")).toThrow("database unavailable")
+
+		expect(run.status).toBe("running")
+		expect(run.acceptingSteers).toBe(true)
+		expect(run.error).toBeUndefined()
+	})
+
+	it("deletes an untouched root placeholder when its run finishes", () => {
+		const run = fakeRun()
+		run.status = "running"
+		run.streamEvents = []
+		run.assistantContent = ""
+
+		finishRun(run, "cancelled")
+
+		expect(mocks.deleteMessage).toHaveBeenCalledWith(run.assistantMessageId)
+		expect(mocks.finalizeMessage).not.toHaveBeenCalled()
 	})
 
 	it("emits a steer stream event carrying the fresh assistant row id", () => {
@@ -252,7 +514,6 @@ describe("chat run steering", () => {
 		expect(run.assistantContent).toBe("")
 		expect(run.toolParts).toEqual([])
 		expect(run.messageEventStart).toBe(run.streamEvents.length)
-		expect(run.persistedLength).toBe(0)
 		expect(mocks.deleteMessage).not.toHaveBeenCalled()
 		expect(mocks.finalizeMessage).toHaveBeenCalledWith(expect.any(Number), 42)
 		expect(mocks.insertStreamingMessage).toHaveBeenCalledWith(
@@ -293,8 +554,16 @@ describe("chat run steering", () => {
 		expect(run.assistantContent).toBe("")
 		expect(run.toolParts).toEqual([])
 		expect(run.messageEventStart).toBe(run.streamEvents.length)
-		expect(run.persistedAt).toBe(2_000)
+		expect(run.updatedAt).toBe(2_000)
 		expect(mocks.insertMessage).not.toHaveBeenCalled()
+	})
+
+	it("refuses to reanchor while message content is still pending", () => {
+		const run = fakeRun()
+		run.pendingMessageEvents = [{ type: "text", text: "not durable yet" }]
+
+		expect(() => reanchorAssistantMessage(run, 99)).toThrow("pending assistant content")
+		expect(run.assistantMessageId).toBe(42)
 	})
 
 	it("reports deferred steers when a run finishes with a non-empty queue", () => {

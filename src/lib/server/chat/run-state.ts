@@ -1,5 +1,5 @@
 import { db, stmts } from "../core/user-db"
-import { appendChatRunEvent, createChatRunRecord, finishChatRunRecord } from "../observability/chat-run-history"
+import { createChatRunRecord, finishChatRunRecord } from "../observability/chat-run-history"
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
 import { formatToolCallTrace, formatToolResultTrace } from "@clara/shared"
@@ -8,11 +8,14 @@ import type { MessageContent, MessagePart, ToolCallPart, ToolResultPart } from "
 import { encodeChatStreamEvent, type ChatContextUsage, type ChatStreamEvent } from "$lib/chat-stream"
 
 const RECENT_RUN_TTL_MS = 10 * 60 * 1000
+const MESSAGE_FLUSH_DELAY_MS = 50
+const MESSAGE_FLUSH_MAX_CHARS = 512
 const COMPACT_SENTINEL = "\n__COMPACT__:"
 const ERROR_SENTINEL = "\n__ERROR__:"
 const CONTEXT_USAGE_SENTINEL = "\n__CONTEXT__:"
 
 export type ChatRunStatus = "running" | "done" | "error" | "cancelled"
+type MessageStreamEvent = Extract<ChatStreamEvent, { type: "text" | "tool_call" | "tool_result" }>
 
 /** A user message persisted to the session and awaiting delivery to a running turn. */
 export interface SteeredMessage {
@@ -37,11 +40,13 @@ export interface ChatRun {
 	error?: string
 	createdAt: number
 	updatedAt: number
-	persistedAt: number
-	persistedLength: number
+	/** Text already committed to the canonical message row. */
 	assistantContent: string
+	/** Content waiting for the next bounded database flush; never replayed or broadcast early. */
+	pendingMessageEvents: MessageStreamEvent[]
+	pendingMessageFlush: ReturnType<typeof setTimeout> | null
 	// Structured tool activity owned by the current assistant row. The ordered
-	// streamEvents ledger is canonical for persistence; this list lets row-split
+	// committed streamEvents ledger is the message-row projection source; this list lets row-split
 	// cleanup distinguish a tool-only response from an untouched placeholder.
 	toolParts: (ToolCallPart | ToolResultPart)[]
 	// Steer messages queued while the run is active; the execution loop drains them at
@@ -123,68 +128,92 @@ export function drainSteeringQueue(run: ChatRun): SteeredMessage[] {
  */
 export function splitAssistantMessage(run: ChatRun): number {
 	if (!run.sessionId) throw new Error("Cannot split the assistant message of an ephemeral chat run")
+	cancelPendingMessageFlush(run)
+	const pending = run.pendingMessageEvents
+	const hasContent = assistantHasContent(run, pending)
 	const now = Date.now()
-	if (run.assistantMessageId > 0 && run.assistantContent.trim() === "" && run.toolParts.length === 0) {
-		stmts.deleteMessage.run(run.assistantMessageId)
-	} else if (run.assistantMessageId > 0) {
-		stmts.finalizeMessage.run(now, run.assistantMessageId)
-	}
-	const inserted = stmts.insertStreamingMessage.run(
-		run.sessionId,
-		"assistant",
-		serializeContent(textContent("")),
-		now,
-	)
-	const newId = inserted.lastInsertRowid as number
-	stmts.bumpSession.run(now, run.sessionId)
+	const newId = db.transaction(() => {
+		if (run.assistantMessageId > 0 && !hasContent) {
+			stmts.deleteMessage.run(run.assistantMessageId)
+		} else if (run.assistantMessageId > 0) {
+			persistAssistantRow(run, pending)
+			stmts.finalizeMessage.run(now, run.assistantMessageId)
+		}
+		const inserted = stmts.insertStreamingMessage.run(
+			run.sessionId,
+			"assistant",
+			serializeContent(textContent("")),
+			now,
+		)
+		stmts.bumpSession.run(now, run.sessionId)
+		return inserted.lastInsertRowid as number
+	})()
+	if (hasContent) commitPendingMessageEvents(run, pending)
+	else run.pendingMessageEvents = []
 	return reanchorAssistantMessage(run, newId, now)
 }
 
 /** Point an active run at an assistant row created transactionally elsewhere. */
 export function reanchorAssistantMessage(run: ChatRun, newId: number, now = Date.now()): number {
+	if (run.pendingMessageEvents.length > 0) throw new Error("Cannot reanchor a run with pending assistant content")
+	cancelPendingMessageFlush(run)
 	run.assistantMessageId = newId
 	run.assistantContent = ""
+	run.pendingMessageEvents = []
 	run.toolParts = []
 	run.messageEventStart = run.streamEvents.length
-	run.persistedLength = 0
-	run.persistedAt = now
+	run.updatedAt = now
 	return newId
 }
 
 export function emitRunSteer(run: ChatRun, deliveredIds: number[], newAssistantMessageId: number) {
-	emitRunEvent(run, { type: "steer", deliveredIds, assistantMessageId: newAssistantMessageId }, "steer", {
-		deliveredIds,
-		assistantMessageId: newAssistantMessageId,
-	})
+	emitRunEvent(run, { type: "steer", deliveredIds, assistantMessageId: newAssistantMessageId })
 }
 
 export function emitRunText(run: ChatRun, text: string) {
-	emitRunEvent(run, { type: "text", text }, "chunk", { text })
+	if (text === "") return
+	if (!run.sessionId) {
+		commitMessageEvents(run, [{ type: "text", text }])
+		return
+	}
+	const previous = run.pendingMessageEvents.at(-1)
+	if (previous?.type === "text") previous.text += text
+	else run.pendingMessageEvents.push({ type: "text", text })
+	if (pendingTextLength(run) >= MESSAGE_FLUSH_MAX_CHARS) flushPendingMessageEvents(run)
+	else schedulePendingMessageFlush(run)
 }
 
 /** Append and stream a tool block at the exact point where execution produced it. */
 export function emitRunToolPart(run: ChatRun, part: ToolCallPart | ToolResultPart) {
-	run.toolParts.push(part)
-	emitRunEvent(run, part, part.type, part)
+	if (!run.sessionId) {
+		commitMessageEvents(run, [part])
+		return
+	}
+	run.pendingMessageEvents.push(part)
+	flushPendingMessageEvents(run)
 }
 
 export function emitRunContextUsage(run: ChatRun, usage: ChatContextUsage) {
-	emitRunEvent(run, { type: "context", usage }, "context_usage", usage)
+	emitRunEvent(run, { type: "context", usage })
 }
 
 export function emitRunCompact(run: ChatRun, commit: { snapshotId: number; summaryMessageIds: number[] }) {
-	emitRunEvent(run, { type: "context_snapshot_committed", ...commit }, "context_snapshot_committed", commit)
+	emitRunEvent(run, { type: "context_snapshot_committed", ...commit })
 }
 
 export function emitRunError(run: ChatRun, error: string) {
-	emitRunEvent(run, { type: "error", error }, "error", { error })
+	emitRunEvent(run, { type: "error", error })
 }
 
-function emitRunEvent(run: ChatRun, event: ChatStreamEvent, historyType: string, historyPayload: unknown) {
+function emitRunEvent(run: ChatRun, event: ChatStreamEvent) {
+	flushPendingMessageEvents(run)
 	run.streamEvents.push(event)
 	const eventIndex = run.streamEvents.length - 1
 	run.updatedAt = Date.now()
-	appendChatRunEvent(run.id, historyType, historyPayload)
+	broadcastRunEvent(run, event, eventIndex)
+}
+
+function broadcastRunEvent(run: ChatRun, event: ChatStreamEvent, eventIndex: number): void {
 	for (const listener of run.listeners) {
 		try {
 			listener(event, eventIndex)
@@ -195,35 +224,35 @@ function emitRunEvent(run: ChatRun, event: ChatStreamEvent, historyType: string,
 }
 
 export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: string) {
-	run.acceptingSteers = false
-	run.status = status
-	run.error = errorMessage
-	run.updatedAt = Date.now()
+	cancelPendingMessageFlush(run)
+	const pending = run.pendingMessageEvents
+	const hasContent = assistantHasContent(run, pending)
+	const finishedAt = Date.now()
 	if (run.steeringQueue.length > 0) {
 		// Steers queued after the run's final decision were not delivered to this turn;
 		// they are persisted and shape the next one. Record that for observability.
 		emitChatActivity(run, "chat.steer.deferred", { count: run.steeringQueue.length })
 	}
-	if (
-		run.sessionId &&
-		run.assistantMessageId > 0 &&
-		run.assistantMessageId !== run.rootAssistantMessageId &&
-		run.assistantContent.trim() === "" &&
-		run.toolParts.length === 0
-	) {
-		// A steer split the assistant message but the run ended before the fresh row
-		// received any content: delete it so no empty bubble trails the transcript.
-		// (The pre-split root row is left as-is — an empty root is pre-existing behavior.)
-		stmts.deleteMessage.run(run.assistantMessageId)
+	const finishPersistedRun = () => {
+		if (run.assistantMessageId > 0) {
+			if (hasContent) {
+				persistAssistantRow(run, pending)
+				stmts.finalizeMessage.run(finishedAt, run.assistantMessageId)
+			} else {
+				stmts.deleteMessage.run(run.assistantMessageId)
+			}
+			stmts.bumpSession.run(finishedAt, run.sessionId)
+		}
+		finishChatRunRecord(run.id, status, errorMessage ?? null)
 	}
-	if (
-		run.sessionId &&
-		run.assistantMessageId > 0 &&
-		(run.assistantContent.trim() !== "" || run.toolParts.length > 0)
-	) {
-		stmts.finalizeMessage.run(run.updatedAt, run.assistantMessageId)
-	}
-	finishChatRunRecord(run.id, status, run.assistantContent.slice(0, 500) || null, errorMessage ?? null)
+	if (run.sessionId) db.transaction(finishPersistedRun)()
+	else finishPersistedRun()
+	if (hasContent) commitPendingMessageEvents(run, pending)
+	else run.pendingMessageEvents = []
+	run.acceptingSteers = false
+	run.status = status
+	run.error = errorMessage
+	run.updatedAt = finishedAt
 	activeRunBySession.delete(run.sessionId)
 	for (const listener of run.listeners) {
 		try {
@@ -254,9 +283,9 @@ export function emitChatActivity(run: ChatRun, type: string, event: Record<strin
 	})
 }
 
-function assistantMessageContent(run: ChatRun): MessageContent {
+function assistantMessageContent(run: ChatRun, pending: MessageStreamEvent[] = []): MessageContent {
 	const parts: MessagePart[] = []
-	for (const event of run.streamEvents.slice(run.messageEventStart)) {
+	for (const event of [...run.streamEvents.slice(run.messageEventStart), ...pending]) {
 		if (event.type === "text") {
 			const previous = parts.at(-1)
 			if (previous?.type === "text") previous.text += event.text
@@ -268,21 +297,66 @@ function assistantMessageContent(run: ChatRun): MessageContent {
 	return { version: parts.some((part) => part.type === "tool_call" || part.type === "tool_result") ? 2 : 1, parts }
 }
 
-export function persistAssistant(run: ChatRun, content: string) {
-	run.assistantContent = content
-	run.persistedLength = content.length
-	const now = Date.now()
-	run.persistedAt = now
-	db.transaction(() => {
-		stmts.updateMessageContent.run(serializeContent(assistantMessageContent(run)), run.assistantMessageId)
-		stmts.bumpSession.run(now, run.sessionId)
-	})()
+function schedulePendingMessageFlush(run: ChatRun): void {
+	if (run.pendingMessageFlush) return
+	run.pendingMessageFlush = setTimeout(() => {
+		run.pendingMessageFlush = null
+		try {
+			flushPendingMessageEvents(run)
+		} catch {
+			// Keep the batch pending. The next chunk or lifecycle boundary retries it.
+		}
+	}, MESSAGE_FLUSH_DELAY_MS)
 }
 
-export function maybePersistAssistant(run: ChatRun, content: string) {
-	run.assistantContent = content
-	if (content.length - run.persistedLength < 512 && Date.now() - run.persistedAt < 1000) return
-	persistAssistant(run, content)
+function cancelPendingMessageFlush(run: ChatRun): void {
+	if (!run.pendingMessageFlush) return
+	clearTimeout(run.pendingMessageFlush)
+	run.pendingMessageFlush = null
+}
+
+function pendingTextLength(run: ChatRun): number {
+	return run.pendingMessageEvents.reduce(
+		(length, event) => length + (event.type === "text" ? event.text.length : 0),
+		0,
+	)
+}
+
+function flushPendingMessageEvents(run: ChatRun): void {
+	cancelPendingMessageFlush(run)
+	if (run.pendingMessageEvents.length === 0) return
+	const pending = run.pendingMessageEvents
+	stmts.updateMessageContent.run(serializeContent(assistantMessageContent(run, pending)), run.assistantMessageId)
+	commitPendingMessageEvents(run, pending)
+}
+
+function commitMessageEvents(run: ChatRun, events: MessageStreamEvent[]): void {
+	const now = Date.now()
+	for (const event of events) {
+		if (event.type === "text") run.assistantContent += event.text
+		else run.toolParts.push(event)
+		run.streamEvents.push(event)
+	}
+	run.updatedAt = now
+	const firstEventIndex = run.streamEvents.length - events.length
+	for (let index = 0; index < events.length; index++) {
+		broadcastRunEvent(run, events[index], firstEventIndex + index)
+	}
+}
+
+function commitPendingMessageEvents(run: ChatRun, pending: MessageStreamEvent[]): void {
+	if (pending.length === 0) return
+	run.pendingMessageEvents = []
+	commitMessageEvents(run, pending)
+}
+
+function assistantHasContent(run: ChatRun, pending: MessageStreamEvent[]): boolean {
+	if (run.assistantContent.trim() !== "" || run.toolParts.length > 0) return true
+	return pending.some((event) => event.type !== "text" || event.text.trim() !== "")
+}
+
+function persistAssistantRow(run: ChatRun, pending: MessageStreamEvent[] = []): void {
+	stmts.updateMessageContent.run(serializeContent(assistantMessageContent(run, pending)), run.assistantMessageId)
 }
 
 export function streamChatRun(run: ChatRun, structured = false, afterEventIndex = -1): Response {
@@ -358,23 +432,27 @@ function encodeLegacyChatStreamEvent(event: ChatStreamEvent): string | null {
 }
 
 export function createEphemeralChatRun(): ChatRun {
-	const run = createChatRun("", 0)
-	activeRunBySession.delete("")
+	const run = newChatRun("", 0)
+	createChatRunRecord({ id: run.id, title: "Ephemeral chat", refId: null })
+	registerChatRun(run)
 	return run
 }
 
 export function createPersistentChatRun(sessionId: string): ChatRun {
 	const now = Date.now()
-	const inserted = db.transaction(() => {
+	const run = newChatRun(sessionId, 0, now)
+	db.transaction(() => {
 		const result = stmts.insertStreamingMessage.run(sessionId, "assistant", serializeContent(textContent("")), now)
+		run.assistantMessageId = result.lastInsertRowid as number
+		run.rootAssistantMessageId = run.assistantMessageId
 		stmts.bumpSession.run(now, sessionId)
-		return result
+		createChatRunRecord({ id: run.id, title: `Chat ${sessionId}`, refId: sessionId })
 	})()
-	return createChatRun(sessionId, inserted.lastInsertRowid as number)
+	registerChatRun(run)
+	return run
 }
 
-function createChatRun(sessionId: string, assistantMessageId: number): ChatRun {
-	const now = Date.now()
+function newChatRun(sessionId: string, assistantMessageId: number, now = Date.now()): ChatRun {
 	const run: ChatRun = {
 		id: crypto.randomUUID(),
 		sessionId,
@@ -387,19 +465,17 @@ function createChatRun(sessionId: string, assistantMessageId: number): ChatRun {
 		status: "running",
 		createdAt: now,
 		updatedAt: now,
-		persistedAt: now,
-		persistedLength: 0,
 		assistantContent: "",
+		pendingMessageEvents: [],
+		pendingMessageFlush: null,
 		toolParts: [],
 		steeringQueue: [],
 		acceptingSteers: true,
 	}
-	runsById.set(run.id, run)
-	if (sessionId) activeRunBySession.set(sessionId, run)
-	createChatRunRecord({
-		id: run.id,
-		title: sessionId ? `Chat ${sessionId}` : "Ephemeral chat",
-		refId: sessionId || null,
-	})
 	return run
+}
+
+function registerChatRun(run: ChatRun): void {
+	runsById.set(run.id, run)
+	if (run.sessionId) activeRunBySession.set(run.sessionId, run)
 }

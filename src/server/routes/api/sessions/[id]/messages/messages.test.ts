@@ -97,20 +97,23 @@ describe("messages route — bumps session.updated_at", () => {
 		expect(row.updated_at).toBeGreaterThan(1000)
 	})
 
-	it("GET exposes only finalized raw transcript messages", async () => {
+	it("GET exposes finalized and durable in-progress raw messages but not empty placeholders", async () => {
 		const raw = stmts.insertMessage.run(SESSION_ID, "user", "visible", 1001)
 		const { db } = await import("$lib/server/core/user-db")
 		db.prepare(
 			`INSERT INTO messages (session_id, role, content, kind, state, finalized_at, created_at)
 			 VALUES (?, 'assistant', 'hidden summary', 'summary', 'final', 1002, 1002)`,
 		).run(SESSION_ID)
-		stmts.insertStreamingMessage.run(SESSION_ID, "assistant", "unfinished", 1003)
+		const unfinished = stmts.insertStreamingMessage.run(SESSION_ID, "assistant", "unfinished", 1003)
+		stmts.insertStreamingMessage.run(SESSION_ID, "assistant", '{"version":1,"parts":[]}', 1004)
 
 		const response = await GET(makeEvent())
 		const messages = (await response.json()) as { id: number; content: unknown }[]
 
-		expect(messages).toHaveLength(1)
-		expect(messages[0].id).toBe(Number(raw.lastInsertRowid))
+		expect(messages.map((message) => message.id)).toEqual([
+			Number(raw.lastInsertRowid),
+			Number(unfinished.lastInsertRowid),
+		])
 	})
 
 	it.each(["PUT", "DELETE"] as const)(

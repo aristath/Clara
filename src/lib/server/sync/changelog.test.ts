@@ -593,12 +593,16 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		expect(stateDeltaOf(phoneB, "contextPlaces").snapshot).toEqual([])
 	})
 
-	it("reports in-place message revisions once through the update cursor", async () => {
+	it("syncs a streaming assistant row once when it is committed", async () => {
 		seedSession("s-update")
-		const inserted = userDb.stmts.insertMessage.run("s-update", "assistant", "", Date.now())
+		const inserted = userDb.stmts.insertStreamingMessage.run("s-update", "assistant", "", Date.now())
 		const before = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
 
 		userDb.stmts.updateMessageContent.run("final answer", inserted.lastInsertRowid)
+		const whileOpen = (await computeUserSync(resCursors(before), 500, stores)) as unknown as SyncResponse
+		expect(logDeltaOf(whileOpen, "messages").added).toEqual([])
+
+		userDb.stmts.finalizeMessage.run(Date.now(), inserted.lastInsertRowid)
 		const after = (await computeUserSync(resCursors(before), 500, stores)) as unknown as SyncResponse
 		const messages = logDeltaOf(after, "messages")
 		expect(messages.added).toEqual([

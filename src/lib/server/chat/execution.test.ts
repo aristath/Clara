@@ -33,7 +33,6 @@ const mocks = vi.hoisted(() => ({
 	emitRunText: vi.fn(),
 	emitRunToolPart: vi.fn(),
 	finishRun: vi.fn(),
-	persistAssistant: vi.fn(),
 	reanchorAssistantMessage: vi.fn(),
 	drainSteeringQueue: vi.fn(),
 	enqueueSteer: vi.fn(),
@@ -102,7 +101,6 @@ vi.mock("./run-state", () => ({
 	emitRunText: mocks.emitRunText,
 	emitRunToolPart: mocks.emitRunToolPart,
 	finishRun: mocks.finishRun,
-	persistAssistant: mocks.persistAssistant,
 	reanchorAssistantMessage: mocks.reanchorAssistantMessage,
 	drainSteeringQueue: mocks.drainSteeringQueue,
 	enqueueSteer: mocks.enqueueSteer,
@@ -155,9 +153,9 @@ function fakeRun(): ChatRun {
 		status: "running",
 		createdAt: 1000,
 		updatedAt: 1000,
-		persistedAt: 1000,
-		persistedLength: 0,
 		assistantContent: "",
+		pendingMessageEvents: [],
+		pendingMessageFlush: null,
 		toolParts: [],
 		steeringQueue: [],
 		acceptingSteers: true,
@@ -839,7 +837,6 @@ describe("chat execution steering", () => {
 			deliveredIds: [77],
 			requestIndex: 2,
 		})
-		expect(mocks.persistAssistant).toHaveBeenLastCalledWith(run, "steered reply")
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
 
@@ -920,7 +917,6 @@ describe("chat execution steering", () => {
 		expect(mocks.compactStoredConversation).not.toHaveBeenCalled()
 		expect(mocks.replaceChatMessages).not.toHaveBeenCalled()
 		expect(mocks.emitRunCompact).not.toHaveBeenCalled()
-		expect(mocks.persistAssistant).toHaveBeenLastCalledWith(run, "final answer")
 		expect(run.acceptingSteers).toBe(false)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 		expect(mocks.queueBackgroundContextCompaction).toHaveBeenCalledWith({

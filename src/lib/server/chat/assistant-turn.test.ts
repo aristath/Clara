@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
 	emitChatActivity: vi.fn(),
 	emitRunContextUsage: vi.fn(),
 	emitRunText: vi.fn(),
-	maybePersistAssistant: vi.fn(),
 	streamLoopProtectedChatCompletion: vi.fn(),
 }))
 
@@ -16,7 +15,6 @@ vi.mock("./run-state", () => ({
 	emitChatActivity: mocks.emitChatActivity,
 	emitRunContextUsage: mocks.emitRunContextUsage,
 	emitRunText: mocks.emitRunText,
-	maybePersistAssistant: mocks.maybePersistAssistant,
 }))
 
 vi.mock("../llm/loop-protected-chat", () => ({
@@ -36,9 +34,9 @@ function fakeRun(sessionId = ""): ChatRun {
 		status: "running",
 		createdAt: 1000,
 		updatedAt: 1000,
-		persistedAt: 1000,
-		persistedLength: 0,
 		assistantContent: "",
+		pendingMessageEvents: [],
+		pendingMessageFlush: null,
 		toolParts: [],
 		steeringQueue: [],
 		acceptingSteers: true,
@@ -81,7 +79,6 @@ describe("streamAssistantTurn", () => {
 			requestIndex: 1,
 			signal: new AbortController().signal,
 			tokenSeq: 0,
-			contentPrefix: "",
 		})
 
 		expect(expected).toBeLessThan(64_000)
@@ -107,7 +104,6 @@ describe("streamAssistantTurn", () => {
 			requestIndex: 1,
 			signal: new AbortController().signal,
 			tokenSeq: 0,
-			contentPrefix: "",
 		})
 
 		expect(result.emittedContent).toBe("<think>ponder</think>answer")
@@ -132,7 +128,6 @@ describe("streamAssistantTurn", () => {
 			requestIndex: 1,
 			signal: new AbortController().signal,
 			tokenSeq: 0,
-			contentPrefix: "",
 		})
 
 		expect(result.emittedContent).toBe("<think>still planning</think>")
@@ -168,7 +163,6 @@ describe("streamAssistantTurn", () => {
 			requestIndex: 1,
 			signal: new AbortController().signal,
 			tokenSeq: 0,
-			contentPrefix: "",
 		})
 
 		expect(result.toolCalls).toHaveLength(1)
@@ -201,13 +195,12 @@ describe("streamAssistantTurn", () => {
 			requestIndex: 1,
 			signal: new AbortController().signal,
 			tokenSeq: 0,
-			contentPrefix: "",
 		})
 
 		expect(result.emittedContent).toBe("<think>looping</think>\n\n[loop detected; retrying response]\n\nrecovered")
 	})
 
-	it("updates persistent assistant content while streaming", async () => {
+	it("passes each persistent assistant chunk to the durable run stream", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
 			chunkStream([{ choices: [{ index: 0, delta: { content: "hello" } }] }]),
 		)
@@ -223,10 +216,9 @@ describe("streamAssistantTurn", () => {
 			requestIndex: 1,
 			signal: new AbortController().signal,
 			tokenSeq: 0,
-			contentPrefix: "prefix ",
 		})
 
-		expect(mocks.maybePersistAssistant).toHaveBeenCalledWith(run, "prefix hello")
+		expect(mocks.emitRunText).toHaveBeenCalledWith(run, "hello")
 	})
 
 	it("emits context usage metadata without adding it to assistant content", async () => {
@@ -248,7 +240,6 @@ describe("streamAssistantTurn", () => {
 			requestIndex: 1,
 			signal: new AbortController().signal,
 			tokenSeq: 0,
-			contentPrefix: "",
 		})
 
 		expect(result.emittedContent).toBe("ok")
