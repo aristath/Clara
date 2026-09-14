@@ -118,7 +118,7 @@ class SyncEngine(
 		liveSync?.wake()
 	}
 
-	/** Perform one bounded caller-owned catch-up without starting the live loop. */
+	/** Perform one caller-owned catch-up without starting the live loop. */
 	suspend fun catchUpOnce(conn: PipeConnection) {
 		connector = conn
 		try {
@@ -514,7 +514,7 @@ internal val MIRROR_STATE_ENTITIES =
  * Upload durable phone-side changes before pulling commands from Clara. This
  * gives a later server mutation deterministic last-writer precedence when the
  * same provider record changed on both sides while the phone was offline.
- * Pulls, drains, and local reconciliation then settle as a bounded loop: a
+ * Pulls, drains, and local reconciliation continue until no work remains: a
  * follow-up pull may itself create durable work which must be sent before a
  * one-time background worker exits.
  */
@@ -526,17 +526,14 @@ internal suspend fun runSyncCycle(
 ) {
 	if (outboundFirst) drain()
 	pull()
-	repeat(MAX_SYNC_SETTLE_PASSES) {
+	while (true) {
 		val drained = drain()
 		val reconciled = reconcile()
 		val reconciledDrain = if (reconciled) drain() else false
 		if (!drained && !reconciled && !reconciledDrain) return
 		pull()
 	}
-	error("Sync cycle did not settle after $MAX_SYNC_SETTLE_PASSES passes")
 }
-
-private const val MAX_SYNC_SETTLE_PASSES = 8
 
 /**
  * Apply and durably checkpoint every verified mirror batch. A baseline sync can

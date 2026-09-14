@@ -877,6 +877,33 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun chatOpensAtTheNewestMessageAfterSlowHistoryLoading() {
+		val loadStarted = CountDownLatch(1)
+		val releaseHistory = CountDownLatch(1)
+		val messages =
+			(1..60).map { index ->
+				ChatMsg(index.toString(), if (index % 2 == 0) "assistant" else "user", "Slow transcript message $index", index.toLong())
+			}
+		val controller =
+			FakeChatController(
+				messagesLoader = {
+					loadStarted.countDown()
+					releaseHistory.await(5, TimeUnit.SECONDS)
+					messages
+				},
+			)
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), controller) }
+
+		assertTrue(loadStarted.await(5, TimeUnit.SECONDS))
+		releaseHistory.countDown()
+		compose.waitUntil(timeoutMillis = 5_000) {
+			compose.onAllNodesWithText("Slow transcript message 60").fetchSemanticsNodes().isNotEmpty()
+		}
+		compose.onNodeWithText("Slow transcript message 60").assertIsDisplayed()
+		compose.onAllNodesWithText("Slow transcript message 1").assertCountEquals(0)
+	}
+
+	@Test
 	fun chatHeaderMenuOmitsSecondaryConversationControls() {
 		compose.setContent {
 			ClaraTheme {

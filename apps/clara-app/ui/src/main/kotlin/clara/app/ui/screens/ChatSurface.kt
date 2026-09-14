@@ -163,7 +163,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1180,7 +1179,7 @@ fun ChatSurface(
 			if (scrolling && !pinningLatest) followLatest = !canScrollForward
 		}
 	}
-	LaunchedEffect(active, messages.size, lastMessageRevision) {
+	LaunchedEffect(active, historyLoading, messages.size, lastMessageRevision) {
 		if (historyLoading) return@LaunchedEffect
 		val sessionChanged = followedSession != active
 		if (sessionChanged) {
@@ -1188,8 +1187,6 @@ fun ChatSurface(
 			followLatest = true
 		}
 		if (followLatest && messages.isNotEmpty()) {
-			// Let the latest item's new height reach LazyColumn before pinning its end.
-			delay(16)
 			pinningLatest = true
 			try {
 				// Position a newly opened transcript once. During streaming, repeatedly
