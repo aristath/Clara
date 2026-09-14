@@ -1,0 +1,48 @@
+{
+	"format": 1,
+	"dimensions": 300,
+	"vocabularySize": 1790,
+	"models": {
+		"recipe_context": {
+			"repository": "Kaikaku/epicure-cooc",
+			"revision": "03edd311adde6e39a2eb6f9f3fa78f7396be6b53",
+			"files": {
+				"config.json": "8fd5ed3de8295d33240b4fbf16a3a84788c916bcb09ab450434b8b0a1dfd6853",
+				"embeddings.safetensors": "5ce3bdd03deb8cc8e30bd2a574e04a997b9990422d9203dac4f148949b701a87",
+				"modes.json": "870833ff63e7d5f5c806a593fc436ddd1d721f06c3ab7faa7a5c243d809720bb",
+				"supervised_poles.json": "e7047a47c7e2ade340ab0afab941b9bccf482940e2df5c01c8ce77158b71d00b",
+				"vocab.json": "5a10278cd71eeb66051d23ef8621b917a60ecd493d4580f60d324623191f8005"
+			}
+		},
+		"balanced": {
+			"repository": "Kaikaku/epicure-core",
+			"revision": "d31ebb5af8e92bbaf5cb67381d5006d4ea8368b7",
+			"files": {
+				"config.json": "0edfdd497a9828d86bd3490294512bc7e94fdee085fe8b1a5f1811e4b9245a99",
+				"embeddings.safetensors": "58c965532709e415cc00098ea24ad153ca5e02f2ffc88d6b7287c36308e34120",
+				"modes.json": "55e7238f7021907602bffa1aa2ece70237377b10185385189241d08b941ee8bf",
+				"supervised_poles.json": "a7ac2d872a879b9a5ce32806df61e973427d76d61d227f7a05da5edd487b5824",
+				"vocab.json": "5a10278cd71eeb66051d23ef8621b917a60ecd493d4580f60d324623191f8005"
+			}
+		},
+		"chemistry": {
+			"repository": "Kaikaku/epicure-chem",
+			"revision": "2461ef3fbafab36d2b1111187a3df98721146861",
+			"files": {
+				"config.json": "423b70aa8b1253d8fd401207f4e8359f5411a242d6627b6879cda672bf146b6c",
+				"embeddings.safetensors": "66679efdd10502f3ba52bc18c379a3617a11c8b30afc29327a286b1c5b2a22b9",
+				"modes.json": "e98b3441a2fd15ab151af4d5809862b253599458d4c6573345158fddba9016bc",
+				"supervised_poles.json": "f1d5e8e6d2aa3c1491f96c2f74c3ca1a7b47a6f11a62aa9f2bf359d91cd1b3fe",
+				"vocab.json": "5a10278cd71eeb66051d23ef8621b917a60ecd493d4580f60d324623191f8005"
+			}
+		}
+	},
+	"metadata": {
+		"repository": "KAIKAKU-AI/epicure-mcp",
+		"revision": "a0f35bcfc152cd88b84b6bede42928dc3b053482",
+		"files": {
+			"consolidated_nodes.csv": "b935b9a31f7ea87e04a29f6e4e6c523723343d2c054149cfcc258b6b06259752",
+			"ingredient_tags.csv": "8f52e83a072069f436ab7d851ed0251e775da92afc46e0deaa61d49d91014772"
+		}
+	}
+}

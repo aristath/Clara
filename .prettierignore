@@ -8,6 +8,7 @@ coverage
 # Vendored / generated
 apps/avatar-kiosk/vendor
 apps/*/target
+data/models/epicure
 **/*.min.js
 package-lock.json
 

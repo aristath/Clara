@@ -34,6 +34,10 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `attach_image`          | Attach an image from a file path or data URL                                      |
 | `set_status`            | Set Clara's visible terminal status text, including emojis                        |
 
+The thirteen local Epicure tools are exposed as the separate `Cooking`
+capability. See [Cooking Tools](cooking.md) for model semantics, the tool list,
+and their operational boundaries.
+
 Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansion](path-expansion.md).
 
 ## Memory Tools

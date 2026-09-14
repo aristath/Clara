@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { callBuiltinTool, getBuiltinToolDefinitions } from "./registry"
+import { callBuiltinTool, getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
 
 afterEach(() => {
 	vi.unstubAllGlobals()
@@ -72,6 +72,26 @@ describe("image tools", () => {
 		)
 
 		expect(byName.get("read_url")).toBeTruthy()
+	})
+
+	it("exposes the complete local cooking capability", () => {
+		const definitions = getBuiltinToolDefinitions().flatMap((tool) =>
+			tool.type === "function" && tool.function.name.startsWith("cooking_") ? [tool] : [],
+		)
+		const names = definitions.map((tool) => tool.function.name)
+		expect(names.filter((name) => name.startsWith("cooking_"))).toHaveLength(13)
+		expect(names).toContain("cooking_find_pairings")
+		expect(names).toContain("cooking_dish_analysis")
+		expect(names).toContain("cooking_morph")
+		for (const definition of definitions) {
+			expect(definition.function.description?.trim()).toBeTruthy()
+			for (const property of Object.values(definition.function.parameters?.properties ?? {}) as {
+				description?: string
+			}[]) {
+				expect(property.description?.trim()).toBeTruthy()
+			}
+		}
+		expect(getBuiltinToolCatalog().filter((item) => item.category === "Cooking")).toHaveLength(13)
 	})
 
 	it("fully describes Android communication tools and their arguments", () => {
