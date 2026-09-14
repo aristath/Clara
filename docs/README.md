@@ -15,6 +15,7 @@ This app is a local personal-infrastructure runtime with chat, scheduled automat
 - [Configuration](configuration.md) - Device settings, user preferences, MCP servers, and profile paths
 - [Chat System](chat.md) - Sessions, streaming, tools, context compaction, and memory context
 - [Tools](tools.md) - Built-in tools, MCP tools, and context-only tools
+- [Cooking Tools](cooking.md) - Local Epicure models and Clara's sous-chef tool workflow
 - [LLM Strings](llm-strings.md) - Editable model-facing text owned by the codebase
 - [Agents](agents.md) - Agent markdown format and subagent execution
 - [Skills](skills.md) - Skill format, loading, and overlay behavior

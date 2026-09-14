@@ -3,6 +3,7 @@ import { automationTools } from "./automations"
 import { eventTools } from "./events"
 import { chatTools } from "./chat"
 import { contentTools } from "./content"
+import { cookingTools } from "./cooking"
 import { callContextualTool, getContextualToolDefinitions } from "./contextual"
 import { filesystemTools } from "./filesystem"
 import { imageTools } from "./images"
@@ -29,6 +30,7 @@ const tools: BuiltinTool[] = [
 	...scratchpadTools,
 	...shellTools,
 	...contentTools,
+	...cookingTools,
 	...automationTools,
 	...eventTools,
 	...todoTools,
@@ -132,6 +134,19 @@ const toolCategories: Record<string, string> = {
 	spawn_agent: "Context",
 	load_skill: "Context",
 	propose_identity_edit: "Identity",
+	cooking_ingredient_search: "Cooking",
+	cooking_ingredient_profile: "Cooking",
+	cooking_neighbors: "Cooking",
+	cooking_find_pairings: "Cooking",
+	cooking_pairing_score: "Cooking",
+	cooking_dish_analysis: "Cooking",
+	cooking_compare_perspectives: "Cooking",
+	cooking_morph: "Cooking",
+	cooking_pareto_navigate: "Cooking",
+	cooking_list_targets: "Cooking",
+	cooking_closest_modes: "Cooking",
+	cooking_cultural_profile: "Cooking",
+	cooking_compare_targets: "Cooking",
 }
 
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {

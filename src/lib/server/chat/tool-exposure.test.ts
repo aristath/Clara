@@ -56,6 +56,12 @@ describe("run-scoped tool exposure", () => {
 			expect.arrayContaining([
 				expect.objectContaining({ id: "core:files", title: "Files", source: "core", status: "available" }),
 				expect.objectContaining({
+					id: "core:cooking",
+					title: "Cooking",
+					source: "core",
+					status: "available",
+				}),
+				expect.objectContaining({
 					id: "mcp:search",
 					title: "Search",
 					description: "Search the public web",
@@ -64,6 +70,19 @@ describe("run-scoped tool exposure", () => {
 				}),
 			]),
 		)
+	})
+
+	it("reveals the complete local cooking capability as one core group", async () => {
+		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+		const result = JSON.parse(await exposure.execute("capability_tools", { parent: "core:cooking" })) as {
+			parent: string
+			tools: { name: string }[]
+		}
+
+		expect(result.parent).toBe("core:cooking")
+		expect(result.tools).toHaveLength(13)
+		expect(result.tools.map((tool) => tool.name)).toContain("cooking_find_pairings")
+		expect(names(exposure.visibleTools()).filter((name) => name.startsWith("cooking_"))).toHaveLength(13)
 	})
 
 	it("lists bounded child metadata and exposes every child in the selected parent", async () => {
