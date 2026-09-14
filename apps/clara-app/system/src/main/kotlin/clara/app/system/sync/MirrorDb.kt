@@ -1120,6 +1120,15 @@ class MirrorDb(
 		return out
 	}
 
+	fun latestMessageId(sessionId: String): Long? =
+		readableDatabase.rawQuery(
+			"SELECT MAX(message_id) FROM message_index WHERE session_hash = ?",
+			arrayOf(sessionId.sha256()),
+		).use { cursor ->
+			cursor.moveToFirst()
+			if (cursor.isNull(0)) null else cursor.getLong(0)
+		}
+
 	fun chatHistoryCacheState(sessionId: String): ChatHistoryCacheState {
 		readableDatabase.query(
 			"chat_history_cache",

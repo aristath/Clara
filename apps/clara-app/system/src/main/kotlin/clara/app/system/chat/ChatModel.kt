@@ -508,7 +508,7 @@ class ChatModel(
 		if (hasPendingChatSend(targetSessionId)) return ChatWriteResult.REJECTED
 		val content = encodedChatContent(trimmed, images, externalContexts)
 		val idemKey = "chat-${UUID.randomUUID()}"
-		val orderAfterId = messages().mapNotNull(ChatMsg::orderId).maxOrNull()
+		val orderAfterId = latestOrderId(targetSessionId)
 		val chatTemperature = temperature()
 		val optimistic =
 			ChatMsg(
@@ -564,7 +564,7 @@ class ChatModel(
 		if (trimmed.isEmpty() && images.isEmpty() && externalContexts.isEmpty()) return ChatWriteResult.REJECTED
 		val content = encodedChatContent(trimmed, images, externalContexts)
 		val idemKey = "steer-${UUID.randomUUID()}"
-		val orderAfterId = messages().mapNotNull(ChatMsg::orderId).maxOrNull()
+		val orderAfterId = latestOrderId(sessionId)
 		val createdAt = System.currentTimeMillis()
 		val optimistic =
 			ChatMsg(
@@ -664,6 +664,16 @@ class ChatModel(
 				.getOrNull()
 				?: return null
 		return dependencyKey.takeIf { db.outboxItem(it)?.status == "failed" }
+	}
+
+	private fun latestOrderId(sessionId: String?): Long? {
+		if (sessionId == null) return null
+		val pendingIds = synchronized(pending) { pending.filter { it.sessionId == sessionId }.mapNotNull(ChatMsg::orderId) }
+		val streamIds =
+			synchronized(streamLock) {
+				(streaming.keys + streamFinal.keys).filter { it.sessionId == sessionId }.mapNotNull { it.assistantMessageId }
+			}
+		return (pendingIds + streamIds + listOfNotNull(db.latestMessageId(sessionId))).maxOrNull()
 	}
 
 	override suspend fun temperature(): Double = normalizeChatTemperature(prefs.getFloat(KEY_TEMPERATURE, DEFAULT_CHAT_TEMPERATURE.toFloat()).toDouble())

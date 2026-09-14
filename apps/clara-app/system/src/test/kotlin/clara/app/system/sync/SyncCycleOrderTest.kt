@@ -142,4 +142,22 @@ class SyncCycleOrderTest {
 
 			assertEquals(listOf("pull", "drain", "reconcile", "drain", "pull", "drain", "reconcile"), calls)
 		}
+
+	@Test
+	fun `catch up continues for as many productive passes as the backlog needs`() =
+		runTest {
+			var pendingBatches = 12
+			var pulls = 0
+
+			runSyncCycle(
+				pull = { pulls += 1 },
+				drain = {
+					if (pendingBatches == 0) false else true.also { pendingBatches -= 1 }
+				},
+				reconcile = { false },
+			)
+
+			assertEquals(0, pendingBatches)
+			assertEquals(13, pulls)
+		}
 }

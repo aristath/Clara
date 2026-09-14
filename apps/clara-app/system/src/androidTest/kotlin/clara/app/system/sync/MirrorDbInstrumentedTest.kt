@@ -98,6 +98,8 @@ class MirrorDbInstrumentedTest {
 
 			assertEquals(listOf("messages:1", "messages:3"), selected.keys.toList())
 			assertFalse(selected.values.any { it.contains("Private other chat") })
+			assertEquals(3L, db.latestMessageId("selected"))
+			assertNull(db.latestMessageId("missing"))
 		}
 	}
 
