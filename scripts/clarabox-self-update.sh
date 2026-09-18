@@ -41,8 +41,8 @@ else
 fi
 
 echo "--- [$(date +%T)] toolbox dnf upgrade ---"
-if [ "$toolbox_trust_ready" -eq 1 ] && cexec_root 'dnf -y upgrade --refresh' && refresh_toolbox_trust; then
-	echo "[toolbox] dnf upgrade and CA trust refresh OK"
+if [ "$toolbox_trust_ready" -eq 1 ] && cexec_root 'dnf -y upgrade --refresh && dnf -y install poppler-utils' && refresh_toolbox_trust; then
+	echo "[toolbox] dnf upgrade, runtime dependencies, and CA trust refresh OK"
 else
 	echo "[toolbox] dnf upgrade skipped or FAILED"
 fi
@@ -105,7 +105,7 @@ cexec_root 'chown -R aristath:aristath /var/home/aristath/clara/apps/clara-web/d
 cexec "cd /var/home/aristath/clara && (git checkout --quiet main || git checkout --quiet -b main origin/main)" 1>&2 || true
 
 component clara main "Clara" \
-	'cd ~/clara && npm ci && npm run build'
+	'cd ~/clara && npm ci && npm run build && cargo build --release --manifest-path apps/url-summarizer/Cargo.toml && install -m 0755 apps/url-summarizer/target/release/clara-url-summarizer ~/.clara-url-summarizer/bin/clara-url-summarizer'
 
 component llama.cpp master "llama.cpp" \
 	'cd ~/llama.cpp && cmake --build build -j --config Release'

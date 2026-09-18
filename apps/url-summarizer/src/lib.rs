@@ -3,6 +3,7 @@ pub mod db;
 pub mod extract;
 pub mod fetch;
 pub mod mcp;
+pub mod pdf;
 pub mod service;
 pub mod summarize;
 
@@ -104,7 +105,7 @@ impl ArticleStatus {
         }
     }
 
-    pub fn from_str(value: &str) -> Self {
+    pub fn from_db_value(value: &str) -> Self {
         match value {
             "ok" => Self::Ok,
             "fetch_failed" => Self::FetchFailed,
@@ -118,6 +119,7 @@ impl ArticleStatus {
 #[serde(rename_all = "snake_case")]
 pub enum FetchMethod {
     Http,
+    Pdf,
     Obscura,
     Cache,
 }
@@ -126,13 +128,15 @@ impl FetchMethod {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Http => "http",
+            Self::Pdf => "pdf",
             Self::Obscura => "obscura",
             Self::Cache => "cache",
         }
     }
 
-    pub fn from_str(value: &str) -> Self {
+    pub fn from_db_value(value: &str) -> Self {
         match value {
+            "pdf" => Self::Pdf,
             "obscura" => Self::Obscura,
             "cache" => Self::Cache,
             _ => Self::Http,

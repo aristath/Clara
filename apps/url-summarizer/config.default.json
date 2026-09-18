@@ -6,8 +6,10 @@
 	"maxConcurrentFetches": 3,
 	"fetchTimeoutSeconds": 30,
 	"rawHtmlCapBytes": 2000000,
+	"rawPdfCapBytes": 100000000,
 	"obscuraBinary": "~/.clara-url-summarizer/bin/obscura",
 	"obscuraWaitUntil": "load",
+	"pdftotextBinary": "pdftotext",
 	"failureCooldownSeconds": 21600,
 	"maxInputSentences": 96,
 	"maxSummarySentences": 6

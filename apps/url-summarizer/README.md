@@ -32,11 +32,12 @@ POST /v1/articles/read
 POST /v1/articles/batch-read
 ```
 
-The app tries normal HTTP first. If that fetch extracts too little article
-content, it falls back to Obscura-rendered HTML through the configured
-`obscuraBinary` path, then runs the same extractor and summarizer. Responses
-include `attempts` so the caller can see whether the result came from `http`,
-`obscura`, or cache.
+The app tries normal HTTP first. HTML that extracts too little article content
+falls back to Obscura-rendered HTML through the configured `obscuraBinary`
+path. PDF responses are passed to Poppler's `pdftotext` binary and do not use an
+OCR fallback. The toolbox running the service must therefore provide
+`poppler-utils`. Responses include `attempts` so the caller can see whether the
+result came from `http`, `pdf`, `obscura`, or cache.
 
 Read one URL:
 
