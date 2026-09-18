@@ -69,7 +69,11 @@ impl Store {
     /// Return a cached non-ok result for `url` if it was last updated within
     /// `cooldown_ms`. Lets the caller skip re-fetching a URL that just failed,
     /// so a poison URL can't drive a tight fetch-fail-refetch loop.
-    pub fn get_recent_failure(&self, url: &str, cooldown_ms: i64) -> Result<Option<ArticleResponse>> {
+    pub fn get_recent_failure(
+        &self,
+        url: &str,
+        cooldown_ms: i64,
+    ) -> Result<Option<ArticleResponse>> {
         if cooldown_ms <= 0 {
             return Ok(None);
         }
@@ -208,7 +212,7 @@ fn response_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArticleRespons
     let metrics = serde_json::from_str(&metrics_json).unwrap_or_else(|_| ArticleMetrics::default());
     let attempts =
         serde_json::from_str(&attempts_json).unwrap_or_else(|_| Vec::<ArticleAttempt>::new());
-    let status = ArticleStatus::from_str(&status);
+    let status = ArticleStatus::from_db_value(&status);
     Ok(ArticleResponse {
         ok: status == ArticleStatus::Ok,
         url,
@@ -220,7 +224,7 @@ fn response_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArticleRespons
         content: Some(content),
         cache_status: CacheStatus::Hit,
         status,
-        method: FetchMethod::from_str(&method),
+        method: FetchMethod::from_db_value(&method),
         error,
         metrics,
         attempts,

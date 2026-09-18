@@ -15,10 +15,14 @@ pub struct Config {
     pub max_concurrent_fetches: usize,
     pub fetch_timeout_seconds: u64,
     pub raw_html_cap_bytes: usize,
+    #[serde(default = "default_raw_pdf_cap_bytes")]
+    pub raw_pdf_cap_bytes: usize,
     #[serde(default = "default_obscura_binary_string")]
     pub obscura_binary: String,
     #[serde(default = "default_obscura_wait_until")]
     pub obscura_wait_until: String,
+    #[serde(default = "default_pdftotext_binary_string")]
+    pub pdftotext_binary: String,
     #[serde(default = "default_failure_cooldown_seconds")]
     pub failure_cooldown_seconds: u64,
     pub max_input_sentences: usize,
@@ -62,6 +66,10 @@ impl Config {
         expand_home(&self.obscura_binary)
     }
 
+    pub fn pdftotext_binary_path(&self) -> PathBuf {
+        expand_home(&self.pdftotext_binary)
+    }
+
     pub fn failure_cooldown_ms(&self) -> i64 {
         self.failure_cooldown_seconds
             .saturating_mul(1000)
@@ -96,11 +104,17 @@ impl Config {
         if self.raw_html_cap_bytes == 0 {
             anyhow::bail!("rawHtmlCapBytes must be greater than zero");
         }
+        if self.raw_pdf_cap_bytes == 0 {
+            anyhow::bail!("rawPdfCapBytes must be greater than zero");
+        }
         if self.obscura_binary.trim().is_empty() {
             anyhow::bail!("obscuraBinary must not be empty");
         }
         if self.obscura_wait_until.trim().is_empty() {
             anyhow::bail!("obscuraWaitUntil must not be empty");
+        }
+        if self.pdftotext_binary.trim().is_empty() {
+            anyhow::bail!("pdftotextBinary must not be empty");
         }
         if self.max_input_sentences == 0 {
             anyhow::bail!("maxInputSentences must be greater than zero");
@@ -132,6 +146,14 @@ fn default_obscura_binary_string() -> String {
 
 fn default_obscura_wait_until() -> String {
     "load".into()
+}
+
+fn default_pdftotext_binary_string() -> String {
+    "pdftotext".into()
+}
+
+fn default_raw_pdf_cap_bytes() -> usize {
+    100_000_000
 }
 
 fn default_failure_cooldown_seconds() -> u64 {
@@ -170,8 +192,10 @@ mod tests {
             max_concurrent_fetches: 3,
             fetch_timeout_seconds: 30,
             raw_html_cap_bytes: 2_000_000,
+            raw_pdf_cap_bytes: 100_000_000,
             obscura_binary: "~/.clara-url-summarizer/bin/obscura".into(),
             obscura_wait_until: "networkidle0".into(),
+            pdftotext_binary: "pdftotext".into(),
             failure_cooldown_seconds: 21_600,
             max_input_sentences: 96,
             max_summary_sentences: 6,
@@ -192,8 +216,10 @@ mod tests {
             max_concurrent_fetches: 3,
             fetch_timeout_seconds: 30,
             raw_html_cap_bytes: 2_000_000,
+            raw_pdf_cap_bytes: 100_000_000,
             obscura_binary: "~/.clara-url-summarizer/bin/obscura".into(),
             obscura_wait_until: "networkidle0".into(),
+            pdftotext_binary: "pdftotext".into(),
             failure_cooldown_seconds: 21_600,
             max_input_sentences: 96,
             max_summary_sentences: 6,

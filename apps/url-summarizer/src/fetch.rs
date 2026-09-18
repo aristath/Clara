@@ -5,13 +5,28 @@ use std::{path::Path, time::Duration};
 use tokio::{process::Command, time::timeout};
 
 #[derive(Debug, Clone)]
-pub struct FetchedHtml {
+pub struct FetchedDocument {
     pub method: FetchMethod,
     pub url: String,
     pub final_url: String,
-    pub html: String,
-    pub html_bytes: usize,
+    pub body: DocumentBody,
+    pub source_bytes: usize,
     pub truncated: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum DocumentBody {
+    Html(String),
+    Pdf(Vec<u8>),
+}
+
+impl FetchedDocument {
+    pub fn source_chars(&self) -> usize {
+        match &self.body {
+            DocumentBody::Html(html) => html.chars().count(),
+            DocumentBody::Pdf(_) => 0,
+        }
+    }
 }
 
 pub fn normalize_url(value: &str) -> Result<String> {
@@ -24,7 +39,19 @@ pub fn normalize_url(value: &str) -> Result<String> {
     Ok(url.to_string())
 }
 
-pub async fn fetch_html(url: &str, timeout_seconds: u64, cap_bytes: usize) -> Result<FetchedHtml> {
+pub fn looks_like_pdf_url(value: &str) -> bool {
+    Url::parse(value).ok().is_some_and(|url| {
+        let path = url.path().to_ascii_lowercase();
+        path.ends_with(".pdf") || path.ends_with("/download") || path.contains("/bitstreams/")
+    })
+}
+
+pub async fn fetch_document(
+    url: &str,
+    timeout_seconds: u64,
+    html_cap_bytes: usize,
+    pdf_cap_bytes: usize,
+) -> Result<FetchedDocument> {
     let normalized = normalize_url(url)?;
     let client = Client::builder()
         .timeout(Duration::from_secs(timeout_seconds))
@@ -35,7 +62,7 @@ pub async fn fetch_html(url: &str, timeout_seconds: u64, cap_bytes: usize) -> Re
         .get(&normalized)
         .header(
             reqwest::header::ACCEPT,
-            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "text/html,application/xhtml+xml,application/pdf,application/xml;q=0.9,*/*;q=0.8",
         )
         .send()
         .await
@@ -45,21 +72,44 @@ pub async fn fetch_html(url: &str, timeout_seconds: u64, cap_bytes: usize) -> Re
     if !status.is_success() {
         anyhow::bail!("HTTP {status}");
     }
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     let bytes = response.bytes().await.context("read response body")?;
-    let html_bytes = bytes.len();
-    let truncated = html_bytes > cap_bytes;
+    let source_bytes = bytes.len();
+    let is_pdf = content_type.starts_with("application/pdf")
+        || bytes.starts_with(b"%PDF-")
+        || looks_like_pdf_url(&final_url);
+    if is_pdf {
+        if source_bytes > pdf_cap_bytes {
+            anyhow::bail!("PDF exceeds configured size cap ({source_bytes} > {pdf_cap_bytes})");
+        }
+        return Ok(FetchedDocument {
+            method: FetchMethod::Pdf,
+            url: normalized,
+            final_url,
+            body: DocumentBody::Pdf(bytes.to_vec()),
+            source_bytes,
+            truncated: false,
+        });
+    }
+
+    let truncated = source_bytes > html_cap_bytes;
     let kept = if truncated {
-        &bytes[..cap_bytes]
+        &bytes[..html_cap_bytes]
     } else {
         bytes.as_ref()
     };
     let html = String::from_utf8_lossy(kept).into_owned();
-    Ok(FetchedHtml {
+    Ok(FetchedDocument {
         method: FetchMethod::Http,
         url: normalized,
         final_url,
-        html,
-        html_bytes,
+        body: DocumentBody::Html(html),
+        source_bytes,
         truncated,
     })
 }
@@ -70,7 +120,7 @@ pub async fn fetch_html_with_obscura(
     cap_bytes: usize,
     binary: &Path,
     wait_until: &str,
-) -> Result<FetchedHtml> {
+) -> Result<FetchedDocument> {
     let normalized = normalize_url(url)?;
     let obscura_timeout = timeout_seconds.to_string();
     let mut command = Command::new(binary);
@@ -101,20 +151,20 @@ pub async fn fetch_html_with_obscura(
         anyhow::bail!("obscura failed: {}", stderr.trim());
     }
 
-    let html_bytes = output.stdout.len();
-    let truncated = html_bytes > cap_bytes;
+    let source_bytes = output.stdout.len();
+    let truncated = source_bytes > cap_bytes;
     let kept = if truncated {
         &output.stdout[..cap_bytes]
     } else {
         output.stdout.as_slice()
     };
     let html = String::from_utf8_lossy(kept).into_owned();
-    Ok(FetchedHtml {
+    Ok(FetchedDocument {
         method: FetchMethod::Obscura,
         url: normalized.clone(),
         final_url: normalized,
-        html,
-        html_bytes,
+        body: DocumentBody::Html(html),
+        source_bytes,
         truncated,
     })
 }
@@ -134,6 +184,15 @@ mod tests {
     #[test]
     fn rejects_non_http_urls() {
         assert!(normalize_url("file:///tmp/a").is_err());
+    }
+
+    #[test]
+    fn recognizes_pdf_style_urls() {
+        assert!(looks_like_pdf_url(
+            "https://example.com/report.PDF?download=1"
+        ));
+        assert!(looks_like_pdf_url("https://example.com/files/download"));
+        assert!(!looks_like_pdf_url("https://example.com/report"));
     }
 
     #[tokio::test]
@@ -173,7 +232,7 @@ mod tests {
         .unwrap();
         assert_eq!(fetched.method, FetchMethod::Obscura);
         assert_eq!(fetched.url, "https://example.com/page");
-        assert!(fetched.html.contains("Rendered"));
+        assert!(matches!(fetched.body, DocumentBody::Html(ref html) if html.contains("Rendered")));
 
         fs::remove_dir_all(&dir).unwrap();
     }
