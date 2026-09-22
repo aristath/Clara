@@ -58,6 +58,7 @@ const DEFAULT_MEM0_PG_HOST = "127.0.0.1"
 const DEFAULT_MEM0_PG_PORT = 5432
 const DEFAULT_MEM0_PG_DATABASE = "clara_memories"
 const DEFAULT_MEM0_PG_USER = "clara"
+const MILLISECONDS_PER_MINUTE = 60_000
 const DEFAULT_AUTONOMY: AutonomySettings = {
 	generic: { enabled: true, intervalMs: 30 * 60 * 1000, minIdleMs: 10 * 60 * 1000 },
 	user: { enabled: true, intervalMs: 5 * 60 * 1000, minIdleMs: 60 * 1000 },
@@ -676,18 +677,24 @@ function AutonomyCard({
 					onChange={(event) => onChange({ [keys.enabled]: event.currentTarget.checked })}
 				/>
 				<NumberInput
-					label="Interval (ms)"
-					value={intervalMs}
-					min={1000}
-					step={1000}
-					onChange={(value) => onChange({ [keys.intervalMs]: numeric(value, intervalMs) })}
+					label="Interval (minutes)"
+					value={autonomyMinutesFromMilliseconds(intervalMs)}
+					min={1000 / MILLISECONDS_PER_MINUTE}
+					step={1}
+					decimalScale={3}
+					onChange={(value) =>
+						onChange({ [keys.intervalMs]: autonomyMillisecondsFromMinutes(value, intervalMs) })
+					}
 				/>
 				<NumberInput
-					label="Minimum idle time (ms)"
-					value={minIdleMs}
+					label="Minimum idle time (minutes)"
+					value={autonomyMinutesFromMilliseconds(minIdleMs)}
 					min={0}
-					step={1000}
-					onChange={(value) => onChange({ [keys.minIdleMs]: numeric(value, minIdleMs) })}
+					step={1}
+					decimalScale={3}
+					onChange={(value) =>
+						onChange({ [keys.minIdleMs]: autonomyMillisecondsFromMinutes(value, minIdleMs) })
+					}
 				/>
 			</Stack>
 		</Card>
@@ -1596,6 +1603,16 @@ function phrasesFromText(text: string): string[] {
 function numeric(value: string | number, fallback: number): number {
 	const next = Number(value)
 	return Number.isFinite(next) ? next : fallback
+}
+
+export function autonomyMinutesFromMilliseconds(value: number): number {
+	return value / MILLISECONDS_PER_MINUTE
+}
+
+export function autonomyMillisecondsFromMinutes(value: string | number, fallbackMs: number): number {
+	if (typeof value === "string" && !value.trim()) return fallbackMs
+	const minutes = Number(value)
+	return Number.isFinite(minutes) ? minutes * MILLISECONDS_PER_MINUTE : fallbackMs
 }
 
 function stableJson(value: unknown): string {
