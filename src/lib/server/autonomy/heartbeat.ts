@@ -1,15 +1,20 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { CLARA_DIR } from "../core/paths"
+import { llmString } from "../llm/strings"
 
 export const HEARTBEAT_FILE_PATH = join(CLARA_DIR, "HEARTBEAT.md")
 export const MAX_HEARTBEAT_BYTES = 32 * 1024
+
+export function defaultHeartbeatInstructions(): string {
+	return `${llmString("autonomy.heartbeat_default").trim()}\n`
+}
 
 /** Ensure the user-editable heartbeat file is visible in Clara Files. */
 export async function ensureHeartbeatFile(path = HEARTBEAT_FILE_PATH): Promise<void> {
 	await mkdir(dirname(path), { recursive: true })
 	try {
-		await writeFile(path, "", { encoding: "utf8", flag: "wx", mode: 0o600 })
+		await writeFile(path, defaultHeartbeatInstructions(), { encoding: "utf8", flag: "wx", mode: 0o600 })
 	} catch (err) {
 		if (!isFileExistsError(err)) throw err
 	}

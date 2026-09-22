@@ -414,10 +414,7 @@ async function runModelAutonomyTurn(input: AutonomyTurnInput, settings: Settings
 	try {
 		const skills = await listSkills()
 		let response = ""
-		const systemPrompt =
-			input.kind === "user"
-				? llmString("autonomy.user.system_prompt")
-				: llmString("autonomy.generic.system_prompt")
+		const systemPrompt = input.kind === "user" ? llmString("autonomy.user.system_prompt") : undefined
 		for await (const chunk of streamWithTools(client, settings.defaultModel, input.prompt, mcpLease, {
 			workspace: settings.workspace,
 			toolCtx: { skills: skills.length > 0 ? skills : undefined },
@@ -427,7 +424,7 @@ async function runModelAutonomyTurn(input: AutonomyTurnInput, settings: Settings
 			maxToolRounds: AUTONOMY_MAX_TOOL_ROUNDS,
 			logFn: input.logFn,
 			signal: input.signal,
-			systemPrompt,
+			...(systemPrompt ? { systemPrompt } : {}),
 		})) {
 			if (chunk.kind === "done") response = chunk.result
 		}

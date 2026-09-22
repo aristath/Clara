@@ -2,7 +2,12 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import { ensureHeartbeatFile, loadHeartbeatInstructions, MAX_HEARTBEAT_BYTES } from "./heartbeat"
+import {
+	defaultHeartbeatInstructions,
+	ensureHeartbeatFile,
+	loadHeartbeatInstructions,
+	MAX_HEARTBEAT_BYTES,
+} from "./heartbeat"
 
 const temporaryDirectories: string[] = []
 
@@ -17,14 +22,23 @@ async function heartbeatPath(): Promise<string> {
 }
 
 describe("autonomy heartbeat file", () => {
-	it("creates an empty heartbeat file without replacing existing instructions", async () => {
+	it("creates a heartbeat file with the default generic autonomy guidance", async () => {
 		const path = await heartbeatPath()
 		await ensureHeartbeatFile(path)
-		expect(await readFile(path, "utf8")).toBe("")
+		expect(await readFile(path, "utf8")).toBe(defaultHeartbeatInstructions())
+	})
+
+	it("does not replace existing custom or empty instructions", async () => {
+		const path = await heartbeatPath()
+		await ensureHeartbeatFile(path)
 
 		await writeFile(path, "Check the garden.\n", "utf8")
 		await ensureHeartbeatFile(path)
 		expect(await readFile(path, "utf8")).toBe("Check the garden.\n")
+
+		await writeFile(path, "", "utf8")
+		await ensureHeartbeatFile(path)
+		expect(await readFile(path, "utf8")).toBe("")
 	})
 
 	it("returns trimmed instructions and treats a missing file as empty", async () => {
