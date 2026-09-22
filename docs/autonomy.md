@@ -13,15 +13,17 @@ There are two autonomy lanes:
 
 ## HEARTBEAT.md
 
-Before a generic autonomy turn, Clara ensures that an empty
-`~/.clara/HEARTBEAT.md` exists. It is available as `@/HEARTBEAT.md` in Clara
-Files. Non-empty content is injected into each `generic` autonomy prompt under
-an explicit recurring-instructions heading, so edits take effect on the next
-generic autonomy turn.
+Before a generic autonomy turn, Clara ensures that `~/.clara/HEARTBEAT.md`
+exists. A missing file is seeded with Clara's default generic-autonomy guidance;
+an existing file is never overwritten, even when empty. It is available as
+`@/HEARTBEAT.md` in Clara Files. Non-empty content is injected into each
+`generic` autonomy prompt under an explicit recurring-instructions heading, so
+edits take effect on the next generic autonomy turn.
 
 `HEARTBEAT.md` is not injected into foreground chat or the `user` autonomy lane.
-Missing or empty content adds nothing to the prompt. The file is limited to 32
-KiB so it cannot accidentally consume the model context.
+Empty content adds nothing to the prompt. The file is limited to 32 KiB so it
+cannot accidentally consume the model context. Generic autonomy has no separate
+behavioral system prompt; its editable recurring guidance lives here.
 
 This model-facing file is separate from the process-liveness heartbeat described
 in [Heartbeat](heartbeat.md).

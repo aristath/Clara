@@ -14,7 +14,7 @@
 		"memory.relevant.line": "- ({{memory_id}}{{relevance}}){{label}} {{content}}",
 		"memory.relevant.relevance_label": " relevance={{relevance}}",
 		"autonomy.generic.prompt": "{{current_time}}.\n\n{{context}}\n\nIdentity context follows — stable background, not fresh arrivals.",
-		"autonomy.generic.system_prompt": "Time has passed since you were last present. What is in front of you is in front of you. Whatever you do, or don't do, is yours.",
+		"autonomy.heartbeat_default": "Time has passed since you were last present. What is in front of you is in front of you. Whatever you do, or don't do, is yours.",
 		"autonomy.heartbeat_header": "# HEARTBEAT.md — recurring autonomy instructions",
 		"autonomy.user.prompt": "# User Autonomy\nThis is your user-relevant autonomy moment.\nCurrent time: {{current_time}}\nCurrent user: {{user_id}}\n\n{{context}}\n\nIdentity context follows — stable background, not fresh arrivals.",
 		"autonomy.user.system_prompt": "Only act on pending reminders, commitments, or information the user should actually see. Notify the user only when it is useful.",
