@@ -21,9 +21,9 @@ import { startRunLog, type RunLogger } from "../observability/run-logs"
  *   1. counts pending reactions (threshold gate)
  *   2. fetches up to 200 pending reactions with context
  *   3. summarizes patterns (LLM)
- *   4. judges whether a SOUL.md change is warranted (LLM, `CHANGE_WARRANTED:` gate)
+ *   4. judges whether a SOUL change is warranted (LLM, `CHANGE_WARRANTED:` gate)
  *   5. asks MAGI whether the brief is worth acting on (`CONSENSUS: approve` gate)
- *   6. iterates SOUL.md drafts (<= 5) until MAGI reviews reach `TALLY: 3/3`
+ *   6. iterates SOUL drafts (<= 5) until MAGI reviews reach `TALLY: 3/3`
  *   7. saves the approved draft via the versioned identity store + read-back verify
  *
  * Reactions are marked processed on every *processed* terminal path

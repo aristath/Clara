@@ -88,8 +88,8 @@ Assets are stored under the active user's `assets/` directory and referenced fro
 | `GET`    | `/api/users/me`                  | Read active profile details                     |
 | `PUT`    | `/api/users/me`                  | Update active profile name or PIN               |
 | `POST`   | `/api/users/active`              | Login-compatible active profile switch with PIN |
-| `GET`    | `/api/identity`                  | Read active identity files                      |
-| `PUT`    | `/api/identity`                  | Save active identity files                      |
+| `GET`    | `/api/identity`                  | Read active identity content                    |
+| `PUT`    | `/api/identity`                  | Save active identity content                    |
 | `GET`    | `/api/health`                    | Check LLM connectivity                          |
 | `GET`    | `/api/diagnostics`               | Runtime diagnostics                             |
 

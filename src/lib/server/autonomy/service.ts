@@ -25,6 +25,7 @@ import { startRunLog, type RunLogger, type StepLogFields, type StepLogFn } from 
 import type { Settings } from "$lib/types/settings"
 import { getSessionsHandle } from "../core/user-db"
 import { loadRecentNotifications } from "../notifications/system-channel"
+import { ensureHeartbeatFile, loadHeartbeatInstructions } from "./heartbeat"
 
 const AUTONOMY_MAX_TOOL_ROUNDS = 8
 
@@ -44,6 +45,7 @@ export interface AutonomyTickOptions {
 	isAgentBusy?: () => boolean
 	runTurn?: (input: AutonomyTurnInput) => Promise<string>
 	sessionsHandle?: ReturnType<typeof getSessionsHandle>
+	heartbeatInstructions?: string
 }
 
 const autonomyTimers: Partial<Record<AutonomyKind, ReturnType<typeof setInterval>>> = {}
@@ -86,6 +88,8 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 		return { ran: false, response: null }
 	}
 	const identity = options.identity ?? loadIdentity()
+	const heartbeatInstructions =
+		kind === "generic" ? (options.heartbeatInstructions ?? (await loadHeartbeatForAutonomy())) : ""
 
 	const logger =
 		options.logger === undefined
@@ -98,7 +102,14 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 	try {
 		emitAutonomyActivity(kind, "started", { scope: "autonomy", userId, runId: logger?.runId })
 		const response = await runWithUserContext(userId, async () => {
-			const prompt = buildAutonomyPrompt({ userId, context: context.text, now, identity, kind })
+			const prompt = buildAutonomyPrompt({
+				userId,
+				context: context.text,
+				now,
+				identity,
+				kind,
+				heartbeatInstructions,
+			})
 			logAutonomy(logger, "user_prompt", prompt)
 			const runTurn = options.runTurn ?? ((input: AutonomyTurnInput) => runModelAutonomyTurn(input, settings))
 			return runTurn({
@@ -366,18 +377,34 @@ function buildAutonomyPrompt(input: {
 	identity: Identity
 	now: number
 	kind: AutonomyKind
+	heartbeatInstructions: string
 }): string {
 	const promptKey = input.kind === "user" ? "autonomy.user.prompt" : "autonomy.generic.prompt"
+	const contextParts: string[] = []
+	if (input.kind === "generic" && input.heartbeatInstructions.trim()) {
+		contextParts.push(`${llmString("autonomy.heartbeat_header")}\n\n${input.heartbeatInstructions.trim()}`)
+	}
+	if (input.context.trim()) contextParts.push(input.context.trim())
 	const parts = [
 		llmString(promptKey, {
 			current_time: formatLocalDateTimeWithWeekday(input.now),
 			user_id: input.userId,
-			context: input.context,
+			context: contextParts.join("\n\n"),
 		}),
 	]
 	const identityContext = formatIdentityContext(input.identity)
 	if (identityContext) parts.push("", identityContext)
 	return parts.join("\n")
+}
+
+async function loadHeartbeatForAutonomy(): Promise<string> {
+	try {
+		await ensureHeartbeatFile()
+		return await loadHeartbeatInstructions()
+	} catch (err) {
+		console.warn(`HEARTBEAT.md lookup skipped: ${errorMessage(err)}`)
+		return ""
+	}
 }
 
 async function runModelAutonomyTurn(input: AutonomyTurnInput, settings: Settings): Promise<string> {

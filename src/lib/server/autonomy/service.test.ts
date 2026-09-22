@@ -6,6 +6,12 @@ import { createEventDb } from "../events/store"
 import { llmString } from "../llm/strings"
 import { createSessionsDb } from "../core/user-db"
 import { queueUserNotification } from "../notifications/system-channel"
+import { loadHeartbeatInstructions } from "./heartbeat"
+
+vi.mock("./heartbeat", () => ({
+	ensureHeartbeatFile: vi.fn(() => Promise.resolve()),
+	loadHeartbeatInstructions: vi.fn(() => Promise.resolve("")),
+}))
 
 // RunLogger's method-shorthand signatures trip `unbound-method` whenever a mock
 // method is referenced for assertions. Typing the mock's methods as plain
@@ -81,6 +87,66 @@ describe("autonomy service", () => {
 				prompt: expect.any(String) as unknown,
 			}),
 		)
+	})
+
+	it("injects HEARTBEAT.md instructions into generic autonomy", async () => {
+		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("checked"))
+
+		await runAutonomyTick({
+			settings: fakeSettings(),
+			identity: { soul: "", user: "" },
+			heartbeatInstructions: "- Check whether anything needs quiet attention.",
+			now: 1500,
+			isAgentBusy: () => false,
+			runTurn,
+			logger: null,
+		})
+
+		const prompt = runTurn.mock.calls[0]?.[0].prompt ?? ""
+		expect(prompt).toContain("# HEARTBEAT.md — recurring autonomy instructions")
+		expect(prompt).toContain("- Check whether anything needs quiet attention.")
+	})
+
+	it("does not inject HEARTBEAT.md instructions into user autonomy", async () => {
+		const eventHandle = createEventDb(":memory:")
+		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("noticed"))
+		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
+		eventHandle.createItem({ title: "Project planning meeting", at: { year: 2030, month: 1, day: 14, hour: 15 } })
+
+		await runAutonomyTick({
+			kind: "user",
+			settings: fakeSettings(),
+			eventHandle,
+			identity: { soul: "", user: "" },
+			heartbeatInstructions: "- This belongs only in generic autonomy.",
+			now,
+			isAgentBusy: () => false,
+			runTurn,
+			logger: null,
+		})
+
+		const prompt = runTurn.mock.calls[0]?.[0].prompt ?? ""
+		expect(prompt).not.toContain("HEARTBEAT.md")
+		expect(prompt).not.toContain("This belongs only in generic autonomy")
+	})
+
+	it("keeps generic autonomy running when HEARTBEAT.md cannot be read", async () => {
+		const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+		vi.mocked(loadHeartbeatInstructions).mockRejectedValueOnce(new Error("permission denied"))
+		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("continued"))
+
+		const result = await runAutonomyTick({
+			settings: fakeSettings(),
+			identity: { soul: "", user: "" },
+			now: 1500,
+			isAgentBusy: () => false,
+			runTurn,
+			logger: null,
+		})
+
+		expect(result).toEqual({ ran: true, response: "continued" })
+		expect(consoleWarn).toHaveBeenCalledWith("HEARTBEAT.md lookup skipped: permission denied")
+		consoleWarn.mockRestore()
 	})
 
 	it("skips user autonomy when nothing user-relevant needs attention", async () => {

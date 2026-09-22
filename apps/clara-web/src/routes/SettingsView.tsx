@@ -368,15 +368,15 @@ export function SettingsView() {
 						<Card className="panel settings-card">
 							<Stack gap={4} className="settings-markdown-editor">
 								<Text size="sm" fw={500}>
-									SOUL.md
+									SOUL
 								</Text>
 								<CodeEditor
 									value={draft.soul}
 									onChange={(soul) => patch({ soul })}
 									documentId="identity-soul"
-									filename="SOUL.md"
+									filename="SOUL"
 									language="markdown"
-									ariaLabel="SOUL.md"
+									ariaLabel="SOUL"
 									minHeight="520px"
 								/>
 								<IdentityHistory target="soul" label="SOUL" />
@@ -385,15 +385,15 @@ export function SettingsView() {
 						<Card className="panel settings-card">
 							<Stack gap={4} className="settings-markdown-editor">
 								<Text size="sm" fw={500}>
-									USER.md
+									USER
 								</Text>
 								<CodeEditor
 									value={draft.user}
 									onChange={(user) => patch({ user })}
 									documentId="identity-user"
-									filename="USER.md"
+									filename="USER"
 									language="markdown"
-									ariaLabel="USER.md"
+									ariaLabel="USER"
 									minHeight="520px"
 								/>
 								<IdentityHistory target="user" label="USER" />
@@ -433,8 +433,7 @@ export function SettingsView() {
 							/>
 							<Text size="sm" c="dimmed">
 								At 03:00 daily, if at least 100 unprocessed reactions have accumulated, Clara summarizes
-								the patterns, drafts a SOUL.md change with MAGI approval, and saves a new identity
-								version.
+								the patterns, drafts a SOUL change with MAGI approval, and saves a new identity version.
 							</Text>
 						</Stack>
 					</Card>

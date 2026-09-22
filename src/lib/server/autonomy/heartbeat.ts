@@ -1,0 +1,43 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
+import { CLARA_DIR } from "../core/paths"
+
+export const HEARTBEAT_FILE_PATH = join(CLARA_DIR, "HEARTBEAT.md")
+export const MAX_HEARTBEAT_BYTES = 32 * 1024
+
+/** Ensure the user-editable heartbeat file is visible in Clara Files. */
+export async function ensureHeartbeatFile(path = HEARTBEAT_FILE_PATH): Promise<void> {
+	await mkdir(dirname(path), { recursive: true })
+	try {
+		await writeFile(path, "", { encoding: "utf8", flag: "wx", mode: 0o600 })
+	} catch (err) {
+		if (!isFileExistsError(err)) throw err
+	}
+}
+
+/** Load the recurring instructions for a generic autonomy turn. */
+export async function loadHeartbeatInstructions(path = HEARTBEAT_FILE_PATH): Promise<string> {
+	let content: string
+	try {
+		content = await readFile(path, "utf8")
+	} catch (err) {
+		if (isMissingFileError(err)) return ""
+		throw err
+	}
+	if (Buffer.byteLength(content, "utf8") > MAX_HEARTBEAT_BYTES) {
+		throw new Error(`HEARTBEAT.md exceeds the ${MAX_HEARTBEAT_BYTES}-byte limit`)
+	}
+	return content.trim()
+}
+
+function isMissingFileError(err: unknown): boolean {
+	return hasErrorCode(err, "ENOENT")
+}
+
+function isFileExistsError(err: unknown): boolean {
+	return hasErrorCode(err, "EEXIST")
+}
+
+function hasErrorCode(err: unknown, code: string): boolean {
+	return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === code
+}

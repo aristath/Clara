@@ -1,4 +1,4 @@
-A user's reaction patterns have been analyzed and the following change brief has been written for Clara's SOUL.md identity file.
+A user's reaction patterns have been analyzed and the following change brief has been written for Clara's SOUL identity.
 
 Reaction summaries:
 {{summaries}}
@@ -6,7 +6,7 @@ Reaction summaries:
 Proposed change brief:
 {{brief}}
 
-Current SOUL.md (for reference):
+Current SOUL (for reference):
 {{soul}}
 
 Do you agree that this change is warranted? Consider:
