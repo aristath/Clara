@@ -13,7 +13,7 @@ data root.
 Examples:
 
 ```text
-@/identity/SOUL.md        -> ~/.clara/identity/SOUL.md
+@/HEARTBEAT.md            -> ~/.clara/HEARTBEAT.md
 @/skills/example/SKILL.md -> ~/.clara/skills/example/SKILL.md
 ```
 

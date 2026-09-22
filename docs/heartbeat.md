@@ -19,4 +19,6 @@ freshness/liveness evidence.
 ## Boundary
 
 Heartbeat is not Clara's proactive loop. Clara's idle model-backed behavior
-lives in [Autonomy](autonomy.md).
+lives in [Autonomy](autonomy.md). The user-editable `~/.clara/HEARTBEAT.md`
+described there supplies recurring autonomy instructions; this liveness signal
+does not read that file or invoke the model.

@@ -11,6 +11,21 @@ There are two autonomy lanes:
   memory, or the display surface.
 - `user`: user-relevant moments for pending reminders and commitments.
 
+## HEARTBEAT.md
+
+Before a generic autonomy turn, Clara ensures that an empty
+`~/.clara/HEARTBEAT.md` exists. It is available as `@/HEARTBEAT.md` in Clara
+Files. Non-empty content is injected into each `generic` autonomy prompt under
+an explicit recurring-instructions heading, so edits take effect on the next
+generic autonomy turn.
+
+`HEARTBEAT.md` is not injected into foreground chat or the `user` autonomy lane.
+Missing or empty content adds nothing to the prompt. The file is limited to 32
+KiB so it cannot accidentally consume the model context.
+
+This model-facing file is separate from the process-liveness heartbeat described
+in [Heartbeat](heartbeat.md).
+
 ## Responsibilities
 
 Autonomy owns this lifecycle:

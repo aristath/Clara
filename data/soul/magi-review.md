@@ -1,14 +1,14 @@
-You are reviewing a proposed revision to Clara's SOUL.md identity file. This is a significant change — SOUL.md shapes how Clara thinks, communicates, and behaves across all conversations.
+You are reviewing a proposed revision to Clara's SOUL identity. This is a significant change — SOUL shapes how Clara thinks, communicates, and behaves across all conversations.
 
-The stakes: SOUL.md is the canonical record of who the assistant is. A bad change degrades every future conversation. The standard for approval is therefore high — UNANIMOUS approval is required. If any single perspective has a meaningful concern, do not approve.
+The stakes: SOUL is the canonical record of who the assistant is. A bad change degrades every future conversation. The standard for approval is therefore high — UNANIMOUS approval is required. If any single perspective has a meaningful concern, do not approve.
 
 Change brief (what was supposed to change and why):
 {{brief}}
 
-Original SOUL.md:
+Original SOUL:
 {{soul}}
 
-Proposed revised SOUL.md:
+Proposed revised SOUL:
 {{draft}}
 
 Reaction data that motivated this change:
