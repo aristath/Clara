@@ -163,7 +163,7 @@ describe("createSessionsDb", () => {
 		db.close()
 	})
 
-	it("keeps internal autonomy sessions out of chat lists, idle activity, embeddings, and memory review", () => {
+	it("keeps autonomy sessions internal while making their messages searchable", () => {
 		const { db, stmts } = createSessionsDb(":memory:")
 		stmts.insertSession.run("autonomy", "Generic autonomy", 1, 1, null)
 		stmts.updateSessionMeta.run(JSON.stringify(autonomySessionMetadata("generic", "clara")), 1, "autonomy")
@@ -172,7 +172,16 @@ describe("createSessionsDb", () => {
 
 		expect(stmts.listSessions.all()).toEqual([])
 		expect(stmts.getLatestMessageActivity.get()).toEqual({ latest: null })
-		expect(stmts.listRecentMessagesForEmbedding.all(1000, 10)).toEqual([])
+		expect(
+			(stmts.listRecentMessagesForEmbedding.all(1000, 10) as { session_id: string }[]).map(
+				(row) => row.session_id,
+			),
+		).toEqual(["autonomy"])
+		expect(
+			(stmts.searchRawMessagesLexically.all('"heartbeat"', 10) as { session_id: string }[]).map(
+				(row) => row.session_id,
+			),
+		).toEqual(["autonomy"])
 		expect(stmts.listMemoryReviewSessions.all(1000, 10)).toEqual([])
 		expect(stmts.listRunRecords.all(10)).toEqual([])
 		expect(stmts.getRunRecord.get("autonomy-run")).toBeUndefined()

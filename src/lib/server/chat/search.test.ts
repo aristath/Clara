@@ -41,7 +41,7 @@ function fakeEmbed(texts: string[]): Promise<number[][]> {
 }
 
 describe("searchPreviousChats", () => {
-	it("does not index or return internal autonomy transcripts", async () => {
+	it("indexes and returns autonomy transcripts", async () => {
 		const { db, stmts } = createSessionsDb(":memory:")
 		const now = Date.now()
 		stmts.insertSession.run("autonomy", "Generic autonomy", now, now, null)
@@ -59,8 +59,8 @@ describe("searchPreviousChats", () => {
 			indexBefore: now + 1000,
 		})
 
-		expect(results).toEqual([])
-		expect(readChatEmbeddingStats({ database: db, settings })).toMatchObject({ messages: 0, embeddings: 0 })
+		expect(results).toMatchObject([{ sessionId: "autonomy", sessionName: "Generic autonomy" }])
+		expect(readChatEmbeddingStats({ database: db, settings })).toMatchObject({ messages: 1, embeddings: 1 })
 		db.close()
 	})
 

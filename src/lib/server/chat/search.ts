@@ -279,7 +279,6 @@ export function readChatEmbeddingStats(options: { database?: DatabaseType; setti
 			  and m.state = 'final'
 			  and m.embedding_text_length >= ?
 			  and coalesce(json_extract(s.meta, '$.privacy.private'), 0) != 1
-			  and coalesce(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		`,
 			)
 			.get(config.model, config.dimensions ?? null, config.dimensions ?? null, MIN_TEXT_LENGTH) as {
