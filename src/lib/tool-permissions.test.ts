@@ -6,9 +6,6 @@ describe("tool permissions", () => {
 		const permissions = defaultToolPermissions()
 
 		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "run_shell")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "set_status")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "notify_user")).toBe(true)
 	})
 
 	it("preserves explicit tool overrides", () => {
@@ -18,18 +15,11 @@ describe("tool permissions", () => {
 					default: "allow",
 					tools: { run_shell: "deny" },
 				},
-				autonomy: {
-					default: "allow",
-					tools: { run_shell: "deny", set_status: "deny" },
-				},
 			},
 		})
 
 		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(false)
 		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "read_file")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "read_file")).toBe(true)
-		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "run_shell")).toBe(false)
-		expect(isToolAllowed({ toolPermissions: permissions }, "autonomy", "set_status")).toBe(false)
 	})
 
 	it("ignores malformed tool overrides instead of disabling tools", () => {
@@ -55,5 +45,16 @@ describe("tool permissions", () => {
 
 		expect((permissions.profiles as Record<string, unknown>).tasks).toBeUndefined()
 		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
+	})
+
+	it("drops the obsolete autonomy profile because scheduled turns use chat permissions", () => {
+		const permissions = normalizeToolPermissions({
+			profiles: {
+				chat: { default: "allow", tools: {} },
+				autonomy: { default: "deny", tools: { run_shell: "deny" } },
+			},
+		})
+
+		expect((permissions.profiles as Record<string, unknown>).autonomy).toBeUndefined()
 	})
 })

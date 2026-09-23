@@ -3,12 +3,12 @@ import {
 	abortChatRun,
 	cleanupRecentChatRuns,
 	createEphemeralChatRun,
-	createPersistentChatRun,
 	executeChatRun,
 	getChatRun,
 	getActiveOrRecentChatRun,
 	hasRunningChatRun,
 	streamChatRun,
+	startPersistentChatRun,
 	type ChatRequestBody,
 } from "$lib/server/chat/runner"
 import { STRUCTURED_CHAT_STREAM_HEADER, STRUCTURED_CHAT_STREAM_VALUE } from "$lib/chat-stream"
@@ -25,6 +25,7 @@ export function GET({ request, url }: RequestEvent) {
 			? getActiveOrRecentChatRun(sessionId)
 			: null)
 	if (!run) return new Response(null, { status: 204 })
+	if (run.sessionId && !getChatSession(run.sessionId)) return new Response(null, { status: 204 })
 	if (run.sessionId && chatSessionIsLocked(run.sessionId)) error(423, "Session is locked")
 	return streamChatRun(run, wantsStructuredChatStream(request), readAfterEventIndex(url))
 }
@@ -38,6 +39,7 @@ function readAfterEventIndex(url: URL): number {
 
 export function DELETE({ url }: RequestEvent) {
 	const run = getChatRun(url.searchParams.get("runId"), url.searchParams.get("sessionId"))
+	if (run?.sessionId && !getChatSession(run.sessionId)) return new Response(null, { status: 404 })
 	if (!run || !abortChatRun(run)) return new Response(null, { status: 404 })
 	return new Response(null, { status: 204 })
 }
@@ -59,8 +61,8 @@ export async function POST({ request }: RequestEvent) {
 	if (chatSessionIsLocked(sessionId)) error(423, "Session is locked")
 	if (hasRunningChatRun(sessionId)) error(409, "Chat run already in progress")
 
-	const run = createPersistentChatRun(sessionId)
-	void executeChatRun(run, body)
+	const { run, completion } = startPersistentChatRun({ ...body, sessionId })
+	void completion
 	return streamChatRun(run, structured)
 }
 

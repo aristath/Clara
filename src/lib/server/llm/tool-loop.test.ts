@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
-import { autonomyToolUseError, streamWithTools, type AutonomyToolUseState } from "./tool-loop"
+import { streamWithTools } from "./tool-loop"
 import { LLMOutputLoopError } from "./repetition-guard"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 
@@ -130,14 +130,6 @@ describe("streamWithTools", () => {
 		expect(requests.every((request) => request.parallel_tool_calls === false)).toBe(true)
 		expect(callTool).toHaveBeenCalledWith({ name: "web_search", arguments: { query: "Clara" } })
 		expect(chunks.at(-1)).toEqual({ kind: "done", result: "Found it." })
-	})
-
-	it("hardens autonomy against calendar mutation and notification spam", () => {
-		const state: AutonomyToolUseState = { notifyUserCount: 0 }
-
-		expect(autonomyToolUseError("event_item_change", state)).toContain("may not mutate calendar events")
-		expect(autonomyToolUseError("notify_user", state)).toBeNull()
-		expect(autonomyToolUseError("notify_user", state)).toContain("at most one user notification")
 	})
 
 	it("stops runaway tool loops", async () => {

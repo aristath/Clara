@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
+import type { Database as DatabaseType } from "better-sqlite3"
 import type { SessionStmts } from "../core/user-db"
-import { db, stmts } from "../core/user-db"
+import { getSessionsHandle, stmts } from "../core/user-db"
 import type { Settings } from "$lib/types/settings"
 import { formatLocalDateTime } from "@clara/shared"
 import {
@@ -13,6 +14,7 @@ import { loadSettings } from "../core/settings"
 import { currentUserId, runWithUserContext } from "../core/users"
 import { llmString } from "../llm/strings"
 import { displayText, parseStoredContent } from "$lib/types/chat"
+import { AUTONOMY_SESSION_META_PATH, AUTONOMY_SESSION_META_VALUE } from "./internal-sessions"
 
 const DEFAULT_EMBED_TIMEOUT_MS = 8_000
 const DEFAULT_SEARCH_LIMIT = 5
@@ -31,6 +33,7 @@ interface MessageRow {
 	content: string
 	created_at: number
 	session_name: string
+	message_hash?: string | null
 	embedding_hash?: string | null
 	model?: string
 	dim?: number
@@ -96,6 +99,13 @@ export async function searchPreviousChats(
 		) as MessageRow[]
 		const semantic = rows
 			.map((row) => {
+				if (
+					row.model !== config.model ||
+					(config.dimensions !== undefined && row.dim !== config.dimensions) ||
+					row.content_hash !== (row.message_hash ?? messageHash(row))
+				) {
+					return null
+				}
 				const vector = bufferToVector(row.embedding!, row.dim!)
 				if (vector?.length !== queryVector.length) return null
 				const score = cosineSimilarity(queryVector, vector)
@@ -209,7 +219,7 @@ function collectEmbeddingCandidates(
 		cursor = rows[rows.length - 1].id
 		for (const row of rows) {
 			const text = embeddingText(row)
-			const hash = messageHash(row)
+			const hash = row.message_hash ?? messageHash(row)
 			if (
 				text.length >= MIN_TEXT_LENGTH &&
 				(row.embedding_hash !== hash ||
@@ -247,33 +257,58 @@ export function queueChatEmbeddingIndex(options: { userId?: string; delayMs?: nu
 	queuedIndexTimers.set(userId, timer)
 }
 
-export function readChatEmbeddingStats(): ChatEmbeddingStats {
+export function readChatEmbeddingStats(options: { database?: DatabaseType; settings: Settings }): ChatEmbeddingStats {
 	try {
-		const row = db
+		const handle = options.database ?? getSessionsHandle().db
+		const config = chatEmbeddingConfig(options.settings)
+		const coverage = handle
+			.prepare(
+				`
+			select count(*) as messages,
+			       coalesce(sum(
+			         case when e.message_id is not null
+			                   and e.content_hash = m.embedding_content_hash
+			                   and e.model = ?
+			                   and (? is null or e.dim = ?)
+			              then 1 else 0 end
+			       ), 0) as embeddings
+			from messages m
+			join sessions s on s.id = m.session_id
+			left join message_embeddings e on e.message_id = m.id
+			where m.kind = 'raw'
+			  and m.state = 'final'
+			  and m.embedding_text_length >= ?
+			  and coalesce(json_extract(s.meta, '$.privacy.private'), 0) != 1
+			  and coalesce(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+		`,
+			)
+			.get(config.model, config.dimensions ?? null, config.dimensions ?? null, MIN_TEXT_LENGTH) as {
+			messages: number
+			embeddings: number
+		}
+		const messages = Number(coverage.messages ?? 0)
+		const embeddings = Number(coverage.embeddings ?? 0)
+		const row = handle
 			.prepare(
 				`
 			select
-				(select count(*) from messages where content <> '') as messages,
-				(select count(*) from message_embeddings) as embeddings,
 				(select count(*) from chat_memory_reviews) as reviewCursors,
 				(
 					select count(*)
 					from messages m
+					join sessions s on s.id = m.session_id
 					left join chat_memory_reviews r on r.session_id = m.session_id
 					where m.content <> ''
 					  and m.created_at < ?
 					  and m.id > coalesce(r.reviewed_through_id, 0)
+					  and coalesce(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 				) as pendingReviewMessages
 		`,
 			)
 			.get(Date.now() - 45 * 60_000) as {
-			messages: number
-			embeddings: number
 			reviewCursors: number
 			pendingReviewMessages: number
 		}
-		const messages = Number(row.messages ?? 0)
-		const embeddings = Number(row.embeddings ?? 0)
 		return {
 			messages,
 			embeddings,

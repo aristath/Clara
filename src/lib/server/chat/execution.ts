@@ -2,7 +2,6 @@ import type OpenAI from "openai"
 import type { IncomingChatMessage } from "./messages"
 import { toWireMessages } from "./messages"
 import { queueChatEmbeddingIndex } from "./search"
-import { interruptAutonomy } from "../autonomy/service"
 import { beginAgentWork } from "../core/agent-busy"
 import { classifyToolIntent, errorMessage, isAbortError, normalizeToolIntentGuard } from "@clara/shared"
 import {
@@ -52,7 +51,6 @@ export interface ChatRequestBody {
 }
 
 export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void> {
-	interruptAutonomy("User chat started")
 	const finishAgentWork = beginAgentWork("chat", run.id)
 	const { messages, agentId, temperature, maxTokens } = body
 	const signal = run.abort.signal

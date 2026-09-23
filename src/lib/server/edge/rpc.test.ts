@@ -3,6 +3,7 @@ import { createSessionsDb } from "$lib/server/core/user-db"
 import type { Settings } from "$lib/types/settings"
 import { emitActivity, resetActivityForTests } from "$lib/server/observability/activity"
 import { dispatchPipeRpc, mobileSettingsSnapshot, sessionMessagePage } from "./rpc"
+import { autonomySessionMetadata } from "$lib/server/chat/internal-sessions"
 
 afterEach(() => resetActivityForTests())
 
@@ -79,6 +80,23 @@ describe("pipe read RPC", () => {
 		}
 	})
 
+	it("does not expose internal scheduled-chat transcripts", () => {
+		const handle = createSessionsDb(":memory:")
+		try {
+			handle.stmts.insertSession.run("scheduled", "Scheduled", 1, 1, null)
+			handle.stmts.updateSessionMeta.run(
+				JSON.stringify(autonomySessionMetadata("generic", "ari")),
+				1,
+				"scheduled",
+			)
+			handle.stmts.insertMessage.run("scheduled", "user", "hidden", 1)
+
+			expect(() => sessionMessagePage({ sessionId: "scheduled" }, handle.db)).toThrow("session_not_found")
+		} finally {
+			handle.db.close()
+		}
+	})
+
 	it("returns a bounded tail of activity for the paired user", async () => {
 		emitActivity({ type: "one" })
 		emitActivity({ type: "two" })
@@ -90,6 +108,15 @@ describe("pipe read RPC", () => {
 		expect(response.result).toMatchObject({
 			events: [{ type: "two" }, { type: "three" }],
 		})
+	})
+
+	it("does not return another user's activity", async () => {
+		emitActivity({ type: "llm.token", userId: "ari", text: "mine" })
+		emitActivity({ type: "llm.token", userId: "dafni", text: "theirs" })
+
+		const response = await dispatchPipeRpc("ari", "activity.list", { sinceSeq: 0, limit: 10 })
+		expect(JSON.stringify(response.result)).toContain("mine")
+		expect(JSON.stringify(response.result)).not.toContain("theirs")
 	})
 
 	it("rejects invalid parameters without throwing onto the socket", async () => {

@@ -11,19 +11,42 @@ There are two autonomy lanes:
   memory, or the display surface.
 - `user`: user-relevant moments for pending reminders and commitments.
 
+Each lane uses durable conversation history rather than an isolated prompt per
+tick. There is exactly one global `generic` autonomy session in Clara's reserved
+global store and one `user` autonomy session in each user's store. A scheduled
+tick appends a normal user message to that session and starts the same
+persistent chat path used by the web and phone clients. Clara therefore receives
+the prior turns, tool calls, and tool results in their original serial order.
+
+The sessions are marked as internal metadata and excluded from ordinary chat
+lists, search and embeddings, memory review, phone transcript sync, completion
+notifications, and chat-run history. That visibility boundary does not create a
+second execution system.
+
 ## HEARTBEAT.md
 
 Before a generic autonomy turn, Clara ensures that `~/.clara/HEARTBEAT.md`
 exists. A missing file is seeded with Clara's default generic-autonomy guidance;
 an existing file is never overwritten, even when empty. It is available as
-`@/HEARTBEAT.md` in Clara Files. Non-empty content is injected into each
-`generic` autonomy prompt under an explicit recurring-instructions heading, so
-edits take effect on the next generic autonomy turn.
+`@/HEARTBEAT.md` in Clara Files. Non-empty content is injected into the current
+system message for every `generic` autonomy turn under an explicit
+recurring-instructions heading, so edits take effect on the next turn without
+being copied into the stored transcript.
 
 `HEARTBEAT.md` is not injected into foreground chat or the `user` autonomy lane.
 Empty content adds nothing to the prompt. The file is limited to 32 KiB so it
 cannot accidentally consume the model context. Generic autonomy has no separate
 behavioral system prompt; its editable recurring guidance lives here.
+
+System context is rebuilt on every turn. Generic autonomy receives `SOUL` and
+`HEARTBEAT.md`, but no user's `USER` identity. User autonomy receives `SOUL`,
+the relevant user's `USER`, and its code-owned reminder/notification constraint,
+but not `HEARTBEAT.md`. Current time, event context, memory seeds, and recent
+notifications remain turn input rather than permanent system policy.
+
+The Automation settings tab provides a Markdown editor for this file. Saving
+settings preserves the file's exact formatting, and changes apply to the next
+generic autonomy turn.
 
 This model-facing file is separate from the process-liveness heartbeat described
 in [Heartbeat](heartbeat.md).
@@ -35,8 +58,8 @@ Autonomy owns this lifecycle:
 - check the central `isAgentBusy` gate before using the model
 - wake Clara when the device is idle according to each lane's settings
 - provide lane-appropriate context to the model
-- let Clara decide whether to use tools, notify the user, remember something, or do nothing
-- yield when the user starts a foreground chat
+- append the scheduled prompt to the lane's durable chat session
+- start an ordinary persistent chat turn and wait for it to finish
 
 If no default model is configured, autonomy stays inert. That is not logged as a
 failure because there is no model-backed loop to run yet.
@@ -48,12 +71,14 @@ turn.
 
 User autonomy does not call the model when there is no user-relevant context.
 At the moment that context comes from the nearest past and upcoming events within
-two weeks.
+two weeks. A failure in one user's turn does not prevent the remaining user
+profiles from running.
 
-Foreground chat has priority over autonomy. When a chat run starts,
-`src/lib/server/chat/execution.ts` calls `interruptAutonomy`, aborting the active
-autonomy model/tool turn if one is running. That cancellation is normal control
-flow, not a failure.
+Once scheduled, the turn is an ordinary chat run: it uses the normal chat tool
+permissions, 100-iteration limit, tool/result persistence, steering semantics,
+cancellation, completion budgeting, model context-window discovery, activity
+events, run records, and automatic context compaction. There is no autonomy
+runner, autonomy tool loop, or autonomy-specific run state.
 
 ## Events And Memory
 
@@ -84,19 +109,15 @@ Device settings include per-lane autonomy controls:
 
 The settings UI exposes these controls in the Automation tab.
 
-Autonomy tool permissions use the single `autonomy` permission profile.
+Generic and user timer arrivals are queued and coalesced while another autonomy
+turn is active instead of being silently discarded.
 
 ## Logs
 
-Each autonomy turn writes a run log under:
-
-```text
-~/.clara/run-logs/<run-id>/turn/
-```
-
-Activity events use `autonomy.started`, `autonomy.finished`,
-`autonomy.cancelled`, or `autonomy.error`, with `kind: "generic"` or
-`kind: "user"` in the event payload.
+Each turn writes the same chat run record and chat activity events as a normal
+conversation. The scheduler additionally emits `autonomy.started`,
+`autonomy.finished`, or `autonomy.error`, with `kind: "generic"` or `kind:
+"user"` in the event payload.
 
 ## Tool
 

@@ -1,3 +1,6 @@
+import { executeChatRun, type ChatRequestBody } from "./execution"
+import { cleanupRecentChatRuns, createPersistentChatRun, type ChatRun } from "./run-state"
+
 export { executeChatRun, type ChatRequestBody } from "./execution"
 export {
 	abortChatRun,
@@ -12,3 +15,15 @@ export {
 	streamChatRun,
 	type ChatRun,
 } from "./run-state"
+
+export interface StartedChatRun {
+	run: ChatRun
+	completion: Promise<void>
+}
+
+/** Start the ordinary persistent-chat execution path used by every client and scheduler. */
+export function startPersistentChatRun(body: ChatRequestBody & { sessionId: string }): StartedChatRun {
+	cleanupRecentChatRuns()
+	const run = createPersistentChatRun(body.sessionId)
+	return { run, completion: executeChatRun(run, body) }
+}

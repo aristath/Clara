@@ -50,6 +50,7 @@ describe("loadProfiles", () => {
 		writeFileSync(join(sharedDir, "users.json"), JSON.stringify({ users: [{ id: "ari", label: "Ari Custom" }] }))
 		vi.doMock("./paths.ts", () => ({
 			CLARA_DIR: root,
+			GLOBAL_TASK_USER_ID: "clara",
 			SHARED_DIR: sharedDir,
 			USERS_DIR: usersDir,
 		}))
@@ -57,6 +58,26 @@ describe("loadProfiles", () => {
 		const { loadProfiles } = await import("./users")
 
 		await expect(loadProfiles()).resolves.toContainEqual({ id: "ari", label: "Ari Custom" })
+	})
+
+	it("never exposes the internal Clara scope as a login profile", async () => {
+		const root = mkdtempSync(join(tmpdir(), "clara-users-"))
+		tempDirs.push(root)
+		const sharedDir = join(root, "shared")
+		const usersDir = join(root, "users")
+		mkdirSync(sharedDir, { recursive: true })
+		mkdirSync(join(usersDir, "clara"), { recursive: true })
+		writeFileSync(join(sharedDir, "users.json"), JSON.stringify({ users: [{ id: "clara", label: "Clara" }] }))
+		vi.doMock("./paths.ts", () => ({
+			CLARA_DIR: root,
+			GLOBAL_TASK_USER_ID: "clara",
+			SHARED_DIR: sharedDir,
+			USERS_DIR: usersDir,
+		}))
+
+		const { loadProfiles } = await import("./users")
+
+		await expect(loadProfiles()).resolves.not.toContainEqual({ id: "clara", label: "Clara" })
 	})
 
 	it("rejects malformed configured user ids instead of inventing a fallback user", async () => {
@@ -67,6 +88,7 @@ describe("loadProfiles", () => {
 		writeFileSync(join(sharedDir, "users.json"), JSON.stringify({ users: [{ id: "", label: "Empty" }] }))
 		vi.doMock("./paths.ts", () => ({
 			CLARA_DIR: root,
+			GLOBAL_TASK_USER_ID: "clara",
 			SHARED_DIR: sharedDir,
 			USERS_DIR: join(root, "users"),
 		}))
@@ -84,6 +106,7 @@ describe("loadProfiles", () => {
 		writeFileSync(join(sharedDir, "users.json"), JSON.stringify({ users: [{ id: "ari", label: 42 }] }))
 		vi.doMock("./paths.ts", () => ({
 			CLARA_DIR: root,
+			GLOBAL_TASK_USER_ID: "clara",
 			SHARED_DIR: sharedDir,
 			USERS_DIR: join(root, "users"),
 		}))

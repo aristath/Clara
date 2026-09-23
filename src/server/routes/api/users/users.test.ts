@@ -3,12 +3,14 @@ import { describe, expect, it, vi, beforeEach } from "vitest"
 const ensureUserDirMock = vi.hoisted(() => vi.fn())
 const loadProfilesMock = vi.hoisted(() => vi.fn())
 const requireUserIdMock = vi.hoisted(() => vi.fn((value: string) => value.trim().toLowerCase()))
+const isReservedUserIdMock = vi.hoisted(() => vi.fn((value: string) => value === "clara"))
 const saveProfilesMock = vi.hoisted(() => vi.fn())
 const loginWithPinMock = vi.hoisted(() => vi.fn())
 const setAuthCookiesMock = vi.hoisted(() => vi.fn())
 
 vi.mock("$lib/server/core/users", () => ({
 	ensureUserDir: ensureUserDirMock,
+	isReservedUserId: isReservedUserIdMock,
 	loadProfiles: loadProfilesMock,
 	requireUserId: requireUserIdMock,
 	saveProfiles: saveProfilesMock,
@@ -26,6 +28,7 @@ beforeEach(() => {
 	ensureUserDirMock.mockReset()
 	loadProfilesMock.mockReset()
 	requireUserIdMock.mockReset()
+	isReservedUserIdMock.mockClear()
 	saveProfilesMock.mockReset()
 	loginWithPinMock.mockReset()
 	setAuthCookiesMock.mockReset()
@@ -63,6 +66,17 @@ describe("users API", () => {
 		await expect(
 			usersRoute.POST({
 				request: request({ id: 42 }),
+			} as unknown as Parameters<typeof usersRoute.POST>[0]),
+		).rejects.toMatchObject({ status: 400 })
+
+		expect(saveProfilesMock).not.toHaveBeenCalled()
+		expect(ensureUserDirMock).not.toHaveBeenCalled()
+	})
+
+	it("rejects Clara's reserved internal scope", async () => {
+		await expect(
+			usersRoute.POST({
+				request: request({ id: "clara" }),
 			} as unknown as Parameters<typeof usersRoute.POST>[0]),
 		).rejects.toMatchObject({ status: 400 })
 

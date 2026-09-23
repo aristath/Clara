@@ -4,6 +4,7 @@ import { getSessionsHandle } from "$lib/server/core/user-db"
 import { enqueueMobileNotification, type MobileNotificationInput } from "./store"
 import { sessionIsPrivate } from "$lib/server/chat/privacy"
 import { stripToolTraceBlocks } from "@clara/shared"
+import { isAutonomySessionMetadata } from "$lib/server/chat/internal-sessions"
 
 let registered = false
 
@@ -55,6 +56,7 @@ export function registerMobileNotificationMirror(): void {
 			const row = getSessionsHandle().stmts.getSession.get(run.sessionId) as
 				| { name?: string; meta?: string | null }
 				| undefined
+			if (isAutonomySessionMetadata(row?.meta)) return
 			const notification = chatCompletionNotification(
 				run,
 				status,

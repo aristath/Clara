@@ -41,11 +41,9 @@ describe("per-user autonomy notification context", () => {
 				userId: "dafni",
 				settings,
 				eventHandle: events,
-				identity: { soul: "", user: "" },
 				now,
 				isAgentBusy: () => false,
 				runTurn,
-				logger: null,
 			})
 
 			const prompt = runTurn.mock.calls[0]?.[0].prompt ?? ""

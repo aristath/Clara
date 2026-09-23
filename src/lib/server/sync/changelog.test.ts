@@ -26,6 +26,7 @@ import { configurePhoneContext, upsertPhonePlace } from "$lib/server/phone-conte
 import { createAutomationStore } from "$lib/server/automations/store"
 import { claimAutomationLocalExecution } from "$lib/server/automations/local-grants"
 import { activateContextSummary } from "$lib/server/chat/context-store"
+import { autonomySessionMetadata } from "$lib/server/chat/internal-sessions"
 
 vi.mock("$lib/server/status/store", () => ({
 	readClaraStatus: () => ({ text: "testing", updatedAt: 111 }),
@@ -118,6 +119,49 @@ function seedMessage(sessionId: string, content: string): void {
 }
 
 describe("computeUserSync (SQL changelog — SPEC §6)", () => {
+	it("does not sync internal autonomy sessions or their transcript", async () => {
+		const sessionId = "system_autonomy_generic_test"
+		try {
+			seedSession(sessionId)
+			userDb.stmts.updateSessionMeta.run(
+				JSON.stringify(autonomySessionMetadata("generic", "clara")),
+				Date.now(),
+				sessionId,
+			)
+			seedMessage(sessionId, "hidden autonomy transcript")
+			userDb.stmts.insertRunRecord.run(
+				"hidden-autonomy-run",
+				"Scheduled chat",
+				sessionId,
+				"done",
+				null,
+				null,
+				Date.now(),
+				Date.now(),
+			)
+
+			const response = (await computeUserSync(
+				{},
+				500,
+				stores,
+				"autonomy-hidden-phone",
+			)) as unknown as SyncResponse
+
+			expect(stateDeltaOf(response, "sessions").snapshot).not.toEqual(
+				expect.arrayContaining([expect.objectContaining({ id: sessionId })]),
+			)
+			expect(logDeltaOf(response, "messages").added).not.toEqual(
+				expect.arrayContaining([expect.objectContaining({ session_id: sessionId })]),
+			)
+			expect(logDeltaOf(response, "runs").added).not.toEqual(
+				expect.arrayContaining([expect.objectContaining({ id: "hidden-autonomy-run" })]),
+			)
+		} finally {
+			userDb.db.prepare(`DELETE FROM chat_run_records WHERE id = ?`).run("hidden-autonomy-run")
+			userDb.stmts.deleteSession.run(sessionId)
+		}
+	})
+
 	it("does not sync the system notification session or its log messages", async () => {
 		let notificationId: number | undefined
 		try {

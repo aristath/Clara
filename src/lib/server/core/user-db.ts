@@ -1,15 +1,29 @@
 import Database from "better-sqlite3"
 import type { Database as DatabaseType } from "better-sqlite3"
+import { createHash } from "node:crypto"
 import { join } from "node:path"
 import { mkdirSync } from "node:fs"
 import { currentUserId, ensureUserDir, sanitizeUserId } from "./users.ts"
 import { installSyncAvailableTriggers } from "../sync/change-signal.ts"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants.ts"
-import { messageHasContent, parseStoredContent } from "@clara/shared"
+import { displayText, messageHasContent, parseStoredContent } from "@clara/shared"
+import { AUTONOMY_SESSION_META_PATH, AUTONOMY_SESSION_META_VALUE } from "../chat/internal-sessions.ts"
 
 interface SessionsHandle {
 	db: DatabaseType
 	stmts: SessionStmts
+}
+
+function storedMessageDisplayText(content: string): string {
+	return displayText(parseStoredContent(content))
+}
+
+function embeddingTextLength(content: string): number {
+	return storedMessageDisplayText(content).replace(/\s+/g, " ").trim().length
+}
+
+function storedMessageContentHash(content: string): string {
+	return createHash("sha256").update(storedMessageDisplayText(content)).digest("hex")
 }
 
 function buildHandle(db: DatabaseType) {
@@ -17,6 +31,12 @@ function buildHandle(db: DatabaseType) {
 	db.pragma("foreign_keys = OFF")
 	db.function("message_has_content", { deterministic: true }, (content: unknown) =>
 		typeof content === "string" && messageHasContent(parseStoredContent(content)) ? 1 : 0,
+	)
+	db.function("message_embedding_text_length", { deterministic: true }, (content: unknown) =>
+		typeof content === "string" ? embeddingTextLength(content) : 0,
+	)
+	db.function("message_content_hash", { deterministic: true }, (content: unknown) =>
+		typeof content === "string" ? storedMessageContentHash(content) : "",
 	)
 
 	db.exec(`
@@ -62,6 +82,8 @@ function buildHandle(db: DatabaseType) {
 	    kind       TEXT NOT NULL DEFAULT 'raw' CHECK(kind IN ('raw', 'summary')),
 	    state      TEXT NOT NULL DEFAULT 'final' CHECK(state IN ('streaming', 'final')),
 	    finalized_at INTEGER,
+	    embedding_text_length INTEGER,
+	    embedding_content_hash TEXT,
 	    created_at INTEGER NOT NULL
 	  )
 	`)
@@ -77,6 +99,41 @@ function buildHandle(db: DatabaseType) {
 	if (!messageCols.some((col) => col.name === "finalized_at")) {
 		db.exec(`ALTER TABLE messages ADD COLUMN finalized_at INTEGER`)
 	}
+	if (!messageCols.some((col) => col.name === "embedding_text_length")) {
+		db.exec(`ALTER TABLE messages ADD COLUMN embedding_text_length INTEGER`)
+	}
+	if (!messageCols.some((col) => col.name === "embedding_content_hash")) {
+		db.exec(`ALTER TABLE messages ADD COLUMN embedding_content_hash TEXT`)
+	}
+	db.exec(`
+	  DROP TRIGGER IF EXISTS messages_embedding_metadata_insert;
+	  DROP TRIGGER IF EXISTS messages_embedding_metadata_update;
+	  CREATE TRIGGER messages_embedding_metadata_insert
+	  AFTER INSERT ON messages
+	  WHEN NEW.kind = 'raw' AND NEW.state = 'final'
+	  BEGIN
+	    UPDATE messages
+	    SET embedding_text_length = message_embedding_text_length(NEW.content),
+	        embedding_content_hash = message_content_hash(NEW.content)
+	    WHERE id = NEW.id;
+	  END;
+	  CREATE TRIGGER messages_embedding_metadata_update
+	  AFTER UPDATE OF content, state ON messages
+	  WHEN NEW.kind = 'raw' AND NEW.state = 'final'
+	    AND (OLD.content IS NOT NEW.content OR OLD.state IS NOT NEW.state)
+	  BEGIN
+	    UPDATE messages
+	    SET embedding_text_length = message_embedding_text_length(NEW.content),
+	        embedding_content_hash = message_content_hash(NEW.content)
+	    WHERE id = NEW.id;
+	  END;
+	  UPDATE messages
+	  SET embedding_text_length = message_embedding_text_length(content),
+	      embedding_content_hash = message_content_hash(content)
+	  WHERE kind = 'raw'
+	    AND state = 'final'
+	    AND (embedding_text_length IS NULL OR embedding_content_hash IS NULL);
+	`)
 	db.exec(`
 	  CREATE VIRTUAL TABLE IF NOT EXISTS message_search USING fts5(
 	    session_id UNINDEXED,
@@ -126,6 +183,10 @@ function buildHandle(db: DatabaseType) {
 	}
 	// Speeds up loadMessages and the listSessions latest_message subquery.
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_session_created ON messages(session_id, created_at)`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_messages_embedding_eligibility
+		 ON messages(kind, state, embedding_text_length)`,
+	)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS message_summaries (
 	    summary_message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
@@ -910,6 +971,7 @@ function buildHandle(db: DatabaseType) {
 		  FROM sessions s
 		  WHERE s.archived_at IS NULL
 		    AND s.id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		  ORDER BY s.updated_at DESC
 		`),
 		listArchivedSessions: db.prepare(`
@@ -920,6 +982,7 @@ function buildHandle(db: DatabaseType) {
 		  FROM sessions s
 		  WHERE s.archived_at IS NOT NULL
 		    AND s.id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		  ORDER BY s.updated_at DESC
 		`),
 		getSession: db.prepare(`SELECT * FROM sessions WHERE id = ?`),
@@ -945,9 +1008,13 @@ function buildHandle(db: DatabaseType) {
 		loadStreamingMessages: db.prepare(
 			`SELECT id, session_id, content FROM messages WHERE kind = 'raw' AND state = 'streaming' ORDER BY id`,
 		),
-		getLatestMessageActivity: db.prepare(
-			`SELECT MAX(created_at) AS latest FROM messages WHERE session_id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'`,
-		),
+		getLatestMessageActivity: db.prepare(`
+		  SELECT MAX(m.created_at) AS latest
+		  FROM messages m
+		  JOIN sessions s ON s.id = m.session_id
+		  WHERE m.session_id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+		`),
 		deleteMessages: db.prepare(`DELETE FROM messages WHERE session_id = ?`),
 		upsertMessageEmbedding: db.prepare(`
 		  INSERT INTO message_embeddings (message_id, model, dim, embedding, content_hash, created_at)
@@ -962,6 +1029,7 @@ function buildHandle(db: DatabaseType) {
 		listRecentMessagesForEmbedding: db.prepare(`
 		  SELECT m.id, m.session_id, m.role, m.content, m.created_at,
 			         s.name AS session_name,
+			         m.embedding_content_hash AS message_hash,
 			         e.content_hash AS embedding_hash,
 			         e.model AS model,
 			         e.dim AS dim
@@ -972,12 +1040,14 @@ function buildHandle(db: DatabaseType) {
 		    AND m.kind = 'raw'
 		    AND m.state = 'final'
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
 		listMessagesForEmbeddingPage: db.prepare(`
 		  SELECT m.id, m.session_id, m.role, m.content, m.created_at,
 		         s.name AS session_name,
+		         m.embedding_content_hash AS message_hash,
 		         e.content_hash AS embedding_hash,
 		         e.model AS model,
 		         e.dim AS dim
@@ -989,12 +1059,14 @@ function buildHandle(db: DatabaseType) {
 		    AND m.kind = 'raw'
 		    AND m.state = 'final'
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
 		listSearchableMessageEmbeddings: db.prepare(`
 		  SELECT m.id, m.session_id, m.role, m.content, m.created_at,
 		         s.name AS session_name,
+		         m.embedding_content_hash AS message_hash,
 		         e.model, e.dim, e.embedding, e.content_hash
 		  FROM message_embeddings e
 		  JOIN messages m ON m.id = e.message_id
@@ -1002,6 +1074,7 @@ function buildHandle(db: DatabaseType) {
 		  WHERE m.kind = 'raw'
 		    AND m.state = 'final'
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
@@ -1014,6 +1087,7 @@ function buildHandle(db: DatabaseType) {
 		  JOIN sessions s ON s.id = m.session_id
 		  WHERE message_search MATCH ?
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		  ORDER BY lexical_rank ASC, m.id DESC
 		  LIMIT ?
 		`),
@@ -1039,6 +1113,7 @@ function buildHandle(db: DatabaseType) {
 		    AND m.kind = 'raw'
 		    AND m.state = 'final'
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		  GROUP BY s.id
 		  HAVING unreviewed_count > 0
 		  ORDER BY first_unreviewed_id ASC
@@ -1088,11 +1163,20 @@ function buildHandle(db: DatabaseType) {
 			`UPDATE chat_run_records SET status = ?, summary = ?, error = ?, updated_at = ? WHERE id = ?`,
 		),
 		listRunRecords: db.prepare(`
-		  SELECT * FROM chat_run_records
-		  ORDER BY updated_at DESC
+		  SELECT r.* FROM chat_run_records r
+		  LEFT JOIN sessions s ON s.id = r.ref_id
+		  WHERE s.id IS NULL
+		     OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+		  ORDER BY r.updated_at DESC
 		  LIMIT ?
 		`),
-		getRunRecord: db.prepare(`SELECT * FROM chat_run_records WHERE id = ?`),
+		getRunRecord: db.prepare(`
+		  SELECT r.* FROM chat_run_records r
+		  LEFT JOIN sessions s ON s.id = r.ref_id
+		  WHERE r.id = ?
+		    AND (s.id IS NULL
+		      OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}')
+		`),
 		markRunningRunsInterrupted: db.prepare(`
 		  UPDATE chat_run_records
 		  SET status = 'interrupted', error = COALESCE(error, 'Process restarted before this run finished'), updated_at = ?

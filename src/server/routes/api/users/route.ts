@@ -1,5 +1,5 @@
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
-import { ensureUserDir, loadProfiles, requireUserId, saveProfiles } from "$lib/server/core/users"
+import { ensureUserDir, isReservedUserId, loadProfiles, requireUserId, saveProfiles } from "$lib/server/core/users"
 import { readOptionalJsonObjectBody } from "$lib/server/http"
 import type { UserProfile } from "$lib/types/user"
 
@@ -18,6 +18,7 @@ export async function POST({ request }: RequestEvent) {
 	} catch (err) {
 		error(400, err instanceof Error ? err.message : "id or label is required")
 	}
+	if (isReservedUserId(id)) error(400, "That user id is reserved for Clara's internal state")
 	const label = typeof body.label === "string" && body.label.trim() ? body.label.trim() : id
 	const users = await loadProfiles()
 	if (!users.some((user) => user.id === id)) {

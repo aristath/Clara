@@ -1,38 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Settings } from "$lib/types/settings"
-import type { StreamWithToolsOptions } from "../llm/tool-loop"
+import type { ChatRun } from "../chat/run-state"
 
-const modelMocks = vi.hoisted(() => ({
-	createLLMClient: vi.fn(() => ({})),
-	release: vi.fn(() => Promise.resolve()),
-	acquireMcpPool: vi.fn(),
-	listSkills: vi.fn(() => Promise.resolve([])),
-	streamWithTools: vi.fn(),
+const mocks = vi.hoisted(() => ({
+	appendChatMessage: vi.fn(),
+	ensureAutonomySession: vi.fn(),
+	loadChatMessages: vi.fn(),
+	startPersistentChatRun: vi.fn(),
 }))
 
-vi.mock("../integrations/llm", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("../integrations/llm")>()
-	return { ...actual, createLLMClient: modelMocks.createLLMClient }
+vi.mock("./heartbeat", () => ({ ensureHeartbeatFile: vi.fn(() => Promise.resolve()) }))
+vi.mock("./sessions", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./sessions")>()
+	return { ...actual, ensureAutonomySession: mocks.ensureAutonomySession }
+})
+vi.mock("../chat/sessions", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../chat/sessions")>()
+	return {
+		...actual,
+		appendChatMessage: mocks.appendChatMessage,
+		loadChatMessages: mocks.loadChatMessages,
+	}
+})
+vi.mock("../chat/runner", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../chat/runner")>()
+	return { ...actual, startPersistentChatRun: mocks.startPersistentChatRun }
 })
 
-vi.mock("../integrations/mcp-pool", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("../integrations/mcp-pool")>()
-	return { ...actual, acquireMcpPool: modelMocks.acquireMcpPool }
-})
-
-vi.mock("../instructions/skills", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("../instructions/skills")>()
-	return { ...actual, listSkills: modelMocks.listSkills }
-})
-
-vi.mock("../llm/tool-loop", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("../llm/tool-loop")>()
-	return { ...actual, streamWithTools: modelMocks.streamWithTools }
-})
-
-const { createSessionsDb } = await import("../core/user-db")
 const { createEventDb } = await import("../events/store")
-const { llmString } = await import("../llm/strings")
 const { runAutonomyTick } = await import("./service")
 
 const settings: Settings = {
@@ -44,68 +39,87 @@ const settings: Settings = {
 	workspace: "/tmp",
 }
 
-type CapturedStreamCall = [unknown, string, string, unknown, StreamWithToolsOptions?]
-
-async function* completedTurn() {
-	await Promise.resolve()
-	yield { kind: "done" as const, result: "no action" }
+function fakeRun(sessionId: string, status: ChatRun["status"] = "done"): ChatRun {
+	return {
+		id: "chat-run",
+		sessionId,
+		assistantMessageId: 1,
+		rootAssistantMessageId: 1,
+		abort: new AbortController(),
+		streamEvents: [],
+		messageEventStart: 0,
+		listeners: new Set(),
+		status,
+		createdAt: 1,
+		updatedAt: 1,
+		assistantContent: "no action",
+		pendingMessageEvents: [],
+		pendingMessageFlush: null,
+		toolParts: [],
+		steeringQueue: [],
+		acceptingSteers: false,
+	}
 }
 
-function capturedStreamCall(): CapturedStreamCall {
-	const call = modelMocks.streamWithTools.mock.calls.at(-1) as unknown as CapturedStreamCall | undefined
-	if (!call) throw new Error("Expected streamWithTools to be called")
-	return call
-}
-
-describe("autonomy model prompts", () => {
+describe("scheduled autonomy chats", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
-		modelMocks.acquireMcpPool.mockResolvedValue({ release: modelMocks.release })
-		modelMocks.streamWithTools.mockImplementation(() => completedTurn())
+		mocks.ensureAutonomySession.mockReturnValue("system_autonomy_generic")
+		mocks.appendChatMessage.mockReturnValue({ id: 1, created_at: 1 })
+		mocks.loadChatMessages.mockReturnValue([{ role: "user", content: "scheduled prompt" }])
+		mocks.startPersistentChatRun.mockImplementation(({ sessionId }: { sessionId: string }) => ({
+			run: fakeRun(sessionId),
+			completion: Promise.resolve(),
+		}))
 	})
 
-	it("uses HEARTBEAT.md instead of a generic behavioral system prompt", async () => {
-		const sessionsHandle = createSessionsDb(":memory:")
-		try {
-			await runAutonomyTick({
-				settings,
-				sessionsHandle,
-				identity: { soul: "", user: "" },
-				heartbeatInstructions: "Default generic guidance.",
-				now: 1500,
-				isAgentBusy: () => false,
-				logger: null,
-			})
-
-			const [, , prompt, , options] = capturedStreamCall()
-			expect(prompt).toContain("Default generic guidance.")
-			expect(options).not.toHaveProperty("systemPrompt")
-		} finally {
-			sessionsHandle.db.close()
+	it("submits every generic tick through the ordinary persistent chat starter", async () => {
+		for (const now of [1500, 2500]) {
+			await runAutonomyTick({ settings, now, isAgentBusy: () => false })
 		}
+
+		expect(mocks.ensureAutonomySession).toHaveBeenNthCalledWith(1, "generic", "clara", 1500)
+		expect(mocks.ensureAutonomySession).toHaveBeenNthCalledWith(2, "generic", "clara", 2500)
+		expect(mocks.appendChatMessage).toHaveBeenCalledTimes(2)
+		expect(mocks.startPersistentChatRun).toHaveBeenCalledTimes(2)
+		expect(mocks.startPersistentChatRun).toHaveBeenCalledWith({
+			messages: [{ role: "user", content: "scheduled prompt" }],
+			sessionId: "system_autonomy_generic",
+		})
 	})
 
-	it("keeps the user-autonomy constraint in the system prompt", async () => {
-		const sessionsHandle = createSessionsDb(":memory:")
-		const eventHandle = createEventDb(":memory:")
+	it("uses a stable per-user session and the same normal chat starter", async () => {
+		const events = createEventDb(":memory:")
 		const now = new Date(2026, 4, 10, 12, 0, 0).getTime()
-		eventHandle.createItem({ title: "Appointment", at: { year: 2026, month: 5, day: 10, hour: 17 } })
-		try {
-			await runAutonomyTick({
-				kind: "user",
-				settings,
-				sessionsHandle,
-				eventHandle,
-				identity: { soul: "", user: "" },
-				now,
-				isAgentBusy: () => false,
-				logger: null,
-			})
+		events.createItem({ title: "Appointment", at: { year: 2026, month: 5, day: 10, hour: 17 } })
+		mocks.ensureAutonomySession.mockReturnValue("system_autonomy_user_dafni")
 
-			const [, , , , options] = capturedStreamCall()
-			expect(options).toMatchObject({ systemPrompt: llmString("autonomy.user.system_prompt") })
-		} finally {
-			sessionsHandle.db.close()
-		}
+		await runAutonomyTick({
+			kind: "user",
+			userId: "dafni",
+			settings,
+			eventHandle: events,
+			now,
+			isAgentBusy: () => false,
+		})
+
+		expect(mocks.ensureAutonomySession).toHaveBeenCalledWith("user", "dafni", now)
+		expect(mocks.appendChatMessage).toHaveBeenCalledWith(
+			"system_autonomy_user_dafni",
+			"user",
+			expect.stringContaining("Current user: dafni"),
+		)
+		expect(mocks.startPersistentChatRun).toHaveBeenCalledOnce()
+	})
+
+	it("does not report a cancelled scheduled chat as successful", async () => {
+		mocks.startPersistentChatRun.mockImplementation(({ sessionId }: { sessionId: string }) => ({
+			run: fakeRun(sessionId, "cancelled"),
+			completion: Promise.resolve(),
+		}))
+
+		await expect(runAutonomyTick({ settings, now: 1500, isAgentBusy: () => false })).rejects.toThrow(
+			"Scheduled chat ended with status 'cancelled'",
+		)
 	})
 })
