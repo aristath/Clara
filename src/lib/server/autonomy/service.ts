@@ -1,33 +1,28 @@
-import { beginAgentWork, isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
-import { loadIdentity, type Identity } from "../core/identity"
+import { isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
 import { loadSettings } from "../core/settings"
-import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
+import { DEFAULT_USER_ID, loadProfileRecords, runWithUserContext } from "../core/users"
+import { GLOBAL_TASK_USER_ID } from "../core/paths"
 import { expandSettings } from "../core/workspace"
 import {
 	errorMessage,
 	formatLocalDateTime,
 	formatLocalDateTimeWithWeekday,
-	isAbortError,
 	normalizeAutonomySettings,
 	type AutonomyKind,
 } from "@clara/shared"
-import { createLLMClient } from "../integrations/llm"
-import { acquireMcpPool } from "../integrations/mcp-pool"
-import { listSkills } from "../instructions/skills"
 import { llmString } from "../llm/strings"
 import { createMemoryStore } from "../memory/factory"
 import { formatEventContext } from "../events/context"
 import type { MemoryRecord } from "../memory/store"
 import type { EventHandle } from "../events/store"
-import { streamWithTools } from "../llm/tool-loop"
 import { emitActivity } from "../observability/activity"
-import { startRunLog, type RunLogger, type StepLogFields, type StepLogFn } from "../observability/run-logs"
 import type { Settings } from "$lib/types/settings"
 import { getSessionsHandle } from "../core/user-db"
 import { loadRecentNotifications } from "../notifications/system-channel"
-import { ensureHeartbeatFile, loadHeartbeatInstructions } from "./heartbeat"
-
-const AUTONOMY_MAX_TOOL_ROUNDS = 8
+import { ensureHeartbeatFile } from "./heartbeat"
+import { ensureAutonomySession } from "./sessions"
+import { appendChatMessage, loadChatMessages } from "../chat/sessions"
+import { startPersistentChatRun } from "../chat/runner"
 
 export interface AutonomyTickResult {
 	ran: boolean
@@ -39,26 +34,30 @@ export interface AutonomyTickOptions {
 	eventHandle?: EventHandle
 	now?: number
 	userId?: string
-	identity?: Identity
 	settings?: Settings
-	logger?: RunLogger | null
 	isAgentBusy?: () => boolean
 	runTurn?: (input: AutonomyTurnInput) => Promise<string>
 	sessionsHandle?: ReturnType<typeof getSessionsHandle>
-	heartbeatInstructions?: string
 }
 
 const autonomyTimers: Partial<Record<AutonomyKind, ReturnType<typeof setInterval>>> = {}
 const autonomyTimerIntervals: Partial<Record<AutonomyKind, number>> = {}
 let autonomyStarted = false
 let tickInProgress: Promise<void> | null = null
-let activeAutonomy: { controller: AbortController; reason: string | null; kind: AutonomyKind } | null = null
+const pendingScheduledKinds = new Set<AutonomyKind>()
 
 export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promise<AutonomyTickResult> {
 	const kind = options.kind ?? "generic"
 	const now = options.now ?? Date.now()
-	const userId = options.userId ?? DEFAULT_USER_ID
-	const settings = expandSettings(options.settings ?? (await loadSettings()))
+	const userId = kind === "generic" ? GLOBAL_TASK_USER_ID : (options.userId ?? DEFAULT_USER_ID)
+	const settings = expandSettings(options.settings ?? (await runWithUserContext(userId, () => loadSettings())))
+	return runWithUserContext(userId, () => runAutonomyTickForSession({ ...options, kind, now, userId, settings }))
+}
+
+async function runAutonomyTickForSession(
+	options: AutonomyTickOptions & { kind: AutonomyKind; now: number; userId: string; settings: Settings },
+): Promise<AutonomyTickResult> {
+	const { kind, now, userId, settings } = options
 	const autonomy = normalizeAutonomySettings(settings.autonomy)
 	const momentSettings = autonomy[kind]
 
@@ -87,81 +86,26 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 	if (kind === "user" && !context.hasUserRelevantContext) {
 		return { ran: false, response: null }
 	}
-	const identity = options.identity ?? loadIdentity()
-	const heartbeatInstructions =
-		kind === "generic" ? (options.heartbeatInstructions ?? (await loadHeartbeatForAutonomy())) : ""
-
-	const logger =
-		options.logger === undefined
-			? startRunLog(`autonomy:${kind}`, `Autonomy: ${autonomyKindLabel(kind)}`)
-			: options.logger
-	const finishWork = beginAgentWork("autonomy", `autonomy:${kind}:${userId}`, now)
-	const controller = new AbortController()
-	activeAutonomy = { controller, reason: null, kind }
-	let status: "done" | "error" | "cancelled" = "done"
-	try {
-		emitAutonomyActivity(kind, "started", { scope: "autonomy", userId, runId: logger?.runId })
-		const response = await runWithUserContext(userId, async () => {
-			const prompt = buildAutonomyPrompt({
-				userId,
-				context: context.text,
-				now,
-				identity,
-				kind,
-				heartbeatInstructions,
-			})
-			logAutonomy(logger, "user_prompt", prompt)
-			const runTurn = options.runTurn ?? ((input: AutonomyTurnInput) => runModelAutonomyTurn(input, settings))
-			return runTurn({
-				kind,
-				userId,
-				prompt,
-				now,
-				signal: controller.signal,
-				logFn: autonomyLogFn(logger),
-			})
-		})
-		if (controller.signal.aborted) {
-			status = "cancelled"
-			const reason = autonomyInterruptReason()
-			logAutonomy(logger, "step_cancelled", reason)
-			emitAutonomyActivity(kind, "cancelled", { scope: "autonomy", userId, runId: logger?.runId, reason })
-			return { ran: true, response: null }
+	if (kind === "generic") {
+		try {
+			await ensureHeartbeatFile()
+		} catch (err) {
+			console.warn(`HEARTBEAT.md setup skipped: ${errorMessage(err)}`)
 		}
-		emitAutonomyActivity(kind, "finished", { scope: "autonomy", userId, runId: logger?.runId })
+	}
+
+	try {
+		emitAutonomyActivity(kind, "started", { scope: "autonomy", userId })
+		const prompt = buildAutonomyPrompt({ userId, context: context.text, now, kind })
+		const runTurn = options.runTurn ?? runScheduledChatTurn
+		const response = await runTurn({ kind, userId, prompt, now })
+		emitAutonomyActivity(kind, "finished", { scope: "autonomy", userId })
 		return { ran: true, response }
 	} catch (err) {
-		if (controller.signal.aborted || isAbortError(err)) {
-			status = "cancelled"
-			const reason = autonomyInterruptReason(err)
-			logAutonomy(logger, "step_cancelled", reason)
-			emitAutonomyActivity(kind, "cancelled", { scope: "autonomy", userId, runId: logger?.runId, reason })
-			return { ran: true, response: null }
-		}
-		status = "error"
 		const message = errorMessage(err)
-		logAutonomy(logger, "step_error", message)
-		emitAutonomyActivity(kind, "error", { scope: "autonomy", userId, runId: logger?.runId, error: message })
+		emitAutonomyActivity(kind, "error", { scope: "autonomy", userId, error: message })
 		throw err
-	} finally {
-		if (activeAutonomy?.controller === controller) activeAutonomy = null
-		finishWork()
-		await finishAutonomyLog(logger, status)
 	}
-}
-
-export function interruptAutonomy(reason = "Autonomy interrupted"): boolean {
-	if (!activeAutonomy || activeAutonomy.controller.signal.aborted) return false
-	activeAutonomy.reason = reason
-	activeAutonomy.controller.abort()
-	return true
-}
-
-function autonomyInterruptReason(err?: unknown): string {
-	return (
-		activeAutonomy?.reason ??
-		(err === undefined ? "Autonomy interrupted" : errorMessage(err, "Autonomy interrupted"))
-	)
 }
 
 export function startAutonomy(): void {
@@ -195,24 +139,58 @@ async function startAutonomyTimers(): Promise<void> {
 
 function startAutonomyTimer(kind: AutonomyKind, intervalMs: number): void {
 	const tick = () => {
-		if (tickInProgress) {
-			return
-		}
-		tickInProgress = runAutonomyTick({ kind })
-			.then(() => undefined)
-			.catch((error: unknown) => {
-				console.error(
-					`${autonomyKindLabel(kind)} autonomy tick failed:`,
-					error instanceof Error ? error.message : String(error),
-				)
-			})
-			.finally(() => {
-				tickInProgress = null
-			})
+		pendingScheduledKinds.add(kind)
+		tickInProgress ??= drainScheduledAutonomy()
 	}
 	autonomyTimers[kind] = setInterval(tick, intervalMs)
 	autonomyTimerIntervals[kind] = intervalMs
 	autonomyTimers[kind]?.unref?.()
+}
+
+async function drainScheduledAutonomy(): Promise<void> {
+	try {
+		while (pendingScheduledKinds.size > 0) {
+			const kind = pendingScheduledKinds.values().next().value!
+			pendingScheduledKinds.delete(kind)
+			try {
+				await runScheduledAutonomy(kind)
+			} catch (error) {
+				console.error(
+					`${autonomyKindLabel(kind)} autonomy tick failed:`,
+					error instanceof Error ? error.message : String(error),
+				)
+			}
+		}
+	} finally {
+		tickInProgress = null
+		if (pendingScheduledKinds.size > 0) tickInProgress = drainScheduledAutonomy()
+	}
+}
+
+async function runScheduledAutonomy(kind: AutonomyKind): Promise<void> {
+	if (kind === "generic") {
+		await runAutonomyTick({ kind })
+		return
+	}
+	const profiles = await loadProfileRecords()
+	await runUserAutonomyProfiles(profiles)
+}
+
+export async function runUserAutonomyProfiles(
+	profiles: { id: string }[],
+	runTick: (userId: string) => Promise<unknown> = (userId) => runAutonomyTick({ kind: "user", userId }),
+): Promise<void> {
+	for (const profile of profiles) {
+		if (profile.id === GLOBAL_TASK_USER_ID) continue
+		try {
+			await runTick(profile.id)
+		} catch (error) {
+			console.error(
+				`User autonomy tick failed for '${profile.id}':`,
+				error instanceof Error ? error.message : String(error),
+			)
+		}
+	}
 }
 
 function stopAutonomyTimer(kind: AutonomyKind): void {
@@ -227,8 +205,6 @@ export interface AutonomyTurnInput {
 	userId: string
 	prompt: string
 	now: number
-	signal: AbortSignal
-	logFn?: StepLogFn
 }
 
 interface AutonomyContext {
@@ -371,67 +347,29 @@ function loadAutonomyEvents(input: {
 	}
 }
 
-function buildAutonomyPrompt(input: {
-	userId: string
-	context: string
-	identity: Identity
-	now: number
-	kind: AutonomyKind
-	heartbeatInstructions: string
-}): string {
+function buildAutonomyPrompt(input: { userId: string; context: string; now: number; kind: AutonomyKind }): string {
 	const promptKey = input.kind === "user" ? "autonomy.user.prompt" : "autonomy.generic.prompt"
-	const contextParts: string[] = []
-	if (input.kind === "generic" && input.heartbeatInstructions.trim()) {
-		contextParts.push(`${llmString("autonomy.heartbeat_header")}\n\n${input.heartbeatInstructions.trim()}`)
-	}
-	if (input.context.trim()) contextParts.push(input.context.trim())
-	const parts = [
-		llmString(promptKey, {
-			current_time: formatLocalDateTimeWithWeekday(input.now),
-			user_id: input.userId,
-			context: contextParts.join("\n\n"),
-		}),
-	]
-	const identityContext = formatIdentityContext(input.identity)
-	if (identityContext) parts.push("", identityContext)
-	return parts.join("\n")
+	return llmString(promptKey, {
+		current_time: formatLocalDateTimeWithWeekday(input.now),
+		user_id: input.userId,
+		context: input.context.trim(),
+	})
 }
 
-async function loadHeartbeatForAutonomy(): Promise<string> {
-	try {
-		await ensureHeartbeatFile()
-		return await loadHeartbeatInstructions()
-	} catch (err) {
-		console.warn(`HEARTBEAT.md lookup skipped: ${errorMessage(err)}`)
-		return ""
+async function runScheduledChatTurn(input: AutonomyTurnInput): Promise<string> {
+	const sessionId = ensureAutonomySession(input.kind, input.userId, input.now)
+	const userMessage = appendChatMessage(sessionId, "user", input.prompt)
+	if (!userMessage) throw new Error(`Scheduled chat session '${sessionId}' was not found`)
+	const messages = loadChatMessages(sessionId).map((message) => ({
+		role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
+		content: message.content,
+	}))
+	const { run, completion } = startPersistentChatRun({ messages, sessionId })
+	await completion
+	if (run.status !== "done") {
+		throw new Error(run.error ?? `Scheduled chat ended with status '${run.status}'`)
 	}
-}
-
-async function runModelAutonomyTurn(input: AutonomyTurnInput, settings: Settings): Promise<string> {
-	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
-	const client = createLLMClient(settings.llmBaseUrl, settings.llmApiKey)
-	const mcpLease = await acquireMcpPool(settings.mcpServers ?? [])
-	try {
-		const skills = await listSkills()
-		let response = ""
-		const systemPrompt = input.kind === "user" ? llmString("autonomy.user.system_prompt") : undefined
-		for await (const chunk of streamWithTools(client, settings.defaultModel, input.prompt, mcpLease, {
-			workspace: settings.workspace,
-			toolCtx: { skills: skills.length > 0 ? skills : undefined },
-			toolPermissionScope: { profile: "autonomy", settings },
-			mcpServers: settings.mcpServers ?? [],
-			runMode: "fast",
-			maxToolRounds: AUTONOMY_MAX_TOOL_ROUNDS,
-			logFn: input.logFn,
-			signal: input.signal,
-			...(systemPrompt ? { systemPrompt } : {}),
-		})) {
-			if (chunk.kind === "done") response = chunk.result
-		}
-		return response.trim()
-	} finally {
-		await mcpLease.release()
-	}
+	return run.assistantContent.trim()
 }
 
 function autonomyKindLabel(kind: AutonomyKind): string {
@@ -440,59 +378,8 @@ function autonomyKindLabel(kind: AutonomyKind): string {
 
 function emitAutonomyActivity(
 	kind: AutonomyKind,
-	event: "started" | "finished" | "cancelled" | "error",
+	event: "started" | "finished" | "error",
 	payload: Record<string, unknown>,
 ): void {
 	emitActivity({ ...payload, type: `autonomy.${event}`, kind })
-}
-
-function autonomyLogFn(logger: RunLogger | null): StepLogFn | undefined {
-	if (!logger) return undefined
-	return (eventType, toolName, content) => {
-		writeAutonomyLog(logger, {
-			eventType,
-			stepId: "turn",
-			stepLabel: "Autonomy",
-			toolName,
-			content,
-		})
-	}
-}
-
-function logAutonomy(logger: RunLogger | null, eventType: string, content: string): void {
-	writeAutonomyLog(logger, {
-		eventType,
-		stepId: "turn",
-		stepLabel: "Autonomy",
-		content,
-	})
-}
-
-function writeAutonomyLog(logger: RunLogger | null, fields: StepLogFields): void {
-	if (!logger) return
-	try {
-		logger.log(fields)
-	} catch (err) {
-		console.error("Autonomy log write failed:", err instanceof Error ? err.message : String(err))
-	}
-}
-
-async function finishAutonomyLog(logger: RunLogger | null, status: "done" | "error" | "cancelled"): Promise<void> {
-	if (!logger) return
-	try {
-		await logger.finish(status)
-	} catch (err) {
-		console.error("Autonomy log finalization failed:", err instanceof Error ? err.message : String(err))
-	}
-}
-
-function formatIdentityContext(identity: Identity): string | null {
-	const parts: string[] = []
-	if (identity.soul.trim()) {
-		parts.push(`${llmString("identity.soul_header")}\n\n${identity.soul.trim()}`)
-	}
-	if (identity.user.trim()) {
-		parts.push(`${llmString("identity.user_header")}\n\n${identity.user.trim()}`)
-	}
-	return parts.length > 0 ? parts.join("\n\n") : null
 }

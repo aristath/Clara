@@ -235,55 +235,85 @@ function assistantWireMessages(
 	options: ToOpenAIMessageOptions,
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
 	const content = normalizeContent(message.content)
-	const text = stripToolAnnotations(contentText(content))
-	const toolCalls = content.parts.filter((p): p is ToolCallPart => p.type === "tool_call")
-	const toolResults = content.parts.filter((p): p is ToolResultPart => p.type === "tool_result")
-	const resultIds = new Set(toolResults.map((result) => result.id))
-	const callIds = new Set(toolCalls.map((call) => call.id))
-	const completeCalls = toolCalls.filter((call) => resultIds.has(call.id))
-	const completeResults = toolResults.filter((result) => callIds.has(result.id))
-	const incompleteTrace = [
-		...toolCalls.filter((call) => !resultIds.has(call.id)).map((call) => formatToolCallTrace(call.name, call.args)),
-		...toolResults
-			.filter((result) => !callIds.has(result.id))
-			.map((result) => formatToolResultTrace(result.name, limitToolResultText(result.result))),
-	].join("")
+	const supportsTools = modelCapabilitiesFor(options.model).tools
+	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = []
+	let pendingText = ""
 
-	if (completeCalls.length === 0) {
-		return [
-			{
-				role: "assistant",
-				content: [text, incompleteTrace].filter(Boolean).join("") || EMPTY_ASSISTANT_FALLBACK,
-			},
-		]
+	const pushPlainAssistant = () => {
+		if (!pendingText) return
+		messages.push({ role: "assistant", content: pendingText })
+		pendingText = ""
 	}
 
-	if (modelCapabilitiesFor(options.model).tools) {
-		const assistant: OpenAI.Chat.ChatCompletionAssistantMessageParam = {
+	for (let index = 0; index < content.parts.length; index += 1) {
+		const part = content.parts[index]
+		if (part.type === "text") {
+			pendingText += stripToolAnnotations(part.text)
+			continue
+		}
+		if (part.type === "tool_result") {
+			pendingText += formatToolResultTrace(part.name, limitToolResultText(part.result))
+			continue
+		}
+		if (part.type !== "tool_call") continue
+
+		const calls: ToolCallPart[] = []
+		while (index < content.parts.length && content.parts[index]?.type === "tool_call") {
+			calls.push(content.parts[index] as ToolCallPart)
+			index += 1
+		}
+		const results: ToolResultPart[] = []
+		while (index < content.parts.length && content.parts[index]?.type === "tool_result") {
+			results.push(content.parts[index] as ToolResultPart)
+			index += 1
+		}
+		index -= 1
+
+		const resultById = new Map(results.map((result) => [result.id, result]))
+		const completeCalls = calls.filter((call) => resultById.has(call.id))
+		const completeCallIds = new Set(completeCalls.map((call) => call.id))
+		const incompleteTrace = calls
+			.filter((call) => !completeCallIds.has(call.id))
+			.map((call) => formatToolCallTrace(call.name, call.args))
+			.join("")
+		const orphanedTrace = results
+			.filter((result) => !completeCallIds.has(result.id))
+			.map((result) => formatToolResultTrace(result.name, limitToolResultText(result.result)))
+			.join("")
+
+		if (completeCalls.length === 0) {
+			pendingText += incompleteTrace + orphanedTrace
+			continue
+		}
+
+		if (!supportsTools) {
+			pendingText += [
+				...calls.map((call) => formatToolCallTrace(call.name, call.args)),
+				...results.map((result) => formatToolResultTrace(result.name, limitToolResultText(result.result))),
+			].join("")
+			continue
+		}
+
+		messages.push({
 			role: "assistant",
-			content: [text, incompleteTrace].filter(Boolean).join("") || null,
+			content: [pendingText, incompleteTrace, orphanedTrace].filter(Boolean).join("") || null,
 			tool_calls: completeCalls.map((call) => ({
 				id: call.id,
 				type: "function",
 				function: { name: call.name, arguments: stringifyToolArgs(call.args) },
 			})),
+		})
+		pendingText = ""
+		for (const result of results) {
+			if (!completeCallIds.has(result.id)) continue
+			messages.push({
+				role: "tool",
+				tool_call_id: result.id,
+				content: limitToolResultText(result.result),
+			})
 		}
-		const toolMessages: OpenAI.Chat.ChatCompletionToolMessageParam[] = completeResults.map((r) => ({
-			role: "tool",
-			tool_call_id: r.id,
-			content: limitToolResultText(r.result),
-		}))
-		return [assistant, ...toolMessages]
 	}
 
-	// Text-rendered fallback: fold the tool round into readable prose so models
-	// without native tool support still see the calls and their results.
-	const rendered = [
-		text,
-		...toolCalls.map((c) => formatToolCallTrace(c.name, c.args)),
-		...toolResults.map((r) => formatToolResultTrace(r.name, limitToolResultText(r.result))),
-	]
-		.filter(Boolean)
-		.join("")
-	return [{ role: "assistant", content: rendered || EMPTY_ASSISTANT_FALLBACK }]
+	pushPlainAssistant()
+	return messages.length > 0 ? messages : [{ role: "assistant", content: EMPTY_ASSISTANT_FALLBACK }]
 }

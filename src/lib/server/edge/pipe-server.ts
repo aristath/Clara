@@ -26,6 +26,7 @@ import { getAppHandle } from "$lib/server/core/app-db/index"
 import { runWithUserContext } from "$lib/server/core/users"
 import { loginWithPin } from "$lib/server/core/auth"
 import { getActiveOrRecentChatRun, getChatRun, streamChatRun } from "$lib/server/chat/run-state"
+import { getChatSession } from "$lib/server/chat/sessions"
 import { getAsset, getAssetPath } from "$lib/server/chat/assets"
 import { openWorkspaceReadStream } from "$lib/server/files/workspace"
 import { abortPipeUpload, appendPipeUpload, beginPipeUpload, cancelPipeUpload, UploadError } from "./uploads"
@@ -767,6 +768,7 @@ function handleStreamSub(conn: ConnectionState, frame: PipeFrame): void {
 	// replay must cover it. Falls back to a reject if even the recent run was
 	// cleaned up (the app then falls back to sync).
 	const run = runWithUserContext(userId, () => {
+		if (!getChatSession(sessionId)) return null
 		if (requestedRunId) {
 			const exact = getChatRun(requestedRunId, null)
 			return exact?.sessionId === sessionId ? exact : null

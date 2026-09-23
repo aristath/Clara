@@ -19,6 +19,9 @@ import { formatEventContext } from "../events/context"
 import { toWireMessages, type IncomingChatMessage } from "./messages"
 import { contentText, normalizeContent } from "$lib/types/chat"
 import { loadActiveContext, type ContextMessage } from "./context-store"
+import { getSessionsHandle } from "../core/user-db"
+import { parseAutonomySessionMetadata } from "./internal-sessions"
+import { loadHeartbeatInstructions } from "../autonomy/heartbeat"
 
 export interface ChatContextInput {
 	messages: IncomingChatMessage[]
@@ -85,6 +88,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 				forcedSkill,
 				workspace,
 				hasExternalContext,
+				sessionId: input.sessionId,
 			}),
 		},
 	]
@@ -195,6 +199,7 @@ export async function buildSystemPrompt(input: {
 	forcedSkill?: Skill | null
 	workspace: string
 	hasExternalContext?: boolean
+	sessionId?: string
 }): Promise<string> {
 	const workspaceNote = llmString("system.workspace_note", { workspace: input.workspace })
 	// Static, session-stable content leads so llama.cpp can reuse the cached prompt
@@ -215,13 +220,26 @@ export async function buildSystemPrompt(input: {
 			}),
 		)
 	}
+	const scheduledSession = scheduledSessionMetadata(input.sessionId)
+	if (scheduledSession?.system.autonomyKind === "user") {
+		parts.push(llmString("autonomy.user.system_prompt"))
+	}
+	if (scheduledSession?.system.autonomyKind === "generic") {
+		try {
+			const heartbeat = await loadHeartbeatInstructions()
+			if (heartbeat) parts.push(`${llmString("autonomy.heartbeat_header")}\n\n${heartbeat}`)
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			console.warn(`HEARTBEAT.md lookup skipped: ${message}`)
+		}
+	}
 
 	// Identity belongs to chat context. Task execution does not load SOUL/USER.
 	const identity = loadIdentity()
 	if (identity.soul.trim()) {
 		parts.push(`${llmString("identity.soul_header")}\n\n${identity.soul}`)
 	}
-	if (identity.user.trim()) {
+	if (scheduledSession?.system.autonomyKind !== "generic" && identity.user.trim()) {
 		parts.push(`${llmString("identity.user_header")}\n\n${identity.user}`)
 	}
 
@@ -240,6 +258,12 @@ export async function buildSystemPrompt(input: {
 	}
 
 	return parts.join("\n\n")
+}
+
+function scheduledSessionMetadata(sessionId: string | undefined) {
+	if (!sessionId) return null
+	const row = getSessionsHandle().stmts.getSession.get(sessionId) as { meta?: string | null } | undefined
+	return parseAutonomySessionMetadata(row?.meta)
 }
 
 async function loadForcedSkill(skillId: string): Promise<Skill> {

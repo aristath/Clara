@@ -12,11 +12,6 @@ export const TOOL_PERMISSION_PROFILES: ToolPermissionProfileOption[] = [
 		label: "Chat",
 		description: "Foreground Clara conversations and normal user-driven tool use.",
 	},
-	{
-		id: "autonomy",
-		label: "Autonomy",
-		description: "Self-directed Clara turns, including idle reflection and user-relevant follow-up.",
-	},
 ]
 
 export const TOOL_PERMISSION_PROFILE_IDS = TOOL_PERMISSION_PROFILES.map((profile) => profile.id)

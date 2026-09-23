@@ -11,6 +11,7 @@ import { queueChatEmbeddingIndex } from "./search"
 import { assignFallbackChatTitle, EMPTY_CHAT_TITLE, fallbackChatTitle, repairPendingChatTitles } from "./titles"
 import { lockSession, publicSessionPrivacy, sessionIsLocked, SessionLockedError } from "./privacy"
 import { isSystemNotificationsSession } from "../notifications/constants"
+import { isAutonomySessionMetadata } from "./internal-sessions"
 
 export interface SessionRow {
 	id: string
@@ -88,7 +89,8 @@ export function createChatSession(name: unknown): SessionRow {
 
 export function getChatSession(id: string): SessionRow | null {
 	if (isSystemNotificationsSession(id)) return null
-	return (stmts.getSession.get(id) as SessionRow | undefined) ?? null
+	const session = (stmts.getSession.get(id) as SessionRow | undefined) ?? null
+	return session && !isAutonomySessionMetadata(session.meta) ? session : null
 }
 
 export function updateChatSession(
@@ -184,7 +186,7 @@ export function appendChatMessage(
 	role: MessageRole,
 	content: unknown,
 ): { id: number; created_at: number } | null {
-	if (!getChatSession(sessionId)) return null
+	if (!stmts.getSession.get(sessionId) || isSystemNotificationsSession(sessionId)) return null
 
 	const now = Date.now()
 	const result = db.transaction(() => {

@@ -24,7 +24,7 @@ import { loadSettings } from "$lib/server/core/settings"
 import { getSessionsHandle } from "$lib/server/core/user-db"
 import type { Settings } from "$lib/types/settings"
 import { runWithUserContext } from "$lib/server/core/users"
-import { recentActivity } from "$lib/server/observability/activity"
+import { activityVisibleToUser, recentActivity } from "$lib/server/observability/activity"
 import { redactedSettings } from "$lib/server/sync/changelog"
 import { chatSessionIsLocked, getPublicChatSession } from "$lib/server/chat/sessions"
 import {
@@ -160,7 +160,11 @@ async function runRpc(userId: string, method: PipeRpcMethod, params: Record<stri
 		case "activity.list": {
 			const sinceSeq = optionalInteger(params.sinceSeq) ?? 0
 			const limit = boundedInteger(params.limit, 100, 1, 500)
-			return { events: recentActivity(sinceSeq).slice(-limit) }
+			return {
+				events: recentActivity(sinceSeq)
+					.filter((event) => activityVisibleToUser(event, userId))
+					.slice(-limit),
+			}
 		}
 		default:
 			throw new Error("unknown_rpc_method")
@@ -176,7 +180,12 @@ export function sessionMessagePage(
 	const limit = boundedInteger(params.limit, 100, 1, 200)
 	const beforeId = optionalInteger(params.beforeId)
 	if (beforeId !== undefined && beforeId < 1) throw new Error("before_id_out_of_range")
-	const session = db.prepare(`SELECT id FROM sessions WHERE id = ?`).get(sessionId)
+	const session = db
+		.prepare(
+			`SELECT id FROM sessions
+			 WHERE id = ? AND COALESCE(json_extract(meta, '$.system.kind'), '') <> 'autonomy'`,
+		)
+		.get(sessionId)
 	if (!session) throw new Error("session_not_found")
 	if (chatSessionIsLocked(sessionId)) throw new Error("session_locked")
 	const rows = (

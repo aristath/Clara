@@ -222,7 +222,10 @@ export function Diagnostics() {
 								<Text size="xs" fw={800} c="dimmed" tt="uppercase">
 									Memory
 								</Text>
-								<Text fw={800}>Chat embeddings {embeddingCoverage}%</Text>
+								<Text fw={800}>Chat embedding coverage {embeddingCoverage}%</Text>
+								<Text size="xs" c="dimmed">
+									Counts final, non-private messages with enough text to index.
+								</Text>
 							</div>
 							<Button
 								leftSection={<Brain size={15} />}
@@ -237,7 +240,7 @@ export function Diagnostics() {
 						<Progress value={embeddingCoverage} color={embeddingCoverage < 80 ? "orange" : "teal"} />
 						<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
 							<Fact
-								label="Embeddings"
+								label="Indexed eligible messages"
 								value={`${diagnostics.memory?.chatEmbeddings?.embeddings ?? 0}/${diagnostics.memory?.chatEmbeddings?.messages ?? 0}`}
 							/>
 							<Fact

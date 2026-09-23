@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { createHash } from "node:crypto"
 import { createSessionsDb } from "../core/user-db"
 import { EmbeddingBatchTooLargeError, type EmbeddingConfig } from "../embeddings"
-import { formatPreviousChatResults, indexRecentMessages, searchPreviousChats } from "./search"
+import { formatPreviousChatResults, indexRecentMessages, readChatEmbeddingStats, searchPreviousChats } from "./search"
 import { serializeContent, textContent } from "$lib/types/chat"
 import type { Settings } from "$lib/types/settings"
+import { autonomySessionMetadata } from "./internal-sessions"
 
 const settings: Settings = {
 	llmBaseUrl: "http://localhost:8080/v1",
@@ -18,6 +19,7 @@ const settings: Settings = {
 			embeddingBaseUrl: "http://127.0.0.1:18200/v1",
 			embeddingApiKey: "local",
 			embeddingModel: "test-embedding",
+			embeddingDims: 2,
 		},
 	},
 }
@@ -39,6 +41,29 @@ function fakeEmbed(texts: string[]): Promise<number[][]> {
 }
 
 describe("searchPreviousChats", () => {
+	it("does not index or return internal autonomy transcripts", async () => {
+		const { db, stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		stmts.insertSession.run("autonomy", "Generic autonomy", now, now, null)
+		stmts.updateSessionMeta.run(JSON.stringify(autonomySessionMetadata("generic", "clara")), now, "autonomy")
+		stmts.insertMessage.run(
+			"autonomy",
+			"assistant",
+			serializeContent(textContent("Unique autonomy transcript about yellow curtains.")),
+			now,
+		)
+
+		const results = await searchPreviousChats(settings, "yellow curtains", {
+			stmts,
+			embedTexts: fakeEmbed,
+			indexBefore: now + 1000,
+		})
+
+		expect(results).toEqual([])
+		expect(readChatEmbeddingStats({ database: db, settings })).toMatchObject({ messages: 0, embeddings: 0 })
+		db.close()
+	})
+
 	it("keeps system notifications searchable as read-only history", async () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const now = Date.now()
@@ -204,7 +229,7 @@ describe("searchPreviousChats", () => {
 			baseUrl: "http://127.0.0.1:18200/v1",
 			apiKey: "local",
 			model: "test-embedding",
-			dimensions: 768,
+			dimensions: 2,
 			timeoutMs: 8000,
 		})
 	})
@@ -365,5 +390,74 @@ describe("searchPreviousChats", () => {
 		const rows = stmts.listSearchableMessageEmbeddings.all(10) as { dim: number }[]
 		expect(rows[0].dim).toBe(2)
 		expect(embedTexts).toHaveBeenCalledTimes(2)
+	})
+})
+
+describe("readChatEmbeddingStats", () => {
+	it("measures coverage only across messages eligible for embedding", () => {
+		const { db, stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		stmts.insertSession.run("public", "Public", now, now, null)
+		const embedded = stmts.insertMessage.run("public", "user", "This message has an embedding.", now)
+		stmts.insertMessage.run("public", "assistant", "This message still needs an embedding.", now + 1)
+		stmts.insertMessage.run("public", "user", "Thanks", now + 2)
+		db.prepare(
+			`INSERT INTO messages (session_id, role, content, kind, state, created_at)
+			 VALUES ('public', 'assistant', 'Internal summary text', 'summary', 'final', ?)`,
+		).run(now + 3)
+		db.prepare(
+			`INSERT INTO messages (session_id, role, content, kind, state, created_at)
+			 VALUES ('public', 'assistant', ?, 'raw', 'final', ?)`,
+		).run(
+			JSON.stringify({
+				version: 2,
+				parts: [{ type: "tool_call", id: "tool-1", name: "set_status", args: {} }],
+			}),
+			now + 4,
+		)
+		stmts.insertSession.run("private", "Private", now, now, null)
+		stmts.updateSessionMeta.run(JSON.stringify({ privacy: { private: true } }), now, "private")
+		stmts.insertMessage.run("private", "user", "Private messages are excluded from coverage.", now + 5)
+		stmts.upsertMessageEmbedding.run(
+			embedded.lastInsertRowid,
+			"test-embedding",
+			2,
+			Buffer.alloc(8),
+			createHash("sha256").update("This message has an embedding.").digest("hex"),
+			now,
+		)
+
+		expect(
+			readChatEmbeddingStats({
+				database: db,
+				settings: {
+					...settings,
+					memoryStore: {
+						mem0: {
+							embeddingModel: "test-embedding",
+							embeddingDims: 2,
+						},
+					},
+				},
+			}),
+		).toMatchObject({ messages: 2, embeddings: 1, coverage: 50 })
+	})
+
+	it("does not count stale embeddings as current coverage", () => {
+		const { db, stmts } = createSessionsDb(":memory:")
+		const now = Date.now()
+		stmts.insertSession.run("public", "Public", now, now, null)
+		const message = stmts.insertMessage.run("public", "user", "This message has changed.", now)
+		stmts.upsertMessageEmbedding.run(message.lastInsertRowid, "old-model", 2, Buffer.alloc(8), "old-hash", now)
+
+		expect(
+			readChatEmbeddingStats({
+				database: db,
+				settings: {
+					...settings,
+					memoryStore: { mem0: { embeddingModel: "current-model", embeddingDims: 2 } },
+				},
+			}),
+		).toMatchObject({ messages: 1, embeddings: 0, coverage: 0 })
 	})
 })

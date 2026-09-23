@@ -47,6 +47,28 @@ describe("toWireMessages", () => {
 		expect(asst.tool_calls).toHaveLength(1)
 	})
 
+	it("preserves serial tool-round chronology across a stored assistant turn", async () => {
+		const msgs = await toWireMessages(
+			assistant([
+				{ type: "tool_call", id: "post", name: "moltbook_post", args: { text: "hello" } },
+				{ type: "tool_result", id: "post", name: "moltbook_post", result: "challenge: 2+2" },
+				{ type: "text", text: "I will answer the challenge." },
+				{ type: "tool_call", id: "verify", name: "moltbook_verify", args: { answer: "4" } },
+				{ type: "tool_result", id: "verify", name: "moltbook_verify", result: "approved" },
+				{ type: "text", text: "Posted." },
+			]),
+			{ model: "qwen3.8-27b" },
+		)
+
+		expect(msgs.map((message) => message.role)).toEqual(["assistant", "tool", "assistant", "tool", "assistant"])
+		expect(msgs[0]).toMatchObject({ role: "assistant", tool_calls: [{ id: "post" }] })
+		expect(msgs[1]).toMatchObject({ role: "tool", tool_call_id: "post", content: "challenge: 2+2" })
+		expect(msgs[2]).toMatchObject({ role: "assistant", tool_calls: [{ id: "verify" }] })
+		expect(msgs[2].content).toBe("I will answer the challenge.")
+		expect(msgs[3]).toMatchObject({ role: "tool", tool_call_id: "verify", content: "approved" })
+		expect(msgs[4]).toMatchObject({ role: "assistant", content: "Posted." })
+	})
+
 	it("replays an interrupted tool call as plain assistant history instead of an invalid native tool turn", async () => {
 		const msgs = await toWireMessages(
 			assistant([

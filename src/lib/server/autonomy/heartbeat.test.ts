@@ -7,6 +7,8 @@ import {
 	ensureHeartbeatFile,
 	loadHeartbeatInstructions,
 	MAX_HEARTBEAT_BYTES,
+	readHeartbeatFile,
+	writeHeartbeatFile,
 } from "./heartbeat"
 
 const temporaryDirectories: string[] = []
@@ -50,11 +52,18 @@ describe("autonomy heartbeat file", () => {
 		expect(await loadHeartbeatInstructions(path)).toBe("Check the garden.")
 	})
 
+	it("round-trips editable content without trimming it", async () => {
+		const path = await heartbeatPath()
+		await writeHeartbeatFile("\n  Check the garden.  \n", path)
+		expect(await readHeartbeatFile(path)).toBe("\n  Check the garden.  \n")
+	})
+
 	it("rejects instructions too large to inject safely", async () => {
 		const path = await heartbeatPath()
 		await ensureHeartbeatFile(path)
 		await writeFile(path, "x".repeat(MAX_HEARTBEAT_BYTES + 1), "utf8")
 		await expect(loadHeartbeatInstructions(path)).rejects.toThrow(/exceeds/)
+		await expect(writeHeartbeatFile("x".repeat(MAX_HEARTBEAT_BYTES + 1), path)).rejects.toThrow(/exceeds/)
 	})
 
 	it("surfaces read failures other than a missing file", async () => {

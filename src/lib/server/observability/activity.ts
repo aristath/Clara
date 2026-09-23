@@ -56,6 +56,11 @@ export function recentActivity(sinceSeq = 0): ActivityEnvelope[] {
 	return events.filter((event) => event.seq > sinceSeq)
 }
 
+export function activityVisibleToUser(envelope: ActivityEnvelope, userId: string): boolean {
+	const eventUserId = envelope.event.userId
+	return typeof eventUserId !== "string" || eventUserId === userId
+}
+
 export function encodeActivitySse(envelope: ActivityEnvelope): string {
 	return [`id: ${envelope.seq}`, `event: ${envelope.type}`, `data: ${JSON.stringify(envelope)}`, "", ""].join("\n")
 }

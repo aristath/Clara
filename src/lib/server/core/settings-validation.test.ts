@@ -156,7 +156,7 @@ describe("validateDeviceSettings — urlSummarizerBaseUrl", () => {
 })
 
 describe("validateDeviceSettings — toolPermissions", () => {
-	it("preserves Chat, Tasks, and Autonomy tool permission settings", () => {
+	it("preserves Chat permissions and drops obsolete separate profiles", () => {
 		const result = validateDeviceSettings({
 			llmBaseUrl: "",
 			llmApiKey: "",
@@ -175,10 +175,7 @@ describe("validateDeviceSettings — toolPermissions", () => {
 			default: "allow",
 			tools: { run_shell: "deny" },
 		})
-		expect(result.toolPermissions?.profiles.autonomy).toMatchObject({
-			default: "allow",
-			tools: { run_shell: "deny", notify_user: "deny" },
-		})
+		expect((result.toolPermissions?.profiles as Record<string, unknown>).autonomy).toBeUndefined()
 	})
 })
 

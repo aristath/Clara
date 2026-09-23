@@ -1,10 +1,17 @@
 import type { RequestEvent } from "$lib/server/http-kit"
 import { boundedQueryInteger } from "$lib/server/http"
-import { encodeActivitySse, recentActivity, subscribeActivity } from "$lib/server/observability/activity"
+import {
+	activityVisibleToUser,
+	encodeActivitySse,
+	recentActivity,
+	subscribeActivity,
+} from "$lib/server/observability/activity"
+import { currentUserId } from "$lib/server/core/users"
 
 const HEARTBEAT_MS = 15000
 
 export function GET({ request, url }: RequestEvent): Response {
+	const userId = currentUserId()
 	const encoder = new TextEncoder()
 	const since = boundedQueryInteger(
 		url.searchParams.get("since") ?? request.headers.get("last-event-id"),
@@ -32,8 +39,12 @@ export function GET({ request, url }: RequestEvent): Response {
 			}
 
 			write(`: connected ${Date.now()}\n\n`)
-			for (const event of recentActivity(since)) write(encodeActivitySse(event))
-			unsubscribe = subscribeActivity((event) => write(encodeActivitySse(event)))
+			for (const event of recentActivity(since)) {
+				if (activityVisibleToUser(event, userId)) write(encodeActivitySse(event))
+			}
+			unsubscribe = subscribeActivity((event) => {
+				if (activityVisibleToUser(event, userId)) write(encodeActivitySse(event))
+			})
 			heartbeat = setInterval(() => write(`: heartbeat ${Date.now()}\n\n`), HEARTBEAT_MS)
 		},
 		cancel() {

@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach, vi } from "vitest"
 import {
+	activityVisibleToUser,
 	configureActivityHeartbeat,
 	encodeActivitySse,
 	emitActivity,
@@ -35,6 +36,16 @@ describe("activity bus", () => {
 		emitActivity({ type: "c" })
 
 		expect(recentActivity(1).map((event) => event.type)).toEqual(["b", "c"])
+	})
+
+	it("keeps user-scoped activity private while retaining shared system events", () => {
+		const user1 = emitActivity({ type: "llm.token", userId: "user-1", text: "private" })
+		const user2 = emitActivity({ type: "llm.token", userId: "user-2", text: "other" })
+		const system = emitActivity({ type: "system.heartbeat" })
+
+		expect(activityVisibleToUser(user1, "user-1")).toBe(true)
+		expect(activityVisibleToUser(user2, "user-1")).toBe(false)
+		expect(activityVisibleToUser(system, "user-1")).toBe(true)
 	})
 
 	it("notifies subscribers and supports unsubscribe", () => {

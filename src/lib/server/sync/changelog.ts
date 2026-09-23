@@ -37,6 +37,7 @@ import { createAutomationStore } from "$lib/server/automations/store"
 import { repairPendingChatTitles } from "$lib/server/chat/titles"
 import { publicSessionPrivacy } from "$lib/server/chat/privacy"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "$lib/server/notifications/constants"
+import { AUTONOMY_SESSION_META_PATH, AUTONOMY_SESSION_META_VALUE } from "$lib/server/chat/internal-sessions"
 
 export interface SyncResult {
 	entities: Record<string, unknown>
@@ -281,7 +282,12 @@ function rowKey(row: Record<string, unknown>): string {
 function sessionRows(userDb: SyncStores["userDb"]): Record<string, unknown>[] {
 	repairPendingChatTitles(userDb)
 	const rows = userDb.db
-		.prepare(`SELECT id, name, agent_id, created_at, updated_at, archived_at, meta FROM sessions WHERE id <> ?`)
+		.prepare(
+			`SELECT id, name, agent_id, created_at, updated_at, archived_at, meta
+		          FROM sessions
+		          WHERE id <> ?
+		            AND COALESCE(json_extract(meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'`,
+		)
 		.all(SYSTEM_NOTIFICATIONS_SESSION_ID) as (Record<string, unknown> & {
 		id: string
 		name: string
@@ -411,12 +417,14 @@ async function collectStateRows(
 				`SELECT m.session_id, m.id AS summary_message_id, m.created_at,
 			        ms.hierarchy_level, COUNT(r.raw_message_id) AS source_message_count,
 			        MAX(r.raw_message_id) AS covered_through_message_id
-			 FROM session_context_state s
-			 JOIN context_snapshot_items i ON i.snapshot_id = s.active_snapshot_id
+				 FROM session_context_state s
+				 JOIN sessions chat_session ON chat_session.id = s.session_id
+				 JOIN context_snapshot_items i ON i.snapshot_id = s.active_snapshot_id
 			 JOIN messages m ON m.id = i.message_id AND m.kind = 'summary'
 			 JOIN message_summaries ms ON ms.summary_message_id = m.id
-			 JOIN summary_raw_sources r ON r.summary_message_id = m.id
-			 GROUP BY m.session_id, m.id, m.created_at, ms.hierarchy_level`,
+				 JOIN summary_raw_sources r ON r.summary_message_id = m.id
+				 WHERE COALESCE(json_extract(chat_session.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+				 GROUP BY m.session_id, m.id, m.created_at, ms.hierarchy_level`,
 			)
 			.all() as Record<string, unknown>[]
 	).map((row) => ({ id: `${String(row.session_id)}:${String(row.summary_message_id)}`, ...row }))
@@ -542,9 +550,11 @@ export async function computeUserSync(
 				).seq ?? updateCursor
 			const rows = userDb.db
 				.prepare(
-					`SELECT * FROM messages
-					 WHERE id > ? AND session_id <> ? AND kind = 'raw' AND state = 'final'
-					 ORDER BY id`,
+					`SELECT m.* FROM messages m
+					 JOIN sessions s ON s.id = m.session_id
+					 WHERE m.id > ? AND m.session_id <> ? AND m.kind = 'raw' AND m.state = 'final'
+					   AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+					 ORDER BY m.id`,
 				)
 				.all(cursor.id, SYSTEM_NOTIFICATIONS_SESSION_ID) as Record<string, unknown>[]
 			const byId = new Map(rows.map((r) => [r.id as number, r]))
@@ -570,11 +580,13 @@ export async function computeUserSync(
 			const updateEvents = userDb.db
 				.prepare(
 					`SELECT u.seq AS update_seq, m.id, m.session_id, m.role, m.content, m.created_at
-				 FROM sync_updates u
-				 JOIN messages m ON m.id = u.id
+					 FROM sync_updates u
+					 JOIN messages m ON m.id = u.id
+					 JOIN sessions s ON s.id = m.session_id
 					 WHERE u.entity = 'messages' AND u.seq > ? AND u.seq <= ? AND m.id <= ?
 					   AND m.session_id <> ?
 					   AND m.kind = 'raw' AND m.state = 'final'
+					   AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 				 ORDER BY u.seq
 				 LIMIT ?`,
 				)
@@ -621,6 +633,12 @@ export async function computeUserSync(
 		const requestedCursor = logCursor(cursors.runs)
 		const deletes = sqlDeleteDelta(userDb.db, "runs", requestedCursor.del)
 		const cursor = { ...requestedCursor, del: deletes.cursor }
+		const appendHighWater =
+			(
+				userDb.db.prepare(`SELECT MAX(rowid) AS id FROM chat_run_records`).get() as {
+					id: number | null
+				}
+			).id ?? cursor.id
 		const updateCursor = cursor.upd ?? 0
 		const updateHighWater =
 			(
@@ -629,18 +647,29 @@ export async function computeUserSync(
 				}
 			).seq ?? updateCursor
 		const rows = userDb.db
-			.prepare(`SELECT rowid, * FROM chat_run_records WHERE rowid > ? ORDER BY rowid`)
+			.prepare(
+				`SELECT r.rowid, r.* FROM chat_run_records r
+				 LEFT JOIN sessions s ON s.id = r.ref_id
+				 WHERE r.rowid > ?
+				   AND (s.id IS NULL
+				     OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}')
+				 ORDER BY r.rowid`,
+			)
 			.all(cursor.id) as Record<string, unknown>[]
 		const byId = new Map(rows.map((r) => [r.rowid as number, r]))
 		const newIds = rows.map((r) => r.rowid as number)
 		const { delta, truncated, used } = logDeltaFromRows(cursor, newIds, byId, mapRun, deletes.tombstones, remaining)
+		if (!truncated) delta.cursor.id = Math.max(delta.cursor.id, appendHighWater)
 		remaining -= used
 		const updateEvents = userDb.db
 			.prepare(
 				`SELECT u.seq AS update_seq, r.rowid, r.*
 				 FROM sync_updates u
 				 JOIN chat_run_records r ON r.rowid = u.id
+				 LEFT JOIN sessions s ON s.id = r.ref_id
 				 WHERE u.entity = 'runs' AND u.seq > ? AND u.seq <= ? AND r.rowid <= ?
+				   AND (s.id IS NULL
+				     OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}')
 				 ORDER BY u.seq
 				 LIMIT ?`,
 			)

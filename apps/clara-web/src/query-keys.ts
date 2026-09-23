@@ -6,6 +6,7 @@ export const queryKeys = {
 	diagnostics: ["diagnostics"] as const,
 	health: ["health"] as const,
 	identity: ["identity"] as const,
+	autonomyHeartbeat: ["autonomy-heartbeat"] as const,
 	settings: ["settings"] as const,
 	skills: ["skills"] as const,
 	tools: ["tools"] as const,

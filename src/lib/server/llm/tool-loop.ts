@@ -20,23 +20,6 @@ export type ToolLoopChunk =
 
 type ToolLoopLogFn = (type: string, label: string | undefined, payload: string) => void
 
-const AUTONOMY_DENIED_MUTATION_TOOLS = new Set(["event_item_add", "event_item_change", "event_item_remove"])
-
-export interface AutonomyToolUseState {
-	notifyUserCount: number
-}
-
-export function autonomyToolUseError(toolName: string, state: AutonomyToolUseState): string | null {
-	if (AUTONOMY_DENIED_MUTATION_TOOLS.has(toolName)) {
-		return "Autonomy may not mutate calendar events. Ask the user before changing event data."
-	}
-	if (toolName === "notify_user") {
-		state.notifyUserCount += 1
-		if (state.notifyUserCount > 1) return "Autonomy may send at most one user notification per turn."
-	}
-	return null
-}
-
 export interface StreamWithToolsOptions {
 	systemPrompt?: string
 	temperature?: number
@@ -55,7 +38,7 @@ export interface StreamWithToolsOptions {
 const DEFAULT_MAX_TOOL_ROUNDS = 40
 
 /**
- * Drives the autonomy tool loop over the shared agent engine. This is a thin
+ * Drives the legacy tool loop over the shared agent engine. This is a thin
  * adapter: it builds the system prompt, tool list, transport, and tool runner,
  * then maps the engine's events onto the `ToolLoopChunk` stream its consumers
  * expect. Tool-call parsing is the backend's job (native `tool_calls`); there is
@@ -100,14 +83,9 @@ export async function* streamWithTools(
 			{ signal: opts?.signal, loopGuard: opts?.loopGuard, ...opts?.loopProtection },
 		)
 
-	const autonomyToolUseState: AutonomyToolUseState = { notifyUserCount: 0 }
 	const run: ToolRunner = async (name, args) => {
 		try {
 			const resolved = expandPaths(args, workspace)
-			if (opts?.toolPermissionScope?.profile === "autonomy") {
-				const autonomyError = autonomyToolUseError(name, autonomyToolUseState)
-				if (autonomyError) throw new Error(autonomyError)
-			}
 			return await toolExposure.execute(name, resolved)
 		} catch (err) {
 			return llmString("tool_results.execution_error", { tool_name: name, error: errorMessage(err) })

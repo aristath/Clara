@@ -2,7 +2,6 @@ import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonBody } from "$lib/server/http"
 import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
 import { enqueueSteer, getSteerableChatRun } from "$lib/server/chat/runner"
-import { interruptAutonomy } from "$lib/server/autonomy/service"
 import { stmts } from "$lib/server/core/user-db"
 import { displayText, normalizeContent, serializeContent } from "$lib/types/chat"
 
@@ -41,6 +40,5 @@ export async function POST({ request }: RequestEvent) {
 	const messageId = inserted.lastInsertRowid as number
 	stmts.bumpSession.run(now, sessionId)
 	enqueueSteer(run, { messageId, content: normalized })
-	interruptAutonomy("User steered chat")
 	return json({ messageId }, { status: 202 })
 }

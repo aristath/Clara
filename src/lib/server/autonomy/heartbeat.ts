@@ -20,8 +20,8 @@ export async function ensureHeartbeatFile(path = HEARTBEAT_FILE_PATH): Promise<v
 	}
 }
 
-/** Load the recurring instructions for a generic autonomy turn. */
-export async function loadHeartbeatInstructions(path = HEARTBEAT_FILE_PATH): Promise<string> {
+/** Read the user-editable file without changing its formatting. */
+export async function readHeartbeatFile(path = HEARTBEAT_FILE_PATH): Promise<string> {
 	let content: string
 	try {
 		content = await readFile(path, "utf8")
@@ -32,7 +32,21 @@ export async function loadHeartbeatInstructions(path = HEARTBEAT_FILE_PATH): Pro
 	if (Buffer.byteLength(content, "utf8") > MAX_HEARTBEAT_BYTES) {
 		throw new Error(`HEARTBEAT.md exceeds the ${MAX_HEARTBEAT_BYTES}-byte limit`)
 	}
-	return content.trim()
+	return content
+}
+
+/** Persist recurring instructions while preserving the prompt-injection size bound. */
+export async function writeHeartbeatFile(content: string, path = HEARTBEAT_FILE_PATH): Promise<void> {
+	if (Buffer.byteLength(content, "utf8") > MAX_HEARTBEAT_BYTES) {
+		throw new Error(`HEARTBEAT.md exceeds the ${MAX_HEARTBEAT_BYTES}-byte limit`)
+	}
+	await mkdir(dirname(path), { recursive: true })
+	await writeFile(path, content, { encoding: "utf8", mode: 0o600 })
+}
+
+/** Load the recurring instructions for a generic autonomy turn. */
+export async function loadHeartbeatInstructions(path = HEARTBEAT_FILE_PATH): Promise<string> {
+	return (await readHeartbeatFile(path)).trim()
 }
 
 function isMissingFileError(err: unknown): boolean {

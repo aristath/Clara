@@ -1,9 +1,11 @@
 import Database from "better-sqlite3"
+import { createHash } from "node:crypto"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, it, expect } from "vitest"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants"
+import { autonomySessionMetadata } from "../chat/internal-sessions"
 import { getSessionsHandle, createSessionsDb } from "./user-db"
 
 describe("createSessionsDb", () => {
@@ -161,6 +163,22 @@ describe("createSessionsDb", () => {
 		db.close()
 	})
 
+	it("keeps internal autonomy sessions out of chat lists, idle activity, embeddings, and memory review", () => {
+		const { db, stmts } = createSessionsDb(":memory:")
+		stmts.insertSession.run("autonomy", "Generic autonomy", 1, 1, null)
+		stmts.updateSessionMeta.run(JSON.stringify(autonomySessionMetadata("generic", "clara")), 1, "autonomy")
+		stmts.insertMessage.run("autonomy", "user", "heartbeat context long enough to embed", 100)
+		stmts.insertRunRecord.run("autonomy-run", "Scheduled chat", "autonomy", "done", null, null, 100, 100)
+
+		expect(stmts.listSessions.all()).toEqual([])
+		expect(stmts.getLatestMessageActivity.get()).toEqual({ latest: null })
+		expect(stmts.listRecentMessagesForEmbedding.all(1000, 10)).toEqual([])
+		expect(stmts.listMemoryReviewSessions.all(1000, 10)).toEqual([])
+		expect(stmts.listRunRecords.all(10)).toEqual([])
+		expect(stmts.getRunRecord.get("autonomy-run")).toBeUndefined()
+		db.close()
+	})
+
 	it("listSessions orders by updated_at DESC", () => {
 		const { stmts } = createSessionsDb(":memory:")
 		stmts.insertSession.run("a", "A", 1000, 1000, null)
@@ -263,6 +281,47 @@ describe("createSessionsDb", () => {
 		expect(
 			(stmts.searchRawMessagesLexically.all('"unfinished"', 10) as { id: number }[]).map((row) => row.id),
 		).toEqual([streaming])
+	})
+
+	it("caches embedding eligibility and content hashes only for finalized raw messages", () => {
+		const { db, stmts } = createSessionsDb(":memory:")
+		stmts.insertSession.run("s1", "Chat", 1, 1, null)
+		const initialContent = JSON.stringify({
+			version: 2,
+			parts: [{ type: "text", text: "A message   long enough to embed." }],
+		})
+		const messageId = Number(stmts.insertStreamingMessage.run("s1", "assistant", initialContent, 2).lastInsertRowid)
+
+		expect(
+			db
+				.prepare(`SELECT embedding_text_length, embedding_content_hash FROM messages WHERE id = ?`)
+				.get(messageId),
+		).toEqual({ embedding_text_length: null, embedding_content_hash: null })
+
+		stmts.finalizeMessage.run(3, messageId)
+		expect(
+			db
+				.prepare(`SELECT embedding_text_length, embedding_content_hash FROM messages WHERE id = ?`)
+				.get(messageId),
+		).toEqual({
+			embedding_text_length: "A message long enough to embed.".length,
+			embedding_content_hash: createHash("sha256").update("A message   long enough to embed.").digest("hex"),
+		})
+
+		const updatedContent = JSON.stringify({
+			version: 2,
+			parts: [{ type: "text", text: "Updated embedding content." }],
+		})
+		stmts.updateMessageContent.run(updatedContent, messageId)
+		expect(
+			db
+				.prepare(`SELECT embedding_text_length, embedding_content_hash FROM messages WHERE id = ?`)
+				.get(messageId),
+		).toEqual({
+			embedding_text_length: "Updated embedding content.".length,
+			embedding_content_hash: createHash("sha256").update("Updated embedding content.").digest("hex"),
+		})
+		db.close()
 	})
 
 	it("retains tool-file expiry metadata after explicit message or session deletion", () => {

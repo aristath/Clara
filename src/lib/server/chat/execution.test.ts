@@ -6,7 +6,6 @@ import type { ExecuteToolCallsInput } from "./tool-execution"
 const mocks = vi.hoisted(() => ({
 	beginAgentWork: vi.fn(),
 	finishAgentWork: vi.fn(),
-	interruptAutonomy: vi.fn(),
 	wakeScheduler: vi.fn(),
 	queueChatEmbeddingIndex: vi.fn(),
 	prepareChatExecutionContext: vi.fn(),
@@ -49,10 +48,6 @@ const mocks = vi.hoisted(() => ({
 	queueBackgroundContextCompaction: vi.fn(),
 	fetchModelContextWindow: vi.fn(),
 	releaseMcpLease: vi.fn(),
-}))
-
-vi.mock("../autonomy/service", () => ({
-	interruptAutonomy: mocks.interruptAutonomy,
 }))
 
 vi.mock("../core/agent-busy", () => ({
@@ -230,7 +225,7 @@ describe("chat execution", () => {
 		})
 	})
 
-	it("interrupts autonomy before starting foreground chat work", async () => {
+	it("starts ordinary chat work", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
 
@@ -238,11 +233,7 @@ describe("chat execution", () => {
 			messages: [{ role: "user", content: "hello" }],
 		})
 
-		expect(mocks.interruptAutonomy).toHaveBeenCalledWith("User chat started")
 		expect(mocks.beginAgentWork).toHaveBeenCalledWith("chat", "chat-run-1")
-		expect(mocks.interruptAutonomy.mock.invocationCallOrder[0]).toBeLessThan(
-			mocks.beginAgentWork.mock.invocationCallOrder[0],
-		)
 		expect(mocks.releaseMcpLease).toHaveBeenCalledOnce()
 	})
 

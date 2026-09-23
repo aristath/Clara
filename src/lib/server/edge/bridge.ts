@@ -51,10 +51,9 @@ import {
 } from "$lib/server/chat/sessions"
 import {
 	cleanupRecentChatRuns,
-	createPersistentChatRun,
-	executeChatRun,
 	getSteerableChatRun,
 	hasRunningChatRun,
+	startPersistentChatRun,
 } from "$lib/server/chat/runner"
 import { getTodoHandle } from "$lib/server/todos/store"
 import { getEventHandle } from "$lib/server/events/store"
@@ -826,14 +825,14 @@ function chatSend(payload: Record<string, unknown>): WriteResult {
 		role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
 		content: message.content,
 	}))
-	const run = createPersistentChatRun(sessionId)
-	void executeChatRun(run, {
+	const { run, completion } = startPersistentChatRun({
 		messages,
 		sessionId,
 		agentId: payloadAgent === null ? undefined : (payloadAgent ?? session.agent_id ?? undefined),
 		skillId,
 		temperature: temperature ?? undefined,
 	})
+	void completion
 	return {
 		ok: true,
 		ref: {

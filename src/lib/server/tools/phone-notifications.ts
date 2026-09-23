@@ -196,6 +196,7 @@ function correlationData(db: DatabaseType): NotificationCorrelationData {
 						        (SELECT m.content FROM messages m WHERE m.session_id = s.id ORDER BY m.id DESC LIMIT 1) latest_message
 						 FROM sessions s
 						 WHERE COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
+						   AND COALESCE(json_extract(s.meta, '$.system.kind'), '') <> 'autonomy'
 						 ORDER BY s.updated_at DESC LIMIT 500`,
 					)
 					.all() as NotificationCorrelationData["sessions"],

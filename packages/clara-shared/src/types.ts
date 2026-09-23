@@ -418,7 +418,7 @@ export interface MCPServerConfig {
 	headers?: Record<string, string>
 }
 
-export type ToolPermissionProfileId = "chat" | "autonomy"
+export type ToolPermissionProfileId = "chat"
 export type ToolPermissionValue = "allow" | "deny"
 
 export interface ToolPermissionProfileOption {

@@ -52,7 +52,7 @@ export async function GET() {
 				maxChars: 1600,
 				timeoutMs: 1800,
 			},
-			chatEmbeddings: readChatEmbeddingStats(),
+			chatEmbeddings: readChatEmbeddingStats({ settings }),
 		},
 		mcp:
 			mcpResult.status === "fulfilled"

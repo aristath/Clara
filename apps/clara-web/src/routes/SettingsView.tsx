@@ -78,6 +78,10 @@ export function SettingsView() {
 		queryKey: queryKeys.identity,
 		queryFn: () => clara.identity.get(),
 	})
+	const heartbeatQuery = useQuery({
+		queryKey: queryKeys.autonomyHeartbeat,
+		queryFn: () => clara.autonomy.heartbeat.get(),
+	})
 	const healthQuery = useQuery({
 		queryKey: queryKeys.health,
 		queryFn: () => clara.health.get(),
@@ -101,13 +105,13 @@ export function SettingsView() {
 	}, [dirty])
 
 	useEffect(() => {
-		if (!settingsQuery.data || !identityQuery.data) return
+		if (!settingsQuery.data || !identityQuery.data || heartbeatQuery.isLoading) return
 		if (dirtyRef.current) return
-		const next = draftFromSettings(settingsQuery.data, identityQuery.data)
+		const next = draftFromSettings(settingsQuery.data, identityQuery.data, heartbeatQuery.data?.content ?? "")
 		setDraft(next)
 		setSnapshot(stableJson(next))
 		setNotice("")
-	}, [settingsQuery.data, identityQuery.data])
+	}, [settingsQuery.data, identityQuery.data, heartbeatQuery.data, heartbeatQuery.isLoading])
 
 	useEffect(() => {
 		if (!dirty) return
@@ -130,12 +134,20 @@ export function SettingsView() {
 	const saveMutation = useMutation({
 		mutationFn: async (current: SettingsDraft) => {
 			if (!settingsQuery.data) throw new Error("Settings not loaded")
+			if (
+				heartbeatQuery.data &&
+				new TextEncoder().encode(current.heartbeatInstructions).byteLength > heartbeatQuery.data.maxBytes
+			) {
+				throw new Error(`HEARTBEAT.md must not exceed ${heartbeatQuery.data.maxBytes} bytes`)
+			}
 			const { device, preferences, identity } = payloadFromDraft(current, settingsQuery.data)
-			await Promise.all([
+			const saves: Promise<unknown>[] = [
 				clara.settings.saveDevice(device),
 				clara.settings.saveUserPreferences(preferences),
 				clara.identity.save(identity),
-			])
+			]
+			if (heartbeatQuery.data) saves.push(clara.autonomy.heartbeat.save(current.heartbeatInstructions))
+			await Promise.all(saves)
 			return current
 		},
 		onSuccess: async (saved) => {
@@ -144,18 +156,29 @@ export function SettingsView() {
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.identity }),
+				queryClient.invalidateQueries({ queryKey: queryKeys.autonomyHeartbeat }),
 				queryClient.invalidateQueries({ queryKey: ["identity-versions"] }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.health }),
 			])
 		},
 		onError: (error) => setNotice(errorMessage(error)),
 	})
+	const recoverHeartbeatMutation = useMutation({
+		mutationFn: () => clara.autonomy.heartbeat.save(""),
+		onSuccess: async () => {
+			setNotice("HEARTBEAT.md was replaced with an empty file")
+			await queryClient.invalidateQueries({ queryKey: queryKeys.autonomyHeartbeat })
+		},
+		onError: (error) => setNotice(errorMessage(error)),
+	})
 
-	if (settingsQuery.isLoading || identityQuery.isLoading || !draft) return <LoadingPane label="Loading settings" />
+	if (settingsQuery.isLoading || identityQuery.isLoading || heartbeatQuery.isLoading)
+		return <LoadingPane label="Loading settings" />
 	if (settingsQuery.isError)
 		return <ErrorPane error={settingsQuery.error} onRetry={() => void settingsQuery.refetch()} />
 	if (identityQuery.isError)
 		return <ErrorPane error={identityQuery.error} onRetry={() => void identityQuery.refetch()} />
+	if (!draft) return <LoadingPane label="Loading settings" />
 
 	function patch(patch: Partial<SettingsDraft>) {
 		setDraft((current) => (current ? { ...current, ...patch } : current))
@@ -177,7 +200,11 @@ export function SettingsView() {
 	async function refreshSettings() {
 		if (dirty && !confirmDiscardSettingsChanges()) return
 		if (settingsQuery.data && identityQuery.data) {
-			const next = draftFromSettings(settingsQuery.data, identityQuery.data)
+			const next = draftFromSettings(
+				settingsQuery.data,
+				identityQuery.data,
+				heartbeatQuery.data?.content ?? draft?.heartbeatInstructions ?? "",
+			)
 			dirtyRef.current = false
 			setSettingsDirty(false)
 			setDraft(next)
@@ -187,6 +214,7 @@ export function SettingsView() {
 		await Promise.all([
 			settingsQuery.refetch(),
 			identityQuery.refetch(),
+			heartbeatQuery.refetch(),
 			healthQuery.refetch(),
 			toolsQuery.refetch(),
 		])
@@ -194,7 +222,11 @@ export function SettingsView() {
 
 	function resetDraft() {
 		if (!settingsQuery.data || !identityQuery.data) return
-		const next = draftFromSettings(settingsQuery.data, identityQuery.data)
+		const next = draftFromSettings(
+			settingsQuery.data,
+			identityQuery.data,
+			heartbeatQuery.data?.content ?? draft?.heartbeatInstructions ?? "",
+		)
 		setDraft(next)
 		setSnapshot(stableJson(next))
 		setNotice("")
@@ -406,6 +438,53 @@ export function SettingsView() {
 				<Tabs.Panel value="automation" pt="md">
 					<AutomationRulesPanel />
 					<div className="settings-section-divider" />
+					<Card className="panel settings-card" mb="md">
+						<Stack gap={4} className="settings-markdown-editor">
+							<Text size="sm" fw={500}>
+								HEARTBEAT.md
+							</Text>
+							{heartbeatQuery.data ? (
+								<>
+									<Text size="xs" c="dimmed" mb="xs">
+										Recurring instructions injected into generic autonomy runs. Maximum size:{" "}
+										{heartbeatQuery.data.maxBytes / 1024} KiB.
+									</Text>
+									<CodeEditor
+										value={draft.heartbeatInstructions}
+										onChange={(heartbeatInstructions) => patch({ heartbeatInstructions })}
+										documentId="autonomy-heartbeat"
+										filename="HEARTBEAT.md"
+										language="markdown"
+										ariaLabel="HEARTBEAT.md"
+										minHeight="360px"
+									/>
+								</>
+							) : (
+								<Stack gap="sm">
+									<Text size="sm" c="red">
+										HEARTBEAT.md could not be loaded: {errorMessage(heartbeatQuery.error)}
+									</Text>
+									<Group>
+										<Button variant="light" onClick={() => void heartbeatQuery.refetch()}>
+											Retry
+										</Button>
+										<Button
+											color="red"
+											variant="light"
+											loading={recoverHeartbeatMutation.isPending}
+											onClick={() => {
+												if (window.confirm("Replace HEARTBEAT.md with an empty file?")) {
+													recoverHeartbeatMutation.mutate()
+												}
+											}}
+										>
+											Replace with empty file
+										</Button>
+									</Group>
+								</Stack>
+							)}
+						</Stack>
+					</Card>
 					<SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
 						<AutonomyCard
 							title="Generic Autonomy"
@@ -1306,7 +1385,7 @@ function IdentityHistory({ target, label }: { target: IdentityTarget; label: str
 	)
 }
 
-function draftFromSettings(settings: Settings, identity: Identity) {
+function draftFromSettings(settings: Settings, identity: Identity, heartbeatInstructions: string) {
 	const autonomy = normalizeAutonomy(settings.autonomy)
 	const memoryContext = settings.memoryContext ?? {}
 	const contextCompaction = settings.contextCompaction ?? {}
@@ -1330,6 +1409,7 @@ function draftFromSettings(settings: Settings, identity: Identity) {
 		soulUpdateEnabled: settings.soulUpdate?.enabled !== false,
 		soul: identity.soul ?? "",
 		user: identity.user ?? "",
+		heartbeatInstructions,
 		genericAutonomyEnabled: autonomy.generic.enabled,
 		genericAutonomyIntervalMs: autonomy.generic.intervalMs,
 		genericAutonomyMinIdleMs: autonomy.generic.minIdleMs,

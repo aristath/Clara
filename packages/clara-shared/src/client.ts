@@ -249,6 +249,15 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				request<{ ok: true }>("/api/identity/restore", jsonInit("POST", { target, version })),
 		},
 
+		autonomy: {
+			heartbeat: {
+				get: () =>
+					request<{ content: string; filename: "HEARTBEAT.md"; maxBytes: number }>("/api/autonomy/heartbeat"),
+				save: (content: string) =>
+					request<{ ok: true }>("/api/autonomy/heartbeat", jsonInit("PUT", { content })),
+			},
+		},
+
 		agents: {
 			list: () => request<AgentConfig[]>("/api/agents"),
 		},
