@@ -1040,7 +1040,6 @@ function buildHandle(db: DatabaseType) {
 		    AND m.kind = 'raw'
 		    AND m.state = 'final'
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
-		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
@@ -1059,7 +1058,6 @@ function buildHandle(db: DatabaseType) {
 		    AND m.kind = 'raw'
 		    AND m.state = 'final'
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
-		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
@@ -1074,7 +1072,6 @@ function buildHandle(db: DatabaseType) {
 		  WHERE m.kind = 'raw'
 		    AND m.state = 'final'
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
-		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		  ORDER BY m.id DESC
 		  LIMIT ?
 		`),
@@ -1087,7 +1084,6 @@ function buildHandle(db: DatabaseType) {
 		  JOIN sessions s ON s.id = m.session_id
 		  WHERE message_search MATCH ?
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
-		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
 		  ORDER BY lexical_rank ASC, m.id DESC
 		  LIMIT ?
 		`),
