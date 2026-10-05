@@ -165,6 +165,39 @@ describe("automation tools", () => {
 		expect(() => automationHistory({ id: created.id, limit: 501 }, store)).toThrow("automation_run_limit_invalid")
 	})
 
+	it("normalizes nested trigger dates and phone command states before storing rules", () => {
+		app.registerDevice("phone-key", "Phone", "user-1")!
+		const created = addAutomation(
+			{
+				name: "Lights off",
+				trigger: {
+					kind: "TIME",
+					at: { year: "2026", month: "10", day: "6", hour: "20", timeZone: "Europe/Athens" },
+				},
+				action: { kind: "PHONE_COMMAND", request: { kind: "FLASHLIGHT_SET", enabled: "False" } },
+				authority: "confirmation",
+			},
+			"user-1",
+			app,
+			store,
+		)
+		expect(created).toMatchObject({
+			trigger: { kind: "time", at: { year: 2026, month: 10, day: 6, hour: 20 } },
+			action: { kind: "phone_command", commandKind: "flashlight_set", payload: { enabled: false } },
+		})
+		const changed = changeAutomation(
+			{
+				id: created.id,
+				expected_revision: "1",
+				trigger: { kind: "charging", state: "CONNECTED", batteryPercent: "80" },
+			},
+			"user-1",
+			app,
+			store,
+		)
+		expect(changed).toMatchObject({ trigger: { kind: "charging", state: "connected", batteryPercent: 80 } })
+	})
+
 	it("registers and fully describes every automation tool", () => {
 		const names = new Set([
 			"automation_add",

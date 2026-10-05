@@ -74,4 +74,14 @@ describe("runExec", () => {
 		await expect(runShell.execute({ command: { cmd: "true" } })).rejects.toThrow()
 		expect(runCommandMock).not.toHaveBeenCalled()
 	})
+
+	it("accepts numeric timeout strings and rejects partial numbers before execution", async () => {
+		const { shellTools } = await import("./shell")
+		const runShell = shellTools.find((tool) => tool.name === "run_shell")!
+		await runShell.execute({ command: "true", timeout: "30" })
+		expect(runCommandMock).toHaveBeenCalledWith("true", expect.objectContaining({ timeoutMs: 30_000 }))
+		runCommandMock.mockClear()
+		await expect(runShell.execute({ command: "true", timeout: "30seconds" })).rejects.toThrow()
+		expect(runCommandMock).not.toHaveBeenCalled()
+	})
 })

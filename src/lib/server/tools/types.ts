@@ -1,6 +1,7 @@
 import type OpenAI from "openai"
 import type { Skill } from "../instructions/skills"
 import { llmString } from "../llm/strings"
+import { normalizeBoolean, normalizeNumber } from "./argument-normalization"
 
 export interface ToolResult {
 	ok: boolean
@@ -67,6 +68,7 @@ export function stringArgOr(value: unknown, field: string, fallback: string): st
 
 export function optionalFiniteNumberArg(value: unknown, field: string): number | undefined {
 	if (value === undefined || value === null || value === "") return undefined
+	value = normalizeNumber(value)
 	if (typeof value !== "number" || !Number.isFinite(value))
 		throw new Error(llmString("tool_errors.finite_number_required", { field }))
 	return value
@@ -74,6 +76,7 @@ export function optionalFiniteNumberArg(value: unknown, field: string): number |
 
 export function optionalBooleanArg(value: unknown, field: string): boolean | undefined {
 	if (value === undefined || value === null) return undefined
+	value = normalizeBoolean(value)
 	if (typeof value !== "boolean") throw new Error(llmString("tool_errors.boolean_required", { field }))
 	return value
 }

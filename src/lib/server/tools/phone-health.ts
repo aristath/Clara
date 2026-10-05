@@ -15,10 +15,11 @@ import {
 	type PhoneHealthRecordFilters,
 	type StoredPhoneHealthRecord,
 } from "$lib/server/phone-health/store"
-import type { PhoneHealthWriteRequest } from "$lib/server/phone-health/write"
+import { PHONE_HEALTH_VALUES_SCHEMA, type PhoneHealthWriteRequest } from "$lib/server/phone-health/write"
 import { queuePhoneDeviceCommand, type PhoneDeviceCommand } from "$lib/server/phone-device/commands"
 import { optionalPhoneDeviceId, resolvePhoneDevice } from "./phone-device"
 import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
+import { normalizeToolArguments } from "./argument-normalization"
 
 const RECORD_TYPES = new Set<string>(PHONE_HEALTH_RECORDS.map((record) => record.id))
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/i
@@ -214,7 +215,7 @@ export function queuePhoneHealthRecord(
 	}
 	const record: PhoneHealthWriteRequest = {
 		recordType: definition.id as PhoneHealthRecordType,
-		values: args.values as Record<string, unknown>,
+		values: normalizeToolArguments(args.values as Record<string, unknown>, PHONE_HEALTH_VALUES_SCHEMA),
 		...(definition.temporal === "instant"
 			? { time: timestamp(args.time, "time", true) }
 			: {
@@ -340,7 +341,7 @@ export const phoneHealthTools: BuiltinTool[] = [
 							description: "Interval or series end with explicit Z or numeric offset.",
 						},
 						values: {
-							type: "object",
+							...PHONE_HEALTH_VALUES_SCHEMA,
 							description: "Exact canonical fields and units documented for the selected record type.",
 						},
 					},

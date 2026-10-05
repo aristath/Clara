@@ -15,6 +15,12 @@ import {
 import { llmString } from "$lib/server/llm/strings"
 import { requestAutomationReschedule } from "$lib/server/automations/scheduler"
 import { optionalPhoneDeviceId, resolvePhoneDevice } from "./phone-device"
+import { phoneDeviceTools } from "./phone-device"
+import { phoneContactTools } from "./phone-contacts"
+import { PHONE_HEALTH_VALUES_SCHEMA } from "../phone-health/write"
+import { PHONE_HEALTH_RECORDS } from "../phone-health/catalog"
+import { dueAtSchema, recurrenceSchema } from "./todos"
+import { normalizeToolArguments } from "./argument-normalization"
 import {
 	optionalBooleanArg,
 	optionalFiniteNumberArg,
@@ -78,8 +84,14 @@ export function addAutomation(
 	app: AppHandle = getAppHandle(),
 	store: AutomationStore = getAutomationStore(),
 ) {
-	const trigger = objectArg(args.trigger, "trigger") as unknown as AutomationTriggerInput
-	const action = objectArg(args.action, "action") as unknown as AutomationActionInput
+	const trigger = normalizeToolArguments(
+		objectArg(args.trigger, "trigger"),
+		triggerSchema,
+	) as unknown as AutomationTriggerInput
+	const action = normalizeToolArguments(
+		objectArg(args.action, "action"),
+		actionSchema,
+	) as unknown as AutomationActionInput
 	const device = automationDevice(args.device_id, trigger, action, userId, app)
 	const input: AutomationRuleInput = {
 		name: requiredStringArg(args.name, "name"),
@@ -111,8 +123,15 @@ export function changeAutomation(
 	if (args.name !== undefined) patch.name = requiredStringArg(args.name, "name")
 	if (args.enabled !== undefined) patch.enabled = optionalBooleanArg(args.enabled, "enabled")
 	if (args.trigger !== undefined)
-		patch.trigger = objectArg(args.trigger, "trigger") as unknown as AutomationTriggerInput
-	if (args.action !== undefined) patch.action = objectArg(args.action, "action") as unknown as AutomationActionInput
+		patch.trigger = normalizeToolArguments(
+			objectArg(args.trigger, "trigger"),
+			triggerSchema,
+		) as unknown as AutomationTriggerInput
+	if (args.action !== undefined)
+		patch.action = normalizeToolArguments(
+			objectArg(args.action, "action"),
+			actionSchema,
+		) as unknown as AutomationActionInput
 	if (args.authority !== undefined) patch.authority = authorityArg(args.authority)
 	if (args.cooldown_minutes !== undefined) patch.cooldownMs = minutesArg(args.cooldown_minutes)
 	if (args.retention_days !== undefined) patch.retentionDays = integerArg(args.retention_days, "retention_days")
@@ -214,7 +233,163 @@ export function publicAutomationRun(run: AutomationRun, userId = currentUserId()
 }
 
 const authoritySchema = { type: "string", enum: AUTOMATION_AUTHORITIES } as const
-const objectSchema = { type: "object", additionalProperties: true } as const
+const stringsSchema = { type: "array", items: { type: "string" } } as const
+const triggerSchema = {
+	type: "object",
+	properties: {
+		kind: {
+			type: "string",
+			enum: [
+				"time",
+				"calendar",
+				"todo",
+				"notification",
+				"location",
+				"activity",
+				"charging",
+				"connectivity",
+				"health",
+				"clara",
+			],
+		},
+		at: dueAtSchema,
+		recurrence: { anyOf: [recurrenceSchema, { type: "null" }] },
+		event: {
+			type: "string",
+			enum: ["created", "updated", "deleted", "starting", "completed", "reopened", "due", "posted", "removed"],
+		},
+		transition: { type: "string", enum: ["enter", "exit", "dwell"] },
+		state: { type: "string", enum: ["connected", "disconnected", "online", "offline"] },
+		minutesBefore: { type: "integer" },
+		todoId: { type: "integer" },
+		batteryPercent: { type: "integer" },
+		query: { type: "string" },
+		placeId: { type: "string" },
+		calendarIds: stringsSchema,
+		tags: stringsSchema,
+		packageNames: stringsSchema,
+		channelIds: stringsSchema,
+		categories: stringsSchema,
+		eventTypes: stringsSchema,
+		activities: {
+			type: "array",
+			items: { type: "string", enum: ["stationary", "walking", "running", "cycling", "driving"] },
+		},
+		networkTypes: {
+			type: "array",
+			items: { type: "string", enum: ["wifi", "cellular", "ethernet", "vpn", "other"] },
+		},
+		recordTypes: {
+			type: "array",
+			items: { type: "string", enum: PHONE_HEALTH_RECORDS.map((record) => record.id) },
+		},
+	},
+} as const
+
+// Automation phone requests use the same fields as phone tools, in camelCase.
+// Their validators still enforce each command kind and its authority.
+function camelCaseSchema(schema: unknown): unknown {
+	if (!schema || typeof schema !== "object" || Array.isArray(schema)) return schema
+	const result = { ...schema } as Record<string, unknown>
+	const camelCase = (key: string) => key.replace(/_([a-z])/g, (_match, character: string) => character.toUpperCase())
+	if (result.properties && typeof result.properties === "object" && !Array.isArray(result.properties)) {
+		result.properties = Object.fromEntries(
+			Object.entries(result.properties).map(([key, property]) => [camelCase(key), camelCaseSchema(property)]),
+		)
+	}
+	if (Array.isArray(result.required))
+		result.required = result.required.map((key: unknown) => (typeof key === "string" ? camelCase(key) : key))
+	if (result.items) result.items = camelCaseSchema(result.items)
+	for (const keyword of ["anyOf", "oneOf", "allOf"]) {
+		if (Array.isArray(result[keyword])) result[keyword] = (result[keyword] as unknown[]).map(camelCaseSchema)
+	}
+	return result
+}
+
+const contactCreateDefinition = phoneContactTools.find((tool) => tool.name === "phone_contact_create")?.definition
+const contactDraftSchema = camelCaseSchema({
+	type: "object",
+	properties:
+		contactCreateDefinition?.type === "function" ? contactCreateDefinition.function.parameters?.properties : {},
+})
+const phoneRequestVariants: Record<string, unknown>[] = [...phoneDeviceTools, ...phoneContactTools].flatMap((tool) => {
+	if (tool.definition.type !== "function") return []
+	if (tool.name === "phone_device_list" || tool.name.endsWith("_command_status")) return []
+	if (
+		tool.name.startsWith("phone_contact_") &&
+		!["phone_contact_create", "phone_contact_edit", "phone_contact_delete", "phone_contact_open"].includes(
+			tool.name,
+		)
+	)
+		return []
+	if (tool.name === "phone_person_link") return []
+	const parameters = tool.definition.function.parameters
+	const aliases: Record<string, string> = {
+		phone_accessibility_run: "accessibility_workflow",
+		phone_navigation_open: "navigation_prepare",
+	}
+	const kind = aliases[tool.name] ?? tool.name.replace(/^phone_/, "")
+	const schema = camelCaseSchema({ type: "object", properties: parameters?.properties ?? {} }) as {
+		properties: Record<string, unknown>
+	}
+	const properties =
+		tool.name === "phone_contact_create" ||
+		tool.name === "phone_contact_edit" ||
+		tool.name === "phone_contact_delete"
+			? {}
+			: schema.properties
+	delete properties.deviceId
+	if (kind === "alarm_set") {
+		delete properties.minute
+		delete properties.repeatDays
+		properties.minutes = { type: "integer" }
+		properties.days = { type: "array", items: { type: "integer" } }
+	}
+	if (["contact_create", "contact_edit"].includes(kind)) properties.draft = contactDraftSchema
+	if (["contact_open", "contact_edit", "contact_delete"].includes(kind)) properties.contactId = { type: "string" }
+	if (["contact_edit", "contact_delete"].includes(kind)) properties.expectedProviderFingerprint = { type: "string" }
+	return [
+		{
+			type: "object",
+			properties: {
+				...properties,
+				kind: { type: "string", enum: [kind] },
+			},
+			required: ["kind"],
+		},
+	]
+})
+phoneRequestVariants.push({
+	type: "object",
+	properties: {
+		kind: { type: "string", enum: ["health_write"] },
+		record: {
+			type: "object",
+			properties: {
+				recordType: { type: "string", enum: PHONE_HEALTH_RECORDS.map((record) => record.id) },
+				time: { type: "integer" },
+				startTime: { type: "integer" },
+				endTime: { type: "integer" },
+				values: PHONE_HEALTH_VALUES_SCHEMA,
+			},
+		},
+	},
+	required: ["kind"],
+})
+
+const actionSchema = {
+	type: "object",
+	properties: {
+		kind: { type: "string", enum: ["record", "notify", "todo_create", "ask_clara", "phone_command"] },
+		title: { type: "string" },
+		body: { type: "string" },
+		destination: { type: "string" },
+		description: { type: "string" },
+		prompt: { type: "string" },
+		tags: stringsSchema,
+		request: { anyOf: phoneRequestVariants },
+	},
+} as const
 const deviceIdSchema = { anyOf: [{ type: "integer", minimum: 1 }, { type: "null" }] } as const
 
 export const automationTools: BuiltinTool[] = [
@@ -230,8 +405,8 @@ export const automationTools: BuiltinTool[] = [
 					additionalProperties: false,
 					properties: {
 						name: { type: "string", description: "" },
-						trigger: { ...objectSchema, description: "" },
-						action: { ...objectSchema, description: "" },
+						trigger: { ...triggerSchema, description: "" },
+						action: { ...actionSchema, description: "" },
 						authority: { ...authoritySchema, description: "" },
 						device_id: { ...deviceIdSchema, description: "" },
 						enabled: { type: "boolean", description: "" },
@@ -261,8 +436,8 @@ export const automationTools: BuiltinTool[] = [
 						id: { type: "string", description: "" },
 						expected_revision: { type: "integer", minimum: 1, description: "" },
 						name: { type: "string", description: "" },
-						trigger: { ...objectSchema, description: "" },
-						action: { ...objectSchema, description: "" },
+						trigger: { ...triggerSchema, description: "" },
+						action: { ...actionSchema, description: "" },
 						authority: { ...authoritySchema, description: "" },
 						device_id: { ...deviceIdSchema, description: "" },
 						enabled: { type: "boolean", description: "" },

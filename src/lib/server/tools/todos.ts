@@ -7,9 +7,15 @@ import {
 	type TodoItemPatch,
 	type TodoPriority,
 } from "../todos/store"
-import { optionalBooleanArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
+import {
+	optionalBooleanArg,
+	optionalFiniteNumberArg,
+	optionalStringArg,
+	requiredStringArg,
+	type BuiltinTool,
+} from "./types"
 
-const dueAtSchema = {
+export const dueAtSchema = {
 	type: "object",
 	additionalProperties: false,
 	properties: {
@@ -28,7 +34,7 @@ const nullableDueAtSchema = { anyOf: [dueAtSchema, { type: "null" }] } as const
 const prioritySchema = { type: "string", enum: TODO_PRIORITIES } as const
 const tagsSchema = { type: "array", items: { type: "string" } } as const
 const dependencyIdsSchema = { type: "array", items: { type: "integer", minimum: 1 } } as const
-const recurrenceSchema = {
+export const recurrenceSchema = {
 	type: "object",
 	additionalProperties: false,
 	properties: {
@@ -338,13 +344,14 @@ function publicItem(item: TodoItem) {
 }
 
 function requiredNumberArg(value: unknown, field: string): number {
-	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${field} must be a finite number`)
-	return value
+	const number = optionalFiniteNumberArg(value, field)
+	if (number === undefined) throw new Error(`${field} must be a finite number`)
+	return number
 }
 
 function requiredIdArg(value: unknown): number {
 	const id = requiredNumberArg(value, "id")
-	if (!Number.isInteger(id) || id < 1) throw new Error("id must be a positive integer")
+	if (!Number.isSafeInteger(id) || id < 1) throw new Error("id must be a positive integer")
 	return id
 }
 

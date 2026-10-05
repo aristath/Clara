@@ -40,6 +40,26 @@ and their operational boundaries.
 
 Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansion](path-expansion.md).
 
+## Argument normalization
+
+Before executing built-in, contextual, or MCP tools, Clara uses the tool's input
+schema to accept clear alternative representations. Numeric strings such as
+`"61"` become numbers; boolean strings are case-insensitive and accept
+`true`/`false`, `yes`/`no`, `on`/`off`, and `1`/`0` (also numeric `1`/`0`).
+Enum values accept surrounding whitespace and capitalization differences when
+there is exactly one match. Numbers and booleans become strings for string
+parameters. Free text otherwise keeps its whitespace and capitalization.
+
+Normalization also covers nested schema fields, array elements, JSON-encoded
+objects and arrays, and single typed items supplied for array parameters.
+Automation trigger/action fields and health-record values declare their types
+so they receive the same normalization.
+Opaque metadata and fields without a declared schema retain their values.
+Union parameters keep already-valid representations; conflicting conversions
+are left to the tool's validator. No missing arguments are invented. Existing
+validation still rejects invalid IDs, malformed numbers, impossible dates,
+unknown enums, and unmet dependencies.
+
 ## Memory Tools
 
 `remember_memory`, `search_memories`, `list_memories`, `update_memory`, and

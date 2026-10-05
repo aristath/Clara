@@ -6,7 +6,13 @@ import {
 	type EventOccurrence,
 	type JsonObject,
 } from "../events/store"
-import { optionalBooleanArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
+import {
+	optionalBooleanArg,
+	optionalFiniteNumberArg,
+	optionalStringArg,
+	requiredStringArg,
+	type BuiltinTool,
+} from "./types"
 
 const dateObjectSchema = {
 	type: "object",
@@ -421,8 +427,9 @@ function publicOccurrence(occurrence: {
 }
 
 function requiredNumberArg(value: unknown, field: string): number {
-	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${field} must be a finite number`)
-	return value
+	const number = optionalFiniteNumberArg(value, field)
+	if (number === undefined) throw new Error(`${field} must be a finite number`)
+	return number
 }
 
 function requiredIdArg(value: unknown): number {

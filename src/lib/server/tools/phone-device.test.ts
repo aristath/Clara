@@ -312,8 +312,35 @@ describe("phone device tools", () => {
 	it("rejects invalid clipboard tool arguments before queueing", () => {
 		app.registerDevice("phone-a-public-key", "Nothing Phone", "user-1")!
 		expect(() => queuePhoneClipboardWrite({ text: "" }, "user-1", app, userDb.db)).toThrow()
-		expect(() => queuePhoneClipboardWrite({ text: "ok", sensitive: "yes" }, "user-1", app, userDb.db)).toThrow()
+		expect(() => queuePhoneClipboardWrite({ text: "ok", sensitive: "maybe" }, "user-1", app, userDb.db)).toThrow()
 		expect(userDb.db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
+	})
+
+	it("accepts clear string device IDs and clipboard boolean representations", () => {
+		const id = app.registerDevice("phone-a-public-key", "Nothing Phone", "user-1")!
+		expect(
+			queuePhoneClipboardWrite(
+				{ device_id: String(id), text: "plain", sensitive: "False" },
+				"user-1",
+				app,
+				userDb.db,
+			),
+		).toMatchObject({ device_id: id })
+		expect(
+			queuePhoneClipboardWrite(
+				{ device_id: String(id), text: "private", sensitive: "yes" },
+				"user-1",
+				app,
+				userDb.db,
+			),
+		).toMatchObject({ device_id: id })
+		const rows = userDb.db.prepare(`SELECT payload_json FROM phone_device_commands ORDER BY rowid`).all() as {
+			payload_json: string
+		}[]
+		expect(rows.map((row) => JSON.parse(row.payload_json) as unknown)).toEqual([
+			{ text: "plain", sensitive: false },
+			{ text: "private", sensitive: true },
+		])
 	})
 
 	it("queues a locally reviewed accessibility workflow without exposing the device key", () => {
