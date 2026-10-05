@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { __setTodoHandleForTests, createTodoDb, type TodoHandle } from "../todos/store"
 import { todoTools } from "./todos"
+import { callBuiltinTool } from "./registry"
 
 let todo: TodoHandle
 
@@ -58,6 +59,43 @@ describe("todo tools", () => {
 			ok: true,
 			data: { item: expect.objectContaining({ done: false, completed_at: null }) as unknown },
 		})
+	})
+
+	it("accepts string IDs and boolean spellings without treating false as true", async () => {
+		for (let i = 1; i <= 61; i++) todo.createItem({ title: `Todo ${i}` })
+		expect(await tool("todo_complete").execute({ id: "61", done: "True" })).toMatchObject({
+			ok: true,
+			data: { item: { id: 61, done: true } },
+		})
+		expect(await tool("todo_complete").execute({ id: "61", done: "False" })).toMatchObject({
+			ok: true,
+			data: { item: { id: 61, done: false, completed_at: null } },
+		})
+		expect(() => tool("todo_complete").execute({ id: "61", done: "maybe" })).toThrow()
+		expect(() => tool("todo_complete").execute({ id: "61oops", done: true })).toThrow()
+		expect(todo.getItem(61)?.done).toBe(false)
+	})
+
+	it("normalizes nested arguments through the builtin execution path", async () => {
+		await callBuiltinTool("todo_add", { title: "Prerequisite" })
+		await callBuiltinTool("todo_add", {
+			title: "Follow up",
+			priority: " HIGH ",
+			dependency_ids: '["1"]',
+			due_at: '{"year":"2026","month":"10","day":"6"}',
+			metadata: { id: "007", done: "False" },
+		})
+		expect(todo.getItem(2)).toMatchObject({
+			priority: "high",
+			dependencyIds: [1],
+			dueAt: { year: 2026, month: 10, day: 6 },
+			metadata: { id: "007", done: "False" },
+		})
+		await expect(callBuiltinTool("todo_complete", { id: "2", done: "yes" })).rejects.toThrow("blocked")
+		await expect(
+			callBuiltinTool("todo_change", { id: "2", due_at: { year: "2026", month: "2", day: "30" } }),
+		).rejects.toThrow()
+		expect(todo.getItem(2)?.done).toBe(false)
 	})
 
 	it("queries todos by text and by done state", async () => {

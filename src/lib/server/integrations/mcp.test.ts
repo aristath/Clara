@@ -6,6 +6,7 @@ import { llmString } from "../llm/strings"
 import {
 	__mcpTestHooks,
 	callMCPTool,
+	callMCPToolByRawName,
 	canonicalMcpToolName,
 	connectAllMCPServers,
 	getMcpToolCatalog,
@@ -103,6 +104,37 @@ afterEach(() => {
 })
 
 describe("MCP OpenAI tool conversion", () => {
+	it("normalizes arguments before dispatch to SDK and HTTP adapter tools", async () => {
+		const inputSchema = {
+			type: "object",
+			properties: {
+				limit: { type: "integer" },
+				enabled: { type: "boolean" },
+				steps: { type: "array", items: { type: "object", properties: { timeout: { type: "number" } } } },
+				metadata: { type: "object" },
+			},
+		}
+		const args = { limit: "10", enabled: "False", steps: '[{"timeout":"0.5"}]', metadata: { id: "007" } }
+		const normalized = { limit: 10, enabled: false, steps: [{ timeout: 0.5 }], metadata: { id: "007" } }
+		const callTool = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: "ok" }] }))
+		const handle: MCPClientHandle = {
+			name: "test",
+			client: { callTool } as unknown as MCPClientHandle["client"],
+			tools: [{ name: "update", inputSchema }],
+		}
+		await callMCPTool([handle], "mcp__test__update", args)
+		expect(callTool).toHaveBeenCalledExactlyOnceWith({ name: "update", arguments: normalized })
+		const fetchMock = vi.fn(() =>
+			Promise.resolve(new Response(JSON.stringify({ content: [{ type: "text", text: "ok" }] }))),
+		)
+		vi.stubGlobal("fetch", fetchMock)
+		await callMCPToolByRawName({ ...handle, transport: "http-adapter", url: "http://adapter.test" }, "update", args)
+		expect(fetchMock).toHaveBeenCalledWith(
+			expect.any(URL),
+			expect.objectContaining({ body: JSON.stringify({ name: "update", arguments: normalized }) }),
+		)
+		expect(args.enabled).toBe("False")
+	})
 	it("always gives MCP tools stable model-safe names", () => {
 		expect(canonicalMcpToolName("search", "web_search")).toBe("mcp__search__web_search")
 		const normalized = canonicalMcpToolName("Search service", "find/current.pages")

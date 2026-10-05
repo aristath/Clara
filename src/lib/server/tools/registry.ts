@@ -22,6 +22,7 @@ import { toolResultToText, type BuiltinTool, type ToolContext } from "./types"
 import { LOCAL_DATETIME_FORMAT } from "@clara/shared"
 import { applyLlmStringsToToolDefinition } from "../llm/strings"
 import type { ToolCatalogItem } from "$lib/types/tools"
+import { normalizeToolArguments } from "./argument-normalization"
 
 export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types"
 
@@ -177,12 +178,16 @@ export async function callBuiltinTool(
 	args: Record<string, unknown>,
 	ctx?: ToolContext,
 ): Promise<string | null> {
-	const contextualResult = await callContextualTool(name, args, ctx)
-	if (contextualResult !== null) return contextualResult
-
 	const tool = toolByName.get(name)
-	if (!tool) return null
-	return toolResultToText(await tool.execute(args, ctx))
+	if (tool) {
+		const schema = tool.definition.type === "function" ? tool.definition.function.parameters : undefined
+		return toolResultToText(await tool.execute(normalizeToolArguments(args, schema), ctx))
+	}
+	const contextual = getContextualToolDefinitions(ctx).find(
+		(definition) => definition.type === "function" && definition.function.name === name,
+	)
+	const schema = contextual?.type === "function" ? contextual.function.parameters : undefined
+	return callContextualTool(name, normalizeToolArguments(args, schema), ctx)
 }
 
 function buildToolIndex(toolList: BuiltinTool[]): Map<string, BuiltinTool> {

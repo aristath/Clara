@@ -160,6 +160,69 @@ const MACRONUTRIENTS = new Set([
 	"dietaryFiber",
 ])
 
+// Tool-facing field types; record-specific fields, units, and ranges are validated below.
+export const PHONE_HEALTH_VALUES_SCHEMA = {
+	type: "object",
+	properties: {
+		...Object.fromEntries(
+			[
+				"meters",
+				"kilocalories",
+				"floors",
+				"systolicMmHg",
+				"diastolicMmHg",
+				"millimolesPerLiter",
+				"percentage",
+				"breathsPerMinute",
+				"celsius",
+				"kilograms",
+				"watts",
+				"energyKilocalories",
+				"energyFromFatKilocalories",
+				"liters",
+			].map((field) => [field, { type: "number" }]),
+		),
+		count: { type: "integer" },
+		beatsPerMinute: { type: "integer" },
+		title: { type: "string" },
+		notes: { type: "string" },
+		name: { type: "string" },
+		exerciseType: { type: "string", enum: [...EXERCISE_TYPES] },
+		mealType: { type: "string", enum: [...MEAL_TYPES] },
+		bodyPosition: { type: "string", enum: [...BODY_POSITIONS] },
+		measurementLocation: {
+			type: "string",
+			enum: [...new Set([...BLOOD_PRESSURE_LOCATIONS, ...TEMPERATURE_LOCATIONS])],
+		},
+		specimenSource: { type: "string", enum: [...SPECIMEN_SOURCES] },
+		relationToMeal: { type: "string", enum: [...RELATIONS_TO_MEAL] },
+		flow: { type: "string", enum: [...MENSTRUATION_FLOWS] },
+		appearance: { type: "string", enum: [...CERVICAL_MUCUS_APPEARANCES] },
+		sensation: { type: "string", enum: [...CERVICAL_MUCUS_SENSATIONS] },
+		result: { type: "string", enum: [...OVULATION_RESULTS] },
+		protection: { type: "string", enum: [...SEXUAL_ACTIVITY_PROTECTION] },
+		nutrientsGrams: {
+			type: "object",
+			properties: Object.fromEntries([...NUTRIENTS].map((field) => [field, { type: "number" }])),
+		},
+		stages: {
+			type: "array",
+			items: {
+				type: "object",
+				properties: {
+					startTime: { type: "integer" },
+					endTime: { type: "integer" },
+					stage: { type: "string", enum: [...SLEEP_STAGES] },
+				},
+			},
+		},
+		samples: {
+			type: "array",
+			items: { type: "object", properties: { time: { type: "integer" }, beatsPerMinute: { type: "integer" } } },
+		},
+	},
+} as const
+
 function requiredObject(value: unknown, error: string): Record<string, unknown> {
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(error)
 	return value as Record<string, unknown>

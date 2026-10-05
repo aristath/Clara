@@ -10,6 +10,7 @@ import type OpenAI from "openai"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { loadDeviceSettings } from "../core/settings"
 import { llmString, maybeLlmString } from "../llm/strings"
+import { normalizeToolArguments } from "../tools/argument-normalization"
 
 const MCP_TOOL_TIMEOUT_MS = 60_000
 const SEARXNG_SEARCH_TOOL = "searxng_web_search"
@@ -334,6 +335,7 @@ export async function callMCPToolByRawName(
 ): Promise<string> {
 	const tool = handle.tools.find((candidate) => candidate.name === rawToolName)
 	if (tool) {
+		args = normalizeToolArguments(args, tool.inputSchema)
 		if (handle.transport === "http-adapter") {
 			const result = await callMcpWithFallback(handle, tool.name, args, () =>
 				callHttpAdapterMCPTool(handle, tool.name, args),

@@ -197,4 +197,26 @@ describe("phone health tools", () => {
 		app.revokeDevice(phoneId)
 		expect(() => phoneHealthAccess({}, "ari", app, userDb.db)).toThrow("phone_device_not_found")
 	})
+
+	it("normalizes numeric health values while preserving range and field validation", () => {
+		queuePhoneHealthRecord(
+			{ record_type: "weight", time: new Date(NOW - 1_000).toISOString(), values: { kilograms: "74.3" } },
+			"ari",
+			app,
+			userDb.db,
+			NOW,
+		)
+		expect(pendingPhoneDeviceCommands(PHONE_KEY, NOW, userDb.db)).toMatchObject([{ values: { kilograms: 74.3 } }])
+		for (const values of [{ kilograms: "74kg" }, { kilograms: "1001" }, { pounds: "150" }]) {
+			expect(() =>
+				queuePhoneHealthRecord(
+					{ record_type: "weight", time: new Date(NOW - 1_000).toISOString(), values },
+					"ari",
+					app,
+					userDb.db,
+					NOW,
+				),
+			).toThrow()
+		}
+	})
 })
