@@ -7,10 +7,11 @@ afterEach(() => {
 })
 
 describe("image tools", () => {
-	it("exposes generic image edit and attachment tools", () => {
+	it("exposes image generation, editing, and attachment tools", () => {
 		const names = getBuiltinToolDefinitions()
 			.filter((tool) => tool.type === "function")
 			.map((tool) => tool.function.name)
+		expect(names).toContain("generate_image")
 		expect(names).toContain("edit_image")
 		expect(names).toContain("attach_image")
 		expect(names).toContain("read_url")

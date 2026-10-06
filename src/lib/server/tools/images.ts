@@ -1,28 +1,117 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { readImageDimensions, saveAssetBuffer } from "../chat/assets"
-import { appRoot } from "../core/app-root"
+import { readFile, stat } from "node:fs/promises"
+import { readImageDimensions, saveAssetBuffer, sniffMime } from "../chat/assets"
+import { generateQwenImage } from "../integrations/imagegen"
 import { llmString } from "../llm/strings"
-import { formatExecResult, runExec, shellQuote } from "./shell"
-import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, stringArgOr, type BuiltinTool } from "./types"
+import {
+	optionalFiniteNumberArg,
+	optionalStringArg,
+	requiredStringArg,
+	stringArgOr,
+	type BuiltinTool,
+	type ToolContext,
+} from "./types"
 
-// SD3.5 img2img on CPU: cap the long edge so large phone photos stay tractable
-// (~2.5 min at 768). sd.cpp downscales the init image to these dimensions.
-const EDIT_MAX_EDGE = 768
-
-function cappedEditDims(width: number | null, height: number | null): { width: number; height: number } {
-	if (!width || !height || width <= 0 || height <= 0) return { width: 768, height: 768 }
-	const scale = Math.min(1, EDIT_MAX_EDGE / Math.max(width, height))
-	const round64 = (v: number) => Math.max(256, Math.round((v * scale) / 64) * 64)
-	return { width: round64(width), height: round64(height) }
+const generationProperties = {
+	width: { type: "integer", description: "" },
+	height: { type: "integer", description: "" },
+	steps: { type: "integer", description: "" },
+	guidance: { type: "number", description: "" },
+	seed: { type: "integer", description: "" },
+	negative_prompt: { type: "string", description: "" },
+	filename: { type: "string", description: "" },
+	alt: { type: "string", description: "" },
 }
 
-function mimeFromPath(path: string): string {
-	return mimeFromFilename(path) ?? "image/png"
+function boundedNumber(
+	value: unknown,
+	field: string,
+	fallback: number,
+	min: number,
+	max: number,
+	integer = true,
+): number {
+	const number = optionalFiniteNumberArg(value, field) ?? fallback
+	if (number < min || number > max || (integer && !Number.isInteger(number)))
+		throw new Error(`${field} must be ${integer ? "an integer" : "a number"} from ${min} to ${max}`)
+	return number
+}
+
+async function createImage(
+	args: Record<string, unknown>,
+	ctx: ToolContext | undefined,
+	edit: boolean,
+): Promise<string> {
+	ctx?.signal?.throwIfAborted()
+	const prompt = requiredStringArg(edit ? args.instruction : args.prompt, edit ? "instruction" : "prompt")
+	if (args.strength !== undefined)
+		throw new Error(
+			"Qwen reference editing has no img2img strength parameter. Describe how much to change in instruction.",
+		)
+	let reference: Buffer | undefined
+	let defaults = { width: 1024, height: 1024 }
+	if (edit) {
+		const path = requiredStringArg(args.input_path, "input_path")
+		if ((await stat(path)).size > 20 * 1024 * 1024) throw new Error("Reference image must be at most 20 MiB")
+		reference = await readFile(path)
+		const mime = sniffMime(reference)
+		if (!mime || !["image/png", "image/jpeg", "image/webp"].includes(mime))
+			throw new Error("Reference image must be PNG, JPEG, or WebP")
+		const dims = readImageDimensions(reference, mime)
+		if (!dims.width || !dims.height) throw new Error("Cannot read reference image dimensions")
+		const scale = Math.min(1, 1024 / Math.max(dims.width, dims.height))
+		const round = (v: number) => Math.max(256, Math.round((v * scale) / 32) * 32)
+		defaults = { width: round(dims.width), height: round(dims.height) }
+	}
+	const width = boundedNumber(args.width, "width", defaults.width, 256, 1536)
+	const height = boundedNumber(args.height, "height", defaults.height, 256, 1536)
+	if (width % 32 || height % 32 || width * height > 1024 * 1024)
+		throw new Error("Dimensions must be multiples of 32 with at most 1048576 pixels total")
+	const steps = boundedNumber(args.steps, "steps", 25, 1, 50)
+	const guidance = boundedNumber(args.guidance, "guidance", 3, 0, 10, false)
+	const seed = boundedNumber(args.seed, "seed", -1, -1, 2147483647)
+	const negativePrompt = optionalStringArg(args.negative_prompt, "negative_prompt")
+	const filename = stringArgOr(args.filename, "filename", edit ? "edited.png" : "generated.png")
+	const alt = stringArgOr(args.alt, "alt", filename)
+	const result = await generateQwenImage(
+		{ prompt, negativePrompt, width, height, steps, guidance, seed, reference },
+		{ signal: ctx?.signal },
+	)
+	let asset: Awaited<ReturnType<typeof saveAssetBuffer>>
+	try {
+		asset = await saveAssetBuffer(result.buffer, { filename, mimeType: "image/png", source: "tool" })
+	} catch (error) {
+		throw new Error(
+			`Image job ${result.jobId} completed, but Clara could not store its image. Do not generate a duplicate automatically.`,
+			{ cause: error },
+		)
+	}
+	return llmString(edit ? "tool_results.image.edited" : "tool_results.image.generated", {
+		alt,
+		url: asset.url,
+		asset_id: asset.id,
+		warnings: "",
+		job_id: result.jobId,
+	})
 }
 
 export const imageTools: BuiltinTool[] = [
+	{
+		name: "generate_image",
+		definition: {
+			type: "function",
+			function: {
+				name: "generate_image",
+				description: "",
+				parameters: {
+					type: "object",
+					properties: { prompt: { type: "string", description: "" }, ...generationProperties },
+					required: ["prompt"],
+					additionalProperties: false,
+				},
+			},
+		},
+		execute: (args, ctx) => createImage(args, ctx, false),
+	},
 	{
 		name: "edit_image",
 		definition: {
@@ -33,78 +122,16 @@ export const imageTools: BuiltinTool[] = [
 				parameters: {
 					type: "object",
 					properties: {
-						input_path: {
-							type: "string",
-							description: "",
-						},
-						instruction: {
-							type: "string",
-							description: "",
-						},
-						strength: {
-							type: "number",
-							description: "",
-						},
-						filename: {
-							type: "string",
-							description: "",
-						},
-						alt: {
-							type: "string",
-							description: "",
-						},
+						input_path: { type: "string", description: "" },
+						instruction: { type: "string", description: "" },
+						...generationProperties,
 					},
 					required: ["input_path", "instruction"],
+					additionalProperties: false,
 				},
 			},
 		},
-		execute: async ({ input_path, instruction, strength, filename, alt }) => {
-			const sourcePath = requiredStringArg(input_path, "input_path")
-			const instr = requiredStringArg(instruction, "instruction")
-			const strengthArg = optionalFiniteNumberArg(strength, "strength")
-			const workdir = await mkdtemp(join(tmpdir(), "assistant-image-edit-"))
-			try {
-				const sourceBuffer = await readFile(sourcePath)
-				const source = readImageDimensions(sourceBuffer, mimeFromPath(sourcePath))
-				const dims = cappedEditDims(source.width, source.height)
-				const outputPath = join(workdir, "output.png")
-				const script = join(appRoot(), "scripts", "imagegen.py")
-				const parts = [
-					`python3 ${shellQuote(script)} edit`,
-					`--prompt ${shellQuote(instr)}`,
-					`--init-image ${shellQuote(sourcePath)}`,
-					`--output ${shellQuote(outputPath)}`,
-					`--width ${dims.width}`,
-					`--height ${dims.height}`,
-				]
-				if (strengthArg !== undefined) parts.push(`--strength ${strengthArg}`)
-				const { stdout, stderr, exitCode } = await runExec(parts.join(" "), {
-					timeout: 360_000,
-				})
-				if (exitCode !== 0) {
-					return llmString("tool_results.image.edit_failed", {
-						details: formatExecResult(stdout, stderr, exitCode),
-					})
-				}
-				const buffer = await readFile(outputPath)
-				const asset = await saveAssetBuffer(buffer, {
-					filename: stringArgOr(filename, "filename", "edited.png"),
-					mimeType: "image/png",
-					source: "tool",
-				})
-				const label = stringArgOr(alt, "alt", asset.filename)
-				return llmString("tool_results.image.edited", {
-					alt: label,
-					url: asset.url,
-					asset_id: asset.id,
-					warnings: "",
-				})
-			} finally {
-				await rm(workdir, { recursive: true, force: true }).catch(() => {
-					/* best-effort cleanup of the temp workdir */
-				})
-			}
-		},
+		execute: (args, ctx) => createImage(args, ctx, true),
 	},
 
 	{

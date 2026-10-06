@@ -304,8 +304,34 @@ export function readImageDimensions(buffer: Buffer, mimeType: string): { width: 
 			return { width: buffer.readUInt16LE(6), height: buffer.readUInt16LE(8) }
 		}
 		if (mimeType === "image/jpeg") return readJpegDimensions(buffer)
+		if (mimeType === "image/webp") return readWebpDimensions(buffer)
 	} catch {
 		return { width: null, height: null }
+	}
+	return { width: null, height: null }
+}
+
+function readWebpDimensions(buffer: Buffer): { width: number | null; height: number | null } {
+	for (let offset = 12; offset + 8 <= buffer.length; ) {
+		const kind = buffer.toString("ascii", offset, offset + 4)
+		const size = buffer.readUInt32LE(offset + 4)
+		const start = offset + 8
+		if (start + size > buffer.length) break
+		if (kind === "VP8X" && size >= 10) {
+			return { width: 1 + buffer.readUIntLE(start + 4, 3), height: 1 + buffer.readUIntLE(start + 7, 3) }
+		}
+		if (kind === "VP8L" && size >= 5 && buffer[start] === 0x2f) {
+			const bits = buffer.readUInt32LE(start + 1)
+			return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >>> 14) & 0x3fff) }
+		}
+		if (
+			kind === "VP8 " &&
+			size >= 10 &&
+			buffer.subarray(start + 3, start + 6).equals(Buffer.from([0x9d, 0x01, 0x2a]))
+		) {
+			return { width: buffer.readUInt16LE(start + 6) & 0x3fff, height: buffer.readUInt16LE(start + 8) & 0x3fff }
+		}
+		offset = start + size + (size % 2)
 	}
 	return { width: null, height: null }
 }
