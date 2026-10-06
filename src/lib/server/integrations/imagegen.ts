@@ -42,8 +42,12 @@ export async function generateQwenImage(
 			...init,
 			signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
 		})
-		if (!response.ok)
+		if (!response.ok) {
+			// A definite busy rejection did not accept a job. Keep it distinct from
+			// a lost submission response, which must never trigger a duplicate.
+			if (path === "/sdcpp/v1/img_gen" && response.status === 409) submissionStarted = false
 			throw new Error(`Image backend HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`)
+		}
 		return (await response.json()) as T
 	}
 
