@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.util.Log
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -2499,7 +2500,7 @@ private fun ChatMessageRow(
 					when (part) {
 						is ChatPart.Text -> if (part.text.isNotBlank()) ChatMarkdown(part.text)
 						is ChatPart.ExternalContext -> ExternalContextPart(part)
-						is ChatPart.Image -> ChatImagePart(repository, part, imageActions)
+						is ChatPart.Image -> ChatImagePart(repository, part, imageActions, connected)
 						is ChatPart.Tool -> ToolPart(part)
 						is ChatPart.Thinking -> ThinkingPart(part, initiallyExpanded = message.live)
 					}
@@ -2660,16 +2661,25 @@ internal fun ThinkingPart(
 }
 
 @Composable
-private fun ChatImagePart(
+internal fun ChatImagePart(
 	repository: ClaraRepository,
 	part: ChatPart.Image,
 	actions: ChatAttachmentUiActions,
+	connected: Boolean,
 ) {
 	var preview by remember(part.assetId) { mutableStateOf<ImageBitmap?>(null) }
 	var download by remember(part.assetId) { mutableStateOf<DownloadedFile?>(null) }
 	var loading by remember(part.assetId) { mutableStateOf(true) }
-	LaunchedEffect(part.assetId) {
-		val loaded = withContext(Dispatchers.IO) { repository.download(RemoteFile(RemoteFileSource.ASSET, part.assetId)) }.getOrNull()
+	LaunchedEffect(part.assetId, connected) {
+		if (preview != null) return@LaunchedEffect
+		if (!connected) {
+			loading = false
+			return@LaunchedEffect
+		}
+		loading = true
+		val result = withContext(Dispatchers.IO) { repository.download(RemoteFile(RemoteFileSource.ASSET, part.assetId)) }
+		result.exceptionOrNull()?.let { Log.w("ChatImagePreview", "Image download failed", it) }
+		val loaded = result.getOrNull()
 		download = loaded
 		preview = loaded?.let { runCatching { actions.decodePreview(it) }.getOrNull() }
 		loading = false
