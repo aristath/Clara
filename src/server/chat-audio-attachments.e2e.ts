@@ -1,0 +1,280 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { chromium, type Browser, type BrowserContext } from "playwright-core"
+import type { ServerType } from "@hono/node-server"
+import { parseChatStreamLine, type AudioPart, type MessageContent } from "@clara/shared"
+
+// Real tools, asset storage, persistence, streaming, authenticated delivery and browser UI.
+// Only speech inference and the chat model are stubbed; the model never echoes an audio URL.
+const wav = Buffer.alloc(48044)
+wav.write("RIFF", 0)
+wav.writeUInt32LE(wav.length - 8, 4)
+wav.write("WAVEfmt ", 8)
+wav.writeUInt32LE(16, 16)
+wav.writeUInt16LE(1, 20)
+wav.writeUInt16LE(1, 22)
+wav.writeUInt32LE(24000, 24)
+wav.writeUInt32LE(48000, 28)
+wav.writeUInt16LE(2, 32)
+wav.writeUInt16LE(16, 34)
+wav.write("data", 36)
+wav.writeUInt32LE(48000, 40)
+let claraDir: string
+let server: ServerType
+let browser: Browser
+let context: BrowserContext
+let baseURL: string
+let cookie = ""
+let turn = 0
+let releaseFinal: (() => void) | undefined
+
+function finishModelTurn() {
+	releaseFinal?.()
+}
+
+async function api(path: string, init?: RequestInit) {
+	return fetch(`${baseURL}${path}`, {
+		...init,
+		headers: { cookie, "content-type": "application/json", ...init?.headers },
+	})
+}
+async function waitFor(predicate: () => boolean | Promise<boolean>) {
+	const deadline = Date.now() + 15_000
+	while (Date.now() < deadline) {
+		if (await predicate()) return
+		await new Promise((resolve) => setTimeout(resolve, 20))
+	}
+	throw new Error("Timed out waiting for audio attachment")
+}
+interface Row {
+	id: number
+	role: string
+	content: MessageContent
+}
+async function rows(sessionId: string): Promise<Row[]> {
+	return (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as Row[]
+}
+function audios(row: Row): AudioPart[] {
+	return row.content.parts.filter((part): part is AudioPart => part.type === "audio")
+}
+async function start() {
+	turn = 0
+	releaseFinal = undefined
+	const session = await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "audio-e2e" }) })
+	const { id: sessionId } = (await session.json()) as { id: string }
+	const response = await api("/api/chat", {
+		method: "POST",
+		headers: { "x-clara-chat-stream": "structured" },
+		body: JSON.stringify({
+			sessionId,
+			messages: [{ role: "user", content: { version: 1, parts: [{ type: "text", text: "Say hello." }] } }],
+		}),
+	})
+	expect(response.ok).toBe(true)
+	const assistantId = Number(response.headers.get("X-Assistant-Message-Id"))
+	await waitFor(() => Boolean(releaseFinal))
+	return { response, sessionId, assistantId }
+}
+
+beforeAll(async () => {
+	claraDir = mkdtempSync(join(tmpdir(), "clara-audio-e2e-"))
+	mkdirSync(join(claraDir, "tasks"))
+	writeFileSync(join(claraDir, "reference.wav"), wav)
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: claraDir,
+		SHARED_DIR: join(claraDir, "shared"),
+		USERS_DIR: join(claraDir, "users"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_TASK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+	}))
+	vi.doMock("$lib/server/integrations/tts", () => ({
+		generateSpeech: () => Promise.resolve(wav),
+		speechVoices: () => Promise.resolve({ voices: ["Serena"] }),
+	}))
+	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
+		createLoopProtectedChatCompletion: () => ({}),
+		streamLoopProtectedChatCompletion: (_client: unknown, _request: unknown, options: { signal: AbortSignal }) => {
+			const current = ++turn
+			const finalTurn = 3
+			return {
+				async *[Symbol.asyncIterator]() {
+					if (current < finalTurn) {
+						const calls =
+							current === 1
+								? [{ name: "capability_tools", args: { parent: "core:voice" } }]
+								: [
+										{
+											name: "generate_speech",
+											args: {
+												text: "Hello from Clara.",
+												filename: "generated.wav",
+											},
+										},
+									].slice(current - 2, current - 1)
+						yield {
+							choices: [
+								{
+									index: 0,
+									delta: {
+										tool_calls: calls.map((call, index) => ({
+											index,
+											id: `call-${current}-${index}`,
+											type: "function",
+											function: { name: call.name, arguments: JSON.stringify(call.args) },
+										})),
+									},
+								},
+							],
+						}
+					} else {
+						if (current === finalTurn) {
+							await new Promise<void>((resolve, reject) => {
+								releaseFinal = resolve
+								if (options.signal.aborted) reject(new DOMException("Cancelled", "AbortError"))
+								else
+									options.signal.addEventListener(
+										"abort",
+										() => reject(new DOMException("Cancelled", "AbortError")),
+										{
+											once: true,
+										},
+									)
+							})
+						}
+						yield { choices: [{ index: 0, delta: { content: "Done." } }] }
+					}
+				},
+			}
+		},
+	}))
+	const { createApp } = await import("./app")
+	const { serve } = await import("@hono/node-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
+	browser = await chromium.launch({ headless: true })
+	context = await browser.newContext({ baseURL })
+	const login = await context.request.post("/api/auth/login", { data: { userId: "ari", pin: "0000" } })
+	expect(login.ok()).toBe(true)
+	cookie = (await context.cookies()).map((item) => `${item.name}=${item.value}`).join("; ")
+	expect(
+		(
+			await api("/api/settings/device", {
+				method: "POST",
+				body: JSON.stringify({
+					defaultModel: "e2e-model",
+					llmBaseUrl: "http://localhost:9",
+					llmApiKey: "e2e-key",
+					mcpServers: [],
+				}),
+			})
+		).ok,
+	).toBe(true)
+	expect(
+		(
+			await api("/api/settings/user-preferences", {
+				method: "POST",
+				body: JSON.stringify({ contextSize: 262_144, workspace: claraDir }),
+			})
+		).ok,
+	).toBe(true)
+})
+
+afterAll(async () => {
+	finishModelTurn()
+	await context?.close()
+	await browser?.close()
+	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
+	vi.doUnmock("$lib/server/core/paths")
+	vi.doUnmock("$lib/server/integrations/tts")
+	vi.doUnmock("$lib/server/llm/loop-protected-chat")
+})
+
+describe("automatic audio attachments", () => {
+	it("attaches playable speech before final prose and retains it after reload", async () => {
+		turn = 0
+		releaseFinal = undefined
+		const page = await context.newPage()
+		await page.goto("/app/chat")
+		await page.getByLabel("Message").fill("Say hello.")
+		const [response] = await Promise.all([
+			page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/chat")),
+			page.getByRole("button", { name: "Send" }).click(),
+		])
+		expect(response.ok()).toBe(true)
+		await waitFor(() => Boolean(releaseFinal))
+		const sessionId = (response.request().postDataJSON() as { sessionId: string }).sessionId
+		const stored = (await rows(sessionId)).find((r) => r.role === "assistant")!
+		expect(audios(stored), JSON.stringify(stored)).toHaveLength(1)
+		expect(audios(stored)[0].transcript).toBe("Hello from Clara.")
+		const audio = page.locator("audio")
+		await audio.waitFor({ state: "visible" })
+		await waitFor(() => audio.evaluate((element) => (element as HTMLAudioElement).readyState >= 1))
+		expect(await audio.evaluate((element) => (element as HTMLAudioElement).duration)).toBe(1)
+		await audio.evaluate((element) => (element as HTMLAudioElement).play())
+		await waitFor(() => audio.evaluate((element) => (element as HTMLAudioElement).currentTime > 0))
+		await audio.evaluate((element) => (element as HTMLAudioElement).pause())
+		const asset = await api(`/api/assets/${audios(stored)[0].assetId}`)
+		expect(asset.headers.get("content-type")).toBe("audio/wav")
+		expect(Buffer.from(await asset.arrayBuffer())).toEqual(wav)
+		expect((await fetch(`${baseURL}/api/assets/${audios(stored)[0].assetId}`)).status).toBe(401)
+		expect(await page.getByRole("link", { name: "generated.wav" }).getAttribute("download")).toBe("generated.wav")
+		await page.getByText("Transcript", { exact: true }).click()
+		await page.getByText("Hello from Clara.", { exact: true }).waitFor({ state: "visible" })
+		finishModelTurn()
+		await waitFor(async () => JSON.stringify(await rows(sessionId)).includes("Done."))
+		await page.reload()
+		await page.locator("audio").waitFor({ state: "visible" })
+		await waitFor(() => page.locator("audio").evaluate((element) => (element as HTMLAudioElement).readyState >= 1))
+		expect(await page.locator("audio").evaluate((element) => (element as HTMLAudioElement).duration)).toBe(1)
+		await page.close()
+	})
+
+	it("retains a completed audio when the later model turn is cancelled and replayed", async () => {
+		const { response, sessionId, assistantId } = await start()
+		const before = (await rows(sessionId)).find((row) => row.id === assistantId)!
+		expect(audios(before)).toHaveLength(1)
+		expect((await api(`/api/chat?sessionId=${sessionId}`, { method: "DELETE" })).status).toBe(204)
+		const body = await response.text()
+		const audioEvent = body
+			.split("\n")
+			.filter(Boolean)
+			.map(parseChatStreamLine)
+			.find((event) => event?.type === "audio")
+		if (audioEvent?.type !== "audio") throw new Error("Audio missing from stream")
+		expect(audioEvent.assetId).toBe(audios(before)[0].assetId)
+		const replay = await api(`/api/chat?sessionId=${sessionId}&runId=${response.headers.get("X-Chat-Run-Id")}`, {
+			headers: { "x-clara-chat-stream": "structured" },
+		})
+		expect(await replay.text()).toContain(audioEvent.assetId)
+		expect(audios((await rows(sessionId)).find((row) => row.id === assistantId)!)).toEqual(audios(before))
+	})
+
+	it("keeps audio ownership on the original row when steering splits the reply", async () => {
+		const { response, sessionId, assistantId } = await start()
+		expect(
+			(
+				await api("/api/chat/steer", {
+					method: "POST",
+					body: JSON.stringify({
+						sessionId,
+						content: { version: 1, parts: [{ type: "text", text: "Continue differently." }] },
+					}),
+				})
+			).status,
+		).toBe(202)
+		finishModelTurn()
+		const events = (await response.text()).split("\n").filter(Boolean).map(parseChatStreamLine)
+		const steer = events.find((event) => event?.type === "steer")
+		if (steer?.type !== "steer") throw new Error("Steer missing from stream")
+		const messages = await rows(sessionId)
+		expect(audios(messages.find((row) => row.id === assistantId)!)).toHaveLength(1)
+		expect(audios(messages.find((row) => row.id === steer.assistantMessageId)!)).toHaveLength(0)
+	})
+})

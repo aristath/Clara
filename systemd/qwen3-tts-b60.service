@@ -1,0 +1,17 @@
+[Unit]
+Description=Qwen3-TTS on Intel Arc Pro B60
+After=network-online.target qwen-image21-b60.service
+Wants=network-online.target
+Requires=qwen-image21-b60.service
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/podman start clara
+ExecStart=/usr/bin/podman exec --user %u --env HOME=%h --env ONEAPI_DEVICE_SELECTOR=level_zero:gpu --env CUDA_VISIBLE_DEVICES=-1 --env HIP_VISIBLE_DEVICES=-1 --env ROCR_VISIBLE_DEVICES=-1 --env PYTHONUNBUFFERED=1 clara %h/qwen3-tts-b60/.venv/bin/python %h/clara/scripts/qwen3-tts-server.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=default.target

@@ -145,6 +145,7 @@ class ChatMessageOrderTest {
 					is ChatPart.Text -> "Text".takeIf { part.text.isNotBlank() }
 					is ChatPart.Tool -> if (part.result) "Tool result" else "Tool call"
 					is ChatPart.Image -> "Image"
+					is ChatPart.Audio -> "Audio"
 					is ChatPart.ExternalContext -> "External context"
 				}
 			},
@@ -299,6 +300,7 @@ class ChatMessageOrderTest {
 					is ChatPart.Text -> "Text".takeIf { part.text.isNotBlank() }
 					is ChatPart.Tool -> if (part.result) "Tool result" else "Tool call"
 					is ChatPart.Image -> "Image"
+					is ChatPart.Audio -> "Audio"
 					is ChatPart.ExternalContext -> "External context"
 				}
 			},

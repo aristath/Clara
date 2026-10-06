@@ -15,7 +15,7 @@ const ERROR_SENTINEL = "\n__ERROR__:"
 const CONTEXT_USAGE_SENTINEL = "\n__CONTEXT__:"
 
 export type ChatRunStatus = "running" | "done" | "error" | "cancelled"
-type MessageStreamEvent = Extract<ChatStreamEvent, { type: "text" | "tool_call" | "tool_result" | "image" }>
+type MessageStreamEvent = Extract<ChatStreamEvent, { type: "text" | "tool_call" | "tool_result" | "image" | "audio" }>
 
 /** A user message persisted to the session and awaiting delivery to a running turn. */
 export interface SteeredMessage {
@@ -290,7 +290,12 @@ function assistantMessageContent(run: ChatRun, pending: MessageStreamEvent[] = [
 			const previous = parts.at(-1)
 			if (previous?.type === "text") previous.text += event.text
 			else if (event.text) parts.push({ type: "text", text: event.text })
-		} else if (event.type === "tool_call" || event.type === "tool_result" || event.type === "image") {
+		} else if (
+			event.type === "tool_call" ||
+			event.type === "tool_result" ||
+			event.type === "image" ||
+			event.type === "audio"
+		) {
 			parts.push(event)
 		}
 	}
@@ -334,7 +339,7 @@ function commitMessageEvents(run: ChatRun, events: MessageStreamEvent[]): void {
 	const now = Date.now()
 	for (const event of events) {
 		if (event.type === "text") run.assistantContent += event.text
-		else if (event.type !== "image") run.toolParts.push(event)
+		else if (event.type !== "image" && event.type !== "audio") run.toolParts.push(event)
 		run.streamEvents.push(event)
 	}
 	run.updatedAt = now
@@ -354,7 +359,7 @@ function assistantHasContent(run: ChatRun, pending: MessageStreamEvent[]): boole
 	if (
 		run.assistantContent.trim() !== "" ||
 		run.toolParts.length > 0 ||
-		run.streamEvents.slice(run.messageEventStart).some((event) => event.type === "image")
+		run.streamEvents.slice(run.messageEventStart).some((event) => event.type === "image" || event.type === "audio")
 	)
 		return true
 	return pending.some((event) => event.type !== "text" || event.text.trim() !== "")

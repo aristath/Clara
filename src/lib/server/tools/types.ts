@@ -10,7 +10,7 @@ export interface ToolResult {
 	data?: Record<string, unknown>
 	artifacts?: { type: string; id?: string; path?: string; url?: string }[]
 	/** Saved assets to attach to the assistant message, independently of model text. */
-	attachments?: Pick<ImagePart, "assetId" | "alt">[]
+	attachments?: (Pick<ImagePart, "assetId" | "alt"> & { transcript?: string })[]
 }
 
 export interface AgentRunOpts {

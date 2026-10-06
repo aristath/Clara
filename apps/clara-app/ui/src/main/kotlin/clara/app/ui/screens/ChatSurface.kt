@@ -1452,6 +1452,7 @@ fun ChatSurface(
 						repository = repository,
 						message = message,
 						imageActions = attachmentActions,
+						audioPlayer = voiceNotePlayer,
 						reaction = message.id.toIntOrNull()?.let(reactions::get),
 						editable = !running && message.role == "user" && message.id.toLongOrNull() != null,
 						showDelivery =
@@ -2460,6 +2461,7 @@ private fun ChatMessageRow(
 	repository: ClaraRepository,
 	message: ChatMsg,
 	imageActions: ChatAttachmentUiActions,
+	audioPlayer: VoiceNotePlayer,
 	reaction: String?,
 	editable: Boolean,
 	showDelivery: Boolean,
@@ -2501,6 +2503,7 @@ private fun ChatMessageRow(
 						is ChatPart.Text -> if (part.text.isNotBlank()) ChatMarkdown(part.text)
 						is ChatPart.ExternalContext -> ExternalContextPart(part)
 						is ChatPart.Image -> ChatImagePart(repository, part, imageActions, connected)
+						is ChatPart.Audio -> ChatAudioPart(repository, part, imageActions, connected, audioPlayer)
 						is ChatPart.Tool -> ToolPart(part)
 						is ChatPart.Thinking -> ThinkingPart(part, initiallyExpanded = message.live)
 					}

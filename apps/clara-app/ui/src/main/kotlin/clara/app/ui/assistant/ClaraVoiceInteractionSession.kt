@@ -605,6 +605,7 @@ private fun AssistantMessage(message: ChatMsg) {
 				is ChatPart.Text -> if (part.text.isNotBlank()) ChatMarkdown(part.text)
 				is ChatPart.ExternalContext -> ExternalContextPart(part)
 				is ChatPart.Image -> Text("Image · ${part.filename}", style = MaterialTheme.typography.labelMedium)
+				is ChatPart.Audio -> Text("Audio · ${part.filename}", style = MaterialTheme.typography.labelMedium)
 				is ChatPart.Thinking -> ThinkingPart(part, initiallyExpanded = message.live)
 				is ChatPart.Tool -> ToolPart(part)
 			}

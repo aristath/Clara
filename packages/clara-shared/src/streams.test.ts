@@ -84,6 +84,27 @@ describe("structured chat streams", () => {
 		expect(result.type).toBe("error")
 		expect(content.parts).toMatchObject([image])
 	})
+	it("retains playable audio, transcript and reconnect cursor through structured streaming", async () => {
+		const audio = {
+			type: "audio" as const,
+			assetId: "speech-1",
+			filename: "speech.wav",
+			mimeType: "audio/wav",
+			transcript: "Hello",
+			url: "https://untrusted.invalid/",
+			eventIndex: 9,
+		}
+		const event = parseChatStreamLine(JSON.stringify(audio))
+		expect(event).toMatchObject({ ...audio, url: "/api/assets/speech-1" })
+		let parts: unknown
+		await readChatStream(streamLines([audio]), {
+			onContent: (content) => {
+				parts = content.parts
+			},
+		})
+		expect(parts).toMatchObject([{ type: "audio", assetId: "speech-1", transcript: "Hello" }])
+		expect(parseChatStreamLine(JSON.stringify({ ...audio, mimeType: "text/html" }))).toBeNull()
+	})
 	it("parses canonical tool events without losing their payload", () => {
 		expect(
 			parseChatStreamLine(

@@ -633,6 +633,17 @@
 		"tools.edit_image.parameters.steps.description": "Optional sampling steps, integer 1-50. Defaults to 25. Low values are useful for drafts but reduce quality.",
 		"tools.edit_image.parameters.guidance.description": "Optional text guidance, number 0-10. Defaults to 3.",
 		"tools.edit_image.parameters.seed.description": "Optional seed, integer -1 to 2147483647. Defaults to -1 for a random seed; specify a nonnegative seed for repeatability.",
-		"tools.edit_image.parameters.negative_prompt.description": "Optional description of visual elements to avoid. Defaults to empty."
+		"tools.edit_image.parameters.negative_prompt.description": "Optional description of visual elements to avoid. Defaults to empty.",
+		"tools.speech_voices.description": "List the local Qwen3-TTS voices, languages, generation modes, model revisions and default voice on the Intel B60.",
+		"tools.generate_speech.description": "Give Clara a voice: synthesize speech with local Qwen3-TTS on the Intel B60 and automatically attach a playable WAV to this chat. Use custom for built-in voices, design for a voice described in words, or clone for a local reference recording. Wait for completion; do not submit duplicates. Image and speech inference share one GPU reservation; if the B60 is busy, wait before trying again. Greek is not an officially supported language.",
+		"tools.generate_speech.parameters.text.description": "Exact text to speak, at most 2000 characters. Split longer passages into separate requests.",
+		"tools.generate_speech.parameters.mode.description": "custom (default), design, or clone. The speech model is loaded on demand and unloaded after generation to share the B60 with images.",
+		"tools.generate_speech.parameters.language.description": "Auto (default), Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish or Italian.",
+		"tools.generate_speech.parameters.voice.description": "Built-in voice, custom mode only. Defaults to Serena. Use speech_voices to list alternatives such as Vivian, Ryan, Aiden, Ono_Anna and Sohee.",
+		"tools.generate_speech.parameters.instructions.description": "Optional delivery instructions in custom mode; required voice description in design mode. At most 1000 characters. Clone mode does not support instructions.",
+		"tools.generate_speech.parameters.reference_path.description": "Clone mode only: local path to a clean 1-30 second mono/stereo reference recording, at most 10 MiB. WAV/FLAC recommended. URLs are not accepted.",
+		"tools.generate_speech.parameters.reference_text.description": "Clone mode only: exact transcript of the reference recording, required, at most 2000 characters.",
+		"tools.generate_speech.parameters.filename.description": "Optional WAV display filename without a path. Defaults to clara-speech.wav.",
+		"tool_results.speech.generated": "Speech generated and automatically attached to this chat as playable audio (asset {{asset_id}}). The attachment is already delivered; do not repeat the text or construct a manual audio URL unless asked."
 	}
 }

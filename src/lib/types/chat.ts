@@ -10,6 +10,7 @@ export {
 	type ChatMessage,
 	type ExternalContextPart,
 	type ImagePart,
+	type AudioPart,
 	type LocalChatMessage,
 	type MessageContent,
 	type MessagePart,
