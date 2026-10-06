@@ -46,6 +46,18 @@ describe("Qwen image job client", () => {
 		await expect(generateQwenImage(input)).rejects.toThrow("model mismatch")
 		expect(fetch).toHaveBeenCalledTimes(1)
 	})
+	it("reports a definite GPU busy rejection without claiming the image may have been submitted", async () => {
+		const fetch = vi
+			.fn<typeof globalThis.fetch>()
+			.mockResolvedValueOnce(json(capabilities))
+			.mockResolvedValueOnce(json({ detail: "B60 is busy; no job was submitted" }, 409))
+		vi.stubGlobal("fetch", fetch)
+		const error = await generateQwenImage(input).catch((error) => error as Error)
+		expect(error).toBeInstanceOf(Error)
+		expect((error as Error).message).toContain("B60 is busy")
+		expect((error as Error).message).not.toContain("may have been accepted")
+		expect(fetch).toHaveBeenCalledTimes(2)
+	})
 	it("rejects malformed result bytes and unexpected dimensions", async () => {
 		for (const result of [
 			{ ...completed, result: { output_format: "png", images: [{ b64_json: "YWJj" }] } },
