@@ -6,6 +6,7 @@ import {
 	firstNonEmpty,
 	isAbortError,
 	messageContentFromTextAndAttachments,
+	messageHasContent,
 	normalizeContent,
 	parseSlashCommand,
 	SLASH_COMMANDS,
@@ -1023,12 +1024,15 @@ export function ChatScreen() {
 		let currentRun = run
 		let lastEventIndex = -1
 		let visibleText = ""
+		let streamedContent = textContent("")
 		let result: Awaited<ReturnType<typeof clara.chat.readStream>>
 		let reconnectDelay = 250
 		for (;;) {
 			try {
 				result = await clara.chat.readStream(currentRun.body, {
 					initialVisibleText: visibleText,
+					initialContent: streamedContent,
+					afterEventIndex: lastEventIndex,
 					// Navigation only changes what is rendered. It must not stop consuming or
 					// persisting a run that belongs to another session.
 					isActive: () => !controller.signal.aborted,
@@ -1037,11 +1041,15 @@ export function ChatScreen() {
 					},
 					onVisibleText: (nextVisibleText) => {
 						visibleText = nextVisibleText
-						updateStreamTarget(sessionId, target, nextVisibleText)
+					},
+					onContent: (content) => {
+						streamedContent = content
+						updateStreamTarget(sessionId, target, content)
 					},
 					onContextUsage: (usage) => rememberContextUsage(sessionId, usage),
 					onSteer: (steer) => {
 						visibleText = ""
+						streamedContent = textContent("")
 						updateQueuedSteerIds(sessionId, (current) => {
 							if (!steer.deliveredIds.some((id) => current.has(id))) return current
 							const next = new Set(current)
@@ -1085,13 +1093,17 @@ export function ChatScreen() {
 				notifications.show({ color: "red", title: "Chat failed", message: result.error })
 				notifyBrowser("Clara failed", result.error)
 			}
-			if (target.removeOnEmpty && !result.visibleText.trim()) removeStreamTarget(sessionId, target)
+			if (target.removeOnEmpty && !messageHasContent(streamedContent)) removeStreamTarget(sessionId, target)
 		} else if (result.type === "empty") {
 			if (target.removeOnEmpty) removeStreamTarget(sessionId, target)
-		} else if (target.removeOnEmpty && !result.text.trim()) {
+		} else if (target.removeOnEmpty && !messageHasContent(streamedContent) && !result.text.trim()) {
 			removeStreamTarget(sessionId, target)
 		} else {
-			updateStreamTarget(sessionId, target, result.text)
+			updateStreamTarget(
+				sessionId,
+				target,
+				messageHasContent(streamedContent) ? streamedContent : textContent(result.text),
+			)
 			if (activeIdRef.current === sessionId) {
 				notifyBrowser("Clara finished", result.text.trim().slice(0, 120) || "Reply completed.")
 			}
@@ -1155,14 +1167,14 @@ export function ChatScreen() {
 		)
 	}
 
-	function updateStreamTarget(sessionId: string, target: StreamTarget, visibleText: string) {
+	function updateStreamTarget(sessionId: string, target: StreamTarget, content: MessageContent) {
 		setSessionMessages(sessionId, (current) =>
 			current.map((message) => {
 				if (target.assistantId !== null && message.id === target.assistantId) {
-					return { ...message, content: textContent(visibleText) }
+					return { ...message, content }
 				}
 				if (message.clientKey === target.clientKey) {
-					return { ...message, id: target.assistantId ?? message.id, content: textContent(visibleText) }
+					return { ...message, id: target.assistantId ?? message.id, content }
 				}
 				return message
 			}),

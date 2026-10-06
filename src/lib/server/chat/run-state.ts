@@ -15,7 +15,7 @@ const ERROR_SENTINEL = "\n__ERROR__:"
 const CONTEXT_USAGE_SENTINEL = "\n__CONTEXT__:"
 
 export type ChatRunStatus = "running" | "done" | "error" | "cancelled"
-type MessageStreamEvent = Extract<ChatStreamEvent, { type: "text" | "tool_call" | "tool_result" }>
+type MessageStreamEvent = Extract<ChatStreamEvent, { type: "text" | "tool_call" | "tool_result" | "image" }>
 
 /** A user message persisted to the session and awaiting delivery to a running turn. */
 export interface SteeredMessage {
@@ -184,12 +184,12 @@ export function emitRunText(run: ChatRun, text: string) {
 }
 
 /** Append and stream a tool block at the exact point where execution produced it. */
-export function emitRunToolPart(run: ChatRun, part: ToolCallPart | ToolResultPart) {
+export function emitRunParts(run: ChatRun, parts: MessageStreamEvent[]) {
 	if (!run.sessionId) {
-		commitMessageEvents(run, [part])
+		commitMessageEvents(run, parts)
 		return
 	}
-	run.pendingMessageEvents.push(part)
+	run.pendingMessageEvents.push(...parts)
 	flushPendingMessageEvents(run)
 }
 
@@ -290,7 +290,7 @@ function assistantMessageContent(run: ChatRun, pending: MessageStreamEvent[] = [
 			const previous = parts.at(-1)
 			if (previous?.type === "text") previous.text += event.text
 			else if (event.text) parts.push({ type: "text", text: event.text })
-		} else if (event.type === "tool_call" || event.type === "tool_result") {
+		} else if (event.type === "tool_call" || event.type === "tool_result" || event.type === "image") {
 			parts.push(event)
 		}
 	}
@@ -334,7 +334,7 @@ function commitMessageEvents(run: ChatRun, events: MessageStreamEvent[]): void {
 	const now = Date.now()
 	for (const event of events) {
 		if (event.type === "text") run.assistantContent += event.text
-		else run.toolParts.push(event)
+		else if (event.type !== "image") run.toolParts.push(event)
 		run.streamEvents.push(event)
 	}
 	run.updatedAt = now
@@ -351,7 +351,12 @@ function commitPendingMessageEvents(run: ChatRun, pending: MessageStreamEvent[])
 }
 
 function assistantHasContent(run: ChatRun, pending: MessageStreamEvent[]): boolean {
-	if (run.assistantContent.trim() !== "" || run.toolParts.length > 0) return true
+	if (
+		run.assistantContent.trim() !== "" ||
+		run.toolParts.length > 0 ||
+		run.streamEvents.slice(run.messageEventStart).some((event) => event.type === "image")
+	)
+		return true
 	return pending.some((event) => event.type !== "text" || event.text.trim() !== "")
 }
 

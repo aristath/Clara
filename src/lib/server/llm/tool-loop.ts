@@ -6,6 +6,7 @@ import type { MCPPoolLease } from "../integrations/mcp-pool"
 import { runModeInstruction } from "./run-mode"
 import { llmString } from "./strings"
 import type { ToolContext } from "../tools/registry"
+import { toolResultToText } from "../tools/types"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from "./loop-protected-chat"
 import { runAgent, type AgentStream } from "./agent/engine"
@@ -86,7 +87,7 @@ export async function* streamWithTools(
 	const run: ToolRunner = async (name, args) => {
 		try {
 			const resolved = expandPaths(args, workspace)
-			return await toolExposure.execute(name, resolved)
+			return toolResultToText(await toolExposure.execute(name, resolved))
 		} catch (err) {
 			return llmString("tool_results.execution_error", { tool_name: name, error: errorMessage(err) })
 		}

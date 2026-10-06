@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => ({
 	emitRunError: vi.fn(),
 	emitRunSteer: vi.fn(),
 	emitRunText: vi.fn(),
-	emitRunToolPart: vi.fn(),
+	emitRunParts: vi.fn(),
 	finishRun: vi.fn(),
 	reanchorAssistantMessage: vi.fn(),
 	drainSteeringQueue: vi.fn(),
@@ -94,7 +94,7 @@ vi.mock("./run-state", () => ({
 	emitRunError: mocks.emitRunError,
 	emitRunSteer: mocks.emitRunSteer,
 	emitRunText: mocks.emitRunText,
-	emitRunToolPart: mocks.emitRunToolPart,
+	emitRunParts: mocks.emitRunParts,
 	finishRun: mocks.finishRun,
 	reanchorAssistantMessage: mocks.reanchorAssistantMessage,
 	drainSteeringQueue: mocks.drainSteeringQueue,
@@ -289,9 +289,9 @@ describe("chat execution", () => {
 				toolCalls: [],
 			})
 		mocks.executeToolCalls.mockImplementationOnce((input: ExecuteToolCallsInput) => {
-			input.onPart?.({ type: "tool_call", id: "tool-1", name: "run_shell", args: '{"cmd":"date"}' })
+			input.onParts?.([{ type: "tool_call", id: "tool-1", name: "run_shell", args: '{"cmd":"date"}' }])
 			input.onTrace?.("\nTool call: `run_shell`\n")
-			input.onPart?.({ type: "tool_result", id: "tool-1", name: "run_shell", result: "ok" })
+			input.onParts?.([{ type: "tool_result", id: "tool-1", name: "run_shell", result: "ok" }])
 			input.onTrace?.("\nTool result: `run_shell`\n")
 			return Promise.resolve([{ role: "tool", tool_call_id: "tool-1", content: "ok" }])
 		})
@@ -302,10 +302,10 @@ describe("chat execution", () => {
 
 		expect(mocks.executeToolCalls).toHaveBeenCalledWith(
 			expect.objectContaining({
-				onPart: expect.any(Function) as unknown,
+				onParts: expect.any(Function) as unknown,
 			}),
 		)
-		expect(mocks.emitRunToolPart.mock.calls.map((call) => (call[1] as { type: string }).type)).toEqual([
+		expect(mocks.emitRunParts.mock.calls.map((call) => (call[1] as { type: string }[])[0].type)).toEqual([
 			"tool_call",
 			"tool_result",
 		])

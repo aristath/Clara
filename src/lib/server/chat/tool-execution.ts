@@ -5,8 +5,12 @@ import {
 	formatToolResultTrace,
 	shouldShowToolStreamTrace,
 	type ToolCallPart,
+	type ImagePart,
+	imagePartFromAsset,
 	type ToolResultPart,
 } from "@clara/shared"
+import { getAsset } from "./assets"
+import { toolResultToText } from "../tools/types"
 import { expandPaths } from "../core/workspace"
 import { materializeToolResult } from "./tool-result-files"
 import { emitChatActivity, type ChatRun } from "./run-state"
@@ -19,7 +23,7 @@ export interface ExecuteToolCallsInput {
 	workspace: string
 	toolExposure: ToolExposure
 	/** Exact execution-order part, emitted immediately before its visible trace. */
-	onPart?: (part: ToolCallPart | ToolResultPart) => void
+	onParts?: (parts: (ToolCallPart | ToolResultPart | ImagePart)[]) => void
 	onTrace?: (chunk: string) => void
 }
 
@@ -31,9 +35,10 @@ export async function executeToolCalls(
 		const name = toolCall.function!.name!
 		const showTrace = shouldShowToolStreamTrace(name)
 		const rawArguments = toolCall.function?.arguments ?? "{}"
-		input.onPart?.({ type: "tool_call", id: toolCall.id!, name, args: rawArguments })
+		input.onParts?.([{ type: "tool_call", id: toolCall.id!, name, args: rawArguments }])
 		let expandedArgs: Record<string, unknown> = {}
 		let result: string
+		const attachments: ImagePart[] = []
 		let startedEmitted = false
 		const discovery = input.toolExposure.isDiscoveryTool(name)
 		try {
@@ -50,7 +55,22 @@ export async function executeToolCalls(
 			}
 			if (showTrace) input.onTrace?.(formatToolCallTrace(name, expandedArgs))
 			startedEmitted = true
-			result = await input.toolExposure.execute(name, expandedArgs)
+			const output = await input.toolExposure.execute(name, expandedArgs)
+			result = toolResultToText(output)
+			if (typeof output !== "string" && output.ok) {
+				for (const ref of output.attachments ?? []) {
+					try {
+						const asset = getAsset(ref.assetId)
+						if (!asset?.mimeType.startsWith("image/")) throw new Error("Image asset unavailable")
+						if (!attachments.some((part) => part.assetId === asset.id))
+							attachments.push({ ...imagePartFromAsset(asset, { source: "tool" }), alt: ref.alt })
+					} catch {
+						// The image job already succeeded. A metadata lookup failure must
+						// not report the tool as failed and encourage duplicate generation.
+						result += `\nImage ${ref.assetId} was saved, but its chat attachment is unavailable. Do not generate a duplicate automatically.`
+					}
+				}
+			}
 		} catch (err: unknown) {
 			const message = errorMessage(err)
 			result = `Error: ${message}`
@@ -95,13 +115,16 @@ export async function executeToolCalls(
 				error,
 			})
 		}
-		input.onPart?.({
-			type: "tool_result",
-			id: toolCall.id!,
-			name,
-			result,
-			...(error ? { isError: true } : {}),
-		})
+		input.onParts?.([
+			{
+				type: "tool_result",
+				id: toolCall.id!,
+				name,
+				result,
+				...(error ? { isError: true } : {}),
+			},
+			...attachments,
+		])
 		if (showTrace) input.onTrace?.(formatToolResultTrace(name, result))
 		messages.push({ role: "tool", tool_call_id: toolCall.id!, content: result })
 	}

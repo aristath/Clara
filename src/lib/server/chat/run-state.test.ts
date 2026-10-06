@@ -10,7 +10,7 @@ import {
 	emitRunError,
 	emitRunSteer,
 	emitRunText,
-	emitRunToolPart,
+	emitRunParts,
 	enqueueSteer,
 	finishRun,
 	getSteerableChatRun,
@@ -95,6 +95,50 @@ describe("chat run streaming", () => {
 		mocks.insertStreamingMessage.mockReturnValue({ lastInsertRowid: 99 })
 	})
 
+	it("persists tool results and images together before broadcasting, keeps them on cancellation and replay", async () => {
+		const run = fakeRun()
+		run.status = "running"
+		run.streamEvents = []
+		run.assistantContent = ""
+		const result = { type: "tool_result" as const, id: "call-1", name: "generate_image", result: "Generated." }
+		const image = { type: "image" as const, assetId: "asset-1", filename: "picture.png", mimeType: "image/png" }
+		const listener = vi.fn(() => {
+			expect(
+				(JSON.parse(mocks.updateMessageContent.mock.calls.at(-1)![0] as string) as MessageContent).parts,
+			).toMatchObject([result, image])
+		})
+		run.listeners.add(listener)
+		emitRunParts(run, [result, image])
+		expect(mocks.updateMessageContent).toHaveBeenCalledOnce()
+		expect(listener).toHaveBeenCalledTimes(2)
+		run.listeners.delete(listener)
+		finishRun(run, "cancelled")
+		expect(
+			(JSON.parse(mocks.updateMessageContent.mock.calls.at(-1)![0] as string) as MessageContent).parts,
+		).toMatchObject([result, image])
+		const replay = await streamChatRun(run, true, 0).text()
+		expect(JSON.parse(replay)).toEqual({ ...image, eventIndex: 1 })
+	})
+
+	it("does not broadcast attachments when their message cannot be persisted", () => {
+		const run = fakeRun()
+		run.status = "running"
+		run.streamEvents = []
+		run.assistantContent = ""
+		const listener = vi.fn()
+		run.listeners.add(listener)
+		mocks.updateMessageContent.mockImplementationOnce(() => {
+			throw new Error("database unavailable")
+		})
+		expect(() =>
+			emitRunParts(run, [{ type: "image", assetId: "asset-1", filename: "picture.png", mimeType: "image/png" }]),
+		).toThrow("database unavailable")
+		expect(listener).not.toHaveBeenCalled()
+		expect(run.streamEvents).toEqual([])
+		finishRun(run, "cancelled")
+		expect(run.streamEvents).toHaveLength(1)
+	})
+
 	it("streams structured events only when requested", async () => {
 		const response = streamChatRun(fakeRun(), true)
 
@@ -147,7 +191,7 @@ describe("chat run streaming", () => {
 		const toolPart = { type: "tool_call" as const, id: "call-1", name: "search", args: { q: "one" } }
 
 		emitRunText(run, "answer")
-		emitRunToolPart(run, toolPart)
+		emitRunParts(run, [toolPart])
 
 		finishRun(run, "done")
 
@@ -278,7 +322,7 @@ describe("chat run streaming", () => {
 		run.listeners.add(listener)
 
 		emitRunText(run, "before")
-		emitRunToolPart(run, part)
+		emitRunParts(run, [part])
 
 		expect(listener).toHaveBeenCalledTimes(2)
 	})
@@ -296,7 +340,7 @@ describe("chat run streaming", () => {
 			throw new Error("database unavailable")
 		})
 
-		expect(() => emitRunToolPart(run, part)).toThrow("database unavailable")
+		expect(() => emitRunParts(run, [part])).toThrow("database unavailable")
 		expect(run.streamEvents).toEqual([])
 		expect(run.toolParts).toEqual([])
 		expect(listener).not.toHaveBeenCalled()
@@ -347,9 +391,9 @@ describe("chat run streaming", () => {
 		const run = fakeRun()
 		run.streamEvents = []
 		emitRunText(run, "<think>plan</think>Before")
-		emitRunToolPart(run, { type: "tool_call", id: "call-1", name: "search", args: '{"q":"one"}' })
+		emitRunParts(run, [{ type: "tool_call", id: "call-1", name: "search", args: '{"q":"one"}' }])
 		emitRunText(run, "Between")
-		emitRunToolPart(run, { type: "tool_result", id: "call-1", name: "search", result: "one result" })
+		emitRunParts(run, [{ type: "tool_result", id: "call-1", name: "search", result: "one result" }])
 		emitRunText(run, "After")
 
 		finishRun(run, "done")
@@ -367,10 +411,10 @@ describe("chat run streaming", () => {
 	it("persists repeated tool names by event position rather than reconstructing from labels", () => {
 		const run = fakeRun()
 		run.streamEvents = []
-		emitRunToolPart(run, { type: "tool_call", id: "call-1", name: "search", args: "one" })
-		emitRunToolPart(run, { type: "tool_result", id: "call-1", name: "search", result: "one" })
-		emitRunToolPart(run, { type: "tool_call", id: "call-2", name: "search", args: "two" })
-		emitRunToolPart(run, { type: "tool_result", id: "call-2", name: "search", result: "two" })
+		emitRunParts(run, [{ type: "tool_call", id: "call-1", name: "search", args: "one" }])
+		emitRunParts(run, [{ type: "tool_result", id: "call-1", name: "search", result: "one" }])
+		emitRunParts(run, [{ type: "tool_call", id: "call-2", name: "search", args: "two" }])
+		emitRunParts(run, [{ type: "tool_result", id: "call-2", name: "search", result: "two" }])
 		finishRun(run, "done")
 
 		const stored = JSON.parse(mocks.updateMessageContent.mock.calls.at(-1)?.[0] as string) as MessageContent
@@ -385,8 +429,8 @@ describe("chat run streaming", () => {
 		const run = fakeRun()
 		run.streamEvents = []
 		emitRunText(run, "Before")
-		emitRunToolPart(run, { type: "tool_call", id: "call-1", name: "search", args: { q: "one" } })
-		emitRunToolPart(run, { type: "tool_result", id: "call-1", name: "search", result: "answer" })
+		emitRunParts(run, [{ type: "tool_call", id: "call-1", name: "search", args: { q: "one" } }])
+		emitRunParts(run, [{ type: "tool_result", id: "call-1", name: "search", result: "answer" }])
 		emitRunText(run, "After")
 		finishRun(run, "done")
 

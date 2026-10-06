@@ -9,6 +9,7 @@ import {
 	stringArgOr,
 	type BuiltinTool,
 	type ToolContext,
+	type ToolResult,
 } from "./types"
 
 const generationProperties = {
@@ -40,7 +41,7 @@ async function createImage(
 	args: Record<string, unknown>,
 	ctx: ToolContext | undefined,
 	edit: boolean,
-): Promise<string> {
+): Promise<ToolResult> {
 	ctx?.signal?.throwIfAborted()
 	const prompt = requiredStringArg(edit ? args.instruction : args.prompt, edit ? "instruction" : "prompt")
 	if (args.strength !== undefined)
@@ -85,13 +86,17 @@ async function createImage(
 			{ cause: error },
 		)
 	}
-	return llmString(edit ? "tool_results.image.edited" : "tool_results.image.generated", {
-		alt,
-		url: asset.url,
-		asset_id: asset.id,
-		warnings: "",
-		job_id: result.jobId,
-	})
+	return {
+		ok: true,
+		text: llmString(edit ? "tool_results.image.edited" : "tool_results.image.generated", {
+			alt,
+			url: asset.url,
+			asset_id: asset.id,
+			warnings: "",
+			job_id: result.jobId,
+		}),
+		attachments: [{ assetId: asset.id, alt }],
+	}
 }
 
 export const imageTools: BuiltinTool[] = [
@@ -174,11 +179,15 @@ export const imageTools: BuiltinTool[] = [
 
 			const asset = await saveAssetBuffer(buffer, { filename: sourceName, mimeType, source: "tool" })
 			const label = stringArgOr(alt, "alt", asset.filename)
-			return llmString("tool_results.image.attached", {
-				alt: label,
-				url: asset.url,
-				asset_id: asset.id,
-			})
+			return {
+				ok: true,
+				text: llmString("tool_results.image.attached", {
+					alt: label,
+					url: asset.url,
+					asset_id: asset.id,
+				}),
+				attachments: [{ assetId: asset.id, alt: label }],
+			}
 		},
 	},
 ]

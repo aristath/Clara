@@ -2,10 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { executeToolCalls } from "./tool-execution"
 import type { ToolExposure } from "./tool-exposure"
+import type { ToolResult } from "../tools/types"
 
 const mocks = vi.hoisted(() => ({
 	emitChatActivity: vi.fn(),
 	materializeToolResult: vi.fn(),
+	getAsset: vi.fn(),
+}))
+
+vi.mock("./assets", async (original) => ({
+	...(await original<typeof import("./assets")>()),
+	getAsset: mocks.getAsset,
 }))
 
 vi.mock("./run-state", () => ({
@@ -25,7 +32,7 @@ function toolCall(name: string): OpenAI.Chat.ChatCompletionChunk.Choice.Delta.To
 	}
 }
 
-function exposure(input: { result?: string; discovery?: boolean; error?: Error } = {}): ToolExposure {
+function exposure(input: { result?: string | ToolResult; discovery?: boolean; error?: Error } = {}): ToolExposure {
 	return {
 		visibleTools: () => [],
 		isDiscoveryTool: () => input.discovery ?? false,
@@ -36,10 +43,73 @@ function exposure(input: { result?: string; discovery?: boolean; error?: Error }
 describe("executeToolCalls", () => {
 	beforeEach(() => {
 		mocks.emitChatActivity.mockReset()
+		mocks.getAsset.mockReset()
 		mocks.materializeToolResult.mockImplementation((input: { result: string }) =>
 			Promise.resolve({ contextResult: input.result, file: null }),
 		)
 	})
+
+	it("commits canonical image parts with their tool result without adding them to model text", async () => {
+		mocks.getAsset.mockReturnValue({
+			id: "asset-1",
+			filename: "picture.png",
+			mimeType: "image/png",
+			url: "/api/assets/asset-1",
+		})
+		const onParts = vi.fn()
+		const messages = await executeToolCalls({
+			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [toolCall("generate_image")],
+			workspace: "/tmp",
+			toolExposure: exposure({
+				result: {
+					ok: true,
+					text: "Generated.",
+					attachments: [{ assetId: "asset-1", alt: "A picture" }, { assetId: "asset-1" }],
+				},
+			}),
+			onParts,
+		})
+		expect(messages[0].content).toBe("Generated.")
+		expect(onParts.mock.calls[1][0]).toEqual([
+			{ type: "tool_result", id: "call-generate_image", name: "generate_image", result: "Generated." },
+			expect.objectContaining({
+				type: "image",
+				assetId: "asset-1",
+				filename: "picture.png",
+				alt: "A picture",
+				source: "tool",
+			}),
+		])
+	})
+
+	it.each([null, new Error("database unavailable")])(
+		"preserves a successful image job when attachment lookup fails: %s",
+		async (failure) => {
+			mocks.getAsset.mockImplementation(() => {
+				if (failure instanceof Error) throw failure
+				return failure
+			})
+			const toolExposure = exposure({
+				result: { ok: true, text: "Job job-1 completed.", attachments: [{ assetId: "asset-1" }] },
+			})
+			const onParts = vi.fn()
+			const messages = await executeToolCalls({
+				run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+				requestIndex: 0,
+				toolCalls: [toolCall("generate_image")],
+				workspace: "/tmp",
+				toolExposure,
+				onParts,
+			})
+			expect(messages[0].content).toContain("Job job-1 completed.")
+			expect(messages[0].content).toContain("Do not generate a duplicate")
+			expect(onParts.mock.calls[1][0]).toHaveLength(1)
+			expect(onParts.mock.calls[1][0]).toMatchObject([{ type: "tool_result", result: messages[0].content }])
+			expect(toolExposure.execute).toHaveBeenCalledOnce()
+		},
+	)
 
 	it("keeps status tool traces visible", async () => {
 		const onTrace = vi.fn()
@@ -90,7 +160,10 @@ describe("executeToolCalls", () => {
 			toolCalls: [toolCall("first"), toolCall("second")],
 			workspace: "/tmp",
 			toolExposure: exposure(),
-			onPart: (part) => timeline.push(`part:${part.type}:${part.name}`),
+			onParts: (parts) => {
+				for (const part of parts)
+					timeline.push(`part:${part.type}:${"name" in part ? part.name : part.assetId}`)
+			},
 			onTrace: (trace) => {
 				const match = /Tool (call|result): `([^`]+)`/.exec(trace)
 				timeline.push(`trace:${match?.[1]}:${match?.[2]}`)

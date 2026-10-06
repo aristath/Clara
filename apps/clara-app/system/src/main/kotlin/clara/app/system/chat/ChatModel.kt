@@ -910,7 +910,7 @@ class ChatModel(
 				return@onStreamChunk
 			}
 			val type = chunk.event["type"]?.jsonPrimitive?.content
-			if (type !in setOf("text", "tool_call", "tool_result")) return@onStreamChunk
+			if (type !in setOf("text", "tool_call", "tool_result", "image")) return@onStreamChunk
 			val key = chunk.streamKey()
 			var changed = false
 			synchronized(streamLock) {
@@ -1072,7 +1072,7 @@ internal class BufferedChatStream(
 					}
 				}
 
-				"tool_call", "tool_result" -> parts += event
+				"tool_call", "tool_result", "image" -> parts += event
 			}
 		}
 		return buildJsonObject {

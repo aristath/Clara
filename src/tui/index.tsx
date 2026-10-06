@@ -16,9 +16,11 @@ import {
 	type EventDateParts,
 	type ClaraStatus,
 	type LocalChatMessage,
+	type MessageContent,
 	type SessionRow,
 	type TodoItem,
 } from "@clara/shared"
+import { getAssetPath } from "$lib/server/chat/assets"
 import { getEventHandle, type JsonObject } from "$lib/server/events/store"
 import { callMCPTool, canonicalMcpToolName } from "$lib/server/integrations/mcp"
 import { acquireMcpPool } from "$lib/server/integrations/mcp-pool"
@@ -26,6 +28,7 @@ import { serviceAuthHeaders } from "$lib/server/core/service-auth"
 import { startClaraServer } from "../server/runtime"
 
 const execFileAsync = promisify(execFile)
+const terminalImages = new Map<string, string>()
 const POLL_MS = 5000
 const WEATHER_POLL_MS = 30 * 60 * 1000
 const CURSOR_BLINK_MS = 500
@@ -562,7 +565,44 @@ function deriveConditions(condition: string): string[] {
 	return icons
 }
 
+async function openTerminalImage(index = terminalImages.size) {
+	const assetId = [...terminalImages.keys()][index - 1]
+	const path = assetId ? getAssetPath(assetId) : null
+	if (!path) {
+		state.notice = "Image not found."
+		render()
+		return
+	}
+	try {
+		await execFileAsync("xdg-open", [path], { timeout: 10_000 })
+		state.notice = ""
+	} catch (err) {
+		state.notice = errorMessage(err)
+	}
+	render()
+}
+
+function terminalMessageText(content: MessageContent): string {
+	return content.parts
+		.map((part) => {
+			if (part.type === "text") return tuiVisibleAssistantText(part.text)
+			if (part.type !== "image") return ""
+			terminalImages.set(part.assetId, part.filename)
+			const index = [...terminalImages.keys()].indexOf(part.assetId) + 1
+			return `Image ${index}: ${part.filename} — /image ${index} to open`
+		})
+		.filter(Boolean)
+		.join("\n")
+}
+
 async function sendChat() {
+	const imageCommand = /^\/image(?:\s+(\d+))?$/.exec(state.input.trim())
+	if (imageCommand) {
+		state.input = ""
+		inputCursor = 0
+		await openTerminalImage(imageCommand[1] ? Number(imageCommand[1]) : undefined)
+		return
+	}
 	const text = state.input.trim()
 	if (!text || state.busy) return
 	const controller = new AbortController()
@@ -598,9 +638,9 @@ async function sendChat() {
 		activeChatRunId = stream.runId
 		let visible = ""
 		const result = await clara.chat.readStream(stream.body, {
-			onVisibleText: (next) => {
+			onContent: (next) => {
 				if (controller.signal.aborted) return
-				visible = tuiVisibleAssistantText(next)
+				visible = terminalMessageText(next)
 				state.streaming = visible
 				touchChatActivity()
 				renderSoon()
@@ -610,6 +650,7 @@ async function sendChat() {
 		state.chatLines.push({ role: "assistant", text: visible.trim() || "(no visible reply)" })
 		state.notice = ""
 	} catch (err) {
+		if (state.streaming.trim()) state.chatLines.push({ role: "assistant", text: state.streaming })
 		if (chatCancelRequested || isAbortError(err)) {
 			state.chatLines.push({ role: "system", text: "Cancelled." })
 			state.notice = "Cancelled."
@@ -662,8 +703,9 @@ async function listTerminalSessionCandidates(): Promise<SessionRow[]> {
 
 async function loadTerminalChatLines(session: SessionRow): Promise<ChatLine[]> {
 	const messages = await clara.sessions.messages(session.id)
+	terminalImages.clear()
 	return messages.flatMap((message) => {
-		const text = displayText(message.content)
+		const text = message.role === "assistant" ? terminalMessageText(message.content) : displayText(message.content)
 		return text ? [{ role: message.role, text }] : []
 	})
 }
@@ -1168,6 +1210,10 @@ function inputLineWindow(
 
 function handleInkInput(input: string, key: Key) {
 	if (state.mode === "chat") touchChatActivity()
+	if (state.mode === "chat" && key.ctrl && input === "o") {
+		void openTerminalImage()
+		return
+	}
 	if (key.ctrl && input === "c") {
 		void shutdown()
 		return

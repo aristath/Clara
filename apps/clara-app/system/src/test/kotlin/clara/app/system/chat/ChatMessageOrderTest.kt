@@ -7,6 +7,24 @@ import org.junit.jupiter.api.Test
 
 class ChatMessageOrderTest {
 	@Test
+	fun `generated images survive later text and duplicate replay`() {
+		val stream = BufferedChatStream(startedAt = 1_000)
+		val image = buildJsonObject {
+			put("type", "image")
+			put("assetId", "asset-1")
+			put("filename", "generated.png")
+			put("mimeType", "image/png")
+			put("source", "tool")
+		}
+		stream.append(1, "Done.")
+		assertEquals(true, stream.append(0, image))
+		assertEquals(false, stream.append(0, image))
+		val parts = DisplayContent.render(stream.content()).parts
+		assertEquals("asset-1", (parts[0] as ChatPart.Image).assetId)
+		assertEquals("Done.", (parts[1] as ChatPart.Text).text)
+	}
+
+	@Test
 	fun `unacknowledged send blocks a duplicate start only in its own session`() {
 		val starting =
 			ChatMsg(

@@ -10,7 +10,7 @@ import {
 	emitRunCompact,
 	emitRunError,
 	emitRunSteer,
-	emitRunToolPart,
+	emitRunParts,
 	finishRun,
 	splitAssistantMessage,
 	type ChatRun,
@@ -414,8 +414,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				toolCalls: turn.toolCalls,
 				workspace,
 				toolExposure,
-				onPart: (part) => {
-					emitRunToolPart(run, part)
+				onParts: (parts) => {
+					emitRunParts(run, parts)
 				},
 			})
 			currentMessages.push(...toolResultMessages)

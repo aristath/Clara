@@ -558,6 +558,7 @@ export type ChatStreamEvent = (
 	| { type: "text"; text: string }
 	| ToolCallPart
 	| ToolResultPart
+	| ImagePart
 	| { type: "context"; usage: ChatContextUsage }
 	// `compact` is retained only for reading streams from older Core versions.
 	// New Core versions emit a distinct event that stale clients do not interpret

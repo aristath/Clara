@@ -18,7 +18,7 @@ import { scratchpadTools } from "./scratchpad"
 import { shellTools } from "./shell"
 import { statusTools } from "./status"
 import { todoTools } from "./todos"
-import { toolResultToText, type BuiltinTool, type ToolContext } from "./types"
+import { type BuiltinTool, type ToolContext, type ToolResult } from "./types"
 import { LOCAL_DATETIME_FORMAT } from "@clara/shared"
 import { applyLlmStringsToToolDefinition } from "../llm/strings"
 import type { ToolCatalogItem } from "$lib/types/tools"
@@ -178,11 +178,11 @@ export async function callBuiltinTool(
 	name: string,
 	args: Record<string, unknown>,
 	ctx?: ToolContext,
-): Promise<string | null> {
+): Promise<string | ToolResult | null> {
 	const tool = toolByName.get(name)
 	if (tool) {
 		const schema = tool.definition.type === "function" ? tool.definition.function.parameters : undefined
-		return toolResultToText(await tool.execute(normalizeToolArguments(args, schema), ctx))
+		return await tool.execute(normalizeToolArguments(args, schema), ctx)
 	}
 	const contextual = getContextualToolDefinitions(ctx).find(
 		(definition) => definition.type === "function" && definition.function.name === name,
