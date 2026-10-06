@@ -233,7 +233,7 @@ Messages use the app's multipart format:
 }
 ```
 
-The chat endpoint converts this internal format into the provider's OpenAI-compatible message format at request time. Still-image parts are loaded from local asset storage and sent as `image_url` data URLs. Video and GIF attachments are streamed from Clara's local workspace to a compatible inference server and sent as native `video_url` parts. Other files remain available at their explicit `@/` path so Clara can inspect them with its file and content tools. The model also receives each attached still image's local asset path so it can call `edit_image` for deterministic edits, or `attach_image` for images created by other tools.
+The chat endpoint converts this internal format into the provider's OpenAI-compatible message format at request time. Still-image parts are loaded from local asset storage and sent as `image_url` data URLs. Video and GIF attachments are streamed from Clara's local workspace to a compatible inference server and sent as native `video_url` parts. Other files remain available at their explicit `@/` path so Clara can inspect them with its file and content tools. The model also receives each attached still image's local asset path so it can call `edit_image` for semantic reference-image edits, `generate_image` for new images, or `attach_image` for images created by other tools.
 
 Messages are stored in SQLite with:
 

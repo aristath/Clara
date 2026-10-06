@@ -69,3 +69,26 @@ User agents and skills use shared overlay files under `~/.clara/agents` and
 Agents and skills load from Core first, then from `~/.clara`. If the
 same id exists in both places, the `~/.clara` file is the active customized
 version. UI edits to Core agents and skills write local overlay files.
+
+## Image Backend
+
+`generate_image` and `edit_image` use the resident Qwen-Image-2.1 service via its
+native asynchronous API. `IMAGEGEN_BASE_URL` defaults to `http://127.0.0.1:1234`;
+on a development workstation, set it to `http://clara.local:1234`. `IMAGEGEN_MODEL`
+defaults to `qwen-image-2.1-UC-Q8_0.gguf` and is checked against the backend before
+each submission. `IMAGEGEN_TIMEOUT_MS` defaults to `1800000` (30 minutes including
+queueing), with a maximum of one hour. HTTP requests have a 30-second timeout.
+
+GPU selection belongs to `qwen-image21-b60.service`, which pins its Vulkan backend
+to the Intel Arc Pro B60. Clara submits one image per job and never loads a second
+copy of the model or falls back to CPU/CUDA. Defaults are 1024 squared, 25 Euler
+steps, guidance 3, and a random seed. Output dimensions must be multiples of 32,
+256–1536 on each axis, and at most 1048576 pixels total to fit this deployment.
+Reference editing preserves aspect ratio approximately, with a default maximum
+edge of 1024. References must be PNG, JPEG, or WebP and at most 20 MiB.
+
+Chat cancellation and timeouts attempt to cancel queued jobs. The backend cannot
+interrupt an already running generation; the error retains the job ID and reports
+that it may finish in the background. Failed submissions and polls are never
+resubmitted automatically. The tools store successful PNGs as normal Clara assets.
+They pass prompts directly to the backend without adding a content filter.

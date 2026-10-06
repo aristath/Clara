@@ -16,6 +16,7 @@ export interface AgentRunOpts {
 }
 
 export interface ToolContext {
+	signal?: AbortSignal
 	skills?: Skill[]
 	sessionId?: string
 	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>

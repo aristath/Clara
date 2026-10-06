@@ -1,0 +1,150 @@
+import { setTimeout as delay } from "node:timers/promises"
+import { readImageDimensions } from "../chat/assets"
+
+export interface ImageGenerationInput {
+	prompt: string
+	negativePrompt?: string
+	width: number
+	height: number
+	steps: number
+	guidance: number
+	seed: number
+	reference?: Buffer
+}
+
+interface Job {
+	id: string
+	status: string
+	error?: { message?: string } | null
+	result?: { output_format?: string; images?: { b64_json?: string }[] } | null
+}
+
+const DEFAULT_MODEL = "qwen-image-2.1-UC-Q8_0.gguf"
+
+/** Use the resident B60 service; never spawn another model process or retry submission. */
+export async function generateQwenImage(
+	input: ImageGenerationInput,
+	options: { signal?: AbortSignal; timeoutMs?: number; pollMs?: number } = {},
+): Promise<{ buffer: Buffer; jobId: string }> {
+	const baseUrl = (process.env.IMAGEGEN_BASE_URL ?? "http://127.0.0.1:1234").replace(/\/$/, "")
+	const timeoutMs = options.timeoutMs ?? Number(process.env.IMAGEGEN_TIMEOUT_MS ?? 1_800_000)
+	if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3_600_000) {
+		throw new Error("IMAGEGEN_TIMEOUT_MS must be an integer from 1 to 3600000")
+	}
+	const deadline = AbortSignal.timeout(timeoutMs)
+	const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
+	let jobId: string | undefined
+	let terminal = false
+	let submissionStarted = false
+
+	const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
+		const response = await fetch(`${baseUrl}${path}`, {
+			...init,
+			signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+		})
+		if (!response.ok)
+			throw new Error(`Image backend HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`)
+		return (await response.json()) as T
+	}
+
+	try {
+		signal.throwIfAborted()
+		const capabilities = await request<{ model?: { name?: string } }>("/sdcpp/v1/capabilities")
+		const expectedModel = process.env.IMAGEGEN_MODEL ?? DEFAULT_MODEL
+		if (capabilities.model?.name !== expectedModel) {
+			throw new Error(
+				`Image backend model mismatch: expected ${expectedModel}, received ${capabilities.model?.name ?? "unknown"}`,
+			)
+		}
+		submissionStarted = true
+		const submitted = await request<Job>("/sdcpp/v1/img_gen", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({
+				prompt: input.prompt,
+				negative_prompt: input.negativePrompt ?? "",
+				width: input.width,
+				height: input.height,
+				seed: input.seed,
+				batch_count: 1,
+				output_format: "png",
+				ref_images: input.reference ? [input.reference.toString("base64")] : [],
+				// Qwen reference editing uses full denoising, not SD3.5 img2img strength.
+				strength: 1,
+				sample_params: {
+					sample_method: "euler",
+					sample_steps: input.steps,
+					guidance: { txt_cfg: input.guidance },
+				},
+				vae_tiling_params: { enabled: true },
+			}),
+		})
+		if (typeof submitted.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(submitted.id)) {
+			throw new Error("Image backend returned no valid job ID; submission will not be retried")
+		}
+		jobId = submitted.id
+		for (;;) {
+			const job = await request<Job>(`/sdcpp/v1/jobs/${jobId}`)
+			if (job.status === "completed") {
+				terminal = true
+				const encoded = job.result?.images?.[0]?.b64_json
+				if (
+					job.result?.output_format !== "png" ||
+					typeof encoded !== "string" ||
+					encoded.length > 24_000_000 ||
+					!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)
+				) {
+					throw new Error("Image backend returned an invalid PNG result")
+				}
+				const buffer = Buffer.from(encoded, "base64")
+				const dims = readImageDimensions(buffer, "image/png")
+				if (
+					!buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ||
+					dims.width !== input.width ||
+					dims.height !== input.height
+				) {
+					throw new Error("Image backend returned invalid image bytes or unexpected dimensions")
+				}
+				return { buffer, jobId }
+			}
+			if (job.status === "failed" || job.status === "cancelled") {
+				terminal = true
+				throw new Error(`Image job ${jobId} ${job.status}: ${job.error?.message ?? "no details"}`)
+			}
+			if (job.status !== "queued" && job.status !== "generating")
+				throw new Error(`Unexpected image job status: ${job.status}`)
+			await delay(options.pollMs ?? 2_000, undefined, { signal })
+		}
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error)
+		if (!jobId) {
+			if (submissionStarted)
+				throw new Error(
+					`${message}. Submission may have been accepted; do not submit a duplicate automatically.`,
+					{ cause: error },
+				)
+			throw error
+		}
+		if (terminal) throw error
+		let cleanup = "Cancellation could not be confirmed; the job may still run."
+		try {
+			const response = await fetch(`${baseUrl}/sdcpp/v1/jobs/${jobId}/cancel`, {
+				method: "POST",
+				signal: AbortSignal.timeout(5_000),
+			})
+			if (response.ok) {
+				const job = (await response.json()) as Job
+				cleanup =
+					job.status === "cancelled"
+						? "The queued job was cancelled."
+						: `The job is ${job.status}; it was not resubmitted.`
+			} else if (response.status === 409)
+				cleanup = "Generation is already running and cannot be interrupted; it may finish in the background."
+		} catch {
+			/* Preserve the original failure and job identity. */
+		}
+		throw new Error(`Image job ${jobId}: ${message}. ${cleanup} Do not submit a duplicate automatically.`, {
+			cause: error,
+		})
+	}
+}

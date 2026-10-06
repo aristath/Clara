@@ -46,7 +46,10 @@ export function createRunToolExposure(input: {
 	const openedParents = new Set<string>()
 	const builtinParentIds = new Set<string>()
 
-	for (const binding of builtinBindings(input.toolContext, input.permissionScope)) {
+	for (const binding of builtinBindings(
+		{ ...input.toolContext, signal: input.signal ?? input.toolContext?.signal },
+		input.permissionScope,
+	)) {
 		addBinding(bindings, binding)
 		builtinParentIds.add(binding.parentId)
 	}

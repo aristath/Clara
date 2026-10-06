@@ -30,7 +30,8 @@ The registry does not own tool behavior. It imports focused groups such as `file
 | `search_previous_chats` | Semantic search over previous chats                                               |
 | `list_tasks`            | List configured Clara tasks                                                       |
 | `run_task`              | Start a configured Clara task and return the durable run ID                       |
-| `edit_image`            | Run a Pillow edit script and attach the result                                    |
+| `generate_image`        | Generate an image with Qwen-Image-2.1 on the Intel B60 and attach the result      |
+| `edit_image`            | Edit an image with Qwen reference-image conditioning and attach the result        |
 | `attach_image`          | Attach an image from a file path or data URL                                      |
 | `set_status`            | Set Clara's visible terminal status text, including emojis                        |
 

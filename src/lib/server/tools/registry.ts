@@ -130,6 +130,7 @@ const toolCategories: Record<string, string> = {
 	delete_memory: "Memory",
 	search_previous_chats: "Chat",
 	read_chat_messages: "Chat",
+	generate_image: "Images",
 	edit_image: "Images",
 	attach_image: "Images",
 	spawn_agent: "Context",
