@@ -7,6 +7,26 @@ afterEach(() => {
 })
 
 describe("image tools", () => {
+	it("describes every speech argument independently, including conditional requirements", () => {
+		const tool = getBuiltinToolDefinitions().find(
+			(tool) => tool.type === "function" && tool.function.name === "generate_speech",
+		)!
+		if (tool.type !== "function") throw new Error("Speech tool missing")
+		expect(tool.function.parameters?.required).toEqual(["text"])
+		const properties = tool.function.parameters?.properties as Record<string, { description: string }>
+		expect(Object.keys(properties)).toHaveLength(22)
+		for (const [name, schema] of Object.entries(properties)) {
+			expect(schema.description, name).toMatch(/Required|Optional/)
+			expect(schema.description.length, name).toBeGreaterThan(70)
+		}
+		expect(properties.instructions.description).toContain("required in design")
+		expect(properties.voice.description).toContain("Qwen speaker")
+		expect(properties.temperature.description).toContain("default 0.9")
+		expect(new Set(Object.values(properties).map((schema) => schema.description)).size).toBe(22)
+		expect(getBuiltinToolCatalog().find((tool) => tool.name === "create_speech_clone_prompt")?.category).toBe(
+			"Voice",
+		)
+	})
 	it("exposes image generation, editing, and attachment tools", () => {
 		const names = getBuiltinToolDefinitions()
 			.filter((tool) => tool.type === "function")

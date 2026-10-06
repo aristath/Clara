@@ -127,3 +127,82 @@ with `{assetId}` (or `{test: true, device}` for a draft output test), and
 `DELETE /api/audio/playback` to stop the current user's stream. Asset playback
 uses the signed-in user's asset store; file paths and arbitrary URLs are rejected.
 Host playback requires `pactl`, `paplay`, and access to the user's audio session.
+
+## Complete generation controls
+
+The speech tool exposes the parameters honored by the provisioned `qwen-tts`
+0.1.1 public generation methods and underlying Qwen decoder. Its descriptions
+explicitly mark required, optional and conditionally required arguments, explain
+how each affects synthesis, and state defaults and accepted ranges. `voice`
+maps to SDK `speaker`, `instructions` to `instruct`, `reference_path` to local
+`ref_audio`, and `reference_text` to `ref_text`.
+
+Only `text` is unconditionally required. Design mode also requires
+`instructions`. Clone mode requires a `reference_path` and its exact
+`reference_text`, except that `x_vector_only_mode=true` permits no transcript.
+Alternatively, supply an owned `voice_clone_prompt` asset ID and omit the
+reference fields and `x_vector_only_mode`.
+
+All modes accept these optional decoder controls:
+
+- `non_streaming_mode`: defaults to true in Clara. False simulates incremental
+  text conditioning inside Qwen; attachment delivery still waits for a full WAV.
+- `do_sample`: defaults to true. False uses main-talker greedy decoding.
+- `top_k`: nonnegative integer, default 50; zero disables the top-k filter.
+- `top_p`: greater than zero and at most one, default 1; one disables nucleus
+  filtering.
+- `temperature`: finite positive number, default 0.9; lower reduces sampling
+  variation, higher increases it. This does not set speaking speed.
+- `repetition_penalty`: finite positive number, default 1.05; one disables the
+  penalty, values above one discourage repeated codec tokens.
+- `subtalker_dosample`, `subtalker_top_k`, `subtalker_top_p`,
+  `subtalker_temperature`: the equivalent controls for the remaining audio code
+  groups, defaulting to true, 50, 1, 0.9. They operate independently of main-talker
+  sampling; set both sampling switches false for greedy decoding throughout.
+- `max_new_tokens`: integer 2–8192 per clip, default 2048 in Clara. The model's
+  provisioned default is 8192. Main codec steps occur at approximately 12 Hz;
+  budgets include stopping tokens and small budgets can truncate the spoken
+  text. Clara retains the 2000-character input, 160-second output and 540-second
+  inference bounds. Cancellation is injected at the actual Transformers talker
+  loop because this installed Qwen implementation drops arbitrary outer kwargs.
+- `eos_token_id`: optional codec end-token override, integer 0–3071. Defaults to
+  the model's normal end token, 2150. Leave unset for normal speech; changing it
+  can stop prematurely or prevent normal stopping, and the model's original
+  special-token suppression remains in effect.
+
+Use `instructions` for expression, emotion, pitch, pace and emphasis. For example:
+
+```json
+{
+  "text": "It is good to finally have a voice!",
+  "voice": "Serena",
+  "language": "English",
+  "instructions": "Speak warmly, with gentle excitement and a relaxed pace.",
+  "do_sample": true,
+  "temperature": 0.8,
+  "top_p": 0.95,
+  "max_new_tokens": 512
+}
+```
+
+`text` can also be a list of 1–8 strings. Language, voice, instructions,
+reference paths, reference transcripts, clone prompt IDs, filenames and
+speaker-only flags may be scalars, singleton lists, or lists matching the text
+count. Mode and decoder controls apply to the whole batch. Clara submits clips
+sequentially, saves and attaches every completed clip, and preserves earlier
+clips if a later request fails or is cancelled. Scalar filenames receive
+numbered suffixes. Single-text requests use scalar arguments.
+
+`create_speech_clone_prompt` exposes Qwen's prompt-building API. It requires
+`reference_path`, requires `reference_text` unless `x_vector_only_mode=true`,
+and returns an owned asset ID for the `voice_clone_prompt` argument. The JSON
+format stores validated speaker embeddings, reference codec codes and mode
+metadata without pickle or arbitrary tensor loading. Prompts remain reusable
+across service restarts and GPU unloading. Other users' asset IDs are rejected.
+Prompt creation generates no speech and triggers no playback.
+
+`speech_voices` reports effective generation defaults for each model without
+loading it on the GPU. Arbitrary Transformers keyword arguments are deliberately
+not advertised: the installed Qwen generator ignores them. Model loading
+options such as device, dtype and attention implementation are service
+configuration, rather than per-utterance parameters; inference remains on B60.

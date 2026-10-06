@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { generateSpeech, speechVoices } from "./tts"
+import { createSpeechClonePrompt, generateSpeech, speechVoices } from "./tts"
 
 const fetchMock = vi.fn<typeof fetch>()
 const input = { input: "Hello", mode: "custom", language: "Auto" } as const
@@ -10,6 +10,19 @@ afterEach(() => {
 })
 const setup = () => vi.stubGlobal("fetch", fetchMock)
 describe("Qwen speech integration", () => {
+	it("creates a reusable prompt with bounded JSON delivery and no retries", async () => {
+		setup()
+		fetchMock.mockResolvedValue(Response.json({ format: "clara-qwen3-tts-clone-v1" }))
+		const reference = { reference_audio: "audio", x_vector_only_mode: true }
+		expect(JSON.parse((await createSpeechClonePrompt(reference)).toString())).toEqual({
+			format: "clara-qwen3-tts-clone-v1",
+		})
+		expect(fetchMock.mock.calls[0][0]).toBe("http://127.0.0.1:8893/v1/voice-clone-prompt")
+		expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toEqual(reference)
+		fetchMock.mockResolvedValue(new Response("busy", { status: 409 }))
+		await expect(createSpeechClonePrompt(reference)).rejects.toThrow(/409/)
+		expect(fetchMock).toHaveBeenCalledTimes(2)
+	})
 	it("submits once, passes cancellation and accepts only a WAV result", async () => {
 		setup()
 		const wav = Buffer.alloc(44)

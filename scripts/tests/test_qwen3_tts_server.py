@@ -113,5 +113,135 @@ class GpuGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(server.lock.locked())
 
 
+class GenerationParameterTests(unittest.TestCase):
+    def test_all_consumed_native_controls_are_in_request_schema(self):
+        import inspect
+
+        from qwen_tts.core.models.modeling_qwen3_tts import Qwen3TTSForConditionalGeneration
+
+        native = set(inspect.signature(Qwen3TTSForConditionalGeneration.generate).parameters)
+        native -= {
+            "self",
+            "input_ids",
+            "instruct_ids",
+            "ref_ids",
+            "voice_clone_prompt",
+            "languages",
+            "speakers",
+            "kwargs",
+        }
+        self.assertTrue(native <= set(server.SpeechInput.model_fields), native)
+
+    def test_invalid_values_fail_before_gpu_reservation(self):
+        from pydantic import ValidationError
+
+        for override in [
+            {"top_p": 0},
+            {"top_p": 2},
+            {"temperature": 0},
+            {"top_k": 1.2},
+            {"max_new_tokens": 8193},
+            {"eos_token_id": 3072},
+            {"do_sample": "false"},
+            {"subtalker_temperature": float("nan")},
+        ]:
+            with self.subTest(override=override), self.assertRaises(ValidationError):
+                server.SpeechInput(input="hello", **override)
+
+    def test_native_controls_and_cancellation_reach_actual_decoder(self):
+        from types import SimpleNamespace
+
+        import numpy as np
+
+        captured = {}
+
+        class Talker:
+            def generate(self, **kwargs):
+                captured.update(kwargs)
+
+        talker = Talker()
+
+        def generate(**kwargs):
+            talker.generate(**kwargs)
+            return [np.zeros(24000, dtype=np.float32)], 24000
+
+        fake = SimpleNamespace(model=SimpleNamespace(talker=talker), generate_custom_voice=generate)
+        values = {
+            "non_streaming_mode": False,
+            "do_sample": False,
+            "top_k": 0,
+            "top_p": 0.8,
+            "temperature": 0.7,
+            "repetition_penalty": 1.1,
+            "subtalker_dosample": False,
+            "subtalker_top_k": 10,
+            "subtalker_top_p": 0.9,
+            "subtalker_temperature": 0.8,
+            "max_new_tokens": 4096,
+            "eos_token_id": 2150,
+        }
+        server.lock = threading.Lock()
+        server.lock.acquire()
+        with (
+            patch.object(server, "load_model", return_value=fake),
+            patch.object(server, "unload_model"),
+            patch.object(server.torch.xpu, "reset_peak_memory_stats"),
+            patch.object(server.torch.xpu, "synchronize"),
+        ):
+            result = server.synthesize(
+                server.SpeechInput(input="hello", **values), None, threading.Event()
+            )
+        self.assertEqual(result[:4], b"RIFF")
+        for key, value in values.items():
+            self.assertEqual(captured[key], value)
+        self.assertIn("stopping_criteria", captured)
+        self.assertNotIn("generate", talker.__dict__)
+        self.assertFalse(server.lock.locked())
+
+    def test_embedding_only_reference_does_not_require_transcript(self):
+        import base64
+        import io
+
+        import numpy as np
+        import soundfile as sf
+
+        audio = io.BytesIO()
+        sf.write(audio, np.zeros(24000), 24000, format="WAV")
+        data = server.SpeechInput(
+            input="hello",
+            mode="clone",
+            reference_audio=base64.b64encode(audio.getvalue()).decode(),
+            x_vector_only_mode=True,
+        )
+        self.assertIsNotNone(server.validate_input(data))
+        with self.assertRaises(server.HTTPException):
+            server.validate_input(data.model_copy(update={"x_vector_only_mode": False}))
+
+    def test_prompt_shape_finiteness_and_conflicting_reference_validation(self):
+        from pydantic import ValidationError
+
+        prompt = {
+            "format": "clara-qwen3-tts-clone-v1",
+            "speaker_embedding": [0.0] * 2048,
+            "x_vector_only_mode": True,
+        }
+        data = server.SpeechInput(input="hello", mode="clone", voice_clone_prompt=prompt)
+        self.assertIsNone(server.validate_input(data))
+        with self.assertRaises(server.HTTPException):
+            server.validate_input(
+                server.SpeechInput(
+                    input="hello", mode="clone", voice_clone_prompt=prompt, x_vector_only_mode=False
+                )
+            )
+        for invalid in [
+            dict(prompt, speaker_embedding=[0.0]),
+            dict(prompt, speaker_embedding=[float("nan")] * 2048),
+            dict(prompt, x_vector_only_mode=False),
+            dict(prompt, ref_code=[[1] * 16]),
+        ]:
+            with self.subTest(invalid=list(invalid)), self.assertRaises(ValidationError):
+                server.ClonePrompt(**invalid)
+
+
 if __name__ == "__main__":
     unittest.main()
