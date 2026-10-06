@@ -283,7 +283,9 @@ class DataSyncService : Service() {
 	): Int {
 		startForegroundMessaging()
 		startRequested = true
-		if (!::engine.isInitialized) {
+		// Storage setup assigns the engine before schedules and INSTANCE are ready.
+		// Let initialization start the connection once the whole service is usable.
+		if (INSTANCE !== this) {
 			Unit
 		} else if (connected) {
 			// App reopened while already live — don't disturb the connection.
