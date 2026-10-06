@@ -251,6 +251,10 @@ function assistantWireMessages(
 			pendingText += stripToolAnnotations(part.text)
 			continue
 		}
+		if (part.type === "audio") {
+			pendingText += `\n[Audio: ${part.filename}]${part.transcript ? ` ${part.transcript}` : ""}\n`
+			continue
+		}
 		if (part.type === "tool_result") {
 			pendingText += formatToolResultTrace(part.name, limitToolResultText(part.result))
 			continue

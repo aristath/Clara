@@ -407,6 +407,21 @@ select {
 	font-size: 0.875rem;
 }
 
+.chat-message-audio {
+	display: grid;
+	gap: 0.5rem;
+	width: min(100%, 32rem);
+	margin-block: 0.75rem;
+}
+
+.chat-message-audio audio {
+	width: 100%;
+}
+
+.chat-message-audio p {
+	white-space: pre-wrap;
+}
+
 .message-images {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(8rem, 14rem));

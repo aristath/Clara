@@ -99,6 +99,14 @@ sealed interface ChatPart {
 		val sizeBytes: Long? = null,
 	) : ChatPart
 
+	data class Audio(
+		val assetId: String,
+		val filename: String,
+		val mimeType: String,
+		val transcript: String? = null,
+		val sizeBytes: Long? = null,
+	) : ChatPart
+
 	data class Tool(
 		val name: String,
 		val detail: String,
@@ -910,7 +918,7 @@ class ChatModel(
 				return@onStreamChunk
 			}
 			val type = chunk.event["type"]?.jsonPrimitive?.content
-			if (type !in setOf("text", "tool_call", "tool_result", "image")) return@onStreamChunk
+			if (type !in setOf("text", "tool_call", "tool_result", "image", "audio")) return@onStreamChunk
 			val key = chunk.streamKey()
 			var changed = false
 			synchronized(streamLock) {
@@ -1072,7 +1080,7 @@ internal class BufferedChatStream(
 					}
 				}
 
-				"tool_call", "tool_result", "image" -> parts += event
+				"tool_call", "tool_result", "image", "audio" -> parts += event
 			}
 		}
 		return buildJsonObject {
@@ -1276,6 +1284,15 @@ internal object DisplayContent {
 								po["height"]?.jsonPrimitive?.content?.toIntOrNull(),
 								po["sizeBytes"]?.jsonPrimitive?.content?.toLongOrNull(),
 							)
+					}
+
+					"audio" -> {
+						val assetId = po["assetId"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank) ?: continue
+						val mime = po["mimeType"]?.jsonPrimitive?.content?.takeIf { it.startsWith("audio/") } ?: continue
+						rich += ChatPart.Audio(
+							assetId, po["filename"]?.jsonPrimitive?.content ?: "speech.wav", mime,
+							po["transcript"]?.jsonPrimitive?.content, po["sizeBytes"]?.jsonPrimitive?.content?.toLongOrNull(),
+						)
 					}
 
 					"external_context" -> {

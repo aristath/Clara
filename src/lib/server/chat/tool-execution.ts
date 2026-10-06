@@ -6,6 +6,7 @@ import {
 	shouldShowToolStreamTrace,
 	type ToolCallPart,
 	type ImagePart,
+	type AudioPart,
 	imagePartFromAsset,
 	type ToolResultPart,
 } from "@clara/shared"
@@ -23,7 +24,7 @@ export interface ExecuteToolCallsInput {
 	workspace: string
 	toolExposure: ToolExposure
 	/** Exact execution-order part, emitted immediately before its visible trace. */
-	onParts?: (parts: (ToolCallPart | ToolResultPart | ImagePart)[]) => void
+	onParts?: (parts: (ToolCallPart | ToolResultPart | ImagePart | AudioPart)[]) => void
 	onTrace?: (chunk: string) => void
 }
 
@@ -38,7 +39,7 @@ export async function executeToolCalls(
 		input.onParts?.([{ type: "tool_call", id: toolCall.id!, name, args: rawArguments }])
 		let expandedArgs: Record<string, unknown> = {}
 		let result: string
-		const attachments: ImagePart[] = []
+		const attachments: (ImagePart | AudioPart)[] = []
 		let startedEmitted = false
 		const discovery = input.toolExposure.isDiscoveryTool(name)
 		try {
@@ -61,13 +62,27 @@ export async function executeToolCalls(
 				for (const ref of output.attachments ?? []) {
 					try {
 						const asset = getAsset(ref.assetId)
-						if (!asset?.mimeType.startsWith("image/")) throw new Error("Image asset unavailable")
+						if (!asset || (!asset.mimeType.startsWith("image/") && !asset.mimeType.startsWith("audio/")))
+							throw new Error("Attachment asset unavailable")
 						if (!attachments.some((part) => part.assetId === asset.id))
-							attachments.push({ ...imagePartFromAsset(asset, { source: "tool" }), alt: ref.alt })
+							attachments.push(
+								asset.mimeType.startsWith("audio/")
+									? {
+											type: "audio",
+											assetId: asset.id,
+											filename: asset.filename,
+											mimeType: asset.mimeType,
+											url: asset.url,
+											sizeBytes: asset.sizeBytes,
+											transcript: ref.transcript,
+											source: "tool",
+										}
+									: { ...imagePartFromAsset(asset, { source: "tool" }), alt: ref.alt },
+							)
 					} catch {
-						// The image job already succeeded. A metadata lookup failure must
+						// The generation job already succeeded. A metadata lookup failure must
 						// not report the tool as failed and encourage duplicate generation.
-						result += `\nImage ${ref.assetId} was saved, but its chat attachment is unavailable. Do not generate a duplicate automatically.`
+						result += `\nAttachment ${ref.assetId} was saved, but its chat attachment is unavailable. Do not generate a duplicate automatically.`
 					}
 				}
 			}

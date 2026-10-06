@@ -25,6 +25,17 @@ export interface ImagePart {
 	source?: "upload" | "camera" | "generated" | "tool"
 }
 
+export interface AudioPart {
+	type: "audio"
+	assetId: string
+	mimeType: string
+	filename: string
+	url?: string
+	transcript?: string
+	sizeBytes?: number | null
+	source?: "generated" | "tool"
+}
+
 export interface ToolCallPart {
 	type: "tool_call"
 	/** Provider tool-call id; pairs with the matching ToolResultPart. */
@@ -60,9 +71,9 @@ export interface ExternalContextPart {
 
 export type ChatAttachmentPart = ImagePart | ExternalContextPart
 
-export type MessagePart = TextPart | ImagePart | ToolCallPart | ToolResultPart | ExternalContextPart
+export type MessagePart = TextPart | ImagePart | AudioPart | ToolCallPart | ToolResultPart | ExternalContextPart
 
-// version 1: text/image only. version 2: may also carry tool_call/tool_result parts.
+// version 1: text/image/audio only. version 2: may also carry tool_call/tool_result parts.
 // version 3: may also carry explicitly untrusted external context.
 export interface MessageContent {
 	version: 1 | 2 | 3
@@ -559,6 +570,7 @@ export type ChatStreamEvent = (
 	| ToolCallPart
 	| ToolResultPart
 	| ImagePart
+	| AudioPart
 	| { type: "context"; usage: ChatContextUsage }
 	// `compact` is retained only for reading streams from older Core versions.
 	// New Core versions emit a distinct event that stale clients do not interpret
@@ -813,8 +825,8 @@ export function displayText(content: MessageContent): string {
 		.map((part) => {
 			if (part.type === "text") return part.text
 			// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- `||` intentionally falls through on an empty-string alt/filename to the next label source; `??` would keep "" and firstNonEmpty would trim the verbatim display label, both changing rendered output
-			const label = part.alt || part.filename || "image"
-			return `[Image: ${label}]`
+			const label = (part.type === "image" ? part.alt : undefined) || part.filename || part.type
+			return `[${part.type === "audio" ? "Audio" : "Image"}: ${label}]`
 		})
 	return parts.join("\n").trim()
 }
@@ -858,6 +870,24 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				text: typeof raw.text === "string" ? raw.text : "",
 				capturedAt: typeof raw.capturedAt === "number" && Number.isFinite(raw.capturedAt) ? raw.capturedAt : 0,
 				untrusted: true,
+			})
+		}
+		if (
+			raw.type === "audio" &&
+			typeof raw.assetId === "string" &&
+			raw.assetId.trim() &&
+			typeof raw.mimeType === "string" &&
+			raw.mimeType.startsWith("audio/")
+		) {
+			normalized.push({
+				type: "audio",
+				assetId: raw.assetId,
+				mimeType: raw.mimeType,
+				filename: typeof raw.filename === "string" ? raw.filename : "speech.wav",
+				url: `/api/assets/${encodeURIComponent(raw.assetId)}`,
+				transcript: typeof raw.transcript === "string" ? raw.transcript : undefined,
+				sizeBytes: typeof raw.sizeBytes === "number" ? raw.sizeBytes : null,
+				source: raw.source === "generated" || raw.source === "tool" ? raw.source : undefined,
 			})
 		}
 		if (raw.type === "image" && typeof raw.assetId === "string") {

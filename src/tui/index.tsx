@@ -30,6 +30,7 @@ import { startClaraServer } from "../server/runtime"
 
 const execFileAsync = promisify(execFile)
 const terminalImages = new Map<string, string>()
+const terminalAudio = new Map<string, string>()
 const POLL_MS = 5000
 const WEATHER_POLL_MS = 30 * 60 * 1000
 const CURSOR_BLINK_MS = 500
@@ -566,11 +567,11 @@ function deriveConditions(condition: string): string[] {
 	return icons
 }
 
-async function openTerminalImage(index = terminalImages.size) {
+async function openTerminalAsset(assets: Map<string, string>, index = assets.size) {
 	try {
-		const assetId = [...terminalImages.keys()][index - 1]
+		const assetId = [...assets.keys()][index - 1]
 		const path = assetId ? getAssetPath(assetId) : null
-		if (!path) throw new Error("Image not found.")
+		if (!path) throw new Error("Attachment not found.")
 		// Clara's desktop service runs in Toolbox; open the image with the host's
 		// viewer rather than requiring graphical applications inside the container.
 		const toolbox = existsSync("/run/.toolboxenv")
@@ -588,6 +589,11 @@ function terminalMessageText(content: MessageContent): string {
 	return content.parts
 		.map((part) => {
 			if (part.type === "text") return tuiVisibleAssistantText(part.text)
+			if (part.type === "audio") {
+				terminalAudio.set(part.assetId, part.filename)
+				const index = [...terminalAudio.keys()].indexOf(part.assetId) + 1
+				return `Audio ${index}: ${part.filename} — /audio ${index} to play`
+			}
 			if (part.type !== "image") return ""
 			terminalImages.set(part.assetId, part.filename)
 			const index = [...terminalImages.keys()].indexOf(part.assetId) + 1
@@ -598,11 +604,14 @@ function terminalMessageText(content: MessageContent): string {
 }
 
 async function sendChat() {
-	const imageCommand = /^\/image(?:\s+(\d+))?$/.exec(state.input.trim())
+	const imageCommand = /^\/(image|audio)(?:\s+(\d+))?$/.exec(state.input.trim())
 	if (imageCommand) {
 		state.input = ""
 		inputCursor = 0
-		await openTerminalImage(imageCommand[1] ? Number(imageCommand[1]) : undefined)
+		await openTerminalAsset(
+			imageCommand[1] === "audio" ? terminalAudio : terminalImages,
+			imageCommand[2] ? Number(imageCommand[2]) : undefined,
+		)
 		return
 	}
 	const text = state.input.trim()
@@ -706,6 +715,7 @@ async function listTerminalSessionCandidates(): Promise<SessionRow[]> {
 async function loadTerminalChatLines(session: SessionRow): Promise<ChatLine[]> {
 	const messages = await clara.sessions.messages(session.id)
 	terminalImages.clear()
+	terminalAudio.clear()
 	return messages.flatMap((message) => {
 		const text = message.role === "assistant" ? terminalMessageText(message.content) : displayText(message.content)
 		return text ? [{ role: message.role, text }] : []
@@ -1213,7 +1223,7 @@ function inputLineWindow(
 function handleInkInput(input: string, key: Key) {
 	if (state.mode === "chat") touchChatActivity()
 	if (state.mode === "chat" && key.ctrl && input === "o") {
-		void openTerminalImage()
+		void openTerminalAsset(terminalImages)
 		return
 	}
 	if (key.ctrl && input === "c") {

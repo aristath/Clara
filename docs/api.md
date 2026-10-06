@@ -34,6 +34,26 @@ The response is `application/x-ndjson`. Each line is one JSON event:
 { "type": "error", "error": "message" }
 ```
 
+Clients requesting `x-clara-chat-stream: structured` also receive tool and
+attachment events. Speech tools emit a canonical asset reference such as:
+
+```json
+{
+  "type": "audio",
+  "assetId": "uuid",
+  "filename": "clara-speech.wav",
+  "mimeType": "audio/wav",
+  "url": "/api/assets/uuid",
+  "transcript": "Hello",
+  "source": "tool"
+}
+```
+
+The audio part is stored in the assistant message before it is streamed, and is
+retained on cancellation, replay and history reload. Retrieve audio through the
+authenticated asset endpoint or the Clara pipe; clients derive the endpoint from
+the asset ID rather than trusting a supplied playback URL.
+
 ### `GET /api/chat`
 
 Reconnect to an active or recently completed chat run by `runId` or `sessionId`.

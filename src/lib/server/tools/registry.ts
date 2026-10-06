@@ -7,6 +7,7 @@ import { cookingTools } from "./cooking"
 import { callContextualTool, getContextualToolDefinitions } from "./contextual"
 import { filesystemTools } from "./filesystem"
 import { imageTools } from "./images"
+import { speechTools } from "./speech"
 import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
 import { phoneNotificationTools } from "./phone-notifications"
@@ -45,6 +46,7 @@ const tools: BuiltinTool[] = [
 	...memoryTools,
 	...chatTools,
 	...imageTools,
+	...speechTools,
 ]
 
 const toolByName = buildToolIndex(tools)
@@ -133,6 +135,8 @@ const toolCategories: Record<string, string> = {
 	generate_image: "Images",
 	edit_image: "Images",
 	attach_image: "Images",
+	speech_voices: "Voice",
+	generate_speech: "Voice",
 	spawn_agent: "Context",
 	load_skill: "Context",
 	propose_identity_edit: "Identity",

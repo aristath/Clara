@@ -6,6 +6,16 @@ import org.junit.jupiter.api.Test
 
 class DisplayContentTest {
 	@Test
+	fun `speech audio retains its transcript through history and live stream rendering`() {
+		val audio = """{"type":"audio","assetId":"speech-1","filename":"clara.wav","mimeType":"audio/wav","transcript":"Hello","sizeBytes":2000}"""
+		val expected = ChatPart.Audio("speech-1", "clara.wav", "audio/wav", "Hello", 2000)
+		assertEquals(listOf(expected), DisplayContent.render("""{"version":1,"parts":[$audio]}""").parts)
+		val stream = BufferedChatStream(startedAt = 1_000)
+		stream.append(1L, kotlinx.serialization.json.Json.parseToJsonElement(audio).let { it as kotlinx.serialization.json.JsonObject })
+		assertEquals(listOf(expected), DisplayContent.render(stream.content()).parts)
+	}
+
+	@Test
 	fun `structured messages preserve text images and tool activity`() {
 		val content =
 			"""{"version":2,"parts":[{"type":"text","text":"(performed a tool call)\n\n<!-- clara-tool-trace:start -->\nTool call: `calendar`\n\n```json\n{\"day\":\"today\"}\n```\n<!-- clara-tool-trace:end -->\n<!-- clara-tool-trace:start -->\nTool result: `calendar`\n\n```text\n2 events\n```\n<!-- clara-tool-trace:end -->\nDone"},{"type":"image","assetId":"asset-1","filename":"chart.png","mimeType":"image/png"},{"type":"tool_call","name":"calendar","args":"{\"day\":\"today\"}"},{"type":"tool_result","name":"calendar","result":"2 events"}]}"""
@@ -152,6 +162,7 @@ $detail
 					is ChatPart.Text -> "Text".takeIf { part.text.isNotBlank() }
 					is ChatPart.Tool -> "${if (part.error) "Error" else if (part.result) "Result" else "Call"}:${part.detail}"
 					is ChatPart.Image -> "Image"
+					is ChatPart.Audio -> "Audio"
 					is ChatPart.ExternalContext -> "External context"
 				}
 			},
@@ -221,6 +232,7 @@ $detail
 			is ChatPart.Text -> part.text.takeIf(String::isNotBlank)?.let { "Text:${it.trim()}" }
 			is ChatPart.Tool -> "${if (part.result) "Result" else "Call"}:${part.detail}"
 			is ChatPart.Image -> "Image"
+			is ChatPart.Audio -> "Audio"
 			is ChatPart.ExternalContext -> "External context"
 		}
 }

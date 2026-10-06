@@ -78,6 +78,9 @@ on a development workstation, set it to `http://clara.local:1234`. `IMAGEGEN_MOD
 defaults to `qwen-image-2.1-UC-Q8_0.gguf` and is checked against the backend before
 each submission. `IMAGEGEN_TIMEOUT_MS` defaults to `1800000` (30 minutes including
 queueing), with a maximum of one hour. HTTP requests have a 30-second timeout.
+On the B60 deployment, port 1234 is the shared GPU gateway; the native image
+backend is private on loopback port 1235. Overlapping image/speech submissions
+return a busy response before another job is accepted.
 
 GPU selection belongs to `qwen-image21-b60.service`, which pins its Vulkan backend
 to the Intel Arc Pro B60. Clara submits one image per job and never loads a second
@@ -92,3 +95,10 @@ interrupt an already running generation; the error retains the job ID and report
 that it may finish in the background. Failed submissions and polls are never
 resubmitted automatically. The tools store successful PNGs as normal Clara assets.
 They pass prompts directly to the backend without adding a content filter.
+
+## Speech Backend
+
+`speech_voices` and `generate_speech` use the Qwen3-TTS B60 service on loopback
+port 8893. `TTS_BASE_URL` overrides its address; `TTS_TIMEOUT_MS` defaults to ten
+minutes. Generated WAVs are attached to chat with playback controls and a
+transcript. See [voice setup and tool modes](voice.md).

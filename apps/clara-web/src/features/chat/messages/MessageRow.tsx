@@ -11,6 +11,7 @@ import { useMemo } from "react"
 import { Button, IconButton, Spinner, Text, Textarea } from "@/ui"
 import { ExternalContextParts } from "./ExternalContextParts"
 import { MarkdownSegments } from "./MarkdownSegments"
+import { MessageAudio } from "./MessageAudio"
 import { MessageImages } from "./MessageImages"
 import { ReactionRow } from "./ReactionRow"
 import { StructuredToolParts } from "./StructuredToolParts"
@@ -134,6 +135,8 @@ export function MessageRow({
 					if (part.type === "external_context") {
 						return <ExternalContextParts key={`context:${part.source}:${index}`} parts={[part]} />
 					}
+					if (part.type === "audio")
+						return <MessageAudio key={`audio:${part.assetId}:${index}`} part={part} />
 					return <MessageImages key={`image:${part.assetId}:${index}`} images={[part]} />
 				})}
 			</div>
