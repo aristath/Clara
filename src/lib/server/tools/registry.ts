@@ -137,6 +137,7 @@ const toolCategories: Record<string, string> = {
 	attach_image: "Images",
 	speech_voices: "Voice",
 	generate_speech: "Voice",
+	create_speech_clone_prompt: "Voice",
 	spawn_agent: "Context",
 	load_skill: "Context",
 	propose_identity_edit: "Identity",

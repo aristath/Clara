@@ -13,7 +13,7 @@ import threading
 import time
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
 import numpy as np
@@ -21,8 +21,8 @@ import soundfile as sf
 import torch
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field
-from qwen_tts import Qwen3TTSModel
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from qwen_tts import Qwen3TTSModel, VoiceClonePromptItem
 from transformers import StoppingCriteria, StoppingCriteriaList
 
 ROOT = Path(os.environ.get("QWEN_TTS_ROOT", str(Path.home() / "qwen3-tts-b60")))
@@ -118,8 +118,43 @@ app = FastAPI(lifespan=lifespan)
 image_app = FastAPI()
 
 
+class ClonePrompt(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    format: Literal["clara-qwen3-tts-clone-v1"]
+    speaker_embedding: list[float] = Field(min_length=2048, max_length=2048)
+    ref_code: list[list[Annotated[int, Field(ge=0, le=2047)]]] | None = Field(
+        default=None, min_length=1, max_length=512
+    )
+    x_vector_only_mode: bool
+    ref_text: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def compatible(self):
+        if self.x_vector_only_mode:
+            if self.ref_code is not None:
+                raise ValueError("Speaker-only prompts must not contain reference codes")
+        elif not self.ref_text or not self.ref_text.strip() or not self.ref_code:
+            raise ValueError("ICL prompts require reference codes and transcript")
+        if self.ref_code and any(len(frame) != 16 for frame in self.ref_code):
+            raise ValueError("Each reference code frame must contain 16 codes")
+        return self
+
+    def item(self):
+        return VoiceClonePromptItem(
+            ref_code=torch.tensor(self.ref_code, dtype=torch.long, device="xpu:0")
+            if self.ref_code
+            else None,
+            ref_spk_embedding=torch.tensor(
+                self.speaker_embedding, dtype=torch.float32, device="xpu:0"
+            ),
+            x_vector_only_mode=self.x_vector_only_mode,
+            icl_mode=not self.x_vector_only_mode,
+            ref_text=self.ref_text,
+        )
+
+
 class SpeechInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
     input: str = Field(min_length=1, max_length=2000)
     mode: Literal["custom", "design", "clone"] = "custom"
     language: str = "Auto"
@@ -127,6 +162,20 @@ class SpeechInput(BaseModel):
     instructions: str = Field(default="", max_length=1000)
     reference_audio: str | None = Field(default=None, max_length=14_000_000)
     reference_text: str | None = Field(default=None, max_length=2000)
+    voice_clone_prompt: ClonePrompt | None = None
+    x_vector_only_mode: bool = False
+    non_streaming_mode: bool = True
+    do_sample: bool | None = None
+    top_k: int | None = Field(default=None, ge=0)
+    top_p: float | None = Field(default=None, gt=0, le=1)
+    temperature: float | None = Field(default=None, gt=0)
+    repetition_penalty: float | None = Field(default=None, gt=0)
+    subtalker_dosample: bool | None = None
+    subtalker_top_k: int | None = Field(default=None, ge=0)
+    subtalker_top_p: float | None = Field(default=None, gt=0, le=1)
+    subtalker_temperature: float | None = Field(default=None, gt=0)
+    max_new_tokens: int = Field(default=2048, ge=2, le=8192)
+    eos_token_id: int | None = Field(default=None, ge=0, le=3071)
 
 
 def validate_input(data):
@@ -140,9 +189,26 @@ def validate_input(data):
         raise HTTPException(422, "Voice design requires instructions describing the voice")
     reference = None
     if data.mode == "clone":
-        if not data.reference_audio or not data.reference_text or not data.reference_text.strip():
+        if data.voice_clone_prompt is not None:
+            if (
+                data.reference_audio is not None
+                or data.reference_text is not None
+                or "x_vector_only_mode" in data.model_fields_set
+            ):
+                raise HTTPException(
+                    422, "voice_clone_prompt replaces reference audio, text and x_vector_only_mode"
+                )
+            if data.instructions:
+                raise HTTPException(422, "Clone mode does not support instructions")
+            return None
+        if not data.reference_audio or (
+            not data.x_vector_only_mode
+            and (not data.reference_text or not data.reference_text.strip())
+        ):
             raise HTTPException(
-                422, "Voice cloning requires reference_audio and its reference_text"
+                422,
+                "Voice cloning requires reference_audio; reference_text is required "
+                "unless x_vector_only_mode=true",
             )
         if data.instructions:
             raise HTTPException(422, "Clone mode does not support instructions")
@@ -160,8 +226,16 @@ def validate_input(data):
                 reference = (samples, source.samplerate)
         except Exception as error:
             raise HTTPException(422, f"Invalid reference audio: {error}") from error
-    elif data.reference_audio is not None or data.reference_text is not None:
-        raise HTTPException(422, "Reference audio/text requires clone mode")
+    elif (
+        data.reference_audio is not None
+        or data.reference_text is not None
+        or data.voice_clone_prompt is not None
+        or "x_vector_only_mode" in data.model_fields_set
+    ):
+        raise HTTPException(
+            422,
+            "Reference audio/text, voice_clone_prompt and x_vector_only_mode require clone mode",
+        )
     return reference
 
 
@@ -173,32 +247,101 @@ class Cancelled(StoppingCriteria):
         return self.event.is_set() or time.monotonic() >= self.deadline
 
 
-def synthesize(data, reference, cancelled):
+@contextmanager
+def generation_guard(current, stop):
+    # qwen-tts 0.1.1 drops arbitrary kwargs in its outer generate method.
+    # Enforce cancellation/deadline at the actual Transformers talker loop.
+    talker = current.model.talker
+    original = talker.generate
+    previous = talker.__dict__.get("generate")
+
+    def generate(*args, **kwargs):
+        kwargs["stopping_criteria"] = StoppingCriteriaList([stop])
+        return original(*args, **kwargs)
+
+    talker.generate = generate
+    try:
+        yield
+    finally:
+        if previous is None:
+            del talker.generate
+        else:
+            talker.generate = previous
+        original = None
+
+
+def synthesize(data, reference, cancelled, prompt_only=False):
     started = time.monotonic()
     current = None
+    item = None
     try:
         current = load_model(data.mode)
         if cancelled.is_set():
             raise RuntimeError("Speech request cancelled")
+        if prompt_only:
+            item = current.create_voice_clone_prompt(
+                ref_audio=reference,
+                ref_text=data.reference_text,
+                x_vector_only_mode=data.x_vector_only_mode,
+            )[0]
+            value = ClonePrompt(
+                format="clara-qwen3-tts-clone-v1",
+                speaker_embedding=item.ref_spk_embedding.detach().cpu().tolist(),
+                ref_code=item.ref_code.detach().cpu().tolist()
+                if item.ref_code is not None
+                else None,
+                x_vector_only_mode=item.x_vector_only_mode,
+                ref_text=item.ref_text,
+            )
+            item = None
+            return value.model_dump_json().encode()
         stop = Cancelled(cancelled, started + 540)
         params = {
             "text": data.input,
             "language": data.language,
-            "non_streaming_mode": True,
-            "max_new_tokens": 2048,
+            "non_streaming_mode": data.non_streaming_mode,
+            "max_new_tokens": data.max_new_tokens,
             "stopping_criteria": StoppingCriteriaList([stop]),
         }
+        for name in (
+            "do_sample",
+            "top_k",
+            "top_p",
+            "temperature",
+            "repetition_penalty",
+            "subtalker_dosample",
+            "subtalker_top_k",
+            "subtalker_top_p",
+            "subtalker_temperature",
+            "eos_token_id",
+        ):
+            value = getattr(data, name)
+            if value is not None:
+                params[name] = value
         torch.xpu.reset_peak_memory_stats()
-        if data.mode == "custom":
-            wavs, rate = current.generate_custom_voice(
-                **params, speaker=data.voice, instruct=data.instructions
-            )
-        elif data.mode == "design":
-            wavs, rate = current.generate_voice_design(**params, instruct=data.instructions)
-        else:
-            wavs, rate = current.generate_voice_clone(
-                **params, ref_audio=reference, ref_text=data.reference_text
-            )
+        with generation_guard(current, stop):
+            if data.mode == "custom":
+                wavs, rate = current.generate_custom_voice(
+                    **params, speaker=data.voice, instruct=data.instructions
+                )
+            elif data.mode == "design":
+                wavs, rate = current.generate_voice_design(**params, instruct=data.instructions)
+            else:
+                if data.voice_clone_prompt is not None:
+                    prompt_items = [data.voice_clone_prompt.item()]
+                    try:
+                        wavs, rate = current.generate_voice_clone(
+                            **params, voice_clone_prompt=prompt_items
+                        )
+                    finally:
+                        prompt_items = None
+                else:
+                    wavs, rate = current.generate_voice_clone(
+                        **params,
+                        ref_audio=reference,
+                        ref_text=data.reference_text,
+                        x_vector_only_mode=data.x_vector_only_mode,
+                    )
         torch.xpu.synchronize()
         if cancelled.is_set() or time.monotonic() >= stop.deadline:
             raise RuntimeError("Speech request cancelled or timed out")
@@ -216,6 +359,11 @@ def synthesize(data, reference, cancelled):
                 {
                     "event": "speech.completed",
                     "mode": data.mode,
+                    "generation_options": {
+                        name: value
+                        for name, value in params.items()
+                        if name not in {"text", "language", "stopping_criteria"}
+                    },
                     "device": "xpu:0",
                     "seconds": round(time.monotonic() - started, 3),
                     "duration": len(samples) / rate,
@@ -234,6 +382,7 @@ def synthesize(data, reference, cancelled):
         # Image inference needs the VRAM occupied by even idle speech weights.
         # Drop all local references before clearing the XPU allocator.
         current = None
+        item = None
         unload_model()
         lock.release()
 
@@ -261,25 +410,59 @@ def voices():
         "modes": list(MODEL_NAMES),
         "gpu": gpu_name,
         "models": json.loads(manifest.read_text()) if manifest.is_file() else {},
+        "generation_defaults": {
+            mode: {
+                **json.loads((ROOT / "models" / name / "generation_config.json").read_text()),
+                "max_new_tokens": 2048,
+                "non_streaming_mode": True,
+                "eos_token_id": 2150,
+                "x_vector_only_mode": False,
+            }
+            for mode, name in MODEL_NAMES.items()
+            if (ROOT / "models" / name / "generation_config.json").is_file()
+        },
     }
 
 
 @app.post("/v1/audio/speech")
 async def speech(data: SpeechInput, request: Request):
+    return await speech_request(data, request)
+
+
+class ClonePromptInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    reference_audio: str = Field(min_length=1, max_length=14_000_000)
+    reference_text: str | None = Field(default=None, max_length=2000)
+    x_vector_only_mode: bool = False
+
+
+@app.post("/v1/voice-clone-prompt")
+async def create_clone_prompt(data: ClonePromptInput, request: Request):
+    speech_data = SpeechInput(input="clone prompt", mode="clone", **data.model_dump())
+    return await speech_request(speech_data, request, prompt_only=True)
+
+
+async def speech_request(data, request, prompt_only=False):
     reference = validate_input(data)
     if not lock.acquire(blocking=False):
         raise HTTPException(
             409, "B60 is busy with image or speech generation; wait for the active request"
         )
     cancelled = threading.Event()
-    task = asyncio.create_task(asyncio.to_thread(synthesize, data, reference, cancelled))
+    task = asyncio.create_task(
+        asyncio.to_thread(synthesize, data, reference, cancelled, prompt_only)
+    )
     try:
         while not task.done():
             if await request.is_disconnected():
                 cancelled.set()
             await asyncio.sleep(0.1)
         result = await task
-        return Response(result, media_type="audio/wav", headers={"X-TTS-Device": "xpu:0"})
+        return Response(
+            result,
+            media_type="application/json" if prompt_only else "audio/wav",
+            headers={"X-TTS-Device": "xpu:0"},
+        )
     except asyncio.CancelledError:
         cancelled.set()
         raise
