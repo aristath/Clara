@@ -121,7 +121,7 @@
 		"capabilities.core.events.description": "Create, change, remove, and inspect calendar events.",
 		"capabilities.core.files.description": "Read, write, and list files in Clara's workspace.",
 		"capabilities.core.identity.description": "Propose reviewed changes to Clara's identity.",
-		"capabilities.core.images.description": "Attach and edit images.",
+		"capabilities.core.images.description": "Generate new images, perform semantic image edits, and attach images to chat.",
 		"capabilities.core.memory.description": "Search, store, update, and remove long-term memories.",
 		"capabilities.core.notifications.description": "Send a notification to the user.",
 		"capabilities.core.phone.description": "Use connected-phone information and actions.",
