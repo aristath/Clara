@@ -21,6 +21,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -107,6 +109,8 @@ fun SettingsScreen(
 	var toolCatalog by remember { mutableStateOf<List<ToolCatalogEntry>>(emptyList()) }
 	var mcpServers by remember { mutableStateOf<List<McpServerSettings>>(emptyList()) }
 	var apiKeyConfigured by remember { mutableStateOf(false) }
+	var audioOutputs by remember { mutableStateOf<List<AudioOutputChoice>>(emptyList()) }
+	var audioOutputError by remember { mutableStateOf<String?>(null) }
 	val listState = rememberLazyListState()
 
 	LaunchedEffect(initialSection) {
@@ -215,6 +219,9 @@ fun SettingsScreen(
 		error = null
 		val result = repository.read("settings.get")
 		val catalogResult = repository.read("tools.list")
+		val audioResult = repository.read("audio.outputs")
+		audioOutputs = parseAudioOutputs(audioResult.getOrNull() as? JsonObject)
+		audioOutputError = audioResult.exceptionOrNull()?.message
 		val parsed = parseClaraSettings(result.getOrNull() as? JsonObject)
 		if (parsed == null) {
 			error = result.exceptionOrNull()?.message ?: "Clara returned settings in an unexpected format"
@@ -305,6 +312,8 @@ fun SettingsScreen(
 					item {
 						RuntimeSettingsCard(
 							draft = draft,
+							audioOutputs = audioOutputs,
+							audioOutputError = audioOutputError,
 							apiKeyConfigured = apiKeyConfigured,
 							onChange = { runtime = it; notice = null; requestSettingsDraftPersistence(currentRuntime = it) },
 							onSave = { actionScope.launch {
@@ -687,12 +696,37 @@ private fun AutomationSettingsCard(
 @Composable
 private fun RuntimeSettingsCard(
 	draft: RuntimeSettingsDraft,
+	audioOutputs: List<AudioOutputChoice>,
+	audioOutputError: String?,
 	apiKeyConfigured: Boolean,
 	onChange: (RuntimeSettingsDraft) -> Unit,
 	onSave: () -> Unit,
 ) {
+	var choosingOutput by remember { mutableStateOf(false) }
+	if (choosingOutput) AlertDialog(
+		onDismissRequest = { choosingOutput = false },
+		title = { Text("Clara's audio output") },
+		text = { Column {
+			TextButton(onClick = { onChange(draft.copy(audioOutputDevice = "")); choosingOutput = false }) { Text("System default") }
+			audioOutputs.forEach { output ->
+				TextButton(enabled = output.available, onClick = { onChange(draft.copy(audioOutputDevice = output.id)); choosingOutput = false }) {
+					Text(output.label + if (output.available) "" else " (unavailable)")
+				}
+			}
+		} },
+		confirmButton = { TextButton(onClick = { choosingOutput = false }) { Text("Close") } },
+	)
 	QuietCard {
 		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+			Text("Clara's voice", style = MaterialTheme.typography.titleMedium)
+			Text("Playback uses the selected output connected to Clara's computer. Phone chat players use this phone.", style = MaterialTheme.typography.bodySmall)
+			Button(onClick = { choosingOutput = true }) {
+				Text(if (draft.audioOutputDevice.isEmpty()) "System default" else audioOutputs.find { it.id == draft.audioOutputDevice }?.label ?: "Selected output disconnected")
+			}
+			SettingSwitch("Automatically play generated speech", "Play each new clip once on Clara's selected output", draft.audioAutoPlay) {
+				onChange(draft.copy(audioAutoPlay = it))
+			}
+			audioOutputError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 			Text("Model and services", style = MaterialTheme.typography.titleMedium)
 			Text(
 				"These addresses are resolved by Clara on the box, not by this phone.",

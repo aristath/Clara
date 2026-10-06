@@ -91,6 +91,8 @@ export function SettingsView() {
 		queryFn: () => clara.tools.catalog(),
 		staleTime: 30_000,
 	})
+	const audioQuery = useQuery({ queryKey: ["audio-outputs"], queryFn: () => clara.audio.outputs(), retry: false })
+	const audioTest = useMutation({ mutationFn: (device: string) => clara.audio.test(device) })
 
 	const [draft, setDraft] = useState<SettingsDraft | null>(null)
 	const [snapshot, setSnapshot] = useState("")
@@ -290,6 +292,86 @@ export function SettingsView() {
 
 				<Tabs.Panel value="runtime" pt="md">
 					<SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
+						<Card className="panel settings-card">
+							<Stack gap="sm">
+								<Title order={2}>Clara's voice</Title>
+								<Text size="sm" c="dimmed">
+									These outputs are connected to Clara's computer. Chat players use the device where
+									you open the chat.
+								</Text>
+								<Select
+									label="Audio output"
+									searchable
+									value={draft.audioOutputDevice || "default"}
+									onChange={(value) =>
+										patch({ audioOutputDevice: value === "default" ? "" : (value ?? "") })
+									}
+									data={[
+										{ value: "default", label: "System default" },
+										...(audioQuery.data?.outputs ?? []).map((output) => ({
+											value: output.id,
+											label: `${output.label}${output.available ? "" : " (unavailable)"}`,
+											disabled: !output.available,
+										})),
+										...(draft.audioOutputDevice &&
+										!audioQuery.data?.outputs.some(
+											(output) => output.id === draft.audioOutputDevice,
+										)
+											? [
+													{
+														value: draft.audioOutputDevice,
+														label: `${draft.audioOutputDevice} (disconnected)`,
+													},
+												]
+											: []),
+									]}
+								/>
+								<Checkbox
+									label="Automatically play generated speech"
+									checked={draft.audioAutoPlay}
+									description="Enabled by default. Plays each new clip once on the selected output."
+									onChange={(event) => patch({ audioAutoPlay: event.currentTarget.checked })}
+								/>
+								<Group>
+									<Button
+										variant="light"
+										size="xs"
+										loading={audioQuery.isFetching}
+										onClick={() => void audioQuery.refetch()}
+									>
+										Refresh devices
+									</Button>
+									<Button
+										variant="light"
+										size="xs"
+										loading={audioTest.isPending}
+										onClick={() => audioTest.mutate(draft.audioOutputDevice)}
+									>
+										Test output
+									</Button>
+									<Button
+										variant="subtle"
+										size="xs"
+										onClick={() =>
+											void clara.audio.stop().catch((err: Error) => setNotice(err.message))
+										}
+									>
+										Stop playback
+									</Button>
+								</Group>
+								{audioQuery.isError && (
+									<Text role="alert" c="red" size="sm">
+										{errorMessage(audioQuery.error)}
+									</Text>
+								)}
+								{audioTest.isError && (
+									<Text role="alert" c="red" size="sm">
+										{errorMessage(audioTest.error)}
+									</Text>
+								)}
+								{audioTest.isSuccess && <Text size="sm">Test tone played on the selected output.</Text>}
+							</Stack>
+						</Card>
 						<Card className="panel settings-card">
 							<Stack gap="sm">
 								<Title order={2}>LLM</Title>
@@ -1398,6 +1480,8 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		defaultModel: settings.defaultModel ?? "",
 		urlSummarizerBaseUrl: settings.urlSummarizerBaseUrl ?? "",
 		browserSearchBaseUrl: settings.browserSearchBaseUrl ?? "",
+		audioOutputDevice: settings.audioOutputDevice ?? "",
+		audioAutoPlay: settings.audioAutoPlay !== false,
 		activityHeartbeatMs: settings.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 		contextSize: settings.contextSize ?? 0,
 		contextCompactionEnabled: contextCompaction.enabled !== false,
@@ -1447,6 +1531,8 @@ function payloadFromDraft(
 } {
 	const vectorStoreConfig = vectorStoreConfigFromDraft(draft.mem0VectorStoreConfig)
 	const device: DeviceSettings = {
+		audioOutputDevice: draft.audioOutputDevice,
+		audioAutoPlay: draft.audioAutoPlay,
 		llmBaseUrl: draft.llmBaseUrl,
 		llmApiKey: draft.llmApiKey,
 		defaultModel: draft.defaultModel,

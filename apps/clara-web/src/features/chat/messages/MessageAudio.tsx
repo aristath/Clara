@@ -1,10 +1,44 @@
 import type { AudioPart } from "@clara/shared"
+import { Button, Text } from "@mantine/core"
+import { useState } from "react"
+import { clara } from "../../../client"
 
 export function MessageAudio({ part }: { part: AudioPart }) {
 	const url = `/api/assets/${encodeURIComponent(part.assetId)}`
+	const [playing, setPlaying] = useState(false)
+	const [error, setError] = useState("")
+	async function playOnClara() {
+		setError("")
+		setPlaying(true)
+		try {
+			await clara.audio.play(part.assetId)
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err))
+		} finally {
+			setPlaying(false)
+		}
+	}
 	return (
 		<div className="chat-message-audio">
 			<audio controls preload="metadata" aria-label={`Play ${part.filename}`} src={url} />
+			<Text size="xs" c="dimmed">
+				Player above uses this device. Play on Clara uses the output selected in Settings.
+			</Text>
+			<Button
+				size="xs"
+				variant="light"
+				onClick={() => {
+					if (playing) void clara.audio.stop().catch((err: Error) => setError(err.message))
+					else void playOnClara()
+				}}
+			>
+				{playing ? "Stop on Clara" : "Play on Clara"}
+			</Button>
+			{error && (
+				<Text role="alert" size="sm" c="red">
+					{error}
+				</Text>
+			)}
 			<div>
 				<a href={url} download={part.filename}>
 					{part.filename}

@@ -3,10 +3,14 @@ import { speechTools } from "./speech"
 import { generateSpeech, speechVoices } from "../integrations/tts"
 import { saveAssetBuffer } from "../chat/assets"
 import { readFile, stat } from "node:fs/promises"
+import { playAudioAsset } from "../integrations/audio-output"
+import { loadDeviceSettings } from "../core/settings"
 
 vi.mock("../integrations/tts", () => ({ generateSpeech: vi.fn(), speechVoices: vi.fn() }))
 vi.mock("../chat/assets", () => ({ saveAssetBuffer: vi.fn() }))
 vi.mock("node:fs/promises", () => ({ stat: vi.fn(), readFile: vi.fn() }))
+vi.mock("../integrations/audio-output", () => ({ playAudioAsset: vi.fn() }))
+vi.mock("../core/settings", () => ({ loadDeviceSettings: vi.fn(() => ({})) }))
 const speech = speechTools.find((tool) => tool.name === "generate_speech")!
 afterEach(() => vi.resetAllMocks())
 
@@ -30,6 +34,23 @@ describe("speech tools", () => {
 			ok: true,
 			attachments: [{ assetId: "audio-1", transcript: "Hello from Clara." }],
 		})
+		expect(playAudioAsset).toHaveBeenCalledWith("audio-1", signal)
+	})
+	it("retains the attachment when playback fails and does not regenerate", async () => {
+		vi.mocked(generateSpeech).mockResolvedValue(Buffer.from("wav"))
+		vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "saved" } as Awaited<ReturnType<typeof saveAssetBuffer>>)
+		vi.mocked(playAudioAsset).mockRejectedValue(new Error("Output disconnected"))
+		const result = await speech.execute({ text: "Hello" })
+		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "saved", transcript: "Hello" }] })
+		expect((result as { text: string }).text).toContain("Output disconnected")
+		expect(generateSpeech).toHaveBeenCalledTimes(1)
+	})
+	it("does not play when automatic playback is disabled", async () => {
+		vi.mocked(loadDeviceSettings).mockReturnValue({ audioAutoPlay: false } as ReturnType<typeof loadDeviceSettings>)
+		vi.mocked(generateSpeech).mockResolvedValue(Buffer.from("wav"))
+		vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "saved" } as Awaited<ReturnType<typeof saveAssetBuffer>>)
+		await speech.execute({ text: "Hello" })
+		expect(playAudioAsset).not.toHaveBeenCalled()
 	})
 	it("lists the installed backend voices", async () => {
 		vi.mocked(speechVoices).mockResolvedValue({ voices: ["Serena"] })

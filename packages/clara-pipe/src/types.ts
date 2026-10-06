@@ -292,6 +292,7 @@ export const PIPE_RPC_METHODS = [
 	"identity.get",
 	"identity.versions",
 	"settings.get",
+	"audio.outputs",
 	"agents.list",
 	"skills.list",
 	"skills.get",

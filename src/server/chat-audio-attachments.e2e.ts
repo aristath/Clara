@@ -7,7 +7,8 @@ import type { ServerType } from "@hono/node-server"
 import { parseChatStreamLine, type AudioPart, type MessageContent } from "@clara/shared"
 
 // Real tools, asset storage, persistence, streaming, authenticated delivery and browser UI.
-// Only speech inference and the chat model are stubbed; the model never echoes an audio URL.
+// Speech inference, host hardware playback and the chat model are stubbed.
+const hostPlayback = vi.fn((_assetId: string, _signal?: AbortSignal) => Promise.resolve())
 const wav = Buffer.alloc(48044)
 wav.write("RIFF", 0)
 wav.writeUInt32LE(wav.length - 8, 4)
@@ -83,6 +84,15 @@ beforeAll(async () => {
 	mkdirSync(join(claraDir, "tasks"))
 	writeFileSync(join(claraDir, "reference.wav"), wav)
 	vi.resetModules()
+	vi.doMock("$lib/server/integrations/audio-output", () => ({
+		playAudioAsset: hostPlayback,
+		stopAudioPlayback: vi.fn(),
+		testAudioOutput: vi.fn(() => Promise.resolve()),
+		audioOutputs: () =>
+			Promise.resolve({
+				outputs: [{ id: "jabra-stable", label: "Jabra", available: true, isDefault: true }],
+			}),
+	}))
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: claraDir,
 		SHARED_DIR: join(claraDir, "shared"),
@@ -193,11 +203,46 @@ afterAll(async () => {
 	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/integrations/tts")
+	vi.doUnmock("$lib/server/integrations/audio-output")
 	vi.doUnmock("$lib/server/llm/loop-protected-chat")
 })
 
 describe("automatic audio attachments", () => {
+	it("saves the output selection and autoplay toggle from the real settings panel", async () => {
+		const page = await context.newPage()
+		await page.goto("/app/settings")
+		const output = page.getByRole("combobox", { name: "Audio output", exact: true })
+		await output.click()
+		await page.getByRole("option", { name: "Jabra", exact: true }).click()
+		const autoplay = page.getByRole("checkbox", { name: "Automatically play generated speech" })
+		expect(await autoplay.isChecked()).toBe(true)
+		await autoplay.uncheck()
+		await Promise.all([
+			page.waitForResponse(
+				(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
+			),
+			page.getByRole("button", { name: "Save", exact: true }).click(),
+		])
+		const saved = (await (await api("/api/settings")).json()) as {
+			audioOutputDevice: string
+			audioAutoPlay: boolean
+		}
+		expect(saved).toMatchObject({ audioOutputDevice: "jabra-stable", audioAutoPlay: false })
+		await page.reload()
+		await output.waitFor({ state: "visible" })
+		expect(await output.inputValue()).toBe("Jabra")
+		expect(await autoplay.isChecked()).toBe(false)
+		await autoplay.check()
+		await Promise.all([
+			page.waitForResponse(
+				(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
+			),
+			page.getByRole("button", { name: "Save", exact: true }).click(),
+		])
+		await page.close()
+	})
 	it("attaches playable speech before final prose and retains it after reload", async () => {
+		hostPlayback.mockClear()
 		turn = 0
 		releaseFinal = undefined
 		const page = await context.newPage()
@@ -213,6 +258,8 @@ describe("automatic audio attachments", () => {
 		const stored = (await rows(sessionId)).find((r) => r.role === "assistant")!
 		expect(audios(stored), JSON.stringify(stored)).toHaveLength(1)
 		expect(audios(stored)[0].transcript).toBe("Hello from Clara.")
+		expect(hostPlayback).toHaveBeenCalledTimes(1)
+		expect(hostPlayback.mock.calls[0][0]).toBe(audios(stored)[0].assetId)
 		const audio = page.locator("audio")
 		await audio.waitFor({ state: "visible" })
 		await waitFor(() => audio.evaluate((element) => (element as HTMLAudioElement).readyState >= 1))
@@ -233,6 +280,9 @@ describe("automatic audio attachments", () => {
 		await page.locator("audio").waitFor({ state: "visible" })
 		await waitFor(() => page.locator("audio").evaluate((element) => (element as HTMLAudioElement).readyState >= 1))
 		expect(await page.locator("audio").evaluate((element) => (element as HTMLAudioElement).duration)).toBe(1)
+		expect(hostPlayback).toHaveBeenCalledTimes(1)
+		await page.getByRole("button", { name: "Play on Clara", exact: true }).click()
+		await waitFor(() => hostPlayback.mock.calls.length === 2)
 		await page.close()
 	})
 

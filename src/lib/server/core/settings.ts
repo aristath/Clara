@@ -29,6 +29,8 @@ const DEVICE_SETTINGS_KEY = "device_settings"
 
 function deviceDefaults(): DeviceSettings {
 	return {
+		audioOutputDevice: "",
+		audioAutoPlay: true,
 		llmBaseUrl: process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
 		llmApiKey: process.env.LLM_API_KEY ?? "local",
 		defaultModel: "",
@@ -108,6 +110,8 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 	const autonomy = pickAutonomySettings(raw.autonomy)
 	const soulUpdate = pickSoulUpdate(raw.soulUpdate)
 	return {
+		...(typeof raw.audioOutputDevice === "string" ? { audioOutputDevice: raw.audioOutputDevice.trim() } : {}),
+		...(typeof raw.audioAutoPlay === "boolean" ? { audioAutoPlay: raw.audioAutoPlay } : {}),
 		...(typeof raw.llmBaseUrl === "string" ? { llmBaseUrl: raw.llmBaseUrl } : {}),
 		...(typeof raw.llmApiKey === "string" ? { llmApiKey: raw.llmApiKey } : {}),
 		...(typeof raw.defaultModel === "string" ? { defaultModel: raw.defaultModel } : {}),

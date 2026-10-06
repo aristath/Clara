@@ -99,3 +99,31 @@ Run GPU ownership regression tests inside the provisioned environment:
 podman exec --user "$USER" clara "$HOME/qwen3-tts-b60/.venv/bin/python" \
   "$HOME/clara/scripts/tests/test_qwen3_tts_server.py"
 ```
+
+## Audio output and automatic playback
+
+Settings → Runtime → Clara's voice lists the current outputs on Clara's host.
+Choose a device by its label and save; Clara stores its stable PulseAudio/PipeWire
+sink name rather than the changing numeric device index. System default follows
+whichever output is currently the host default. Refresh devices after connecting
+or replacing hardware. Test output plays a short tone using the draft selection
+without saving it or invoking the speech model.
+
+Automatically play generated speech is enabled by default. `generate_speech`
+saves its attachment first, then plays the new clip once on the configured host
+output. Reopening history, reconnecting, or replaying a chat stream does not
+start playback. Disabling this option leaves generated clips attached for manual
+playback. A missing output or failed playback preserves the clip and reports the
+failure; it never silently switches to another speaker or regenerates speech.
+PipeWire playback requests explicitly disable fallback and reconnection to
+another sink. Only one Clara stream plays at a time; Stop playback interrupts it.
+
+The web attachment's Play on Clara button and the TUI `/audio N` command use this
+same setting. Browser audio controls and Android chat audio controls play on
+that client device. Android Runtime settings also offer the host output selector
+and autoplay switch; use Refresh settings to reload connected host devices.
+Authenticated endpoints are `GET /api/audio/outputs`, `POST /api/audio/playback`
+with `{assetId}` (or `{test: true, device}` for a draft output test), and
+`DELETE /api/audio/playback` to stop the current user's stream. Asset playback
+uses the signed-in user's asset store; file paths and arbitrary URLs are rejected.
+Host playback requires `pactl`, `paplay`, and access to the user's audio session.
