@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process"
+import { existsSync } from "node:fs"
 import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { promisify } from "node:util"
@@ -566,15 +567,16 @@ function deriveConditions(condition: string): string[] {
 }
 
 async function openTerminalImage(index = terminalImages.size) {
-	const assetId = [...terminalImages.keys()][index - 1]
-	const path = assetId ? getAssetPath(assetId) : null
-	if (!path) {
-		state.notice = "Image not found."
-		render()
-		return
-	}
 	try {
-		await execFileAsync("xdg-open", [path], { timeout: 10_000 })
+		const assetId = [...terminalImages.keys()][index - 1]
+		const path = assetId ? getAssetPath(assetId) : null
+		if (!path) throw new Error("Image not found.")
+		// Clara's desktop service runs in Toolbox; open the image with the host's
+		// viewer rather than requiring graphical applications inside the container.
+		const toolbox = existsSync("/run/.toolboxenv")
+		await execFileAsync(toolbox ? "flatpak-spawn" : "xdg-open", toolbox ? ["--host", "xdg-open", path] : [path], {
+			timeout: 10_000,
+		})
 		state.notice = ""
 	} catch (err) {
 		state.notice = errorMessage(err)
