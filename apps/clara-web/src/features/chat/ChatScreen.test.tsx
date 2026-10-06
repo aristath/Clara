@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { ClaraApiError, textContent, type ChatStreamResult, type Message, type SessionRow } from "@clara/shared"
+import {
+	ClaraApiError,
+	readChatStream,
+	textContent,
+	type ChatStreamResult,
+	type Message,
+	type SessionRow,
+} from "@clara/shared"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act } from "react"
@@ -43,6 +50,13 @@ vi.mock("@/client", () => ({
 		assets: { url: (id: string) => `/assets/${id}` },
 	},
 }))
+
+type StreamOptions = NonNullable<Parameters<typeof readChatStream>[1]>
+
+function emitStreamText(options: StreamOptions | null | undefined, text: string) {
+	options?.onVisibleText?.(text)
+	options?.onContent?.(textContent(text))
+}
 
 function session(id: string, name: string): SessionRow {
 	return { id, name, latest_message: null, agent_id: null } as unknown as SessionRow
@@ -165,10 +179,10 @@ describe("chat/ChatScreen", () => {
 			assistantMessageId: 42,
 			originalAssistantMessageId: 42,
 		})
-		let streamOptions: { onVisibleText?: (text: string) => void } | null = null
+		let streamOptions: StreamOptions | null = null
 		let finishStream: ((result: ChatStreamResult) => void) | null = null
 		mocks.chatReadStream.mockImplementation(
-			(_body: ReadableStream<Uint8Array>, options: { onVisibleText?: (text: string) => void }) =>
+			(_body: ReadableStream<Uint8Array>, options: StreamOptions) =>
 				new Promise<ChatStreamResult>((resolve) => {
 					streamOptions = options
 					finishStream = resolve
@@ -203,7 +217,7 @@ describe("chat/ChatScreen", () => {
 		expect(mocks.appendMessage).toHaveBeenCalledTimes(1)
 		expect(mocks.chatReadStream).toHaveBeenCalledTimes(1)
 
-		act(() => streamOptions?.onVisibleText?.("<think>planning safely</think>"))
+		act(() => emitStreamText(streamOptions, "<think>planning safely</think>"))
 		await flush()
 		const thinking = [...view.container.querySelectorAll("details")].find((node) =>
 			node.textContent?.includes("planning safely"),
@@ -222,7 +236,7 @@ describe("chat/ChatScreen", () => {
 		act(() => {
 			viewport?.dispatchEvent(new Event("scroll"))
 		})
-		act(() => streamOptions?.onVisibleText?.("<think>still planning safely</think>"))
+		act(() => emitStreamText(streamOptions, "<think>still planning safely</think>"))
 		await flush()
 		expect(viewport?.scrollTop).toBe(100)
 
@@ -230,7 +244,7 @@ describe("chat/ChatScreen", () => {
 		act(() => {
 			viewport?.dispatchEvent(new Event("scroll"))
 		})
-		act(() => streamOptions?.onVisibleText?.("<think>planning safely</think>Almost done"))
+		act(() => emitStreamText(streamOptions, "<think>planning safely</think>Almost done"))
 		await flush()
 		expect(viewport?.scrollTop).toBe(1_000)
 
@@ -331,29 +345,19 @@ describe("chat/ChatScreen", () => {
 			originalAssistantMessageId: 72,
 		})
 		mocks.chatReadStream
-			.mockImplementationOnce(
-				(
-					_body: ReadableStream<Uint8Array>,
-					options: { onVisibleText?: (text: string) => void; onEventIndex?: (index: number) => void },
-				) => {
-					options.onVisibleText?.("<think>still working</think>Partial")
-					options.onEventIndex?.(4)
-					return Promise.reject(new Error("NetworkError"))
-				},
-			)
-			.mockImplementationOnce(
-				(
-					_body: ReadableStream<Uint8Array>,
-					options: { initialVisibleText?: string; onVisibleText?: (text: string) => void },
-				) => {
-					expect(options.initialVisibleText).toBe("<think>still working</think>Partial")
-					options.onVisibleText?.("<think>still working</think>Partial done")
-					return Promise.resolve<ChatStreamResult>({
-						type: "message",
-						text: "<think>still working</think>Partial done",
-					})
-				},
-			)
+			.mockImplementationOnce((_body: ReadableStream<Uint8Array>, options: StreamOptions) => {
+				emitStreamText(options, "<think>still working</think>Partial")
+				options.onEventIndex?.(4)
+				return Promise.reject(new Error("NetworkError"))
+			})
+			.mockImplementationOnce((_body: ReadableStream<Uint8Array>, options: StreamOptions) => {
+				expect(options.initialVisibleText).toBe("<think>still working</think>Partial")
+				emitStreamText(options, "<think>still working</think>Partial done")
+				return Promise.resolve<ChatStreamResult>({
+					type: "message",
+					text: "<think>still working</think>Partial done",
+				})
+			})
 
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 		view = await renderUi(
@@ -422,10 +426,10 @@ describe("chat/ChatScreen", () => {
 				originalAssistantMessageId: input.sessionId === "a" ? 52 : 62,
 			}),
 		)
-		const streamOptions: { onVisibleText?: (text: string) => void }[] = []
+		const streamOptions: StreamOptions[] = []
 		const finishStreams: ((result: ChatStreamResult) => void)[] = []
 		mocks.chatReadStream.mockImplementation(
-			(_body: ReadableStream<Uint8Array>, options: { onVisibleText?: (text: string) => void }) =>
+			(_body: ReadableStream<Uint8Array>, options: StreamOptions) =>
 				new Promise<ChatStreamResult>((resolve) => {
 					streamOptions.push(options)
 					finishStreams.push(resolve)
@@ -469,7 +473,7 @@ describe("chat/ChatScreen", () => {
 		expect(mocks.chatStart).toHaveBeenCalledTimes(2)
 		expect(streamOptions).toHaveLength(2)
 
-		act(() => streamOptions[0]?.onVisibleText?.("<think>off-screen plan</think>partial"))
+		act(() => emitStreamText(streamOptions[0], "<think>off-screen plan</think>partial"))
 		await flush()
 		act(() =>
 			[...(view?.container.querySelectorAll("button") ?? [])]
@@ -612,12 +616,10 @@ describe("chat/ChatScreen", () => {
 			assistantMessageId: 62,
 			originalAssistantMessageId: 62,
 		})
-		mocks.chatReadStream.mockImplementation(
-			(_body: ReadableStream<Uint8Array>, options: { onVisibleText?: (text: string) => void }) => {
-				options.onVisibleText?.("<think>still here</think>Answer")
-				return Promise.resolve<ChatStreamResult>({ type: "message", text: "<think>still here</think>Answer" })
-			},
-		)
+		mocks.chatReadStream.mockImplementation((_body: ReadableStream<Uint8Array>, options: StreamOptions) => {
+			emitStreamText(options, "<think>still here</think>Answer")
+			return Promise.resolve<ChatStreamResult>({ type: "message", text: "<think>still here</think>Answer" })
+		})
 		const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
 
 		try {

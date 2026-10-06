@@ -4,7 +4,13 @@ import type { ToolCatalogItem } from "$lib/types/tools"
 import { callMCPToolByRawName, getResolvedMcpTools, type MCPClientHandle } from "../integrations/mcp"
 import type { MCPPoolLease, MCPServerState } from "../integrations/mcp-pool"
 import { llmString, maybeLlmString } from "../llm/strings"
-import { callBuiltinTool, getBuiltinToolCatalog, getBuiltinToolDefinitions, type ToolContext } from "../tools/registry"
+import {
+	callBuiltinTool,
+	getBuiltinToolCatalog,
+	getBuiltinToolDefinitions,
+	type ToolContext,
+	type ToolResult,
+} from "../tools/registry"
 import { filterToolsForProfile, type ToolPermissionScope } from "../tools/permissions"
 
 const DISCOVERY_TOOL_NAMES = ["capability_groups", "capability_tools", "capability_tool_reveal"] as const
@@ -15,7 +21,7 @@ interface ResolvedToolBinding {
 	definition: OpenAI.Chat.ChatCompletionTool
 	catalog: ToolCatalogItem
 	parentId: string
-	execute(args: Record<string, unknown>): Promise<string>
+	execute(args: Record<string, unknown>): Promise<string | ToolResult>
 }
 
 interface CapabilityGroup {
@@ -30,7 +36,7 @@ interface CapabilityGroup {
 
 export interface ToolExposure {
 	visibleTools: () => OpenAI.Chat.ChatCompletionTool[]
-	execute: (name: string, args: Record<string, unknown>) => Promise<string>
+	execute: (name: string, args: Record<string, unknown>) => Promise<string | ToolResult>
 	isDiscoveryTool: (name: string) => boolean
 }
 

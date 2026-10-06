@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { parseChatStreamLine, readChatStream } from "./streams.ts"
+import { textContent, type MessageContent } from "./types.ts"
 
 function streamLines(events: unknown[]): ReadableStream<Uint8Array> {
 	const body = events.map((event) => `${JSON.stringify(event)}\n`).join("")
@@ -12,6 +13,77 @@ function streamLines(events: unknown[]): ReadableStream<Uint8Array> {
 }
 
 describe("structured chat streams", () => {
+	const image = { type: "image" as const, assetId: "asset-1", filename: "generated.png", mimeType: "image/png" }
+
+	it("retains image attachments through prose, replay, and an empty reconnect", async () => {
+		const snapshots: MessageContent[] = []
+		await readChatStream(
+			streamLines([
+				{ ...image, eventIndex: 0 },
+				{ type: "text", text: "Done.", eventIndex: 1 },
+			]),
+			{
+				onContent: (content) => snapshots.push(content),
+			},
+		)
+		expect(snapshots[0].parts).toMatchObject([image])
+		expect(snapshots[1].parts).toMatchObject([image, { type: "text", text: "Done." }])
+		const replayed: MessageContent[] = []
+		await readChatStream(
+			streamLines([
+				{ ...image, eventIndex: 0 },
+				{ type: "text", text: " More.", eventIndex: 2 },
+			]),
+			{
+				initialContent: snapshots[1],
+				afterEventIndex: 1,
+				onContent: (content) => replayed.push(content),
+			},
+		)
+		expect(replayed).toHaveLength(1)
+		expect(replayed[0].parts).toMatchObject([image, { type: "text", text: "Done. More." }])
+		await expect(
+			readChatStream(streamLines([]), { initialContent: { version: 1, parts: [image] }, afterEventIndex: 0 }),
+		).resolves.toEqual({ type: "message", text: "" })
+	})
+
+	it("keeps pre-steer images in their original assistant row", async () => {
+		let content: MessageContent = textContent("")
+		let previous: MessageContent | undefined
+		await readChatStream(
+			streamLines([
+				image,
+				{ type: "steer", deliveredIds: [5], assistantMessageId: 6 },
+				{ type: "text", text: "New reply." },
+			]),
+			{
+				onContent: (next) => {
+					content = next
+				},
+				onSteer: () => {
+					previous = content
+				},
+			},
+		)
+		expect(previous?.parts).toMatchObject([image])
+		expect(content.parts).toEqual([{ type: "text", text: "New reply." }])
+	})
+
+	it("rejects image events without a real asset reference or image MIME type", () => {
+		expect(parseChatStreamLine(JSON.stringify({ ...image, assetId: "" }))).toBeNull()
+		expect(parseChatStreamLine(JSON.stringify({ ...image, mimeType: "text/html" }))).toBeNull()
+	})
+
+	it("keeps a completed image when later response generation fails", async () => {
+		let content: MessageContent = textContent("")
+		const result = await readChatStream(streamLines([image, { type: "error", error: "Model unavailable" }]), {
+			onContent: (next) => {
+				content = next
+			},
+		})
+		expect(result.type).toBe("error")
+		expect(content.parts).toMatchObject([image])
+	})
 	it("parses canonical tool events without losing their payload", () => {
 		expect(
 			parseChatStreamLine(

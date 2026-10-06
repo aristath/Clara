@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import type { ImagePart } from "@clara/shared"
 import type { Skill } from "../instructions/skills"
 import { llmString } from "../llm/strings"
 import { normalizeBoolean, normalizeNumber } from "./argument-normalization"
@@ -8,6 +9,8 @@ export interface ToolResult {
 	text: string
 	data?: Record<string, unknown>
 	artifacts?: { type: string; id?: string; path?: string; url?: string }[]
+	/** Saved assets to attach to the assistant message, independently of model text. */
+	attachments?: Pick<ImagePart, "assetId" | "alt">[]
 }
 
 export interface AgentRunOpts {

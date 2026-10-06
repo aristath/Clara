@@ -1,0 +1,300 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { chromium, type Browser, type BrowserContext } from "playwright-core"
+import type { ServerType } from "@hono/node-server"
+import { parseChatStreamLine, type ImagePart, type MessageContent } from "@clara/shared"
+
+// Real tools, asset storage, persistence, streaming, authenticated delivery and browser UI.
+// Only image inference and the chat model are stubbed; the model never echoes an image URL.
+const png = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
+	"base64",
+)
+let claraDir: string
+let server: ServerType
+let browser: Browser
+let context: BrowserContext
+let baseURL: string
+let cookie = ""
+let turn = 0
+let multiple = false
+let releaseFinal: (() => void) | undefined
+
+function finishModelTurn() {
+	releaseFinal?.()
+}
+
+async function api(path: string, init?: RequestInit) {
+	return fetch(`${baseURL}${path}`, {
+		...init,
+		headers: { cookie, "content-type": "application/json", ...init?.headers },
+	})
+}
+async function waitFor(predicate: () => boolean | Promise<boolean>) {
+	const deadline = Date.now() + 15_000
+	while (Date.now() < deadline) {
+		if (await predicate()) return
+		await new Promise((resolve) => setTimeout(resolve, 20))
+	}
+	throw new Error("Timed out waiting for image attachment")
+}
+interface Row {
+	id: number
+	role: string
+	content: MessageContent
+}
+async function rows(sessionId: string): Promise<Row[]> {
+	return (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as Row[]
+}
+function images(row: Row): ImagePart[] {
+	return row.content.parts.filter((part): part is ImagePart => part.type === "image")
+}
+async function start() {
+	turn = 0
+	releaseFinal = undefined
+	multiple = false
+	const session = await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "image-e2e" }) })
+	const { id: sessionId } = (await session.json()) as { id: string }
+	const response = await api("/api/chat", {
+		method: "POST",
+		headers: { "x-clara-chat-stream": "structured" },
+		body: JSON.stringify({
+			sessionId,
+			messages: [{ role: "user", content: { version: 1, parts: [{ type: "text", text: "Make an image." }] } }],
+		}),
+	})
+	expect(response.ok).toBe(true)
+	const assistantId = Number(response.headers.get("X-Assistant-Message-Id"))
+	await waitFor(() => Boolean(releaseFinal))
+	return { response, sessionId, assistantId }
+}
+
+beforeAll(async () => {
+	claraDir = mkdtempSync(join(tmpdir(), "clara-image-e2e-"))
+	mkdirSync(join(claraDir, "tasks"))
+	writeFileSync(join(claraDir, "reference.png"), png)
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: claraDir,
+		SHARED_DIR: join(claraDir, "shared"),
+		USERS_DIR: join(claraDir, "users"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_TASK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+	}))
+	vi.doMock("$lib/server/integrations/imagegen", () => ({
+		generateQwenImage: () => Promise.resolve({ buffer: png, jobId: "image-job" }),
+	}))
+	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
+		createLoopProtectedChatCompletion: () => ({}),
+		streamLoopProtectedChatCompletion: (_client: unknown, _request: unknown, options: { signal: AbortSignal }) => {
+			const current = ++turn
+			const finalTurn = multiple ? 5 : 3
+			return {
+				async *[Symbol.asyncIterator]() {
+					if (current < finalTurn) {
+						const calls =
+							current === 1
+								? [{ name: "capability_tools", args: { parent: "core:images" } }]
+								: [
+										{
+											name: "generate_image",
+											args: {
+												prompt: "a square",
+												filename: "generated.png",
+												alt: "Generated square",
+											},
+										},
+										...(multiple
+											? [
+													{
+														name: "edit_image",
+														args: {
+															input_path: join(claraDir, "reference.png"),
+															instruction: "make it blue",
+															filename: "edited.png",
+															alt: "Edited square",
+														},
+													},
+													{
+														name: "attach_image",
+														args: {
+															path: join(claraDir, "reference.png"),
+															filename: "existing.png",
+															alt: "Existing square",
+														},
+													},
+												]
+											: []),
+									].slice(current - 2, current - 1)
+						yield {
+							choices: [
+								{
+									index: 0,
+									delta: {
+										tool_calls: calls.map((call, index) => ({
+											index,
+											id: `call-${current}-${index}`,
+											type: "function",
+											function: { name: call.name, arguments: JSON.stringify(call.args) },
+										})),
+									},
+								},
+							],
+						}
+					} else {
+						if (current === finalTurn) {
+							await new Promise<void>((resolve, reject) => {
+								releaseFinal = resolve
+								if (options.signal.aborted) reject(new DOMException("Cancelled", "AbortError"))
+								else
+									options.signal.addEventListener(
+										"abort",
+										() => reject(new DOMException("Cancelled", "AbortError")),
+										{
+											once: true,
+										},
+									)
+							})
+						}
+						yield { choices: [{ index: 0, delta: { content: "Done." } }] }
+					}
+				},
+			}
+		},
+	}))
+	const { createApp } = await import("./app")
+	const { serve } = await import("@hono/node-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
+	browser = await chromium.launch({ headless: true })
+	context = await browser.newContext({ baseURL })
+	const login = await context.request.post("/api/auth/login", { data: { userId: "ari", pin: "0000" } })
+	expect(login.ok()).toBe(true)
+	cookie = (await context.cookies()).map((item) => `${item.name}=${item.value}`).join("; ")
+	expect(
+		(
+			await api("/api/settings/device", {
+				method: "POST",
+				body: JSON.stringify({
+					defaultModel: "e2e-model",
+					llmBaseUrl: "http://localhost:9",
+					llmApiKey: "e2e-key",
+					mcpServers: [],
+				}),
+			})
+		).ok,
+	).toBe(true)
+	expect(
+		(
+			await api("/api/settings/user-preferences", {
+				method: "POST",
+				body: JSON.stringify({ contextSize: 262_144, workspace: claraDir }),
+			})
+		).ok,
+	).toBe(true)
+})
+
+afterAll(async () => {
+	finishModelTurn()
+	await context?.close()
+	await browser?.close()
+	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
+	vi.doUnmock("$lib/server/core/paths")
+	vi.doUnmock("$lib/server/integrations/imagegen")
+	vi.doUnmock("$lib/server/llm/loop-protected-chat")
+})
+
+describe("automatic image attachments", () => {
+	it("shows generated, edited and existing images before final prose and after reload", async () => {
+		turn = 0
+		multiple = true
+		releaseFinal = undefined
+		const page = await context.newPage()
+		await page.goto("/app/chat")
+		await page.getByLabel("Message").fill("Make images.")
+		const [response] = await Promise.all([
+			page.waitForResponse(
+				(response) => response.request().method() === "POST" && response.url().endsWith("/api/chat"),
+			),
+			page.getByRole("button", { name: "Send" }).click(),
+		])
+		expect(response.ok()).toBe(true)
+		await waitFor(() => Boolean(releaseFinal))
+		const sessionId = (response.request().postDataJSON() as { sessionId: string }).sessionId
+		const stored = (await rows(sessionId)).find((row) => row.role === "assistant")!
+		expect(images(stored), JSON.stringify(stored)).toHaveLength(3)
+		await page.getByAltText("Generated square", { exact: true }).waitFor({ state: "visible" })
+		await page.getByAltText("Edited square", { exact: true }).waitFor({ state: "visible" })
+		await page.getByAltText("Existing square", { exact: true }).waitFor({ state: "visible" })
+		expect(await page.locator(".message-images img").count()).toBe(3)
+		for (const image of images(stored)) {
+			const asset = await api(`/api/assets/${image.assetId}`)
+			expect(asset.headers.get("content-type")).toBe("image/png")
+			expect(Buffer.from(await asset.arrayBuffer())).toEqual(png)
+			expect((await fetch(`${baseURL}/api/assets/${image.assetId}`)).status).toBe(401)
+		}
+		expect(await page.getByRole("link", { name: "Open generated.png" }).getAttribute("target")).toBe("_blank")
+		expect(await page.getByRole("link", { name: "Download generated.png" }).getAttribute("download")).toBe(
+			"generated.png",
+		)
+		finishModelTurn()
+		await waitFor(async () => JSON.stringify(await rows(sessionId)).includes("Done."))
+		await page.reload()
+		await page.getByAltText("Generated square", { exact: true }).waitFor({ state: "visible" })
+		expect(await page.locator(".message-images img").count()).toBe(3)
+		expect(
+			await page
+				.locator(".message-images img")
+				.evaluateAll((elements) => elements.every((element) => (element as HTMLImageElement).naturalWidth > 0)),
+		).toBe(true)
+		await page.close()
+	})
+
+	it("retains a completed image when the later model turn is cancelled and replayed", async () => {
+		const { response, sessionId, assistantId } = await start()
+		const before = (await rows(sessionId)).find((row) => row.id === assistantId)!
+		expect(images(before)).toHaveLength(1)
+		expect((await api(`/api/chat?sessionId=${sessionId}`, { method: "DELETE" })).status).toBe(204)
+		const body = await response.text()
+		const imageEvent = body
+			.split("\n")
+			.filter(Boolean)
+			.map(parseChatStreamLine)
+			.find((event) => event?.type === "image")
+		if (imageEvent?.type !== "image") throw new Error("Image missing from stream")
+		expect(imageEvent.assetId).toBe(images(before)[0].assetId)
+		const replay = await api(`/api/chat?sessionId=${sessionId}&runId=${response.headers.get("X-Chat-Run-Id")}`, {
+			headers: { "x-clara-chat-stream": "structured" },
+		})
+		expect(await replay.text()).toContain(imageEvent.assetId)
+		expect(images((await rows(sessionId)).find((row) => row.id === assistantId)!)).toEqual(images(before))
+	})
+
+	it("keeps image ownership on the original row when steering splits the reply", async () => {
+		const { response, sessionId, assistantId } = await start()
+		expect(
+			(
+				await api("/api/chat/steer", {
+					method: "POST",
+					body: JSON.stringify({
+						sessionId,
+						content: { version: 1, parts: [{ type: "text", text: "Continue differently." }] },
+					}),
+				})
+			).status,
+		).toBe(202)
+		finishModelTurn()
+		const events = (await response.text()).split("\n").filter(Boolean).map(parseChatStreamLine)
+		const steer = events.find((event) => event?.type === "steer")
+		if (steer?.type !== "steer") throw new Error("Steer missing from stream")
+		const messages = await rows(sessionId)
+		expect(images(messages.find((row) => row.id === assistantId)!)).toHaveLength(1)
+		expect(images(messages.find((row) => row.id === steer.assistantMessageId)!)).toHaveLength(0)
+	})
+})

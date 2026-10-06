@@ -1,3 +1,4 @@
+import { toolResultToText } from "../tools/types"
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import type { MCPServerConfig } from "$lib/types/settings"
@@ -51,7 +52,9 @@ describe("run-scoped tool exposure", () => {
 		})
 
 		expect(names(exposure.visibleTools())).toEqual(["capability_groups", "capability_tools"])
-		const result = JSON.parse(await exposure.execute("capability_groups", {})) as { groups: unknown[] }
+		const result = JSON.parse(toolResultToText(await exposure.execute("capability_groups", {}))) as {
+			groups: unknown[]
+		}
 		expect(result.groups).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({ id: "core:files", title: "Files", source: "core", status: "available" }),
@@ -74,7 +77,9 @@ describe("run-scoped tool exposure", () => {
 
 	it("reveals the complete local cooking capability as one core group", async () => {
 		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
-		const result = JSON.parse(await exposure.execute("capability_tools", { parent: "core:cooking" })) as {
+		const result = JSON.parse(
+			toolResultToText(await exposure.execute("capability_tools", { parent: "core:cooking" })),
+		) as {
 			parent: string
 			tools: { name: string }[]
 		}
@@ -101,7 +106,9 @@ describe("run-scoped tool exposure", () => {
 			mcpServers: [searchServer],
 		})
 
-		const children = JSON.parse(await exposure.execute("capability_tools", { parent: "mcp:search" })) as {
+		const children = JSON.parse(
+			toolResultToText(await exposure.execute("capability_tools", { parent: "mcp:search" })),
+		) as {
 			tools: { name: string; description: string; descriptionSource: string }[]
 		}
 		expect(children.tools[0]).toMatchObject({
@@ -188,18 +195,22 @@ describe("run-scoped tool exposure", () => {
 			mcpServers: [searchServer],
 		})
 
-		const groups = JSON.parse(await exposure.execute("capability_groups", {})) as {
+		const groups = JSON.parse(toolResultToText(await exposure.execute("capability_groups", {}))) as {
 			groups: { id: string; status: string; reason?: string }[]
 		}
 		expect(groups.groups.find((group) => group.id === "mcp:search")).toMatchObject({
 			status: "unavailable",
 			reason: "connection_refused",
 		})
-		const failed = JSON.parse(await exposure.execute("capability_tools", { parent: "mcp:search" })) as {
+		const failed = JSON.parse(
+			toolResultToText(await exposure.execute("capability_tools", { parent: "mcp:search" })),
+		) as {
 			status: string
 		}
 		expect(failed.status).toBe("unavailable")
-		const recovered = JSON.parse(await exposure.execute("capability_tools", { parent: "mcp:search" })) as {
+		const recovered = JSON.parse(
+			toolResultToText(await exposure.execute("capability_tools", { parent: "mcp:search" })),
+		) as {
 			status: string
 			tools: unknown[]
 		}
@@ -222,7 +233,9 @@ describe("run-scoped tool exposure", () => {
 		})
 		states[0] = { name: "search", status: "available", lastAttemptAt: 200 }
 
-		const recovered = JSON.parse(await exposure.execute("capability_tools", { parent: "mcp:search" })) as {
+		const recovered = JSON.parse(
+			toolResultToText(await exposure.execute("capability_tools", { parent: "mcp:search" })),
+		) as {
 			tools: { name: string }[]
 		}
 		expect(recovered.tools.map((tool) => tool.name)).toEqual(["mcp__search__web_search"])
@@ -251,7 +264,9 @@ describe("run-scoped tool exposure", () => {
 			},
 		})
 
-		const children = JSON.parse(await exposure.execute("capability_tools", { parent: "mcp:search" })) as {
+		const children = JSON.parse(
+			toolResultToText(await exposure.execute("capability_tools", { parent: "mcp:search" })),
+		) as {
 			tools: unknown[]
 		}
 		expect(children.tools).toEqual([])

@@ -1,3 +1,4 @@
+import { toolResultToText } from "./types"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { imageTools } from "./images"
 import { generateQwenImage } from "../integrations/imagegen"
@@ -36,7 +37,9 @@ describe("image tools", () => {
 				release: () => Promise.resolve(),
 			},
 		})
-		const group = JSON.parse(await exposure.execute("capability_tools", { parent: "core:images" })) as {
+		const group = JSON.parse(
+			toolResultToText(await exposure.execute("capability_tools", { parent: "core:images" })),
+		) as {
 			tools: { name: string }[]
 		}
 		expect(group.tools.map((t) => t.name)).toEqual(
@@ -73,7 +76,14 @@ describe("image tools", () => {
 			mimeType: "image/png",
 			source: "tool",
 		})
-		expect(result).toContain("/api/assets/asset_1")
+		expect(toolResultToText(result)).toContain("/api/assets/asset_1")
+		expect(result).toEqual(
+			expect.objectContaining({
+				ok: true,
+
+				attachments: [{ assetId: "asset_1", alt: "generated.png" }],
+			}),
+		)
 	})
 	it("uses the uploaded image as a reference, with derived dimensions", async () => {
 		vi.mocked(generateQwenImage).mockResolvedValue({ buffer: Buffer.from("png"), jobId: "job_1" })
@@ -82,12 +92,23 @@ describe("image tools", () => {
 			url: "/api/assets/asset_1",
 			filename: "edited.png",
 		} as Awaited<ReturnType<typeof saveAssetBuffer>>)
-		await tool("edit_image").execute({ input_path: "/tmp/a.png", instruction: "make it blue" })
+		const result = await tool("edit_image").execute({ input_path: "/tmp/a.png", instruction: "make it blue" })
+		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "asset_1", alt: "edited.png" }] })
 		expect(Buffer.isBuffer(vi.mocked(generateQwenImage).mock.calls[0][0].reference)).toBe(true)
 		expect(generateQwenImage).toHaveBeenCalledWith(
 			expect.objectContaining({ prompt: "make it blue", width: 256, height: 256 }),
 			expect.any(Object),
 		)
+	})
+	it("attaches an existing image with the same structured metadata", async () => {
+		vi.mocked(saveAssetBuffer).mockResolvedValue({
+			id: "asset_2",
+			url: "/api/assets/asset_2",
+			filename: "existing.png",
+		} as Awaited<ReturnType<typeof saveAssetBuffer>>)
+		const result = await tool("attach_image").execute({ path: "/tmp/existing.png", alt: "Existing picture" })
+		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "asset_2", alt: "Existing picture" }] })
+		expect(generateQwenImage).not.toHaveBeenCalled()
 	})
 	it.each([
 		{ width: 1000 },

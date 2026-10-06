@@ -1,5 +1,14 @@
 import { formatToolCallTrace, formatToolResultTrace } from "./tool-trace.ts"
-import type { ActivityEnvelope, ChatContextUsage, ChatStreamEvent } from "./types.ts"
+import {
+	normalizeContent,
+	messageHasContent,
+	textContent,
+	type ImagePart,
+	type MessageContent,
+	type ActivityEnvelope,
+	type ChatContextUsage,
+	type ChatStreamEvent,
+} from "./types.ts"
 
 export const STRUCTURED_CHAT_STREAM_HEADER = "X-Clara-Chat-Stream"
 export const STRUCTURED_CHAT_STREAM_VALUE = "structured"
@@ -49,6 +58,16 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 			result: event.result,
 			...(event.isError === true ? { isError: true } : {}),
 		})
+	}
+	if (
+		event.type === "image" &&
+		typeof event.assetId === "string" &&
+		event.assetId.trim() &&
+		typeof event.filename === "string" &&
+		typeof event.mimeType === "string" &&
+		event.mimeType.startsWith("image/")
+	) {
+		return indexed(normalizeContent({ parts: [event] }).parts[0] as ImagePart)
 	}
 	if (event.type === "compact" && typeof event.payload === "string") {
 		return indexed({ type: "compact", payload: event.payload })
@@ -129,29 +148,63 @@ export function parseChatContextUsage(value: unknown): ChatContextUsage | null {
 	}
 }
 
+/** Append committed message parts without overwriting previously received attachments. */
+export function appendChatMessagePart(
+	content: MessageContent,
+	part: Extract<ChatStreamEvent, { type: "text" | "tool_call" | "tool_result" | "image" }>,
+): MessageContent {
+	const parts = [...content.parts]
+	const previous = parts.at(-1)
+	if (part.type === "text" && previous?.type === "text")
+		parts[parts.length - 1] = { type: "text", text: previous.text + part.text }
+	else {
+		const { eventIndex: _eventIndex, ...messagePart } = part
+		parts.push(messagePart)
+	}
+	return normalizeContent({ parts })
+}
+
 export async function readChatStream(
 	body: ReadableStream<Uint8Array>,
 	options: {
 		isActive?: () => boolean
 		onVisibleText?: (text: string) => void
+		onContent?: (content: MessageContent) => void
 		onContextUsage?: (usage: ChatContextUsage) => void
 		onSteer?: (steer: Extract<ChatStreamEvent, { type: "steer" }>) => void
 		onContextSnapshot?: (snapshot: Extract<ChatStreamEvent, { type: "context_snapshot_committed" }>) => void
 		onEventIndex?: (eventIndex: number) => void
 		initialVisibleText?: string
+		initialContent?: MessageContent
+		afterEventIndex?: number
 	} = {},
 ): Promise<ChatStreamResult> {
 	const reader = body.getReader()
 	const decoder = new TextDecoder()
 	let buffer = ""
 	let visibleText = options.initialVisibleText ?? ""
+	let content = options.initialContent ?? textContent("")
+	let lastEventIndex = options.afterEventIndex ?? -1
 	let terminal: ChatStreamResult | null = null
 	let sawEvent = false
 
 	const consumeLine = (line: string) => {
 		const event = parseChatStreamLine(line)
 		if (!event) return
-		if (event.eventIndex !== undefined) options.onEventIndex?.(event.eventIndex)
+		if (event.eventIndex !== undefined) {
+			if (event.eventIndex <= lastEventIndex) return
+			lastEventIndex = event.eventIndex
+			options.onEventIndex?.(event.eventIndex)
+		}
+		if (
+			event.type === "text" ||
+			event.type === "tool_call" ||
+			event.type === "tool_result" ||
+			event.type === "image"
+		) {
+			content = appendChatMessagePart(content, event)
+			options.onContent?.(content)
+		}
 		sawEvent = true
 		if (event.type === "text") {
 			visibleText += event.text
@@ -169,6 +222,7 @@ export async function readChatStream(
 			// belongs to the fresh row, so the run-level accumulation restarts.
 			options.onSteer?.(event)
 			visibleText = ""
+			content = textContent("")
 		} else if (event.type === "context_snapshot_committed") {
 			options.onContextSnapshot?.(event)
 		} else if (event.type === "compact" || event.type === "compaction_committed") {
@@ -194,7 +248,7 @@ export async function readChatStream(
 	// the declared union explicitly before refreshing the final visible text.
 	const completed = terminal as Extract<ChatStreamResult, { visibleText: string }> | null
 	if (completed) return { ...completed, visibleText }
-	if (!sawEvent && !visibleText) return { type: "empty" }
+	if (!sawEvent && !visibleText && !messageHasContent(content)) return { type: "empty" }
 	return { type: "message", text: visibleText }
 }
 
