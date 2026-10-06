@@ -2,6 +2,25 @@ import { describe, it, expect } from "vitest"
 import { validateDeviceSettings, validateUserPreferences } from "./settings-validation"
 import { defaultWorkspace } from "./workspace"
 
+describe("audio output settings", () => {
+	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
+	it("preserves an explicit disabled autoplay flag and stable output name", () => {
+		expect(
+			validateDeviceSettings({
+				...base,
+				audioOutputDevice: "alsa_output.usb-Jabra.analog-stereo",
+				audioAutoPlay: false,
+			}),
+		).toMatchObject({ audioOutputDevice: "alsa_output.usb-Jabra.analog-stereo", audioAutoPlay: false })
+	})
+	it.each([{ audioAutoPlay: "false" }, { audioOutputDevice: "../../speaker" }, { audioOutputDevice: "$(command)" }])(
+		"rejects invalid output settings: %j",
+		(input) => {
+			expect(() => validateDeviceSettings({ ...base, ...input })).toThrow()
+		},
+	)
+})
+
 describe("validateDeviceSettings — required fields", () => {
 	it("throws when device settings are incomplete", () => {
 		expect(() =>

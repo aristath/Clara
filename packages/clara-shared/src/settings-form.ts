@@ -127,6 +127,8 @@ export function deviceSettingsFromSettings(
 	overrides: { defaultModel?: string } = {},
 ): DeviceSettings {
 	const deviceSettings: DeviceSettings = {
+		...(settings.audioOutputDevice !== undefined ? { audioOutputDevice: settings.audioOutputDevice } : {}),
+		...(settings.audioAutoPlay !== undefined ? { audioAutoPlay: settings.audioAutoPlay } : {}),
 		llmBaseUrl: settings.llmBaseUrl,
 		llmApiKey: settings.llmApiKey,
 		defaultModel: overrides.defaultModel ?? settings.defaultModel,

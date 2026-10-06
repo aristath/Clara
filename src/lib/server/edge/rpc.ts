@@ -1,6 +1,7 @@
 import type { PipeRpcMethod } from "@clara/pipe"
 import { errorMessage } from "@clara/shared"
 import { GET as agentsList } from "../../../server/routes/api/agents/route"
+import { GET as audioOutputs } from "../../../server/routes/api/audio/outputs/route"
 import { GET as assetGet } from "../../../server/routes/api/assets/[id]/route"
 import { GET as assetsList } from "../../../server/routes/api/assets/route"
 import { GET as diagnosticsGet } from "../../../server/routes/api/diagnostics/route"
@@ -72,6 +73,8 @@ export async function dispatchPipeRpc(
 
 async function runRpc(userId: string, method: PipeRpcMethod, params: Record<string, unknown>): Promise<unknown> {
 	switch (method) {
+		case "audio.outputs":
+			return invoke(audioOutputs, userId)
 		case "profile.get":
 			return invoke(profileGet, userId)
 		case "identity.get":
@@ -261,6 +264,8 @@ export function mobileSettingsSnapshot(settings: Settings): Record<string, unkno
 	return {
 		...redactedSettings(settings),
 		device: redactSecrets({
+			audioOutputDevice: settings.audioOutputDevice ?? "",
+			audioAutoPlay: settings.audioAutoPlay !== false,
 			llmBaseUrl: settings.llmBaseUrl,
 			llmApiKey: settings.llmApiKey,
 			defaultModel: settings.defaultModel,

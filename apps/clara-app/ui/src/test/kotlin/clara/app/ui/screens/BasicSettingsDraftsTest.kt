@@ -9,6 +9,7 @@ class BasicSettingsDraftsTest {
 	@Test
 	fun draftsRoundTripWithoutRuntimeSecret() {
 		val runtime = RuntimeSettingsDraft("http://router/v2", "", "qwen", "http://summary", "http://search", "1500", true, true, "4100")
+			.copy(audioOutputDevice = "jabra-stable", audioAutoPlay = false)
 		val user = UserSettingsDraft("65536", "ari", true, "5", "0.35", "1600", "1800")
 			.copy(contextCompactionModel = "summary-model")
 		val automation = AutomationDraft(true, "3600000", "600000", false, "900000", "120000", true, "check", "I will save")

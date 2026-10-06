@@ -1,6 +1,8 @@
 import { readFile, stat } from "node:fs/promises"
 import { saveAssetBuffer } from "../chat/assets"
 import { generateSpeech, speechVoices, type SpeechInput } from "../integrations/tts"
+import { playAudioAsset } from "../integrations/audio-output"
+import { loadDeviceSettings } from "../core/settings"
 import { llmString } from "../llm/strings"
 import { optionalStringArg, requiredStringArg, stringArgOr, type BuiltinTool } from "./types"
 
@@ -91,9 +93,18 @@ export const speechTools: BuiltinTool[] = [
 					{ cause: error },
 				)
 			}
+			let playback = "Automatic playback is disabled."
+			if (loadDeviceSettings().audioAutoPlay !== false) {
+				try {
+					await playAudioAsset(asset.id, ctx?.signal)
+					playback = "Played on Clara's selected audio output."
+				} catch (err) {
+					playback = `Audio is saved and attached, but playback failed: ${err instanceof Error ? err.message : String(err)}. Do not regenerate it; use Play on Clara to retry playback.`
+				}
+			}
 			return {
 				ok: true,
-				text: llmString("tool_results.speech.generated", { asset_id: asset.id }),
+				text: `${llmString("tool_results.speech.generated", { asset_id: asset.id })} ${playback}`,
 				attachments: [{ assetId: asset.id, transcript: text }],
 			}
 		},

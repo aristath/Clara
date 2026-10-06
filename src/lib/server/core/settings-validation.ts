@@ -107,6 +107,16 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (input.urlSummarizerBaseUrl !== undefined) {
 		result.urlSummarizerBaseUrl = asString(input.urlSummarizerBaseUrl, "urlSummarizerBaseUrl").trim()
 	}
+	if (input.audioOutputDevice !== undefined) {
+		const name = asString(input.audioOutputDevice, "audioOutputDevice").trim()
+		if (name.length > 512 || (name !== "" && !/^[a-zA-Z0-9_.:-]+$/.test(name)))
+			throw new Error("audioOutputDevice must be a stable audio sink name")
+		result.audioOutputDevice = name
+	}
+	if (input.audioAutoPlay !== undefined) {
+		if (typeof input.audioAutoPlay !== "boolean") throw new Error("audioAutoPlay must be a boolean")
+		result.audioAutoPlay = input.audioAutoPlay
+	}
 	if (input.browserSearchBaseUrl !== undefined) {
 		result.browserSearchBaseUrl = asString(input.browserSearchBaseUrl, "browserSearchBaseUrl").trim()
 	}

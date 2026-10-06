@@ -22,6 +22,7 @@ import {
 	type TodoItem,
 } from "@clara/shared"
 import { getAssetPath } from "$lib/server/chat/assets"
+import { playAudioAsset } from "$lib/server/integrations/audio-output"
 import { getEventHandle, type JsonObject } from "$lib/server/events/store"
 import { callMCPTool, canonicalMcpToolName } from "$lib/server/integrations/mcp"
 import { acquireMcpPool } from "$lib/server/integrations/mcp-pool"
@@ -572,6 +573,12 @@ async function openTerminalAsset(assets: Map<string, string>, index = assets.siz
 		const assetId = [...assets.keys()][index - 1]
 		const path = assetId ? getAssetPath(assetId) : null
 		if (!path) throw new Error("Attachment not found.")
+		if (assets === terminalAudio) {
+			await playAudioAsset(assetId)
+			state.notice = ""
+			render()
+			return
+		}
 		// Clara's desktop service runs in Toolbox; open the image with the host's
 		// viewer rather than requiring graphical applications inside the container.
 		const toolbox = existsSync("/run/.toolboxenv")

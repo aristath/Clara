@@ -475,6 +475,10 @@ export const DEFAULT_URL_SUMMARIZER_BASE_URL = "http://127.0.0.1:8890"
 export const DEFAULT_BROWSER_SEARCH_BASE_URL = "http://127.0.0.1:8891"
 
 export interface DeviceSettings {
+	/** Stable host PulseAudio/PipeWire sink name; empty uses the system default. */
+	audioOutputDevice?: string
+	/** Automatically play newly generated speech on Clara's host. Defaults to true. */
+	audioAutoPlay?: boolean
 	llmBaseUrl: string
 	llmApiKey: string
 	defaultModel: string
