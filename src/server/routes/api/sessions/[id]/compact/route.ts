@@ -15,6 +15,7 @@ import {
 } from "$lib/server/chat/context-store"
 import { loadSettings } from "$lib/server/core/settings"
 import { createLLMClient, fetchModelContextWindow } from "$lib/server/integrations/llm"
+import { recordContextDiagnostic } from "$lib/server/chat/context-diagnostics"
 
 export const POST: RequestHandler = async ({ params, request }) => {
 	try {
@@ -98,6 +99,11 @@ export const POST: RequestHandler = async ({ params, request }) => {
 			}
 			throw commitError
 		}
+		recordContextDiagnostic("manual.completed", {
+			sessionId: params.id,
+			snapshotId: committed.snapshotId,
+			mode: compacted.summaryMode,
+		})
 		return json({
 			snapshotId: committed.snapshotId,
 			summaryIds: [committed.summaryMessageId],
@@ -106,6 +112,7 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	} catch (err: unknown) {
 		if (errorStatus(err)) throw err
 		console.error("Failed to compact session:", errorMessage(err))
+		recordContextDiagnostic("manual.failed", { sessionId: params.id, error: errorMessage(err) })
 		throw err
 	}
 }

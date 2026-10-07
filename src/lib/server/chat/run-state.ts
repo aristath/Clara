@@ -205,6 +205,10 @@ export function emitRunError(run: ChatRun, error: string) {
 	emitRunEvent(run, { type: "error", error })
 }
 
+export function emitRunNotice(run: ChatRun, text: string) {
+	emitRunEvent(run, { type: "notice", text })
+}
+
 function emitRunEvent(run: ChatRun, event: ChatStreamEvent) {
 	flushPendingMessageEvents(run)
 	run.streamEvents.push(event)

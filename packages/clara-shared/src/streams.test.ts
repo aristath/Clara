@@ -15,6 +15,20 @@ function streamLines(events: unknown[]): ReadableStream<Uint8Array> {
 describe("structured chat streams", () => {
 	const image = { type: "image" as const, assetId: "asset-1", filename: "generated.png", mimeType: "image/png" }
 
+	it("shows a recovery notice without ending the stream or adding it to the assistant message", async () => {
+		const notices: string[] = []
+		const result = await readChatStream(
+			streamLines([
+				{ type: "notice", text: "Continuing with recent context", eventIndex: 0 },
+				{ type: "text", text: "The answer", eventIndex: 1 },
+			]),
+			{ onNotice: (text) => notices.push(text) },
+		)
+		expect(notices).toEqual(["Continuing with recent context"])
+		expect(result).toEqual({ type: "message", text: "The answer" })
+		expect(parseChatStreamLine(JSON.stringify({ type: "notice", text: 42 }))).toBeNull()
+	})
+
 	it("retains image attachments through prose, replay, and an empty reconnect", async () => {
 		const snapshots: MessageContent[] = []
 		await readChatStream(

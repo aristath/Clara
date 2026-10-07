@@ -3,6 +3,8 @@ import type { Database as DatabaseType } from "better-sqlite3"
 import { getSessionsHandle } from "../core/user-db"
 import { boundedSummaryMaxTokens, compactStoredConversation } from "./compaction"
 import { activateContextSummary, loadActiveContextSnapshot } from "./context-store"
+import { recordContextDiagnostic } from "./context-diagnostics"
+import { errorMessage } from "@clara/shared"
 
 const DEFAULT_MESSAGE_INTERVAL = 10
 type ContextSummaryCommit = ReturnType<typeof activateContextSummary>
@@ -48,6 +50,11 @@ export async function runBackgroundContextCompaction(
 	database: DatabaseType = getSessionsHandle().db,
 ): Promise<ContextSummaryCommit | null> {
 	if (!backgroundCompactionDue(input.sessionId, database, input.messageInterval)) return null
+	recordContextDiagnostic("background.started", {
+		sessionId: input.sessionId,
+		contextWindow: input.contextWindow,
+		summaryModel: input.summaryModel,
+	})
 	const captured = loadActiveContextSnapshot(input.sessionId, database)
 	const messages = captured.messages
 		.filter((message) => message.role === "user" || message.role === "assistant")
@@ -67,7 +74,7 @@ export async function runBackgroundContextCompaction(
 		wireModel: input.wireModel,
 	})
 	if (compacted.sourceMessageIds.length === 0) return null
-	return activateContextSummary(
+	const committed = activateContextSummary(
 		{
 			sessionId: input.sessionId,
 			expectedSnapshotId: captured.snapshotId,
@@ -79,6 +86,13 @@ export async function runBackgroundContextCompaction(
 		},
 		database,
 	)
+	recordContextDiagnostic("background.completed", {
+		sessionId: input.sessionId,
+		snapshotId: committed.snapshotId,
+		sourceMessages: committed.sourceMessageIds.length,
+		mode: compacted.summaryMode,
+	})
+	return committed
 }
 
 export function queueBackgroundContextCompaction(
@@ -93,7 +107,10 @@ export function queueBackgroundContextCompaction(
 	const existing = queued.get(input.sessionId)
 	if (existing) return existing
 	const pending = runBackgroundContextCompaction(input, database)
-		.catch(() => null)
+		.catch((error: unknown) => {
+			recordContextDiagnostic("background.failed", { sessionId: input.sessionId, error: errorMessage(error) })
+			return null
+		})
 		.finally(() => {
 			if (queued?.get(input.sessionId) === pending) queued.delete(input.sessionId)
 		})

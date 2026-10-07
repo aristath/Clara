@@ -289,3 +289,11 @@ The database uses WAL mode for concurrent read performance.
 | `POST` | `/api/chat/attachments` | Upload an image, video, audio, document, or other file |
 | `POST` | `/api/assets`           | Upload an image asset                                  |
 | `GET`  | `/api/assets/<id>`      | Serve image bytes or metadata with `?meta=1`           |
+
+# Context overflow recovery
+
+Automatic semantic compaction remains the normal way to keep active context within the model's window. If compaction fails, cannot commit, or leaves a candidate that is still too large, the current run uses an emergency request projection instead of blocking the conversation. Recovery preserves system instructions, the latest user request, and delivered steering messages, then retains as many recent complete turns as fit. Native tool calls and their results stay together. Oversized completed tool rounds can be represented by a shortened result and a history reference without re-executing the tool.
+
+This fallback never deletes or replaces stored messages and does not commit a shortened transcript as a semantic summary. The next user run attempts semantic compaction again, and background compaction remains enabled. Web clients display a non-blocking notice when recovery omits or shortens context; stream clients that do not support notices can safely ignore the new event.
+
+Compaction attempts, failures, commits, and fallback metadata are recorded in the user's private `context-recovery.jsonl` file (1 MiB plus one rotated file). Conversation bodies and media are not logged. Cancellation still stops the run. System instructions, tool definitions, and a latest request that cannot fit even without any history remain a distinct input-capacity problem; recovery does not silently discard the latest request.

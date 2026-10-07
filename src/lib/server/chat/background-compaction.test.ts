@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
+
+vi.mock("./context-diagnostics", () => ({ recordContextDiagnostic: vi.fn() }))
 import type OpenAI from "openai"
 import { serializeContent, textContent } from "$lib/types/chat"
 import { createSessionsDb } from "../core/user-db"

@@ -4,6 +4,7 @@ import { llmString } from "../llm/strings"
 import { messageParamText, toCompactionWireMessages, toWireMessages } from "./messages"
 import { normalizeContent } from "$lib/types/chat"
 import { errorMessage, isAbortError } from "@clara/shared"
+import { recordContextDiagnostic } from "./context-diagnostics"
 
 export interface ContextCompactionOptions {
 	keepRecentTokens?: number
@@ -221,6 +222,14 @@ async function summarizeStoredEntriesWithRecovery(
 		}
 	} catch (error) {
 		if (signal?.aborted || isAbortError(error)) throw error
+		recordContextDiagnostic("summary.failed", {
+			model,
+			contextWindow: options.contextWindow,
+			sourceMessages: entries.length,
+			firstSourceId: entries[0]?.stored.id,
+			lastSourceId: entries.at(-1)?.stored.id,
+			error: errorMessage(error),
+		})
 		if (!isContextSizeError(error)) return referenceOnlySummary(entries)
 		if (entries.length > 1) {
 			const middle = Math.ceil(entries.length / 2)

@@ -2,6 +2,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SessionStmts } from "$lib/server/core/user-db"
 import { textContent } from "$lib/types/chat"
 
+vi.mock("$lib/server/chat/context-diagnostics", () => ({ recordContextDiagnostic: vi.fn() }))
+
 const compactStoredConversationMock = vi.hoisted(() =>
 	vi.fn((_: unknown, __: unknown, messages: { id: number }[], ___?: unknown, ____?: unknown) =>
 		Promise.resolve({
