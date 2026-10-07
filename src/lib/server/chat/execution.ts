@@ -8,6 +8,7 @@ import {
 	drainSteeringQueue,
 	emitChatActivity,
 	emitRunCompact,
+	emitRunNotice,
 	emitRunError,
 	emitRunSteer,
 	emitRunParts,
@@ -39,6 +40,8 @@ import { queueBackgroundContextCompaction } from "./background-compaction"
 import { getChatSession } from "./sessions"
 import { sessionTtsEnabled } from "./voice-settings"
 import { fetchModelContextWindow } from "../integrations/llm"
+import { recoverBoundedContext } from "./context-fallback"
+import { recordContextDiagnostic } from "./context-diagnostics"
 
 const MAX_TOOL_ITERATIONS = 100
 const MAX_TOOL_INTENT_CORRECTIONS = 2
@@ -95,6 +98,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 
 		let tools = initialTools
 		let currentMessages = [...systemMessages, ...cleanMessages]
+		const activeUserMessages = cleanMessages.filter((message) => message.role === "user").slice(-1)
+		let recoveringContext = false
 		let pendingTransientMessages: typeof currentMessages = []
 		let terminalError: string | null = null
 		let tokenSeq = 0
@@ -169,6 +174,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					)
 				).flat()
 				currentMessages.push(...steeredWireMessages)
+				activeUserMessages.push(...steeredWireMessages.filter((message) => message.role === "user"))
 				const newAssistantMessageId = splitAssistantMessage(run)
 				emitRunSteer(
 					run,
@@ -184,12 +190,22 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			let promptTokens = estimateRequestTokens(currentMessages, tools)
 			let safetyTokens = estimateRequestSafetyTokens(currentMessages, tools)
 			const compactAt = compactionThreshold(activeContextWindow, compactionSettings.reservePercent)
-			if (compactionSettings.enabled && compactAt) {
+			let compactionFailure: string | null = null
+			if (compactionSettings.enabled && compactAt && !recoveringContext) {
 				const hardLimit = activeContextWindow - contextSafetyMargin(activeContextWindow)
 				if (forceContextCompaction || promptTokens >= compactAt || safetyTokens >= hardLimit) {
 					let pausedSteers = false
 					let bufferedSteers: SteeredMessage[] = []
 					try {
+						recordContextDiagnostic("automatic.started", {
+							runId: run.id,
+							sessionId: run.sessionId,
+							requestIndex,
+							promptTokens,
+							safetyTokens,
+							contextWindow: activeContextWindow,
+							summaryModel: compactionSettings.model,
+						})
 						const storedSnapshot = run.sessionId ? storedConversation(run.sessionId) : null
 						const transientSet = new Set(pendingTransientMessages)
 						const ephemeralConversation = currentMessages
@@ -298,6 +314,9 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 								)
 							}
 							currentMessages = candidateMessages
+							activeUserMessages.push(
+								...compactingSteerMessages.filter((message) => message.role === "user"),
+							)
 							run.acceptingSteers = true
 							pausedSteers = false
 							promptTokens = candidatePromptTokens
@@ -312,23 +331,69 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							promptTokens,
 							contextWindow: activeContextWindow,
 						})
+						recordContextDiagnostic("automatic.completed", {
+							runId: run.id,
+							sessionId: run.sessionId,
+							requestIndex,
+							promptTokens,
+							safetyTokens,
+							contextWindow: activeContextWindow,
+						})
 					} catch (err: unknown) {
 						if (bufferedSteers.length > 0) {
 							run.steeringQueue.unshift(...bufferedSteers)
 						}
 						if (pausedSteers) run.acceptingSteers = true
+						if (signal.aborted) throw err
 						if (err instanceof StaleContextSnapshotError) continue
 						const message = errorMessage(err)
+						compactionFailure = message
 						console.error("Preflight context compaction failed:", message)
 						emitChatActivity(run, "chat.compaction.failed", { phase: "preflight", error: message })
+						recordContextDiagnostic("automatic.failed", {
+							runId: run.id,
+							sessionId: run.sessionId,
+							requestIndex,
+							safetyTokens,
+							contextWindow: activeContextWindow,
+							error: message,
+						})
 					}
 				}
 			}
 			const hardMargin = contextSafetyMargin(activeContextWindow)
-			if (safetyTokens >= activeContextWindow - hardMargin) {
-				throw new Error(
-					`Context is too large to send safely (${safetyTokens} safety-estimated tokens for a ${activeContextWindow}-token model)`,
-				)
+			if (
+				compactionFailure ||
+				safetyTokens >= activeContextWindow - hardMargin ||
+				(forceContextCompaction && !compactionSettings.enabled)
+			) {
+				const recovered = recoverBoundedContext(currentMessages, {
+					contextWindow: activeContextWindow,
+					tokenLimit: Math.min(compactAt, activeContextWindow - hardMargin - 256),
+					tools,
+					protectedMessages: [...activeUserMessages, ...pendingTransientMessages],
+					historyReference:
+						run.sessionId && run.assistantMessageId > 0
+							? `read_chat_messages(from_id=1, to_id=${run.assistantMessageId})`
+							: undefined,
+				})
+				currentMessages = recovered.messages
+				safetyTokens = recovered.safetyTokens
+				promptTokens = estimateRequestTokens(currentMessages, tools)
+				// Retry semantic compaction on the next user run; don't repeatedly delay this one.
+				recoveringContext = true
+				forceContextCompaction = false
+				emitChatActivity(run, "chat.context.recovered", { requestIndex, ...recoveryMetadata(recovered) })
+				recordContextDiagnostic("fallback.applied", {
+					runId: run.id,
+					sessionId: run.sessionId,
+					requestIndex,
+					contextWindow: activeContextWindow,
+					...recoveryMetadata(recovered),
+					reason: compactionFailure ?? "Context exceeds the request budget",
+				})
+				if (recovered.omittedMessages > 0 || recovered.reducedMessages > 0)
+					emitRunNotice(run, "Continuing with recent context. Your full chat history is still saved.")
 			}
 			const streamEventStart = run.streamEvents.length
 			let turn
@@ -348,10 +413,11 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				})
 			} catch (error) {
 				const emittedText = run.streamEvents.slice(streamEventStart).some((event) => event.type === "text")
-				if (compactionSettings.enabled && !emittedText && isContextSizeError(error)) {
+				if (!emittedText && isContextSizeError(error)) {
 					const smallerWindow = Math.max(512, Math.floor(activeContextWindow / 2))
 					if (smallerWindow < activeContextWindow) {
 						activeContextWindow = smallerWindow
+						recoveringContext = false
 						forceContextCompaction = true
 						continue
 					}
@@ -525,6 +591,14 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		} finally {
 			finishAgentWork()
 		}
+	}
+}
+
+function recoveryMetadata(result: ReturnType<typeof recoverBoundedContext>) {
+	return {
+		safetyTokens: result.safetyTokens,
+		omittedMessages: result.omittedMessages,
+		reducedMessages: result.reducedMessages,
 	}
 }
 

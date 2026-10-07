@@ -14,6 +14,8 @@ import {
 } from "./compaction"
 import { llmString } from "../llm/strings"
 
+vi.mock("./context-diagnostics", () => ({ recordContextDiagnostic: vi.fn() }))
+
 describe("estimateTokens", () => {
 	it("caps summaries so they can fit back into the active model context", () => {
 		expect(boundedSummaryMaxTokens(8_000, 8_192)).toBe(4_096)

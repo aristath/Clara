@@ -1049,6 +1049,9 @@ export function ChatScreen() {
 						updateStreamTarget(sessionId, target, content)
 					},
 					onContextUsage: (usage) => rememberContextUsage(sessionId, usage),
+					onNotice: (text) => {
+						if (activeIdRef.current === sessionId) setCommandStatus({ kind: "info", text })
+					},
 					onSteer: (steer) => {
 						visibleText = ""
 						streamedContent = textContent("")

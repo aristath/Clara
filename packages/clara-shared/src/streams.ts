@@ -43,6 +43,9 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 	if (event.type === "text" && typeof event.text === "string") {
 		return indexed({ type: "text", text: event.text })
 	}
+	if (event.type === "notice" && typeof event.text === "string") {
+		return indexed({ type: "notice", text: event.text })
+	}
 	if (event.type === "tool_call" && typeof event.id === "string" && typeof event.name === "string") {
 		return indexed({ type: "tool_call", id: event.id, name: event.name, args: event.args ?? {} })
 	}
@@ -182,6 +185,7 @@ export async function readChatStream(
 		onVisibleText?: (text: string) => void
 		onContent?: (content: MessageContent) => void
 		onContextUsage?: (usage: ChatContextUsage) => void
+		onNotice?: (text: string) => void
 		onSteer?: (steer: Extract<ChatStreamEvent, { type: "steer" }>) => void
 		onContextSnapshot?: (snapshot: Extract<ChatStreamEvent, { type: "context_snapshot_committed" }>) => void
 		onEventIndex?: (eventIndex: number) => void
@@ -229,6 +233,8 @@ export async function readChatStream(
 			options.onVisibleText?.(visibleText)
 		} else if (event.type === "context") {
 			options.onContextUsage?.(event.usage)
+		} else if (event.type === "notice") {
+			options.onNotice?.(event.text)
 		} else if (event.type === "steer") {
 			// The server split the assistant message: everything streamed from here on
 			// belongs to the fresh row, so the run-level accumulation restarts.

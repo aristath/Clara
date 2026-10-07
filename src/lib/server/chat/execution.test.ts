@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
 	executeToolCalls: vi.fn(),
 	compactConversation: vi.fn(),
 	compactStoredConversation: vi.fn(),
+	recoverBoundedContext: vi.fn(),
+	recordContextDiagnostic: vi.fn(),
 	boundedSummaryMaxTokens: vi.fn(),
 	estimateTokens: vi.fn(),
 	estimateRequestTokens: vi.fn(),
@@ -28,6 +30,7 @@ const mocks = vi.hoisted(() => ({
 	emitChatActivity: vi.fn(),
 	emitRunCompact: vi.fn(),
 	emitRunError: vi.fn(),
+	emitRunNotice: vi.fn(),
 	emitRunSteer: vi.fn(),
 	emitRunText: vi.fn(),
 	emitRunParts: vi.fn(),
@@ -90,10 +93,14 @@ vi.mock("./compaction", () => ({
 	isContextSizeError: mocks.isContextSizeError,
 }))
 
+vi.mock("./context-fallback", () => ({ recoverBoundedContext: mocks.recoverBoundedContext }))
+vi.mock("./context-diagnostics", () => ({ recordContextDiagnostic: mocks.recordContextDiagnostic }))
+
 vi.mock("./run-state", () => ({
 	emitChatActivity: mocks.emitChatActivity,
 	emitRunCompact: mocks.emitRunCompact,
 	emitRunError: mocks.emitRunError,
+	emitRunNotice: mocks.emitRunNotice,
 	emitRunSteer: mocks.emitRunSteer,
 	emitRunText: mocks.emitRunText,
 	emitRunParts: mocks.emitRunParts,
@@ -177,6 +184,12 @@ describe("chat execution", () => {
 		mocks.fetchModelContextWindow.mockResolvedValue(8_000)
 		mocks.estimateRequestTokens.mockReturnValue(0)
 		mocks.estimateRequestSafetyTokens.mockReturnValue(0)
+		mocks.recoverBoundedContext.mockImplementation((messages: AssistantTurnInput["messages"]) => ({
+			messages,
+			safetyTokens: 100,
+			omittedMessages: 0,
+			reducedMessages: 0,
+		}))
 		mocks.resolveEffectiveContextWindow.mockReturnValue(262_144)
 		mocks.resolvePlanningContextWindow.mockImplementation(
 			(configured: number | undefined, discovered: number | undefined) =>
@@ -1032,6 +1045,7 @@ describe("chat execution steering", () => {
 		await executeChatRun(run, { messages: [{ role: "user", content: "latest request" }] })
 
 		expect(mocks.compactStoredConversation).toHaveBeenCalledBefore(mocks.streamAssistantTurn)
+		expect(mocks.recoverBoundedContext).not.toHaveBeenCalled()
 		expect(mocks.activateContextSummary).toHaveBeenCalledWith({
 			sessionId: "session-1",
 			expectedSnapshotId: null,
@@ -1060,7 +1074,84 @@ describe("chat execution steering", () => {
 		])
 	})
 
-	it("fails before dispatch when persistent compaction has no stable source IDs", async () => {
+	it("uses a bounded request only after semantic compaction fails and keeps the tool loop functional", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = persistentRun()
+		const latest = { role: "user" as const, content: "Continue the task" }
+		const system = { role: "system" as const, content: "Keep the instructions" }
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: { defaultModel: "model", contextSize: 10_000, toolIntentGuard: { enabled: false } },
+			cleanMessages: [
+				{ role: "user", content: "Old context" },
+				{ role: "assistant", content: "Old answer" },
+				latest,
+			],
+			client: {},
+			tools: [],
+			workspace: "/tmp",
+			systemMessages: [system],
+		})
+		mocks.compactionThreshold.mockReturnValue(7_500)
+		mocks.estimateRequestTokens.mockReturnValueOnce(8_000).mockReturnValue(100)
+		mocks.estimateRequestSafetyTokens.mockReturnValueOnce(9_900).mockReturnValue(100)
+		mocks.compactStoredConversation.mockRejectedValueOnce(new Error("summary service unavailable"))
+		mocks.recoverBoundedContext.mockReturnValueOnce({
+			messages: [system, latest],
+			safetyTokens: 100,
+			omittedMessages: 2,
+			reducedMessages: 0,
+		})
+		mocks.streamAssistantTurn.mockResolvedValueOnce({
+			assistantContent: "Checking the file",
+			emittedContent: "Checking the file",
+			tokenSeq: 0,
+			toolCalls: [{ index: 0, id: "once", type: "function", function: { name: "read_file", arguments: "{}" } }],
+		})
+		mocks.executeToolCalls.mockResolvedValueOnce([{ role: "tool", tool_call_id: "once", content: "File contents" }])
+
+		await executeChatRun(run, { messages: [latest] })
+
+		expect(mocks.compactStoredConversation).toHaveBeenCalledBefore(mocks.recoverBoundedContext)
+		expect(mocks.compactStoredConversation).toHaveBeenCalledOnce()
+		expect(mocks.recoverBoundedContext).toHaveBeenCalledWith(
+			expect.any(Array),
+			expect.objectContaining({ protectedMessages: [latest] }),
+		)
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		const firstRequest = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
+		expect(firstRequest.messages.slice(0, 2)).toEqual([system, latest])
+		expect(firstRequest.messages).not.toContainEqual({
+			role: "user",
+			content: "Old context",
+		})
+		expect(mocks.executeToolCalls).toHaveBeenCalledOnce()
+		expect(mocks.activateContextSummary).not.toHaveBeenCalled()
+		expect(mocks.replaceChatMessages).not.toHaveBeenCalled()
+		expect(mocks.emitRunNotice).toHaveBeenCalledOnce()
+		expect(mocks.emitRunError).not.toHaveBeenCalled()
+		expect(mocks.recordContextDiagnostic).toHaveBeenCalledWith(
+			"automatic.failed",
+			expect.objectContaining({ error: "summary service unavailable" }),
+		)
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+
+	it("does not recover or dispatch a model call after the user cancels compaction", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = persistentRun()
+		mocks.compactionThreshold.mockReturnValue(7_500)
+		mocks.estimateRequestTokens.mockReturnValueOnce(8_000)
+		mocks.compactStoredConversation.mockImplementationOnce(() => {
+			run.abort.abort()
+			throw new Error("cancelled")
+		})
+		await executeChatRun(run, { messages: [{ role: "user", content: "Latest request" }] })
+		expect(mocks.recoverBoundedContext).not.toHaveBeenCalled()
+		expect(mocks.streamAssistantTurn).not.toHaveBeenCalled()
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "cancelled")
+	})
+
+	it("continues without a destructive commit when persistent compaction has no stable source IDs", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
@@ -1090,20 +1181,14 @@ describe("chat execution steering", () => {
 
 		await executeChatRun(run, { messages: [{ role: "user", content: "oversized request" }] })
 
-		expect(mocks.streamAssistantTurn).not.toHaveBeenCalled()
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
 		expect(mocks.emitRunCompact).not.toHaveBeenCalled()
-		expect(mocks.emitRunError).toHaveBeenCalledWith(
-			run,
-			"Context is too large to send safely (9900 safety-estimated tokens for a 10000-token model)",
-		)
-		expect(mocks.finishRun).toHaveBeenCalledWith(
-			run,
-			"error",
-			"Context is too large to send safely (9900 safety-estimated tokens for a 10000-token model)",
-		)
+		expect(mocks.recoverBoundedContext).toHaveBeenCalledOnce()
+		expect(mocks.emitRunError).not.toHaveBeenCalled()
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
 
-	it("does not commit a compacted candidate that still exceeds the safety limit", async () => {
+	it("falls back when every compacted candidate exceeds the safety limit", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
@@ -1131,11 +1216,12 @@ describe("chat execution steering", () => {
 		await executeChatRun(run, { messages: [{ role: "user", content: "oversized request" }] })
 
 		expect(mocks.emitRunCompact).not.toHaveBeenCalled()
-		expect(mocks.streamAssistantTurn).not.toHaveBeenCalled()
-		expect(mocks.finishRun).toHaveBeenCalledWith(run, "error", expect.stringContaining("Context is too large"))
+		expect(mocks.recoverBoundedContext).toHaveBeenCalledOnce()
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
 
-	it("keeps the absolute context guard active when automatic compaction is disabled", async () => {
+	it("uses emergency recovery at the limit even when automatic summarization is disabled", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = persistentRun()
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
@@ -1158,11 +1244,9 @@ describe("chat execution steering", () => {
 		await executeChatRun(run, { messages: [{ role: "user", content: "oversized request" }] })
 
 		expect(mocks.compactStoredConversation).not.toHaveBeenCalled()
-		expect(mocks.streamAssistantTurn).not.toHaveBeenCalled()
-		expect(mocks.emitRunError).toHaveBeenCalledWith(
-			run,
-			"Context is too large to send safely (9900 safety-estimated tokens for a 10000-token model)",
-		)
+		expect(mocks.recoverBoundedContext).toHaveBeenCalledOnce()
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+		expect(mocks.emitRunError).not.toHaveBeenCalled()
 	})
 
 	it("uses a conservative planning window instead of refusing unknown provider metadata", async () => {
@@ -1239,6 +1323,30 @@ describe("chat execution steering", () => {
 		expect(mocks.compactStoredConversation).toHaveBeenCalledOnce()
 		expect(mocks.activateContextSummary).toHaveBeenCalledWith(
 			expect.objectContaining({ sourceMessageIds: [11, 12], retainedMessageIds: [13] }),
+		)
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+
+	it("recovers the same request when the provider rejects context and the subsequent compaction fails", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = persistentRun()
+		const latest = { role: "user" as const, content: "Keep working" }
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: { defaultModel: "model", contextSize: 16_384, toolIntentGuard: { enabled: false } },
+			cleanMessages: [latest],
+			client: {},
+			tools: [],
+			workspace: "/tmp",
+			systemMessages: [],
+		})
+		mocks.streamAssistantTurn.mockRejectedValueOnce(new Error("maximum context length is 8192 tokens"))
+		mocks.compactStoredConversation.mockRejectedValueOnce(new Error("compaction failed"))
+		await executeChatRun(run, { messages: [latest] })
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		expect(mocks.compactStoredConversation).toHaveBeenCalledBefore(mocks.recoverBoundedContext)
+		expect(mocks.recoverBoundedContext).toHaveBeenCalledWith(
+			[latest],
+			expect.objectContaining({ contextWindow: 8_192 }),
 		)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})

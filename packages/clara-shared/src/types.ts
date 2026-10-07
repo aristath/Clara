@@ -586,6 +586,7 @@ export interface ChatContextUsage {
 
 export type ChatStreamEvent = (
 	| { type: "text"; text: string }
+	| { type: "notice"; text: string }
 	| ToolCallPart
 	| ToolResultPart
 	| ImagePart
