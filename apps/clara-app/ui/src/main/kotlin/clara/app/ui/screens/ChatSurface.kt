@@ -17,7 +17,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -1206,8 +1205,16 @@ fun ChatSurface(
 	val lastUserMessageId = messages.lastOrNull { it.role == "user" }?.id
 	val lastMessageRevision = messages.lastOrNull()?.let { "${it.id}:${it.rawContent.length}:${it.parts.size}:${it.live}" }
 	LaunchedEffect(messageListState) {
-		snapshotFlow { messageListState.isScrollInProgress to messageListState.canScrollForward }.collect { (scrolling, canScrollForward) ->
-			if (scrolling && !pinningLatest) followLatest = !canScrollForward
+		snapshotFlow {
+			Triple(
+				messageListState.isScrollInProgress,
+				messageListState.firstVisibleItemIndex,
+				messageListState.firstVisibleItemScrollOffset,
+			)
+		}.collect { (scrolling, firstVisibleItemIndex, firstVisibleItemScrollOffset) ->
+			if (scrolling && !pinningLatest) {
+				followLatest = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
+			}
 		}
 	}
 	LaunchedEffect(active, historyLoading, messages.size, lastMessageRevision) {
@@ -1220,11 +1227,9 @@ fun ChatSurface(
 		if (followLatest && messages.isNotEmpty()) {
 			pinningLatest = true
 			try {
-				// Position a newly opened transcript once. During streaming, repeatedly
-				// aligning the growing message's start before pinning its end makes the
-				// viewport oscillate between those two positions on every chunk.
-				if (sessionChanged) messageListState.scrollToItem(messages.lastIndex)
-				messageListState.scrollBy(Float.MAX_VALUE)
+				// The newest message is item zero in the bottom-anchored list, so opening
+				// and streaming both need one deterministic scroll operation.
+				messageListState.scrollToItem(0)
 			} finally {
 				pinningLatest = false
 			}
@@ -1472,9 +1477,10 @@ fun ChatSurface(
 			LazyColumn(
 				modifier = Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures { dismissInput() } },
 				state = messageListState,
+				reverseLayout = true,
 				verticalArrangement = Arrangement.spacedBy(6.dp),
 			) {
-				items(messages, key = { it.id }) { message ->
+				items(messages.asReversed(), key = { it.id }) { message ->
 					val contextSummary = message.contextSummary
 					if (contextSummary != null) {
 						ContextSummaryDivider(contextSummary.sourceMessageCount)

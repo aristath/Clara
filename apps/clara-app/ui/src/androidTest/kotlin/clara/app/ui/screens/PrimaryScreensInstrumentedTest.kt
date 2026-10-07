@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
@@ -863,6 +864,23 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
+	fun chatRendersMessagesChronologicallyInBottomAnchoredList() {
+		val messages =
+			listOf(
+				ChatMsg("1", "user", "First conversation turn", 1),
+				ChatMsg("2", "assistant", "Second conversation turn", 2),
+				ChatMsg("3", "user", "Third conversation turn", 3),
+			)
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), FakeChatController(messages = messages)) }
+
+		val tops =
+			listOf("First conversation turn", "Second conversation turn", "Third conversation turn").map { label ->
+				compose.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+			}
+		assertTrue("Chat messages were not rendered oldest to newest: $tops", tops.zipWithNext().all { (a, b) -> a < b })
+	}
+
+	@Test
 	fun chatOpensAtTheNewestMessage() {
 		val messages =
 			(1..30).map { index ->
@@ -874,6 +892,28 @@ class PrimaryScreensInstrumentedTest {
 			compose.onAllNodesWithText("Transcript message 30").fetchSemanticsNodes().isNotEmpty()
 		}
 		compose.onNodeWithText("Transcript message 30").assertIsDisplayed()
+	}
+
+	@Test
+	fun chatOpensAtTheEndOfATallNewestMessage() {
+		val messages =
+			(1..30).map { index ->
+				ChatMsg(index.toString(), if (index % 2 == 0) "assistant" else "user", "Earlier transcript message $index", index.toLong())
+			} +
+				ChatMsg(
+					id = "31",
+					role = "assistant",
+					content = "",
+					createdAt = 31,
+					parts = (1..40).map { index -> ChatPart.Text("Newest response section $index") },
+				)
+		compose.setContent { ChatTestApp(ClaraRepository(FakePrimarySource()), FakeChatController(messages = messages)) }
+
+		compose.waitUntil(timeoutMillis = 5_000) {
+			compose.onAllNodesWithText("Newest response section 40").fetchSemanticsNodes().isNotEmpty()
+		}
+		compose.onNodeWithText("Newest response section 40").assertIsDisplayed()
+		compose.onNodeWithText("Newest response section 1").assertIsNotDisplayed()
 	}
 
 	@Test

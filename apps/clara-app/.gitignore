@@ -4,6 +4,7 @@ build/
 local.properties
 
 # Kotlin
+.kotlin/
 *.class
 
 # IDE
