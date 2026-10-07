@@ -7,6 +7,8 @@ import re
 import threading
 import unittest
 from contextlib import suppress
+from contextvars import copy_context
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,6 +32,8 @@ context = {
     "LANGUAGES": ["English", "Greek"],
     "asyncio": asyncio,
     "suppress": suppress,
+    "copy_context": copy_context,
+    "partial": partial,
     "SamplingParams": lambda **values: values,
 }
 exec(compile(ast.Module(body=selected, type_ignores=[]), "decoder", "exec"), context)
@@ -37,6 +41,29 @@ Incremental = context["Incremental"]
 
 
 class NativeCancellationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_repeated_cancellation_cannot_release_live_native_work(self):
+        entered, finished = threading.Event(), threading.Event()
+        completed = []
+
+        def work():
+            entered.set()
+            finished.wait(2)
+            completed.append(True)
+
+        task = asyncio.create_task(context["native_call"](work))
+        try:
+            await asyncio.wait_for(asyncio.to_thread(entered.wait), 1)
+            task.cancel()
+            await asyncio.sleep(0.01)
+            task.cancel()
+            await asyncio.sleep(0.01)
+            self.assertFalse(task.done(), "Native GPU work is still running")
+        finally:
+            finished.set()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertEqual(completed, [True])
+
     async def test_cancellation_joins_native_work_before_releasing_admission(self):
         entered, finished = threading.Event(), threading.Event()
         completed = []

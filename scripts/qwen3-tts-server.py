@@ -14,6 +14,8 @@ import subprocess
 import threading
 import time
 from contextlib import asynccontextmanager, contextmanager, suppress
+from contextvars import copy_context
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -89,8 +91,35 @@ def asr_residency(action):
         with httpx.Client(timeout=30, trust_env=False) as client:
             response = client.post(f"{ASR_PERSISTENT}/{action}")
             response.raise_for_status()
-            if response.json().get("active"):
-                raise RuntimeError("Recognition has not released its active session")
+            state = response.json()
+            if (
+                not isinstance(state, dict)
+                or state.get("ok") is not True
+                or state.get("active") is not False
+                or state.get("resident") is not (action == "wake")
+            ):
+                raise RuntimeError(f"Recognition did not confirm {action} completion")
+
+
+async def native_call(function, *args):
+    # An HTTP disconnect must not abandon a sleep/wake thread while its GPU
+    # operation is still running, including a second cancellation at shutdown.
+    task = asyncio.get_running_loop().run_in_executor(
+        None, copy_context().run, partial(function, *args)
+    )
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                continue
+            except Exception:
+                break
+        with suppress(Exception):
+            task.result()
+        raise
 
 
 def wake_after_gpu_job():
@@ -652,7 +681,7 @@ async def persistent_asr(data, request):
     global asr_active
     asr_active = True
     try:
-        await asyncio.to_thread(asr_residency, "wake")
+        await native_call(asr_residency, "wake")
         async with httpx.AsyncClient(timeout=840, trust_env=False) as client:
             task = asyncio.create_task(
                 client.post(f"{ASR_PERSISTENT}/v1/audio/transcriptions", json=data.model_dump())
@@ -686,7 +715,8 @@ async def wait_asr_idle():
         for _ in range(120):
             try:
                 response = await client.get(f"{ASR_PERSISTENT}/health")
-                if response.is_success and not response.json().get("active"):
+                status = response.json() if response.is_success else {}
+                if status.get("ok") is True and status.get("active") is False:
                     return
             except httpx.HTTPError:
                 # Subsequent GPU jobs must pass the residency check; an
@@ -707,7 +737,7 @@ async def asr_stream(client: WebSocket):
     try:
         from websockets.asyncio.client import connect
 
-        await asyncio.to_thread(asr_residency, "wake")
+        await native_call(asr_residency, "wake")
         async with connect(
             ASR_PERSISTENT.replace("http://", "ws://") + "/ws/asr",
             max_size=2 * 1024 * 1024,
@@ -832,14 +862,20 @@ async def watch_image(job_id):
                     response.is_success
                     and response.json().get("status") in {"completed", "failed", "cancelled"}
                 ):
-                    IMAGE_LEASE.unlink(missing_ok=True)
                     gpu_error = None
-                    await asyncio.to_thread(wake_after_gpu_job)
-                    lock.release()
+                    await release_image_reservation()
                     return
             except (httpx.HTTPError, ValueError):
                 pass  # Keep the GPU reserved while a running image's state is unknown.
             await asyncio.sleep(0.5)
+
+
+async def release_image_reservation():
+    IMAGE_LEASE.unlink(missing_ok=True)
+    try:
+        await native_call(wake_after_gpu_job)
+    finally:
+        lock.release()
 
 
 @image_app.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "OPTIONS"])
@@ -849,25 +885,17 @@ async def image_gateway(path: str, request: Request):
     cancel = re.fullmatch(r"sdcpp/v1/jobs/[A-Za-z0-9_-]+/cancel", path)
     owns_gpu = request.method in {"POST", "DELETE"} and not cancel
     asynchronous = path in {"sdcpp/v1/img_gen", "sdcpp/v1/vid_gen"}
-    if owns_gpu:
-        if not lock.acquire(blocking=False):
-            raise HTTPException(
-                409, "B60 is busy with image or speech generation; no job was submitted"
-            )
-        try:
-            await asyncio.to_thread(asr_residency, "sleep")
-            save_image_lease({"status": "submitting"})
-        except Exception:
-            lock.release()
-            raise
+    submitted = False
+    if owns_gpu and not lock.acquire(blocking=False):
+        raise HTTPException(
+            409, "B60 is busy with image or speech generation; no job was submitted"
+        )
     try:
+        if owns_gpu:
+            await native_call(asr_residency, "sleep")
+            save_image_lease({"status": "submitting"})
         body = await request.body()
         if len(body) > 32 * 1024 * 1024:
-            if owns_gpu:
-                IMAGE_LEASE.unlink(missing_ok=True)
-                await asyncio.to_thread(wake_after_gpu_job)
-                lock.release()
-                owns_gpu = False
             raise HTTPException(413, "Image request exceeds 32 MiB")
         headers = {
             key: value
@@ -878,6 +906,7 @@ async def image_gateway(path: str, request: Request):
         if request.url.query:
             url += "?" + request.url.query
         async with httpx.AsyncClient(timeout=1800, trust_env=False) as client:
+            submitted = owns_gpu
             upstream = await client.request(request.method, url, content=body, headers=headers)
         if owns_gpu and asynchronous and upstream.is_success:
             job_id = upstream.json().get("id")
@@ -887,10 +916,8 @@ async def image_gateway(path: str, request: Request):
             image_task = asyncio.create_task(watch_image(job_id))
             owns_gpu = False  # The monitor now owns the reservation.
         elif owns_gpu:
-            IMAGE_LEASE.unlink(missing_ok=True)
-            await asyncio.to_thread(wake_after_gpu_job)
-            lock.release()
             owns_gpu = False
+            await release_image_reservation()
         response_headers = {
             key: value
             for key, value in upstream.headers.items()
@@ -900,17 +927,24 @@ async def image_gateway(path: str, request: Request):
         return Response(
             upstream.content, status_code=upstream.status_code, headers=response_headers
         )
-    except (httpx.HTTPError, ValueError) as error:
+    except BaseException as error:
         if owns_gpu:
-            # A lost submission response may conceal an accepted job. Fail closed;
-            # a gateway restart must not let TTS overlap that unknown generation.
-            gpu_error = (
-                "Image submission status is unknown; "
-                "reconcile the image backend before clearing its lease"
-            )
-        raise HTTPException(
-            502, "Image backend request failed; do not resubmit automatically"
-        ) from error
+            if submitted:
+                # A lost/cancelled submission may conceal an accepted job.
+                # Keep its durable reservation across gateway restarts.
+                gpu_error = (
+                    "Image submission status is unknown; "
+                    "reconcile the image backend before clearing its lease"
+                )
+            else:
+                # Nothing reached the backend: restore ASR even if reading the
+                # body or its sleep request was cancelled/disconnected.
+                await release_image_reservation()
+        if isinstance(error, (httpx.HTTPError, ValueError)):
+            raise HTTPException(
+                502, "Image backend request failed; do not resubmit automatically"
+            ) from error
+        raise
 
 
 if __name__ == "__main__":
