@@ -13,7 +13,7 @@ vi.mock("$lib/server/core/paths", () => ({
 }))
 
 import { dispatchPipeWrite } from "./bridge"
-import { createChatSession } from "$lib/server/chat/sessions"
+import { createChatSession, getPublicChatSession } from "$lib/server/chat/sessions"
 import { createPersistentChatRun } from "$lib/server/chat/runner"
 import { finishRun } from "$lib/server/chat/run-state"
 import { getSessionsHandle } from "$lib/server/core/user-db"
@@ -27,6 +27,31 @@ afterAll(() => {
 })
 
 describe("Android chat write acknowledgements", () => {
+	it("persists Android chat voice settings through the same validation as the web API", async () => {
+		const session = runWithUserContext(USER, () => createChatSession("Voice settings"))
+		const result = await dispatchPipeWrite(
+			USER,
+			"session.voice",
+			{ sessionId: session.id, tts_enabled: true, listening_mode: "disabled" },
+			"voice-settings-write-0001",
+		)
+		expect(result.ok).toBe(true)
+		expect(runWithUserContext(USER, () => getPublicChatSession(session.id))).toMatchObject({
+			tts_enabled: true,
+			listening_mode: "disabled",
+		})
+		const invalid = await dispatchPipeWrite(
+			USER,
+			"session.voice",
+			{ sessionId: session.id, listening_mode: "invalid" },
+			"voice-settings-write-0002",
+		)
+		expect(invalid.ok).toBe(false)
+		expect(runWithUserContext(USER, () => getPublicChatSession(session.id))).toMatchObject({
+			tts_enabled: true,
+			listening_mode: "disabled",
+		})
+	})
 	it("returns canonical session run and message ids for a steer", async () => {
 		const { sessionId, run } = runWithUserContext(USER, () => {
 			const session = createChatSession("Steer test")

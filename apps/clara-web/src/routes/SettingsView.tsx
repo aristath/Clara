@@ -93,7 +93,6 @@ export function SettingsView() {
 	})
 	const audioQuery = useQuery({ queryKey: ["audio-outputs"], queryFn: () => clara.audio.outputs(), retry: false })
 	const inputQuery = useQuery({ queryKey: ["audio-inputs"], queryFn: () => clara.audio.inputs(), retry: false })
-	const voiceChats = useQuery({ queryKey: ["voice-chats"], queryFn: () => clara.sessions.list() })
 	const voiceStatus = useQuery({
 		queryKey: ["voice-status"],
 		queryFn: () => clara.audio.voiceStatus(),
@@ -412,27 +411,15 @@ export function SettingsView() {
 										/>
 									</Stack>
 								)}
-								<Checkbox
-									label="Listen for wake word"
-									checked={draft.wakeEnabled}
-									description="Uses the selected host microphone and a CPU detector. After a wake, saves your command with up to two seconds of audio lead-in and sends it to the chosen chat. Save to apply."
-									onChange={(event) => patch({ wakeEnabled: event.currentTarget.checked })}
-								/>
+								<Text size="sm" c="dimmed">
+									Enable wake-word or always-on listening in a chat’s Chat settings. That chat
+									receives spoken messages from this microphone.
+								</Text>
 								<TextInput
 									label="Wake phrase"
 									value={draft.wakePhrase}
 									maxLength={64}
 									onChange={(event) => patch({ wakePhrase: event.currentTarget.value })}
-								/>
-								<Select
-									label="Voice chat"
-									placeholder="Select a chat"
-									searchable
-									value={draft.wakeSessionId || null}
-									onChange={(value) => patch({ wakeSessionId: value ?? "" })}
-									data={(voiceChats.data ?? [])
-										.filter((chat) => !chat.locked && !chat.archived_at)
-										.map((chat) => ({ value: chat.id, label: chat.name || "Untitled chat" }))}
 								/>
 								<NumberInput
 									label="Wake threshold"

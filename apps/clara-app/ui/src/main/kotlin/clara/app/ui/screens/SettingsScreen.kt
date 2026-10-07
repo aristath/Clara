@@ -111,8 +111,7 @@ fun SettingsScreen(
 	var toolCatalog by remember { mutableStateOf<List<ToolCatalogEntry>>(emptyList()) }
 	var mcpServers by remember { mutableStateOf<List<McpServerSettings>>(emptyList()) }
 	var apiKeyConfigured by remember { mutableStateOf(false) }
-	var voiceChats by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
-	LaunchedEffect(repository) { repository.observeRows("sessions").collect { voiceChats = it.filter { chat -> chat.bool("locked") != true && chat["archived_at"]?.toString().let { value -> value == null || value == "null" || value == "0" } } } }
+
 	var audioInputs by remember { mutableStateOf<List<AudioOutputChoice>>(emptyList()) }
 	var audioInputError by remember { mutableStateOf<String?>(null) }
 	var audioOutputs by remember { mutableStateOf<List<AudioOutputChoice>>(emptyList()) }
@@ -321,7 +320,6 @@ fun SettingsScreen(
 					item {
 						RuntimeSettingsCard(
 							draft = draft,
-							voiceChats = voiceChats,
 							audioInputs = audioInputs,
 						audioInputError = audioInputError,
 						audioOutputs = audioOutputs,
@@ -708,7 +706,6 @@ private fun AutomationSettingsCard(
 @Composable
 private fun RuntimeSettingsCard(
 	draft: RuntimeSettingsDraft,
-	voiceChats: List<JsonObject>,
 	audioInputs: List<AudioOutputChoice>,
 	audioInputError: String?,
 	audioOutputs: List<AudioOutputChoice>,
@@ -717,16 +714,7 @@ private fun RuntimeSettingsCard(
 	onChange: (RuntimeSettingsDraft) -> Unit,
 	onSave: () -> Unit,
 ) {
-	var choosingChat by remember { mutableStateOf(false) }
-	if (choosingChat) AlertDialog(
-		onDismissRequest = { choosingChat = false }, title = { Text("Voice chat") },
-		text = { LazyColumn { items(voiceChats) { chat ->
-			TextButton(onClick = { onChange(draft.copy(wakeSessionId = chat.string("id").orEmpty())); choosingChat = false }) {
-				Text(chat.string("name") ?: "Untitled chat")
-			}
-		} } },
-		confirmButton = { TextButton(onClick = { choosingChat = false }) { Text("Close") } },
-	)
+
 	var choosingInput by remember { mutableStateOf(false) }
 	if (choosingInput) AlertDialog(
 		onDismissRequest = { choosingInput = false },
@@ -763,18 +751,13 @@ private fun RuntimeSettingsCard(
 				Text(if (draft.audioOutputDevice.isEmpty()) "System default" else audioOutputs.find { it.id == draft.audioOutputDevice }?.label ?: "Selected output disconnected")
 			}
 			Text("Microphone on Clara", style = MaterialTheme.typography.titleSmall)
-			Text("Listening tools use this microphone with Qwen3-ASR. Phone recordings use this phone. Enable wake listening below for hands-free commands.", style = MaterialTheme.typography.bodySmall)
+			Text("Listening tools use this microphone with Qwen3-ASR. Phone recordings use this phone. Enable listening in a chat’s Chat settings for hands-free commands.", style = MaterialTheme.typography.bodySmall)
 			Button(onClick = { choosingInput = true }) {
 				Text(if (draft.audioInputDevice.isEmpty()) "System default microphone" else audioInputs.find { it.id == draft.audioInputDevice }?.label ?: "Selected microphone disconnected")
 			}
 			audioInputError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-			SettingSwitch("Listen for wake word", "Uses Clara's selected microphone and a CPU detector. After a wake, saves your command with up to two seconds of audio lead-in and sends it to the chosen chat. Save to apply.", draft.wakeEnabled) {
-				onChange(draft.copy(wakeEnabled = it))
-			}
+			Text("Enable wake-word or always-on listening in a chat’s Chat settings. That chat receives spoken messages from this microphone.", style = MaterialTheme.typography.bodySmall)
 			OutlinedTextField(draft.wakePhrase, { onChange(draft.copy(wakePhrase = it)) }, label = { Text("Wake phrase") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-			Button(onClick = { choosingChat = true }) {
-				Text(voiceChats.find { it.string("id") == draft.wakeSessionId }?.string("name") ?: "Select voice chat")
-			}
 			OutlinedTextField(draft.wakeThreshold, { onChange(draft.copy(wakeThreshold = it)) }, label = { Text("Wake threshold (0.1-0.9)") }, supportingText = { Text("Lower detects more readily; raise if Clara wakes by mistake.") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 			SettingSwitch("Automatically play generated speech", "Play each new clip once on Clara's selected output", draft.audioAutoPlay) {
 				onChange(draft.copy(audioAutoPlay = it))

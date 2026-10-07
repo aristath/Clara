@@ -5,19 +5,38 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { configureVoiceListener, stopVoiceListener, voiceListenerStatus } from "./voice-listener"
 
 const mocks = vi.hoisted(() => ({
-	settings: vi.fn(),
+	settings: vi.fn<
+		() => {
+			audioInputDevice: string
+			wakeWord: {
+				enabled: boolean
+				phrase: string
+				sessionId: string
+				threshold: number
+				userId: string
+				mode?: "wake" | "always-on"
+			}
+		}
+	>(),
+	saveSettings: vi.fn(),
 	user: "user-1",
 	spawn: vi.fn(),
 	playback: false,
 	recording: false,
 	inputs: vi.fn(),
 	require: vi.fn(),
-	submit: vi.fn(),
+	submit: vi.fn<(sessionId: string, text: string, asset: unknown) => void>(),
 	save: vi.fn(),
 	stream: vi.fn(),
 }))
+vi.mock("./voice-focus", () => ({
+	focusedVoiceTarget: () => {
+		const wake = mocks.settings().wakeWord
+		return wake.enabled ? { userId: wake.userId, sessionId: wake.sessionId, mode: wake.mode ?? "wake" } : null
+	},
+}))
 vi.mock("node:child_process", () => ({ spawn: mocks.spawn }))
-vi.mock("../core/settings", () => ({ loadDeviceSettings: mocks.settings }))
+vi.mock("../core/settings", () => ({ loadDeviceSettings: mocks.settings, saveDeviceSettings: mocks.saveSettings }))
 vi.mock("../core/users", () => ({
 	currentUserId: () => mocks.user,
 	loadProfiles: () => Promise.resolve([{ id: "user-1" }]),
@@ -137,4 +156,78 @@ it("stops both microphone and CPU child processes and cancels the active stream"
 	expect(capture.kill).toHaveBeenCalledWith("SIGTERM")
 	expect(mocks.submit).not.toHaveBeenCalled()
 	expect(voiceListenerStatus().phase).toBe("disabled")
+})
+
+it("always-on starts on speech without a wake word and preserves a leading Clara in the transcript", async () => {
+	const settings = mocks.settings()
+	settings.wakeWord.mode = "always-on"
+	await ready()
+	for (let index = 0; index < 10; index++) frame(index)
+	expect(mocks.stream).not.toHaveBeenCalled()
+	frame(10, false, true)
+	for (let index = 11; index < 40; index++) frame(index)
+	await tick()
+	expect(mocks.submit).toHaveBeenCalledWith("selected", "Clara. Hello", { id: "command-audio" })
+	frame(40, false, true)
+	for (let index = 41; index < 70; index++) frame(index)
+	await tick()
+	expect(mocks.submit).toHaveBeenCalledTimes(2)
+	expect(mocks.stream).toHaveBeenCalledTimes(2)
+})
+it("does not submit empty transcripts in always-on mode", async () => {
+	mocks.settings().wakeWord.mode = "always-on"
+	mocks.stream.mockReturnValue({
+		write: vi.fn(),
+		cancel: vi.fn(),
+		finish: vi.fn(() => Promise.resolve({ text: "  " })),
+	})
+	await ready()
+	frame(0, false, true)
+	for (let index = 1; index < 30; index++) frame(index)
+	await tick()
+	expect(mocks.submit).not.toHaveBeenCalled()
+	expect(voiceListenerStatus().phase).toBe("listening")
+})
+it("cancels always-on capture when audio playback starts", async () => {
+	mocks.settings().wakeWord.mode = "always-on"
+	await ready()
+	frame(0, false, true)
+	const stream = mocks.stream.mock.results[0].value as ReturnType<typeof openRecognitionStream>
+	mocks.playback = true
+	frame(1, false, true)
+	expect(stream.cancel).toHaveBeenCalled()
+	expect(mocks.submit).not.toHaveBeenCalled()
+	expect(voiceListenerStatus().phase).toBe("paused")
+})
+it("stops capture when its chat becomes locked, archived or deleted even if configuration is unchanged", async () => {
+	await ready()
+	mocks.require.mockImplementation(() => {
+		throw new Error("locked")
+	})
+	await configureVoiceListener()
+	expect(detector.kill).toHaveBeenCalledWith("SIGTERM")
+	expect(capture.kill).toHaveBeenCalledWith("SIGTERM")
+	expect(voiceListenerStatus().phase).toBe("disabled")
+})
+
+it("buffers the start of the next always-on utterance while the previous transcript finalizes", async () => {
+	mocks.settings().wakeWord.mode = "always-on"
+	let finalize!: (value: { text: string }) => void
+	const result = new Promise<{ text: string }>((resolve) => {
+		finalize = resolve
+	})
+	mocks.stream.mockReturnValueOnce({ write: vi.fn(), cancel: vi.fn(), finish: vi.fn(() => result) })
+	await ready()
+	frame(0, false, true)
+	for (let index = 1; index < 30; index++) frame(index)
+	expect(voiceListenerStatus().phase).toBe("transcribing")
+	frame(30, false, true)
+	for (let index = 31; index < 45; index++) frame(index, false, true)
+	expect(mocks.stream).toHaveBeenCalledTimes(1)
+	finalize({ text: "First message" })
+	await tick()
+	expect(mocks.stream).toHaveBeenCalledTimes(2)
+	for (let index = 45; index < 70; index++) frame(index)
+	await tick()
+	expect(mocks.submit.mock.calls.map((call) => call[1])).toEqual(["First message", "Clara. Hello"])
 })

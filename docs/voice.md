@@ -7,8 +7,35 @@ Android downloads through the authenticated, hash-verified Clara pipe and uses
 the existing shared audio player. Cached clips remain playable offline. Terminal
 users can run `/audio N` to open a clip in the desktop audio player.
 
-This supplies speech tools and chat attachments. Android's continuous voice
-conversation currently uses Android TextToSpeech for ordinary text replies.
+Each chat's **Chat settings** (web and Android) has **Use TTS on this chat**.
+It is off by default and saved per chat. When enabled, ordinary text and voice
+messages both receive an automatic Qwen speech attachment for Clara's reply.
+Replies that already contain generated audio are not spoken twice. Automatic
+playback still follows the shared output device and auto-play preference.
+Android's separate phone voice conversation uses Android TextToSpeech.
+
+**Wake word** in Chat settings selects **Disabled**, **Enabled**, or **Always-on**.
+Enabled waits for the configured CPU wake phrase, then streams the utterance to
+Qwen3-ASR. Always-on uses CPU speech activity to start streaming without a
+keyword detector; a pause ends the utterance and sends its transcript and audio
+attachment autonomously. It keeps listening for subsequent utterances. There is
+one host microphone destination: the currently open, visible chat. Each chat
+saves its listening mode independently. Switching chats moves capture according
+to the newly opened chat's mode; leaving, hiding or closing chat stops capture.
+With multiple clients open, the most recently focused chat owns the microphone;
+other clients' heartbeats cannot take it over. Foreground presence expires after
+15 seconds without a heartbeat, including after network loss. Only preferences
+survive restarts; capture requires an open client. Private chats must be unlocked;
+locking, archiving or deleting the destination stops capture. Archiving resets
+its listening mode to Disabled. Capture pauses during host playback or an explicit recording to
+avoid feeding Clara's own speech into the chat. Manual phone capture is separate.
+
+Utterances are bounded to 120 seconds and silence-only results are not sent.
+Always-on buffers up to eight seconds of capture while a final transcript drains.
+If the current chat reply is finishing, spoken messages are persisted and Clara
+starts a follow-up automatically after completion. GPU admission remains shared
+with image generation and TTS; recognition errors retain the recorded audio for
+retry rather than switching to another recognizer.
 
 ## Speech recognition and microphone
 
@@ -35,7 +62,8 @@ the same host selector; uploaded phone recordings still use the phone microphone
 selection, saves an authenticated audio attachment and shows Qwen's transcript.
 It does not save settings or play back automatically. The recording remains
 available if transcription fails. **Stop recording** stops an active capture.
-Opening settings or listing devices never starts a recording. An enabled wake listener resumes when Clara starts.
+Opening settings or listing devices never starts a recording. An enabled chat
+listener resumes when its chat is open in a visible web or Android client.
 
 The Voice capability includes three recognition tools:
 
@@ -91,30 +119,32 @@ stop the current user's capture. The host requires `pactl` and `parec`.
 
 ## Host wake-word listening
 
-In web or Android Runtime settings, choose the host microphone, a **Voice chat**,
-and **Listen for wake word**, then save. The default phrase is **Clara**. Listening
-is disabled until explicitly enabled with a selected, owned, unlocked, unarchived
-chat. The server assigns the listener owner; other users cannot view its partial
-transcript or stop its capture through the status endpoint.
+In Runtime settings, choose the host microphone and wake phrase. In the chosen
+chat's Chat settings, select **Enabled** or **Always-on** under **Wake word**.
+The default phrase is **Clara**. Listening belongs to the signed-in user and
+selected unlocked, unarchived chat. Another user's status hides partial text,
+recordings and errors. Focusing another chat transfers microphone ownership.
 
-A sherpa-onnx keyword detector and Silero speech activity detector run on CPU.
-The listener holds at most two seconds of lead-in PCM in memory, without saving
-ambient recordings. On a wake it sends that lead-in and subsequent audio to the
-resident ASR. It ends after roughly one second of silence or at the 120-second
-limit. Only a finalized nonempty command enters the selected chat, with its audio
-attached. The leading wake phrase is removed from the transcript. Busy active
-chats use ordinary steering; locked, archived, missing or finishing chats fail
-without starting a second run. A failed command recording remains available in
-settings for inspection/retry.
+The host capture process reads fixed 80 ms mono 16 kHz PCM frames. A two-second
+RAM lead-in avoids losing the beginning of speech. In Enabled mode,
+`sherpa-onnx` runs the English 3.3M Zipformer keyword spotter on CPU. In Always-on
+mode, keyword spotting is skipped. Both use Silero VAD on CPU for utterance
+boundaries; ambient silence is not written to disk or submitted to ASR.
 
-Voice replies use the existing `generate_speech` admission and attachment path,
-including tool permissions and the selected output/auto-play setting. A reply
-already containing generated audio is not synthesized twice. Automatic speech
-is bounded to eight 1800-character chunks; longer replies remain readable.
-Listening pauses during host playback and explicit microphone capture, with a
-short cooldown afterward. Selected device loss fails without falling back to
-another microphone. Disabling listening or shutting down reaps both child
-processes and closes the active ASR stream.
+Speech streams directly to Qwen3-ASR and partial text appears in listener status.
+About 1.1 seconds of silence, or the 120-second limit, completes an utterance.
+Its WAV and transcript are attached to a user message in the selected chat.
+Enabled mode removes the leading complete wake phrase; Always-on preserves the
+whole transcript. Active steerable replies accept the new message; finishing
+replies are followed by a queued reply. The chat TTS toggle governs automatic
+speech for either text or voice commands.
+
+Both detector and capture process use Linux parent-death protection, including
+across capture exec, to avoid orphan microphones after abrupt Node termination.
+Device disappearance stops capture rather than moving to another source.
+Changing mode, destination or microphone cancels the current recognition stream
+and stops the old capture before starting another listener. Explicit recording
+and host playback temporarily pause capture processing and suppress wake events.
 
 The wake threshold defaults to 0.1; raise it toward 0.9 if false wakes occur. Test
 with the user's actual pronunciation and room conditions; synthetic positive and

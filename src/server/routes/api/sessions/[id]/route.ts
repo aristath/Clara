@@ -9,6 +9,8 @@ import {
 	publicChatSession,
 	updateChatSession,
 } from "$lib/server/chat/sessions"
+import { configureVoiceListener } from "$lib/server/audio/voice-listener"
+import type { VoiceListeningMode } from "@clara/shared"
 import { SessionLockedError } from "$lib/server/chat/privacy"
 
 export const GET: RequestHandler = ({ params }) => {
@@ -29,7 +31,27 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 		const existing = getChatSession(params.id)
 		if (!existing) error(404, "Session not found")
 
-		const changes: { name?: string; agent_id?: string | null; archived?: boolean } = {}
+		const changes: {
+			name?: string
+			agent_id?: string | null
+			archived?: boolean
+			tts_enabled?: boolean
+			listening_mode?: VoiceListeningMode
+		} = {}
+		if (body.tts_enabled !== undefined) {
+			if (typeof body.tts_enabled !== "boolean") error(400, "tts_enabled must be a boolean")
+			changes.tts_enabled = body.tts_enabled
+		}
+		if (body.listening_mode !== undefined) {
+			if (!["disabled", "wake", "always-on"].includes(body.listening_mode as string))
+				error(400, "listening_mode must be disabled, wake or always-on")
+			if (
+				body.listening_mode !== "disabled" &&
+				(body.archived === true || (existing.archived_at && body.archived !== false))
+			)
+				error(400, "Unarchive this chat before enabling listening")
+			changes.listening_mode = body.listening_mode as VoiceListeningMode
+		}
 		if (body?.name !== undefined) {
 			if (typeof body.name !== "string") {
 				error(400, "name must be a string")
@@ -51,6 +73,7 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 
 		const session = updateChatSession(params.id, changes)
 		if (!session) error(404, "Session not found")
+		if (changes.listening_mode !== undefined || changes.archived !== undefined) await configureVoiceListener()
 		return json(publicChatSession(session))
 	} catch (err: unknown) {
 		if (err instanceof SessionLockedError) error(423, err.message)

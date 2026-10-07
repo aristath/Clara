@@ -10,6 +10,9 @@ import { openRecognitionStream } from "../integrations/asr-stream"
 import { saveAssetBuffer } from "../chat/assets"
 import { requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-command"
 
+import { focusedVoiceTarget } from "./voice-focus"
+import { subscribeSyncAvailable } from "../sync/change-signal"
+
 const FRAME = 2560 // 80ms, int16 mono 16kHz
 type Wake = NonNullable<ReturnType<typeof loadDeviceSettings>["wakeWord"]>
 type Phase = "disabled" | "starting" | "listening" | "recording" | "transcribing" | "paused" | "error"
@@ -68,9 +71,33 @@ export async function stopVoiceListener(): Promise<void> {
 }
 
 /** Called at startup and after settings change; one host listener has one user owner. */
-export async function configureVoiceListener(): Promise<void> {
-	const settings = loadDeviceSettings(),
-		wake = settings.wakeWord
+let configuration = Promise.resolve()
+export function configureVoiceListener(): Promise<void> {
+	configuration = configuration.catch(() => undefined).then(configure)
+	return configuration
+}
+subscribeSyncAvailable((signal) => {
+	if (signal.entities.includes("sessions")) void configureVoiceListener()
+})
+
+async function configure(): Promise<void> {
+	const settings = loadDeviceSettings()
+	let target = focusedVoiceTarget()
+	if (target) {
+		try {
+			runWithUserContext(target.userId, () => requireVoiceChat(target!.sessionId))
+		} catch {
+			target = null
+		}
+	}
+	const wake: Wake | null = target
+		? {
+				phrase: settings.wakeWord?.phrase ?? "Clara",
+				threshold: settings.wakeWord?.threshold ?? 0.1,
+				enabled: true,
+				...target,
+			}
+		: null
 	const next = JSON.stringify({ input: settings.audioInputDevice, wake })
 	if (next === fingerprint && current) return
 	await stopVoiceListener()
@@ -90,7 +117,7 @@ export async function configureVoiceListener(): Promise<void> {
 	phase = "starting"
 	try {
 		if (!owner || !(await loadProfiles()).some((profile) => profile.id === owner))
-			throw new Error("Select a voice chat in Settings")
+			throw new Error("Open a chat and enable listening in its chat settings")
 		if (current !== listener) return
 		await runWithUserContext(wake.userId!, () => start(listener, wake, settings.audioInputDevice ?? ""))
 	} catch (failure) {
@@ -130,12 +157,78 @@ async function start(listener: Listener, wake: Wake, device: string) {
 	detector.on("error", failed)
 	detector.on("close", failed)
 	detector.stdin.on("error", failed)
-	detector.stdin.write(JSON.stringify({ phrase: wake.phrase, threshold: wake.threshold }) + "\n")
+	detector.stdin.write(
+		JSON.stringify({ phrase: wake.phrase, threshold: wake.threshold, mode: wake.mode ?? "wake" }) + "\n",
+	)
 	const pending = new Map<number, Buffer>()
 	let index = 0,
 		residual = Buffer.alloc(0),
 		started = false
 	const prebuffer: Buffer[] = []
+	const backlog: { frame: Buffer; event: { wake: boolean; speech: boolean } }[] = []
+	function consume(frame: Buffer, event: { wake: boolean; speech: boolean }) {
+		if (isAudioPlaybackActive() || isAudioRecordingActive()) {
+			prebuffer.length = 0
+			listener.cooldown = Date.now() + 1500
+			if (listener.stream && !listener.finishing) {
+				listener.stream.cancel()
+				listener.stream = null
+				listener.frames = []
+			}
+			if (!listener.finishing) {
+				phase = "paused"
+				partial = ""
+			}
+			return
+		}
+		if (listener.finishing) {
+			if (wake.mode === "always-on") {
+				if (backlog.length >= 100) throw new Error("Transcription cannot keep up with the microphone")
+				backlog.push({ frame, event })
+			} else prebuffer.length = 0
+			return
+		}
+		if (Date.now() < listener.cooldown) {
+			prebuffer.length = 0
+			return
+		}
+		if (phase === "paused") phase = "listening"
+		if (listener.stream) {
+			listener.frames.push(frame)
+			listener.stream.write(frame)
+			listener.quietFrames = event.speech ? 0 : listener.quietFrames + 1
+			if ((listener.quietFrames >= 14 && listener.frames.length >= 30) || listener.frames.length >= 1500) {
+				prebuffer.length = 0
+				void finish(listener, wake).then(() => {
+					try {
+						while (backlog.length && !listener.finishing && current === listener) {
+							const next = backlog.shift()!
+							consume(next.frame, next.event)
+						}
+					} catch {
+						failed()
+					}
+				})
+			}
+			return
+		}
+		prebuffer.push(frame)
+		if (prebuffer.length > 25) prebuffer.shift()
+		if (wake.mode === "always-on" ? !event.speech : !event.wake) return
+		requireVoiceChat(wake.sessionId)
+		error = ""
+		assetId = ""
+		partial = ""
+		phase = "recording"
+		listener.frames = [...prebuffer]
+		listener.quietFrames = 0
+		listener.stream = openRecognitionStream({}, listener.controller.signal, (event) => {
+			if (current === listener && !listener.controller.signal.aborted)
+				partial = wake.mode === "always-on" ? event.text.trim() : stripWakePhrase(event.text, wake.phrase)
+		})
+		for (const buffered of listener.frames) listener.stream.write(buffered)
+		prebuffer.length = 0
+	}
 	const readyTimeout = setTimeout(failed, 15_000)
 	listener.controller.signal.addEventListener("abort", () => clearTimeout(readyTimeout), { once: true })
 	createInterface({ input: detector.stdout }).on("line", (line) => {
@@ -199,54 +292,21 @@ async function start(listener: Listener, wake: Wake, device: string) {
 				typeof event.speech !== "boolean"
 			)
 				throw new Error("Invalid wake detector response")
+			const selected = focusedVoiceTarget()
+			if (
+				!selected ||
+				selected.userId !== wake.userId ||
+				selected.sessionId !== wake.sessionId ||
+				selected.mode !== (wake.mode ?? "wake")
+			) {
+				failed()
+				return
+			}
+			requireVoiceChat(wake.sessionId)
 			const frame = pending.get(event.index)
 			if (!frame) throw new Error("Invalid microphone frame sequence")
 			pending.delete(event.index)
-			if (isAudioPlaybackActive() || isAudioRecordingActive()) {
-				prebuffer.length = 0
-				listener.cooldown = Date.now() + 1500
-				if (listener.stream && !listener.finishing) {
-					listener.stream.cancel()
-					listener.stream = null
-					listener.frames = []
-				}
-				if (!listener.finishing) {
-					phase = "paused"
-					partial = ""
-				}
-				return
-			}
-			if (listener.finishing || Date.now() < listener.cooldown) {
-				prebuffer.length = 0
-				return
-			}
-			if (phase === "paused") phase = "listening"
-			if (listener.stream) {
-				listener.frames.push(frame)
-				listener.stream.write(frame)
-				listener.quietFrames = event.speech ? 0 : listener.quietFrames + 1
-				if ((listener.quietFrames >= 14 && listener.frames.length >= 30) || listener.frames.length >= 1500) {
-					prebuffer.length = 0
-					void finish(listener, wake)
-				}
-				return
-			}
-			prebuffer.push(frame)
-			if (prebuffer.length > 25) prebuffer.shift()
-			if (!event.wake) return
-			requireVoiceChat(wake.sessionId)
-			error = ""
-			assetId = ""
-			partial = ""
-			phase = "recording"
-			listener.frames = [...prebuffer]
-			listener.quietFrames = 0
-			listener.stream = openRecognitionStream({}, listener.controller.signal, (event) => {
-				if (current === listener && !listener.controller.signal.aborted)
-					partial = stripWakePhrase(event.text, wake.phrase)
-			})
-			for (const buffered of listener.frames) listener.stream.write(buffered)
-			prebuffer.length = 0
+			consume(frame, { wake: event.wake, speech: event.speech })
 		} catch {
 			failed()
 		}
@@ -270,7 +330,9 @@ async function finish(listener: Listener, wake: Wake) {
 		assetId = asset.id
 		const result = await resultPromise
 		if (current !== listener || listener.controller.signal.aborted) return
-		const text = stripWakePhrase(result.text, wake.phrase)
+		const selected = focusedVoiceTarget()
+		if (!selected || selected.userId !== wake.userId || selected.sessionId !== wake.sessionId) return
+		const text = wake.mode === "always-on" ? result.text.trim() : stripWakePhrase(result.text, wake.phrase)
 		partial = text
 		if (text) submitVoiceCommand(wake.sessionId, text, asset)
 	} catch (failure) {
@@ -281,7 +343,7 @@ async function finish(listener: Listener, wake: Wake) {
 		listener.stream = null
 		listener.frames = []
 		listener.finishing = false
-		listener.cooldown = Date.now() + 1500
+		listener.cooldown = Date.now() + (wake.mode === "always-on" ? 0 : 1500)
 		if (current === listener) phase = "listening"
 	}
 }

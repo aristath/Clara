@@ -12,6 +12,9 @@ import { assignFallbackChatTitle, EMPTY_CHAT_TITLE, fallbackChatTitle, repairPen
 import { lockSession, publicSessionPrivacy, sessionIsLocked, SessionLockedError } from "./privacy"
 import { isSystemNotificationsSession } from "../notifications/constants"
 import { isAutonomySessionMetadata } from "./internal-sessions"
+import { chatVoiceSettings } from "./voice-settings"
+import { parseSessionMetadata } from "./privacy"
+import type { VoiceListeningMode } from "@clara/shared"
 
 export interface SessionRow {
 	id: string
@@ -25,6 +28,8 @@ export interface SessionRow {
 	meta?: string
 	private?: boolean
 	locked?: boolean
+	tts_enabled?: boolean
+	listening_mode?: VoiceListeningMode
 }
 
 export interface StoredChatMessage {
@@ -55,6 +60,7 @@ export function publicChatSession(session: SessionRow): SessionRow {
 		name_source: session.name_source,
 		latest_message:
 			privacy.locked || !session.latest_message ? null : displayText(parseStoredContent(session.latest_message)),
+		...chatVoiceSettings(session),
 		private: privacy.private,
 		locked: privacy.locked,
 	}
@@ -95,11 +101,27 @@ export function getChatSession(id: string): SessionRow | null {
 
 export function updateChatSession(
 	id: string,
-	changes: { name?: string; agent_id?: string | null; archived?: boolean },
+	changes: {
+		name?: string
+		agent_id?: string | null
+		archived?: boolean
+		tts_enabled?: boolean
+		listening_mode?: VoiceListeningMode
+	},
 ): SessionRow | null {
 	const existing = getChatSession(id)
 	if (!existing) return null
-	if (changes.name !== undefined && sessionIsLocked(existing)) throw new SessionLockedError()
+	if (
+		(changes.name !== undefined || changes.tts_enabled !== undefined || changes.listening_mode !== undefined) &&
+		sessionIsLocked(existing)
+	)
+		throw new SessionLockedError()
+	if (
+		changes.listening_mode &&
+		changes.listening_mode !== "disabled" &&
+		(changes.archived === true || (existing.archived_at && changes.archived !== false))
+	)
+		throw new Error("Unarchive this chat before enabling listening")
 
 	const now = Date.now()
 	if (changes.name !== undefined) {
@@ -120,6 +142,13 @@ export function updateChatSession(
 	}
 	if (changes.agent_id !== undefined) stmts.updateSessionAgent.run(changes.agent_id, now, id)
 	if (changes.archived !== undefined) stmts.updateSessionArchive.run(changes.archived ? now : null, now, id)
+	if (changes.tts_enabled !== undefined || changes.listening_mode !== undefined || changes.archived === true) {
+		const metadata = parseSessionMetadata(existing.meta)
+		if (changes.tts_enabled !== undefined) metadata.tts_enabled = changes.tts_enabled
+		if (changes.listening_mode !== undefined) metadata.listening_mode = changes.listening_mode
+		if (changes.archived === true) metadata.listening_mode = "disabled"
+		stmts.updateSessionMeta.run(JSON.stringify(metadata), now, id)
+	}
 	return getChatSession(id)
 }
 

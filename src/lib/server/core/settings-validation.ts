@@ -141,7 +141,15 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 			wake.threshold > 0.9
 		)
 			throw new Error("Wake threshold must be 0.1-0.9")
-		result.wakeWord = { enabled: wake.enabled, phrase, sessionId, threshold: wake.threshold }
+		if (wake.mode !== undefined && wake.mode !== "wake" && wake.mode !== "always-on")
+			throw new Error("Invalid listening mode")
+		result.wakeWord = {
+			...(wake.mode ? { mode: wake.mode } : {}),
+			enabled: wake.enabled,
+			phrase,
+			sessionId,
+			threshold: wake.threshold,
+		}
 	}
 	if (input.browserSearchBaseUrl !== undefined) {
 		result.browserSearchBaseUrl = asString(input.browserSearchBaseUrl, "browserSearchBaseUrl").trim()

@@ -38,6 +38,7 @@ import { getSessionsHandle } from "$lib/server/core/user-db"
 import { getAppHandle } from "$lib/server/core/app-db"
 import { loadSettings } from "$lib/server/core/settings"
 import { deepMerge } from "$lib/server/core/overlay"
+import { PUT as updateSession } from "../../../server/routes/api/sessions/[id]/route"
 import { POST as saveDeviceSettings } from "../../../server/routes/api/settings/device/route"
 import { POST as saveUserPreferences } from "../../../server/routes/api/settings/user-preferences/route"
 import {
@@ -312,6 +313,11 @@ async function runOp(
 			return routeWrite(createSession, userId, { body: { name: optionalString(payload.name) } })
 		case "session.rename":
 			return sessionRename(payload)
+		case "session.voice":
+			return routeWrite(updateSession, userId, {
+				params: { id: requiredString(payload, "sessionId") },
+				body: { tts_enabled: payload.tts_enabled, listening_mode: payload.listening_mode },
+			})
 		case "session.agent":
 			return sessionAgent(payload)
 		case "session.archive":
@@ -923,7 +929,7 @@ function sessionArchive(payload: Record<string, unknown>): WriteResult {
 	if (!sessionId) return { ok: false, error: "session_id_required" }
 	if (!getChatSession(sessionId)) return { ok: false, error: "session_not_found" }
 	const archived = payload.archived !== false
-	getSessionsHandle().stmts.updateSessionArchive.run(archived ? Date.now() : null, Date.now(), sessionId)
+	updateChatSession(sessionId, { archived })
 	return { ok: true, ref: { sessionId, archived } }
 }
 

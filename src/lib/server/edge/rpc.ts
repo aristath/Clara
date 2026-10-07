@@ -1,3 +1,4 @@
+import { POST as voiceFocus } from "../../../server/routes/api/audio/voice/focus/route"
 import { GET as audioInputs } from "../../../server/routes/api/audio/inputs/route"
 import type { PipeRpcMethod } from "@clara/pipe"
 import { errorMessage } from "@clara/shared"
@@ -74,6 +75,8 @@ export async function dispatchPipeRpc(
 
 async function runRpc(userId: string, method: PipeRpcMethod, params: Record<string, unknown>): Promise<unknown> {
 	switch (method) {
+		case "audio.voiceFocus":
+			return invoke(voiceFocus, userId, { body: params })
 		case "audio.inputs":
 			return invoke(audioInputs, userId)
 		case "audio.outputs":
@@ -222,6 +225,7 @@ export function sessionMessagePage(
 }
 
 interface InvokeOptions {
+	body?: Record<string, unknown>
 	params?: Record<string, string>
 	query?: Record<string, string | number | boolean | undefined>
 }
@@ -232,7 +236,16 @@ async function invoke(handler: RequestHandler, userId: string, options: InvokeOp
 		if (value !== undefined) url.searchParams.set(key, String(value))
 	}
 	const event: RequestEvent = {
-		request: new Request(url),
+		request: new Request(
+			url,
+			options.body
+				? {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify(options.body),
+					}
+				: undefined,
+		),
 		url,
 		params: options.params ?? {},
 		locals: { userId },

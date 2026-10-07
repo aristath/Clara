@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/client", () => ({
 	clara: {
+		audio: { focusVoice: () => Promise.resolve({ accepted: true }) },
 		sessions: {
 			list: mocks.sessionsList,
 			create: mocks.sessionCreate,

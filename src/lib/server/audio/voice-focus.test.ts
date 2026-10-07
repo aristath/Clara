@@ -1,0 +1,59 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+const mocks = vi.hoisted(() => ({ user: "user-1", get: vi.fn(), voice: vi.fn() }))
+vi.mock("../core/users", () => ({
+	currentUserId: () => mocks.user,
+	runWithUserContext: (_user: string, call: () => unknown) => call(),
+}))
+vi.mock("../chat/sessions", () => ({ getChatSession: mocks.get }))
+vi.mock("../chat/voice-settings", () => ({ chatVoiceSettings: mocks.voice }))
+import { setVoiceFocus, focusedVoiceChat, focusedVoiceTarget, VOICE_FOCUS_TTL_MS } from "./voice-focus"
+beforeEach(() => {
+	vi.useFakeTimers()
+	mocks.user = "user-1"
+	mocks.get.mockReturnValue({ id: "chat" })
+	mocks.voice.mockReturnValue({ listening_mode: "always-on" })
+})
+afterEach(() => {
+	const current = focusedVoiceChat()
+	if (current) {
+		mocks.user = current.userId
+		setVoiceFocus(current.clientId, null)
+	}
+	vi.useRealTimers()
+})
+it("routes to the foreground chat and never lets another client's heartbeat or close steal it", () => {
+	setVoiceFocus("first", "chat-a", true)
+	expect(focusedVoiceTarget()).toMatchObject({ sessionId: "chat-a", mode: "always-on" })
+	setVoiceFocus("second", "chat-b", true)
+	expect(setVoiceFocus("first", "chat-a")).toBe(false)
+	expect(setVoiceFocus("first", null)).toBe(false)
+	expect(focusedVoiceTarget()).toMatchObject({ sessionId: "chat-b" })
+	setVoiceFocus("second", null)
+	expect(focusedVoiceTarget()).toBeNull()
+})
+it("stops after a lost foreground heartbeat and resumes only when a client renews its presence", () => {
+	setVoiceFocus("timeout", "chat", true)
+	vi.advanceTimersByTime(VOICE_FOCUS_TTL_MS + 1)
+	expect(focusedVoiceChat()).toBeNull()
+	expect(focusedVoiceTarget()).toBeNull()
+	setVoiceFocus("timeout", "chat")
+	expect(focusedVoiceTarget()).not.toBeNull()
+})
+it("does not capture in a disabled, locked, archived, missing or other user's inaccessible chat", () => {
+	setVoiceFocus("invalid", "chat", true)
+	mocks.voice.mockReturnValue({ listening_mode: "disabled" })
+	expect(focusedVoiceTarget()).toBeNull()
+	mocks.get.mockReturnValue(null)
+	expect(focusedVoiceTarget()).toBeNull()
+	mocks.user = "other"
+	expect(setVoiceFocus("invalid", null)).toBe(false)
+})
+it("rejects out-of-order focus and close requests from the same client", () => {
+	expect(setVoiceFocus("ordered", "chat-a", true, 1)).toBe(true)
+	expect(setVoiceFocus("ordered", "chat-b", true, 3)).toBe(true)
+	expect(setVoiceFocus("ordered", null, false, 2)).toBe(false)
+	expect(focusedVoiceChat()?.sessionId).toBe("chat-b")
+	expect(setVoiceFocus("ordered", null, false, 4)).toBe(true)
+	expect(setVoiceFocus("ordered", "chat-a", false, 3)).toBe(false)
+	expect(focusedVoiceChat()).toBeNull()
+})

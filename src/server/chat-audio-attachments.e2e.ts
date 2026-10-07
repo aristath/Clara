@@ -214,7 +214,7 @@ afterAll(async () => {
 })
 
 describe("automatic audio attachments", () => {
-	it("saves the output, autoplay and selected wake-word chat from the real settings panel", async () => {
+	it("saves hardware preferences and per-chat TTS and listening modes in the real settings panels", async () => {
 		const selected = (await (
 			await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Spoken commands" }) })
 		).json()) as { id: string }
@@ -226,12 +226,8 @@ describe("automatic audio attachments", () => {
 		const autoplay = page.getByRole("checkbox", { name: "Automatically play generated speech" })
 		expect(await autoplay.isChecked()).toBe(true)
 		await autoplay.uncheck()
-		const wake = page.getByRole("checkbox", { name: "Listen for wake word", exact: true })
-		expect(await wake.isChecked()).toBe(false)
 		expect(await page.getByRole("textbox", { name: "Wake phrase", exact: true }).inputValue()).toBe("Clara")
-		await page.getByRole("combobox", { name: "Voice chat", exact: true }).click()
-		await page.getByRole("option", { name: "Spoken commands", exact: true }).click()
-		await wake.check()
+		expect(await page.getByRole("checkbox", { name: "Listen for wake word", exact: true }).count()).toBe(0)
 		await Promise.all([
 			page.waitForResponse(
 				(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
@@ -241,22 +237,17 @@ describe("automatic audio attachments", () => {
 		const saved = (await (await api("/api/settings")).json()) as {
 			audioOutputDevice: string
 			audioAutoPlay: boolean
-			wakeWord: { enabled: boolean; phrase: string; sessionId: string; threshold: number; userId: string }
+			wakeWord: { enabled: boolean }
 		}
 		expect(saved).toMatchObject({
 			audioOutputDevice: "jabra-stable",
 			audioAutoPlay: false,
-			wakeWord: { enabled: true, phrase: "Clara", sessionId: selected.id, threshold: 0.1 },
+			wakeWord: { enabled: false },
 		})
 		await page.reload()
 		await output.waitFor({ state: "visible" })
 		expect(await output.inputValue()).toBe("Jabra")
 		expect(await autoplay.isChecked()).toBe(false)
-		expect(await wake.isChecked()).toBe(true)
-		expect(await page.getByRole("combobox", { name: "Voice chat", exact: true }).inputValue()).toBe(
-			"Spoken commands",
-		)
-		await wake.uncheck()
 		await autoplay.check()
 		await Promise.all([
 			page.waitForResponse(
@@ -264,8 +255,78 @@ describe("automatic audio attachments", () => {
 			),
 			page.getByRole("button", { name: "Save", exact: true }).click(),
 		])
+		await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), selected.id)
+		await page.goto("/app/chat")
+		async function openChatSettings() {
+			await page.getByRole("button", { name: "Chat options", exact: true }).click()
+			await page.getByText("Chat settings", { exact: true }).click()
+		}
+		await openChatSettings()
+		const tts = page.getByRole("checkbox", { name: "Use TTS on this chat", exact: true })
+		expect(await tts.isChecked()).toBe(false)
+		await Promise.all([
+			page.waitForResponse(
+				(response) =>
+					response.url().endsWith(`/api/sessions/${selected.id}`) && response.request().method() === "PUT",
+			),
+			tts.click(),
+		])
+		await waitFor(() => tts.isChecked())
+		const listening = page.getByRole("combobox", { name: "Wake word", exact: true })
+		for (const [label, mode] of [
+			["Enabled", "wake"],
+			["Always-on", "always-on"],
+			["Disabled", "disabled"],
+		]) {
+			await listening.click()
+			const [response] = await Promise.all([
+				page.waitForResponse(
+					(response) =>
+						response.url().endsWith(`/api/sessions/${selected.id}`) &&
+						response.request().method() === "PUT",
+				),
+				page.getByRole("option", { name: label, exact: true }).click(),
+			])
+			expect(await response.json()).toMatchObject({ tts_enabled: true, listening_mode: mode })
+		}
+		const { focusedVoiceChat, focusedVoiceTarget } = await import("$lib/server/audio/voice-focus")
+		await waitFor(() => focusedVoiceChat()?.sessionId === selected.id)
+		await listening.click()
+		await Promise.all([
+			page.waitForResponse(
+				(response) =>
+					response.url().endsWith(`/api/sessions/${selected.id}`) && response.request().method() === "PUT",
+			),
+			page.getByRole("option", { name: "Always-on", exact: true }).click(),
+		])
+		await waitFor(() => focusedVoiceTarget()?.sessionId === selected.id)
+		await page.goto("/app/settings")
+		await waitFor(() => focusedVoiceTarget() === null)
+		await page.goto("/app/chat")
+		await openChatSettings()
+		await waitFor(() => focusedVoiceTarget()?.mode === "always-on")
+		await listening.click()
+		await Promise.all([
+			page.waitForResponse(
+				(response) =>
+					response.url().endsWith(`/api/sessions/${selected.id}`) && response.request().method() === "PUT",
+			),
+			page.getByRole("option", { name: "Disabled", exact: true }).click(),
+		])
+		await page.reload()
+		await openChatSettings()
+		expect(await tts.isChecked()).toBe(true)
+		expect(await listening.inputValue()).toBe("Disabled")
+		await Promise.all([
+			page.waitForResponse(
+				(response) =>
+					response.url().endsWith(`/api/sessions/${selected.id}`) && response.request().method() === "PUT",
+			),
+			tts.click(),
+		])
 		await page.close()
 	})
+
 	it("attaches playable speech before final prose and retains it after reload", async () => {
 		hostPlayback.mockClear()
 		turn = 0

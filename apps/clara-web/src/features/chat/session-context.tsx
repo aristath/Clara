@@ -26,6 +26,7 @@ export interface SessionStore {
 	create: () => Promise<SessionRow>
 	isCreating: boolean
 	rename: (id: string, name: string) => Promise<SessionRow>
+	setVoice: (id: string, patch: Pick<SessionPatch, "tts_enabled" | "listening_mode">) => Promise<SessionRow>
 	setArchived: (id: string, archived: boolean) => Promise<SessionRow>
 	markPrivate: (id: string, password: string) => Promise<SessionRow>
 	makePublic: (id: string) => Promise<SessionRow>
@@ -180,6 +181,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 		create: () => createMutation.mutateAsync(),
 		isCreating: createMutation.isPending,
 		rename: (id, name) => updateMutation.mutateAsync({ id, patch: { name } }),
+		setVoice: (id, patch) => updateMutation.mutateAsync({ id, patch }),
 		setArchived: (id, archived) => updateMutation.mutateAsync({ id, patch: { archived } }),
 		markPrivate: (id, password) => privacyMutation.mutateAsync({ id, action: "private", password }),
 		makePublic: (id) => privacyMutation.mutateAsync({ id, action: "public" }),

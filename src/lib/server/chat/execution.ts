@@ -36,6 +36,8 @@ import { getSessionsHandle } from "../core/user-db"
 import { generateChatTitle } from "./titles"
 import { activateContextSummary, loadActiveContextSnapshot, StaleContextSnapshotError } from "./context-store"
 import { queueBackgroundContextCompaction } from "./background-compaction"
+import { getChatSession } from "./sessions"
+import { sessionTtsEnabled } from "./voice-settings"
 import { fetchModelContextWindow } from "../integrations/llm"
 
 const MAX_TOOL_ITERATIONS = 100
@@ -437,9 +439,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			finishRun(run, "error", terminalError)
 			return
 		}
-		if (run.voiceReply && !run.streamEvents.slice(run.messageEventStart).some((event) => event.type === "audio")) {
-			const reply = run.streamEvents
-				.slice(run.messageEventStart)
+		const replyEvents = [...run.streamEvents.slice(run.messageEventStart), ...run.pendingMessageEvents]
+		if (
+			run.sessionId &&
+			sessionTtsEnabled(getChatSession(run.sessionId)) &&
+			!replyEvents.some((event) => event.type === "audio")
+		) {
+			const reply = replyEvents
 				.filter((event) => event.type === "text")
 				.map((event) => event.text)
 				.join("")
