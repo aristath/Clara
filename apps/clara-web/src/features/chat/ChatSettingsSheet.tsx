@@ -60,9 +60,9 @@ export function ChatSettingsSheet({
 						]}
 					/>
 					<Text size="sm" tone="dimmed">
-						Always-on streams speech and sends each utterance after a pause, without a wake word. One chat
-						listens at a time; enabling this chat moves Clara’s microphone here. Microphone and wake phrase
-						are configured in Settings.
+						Always-on streams speech and sends each utterance after a pause, without a wake word. Only the
+						currently open chat listens. Leaving this chat pauses capture. Microphone and wake phrase are
+						configured in Settings.
 					</Text>
 				</section>
 				<section className="chat-settings-block">
