@@ -31,6 +31,7 @@ import { useSetHeaderActions } from "@/shell/header-actions"
 import { Text } from "@/ui"
 import { ChatActions } from "./ChatActions"
 import { useVoiceFocus } from "./use-voice-focus"
+import { useVoiceStatus } from "./use-voice-status"
 import { ChatSettingsSheet } from "./ChatSettingsSheet"
 import { Composer } from "./composer/Composer"
 import { SlashPanel } from "./composer/SlashPanel"
@@ -72,7 +73,13 @@ export function ChatScreen() {
 	const session = useSessions()
 	const activeId = session.activeId
 	const activeSession = session.activeSession
-	useVoiceFocus(activeSession?.locked || activeSession?.archived_at ? null : (activeSession?.id ?? null))
+	const voiceSessionId = activeSession?.locked || activeSession?.archived_at ? null : (activeSession?.id ?? null)
+	const voiceClientId = useVoiceFocus(voiceSessionId)
+	const voiceStatus = useVoiceStatus(
+		voiceSessionId,
+		voiceClientId,
+		(activeSession?.listening_mode ?? "disabled") !== "disabled",
+	)
 	const archivedMode = session.archivedMode
 
 	const [draft, setDraft] = useState("")
@@ -1311,6 +1318,7 @@ export function ChatScreen() {
 				) : null}
 
 				<Composer
+					voiceStatus={voiceStatus}
 					draft={activeSession?.locked ? "" : draft}
 					onDraftChange={setDraft}
 					onKeyDown={handleKeyDown}

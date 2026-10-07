@@ -1,11 +1,16 @@
-import { json } from "$lib/server/http-kit"
+import { json, type RequestEvent } from "$lib/server/http-kit"
 import { voiceListenerStatus, configureVoiceListener } from "$lib/server/audio/voice-listener"
 import { currentUserId } from "$lib/server/core/users"
 import { focusedVoiceChat, setVoiceFocus } from "$lib/server/audio/voice-focus"
 import { updateChatSession, chatSessionIsLocked } from "$lib/server/chat/sessions"
 
-export function GET() {
-	return json(voiceListenerStatus())
+export function GET({ url }: RequestEvent) {
+	return json(
+		voiceListenerStatus(
+			url.searchParams.get("sessionId") ?? undefined,
+			url.searchParams.get("clientId") ?? undefined,
+		),
+	)
 }
 
 export async function DELETE() {

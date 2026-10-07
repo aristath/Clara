@@ -1,11 +1,13 @@
-import type { ChatAttachmentPart } from "@clara/shared"
-import { CircleStop, SendHorizontal } from "lucide-react"
+import type { ChatAttachmentPart, VoiceListenerStatus } from "@clara/shared"
+import { CircleStop, SendHorizontal, Mic, MicOff } from "lucide-react"
 import { type FormEvent, type KeyboardEvent } from "react"
 import { IconButton, Textarea } from "@/ui"
 import { AssetMenu } from "./AssetMenu"
 import { PendingAttachments } from "./PendingAttachments"
+import { voicePreview, voiceStatusLabel } from "../use-voice-status"
 
 export interface ComposerProps {
+	voiceStatus?: VoiceListenerStatus | null
 	draft: string
 	onDraftChange: (value: string) => void
 	onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void
@@ -24,6 +26,7 @@ export interface ComposerProps {
 
 /** The bottom input bar: attachments, message field, and send / stop. */
 export function Composer({
+	voiceStatus = null,
 	draft,
 	onDraftChange,
 	onKeyDown,
@@ -39,6 +42,8 @@ export function Composer({
 	uploadError,
 	onRemoveAttachment,
 }: ComposerProps) {
+	const voiceLabel = voiceStatusLabel(voiceStatus)
+	const partial = voicePreview(voiceStatus)
 	function handleSubmit(event: FormEvent) {
 		event.preventDefault()
 		onSubmit()
@@ -53,18 +58,38 @@ export function Composer({
 			/>
 			<div className="composer-row">
 				<AssetMenu disabled={disabled || uploading} onUpload={onUpload} />
-				<Textarea
-					aria-label="Message"
-					placeholder={placeholder}
-					value={draft}
-					onChange={onDraftChange}
-					onKeyDown={onKeyDown}
-					autosize
-					minRows={1}
-					maxRows={8}
-					disabled={disabled}
-					className="composer-input"
-				/>
+				<div className="composer-input">
+					{voiceLabel && (
+						<div className="composer-voice-status" role="status">
+							{voiceStatus?.phase === "paused" || voiceStatus?.error ? (
+								<MicOff size={14} />
+							) : (
+								<Mic size={14} />
+							)}
+							<span>{voiceLabel}</span>
+						</div>
+					)}
+					{partial && (
+						<output
+							className="composer-voice-transcript"
+							aria-label="Live voice transcript"
+							aria-live="polite"
+						>
+							{partial}
+						</output>
+					)}
+					<Textarea
+						aria-label="Message"
+						placeholder={placeholder}
+						value={draft}
+						onChange={onDraftChange}
+						onKeyDown={onKeyDown}
+						autosize
+						minRows={1}
+						maxRows={8}
+						disabled={disabled}
+					/>
+				</div>
 				{/* While a run is active, Send stays available (it queues a steer) and
 				    Stop sits next to it for a full cancellation. */}
 				<IconButton aria-label="Send" variant="filled" type="submit" disabled={!canSend}>

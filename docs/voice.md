@@ -17,8 +17,8 @@ Android's separate phone voice conversation uses Android TextToSpeech.
 **Wake word** in Chat settings selects **Disabled**, **Enabled**, or **Always-on**.
 Enabled waits for the configured CPU wake phrase, then streams the utterance to
 Qwen3-ASR. Always-on uses CPU speech activity to start streaming without a
-keyword detector; a pause ends the utterance and sends its transcript and audio
-attachment autonomously. It keeps listening for subsequent utterances. There is
+keyword detector; a pause ends the utterance and sends its transcript as a text
+message autonomously. Microphone audio is not attached to these messages. It keeps listening for subsequent utterances. There is
 one host microphone destination: the currently open, visible chat. Each chat
 saves its listening mode independently. Switching chats moves capture according
 to the newly opened chat's mode; leaving, hiding or closing chat stops capture.
@@ -34,8 +34,9 @@ Utterances are bounded to 120 seconds and silence-only results are not sent.
 Always-on buffers up to eight seconds of capture while a final transcript drains.
 If the current chat reply is finishing, spoken messages are persisted and Clara
 starts a follow-up automatically after completion. GPU admission remains shared
-with image generation and TTS; recognition errors retain the recorded audio for
-retry rather than switching to another recognizer.
+with image generation and TTS. Automatic chat listening keeps PCM only in bounded
+memory buffers; it does not save a recording. Recognition errors appear in the
+composer rather than switching to another recognizer.
 
 ## Speech recognition and microphone
 
@@ -74,8 +75,9 @@ The Voice capability includes three recognition tools:
   M4A, AAC, OGG and Opus, up to 64 MiB and 30 minutes. It returns the verbatim
   transcript, detected language, duration, model and coarse chunk segments.
 - `listen_to_speech`: all arguments optional. `duration_seconds` is an integer
-  1–120, default 5. It streams the saved host microphone to ASR during capture, then attaches the
-  recording and returns the final transcript. Use only when listening is requested.
+  1–120, default 5. It streams the saved host microphone to ASR during capture, then returns
+  the final transcript as text. Its saved recording is available for explicit
+  retry by asset ID and is not attached to the chat. Use only when listening is requested.
   If transcription fails, retry `transcribe_audio` with the saved `asset_id`.
 
 Both transcription tools accept optional `language`, `context` and
@@ -133,7 +135,10 @@ boundaries; ambient silence is not written to disk or submitted to ASR.
 
 Speech streams directly to Qwen3-ASR and partial text appears in listener status.
 About 1.1 seconds of silence, or the 120-second limit, completes an utterance.
-Its WAV and transcript are attached to a user message in the selected chat.
+Only the final transcript is added as a text user message in the selected chat.
+The web and Android composer show microphone state, wake detection and revisable
+live text inside the input area. These previews clear after submission and never
+overwrite a typed draft. Paused capture and microphone errors are visible there too.
 Enabled mode removes the leading complete wake phrase; Always-on preserves the
 whole transcript. Active steerable replies accept the new message; finishing
 replies are followed by a queued reply. The chat TTS toggle governs automatic
@@ -153,7 +158,11 @@ keyword model represents English-letter phrases, while Qwen commands still
 support all recognition languages, including Greek.
 
 `GET /api/audio/voice` returns authenticated, owner-scoped listener state and
-partials. `DELETE /api/audio/voice` disables the current owner's listener.
+partials, including `phase`, `sessionId`, `clientId`, `mode`, `utteranceId` and
+`wakeDetected`. Optional `sessionId` and `clientId` query parameters scope the
+response to the foreground composer; another chat/client receives empty state.
+Android reads the same snapshot through `audio.voiceStatus` pipe RPC.
+`DELETE /api/audio/voice` disables the current owner's listener.
 Internal PCM uses `WS /v1/asr/stream` on the loopback gateway; its private resident
 worker listens at 8894. Do not expose either inference port publicly. To roll
 back to the batch worker, stop the resident ASR service before removing the

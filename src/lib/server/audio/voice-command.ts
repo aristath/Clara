@@ -1,4 +1,3 @@
-import type { Asset } from "$lib/types/chat"
 import { appendChatMessage, chatSessionIsLocked, getChatSession, loadChatMessages } from "../chat/sessions"
 import { enqueueSteer, getSteerableChatRun, hasRunningChatRun, startPersistentChatRun } from "../chat/runner"
 import { onChatRunComplete } from "../chat/run-state"
@@ -44,23 +43,11 @@ function startVoiceReply(sessionId: string) {
 }
 
 /** Uses the same persisted message, steer and run paths as an ordinary chat send. */
-export function submitVoiceCommand(sessionId: string, text: string, asset: Asset) {
+export function submitVoiceCommand(sessionId: string, text: string) {
 	requireVoiceChat(sessionId)
 	const content: MessageContent = {
-		version: 1,
-		parts: [
-			{ type: "text", text },
-			{
-				type: "audio",
-				assetId: asset.id,
-				mimeType: asset.mimeType,
-				filename: asset.filename,
-				url: asset.url,
-				sizeBytes: asset.sizeBytes,
-				source: "tool",
-				transcript: text,
-			},
-		],
+		version: 2,
+		parts: [{ type: "text", text }],
 	}
 	const active = getSteerableChatRun(sessionId)
 	const message = appendChatMessage(sessionId, "user", content)

@@ -51,6 +51,8 @@ export function focusedVoiceTarget() {
 		const session = getChatSession(selected.sessionId)
 		if (!session) return null
 		const mode = chatVoiceSettings(session).listening_mode
-		return mode === "disabled" ? null : { userId: selected.userId, sessionId: selected.sessionId, mode }
+		return mode === "disabled"
+			? null
+			: { userId: selected.userId, sessionId: selected.sessionId, clientId: selected.clientId, mode }
 	})
 }

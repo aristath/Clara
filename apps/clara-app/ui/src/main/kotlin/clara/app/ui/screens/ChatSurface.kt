@@ -37,6 +37,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Close
@@ -1170,8 +1172,29 @@ fun ChatSurface(
 	val activeLocked = activeSession?.locked == true
 	val voiceClientId = remember { UUID.randomUUID().toString() }
 	val voiceSequence = remember { java.util.concurrent.atomic.AtomicLong() }
+	var voiceSnapshot by remember(active, voiceClientId) { mutableStateOf<VoiceComposerStatus?>(null) }
 	val voiceLifecycle = LocalLifecycleOwner.current
 	var voiceForeground by remember { mutableStateOf(voiceLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+	val voiceListeningEnabled =
+		voiceForeground && connection.connected && !activeLocked && activeSession?.archived != true &&
+			activeSession?.listeningMode in listOf("wake", "always-on")
+	val voiceStatus = voiceSnapshot.takeIf { voiceListeningEnabled }
+	LaunchedEffect(repository, active, voiceClientId, voiceListeningEnabled) {
+		voiceSnapshot = null
+		val sessionId = active?.takeIf { voiceListeningEnabled } ?: return@LaunchedEffect
+		try {
+			while (true) {
+				val response = repository.read(
+					"audio.voiceStatus",
+					buildJsonObject { put("sessionId", sessionId); put("clientId", voiceClientId) },
+				)
+				voiceSnapshot = parseVoiceComposerStatus(response.getOrNull(), sessionId, voiceClientId)
+				kotlinx.coroutines.delay(250)
+			}
+		} finally {
+			voiceSnapshot = null
+		}
+	}
 	DisposableEffect(voiceLifecycle) {
 		val observer = LifecycleEventObserver { _, _ -> voiceForeground = voiceLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
 		voiceLifecycle.lifecycle.addObserver(observer)
@@ -1722,6 +1745,21 @@ fun ChatSurface(
 				else Icon(Icons.Outlined.AttachFile, contentDescription = "Attach files")
 			}
 			OutlinedTextField(
+				label = if (voiceStatus?.label != null) {
+					{
+						Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+							Icon(
+								if (voiceStatus.phase == "paused" || voiceStatus.error.isNotEmpty()) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+								contentDescription = null,
+								modifier = Modifier.size(14.dp),
+							)
+							Text(voiceStatus.label.orEmpty())
+						}
+					}
+				} else null,
+				supportingText = if (!voiceStatus?.preview.isNullOrEmpty() && draft.isNotEmpty()) {
+					{ Text(voiceStatus.preview, modifier = Modifier.semantics { contentDescription = "Live voice transcript" }) }
+				} else null,
 				value = if (activeLocked) "" else draft,
 				enabled = !activeLocked && !composerBlockedByPendingSend,
 				onValueChange = {
@@ -1759,6 +1797,7 @@ fun ChatSurface(
 					Text(
 						when {
 							activeLocked -> "Unlock this chat to continue…"
+							voiceStatus?.preview?.isNotEmpty() == true -> voiceStatus.preview
 							chatStartPending -> "Waiting for Clara to accept this message…"
 							composerBlockedByPendingSend -> "Waiting for Clara to accept this message…"
 							running -> "Steer Clara…"

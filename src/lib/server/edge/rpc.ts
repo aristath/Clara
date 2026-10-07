@@ -1,4 +1,5 @@
 import { POST as voiceFocus } from "../../../server/routes/api/audio/voice/focus/route"
+import { GET as voiceStatus } from "../../../server/routes/api/audio/voice/route"
 import { GET as audioInputs } from "../../../server/routes/api/audio/inputs/route"
 import type { PipeRpcMethod } from "@clara/pipe"
 import { errorMessage } from "@clara/shared"
@@ -77,6 +78,10 @@ async function runRpc(userId: string, method: PipeRpcMethod, params: Record<stri
 	switch (method) {
 		case "audio.voiceFocus":
 			return invoke(voiceFocus, userId, { body: params })
+		case "audio.voiceStatus":
+			return invoke(voiceStatus, userId, {
+				query: { sessionId: optionalString(params.sessionId), clientId: optionalString(params.clientId) },
+			})
 		case "audio.inputs":
 			return invoke(audioInputs, userId)
 		case "audio.outputs":

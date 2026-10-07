@@ -2,24 +2,31 @@ import { spawn, type ChildProcess } from "node:child_process"
 import { homedir } from "node:os"
 import { resolve } from "node:path"
 import { createInterface } from "node:readline"
+import { randomUUID } from "node:crypto"
+import type { VoiceListenerStatus } from "@clara/shared"
 import { loadDeviceSettings } from "../core/settings"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
-import { audioInputs, isAudioRecordingActive, wav } from "../integrations/audio-input"
+import { audioInputs, isAudioRecordingActive } from "../integrations/audio-input"
 import { isAudioPlaybackActive } from "../integrations/audio-output"
 import { openRecognitionStream } from "../integrations/asr-stream"
-import { saveAssetBuffer } from "../chat/assets"
 import { requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-command"
 
 import { focusedVoiceTarget } from "./voice-focus"
 import { subscribeSyncAvailable } from "../sync/change-signal"
 
 const FRAME = 2560 // 80ms, int16 mono 16kHz
-type Wake = NonNullable<ReturnType<typeof loadDeviceSettings>["wakeWord"]>
-type Phase = "disabled" | "starting" | "listening" | "recording" | "transcribing" | "paused" | "error"
+type Wake = NonNullable<ReturnType<typeof loadDeviceSettings>["wakeWord"]> & { clientId?: string }
+type Phase = VoiceListenerStatus["phase"]
 let phase: Phase = "disabled",
 	partial = "",
 	error = "",
-	assetId = ""
+	utteranceId = ""
+let wakeDetected = false
+let target: Pick<VoiceListenerStatus, "sessionId" | "clientId" | "mode"> = {
+	sessionId: null,
+	clientId: null,
+	mode: null,
+}
 let owner = "",
 	fingerprint = "",
 	current: Listener | null = null
@@ -28,16 +35,46 @@ interface Listener {
 	controller: AbortController
 	children: ChildProcess[]
 	stream: ReturnType<typeof openRecognitionStream> | null
-	frames: Buffer[]
+	frameCount: number
 	quietFrames: number
 	finishing: boolean
 	cooldown: number
 }
 
-export function voiceListenerStatus() {
-	if (owner && owner !== currentUserId())
-		return { phase: "disabled", partial: "", error: "", assetId: "", owned: false }
-	return { phase, partial, error, assetId, owned: true }
+export function voiceListenerStatus(sessionId?: string, clientId?: string): VoiceListenerStatus {
+	const empty: VoiceListenerStatus = {
+		phase: "disabled",
+		partial: "",
+		error: "",
+		owned: false,
+		sessionId: null,
+		clientId: null,
+		mode: null,
+		utteranceId: null,
+		wakeDetected: false,
+	}
+	if (
+		(owner && owner !== currentUserId()) ||
+		(sessionId && sessionId !== target.sessionId) ||
+		(clientId && clientId !== target.clientId)
+	)
+		return empty
+	if (target.sessionId) {
+		const selected = focusedVoiceTarget()
+		if (
+			selected?.userId !== owner ||
+			selected.sessionId !== target.sessionId ||
+			selected.clientId !== target.clientId ||
+			selected.mode !== target.mode
+		)
+			return empty
+		try {
+			requireVoiceChat(target.sessionId)
+		} catch {
+			return empty
+		}
+	}
+	return { phase, partial, error, owned: true, ...target, utteranceId: utteranceId || null, wakeDetected }
 }
 
 export async function stopVoiceListener(): Promise<void> {
@@ -47,7 +84,9 @@ export async function stopVoiceListener(): Promise<void> {
 	phase = "disabled"
 	partial = ""
 	error = ""
-	assetId = ""
+	utteranceId = ""
+	wakeDetected = false
+	target = { sessionId: null, clientId: null, mode: null }
 	if (!old) return
 	old.controller.abort()
 	old.stream?.cancel()
@@ -82,20 +121,20 @@ subscribeSyncAvailable((signal) => {
 
 async function configure(): Promise<void> {
 	const settings = loadDeviceSettings()
-	let target = focusedVoiceTarget()
-	if (target) {
+	let selectedTarget = focusedVoiceTarget()
+	if (selectedTarget) {
 		try {
-			runWithUserContext(target.userId, () => requireVoiceChat(target!.sessionId))
+			runWithUserContext(selectedTarget.userId, () => requireVoiceChat(selectedTarget!.sessionId))
 		} catch {
-			target = null
+			selectedTarget = null
 		}
 	}
-	const wake: Wake | null = target
+	const wake: Wake | null = selectedTarget
 		? {
 				phrase: settings.wakeWord?.phrase ?? "Clara",
 				threshold: settings.wakeWord?.threshold ?? 0.1,
 				enabled: true,
-				...target,
+				...selectedTarget,
 			}
 		: null
 	const next = JSON.stringify({ input: settings.audioInputDevice, wake })
@@ -104,11 +143,17 @@ async function configure(): Promise<void> {
 	fingerprint = next
 	owner = wake?.userId ?? ""
 	if (!wake?.enabled) return
+	const destination: typeof target = {
+		sessionId: wake.sessionId,
+		clientId: wake.clientId ?? null,
+		mode: wake.mode ?? "wake",
+	}
+	target = destination
 	const listener: Listener = {
 		controller: new AbortController(),
 		children: [],
 		stream: null,
-		frames: [],
+		frameCount: 0,
 		quietFrames: 0,
 		finishing: false,
 		cooldown: 0,
@@ -123,12 +168,14 @@ async function configure(): Promise<void> {
 	} catch (failure) {
 		if (current !== listener) return
 		await stopVoiceListener()
+		target = destination
 		phase = "error"
 		error = failure instanceof Error ? failure.message : "The wake listener could not start"
 	}
 }
 
 async function start(listener: Listener, wake: Wake, device: string) {
+	const destination = { ...target }
 	requireVoiceChat(wake.sessionId)
 	const { inputs } = await audioInputs()
 	if (current !== listener) return
@@ -149,6 +196,7 @@ async function start(listener: Listener, wake: Wake, device: string) {
 		if (current !== listener) return
 		void stopVoiceListener().then(() => {
 			if (!current) {
+				target = destination
 				phase = "error"
 				error = "The microphone or CPU wake detector disconnected. Check Settings and re-enable listening."
 			}
@@ -173,11 +221,12 @@ async function start(listener: Listener, wake: Wake, device: string) {
 			if (listener.stream && !listener.finishing) {
 				listener.stream.cancel()
 				listener.stream = null
-				listener.frames = []
+				listener.frameCount = 0
 			}
 			if (!listener.finishing) {
 				phase = "paused"
 				partial = ""
+				wakeDetected = false
 			}
 			return
 		}
@@ -194,10 +243,10 @@ async function start(listener: Listener, wake: Wake, device: string) {
 		}
 		if (phase === "paused") phase = "listening"
 		if (listener.stream) {
-			listener.frames.push(frame)
+			listener.frameCount++
 			listener.stream.write(frame)
 			listener.quietFrames = event.speech ? 0 : listener.quietFrames + 1
-			if ((listener.quietFrames >= 14 && listener.frames.length >= 30) || listener.frames.length >= 1500) {
+			if ((listener.quietFrames >= 14 && listener.frameCount >= 30) || listener.frameCount >= 1500) {
 				prebuffer.length = 0
 				void finish(listener, wake).then(() => {
 					try {
@@ -217,16 +266,23 @@ async function start(listener: Listener, wake: Wake, device: string) {
 		if (wake.mode === "always-on" ? !event.speech : !event.wake) return
 		requireVoiceChat(wake.sessionId)
 		error = ""
-		assetId = ""
+		utteranceId = randomUUID()
+		const recognitionId = utteranceId
+		wakeDetected = wake.mode !== "always-on" && event.wake
 		partial = ""
 		phase = "recording"
-		listener.frames = [...prebuffer]
+		listener.frameCount = prebuffer.length
 		listener.quietFrames = 0
 		listener.stream = openRecognitionStream({}, listener.controller.signal, (event) => {
-			if (current === listener && !listener.controller.signal.aborted)
+			if (
+				current === listener &&
+				!listener.controller.signal.aborted &&
+				utteranceId === recognitionId &&
+				(phase === "recording" || phase === "transcribing")
+			)
 				partial = wake.mode === "always-on" ? event.text.trim() : stripWakePhrase(event.text, wake.phrase)
 		})
-		for (const buffered of listener.frames) listener.stream.write(buffered)
+		for (const buffered of prebuffer) listener.stream.write(buffered)
 		prebuffer.length = 0
 	}
 	const readyTimeout = setTimeout(failed, 15_000)
@@ -297,6 +353,7 @@ async function start(listener: Listener, wake: Wake, device: string) {
 				!selected ||
 				selected.userId !== wake.userId ||
 				selected.sessionId !== wake.sessionId ||
+				selected.clientId !== wake.clientId ||
 				selected.mode !== (wake.mode ?? "wake")
 			) {
 				failed()
@@ -318,32 +375,33 @@ async function finish(listener: Listener, wake: Wake) {
 	phase = "transcribing"
 	const stream = listener.stream!
 	try {
-		const resultPromise = stream.finish()
-		const audio = Buffer.concat(listener.frames)
-		listener.frames = []
-		const asset = await saveAssetBuffer(wav(audio), {
-			filename: "clara-voice-command.wav",
-			mimeType: "audio/wav",
-			source: "tool",
-		})
-		if (current !== listener) return
-		assetId = asset.id
-		const result = await resultPromise
+		const result = await stream.finish()
 		if (current !== listener || listener.controller.signal.aborted) return
 		const selected = focusedVoiceTarget()
-		if (!selected || selected.userId !== wake.userId || selected.sessionId !== wake.sessionId) return
+		if (
+			!selected ||
+			selected.userId !== wake.userId ||
+			selected.sessionId !== wake.sessionId ||
+			selected.clientId !== wake.clientId ||
+			selected.mode !== (wake.mode ?? "wake")
+		)
+			return
 		const text = wake.mode === "always-on" ? result.text.trim() : stripWakePhrase(result.text, wake.phrase)
 		partial = text
-		if (text) submitVoiceCommand(wake.sessionId, text, asset)
+		if (text) submitVoiceCommand(wake.sessionId, text)
 	} catch (failure) {
 		if (current === listener)
-			error = failure instanceof Error ? failure.message : "Voice command failed; recording saved"
+			error = failure instanceof Error ? failure.message : "Voice command could not be transcribed"
 	} finally {
 		stream.cancel()
 		listener.stream = null
-		listener.frames = []
+		listener.frameCount = 0
 		listener.finishing = false
 		listener.cooldown = Date.now() + (wake.mode === "always-on" ? 0 : 1500)
-		if (current === listener) phase = "listening"
+		if (current === listener) {
+			phase = error ? "error" : "listening"
+			if (!error) partial = ""
+			wakeDetected = false
+		}
 	}
 }

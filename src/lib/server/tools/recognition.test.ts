@@ -54,7 +54,7 @@ describe("Qwen speech recognition tools", () => {
 			expect(transcribeOwnedAudioAsset).not.toHaveBeenCalled()
 		},
 	)
-	it("retains the captured attachment when the GPU is busy, without recording again", async () => {
+	it("retains the recording for a retry without attaching it when the GPU is busy", async () => {
 		vi.mocked(listenToSpeech).mockResolvedValue({
 			asset: { id: "saved" } as Awaited<ReturnType<typeof listenToSpeech>>["asset"],
 			device: "jabra",
@@ -69,8 +69,8 @@ describe("Qwen speech recognition tools", () => {
 		expect(result).toMatchObject({
 			ok: true,
 			data: { asset_id: "saved", transcriptionStatus: "error" },
-			attachments: [{ assetId: "saved" }],
 		})
+		expect(result).not.toHaveProperty("attachments")
 		expect(listenToSpeech).toHaveBeenCalledTimes(1)
 	})
 	it("forwards cancellation and recognition options to concurrent capture/transcription", async () => {
@@ -96,6 +96,7 @@ describe("Qwen speech recognition tools", () => {
 			{ signal: controller.signal },
 		)
 		expect(listenToSpeech).toHaveBeenCalledWith(5, undefined, { language: "English" }, controller.signal)
-		expect(output).toMatchObject({ attachments: [{ assetId: "saved", transcript: "Hello" }] })
+		expect(output).toHaveProperty("text", "Hello")
+		expect(output).not.toHaveProperty("attachments")
 	})
 })
