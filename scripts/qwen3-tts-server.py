@@ -469,7 +469,6 @@ def run_asr(data, cancelled):
     global asr_active
     worker = None
     asr_active = True
-    started = time.monotonic()
     try:
         worker = subprocess.Popen(
             [
@@ -486,15 +485,27 @@ def run_asr(data, cancelled):
                 "CLARA_ASR_PARENT_PID": str(os.getpid()),
             },
         )
-        pending = data.model_dump_json().encode()
-        while True:
-            if cancelled.is_set() or time.monotonic() - started >= 840:
-                raise RuntimeError("Speech recognition cancelled or timed out")
-            try:
-                output, _stderr = worker.communicate(input=pending, timeout=0.1)
-                break
-            except subprocess.TimeoutExpired:
-                pending = None
+        finished = threading.Event()
+
+        def watch_cancel():
+            while not finished.wait(0.1):
+                if cancelled.is_set():
+                    worker.terminate()
+                    return
+
+        watcher = threading.Thread(target=watch_cancel, daemon=True)
+        watcher.start()
+        try:
+            # One communicate call must finish writing and closing stdin. Retrying
+            # timed-out communicate(input=None) can strand partially written input.
+            output, _stderr = worker.communicate(input=data.model_dump_json().encode(), timeout=840)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("Speech recognition timed out") from None
+        finally:
+            finished.set()
+            watcher.join()
+        if cancelled.is_set():
+            raise RuntimeError("Speech recognition cancelled")
         if worker.returncode:
             # Decoder tracebacks can include transcription input: retain private
             # stderr only in memory and never log it or return it to callers.

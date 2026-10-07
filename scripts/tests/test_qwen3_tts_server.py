@@ -4,6 +4,7 @@ import asyncio
 import importlib.util
 import json
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -144,35 +145,55 @@ class AsrGatewayTests(unittest.IsolatedAsyncioTestCase):
             worker.assert_not_called()
         self.assertFalse(server.lock.locked())
 
+    async def test_large_audio_reaches_worker_after_slow_stdin_reader(self):
+        server.lock = threading.Lock()
+        server.lock.acquire()
+        cancelled = threading.Event()
+        actual_popen = subprocess.Popen
+        code = (
+            "import json,sys,time; time.sleep(.3); data=json.load(sys.stdin); "
+            "print(json.dumps({'device':'xpu:0','seconds':0,'durationMs':1,"
+            "'peak_bytes':0,'received':len(data['audio'])}))"
+        )
+        timer = threading.Timer(3, cancelled.set)
+        timer.start()
+        try:
+            with patch.object(
+                server.subprocess,
+                "Popen",
+                side_effect=lambda _args, **kwargs: actual_popen(
+                    [sys.executable, "-c", code], **kwargs
+                ),
+            ):
+                result = server.run_asr(server.AsrInput(audio="a" * 2_000_000), cancelled)
+            self.assertEqual(result["received"], 2_000_000)
+            self.assertFalse(server.lock.locked())
+        finally:
+            timer.cancel()
+
     async def test_cancelled_worker_is_reaped_before_gpu_release(self):
         server.lock = threading.Lock()
         server.lock.acquire()
         cancelled = threading.Event()
+        actual_popen = subprocess.Popen
+        workers = []
 
-        class Worker:
-            running = True
+        def launch(_args, **kwargs):
+            worker = actual_popen([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)
+            workers.append(worker)
+            return worker
 
-            def communicate(self, **kwargs):
-                cancelled.set()
-                raise subprocess.TimeoutExpired("worker", 0.1)
-
-            def poll(self):
-                return None if self.running else 0
-
-            def terminate(self):
-                self.running = False
-
-            def wait(self, timeout=None):
-                self_test.assertTrue(server.lock.locked())
-                self_test.assertFalse(self.running)
-                return 0
-
-        self_test = self
-        with (
-            patch.object(server.subprocess, "Popen", return_value=Worker()),
-            self.assertRaisesRegex(RuntimeError, "cancelled"),
-        ):
-            server.run_asr(server.AsrInput(audio="private"), cancelled)
+        timer = threading.Timer(0.2, cancelled.set)
+        timer.start()
+        try:
+            with (
+                patch.object(server.subprocess, "Popen", side_effect=launch),
+                self.assertRaisesRegex(RuntimeError, "cancelled"),
+            ):
+                server.run_asr(server.AsrInput(audio="a" * 2_000_000), cancelled)
+        finally:
+            timer.cancel()
+        self.assertIsNotNone(workers[0].poll())
         self.assertFalse(server.lock.locked())
         self.assertFalse(server.asr_active)
 
