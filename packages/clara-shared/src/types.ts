@@ -105,6 +105,8 @@ export interface ClaraStatus {
 	updatedAt: number
 }
 
+export type VoiceListeningMode = "disabled" | "wake" | "always-on"
+
 export interface SessionRow {
 	id: string
 	name: string
@@ -113,6 +115,8 @@ export interface SessionRow {
 	agent_id: string | null
 	archived_at?: number | null
 	latest_message?: string | null
+	tts_enabled?: boolean
+	listening_mode?: VoiceListeningMode
 	private: boolean
 	locked: boolean
 }
@@ -476,7 +480,14 @@ export const DEFAULT_BROWSER_SEARCH_BASE_URL = "http://127.0.0.1:8891"
 
 export interface DeviceSettings {
 	/** Host CPU wake detector. The server assigns userId when a chat is selected. */
-	wakeWord?: { enabled: boolean; phrase: string; sessionId: string; threshold: number; userId?: string }
+	wakeWord?: {
+		enabled: boolean
+		phrase: string
+		sessionId: string
+		threshold: number
+		userId?: string
+		mode?: "wake" | "always-on"
+	}
 	/** Stable host PulseAudio/PipeWire sink name; empty uses the system default. */
 	audioOutputDevice?: string
 	/** Stable host microphone source name; empty follows the system default. */

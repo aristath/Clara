@@ -138,6 +138,8 @@ data class ChatSession(
 	val archived: Boolean = false,
 	val isPrivate: Boolean = false,
 	val locked: Boolean = false,
+	val ttsEnabled: Boolean = false,
+	val listeningMode: String = "disabled",
 )
 
 /** Test seam for the native chat surface. */
@@ -1205,6 +1207,8 @@ internal fun parseChatSession(payload: String): ChatSession? =
 			updatedAt = row["updated_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
 			archived = row["archived_at"]?.let { it !is JsonNull } == true,
 			isPrivate = row["private"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
+			ttsEnabled = row["tts_enabled"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
+			listeningMode = row["listening_mode"]?.jsonPrimitive?.content?.takeIf { it in setOf("disabled", "wake", "always-on") } ?: "disabled",
 			locked = row["locked"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
 		)
 	}.getOrNull()

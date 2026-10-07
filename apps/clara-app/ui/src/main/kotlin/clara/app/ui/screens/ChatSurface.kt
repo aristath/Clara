@@ -58,7 +58,11 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -170,6 +174,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -1164,6 +1169,31 @@ fun ChatSurface(
 	}
 	val activeSession = sessions.firstOrNull { it.id == active }
 	val activeLocked = activeSession?.locked == true
+	val voiceClientId = remember { UUID.randomUUID().toString() }
+	val voiceSequence = remember { java.util.concurrent.atomic.AtomicLong() }
+	val voiceLifecycle = LocalLifecycleOwner.current
+	var voiceForeground by remember { mutableStateOf(voiceLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+	DisposableEffect(voiceLifecycle) {
+		val observer = LifecycleEventObserver { _, _ -> voiceForeground = voiceLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+		voiceLifecycle.lifecycle.addObserver(observer)
+		onDispose { voiceLifecycle.lifecycle.removeObserver(observer) }
+	}
+	DisposableEffect(repository, voiceClientId) {
+		onDispose { clara.app.ui.DurableUiWrites.launch {
+			repository.read("audio.voiceFocus", buildJsonObject { put("clientId", voiceClientId); put("sequence", voiceSequence.incrementAndGet()); put("sessionId", JsonNull) })
+		} }
+	}
+	LaunchedEffect(repository, voiceClientId, activeSession?.id, activeLocked, activeSession?.archived, voiceForeground) {
+		val destination = activeSession?.id?.takeIf { voiceForeground && !activeLocked && activeSession?.archived != true }
+		var claim = true
+		do {
+			repository.read("audio.voiceFocus", buildJsonObject { put("clientId", voiceClientId); put("sequence", voiceSequence.incrementAndGet()); put("sessionId", destination?.let(::JsonPrimitive) ?: JsonNull); put("claim", claim) })
+			claim = false
+			if (destination == null) break
+			kotlinx.coroutines.delay(5000)
+		} while (true)
+	}
+
 	LaunchedEffect(activeSession?.id, activeLocked) {
 		if (activeLocked) {
 			privacyPassword = ""
@@ -2122,11 +2152,39 @@ fun ChatSurface(
 		)
 	}
 	if (chatSettingsDialog) {
+		fun updateVoice(tts: Boolean? = null, mode: String? = null) {
+			val sessionId = active ?: return
+			val payload = buildJsonObject {
+				put("sessionId", sessionId)
+				tts?.let { put("tts_enabled", it) }
+				mode?.let { put("listening_mode", it) }
+			}
+			scope.launch {
+				if (repository.mutate("session.voice", payload).isFailure) chatSettingsError = "Could not save chat voice settings" else chatSettingsError = null
+			}
+		}
+
 		AlertDialog(
 			onDismissRequest = { chatSettingsDialog = false },
 			title = { Text("Chat settings") },
 			text = {
 				LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+
+					item {
+						Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+							Text("Use TTS on this chat", modifier = Modifier.weight(1f))
+							Switch(checked = activeSession?.ttsEnabled == true, onCheckedChange = { updateVoice(tts = it) }, enabled = activeSession != null && !activeLocked && !activeSession.archived)
+						}
+						Text("Attach speech to Clara’s replies. Playback uses the output and auto-play setting in Settings.", style = MaterialTheme.typography.bodySmall)
+						Text("Wake word", style = MaterialTheme.typography.titleSmall)
+						listOf("disabled" to "Disabled", "wake" to "Enabled", "always-on" to "Always-on").forEach { (mode, label) ->
+							Row(Modifier.fillMaxWidth().clickable(enabled = activeSession != null && !activeLocked && !activeSession.archived) { updateVoice(mode = mode) }, verticalAlignment = Alignment.CenterVertically) {
+								RadioButton(selected = (activeSession?.listeningMode ?: "disabled") == mode, onClick = null, enabled = activeSession != null && !activeLocked && !activeSession.archived)
+								Text(label)
+							}
+						}
+						Text("Always-on streams speech and sends each utterance after a pause, without a wake word. Only the currently open chat listens. Leaving this chat pauses capture. Microphone and wake phrase are configured in Settings.", style = MaterialTheme.typography.bodySmall)
+					}
 					item {
 						Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
 							Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

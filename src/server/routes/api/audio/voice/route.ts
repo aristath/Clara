@@ -1,17 +1,19 @@
 import { json } from "$lib/server/http-kit"
 import { voiceListenerStatus, configureVoiceListener } from "$lib/server/audio/voice-listener"
 import { currentUserId } from "$lib/server/core/users"
-import { loadDeviceSettings, saveDeviceSettings } from "$lib/server/core/settings"
+import { focusedVoiceChat, setVoiceFocus } from "$lib/server/audio/voice-focus"
+import { updateChatSession, chatSessionIsLocked } from "$lib/server/chat/sessions"
 
 export function GET() {
 	return json(voiceListenerStatus())
 }
 
 export async function DELETE() {
-	const settings = loadDeviceSettings()
-	if (settings.wakeWord?.userId === currentUserId()) {
-		settings.wakeWord.enabled = false
-		saveDeviceSettings(settings)
+	const selected = focusedVoiceChat()
+	if (selected?.userId === currentUserId()) {
+		if (!chatSessionIsLocked(selected.sessionId))
+			updateChatSession(selected.sessionId, { listening_mode: "disabled" })
+		setVoiceFocus(selected.clientId, null)
 		await configureVoiceListener()
 	}
 	return json({ ok: true })

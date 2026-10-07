@@ -136,6 +136,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		audio: {
+			focusVoice: (clientId: string, sessionId: string | null, sequence: number, claim = false) =>
+				request<{ accepted: boolean }>("/api/audio/voice/focus", {
+					...jsonInit("POST", { clientId, sessionId, sequence, claim }),
+					keepalive: true,
+				}),
 			voiceStatus: () =>
 				request<{ phase: string; partial: string; error: string; assetId: string; owned: boolean }>(
 					"/api/audio/voice",
@@ -307,8 +312,16 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			list: (archived = false) => request<SessionRow[]>(`/api/sessions${archived ? "?archived=1" : ""}`),
 			create: (name?: string) => request<SessionRow>("/api/sessions", jsonInit("POST", { name })),
 			get: (id: string) => request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}`),
-			update: (id: string, patch: { name?: string; agent_id?: string | null; archived?: boolean }) =>
-				request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}`, jsonInit("PUT", patch)),
+			update: (
+				id: string,
+				patch: {
+					name?: string
+					agent_id?: string | null
+					archived?: boolean
+					tts_enabled?: boolean
+					listening_mode?: import("./types").VoiceListeningMode
+				},
+			) => request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}`, jsonInit("PUT", patch)),
 			markPrivate: (id: string, password: string) =>
 				request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}/privacy`, jsonInit("POST", { password })),
 			makePublic: (id: string) =>

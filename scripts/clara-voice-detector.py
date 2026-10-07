@@ -12,6 +12,7 @@ import re
 import signal
 import sys
 import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 
 FRAME_BYTES = 2560
@@ -42,7 +43,6 @@ def emit(value):
 
 def main():
     import numpy as np
-    import sentencepiece as spm
     import sherpa_onnx
 
     config_line = sys.stdin.buffer.readline(4097)
@@ -51,30 +51,41 @@ def main():
     config = json.loads(config_line)
     wake_phrase = phrase(config.get("phrase", "Clara"))
     root = Path(os.environ.get("CLARA_WAKE_ROOT", str(Path.home() / "clara-wakeword")))
-    model = root / MODEL_NAME
-    tokenizer = spm.SentencePieceProcessor(model_file=str(model / "bpe.model"))
-    tokens = tokenizer.encode(wake_phrase.upper(), out_type=str)
-    if "<unk>" in tokens:
-        raise ValueError("Wake phrase cannot be represented by the detector")
+    mode = config.get("mode", "wake")
+    if mode not in ("wake", "always-on"):
+        raise ValueError("Invalid listening mode")
     threshold = config.get("threshold", 0.1)
     if not isinstance(threshold, (int, float)) or not 0.1 <= threshold <= 0.9:
         raise ValueError("Wake sensitivity threshold must be 0.1-0.9")
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".keywords", encoding="utf8") as keyword_file:
-        keyword_file.write(" ".join(tokens) + " @wake\n")
-        keyword_file.flush()
-        detector = sherpa_onnx.KeywordSpotter(
-            tokens=str(model / "tokens.txt"),
-            encoder=str(model / "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"),
-            decoder=str(model / "decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"),
-            joiner=str(model / "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"),
-            keywords_file=keyword_file.name,
-            num_threads=2,
-            provider="cpu",
-            keywords_threshold=float(threshold),
-            keywords_score=1.5,
-            num_trailing_blanks=1,
-        )
-        stream = detector.create_stream()
+    with ExitStack() as stack:
+        detector = None
+        stream = None
+        if mode == "wake":
+            import sentencepiece as spm
+
+            model = root / MODEL_NAME
+            tokenizer = spm.SentencePieceProcessor(model_file=str(model / "bpe.model"))
+            tokens = tokenizer.encode(wake_phrase.upper(), out_type=str)
+            if "<unk>" in tokens:
+                raise ValueError("Wake phrase cannot be represented by the detector")
+            keyword_file = stack.enter_context(
+                tempfile.NamedTemporaryFile(mode="w", suffix=".keywords", encoding="utf8")
+            )
+            keyword_file.write(" ".join(tokens) + " @wake\n")
+            keyword_file.flush()
+            detector = sherpa_onnx.KeywordSpotter(
+                tokens=str(model / "tokens.txt"),
+                encoder=str(model / "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"),
+                decoder=str(model / "decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"),
+                joiner=str(model / "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"),
+                keywords_file=keyword_file.name,
+                num_threads=2,
+                provider="cpu",
+                keywords_threshold=float(threshold),
+                keywords_score=1.5,
+                num_trailing_blanks=1,
+            )
+            stream = detector.create_stream()
         vad_config = sherpa_onnx.VadModelConfig()
         vad_config.silero_vad.model = str(root / "silero_vad.onnx")
         vad_config.silero_vad.threshold = 0.5
@@ -89,12 +100,14 @@ def main():
         index = 0
         while (frame := read_frame(sys.stdin.buffer)) is not None:
             samples = np.frombuffer(frame, dtype="<i2").astype(np.float32) / 32768
-            stream.accept_waveform(16000, samples)
-            while detector.is_ready(stream):
-                detector.decode_stream(stream)
-            wake = bool(detector.get_result(stream))
-            if wake:
-                detector.reset_stream(stream)
+            wake = False
+            if detector is not None:
+                stream.accept_waveform(16000, samples)
+                while detector.is_ready(stream):
+                    detector.decode_stream(stream)
+                wake = bool(detector.get_result(stream))
+                if wake:
+                    detector.reset_stream(stream)
             vad.accept_waveform(samples)
             while not vad.empty():
                 vad.pop()

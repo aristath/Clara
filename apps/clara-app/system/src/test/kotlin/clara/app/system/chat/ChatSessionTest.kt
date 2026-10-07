@@ -1,5 +1,6 @@
 package clara.app.system.chat
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -13,6 +14,15 @@ class ChatSessionTest {
 		assertNull(parseChatSession("not-json"))
 	}
 
+	@Test
+	fun voiceStateIsParsedWithSafeDefaults() {
+		val session = parseChatSession("""{"id":"voice","tts_enabled":true,"listening_mode":"always-on"}""")!!
+		assertTrue(session.ttsEnabled)
+		assertEquals("always-on", session.listeningMode)
+		val legacy = parseChatSession("""{"id":"quiet","listening_mode":"invalid"}""")!!
+		assertFalse(legacy.ttsEnabled)
+		assertEquals("disabled", legacy.listeningMode)
+	}
 	@Test
 	fun privacyStateIsParsed() {
 		val session = parseChatSession("""{"id":"secret","name":"abc","updated_at":2,"private":true,"locked":true}""")!!

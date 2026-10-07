@@ -42,6 +42,8 @@ const mocks = vi.hoisted(() => ({
 	getSessionsHandle: vi.fn(),
 	replaceChatMessages: vi.fn(),
 	loadChatMessages: vi.fn(),
+	getChatSession: vi.fn(),
+	sessionTtsEnabled: vi.fn(),
 	activateContextSummary: vi.fn(),
 	loadActiveContext: vi.fn(),
 	loadActiveContextSnapshot: vi.fn(),
@@ -118,7 +120,10 @@ vi.mock("../core/user-db", () => ({
 vi.mock("./sessions", () => ({
 	replaceChatMessages: mocks.replaceChatMessages,
 	loadChatMessages: mocks.loadChatMessages,
+	getChatSession: mocks.getChatSession,
 }))
+
+vi.mock("./voice-settings", () => ({ sessionTtsEnabled: mocks.sessionTtsEnabled }))
 
 vi.mock("./context-store", () => ({
 	activateContextSummary: mocks.activateContextSummary,
@@ -160,6 +165,7 @@ function fakeRun(): ChatRun {
 describe("chat execution", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
+		mocks.sessionTtsEnabled.mockReturnValue(false)
 		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
 		mocks.getSessionsHandle.mockReturnValue({ id: "user-store" })
 		mocks.replaceChatMessages.mockReturnValue(true)
@@ -753,6 +759,7 @@ describe("chat execution", () => {
 describe("chat execution steering", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
+		mocks.sessionTtsEnabled.mockReturnValue(false)
 		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
 		mocks.prepareChatExecutionContext.mockResolvedValue({
 			settings: { defaultModel: "model", contextSize: 0 },
@@ -1235,9 +1242,10 @@ describe("chat execution steering", () => {
 		)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
-	it("attaches a spoken reply for a host voice command through the existing speech tool", async () => {
+	it("attaches a spoken reply for an ordinary text chat with TTS enabled through the existing speech tool", async () => {
 		const run = fakeRun()
-		run.voiceReply = true
+		run.sessionId = "tts-chat"
+		mocks.sessionTtsEnabled.mockReturnValue(true)
 		run.streamEvents.push({ type: "text", text: "Hello from Clara." })
 		const { executeChatRun } = await import("./execution")
 		await executeChatRun(run, { messages: [] })
@@ -1252,9 +1260,37 @@ describe("chat execution steering", () => {
 		)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
+	it("speaks short replies that are still pending their persistence flush", async () => {
+		const run = fakeRun()
+		run.sessionId = "tts-chat"
+		run.pendingMessageEvents.push({ type: "text", text: "Hello." })
+		mocks.sessionTtsEnabled.mockReturnValue(true)
+		const { executeChatRun } = await import("./execution")
+		await executeChatRun(run, { messages: [] })
+		expect(mocks.executeToolCalls).toHaveBeenCalledWith(
+			expect.objectContaining({
+				toolCalls: [
+					expect.objectContaining({
+						function: { name: "generate_speech", arguments: JSON.stringify({ text: "Hello." }) },
+					}),
+				],
+			}),
+		)
+	})
+
+	it("does not attach automatic speech after TTS is disabled", async () => {
+		const run = fakeRun()
+		run.sessionId = "tts-chat"
+		run.streamEvents.push({ type: "text", text: "A text reply" })
+		mocks.sessionTtsEnabled.mockReturnValue(false)
+		const { executeChatRun } = await import("./execution")
+		await executeChatRun(run, { messages: [] })
+		expect(mocks.executeToolCalls).not.toHaveBeenCalled()
+	})
 	it("does not generate a duplicate spoken reply when that response already contains audio", async () => {
 		const run = fakeRun()
-		run.voiceReply = true
+		run.sessionId = "tts-chat"
+		mocks.sessionTtsEnabled.mockReturnValue(true)
 		run.streamEvents.push({ type: "audio", assetId: "spoken", mimeType: "audio/wav", filename: "reply.wav" })
 		const { executeChatRun } = await import("./execution")
 		await executeChatRun(run, { messages: [] })

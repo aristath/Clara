@@ -30,6 +30,7 @@ import { queryKeys } from "@/query-keys"
 import { useSetHeaderActions } from "@/shell/header-actions"
 import { Text } from "@/ui"
 import { ChatActions } from "./ChatActions"
+import { useVoiceFocus } from "./use-voice-focus"
 import { ChatSettingsSheet } from "./ChatSettingsSheet"
 import { Composer } from "./composer/Composer"
 import { SlashPanel } from "./composer/SlashPanel"
@@ -71,6 +72,7 @@ export function ChatScreen() {
 	const session = useSessions()
 	const activeId = session.activeId
 	const activeSession = session.activeSession
+	useVoiceFocus(activeSession?.locked || activeSession?.archived_at ? null : (activeSession?.id ?? null))
 	const archivedMode = session.archivedMode
 
 	const [draft, setDraft] = useState("")
@@ -1326,6 +1328,15 @@ export function ChatScreen() {
 			</div>
 
 			<ChatSettingsSheet
+				ttsEnabled={activeSession?.tts_enabled ?? false}
+				listeningMode={activeSession?.listening_mode ?? "disabled"}
+				voiceDisabled={!activeId || archivedMode || Boolean(activeSession?.locked) || session.isMutating}
+				onTtsChange={(tts_enabled) => {
+					if (activeId) void session.setVoice(activeId, { tts_enabled }).catch(() => undefined)
+				}}
+				onListeningChange={(listening_mode) => {
+					if (activeId) void session.setVoice(activeId, { listening_mode }).catch(() => undefined)
+				}}
 				opened={settingsOpen}
 				onClose={() => setSettingsOpen(false)}
 				temperature={temperature}

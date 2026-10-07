@@ -1,6 +1,12 @@
-import { Sheet, Slider, Text } from "@/ui"
+import type { VoiceListeningMode } from "@clara/shared"
+import { Checkbox, Select, Sheet, Slider, Text } from "@/ui"
 
 export interface ChatSettingsSheetProps {
+	ttsEnabled: boolean
+	listeningMode: VoiceListeningMode
+	voiceDisabled: boolean
+	onTtsChange: (enabled: boolean) => void
+	onListeningChange: (mode: VoiceListeningMode) => void
 	opened: boolean
 	onClose: () => void
 	temperature: number
@@ -14,6 +20,11 @@ export interface ChatSettingsSheetProps {
 
 /** Bottom sheet consolidating the per-chat controls: temperature, context, model. */
 export function ChatSettingsSheet({
+	ttsEnabled,
+	listeningMode,
+	voiceDisabled,
+	onTtsChange,
+	onListeningChange,
 	opened,
 	onClose,
 	temperature,
@@ -27,6 +38,33 @@ export function ChatSettingsSheet({
 	return (
 		<Sheet opened={opened} onClose={onClose} position="bottom" size="auto" title="Chat settings" withCloseButton>
 			<div className="chat-settings">
+				<section className="chat-settings-block">
+					<Checkbox
+						label="Use TTS on this chat"
+						checked={ttsEnabled}
+						onChange={onTtsChange}
+						disabled={voiceDisabled}
+					/>
+					<Text size="sm" tone="dimmed">
+						Attach speech to Clara’s replies. Playback uses the output and auto-play setting in Settings.
+					</Text>
+					<Select
+						label="Wake word"
+						value={listeningMode}
+						onChange={(value) => onListeningChange(value as VoiceListeningMode)}
+						disabled={voiceDisabled}
+						data={[
+							{ value: "disabled", label: "Disabled" },
+							{ value: "wake", label: "Enabled" },
+							{ value: "always-on", label: "Always-on" },
+						]}
+					/>
+					<Text size="sm" tone="dimmed">
+						Always-on streams speech and sends each utterance after a pause, without a wake word. One chat
+						listens at a time; enabling this chat moves Clara’s microphone here. Microphone and wake phrase
+						are configured in Settings.
+					</Text>
+				</section>
 				<section className="chat-settings-block">
 					<div className="chat-settings-label">
 						<Text size="sm" weight={700}>

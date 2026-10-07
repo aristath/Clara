@@ -35,6 +35,7 @@ import { listPhonePlaces, phoneContextPreferences } from "$lib/server/phone-cont
 import { activeAutomationLocalGrant, type AutomationLocalGrant } from "$lib/server/automations/local-grants"
 import { createAutomationStore } from "$lib/server/automations/store"
 import { repairPendingChatTitles } from "$lib/server/chat/titles"
+import { chatVoiceSettings } from "$lib/server/chat/voice-settings"
 import { publicSessionPrivacy } from "$lib/server/chat/privacy"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "$lib/server/notifications/constants"
 import { AUTONOMY_SESSION_META_PATH, AUTONOMY_SESSION_META_VALUE } from "$lib/server/chat/internal-sessions"
@@ -295,7 +296,13 @@ function sessionRows(userDb: SyncStores["userDb"]): Record<string, unknown>[] {
 	})[]
 	return rows.map(({ meta: _meta, ...row }) => {
 		const privacy = publicSessionPrivacy({ id: row.id, name: row.name, meta: _meta })
-		return { ...row, name: privacy.name, private: privacy.private, locked: privacy.locked }
+		return {
+			...row,
+			...chatVoiceSettings({ id: row.id, meta: _meta, archived_at: row.archived_at as number | null }),
+			name: privacy.name,
+			private: privacy.private,
+			locked: privacy.locked,
+		}
 	})
 }
 
@@ -359,6 +366,7 @@ async function collectStateRows(
 	devicePubkey?: string,
 ): Promise<Record<string, Record<string, unknown>[]>> {
 	const { userDb, appDb, todoDb, eventDb } = stores
+	const settings = await loadSettings()
 	const sessions = sessionRows(userDb)
 	const assets = userDb.db
 		.prepare(
@@ -434,7 +442,7 @@ async function collectStateRows(
 		todos: todosRaw.map(mapTodo),
 		events: events.map(mapEvent),
 		identity: identityRows,
-		settings: [redactedSettings(await loadSettings())],
+		settings: [redactedSettings(settings)],
 		status: [{ id: "status", text: status.text, updated_at: status.updatedAt }],
 		notifications,
 		phoneCommands,

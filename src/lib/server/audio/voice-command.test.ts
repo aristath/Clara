@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 	running: vi.fn(),
 	start: vi.fn(),
 	enqueue: vi.fn(),
+	onComplete: vi.fn<(callback: (run: { sessionId: string }) => void) => () => void>(),
 }))
 vi.mock("../chat/sessions", () => ({
 	getChatSession: mocks.get,
@@ -23,6 +24,7 @@ vi.mock("../chat/runner", () => ({
 	startPersistentChatRun: mocks.start,
 	enqueueSteer: mocks.enqueue,
 }))
+vi.mock("../chat/run-state", () => ({ onChatRunComplete: mocks.onComplete }))
 const asset = { id: "owned", filename: "command.wav", mimeType: "audio/wav", url: "/api/assets/owned" } as Asset
 beforeEach(() => {
 	vi.resetAllMocks()
@@ -53,7 +55,7 @@ it("persists an audio attachment and starts the selected chat through its ordina
 		}),
 	)
 	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "selected", agentId: "agent" }))
-	expect((mocks.start.mock.results[0].value as { run: { voiceReply?: boolean } }).run.voiceReply).toBe(true)
+	expect((mocks.start.mock.results[0].value as { run: Record<string, unknown> }).run).not.toHaveProperty("voiceReply")
 })
 it("steers an active turn synchronously without starting a second run", () => {
 	const run = {}
@@ -62,7 +64,7 @@ it("steers an active turn synchronously without starting a second run", () => {
 	expect(mocks.enqueue).toHaveBeenCalledWith(run, expect.objectContaining({ messageId: 42 }))
 	expect(mocks.start).not.toHaveBeenCalled()
 })
-it("refuses missing, locked, archived or finishing chats before writing a message", () => {
+it("refuses missing, locked or archived chats before writing a message", () => {
 	mocks.get.mockReturnValue(null)
 	expect(() => requireVoiceChat("other-user-chat")).toThrow(/missing/)
 	mocks.get.mockReturnValue({ archived_at: 1 })
@@ -71,7 +73,21 @@ it("refuses missing, locked, archived or finishing chats before writing a messag
 	mocks.locked.mockReturnValue(true)
 	expect(() => submitVoiceCommand("selected", "Hello", asset)).toThrow(/locked/)
 	mocks.locked.mockReturnValue(false)
-	mocks.running.mockReturnValue(true)
-	expect(() => submitVoiceCommand("selected", "Hello", asset)).toThrow(/finishing/)
 	expect(mocks.append).not.toHaveBeenCalled()
+})
+
+it("persists utterances while a reply finishes and starts one follow-up autonomously", async () => {
+	const unsubscribe = vi.fn()
+	mocks.onComplete.mockReturnValue(unsubscribe)
+	mocks.running.mockReturnValue(true)
+	submitVoiceCommand("selected", "First", asset)
+	submitVoiceCommand("selected", "Second", asset)
+	expect(mocks.append).toHaveBeenCalledTimes(2)
+	expect(mocks.start).not.toHaveBeenCalled()
+	expect(mocks.onComplete).toHaveBeenCalledOnce()
+	mocks.running.mockReturnValue(false)
+	mocks.onComplete.mock.calls[0][0]({ sessionId: "selected" })
+	await Promise.resolve()
+	expect(unsubscribe).toHaveBeenCalledOnce()
+	expect(mocks.start).toHaveBeenCalledOnce()
 })

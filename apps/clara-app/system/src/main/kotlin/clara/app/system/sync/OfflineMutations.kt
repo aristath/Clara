@@ -56,7 +56,7 @@ internal fun operationsProjecting(entity: String): Set<String> =
 	when (entity) {
 		"todos" -> setOf("todo.create", "todo.update", "todo.delete")
 		"events" -> setOf("event.create", "event.update", "event.delete")
-		"sessions" -> setOf("session.create", "session.rename", "session.agent", "session.archive", "session.delete")
+		"sessions" -> setOf("session.create", "session.rename", "session.agent", "session.voice", "session.archive", "session.delete")
 		"runs" -> setOf("chat.stop")
 		"calendarLinks" ->
 			setOf(
@@ -411,9 +411,13 @@ private fun projectSessions(
 		when (change.operation) {
 			"session.rename" -> if (current != null) rows[id] = JsonObject(current + ("name" to (change.payload["name"] ?: JsonNull)))
 			"session.agent" -> if (current != null) rows[id] = JsonObject(current + ("agent_id" to (change.payload["agentId"] ?: JsonNull)))
+			"session.voice" -> if (current != null) {
+				val voice = change.payload.filterKeys { it in setOf("tts_enabled", "listening_mode") }
+				rows[id] = JsonObject(current + voice)
+			}
 			"session.archive" -> if (current != null) {
 				val archived = change.payload["archived"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() != false
-				rows[id] = JsonObject(current + ("archived_at" to if (archived) JsonPrimitive(now) else JsonNull))
+				rows[id] = JsonObject(current + ("archived_at" to if (archived) JsonPrimitive(now) else JsonNull) + if (archived) mapOf("listening_mode" to JsonPrimitive("disabled")) else emptyMap())
 			}
 			"session.delete" -> rows.remove(id)
 		}
