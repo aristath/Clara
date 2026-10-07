@@ -74,7 +74,11 @@ export function ChatScreen() {
 	const activeId = session.activeId
 	const activeSession = session.activeSession
 	const voiceSessionId = activeSession?.locked || activeSession?.archived_at ? null : (activeSession?.id ?? null)
-	const voiceClientId = useVoiceFocus(voiceSessionId)
+	const {
+		clientId: voiceClientId,
+		paused: voicePaused,
+		togglePaused: toggleVoicePaused,
+	} = useVoiceFocus(voiceSessionId)
 	const voiceStatus = useVoiceStatus(
 		voiceSessionId,
 		voiceClientId,
@@ -1319,6 +1323,8 @@ export function ChatScreen() {
 
 				<Composer
 					voiceStatus={voiceStatus}
+					voicePaused={voicePaused}
+					onVoiceToggle={toggleVoicePaused}
 					draft={activeSession?.locked ? "" : draft}
 					onDraftChange={setDraft}
 					onKeyDown={handleKeyDown}

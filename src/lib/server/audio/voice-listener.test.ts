@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 	clientId: "voice-client",
 	spawn: vi.fn(),
 	playback: false,
+	paused: false,
 	recording: false,
 	inputs: vi.fn(),
 	require: vi.fn(),
@@ -34,7 +35,13 @@ vi.mock("./voice-focus", () => ({
 	focusedVoiceTarget: () => {
 		const wake = mocks.settings().wakeWord
 		return wake.enabled
-			? { userId: wake.userId, sessionId: wake.sessionId, mode: wake.mode ?? "wake", clientId: mocks.clientId }
+			? {
+					userId: wake.userId,
+					sessionId: wake.sessionId,
+					mode: wake.mode ?? "wake",
+					clientId: mocks.clientId,
+					paused: mocks.paused,
+				}
 			: null
 	},
 }))
@@ -85,6 +92,7 @@ beforeEach(() => {
 	mocks.user = "user-1"
 	mocks.clientId = "voice-client"
 	mocks.playback = false
+	mocks.paused = false
 	mocks.recording = false
 	mocks.settings.mockReturnValue({
 		audioInputDevice: "jabra",
@@ -331,4 +339,53 @@ it("reports transcription errors with the live preview, without attaching or sav
 	})
 	expect(mocks.save).not.toHaveBeenCalled()
 	expect(mocks.submit).not.toHaveBeenCalled()
+})
+
+it("manual pause cancels the utterance, stops capture, survives renewals and resumes the existing mode", async () => {
+	mocks.settings().wakeWord.mode = "always-on"
+	await ready()
+	frame(0, false, true)
+	const stream = mocks.stream.mock.results[0].value as ReturnType<typeof openRecognitionStream>
+	mocks.paused = true
+	await configureVoiceListener()
+	expect(stream.cancel).toHaveBeenCalled()
+	expect(capture.kill).toHaveBeenCalledWith("SIGTERM")
+	expect(detector.kill).toHaveBeenCalledWith("SIGTERM")
+	expect(voiceListenerStatus()).toMatchObject({ phase: "paused", owned: true, partial: "", mode: "always-on" })
+	await configureVoiceListener()
+	await configureVoiceListener()
+	expect(mocks.spawn).toHaveBeenCalledTimes(2)
+	expect(mocks.submit).not.toHaveBeenCalled()
+	const resumedDetector = child(),
+		resumedCapture = child()
+	mocks.spawn.mockReturnValueOnce(resumedDetector).mockReturnValueOnce(resumedCapture)
+	mocks.paused = false
+	await configureVoiceListener()
+	resumedDetector.stdout.write('{"type":"ready","provider":"cpu","phrase":"Clara"}\n')
+	await tick()
+	expect(voiceListenerStatus()).toMatchObject({ phase: "listening", mode: "always-on" })
+	expect(mocks.spawn).toHaveBeenCalledTimes(4)
+})
+it("a pause immediately prevents a late final transcript from being posted", async () => {
+	let finalize!: (value: { text: string }) => void
+	mocks.stream.mockReturnValue({
+		write: vi.fn(),
+		cancel: vi.fn(),
+		finish: vi.fn(
+			() =>
+				new Promise((resolve) => {
+					finalize = resolve
+				}),
+		),
+	})
+	await ready()
+	frame(0, true, true)
+	for (let index = 1; index < 30; index++) frame(index)
+	expect(voiceListenerStatus().phase).toBe("transcribing")
+	mocks.paused = true
+	finalize({ text: "Clara. Do not post this interrupted command" })
+	await tick()
+	expect(mocks.submit).not.toHaveBeenCalled()
+	await configureVoiceListener()
+	expect(voiceListenerStatus().phase).toBe("paused")
 })

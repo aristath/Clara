@@ -57,3 +57,23 @@ it("rejects out-of-order focus and close requests from the same client", () => {
 	expect(setVoiceFocus("ordered", "chat-a", false, 3)).toBe(false)
 	expect(focusedVoiceChat()).toBeNull()
 })
+
+it("preserves a manual pause across heartbeats and rejects stale or other-client resume requests", () => {
+	setVoiceFocus("paused-client", "chat", true, 1)
+	setVoiceFocus("paused-client", "chat", false, 2, true)
+	expect(focusedVoiceTarget()).toMatchObject({ mode: "always-on", paused: true })
+	setVoiceFocus("paused-client", "chat", false, 3)
+	expect(focusedVoiceTarget()?.paused).toBe(true)
+	expect(setVoiceFocus("paused-client", "chat", false, 2, false)).toBe(false)
+	mocks.user = "another-user"
+	expect(setVoiceFocus("paused-client", "chat", false, 4, false)).toBe(false)
+	expect(focusedVoiceTarget()?.paused).toBe(true)
+	mocks.user = "user-1"
+	setVoiceFocus("paused-client", "chat", false, 4, false)
+	expect(focusedVoiceTarget()).toMatchObject({ mode: "always-on", paused: false })
+	mocks.voice.mockReturnValue({ listening_mode: "wake" })
+	setVoiceFocus("paused-client", "chat", false, 5, true)
+	expect(focusedVoiceTarget()).toMatchObject({ mode: "wake", paused: true })
+	setVoiceFocus("paused-client", "different", true, 6)
+	expect(focusedVoiceTarget()).toMatchObject({ sessionId: "different", paused: false })
+})

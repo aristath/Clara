@@ -28,15 +28,19 @@ beforeAll(async () => {
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
 
 	vi.resetModules()
-	vi.doMock("$lib/server/audio/voice-listener", () => ({
-		configureVoiceListener: () => Promise.resolve(),
-		stopVoiceListener: () => Promise.resolve(),
-		voiceListenerStatus: (sessionId?: string, clientId?: string) => ({
-			...state,
-			sessionId: sessionId ?? voiceSessionId,
-			clientId: clientId ?? "fixture-client",
-		}),
-	}))
+	vi.doMock("$lib/server/audio/voice-listener", async () => {
+		const { focusedVoiceChat } = await import("$lib/server/audio/voice-focus")
+		return {
+			configureVoiceListener: () => Promise.resolve(),
+			stopVoiceListener: () => Promise.resolve(),
+			voiceListenerStatus: (sessionId?: string, clientId?: string) => ({
+				...state,
+				...(focusedVoiceChat()?.paused ? { phase: "paused", partial: "", wakeDetected: false } : {}),
+				sessionId: sessionId ?? voiceSessionId,
+				clientId: clientId ?? "fixture-client",
+			}),
+		}
+	})
 	vi.doMock("$lib/server/chat/runner", async (original) => ({
 		...(await original<Record<string, unknown>>()),
 		startPersistentChatRun: vi.fn(() => ({ completion: Promise.resolve() })),
@@ -146,4 +150,35 @@ it("shows wake detection and live text inside the composer, preserves drafts, an
 	await composer.waitFor({ state: "visible" })
 	await page.getByText("Open my calendar", { exact: true }).first().waitFor({ state: "visible" })
 	expect(await page.locator("audio").count()).toBe(0)
+})
+
+it("clicks the microphone label to pause and resume without changing the listening mode or typed draft", async () => {
+	state = { ...state, phase: "listening", partial: "", wakeDetected: false }
+	await page.goto(`${baseURL}/app/chat`, { waitUntil: "domcontentloaded" })
+	const composer = page.getByLabel("Message", { exact: true })
+	await composer.fill("Do not send this draft")
+	await page.getByRole("button", { name: "Pause listening", exact: true }).click()
+	await page.getByRole("status").filter({ hasText: "Listening paused" }).waitFor()
+	// A heartbeat must not resume a manually paused microphone.
+	await page.waitForTimeout(5500)
+	expect(await page.getByRole("status").filter({ hasText: "Listening paused" }).count()).toBe(1)
+	const saved = await context.request.get(`${baseURL}/api/sessions/${voiceSessionId}`)
+	const savedSession = (await saved.json()) as { listening_mode: string }
+	expect(savedSession.listening_mode).toBe("wake")
+	const { dispatchPipeRpc } = await import("$lib/server/edge/rpc")
+	const { focusedVoiceChat } = await import("$lib/server/audio/voice-focus")
+	const selected = focusedVoiceChat()!
+	expect(
+		await dispatchPipeRpc("user-1", "audio.voiceFocus", {
+			sessionId: voiceSessionId,
+			clientId: "other-client",
+			sequence: 1,
+			paused: false,
+		}),
+	).toMatchObject({ ok: true, result: { accepted: false } })
+	expect(focusedVoiceChat()).toMatchObject({ clientId: selected.clientId, paused: true })
+	await page.getByRole("button", { name: "Resume listening", exact: true }).click()
+	await page.getByRole("status").filter({ hasText: "Listening for wake word" }).waitFor()
+	expect(await composer.inputValue()).toBe("Do not send this draft")
+	expect(focusedVoiceChat()?.paused).toBe(false)
 })

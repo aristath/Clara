@@ -8,6 +8,8 @@ import { voicePreview, voiceStatusLabel } from "../use-voice-status"
 
 export interface ComposerProps {
 	voiceStatus?: VoiceListenerStatus | null
+	voicePaused?: boolean
+	onVoiceToggle?: () => void
 	draft: string
 	onDraftChange: (value: string) => void
 	onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void
@@ -27,6 +29,8 @@ export interface ComposerProps {
 /** The bottom input bar: attachments, message field, and send / stop. */
 export function Composer({
 	voiceStatus = null,
+	voicePaused = false,
+	onVoiceToggle,
 	draft,
 	onDraftChange,
 	onKeyDown,
@@ -60,13 +64,22 @@ export function Composer({
 				<AssetMenu disabled={disabled || uploading} onUpload={onUpload} />
 				<div className="composer-input">
 					{voiceLabel && (
-						<div className="composer-voice-status" role="status">
-							{voiceStatus?.phase === "paused" || voiceStatus?.error ? (
-								<MicOff size={14} />
-							) : (
-								<Mic size={14} />
-							)}
-							<span>{voiceLabel}</span>
+						<div role="status">
+							<button
+								type="button"
+								className="composer-voice-status"
+								aria-label={voicePaused ? "Resume listening" : "Pause listening"}
+								title={voicePaused ? "Resume listening" : "Pause listening"}
+								onClick={onVoiceToggle}
+								disabled={!onVoiceToggle}
+							>
+								{voiceStatus?.phase === "paused" || voiceStatus?.error ? (
+									<MicOff size={14} />
+								) : (
+									<Mic size={14} />
+								)}
+								<span>{voiceLabel}</span>
+							</button>
 						</div>
 					)}
 					{partial && (
