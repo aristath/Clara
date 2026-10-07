@@ -3,6 +3,7 @@ import { contextSafetyMargin, estimateRequestSafetyTokens } from "./compaction"
 
 type Message = OpenAI.Chat.ChatCompletionMessageParam
 const RECOVERY_NOTICE_PREFIX = "[Clara context recovery] "
+const RECOVERY_NOTICE_END = "\n[End Clara context recovery]"
 
 interface MessageGroup {
 	messages: Message[]
@@ -40,14 +41,16 @@ export function recoverBoundedContext(messages: Message[], options: ContextFallb
 	const latestUser = messages.findLast((message) => message.role === "user")
 	const protectedKeys = new Set([...(options.protectedMessages ?? []), ...(latestUser ? [latestUser] : [])].map(key))
 	const groups = groupMessages(
-		messages.filter(
-			(message) =>
-				!(
-					message.role === "system" &&
-					typeof message.content === "string" &&
-					message.content.startsWith(RECOVERY_NOTICE_PREFIX)
-				),
-		),
+		messages
+			.filter(
+				(message) =>
+					!(
+						message.role === "system" &&
+						typeof message.content === "string" &&
+						message.content.startsWith(RECOVERY_NOTICE_PREFIX)
+					),
+			)
+			.map(removeRecoveryNotice),
 		protectedKeys,
 	)
 	const retained = new Set(groups)
@@ -55,16 +58,22 @@ export function recoverBoundedContext(messages: Message[], options: ContextFallb
 	const reference = options.historyReference
 		? ` Retrieve details with ${options.historyReference}.`
 		: " Retrieve details with search_previous_chats and read_chat_messages."
-	const notice: Message = {
-		role: "system",
-		content: `${RECOVERY_NOTICE_PREFIX}This request uses recent context; the complete chat remains stored.${reference} Do not invent details from omitted history. Consult saved history before repeating an action or assuming what has already been completed.`,
-	}
+	const notice = `${RECOVERY_NOTICE_PREFIX}This request uses recent context; the complete chat remains stored.${reference} Do not invent details from omitted history. Consult saved history before repeating an action or assuming what has already been completed.${RECOVERY_NOTICE_END}`
 	const candidate = () => {
 		const projected = groups.filter((group) => retained.has(group)).flatMap((group) => group.messages)
-		const firstConversation = projected.findIndex(
-			(message) => message.role !== "system" && message.role !== "developer",
-		)
-		projected.splice(firstConversation < 0 ? projected.length : firstConversation, 0, notice)
+		const systemIndex = projected.findIndex((message) => message.role === "system")
+		const system = projected[systemIndex]
+		// Qwen's chat template accepts one system message at the beginning. Keep
+		// recovery guidance inside that message instead of adding a second one.
+		if (system?.role === "system") {
+			projected[systemIndex] = {
+				...system,
+				content:
+					typeof system.content === "string"
+						? `${system.content}\n\n${notice}`
+						: [...system.content, { type: "text", text: notice }],
+			}
+		} else projected.unshift({ role: "system", content: notice })
 		return projected
 	}
 	const fits = () => estimateRequestSafetyTokens(candidate(), options.tools) < limit
@@ -149,6 +158,21 @@ export function recoverBoundedContext(messages: Message[], options: ContextFallb
 
 function key(message: Message): string {
 	return JSON.stringify(message)
+}
+
+function removeRecoveryNotice(message: Message): Message {
+	if (message.role !== "system") return message
+	if (typeof message.content !== "string")
+		return {
+			...message,
+			content: message.content.filter(
+				(part) => !(part.text.startsWith(RECOVERY_NOTICE_PREFIX) && part.text.endsWith(RECOVERY_NOTICE_END)),
+			),
+		}
+	const start = message.content.lastIndexOf(`\n\n${RECOVERY_NOTICE_PREFIX}`)
+	return start >= 0 && message.content.endsWith(RECOVERY_NOTICE_END)
+		? { ...message, content: message.content.slice(0, start) }
+		: message
 }
 
 function groupMessages(messages: Message[], protectedKeys: Set<string>): MessageGroup[] {

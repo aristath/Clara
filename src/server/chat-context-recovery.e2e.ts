@@ -53,6 +53,9 @@ beforeAll(async () => {
 		) => {
 			modelRequests.push(structuredClone(params))
 			return (async function* () {
+				// Match the deployed Qwen template's single leading system-message contract.
+				if (params.messages.some((message, index) => message.role === "system" && index !== 0))
+					throw new Error("400 System message must be at the beginning.")
 				await Promise.resolve()
 				yield { choices: [{ index: 0, delta: { content: "Reply after recovery" } }] }
 			})()
