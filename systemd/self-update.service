@@ -4,6 +4,9 @@ Documentation=file:///var/home/aristath/self-update.sh
 After=clara-box.service network-online.target
 Requires=clara-box.service
 Wants=network-online.target
+# Toolbx may run `podman system migrate`, which stops running containers.
+# Release independent containers only after all toolbox initialization is done.
+Before=clara-postgres.service searxng.service clara-cloudflared.service
 Before=clara-tui-window.service clara.service embeddings.service inference-router.service openmemory.service openmemory-user-2.service sentinel.service clara-firefox-mcp-http.service clara-url-summarizer.service clara-avatar.service clara-avatar-display.service
 ConditionPathExists=%h/self-update.sh
 

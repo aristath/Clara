@@ -1,8 +1,9 @@
 [Unit]
 Description=Clara TUI desktop window
 After=graphical-session.target clara-box.service clara-postgres.service self-update.service
-Requires=clara-box.service clara-postgres.service
-Wants=self-update.service clara-browser-search.service clara-firefox-mcp-http.service clara-url-summarizer.service
+Requires=clara-box.service
+# Start PostgreSQL first, but keep the app running during database recovery.
+Wants=clara-postgres.service self-update.service clara-browser-search.service clara-firefox-mcp-http.service clara-url-summarizer.service
 PartOf=graphical-session.target
 
 [Service]
