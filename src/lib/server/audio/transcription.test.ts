@@ -53,18 +53,18 @@ describe("private audio transcription", () => {
 			transcript: "Καλημέρα",
 			language: "el",
 			durationMs: 1000,
-			transcriptionModel: "Qwen3-ASR-1.7B",
+			transcriptionModel: "Qwen3-ASR-0.6B",
 			transcriptionStatus: "complete",
 			segments: [{ startMs: 0, endMs: 1000, text: "Καλημέρα" }],
 		})
-		const status = vi.fn().mockResolvedValue({ ok: true, model: "Qwen3-ASR-1.7B", models: { revision: "pinned" } })
+		const status = vi.fn().mockResolvedValue({ ok: true, model: "Qwen3-ASR-0.6B", models: { revision: "pinned" } })
 		vi.doMock("../integrations/asr", () => ({ recognizeWav: recognize, recognitionStatus: status }))
 		try {
 			const { relativePath, module, config } = await fixture()
 			const qwen = {
 				...config,
 				backend: "qwen" as const,
-				modelName: "Qwen3-ASR-1.7B",
+				modelName: "Qwen3-ASR-0.6B",
 				whisperCliPath: "/not-installed",
 			}
 			const run = vi.fn((command: string, args: string[]) => {
@@ -85,7 +85,7 @@ describe("private audio transcription", () => {
 				recognition: { context: "Clara" },
 			})
 			expect(recognize).toHaveBeenCalledTimes(2)
-			status.mockResolvedValue({ ok: true, model: "Qwen3-ASR-1.7B", models: { revision: "new-pinned" } })
+			status.mockResolvedValue({ ok: true, model: "Qwen3-ASR-0.6B", models: { revision: "new-pinned" } })
 			await module.transcribeWorkspaceAudio(relativePath, "e".repeat(64), { config: qwen, runtime: { run } })
 			expect(recognize).toHaveBeenCalledTimes(3)
 			expect(run.mock.calls.every(([command]) => command !== "/not-installed")).toBe(true)

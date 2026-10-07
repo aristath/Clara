@@ -29,7 +29,7 @@ function options(args: Record<string, unknown>): RecognitionOptions {
 }
 
 function qwenConfig() {
-	return { ...transcriptionConfig(), backend: "qwen" as const, modelName: "Qwen3-ASR-1.7B" }
+	return { ...transcriptionConfig(), backend: "qwen" as const, modelName: "Qwen3-ASR-0.6B" }
 }
 
 export const recognitionTools: BuiltinTool[] = [

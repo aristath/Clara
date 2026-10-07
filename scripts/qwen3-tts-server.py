@@ -83,10 +83,13 @@ class GpuLock:
 
 
 lock = GpuLock()
-ASR_PERSISTENT = os.environ.get("QWEN_ASR_PERSISTENT_URL", "").rstrip("/")
+ASR_PERSISTENT = os.environ.get("QWEN_ASR_PERSISTENT_URL", "http://127.0.0.1:8894").rstrip("/")
+ASR_CPU = os.environ.get("QWEN_ASR_DEVICE", "cpu") == "cpu"
 
 
 def asr_residency(action):
+    if ASR_CPU:
+        return  # The independent resident CPU service is never slept or woken.
     if ASR_PERSISTENT:
         with httpx.Client(timeout=30, trust_env=False) as client:
             response = client.post(f"{ASR_PERSISTENT}/{action}")
@@ -528,6 +531,22 @@ def health():
 
 @app.get("/v1/asr")
 def asr_info():
+    if ASR_CPU:
+        try:
+            with httpx.Client(timeout=2, trust_env=False) as client:
+                response = client.get(f"{ASR_PERSISTENT}/v1/asr")
+                response.raise_for_status()
+                return response.json()
+        except (httpx.HTTPError, ValueError):
+            return {
+                "ok": False,
+                "model": "Qwen3-ASR-0.6B",
+                "device": "cpu",
+                "gpu": "",
+                "languages": ASR_LANGUAGES,
+                "models": {},
+                "defaults": {},
+            }
     manifest = ASR_ROOT / "model-manifest.json"
     ready = (
         manifest.is_file()
@@ -653,6 +672,10 @@ async def asr(data: AsrInput, request: Request):
         if not match:
             raise HTTPException(422, "Unsupported ASR language")
         data.language = match
+    if ASR_CPU:
+        if not ASR_PERSISTENT:
+            raise HTTPException(503, "CPU recognition service is not configured")
+        return await persistent_asr(data, request)
     if not asr_info()["ok"]:
         raise HTTPException(503, "Qwen3-ASR is not provisioned or the GPU is unavailable")
     if not lock.acquire(blocking=False):
@@ -703,9 +726,10 @@ async def persistent_asr(data, request):
                     task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
     finally:
-        await wait_asr_idle()
+        if not ASR_CPU:
+            await wait_asr_idle()
+            lock.release()
         asr_active = False
-        lock.release()
 
 
 async def wait_asr_idle():
@@ -730,8 +754,8 @@ async def wait_asr_idle():
 async def asr_stream(client: WebSocket):
     global asr_active
     await client.accept()
-    if not ASR_PERSISTENT or not lock.acquire(blocking=False):
-        await client.close(code=1013, reason="B60 unavailable or busy")
+    if not ASR_PERSISTENT or (not ASR_CPU and not lock.acquire(blocking=False)):
+        await client.close(code=1013, reason="Recognition unavailable or busy")
         return
     asr_active = True
     try:
@@ -768,9 +792,10 @@ async def asr_stream(client: WebSocket):
         pass
     finally:
         try:
-            await wait_asr_idle()
+            if not ASR_CPU:
+                await wait_asr_idle()
+                lock.release()
             asr_active = False
-            lock.release()
         finally:
             with suppress(RuntimeError):
                 await client.close()

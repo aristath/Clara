@@ -41,17 +41,23 @@ composer rather than switching to another recognizer.
 
 ## Speech recognition and microphone
 
-Clara uses `Qwen/Qwen3-ASR-1.7B` on the same Intel B60 for speech recognition.
-Its pinned model and separate Python environment live in `~/qwen3-asr-b60`.
-The resident `qwen3-asr-stream-b60.service` uses the pinned vLLM 0.31.0 XPU
-container and keeps the model warm. Live mono 16 kHz PCM produces revisable
-partials each second and a final transcript when capture ends. Long audio uses
-15-second windows to bound encoder memory and the 2048-token engine context.
-Model downloads occur during provisioning, never during a request. The shared
-image/TTS gateway owns admission and sleeps the ASR engine before image or speech
-generation, then wakes it afterward. Cancellation closes the stream; admission
-remains held until native inference drains. There is no automatic CPU, Whisper
-or remote-service fallback.
+Clara uses resident `Qwen/Qwen3-ASR-0.6B` on CPU, pinned at revision
+`5eb144179a02acc5e5ba31e748d22b0cf3e303b0` in `~/qwen3-asr-cpu/asr-model`.
+`qwen3-asr-cpu.service` runs a separate CPU-only PyTorch/Transformers container
+with four inference threads and no GPU devices. The model remains loaded between
+requests and during image/TTS jobs. Live mono 16 kHz PCM produces revisable
+partials and a final transcript when capture ends. One-second chunks are the
+minimum update interval; CPU inference may take longer. Capture continues during
+inference and pending frames are coalesced without discarding audio. Fifteen-second
+windows bound encoder work and the 2048-token application context. A single CPU
+admission lock excludes overlapping recognition sessions; cancellation joins
+native inference before releasing it. ASR has no image/TTS dependency, GPU
+reservation, sleep/wake call, or automatic model fallback.
+
+Language detection defaults to Auto, including English and Greek. The small model
+was less accurate in Greek in the public-sample CPU trial; language support does
+not guarantee equivalent quality to the 1.7B model. Model downloads occur only
+when provisioning. TTS remains Qwen3-TTS-1.7B on the B60.
 
 Settings → Runtime → Clara's voice includes a **Microphone** selector for the
 host's physical input sources. It stores a stable source name, excludes speaker
@@ -100,22 +106,23 @@ omitting that environment variable; it is never used as an automatic fallback.
 On `clara.local`, run:
 
 ```sh
-bash scripts/provision-qwen3-asr.sh
-python3 scripts/configure-qwen3-asr.py
 bash scripts/provision-clara-streaming-voice.sh
 python3 scripts/configure-clara-streaming-voice.py
 systemctl --user daemon-reload
-# After active image/speech jobs and chats finish:
+# After active recognition/image/speech jobs and chats finish:
 systemctl --user restart qwen3-tts-b60.service
-systemctl --user enable --now qwen3-asr-stream-b60.service
+systemctl --user disable --now qwen3-asr-stream-b60.service
+systemctl --user enable --now qwen3-asr-cpu.service
 systemctl --user restart clara-tui-window.service
-curl --fail http://127.0.0.1:8893/v1/asr
+curl --fail http://127.0.0.1:8894/v1/asr
 ```
 
-The configure script changes only the existing TUI's Podman environment flag and
-keeps a backup; it preserves current dependencies and supervision. The API stays
-on loopback: `GET /v1/asr` and `POST /v1/audio/transcriptions` use the shared speech
-gateway. `ASR_BASE_URL` optionally overrides that gateway for development.
+The configure script installs the CPU unit and updates the existing TUI and
+TTS gateway environment, preserving their supervision and saving backups. Clara
+routes recognition directly to `ASR_BASE_URL=http://127.0.0.1:8894`; the gateway
+also forwards its legacy ASR routes independently of the GPU reservation when
+`QWEN_ASR_DEVICE=cpu`. `GET /v1/asr`, `POST /v1/audio/transcriptions` and
+`WS /v1/asr/stream` are loopback-only endpoints.
 Authenticated microphone APIs are `GET /api/audio/inputs`, `POST /api/audio/record`
 with `{device}` for a five-second draft test, and `DELETE /api/audio/record` to
 stop the current user's capture. The host requires `pactl` and `parec`.
@@ -142,8 +149,8 @@ live text inside the input area. These previews clear after submission and never
 overwrite a typed draft. Paused capture and microphone errors are visible there too.
 Enabled mode removes the leading complete wake phrase; Always-on preserves the
 whole transcript. Active steerable replies accept the new message; finishing
-replies are followed by a queued reply. The chat TTS toggle governs automatic
-speech for either text or voice commands.
+replies are followed by a queued reply. The chat TTS toggle exposes the speech preference to Clara; Clara decides
+whether to call the speech tool. There is no automatic response-to-audio generation.
 
 Both detector and capture process use Linux parent-death protection, including
 across capture exec, to avoid orphan microphones after abrupt Node termination.
@@ -164,10 +171,10 @@ partials, including `phase`, `sessionId`, `clientId`, `mode`, `utteranceId` and
 response to the foreground composer; another chat/client receives empty state.
 Android reads the same snapshot through `audio.voiceStatus` pipe RPC.
 `DELETE /api/audio/voice` disables the current owner's listener.
-Internal PCM uses `WS /v1/asr/stream` on the loopback gateway; its private resident
-worker listens at 8894. Do not expose either inference port publicly. To roll
-back to the batch worker, stop the resident ASR service before removing the
-`QWEN_ASR_PERSISTENT_URL` gateway environment flag.
+Internal PCM uses `WS /v1/asr/stream` on the resident CPU service at 8894.
+Do not expose inference ports publicly. The old GPU ASR unit is disabled after
+cutover. Its historical unit remains for explicit rollback; it cannot share the
+CPU service's port and requires restoring the old server implementation too.
 
 ## Tools
 
@@ -239,11 +246,10 @@ Read-only requests and image cancellation are forwarded without acquiring the
 GPU. Generation reserves the B60 until the native job is completed, failed or
 cancelled; cancelling a running image does not release the reservation early.
 An overlapping generation returns HTTP 409 before another job is submitted.
-Image and speech generation require an explicit healthy, idle, nonresident ASR
-confirmation before allocating GPU memory. Native sleep/wake and decode work
-are joined through repeated request cancellations before admission is released.
-An image request that disconnects before submission restores ASR and releases
-its reservation; after submission starts, an uncertain result retains ownership.
+Resident CPU ASR runs independently throughout image and speech generation.
+Neither GPU path sleeps ASR or requires its health. A disconnected image request
+before submission releases its reservation; after submission starts, an uncertain
+result retains GPU ownership until the native job is reconciled.
 
 The gateway persists image ownership in `~/qwen3-tts-b60/image-active.json` so a
 restart can resume monitoring the job. If a submission response is lost, it
@@ -369,7 +375,7 @@ Prompt creation generates no speech and triggers no playback.
 loading it on the GPU. Arbitrary Transformers keyword arguments are deliberately
 not advertised: the installed Qwen generator ignores them. Model loading
 options such as device, dtype and attention implementation are service
-configuration, rather than per-utterance parameters; inference remains on B60.
+configuration, rather than per-utterance parameters; speech synthesis remains on B60; recognition runs on CPU.
 
 ### Spoken input and automatic replies
 

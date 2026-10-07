@@ -282,7 +282,7 @@ export function transcriptionConfig(env: NodeJS.ProcessEnv = process.env): Audio
 		modelSha256: normalizeExpectedHash(env.CLARA_WHISPER_MODEL_SHA256),
 		modelName:
 			backend === "qwen"
-				? "Qwen3-ASR-1.7B"
+				? "Qwen3-ASR-0.6B"
 				: nonBlank(env.CLARA_WHISPER_MODEL_NAME, "whisper-small-multilingual"),
 		threads: boundedInteger(env.CLARA_WHISPER_THREADS, defaultThreads, 1, 32),
 		conversionTimeoutMs: boundedInteger(env.CLARA_AUDIO_CONVERSION_TIMEOUT_MS, 120_000, 10_000, 10 * 60_000),
