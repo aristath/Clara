@@ -2220,7 +2220,7 @@ fun ChatSurface(
 							Text("Use TTS on this chat", modifier = Modifier.weight(1f))
 							Switch(checked = activeSession?.ttsEnabled == true, onCheckedChange = { updateVoice(tts = it) }, enabled = activeSession != null && !activeLocked && !activeSession.archived)
 						}
-						Text("Attach speech to Clara’s replies. Playback uses the output and auto-play setting in Settings.", style = MaterialTheme.typography.bodySmall)
+						Text("Tell Clara you prefer audio replies. She chooses when to generate speech. Playback follows Settings.", style = MaterialTheme.typography.bodySmall)
 						Text("Wake word", style = MaterialTheme.typography.titleSmall)
 						listOf("disabled" to "Disabled", "wake" to "Enabled", "always-on" to "Always-on").forEach { (mode, label) ->
 							Row(Modifier.fillMaxWidth().clickable(enabled = activeSession != null && !activeLocked && !activeSession.archived) { updateVoice(mode = mode) }, verticalAlignment = Alignment.CenterVertically) {

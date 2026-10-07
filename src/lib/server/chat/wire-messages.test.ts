@@ -15,6 +15,21 @@ function assistant(parts: unknown[]): { role: "assistant"; content: unknown } {
 }
 
 describe("toWireMessages", () => {
+	it("identifies speech transcriptions in model input and compaction without changing their visible text", async () => {
+		const message = {
+			role: "user" as const,
+			content: { version: 1, parts: [{ type: "text", text: "What time is it?", source: "speech" }] },
+		}
+		const wire = await toWireMessages(message)
+		expect(wire[0].content).toContain("Spoken message transcribed from audio")
+		expect(wire[0].content).toContain("What time is it?")
+		const compact = toCompactionWireMessages(message)
+		expect(JSON.stringify(compact)).toContain("Spoken message transcribed from audio")
+		expect(await toWireMessages({ role: "user", content: "What time is it?" })).toEqual([
+			{ role: "user", content: "What time is it?" },
+		])
+	})
+
 	it("expands a structured tool round into native tool_calls + tool messages", async () => {
 		const msgs = await toWireMessages(
 			assistant([

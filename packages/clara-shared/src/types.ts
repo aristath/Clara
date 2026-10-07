@@ -10,6 +10,8 @@ export type ReactionType = "heart" | "thumbs_up" | "thumbs_down"
 export interface TextPart {
 	type: "text"
 	text: string
+	/** Spoken input remains text; this records its transcription provenance. */
+	source?: "speech"
 }
 
 export interface ImagePart {
@@ -874,6 +876,7 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				type: "text",
 				// eslint-disable-next-line @typescript-eslint/no-base-to-string -- intentional JS default coercion of a non-string `text` field; preserving the historical String() output (including "[object Object]") for malformed parts
 				text: typeof raw.text === "string" ? raw.text : String(raw.text ?? ""),
+				...(raw.source === "speech" ? { source: "speech" as const } : {}),
 			})
 		}
 		if (raw.type === "tool_call" && typeof raw.id === "string" && typeof raw.name === "string") {

@@ -1350,58 +1350,18 @@ describe("chat execution steering", () => {
 		)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
-	it("attaches a spoken reply for an ordinary text chat with TTS enabled through the existing speech tool", async () => {
-		const run = fakeRun()
-		run.sessionId = "tts-chat"
-		mocks.sessionTtsEnabled.mockReturnValue(true)
-		run.streamEvents.push({ type: "text", text: "Hello from Clara." })
-		const { executeChatRun } = await import("./execution")
-		await executeChatRun(run, { messages: [] })
-		expect(mocks.executeToolCalls).toHaveBeenCalledWith(
-			expect.objectContaining({
-				toolCalls: [
-					expect.objectContaining({
-						function: { name: "generate_speech", arguments: JSON.stringify({ text: "Hello from Clara." }) },
-					}),
-				],
-			}),
-		)
-		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
-	})
-	it("speaks short replies that are still pending their persistence flush", async () => {
-		const run = fakeRun()
-		run.sessionId = "tts-chat"
-		run.pendingMessageEvents.push({ type: "text", text: "Hello." })
-		mocks.sessionTtsEnabled.mockReturnValue(true)
-		const { executeChatRun } = await import("./execution")
-		await executeChatRun(run, { messages: [] })
-		expect(mocks.executeToolCalls).toHaveBeenCalledWith(
-			expect.objectContaining({
-				toolCalls: [
-					expect.objectContaining({
-						function: { name: "generate_speech", arguments: JSON.stringify({ text: "Hello." }) },
-					}),
-				],
-			}),
-		)
-	})
-
-	it("does not attach automatic speech after TTS is disabled", async () => {
-		const run = fakeRun()
-		run.sessionId = "tts-chat"
-		run.streamEvents.push({ type: "text", text: "A text reply" })
-		mocks.sessionTtsEnabled.mockReturnValue(false)
-		const { executeChatRun } = await import("./execution")
-		await executeChatRun(run, { messages: [] })
-		expect(mocks.executeToolCalls).not.toHaveBeenCalled()
-	})
-	it("does not generate a duplicate spoken reply when that response already contains audio", async () => {
-		const run = fakeRun()
-		run.sessionId = "tts-chat"
-		mocks.sessionTtsEnabled.mockReturnValue(true)
-		run.streamEvents.push({ type: "audio", assetId: "spoken", mimeType: "audio/wav", filename: "reply.wav" })
-		const { executeChatRun } = await import("./execution")
-		await executeChatRun(run, { messages: [] })
-		expect(mocks.executeToolCalls).not.toHaveBeenCalled()
-	})
+	it.each(["Hello from Clara.", "<think>private reasoning</think>Hello.", "<think>unfinished reasoning"])(
+		"does not generate speech automatically even when the chat TTS preference is enabled: %s",
+		async (text) => {
+			const run = fakeRun()
+			run.sessionId = "tts-chat"
+			mocks.sessionTtsEnabled.mockReturnValue(true)
+			run.streamEvents.push({ type: "text", text })
+			run.pendingMessageEvents.push({ type: "text", text: "Pending response text." })
+			const { executeChatRun } = await import("./execution")
+			await executeChatRun(run, { messages: [] })
+			expect(mocks.executeToolCalls).not.toHaveBeenCalled()
+			expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+		},
+	)
 })

@@ -46,7 +46,8 @@ export function ChatSettingsSheet({
 						disabled={voiceDisabled}
 					/>
 					<Text size="sm" tone="dimmed">
-						Attach speech to Clara’s replies. Playback uses the output and auto-play setting in Settings.
+						Tell Clara you prefer audio replies. She chooses when to generate speech. Playback follows
+						Settings.
 					</Text>
 					<Select
 						label="Wake word"

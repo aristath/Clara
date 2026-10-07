@@ -47,7 +47,7 @@ export function submitVoiceCommand(sessionId: string, text: string) {
 	requireVoiceChat(sessionId)
 	const content: MessageContent = {
 		version: 2,
-		parts: [{ type: "text", text }],
+		parts: [{ type: "text", text, source: "speech" }],
 	}
 	const active = getSteerableChatRun(sessionId)
 	const message = appendChatMessage(sessionId, "user", content)
