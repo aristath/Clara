@@ -1,4 +1,4 @@
-"""Run inside the TTS venv against an idle private resident ASR (synthetic sample only)."""
+"""Run against an idle resident CPU ASR using a supplied test sample."""
 
 import argparse
 import asyncio
@@ -26,8 +26,8 @@ async def probe(sample, base, contains):
         )
     pcm = (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes()
     started = time.monotonic()
-    partial_times, result = [], None
-    async with connect(base.replace("http", "ws") + "/ws/asr", proxy=None) as socket:
+    partial_times, text_times, result = [], [], None
+    async with connect(base.replace("http", "ws") + "/v1/asr/stream", proxy=None) as socket:
         await socket.send(json.dumps({"chunk_seconds": 1.0}))
         assert json.loads(await socket.recv())["type"] == "ready"
 
@@ -37,6 +37,8 @@ async def probe(sample, base, contains):
                 event = json.loads(message)
                 if event["type"] == "partial":
                     partial_times.append(time.monotonic() - started)
+                    if event["text"].strip():
+                        text_times.append(time.monotonic() - started)
                 elif event["type"] == "final":
                     result = event
                     return
@@ -49,26 +51,28 @@ async def probe(sample, base, contains):
             await asyncio.sleep(min(1, len(pcm[offset : offset + 32000]) / 32000))
         finish_time = time.monotonic() - started
         await socket.send('{"type":"finish"}')
-        await asyncio.wait_for(receiving, 20)
+        await asyncio.wait_for(receiving, 60)
     assert result and contains.lower() in result["text"].lower()
     assert partial_times and partial_times[0] < finish_time
     assert abs(result["durationMs"] - len(pcm) / 32) < 2
+    final_tail = time.monotonic() - started - finish_time
     audio = io.BytesIO()
     sf.write(audio, np.frombuffer(pcm, dtype="<i2"), 16000, format="WAV", subtype="PCM_16")
-    async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
+    async with httpx.AsyncClient(timeout=120, trust_env=False) as client:
         response = await client.post(
             base + "/v1/audio/transcriptions",
             json={"audio": base64.b64encode(audio.getvalue()).decode(), "max_new_tokens": 1024},
         )
         response.raise_for_status()
         assert contains.lower() in response.json()["transcript"].lower()
-        for action, resident in [("sleep", False), ("wake", True)]:
-            response = await client.post(base + "/" + action)
-            response.raise_for_status()
-            assert response.json()["resident"] is resident
-            assert response.json()["active"] is False
-        # Drop a session while it may be decoding; GPU admission must eventually drain.
-        async with connect(base.replace("http", "ws") + "/ws/asr", proxy=None) as socket:
+        assert response.json()["transcriptionModel"] == "Qwen3-ASR-0.6B"
+        assert response.json()["device"] == "cpu"
+        status = (await client.get(base + "/health")).json()
+        assert status["resident"] and status["device"] == "cpu"
+        for action in ["sleep", "wake"]:
+            assert (await client.post(base + "/" + action)).status_code == 404
+        # Drop a session while it may be decoding; CPU admission must eventually drain.
+        async with connect(base.replace("http", "ws") + "/v1/asr/stream", proxy=None) as socket:
             await socket.send("{}")
             assert json.loads(await socket.recv())["type"] == "ready"
             await socket.send(pcm[:32000])
@@ -84,9 +88,13 @@ async def probe(sample, base, contains):
                 "ok": True,
                 "partials": len(partial_times),
                 "first_partial_seconds": round(partial_times[0], 3),
+                "first_text_seconds": round(text_times[0], 3) if text_times else None,
+                "text": result["text"],
+                "language": result["language"],
                 "capture_seconds": round(finish_time, 3),
                 "final_duration_ms": result["durationMs"],
-                "batch_sleep_wake_abort": "passed",
+                "batch_residency_abort": "passed",
+                "final_tail_seconds": round(final_tail, 3),
             }
         )
     )

@@ -34,7 +34,7 @@ context = {
     "suppress": suppress,
     "copy_context": copy_context,
     "partial": partial,
-    "SamplingParams": lambda **values: values,
+    "MODEL_NAME": "Qwen3-ASR-0.6B",
 }
 exec(compile(ast.Module(body=selected, type_ignores=[]), "decoder", "exec"), context)
 Incremental = context["Incremental"]
@@ -52,7 +52,7 @@ class NativeCancellationTests(unittest.IsolatedAsyncioTestCase):
 
         task = asyncio.create_task(context["native_call"](work))
         try:
-            await asyncio.wait_for(asyncio.to_thread(entered.wait), 1)
+            await asyncio.wait_for(asyncio.to_thread(entered.wait, 1), 2)
             task.cancel()
             await asyncio.sleep(0.01)
             task.cancel()
@@ -75,7 +75,7 @@ class NativeCancellationTests(unittest.IsolatedAsyncioTestCase):
 
         task = asyncio.create_task(context["native_call"](work))
         try:
-            await asyncio.wait_for(asyncio.to_thread(entered.wait), 1)
+            await asyncio.wait_for(asyncio.to_thread(entered.wait, 1), 2)
             task.cancel()
             await asyncio.sleep(0.01)
             self.assertFalse(task.done())
@@ -97,11 +97,11 @@ class Model:
             encode=lambda value: list(value), decode=lambda tokens: "".join(tokens)
         )
 
-    def generate(self, inputs, params, **kwargs):
-        self.calls.append((inputs, params))
-        return [
-            SimpleNamespace(outputs=[SimpleNamespace(text=self.result, finish_reason=self.reason)])
-        ]
+    def decode(self, prompt, samples, budget):
+        self.calls.append((prompt, samples, budget))
+        if self.reason == "length":
+            raise ValueError("Recognition generation/context budget exhausted")
+        return self.result
 
 
 class IncrementalTests(unittest.TestCase):
@@ -118,7 +118,7 @@ class IncrementalTests(unittest.TestCase):
         self.assertEqual(first["type"], "partial")
         self.assertEqual(final["text"], "Hello Clara, tell me the time.")
         self.assertEqual(final["durationMs"], 1500)
-        self.assertEqual(len(model.calls[-1][0][0]["multi_modal_data"]["audio"][0]), 24000)
+        self.assertEqual(len(model.calls[-1][1]), 24000)
 
     def test_exact_segment_boundary_finishes_without_decoding_empty_audio(self):
         state, model = self.state()
@@ -156,7 +156,90 @@ class IncrementalTests(unittest.TestCase):
         final = state.decode(np.ones(16000, dtype=np.float32), True)
         self.assertEqual(final["text"], "Hello Clara. What happens next?")
         self.assertEqual(final["durationMs"], 16000)
-        self.assertEqual(len(model.calls[-1][0][0]["multi_modal_data"]["audio"][0]), 16000)
+        self.assertEqual(len(model.calls[-1][1]), 16000)
+
+
+class StreamingCpuTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cpu_decode_coalesces_frames_without_blocking_capture_or_losing_audio(self):
+        entered, release = threading.Event(), threading.Event()
+        model = Model()
+        original = model.decode
+
+        def slow_decode(*args):
+            entered.set()
+            release.wait(2)
+            return original(*args)
+
+        model.decode = slow_decode
+        messages = asyncio.Queue()
+        received, sent = [], []
+        admission = threading.Lock()
+
+        class Socket:
+            async def accept(self):
+                pass
+
+            async def close(self, **kwargs):
+                pass
+
+            async def receive_text(self):
+                return "{}"
+
+            async def receive(self):
+                value = {"type": "websocket.receive", **await messages.get()}
+                received.append(value)
+                return value
+
+            async def send_json(self, value):
+                sent.append(value)
+
+        class Options:
+            @staticmethod
+            def model_validate_json(value):
+                options = SimpleNamespace(
+                    context="", language=None, max_new_tokens=128, chunk_seconds=1.0
+                )
+                options.checked = lambda: options
+                return options
+
+        scope = {
+            **context,
+            "engine": model,
+            "operation": admission,
+            "Options": Options,
+            "WebSocket": Socket,
+            "WebSocketDisconnect": RuntimeError,
+            "app": SimpleNamespace(websocket=lambda path: lambda fn: fn),
+        }
+        function = next(
+            node
+            for node in source.body
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "stream"
+        )
+        exec(compile(ast.Module(body=[function], type_ignores=[]), "stream", "exec"), scope)
+        task = asyncio.create_task(scope["stream"](Socket()))
+        try:
+            await messages.put({"bytes": np.ones(16000, dtype="<i2").tobytes()})
+            await asyncio.wait_for(asyncio.to_thread(entered.wait, 1), 2)
+            # Capture must continue accepting frames while inference is blocked.
+            for _ in range(3):
+                await messages.put({"bytes": np.ones(16000, dtype="<i2").tobytes()})
+            await messages.put({"text": '{"type":"finish"}'})
+            for _ in range(100):
+                if len(received) == 5:
+                    break
+                await asyncio.sleep(0.001)
+            self.assertEqual(len(received), 5)
+            self.assertTrue(admission.locked())
+        finally:
+            release.set()
+            await asyncio.wait_for(task, 2)
+        self.assertFalse(admission.locked())
+        self.assertEqual(len(model.calls), 2)
+        self.assertEqual(len(model.calls[-1][1]), 4 * 16000)
+        self.assertEqual(sent[-1]["type"], "final")
+        self.assertEqual(sent[-1]["durationMs"], 4000)
+        self.assertEqual(sent[-1]["model"], "Qwen3-ASR-0.6B")
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ describe("Qwen speech recognition tools", () => {
 			transcript: "Καλημέρα",
 			language: "Greek",
 			durationMs: 1000,
-			transcriptionModel: "Qwen3-ASR-1.7B",
+			transcriptionModel: "Qwen3-ASR-0.6B",
 			transcriptionStatus: "complete",
 		})
 		await transcribe.execute({ asset_id: "owned", language: "Greek", context: "Clara", max_new_tokens: "2048" })
@@ -86,7 +86,7 @@ describe("Qwen speech recognition tools", () => {
 				transcript: "Hello",
 				language: "en",
 				durationMs: 5000,
-				transcriptionModel: "Qwen3-ASR-1.7B",
+				transcriptionModel: "Qwen3-ASR-0.6B",
 				transcriptionStatus: "complete",
 				segments: [],
 			},

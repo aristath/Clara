@@ -26,6 +26,8 @@ class GpuGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.folder = tempfile.TemporaryDirectory()
         server.IMAGE_LEASE = Path(self.folder.name) / "image-active.json"
         server.lock = threading.Lock()
+        server.ASR_CPU = False  # Exercise the explicitly retained legacy GPU mode.
+        server.ASR_PERSISTENT = ""
         server.image_task = None
         server.gpu_error = None
         self.client = OriginalClient(
@@ -45,6 +47,57 @@ class GpuGatewayTests(unittest.IsolatedAsyncioTestCase):
             "AsyncClient",
             side_effect=lambda **kwargs: OriginalClient(transport=httpx.MockTransport(handler)),
         )
+
+    async def test_cpu_recognition_runs_while_gpu_is_reserved_and_unavailable(self):
+        server.lock.acquire()
+        server.gpu_error = "GPU unavailable"
+        result = {"transcript": "Καλημέρα", "transcriptionModel": "Qwen3-ASR-0.6B"}
+        with (
+            patch.object(server, "ASR_CPU", True),
+            patch.object(server, "ASR_PERSISTENT", "http://cpu"),
+            self.upstream(lambda request: httpx.Response(200, json=result)),
+            patch.object(
+                server.httpx,
+                "Client",
+                side_effect=AssertionError("CPU ASR must not be slept or woken"),
+            ),
+        ):
+            async with OriginalClient(
+                transport=httpx.ASGITransport(app=server.app), base_url="http://speech"
+            ) as client:
+                response = await client.post("/v1/audio/transcriptions", json={"audio": "YQ=="})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), result)
+        self.assertTrue(server.lock.locked(), "ASR must not release an image/TTS reservation")
+
+    async def test_cpu_asr_failure_does_not_block_image_submission(self):
+        with (
+            patch.object(server, "ASR_CPU", True),
+            patch.object(
+                server.httpx, "Client", side_effect=AssertionError("Image must not contact CPU ASR")
+            ),
+            self.upstream(lambda request: httpx.Response(200, json={"status": "completed"})),
+        ):
+            response = await self.client.post("/v1/images/generations", json={"prompt": "square"})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(server.lock.locked())
+
+    async def test_cpu_asr_failure_does_not_block_tts_loading(self):
+        server.lock.acquire()
+        with (
+            patch.object(server, "ASR_CPU", True),
+            patch.object(
+                server.httpx, "Client", side_effect=AssertionError("TTS must not contact CPU ASR")
+            ),
+            patch.object(server, "load_model", side_effect=RuntimeError("load reached")) as load,
+            patch.object(server, "unload_model"),
+            self.assertRaisesRegex(RuntimeError, "load reached"),
+        ):
+            await asyncio.to_thread(
+                server.synthesize, server.SpeechInput(input="hello"), None, threading.Event()
+            )
+        load.assert_called_once()
+        self.assertFalse(server.lock.locked())
 
     async def test_image_owns_gpu_until_terminal_even_after_cancel_conflict(self):
         state = {"status": "generating"}
@@ -298,6 +351,10 @@ class ResidentGpuTests(GpuGatewayTests):
 
 
 class AsrGatewayTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        server.ASR_CPU = False
+        server.ASR_PERSISTENT = ""
+
     async def test_asr_cannot_start_while_images_or_tts_own_gpu(self):
         server.lock = threading.Lock()
         server.lock.acquire()

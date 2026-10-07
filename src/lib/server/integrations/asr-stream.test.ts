@@ -21,7 +21,7 @@ async function backend() {
 	process.env.ASR_BASE_URL = `http://127.0.0.1:${address.port}`
 	return server
 }
-const event = { type: "final", text: "Καλημέρα", language: "Greek", durationMs: 1200, model: "Qwen3-ASR-1.7B" }
+const event = { type: "final", text: "Καλημέρα", language: "Greek", durationMs: 1200, model: "Qwen3-ASR-0.6B" }
 describe("incremental recognition transport", () => {
 	it("queues only the ready handshake, sends PCM before finish and delivers revisable partials", async () => {
 		const backendServer = await backend(),
@@ -58,6 +58,7 @@ describe("incremental recognition transport", () => {
 			transcript: "Καλημέρα",
 			language: "el",
 			transcriptionStatus: "complete",
+			transcriptionModel: "Qwen3-ASR-0.6B",
 		})
 	})
 	it("bounds queued audio before an unavailable engine becomes ready", async () => {
@@ -83,5 +84,16 @@ describe("incremental recognition transport", () => {
 		)
 		const session = openRecognitionStream()
 		await expect(session.result).rejects.toThrow(/Invalid ASR transcript/)
+	})
+	it("rejects a model change within a streaming session", async () => {
+		const backendServer = await backend()
+		backendServer.on("connection", (socket) =>
+			socket.on("message", () => {
+				socket.send(JSON.stringify({ type: "ready", model: "Qwen3-ASR-0.6B" }))
+				socket.send(JSON.stringify({ ...event, model: "Qwen3-ASR-1.7B" }))
+			}),
+		)
+		const session = openRecognitionStream()
+		await expect(session.finish()).rejects.toThrow(/Invalid ASR transcript/)
 	})
 })

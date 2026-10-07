@@ -10,7 +10,7 @@ const result = {
 	transcript: "Hello",
 	language: "English",
 	durationMs: 1000,
-	transcriptionModel: "Qwen3-ASR-1.7B",
+	transcriptionModel: "Qwen3-ASR-0.6B",
 	transcriptionStatus: "complete",
 	segments: [{ startMs: 0, endMs: 1000, text: "Hello" }],
 }
@@ -28,10 +28,10 @@ describe("Qwen recognition client", () => {
 			context: "Clara",
 		})
 	})
-	it("reports GPU contention without retrying or falling back", async () => {
+	it("reports recognition contention without retrying or falling back", async () => {
 		const fetch = vi.fn(() => Promise.resolve(Response.json({ detail: "busy" }, { status: 409 })))
 		vi.stubGlobal("fetch", fetch)
-		await expect(recognizeWav("private.wav")).rejects.toThrow(/B60 is busy/)
+		await expect(recognizeWav("private.wav")).rejects.toThrow(/Recognition is busy/)
 		expect(fetch).toHaveBeenCalledTimes(1)
 	})
 	it.each([

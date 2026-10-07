@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Resident B60 vLLM ASR with incremental PCM sessions and coordinated sleep.
+"""Resident CPU Qwen3-ASR-0.6B with bounded incremental PCM sessions.
 
 The incremental accumulated-audio/prefix-rollback strategy follows Qwen's
 Apache-2.0 streaming implementation: https://github.com/QwenLM/Qwen3-ASR
-Only the loopback GPU gateway may call this service. It owns admission.
+Loopback clients use independent CPU admission; image and speech GPU jobs cannot suspend ASR.
 """
 
 import asyncio
 import base64
-import fcntl
 import io
 import json
 import math
@@ -26,14 +25,13 @@ import soundfile as sf
 import torch
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field
-from vllm import LLM, SamplingParams
+from qwen_asr import Qwen3ASRModel
 
 engine = None
 operation = threading.Lock()
-sleeping = False
 ROOT = Path(os.environ.get("ASR_MODEL_ROOT", "/model"))
-GPU_LOCK = Path(os.environ.get("CLARA_GPU_LOCK", "/coord/gpu.lock"))
-IMAGE_LEASE = Path(os.environ.get("CLARA_IMAGE_LEASE", "/tts/image-active.json"))
+MODEL_NAME = "Qwen3-ASR-0.6B"
+MODEL_REVISION = "5eb144179a02acc5e5ba31e748d22b0cf3e303b0"
 LANGUAGES = json.loads((ROOT / "config.json").read_text())["support_languages"]
 TEMPLATE = (
     "<|im_start|>system\n{context}<|im_end|>\n<|im_start|>user\n"
@@ -54,48 +52,50 @@ class Options(BaseModel):
         return self
 
 
+class CpuEngine:
+    def __init__(self):
+        torch.set_num_threads(int(os.environ.get("ASR_CPU_THREADS", "4")))
+        torch.set_num_interop_threads(1)
+        # Explicit placement and a CPU-only wheel make GPU allocation impossible.
+        self.asr = Qwen3ASRModel.from_pretrained(
+            str(ROOT),
+            dtype=torch.bfloat16,
+            device_map="cpu",
+            attn_implementation="sdpa",
+            local_files_only=True,
+            max_inference_batch_size=1,
+            max_new_tokens=128,
+        )
+        if any(p.device.type != "cpu" for p in self.asr.model.parameters()):
+            raise RuntimeError("Recognition must use CPU exclusively")
+        self.asr.model.eval()
+
+    def get_tokenizer(self):
+        return self.asr.processor.tokenizer
+
+    def decode(self, prompt, samples, budget):
+        inputs = (
+            self.asr.processor(text=[prompt], audio=[samples], return_tensors="pt", padding=True)
+            .to("cpu")
+            .to(torch.bfloat16)
+        )
+        with torch.inference_mode():
+            output = self.asr.model.generate(**inputs, max_new_tokens=budget, do_sample=False)
+        tokens = output.sequences[:, inputs["input_ids"].shape[1] :]
+        if tokens.shape[1] >= budget:
+            raise ValueError("Recognition generation/context budget exhausted")
+        return self.asr.processor.batch_decode(
+            tokens, skip_special_tokens=True, clean_up_tokenization_spaces=False
+        )[0]
+
+
 def initialize():
     global engine
-    if torch.xpu.device_count() != 1 or "Pro B60" not in torch.xpu.get_device_name(0):
-        raise RuntimeError("Expected exactly one Intel Arc Pro B60; fallback is disabled")
-    GPU_LOCK.parent.mkdir(parents=True, exist_ok=True)
-    with GPU_LOCK.open("a") as reservation:
-        # The gateway also uses this file. Respect its durable image lease even
-        # while it is restarting; never load beside an unobserved image job.
-        while True:
-            fcntl.flock(reservation, fcntl.LOCK_EX)
-            if not IMAGE_LEASE.exists():
-                break
-            fcntl.flock(reservation, fcntl.LOCK_UN)
-            time.sleep(0.5)
-        engine = LLM(
-            model=str(ROOT),
-            dtype="bfloat16",
-            # Reserve a fixed cache for one 2048-token session. The idle TTS
-            # gateway has its own XPU driver context, so percentage-based
-            # profiling over-reserves memory beside the resident image model.
-            gpu_memory_utilization=0.24,
-            kv_cache_memory_bytes=256 * 1024 * 1024,
-            max_model_len=2048,
-            max_num_batched_tokens=2048,
-            max_num_seqs=1,
-            enforce_eager=True,
-            enable_sleep_mode=True,
-            enable_prefix_caching=False,
-            limit_mm_per_prompt={"audio": 1},
-        )
-        # Pay first-use kernel cost before advertising readiness.
-        engine.generate(
-            [
-                {
-                    "prompt": TEMPLATE.format(context=""),
-                    "multi_modal_data": {"audio": [np.zeros(16000, dtype=np.float32)]},
-                }
-            ],
-            SamplingParams(temperature=0, max_tokens=64),
-            use_tqdm=False,
-        )
-        fcntl.flock(reservation, fcntl.LOCK_UN)
+    config = json.loads((ROOT / "config.json").read_text())
+    if config["thinker_config"]["text_config"]["hidden_size"] != 1024:
+        raise RuntimeError("Expected the provisioned Qwen3-ASR-0.6B model")
+    engine = CpuEngine()
+    engine.decode(TEMPLATE.format(context=""), np.zeros(16000, dtype=np.float32), 64)
 
 
 @asynccontextmanager
@@ -108,7 +108,7 @@ app = FastAPI(lifespan=lifespan)
 
 
 async def native_call(function, *args, **kwargs):
-    # A cancelled HTTP/WS task must not release admission while its native GPU
+    # A cancelled HTTP/WS task must not release admission while its native CPU
     # thread still runs. Join it before propagating cancellation.
     # Use an executor future rather than a child Task: event-loop shutdown
     # cancels Tasks directly, even when a parent shields them.
@@ -119,7 +119,7 @@ async def native_call(function, *args, **kwargs):
         return await asyncio.shield(task)
     except asyncio.CancelledError:
         # Shutdown and disconnect can both cancel the request. Keep shielding
-        # the native worker through every cancellation until its GPU work ends.
+        # the native worker through every cancellation until its CPU work ends.
         while not task.done():
             try:
                 await asyncio.shield(task)
@@ -136,36 +136,28 @@ async def native_call(function, *args, **kwargs):
 def health():
     return {
         "ok": engine is not None,
-        "resident": not sleeping,
+        "resident": engine is not None,
         "active": operation.locked(),
-        "model": "Qwen3-ASR-1.7B",
-        "device": "xpu:0",
-        "backend": "vllm",
+        "model": MODEL_NAME,
+        "device": "cpu",
+        "backend": "transformers",
         "chunk_seconds": 1.0,
     }
 
 
-@app.post("/{action}")
-async def residency(action: str):
-    if action not in {"sleep", "wake"}:
-        raise HTTPException(404)
-    if not operation.acquire(blocking=False):
-        raise HTTPException(409, "Recognition session is active")
-    try:
-
-        def change():
-            global sleeping
-            if action == "sleep" and not sleeping:
-                engine.sleep(level=1)
-                sleeping = True
-            elif action == "wake" and sleeping:
-                engine.wake_up()
-                sleeping = False
-
-        await native_call(change)
-        return {**health(), "active": False}
-    finally:
-        operation.release()
+@app.get("/v1/asr")
+def metadata():
+    return {
+        **health(),
+        "gpu": "",
+        "languages": LANGUAGES,
+        "models": {"repo": "Qwen/Qwen3-ASR-0.6B", "revision": MODEL_REVISION},
+        "max_duration_seconds": 1800,
+        "streaming": True,
+        "stream_chunk_seconds": 1.0,
+        "chunk_seconds": 15,
+        "defaults": {"language": None, "context": "", "max_new_tokens": 1024},
+    }
 
 
 class Incremental:
@@ -189,7 +181,7 @@ class Incremental:
                 "text": self.text,
                 "language": self.language,
                 "durationMs": round(self.duration * 1000),
-                "model": "Qwen3-ASR-1.7B",
+                "model": MODEL_NAME,
             }
         prefix = ""
         if self.chunks >= 2:
@@ -211,14 +203,7 @@ class Incremental:
         if available < 64:
             raise ValueError("Recognition context is too long for the streaming engine")
         budget = min(self.options.max_new_tokens, available)
-        result = self.model.generate(
-            [{"prompt": prompt, "multi_modal_data": {"audio": [self.audio]}}],
-            SamplingParams(temperature=0, max_tokens=budget),
-            use_tqdm=False,
-        )[0].outputs[0]
-        if result.finish_reason == "length":
-            raise ValueError("Recognition generation/context budget exhausted")
-        self.raw = prefix + result.text
+        self.raw = prefix + self.model.decode(prompt, self.audio, budget)
         if self.options.language:
             text, language = self.raw, self.options.language
         else:
@@ -237,7 +222,7 @@ class Incremental:
             "text": self.text,
             "language": self.language,
             "durationMs": round(self.duration * 1000),
-            "model": "Qwen3-ASR-1.7B",
+            "model": MODEL_NAME,
         }
 
 
@@ -248,7 +233,7 @@ class Recorded(Options):
 @app.post("/v1/audio/transcriptions")
 async def transcribe(data: Recorded, request: Request):
     data.checked()
-    if sleeping or not operation.acquire(blocking=False):
+    if engine is None or not operation.acquire(blocking=False):
         raise HTTPException(409, "Recognition unavailable or busy")
     started = time.monotonic()
     try:
@@ -293,10 +278,10 @@ async def transcribe(data: Recorded, request: Request):
             "transcript": text,
             "language": state.language,
             "durationMs": round(len(samples) / rate * 1000),
-            "transcriptionModel": "Qwen3-ASR-1.7B",
+            "transcriptionModel": MODEL_NAME,
             "transcriptionStatus": "complete" if text else "no_speech",
             "segments": segments,
-            "device": "xpu:0",
+            "device": "cpu",
             "seconds": round(time.monotonic() - started, 3),
         }
     except HTTPException:
@@ -308,54 +293,78 @@ async def transcribe(data: Recorded, request: Request):
 
 
 @app.websocket("/ws/asr")
+@app.websocket("/v1/asr/stream")
 async def stream(websocket: WebSocket):
     await websocket.accept()
-    if sleeping or not operation.acquire(blocking=False):
+    if engine is None or not operation.acquire(blocking=False):
         await websocket.close(code=1013, reason="Recognition unavailable or busy")
         return
+    receiver = None
     pending = np.zeros(0, dtype=np.float32)
+    changed = asyncio.Event()
     total = 0
-    state = None
+    finishing = False
     try:
         options = Options.model_validate_json(
             await asyncio.wait_for(websocket.receive_text(), 5)
         ).checked()
         state = Incremental(options, engine)
         await websocket.send_json(
-            {"type": "ready", "model": "Qwen3-ASR-1.7B", "chunkSeconds": options.chunk_seconds}
+            {"type": "ready", "model": MODEL_NAME, "chunkSeconds": options.chunk_seconds}
         )
         size = round(options.chunk_seconds * 16000)
+
+        async def receive():
+            nonlocal pending, total, finishing
+            try:
+                while True:
+                    message = await asyncio.wait_for(websocket.receive(), 10)
+                    if message["type"] == "websocket.disconnect":
+                        raise WebSocketDisconnect()
+                    data = message.get("bytes")
+                    if data is not None:
+                        if not 0 < len(data) <= 64000 or len(data) % 2:
+                            raise ValueError("Expected bounded int16 mono PCM")
+                        total += len(data)
+                        if total > 120 * 32000:
+                            raise ValueError("Streaming audio exceeds 120 seconds")
+                        pending = np.concatenate(
+                            (pending, np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768)
+                        )
+                        changed.set()
+                    elif message.get("text") == '{"type":"finish"}':
+                        if total == 0:
+                            raise ValueError("Empty recording")
+                        finishing = True
+                        return
+                    else:
+                        raise ValueError("Unknown streaming message")
+            finally:
+                changed.set()
+
+        receiver = asyncio.create_task(receive())
         while True:
-            message = await asyncio.wait_for(websocket.receive(), 10)
-            if message["type"] == "websocket.disconnect":
-                break
-            data = message.get("bytes")
-            if data is not None:
-                if not 0 < len(data) <= 64000 or len(data) % 2:
-                    raise ValueError("Expected at most two seconds of int16 mono PCM")
-                total += len(data)
-                if total > 120 * 32000:
-                    raise ValueError("Streaming audio exceeds 120 seconds")
-                pending = np.concatenate(
-                    (pending, np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768)
-                )
-                while len(pending) >= size:
-                    chunk, pending = pending[:size], pending[size:]
-                    event = await native_call(state.decode, chunk)
-                    await websocket.send_json(event)
-            elif message.get("text") == '{"type":"finish"}':
-                if total == 0:
-                    raise ValueError("Empty recording")
-                event = await native_call(state.decode, pending, True)
-                await websocket.send_json(event)
-                break
-            else:
-                raise ValueError("Unsupported recognition stream message")
+            await changed.wait()
+            changed.clear()
+            if receiver.done():
+                await receiver  # Propagate disconnect/validation before further decoding.
+            if len(pending) < size and not finishing:
+                continue
+            # Coalesce frames received during CPU inference. Retain every sample,
+            # while avoiding a backlog of redundant partial decodes.
+            capacity = 15 * 16000 - len(state.audio)
+            chunk, pending = pending[:capacity], pending[capacity:]
+            final = finishing and len(pending) == 0
+            event = await native_call(state.decode, chunk, final)
+            await websocket.send_json(event)
+            if final:
+                return
+            if len(pending) >= size or finishing:
+                changed.set()
     except WebSocketDisconnect:
         pass
     except Exception:
-        # Model exceptions can contain prompt/audio context. Keep them private.
-        with suppress(Exception):
+        with suppress(RuntimeError, WebSocketDisconnect):
             await websocket.send_json(
                 {
                     "type": "error",
@@ -363,6 +372,9 @@ async def stream(websocket: WebSocket):
                 }
             )
     finally:
+        if receiver is not None:
+            receiver.cancel()
+            await asyncio.gather(receiver, return_exceptions=True)
         operation.release()
         with suppress(RuntimeError):
             await websocket.close()
@@ -372,5 +384,10 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(
-        app, host="127.0.0.1", port=8894, log_level="warning", ws_max_size=65536, ws_max_queue=16
+        app,
+        host="127.0.0.1",
+        port=int(os.environ.get("ASR_PORT", "8894")),
+        log_level="warning",
+        ws_max_size=65536,
+        ws_max_queue=16,
     )

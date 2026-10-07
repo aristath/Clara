@@ -1,23 +1,42 @@
 #!/usr/bin/env python3
-"""Install the resident ASR unit and update the existing gateway command, without restarting."""
+"""Install CPU ASR and independent routing without restarting services."""
 
+import re
 from pathlib import Path
 
 directory = Path.home() / ".config/systemd/user"
-gateway = directory / "qwen3-tts-b60.service"
-source = gateway.read_text()
-marker = "--env PYTHONUNBUFFERED=1"
-environment = "--env QWEN_ASR_PERSISTENT_URL=http://127.0.0.1:8894"
-if environment not in source:
-    if marker not in source:
-        raise SystemExit("Existing gateway unit has no recognized environment marker")
-    backup = gateway.with_name("qwen3-tts-b60.service.before-streaming-asr")
+for name, marker, flags in [
+    (
+        "qwen3-tts-b60.service",
+        "--env PYTHONUNBUFFERED=1",
+        {
+            "QWEN_ASR_PERSISTENT_URL": "http://127.0.0.1:8894",
+            "QWEN_ASR_DEVICE": "cpu",
+        },
+    ),
+    (
+        "clara-tui-window.service",
+        "--env TERM=xterm-256color",
+        {
+            "CLARA_ASR_BACKEND": "qwen",
+            "ASR_BASE_URL": "http://127.0.0.1:8894",
+        },
+    ),
+]:
+    path = directory / name
+    source = path.read_text()
+    backup = path.with_name(name + ".before-cpu-asr")
     if not backup.exists():
         backup.write_text(source)
-    gateway.write_text(source.replace(marker, marker + " " + environment))
-unit = Path(__file__).with_name("qwen3-asr-stream-b60.service")
+    for key, value in flags.items():
+        source = re.sub(r" --env " + key + r"=[^ \n]+", "", source)
+        if marker not in source:
+            raise SystemExit(f"{name} has no recognized environment marker")
+        source = source.replace(marker, marker + f" --env {key}={value}")
+    path.write_text(source)
+unit = Path(__file__).with_name("qwen3-asr-cpu.service")
 (directory / unit.name).write_text(unit.read_text())
 print(
-    "Units installed. Reload systemd, restart the idle gateway, "
-    "then enable/start qwen3-asr-stream-b60.service."
+    "Reload systemd, disable the old GPU ASR unit, start CPU ASR, "
+    "then restart idle gateway and Clara."
 )

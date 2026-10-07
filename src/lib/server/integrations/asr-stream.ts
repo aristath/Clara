@@ -24,6 +24,7 @@ export function openRecognitionStream(
 	let queued: Buffer[] = [],
 		queuedBytes = 0,
 		totalBytes = 0
+	let model: string | undefined
 	let ready = false,
 		finishing = false,
 		settled = false
@@ -68,7 +69,13 @@ export function openRecognitionStream(
 				throw new Error("Invalid ASR response")
 			const event = decoded as Record<string, unknown>
 			if (event.type === "ready") {
-				if (ready || event.model !== "Qwen3-ASR-1.7B") throw new Error("Invalid ASR readiness")
+				if (
+					ready ||
+					typeof event.model !== "string" ||
+					!["Qwen3-ASR-0.6B", "Qwen3-ASR-1.7B"].includes(event.model)
+				)
+					throw new Error("Invalid ASR readiness")
+				model = event.model
 				ready = true
 				for (const frame of queued) send(frame)
 				queued = []
@@ -86,7 +93,8 @@ export function openRecognitionStream(
 				!Number.isFinite(event.durationMs) ||
 				event.durationMs <= 0 ||
 				event.durationMs > 120_500 ||
-				event.model !== "Qwen3-ASR-1.7B" ||
+				typeof event.model !== "string" ||
+				event.model !== model ||
 				(event.language !== null && typeof event.language !== "string")
 			)
 				throw new Error("Invalid ASR transcript")
@@ -109,9 +117,9 @@ export function openRecognitionStream(
 			fail(error instanceof Error ? error : new Error("Invalid ASR response"))
 		}
 	})
-	socket.on("error", () => fail(new Error("Streaming recognition is unavailable or B60 is busy")))
+	socket.on("error", () => fail(new Error("Streaming recognition is unavailable or busy")))
 	socket.on("close", () => {
-		if (!settled) fail(new Error("Streaming recognition disconnected or B60 is busy"))
+		if (!settled) fail(new Error("Streaming recognition disconnected or busy"))
 	})
 	signal?.addEventListener("abort", abort, { once: true })
 	if (signal?.aborted) abort()
@@ -154,7 +162,7 @@ export function streamTranscript(event: RecognitionEvent): AudioTranscript {
 		transcript: event.text.trim(),
 		language: recognitionLanguageCode(event.language),
 		durationMs: event.durationMs,
-		transcriptionModel: "Qwen3-ASR-1.7B",
+		transcriptionModel: event.model,
 		transcriptionStatus: event.text.trim() ? "complete" : "no_speech",
 		segments: event.text.trim() ? [{ startMs: 0, endMs: event.durationMs, text: event.text.trim() }] : [],
 	}

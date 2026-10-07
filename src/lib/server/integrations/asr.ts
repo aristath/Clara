@@ -80,7 +80,7 @@ async function jsonResponse(response: Response): Promise<unknown> {
 	}
 	if (!response.ok) {
 		if (response.status === 409)
-			throw new Error("B60 is busy with image, speech or transcription. Wait before trying again.")
+			throw new Error("Recognition is busy with another transcription. Wait before trying again.")
 		throw new Error(`ASR backend HTTP ${response.status}`)
 	}
 	if (!response.headers.get("content-type")?.startsWith("application/json"))
@@ -127,7 +127,7 @@ export async function recognizeWav(
 		!Number.isFinite(value.durationMs) ||
 		value.durationMs <= 0 ||
 		value.durationMs > 1_800_500 ||
-		value.transcriptionModel !== "Qwen3-ASR-1.7B" ||
+		!["Qwen3-ASR-0.6B", "Qwen3-ASR-1.7B"].includes(value.transcriptionModel) ||
 		!["complete", "no_speech"].includes(value.transcriptionStatus) ||
 		(value.language !== null && typeof value.language !== "string") ||
 		!Array.isArray(value.segments) ||

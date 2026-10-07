@@ -1,0 +1,17 @@
+[Unit]
+Description=Resident streaming Qwen3-ASR-0.6B on CPU
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/podman run --name clara-asr-cpu --rm --network host --security-opt label=disable --read-only --tmpfs /tmp:rw,size=256m --cap-drop all --security-opt no-new-privileges --env HF_HUB_OFFLINE=1 --env TRANSFORMERS_OFFLINE=1 --env PYTHONUNBUFFERED=1 --env OMP_NUM_THREADS=4 --env ASR_CPU_THREADS=4 -v %h/qwen3-asr-cpu/asr-model:/model:ro -v %h/clara/scripts/qwen3-asr-stream-server.py:/server.py:ro localhost/clara-asr-cpu:20261007
+ExecStop=/usr/bin/podman stop --time 20 clara-asr-cpu
+ExecStopPost=-/usr/bin/podman rm --force clara-asr-cpu
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=35
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=default.target
