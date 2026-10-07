@@ -19,6 +19,7 @@ internal fun storedBasicSettingsDrafts(drafts: BasicSettingsDrafts): String =
 	buildJsonObject {
 		drafts.runtime?.let { runtime ->
 			put("runtime", buildJsonObject {
+				put("audioInputDevice", runtime.audioInputDevice)
 				put("audioOutputDevice", runtime.audioOutputDevice)
 				put("audioAutoPlay", runtime.audioAutoPlay)
 				put("llmBaseUrl", runtime.llmBaseUrl)
@@ -90,6 +91,7 @@ internal fun parseStoredBasicSettingsDrafts(value: String?): BasicSettingsDrafts
 
 private fun JsonObject.toRuntimeDraft(): RuntimeSettingsDraft? {
 	return RuntimeSettingsDraft(
+		audioInputDevice = string("audioInputDevice").orEmpty(),
 		audioOutputDevice = string("audioOutputDevice").orEmpty(),
 		audioAutoPlay = bool("audioAutoPlay") ?: true,
 		llmBaseUrl = string("llmBaseUrl") ?: return null,

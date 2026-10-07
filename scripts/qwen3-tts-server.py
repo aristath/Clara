@@ -9,6 +9,7 @@ import json
 import os
 import re
 import signal
+import subprocess
 import threading
 import time
 from contextlib import asynccontextmanager, contextmanager
@@ -50,6 +51,40 @@ IMAGE_BACKEND = "http://127.0.0.1:1235"
 IMAGE_LEASE = ROOT / "image-active.json"
 image_task = None
 gpu_error = None
+ASR_ROOT = Path(os.environ.get("QWEN_ASR_ROOT", str(Path.home() / "qwen3-asr-b60")))
+ASR_LANGUAGES = [
+    "Chinese",
+    "English",
+    "Cantonese",
+    "Arabic",
+    "German",
+    "French",
+    "Spanish",
+    "Portuguese",
+    "Indonesian",
+    "Italian",
+    "Korean",
+    "Russian",
+    "Thai",
+    "Vietnamese",
+    "Japanese",
+    "Turkish",
+    "Hindi",
+    "Malay",
+    "Dutch",
+    "Swedish",
+    "Danish",
+    "Finnish",
+    "Polish",
+    "Czech",
+    "Filipino",
+    "Persian",
+    "Greek",
+    "Hungarian",
+    "Macedonian",
+    "Romanian",
+]
+asr_active = False
 
 
 def unload_model():
@@ -397,7 +432,131 @@ def health():
         "busy": lock.locked(),
         "allocated_bytes": torch.xpu.memory_allocated(),
         "gpu_error": gpu_error,
+        "asr_active": asr_active,
     }
+
+
+@app.get("/v1/asr")
+def asr_info():
+    manifest = ASR_ROOT / "model-manifest.json"
+    ready = (
+        manifest.is_file()
+        and (ASR_ROOT / "model" / "config.json").is_file()
+        and (ASR_ROOT / ".venv/bin/python").is_file()
+    )
+    return {
+        "ok": ready and gpu_error is None,
+        "model": "Qwen3-ASR-1.7B",
+        "device": "xpu:0",
+        "gpu": gpu_name,
+        "languages": ASR_LANGUAGES,
+        "models": json.loads(manifest.read_text()) if manifest.is_file() else {},
+        "max_duration_seconds": 1800,
+        "chunk_seconds": 30,
+        "defaults": {"language": None, "context": "", "max_new_tokens": 1024},
+    }
+
+
+class AsrInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    audio: str = Field(min_length=1, max_length=90_000_000)
+    language: str | None = None
+    context: str = Field(default="", max_length=2000)
+    max_new_tokens: int = Field(default=1024, ge=64, le=4096)
+
+
+def run_asr(data, cancelled):
+    global asr_active
+    worker = None
+    asr_active = True
+    started = time.monotonic()
+    try:
+        worker = subprocess.Popen(
+            [
+                str(ASR_ROOT / ".venv/bin/python"),
+                str(Path(__file__).with_name("qwen3-asr-worker.py")),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env={
+                **os.environ,
+                "HF_HUB_OFFLINE": "1",
+                "TRANSFORMERS_OFFLINE": "1",
+                "CLARA_ASR_PARENT_PID": str(os.getpid()),
+            },
+        )
+        pending = data.model_dump_json().encode()
+        while True:
+            if cancelled.is_set() or time.monotonic() - started >= 840:
+                raise RuntimeError("Speech recognition cancelled or timed out")
+            try:
+                output, _stderr = worker.communicate(input=pending, timeout=0.1)
+                break
+            except subprocess.TimeoutExpired:
+                pending = None
+        if worker.returncode:
+            # Decoder tracebacks can include transcription input: retain private
+            # stderr only in memory and never log it or return it to callers.
+            raise RuntimeError("Qwen3-ASR inference failed")
+        if len(output) > 2 * 1024 * 1024:
+            raise RuntimeError("ASR transcript exceeds the output limit")
+        result = json.loads(output)
+        print(
+            json.dumps(
+                {
+                    "event": "asr.completed",
+                    **{
+                        key: result[key]
+                        for key in ["device", "seconds", "durationMs", "peak_bytes"]
+                    },
+                }
+            ),
+            flush=True,
+        )
+        return result
+    finally:
+        if worker and worker.poll() is None:
+            worker.terminate()
+            try:
+                worker.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                worker.kill()
+                worker.wait()
+        asr_active = False
+        # The isolated process must be gone before image/TTS can acquire the B60.
+        lock.release()
+
+
+@app.post("/v1/audio/transcriptions")
+async def asr(data: AsrInput, request: Request):
+    if data.language is not None:
+        match = next(
+            (value for value in ASR_LANGUAGES if value.lower() == data.language.lower()), None
+        )
+        if not match:
+            raise HTTPException(422, "Unsupported ASR language")
+        data.language = match
+    if not asr_info()["ok"]:
+        raise HTTPException(503, "Qwen3-ASR is not provisioned or the GPU is unavailable")
+    if not lock.acquire(blocking=False):
+        raise HTTPException(
+            409, "B60 is busy with image, speech or transcription; wait for the active request"
+        )
+    cancelled = threading.Event()
+    task = asyncio.create_task(asyncio.to_thread(run_asr, data, cancelled))
+    try:
+        while not task.done():
+            if await request.is_disconnected():
+                cancelled.set()
+            await asyncio.sleep(0.1)
+        return await task
+    except asyncio.CancelledError:
+        cancelled.set()
+        await asyncio.shield(task)
+        raise
+    except Exception as error:
+        raise HTTPException(500, str(error)) from None
 
 
 @app.get("/v1/voices")

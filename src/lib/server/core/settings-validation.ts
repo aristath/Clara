@@ -107,6 +107,12 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 	if (input.urlSummarizerBaseUrl !== undefined) {
 		result.urlSummarizerBaseUrl = asString(input.urlSummarizerBaseUrl, "urlSummarizerBaseUrl").trim()
 	}
+	if (input.audioInputDevice !== undefined) {
+		const name = asString(input.audioInputDevice, "audioInputDevice").trim()
+		if (name.length > 512 || (name !== "" && !/^[a-zA-Z0-9_.:-]+$/.test(name)))
+			throw new Error("audioInputDevice must be a stable microphone source name")
+		result.audioInputDevice = name
+	}
 	if (input.audioOutputDevice !== undefined) {
 		const name = asString(input.audioOutputDevice, "audioOutputDevice").trim()
 		if (name.length > 512 || (name !== "" && !/^[a-zA-Z0-9_.:-]+$/.test(name)))

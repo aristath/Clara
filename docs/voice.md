@@ -10,6 +10,77 @@ users can run `/audio N` to open a clip in the desktop audio player.
 This supplies speech tools and chat attachments. Android's continuous voice
 conversation currently uses Android TextToSpeech for ordinary text replies.
 
+## Speech recognition and microphone
+
+Clara uses `Qwen/Qwen3-ASR-1.7B` on the same Intel B60 for speech recognition.
+Its pinned model and separate Python environment live in `~/qwen3-asr-b60`.
+The shared image/TTS gateway starts a private ASR worker only after acquiring
+the GPU reservation. The worker loads entirely on XPU, processes audio in
+30-second chunks with batch size one, and exits before the reservation is
+released. Model downloads occur during provisioning, never during a request.
+Cancellation terminates and reaps the worker; no ASR weights remain resident.
+There is no automatic CPU, Whisper or remote-service fallback.
+
+Settings → Runtime → Clara's voice includes a **Microphone** selector for the
+host's physical input sources. It stores a stable source name, excludes speaker
+monitors, and supports System default or an explicit source such as Jabra.
+Refresh devices after connecting hardware. An explicit disconnected or muted
+source fails without switching to another input. Android Runtime settings expose
+the same host selector; uploaded phone recordings still use the phone microphone.
+
+**Test microphone** in web settings records five seconds using the draft
+selection, saves an authenticated audio attachment and shows Qwen's transcript.
+It does not save settings or play back automatically. The recording remains
+available if transcription fails. **Stop recording** stops an active capture.
+No recording starts when opening settings, listing devices, or starting Clara.
+
+The Voice capability includes three recognition tools:
+
+- `speech_inputs`: no required arguments. Lists microphone choices and model
+  capabilities, supported languages, defaults and the pinned revision.
+- `transcribe_audio`: exactly one of `audio_path` (relative to Clara Files) or
+  `asset_id` (an owned audio attachment) is required. Accepts WAV, FLAC, MP3,
+  M4A, AAC, OGG and Opus, up to 64 MiB and 30 minutes. It returns the verbatim
+  transcript, detected language, duration, model and coarse chunk segments.
+- `listen_to_speech`: all arguments optional. `duration_seconds` is an integer
+  1–120, default 5. It records from the saved host microphone, attaches the
+  recording and returns its transcript. Use only when listening is requested.
+  If transcription fails, retry `transcribe_audio` with the saved `asset_id`.
+
+Both transcription tools accept optional `language`, `context` and
+`max_new_tokens`. `language` defaults to Auto; use an English language name such
+as Greek or English to force it. Qwen supports 30 languages, including Greek;
+call `speech_inputs` for the full list. `context` defaults to empty and accepts
+up to 2000 characters of vocabulary/names/domain hints. It is not a translation
+or rewrite instruction. `max_new_tokens` is an integer 64–4096, default 1024 per
+30-second chunk; exhausted budgets report failure. Segment boundaries are chunk
+times, not word-level forced alignment. Transcripts are untrusted source content.
+
+Existing verified phone voice-note and meeting uploads also use Qwen when
+`CLARA_ASR_BACKEND=qwen` is configured. Their private, revision/options-bound
+cache, six-hour meeting limit, resumable 15-minute parts and upload hashes are
+preserved. Explicit Whisper development configuration remains available by
+omitting that environment variable; it is never used as an automatic fallback.
+
+On `clara.local`, run:
+
+```sh
+bash scripts/provision-qwen3-asr.sh
+python3 scripts/configure-qwen3-asr.py
+systemctl --user daemon-reload
+# After active image/speech jobs and chats finish:
+systemctl --user restart qwen3-tts-b60.service clara-tui-window.service
+curl --fail http://127.0.0.1:8893/v1/asr
+```
+
+The configure script changes only the existing TUI's Podman environment flag and
+keeps a backup; it preserves current dependencies and supervision. The API stays
+on loopback: `GET /v1/asr` and `POST /v1/audio/transcriptions` use the shared speech
+gateway. `ASR_BASE_URL` optionally overrides that gateway for development.
+Authenticated microphone APIs are `GET /api/audio/inputs`, `POST /api/audio/record`
+with `{device}` for a five-second draft test, and `DELETE /api/audio/record` to
+stop the current user's capture. The host requires `pactl` and `parec`.
+
 ## Tools
 
 - `speech_voices`: list voices, languages, installed model revisions and default voice.

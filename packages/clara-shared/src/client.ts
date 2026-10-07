@@ -136,6 +136,16 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		audio: {
+			inputs: () =>
+				request<{
+					inputs: { id: string; label: string; isDefault: boolean; available: boolean; muted: boolean }[]
+				}>("/api/audio/inputs"),
+			testMicrophone: (device: string) =>
+				request<{ ok: boolean; assetId: string; peak: number; transcript?: string; error?: string }>(
+					"/api/audio/record",
+					jsonInit("POST", { device }),
+				),
+			stopRecording: () => request<{ ok: true }>("/api/audio/record", { method: "DELETE" }),
 			outputs: () =>
 				request<{ outputs: { id: string; label: string; isDefault: boolean; available: boolean }[] }>(
 					"/api/audio/outputs",

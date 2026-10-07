@@ -92,6 +92,8 @@ export function SettingsView() {
 		staleTime: 30_000,
 	})
 	const audioQuery = useQuery({ queryKey: ["audio-outputs"], queryFn: () => clara.audio.outputs(), retry: false })
+	const inputQuery = useQuery({ queryKey: ["audio-inputs"], queryFn: () => clara.audio.inputs(), retry: false })
+	const microphoneTest = useMutation({ mutationFn: (device: string) => clara.audio.testMicrophone(device) })
 	const audioTest = useMutation({ mutationFn: (device: string) => clara.audio.test(device) })
 
 	const [draft, setDraft] = useState<SettingsDraft | null>(null)
@@ -326,6 +328,84 @@ export function SettingsView() {
 											: []),
 									]}
 								/>
+								<Select
+									label="Microphone"
+									description="Connected to Clara's computer. Used for listening tools; phone recordings use the phone microphone."
+									searchable
+									value={draft.audioInputDevice || "default"}
+									onChange={(value) =>
+										patch({ audioInputDevice: value === "default" ? "" : (value ?? "") })
+									}
+									data={[
+										{ value: "default", label: "System default" },
+										...(inputQuery.data?.inputs ?? []).map((input) => ({
+											value: input.id,
+											label: `${input.label}${!input.available ? " (unavailable)" : input.muted ? " (muted)" : ""}`,
+											disabled: !input.available,
+										})),
+										...(draft.audioInputDevice &&
+										!inputQuery.data?.inputs.some((input) => input.id === draft.audioInputDevice)
+											? [
+													{
+														value: draft.audioInputDevice,
+														label: `${draft.audioInputDevice} (disconnected)`,
+													},
+												]
+											: []),
+									]}
+								/>
+								<Text size="sm" c="dimmed">
+									Speech recognition uses Qwen3-ASR. Test microphone records five seconds and shows
+									the transcript. Listening starts only when requested.
+								</Text>
+								<Group>
+									<Button
+										variant="light"
+										size="xs"
+										loading={microphoneTest.isPending}
+										onClick={() => microphoneTest.mutate(draft.audioInputDevice)}
+									>
+										Test microphone
+									</Button>
+									<Button
+										variant="subtle"
+										size="xs"
+										disabled={!microphoneTest.isPending}
+										onClick={() =>
+											void clara.audio
+												.stopRecording()
+												.catch((err: Error) => setNotice(err.message))
+										}
+									>
+										Stop recording
+									</Button>
+								</Group>
+								{inputQuery.isError && (
+									<Text role="alert" c="red" size="sm">
+										{errorMessage(inputQuery.error)}
+									</Text>
+								)}
+								{microphoneTest.isError && (
+									<Text role="alert" c="red" size="sm">
+										{errorMessage(microphoneTest.error)}
+									</Text>
+								)}
+								{microphoneTest.data && (
+									<Stack gap="xs">
+										<Text size="sm">
+											{microphoneTest.data.ok
+												? (microphoneTest.data.transcript?.length ?? 0) === 0
+													? "No speech detected."
+													: microphoneTest.data.transcript
+												: microphoneTest.data.error}
+										</Text>
+										<audio
+											controls
+											src={`/api/assets/${microphoneTest.data.assetId}`}
+											aria-label="Microphone test recording"
+										/>
+									</Stack>
+								)}
 								<Checkbox
 									label="Automatically play generated speech"
 									checked={draft.audioAutoPlay}
@@ -337,7 +417,7 @@ export function SettingsView() {
 										variant="light"
 										size="xs"
 										loading={audioQuery.isFetching}
-										onClick={() => void audioQuery.refetch()}
+										onClick={() => void Promise.all([audioQuery.refetch(), inputQuery.refetch()])}
 									>
 										Refresh devices
 									</Button>
@@ -1480,6 +1560,7 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		defaultModel: settings.defaultModel ?? "",
 		urlSummarizerBaseUrl: settings.urlSummarizerBaseUrl ?? "",
 		browserSearchBaseUrl: settings.browserSearchBaseUrl ?? "",
+		audioInputDevice: settings.audioInputDevice ?? "",
 		audioOutputDevice: settings.audioOutputDevice ?? "",
 		audioAutoPlay: settings.audioAutoPlay !== false,
 		activityHeartbeatMs: settings.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
@@ -1531,6 +1612,7 @@ function payloadFromDraft(
 } {
 	const vectorStoreConfig = vectorStoreConfigFromDraft(draft.mem0VectorStoreConfig)
 	const device: DeviceSettings = {
+		audioInputDevice: draft.audioInputDevice,
 		audioOutputDevice: draft.audioOutputDevice,
 		audioAutoPlay: draft.audioAutoPlay,
 		llmBaseUrl: draft.llmBaseUrl,

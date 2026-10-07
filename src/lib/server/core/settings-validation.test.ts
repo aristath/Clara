@@ -13,6 +13,13 @@ describe("audio output settings", () => {
 			}),
 		).toMatchObject({ audioOutputDevice: "alsa_output.usb-Jabra.analog-stereo", audioAutoPlay: false })
 	})
+	it("accepts a stable microphone name and rejects paths or shell expressions", () => {
+		expect(
+			validateDeviceSettings({ ...base, audioInputDevice: "alsa_input.usb-Jabra.mono-fallback" }),
+		).toMatchObject({ audioInputDevice: "alsa_input.usb-Jabra.mono-fallback" })
+		for (const input of ["../../microphone", "$(command)"])
+			expect(() => validateDeviceSettings({ ...base, audioInputDevice: input })).toThrow()
+	})
 	it.each([{ audioAutoPlay: "false" }, { audioOutputDevice: "../../speaker" }, { audioOutputDevice: "$(command)" }])(
 		"rejects invalid output settings: %j",
 		(input) => {

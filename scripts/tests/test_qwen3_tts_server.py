@@ -3,6 +3,7 @@
 import asyncio
 import importlib.util
 import json
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -111,6 +112,69 @@ class GpuGatewayTests(unittest.IsolatedAsyncioTestCase):
                 server.synthesize(server.SpeechInput(input="Hi"), None, threading.Event())
             cleanup.assert_called_once()
         self.assertFalse(server.lock.locked())
+
+
+class AsrGatewayTests(unittest.IsolatedAsyncioTestCase):
+    async def test_asr_cannot_start_while_images_or_tts_own_gpu(self):
+        server.lock = threading.Lock()
+        server.lock.acquire()
+        with (
+            patch.object(server, "asr_info", return_value={"ok": True}),
+            patch.object(server, "run_asr") as worker,
+        ):
+            async with OriginalClient(
+                transport=httpx.ASGITransport(app=server.app), base_url="http://asr"
+            ) as client:
+                response = await client.post("/v1/audio/transcriptions", json={"audio": "private"})
+            self.assertEqual(response.status_code, 409)
+            worker.assert_not_called()
+        server.lock.release()
+
+    async def test_invalid_language_and_budget_fail_before_gpu_worker(self):
+        server.lock = threading.Lock()
+        with patch.object(server, "run_asr") as worker:
+            async with OriginalClient(
+                transport=httpx.ASGITransport(app=server.app), base_url="http://asr"
+            ) as client:
+                for extra in [{"language": "unknown"}, {"max_new_tokens": 1}]:
+                    response = await client.post(
+                        "/v1/audio/transcriptions", json={"audio": "private", **extra}
+                    )
+                    self.assertEqual(response.status_code, 422)
+            worker.assert_not_called()
+        self.assertFalse(server.lock.locked())
+
+    async def test_cancelled_worker_is_reaped_before_gpu_release(self):
+        server.lock = threading.Lock()
+        server.lock.acquire()
+        cancelled = threading.Event()
+
+        class Worker:
+            running = True
+
+            def communicate(self, **kwargs):
+                cancelled.set()
+                raise subprocess.TimeoutExpired("worker", 0.1)
+
+            def poll(self):
+                return None if self.running else 0
+
+            def terminate(self):
+                self.running = False
+
+            def wait(self, timeout=None):
+                self_test.assertTrue(server.lock.locked())
+                self_test.assertFalse(self.running)
+                return 0
+
+        self_test = self
+        with (
+            patch.object(server.subprocess, "Popen", return_value=Worker()),
+            self.assertRaisesRegex(RuntimeError, "cancelled"),
+        ):
+            server.run_asr(server.AsrInput(audio="private"), cancelled)
+        self.assertFalse(server.lock.locked())
+        self.assertFalse(server.asr_active)
 
 
 class GenerationParameterTests(unittest.TestCase):
