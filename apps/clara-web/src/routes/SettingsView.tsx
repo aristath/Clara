@@ -415,7 +415,7 @@ export function SettingsView() {
 								<Checkbox
 									label="Listen for wake word"
 									checked={draft.wakeEnabled}
-									description="Uses the selected host microphone and a CPU detector. Only commands after the wake word are saved and sent to the chosen chat. Save to apply."
+									description="Uses the selected host microphone and a CPU detector. After a wake, saves your command with up to two seconds of audio lead-in and sends it to the chosen chat. Save to apply."
 									onChange={(event) => patch({ wakeEnabled: event.currentTarget.checked })}
 								/>
 								<TextInput

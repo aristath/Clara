@@ -768,7 +768,7 @@ private fun RuntimeSettingsCard(
 				Text(if (draft.audioInputDevice.isEmpty()) "System default microphone" else audioInputs.find { it.id == draft.audioInputDevice }?.label ?: "Selected microphone disconnected")
 			}
 			audioInputError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-			SettingSwitch("Listen for wake word", "Uses Clara's selected microphone and a CPU detector. Saves and sends only commands after the wake word. Save to apply.", draft.wakeEnabled) {
+			SettingSwitch("Listen for wake word", "Uses Clara's selected microphone and a CPU detector. After a wake, saves your command with up to two seconds of audio lead-in and sends it to the chosen chat. Save to apply.", draft.wakeEnabled) {
 				onChange(draft.copy(wakeEnabled = it))
 			}
 			OutlinedTextField(draft.wakePhrase, { onChange(draft.copy(wakePhrase = it)) }, label = { Text("Wake phrase") }, singleLine = true, modifier = Modifier.fillMaxWidth())
