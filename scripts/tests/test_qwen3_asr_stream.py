@@ -13,12 +13,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+from pydantic import BaseModel, ConfigDict, Field
 
 source = ast.parse((Path(__file__).resolve().parents[1] / "qwen3-asr-stream-server.py").read_text())
 selected = [
     node
     for node in source.body
-    if (isinstance(node, ast.ClassDef) and node.name == "Incremental")
+    if (isinstance(node, ast.ClassDef) and node.name in {"Incremental", "Options", "Recorded"})
     or (isinstance(node, ast.AsyncFunctionDef) and node.name == "native_call")
     or (
         isinstance(node, ast.Assign)
@@ -27,6 +28,9 @@ selected = [
 ]
 context = {
     "np": np,
+    "BaseModel": BaseModel,
+    "ConfigDict": ConfigDict,
+    "Field": Field,
     "math": math,
     "re": re,
     "LANGUAGES": ["English", "Greek"],
@@ -109,6 +113,12 @@ class IncrementalTests(unittest.TestCase):
         model = Model()
         opts = SimpleNamespace(context="", language=None, max_new_tokens=1024)
         return Incremental(opts, model), model
+
+    def test_recorded_audio_keeps_documented_budget_when_routed_directly(self):
+        options, recorded = context["Options"](), context["Recorded"](audio="YQ==")
+        self.assertEqual(options.max_new_tokens, 128)
+        self.assertEqual(recorded.max_new_tokens, 1024)
+        self.assertIsNone(recorded.language, "Both paths must auto-detect English and Greek")
 
     def test_partial_is_revisable_and_final_flushes_short_tail(self):
         state, model = self.state()
