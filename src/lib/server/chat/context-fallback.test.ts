@@ -29,7 +29,9 @@ describe("context fallback after failed compaction", () => {
 		]
 		const before = structuredClone(messages)
 		const result = recoverBoundedContext(messages, { contextWindow: 8_000 })
-		expect(result.messages).toContainEqual(system)
+		expect(result.messages[0].role).toBe("system")
+		expect(result.messages[0].content).toContain("Keep these instructions")
+		expect(result.messages.filter((message) => message.role === "system")).toHaveLength(1)
 		expect(result.messages).toContainEqual(latest)
 		expect(result.messages).toContainEqual({ role: "user", content: "Recent question" })
 		expect(result.messages).not.toContainEqual({ role: "user", content: "Old request" })
@@ -128,8 +130,28 @@ describe("context fallback after failed compaction", () => {
 		const second = recoverBoundedContext([...first.messages, { role: "assistant", content: "x".repeat(20_000) }], {
 			contextWindow: 8_000,
 		})
-		expect(second.messages.filter((message) => message.role === "system")).toHaveLength(2)
-		expect(second.messages).toContainEqual(system)
+		expect(second.messages.filter((message) => message.role === "system")).toHaveLength(1)
+		expect(second.messages[0].role).toBe("system")
+		expect(second.messages[0].content).toContain("Original instructions")
+		expect(JSON.stringify(second.messages).match(/\[Clara context recovery\]/g)).toHaveLength(1)
 		expect(second.safetyTokens).toBeLessThan(6_000)
+	})
+
+	it("preserves structured system instructions and replaces recovery guidance on another fallback", () => {
+		const instruction = { type: "text" as const, text: "Keep the original system instructions" }
+		const first = recoverBoundedContext(
+			[
+				{ role: "system", content: [instruction] },
+				{ role: "user", content: "Latest request" },
+				{ role: "assistant", content: "x".repeat(20_000) },
+			],
+			{ contextWindow: 8_000 },
+		)
+		const second = recoverBoundedContext([...first.messages, { role: "assistant", content: "x".repeat(20_000) }], {
+			contextWindow: 8_000,
+		})
+		expect(second.messages[0]).toMatchObject({ role: "system", content: [instruction, expect.any(Object)] })
+		expect(second.messages.filter((message) => message.role === "system")).toHaveLength(1)
+		expect(JSON.stringify(second.messages).match(/\[Clara context recovery\]/g)).toHaveLength(1)
 	})
 })
