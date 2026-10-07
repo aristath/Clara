@@ -46,7 +46,7 @@ it("persists only transcript text and starts the selected chat through its ordin
 		"selected",
 		"user",
 		expect.objectContaining({
-			parts: [{ type: "text", text: "Hello" }],
+			parts: [{ type: "text", text: "Hello", source: "speech" }],
 		}),
 	)
 	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "selected", agentId: "agent" }))

@@ -140,6 +140,25 @@ describe("chat context", () => {
 		expect(prepared.cleanMessages.at(-1)).toMatchObject({ role: "user", content: "latest raw request" })
 	})
 
+	it.each([true, false])(
+		"exposes the chat TTS preference (%s) without prescribing a speech tool call",
+		async (enabled) => {
+			mocks.sessionMeta = JSON.stringify({ tts_enabled: enabled, listening_mode: "always-on" })
+			mocks.identity.soul = "Speech decisions belong to my SOUL instructions."
+			const prompt = await buildSystemPrompt({
+				settings,
+				cleanMessages: [],
+				agent: null,
+				workspace: settings.workspace,
+				sessionId: "voice-chat",
+			})
+			expect(prompt).toContain(`"tts_enabled":${enabled}`)
+			expect(prompt).toContain('"listening_mode":"always-on"')
+			expect(prompt).toContain(mocks.identity.soul)
+			expect(prompt).not.toContain("must call generate_speech")
+		},
+	)
+
 	it("does not add attached-image guidance to text-only chats", async () => {
 		const prompt = await buildSystemPrompt({
 			settings,

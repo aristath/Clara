@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { messageHasContent, normalizeContent, textContent } from "./types"
+import { messageHasContent, normalizeContent, parseStoredContent, serializeContent, textContent } from "./types"
 
 describe("messageHasContent", () => {
 	it("rejects empty text placeholders", () => {
@@ -14,4 +14,15 @@ describe("messageHasContent", () => {
 		).toBe(true)
 		expect(messageHasContent(normalizeContent({ parts: [{ type: "image", assetId: "asset-1" }] }))).toBe(true)
 	})
+})
+
+it("preserves speech provenance through persistence and normalizes unknown sources away", () => {
+	const content = normalizeContent({ parts: [{ type: "text", text: "Hello", source: "speech" }] })
+	expect(parseStoredContent(serializeContent(content))).toEqual({
+		version: 1,
+		parts: [{ type: "text", text: "Hello", source: "speech" }],
+	})
+	expect(normalizeContent({ parts: [{ type: "text", text: "Hello", source: "unknown" }] })).toEqual(
+		textContent("Hello"),
+	)
 })

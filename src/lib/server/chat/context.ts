@@ -21,6 +21,7 @@ import { contentText, normalizeContent } from "$lib/types/chat"
 import { loadActiveContext, type ContextMessage } from "./context-store"
 import { getSessionsHandle } from "../core/user-db"
 import { parseAutonomySessionMetadata } from "./internal-sessions"
+import { chatVoiceSettings, type VoiceSession } from "./voice-settings"
 import { loadHeartbeatInstructions } from "../autonomy/heartbeat"
 
 export interface ChatContextInput {
@@ -232,6 +233,16 @@ export async function buildSystemPrompt(input: {
 			const message = err instanceof Error ? err.message : String(err)
 			console.warn(`HEARTBEAT.md lookup skipped: ${message}`)
 		}
+	}
+
+	if (input.sessionId) {
+		const session = getSessionsHandle().stmts.getSession.get(input.sessionId) as VoiceSession | undefined
+		if (session)
+			parts.push(
+				llmString("system.chat_voice_preferences", {
+					preferences: JSON.stringify(chatVoiceSettings({ ...session, id: input.sessionId })),
+				}),
+			)
 	}
 
 	// Identity belongs to chat context. Task execution does not load SOUL/USER.

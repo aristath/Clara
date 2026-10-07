@@ -72,7 +72,10 @@ export async function toOpenAIMessage(
 	).filter((url): url is string => Boolean(url))
 	if (!hasImages && nativeVideos.length === 0) {
 		const text = contentText(content)
-		return { role: "user", content: [contextNote, text].filter(Boolean).join("\n\n") }
+		return {
+			role: "user",
+			content: [speechInputNote(content.parts), contextNote, text].filter(Boolean).join("\n\n"),
+		}
 	}
 
 	// Resolve image data URLs in parallel — sequential awaits would re-read the
@@ -120,6 +123,8 @@ export async function toOpenAIMessage(
 		})
 	}
 	if (contextNote) parts.unshift({ type: "text", text: contextNote })
+	const speechNote = speechInputNote(content.parts)
+	if (speechNote) parts.unshift({ type: "text", text: speechNote })
 	for (const url of nativeVideos) {
 		parts.push({ type: "video_url", video_url: { url } })
 	}
@@ -141,6 +146,12 @@ async function nativeVideoUrl(context: ExternalContextPart): Promise<string | nu
 	} catch {
 		return null
 	}
+}
+
+function speechInputNote(parts: { type: string; source?: string }[]): string {
+	return parts.some((part) => part.type === "text" && part.source === "speech")
+		? llmString("chat.speech_input_note")
+		: ""
 }
 
 function externalContextNote(contexts: ExternalContextPart[]): string {
@@ -209,6 +220,8 @@ export function toCompactionWireMessages(
 	const parts: (OpenAI.Chat.ChatCompletionContentPart | VllmVideoContentPart)[] = []
 	const contextNote = externalContextNote(contexts)
 	if (contextNote) parts.push({ type: "text", text: contextNote })
+	const speechNote = speechInputNote(content.parts)
+	if (speechNote) parts.push({ type: "text", text: speechNote })
 	for (const part of content.parts) {
 		if (part.type === "text" && part.text.trim()) parts.push({ type: "text", text: part.text })
 		if (part.type === "image") {

@@ -8,10 +8,11 @@ the existing shared audio player. Cached clips remain playable offline. Terminal
 users can run `/audio N` to open a clip in the desktop audio player.
 
 Each chat's **Chat settings** (web and Android) has **Use TTS on this chat**.
-It is off by default and saved per chat. When enabled, ordinary text and voice
-messages both receive an automatic Qwen speech attachment for Clara's reply.
-Replies that already contain generated audio are not spoken twice. Automatic
-playback still follows the shared output device and auto-play preference.
+It is off by default and saved per chat. The model receives `tts_enabled` and
+`listening_mode` as chat preferences in its context. Clara decides whether to
+call `generate_speech` according to her instructions, including SOUL. The app
+does not generate audio automatically after a response. Generated clips still
+attach to chat and playback follows the shared output device and auto-play preference.
 Android's separate phone voice conversation uses Android TextToSpeech.
 
 **Wake word** in Chat settings selects **Disabled**, **Enabled**, or **Always-on**.
@@ -369,3 +370,13 @@ loading it on the GPU. Arbitrary Transformers keyword arguments are deliberately
 not advertised: the installed Qwen generator ignores them. Model loading
 options such as device, dtype and attention implementation are service
 configuration, rather than per-utterance parameters; inference remains on B60.
+
+### Spoken input and automatic replies
+
+Wake-word and always-on commands persist as text with speech-transcription
+provenance. The model receives a short note identifying spoken input, including
+when a command steers an active response or is replayed from chat history. No
+microphone audio is attached to these commands.
+
+Speech generation is an explicit model tool choice. Chat completion does not
+invoke TTS, including for spoken input or chats with the TTS preference enabled.

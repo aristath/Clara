@@ -137,7 +137,7 @@ it("shows wake detection and live text inside the composer, preserves drafts, an
 	const history = await context.request.get(`${baseURL}/api/sessions/${voiceSessionId}/messages`)
 	const messages = (await history.json()) as { role: string; content: { parts: unknown[] } }[]
 	expect(messages.filter((row) => row.role === "user").map((row) => row.content.parts)).toEqual([
-		[{ type: "text", text: "Open my calendar" }],
+		[{ type: "text", text: "Open my calendar", source: "speech" }],
 	])
 	state = { ...state, phase: "listening", partial: "", wakeDetected: false }
 	await preview.waitFor({ state: "hidden" })
