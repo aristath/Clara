@@ -116,6 +116,23 @@ class GpuGatewayTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CrossProcessGpuTests(unittest.TestCase):
+    def test_another_process_cannot_allocate_while_gateway_owns_gpu(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, "ROOT", Path(folder)):
+            owner = server.GpuLock()
+            code = (
+                "import fcntl,sys; f=open(sys.argv[1],'a'); "
+                "fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)"
+            )
+            args = [sys.executable, "-c", code, str(Path(folder) / "gpu.lock")]
+            owner.acquire()
+            try:
+                blocked = subprocess.run(args, capture_output=True)
+                self.assertNotEqual(blocked.returncode, 0)
+                self.assertIn(b"BlockingIOError", blocked.stderr)
+            finally:
+                owner.release()
+            self.assertEqual(subprocess.run(args, capture_output=True).returncode, 0)
+
     def test_independent_gateways_cannot_acquire_one_gpu(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(server, "ROOT", Path(folder)):
             owner, contender = server.GpuLock(), server.GpuLock()
@@ -127,6 +144,18 @@ class CrossProcessGpuTests(unittest.TestCase):
 
 
 class ResidentGpuTests(GpuGatewayTests):
+    async def test_tts_never_loads_when_asr_cannot_confirm_sleep(self):
+        server.lock.acquire()
+        with (
+            patch.object(server, "asr_residency", side_effect=RuntimeError("sleep unconfirmed")),
+            patch.object(server, "load_model") as load,
+            patch.object(server, "unload_model"),
+            self.assertRaisesRegex(RuntimeError, "sleep unconfirmed"),
+        ):
+            server.synthesize(server.SpeechInput(input="Hi"), None, threading.Event())
+        load.assert_not_called()
+        self.assertFalse(server.lock.locked())
+
     async def test_cancelled_sleep_is_joined_before_asr_restore_and_gpu_release(self):
         entered, finish_sleep = threading.Event(), threading.Event()
         events = []
