@@ -227,6 +227,7 @@ class Incremental:
 
 
 class Recorded(Options):
+    max_new_tokens: int = Field(default=1024, ge=64, le=4096)
     audio: str = Field(min_length=1, max_length=90_000_000)
 
 
