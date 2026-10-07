@@ -17,6 +17,8 @@ import re
 import threading
 import time
 from contextlib import asynccontextmanager, suppress
+from contextvars import copy_context
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -108,12 +110,25 @@ app = FastAPI(lifespan=lifespan)
 async def native_call(function, *args, **kwargs):
     # A cancelled HTTP/WS task must not release admission while its native GPU
     # thread still runs. Join it before propagating cancellation.
-    task = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
+    # Use an executor future rather than a child Task: event-loop shutdown
+    # cancels Tasks directly, even when a parent shields them.
+    task = asyncio.get_running_loop().run_in_executor(
+        None, copy_context().run, partial(function, *args, **kwargs)
+    )
     try:
         return await asyncio.shield(task)
     except asyncio.CancelledError:
+        # Shutdown and disconnect can both cancel the request. Keep shielding
+        # the native worker through every cancellation until its GPU work ends.
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                continue
+            except Exception:
+                break
         with suppress(Exception):
-            await task
+            task.result()
         raise
 
 

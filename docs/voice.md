@@ -199,6 +199,11 @@ Read-only requests and image cancellation are forwarded without acquiring the
 GPU. Generation reserves the B60 until the native job is completed, failed or
 cancelled; cancelling a running image does not release the reservation early.
 An overlapping generation returns HTTP 409 before another job is submitted.
+Image and speech generation require an explicit healthy, idle, nonresident ASR
+confirmation before allocating GPU memory. Native sleep/wake and decode work
+are joined through repeated request cancellations before admission is released.
+An image request that disconnects before submission restores ASR and releases
+its reservation; after submission starts, an uncertain result retains ownership.
 
 The gateway persists image ownership in `~/qwen3-tts-b60/image-active.json` so a
 restart can resume monitoring the job. If a submission response is lost, it

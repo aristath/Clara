@@ -127,6 +127,103 @@ class CrossProcessGpuTests(unittest.TestCase):
 
 
 class ResidentGpuTests(GpuGatewayTests):
+    async def test_cancelled_sleep_is_joined_before_asr_restore_and_gpu_release(self):
+        entered, finish_sleep = threading.Event(), threading.Event()
+        events = []
+
+        def control(action):
+            self.assertTrue(server.lock.locked())
+            if action == "sleep":
+                entered.set()
+                finish_sleep.wait(2)
+            events.append(action)
+
+        with (
+            patch.object(server, "asr_residency", side_effect=control),
+            self.upstream(lambda request: self.fail("Cancelled request reached image backend")),
+        ):
+            task = asyncio.create_task(
+                self.client.post("/sdcpp/v1/img_gen", json={"prompt": "square"})
+            )
+            try:
+                await asyncio.wait_for(asyncio.to_thread(entered.wait), 1)
+                task.cancel()
+                await asyncio.sleep(0.01)
+                task.cancel()
+                await asyncio.sleep(0.01)
+                self.assertFalse(task.done())
+                self.assertTrue(server.lock.locked())
+            finally:
+                finish_sleep.set()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+        self.assertEqual(events, ["sleep", "wake"])
+        self.assertFalse(server.lock.locked())
+        self.assertFalse(server.IMAGE_LEASE.exists())
+
+    async def test_residency_requires_explicit_success_idle_and_expected_state(self):
+        original = httpx.Client
+        for action, resident in [("sleep", False), ("wake", True)]:
+            for invalid in [
+                {},
+                {"ok": True, "active": False, "resident": not resident},
+                {"ok": False, "active": False, "resident": resident},
+                {"ok": True, "resident": resident},
+                {"ok": True, "active": True, "resident": resident},
+            ]:
+                with (
+                    self.subTest(action=action, status=invalid),
+                    patch.object(server, "ASR_PERSISTENT", "http://asr"),
+                    patch.object(
+                        server.httpx,
+                        "Client",
+                        side_effect=lambda value=invalid, **kwargs: original(
+                            transport=httpx.MockTransport(
+                                lambda request: httpx.Response(200, json=value)
+                            )
+                        ),
+                    ),
+                    self.assertRaises(RuntimeError),
+                ):
+                    server.asr_residency(action)
+
+    async def test_body_disconnect_releases_reservation_without_submitting(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+
+        from starlette.requests import ClientDisconnect
+
+        events = []
+        request = SimpleNamespace(method="POST", body=AsyncMock(side_effect=ClientDisconnect()))
+        with (
+            patch.object(server, "asr_residency", side_effect=events.append),
+            self.upstream(lambda request: self.fail("Disconnected body reached image backend")),
+            self.assertRaises(ClientDisconnect),
+        ):
+            await server.image_gateway("sdcpp/v1/img_gen", request)
+        self.assertEqual(events, ["sleep", "wake"])
+        self.assertFalse(server.lock.locked())
+        self.assertFalse(server.IMAGE_LEASE.exists())
+
+    async def test_cancelled_submission_retains_durable_reservation_and_reports_error(self):
+        entered = asyncio.Event()
+
+        async def backend(request):
+            entered.set()
+            await asyncio.Event().wait()
+
+        with self.upstream(backend):
+            task = asyncio.create_task(
+                self.client.post("/sdcpp/v1/img_gen", json={"prompt": "square"})
+            )
+            await asyncio.wait_for(entered.wait(), 1)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertTrue(server.lock.locked())
+        self.assertEqual(json.loads(server.IMAGE_LEASE.read_text()), {"status": "submitting"})
+        self.assertIsNotNone(server.gpu_error)
+
     async def test_completed_image_releases_lock_when_asr_needs_to_restart(self):
         def residency(action):
             if action == "wake":
