@@ -437,6 +437,39 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			finishRun(run, "error", terminalError)
 			return
 		}
+		if (run.voiceReply && !run.streamEvents.slice(run.messageEventStart).some((event) => event.type === "audio")) {
+			const reply = run.streamEvents
+				.slice(run.messageEventStart)
+				.filter((event) => event.type === "text")
+				.map((event) => event.text)
+				.join("")
+				.trim()
+			if (reply && !signal.aborted) {
+				// Use ordinary tool admission, persistence, attachments and auto-play.
+				// A speech failure leaves the completed text response available.
+				const chunks = reply.match(/[\s\S]{1,1800}/g) ?? []
+				if (chunks.length <= 8)
+					await executeToolCalls({
+						run,
+						requestIndex: iterations + 1,
+						workspace,
+						toolExposure,
+						toolCalls: [
+							{
+								index: 0,
+								id: crypto.randomUUID(),
+								type: "function",
+								function: {
+									name: "generate_speech",
+									arguments: JSON.stringify({ text: chunks.length === 1 ? chunks[0] : chunks }),
+								},
+							},
+						],
+						onParts: (parts) => emitRunParts(run, parts),
+					})
+				else emitChatActivity(run, "voice.reply.failed", { error: "Reply exceeds the automatic speech limit" })
+			}
+		}
 
 		// Automatic compaction is a preflight operation. Replacing the transcript
 		// after the response has already streamed creates a client-visible gap and

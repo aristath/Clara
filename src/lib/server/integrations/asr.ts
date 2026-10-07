@@ -34,6 +34,10 @@ const languageCodes: Record<string, string> = {
 	romanian: "ro",
 }
 
+export function recognitionLanguageCode(language: string | null): string | null {
+	return language ? (languageCodes[language.toLowerCase()] ?? null) : null
+}
+
 export interface RecognitionOptions {
 	language?: string
 	context?: string
@@ -41,6 +45,10 @@ export interface RecognitionOptions {
 }
 
 export interface RecognitionStatus {
+	backend?: string
+	streaming?: boolean
+	resident?: boolean | null
+	chunk_seconds?: number
 	ok: boolean
 	model: string
 	device: string
@@ -135,5 +143,5 @@ export async function recognizeWav(
 		)
 	)
 		throw new Error("Invalid ASR transcript")
-	return { ...value, language: value.language ? (languageCodes[value.language.toLowerCase()] ?? null) : null }
+	return { ...value, language: recognitionLanguageCode(value.language) }
 }

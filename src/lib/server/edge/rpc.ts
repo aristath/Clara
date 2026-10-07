@@ -267,8 +267,10 @@ export function mobileSettingsSnapshot(settings: Settings): Record<string, unkno
 	return {
 		...redactedSettings(settings),
 		device: redactSecrets({
+			audioInputDevice: settings.audioInputDevice ?? "",
 			audioOutputDevice: settings.audioOutputDevice ?? "",
 			audioAutoPlay: settings.audioAutoPlay !== false,
+			wakeWord: settings.wakeWord,
 			llmBaseUrl: settings.llmBaseUrl,
 			llmApiKey: settings.llmApiKey,
 			defaultModel: settings.defaultModel,

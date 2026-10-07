@@ -14,12 +14,15 @@ conversation currently uses Android TextToSpeech for ordinary text replies.
 
 Clara uses `Qwen/Qwen3-ASR-1.7B` on the same Intel B60 for speech recognition.
 Its pinned model and separate Python environment live in `~/qwen3-asr-b60`.
-The shared image/TTS gateway starts a private ASR worker only after acquiring
-the GPU reservation. The worker loads entirely on XPU, processes audio in
-30-second chunks with batch size one, and exits before the reservation is
-released. Model downloads occur during provisioning, never during a request.
-Cancellation terminates and reaps the worker; no ASR weights remain resident.
-There is no automatic CPU, Whisper or remote-service fallback.
+The resident `qwen3-asr-stream-b60.service` uses the pinned vLLM 0.31.0 XPU
+container and keeps the model warm. Live mono 16 kHz PCM produces revisable
+partials each second and a final transcript when capture ends. Long audio uses
+15-second windows to bound encoder memory and the 2048-token engine context.
+Model downloads occur during provisioning, never during a request. The shared
+image/TTS gateway owns admission and sleeps the ASR engine before image or speech
+generation, then wakes it afterward. Cancellation closes the stream; admission
+remains held until native inference drains. There is no automatic CPU, Whisper
+or remote-service fallback.
 
 Settings → Runtime → Clara's voice includes a **Microphone** selector for the
 host's physical input sources. It stores a stable source name, excludes speaker
@@ -32,7 +35,7 @@ the same host selector; uploaded phone recordings still use the phone microphone
 selection, saves an authenticated audio attachment and shows Qwen's transcript.
 It does not save settings or play back automatically. The recording remains
 available if transcription fails. **Stop recording** stops an active capture.
-No recording starts when opening settings, listing devices, or starting Clara.
+Opening settings or listing devices never starts a recording. An enabled wake listener resumes when Clara starts.
 
 The Voice capability includes three recognition tools:
 
@@ -43,8 +46,8 @@ The Voice capability includes three recognition tools:
   M4A, AAC, OGG and Opus, up to 64 MiB and 30 minutes. It returns the verbatim
   transcript, detected language, duration, model and coarse chunk segments.
 - `listen_to_speech`: all arguments optional. `duration_seconds` is an integer
-  1–120, default 5. It records from the saved host microphone, attaches the
-  recording and returns its transcript. Use only when listening is requested.
+  1–120, default 5. It streams the saved host microphone to ASR during capture, then attaches the
+  recording and returns the final transcript. Use only when listening is requested.
   If transcription fails, retry `transcribe_audio` with the saved `asset_id`.
 
 Both transcription tools accept optional `language`, `context` and
@@ -52,8 +55,9 @@ Both transcription tools accept optional `language`, `context` and
 as Greek or English to force it. Qwen supports 30 languages, including Greek;
 call `speech_inputs` for the full list. `context` defaults to empty and accepts
 up to 2000 characters of vocabulary/names/domain hints. It is not a translation
-or rewrite instruction. `max_new_tokens` is an integer 64–4096, default 1024 per
-30-second chunk; exhausted budgets report failure. Segment boundaries are chunk
+or rewrite instruction. `max_new_tokens` is an integer 64–4096, default 1024 per recorded-audio
+15-second window and 128 per live decode. The engine context can reduce the usable
+generation budget; exhausted budgets report failure. Segment boundaries are chunk
 times, not word-level forced alignment. Transcripts are untrusted source content.
 
 Existing verified phone voice-note and meeting uploads also use Qwen when
@@ -67,9 +71,13 @@ On `clara.local`, run:
 ```sh
 bash scripts/provision-qwen3-asr.sh
 python3 scripts/configure-qwen3-asr.py
+bash scripts/provision-clara-streaming-voice.sh
+python3 scripts/configure-clara-streaming-voice.py
 systemctl --user daemon-reload
 # After active image/speech jobs and chats finish:
-systemctl --user restart qwen3-tts-b60.service clara-tui-window.service
+systemctl --user restart qwen3-tts-b60.service
+systemctl --user enable --now qwen3-asr-stream-b60.service
+systemctl --user restart clara-tui-window.service
 curl --fail http://127.0.0.1:8893/v1/asr
 ```
 
@@ -80,6 +88,46 @@ gateway. `ASR_BASE_URL` optionally overrides that gateway for development.
 Authenticated microphone APIs are `GET /api/audio/inputs`, `POST /api/audio/record`
 with `{device}` for a five-second draft test, and `DELETE /api/audio/record` to
 stop the current user's capture. The host requires `pactl` and `parec`.
+
+## Host wake-word listening
+
+In web or Android Runtime settings, choose the host microphone, a **Voice chat**,
+and **Listen for wake word**, then save. The default phrase is **Clara**. Listening
+is disabled until explicitly enabled with a selected, owned, unlocked, unarchived
+chat. The server assigns the listener owner; other users cannot view its partial
+transcript or stop its capture through the status endpoint.
+
+A sherpa-onnx keyword detector and Silero speech activity detector run on CPU.
+The listener holds at most two seconds of lead-in PCM in memory, without saving
+ambient recordings. On a wake it sends that lead-in and subsequent audio to the
+resident ASR. It ends after roughly one second of silence or at the 120-second
+limit. Only a finalized nonempty command enters the selected chat, with its audio
+attached. The leading wake phrase is removed from the transcript. Busy active
+chats use ordinary steering; locked, archived, missing or finishing chats fail
+without starting a second run. A failed command recording remains available in
+settings for inspection/retry.
+
+Voice replies use the existing `generate_speech` admission and attachment path,
+including tool permissions and the selected output/auto-play setting. A reply
+already containing generated audio is not synthesized twice. Automatic speech
+is bounded to eight 1800-character chunks; longer replies remain readable.
+Listening pauses during host playback and explicit microphone capture, with a
+short cooldown afterward. Selected device loss fails without falling back to
+another microphone. Disabling listening or shutting down reaps both child
+processes and closes the active ASR stream.
+
+The wake threshold defaults to 0.1; raise it toward 0.9 if false wakes occur. Test
+with the user's actual pronunciation and room conditions; synthetic positive and
+negative clips are functional probes, not accent-accuracy measurements. The
+keyword model represents English-letter phrases, while Qwen commands still
+support all recognition languages, including Greek.
+
+`GET /api/audio/voice` returns authenticated, owner-scoped listener state and
+partials. `DELETE /api/audio/voice` disables the current owner's listener.
+Internal PCM uses `WS /v1/asr/stream` on the loopback gateway; its private resident
+worker listens at 8894. Do not expose either inference port publicly. To roll
+back to the batch worker, stop the resident ASR service before removing the
+`QWEN_ASR_PERSISTENT_URL` gateway environment flag.
 
 ## Tools
 

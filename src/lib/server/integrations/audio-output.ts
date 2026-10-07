@@ -11,6 +11,10 @@ import { error } from "../http-kit"
 const exec = promisify(execFile)
 let active: { userId: string; controller: AbortController } | null = null
 
+export function isAudioPlaybackActive(): boolean {
+	return active !== null
+}
+
 export interface AudioOutput {
 	id: string
 	label: string

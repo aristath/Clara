@@ -22,6 +22,8 @@ internal fun storedBasicSettingsDrafts(drafts: BasicSettingsDrafts): String =
 				put("audioInputDevice", runtime.audioInputDevice)
 				put("audioOutputDevice", runtime.audioOutputDevice)
 				put("audioAutoPlay", runtime.audioAutoPlay)
+				put("wakeEnabled", runtime.wakeEnabled); put("wakePhrase", runtime.wakePhrase)
+				put("wakeSessionId", runtime.wakeSessionId); put("wakeThreshold", runtime.wakeThreshold)
 				put("llmBaseUrl", runtime.llmBaseUrl)
 				put("defaultModel", runtime.defaultModel)
 				put("urlSummarizerBaseUrl", runtime.urlSummarizerBaseUrl)
@@ -94,6 +96,8 @@ private fun JsonObject.toRuntimeDraft(): RuntimeSettingsDraft? {
 		audioInputDevice = string("audioInputDevice").orEmpty(),
 		audioOutputDevice = string("audioOutputDevice").orEmpty(),
 		audioAutoPlay = bool("audioAutoPlay") ?: true,
+		wakeEnabled = bool("wakeEnabled") ?: false, wakePhrase = string("wakePhrase") ?: "Clara",
+		wakeSessionId = string("wakeSessionId").orEmpty(), wakeThreshold = string("wakeThreshold") ?: "0.1",
 		llmBaseUrl = string("llmBaseUrl") ?: return null,
 		llmApiKey = "",
 		defaultModel = string("defaultModel") ?: return null,

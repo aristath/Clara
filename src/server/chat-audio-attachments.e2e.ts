@@ -93,6 +93,11 @@ beforeAll(async () => {
 				outputs: [{ id: "jabra-stable", label: "Jabra", available: true, isDefault: true }],
 			}),
 	}))
+	vi.doMock("$lib/server/audio/voice-listener", () => ({
+		configureVoiceListener: () => Promise.resolve(),
+		stopVoiceListener: () => Promise.resolve(),
+		voiceListenerStatus: () => ({ phase: "disabled", partial: "", error: "", assetId: "", owned: true }),
+	}))
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: claraDir,
 		SHARED_DIR: join(claraDir, "shared"),
@@ -204,11 +209,15 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/integrations/tts")
 	vi.doUnmock("$lib/server/integrations/audio-output")
+	vi.doUnmock("$lib/server/audio/voice-listener")
 	vi.doUnmock("$lib/server/llm/loop-protected-chat")
 })
 
 describe("automatic audio attachments", () => {
-	it("saves the output selection and autoplay toggle from the real settings panel", async () => {
+	it("saves the output, autoplay and selected wake-word chat from the real settings panel", async () => {
+		const selected = (await (
+			await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Spoken commands" }) })
+		).json()) as { id: string }
 		const page = await context.newPage()
 		await page.goto("/app/settings")
 		const output = page.getByRole("combobox", { name: "Audio output", exact: true })
@@ -217,6 +226,12 @@ describe("automatic audio attachments", () => {
 		const autoplay = page.getByRole("checkbox", { name: "Automatically play generated speech" })
 		expect(await autoplay.isChecked()).toBe(true)
 		await autoplay.uncheck()
+		const wake = page.getByRole("checkbox", { name: "Listen for wake word", exact: true })
+		expect(await wake.isChecked()).toBe(false)
+		expect(await page.getByRole("textbox", { name: "Wake phrase", exact: true }).inputValue()).toBe("Clara")
+		await page.getByRole("combobox", { name: "Voice chat", exact: true }).click()
+		await page.getByRole("option", { name: "Spoken commands", exact: true }).click()
+		await wake.check()
 		await Promise.all([
 			page.waitForResponse(
 				(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
@@ -226,12 +241,22 @@ describe("automatic audio attachments", () => {
 		const saved = (await (await api("/api/settings")).json()) as {
 			audioOutputDevice: string
 			audioAutoPlay: boolean
+			wakeWord: { enabled: boolean; phrase: string; sessionId: string; threshold: number; userId: string }
 		}
-		expect(saved).toMatchObject({ audioOutputDevice: "jabra-stable", audioAutoPlay: false })
+		expect(saved).toMatchObject({
+			audioOutputDevice: "jabra-stable",
+			audioAutoPlay: false,
+			wakeWord: { enabled: true, phrase: "Clara", sessionId: selected.id, threshold: 0.1 },
+		})
 		await page.reload()
 		await output.waitFor({ state: "visible" })
 		expect(await output.inputValue()).toBe("Jabra")
 		expect(await autoplay.isChecked()).toBe(false)
+		expect(await wake.isChecked()).toBe(true)
+		expect(await page.getByRole("combobox", { name: "Voice chat", exact: true }).inputValue()).toBe(
+			"Spoken commands",
+		)
+		await wake.uncheck()
 		await autoplay.check()
 		await Promise.all([
 			page.waitForResponse(

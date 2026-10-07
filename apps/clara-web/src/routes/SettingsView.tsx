@@ -93,6 +93,12 @@ export function SettingsView() {
 	})
 	const audioQuery = useQuery({ queryKey: ["audio-outputs"], queryFn: () => clara.audio.outputs(), retry: false })
 	const inputQuery = useQuery({ queryKey: ["audio-inputs"], queryFn: () => clara.audio.inputs(), retry: false })
+	const voiceChats = useQuery({ queryKey: ["voice-chats"], queryFn: () => clara.sessions.list() })
+	const voiceStatus = useQuery({
+		queryKey: ["voice-status"],
+		queryFn: () => clara.audio.voiceStatus(),
+		refetchInterval: 1000,
+	})
 	const microphoneTest = useMutation({ mutationFn: (device: string) => clara.audio.testMicrophone(device) })
 	const audioTest = useMutation({ mutationFn: (device: string) => clara.audio.test(device) })
 
@@ -356,7 +362,7 @@ export function SettingsView() {
 								/>
 								<Text size="sm" c="dimmed">
 									Speech recognition uses Qwen3-ASR. Test microphone records five seconds and shows
-									the transcript. Listening starts only when requested.
+									the transcript. Wake listening starts when enabled below.
 								</Text>
 								<Group>
 									<Button
@@ -404,6 +410,71 @@ export function SettingsView() {
 											src={`/api/assets/${microphoneTest.data.assetId}`}
 											aria-label="Microphone test recording"
 										/>
+									</Stack>
+								)}
+								<Checkbox
+									label="Listen for wake word"
+									checked={draft.wakeEnabled}
+									description="Uses the selected host microphone and a CPU detector. Only commands after the wake word are saved and sent to the chosen chat. Save to apply."
+									onChange={(event) => patch({ wakeEnabled: event.currentTarget.checked })}
+								/>
+								<TextInput
+									label="Wake phrase"
+									value={draft.wakePhrase}
+									maxLength={64}
+									onChange={(event) => patch({ wakePhrase: event.currentTarget.value })}
+								/>
+								<Select
+									label="Voice chat"
+									placeholder="Select a chat"
+									searchable
+									value={draft.wakeSessionId || null}
+									onChange={(value) => patch({ wakeSessionId: value ?? "" })}
+									data={(voiceChats.data ?? [])
+										.filter((chat) => !chat.locked && !chat.archived_at)
+										.map((chat) => ({ value: chat.id, label: chat.name || "Untitled chat" }))}
+								/>
+								<NumberInput
+									label="Wake threshold"
+									description="Lower values detect more readily; raise this if Clara wakes by mistake. Test with your pronunciation."
+									min={0.1}
+									max={0.9}
+									step={0.05}
+									decimalScale={2}
+									value={draft.wakeThreshold}
+									onChange={(value) => patch({ wakeThreshold: Number(value) })}
+								/>
+								{voiceStatus.data?.owned && (
+									<Stack gap="xs">
+										<Text size="sm">Voice listener: {voiceStatus.data.phase}</Text>
+										{voiceStatus.data.partial && <Text size="sm">{voiceStatus.data.partial}</Text>}
+										{voiceStatus.data.error && (
+											<Text size="sm" c="red" role="alert">
+												{voiceStatus.data.error}
+											</Text>
+										)}
+										{voiceStatus.data.assetId && (
+											<audio
+												controls
+												aria-label="Last voice command"
+												src={`/api/assets/${voiceStatus.data.assetId}`}
+											/>
+										)}
+										<Button
+											size="xs"
+											variant="subtle"
+											onClick={() =>
+												void clara.audio
+													.stopVoice()
+													.then(() => {
+														patch({ wakeEnabled: false })
+														void voiceStatus.refetch()
+													})
+													.catch((err: Error) => setNotice(err.message))
+											}
+										>
+											Stop wake listening
+										</Button>
 									</Stack>
 								)}
 								<Checkbox
@@ -1563,6 +1634,10 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		audioInputDevice: settings.audioInputDevice ?? "",
 		audioOutputDevice: settings.audioOutputDevice ?? "",
 		audioAutoPlay: settings.audioAutoPlay !== false,
+		wakeEnabled: settings.wakeWord?.enabled ?? false,
+		wakePhrase: settings.wakeWord?.phrase ?? "Clara",
+		wakeSessionId: settings.wakeWord?.sessionId ?? "",
+		wakeThreshold: settings.wakeWord?.threshold ?? 0.1,
 		activityHeartbeatMs: settings.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 		contextSize: settings.contextSize ?? 0,
 		contextCompactionEnabled: contextCompaction.enabled !== false,
@@ -1615,6 +1690,12 @@ function payloadFromDraft(
 		audioInputDevice: draft.audioInputDevice,
 		audioOutputDevice: draft.audioOutputDevice,
 		audioAutoPlay: draft.audioAutoPlay,
+		wakeWord: {
+			enabled: draft.wakeEnabled,
+			phrase: draft.wakePhrase,
+			sessionId: draft.wakeSessionId,
+			threshold: draft.wakeThreshold,
+		},
 		llmBaseUrl: draft.llmBaseUrl,
 		llmApiKey: draft.llmApiKey,
 		defaultModel: draft.defaultModel,

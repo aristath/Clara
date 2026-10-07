@@ -29,6 +29,7 @@ const DEVICE_SETTINGS_KEY = "device_settings"
 
 function deviceDefaults(): DeviceSettings {
 	return {
+		wakeWord: { enabled: false, phrase: "Clara", sessionId: "", threshold: 0.1 },
 		audioInputDevice: "",
 		audioOutputDevice: "",
 		audioAutoPlay: true,
@@ -111,6 +112,7 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 	const autonomy = pickAutonomySettings(raw.autonomy)
 	const soulUpdate = pickSoulUpdate(raw.soulUpdate)
 	return {
+		...(isRecord(raw.wakeWord) ? { wakeWord: raw.wakeWord as NonNullable<DeviceSettings["wakeWord"]> } : {}),
 		...(typeof raw.audioInputDevice === "string" ? { audioInputDevice: raw.audioInputDevice.trim() } : {}),
 		...(typeof raw.audioOutputDevice === "string" ? { audioOutputDevice: raw.audioOutputDevice.trim() } : {}),
 		...(typeof raw.audioAutoPlay === "boolean" ? { audioAutoPlay: raw.audioAutoPlay } : {}),

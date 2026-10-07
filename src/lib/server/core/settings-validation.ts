@@ -123,6 +123,26 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		if (typeof input.audioAutoPlay !== "boolean") throw new Error("audioAutoPlay must be a boolean")
 		result.audioAutoPlay = input.audioAutoPlay
 	}
+	if (input.wakeWord !== undefined) {
+		if (!isRecord(input.wakeWord)) throw new Error("wakeWord must be an object")
+		const wake = input.wakeWord
+		if (typeof wake.enabled !== "boolean") throw new Error("wakeWord.enabled must be a boolean")
+		const phrase = asString(wake.phrase, "wakeWord.phrase").trim()
+		if (!/^[A-Za-z][A-Za-z ':-]{0,63}$/.test(phrase))
+			throw new Error("Wake phrase must be 1-64 English letters, spaces or punctuation")
+		const sessionId = asString(wake.sessionId, "wakeWord.sessionId").trim()
+		if (sessionId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId))
+			throw new Error("Select a valid voice chat")
+		if (wake.enabled && !sessionId) throw new Error("Select a chat before enabling wake-word listening")
+		if (
+			typeof wake.threshold !== "number" ||
+			!Number.isFinite(wake.threshold) ||
+			wake.threshold < 0.1 ||
+			wake.threshold > 0.9
+		)
+			throw new Error("Wake threshold must be 0.1-0.9")
+		result.wakeWord = { enabled: wake.enabled, phrase, sessionId, threshold: wake.threshold }
+	}
 	if (input.browserSearchBaseUrl !== undefined) {
 		result.browserSearchBaseUrl = asString(input.browserSearchBaseUrl, "browserSearchBaseUrl").trim()
 	}

@@ -64,10 +64,16 @@ describe("host microphone capture", () => {
 			}),
 		})
 		mocks.spawn.mockImplementation(() => {
-			queueMicrotask(() => child.stdout.emit("data", Buffer.alloc(64000)))
+			queueMicrotask(() => {
+				child.stdout.emit("data", Buffer.alloc(1))
+				child.stdout.emit("data", Buffer.alloc(63999))
+			})
 			return child
 		})
-		const result = await recordAudioAsset(1, "jabra")
+		const live: Buffer[] = []
+		const result = await recordAudioAsset(1, "jabra", undefined, (bytes) => live.push(bytes))
+		expect(live.every((bytes) => bytes.length % 2 === 0)).toBe(true)
+		expect(Buffer.concat(live).length).toBe(32000)
 		expect(result).toMatchObject({ asset: { id: "saved" }, device: "jabra", durationMs: 1000 })
 		expect(mocks.spawn).toHaveBeenCalledWith(
 			"parec",

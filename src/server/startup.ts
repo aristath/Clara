@@ -9,12 +9,14 @@ import { startAutomationScheduler } from "$lib/server/automations/scheduler"
 import { startAutomationEventDispatcher } from "$lib/server/automations/dispatcher"
 import { startClaraAutomationEventBridge } from "$lib/server/automations/clara-events"
 import { reconcileMcpPool } from "$lib/server/integrations/mcp-pool"
+import { configureVoiceListener } from "$lib/server/audio/voice-listener"
 
 let started = false
 
 export function startBackgroundServices(): void {
 	if (started) return
 	started = true
+	void configureVoiceListener().catch(() => console.error("Failed to configure voice listener"))
 	startClaraAutomationEventBridge()
 
 	try {

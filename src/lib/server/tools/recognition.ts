@@ -1,5 +1,6 @@
+import { listenToSpeech } from "../audio/listen"
 import { loadDeviceSettings } from "../core/settings"
-import { audioInputs, recordAudioAsset } from "../integrations/audio-input"
+import { audioInputs } from "../integrations/audio-input"
 import { recognitionStatus, type RecognitionOptions } from "../integrations/asr"
 import { transcriptionConfig, transcribeWorkspaceAudio, transcribeOwnedAudioAsset } from "../audio/transcription"
 import { inspectWorkspaceFile } from "../files/workspace"
@@ -112,13 +113,10 @@ export const recognitionTools: BuiltinTool[] = [
 		execute: async (args, ctx) => {
 			const recognition = options(args)
 			const duration = optionalFiniteNumberArg(args.duration_seconds, "duration_seconds") ?? 5
-			const recording = await recordAudioAsset(duration, undefined, ctx?.signal)
+			const recording = await listenToSpeech(duration, undefined, recognition, ctx?.signal)
 			try {
-				const result = await transcribeOwnedAudioAsset(recording.asset.id, {
-					config: qwenConfig(),
-					recognition,
-					signal: ctx?.signal,
-				})
+				if (!recording.transcript) throw new Error(recording.error ?? "Transcription failed")
+				const result = recording.transcript
 				return {
 					ok: true,
 					text: result.transcript || "No speech detected.",
