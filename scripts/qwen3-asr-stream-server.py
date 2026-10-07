@@ -69,7 +69,11 @@ def initialize():
         engine = LLM(
             model=str(ROOT),
             dtype="bfloat16",
-            gpu_memory_utilization=0.25,
+            # Reserve a fixed cache for one 2048-token session. The idle TTS
+            # gateway has its own XPU driver context, so percentage-based
+            # profiling over-reserves memory beside the resident image model.
+            gpu_memory_utilization=0.24,
+            kv_cache_memory_bytes=256 * 1024 * 1024,
             max_model_len=2048,
             max_num_batched_tokens=2048,
             max_num_seqs=1,
