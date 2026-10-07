@@ -3,6 +3,7 @@
 
 import asyncio
 import base64
+import fcntl
 import gc
 import io
 import json
@@ -12,7 +13,7 @@ import signal
 import subprocess
 import threading
 import time
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager, suppress
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -20,7 +21,7 @@ import httpx
 import numpy as np
 import soundfile as sf
 import torch
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from qwen_tts import Qwen3TTSModel, VoiceClonePromptItem
@@ -43,7 +44,63 @@ LANGUAGES = [
 ]
 VOICES = ["Vivian", "Serena", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden", "Ono_Anna", "Sohee"]
 DEFAULT_VOICE = os.environ.get("QWEN_TTS_VOICE", "Serena")
-lock = threading.Lock()
+
+
+class GpuLock:
+    def __init__(self):
+        self.thread = threading.Lock()
+        self.file = None
+
+    def acquire(self, blocking=True):
+        if not self.thread.acquire(blocking=blocking):
+            return False
+        try:
+            self.file = (ROOT / "gpu.lock").open("a")
+            fcntl.flock(self.file, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+            return True
+        except BlockingIOError:
+            self.file.close()
+            self.file = None
+            self.thread.release()
+            return False
+        except Exception:
+            if self.file:
+                self.file.close()
+            self.file = None
+            self.thread.release()
+            raise
+
+    def release(self):
+        fcntl.flock(self.file, fcntl.LOCK_UN)
+        self.file.close()
+        self.file = None
+        self.thread.release()
+
+    def locked(self):
+        return self.thread.locked()
+
+
+lock = GpuLock()
+ASR_PERSISTENT = os.environ.get("QWEN_ASR_PERSISTENT_URL", "").rstrip("/")
+
+
+def asr_residency(action):
+    if ASR_PERSISTENT:
+        with httpx.Client(timeout=30, trust_env=False) as client:
+            response = client.post(f"{ASR_PERSISTENT}/{action}")
+            response.raise_for_status()
+            if response.json().get("active"):
+                raise RuntimeError("Recognition has not released its active session")
+
+
+def wake_after_gpu_job():
+    # A completed image/speech remains valid. Release the file lock so a
+    # restarting ASR can initialize. Every next GPU job must still confirm
+    # sleep before allocating; an unavailable/active ASR fails closed.
+    with suppress(httpx.HTTPError, RuntimeError, ValueError):
+        asr_residency("wake")
+
+
 model = None
 model_mode = None
 gpu_name = ""
@@ -310,6 +367,7 @@ def synthesize(data, reference, cancelled, prompt_only=False):
     current = None
     item = None
     try:
+        asr_residency("sleep")
         current = load_model(data.mode)
         if cancelled.is_set():
             raise RuntimeError("Speech request cancelled")
@@ -419,7 +477,10 @@ def synthesize(data, reference, cancelled, prompt_only=False):
         current = None
         item = None
         unload_model()
-        lock.release()
+        try:
+            wake_after_gpu_job()
+        finally:
+            lock.release()
 
 
 @app.get("/health")
@@ -444,6 +505,17 @@ def asr_info():
         and (ASR_ROOT / "model" / "config.json").is_file()
         and (ASR_ROOT / ".venv/bin/python").is_file()
     )
+    resident = None
+    if ASR_PERSISTENT:
+        try:
+            with httpx.Client(timeout=2, trust_env=False) as client:
+                response = client.get(f"{ASR_PERSISTENT}/health")
+                response.raise_for_status()
+                status = response.json()
+                ready = status.get("ok") is True
+                resident = status.get("resident") is True
+        except (httpx.HTTPError, ValueError):
+            ready = False
     return {
         "ok": ready and gpu_error is None,
         "model": "Qwen3-ASR-1.7B",
@@ -452,7 +524,11 @@ def asr_info():
         "languages": ASR_LANGUAGES,
         "models": json.loads(manifest.read_text()) if manifest.is_file() else {},
         "max_duration_seconds": 1800,
-        "chunk_seconds": 30,
+        "backend": "vllm" if ASR_PERSISTENT else "transformers",
+        "streaming": bool(ASR_PERSISTENT),
+        "resident": resident,
+        "stream_chunk_seconds": 1.0 if ASR_PERSISTENT else None,
+        "chunk_seconds": 15 if ASR_PERSISTENT else 30,
         "defaults": {"language": None, "context": "", "max_new_tokens": 1024},
     }
 
@@ -555,6 +631,8 @@ async def asr(data: AsrInput, request: Request):
             409, "B60 is busy with image, speech or transcription; wait for the active request"
         )
     cancelled = threading.Event()
+    if ASR_PERSISTENT:
+        return await persistent_asr(data, request)
     task = asyncio.create_task(asyncio.to_thread(run_asr, data, cancelled))
     try:
         while not task.done():
@@ -568,6 +646,104 @@ async def asr(data: AsrInput, request: Request):
         raise
     except Exception as error:
         raise HTTPException(500, str(error)) from None
+
+
+async def persistent_asr(data, request):
+    global asr_active
+    asr_active = True
+    try:
+        await asyncio.to_thread(asr_residency, "wake")
+        async with httpx.AsyncClient(timeout=840, trust_env=False) as client:
+            task = asyncio.create_task(
+                client.post(f"{ASR_PERSISTENT}/v1/audio/transcriptions", json=data.model_dump())
+            )
+            try:
+                while not task.done():
+                    if await request.is_disconnected():
+                        task.cancel()
+                        raise HTTPException(499, "Recognition cancelled")
+                    await asyncio.sleep(0.1)
+                response = await task
+                if not response.is_success:
+                    raise HTTPException(response.status_code, "Recognition failed")
+                if len(response.content) > 2 * 1024 * 1024:
+                    raise HTTPException(502, "Recognition response too large")
+                return response.json()
+            finally:
+                if not task.done():
+                    task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+    finally:
+        await wait_asr_idle()
+        asr_active = False
+        lock.release()
+
+
+async def wait_asr_idle():
+    # Closing an upstream connection can precede completion of its current
+    # native decode. Never release admission until that decode has stopped.
+    async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
+        for _ in range(120):
+            try:
+                response = await client.get(f"{ASR_PERSISTENT}/health")
+                if response.is_success and not response.json().get("active"):
+                    return
+            except httpx.HTTPError:
+                # Subsequent GPU jobs must pass the residency check; an
+                # unreachable engine cannot be used or slept and fails closed.
+                return
+            await asyncio.sleep(0.25)
+    raise RuntimeError("Recognition did not finish cancellation; GPU remains reserved")
+
+
+@app.websocket("/v1/asr/stream")
+async def asr_stream(client: WebSocket):
+    global asr_active
+    await client.accept()
+    if not ASR_PERSISTENT or not lock.acquire(blocking=False):
+        await client.close(code=1013, reason="B60 unavailable or busy")
+        return
+    asr_active = True
+    try:
+        from websockets.asyncio.client import connect
+
+        await asyncio.to_thread(asr_residency, "wake")
+        async with connect(
+            ASR_PERSISTENT.replace("http://", "ws://") + "/ws/asr",
+            max_size=2 * 1024 * 1024,
+            proxy=None,
+        ) as upstream:
+
+            async def forward_input():
+                while True:
+                    event = await client.receive()
+                    if event["type"] == "websocket.disconnect":
+                        return
+                    await upstream.send(
+                        event.get("bytes") if event.get("bytes") is not None else event["text"]
+                    )
+
+            async def forward_output():
+                async for event in upstream:
+                    await client.send_text(event)
+
+            jobs = [asyncio.create_task(forward_input()), asyncio.create_task(forward_output())]
+            try:
+                await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for job in jobs:
+                    job.cancel()
+                await asyncio.gather(*jobs, return_exceptions=True)
+    except (WebSocketDisconnect, Exception):
+        pass
+    finally:
+        try:
+            await wait_asr_idle()
+            asr_active = False
+            lock.release()
+        finally:
+            with suppress(RuntimeError):
+                await client.close()
 
 
 @app.get("/v1/voices")
@@ -658,6 +834,7 @@ async def watch_image(job_id):
                 ):
                     IMAGE_LEASE.unlink(missing_ok=True)
                     gpu_error = None
+                    await asyncio.to_thread(wake_after_gpu_job)
                     lock.release()
                     return
             except (httpx.HTTPError, ValueError):
@@ -678,8 +855,9 @@ async def image_gateway(path: str, request: Request):
                 409, "B60 is busy with image or speech generation; no job was submitted"
             )
         try:
+            await asyncio.to_thread(asr_residency, "sleep")
             save_image_lease({"status": "submitting"})
-        except OSError:
+        except Exception:
             lock.release()
             raise
     try:
@@ -687,6 +865,7 @@ async def image_gateway(path: str, request: Request):
         if len(body) > 32 * 1024 * 1024:
             if owns_gpu:
                 IMAGE_LEASE.unlink(missing_ok=True)
+                await asyncio.to_thread(wake_after_gpu_job)
                 lock.release()
                 owns_gpu = False
             raise HTTPException(413, "Image request exceeds 32 MiB")
@@ -709,6 +888,7 @@ async def image_gateway(path: str, request: Request):
             owns_gpu = False  # The monitor now owns the reservation.
         elif owns_gpu:
             IMAGE_LEASE.unlink(missing_ok=True)
+            await asyncio.to_thread(wake_after_gpu_job)
             lock.release()
             owns_gpu = False
         response_headers = {

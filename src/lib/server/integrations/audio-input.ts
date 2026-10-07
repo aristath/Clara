@@ -58,11 +58,16 @@ export function stopAudioRecording(): void {
 	if (active?.userId === currentUserId()) active.controller.abort()
 }
 
+export function isAudioRecordingActive(): boolean {
+	return active !== null
+}
+
 /** Explicit, bounded host capture; never switches to another source. */
 export async function recordAudioAsset(
 	durationSeconds: number,
 	device = loadDeviceSettings().audioInputDevice ?? "",
 	signal?: AbortSignal,
+	onPcm?: (chunk: Buffer) => void,
 ) {
 	if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 120)
 		throw new Error("duration_seconds must be an integer from 1 to 120")
@@ -80,7 +85,7 @@ export async function recordAudioAsset(
 		if (source.muted) throw new Error("The selected microphone is muted. Unmute it before recording.")
 		const combined = signal ? AbortSignal.any([signal, recording.controller.signal]) : recording.controller.signal
 		combined.throwIfAborted()
-		const pcm = await capturePcm(source.id, durationSeconds, combined)
+		const pcm = await capturePcm(source.id, durationSeconds, combined, onPcm)
 		let peak = 0
 		for (let i = 0; i < pcm.length; i += 2) peak = Math.max(peak, Math.abs(pcm.readInt16LE(i)) / 32768)
 		const asset = await saveAssetBuffer(wav(pcm), {
@@ -94,10 +99,16 @@ export async function recordAudioAsset(
 	}
 }
 
-function capturePcm(device: string, seconds: number, signal: AbortSignal): Promise<Buffer> {
+function capturePcm(
+	device: string,
+	seconds: number,
+	signal: AbortSignal,
+	onPcm?: (chunk: Buffer) => void,
+): Promise<Buffer> {
 	return new Promise((resolve, reject) => {
 		const expected = seconds * 16000 * 2
 		const chunks: Buffer[] = []
+		let livePcm = Buffer.alloc(0)
 		let size = 0,
 			complete = false,
 			failure: Error | null = null
@@ -129,6 +140,14 @@ function capturePcm(device: string, seconds: number, signal: AbortSignal): Promi
 			const part = chunk.subarray(0, expected - size)
 			chunks.push(part)
 			size += part.length
+			// PulseAudio may emit large chunks; the ASR transport accepts at most 2s.
+			if (onPcm) {
+				livePcm = Buffer.concat([livePcm, part])
+				const even = livePcm.length - (livePcm.length % 2)
+				for (let offset = 0; offset < even; offset += 32000)
+					onPcm(livePcm.subarray(offset, Math.min(offset + 32000, even)))
+				livePcm = livePcm.subarray(even)
+			}
 			if (size === expected) {
 				complete = true
 				child.kill("SIGTERM")
@@ -149,7 +168,7 @@ function capturePcm(device: string, seconds: number, signal: AbortSignal): Promi
 	})
 }
 
-function wav(pcm: Buffer): Buffer {
+export function wav(pcm: Buffer): Buffer {
 	const header = Buffer.alloc(44)
 	header.write("RIFF", 0)
 	header.writeUInt32LE(36 + pcm.length, 4)

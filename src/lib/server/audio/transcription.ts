@@ -173,7 +173,8 @@ async function recognitionFingerprint(config: AudioTranscriptionConfig): Promise
 				model: status.model,
 				revision: status.models.revision,
 				options: config.recognition ?? {},
-				chunkSeconds: 30,
+				backend: status.backend ?? "transformers",
+				chunkSeconds: status.chunk_seconds ?? 30,
 			}),
 		)
 		.digest("hex")

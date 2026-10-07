@@ -1235,4 +1235,29 @@ describe("chat execution steering", () => {
 		)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
+	it("attaches a spoken reply for a host voice command through the existing speech tool", async () => {
+		const run = fakeRun()
+		run.voiceReply = true
+		run.streamEvents.push({ type: "text", text: "Hello from Clara." })
+		const { executeChatRun } = await import("./execution")
+		await executeChatRun(run, { messages: [] })
+		expect(mocks.executeToolCalls).toHaveBeenCalledWith(
+			expect.objectContaining({
+				toolCalls: [
+					expect.objectContaining({
+						function: { name: "generate_speech", arguments: JSON.stringify({ text: "Hello from Clara." }) },
+					}),
+				],
+			}),
+		)
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+	it("does not generate a duplicate spoken reply when that response already contains audio", async () => {
+		const run = fakeRun()
+		run.voiceReply = true
+		run.streamEvents.push({ type: "audio", assetId: "spoken", mimeType: "audio/wav", filename: "reply.wav" })
+		const { executeChatRun } = await import("./execution")
+		await executeChatRun(run, { messages: [] })
+		expect(mocks.executeToolCalls).not.toHaveBeenCalled()
+	})
 })

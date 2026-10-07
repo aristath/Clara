@@ -24,6 +24,8 @@ export interface SteeredMessage {
 }
 
 export interface ChatRun {
+	/** A host voice command requests an attached spoken reply. */
+	voiceReply?: boolean
 	id: string
 	sessionId: string
 	assistantMessageId: number

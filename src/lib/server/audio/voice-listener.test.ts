@@ -1,0 +1,140 @@
+import type { openRecognitionStream } from "../integrations/asr-stream"
+import { EventEmitter } from "node:events"
+import { PassThrough } from "node:stream"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { configureVoiceListener, stopVoiceListener, voiceListenerStatus } from "./voice-listener"
+
+const mocks = vi.hoisted(() => ({
+	settings: vi.fn(),
+	user: "ari",
+	spawn: vi.fn(),
+	playback: false,
+	recording: false,
+	inputs: vi.fn(),
+	require: vi.fn(),
+	submit: vi.fn(),
+	save: vi.fn(),
+	stream: vi.fn(),
+}))
+vi.mock("node:child_process", () => ({ spawn: mocks.spawn }))
+vi.mock("../core/settings", () => ({ loadDeviceSettings: mocks.settings }))
+vi.mock("../core/users", () => ({
+	currentUserId: () => mocks.user,
+	loadProfiles: () => Promise.resolve([{ id: "ari" }]),
+	runWithUserContext: (_user: string, call: () => unknown) => call(),
+}))
+vi.mock("../integrations/audio-input", () => ({
+	audioInputs: mocks.inputs,
+	isAudioRecordingActive: () => mocks.recording,
+	wav: (pcm: Buffer) => Buffer.concat([Buffer.alloc(44), pcm]),
+}))
+vi.mock("../integrations/audio-output", () => ({ isAudioPlaybackActive: () => mocks.playback }))
+vi.mock("../integrations/asr-stream", () => ({ openRecognitionStream: mocks.stream }))
+vi.mock("../chat/assets", () => ({ saveAssetBuffer: mocks.save }))
+vi.mock("./voice-command", () => ({
+	requireVoiceChat: mocks.require,
+	stripWakePhrase: (text: string) => text.replace(/^Clara[. ]*/, ""),
+	submitVoiceCommand: mocks.submit,
+}))
+
+function child() {
+	const process = Object.assign(new EventEmitter(), {
+		stdin: new PassThrough(),
+		stdout: new PassThrough(),
+		exitCode: null,
+		signalCode: null as string | null,
+		kill: vi.fn(),
+	})
+	process.kill.mockImplementation(() => {
+		process.signalCode = "SIGTERM"
+		queueMicrotask(() => process.emit("close"))
+		return true
+	})
+	return process
+}
+let detector: ReturnType<typeof child>, capture: ReturnType<typeof child>
+const tick = () => new Promise<void>((done) => setImmediate(done))
+function frame(index: number, wake = false, speech = false) {
+	capture.stdout.write(Buffer.alloc(2560, 1))
+	detector.stdout.write(JSON.stringify({ type: "frame", index, wake, speech }) + "\n")
+}
+beforeEach(() => {
+	vi.resetAllMocks()
+	mocks.user = "ari"
+	mocks.playback = false
+	mocks.recording = false
+	mocks.settings.mockReturnValue({
+		audioInputDevice: "jabra",
+		wakeWord: { enabled: true, phrase: "Clara", sessionId: "selected", threshold: 0.1, userId: "ari" },
+	})
+	mocks.inputs.mockResolvedValue({ inputs: [{ id: "jabra", available: true, muted: false }] })
+	detector = child()
+	capture = child()
+	mocks.spawn.mockReturnValueOnce(detector).mockReturnValueOnce(capture)
+	mocks.save.mockResolvedValue({ id: "command-audio" })
+	mocks.stream.mockReturnValue({
+		write: vi.fn(),
+		cancel: vi.fn(),
+		finish: vi.fn(() => Promise.resolve({ text: "Clara. Hello", language: "English" })),
+	})
+})
+afterEach(async () => {
+	await stopVoiceListener()
+})
+async function ready() {
+	await configureVoiceListener()
+	detector.stdout.write('{"type":"ready","provider":"cpu","phrase":"Clara"}\n')
+	await tick()
+}
+it("keeps ambient microphone audio in memory and sends/saves nothing before a wake", async () => {
+	await ready()
+	for (let index = 0; index < 40; index++) frame(index)
+	expect(voiceListenerStatus().phase).toBe("listening")
+	expect(mocks.stream).not.toHaveBeenCalled()
+	expect(mocks.save).not.toHaveBeenCalled()
+	expect(mocks.spawn.mock.calls[1][1]).toEqual(
+		expect.arrayContaining(["--capture", "--device=jabra", "--property=node.dont-fallback=true"]),
+	)
+})
+it("streams a wake command, ends on silence, attaches only command audio and dispatches to the selected chat", async () => {
+	await ready()
+	frame(0, true, true)
+	for (let index = 1; index < 30; index++) frame(index)
+	await tick()
+	expect(
+		(mocks.stream.mock.results[0].value as ReturnType<typeof openRecognitionStream>).write,
+	).toHaveBeenCalledTimes(30)
+	expect(mocks.save).toHaveBeenCalledOnce()
+	expect((mocks.save.mock.calls[0][0] as Buffer).length).toBe(30 * 2560 + 44)
+	expect(mocks.submit).toHaveBeenCalledWith("selected", "Hello", { id: "command-audio" })
+	mocks.user = "another-user"
+	expect(voiceListenerStatus()).toEqual({ phase: "disabled", partial: "", error: "", assetId: "", owned: false })
+})
+it("suppresses wake events while Clara plays audio or an explicit recording owns capture", async () => {
+	await ready()
+	mocks.playback = true
+	frame(0, true, true)
+	mocks.playback = false
+	mocks.recording = true
+	frame(1, true, true)
+	expect(voiceListenerStatus().phase).toBe("paused")
+	expect(mocks.stream).not.toHaveBeenCalled()
+})
+it("refuses disconnected microphones without choosing a different source", async () => {
+	mocks.inputs.mockResolvedValue({ inputs: [{ id: "other", available: true }] })
+	await configureVoiceListener()
+	expect(voiceListenerStatus().phase).toBe("error")
+	expect(voiceListenerStatus().error).toMatch(/microphone/)
+	expect(mocks.spawn).not.toHaveBeenCalled()
+})
+it("stops both microphone and CPU child processes and cancels the active stream", async () => {
+	await ready()
+	frame(0, true, true)
+	const stream = mocks.stream.mock.results[0].value as ReturnType<typeof openRecognitionStream>
+	await stopVoiceListener()
+	expect(stream.cancel).toHaveBeenCalled()
+	expect(detector.kill).toHaveBeenCalledWith("SIGTERM")
+	expect(capture.kill).toHaveBeenCalledWith("SIGTERM")
+	expect(mocks.submit).not.toHaveBeenCalled()
+	expect(voiceListenerStatus().phase).toBe("disabled")
+})

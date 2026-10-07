@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { recognitionTools } from "./recognition"
-import { recordAudioAsset } from "../integrations/audio-input"
+import { listenToSpeech } from "../audio/listen"
 import { transcribeOwnedAudioAsset } from "../audio/transcription"
 import { getBuiltinToolDefinitions } from "./registry"
 
-vi.mock("../integrations/audio-input", () => ({ audioInputs: vi.fn(), recordAudioAsset: vi.fn() }))
+vi.mock("../integrations/audio-input", () => ({ audioInputs: vi.fn() }))
+vi.mock("../audio/listen", () => ({ listenToSpeech: vi.fn() }))
 vi.mock("../integrations/asr", () => ({ recognitionStatus: vi.fn() }))
 vi.mock("../audio/transcription", () => ({
 	transcriptionConfig: () => ({}),
@@ -54,12 +55,14 @@ describe("Qwen speech recognition tools", () => {
 		},
 	)
 	it("retains the captured attachment when the GPU is busy, without recording again", async () => {
-		vi.mocked(recordAudioAsset).mockResolvedValue({
-			asset: { id: "saved" } as Awaited<ReturnType<typeof recordAudioAsset>>["asset"],
+		vi.mocked(listenToSpeech).mockResolvedValue({
+			asset: { id: "saved" } as Awaited<ReturnType<typeof listenToSpeech>>["asset"],
 			device: "jabra",
 			microphone: "Jabra",
 			durationMs: 5000,
 			peak: 0.3,
+			transcript: null,
+			error: "B60 is busy",
 		})
 		vi.mocked(transcribeOwnedAudioAsset).mockRejectedValue(new Error("B60 is busy"))
 		const result = await listen.execute({})
@@ -68,29 +71,31 @@ describe("Qwen speech recognition tools", () => {
 			data: { asset_id: "saved", transcriptionStatus: "error" },
 			attachments: [{ assetId: "saved" }],
 		})
-		expect(recordAudioAsset).toHaveBeenCalledTimes(1)
+		expect(listenToSpeech).toHaveBeenCalledTimes(1)
 	})
-	it("forwards cancellation to capture and transcription", async () => {
+	it("forwards cancellation and recognition options to concurrent capture/transcription", async () => {
 		const controller = new AbortController()
-		vi.mocked(recordAudioAsset).mockResolvedValue({
-			asset: { id: "saved" } as Awaited<ReturnType<typeof recordAudioAsset>>["asset"],
+		vi.mocked(listenToSpeech).mockResolvedValue({
+			asset: { id: "saved" } as Awaited<ReturnType<typeof listenToSpeech>>["asset"],
 			device: "jabra",
 			microphone: "Jabra",
 			durationMs: 5000,
 			peak: 0.3,
+			error: null,
+			transcript: {
+				transcript: "Hello",
+				language: "en",
+				durationMs: 5000,
+				transcriptionModel: "Qwen3-ASR-1.7B",
+				transcriptionStatus: "complete",
+				segments: [],
+			},
 		})
-		vi.mocked(transcribeOwnedAudioAsset).mockResolvedValue({
-			transcript: "Hello",
-			language: "English",
-			durationMs: 5000,
-			transcriptionModel: "Qwen3-ASR-1.7B",
-			transcriptionStatus: "complete",
-		})
-		await listen.execute({ duration_seconds: "5" }, { signal: controller.signal })
-		expect(recordAudioAsset).toHaveBeenCalledWith(5, undefined, controller.signal)
-		expect(transcribeOwnedAudioAsset).toHaveBeenCalledWith(
-			"saved",
-			expect.objectContaining({ signal: controller.signal }),
+		const output = await listen.execute(
+			{ duration_seconds: "5", language: "English" },
+			{ signal: controller.signal },
 		)
+		expect(listenToSpeech).toHaveBeenCalledWith(5, undefined, { language: "English" }, controller.signal)
+		expect(output).toMatchObject({ attachments: [{ assetId: "saved", transcript: "Hello" }] })
 	})
 })

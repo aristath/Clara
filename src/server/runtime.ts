@@ -10,6 +10,7 @@ import {
 import { withLocalServiceRequestMarker } from "./local-service-request"
 import { stopPipeEdge } from "$lib/server/edge"
 import { startBackgroundServices } from "./startup"
+import { stopVoiceListener } from "$lib/server/audio/voice-listener"
 
 export interface ClaraServerHandle {
 	server: ServerType
@@ -64,6 +65,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 		hostname,
 		close: () => {
 			closing ??= (async () => {
+				await stopVoiceListener()
 				// Stop the pipe edge before waiting for HTTP keep-alive connections.
 				await stopPipeEdge()
 				await closeHttpServer()

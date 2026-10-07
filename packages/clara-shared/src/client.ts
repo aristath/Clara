@@ -136,6 +136,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		audio: {
+			voiceStatus: () =>
+				request<{ phase: string; partial: string; error: string; assetId: string; owned: boolean }>(
+					"/api/audio/voice",
+				),
+			stopVoice: () => request<{ ok: true }>("/api/audio/voice", { method: "DELETE" }),
 			inputs: () =>
 				request<{
 					inputs: { id: string; label: string; isDefault: boolean; available: boolean; muted: boolean }[]

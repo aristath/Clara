@@ -79,6 +79,10 @@ data class DeviceSettings(
 	val audioInputDevice: String = "",
 	val audioOutputDevice: String = "",
 	val audioAutoPlay: Boolean = true,
+	val wakeEnabled: Boolean = false,
+	val wakePhrase: String = "Clara",
+	val wakeSessionId: String = "",
+	val wakeThreshold: String = "0.1",
 )
 
 data class ClaraSettings(
@@ -171,8 +175,15 @@ data class RuntimeSettingsDraft(
 	val audioInputDevice: String = "",
 	val audioOutputDevice: String = "",
 	val audioAutoPlay: Boolean = true,
+	val wakeEnabled: Boolean = false,
+	val wakePhrase: String = "Clara",
+	val wakeSessionId: String = "",
+	val wakeThreshold: String = "0.1",
 ) {
 	fun validationError(): String? {
+		if (wakeEnabled && wakeSessionId.isBlank()) return "Select a voice chat before enabling wake listening"
+		if (!Regex("[A-Za-z][A-Za-z ' :-]{0,63}").matches(wakePhrase.trim())) return "Wake phrase must use 1-64 English letters, spaces or punctuation"
+		if (wakeThreshold.toDoubleOrNull()?.let { it.isFinite() && it in 0.1..0.9 } != true) return "Wake threshold must be 0.1-0.9"
 		if (llmBaseUrl.isBlank()) return "LLM base URL is required"
 		if (defaultModel.isBlank()) return "A default model is required"
 		if (activityHeartbeatMs.toIntOrNull()?.let { it >= 100 } != true) return "Heartbeat must be at least 100 ms"
@@ -186,6 +197,10 @@ data class RuntimeSettingsDraft(
 			put("audioInputDevice", audioInputDevice)
 			put("audioOutputDevice", audioOutputDevice)
 			put("audioAutoPlay", audioAutoPlay)
+			put("wakeWord", buildJsonObject {
+				put("enabled", wakeEnabled); put("phrase", wakePhrase.trim())
+				put("sessionId", wakeSessionId); put("threshold", wakeThreshold.toDouble())
+			})
 			put("llmBaseUrl", llmBaseUrl.trim())
 			if (llmApiKey.isNotEmpty()) put("llmApiKey", llmApiKey)
 			put("defaultModel", defaultModel.trim())
@@ -230,6 +245,10 @@ fun parseClaraSettings(value: JsonObject?): ClaraSettings? {
 			audioInputDevice = device.string("audioInputDevice").orEmpty(),
 			audioOutputDevice = device.string("audioOutputDevice").orEmpty(),
 			audioAutoPlay = device.bool("audioAutoPlay") ?: true,
+			wakeEnabled = device.objectValue("wakeWord")?.bool("enabled") ?: false,
+			wakePhrase = device.objectValue("wakeWord")?.string("phrase") ?: "Clara",
+			wakeSessionId = device.objectValue("wakeWord")?.string("sessionId").orEmpty(),
+			wakeThreshold = device.objectValue("wakeWord")?.get("threshold")?.let { (it as? JsonPrimitive)?.content } ?: "0.1",
 			llmBaseUrl = device.string("llmBaseUrl").orEmpty(),
 			llmApiKeyConfigured = device.bool("llmApiKeyConfigured") ?: false,
 			defaultModel = device.string("defaultModel") ?: value.string("defaultModel").orEmpty(),
@@ -269,6 +288,7 @@ fun DeviceSettings.toRuntimeDraft(): RuntimeSettingsDraft =
 		audioInputDevice = audioInputDevice,
 		audioOutputDevice = audioOutputDevice,
 		audioAutoPlay = audioAutoPlay,
+		wakeEnabled = wakeEnabled, wakePhrase = wakePhrase, wakeSessionId = wakeSessionId, wakeThreshold = wakeThreshold,
 		llmBaseUrl = llmBaseUrl,
 		llmApiKey = "",
 		defaultModel = defaultModel,

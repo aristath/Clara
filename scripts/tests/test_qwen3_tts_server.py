@@ -115,6 +115,62 @@ class GpuGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(server.lock.locked())
 
 
+class CrossProcessGpuTests(unittest.TestCase):
+    def test_independent_gateways_cannot_acquire_one_gpu(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(server, "ROOT", Path(folder)):
+            owner, contender = server.GpuLock(), server.GpuLock()
+            self.assertTrue(owner.acquire(blocking=False))
+            self.assertFalse(contender.acquire(blocking=False))
+            owner.release()
+            self.assertTrue(contender.acquire(blocking=False))
+            contender.release()
+
+
+class ResidentGpuTests(GpuGatewayTests):
+    async def test_completed_image_releases_lock_when_asr_needs_to_restart(self):
+        def residency(action):
+            if action == "wake":
+                raise RuntimeError("Resident worker unavailable")
+
+        def handler(request):
+            if request.url.path.endswith("/img_gen"):
+                return httpx.Response(200, json={"id": "completed-job"})
+            return httpx.Response(200, json={"status": "completed"})
+
+        with patch.object(server, "asr_residency", side_effect=residency), self.upstream(handler):
+            response = await self.client.post("/sdcpp/v1/img_gen", json={"prompt": "square"})
+            self.assertEqual(response.status_code, 200)
+            await asyncio.wait_for(server.image_task, 2)
+            self.assertFalse(server.lock.locked())
+            self.assertFalse(server.IMAGE_LEASE.exists())
+
+    async def test_image_submission_sleeps_asr_before_forwarding_and_restores_it(self):
+        events = []
+
+        def control(action):
+            self.assertTrue(server.lock.locked())
+            events.append(action)
+
+        def backend(request):
+            events.append("forward")
+            return httpx.Response(200, json={"ok": True})
+
+        with patch.object(server, "asr_residency", side_effect=control), self.upstream(backend):
+            response = await self.client.post("/v1/images/generations", json={"prompt": "square"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(events, ["sleep", "forward", "wake"])
+        self.assertFalse(server.lock.locked())
+
+    async def test_unconfirmed_sleep_prevents_image_submission(self):
+        with (
+            patch.object(server, "asr_residency", side_effect=RuntimeError("sleep failed")),
+            self.upstream(lambda request: self.fail("Unsafe GPU overlap")),
+            self.assertRaisesRegex(RuntimeError, "sleep failed"),
+        ):
+            await self.client.post("/v1/images/generations", json={"prompt": "square"})
+        self.assertFalse(server.lock.locked())
+
+
 class AsrGatewayTests(unittest.IsolatedAsyncioTestCase):
     async def test_asr_cannot_start_while_images_or_tts_own_gpu(self):
         server.lock = threading.Lock()
