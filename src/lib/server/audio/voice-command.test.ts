@@ -1,6 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import { requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-command"
-import type { Asset } from "$lib/types/chat"
 const mocks = vi.hoisted(() => ({
 	get: vi.fn(),
 	locked: vi.fn(),
@@ -25,7 +24,6 @@ vi.mock("../chat/runner", () => ({
 	enqueueSteer: mocks.enqueue,
 }))
 vi.mock("../chat/run-state", () => ({ onChatRunComplete: mocks.onComplete }))
-const asset = { id: "owned", filename: "command.wav", mimeType: "audio/wav", url: "/api/assets/owned" } as Asset
 beforeEach(() => {
 	vi.resetAllMocks()
 	mocks.get.mockReturnValue({ id: "selected", agent_id: "agent" })
@@ -42,16 +40,13 @@ it.each([
 ])("strips only a leading complete wake phrase: %s", (input, expected) => {
 	expect(stripWakePhrase(input, "Clara")).toBe(expected)
 })
-it("persists an audio attachment and starts the selected chat through its ordinary execution path", () => {
-	submitVoiceCommand("selected", "Hello", asset)
+it("persists only transcript text and starts the selected chat through its ordinary execution path", () => {
+	submitVoiceCommand("selected", "Hello")
 	expect(mocks.append).toHaveBeenCalledWith(
 		"selected",
 		"user",
 		expect.objectContaining({
-			parts: [
-				{ type: "text", text: "Hello" },
-				expect.objectContaining({ type: "audio", assetId: "owned", transcript: "Hello" }),
-			],
+			parts: [{ type: "text", text: "Hello" }],
 		}),
 	)
 	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "selected", agentId: "agent" }))
@@ -60,7 +55,7 @@ it("persists an audio attachment and starts the selected chat through its ordina
 it("steers an active turn synchronously without starting a second run", () => {
 	const run = {}
 	mocks.steerable.mockReturnValue(run)
-	submitVoiceCommand("selected", "Hello", asset)
+	submitVoiceCommand("selected", "Hello")
 	expect(mocks.enqueue).toHaveBeenCalledWith(run, expect.objectContaining({ messageId: 42 }))
 	expect(mocks.start).not.toHaveBeenCalled()
 })
@@ -68,10 +63,10 @@ it("refuses missing, locked or archived chats before writing a message", () => {
 	mocks.get.mockReturnValue(null)
 	expect(() => requireVoiceChat("other-user-chat")).toThrow(/missing/)
 	mocks.get.mockReturnValue({ archived_at: 1 })
-	expect(() => submitVoiceCommand("selected", "Hello", asset)).toThrow(/archived/)
+	expect(() => submitVoiceCommand("selected", "Hello")).toThrow(/archived/)
 	mocks.get.mockReturnValue({})
 	mocks.locked.mockReturnValue(true)
-	expect(() => submitVoiceCommand("selected", "Hello", asset)).toThrow(/locked/)
+	expect(() => submitVoiceCommand("selected", "Hello")).toThrow(/locked/)
 	mocks.locked.mockReturnValue(false)
 	expect(mocks.append).not.toHaveBeenCalled()
 })
@@ -80,8 +75,8 @@ it("persists utterances while a reply finishes and starts one follow-up autonomo
 	const unsubscribe = vi.fn()
 	mocks.onComplete.mockReturnValue(unsubscribe)
 	mocks.running.mockReturnValue(true)
-	submitVoiceCommand("selected", "First", asset)
-	submitVoiceCommand("selected", "Second", asset)
+	submitVoiceCommand("selected", "First")
+	submitVoiceCommand("selected", "Second")
 	expect(mocks.append).toHaveBeenCalledTimes(2)
 	expect(mocks.start).not.toHaveBeenCalled()
 	expect(mocks.onComplete).toHaveBeenCalledOnce()

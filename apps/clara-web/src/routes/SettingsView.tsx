@@ -440,13 +440,6 @@ export function SettingsView() {
 												{voiceStatus.data.error}
 											</Text>
 										)}
-										{voiceStatus.data.assetId && (
-											<audio
-												controls
-												aria-label="Last voice command"
-												src={`/api/assets/${voiceStatus.data.assetId}`}
-											/>
-										)}
 										<Button
 											size="xs"
 											variant="subtle"

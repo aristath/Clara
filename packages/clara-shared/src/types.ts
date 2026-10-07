@@ -107,6 +107,19 @@ export interface ClaraStatus {
 
 export type VoiceListeningMode = "disabled" | "wake" | "always-on"
 
+/** Ephemeral microphone state, separate from chat messages and saved drafts. */
+export interface VoiceListenerStatus {
+	phase: "disabled" | "starting" | "listening" | "recording" | "transcribing" | "paused" | "error"
+	partial: string
+	error: string
+	owned: boolean
+	sessionId: string | null
+	clientId: string | null
+	mode: VoiceListeningMode | null
+	utteranceId: string | null
+	wakeDetected: boolean
+}
+
 export interface SessionRow {
 	id: string
 	name: string

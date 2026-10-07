@@ -121,14 +121,12 @@ export const recognitionTools: BuiltinTool[] = [
 					ok: true,
 					text: result.transcript || "No speech detected.",
 					data: { ...result, microphone: recording.microphone, asset_id: recording.asset.id },
-					attachments: [{ assetId: recording.asset.id, transcript: result.transcript }],
 				}
 			} catch (err) {
 				return {
 					ok: true,
-					text: `Recording saved and attached, but transcription failed: ${err instanceof Error ? err.message : String(err)}. Do not record again automatically; use transcribe_audio with this asset_id to retry.`,
+					text: `Transcription failed: ${err instanceof Error ? err.message : String(err)}. The recording is saved for retry. Do not record again automatically; use transcribe_audio with this asset_id to retry.`,
 					data: { asset_id: recording.asset.id, transcriptionStatus: "error" },
-					attachments: [{ assetId: recording.asset.id }],
 				}
 			}
 		},

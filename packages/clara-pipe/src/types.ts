@@ -296,6 +296,7 @@ export const PIPE_RPC_METHODS = [
 	"audio.inputs",
 	"audio.outputs",
 	"audio.voiceFocus",
+	"audio.voiceStatus",
 	"agents.list",
 	"skills.list",
 	"skills.get",

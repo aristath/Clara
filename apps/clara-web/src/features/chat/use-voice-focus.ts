@@ -1,13 +1,13 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { clientId } from "@clara/shared"
 import { clara } from "@/client"
 
 /** Presence is ephemeral; hidden/unmounted chats never leave a background microphone running. */
 export function useVoiceFocus(sessionId: string | null) {
-	const id = useRef(clientId("voice")),
-		sequence = useRef(0)
+	const [id] = useState(() => clientId("voice"))
+	const sequence = useRef(0)
 	useEffect(() => {
-		const client = id.current
+		const client = id
 		const release = () => {
 			void clara.audio.focusVoice(client, null, ++sequence.current).catch(() => undefined)
 		}
@@ -32,5 +32,6 @@ export function useVoiceFocus(sessionId: string | null) {
 			window.removeEventListener("pagehide", release)
 			release()
 		}
-	}, [sessionId])
+	}, [sessionId, id])
+	return id
 }

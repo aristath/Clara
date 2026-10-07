@@ -128,6 +128,22 @@
 	min-width: 0;
 }
 
+.composer-voice-status {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.35rem 0.4rem 0;
+	font-size: 0.75rem;
+	color: var(--mantine-color-teal-6);
+}
+
+.composer-voice-transcript {
+	display: block;
+	padding: 0.35rem 0.4rem 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
 /* Strip Mantine's textarea chrome so the field blends into the pill. */
 .composer-row textarea {
 	border: 0;

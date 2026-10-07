@@ -42,6 +42,7 @@ import type {
 	WorkspaceFileContent,
 	WorkspaceFileEntry,
 	WorkspaceFileList,
+	VoiceListenerStatus,
 } from "./types.ts"
 import { STRUCTURED_CHAT_STREAM_HEADER, STRUCTURED_CHAT_STREAM_VALUE, readChatStream } from "./streams.ts"
 
@@ -141,10 +142,12 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					...jsonInit("POST", { clientId, sessionId, sequence, claim }),
 					keepalive: true,
 				}),
-			voiceStatus: () =>
-				request<{ phase: string; partial: string; error: string; assetId: string; owned: boolean }>(
-					"/api/audio/voice",
-				),
+			voiceStatus: (sessionId?: string, clientId?: string) => {
+				const query = new URLSearchParams()
+				if (sessionId) query.set("sessionId", sessionId)
+				if (clientId) query.set("clientId", clientId)
+				return request<VoiceListenerStatus>(`/api/audio/voice${query.size ? `?${query}` : ""}`)
+			},
 			stopVoice: () => request<{ ok: true }>("/api/audio/voice", { method: "DELETE" }),
 			inputs: () =>
 				request<{
