@@ -109,6 +109,8 @@ fun SettingsScreen(
 	var toolCatalog by remember { mutableStateOf<List<ToolCatalogEntry>>(emptyList()) }
 	var mcpServers by remember { mutableStateOf<List<McpServerSettings>>(emptyList()) }
 	var apiKeyConfigured by remember { mutableStateOf(false) }
+	var audioInputs by remember { mutableStateOf<List<AudioOutputChoice>>(emptyList()) }
+	var audioInputError by remember { mutableStateOf<String?>(null) }
 	var audioOutputs by remember { mutableStateOf<List<AudioOutputChoice>>(emptyList()) }
 	var audioOutputError by remember { mutableStateOf<String?>(null) }
 	val listState = rememberLazyListState()
@@ -219,6 +221,9 @@ fun SettingsScreen(
 		error = null
 		val result = repository.read("settings.get")
 		val catalogResult = repository.read("tools.list")
+		val inputResult = repository.read("audio.inputs")
+		audioInputs = parseAudioInputs(inputResult.getOrNull() as? JsonObject)
+		audioInputError = inputResult.exceptionOrNull()?.message
 		val audioResult = repository.read("audio.outputs")
 		audioOutputs = parseAudioOutputs(audioResult.getOrNull() as? JsonObject)
 		audioOutputError = audioResult.exceptionOrNull()?.message
@@ -312,7 +317,9 @@ fun SettingsScreen(
 					item {
 						RuntimeSettingsCard(
 							draft = draft,
-							audioOutputs = audioOutputs,
+							audioInputs = audioInputs,
+						audioInputError = audioInputError,
+						audioOutputs = audioOutputs,
 							audioOutputError = audioOutputError,
 							apiKeyConfigured = apiKeyConfigured,
 							onChange = { runtime = it; notice = null; requestSettingsDraftPersistence(currentRuntime = it) },
@@ -696,12 +703,28 @@ private fun AutomationSettingsCard(
 @Composable
 private fun RuntimeSettingsCard(
 	draft: RuntimeSettingsDraft,
+	audioInputs: List<AudioOutputChoice>,
+	audioInputError: String?,
 	audioOutputs: List<AudioOutputChoice>,
 	audioOutputError: String?,
 	apiKeyConfigured: Boolean,
 	onChange: (RuntimeSettingsDraft) -> Unit,
 	onSave: () -> Unit,
 ) {
+	var choosingInput by remember { mutableStateOf(false) }
+	if (choosingInput) AlertDialog(
+		onDismissRequest = { choosingInput = false },
+		title = { Text("Clara's microphone") },
+		text = { Column {
+			TextButton(onClick = { onChange(draft.copy(audioInputDevice = "")); choosingInput = false }) { Text("System default") }
+			audioInputs.forEach { input ->
+				TextButton(enabled = input.available, onClick = { onChange(draft.copy(audioInputDevice = input.id)); choosingInput = false }) {
+					Text(input.label + if (input.available) "" else " (unavailable)")
+				}
+			}
+		} },
+		confirmButton = { TextButton(onClick = { choosingInput = false }) { Text("Close") } },
+	)
 	var choosingOutput by remember { mutableStateOf(false) }
 	if (choosingOutput) AlertDialog(
 		onDismissRequest = { choosingOutput = false },
@@ -723,6 +746,12 @@ private fun RuntimeSettingsCard(
 			Button(onClick = { choosingOutput = true }) {
 				Text(if (draft.audioOutputDevice.isEmpty()) "System default" else audioOutputs.find { it.id == draft.audioOutputDevice }?.label ?: "Selected output disconnected")
 			}
+			Text("Microphone on Clara", style = MaterialTheme.typography.titleSmall)
+			Text("Listening tools use this microphone with Qwen3-ASR. Phone recordings use this phone. Listening starts only when requested.", style = MaterialTheme.typography.bodySmall)
+			Button(onClick = { choosingInput = true }) {
+				Text(if (draft.audioInputDevice.isEmpty()) "System default microphone" else audioInputs.find { it.id == draft.audioInputDevice }?.label ?: "Selected microphone disconnected")
+			}
+			audioInputError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 			SettingSwitch("Automatically play generated speech", "Play each new clip once on Clara's selected output", draft.audioAutoPlay) {
 				onChange(draft.copy(audioAutoPlay = it))
 			}

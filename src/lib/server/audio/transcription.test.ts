@@ -48,6 +48,51 @@ async function fixture(extension = ".m4a") {
 }
 
 describe("private audio transcription", () => {
+	it("uses Qwen without Whisper and separates cache entries by recognition context and revision", async () => {
+		const recognize = vi.fn().mockResolvedValue({
+			transcript: "Καλημέρα",
+			language: "el",
+			durationMs: 1000,
+			transcriptionModel: "Qwen3-ASR-1.7B",
+			transcriptionStatus: "complete",
+			segments: [{ startMs: 0, endMs: 1000, text: "Καλημέρα" }],
+		})
+		const status = vi.fn().mockResolvedValue({ ok: true, model: "Qwen3-ASR-1.7B", models: { revision: "pinned" } })
+		vi.doMock("../integrations/asr", () => ({ recognizeWav: recognize, recognitionStatus: status }))
+		try {
+			const { relativePath, module, config } = await fixture()
+			const qwen = {
+				...config,
+				backend: "qwen" as const,
+				modelName: "Qwen3-ASR-1.7B",
+				whisperCliPath: "/not-installed",
+			}
+			const run = vi.fn((command: string, args: string[]) => {
+				if (command === config.ffprobePath)
+					return Promise.resolve({
+						stdout: JSON.stringify({ streams: [{ codec_type: "audio" }], format: { duration: "1" } }),
+						stderr: "",
+					})
+				writeFileSync(args.at(-1)!, Buffer.alloc(100))
+				return Promise.resolve({ stdout: "", stderr: "" })
+			})
+			await module.transcribeWorkspaceAudio(relativePath, "e".repeat(64), { config: qwen, runtime: { run } })
+			await module.transcribeWorkspaceAudio(relativePath, "e".repeat(64), { config: qwen, runtime: { run } })
+			expect(recognize).toHaveBeenCalledTimes(1)
+			await module.transcribeWorkspaceAudio(relativePath, "e".repeat(64), {
+				config: qwen,
+				runtime: { run },
+				recognition: { context: "Clara" },
+			})
+			expect(recognize).toHaveBeenCalledTimes(2)
+			status.mockResolvedValue({ ok: true, model: "Qwen3-ASR-1.7B", models: { revision: "new-pinned" } })
+			await module.transcribeWorkspaceAudio(relativePath, "e".repeat(64), { config: qwen, runtime: { run } })
+			expect(recognize).toHaveBeenCalledTimes(3)
+			expect(run.mock.calls.every(([command]) => command !== "/not-installed")).toBe(true)
+		} finally {
+			vi.doUnmock("../integrations/asr")
+		}
+	})
 	it("converts, transcribes, reports language, and reuses a hash-bound private cache", async () => {
 		const { root, relativePath, module, config } = await fixture()
 		const calls: string[] = []

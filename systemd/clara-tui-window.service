@@ -16,7 +16,7 @@ Environment=TERM=xterm-256color
 # causing a restart loop. Kill any stale TUI and let the port free before relaunching.
 ExecStartPre=-/usr/bin/podman exec --user aristath clara /usr/bin/pkill -TERM -f build/tui.js
 ExecStartPre=/usr/bin/sleep 1
-ExecStart=/usr/bin/ptyxis --standalone --fullscreen -T Clara -- /usr/bin/podman exec -it --user aristath --env HOME=/var/home/aristath --env TERM=xterm-256color -w /var/home/aristath clara /usr/bin/bash -lc "cd /var/home/aristath/clara && exec npm start"
+ExecStart=/usr/bin/ptyxis --standalone --fullscreen -T Clara -- /usr/bin/podman exec -it --user aristath --env HOME=/var/home/aristath --env TERM=xterm-256color --env CLARA_ASR_BACKEND=qwen -w /var/home/aristath clara /usr/bin/bash -lc "cd /var/home/aristath/clara && exec npm start"
 Restart=always
 RestartSec=3
 

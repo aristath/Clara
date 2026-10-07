@@ -18,6 +18,7 @@ import {
 import { constants } from "node:fs"
 import { isAbsolute, join, relative } from "node:path"
 import { tmpdir } from "node:os"
+import { recognizeWav, recognitionStatus, type RecognitionOptions } from "../integrations/asr"
 import { edgeDir } from "../edge/identity"
 import { inspectWorkspaceFile } from "../files/workspace"
 
@@ -52,6 +53,8 @@ export interface AudioTranscriptSegment {
 export type AudioTranscriptionProfile = "voice_note" | "meeting"
 
 export interface AudioTranscriptionConfig {
+	backend?: "whisper" | "qwen"
+	recognition?: RecognitionOptions
 	ffmpegPath: string
 	ffprobePath: string
 	whisperCliPath: string
@@ -112,6 +115,7 @@ export async function transcribeWorkspaceAudio(
 		runtime?: AudioTranscriptionRuntime
 		signal?: AbortSignal
 		profile?: AudioTranscriptionProfile
+		recognition?: RecognitionOptions
 	} = {},
 ): Promise<AudioTranscript> {
 	const input = await inspectWorkspaceFile(path).catch(() => {
@@ -130,6 +134,7 @@ export async function transcribePipeUploadAudio(
 		runtime?: AudioTranscriptionRuntime
 		signal?: AbortSignal
 		profile?: AudioTranscriptionProfile
+		recognition?: RecognitionOptions
 	} = {},
 ): Promise<AudioTranscript> {
 	const uploadsRoot = await realpath(join(edgeDir(), "uploads")).catch(() => {
@@ -145,6 +150,35 @@ export async function transcribePipeUploadAudio(
 	return transcribeAudioInput({ absolutePath, sizeBytes: info.size, mimeType }, audioSha256, options)
 }
 
+/** An owned chat recording follows the same bounded, private transcription path. */
+export async function transcribeOwnedAudioAsset(
+	assetId: string,
+	options: Parameters<typeof transcribeWorkspaceAudio>[2] = {},
+): Promise<AudioTranscript> {
+	const { getAsset, getAssetPath } = await import("../chat/assets")
+	const asset = getAsset(assetId),
+		path = getAssetPath(assetId)
+	if (!asset || !path) throw new AudioTranscriptionError("audio_not_found")
+	const info = await stat(path)
+	const hash = await sha256File(path)
+	return transcribeAudioInput({ absolutePath: path, sizeBytes: info.size, mimeType: asset.mimeType }, hash, options)
+}
+
+async function recognitionFingerprint(config: AudioTranscriptionConfig): Promise<string> {
+	const status = await recognitionStatus()
+	if (!status.ok) throw new AudioTranscriptionError("transcription_unavailable")
+	return createHash("sha256")
+		.update(
+			JSON.stringify({
+				model: status.model,
+				revision: status.models.revision,
+				options: config.recognition ?? {},
+				chunkSeconds: 30,
+			}),
+		)
+		.digest("hex")
+}
+
 async function transcribeAudioInput(
 	input: AudioInput,
 	audioSha256: string,
@@ -153,6 +187,7 @@ async function transcribeAudioInput(
 		runtime?: AudioTranscriptionRuntime
 		signal?: AbortSignal
 		profile?: AudioTranscriptionProfile
+		recognition?: RecognitionOptions
 	},
 ): Promise<AudioTranscript> {
 	const profile = options.profile ?? "voice_note"
@@ -175,7 +210,10 @@ async function transcribeAudioInput(
 			input,
 			audioSha256.toLowerCase(),
 			profile,
-			options.config ?? transcriptionConfig(),
+			{
+				...(options.config ?? transcriptionConfig()),
+				...(options.recognition ? { recognition: options.recognition } : {}),
+			},
 			options.runtime ?? defaultRuntime,
 			options.signal,
 		)
@@ -195,7 +233,7 @@ async function transcribeExclusive(
 ): Promise<AudioTranscript> {
 	throwIfAborted(signal)
 	await verifyRuntime(config)
-	const modelSha256 = await verifyModel(config)
+	const modelSha256 = config.backend === "qwen" ? await recognitionFingerprint(config) : await verifyModel(config)
 	const cachePath = await transcriptCachePath(audioSha256, modelSha256, profile)
 	const cached = await loadCachedTranscript(cachePath, audioSha256, modelSha256, config.modelName, profile)
 	if (cached) {
@@ -230,7 +268,9 @@ async function transcribeExclusive(
 
 export function transcriptionConfig(env: NodeJS.ProcessEnv = process.env): AudioTranscriptionConfig {
 	const defaultThreads = Math.max(1, Math.min(6, availableParallelism()))
+	const backend = env.CLARA_ASR_BACKEND === "qwen" ? "qwen" : "whisper"
 	return {
+		backend,
 		ffmpegPath: nonBlank(env.CLARA_FFMPEG_PATH, "/usr/bin/ffmpeg"),
 		ffprobePath: nonBlank(env.CLARA_FFPROBE_PATH, "/usr/bin/ffprobe"),
 		whisperCliPath: nonBlank(env.CLARA_WHISPER_CLI, "/var/home/aristath/whisper.cpp/build/bin/whisper-cli"),
@@ -239,7 +279,10 @@ export function transcriptionConfig(env: NodeJS.ProcessEnv = process.env): Audio
 			"/var/home/aristath/.local/share/clara/models/whisper/ggml-small.bin",
 		),
 		modelSha256: normalizeExpectedHash(env.CLARA_WHISPER_MODEL_SHA256),
-		modelName: nonBlank(env.CLARA_WHISPER_MODEL_NAME, "whisper-small-multilingual"),
+		modelName:
+			backend === "qwen"
+				? "Qwen3-ASR-1.7B"
+				: nonBlank(env.CLARA_WHISPER_MODEL_NAME, "whisper-small-multilingual"),
 		threads: boundedInteger(env.CLARA_WHISPER_THREADS, defaultThreads, 1, 32),
 		conversionTimeoutMs: boundedInteger(env.CLARA_AUDIO_CONVERSION_TIMEOUT_MS, 120_000, 10_000, 10 * 60_000),
 		transcriptionTimeoutMs: boundedInteger(
@@ -257,6 +300,15 @@ export async function audioTranscriptionStatus(
 ): Promise<AudioTranscriptionStatus> {
 	try {
 		await verifyRuntime(config)
+		if (config.backend === "qwen") {
+			const status = await recognitionStatus()
+			return {
+				ok: status.ok,
+				model: status.model,
+				threads: 4,
+				...(status.ok ? {} : { reason: "transcription_unavailable" }),
+			}
+		}
 		const modelSha256 = await verifyModel(config)
 		return { ok: true, model: config.modelName, threads: config.threads, modelSha256 }
 	} catch (error) {
@@ -274,7 +326,7 @@ async function verifyRuntime(config: AudioTranscriptionConfig): Promise<void> {
 		await Promise.all([
 			access(config.ffmpegPath, constants.X_OK),
 			access(config.ffprobePath, constants.X_OK),
-			access(config.whisperCliPath, constants.X_OK),
+			...(config.backend === "qwen" ? [] : [access(config.whisperCliPath, constants.X_OK)]),
 		])
 	} catch {
 		throw new AudioTranscriptionError("transcription_unavailable")
@@ -355,6 +407,7 @@ async function transcribeVoiceNote(
 ): Promise<AudioTranscript> {
 	const wavPath = join(work, "audio.wav")
 	await convertAudio(input, wavPath, config, runtime, signal)
+	if (config.backend === "qwen") return recognizeWav(wavPath, config.recognition, signal)
 	const outputBase = join(work, "transcript")
 	await runWhisper(wavPath, outputBase, config, runtime, signal)
 	return parseWhisperJson(
@@ -406,15 +459,25 @@ async function transcribeMeeting(
 		}
 		try {
 			await convertAudio(input, wavPath, config, runtime, signal, startSeconds, chunkSeconds)
-			await runWhisper(wavPath, outputBase, config, runtime, signal)
-			const chunk = await parseWhisperJson(
-				`${outputBase}.json`,
-				chunkDurationMs,
-				config.modelName,
-				startMs,
-				MEETING_MAX_TRANSCRIPT_CHARS,
-				true,
-			)
+			if (config.backend !== "qwen") await runWhisper(wavPath, outputBase, config, runtime, signal)
+			const chunk =
+				config.backend === "qwen"
+					? await recognizeWav(wavPath, config.recognition, signal).then((value) => ({
+							...value,
+							segments: value.segments?.map((segment) => ({
+								...segment,
+								startMs: segment.startMs + startMs,
+								endMs: segment.endMs + startMs,
+							})),
+						}))
+					: await parseWhisperJson(
+							`${outputBase}.json`,
+							chunkDurationMs,
+							config.modelName,
+							startMs,
+							MEETING_MAX_TRANSCRIPT_CHARS,
+							true,
+						)
 			await saveMeetingPart(partPath, audioSha256, modelSha256, index, startMs, chunk)
 			transcripts.push(chunk)
 		} finally {

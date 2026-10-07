@@ -76,6 +76,7 @@ data class DeviceSettings(
 	val toolPermissions: JsonObject,
 	val toolIntentGuard: JsonObject,
 	val memoryStore: JsonObject,
+	val audioInputDevice: String = "",
 	val audioOutputDevice: String = "",
 	val audioAutoPlay: Boolean = true,
 )
@@ -89,6 +90,12 @@ data class AudioOutputChoice(val id: String, val label: String, val available: B
 
 fun parseAudioOutputs(value: JsonObject?): List<AudioOutputChoice> =
 	value?.arrayValue("outputs")?.mapNotNull { element ->
+		val output = element as? JsonObject ?: return@mapNotNull null
+		AudioOutputChoice(output.string("id") ?: return@mapNotNull null, output.string("label").orEmpty(), output.bool("available") ?: false)
+	}.orEmpty()
+
+fun parseAudioInputs(value: JsonObject?): List<AudioOutputChoice> =
+	value?.arrayValue("inputs")?.mapNotNull { element ->
 		val output = element as? JsonObject ?: return@mapNotNull null
 		AudioOutputChoice(output.string("id") ?: return@mapNotNull null, output.string("label").orEmpty(), output.bool("available") ?: false)
 	}.orEmpty()
@@ -161,6 +168,7 @@ data class RuntimeSettingsDraft(
 	val soulUpdateEnabled: Boolean,
 	val pipeEnabled: Boolean,
 	val pipePort: String,
+	val audioInputDevice: String = "",
 	val audioOutputDevice: String = "",
 	val audioAutoPlay: Boolean = true,
 ) {
@@ -175,6 +183,7 @@ data class RuntimeSettingsDraft(
 	fun mutationPayload(): JsonObject {
 		require(validationError() == null)
 		return settingsMutation("device", buildJsonObject {
+			put("audioInputDevice", audioInputDevice)
 			put("audioOutputDevice", audioOutputDevice)
 			put("audioAutoPlay", audioAutoPlay)
 			put("llmBaseUrl", llmBaseUrl.trim())
@@ -218,6 +227,7 @@ fun parseClaraSettings(value: JsonObject?): ClaraSettings? {
 			),
 		),
 		device = DeviceSettings(
+			audioInputDevice = device.string("audioInputDevice").orEmpty(),
 			audioOutputDevice = device.string("audioOutputDevice").orEmpty(),
 			audioAutoPlay = device.bool("audioAutoPlay") ?: true,
 			llmBaseUrl = device.string("llmBaseUrl").orEmpty(),
@@ -256,6 +266,7 @@ fun UserSettings.toDraft(): UserSettingsDraft =
 
 fun DeviceSettings.toRuntimeDraft(): RuntimeSettingsDraft =
 	RuntimeSettingsDraft(
+		audioInputDevice = audioInputDevice,
 		audioOutputDevice = audioOutputDevice,
 		audioAutoPlay = audioAutoPlay,
 		llmBaseUrl = llmBaseUrl,

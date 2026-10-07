@@ -1,3 +1,4 @@
+import { GET as audioInputs } from "../../../server/routes/api/audio/inputs/route"
 import type { PipeRpcMethod } from "@clara/pipe"
 import { errorMessage } from "@clara/shared"
 import { GET as agentsList } from "../../../server/routes/api/agents/route"
@@ -73,6 +74,8 @@ export async function dispatchPipeRpc(
 
 async function runRpc(userId: string, method: PipeRpcMethod, params: Record<string, unknown>): Promise<unknown> {
 	switch (method) {
+		case "audio.inputs":
+			return invoke(audioInputs, userId)
 		case "audio.outputs":
 			return invoke(audioOutputs, userId)
 		case "profile.get":
