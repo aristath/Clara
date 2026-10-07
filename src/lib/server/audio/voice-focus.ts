@@ -4,12 +4,18 @@ import { chatVoiceSettings } from "../chat/voice-settings"
 import { publishSyncAvailable } from "../sync/change-signal"
 
 export const VOICE_FOCUS_TTL_MS = 15_000
-let focus: { userId: string; clientId: string; sessionId: string; expiresAt: number } | null = null
+let focus: { userId: string; clientId: string; sessionId: string; paused: boolean; expiresAt: number } | null = null
 const sequences = new Map<string, number>()
 let expiry: ReturnType<typeof setTimeout> | undefined
 
 /** A visible chat claims on selection/focus; heartbeats cannot steal another client's lease. */
-export function setVoiceFocus(clientId: string, sessionId: string | null, claim = false, sequence = 0): boolean {
+export function setVoiceFocus(
+	clientId: string,
+	sessionId: string | null,
+	claim = false,
+	sequence = 0,
+	paused?: boolean,
+): boolean {
 	const userId = currentUserId()
 	if (sequence) {
 		const key = `${userId}:${clientId}`
@@ -28,7 +34,13 @@ export function setVoiceFocus(clientId: string, sessionId: string | null, claim 
 		return true
 	}
 	if (focus && focus.expiresAt > Date.now() && !owned && !claim) return false
-	focus = { userId, clientId, sessionId, expiresAt: Date.now() + VOICE_FOCUS_TTL_MS }
+	focus = {
+		userId,
+		clientId,
+		sessionId,
+		paused: paused ?? (owned && focus?.sessionId === sessionId ? focus.paused : false),
+		expiresAt: Date.now() + VOICE_FOCUS_TTL_MS,
+	}
 	clearTimeout(expiry)
 	expiry = setTimeout(() => {
 		focus = null
@@ -53,6 +65,12 @@ export function focusedVoiceTarget() {
 		const mode = chatVoiceSettings(session).listening_mode
 		return mode === "disabled"
 			? null
-			: { userId: selected.userId, sessionId: selected.sessionId, clientId: selected.clientId, mode }
+			: {
+					userId: selected.userId,
+					sessionId: selected.sessionId,
+					clientId: selected.clientId,
+					mode,
+					paused: selected.paused,
+				}
 	})
 }

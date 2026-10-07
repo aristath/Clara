@@ -98,6 +98,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -1172,6 +1173,8 @@ fun ChatSurface(
 	val activeLocked = activeSession?.locked == true
 	val voiceClientId = remember { UUID.randomUUID().toString() }
 	val voiceSequence = remember { java.util.concurrent.atomic.AtomicLong() }
+	var pausedVoiceChats by remember { mutableStateOf(emptySet<String>()) }
+	val voicePaused = active?.let(pausedVoiceChats::contains) == true
 	var voiceSnapshot by remember(active, voiceClientId) { mutableStateOf<VoiceComposerStatus?>(null) }
 	val voiceLifecycle = LocalLifecycleOwner.current
 	var voiceForeground by remember { mutableStateOf(voiceLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -1205,11 +1208,11 @@ fun ChatSurface(
 			repository.read("audio.voiceFocus", buildJsonObject { put("clientId", voiceClientId); put("sequence", voiceSequence.incrementAndGet()); put("sessionId", JsonNull) })
 		} }
 	}
-	LaunchedEffect(repository, voiceClientId, activeSession?.id, activeLocked, activeSession?.archived, voiceForeground) {
+	LaunchedEffect(repository, voiceClientId, activeSession?.id, activeLocked, activeSession?.archived, voiceForeground, voicePaused) {
 		val destination = activeSession?.id?.takeIf { voiceForeground && !activeLocked && activeSession?.archived != true }
 		var claim = true
 		do {
-			repository.read("audio.voiceFocus", buildJsonObject { put("clientId", voiceClientId); put("sequence", voiceSequence.incrementAndGet()); put("sessionId", destination?.let(::JsonPrimitive) ?: JsonNull); put("claim", claim) })
+			repository.read("audio.voiceFocus", buildJsonObject { put("clientId", voiceClientId); put("sequence", voiceSequence.incrementAndGet()); put("sessionId", destination?.let(::JsonPrimitive) ?: JsonNull); put("claim", claim); put("paused", voicePaused) })
 			claim = false
 			if (destination == null) break
 			kotlinx.coroutines.delay(5000)
@@ -1747,7 +1750,15 @@ fun ChatSurface(
 			OutlinedTextField(
 				label = if (voiceStatus?.label != null) {
 					{
-						Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+						Row(
+							modifier = Modifier.clickable(role = Role.Button) {
+								active?.let { sessionId ->
+									pausedVoiceChats = if (voicePaused) pausedVoiceChats - sessionId else pausedVoiceChats + sessionId
+								}
+							}.semantics { contentDescription = if (voicePaused) "Resume listening" else "Pause listening" },
+							verticalAlignment = Alignment.CenterVertically,
+							horizontalArrangement = Arrangement.spacedBy(6.dp),
+						) {
 							Icon(
 								if (voiceStatus.phase == "paused" || voiceStatus.error.isNotEmpty()) Icons.Outlined.MicOff else Icons.Outlined.Mic,
 								contentDescription = null,

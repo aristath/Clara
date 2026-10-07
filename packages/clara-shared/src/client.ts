@@ -137,9 +137,9 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		audio: {
-			focusVoice: (clientId: string, sessionId: string | null, sequence: number, claim = false) =>
+			focusVoice: (clientId: string, sessionId: string | null, sequence: number, claim = false, paused = false) =>
 				request<{ accepted: boolean }>("/api/audio/voice/focus", {
-					...jsonInit("POST", { clientId, sessionId, sequence, claim }),
+					...jsonInit("POST", { clientId, sessionId, sequence, claim, paused }),
 					keepalive: true,
 				}),
 			voiceStatus: (sessionId?: string, clientId?: string) => {

@@ -6,6 +6,8 @@ import { clara } from "@/client"
 export function useVoiceFocus(sessionId: string | null) {
 	const [id] = useState(() => clientId("voice"))
 	const sequence = useRef(0)
+	const [pausedChats, setPausedChats] = useState(() => new Set<string>())
+	const paused = !!sessionId && pausedChats.has(sessionId)
 	useEffect(() => {
 		const client = id
 		const release = () => {
@@ -16,7 +18,7 @@ export function useVoiceFocus(sessionId: string | null) {
 				release()
 				return
 			}
-			void clara.audio.focusVoice(client, sessionId, ++sequence.current, claim).catch(() => undefined)
+			void clara.audio.focusVoice(client, sessionId, ++sequence.current, claim, paused).catch(() => undefined)
 		}
 		const activate = () => renew(true)
 		const visibility = () => (document.visibilityState === "hidden" ? release() : activate())
@@ -32,6 +34,18 @@ export function useVoiceFocus(sessionId: string | null) {
 			window.removeEventListener("pagehide", release)
 			release()
 		}
-	}, [sessionId, id])
-	return id
+	}, [sessionId, id, paused])
+	return {
+		clientId: id,
+		paused,
+		togglePaused: () => {
+			if (!sessionId) return
+			setPausedChats((previous) => {
+				const next = new Set(previous)
+				if (next.has(sessionId)) next.delete(sessionId)
+				else next.add(sessionId)
+				return next
+			})
+		},
+	}
 }

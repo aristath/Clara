@@ -12,7 +12,8 @@ export async function POST({ request }: RequestEvent) {
 	if (body.claim !== undefined && typeof body.claim !== "boolean") error(400, "claim must be a boolean")
 	if (typeof body.sequence !== "number" || !Number.isSafeInteger(body.sequence) || body.sequence < 1)
 		error(400, "Invalid voice focus sequence")
-	const accepted = setVoiceFocus(body.clientId, body.sessionId, body.claim === true, body.sequence)
+	if (body.paused !== undefined && typeof body.paused !== "boolean") error(400, "paused must be a boolean")
+	const accepted = setVoiceFocus(body.clientId, body.sessionId, body.claim === true, body.sequence, body.paused)
 	if (accepted) await configureVoiceListener()
 	return json({ accepted })
 }

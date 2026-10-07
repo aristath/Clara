@@ -145,7 +145,12 @@ Speech streams directly to Qwen3-ASR and partial text appears in listener status
 About 1.1 seconds of silence, or the 120-second limit, completes an utterance.
 Only the final transcript is added as a text user message in the selected chat.
 The web and Android composer show microphone state, wake detection and revisable
-live text inside the input area. These previews clear after submission and never
+live text inside the input area. Click or tap the microphone status to pause
+listening; it shows **Listening paused**. Click again to resume the configured
+wake-word or always-on mode. Pausing stops host capture and cancels any unfinished
+utterance without posting it. The foreground client remembers paused chats until
+it closes; heartbeats and refocusing preserve the pause. Chat listening settings
+remain unchanged. These previews clear after submission and never
 overwrite a typed draft. Paused capture and microphone errors are visible there too.
 Enabled mode removes the leading complete wake phrase; Always-on preserves the
 whole transcript. Active steerable replies accept the new message; finishing

@@ -15,7 +15,7 @@ import { focusedVoiceTarget } from "./voice-focus"
 import { subscribeSyncAvailable } from "../sync/change-signal"
 
 const FRAME = 2560 // 80ms, int16 mono 16kHz
-type Wake = NonNullable<ReturnType<typeof loadDeviceSettings>["wakeWord"]> & { clientId?: string }
+type Wake = NonNullable<ReturnType<typeof loadDeviceSettings>["wakeWord"]> & { clientId?: string; paused?: boolean }
 type Phase = VoiceListenerStatus["phase"]
 let phase: Phase = "disabled",
 	partial = "",
@@ -138,7 +138,7 @@ async function configure(): Promise<void> {
 			}
 		: null
 	const next = JSON.stringify({ input: settings.audioInputDevice, wake })
-	if (next === fingerprint && current) return
+	if (next === fingerprint && (current || selectedTarget?.paused)) return
 	await stopVoiceListener()
 	fingerprint = next
 	owner = wake?.userId ?? ""
@@ -149,6 +149,10 @@ async function configure(): Promise<void> {
 		mode: wake.mode ?? "wake",
 	}
 	target = destination
+	if (wake.paused) {
+		phase = "paused"
+		return
+	}
 	const listener: Listener = {
 		controller: new AbortController(),
 		children: [],
@@ -349,6 +353,7 @@ async function start(listener: Listener, wake: Wake, device: string) {
 			)
 				throw new Error("Invalid wake detector response")
 			const selected = focusedVoiceTarget()
+			if (selected?.paused) return
 			if (
 				!selected ||
 				selected.userId !== wake.userId ||
@@ -380,6 +385,7 @@ async function finish(listener: Listener, wake: Wake) {
 		const selected = focusedVoiceTarget()
 		if (
 			!selected ||
+			selected.paused ||
 			selected.userId !== wake.userId ||
 			selected.sessionId !== wake.sessionId ||
 			selected.clientId !== wake.clientId ||
