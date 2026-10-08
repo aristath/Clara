@@ -129,6 +129,7 @@
 }
 
 .composer-voice-status {
+	width: 100% !important;
 	background: transparent;
 	border: 0;
 	font-family: inherit;
