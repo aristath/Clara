@@ -21,6 +21,7 @@ beforeEach(() => {
 		`#!/usr/bin/env node
 const args = process.argv.slice(2);
 if (args[0] === "wait") { setInterval(() => {}, 1000); }
+else if (args[0] === "unicode") { const bytes=Buffer.from(JSON.stringify({text:"Καλημέρα"})); const split=bytes.indexOf(Buffer.from("Κ"))+1;process.stdout.write(bytes.subarray(0,split));setTimeout(() => process.stdout.write(bytes.subarray(split)),25); }
 else if (args[0] === "large") { process.stdout.write("x".repeat(200000)); }
 else if (args[0] === "partial") { console.log(JSON.stringify({error: "Message sent, but saving a copy to Sent failed"})); process.exitCode = 1; }
 else { let input=[]; process.stdin.on("data", x => input.push(x)); process.stdin.on("end", () => console.log(JSON.stringify({args, input: Buffer.concat(input).toString("base64")}))); }
@@ -47,6 +48,11 @@ describe("Himalaya process transport", () => {
 			input: payload.toString("base64"),
 		})
 		expect(JSON.parse(readFileSync(result.data?.stdoutPath as string, "utf8"))).toEqual(result.data?.output)
+	})
+	it("preserves UTF-8 characters split across output chunks", async () => {
+		const r = await runHimalaya(["unicode"])
+		expect(r.data?.output).toEqual({ text: "Καλημέρα" })
+		expect(r.data?.stdout).toBe(JSON.stringify({ text: "Καλημέρα" }))
 	})
 	it("preserves complete large output on disk with a bounded preview", async () => {
 		const r = await runHimalaya(["large"])
