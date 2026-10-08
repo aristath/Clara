@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { audioInputs, recordAudioAsset, stopAudioRecording } from "./audio-input"
 import { loadDeviceSettings } from "../core/settings"
+import { subscribeInputMeter } from "./input-meter"
 
 const mocks = vi.hoisted(() => ({
 	exec: vi.fn<(_command: string, args: string[]) => Promise<{ stdout: string }>>(),
@@ -37,6 +38,34 @@ function devices() {
 }
 afterEach(() => vi.resetAllMocks())
 describe("host microphone capture", () => {
+	it("meters a tool recording and clears the level when recording is cancelled", async () => {
+		devices()
+		const child = Object.assign(new EventEmitter(), {
+			stdout: new EventEmitter(),
+			kill: vi.fn(() => {
+				queueMicrotask(() => child.emit("close", null, "SIGTERM"))
+				return true
+			}),
+		})
+		mocks.spawn.mockReturnValue(child)
+		const levels = vi.fn()
+		const off = subscribeInputMeter("user-1", levels)
+		const pending = recordAudioAsset(5, "jabra")
+		try {
+			await vi.waitFor(() => expect(mocks.spawn).toHaveBeenCalledOnce())
+			const bytes = Buffer.alloc(2)
+			bytes.writeInt16LE(-16384)
+			child.stdout.emit("data", bytes.subarray(0, 1))
+			child.stdout.emit("data", bytes.subarray(1))
+			await vi.waitFor(() => expect(levels).toHaveBeenCalledWith({ peak: 0.5, available: true }))
+		} finally {
+			stopAudioRecording()
+			await expect(pending).rejects.toThrow(/cancelled/)
+			off()
+		}
+		expect(levels).toHaveBeenLastCalledWith({ peak: 0, available: false })
+		expect(mocks.save).not.toHaveBeenCalled()
+	})
 	it("excludes speaker monitors and identifies the current default", async () => {
 		devices()
 		expect(await audioInputs()).toMatchObject({

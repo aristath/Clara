@@ -69,18 +69,22 @@ does not introduce acoustic echo cancellation. Browser attachment playback uses 
 browser's own controls; these mix settings apply to Clara's host output. Linux
 parent-death protection and application shutdown cleanup prevent orphan audio players.
 
-The web chat composer has a live playback meter immediately left of the attachment
-button. Ten rectangular LEDs form a vertical column, with green at the bottom,
+The web chat composer has live playback and microphone meters immediately left of
+the attachment button, identified by speaker and microphone icons. Each has ten
+rectangular LEDs in a vertical column, with green at the bottom,
 yellow in the middle, and red at the top as the actual signal approaches full scale.
-It covers host speech, breathing, test sounds,
-and audio attachments played in the browser. Silence leaves every LED dark.
-The host monitors only the current user's Clara playback streams; it does not read
-the microphone or other applications' output. Only numeric peak levels are streamed
-to the browser. Host monitor readers stop when the chat is hidden or closed.
+The playback meter covers host speech, breathing, test sounds, and audio attachments
+played in the browser. Silence leaves every LED dark. Its host monitors read only
+the current user's Clara playback streams. Only numeric peak levels are streamed
+to the browser. Host output monitor readers stop when the chat is hidden or closed.
+The microphone meter measures existing listening and recording PCM, without opening
+another microphone stream. It goes dark when capture stops, including when listening
+is paused, and shows only the current user's input. Neither meter adds inference.
 
 `GET /api/audio/breathing` returns owner-scoped status and presets.
 `DELETE /api/audio/breathing` stops the current user's stream/pending generation.
 `GET /api/audio/level` streams authenticated, user-scoped peak levels as SSE.
+`GET /api/audio/input-level` streams authenticated, user-scoped microphone levels as SSE.
 These routes use Clara's existing authentication. Presets are not public files.
 
 ## Provisioning

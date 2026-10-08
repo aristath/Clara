@@ -3,6 +3,7 @@ import { promisify } from "node:util"
 import { saveAssetBuffer } from "../chat/assets"
 import { currentUserId } from "../core/users"
 import { loadDeviceSettings } from "../core/settings"
+import { openInputMeter } from "./input-meter"
 
 const exec = promisify(execFile)
 let active: { userId: string; controller: AbortController } | null = null
@@ -120,6 +121,8 @@ function capturePcm(
 				"--format=s16le",
 				"--rate=16000",
 				"--channels=1",
+				"--latency-msec=80",
+				"--process-time-msec=40",
 				"--client-name=Clara",
 				"--stream-name=Clara microphone",
 				"--property=node.dont-fallback=true",
@@ -127,6 +130,7 @@ function capturePcm(
 			],
 			{ stdio: ["ignore", "pipe", "ignore"] },
 		)
+		const meter = openInputMeter(currentUserId())
 		const stop = (reason: Error) => {
 			failure ??= reason
 			child.kill("SIGTERM")
@@ -138,6 +142,7 @@ function capturePcm(
 		child.stdout.on("data", (chunk: Buffer) => {
 			if (complete || failure) return
 			const part = chunk.subarray(0, expected - size)
+			meter.write(part)
 			chunks.push(part)
 			size += part.length
 			// PulseAudio may emit large chunks; the ASR transport accepts at most 2s.
@@ -157,6 +162,7 @@ function capturePcm(
 			failure = err
 		})
 		child.on("close", () => {
+			meter.close()
 			clearTimeout(timeout)
 			clearTimeout(force)
 			signal.removeEventListener("abort", abort)

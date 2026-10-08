@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { configureVoiceListener, stopVoiceListener, voiceListenerStatus } from "./voice-listener"
+import { subscribeInputMeter } from "../integrations/input-meter"
 
 const mocks = vi.hoisted(() => ({
 	settings: vi.fn<
@@ -117,6 +118,23 @@ async function ready() {
 	detector.stdout.write('{"type":"ready","provider":"cpu","phrase":"Clara"}\n')
 	await tick()
 }
+it("meters the existing microphone capture and clears the input level on a listening pause", async () => {
+	const levels = vi.fn()
+	const off = subscribeInputMeter("user-1", levels)
+	try {
+		await ready()
+		const bytes = Buffer.alloc(2560)
+		for (let offset = 0; offset < bytes.length; offset += 2) bytes.writeInt16LE(-16384, offset)
+		capture.stdout.write(bytes)
+		await vi.waitFor(() => expect(levels).toHaveBeenCalledWith({ peak: 0.5, available: true }))
+		mocks.paused = true
+		await configureVoiceListener()
+		expect(levels).toHaveBeenLastCalledWith({ peak: 0, available: false })
+		expect(mocks.spawn).toHaveBeenCalledTimes(2)
+	} finally {
+		off()
+	}
+})
 it("keeps ambient microphone audio in memory and sends/saves nothing before a wake", async () => {
 	await ready()
 	for (let index = 0; index < 40; index++) frame(index)
