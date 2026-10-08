@@ -124,6 +124,8 @@ export async function startBreathing(
 				sink.id,
 				"--volume",
 				String(gain),
+				"--user",
+				currentUserId(),
 			],
 			{ stdio: "pipe" },
 		)

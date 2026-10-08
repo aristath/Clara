@@ -4,6 +4,7 @@ import { type FormEvent, type KeyboardEvent } from "react"
 import { IconButton, Textarea } from "@/ui"
 import { AssetMenu } from "./AssetMenu"
 import { PendingAttachments } from "./PendingAttachments"
+import { PlaybackMeter } from "./PlaybackMeter"
 import { voicePreview, voiceStatusLabel } from "../use-voice-status"
 
 export interface ComposerProps {
@@ -61,6 +62,7 @@ export function Composer({
 				onRemove={onRemoveAttachment}
 			/>
 			<div className="composer-row">
+				<PlaybackMeter />
 				<AssetMenu disabled={disabled || uploading} onUpload={onUpload} />
 				<div className="composer-input">
 					{voiceLabel && (

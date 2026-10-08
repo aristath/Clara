@@ -43,6 +43,7 @@ def main():
     parser.add_argument("--file", required=True)
     parser.add_argument("--device", required=True)
     parser.add_argument("--volume", type=float, required=True)
+    parser.add_argument("--user", default="")
     args = parser.parse_args()
     if not 0 <= args.volume <= 1:
         raise ValueError("volume must be between 0 and 1")
@@ -59,6 +60,9 @@ def main():
             f"--device={args.device}",
             "--client-name=Clara",
             "--stream-name=Clara breathing",
+            # PCM already includes gain; never inherit the speech stream's saved gain.
+            "--volume=65536",
+            f"--property=clara.user.id={args.user}",
             "--latency-msec=60",
             "--process-time-msec=20",
             "--property=node.dont-fallback=true",

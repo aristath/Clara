@@ -128,6 +128,37 @@
 	min-width: 0;
 }
 
+.playback-meter {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	height: 2.4rem;
+	padding: 0 3px 0 8px;
+}
+
+.playback-led {
+	--led-color: #36bf72;
+	width: 3px;
+	height: 18px;
+	border-radius: 1px;
+	background: color-mix(in srgb, var(--led-color) 16%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--led-color) 12%, transparent);
+}
+
+.playback-led[data-color="yellow"] {
+	--led-color: #e8b83e;
+}
+
+.playback-led[data-color="red"] {
+	--led-color: #ed5b54;
+}
+
+.playback-led[data-lit="true"] {
+	background: var(--led-color);
+	box-shadow: 0 0 4px color-mix(in srgb, var(--led-color) 45%, transparent);
+}
+
 .composer-voice-status {
 	width: 100% !important;
 	background: transparent;
