@@ -73,6 +73,7 @@ async function playFile(path: string, device: string, signal?: AbortSignal): Pro
 				`--device=${sink.id}`,
 				"--client-name=Clara",
 				"--stream-name=Clara speech",
+				`--property=clara.user.id=${playback.userId}`,
 				`--volume=${Math.round((loadDeviceSettings().speechVolume ?? 1) * 65536)}`,
 				"--property=node.dont-fallback=true",
 				"--property=node.dont-reconnect=true",

@@ -22,6 +22,10 @@ wav.writeUInt16LE(2, 32)
 wav.writeUInt16LE(16, 34)
 wav.write("data", 36)
 wav.writeUInt32LE(48000, 40)
+for (let index = 0; index < 24000; index++) {
+	wav.writeInt16LE(Math.round(12000 * Math.sin((2 * Math.PI * 440 * index) / 24000)), 44 + index * 2)
+}
+const levelListeners = new Set<(level: { peak: number; available: boolean }) => void>()
 let claraDir: string
 let server: ServerType
 let browser: Browser
@@ -84,6 +88,13 @@ beforeAll(async () => {
 	mkdirSync(join(claraDir, "tasks"))
 	writeFileSync(join(claraDir, "reference.wav"), wav)
 	vi.resetModules()
+	vi.doMock("$lib/server/integrations/playback-meter", () => ({
+		subscribePlaybackMeter: (_user: string, listener: (level: { peak: number; available: boolean }) => void) => {
+			levelListeners.add(listener)
+			listener({ peak: 0, available: true })
+			return () => levelListeners.delete(listener)
+		},
+	}))
 	vi.doMock("$lib/server/integrations/audio-output", () => ({
 		applySpeechVolume: vi.fn().mockResolvedValue(undefined),
 		playAudioAsset: hostPlayback,
@@ -173,7 +184,7 @@ beforeAll(async () => {
 		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
 	baseURL = `http://127.0.0.1:${port}`
-	browser = await chromium.launch({ headless: true })
+	browser = await chromium.launch({ headless: true, args: ["--mute-audio"] })
 	context = await browser.newContext({ baseURL })
 	const login = await context.request.post("/api/auth/login", { data: { userId: "ari", pin: "0000" } })
 	expect(login.ok()).toBe(true)
@@ -210,11 +221,45 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/integrations/tts")
 	vi.doUnmock("$lib/server/integrations/audio-output")
+	vi.doUnmock("$lib/server/integrations/playback-meter")
 	vi.doUnmock("$lib/server/audio/voice-listener")
 	vi.doUnmock("$lib/server/llm/loop-protected-chat")
 })
 
 describe("automatic audio attachments", () => {
+	it("shows live green-yellow-red rectangular LEDs before the attachment button and clears on silence", async () => {
+		expect((await fetch(`${baseURL}/api/audio/level`)).status).toBe(401)
+		const page = await context.newPage()
+		await page.goto("/app/chat")
+		const meter = page.getByRole("meter", { name: "Clara playback level" })
+		await meter.waitFor()
+		await waitFor(() => levelListeners.size > 0)
+		expect(await meter.getAttribute("aria-valuetext")).toBe("Silent")
+		expect(await page.locator('.playback-led[data-lit="true"]').count()).toBe(0)
+		for (const listener of levelListeners) listener({ peak: 0.95, available: true })
+		await waitFor(async () => (await page.locator('.playback-led[data-lit="true"]').count()) === 10)
+		expect(await page.locator('.playback-led[data-color="red"][data-lit="true"]').count()).toBe(2)
+		const position = await page.locator(".composer-row").evaluate((row) => {
+			const meter = row.querySelector('[role="meter"]')!
+			const button = row.querySelector('[aria-label="Add attachment"]')!
+			const led = meter.querySelector("span")!.getBoundingClientRect()
+			return {
+				before: Boolean(meter.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING),
+				left: meter.getBoundingClientRect().right <= button.getBoundingClientRect().left,
+				vertical: led.height > led.width * 3,
+			}
+		})
+		expect(position).toEqual({ before: true, left: true, vertical: true })
+		await page.screenshot({ path: "/tmp/clara-playback-meter-desktop.png", fullPage: true })
+		await page.setViewportSize({ width: 360, height: 800 })
+		await page.screenshot({ path: "/tmp/clara-playback-meter-mobile.png", fullPage: true })
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+		for (const listener of levelListeners) listener({ peak: 0, available: true })
+		await waitFor(async () => (await meter.getAttribute("aria-valuetext")) === "Silent")
+		await page.close()
+		await waitFor(() => levelListeners.size === 0)
+	})
+
 	it("saves hardware preferences and per-chat TTS and listening modes in the real settings panels", async () => {
 		const selected = (await (
 			await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Spoken commands" }) })
@@ -351,9 +396,21 @@ describe("automatic audio attachments", () => {
 		await audio.waitFor({ state: "visible" })
 		await waitFor(() => audio.evaluate((element) => (element as HTMLAudioElement).readyState >= 1))
 		expect(await audio.evaluate((element) => (element as HTMLAudioElement).duration)).toBe(1)
-		await audio.evaluate((element) => (element as HTMLAudioElement).play())
+		await audio.evaluate((element) => {
+			const player = element as HTMLAudioElement
+			player.loop = true
+			return player.play()
+		})
 		await waitFor(() => audio.evaluate((element) => (element as HTMLAudioElement).currentTime > 0))
+		const meter = page.getByRole("meter", { name: "Clara playback level" })
+		await waitFor(async () => Number(await meter.getAttribute("aria-valuenow")) > -12)
+		const fullVolume = Number(await meter.getAttribute("aria-valuenow"))
+		await audio.evaluate((element) => {
+			;(element as HTMLAudioElement).volume = 0.1
+		})
+		await waitFor(async () => Number(await meter.getAttribute("aria-valuenow")) < fullVolume - 10)
 		await audio.evaluate((element) => (element as HTMLAudioElement).pause())
+		await waitFor(async () => (await meter.getAttribute("aria-valuetext")) === "Silent")
 		const asset = await api(`/api/assets/${audios(stored)[0].assetId}`)
 		expect(asset.headers.get("content-type")).toBe("audio/wav")
 		expect(Buffer.from(await asset.arrayBuffer())).toEqual(wav)
