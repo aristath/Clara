@@ -36,7 +36,6 @@ function Probe() {
 				onKeyDown={vi.fn()}
 				onSubmit={mocks.submit}
 				placeholder="Message Clara…"
-				disabled={false}
 				canSend={true}
 				isRunning={false}
 				onStop={vi.fn()}

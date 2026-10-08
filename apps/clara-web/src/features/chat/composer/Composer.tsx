@@ -17,7 +17,6 @@ export interface ComposerProps {
 	onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void
 	onSubmit: () => void
 	placeholder: string
-	disabled: boolean
 	canSend: boolean
 	isRunning: boolean
 	onStop: () => void
@@ -38,7 +37,6 @@ export function Composer({
 	onKeyDown,
 	onSubmit,
 	placeholder,
-	disabled,
 	canSend,
 	isRunning,
 	onStop,
@@ -56,7 +54,7 @@ export function Composer({
 	}
 
 	return (
-		<form className="composer" onSubmit={handleSubmit}>
+		<form className="composer" onSubmit={handleSubmit} aria-busy={uploading}>
 			<PendingAttachments
 				attachments={pendingAttachments}
 				uploadError={uploadError}
@@ -67,7 +65,7 @@ export function Composer({
 					<PlaybackMeter />
 					<InputMeter />
 				</div>
-				<AssetMenu disabled={disabled || uploading} onUpload={onUpload} />
+				<AssetMenu disabled={false} onUpload={onUpload} />
 				<div className="composer-input">
 					{voiceLabel && (
 						<div role="status">
@@ -106,7 +104,6 @@ export function Composer({
 						autosize
 						minRows={1}
 						maxRows={8}
-						disabled={disabled}
 					/>
 				</div>
 				{/* While a run is active, Send stays available (it queues a steer) and

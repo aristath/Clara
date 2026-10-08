@@ -58,7 +58,27 @@ interface StreamTarget {
 	removeOnEmpty: boolean
 }
 
+interface PendingUpload {
+	files: File[]
+	promise: Promise<ChatAttachmentPart[]>
+}
+
+interface QueuedMessage {
+	key: string
+	sessionId: string | null
+	text: string
+	attachments: ChatAttachmentPart[]
+	uploads: PendingUpload[]
+	agentId: string | null
+	persistedId?: number
+	error?: string
+}
+
 interface SendChatMessageOptions {
+	preserveComposer?: boolean
+	onAccepted?: () => void
+	persistedId?: number
+	onPersisted?: (id: number) => void
 	skillId?: string
 	attachmentOverride?: ChatAttachmentPart[]
 	existingOverride?: LocalChatMessage[]
@@ -87,6 +107,8 @@ export function ChatScreen() {
 	const archivedMode = session.archivedMode
 
 	const [draft, setDraft] = useState("")
+	const draftRef = useRef("")
+	const attachmentsRef = useRef<ChatAttachmentPart[]>([])
 	// Keep each session's optimistic and live transcript independently. A single
 	// message array is not enough: creating/selecting a session and navigating
 	// during a run are asynchronous, and either transition used to overwrite the
@@ -129,7 +151,17 @@ export function ChatScreen() {
 	const runGenerationsRef = useRef(new Map<string, number>())
 	const dirtyTranscriptsRef = useRef(new Set<string>())
 	const preparingSendRef = useRef(new Set<string>())
-	const creatingSessionRef = useRef(false)
+	const creatingSessionRef = useRef<Promise<string> | null>(null)
+	const outboxRef = useRef<QueuedMessage[]>([])
+	const [outbox, setOutbox] = useState<QueuedMessage[]>([])
+	const queueWorkersRef = useRef(new Set<string>())
+	const pendingUploadsRef = useRef<PendingUpload[]>([])
+	const [uploadCount, setUploadCount] = useState(0)
+	const queueDisposedRef = useRef(false)
+	const queueDrainRef = useRef<() => void>(() => {
+		/* Installed by the queue lifecycle effect. */
+	})
+	const queueAllowedRef = useRef<(id: string) => boolean>(() => false)
 	const steerRequestRef = useRef(new Map<string, string>())
 	const sessionIdleWaitersRef = useRef(new Map<string, Set<(idle: boolean) => void>>())
 	const failedDraftsRef = useRef(new Map<string, { text: string; attachments: ChatAttachmentPart[] }>())
@@ -175,14 +207,30 @@ export function ChatScreen() {
 		staleTime: isRunning ? Infinity : 0,
 	})
 
-	const uploadMutation = useMutation({
-		mutationFn: async (files: File[]) => Promise.all(files.map((file) => clara.attachments.upload(file))),
-		onSuccess: (attachments) => {
-			setPendingAttachments((current) => [...current, ...attachments])
-			setUploadError("")
-		},
-		onError: (error) => setUploadError(errorMessage(error)),
-	})
+	function uploadFiles(files: File[]) {
+		const upload: PendingUpload = {
+			files,
+			promise: Promise.all(files.map((file) => clara.attachments.upload(file))),
+		}
+		pendingUploadsRef.current.push(upload)
+		setUploadCount((count) => count + 1)
+		setUploadError("")
+		void upload.promise
+			.then(
+				(attachments) => {
+					if (pendingUploadsRef.current.includes(upload))
+						setPendingAttachments((current) => [...current, ...attachments])
+				},
+				(error) => {
+					if (pendingUploadsRef.current.includes(upload)) setUploadError(errorMessage(error))
+				},
+			)
+			.finally(() => {
+				pendingUploadsRef.current = pendingUploadsRef.current.filter((item) => item !== upload)
+				setUploadCount((count) => count - 1)
+			})
+	}
+
 	const saveDefaultModel = useMutation({
 		mutationFn: async (model: string) => {
 			const settings = settingsQuery.data ?? (await clara.settings.get())
@@ -200,10 +248,22 @@ export function ChatScreen() {
 			notifications.show({ color: "red", title: "Model switch failed", message: errorMessage(error) }),
 	})
 
-	// While a run is active the composer stays open: sending then queues a steer
-	// for the next step boundary instead of starting a new run.
-	const chatInputDisabled =
-		archivedMode || Boolean(activeSession?.locked) || activeStarting || commandBusy || uploadMutation.isPending
+	// Settings retain their access/busy guards; the composer always accepts queued sends.
+	const chatInputDisabled = archivedMode || Boolean(activeSession?.locked) || activeStarting || commandBusy
+
+	useLayoutEffect(() => {
+		draftRef.current = draft
+		attachmentsRef.current = pendingAttachments
+	}, [draft, pendingAttachments])
+
+	useEffect(() => {
+		queueAllowedRef.current = (id) => {
+			const target = session.sessions.find((chat) => chat.id === id)
+			return Boolean(target && !target.locked && !target.archived_at && !commandBusy)
+		}
+		queueDrainRef.current = drainQueue
+		queueDrainRef.current()
+	})
 
 	useEffect(() => {
 		activeIdRef.current = activeId
@@ -285,7 +345,9 @@ export function ChatScreen() {
 	useEffect(() => {
 		const controllers = abortControllersRef.current
 		const idleWaiters = sessionIdleWaitersRef.current
+		queueDisposedRef.current = false
 		return () => {
+			queueDisposedRef.current = true
 			for (const controller of controllers.values()) controller.abort()
 			controllers.clear()
 			for (const waiters of idleWaiters.values()) for (const resolve of waiters) resolve(false)
@@ -481,45 +543,159 @@ export function ChatScreen() {
 	}
 
 	async function ensureSession(): Promise<string> {
-		if (activeId) return activeId
-		creatingSessionRef.current = true
-		try {
-			const created = await session.create()
-			return created.id
-		} finally {
-			creatingSessionRef.current = false
+		if (activeIdRef.current) return activeIdRef.current
+		creatingSessionRef.current ??= session
+			.create()
+			.then((created) => {
+				activeIdRef.current = created.id
+				for (const item of outboxRef.current) item.sessionId ??= created.id
+				setOutbox([...outboxRef.current])
+				return created.id
+			})
+			.finally(() => {
+				creatingSessionRef.current = null
+			})
+		return creatingSessionRef.current
+	}
+
+	function updateOutbox() {
+		setOutbox([...outboxRef.current])
+	}
+
+	function sendMessage() {
+		const text = draftRef.current.trim()
+		const attachments = attachmentsRef.current
+		const uploadingAtSend = pendingUploadsRef.current.length > 0
+		if (!text && attachments.length === 0 && pendingUploadsRef.current.length === 0) return
+		outboxRef.current.push({
+			key: `queued-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+			sessionId: activeIdRef.current,
+			text,
+			attachments: [...attachments],
+			uploads: [...pendingUploadsRef.current],
+			agentId: firstNonEmpty(activeSession?.agent_id) ?? null,
+		})
+		pendingUploadsRef.current = []
+		draftRef.current = ""
+		attachmentsRef.current = []
+		setDraft("")
+		setPendingAttachments([])
+		setUploadError("")
+		setEditingIndex(null)
+		setCommandPanel(null)
+		setCommandStatus(null)
+		updateOutbox()
+		const parsed = parseSlashCommand(text)
+		const localCommand =
+			attachments.length === 0 &&
+			!uploadingAtSend &&
+			parsed &&
+			["new", "sessions", "model", "clear", "compact", "help"].includes(parsed.name)
+		if (!activeIdRef.current && !localCommand) {
+			void ensureSession().catch((error) => {
+				const first = outboxRef.current.find((item) => !item.sessionId)
+				if (first) first.error = errorMessage(error)
+				updateOutbox()
+			})
+		}
+		queueDrainRef.current()
+	}
+
+	function drainQueue() {
+		if (queueDisposedRef.current) return
+		const seen = new Set<string>()
+		for (const item of outboxRef.current) {
+			const key = item.sessionId ?? "new-session"
+			if (seen.has(key)) continue
+			seen.add(key)
+			if (queueWorkersRef.current.has(item.key) || item.error) continue
+			// Locked and archived chats retain their queued payload until reopened.
+			const target = session.sessions.find((chat) => chat.id === item.sessionId)
+			if ((item.sessionId && !target) || target?.locked || target?.archived_at || commandBusy) continue
+			if (
+				item.sessionId &&
+				(preparingSendRef.current.has(item.sessionId) || startingSessions.has(item.sessionId))
+			)
+				continue
+			queueWorkersRef.current.add(item.key)
+			void dispatchQueuedMessage(item)
+				.catch((error) => {
+					item.error = errorMessage(error)
+					updateOutbox()
+				})
+				.finally(() => {
+					queueWorkersRef.current.delete(item.key)
+					queueDrainRef.current()
+				})
 		}
 	}
 
-	async function sendMessage() {
-		const text = draft.trim()
-		if (archivedMode || (!text && pendingAttachments.length === 0)) return
-		if (!activeId && creatingSessionRef.current) return
-		if (activeId && (preparingSendRef.current.has(activeId) || startingSessions.has(activeId))) return
-		if (chatInputDisabled) return
-		// While a run is active in THIS session the composer is a steering input: the text
-		// (and any attachments) queue for the next step boundary, never a slash command.
-		if (activeRunning) {
-			await sendSteerMessage(text)
+	async function dispatchQueuedMessage(item: QueuedMessage) {
+		const uploads = await Promise.all(item.uploads.map((upload) => upload.promise))
+		item.attachments.push(...uploads.flat())
+		item.uploads = []
+		if (queueDisposedRef.current) throw new Error("Chat closed before sending.")
+		const parsed = parseSlashCommand(item.text)
+		if (
+			!item.sessionId &&
+			item.attachments.length === 0 &&
+			parsed &&
+			["new", "sessions", "model", "clear", "compact", "help"].includes(parsed.name)
+		) {
+			await runSlashCommand(item.text, { preserveComposer: true })
+			outboxRef.current = outboxRef.current.filter((queued) => queued !== item)
+			updateOutbox()
 			return
 		}
-		if (text.startsWith("/") && pendingAttachments.length === 0) {
-			const handled = await runSlashCommand(text)
-			if (handled) return
+		const targetSessionId = item.sessionId ?? (await ensureSession())
+		item.sessionId = targetSessionId
+		if (!queueAllowedRef.current(targetSessionId)) return
+		if (item.persistedId !== undefined && !(await waitForSessionIdle(targetSessionId))) return
+		const existing = runningSessionsRef.current.has(targetSessionId)
+			? undefined
+			: (messagesBySession[targetSessionId] ??
+				(await loadSessionMessages(targetSessionId)).messages.map(messageFromRow))
+		if (queueDisposedRef.current) throw new Error("Chat closed before sending.")
+		if (!queueAllowedRef.current(targetSessionId)) return
+		const options: SendChatMessageOptions = {
+			preserveComposer: true,
+			targetSessionId,
+			attachmentOverride: item.attachments,
+			agentId: item.agentId,
+			persistedId: item.persistedId,
+			onPersisted: (id) => {
+				item.persistedId = id
+			},
+			existingOverride: existing?.filter((message) => message.id !== item.persistedId),
 		}
-		await sendChatMessage(text)
+		await new Promise<void>((resolve, reject) => {
+			options.onAccepted = resolve
+			const send = runningSessionsRef.current.has(targetSessionId)
+				? sendSteerMessage(item.text, targetSessionId, options)
+				: item.text.startsWith("/") && item.attachments.length === 0
+					? runSlashCommand(item.text, options).then((handled) =>
+							handled ? undefined : sendChatMessage(item.text, options),
+						)
+					: sendChatMessage(item.text, options)
+			void send.then(resolve, reject)
+		})
+		outboxRef.current = outboxRef.current.filter((queued) => queued !== item)
+		updateOutbox()
 	}
 
 	async function sendChatMessage(text: string, options: SendChatMessageOptions = {}) {
 		const attachments = options.attachmentOverride ?? pendingAttachments
-		if (archivedMode || (!text && attachments.length === 0)) return
+		if ((!options.preserveComposer && archivedMode) || (!text && attachments.length === 0)) return
 		let targetSessionId = options.targetSessionId ?? ""
 		let targetIsActive: boolean
 		let targetWillBeActive: boolean
 		let existingMessages: LocalChatMessage[]
 		try {
 			targetSessionId = options.targetSessionId ?? (await ensureSession())
-			if (preparingSendRef.current.has(targetSessionId) || runningSessionsRef.current.has(targetSessionId)) return
+			if (preparingSendRef.current.has(targetSessionId) || runningSessionsRef.current.has(targetSessionId)) {
+				if (options.preserveComposer) throw new Error("Chat is busy. Retry this queued message.")
+				return
+			}
 			preparingSendRef.current.add(targetSessionId)
 			targetIsActive = activeIdRef.current === targetSessionId
 			targetWillBeActive = targetIsActive || (options.targetSessionId === undefined && activeId === null)
@@ -549,7 +725,7 @@ export function ChatScreen() {
 		markSessionTranscriptDirty(targetSessionId)
 		setSessionStreamError(targetSessionId, "")
 
-		if (targetWillBeActive) {
+		if (targetWillBeActive && !options.preserveComposer) {
 			setDraft("")
 			setCommandPanel(null)
 			setCommandStatus(null)
@@ -565,13 +741,18 @@ export function ChatScreen() {
 		setSessionRunning(targetSessionId, true)
 		setSessionRunId(targetSessionId, null)
 		preparingSendRef.current.delete(targetSessionId)
-		let userPersisted = false
-		let persistedUserId: number | null = null
+		let userPersisted = options.persistedId !== undefined
+		let persistedUserId: number | null = options.persistedId ?? null
+		let accepted = false
 
 		try {
-			const persistedUser = await clara.sessions.appendMessage(targetSessionId, "user", content)
+			const persistedUser =
+				options.persistedId !== undefined
+					? { id: options.persistedId }
+					: await clara.sessions.appendMessage(targetSessionId, "user", content)
 			userPersisted = true
 			persistedUserId = persistedUser.id
+			options.onPersisted?.(persistedUser.id)
 			const persistedUserMessage = { ...userMessage, id: persistedUser.id }
 			updateMessageByKey(targetSessionId, userKey, persistedUserMessage)
 
@@ -586,6 +767,8 @@ export function ChatScreen() {
 				controller.signal,
 			)
 			setSessionRunId(targetSessionId, run.runId)
+			accepted = true
+			options.onAccepted?.()
 			if (runGenerationsRef.current.get(targetSessionId) === generation) {
 				setSessionStarting(targetSessionId, false)
 			}
@@ -603,6 +786,7 @@ export function ChatScreen() {
 						persistedUserId !== null &&
 						recovered.assistantMessageId > persistedUserId
 					) {
+						options.onAccepted?.()
 						setSessionStarting(targetSessionId, false)
 						setSessionRunId(targetSessionId, recovered.runId)
 						await consumeChatRun(
@@ -618,7 +802,9 @@ export function ChatScreen() {
 				const targetStillVisible =
 					activeIdRef.current === targetSessionId || (activeIdRef.current === null && targetWillBeActive)
 				if (!userPersisted) {
-					if (targetStillVisible) {
+					if (options.preserveComposer) {
+						// The queue retains rejected payloads without overwriting newer typing.
+					} else if (targetStillVisible) {
 						// The server never accepted this message. Put its exact composer payload
 						// back instead of letting reconciliation erase the only remaining copy.
 						setDraft(text)
@@ -639,6 +825,7 @@ export function ChatScreen() {
 						removeOnEmpty: true,
 					})
 				notifications.show({ color: "red", title: "Chat failed", message })
+				if (options.preserveComposer && !accepted) throw error
 			}
 		} finally {
 			// Reconcile while the run guard is still active. Clearing running state
@@ -662,13 +849,16 @@ export function ChatScreen() {
 		}
 	}
 
-	async function sendSteerMessage(text: string, targetOverride?: string) {
-		const attachments = pendingAttachments
-		if (archivedMode || (!text && attachments.length === 0)) return
+	async function sendSteerMessage(text: string, targetOverride?: string, options: SendChatMessageOptions = {}) {
+		const attachments = options.attachmentOverride ?? pendingAttachments
+		if ((!options.preserveComposer && archivedMode) || (!text && attachments.length === 0)) return
 		const targetSessionId = targetOverride ?? activeIdRef.current
 		if (!targetSessionId) return
-		if (steerRequestRef.current.has(targetSessionId)) return
-		const targetAgentId = firstNonEmpty(activeSession?.agent_id) ?? null
+		if (steerRequestRef.current.has(targetSessionId)) {
+			if (options.preserveComposer) throw new Error("A send is pending. Retry this queued message.")
+			return
+		}
+		const targetAgentId = options.agentId ?? firstNonEmpty(activeSession?.agent_id) ?? null
 		const content = messageContentFromTextAndAttachments(text, attachments)
 		// Local de-dup key. crypto.randomUUID() is unavailable on Clara's plain-HTTP LAN deployment.
 		const keySeed = `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -676,15 +866,18 @@ export function ChatScreen() {
 		steerRequestRef.current.set(targetSessionId, steerKey)
 		const steerMessage: LocalChatMessage = { role: "user", content, clientKey: steerKey }
 
-		setDraft("")
-		setPendingAttachments([])
-		setUploadError("")
-		setEditingIndex(null)
+		if (!options.preserveComposer) {
+			setDraft("")
+			setPendingAttachments([])
+			setUploadError("")
+			setEditingIndex(null)
+		}
 		setSessionMessages(targetSessionId, (current) => [...current, steerMessage])
 		updateQueuedSteerKeys(targetSessionId, (current) => new Set(current).add(steerKey))
 
 		try {
 			const result = await clara.chat.steer(targetSessionId, content)
+			options.onAccepted?.()
 			updateMessageByKey(targetSessionId, steerKey, { ...steerMessage, id: result.messageId })
 			updateQueuedSteerKeys(targetSessionId, (current) => {
 				if (!current.has(steerKey)) return current
@@ -711,6 +904,7 @@ export function ChatScreen() {
 				if (!(await waitForSessionIdle(targetSessionId))) return
 				const loaded = await loadSessionMessages(targetSessionId)
 				await sendChatMessage(text, {
+					...options,
 					attachmentOverride: attachments,
 					existingOverride: loaded.messages.map(messageFromRow),
 					targetSessionId,
@@ -724,7 +918,9 @@ export function ChatScreen() {
 			setSessionMessages(targetSessionId, (current) =>
 				current.filter((message) => message.clientKey !== steerKey),
 			)
-			if (activeIdRef.current === targetSessionId) {
+			if (options.preserveComposer) {
+				throw error
+			} else if (activeIdRef.current === targetSessionId) {
 				setDraft(text)
 				setPendingAttachments(attachments)
 			} else {
@@ -739,7 +935,7 @@ export function ChatScreen() {
 		}
 	}
 
-	async function runSlashCommand(text: string): Promise<boolean> {
+	async function runSlashCommand(text: string, options: SendChatMessageOptions = {}): Promise<boolean> {
 		const parsed = parseSlashCommand(text)
 		if (!parsed) return false
 		const skill = enabledSkills.find((item) => item.id === parsed.name)
@@ -749,43 +945,46 @@ export function ChatScreen() {
 				return true
 			}
 			setCommandStatus({ kind: "info", text: `Using skill: ${skill.name}` })
-			await sendChatMessage(text, { skillId: skill.id })
+			await sendChatMessage(text, { ...options, skillId: skill.id })
 			return true
 		}
 
 		setCommandBusy(true)
 		try {
 			switch (parsed.name) {
-				case "new":
-					await session.create()
-					setDraft("")
+				case "new": {
+					const created = await session.create()
+					activeIdRef.current = created.id
+					for (const item of outboxRef.current) item.sessionId ??= created.id
+					if (!options.preserveComposer) setDraft("")
 					setCommandStatus({ kind: "info", text: "New chat created." })
 					return true
+				}
 				case "sessions":
-					setDraft("")
+					if (!options.preserveComposer) setDraft("")
 					setCommandPanel("sessions")
 					setCommandStatus(null)
 					return true
 				case "model":
 					if (parsed.args.length === 0) {
-						setDraft("")
+						if (!options.preserveComposer) setDraft("")
 						setCommandPanel("models")
 						setCommandStatus(null)
 						return true
 					}
 					await selectModel(parsed.args.join(" "))
-					setDraft("")
+					if (!options.preserveComposer) setDraft("")
 					return true
 				case "clear":
-					await clearCurrentChat()
-					setDraft("")
+					await clearCurrentChat(options.targetSessionId)
+					if (!options.preserveComposer) setDraft("")
 					return true
 				case "compact":
-					await compactCurrentChat()
-					setDraft("")
+					await compactCurrentChat(options.targetSessionId)
+					if (!options.preserveComposer) setDraft("")
 					return true
 				case "help":
-					setDraft("")
+					if (!options.preserveComposer) setDraft("")
 					setCommandPanel("help")
 					setCommandStatus(null)
 					return true
@@ -800,42 +999,41 @@ export function ChatScreen() {
 		}
 	}
 
-	async function clearCurrentChat() {
-		if (!activeId) return
-		await clara.sessions.clearMessages(activeId)
-		setSessionMessages(activeId, [])
+	async function clearCurrentChat(targetId = activeId) {
+		if (!targetId) return
+		await clara.sessions.clearMessages(targetId)
+		setSessionMessages(targetId, [])
 		setReactions({})
-		setPendingAttachments([])
 		setEditingIndex(null)
-		clearContextUsageForSession(activeId)
+		clearContextUsageForSession(targetId)
 		setCommandStatus({ kind: "info", text: "Chat cleared." })
 		await Promise.all([
-			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(activeId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(targetId) }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all }),
 		])
 	}
 
-	async function compactCurrentChat() {
-		if (!activeId) return
-		if (messages.length === 0) {
+	async function compactCurrentChat(targetId = activeId) {
+		if (!targetId) return
+		if ((await loadSessionMessages(targetId)).messages.length === 0) {
 			setCommandStatus({ kind: "info", text: "Nothing to compact." })
 			return
 		}
 		setCommandStatus({ kind: "info", text: "Compacting chat..." })
-		clearContextUsageForSession(activeId)
-		await clara.sessions.compact(activeId)
-		const loaded = await loadSessionMessages(activeId)
-		setSessionMessages(activeId, loaded.messages.map(messageFromRow))
-		queryClient.setQueryData(queryKeys.sessions.messages(activeId), loaded)
+		clearContextUsageForSession(targetId)
+		await clara.sessions.compact(targetId)
+		const loaded = await loadSessionMessages(targetId)
+		setSessionMessages(targetId, loaded.messages.map(messageFromRow))
+		queryClient.setQueryData(queryKeys.sessions.messages(targetId), loaded)
 		setReactions(loaded.reactions)
 		setEditingIndex(null)
 		setContextUsageByRunSession((current) => {
 			const next = { ...current }
-			delete next[activeId]
+			delete next[targetId]
 			return next
 		})
 		setCommandStatus({ kind: "info", text: "Chat compacted." })
-		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(activeId) })
+		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(targetId) })
 	}
 
 	async function selectModel(model: string) {
@@ -1268,7 +1466,7 @@ export function ChatScreen() {
 	function placeholder(): string {
 		if (archivedMode) return "Unarchive this chat to continue"
 		if (activeSession?.locked) return "Unlock this chat to continue"
-		if (activeStarting) return "Waiting for Clara to accept this message"
+		if (activeStarting) return "Write another message — it will be queued"
 		if (activeRunning) return "Steer Clara — delivered at her next step"
 		return "Ask Clara"
 	}
@@ -1321,22 +1519,55 @@ export function ChatScreen() {
 					</Text>
 				) : null}
 
+				<div className="composer-outbox" aria-label="Queued sends">
+					{outbox
+						.filter((item) => item.sessionId === activeId || (!item.sessionId && !activeId))
+						.map((item) => (
+							<div key={item.key} className="composer-queued-message" role="status">
+								<Text size="sm" tone={item.error ? "danger" : "dimmed"}>
+									{item.error ? `Send failed: ${item.error}` : "Queued"}: {item.text || "Attachments"}
+								</Text>
+								{item.error && (
+									<button
+										type="button"
+										onClick={() => {
+											delete item.error
+											for (const upload of item.uploads) {
+												upload.promise = Promise.all(
+													upload.files.map((file) => clara.attachments.upload(file)),
+												)
+												void upload.promise.catch(() => {
+													/* Retry errors are shown by the queue worker. */
+												})
+											}
+											updateOutbox()
+											queueDrainRef.current()
+										}}
+									>
+										Retry
+									</button>
+								)}
+							</div>
+						))}
+				</div>
+
 				<Composer
 					voiceStatus={voiceStatus}
 					voicePaused={voicePaused}
 					onVoiceToggle={toggleVoicePaused}
-					draft={activeSession?.locked ? "" : draft}
+					draft={draft}
 					onDraftChange={setDraft}
 					onKeyDown={handleKeyDown}
 					onSubmit={() => void sendMessage()}
 					placeholder={placeholder()}
-					disabled={chatInputDisabled}
-					canSend={Boolean(draft.trim()) || pendingAttachments.length > 0}
+					canSend={
+						Boolean(draft.trim()) || pendingAttachments.length > 0 || pendingUploadsRef.current.length > 0
+					}
 					isRunning={activeRunning && !activeStarting}
 					onStop={() => void stopMessage()}
-					uploading={uploadMutation.isPending}
-					onUpload={(files) => uploadMutation.mutate(files)}
-					pendingAttachments={activeSession?.locked ? [] : pendingAttachments}
+					uploading={uploadCount > 0}
+					onUpload={uploadFiles}
+					pendingAttachments={pendingAttachments}
 					uploadError={uploadError}
 					onRemoveAttachment={(index) =>
 						setPendingAttachments((current) => current.filter((_, i) => i !== index))
