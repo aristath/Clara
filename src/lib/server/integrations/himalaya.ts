@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, openSync, closeSync, writeSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { StringDecoder } from "node:string_decoder"
 import { currentUserId, userDataDir } from "../core/users"
 import { appRoot } from "../core/app-root"
 import type { ToolResult } from "../tools/types"
@@ -137,6 +138,8 @@ export async function runHimalaya(
 	}
 	if (timeout > 0) scheduleTimeout()
 	sessions.set(id, entry)
+	const previewDecoders = { stdout: new StringDecoder("utf8"), stderr: new StringDecoder("utf8") }
+	const tailDecoders = { stdout: new StringDecoder("utf8"), stderr: new StringDecoder("utf8") }
 	const capture = (stream: "stdout" | "stderr", fd: number, chunk: Buffer) => {
 		try {
 			writeSync(fd, chunk)
@@ -146,10 +149,10 @@ export async function runHimalaya(
 		}
 		const count = stream === "stdout" ? "stdoutBytes" : "stderrBytes"
 		const remaining = Math.max(0, INLINE_BYTES - entry[count])
-		entry[stream] += chunk.subarray(0, remaining).toString("utf8")
+		entry[stream] += previewDecoders[stream].write(chunk.subarray(0, remaining))
 		entry[count] += chunk.length
 		const tail = stream === "stdout" ? "stdoutTail" : "stderrTail"
-		entry[tail] = (entry[tail] + chunk.toString("utf8")).slice(-8192)
+		entry[tail] = (entry[tail] + tailDecoders[stream].write(chunk)).slice(-8192)
 	}
 	child.stdout.on("data", (chunk: Buffer) => capture("stdout", out, chunk))
 	child.stderr.on("data", (chunk: Buffer) => capture("stderr", err, chunk))
@@ -163,6 +166,11 @@ export async function runHimalaya(
 	const abort = () => terminate(entry, "cancelled")
 	signal?.addEventListener("abort", abort, { once: true })
 	child.on("close", (code, exitSignal) => {
+		for (const stream of ["stdout", "stderr"] as const) {
+			entry[stream] += previewDecoders[stream].end()
+			const tail = stream === "stdout" ? "stdoutTail" : "stderrTail"
+			entry[tail] = (entry[tail] + tailDecoders[stream].end()).slice(-8192)
+		}
 		entry.exitCode = entry.exitCode === -1 ? -1 : code
 		entry.signal = exitSignal
 		entry.running = false
