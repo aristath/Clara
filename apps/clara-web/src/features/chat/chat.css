@@ -128,37 +128,64 @@
 	min-width: 0;
 }
 
-.playback-meter {
+.composer-audio-meters {
 	display: flex;
 	flex: none;
-	flex-direction: column-reverse;
-	align-items: center;
-	justify-content: center;
-	gap: 1px;
-	height: 2.4rem;
+	align-self: stretch;
+	align-items: stretch;
+	gap: 6px;
 	padding: 0 3px 0 8px;
 }
 
-.playback-led {
+.audio-level-meter {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+}
+
+.playback-meter,
+.input-meter {
+	height: 100%;
+}
+
+.audio-level-leds {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	flex-direction: column-reverse;
+	align-items: center;
+	height: 100%;
+}
+
+.audio-level-led {
 	--led-color: #36bf72;
 	width: 10px;
-	height: 2px;
 	flex: none;
+	box-sizing: border-box;
+	border-bottom: 1px solid transparent;
 	border-radius: 1px;
-	background: color-mix(in srgb, var(--led-color) 16%, transparent);
+	background-color: color-mix(in srgb, var(--led-color) 16%, transparent);
+	background-clip: padding-box;
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--led-color) 12%, transparent);
 }
 
-.playback-led[data-color="yellow"] {
+.playback-led,
+.input-led {
+	height: 10%;
+}
+
+.audio-level-led[data-color="yellow"] {
 	--led-color: #e8b83e;
 }
 
-.playback-led[data-color="red"] {
+.audio-level-led[data-color="red"] {
 	--led-color: #ed5b54;
 }
 
-.playback-led[data-lit="true"] {
-	background: var(--led-color);
+.audio-level-led[data-lit="true"] {
+	background-color: var(--led-color);
 	box-shadow: 0 0 4px color-mix(in srgb, var(--led-color) 45%, transparent);
 }
 

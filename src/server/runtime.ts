@@ -13,6 +13,7 @@ import { startBackgroundServices } from "./startup"
 import { stopVoiceListener } from "$lib/server/audio/voice-listener"
 import { shutdownBreathing } from "$lib/server/integrations/breathing"
 import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
+import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
 
 export interface ClaraServerHandle {
 	server: ServerType
@@ -68,6 +69,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 		close: () => {
 			closing ??= (async () => {
 				shutdownPlaybackMeter()
+				shutdownInputMeter()
 				await stopVoiceListener()
 				await shutdownBreathing()
 				// Stop the pipe edge before waiting for HTTP keep-alive connections.

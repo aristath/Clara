@@ -5,6 +5,7 @@ import { IconButton, Textarea } from "@/ui"
 import { AssetMenu } from "./AssetMenu"
 import { PendingAttachments } from "./PendingAttachments"
 import { PlaybackMeter } from "./PlaybackMeter"
+import { InputMeter } from "./InputMeter"
 import { voicePreview, voiceStatusLabel } from "../use-voice-status"
 
 export interface ComposerProps {
@@ -62,7 +63,10 @@ export function Composer({
 				onRemove={onRemoveAttachment}
 			/>
 			<div className="composer-row">
-				<PlaybackMeter />
+				<div className="composer-audio-meters">
+					<PlaybackMeter />
+					<InputMeter />
+				</div>
 				<AssetMenu disabled={disabled || uploading} onUpload={onUpload} />
 				<div className="composer-input">
 					{voiceLabel && (

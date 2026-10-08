@@ -13,6 +13,7 @@ import { requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-c
 
 import { focusedVoiceTarget } from "./voice-focus"
 import { subscribeSyncAvailable } from "../sync/change-signal"
+import { openInputMeter } from "../integrations/input-meter"
 
 const FRAME = 2560 // 80ms, int16 mono 16kHz
 type Wake = NonNullable<ReturnType<typeof loadDeviceSettings>["wakeWord"]> & { clientId?: string; paused?: boolean }
@@ -314,6 +315,8 @@ async function start(listener: Listener, wake: Wake, device: string) {
 						"--format=s16le",
 						"--rate=16000",
 						"--channels=1",
+						"--latency-msec=80",
+						"--process-time-msec=40",
 						"--client-name=Clara",
 						"--stream-name=Clara wake listener",
 						"--property=node.dont-fallback=true",
@@ -325,10 +328,15 @@ async function start(listener: Listener, wake: Wake, device: string) {
 					},
 				)
 				listener.children.push(capture)
+				const meter = openInputMeter(wake.userId!)
+				listener.controller.signal.addEventListener("abort", meter.close, { once: true })
+				capture.once("close", meter.close)
+				capture.once("error", meter.close)
 				capture.on("error", failed)
 				capture.on("close", failed)
 				capture.stdout.on("data", (bytes: Buffer) => {
 					if (current !== listener) return
+					meter.write(bytes)
 					residual = Buffer.concat([residual, bytes])
 					while (residual.length >= FRAME) {
 						if (pending.size >= 64 || detector.stdin.writableLength > FRAME * 64) {
