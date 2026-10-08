@@ -49,6 +49,24 @@ describe("executeToolCalls", () => {
 		)
 	})
 
+	it.each(["null", "[]", '"command"', "42", "true"])(
+		"rejects non-object arguments before tool dispatch (%s)",
+		async (args) => {
+			const toolExposure = exposure()
+			const call = toolCall("run_shell")
+			call.function!.arguments = args
+			const messages = await executeToolCalls({
+				run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+				requestIndex: 0,
+				toolCalls: [call],
+				workspace: "/tmp",
+				toolExposure,
+			})
+			expect(toolExposure.execute).not.toHaveBeenCalled()
+			expect(messages[0].content).toBe("Error: Tool arguments must be a JSON object")
+		},
+	)
+
 	it("commits canonical image parts with their tool result without adding them to model text", async () => {
 		mocks.getAsset.mockReturnValue({
 			id: "asset-1",

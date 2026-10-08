@@ -179,6 +179,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	// Recover XML-dialect tool calls the backend could not parse natively — from
 	// streamed content, or from a backend parse error whose message carries the
 	// raw <tool_call> text.
+	let recoveredParserError = false
 	if (toolCalls.length === 0) {
 		const recoverySource = assistantContent.includes("<tool_call>")
 			? assistantContent
@@ -188,6 +189,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		if (recoverySource.includes("<tool_call>")) {
 			const xmlCalls = extractXmlToolCalls(recoverySource)
 			if (xmlCalls.length > 0) {
+				recoveredParserError = Boolean(streamError) && !assistantContent.includes("<tool_call>")
 				if (assistantContent.includes("<tool_call>")) assistantContent = stripXmlToolCalls(assistantContent)
 				for (let i = 0; i < xmlCalls.length; i++) {
 					toolCalls[i] = {
@@ -201,7 +203,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		}
 	}
 	// eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows the exact value caught from the stream (typed unknown); wrapping it would change the error identity callers depend on
-	if (streamError && toolCalls.length === 0) throw streamError
+	if (streamError && !recoveredParserError) throw streamError
 	// Backends are instructed not to batch calls, but enforce the invariant here as
 	// well so XML recovery or a non-conforming provider cannot bypass it.
 	toolCalls = toolCalls

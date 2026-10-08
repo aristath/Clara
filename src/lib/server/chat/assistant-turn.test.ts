@@ -57,6 +57,75 @@ describe("streamAssistantTurn", () => {
 		vi.clearAllMocks()
 	})
 
+	it("still recovers a complete XML call carried by a provider parser error", async () => {
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue({
+			async *[Symbol.asyncIterator]() {
+				await Promise.resolve()
+				throw new Error(
+					'Provider parser failed: <tool_call><function=read_file>{"path":"/tmp/a"}</function></tool_call>',
+				)
+				yield {}
+			},
+		})
+		const { streamAssistantTurn } = await import("./assistant-turn")
+		const result = await streamAssistantTurn({
+			run: fakeRun(),
+			client: {} as OpenAI,
+			model: "model",
+			messages: [{ role: "user", content: "Read the file" }],
+			tools: [],
+			requestIndex: 1,
+			signal: new AbortController().signal,
+			tokenSeq: 0,
+		})
+		expect(result.toolCalls).toEqual([
+			expect.objectContaining({ function: { name: "read_file", arguments: '{"path":"/tmp/a"}' } }),
+		])
+	})
+
+	it.each(['{"command": "unfinished', '{"command":"date"}'])(
+		"propagates an interrupted stream rather than dispatching its collected call (%s)",
+		async (args) => {
+			const error = new Error("Connection terminated during tool-call streaming")
+			mocks.streamLoopProtectedChatCompletion.mockReturnValue({
+				async *[Symbol.asyncIterator]() {
+					await Promise.resolve()
+					yield {
+						choices: [
+							{
+								index: 0,
+								delta: {
+									tool_calls: [
+										{
+											index: 0,
+											id: "partial",
+											type: "function",
+											function: { name: "run_shell", arguments: args },
+										},
+									],
+								},
+							},
+						],
+					}
+					throw error
+				},
+			})
+			const { streamAssistantTurn } = await import("./assistant-turn")
+			await expect(
+				streamAssistantTurn({
+					run: fakeRun(),
+					client: {} as OpenAI,
+					model: "model",
+					messages: [{ role: "user", content: "Check the date" }],
+					tools: [],
+					requestIndex: 1,
+					signal: new AbortController().signal,
+					tokenSeq: 0,
+				}),
+			).rejects.toBe(error)
+		},
+	)
+
 	it("caps the default completion budget to the selected model context", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(chunkStream([]))
 		const { completionTokenBudget, streamAssistantTurn } = await import("./assistant-turn")

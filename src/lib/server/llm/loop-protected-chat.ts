@@ -1,6 +1,7 @@
 import type OpenAI from "openai"
 import { reasoningDelta } from "./chat-deltas"
 import { createLLMOutputLoopGuard, LLMOutputLoopError, type LoopGuardConfig } from "./repetition-guard"
+import { normalizeToolCallHistory } from "./tool-call-history"
 
 type ChatChunk = OpenAI.Chat.ChatCompletionChunk
 
@@ -271,7 +272,7 @@ class ChoiceState {
 function cloneRequest(
 	params: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
 ): OpenAI.Chat.ChatCompletionCreateParamsStreaming {
-	const messages = params.messages.map((message) => structuredClone(message))
+	const messages = normalizeToolCallHistory(params.messages.map((message) => structuredClone(message)))
 	const systems = messages.filter((message) => message.role === "system")
 	// Runtime events and restart checkpoints arrive between conversation turns.
 	// The provider accepts one leading system message, so combine their guidance

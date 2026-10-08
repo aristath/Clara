@@ -17,6 +17,7 @@ import { materializeToolResult } from "./tool-result-files"
 import { emitChatActivity, type ChatRun } from "./run-state"
 import type { ToolExposure } from "./tool-exposure"
 import type { JobOwner } from "../tools/jobs/store"
+import { parseToolCallArguments } from "../llm/tool-call-history"
 
 export interface ExecuteToolCallsInput {
 	run: ChatRun
@@ -45,7 +46,7 @@ export async function executeToolCalls(
 		let startedEmitted = false
 		const discovery = input.toolExposure.isDiscoveryTool(name)
 		try {
-			expandedArgs = expandPaths(JSON.parse(rawArguments), input.workspace) as Record<string, unknown>
+			expandedArgs = expandPaths(parseToolCallArguments(rawArguments), input.workspace)
 			emitChatActivity(input.run, "tool.call.started", {
 				requestIndex: input.requestIndex,
 				toolCallId: toolCall.id,
