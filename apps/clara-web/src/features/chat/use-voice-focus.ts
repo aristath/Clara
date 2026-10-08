@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { clientId } from "@clara/shared"
 import { clara } from "@/client"
+import { readVoicePause, subscribeVoicePause, toggleStoredVoicePause } from "./voice-pause-storage"
 
 /** Presence is ephemeral; hidden/unmounted chats never leave a background microphone running. */
 export function useVoiceFocus(sessionId: string | null) {
 	const [id] = useState(() => clientId("voice"))
 	const sequence = useRef(0)
-	const [pausedChats, setPausedChats] = useState(() => new Set<string>())
-	const paused = !!sessionId && pausedChats.has(sessionId)
+	const paused = useSyncExternalStore(
+		subscribeVoicePause,
+		() => readVoicePause(sessionId),
+		() => false,
+	)
 	useEffect(() => {
 		const client = id
 		const release = () => {
@@ -40,12 +44,7 @@ export function useVoiceFocus(sessionId: string | null) {
 		paused,
 		togglePaused: () => {
 			if (!sessionId) return
-			setPausedChats((previous) => {
-				const next = new Set(previous)
-				if (next.has(sessionId)) next.delete(sessionId)
-				else next.add(sessionId)
-				return next
-			})
+			toggleStoredVoicePause(sessionId)
 		},
 	}
 }
