@@ -1,0 +1,93 @@
+# Clara's breathing
+
+Breathing is a continuous host audio stream assembled from reusable WAV presets.
+The LAION model runs only when a requested preset is missing. It runs on CPU in a
+separate process with a 4-bit NF4 transformer, then exits before playback begins.
+Cached playback uses a small Python/PulseAudio process, with no model or GPU allocation.
+Clara's existing speech and recognition models are independent.
+
+## Tools
+
+- `start_breathing`: requires `description`, for example `calm slow breathing`.
+  Optional `cycles` requests at least 1–4 inhale/exhale takes, default 3, when
+  generating a new preset. Every new preset contains at least **15 seconds**;
+  additional fresh takes are generated when necessary to reach that minimum.
+  Optional `volume` is playback gain 0–1, default 0.25.
+  The stream continues after the tool returns. Starting another preset replaces
+  the current user's stream; another user cannot take it over.
+- `stop_breathing`: stops playback and cancels the current user's pending generation.
+  Saved presets remain available.
+- `breathing_presets`: lists the current user's presets and playback/generation status.
+
+Presets live in `~/.clara/users/<user>/breathing-presets/`, outside chat attachments.
+For `calm slow breathing`, the normal filename is `calm-slow-breathing.wav`, with
+matching JSON metadata. Unicode normalization, case, and whitespace differences
+reuse the same preset. Different descriptions that collide on a filename get a
+hash suffix. Changing volume or requested cycles never regenerates an existing
+preset. Valid older presets shorter than 15 seconds are upgraded on their next start;
+their files remain intact if generation fails. Use a different description to
+deliberately create a distinct performance.
+Cache corruption is reported instead of silently spending inference to replace it.
+
+Generation is serialized across users and processes. Failed/cancelled work is not
+published. A crash can leave `~/clara-breathing/generation.lock`; verify no generation
+worker is running before removing that admission lock. Model downloads happen during
+provisioning only; request-time inference is offline and has a one-hour deadline.
+
+The worker requests one inhale/exhale performance at a time and assembles distinct
+takes until both the cycle preference and the 15-second minimum are met. It does not
+repeat short takes or pad the preset with silence to meet the minimum.
+A multi-cycle prompt alone can end after a single brief
+burst. There is no native cycle counter, so anatomical completeness, timing, or voice
+identity is not guaranteed. Generation has a budget of 64 attempts, including rejected
+silent or invalid takes; exhausting it fails without publishing a short preset. The worker trims
+outer silence using energy windows, preserves headroom, and fades the seam endpoints.
+These are acoustic heuristics, not anatomical inhale/exhale detection. First generated
+presets should be listened to before relying on their performance quality.
+
+## Playback and listening
+
+Playback uses the selected **Clara audio output**. Explicit unavailable devices fail
+without switching speakers. Foreground host speech temporarily mutes breathing and
+pauses its playhead; it resumes afterward. Background breathing does not activate
+the speech playback gate, so it does not permanently pause microphone listening.
+Keep volume low enough that the microphone does not hear it as speech; this change
+does not introduce acoustic echo cancellation. No stream resumes automatically after
+an application restart. Linux parent-death protection prevents orphan audio players.
+
+`GET /api/audio/breathing` returns owner-scoped status and presets.
+`DELETE /api/audio/breathing` stops the current user's stream/pending generation.
+These routes use Clara's existing authentication. Presets are not public files.
+
+## Provisioning
+
+Run inside the existing Clara container on `clara.local`:
+
+```sh
+podman exec --user aristath --env HOME=/var/home/aristath clara \
+  bash /var/home/aristath/clara/scripts/provision-clara-breathing.sh
+```
+
+This installs `~/clara-breathing/.venv`, the pinned LAION v2 model, its audio codec,
+and seven breathing/sigh adapters. It does not alter TTS/ASR environments,
+drivers, services, or start playback. CPU-only PyTorch prevents CUDA/XPU inference.
+The codec uses BF16 CPU weights to reduce RAM, with its quantizer retaining FP32.
+The first CPU verification observed roughly 17 GiB of process memory during generation;
+zero VRAM does not mean low RAM. The worker exits and releases that allocation before
+loop playback. Duration instructions alone did not yield long, slow cycles, so the
+worker assembles additional generated performances to enforce the minimum length.
+The updated CPU verification produced a 16.00-second WAV from 11 fresh takes.
+
+Pinned upstreams: [LAION voice-acting model](https://huggingface.co/laion/moss-tts-local-transformer-4.55b-voice-acting-v2),
+[vocal-burst adapters](https://huggingface.co/laion/vocal-burst-lora-adapters) (CC-BY-4.0),
+and [MOSS audio codec](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-v2).
+
+Environment variables:
+
+- `CLARA_BREATHING_ROOT`: runtime/model directory, default `~/clara-breathing`.
+- `CLARA_BREATHING_THREADS`: CPU inference threads, 1–16, default 4.
+- `CLARA_BREATHING_VOICE`: fixed voice description used when generating new presets.
+
+The generated WAV is mono, 48 kHz PCM16. Presets persist with pinned model revision,
+adapter, requested cycles, generated take count, actual duration, and creation time. Updating models does
+not replace previously generated presets.
