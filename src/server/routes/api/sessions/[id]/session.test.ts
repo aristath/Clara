@@ -144,12 +144,12 @@ it("persists chat TTS without replacing other metadata and returns voice control
 	await PUT(makeEvent({ tts_enabled: false }))
 	expect(await (await GET(makeEvent({}))).json()).toMatchObject({ tts_enabled: false })
 })
-it("persists independent listening preferences for chats without changing microphone routing", async () => {
+it("switches listening exclusively to the newly enabled chat and preserves other metadata", async () => {
 	stmts.insertSession.run("second", "Second", 1000, 1000, null)
 	try {
-		await PUT(makeEvent({ listening_mode: "wake" }))
+		await PUT(makeEvent({ listening_mode: "wake", tts_enabled: true }))
 		await PUT(makeEvent({ listening_mode: "always-on" }, "second"))
-		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ listening_mode: "wake" })
+		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ listening_mode: "disabled", tts_enabled: true })
 		expect(await (await GET(makeEvent({}, "second"))).json()).toMatchObject({ listening_mode: "always-on" })
 		await PUT(makeEvent({ listening_mode: "disabled" }))
 		expect(await (await GET(makeEvent({}, "second"))).json()).toMatchObject({ listening_mode: "always-on" })
@@ -202,4 +202,22 @@ it("requires unlocking before changing voice controls and hides private chat voi
 	await expect(PUT(makeEvent({ listening_mode: "always-on" }))).rejects.toMatchObject({ status: 423 })
 	expect(unlockSession(SESSION_ID, "test-password")).toBe("ok")
 	expect(await (await GET(makeEvent({}))).json()).toMatchObject({ tts_enabled: true })
+})
+
+it("rolls back the old chat's listening change if enabling the new chat fails", async () => {
+	const { db } = await import("$lib/server/core/user-db")
+	stmts.insertSession.run("switch-failure", "Second", 1000, 1000, null)
+	await PUT(makeEvent({ listening_mode: "wake" }))
+	db.exec(`CREATE TEMP TRIGGER reject_voice_switch BEFORE UPDATE OF meta ON sessions
+		WHEN NEW.id = 'switch-failure' BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END`)
+	try {
+		await expect(PUT(makeEvent({ listening_mode: "always-on" }, "switch-failure"))).rejects.toThrow(
+			"fixture write failure",
+		)
+		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ listening_mode: "wake" })
+		expect(await (await GET(makeEvent({}, "switch-failure"))).json()).toMatchObject({ listening_mode: "disabled" })
+	} finally {
+		db.exec("DROP TRIGGER reject_voice_switch")
+		stmts.deleteSession.run("switch-failure")
+	}
 })

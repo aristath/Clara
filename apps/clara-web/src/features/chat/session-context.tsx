@@ -3,6 +3,7 @@ import { notifications } from "@mantine/notifications"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { clara } from "@/client"
+import { useVoiceFocus } from "./use-voice-focus"
 import { queryKeys } from "@/query-keys"
 import { readStoredActiveSessionId, writeStoredActiveSessionId } from "@/session-storage"
 
@@ -10,6 +11,7 @@ export type SessionScope = "active" | "archived"
 type SessionPatch = Parameters<typeof clara.sessions.update>[1]
 
 export interface SessionStore {
+	voiceFocus: ReturnType<typeof useVoiceFocus>
 	sessions: SessionRow[]
 	isLoading: boolean
 	isError: boolean
@@ -50,11 +52,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 	const [pollingPaused, setPollingPaused] = useState(false)
 	const archivedMode = scope === "archived"
 
-	const sessionsQuery = useQuery({
-		queryKey: queryKeys.sessions.list(archivedMode),
-		queryFn: () => clara.sessions.list(archivedMode),
+	const activeSessionsQuery = useQuery({
+		queryKey: queryKeys.sessions.list(false),
+		queryFn: () => clara.sessions.list(false),
 		refetchInterval: pollingPaused ? false : 15_000,
 	})
+	const archivedSessionsQuery = useQuery({
+		queryKey: queryKeys.sessions.list(true),
+		queryFn: () => clara.sessions.list(true),
+		enabled: archivedMode,
+		refetchInterval: archivedMode && !pollingPaused ? 15_000 : false,
+	})
+	const sessionsQuery = archivedMode ? archivedSessionsQuery : activeSessionsQuery
+	const listeningSession = activeSessionsQuery.data?.find(
+		(item) => !item.locked && !item.archived_at && item.listening_mode && item.listening_mode !== "disabled",
+	)
+	// The listening chat stays selected when browsing other chats or screens.
+	// Visibility and the existing lease still control microphone presence.
+	const voiceFocus = useVoiceFocus(listeningSession?.id ?? null)
 
 	const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data])
 	const activeId =
@@ -115,7 +130,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 			} else {
 				for (const archived of [false, true]) {
 					queryClient.setQueryData<SessionRow[]>(queryKeys.sessions.list(archived), (current = []) =>
-						current.map((item) => (item.id === session.id ? session : item)),
+						current.map((item) =>
+							item.id === session.id
+								? session
+								: variables.patch.listening_mode && variables.patch.listening_mode !== "disabled"
+									? { ...item, listening_mode: "disabled" }
+									: item,
+						),
 					)
 				}
 			}
@@ -165,6 +186,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 	})
 
 	const store: SessionStore = {
+		voiceFocus,
 		sessions,
 		isLoading: sessionsQuery.isLoading,
 		isError: sessionsQuery.isError,

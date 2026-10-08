@@ -77,3 +77,13 @@ it("preserves a manual pause across heartbeats and rejects stale or other-client
 	setVoiceFocus("paused-client", "different", true, 6)
 	expect(focusedVoiceTarget()).toMatchObject({ sessionId: "different", paused: false })
 })
+
+it("does not let opening a chat with listening disabled steal the selected listening chat", () => {
+	setVoiceFocus("listening-client", "selected", true, 1)
+	mocks.voice.mockReturnValue({ listening_mode: "disabled" })
+	expect(setVoiceFocus("browsing-client", "disabled-chat", true, 1)).toBe(false)
+	expect(focusedVoiceChat()?.sessionId).toBe("selected")
+	mocks.get.mockReturnValue(null)
+	expect(setVoiceFocus("browsing-client", "missing-chat", true, 2)).toBe(false)
+	expect(focusedVoiceChat()?.sessionId).toBe("selected")
+})

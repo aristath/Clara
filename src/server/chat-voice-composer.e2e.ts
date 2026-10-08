@@ -191,3 +191,54 @@ it("clicks the microphone label to pause and resume without changing the listeni
 	await page.getByRole("button", { name: "Pause listening", exact: true }).waitFor()
 	expect(focusedVoiceChat()?.paused).toBe(false)
 })
+
+it("selects one listening chat from the top bar and keeps it assigned while browsing and refreshing", async () => {
+	const { focusedVoiceTarget } = await import("$lib/server/audio/voice-focus")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { createChatSession, updateChatSession, getPublicChatSession } = await import("$lib/server/chat/sessions")
+	const otherUsersChat = runWithUserContext("other-user", () => {
+		const chat = createChatSession("Other user's listening chat")
+		updateChatSession(chat.id, { listening_mode: "always-on" })
+		return chat.id
+	})
+	const selectedMic = page.locator(".app-topbar").getByRole("button", { name: "Disable listening on this chat" })
+	await selectedMic.waitFor()
+	expect(await selectedMic.getAttribute("aria-pressed")).toBe("true")
+	const createdResponse = page.waitForResponse(
+		(r) => r.url().endsWith("/api/sessions") && r.request().method() === "POST",
+	)
+	await page.locator(".app-topbar").getByRole("button", { name: "New chat", exact: true }).click()
+	const second = (await (await createdResponse).json()) as { id: string }
+	const enableMic = page.locator(".app-topbar").getByRole("button", { name: "Enable listening on this chat" })
+	await enableMic.waitFor()
+	// Merely browsing another chat must not retarget the microphone.
+	expect(focusedVoiceTarget()?.sessionId).toBe(voiceSessionId)
+	await enableMic.click()
+	await selectedMic.waitFor()
+	expect(runWithUserContext("other-user", () => getPublicChatSession(otherUsersChat))).toMatchObject({
+		listening_mode: "always-on",
+	})
+	await expect.poll(() => focusedVoiceTarget()?.sessionId).toBe(second.id)
+	const firstSaved = await context.request.get(`${baseURL}/api/sessions/${voiceSessionId}`)
+	expect(await firstSaved.json()).toMatchObject({ listening_mode: "disabled" })
+	const secondSaved = await context.request.get(`${baseURL}/api/sessions/${second.id}`)
+	expect(await secondSaved.json()).toMatchObject({ listening_mode: "wake" })
+	await page.getByRole("button", { name: "Open navigation", exact: true }).click()
+	await page.locator(".session-row-main").filter({ hasText: "Voice composer regression" }).click()
+	await enableMic.waitFor()
+	expect(focusedVoiceTarget()?.sessionId).toBe(second.id)
+	await page.reload()
+	await enableMic.waitFor()
+	await expect.poll(() => focusedVoiceTarget()?.sessionId).toBe(second.id)
+	// Explicit selection switches back and disables the previously assigned chat.
+	await enableMic.click()
+	await selectedMic.waitFor()
+	await expect.poll(() => focusedVoiceTarget()?.sessionId).toBe(voiceSessionId)
+	expect(await (await context.request.get(`${baseURL}/api/sessions/${second.id}`)).json()).toMatchObject({
+		listening_mode: "disabled",
+	})
+	await selectedMic.click()
+	await enableMic.waitFor()
+	await expect.poll(() => focusedVoiceTarget()).toBeNull()
+	expect(await enableMic.getAttribute("aria-pressed")).toBe("false")
+})

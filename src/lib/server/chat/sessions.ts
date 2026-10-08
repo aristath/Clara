@@ -123,33 +123,49 @@ export function updateChatSession(
 	)
 		throw new Error("Unarchive this chat before enabling listening")
 
-	const now = Date.now()
-	if (changes.name !== undefined) {
-		const nextName = changes.name.trim()
-		if (nextName) {
-			stmts.updateSessionManualName.run(nextName, now, id)
-		} else {
-			const firstUser = loadChatMessages(id).find((message) => message.role === "user")
-			if (firstUser) {
-				stmts.updateSessionName.run(fallbackChatTitle(displayText(firstUser.content)), now, id)
-				stmts.markSessionNamePending.run(id)
-				assignFallbackChatTitle(getSessionsHandle(), id, firstUser.content)
-			} else {
-				stmts.updateSessionName.run(EMPTY_CHAT_TITLE, now, id)
-				stmts.markSessionNamePending.run(id)
+	return db.transaction(() => {
+		const now = Date.now()
+		if (changes.listening_mode && changes.listening_mode !== "disabled") {
+			// A user's microphone has one selected conversation. Switch both
+			// preferences in this transaction so clients never see two enabled chats.
+			const others = db.prepare("SELECT id, meta FROM sessions WHERE id != ?").all(id) as {
+				id: string
+				meta: string | null
+			}[]
+			for (const other of others) {
+				const metadata = parseSessionMetadata(other.meta)
+				if (metadata.listening_mode !== "wake" && metadata.listening_mode !== "always-on") continue
+				metadata.listening_mode = "disabled"
+				stmts.updateSessionMeta.run(JSON.stringify(metadata), now, other.id)
 			}
 		}
-	}
-	if (changes.agent_id !== undefined) stmts.updateSessionAgent.run(changes.agent_id, now, id)
-	if (changes.archived !== undefined) stmts.updateSessionArchive.run(changes.archived ? now : null, now, id)
-	if (changes.tts_enabled !== undefined || changes.listening_mode !== undefined || changes.archived === true) {
-		const metadata = parseSessionMetadata(existing.meta)
-		if (changes.tts_enabled !== undefined) metadata.tts_enabled = changes.tts_enabled
-		if (changes.listening_mode !== undefined) metadata.listening_mode = changes.listening_mode
-		if (changes.archived === true) metadata.listening_mode = "disabled"
-		stmts.updateSessionMeta.run(JSON.stringify(metadata), now, id)
-	}
-	return getChatSession(id)
+		if (changes.name !== undefined) {
+			const nextName = changes.name.trim()
+			if (nextName) {
+				stmts.updateSessionManualName.run(nextName, now, id)
+			} else {
+				const firstUser = loadChatMessages(id).find((message) => message.role === "user")
+				if (firstUser) {
+					stmts.updateSessionName.run(fallbackChatTitle(displayText(firstUser.content)), now, id)
+					stmts.markSessionNamePending.run(id)
+					assignFallbackChatTitle(getSessionsHandle(), id, firstUser.content)
+				} else {
+					stmts.updateSessionName.run(EMPTY_CHAT_TITLE, now, id)
+					stmts.markSessionNamePending.run(id)
+				}
+			}
+		}
+		if (changes.agent_id !== undefined) stmts.updateSessionAgent.run(changes.agent_id, now, id)
+		if (changes.archived !== undefined) stmts.updateSessionArchive.run(changes.archived ? now : null, now, id)
+		if (changes.tts_enabled !== undefined || changes.listening_mode !== undefined || changes.archived === true) {
+			const metadata = parseSessionMetadata(existing.meta)
+			if (changes.tts_enabled !== undefined) metadata.tts_enabled = changes.tts_enabled
+			if (changes.listening_mode !== undefined) metadata.listening_mode = changes.listening_mode
+			if (changes.archived === true) metadata.listening_mode = "disabled"
+			stmts.updateSessionMeta.run(JSON.stringify(metadata), now, id)
+		}
+		return getChatSession(id)
+	})()
 }
 
 export function deleteChatSession(id: string): boolean {
