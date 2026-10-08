@@ -18,6 +18,75 @@ async function drain(stream: AsyncGenerator<OpenAI.Chat.ChatCompletionChunk>) {
 }
 
 describe("streamLoopProtectedChatCompletion", () => {
+	it.each([true, false])("preserves valid tool rounds around a malformed round (streaming=%s)", async (streaming) => {
+		const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+			{ role: "system", content: "Base" },
+			{ role: "user", content: "Do the work" },
+			{
+				role: "assistant",
+				content: null,
+				tool_calls: [
+					{ id: "before", type: "function", function: { name: "read_file", arguments: '{"path":"/tmp/a"}' } },
+				],
+			},
+			{ role: "tool", tool_call_id: "before", content: "Read successfully" },
+			{
+				role: "assistant",
+				content: [{ type: "text", text: "Attempt" }],
+				tool_calls: [
+					{
+						id: "bad",
+						type: "function",
+						function: { name: "run_shell", arguments: '{"command": "unterminated' },
+					},
+					{
+						id: "paired",
+						type: "function",
+						function: { name: "write_file", arguments: '{"path":"/tmp/b"}' },
+					},
+				],
+			},
+			{ role: "tool", tool_call_id: "bad", content: "Error: Invalid JSON; not executed" },
+			{ role: "tool", tool_call_id: "paired", content: "Saved successfully; do not repeat" },
+			{
+				role: "assistant",
+				content: null,
+				tool_calls: [
+					{ id: "after", type: "function", function: { name: "set_status", arguments: '{"status":"Done"}' } },
+				],
+			},
+			{ role: "tool", tool_call_id: "after", content: "Status updated" },
+		]
+		const original = structuredClone(messages)
+		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+			for (const message of request.messages)
+				if (message.role === "assistant")
+					for (const call of message.tool_calls ?? [])
+						if (call.type === "function") JSON.parse(call.function.arguments)
+			return Promise.resolve(chunkStream([]))
+		})
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		if (streaming)
+			await drain(
+				streamLoopProtectedChatCompletion(
+					client,
+					{ model: "model", messages, stream: true },
+					{ loopGuard: false },
+				),
+			)
+		else await createLoopProtectedChatCompletion(client, { model: "model", messages }, { loopGuard: false })
+		const sent = create.mock.calls[0][0].messages
+		expect(sent.slice(0, 4)).toEqual(original.slice(0, 4))
+		expect(sent.slice(7)).toEqual(original.slice(7))
+		expect(sent.slice(4, 7).every((message) => message.role === "assistant" && !("tool_calls" in message))).toBe(
+			true,
+		)
+		expect(sent[4].content).toMatchObject([{ type: "text", text: "Attempt" }, { type: "text" }])
+		expect(JSON.stringify(sent[4].content)).toContain("unterminated")
+		expect(sent[5].content).toContain("not executed")
+		expect(sent[6].content).toContain("Saved successfully; do not repeat")
+		expect(messages).toEqual(original)
+	})
 	it.each([true, false])(
 		"keeps runtime events and checkpoints in one leading system message (streaming=%s)",
 		async (streaming) => {
