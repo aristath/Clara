@@ -15,6 +15,7 @@ import { stopChatMessageQueue } from "$lib/server/chat/message-queue"
 import { shutdownBreathing } from "$lib/server/integrations/breathing"
 import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
 import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
+import { shutdownHimalaya } from "$lib/server/integrations/himalaya"
 
 export interface ClaraServerHandle {
 	server: ServerType
@@ -70,6 +71,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 		close: () => {
 			closing ??= (async () => {
 				stopChatMessageQueue()
+				await shutdownHimalaya()
 				shutdownPlaybackMeter()
 				shutdownInputMeter()
 				await stopVoiceListener()
