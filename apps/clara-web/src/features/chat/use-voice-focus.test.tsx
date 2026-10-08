@@ -26,7 +26,10 @@ function Probe() {
 		</>
 	)
 }
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+	vi.clearAllMocks()
+	localStorage.clear()
+})
 it("claims the open chat, releases hidden/closed chats and sends increasing sequences when switching", async () => {
 	let visibility = "visible"
 	Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility })
@@ -91,6 +94,36 @@ it("keeps pause through heartbeat and focus renewal, and only pauses the selecte
 	} finally {
 		rendered.unmount()
 		vi.useRealTimers()
+		Reflect.deleteProperty(document, "visibilityState")
+	}
+})
+
+it("restores the pause before the first focus claim after remount, and persists resume", async () => {
+	Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" })
+	let rendered = await renderUi(<Probe />)
+	try {
+		await act(async () => {
+			Array.from(rendered.container.querySelectorAll("button"))
+				.find((button) => button.textContent === "Pause")!
+				.click()
+			await Promise.resolve()
+		})
+		rendered.unmount()
+		mocks.focus.mockClear()
+		rendered = await renderUi(<Probe />)
+		expect(mocks.focus.mock.calls[0]).toEqual([expect.any(String), "first", 1, true, true])
+		await act(async () => {
+			Array.from(rendered.container.querySelectorAll("button"))
+				.find((button) => button.textContent === "Resume")!
+				.click()
+			await Promise.resolve()
+		})
+		rendered.unmount()
+		mocks.focus.mockClear()
+		rendered = await renderUi(<Probe />)
+		expect(mocks.focus.mock.calls[0]).toEqual([expect.any(String), "first", 1, true, false])
+	} finally {
+		rendered.unmount()
 		Reflect.deleteProperty(document, "visibilityState")
 	}
 })

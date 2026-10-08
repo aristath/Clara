@@ -119,3 +119,28 @@ Environment variables:
 The generated WAV is mono, 48 kHz PCM16. Presets persist with pinned model revision,
 adapter, requested cycles, generated take count, actual duration, and creation time. Updating models does
 not replace previously generated presets.
+
+## Jabra SPEAK 510 output recovery
+
+If the player is running but audio is silent and PipeWire repeatedly logs
+`snd_pcm_avail after recover: Broken pipe`, inspect the ALSA playback status.
+On `clara.local`, playback immediately entered `XRUN` with the default 128-sample
+headroom. Direct ALSA playback worked. Setting the Jabra output's headroom to 2048
+samples restored continuous breathing and nonzero live playback levels.
+
+Install the targeted WirePlumber drop-in on the host, as the service owner:
+
+```sh
+install -Dm644 scripts/wireplumber/70-clara-jabra-playback.conf \
+  "$HOME/.config/wireplumber/wireplumber.conf.d/70-clara-jabra-playback.conf"
+systemctl --user stop clara-tui-window.service
+systemctl --user restart wireplumber.service
+systemctl --user start clara-tui-window.service
+```
+
+The rule adds about 43 ms of hardware buffering at 48 kHz and affects only Jabra
+SPEAK 510 analog output. It does not change microphone settings or either mix volume.
+See [WirePlumber's ALSA buffer documentation](https://pipewire.pages.freedesktop.org/wireplumber/daemon/configuration/alsa.html#alsa-buffer-properties).
+
+The web composer's listening pause is saved per chat in this browser and restored
+before the first voice-focus claim on reload. Resuming clears that saved pause.
