@@ -242,3 +242,31 @@ it("selects one listening chat from the top bar and keeps it assigned while brow
 	await expect.poll(() => focusedVoiceTarget()).toBeNull()
 	expect(await enableMic.getAttribute("aria-pressed")).toBe("false")
 })
+
+it("resolves multiple old listening preferences into one selected chat on the first focus claim", async () => {
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { createChatSession, getPublicChatSession } = await import("$lib/server/chat/sessions")
+	const { getSessionsHandle } = await import("$lib/server/core/user-db")
+	const { focusedVoiceTarget } = await import("$lib/server/audio/voice-focus")
+	const other = runWithUserContext("user-1", () => {
+		const chat = createChatSession("Legacy listening chat")
+		const stmts = getSessionsHandle().stmts
+		stmts.updateSessionMeta.run(
+			JSON.stringify({ listening_mode: "wake", tts_enabled: true }),
+			Date.now() - 1,
+			chat.id,
+		)
+		stmts.updateSessionMeta.run(JSON.stringify({ listening_mode: "always-on" }), Date.now(), voiceSessionId)
+		return chat.id
+	})
+	await page.reload()
+	await page.locator(".app-topbar").getByRole("button", { name: "Disable listening on this chat" }).waitFor()
+	await expect.poll(() => focusedVoiceTarget()?.sessionId).toBe(voiceSessionId)
+	expect(runWithUserContext("user-1", () => getPublicChatSession(other))).toMatchObject({
+		listening_mode: "disabled",
+		tts_enabled: true,
+	})
+	await page.locator(".app-topbar").getByRole("button", { name: "Disable listening on this chat" }).click()
+	await page.locator(".app-topbar").getByRole("button", { name: "Enable listening on this chat" }).waitFor()
+	await expect.poll(() => focusedVoiceTarget()).toBeNull()
+})

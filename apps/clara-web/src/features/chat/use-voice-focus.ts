@@ -42,6 +42,7 @@ export function useVoiceFocus(sessionId: string | null) {
 	}, [sessionId, id, paused])
 	return {
 		clientId: id,
+		sessionId,
 		paused,
 		togglePaused: () => {
 			if (!sessionId) return
