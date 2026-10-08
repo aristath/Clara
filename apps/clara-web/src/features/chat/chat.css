@@ -409,3 +409,12 @@
 .markdown-content .structured-tool-details.error summary {
 	color: var(--mantine-color-red-6);
 }
+
+.composer-outbox {
+	max-height: 10rem;
+	overflow-y: auto;
+}
+
+.composer-queued-message {
+	overflow-wrap: anywhere;
+}

@@ -21,6 +21,20 @@ import type { ServerType } from "@hono/node-server"
  * LLM/model is needed; the point is the front-end send path, not the model.
  */
 
+interface ChatPayload {
+	sessionId: string
+	content: { parts: { type: string; text: string }[] }
+	messages: { content: { parts: { type: string; text: string }[] } }[]
+}
+
+function gate() {
+	let resolve!: () => void
+	const promise = new Promise<void>((done) => {
+		resolve = done
+	})
+	return { promise, resolve }
+}
+
 let claraDir: string
 let server: ServerType
 let baseURL: string
@@ -115,4 +129,236 @@ describe("chat send (browser e2e)", () => {
 		// The optimistic user message is rendered — proof the send handler ran to completion.
 		await page.getByText("hello from e2e").first().waitFor({ state: "visible", timeout: 15_000 })
 	})
+})
+
+it("queues rapid sends during startup and a pending steer without overwriting newer typing", async () => {
+	await page.unroute("**/api/chat**")
+	const firstGate = gate()
+	const steerGate = gate()
+	const transcriptGate = gate()
+	const requests: { text: string; sessionId: string }[] = []
+	let started = false
+	let steerCount = 0
+	await page.route("**/api/sessions/*/messages", async (route) => {
+		if (started && route.request().method() === "GET") await transcriptGate.promise
+		await route.continue()
+	})
+	await page.route("**/api/chat**", async (route) => {
+		if (route.request().method() !== "POST") {
+			await route.fulfill({ status: 204, body: "" })
+			return
+		}
+		const body = route.request().postDataJSON() as ChatPayload
+		const steering = route.request().url().includes("/steer")
+		const content = steering ? body.content : body.messages[body.messages.length - 1].content
+		const text = content.parts
+			.filter((part: { type: string }) => part.type === "text")
+			.map((part: { text: string }) => part.text)
+			.join("")
+		requests.push({ text, sessionId: body.sessionId })
+		if (steering) {
+			steerCount++
+			if (steerCount === 1) await steerGate.promise
+			const saved = await context.request.post(`${baseURL}/api/sessions/${body.sessionId}/messages`, {
+				data: { role: "user", content },
+			})
+			expect(saved.ok()).toBe(true)
+			const message = (await saved.json()) as { id: number }
+			await route.fulfill({ status: 202, json: { messageId: message.id } })
+		} else {
+			await firstGate.promise
+			started = true
+			await route.fulfill({
+				status: 200,
+				headers: {
+					"Content-Type": "text/plain; charset=utf-8",
+					"X-Assistant-Message-Id": "999",
+					"X-Chat-Run-Id": "queued-run",
+				},
+				body: `${JSON.stringify({ type: "text", text: "Queued reply." })}\n`,
+			})
+		}
+	})
+	try {
+		await page.goto(`${baseURL}/app/chat`)
+		const composer = page.getByLabel("Message")
+		for (const text of ["queue first", "queue second", "queue third"]) {
+			await composer.fill(text)
+			await page.getByRole("button", { name: "Send", exact: true }).click()
+		}
+		await composer.fill("still writing a fourth message")
+		await expect.poll(() => requests.map((request) => request.text)).toEqual(["queue first"])
+		expect(await composer.isEnabled()).toBe(true)
+		expect(await page.getByRole("button", { name: "Send", exact: true }).isEnabled()).toBe(true)
+		firstGate.resolve()
+		await expect.poll(() => requests.map((request) => request.text)).toEqual(["queue first", "queue second"])
+		expect(await composer.inputValue()).toBe("still writing a fourth message")
+		steerGate.resolve()
+		await expect
+			.poll(() => requests.map((request) => request.text))
+			.toEqual(["queue first", "queue second", "queue third"])
+		expect(new Set(requests.map((request) => request.sessionId)).size).toBe(1)
+		transcriptGate.resolve()
+		await expect
+			.poll(async () => {
+				const response = await context.request.get(`${baseURL}/api/sessions/${requests[0].sessionId}/messages`)
+				const body: unknown = await response.json()
+				return JSON.stringify(body)
+			})
+			.toContain("queue third")
+		expect(await composer.inputValue()).toBe("still writing a fourth message")
+	} finally {
+		firstGate.resolve()
+		steerGate.resolve()
+		transcriptGate.resolve()
+		await page.unroute("**/api/chat**")
+		await page.unroute("**/api/sessions/*/messages")
+	}
+})
+
+it("retains a rejected message and later queued messages for retry without replacing the draft", async () => {
+	let rejected = true
+	const appendGate = gate()
+	let attempts = 0
+	await page.route("**/api/sessions/*/messages", async (route) => {
+		if (route.request().method() === "POST") {
+			attempts++
+			if (rejected) {
+				await appendGate.promise
+				await route.fulfill({ status: 503, json: { error: "Temporarily unavailable" } })
+				return
+			}
+		}
+		await route.continue()
+	})
+	const received: string[] = []
+	await page.route("**/api/chat**", async (route) => {
+		if (route.request().method() !== "POST") {
+			await route.fulfill({ status: 204, body: "" })
+			return
+		}
+		if (route.request().url().includes("/steer")) {
+			await route.fulfill({ status: 404, json: { error: "No active run" } })
+			return
+		}
+		received.push(JSON.stringify((route.request().postDataJSON() as ChatPayload).messages.slice(-1)[0].content))
+		await route.fulfill({ status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: "" })
+	})
+	try {
+		await page.goto(`${baseURL}/app/chat`)
+		const composer = page.getByLabel("Message")
+		for (const text of ["retry first", "retry second"]) {
+			await composer.fill(text)
+			await page.getByRole("button", { name: "Send", exact: true }).click()
+		}
+		await composer.fill("unfinished newer draft")
+		appendGate.resolve()
+		await page.getByRole("button", { name: "Retry", exact: true }).waitFor()
+		expect(attempts).toBe(1)
+		expect(received).toEqual([])
+		expect(await composer.inputValue()).toBe("unfinished newer draft")
+		rejected = false
+		await page.getByRole("button", { name: "Retry", exact: true }).click()
+		await expect.poll(() => received.length).toBe(2)
+		expect(received[0]).toContain("retry first")
+		expect(received[1]).toContain("retry second")
+		expect(await composer.inputValue()).toBe("unfinished newer draft")
+	} finally {
+		appendGate.resolve()
+		await page.unroute("**/api/chat**")
+		await page.unroute("**/api/sessions/*/messages")
+	}
+})
+
+it("creates only one conversation for multiple sends while session creation is pending", async () => {
+	const createGate = gate()
+	let creations = 0
+	let created = false
+	const targets: string[] = []
+	await page.route("**/api/sessions", async (route) => {
+		if (route.request().method() === "POST") {
+			creations++
+			await createGate.promise
+			created = true
+		}
+		if (!created && route.request().method() === "GET") {
+			await route.fulfill({ json: [] })
+			return
+		}
+		await route.continue()
+	})
+	await page.route("**/api/chat**", async (route) => {
+		if (route.request().method() !== "POST") {
+			await route.fulfill({ status: 204, body: "" })
+			return
+		}
+		if (route.request().url().includes("/steer")) {
+			await route.fulfill({ status: 404, json: { error: "No active run" } })
+			return
+		}
+		targets.push((route.request().postDataJSON() as ChatPayload).sessionId)
+		await route.fulfill({ status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: "" })
+	})
+	try {
+		await page.goto(`${baseURL}/app/chat`)
+		const composer = page.getByLabel("Message")
+		for (const text of ["new first", "new second", "new third"]) {
+			await composer.fill(text)
+			await page.getByRole("button", { name: "Send", exact: true }).click()
+		}
+		await expect.poll(() => creations).toBe(1)
+		createGate.resolve()
+		await expect.poll(() => targets.length).toBe(3)
+		expect(creations).toBe(1)
+		expect(new Set(targets).size).toBe(1)
+	} finally {
+		createGate.resolve()
+		await page.unroute("**/api/sessions")
+		await page.unroute("**/api/chat**")
+	}
+})
+
+it("retries failed run startup without persisting the same user message twice", async () => {
+	let fail = true
+	let appends = 0
+	let sessionId = ""
+	await page.route("**/api/sessions/*/messages", async (route) => {
+		if (route.request().method() === "POST") appends++
+		await route.continue()
+	})
+	await page.route("**/api/chat**", async (route) => {
+		if (route.request().method() !== "POST") {
+			await route.fulfill({ status: 204, body: "" })
+			return
+		}
+		sessionId = (route.request().postDataJSON() as ChatPayload).sessionId
+		await route.fulfill(
+			fail
+				? { status: 503, json: { error: "Model unavailable" } }
+				: { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: "" },
+		)
+	})
+	try {
+		await page.goto(`${baseURL}/app/chat`)
+		const composer = page.getByLabel("Message")
+		await composer.fill("persisted startup retry")
+		await page.getByRole("button", { name: "Send", exact: true }).click()
+		await page.getByRole("button", { name: "Retry", exact: true }).waitFor()
+		await composer.fill("new typing during retry")
+		fail = false
+		const response = page.waitForResponse(
+			(response) => response.url().endsWith("/api/chat") && response.request().method() === "POST",
+		)
+		await page.getByRole("button", { name: "Retry", exact: true }).click()
+		expect((await response).status()).toBe(200)
+		expect(appends).toBe(1)
+		const transcript: unknown = await (
+			await context.request.get(`${baseURL}/api/sessions/${sessionId}/messages`)
+		).json()
+		expect(JSON.stringify(transcript).split("persisted startup retry").length - 1).toBe(1)
+		expect(await composer.inputValue()).toBe("new typing during retry")
+	} finally {
+		await page.unroute("**/api/chat**")
+		await page.unroute("**/api/sessions/*/messages")
+	}
 })

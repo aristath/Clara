@@ -653,7 +653,7 @@ describe("chat/ChatScreen", () => {
 		}
 	})
 
-	it("restores an unpersisted message to the composer instead of losing it", async () => {
+	it("retains an unpersisted message in the retry queue instead of replacing the composer", async () => {
 		mocks.appendMessage.mockRejectedValue(new Error("write unavailable"))
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 		view = await renderUi(
@@ -675,12 +675,14 @@ describe("chat/ChatScreen", () => {
 		act(() => view?.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')?.click())
 		await flush()
 
-		expect(field?.value).toBe("Keep this exact draft")
+		expect(field?.value).toBe("")
+		expect(view.container.querySelector(".composer-outbox")?.textContent).toContain("Keep this exact draft")
+		expect(view.container.querySelector(".composer-outbox")?.textContent).toContain("Retry")
 		expect(mocks.chatStart).not.toHaveBeenCalled()
 		expect(view.container.textContent).not.toContain("Error: write unavailable")
 	})
 
-	it("restores a failed off-screen send only when its owning session is selected", async () => {
+	it("shows a failed off-screen send in the retry queue only in its owning session", async () => {
 		mocks.sessionsList.mockResolvedValue([session("a", "Alpha"), session("b", "Beta")])
 		let rejectAppend: ((error: Error) => void) | null = null
 		mocks.appendMessage.mockImplementation(
@@ -724,6 +726,7 @@ describe("chat/ChatScreen", () => {
 				?.click(),
 		)
 		await flush()
-		expect(field?.value).toBe("Draft owned by A")
+		expect(field?.value).toBe("")
+		expect(view.container.querySelector(".composer-outbox")?.textContent).toContain("Draft owned by A")
 	})
 })

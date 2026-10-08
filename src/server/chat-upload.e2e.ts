@@ -12,6 +12,14 @@ import type { ServerType } from "@hono/node-server"
  * (`value = ""`) before the async upload read it, so zero files were uploaded.
  */
 
+function gate() {
+	let resolve!: () => void
+	const promise = new Promise<void>((done) => {
+		resolve = done
+	})
+	return { promise, resolve }
+}
+
 let claraDir: string
 let server: ServerType
 let baseURL: string
@@ -104,4 +112,51 @@ describe("composer attachment upload (browser e2e)", () => {
 		expect(uploads).toEqual([201])
 		await expect(pending.textContent()).resolves.toContain("video/mp4")
 	})
+})
+
+it("accepts sends during upload and keeps the file attached to its original queued message", async () => {
+	const uploadGate = gate()
+	const sent: { parts: { type: string; text?: string }[] }[] = []
+	await page.route("**/api/chat/attachments", async (route) => {
+		await uploadGate.promise
+		await route.continue()
+	})
+	await page.route("**/api/chat", async (route) => {
+		if (route.request().method() !== "POST") {
+			await route.fulfill({ status: 204, body: "" })
+			return
+		}
+		const payload = route.request().postDataJSON() as { messages: { content: (typeof sent)[number] }[] }
+		sent.push(payload.messages[payload.messages.length - 1].content)
+		await route.fulfill({ status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: "" })
+	})
+	await page.route("**/api/chat/steer", async (route) => {
+		await route.fulfill({ status: 404, json: { error: "No active run" } })
+	})
+	try {
+		await page.goto(`${baseURL}/app/chat`)
+		const composer = page.getByLabel("Message")
+		const photos = page.locator('input[type="file"][accept="image/*"]:not([capture])')
+		await photos.setInputFiles({ name: "queued-photo.png", mimeType: "image/png", buffer: PNG_1x1 })
+		await composer.fill("with the photo")
+		expect(await composer.isEnabled()).toBe(true)
+		await page.getByRole("button", { name: "Send", exact: true }).click()
+		await composer.fill("text after the photo")
+		await page.getByRole("button", { name: "Send", exact: true }).click()
+		await composer.fill("new draft while uploading")
+		expect(sent).toEqual([])
+		uploadGate.resolve()
+		await expect.poll(() => sent.length).toBe(2)
+		expect(sent[0].parts.some((part) => part.type === "image")).toBe(true)
+		expect(JSON.stringify(sent[0])).toContain("with the photo")
+		expect(sent[1].parts.map((part) => part.type)).toEqual(["text"])
+		expect(JSON.stringify(sent[1])).toContain("text after the photo")
+		expect(await composer.inputValue()).toBe("new draft while uploading")
+		expect(await page.locator(".pending-attachment-image img").count()).toBe(0)
+	} finally {
+		uploadGate.resolve()
+		await page.unroute("**/api/chat/attachments")
+		await page.unroute("**/api/chat")
+		await page.unroute("**/api/chat/steer")
+	}
 })
