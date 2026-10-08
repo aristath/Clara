@@ -271,9 +271,29 @@ class ChoiceState {
 function cloneRequest(
 	params: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
 ): OpenAI.Chat.ChatCompletionCreateParamsStreaming {
+	const messages = params.messages.map((message) => structuredClone(message))
+	const systems = messages.filter((message) => message.role === "system")
+	// Runtime events and restart checkpoints arrive between conversation turns.
+	// The provider accepts one leading system message, so combine their guidance
+	// at the shared wire boundary without changing the stored history or tool pairs.
+	if (systems.length && (systems.length > 1 || messages[0].role !== "system")) {
+		const content = systems.every((message) => typeof message.content === "string")
+			? systems.map((message) => message.content as string).join("\n\n")
+			: systems.flatMap((message, index) => [
+					...(index ? [{ type: "text" as const, text: "\n\n" }] : []),
+					...(typeof message.content === "string"
+						? [{ type: "text" as const, text: message.content }]
+						: message.content),
+				])
+		return {
+			...params,
+			messages: [{ ...systems[0], content }, ...messages.filter((message) => message.role !== "system")],
+			stream: true,
+		}
+	}
 	return {
 		...params,
-		messages: params.messages.map((message) => structuredClone(message)),
+		messages,
 		stream: true,
 	}
 }
