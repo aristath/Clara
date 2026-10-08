@@ -1,18 +1,22 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"
-import { breathingStatus, startBreathing, stopBreathing } from "./breathing-output"
+import { breathingStatus, startBreathing, stopBreathing, applyBreathingVolume } from "./breathing-output"
+import { notifySpeechPlayback } from "./audio-playback-events"
 import type { BreathingPreset } from "./breathing-presets"
 
 const mocks = vi.hoisted(() => ({
 	spawn: vi.fn<() => ReturnType<typeof player>>(),
 	user: "ari",
 	speech: false,
+	volume: 0.25,
 	outputs: vi.fn(),
 }))
 vi.mock("node:child_process", () => ({ spawn: mocks.spawn }))
 vi.mock("../core/users", () => ({ currentUserId: () => mocks.user }))
-vi.mock("../core/settings", () => ({ loadDeviceSettings: () => ({ audioOutputDevice: "jabra" }) }))
+vi.mock("../core/settings", () => ({
+	loadDeviceSettings: () => ({ audioOutputDevice: "jabra", breathingVolume: mocks.volume }),
+}))
 vi.mock("./audio-output", () => ({ audioOutputs: mocks.outputs, isAudioPlaybackActive: () => mocks.speech }))
 
 function player(ready = true) {
@@ -43,6 +47,7 @@ function spawnedPlayer(index = 0): ReturnType<typeof player> {
 beforeEach(() => {
 	mocks.user = "ari"
 	mocks.speech = false
+	mocks.volume = 0.25
 	mocks.outputs.mockResolvedValue({ outputs: [{ id: "jabra", available: true }] })
 	mocks.spawn.mockImplementation(() => player())
 })
@@ -76,6 +81,38 @@ it("mutes background breathing for foreground speech and resumes afterward", asy
 	expect(control(child)).toContain('"muted":false')
 })
 
+it("changes the live breath gain without restarting the loop and immediately pauses for speech", async () => {
+	await startBreathing(preset, "/owned/slow.wav", 1)
+	const child = spawnedPlayer()
+	control(child)
+	applyBreathingVolume(0.6)
+	expect(control(child)).toContain('"volume":0.6')
+	expect(breathingStatus()).toMatchObject({ volume: 0.6 })
+	mocks.speech = true
+	await notifySpeechPlayback(true)
+	expect(control(child)).toContain('"muted":true')
+	mocks.speech = false
+	await notifySpeechPlayback(false)
+	expect(control(child)).toContain('"muted":false')
+	expect(mocks.spawn).toHaveBeenCalledOnce()
+})
+
+it("keeps tool gain relative to the saved volume and respects a muted channel", async () => {
+	mocks.volume = 0
+	await startBreathing(preset, "/owned/slow.wav", 0.5)
+	const child = spawnedPlayer()
+	expect(breathingStatus()).toMatchObject({ volume: 0 })
+	expect(mocks.spawn).toHaveBeenCalledWith("python3", expect.arrayContaining(["--volume", "0"]), {
+		stdio: "pipe",
+	})
+	control(child)
+	applyBreathingVolume(0.6)
+	expect(control(child)).toContain('"volume":0.3')
+	applyBreathingVolume(0)
+	expect(control(child)).toContain('"volume":0')
+	expect(mocks.spawn).toHaveBeenCalledOnce()
+})
+
 it("prevents another user from inspecting, replacing, or stopping the stream", async () => {
 	await startBreathing(preset, "/owned/slow.wav", 0.25)
 	mocks.user = "other"
@@ -90,7 +127,7 @@ it("stops the previous stream before starting its replacement", async () => {
 	await startBreathing(preset, "/owned/slow.wav", 0.5)
 	expect(old.kill).toHaveBeenCalledWith("SIGTERM")
 	expect(mocks.spawn).toHaveBeenCalledTimes(2)
-	expect(breathingStatus()).toMatchObject({ playing: true, volume: 0.5 })
+	expect(breathingStatus()).toMatchObject({ playing: true, volume: 0.125 })
 })
 
 it("refuses missing outputs and invalid volume without starting a worker", async () => {

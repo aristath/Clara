@@ -288,6 +288,8 @@ export function mobileSettingsSnapshot(settings: Settings): Record<string, unkno
 			audioInputDevice: settings.audioInputDevice ?? "",
 			audioOutputDevice: settings.audioOutputDevice ?? "",
 			audioAutoPlay: settings.audioAutoPlay !== false,
+			speechVolume: settings.speechVolume ?? 1,
+			breathingVolume: settings.breathingVolume ?? 0.25,
 			wakeWord: settings.wakeWord,
 			llmBaseUrl: settings.llmBaseUrl,
 			llmApiKey: settings.llmApiKey,

@@ -150,6 +150,19 @@ export async function listBreathingPresets(): Promise<BreathingPreset[]> {
 	return presets
 }
 
+/** Settings defaults only use saved audio; never start inference implicitly. */
+export async function getSavedBreathingPreset(filename: string): Promise<{ preset: BreathingPreset; path: string }> {
+	if (!/^[a-z0-9-]{1,100}\.wav$/.test(filename)) throw new Error("Invalid breathing preset filename")
+	const dir = breathingPresetDir()
+	const preset = await readPreset(dir, filename)
+	if (!preset) throw new Error("The selected breathing preset is missing")
+	if (preset.durationSeconds < MIN_PRESET_SECONDS)
+		throw new Error(
+			"The selected breathing preset is shorter than 15 seconds; upgrade it with start_breathing first",
+		)
+	return { preset, path: join(dir, filename) }
+}
+
 export async function getBreathingPreset(
 	descriptionValue: string,
 	cycles = 3,

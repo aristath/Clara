@@ -5,12 +5,15 @@ import { loadDeviceSettings } from "../core/settings"
 import { currentUserId } from "../core/users"
 import { audioOutputs, isAudioPlaybackActive } from "./audio-output"
 import type { BreathingPreset } from "./breathing-presets"
+import { onSpeechPlaybackChange } from "./audio-playback-events"
 
 interface Playback {
 	userId: string
 	preset: BreathingPreset
 	volume: number
+	relativeVolume: number
 	device: string
+	isDefault: boolean
 	child: ChildProcessWithoutNullStreams
 	closed: Promise<void>
 	timer?: ReturnType<typeof setInterval>
@@ -19,6 +22,38 @@ interface Playback {
 let active: Playback | null = null
 let starting = false
 let lastError: { userId: string; message: string } | null = null
+
+function sendControl(command: { muted?: boolean; volume?: number }): void {
+	if (active && !active.child.stdin.destroyed) active.child.stdin.write(JSON.stringify(command) + "\n")
+}
+
+onSpeechPlaybackChange(async (playing) => {
+	if (!active) return
+	sendControl({ muted: playing })
+	// Drain the player's 60 ms audio buffer before foreground playback starts.
+	if (playing) await new Promise<void>((resolve) => setTimeout(resolve, 100))
+})
+
+export function applyBreathingVolume(volume: number): void {
+	if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error("volume must be between 0 and 1")
+	if (!active) return
+	active.volume = volume * active.relativeVolume
+	sendControl({ volume: active.volume })
+}
+
+export function canConfigureBreathing(): boolean {
+	return !starting && (active?.userId === undefined || active.userId === currentUserId())
+}
+
+export function breathingSelection() {
+	if (active?.userId !== currentUserId()) return null
+	return { preset: active.preset, device: active.device, volume: active.volume, isDefault: active.isDefault }
+}
+
+/** Server shutdown owns all physical playback, regardless of its requesting user. */
+export async function shutdownBreathingOutput(): Promise<void> {
+	await stopOwnedPlayback()
+}
 
 export function breathingStatus(): Record<string, unknown> {
 	if (active?.userId === currentUserId())
@@ -29,6 +64,7 @@ export function breathingStatus(): Record<string, unknown> {
 			device: active.device,
 			pausedForSpeech: isAudioPlaybackActive(),
 			inferenceRunning: false,
+			source: active.isDefault ? "default" : "tool",
 		}
 	return { playing: false, error: lastError?.userId === currentUserId() ? lastError.message : null }
 }
@@ -62,6 +98,7 @@ export async function startBreathing(
 	path: string,
 	volume: number,
 	signal?: AbortSignal,
+	isDefault = false,
 ): Promise<void> {
 	signal?.throwIfAborted()
 	if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error("volume must be between 0 and 1")
@@ -76,6 +113,7 @@ export async function startBreathing(
 	try {
 		await stopOwnedPlayback()
 		signal?.throwIfAborted()
+		const gain = (loadDeviceSettings().breathingVolume ?? 0.25) * volume
 		const child = spawn(
 			"python3",
 			[
@@ -85,7 +123,7 @@ export async function startBreathing(
 				"--device",
 				sink.id,
 				"--volume",
-				String(volume),
+				String(gain),
 			],
 			{ stdio: "pipe" },
 		)
@@ -93,8 +131,10 @@ export async function startBreathing(
 		const playback: Playback = {
 			userId: currentUserId(),
 			preset,
-			volume,
+			volume: gain,
+			relativeVolume: volume,
 			device: sink.id,
+			isDefault,
 			child,
 			closed: new Promise<void>((resolve) => {
 				finish = resolve

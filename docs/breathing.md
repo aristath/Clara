@@ -12,7 +12,7 @@ Clara's existing speech and recognition models are independent.
   Optional `cycles` requests at least 1–4 inhale/exhale takes, default 3, when
   generating a new preset. Every new preset contains at least **15 seconds**;
   additional fresh takes are generated when necessary to reach that minimum.
-  Optional `volume` is playback gain 0–1, default 0.25.
+  Optional `volume` is a gain multiplier 0–1, default 1, applied to the saved breathing volume.
   The stream continues after the tool returns. Starting another preset replaces
   the current user's stream; another user cannot take it over.
 - `stop_breathing`: stops playback and cancels the current user's pending generation.
@@ -47,13 +47,27 @@ presets should be listened to before relying on their performance quality.
 
 ## Playback and listening
 
+Settings → Runtime → Clara's voice has separate **Speech volume** and **Breathing volume**
+controls (0–100%). Defaults are 100% speech and 25% breathing. Save applies the gains
+to current host playback and subsequent clips; no audio is regenerated.
+The **Default breathing sound** dropdown lists the current user's saved presets of
+at least 15 seconds and includes **Off**. Saving a selection starts idle playback;
+the configured default also starts when Clara starts. It never invokes inference.
+An explicit `start_breathing` choice takes precedence over the default. Intentional
+`stop_breathing` stops both default and explicit breathing until another start, a
+changed default selection, or the next application start. Default selection is a
+user preference; the two gains apply to the host's physical audio output.
+
 Playback uses the selected **Clara audio output**. Explicit unavailable devices fail
 without switching speakers. Foreground host speech temporarily mutes breathing and
-pauses its playhead; it resumes afterward. Background breathing does not activate
+pauses its playhead; it resumes afterward, including when speech fails or is stopped.
+The speech path signals breathing before opening its player and drains the brief audio
+buffer. Background breathing does not activate
 the speech playback gate, so it does not permanently pause microphone listening.
 Keep volume low enough that the microphone does not hear it as speech; this change
-does not introduce acoustic echo cancellation. No stream resumes automatically after
-an application restart. Linux parent-death protection prevents orphan audio players.
+does not introduce acoustic echo cancellation. Browser attachment playback uses the
+browser's own controls; these mix settings apply to Clara's host output. Linux
+parent-death protection and application shutdown cleanup prevent orphan audio players.
 
 `GET /api/audio/breathing` returns owner-scoped status and presets.
 `DELETE /api/audio/breathing` stops the current user's stream/pending generation.

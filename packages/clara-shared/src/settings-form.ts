@@ -131,6 +131,8 @@ export function deviceSettingsFromSettings(
 		...(settings.audioInputDevice !== undefined ? { audioInputDevice: settings.audioInputDevice } : {}),
 		...(settings.audioOutputDevice !== undefined ? { audioOutputDevice: settings.audioOutputDevice } : {}),
 		...(settings.audioAutoPlay !== undefined ? { audioAutoPlay: settings.audioAutoPlay } : {}),
+		...(settings.speechVolume !== undefined ? { speechVolume: settings.speechVolume } : {}),
+		...(settings.breathingVolume !== undefined ? { breathingVolume: settings.breathingVolume } : {}),
 		llmBaseUrl: settings.llmBaseUrl,
 		llmApiKey: settings.llmApiKey,
 		defaultModel: overrides.defaultModel ?? settings.defaultModel,

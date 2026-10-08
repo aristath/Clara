@@ -33,6 +33,8 @@ function deviceDefaults(): DeviceSettings {
 		audioInputDevice: "",
 		audioOutputDevice: "",
 		audioAutoPlay: true,
+		speechVolume: 1,
+		breathingVolume: 0.25,
 		llmBaseUrl: process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
 		llmApiKey: process.env.LLM_API_KEY ?? "local",
 		defaultModel: "",
@@ -79,13 +81,32 @@ async function loadUserPreferences(): Promise<UserPreferences> {
 }
 
 export function saveDeviceSettings(settings: DeviceSettings): void {
-	getAppHandle().setAppSetting(DEVICE_SETTINGS_KEY, deviceSettingsFrom(settings))
+	const existing = loadDeviceSettings()
+	getAppHandle().setAppSetting(
+		DEVICE_SETTINGS_KEY,
+		deviceSettingsFrom({
+			...settings,
+			speechVolume: settings.speechVolume ?? existing.speechVolume,
+			breathingVolume: settings.breathingVolume ?? existing.breathingVolume,
+		}),
+	)
 }
 
 export async function saveUserPreferences(preferences: UserPreferences): Promise<void> {
 	const path = userSettingsPath()
+	const existing = await loadUserPreferences()
 	mkdirSync(dirname(path), { recursive: true })
-	await writeFile(path, JSON.stringify(userPreferencesFrom(preferences), null, 2))
+	await writeFile(
+		path,
+		JSON.stringify(
+			userPreferencesFrom({
+				...preferences,
+				defaultBreathingPreset: preferences.defaultBreathingPreset ?? existing.defaultBreathingPreset,
+			}),
+			null,
+			2,
+		),
+	)
 	publishSyncAvailable(currentUserId(), "settings")
 }
 
@@ -116,6 +137,8 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 		...(typeof raw.audioInputDevice === "string" ? { audioInputDevice: raw.audioInputDevice.trim() } : {}),
 		...(typeof raw.audioOutputDevice === "string" ? { audioOutputDevice: raw.audioOutputDevice.trim() } : {}),
 		...(typeof raw.audioAutoPlay === "boolean" ? { audioAutoPlay: raw.audioAutoPlay } : {}),
+		...(typeof raw.speechVolume === "number" ? { speechVolume: raw.speechVolume } : {}),
+		...(typeof raw.breathingVolume === "number" ? { breathingVolume: raw.breathingVolume } : {}),
 		...(typeof raw.llmBaseUrl === "string" ? { llmBaseUrl: raw.llmBaseUrl } : {}),
 		...(typeof raw.llmApiKey === "string" ? { llmApiKey: raw.llmApiKey } : {}),
 		...(typeof raw.defaultModel === "string" ? { defaultModel: raw.defaultModel } : {}),
@@ -164,6 +187,9 @@ function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>)
 	return {
 		...(typeof raw.contextSize === "number" ? { contextSize: raw.contextSize } : {}),
 		workspace,
+		...(typeof raw.defaultBreathingPreset === "string"
+			? { defaultBreathingPreset: raw.defaultBreathingPreset }
+			: {}),
 		...(isRecord(raw.contextCompaction) ? { contextCompaction: raw.contextCompaction } : {}),
 		...(isRecord(raw.memoryContext) ? { memoryContext: raw.memoryContext } : {}),
 	}

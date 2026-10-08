@@ -7,9 +7,15 @@ import { getAsset, getAssetPath } from "../chat/assets"
 import { loadDeviceSettings } from "../core/settings"
 import { currentUserId } from "../core/users"
 import { error } from "../http-kit"
+import { notifySpeechPlayback } from "./audio-playback-events"
 
 const exec = promisify(execFile)
-let active: { userId: string; controller: AbortController } | null = null
+interface SpeechPlayback {
+	userId: string
+	controller: AbortController
+	pid?: number
+}
+let active: SpeechPlayback | null = null
 
 export function isAudioPlaybackActive(): boolean {
 	return active !== null
@@ -51,21 +57,23 @@ export async function audioOutputs(): Promise<{ outputs: AudioOutput[] }> {
 async function playFile(path: string, device: string, signal?: AbortSignal): Promise<void> {
 	signal?.throwIfAborted()
 	if (active) error(409, "Clara is already playing audio. Stop it before playing another clip.")
-	const playback = { userId: currentUserId(), controller: new AbortController() }
+	const playback: SpeechPlayback = { userId: currentUserId(), controller: new AbortController() }
 	active = playback
 	try {
+		await notifySpeechPlayback(true)
 		const { outputs } = await audioOutputs()
 		const sink = device
 			? outputs.find((output) => output.id === device)
 			: outputs.find((output) => output.isDefault)
 		if (!sink?.available)
 			error(409, "The selected audio output is disconnected or unavailable. Choose another output in Settings.")
-		await exec(
+		const playing = exec(
 			"paplay",
 			[
 				`--device=${sink.id}`,
 				"--client-name=Clara",
 				"--stream-name=Clara speech",
+				`--volume=${Math.round((loadDeviceSettings().speechVolume ?? 1) * 65536)}`,
 				"--property=node.dont-fallback=true",
 				"--property=node.dont-reconnect=true",
 				path,
@@ -75,12 +83,38 @@ async function playFile(path: string, device: string, signal?: AbortSignal): Pro
 				maxBuffer: 64 * 1024,
 				signal: signal ? AbortSignal.any([signal, playback.controller.signal]) : playback.controller.signal,
 			},
-		)
+		) as ReturnType<typeof exec> & { child?: { pid?: number } }
+		playback.pid = playing.child?.pid
+		await playing
 	} catch (err) {
 		if (playback.controller.signal.aborted) throw new Error("Playback stopped", { cause: err })
 		throw err
 	} finally {
-		if (active === playback) active = null
+		if (active === playback) {
+			active = null
+			await notifySpeechPlayback(false)
+		}
+	}
+}
+
+/** Apply a saved gain to a speech clip already in progress. */
+export async function applySpeechVolume(): Promise<void> {
+	const playback = active
+	if (!playback?.pid) return
+	const { stdout } = await exec("pactl", ["--format=json", "list", "sink-inputs"], { timeout: 5000 })
+	const streams = JSON.parse(stdout) as { index: number; properties?: Record<string, string> }[]
+	for (const stream of streams) {
+		if (active !== playback) return
+		if (stream.properties?.["application.process.id"] !== String(playback.pid)) continue
+		await exec(
+			"pactl",
+			[
+				"set-sink-input-volume",
+				String(stream.index),
+				String(Math.round((loadDeviceSettings().speechVolume ?? 1) * 65536)),
+			],
+			{ timeout: 5000 },
+		)
 	}
 }
 

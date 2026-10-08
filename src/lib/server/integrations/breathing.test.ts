@@ -3,8 +3,13 @@ import { currentBreathingStatus, endBreathing, setBreathing } from "./breathing"
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), start: vi.fn(), stop: vi.fn(), check: vi.fn(), user: "ari" }))
 vi.mock("../core/users", () => ({ currentUserId: () => mocks.user }))
+vi.mock("../core/settings", () => ({ loadSettings: vi.fn() }))
 vi.mock("./breathing-presets", () => ({ getBreathingPreset: mocks.get }))
 vi.mock("./breathing-output", () => ({
+	applyBreathingVolume: vi.fn(),
+	breathingSelection: () => null,
+	canConfigureBreathing: () => true,
+	shutdownBreathingOutput: vi.fn(),
 	assertBreathingOutputAvailable: mocks.check,
 	breathingStatus: () => ({ playing: false }),
 	startBreathing: mocks.start,

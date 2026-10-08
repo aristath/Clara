@@ -79,6 +79,7 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     muted = False
+    volume = args.volume
     offset = 0
     pending = b""
     deadline = time.monotonic()
@@ -103,6 +104,11 @@ def main():
                     line, pending = pending.split(b"\n", 1)
                     command = json.loads(line)
                     muted = command.get("muted", muted)
+                    if "volume" in command:
+                        value = command["volume"]
+                        if type(value) not in (int, float) or not 0 <= value <= 1:
+                            raise ValueError("Breathing volume must be between 0 and 1")
+                        volume = value
             if muted:
                 output = bytes(chunk_bytes)
             else:
@@ -110,7 +116,7 @@ def main():
                 if len(output) < chunk_bytes:
                     output += pcm[: chunk_bytes - len(output)]
                 offset = (offset + chunk_bytes) % len(pcm)
-                output = scaled_pcm(output, args.volume)
+                output = scaled_pcm(output, volume)
             player.stdin.write(output)
             player.stdin.flush()
             deadline = max(deadline + 0.02, time.monotonic())

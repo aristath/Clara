@@ -12,6 +12,7 @@ import {
 	ScrollArea,
 	Select,
 	SimpleGrid,
+	Slider,
 	Stack,
 	Table,
 	Tabs,
@@ -92,6 +93,12 @@ export function SettingsView() {
 		staleTime: 30_000,
 	})
 	const audioQuery = useQuery({ queryKey: ["audio-outputs"], queryFn: () => clara.audio.outputs(), retry: false })
+	const breathingQuery = useQuery({
+		queryKey: ["breathing-presets"],
+		queryFn: () => clara.audio.breathing(),
+		retry: false,
+		refetchInterval: 5000,
+	})
 	const inputQuery = useQuery({ queryKey: ["audio-inputs"], queryFn: () => clara.audio.inputs(), retry: false })
 	const voiceStatus = useQuery({
 		queryKey: ["voice-status"],
@@ -168,6 +175,7 @@ export function SettingsView() {
 				queryClient.invalidateQueries({ queryKey: queryKeys.autonomyHeartbeat }),
 				queryClient.invalidateQueries({ queryKey: ["identity-versions"] }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.health }),
+				queryClient.invalidateQueries({ queryKey: ["breathing-presets"] }),
 			])
 		},
 		onError: (error) => setNotice(errorMessage(error)),
@@ -463,6 +471,77 @@ export function SettingsView() {
 									description="Enabled by default. Plays each new clip once on the selected output."
 									onChange={(event) => patch({ audioAutoPlay: event.currentTarget.checked })}
 								/>
+								<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
+									<Stack gap="xs">
+										<Text size="sm">Speech volume · {Math.round(draft.speechVolume * 100)}%</Text>
+										<Slider
+											thumbLabel="Speech volume"
+											min={0}
+											max={100}
+											value={Math.round(draft.speechVolume * 100)}
+											onChange={(value) => patch({ speechVolume: value / 100 })}
+											label={(value) => `${value}%`}
+										/>
+									</Stack>
+									<Stack gap="xs">
+										<Text size="sm">
+											Breathing volume · {Math.round(draft.breathingVolume * 100)}%
+										</Text>
+										<Slider
+											thumbLabel="Breathing volume"
+											min={0}
+											max={100}
+											value={Math.round(draft.breathingVolume * 100)}
+											onChange={(value) => patch({ breathingVolume: value / 100 })}
+											label={(value) => `${value}%`}
+										/>
+									</Stack>
+								</SimpleGrid>
+								<Text size="xs" c="dimmed">
+									Breathing pauses while speech plays and resumes when it finishes.
+								</Text>
+								<Select
+									label="Default breathing sound"
+									description="Loops when idle. A breathing sound chosen by Clara takes precedence."
+									value={draft.defaultBreathingPreset || "off"}
+									onChange={(value) =>
+										patch({ defaultBreathingPreset: value === "off" ? "" : (value ?? "") })
+									}
+									data={[
+										{ value: "off", label: "Off" },
+										...(breathingQuery.data?.presets ?? [])
+											.filter((preset) => preset.durationSeconds >= 15)
+											.map((preset) => ({ value: preset.filename, label: preset.description })),
+										...(draft.defaultBreathingPreset &&
+										!(breathingQuery.data?.presets ?? []).some(
+											(preset) =>
+												preset.filename === draft.defaultBreathingPreset &&
+												preset.durationSeconds >= 15,
+										)
+											? [
+													{
+														value: draft.defaultBreathingPreset,
+														label: `${draft.defaultBreathingPreset} (unavailable)`,
+													},
+												]
+											: []),
+									]}
+								/>
+								{breathingQuery.isError && (
+									<Text role="alert" size="sm" c="red">
+										{errorMessage(breathingQuery.error)}
+									</Text>
+								)}
+								{breathingQuery.data?.status.defaultError && (
+									<Text role="alert" size="sm" c="red">
+										{breathingQuery.data.status.defaultError}
+									</Text>
+								)}
+								{breathingQuery.data && breathingQuery.data.presets.length === 0 && (
+									<Text size="xs" c="dimmed">
+										Ask Clara to create a breathing preset to add a sound here.
+									</Text>
+								)}
 								<Group>
 									<Button
 										variant="light"
@@ -1614,6 +1693,9 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		audioInputDevice: settings.audioInputDevice ?? "",
 		audioOutputDevice: settings.audioOutputDevice ?? "",
 		audioAutoPlay: settings.audioAutoPlay !== false,
+		speechVolume: settings.speechVolume ?? 1,
+		breathingVolume: settings.breathingVolume ?? 0.25,
+		defaultBreathingPreset: settings.defaultBreathingPreset ?? "",
 		wakeEnabled: settings.wakeWord?.enabled ?? false,
 		wakePhrase: settings.wakeWord?.phrase ?? "Clara",
 		wakeSessionId: settings.wakeWord?.sessionId ?? "",
@@ -1670,6 +1752,8 @@ function payloadFromDraft(
 		audioInputDevice: draft.audioInputDevice,
 		audioOutputDevice: draft.audioOutputDevice,
 		audioAutoPlay: draft.audioAutoPlay,
+		speechVolume: draft.speechVolume,
+		breathingVolume: draft.breathingVolume,
 		wakeWord: {
 			enabled: draft.wakeEnabled,
 			phrase: draft.wakePhrase,
@@ -1721,6 +1805,7 @@ function payloadFromDraft(
 	}
 
 	const preferences: UserPreferences = {
+		defaultBreathingPreset: draft.defaultBreathingPreset,
 		contextSize: Math.max(0, Math.floor(draft.contextSize)),
 		workspace: draft.workspace,
 		contextCompaction: {

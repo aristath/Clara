@@ -4,6 +4,26 @@ import { defaultWorkspace } from "./workspace"
 
 describe("audio output settings", () => {
 	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
+	it("accepts independently muted speech and breathing gains", () => {
+		expect(validateDeviceSettings({ ...base, speechVolume: 0, breathingVolume: 0.4 })).toMatchObject({
+			speechVolume: 0,
+			breathingVolume: 0.4,
+		})
+	})
+	it.each([-0.1, 1.1, NaN, Infinity, "0.5"])("rejects an invalid gain %s", (volume) => {
+		for (const field of ["speechVolume", "breathingVolume"])
+			expect(() => validateDeviceSettings({ ...base, [field]: volume })).toThrow(/between 0 and 1/)
+	})
+	it("keeps the default preset as an owned filename and rejects paths", () => {
+		const preferences = { contextSize: 0, workspace: "" }
+		expect(
+			validateUserPreferences({ ...preferences, defaultBreathingPreset: "calm-slow-breathing.wav" })
+				.defaultBreathingPreset,
+		).toBe("calm-slow-breathing.wav")
+		expect(validateUserPreferences({ ...preferences, defaultBreathingPreset: "" }).defaultBreathingPreset).toBe("")
+		for (const name of ["../another-user/breath.wav", "/tmp/breath.wav", "calm.mp3", 12])
+			expect(() => validateUserPreferences({ ...preferences, defaultBreathingPreset: name })).toThrow()
+	})
 	it("preserves an explicit disabled autoplay flag and stable output name", () => {
 		expect(
 			validateDeviceSettings({

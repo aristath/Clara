@@ -137,6 +137,16 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		audio: {
+			breathing: () =>
+				request<{
+					presets: { filename: string; description: string; durationSeconds: number }[]
+					status: {
+						playing: boolean
+						pausedForSpeech?: boolean
+						error?: string | null
+						defaultError?: string | null
+					}
+				}>("/api/audio/breathing"),
 			focusVoice: (clientId: string, sessionId: string | null, sequence: number, claim = false, paused = false) =>
 				request<{ accepted: boolean }>("/api/audio/voice/focus", {
 					...jsonInit("POST", { clientId, sessionId, sequence, claim, paused }),

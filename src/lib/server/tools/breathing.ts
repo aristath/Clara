@@ -25,7 +25,7 @@ export const breathingTools: BuiltinTool[] = [
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
 			const cycles = optionalFiniteNumberArg(args.cycles, "cycles") ?? 3
-			const volume = optionalFiniteNumberArg(args.volume, "volume") ?? 0.25
+			const volume = optionalFiniteNumberArg(args.volume, "volume") ?? 1
 			if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error("volume must be between 0 and 1")
 			const result = await setBreathing(
 				requiredStringArg(args.description, "description"),
