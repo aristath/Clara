@@ -124,3 +124,12 @@ it("returns to silence when frames stop and reports a failed audio service", asy
 	await vi.waitFor(() => expect(listener).toHaveBeenCalledWith({ peak: 0, available: false }), { timeout: 2000 })
 	off()
 })
+
+it("closes connected clients during shutdown so HTTP shutdown cannot wait on idle streams", () => {
+	const close = vi.fn()
+	subscribePlaybackMeter("ari", vi.fn(), close)
+	shutdownPlaybackMeter()
+	expect(close).toHaveBeenCalledOnce()
+	shutdownPlaybackMeter()
+	expect(close).toHaveBeenCalledOnce()
+})
