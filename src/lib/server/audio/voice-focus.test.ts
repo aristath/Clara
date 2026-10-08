@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-const mocks = vi.hoisted(() => ({ user: "ari", get: vi.fn(), voice: vi.fn() }))
+const mocks = vi.hoisted(() => ({ user: "ari", get: vi.fn(), update: vi.fn(), voice: vi.fn() }))
 vi.mock("../core/users", () => ({
 	currentUserId: () => mocks.user,
 	runWithUserContext: (_user: string, call: () => unknown) => call(),
 }))
-vi.mock("../chat/sessions", () => ({ getChatSession: mocks.get }))
+vi.mock("../chat/sessions", () => ({ getChatSession: mocks.get, updateChatSession: mocks.update }))
 vi.mock("../chat/voice-settings", () => ({ chatVoiceSettings: mocks.voice }))
 import { setVoiceFocus, focusedVoiceChat, focusedVoiceTarget, VOICE_FOCUS_TTL_MS } from "./voice-focus"
 beforeEach(() => {
+	mocks.update.mockClear()
 	vi.useFakeTimers()
 	mocks.user = "ari"
 	mocks.get.mockReturnValue({ id: "chat" })
@@ -86,4 +87,14 @@ it("does not let opening a chat with listening disabled steal the selected liste
 	mocks.get.mockReturnValue(null)
 	expect(setVoiceFocus("browsing-client", "missing-chat", true, 2)).toBe(false)
 	expect(focusedVoiceChat()?.sessionId).toBe("selected")
+})
+
+it("selects the claimed chat exclusively but does not change preferences during heartbeat renewal", () => {
+	setVoiceFocus("exclusive-client", "selected", true, 1)
+	expect(mocks.update).toHaveBeenCalledExactlyOnceWith("selected", { listening_mode: "always-on" })
+	setVoiceFocus("exclusive-client", "selected", false, 2)
+	expect(mocks.update).toHaveBeenCalledTimes(1)
+	mocks.voice.mockReturnValue({ listening_mode: "disabled" })
+	expect(setVoiceFocus("exclusive-client", "disabled", true, 3)).toBe(false)
+	expect(mocks.update).toHaveBeenCalledTimes(1)
 })

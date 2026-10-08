@@ -341,13 +341,13 @@ export function ChatScreen() {
 	useEffect(() => {
 		setHeaderActions(
 			<ChatActions
-				listening={(activeSession?.listening_mode ?? "disabled") !== "disabled"}
+				listening={Boolean(session.voiceFocus.sessionId === activeSession?.id)}
 				listeningDisabled={
 					!activeSession || archivedMode || Boolean(activeSession.locked) || session.isMutating
 				}
 				onListeningToggle={() => {
 					if (!activeSession) return
-					const enabled = (activeSession.listening_mode ?? "disabled") !== "disabled"
+					const enabled = session.voiceFocus.sessionId === activeSession.id
 					const previousMode = session.sessions.find(
 						(item) => item.listening_mode && item.listening_mode !== "disabled",
 					)?.listening_mode
@@ -411,6 +411,7 @@ export function ChatScreen() {
 		isRunning,
 		session.isMutating,
 		session.sessions,
+		session.voiceFocus.sessionId,
 		messages.length,
 	])
 

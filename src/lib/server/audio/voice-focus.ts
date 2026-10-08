@@ -1,5 +1,5 @@
 import { currentUserId, runWithUserContext } from "../core/users"
-import { getChatSession } from "../chat/sessions"
+import { getChatSession, updateChatSession } from "../chat/sessions"
 import { chatVoiceSettings } from "../chat/voice-settings"
 import { publishSyncAvailable } from "../sync/change-signal"
 
@@ -34,8 +34,12 @@ export function setVoiceFocus(
 		return true
 	}
 	const session = getChatSession(sessionId)
-	if (!session || chatVoiceSettings(session).listening_mode === "disabled") return false
+	const mode = session ? chatVoiceSettings(session).listening_mode : "disabled"
+	if (mode === "disabled") return false
 	if (focus && focus.expiresAt > Date.now() && !owned && !claim) return false
+	// Claims also resolve older configurations with multiple listening chats.
+	// Renewal never changes preferences or another client's selected chat.
+	if (claim) updateChatSession(sessionId, { listening_mode: mode })
 	focus = {
 		userId,
 		clientId,
