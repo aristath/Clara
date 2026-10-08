@@ -227,7 +227,7 @@ afterAll(async () => {
 })
 
 describe("automatic audio attachments", () => {
-	it("shows live green-yellow-red rectangular LEDs before the attachment button and clears on silence", async () => {
+	it("stacks live LEDs vertically with green below red before the attachment button and clears on silence", async () => {
 		expect((await fetch(`${baseURL}/api/audio/level`)).status).toBe(401)
 		const page = await context.newPage()
 		await page.goto("/app/chat")
@@ -239,19 +239,27 @@ describe("automatic audio attachments", () => {
 		for (const listener of levelListeners) listener({ peak: 0.95, available: true })
 		await waitFor(async () => (await page.locator('.playback-led[data-lit="true"]').count()) === 10)
 		expect(await page.locator('.playback-led[data-color="red"][data-lit="true"]').count()).toBe(2)
-		const position = await page.locator(".composer-row").evaluate((row) => {
-			const meter = row.querySelector('[role="meter"]')!
-			const button = row.querySelector('[aria-label="Add attachment"]')!
-			const led = meter.querySelector("span")!.getBoundingClientRect()
-			return {
-				before: Boolean(meter.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING),
-				left: meter.getBoundingClientRect().right <= button.getBoundingClientRect().left,
-				vertical: led.height > led.width * 3,
-			}
-		})
-		expect(position).toEqual({ before: true, left: true, vertical: true })
+		async function meterPosition() {
+			return page.locator(".composer-row").evaluate((row) => {
+				const meter = row.querySelector('[role="meter"]')!
+				const button = row.querySelector('[aria-label="Add attachment"]')!
+				const leds = Array.from(meter.querySelectorAll("span"), (led) => led.getBoundingClientRect())
+				return {
+					before: Boolean(meter.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING),
+					left: meter.getBoundingClientRect().right <= button.getBoundingClientRect().left,
+					vertical: leds.every(
+						(led, index) => led.left === leds[0].left && (index === 0 || led.bottom <= leds[index - 1].top),
+					),
+					greenBelowRed:
+						meter.querySelector('[data-color="green"]')!.getBoundingClientRect().top >
+						meter.querySelector('[data-color="red"]')!.getBoundingClientRect().bottom,
+				}
+			})
+		}
+		expect(await meterPosition()).toEqual({ before: true, left: true, vertical: true, greenBelowRed: true })
 		await page.screenshot({ path: "/tmp/clara-playback-meter-desktop.png", fullPage: true })
 		await page.setViewportSize({ width: 360, height: 800 })
+		expect(await meterPosition()).toEqual({ before: true, left: true, vertical: true, greenBelowRed: true })
 		await page.screenshot({ path: "/tmp/clara-playback-meter-mobile.png", fullPage: true })
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 		for (const listener of levelListeners) listener({ peak: 0, available: true })

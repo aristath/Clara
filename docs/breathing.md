@@ -70,8 +70,9 @@ browser's own controls; these mix settings apply to Clara's host output. Linux
 parent-death protection and application shutdown cleanup prevent orphan audio players.
 
 The web chat composer has a live playback meter immediately left of the attachment
-button. Ten upright rectangular LEDs progress from green to yellow to red as the
-actual signal approaches full scale. It covers host speech, breathing, test sounds,
+button. Ten rectangular LEDs form a vertical column, with green at the bottom,
+yellow in the middle, and red at the top as the actual signal approaches full scale.
+It covers host speech, breathing, test sounds,
 and audio attachments played in the browser. Silence leaves every LED dark.
 The host monitors only the current user's Clara playback streams; it does not read
 the microphone or other applications' output. Only numeric peak levels are streamed
