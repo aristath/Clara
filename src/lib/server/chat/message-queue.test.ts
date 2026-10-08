@@ -1,0 +1,235 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+type SessionsHandle = ReturnType<typeof import("../core/user-db").createSessionsDb>
+import { currentUserId, runWithUserContext } from "../core/users"
+import { textContent } from "@clara/shared"
+import type { ChatRun } from "./run-state"
+
+const mocks = vi.hoisted(() => ({
+	handle: null as unknown as SessionsHandle,
+	start: vi.fn(),
+	active: new Set<string>(),
+	locked: new Set<string>(),
+}))
+vi.mock("../core/user-db", async () => {
+	const real = await vi.importActual<typeof import("../core/user-db")>("../core/user-db")
+	return { ...real, getSessionsHandle: () => mocks.handle }
+})
+vi.mock("./sessions", () => ({
+	getChatSession: (id: string) => mocks.handle.stmts.getSession.get(id),
+	chatSessionIsLocked: (id: string) => mocks.locked.has(id),
+	appendChatMessage: (sessionId: string, role: string, content: unknown) => ({
+		id: mocks.handle.stmts.insertMessage.run(sessionId, role, JSON.stringify(content), Date.now())
+			.lastInsertRowid as number,
+	}),
+}))
+vi.mock("./runner", () => ({
+	hasRunningChatRun: (id: string) => mocks.active.has(id),
+	startPersistentChatRun: mocks.start,
+}))
+let diskDir: string | null = null
+let queue: typeof import("./message-queue")
+const runs: { run: ChatRun; finish: () => void }[] = []
+beforeEach(async () => {
+	vi.resetModules()
+	vi.clearAllMocks()
+	mocks.active.clear()
+	mocks.locked.clear()
+	runs.length = 0
+	const { createSessionsDb } = await import("../core/user-db")
+	mocks.handle = createSessionsDb(":memory:")
+	for (const id of ["a", "b"]) mocks.handle.stmts.insertSession.run(id, id, 1, 1, null)
+	mocks.start.mockImplementation((input: { sessionId: string }) => {
+		const run = { id: `run-${runs.length}`, sessionId: input.sessionId, status: "running" } as ChatRun
+		mocks.active.add(input.sessionId)
+		const completion = new Promise<void>((resolve) => {
+			runs.push({
+				run,
+				finish: () => {
+					mocks.active.delete(input.sessionId)
+					resolve()
+				},
+			})
+		})
+		return { run, completion }
+	})
+	queue = await import("./message-queue")
+})
+afterEach(async () => {
+	queue.stopChatMessageQueue()
+	for (const item of runs) {
+		item.run.status = "done"
+		item.finish()
+	}
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	mocks.handle.db.close()
+	if (diskDir) {
+		rmSync(diskDir, { recursive: true, force: true })
+		diskDir = null
+	}
+})
+function enqueue(text: string, requestId = text, sessionId = "a") {
+	return queue.queueChatMessage({ requestId, sessionId, content: textContent(text) })
+}
+async function settle() {
+	await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+it("stores acknowledged messages durably with idempotency before any inference", () => {
+	const first = enqueue("first")
+	expect(enqueue("first").id).toBe(first.id)
+	expect(queue.listQueuedChatMessages("a")).toHaveLength(1)
+	expect(mocks.handle.db.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 0 })
+	expect(mocks.start).not.toHaveBeenCalled()
+	expect(() => enqueue("different", "first")).toThrow(/different message/)
+})
+it("processes messages in FIFO order with one run per conversation and allows another conversation concurrently", async () => {
+	enqueue("first")
+	enqueue("second")
+	enqueue("other", "other", "b")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledTimes(2)
+	expect(queue.listQueuedChatMessages("a").map((row) => row.status)).toEqual(["running", "queued"])
+	runs[0].run.status = "done"
+	runs[0].finish()
+	await settle()
+	expect(mocks.start).toHaveBeenCalledTimes(3)
+	expect(queue.listQueuedChatMessages("a")).toHaveLength(1)
+	expect(JSON.stringify(mocks.start.mock.calls[2])).toContain("second")
+})
+it("recovers queued work from the database after module restart without a browser", async () => {
+	enqueue("saved before restart")
+	queue.stopChatMessageQueue()
+	vi.resetModules()
+	queue = await import("./message-queue")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledOnce()
+	expect(JSON.stringify(mocks.start.mock.calls[0])).toContain("saved before restart")
+})
+it("recovers interrupted work using the same transcript row instead of appending the user message twice", async () => {
+	const item = enqueue("interrupted")
+	const messageId = mocks.handle.stmts.insertMessage.run(
+		"a",
+		"user",
+		JSON.stringify(textContent("interrupted")),
+		1,
+	).lastInsertRowid
+	mocks.handle.db
+		.prepare("UPDATE chat_message_queue SET status = 'running', message_id = ?, run_id = 'lost-run' WHERE id = ?")
+		.run(messageId, item.id)
+	await queue.processChatMessageQueue()
+	expect(mocks.handle.db.prepare("SELECT count(*) AS count FROM messages WHERE role = 'user'").get()).toEqual({
+		count: 1,
+	})
+	expect(mocks.start).toHaveBeenCalledWith(
+		expect.objectContaining({ messages: [expect.objectContaining({ id: messageId })] }),
+	)
+})
+it("recognizes a completed run after a crash between run completion and queue bookkeeping", async () => {
+	const item = enqueue("already done")
+	mocks.handle.db
+		.prepare(
+			"INSERT INTO chat_run_records (id, title, ref_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+		)
+		.run("finished", "title", "a", "running", 1, 1)
+	mocks.handle.db.prepare("UPDATE chat_run_records SET status = 'done' WHERE id = 'finished'").run()
+	mocks.handle.db
+		.prepare("UPDATE chat_message_queue SET status = 'running', run_id = 'finished' WHERE id = ?")
+		.run(item.id)
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	expect(queue.listQueuedChatMessages("a")).toEqual([])
+})
+it("retains messages while locked, archived, or an existing run is busy, then dispatches after it becomes possible", async () => {
+	enqueue("wait")
+	mocks.locked.add("a")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	mocks.locked.clear()
+	mocks.handle.stmts.updateSessionArchive.run(1, 1, "a")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	mocks.handle.stmts.updateSessionArchive.run(null, 1, "a")
+	mocks.active.add("a")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	mocks.active.clear()
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledOnce()
+})
+it("keeps failures retryable and does not let later messages overtake a failed head", async () => {
+	enqueue("first")
+	enqueue("second")
+	await queue.processChatMessageQueue()
+	runs[0].run.status = "error"
+	runs[0].run.error = "Model unavailable"
+	runs[0].finish()
+	await settle()
+	expect(mocks.start).toHaveBeenCalledOnce()
+	const first = queue.listQueuedChatMessages("a")[0]
+	expect(first.status).toBe("failed")
+	expect(queue.retryQueuedChatMessage(first.id, "b")).toBe(false)
+	expect(queue.retryQueuedChatMessage(first.id, "a")).toBe(true)
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledTimes(2)
+	expect(mocks.handle.db.prepare("SELECT count(*) AS count FROM messages WHERE role = 'user'").get()).toEqual({
+		count: 1,
+	})
+})
+it("runs dispatch under the requesting user's context", async () => {
+	await runWithUserContext("user-1", async () => {
+		enqueue("owned")
+		await queue.processChatMessageQueue()
+		expect(currentUserId()).toBe("user-1")
+	})
+	expect(mocks.start).toHaveBeenCalledOnce()
+})
+
+it("treats intentional cancellation as finished so later queued messages can run", async () => {
+	enqueue("cancel this")
+	enqueue("next")
+	await queue.processChatMessageQueue()
+	runs[0].run.status = "cancelled"
+	runs[0].finish()
+	await settle()
+	expect(mocks.start).toHaveBeenCalledTimes(2)
+	expect(JSON.stringify(mocks.start.mock.calls[1])).toContain("next")
+})
+
+it("recovers an interrupted queue after closing and reopening its SQLite file", async () => {
+	const { createSessionsDb } = await import("../core/user-db")
+	mocks.handle.db.close()
+	diskDir = mkdtempSync(join(tmpdir(), "clara-queue-recovery-"))
+	const path = join(diskDir, "sessions.sqlite")
+	mocks.handle = createSessionsDb(path)
+	mocks.handle.stmts.insertSession.run("a", "a", 1, 1, null)
+	const item = enqueue("restart recovery")
+	const id = mocks.handle.stmts.insertMessage.run(
+		"a",
+		"user",
+		JSON.stringify(textContent("restart recovery")),
+		1,
+	).lastInsertRowid
+	mocks.handle.db
+		.prepare(
+			"INSERT INTO chat_run_records (id, title, status, created_at, updated_at) VALUES ('interrupted', 'test', 'running', 1, 1)",
+		)
+		.run()
+	mocks.handle.db
+		.prepare(
+			"UPDATE chat_message_queue SET status = 'running', message_id = ?, run_id = 'interrupted' WHERE id = ?",
+		)
+		.run(id, item.id)
+	mocks.handle.db.close()
+	mocks.handle = createSessionsDb(path)
+	expect(mocks.handle.db.prepare("SELECT status FROM chat_run_records WHERE id = 'interrupted'").get()).toEqual({
+		status: "interrupted",
+	})
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledOnce()
+	expect(mocks.handle.db.prepare("SELECT count(*) AS count FROM messages WHERE role = 'user'").get()).toEqual({
+		count: 1,
+	})
+})

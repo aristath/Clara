@@ -12,7 +12,40 @@ import {
 } from "./breathing-output"
 import { getBreathingPreset, getSavedBreathingPreset } from "./breathing-presets"
 
-let pending: { userId: string; controller: AbortController; done: Promise<void> } | null = null
+interface PlaybackRequest {
+	userId: string
+	controller: AbortController
+	done: Promise<void>
+}
+export const BREATHING_VARIATION_MS = 120_000
+let pending: PlaybackRequest | null = null
+let defaultPending: PlaybackRequest | null = null
+let variation: { userId: string; expiresAt: number; expired: boolean; timer: ReturnType<typeof setTimeout> } | null =
+	null
+
+function clearVariation(): void {
+	if (variation) clearTimeout(variation.timer)
+	variation = null
+}
+
+function variationExpired(userId: string): boolean {
+	return variation?.userId === userId && (variation.expired || Date.now() >= variation.expiresAt)
+}
+
+function startVariationTimer(): void {
+	clearVariation()
+	const userId = currentUserId()
+	const expiresAt = Date.now() + BREATHING_VARIATION_MS
+	const timer = setTimeout(() => {
+		if (variation?.timer !== timer) return
+		variation.expired = true
+		void runWithUserContext(userId, () => configureDefaultBreathing()).catch((error: unknown) => {
+			console.error("Failed to restore default breathing:", error)
+		})
+	}, BREATHING_VARIATION_MS)
+	timer.unref()
+	variation = { userId, expiresAt, expired: false, timer }
+}
 const stopped = new Set<string>()
 const defaultErrors = new Map<string, string>()
 let configuring = Promise.resolve()
@@ -23,6 +56,7 @@ export function currentBreathingStatus(): Record<string, unknown> {
 		...breathingStatus(),
 		generating: pending?.userId === currentUserId(),
 		defaultError: defaultErrors.get(currentUserId()) ?? null,
+		variationExpiresAt: variation?.userId === currentUserId() ? variation.expiresAt : null,
 	}
 }
 
@@ -30,7 +64,7 @@ export async function setBreathing(description: string, cycles: number, volume: 
 	signal?.throwIfAborted()
 	if (shuttingDown) throw new Error("Clara's audio is shutting down")
 	assertBreathingOutputAvailable()
-	if (pending) throw new Error("Another breathing request is pending; wait for it to finish")
+	if (pending || defaultPending) throw new Error("Another breathing request is pending; wait for it to finish")
 	if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error("volume must be between 0 and 1")
 	stopped.delete(currentUserId())
 	const controller = new AbortController()
@@ -48,7 +82,10 @@ export async function setBreathing(description: string, cycles: number, volume: 
 		const result = await getBreathingPreset(description, cycles, combined)
 		combined.throwIfAborted()
 		try {
+			await configuring
+			combined.throwIfAborted()
 			await startBreathing(result.preset, result.path, volume, combined)
+			startVariationTimer()
 		} catch (error) {
 			combined.throwIfAborted()
 			return { ...result, playing: false, playbackError: error instanceof Error ? error.message : String(error) }
@@ -69,26 +106,43 @@ export function configureDefaultBreathing(resetStopped = false): Promise<void> {
 			runWithUserContext(userId, async () => {
 				if (shuttingDown) return
 				const settings = await loadSettings()
-				if (shuttingDown || pending || !canConfigureBreathing()) return
+				if (variationExpired(userId)) stopped.delete(userId)
+				if (
+					shuttingDown ||
+					defaultPending ||
+					(pending && !variationExpired(userId)) ||
+					!canConfigureBreathing()
+				)
+					return
 				const selected = breathingSelection()
 				if (selected?.isDefault) applyBreathingVolume(settings.breathingVolume ?? 0.25)
 				const filename = settings.defaultBreathingPreset ?? ""
 				defaultErrors.delete(userId)
-				// A tool's explicit choice takes precedence over the idle default.
-				if (selected && !selected.isDefault) return
+				// A variation owns playback only until its two-minute deadline.
+				if (selected && !selected.isDefault && !variationExpired(userId)) return
+				if (selected && !selected.isDefault) await stopBreathing()
 				if (!filename) {
 					if (selected?.isDefault) await stopBreathing()
+					if (variationExpired(userId)) clearVariation()
 					return
 				}
 				if (stopped.has(userId)) return
 				if (
-					selected?.preset.filename === filename &&
+					selected?.isDefault &&
+					selected.preset.filename === filename &&
 					(!settings.audioOutputDevice || selected.device === settings.audioOutputDevice)
 				)
 					return
 				const saved = await getSavedBreathingPreset(filename)
-				if (shuttingDown || pending || stopped.has(userId) || !canConfigureBreathing()) return
-				if (breathingSelection() && !breathingSelection()?.isDefault) return
+				if (
+					shuttingDown ||
+					defaultPending ||
+					(pending && !variationExpired(userId)) ||
+					stopped.has(userId) ||
+					!canConfigureBreathing()
+				)
+					return
+				if (breathingSelection() && !breathingSelection()?.isDefault && !variationExpired(userId)) return
 				// Reserve playback so stop or an explicit tool request cannot race startup.
 				const controller = new AbortController()
 				let finish!: () => void
@@ -99,11 +153,12 @@ export function configureDefaultBreathing(resetStopped = false): Promise<void> {
 						finish = resolve
 					}),
 				}
-				pending = request
+				defaultPending = request
 				try {
 					await startBreathing(saved.preset, saved.path, 1, controller.signal, true)
+					if (variationExpired(userId)) clearVariation()
 				} finally {
-					if (pending === request) pending = null
+					if (defaultPending === request) defaultPending = null
 					finish()
 				}
 			}),
@@ -120,21 +175,23 @@ export function configureDefaultBreathing(resetStopped = false): Promise<void> {
 
 export async function shutdownBreathing(): Promise<void> {
 	shuttingDown = true
-	if (pending) {
-		const request = pending
-		request.controller.abort()
-		await request.done
-	}
+	clearVariation()
+	const requests = [pending, defaultPending].filter((request): request is PlaybackRequest => request !== null)
+	for (const request of requests) request.controller.abort()
+	await Promise.all(requests.map((request) => request.done))
 	await configuring
 	await shutdownBreathingOutput()
 }
 
-export async function endBreathing(): Promise<void> {
-	stopped.add(currentUserId())
-	if (pending?.userId === currentUserId()) {
-		const request = pending
-		request.controller.abort()
-		await request.done
-	}
+export async function endBreathing(temporary = false): Promise<void> {
+	const userId = currentUserId()
+	stopped.add(userId)
+	if (variation?.userId === userId) clearVariation()
+	const requests = [pending, defaultPending].filter(
+		(request): request is PlaybackRequest => request?.userId === userId,
+	)
+	for (const request of requests) request.controller.abort()
+	await Promise.all(requests.map((request) => request.done))
 	await stopBreathing()
+	if (temporary && !shuttingDown) startVariationTimer()
 }

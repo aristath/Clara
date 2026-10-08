@@ -64,10 +64,11 @@ it("rejects invalid input before submitting generation", async () => {
 	expect(setBreathing).not.toHaveBeenCalled()
 })
 
-it("lists retained presets and stops the owned stream", async () => {
+it("lists retained presets and temporarily pauses the owned stream", async () => {
 	vi.mocked(listBreathingPresets).mockResolvedValue([preset])
 	const listed = await breathingTools.find((tool) => tool.name === "breathing_presets")!.execute({})
 	expect(JSON.parse(listed as string)).toEqual({ presets: [preset], status: currentBreathingStatus() })
 	expect(await breathingTools.find((tool) => tool.name === "stop_breathing")!.execute({})).toMatchObject({ ok: true })
 	expect(endBreathing).toHaveBeenCalledOnce()
+	expect(endBreathing).toHaveBeenCalledWith(true)
 })

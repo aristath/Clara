@@ -51,6 +51,18 @@ export interface ClaraClientOptions {
 	fetcher?: typeof fetch
 }
 
+export interface QueuedChatMessage {
+	id: number
+	requestId: string
+	sessionId: string
+	content: MessageContent
+	status: "queued" | "running" | "done" | "failed"
+	messageId: number | null
+	runId: string | null
+	error: string | null
+	createdAt: number
+}
+
 export interface ChatRunRequest {
 	messages: LocalChatMessage[]
 	sessionId: string
@@ -373,6 +385,20 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		chat: {
+			queue: (sessionId: string) =>
+				request<{ messages: QueuedChatMessage[] }>(
+					`/api/chat/queue?sessionId=${encodeURIComponent(sessionId)}`,
+				),
+			enqueue: (input: {
+				requestId: string
+				sessionId?: string | null
+				content: MessageContent
+				temperature?: number
+				agentId?: string | null
+				skillId?: string
+			}) => request<{ message: QueuedChatMessage }>("/api/chat/queue", jsonInit("POST", input)),
+			retryQueued: (sessionId: string, retryId: number) =>
+				request<{ ok: true }>("/api/chat/queue", jsonInit("POST", { sessionId, retryId })),
 			start: async (input: ChatRunRequest, signal?: AbortSignal): Promise<ChatRunStream> => {
 				const response = await fetcher(apiUrl(baseUrl, "/api/chat"), {
 					method: "POST",

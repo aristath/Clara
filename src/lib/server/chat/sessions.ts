@@ -197,6 +197,7 @@ export function deleteChatMessages(sessionId: string): boolean {
 
 	const now = Date.now()
 	db.transaction(() => {
+		db.prepare("DELETE FROM chat_message_queue WHERE session_id = ?").run(sessionId)
 		resetContextHistory(sessionId)
 		stmts.deleteMessages.run(sessionId)
 		stmts.bumpSession.run(now, sessionId)

@@ -213,6 +213,8 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+	const { stopChatMessageQueue } = await import("$lib/server/chat/message-queue")
+	stopChatMessageQueue()
 	finishModelTurn()
 	await context?.close()
 	await browser?.close()
@@ -470,12 +472,14 @@ describe("automatic audio attachments", () => {
 		await page.goto("/app/chat")
 		await page.getByLabel("Message").fill("Say hello.")
 		const [response] = await Promise.all([
-			page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/chat")),
+			page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/chat/queue")),
 			page.getByRole("button", { name: "Send" }).click(),
 		])
 		expect(response.ok()).toBe(true)
 		await waitFor(() => Boolean(releaseFinal))
-		const sessionId = (response.request().postDataJSON() as { sessionId: string }).sessionId
+		const {
+			message: { sessionId },
+		} = (await response.json()) as { message: { sessionId: string } }
 		const stored = (await rows(sessionId)).find((r) => r.role === "assistant")!
 		expect(audios(stored), JSON.stringify(stored)).toHaveLength(1)
 		expect(audios(stored)[0].transcript).toBe("Hello from Clara.")

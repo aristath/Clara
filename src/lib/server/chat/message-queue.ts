@@ -1,0 +1,228 @@
+import { getSessionsHandle } from "../core/user-db"
+import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
+import { normalizeContent, serializeContent, type MessageContent } from "$lib/types/chat"
+import { appendChatMessage, chatSessionIsLocked, createChatSession, getChatSession } from "./sessions"
+import { hasRunningChatRun, startPersistentChatRun } from "./runner"
+import type { ChatRun } from "./run-state"
+
+export interface QueuedChatMessage {
+	id: number
+	requestId: string
+	sessionId: string
+	content: MessageContent
+	status: "queued" | "running" | "done" | "failed"
+	messageId: number | null
+	runId: string | null
+	error: string | null
+	createdAt: number
+}
+export interface QueueChatInput {
+	requestId: string
+	sessionId?: string | null
+	content: MessageContent
+	temperature?: number
+	agentId?: string | null
+	skillId?: string
+}
+export class QueueConflictError extends Error {}
+
+interface QueueRow {
+	id: number
+	request_id: string
+	session_id: string
+	content: string
+	options: string
+	status: QueuedChatMessage["status"]
+	message_id: number | null
+	run_id: string | null
+	error: string | null
+	created_at: number
+}
+const workers = new Set<string>()
+const users = new Set<string>()
+let timer: ReturnType<typeof setInterval> | null = null
+let stopping = false
+
+function view(row: QueueRow): QueuedChatMessage {
+	return {
+		id: row.id,
+		requestId: row.request_id,
+		sessionId: row.session_id,
+		content: normalizeContent(JSON.parse(row.content)),
+		status: row.status,
+		messageId: row.message_id,
+		runId: row.run_id,
+		error: row.error,
+		createdAt: row.created_at,
+	}
+}
+
+export function queueChatMessage(input: QueueChatInput): QueuedChatMessage {
+	const db = getSessionsHandle().db
+	const row = db.transaction(() => {
+		const existing = db.prepare("SELECT * FROM chat_message_queue WHERE request_id = ?").get(input.requestId) as
+			| QueueRow
+			| undefined
+		if (existing) {
+			if (
+				(input.sessionId != null && existing.session_id !== input.sessionId) ||
+				existing.content !== serializeContent(input.content)
+			)
+				throw new QueueConflictError("requestId was already used for a different message")
+			return existing
+		}
+		const sessionId = input.sessionId ?? createChatSession(undefined).id
+		db.prepare(
+			"INSERT INTO chat_message_queue (request_id, session_id, content, options, created_at) VALUES (?, ?, ?, ?, ?)",
+		).run(
+			input.requestId,
+			sessionId,
+			serializeContent(input.content),
+			JSON.stringify({ temperature: input.temperature, agentId: input.agentId, skillId: input.skillId }),
+			Date.now(),
+		)
+		return db.prepare("SELECT * FROM chat_message_queue WHERE request_id = ?").get(input.requestId) as QueueRow
+	})()
+	users.add(currentUserId())
+	return view(row)
+}
+
+export function listQueuedChatMessages(sessionId: string): QueuedChatMessage[] {
+	const rows = getSessionsHandle()
+		.db.prepare("SELECT * FROM chat_message_queue WHERE session_id = ? AND status != 'done' ORDER BY id")
+		.all(sessionId) as QueueRow[]
+	return rows.map(view)
+}
+
+export function retryQueuedChatMessage(id: number, sessionId: string): boolean {
+	return (
+		getSessionsHandle()
+			.db.prepare(
+				"UPDATE chat_message_queue SET status = 'queued', error = NULL, run_id = NULL WHERE id = ? AND session_id = ? AND status = 'failed'",
+			)
+			.run(id, sessionId).changes > 0
+	)
+}
+
+/** Browser-independent dispatch. Only the head of each conversation may claim a run. */
+export async function processChatMessageQueue(): Promise<void> {
+	if (stopping) return
+	await Promise.resolve()
+	if (stopping) return
+	const userId = currentUserId()
+	users.add(userId)
+	const rows = getSessionsHandle()
+		.db.prepare("SELECT * FROM chat_message_queue WHERE status != 'done' ORDER BY id")
+		.all() as QueueRow[]
+	const seen = new Set<string>()
+	for (const row of rows) {
+		if (seen.has(row.session_id)) continue
+		seen.add(row.session_id)
+		const key = `${userId}:${row.session_id}`
+		if (workers.has(key) || hasRunningChatRun(row.session_id)) continue
+		if (row.status === "failed") continue
+		const session = getChatSession(row.session_id)
+		if (!session || session.archived_at || chatSessionIsLocked(row.session_id)) continue
+		workers.add(key)
+		try {
+			const db = getSessionsHandle().db
+			if (row.status === "running" && row.run_id) {
+				const run = db.prepare("SELECT status, error FROM chat_run_records WHERE id = ?").get(row.run_id) as
+					| { status: string; error: string | null }
+					| undefined
+				if (run?.status === "done" || run?.status === "cancelled") {
+					db.prepare("UPDATE chat_message_queue SET status = 'done', error = NULL WHERE id = ?").run(row.id)
+					workers.delete(key)
+					continue
+				}
+				if (run?.status === "error") {
+					db.prepare("UPDATE chat_message_queue SET status = 'failed', error = ? WHERE id = ?").run(
+						run.error ?? run.status,
+						row.id,
+					)
+					workers.delete(key)
+					continue
+				}
+			}
+			// Persist the transcript row and its queue link together, so crash recovery cannot duplicate it.
+			const messageId = db.transaction(() => {
+				const id = row.message_id ?? appendChatMessage(row.session_id, "user", JSON.parse(row.content))?.id
+				if (!id) throw new Error("Conversation is unavailable")
+				db.prepare(
+					"UPDATE chat_message_queue SET status = 'running', message_id = ?, error = NULL WHERE id = ?",
+				).run(id, row.id)
+				return id
+			})()
+			const options = JSON.parse(row.options) as Pick<QueueChatInput, "temperature" | "agentId" | "skillId">
+			const { run, completion } = startPersistentChatRun({
+				...options,
+				agentId: options.agentId ?? undefined,
+				sessionId: row.session_id,
+				messages: [{ id: messageId, role: "user", content: JSON.parse(row.content) as MessageContent }],
+			})
+			db.prepare("UPDATE chat_message_queue SET run_id = ? WHERE id = ?").run(run.id, row.id)
+			void completion
+				.then(
+					() => finishQueuedMessage(userId, row.id, run),
+					(error: unknown) => {
+						runWithUserContext(userId, () =>
+							db
+								.prepare("UPDATE chat_message_queue SET status = 'failed', error = ? WHERE id = ?")
+								.run(String(error), row.id),
+						)
+					},
+				)
+				.finally(() => {
+					workers.delete(key)
+					if (!stopping)
+						void runWithUserContext(userId, () => processChatMessageQueue()).catch((error: unknown) =>
+							console.error("Message queue dispatch failed:", error),
+						)
+				})
+		} catch (error) {
+			getSessionsHandle()
+				.db.prepare("UPDATE chat_message_queue SET status = 'failed', error = ? WHERE id = ?")
+				.run(error instanceof Error ? error.message : String(error), row.id)
+			workers.delete(key)
+		}
+	}
+}
+
+function finishQueuedMessage(userId: string, id: number, run: ChatRun) {
+	runWithUserContext(userId, () => {
+		getSessionsHandle()
+			.db.prepare("UPDATE chat_message_queue SET status = ?, error = ? WHERE id = ?")
+			.run(
+				run.status === "done" || run.status === "cancelled" ? "done" : "failed",
+				run.status === "done" || run.status === "cancelled" ? null : (run.error ?? run.status),
+				id,
+			)
+	})
+}
+
+export function startChatMessageQueue(): void {
+	if (timer) return
+	stopping = false
+	const tick = () => {
+		for (const userId of users)
+			void runWithUserContext(userId, () => processChatMessageQueue()).catch((error: unknown) =>
+				console.error("Message queue dispatch failed:", error),
+			)
+	}
+	users.add(currentUserId())
+	void loadProfiles()
+		.then((profiles) => {
+			for (const profile of profiles) users.add(profile.id)
+			tick()
+		})
+		.catch((error: unknown) => console.error("Message queue recovery failed:", error))
+	timer = setInterval(tick, 1000)
+	timer.unref()
+	tick()
+}
+
+export function stopChatMessageQueue(): void {
+	stopping = true
+	if (timer) clearInterval(timer)
+	timer = null
+}

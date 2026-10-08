@@ -11,6 +11,7 @@ import { withLocalServiceRequestMarker } from "./local-service-request"
 import { stopPipeEdge } from "$lib/server/edge"
 import { startBackgroundServices } from "./startup"
 import { stopVoiceListener } from "$lib/server/audio/voice-listener"
+import { stopChatMessageQueue } from "$lib/server/chat/message-queue"
 import { shutdownBreathing } from "$lib/server/integrations/breathing"
 import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
 import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
@@ -68,6 +69,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 		hostname,
 		close: () => {
 			closing ??= (async () => {
+				stopChatMessageQueue()
 				shutdownPlaybackMeter()
 				shutdownInputMeter()
 				await stopVoiceListener()
