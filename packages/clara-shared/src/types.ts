@@ -509,6 +509,10 @@ export interface DeviceSettings {
 	audioInputDevice?: string
 	/** Automatically play newly generated speech on Clara's host. Defaults to true. */
 	audioAutoPlay?: boolean
+	/** Host speech playback gain, 0–1. Defaults to 1. */
+	speechVolume?: number
+	/** Host breathing playback gain, 0–1. Defaults to 0.25. */
+	breathingVolume?: number
 	llmBaseUrl: string
 	llmApiKey: string
 	defaultModel: string
@@ -573,6 +577,8 @@ export interface PipeDevice {
 export interface UserPreferences {
 	contextSize: number
 	workspace: string
+	/** Owned breathing preset filename; empty disables idle breathing. */
+	defaultBreathingPreset?: string
 	contextCompaction?: {
 		enabled?: boolean
 		model?: string

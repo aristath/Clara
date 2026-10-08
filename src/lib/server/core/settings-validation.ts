@@ -123,6 +123,13 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		if (typeof input.audioAutoPlay !== "boolean") throw new Error("audioAutoPlay must be a boolean")
 		result.audioAutoPlay = input.audioAutoPlay
 	}
+	for (const field of ["speechVolume", "breathingVolume"] as const) {
+		const value = input[field]
+		if (value === undefined) continue
+		if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1)
+			throw new Error(`${field} must be a number between 0 and 1`)
+		result[field] = value
+	}
 	if (input.wakeWord !== undefined) {
 		if (!isRecord(input.wakeWord)) throw new Error("wakeWord must be an object")
 		const wake = input.wakeWord
@@ -214,6 +221,12 @@ export function validateUserPreferences(input: unknown): UserPreferences {
 	const result: UserPreferences = {
 		contextSize: Math.max(0, Math.floor(input.contextSize)),
 		workspace: rawWorkspace || defaultWorkspace(),
+	}
+	if (input.defaultBreathingPreset !== undefined) {
+		const filename = asString(input.defaultBreathingPreset, "defaultBreathingPreset")
+		if (filename !== "" && !/^[a-z0-9-]{1,100}\.wav$/.test(filename))
+			throw new Error("defaultBreathingPreset must be a saved breathing preset filename")
+		result.defaultBreathingPreset = filename
 	}
 	if (isRecord(input.contextCompaction)) {
 		const raw = input.contextCompaction

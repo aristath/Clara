@@ -204,6 +204,26 @@ describe("settings ownership", () => {
 		})
 		expect(loadDeviceSettings().soulUpdate).toEqual({ enabled: true })
 	})
+	it("persists the audio mix and owned default, preserving them when another client omits the new fields", async () => {
+		const { saveDeviceSettings, saveUserPreferences, loadSettings } = await import("./settings")
+		const device = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
+		saveDeviceSettings({ ...device, speechVolume: 0, breathingVolume: 0.4 })
+		await saveUserPreferences({ contextSize: 0, workspace: "~/workspace", defaultBreathingPreset: "slow.wav" })
+		expect(await loadSettings()).toMatchObject({
+			speechVolume: 0,
+			breathingVolume: 0.4,
+			defaultBreathingPreset: "slow.wav",
+		})
+		saveDeviceSettings(device)
+		await saveUserPreferences({ contextSize: 100, workspace: "~/workspace" })
+		expect(await loadSettings()).toMatchObject({
+			speechVolume: 0,
+			breathingVolume: 0.4,
+			defaultBreathingPreset: "slow.wav",
+		})
+		await saveUserPreferences({ contextSize: 100, workspace: "~/workspace", defaultBreathingPreset: "" })
+		expect((await loadSettings()).defaultBreathingPreset).toBe("")
+	})
 
 	it("normalizes invalid persisted activity heartbeat interval settings", async () => {
 		mockState.appSettings.set("device_settings", {

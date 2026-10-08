@@ -85,6 +85,7 @@ beforeAll(async () => {
 	writeFileSync(join(claraDir, "reference.wav"), wav)
 	vi.resetModules()
 	vi.doMock("$lib/server/integrations/audio-output", () => ({
+		applySpeechVolume: vi.fn().mockResolvedValue(undefined),
 		playAudioAsset: hostPlayback,
 		stopAudioPlayback: vi.fn(),
 		testAudioOutput: vi.fn(() => Promise.resolve()),

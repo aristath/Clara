@@ -10,6 +10,7 @@ import { startAutomationEventDispatcher } from "$lib/server/automations/dispatch
 import { startClaraAutomationEventBridge } from "$lib/server/automations/clara-events"
 import { reconcileMcpPool } from "$lib/server/integrations/mcp-pool"
 import { configureVoiceListener } from "$lib/server/audio/voice-listener"
+import { configureDefaultBreathing } from "$lib/server/integrations/breathing"
 
 let started = false
 
@@ -17,6 +18,9 @@ export function startBackgroundServices(): void {
 	if (started) return
 	started = true
 	void configureVoiceListener().catch(() => console.error("Failed to configure voice listener"))
+	void configureDefaultBreathing().catch((err: unknown) =>
+		console.error("Failed to configure default breathing:", errorMessage(err)),
+	)
 	startClaraAutomationEventBridge()
 
 	try {

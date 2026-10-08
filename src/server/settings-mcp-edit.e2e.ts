@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
@@ -11,10 +11,42 @@ let baseURL: string
 let browser: Browser
 let context: BrowserContext
 let page: Page
+const breathingStart = vi.fn()
 
 beforeAll(async () => {
 	claraDir = mkdtempSync(join(tmpdir(), "clara-e2e-mcp-settings-"))
 	mkdirSync(join(claraDir, "tasks"), { recursive: true })
+	const presetDir = join(claraDir, "users", "user-1", "breathing-presets")
+	mkdirSync(presetDir, { recursive: true })
+	const bytes = Buffer.alloc(44 + 16 * 96000)
+	bytes.write("RIFF")
+	bytes.writeUInt32LE(bytes.length - 8, 4)
+	bytes.write("WAVEfmt ", 8)
+	bytes.writeUInt32LE(16, 16)
+	bytes.writeUInt16LE(1, 20)
+	bytes.writeUInt16LE(1, 22)
+	bytes.writeUInt32LE(48000, 24)
+	bytes.writeUInt32LE(96000, 28)
+	bytes.writeUInt16LE(2, 32)
+	bytes.writeUInt16LE(16, 34)
+	bytes.write("data", 36)
+	bytes.writeUInt32LE(bytes.length - 44, 40)
+	bytes.writeInt16LE(500, 500)
+	writeFileSync(join(presetDir, "calm-slow-breathing.wav"), bytes)
+	writeFileSync(
+		join(presetDir, "calm-slow-breathing.json"),
+		JSON.stringify({
+			version: 1,
+			description: "calm slow breathing",
+			key: "calm slow breathing",
+			filename: "calm-slow-breathing.wav",
+			cyclesRequested: 3,
+			durationSeconds: 16,
+			createdAt: new Date().toISOString(),
+			modelRevision: "test",
+			adapter: "slow_breathing",
+		}),
+	)
 
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
@@ -28,6 +60,10 @@ beforeAll(async () => {
 	vi.doMock("$lib/server/integrations/mcp-pool", async (importOriginal) => ({
 		...(await importOriginal<typeof import("$lib/server/integrations/mcp-pool")>()),
 		reconcileMcpPool: vi.fn(),
+	}))
+	vi.doMock("$lib/server/integrations/breathing-output", async (importOriginal) => ({
+		...(await importOriginal<typeof import("$lib/server/integrations/breathing-output")>()),
+		startBreathing: breathingStart,
 	}))
 
 	const { saveDeviceSettings } = await import("$lib/server/core/settings")
@@ -90,6 +126,71 @@ afterAll(async () => {
 	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/integrations/mcp-pool")
+	vi.doUnmock("$lib/server/integrations/breathing-output")
+})
+
+describe("audio mix settings", () => {
+	it("saves independent gains and the owned default preset, then preserves them after reload", async () => {
+		await page.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
+		await page.getByRole("tab", { name: "Runtime" }).click()
+		const speech = page.getByRole("slider", { name: "Speech volume" })
+		const breath = page.getByRole("slider", { name: "Breathing volume" })
+		await speech.press("Home")
+		for (let i = 0; i < 60; i++) await speech.press("ArrowRight")
+		await breath.press("Home")
+		for (let i = 0; i < 20; i++) await breath.press("ArrowRight")
+		await page.getByRole("combobox", { name: "Default breathing sound" }).click()
+		await page.getByRole("option", { name: "calm slow breathing", exact: true }).click()
+		await page.screenshot({ path: "/tmp/clara-audio-mix-settings.png", fullPage: true })
+		const deviceSave = page.waitForResponse(
+			(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
+		)
+		const preferenceSave = page.waitForResponse(
+			(response) =>
+				response.url().endsWith("/api/settings/user-preferences") && response.request().method() === "POST",
+		)
+		await page.getByRole("button", { name: "Save", exact: true }).click()
+		expect((await deviceSave).ok()).toBe(true)
+		expect((await preferenceSave).ok()).toBe(true)
+		const saved = await context.request.get(`${baseURL}/api/settings`)
+		expect(await saved.json()).toMatchObject({
+			speechVolume: 0.6,
+			breathingVolume: 0.2,
+			defaultBreathingPreset: "calm-slow-breathing.wav",
+		})
+		expect(breathingStart).toHaveBeenCalledWith(
+			expect.objectContaining({ filename: "calm-slow-breathing.wav" }),
+			expect.any(String),
+			1,
+			expect.any(AbortSignal),
+			true,
+		)
+		await page.reload()
+		expect(await page.getByRole("slider", { name: "Speech volume" }).getAttribute("aria-valuenow")).toBe("60")
+		expect(await page.getByRole("slider", { name: "Breathing volume" }).getAttribute("aria-valuenow")).toBe("20")
+		expect(await page.getByRole("combobox", { name: "Default breathing sound" }).inputValue()).toBe(
+			"calm slow breathing",
+		)
+	})
+
+	it("rejects a missing default before changing preferences and supports Off", async () => {
+		const invalid = await context.request.post(`${baseURL}/api/settings/user-preferences`, {
+			data: { contextSize: 0, workspace: "", defaultBreathingPreset: "missing.wav" },
+		})
+		expect(invalid.status()).toBe(400)
+		const retained = await context.request.get(`${baseURL}/api/settings`)
+		expect(await retained.json()).toMatchObject({ defaultBreathingPreset: "calm-slow-breathing.wav" })
+		await page.getByRole("combobox", { name: "Default breathing sound" }).click()
+		await page.getByRole("option", { name: "Off", exact: true }).click()
+		const preferenceSave = page.waitForResponse(
+			(response) =>
+				response.url().endsWith("/api/settings/user-preferences") && response.request().method() === "POST",
+		)
+		await page.getByRole("button", { name: "Save", exact: true }).click()
+		expect((await preferenceSave).ok()).toBe(true)
+		const saved = await context.request.get(`${baseURL}/api/settings`)
+		expect(await saved.json()).toMatchObject({ defaultBreathingPreset: "" })
+	})
 })
 
 describe("MCP settings editor", () => {

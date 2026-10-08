@@ -21,6 +21,10 @@ vi.mock("$lib/server/audio/voice-listener", () => ({ configureVoiceListener: moc
 vi.mock("$lib/server/observability/activity", () => ({ configureActivityHeartbeat: vi.fn() }))
 vi.mock("$lib/server/autonomy/service", () => ({ reloadAutonomyTimers: vi.fn() }))
 vi.mock("$lib/server/integrations/mcp-pool", () => ({ reconcileMcpPool: vi.fn() }))
+vi.mock("$lib/server/integrations/breathing", () => ({
+	configureDefaultBreathing: vi.fn().mockResolvedValue(undefined),
+}))
+vi.mock("$lib/server/integrations/audio-output", () => ({ applySpeechVolume: vi.fn().mockResolvedValue(undefined) }))
 import { POST } from "./route"
 beforeEach(() => {
 	vi.clearAllMocks()

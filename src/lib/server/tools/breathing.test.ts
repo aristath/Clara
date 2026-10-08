@@ -9,6 +9,7 @@ vi.mock("../integrations/breathing", () => ({
 	currentBreathingStatus: vi.fn(() => ({ playing: true, inferenceRunning: false })),
 }))
 vi.mock("../integrations/breathing-presets", () => ({ listBreathingPresets: vi.fn() }))
+vi.mock("../core/settings", () => ({ loadDeviceSettings: () => ({ breathingVolume: 0.25 }) }))
 const start = breathingTools.find((tool) => tool.name === "start_breathing")!
 const preset = {
 	version: 1 as const,
@@ -36,7 +37,7 @@ it("starts continuous playback with defaults and forwards cancellation", async (
 		ok: true,
 		data: { filename: preset.filename, cached: true, playing: true, inferenceRunning: false },
 	})
-	expect(setBreathing).toHaveBeenCalledWith(preset.description, 3, 0.25, signal)
+	expect(setBreathing).toHaveBeenCalledWith(preset.description, 3, 1, signal)
 })
 
 it("reports a saved preset when speakers fail, allowing a cache-only retry", async () => {

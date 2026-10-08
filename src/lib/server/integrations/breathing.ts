@@ -1,18 +1,38 @@
-import { currentUserId } from "../core/users"
-import { assertBreathingOutputAvailable, breathingStatus, startBreathing, stopBreathing } from "./breathing-output"
-import { getBreathingPreset } from "./breathing-presets"
+import { currentUserId, runWithUserContext } from "../core/users"
+import { loadSettings } from "../core/settings"
+import {
+	assertBreathingOutputAvailable,
+	breathingStatus,
+	breathingSelection,
+	canConfigureBreathing,
+	startBreathing,
+	stopBreathing,
+	shutdownBreathingOutput,
+	applyBreathingVolume,
+} from "./breathing-output"
+import { getBreathingPreset, getSavedBreathingPreset } from "./breathing-presets"
 
 let pending: { userId: string; controller: AbortController; done: Promise<void> } | null = null
+const stopped = new Set<string>()
+const defaultErrors = new Map<string, string>()
+let configuring = Promise.resolve()
+let shuttingDown = false
 
 export function currentBreathingStatus(): Record<string, unknown> {
-	return { ...breathingStatus(), generating: pending?.userId === currentUserId() }
+	return {
+		...breathingStatus(),
+		generating: pending?.userId === currentUserId(),
+		defaultError: defaultErrors.get(currentUserId()) ?? null,
+	}
 }
 
 export async function setBreathing(description: string, cycles: number, volume: number, signal?: AbortSignal) {
 	signal?.throwIfAborted()
+	if (shuttingDown) throw new Error("Clara's audio is shutting down")
 	assertBreathingOutputAvailable()
 	if (pending) throw new Error("Another breathing request is pending; wait for it to finish")
 	if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error("volume must be between 0 and 1")
+	stopped.delete(currentUserId())
 	const controller = new AbortController()
 	const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
 	let finish!: () => void
@@ -40,7 +60,77 @@ export async function setBreathing(description: string, cycles: number, volume: 
 	}
 }
 
+/** Reconcile idle playback from saved audio only. Serialized across concurrent settings saves. */
+export function configureDefaultBreathing(resetStopped = false): Promise<void> {
+	const userId = currentUserId()
+	if (resetStopped) stopped.delete(userId)
+	const work = configuring
+		.then(() =>
+			runWithUserContext(userId, async () => {
+				if (shuttingDown) return
+				const settings = await loadSettings()
+				if (shuttingDown || pending || !canConfigureBreathing()) return
+				const selected = breathingSelection()
+				if (selected?.isDefault) applyBreathingVolume(settings.breathingVolume ?? 0.25)
+				const filename = settings.defaultBreathingPreset ?? ""
+				defaultErrors.delete(userId)
+				// A tool's explicit choice takes precedence over the idle default.
+				if (selected && !selected.isDefault) return
+				if (!filename) {
+					if (selected?.isDefault) await stopBreathing()
+					return
+				}
+				if (stopped.has(userId)) return
+				if (
+					selected?.preset.filename === filename &&
+					(!settings.audioOutputDevice || selected.device === settings.audioOutputDevice)
+				)
+					return
+				const saved = await getSavedBreathingPreset(filename)
+				if (shuttingDown || pending || stopped.has(userId) || !canConfigureBreathing()) return
+				if (breathingSelection() && !breathingSelection()?.isDefault) return
+				// Reserve playback so stop or an explicit tool request cannot race startup.
+				const controller = new AbortController()
+				let finish!: () => void
+				const request = {
+					userId,
+					controller,
+					done: new Promise<void>((resolve) => {
+						finish = resolve
+					}),
+				}
+				pending = request
+				try {
+					await startBreathing(saved.preset, saved.path, 1, controller.signal, true)
+				} finally {
+					if (pending === request) pending = null
+					finish()
+				}
+			}),
+		)
+		.catch((error: unknown) => {
+			defaultErrors.set(userId, error instanceof Error ? error.message : String(error))
+			throw error
+		})
+	configuring = work.catch(() => {
+		/* Keep later settings changes available after a failed startup. */
+	})
+	return work
+}
+
+export async function shutdownBreathing(): Promise<void> {
+	shuttingDown = true
+	if (pending) {
+		const request = pending
+		request.controller.abort()
+		await request.done
+	}
+	await configuring
+	await shutdownBreathingOutput()
+}
+
 export async function endBreathing(): Promise<void> {
+	stopped.add(currentUserId())
 	if (pending?.userId === currentUserId()) {
 		const request = pending
 		request.controller.abort()

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { audioOutputs, playAudioAsset, stopAudioPlayback } from "./audio-output"
+import { audioOutputs, playAudioAsset, stopAudioPlayback, applySpeechVolume } from "./audio-output"
+import { onSpeechPlaybackChange } from "./audio-playback-events"
 import { loadDeviceSettings } from "../core/settings"
 import { getAsset } from "../chat/assets"
 
@@ -51,6 +52,58 @@ function devices() {
 }
 afterEach(() => vi.resetAllMocks())
 describe("Clara host playback", () => {
+	it("applies the saved speech gain and brackets playback with breathing pause/resume", async () => {
+		devices()
+		vi.mocked(loadDeviceSettings).mockReturnValue({
+			audioOutputDevice: "jabra-stable",
+			speechVolume: 0.4,
+		} as ReturnType<typeof loadDeviceSettings>)
+		const listener = vi.fn()
+		const off = onSpeechPlaybackChange(listener)
+		try {
+			await playAudioAsset("owned")
+			expect(listener.mock.calls).toEqual([[true], [false]])
+			expect(run).toHaveBeenCalledWith("paplay", expect.arrayContaining(["--volume=26214"]), expect.anything())
+			const paplayOrder =
+				run.mock.invocationCallOrder[run.mock.calls.findIndex(([command]) => command === "paplay")]
+			expect(listener.mock.invocationCallOrder[0]).toBeLessThan(paplayOrder)
+			expect(listener.mock.invocationCallOrder[1]).toBeGreaterThan(paplayOrder)
+		} finally {
+			off()
+		}
+	})
+	it("updates an active speech stream's gain without changing unrelated streams", async () => {
+		devices()
+		const normal = run.getMockImplementation()!
+		let complete!: (value: { stdout: string; stderr: string }) => void
+		run.mockImplementation((command, args, options) => {
+			if (command === "paplay")
+				return Object.assign(
+					new Promise<{ stdout: string; stderr: string }>((resolve) => {
+						complete = resolve
+					}),
+					{ child: { pid: 42 } },
+				)
+			if (args.includes("sink-inputs"))
+				return Promise.resolve({
+					stdout: JSON.stringify([
+						{ index: 9, properties: { "application.process.id": "42" } },
+						{ index: 10, properties: { "application.process.id": "99" } },
+					]),
+					stderr: "",
+				})
+			return normal(command, args, options)
+		})
+		const playing = playAudioAsset("owned")
+		await vi.waitFor(() => expect(complete).toBeDefined())
+		vi.mocked(loadDeviceSettings).mockReturnValue({ speechVolume: 0 } as ReturnType<typeof loadDeviceSettings>)
+		await applySpeechVolume()
+		expect(
+			run.mock.calls.filter(([, args]) => args[0] === "set-sink-input-volume").map(([, args]) => args),
+		).toEqual([["set-sink-input-volume", "9", "0"]])
+		complete({ stdout: "", stderr: "" })
+		await playing
+	})
 	it("enumerates stable names and sends playback to the saved sink, independent of the default", async () => {
 		devices()
 		expect(await audioOutputs()).toMatchObject({
