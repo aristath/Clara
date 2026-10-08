@@ -7,18 +7,24 @@ import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type Bui
 
 export async function runExec(
 	command: string,
-	opts: { cwd?: string; timeout?: number },
-): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
+	opts: { cwd?: string; timeout?: number; signal?: AbortSignal },
+): Promise<{ stdout: string; stderr: string; exitCode: number | null; cancelled?: boolean }> {
 	const result = await runCommand(command, {
 		cwd: opts.cwd,
 		timeoutMs: opts.timeout,
+		signal: opts.signal,
 		env: {
 			CLARA_USER_ID: currentUserId(),
 			CLARA_DATA_DIR: CLARA_DIR,
 			CLARA_APP_ROOT: appRoot(),
 		},
 	})
-	return { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode }
+	return {
+		stdout: result.stdout,
+		stderr: result.stderr,
+		exitCode: result.exitCode,
+		...(result.cancelled ? { cancelled: true } : {}),
+	}
 }
 
 export function formatExecResult(stdout: string, stderr: string, exitCode: number | null): string {
@@ -58,15 +64,16 @@ export const shellTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ command, cwd, timeout }) => {
-			const { stdout, stderr, exitCode } = await runExec(requiredStringArg(command, "command"), {
+		execute: async ({ command, cwd, timeout }, ctx) => {
+			const { stdout, stderr, exitCode, cancelled } = await runExec(requiredStringArg(command, "command"), {
 				cwd: optionalStringArg(cwd, "cwd"),
 				timeout: shellToolTimeoutMs(timeout),
+				signal: ctx?.signal,
 			})
 			return {
 				ok: exitCode === 0,
 				text: formatExecResult(stdout, stderr, exitCode),
-				data: { stdout, stderr, exitCode },
+				data: { stdout, stderr, exitCode, ...(cancelled ? { cancelled: true } : {}) },
 			}
 		},
 	},

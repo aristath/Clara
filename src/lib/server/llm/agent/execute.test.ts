@@ -14,7 +14,7 @@ describe("executeToolCall", () => {
 	it("passes the parsed arguments to the runner", async () => {
 		const run = vi.fn(() => Promise.resolve("ok"))
 		await executeToolCall(call, run)
-		expect(run).toHaveBeenCalledWith("get_weather", { city: "Corinth" })
+		expect(run).toHaveBeenCalledWith("get_weather", { city: "Corinth" }, "c1")
 	})
 
 	it("omits oversized tool results before returning them to the model", async () => {
@@ -40,6 +40,6 @@ describe("executeToolCall", () => {
 	it("treats empty arguments as an empty object", async () => {
 		const run = vi.fn(() => Promise.resolve("ok"))
 		await executeToolCall({ id: "c1", name: "f", arguments: "" }, run)
-		expect(run).toHaveBeenCalledWith("f", {})
+		expect(run).toHaveBeenCalledWith("f", {}, "c1")
 	})
 })

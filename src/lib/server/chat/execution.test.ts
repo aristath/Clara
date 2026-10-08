@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import Database from "better-sqlite3"
+import { ToolJobStore } from "../tools/jobs/store"
+import { currentUserId } from "../core/users"
 import type { AssistantTurnInput } from "./assistant-turn"
 import type { ChatRun, SteeredMessage } from "./run-state"
 import type { ExecuteToolCallsInput } from "./tool-execution"
@@ -244,6 +247,70 @@ describe("chat execution", () => {
 		})
 	})
 
+	it(" visible progress plus async ack stops the actual chat loop before follow-on work", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		mocks.streamAssistantTurn.mockResolvedValueOnce({
+			emittedContent: "I'll generate the image, then update the status.",
+			assistantContent: "I'll generate the image, then update the status.",
+			hasVisibleContent: true,
+			lastUsageTokens: 0,
+			tokenSeq: 0,
+			toolCalls: [{ id: "image-1", function: { name: "generate_image", arguments: "{}" } }],
+		})
+		const ack = [{ role: "tool", tool_call_id: "image-1", content: "Tool job accepted" }]
+		Object.assign(ack, { asyncOnly: true })
+		mocks.executeToolCalls.mockResolvedValueOnce(ack)
+		await executeChatRun(run, { messages: [{ role: "user", content: "Generate an image and update your status" }] })
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+		expect(mocks.executeToolCalls).toHaveBeenCalledOnce()
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+
+	it.each([false, true])("supplies the accepted job result even with preflight compaction (%s)", async (compact) => {
+		const { executeChatRun } = await import("./execution")
+		const db = new Database(":memory:")
+		try {
+			const store = new ToolJobStore(db)
+			const job = store.create({
+				name: "himalaya_message_send",
+				args: {},
+				callId: "send",
+				mode: "wait",
+				owner: { userId: currentUserId(), sessionId: "chat", runId: "original", workspace: "/tmp" },
+				resources: [],
+				dependencies: [],
+			})
+			store.finish(job.id, "succeeded", { ok: true, text: "Email already sent" })
+			mocks.getSessionsHandle.mockReturnValue({ db })
+			const run = { ...fakeRun(), sessionId: "chat" }
+			if (compact) {
+				mocks.compactionThreshold.mockReturnValue(100)
+				mocks.estimateRequestTokens.mockReturnValueOnce(200).mockReturnValue(0)
+				mocks.compactStoredConversation.mockResolvedValueOnce({
+					wireMessages: [{ role: "assistant", content: "Compacted history" }],
+					summaryContent: "Summary",
+					summaryMode: "semantic",
+					sourceMessageIds: [1],
+					retainedMessageIds: [],
+				})
+			}
+			await executeChatRun(run, { sessionId: "chat", messages: [], resumeJobIds: [job.id] })
+			if (compact) expect(mocks.compactStoredConversation).toHaveBeenCalledOnce()
+			const input = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
+			expect(input.messages).toContainEqual(
+				expect.objectContaining({
+					role: "system",
+					content: expect.stringContaining("Email already sent") as unknown,
+				}),
+			)
+			expect(mocks.executeToolCalls).not.toHaveBeenCalled()
+			expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+		} finally {
+			db.close()
+		}
+	})
+
 	it("starts ordinary chat work", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
@@ -354,6 +421,24 @@ describe("chat execution", () => {
 		expect(mocks.executeToolCalls).toHaveBeenCalledOnce()
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+
+	it("continues after a failed wait status call even when a visible reply preceded it", async () => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		mocks.streamAssistantTurn.mockResolvedValueOnce({
+			emittedContent: "Ready.",
+			assistantContent: "Ready.",
+			hasVisibleContent: true,
+			lastUsageTokens: 0,
+			tokenSeq: 0,
+			toolCalls: [{ id: "status-failed", function: { name: "set_status", arguments: "{}" } }],
+		})
+		mocks.executeToolCalls.mockResolvedValueOnce([
+			{ role: "tool", tool_call_id: "status-failed", content: "Error: status write failed" },
+		])
+		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
 	})
 
 	it("continues after a status call when Clara has only been thinking", async () => {

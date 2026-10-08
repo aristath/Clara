@@ -16,6 +16,7 @@ import { expandPaths } from "../core/workspace"
 import { materializeToolResult } from "./tool-result-files"
 import { emitChatActivity, type ChatRun } from "./run-state"
 import type { ToolExposure } from "./tool-exposure"
+import type { JobOwner } from "../tools/jobs/store"
 
 export interface ExecuteToolCallsInput {
 	run: ChatRun
@@ -23,6 +24,7 @@ export interface ExecuteToolCallsInput {
 	toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[]
 	workspace: string
 	toolExposure: ToolExposure
+	continuation?: JobOwner["continuation"]
 	/** Exact execution-order part, emitted immediately before its visible trace. */
 	onParts?: (parts: (ToolCallPart | ToolResultPart | ImagePart | AudioPart)[]) => void
 	onTrace?: (chunk: string) => void
@@ -56,8 +58,18 @@ export async function executeToolCalls(
 			}
 			if (showTrace) input.onTrace?.(formatToolCallTrace(name, expandedArgs))
 			startedEmitted = true
-			const output = await input.toolExposure.execute(name, expandedArgs)
+			const output =
+				input.toolExposure.dispatch && input.run.id
+					? await input.toolExposure.dispatch(name, expandedArgs, toolCall.id!, {
+							runId: input.run.id,
+							sessionId: input.run.sessionId || undefined,
+							messageId: input.run.assistantMessageId || undefined,
+							workspace: input.workspace,
+							continuation: input.continuation,
+						})
+					: await input.toolExposure.execute(name, expandedArgs)
 			result = toolResultToText(output)
+			if (typeof output !== "string" && !output.ok) result = `Error: ${result}`
 			if (typeof output !== "string" && output.ok) {
 				for (const ref of output.attachments ?? []) {
 					try {

@@ -1,0 +1,301 @@
+import { beforeEach, afterEach, expect, it, vi } from "vitest"
+import { normalizeContent, serializeContent } from "@clara/shared"
+import { currentUserId } from "../../core/users"
+import type { ToolResult } from "../types"
+type Sessions = ReturnType<typeof import("../../core/user-db").createSessionsDb>
+const mocks = vi.hoisted(() => ({
+	handle: null as unknown as Sessions,
+	execute: vi.fn(),
+	active: false,
+	start: vi.fn(),
+	getAsset: vi.fn(),
+}))
+vi.mock("../../core/user-db", async (original) => ({
+	...(await original<typeof import("../../core/user-db")>()),
+	getSessionsHandle: () => mocks.handle,
+}))
+vi.mock("../../core/users", async (original) => ({
+	...(await original<typeof import("../../core/users")>()),
+	loadProfiles: () => Promise.resolve([]),
+}))
+vi.mock("./backend", () => ({ executeDetachedTool: mocks.execute }))
+vi.mock("../../chat/run-state", () => ({ getChatRun: () => null }))
+vi.mock("../../chat/runner", () => ({ hasRunningChatRun: () => mocks.active, startPersistentChatRun: mocks.start }))
+vi.mock("../../chat/sessions", () => ({
+	getChatSession: (id: string) => mocks.handle.stmts.getSession.get(id),
+	chatSessionIsLocked: () => false,
+}))
+vi.mock("../../chat/assets", () => ({ getAsset: mocks.getAsset }))
+vi.mock("../../chat/tool-result-files", () => ({
+	materializeToolResult: (i: { result: string }) => Promise.resolve({ contextResult: i.result }),
+}))
+let service: typeof import("./service")
+let owner: { userId: string; sessionId: string; runId: string; messageId: number; workspace: string }
+let resolve!: (result: ToolResult) => void
+beforeEach(async () => {
+	vi.resetModules()
+	vi.clearAllMocks()
+	mocks.active = false
+	const { createSessionsDb } = await import("../../core/user-db")
+	mocks.handle = createSessionsDb(":memory:")
+	mocks.handle.stmts.insertSession.run("chat", "chat", 1, 1, null)
+	const messageId = Number(
+		mocks.handle.stmts.insertMessage.run(
+			"chat",
+			"assistant",
+			serializeContent({
+				version: 2,
+				parts: [{ type: "tool_call", id: "call", name: "generate_image", args: {} }],
+			}),
+			Date.now(),
+		).lastInsertRowid,
+	)
+	owner = { userId: currentUserId(), sessionId: "chat", runId: "origin", messageId, workspace: "/tmp" }
+	mocks.execute.mockImplementation(
+		() =>
+			new Promise<ToolResult>((done) => {
+				resolve = done
+			}),
+	)
+	mocks.start.mockImplementation(() => {
+		mocks.active = true
+		return { completion: Promise.resolve() }
+	})
+	service = await import("./service")
+})
+afterEach(async () => {
+	await service.stopToolJobs()
+	mocks.handle.db.close()
+})
+async function settle() {
+	await new Promise((done) => setTimeout(done, 0))
+}
+function persistAcknowledgement(result: ToolResult) {
+	const stored = mocks.handle.db.prepare("SELECT content FROM messages WHERE id = ?").get(owner.messageId) as {
+		content: string
+	}
+	const content = normalizeContent(stored.content)
+	content.parts.push({
+		type: "tool_result",
+		id: "call",
+		name: "generate_image",
+		result: `${result.text}\n${JSON.stringify(result.data)}`,
+	})
+	mocks.handle.stmts.updateMessageContent.run(serializeContent(content), owner.messageId)
+}
+async function dispatch(mode: "async" | "wait" = "async") {
+	return service.dispatchToolJob({
+		name: "generate_image",
+		args: { prompt: "sky" },
+		callId: "call",
+		mode,
+		owner,
+		resources: [],
+		dependencies: [],
+	})
+}
+
+it("returns an acceptance before inference finishes and attaches the result to the original completed message", async () => {
+	const ack = await dispatch()
+	expect(ack.execution?.status).toBe("accepted")
+	persistAcknowledgement(ack)
+	await settle()
+	mocks.getAsset.mockReturnValue({
+		id: "image",
+		filename: "image.png",
+		mimeType: "image/png",
+		url: "/api/assets/image",
+	})
+	resolve({ ok: true, text: "Image generated.", attachments: [{ assetId: "image" }] })
+	const executor = service.getToolJobExecutor()
+	await executor.wait(String(ack.data?.job_id))
+	await vi.waitFor(async () => {
+		await executor.tick()
+		expect(executor.store.get(String(ack.data?.job_id))?.deliveredAt).not.toBeNull()
+	})
+	const row = mocks.handle.db.prepare("SELECT content FROM messages WHERE id = ?").get(owner.messageId) as {
+		content: string
+	}
+	const parts = normalizeContent(row.content).parts
+	expect(parts).toContainEqual(expect.objectContaining({ type: "image", assetId: "image" }))
+	expect(parts.filter((p) => p.type === "tool_result" && p.id === "call")).toHaveLength(1)
+	expect(parts.filter((p) => p.type === "tool_result" && p.id.startsWith("job-result:"))).toHaveLength(1)
+	await executor.tick()
+	expect(mocks.execute).toHaveBeenCalledOnce()
+	expect(executor.store.failures()).toEqual([])
+	const { dispatchToolFailures } = await import("../../chat/tool-job-failures")
+	dispatchToolFailures()
+	expect(mocks.start).not.toHaveBeenCalled()
+})
+
+it("returns real data for wait rather than treating acceptance as the result", async () => {
+	let finished = false
+	const promise = dispatch("wait").then((result) => {
+		finished = true
+		return result
+	})
+	await settle()
+	expect(finished).toBe(false)
+	resolve({ ok: true, text: "Generated", data: { asset_id: "actual-image" } })
+	expect((await promise).data?.asset_id).toBe("actual-image")
+})
+
+it("routes an idle failure without fabricating a user message and lets an active run consume it once", async () => {
+	const ack = await dispatch()
+	persistAcknowledgement(ack)
+	await settle()
+	resolve({ ok: false, text: "GPU worker failed" })
+	await service.getToolJobExecutor().wait(String(ack.data?.job_id))
+	const events = await import("../../chat/tool-job-failures")
+	mocks.active = true
+	events.dispatchToolFailures()
+	expect(mocks.start).not.toHaveBeenCalled()
+	mocks.active = false
+	events.dispatchToolFailures()
+	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "chat", messages: [] }))
+	const consumed = events.takeToolJobFailures({ id: "continuation", sessionId: "chat" } as Parameters<
+		typeof events.takeToolJobFailures
+	>[0])
+	expect(consumed.messages[0]).toMatchObject({
+		role: "system",
+		content: expect.stringContaining("GPU worker failed") as unknown,
+	})
+	expect(
+		events.takeToolJobFailures({ id: "duplicate", sessionId: "chat" } as Parameters<
+			typeof events.takeToolJobFailures
+		>[0]).ids,
+	).toEqual([])
+	events.acknowledgeToolJobFailures(consumed.ids, "continuation")
+	expect(mocks.handle.db.prepare("SELECT count(*) AS n FROM messages WHERE role = 'user'").get()).toEqual({ n: 0 })
+	expect(events.hasToolJobFailures("chat")).toBe(false)
+})
+
+it("restores a wait result and schedules continuation when its original run was interrupted", async () => {
+	const promise = dispatch("wait")
+	await settle()
+	mocks.handle.db
+		.prepare(
+			"INSERT INTO chat_run_records (id, title, status, created_at, updated_at) VALUES (?, 'Tool wait', 'interrupted', ?, ?)",
+		)
+		.run(owner.runId, Date.now(), Date.now())
+	resolve({ ok: true, text: "Restored result", data: { value: 42 } })
+	await promise
+	const executor = service.getToolJobExecutor()
+	await vi.waitFor(async () => {
+		await executor.tick()
+		expect(executor.store.failures()).toHaveLength(1)
+	})
+	const row = mocks.handle.db.prepare("SELECT content FROM messages WHERE id = ?").get(owner.messageId) as {
+		content: string
+	}
+	expect(normalizeContent(row.content).parts.filter((p) => p.type === "tool_result" && p.id === "call")).toHaveLength(
+		1,
+	)
+	expect(executor.store.failures()[0]?.kind).toBe("resume")
+	await executor.tick()
+	expect(executor.store.failures()).toHaveLength(1)
+})
+
+it("does not enqueue a second resume when queue recovery already supplied the wait result", async () => {
+	const waiting = dispatch("wait")
+	await settle()
+	const executor = service.getToolJobExecutor()
+	const job = executor.store.list()[0]
+	mocks.handle.db
+		.prepare(
+			"INSERT INTO chat_run_records(id,title,status,created_at,updated_at) VALUES (?, 'Original', 'interrupted', 1, 1)",
+		)
+		.run(owner.runId)
+	mocks.handle.db
+		.prepare(
+			"INSERT INTO chat_message_queue(request_id,session_id,content,options,status,run_id,created_at) VALUES ('request','chat','{}',?,'running','resumed',1)",
+		)
+		.run(JSON.stringify({ resumeJobIds: [job.id] }))
+	resolve({ ok: true, text: "Restored result" })
+	await waiting
+	await vi.waitFor(async () => {
+		await executor.tick()
+		expect(executor.store.get(job.id)?.deliveredAt).not.toBeNull()
+	})
+	expect(executor.store.failures()).toEqual([])
+})
+
+it("retains the originating agent, skill and generation options for an idle failure", async () => {
+	const options = { agentId: "chosen-agent", skillId: "chosen-skill", temperature: 0.65, maxTokens: 2048 }
+	const ack = await service.dispatchToolJob({
+		name: "generate_image",
+		args: { prompt: "sky" },
+		callId: "call",
+		mode: "async",
+		owner: { ...owner, continuation: options },
+		resources: [],
+		dependencies: [],
+	})
+	persistAcknowledgement(ack)
+	await settle()
+	resolve({ ok: false, text: "Worker failed" })
+	await service.getToolJobExecutor().wait(String(ack.data?.job_id))
+	const events = await import("../../chat/tool-job-failures")
+	events.dispatchToolFailures()
+	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ ...options, sessionId: "chat", messages: [] }))
+})
+
+it.each(["phone_device_command_status", "phone_notification_command_status"])(
+	"returns a pending %s snapshot immediately in wait mode",
+	async (name) => {
+		mocks.execute.mockResolvedValueOnce({
+			ok: true,
+			text: "Pending",
+			data: { command: { id: "command", status: "pending_confirmation" } },
+		})
+		const result = await service.dispatchToolJob({
+			name,
+			args: { command_id: "command" },
+			callId: "status",
+			mode: "wait",
+			owner,
+			resources: [],
+			dependencies: [],
+		})
+		expect(result).toMatchObject({ ok: true, data: { command: { status: "pending_confirmation" } } })
+		expect(service.getToolJobExecutor().store.list()[0].status).toBe("succeeded")
+	},
+)
+
+it("dispatches idle failures with different agent options as separate continuations", async () => {
+	const store = service.getToolJobExecutor().store
+	const first = store.create({
+		name: "action",
+		args: {},
+		callId: "one",
+		mode: "async",
+		owner: { ...owner, continuation: { agentId: "first" } },
+		resources: [],
+		dependencies: [],
+	})
+	const second = store.create({
+		name: "action",
+		args: {},
+		callId: "two",
+		mode: "async",
+		owner: { ...owner, continuation: { agentId: "second" } },
+		resources: [],
+		dependencies: [],
+	})
+	store.finish(first.id, "failed", { ok: false, text: "First failed" })
+	store.finish(second.id, "failed", { ok: false, text: "Second failed" })
+	const events = await import("../../chat/tool-job-failures")
+	events.dispatchToolFailures()
+	const options = mocks.start.mock.calls[0][0] as { toolFailureIds: number[] }
+	const consumed = events.takeToolJobFailures(
+		{ id: "continuation", sessionId: "chat" } as Parameters<typeof events.takeToolJobFailures>[0],
+		options.toolFailureIds,
+	)
+	expect(consumed.ids).toHaveLength(1)
+	expect(consumed.messages[0].content).toContain("First failed")
+	expect(consumed.messages[0].content).not.toContain("Second failed")
+	events.acknowledgeToolJobFailures(consumed.ids, "continuation")
+	mocks.active = false
+	events.dispatchToolFailures()
+	expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ agentId: "second" }))
+})

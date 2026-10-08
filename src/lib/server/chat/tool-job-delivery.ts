@@ -1,0 +1,98 @@
+import { normalizeContent, serializeContent, imagePartFromAsset, type MessagePart } from "@clara/shared"
+import { getSessionsHandle } from "../core/user-db"
+import { getChatRun, emitRunParts } from "./run-state"
+import { getAsset } from "./assets"
+import { toolResultToText } from "../tools/types"
+import { materializeToolResult } from "./tool-result-files"
+import type { ToolJob } from "../tools/jobs/store"
+import { existingToolJobExecutor } from "../tools/jobs/service"
+
+/** Durable, idempotent transcript projection; never resumes the model on success. */
+export async function deliverToolJob(job: ToolJob): Promise<boolean> {
+	if (!job.owner.sessionId || !job.owner.messageId) return true
+	const handle = getSessionsHandle()
+	const row = handle.db
+		.prepare("SELECT content, state FROM messages WHERE id = ? AND session_id = ?")
+		.get(job.owner.messageId, job.owner.sessionId) as { content: string; state: string } | undefined
+	if (!row) return true // The originating message was deliberately removed.
+	const content = normalizeContent(row.content)
+	const completionId = job.mode === "async" ? `job-result:${job.id}` : job.callId
+	if (content.parts.some((p) => p.type === "tool_result" && p.id === completionId)) {
+		if (job.mode === "wait") queueOrphanedWaitContinuation(job)
+		return true
+	}
+	const acknowledged = content.parts.some((p) => p.type === "tool_result" && p.id === job.callId)
+	const run = getChatRun(job.owner.runId, job.owner.sessionId)
+	if (!acknowledged && row.state === "streaming" && run?.status === "running") return false
+	if (job.mode === "wait" && run?.status === "running") return false
+	let text = job.result ? toolResultToText(job.result) : `Tool job ${job.status}.`
+	text = (
+		await materializeToolResult({
+			sessionId: job.owner.sessionId,
+			messageId: job.owner.messageId,
+			toolCallId: completionId,
+			result: text,
+		})
+	).contextResult
+	const parts: MessagePart[] = [
+		{
+			type: "tool_result",
+			id: completionId,
+			name: job.name,
+			result: job.mode === "async" ? `Background job ${job.id} ${job.status}.\n${text}` : text,
+			isError: job.status === "failed" || job.status === "unknown",
+		},
+	]
+	for (const ref of job.result?.attachments ?? []) {
+		if (content.parts.some((p) => (p.type === "image" || p.type === "audio") && p.assetId === ref.assetId)) continue
+		const asset = getAsset(ref.assetId)
+		if (!asset) throw new Error(`Saved asset ${ref.assetId} is temporarily unavailable`)
+		if (asset.mimeType.startsWith("image/"))
+			parts.push({ ...imagePartFromAsset(asset, { source: "tool" }), alt: ref.alt })
+		else if (asset.mimeType.startsWith("audio/"))
+			parts.push({
+				type: "audio",
+				assetId: asset.id,
+				filename: asset.filename,
+				mimeType: asset.mimeType,
+				url: asset.url,
+				sizeBytes: asset.sizeBytes,
+				transcript: ref.transcript,
+				source: "tool",
+			})
+	}
+	if (run?.status === "running" && run.assistantMessageId === job.owner.messageId)
+		emitRunParts(run, parts as Parameters<typeof emitRunParts>[1])
+	else
+		handle.db.transaction(() => {
+			// Re-read after asynchronous materialization so another result delivery
+			// cannot be overwritten by an older message snapshot.
+			const fresh = handle.db.prepare("SELECT content FROM messages WHERE id = ?").get(job.owner.messageId) as
+				| { content: string }
+				| undefined
+			if (!fresh) return
+			const next = normalizeContent(fresh.content)
+			if (next.parts.some((p) => p.type === "tool_result" && p.id === completionId)) return
+			next.parts.push(...parts)
+			handle.stmts.updateMessageContent.run(serializeContent(next), job.owner.messageId)
+			handle.stmts.bumpSession.run(Date.now(), job.owner.sessionId)
+		})()
+	if (job.mode === "wait") queueOrphanedWaitContinuation(job)
+	return true
+}
+
+function queueOrphanedWaitContinuation(job: ToolJob): void {
+	if (!job.owner.sessionId || job.status === "cancelled") return
+	// Queue recovery already supplied this result directly to its resumed run.
+	const resumed = getSessionsHandle()
+		.db.prepare(
+			"SELECT 1 FROM chat_message_queue q, json_each(q.options, '$.resumeJobIds') j WHERE q.session_id = ? AND q.run_id != ? AND j.value = ? LIMIT 1",
+		)
+		.get(job.owner.sessionId, job.owner.runId, job.id)
+	if (resumed) return
+	const record = getSessionsHandle()
+		.db.prepare("SELECT status FROM chat_run_records WHERE id = ?")
+		.get(job.owner.runId) as { status: string } | undefined
+	if (record?.status === "interrupted" || record?.status === "error")
+		existingToolJobExecutor()?.store.enqueueResume(job.id)
+}

@@ -4,6 +4,7 @@ import { normalizeContent, serializeContent, type MessageContent } from "$lib/ty
 import { appendChatMessage, chatSessionIsLocked, createChatSession, getChatSession } from "./sessions"
 import { hasRunningChatRun, startPersistentChatRun } from "./runner"
 import type { ChatRun } from "./run-state"
+import { ToolJobStore, terminalJobStatuses, type JobOwner } from "../tools/jobs/store"
 
 export interface QueuedChatMessage {
 	id: number
@@ -126,6 +127,10 @@ export async function processChatMessageQueue(): Promise<void> {
 		workers.add(key)
 		try {
 			const db = getSessionsHandle().db
+			let options = JSON.parse(row.options) as Omit<NonNullable<JobOwner["continuation"]>, "agentId"> & {
+				agentId?: string | null
+				resumeJobIds?: string[]
+			}
 			if (row.status === "running" && row.run_id) {
 				const run = db.prepare("SELECT status, error FROM chat_run_records WHERE id = ?").get(row.run_id) as
 					| { status: string; error: string | null }
@@ -143,6 +148,26 @@ export async function processChatMessageQueue(): Promise<void> {
 					workers.delete(key)
 					continue
 				}
+				const store = new ToolJobStore(db)
+				const accepted = store
+					.list()
+					.filter((job) => job.owner.runId === row.run_id && job.owner.sessionId === row.session_id)
+				options = { ...accepted[0]?.owner.continuation, ...options }
+				const ids = [...new Set([...(options.resumeJobIds ?? []), ...accepted.map((job) => job.id)])]
+				if (ids.length) {
+					options.resumeJobIds = ids
+					db.prepare("UPDATE chat_message_queue SET options = ? WHERE id = ?").run(
+						JSON.stringify(options),
+						row.id,
+					)
+					const jobs = ids.map((id) => store.get(id))
+					if (
+						jobs.some((job) => !job || (job.mode === "wait" && !terminalJobStatuses.includes(job.status)))
+					) {
+						workers.delete(key)
+						continue
+					}
+				}
 			}
 			// Persist the transcript row and its queue link together, so crash recovery cannot duplicate it.
 			const messageId = db.transaction(() => {
@@ -153,12 +178,13 @@ export async function processChatMessageQueue(): Promise<void> {
 				).run(id, row.id)
 				return id
 			})()
-			const options = JSON.parse(row.options) as Pick<QueueChatInput, "temperature" | "agentId" | "skillId">
 			const { run, completion } = startPersistentChatRun({
 				...options,
 				agentId: options.agentId ?? undefined,
 				sessionId: row.session_id,
-				messages: [{ id: messageId, role: "user", content: JSON.parse(row.content) as MessageContent }],
+				messages: options.resumeJobIds?.length
+					? []
+					: [{ id: messageId, role: "user", content: JSON.parse(row.content) as MessageContent }],
 			})
 			db.prepare("UPDATE chat_message_queue SET run_id = ? WHERE id = ?").run(run.id, row.id)
 			void completion

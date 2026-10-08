@@ -20,10 +20,15 @@ let baseURL: string
 let cookie = ""
 let turn = 0
 let multiple = false
+let background = false
+let releaseGeneration: (() => void) | undefined
 let releaseFinal: (() => void) | undefined
 
 function finishModelTurn() {
 	releaseFinal?.()
+}
+function finishGeneration() {
+	releaseGeneration?.()
 }
 
 async function api(path: string, init?: RequestInit) {
@@ -85,7 +90,13 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
 	vi.doMock("$lib/server/integrations/imagegen", () => ({
-		generateQwenImage: () => Promise.resolve({ buffer: png, jobId: "image-job" }),
+		generateQwenImage: async () => {
+			if (background)
+				await new Promise<void>((resolve) => {
+					releaseGeneration = resolve
+				})
+			return { buffer: png, jobId: "image-job" }
+		},
 	}))
 	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
 		createLoopProtectedChatCompletion: () => ({}),
@@ -102,6 +113,7 @@ beforeAll(async () => {
 										{
 											name: "generate_image",
 											args: {
+												...(background ? {} : { _execution: { mode: "wait" } }),
 												prompt: "a square",
 												filename: "generated.png",
 												alt: "Generated square",
@@ -112,6 +124,7 @@ beforeAll(async () => {
 													{
 														name: "edit_image",
 														args: {
+															_execution: { mode: "wait" },
 															input_path: join(claraDir, "reference.png"),
 															instruction: "make it blue",
 															filename: "edited.png",
@@ -121,6 +134,7 @@ beforeAll(async () => {
 													{
 														name: "attach_image",
 														args: {
+															_execution: { mode: "wait" },
 															path: join(claraDir, "reference.png"),
 															filename: "existing.png",
 															alt: "Existing square",
@@ -129,6 +143,8 @@ beforeAll(async () => {
 												]
 											: []),
 									].slice(current - 2, current - 1)
+						if (background && current === 2)
+							yield { choices: [{ index: 0, delta: { content: "Generating the image." } }] }
 						yield {
 							choices: [
 								{
@@ -203,6 +219,8 @@ afterAll(async () => {
 	const { stopChatMessageQueue } = await import("$lib/server/chat/message-queue")
 	stopChatMessageQueue()
 	finishModelTurn()
+	finishGeneration()
+	await (await import("$lib/server/tools/jobs/service")).stopToolJobs()
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
@@ -213,18 +231,62 @@ afterAll(async () => {
 })
 
 describe("automatic image attachments", () => {
+	it("continues after async admission and delivers the later image without waking the completed model run", async () => {
+		turn = 0
+		multiple = false
+		background = true
+		releaseGeneration = undefined
+		releaseFinal = undefined
+		const page = await context.newPage()
+		try {
+			await page.goto("/app/chat")
+			await page.getByRole("button", { name: "New chat", exact: true }).click()
+			await page.getByLabel("Message").fill("Make an image in the background.")
+			const [response] = await Promise.all([
+				page.waitForResponse(
+					(response) => response.request().method() === "POST" && response.url().endsWith("/api/chat/queue"),
+				),
+				page.getByRole("button", { name: "Send", exact: true }).click(),
+			])
+			const {
+				message: { sessionId },
+			} = (await response.json()) as { message: { sessionId: string } }
+			await waitFor(
+				async () =>
+					Boolean(releaseGeneration) &&
+					Boolean(releaseFinal) &&
+					JSON.stringify(await rows(sessionId)).includes("Tool job accepted."),
+			)
+			expect(turn).toBe(3)
+			expect(images((await rows(sessionId)).find((row) => row.role === "assistant")!)).toHaveLength(0)
+			finishModelTurn()
+			await waitFor(async () => JSON.stringify(await rows(sessionId)).includes("Done."))
+			finishGeneration()
+			await page.getByAltText("Generated square", { exact: true }).waitFor({ state: "visible" })
+			expect(turn).toBe(3)
+			await page.reload()
+			await page.getByAltText("Generated square", { exact: true }).waitFor({ state: "visible" })
+		} finally {
+			finishModelTurn()
+			finishGeneration()
+			background = false
+			await page.close()
+		}
+	})
+
 	it("shows generated, edited and existing images before final prose and after reload", async () => {
 		turn = 0
 		multiple = true
 		releaseFinal = undefined
 		const page = await context.newPage()
 		await page.goto("/app/chat")
+		await page.getByRole("button", { name: "New chat", exact: true }).click()
 		await page.getByLabel("Message").fill("Make images.")
 		const [response] = await Promise.all([
 			page.waitForResponse(
 				(response) => response.request().method() === "POST" && response.url().endsWith("/api/chat/queue"),
 			),
-			page.getByRole("button", { name: "Send" }).click(),
+			page.getByRole("button", { name: "Send", exact: true }).click(),
 		])
 		expect(response.ok()).toBe(true)
 		await waitFor(() => Boolean(releaseFinal))

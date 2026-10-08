@@ -40,6 +40,13 @@ import { queueBackgroundContextCompaction } from "./background-compaction"
 import { fetchModelContextWindow } from "../integrations/llm"
 import { recoverBoundedContext } from "./context-fallback"
 import { recordContextDiagnostic } from "./context-diagnostics"
+import {
+	takeToolJobFailures,
+	acknowledgeToolJobFailures,
+	hasToolJobFailures,
+	releaseToolJobFailures,
+	toolJobResumeMessages,
+} from "./tool-job-failures"
 
 const MAX_TOOL_ITERATIONS = 100
 const MAX_TOOL_INTENT_CORRECTIONS = 2
@@ -51,6 +58,9 @@ export interface ChatRequestBody {
 	temperature?: number
 	maxTokens?: number
 	sessionId?: string
+	/** Internal durable restart checkpoint, supplied by the message dispatcher. */
+	resumeJobIds?: string[]
+	toolFailureIds?: number[]
 }
 
 export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void> {
@@ -96,9 +106,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 
 		let tools = initialTools
 		let currentMessages = [...systemMessages, ...cleanMessages]
+		const recoveryMessages = body.resumeJobIds?.length
+			? toolJobResumeMessages(body.resumeJobIds, run.sessionId)
+			: []
+		currentMessages.push(...recoveryMessages)
 		const activeUserMessages = cleanMessages.filter((message) => message.role === "user").slice(-1)
 		let recoveringContext = false
-		let pendingTransientMessages: typeof currentMessages = []
+		let pendingTransientMessages: typeof currentMessages = [...recoveryMessages]
 		let terminalError: string | null = null
 		let tokenSeq = 0
 		let toolIntentCorrections = 0
@@ -144,6 +158,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		}
 
 		let iterations = 0
+		let pendingFailureIds: number[] = []
 		while (true) {
 			if (signal.aborted) {
 				emitChatActivity(run, "chat.cancelled")
@@ -163,6 +178,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			// the final allowed iteration stays queued (deferred) instead of being
 			// "delivered" into a run that then errors out.
 			const steered = drainSteeringQueue(run)
+			const failures = takeToolJobFailures(run, body.toolFailureIds)
+			currentMessages.push(...failures.messages)
+			pendingTransientMessages.push(...failures.messages)
+			pendingFailureIds.push(...failures.ids)
 			if (steered.length > 0) {
 				const steeredWireMessages = (
 					await Promise.all(
@@ -422,6 +441,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				}
 				throw error
 			}
+			acknowledgeToolJobFailures(pendingFailureIds, run.id)
+			pendingFailureIds = []
 			pendingTransientMessages = []
 			tokenSeq = turn.tokenSeq
 			if (turn.toolCalls.length === 0) {
@@ -429,7 +450,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				// same run: loop back so the top-of-loop drain injects it before the next call.
 				// Keep this turn's text in the LLM context — the continuation call must see
 				// what Clara just wrote, not just the steer.
-				if (run.steeringQueue.length > 0) {
+				if (run.steeringQueue.length > 0 || hasToolJobFailures(run.sessionId)) {
 					currentMessages.push({ role: "assistant", content: turn.assistantContent || null })
 					continue
 				}
@@ -480,6 +501,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				toolCalls: turn.toolCalls,
 				workspace,
 				toolExposure,
+				continuation: { ...context.continuation, agentId, temperature, maxTokens },
 				onParts: (parts) => {
 					emitRunParts(run, parts)
 				},
@@ -492,7 +514,15 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			// complete on its own. Thinking-only or empty turns still continue so a
 			// status update at the beginning or during reasoning cannot swallow the
 			// answer. A real steer queued during execution also always wins.
-			if (turn.hasVisibleContent && statusOnlyToolCalls(turn.toolCalls) && run.steeringQueue.length === 0) {
+			if (
+				turn.hasVisibleContent &&
+				run.steeringQueue.length === 0 &&
+				!hasToolJobFailures(run.sessionId) &&
+				statusOnlyToolCalls(turn.toolCalls) &&
+				!toolResultMessages.some(
+					(message) => typeof message.content === "string" && message.content.startsWith("Error:"),
+				)
+			) {
 				run.acceptingSteers = false
 				break
 			}
@@ -544,6 +574,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		emitChatActivity(run, "chat.failed", { error: message })
 		finishRun(run, "error", message)
 	} finally {
+		releaseToolJobFailures(run.id)
 		try {
 			await mcpLease?.release()
 		} catch (error) {

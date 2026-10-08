@@ -7,6 +7,8 @@ import { normalizeBoolean, normalizeNumber } from "./argument-normalization"
 export interface ToolResult {
 	ok: boolean
 	text: string
+	/** Runtime-owned receipt, not inferred from provider output text. */
+	execution?: { mode: "async"; jobId: string; status: "accepted" }
 	data?: Record<string, unknown>
 	artifacts?: { type: string; id?: string; path?: string; url?: string }[]
 	/** Saved assets to attach to the assistant message, independently of model text. */
@@ -16,6 +18,7 @@ export interface ToolResult {
 export interface AgentRunOpts {
 	agent?: string
 	systemPrompt?: string
+	signal?: AbortSignal
 }
 
 export interface ToolContext {

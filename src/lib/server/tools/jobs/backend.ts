@@ -1,0 +1,168 @@
+import { loadSettings } from "../../core/settings"
+import { expandSettings } from "../../core/workspace"
+import { acquireMcpPool } from "../../integrations/mcp-pool"
+import { getResolvedMcpTools, callMCPToolByRawName } from "../../integrations/mcp"
+import { callBuiltinTool } from "../registry"
+import { assertToolAllowed } from "../permissions"
+import { listSkills } from "../../instructions/skills"
+import { createLLMClient } from "../../integrations/llm"
+import { runSubAgent } from "../../chat/context"
+import { himalayaProcessStatus, himalayaProcessCancel } from "../../integrations/himalaya"
+import { phoneDeviceCommandStatus, cancelPhoneDeviceCommand } from "../../phone-device/commands"
+import { phoneNotificationCommandStatus } from "../../phone-notifications/commands"
+import { object, normalizeOutcome } from "./outcome"
+import type { ToolJob } from "./store"
+import type { ToolResult } from "../types"
+import { errorMessage } from "@clara/shared"
+import { currentUserId } from "../../core/users"
+import { getAppHandle } from "../../core/app-db"
+import { resolvePhoneDevice } from "../phone-device"
+import { phoneContextObservation } from "../../phone-context/store"
+
+export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Promise<string | ToolResult> {
+	signal.throwIfAborted()
+	const settings = expandSettings(await loadSettings())
+	assertToolAllowed(job.owner.profile ? { profile: job.owner.profile, settings } : undefined, job.name)
+	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal)
+	const skills = await listSkills()
+	const result = await callBuiltinTool(job.name, job.args, {
+		signal,
+		sessionId: job.owner.sessionId,
+		skills,
+		agentRunner: async (prompt, opts) =>
+			runSubAgent({
+				client: createLLMClient(settings.llmBaseUrl, settings.llmApiKey),
+				model: settings.defaultModel,
+				prompt,
+				opts,
+				signal: opts?.signal ?? signal,
+			}),
+	})
+	if (result === null) throw new Error(`Tool ${job.name} is no longer available`)
+	return result
+}
+
+async function callMcp(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<string> {
+	const settings = expandSettings(await loadSettings())
+	const lease = await acquireMcpPool(settings.mcpServers ?? [], { waitForInitial: false, signal })
+	try {
+		let resolved = getResolvedMcpTools(lease.handles()).find((t) => t.name === name)
+		if (!resolved) {
+			for (const server of settings.mcpServers ?? []) {
+				if (!name.startsWith(`mcp__${server.name.replace(/[^a-zA-Z0-9_-]/g, "_")}__`)) continue
+				await lease.ensureConnected(server.name, { wait: true, signal })
+				resolved = getResolvedMcpTools(lease.handles()).find((t) => t.name === name)
+				if (resolved) break
+			}
+		}
+		if (!resolved) throw new Error(`MCP tool ${name} is unavailable`)
+		signal.throwIfAborted()
+		return await callMCPToolByRawName(resolved.handle, resolved.rawToolName, args, name)
+	} finally {
+		await lease.release()
+	}
+}
+
+export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promise<ToolResult | null> {
+	const outcomes: Record<string, unknown>[] = []
+	let pending = false
+	let unknown = false
+	for (const external of job.external) {
+		signal.throwIfAborted()
+		try {
+			if (external.kind === "himalaya") {
+				const result = normalizeOutcome(job.name, himalayaProcessStatus(external.id))
+				if (result.data?.running === true) return null
+				return result
+			}
+			let status: Record<string, unknown> | null
+			if (external.kind === "phone") status = phoneDeviceCommandStatus(external.id)
+			else if (external.kind === "phone_notification") {
+				const { getSessionsHandle } = await import("../../core/user-db")
+				getSessionsHandle()
+					.db.prepare(
+						"UPDATE phone_notification_commands SET status = 'expired', completed_at = ? WHERE id = ? AND status = 'pending_confirmation' AND expires_at <= ?",
+					)
+					.run(Date.now(), external.id, Date.now())
+				status = phoneNotificationCommandStatus(external.id)
+			} else
+				status = object(
+					JSON.parse(await callMcp("mcp__sentinel__task_run_get", { run_id: external.id }, signal)),
+				)
+			if (!status) {
+				unknown = true
+				outcomes.push({ id: external.id, status: "unknown" })
+				continue
+			}
+			const state = status.status
+			if (
+				[
+					"queued",
+					"pending",
+					"pending_confirmation",
+					"pending_execution",
+					"running",
+					"acknowledged",
+					"offered",
+				].includes(String(state))
+			)
+				pending = true
+			outcomes.push(status)
+		} catch (error) {
+			if (/not found|unknown process|does not exist/i.test(errorMessage(error))) {
+				unknown = true
+				outcomes.push({ id: external.id, status: "unknown", error: errorMessage(error) })
+				continue
+			}
+			// A failed observation is not a failed job. Keep its handle and poll it
+			// again, rather than replaying the action or inventing completion.
+			pending = true
+		}
+	}
+	if (pending) return null
+	const failures = outcomes.filter(
+		(item) => !["executed", "done", "completed", "succeeded"].includes(String(item.status)),
+	)
+	let refreshedLocation: Record<string, unknown> = {}
+	if (job.name === "phone_location_current" && !failures.length && typeof outcomes[0]?.observation_id === "string") {
+		const device = resolvePhoneDevice(Number(job.result?.data?.device_id), currentUserId(), getAppHandle())
+		const observation = phoneContextObservation(outcomes[0].observation_id, device.pubkey)
+		if (observation?.kind === "location")
+			refreshedLocation = {
+				fresh: true,
+				location: { ...observation, content_boundary: "untrusted_external_data" },
+			}
+	}
+	return {
+		ok: !failures.length,
+		text: failures.length
+			? `External tool execution did not fully succeed: ${JSON.stringify(failures)}`
+			: "External tool execution completed.",
+		data: {
+			...job.result?.data,
+			...refreshedLocation,
+			outcomes,
+			external: job.external,
+			...(unknown ? { outcomeUnknown: true } : {}),
+			...(failures.length ? { partialOutcome: true } : {}),
+			...(outcomes.length === 1 ? { command: outcomes[0] } : {}),
+		},
+	}
+}
+
+export async function cancelExternalJobs(job: ToolJob): Promise<void> {
+	for (const external of job.external) {
+		if (external.kind === "himalaya") await himalayaProcessCancel(external.id)
+		else if (external.kind === "sentinel_run")
+			await callMcp("mcp__sentinel__task_run_stop", { run_id: external.id }, new AbortController().signal)
+		else if (external.kind === "phone") cancelPhoneDeviceCommand(external.id, "core:tool_job_cancel")
+		else {
+			const { getSessionsHandle } = await import("../../core/user-db")
+			getSessionsHandle()
+				.db.prepare(
+					"UPDATE phone_notification_commands SET status = 'denied', completed_at = ?, completed_by = 'core:tool_job_cancel', result_json = ? WHERE id = ? AND status = 'pending_confirmation'",
+				)
+				.run(Date.now(), JSON.stringify({ message: "Cancelled before execution." }), external.id)
+		}
+	}
+}

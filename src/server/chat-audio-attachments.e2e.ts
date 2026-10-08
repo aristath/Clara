@@ -137,6 +137,7 @@ beforeAll(async () => {
 										{
 											name: "generate_speech",
 											args: {
+												_execution: { mode: "wait" },
 												text: "Hello from Clara.",
 												filename: "generated.wav",
 											},
@@ -216,6 +217,7 @@ afterAll(async () => {
 	const { stopChatMessageQueue } = await import("$lib/server/chat/message-queue")
 	stopChatMessageQueue()
 	finishModelTurn()
+	await (await import("$lib/server/tools/jobs/service")).stopToolJobs()
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
