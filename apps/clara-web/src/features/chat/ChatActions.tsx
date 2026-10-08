@@ -3,6 +3,8 @@ import {
 	ArchiveRestore,
 	Eraser,
 	MessageSquarePlus,
+	Mic,
+	MicOff,
 	Lock,
 	LockOpen,
 	Shield,
@@ -15,6 +17,9 @@ import {
 import { IconButton, Menu } from "@/ui"
 
 export interface ChatActionsProps {
+	listening: boolean
+	listeningDisabled: boolean
+	onListeningToggle: () => void
 	hasActiveSession: boolean
 	archived: boolean
 	disabled: boolean
@@ -35,6 +40,9 @@ export interface ChatActionsProps {
 
 /** Floating cluster over the transcript: start a new chat, or manage this one. */
 export function ChatActions({
+	listening,
+	listeningDisabled,
+	onListeningToggle,
 	hasActiveSession,
 	archived,
 	disabled,
@@ -68,6 +76,15 @@ export function ChatActions({
 				]
 	return (
 		<div className="chat-actions">
+			<IconButton
+				aria-label={listening ? "Disable listening on this chat" : "Enable listening on this chat"}
+				aria-pressed={listening}
+				variant={listening ? "filled" : "subtle"}
+				disabled={listeningDisabled}
+				onClick={onListeningToggle}
+			>
+				{listening ? <Mic size={18} /> : <MicOff size={18} />}
+			</IconButton>
 			<IconButton aria-label="New chat" variant="light" onClick={onNewChat}>
 				<MessageSquarePlus size={18} />
 			</IconButton>

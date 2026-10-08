@@ -29,7 +29,6 @@ import { queryKeys } from "@/query-keys"
 import { useSetHeaderActions } from "@/shell/header-actions"
 import { Text } from "@/ui"
 import { ChatActions } from "./ChatActions"
-import { useVoiceFocus } from "./use-voice-focus"
 import { useVoiceStatus } from "./use-voice-status"
 import { ChatSettingsSheet } from "./ChatSettingsSheet"
 import { Composer } from "./composer/Composer"
@@ -85,11 +84,7 @@ export function ChatScreen() {
 	const activeId = session.activeId
 	const activeSession = session.activeSession
 	const voiceSessionId = activeSession?.locked || activeSession?.archived_at ? null : (activeSession?.id ?? null)
-	const {
-		clientId: voiceClientId,
-		paused: voicePaused,
-		togglePaused: toggleVoicePaused,
-	} = useVoiceFocus(voiceSessionId)
+	const { clientId: voiceClientId, paused: voicePaused, togglePaused: toggleVoicePaused } = session.voiceFocus
 	const voiceStatus = useVoiceStatus(
 		voiceSessionId,
 		voiceClientId,
@@ -346,6 +341,22 @@ export function ChatScreen() {
 	useEffect(() => {
 		setHeaderActions(
 			<ChatActions
+				listening={(activeSession?.listening_mode ?? "disabled") !== "disabled"}
+				listeningDisabled={
+					!activeSession || archivedMode || Boolean(activeSession.locked) || session.isMutating
+				}
+				onListeningToggle={() => {
+					if (!activeSession) return
+					const enabled = (activeSession.listening_mode ?? "disabled") !== "disabled"
+					const previousMode = session.sessions.find(
+						(item) => item.listening_mode && item.listening_mode !== "disabled",
+					)?.listening_mode
+					void session
+						.setVoice(activeSession.id, {
+							listening_mode: enabled ? "disabled" : previousMode === "wake" ? "wake" : "always-on",
+						})
+						.catch(() => undefined)
+				}}
 				hasActiveSession={Boolean(activeSession)}
 				archived={archivedMode}
 				disabled={isRunning || session.isMutating}
@@ -392,7 +403,16 @@ export function ChatScreen() {
 		)
 		return () => setHeaderActions(null)
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- handlers omitted on purpose; see note above
-	}, [setHeaderActions, activeSession, activeId, archivedMode, isRunning, session.isMutating, messages.length])
+	}, [
+		setHeaderActions,
+		activeSession,
+		activeId,
+		archivedMode,
+		isRunning,
+		session.isMutating,
+		session.sessions,
+		messages.length,
+	])
 
 	const defaultModel = settingsQuery.data?.defaultModel ?? ""
 	const modelOptions = useMemo(() => {

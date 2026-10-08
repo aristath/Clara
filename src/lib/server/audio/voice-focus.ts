@@ -8,7 +8,7 @@ let focus: { userId: string; clientId: string; sessionId: string; paused: boolea
 const sequences = new Map<string, number>()
 let expiry: ReturnType<typeof setTimeout> | undefined
 
-/** A visible chat claims on selection/focus; heartbeats cannot steal another client's lease. */
+/** A visible client maintains the selected listening chat; heartbeats cannot steal another client's lease. */
 export function setVoiceFocus(
 	clientId: string,
 	sessionId: string | null,
@@ -33,6 +33,8 @@ export function setVoiceFocus(
 		publishSyncAvailable(null, "sessions")
 		return true
 	}
+	const session = getChatSession(sessionId)
+	if (!session || chatVoiceSettings(session).listening_mode === "disabled") return false
 	if (focus && focus.expiresAt > Date.now() && !owned && !claim) return false
 	focus = {
 		userId,

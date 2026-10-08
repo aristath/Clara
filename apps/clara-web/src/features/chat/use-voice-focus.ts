@@ -3,7 +3,7 @@ import { clientId } from "@clara/shared"
 import { clara } from "@/client"
 import { readVoicePause, subscribeVoicePause, toggleStoredVoicePause } from "./voice-pause-storage"
 
-/** Presence is ephemeral; hidden/unmounted chats never leave a background microphone running. */
+/** Presence is ephemeral; hidden/unmounted clients release the selected listening chat. */
 export function useVoiceFocus(sessionId: string | null) {
 	const [id] = useState(() => clientId("voice"))
 	const sequence = useRef(0)
@@ -13,6 +13,7 @@ export function useVoiceFocus(sessionId: string | null) {
 		() => false,
 	)
 	useEffect(() => {
+		if (!sessionId) return
 		const client = id
 		const release = () => {
 			void clara.audio.focusVoice(client, null, ++sequence.current).catch(() => undefined)

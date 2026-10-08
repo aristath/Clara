@@ -61,9 +61,9 @@ export function ChatSettingsSheet({
 						]}
 					/>
 					<Text size="sm" tone="dimmed">
-						Always-on streams speech and sends each utterance after a pause, without a wake word. Only the
-						currently open chat listens. Leaving this chat pauses capture. Microphone and wake phrase are
-						configured in Settings.
+						Always-on streams speech and sends each utterance after a pause, without a wake word. Use the
+						top-bar microphone to choose the listening chat. Enabling another chat switches listening to it.
+						Microphone and wake phrase are configured in Settings.
 					</Text>
 				</section>
 				<section className="chat-settings-block">

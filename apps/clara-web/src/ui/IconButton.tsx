@@ -13,6 +13,7 @@ export type IconButtonSize = "sm" | "md" | "lg"
 export interface IconButtonProps {
 	children: ReactNode
 	"aria-label": string
+	"aria-pressed"?: boolean
 	onClick?: () => void
 	variant?: IconButtonVariant
 	tone?: IconButtonTone
@@ -31,6 +32,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
 	{
 		children,
 		"aria-label": ariaLabel,
+		"aria-pressed": ariaPressed,
 		onClick,
 		variant = "subtle",
 		tone = "default",
@@ -45,6 +47,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
 		<ActionIcon
 			ref={ref}
 			aria-label={ariaLabel}
+			aria-pressed={ariaPressed}
 			onClick={onClick}
 			variant={variant}
 			color={TONE_COLOR[tone]}
