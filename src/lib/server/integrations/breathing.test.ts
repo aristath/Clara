@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { currentBreathingStatus, endBreathing, setBreathing } from "./breathing"
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), start: vi.fn(), stop: vi.fn(), check: vi.fn(), user: "ari" }))
-vi.mock("../core/users", () => ({ currentUserId: () => mocks.user }))
+vi.mock("../core/users", () => ({
+	currentUserId: () => mocks.user,
+	runWithUserContext: (_user: string, fn: () => unknown) => fn(),
+}))
 vi.mock("../core/settings", () => ({ loadSettings: vi.fn() }))
 vi.mock("./breathing-presets", () => ({ getBreathingPreset: mocks.get }))
 vi.mock("./breathing-output", () => ({
@@ -22,7 +25,10 @@ beforeEach(() => {
 	mocks.start.mockResolvedValue(undefined)
 	mocks.stop.mockResolvedValue(undefined)
 })
-afterEach(() => vi.clearAllMocks())
+afterEach(async () => {
+	await endBreathing()
+	vi.clearAllMocks()
+})
 
 it("retains a completed preset when playback fails so the same description can be retried", async () => {
 	mocks.start.mockRejectedValueOnce(new Error("speaker unavailable"))

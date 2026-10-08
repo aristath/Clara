@@ -200,6 +200,8 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+	const { stopChatMessageQueue } = await import("$lib/server/chat/message-queue")
+	stopChatMessageQueue()
 	finishModelTurn()
 	await context?.close()
 	await browser?.close()
@@ -220,13 +222,15 @@ describe("automatic image attachments", () => {
 		await page.getByLabel("Message").fill("Make images.")
 		const [response] = await Promise.all([
 			page.waitForResponse(
-				(response) => response.request().method() === "POST" && response.url().endsWith("/api/chat"),
+				(response) => response.request().method() === "POST" && response.url().endsWith("/api/chat/queue"),
 			),
 			page.getByRole("button", { name: "Send" }).click(),
 		])
 		expect(response.ok()).toBe(true)
 		await waitFor(() => Boolean(releaseFinal))
-		const sessionId = (response.request().postDataJSON() as { sessionId: string }).sessionId
+		const {
+			message: { sessionId },
+		} = (await response.json()) as { message: { sessionId: string } }
 		const stored = (await rows(sessionId)).find((row) => row.role === "assistant")!
 		expect(images(stored), JSON.stringify(stored)).toHaveLength(3)
 		await page.getByAltText("Generated square", { exact: true }).waitFor({ state: "visible" })

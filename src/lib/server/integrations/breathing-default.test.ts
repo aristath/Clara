@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { BreathingPreset } from "./breathing-presets"
 
 const mocks = vi.hoisted(() => ({
@@ -47,6 +47,7 @@ beforeEach(async () => {
 	mocks.selection = null
 	mocks.available = true
 	mocks.saved.mockResolvedValue({ preset, path: "/owned/slow.wav" })
+	mocks.get.mockResolvedValue({ preset: { filename: "variation.wav" }, path: "/owned/variation.wav", cached: true })
 	mocks.start.mockImplementation((selected, _path, volume, _signal, isDefault = false) => {
 		mocks.selection = { preset: selected, device: "jabra", volume, isDefault }
 		return Promise.resolve()
@@ -116,4 +117,93 @@ it("cancels a pending default startup and does not resume it during shutdown", a
 	expect(mocks.shutdown).toHaveBeenCalledOnce()
 	await breathing.configureDefaultBreathing()
 	expect(mocks.start).toHaveBeenCalledOnce()
+})
+
+afterEach(async () => {
+	await breathing.shutdownBreathing()
+	vi.useRealTimers()
+})
+
+it("expires a tool variation exactly two minutes after successful playback and restores the saved default", async () => {
+	vi.useFakeTimers()
+	await breathing.setBreathing("relaxed", 3, 1)
+	expect(breathing.currentBreathingStatus()).toMatchObject({ variationExpiresAt: Date.now() + 120_000 })
+	await vi.advanceTimersByTimeAsync(119_999)
+	expect(mocks.selection?.isDefault).toBe(false)
+	await vi.advanceTimersByTimeAsync(1)
+	expect(mocks.selection).toMatchObject({ isDefault: true, preset: { filename: "slow.wav" } })
+	expect(breathing.currentBreathingStatus()).toMatchObject({ variationExpiresAt: null })
+	expect(mocks.get).toHaveBeenCalledOnce()
+})
+
+it("resets the deadline for a newer variation and restores the latest default selection", async () => {
+	vi.useFakeTimers()
+	await breathing.setBreathing("first", 3, 1)
+	await vi.advanceTimersByTimeAsync(90_000)
+	await breathing.setBreathing("second", 3, 1)
+	mocks.settings.defaultBreathingPreset = "deep.wav"
+	mocks.saved.mockResolvedValue({ preset: { filename: "deep.wav" }, path: "/owned/deep.wav" })
+	await breathing.configureDefaultBreathing(true)
+	await vi.advanceTimersByTimeAsync(119_999)
+	expect(mocks.selection?.isDefault).toBe(false)
+	await vi.advanceTimersByTimeAsync(1)
+	expect(mocks.selection).toMatchObject({ isDefault: true, preset: { filename: "deep.wav" } })
+})
+
+it("returns to silence when the default is Off and never resumes after an intentional stop", async () => {
+	vi.useFakeTimers()
+	mocks.settings.defaultBreathingPreset = ""
+	await breathing.setBreathing("first", 3, 1)
+	await vi.advanceTimersByTimeAsync(120_000)
+	expect(mocks.selection).toBeNull()
+	await breathing.setBreathing("second", 3, 1)
+	await breathing.endBreathing()
+	const starts = mocks.start.mock.calls.length
+	await vi.advanceTimersByTimeAsync(120_000)
+	expect(mocks.start).toHaveBeenCalledTimes(starts)
+	expect(mocks.selection).toBeNull()
+})
+
+it("does not count generation time and restores the default while a later preset is still generating", async () => {
+	vi.useFakeTimers()
+	let resolve!: (result: { preset: BreathingPreset; path: string; cached: boolean }) => void
+	mocks.get.mockImplementationOnce(
+		() =>
+			new Promise((done) => {
+				resolve = done
+			}),
+	)
+	const first = breathing.setBreathing("first", 3, 1)
+	await vi.advanceTimersByTimeAsync(180_000)
+	expect(breathing.currentBreathingStatus().variationExpiresAt).toBeNull()
+	resolve({ preset, path: "/owned/slow.wav", cached: true })
+	await first
+	let complete!: (result: { preset: BreathingPreset; path: string; cached: boolean }) => void
+	mocks.get.mockImplementationOnce(
+		() =>
+			new Promise((done) => {
+				complete = done
+			}),
+	)
+	const second = breathing.setBreathing("second", 3, 1)
+	await vi.advanceTimersByTimeAsync(120_000)
+	expect(mocks.selection?.isDefault).toBe(true)
+	complete({ preset, path: "/owned/slow.wav", cached: true })
+	await second
+	expect(mocks.selection?.isDefault).toBe(false)
+	expect(breathing.currentBreathingStatus()).toMatchObject({ variationExpiresAt: Date.now() + 120_000 })
+})
+
+it("makes a tool-requested pause temporary while preserving a manual stop", async () => {
+	vi.useFakeTimers()
+	await breathing.configureDefaultBreathing()
+	await breathing.endBreathing(true)
+	expect(mocks.selection).toBeNull()
+	await vi.advanceTimersByTimeAsync(119_999)
+	expect(mocks.selection).toBeNull()
+	await vi.advanceTimersByTimeAsync(1)
+	expect(mocks.selection?.isDefault).toBe(true)
+	await breathing.endBreathing()
+	await vi.advanceTimersByTimeAsync(120_000)
+	expect(mocks.selection).toBeNull()
 })

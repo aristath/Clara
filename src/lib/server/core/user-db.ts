@@ -347,6 +347,22 @@ function buildHandle(db: DatabaseType) {
 	    updated_at INTEGER NOT NULL
 	  )
 	`)
+	db.exec(`
+	  CREATE TABLE IF NOT EXISTS chat_message_queue (
+	    id INTEGER PRIMARY KEY AUTOINCREMENT,
+	    request_id TEXT NOT NULL UNIQUE,
+	    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+	    content TEXT NOT NULL CHECK(json_valid(content)),
+	    options TEXT NOT NULL CHECK(json_valid(options)),
+	    status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued', 'running', 'done', 'failed')),
+	    message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE,
+	    run_id TEXT,
+	    error TEXT,
+	    created_at INTEGER NOT NULL
+	  );
+	  CREATE INDEX IF NOT EXISTS idx_chat_message_queue_session ON chat_message_queue(session_id, id);
+	`)
+
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_run_records_updated ON chat_run_records(updated_at DESC)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS mobile_notifications (

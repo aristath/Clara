@@ -13,9 +13,9 @@ Clara's existing speech and recognition models are independent.
   generating a new preset. Every new preset contains at least **15 seconds**;
   additional fresh takes are generated when necessary to reach that minimum.
   Optional `volume` is a gain multiplier 0–1, default 1, applied to the saved breathing volume.
-  The stream continues after the tool returns. Starting another preset replaces
+  The stream continues for two minutes after playback starts, then returns to the saved default (or silence if Off). Generation time does not count toward the two minutes; speech pauses do. Starting another preset resets the timer and replaces
   the current user's stream; another user cannot take it over.
-- `stop_breathing`: stops playback and cancels the current user's pending generation.
+- `stop_breathing`: pauses playback for two minutes and cancels the current user's pending generation, then returns to the configured default.
   Saved presets remain available.
 - `breathing_presets`: lists the current user's presets and playback/generation status.
 
@@ -53,9 +53,8 @@ to current host playback and subsequent clips; no audio is regenerated.
 The **Default breathing sound** dropdown lists the current user's saved presets of
 at least 15 seconds and includes **Off**. Saving a selection starts idle playback;
 the configured default also starts when Clara starts. It never invokes inference.
-An explicit `start_breathing` choice takes precedence over the default. Intentional
-`stop_breathing` stops both default and explicit breathing until another start, a
-changed default selection, or the next application start. Default selection is a
+An explicit `start_breathing` choice takes precedence for two minutes, then the latest saved default resumes without inference. It never changes the saved default. Tool-requested silence from
+`stop_breathing` also lasts two minutes. An explicit stop from the audio API remains stopped until another start, a changed default selection, or the next application start. Default selection is a
 user preference; the two gains apply to the host's physical audio output.
 
 Playback uses the selected **Clara audio output**. Explicit unavailable devices fail

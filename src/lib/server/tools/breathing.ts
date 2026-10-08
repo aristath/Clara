@@ -42,7 +42,7 @@ export const breathingTools: BuiltinTool[] = [
 			}
 			return {
 				ok: true,
-				text: `Looping ${result.preset.filename} on Clara's selected audio output. ${result.cached ? "Reused the saved preset." : "Generated and saved a new preset."} No inference continues during playback.`,
+				text: `Looping ${result.preset.filename} on Clara's selected audio output for two minutes, then returning to the configured default. ${result.cached ? "Reused the saved preset." : "Generated and saved a new preset."} No inference continues during playback.`,
 				data: { ...result.preset, cached: result.cached, ...currentBreathingStatus() },
 			}
 		},
@@ -58,8 +58,11 @@ export const breathingTools: BuiltinTool[] = [
 			},
 		},
 		execute: async () => {
-			await endBreathing()
-			return { ok: true, text: "Breathing playback stopped. Saved presets are retained." }
+			await endBreathing(true)
+			return {
+				ok: true,
+				text: "Breathing paused for two minutes, then returning to the configured default. Saved presets are retained.",
+			}
 		},
 	},
 	{

@@ -12,11 +12,14 @@ import { reconcileMcpPool } from "$lib/server/integrations/mcp-pool"
 import { configureVoiceListener } from "$lib/server/audio/voice-listener"
 import { configureDefaultBreathing } from "$lib/server/integrations/breathing"
 
+import { startChatMessageQueue } from "$lib/server/chat/message-queue"
+
 let started = false
 
 export function startBackgroundServices(): void {
 	if (started) return
 	started = true
+	startChatMessageQueue()
 	void configureVoiceListener().catch(() => console.error("Failed to configure voice listener"))
 	void configureDefaultBreathing().catch((err: unknown) =>
 		console.error("Failed to configure default breathing:", errorMessage(err)),

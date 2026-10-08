@@ -54,6 +54,8 @@ beforeAll(async () => {
 }, 120_000)
 
 afterAll(async () => {
+	const { stopChatMessageQueue } = await import("$lib/server/chat/message-queue")
+	stopChatMessageQueue()
 	await context?.close()
 	await browser?.close()
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
@@ -121,17 +123,14 @@ it("accepts sends during upload and keeps the file attached to its original queu
 		await uploadGate.promise
 		await route.continue()
 	})
-	await page.route("**/api/chat", async (route) => {
+	await page.route("**/api/chat/queue", async (route) => {
 		if (route.request().method() !== "POST") {
-			await route.fulfill({ status: 204, body: "" })
+			await route.continue()
 			return
 		}
-		const payload = route.request().postDataJSON() as { messages: { content: (typeof sent)[number] }[] }
-		sent.push(payload.messages[payload.messages.length - 1].content)
-		await route.fulfill({ status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: "" })
-	})
-	await page.route("**/api/chat/steer", async (route) => {
-		await route.fulfill({ status: 404, json: { error: "No active run" } })
+		const payload = route.request().postDataJSON() as { content: (typeof sent)[number] }
+		sent.push(payload.content)
+		await route.continue()
 	})
 	try {
 		await page.goto(`${baseURL}/app/chat`)
@@ -156,7 +155,6 @@ it("accepts sends during upload and keeps the file attached to its original queu
 	} finally {
 		uploadGate.resolve()
 		await page.unroute("**/api/chat/attachments")
-		await page.unroute("**/api/chat")
-		await page.unroute("**/api/chat/steer")
+		await page.unroute("**/api/chat/queue")
 	}
 })
