@@ -1,0 +1,168 @@
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
+import { join } from "node:path"
+import { appRoot } from "../core/app-root"
+import { loadDeviceSettings } from "../core/settings"
+import { currentUserId } from "../core/users"
+import { audioOutputs, isAudioPlaybackActive } from "./audio-output"
+import type { BreathingPreset } from "./breathing-presets"
+
+interface Playback {
+	userId: string
+	preset: BreathingPreset
+	volume: number
+	device: string
+	child: ChildProcessWithoutNullStreams
+	closed: Promise<void>
+	timer?: ReturnType<typeof setInterval>
+}
+
+let active: Playback | null = null
+let starting = false
+let lastError: { userId: string; message: string } | null = null
+
+export function breathingStatus(): Record<string, unknown> {
+	if (active?.userId === currentUserId())
+		return {
+			playing: true,
+			preset: active.preset,
+			volume: active.volume,
+			device: active.device,
+			pausedForSpeech: isAudioPlaybackActive(),
+			inferenceRunning: false,
+		}
+	return { playing: false, error: lastError?.userId === currentUserId() ? lastError.message : null }
+}
+
+export function assertBreathingOutputAvailable(): void {
+	if (starting) throw new Error("Breathing playback is changing; wait for the active request")
+	if (active && active.userId !== currentUserId())
+		throw new Error("Clara's breathing output is in use by another user")
+}
+
+export async function stopBreathing(): Promise<void> {
+	assertBreathingOutputAvailable()
+	await stopOwnedPlayback()
+}
+
+async function stopOwnedPlayback(): Promise<void> {
+	if (!active) return
+	const playback = active
+	playback.child.kill("SIGTERM")
+	const kill = setTimeout(() => playback.child.kill("SIGKILL"), 3000)
+	try {
+		await playback.closed
+	} finally {
+		clearTimeout(kill)
+	}
+}
+
+/** A background stream; deliberately does not reserve the speech/microphone playback gate. */
+export async function startBreathing(
+	preset: BreathingPreset,
+	path: string,
+	volume: number,
+	signal?: AbortSignal,
+): Promise<void> {
+	signal?.throwIfAborted()
+	if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error("volume must be between 0 and 1")
+	assertBreathingOutputAvailable()
+	const device = loadDeviceSettings().audioOutputDevice ?? ""
+	const { outputs } = await audioOutputs()
+	const sink = device ? outputs.find((output) => output.id === device) : outputs.find((output) => output.isDefault)
+	if (!sink?.available) throw new Error("The selected breathing audio output is disconnected or unavailable")
+	// Recheck after asynchronous device enumeration. Two users must not replace each other's stream.
+	assertBreathingOutputAvailable()
+	starting = true
+	try {
+		await stopOwnedPlayback()
+		signal?.throwIfAborted()
+		const child = spawn(
+			"python3",
+			[
+				join(appRoot(), "scripts", "clara-breathing-player.py"),
+				"--file",
+				path,
+				"--device",
+				sink.id,
+				"--volume",
+				String(volume),
+			],
+			{ stdio: "pipe" },
+		)
+		let finish!: () => void
+		const playback: Playback = {
+			userId: currentUserId(),
+			preset,
+			volume,
+			device: sink.id,
+			child,
+			closed: new Promise<void>((resolve) => {
+				finish = resolve
+			}),
+		}
+		active = playback
+		lastError = null
+		let stderr = ""
+		child.stderr.on("data", (chunk: Buffer) => {
+			stderr = (stderr + chunk.toString()).slice(-4000)
+		})
+		child.stdin.on("error", () => {
+			/* Process termination closes its control pipe. */
+		})
+		const release = () => {
+			if (playback.timer) clearInterval(playback.timer)
+			if (active === playback) active = null
+			finish()
+		}
+		child.once("close", (code, childSignal) => {
+			if (code !== 0 && childSignal !== "SIGTERM" && childSignal !== "SIGKILL")
+				lastError = { userId: playback.userId, message: stderr.trim() || `Breathing player exited (${code})` }
+			release()
+		})
+		child.once("error", (error) => {
+			lastError = { userId: playback.userId, message: error.message }
+			release()
+		})
+		let muted: boolean | undefined
+		const update = () => {
+			const next = isAudioPlaybackActive()
+			if (next === muted || child.stdin.destroyed) return
+			muted = next
+			child.stdin.write(JSON.stringify({ muted }) + "\n")
+		}
+		update()
+		playback.timer = setInterval(update, 20)
+		playback.timer.unref()
+		try {
+			await new Promise<void>((resolve, reject) => {
+				let output = ""
+				const timer = setTimeout(() => done(new Error("Breathing player did not confirm startup")), 5000)
+				const abort = () => done(new Error("Breathing start cancelled"))
+				const exited = () => done(new Error(stderr.trim() || "Breathing player failed to start"))
+				const failed = (error: Error) => done(error)
+				const data = (chunk: Buffer) => {
+					output += chunk.toString()
+					if (output.includes('{"ready": true}')) done()
+				}
+				const done = (error?: Error) => {
+					clearTimeout(timer)
+					signal?.removeEventListener("abort", abort)
+					child.off("close", exited).off("error", failed)
+					child.stdout.off("data", data)
+					if (error) reject(error)
+					else resolve()
+				}
+				child.stdout.on("data", data)
+				child.once("close", exited).once("error", failed)
+				signal?.addEventListener("abort", abort, { once: true })
+				if (signal?.aborted) abort()
+			})
+		} catch (error) {
+			child.kill("SIGKILL")
+			await playback.closed
+			throw error
+		}
+	} finally {
+		starting = false
+	}
+}

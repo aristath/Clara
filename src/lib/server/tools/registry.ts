@@ -9,6 +9,7 @@ import { filesystemTools } from "./filesystem"
 import { imageTools } from "./images"
 import { recognitionTools } from "./recognition"
 import { speechTools } from "./speech"
+import { breathingTools } from "./breathing"
 import { memoryTools } from "./memory"
 import { notificationTools } from "./notifications"
 import { phoneNotificationTools } from "./phone-notifications"
@@ -48,6 +49,7 @@ const tools: BuiltinTool[] = [
 	...chatTools,
 	...imageTools,
 	...speechTools,
+	...breathingTools,
 	...recognitionTools,
 ]
 
@@ -143,6 +145,9 @@ const toolCategories: Record<string, string> = {
 	speech_voices: "Voice",
 	generate_speech: "Voice",
 	create_speech_clone_prompt: "Voice",
+	start_breathing: "Voice",
+	stop_breathing: "Voice",
+	breathing_presets: "Voice",
 	spawn_agent: "Context",
 	load_skill: "Context",
 	propose_identity_edit: "Identity",

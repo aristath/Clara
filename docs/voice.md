@@ -183,6 +183,10 @@ CPU service's port and requires restoring the old server implementation too.
 
 ## Tools
 
+Continuous breathing has a separate preset cache and CPU-only generator; see
+[Clara's breathing](breathing.md) for `start_breathing`, `stop_breathing`, and
+`breathing_presets`. Cached breathing does not load a model or consume VRAM.
+
 - `speech_voices`: list voices, languages, installed model revisions and default voice.
 - `generate_speech`: speak `text` (up to 2000 characters). `mode` defaults to
   `custom`, `language` to `Auto`, and `filename` to `clara-speech.wav`.
