@@ -17,10 +17,14 @@ export function GET({ request }: RequestEvent): Response {
 				request.signal.removeEventListener("abort", close)
 				controller.close()
 			}
-			unsubscribe = subscribePlaybackMeter(userId, (level) => {
-				if (closed) return
-				controller.enqueue(encoder.encode(`data: ${JSON.stringify(level)}\n\n`))
-			})
+			unsubscribe = subscribePlaybackMeter(
+				userId,
+				(level) => {
+					if (closed) return
+					controller.enqueue(encoder.encode(`data: ${JSON.stringify(level)}\n\n`))
+				},
+				close,
+			)
 			request.signal.addEventListener("abort", close, { once: true })
 			if (request.signal.aborted) close()
 		},

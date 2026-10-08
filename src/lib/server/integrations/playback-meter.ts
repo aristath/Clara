@@ -21,6 +21,7 @@ interface SinkInput {
 }
 
 const listeners = new Map<string, Set<Listener>>()
+const disconnects = new Map<Listener, () => void>()
 const monitors = new Map<number, Monitor>()
 let observer: ChildProcessWithoutNullStreams | null = null
 let timer: ReturnType<typeof setInterval> | null = null
@@ -182,10 +183,11 @@ async function scan(): Promise<void> {
 }
 
 /** Only numeric levels leave the host. Readers exist only while a visible client subscribes. */
-export function subscribePlaybackMeter(userId: string, listener: Listener): () => void {
+export function subscribePlaybackMeter(userId: string, listener: Listener, onClose?: () => void): () => void {
 	let subscribers = listeners.get(userId)
 	if (!subscribers) listeners.set(userId, (subscribers = new Set()))
 	subscribers.add(listener)
+	if (onClose) disconnects.set(listener, onClose)
 	listener({ peak: 0, available })
 	if (!timer) {
 		revision++
@@ -194,14 +196,17 @@ export function subscribePlaybackMeter(userId: string, listener: Listener): () =
 		void scan()
 	} else scheduleScan()
 	return () => {
+		disconnects.delete(listener)
 		subscribers.delete(listener)
 		if (!subscribers.size) listeners.delete(userId)
-		if (!listeners.size) shutdownPlaybackMeter()
+		if (!listeners.size && timer) shutdownPlaybackMeter()
 		else scheduleScan()
 	}
 }
 
 export function shutdownPlaybackMeter(): void {
+	const closeClients = [...disconnects.values()]
+	disconnects.clear()
 	revision++
 	if (timer) clearInterval(timer)
 	if (retry) clearInterval(retry)
@@ -212,4 +217,5 @@ export function shutdownPlaybackMeter(): void {
 	for (const monitor of monitors.values()) terminate(monitor.child)
 	monitors.clear()
 	listeners.clear()
+	for (const close of closeClients) close()
 }
