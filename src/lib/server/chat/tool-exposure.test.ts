@@ -90,6 +90,26 @@ describe("run-scoped tool exposure", () => {
 		expect(names(exposure.visibleTools()).filter((name) => name.startsWith("cooking_"))).toHaveLength(13)
 	})
 
+	it("reveals all Himalaya operations through the email capability groups", async () => {
+		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+		const result = JSON.parse(toolResultToText(await exposure.execute("capability_groups", {}))) as {
+			groups: { id: string; title: string }[]
+		}
+		const emails = result.groups.filter((g) => g.title.startsWith("Email"))
+		expect(emails.length).toBeGreaterThan(10)
+		const tools = new Set<string>()
+		for (const group of emails) {
+			const children = JSON.parse(
+				toolResultToText(await exposure.execute("capability_tools", { parent: group.id })),
+			) as { tools: { name: string }[] }
+			for (const child of children.tools) tools.add(child.name)
+		}
+		expect(tools.size).toBe(201)
+		expect(tools).toContain("himalaya_gmail_settings_filters_create")
+		expect(tools).toContain("himalaya_message_reply_all")
+		expect(names(exposure.visibleTools()).filter((name) => name.startsWith("himalaya_"))).toHaveLength(201)
+	})
+
 	it("lists bounded child metadata and exposes every child in the selected parent", async () => {
 		const handle: MCPClientHandle = {
 			name: "search",
