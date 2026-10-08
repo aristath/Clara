@@ -13,12 +13,14 @@ import { configureVoiceListener } from "$lib/server/audio/voice-listener"
 import { configureDefaultBreathing } from "$lib/server/integrations/breathing"
 
 import { startChatMessageQueue } from "$lib/server/chat/message-queue"
+import { startToolJobs } from "$lib/server/tools/jobs/service"
 
 let started = false
 
 export function startBackgroundServices(): void {
 	if (started) return
 	started = true
+	startToolJobs()
 	startChatMessageQueue()
 	void configureVoiceListener().catch(() => console.error("Failed to configure voice listener"))
 	void configureDefaultBreathing().catch((err: unknown) =>

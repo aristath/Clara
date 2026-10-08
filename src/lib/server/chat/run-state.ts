@@ -106,6 +106,9 @@ export function getSteerableChatRun(sessionId: string): ChatRun | null {
 export function abortChatRun(run: ChatRun): boolean {
 	if (run.status !== "running") return false
 	run.abort.abort()
+	void import("../tools/jobs/service")
+		.then(({ cancelRunToolJobs }) => cancelRunToolJobs(run.id))
+		.catch((error: unknown) => console.error("Run tool-job cancellation failed:", error))
 	return true
 }
 

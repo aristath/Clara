@@ -6,6 +6,8 @@ type SessionsHandle = ReturnType<typeof import("../core/user-db").createSessions
 import { currentUserId, runWithUserContext } from "../core/users"
 import { textContent } from "@clara/shared"
 import type { ChatRun } from "./run-state"
+import { ToolJobExecutor } from "../tools/jobs/executor"
+import { ToolJobStore } from "../tools/jobs/store"
 
 const mocks = vi.hoisted(() => ({
 	handle: null as unknown as SessionsHandle,
@@ -232,4 +234,133 @@ it("recovers an interrupted queue after closing and reopening its SQLite file", 
 	expect(mocks.handle.db.prepare("SELECT count(*) AS count FROM messages WHERE role = 'user'").get()).toEqual({
 		count: 1,
 	})
+})
+
+it("waits for interrupted durable wait jobs and resumes from their result without replaying the user request", async () => {
+	const item = enqueue("send the email")
+	const messageId = Number(
+		mocks.handle.stmts.insertMessage.run("a", "user", JSON.stringify(textContent("send the email")), 1)
+			.lastInsertRowid,
+	)
+	mocks.handle.db
+		.prepare(
+			"INSERT INTO chat_run_records(id,title,status,created_at,updated_at) VALUES ('origin','Origin','interrupted',1,1)",
+		)
+		.run()
+	mocks.handle.db
+		.prepare("UPDATE chat_message_queue SET status='running', message_id=?, run_id='origin' WHERE id=?")
+		.run(messageId, item.id)
+	const store = new ToolJobStore(mocks.handle.db)
+	const job = store.create({
+		name: "himalaya_message_send",
+		args: { recipient: "example" },
+		mode: "wait",
+		callId: "send",
+		owner: { userId: currentUserId(), sessionId: "a", runId: "origin", workspace: "/tmp" },
+		resources: [],
+		dependencies: [],
+	})
+	store.claim(job.id)
+	store.pending(job.id, [{ kind: "himalaya", id: "process" }], { ok: true, text: "Running" })
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	expect(queue.listQueuedChatMessages("a")[0].status).toBe("running")
+	store.finish(job.id, "succeeded", { ok: true, text: "Email sent" })
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledOnce()
+	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ messages: [], resumeJobIds: [job.id] }))
+	expect(store.list()).toHaveLength(1)
+	expect(mocks.handle.db.prepare("SELECT count(*) AS n FROM messages WHERE role='user'").get()).toEqual({ n: 1 })
+})
+
+it("retains the recovery checkpoint if the resumed run is itself interrupted", async () => {
+	const item = enqueue("already accepted")
+	const store = new ToolJobStore(mocks.handle.db)
+	const job = store.create({
+		name: "action",
+		args: {},
+		mode: "async",
+		callId: "accepted",
+		owner: { userId: currentUserId(), sessionId: "a", runId: "older", workspace: "/tmp" },
+		resources: [],
+		dependencies: [],
+	})
+	mocks.handle.db
+		.prepare("UPDATE chat_message_queue SET status='running', run_id='resumed', options=? WHERE id=?")
+		.run(JSON.stringify({ resumeJobIds: [job.id] }), item.id)
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ messages: [], resumeJobIds: [job.id] }))
+	expect(store.get(job.id)?.status).toBe("queued")
+})
+
+it("observes a pending external action across a disk restart without submitting it again", async () => {
+	const { createSessionsDb } = await import("../core/user-db")
+	mocks.handle.db.close()
+	diskDir = mkdtempSync(join(tmpdir(), "clara-queue-job-recovery-"))
+	const path = join(diskDir, "sessions.sqlite")
+	mocks.handle = createSessionsDb(path)
+	mocks.handle.stmts.insertSession.run("a", "a", 1, 1, null)
+	const item = enqueue("send once")
+	const messageId = Number(
+		mocks.handle.stmts.insertMessage.run("a", "user", JSON.stringify(textContent("send once")), 1).lastInsertRowid,
+	)
+	mocks.handle.db
+		.prepare(
+			"INSERT INTO chat_run_records(id,title,status,created_at,updated_at) VALUES ('origin','Origin','running',1,1)",
+		)
+		.run()
+	mocks.handle.db
+		.prepare("UPDATE chat_message_queue SET status='running',message_id=?,run_id='origin' WHERE id=?")
+		.run(messageId, item.id)
+	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Accepted" }))
+	const firstStore = new ToolJobStore(mocks.handle.db)
+	const job = firstStore.create({
+		name: "himalaya_message_send",
+		args: {},
+		mode: "wait",
+		callId: "send",
+		owner: {
+			userId: currentUserId(),
+			sessionId: "a",
+			runId: "origin",
+			workspace: "/tmp",
+			continuation: { agentId: "mail-agent", skillId: "mail-skill", temperature: 0.4 },
+		},
+		resources: [],
+		dependencies: [],
+	})
+	const first = new ToolJobExecutor(firstStore, {
+		execute,
+		track: () => [{ kind: "himalaya", id: "remote-process" }],
+		poll: () => Promise.resolve(null),
+	})
+	await first.tick()
+	await vi.waitFor(() => expect(firstStore.get(job.id)?.status).toBe("pending"))
+	await first.shutdown()
+	mocks.handle.db.close()
+	mocks.handle = createSessionsDb(path)
+	const secondStore = new ToolJobStore(mocks.handle.db)
+	const second = new ToolJobExecutor(secondStore, {
+		execute,
+		poll: () => Promise.resolve({ ok: true, text: "Sent" }),
+	})
+	try {
+		await queue.processChatMessageQueue()
+		expect(mocks.start).not.toHaveBeenCalled()
+		await second.recover()
+		await second.wait(job.id)
+		await queue.processChatMessageQueue()
+		expect(execute).toHaveBeenCalledOnce()
+		expect(mocks.start).toHaveBeenCalledWith(
+			expect.objectContaining({
+				messages: [],
+				resumeJobIds: [job.id],
+				agentId: "mail-agent",
+				skillId: "mail-skill",
+				temperature: 0.4,
+			}),
+		)
+	} finally {
+		await second.shutdown()
+	}
 })

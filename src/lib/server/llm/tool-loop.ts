@@ -12,6 +12,7 @@ import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from
 import { runAgent, type AgentStream } from "./agent/engine"
 import type { ToolRunner } from "./agent/execute"
 import { createRunToolExposure } from "../chat/tool-exposure"
+import { toolJobRunId } from "../tools/jobs/service"
 
 export type ToolLoopChunk =
 	| { kind: "token"; text: string }
@@ -84,10 +85,21 @@ export async function* streamWithTools(
 			{ signal: opts?.signal, loopGuard: opts?.loopGuard, ...opts?.loopProtection },
 		)
 
-	const run: ToolRunner = async (name, args) => {
+	const runId = toolJobRunId()
+	let lastCallNeedsContinuation = true
+	const run: ToolRunner = async (name, args, callId) => {
+		lastCallNeedsContinuation = true
 		try {
 			const resolved = expandPaths(args, workspace)
-			return toolResultToText(await toolExposure.execute(name, resolved))
+			const result = await toolExposure.dispatch!(name, resolved, callId ?? toolJobRunId(), {
+				runId,
+				sessionId: opts?.toolCtx?.sessionId,
+				workspace,
+			})
+			lastCallNeedsContinuation = typeof result === "string" || !result.ok || name !== "set_status"
+			return typeof result !== "string" && !result.ok
+				? `Error: ${toolResultToText(result)}`
+				: toolResultToText(result)
 		} catch (err) {
 			return llmString("tool_results.execution_error", { tool_name: name, error: errorMessage(err) })
 		}
@@ -100,6 +112,7 @@ export async function* streamWithTools(
 		stream,
 		run,
 		signal: opts?.signal,
+		continueAfterTools: (content) => !content.trim() || lastCallNeedsContinuation,
 	})
 
 	let next = await agent.next()

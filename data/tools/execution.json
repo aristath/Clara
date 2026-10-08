@@ -1,0 +1,1717 @@
+{
+	"attach_image": {
+		"mode": "async"
+	},
+	"automation_add": {
+		"mode": "async",
+		"resource": "automations"
+	},
+	"automation_archive": {
+		"mode": "async",
+		"resource": "automations"
+	},
+	"automation_change": {
+		"mode": "async",
+		"resource": "automations"
+	},
+	"automation_history": {
+		"mode": "wait",
+		"resource": "automations"
+	},
+	"automation_query": {
+		"mode": "wait",
+		"resource": "automations"
+	},
+	"breathing_presets": {
+		"mode": "wait"
+	},
+	"capability_groups": {
+		"mode": "wait"
+	},
+	"capability_tool_reveal": {
+		"mode": "wait"
+	},
+	"capability_tools": {
+		"mode": "wait"
+	},
+	"cooking_closest_modes": {
+		"mode": "wait"
+	},
+	"cooking_compare_perspectives": {
+		"mode": "wait"
+	},
+	"cooking_compare_targets": {
+		"mode": "wait"
+	},
+	"cooking_cultural_profile": {
+		"mode": "wait"
+	},
+	"cooking_dish_analysis": {
+		"mode": "wait"
+	},
+	"cooking_find_pairings": {
+		"mode": "wait"
+	},
+	"cooking_ingredient_profile": {
+		"mode": "wait"
+	},
+	"cooking_ingredient_search": {
+		"mode": "wait"
+	},
+	"cooking_list_targets": {
+		"mode": "wait"
+	},
+	"cooking_morph": {
+		"mode": "wait"
+	},
+	"cooking_neighbors": {
+		"mode": "wait"
+	},
+	"cooking_pairing_score": {
+		"mode": "wait"
+	},
+	"cooking_pareto_navigate": {
+		"mode": "wait"
+	},
+	"create_speech_clone_prompt": {
+		"mode": "wait",
+		"resource": "gpu"
+	},
+	"delete_memory": {
+		"mode": "async",
+		"resource": "memory"
+	},
+	"edit_image": {
+		"mode": "async",
+		"resource": "gpu"
+	},
+	"event_item_add": {
+		"mode": "async",
+		"resource": "events"
+	},
+	"event_item_change": {
+		"mode": "async",
+		"resource": "events"
+	},
+	"event_item_remove": {
+		"mode": "async",
+		"resource": "events"
+	},
+	"event_item_show": {
+		"mode": "wait",
+		"resource": "events"
+	},
+	"event_query": {
+		"mode": "wait",
+		"resource": "events"
+	},
+	"generate_image": {
+		"mode": "async",
+		"resource": "gpu"
+	},
+	"generate_speech": {
+		"mode": "async",
+		"resource": "gpu"
+	},
+	"himalaya_account_check": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_account_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_attachment_download": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_attachment_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_completion": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_configure": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_envelope_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_envelope_search": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_flag_add": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_flag_remove": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_flag_set": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_attachments_get": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_gmail_drafts_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_drafts_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_drafts_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_drafts_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_drafts_send": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_drafts_update": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_history_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_labels_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_labels_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_labels_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_labels_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_labels_update": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_messages_batch_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_messages_batch_modify": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_messages_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_messages_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_messages_import": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_messages_insert": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_messages_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_messages_modify": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_messages_send": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_messages_trash": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_messages_untrash": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_profile_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_auto_forwarding_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_auto_forwarding_set": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_delegates_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_delegates_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_delegates_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_delegates_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_filters_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_filters_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_filters_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_filters_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_forwarding_addresses_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_forwarding_addresses_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_forwarding_addresses_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_forwarding_addresses_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_imap_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_imap_set": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_language_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_language_set": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_pop_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_pop_set": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_send_as_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_send_as_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_send_as_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_send_as_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_send_as_update": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_send_as_verify": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_vacation_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_settings_vacation_set": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_threads_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_threads_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_threads_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_gmail_threads_modify": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_threads_trash": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_gmail_threads_untrash": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_help": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_imap_append": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_imap_close": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_imap_copy": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_imap_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_imap_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_imap_expunge": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_imap_fetch": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_imap_flag": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_imap_id": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_imap_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_imap_move": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_imap_raw": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_imap_rename": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_imap_search": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_imap_select": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_imap_sort": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_imap_status": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_imap_store": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_imap_subscribe": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_imap_thread": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_imap_unselect": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_imap_unsubscribe": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_email_copy": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_email_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_email_export": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_email_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_email_import": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_email_parse": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_email_query": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_email_read": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_email_update": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_identity_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_identity_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_identity_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_identity_update": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_mailbox_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_mailbox_destroy": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_mailbox_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_mailbox_query": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_mailbox_update": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_query": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_jmap_submission_cancel": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_submission_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_jmap_submission_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_submission_query": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_thread_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_vacation_response_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_jmap_vacation_response_set": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_json_schema": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_m2dir_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_m2dir_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_m2dir_flag_add": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_m2dir_flag_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_m2dir_flag_remove": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_m2dir_flag_set": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_m2dir_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_m2dir_message_save": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_mailbox_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_maildir_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_maildir_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_maildir_flag_add": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_maildir_flag_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_maildir_flag_remove": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_maildir_flag_set": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_maildir_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_maildir_message_copy": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_maildir_message_move": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_maildir_message_save": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_maildir_rename": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_manual": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_mbox_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_mbox_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_mbox_flag_add": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_mbox_flag_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_mbox_flag_remove": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_mbox_flag_set": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_mbox_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_mbox_message_copy": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_mbox_message_move": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_mbox_message_save": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_mbox_rename": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_message_add": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_message_compose": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_message_copy": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_message_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_message_forward": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_message_move": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_message_read": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_message_reply": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_message_reply_all": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_message_send": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_attachments_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_attachments_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_attachments_get": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_attachments_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_mail_folders_child_folders": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_mail_folders_copy": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_mail_folders_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_mail_folders_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_mail_folders_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_mail_folders_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_mail_folders_move": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_mail_folders_rename": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_messages_copy": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_messages_create": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_messages_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_messages_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_messages_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_messages_move": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_messages_send": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_messages_update": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_msgraph_profile_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_pimdir_queue_cancel": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_pimdir_queue_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_process_cancel": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_process_input": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_process_status": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_sieve_activate": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_sieve_capability": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_sieve_check": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_sieve_deactivate": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_sieve_delete": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_sieve_get": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_sieve_list": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"himalaya_sieve_put": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_sieve_raw": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_sieve_rename": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_smtp_raw": {
+		"mode": "conditional",
+		"resource": "mail"
+	},
+	"himalaya_smtp_send": {
+		"mode": "async",
+		"resource": "mail"
+	},
+	"himalaya_version": {
+		"mode": "wait",
+		"resource": "mail"
+	},
+	"list_directory": {
+		"mode": "wait",
+		"resource": "files"
+	},
+	"list_memories": {
+		"mode": "wait",
+		"resource": "memory"
+	},
+	"listen_to_speech": {
+		"mode": "wait"
+	},
+	"load_skill": {
+		"mode": "wait"
+	},
+	"mcp__emy__get_alerts": {
+		"mode": "wait"
+	},
+	"mcp__emy__get_climate_records": {
+		"mode": "wait"
+	},
+	"mcp__emy__get_forecast": {
+		"mode": "wait"
+	},
+	"mcp__emy__get_marine": {
+		"mode": "wait"
+	},
+	"mcp__emy__get_warnings": {
+		"mode": "wait"
+	},
+	"mcp__emy__list_locations": {
+		"mode": "wait"
+	},
+	"mcp__firefox__accept_dialog": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__clear_console_messages": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__clear_snapshot": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__click_by_uid": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__close_page": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__dismiss_dialog": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__drag_by_uid_to_uid": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__evaluate_script": {
+		"mode": "conditional",
+		"resource": "browser"
+	},
+	"mcp__firefox__fill_by_uid": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__fill_form_by_uid": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__get_firefox_info": {
+		"mode": "wait",
+		"resource": "browser"
+	},
+	"mcp__firefox__get_firefox_output": {
+		"mode": "wait",
+		"resource": "browser"
+	},
+	"mcp__firefox__get_network_request": {
+		"mode": "wait",
+		"resource": "browser"
+	},
+	"mcp__firefox__hover_by_uid": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__install_extension": {
+		"mode": "wait",
+		"resource": "browser"
+	},
+	"mcp__firefox__list_console_messages": {
+		"mode": "wait",
+		"resource": "browser"
+	},
+	"mcp__firefox__list_network_requests": {
+		"mode": "wait",
+		"resource": "browser"
+	},
+	"mcp__firefox__list_pages": {
+		"mode": "wait",
+		"resource": "browser"
+	},
+	"mcp__firefox__navigate_history": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__navigate_page": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__new_page": {
+		"mode": "wait",
+		"resource": "browser"
+	},
+	"mcp__firefox__resolve_uid_to_selector": {
+		"mode": "wait",
+		"resource": "browser"
+	},
+	"mcp__firefox__restart_firefox": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__screenshot_by_uid": {
+		"mode": "conditional",
+		"resource": "browser"
+	},
+	"mcp__firefox__screenshot_page": {
+		"mode": "conditional",
+		"resource": "browser"
+	},
+	"mcp__firefox__select_page": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__set_viewport_size": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__take_snapshot": {
+		"mode": "wait",
+		"resource": "browser"
+	},
+	"mcp__firefox__uninstall_extension": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__firefox__upload_file_by_uid": {
+		"mode": "async",
+		"resource": "browser"
+	},
+	"mcp__searxng__searxng_instance_info": {
+		"mode": "wait"
+	},
+	"mcp__searxng__searxng_search_suggestions": {
+		"mode": "wait"
+	},
+	"mcp__searxng__searxng_web_search": {
+		"mode": "wait"
+	},
+	"mcp__searxng__web_url_read": {
+		"mode": "wait"
+	},
+	"mcp__sentinel__ai_artifact_file_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__ai_artifact_files_list": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__ai_artifact_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__ai_artifact_search": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__ai_history_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__ai_models_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__ai_prompt": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__ai_research_run": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__ai_status_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__ai_units_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__backup_status_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__cashflow_summary_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__exchange_rates_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__forecast_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__forecast_status_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__job_history_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__job_run": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__job_schedule_update": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__job_schedules_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__job_status_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__markets_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__portfolio_alignment_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__portfolio_composition_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__portfolio_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__portfolio_performance_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__portfolio_period_stats_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__portfolio_plan_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__portfolio_projection_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__securities_list": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__securities_overview_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__securities_search": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__security_add": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__security_broker_info_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__security_buy": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__security_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__security_prices_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__security_prices_sync": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__security_remove": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__security_sell": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__security_update": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__sentinel_status": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__setting_set": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__settings_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__strategy_settings_set": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_create": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_delete": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_file_delete": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_file_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_file_save": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_files_list": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_meta_update": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_run_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_run_stop": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_runs_enqueue": {
+		"mode": "async",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_runs_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__task_validate": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__tasks_list": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__sentinel__trades_get": {
+		"mode": "wait",
+		"resource": "sentinel"
+	},
+	"mcp__wallet__create_account": {
+		"mode": "async",
+		"resource": "wallet"
+	},
+	"mcp__wallet__create_budget": {
+		"mode": "async",
+		"resource": "wallet"
+	},
+	"mcp__wallet__create_category": {
+		"mode": "async",
+		"resource": "wallet"
+	},
+	"mcp__wallet__create_label": {
+		"mode": "async",
+		"resource": "wallet"
+	},
+	"mcp__wallet__create_records": {
+		"mode": "async",
+		"resource": "wallet"
+	},
+	"mcp__wallet__delete_documents": {
+		"mode": "async",
+		"resource": "wallet"
+	},
+	"mcp__wallet__get_accounts": {
+		"mode": "wait",
+		"resource": "wallet"
+	},
+	"mcp__wallet__get_budgets": {
+		"mode": "wait",
+		"resource": "wallet"
+	},
+	"mcp__wallet__get_categories": {
+		"mode": "wait",
+		"resource": "wallet"
+	},
+	"mcp__wallet__get_client_profile": {
+		"mode": "wait",
+		"resource": "wallet"
+	},
+	"mcp__wallet__get_entity": {
+		"mode": "wait",
+		"resource": "wallet"
+	},
+	"mcp__wallet__get_labels": {
+		"mode": "wait",
+		"resource": "wallet"
+	},
+	"mcp__wallet__get_records": {
+		"mode": "wait",
+		"resource": "wallet"
+	},
+	"mcp__wallet__get_records_aggregation": {
+		"mode": "wait",
+		"resource": "wallet"
+	},
+	"mcp__wallet__get_references": {
+		"mode": "wait",
+		"resource": "wallet"
+	},
+	"mcp__wallet__patch_accounts": {
+		"mode": "async",
+		"resource": "wallet"
+	},
+	"mcp__wallet__patch_budgets": {
+		"mode": "async",
+		"resource": "wallet"
+	},
+	"mcp__wallet__patch_categories": {
+		"mode": "async",
+		"resource": "wallet"
+	},
+	"mcp__wallet__patch_labels": {
+		"mode": "async",
+		"resource": "wallet"
+	},
+	"mcp__wallet__patch_records": {
+		"mode": "async",
+		"resource": "wallet"
+	},
+	"mcp__weather__convert_time": {
+		"mode": "wait"
+	},
+	"mcp__weather__get_air_quality": {
+		"mode": "wait"
+	},
+	"mcp__weather__get_air_quality_details": {
+		"mode": "wait"
+	},
+	"mcp__weather__get_current_datetime": {
+		"mode": "wait"
+	},
+	"mcp__weather__get_current_weather": {
+		"mode": "wait"
+	},
+	"mcp__weather__get_timezone_info": {
+		"mode": "wait"
+	},
+	"mcp__weather__get_weather_byDateTimeRange": {
+		"mode": "wait"
+	},
+	"mcp__weather__get_weather_details": {
+		"mode": "wait"
+	},
+	"notify_user": {
+		"mode": "async"
+	},
+	"phone_accessibility_run": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_alarm_set": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_app_open": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_call_place": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_call_prepare": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_clipboard_read": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_clipboard_write": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_contact_create": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_contact_delete": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_contact_duplicate_candidates": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_contact_edit": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_contact_open": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_contact_resolve": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_contact_search": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_context_history": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_device_command_status": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_device_context": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_device_list": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_dnd_set": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_document_open": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_email_compose": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_flashlight_set": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_health_access": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_health_record": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_health_search": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_health_summary": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_link_open": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_location_current": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_media_control": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_message_compose": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_navigation_open": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_notification_action": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_notification_command_status": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_notification_digest": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_notification_remind": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_notification_search": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_person_link": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_place_list": {
+		"mode": "wait",
+		"resource": "phone"
+	},
+	"phone_place_remove": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_place_save": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_settings_open": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_timer_start": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"phone_volume_adjust": {
+		"mode": "async",
+		"resource": "phone"
+	},
+	"propose_identity_edit": {
+		"mode": "async",
+		"resource": "identity"
+	},
+	"query_memory_ids": {
+		"mode": "wait",
+		"resource": "memory"
+	},
+	"read_chat_messages": {
+		"mode": "wait"
+	},
+	"read_file": {
+		"mode": "wait",
+		"resource": "files"
+	},
+	"read_tool_result": {
+		"mode": "wait",
+		"resource": "files"
+	},
+	"read_url": {
+		"mode": "wait"
+	},
+	"remember_memory": {
+		"mode": "async",
+		"resource": "memory"
+	},
+	"run_shell": {
+		"mode": "conditional"
+	},
+	"scratchpad_json_read": {
+		"mode": "wait",
+		"resource": "scratchpad"
+	},
+	"scratchpad_json_write": {
+		"mode": "async",
+		"resource": "scratchpad"
+	},
+	"scratchpad_list": {
+		"mode": "wait",
+		"resource": "scratchpad"
+	},
+	"scratchpad_read": {
+		"mode": "wait",
+		"resource": "scratchpad"
+	},
+	"scratchpad_write": {
+		"mode": "async",
+		"resource": "scratchpad"
+	},
+	"search_memories": {
+		"mode": "wait",
+		"resource": "memory"
+	},
+	"search_previous_chats": {
+		"mode": "wait"
+	},
+	"set_status": {
+		"mode": "async"
+	},
+	"spawn_agent": {
+		"mode": "conditional"
+	},
+	"speech_inputs": {
+		"mode": "wait"
+	},
+	"speech_voices": {
+		"mode": "wait"
+	},
+	"start_breathing": {
+		"mode": "async"
+	},
+	"stop_breathing": {
+		"mode": "async"
+	},
+	"todo_add": {
+		"mode": "async",
+		"resource": "todos"
+	},
+	"todo_change": {
+		"mode": "async",
+		"resource": "todos"
+	},
+	"todo_complete": {
+		"mode": "async",
+		"resource": "todos"
+	},
+	"todo_query": {
+		"mode": "wait",
+		"resource": "todos"
+	},
+	"todo_remove": {
+		"mode": "async",
+		"resource": "todos"
+	},
+	"todo_show": {
+		"mode": "wait",
+		"resource": "todos"
+	},
+	"tool_job_cancel": {
+		"mode": "wait"
+	},
+	"tool_job_status": {
+		"mode": "wait"
+	},
+	"tool_job_wait": {
+		"mode": "wait"
+	},
+	"transcribe_audio": {
+		"mode": "wait"
+	},
+	"update_memory": {
+		"mode": "async",
+		"resource": "memory"
+	},
+	"write_file": {
+		"mode": "async",
+		"resource": "files"
+	}
+}

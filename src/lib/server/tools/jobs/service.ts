@@ -1,0 +1,152 @@
+import { randomUUID } from "node:crypto"
+import { currentUserId, runWithUserContext, loadProfiles } from "../../core/users"
+import { getSessionsHandle } from "../../core/user-db"
+import { ToolJobExecutor } from "./executor"
+import { ToolJobStore, terminalJobStatuses, type ToolJob, type JobOwner } from "./store"
+import { normalizeOutcome, externalJobs } from "./outcome"
+import type { ToolResult } from "../types"
+import type { ExecutionMode } from "../execution-policy"
+import { errorMessage } from "@clara/shared"
+
+const executors = new Map<string, ToolJobExecutor>()
+const overrides = new Map<string, (signal: AbortSignal) => Promise<string | ToolResult>>()
+let timer: ReturnType<typeof setInterval> | null = null
+let stopping = false
+
+export function getToolJobExecutor(): ToolJobExecutor {
+	const userId = currentUserId()
+	let executor = executors.get(userId)
+	if (!executor) {
+		executor = new ToolJobExecutor(new ToolJobStore(getSessionsHandle().db), {
+			execute: async (job, signal) =>
+				runWithUserContext(userId, async () => {
+					const override = overrides.get(job.id)
+					try {
+						const raw = override
+							? await override(signal)
+							: await (await import("./backend")).executeDetachedTool(job, signal)
+						return normalizeOutcome(job.name, raw)
+					} finally {
+						overrides.delete(job.id)
+					}
+				}),
+			track: externalJobs,
+			poll: (job, signal) =>
+				runWithUserContext(userId, async () => (await import("./backend")).pollExternalJobs(job, signal)),
+			cancelExternal: (job) =>
+				runWithUserContext(userId, async () => (await import("./backend")).cancelExternalJobs(job)),
+			deliver: (job) =>
+				runWithUserContext(userId, async () =>
+					(await import("../../chat/tool-job-delivery")).deliverToolJob(job),
+				),
+		})
+		executors.set(userId, executor)
+		void executor
+			.recover()
+			.catch((error: unknown) => console.error("Tool job recovery failed:", errorMessage(error)))
+	}
+	return executor
+}
+
+export async function dispatchToolJob(input: {
+	name: string
+	args: Record<string, unknown>
+	callId: string
+	mode: ExecutionMode
+	owner: JobOwner
+	resources: string[]
+	dependencies: string[]
+	signal?: AbortSignal
+	execute?: (signal: AbortSignal) => Promise<string | ToolResult>
+}): Promise<ToolResult> {
+	input.signal?.throwIfAborted()
+	if (input.owner.userId !== currentUserId()) throw new Error("Tool job owner does not match the execution context")
+	const executor = getToolJobExecutor()
+	const job = executor.store.create(input)
+	if (input.execute && job.status === "queued") overrides.set(job.id, input.execute)
+	// Admission and storage finish before the acknowledgement. Execution owns
+	// its own signal; normal chat completion does not cancel detached jobs.
+	void executor.tick().catch((error: unknown) => console.error("Tool queue failed:", errorMessage(error)))
+	if (input.mode === "async") {
+		startToolJobs()
+		return {
+			ok: true,
+			text: "Tool job accepted. Completion is pending; do not submit a duplicate.",
+			execution: { mode: "async", jobId: job.id, status: "accepted" },
+			data: { status: "accepted", job_id: job.id },
+		}
+	}
+	const abort = () => {
+		void executor
+			.cancel(job.id)
+			.catch((error: unknown) => console.error("Tool cancellation failed:", errorMessage(error)))
+	}
+	input.signal?.addEventListener("abort", abort, { once: true })
+	try {
+		const completed = await executor.wait(job.id, input.signal)
+		return completed.result ?? { ok: false, text: `Tool job ${completed.status}.` }
+	} finally {
+		input.signal?.removeEventListener("abort", abort)
+		overrides.delete(job.id)
+	}
+}
+
+export function toolJobStatus(id: string): ToolJob {
+	const job = getToolJobExecutor().store.get(id)
+	if (job?.owner.userId !== currentUserId()) throw new Error("Tool job not found")
+	return job
+}
+export function existingToolJobExecutor(): ToolJobExecutor | undefined {
+	return executors.get(currentUserId())
+}
+export async function waitForToolJob(id: string, signal?: AbortSignal, timeoutMs?: number): Promise<ToolResult> {
+	toolJobStatus(id)
+	const job = await getToolJobExecutor().wait(id, signal, timeoutMs)
+	return job.result ?? { ok: false, text: `Tool job ${job.status}.` }
+}
+export async function cancelToolJob(id: string): Promise<ToolJob> {
+	toolJobStatus(id)
+	return getToolJobExecutor().cancel(id)
+}
+export async function cancelRunToolJobs(runId: string): Promise<void> {
+	const executor = getToolJobExecutor()
+	await Promise.allSettled(
+		executor.store
+			.list()
+			.filter((j) => j.owner.runId === runId && !terminalJobStatuses.includes(j.status))
+			.map((j) => executor.cancel(j.id)),
+	)
+}
+
+export function startToolJobs(): void {
+	if (timer || stopping) return
+	const tick = () => {
+		for (const userId of executors.keys())
+			void runWithUserContext(userId, async () => {
+				await getToolJobExecutor().tick()
+				const events = await import("../../chat/tool-job-failures")
+				events.dispatchToolFailures()
+			}).catch((error: unknown) => console.error("Tool job supervision failed:", errorMessage(error)))
+	}
+	timer = setInterval(tick, 1000)
+	timer.unref()
+	void loadProfiles()
+		.then((profiles) => {
+			if (stopping || !timer) return
+			for (const p of profiles) runWithUserContext(p.id, () => getToolJobExecutor())
+			tick()
+		})
+		.catch((error: unknown) => console.error("Tool job recovery failed:", errorMessage(error)))
+}
+export async function stopToolJobs(): Promise<void> {
+	stopping = true
+	if (timer) clearInterval(timer)
+	timer = null
+	await Promise.allSettled([...executors.values()].map((e) => e.shutdown()))
+	overrides.clear()
+	executors.clear()
+	stopping = false
+}
+export function toolJobRunId(): string {
+	return randomUUID()
+}

@@ -11,7 +11,7 @@ import type { ToolCall } from "./tool-call-accumulator"
  * autonomy. Failures (bad arguments, a throwing tool) become an `Error:` result
  * fed back to the model; nothing is silently dropped and nothing escapes.
  */
-export type ToolRunner = (name: string, args: Record<string, unknown>) => Promise<string>
+export type ToolRunner = (name: string, args: Record<string, unknown>, callId?: string) => Promise<string>
 
 export async function executeToolCall(
 	call: ToolCall,
@@ -24,7 +24,7 @@ export async function executeToolCall(
 		return buildToolMessage(call, `Error: malformed arguments: ${call.arguments}`)
 	}
 	try {
-		return buildToolMessage(call, limitToolResultText(await run(call.name, args)))
+		return buildToolMessage(call, limitToolResultText(await run(call.name, args, call.id)))
 	} catch (err) {
 		return buildToolMessage(call, `Error: ${errorMessage(err)}`)
 	}

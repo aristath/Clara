@@ -57,7 +57,7 @@ describe("propose_identity_edit", () => {
 			{ agentRunner: () => Promise.resolve(REJECT) },
 		)
 		expect(getIdentity("clara")).toBe("original")
-		expect(out).not.toContain("approved")
+		expect(out).toMatchObject({ ok: false, data: { decision: "reject" } })
 	})
 
 	it("fails closed (no save) when no agent runner is available", async () => {
@@ -68,7 +68,10 @@ describe("propose_identity_edit", () => {
 			{},
 		)
 		expect(getIdentity("clara")).toBe("")
-		expect(out).toMatch(/isn't available|not.*available/i)
+		expect(out).toMatchObject({
+			ok: false,
+			text: expect.stringMatching(/isn't available|not.*available/i) as unknown,
+		})
 	})
 
 	it("the model passes the proposal to the magi agent", async () => {

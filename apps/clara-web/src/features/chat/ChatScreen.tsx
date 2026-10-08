@@ -201,6 +201,7 @@ export function ChatScreen() {
 				: Promise.resolve({ messages: [], reactions: {}, contextSummaries: [] }),
 		enabled: Boolean(activeId && !activeSession?.locked),
 		staleTime: isRunning ? Infinity : 0,
+		refetchInterval: !isRunning && messages.some((message) => hasPendingToolJob(message.content)) ? 1000 : false,
 	})
 
 	function uploadFiles(files: File[]) {
@@ -1306,6 +1307,22 @@ export function ChatScreen() {
 			/>
 		</div>
 	)
+}
+
+function hasPendingToolJob(value: unknown): boolean {
+	const content = normalizeContent(value)
+	const finished = new Set(
+		content.parts.flatMap((part) =>
+			part.type === "tool_result" && part.id.startsWith("job-result:")
+				? [part.id.slice("job-result:".length)]
+				: [],
+		),
+	)
+	return content.parts.some((part) => {
+		if (part.type !== "tool_result" || !part.result.startsWith("Tool job accepted.")) return false
+		const match = /"job_id"\s*:\s*"([^"]+)"/.exec(part.result)
+		return !!match && !finished.has(match[1])
+	})
 }
 
 async function loadSessionMessages(sessionId: string): Promise<{

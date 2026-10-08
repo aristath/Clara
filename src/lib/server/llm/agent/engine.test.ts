@@ -52,6 +52,36 @@ async function drive(config: AgentConfig): Promise<{ events: AgentEvent[]; resul
 }
 
 describe("runAgent", () => {
+	it("allows an async acknowledgement to end a completed reply without another model request", async () => {
+		const stream = vi.fn(
+			scripted([
+				[say("Your image is being generated."), callTool("generate_image", "{}")],
+				[say("unwanted extra turn")],
+			]),
+		)
+		const { result } = await drive({
+			messages: [],
+			maxRounds: 5,
+			stream,
+			run: () => Promise.resolve("accepted"),
+			continueAfterTools: (content) => !content.trim(),
+		})
+		expect(result.content).toBe("Your image is being generated.")
+		expect(stream).toHaveBeenCalledOnce()
+		expect(result.messages.at(-1)).toMatchObject({ role: "tool", content: "accepted" })
+	})
+	it("continues unfinished work after an async acknowledgement", async () => {
+		const stream = vi.fn(scripted([[callTool("generate_image", "{}")], [say("Your image is being generated.")]]))
+		const { result } = await drive({
+			messages: [],
+			maxRounds: 5,
+			stream,
+			run: () => Promise.resolve("accepted"),
+			continueAfterTools: (content) => !content.trim(),
+		})
+		expect(result.content).toBe("Your image is being generated.")
+		expect(stream).toHaveBeenCalledTimes(2)
+	})
 	it("returns the answer and stops when a turn has no tool calls", async () => {
 		const stream = vi.fn(scripted([[say("Hello there")]]))
 		const { events, result } = await drive({ messages: [], maxRounds: 5, stream, run: () => Promise.resolve("") })
@@ -70,7 +100,7 @@ describe("runAgent", () => {
 			stream: scripted([[callTool("get_weather", '{"city":"Corinth"}')], [say("It is 18°C")]]),
 			run,
 		})
-		expect(run).toHaveBeenCalledWith("get_weather", { city: "Corinth" })
+		expect(run).toHaveBeenCalledWith("get_weather", { city: "Corinth" }, "t1")
 		expect(result.content).toBe("It is 18°C")
 		expect(result.rounds).toBe(1)
 		expect(result.messages.map((m) => m.role)).toEqual(["assistant", "tool", "assistant"])
@@ -99,7 +129,7 @@ describe("runAgent", () => {
 		await drive({ messages: [], maxRounds: 2, stream: scripted([[callTwoTools()], [say("done")]]), run })
 
 		expect(run).toHaveBeenCalledTimes(1)
-		expect(run).toHaveBeenCalledWith("first", {})
+		expect(run).toHaveBeenCalledWith("first", {}, "t1")
 	})
 
 	it("stops at maxRounds when the model keeps calling tools", async () => {

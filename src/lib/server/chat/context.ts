@@ -23,6 +23,7 @@ import { getSessionsHandle } from "../core/user-db"
 import { parseAutonomySessionMetadata } from "./internal-sessions"
 import { chatVoiceSettings, type VoiceSession } from "./voice-settings"
 import { loadHeartbeatInstructions } from "../autonomy/heartbeat"
+import type { JobOwner } from "../tools/jobs/store"
 
 export interface ChatContextInput {
 	messages: IncomingChatMessage[]
@@ -34,6 +35,7 @@ export interface ChatContextInput {
 }
 
 export interface ChatExecutionContext {
+	continuation?: JobOwner["continuation"]
 	settings: Settings
 	modelContextWindow?: number
 	effectiveTemperature: number | undefined
@@ -76,7 +78,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		skills: skills.length > 0 ? skills : undefined,
 		sessionId: input.sessionId,
 		agentRunner: async (prompt, opts) =>
-			runSubAgent({ client, model: settings.defaultModel, prompt, opts, signal: input.signal }),
+			runSubAgent({ client, model: settings.defaultModel, prompt, opts, signal: opts?.signal ?? input.signal }),
 	}
 	const workspace = settings.workspace || defaultWorkspace()
 	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
@@ -110,6 +112,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			signal: input.signal,
 		})
 		return {
+			continuation: { agentId: input.agentId, skillId: forcedSkill?.id, temperature: input.temperature },
 			settings,
 			modelContextWindow,
 			effectiveTemperature,
@@ -162,7 +165,7 @@ export function resolveRunMessages(
 	return resolved
 }
 
-async function runSubAgent(input: {
+export async function runSubAgent(input: {
 	client: OpenAI
 	model: string
 	prompt: string

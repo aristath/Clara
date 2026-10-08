@@ -30,6 +30,8 @@ export interface AgentConfig {
 	stream: AgentStream
 	run: ToolRunner
 	signal?: AbortSignal
+	/** Runtime continuation decision after tool acknowledgements/results. */
+	continueAfterTools?: (content: string) => boolean
 }
 
 export interface AgentResult {
@@ -72,5 +74,6 @@ export async function* runAgent(config: AgentConfig): AsyncGenerator<AgentEvent,
 			yield { kind: "tool-result", call, message }
 			messages.push(message)
 		}
+		if (config.continueAfterTools?.(content) === false) return { content, messages, rounds, stoppedReason: "done" }
 	}
 }

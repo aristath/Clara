@@ -94,6 +94,36 @@ describe("chat context", () => {
 		mocks.identity = { soul: "", user: "" }
 		mocks.sessionMeta = null
 	})
+	it(" failure dispatcher options lose selected agent, forced skill and temperature", async () => {
+		const { resolveAgent } = await import("../instructions/agents")
+		const { loadSkill } = await import("../instructions/skills")
+		vi.mocked(resolveAgent).mockResolvedValueOnce({
+			id: "chosen",
+			name: "Chosen",
+			description: "",
+			skills: [],
+			systemPrompt: "SELECTED_AGENT_MARKER",
+			temperature: 0.3,
+		})
+		vi.mocked(loadSkill).mockResolvedValueOnce({
+			id: "chosen-skill",
+			name: "Chosen skill",
+			description: "",
+			content: "SELECTED_SKILL_MARKER",
+		})
+		const original = await prepareChatExecutionContext({
+			sessionId: "chat",
+			messages: [],
+			agentId: "chosen",
+			skillId: "chosen-skill",
+			temperature: 0.7,
+			signal: new AbortController().signal,
+		})
+		expect(original.continuation).toEqual({ agentId: "chosen", skillId: "chosen-skill", temperature: 0.7 })
+		expect(original.systemMessages[0].content).toContain("SELECTED_AGENT_MARKER")
+		expect(original.systemMessages[0].content).toContain("SELECTED_SKILL_MARKER")
+	})
+
 	it("uses server-owned stored context for persistent sessions and request messages only for ephemeral runs", () => {
 		const supplied = [{ role: "user" as const, content: textContent("stale client history") }]
 		const canonical = [{ id: 7, role: "user", content: textContent("canonical history"), kind: "raw" as const }]

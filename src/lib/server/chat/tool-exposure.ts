@@ -12,6 +12,15 @@ import {
 	type ToolResult,
 } from "../tools/registry"
 import { filterToolsForProfile, type ToolPermissionScope } from "../tools/permissions"
+import {
+	executionDefinition,
+	splitExecutionArguments,
+	normalizedExecutionArguments,
+	resolveExecutionMode,
+	executionResources,
+} from "../tools/execution-policy"
+import { currentUserId } from "../core/users"
+import type { JobOwner } from "../tools/jobs/store"
 
 const DISCOVERY_TOOL_NAMES = ["capability_groups", "capability_tools", "capability_tool_reveal"] as const
 const DISCOVERY_TOOL_NAME_SET = new Set<string>(DISCOVERY_TOOL_NAMES)
@@ -21,7 +30,7 @@ interface ResolvedToolBinding {
 	definition: OpenAI.Chat.ChatCompletionTool
 	catalog: ToolCatalogItem
 	parentId: string
-	execute(args: Record<string, unknown>): Promise<string | ToolResult>
+	execute(args: Record<string, unknown>, signal?: AbortSignal): Promise<string | ToolResult>
 }
 
 interface CapabilityGroup {
@@ -38,6 +47,12 @@ export interface ToolExposure {
 	visibleTools: () => OpenAI.Chat.ChatCompletionTool[]
 	execute: (name: string, args: Record<string, unknown>) => Promise<string | ToolResult>
 	isDiscoveryTool: (name: string) => boolean
+	dispatch?: (
+		name: string,
+		args: Record<string, unknown>,
+		callId: string,
+		owner: Omit<JobOwner, "userId" | "profile">,
+	) => Promise<string | ToolResult>
 }
 
 export function createRunToolExposure(input: {
@@ -89,17 +104,58 @@ export function createRunToolExposure(input: {
 		return state
 	}
 
-	return {
+	const exposure: ToolExposure = {
 		visibleTools: () => {
 			syncMcpBindings()
 			return [
 				...discoveryDefinitions,
 				...[...bindings.values()]
 					.filter((binding) => openedParents.has(binding.parentId))
-					.map((binding) => binding.definition),
+					.map((binding) => executionDefinition(binding.definition)),
 			]
 		},
 		isDiscoveryTool: (name) => DISCOVERY_TOOL_NAME_SET.has(name),
+		dispatch: async (name, inputArgs, callId, owner) => {
+			const { args, options } = splitExecutionArguments(inputArgs)
+			if (DISCOVERY_TOOL_NAME_SET.has(name)) {
+				if (options.mode === "async" || options.depends_on?.length)
+					throw new Error("Discovery tools require an immediate wait result")
+				return exposure.execute(name, args)
+			}
+			syncMcpBindings()
+			if (!bindings.has(name) && name.startsWith("mcp__")) {
+				for (const server of input.mcpServers) {
+					if (!name.startsWith(`mcp__${server.name.replace(/[^a-zA-Z0-9_-]/g, "_")}__`)) continue
+					await input.mcpLease.ensureConnected(server.name, { wait: true, signal: input.signal })
+					syncMcpBindings()
+				}
+			}
+			const binding = bindings.get(name)
+			if (!binding) throw new Error(`Unknown or unavailable tool ${name}`)
+			const normalized = normalizedExecutionArguments(binding.definition, args)
+			if (["tool_job_status", "tool_job_wait", "tool_job_cancel"].includes(name)) {
+				if (options.mode === "async" || options.depends_on?.length)
+					throw new Error("Job control tools require an immediate wait result")
+				return binding.execute(normalized, input.signal)
+			}
+			const mode = resolveExecutionMode(name, normalized, options)
+			const userId = currentUserId()
+			const { dispatchToolJob } = await import("../tools/jobs/service")
+			return dispatchToolJob({
+				name,
+				args: normalized,
+				callId,
+				mode,
+				owner: { ...owner, userId, profile: input.permissionScope?.profile },
+				resources: executionResources(name, normalized, userId),
+				dependencies: options.depends_on ?? [],
+				signal: input.signal,
+				execute:
+					mode === "wait" || name === "set_status"
+						? (signal) => binding.execute(normalized, signal)
+						: undefined,
+			})
+		},
 		execute: async (name, args) => {
 			if (name === "capability_groups") {
 				syncMcpBindings()
@@ -159,6 +215,7 @@ export function createRunToolExposure(input: {
 			return await binding.execute(args)
 		},
 	}
+	return exposure
 }
 
 function createDiscoveryDefinitions(): OpenAI.Chat.ChatCompletionTool[] {
@@ -212,8 +269,8 @@ function builtinBindings(
 				definition,
 				catalog: { ...catalog, descriptionSource: "clara" },
 				parentId: `core:${categorySlug(catalog.category)}`,
-				execute: async (args: Record<string, unknown>) => {
-					const result = await callBuiltinTool(name, args, context)
+				execute: async (args: Record<string, unknown>, signal?: AbortSignal) => {
+					const result = await callBuiltinTool(name, args, signal ? { ...context, signal } : context)
 					if (result === null)
 						throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))
 					return result
@@ -257,10 +314,10 @@ function bindingForMcp(
 		definition,
 		catalog,
 		parentId: `mcp:${catalog.serverName}`,
-		execute: async (args) => {
+		execute: async (args, executionSignal) => {
 			const handle =
 				lease.handles().find((candidate) => candidate.name === serverName) ??
-				(await lease.ensureConnected(serverName, { wait: true, signal }))
+				(await lease.ensureConnected(serverName, { wait: true, signal: executionSignal ?? signal }))
 			if (!handle) throw new Error(`MCP server '${serverName}' is reconnecting`)
 			return callMCPToolByRawName(handle, rawToolName, args, name)
 		},
