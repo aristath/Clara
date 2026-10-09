@@ -54,7 +54,7 @@ export class WorkflowStore {
 		const rows = this.db
 			.prepare(
 				`SELECT iteration, status, child_id, session_id, queue_id, updated_at,
-			CASE WHEN length(result)>512 THEN json_object('ok', json_extract(result,'$.ok'),
+			CASE WHEN length(result)>512 THEN json_object('ok', json(CASE WHEN json_extract(result,'$.ok') THEN 'true' ELSE 'false' END),
 			 'text', substr(json_extract(result,'$.text'),1,64),
 			 'data', json_object('output_omitted', json('true'), 'result_id', 'loop:' || job_id || ':' || iteration || ':result')) ELSE result END AS result
 			FROM workflow_iterations WHERE job_id=? ORDER BY iteration LIMIT ? OFFSET ?`,
