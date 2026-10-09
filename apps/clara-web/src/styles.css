@@ -29,7 +29,7 @@ body,
 html,
 body {
 	/* Guard against page-level horizontal scroll on mobile. Genuinely wide
-	   content (tables, code blocks) carries its own internal scroller. */
+	   content such as tables carries its own internal scroller. */
 	max-width: 100%;
 	overflow-x: hidden;
 }
@@ -47,19 +47,30 @@ select {
 	font: inherit;
 }
 
+pre {
+	min-width: 0;
+	max-width: 100%;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+pre code {
+	white-space: inherit;
+	overflow-wrap: inherit;
+}
+
 /* Long unbroken tokens — file paths, URLs, task ids, model names — must wrap instead of
    forcing their grid/flex cell wider than a phone's viewport. That oversized min-content
    width is the root cause of mobile horizontal scroll: a "1fr" or auto-min track can't
    shrink below an unbreakable word. `anywhere` only breaks when there's no nicer
-   opportunity, so ordinary prose is untouched. code/pre are excluded on purpose — they
-   carry their own horizontal scroller rather than wrapping. */
+   opportunity, so ordinary prose is untouched. Preformatted blocks wrap separately
+   while preserving their indentation and line breaks. */
 .main :is(h1, h2, h3, h4, h5, h6, p, span, a, strong, em, b, li, dt, dd, td, th, label) {
 	overflow-wrap: anywhere;
 }
 
-/* Inline code (a path or URL in prose) wraps too. `pre code` is excluded so multi-line code
-   blocks keep scrolling horizontally inside their own .markdown-content pre overflow scroller
-   rather than reflowing. */
+/* Inline code (a path or URL in prose) wraps too. Code inside preformatted blocks
+   inherits their whitespace-preserving wrapping. */
 .main code:not(pre code) {
 	overflow-wrap: anywhere;
 }
