@@ -98,8 +98,24 @@ export function checkpointPage(
 	const incorporated = !!db.prepare("SELECT 1 FROM tool_context_consumption WHERE checkpoint_id=? LIMIT 1").get(id)
 	const counts: Record<string, number> = {}
 	for (const entry of entries) counts[String(entry.status)] = (counts[String(entry.status)] ?? 0) + 1
+	const sourceMessageIds = entries.flatMap((entry) =>
+		entry.originating_message_id == null ? [] : [entry.originating_message_id],
+	)
+	const hasMessages = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages'").get()
+	const task =
+		hasMessages && sourceMessageIds.length
+			? (db
+					.prepare(
+						"SELECT id FROM messages WHERE session_id=? AND role='user' AND id<=? ORDER BY id DESC LIMIT 1",
+					)
+					.get(
+						sessionId,
+						sourceMessageIds.reduce((first, id) => Math.min(first, id), Infinity),
+					) as { id: number } | undefined)
+			: undefined
 	const page = {
 		checkpoint_id: id,
+		task_message_id: task?.id ?? null,
 		previously_presented: incorporated,
 		total: ids.length,
 		counts,

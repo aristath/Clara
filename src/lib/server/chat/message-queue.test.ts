@@ -180,6 +180,60 @@ it("keeps failures retryable and does not let later messages overtake a failed h
 		count: 1,
 	})
 })
+
+it("preserves accepted actions across repeated failed-run retries, including actions added by a resumed run", async () => {
+	const item = enqueue("perform the actions")
+	await queue.processChatMessageQueue()
+	const store = new ToolJobStore(mocks.handle.db)
+	const ids: string[] = []
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const active = runs[attempt]
+		const job = store.create({
+			name: "write_file",
+			args: { action: attempt },
+			callId: `action-${attempt}`,
+			mode: "wait",
+			owner: { userId: currentUserId(), sessionId: "a", runId: active.run.id, workspace: "/tmp" },
+			resources: [],
+			dependencies: [],
+		})
+		store.finish(job.id, "succeeded", { ok: true, text: "Completed", data: { large: "x".repeat(2_000_000) } })
+		ids.push(job.id)
+		active.run.status = "error"
+		active.run.error = "model failed after the action"
+		active.finish()
+		await settle()
+		expect(queue.retryQueuedChatMessage(item.id, "a")).toBe(true)
+		await queue.processChatMessageQueue()
+		expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ messages: [], resumeJobIds: ids }))
+	}
+	expect(mocks.handle.db.prepare("SELECT count(*) AS n FROM messages WHERE role='user'").get()).toEqual({ n: 1 })
+})
+
+it("waits for accepted wait jobs even when the user retries an ordinary failed run", async () => {
+	const item = enqueue("wait for the action")
+	await queue.processChatMessageQueue()
+	const store = new ToolJobStore(mocks.handle.db)
+	const job = store.create({
+		name: "action",
+		args: {},
+		callId: "pending",
+		mode: "wait",
+		owner: { userId: currentUserId(), sessionId: "a", runId: runs[0].run.id, workspace: "/tmp" },
+		resources: [],
+		dependencies: [],
+	})
+	runs[0].run.status = "error"
+	runs[0].run.error = "disconnected"
+	runs[0].finish()
+	await settle()
+	expect(queue.retryQueuedChatMessage(item.id, "a")).toBe(true)
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledOnce()
+	store.finish(job.id, "unknown", { ok: false, text: "Inspect target before another action" })
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ messages: [], resumeJobIds: [job.id] }))
+})
 it("runs dispatch under the requesting user's context", async () => {
 	await runWithUserContext("user-1", async () => {
 		enqueue("owned")

@@ -96,13 +96,24 @@ export function listQueuedChatMessages(sessionId: string): QueuedChatMessage[] {
 }
 
 export function retryQueuedChatMessage(id: number, sessionId: string): boolean {
-	return (
-		getSessionsHandle()
-			.db.prepare(
-				"UPDATE chat_message_queue SET status = 'queued', error = NULL, run_id = NULL WHERE id = ? AND session_id = ? AND status = 'failed'",
-			)
-			.run(id, sessionId).changes > 0
-	)
+	const db = getSessionsHandle().db
+	return db.transaction(() => {
+		const row = db
+			.prepare("SELECT * FROM chat_message_queue WHERE id=? AND session_id=? AND status='failed'")
+			.get(id, sessionId) as QueueRow | undefined
+		if (!row) return false
+		const options = JSON.parse(row.options) as { resumeJobIds?: string[] }
+		const accepted = row.run_id ? new ToolJobStore(db).recoveryJobs(row.run_id, sessionId) : []
+		const ids = [...new Set([...(options.resumeJobIds ?? []), ...accepted.map((job) => job.id)])]
+		if (ids.length) options.resumeJobIds = ids
+		return (
+			db
+				.prepare(
+					"UPDATE chat_message_queue SET status='queued', error=NULL, run_id=NULL, options=? WHERE id=? AND status='failed'",
+				)
+				.run(JSON.stringify(options), id).changes > 0
+		)
+	})()
 }
 
 /** Browser-independent dispatch. Only the head of each conversation may claim a run. */
@@ -149,9 +160,7 @@ export async function processChatMessageQueue(): Promise<void> {
 					continue
 				}
 				const store = new ToolJobStore(db)
-				const accepted = store
-					.list()
-					.filter((job) => job.owner.runId === row.run_id && job.owner.sessionId === row.session_id)
+				const accepted = store.recoveryJobs(row.run_id, row.session_id)
 				options = { ...accepted[0]?.owner.continuation, ...options }
 				const ids = [...new Set([...(options.resumeJobIds ?? []), ...accepted.map((job) => job.id)])]
 				if (ids.length) {
@@ -160,13 +169,18 @@ export async function processChatMessageQueue(): Promise<void> {
 						JSON.stringify(options),
 						row.id,
 					)
-					const jobs = ids.map((id) => store.get(id))
-					if (
-						jobs.some((job) => !job || (job.mode === "wait" && !terminalJobStatuses.includes(job.status)))
-					) {
-						workers.delete(key)
-						continue
-					}
+				}
+			}
+			if (options.resumeJobIds?.length) {
+				const store = new ToolJobStore(db)
+				const jobs = options.resumeJobIds.map((id) => store.recoveryStatus(id))
+				if (jobs.some((job) => !job))
+					throw new Error(
+						"An accepted recovery job is unavailable; inspect the saved conversation before retrying",
+					)
+				if (jobs.some((job) => job!.mode === "wait" && !terminalJobStatuses.includes(job!.status))) {
+					workers.delete(key)
+					continue
 				}
 			}
 			// Persist the transcript row and its queue link together, so crash recovery cannot duplicate it.
