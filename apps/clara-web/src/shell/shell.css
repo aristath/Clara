@@ -123,8 +123,52 @@
 	border-bottom: 1px solid light-dark(#d8ded9, #2c3933);
 }
 
-.terminal-pane-status {
+.terminal-pane[hidden],
+.terminal-session[hidden] {
+	display: none;
+}
+
+.terminal-tabs {
+	display: flex;
 	flex: 1;
+	min-width: 0;
+	gap: 0.25rem;
+	overflow-x: auto;
+}
+
+.terminal-tab {
+	display: flex;
+	align-items: center;
+	flex: none;
+	border-radius: 5px;
+}
+
+.terminal-tab.active {
+	background: light-dark(#dceae3, #254d43);
+}
+
+.terminal-tab > button[role="tab"] {
+	border: 0;
+	background: transparent;
+	color: inherit;
+	padding: 0.4rem 0.5rem;
+	font: inherit;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.terminal-session {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	min-width: 0;
+}
+
+.terminal-pane-status {
+	flex: none;
+	padding: 0.25rem 0.75rem 0;
+	font-size: 0.75rem;
 	color: var(--mantine-color-dimmed);
 }
 

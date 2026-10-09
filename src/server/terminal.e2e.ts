@@ -103,7 +103,68 @@ it("executes in a real TTY and resizes the page and terminal together", async ()
 	await expect
 		.poll(async () => Number(/SIZE_END (\d+) \d+/.exec((await page.locator(".xterm-rows").textContent())!)?.[1]))
 		.toBeGreaterThan(initialRows)
-	await page.getByRole("button", { name: "Close terminal pane" }).click()
-	await terminal.waitFor({ state: "detached" })
+	await page.getByRole("button", { name: "Hide terminal pane" }).click()
+	await terminal.waitFor({ state: "hidden" })
 	expect((await main.boundingBox())!.height).toBeGreaterThan(initialMain.height + 100)
+})
+
+it("preserves shells when hidden or switched and closes only the selected session", async () => {
+	await page.goto("/app/chat")
+	await page.getByRole("button", { name: "Open terminal", exact: true }).click()
+	await page
+		.getByRole("status")
+		.filter({ hasText: /^Connected$/ })
+		.waitFor()
+	const panel = () => page.getByRole("tabpanel")
+	const text = () => panel().locator(".xterm-rows").textContent()
+	async function command(value: string) {
+		await panel().locator(".xterm-helper-textarea").focus()
+		await page.keyboard.type(value)
+		await page.keyboard.press("Enter")
+	}
+	const alive = (pid: number) => {
+		try {
+			process.kill(pid, 0)
+			return true
+		} catch {
+			return false
+		}
+	}
+	await command("export SESSION_VALUE=kept; cd /tmp; printf '\\nFIRST_PID=%s\\n' \"$$\"")
+	await expect.poll(text).toMatch(/FIRST_PID=\d+/)
+	const firstPid = Number(/FIRST_PID=(\d+)/.exec((await text())!)![1])
+	await page.getByRole("button", { name: "Hide terminal", exact: true }).click()
+	expect(alive(firstPid)).toBe(true)
+	await page.getByRole("button", { name: "Open terminal", exact: true }).click()
+	await command('printf \'\\nREOPEN=%s:%s:%s\\n\' "$SESSION_VALUE" "$PWD" "$$"')
+	await expect.poll(text).toContain(`REOPEN=kept:/tmp:${firstPid}`)
+
+	await page.getByRole("button", { name: "New terminal session" }).click()
+	await page
+		.getByRole("status")
+		.filter({ hasText: /^Connected$/ })
+		.waitFor()
+	await command("printf '\\nSECOND_PID=%s\\n' \"$$\"")
+	await expect.poll(text).toMatch(/SECOND_PID=\d+/)
+	const secondPid = Number(/SECOND_PID=(\d+)/.exec((await text())!)![1])
+	expect(secondPid).not.toBe(firstPid)
+	await page.getByRole("tab", { name: "Terminal 1", exact: true }).click()
+	await expect.poll(text).toContain(`REOPEN=kept:/tmp:${firstPid}`)
+	await command('printf \'\\nSWITCH=%s:%s\\n\' "$SESSION_VALUE" "$$"')
+	await expect.poll(text).toContain(`SWITCH=kept:${firstPid}`)
+	await page.getByRole("tab", { name: "Terminal 2", exact: true }).click()
+	await page.getByRole("button", { name: "Close Terminal 1", exact: true }).click()
+	await expect.poll(() => alive(firstPid)).toBe(false)
+	expect(alive(secondPid)).toBe(true)
+	await expect.poll(text).toContain(`SECOND_PID=${secondPid}`)
+	await page.getByRole("button", { name: "Close Terminal 2", exact: true }).click()
+	await expect.poll(() => alive(secondPid)).toBe(false)
+	await page.getByRole("region", { name: "Terminal", exact: true }).waitFor({ state: "hidden" })
+	await page.getByRole("button", { name: "Open terminal", exact: true }).click()
+	await page.getByRole("tab", { name: "Terminal 3", exact: true }).waitFor()
+	await page
+		.getByRole("status")
+		.filter({ hasText: /^Connected$/ })
+		.waitFor()
+	await page.getByRole("button", { name: "Close Terminal 3", exact: true }).click()
 })

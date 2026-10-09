@@ -36,6 +36,7 @@ export function AppShell({
 }: AppShellProps) {
 	const [navOpen, setNavOpen] = useState(false)
 	const [terminalOpen, setTerminalOpen] = useState(false)
+	const [terminalStarted, setTerminalStarted] = useState(false)
 	const [terminalSize, setTerminalSize] = useState(50)
 	const workspace = useRef<HTMLDivElement>(null)
 	const [headerActions, setHeaderActions] = useState<ReactNode>(null)
@@ -59,7 +60,10 @@ export function AppShell({
 				dark={dark}
 				onOpenNav={() => setNavOpen(true)}
 				onToggleTheme={onToggleTheme}
-				onToggleTerminal={() => setTerminalOpen((open) => !open)}
+				onToggleTerminal={() => {
+					setTerminalStarted(true)
+					setTerminalOpen((open) => !open)
+				}}
 				terminalOpen={terminalOpen}
 				actions={headerActions}
 			/>
@@ -112,16 +116,20 @@ export function AppShell({
 									}
 								}}
 							/>
-							<Suspense
-								fallback={
+						</>
+					)}
+					{terminalStarted && (
+						<Suspense
+							fallback={
+								terminalOpen ? (
 									<section className="terminal-pane" aria-label="Terminal">
 										Loading terminal…
 									</section>
-								}
-							>
-								<TerminalPane dark={dark} onClose={() => setTerminalOpen(false)} />
-							</Suspense>
-						</>
+								) : null
+							}
+						>
+							<TerminalPane dark={dark} visible={terminalOpen} onHide={() => setTerminalOpen(false)} />
+						</Suspense>
 					)}
 				</div>
 			</SetHeaderActionsProvider>
