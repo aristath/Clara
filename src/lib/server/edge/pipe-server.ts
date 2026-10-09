@@ -16,7 +16,7 @@ import type { Socket } from "node:net"
 import type { PipeFrame } from "@clara/pipe"
 import { encodeFrame, FrameParser, PipeFrameError } from "@clara/pipe"
 import type { SyncCursors } from "@clara/pipe"
-import { parseChatStreamLine, type ChatStreamEvent } from "@clara/shared"
+import { type ChatStreamEvent } from "@clara/shared"
 import { edgeDir, ensurePipeCert } from "./identity"
 import { consumePairingToken } from "./pairing"
 import { dispatchPipeWrite } from "./bridge"
@@ -25,7 +25,7 @@ import { computeUserSync } from "$lib/server/sync/changelog"
 import { getAppHandle } from "$lib/server/core/app-db/index"
 import { runWithUserContext } from "$lib/server/core/users"
 import { loginWithPin } from "$lib/server/core/auth"
-import { getActiveOrRecentChatRun, getChatRun, streamChatRun } from "$lib/server/chat/run-state"
+import { getActiveOrRecentChatRun, getChatRun, subscribeChatRun } from "$lib/server/chat/run-state"
 import { getChatSession } from "$lib/server/chat/sessions"
 import { getAsset, getAssetPath } from "$lib/server/chat/assets"
 import { openWorkspaceReadStream } from "$lib/server/files/workspace"
@@ -51,7 +51,7 @@ interface ConnectionState {
 	connectedAt: number
 	closing: boolean
 	authChallenge: string
-	activeStreams: Map<string, ReadableStreamDefaultReader<Uint8Array>>
+	activeStreams: Map<string, { cancel: () => void }>
 	activeFiles: Map<number, ReadStream>
 	activeUploads: Set<string>
 }
@@ -136,6 +136,8 @@ function startPipeServer(port: number): Promise<PipeServer> {
 	const chainPem = pipeCert.leafCertPem.replace(/\s+$/, "") + "\n" + pipeCert.rootCertPem
 
 	const connections = new Set<ConnectionState>()
+	const sockets = new Set<Socket>()
+	let stopping = false
 	const unsubscribeSync = subscribeSyncAvailable((signal) => {
 		for (const conn of connections) {
 			if (conn.phase !== "ready" || !conn.deviceUser || conn.closing) continue
@@ -195,6 +197,12 @@ function startPipeServer(port: number): Promise<PipeServer> {
 			cancelActiveUploads(conn)
 		})
 	})
+	// Track TCP sockets before TLS finishes, so shutdown also closes stalled handshakes.
+	server.on("connection", (socket: Socket) => {
+		sockets.add(socket)
+		socket.once("close", () => sockets.delete(socket))
+		if (stopping) socket.destroy()
+	})
 	server.on("tlsClientError", (err, socket) => {
 		const code = (err as NodeJS.ErrnoException).code
 		logTlsEvent("handshake-failure", socket.remoteAddress, `${err.message} [${code ?? "no-code"}]`)
@@ -210,10 +218,16 @@ function startPipeServer(port: number): Promise<PipeServer> {
 				port,
 				close: () =>
 					new Promise<void>((res) => {
+						stopping = true
 						unsubscribeSync()
-						for (const conn of connections) socketEnd(conn)
+						for (const conn of connections) {
+							socketEnd(conn)
+							conn.socket.destroy()
+						}
 						connections.clear()
 						server.close(() => res())
+						for (const socket of sockets) socket.destroy()
+						sockets.clear()
 					}),
 			})
 		})
@@ -786,89 +800,57 @@ function handleStreamSub(conn: ConnectionState, frame: PipeFrame): void {
 		return
 	}
 
-	// Relay the core's structured stream (NDJSON ChatStreamEvents) as
-	// stream.chunk frames until the run ends, then stream.end with the
-	// terminal status.
-	const response = runWithUserContext(userId, () => streamChatRun(run, true, afterEventIndex))
-	const reader = response.body?.getReader()
-	if (!reader) {
-		sendFrame(conn, { t: "stream.reject", req: frame.seq, sessionId, runId: run.id, reason: "stream_unavailable" })
-		return
-	}
 	const previous = conn.activeStreams.get(run.id)
-	if (previous) void previous.cancel().catch(() => undefined)
-	conn.activeStreams.set(run.id, reader)
-	const assistantMessageId = assistantMessageIdAtEventCursor(
+	previous?.cancel()
+	const subscription: { cancel: () => void } = { cancel: () => undefined }
+	conn.activeStreams.set(run.id, subscription)
+	let assistantMessageId = assistantMessageIdAtEventCursor(
 		run.rootAssistantMessageId,
 		run.assistantMessageId,
 		run.streamEvents,
 		afterEventIndex,
 	)
-	void relayStream(conn, reader, sessionId, run, assistantMessageId)
-}
-
-function cancelActiveStreams(conn: ConnectionState): void {
-	const readers = [...conn.activeStreams.values()]
-	conn.activeStreams.clear()
-	for (const reader of readers) void reader.cancel().catch(() => undefined)
-}
-
-async function relayStream(
-	conn: ConnectionState,
-	reader: ReadableStreamDefaultReader<Uint8Array>,
-	sessionId: string,
-	run: ReturnType<typeof getChatRun> & {},
-	initialAssistantMessageId: number,
-): Promise<void> {
-	const decoder = new TextDecoder()
-	let buffer = ""
-	let assistantMessageId = initialAssistantMessageId
-	try {
-		for (;;) {
-			const { done, value } = await reader.read()
-			if (done) break
-			buffer += decoder.decode(value, { stream: true })
-			let nl: number
-			while ((nl = buffer.indexOf("\n")) >= 0) {
-				const line = buffer.slice(0, nl)
-				buffer = buffer.slice(nl + 1)
-				const event = parseChatStreamLine(line)
-				if (event && !conn.closing) {
-					const eventIndex = event.eventIndex ?? 0
+	subscription.cancel = runWithUserContext(userId, () =>
+		subscribeChatRun(
+			run,
+			(event, eventIndex) => {
+				if (conn.closing || conn.activeStreams.get(run.id) !== subscription) return
+				if (!event) {
+					conn.activeStreams.delete(run.id)
 					sendFrame(conn, {
-						t: "stream.chunk",
+						t: "stream.end",
 						sessionId,
 						runId: run.id,
 						assistantMessageId,
-						eventIndex,
-						event,
+						status: run.status,
 					})
-					assistantMessageId = assistantMessageIdAfterRelayEvent(
-						assistantMessageId,
-						run.assistantMessageId,
-						event,
-					)
+					return
 				}
-			}
-			if (conn.closing || conn.activeStreams.get(run.id) !== reader) {
-				await reader.cancel().catch(() => undefined)
-				break
-			}
-		}
-	} catch {
-		// Client vanished mid-relay.
-	} finally {
-		if (conn.activeStreams.get(run.id) === reader) conn.activeStreams.delete(run.id)
-		if (!conn.closing && conn.activeStreams.get(run.id) === undefined) {
-			sendFrame(conn, {
-				t: "stream.end",
-				sessionId,
-				runId: run.id,
-				assistantMessageId,
-				status: run.status === "running" ? "done" : run.status,
-			})
-		}
-	}
+				sendFrame(conn, {
+					t: "stream.chunk",
+					sessionId,
+					runId: run.id,
+					assistantMessageId,
+					eventIndex: eventIndex!,
+					event: { ...event, eventIndex },
+				})
+				assistantMessageId = assistantMessageIdAfterRelayEvent(
+					assistantMessageId,
+					run.assistantMessageId,
+					event,
+				)
+			},
+			afterEventIndex,
+		),
+	)
+	// A synchronous replay can close the socket before the unsubscribe handle exists.
+	if (conn.closing || conn.activeStreams.get(run.id) !== subscription) subscription.cancel()
+}
+
+function cancelActiveStreams(conn: ConnectionState): void {
+	const subscriptions = [...conn.activeStreams.values()]
+	conn.activeStreams.clear()
+	for (const subscription of subscriptions) subscription.cancel()
 }
 
 /** Reconstruct the assistant row already selected by events omitted from a cursor resume. */

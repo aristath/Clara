@@ -1,18 +1,17 @@
 import { parseSegments } from "@clara/shared"
 import { useMemo } from "react"
-import { renderMarkdown, toolSegmentSummary } from "../markdown"
+import { renderMarkdown } from "../markdown"
 
 /**
- * Renders assistant text split into prose / collapsible "thinking" / collapsible
- * "tool call" segments. Thinking opens while streaming so progress is visible.
+ * Renders assistant text split into Markdown prose and collapsible reasoning. Thinking opens while streaming so progress is visible.
  */
 export function MarkdownSegments({ text, streaming }: { text: string; streaming: boolean }) {
 	const segments = useMemo(() => parseSegments(text), [text])
 	return (
 		<div className="markdown-content">
 			{segments.map((segment, index) => {
-				// The gap between adjacent tool/think markers is an empty text segment;
-				// rendering it as a block <div> would break the inline flow of tool chips.
+				// The gap between adjacent reasoning markers is an empty text segment;
+				// rendering it as a block <div> would break the prose flow.
 				if (segment.type === "text" && !segment.text.trim()) return null
 				const html = renderMarkdown(segment.text)
 				if (segment.type === "think") {
@@ -20,14 +19,6 @@ export function MarkdownSegments({ text, streaming }: { text: string; streaming:
 						<details key={index} open={streaming}>
 							<summary>Thinking</summary>
 							<div className="think" dangerouslySetInnerHTML={{ __html: html }} />
-						</details>
-					)
-				}
-				if (segment.type === "tool") {
-					return (
-						<details key={index} className="tool-details">
-							<summary>{toolSegmentSummary(segment.text)}</summary>
-							<div className="tool" dangerouslySetInnerHTML={{ __html: html }} />
 						</details>
 					)
 				}

@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import { errorMessage, formatLocalDateTimeWithWeekday, shouldShowToolStreamTrace, type RunMode } from "@clara/shared"
+import { errorMessage, formatLocalDateTimeWithWeekday, type RunMode } from "@clara/shared"
 import { defaultWorkspace, expandPaths } from "../core/workspace"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
@@ -122,11 +122,11 @@ export async function* streamWithTools(
 			yield { kind: "token", text: event.text }
 		} else if (event.kind === "tool-start") {
 			const args = event.call.arguments
-			if (shouldShowToolStreamTrace(event.call.name)) yield { kind: "tool-call", name: event.call.name, args }
+			yield { kind: "tool-call", name: event.call.name, args }
 			opts?.logFn?.("tool_call", event.call.name, args)
 		} else if (event.kind === "tool-result") {
 			const result = typeof event.message.content === "string" ? event.message.content : ""
-			if (shouldShowToolStreamTrace(event.call.name)) yield { kind: "tool-result", name: event.call.name, result }
+			yield { kind: "tool-result", name: event.call.name, result }
 			opts?.logFn?.("tool_result", event.call.name, result)
 		}
 		next = await agent.next()

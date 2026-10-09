@@ -164,3 +164,10 @@ describe("per-server MCP pool", () => {
 		await second.release()
 	})
 })
+
+it("does not install process lifecycle handlers when connecting the pool", async () => {
+	const before = ["SIGINT", "SIGTERM", "beforeExit"].map((event) => process.listenerCount(event))
+	const lease = await acquireMcpPool([])
+	expect(["SIGINT", "SIGTERM", "beforeExit"].map((event) => process.listenerCount(event))).toEqual(before)
+	await lease.release()
+})

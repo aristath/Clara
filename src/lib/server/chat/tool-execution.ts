@@ -1,9 +1,6 @@
 import type OpenAI from "openai"
 import {
 	errorMessage,
-	formatToolCallTrace,
-	formatToolResultTrace,
-	shouldShowToolStreamTrace,
 	type ToolCallPart,
 	type ImagePart,
 	type AudioPart,
@@ -26,9 +23,8 @@ export interface ExecuteToolCallsInput {
 	workspace: string
 	toolExposure: ToolExposure
 	continuation?: JobOwner["continuation"]
-	/** Exact execution-order part, emitted immediately before its visible trace. */
+	/** Canonical parts emitted in execution order. */
 	onParts?: (parts: (ToolCallPart | ToolResultPart | ImagePart | AudioPart)[]) => void
-	onTrace?: (chunk: string) => void
 }
 
 export async function executeToolCalls(
@@ -37,7 +33,6 @@ export async function executeToolCalls(
 	const messages: OpenAI.Chat.ChatCompletionToolMessageParam[] = []
 	for (const toolCall of input.toolCalls) {
 		const name = toolCall.function!.name!
-		const showTrace = shouldShowToolStreamTrace(name)
 		const rawArguments = toolCall.function?.arguments ?? "{}"
 		input.onParts?.([{ type: "tool_call", id: toolCall.id!, name, args: rawArguments }])
 		let expandedArgs: Record<string, unknown> = {}
@@ -57,7 +52,6 @@ export async function executeToolCalls(
 			if (discovery) {
 				emitChatActivity(input.run, "capability.discovery.started", discoveryActivity(name, expandedArgs))
 			}
-			if (showTrace) input.onTrace?.(formatToolCallTrace(name, expandedArgs))
 			startedEmitted = true
 			const output =
 				input.toolExposure.dispatch && input.run.id
@@ -111,7 +105,6 @@ export async function executeToolCalls(
 					arguments: expandedArgs,
 					error: message,
 				})
-				if (showTrace) input.onTrace?.(formatToolCallTrace(name, { rawArguments, error: message }))
 			}
 		}
 
@@ -153,7 +146,6 @@ export async function executeToolCalls(
 			},
 			...attachments,
 		])
-		if (showTrace) input.onTrace?.(formatToolResultTrace(name, result))
 		messages.push({ role: "tool", tool_call_id: toolCall.id!, content: result })
 	}
 	return messages

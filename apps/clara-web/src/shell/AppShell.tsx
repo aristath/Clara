@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { useState } from "react"
 import { SetHeaderActionsProvider } from "./header-actions"
 import { NavDrawer } from "./NavDrawer"
+import { ClaraPresence } from "./ClaraPresence"
 import { TopBar } from "./TopBar"
 import "./shell.css"
 
@@ -44,6 +45,7 @@ export function AppShell({
 		<div className="app-frame">
 			<TopBar
 				title={title}
+				presence={<ClaraPresence />}
 				dark={dark}
 				onOpenNav={() => setNavOpen(true)}
 				onToggleTheme={onToggleTheme}

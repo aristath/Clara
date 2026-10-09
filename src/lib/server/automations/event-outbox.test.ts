@@ -32,8 +32,8 @@ describe("durable automation event outbox", () => {
 		db = createSessionsDb(":memory:").db
 	})
 
-	afterEach(() => {
-		dispatcher?.stop()
+	afterEach(async () => {
+		await dispatcher?.stop()
 		db.close()
 		vi.useRealTimers()
 	})
@@ -87,4 +87,53 @@ describe("durable automation event outbox", () => {
 		expect(received).toEqual([event().id, event().id])
 		expect(pendingAutomationEvents(db, 3_000)).toEqual([])
 	})
+
+	it.each([false, true])(
+		"drains the active evaluation and its durable outcome on stop (failure: %s)",
+		async (fail) => {
+			enqueueAutomationEvent(db, event(), 1_000)
+			enqueueAutomationEvent(db, event({ id: "todo:22222222-2222-4222-8222-222222222222" }), 1_000)
+			let release!: () => void
+			const evaluate = vi.fn(async (input: AutomationEvent) => {
+				await new Promise<void>((resolve) => {
+					release = resolve
+				})
+				if (fail) throw new Error("evaluation failed")
+				return { eventId: input.id, matchedRuleIds: [], runs: [] }
+			})
+			dispatcher = createAutomationEventDispatcher({
+				sources: () => [{ name: "test", db }],
+				evaluate,
+				now: () => 1_000,
+				onError: vi.fn(),
+				reconcileCommands: () => ({ expired: 0, settled: 0 }),
+			})
+			const started = dispatcher.start()
+			await vi.waitFor(() => expect(evaluate).toHaveBeenCalledOnce())
+			let stopped = false
+			const stopping = dispatcher.stop().then(() => {
+				stopped = true
+			})
+			await Promise.resolve()
+			expect(stopped).toBe(false)
+			expect(pendingAutomationEvents(db, 1_000)).toHaveLength(2)
+			release()
+			await Promise.all([started, stopping])
+			expect(stopped).toBe(true)
+			expect(evaluate).toHaveBeenCalledOnce()
+			expect(
+				db
+					.prepare(
+						"SELECT delivered_at, attempts, last_error FROM automation_event_outbox WHERE event_id = ?",
+					)
+					.get(event().id),
+			).toEqual(
+				fail
+					? { delivered_at: null, attempts: 1, last_error: "evaluation failed" }
+					: { delivered_at: 1_000, attempts: 0, last_error: null },
+			)
+			expect(pendingAutomationEvents(db, 1_000)).toHaveLength(1)
+			expect(vi.getTimerCount()).toBe(0)
+		},
+	)
 })

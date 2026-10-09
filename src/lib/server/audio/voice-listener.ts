@@ -110,9 +110,18 @@ export async function stopVoiceListener(): Promise<void> {
 	)
 }
 
+/** Prevent configuration queued before shutdown from recreating microphone processes. */
+let shuttingDown = false
+export async function shutdownVoiceListener(): Promise<void> {
+	shuttingDown = true
+	await configuration.catch(() => undefined)
+	await stopVoiceListener()
+}
+
 /** Called at startup and after settings change; one host listener has one user owner. */
 let configuration = Promise.resolve()
 export function configureVoiceListener(): Promise<void> {
+	if (shuttingDown) return Promise.resolve()
 	configuration = configuration.catch(() => undefined).then(configure)
 	return configuration
 }
@@ -121,6 +130,7 @@ subscribeSyncAvailable((signal) => {
 })
 
 async function configure(): Promise<void> {
+	if (shuttingDown) return
 	const settings = loadDeviceSettings()
 	let selectedTarget = focusedVoiceTarget()
 	if (selectedTarget) {
@@ -141,6 +151,7 @@ async function configure(): Promise<void> {
 	const next = JSON.stringify({ input: settings.audioInputDevice, wake })
 	if (next === fingerprint && (current || selectedTarget?.paused)) return
 	await stopVoiceListener()
+	if (shuttingDown) return
 	fingerprint = next
 	owner = wake?.userId ?? ""
 	if (!wake?.enabled) return

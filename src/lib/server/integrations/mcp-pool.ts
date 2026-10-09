@@ -44,7 +44,6 @@ interface Generation {
 
 const current = new Map<string, Generation>()
 const retired = new Set<Generation>()
-let shutdownRegistered = false
 
 function connectionKey(config: MCPServerConfig): string {
 	const transport = config.transport ?? (config.url ? "http" : "stdio")
@@ -55,32 +54,10 @@ function connectionKey(config: MCPServerConfig): string {
 	)
 }
 
-function registerShutdown() {
-	if (shutdownRegistered) return
-	shutdownRegistered = true
-	process.once("beforeExit", () => {
-		void shutdownPool()
-	})
-	for (const signal of ["SIGINT", "SIGTERM"] as const) {
-		process.once(signal, () => {
-			void (async () => {
-				try {
-					await shutdownPool()
-				} catch (err) {
-					console.error("MCP pool shutdown error:", err)
-				} finally {
-					process.exit(0)
-				}
-			})()
-		})
-	}
-}
-
 export async function acquireMcpPool(
 	configs: MCPServerConfig[],
 	options: AcquireMcpPoolOptions = {},
 ): Promise<MCPPoolLease> {
-	registerShutdown()
 	const normalized = configs ?? []
 	reconcileMcpPool(normalized)
 	const generations = new Map<string, Generation>()
@@ -159,7 +136,6 @@ async function awaitConnectionAttempt(generation: Generation, signal?: AbortSign
 
 /** Keep every configured MCP server connected independently of assistant runs. */
 export function reconcileMcpPool(configs: MCPServerConfig[]): void {
-	registerShutdown()
 	synchronize(configs ?? [])
 	for (const generation of current.values()) void connectGeneration(generation)
 }

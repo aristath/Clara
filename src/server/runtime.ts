@@ -8,15 +8,7 @@ import {
 	PayloadTooLargeError,
 } from "./body-limit"
 import { withLocalServiceRequestMarker } from "./local-service-request"
-import { stopPipeEdge } from "$lib/server/edge"
-import { startBackgroundServices } from "./startup"
-import { stopVoiceListener } from "$lib/server/audio/voice-listener"
-import { stopChatMessageQueue } from "$lib/server/chat/message-queue"
-import { shutdownBreathing } from "$lib/server/integrations/breathing"
-import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
-import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
-import { shutdownHimalaya } from "$lib/server/integrations/himalaya"
-import { stopToolJobs } from "$lib/server/tools/jobs/service"
+import { startBackgroundServices, stopBackgroundServices } from "./startup"
 
 export interface ClaraServerHandle {
 	server: ServerType
@@ -34,11 +26,12 @@ export interface StartClaraServerOptions {
 export function startClaraServer(options: StartClaraServerOptions = {}): ClaraServerHandle {
 	const port = options.port ?? (Number(process.env.PORT) || 3000)
 	const hostname = options.hostname ?? firstNonEmpty(process.env.HOST) ?? "0.0.0.0"
-	startBackgroundServices()
+	let shuttingDown = false
 
 	const server = serve(
 		{
 			fetch: async (request, env) => {
+				if (shuttingDown) return new Response("Clara is shutting down", { status: 503 })
 				const appRequest = withLocalServiceRequestMarker(request, env)
 				try {
 					await enforceRequestBodyLimit(appRequest, env, requestBodySizeLimit(appRequest))
@@ -46,6 +39,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 					if (err instanceof PayloadTooLargeError) return payloadTooLargeResponse()
 					throw err
 				}
+				if (shuttingDown) return new Response("Clara is shutting down", { status: 503 })
 				return app.fetch(appRequest)
 			},
 			port,
@@ -56,6 +50,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 			if (options.log !== false) console.log(`Clara listening on http://${info.address}:${info.port}`)
 		},
 	)
+	startBackgroundServices()
 	let closing: Promise<void> | null = null
 	const closeHttpServer = () =>
 		new Promise<void>((resolve, reject) => {
@@ -71,16 +66,17 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 		hostname,
 		close: () => {
 			closing ??= (async () => {
-				stopChatMessageQueue()
-				await stopToolJobs()
-				await shutdownHimalaya()
-				shutdownPlaybackMeter()
-				shutdownInputMeter()
-				await stopVoiceListener()
-				await shutdownBreathing()
-				// Stop the pipe edge before waiting for HTTP keep-alive connections.
-				await stopPipeEdge()
-				await closeHttpServer()
+				shuttingDown = true
+				const httpClosed = closeHttpServer()
+				// Close persistent SSE/stream connections as well as idle keep-alives.
+				if ("closeAllConnections" in server) server.closeAllConnections()
+				const results = await Promise.allSettled([stopBackgroundServices(), httpClosed])
+				const errors = results.filter((result) => result.status === "rejected")
+				if (errors.length)
+					throw new AggregateError(
+						errors.map((result): unknown => result.reason),
+						"Server shutdown failed",
+					)
 			})()
 			return closing
 		},

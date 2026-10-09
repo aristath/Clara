@@ -1,7 +1,7 @@
 import {
 	displayText,
 	normalizeContent,
-	parseSegments,
+	normalizeDisplayContent,
 	type ImagePart,
 	type LocalChatMessage,
 	type ReactionType,
@@ -49,17 +49,14 @@ export function MessageRow({
 	onCancelEdit,
 	onReact,
 }: MessageRowProps) {
-	const content = useMemo(() => normalizeContent(message.content), [message.content])
+	const content = useMemo(
+		() =>
+			message.role === "assistant" ? normalizeDisplayContent(message.content) : normalizeContent(message.content),
+		[message.content, message.role],
+	)
 	const text = useMemo(() => displayText(content), [content])
 	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
 	const hasExternalContext = content.parts.some((part) => part.type === "external_context")
-	const textContainsOrderedTools = useMemo(
-		() =>
-			content.parts.some(
-				(part) => part.type === "text" && parseSegments(part.text).some((segment) => segment.type === "tool"),
-			),
-		[content],
-	)
 
 	if (message.role === "user" && editing) {
 		return (
@@ -128,9 +125,7 @@ export function MessageRow({
 						) : null
 					}
 					if (part.type === "tool_call" || part.type === "tool_result") {
-						return textContainsOrderedTools ? null : (
-							<StructuredToolParts key={`tool:${part.id}:${index}`} parts={[part]} />
-						)
+						return <StructuredToolParts key={`tool:${part.id}:${index}`} parts={[part]} />
 					}
 					if (part.type === "external_context") {
 						return <ExternalContextParts key={`context:${part.source}:${index}`} parts={[part]} />

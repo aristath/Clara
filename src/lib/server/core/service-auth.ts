@@ -19,19 +19,6 @@ export function serviceAuthToken(): string | null {
 	}
 }
 
-function requireServiceAuthToken(): string {
-	const token = serviceAuthToken()
-	if (!token) throw new Error(`Missing service auth token at ${SERVICE_AUTH_CONFIG_PATH}`)
-	return token
-}
-
-export function serviceAuthHeaders(userId?: string): Record<string, string> {
-	return {
-		[SERVICE_TOKEN_HEADER]: requireServiceAuthToken(),
-		...(userId ? { [SERVICE_USER_HEADER]: userId } : {}),
-	}
-}
-
 export function serviceUserIdFromRequest(request: Request): string | null {
 	return firstNonEmpty(request.headers.get(SERVICE_USER_HEADER)) ?? null
 }

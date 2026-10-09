@@ -13,6 +13,7 @@ export {
 	getSteerableChatRun,
 	hasRunningChatRun,
 	streamChatRun,
+	subscribeChatRun,
 	type ChatRun,
 } from "./run-state"
 

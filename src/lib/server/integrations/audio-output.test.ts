@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { audioOutputs, playAudioAsset, stopAudioPlayback, applySpeechVolume } from "./audio-output"
+import {
+	audioOutputs,
+	playAudioAsset,
+	stopAudioPlayback,
+	applySpeechVolume,
+	shutdownAudioPlayback,
+} from "./audio-output"
 import { onSpeechPlaybackChange } from "./audio-playback-events"
 import { loadDeviceSettings } from "../core/settings"
 import { getAsset } from "../chat/assets"
+import { EventEmitter } from "node:events"
 
 const run = vi.hoisted(() =>
 	vi.fn<
@@ -76,13 +83,17 @@ describe("Clara host playback", () => {
 		devices()
 		const normal = run.getMockImplementation()!
 		let complete!: (value: { stdout: string; stderr: string }) => void
+		const child = Object.assign(new EventEmitter(), { pid: 42, exitCode: 0, signalCode: null })
 		run.mockImplementation((command, args, options) => {
 			if (command === "paplay")
 				return Object.assign(
 					new Promise<{ stdout: string; stderr: string }>((resolve) => {
-						complete = resolve
+						complete = (value) => {
+							resolve(value)
+							child.emit("close")
+						}
 					}),
-					{ child: { pid: 42 } },
+					{ child },
 				)
 			if (args.includes("sink-inputs"))
 				return Promise.resolve({
@@ -165,4 +176,27 @@ describe("Clara host playback", () => {
 		devices()
 		await expect(playAudioAsset("owned")).resolves.toBeUndefined()
 	})
+})
+
+it("waits for host playback cleanup during shutdown and refuses a new stream", async () => {
+	devices()
+	const normal = run.getMockImplementation()!
+	let stopped = false
+	run.mockImplementation((command, args, options) =>
+		command !== "paplay"
+			? normal(command, args, options)
+			: new Promise((_, reject) =>
+					options!.signal!.addEventListener("abort", () => {
+						stopped = true
+						reject(new Error("aborted"))
+					}),
+				),
+	)
+	const playing = playAudioAsset("owned")
+	const assertion = expect(playing).rejects.toThrow(/stopped/)
+	await vi.waitFor(() => expect(run.mock.calls.some(([command]) => command === "paplay")).toBe(true))
+	await shutdownAudioPlayback()
+	await assertion
+	expect(stopped).toBe(true)
+	await expect(playAudioAsset("owned")).rejects.toThrow("Clara is shutting down")
 })

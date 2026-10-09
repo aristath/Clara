@@ -376,9 +376,7 @@ describe("chat execution", () => {
 			})
 		mocks.executeToolCalls.mockImplementationOnce((input: ExecuteToolCallsInput) => {
 			input.onParts?.([{ type: "tool_call", id: "tool-1", name: "run_shell", args: '{"cmd":"date"}' }])
-			input.onTrace?.("\nTool call: `run_shell`\n")
 			input.onParts?.([{ type: "tool_result", id: "tool-1", name: "run_shell", result: "ok" }])
-			input.onTrace?.("\nTool result: `run_shell`\n")
 			return Promise.resolve([{ role: "tool", tool_call_id: "tool-1", content: "ok" }])
 		})
 

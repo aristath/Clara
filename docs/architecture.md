@@ -9,11 +9,16 @@ services have separate process lifecycles.
 - [src/server/index.ts](../src/server/index.ts) starts the standalone HTTP server.
 - [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM, drains runtime work,
   and bounds shutdown to 25 seconds before an unsuccessful exit.
-- [runtime.ts](../src/server/runtime.ts) owns binding, body limits, and shutdown of
-  the Pipe, tool jobs, queue, voice listener, audio meters, breathing, and Himalaya processes.
+- [runtime.ts](../src/server/runtime.ts) owns HTTP binding, body limits, admission shutdown,
+  and closure of persistent connections before awaiting service cleanup.
 - [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue, voice/default breathing,
   activity heartbeat, MCP pool, autonomy, automation scheduler/event dispatcher,
-  soul updates, notification mirror, and Pipe once per process.
+  soul updates, notification mirror, and Pipe once per process. It also owns their
+  shutdown: timers and admission stop first, inference/jobs/audio drain or cancel,
+  then the notification mirror, MCP pool, and meters close. Integrations do not install
+  process exit handlers. An active automation evaluation finishes its durable outcome
+  before the dispatcher stops; later outbox entries remain pending. Speech cleanup waits
+  for the playback child to close and escalates an unresponsive child to SIGKILL after two seconds.
 - [app.ts](../src/server/app.ts) applies authentication/user context, mounts exported
   HTTP handlers, and serves React under `/app/`.
 
@@ -68,7 +73,9 @@ agent/skill instructions, settings, memory/events, and a leased MCP generation.
 opens operational schema groups. Execution uses its exact selected binding.
 
 [run-state.ts](../src/lib/server/chat/run-state.ts) persists structured assistant
-parts and indexed stream events. Disconnecting a client detaches its stream;
+parts and indexed stream events. Its typed subscription feeds Pipe directly;
+[run-stream.ts](../src/lib/server/chat/run-stream.ts) adapts the same events to
+HTTP NDJSON or the compatible plaintext format. Disconnecting a client detaches its stream;
 explicit cancellation stops the run. Compaction changes the active context
 snapshot while preserving raw transcript messages. See [chat](chat.md).
 

@@ -33,6 +33,10 @@ Structured events include text, context usage, notices, paired tool calls/result
 image/audio parts, steering, context snapshot commits, and errors. `eventIndex`
 provides a replay cursor. [The shared stream parser](../packages/clara-shared/src/streams.ts)
 and [event types](../packages/clara-shared/src/types.ts) define the full shapes.
+The parser accumulates one ordered `MessageContent`; prose previews are derived
+when needed rather than building a second transcript containing tool payloads.
+Core exposes typed committed-event subscriptions. Pipe uses those subscriptions
+directly, and the HTTP adapter owns NDJSON/plaintext serialization.
 See [API](api.md#chat-streams) for examples and headers.
 
 Reconnect through `GET /api/chat` by run/session ID and `afterEventIndex`.

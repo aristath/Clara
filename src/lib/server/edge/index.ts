@@ -21,6 +21,8 @@ import {
 } from "./cloudflare-proxy"
 
 let active: PipeServer | null = null
+let starting: Promise<void> | null = null
+let stopping = false
 
 export function pipeState(): {
 	running: boolean
@@ -36,15 +38,20 @@ export function pipeState(): {
 
 /** Start the pipe edge if the setting allows. Idempotent. */
 export function startPipeEdge(): void {
-	if (active) return
+	if (active || starting) return
+	stopping = false
 	const settings = loadDeviceSettings()
 	if (settings.pipe?.enabled === false) {
 		emitActivity({ type: "edge.disabled", reason: "pipe.enabled=false" })
 		return
 	}
 	const port = typeof settings.pipe?.port === "number" ? settings.pipe.port : PIPE_DEFAULT_PORT
-	startPipeServer(port)
-		.then((server) => {
+	starting = startPipeServer(port)
+		.then(async (server) => {
+			if (stopping) {
+				await server.close()
+				return
+			}
 			active = server
 			let cloudflare = cloudflareProxyState()
 			try {
@@ -69,9 +76,14 @@ export function startPipeEdge(): void {
 				error: err instanceof Error ? err.message : String(err),
 			})
 		})
+		.finally(() => {
+			starting = null
+		})
 }
 
 export async function stopPipeEdge(): Promise<void> {
+	stopping = true
+	await starting
 	const server = active
 	active = null
 	if (server) await server.close().catch(() => undefined)

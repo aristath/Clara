@@ -2,17 +2,13 @@ import { db, stmts } from "../core/user-db"
 import { createChatRunRecord, finishChatRunRecord } from "../observability/chat-run-history"
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
-import { formatToolCallTrace, formatToolResultTrace } from "@clara/shared"
 import { serializeContent, textContent } from "$lib/types/chat"
 import type { MessageContent, MessagePart, ToolCallPart, ToolResultPart } from "@clara/shared"
-import { encodeChatStreamEvent, type ChatContextUsage, type ChatStreamEvent } from "$lib/chat-stream"
+import { type ChatContextUsage, type ChatStreamEvent } from "$lib/chat-stream"
 
 const RECENT_RUN_TTL_MS = 10 * 60 * 1000
 const MESSAGE_FLUSH_DELAY_MS = 50
 const MESSAGE_FLUSH_MAX_CHARS = 512
-const COMPACT_SENTINEL = "\n__COMPACT__:"
-const ERROR_SENTINEL = "\n__ERROR__:"
-const CONTEXT_USAGE_SENTINEL = "\n__CONTEXT__:"
 
 export type ChatRunStatus = "running" | "done" | "error" | "cancelled"
 type MessageStreamEvent = Extract<ChatStreamEvent, { type: "text" | "tool_call" | "tool_result" | "image" | "audio" }>
@@ -58,6 +54,7 @@ export interface ChatRun {
 	acceptingSteers: boolean
 }
 
+let acceptingRuns = true
 const runsById = new Map<string, ChatRun>()
 const activeRunBySession = new Map<string, ChatRun>()
 
@@ -110,6 +107,26 @@ export function abortChatRun(run: ChatRun): boolean {
 		.then(({ cancelRunToolJobs }) => cancelRunToolJobs(run.id))
 		.catch((error: unknown) => console.error("Run tool-job cancellation failed:", error))
 	return true
+}
+
+/** Abort active inference and wait for its normal persistence/completion path. */
+export async function stopChatRuns(): Promise<void> {
+	acceptingRuns = false
+	const running = [...runsById.values()].filter((run) => run.status === "running")
+	await Promise.all(
+		running.map(
+			(run) =>
+				new Promise<void>((resolve) => {
+					const unsubscribe = onChatRunComplete((completed) => {
+						if (completed !== run) return
+						unsubscribe()
+						resolve()
+					})
+					run.acceptingSteers = false
+					run.abort.abort()
+				}),
+		),
+	)
 }
 
 /** Queue a persisted user message for delivery to a running turn (see drainSteeringQueue). */
@@ -376,76 +393,34 @@ function persistAssistantRow(run: ChatRun, pending: MessageStreamEvent[] = []): 
 	stmts.updateMessageContent.run(serializeContent(assistantMessageContent(run, pending)), run.assistantMessageId)
 }
 
-export function streamChatRun(run: ChatRun, structured = false, afterEventIndex = -1): Response {
-	const encoder = new TextEncoder()
-	let listener: ((event: ChatStreamEvent | null, eventIndex?: number) => void) | null = null
-	const stream = new ReadableStream({
-		start(controller) {
-			let closed = false
-			const write = (event: ChatStreamEvent | null, eventIndex?: number) => {
-				if (closed) return
-				if (!event && run.status !== "running") {
-					closed = true
-					try {
-						controller.close()
-					} catch {
-						// Stream may already be closed (client disconnected); closing again is a no-op we can ignore.
-					}
-					return
-				}
-				if (!event) return
-				const payload = structured
-					? encodeChatStreamEvent(event, eventIndex)
-					: encodeLegacyChatStreamEvent(event)
-				if (!payload) return
-				try {
-					controller.enqueue(encoder.encode(payload))
-				} catch {
-					closed = true
-				}
-			}
-			for (let index = Math.max(0, afterEventIndex + 1); index < run.streamEvents.length; index++) {
-				write(run.streamEvents[index], index)
-			}
-			if (run.status !== "running") {
-				write(null)
-				return
-			}
-			listener = write
-			run.listeners.add(listener)
-		},
-		cancel() {
-			if (listener) run.listeners.delete(listener)
-		},
-	})
-
-	return new Response(stream, {
-		headers: {
-			"Content-Type": structured ? "application/x-ndjson; charset=utf-8" : "text/plain; charset=utf-8",
-			"Cache-Control": "no-cache",
-			"X-Accel-Buffering": "no",
-			"X-Chat-Run-Id": run.id,
-			"X-Assistant-Message-Id": String(run.assistantMessageId),
-			"X-Chat-Original-Assistant-Message-Id": String(run.rootAssistantMessageId),
-		},
-	})
-}
-
-function encodeLegacyChatStreamEvent(event: ChatStreamEvent): string | null {
-	if (event.type === "text") return event.text
-	if (event.type === "tool_call") return formatToolCallTrace(event.name, event.args)
-	if (event.type === "tool_result") return formatToolResultTrace(event.name, event.result)
-	if (event.type === "context") {
-		return `${CONTEXT_USAGE_SENTINEL}${Buffer.from(JSON.stringify(event.usage)).toString("base64")}\n`
+/** Subscribe to committed events directly, independent of any transport encoding. */
+export function subscribeChatRun(
+	run: ChatRun,
+	listener: (event: ChatStreamEvent | null, eventIndex?: number) => void,
+	afterEventIndex = -1,
+): () => void {
+	let active = true
+	const unsubscribe = () => {
+		active = false
+		run.listeners.delete(deliver)
 	}
-	// Server-owned compaction must be invisible to stale legacy clients. Older
-	// clients treat the compact sentinel as an instruction to overwrite Core's
-	// transcript after the stream ends, which can erase a post-compaction reply.
-	if (event.type === "compaction_committed" || event.type === "context_snapshot_committed") return null
-	if (event.type === "compact") return `${COMPACT_SENTINEL}${event.payload}`
-	if (event.type === "error") return `${ERROR_SENTINEL}${event.error}`
-	// Steer events have no legacy representation; stale clients simply don't see them.
-	return null
+	const deliver = (event: ChatStreamEvent | null, eventIndex?: number) => {
+		if (!active) return
+		if (!event) unsubscribe()
+		try {
+			listener(event, eventIndex)
+		} catch (error) {
+			unsubscribe()
+			throw error
+		}
+	}
+	// Replay and attachment happen synchronously: no committed events can fall into a gap.
+	for (let index = Math.max(0, afterEventIndex + 1); index < run.streamEvents.length; index++) {
+		deliver(run.streamEvents[index], index)
+	}
+	if (run.status !== "running") deliver(null)
+	else if (active) run.listeners.add(deliver)
+	return unsubscribe
 }
 
 export function createEphemeralChatRun(): ChatRun {
@@ -470,6 +445,7 @@ export function createPersistentChatRun(sessionId: string): ChatRun {
 }
 
 function newChatRun(sessionId: string, assistantMessageId: number, now = Date.now()): ChatRun {
+	if (!acceptingRuns) throw new Error("Clara is shutting down")
 	const run: ChatRun = {
 		id: crypto.randomUUID(),
 		sessionId,
@@ -496,3 +472,5 @@ function registerChatRun(run: ChatRun): void {
 	runsById.set(run.id, run)
 	if (run.sessionId) activeRunBySession.set(run.sessionId, run)
 }
+
+export { streamChatRun } from "./run-stream"

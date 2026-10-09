@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { normalizeContent, textContent, type LocalChatMessage } from "@clara/shared"
+import { formatToolResultTrace, normalizeContent, textContent, type LocalChatMessage } from "@clara/shared"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { renderUi, type RenderResult } from "@/test/render"
 import { MessageRow } from "./MessageRow"
@@ -38,6 +38,22 @@ describe("chat/MessageRow", () => {
 		expect(view.container.querySelector('button[aria-label="heart"]')).toBeTruthy()
 	})
 
+	it("renders headings, lists, fenced code and collapsible reasoning as Markdown", async () => {
+		view = await renderUi(
+			row({
+				role: "assistant",
+				content: textContent(
+					"<think>**Plan**</think># Heading\n\n- first\n- second\n\n```ts\nconst value = 1\n```",
+				),
+			}),
+		)
+		expect(view.container.querySelector("h1")?.textContent).toBe("Heading")
+		expect(view.container.querySelectorAll("li")).toHaveLength(2)
+		expect(view.container.querySelector("pre code.language-ts")?.textContent).toContain("const value = 1")
+		expect(view.container.querySelector("details strong")?.textContent).toBe("Plan")
+		expect(view.container.querySelector("details")?.open).toBe(false)
+	})
+
 	it("renders structured tool calls and results as collapsed code disclosures", async () => {
 		const message: LocalChatMessage = {
 			id: 8,
@@ -64,6 +80,28 @@ describe("chat/MessageRow", () => {
 		expect(disclosures[1]?.querySelector("code")?.textContent).toBe('{\n    "matches": 2\n}')
 	})
 
+	it("keeps all reasoning around a historical tool trace inside the Thinking disclosure", async () => {
+		view = await renderUi(
+			row({
+				role: "assistant",
+				content: textContent(
+					`<think>Private before${formatToolResultTrace("search", "ok")}**Private after**</think>Public answer`,
+				),
+			}),
+		)
+		const thinking = view.container.querySelector("details")
+		expect(thinking?.querySelector("summary")?.textContent).toBe("Thinking")
+		expect(thinking?.textContent).toContain("Private after")
+		expect(thinking?.querySelector("strong")?.textContent).toBe("Private after")
+		expect(thinking?.open).toBe(false)
+		expect(
+			[...view.container.querySelectorAll(".markdown-content > .text")]
+				.map((el) => el.textContent)
+				.join("")
+				.trim(),
+		).toBe("Public answer")
+	})
+
 	it("uses the ordered trace once when stored structured tools duplicate it", async () => {
 		const trace = (kind: "call" | "result", detail: string) =>
 			`<!-- clara-tool-trace:start -->\nTool ${kind}: \`search\`\n\n\`\`\`text\n${detail}\n\`\`\`\n<!-- clara-tool-trace:end -->`
@@ -84,8 +122,8 @@ describe("chat/MessageRow", () => {
 		}
 		view = await renderUi(row(message))
 
-		expect(view.container.querySelectorAll("details.structured-tool-details")).toHaveLength(0)
-		const disclosures = [...view.container.querySelectorAll(".markdown-content > details")]
+		expect(view.container.querySelectorAll("details.structured-tool-details")).toHaveLength(2)
+		const disclosures = [...view.container.querySelectorAll("details")]
 		expect(disclosures.map((details) => details.querySelector("summary")?.textContent)).toEqual([
 			"Thinking",
 			"Tool call: search",

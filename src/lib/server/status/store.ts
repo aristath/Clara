@@ -1,3 +1,4 @@
+import { emitActivity } from "$lib/server/observability/activity"
 import type { ClaraStatus } from "@clara/shared"
 import { getAppHandle } from "$lib/server/core/app-db"
 
@@ -14,6 +15,7 @@ export function setClaraStatus(text: string, now = Date.now()): ClaraStatus {
 		updatedAt: now,
 	}
 	getAppHandle().setAppSetting(CLARA_STATUS_KEY, status, now)
+	emitActivity({ type: "status.updated", scope: "status", status })
 	return status
 }
 

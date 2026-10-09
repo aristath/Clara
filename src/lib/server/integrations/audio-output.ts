@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process"
+import { execFile, type ChildProcess } from "node:child_process"
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -14,8 +14,11 @@ interface SpeechPlayback {
 	userId: string
 	controller: AbortController
 	pid?: number
+	done: Promise<void>
+	finish: () => void
 }
 let active: SpeechPlayback | null = null
+let shuttingDown = false
 
 export function isAudioPlaybackActive(): boolean {
 	return active !== null
@@ -56,12 +59,20 @@ export async function audioOutputs(): Promise<{ outputs: AudioOutput[] }> {
 
 async function playFile(path: string, device: string, signal?: AbortSignal): Promise<void> {
 	signal?.throwIfAborted()
+	if (shuttingDown) error(503, "Clara is shutting down")
 	if (active) error(409, "Clara is already playing audio. Stop it before playing another clip.")
-	const playback: SpeechPlayback = { userId: currentUserId(), controller: new AbortController() }
+	let finish!: () => void
+	const done = new Promise<void>((resolve) => {
+		finish = resolve
+	})
+	const playback: SpeechPlayback = { userId: currentUserId(), controller: new AbortController(), done, finish }
+	const playbackSignal = signal ? AbortSignal.any([signal, playback.controller.signal]) : playback.controller.signal
 	active = playback
 	try {
 		await notifySpeechPlayback(true)
+		playbackSignal.throwIfAborted()
 		const { outputs } = await audioOutputs()
+		playbackSignal.throwIfAborted()
 		const sink = device
 			? outputs.find((output) => output.id === device)
 			: outputs.find((output) => output.isDefault)
@@ -82,18 +93,43 @@ async function playFile(path: string, device: string, signal?: AbortSignal): Pro
 			{
 				timeout: 180_000,
 				maxBuffer: 64 * 1024,
-				signal: signal ? AbortSignal.any([signal, playback.controller.signal]) : playback.controller.signal,
+				signal: playbackSignal,
 			},
-		) as ReturnType<typeof exec> & { child?: { pid?: number } }
-		playback.pid = playing.child?.pid
-		await playing
+		) as ReturnType<typeof exec> & { child?: ChildProcess }
+		const child = playing.child
+		playback.pid = child?.pid
+		let force: ReturnType<typeof setTimeout> | undefined
+		const closed = child
+			? new Promise<void>((resolve) => {
+					child.once("close", () => {
+						clearTimeout(force)
+						resolve()
+					})
+				})
+			: Promise.resolve()
+		try {
+			await playing
+		} finally {
+			// execFile rejects immediately on abort, before the OS child closes.
+			// Keep the speech reservation and breathing pause until it has exited.
+			if (child?.exitCode === null && child.signalCode === null) {
+				if (!child.killed) child.kill("SIGTERM")
+				force = setTimeout(() => child.kill("SIGKILL"), 2_000)
+			}
+			await closed
+			clearTimeout(force)
+		}
 	} catch (err) {
 		if (playback.controller.signal.aborted) throw new Error("Playback stopped", { cause: err })
 		throw err
 	} finally {
-		if (active === playback) {
-			active = null
-			await notifySpeechPlayback(false)
+		try {
+			if (active === playback) {
+				active = null
+				await notifySpeechPlayback(false)
+			}
+		} finally {
+			playback.finish()
 		}
 	}
 }
@@ -126,6 +162,15 @@ export async function playAudioAsset(assetId: string, signal?: AbortSignal): Pro
 	if (!asset.mimeType.startsWith("audio/")) error(415, "Attachment is not audio")
 	if ((await stat(path)).size > 10 * 1024 * 1024) error(413, "Audio exceeds the 10 MiB playback limit")
 	await playFile(path, loadDeviceSettings().audioOutputDevice ?? "", signal)
+}
+
+/** Process shutdown owns playback across users and waits for process/notification cleanup. */
+export async function shutdownAudioPlayback(): Promise<void> {
+	shuttingDown = true
+	const playback = active
+	if (!playback) return
+	playback.controller.abort()
+	await playback.done
 }
 
 export function stopAudioPlayback(): void {

@@ -25,7 +25,7 @@ describe("structured chat streams", () => {
 			{ onNotice: (text) => notices.push(text) },
 		)
 		expect(notices).toEqual(["Continuing with recent context"])
-		expect(result).toEqual({ type: "message", text: "The answer" })
+		expect(result).toEqual({ type: "message", content: textContent("The answer") })
 		expect(parseChatStreamLine(JSON.stringify({ type: "notice", text: 42 }))).toBeNull()
 	})
 
@@ -58,7 +58,7 @@ describe("structured chat streams", () => {
 		expect(replayed[0].parts).toMatchObject([image, { type: "text", text: "Done. More." }])
 		await expect(
 			readChatStream(streamLines([]), { initialContent: { version: 1, parts: [image] }, afterEventIndex: 0 }),
-		).resolves.toEqual({ type: "message", text: "" })
+		).resolves.toEqual({ type: "message", content: { version: 1, parts: [image] } })
 	})
 
 	it("keeps pre-steer images in their original assistant row", async () => {
@@ -127,8 +127,8 @@ describe("structured chat streams", () => {
 		).toEqual({ type: "tool_result", id: "call-1", name: "search", result: "found", isError: true })
 	})
 
-	it("projects structured tools into the legacy visible transcript in event order", async () => {
-		const snapshots: string[] = []
+	it("retains structured tools once in canonical event order", async () => {
+		const snapshots: MessageContent[] = []
 		const result = await readChatStream(
 			streamLines([
 				{ type: "text", text: "<think>plan</think>Before" },
@@ -136,15 +136,14 @@ describe("structured chat streams", () => {
 				{ type: "tool_result", id: "call-1", name: "search", result: "answer" },
 				{ type: "text", text: "<think>verify</think>After" },
 			]),
-			{ onVisibleText: (text) => snapshots.push(text) },
+			{ onContent: (content) => snapshots.push(content) },
 		)
 
 		expect(result.type).toBe("message")
 		if (result.type !== "message") throw new Error("expected message")
-		expect(result.text).toMatch(
-			/<think>plan<\/think>Before.*Tool call: `search`.*Tool result: `search`.*<think>verify<\/think>After/s,
-		)
-		expect(snapshots.at(-1)).toBe(result.text)
+		expect(result.content.parts.map((part) => part.type)).toEqual(["text", "tool_call", "tool_result", "text"])
+		expect(JSON.stringify(result)).not.toContain("clara-tool-trace")
+		expect(snapshots.at(-1)).toBe(result.content)
 	})
 
 	it("treats a committed context snapshot as non-terminal and keeps later streamed text", async () => {
@@ -157,7 +156,7 @@ describe("structured chat streams", () => {
 			{ onContextSnapshot: (snapshot) => snapshots.push(snapshot) },
 		)
 
-		expect(result).toEqual({ type: "message", text: "answer after compaction" })
+		expect(result).toEqual({ type: "message", content: textContent("answer after compaction") })
 		expect(snapshots).toEqual([{ type: "context_snapshot_committed", snapshotId: 7, summaryMessageIds: [81, 82] }])
 	})
 

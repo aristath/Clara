@@ -3,7 +3,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { X509Certificate, createHash, createPublicKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto"
 import { connect as tlsConnect, type TLSSocket } from "node:tls"
-import { createServer } from "node:net"
+import { createServer, connect as netConnect } from "node:net"
+import { once } from "node:events"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import type { ServerType } from "@hono/node-server"
 import { canonicalSha256HexLoose, encodeFrame, FrameParser } from "@clara/pipe"
@@ -1401,4 +1402,21 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const after = await sync({})
 		expect(after.entities.messages).toBeDefined()
 	})
+})
+
+it("closes incomplete TLS handshakes without waiting for the peer", async () => {
+	const { startPipeServer } = await import("$lib/server/edge/pipe-server")
+	const listener = await startPipeServer(await unusedTcpPort())
+	const socket = netConnect({ host: "127.0.0.1", port: listener.port })
+	await once(socket, "connect")
+	let closed = false
+	const closing = listener.close().then(() => {
+		closed = true
+	})
+	try {
+		await expect.poll(() => closed, { timeout: 2_000 }).toBe(true)
+	} finally {
+		socket.destroy()
+		await closing
+	}
 })

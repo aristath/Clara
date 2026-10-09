@@ -172,3 +172,22 @@ describe("mobile layout fits the viewport (browser e2e)", () => {
 		}
 	}
 })
+
+it("shows persisted and live Clara status in the topbar across reloads", async () => {
+	const text = "📖 " + "Reading a long document ".repeat(15)
+	const saved = await context.request.post(`${baseURL}/api/status`, { data: { text } })
+	expect(saved.ok()).toBe(true)
+	await page.setViewportSize({ width: 360, height: 844 })
+	await page.goto(`${baseURL}/app/chat`, { waitUntil: "domcontentloaded" })
+	const status = page.locator(".app-topbar").getByRole("status", { name: "Clara status" })
+	await status.waitFor()
+	await expect.poll(() => status.textContent()).toBe(text.trim())
+	const bounds = await status.boundingBox()
+	expect(bounds).not.toBeNull()
+	expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(361)
+	const updated = await context.request.post(`${baseURL}/api/status`, { data: { text: "Thinking now" } })
+	expect(updated.ok()).toBe(true)
+	await expect.poll(() => status.textContent()).toBe("Thinking now")
+	await page.reload({ waitUntil: "domcontentloaded" })
+	await expect.poll(() => status.textContent()).toBe("Thinking now")
+})
