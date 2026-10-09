@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-	formatToolCallTrace,
-	formatToolResultTrace,
-	shouldShowToolStreamTrace,
-	stripToolTraceBlocks,
-} from "@clara/shared"
+import { formatToolCallTrace, formatToolResultTrace, stripToolTraceBlocks } from "@clara/shared"
 
 describe("tool traces", () => {
 	it("formats call arguments and results as visible trace blocks", () => {
@@ -28,10 +23,5 @@ describe("tool traces", () => {
 		].join("\n")
 
 		expect(stripToolTraceBlocks(text)).toBe("before\n\nafter")
-	})
-
-	it("shows status tool traces", () => {
-		expect(shouldShowToolStreamTrace("set_status")).toBe(true)
-		expect(shouldShowToolStreamTrace("run_shell")).toBe(true)
 	})
 })

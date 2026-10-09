@@ -36,7 +36,7 @@ export interface AutomationEventDispatcherDependencies {
 
 export interface AutomationEventDispatcher {
 	start(): Promise<void>
-	stop(): void
+	stop(): Promise<void>
 	wake(): Promise<void>
 	drainNow(): Promise<void>
 }
@@ -50,7 +50,7 @@ export function createAutomationEventDispatcher(
 ): AutomationEventDispatcher {
 	const deps = dispatcherDependencies(input)
 	let active = false
-	let draining = false
+	let draining: Promise<void> | null = null
 	let wakeRequested = false
 	let timer: DispatcherTimer | null = null
 	let unsubscribe: (() => void) | null = null
@@ -77,13 +77,23 @@ export function createAutomationEventDispatcher(
 		timer.unref?.()
 	}
 
-	async function drain(): Promise<void> {
-		if (!active) return
+	function drain(): Promise<void> {
+		if (!active) return Promise.resolve()
 		if (draining) {
 			wakeRequested = true
-			return
+			return draining
 		}
-		draining = true
+		// Attach the drain handle before evaluation can emit events or stop us.
+		draining = Promise.resolve()
+			.then(drainBatch)
+			.finally(() => {
+				draining = null
+			})
+		return draining
+	}
+
+	async function drainBatch(): Promise<void> {
+		if (!active) return
 		clearScheduledTimer()
 		let batchWasFull = false
 		const sources = deps.sources()
@@ -100,6 +110,7 @@ export function createAutomationEventDispatcher(
 					const entries = pendingAutomationEvents(source.db, now, BATCH_SIZE)
 					batchWasFull ||= entries.length === BATCH_SIZE
 					for (const entry of entries) {
+						if (!active) break
 						try {
 							await deps.evaluate(entry.event)
 							markAutomationEventDelivered(source.db, entry.event.id, validTime(deps.now()))
@@ -115,7 +126,6 @@ export function createAutomationEventDispatcher(
 				}
 			}
 		} finally {
-			draining = false
 			const immediate = wakeRequested || batchWasFull
 			wakeRequested = false
 			arm(sources, deps.now(), immediate)
@@ -129,12 +139,15 @@ export function createAutomationEventDispatcher(
 			unsubscribe = subscribeAutomationEventWake(() => void drain())
 			await drain()
 		},
-		stop() {
+		async stop() {
 			active = false
 			wakeRequested = false
 			unsubscribe?.()
 			unsubscribe = null
 			clearScheduledTimer()
+			// The current evaluation owns its side effects and durable acknowledgement.
+			// Finish it before Core exits; subsequent entries remain pending for restart.
+			await draining
 		},
 		async wake() {
 			await drain()
@@ -152,9 +165,10 @@ export function startAutomationEventDispatcher(): void {
 	void defaultDispatcher.start()
 }
 
-export function stopAutomationEventDispatcher(): void {
-	defaultDispatcher?.stop()
-	defaultDispatcher = null
+export async function stopAutomationEventDispatcher(): Promise<void> {
+	const dispatcher = defaultDispatcher
+	await dispatcher?.stop()
+	if (defaultDispatcher === dispatcher) defaultDispatcher = null
 }
 
 function dispatcherDependencies(

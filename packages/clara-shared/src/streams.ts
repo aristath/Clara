@@ -1,4 +1,3 @@
-import { formatToolCallTrace, formatToolResultTrace } from "./tool-trace.ts"
 import {
 	normalizeContent,
 	messageHasContent,
@@ -15,9 +14,9 @@ export const STRUCTURED_CHAT_STREAM_HEADER = "X-Clara-Chat-Stream"
 export const STRUCTURED_CHAT_STREAM_VALUE = "structured"
 
 export type ChatStreamResult =
-	| { type: "message"; text: string }
-	| { type: "compact"; visibleText: string; payload: string }
-	| { type: "error"; visibleText: string; error: string }
+	| { type: "message"; content: MessageContent }
+	| { type: "compact"; content: MessageContent; payload: string }
+	| { type: "error"; content: MessageContent; error: string }
 	| { type: "empty" }
 
 export function encodeChatStreamEvent(event: ChatStreamEvent, eventIndex?: number): string {
@@ -182,14 +181,12 @@ export async function readChatStream(
 	body: ReadableStream<Uint8Array>,
 	options: {
 		isActive?: () => boolean
-		onVisibleText?: (text: string) => void
 		onContent?: (content: MessageContent) => void
 		onContextUsage?: (usage: ChatContextUsage) => void
 		onNotice?: (text: string) => void
 		onSteer?: (steer: Extract<ChatStreamEvent, { type: "steer" }>) => void
 		onContextSnapshot?: (snapshot: Extract<ChatStreamEvent, { type: "context_snapshot_committed" }>) => void
 		onEventIndex?: (eventIndex: number) => void
-		initialVisibleText?: string
 		initialContent?: MessageContent
 		afterEventIndex?: number
 	} = {},
@@ -197,7 +194,6 @@ export async function readChatStream(
 	const reader = body.getReader()
 	const decoder = new TextDecoder()
 	let buffer = ""
-	let visibleText = options.initialVisibleText ?? ""
 	let content = options.initialContent ?? textContent("")
 	let lastEventIndex = options.afterEventIndex ?? -1
 	let terminal: ChatStreamResult | null = null
@@ -222,16 +218,7 @@ export async function readChatStream(
 			options.onContent?.(content)
 		}
 		sawEvent = true
-		if (event.type === "text") {
-			visibleText += event.text
-			options.onVisibleText?.(visibleText)
-		} else if (event.type === "tool_call") {
-			visibleText += formatToolCallTrace(event.name, event.args)
-			options.onVisibleText?.(visibleText)
-		} else if (event.type === "tool_result") {
-			visibleText += formatToolResultTrace(event.name, event.result)
-			options.onVisibleText?.(visibleText)
-		} else if (event.type === "context") {
+		if (event.type === "context") {
 			options.onContextUsage?.(event.usage)
 		} else if (event.type === "notice") {
 			options.onNotice?.(event.text)
@@ -239,14 +226,13 @@ export async function readChatStream(
 			// The server split the assistant message: everything streamed from here on
 			// belongs to the fresh row, so the run-level accumulation restarts.
 			options.onSteer?.(event)
-			visibleText = ""
 			content = textContent("")
 		} else if (event.type === "context_snapshot_committed") {
 			options.onContextSnapshot?.(event)
 		} else if (event.type === "compact" || event.type === "compaction_committed") {
-			terminal = { type: "compact", visibleText, payload: event.payload ?? "" }
+			terminal = { type: "compact", content, payload: event.payload ?? "" }
 		} else if (event.type === "error") {
-			terminal = { type: "error", visibleText, error: event.error }
+			terminal = { type: "error", content, error: event.error }
 		}
 	}
 
@@ -263,11 +249,11 @@ export async function readChatStream(
 	buffer += decoder.decode()
 	if (buffer.trim()) consumeLine(buffer)
 	// TypeScript cannot follow assignments made inside consumeLine, so preserve
-	// the declared union explicitly before refreshing the final visible text.
-	const completed = terminal as Extract<ChatStreamResult, { visibleText: string }> | null
-	if (completed) return { ...completed, visibleText }
-	if (!sawEvent && !visibleText && !messageHasContent(content)) return { type: "empty" }
-	return { type: "message", text: visibleText }
+	// the declared union explicitly before returning the final content.
+	const completed = terminal as Extract<ChatStreamResult, { content: MessageContent }> | null
+	if (completed) return { ...completed, content }
+	if (!sawEvent && !messageHasContent(content)) return { type: "empty" }
+	return { type: "message", content }
 }
 
 export async function readActivityStream(

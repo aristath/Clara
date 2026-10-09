@@ -9,20 +9,24 @@ export interface TopBarProps {
 	onToggleTheme: () => void
 	/** Screen-specific actions, rendered left of the theme toggle. */
 	actions?: ReactNode
+	presence?: ReactNode
 }
 
 /**
  * Minimal fixed top bar: drawer toggle + screen title on the left; the active
  * screen's actions plus the theme toggle on the right. Branding lives in the drawer.
  */
-export function TopBar({ title, dark, onOpenNav, onToggleTheme, actions }: TopBarProps) {
+export function TopBar({ title, dark, onOpenNav, onToggleTheme, actions, presence }: TopBarProps) {
 	return (
 		<header className="app-topbar">
 			<div className="app-topbar-lead">
 				<IconButton aria-label="Open navigation" onClick={onOpenNav}>
 					<MenuIcon size={20} />
 				</IconButton>
-				{title ? <Heading level={1}>{title}</Heading> : null}
+				<div className="app-topbar-titles">
+					{title ? <Heading level={1}>{title}</Heading> : null}
+					{presence}
+				</div>
 			</div>
 			<div className="app-topbar-actions">
 				{actions}

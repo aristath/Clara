@@ -6,7 +6,7 @@ import { sessionIsPrivate } from "$lib/server/chat/privacy"
 import { stripToolTraceBlocks } from "@clara/shared"
 import { isInternalSessionMetadata } from "$lib/server/chat/internal-sessions"
 
-let registered = false
+let unsubscribe: (() => void) | null = null
 
 export function chatCompletionNotification(
 	run: Pick<ChatRun, "id" | "sessionId" | "assistantContent">,
@@ -48,9 +48,8 @@ function nonBlank(value: string | undefined, fallback: string): string {
 
 /** Queue finished chat turns for every paired phone; delivery itself happens only through Pipe sync. */
 export function registerMobileNotificationMirror(): void {
-	if (registered) return
-	registered = true
-	onChatRunComplete((run, status, error) => {
+	if (unsubscribe) return
+	unsubscribe = onChatRunComplete((run, status, error) => {
 		const userId = currentUserId()
 		void runWithUserContext(userId, () => {
 			const row = getSessionsHandle().stmts.getSession.get(run.sessionId) as
@@ -67,4 +66,9 @@ export function registerMobileNotificationMirror(): void {
 			if (notification) enqueueMobileNotification(notification)
 		})
 	})
+}
+
+export function unregisterMobileNotificationMirror(): void {
+	unsubscribe?.()
+	unsubscribe = null
 }

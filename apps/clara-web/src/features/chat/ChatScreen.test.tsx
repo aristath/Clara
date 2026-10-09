@@ -249,7 +249,6 @@ describe("chat/ChatScreen server queue", () => {
 		})
 		await mount()
 		act(() => {
-			options.onVisibleText?.("<think>still planning</think>")
 			options.onContent?.(textContent("<think>still planning</think>"))
 		})
 		await flush()
@@ -293,13 +292,12 @@ describe("chat/ChatScreen server queue", () => {
 		mocks.reconnect.mockResolvedValue(stream())
 		mocks.read
 			.mockImplementationOnce((_body: unknown, options: StreamOptions) => {
-				options.onVisibleText?.("Partial")
 				options.onContent?.(textContent("Partial"))
 				options.onEventIndex?.(4)
 				return Promise.reject(new Error("NetworkError"))
 			})
 			.mockImplementationOnce((_body: unknown, options: StreamOptions) => {
-				expect(options.initialVisibleText).toBe("Partial")
+				expect(options.initialContent).toEqual(textContent("Partial"))
 				options.onContent?.(textContent("Partial done"))
 				return new Promise<ChatStreamResult>(() => {
 					/* resumed server stream */
@@ -334,7 +332,7 @@ it("keeps the complete streamed response when transcript reconciliation fails", 
 		await mount()
 		mocks.sessionMessages.mockRejectedValue(new Error("temporary fetch failure"))
 		await act(async () => {
-			finish({ type: "message", text: "Preserved answer" })
+			finish({ type: "message", content: textContent("<think>preserved plan</think>Preserved answer") })
 			await Promise.resolve()
 		})
 		await flush()

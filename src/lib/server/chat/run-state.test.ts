@@ -17,6 +17,7 @@ import {
 	reanchorAssistantMessage,
 	splitAssistantMessage,
 	streamChatRun,
+	subscribeChatRun,
 } from "./run-state"
 import { subscribeActivity } from "../observability/activity"
 
@@ -93,6 +94,35 @@ describe("chat run streaming", () => {
 		resetMocks()
 		mocks.insertMessage.mockReturnValue({ lastInsertRowid: 99 })
 		mocks.insertStreamingMessage.mockReturnValue({ lastInsertRowid: 99 })
+	})
+
+	it("replays typed committed events from a cursor and detaches on completion or cancellation", () => {
+		const run = fakeRun()
+		run.status = "running"
+		const listener = vi.fn()
+		const unsubscribe = subscribeChatRun(run, listener, 1)
+		expect(listener.mock.calls).toEqual([[run.streamEvents[2], 2]])
+		expect(run.listeners.size).toBe(1)
+		emitRunParts(run, [{ type: "tool_result", id: "call", name: "search", result: "ok" }])
+		expect(listener).toHaveBeenLastCalledWith(run.streamEvents[3], 3)
+		finishRun(run, "done")
+		expect(listener).toHaveBeenLastCalledWith(null, undefined)
+		expect(run.listeners.size).toBe(0)
+		unsubscribe()
+		const active = fakeRun()
+		active.status = "running"
+		const cancel = subscribeChatRun(active, vi.fn())
+		cancel()
+		expect(active.listeners.size).toBe(0)
+	})
+
+	it("replays a completed run and reports completion without leaving a listener", () => {
+		const run = fakeRun()
+		const listener = vi.fn()
+		subscribeChatRun(run, listener)
+		expect(listener).toHaveBeenCalledTimes(4)
+		expect(listener).toHaveBeenLastCalledWith(null, undefined)
+		expect(run.listeners.size).toBe(0)
 	})
 
 	it("persists tool results and images together before broadcasting, keeps them on cancellation and replay", async () => {

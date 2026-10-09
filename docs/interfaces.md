@@ -21,6 +21,20 @@ There is no current Markdown task editor.
 
 Chat uses the [durable queue](chat-queue.md), indexed stream replay, raw transcript
 history, skill/agent selection, owned attachments, and explicit privacy unlock.
+The web renders Markdown headings, lists, emphasis, links, and code, with
+collapsible reasoning and canonical tool disclosures. Streaming accumulates ordered
+content parts directly. Historical inline tool traces pass through a read-only
+[display adapter](../packages/clara-shared/src/display-content.ts); Android isolates
+its corresponding cache adapter in
+[DisplayContent.kt](../apps/clara-app/system/src/main/kotlin/clara/app/system/chat/DisplayContent.kt).
+Persisted messages are not rewritten.
+Complete historical traces only reuse canonical parts with equivalent payloads;
+distinct results remain visible. Tool markers inside reasoning stay in the complete
+or unfinished reasoning block rather than splitting it into public prose.
+
+Clara's persisted presence appears in the app topbar. `set_status` and
+`POST /api/status` publish `status.updated` activity after the database write;
+the web restores the saved status and subscribes to live updates with reconnect replay.
 [Shared slash commands](../packages/clara-shared/src/slash-commands.ts) are
 `/new`, `/sessions`, `/model [model-id]`, `/clear`, `/compact`, and `/help`.
 Clear removes user content; compact only changes active context snapshots.

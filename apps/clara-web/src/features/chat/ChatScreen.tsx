@@ -902,19 +902,16 @@ export function ChatScreen() {
 		controller: AbortController,
 		initialTarget: StreamTarget,
 	) {
-		// The target row changes when a steer splits the assistant message: visibleText
-		// restarts relative to the split, so later updates must land on the fresh row.
+		// A steer changes the target row, so subsequent content belongs to the fresh row.
 		let target: StreamTarget = initialTarget
 		let currentRun = run
 		let lastEventIndex = -1
-		let visibleText = ""
 		let streamedContent = textContent("")
 		let result: Awaited<ReturnType<typeof clara.chat.readStream>>
 		let reconnectDelay = 250
 		for (;;) {
 			try {
 				result = await clara.chat.readStream(currentRun.body, {
-					initialVisibleText: visibleText,
 					initialContent: streamedContent,
 					afterEventIndex: lastEventIndex,
 					// Navigation only changes what is rendered. It must not stop consuming or
@@ -922,9 +919,6 @@ export function ChatScreen() {
 					isActive: () => !controller.signal.aborted,
 					onEventIndex: (eventIndex) => {
 						lastEventIndex = Math.max(lastEventIndex, eventIndex)
-					},
-					onVisibleText: (nextVisibleText) => {
-						visibleText = nextVisibleText
 					},
 					onContent: (content) => {
 						streamedContent = content
@@ -935,7 +929,6 @@ export function ChatScreen() {
 						if (activeIdRef.current === sessionId) setCommandStatus({ kind: "info", text })
 					},
 					onSteer: (steer) => {
-						visibleText = ""
 						streamedContent = textContent("")
 						updateQueuedSteerIds(sessionId, (current) => {
 							if (!steer.deliveredIds.some((id) => current.has(id))) return current
@@ -983,16 +976,18 @@ export function ChatScreen() {
 			if (target.removeOnEmpty && !messageHasContent(streamedContent)) removeStreamTarget(sessionId, target)
 		} else if (result.type === "empty") {
 			if (target.removeOnEmpty) removeStreamTarget(sessionId, target)
-		} else if (target.removeOnEmpty && !messageHasContent(streamedContent) && !result.text.trim()) {
+		} else if (target.removeOnEmpty && !messageHasContent(result.content)) {
 			removeStreamTarget(sessionId, target)
 		} else {
-			updateStreamTarget(
-				sessionId,
-				target,
-				messageHasContent(streamedContent) ? streamedContent : textContent(result.text),
-			)
+			updateStreamTarget(sessionId, target, result.content)
 			if (activeIdRef.current === sessionId) {
-				notifyBrowser("Clara finished", result.text.trim().slice(0, 120) || "Reply completed.")
+				notifyBrowser(
+					"Clara finished",
+					displayText(result.content)
+						.replace(/<think>[\s\S]*?(<\/think>|$)/g, "")
+						.trim()
+						.slice(0, 120) || "Reply completed.",
+				)
 			}
 		}
 	}

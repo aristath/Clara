@@ -65,9 +65,13 @@ export function encodeActivitySse(envelope: ActivityEnvelope): string {
 	return [`id: ${envelope.seq}`, `event: ${envelope.type}`, `data: ${JSON.stringify(envelope)}`, "", ""].join("\n")
 }
 
-export function resetActivityForTests() {
+export function stopActivityHeartbeat(): void {
 	if (heartbeatTimer) clearInterval(heartbeatTimer)
 	heartbeatTimer = null
+}
+
+export function resetActivityForTests() {
+	stopActivityHeartbeat()
 	heartbeatMs = initialHeartbeatMs
 	nextSeq = 1
 	events.length = 0

@@ -62,11 +62,14 @@ interface PipelineDeps {
  * throws on infrastructure failure (LLM errors, missing identity, write
  * verification failure, timeout).
  */
-export async function runSoulUpdate(trigger: SoulUpdateTrigger = "manual"): Promise<SoulUpdateResult> {
+export async function runSoulUpdate(
+	trigger: SoulUpdateTrigger = "manual",
+	signal?: AbortSignal,
+): Promise<SoulUpdateResult> {
 	const logger = startRunLog("soul-update", "Soul update", randomUUID())
 	emitActivity({ type: "soul_update.started", scope: "soul", trigger })
 	try {
-		const result = await runPipelineWithTimeout(logger)
+		const result = await runPipelineWithTimeout(logger, signal)
 		emitActivity({ type: "soul_update.finished", scope: "soul", trigger, ...result })
 		await logger.finish("done")
 		return result
@@ -78,11 +81,11 @@ export async function runSoulUpdate(trigger: SoulUpdateTrigger = "manual"): Prom
 	}
 }
 
-async function runPipelineWithTimeout(logger: RunLogger): Promise<SoulUpdateResult> {
+async function runPipelineWithTimeout(logger: RunLogger, signal?: AbortSignal): Promise<SoulUpdateResult> {
 	const controller = new AbortController()
 	const timeout = setTimeout(() => controller.abort(new Error("Soul update timed out")), SOUL_UPDATE_TOTAL_TIMEOUT_MS)
 	try {
-		return await executePipeline(controller.signal, logger)
+		return await executePipeline(signal ? AbortSignal.any([controller.signal, signal]) : controller.signal, logger)
 	} finally {
 		clearTimeout(timeout)
 	}
@@ -90,14 +93,22 @@ async function runPipelineWithTimeout(logger: RunLogger): Promise<SoulUpdateResu
 
 async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<SoulUpdateResult> {
 	// 1. Threshold gate
-	const gate = (await runReactionsScript(["count", "--threshold", String(SOUL_UPDATE_THRESHOLD)])) as {
+	const gate = (await runReactionsScript(
+		["count", "--threshold", String(SOUL_UPDATE_THRESHOLD)],
+		undefined,
+		signal,
+	)) as {
 		count?: number
 	}[]
 	if (!Array.isArray(gate) || gate.length === 0) return { status: "below-threshold" }
 	logStep(logger, "count", "Threshold met", `${gate[0]?.count ?? "?"} pending reactions`)
 
 	// 2. Fetch pending reactions with context
-	const reactions = (await runReactionsScript(["list", "--limit", String(SOUL_UPDATE_FETCH_LIMIT)])) as unknown[]
+	const reactions = (await runReactionsScript(
+		["list", "--limit", String(SOUL_UPDATE_FETCH_LIMIT)],
+		undefined,
+		signal,
+	)) as unknown[]
 	if (!Array.isArray(reactions) || reactions.length === 0) {
 		throw new Error("Reaction gate passed but no reactions were fetched")
 	}
@@ -124,14 +135,14 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 		const reason =
 			judgment.replace(/^NO_CHANGE_WARRANTED:\s*/i, "").trim() ||
 			judgment.trim().replace(/^CHANGE_WARRANTED:\s*/i, "")
-		await markReactionsProcessed(reactions)
+		await markReactionsProcessed(reactions, signal)
 		return { status: "no-change", reason, reactions: reactions.length }
 	}
 
 	// 7. MAGI brief gate
 	const magiBriefVerdict = await magiStep(deps, "magi-brief.md", { summaries, brief: judgment, soul })
 	if (!magiBriefVerdict.includes("CONSENSUS: approve")) {
-		await markReactionsProcessed(reactions)
+		await markReactionsProcessed(reactions, signal)
 		return { status: "magi-rejected", reactions: reactions.length }
 	}
 
@@ -161,11 +172,12 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 		magiFeedback = magiReview
 	}
 	if (!approved) {
-		await markReactionsProcessed(reactions)
+		await markReactionsProcessed(reactions, signal)
 		return { status: "not-approved", iterations, reactions: reactions.length }
 	}
 
 	// 9. Persist via the versioned identity store + read-back verify
+	signal.throwIfAborted()
 	const versionsBefore = listIdentityVersions(CLARA_SCOPE_ID).length
 	saveIdentity(CLARA_SCOPE_ID, currentDraft)
 	const written = getIdentity(CLARA_SCOPE_ID)
@@ -173,7 +185,7 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 	const version = listIdentityVersions(CLARA_SCOPE_ID)[0]?.version ?? versionsBefore + 1
 
 	// 10. Mark reactions processed
-	await markReactionsProcessed(reactions)
+	await markReactionsProcessed(reactions, signal)
 	return { status: "updated", version, reactions: reactions.length }
 }
 
@@ -279,9 +291,9 @@ async function complete(
 // session DBs — same CLI surface the old task used)
 // ---------------------------------------------------------------------------
 
-function runReactionsScript(args: string[], stdin?: string): Promise<unknown> {
+function runReactionsScript(args: string[], stdin?: string, signal?: AbortSignal): Promise<unknown> {
 	return new Promise((resolve, reject) => {
-		const child = spawn(process.execPath, [join(appRoot(), "scripts", "soul-reactions.mjs"), ...args])
+		const child = spawn(process.execPath, [join(appRoot(), "scripts", "soul-reactions.mjs"), ...args], { signal })
 		let stdout = ""
 		let stderr = ""
 		const timer = setTimeout(() => child.kill("SIGKILL"), REACTIONS_SCRIPT_TIMEOUT_MS)
@@ -314,8 +326,8 @@ function runReactionsScript(args: string[], stdin?: string): Promise<unknown> {
 	})
 }
 
-async function markReactionsProcessed(reactions: unknown[]): Promise<void> {
-	const result = (await runReactionsScript(["mark"], JSON.stringify(reactions))) as { ok?: boolean } | null
+async function markReactionsProcessed(reactions: unknown[], signal?: AbortSignal): Promise<void> {
+	const result = (await runReactionsScript(["mark"], JSON.stringify(reactions), signal)) as { ok?: boolean } | null
 	if (result?.ok !== true) throw new Error("Failed to mark reactions as processed")
 }
 
@@ -337,17 +349,24 @@ function logStep(logger: RunLogger, stepId: string, stepLabel: string, content: 
 
 let pendingTimer: ReturnType<typeof setTimeout> | null = null
 let inFlight = false
+let schedulerStarted = false
+let scheduledController: AbortController | null = null
+let scheduledRun: Promise<SoulUpdateResult> | null = null
 
 export function startSoulUpdate(): void {
-	if (pendingTimer) return
+	if (schedulerStarted) return
+	schedulerStarted = true
 	pendingTimer = scheduleNextRun()
 }
 
-export function stopSoulUpdate(): void {
+export async function stopSoulUpdate(): Promise<void> {
+	schedulerStarted = false
+	scheduledController?.abort()
 	if (pendingTimer) {
 		clearTimeout(pendingTimer)
 		pendingTimer = null
 	}
+	await scheduledRun?.catch(() => undefined)
 }
 
 export function msUntilNextRun(now: Date = new Date()): number {
@@ -364,6 +383,7 @@ function scheduleNextRun(): ReturnType<typeof setTimeout> {
 }
 
 async function fireSoulUpdate(): Promise<void> {
+	if (!schedulerStarted) return
 	if (pendingTimer) {
 		clearTimeout(pendingTimer)
 		pendingTimer = null
@@ -374,13 +394,17 @@ async function fireSoulUpdate(): Promise<void> {
 		if (!isSoulUpdateEnabled(settings)) return
 		inFlight = true
 		try {
-			await runSoulUpdate("schedule")
+			scheduledController = new AbortController()
+			scheduledRun = runSoulUpdate("schedule", scheduledController.signal)
+			await scheduledRun
 		} catch (error) {
 			console.error("[soul-update] scheduled run failed:", error instanceof Error ? error.message : String(error))
 		} finally {
 			inFlight = false
+			scheduledController = null
+			scheduledRun = null
 		}
 	} finally {
-		pendingTimer = scheduleNextRun()
+		if (schedulerStarted) pendingTimer = scheduleNextRun()
 	}
 }

@@ -1,19 +1,27 @@
+import { shutdownAudioPlayback } from "$lib/server/integrations/audio-output"
+import { stopChatRuns } from "$lib/server/chat/run-state"
+import { shutdownHimalaya } from "$lib/server/integrations/himalaya"
+import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
+import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
 import { errorMessage } from "@clara/shared"
-import { startAutonomy } from "$lib/server/autonomy/service"
-import { startPipeEdge } from "$lib/server/edge"
+import { startAutonomy, stopAutonomy } from "$lib/server/autonomy/service"
+import { startPipeEdge, stopPipeEdge } from "$lib/server/edge"
 import { loadDeviceSettings } from "$lib/server/core/settings"
-import { startActivityHeartbeat } from "$lib/server/observability/activity"
-import { startSoulUpdate } from "$lib/server/soul/update"
-import { registerMobileNotificationMirror } from "$lib/server/notifications/chat-mirror"
-import { startAutomationScheduler } from "$lib/server/automations/scheduler"
-import { startAutomationEventDispatcher } from "$lib/server/automations/dispatcher"
-import { startClaraAutomationEventBridge } from "$lib/server/automations/clara-events"
-import { reconcileMcpPool } from "$lib/server/integrations/mcp-pool"
-import { configureVoiceListener } from "$lib/server/audio/voice-listener"
-import { configureDefaultBreathing } from "$lib/server/integrations/breathing"
+import { startActivityHeartbeat, stopActivityHeartbeat } from "$lib/server/observability/activity"
+import { startSoulUpdate, stopSoulUpdate } from "$lib/server/soul/update"
+import {
+	registerMobileNotificationMirror,
+	unregisterMobileNotificationMirror,
+} from "$lib/server/notifications/chat-mirror"
+import { startAutomationScheduler, stopAutomationScheduler } from "$lib/server/automations/scheduler"
+import { startAutomationEventDispatcher, stopAutomationEventDispatcher } from "$lib/server/automations/dispatcher"
+import { startClaraAutomationEventBridge, stopClaraAutomationEventBridge } from "$lib/server/automations/clara-events"
+import { reconcileMcpPool, shutdownPool } from "$lib/server/integrations/mcp-pool"
+import { configureVoiceListener, shutdownVoiceListener } from "$lib/server/audio/voice-listener"
+import { configureDefaultBreathing, shutdownBreathing } from "$lib/server/integrations/breathing"
 
-import { startChatMessageQueue } from "$lib/server/chat/message-queue"
-import { startToolJobs } from "$lib/server/tools/jobs/service"
+import { startChatMessageQueue, stopChatMessageQueue } from "$lib/server/chat/message-queue"
+import { startToolJobs, stopToolJobs } from "$lib/server/tools/jobs/service"
 
 let started = false
 
@@ -42,4 +50,44 @@ export function startBackgroundServices(): void {
 	startSoulUpdate()
 	registerMobileNotificationMirror()
 	startPipeEdge()
+}
+
+/** All process-owned services are stopped here; integrations never exit the process. */
+export async function stopBackgroundServices(): Promise<void> {
+	const attempt = (stop: () => unknown): Promise<unknown> => {
+		try {
+			return Promise.resolve(stop())
+		} catch (error) {
+			return Promise.reject(error instanceof Error ? error : new Error(errorMessage(error)))
+		}
+	}
+	// Invoke quiescence synchronously before aborting or awaiting active work.
+	const quiescing = [
+		stopChatMessageQueue,
+		stopAutomationScheduler,
+		stopAutomationEventDispatcher,
+		stopClaraAutomationEventBridge,
+		stopSoulUpdate,
+		stopActivityHeartbeat,
+		stopAutonomy,
+	].map(attempt)
+	const workers = [
+		stopChatRuns,
+		stopToolJobs,
+		shutdownVoiceListener,
+		shutdownAudioPlayback,
+		shutdownBreathing,
+		stopPipeEdge,
+		shutdownHimalaya,
+	].map(attempt)
+	const results = await Promise.allSettled([...quiescing, ...workers])
+	const integrations = await Promise.allSettled(
+		[unregisterMobileNotificationMirror, shutdownPool, shutdownPlaybackMeter, shutdownInputMeter].map(attempt),
+	)
+	const errors = [...results, ...integrations].filter((result) => result.status === "rejected")
+	if (errors.length)
+		throw new AggregateError(
+			errors.map((result): unknown => result.reason),
+			"Core shutdown failed",
+		)
 }

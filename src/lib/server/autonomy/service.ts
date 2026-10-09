@@ -38,11 +38,14 @@ export interface AutonomyTickOptions {
 	isAgentBusy?: () => boolean
 	runTurn?: (input: AutonomyTurnInput) => Promise<string>
 	sessionsHandle?: ReturnType<typeof getSessionsHandle>
+	signal?: AbortSignal
 }
 
 const autonomyTimers: Partial<Record<AutonomyKind, ReturnType<typeof setInterval>>> = {}
 const autonomyTimerIntervals: Partial<Record<AutonomyKind, number>> = {}
 let autonomyStarted = false
+let timerGeneration = 0
+let scheduledController = new AbortController()
 let tickInProgress: Promise<void> | null = null
 const pendingScheduledKinds = new Set<AutonomyKind>()
 
@@ -51,6 +54,7 @@ export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promis
 	const now = options.now ?? Date.now()
 	const userId = kind === "generic" ? GLOBAL_TASK_USER_ID : (options.userId ?? DEFAULT_USER_ID)
 	const settings = expandSettings(options.settings ?? (await runWithUserContext(userId, () => loadSettings())))
+	options.signal?.throwIfAborted()
 	return runWithUserContext(userId, () => runAutonomyTickForSession({ ...options, kind, now, userId, settings }))
 }
 
@@ -95,6 +99,7 @@ async function runAutonomyTickForSession(
 	}
 
 	try {
+		options.signal?.throwIfAborted()
 		emitAutonomyActivity(kind, "started", { scope: "autonomy", userId })
 		const prompt = buildAutonomyPrompt({ userId, context: context.text, now, kind })
 		const runTurn = options.runTurn ?? runScheduledChatTurn
@@ -111,10 +116,21 @@ async function runAutonomyTickForSession(
 export function startAutonomy(): void {
 	if (autonomyStarted) return
 	autonomyStarted = true
+	scheduledController = new AbortController()
 	void startAutonomyTimers().catch((error: unknown) => {
 		console.error("Autonomy startup failed:", error instanceof Error ? error.message : String(error))
 		autonomyStarted = false
 	})
+}
+
+export async function stopAutonomy(): Promise<void> {
+	autonomyStarted = false
+	scheduledController.abort()
+	timerGeneration++
+	stopAutonomyTimer("generic")
+	stopAutonomyTimer("user")
+	pendingScheduledKinds.clear()
+	await tickInProgress
 }
 
 export async function reloadAutonomyTimers(): Promise<void> {
@@ -123,7 +139,9 @@ export async function reloadAutonomyTimers(): Promise<void> {
 }
 
 async function startAutonomyTimers(): Promise<void> {
+	const generation = timerGeneration
 	const settings = expandSettings(await loadSettings())
+	if (!autonomyStarted || generation !== timerGeneration) return
 	const autonomy = normalizeAutonomySettings(settings.autonomy)
 	for (const kind of ["generic", "user"] as const) {
 		const momentSettings = autonomy[kind]
@@ -149,7 +167,7 @@ function startAutonomyTimer(kind: AutonomyKind, intervalMs: number): void {
 
 async function drainScheduledAutonomy(): Promise<void> {
 	try {
-		while (pendingScheduledKinds.size > 0) {
+		while (autonomyStarted && pendingScheduledKinds.size > 0) {
 			const kind = pendingScheduledKinds.values().next().value!
 			pendingScheduledKinds.delete(kind)
 			try {
@@ -163,24 +181,30 @@ async function drainScheduledAutonomy(): Promise<void> {
 		}
 	} finally {
 		tickInProgress = null
-		if (pendingScheduledKinds.size > 0) tickInProgress = drainScheduledAutonomy()
+		if (autonomyStarted && pendingScheduledKinds.size > 0) tickInProgress = drainScheduledAutonomy()
 	}
 }
 
 async function runScheduledAutonomy(kind: AutonomyKind): Promise<void> {
 	if (kind === "generic") {
-		await runAutonomyTick({ kind })
+		await runAutonomyTick({ kind, signal: scheduledController.signal })
 		return
 	}
 	const profiles = await loadProfileRecords()
-	await runUserAutonomyProfiles(profiles)
+	await runUserAutonomyProfiles(
+		profiles,
+		(userId) => runAutonomyTick({ kind: "user", userId, signal: scheduledController.signal }),
+		() => autonomyStarted,
+	)
 }
 
 export async function runUserAutonomyProfiles(
 	profiles: { id: string }[],
 	runTick: (userId: string) => Promise<unknown> = (userId) => runAutonomyTick({ kind: "user", userId }),
+	shouldContinue: () => boolean = () => true,
 ): Promise<void> {
 	for (const profile of profiles) {
+		if (!shouldContinue()) break
 		if (profile.id === GLOBAL_TASK_USER_ID) continue
 		try {
 			await runTick(profile.id)

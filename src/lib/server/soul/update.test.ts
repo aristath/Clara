@@ -329,8 +329,8 @@ describe("scheduling", () => {
 		expect(msUntilNextRun(new Date("2026-08-21T23:59:59"))).toBe(3 * 3600_000 + 1000)
 	})
 
-	afterEach(() => {
-		stopSoulUpdate()
+	afterEach(async () => {
+		await stopSoulUpdate()
 		vi.useRealTimers()
 	})
 

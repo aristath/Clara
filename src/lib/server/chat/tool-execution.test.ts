@@ -165,7 +165,7 @@ describe("executeToolCalls", () => {
 	)
 
 	it("keeps status tool traces visible", async () => {
-		const onTrace = vi.fn()
+		const onParts = vi.fn()
 
 		const messages = await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
@@ -173,12 +173,11 @@ describe("executeToolCalls", () => {
 			toolCalls: [toolCall("set_status")],
 			workspace: "/tmp",
 			toolExposure: exposure(),
-			onTrace,
+			onParts,
 		})
 
-		const trace = onTrace.mock.calls.map((call) => call[0] as string).join("")
-		expect(trace).toContain("Tool call: `set_status`")
-		expect(trace).toContain("Tool result: `set_status`")
+		expect(onParts.mock.calls[0][0]).toMatchObject([{ type: "tool_call", name: "set_status" }])
+		expect(onParts.mock.calls[1][0]).toMatchObject([{ type: "tool_result", name: "set_status" }])
 		expect(messages).toEqual([{ role: "tool", tool_call_id: "call-set_status", content: "ok" }])
 	})
 
@@ -204,7 +203,7 @@ describe("executeToolCalls", () => {
 		})
 	})
 
-	it("emits structured parts and traces in exact execution chronology", async () => {
+	it("emits canonical parts in exact execution chronology", async () => {
 		const timeline: string[] = []
 
 		await executeToolCalls({
@@ -217,26 +216,18 @@ describe("executeToolCalls", () => {
 				for (const part of parts)
 					timeline.push(`part:${part.type}:${"name" in part ? part.name : part.assetId}`)
 			},
-			onTrace: (trace) => {
-				const match = /Tool (call|result): `([^`]+)`/.exec(trace)
-				timeline.push(`trace:${match?.[1]}:${match?.[2]}`)
-			},
 		})
 
 		expect(timeline).toEqual([
 			"part:tool_call:first",
-			"trace:call:first",
 			"part:tool_result:first",
-			"trace:result:first",
 			"part:tool_call:second",
-			"trace:call:second",
 			"part:tool_result:second",
-			"trace:result:second",
 		])
 	})
 
 	it("refuses tools denied by the active permission profile", async () => {
-		const onTrace = vi.fn()
+		const onParts = vi.fn()
 
 		const messages = await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
@@ -244,15 +235,15 @@ describe("executeToolCalls", () => {
 			toolCalls: [toolCall("run_shell")],
 			workspace: "/tmp",
 			toolExposure: exposure({ error: new Error('Tool "run_shell" is denied for Autonomy.') }),
-			onTrace,
+			onParts,
 		})
 
 		expect(messages[0].content).toContain('Tool "run_shell" is denied for Autonomy')
 	})
 
-	it("materializes tool results before persisting, tracing, or returning them", async () => {
+	it("materializes tool results before persisting or returning them", async () => {
 		const oversized = "x".repeat(70_000)
-		const onTrace = vi.fn()
+		const onParts = vi.fn()
 		mocks.materializeToolResult.mockResolvedValueOnce({
 			contextResult: "Saved at @/tool-results/result.txt",
 			file: { path: "@/tool-results/result.txt" },
@@ -265,7 +256,7 @@ describe("executeToolCalls", () => {
 			toolCalls: [toolCall("run_shell")],
 			workspace: "/tmp",
 			toolExposure: exposure({ result: oversized }),
-			onTrace,
+			onParts,
 		})
 
 		expect(mocks.materializeToolResult).toHaveBeenCalledWith({
@@ -276,7 +267,7 @@ describe("executeToolCalls", () => {
 		})
 		expect(messages[0].content).toContain("Saved at @/tool-results/result.txt")
 		expect(messages[0].content).not.toContain(oversized)
-		const trace = onTrace.mock.calls.map((call) => call[0] as string).join("")
+		const trace = JSON.stringify(onParts.mock.calls)
 		expect(trace).toContain("Saved at @/tool-results/result.txt")
 		expect(trace).not.toContain(oversized)
 	})

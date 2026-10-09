@@ -5,7 +5,8 @@ Exports point to source files; this is a private npm workspace, not a separately
 published SDK. [package.json](package.json) is the export map.
 
 - [types.ts](src/types.ts): API, settings, chat stream, and shared domain shapes.
-- [chat-content.ts](src/chat-content.ts): versioned content parts and compatibility parsing.
+- [chat-content.ts](src/chat-content.ts): content editing and attachment helpers.
+- [display-content.ts](src/display-content.ts): read-only historical inline tool trace compatibility.
 - [client.ts](src/client.ts): HTTP client and authenticated asset/stream handling.
 - [streams.ts](src/streams.ts): structured chat event parsing/encoding.
 - [slash-commands.ts](src/slash-commands.ts): web command metadata/parsing.
