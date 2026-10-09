@@ -54,7 +54,9 @@ apply, including already-running native image inference.
 
 The ledger retains complete typed results, arguments, external operation receipts,
 and attachments. Model-facing output is a bounded projection; workflow execution
-still receives full typed data. Large iteration pages use one total byte budget,
+still receives full typed data. The legacy `streamWithTools` adapter also uses
+the shared materializer, bounded wire projection, and final request preflight.
+Large iteration pages use one total byte budget,
 return the actual `next_offset`, and reference exact stored iteration output.
 
 `read_tool_result` accepts these session-owned references:

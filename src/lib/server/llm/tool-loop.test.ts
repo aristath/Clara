@@ -22,6 +22,61 @@ function chunkStream(chunks: unknown[]) {
 }
 
 describe("streamWithTools", () => {
+	it("uses bounded durable output and a final request budget in the legacy adapter too", async () => {
+		const huge = "x".repeat(3_000_000)
+		const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
+		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+			requests.push(structuredClone(request))
+			return Promise.resolve(
+				chunkStream([
+					{
+						choices: [
+							{
+								delta:
+									requests.length === 1
+										? {
+												tool_calls: [
+													{
+														index: 0,
+														id: "large-legacy-result",
+														function: { name: "mcp__large__read", arguments: "{}" },
+													},
+												],
+											}
+										: { content: "Done." },
+							},
+						],
+					},
+				]),
+			)
+		})
+		const client = { chat: { completions: { create } } } as unknown as OpenAI
+		const callTool = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: huge }] }))
+		const lease: MCPPoolLease = {
+			handles: () => [
+				{
+					name: "large",
+					transport: "stdio",
+					client: { callTool } as never,
+					tools: [{ name: "read", inputSchema: { type: "object", properties: {} } }],
+				},
+			],
+			states: () => [],
+			ensureConnected: () => Promise.resolve(null),
+			release: () => Promise.resolve(),
+		}
+		for await (const _chunk of streamWithTools(client, "model", "Read the saved data", lease, {
+			contextWindow: 64_000,
+		})) {
+			/* drain */
+		}
+		expect(callTool).toHaveBeenCalledOnce()
+		expect(requests).toHaveLength(2)
+		expect(JSON.stringify(requests[1].messages)).not.toContain(huge)
+		expect(JSON.stringify(requests[1].messages)).toContain("job:")
+		expect(Buffer.byteLength(JSON.stringify(requests[1].messages))).toBeLessThan(12_000)
+		expect(requests[1].max_tokens).toBe(16_000)
+	})
 	it("exposes the weekday in model-visible date guidance", async () => {
 		const create = vi.fn(() => Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])))
 		const client = {
