@@ -48,7 +48,13 @@ import {
 	releaseToolJobFailures,
 	toolJobResumeMessages,
 } from "./tool-job-failures"
-import { TOOL_RECOVERY_INSTRUCTIONS, acknowledgeToolCheckpoints, checkpointMessage } from "./tool-checkpoints"
+import {
+	TOOL_RECOVERY_INSTRUCTIONS,
+	acknowledgeToolCheckpoints,
+	checkpointMessage,
+	combineToolCheckpoints,
+} from "./tool-checkpoints"
+import { currentUserId } from "../core/users"
 import { resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "./request-budget"
 
@@ -245,24 +251,23 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					typeof message.content === "string" && message.content.startsWith("Runtime tool checkpoint "),
 			)
 			if (checkpoints.length) {
-				const replacements = new Map(
-					checkpoints.map((message) => [
-						message,
-						{
-							...message,
-							content: checkpointMessage(
-								getSessionsHandle().db,
-								(message.content as string).split("\n", 1)[0].slice("Runtime tool checkpoint ".length),
-								run.sessionId,
-								Math.floor(resultContextBudget(activeContextWindow) / checkpoints.length),
-							),
-						},
-					]),
+				const db = getSessionsHandle().db
+				const ids = checkpoints.map((message) =>
+					(message.content as string).split("\n", 1)[0].slice("Runtime tool checkpoint ".length),
 				)
-				currentMessages = currentMessages.map((message) => replacements.get(message) ?? message)
-				pendingTransientMessages = pendingTransientMessages.map(
-					(message) => replacements.get(message) ?? message,
-				)
+				const id = ids.length === 1 ? ids[0] : combineToolCheckpoints(db, ids, run.sessionId, currentUserId())
+				const combined = {
+					...checkpoints[0],
+					content: checkpointMessage(db, id, run.sessionId, resultContextBudget(activeContextWindow)),
+				}
+				const checkpointSet = new Set(checkpoints)
+				const replace = (messages: typeof currentMessages) =>
+					messages.flatMap((message) =>
+						checkpointSet.has(message) ? (message === checkpoints[0] ? [combined] : []) : [message],
+					)
+				currentMessages = replace(currentMessages)
+				pendingTransientMessages = replace(pendingTransientMessages)
+				if (ids.length > 1) persistCheckpoints([combined])
 			}
 			currentMessages = boundModelToolMessages(
 				currentMessages,

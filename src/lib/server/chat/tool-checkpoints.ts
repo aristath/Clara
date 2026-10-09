@@ -202,6 +202,18 @@ export function checkpointMessage(db: Database, id: string, sessionId: string, b
 	return `${PREFIX}${id}\n${JSON.stringify(checkpointPage(db, id, sessionId, 0, Math.max(256, budget - 128)))}`
 }
 
+/** One manifest budget covers simultaneous restart and background-continuation events. */
+export function combineToolCheckpoints(db: Database, ids: string[], sessionId: string, userId: string): string {
+	const jobs = ids.flatMap((id) => {
+		const row = db
+			.prepare("SELECT job_ids FROM tool_context_checkpoints WHERE id=? AND session_id=?")
+			.get(id, sessionId) as { job_ids: string } | undefined
+		if (!row) throw new Error("Tool recovery checkpoint does not belong to this conversation")
+		return JSON.parse(row.job_ids) as string[]
+	})
+	return createToolCheckpoint(db, jobs, sessionId, userId)
+}
+
 export function acknowledgeToolCheckpoints(db: Database, contents: string[], runId: string): void {
 	initializeToolCheckpoints(db)
 	for (const content of contents) {
