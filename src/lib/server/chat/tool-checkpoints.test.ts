@@ -137,6 +137,7 @@ describe("durable bounded tool context", () => {
 		workflows.ensure(job.id, 0)
 		workflows.finish(job.id, 0, "succeeded", result)
 		const rows = workflows.contextPage(job.id, 0, 100)
+		expect(rows[0].result?.ok).toBe(true)
 		expect(Buffer.byteLength(JSON.stringify(rows))).toBeLessThan(1_024)
 		const id = `loop:${job.id}:0:result`
 		let full = "",
