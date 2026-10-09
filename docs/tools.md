@@ -58,7 +58,7 @@ reason; opening it retries connection without disturbing healthy servers.
   See [Himalaya](himalaya.md).
 - Phone: approved notification/contact/context/health reads and durable reviewed
   device commands. The [Android guides](README.md#android-companion) describe each boundary.
-- Notifications/status/identity: durable alerts, visible terminal status, and
+- Notifications/status/identity: durable alerts, visible assistant status, and
   reviewed identity proposals. See [notifications](notifications.md) and [identity](identity.md).
 
 Path-like strings support `@/` and `~/` after JSON parsing. This includes nested

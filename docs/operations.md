@@ -7,10 +7,17 @@ one-command installer. The production host is `clara.local`, checkout
 
 ## Service ownership and boot
 
-[clara-tui-window.service](../systemd/clara-tui-window.service) launches Ptyxis and
-`npm start` in the toolbox; the TUI starts port 3000. It requires the toolbox
-service and wants Postgres/auxiliary services. `clara.service` references in older
-audits do not identify the current primary runtime.
+[clara.service](../systemd/clara.service) runs `build/index.js` in the toolbox
+without interactive stdin or a graphical-session dependency. It requires the
+toolbox service, wants Postgres/auxiliary services, and starts at the user manager's
+default target. It explicitly signals and waits for the container process during
+shutdown so a replacement cannot leave an orphan on port 3000. The server drains
+its queue, tool-job supervision, host audio, Pipe, and HTTP resources on SIGTERM;
+shutdown has a 25-second deadline inside the unit's 30-second stop timeout.
+
+This is the headless service template supplied by this branch. Existing desktop
+installations need the migration below; inspect the effective installed unit
+before treating a tracked template as the active runtime.
 
 [self-update.service](../systemd/self-update.service) runs the installed
 `~/self-update.sh`, whose tracked template is
@@ -22,7 +29,7 @@ Toolbox initialization can stop containers, so the unit orders independent
 Postgres/search/tunnel services after it.
 
 [clara-postgres.service](../systemd/clara-postgres.service) attaches Podman so
-systemd observes exits, owns restart policy, and checks `pg_isready`. The TUI
+systemd observes exits, owns restart policy, and checks `pg_isready`. Clara
 wants database startup but stays alive through database recovery. URL summarizer,
 Firefox MCP, browser search, inference router, CPU ASR, and B60 image/TTS have
 independent services. Some units belong to separately installed repositories;
@@ -30,7 +37,7 @@ tracked templates alone are not proof of their effective configuration.
 
 A read-only check on 2026-10-08 found the live checkout at `3a9cc571`, matching the
 base commit of the local checkout. Local in-progress tool-job changes are
-documented separately in [tool jobs](tool-jobs.md). The TUI, PostgreSQL, inference router, URL
+documented separately in [tool jobs](tool-jobs.md). Clara, PostgreSQL, inference router, URL
 summarizer, CPU ASR, and B60 TTS units were active. ASR reported resident
 `Qwen3-ASR-0.6B`, CPU/Transformers, pinned revision
 `5eb144179a02acc5e5ba31e748d22b0cf3e303b0`. This is a dated observation, not an
@@ -43,9 +50,9 @@ ssh clara.local
 hostname
 git -C /var/home/aristath/clara rev-parse HEAD
 systemctl --user list-jobs
-systemctl --user show clara-tui-window.service -p ActiveState -p SubState -p ExecStart
+systemctl --user show clara.service -p ActiveState -p SubState -p ExecStart
 systemctl --user status clara-postgres.service inference-router.service
-journalctl --user -u clara-tui-window.service -n 100 --no-pager
+journalctl --user -u clara.service -n 100 --no-pager
 journalctl --user -u self-update.service -n 100 --no-pager
 ss -ltn
 curl --fail --max-time 5 http://127.0.0.1:8894/v1/asr
@@ -77,7 +84,7 @@ Complete the [development gate](development.md) before activation. Account for
 active chat/queue/model/audio work before restarting. When deployment is authorized:
 
 ```sh
-systemctl --user restart clara-tui-window.service
+systemctl --user restart clara.service
 ```
 
 Then prove the effective unit/process started the intended build, authenticated
@@ -85,6 +92,33 @@ health/affected API behavior, and the web bundle actually served. Build success,
 Git SHA, and running service status each prove different things. Inspect again
 after the restart settles. Android packaging/install and model provisioners are
 separate release operations; see their guides.
+
+## Migrate an existing desktop installation
+
+Build and qualify the intended release before changing supervision. Preserve
+custom environment/override settings when installing the new Core unit. During
+the authorized activation, disable the old window launcher and stop its container
+process before enabling the standalone server:
+
+```sh
+(
+set -e
+systemctl --user disable --now clara-tui-window.service
+podman exec --user aristath -w /var/home/aristath/clara clara \
+  bash scripts/stop-legacy-clara.sh
+install -m 644 systemd/clara.service ~/.config/systemd/user/clara.service
+install -m 644 systemd/self-update.service ~/.config/systemd/user/self-update.service
+systemctl --user daemon-reload
+systemctl --user enable --now clara.service
+)
+```
+
+[The migration cleanup](../scripts/stop-legacy-clara.sh) sends SIGTERM and waits up
+to 25 seconds for the old Node process to exit. It then sends SIGKILL if needed
+and waits up to five more seconds. An already stopped process succeeds; a signal
+or verification failure stops the command block before Core is enabled. The Core
+unit no longer opens a desktop window. Open `/app/overview` in a browser; Android continues to
+connect through the same API/Pipe endpoints and stored device identities.
 
 ## Backup and restoration
 

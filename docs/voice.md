@@ -4,8 +4,7 @@
 speech is stored as a WAV asset and attached automatically to the assistant's
 message. Web users can play, pause and download it and reveal its transcript.
 Android downloads through the authenticated, hash-verified Clara pipe and uses
-the existing shared audio player. Cached clips remain playable offline. Terminal
-users can run `/audio N` to open a clip in the desktop audio player.
+the existing shared audio player. Cached clips remain playable offline.
 
 Each chat's **Chat settings** (web and Android) has **Use TTS on this chat**.
 It is off by default and saved per chat. The model receives `tts_enabled` and
@@ -113,11 +112,11 @@ systemctl --user daemon-reload
 systemctl --user restart qwen3-tts-b60.service
 systemctl --user disable --now qwen3-asr-stream-b60.service
 systemctl --user enable --now qwen3-asr-cpu.service
-systemctl --user restart clara-tui-window.service
+systemctl --user restart clara.service
 curl --fail http://127.0.0.1:8894/v1/asr
 ```
 
-The configure script installs the CPU unit and updates the existing TUI and
+The configure script installs the CPU unit and updates the Core service and
 TTS gateway environment, preserving their supervision and saving backups. Clara
 routes recognition directly to `ASR_BASE_URL=http://127.0.0.1:8894`; the gateway
 also forwards its legacy ASR routes independently of the GPU reservation when
@@ -297,8 +296,8 @@ failure; it never silently switches to another speaker or regenerates speech.
 PipeWire playback requests explicitly disable fallback and reconnection to
 another sink. Only one Clara stream plays at a time; Stop playback interrupts it.
 
-The web attachment's Play on Clara button and the TUI `/audio N` command use this
-same setting. Browser audio controls and Android chat audio controls play on
+The web attachment's Play on Clara button uses this setting.
+Browser audio controls and Android chat audio controls play on
 that client device. Android Runtime settings also offer the host output selector
 and autoplay switch; use Refresh settings to reload connected host devices.
 Authenticated endpoints are `GET /api/audio/outputs`, `POST /api/audio/playback`

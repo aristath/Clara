@@ -1,0 +1,22 @@
+[Unit]
+Description=Clara Core API and background services
+After=clara-box.service clara-postgres.service self-update.service
+Requires=clara-box.service
+Wants=clara-postgres.service self-update.service clara-browser-search.service clara-firefox-mcp-http.service clara-url-summarizer.service
+
+[Service]
+Type=simple
+WorkingDirectory=/var/home/aristath/clara
+# Podman exec processes run in the container's cgroup. Stop the server explicitly
+# and wait for it to exit before allowing a replacement to bind port 3000.
+ExecStartPre=-/usr/bin/podman exec --user aristath clara /usr/bin/pkill -TERM -f '(^|/)node build/index[.]js$'
+ExecStartPre=/usr/bin/podman exec --user aristath clara /usr/bin/bash -c 'while pgrep -f "(^|/)node build/index[.]js$" >/dev/null; do sleep 0.1; done'
+ExecStart=/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath --env CLARA_ASR_BACKEND=qwen --env ASR_BASE_URL=http://127.0.0.1:8894 -w /var/home/aristath/clara clara /usr/bin/node build/index.js
+ExecStop=/usr/bin/podman exec --user aristath clara /usr/bin/bash -c 'pkill -TERM -f "(^|/)node build/index[.]js$" || true; while pgrep -f "(^|/)node build/index[.]js$" >/dev/null; do sleep 0.1; done'
+ExecStopPost=-/usr/bin/podman exec --user aristath clara /usr/bin/pkill -KILL -f '(^|/)node build/index[.]js$'
+TimeoutStopSec=30
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

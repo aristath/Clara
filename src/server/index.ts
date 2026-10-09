@@ -1,3 +1,4 @@
 import { startClaraServer } from "./runtime"
+import { installServerShutdownHandlers } from "./shutdown"
 
-startClaraServer()
+installServerShutdownHandlers(startClaraServer())

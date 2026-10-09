@@ -47,6 +47,5 @@ interrupted; the error preserves the job ID and says it may finish in the
 background. A busy submission is not a successful queued job. Verify an accepted
 job ID and terminal backend result before claiming success.
 
-Web/Android use authenticated assets; the terminal can open image attachments in
-the host viewer. Saved assets live in the originating user's directory. See
+Web/Android use authenticated assets. Saved assets live in the originating user's directory. See
 [chat](chat.md), [storage](storage.md), and [API](api.md#attachments-and-files).

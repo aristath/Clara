@@ -15,8 +15,8 @@ for name, marker, flags in [
         },
     ),
     (
-        "clara-tui-window.service",
-        "--env TERM=xterm-256color",
+        "clara.service",
+        "--env HOME=/var/home/aristath",
         {
             "CLARA_ASR_BACKEND": "qwen",
             "ASR_BASE_URL": "http://127.0.0.1:8894",

@@ -311,7 +311,7 @@
 		"tools.todo_query.parameters.query.description": "Optional text to match against title, description, priority, tags, metadata, or due date.",
 		"tools.todo_query.parameters.done.description": "Optional filter: true for completed todos, false for open ones. Omit for all.",
 		"tools.todo_query.parameters.archived.description": "Choose active (the default), archived, or all todos.",
-		"tools.set_status.description": "Set your short visible status for Clara's terminal interface. Include an emoji when it helps.",
+		"tools.set_status.description": "Set your short visible status in Clara's interface. Include an emoji when it helps.",
 		"tools.set_status.parameters.text.description": "Short status text to show, for example \"🖖 Chilling\" or \"🛠️ Working on todos\".",
 		"tools.notify_user.description": "Send a notification to the user's paired devices. The user will be interrupted by the notification. Reserve this for things they actually need to see.",
 		"tools.notify_user.parameters.message.description": "Notification text.",

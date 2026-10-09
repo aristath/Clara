@@ -3,13 +3,13 @@
 
 from pathlib import Path
 
-path = Path.home() / ".config/systemd/user/clara-tui-window.service"
+path = Path.home() / ".config/systemd/user/clara.service"
 source = path.read_text()
 if "--env CLARA_ASR_BACKEND=qwen" not in source:
-    marker = "--env TERM=xterm-256color"
+    marker = "--env HOME=/var/home/aristath"
     if marker not in source:
-        raise SystemExit("Existing TUI unit has no recognized podman environment marker")
-    backup = path.with_name("clara-tui-window.service.before-qwen-asr")
+        raise SystemExit("Existing Core unit has no recognized podman environment marker")
+    backup = path.with_name("clara.service.before-qwen-asr")
     if not backup.exists():
         backup.write_text(source)
     path.write_text(source.replace(marker, marker + " --env CLARA_ASR_BACKEND=qwen"))
