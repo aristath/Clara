@@ -16,7 +16,9 @@ inside the `clara` toolbox independently of either client. See [operations](oper
 The production web interface is mounted at `/app/`. Development port 5174 proxies
 API traffic to 3000; preview uses 4174. The
 [application routes](../apps/clara-web/src/App.tsx) cover chat, overview, files,
-artifacts, profile, settings, memory, calendar, todos, skills, connect, and diagnostics.
+media library, profile, settings, memory, calendar, todos, skills, connect, and diagnostics.
+The [media library](media-library.md) manages saved images, audio, video, breathing
+presets, and other published files; the old artifacts route redirects there.
 There is no current Markdown task editor.
 
 Chat uses the [durable queue](chat-queue.md), indexed stream replay, raw transcript

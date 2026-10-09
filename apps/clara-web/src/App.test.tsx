@@ -12,7 +12,7 @@ vi.mock("@/client", () => ({
 }))
 vi.mock("./components/ProfileSwitcher", () => ({ ProfileSwitcher: () => <span>profile</span> }))
 vi.mock("./routes/Chat", () => ({ Chat: () => <span>Chat screen</span> }))
-vi.mock("./routes/Artifacts", () => ({ Artifacts: () => <span>Artifacts</span> }))
+vi.mock("./routes/MediaLibrary", () => ({ MediaLibrary: () => <span>Media library</span> }))
 vi.mock("./routes/Diagnostics", () => ({ Diagnostics: () => <span>Diagnostics</span> }))
 vi.mock("./routes/Overview", () => ({ Overview: () => <span>Overview</span> }))
 vi.mock("./routes/SettingsView", () => ({ SettingsView: () => <span>SettingsView</span> }))

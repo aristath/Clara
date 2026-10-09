@@ -34,6 +34,7 @@ describe("image tools", () => {
 		expect(names).toContain("generate_image")
 		expect(names).toContain("edit_image")
 		expect(names).toContain("attach_image")
+		expect(names).toContain("save_media")
 		expect(names).toContain("read_url")
 		expect(names).not.toContain("fetch_url")
 		expect(names).not.toContain("list_chat_memory_review_candidates")

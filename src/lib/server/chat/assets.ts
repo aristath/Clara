@@ -1,11 +1,12 @@
 import { execFile } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, mkdtemp, open, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { createReadStream } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, extname, join } from "node:path"
 import { promisify } from "node:util"
 import { firstNonEmpty } from "@clara/shared"
-import { stmts } from "../core/user-db"
+import { getSessionsHandle, stmts } from "../core/user-db"
 import { userDataDir } from "../core/users"
 import type { Asset, ImagePart } from "$lib/types/chat"
 
@@ -19,7 +20,11 @@ export class UnsupportedImageFormatError extends Error {
 	status = 415
 }
 
-interface AssetRow {
+export class AssetNotFoundError extends Error {
+	readonly code = "ASSET_NOT_FOUND"
+}
+
+export interface AssetRow {
 	id: string
 	storage_key: string
 	filename: string
@@ -115,6 +120,82 @@ export function listAssets(limit = 100): Asset[] {
 	return (stmts.listAssets.all(limit) as AssetRow[]).map(assetFromRow)
 }
 
+/** Publish a file of any type without buffering large videos in memory. */
+export async function saveAssetFile(path: string, filename: string, mimeType: string): Promise<Asset> {
+	const info = await stat(path)
+	if (!info.isFile()) throw new Error("Media source must be a regular file")
+	await mkdir(assetDir(), { recursive: true })
+	const id = randomUUID()
+	const storageKey = id + (extensionForMime(mimeType) ?? extname(filename).toLowerCase())
+	const destination = join(assetDir(), storageKey)
+	try {
+		await copyFile(path, destination)
+		const hash = createHash("sha256")
+		for await (const chunk of createReadStream(destination)) hash.update(chunk as Buffer)
+		const storedInfo = await stat(destination)
+		const handle = await open(destination, "r")
+		let dimensions: { width: number | null; height: number | null }
+		try {
+			const header = Buffer.alloc(64 * 1024)
+			const { bytesRead } = await handle.read(header, 0, header.length, 0)
+			dimensions = readImageDimensions(header.subarray(0, bytesRead), mimeType)
+		} finally {
+			await handle.close()
+		}
+		stmts.insertAsset.run(
+			id,
+			storageKey,
+			filename,
+			mimeType,
+			storedInfo.size,
+			hash.digest("hex"),
+			dimensions.width,
+			dimensions.height,
+			"tool",
+			Date.now(),
+		)
+	} catch (error) {
+		await rm(destination, { force: true })
+		throw error
+	}
+	return getAsset(id)!
+}
+
+export function validAssetFilename(value: unknown): string {
+	if (typeof value !== "string") throw new Error("filename must be a string")
+	const name = value.trim()
+	if (
+		!name ||
+		name === "." ||
+		name === ".." ||
+		Buffer.byteLength(name) > 255 ||
+		[...name].some(
+			(character) =>
+				character === "/" ||
+				character === "\\" ||
+				character.charCodeAt(0) < 32 ||
+				character.charCodeAt(0) === 127,
+		)
+	)
+		throw new Error("Filename must contain 1–255 bytes without path separators or control characters")
+	return name
+}
+
+export function renameAsset(id: string, filename: string): Asset | null {
+	getSessionsHandle().db.prepare("UPDATE assets SET filename = ? WHERE id = ?").run(validAssetFilename(filename), id)
+	return getAsset(id)
+}
+
+export async function deleteAsset(id: string): Promise<boolean> {
+	const path = getAssetPath(id)
+	if (!path) return false
+	// A missing file is still removable from the catalog; other filesystem errors retain the row.
+	await rm(path, { force: true })
+	getSessionsHandle().db.prepare("DELETE FROM assets WHERE id = ?").run(id)
+	dataUrlCache.delete(`${userDataDir()}:${id}`)
+	return true
+}
+
 export function getAssetPath(id: string): string | null {
 	const row = stmts.getAsset.get(id) as AssetRow | undefined
 	return row ? join(assetDir(), row.storage_key) : null
@@ -122,7 +203,7 @@ export function getAssetPath(id: string): string | null {
 
 export function getAssetLocalPath(id: string): string {
 	const path = getAssetPath(id)
-	if (!path) throw new Error(`Asset '${id}' not found`)
+	if (!path) throw new AssetNotFoundError(`Asset '${id}' not found`)
 	return path
 }
 
@@ -134,15 +215,17 @@ const DATA_URL_CACHE_LIMIT = 64
 const dataUrlCache = new Map<string, string>()
 
 export async function getAssetDataUrl(id: string): Promise<string> {
-	const cached = dataUrlCache.get(id)
+	const cacheKey = `${userDataDir()}:${id}`
+	// Check ownership/existence even when bytes were previously cached.
+	const row = stmts.getAsset.get(id) as AssetRow | undefined
+	if (!row) throw new AssetNotFoundError(`Asset '${id}' not found`)
+	const cached = dataUrlCache.get(cacheKey)
 	if (cached !== undefined) {
 		// Move to end of insertion order so it's evicted last under FIFO.
-		dataUrlCache.delete(id)
-		dataUrlCache.set(id, cached)
+		dataUrlCache.delete(cacheKey)
+		dataUrlCache.set(cacheKey, cached)
 		return cached
 	}
-	const row = stmts.getAsset.get(id) as AssetRow | undefined
-	if (!row) throw new Error(`Asset '${id}' not found`)
 	const buffer = await readFile(join(assetDir(), row.storage_key))
 	const mimeType = firstNonEmpty(sniffMime(buffer)) ?? row.mime_type
 	const normalized = await normalizeImageForModel(buffer, row.filename, mimeType)
@@ -151,11 +234,11 @@ export async function getAssetDataUrl(id: string): Promise<string> {
 		const firstKey = dataUrlCache.keys().next().value
 		if (firstKey !== undefined) dataUrlCache.delete(firstKey)
 	}
-	dataUrlCache.set(id, dataUrl)
+	dataUrlCache.set(cacheKey, dataUrl)
 	return dataUrl
 }
 
-function assetFromRow(row: AssetRow): Asset {
+export function assetFromRow(row: AssetRow): Asset {
 	return {
 		id: row.id,
 		filename: row.filename,

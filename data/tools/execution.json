@@ -1,4 +1,7 @@
 {
+	"save_media": {
+		"mode": "wait"
+	},
 	"attach_image": {
 		"mode": "async"
 	},

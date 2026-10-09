@@ -2,7 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { breathingPresetDir, getBreathingPreset, listBreathingPresets, validateBreathingWav } from "./breathing-presets"
+import {
+	listBreathingMediaFiles,
+	deleteBreathingPreset,
+	renameBreathingPreset,
+	editBreathingPresets,
+	breathingPresetDir,
+	getBreathingPreset,
+	listBreathingPresets,
+	validateBreathingWav,
+} from "./breathing-presets"
 
 const mocks = vi.hoisted(() => ({
 	root: "",
@@ -186,5 +195,44 @@ describe("breathing preset cache", () => {
 		})
 		await expect(getBreathingPreset("slow breathing")).rejects.toThrow(/15–120 seconds/)
 		expect(await listBreathingPresets()).toEqual([])
+	})
+})
+
+describe("breathing media inventory", () => {
+	it("lists and deletes incomplete presets without decoding their audio", async () => {
+		await mkdir(breathingPresetDir(), { recursive: true })
+		await writeFile(join(breathingPresetDir(), "broken.wav"), "partial audio")
+		await writeFile(join(breathingPresetDir(), "broken.json"), "invalid metadata")
+		const files = await listBreathingMediaFiles()
+		expect(files).toEqual([
+			expect.objectContaining({ filename: "broken.wav", displayName: "broken.wav", sizeBytes: 13 }),
+		])
+		await renameBreathingPreset("broken.wav", "Incomplete.wav")
+		expect((await listBreathingMediaFiles())[0].displayName).toBe("Incomplete.wav")
+		expect(await readFile(join(breathingPresetDir(), "broken.json"), "utf8")).toBe("invalid metadata")
+		await deleteBreathingPreset("broken.wav")
+		expect(await listBreathingMediaFiles()).toEqual([])
+		expect(await readdir(breathingPresetDir())).toEqual([])
+	})
+	it("blocks generation during edits and editing during generation", async () => {
+		await editBreathingPresets(async () => {
+			await expect(getBreathingPreset("calm")).rejects.toThrow("preset edit")
+		})
+		let finish!: () => void
+		const gate = new Promise<void>((resolve) => {
+			finish = resolve
+		})
+		mocks.run.mockImplementation(async (command, args) => {
+			await gate
+			return generate(command, args)
+		})
+		const pending = getBreathingPreset("calm")
+		try {
+			await vi.waitFor(() => expect(mocks.run).toHaveBeenCalledOnce())
+			await expect(editBreathingPresets(() => Promise.resolve())).rejects.toThrow("generation to complete")
+		} finally {
+			finish()
+			await pending
+		}
 	})
 })

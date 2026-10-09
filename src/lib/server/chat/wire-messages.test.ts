@@ -15,6 +15,30 @@ function assistant(parts: unknown[]): { role: "assistant"; content: unknown } {
 }
 
 describe("toWireMessages", () => {
+	it("keeps conversations usable after a previously attached asset is deleted", async () => {
+		getAssetDataUrlMock.mockRejectedValueOnce(
+			Object.assign(new Error("Asset removed"), { code: "ASSET_NOT_FOUND" }),
+		)
+		const messages = await toWireMessages({
+			role: "user",
+			content: {
+				version: 1,
+				parts: [
+					{ type: "text", text: "What about this?" },
+					{
+						type: "image",
+						assetId: "deleted-image",
+						filename: "old.png",
+						mimeType: "image/png",
+						source: "upload",
+					},
+				],
+			},
+		})
+		expect(JSON.stringify(messages)).toContain("no longer available in the media library")
+		expect(JSON.stringify(messages)).toContain("What about this?")
+		expect(JSON.stringify(messages)).not.toContain("image_url")
+	})
 	it("identifies speech transcriptions in model input and compaction without changing their visible text", async () => {
 		const message = {
 			role: "user" as const,

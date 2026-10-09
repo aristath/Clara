@@ -1,0 +1,136 @@
+import { join } from "node:path"
+import type { Asset, MediaLibraryOptions, MediaLibraryPage } from "@clara/shared"
+import { getSessionsHandle } from "../core/user-db"
+import { loadSettings, saveUserPreferences } from "../core/settings"
+import {
+	breathingPresetDir,
+	deleteBreathingPreset,
+	editBreathingPresets,
+	getBreathingMediaFile,
+	listBreathingMediaFiles,
+	renameBreathingPreset,
+	type BreathingMediaFile,
+} from "../integrations/breathing-presets"
+import { breathingSelection } from "../integrations/breathing-output"
+import { configureDefaultBreathing, endBreathing } from "../integrations/breathing"
+import {
+	assetFromRow,
+	deleteAsset,
+	getAsset,
+	getAssetPath,
+	renameAsset,
+	validAssetFilename,
+	type AssetRow,
+} from "./assets"
+
+const PRESET_PREFIX = "breathing:"
+
+function filenameSearch(value: string): string {
+	return value.normalize("NFKC").toLowerCase().replaceAll("ς", "σ")
+}
+
+function presetAsset(preset: BreathingMediaFile): Asset {
+	const id = PRESET_PREFIX + preset.filename
+	return {
+		id,
+		filename: preset.displayName,
+		mimeType: "audio/wav",
+		sizeBytes: preset.sizeBytes,
+		url: `/api/media/${encodeURIComponent(id)}`,
+		source: "breathing",
+		createdAt: preset.createdAt,
+	}
+}
+
+export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibraryPage> {
+	const limit = options.limit ?? 48
+	const offset = options.offset ?? 0
+	const clauses: string[] = []
+	const bindings: string[] = []
+	const search = filenameSearch(options.search?.trim() ?? "")
+	const db = getSessionsHandle().db
+	if (search) {
+		db.function("media_casefold", { deterministic: true }, (value: unknown) => filenameSearch(String(value)))
+		clauses.push("instr(media_casefold(filename), ?) > 0")
+		bindings.push(search)
+	}
+	if (options.kind && options.kind !== "all") {
+		clauses.push(
+			options.kind === "other"
+				? "mime_type NOT LIKE 'image/%' AND mime_type NOT LIKE 'audio/%' AND mime_type NOT LIKE 'video/%'"
+				: "mime_type LIKE ?",
+		)
+		if (options.kind !== "other") bindings.push(`${options.kind}/%`)
+	}
+	if (options.source === "generated") clauses.push("source IN ('tool', 'generated')")
+	if (options.source === "uploaded") clauses.push("source IN ('upload', 'camera')")
+	const where = clauses.length ? " WHERE " + clauses.join(" AND ") : ""
+	const totals = db
+		.prepare(`SELECT count(*) AS total, coalesce(sum(size_bytes), 0) AS sizeBytes FROM assets${where}`)
+		.get(...bindings) as { total: number; sizeBytes: number }
+	const presets =
+		(options.kind && options.kind !== "audio" && options.kind !== "all") || options.source === "uploaded"
+			? []
+			: await listBreathingMediaFiles()
+	const breathing = presets
+		.filter((preset) => !search || filenameSearch(preset.displayName).includes(search))
+		.map(presetAsset)
+	// A preset can shift the requested stored-file window by at most the preset count.
+	const assetOffset = Math.max(0, offset - breathing.length)
+	const rows = db
+		.prepare(`SELECT * FROM assets${where} ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`)
+		.all(...bindings, limit + breathing.length, assetOffset) as AssetRow[]
+	const items = [...rows.map(assetFromRow), ...breathing].sort(
+		(a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+	)
+	return {
+		items: items.slice(offset - assetOffset, offset - assetOffset + limit),
+		total: totals.total + breathing.length,
+		sizeBytes: totals.sizeBytes + breathing.reduce((total, item) => total + item.sizeBytes, 0),
+	}
+}
+
+export async function getMedia(id: string): Promise<{ asset: Asset; path: string } | null> {
+	if (id.startsWith(PRESET_PREFIX)) {
+		const saved = await getBreathingMediaFile(id.slice(PRESET_PREFIX.length))
+		return saved ? { asset: presetAsset(saved), path: join(breathingPresetDir(), saved.filename) } : null
+	}
+	const asset = getAsset(id)
+	const path = getAssetPath(id)
+	return asset && path ? { asset, path } : null
+}
+
+export async function renameMedia(id: string, filename: unknown): Promise<Asset | null> {
+	const name = validAssetFilename(filename)
+	if (!id.startsWith(PRESET_PREFIX)) return renameAsset(id, name)
+	return editBreathingPresets(async () => {
+		if (!(await getMedia(id))) return null
+		await renameBreathingPreset(id.slice(PRESET_PREFIX.length), name)
+		return (await getMedia(id))!.asset
+	})
+}
+
+export async function deleteMedia(id: string): Promise<boolean> {
+	if (!id.startsWith(PRESET_PREFIX)) return deleteAsset(id)
+	const wasActive = await editBreathingPresets(async () => {
+		if (!(await getMedia(id))) return null
+		const filename = id.slice(PRESET_PREFIX.length)
+		const settings = await loadSettings()
+		if (settings.defaultBreathingPreset === filename)
+			await saveUserPreferences({ ...settings, defaultBreathingPreset: "" })
+		const active = breathingSelection()?.preset.filename === filename
+		if (active) await endBreathing()
+		await deleteBreathingPreset(filename)
+		return active
+	})
+	if (wasActive === null) return false
+	if (wasActive) {
+		try {
+			await configureDefaultBreathing(true)
+		} catch (error) {
+			// Deletion succeeded. Default playback records its own error in breathing status.
+			console.error("Failed to restore breathing after media deletion:", error)
+		}
+	}
+	return true
+}

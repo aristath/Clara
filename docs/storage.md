@@ -45,7 +45,9 @@ user-autonomy history.
 Other user files are `settings.json`, `assets/`, `breathing-presets/`,
 `himalaya/results/`, and bounded `context-recovery.jsonl` diagnostics. Assets are
 indexed by the user's database. Images/speech are ordinary assets; breathing WAVs
-have separate preset metadata.
+have separate preset metadata. The [media library](media-library.md) combines
+both catalogs without duplicating presets; other generated files can be published
+with `save_media`.
 
 ## External owners
 

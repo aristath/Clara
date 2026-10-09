@@ -83,20 +83,31 @@ export async function toOpenAIMessage(
 	const resolved = await Promise.all(
 		content.parts.map(async (part) => {
 			if (part.type === "image") {
-				return { part, dataUrl: await getAssetDataUrl(part.assetId) }
+				try {
+					const path = getAssetLocalPath(part.assetId)
+					return { part, path, dataUrl: await getAssetDataUrl(part.assetId) }
+				} catch (error) {
+					const code = (error as NodeJS.ErrnoException).code
+					if (code !== "ASSET_NOT_FOUND" && code !== "ENOENT") throw error
+					return { part, path: null, dataUrl: null, unavailable: true }
+				}
 			}
-			return { part, dataUrl: null }
+			return { part, path: null, dataUrl: null }
 		}),
 	)
 
 	const parts: (OpenAI.Chat.ChatCompletionContentPart | VllmVideoContentPart)[] = []
 	const imageNotes: string[] = []
-	for (const { part, dataUrl } of resolved) {
+	for (const { part, dataUrl, path, unavailable } of resolved) {
+		if (part.type === "image" && unavailable)
+			parts.push({
+				type: "text",
+				text: llmString("chat.unavailable_asset", { filename: part.filename, asset_id: part.assetId }),
+			})
 		if (part.type === "text" && part.text.trim()) {
 			parts.push({ type: "text", text: part.text })
 		}
-		if (part.type === "image" && dataUrl) {
-			const path = getAssetLocalPath(part.assetId)
+		if (part.type === "image" && dataUrl && path) {
 			imageNotes.push(
 				llmString("chat.image_note_item", {
 					filename: part.filename,
