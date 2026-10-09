@@ -51,6 +51,8 @@ export interface ClaraClientOptions {
 	fetcher?: typeof fetch
 }
 
+export type ChatRunPhase = "preparing" | "compacting" | "responding"
+
 export interface QueuedChatMessage {
 	id: number
 	requestId: string
@@ -59,6 +61,7 @@ export interface QueuedChatMessage {
 	status: "queued" | "running" | "done" | "failed"
 	messageId: number | null
 	runId: string | null
+	phase: ChatRunPhase | null
 	error: string | null
 	createdAt: number
 }

@@ -70,6 +70,7 @@ function fakeRun(): ChatRun {
 		],
 		messageEventStart: 0,
 		listeners: new Set(),
+		phase: "preparing",
 		status: "done",
 		createdAt: 0,
 		updatedAt: 0,

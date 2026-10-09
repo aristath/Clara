@@ -108,6 +108,12 @@
 	gap: 0.35rem;
 }
 
+.composer-processing-status {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
 .composer {
 	display: flex;
 	flex-direction: column;

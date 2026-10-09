@@ -2,7 +2,8 @@ import { getSessionsHandle } from "../core/user-db"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { normalizeContent, serializeContent, type MessageContent } from "$lib/types/chat"
 import { appendChatMessage, chatSessionIsLocked, createChatSession, getChatSession } from "./sessions"
-import { hasRunningChatRun, startPersistentChatRun } from "./runner"
+import { getChatRun, hasRunningChatRun, startPersistentChatRun } from "./runner"
+import type { ChatRunPhase } from "@clara/shared"
 import type { ChatRun } from "./run-state"
 import { ToolJobStore, terminalJobStatuses, type JobOwner } from "../tools/jobs/store"
 
@@ -14,6 +15,7 @@ export interface QueuedChatMessage {
 	status: "queued" | "running" | "done" | "failed"
 	messageId: number | null
 	runId: string | null
+	phase: ChatRunPhase | null
 	error: string | null
 	createdAt: number
 }
@@ -45,6 +47,7 @@ let timer: ReturnType<typeof setInterval> | null = null
 let stopping = false
 
 function view(row: QueueRow): QueuedChatMessage {
+	const run = row.status === "running" && row.run_id ? getChatRun(row.run_id, null) : null
 	return {
 		id: row.id,
 		requestId: row.request_id,
@@ -53,6 +56,7 @@ function view(row: QueueRow): QueuedChatMessage {
 		status: row.status,
 		messageId: row.message_id,
 		runId: row.run_id,
+		phase: run?.sessionId === row.session_id && run.status === "running" ? run.phase : null,
 		error: row.error,
 		createdAt: row.created_at,
 	}

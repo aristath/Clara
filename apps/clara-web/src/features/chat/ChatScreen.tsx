@@ -27,7 +27,7 @@ import { clara } from "@/client"
 import { ErrorPane, LoadingPane } from "@/components/DataState"
 import { queryKeys } from "@/query-keys"
 import { useSetHeaderActions } from "@/shell/header-actions"
-import { Text } from "@/ui"
+import { Spinner, Text } from "@/ui"
 import { ChatActions } from "./ChatActions"
 import { useVoiceStatus } from "./use-voice-status"
 import { ChatSettingsSheet } from "./ChatSettingsSheet"
@@ -161,7 +161,16 @@ export function ChatScreen() {
 		},
 		[updateFollowLatest],
 	)
-	const activeRunning = Boolean(activeId && runningSessions.has(activeId))
+	const serverQueueQuery = useQuery({
+		queryKey: ["chat-message-queue", activeId],
+		queryFn: () => clara.chat.queue(activeId!),
+		enabled: Boolean(activeId && !activeSession?.locked),
+		refetchInterval: 1000,
+	})
+	const queuedRun = !activeSession?.locked
+		? serverQueueQuery.data?.messages.find((item) => item.status === "running")
+		: undefined
+	const activeRunning = Boolean(activeId && (runningSessions.has(activeId) || queuedRun))
 	const isRunning = activeRunning
 	const streamError = activeId ? (streamErrors[activeId] ?? "") : ""
 	const contextUsage = activeId ? (contextUsageByRunSession[activeId] ?? null) : null
@@ -176,12 +185,6 @@ export function ChatScreen() {
 	const healthQuery = useQuery({ queryKey: queryKeys.health, queryFn: () => clara.health.get() })
 	const skillsQuery = useQuery({ queryKey: queryKeys.skills, queryFn: () => clara.skills.list(), staleTime: 60_000 })
 
-	const serverQueueQuery = useQuery({
-		queryKey: ["chat-message-queue", activeId],
-		queryFn: () => clara.chat.queue(activeId!),
-		enabled: Boolean(activeId && !activeSession?.locked),
-		refetchInterval: 1000,
-	})
 	useEffect(() => {
 		if (!activeId || activeSession?.locked) return
 		void reconnectActiveRun(activeId)
@@ -818,9 +821,9 @@ export function ChatScreen() {
 	}
 
 	async function stopMessage() {
-		if (!activeId || !runningSessionsRef.current.has(activeId)) return
+		if (!activeId || !activeRunning) return
 		const controller = abortControllersRef.current.get(activeId)
-		await clara.chat.stop(activeId, runIds[activeId] ?? null)
+		await clara.chat.stop(activeId, queuedRun?.runId ?? runIds[activeId] ?? null)
 		// Let the owner of the stream reconcile the persisted transcript before it
 		// releases the run guard. Clearing it here used to reopen the query-sync race.
 		controller?.abort()
@@ -1172,6 +1175,19 @@ export function ChatScreen() {
 					) : (
 						<SlashSuggestions items={slashSuggestions} onFill={fillSlashCommand} />
 					)
+				) : null}
+
+				{activeRunning && !activeSession?.locked ? (
+					<div className="composer-processing-status" role="status" aria-live="polite">
+						<Spinner size="xs" />
+						<Text size="sm" tone="dimmed">
+							{queuedRun?.phase === "compacting"
+								? "Compacting conversation..."
+								: queuedRun?.phase === "preparing"
+									? "Preparing response..."
+									: "Processing..."}
+						</Text>
+					</div>
 				) : null}
 
 				{commandStatus || commandBusy ? (

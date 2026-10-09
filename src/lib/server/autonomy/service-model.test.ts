@@ -49,6 +49,7 @@ function fakeRun(sessionId: string, status: ChatRun["status"] = "done"): ChatRun
 		streamEvents: [],
 		messageEventStart: 0,
 		listeners: new Set(),
+		phase: "preparing",
 		status,
 		createdAt: 1,
 		updatedAt: 1,

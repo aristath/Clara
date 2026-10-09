@@ -28,6 +28,7 @@ vi.mock("./sessions", () => ({
 	}),
 }))
 vi.mock("./runner", () => ({
+	getChatRun: (id: string) => runs.find((item) => item.run.id === id)?.run ?? null,
 	hasRunningChatRun: (id: string) => mocks.active.has(id),
 	startPersistentChatRun: mocks.start,
 }))
@@ -44,7 +45,12 @@ beforeEach(async () => {
 	mocks.handle = createSessionsDb(":memory:")
 	for (const id of ["a", "b"]) mocks.handle.stmts.insertSession.run(id, id, 1, 1, null)
 	mocks.start.mockImplementation((input: { sessionId: string }) => {
-		const run = { id: `run-${runs.length}`, sessionId: input.sessionId, status: "running" } as ChatRun
+		const run = {
+			id: `run-${runs.length}`,
+			sessionId: input.sessionId,
+			status: "running",
+			phase: "preparing",
+		} as ChatRun
 		mocks.active.add(input.sessionId)
 		const completion = new Promise<void>((resolve) => {
 			runs.push({
@@ -86,6 +92,22 @@ it("stores acknowledged messages durably with idempotency before any inference",
 	expect(mocks.handle.db.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 0 })
 	expect(mocks.start).not.toHaveBeenCalled()
 	expect(() => enqueue("different", "first")).toThrow(/different message/)
+})
+
+it("reports current processing phases and stops exposing them after completion", async () => {
+	enqueue("phase visibility")
+	expect(queue.listQueuedChatMessages("a")[0].phase).toBeNull()
+	await queue.processChatMessageQueue()
+	expect(queue.listQueuedChatMessages("a")[0].phase).toBe("preparing")
+	runs[0].run.phase = "compacting"
+	expect(queue.listQueuedChatMessages("a")[0].phase).toBe("compacting")
+	runs[0].run.phase = "responding"
+	expect(queue.listQueuedChatMessages("a")[0].phase).toBe("responding")
+	runs[0].run.status = "done"
+	expect(queue.listQueuedChatMessages("a")[0].phase).toBeNull()
+	runs[0].finish()
+	await settle()
+	expect(queue.listQueuedChatMessages("a")).toEqual([])
 })
 it("processes messages in FIFO order with one run per conversation and allows another conversation concurrently", async () => {
 	enqueue("first")
