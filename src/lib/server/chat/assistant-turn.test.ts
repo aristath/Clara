@@ -31,6 +31,7 @@ function fakeRun(sessionId = ""): ChatRun {
 		streamEvents: [],
 		messageEventStart: 0,
 		listeners: new Set(),
+		phase: "preparing",
 		status: "running",
 		createdAt: 1000,
 		updatedAt: 1000,

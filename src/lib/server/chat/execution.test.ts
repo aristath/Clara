@@ -166,6 +166,7 @@ function fakeRun(): ChatRun {
 		streamEvents: [],
 		messageEventStart: 0,
 		listeners: new Set(),
+		phase: "preparing",
 		status: "running",
 		createdAt: 1000,
 		updatedAt: 1000,
@@ -1100,9 +1101,20 @@ describe("chat execution steering", () => {
 		)
 		mocks.compactionThreshold.mockReturnValue(7_500)
 		mocks.estimateRequestTokens.mockReturnValueOnce(8_000).mockReturnValue(100)
-		mocks.compactConversation.mockResolvedValueOnce(compacted)
+		let completeCompaction!: () => void
+		mocks.compactConversation.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					completeCompaction = () => resolve(compacted)
+				}),
+		)
 
-		await executeChatRun(run, { messages: conversation })
+		const execution = executeChatRun(run, { messages: conversation })
+		await vi.waitFor(() => expect(run.phase).toBe("compacting"))
+		expect(mocks.streamAssistantTurn).not.toHaveBeenCalled()
+		completeCompaction()
+		await execution
+		expect(run.phase).toBe("responding")
 
 		expect(mocks.compactConversation.mock.calls[0][2]).toEqual(conversation)
 		const request = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput

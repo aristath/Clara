@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 	retry: vi.fn(),
 	read: vi.fn(),
 	reconnect: vi.fn(),
+	stop: vi.fn(),
 }))
 vi.mock("@/client", () => ({
 	clara: {
@@ -42,6 +43,7 @@ vi.mock("@/client", () => ({
 			queue: mocks.queue,
 			retryQueued: mocks.retry,
 			reconnect: mocks.reconnect,
+			stop: mocks.stop,
 			readStream: mocks.read,
 		},
 		assets: { url: (id: string) => `/assets/${id}` },
@@ -60,6 +62,7 @@ function queued(status: QueuedChatMessage["status"] = "queued"): QueuedChatMessa
 		status,
 		messageId: null,
 		runId: null,
+		phase: null,
 		error: status === "failed" ? "Model unavailable" : null,
 		createdAt: 1,
 	}
@@ -123,10 +126,32 @@ beforeEach(() => {
 	mocks.queue.mockResolvedValue({ messages: [] })
 	mocks.enqueue.mockResolvedValue({ message: queued() })
 	mocks.reconnect.mockResolvedValue(null)
+	mocks.stop.mockResolvedValue(undefined)
 })
 afterEach(() => view?.unmount())
 
 describe("chat/ChatScreen server queue", () => {
+	it("can stop the server-owned run before its response stream connects", async () => {
+		mocks.queue.mockResolvedValue({
+			messages: [{ ...queued("running"), runId: "server-run", phase: "compacting" }],
+		})
+		mocks.reconnect.mockImplementation(
+			() =>
+				new Promise(() => {
+					/* Connection is still pending. */
+				}),
+		)
+		await mount()
+		await flush()
+		expect(view.container.querySelector(".composer-processing-status")?.textContent).toContain(
+			"Compacting conversation...",
+		)
+		await act(async () => {
+			view.container.querySelector<HTMLButtonElement>('button[aria-label="Stop"]')!.click()
+			await Promise.resolve()
+		})
+		expect(mocks.stop).toHaveBeenCalledWith("a", "server-run")
+	})
 	it("follows streaming content only while the viewport remains near the bottom", () => {
 		expect(isChatViewportNearBottom({ scrollHeight: 1000, scrollTop: 550, clientHeight: 400 })).toBe(false)
 		expect(isChatViewportNearBottom({ scrollHeight: 1000, scrollTop: 570, clientHeight: 400 })).toBe(true)

@@ -5,9 +5,10 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
 import { displayText, normalizeContent, textContent, type QueuedChatMessage } from "@clara/shared"
+import type { ChatRun } from "$lib/server/chat/run-state"
 
 let claraDir: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
-const runs: { text: string; sessionId: string; finish: () => void }[] = []
+const runs: { text: string; sessionId: string; run: ChatRun; finish: () => void }[] = []
 let stopping = false
 beforeAll(async () => {
 	claraDir = mkdtempSync(join(tmpdir(), "clara-durable-chat-"))
@@ -42,6 +43,7 @@ beforeAll(async () => {
 					runs.push({
 						text,
 						sessionId: input.sessionId,
+						run,
 						finish: () =>
 							runWithUserContext(userId, () => {
 								if (finished) return
@@ -125,6 +127,30 @@ it("stores rapid sends while busy and restores the server queue on refresh", asy
 	await page.getByText("Queued: queue second", { exact: true }).waitFor()
 	await page.getByText("Queued: queue third", { exact: true }).waitFor()
 	expect((await queued(sessionId)).messages).toHaveLength(3)
+})
+
+it("shows processing and compaction while the response stream is unavailable, including after refresh", async () => {
+	const sessionId = await freshSession()
+	await page.route(/\/api\/chat\?/, (route) => route.abort("failed"))
+	try {
+		await send("silent response")
+		await page.getByRole("status").filter({ hasText: "Preparing response..." }).waitFor()
+		expect(await page.getByRole("button", { name: "Stop", exact: true }).isVisible()).toBe(true)
+		const current = runs.find((item) => item.sessionId === sessionId)!
+		current.run.phase = "compacting"
+		await page.getByRole("status").filter({ hasText: "Compacting conversation..." }).waitFor()
+		await page.reload()
+		await page.getByRole("status").filter({ hasText: "Compacting conversation..." }).waitFor()
+		expect(await page.getByLabel("Message", { exact: true }).isEnabled()).toBe(true)
+		expect(await page.getByRole("button", { name: "Stop", exact: true }).isVisible()).toBe(true)
+		current.run.phase = "responding"
+		await page.getByRole("status").filter({ hasText: "Processing..." }).waitFor()
+		current.finish()
+		await page.getByRole("status").filter({ hasText: "Processing..." }).waitFor({ state: "hidden" })
+		await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden" })
+	} finally {
+		await page.unroute(/\/api\/chat\?/)
+	}
 })
 
 it("continues FIFO processing with the browser closed and retains each message exactly once", async () => {

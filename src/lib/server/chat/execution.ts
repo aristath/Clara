@@ -288,6 +288,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			if (compactionSettings.enabled && compactAt && !recoveringContext) {
 				const hardLimit = activeContextWindow - contextSafetyMargin(activeContextWindow) - reserved
 				if (forceContextCompaction || promptTokens >= compactAt || safetyTokens >= hardLimit) {
+					run.phase = "compacting"
 					let pausedSteers = false
 					let bufferedSteers: SteeredMessage[] = []
 					try {
@@ -452,6 +453,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							contextWindow: activeContextWindow,
 							error: message,
 						})
+					} finally {
+						run.phase = "preparing"
 					}
 				}
 			}
@@ -493,6 +496,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			assertRequestBudget(currentMessages, tools, activeContextWindow, reserved)
 			let turn
 			try {
+				run.phase = "responding"
 				turn = await streamAssistantTurn({
 					run,
 					client,

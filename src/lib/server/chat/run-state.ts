@@ -3,7 +3,7 @@ import { createChatRunRecord, finishChatRunRecord } from "../observability/chat-
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
 import { serializeContent, textContent } from "$lib/types/chat"
-import type { MessageContent, MessagePart, ToolCallPart, ToolResultPart } from "@clara/shared"
+import type { ChatRunPhase, MessageContent, MessagePart, ToolCallPart, ToolResultPart } from "@clara/shared"
 import { type ChatContextUsage, type ChatStreamEvent } from "$lib/chat-stream"
 
 const RECENT_RUN_TTL_MS = 10 * 60 * 1000
@@ -33,6 +33,7 @@ export interface ChatRun {
 	messageEventStart: number
 	listeners: Set<(event: ChatStreamEvent | null, eventIndex?: number) => void>
 	status: ChatRunStatus
+	phase: ChatRunPhase
 	error?: string
 	createdAt: number
 	updatedAt: number
@@ -456,6 +457,7 @@ function newChatRun(sessionId: string, assistantMessageId: number, now = Date.no
 		messageEventStart: 0,
 		listeners: new Set(),
 		status: "running",
+		phase: "preparing",
 		createdAt: now,
 		updatedAt: now,
 		assistantContent: "",

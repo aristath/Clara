@@ -7,6 +7,13 @@ Creating a conversation and saving its first message happen in the same transact
 The browser labels requests **Sending** until the server acknowledges them, and
 loads acknowledged **Queued** messages from the server.
 
+The composer shows processing activity as soon as the server queue marks a message
+running, even before the browser connects to its response stream or receives text.
+The queue exposes the run's current `phase`: `preparing`, `compacting`, or `responding`
+(null for entries without an active run). Automatic compaction displays
+**Compacting conversation...**. Status polling restores the current phase after a
+refresh, and the Stop button remains available while the stream is connecting.
+
 Messages run in order within a conversation after its current turn finishes. Separate
 conversations can run concurrently. Future queued messages stay outside the transcript
 and model context until their turn, so they cannot leak into an earlier response.
