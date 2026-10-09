@@ -67,7 +67,8 @@ native tool deltas and local-model XML recovery when native calls are absent.
 Reasoning provider fields are wrapped in `<think>` tags for the text view.
 Tool errors return to the model as tool results; cancellation remains separate.
 The orchestrator bounds a chat run to 100 tool iterations and the intent guard
-can request corrective tool use when an assistant claims action without calls.
+can request corrective tool use when an assistant's visible response claims action
+without calls. Reasoning inside `<think>` blocks is excluded from that check.
 Provider repetition/rate-limit recovery is configurable in [configuration](configuration.md).
 
 ## Multipart messages and assets
