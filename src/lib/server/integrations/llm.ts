@@ -1,4 +1,5 @@
 import OpenAI from "openai"
+import { Agent, fetch as undiciFetch } from "undici"
 import { errorMessage } from "@clara/shared"
 
 export interface LLMHealth {
@@ -10,6 +11,13 @@ export interface LLMHealth {
 
 const MODEL_CONTEXT_WINDOW_CACHE_TTL_MS = 60_000
 const MODEL_CONTEXT_DISCOVERY_TIMEOUT_MS = 2_000
+const LLM_IDLE_TIMEOUT_MS = 30 * 60 * 1000
+// The SDK request timeout does not override Node fetch's five-minute idle limit.
+// Keep this dispatcher scoped to model traffic, including queued SSE responses.
+const llmDispatcher = new Agent({
+	bodyTimeout: LLM_IDLE_TIMEOUT_MS,
+	headersTimeout: LLM_IDLE_TIMEOUT_MS,
+})
 
 interface CachedModelContextWindow {
 	value: number
@@ -28,6 +36,8 @@ export function createLLMClient(baseUrl?: string, apiKey?: string) {
 		baseURL: baseUrl ?? process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
 		apiKey: apiKey ?? process.env.LLM_API_KEY ?? "local",
 		timeout: llmTimeoutMs(),
+		fetch: undiciFetch as unknown as typeof globalThis.fetch,
+		fetchOptions: { dispatcher: llmDispatcher },
 	})
 }
 
