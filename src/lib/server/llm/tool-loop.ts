@@ -13,6 +13,13 @@ import { runAgent, type AgentStream } from "./agent/engine"
 import type { ToolRunner } from "./agent/execute"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { toolJobRunId } from "../tools/jobs/service"
+import { materializeToolResult } from "../chat/tool-result-files"
+import { boundedResultText, resultContextBudget } from "../tools/result-context"
+import { assertRequestBudget, boundModelToolMessages, responseReserve } from "../chat/request-budget"
+import { recoverBoundedContext } from "../chat/context-fallback"
+import { contextSafetyMargin } from "../chat/compaction"
+import { fetchModelContextWindow } from "../integrations/llm"
+import { getSessionsHandle } from "../core/user-db"
 
 export type ToolLoopChunk =
 	| { kind: "token"; text: string }
@@ -23,6 +30,8 @@ export type ToolLoopChunk =
 type ToolLoopLogFn = (type: string, label: string | undefined, payload: string) => void
 
 export interface StreamWithToolsOptions {
+	contextWindow?: number
+	maxTokens?: number
 	systemPrompt?: string
 	temperature?: number
 	signal?: AbortSignal
@@ -53,6 +62,19 @@ export async function* streamWithTools(
 	mcpLease: MCPPoolLease,
 	opts?: StreamWithToolsOptions,
 ): AsyncGenerator<ToolLoopChunk> {
+	const contextWindow =
+		opts?.contextWindow ??
+		(typeof client.baseURL === "string" && typeof client.apiKey === "string"
+			? await fetchModelContextWindow(
+					client.baseURL,
+					client.apiKey,
+					model,
+					opts?.signal ?? new AbortController().signal,
+				)
+			: null) ??
+		64_000
+	const resultBudget = resultContextBudget(contextWindow)
+	const reserved = responseReserve(contextWindow, opts?.maxTokens)
 	const toolExposure = createRunToolExposure({
 		toolContext: opts?.toolCtx,
 		mcpLease,
@@ -71,12 +93,31 @@ export async function* streamWithTools(
 	]
 	const maxRounds = Math.max(1, Math.min(100, Math.floor(opts?.maxToolRounds ?? DEFAULT_MAX_TOOL_ROUNDS)))
 
-	const stream: AgentStream = (msgs, tools) =>
-		streamLoopProtectedChatCompletion(
+	const stream: AgentStream = (msgs, tools) => {
+		const bounded = boundModelToolMessages(
+			msgs,
+			opts?.toolCtx?.sessionId ? getSessionsHandle().db : undefined,
+			opts?.toolCtx?.sessionId ?? "",
+			resultBudget,
+		)
+		assertRequestBudget(
+			bounded.filter((message) => message.role === "system" || message.role === "user"),
+			tools ?? [],
+			contextWindow,
+			reserved,
+		)
+		const projected = recoverBoundedContext(bounded, {
+			contextWindow,
+			tokenLimit: contextWindow - contextSafetyMargin(contextWindow) - reserved,
+			tools,
+		}).messages
+		assertRequestBudget(projected, tools ?? [], contextWindow, reserved)
+		return streamLoopProtectedChatCompletion(
 			client,
 			{
 				model,
-				messages: msgs,
+				messages: projected,
+				max_tokens: reserved,
 				tools: tools && tools.length > 0 ? tools : undefined,
 				parallel_tool_calls: false,
 				temperature: opts?.temperature,
@@ -84,6 +125,7 @@ export async function* streamWithTools(
 			},
 			{ signal: opts?.signal, loopGuard: opts?.loopGuard, ...opts?.loopProtection },
 		)
+	}
 
 	const runId = toolJobRunId()
 	let lastCallNeedsContinuation = true
@@ -97,9 +139,25 @@ export async function* streamWithTools(
 				workspace,
 			})
 			lastCallNeedsContinuation = typeof result === "string" || !result.ok || name !== "set_status"
-			return typeof result !== "string" && !result.ok
-				? `Error: ${toolResultToText(result)}`
-				: toolResultToText(result)
+			const text =
+				typeof result !== "string" && !result.ok
+					? `Error: ${toolResultToText(result)}`
+					: toolResultToText(result)
+			const resultId = typeof result === "string" ? undefined : result.resultId
+			try {
+				return (
+					await materializeToolResult({
+						sessionId: opts?.toolCtx?.sessionId,
+						toolCallId: callId ?? toolJobRunId(),
+						result: text,
+						resultId,
+						resultUpdatedAt: typeof result === "string" ? undefined : result.resultUpdatedAt,
+						maxContextBytes: resultBudget,
+					})
+				).contextResult
+			} catch {
+				return boundedResultText(text, resultId, resultBudget)
+			}
 		} catch (err) {
 			return llmString("tool_results.execution_error", { tool_name: name, error: errorMessage(err) })
 		}
