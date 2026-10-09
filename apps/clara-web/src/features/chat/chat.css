@@ -20,6 +20,7 @@
 	flex: 1;
 	min-width: 0;
 	min-height: 0;
+	padding: 1rem;
 	/* overflow-y:auto makes overflow-x compute to auto; force it off so a wide message
 	   never lets the transcript scroll sideways. Wide blocks (code) scroll inside themselves. */
 	overflow-x: hidden;
