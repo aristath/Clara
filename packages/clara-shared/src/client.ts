@@ -5,6 +5,8 @@ import type {
 	AutomationRuleInput,
 	AutomationRun,
 	Asset,
+	MediaLibraryOptions,
+	MediaLibraryPage,
 	AuthStatus,
 	CalendarEntry,
 	ChatEmbeddingIndexResult,
@@ -154,7 +156,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		audio: {
 			breathing: () =>
 				request<{
-					presets: { filename: string; description: string; durationSeconds: number }[]
+					presets: { filename: string; displayName?: string; description: string; durationSeconds: number }[]
 					status: {
 						playing: boolean
 						pausedForSpeech?: boolean
@@ -483,6 +485,20 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			},
 			test: (body: { type?: string; count?: number; channel?: string; text?: string } = {}) =>
 				request<{ ok: true; emitted: number; seq: number[] }>("/api/activity/test", jsonInit("POST", body)),
+		},
+
+		media: {
+			preview: (id: string) =>
+				request<{ text: string; truncated: boolean }>(`/api/media/${encodeURIComponent(id)}?preview=1`),
+			list: (options: MediaLibraryOptions = {}) => {
+				const query = new URLSearchParams()
+				for (const [key, value] of Object.entries(options))
+					if (value !== undefined) query.set(key, String(value))
+				return request<MediaLibraryPage>(`/api/media?${query}`)
+			},
+			rename: (id: string, filename: string) =>
+				request<Asset>(`/api/media/${encodeURIComponent(id)}`, jsonInit("PATCH", { filename })),
+			delete: (id: string) => request<{ ok: true }>(`/api/media/${encodeURIComponent(id)}`, { method: "DELETE" }),
 		},
 
 		assets: {

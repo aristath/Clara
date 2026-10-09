@@ -1,6 +1,7 @@
 {
 	"version": 1,
 	"strings": {
+		"chat.unavailable_asset": "Previously attached image {{filename}} (asset_id: {{asset_id}}) is no longer available in the media library.",
 		"system.date_prefix": "Today's date and time is {{datetime}}.",
 		"system.workspace_note": "Your profile workspace is {{workspace}}. Use @/ for Clara's data root and ~/ for the home directory.",
 		"chat.image_note": "Attached images include a local_path. Use edit_image for AI image edits and attach_image when an image created by a tool or script should be displayed in chat.",
@@ -122,6 +123,7 @@
 		"capabilities.core.files.description": "Read, write, and list files in Clara's workspace.",
 		"capabilities.core.identity.description": "Propose reviewed changes to Clara's identity.",
 		"capabilities.core.images.description": "Generate new images, perform semantic image edits, and attach images to chat.",
+		"capabilities.core.media.description": "Save local audio, video, image, document, and other output files in the persistent media library, returning stable asset IDs and URLs.",
 		"capabilities.core.memory.description": "Search, store, update, and remove long-term memories.",
 		"capabilities.core.notifications.description": "Send a notification to the user.",
 		"capabilities.core.phone.description": "Use connected-phone information and actions.",
@@ -586,6 +588,9 @@
 		"tools.edit_image.parameters.instruction.description": "Natural-language description of the edit, e.g. \"tidy and declutter the kitchen\" or \"make the sofa green velvet\".",
 		"tools.edit_image.parameters.filename.description": "Optional display filename for the PNG result.",
 		"tools.edit_image.parameters.alt.description": "Optional short alt text or caption.",
+		"tools.save_media.description": "Save a local file of any type (audio, video, image, document, archive, or other output) in the persistent media library. Copies the file, preserving the source. Returns an asset ID and stable download URL. Image and speech generation tools already save their outputs automatically.",
+		"tools.save_media.parameters.path.description": "Local file path. Supports @/ and ~/ path shorthands.",
+		"tools.save_media.parameters.filename.description": "Optional display and download filename; defaults to the source filename. Does not change the detected file type.",
 		"tools.attach_image.description": "Attach an image to chat from a local path or data URL.",
 		"tools.attach_image.parameters.path.description": "Local image path. Supports @/ and ~/ path shorthands.",
 		"tools.attach_image.parameters.data_url.description": "Image data URL.",

@@ -102,6 +102,20 @@ export interface Asset {
 	createdAt?: number
 }
 
+export type MediaKind = "image" | "audio" | "video" | "other"
+export interface MediaLibraryOptions {
+	search?: string
+	kind?: MediaKind | "all"
+	source?: "all" | "generated" | "uploaded"
+	limit?: number
+	offset?: number
+}
+export interface MediaLibraryPage {
+	items: Asset[]
+	total: number
+	sizeBytes: number
+}
+
 export interface ClaraStatus {
 	text: string
 	updatedAt: number

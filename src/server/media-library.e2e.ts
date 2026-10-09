@@ -1,0 +1,297 @@
+import { execFileSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
+import type { ServerType } from "@hono/node-server"
+import type { Asset, MediaLibraryPage } from "@clara/shared"
+
+let root: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
+let photo: Asset, audio: Asset, video: Asset, documentAsset: Asset
+const presetId = "breathing:calm-slow-breathing.wav"
+const presetUrl = `/api/media/${encodeURIComponent(presetId)}`
+
+function wav(seconds: number) {
+	const bytes = Buffer.alloc(44 + 96000 * seconds)
+	bytes.write("RIFF")
+	bytes.writeUInt32LE(bytes.length - 8, 4)
+	bytes.write("WAVEfmt ", 8)
+	bytes.writeUInt32LE(16, 16)
+	bytes.writeUInt16LE(1, 20)
+	bytes.writeUInt16LE(1, 22)
+	bytes.writeUInt32LE(48000, 24)
+	bytes.writeUInt32LE(96000, 28)
+	bytes.writeUInt16LE(2, 32)
+	bytes.writeUInt16LE(16, 34)
+	bytes.write("data", 36)
+	bytes.writeUInt32LE(bytes.length - 44, 40)
+	for (let i = 44; i < bytes.length; i += 2) bytes.writeInt16LE(Math.round(Math.sin(i / 24) * 1000), i)
+	return bytes
+}
+
+beforeAll(async () => {
+	root = mkdtempSync(join(tmpdir(), "clara-media-"))
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: root,
+		SHARED_DIR: join(root, "shared"),
+		USERS_DIR: join(root, "users"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_TASK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+	}))
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { saveAssetBuffer } = await import("$lib/server/chat/assets")
+	const clip = join(root, "clip.mp4")
+	execFileSync(
+		"ffmpeg",
+		[
+			"-y",
+			"-loglevel",
+			"error",
+			"-f",
+			"lavfi",
+			"-i",
+			"color=c=teal:s=160x120:d=1",
+			"-c:v",
+			"libx264",
+			"-pix_fmt",
+			"yuv420p",
+			clip,
+		],
+		{ timeout: 15000 },
+	)
+	await runWithUserContext("user-1", async () => {
+		photo = await saveAssetBuffer(
+			Buffer.from(
+				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+				"base64",
+			),
+			{ filename: "garden.png", mimeType: "image/png", source: "tool" },
+		)
+		audio = await saveAssetBuffer(wav(1), { filename: "speech.wav", mimeType: "audio/wav", source: "tool" })
+		video = await saveAssetBuffer(readFileSync(clip), {
+			filename: "clip.mp4",
+			mimeType: "video/mp4",
+			source: "tool",
+		})
+		const { mediaTools } = await import("$lib/server/tools/media")
+		const report = join(root, "report.html")
+		writeFileSync(report, "<script>window.mediaScriptExecuted=true</script>\nReport")
+		const published = await mediaTools[0].execute({ path: report })
+		if (typeof published === "string") throw new Error("Expected saved media metadata")
+		documentAsset = published.data as unknown as Asset
+		for (let i = 0; i < 202; i++)
+			await saveAssetBuffer(Buffer.from("file"), {
+				filename: `archive-${i}.txt`,
+				mimeType: "text/plain",
+				source: "tool",
+			})
+		await saveAssetBuffer(Buffer.from("file"), {
+			filename: "uploaded.txt",
+			mimeType: "text/plain",
+			source: "upload",
+		})
+		const dir = join(root, "users", "user-1", "breathing-presets")
+		mkdirSync(dir, { recursive: true })
+		writeFileSync(join(dir, "calm-slow-breathing.wav"), wav(15))
+		writeFileSync(
+			join(dir, "calm-slow-breathing.json"),
+			JSON.stringify({
+				version: 1,
+				description: "calm slow breathing",
+				key: "calm slow breathing",
+				filename: "calm-slow-breathing.wav",
+				cyclesRequested: 3,
+				durationSeconds: 15,
+				createdAt: new Date().toISOString(),
+				modelRevision: "fixture",
+				adapter: "fixture",
+			}),
+		)
+	})
+	await runWithUserContext("other", () =>
+		saveAssetBuffer(Buffer.from("private"), { filename: "private.txt", mimeType: "text/plain", source: "tool" }),
+	)
+	const { createApp } = await import("./app")
+	const { serve } = await import("@hono/node-server")
+	const app = createApp()
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
+	browser = await chromium.launch({ headless: true })
+	context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } })
+	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
+	page = await context.newPage()
+	page.setDefaultTimeout(10000)
+	page.on("pageerror", (error) => console.error("MEDIA PAGE ERROR", error.message))
+	page.on("console", (message) => {
+		if (message.type() === "error") console.error("MEDIA CONSOLE", message.text())
+	})
+}, 120000)
+
+afterAll(async () => {
+	const { stopChatMessageQueue } = await import("$lib/server/chat/message-queue")
+	stopChatMessageQueue()
+	await context?.close()
+	await browser?.close()
+	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	if (root) rmSync(root, { recursive: true, force: true })
+	vi.doUnmock("$lib/server/core/paths")
+})
+
+beforeEach(async () => {
+	await page.goto(`${baseURL}/app/media`, { waitUntil: "domcontentloaded" })
+	await page.getByLabel("Search media").waitFor({ state: "visible" })
+})
+
+async function search(name: string) {
+	await page.getByLabel("Search media").fill(name)
+	await page.getByLabel(`Preview ${name}`, { exact: true }).waitFor({ state: "visible" })
+}
+
+describe("media library", () => {
+	it("lists all saved types beyond the old 100/200 limits, merges presets, and isolates users", async () => {
+		const first = await context.request.get("/api/media?limit=48")
+		const data = (await first.json()) as MediaLibraryPage
+		expect(data.total).toBe(208)
+		expect(data.items).toHaveLength(48)
+		const second = (await (await context.request.get("/api/media?limit=200&offset=48")).json()) as MediaLibraryPage
+		expect(second.items).toHaveLength(160)
+		expect(new Set([...data.items, ...second.items].map((item) => item.id)).size).toBe(208)
+		expect(data.items.some((item) => item.filename === "private.txt")).toBe(false)
+		const generated = (await (
+			await context.request.get("/api/media?source=generated&limit=200")
+		).json()) as MediaLibraryPage
+		expect(generated.total).toBe(207)
+		expect(generated.items.some((item) => item.id === presetId)).toBe(true)
+		expect((await context.request.get("/api/media?kind=invalid")).status()).toBe(400)
+		expect((await context.request.get("/api/media?offset=nope")).status()).toBe(400)
+		await page.goto(`${baseURL}/app/artifacts`)
+		await page.getByLabel("Search media").waitFor()
+		expect(new URL(page.url()).pathname).toBe("/app/media")
+		await page.screenshot({ path: "/tmp/clara-media-library-desktop.png", fullPage: true })
+		expect(await page.locator(".artifact-card").count()).toBe(48)
+		await search("garden.png")
+		await page.getByLabel("Preview garden.png", { exact: true }).click()
+		await page.locator('[role="dialog"] img').waitFor()
+		expect(
+			await page.locator('[role="dialog"] img').evaluate((element) => (element as HTMLImageElement).naturalWidth),
+		).toBe(1)
+		await page.getByRole("button", { name: "Close preview" }).click()
+	})
+
+	it("plays real audio/video previews, supports seeking and safely previews text", async () => {
+		await search("speech.wav")
+		await page.getByLabel("Preview speech.wav", { exact: true }).click()
+		await page.locator("audio").waitFor()
+		await page.waitForFunction(() => (document.querySelector("audio")?.readyState ?? 0) >= 1)
+		expect(await page.locator("audio").evaluate((element) => (element as HTMLAudioElement).duration)).toBe(1)
+		await page.getByRole("button", { name: "Close preview" }).click()
+		await search("clip.mp4")
+		await page.getByLabel("Preview clip.mp4", { exact: true }).click()
+		await page.waitForFunction(() => (document.querySelector("video")?.readyState ?? 0) >= 1)
+		expect(await page.locator("video").evaluate((element) => (element as HTMLVideoElement).videoWidth)).toBe(160)
+		await page.getByRole("button", { name: "Close preview" }).click()
+		await search("report.html")
+		await page.getByLabel("Preview report.html", { exact: true }).click()
+		await page.locator(".media-text-preview").waitFor()
+		expect(await page.locator(".media-text-preview").textContent()).toContain("<script>")
+		expect(
+			await page.evaluate(() => (window as unknown as { mediaScriptExecuted?: boolean }).mediaScriptExecuted),
+		).toBeUndefined()
+		await page.getByRole("button", { name: "Close preview" }).click()
+		const range = await context.request.get(video.url, { headers: { Range: "bytes=0-9" } })
+		expect(range.status()).toBe(206)
+		expect(range.headers()["content-range"]).toBe(`bytes 0-9/${video.sizeBytes}`)
+		expect((await range.body()).length).toBe(10)
+		expect((await context.request.get(audio.url, { headers: { Range: "bytes=999999999-" } })).status()).toBe(416)
+		const suffix = await context.request.get(audio.url, { headers: { Range: "bytes=-5" } })
+		expect(suffix.status()).toBe(206)
+		expect((await suffix.body()).length).toBe(5)
+	})
+
+	it("renames persistently, preserves links, and only deletes after confirmation", async () => {
+		const { getAssetDataUrl: warmImageCache } = await import("$lib/server/chat/assets")
+		await warmImageCache(photo.id)
+		await search("garden.png")
+		await page.getByLabel("Rename garden.png", { exact: true }).click()
+		await page.getByLabel("Filename", { exact: true }).fill("ΚΗΠΟΣ.png")
+		await page.getByRole("button", { name: "Save name" }).click()
+		await page.getByRole("dialog").waitFor({ state: "hidden" })
+		await page.reload()
+		await search("ΚΗΠΟΣ.png")
+		expect((await context.request.get(photo.url)).status()).toBe(200)
+		const lower = (await (
+			await context.request.get(`/api/media?search=${encodeURIComponent("κηπος")}`)
+		).json()) as MediaLibraryPage
+		expect(lower.items[0].id).toBe(photo.id)
+		await page.getByLabel("Delete ΚΗΠΟΣ.png", { exact: true }).click()
+		await page.getByRole("button", { name: "Cancel", exact: true }).click()
+		expect((await context.request.get(photo.url)).status()).toBe(200)
+		await page.getByLabel("Delete ΚΗΠΟΣ.png", { exact: true }).click()
+		await page.getByRole("button", { name: "Delete file", exact: true }).click()
+		await page.getByRole("dialog").waitFor({ state: "hidden" })
+		expect((await context.request.get(photo.url)).status()).toBe(404)
+		const { getAssetPath, getAssetDataUrl } = await import("$lib/server/chat/assets")
+		expect(getAssetPath(photo.id)).toBeNull()
+		await expect(getAssetDataUrl(photo.id)).rejects.toMatchObject({ code: "ASSET_NOT_FOUND" })
+		expect(
+			(await context.request.patch(`/api/media/${audio.id}`, { data: { filename: "../escape" } })).status(),
+		).toBe(400)
+	})
+
+	it("keeps breathing identity on rename and clears a deleted default", async () => {
+		const rename = await context.request.patch(presetUrl, { data: { filename: "Quiet breathing.wav" } })
+		expect(rename.ok()).toBe(true)
+		expect(((await rename.json()) as Asset).id).toBe(presetId)
+		const listed = (await (await context.request.get("/api/audio/breathing")).json()) as {
+			presets: { filename: string; displayName?: string }[]
+		}
+		expect(listed.presets[0]).toMatchObject({
+			filename: "calm-slow-breathing.wav",
+			displayName: "Quiet breathing.wav",
+		})
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		const { loadSettings, saveUserPreferences } = await import("$lib/server/core/settings")
+		await runWithUserContext("user-1", async () =>
+			saveUserPreferences({ ...(await loadSettings()), defaultBreathingPreset: "calm-slow-breathing.wav" }),
+		)
+		expect((await context.request.delete(presetUrl)).status()).toBe(200)
+		expect((await context.request.get(presetUrl)).status()).toBe(404)
+		expect((await runWithUserContext("user-1", loadSettings)).defaultBreathingPreset).toBe("")
+		expect(
+			(
+				(await context.request.get("/api/audio/breathing").then((response) => response.json())) as {
+					presets: unknown[]
+				}
+			).presets,
+		).toHaveLength(0)
+	})
+
+	it("denies cross-user reads and mutations, and serves correct download names", async () => {
+		const other = await browser.newContext({ baseURL })
+		try {
+			expect((await other.request.post("/api/auth/login", { data: { userId: "other", pin: "0000" } })).ok()).toBe(
+				true,
+			)
+			for (const method of ["get", "delete"] as const)
+				expect((await other.request[method](`/api/media/${audio.id}`)).status()).toBe(404)
+			expect(
+				(await other.request.patch(`/api/media/${audio.id}`, { data: { filename: "stolen.wav" } })).status(),
+			).toBe(404)
+			expect((await other.request.get(audio.url)).status()).toBe(404)
+		} finally {
+			await other.close()
+		}
+		const download = await context.request.get(`${documentAsset.url}?download=1`)
+		expect(download.headers()["content-disposition"]).toContain("attachment; filename*=UTF-8''report.html")
+		expect(download.headers()["cache-control"]).toBe("private, no-store")
+		await page.setViewportSize({ width: 390, height: 844 })
+		await search("speech.wav")
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+		await page.screenshot({ path: "/tmp/clara-media-library-mobile.png", fullPage: true })
+	})
+})

@@ -48,6 +48,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Pipe](pipe.md), [generated operations](pipe-methods.md), and [wire spec](../packages/clara-pipe/SPEC.md).
 - [Voice](voice.md) — live ASR, speech, voices, wake handling, and service provisioning.
 - [Images](images.md) — Qwen generation/editing and owned attachments.
+- [Media library](media-library.md) — saved outputs, previews, rename, and deletion.
 - [Breathing](breathing.md) — generated audio, presets, and playback.
 - [Himalaya](himalaya.md) — native email CLI capabilities and helpers.
 - [Cooking](cooking.md) — local Epicure vector models.

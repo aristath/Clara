@@ -7,6 +7,7 @@ import { cookingTools } from "./cooking"
 import { callContextualTool, getContextualToolDefinitions } from "./contextual"
 import { filesystemTools } from "./filesystem"
 import { imageTools } from "./images"
+import { mediaTools } from "./media"
 import { recognitionTools } from "./recognition"
 import { speechTools } from "./speech"
 import { breathingTools } from "./breathing"
@@ -53,6 +54,7 @@ const tools: BuiltinTool[] = [
 	...memoryTools,
 	...chatTools,
 	...imageTools,
+	...mediaTools,
 	...speechTools,
 	...breathingTools,
 	...himalayaTools,
@@ -151,6 +153,7 @@ const toolCategories: Record<string, string> = {
 	generate_image: "Images",
 	edit_image: "Images",
 	attach_image: "Images",
+	save_media: "Media",
 	speech_inputs: "Voice",
 	transcribe_audio: "Voice",
 	listen_to_speech: "Voice",

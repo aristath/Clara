@@ -35,7 +35,7 @@ export const MORE_NAV: NavItem[] = [
 	{ to: "/overview", label: "Overview", icon: Gauge },
 	{ to: "/profile", label: "Profile", icon: UserCog },
 	{ to: "/files", label: "Files", icon: Files },
-	{ to: "/artifacts", label: "Artifacts", icon: Images },
+	{ to: "/media", label: "Media library", icon: Images },
 	{ to: "/memory", label: "Memory", icon: Brain },
 	{ to: "/skills", label: "Skills", icon: Sparkles },
 	{ to: "/settings", label: "Settings", icon: Settings },

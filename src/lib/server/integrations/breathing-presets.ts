@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { constants } from "node:fs"
-import { mkdir, mkdtemp, open, readdir, rename, rm, writeFile } from "node:fs/promises"
+import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
@@ -12,12 +12,28 @@ const exec = promisify(execFile)
 const MAX_BYTES = 16 * 1024 * 1024
 const MIN_PRESET_SECONDS = 15
 let generationBusy = false
+let presetEditing = false
+
+export class BreathingPresetBusyError extends Error {}
+
+/** Editing and generation share admission; no inference can race a library mutation. */
+export async function editBreathingPresets<T>(work: () => Promise<T>): Promise<T> {
+	assertBreathingPresetEditable()
+	if (presetEditing) throw new BreathingPresetBusyError("Another breathing preset edit is in progress")
+	presetEditing = true
+	try {
+		return await work()
+	} finally {
+		presetEditing = false
+	}
+}
 
 export interface BreathingPreset {
 	version: 1
 	description: string
 	key: string
 	filename: string
+	displayName?: string
 	cyclesRequested: number
 	takesGenerated?: number
 	durationSeconds: number
@@ -43,6 +59,66 @@ export function breathingPresetKey(description: string): string {
 
 export function breathingPresetDir(): string {
 	return join(userDataDir(), "breathing-presets")
+}
+
+export interface BreathingMediaFile {
+	filename: string
+	displayName: string
+	sizeBytes: number
+	createdAt: number
+}
+
+/** Inventory reads metadata only; even an incomplete or corrupt preset stays manageable. */
+export async function getBreathingMediaFile(filename: string): Promise<BreathingMediaFile | null> {
+	if (!/^[a-z0-9-]{1,100}\.wav$/.test(filename)) throw new Error("Invalid breathing preset filename")
+	const dir = breathingPresetDir()
+	let info
+	try {
+		info = await lstat(join(dir, filename))
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null
+		throw error
+	}
+	if (!info.isFile()) return null
+	let displayName = filename
+	let createdAt = info.mtimeMs
+	try {
+		const metadata = JSON.parse(
+			(await readRegularFile(join(dir, filename.replace(/\.wav$/, ".json")), 16 * 1024)).toString("utf8"),
+		) as Partial<BreathingPreset> | null
+		if (typeof metadata?.displayName === "string" && metadata.displayName.trim()) displayName = metadata.displayName
+		if (typeof metadata?.createdAt === "string" && Number.isFinite(Date.parse(metadata.createdAt)))
+			createdAt = Date.parse(metadata.createdAt)
+	} catch {
+		// Playback validates complete metadata separately. Browsing/deletion must still work.
+	}
+	displayName = (await presetDisplayName(dir, filename)) ?? displayName
+	return { filename, displayName, sizeBytes: info.size, createdAt }
+}
+
+async function presetDisplayName(dir: string, filename: string): Promise<string | null> {
+	try {
+		const label = JSON.parse(
+			(await readRegularFile(join(dir, `${filename}.label.json`), 4 * 1024)).toString("utf8"),
+		) as { displayName?: unknown } | null
+		return typeof label?.displayName === "string" && label.displayName.trim() ? label.displayName : null
+	} catch {
+		return null
+	}
+}
+
+export async function listBreathingMediaFiles(): Promise<BreathingMediaFile[]> {
+	let files
+	try {
+		files = await readdir(breathingPresetDir())
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return []
+		throw error
+	}
+	const entries = await Promise.all(
+		files.filter((file) => /^[a-z0-9-]{1,100}\.wav$/.test(file)).map(getBreathingMediaFile),
+	)
+	return entries.filter((entry): entry is BreathingMediaFile => entry !== null)
 }
 
 async function readRegularFile(path: string, limit: number): Promise<Buffer> {
@@ -119,7 +195,8 @@ async function readPreset(dir: string, filename: string): Promise<BreathingPrese
 	// Recognize valid legacy short presets so start can upgrade them, without treating corruption as a miss.
 	const duration = validateBreathingWav(await readRegularFile(join(dir, filename), MAX_BYTES), 0.5)
 	if (duration !== metadata.durationSeconds) throw new Error("Breathing preset audio and metadata disagree")
-	return metadata
+	const displayName = await presetDisplayName(dir, filename)
+	return displayName ? { ...metadata, displayName } : metadata
 }
 
 function presetNames(key: string): string[] {
@@ -163,12 +240,41 @@ export async function getSavedBreathingPreset(filename: string): Promise<{ prese
 	return { preset, path: join(dir, filename) }
 }
 
+/** Library edits change the label, never the cache identity used by playback. */
+export async function renameBreathingPreset(filename: string, displayName: string): Promise<void> {
+	assertBreathingPresetEditable()
+	if (!(await getBreathingMediaFile(filename))) throw new Error("The selected breathing preset is missing")
+	// Keep library labels separate from generator provenance, including for incomplete files.
+	const path = join(breathingPresetDir(), `${filename}.label.json`)
+	const temporary = `${path}.${createHash("sha256").update(String(Math.random())).digest("hex").slice(0, 16)}.tmp`
+	try {
+		await writeFile(temporary, JSON.stringify({ displayName }) + "\n", { mode: 0o600 })
+		await rename(temporary, path)
+	} finally {
+		await rm(temporary, { force: true })
+	}
+}
+
+export async function deleteBreathingPreset(filename: string): Promise<void> {
+	assertBreathingPresetEditable()
+	if (!(await getBreathingMediaFile(filename))) throw new Error("The selected breathing preset is missing")
+	await rm(join(breathingPresetDir(), filename), { force: true })
+	await rm(join(breathingPresetDir(), filename.replace(/\.wav$/, ".json")), { force: true })
+	await rm(join(breathingPresetDir(), `${filename}.label.json`), { force: true })
+}
+
+export function assertBreathingPresetEditable(): void {
+	if (generationBusy)
+		throw new BreathingPresetBusyError("Wait for breathing generation to complete before editing presets")
+}
+
 export async function getBreathingPreset(
 	descriptionValue: string,
 	cycles = 3,
 	signal?: AbortSignal,
 ): Promise<{ preset: BreathingPreset; path: string; cached: boolean }> {
 	signal?.throwIfAborted()
+	if (presetEditing) throw new BreathingPresetBusyError("Wait for the breathing preset edit to complete")
 	const description = breathingDescription(descriptionValue)
 	const key = breathingPresetKey(description)
 	if (!Number.isInteger(cycles) || cycles < 1 || cycles > 4) throw new Error("cycles must be an integer from 1 to 4")
@@ -185,6 +291,7 @@ export async function getBreathingPreset(
 	}
 	if (!filename) throw new Error("Breathing preset filename collision")
 	if (generationBusy) throw new Error("Another breathing preset is being generated; wait for it to complete")
+	if (presetEditing) throw new BreathingPresetBusyError("Wait for the breathing preset edit to complete")
 	generationBusy = true
 	const runtime = process.env.CLARA_BREATHING_ROOT ?? join(homedir(), "clara-breathing")
 	let lock: Awaited<ReturnType<typeof open>> | undefined

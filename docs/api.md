@@ -90,6 +90,10 @@ See [chat](chat.md) for transcript preservation, privacy, and recovery.
 
 ## Attachments and files
 
+The [media library](media-library.md#api) adds paginated, filtered inventory and
+authenticated rename/delete operations for saved outputs and breathing presets.
+It preserves existing asset IDs and `/api/assets/:id` links.
+
 `POST /api/assets` accepts multipart image uploads with field `file`.
 `GET /api/assets` lists owned assets; `/api/assets/[id]` serves bytes or metadata
 with `?meta=1`.

@@ -1,0 +1,22 @@
+import { error, json, type RequestHandler } from "$lib/server/http-kit"
+import { boundedQueryInteger } from "$lib/server/http"
+import { listMedia } from "$lib/server/chat/media-library"
+import type { MediaLibraryOptions } from "@clara/shared"
+
+export const GET: RequestHandler = async ({ url }) => {
+	const kind = url.searchParams.get("kind") ?? "all"
+	const source = url.searchParams.get("source") ?? "all"
+	const search = url.searchParams.get("search") ?? ""
+	if (!["all", "image", "audio", "video", "other"].includes(kind)) error(400, "Invalid media type")
+	if (!["all", "generated", "uploaded"].includes(source)) error(400, "Invalid media source")
+	if (search.length > 255) error(400, "Search must be at most 255 characters")
+	return json(
+		await listMedia({
+			kind: kind as MediaLibraryOptions["kind"],
+			source: source as MediaLibraryOptions["source"],
+			search,
+			limit: boundedQueryInteger(url.searchParams.get("limit"), "limit", 48, 1, 200),
+			offset: boundedQueryInteger(url.searchParams.get("offset"), "offset", 0, 0, 1_000_000),
+		}),
+	)
+}

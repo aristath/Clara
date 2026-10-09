@@ -511,7 +511,10 @@ export function SettingsView() {
 										{ value: "off", label: "Off" },
 										...(breathingQuery.data?.presets ?? [])
 											.filter((preset) => preset.durationSeconds >= 15)
-											.map((preset) => ({ value: preset.filename, label: preset.description })),
+											.map((preset) => ({
+												value: preset.filename,
+												label: preset.displayName ?? preset.description,
+											})),
 										...(draft.defaultBreathingPreset &&
 										!(breathingQuery.data?.presets ?? []).some(
 											(preset) =>

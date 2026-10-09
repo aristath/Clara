@@ -41,6 +41,7 @@ Start with the [documentation index](docs/README.md).
 - [Architecture](docs/architecture.md) and [storage](docs/storage.md): modules and durable state.
 - [Configuration](docs/configuration.md) and [operations](docs/operations.md): settings, services, backup, recovery.
 - [Chat](docs/chat.md), [tools](docs/tools.md), and [API](docs/api.md): execution and client contracts.
+- [Media library](docs/media-library.md): generated files, previews, rename, and deletion.
 - [Android](apps/clara-app/README.md): native companion setup and capability guides.
 
 ## Check changes

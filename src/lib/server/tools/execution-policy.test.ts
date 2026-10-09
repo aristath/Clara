@@ -17,7 +17,7 @@ it("explicitly covers every registered builtin, contextual and reviewed MCP tool
 	})
 	for (const d of definitions)
 		if (d.type === "function") expect(policies, d.function.name).toHaveProperty(d.function.name)
-	expect(Object.keys(policies)).toHaveLength(445)
+	expect(Object.keys(policies)).toHaveLength(446)
 	expect(Object.values(policies).filter((p) => p.mode === "async")).toHaveLength(214)
 	expect(Object.values(policies).filter((p) => p.mode === "conditional")).toHaveLength(18)
 	expect(toolExecutionPolicy("mcp__new_server__unknown").mode).toBe("wait")

@@ -1,9 +1,9 @@
 import { error, json } from "$lib/server/http-kit"
 import type { RequestHandler } from "$lib/server/http-kit"
-import { readFile } from "node:fs/promises"
 import { getAsset, getAssetPath } from "$lib/server/chat/assets"
+import { mediaResponse } from "$lib/server/chat/media-response"
 
-export const GET: RequestHandler = async ({ params, url }) => {
+export const GET: RequestHandler = async ({ params, url, request }) => {
 	const asset = getAsset(params.id)
 	const path = getAssetPath(params.id)
 	if (!asset || !path) error(404, "Asset not found")
@@ -12,12 +12,5 @@ export const GET: RequestHandler = async ({ params, url }) => {
 		return json(asset)
 	}
 
-	const body = await readFile(path)
-	return new Response(body, {
-		headers: {
-			"Content-Type": asset.mimeType,
-			"Content-Length": String(asset.sizeBytes),
-			"Cache-Control": "private, max-age=31536000, immutable",
-		},
-	})
+	return mediaResponse(asset, path, request, url.searchParams.get("download") === "1")
 }
