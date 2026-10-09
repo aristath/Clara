@@ -31,6 +31,7 @@ import {
 } from "./compaction"
 import { prepareChatExecutionContext, type ChatExecutionContext } from "./context"
 import { streamAssistantTurn } from "./assistant-turn"
+import { visibleAssistantContent } from "./assistant-content"
 import { executeToolCalls } from "./tool-execution"
 import { displayText, normalizeContent } from "$lib/types/chat"
 import { getSessionsHandle } from "../core/user-db"
@@ -455,7 +456,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					continue
 				}
 				if (toolIntentGuard.enabled && !executedToolCalls) {
-					const postTurnIntent = classifyToolIntent(turn.assistantContent, toolIntentGuard.postTurnPhrases)
+					const postTurnIntent = classifyToolIntent(
+						visibleAssistantContent(turn.assistantContent),
+						toolIntentGuard.postTurnPhrases,
+					)
 					if (postTurnIntent.matched) {
 						if (toolIntentCorrections >= MAX_TOOL_INTENT_CORRECTIONS) {
 							terminalError = `tool-intent guard could not resolve missing tool call after ${MAX_TOOL_INTENT_CORRECTIONS} correction attempts`

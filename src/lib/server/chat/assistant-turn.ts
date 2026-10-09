@@ -3,6 +3,7 @@ import { errorMessage, isAbortError } from "@clara/shared"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
 import { emitChatActivity, emitRunContextUsage, emitRunText, type ChatRun } from "./run-state"
 import { ThinkTagWrapper } from "./think-wrapper"
+import { visibleAssistantContent } from "./assistant-content"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { reasoningDelta } from "../llm/chat-deltas"
 import { contextSafetyMargin, estimateRequestSafetyTokens } from "./compaction"
@@ -226,13 +227,6 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		lastUsageTokens: lastUsage?.totalTokens ?? 0,
 		tokenSeq,
 	}
-}
-
-function visibleAssistantContent(content: string): string {
-	return stripXmlToolCalls(content)
-		.replace(/<think>[\s\S]*?<\/think>/giu, " ")
-		.replace(/<think>[\s\S]*$/giu, " ")
-		.trim()
 }
 
 function normalizeMaxTokens(value: number | undefined): number {

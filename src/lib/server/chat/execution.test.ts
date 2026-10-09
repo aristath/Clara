@@ -614,7 +614,51 @@ describe("chat execution", () => {
 		})
 	})
 
-	it("forces a corrective continuation when the assistant claims an action without tool calls", async () => {
+	it.each([
+		"<think>I'll read it as the daily total.</think>That is how I interpret your message.",
+		'<think>The notice matched "I\'ll read" and "I\'ll write".</think>No external action is needed.',
+		"First point.<think>I'll read this as a preference.</think>Second point.<think>I'll write a concise answer.</think>Final point.",
+		"<think>I'll read this as a preference.</think>",
+		"The answer is above.<think>I'll write a shorter explanation",
+		"<THINK>I'll read it as a preference.</THINK>No external action is needed.",
+	])("does not correct tool-intent phrases confined to reasoning (%s)", async (assistantContent) => {
+		const { executeChatRun } = await import("./execution")
+		const run = fakeRun()
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			settings: {
+				defaultModel: "model",
+				contextSize: 0,
+				toolIntentGuard: {
+					enabled: true,
+					preTurnPhrases: [],
+					postTurnPhrases: ["I'll read", "I'll write"],
+				},
+			},
+			effectiveTemperature: undefined,
+			cleanMessages: [{ role: "user", content: "hello" }],
+			client: {},
+			tools: [],
+			workspace: "/tmp",
+			systemMessages: [],
+		})
+		mocks.streamAssistantTurn.mockResolvedValueOnce({
+			emittedContent: assistantContent,
+			assistantContent,
+			lastUsageTokens: 0,
+			tokenSeq: 0,
+			toolCalls: [],
+		})
+
+		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
+
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+		expect(mocks.executeToolCalls).not.toHaveBeenCalled()
+		expect(mocks.emitChatActivity).not.toHaveBeenCalledWith(run, "tool_intent_guard.post_turn", expect.anything())
+		expect(mocks.emitRunError).not.toHaveBeenCalled()
+		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+
+	it("forces a corrective continuation when the visible response claims an action without tool calls", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
@@ -639,8 +683,8 @@ describe("chat execution", () => {
 		})
 		mocks.streamAssistantTurn
 			.mockResolvedValueOnce({
-				emittedContent: "I'll check that now.",
-				assistantContent: "I'll check that now.",
+				emittedContent: "<think>Considering the request.</think>I'll check that now.",
+				assistantContent: "<think>Considering the request.</think>I'll check that now.",
 				lastUsageTokens: 0,
 				tokenSeq: 0,
 				toolCalls: [],
