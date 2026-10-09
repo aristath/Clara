@@ -18,7 +18,7 @@ export const toolJobTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
+		execute: (args, ctx) => {
 			const job = toolJobStatus(requiredStringArg(args.job_id, "job_id"))
 			return {
 				ok: true,
@@ -30,7 +30,10 @@ export const toolJobTools: BuiltinTool[] = [
 					result_id: jobResultId(job.id),
 					record_id: `job:${job.id}:record`,
 					arguments_id: `job:${job.id}:arguments`,
-					result: job.result ? projectToolResult(job.result, jobResultId(job.id), 6_000) : null,
+					result:
+						job.result && ctx?.modelFacing
+							? projectToolResult(job.result, jobResultId(job.id), 6_000)
+							: job.result,
 				},
 			}
 		},
@@ -62,7 +65,9 @@ export const toolJobTools: BuiltinTool[] = [
 				seconds === undefined ? undefined : seconds * 1000,
 			)
 			return {
-				...projectToolResult(result, jobResultId(requiredStringArg(args.job_id, "job_id")), 6_000),
+				...(ctx?.modelFacing
+					? projectToolResult(result, jobResultId(requiredStringArg(args.job_id, "job_id")), 6_000)
+					: result),
 				resultId: jobResultId(String(args.job_id)),
 				resultUpdatedAt: result.resultUpdatedAt,
 			}
@@ -83,7 +88,7 @@ export const toolJobTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
+		execute: async (args, ctx) => {
 			const job = await cancelToolJob(requiredStringArg(args.job_id, "job_id"))
 			return {
 				ok: true,
@@ -92,7 +97,10 @@ export const toolJobTools: BuiltinTool[] = [
 					job_id: job.id,
 					status: job.status,
 					result_id: jobResultId(job.id),
-					result: job.result ? projectToolResult(job.result, jobResultId(job.id), 6_000) : null,
+					result:
+						job.result && ctx?.modelFacing
+							? projectToolResult(job.result, jobResultId(job.id), 6_000)
+							: job.result,
 				},
 			}
 		},
