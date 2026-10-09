@@ -42,7 +42,10 @@ for the durable Clara Files entry. Upload uses the resumable authenticated Cloud
 file protocol with `chatContextSource: android_meeting_recording`,
 `transcribeAudio: true`, and the immutable `meeting` transcription profile.
 
-Clara's box is authoritative. It verifies the full upload before processing,
+Clara's box is authoritative. Recordings use the selected Core recognition
+backend; current deployment chooses CPU Qwen3-ASR through `CLARA_ASR_BACKEND=qwen`.
+See [voice-note runtime](android-voice-notes.md#box-runtime) for configuration
+and explicit Whisper development support. It verifies the full upload before processing,
 transcribes locally in bounded 15-minute chunks, checkpoints completed chunk
 transcripts, and publishes the audio file only after transcription succeeds.
 The chat context contains the durable `@/` file path and ordered

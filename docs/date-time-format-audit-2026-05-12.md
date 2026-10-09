@@ -1,5 +1,10 @@
 # Date and Time Format Audit - 2026-05-12
 
+> Historical 2026-05-12 date/time audit. Paths, commands, findings, and acceptance evidence
+> below are retained from that work and may reference removed subsystems.
+> Use [current architecture](architecture.md), [development](development.md),
+> and [operations](operations.md) for current implementation and deployment.
+
 This audit lists every date/time/duration family I found in the live checkout, excluding generated lockfiles and Clara image assets. Tests were used as confirmation when useful, but the inventory below is centered on runtime code, docs, saved task definitions, scripts, and clients.
 
 ## Format Families

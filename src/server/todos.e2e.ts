@@ -108,6 +108,8 @@ describe("todos (browser e2e)", () => {
 		await expect
 			.poll(async () => page.locator(".todo-title > span:first-child").allTextContents())
 			.toEqual(["Second", "Third", "First", "Blocked"])
+		// Let drag-end animation and the sensor's temporary click suppression settle.
+		await page.waitForTimeout(300)
 
 		await page.getByRole("button", { name: "New" }).click()
 		await page.locator("input[required]").fill("Weekly planning")

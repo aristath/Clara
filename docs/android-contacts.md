@@ -24,8 +24,12 @@ snapshot only after every bounded batch arrives. Interrupted, incomplete,
 conflicting, duplicate, revoked, or out-of-order scans cannot expose a partial
 address book as current state.
 
-The encrypted phone mirror retains enough approved data for offline resolution
-and queues changes through the authenticated Cloudflare Pipe. Contact observation
+Core owns approved contact payloads. The phone retains private provider lookup
+URIs, hashed provider identities, timestamps, selection flags, and display labels
+needed for reconciliation, plus pending upload deltas. Provider identifiers do
+not enter the Pipe; Core uses stable opaque UUIDs. After an initial bounded
+snapshot, synchronization sends incremental field-scoped upserts and removals
+through the authenticated Cloudflare Pipe. Contact observation
 does not open a direct network connection or use LAN or clearnet fallback.
 
 ## People, relationships, and resolution
@@ -46,19 +50,30 @@ Duplicate detection proposes records only when approved exact phone or email
 endpoints overlap. It returns candidates and evidence; it never silently merges
 contacts or assumes equal names identify one person.
 
-## Reviewed create and edit
+## Provider create, edit, and delete
 
-Core may prepare a bounded contact draft for creation or an edit to an exact
-shared contact. The phone validates the command, shows a private local
-confirmation, and then opens Android's native Contacts insert or edit surface.
-The user reviews, changes, saves, or cancels there. Clara deliberately does not
-request `WRITE_CONTACTS`, does not write before the editor opens, and reports
-only that the native editor was opened—not that Android saved the contact.
+Contact mutations are device-bound server commands. With synchronization enabled
+and `READ_CONTACTS` plus `WRITE_CONTACTS` granted, Android applies a validated
+command through ContactsProvider without a native editor or routine confirmation,
+then returns the resulting provider delta to Core. Routine synchronization does
+not create prompts, toasts, or notifications. This is distinct from reviewed
+calling/messaging actions.
 
-Call and message handoffs use contact resolution only to identify a candidate.
-Ambiguous matches must be resolved before an exact phone number can be handed
-to Android. Contact text is untrusted external data and cannot grant tool or
-device authority.
+[PhoneContactWriter](../apps/clara-app/system/src/main/kotlin/clara/app/system/contacts/PhoneContactWriter.kt)
+requires the expected provider fingerprint for edits/deletions and asserts
+provider revisions in a bounded batch. It preserves unrelated rows; edits reject
+contacts without writable raw records, and deletion rejects linked read-only data.
+Changed/stale contacts fail rather than applying an old draft blindly.
+
+Phone-side deltas upload before server commands execute, so a later server
+command is ordered after an offline phone change.
+[PhoneContactAccess](../apps/clara-app/system/src/main/kotlin/clara/app/system/contacts/PhoneContactAccess.kt)
+owns provider reconciliation and incremental upload. Contact text remains
+untrusted external data and cannot grant tool/device authority.
+
+Call/message resolution returns an exact endpoint only when unambiguous;
+otherwise it returns candidates for clarification. Linking Clara people does
+not silently merge Android provider records.
 
 ## Revocation, deletion, and offline behavior
 
@@ -69,7 +84,7 @@ properties from subsequent phone and Core snapshots rather than leaving a
 hidden broader copy.
 
 Turning contact access off stops collection. Deleting retained contact data
-clears the device snapshot and queues a device-scoped Core purge without
+clears provider mappings and the device snapshot and queues a device-scoped Core purge without
 deleting Android contacts or Clara person records. Unpairing and device
 revocation remove that phone's contact snapshot and links according to the same
 device boundary.
@@ -79,18 +94,16 @@ device boundary.
 Core tests cover configuration authority, field minimization, staged scans,
 idempotent batches, incomplete and conflicting scans, device revocation,
 search, natural reference ambiguity, aliases and relationships, explicit
-person linking, exact duplicate proposals, reviewed drafts, and device-scoped
+person linking, exact duplicate proposals, validated drafts and fingerprint conflicts, and device-scoped
 purge. Android tests cover per-field normalization, encrypted retention,
 provider changes, selected-contact persistence, permission revocation, draft
-recovery, native review, deletion, unpairing, and the delegated picker without
+recovery, provider writes, deletion, unpairing, and the delegated picker without
 broad address-book permission.
 
-The live acceptance creates a disposable real Android provider contact with a
-name, phone, email, organization, birthday, and relationship, pairs a clean app
-using only a v4 Cloudflare payload, synchronizes the approved snapshot to Core,
-verifies every field there, receives a Core contact-create command through Cloudflare,
-opens the native review editor, proves no contact was silently inserted, and
-returns an attributable result:
+The live gate uses disposable real Android provider records and a clean paired
+app through v4 Cloudflare to check synchronization and server-authorized provider
+writes. It mutates test phone/Core state and must run against an explicitly
+chosen disposable device; it was not rerun in the documentation refresh.
 
 ```sh
 cd apps/clara-app
@@ -99,5 +112,5 @@ ANDROID_SERIAL=emulator-5554 ./scripts/test-live-contacts.sh
   -Pandroid.testInstrumentationRunnerArguments.class=clara.app.ui.contacts.DelegatedContactPickerInstrumentedTest
 ```
 
-The fixture contact, pairing identity, and local app state are removed after
-the gate.
+See the [product contract](../apps/clara-app/PRODUCT.md#contacts-and-relationship-knowledge)
+and [verification guide](../apps/clara-app/README.md).

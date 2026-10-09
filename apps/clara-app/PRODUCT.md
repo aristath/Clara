@@ -1,5 +1,14 @@
 # Clara for Android — product contract
 
+This is the product and acceptance contract. Implementation details, build/release
+commands, and dated evidence live in the [Android README](README.md),
+[documentation index](../../docs/README.md), and
+[traceability ledger](../../docs/android-goals-traceability.md).
+Current transport uses public-CA TLS to Cloudflare and phone-key challenge
+authentication; saved box-key metadata is not a WebSocket TLS trust anchor.
+See [Pipe](../../docs/pipe.md) for that boundary and the v3 manifest/v4 parser
+deep-link mismatch. A required behavior here is not, by itself, proof of current acceptance.
+
 This is the final native companion for one owner of one Clara box. It is not a
 web wrapper and it is not a reduced mobile edition. The box is the durable,
 queryable source of truth. The phone is a connector to Android providers and
@@ -179,7 +188,7 @@ request; images enter chat through Clara's reviewed attachment pipeline.
 
 ## Reliability contract
 
-- The phone identity and pinned box identity survive upgrades and ordinary
+- The phone identity and saved box identity metadata survive upgrades and ordinary
   reinstall/restore behavior permitted by Android; secrets never enter logs,
   backups, screenshots, or unencrypted preferences.
 - A pairing code is short-lived and single-use. The pairing deep link and QR
@@ -201,7 +210,7 @@ request; images enter chat through Clara's reviewed attachment pipeline.
   periodic cadence, plus a short one-time catch-up after the app leaves.
 - Leaving the app stops the non-sticky live service and queues network-constrained
   catch-up. Unique WorkManager jobs retry with backoff, run at most four minutes,
-  and use the same pinned Cloudflare endpoint without starting a background foreground
+  and use the same configured Cloudflare endpoint without starting a background foreground
   service.
 - The live Pipe exists only while Clara is visibly active. Inactive delivery is
   exclusively WorkManager catch-up; it never starts a foreground service.

@@ -74,3 +74,21 @@ article_read
 article_batch_read
 article_cache_stats
 ```
+
+## Development and operation
+
+```sh
+cargo test --manifest-path apps/url-summarizer/Cargo.toml
+cargo build --release --manifest-path apps/url-summarizer/Cargo.toml
+```
+
+Defaults live in [config.default.json](config.default.json); the service reads
+its independent user config rather than Clara Core's device settings. Run the
+HTTP service before the MCP adapter. Clara's `read_url` tool calls this service;
+its cache and article data are separate from Core semantic memory.
+
+The [systemd template](../../systemd/clara-url-summarizer.service) describes
+the host/toolbox launch arrangement. Check the effective unit and `/health`
+before assuming the installed binary is the one just built.
+See [operations](../../docs/operations.md), [storage](../../docs/storage.md),
+and the [documentation index](../../docs/README.md).

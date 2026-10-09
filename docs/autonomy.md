@@ -19,9 +19,11 @@ persistent chat path used by the web and phone clients. Clara therefore receives
 the prior turns, tool calls, and tool results in their original serial order.
 
 The sessions are marked as internal metadata and excluded from ordinary chat
-lists, search and embeddings, memory review, phone transcript sync, completion
+lists, memory review, phone transcript sync, completion
 notifications, and chat-run history. That visibility boundary does not create a
-second execution system.
+second execution system. Internal autonomy turns remain eligible for chat search
+and embeddings within their owning user store; generic autonomy is in the
+reserved Clara store, rather than an ordinary user's transcript store.
 
 ## HEARTBEAT.md
 
@@ -131,5 +133,6 @@ and `event_query`.
 
 ## Startup
 
-`src/hooks.server.ts` starts autonomy beside the scheduler and activity heartbeat.
+[src/server/startup.ts](../src/server/startup.ts) starts autonomy beside
+automation supervision, the soul job, tool jobs, and activity heartbeat.
 It does not deploy or run outside the app process.

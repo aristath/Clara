@@ -1,15 +1,54 @@
-# Run Logging
+# Run logging and diagnostics
 
-Task and autonomy execution write filesystem logs for debugging and auditing. Task summary state lives in app SQLite; chat stream summaries live in the active user's chat history database.
+Runtime state, durable records, live activity, and detailed files answer different
+questions. A live stream is not the durable source of truth.
 
-## Filesystem Logs
+## Durable state
 
-Run logs are stored under:
+Chat messages, run records, replay events, queues, and context snapshots live in
+the requesting user's `.sessions.sqlite`. Automation rules/runs/events/decisions
+also belong to the user database. Startup reconciles interrupted chat state;
+queue recovery retains acknowledged messages. See [chat](chat.md),
+[chat queue](chat-queue.md), and [automations](automations.md).
+
+Autonomy uses internal persistent chat runs. It remains searchable but is omitted
+from ordinary run-history UI. Notifications have their own delivery acknowledgements;
+queueing an alert or phone command is not evidence of device execution.
+
+## Live activity
+
+`GET /api/activity/stream` emits SSE envelopes with sequence, ISO timestamp, type,
+and payload. It filters user-owned activity and uses a 15-second keepalive.
+The bounded in-memory activity buffer resets on restart; it is not an audit database.
+[activity.ts](../src/lib/server/observability/activity.ts) owns it and the process
+[heartbeat](heartbeat.md). Chat response streams use NDJSON/plain text separately.
+
+## Filesystem artifacts
+
+[startRunLog](../src/lib/server/observability/run-logs.ts) writes detailed files
+when a caller supplies the logger; it is not automatically a full transcript for
+every chat. The soul-update pipeline currently uses it. Files are created lazily:
 
 ```text
 ~/.clara/run-logs/<run-id>/
-
-2. Open `~/.clara/run-logs/<run-id>/`.
-3. Read the last numbered log first.
-4. If the browser lost the stream, reconnect through the chat API and replay the session transcript.
+  meta.json
+  <step-id>/001.log
+  <step-id>/002.log
 ```
+
+Per-step files rotate around 128,000 characters. `meta.json` records source/run
+identity and final status. Read the last numbered file in the relevant step when
+investigating a failure, then compare it with durable state.
+
+Other useful artifacts are bounded per-user `context-recovery.jsonl`, full
+managed `tool-results` with expiry metadata, Himalaya result files, and
+`edge/tls-events.log`. See [storage](storage.md) for owners.
+
+## Operator checks
+
+Use authenticated `/api/health` and `/api/diagnostics` for dependency status, the
+chat stream/session transcript for a particular response, and user-service
+journals for process startup/exit. Match host, checkout SHA, unit `ExecStart`, and
+served assets before claiming a release is active. [Operations](operations.md)
+provides the production commands. Logs can contain prompts/tool data; share a
+redacted extract rather than raw credentials or personal content.

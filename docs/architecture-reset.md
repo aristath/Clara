@@ -1,12 +1,15 @@
 # Architecture Reset
 
-> **Status (2026-08-21): the automation model in this document is retired.**
-> The task and scheduler subsystems were removed from Clara: scheduled/manual
-> background work moved to the Sentinel project, and the one surviving job
-> (the daily soul update) is now a core in-process module in
-> `src/lib/server/soul/`. The sections below that describe tasks, schedules,
-> queues, durable task runs, and resume remain as the historical design record
-> of what was built and why; they are no longer the target architecture.
+> **Historical design record.** This proposal predates removal of the old
+> Markdown task/scheduler subsystem. Its paths, ownership map, and run model
+> are not current implementation instructions. Current governed automations
+> are a different subsystem. Use [architecture](architecture.md),
+> [storage](storage.md), [automations](automations.md), and
+> [documentation maintenance](documentation.md) for the implemented contracts.
+
+The original proposal is retained below for rationale and history.
+
+## Original proposal
 
 This document defines the target architecture for the app as personal infrastructure.
 It is not a description of every current implementation detail. It is the standard
@@ -80,24 +83,20 @@ clear. The first goal is a clean modular monolith, not a multi-language system.
 Each concept must have one owner. Other representations can exist only as caches,
 views, or logs.
 
-| Concept          | Source of truth                          | Notes                                                                                                                      |
-| ---------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Device settings  | `~/.clara/app.sqlite`                    | LLM endpoint, MCP config, memory backend, scheduler settings, shared integrations.                                         |
-| User preferences | `~/.clara/users/<user-id>/settings.json` | UI preferences and user-specific behavior only. If these ever move to user SQLite, migrate them fully and update this row. |
-| Shared identity  | `~/.clara/app.sqlite`                    | Versioned `SOUL` content stored under the `clara` identity key.                                                            |
-| User identity    | `~/.clara/app.sqlite`                    | Versioned `USER` content stored under the local user's identity key.                                                       |
+| Concept             | Source of truth                                             | Notes                                                                                                                      |
+| ------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Device settings     | `~/.clara/app.sqlite`                                       | LLM endpoint, MCP config, memory backend, scheduler settings, shared integrations.                                         |
+| User preferences    | `~/.clara/users/<user-id>/settings.json`                    | UI preferences and user-specific behavior only. If these ever move to user SQLite, migrate them fully and update this row. |
+| Shared identity     | `~/.clara/app.sqlite`                                       | Versioned `SOUL` content stored under the `clara` identity key.                                                            |
+| User identity       | `~/.clara/app.sqlite`                                       | Versioned `USER` content stored under the local user's identity key.                                                       |
+| Tasks               | `data/tasks/<task-id>.md` and `~/.clara/tasks/<task-id>.md` | Human-editable automation definitions.                                                                                     |
+| Task runs           | `~/.clara/app.sqlite`                                       | Manual and scheduled runs use the same durable model.                                                                      |
+| Schedules and queue | `~/.clara/app.sqlite`                                       | Device-wide because one LLM/GPU runtime is shared.                                                                         |
+| URL/article cache   | `~/.clara/app.sqlite`                                       | Global cache because article contents are not user-private.                                                                |
 
-| Tasks | `data/tasks/<task-id>.md` and `~/.clara/tasks/<task-id>.md` | Human-editable automation definitions. |
-| Task runs | `~/.clara/app.sqlite` | Manual and scheduled runs use the same durable model. |
-
-| Schedules and queue | `~/.clara/app.sqlite` | Device-wide because one LLM/GPU runtime is shared. |
-| URL/article cache | `~/.clara/app.sqlite` | Global cache because article contents are not user-private. |
-
+```text
 ~/.clara/tasks/<task-id>.md
-
-~/.clara/tasks/<task-id>.md
-
-````
+```
 
 Do not keep workflow, pipeline, and task as parallel automation concepts. There
 should be one top-level automation concept and one storage path.
@@ -306,7 +305,7 @@ src/lib/server/integrations/
   mcp.ts
   shell.ts
   shell-exec.ts
-````
+```
 
 These folders are not plugins and should not need a dynamic module loader. They
 are ownership boundaries inside one app.

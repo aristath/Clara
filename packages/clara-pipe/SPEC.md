@@ -13,19 +13,21 @@ compatibly; removing or changing existing wire semantics requires CLP2.
 
 One bidirectional, resumable, idempotent, checksummed channel carrying sync
 deltas, idempotent writes, live run streams, liveness events, and lazy file
-fetches. It runs over TLS 1.3 (platform stack, pinned device keys) behind a
-single Cloudflare WebSocket endpoint.
+fetches. The deployed Android path runs over public-CA TLS to a single
+Cloudflare WebSocket endpoint, then a trusted local proxy to the TLS box edge.
+See §11 and the [transport guide](../../docs/pipe.md) for the actual trust boundary.
 
 ## 2. Invariants (what never changes)
 
 1. Box device identity — Ed25519 keypair, born at first boot, stored in the
-   box DB, never leaves.
+   `~/.clara/edge/identity.key.pem`; its private key is not transmitted.
 2. Phone device identity — born at pairing, stored device-encrypted on the
    phone.
 3. The data — append-only, versioned, checksummed.
 
-Everything else (IPs, ports, circuits, endpoints) is a per-connection rumor
-verified by signature or health.
+Connection endpoints are configuration, distinct from CLP1 framing and the
+phone-key possession proof. Current Cloudflare connections rely on endpoint
+TLS/proxy trust; they do not prove the server's saved box key by signature.
 
 ## 3. Framing
 
@@ -62,7 +64,7 @@ verified by signature or health.
 | `auth`            | phone→box | `auth.ack` / `auth.reject`                        | right after `hello`; `{phonePubkey, signature, pairingToken?, label?}` — every path proves key possession; QR pairing adds `pairingToken` |
 | `sync.req`        | app→box   | `sync.res`                                        | cursor-based changelog pull (§6)                                                                                                          |
 | `write`           | app→box   | `write.ack`                                       | idempotent op dispatch (§7)                                                                                                               |
-| `rpc.req`         | app→box   | `rpc.res`                                         | authenticated, side-effect-free reads (§7.1)                                                                                              |
+| `rpc.req`         | app→box   | `rpc.res`                                         | authenticated bounded requests (§7.1)                                                                                                     |
 | `stream.sub`      | app→box   | `stream.chunk`\* / `stream.end` / `stream.reject` | subscribe to a run's live event stream; `*` repeated                                                                                      |
 | `event.push`      | box→app   | —                                                 | live-only liveness (activity, run status, edge ready); never required for correctness                                                     |
 | `file.get`        | app→box   | `file.chunk`\* / `file.reject`                    | resumable workspace/asset fetch, base64 chunks ≤ 256 KiB, final chunk carries whole-file `fileSha256`                                     |
@@ -88,7 +90,7 @@ phone                                        box
   ├── sync.req ...                        ───▶   ...
 ```
 
-The box sends `hello` first on accept, then waits for `auth`. Any other frame
+The phone sends `hello` first; the box replies with `hello.ack` and then waits for `auth`. Any other frame
 before `auth.ack` is a protocol error (close).
 
 ## 5. Canonical JSON + checksums
@@ -165,7 +167,9 @@ reported update seq>}`. When the
 **State class** — small mutable tables: `sessions`, `todos`, `events`,
 `identity`, `settings`, `status`, `notifications`, `phoneCommands`,
 `deviceCommands`, `deviceCalendars`, `calendarLinks`, `contextPreferences`,
-`contextPlaces`, `assets`.
+`contextPlaces`, `automationRules`, `automationRuns`, `contextSummaries`, `assets`.
+Current row projections are implemented by
+[collectStateRows](../../src/lib/server/sync/changelog.ts).
 
 - Version = `sha256` over canonical JSON of the rows sorted by their `id`
   field (strings).
@@ -307,7 +311,18 @@ verified bytes are interpreted.
 - **ops** are enumerated by `PIPE_WRITE_OPS` in `src/types.ts`. Chat,
   sessions, todos, calendar, profile, identity, skills, settings, status,
   workspace files, memory, device management, and embedding-index
-  mutations all use this same exactly-once path.
+  mutations use this idempotent path. Privacy actions use the explicit §7.1
+  exception. The write-key window is 24 hours; domain-level identifiers may
+  provide additional deduplication, rather than an unlimited exactly-once guarantee.
+- Contact synchronization uses `phone.contact.configure`, a bounded initial
+  `scan.begin`/`batch`/`scan.finish` flow, incremental `phone.contact.changes`,
+  and device-scoped purge. Core owns approved payloads and opaque contact UUIDs;
+  provider IDs stay on Android. Enabled synchronization plus read/write grants
+  permits device-bound provider create/edit/delete commands, with fingerprint
+  conflict checks and attributable deltas. See [contacts](../../docs/android-contacts.md).
+- The complete [generated operation inventory](../../docs/pipe-methods.md)
+  covers other allowlisted writes/RPC; payload schemas and current dispatch are
+  owned by [edge handlers](../../src/lib/server/edge).
 - Consented Android notification capture uses two authenticated, device-scoped
   ops. `phone.notification.upsert` carries a stable UUID `id`, `lifecycle`
   (`posted`, `updated`, or `ranking`), package/app/channel/category metadata,
@@ -454,7 +469,7 @@ verified bytes are interpreted.
   doesn't implement return `ok:false, error:"unsupported-op"` (non-retryable).
 - Auth: writes are scoped to the authenticated device's user.
 
-### 7.1 Read RPC
+### 7.1 Bounded RPC
 
 Large or transient data that does not belong in the offline mirror uses a
 bounded authenticated request:
@@ -465,9 +480,12 @@ bounded authenticated request:
 ```
 
 The allowlisted methods are enumerated by `PIPE_RPC_METHODS` in `src/types.ts`.
-RPC methods are side-effect free. Unknown methods, invalid parameters, and
-oversized results return `{ok:false,error}`. Mutations are forbidden here so
-an interrupted phone can never lose an uncertain write; they must use §7.
+Most are reads. Privacy actions (`sessions.private`, `sessions.public`,
+`sessions.unlock`, `sessions.lock`) return immediate results here so plaintext
+passwords never enter the durable phone outbox. `audio.voiceFocus` also updates
+the foreground host-listening lease. These are explicit exceptions; other
+durable mutations use §7. Unknown methods, invalid parameters, and oversized
+results return `{ok:false,error}`.
 `sessions.messages` returns newest-first pages in chronological display order
 for one authenticated user's session. Android uses it to materialize a selected
 conversation immediately while the complete durable message log continues its
@@ -521,6 +539,9 @@ the same files through its implementation. Regenerating:
 
 ## 10. Limits
 
+DHT utility limits below belong to retained legacy discovery code. Current
+Android Cloudflare pairing does not announce or consume DHT records.
+
 | quantity                         | limit                              |
 | -------------------------------- | ---------------------------------- |
 | frame payload                    | 16 MiB                             |
@@ -537,17 +558,16 @@ the same files through its implementation. Regenerating:
 
 ## 11. Security
 
-- Transport: TLS 1.3, platform stack. **Identity-CA model**: the box's
-  Ed25519 device key (QR `pk`, the one permanent thing) acts as a CA —
-  `pipe-root.pem` is a self-signed CA cert over that key, and the pipe
-  serves a **P-256 leaf** (`pipe-leaf.pem`) ISSUED BY IT. The phone pins
-  the Ed25519 pubkey from the QR and proves issuance: the served chain
-  must contain the identity cert (SPKI == pinned) AND `leaf.verify(identityKey)`
-  must hold. A forged chain cannot pass. (Android's TLS client does not
-  offer the `ed25519` signature algorithm in the client hello, so the
-  handshake cert cannot itself be Ed25519 — field-verified on a Nothing
-  Phone 4a Pro; the ECDSA P-256 leaf under the Ed25519 CA keeps trust
-  unchanged while handshaking with every client.)
+- Transport: the current Android `WebSocketPipeConnector` uses OkHttp's standard
+  public-CA verification for the configured Cloudflare `wss://` endpoint.
+  Cloudflare terminates TLS. The local proxy authenticates access user/bearer
+  credentials and bridges frames to the loopback TLS listener with upstream
+  `rejectUnauthorized: false`. It is a trusted transport intermediary.
+  The older identity-CA/P-256 leaf machinery and `PinnedBoxTrust` helper remain
+  in source but are not installed by this WebSocket connector. The QR's box
+  public key is saved metadata, not a TLS trust anchor or signed server proof
+  on this path. Do not claim box-to-phone end-to-end encryption or box-key
+  pinning across Cloudflare. [Transport implementation](../../docs/pipe.md#connection-and-trust-boundary).
 - Phone possession: `hello.ack` carries a fresh random 32-byte base64url
   `authChallenge`. The phone signs the UTF-8 bytes of
   `clara-pipe-auth-v1\n<challenge>\n<phonePubkey>` with its Ed25519 device
@@ -562,8 +582,10 @@ the same files through its implementation. Regenerating:
   next `auth` is rejected.
 - A paired phone key is a credential (same trust class as the PIN): losing
   the phone ⇒ revoke from the web Connect screen.
-- No secret material crosses the pipe (§6 redacted settings). File fetches are
-  verified by the sha256 from synced metadata.
+- Settings snapshots exclude API keys, MCP tokens, and other provider secrets
+  (§6 redaction). Explicit auth/private-session credentials are sensitive
+  request data; privacy passwords bypass the durable phone outbox. File fetches
+  are verified by the sha256 from synced metadata.
 
 ### 11.1 QR pairing (M4 addition)
 
@@ -574,8 +596,8 @@ renders a QR encoding:
 clara-pipe://v4?pk=<box pub, base64>&url=<wss URL>&user=<access user>&bearer=<bearer token>&token=<one-time>&exp=<epoch ms>
 ```
 
-Query values are URL-encoded (base64's `+ / =`). The phone parses it, pins
-`pk` as the TLS trust anchor, dials the Cloudflare WebSocket endpoint in
+Query values are URL-encoded (base64's `+ / =`). The phone parses it, retains
+`pk` as pairing metadata, dials the Cloudflare WebSocket endpoint in
 `url`, sends `X-Clara-User` and `Authorization: Bearer <bearer>`, and then
 sends `auth {phonePubkey, signature, pairingToken}`. The box consumes the
 token (single-use, 5-minute TTL, in-memory) and pairs the device to the user
@@ -583,10 +605,11 @@ the web session minted it for. No PIN, no manual entry: scanning is the whole
 interaction.
 
 The server-side Cloudflare proxy accepts only the configured access users and
-bearer token before forwarding to Clara's loopback pipe. Trust is still
-anchored on `pk`; a forged QR with a different backend identity fails the TLS
-pin check at the handshake. The Android app accepts only the v4 QR shape and
-dials only the configured `wss://` endpoint.
+bearer token before forwarding to Clara's loopback pipe. The Android app accepts
+only the v4 QR shape and dials the configured `wss://` endpoint. Server trust
+comes from public TLS plus the trusted proxy, not from `pk` on this path.
+The UI manifest still registers a v3 deep-link host while the parser accepts v4;
+QR scanning and OS-dispatched pairing links therefore have different current coverage.
 
 Threat model: the QR is only shown on an already-authenticated screen; a
 photographed QR is a time-boxed (5 min) single-use pair to the owner's own

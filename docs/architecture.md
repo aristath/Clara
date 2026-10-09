@@ -1,58 +1,97 @@
 # Architecture
 
-The app is intentionally split around runtime responsibilities rather than around UI screens.
+Clara Core is a TypeScript modular monolith. It owns assistant execution and durable
+personal data; clients share the same contracts. Local inference and auxiliary
+services have separate process lifecycles.
 
-## Runtime Boundaries
+## Runtime entry points
 
-```text
-React UI
-  -> src/server/routes/api/*       thin HTTP and SSE handlers
-  -> src/lib/server/chat/runner.ts chat API facade
-  -> src/lib/server/chat/sessions.ts chat session/message/reaction persistence
-  -> src/lib/server/chat/run-state.ts chat streaming and persistence
-  -> src/lib/server/chat/execution.ts chat run orchestration
-  -> src/lib/server/chat/context.ts chat model/tool/system-prompt context
-  -> src/lib/server/chat/assistant-turn.ts one streamed assistant turn
-  -> src/lib/server/chat/tool-execution.ts chat tool execution
-  -> src/lib/server/chat/compaction.ts context-size compaction protocol
-  -> src/lib/server/instructions/ agents, skills, and instruction Markdown loading
-  -> src/lib/server/autonomy/service.ts Clara's idle autonomous loop
-  -> src/lib/server/observability/activity.ts liveness heartbeat and activity stream
-  -> src/lib/server/core/agent-busy.ts central agent busy/idle state
-  -> src/lib/server/core/app-db/   device-wide SQLite state
-  -> src/lib/server/core/user-db.ts active user chat/run SQLite state
-```
+- [src/tui/index.tsx](../src/tui/index.tsx) starts HTTP and renders the Ink terminal UI.
+- [src/server/index.ts](../src/server/index.ts) starts HTTP without the terminal.
+- [runtime.ts](../src/server/runtime.ts) owns binding, body limits, and shutdown of
+  the Pipe, tool jobs, queue, voice listener, audio meters, breathing, and Himalaya processes.
+- [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue, voice/default breathing,
+  activity heartbeat, MCP pool, autonomy, automation scheduler/event dispatcher,
+  soul updates, notification mirror, and Pipe once per process.
+- [app.ts](../src/server/app.ts) applies authentication/user context, mounts exported
+  HTTP handlers, and serves React under `/app/`.
 
-API routes should stay small. They validate request shape, choose status codes, and delegate to server modules. Long-lived execution state does not belong in route files.
+`npm start` runs the terminal entry; `npm run server:start` runs HTTP. Both include
+background runtime work. The desktop [clara-tui-window.service](../systemd/clara-tui-window.service)
+opens Ptyxis and runs the app inside the `clara` toolbox. See [operations](operations.md).
 
-## Chat Flow
+## Modules and ownership
 
-`src/server/routes/api/chat/route.ts` handles GET/POST/DELETE for chat run streams and cancellation. It imports the chat API facade from `src/lib/server/chat/runner.ts`. Chat session, message, and reaction persistence lives in `src/lib/server/chat/sessions.ts`; session API routes validate HTTP input and delegate there instead of owning SQL statements. Run creation, streaming, and persistence throttling live in `src/lib/server/chat/run-state.ts`. `src/lib/server/chat/execution.ts` is the run orchestrator: it owns agent-busy bookkeeping, cancellation, loop limits, final persistence, and scheduler wake-up.
+- [core](../src/lib/server/core): paths, databases, settings, authentication, profiles,
+  versioned identity, and agent busy state.
+- [chat](../src/lib/server/chat): sessions, durable messages/queue, orchestration,
+  streams, steering, assets, search, context snapshots, and recovery.
+- [tools](../src/lib/server/tools): model schemas and wrappers around domain services.
+- [instructions](../src/lib/server/instructions): agents, skills, and shared overlays.
+- [llm](../src/lib/server/llm): model-facing strings, provider tool loops, repeat/rate-limit guards.
+- [integrations](../src/lib/server/integrations): LLM/MCP, shell, image, speech,
+  recognition, host audio, breathing, and Himalaya adapters.
+- [events](../src/lib/server/events) and [todos](../src/lib/server/todos): shared
+  stores, recurrence, dependencies, and ordering.
+- [automations](../src/lib/server/automations): user-store rules, triggers, durable
+  runs, decisions, scheduling, event dispatch, and offline phone grants.
+- [autonomy](../src/lib/server/autonomy): idle scheduling into durable internal chat sessions.
+- [memory](../src/lib/server/memory): Mem0/pgvector, deduplication, and context recall.
+- [soul](../src/lib/server/soul): reaction-driven daily identity review.
+- [edge](../src/lib/server/edge) and [sync](../src/lib/server/sync): device pairing,
+  Cloudflare proxy, Pipe operations, transfers, changelogs, and sync signals.
+- `phone-*` modules under [server](../src/lib/server): phone consent, observations,
+  commands, provider linkage, retention, and audit.
+- [files](../src/lib/server/files): the shared Clara Files workspace.
+- [observability](../src/lib/server/observability): activity, run records, detailed logs, diagnostics.
+- [cooking](../src/lib/server/cooking): the local Epicure engine.
 
-The chat runtime internals are split by responsibility:
+Routes validate HTTP input and delegate to services. Tools wrap those services;
+they do not create separate storage ownership. In-memory state supports active
+runs, leases, and streams; durable messages and decisions remain in their stores.
 
-- `context.ts` builds settings, agent, memory, identity, a leased MCP generation, and system-prompt context for a run.
-- `assistant-turn.ts` performs one streamed LLM request, emits LLM activity, wraps reasoning tags, and recovers XML-style tool calls from local models.
-- `tool-exposure.ts` owns the run-scoped discovery catalog and exact built-in/MCP execution bindings. Only its three discovery schemas are present initially; selected operational schemas are revealed for the current run.
-- `tool-execution.ts` expands workspace paths, executes the resolved binding, and emits transcript plus detailed discovery activity.
-- `compaction.ts` owns the context-size compaction estimate and stream sentinel protocol.
+## Chat execution
 
-Chat runs write assistant text into the active user's `.sessions.sqlite` while streaming.
+The web composer saves messages through `/api/chat/queue` before execution.
+The [queue](../src/lib/server/chat/message-queue.ts) persists receipts per user and
+runs messages serially within a session. Direct `/api/chat` also supports
+persistent and ephemeral runs. See [chat queue](chat-queue.md).
 
-Chat context has two automatic recall surfaces. Semantic memory search results are injected as `# Relevant Memory`. Time-based records are injected separately as `# Events`, limited to the nearest 10 past and 10 upcoming event occurrences within two weeks.
+[runner.ts](../src/lib/server/chat/runner.ts) is the facade;
+[execution.ts](../src/lib/server/chat/execution.ts) owns busy state, cancellation,
+the 100-iteration tool loop, persistence, steering, and bounded recovery.
+[context.ts](../src/lib/server/chat/context.ts) assembles current identity,
+agent/skill instructions, settings, memory/events, and a leased MCP generation.
+[assistant-turn.ts](../src/lib/server/chat/assistant-turn.ts) streams a provider turn.
+[tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts) presents discovery and
+opens operational schema groups. Execution uses its exact selected binding.
 
-The model also has explicit memory tools. `search_memories` is semantic and bounded for prompt-sized recall. `query_memory_ids` is the deterministic index lookup path: it queries the Mem0 pgvector/Postgres payload fields with structured filters and returns only a JSON array of matching IDs, leaving memory content retrieval to a follow-up step.
+[run-state.ts](../src/lib/server/chat/run-state.ts) persists structured assistant
+parts and indexed stream events. Disconnecting a client detaches its stream;
+explicit cancellation stops the run. Compaction changes the active context
+snapshot while preserving raw transcript messages. See [chat](chat.md).
 
-## Instructions
+## Clients and shared contracts
 
-`src/lib/server/instructions/` owns model instruction resources: agent Markdown from `data/agents` plus skill Markdown from `data/skills` and `~/.clara/skills`. Chat, autonomy, and the soul-update job all resolve agents through this module instead of owning separate prompt-resource loading paths.
+- [apps/clara-web](../apps/clara-web): React, Mantine, React Query, React Router.
+- [apps/clara-app](../apps/clara-app): native Kotlin/Compose Android companion.
+- [packages/clara-shared](../packages/clara-shared): TypeScript content, client,
+  stream, settings, formatting, and permission contracts.
+- [packages/clara-pipe](../packages/clara-pipe): CLP1 framing, canonical JSON,
+  sync contracts, and cross-language vectors. Pairing URLs use v4; framing remains CLP1.
 
-~/.clara/app.sqlite
+Android uses one Cloudflare WebSocket endpoint, disposable caches, and durable
+unacknowledged work. Read the actual transport trust boundary in [Pipe](pipe.md)
+and the [phone data architecture](android-phone-data-architecture.md).
 
-~/.clara/users/<user-id>/
+## Auxiliary services
 
-Chat and autonomy run logs are filesystem logs under `~/.clara/run-logs/<run-id>/`.
+The [Rust URL summarizer](../apps/url-summarizer/README.md) owns fetching,
+extraction, summaries, and its `content.sqlite` cache. Core's `read_url` calls it.
+The inference service owns chat models; the shared [embeddings client](../src/lib/server/embeddings.ts)
+serves memory and chat search. Images/TTS share a B60 gateway; CPU ASR has
+independent admission. Breathing generation is CPU-only. See [images](images.md),
+[voice](voice.md), [breathing](breathing.md), and [Himalaya](himalaya.md).
 
-- Keep URL fetching, article extraction, summarization, and article cache ownership in the Rust URL summarizer app under `apps/url-summarizer`. Clara Core's `read_url` tool calls that service through `src/lib/server/content/url-summarizer-client.ts`.
-- Keep embedding HTTP calls in `src/lib/server/embeddings.ts`. Memory storage, memory search, previous-chat search, and indexing scripts must share that client instead of each owning OpenAI-compatible request code.
-- Avoid compatibility shims for removed APIs. Refactor callers to the current model.
+[Storage](storage.md) is the current persistence map. Older proposals and audits
+are indexed separately as history, not current runtime specifications.

@@ -1,5 +1,19 @@
 # Android goals traceability
 
+> This is the 2026-08-29 acceptance ledger, not verification of the current
+> checkout or release. Test counts, deployment commits, APK digest, and statuses
+> below describe that checkpoint. The 2026-10-08 documentation refresh checked
+> source and selected Core services; it did not rerun Android emulator, live
+> mutation, release, or physical-phone gates.
+
+Current implementation changes include Qwen3-ASR recording transcription,
+server-owned incremental contact synchronization and native provider writes,
+and the current Cloudflare trust boundary. See [voice notes](android-voice-notes.md),
+[contacts](android-contacts.md), [Pipe](pipe.md), and the
+[Android build guide](../apps/clara-app/README.md). The product goals remain
+requirements; the manifest's v3 deep-link filter and v4 parser mismatch is an
+implementation gap documented in the Pipe guide.
+
 This document maps the completion contract in `android-goals.md` to the
 production implementation and its acceptance evidence. It is deliberately not
 a roadmap or a substitute for the product contract. A green test is evidence
@@ -59,7 +73,7 @@ The feature-specific authority, failure, recovery, and test contracts are in:
 - `android-screen-recording.md`
 - `android-voice-notes.md`
 
-## Current verified checkpoint
+## Historical verified checkpoint — 2026-08-29
 
 The evidence below was regenerated against app/tooling commit `9453ced1`, with
 Clara Core `8247c4aa` deployed on `clara.local`:
@@ -90,7 +104,7 @@ Clara Core `8247c4aa` deployed on `clara.local`:
   application signed by the pinned production certificate, with backups and
   cleartext traffic explicitly prohibited by the merged manifest.
 
-## Physical-phone closeout
+## Physical-phone closeout procedure
 
 The remaining acceptance is intentionally hardware-specific and must not be
 marked complete from emulator evidence. With the target phone attached and

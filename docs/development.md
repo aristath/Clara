@@ -1,0 +1,87 @@
+# Development and verification
+
+Run root npm commands from the Clara checkout. The project uses npm workspaces:
+`apps/clara-web`, `packages/clara-shared`, and `packages/clara-pipe`. Android and
+Rust have their own build systems.
+
+## Requirements
+
+Use Node.js 24 LTS with npm. Node's major version must match native dependencies
+such as `better-sqlite3`; after changing Node versions, rerun `npm ci` and rebuild
+native modules rather than reusing an incompatible `node_modules` tree.
+No Node engine pin is currently declared in `package.json`.
+
+The TypeScript build does not install inference models or provision services.
+Host audio additionally needs PulseAudio-compatible `pactl`/`parec`/`paplay`;
+recorded-media conversion needs `ffmpeg`/`ffprobe`. Read the relevant feature guide
+before running a provisioner.
+
+## Development loop
+
+```sh
+npm ci
+npm run dev
+```
+
+[scripts/dev.mjs](../scripts/dev.mjs) watches Vite server builds, restarts
+`build/index.js`, and starts the web dev server on port 5174. Web `/api` traffic
+proxies to port 3000. This is an HTTP development process; it does not open the TUI.
+Background work starts with HTTP, so use development-specific home/config/model
+services when you do not intend to use production state.
+
+`npm run build` type-checks/builds React, bundles `build/index.js` and `build/tui.js`,
+then copies React assets into the build. `npm start` / `npm run tui:start` open the
+terminal; `npm run server:start` starts HTTP only. `npm run web:preview` serves a
+web preview on port 4174 and still needs the backend on 3000.
+
+## Verification commands
+
+- `npm run docs:check`: local links/anchors, fences, navigation, generated API/tool inventories.
+- `npm run check` / `check:strict`: Core TypeScript; strict also rejects unused locals/parameters.
+- `npm run shared:check`, `pipe:check`, `web:check`: workspace type checks.
+- `npm run lint`: ESLint. `npm run format:check`: repository Prettier check.
+- `npm test`: TypeScript/web/workspace Vitest unit tests.
+- `npm run test:coverage`: V8 coverage. `test:changed-coverage` also checks changed executable TS lines.
+- `npm run build`: production build and web type check.
+- `npm run test:e2e`: web build followed by real-browser tests using
+  [vitest.e2e.config.ts](../vitest.e2e.config.ts).
+- `npm run url-summarizer:check`: Rust tests for the summarizer.
+- `python3 -m unittest discover -s scripts/tests`: Python adapter tests.
+
+Browser tests need Playwright's Chromium. Use `npx playwright install chromium`
+when it is absent. The E2E setup and service stubs are in the configuration and
+individual fixtures; unit/E2E tests are not proof of a live production model or phone.
+
+[lefthook.yml](../lefthook.yml) runs formatters, documentation checks, lint,
+type checks, build, unit tests, and browser E2E serially when the staged file globs
+apply. Rust/Python have their own checks. `npm ci` installs hooks through `prepare`.
+For Markdown-only changes, run documentation/format checks; runtime changes need
+the applicable full gate. Do not run repository-wide fixing formatters merely to
+format one document, because they also modify other languages and files.
+
+## Android and Pipe
+
+See [the Android README](../apps/clara-app/README.md) for JDK 21, SDK/API 36,
+Gradle modules, signing, packaging, upgrade checks, and phone acceptance.
+The shared wire contract is [SPEC.md](../packages/clara-pipe/SPEC.md). Change wire
+semantics deliberately and verify both language implementations against the same
+vectors. Regenerate vectors only when intentionally changing that contract.
+
+## Maintenance helpers
+
+`npm run chat:embed -- --help` describes the chat embedding indexer; inspect its
+user/endpoint options before writing an index. Soul/reaction and memory-review
+scripts operate on real stored user data. Their existence is not a reason to run
+them during an ordinary code check.
+
+`npm run eval:task` still points at a legacy helper for removed `/api/tasks`
+routes. It is not a supported automation validation command. Current automation
+schemas, APIs, and tests are under [automations](../src/lib/server/automations).
+This leftover script is documented as technical debt rather than a working workflow.
+
+## Keeping docs current
+
+Follow [documentation maintenance](documentation.md). API handlers and tool
+schemas generate complete inventories, while behavior, storage ownership, and
+operations require source review. Keep acceptance snapshots dated and tied to
+SHAs; a historical passing suite is not a current release check.

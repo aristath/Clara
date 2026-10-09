@@ -1,104 +1,119 @@
 # Configuration
 
-Settings control the LLM endpoint, MCP servers, profile workspace label, memory
-injection, activity heartbeat interval, tool permissions, tool-intent guard,
-and the daily soul update job.
+Clara separates device settings from user preferences. The contract is
+[DeviceSettings/UserPreferences](../packages/clara-shared/src/types.ts); defaults
+and persistence are in [settings.ts](../src/lib/server/core/settings.ts), with
+validation in [settings-validation.ts](../src/lib/server/core/settings-validation.ts).
 
-Clara's visible terminal status is stored in `~/.clara/app.sqlite` and updated
-through the `set_status` tool. The foreground TUI reads the shared status value
-alongside calendar, todo, and system state.
+## Settings ownership
 
-## Ownership
+Device settings in `~/.clara/app.sqlite` include:
 
-Device settings live in `~/.clara/app.sqlite`. They include the LLM endpoint,
-MCP servers, memory backend, tool permissions, the
-tool-intent guard, and soul update settings.
+- LLM base URL/API key and selected `defaultModel`;
+- MCP connections/metadata, tool permissions, and intent guard;
+- Mem0 connection/model/scope settings;
+- URL summarizer and browser-search service addresses;
+- activity heartbeat, generic/user autonomy, daily soul-update enablement;
+- Pipe enablement/port; and
+- host microphone/output, autoplay, speech/breathing gains, and wake detector.
 
-Each MCP server has a unique machine `name` plus optional model-facing `title`
-and `description`. The title is limited to 120 characters and the description
-to 500 characters; oversized values are rejected by Core and by both settings
-clients. Editing either metadata field does not reconnect the MCP server.
-Connection fields (`transport`, `command`, `args`, `env`, `url`, and `headers`)
-remain editable and an operational change replaces only that server's pooled
-connection.
+User preferences in `~/.clara/users/<user-id>/settings.json` include:
 
-User preferences live in `~/.clara/users/<user-id>/settings.json`. They include
-profile-level preferences such as context size, profile workspace label, and
-memory-context display settings.
+- `workspace` (defaults to the user's data directory);
+- `contextSize` (default 0), compaction policy/model, and memory-context policy; and
+- `defaultBreathingPreset` (empty means Off).
 
-`@/` path expansion does not use the profile workspace. `@/` always resolves to
-`~/.clara/`; see [Path Expansion](path-expansion.md).
+`GET /api/settings` returns effective settings. Save each half through
+`POST /api/settings/device` or `POST /api/settings/user-preferences`. Android
+receives a redacted safe projection and saves it through the governed Pipe
+settings operations. Passwords/API keys are not part of that mobile projection.
+Per-chat TTS/listening settings are session metadata. Browser listening pause is
+stored locally per chat and included in foreground focus leases, not device settings.
 
-## Environment
+## Initial chat setup
 
-| Variable                     | Default                        | Meaning                                                                                     |
-| ---------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------- |
-| `CLARA_SUMMARIZER_MODEL`     | `Xenova/multilingual-e5-small` | Local extractive summary embedding model                                                    |
-| `CLARA_TRANSFORMERS_CACHE`   | `~/.clara/models/transformers` | Transformers.js model cache directory                                                       |
-| `CLARA_AUTONOMY_INTERVAL_MS` | `300000`                       | Idle autonomy interval in milliseconds                                                      |
-| `ACTIVITY_HEARTBEAT_MS`      | `1500`                         | Default activity heartbeat interval in milliseconds; editable in Settings -> Device Runtime |
+The default LLM address is `http://localhost:8080/v1`, API key `local`, and no
+selected model. Set `defaultModel` to an ID served by the configured endpoint.
+No chat model is started by Clara. Core discovers context capacity through the
+provider/router; for endpoints without metadata, explicitly set `contextSize`.
+Metadata is cached for at most 60 seconds. With neither known capacity nor a
+trusted override, chat fails before dispatch.
 
-## Tool Permissions
+Compaction defaults to enabled, 25% reserve, up to 16,000 recent tokens, and an
+8,000-token summary. Disabling summarization does not disable capacity checks.
+See [chat](chat.md) for snapshots and overflow recovery.
 
-Tool permissions are device settings edited in Settings. They have separate
-profiles for chat and autonomy, so a tool can be available in normal
-conversation without being exposed to autonomous turns.
+## Runtime environment
 
-Chat runs use `chat`; autonomy turns use `autonomy`. Permission keys use the
-exact model-facing tool name. MCP permissions therefore use canonical names
-such as `mcp__search__web_search`; old raw MCP names are not aliases.
+Environment variables provide defaults or configure process adapters. Stored
+settings take precedence for settings-backed values. Clara does not generally
+load `.env` into its process; MCP header placeholders additionally read the
+ignored checkout `.env` through the MCP adapter.
 
-## Tool Intent Guard
+- `HOST` / `PORT`: HTTP bind, defaults `0.0.0.0` / `3000`.
+- `CLARA_USER_ID` / `CLARA_DEFAULT_USER`: default profile, fallback `user-1`.
+- `CLARA_APP_ROOT`: resource/checkout root; see [app-root.ts](../src/lib/server/core/app-root.ts).
+- `LLM_BASE_URL` / `LLM_API_KEY`: default provider address/key.
+- `CLARA_LLM_TIMEOUT_MS`: provider request timeout, default 30 minutes.
+- `ACTIVITY_HEARTBEAT_MS`: default liveness interval, 1500 ms.
+- `ACTIVITY_BUFFER_SIZE`: in-memory activity history, default 5000, minimum 100.
+- `CLARA_AUTOMATION_CATCHUP_MS`: scheduled catch-up horizon, default 24 hours.
+- `CLARA_AUTOMATION_RESCAN_MS`: maximum scheduler rescan interval, default one hour.
+- `CLARA_INTERNAL_MEDIA_BASE_URL`: provider-reachable Core origin for temporal media;
+  otherwise Core uses its local HTTP port. See [messages.ts](../src/lib/server/chat/messages.ts).
 
-The tool-intent guard is a device setting edited in Settings. It has two
-newline-based phrase lists:
+The repeat guard supports `CLARA_LOOP_GUARD=off`, `CLARA_LOOP_GUARD_ACTION`
+(`heal` or `log`, default `heal`), `CLARA_LOOP_GUARD_MAX_RETRIES` (3),
+`CLARA_LOOP_GUARD_WINDOW_BYTES` (262144), `CLARA_LOOP_GUARD_REPEATS` (30), and
+`CLARA_LOOP_GUARD_CHECK_INTERVAL_MS` (5000). Rate-limit recovery uses
+`CLARA_LLM_RATE_LIMIT_MAX_RETRIES` (8) and `CLARA_LLM_RATE_LIMIT_COOLDOWN_MS` (65000).
+Sources: [repeat detector](../src/lib/server/llm/repetition-guard.ts) and
+[guarded completions](../src/lib/server/llm/loop-protected-chat.ts).
 
-- User request trigger phrases add a runtime notice before the model answers
-  when the latest user message appears to require tools or current external
-  state.
-- Assistant action-claim phrases are checked after a model turn. If the
-  assistant claims external action but emitted no tool calls, Clara injects a
-  corrective continuation asking the model to call the matching tool or state
-  that it cannot.
+## Memory and embeddings
 
-## Core And Overlays
+`memoryStore.mem0` supplies backend settings. Environment fallbacks include
+`MEM0_USER_ID`, `MEM0_COLLECTION`, `MEM0_VECTOR_STORE_PROVIDER`,
+`MEM0_EMBEDDER_PROVIDER`, `MEM0_LLM_PROVIDER`, `MEM0_DISABLE_HISTORY`, and `MEM0_INFER`.
+`MEM0_EMBEDDING_BASE_URL`, `MEM0_EMBEDDING_API_KEY`, `MEM0_EMBEDDING_MODEL`, and
+`MEM0_EMBEDDING_DIMS` configure embeddings. `MEM0_LLM_BASE_URL`, `MEM0_LLM_API_KEY`,
+and `MEM0_LLM_MODEL` configure memory inference separately from chat.
 
-User agents and skills use shared overlay files under `~/.clara/agents` and
-`~/.clara/skills`.
+Postgres fallbacks are `MEM0_PGVECTOR_HOST`, `MEM0_PGVECTOR_PORT`,
+`MEM0_PGVECTOR_DATABASE`, `MEM0_PGVECTOR_USER`, and `MEM0_PGVECTOR_PASSWORD`.
+`OPENAI_API_KEY` is a fallback for adapter API keys. Defaults and precedence are
+in [Mem0 config](../src/lib/server/memory/mem0/config.ts) and
+[embeddings.ts](../src/lib/server/embeddings.ts). See [memory](memory.md) before
+changing scope, collection, dimensions, or model.
 
-Agents and skills load from Core first, then from `~/.clara`. If the
-same id exists in both places, the `~/.clara` file is the active customized
-version. UI edits to Core agents and skills write local overlay files.
+## Tools and instruction overlays
 
-## Image Backend
+Tool permissions use exact names, including canonical `mcp__<server>__<tool>`
+children. Chat and autonomy profiles exist; the current durable autonomy path
+uses normal chat permissions. See [tools](tools.md) and [autonomy](autonomy.md).
+The intent guard's user-trigger phrases inject a tool-use notice; assistant
+action-claim phrases trigger corrective continuation when a turn claims action
+without tools. It does not verify that an external action succeeded.
 
-`generate_image` and `edit_image` use the resident Qwen-Image-2.1 service via its
-native asynchronous API. `IMAGEGEN_BASE_URL` defaults to `http://127.0.0.1:1234`;
-on a development workstation, set it to `http://clara.local:1234`. `IMAGEGEN_MODEL`
-defaults to `qwen-image-2.1-UC-Q8_0.gguf` and is checked against the backend before
-each submission. `IMAGEGEN_TIMEOUT_MS` defaults to `1800000` (30 minutes including
-queueing), with a maximum of one hour. HTTP requests have a 30-second timeout.
-On the B60 deployment, port 1234 is the shared GPU gateway; the native image
-backend is private on loopback port 1235. Overlapping image/speech submissions
-return a busy response before another job is accepted.
+MCP servers have unique machine names and optional bounded title (120 chars)
+and description (500 chars). Connection edits replace that server's pooled
+connection while active runs drain the previous generation. Metadata-only edits
+reuse the connection. Transports are stdio, streamable HTTP (`http`), and Clara's
+older `/tools`/`/call` adapter (`http-adapter`). See [MCP configuration](tools.md#mcp-tools).
 
-GPU selection belongs to `qwen-image21-b60.service`, which pins its Vulkan backend
-to the Intel Arc Pro B60. Clara submits one image per job and never loads a second
-copy of the model or falls back to CPU/CUDA. Defaults are 1024 squared, 25 Euler
-steps, guidance 3, and a random seed. Output dimensions must be multiples of 32,
-256–1536 on each axis, and at most 1048576 pixels total to fit this deployment.
-Reference editing preserves aspect ratio approximately, with a default maximum
-edge of 1024. References must be PNG, JPEG, or WebP and at most 20 MiB.
+Shared overlays under `~/.clara/agents` and `~/.clara/skills` replace core resources
+with the same ID. [Path expansion](path-expansion.md) always maps `@/` to the
+shared `.clara` root, independently of `workspace`.
 
-Chat cancellation and timeouts attempt to cancel queued jobs. The backend cannot
-interrupt an already running generation; the error retains the job ID and reports
-that it may finish in the background. Failed submissions and polls are never
-resubmitted automatically. The tools store successful PNGs as normal Clara assets.
-They pass prompts directly to the backend without adding a content filter.
+## Media, audio, and phone transport
 
-## Speech Backend
+- [Images](images.md): `IMAGEGEN_BASE_URL`, `IMAGEGEN_MODEL`, `IMAGEGEN_TIMEOUT_MS`.
+- [Voice](voice.md): `TTS_BASE_URL`, `TTS_TIMEOUT_MS`, `ASR_BASE_URL`, host devices,
+  wake detection, and recorded-audio `CLARA_ASR_BACKEND`/Whisper configuration.
+- [Breathing](breathing.md): CPU models, presets, output mixing, and runtime variables.
+- [Himalaya](himalaya.md): `CLARA_HIMALAYA_BIN` and provider configuration.
+- [Pipe](pipe.md): loopback listeners, Cloudflare proxy file, and pairing credentials.
 
-`speech_voices` and `generate_speech` use the Qwen3-TTS B60 service on loopback
-port 8893. `TTS_BASE_URL` overrides its address; `TTS_TIMEOUT_MS` defaults to ten
-minutes. Generated WAVs are attached to chat with playback controls and a
-transcript. See [voice setup and tool modes](voice.md).
+These are external runtime dependencies; enabling a setting is not evidence that
+an adapter, model, microphone, or paired phone is ready. Inspect health/diagnostics
+and the dependency's own status when investigating availability.
