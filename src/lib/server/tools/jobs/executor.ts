@@ -4,6 +4,8 @@ import { ToolJobStore, terminalJobStatuses, type ToolJob, type ExternalJob } fro
 import { resultJobStatus } from "./outcome"
 
 export interface JobBackend {
+	isCoordinator?(job: ToolJob): boolean
+	canResume?(job: ToolJob): boolean
 	execute(job: ToolJob, signal: AbortSignal): Promise<ToolResult>
 	track?(job: ToolJob, result: ToolResult): ExternalJob[]
 	poll?(job: ToolJob, signal: AbortSignal): Promise<ToolResult | null>
@@ -15,7 +17,7 @@ export interface JobBackend {
 const resourceOwners = new Map<string, string>()
 
 export class ToolJobExecutor {
-	private active = new Map<string, { abort: AbortController; promise: Promise<void> }>()
+	private active = new Map<string, { abort: AbortController; promise: Promise<void>; coordinator: boolean }>()
 	private stopped = false
 	private pumping = false
 	private nextPoll = new Map<string, number>()
@@ -28,6 +30,10 @@ export class ToolJobExecutor {
 	async recover(): Promise<void> {
 		this.store.recoverFailures()
 		for (const job of this.store.list(["running"])) {
+			if (this.backend.canResume?.(job)) {
+				this.store.requeue(job.id)
+				continue
+			}
 			// We cannot prove whether a remote mutation happened before the crash.
 			// Never replay a started action just because its completion was lost.
 			this.store.finish(job.id, "unknown", {
@@ -43,8 +49,13 @@ export class ToolJobExecutor {
 		this.pumping = true
 		try {
 			for (const job of this.store.list(["queued", "pending"])) {
-				if (this.active.size >= this.concurrency) break
 				if (this.active.has(job.id)) continue
+				const coordinator = this.backend.isCoordinator?.(job) ?? false
+				if (
+					!coordinator &&
+					[...this.active.values()].filter((item) => !item.coordinator).length >= this.concurrency
+				)
+					continue
 				if (job.status === "pending" && (this.nextPoll.get(job.id) ?? 0) > Date.now()) continue
 				const dependencies = job.dependencies.map((id) => this.store.get(id))
 				if (
@@ -59,7 +70,21 @@ export class ToolJobExecutor {
 					continue
 				}
 				if (dependencies.some((dep) => dep?.status !== "succeeded")) continue
-				if (job.status === "queued" && job.resources.some((key) => resourceOwners.has(key))) continue
+				if (job.status === "queued" && job.resources.some((key) => resourceOwners.has(key))) {
+					let ancestor = job.owner.parentJobId ? this.store.get(job.owner.parentJobId) : null
+					let blockedByAncestor = false
+					while (ancestor) {
+						if (job.resources.some((key) => resourceOwners.get(key) === ancestor!.id))
+							blockedByAncestor = true
+						ancestor = ancestor.owner.parentJobId ? this.store.get(ancestor.owner.parentJobId) : null
+					}
+					if (blockedByAncestor)
+						this.store.finish(job.id, "failed", {
+							ok: false,
+							text: "An ancestor job holds a resource required by this tool; executing it here would deadlock.",
+						})
+					continue
+				}
 				if (job.status === "queued" && !this.store.claim(job.id)) continue
 				if (job.status === "queued") for (const key of job.resources) resourceOwners.set(key, job.id)
 				const abort = new AbortController()
@@ -74,7 +99,7 @@ export class ToolJobExecutor {
 								console.error("Tool queue dispatch failed:", errorMessage(e)),
 							)
 					})
-				this.active.set(job.id, { abort, promise })
+				this.active.set(job.id, { abort, promise, coordinator })
 			}
 			if (this.backend.deliver)
 				for (const job of this.store.undelivered()) {

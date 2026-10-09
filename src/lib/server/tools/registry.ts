@@ -23,6 +23,7 @@ import { shellTools } from "./shell"
 import { statusTools } from "./status"
 import { todoTools } from "./todos"
 import { toolJobTools } from "./jobs"
+import { loopTools } from "./loops"
 import { type BuiltinTool, type ToolContext, type ToolResult } from "./types"
 import { LOCAL_DATETIME_FORMAT } from "@clara/shared"
 import { applyLlmStringsToToolDefinition } from "../llm/strings"
@@ -32,6 +33,7 @@ import { normalizeToolArguments } from "./argument-normalization"
 export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types"
 
 const tools: BuiltinTool[] = [
+	...loopTools,
 	...toolJobTools,
 	...filesystemTools,
 	...scratchpadTools,
@@ -60,6 +62,9 @@ const tools: BuiltinTool[] = [
 const toolByName = buildToolIndex(tools)
 
 const toolCategories: Record<string, string> = {
+	foreach: "Loops",
+	repeat: "Loops",
+	loop_results: "Loops",
 	tool_job_status: "Tool jobs",
 	tool_job_wait: "Tool jobs",
 	tool_job_cancel: "Tool jobs",

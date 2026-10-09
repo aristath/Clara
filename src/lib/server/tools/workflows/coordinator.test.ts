@@ -1,0 +1,327 @@
+import Database from "better-sqlite3"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, expect, it, vi } from "vitest"
+import { ToolJobStore } from "../jobs/store"
+import { WorkflowCoordinator, type WorkflowBackend } from "./coordinator"
+import { parseWorkflow, renderPrompt, substitute } from "./spec"
+
+const databases: Database.Database[] = []
+const dirs: string[] = []
+const signal = new AbortController().signal
+function setup(
+	path = ":memory:",
+	backend: WorkflowBackend = {
+		startAgent: () => Promise.resolve({ sessionId: "worker", queueId: 1 }),
+		agentResult: () => Promise.resolve(null),
+	},
+) {
+	const db = new Database(path)
+	databases.push(db)
+	const jobs = new ToolJobStore(db)
+	const workflow = new WorkflowCoordinator(jobs, backend)
+	return { jobs, workflow, db }
+}
+function root(jobs: ToolJobStore, name: string, args: Record<string, unknown>, callId = "root") {
+	const job = jobs.create({
+		name,
+		args,
+		callId,
+		mode: "async",
+		owner: { userId: "ari", sessionId: "chat", runId: "parent", profile: "chat", workspace: "/tmp" },
+		resources: [],
+		dependencies: [],
+	})
+	jobs.claim(job.id)
+	jobs.pending(job.id, [{ kind: "workflow", id: job.id }], { ok: true, text: "accepted" })
+	return jobs.get(job.id)!
+}
+function succeed(jobs: ToolJobStore, id: string, data: Record<string, unknown> = {}) {
+	jobs.finish(id, "succeeded", { ok: true, text: "done", data })
+}
+afterEach(() => {
+	vi.restoreAllMocks()
+	for (const db of databases.splice(0)) if (db.open) db.close()
+	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+it("inserts typed item paths recursively and keeps ordinary values intact", () => {
+	const context = { item: { id: 12, payload: [true, { a: 3 }] }, index: 2, previous: { data: { cursor: "next" } } }
+	expect(
+		substitute(
+			{
+				id: { $loop: "item.id" },
+				payload: { $loop: "item.payload" },
+				cursor: { $loop: "previous.data.cursor" },
+				index: { $loop: "index" },
+				literal: "{{item}}",
+			},
+			context,
+		),
+	).toEqual({ id: 12, payload: [true, { a: 3 }], cursor: "next", index: 2, literal: "{{item}}" })
+	expect(renderPrompt("Process {{item.id}} at {{index}}: {{item.payload}}", context)).toBe(
+		'Process 12 at 2: [true,{"a":3}]',
+	)
+	expect(() => substitute({ $loop: "item.missing" }, context)).toThrow(/Missing loop value/)
+})
+it.each([
+	["foreach", { items: {}, body: { tool: "read_file" } }],
+	["foreach", { items: [], body: { tool: "read_file", prompt: "both" } }],
+	["foreach", { items: [], concurrency: 0, body: { prompt: "test" } }],
+	["foreach", { items: [], concurrency: 65, body: { prompt: "test" } }],
+	["foreach", { items: [1, 2], concurrency: 2, body: { prompt: "{{previous}}" } }],
+	["repeat", { count: 1.5, body: { prompt: "test" } }],
+	["repeat", { until: { path: "data.done", equals: true }, body: { prompt: "test" } }],
+	["repeat", { count: 1, until: { path: "data.done", equals: true }, max_iterations: 2, body: { prompt: "test" } }],
+	["repeat", { count: 1, interval_seconds: -1, body: { prompt: "test" } }],
+	["spawn_agent", { tool: "read_file" }],
+])("rejects invalid workflow %s %j before creating any work", (name, args) => {
+	expect(() => parseWorkflow(name, args)).toThrow()
+})
+it("completes an empty foreach without invoking a tool or agent", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "foreach", { items: [], body: { tool: "read_file" } })
+	expect(await workflow.poll(job, signal)).toMatchObject({ ok: true, data: { completed: 0, total: 0 } })
+	expect(jobs.list()).toHaveLength(1)
+})
+it("waits for actual tool completion, then processes sequential items with inherited scope", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "foreach", {
+		items: [{ id: 4 }, { id: 5 }],
+		body: { tool: "some_tool", args: { id: { $loop: "item.id" } } },
+	})
+	expect(await workflow.poll(job, signal)).toBeNull()
+	const first = workflow.iterations.list(job.id)[0]
+	expect(jobs.get(first.childId!)).toMatchObject({
+		args: { id: 4 },
+		mode: "wait",
+		owner: { userId: "ari", profile: "chat", parentJobId: job.id },
+	})
+	expect(jobs.get(first.childId!)?.owner.sessionId).toBe("chat")
+	expect(await workflow.poll(job, signal)).toBeNull()
+	expect(workflow.iterations.list(job.id)).toHaveLength(1)
+	succeed(jobs, first.childId!)
+	expect(await workflow.poll(job, signal)).toBeNull()
+	const second = workflow.iterations.list(job.id)[1]
+	expect(jobs.get(second.childId!)?.args).toEqual({ id: 5 })
+	succeed(jobs, second.childId!)
+	expect(await workflow.poll(job, signal)).toMatchObject({
+		ok: true,
+		data: { completed: 2, results_tool: "loop_results" },
+	})
+})
+it("bounds foreach concurrency and does not restart already linked children", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "foreach", { items: [1, 2, 3, 4], concurrency: 2, body: { tool: "some_tool" } })
+	await workflow.poll(job, signal)
+	await workflow.poll(job, signal)
+	expect(workflow.iterations.list(job.id)).toHaveLength(2)
+	expect(jobs.list()).toHaveLength(3)
+	succeed(jobs, workflow.iterations.list(job.id)[0].childId!)
+	await workflow.poll(job, signal)
+	expect(workflow.iterations.list(job.id)).toHaveLength(3)
+	expect(workflow.iterations.list(job.id).filter((row) => row.status === "running")).toHaveLength(2)
+})
+it.each(["stop", "continue"])(
+	"handles failure with on_error=%s and emits only the aggregate parent event",
+	async (onError) => {
+		const { jobs, workflow } = setup()
+		const job = root(jobs, "foreach", { items: [1, 2], on_error: onError, body: { tool: "some_tool" } })
+		await workflow.poll(job, signal)
+		jobs.finish(workflow.iterations.list(job.id)[0].childId!, "failed", { ok: false, text: "first failed" })
+		let result = await workflow.poll(job, signal)
+		if (onError === "continue") {
+			expect(result).toBeNull()
+			succeed(jobs, workflow.iterations.list(job.id)[1].childId!)
+			result = await workflow.poll(job, signal)
+		}
+		expect(result?.ok).toBe(false)
+		expect(workflow.iterations.list(job.id)).toHaveLength(onError === "stop" ? 1 : 2)
+		expect(jobs.failures()).toHaveLength(0)
+		jobs.finish(job.id, "failed", result!)
+		jobs.finish(job.id, "failed", result!)
+		expect(jobs.failures().map((event) => event.jobId)).toEqual([job.id])
+	},
+)
+it("resumes from disk without repeating completed or uncertain actions", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "clara-workflow-"))
+	dirs.push(dir)
+	const path = join(dir, "jobs.db")
+	const first = setup(path)
+	const job = root(first.jobs, "foreach", { items: [1, 2, 3], body: { tool: "mutation" } })
+	await first.workflow.poll(job, signal)
+	succeed(first.jobs, first.workflow.iterations.list(job.id)[0].childId!)
+	await first.workflow.poll(job, signal)
+	const secondChild = first.workflow.iterations.list(job.id)[1].childId!
+	first.db.close()
+	const next = setup(path)
+	await next.workflow.poll(next.jobs.get(job.id)!, signal)
+	expect(next.jobs.list()).toHaveLength(3)
+	expect(next.workflow.iterations.list(job.id)[1].childId).toBe(secondChild)
+	next.jobs.finish(secondChild, "unknown", { ok: false, text: "Interrupted action", data: { outcomeUnknown: true } })
+	expect(await next.workflow.poll(next.jobs.get(job.id)!, signal)).toMatchObject({
+		ok: false,
+		data: { outcomeUnknown: true },
+	})
+	expect(next.jobs.list()).toHaveLength(3)
+})
+it.each([
+	["foreach", { items: [1], body: { tool: "some_tool" } }],
+	["repeat", { count: 1, body: { prompt: "do the work" } }],
+	["spawn_agent", { prompt: "do the work" }],
+])("resumes an unlinked final checkpoint for %s after reopening the database", async (name, args) => {
+	const dir = mkdtempSync(join(tmpdir(), "clara-workflow-queued-"))
+	dirs.push(dir)
+	const path = join(dir, "jobs.db")
+	const first = setup(path)
+	const job = root(first.jobs, name, args)
+	first.workflow.iterations.ensure(job.id, 0)
+	first.db.close()
+	const startAgent = vi.fn(() => Promise.resolve({ sessionId: "worker", queueId: 1 }))
+	const next = setup(path, {
+		startAgent,
+		agentResult: () => Promise.resolve({ status: "succeeded", result: { ok: true, text: "done" } }),
+	})
+	expect(await next.workflow.poll(next.jobs.get(job.id)!, signal)).toBeNull()
+	const row = next.workflow.iterations.list(job.id)[0]
+	expect(row.status).toBe("running")
+	if (row.childId) succeed(next.jobs, row.childId)
+	else expect(startAgent).toHaveBeenCalledOnce()
+	expect(await next.workflow.poll(next.jobs.get(job.id)!, signal)).toMatchObject({ ok: true })
+	expect(next.workflow.iterations.list(job.id)[0].status).toBe("succeeded")
+})
+it.each(["foreach", "repeat"])("starts the queued final slot of %s without replaying completed work", async (name) => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, name, {
+		...(name === "foreach" ? { items: [1, 2] } : { count: 2 }),
+		body: { tool: "some_tool", args: { index: { $loop: "index" } } },
+	})
+	await workflow.poll(job, signal)
+	const firstChild = workflow.iterations.list(job.id)[0].childId!
+	succeed(jobs, firstChild)
+	workflow.iterations.finish(job.id, 0, "succeeded", jobs.get(firstChild)!.result!)
+	workflow.iterations.ensure(job.id, 1)
+	expect(await workflow.poll(job, signal)).toBeNull()
+	const secondChild = workflow.iterations.list(job.id)[1].childId!
+	expect(jobs.get(secondChild)?.args).toEqual({ index: 1 })
+	expect(jobs.list()).toHaveLength(3)
+	succeed(jobs, secondChild)
+	expect(await workflow.poll(job, signal)).toMatchObject({ ok: true, data: { completed: 2 } })
+})
+it("does not start a recovered queued checkpoint after cancellation", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "repeat", { count: 1, body: { tool: "some_tool" } })
+	workflow.iterations.ensure(job.id, 0)
+	jobs.requestCancellation(job.id)
+	expect(await workflow.poll(jobs.get(job.id)!, signal)).toMatchObject({ ok: false, data: { cancelled: true } })
+	expect(jobs.list()).toHaveLength(1)
+	expect(workflow.iterations.list(job.id)[0]).toMatchObject({
+		status: "cancelled",
+		result: { data: { skipped: true } },
+	})
+})
+it("repeats a fixed count and feeds each result into the next iteration", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "repeat", {
+		count: 3,
+		body: { tool: "some_tool", args: { index: { $loop: "index" }, previous: { $loop: "previous" } } },
+	})
+	for (let i = 0; i < 3; i++) {
+		await workflow.poll(job, signal)
+		const child = jobs.get(workflow.iterations.list(job.id)[i].childId!)!
+		expect(child.args.index).toBe(i)
+		expect(child.args.previous).toEqual(i === 0 ? null : { ok: true, text: "done", data: { i: i - 1 } })
+		succeed(jobs, child.id, { i })
+	}
+	expect(await workflow.poll(job, signal)).toMatchObject({ ok: true, data: { completed: 3 } })
+})
+it.each([true, false])("terminates repeat on condition or reports exhaustion (met=%s)", async (met) => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "repeat", {
+		until: { path: "data.done", equals: true },
+		max_iterations: 3,
+		body: { tool: "some_tool" },
+	})
+	for (let i = 0; i < (met ? 2 : 3); i++) {
+		await workflow.poll(job, signal)
+		succeed(jobs, workflow.iterations.list(job.id)[i].childId!, { done: met && i === 1 })
+	}
+	expect(await workflow.poll(job, signal)).toMatchObject({
+		ok: met,
+		data: { completed: met ? 2 : 3, condition_met: met },
+	})
+})
+it("persists the repeat delay relative to completed work rather than sleeping in a worker", async () => {
+	let now = 1000
+	vi.spyOn(Date, "now").mockImplementation(() => now)
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "repeat", { count: 2, interval_seconds: 10, body: { tool: "some_tool" } })
+	await workflow.poll(job, signal)
+	succeed(jobs, workflow.iterations.list(job.id)[0].childId!)
+	await workflow.poll(job, signal)
+	now = 10999
+	await workflow.poll(job, signal)
+	expect(workflow.iterations.list(job.id)).toHaveLength(1)
+	now = 11000
+	await workflow.poll(job, signal)
+	expect(workflow.iterations.list(job.id)).toHaveLength(2)
+})
+it("waits for a tool-capable agent result and checkpoints its queue link once", async () => {
+	const startAgent = vi.fn(() => Promise.resolve({ sessionId: "worker", queueId: 9 }))
+	const agentResult = vi.fn<WorkflowBackend["agentResult"]>(() => Promise.resolve(null))
+	const { jobs, workflow } = setup(":memory:", { startAgent, agentResult })
+	const job = root(jobs, "spawn_agent", { prompt: "use tools", system_prompt: "custom instructions" })
+	await workflow.poll(job, signal)
+	await workflow.poll(job, signal)
+	expect(startAgent).toHaveBeenCalledOnce()
+	expect(workflow.iterations.list(job.id)[0]).toMatchObject({ sessionId: "worker", queueId: 9 })
+	agentResult.mockResolvedValue({
+		status: "succeeded",
+		result: { ok: true, text: "actual result", data: { session_id: "worker" } },
+	})
+	expect(await workflow.poll(job, signal)).toMatchObject({ ok: true, text: "actual result" })
+})
+it("cancels without admitting new iterations and waits for in-flight outcomes", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "foreach", { items: [1, 2], body: { tool: "some_tool" } })
+	await workflow.poll(job, signal)
+	jobs.requestCancellation(job.id)
+	expect(await workflow.poll(jobs.get(job.id)!, signal)).toBeNull()
+	expect(workflow.iterations.list(job.id)).toHaveLength(1)
+	succeed(jobs, workflow.iterations.list(job.id)[0].childId!)
+	expect(await workflow.poll(jobs.get(job.id)!, signal)).toMatchObject({ ok: false, data: { cancelled: true } })
+})
+it("rejects ancestor dependencies instead of leaving an iteration permanently queued", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "repeat", { count: 1, body: { tool: "some_tool" } })
+	job.args.body = { tool: "some_tool", args: { _execution: { depends_on: [job.id] } } }
+	await workflow.poll(job, signal)
+	expect(await workflow.poll(job, signal)).toMatchObject({ ok: false })
+	expect(workflow.iterations.list(job.id)[0].result?.text).toContain("ancestor")
+	expect(jobs.list()).toHaveLength(1)
+})
+
+it("marks unstarted slots skipped after admission fails without counting them as attempted failures", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "foreach", {
+		items: [1, 2, 3],
+		concurrency: 3,
+		body: { tool: "some_tool", args: { value: { $loop: "item.missing" } } },
+	})
+	await workflow.poll(job, signal)
+	expect(await workflow.poll(job, signal)).toMatchObject({ ok: false, data: { completed: 1, failed: 1 } })
+	expect(workflow.iterations.list(job.id).map((row) => row.status)).toEqual(["failed", "cancelled", "cancelled"])
+})
+
+it("reports an early conditional-repeat failure without claiming the limit was exhausted", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "repeat", {
+		until: { path: "data.done", equals: true },
+		max_iterations: 5,
+		body: { tool: "some_tool" },
+	})
+	await workflow.poll(job, signal)
+	jobs.finish(workflow.iterations.list(job.id)[0].childId!, "failed", { ok: false, text: "iteration failed" })
+	expect((await workflow.poll(job, signal))?.text).toBe("Loop completed with unsuccessful iterations.")
+})

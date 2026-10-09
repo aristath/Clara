@@ -21,6 +21,7 @@ import {
 } from "../tools/execution-policy"
 import { currentUserId } from "../core/users"
 import type { JobOwner } from "../tools/jobs/store"
+import { workflowNames } from "../tools/workflows/spec"
 
 const DISCOVERY_TOOL_NAMES = ["capability_groups", "capability_tools", "capability_tool_reveal"] as const
 const DISCOVERY_TOOL_NAME_SET = new Set<string>(DISCOVERY_TOOL_NAMES)
@@ -133,9 +134,13 @@ export function createRunToolExposure(input: {
 			const binding = bindings.get(name)
 			if (!binding) throw new Error(`Unknown or unavailable tool ${name}`)
 			const normalized = normalizedExecutionArguments(binding.definition, args)
-			if (["tool_job_status", "tool_job_wait", "tool_job_cancel"].includes(name)) {
+			if (["tool_job_status", "tool_job_wait", "tool_job_cancel", "loop_results"].includes(name)) {
 				if (options.mode === "async" || options.depends_on?.length)
 					throw new Error("Job control tools require an immediate wait result")
+				if (["tool_job_wait", "tool_job_cancel"].includes(name) && input.toolContext?.parentJobId) {
+					const { getToolJobExecutor } = await import("../tools/jobs/service")
+					getToolJobExecutor().store.assertNotAncestor(input.toolContext.parentJobId, normalized.job_id)
+				}
 				return binding.execute(normalized, input.signal)
 			}
 			const mode = resolveExecutionMode(name, normalized, options)
@@ -146,12 +151,19 @@ export function createRunToolExposure(input: {
 				args: normalized,
 				callId,
 				mode,
-				owner: { ...owner, userId, profile: input.permissionScope?.profile },
+				owner: {
+					...owner,
+					userId,
+					profile: input.permissionScope?.profile,
+					parentJobId: input.toolContext?.parentJobId ?? owner.parentJobId,
+					parentIteration: input.toolContext?.parentIteration ?? owner.parentIteration,
+				},
 				resources: executionResources(name, normalized, userId),
 				dependencies: options.depends_on ?? [],
 				signal: input.signal,
 				execute:
-					mode === "wait" || name === "set_status"
+					(mode === "wait" && !workflowNames.has(name) && name !== "propose_identity_edit") ||
+					name === "set_status"
 						? (signal) => binding.execute(normalized, signal)
 						: undefined,
 			})

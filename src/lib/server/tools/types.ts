@@ -1,6 +1,7 @@
 import type OpenAI from "openai"
 import type { ImagePart } from "@clara/shared"
 import type { Skill } from "../instructions/skills"
+import type { ToolPermissionProfileId } from "$lib/types/settings"
 import { llmString } from "../llm/strings"
 import { normalizeBoolean, normalizeNumber } from "./argument-normalization"
 
@@ -19,12 +20,19 @@ export interface AgentRunOpts {
 	agent?: string
 	systemPrompt?: string
 	signal?: AbortSignal
+	parentSessionId?: string
+	parentJobId?: string
+	parentIteration?: number
+	profile?: ToolPermissionProfileId
+	workspace?: string
 }
 
 export interface ToolContext {
 	signal?: AbortSignal
 	skills?: Skill[]
 	sessionId?: string
+	parentJobId?: string
+	parentIteration?: number
 	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
 }
 

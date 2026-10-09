@@ -8,6 +8,8 @@ export type JobStatus = "queued" | "running" | "pending" | "succeeded" | "failed
 export const terminalJobStatuses: JobStatus[] = ["succeeded", "failed", "cancelled", "unknown"]
 export interface JobOwner {
 	userId: string
+	parentJobId?: string
+	parentIteration?: number
 	sessionId?: string
 	runId: string
 	messageId?: number
@@ -16,7 +18,7 @@ export interface JobOwner {
 	continuation?: { agentId?: string; skillId?: string; temperature?: number; maxTokens?: number }
 }
 export interface ExternalJob {
-	kind: "phone" | "phone_notification" | "himalaya" | "sentinel_run" | "sentinel_research"
+	kind: "phone" | "phone_notification" | "himalaya" | "sentinel_run" | "sentinel_research" | "workflow"
 	id: string
 	metadata?: Record<string, unknown>
 }
@@ -96,6 +98,7 @@ export class ToolJobStore {
 				cancel_requested INTEGER NOT NULL DEFAULT 0
 			);
 			CREATE INDEX IF NOT EXISTS tool_jobs_status ON tool_jobs(status, created_at);
+			CREATE INDEX IF NOT EXISTS tool_jobs_parent ON tool_jobs(json_extract(owner, '$.parentJobId'));
 			CREATE TABLE IF NOT EXISTS tool_job_failures (
 				id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL UNIQUE,
 				session_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued',
@@ -128,10 +131,27 @@ export class ToolJobStore {
 			: this.db.prepare("SELECT * FROM tool_jobs ORDER BY rowid").all()
 		return (rows as JobRow[]).map(view)
 	}
+	children(parentId: string, sessionId?: string, iteration?: number): ToolJob[] {
+		const filters = ["json_extract(owner, '$.parentJobId') = ?"]
+		const values: (string | number)[] = [parentId]
+		if (sessionId) {
+			filters.push("json_extract(owner, '$.sessionId') = ?")
+			values.push(sessionId)
+		}
+		if (iteration !== undefined) {
+			filters.push("json_extract(owner, '$.parentIteration') = ?")
+			values.push(iteration)
+		}
+		const rows = this.db
+			.prepare(`SELECT * FROM tool_jobs WHERE ${filters.join(" AND ")} ORDER BY rowid`)
+			.all(...values) as JobRow[]
+		return rows.map(view)
+	}
 	create(
 		input: Omit<ToolJob, "id" | "status" | "result" | "external" | "createdAt" | "updatedAt" | "deliveredAt">,
 	): ToolJob {
 		return this.db.transaction(() => {
+			for (const dependency of input.dependencies) this.assertNotAncestor(input.owner.parentJobId, dependency)
 			const key = `${input.owner.runId}:${input.callId}`
 			const old = this.db.prepare("SELECT * FROM tool_jobs WHERE call_key = ?").get(key) as JobRow | undefined
 			if (old) {
@@ -164,6 +184,15 @@ export class ToolJobStore {
 			return this.get(id)!
 		})()
 	}
+	assertNotAncestor(parentId: string | undefined, target: unknown): void {
+		let ancestor = parentId ? this.get(parentId) : null
+		const seen = new Set<string>()
+		while (ancestor && !seen.has(ancestor.id)) {
+			if (ancestor.id === target) throw new Error("A child job cannot wait for or cancel its own ancestor job")
+			seen.add(ancestor.id)
+			ancestor = ancestor.owner.parentJobId ? this.get(ancestor.owner.parentJobId) : null
+		}
+	}
 	claim(id: string): boolean {
 		return (
 			this.db
@@ -173,6 +202,16 @@ export class ToolJobStore {
 	}
 	requestCancellation(id: string): void {
 		this.db.prepare("UPDATE tool_jobs SET cancel_requested = 1, updated_at = ? WHERE id = ?").run(Date.now(), id)
+	}
+	requeue(id: string): void {
+		this.db
+			.prepare("UPDATE tool_jobs SET status='queued', updated_at=? WHERE id=? AND status='running'")
+			.run(Date.now(), id)
+	}
+	progress(id: string, result: ToolResult): void {
+		this.db
+			.prepare("UPDATE tool_jobs SET result=?, updated_at=? WHERE id=? AND status IN ('running','pending')")
+			.run(JSON.stringify(result), Date.now(), id)
 	}
 	pending(id: string, external: ExternalJob[], result: ToolResult): void {
 		this.db

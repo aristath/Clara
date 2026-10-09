@@ -13,17 +13,17 @@ import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
 import { formatLocalDateTimeWithWeekday, isSlashCommandName, parseSlashCommand } from "@clara/shared"
 import { llmString } from "../llm/strings"
-import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { buildMemoryContext } from "../memory/context"
 import { formatEventContext } from "../events/context"
 import { toWireMessages, type IncomingChatMessage } from "./messages"
 import { contentText, normalizeContent } from "$lib/types/chat"
 import { loadActiveContext, type ContextMessage } from "./context-store"
 import { getSessionsHandle } from "../core/user-db"
-import { parseAutonomySessionMetadata } from "./internal-sessions"
+import { parseAutonomySessionMetadata, parseWorkerSessionMetadata } from "./internal-sessions"
 import { chatVoiceSettings, type VoiceSession } from "./voice-settings"
 import { loadHeartbeatInstructions } from "../autonomy/heartbeat"
 import type { JobOwner } from "../tools/jobs/store"
+import { currentUserId } from "../core/users"
 
 export interface ChatContextInput {
 	messages: IncomingChatMessage[]
@@ -55,8 +55,14 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	if (!settings.defaultModel) throw new Error("No model selected — configure one in settings")
 
 	const messages = resolveRunMessages(input.messages, input.sessionId)
-	const agent = input.agentId ? await resolveAgent(input.agentId) : null
-	if (input.agentId && !agent) throw new Error(`Agent '${input.agentId}' not found`)
+	const session = input.sessionId
+		? (getSessionsHandle().stmts.getSession.get(input.sessionId) as { meta?: string | null } | undefined)
+		: undefined
+	const worker = parseWorkerSessionMetadata(session?.meta)
+	if (worker && worker.system.ownerUserId !== currentUserId()) throw new Error("Worker session ownership mismatch")
+	const agentId = input.agentId ?? worker?.system.agent
+	const agent = agentId ? await resolveAgent(agentId) : null
+	if (agentId && !agent) throw new Error(`Agent '${agentId}' not found`)
 	const forcedSkill = await resolveForcedSkill(input)
 
 	const effectiveTemperature = typeof input.temperature === "number" ? input.temperature : agent?.temperature
@@ -74,13 +80,26 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		input.signal,
 	)
 	const skills = await listSkills()
+	const workspace = worker?.system.workspace ?? (settings.workspace || defaultWorkspace())
 	const toolContext: ToolContext = {
 		skills: skills.length > 0 ? skills : undefined,
 		sessionId: input.sessionId,
+		parentJobId: worker?.system.jobId,
+		parentIteration: worker?.system.iteration,
 		agentRunner: async (prompt, opts) =>
-			runSubAgent({ client, model: settings.defaultModel, prompt, opts, signal: opts?.signal ?? input.signal }),
+			runSubAgent({
+				prompt,
+				opts: {
+					...opts,
+					parentSessionId: input.sessionId,
+					parentJobId: worker?.system.jobId,
+					parentIteration: worker?.system.iteration,
+					profile: worker?.system.profile ?? "chat",
+					workspace,
+				},
+				signal: opts?.signal ?? input.signal,
+			}),
 	}
-	const workspace = settings.workspace || defaultWorkspace()
 	const systemMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{
 			role: "system",
@@ -92,6 +111,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 				workspace,
 				hasExternalContext,
 				sessionId: input.sessionId,
+				additionalSystemPrompt: worker?.system.systemPrompt,
 			}),
 		},
 	]
@@ -103,7 +123,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		signal: input.signal,
 	})
 	try {
-		const toolPermissionScope: ToolPermissionScope = { profile: "chat", settings }
+		const toolPermissionScope: ToolPermissionScope = { profile: worker?.system.profile ?? "chat", settings }
 		const toolExposure = createRunToolExposure({
 			toolContext,
 			mcpLease,
@@ -112,7 +132,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			signal: input.signal,
 		})
 		return {
-			continuation: { agentId: input.agentId, skillId: forcedSkill?.id, temperature: input.temperature },
+			continuation: { agentId, skillId: forcedSkill?.id, temperature: input.temperature },
 			settings,
 			modelContextWindow,
 			effectiveTemperature,
@@ -166,34 +186,12 @@ export function resolveRunMessages(
 }
 
 export async function runSubAgent(input: {
-	client: OpenAI
-	model: string
 	prompt: string
 	opts?: AgentRunOpts
 	signal: AbortSignal
 }): Promise<string> {
-	let systemPrompt = input.opts?.systemPrompt
-	let effectiveTemperature: number | undefined
-	if (input.opts?.agent) {
-		const resolved = await resolveAgent(input.opts.agent)
-		if (!resolved) throw new Error(`Agent "${input.opts.agent}" not found`)
-		systemPrompt = resolved.systemPrompt
-		effectiveTemperature = resolved.temperature
-	}
-
-	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = []
-	if (systemPrompt?.trim()) messages.push({ role: "system", content: systemPrompt })
-	messages.push({ role: "user", content: input.prompt })
-	const result = await createLoopProtectedChatCompletion(
-		input.client,
-		{
-			model: input.model,
-			messages,
-			temperature: effectiveTemperature,
-		},
-		{ signal: input.signal },
-	)
-	return result.choices[0]?.message?.content?.trim() ?? ""
+	const { runAgentJob } = await import("../tools/workflows/runtime")
+	return runAgentJob(input.prompt, { ...input.opts, signal: input.signal })
 }
 
 export async function buildSystemPrompt(input: {
@@ -204,6 +202,7 @@ export async function buildSystemPrompt(input: {
 	workspace: string
 	hasExternalContext?: boolean
 	sessionId?: string
+	additionalSystemPrompt?: string
 }): Promise<string> {
 	const workspaceNote = llmString("system.workspace_note", { workspace: input.workspace })
 	// Static, session-stable content leads so llama.cpp can reuse the cached prompt
@@ -216,6 +215,7 @@ export async function buildSystemPrompt(input: {
 	// merely because its original provenance marker was compacted away.
 	parts.push(llmString("chat.external_context_system"))
 	if (input.agent?.systemPrompt) parts.push(input.agent.systemPrompt)
+	if (input.additionalSystemPrompt?.trim()) parts.push(input.additionalSystemPrompt)
 	if (input.forcedSkill) {
 		parts.push(
 			llmString("agents.skill_block", {

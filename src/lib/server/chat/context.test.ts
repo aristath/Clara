@@ -94,6 +94,55 @@ describe("chat context", () => {
 		mocks.identity = { soul: "", user: "" }
 		mocks.sessionMeta = null
 	})
+	it("reconstructs worker instructions, named agent and full tool context on every continuation", async () => {
+		const { resolveAgent } = await import("../instructions/agents")
+		const { createRunToolExposure } = await import("./tool-exposure")
+		mocks.identity = { soul: "SOUL_MARKER", user: "USER_MARKER" }
+		mocks.sessionMeta = JSON.stringify({
+			system: {
+				kind: "worker",
+				iteration: 2,
+				jobId: "parent-job",
+				ownerUserId: "ari",
+				agent: "researcher",
+				systemPrompt: "WORKER_MARKER",
+				profile: "chat",
+			},
+			tts_enabled: false,
+			listening_mode: "off",
+		})
+		vi.mocked(resolveAgent).mockResolvedValueOnce({
+			id: "researcher",
+			name: "Researcher",
+			description: "",
+			skills: [],
+			systemPrompt: "AGENT_MARKER",
+			temperature: 0.4,
+		})
+		const prepared = await prepareChatExecutionContext({
+			sessionId: "worker",
+			messages: [],
+			signal: new AbortController().signal,
+		})
+		expect(prepared.continuation?.agentId).toBe("researcher")
+		expect(prepared.effectiveTemperature).toBe(0.4)
+		expect(prepared.toolContext).toMatchObject({
+			sessionId: "worker",
+			parentJobId: "parent-job",
+			parentIteration: 2,
+			agentRunner: expect.any(Function) as unknown,
+		})
+		expect(prepared.toolPermissionScope.profile).toBe("chat")
+		expect(createRunToolExposure).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				toolContext: prepared.toolContext,
+				permissionScope: prepared.toolPermissionScope,
+			}),
+		)
+		for (const marker of ["SOUL_MARKER", "USER_MARKER", "WORKER_MARKER", "AGENT_MARKER"])
+			expect(prepared.systemMessages[0].content).toContain(marker)
+		expect(prepared.systemMessages[0].content).toContain('"tts_enabled":false')
+	})
 	it(" failure dispatcher options lose selected agent, forced skill and temperature", async () => {
 		const { resolveAgent } = await import("../instructions/agents")
 		const { loadSkill } = await import("../instructions/skills")
