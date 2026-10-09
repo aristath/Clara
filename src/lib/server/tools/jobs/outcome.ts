@@ -1,5 +1,6 @@
 import type { ToolResult } from "../types"
 import type { ExternalJob, ToolJob, JobStatus } from "./store"
+import { workflowNames } from "../workflows/spec"
 
 export function resultJobStatus(
 	result: ToolResult,
@@ -79,6 +80,7 @@ export function normalizeOutcome(name: string, raw: string | ToolResult): ToolRe
 
 export function externalJobs(job: ToolJob, result: ToolResult): ExternalJob[] {
 	const data = result.data
+	if (workflowNames.has(job.name) && data?.workflow_id === job.id) return [{ kind: "workflow", id: job.id }]
 	const command = object(data?.command)
 	if (["phone_device_command_status", "phone_notification_command_status"].includes(job.name)) return []
 	if (job.name === "phone_notification_action" && typeof command?.id === "string")

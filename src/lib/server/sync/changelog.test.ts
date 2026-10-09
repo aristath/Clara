@@ -119,6 +119,35 @@ function seedMessage(sessionId: string, content: string): void {
 }
 
 describe("computeUserSync (SQL changelog — SPEC §6)", () => {
+	it("keeps worker sessions, messages and run records out of phone sync", async () => {
+		const sessionId = "system_worker_test"
+		try {
+			seedSession(sessionId)
+			userDb.stmts.updateSessionMeta.run(
+				JSON.stringify({ system: { kind: "worker", jobId: "job", ownerUserId: "user-1" } }),
+				Date.now(),
+				sessionId,
+			)
+			seedMessage(sessionId, "worker transcript")
+			userDb.stmts.insertRunRecord.run(
+				"worker-run",
+				"Worker",
+				sessionId,
+				"done",
+				null,
+				null,
+				Date.now(),
+				Date.now(),
+			)
+			const response = (await computeUserSync({}, 500, stores, "worker-hidden-phone")) as unknown as SyncResponse
+			expect(stateDeltaOf(response, "sessions").snapshot?.some((row) => row.id === sessionId)).toBe(false)
+			expect(logDeltaOf(response, "messages").added.some((row) => row.session_id === sessionId)).toBe(false)
+			expect(logDeltaOf(response, "runs").added.some((row) => row.id === "worker-run")).toBe(false)
+		} finally {
+			userDb.db.prepare("DELETE FROM chat_run_records WHERE id=?").run("worker-run")
+			userDb.stmts.deleteSession.run(sessionId)
+		}
+	})
 	it("does not sync internal autonomy sessions or their transcript", async () => {
 		const sessionId = "system_autonomy_generic_test"
 		try {

@@ -34,7 +34,19 @@ combines current identity/date/workspace/runtime policy with the resolved agent.
 Optional `skillId` selects a skill for a chat independently of agent selection.
 
 When `ToolContext.agentRunner` exists, `spawn_agent` accepts required `prompt`
-plus optional `agent` or `system_prompt`. It returns the focused runner's result.
+plus optional `agent` and `system_prompt`. The worker uses the normal persistent
+chat runner with an independent context, current Clara identity, inherited user
+scope, workspace, and tool permissions. All caller capabilities are available
+through the same discovery interface: built-ins, skills, MCP, background jobs,
+nested agents, and loops. `system_prompt` adds instructions to this normal context.
+Workers are retained for recovery and inspection but omitted from chat lists,
+phone sync, and chat-completion notifications. Their microphone and automatic
+speech playback preferences are disabled.
+
+`spawn_agent` waits by default; `_execution.mode: "async"` returns an accepted
+job ID. The result becomes terminal after the worker and its child jobs settle.
+Successful background completion does not trigger a parent model turn. See
+[tool jobs](tool-jobs.md) for cancellation, recovery, and loop contracts.
 The [contextual implementation](../src/lib/server/tools/contextual.ts) also exposes
 `propose_identity_edit`, which obtains a MAGI verdict before saving an identity version.
 

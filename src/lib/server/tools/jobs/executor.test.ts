@@ -9,11 +9,11 @@ import { ToolJobExecutor, type JobBackend } from "./executor"
 const databases: Database.Database[] = []
 const executors: ToolJobExecutor[] = []
 const directories: string[] = []
-function setup(backend: JobBackend, path = ":memory:") {
+function setup(backend: JobBackend, path = ":memory:", concurrency = 8) {
 	const db = new Database(path)
 	databases.push(db)
 	const store = new ToolJobStore(db)
-	const executor = new ToolJobExecutor(store, backend)
+	const executor = new ToolJobExecutor(store, backend, concurrency)
 	executors.push(executor)
 	return { db, store, executor }
 }
@@ -42,6 +42,64 @@ function deferred<T>() {
 async function settle() {
 	await new Promise((done) => setTimeout(done, 0))
 }
+
+it("lets a coordinator await child tools even with only one ordinary worker slot", async () => {
+	const setupResult: ReturnType<typeof setup> = setup(
+		{
+			isCoordinator: (job) => job.callId === "coordinator",
+			execute: async (job) => {
+				if (job.callId !== "coordinator") return { ok: true, text: "child finished" }
+				const child = create(setupResult.store, { callId: "child" })
+				const completed = await setupResult.executor.wait(child.id)
+				return completed.result!
+			},
+		},
+		":memory:",
+		1,
+	)
+	const { executor, store } = setupResult
+	const job = create(store, { callId: "coordinator" })
+	expect((await executor.wait(job.id, undefined, 1000)).result?.text).toBe("child finished")
+})
+
+it("recovers idempotent coordinator admission while marking an interrupted mutation unknown", async () => {
+	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "resumed" }))
+	const { store, executor } = setup({ execute, canResume: (job) => job.callId === "coordinator" })
+	const coordinator = create(store, { callId: "coordinator" })
+	const mutation = create(store, { callId: "mutation" })
+	store.claim(coordinator.id)
+	store.claim(mutation.id)
+	await executor.recover()
+	expect((await executor.wait(coordinator.id)).status).toBe("succeeded")
+	expect(store.get(mutation.id)?.status).toBe("unknown")
+	expect(execute).toHaveBeenCalledOnce()
+})
+
+it("fails a child requiring its waiting ancestor's resource instead of deadlocking", async () => {
+	const setupResult: ReturnType<typeof setup> = setup(
+		{
+			isCoordinator: (job) => job.callId === "coordinator",
+			execute: async (job) => {
+				if (job.callId !== "coordinator") throw new Error("Child must not execute")
+				const child = setupResult.store.create({
+					...job,
+					callId: "child",
+					resources: ["test:identity"],
+					owner: { ...job.owner, parentJobId: job.id },
+				})
+				return (await setupResult.executor.wait(child.id)).result!
+			},
+		},
+		":memory:",
+		1,
+	)
+	const { executor, store } = setupResult
+	const parent = create(store, { callId: "coordinator", resources: ["test:identity"] })
+	expect((await executor.wait(parent.id, undefined, 1000)).result).toMatchObject({
+		ok: false,
+		text: expect.stringContaining("deadlock") as unknown,
+	})
+})
 afterEach(async () => {
 	for (const executor of executors.splice(0)) await executor.shutdown()
 	for (const db of databases.splice(0)) if (db.open) db.close()

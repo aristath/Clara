@@ -1,5 +1,53 @@
+import { TOOL_PERMISSION_PROFILE_IDS } from "@clara/shared"
+import type { ToolPermissionProfileId } from "$lib/types/settings"
+
 export const AUTONOMY_SESSION_META_PATH = "$.system.kind"
 export const AUTONOMY_SESSION_META_VALUE = "autonomy"
+export const WORKER_SESSION_META_VALUE = "worker"
+
+export interface WorkerSessionMetadata {
+	system: {
+		kind: "worker"
+		jobId: string
+		iteration?: number
+		ownerUserId: string
+		parentSessionId?: string
+		agent?: string
+		systemPrompt?: string
+		profile?: ToolPermissionProfileId
+		workspace?: string
+	}
+	tts_enabled: false
+	listening_mode: "disabled"
+}
+export function parseWorkerSessionMetadata(meta: string | null | undefined): WorkerSessionMetadata | null {
+	if (!meta) return null
+	try {
+		const value = JSON.parse(meta) as WorkerSessionMetadata
+		if (
+			value.system?.kind !== "worker" ||
+			typeof value.system.jobId !== "string" ||
+			typeof value.system.ownerUserId !== "string"
+		)
+			return null
+		for (const key of ["parentSessionId", "agent", "systemPrompt", "workspace"] as const) {
+			if (value.system[key] !== undefined && typeof value.system[key] !== "string") return null
+		}
+		if (
+			value.system.iteration !== undefined &&
+			(!Number.isSafeInteger(value.system.iteration) || value.system.iteration < 0)
+		)
+			return null
+		if (value.system.profile !== undefined && !TOOL_PERMISSION_PROFILE_IDS.includes(value.system.profile))
+			return null
+		return value
+	} catch {
+		return null
+	}
+}
+export function isInternalSessionMetadata(meta: string | null | undefined): boolean {
+	return isAutonomySessionMetadata(meta) || parseWorkerSessionMetadata(meta) !== null
+}
 
 export interface AutonomySessionMetadata {
 	system: {

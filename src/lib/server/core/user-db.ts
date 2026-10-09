@@ -7,7 +7,11 @@ import { currentUserId, ensureUserDir, sanitizeUserId } from "./users.ts"
 import { installSyncAvailableTriggers } from "../sync/change-signal.ts"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants.ts"
 import { displayText, messageHasContent, parseStoredContent } from "@clara/shared"
-import { AUTONOMY_SESSION_META_PATH, AUTONOMY_SESSION_META_VALUE } from "../chat/internal-sessions.ts"
+import {
+	AUTONOMY_SESSION_META_PATH,
+	AUTONOMY_SESSION_META_VALUE,
+	WORKER_SESSION_META_VALUE,
+} from "../chat/internal-sessions.ts"
 
 interface SessionsHandle {
 	db: DatabaseType
@@ -987,7 +991,7 @@ function buildHandle(db: DatabaseType) {
 		  FROM sessions s
 		  WHERE s.archived_at IS NULL
 		    AND s.id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'
-		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
 		  ORDER BY s.updated_at DESC
 		`),
 		listArchivedSessions: db.prepare(`
@@ -998,7 +1002,7 @@ function buildHandle(db: DatabaseType) {
 		  FROM sessions s
 		  WHERE s.archived_at IS NOT NULL
 		    AND s.id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'
-		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
 		  ORDER BY s.updated_at DESC
 		`),
 		getSession: db.prepare(`SELECT * FROM sessions WHERE id = ?`),
@@ -1029,7 +1033,7 @@ function buildHandle(db: DatabaseType) {
 		  FROM messages m
 		  JOIN sessions s ON s.id = m.session_id
 		  WHERE m.session_id <> '${SYSTEM_NOTIFICATIONS_SESSION_ID}'
-		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
 		`),
 		deleteMessages: db.prepare(`DELETE FROM messages WHERE session_id = ?`),
 		upsertMessageEmbedding: db.prepare(`
@@ -1125,7 +1129,7 @@ function buildHandle(db: DatabaseType) {
 		    AND m.kind = 'raw'
 		    AND m.state = 'final'
 		    AND COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
-		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+		    AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
 		  GROUP BY s.id
 		  HAVING unreviewed_count > 0
 		  ORDER BY first_unreviewed_id ASC
@@ -1178,7 +1182,7 @@ function buildHandle(db: DatabaseType) {
 		  SELECT r.* FROM chat_run_records r
 		  LEFT JOIN sessions s ON s.id = r.ref_id
 		  WHERE s.id IS NULL
-		     OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+		     OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
 		  ORDER BY r.updated_at DESC
 		  LIMIT ?
 		`),
@@ -1187,7 +1191,7 @@ function buildHandle(db: DatabaseType) {
 		  LEFT JOIN sessions s ON s.id = r.ref_id
 		  WHERE r.id = ?
 		    AND (s.id IS NULL
-		      OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}')
+		      OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}'))
 		`),
 		markRunningRunsInterrupted: db.prepare(`
 		  UPDATE chat_run_records

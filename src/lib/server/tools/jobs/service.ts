@@ -7,6 +7,7 @@ import { normalizeOutcome, externalJobs } from "./outcome"
 import type { ToolResult } from "../types"
 import type { ExecutionMode } from "../execution-policy"
 import { errorMessage } from "@clara/shared"
+import { isCoordinatorTool, workflowNames } from "../workflows/spec"
 
 const executors = new Map<string, ToolJobExecutor>()
 const overrides = new Map<string, (signal: AbortSignal) => Promise<string | ToolResult>>()
@@ -18,6 +19,8 @@ export function getToolJobExecutor(): ToolJobExecutor {
 	let executor = executors.get(userId)
 	if (!executor) {
 		executor = new ToolJobExecutor(new ToolJobStore(getSessionsHandle().db), {
+			isCoordinator: (job) => isCoordinatorTool(job.name),
+			canResume: (job) => workflowNames.has(job.name),
 			execute: async (job, signal) =>
 				runWithUserContext(userId, async () => {
 					const override = overrides.get(job.id)

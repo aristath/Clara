@@ -5,7 +5,6 @@ import { getResolvedMcpTools, callMCPToolByRawName } from "../../integrations/mc
 import { callBuiltinTool } from "../registry"
 import { assertToolAllowed } from "../permissions"
 import { listSkills } from "../../instructions/skills"
-import { createLLMClient } from "../../integrations/llm"
 import { runSubAgent } from "../../chat/context"
 import { himalayaProcessStatus, himalayaProcessCancel } from "../../integrations/himalaya"
 import { phoneDeviceCommandStatus, cancelPhoneDeviceCommand } from "../../phone-device/commands"
@@ -18,23 +17,34 @@ import { currentUserId } from "../../core/users"
 import { getAppHandle } from "../../core/app-db"
 import { resolvePhoneDevice } from "../phone-device"
 import { phoneContextObservation } from "../../phone-context/store"
+import { workflowNames } from "../workflows/spec"
+import { workflowCoordinator, cancelWorkflow } from "../workflows/runtime"
+import { getToolJobExecutor } from "./service"
 
 export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Promise<string | ToolResult> {
 	signal.throwIfAborted()
 	const settings = expandSettings(await loadSettings())
 	assertToolAllowed(job.owner.profile ? { profile: job.owner.profile, settings } : undefined, job.name)
+	if (["tool_job_wait", "tool_job_cancel"].includes(job.name))
+		getToolJobExecutor().store.assertNotAncestor(job.owner.parentJobId, job.args.job_id)
+	if (workflowNames.has(job.name)) return workflowCoordinator(getToolJobExecutor().store).start(job)
 	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal)
 	const skills = await listSkills()
 	const result = await callBuiltinTool(job.name, job.args, {
 		signal,
 		sessionId: job.owner.sessionId,
+		parentJobId: job.id,
 		skills,
 		agentRunner: async (prompt, opts) =>
 			runSubAgent({
-				client: createLLMClient(settings.llmBaseUrl, settings.llmApiKey),
-				model: settings.defaultModel,
 				prompt,
-				opts,
+				opts: {
+					...opts,
+					parentSessionId: job.owner.sessionId,
+					parentJobId: job.id,
+					profile: job.owner.profile,
+					workspace: job.owner.workspace,
+				},
 				signal: opts?.signal ?? signal,
 			}),
 	})
@@ -64,6 +74,8 @@ async function callMcp(name: string, args: Record<string, unknown>, signal: Abor
 }
 
 export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promise<ToolResult | null> {
+	if (job.external.some((external) => external.kind === "workflow"))
+		return workflowCoordinator(getToolJobExecutor().store).poll(job, signal)
 	const outcomes: Record<string, unknown>[] = []
 	let pending = false
 	let unknown = false
@@ -152,7 +164,8 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 
 export async function cancelExternalJobs(job: ToolJob): Promise<void> {
 	for (const external of job.external) {
-		if (external.kind === "himalaya") await himalayaProcessCancel(external.id)
+		if (external.kind === "workflow") await cancelWorkflow(job)
+		else if (external.kind === "himalaya") await himalayaProcessCancel(external.id)
 		else if (external.kind === "sentinel_run")
 			await callMcp("mcp__sentinel__task_run_stop", { run_id: external.id }, new AbortController().signal)
 		else if (external.kind === "phone") cancelPhoneDeviceCommand(external.id, "core:tool_job_cancel")

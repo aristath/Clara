@@ -38,7 +38,11 @@ import { repairPendingChatTitles } from "$lib/server/chat/titles"
 import { chatVoiceSettings } from "$lib/server/chat/voice-settings"
 import { publicSessionPrivacy } from "$lib/server/chat/privacy"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "$lib/server/notifications/constants"
-import { AUTONOMY_SESSION_META_PATH, AUTONOMY_SESSION_META_VALUE } from "$lib/server/chat/internal-sessions"
+import {
+	AUTONOMY_SESSION_META_PATH,
+	AUTONOMY_SESSION_META_VALUE,
+	WORKER_SESSION_META_VALUE,
+} from "$lib/server/chat/internal-sessions"
 
 export interface SyncResult {
 	entities: Record<string, unknown>
@@ -287,7 +291,7 @@ function sessionRows(userDb: SyncStores["userDb"]): Record<string, unknown>[] {
 			`SELECT id, name, agent_id, created_at, updated_at, archived_at, meta
 		          FROM sessions
 		          WHERE id <> ?
-		            AND COALESCE(json_extract(meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'`,
+		            AND COALESCE(json_extract(meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')`,
 		)
 		.all(SYSTEM_NOTIFICATIONS_SESSION_ID) as (Record<string, unknown> & {
 		id: string
@@ -431,7 +435,7 @@ async function collectStateRows(
 			 JOIN messages m ON m.id = i.message_id AND m.kind = 'summary'
 			 JOIN message_summaries ms ON ms.summary_message_id = m.id
 				 JOIN summary_raw_sources r ON r.summary_message_id = m.id
-				 WHERE COALESCE(json_extract(chat_session.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+				 WHERE COALESCE(json_extract(chat_session.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
 				 GROUP BY m.session_id, m.id, m.created_at, ms.hierarchy_level`,
 			)
 			.all() as Record<string, unknown>[]
@@ -561,7 +565,7 @@ export async function computeUserSync(
 					`SELECT m.* FROM messages m
 					 JOIN sessions s ON s.id = m.session_id
 					 WHERE m.id > ? AND m.session_id <> ? AND m.kind = 'raw' AND m.state = 'final'
-					   AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+					   AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
 					 ORDER BY m.id`,
 				)
 				.all(cursor.id, SYSTEM_NOTIFICATIONS_SESSION_ID) as Record<string, unknown>[]
@@ -594,7 +598,7 @@ export async function computeUserSync(
 					 WHERE u.entity = 'messages' AND u.seq > ? AND u.seq <= ? AND m.id <= ?
 					   AND m.session_id <> ?
 					   AND m.kind = 'raw' AND m.state = 'final'
-					   AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+					   AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
 				 ORDER BY u.seq
 				 LIMIT ?`,
 				)
@@ -660,7 +664,7 @@ export async function computeUserSync(
 				 LEFT JOIN sessions s ON s.id = r.ref_id
 				 WHERE r.rowid > ?
 				   AND (s.id IS NULL
-				     OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}')
+				     OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}'))
 				 ORDER BY r.rowid`,
 			)
 			.all(cursor.id) as Record<string, unknown>[]
@@ -677,7 +681,7 @@ export async function computeUserSync(
 				 LEFT JOIN sessions s ON s.id = r.ref_id
 				 WHERE u.entity = 'runs' AND u.seq > ? AND u.seq <= ? AND r.rowid <= ?
 				   AND (s.id IS NULL
-				     OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}')
+				     OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}'))
 				 ORDER BY u.seq
 				 LIMIT ?`,
 			)

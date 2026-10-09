@@ -105,6 +105,9 @@
 		"mode": "wait",
 		"resource": "events"
 	},
+	"foreach": {
+		"mode": "async"
+	},
 	"generate_image": {
 		"mode": "async",
 		"resource": "gpu"
@@ -931,6 +934,9 @@
 	"load_skill": {
 		"mode": "wait"
 	},
+	"loop_results": {
+		"mode": "wait"
+	},
 	"mcp__emy__get_alerts": {
 		"mode": "wait"
 	},
@@ -1621,6 +1627,9 @@
 	"remember_memory": {
 		"mode": "async",
 		"resource": "memory"
+	},
+	"repeat": {
+		"mode": "async"
 	},
 	"run_shell": {
 		"mode": "conditional"

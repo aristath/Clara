@@ -49,3 +49,74 @@ assets/results to the originating conversation; the
 Use [storage](storage.md), [tools](tools.md), and [chat](chat.md) for ownership,
 discovery, and transcript contracts. Backend-specific cancellation limits still
 apply, including already-running native image inference.
+
+## Sub-agents and loops
+
+`spawn_agent`, `foreach`, and `repeat` are persisted coordinators. They do not
+occupy ordinary tool-worker slots while awaiting their children. Iteration
+checkpoints live in `workflow_iterations`; tool children remain in `tool_jobs`.
+Agent bodies use worker conversations and the existing durable chat-message
+queue, including the normal tool orchestration, recovery, and compaction paths.
+
+`foreach` processes a JSON array. Its default concurrency is 1; `concurrency`
+accepts 1–64. An empty array completes without work. Each agent item gets a
+separate worker conversation. `repeat` is sequential: specify a positive `count`,
+or `until` with a positive `max_iterations`. Agent repetitions retain one worker
+conversation. `interval_seconds` optionally delays the next iteration after
+completion; the delay uses persisted timestamps and survives restarts.
+
+Both loop tools default to async. Use `_execution.mode: "wait"` when the caller
+needs completion. Each `body` contains either `tool` and optional `args`, or
+`prompt` with optional `agent` and `system_prompt`. Direct tool bodies do not
+add an extra agent run. Their results are recorded only after actual execution or tracked
+external work finishes, even if that tool normally defaults to async.
+
+```json
+{
+  "items": [{ "path": "/tmp/a.txt" }, { "path": "/tmp/b.txt" }],
+  "body": {
+    "tool": "read_file",
+    "args": { "path": { "$loop": "item.path" } }
+  },
+  "concurrency": 2
+}
+```
+
+Single-key argument objects such as `{"$loop":"item"}` preserve the referenced
+JSON type. Dotted paths, zero-based `index`, and `previous` are supported; the
+first `previous` is null. Prompt placeholders use `{{item}}`, `{{index}}`, or
+`{{previous.data.field}}`. Previous-result references require concurrency 1.
+Agent prompts also receive the iteration input as JSON data.
+
+```json
+{
+  "body": { "prompt": "Perform the next step and return JSON with done." },
+  "until": { "path": "data.json.done", "equals": true },
+  "max_iterations": 10,
+  "interval_seconds": 5
+}
+```
+
+`until.path` addresses the iteration's `ToolResult`; JSON-only agent replies are
+available under `data.json`. Equality compares JSON values and types. A missing
+path is an error; reaching the limit without matching the condition fails.
+`on_error: "stop"` is the default and prevents admitting further iterations after
+failure; already-started work settles. `"continue"` processes the remaining work
+while retaining failures in the final outcome. An async loop emits one aggregate
+parent failure event rather than an event for each direct tool iteration.
+
+Use `tool_job_status` for progress, `tool_job_wait` for the terminal result, and
+`tool_job_cancel` to stop further work and request child cancellation. Use
+`loop_results(job_id, offset, limit)` to read stored iteration status, child/worker
+references, and results. The default page size is 20, with a maximum of 100.
+Coordinator admission is resumable; a started mutation whose outcome is unknown
+is never automatically replayed. Queued iteration checkpoints resume admission
+before the workflow can complete. Ancestor waits, cancellation, dependencies, and
+resource conflicts that would deadlock are rejected.
+
+Saved attachment and artifact references flow through worker and loop results
+to the caller, with duplicate references removed. They do not require another
+generation call. Repeated workers retain their conversation, while each iteration's
+child job IDs, attachments, and artifacts include only work owned by that iteration,
+including background failure follow-ups. For conditional agent loops, `data.json` parses the final text
+block after tool activity, so earlier progress text does not corrupt the JSON.

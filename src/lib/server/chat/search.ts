@@ -14,7 +14,7 @@ import { loadSettings } from "../core/settings"
 import { currentUserId, runWithUserContext } from "../core/users"
 import { llmString } from "../llm/strings"
 import { displayText, parseStoredContent } from "$lib/types/chat"
-import { AUTONOMY_SESSION_META_PATH, AUTONOMY_SESSION_META_VALUE } from "./internal-sessions"
+import { AUTONOMY_SESSION_META_PATH, AUTONOMY_SESSION_META_VALUE, WORKER_SESSION_META_VALUE } from "./internal-sessions"
 
 const DEFAULT_EMBED_TIMEOUT_MS = 8_000
 const DEFAULT_SEARCH_LIMIT = 5
@@ -300,7 +300,7 @@ export function readChatEmbeddingStats(options: { database?: DatabaseType; setti
 					where m.content <> ''
 					  and m.created_at < ?
 					  and m.id > coalesce(r.reviewed_through_id, 0)
-					  and coalesce(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') <> '${AUTONOMY_SESSION_META_VALUE}'
+					  and coalesce(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
 				) as pendingReviewMessages
 		`,
 			)
