@@ -9,6 +9,7 @@ import {
 	checkpointMessage,
 	checkpointPage,
 	createToolCheckpoint,
+	combineToolCheckpoints,
 	reuseAcceptedToolJob,
 } from "./tool-checkpoints"
 import { assertRequestBudget, boundModelToolMessages } from "./request-budget"
@@ -36,6 +37,22 @@ function fixture() {
 }
 
 describe("durable bounded tool context", () => {
+	it("combines restart and background events into one manifest under a small total budget", () => {
+		const { db, store, create } = fixture()
+		const ids: string[] = []
+		for (let i = 0; i < 40; i++) {
+			const job = create()
+			store.finish(job.id, i % 2 ? "succeeded" : "failed", { ok: !!(i % 2), text: "Saved outcome" })
+			ids.push(job.id)
+		}
+		const first = createToolCheckpoint(db, ids.slice(0, 30), "chat", "user-1")
+		const second = createToolCheckpoint(db, ids.slice(20), "chat", "user-1")
+		const combined = combineToolCheckpoints(db, [first, second], "chat", "user-1")
+		expect(checkpointPage(db, combined, "chat").total).toBe(40)
+		expect(Buffer.byteLength(checkpointMessage(db, combined, "chat", 512))).toBeLessThanOrEqual(512)
+		expect(checkpointMessage(db, combined, "chat", 512)).toContain(combined)
+		expect(() => combineToolCheckpoints(db, [first, second], "other", "user-1")).toThrow("does not belong")
+	})
 	it("references the originating task without inserting its body into checkpoint data", () => {
 		const { db, create } = fixture()
 		db.exec("CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT)")
