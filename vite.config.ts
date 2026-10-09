@@ -14,7 +14,6 @@ export default defineConfig({
 		rollupOptions: {
 			input: {
 				index: resolve(root, "src/server/index.ts"),
-				tui: resolve(root, "src/tui/index.tsx"),
 			},
 			output: {
 				entryFileNames: "[name].js",

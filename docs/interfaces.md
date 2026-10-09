@@ -1,31 +1,15 @@
-# Terminal, web, and shared clients
+# Web, Android, and shared clients
 
 Clara's clients expose one Core runtime with different interaction paths.
 See [architecture](architecture.md), [API](api.md), and the
 [Android companion guide](../apps/clara-app/README.md) for boundaries.
 
-## Foreground terminal
+## Standalone backend
 
-`npm run build && npm start` opens the Ink TUI and starts the API. The
-[terminal entry](../src/tui/index.tsx) requires both stdin and stdout to be TTYs;
-use `npm run server:start` for a noninteractive HTTP process. The production
-user service launches it in Ptyxis inside Toolbox.
-
-The kiosk displays time, weather, system metrics, status, calendar, and todos.
-Typing/submitting a message enters chat using a durable terminal conversation.
-The terminal appends the user's message and starts direct persistent chat; it
-does not use the web composer queue. While a terminal reply is active, a new
-text submission is blocked.
-
-- Enter sends; Escape cancels an active response or clears idle input.
-- Arrow up/down and Page Up/Down scroll chat; left/right and Home/End edit input.
-- Ctrl+C shuts down the runtime; Ctrl+O opens terminal image attachments.
-- `/image [N]` opens a displayed image; `/audio [N]` plays a displayed audio
-  asset on Clara's selected host output.
-
-The web slash-command catalog is not the terminal's command catalog. Terminal
-asset viewing and host playback differ from playing audio in a browser/phone.
-See [images](images.md) and [voice](voice.md).
+`npm run build && npm start` starts the API, background services, and built web
+assets without a graphical session or interactive stdin. `npm run server:start`
+uses the same entry point. The [Core service](../systemd/clara.service) runs it
+inside the `clara` toolbox independently of either client. See [operations](operations.md).
 
 ## React web interface
 
@@ -55,6 +39,6 @@ changelog/sync client, and test vectors. Android implements the same wire contra
 in Kotlin, rather than executing these TypeScript packages.
 
 Updating a shared contract requires checking all consumers, including direct
-chat, queued web chat, phone Pipe, and terminal behavior. Tests are in the
+chat, queued web chat, and phone Pipe. Tests are in the
 [development guide](development.md); a passing build alone does not prove an
 Android install or current deployed frontend bundle.

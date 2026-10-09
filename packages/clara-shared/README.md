@@ -1,6 +1,6 @@
 # @clara/shared
 
-Internal TypeScript contracts used by Core, the terminal, and the React app.
+Internal TypeScript contracts used by Core and the React app.
 Exports point to source files; this is a private npm workspace, not a separately
 published SDK. [package.json](package.json) is the export map.
 
@@ -13,7 +13,7 @@ published SDK. [package.json](package.json) is the export map.
 
 Run `npm run shared:check` from the root, and `npm test -- packages/clara-shared`
 for focused tests. Root build/tests verify consumers; do not change a shared
-shape without checking server, web, terminal, and corresponding phone contracts.
+shape without checking server, web, and corresponding phone contracts.
 
 See [interfaces](../../docs/interfaces.md), [API](../../docs/api.md),
 and [documentation maintenance](../../docs/documentation.md).

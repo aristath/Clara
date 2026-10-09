@@ -132,9 +132,9 @@ Install the targeted WirePlumber drop-in on the host, as the service owner:
 ```sh
 install -Dm644 scripts/wireplumber/70-clara-jabra-playback.conf \
   "$HOME/.config/wireplumber/wireplumber.conf.d/70-clara-jabra-playback.conf"
-systemctl --user stop clara-tui-window.service
+systemctl --user stop clara.service
 systemctl --user restart wireplumber.service
-systemctl --user start clara-tui-window.service
+systemctl --user start clara.service
 ```
 
 The rule adds about 43 ms of hardware buffering at 48 kHz and affects only Jabra

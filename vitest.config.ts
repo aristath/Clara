@@ -16,7 +16,7 @@ export default mergeConfig(
 				provider: "v8",
 				reporter: ["text", "lcov"],
 				include: [
-					"src/**/*.{ts,tsx}",
+					"src/**/*.ts",
 					"apps/clara-web/src/**/*.{ts,tsx}",
 					"packages/*/src/**/*.ts",
 					"scripts/**/*.ts",

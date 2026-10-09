@@ -57,8 +57,8 @@ and [Pipe contracts](../packages/clara-pipe/src/types.ts) for each transport's s
 ## Chat streams
 
 Send `X-Clara-Chat-Stream: structured` for `application/x-ndjson`. Without the header,
-Core retains a `text/plain` stream with inline reasoning/tool markers for terminal
-and legacy consumers. Both POST and reconnect GET support this distinction.
+Core returns a `text/plain` stream with inline reasoning/tool markers.
+Both POST and reconnect GET support this distinction.
 
 Structured events are defined by [ChatStreamEvent](../packages/clara-shared/src/types.ts)
 and encoded/parsed in [streams.ts](../packages/clara-shared/src/streams.ts). They include

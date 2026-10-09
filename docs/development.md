@@ -25,13 +25,13 @@ npm run dev
 
 [scripts/dev.mjs](../scripts/dev.mjs) watches Vite server builds, restarts
 `build/index.js`, and starts the web dev server on port 5174. Web `/api` traffic
-proxies to port 3000. This is an HTTP development process; it does not open the TUI.
+proxies to port 3000. This is an HTTP development process.
 Background work starts with HTTP, so use development-specific home/config/model
 services when you do not intend to use production state.
 
-`npm run build` type-checks/builds React, bundles `build/index.js` and `build/tui.js`,
-then copies React assets into the build. `npm start` / `npm run tui:start` open the
-terminal; `npm run server:start` starts HTTP only. `npm run web:preview` serves a
+`npm run build` type-checks/builds React, bundles `build/index.js`,
+then copies React assets into the build. `npm start` and `npm run server:start`
+start the standalone backend. `npm run web:preview` serves a
 web preview on port 4174 and still needs the backend on 3000.
 
 ## Verification commands

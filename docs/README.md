@@ -2,7 +2,7 @@
 
 Clara Core is a local personal assistant runtime: persistent chat, tools,
 identity, semantic memory, events/todos, governed automations, phone integration,
-and local audio/image services. The terminal is the foreground runtime; React
+and local audio/image services. A standalone server owns the runtime; React
 and the native Android companion expose the same Core contracts.
 
 Current guides follow the implementation. Product contracts describe requirements;
@@ -15,7 +15,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Development](development.md) — builds, checks, tests, and Android workflow.
 - [Configuration](configuration.md) — settings, environment, defaults, and paths.
 - [Storage](storage.md) — shared/user databases, assets, memory, and backups.
-- [Interfaces](interfaces.md) — terminal controls, web navigation, and shared clients.
+- [Interfaces](interfaces.md) — web navigation, Android, and shared clients.
 - [Users and authentication](users.md).
 - [Operations](operations.md) — systemd/toolbox layout and dated service verification.
 - [Documentation maintenance](documentation.md) — required updates and drift checks.

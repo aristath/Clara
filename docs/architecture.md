@@ -6,8 +6,9 @@ services have separate process lifecycles.
 
 ## Runtime entry points
 
-- [src/tui/index.tsx](../src/tui/index.tsx) starts HTTP and renders the Ink terminal UI.
-- [src/server/index.ts](../src/server/index.ts) starts HTTP without the terminal.
+- [src/server/index.ts](../src/server/index.ts) starts the standalone HTTP server.
+- [shutdown.ts](../src/server/shutdown.ts) handles SIGINT/SIGTERM, drains runtime work,
+  and bounds shutdown to 25 seconds before an unsuccessful exit.
 - [runtime.ts](../src/server/runtime.ts) owns binding, body limits, and shutdown of
   the Pipe, tool jobs, queue, voice listener, audio meters, breathing, and Himalaya processes.
 - [startup.ts](../src/server/startup.ts) starts tool jobs, the chat queue, voice/default breathing,
@@ -16,9 +17,9 @@ services have separate process lifecycles.
 - [app.ts](../src/server/app.ts) applies authentication/user context, mounts exported
   HTTP handlers, and serves React under `/app/`.
 
-`npm start` runs the terminal entry; `npm run server:start` runs HTTP. Both include
-background runtime work. The desktop [clara-tui-window.service](../systemd/clara-tui-window.service)
-opens Ptyxis and runs the app inside the `clara` toolbox. See [operations](operations.md).
+`npm start` and `npm run server:start` run the same backend, including background
+runtime work. [clara.service](../systemd/clara.service) runs it inside the `clara`
+toolbox without a terminal or graphical-session dependency. See [operations](operations.md).
 
 ## Modules and ownership
 

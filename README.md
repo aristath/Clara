@@ -2,7 +2,7 @@
 
 Clara is a self-hosted personal assistant with streaming chat, tools, semantic memory,
 calendar events, todos, governed automations, voice, images, email, and a native Android companion.
-One TypeScript runtime serves the Ink terminal interface and Hono API. A React web
+One TypeScript runtime serves the Hono API and background services. A React web
 interface provides chat and administration; the Kotlin/Compose Android app connects through Clara Pipe.
 
 ## Start locally
@@ -16,16 +16,16 @@ npm run dev
 ```
 
 Development runs Hono on port 3000 and the web UI at
-<http://localhost:5174/app/overview>. To build and open the terminal interface:
+<http://localhost:5174/app/overview>. To build and start the standalone backend:
 
 ```sh
 npm run build
 npm start
 ```
 
-The terminal starts the API and serves the built web app at
-<http://localhost:3000/app/overview>. `npm run server:start` starts that same runtime
-without the terminal. Run one entry on a given port.
+The backend starts the API and serves the built web app at
+<http://localhost:3000/app/overview>. `npm run server:start` is an alias for the
+same entry point. No terminal session or graphical desktop is required.
 
 In Settings, configure an OpenAI-compatible LLM endpoint and select a model.
 Clara defaults to `http://localhost:8080/v1` but does not download or launch a chat

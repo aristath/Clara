@@ -10,9 +10,8 @@
 	"scripts": {
 		"dev": "node scripts/dev.mjs",
 		"build": "npm run web:build && vite build && node scripts/copy-react-dist.mjs",
-		"start": "node build/tui.js",
+		"start": "node build/index.js",
 		"server:start": "node build/index.js",
-		"tui:start": "node build/tui.js",
 		"check": "tsc -p tsconfig.json --noEmit",
 		"check:strict": "tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters",
 		"check:watch": "tsc -p tsconfig.json --noEmit --watch",
@@ -63,17 +62,13 @@
 		"@modelcontextprotocol/sdk": "^1.29.0",
 		"better-sqlite3": "^12.9.0",
 		"hono": "^4.12.23",
-		"ink": "^7.1.0",
 		"jsdom": "^29.1.1",
 		"jsonrepair": "^3.14.0",
 		"mem0ai": "^3.0.3",
 		"openai": "^6.34.0",
 		"pg": "^8.11.3",
 		"playwright-core": "^1.60.0",
-		"react": "^19.2.7",
-		"react-devtools-core": "^6.1.5",
 		"rrule": "^2.8.1",
-		"string-width": "^8.2.1",
 		"ws": "^8.21.3"
 	},
 	"overrides": {

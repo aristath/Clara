@@ -2,7 +2,7 @@
 
 Chat owns sessions, durable multipart messages, assistant runs, tool continuations,
 context snapshots, and replay. The web and Android clients use shared content and
-stream contracts; the terminal also supports a plain-text presentation.
+stream contracts. The HTTP API offers structured and plain-text stream formats.
 
 ## Sending, queueing, and steering
 
