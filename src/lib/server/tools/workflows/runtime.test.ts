@@ -307,10 +307,17 @@ it("bounds job controls and loop pages while keeping canonical results available
 	store.finish(job.id, "succeeded", result)
 	const { toolJobTools } = await import("../jobs")
 	for (const name of ["tool_job_status", "tool_job_wait", "tool_job_cancel"]) {
-		const output = await toolJobTools.find((tool) => tool.name === name)!.execute({ job_id: job.id })
+		const output = await toolJobTools
+			.find((tool) => tool.name === name)!
+			.execute({ job_id: job.id }, { modelFacing: true })
 		expect(Buffer.byteLength(JSON.stringify(output))).toBeLessThan(12_000)
 		expect(JSON.stringify(output)).toContain(`job:${job.id}:result`)
 	}
+	const directWait = (await toolJobTools
+		.find((tool) => tool.name === "tool_job_wait")!
+		.execute({ job_id: job.id })) as ToolResult
+	expect(directWait.data).toEqual(result.data)
+	expect(directWait.attachments).toEqual(result.attachments)
 	const { WorkflowStore } = await import("./store")
 	const iterations = new WorkflowStore(store.db)
 	for (let i = 0; i < 100; i++) {
@@ -320,13 +327,19 @@ it("bounds job controls and loop pages while keeping canonical results available
 	const { loopTools } = await import("../loops")
 	const output = (await loopTools
 		.find((tool) => tool.name === "loop_results")!
-		.execute({ job_id: job.id, limit: 100 })) as ToolResult
+		.execute({ job_id: job.id, limit: 100 }, { modelFacing: true })) as ToolResult
 	const rows = output.data!.iterations as { result_id: string }[]
 	expect(Buffer.byteLength(JSON.stringify(output))).toBeLessThan(8_000)
 	expect(rows.length).toBeLessThan(100)
 	expect(output.data!.next_offset).toBe(rows.length)
 	expect(rows[0].result_id).toBe(`loop:${job.id}:0:result`)
 	expect(store.get(job.id)!.result).toEqual(result)
+	const directLoop = (await loopTools
+		.find((tool) => tool.name === "loop_results")!
+		.execute({ job_id: job.id, limit: 100 })) as ToolResult
+	const directRows = directLoop.data!.iterations as { result: ToolResult }[]
+	expect(directRows).toHaveLength(100)
+	expect((directRows[0].result.data!.large as string).length).toBe(20_000)
 })
 it("runs builtins, MCP, nested agents and nested loops through the normal persistent chat runner", async () => {
 	const result = await dispatch("spawn_agent", { prompt: "worker-all-tools", system_prompt: "WORKER_MARKER" }, "wait")

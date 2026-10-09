@@ -136,7 +136,7 @@ loopTools.push({
 			},
 		},
 	},
-	execute: (args) => {
+	execute: (args, ctx) => {
 		const job = toolJobStatus(requiredStringArg(args.job_id, "job_id"))
 		if (job.name !== "foreach" && job.name !== "repeat") throw new Error("job_id must identify a loop")
 		const offset = optionalFiniteNumberArg(args.offset, "offset") ?? 0
@@ -145,13 +145,18 @@ loopTools.push({
 			throw new Error("Invalid result page")
 		const store = new WorkflowStore(getSessionsHandle().db)
 		const total = store.count(job.id)
-		const rows = store.contextPage(job.id, offset, limit).map((row) => ({
+		const rows = (
+			ctx?.modelFacing ? store.contextPage(job.id, offset, limit) : store.list(job.id, offset, limit)
+		).map((row) => ({
 			...row,
 			result_id: `loop:${job.id}:${row.index}:result`,
-			result: row.result ? projectToolResult(row.result, `loop:${job.id}:${row.index}:result`, 1_024) : null,
+			result:
+				row.result && ctx?.modelFacing
+					? projectToolResult(row.result, `loop:${job.id}:${row.index}:result`, 1_024)
+					: row.result,
 		}))
 		// A page has one aggregate budget, independent of iteration count or payload size.
-		while (rows.length > 1 && Buffer.byteLength(JSON.stringify(rows)) > 6_000) rows.pop()
+		while (ctx?.modelFacing && rows.length > 1 && Buffer.byteLength(JSON.stringify(rows)) > 6_000) rows.pop()
 		return {
 			ok: true,
 			text: "Stored loop iterations.",
