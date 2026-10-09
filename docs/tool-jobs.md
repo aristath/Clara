@@ -68,8 +68,8 @@ return the actual `next_offset`, and reference exact stored iteration output.
 Follow the returned `nextOffset`: it counts Unicode characters for output/records
 and jobs for manifests. Manifest ordering is frozen when saved so status changes
 cannot cause paging to skip entries. Unknown/failed/pending jobs take priority when
-a new manifest is created. A bounded preview, exact status, result/argument/record
-references, and status totals provide action awareness even when most output is omitted.
+a new manifest is created. The originating task message ID, bounded previews, exact statuses,
+result/argument/record references, and status totals provide action awareness even when most output is omitted.
 
 `tool_context_checkpoints` stores stable manifests of IDs only. Consumption tables
 record which checkpoint and job-result versions reached a successful model step;
@@ -81,6 +81,10 @@ Matching accepted calls in a recovery run reuse saved outcomes instead of execut
 again; unknown outcomes require target inspection. This guard applies after normal
 schema coercion and execution-option removal, under the existing permission scope.
 Job control and result retrieval remain available for fresh status and output reads.
+The queue uses metadata-only queries during restart admission, avoiding full-result
+loads. Manual Retry atomically retains all jobs accepted by the failed run, unions
+those IDs with earlier recovery IDs, and preserves the original user message row.
+Pending wait jobs finish before resumed dispatch, including on manual retry.
 
 ## Sub-agents and loops
 

@@ -36,6 +36,17 @@ function fixture() {
 }
 
 describe("durable bounded tool context", () => {
+	it("references the originating task without inserting its body into checkpoint data", () => {
+		const { db, create } = fixture()
+		db.exec("CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT)")
+		db.prepare("INSERT INTO messages VALUES(?,?,?,?)").run(4, "chat", "user", "Original task")
+		db.prepare("INSERT INTO messages VALUES(?,?,?,?)").run(6, "chat", "user", "Later unrelated task")
+		const job = create()
+		db.prepare("UPDATE tool_jobs SET owner=json_set(owner,'$.messageId',5) WHERE id=?").run(job.id)
+		const id = createToolCheckpoint(db, [job.id], "chat", "ari")
+		expect(checkpointPage(db, id, "chat").task_message_id).toBe(4)
+		expect(checkpointMessage(db, id, "chat", 4_000)).not.toContain("Original task")
+	})
 	it("recovers multi-megabyte results and arguments under one budget without copying output", async () => {
 		const { db, store, create } = fixture()
 		const huge = "α".repeat(1_500_000)

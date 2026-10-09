@@ -121,6 +121,20 @@ export class ToolJobStore {
 		const row = this.db.prepare("SELECT * FROM tool_jobs WHERE id = ?").get(id) as JobRow | undefined
 		return row ? view(row) : null
 	}
+	/** Restart and retry admission needs identities/statuses, never full result blobs. */
+	recoveryJobs(runId: string, sessionId: string): Pick<ToolJob, "id" | "mode" | "status" | "owner">[] {
+		const rows = this.db
+			.prepare(
+				"SELECT id, mode, status, owner FROM tool_jobs WHERE json_extract(owner,'$.runId')=? AND json_extract(owner,'$.sessionId')=? ORDER BY rowid",
+			)
+			.all(runId, sessionId) as { id: string; mode: ToolJob["mode"]; status: JobStatus; owner: string }[]
+		return rows.map((row) => ({ ...row, owner: JSON.parse(row.owner) as JobOwner }))
+	}
+	recoveryStatus(id: string): Pick<ToolJob, "mode" | "status"> | undefined {
+		return this.db.prepare("SELECT mode, status FROM tool_jobs WHERE id=?").get(id) as
+			| Pick<ToolJob, "mode" | "status">
+			| undefined
+	}
 	list(statuses?: JobStatus[]): ToolJob[] {
 		const rows = statuses
 			? this.db
