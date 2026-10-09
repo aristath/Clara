@@ -4,6 +4,7 @@ import { ToolJobStore } from "../tools/jobs/store"
 import { currentUserId } from "../core/users"
 import type { AssistantTurnInput } from "./assistant-turn"
 import type { ChatRun, SteeredMessage } from "./run-state"
+import { TOOL_RECOVERY_INSTRUCTIONS } from "./tool-checkpoints"
 import type { ExecuteToolCallsInput } from "./tool-execution"
 
 const mocks = vi.hoisted(() => ({
@@ -94,6 +95,11 @@ vi.mock("./compaction", () => ({
 	compactionThreshold: mocks.compactionThreshold,
 	contextSafetyMargin: mocks.contextSafetyMargin,
 	isContextSizeError: mocks.isContextSizeError,
+}))
+
+vi.mock("./request-budget", async (original) => ({
+	...(await original<typeof import("./request-budget")>()),
+	assertRequestBudget: vi.fn(),
 }))
 
 vi.mock("./context-fallback", () => ({ recoverBoundedContext: mocks.recoverBoundedContext }))
@@ -300,7 +306,7 @@ describe("chat execution", () => {
 			const input = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
 			expect(input.messages).toContainEqual(
 				expect.objectContaining({
-					role: "system",
+					role: "assistant",
 					content: expect.stringContaining("Email already sent") as unknown,
 				}),
 			)
@@ -1100,7 +1106,10 @@ describe("chat execution steering", () => {
 
 		expect(mocks.compactConversation.mock.calls[0][2]).toEqual(conversation)
 		const request = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
-		expect(request.messages).toEqual([{ role: "system", content: "system" }, ...compacted])
+		expect(request.messages).toEqual([
+			{ role: "system", content: `system\n\n${TOOL_RECOVERY_INSTRUCTIONS}` },
+			...compacted,
+		])
 	})
 
 	it("commits a durable summary without replacing or reanchoring raw history", async () => {
@@ -1195,7 +1204,7 @@ describe("chat execution steering", () => {
 		expect(mocks.emitRunSteer).toHaveBeenCalledWith(run, [77], 10)
 		const request = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
 		expect(request.messages).toEqual([
-			{ role: "system", content: "system" },
+			{ role: "system", content: `system\n\n${TOOL_RECOVERY_INSTRUCTIONS}` },
 			...compacted,
 			{ role: "user", content: "steered during compaction" },
 		])

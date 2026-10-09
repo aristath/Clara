@@ -31,7 +31,8 @@ Events, todos, URL-cache content, and automation rules are not all stored in `ap
 - sessions, raw messages, reactions, privacy state, chat stream replay, run
   records, and durable chat queue;
 - context snapshots, summaries, source links, and tool-result metadata;
-- durable tool jobs, results, dependencies, and failure-delivery outbox;
+- durable tool jobs, results, dependencies, failure-delivery outbox, ID-only recovery
+  manifests, and per-run/per-result incorporation markers;
 - notification history/delivery state;
 - automation rules, runs, events/outbox, and phone execution grants; and
 - device-scoped phone notifications, contacts, calendar links, context, health,

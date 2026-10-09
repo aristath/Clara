@@ -6,6 +6,7 @@ import { dispatchToolJob, toolJobStatus } from "./jobs/service"
 import { parseWorkflow } from "./workflows/spec"
 import { WorkflowStore } from "./workflows/store"
 import { getSessionsHandle } from "../core/user-db"
+import { projectToolResult } from "./result-context"
 
 const body = {
 	type: "object",
@@ -144,7 +145,13 @@ loopTools.push({
 			throw new Error("Invalid result page")
 		const store = new WorkflowStore(getSessionsHandle().db)
 		const total = store.count(job.id)
-		const rows = store.list(job.id, offset, limit)
+		const rows = store.contextPage(job.id, offset, limit).map((row) => ({
+			...row,
+			result_id: `loop:${job.id}:${row.index}:result`,
+			result: row.result ? projectToolResult(row.result, `loop:${job.id}:${row.index}:result`, 1_024) : null,
+		}))
+		// A page has one aggregate budget, independent of iteration count or payload size.
+		while (rows.length > 1 && Buffer.byteLength(JSON.stringify(rows)) > 6_000) rows.pop()
 		return {
 			ok: true,
 			text: "Stored loop iterations.",
@@ -154,7 +161,7 @@ loopTools.push({
 				total,
 				offset,
 				iterations: rows,
-				next_offset: offset + limit < total ? offset + limit : null,
+				next_offset: offset + rows.length < total ? offset + rows.length : null,
 			},
 		}
 	},

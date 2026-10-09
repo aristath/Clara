@@ -138,12 +138,33 @@ projection as a semantic summary. Subsequent turns can attempt summarization aga
 A latest request/system/schema set that cannot fit remains an explicit capacity
 error, not permission to discard the current request.
 
-Oversized tool output is materialized separately with a full-result reference,
-SHA-256, expiry, and ownership metadata. The normal inline boundary is 10,000
-estimated tokens and retention is 30 days. `read_tool_result` retrieves bounded
-pages from the active session's retained output. If filesystem publication fails,
-Core attempts database-backed retention; it does not silently claim a missing
-file was saved. See [managed result files](../src/lib/server/chat/tool-result-files.ts).
+Tool output uses a shared bounded model view, while full job results and arguments
+remain in the job ledger. Normal execution, background delivery, status/wait/cancel,
+recovery, and loop pages return durable references instead of injecting large outputs.
+The per-result byte budget is at most 12,000 and adapts to the model window during
+execution and recovery. Recovery checkpoints have an aggregate budget and paged
+manifests; their data is an assistant observation, separate from short trusted system
+instructions. Completed and unknown matching accepted jobs are reused during
+recovery after argument normalization, including calls with new provider IDs.
+
+Checkpoints are saved before model dispatch. Incorporation markers are recorded
+only after a model turn succeeds, and identify the result version and outcomes
+actually presented. A restart can recover the same manifest without copying output.
+The essential inputs are checked before compaction; the final assembled request is
+checked again before dispatch, reserving response space and reporting the token
+cost of instructions, schemas, user requests, and observations when it cannot fit.
+
+Non-job oversized output uses managed storage with SHA-256 and session ownership;
+filesystem failure falls back to database retention. The normal model byte limit
+also applies when both storage paths fail, with an explicit receipt telling the
+model to inspect existing state before continuing. Full managed output remains
+pinned while its conversation, queued request, or owning workflow is unfinished.
+After those pins end, the 30-day retention threshold permits cleanup. Repeated
+materialization of the same session/call/content reuses its saved reference.
+`read_tool_result` reads exact output in pages of at most 4,000 UTF-8 bytes;
+job/loop references reuse their canonical records and have no independent expiry.
+See [managed result files](../src/lib/server/chat/tool-result-files.ts) and
+[tool jobs](tool-jobs.md#bounded-model-context).
 
 Recovery metadata is logged in user-private `context-recovery.jsonl` (1 MiB plus
 one rotated file) without conversation bodies/media. See [run logging](run-logging.md).

@@ -8,6 +8,9 @@ import { normalizeBoolean, normalizeNumber } from "./argument-normalization"
 export interface ToolResult {
 	ok: boolean
 	text: string
+	/** Internal canonical output reference; ignored by typed workflow consumers. */
+	resultId?: string
+	resultUpdatedAt?: number
 	/** Runtime-owned receipt, not inferred from provider output text. */
 	execution?: { mode: "async"; jobId: string; status: "accepted" }
 	data?: Record<string, unknown>

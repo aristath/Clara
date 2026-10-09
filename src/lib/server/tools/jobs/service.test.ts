@@ -157,7 +157,7 @@ it("routes an idle failure without fabricating a user message and lets an active
 		typeof events.takeToolJobFailures
 	>[0])
 	expect(consumed.messages[0]).toMatchObject({
-		role: "system",
+		role: "assistant",
 		content: expect.stringContaining("GPU worker failed") as unknown,
 	})
 	expect(

@@ -49,6 +49,27 @@ export class WorkflowStore {
 			updatedAt: row.updated_at,
 		}))
 	}
+	/** Model-facing pages avoid loading complete large iteration blobs. */
+	contextPage(jobId: string, offset: number, limit: number): Iteration[] {
+		const rows = this.db
+			.prepare(
+				`SELECT iteration, status, child_id, session_id, queue_id, updated_at,
+			CASE WHEN length(result)>512 THEN json_object('ok', json_extract(result,'$.ok'),
+			 'text', substr(json_extract(result,'$.text'),1,64),
+			 'data', json_object('output_omitted', json('true'), 'result_id', 'loop:' || job_id || ':' || iteration || ':result')) ELSE result END AS result
+			FROM workflow_iterations WHERE job_id=? ORDER BY iteration LIMIT ? OFFSET ?`,
+			)
+			.all(jobId, limit, offset) as Row[]
+		return rows.map((row) => ({
+			index: row.iteration,
+			status: row.status,
+			childId: row.child_id,
+			sessionId: row.session_id,
+			queueId: row.queue_id,
+			updatedAt: row.updated_at,
+			result: row.result ? (JSON.parse(row.result) as ToolResult) : null,
+		}))
+	}
 	ensure(jobId: string, index: number): void {
 		this.db
 			.prepare("INSERT OR IGNORE INTO workflow_iterations(job_id, iteration, updated_at) VALUES(?,?,?)")

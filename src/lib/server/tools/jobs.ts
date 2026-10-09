@@ -1,5 +1,6 @@
 import { type BuiltinTool, requiredStringArg, optionalFiniteNumberArg } from "./types"
 import { toolJobStatus, waitForToolJob, cancelToolJob } from "./jobs/service"
+import { projectToolResult, jobResultId } from "./result-context"
 
 export const toolJobTools: BuiltinTool[] = [
 	{
@@ -22,7 +23,15 @@ export const toolJobTools: BuiltinTool[] = [
 			return {
 				ok: true,
 				text: `Tool job is ${job.status}.`,
-				data: { job_id: job.id, name: job.name, status: job.status, result: job.result },
+				data: {
+					job_id: job.id,
+					name: job.name,
+					status: job.status,
+					result_id: jobResultId(job.id),
+					record_id: `job:${job.id}:record`,
+					arguments_id: `job:${job.id}:arguments`,
+					result: job.result ? projectToolResult(job.result, jobResultId(job.id), 6_000) : null,
+				},
 			}
 		},
 	},
@@ -44,14 +53,19 @@ export const toolJobTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args, ctx) => {
+		execute: async (args, ctx) => {
 			const seconds = optionalFiniteNumberArg(args.timeout_seconds, "timeout_seconds")
 			if (seconds !== undefined && seconds < 0) throw new Error("timeout_seconds must be nonnegative")
-			return waitForToolJob(
+			const result = await waitForToolJob(
 				requiredStringArg(args.job_id, "job_id"),
 				ctx?.signal,
 				seconds === undefined ? undefined : seconds * 1000,
 			)
+			return {
+				...projectToolResult(result, jobResultId(requiredStringArg(args.job_id, "job_id")), 6_000),
+				resultId: jobResultId(String(args.job_id)),
+				resultUpdatedAt: result.resultUpdatedAt,
+			}
 		},
 	},
 	{
@@ -74,7 +88,12 @@ export const toolJobTools: BuiltinTool[] = [
 			return {
 				ok: true,
 				text: `Tool job is ${job.status}. Cancellation does not undo completed external actions.`,
-				data: { job_id: job.id, status: job.status, result: job.result },
+				data: {
+					job_id: job.id,
+					status: job.status,
+					result_id: jobResultId(job.id),
+					result: job.result ? projectToolResult(job.result, jobResultId(job.id), 6_000) : null,
+				},
 			}
 		},
 	},

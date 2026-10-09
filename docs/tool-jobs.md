@@ -50,6 +50,38 @@ Use [storage](storage.md), [tools](tools.md), and [chat](chat.md) for ownership,
 discovery, and transcript contracts. Backend-specific cancellation limits still
 apply, including already-running native image inference.
 
+## Bounded model context
+
+The ledger retains complete typed results, arguments, external operation receipts,
+and attachments. Model-facing output is a bounded projection; workflow execution
+still receives full typed data. Large iteration pages use one total byte budget,
+return the actual `next_offset`, and reference exact stored iteration output.
+
+`read_tool_result` accepts these session-owned references:
+
+- `job:<job-id>:result` for the exact saved result JSON;
+- `job:<job-id>:arguments` for the original normalized arguments;
+- `job:<job-id>:record` for status, ownership, arguments, output, and external receipts;
+- `loop:<job-id>:<iteration>:result` for an exact iteration result; and
+- `checkpoint:<hash>` for a paged recovery manifest.
+
+Follow the returned `nextOffset`: it counts Unicode characters for output/records
+and jobs for manifests. Manifest ordering is frozen when saved so status changes
+cannot cause paging to skip entries. Unknown/failed/pending jobs take priority when
+a new manifest is created. A bounded preview, exact status, result/argument/record
+references, and status totals provide action awareness even when most output is omitted.
+
+`tool_context_checkpoints` stores stable manifests of IDs only. Consumption tables
+record which checkpoint and job-result versions reached a successful model step;
+unpresented entries are not marked incorporated. Recovery data is persisted in the
+canonical assistant transcript before dispatch and supplied as an observation,
+with trusted recovery instructions kept in the initial system message. Failed
+steps keep the durable outbox/restart checkpoint available for another attempt.
+Matching accepted calls in a recovery run reuse saved outcomes instead of executing
+again; unknown outcomes require target inspection. This guard applies after normal
+schema coercion and execution-option removal, under the existing permission scope.
+Job control and result retrieval remain available for fresh status and output reads.
+
 ## Sub-agents and loops
 
 `spawn_agent`, `foreach`, and `repeat` are persisted coordinators. They do not
