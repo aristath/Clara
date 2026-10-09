@@ -74,6 +74,7 @@
 		"react-devtools-core": "^6.1.5",
 		"rrule": "^2.8.1",
 		"string-width": "^8.2.1",
+		"undici": "^7.30.0",
 		"ws": "^8.21.3"
 	},
 	"overrides": {
