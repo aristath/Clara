@@ -43,7 +43,7 @@ export function TopBar({
 				{actions}
 				{onToggleTerminal && (
 					<IconButton
-						aria-label={terminalOpen ? "Close terminal" : "Open terminal"}
+						aria-label={terminalOpen ? "Hide terminal" : "Open terminal"}
 						aria-pressed={terminalOpen}
 						onClick={onToggleTerminal}
 						variant={terminalOpen ? "light" : "subtle"}
