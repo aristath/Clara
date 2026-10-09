@@ -5,7 +5,8 @@
 # were never run before shipping. `parallel: false` so the verifiers always run
 # against the auto-fixed tree, and so a failure stops the chain early. The
 # verifiers run the whole project (not just staged files) but are gated by
-# glob, so a docs-only commit skips them entirely.
+# glob, so a docs-only commit runs documentation checks and formatting while
+# skipping runtime/build/test verifiers.
 pre-commit:
   parallel: false
   jobs:
@@ -25,6 +26,9 @@ pre-commit:
       glob: "*.rs"
       run: rustfmt --edition 2024 {staged_files}
       stage_fixed: true
+    - name: documentation
+      glob: "*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,md,markdown,yml,yaml}"
+      run: npm run docs:check
     - name: typecheck
       glob: "*.{ts,tsx,mts,cts,json}"
       run: npm run check && npm run shared:check && npm run pipe:check

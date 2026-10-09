@@ -27,3 +27,9 @@ parameter description. External MCP schema descriptions are otherwise stripped
 before a definition is shown to the model.
 
 When adding new model-facing text in TypeScript, add a stable key to `data/llm-strings.json` and read it with `llmString()` or `maybeLlmString()` from `src/lib/server/llm/strings.ts`.
+
+Tool execution adds a runtime policy suffix and the reserved `_execution` schema
+through [execution-policy.ts](../src/lib/server/tools/execution-policy.ts).
+Those generated controls are distinct from the base editable descriptions and
+are documented in [tool jobs](tool-jobs.md). Adding a built-in description key
+updates the generated [tool inventory](tool-catalog.md) checks.

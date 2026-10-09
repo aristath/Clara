@@ -1,67 +1,48 @@
 # Agents
 
-Agents are Markdown files with YAML frontmatter that define a system prompt, temperature, and associated skills. Selecting an agent changes the system prompt and capabilities available to the LLM.
+Agents are Markdown system instructions with frontmatter. They select a prompt,
+optional temperature, and skills. They do not create a separate permission sandbox.
+[agents.ts](../src/lib/server/instructions/agents.ts) owns resolution.
 
-## Agent File Format
+## Format and resolution
 
-Agents live in `data/agents/<id>.md` (core) or `~/.clara/agents/<id>.md` (overlay).
+Core files live in `data/agents/<id>.md`; shared overrides live in
+`~/.clara/agents/<id>.md`. The overlay completely replaces the same core ID.
+Missing IDs resolve to null; unavailable selected chat agents produce an error.
 
-1. **Overlay first:** Check `~/.clara/agents/<id>.md`
-2. **Core fallback:** If not in overlay, check `data/agents/<id>.md`
-3. **Not found:** Return `null`
+```markdown
+---
+name: Example agent
+description: Focused investigation
+temperature: 0.3
+skills:
+  - example-skill
+---
 
-This means overlay agents completely replace core agents with the same ID.
-
-## Using Agents
-
-### In Chat
-
-Agents are selected by passing `agentId` in the chat request:
-
-```json
-POST /api/chat
-{
-  "messages": [...],
-  "agentId": "researcher"
-}
+Read the supplied evidence and explain your conclusion.
 ```
 
-The agent's system prompt is prepended to the date prefix:
+Supported fields are `name`, `description`, `temperature`, and `skills`. Name and
+description must be strings. The body is the system prompt; enabled selected
+skills are appended as instruction blocks. Built-in MAGI agents are in
+[data/agents](../data/agents).
 
-```
-Today's date and time is 2026-04-30 15:00:00.
+## Chat and focused calls
 
-<agent system prompt>
-```
+Pass `agentId` to a chat request or choose an agent in the client. Context assembly
+combines current identity/date/workspace/runtime policy with the resolved agent.
+Optional `skillId` selects a skill for a chat independently of agent selection.
 
-The agent's temperature is used for the LLM call.
+When `ToolContext.agentRunner` exists, `spawn_agent` accepts required `prompt`
+plus optional `agent` or `system_prompt`. It returns the focused runner's result.
+The [contextual implementation](../src/lib/server/tools/contextual.ts) also exposes
+`propose_identity_edit`, which obtains a MAGI verdict before saving an identity version.
 
-### In Tasks
+Agent execution is implemented by [the LLM agent modules](../src/lib/server/llm/agent)
+and the [tool-loop adapter](../src/lib/server/llm/tool-loop.ts). Durable autonomy
+uses the normal persistent chat path; automation `ask_clara` generates bounded
+reasoning without tools. There is no Markdown task/MAGI-step registry.
 
-Agents can be used via the `spawn_agent` tool, invoked by the LLM within a prompt or MAGI task:
-
-```json
-{
-  "id": "delegate-research",
-  "name": "Delegate Research",
-  "type": "prompt",
-  "timeout": 600,
-  "config": {
-    "prompt": "Use spawn_agent to research the latest developments in quantum computing. Use the 'researcher' agent for this task."
-  }
-}
-```
-
-The `spawn_agent` tool accepts an `agent` parameter to specify which agent to use (provides its system prompt and temperature), or a `system_prompt` parameter for a custom prompt.
-
-## Agent List
-
-Agents are listed via `GET /api/agents`, which calls `listAgents()`:
-
-1. Collects all `.md` files from core and overlay agent directories
-2. Parses frontmatter for each file
-3. Returns an array of `AgentConfig` objects (unresolved — no system prompt)
-
-## Known Agent: "magi"
-
-The `magi` agent is used by MAGI tasks. If it does not exist, that task fails with an error. This agent should be created in `data/agents/magi.md` or the active user's agent overlay.
+`GET /api/agents` lists available agent definitions. The repo has no agent
+CRUD HTTP endpoints; shared custom agents are files. See [skills](skills.md),
+[identity](identity.md), and [tools](tools.md).

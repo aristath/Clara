@@ -1,5 +1,11 @@
 # Clara Android — product goals
 
+These are product requirements. Use the [implementation guides](README.md#android-companion)
+and [dated traceability ledger](android-goals-traceability.md) for source coverage
+and acceptance evidence. Current Cloudflare transport retains box identity metadata
+but does not implement box-certificate pinning in its WebSocket connector;
+[Pipe](pipe.md) records this gap and the deep-link mismatch.
+
 This document defines the complete product destination for Clara on Android.
 It is a scope and completion contract, not a staged release plan. The ordering
 of sections does not imply implementation priority.

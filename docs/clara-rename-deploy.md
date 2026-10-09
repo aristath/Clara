@@ -1,5 +1,10 @@
 # Clara Rename Deploy Inventory
 
+> Historical one-time rename/deployment plan. Paths, commands, findings, and acceptance evidence
+> below are retained from that work and may reference removed subsystems.
+> Use [current architecture](architecture.md), [development](development.md),
+> and [operations](operations.md) for current implementation and deployment.
+
 This checklist covers the one-time live-device rename from Assistant to Clara.
 
 ## Paths

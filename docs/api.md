@@ -1,163 +1,124 @@
-# API Reference
+# API reference
 
-All endpoints live under `/api`. Route handlers are intentionally thin; the runtime logic lives in `src/lib/server`.
+Clara mounts exported `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` handlers below
+`/api` in [app.ts](../src/server/app.ts). The [generated route inventory](api-routes.md)
+contains every current method/path pair and links to its handler. It is not an
+OpenAPI specification; request schemas and validation remain in source.
 
-## Chat
+## Authentication
 
-### `POST /api/chat`
+Browser clients log in with a local user ID and four-digit PIN. Only
+`/api/auth/status`, `/api/auth/login`, `/api/auth/logout`, and `/api/users/active`
+are public API routes. Other routes require signed login cookies or a trusted
+service credential. Trusted requests may send `X-Clara-Service-Token` or
+`Authorization: Bearer ...`, using the token in `~/.clara/shared/service-auth.json`.
+`X-Clara-Service-User` selects the service user only for an authenticated service
+request; authenticated browser identity takes precedence.
 
-Start a chat run and stream JSON-lines events. With a `sessionId`, the assistant message is persisted while streaming. Without a `sessionId`, the run is ephemeral.
+Memory routes and `/api/chat/media` additionally admit verified loopback internal
+requests. That exception is based on the server's socket marker, not a caller's
+claim in a header. Paired phone traffic uses the Pipe's own device authentication.
+See [profiles](users.md) and [Pipe](pipe.md).
 
-```json
-{
-  "sessionId": "uuid",
-  "agentId": "researcher",
-  "mode": "standard",
-  "messages": [
-    {
-      "role": "user",
-      "content": {
-        "version": 1,
-        "parts": [{ "type": "text", "text": "Hello" }]
-      }
-    }
-  ]
-}
-```
+Errors are normally JSON `{message: ...}` with an HTTP status. Chat can also emit
+streamed errors after its response begins. Most request bodies have a 50 MiB
+server cap; `/api/chat/attachments` streams bytes with its own validation.
 
-The response is `application/x-ndjson`. Each line is one JSON event:
+## Chat submission and queue
 
-```json
-{ "type": "text", "text": "raw model text, including <think> blocks and tool-call traces" }
-{ "type": "context", "usage": { "model": "qwen", "requestIndex": 1, "totalTokens": 12345 } }
-{ "type": "compact", "payload": "base64-json" }
-{ "type": "error", "error": "message" }
-```
+The web composer uses `POST /api/chat/queue`. It persists the receipt before HTTP
+202, accepts `requestId`, multipart `content`, optional `sessionId`, `agentId`,
+`skillId`, and `temperature`, and creates a session when necessary. Reusing a
+request ID is idempotent. `GET /api/chat/queue?sessionId=...` reads entries;
+POST with `sessionId`/`retryId` retries a failed entry. See [chat queue](chat-queue.md).
 
-Clients requesting `x-clara-chat-stream: structured` also receive tool and
-attachment events. Speech tools emit a canonical asset reference such as:
+Direct `POST /api/chat` accepts:
 
 ```json
 {
-  "type": "audio",
-  "assetId": "uuid",
-  "filename": "clara-speech.wav",
-  "mimeType": "audio/wav",
-  "url": "/api/assets/uuid",
-  "transcript": "Hello",
-  "source": "tool"
+  "sessionId": "existing-session-id",
+  "messages": [{ "role": "user", "content": { "version": 1, "parts": [{ "type": "text", "text": "Hello" }] } }],
+  "temperature": 0.7
 }
 ```
 
-The audio part is stored in the assistant message before it is streamed, and is
-retained on cancellation, replay and history reload. Retrieve audio through the
-authenticated asset endpoint or the Clara pipe; clients derive the endpoint from
-the asset ID rather than trusting a supplied playback URL.
+`messages` is required. `sessionId`, `agentId`, `skillId`, `temperature`, and
+`maxTokens` are optional. There is no run-mode field. Without a session the run
+is ephemeral; with a session it is persisted. A locked session yields 423;
+an active run on the same session yields 409.
 
-### `GET /api/chat`
+`POST /api/chat/steer` delivers an additional message to an active persistent run;
+it is distinct from queueing a future turn. Session creation, messages, reactions,
+archive/privacy, and unlock endpoints are listed in [the inventory](api-routes.md).
+The HTTP messages GET returns the transcript array; Pipe history retrieval also
+supports bounded pages. Use the [shared client](../packages/clara-shared/src/client.ts)
+and [Pipe contracts](../packages/clara-pipe/src/types.ts) for each transport's shape.
 
-Reconnect to an active or recently completed chat run by `runId` or `sessionId`.
+## Chat streams
 
-### `DELETE /api/chat`
+Send `X-Clara-Chat-Stream: structured` for `application/x-ndjson`. Without the header,
+Core retains a `text/plain` stream with inline reasoning/tool markers for terminal
+and legacy consumers. Both POST and reconnect GET support this distinction.
 
-Cancel an active chat run by `runId` or `sessionId`.
-
-## Sessions And Messages
-
-| Method   | Route                          | Purpose                                                     |
-| -------- | ------------------------------ | ----------------------------------------------------------- |
-| `GET`    | `/api/sessions`                | List active sessions; `?archived=1` lists archived sessions |
-| `POST`   | `/api/sessions`                | Create a session                                            |
-| `GET`    | `/api/sessions/<id>`           | Read a session                                              |
-| `PUT`    | `/api/sessions/<id>`           | Rename, change agent, archive, or unarchive                 |
-| `DELETE` | `/api/sessions/<id>`           | Delete a session and messages                               |
-| `GET`    | `/api/sessions/<id>/messages`  | Read messages                                               |
-| `POST`   | `/api/sessions/<id>/messages`  | Append one message                                          |
-| `PUT`    | `/api/sessions/<id>/messages`  | Replace all messages for history edits or legacy clients    |
-| `POST`   | `/api/messages/<id>/reaction`  | Record a message reaction                                   |
-| `GET`    | `/api/sessions/<id>/reactions` | List reactions for a session                                |
-
-## Assets
-
-| Method | Route              | Purpose                                                      |
-| ------ | ------------------ | ------------------------------------------------------------ |
-| `POST` | `/api/assets`      | Upload an image asset via `multipart/form-data` field `file` |
-| `GET`  | `/api/assets/<id>` | Serve an asset                                               |
-
-Assets are stored under the active user's `assets/` directory and referenced from chat message content.
-
-`POST /api/chat/attachments` is the unified browser-chat upload endpoint. Its raw request body contains the file bytes; `Content-Type` carries the MIME type and `X-Clara-Filename` carries the URI-encoded filename. Still images enter the asset store; animated GIFs and other files stream into a unique `@/Incoming/Web/` path and return as durable external-context message parts. Video and GIF context is passed to compatible local inference backends as native temporal visual input.
-
-## Configuration And Metadata
-
-| Method   | Route                            | Purpose                                         |
-| -------- | -------------------------------- | ----------------------------------------------- |
-| `GET`    | `/api/settings`                  | Read effective settings                         |
-| `POST`   | `/api/settings/device`           | Save device-wide runtime settings               |
-| `POST`   | `/api/settings/user-preferences` | Save active user's preferences                  |
-| `GET`    | `/api/agents`                    | List agents                                     |
-| `GET`    | `/api/skills`                    | List skills                                     |
-| `POST`   | `/api/skills`                    | Create a user skill                             |
-| `GET`    | `/api/skills/<id>`               | Read one skill                                  |
-| `PUT`    | `/api/skills/<id>`               | Update a user skill                             |
-| `DELETE` | `/api/skills/<id>`               | Delete or disable a skill                       |
-| `GET`    | `/api/auth/status`               | Read login state and public profile list        |
-| `POST`   | `/api/auth/login`                | Login with username and PIN                     |
-| `POST`   | `/api/auth/logout`               | Clear the login cookie                          |
-| `GET`    | `/api/users`                     | List local profiles                             |
-| `GET`    | `/api/users/me`                  | Read active profile details                     |
-| `PUT`    | `/api/users/me`                  | Update active profile name or PIN               |
-| `POST`   | `/api/users/active`              | Login-compatible active profile switch with PIN |
-| `GET`    | `/api/identity`                  | Read active identity content                    |
-| `PUT`    | `/api/identity`                  | Save active identity content                    |
-| `GET`    | `/api/health`                    | Check LLM connectivity                          |
-| `GET`    | `/api/diagnostics`               | Runtime diagnostics                             |
-
-User preferences include `contextSize` (a trusted context-capacity override; `0` uses current or recently cached router metadata) and `contextCompaction` with `enabled`, `reservePercent`, `keepRecentTokens`, and `summaryMaxTokens`. Router metadata is cached for at most 60 seconds and authoritative model removal invalidates it immediately. If no model limit or trusted override is available, chat and manual compaction fail closed instead of dispatching an unbounded request.
-
-## Memory And Activity
-
-| Method   | Route                                 | Purpose                                            |
-| -------- | ------------------------------------- | -------------------------------------------------- |
-| `GET`    | `/api/activity/stream`                | SSE stream of chat, LLM, tool, and system activity |
-| `GET`    | `/api/memory/memories`                | List memories                                      |
-| `POST`   | `/api/memory/memories`                | Create a memory                                    |
-| `POST`   | `/api/memory/dedup-store`             | Deduplicate and store or reinforce a memory        |
-| `PATCH`  | `/api/memory/memories/<id>`           | Update memory content, tags, or metadata           |
-| `DELETE` | `/api/memory/memories/<id>`           | Delete a memory                                    |
-| `POST`   | `/api/memory/memories/<id>/reinforce` | Reinforce a memory                                 |
-| `GET`    | `/api/memory/stats`                   | Memory stats                                       |
-
-`GET /api/memory/memories` accepts `q`, `limit`, `offset`, any additional query parameter as an exact metadata filter, and repeated or comma-separated `tag` values.
-
-`POST /api/memory/memories` and `POST /api/memory/dedup-store` accept either `content` or `memory`, plus optional `tags: string[]` and `metadata: object`. Metadata is stored with the memory, not folded into the content text. Deduplication uses stable metadata such as `domain` and `symbol` to avoid reinforcing an unrelated memory with similar wording.
-
-`POST /api/memory/dedup-store` also accepts optional `dedupFilters: object` when the caller needs to scope duplicate detection differently from the stored metadata. Use metadata field names with string values for exact matches; `tags` may be a string array. For example, a task that stores synthesized summaries can store full metadata while deduplicating only against prior summaries from the same source:
+Structured events are defined by [ChatStreamEvent](../packages/clara-shared/src/types.ts)
+and encoded/parsed in [streams.ts](../packages/clara-shared/src/streams.ts). They include
+`text`, `notice`, `context`, `tool_call`, `tool_result`, `image`, `audio`, `steer`,
+`context_snapshot_committed`, and `error`. Each event can include `eventIndex`.
 
 ```json
-{
-  "memory": "Synthesized research summary...",
-  "tags": ["research", "summary"],
-  "metadata": {
-    "subject": "CAT.3750.AS",
-    "artifact_type": "summary",
-    "source_task": "analyze-universe"
-  },
-  "dedupFilters": {
-    "subject": "CAT.3750.AS",
-    "artifact_type": "summary",
-    "source_task": "analyze-universe"
-  }
-}
+{"type":"text","text":"Hello","eventIndex":0}
+{"type":"tool_call","id":"call-id","name":"read_file","args":{"path":"@/example.txt"},"eventIndex":1}
+{"type":"tool_result","id":"call-id","name":"read_file","result":"contents","eventIndex":2}
+{"type":"context_snapshot_committed","snapshotId":3,"summaryMessageIds":[42],"eventIndex":3}
 ```
 
-## Error Format
+Attachment events reference owned assets, with filename/MIME and optional speech
+transcript. Parts are persisted before publication. Clients derive authenticated
+playback/download endpoints from asset IDs.
 
-API errors are JSON objects:
+The stream headers include `X-Chat-Run-Id`, `X-Assistant-Message-Id`, and
+`X-Chat-Original-Assistant-Message-Id`. Reconnect with `GET /api/chat?runId=...`
+or `sessionId`, using `afterEventIndex` to replay only later events.
+`includeRecent=1` permits a recent completed run when reconnecting by session;
+204 means no eligible run. `DELETE /api/chat` explicitly cancels and returns 204
+when successful or 404 when no cancellable run exists. A stream disconnect alone
+is not cancellation.
 
-```json
-{
-  "message": "Error description",
-  "status": 400
-}
-```
+The current compaction event announces a new context snapshot; it does not ask
+clients to replace raw messages. Parsers still recognize older compact events.
+See [chat](chat.md) for transcript preservation, privacy, and recovery.
+
+## Attachments and files
+
+`POST /api/assets` accepts multipart image uploads with field `file`.
+`GET /api/assets` lists owned assets; `/api/assets/[id]` serves bytes or metadata
+with `?meta=1`.
+
+`POST /api/chat/attachments` accepts raw bytes, MIME in `Content-Type`, and a
+URI-encoded filename in `X-Clara-Filename`. Still images become user-owned
+assets; GIF/video/documents become workspace attachments under unique
+`@/Incoming/Web/` paths. Android transfers use resumable Pipe uploads into
+`Incoming/Android`. Media context is untrusted and video/GIF requires a compatible
+inference backend. Files listing, text read/write, raw bytes, and upload endpoints
+are in [the route inventory](api-routes.md#files).
+
+## Other domains
+
+- `/api/settings` and its save endpoints separate device settings/preferences.
+  Agent/skill and versioned identity routes support instruction/profile management.
+  See [configuration](configuration.md), [agents](agents.md), [skills](skills.md), [identity](identity.md).
+- `/api/todos`, `/api/events`, and `/api/calendar` own todo/event CRUD and combined
+  calendar views. See [events and todos](events-todos.md).
+- `/api/automations` owns rule CRUD/archive/restore and durable run decisions.
+  Revision checks protect concurrent edits. See [automations](automations.md).
+- `/api/memory` supports list/create/read/update/delete, dedup-store,
+  reinforcement, and stats. See [memory](memory.md).
+- `/api/activity/stream` emits SSE envelopes and keepalives; `/api/health` reports
+  dependency readiness and `/api/diagnostics` returns a richer diagnostic view.
+  Neither is a public unauthenticated liveness endpoint. See [run logging](run-logging.md).
+- `/api/audio` owns host devices, microphone testing, voice status/focus,
+  playback, breathing, and numeric meters. See [voice](voice.md), [breathing](breathing.md).
+- `/api/pipe` exposes pairing/status/device revocation; `/api/sync` exposes sync
+  projections. See [Pipe](pipe.md).
+
+The [complete inventory](api-routes.md) is checked against source with `npm run docs:check`.

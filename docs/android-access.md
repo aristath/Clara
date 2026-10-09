@@ -1,99 +1,65 @@
-# Android app — access & integration reference
+# Android access and integration
 
-Research doc (2026-08-26) on how deeply Clara's Android app can integrate with
-the phone, and what that means for the architecture. Reference for later
-sessions; update here as phone-side capabilities are built.
+This is an implementation reference for the native Android 16/API 36 app.
+Use the [build guide](../apps/clara-app/README.md) for the five Gradle modules
+and release gates, and the [product contract](../apps/clara-app/PRODUCT.md) for requirements.
+The [system manifest](../apps/clara-app/system/src/main/AndroidManifest.xml) and
+[UI manifest](../apps/clara-app/ui/src/main/AndroidManifest.xml) own declarations.
+A declaration does not mean the user granted access or enabled collection.
 
-## Context
+## Capability authority
 
-- App: `apps/clara-app/` — native Kotlin/Compose, 3 modules (`:core` pure
-  JVM, `:system` Android, `:ui` Compose).
-- **Sideloaded APK** (no Play Store). Sideloaded apps get exactly the same
-  permission system as store apps — no policy gates, but also no special
-  privileges.
-- Target: Nothing Phone 4a Pro, minSdk 36 (Android 16), Nothing OS
-  (near-stock AOSP, no aggressive OEM battery kills).
-- Pipe = E2E transport (device-key handshake, changelog sync, tombstones).
-  Box is the brain; the phone today is a chat client + offline mirror.
+Phone access is controlled by explicit category/field scopes, runtime permissions,
+system settings, and action-specific review. Effective state is recomputed when
+permissions/services change. Disabling collection and deleting retained data
+are separate actions. The box binds every phone record/command to the authenticated
+device; external content cannot widen authority. See [phone data architecture](android-phone-data-architecture.md).
 
-## Tier 0 — already have (no new permissions)
+- Calendar: `READ_CALENDAR`/`WRITE_CALENDAR`, governed provider linkage and conflicts.
+  [Calendar guide](android-calendar-linkage.md).
+- Contacts: selected-contact delegated picker or approved broad `READ_CONTACTS`;
+  provider create/edit/delete additionally requires `WRITE_CONTACTS` and enabled sync.
+  [Contacts guide](android-contacts.md).
+- Location: coarse/fine, optional background scope, activity recognition, and
+  usage access for explicitly enabled context. [Context guide](android-phone-context.md).
+- Notifications: posting permission plus a separately enabled Notification Listener
+  for approved awareness/actions. [Notifications guide](android-notifications.md).
+- Recording: `RECORD_AUDIO`, microphone foreground service, explicit recording
+  and review; live assistant speech and complete recordings use distinct paths.
+  [Voice notes](android-voice-notes.md), [meetings](android-meeting-recording.md),
+  and [assistant](android-assistant.md).
+- Camera/files/screen: camera permission for capture, delegated media/document
+  pickers and persisted selected SAF trees, per-session MediaProjection consent.
+  [Capture](android-capture.md), [attachments](android-attachments.md),
+  [folders](android-phone-folders.md), [screen recording](android-screen-recording.md).
+- Health Connect: individually declared/approved read and write types, separate
+  history/background scopes, and biometric write review. [Health](android-health-connect.md).
+- Calling/messaging: native compose/dial handoff and reviewed direct calls with
+  `CALL_PHONE`. No SMS or call-log permissions, replacement dialer, or message
+  database access. [Communication](android-communication.md).
+- Accessibility: user-enabled service plus app/operation policies, bounded
+  workflows, review, and visible stop control. [Device control](android-device-control.md).
+- Reminders: `SCHEDULE_EXACT_ALARM` special access, restore receivers,
+  notifications, and bounded background catch-up. [Clock](android-clock-actions.md)
+  and [automations](android-automations.md).
 
-Network/TLS (INTERNET) for the pipe, camera (QR scanner), private app storage
-(SQLite mirror), `dataSync` foreground service, FCM doorbell.
+## Connection and background execution
 
-## Tier 1 — runtime permissions (one user prompt, revocable anytime)
+All synchronization uses the configured v4 Cloudflare WebSocket Pipe. TLS
+terminates at Cloudflare; current Android does not validate a box certificate
+inside that WebSocket. See the [trust boundary](pipe.md#connection-and-trust-boundary).
+There is no Firebase/FCM, Tor/DHT discovery, or LAN fallback in the current app path.
 
-| Access               | Permission                                                          | What Clara gets                                                                          |
-| -------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Calendar             | `READ_CALENDAR` / `WRITE_CALENDAR`                                  | Full local calendar — events, attendees, busy status; `ContentObserver` for live changes |
-| Contacts             | `READ_CONTACTS` / `WRITE_CONTACTS`                                  | Names, numbers, emails — resolve "Mom" in an SMS                                         |
-| SMS                  | `READ_SMS` / `RECEIVE_SMS` / `SEND_SMS`                             | Read incoming SMS (bank codes, delivery notifications, OTPs), real-time receive          |
-| Call log             | `READ_CALL_LOG` / `WRITE_CALL_LOG`                                  | Missed calls, numbers                                                                    |
-| Location             | `ACCESS_FINE_LOCATION`                                              | Coarse now; fine **background** location additionally needs "Allow all the time"         |
-| Media                | `READ_MEDIA_IMAGES` / `READ_MEDIA_VIDEO` / `READ_MEDIA_AUDIO` (13+) | Photos/audio from the gallery                                                            |
-| Mic                  | `RECORD_AUDIO`                                                      | Voice notes                                                                              |
-| Notifications (post) | `POST_NOTIFICATIONS` (13+, runtime)                                 | Local reminders/alarms                                                                   |
-| Exact alarms         | `USE_EXACT_ALARM` (14+)                                             | Precise local reminder timing                                                            |
+The live DataSyncService uses the `remoteMessaging` foreground-service type.
+Bounded WorkManager catch-up runs separately; microphone and MediaProjection
+services declare their own types. Assistant roles, notification access, usage
+access, accessibility, exact alarms, background location, and Health Connect
+have distinct authority checks rather than one blanket permission.
 
-This is the whole "deep integration" layer available to a normal app.
+## Verification limits
 
-## Tier 2 — settings-opt-in privileged services (user flips a toggle, no prompt)
-
-- **Notification Listener** (`BIND_NOTIFICATION_LISTENER_SERVICE`) — reads
-  **all** app notifications on the phone. The big one: catches WhatsApp/Signal/
-  email pushes that SMS can't see. Notification Listener + SMS ≈ near-complete
-  awareness of what's pinging the user.
-- **Usage Access** (`PACKAGE_USAGE_STATS`, "Usage access" toggle) — foreground
-  app, screen time.
-- **Media projection** — screen mirroring, per-session user consent.
-- **Device admin** — mainly wipe-on-revoke; skip.
-- **Accessibility service** — sees everything on screen + can send input.
-  Most powerful, most invasive. Sideload removes Play's scrutiny, but avoid it
-  — trust bomb, and Notification Listener covers ~90% of the use cases.
-- **VpnService** — user-approved; could observe/route all device traffic.
-  Legit, overkill, scares users.
-
-## Tier 3 — hard limits (without root / system signing)
-
-- No reading other apps' private data.
-- No bypassing `FLAG_SECURE` (banking apps).
-- No global input injection.
-- No intercepting other apps' network traffic (except via the VPN route).
-
-The app sandbox is real; nothing in Tier 3 is available to a normal APK.
-
-## Clara architecture implications
-
-Natural shape: **phone = sensor, box = brain**.
-
-- The app watches the granted categories, normalizes them into pipe entities
-  (`phone_calendar`, `phone_sms`, `phone_contacts`, `phone_notifications`,
-  …) using the existing changelog/tombstone model.
-- The box brain acts on them: schedule briefings from the calendar, "your
-  flight confirmation came through" from SMS, reminders fired via the FCM
-  doorbell.
-- **Consent model** (mirrors the settings redaction allowlist philosophy):
-  per-category opt-in in app settings; new categories default to NOT synced;
-  fail-safe. Everything still crosses E2E over the existing device-key
-  handshake, so transit security is unchanged; data at rest lands on the
-  user's own box.
-
-## Platform notes (target: Nothing Phone 4a Pro, Android 16 / API 36)
-
-- Nothing OS is stock → long-lived foreground services and the notification
-  listener survive (no OEM battery murder).
-- Android 16: edge-to-edge enforced (UI work); background fine-location has
-  an extra rationale gate; `USE_EXACT_ALARM` for precise local reminders.
-- **Build risk to verify early**: Android 16's 16 KB memory pages — if the
-  device runs a 16 KB kernel config, native libraries (tor-android is native)
-  must be 16 KB-aligned. Invisible until it crashes on-device.
-
-## Suggested build order (proposed, not yet decided)
-
-1. Calendar — biggest usefulness jump alone (schedule-aware briefings/reminders)
-2. Notification Listener — app push awareness
-3. SMS — most sensitive; gate behind explicit per-category toggle
-4. Contacts — name resolution support for the above
-
-Status: research only. No `phone_*` entities, no consent UI, no sensor
-services built yet.
+Permissions and provider behavior have source tests and dedicated live gate
+scripts. Follow the [Android verification guide](../apps/clara-app/README.md)
+and [historical acceptance ledger](android-goals-traceability.md). A past emulator
+gate does not prove current physical-phone battery/OEM behavior. Native libraries
+must pass the release's 16 KiB page/alignment checks.

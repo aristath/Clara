@@ -1,299 +1,162 @@
-# Chat System
-
-The chat system provides session-based conversations with streaming LLM responses, automatic tool-call loops, and context compaction.
-
-## Overview
-
-The chat endpoint (`POST /api/chat`) accepts a list of multipart messages and an optional agent ID. It streams the LLM response back via a `ReadableStream`, handling tool calls automatically in a loop until the model produces a final response.
-
-## Request
-
-```json
-{
-  "messages": [
-    {
-      "role": "user",
-      "content": {
-        "version": 1,
-        "parts": [
-          { "type": "text", "text": "What is in this image?" },
-          {
-            "type": "image",
-            "assetId": "asset-id",
-            "mimeType": "image/jpeg",
-            "filename": "photo.jpg",
-            "url": "/api/assets/asset-id"
-          }
-        ]
-      }
-    }
-  ],
-  "agentId": "researcher"
-}
-```
-
-| Field      | Type          | Required | Description                                                 |
-| ---------- | ------------- | -------- | ----------------------------------------------------------- |
-| `messages` | ChatMessage[] | Yes      | Conversation history in the app's multipart message format  |
-| `agentId`  | string        | No       | ID of the agent to use (sets system prompt and temperature) |
-
-## Response
-
-A `text/plain` stream with the following event formats:
-
-### Text Content
-
-```
-Streaming text content is sent as-is.
-```
-
-### Reasoning Content
-
-The chat endpoint receives reasoning as separate provider delta fields such as `reasoning_content` or `thinking`. A `ThinkTagWrapper` state machine handles interleaving of reasoning and content chunks (reasoning-only, content-only, reasoning→content, content→reasoning, alternating) and wraps them in `<think>`…`</think>` tags.
-
-```
-<think>
-The model's internal reasoning, wrapped in <think> tags.
-</think>
-```
-
-### Tool Call Notification
-
-```
-[calling tools: read_file, read_url]
-```
-
-A leading newline precedes this marker. Sent between the text content and the tool call details.
-
-### Tool Call
-
-```
-────────────────────────────────────────────────────────────
-[TOOL CALL] read_file
-{
-  "path": "/some/file.txt"
-}
-────────────────────────────────────────────────────────────
-```
-
-### Tool Result
-
-```
-────────────────────────────────────────────────────────────
-[TOOL RESULT] read_file
-<file contents>
-────────────────────────────────────────────────────────────
-[RESPONSE 1]
-```
-
-The `[RESPONSE N]` header indicates this is the Nth LLM turn after tool execution.
-
-### Context Compaction
-
-```json
-{ "type": "compaction_committed", "payload": "base64-encoded-compacted-messages" }
-```
-
-Sent as a chat stream event after context compaction is committed by Core. For persistent sessions, the server has already atomically replaced the conversation history; clients refresh their session state and must not write the payload back. The distinct event name is intentional: clients from the earlier client-owned protocol ignore it instead of overwriting the newer server transcript. Updated clients also accept the old `compact` event when connected to an older Core.
-
-### Error
-
-```json
-{ "type": "error", "error": "<error message>" }
-```
-
-### Loop Retry
-
-If the loop guard detects repeated LLM output, the current provider request is aborted, any open `<think>` block is closed, and a visible retry marker is appended before Clara retries with a corrective prompt.
-
-```
-[loop detected; retrying response]
-```
-
-The stream is append-only. Already streamed text is not rewound or removed.
-
-## Streaming Loop
-
-The chat endpoint runs an LLM call loop:
-
-1. Send system prompt (date + workspace note + agent system prompt if selected) + conversation history to the LLM with `stream_options: { include_usage: true }`
-2. Stream the response, accumulating text content and tool call deltas. Token usage is captured from the API response's `usage.total_tokens` field.
-3. If the model emits tool calls:
-   a. Notify the client (`[calling tools: ...]`)
-   b. Build the assistant message with tool calls
-   c. Execute each tool (builtin first, then MCP)
-   d. Add tool results to the message history
-   e. Loop back to step 1
-4. Before every model request, including tool continuations, Core checks whether the prompt has entered the configured reserve and compacts first when needed
-5. If the model produces text only (no tool calls):
-   a. Send the final content
-   b. Perform a post-response compaction check using provider usage
-   c. Exit the loop
-
-## Tool Call Handling
-
-### Native Tool Calls
-
-The OpenAI SDK natively streams tool calls as deltas. Each delta contains partial function name and arguments. These are accumulated by index and assembled into complete tool calls.
-
-### XML Tool Calls (Fallback)
-
-Some local models emit tool calls in XML format instead of the OpenAI native format:
-
-```xml
-<tool_call>
-<function=read_file>
-{"path": "/some/file.txt"}
-</tool_call>
-</tool_call>
-```
-
-The chat endpoint checks for `<tool_call>` in the response text when no native tool calls were detected. If found, it attempts to extract XML-format tool calls using regex parsing.
-
-### Tool Execution Order
-
-1. Builtin tools are checked first (`callBuiltinTool`)
-2. If no builtin matches, MCP tools are tried (`callMCPTool`)
-3. If neither finds the tool, an error is returned to the LLM
-
-### Tool Call Errors
-
-If a tool call fails (JSON parse error, tool execution error), the error message is returned as the tool result and the LLM is given a chance to retry with corrected arguments.
-
-## Context Compaction
-
-Automatic compaction is server-owned and enabled by default. Core uses the router-reported model context window, capped by `contextSize` when that setting is greater than zero. A `contextSize` of zero means "use the model limit," not "disable compaction." A non-zero value is an explicit, trusted capacity override for providers that do not expose router metadata. Core caches successful discovery for at most 60 seconds and invalidates the cache immediately when an authoritative response no longer contains the model. If neither current/recent metadata nor a trusted override is available, chat fails closed with a configuration error. The dedicated `contextCompaction.enabled` setting controls whether automatic summarization runs; the context safety guard remains active when summarization is disabled.
-
-The default policy reserves 25% of the effective window, keeps up to 16,000 tokens of recent user/assistant text outside the summary, and limits the generated summary to 8,000 tokens. The latest user turn and everything after it always remain verbatim, even when the configured recent-token value is zero. Compaction is refused when there is no older completed turn to summarize. All three values are configurable in web and Android settings.
-
-### How It Works
-
-1. Before every LLM request, Core estimates the complete prompt, including message framing, non-ASCII text, multimodal inputs, tool definitions, tool calls, arguments, and tool results
-2. Core compacts when the estimate reaches `effectiveContextWindow * (1 - reservePercent / 100)`
-3. A post-response check uses the provider's exact `total_tokens` when available and falls back to the complete request estimate
-4. Older conversation is summarized under a dedicated system-level trust boundary. The transcript is JSON encoded and delimiter characters are escaped; reasoning tags are removed, while exact tool arguments and results remain in the summary input
-5. For persistent active sessions, Core atomically replaces the stored history and creates the new assistant stream row in the same SQLite transaction. The replacement contains:
-   - User message: `[Previous conversation has been summarized to free up context.]`
-   - Assistant message: `Summary of our conversation so far:\n<summary>`
-   - The configured recent canonical message tail, including structured attachments, external context, and tool parts
-6. For preflight compaction during an active run, Core creates a fresh assistant row and emits a stream re-anchor event
-7. After the server commit succeeds, the compacted messages are sent as a `compaction_committed` stream event so clients can refresh their view
-
-The summary request has its own bounded output budget and a safety margin of the greater of 2,048 tokens or 5% of the model window. It is rejected before dispatch if its estimated prompt cannot fit safely. An empty model summary is also rejected. The original history remains intact and no `compaction_committed` event is emitted when either check fails.
-
-The external-data authority boundary is part of every chat system prompt. This keeps compacted phone/application context untrusted even after its structured provenance has been summarized into text.
-
-### Token Estimation
-
-The OpenAI-compatible API and current router do not expose an authoritative preflight tokenizer. Until one is available, Core keeps two estimates: a calibrated planning estimate for compaction decisions and a stricter safety estimate for dispatch/output limits.
-
-```
-planningTokens = calibrated UTF8 text ratio + protocol overhead + multimodal allowances
-safetyTokens   = stricter UTF8 text ratio + larger multimodal allowances
-```
-
-ASCII prose uses four bytes per planning token. The dispatch estimate uses three bytes for ordinary short ASCII words, but charges one token per byte for identifiers, numbers, long unbroken spans, symbol-heavy text, and non-ASCII byte-fallback input. Structured JSON receives an additional multiplier, message/tool framing receives enlarged protocol allowances, and media receives substantially larger fixed allowances. Automatic compaction runs when either the planning threshold or the conservative dispatch boundary is reached. Actual provider usage remains authoritative after a request and is discarded whenever compaction replaces the request history.
-
-## Agent Integration
-
-When an `agentId` is provided:
-
-1. The agent is resolved (frontmatter + skills loaded)
-2. The agent's system prompt is prepended to the date prefix
-3. The agent's temperature is used for the LLM call
-4. The agent's skills are made available as tools
-
-If the agent is not found, a 400 error is returned.
-
-## Message History Format
-
-Messages use the app's multipart format:
-
-```typescript
-{
-  role: "user" | "assistant",
-  content: {
-    version: 1 | 2 | 3,
-    parts: Array<
-      | { type: "text"; text: string }
-      | { type: "image"; assetId: string; mimeType: string; filename: string; url?: string }
-      | {
-          type: "external_context"
-          source: string
-          label: string
-          uri?: string
-          mimeType?: string
-          sizeBytes?: number
-          text: string
-          capturedAt: number
-          untrusted: true
-        }
-    >
-  }
-}
-```
-
-The chat endpoint converts this internal format into the provider's OpenAI-compatible message format at request time. Still-image parts are loaded from local asset storage and sent as `image_url` data URLs. Video and GIF attachments are streamed from Clara's local workspace to a compatible inference server and sent as native `video_url` parts. Other files remain available at their explicit `@/` path so Clara can inspect them with its file and content tools. The model also receives each attached still image's local asset path so it can call `edit_image` for semantic reference-image edits, `generate_image` for new images, or `attach_image` for images created by other tools.
-
-Messages are stored in SQLite with:
-
-- `id`: auto-incrementing integer
-- `session_id`: UUID referencing the session
-- `role`: `"user"` or `"assistant"`
-- `content`: serialized multipart JSON; malformed stored rows are preserved as text-only messages
-- `created_at`: Unix epoch milliseconds (`Date.now()`)
-
-Images and other binary assets are stored separately under `~/.clara/assets` and tracked in the `assets` table.
-
-Sessions are stored in SQLite at `~/.clara/users/<user-id>/.sessions.sqlite`:
-
-```sql
-CREATE TABLE sessions (
-  id         TEXT PRIMARY KEY,
-  name       TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  agent_id   TEXT,
-  archived_at INTEGER
-);
-
-CREATE TABLE messages (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-  role       TEXT NOT NULL,
-  content    TEXT NOT NULL,
-  created_at INTEGER NOT NULL
-);
-
-CREATE TABLE assets (
-  id          TEXT PRIMARY KEY,
-  storage_key TEXT NOT NULL,
-  filename    TEXT NOT NULL,
-  mime_type   TEXT NOT NULL,
-  size_bytes  INTEGER NOT NULL,
-  sha256      TEXT NOT NULL,
-  width       INTEGER,
-  height      INTEGER,
-  source      TEXT,
-  created_at  INTEGER NOT NULL
-);
-```
-
-The database uses WAL mode for concurrent read performance.
-
-## API Endpoints
-
-| Method | Path                    | Description                                            |
-| ------ | ----------------------- | ------------------------------------------------------ |
-| `POST` | `/api/chat`             | Send messages, receive streaming response              |
-| `POST` | `/api/chat/attachments` | Upload an image, video, audio, document, or other file |
-| `POST` | `/api/assets`           | Upload an image asset                                  |
-| `GET`  | `/api/assets/<id>`      | Serve image bytes or metadata with `?meta=1`           |
-
-# Context overflow recovery
-
-Automatic semantic compaction remains the normal way to keep active context within the model's window. If compaction fails, cannot commit, or leaves a candidate that is still too large, the current run uses an emergency request projection instead of blocking the conversation. Recovery preserves system instructions, the latest user request, and delivered steering messages, then retains as many recent complete turns as fit. Native tool calls and their results stay together. Oversized completed tool rounds can be represented by a shortened result and a history reference without re-executing the tool.
-
-This fallback never deletes or replaces stored messages and does not commit a shortened transcript as a semantic summary. The next user run attempts semantic compaction again, and background compaction remains enabled. Web clients display a non-blocking notice when recovery omits or shortens context; stream clients that do not support notices can safely ignore the new event.
-
-Compaction attempts, failures, commits, and fallback metadata are recorded in the user's private `context-recovery.jsonl` file (1 MiB plus one rotated file). Conversation bodies and media are not logged. Cancellation still stops the run. System instructions, tool definitions, and a latest request that cannot fit even without any history remain a distinct input-capacity problem; recovery does not silently discard the latest request.
+# Chat system
+
+Chat owns sessions, durable multipart messages, assistant runs, tool continuations,
+context snapshots, and replay. The web and Android clients use shared content and
+stream contracts; the terminal also supports a plain-text presentation.
+
+## Sending, queueing, and steering
+
+The web composer uses the durable [chat queue](chat-queue.md). Every send receives
+an idempotent receipt from Core before it is shown as Queued. Messages execute in
+order within a conversation; future queue entries do not enter the current model
+request. Failed entries block later entries until retried. Refresh and app restart
+preserve acknowledged work. Separate conversations can run concurrently.
+
+Direct `POST /api/chat` accepts required `messages` plus optional `sessionId`,
+`agentId`, `skillId`, `temperature`, and `maxTokens`. With a session it persists a
+run; without one it is ephemeral. A direct request does not provide the queue's
+receipt/idempotency contract. An already-running session returns 409.
+
+`POST /api/chat/steer` accepts `sessionId` and `content`, persists the user message
+immediately, and delivers it at the next active-run step boundary. The `steer`
+event lists delivered IDs and the new assistant message row. Queueing a later turn
+and steering the current turn are distinct operations.
+
+## Streaming and replay
+
+Send `X-Clara-Chat-Stream: structured` for newline-delimited JSON with
+`Content-Type: application/x-ndjson`. Without the header, the response is
+`text/plain` with inline tool/reasoning markers. There is no SSE chat-response
+transport; activity and audio meters use SSE separately.
+
+Structured events include text, context usage, notices, paired tool calls/results,
+image/audio parts, steering, context snapshot commits, and errors. `eventIndex`
+provides a replay cursor. [The shared stream parser](../packages/clara-shared/src/streams.ts)
+and [event types](../packages/clara-shared/src/types.ts) define the full shapes.
+See [API](api.md#chat-streams) for examples and headers.
+
+Reconnect through `GET /api/chat` by run/session ID and `afterEventIndex`.
+Persistent stream events and assistant parts survive reconnect; a browser
+closing does not cancel the model. `DELETE /api/chat` explicitly stops a run.
+Startup finalizes nonempty interrupted assistant rows, removes empty ones, and
+marks running records interrupted. Queue recovery recognizes terminal runs and
+reuses persisted user messages rather than blindly appending or rerunning them.
+
+## Model context and tools
+
+[context.ts](../src/lib/server/chat/context.ts) rebuilds the leading system message
+from current time/workspace, agent/skill instructions, SOUL/USER, runtime policy,
+chat voice preferences, and bounded memory/event context. External phone/file
+content is explicitly untrusted evidence. Generic autonomy uses its separate
+identity scope; see [autonomy](autonomy.md).
+
+Every run initially exposes `capability_groups` and `capability_tools`.
+Opening a parent reveals that group's operational schemas for subsequent model
+steps. Definitions remain open within this run and are rebuilt on a later run.
+Execution uses an exact built-in/contextual/MCP binding with schema-aware argument
+normalization. Wait/async execution and accepted-job completion are described in
+[tool jobs](tool-jobs.md); acceptance does not mean a detached action finished.
+See [tools](tools.md).
+
+[assistant-turn.ts](../src/lib/server/chat/assistant-turn.ts) handles streamed
+native tool deltas and local-model XML recovery when native calls are absent.
+Reasoning provider fields are wrapped in `<think>` tags for the text view.
+Tool errors return to the model as tool results; cancellation remains separate.
+The orchestrator bounds a chat run to 100 tool iterations and the intent guard
+can request corrective tool use when an assistant claims action without calls.
+Provider repetition/rate-limit recovery is configurable in [configuration](configuration.md).
+
+## Multipart messages and assets
+
+`MessageContent` has a version and an ordered `parts` array. Versions 1–3 support
+text, owned image/audio assets, tool calls/results, and explicitly untrusted
+external context. The concrete union is in [types.ts](../packages/clara-shared/src/types.ts).
+Malformed legacy stored content remains visible as text rather than disappearing.
+
+Still images become native image inputs from the user's asset store. Compatible
+local providers receive video/GIF as temporal input; other files remain explicit
+`@/` paths with MIME/size/provenance so Clara can inspect them with tools.
+Images and speech generated by tools are attached automatically to the assistant
+message before publication and persist through cancellation/history reload.
+Host playback is distinct from browser playback. See [images](images.md),
+[voice](voice.md), and [Android attachments](android-attachments.md).
+
+Assets live in `~/.clara/users/<user-id>/assets/` with metadata in that user's
+`.sessions.sqlite`. Shared workspace uploads live under `Incoming/Web` or
+`Incoming/Android`. See [storage](storage.md).
+
+## Context compaction and transcript preservation
+
+Context capacity comes from provider/router metadata or a trusted `contextSize`
+override. Zero means discover the model limit, not unlimited context. Metadata
+is cached at most 60 seconds and authoritative model removal invalidates it.
+If capacity is unknown and no override exists, dispatch fails with a configuration
+error. The safety guard remains active when automatic summarization is disabled.
+
+Default policy reserves 25% of capacity, keeps up to 16,000 recent tokens, and
+requests an 8,000-token summary. Core checks the complete request before each
+model call, including tool continuations, and considers actual provider usage
+after responses. System content, tool schemas, multimodal input, and tool output
+all contribute to the estimate. The latest user turn and delivered steers remain
+protected. Recent native tool calls and results stay paired.
+
+Persistent compaction does **not** replace or delete the raw transcript:
+
+1. [compaction.ts](../src/lib/server/chat/compaction.ts) summarizes older completed
+   context with a bounded request and an explicit untrusted-transcript boundary.
+2. [context-store.ts](../src/lib/server/chat/context-store.ts) transactionally
+   stores the summary, raw-source links, retained tail, and a new active snapshot.
+   A changed snapshot causes a stale-commit refusal rather than overwriting it.
+3. Core emits `context_snapshot_committed` with `snapshotId` and
+   `summaryMessageIds`. Clients refresh context indicators; they do not PUT a
+   shortened transcript back to the messages route.
+4. Summary sources remain retrievable with `read_chat_messages(summary_id=...)`.
+   Nested summaries retain links to original raw messages.
+
+Manual compaction uses `POST /api/sessions/[id]/compact`; active summaries are
+readable at `/context-summaries`. The messages PUT/DELETE routes still exist for
+explicit user history edits, independently of compaction.
+
+Planning estimates use calibrated UTF-8/token ratios; dispatch uses more
+conservative allowances for identifiers, structured JSON, non-ASCII, and media.
+They are approximations because the provider lacks a preflight tokenizer.
+Successful provider usage remains authoritative for the completed request.
+
+## Overflow recovery and large tool output
+
+If semantic compaction fails, cannot commit, or leaves oversized context,
+[context-fallback.ts](../src/lib/server/chat/context-fallback.ts) builds a bounded
+request projection while preserving system policy, the latest request, and steers.
+It retains recent complete turns and can shorten oversized completed tool results
+with history references. It never re-executes historical tools or commits the
+projection as a semantic summary. Subsequent turns can attempt summarization again.
+A latest request/system/schema set that cannot fit remains an explicit capacity
+error, not permission to discard the current request.
+
+Oversized tool output is materialized separately with a full-result reference,
+SHA-256, expiry, and ownership metadata. The normal inline boundary is 10,000
+estimated tokens and retention is 30 days. `read_tool_result` retrieves bounded
+pages from the active session's retained output. If filesystem publication fails,
+Core attempts database-backed retention; it does not silently claim a missing
+file was saved. See [managed result files](../src/lib/server/chat/tool-result-files.ts).
+
+Recovery metadata is logged in user-private `context-recovery.jsonl` (1 MiB plus
+one rotated file) without conversation bodies/media. See [run logging](run-logging.md).
+
+## Search, privacy, and notifications
+
+`search_previous_chats` combines lexical search with optional embedding search.
+It includes durable autonomy transcripts while keeping internal sessions out of
+ordinary chat navigation. `read_chat_messages` retrieves precise raw ranges or
+summary sources. See [memory and recall](memory.md).
+
+Private chats store a scrypt password verifier; unlock state is per user/session
+in memory and expires on process restart. Privacy/unlock APIs gate protected
+history and execution with 423 when locked. Privacy is access control, not
+at-rest transcript encryption or OS isolation from the service owner.
+Archived/locked sessions retain queued work until usable again.
+
+System notifications use a reserved per-user session and durable paired-device
+delivery. They do not count as foreground chat activity or trigger ordinary chat
+completion feedback loops. Phone alerts and retained notification awareness are
+separate data flows; see [notifications](notifications.md).

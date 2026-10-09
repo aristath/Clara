@@ -9,9 +9,9 @@ LAN fallback, Firebase transport, or second connection path.
 
 Phone integration has three deliberately different data paths:
 
-1. Mutable state uses complete or revisioned snapshots. Contacts are staged in
-   bounded batches and published atomically only after the final scan count is
-   verified. Calendar, Health Connect authority, context authority, selected
+1. Mutable state uses complete or revisioned snapshots. Contacts start with a staged bounded snapshot and then use
+   field-scoped incremental upserts/removals. Core owns the approved contact
+   payloads; the phone retains provider mappings and pending deltas. Calendar, Health Connect authority, context authority, selected
    folders, and device configuration use durable idempotent mutations and
    explicit tombstones or purge operations.
 2. Observations are immutable or lifecycle-versioned events. Notification,
@@ -21,7 +21,8 @@ Phone integration has three deliberately different data paths:
    sensitivity, device-scoped authority, retention, duplicate suppression, and
    deletion categories are validated again by Core.
 3. Device commands originate in Core and are scoped to one authenticated phone.
-   Android first records receipt, then performs local policy and confirmation,
+   Android first records receipt, then performs the action-specific local policy
+   and any required confirmation,
    and finally reports one idempotent terminal result. Core retains queue,
    offer, acknowledgement, execution, denial, failure, expiry, cancellation,
    automation lineage, and accessibility audit events.

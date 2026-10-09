@@ -18,6 +18,8 @@
 		"check:watch": "tsc -p tsconfig.json --noEmit --watch",
 		"url-summarizer:start": "cargo run --manifest-path apps/url-summarizer/Cargo.toml -- serve",
 		"url-summarizer:check": "cargo test --manifest-path apps/url-summarizer/Cargo.toml",
+		"docs:generate": "node scripts/docs.mjs --write",
+		"docs:check": "node scripts/docs.mjs",
 		"eval:task": "node scripts/eval-task.mjs",
 		"chat:embed": "node scripts/index-chat-embeddings.mjs",
 		"web:dev": "npm run dev -w @clara/web",

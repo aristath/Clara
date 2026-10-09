@@ -24,7 +24,7 @@ Do not use scratchpads for:
 
 1. Memories or user facts. Use memory tools.
 2. Time-based facts, reminders, logs, birthdays, schedules, or date-range data. Use event tools.
-3. Task outputs, task artifacts, or task temporary files. Use the task cwd, normally `~/.clara/tasks/artifacts/<task-id>/`.
+3. Durable work outputs. Save these to an explicitly chosen workspace path or owned asset; automation records belong in the user database. There is no current task-artifacts directory contract.
 4. Identity, settings, secrets, queues, scheduler state, or other app state.
 
 ## Tools
@@ -41,4 +41,4 @@ Tool paths are relative to the current user's scratchpad root. Absolute paths an
 
 ## Retention
 
-Scratchpad content is temporary by convention. It should be safe to delete once it is no longer useful to the active conversation or a nearby follow-up. Anything that must survive as knowledge, schedule, task output, or configuration belongs in the appropriate durable store instead.
+Scratchpad content is temporary by convention. It should be safe to delete once it is no longer useful to the active conversation or a nearby follow-up. Anything that must survive as knowledge, schedule, work output, or configuration belongs in the appropriate durable store instead.

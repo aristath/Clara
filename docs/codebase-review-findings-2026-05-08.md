@@ -1,5 +1,10 @@
 # Codebase Review Findings - 2026-05-08
 
+> Historical 2026-05-08 code review. Paths, commands, findings, and acceptance evidence
+> below are retained from that work and may reference removed subsystems.
+> Use [current architecture](architecture.md), [development](development.md),
+> and [operations](operations.md) for current implementation and deployment.
+
 Status: committed review ledger for the architecture cleanup pass.
 
 Principle: every confirmed issue is fixed in code and covered by validation where practical. This document is a review ledger, not a parking lot.

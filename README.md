@@ -1,40 +1,61 @@
 # Clara
 
-A local-first terminal runtime for Clara: chat, tool use, calendar, todos, status, and profile-local memory. It is designed for a single device running a shared local LLM/GPU runtime, with per-user chat data and device-wide settings state.
+Clara is a self-hosted personal assistant with streaming chat, tools, semantic memory,
+calendar events, todos, governed automations, voice, images, email, and a native Android companion.
+One TypeScript runtime serves the Ink terminal interface and Hono API. A React web
+interface provides chat and administration; the Kotlin/Compose Android app connects through Clara Pipe.
 
-The primary Clara surface is the TypeScript TUI. The Hono API and React web UI remain available as Clara's data/runtime layer and secondary admin surface.
+## Start locally
 
-## Development
+Use Node.js 24 LTS and npm, with a C++ toolchain for `better-sqlite3` if its
+prebuilt binary is unavailable. Run commands from the repository root.
 
 ```sh
-npm install
+npm ci
 npm run dev
+```
+
+Development runs Hono on port 3000 and the web UI at
+<http://localhost:5174/app/overview>. To build and open the terminal interface:
+
+```sh
 npm run build
 npm start
 ```
 
-`npm start` opens Clara's terminal interface. The web surface is served by the same runtime at `http://localhost:3000`.
+The terminal starts the API and serves the built web app at
+<http://localhost:3000/app/overview>. `npm run server:start` starts that same runtime
+without the terminal. Run one entry on a given port.
 
-Core Clara is launched as a foreground terminal app. Auxiliary services may still run under systemd, but Clara itself is not installed as a background web service.
+In Settings, configure an OpenAI-compatible LLM endpoint and select a model.
+Clara defaults to `http://localhost:8080/v1` but does not download or launch a chat
+model itself. A provider must report context capacity, or you must configure the
+user preference `contextSize`. New profiles initially accept PIN `0000`; set the
+profile PIN before exposing the web interface.
 
-## Validation
+## Documentation
+
+Start with the [documentation index](docs/README.md).
+
+- [Development](docs/development.md): commands, test gates, native dependencies, Android builds.
+- [Architecture](docs/architecture.md) and [storage](docs/storage.md): modules and durable state.
+- [Configuration](docs/configuration.md) and [operations](docs/operations.md): settings, services, backup, recovery.
+- [Chat](docs/chat.md), [tools](docs/tools.md), and [API](docs/api.md): execution and client contracts.
+- [Android](apps/clara-app/README.md): native companion setup and capability guides.
+
+## Check changes
 
 ```sh
+npm run docs:check
 npm run check
-npm run check:strict
+npm run shared:check
+npm run pipe:check
+npm run web:check
+npm run lint
 npm test
 npm run build
+npm run test:e2e
 ```
 
-`check:strict` runs TypeScript with unused local and unused parameter checks enabled.
-
-## Runtime Shape
-
-- Chat runs through `src/server/routes/api/chat/route.ts`, with execution state in `src/lib/server/chat/runner.ts`.
-- The daily soul update job runs in-process from `src/lib/server/soul/update.ts`, with its prompts under `data/soul/`.
-- Device settings and the versioned identity store live in `~/.clara/app.sqlite`.
-
-- User-private chat history, assets, identity, scratchpad files, and settings live under `~/.clara/users/<user-id>/`.
-- Clara's visible status is stored in `~/.clara/app.sqlite` and set through the `set_status` tool.
-
-Start with [docs/README.md](docs/README.md) for the full map.
+See [development](docs/development.md) for change-specific checks and
+[documentation maintenance](docs/documentation.md) for keeping these guides current.

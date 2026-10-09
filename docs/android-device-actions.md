@@ -6,6 +6,11 @@ conversation; Core validates and queues one exact command for one owned paired
 phone; the Android app receives it through the authenticated Cloudflare Pipe and
 shows a private local confirmation before anything changes.
 
+This guide covers reviewed public device actions. Contact provider mutations use
+the separately enabled [contact synchronization](android-contacts.md) authority,
+and eligible offline actions can use a fresh [automation grant](android-automations.md).
+Those policies do not imply a new confirmation for every synchronized contact change.
+
 ## Supported actions
 
 - `phone_flashlight_set` turns an available phone flashlight on or off. Clara
@@ -83,7 +88,7 @@ access changes the Android interruption contract, and a package-targeted media
 command reaches only the named active session callback.
 
 The Android contracts used here are documented by the official
-[`CameraManager.setCloudflarechMode`](<https://developer.android.com/reference/android/hardware/camera2/CameraManager#setCloudflarechMode(java.lang.String,%20boolean)>),
+[`CameraManager.setTorchMode`](<https://developer.android.com/reference/android/hardware/camera2/CameraManager#setTorchMode(java.lang.String,%20boolean)>),
 [`AudioManager`](https://developer.android.com/reference/android/media/AudioManager),
 [`MediaSessionManager`](https://developer.android.com/reference/android/media/session/MediaSessionManager),
 [`NotificationManager.setInterruptionFilter`](<https://developer.android.com/reference/android/app/NotificationManager#setInterruptionFilter(int)>),

@@ -1,45 +1,76 @@
 # Tools
 
-Tools are model-call capabilities. Built-in, contextual, and MCP tools remain enabled for the whole run, but Clara receives their full schemas only when it asks to reveal a tool.
+Clara exposes built-in, contextual, and configured MCP capabilities through
+run-scoped discovery. The [generated tool inventory](tool-catalog.md) lists every
+current built-in/contextual name and links to its schema/implementation.
+Configured MCP children depend on live server discovery and are not a fixed repo catalog.
 
-Built-ins are grouped under `src/lib/server/tools/` and composed by `src/lib/server/tools/registry.ts`. MCP tools are discovered from configured MCP servers in `settings.mcpServers`. Context-only tools appear when the caller provides the matching `ToolContext` capability.
+The thin [registry](../src/lib/server/tools/registry.ts) composes domain tool
+modules, checks duplicate names, and applies descriptions from
+[data/llm-strings.json](../data/llm-strings.json). Definitions and execution do not
+belong in a separate UI-owned registry. `GET /api/tools` exposes catalog metadata
+and MCP status to administration clients.
 
-The registry does not own tool behavior. It imports focused groups such as `filesystem.ts`, `shell.ts`, `scratchpad.ts`, `content.ts`, `events.ts`, `chat.ts`, `tasks.ts`, `images.ts`, `memory.ts`, `notifications.ts`, and `status.ts`, then checks for duplicate tool names before exposing them.
+## Discovery and permissions
 
-## Built-In Tools
+A run initially exposes two schemas:
 
-| Tool                    | Purpose                                                                           |
-| ----------------------- | --------------------------------------------------------------------------------- |
-| `read_file`             | Read a UTF-8 file                                                                 |
-| `write_file`            | Write or append a UTF-8 file                                                      |
-| `list_directory`        | List files and directories                                                        |
-| `run_shell`             | Run a shell command with a timeout                                                |
-| `read_url`              | Read a URL through the URL summarizer service                                     |
-| `event_item_add`        | Add a local Clara event item                                                      |
-| `event_item_change`     | Change a local Clara event item                                                   |
-| `event_item_remove`     | Remove a local Clara event item                                                   |
-| `event_item_show`       | Show one local Clara event item                                                   |
-| `event_query`           | Query local event items by text and/or RecurrenceRule-expanded JSON date range    |
-| `remember_memory`       | Store a semantic memory                                                           |
-| `search_memories`       | Search stored memories by meaning and optional filters                            |
-| `list_memories`         | List stored memories with optional semantic metadata filters                      |
-| `query_memory_ids`      | Query the memory database with deterministic filters and return only matching IDs |
-| `update_memory`         | Update memory content, tags, or metadata                                          |
-| `delete_memory`         | Delete a memory                                                                   |
-| `notify_user`           | Send a notification to the user's paired devices                                  |
-| `search_previous_chats` | Semantic search over previous chats                                               |
-| `list_tasks`            | List configured Clara tasks                                                       |
-| `run_task`              | Start a configured Clara task and return the durable run ID                       |
-| `generate_image`        | Generate an image with Qwen-Image-2.1 on the Intel B60 and attach the result      |
-| `edit_image`            | Edit an image with Qwen reference-image conditioning and attach the result        |
-| `attach_image`          | Attach an image from a file path or data URL                                      |
-| `set_status`            | Set Clara's visible terminal status text, including emojis                        |
+- `capability_groups`: compact parent groups, connection status, and descriptions.
+- `capability_tools`: accepts a returned `parent` ID, returns that group's child
+  metadata, and opens **all** of the group's operational schemas for subsequent steps.
 
-The thirteen local Epicure tools are exposed as the separate `Cooking`
-capability. See [Cooking Tools](cooking.md) for model semantics, the tool list,
-and their operational boundaries.
+Opened parents remain open during this run, including in-run compaction; a later
+run starts fresh. Core groups use names such as Files, Memory, Phone, Cooking,
+Voice, and Email. MCP groups use configured titles/descriptions.
 
-Path-like arguments support `@/` and `~/` after JSON parsing. See [Path Expansion](path-expansion.md).
+The implementation retains an executable `capability_tool_reveal` compatibility
+branch, but it is not advertised as a current discovery schema. That branch
+also opens the parent group. Do not describe discovery as revealing one isolated
+operational schema at a time. [tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts)
+is the source of truth.
+
+Permissions filter exact operational names before binding. Revealing schemas does
+not grant permission. Device settings contain chat/autonomy profiles; current
+durable autonomy runs reuse normal chat permissions. Contextual capabilities
+also require their `ToolContext` callbacks/data.
+
+MCP names are canonical `mcp__<server>__<tool>`. Invalid/overlong/colliding names
+receive deterministic hashes; raw child names are not aliases. Execution uses
+the exact binding selected in discovery, so built-in and MCP names cannot route
+through one another. A configured unavailable MCP remains visible with a safe
+reason; opening it retries connection without disturbing healthy servers.
+
+## Capability families
+
+- Files/shell/scratchpad: file read/write/list, shell execution, paged retained
+  tool output, and temporary user-scoped drafts. See [scratchpads](../SCRATCHPAD.md).
+- Events/todos: dated/recurring records and dependency-aware todo CRUD.
+  See [events and todos](events-todos.md).
+- Automations: `automation_add`, `automation_change`, `automation_archive`,
+  `automation_query`, and `automation_history`. See [automations](automations.md).
+- Memory/chat: semantic memory, deterministic ID queries, previous-chat search,
+  and exact raw-message/summary-source retrieval. See [memory](memory.md).
+- Images: `generate_image`, `edit_image`, `attach_image`. See [images](images.md).
+- Voice: host microphone discovery/capture, recorded transcription, speech,
+  cloning, and breathing. See [voice](voice.md) and [breathing](breathing.md).
+- Cooking: thirteen local Epicure tools. See [cooking](cooking.md).
+- Email: the complete Himalaya native command catalog and process/reply helpers.
+  See [Himalaya](himalaya.md).
+- Phone: approved notification/contact/context/health reads and durable reviewed
+  device commands. The [Android guides](README.md#android-companion) describe each boundary.
+- Notifications/status/identity: durable alerts, visible terminal status, and
+  reviewed identity proposals. See [notifications](notifications.md) and [identity](identity.md).
+
+Path-like strings support `@/` and `~/` after JSON parsing. This includes nested
+strings and command text, not just parameters literally named `path`.
+See [path expansion](path-expansion.md).
+
+## Execution policy
+
+Operational tool schemas also carry runtime-owned `_execution` controls for
+wait/async completion and prerequisite job IDs. An accepted detached job is not
+a completed action. See [tool jobs](tool-jobs.md) for policy, persistence,
+resource ordering, recovery, and terminal result delivery.
 
 ## Argument normalization
 
@@ -121,88 +152,53 @@ Example result:
 ["2abdcd7a-ef2e-483a-938d-5d3718332dfc", "7dbdc4f0-0bdf-4a84-890c-c48d050bdeb4"]
 ```
 
-### `read_url`
+## URL reading and scratchpad
 
-`read_url` is the URL-reading primitive for tasks and chats. Clara Core calls the Rust URL summarizer service configured by `urlSummarizerBaseUrl`; that service owns fetching, article extraction, summarization, and its article cache. If a summary exists, the tool returns the summary by default; pass `include_content: true` when the caller also needs the full extracted markdown. If no summary exists, the tool returns the extracted markdown content by default.
+`read_url` calls the [Rust URL summarizer](../apps/url-summarizer/README.md)
+configured by `urlSummarizerBaseUrl`. That app owns fetching, extraction,
+summarization, and cache. Existing summaries are returned by default; pass
+`include_content: true` for extracted Markdown as well. Without a summary,
+extracted content is returned by default. PDF extraction uses Poppler, without OCR.
 
-Scratchpad files live under:
+Scratchpad tools operate below `~/.clara/scratchpad/<user-id>/`, reject absolute
+paths and traversal segments, and are for temporary conversational work.
+There is no Markdown task-artifact directory or task registry in the current
+runtime. Durable events, memories, rules, identity, and tool artifacts have
+separate owners; see [storage](storage.md).
 
-```text
-~/.clara/scratchpad/<user-id>
-```
+## Execution and retained output
 
-Use the task `cwd` for task work files. By default that is:
+Tool errors are returned to the model for correction. Native arguments are
+normalized against the declared schema before the domain validator runs.
+Successful `ToolResult` objects can carry structured data, artifacts, and saved
+image/audio assets; attachments are persisted independently of assistant prose.
 
-```text
-~/.clara/tasks/artifacts/<task-id>/
-```
+Oversized results are retained with an ownership-bound ID/reference and expiry,
+rather than flooding model context. `read_tool_result` requires the active chat
+session and reads bounded pages. See [chat](chat.md#overflow-recovery-and-large-tool-output).
+Host shell/file capabilities use the Clara service owner's OS authority.
+`run_shell` has a 30-second default timeout; explicit `timeout` seconds are
+floored/clamped to 0–3600, and 0 disables its timeout. Its stdout/stderr buffer
+is bounded to 8 MiB. The working directory is explicit `cwd` or the process
+default, not automatically the user's workspace preference. Nonzero exit status
+is failure; use the exit/result fields rather than assuming captured text means success.
 
-The scratchpad is a temporary workspace for drafts and conversational notes. It
-must not become a substitute store for memories, events, task work files,
-scheduled tasks, identity, or settings.
+## Contextual tools
 
-| Tool                    | Purpose                                                       |
-| ----------------------- | ------------------------------------------------------------- |
-| `scratchpad_read`       | Read a temporary workspace file                               |
-| `scratchpad_write`      | Write or append a temporary draft or note                     |
-| `scratchpad_list`       | List temporary workspace files                                |
-| `scratchpad_json_read`  | Read temporary structured JSON, returning `null` when missing |
-| `scratchpad_json_write` | Atomically write temporary structured JSON                    |
+[ToolContext](../src/lib/server/tools/types.ts) can carry cancellation `signal`,
+`skills`, `sessionId`, and `agentRunner`.
 
-## Task Tools
+- `spawn_agent` requires `agentRunner`; it accepts a prompt and optional named
+  agent/custom system prompt.
+- `load_skill` requires a nonempty enabled skill list; it returns the selected instructions.
+- `propose_identity_edit` requires `agentRunner`; an approved MAGI verdict creates
+  a new identity version. Rejected/error verdicts do not save the proposal.
 
-`list_tasks` returns a compact list of configured task IDs, names, enabled
-state, and descriptions. `run_task` starts one task asynchronously through the
-same durable manual-run path used by the Tasks UI. It returns the run ID and
-queued status; it does not wait for the task to finish.
+Chat constructs skill/agent context. The soul pipeline supplies focused reviewed
+agent calls. Automation `ask_clara` reasons without tools; it does not execute
+legacy prompt/MAGI task steps.
 
-Example:
-
-```json
-{
-  "task_id": "rate-security",
-  "inputs": {
-    "symbol": "CAT.3750.AS"
-  },
-  "mode": "deep"
-}
-```
-
-## Status Tool
-
-`set_status` writes Clara's visible status text to the shared app database.
-The terminal interface shows that text in the status bar. The text may include
-emojis, for example `🖖 Chilling`.
-
-## Context Tools
-
-These tools are injected only when the caller provides the matching context.
-
-### `spawn_agent`
-
-Available when `ToolContext.agentRunner` is present. Runs a focused subagent call with either a named agent or a custom system prompt.
-
-### `load_skill`
-
-Available when skills are loaded into the context. Returns the selected skill's instructions so the model can follow them.
-
-## MCP Tools
-
-### Run-scoped discovery
-
-Every assistant run starts with three small discovery definitions instead of every operational tool schema:
-
-| Tool                     | Result                                                                |
-| ------------------------ | --------------------------------------------------------------------- |
-| `capability_groups`      | Compact JSON describing available core categories and configured MCPs |
-| `capability_tools`       | Compact JSON metadata for the tools under one parent                  |
-| `capability_tool_reveal` | Adds one selected native tool definition to the current assistant run |
-
-Core parents are presented by useful category names such as Files, Events, Images, and Memory. There is no model-facing "Core MCP" parent. MCP parents use their configured title and description. Discovery calls and results are ordinary transcript tool parts, and live activity includes the parent and selected tool where applicable.
-
-Revealing a tool changes only what is present in the model request. It does not enable or disable the underlying tool. The revealed definition remains visible for subsequent inference steps in the same assistant run, including after in-run compaction, and is not carried into a later assistant run.
-
-MCP child names use the stable `mcp__<server>__<tool>` namespace. Invalid model-name characters, overlong names, and ambiguous collisions receive a deterministic short hash. Raw MCP names and old unqualified aliases are intentionally not accepted.
+## MCP tools
 
 MCP servers are configured in settings:
 
@@ -253,14 +249,3 @@ The MCP pool owns one leased connection generation per configured server. Title-
 Unavailable configured MCP parents remain visible with a safe status and reason such as `authentication_failed`, `connection_refused`, or `timeout`. Exploring or directly revealing one retries that server every time; healthy servers are unaffected. Raw connection messages and credentials are not placed in model context.
 
 Execution uses the binding selected during discovery, so a built-in and an MCP child cannot accidentally route through each other's registry.
-
-## Tool Context
-
-```ts
-interface ToolContext {
-  skills?: Skill[]
-  agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
-}
-```
-
-Chat always loads skills and an agent runner. Task prompt, MAGI, and condition steps receive skill context and agent context. Shell steps do not call model tools directly.
