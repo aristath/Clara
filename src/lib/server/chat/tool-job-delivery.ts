@@ -32,6 +32,8 @@ export async function deliverToolJob(job: ToolJob): Promise<boolean> {
 			messageId: job.owner.messageId,
 			toolCallId: completionId,
 			result: text,
+			resultId: `job:${job.id}:result`,
+			resultUpdatedAt: job.updatedAt,
 		})
 	).contextResult
 	const parts: MessagePart[] = [

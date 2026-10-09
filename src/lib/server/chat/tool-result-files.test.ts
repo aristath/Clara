@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { createSessionsDb } from "../core/user-db"
+import { ToolJobStore } from "../tools/jobs/store"
 import {
 	cleanupExpiredToolResults,
 	materializeToolResult,
@@ -21,10 +22,45 @@ function fixture() {
 }
 
 describe("tool result files", () => {
+	it("pins active conversations and reuses identical saved output beyond the cleanup threshold", async () => {
+		const { root, handle, messageId } = fixture()
+		try {
+			const input = { sessionId: "s1", messageId, toolCallId: "same-call", result: "saved" }
+			const options = {
+				managedRoot: root,
+				now: () => Date.UTC(2026, 0, 1),
+				maxInlineTokens: 1,
+				estimateTokens: () => 20,
+			}
+			const first = await materializeToolResult(input, handle.db, options)
+			expect(await cleanupExpiredToolResults(root, handle.db, Date.UTC(2026, 9, 1))).toBe(0)
+			const second = await materializeToolResult(input, handle.db, options)
+			expect(second.file?.id).toBe(first.file?.id)
+			expect(handle.db.prepare("SELECT count(*) AS n FROM tool_result_files").get()).toEqual({ n: 1 })
+			expect((await readStoredToolResult(first.file!.id, "s1", handle.db, root)).text).toBe("saved")
+			handle.db.prepare("UPDATE sessions SET archived_at=1 WHERE id='s1'").run()
+			const jobs = new ToolJobStore(handle.db)
+			const job = jobs.create({
+				name: "unfinished",
+				args: {},
+				callId: "ongoing",
+				mode: "wait",
+				owner: { userId: "user-1", sessionId: "s1", runId: "ongoing", workspace: root },
+				resources: [],
+				dependencies: [],
+			})
+			expect(await cleanupExpiredToolResults(root, handle.db, Date.UTC(2026, 9, 1))).toBe(0)
+			jobs.finish(job.id, "succeeded", { ok: true, text: "Finished" })
+			expect(await cleanupExpiredToolResults(root, handle.db, Date.UTC(2026, 9, 1))).toBe(1)
+		} finally {
+			handle.db.close()
+			rmSync(root, { recursive: true, force: true })
+		}
+	})
 	it("pages large text under the tool-result token ceiling", () => {
 		const page = pageToolResult("x".repeat(30_000), 0, 16_000)
-		expect(page.text.length).toBe(8_000)
-		expect(page.data.nextOffset).toBe(8_000)
+		expect(page.text.length).toBe(4_000)
+		expect(page.data.nextOffset).toBe(4_000)
 	})
 
 	it("labels a pure tool-result page with its durable id", () => {
@@ -72,7 +108,7 @@ describe("tool result files", () => {
 				expiresAt: Date.UTC(2026, 9, 9, 12),
 			})
 			expect(result.contextResult).toContain("@/tool-results/2026-09-09/result-id.json")
-			expect(result.contextResult).toContain("expires on 2026-10-09")
+			expect(result.contextResult).toContain("Retention review: 2026-10-09")
 			expect(result.contextResult).toContain("offset")
 			expect(readFileSync(join(root, "tool-results", "2026-09-09", "result-id.json"), "utf8")).toBe(raw)
 			await expect(readStoredToolResult("result-id", "s1", handle.db, root)).resolves.toMatchObject({ text: raw })
@@ -120,6 +156,7 @@ describe("tool result files", () => {
 			const unrelated = join(root, "tool-results", "keep.txt")
 			writeFileSync(unrelated, "keep")
 
+			handle.db.prepare("UPDATE sessions SET archived_at=1 WHERE id='s1'").run()
 			const deleted = await cleanupExpiredToolResults(root, handle.db, Date.UTC(2026, 9, 10))
 
 			expect(deleted).toBe(1)
@@ -213,6 +250,7 @@ describe("tool result files", () => {
 			)
 			const absolute = join(root, saved.file!.path.slice(2))
 			expect(existsSync(absolute)).toBe(true)
+			handle.db.prepare("UPDATE sessions SET archived_at=1 WHERE id='s1'").run()
 
 			await materializeToolResult(
 				{ sessionId: "s1", messageId, toolCallId: "small", result: "small" },

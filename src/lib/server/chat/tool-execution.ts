@@ -15,6 +15,7 @@ import { emitChatActivity, type ChatRun } from "./run-state"
 import type { ToolExposure } from "./tool-exposure"
 import type { JobOwner } from "../tools/jobs/store"
 import { parseToolCallArguments } from "../llm/tool-call-history"
+import { boundedResultText } from "../tools/result-context"
 
 export interface ExecuteToolCallsInput {
 	run: ChatRun
@@ -23,6 +24,8 @@ export interface ExecuteToolCallsInput {
 	workspace: string
 	toolExposure: ToolExposure
 	continuation?: JobOwner["continuation"]
+	maxContextBytes?: number
+	acceptedJobIds?: string[]
 	/** Canonical parts emitted in execution order. */
 	onParts?: (parts: (ToolCallPart | ToolResultPart | ImagePart | AudioPart)[]) => void
 }
@@ -37,6 +40,8 @@ export async function executeToolCalls(
 		input.onParts?.([{ type: "tool_call", id: toolCall.id!, name, args: rawArguments }])
 		let expandedArgs: Record<string, unknown> = {}
 		let result: string
+		let resultId: string | undefined
+		let resultUpdatedAt: number | undefined
 		const attachments: (ImagePart | AudioPart)[] = []
 		let startedEmitted = false
 		const discovery = input.toolExposure.isDiscoveryTool(name)
@@ -61,9 +66,14 @@ export async function executeToolCalls(
 							messageId: input.run.assistantMessageId || undefined,
 							workspace: input.workspace,
 							continuation: input.continuation,
+							...(input.acceptedJobIds?.length ? { recoveryJobIds: input.acceptedJobIds } : {}),
 						})
 					: await input.toolExposure.execute(name, expandedArgs)
 			result = toolResultToText(output)
+			if (typeof output !== "string") {
+				resultId = output.resultId
+				resultUpdatedAt = output.resultUpdatedAt
+			}
 			if (typeof output !== "string" && !output.ok) result = `Error: ${result}`
 			if (typeof output !== "string" && output.ok) {
 				for (const ref of output.attachments ?? []) {
@@ -116,11 +126,13 @@ export async function executeToolCalls(
 					messageId: input.run.assistantMessageId || undefined,
 					toolCallId: toolCall.id!,
 					result,
+					...(resultId ? { resultId } : {}),
+					...(resultUpdatedAt !== undefined ? { resultUpdatedAt } : {}),
+					...(input.maxContextBytes ? { maxContextBytes: input.maxContextBytes } : {}),
 				})
 			).contextResult
 		} catch {
-			// The tool may already have changed external state. Preserve its exact
-			// result inline so a storage problem cannot turn success into a rerun.
+			result = boundedResultText(result, resultId, input.maxContextBytes)
 		}
 
 		emitChatActivity(input.run, "tool.call.finished", {

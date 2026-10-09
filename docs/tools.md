@@ -173,9 +173,11 @@ normalized against the declared schema before the domain validator runs.
 Successful `ToolResult` objects can carry structured data, artifacts, and saved
 image/audio assets; attachments are persisted independently of assistant prose.
 
-Oversized results are retained with an ownership-bound ID/reference and expiry,
-rather than flooding model context. `read_tool_result` requires the active chat
-session and reads bounded pages. See [chat](chat.md#overflow-recovery-and-large-tool-output).
+Full results stay in the canonical job/iteration ledger or managed result storage.
+All model-facing paths use bounded views and durable session-owned references.
+`read_tool_result` requires the active chat session and reads bounded pages of output,
+arguments, external receipts, or recovery manifests. Managed files remain pinned
+while their conversation or workflow is unfinished. See [chat](chat.md#overflow-recovery-and-large-tool-output).
 Host shell/file capabilities use the Clara service owner's OS authority.
 `run_shell` has a 30-second default timeout; explicit `timeout` seconds are
 floored/clamped to 0–3600, and 0 disables its timeout. Its stdout/stderr buffer

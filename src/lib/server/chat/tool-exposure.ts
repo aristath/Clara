@@ -19,6 +19,7 @@ import {
 	resolveExecutionMode,
 	executionResources,
 } from "../tools/execution-policy"
+import { reuseAcceptedToolJob } from "./tool-checkpoints"
 import { currentUserId } from "../core/users"
 import type { JobOwner } from "../tools/jobs/store"
 import { workflowNames } from "../tools/workflows/spec"
@@ -52,7 +53,7 @@ export interface ToolExposure {
 		name: string,
 		args: Record<string, unknown>,
 		callId: string,
-		owner: Omit<JobOwner, "userId" | "profile">,
+		owner: Omit<JobOwner, "userId" | "profile"> & { recoveryJobIds?: string[] },
 	) => Promise<string | ToolResult>
 }
 
@@ -117,6 +118,7 @@ export function createRunToolExposure(input: {
 		},
 		isDiscoveryTool: (name) => DISCOVERY_TOOL_NAME_SET.has(name),
 		dispatch: async (name, inputArgs, callId, owner) => {
+			const { recoveryJobIds, ...jobOwner } = owner
 			const { args, options } = splitExecutionArguments(inputArgs)
 			if (DISCOVERY_TOOL_NAME_SET.has(name)) {
 				if (options.mode === "async" || options.depends_on?.length)
@@ -134,7 +136,11 @@ export function createRunToolExposure(input: {
 			const binding = bindings.get(name)
 			if (!binding) throw new Error(`Unknown or unavailable tool ${name}`)
 			const normalized = normalizedExecutionArguments(binding.definition, args)
-			if (["tool_job_status", "tool_job_wait", "tool_job_cancel", "loop_results"].includes(name)) {
+			if (
+				["tool_job_status", "tool_job_wait", "tool_job_cancel", "loop_results", "read_tool_result"].includes(
+					name,
+				)
+			) {
 				if (options.mode === "async" || options.depends_on?.length)
 					throw new Error("Job control tools require an immediate wait result")
 				if (["tool_job_wait", "tool_job_cancel"].includes(name) && input.toolContext?.parentJobId) {
@@ -144,15 +150,26 @@ export function createRunToolExposure(input: {
 				return binding.execute(normalized, input.signal)
 			}
 			const mode = resolveExecutionMode(name, normalized, options)
+			const { dispatchToolJob, getToolJobExecutor } = await import("../tools/jobs/service")
+			const accepted = recoveryJobIds?.length
+				? reuseAcceptedToolJob(
+						getToolJobExecutor().store.db,
+						recoveryJobIds,
+						owner.sessionId ?? "",
+						currentUserId(),
+						name,
+						normalized,
+					)
+				: undefined
+			if (accepted) return accepted
 			const userId = currentUserId()
-			const { dispatchToolJob } = await import("../tools/jobs/service")
 			return dispatchToolJob({
 				name,
 				args: normalized,
 				callId,
 				mode,
 				owner: {
-					...owner,
+					...jobOwner,
 					userId,
 					profile: input.permissionScope?.profile,
 					parentJobId: input.toolContext?.parentJobId ?? owner.parentJobId,

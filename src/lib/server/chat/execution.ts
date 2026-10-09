@@ -48,6 +48,9 @@ import {
 	releaseToolJobFailures,
 	toolJobResumeMessages,
 } from "./tool-job-failures"
+import { TOOL_RECOVERY_INSTRUCTIONS, acknowledgeToolCheckpoints, checkpointMessage } from "./tool-checkpoints"
+import { resultContextBudget } from "../tools/result-context"
+import { assertRequestBudget, boundModelToolMessages, responseReserve } from "./request-budget"
 
 const MAX_TOOL_ITERATIONS = 100
 const MAX_TOOL_INTENT_CORRECTIONS = 2
@@ -89,7 +92,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			toolExposure,
 			tools: initialTools,
 			workspace,
-			systemMessages,
+			systemMessages: baseSystemMessages,
 		} = context
 		const userMessageText = latestUserMessageText(messages)
 		if (userMessageText) {
@@ -106,11 +109,41 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		})
 
 		let tools = initialTools
+		const effectiveContextWindow = resolvePlanningContextWindow(settings.contextSize, modelContextWindow)
+		const resultBudget = resultContextBudget(effectiveContextWindow)
+		const systemMessages = baseSystemMessages.map((message) =>
+			message.role === "system"
+				? {
+						...message,
+						content:
+							typeof message.content === "string"
+								? `${message.content}\n\n${TOOL_RECOVERY_INSTRUCTIONS}`
+								: [...message.content, { type: "text" as const, text: TOOL_RECOVERY_INSTRUCTIONS }],
+					}
+				: message,
+		)
 		let currentMessages = [...systemMessages, ...cleanMessages]
 		const recoveryMessages = body.resumeJobIds?.length
-			? toolJobResumeMessages(body.resumeJobIds, run.sessionId)
+			? toolJobResumeMessages(body.resumeJobIds, run.sessionId, resultBudget)
 			: []
 		currentMessages.push(...recoveryMessages)
+		const acceptedJobIds = new Set(body.resumeJobIds ?? [])
+		const persistCheckpoints = (observations: typeof currentMessages) => {
+			for (const observation of observations)
+				if (
+					typeof observation.content === "string" &&
+					observation.content.startsWith("Runtime tool checkpoint ")
+				)
+					emitRunParts(run, [
+						{
+							type: "tool_result",
+							id: observation.content.split("\n", 1)[0].slice("Runtime tool checkpoint ".length),
+							name: "runtime_checkpoint",
+							result: observation.content,
+						},
+					])
+		}
+		persistCheckpoints(recoveryMessages)
 		const activeUserMessages = cleanMessages.filter((message) => message.role === "user").slice(-1)
 		let recoveringContext = false
 		let pendingTransientMessages: typeof currentMessages = [...recoveryMessages]
@@ -127,7 +160,6 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			keepRecentTokens: settings.contextCompaction?.keepRecentTokens ?? 16_000,
 			summaryMaxTokens: settings.contextCompaction?.summaryMaxTokens ?? 8_000,
 		}
-		const effectiveContextWindow = resolvePlanningContextWindow(settings.contextSize, modelContextWindow)
 		let activeContextWindow = effectiveContextWindow
 		let forceContextCompaction = false
 		const compactionContextWindow =
@@ -179,7 +211,9 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			// the final allowed iteration stays queued (deferred) instead of being
 			// "delivered" into a run that then errors out.
 			const steered = drainSteeringQueue(run)
-			const failures = takeToolJobFailures(run, body.toolFailureIds)
+			const failures = takeToolJobFailures(run, body.toolFailureIds, resultBudget)
+			for (const id of failures.jobIds ?? []) acceptedJobIds.add(id)
+			persistCheckpoints(failures.messages)
 			currentMessages.push(...failures.messages)
 			pendingTransientMessages.push(...failures.messages)
 			pendingFailureIds.push(...failures.ids)
@@ -205,12 +239,49 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				})
 			}
 			const requestIndex = iterations
+			const reserved = responseReserve(activeContextWindow, maxTokens)
+			const checkpoints = pendingTransientMessages.filter(
+				(message) =>
+					typeof message.content === "string" && message.content.startsWith("Runtime tool checkpoint "),
+			)
+			if (checkpoints.length) {
+				const replacements = new Map(
+					checkpoints.map((message) => [
+						message,
+						{
+							...message,
+							content: checkpointMessage(
+								getSessionsHandle().db,
+								(message.content as string).split("\n", 1)[0].slice("Runtime tool checkpoint ".length),
+								run.sessionId,
+								Math.floor(resultContextBudget(activeContextWindow) / checkpoints.length),
+							),
+						},
+					]),
+				)
+				currentMessages = currentMessages.map((message) => replacements.get(message) ?? message)
+				pendingTransientMessages = pendingTransientMessages.map(
+					(message) => replacements.get(message) ?? message,
+				)
+			}
+			currentMessages = boundModelToolMessages(
+				currentMessages,
+				run.sessionId ? getSessionsHandle().db : undefined,
+				run.sessionId,
+				resultContextBudget(activeContextWindow),
+			)
+			assertRequestBudget(
+				[...systemMessages, ...activeUserMessages, ...pendingTransientMessages],
+				tools,
+				activeContextWindow,
+				reserved,
+			)
 			let promptTokens = estimateRequestTokens(currentMessages, tools)
 			let safetyTokens = estimateRequestSafetyTokens(currentMessages, tools)
 			const compactAt = compactionThreshold(activeContextWindow, compactionSettings.reservePercent)
 			let compactionFailure: string | null = null
 			if (compactionSettings.enabled && compactAt && !recoveringContext) {
-				const hardLimit = activeContextWindow - contextSafetyMargin(activeContextWindow)
+				const hardLimit = activeContextWindow - contextSafetyMargin(activeContextWindow) - reserved
 				if (forceContextCompaction || promptTokens >= compactAt || safetyTokens >= hardLimit) {
 					let pausedSteers = false
 					let bufferedSteers: SteeredMessage[] = []
@@ -240,7 +311,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 						)
 						const initialRecentBudget = Math.min(
 							compactionSettings.keepRecentTokens,
-							Math.max(0, hardLimit - immutableSafety - summaryMaxTokens - 2_048),
+							Math.max(0, hardLimit - immutableSafety - summaryMaxTokens - reserved),
 						)
 						let committed = false
 						let lastFailure = "No compacted candidate fit safely"
@@ -382,12 +453,12 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			const hardMargin = contextSafetyMargin(activeContextWindow)
 			if (
 				compactionFailure ||
-				safetyTokens >= activeContextWindow - hardMargin ||
+				safetyTokens >= activeContextWindow - hardMargin - reserved ||
 				(forceContextCompaction && !compactionSettings.enabled)
 			) {
 				const recovered = recoverBoundedContext(currentMessages, {
 					contextWindow: activeContextWindow,
-					tokenLimit: Math.min(compactAt, activeContextWindow - hardMargin - 256),
+					tokenLimit: Math.min(compactAt, activeContextWindow - hardMargin - reserved),
 					tools,
 					protectedMessages: [...activeUserMessages, ...pendingTransientMessages],
 					historyReference:
@@ -414,6 +485,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					emitRunNotice(run, "Continuing with recent context. Your full chat history is still saved.")
 			}
 			const streamEventStart = run.streamEvents.length
+			assertRequestBudget(currentMessages, tools, activeContextWindow, reserved)
 			let turn
 			try {
 				turn = await streamAssistantTurn({
@@ -443,6 +515,20 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				throw error
 			}
 			acknowledgeToolJobFailures(pendingFailureIds, run.id)
+			const observations = currentMessages.flatMap((message) =>
+				(message.role === "tool" || pendingTransientMessages.includes(message)) &&
+				typeof message.content === "string"
+					? [message.content]
+					: [],
+			)
+			if (
+				run.sessionId &&
+				observations.some(
+					(content) =>
+						content.startsWith("Runtime tool checkpoint ") || /job:[^\s"\\:]+:result/u.test(content),
+				)
+			)
+				acknowledgeToolCheckpoints(getSessionsHandle().db, observations, run.id)
 			pendingFailureIds = []
 			pendingTransientMessages = []
 			tokenSeq = turn.tokenSeq
@@ -505,6 +591,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				toolCalls: turn.toolCalls,
 				workspace,
 				toolExposure,
+				maxContextBytes: resultContextBudget(activeContextWindow),
+				acceptedJobIds: [...acceptedJobIds],
 				continuation: { ...context.continuation, agentId, temperature, maxTokens },
 				onParts: (parts) => {
 					emitRunParts(run, parts)

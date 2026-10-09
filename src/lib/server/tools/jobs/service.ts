@@ -87,7 +87,11 @@ export async function dispatchToolJob(input: {
 	input.signal?.addEventListener("abort", abort, { once: true })
 	try {
 		const completed = await executor.wait(job.id, input.signal)
-		return completed.result ?? { ok: false, text: `Tool job ${completed.status}.` }
+		return {
+			...(completed.result ?? { ok: false, text: `Tool job ${completed.status}.` }),
+			resultId: `job:${job.id}:result`,
+			resultUpdatedAt: completed.updatedAt,
+		}
 	} finally {
 		input.signal?.removeEventListener("abort", abort)
 		overrides.delete(job.id)
@@ -105,7 +109,11 @@ export function existingToolJobExecutor(): ToolJobExecutor | undefined {
 export async function waitForToolJob(id: string, signal?: AbortSignal, timeoutMs?: number): Promise<ToolResult> {
 	toolJobStatus(id)
 	const job = await getToolJobExecutor().wait(id, signal, timeoutMs)
-	return job.result ?? { ok: false, text: `Tool job ${job.status}.` }
+	return {
+		...(job.result ?? { ok: false, text: `Tool job ${job.status}.` }),
+		resultId: `job:${job.id}:result`,
+		resultUpdatedAt: job.updatedAt,
+	}
 }
 export async function cancelToolJob(id: string): Promise<ToolJob> {
 	toolJobStatus(id)
