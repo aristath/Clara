@@ -1,6 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SessionStmts } from "$lib/server/core/user-db"
 import { errorStatus } from "@clara/shared"
+import { createRunToolExposure } from "$lib/server/chat/tool-exposure"
+import { toolResultToText } from "$lib/server/tools/types"
+import { sessionAdvancedToolsEnabled } from "$lib/server/chat/advanced-tools"
+import { assertToolAllowed } from "$lib/server/tools/permissions"
 
 const voice = vi.hoisted(() => ({
 	settings: {
@@ -75,6 +79,95 @@ function expectSyncStatus(run: () => unknown, status: number): void {
 }
 
 describe("session route", () => {
+	it("defaults advanced tools off and persists the choice only for the selected session", async () => {
+		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ advanced_tools_enabled: false })
+		stmts.updateSessionMeta.run(JSON.stringify({ custom: "preserved" }), 1000, SESSION_ID)
+		expect(await (await PUT(makeEvent({ advanced_tools_enabled: true }))).json()).toMatchObject({
+			advanced_tools_enabled: true,
+		})
+		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ advanced_tools_enabled: true })
+		stmts.insertSession.run("advanced-other", "Other", 1000, 1000, null)
+		try {
+			expect(await (await GET(makeEvent({}, "advanced-other"))).json()).toMatchObject({
+				advanced_tools_enabled: false,
+			})
+			await PUT(makeEvent({ advanced_tools_enabled: false }))
+			expect(await (await GET(makeEvent({}))).json()).toMatchObject({ advanced_tools_enabled: false })
+			expect(JSON.parse((stmts.getSession.get(SESSION_ID) as { meta: string }).meta)).toEqual({
+				custom: "preserved",
+				advanced_tools_enabled: false,
+			})
+		} finally {
+			stmts.deleteSession.run("advanced-other")
+		}
+	})
+
+	it.each(["true", 1, null])("rejects malformed advanced tools preference: %j", async (value) => {
+		await expect(PUT(makeEvent({ advanced_tools_enabled: value }))).rejects.toMatchObject({ status: 400 })
+	})
+
+	it("hides disabled capabilities and revokes revealed tools when switched off, including workers", async () => {
+		const scope = { profile: "chat" as const, settings: {}, sessionId: SESSION_ID }
+		const exposure = createRunToolExposure({
+			permissionScope: scope,
+			mcpServers: [],
+			mcpLease: {
+				handles: () => [],
+				states: () => [],
+				ensureConnected: () => Promise.resolve(null),
+				release: () => Promise.resolve(),
+			},
+		})
+		const groups = async () =>
+			(
+				JSON.parse(toolResultToText(await exposure.execute("capability_groups", {}))) as {
+					groups: { id: string }[]
+				}
+			).groups.map((group) => group.id)
+		expect(await groups()).not.toContain("core:shell")
+		expect(await groups()).not.toContain("core:files")
+		await expect(exposure.execute("run_shell", { command: "must not execute" })).rejects.toThrow(
+			"requires advanced tools",
+		)
+		await PUT(makeEvent({ advanced_tools_enabled: true }))
+		expect(await groups()).toContain("core:shell")
+		expect(await groups()).toContain("core:files")
+		await exposure.execute("capability_tools", { parent: "core:files" })
+		expect(
+			exposure.visibleTools().some((tool) => tool.type === "function" && tool.function.name === "write_file"),
+		).toBe(true)
+		stmts.insertSession.run("advanced-worker", "Worker", 1000, 1000, null)
+		stmts.updateSessionMeta.run(
+			JSON.stringify({
+				system: { kind: "worker", jobId: "test-job", ownerUserId: "ari", parentSessionId: SESSION_ID },
+			}),
+			1000,
+			"advanced-worker",
+		)
+		try {
+			expect(sessionAdvancedToolsEnabled("advanced-worker")).toBe(true)
+			expect(() =>
+				assertToolAllowed(
+					{
+						...scope,
+						settings: {
+							toolPermissions: { profiles: { chat: { default: "allow", tools: { read_file: "deny" } } } },
+						},
+					},
+					"read_file",
+				),
+			).toThrow("denied")
+			await PUT(makeEvent({ advanced_tools_enabled: false }))
+			expect(sessionAdvancedToolsEnabled("advanced-worker")).toBe(false)
+			expect(await groups()).not.toContain("core:files")
+			await expect(
+				exposure.execute("write_file", { path: "must-not-write", content: "blocked" }),
+			).rejects.toThrow("requires advanced tools")
+		} finally {
+			stmts.deleteSession.run("advanced-worker")
+		}
+	})
+
 	it("does not expose or mutate the system notification session", async () => {
 		stmts.insertSession.run("system_notifications", "system_notifications", 1, 1, null)
 		const event = makeEvent({ name: "changed" }, "system_notifications")
@@ -200,6 +293,7 @@ it("requires unlocking before changing voice controls and hides private chat voi
 	})
 	await expect(PUT(makeEvent({ tts_enabled: false }))).rejects.toMatchObject({ status: 423 })
 	await expect(PUT(makeEvent({ listening_mode: "always-on" }))).rejects.toMatchObject({ status: 423 })
+	await expect(PUT(makeEvent({ advanced_tools_enabled: true }))).rejects.toMatchObject({ status: 423 })
 	expect(unlockSession(SESSION_ID, "test-password")).toBe("ok")
 	expect(await (await GET(makeEvent({}))).json()).toMatchObject({ tts_enabled: true })
 })

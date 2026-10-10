@@ -13,6 +13,7 @@ import {
 	Settings2,
 	Shrink,
 	Trash2,
+	Wrench,
 } from "lucide-react"
 import { IconButton, Menu } from "@/ui"
 
@@ -20,6 +21,9 @@ export interface ChatActionsProps {
 	listening: boolean
 	listeningDisabled: boolean
 	onListeningToggle: () => void
+	advancedToolsEnabled: boolean
+	advancedToolsDisabled: boolean
+	onAdvancedToolsToggle: () => void
 	hasActiveSession: boolean
 	archived: boolean
 	disabled: boolean
@@ -43,6 +47,9 @@ export function ChatActions({
 	listening,
 	listeningDisabled,
 	onListeningToggle,
+	advancedToolsEnabled,
+	advancedToolsDisabled,
+	onAdvancedToolsToggle,
 	hasActiveSession,
 	archived,
 	disabled,
@@ -76,6 +83,15 @@ export function ChatActions({
 				]
 	return (
 		<div className="chat-actions">
+			<IconButton
+				aria-label={advancedToolsEnabled ? "Disable advanced tools" : "Enable advanced tools"}
+				aria-pressed={advancedToolsEnabled}
+				variant={advancedToolsEnabled ? "filled" : "subtle"}
+				disabled={advancedToolsDisabled}
+				onClick={onAdvancedToolsToggle}
+			>
+				<Wrench size={18} />
+			</IconButton>
 			<IconButton
 				aria-label={listening ? "Disable listening on this chat" : "Enable listening on this chat"}
 				aria-pressed={listening}

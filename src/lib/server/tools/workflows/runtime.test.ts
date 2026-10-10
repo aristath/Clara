@@ -120,6 +120,7 @@ beforeEach(async () => {
 	const { createSessionsDb } = await import("../../core/user-db")
 	mocks.handle = createSessionsDb(":memory:")
 	mocks.handle.stmts.insertSession.run("parent", "Parent", 1, 1, null)
+	mocks.handle.stmts.updateSessionMeta.run(JSON.stringify({ advanced_tools_enabled: true }), 1, "parent")
 	service = await import("../jobs/service")
 	queue = await import("../../chat/message-queue")
 	runtime = await import("./runtime")

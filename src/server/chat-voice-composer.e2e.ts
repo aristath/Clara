@@ -99,6 +99,35 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/chat/runner")
 })
 
+it("persists the topbar advanced-tools toggle per chat and starts new chats with it off", async () => {
+	await page.setViewportSize({ width: 360, height: 844 })
+	await page.goto(`${baseURL}/app/chat`)
+	const topbar = page.locator(".app-topbar")
+	const enable = topbar.getByRole("button", { name: "Enable advanced tools", exact: true })
+	await enable.waitFor()
+	expect(await enable.getAttribute("aria-pressed")).toBe("false")
+	await enable.click()
+	const disable = topbar.getByRole("button", { name: "Disable advanced tools", exact: true })
+	await disable.waitFor()
+	expect(await disable.getAttribute("aria-pressed")).toBe("true")
+	expect(await (await context.request.get(`/api/sessions/${voiceSessionId}`)).json()).toMatchObject({
+		advanced_tools_enabled: true,
+	})
+	await page.reload()
+	await disable.waitFor()
+	await topbar.getByRole("button", { name: "New chat", exact: true }).click()
+	await enable.waitFor()
+	expect(await enable.getAttribute("aria-pressed")).toBe("false")
+	await page.getByRole("button", { name: "Open navigation", exact: true }).click()
+	await page.locator(".session-row-main").filter({ hasText: "Voice composer regression" }).click()
+	await disable.waitFor()
+	await disable.click()
+	await enable.waitFor()
+	expect(await (await context.request.get(`/api/sessions/${voiceSessionId}`)).json()).toMatchObject({
+		advanced_tools_enabled: false,
+	})
+})
+
 it("shows wake detection and live text inside the composer, preserves drafts, and persists only final text", async () => {
 	await page.setViewportSize({ width: 360, height: 844 })
 	await page.goto(`${baseURL}/app/chat`, { waitUntil: "domcontentloaded" })

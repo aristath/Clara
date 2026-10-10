@@ -344,6 +344,16 @@ export function ChatScreen() {
 	useEffect(() => {
 		setHeaderActions(
 			<ChatActions
+				advancedToolsEnabled={activeSession?.advanced_tools_enabled ?? false}
+				advancedToolsDisabled={
+					!activeSession || archivedMode || Boolean(activeSession.locked) || session.isMutating
+				}
+				onAdvancedToolsToggle={() => {
+					if (activeSession)
+						void session
+							.setAdvancedTools(activeSession.id, !activeSession.advanced_tools_enabled)
+							.catch(() => undefined)
+				}}
 				listening={Boolean(session.voiceFocus.sessionId === activeSession?.id)}
 				listeningDisabled={
 					!activeSession || archivedMode || Boolean(activeSession.locked) || session.isMutating
