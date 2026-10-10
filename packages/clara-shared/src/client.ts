@@ -447,8 +447,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					: `sessionId=${encodeURIComponent(sessionId)}`
 				await requestEmpty(`/api/chat?${query}`, { method: "DELETE" })
 			},
-			steer: (sessionId: string, content: MessageContent, signal?: AbortSignal) =>
-				request<{ messageId: number }>("/api/chat/steer", jsonInit("POST", { sessionId, content }, signal)),
+			steer: (sessionId: string, content: MessageContent, signal?: AbortSignal, requestId?: string) =>
+				request<{ messageId: number }>(
+					"/api/chat/steer",
+					jsonInit("POST", { sessionId, content, requestId }, signal),
+				),
 			readStream: readChatStream,
 			stopRun: async (runId: string) => {
 				await requestEmpty(`/api/chat?runId=${encodeURIComponent(runId)}`, { method: "DELETE" })

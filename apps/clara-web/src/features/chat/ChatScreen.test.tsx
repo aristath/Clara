@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+	ClaraApiError,
 	readChatStream,
 	textContent,
 	type ChatStreamResult,
@@ -19,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 	sessionMessages: vi.fn(),
 	contextSummaries: vi.fn(),
 	enqueue: vi.fn(),
+	steer: vi.fn(),
 	queue: vi.fn(),
 	retry: vi.fn(),
 	read: vi.fn(),
@@ -39,6 +41,7 @@ vi.mock("@/client", () => ({
 		health: { get: () => Promise.resolve({ llm: { models: [] } }) },
 		skills: { list: () => Promise.resolve([]) },
 		chat: {
+			steer: mocks.steer,
 			enqueue: mocks.enqueue,
 			queue: mocks.queue,
 			retryQueued: mocks.retry,
@@ -125,12 +128,54 @@ beforeEach(() => {
 	mocks.contextSummaries.mockResolvedValue([])
 	mocks.queue.mockResolvedValue({ messages: [] })
 	mocks.enqueue.mockResolvedValue({ message: queued() })
+	mocks.steer.mockRejectedValue(new ClaraApiError("No active chat run to steer", 404, ""))
 	mocks.reconnect.mockResolvedValue(null)
 	mocks.stop.mockResolvedValue(undefined)
 })
 afterEach(() => view?.unmount())
 
 describe("chat/ChatScreen server queue", () => {
+	it("steers text into an active run instead of queueing another turn", async () => {
+		mocks.steer.mockImplementation(() => {
+			mocks.sessionMessages.mockResolvedValue([
+				{ id: 5, session_id: "a", role: "user", content: textContent("Change direction"), created_at: 1 },
+			])
+			return Promise.resolve({ messageId: 5 })
+		})
+		await mount()
+		type("Change direction")
+		send()
+		await flush()
+		expect(mocks.steer).toHaveBeenCalledWith("a", textContent("Change direction"), undefined, expect.any(String))
+		expect(mocks.enqueue).not.toHaveBeenCalled()
+		expect(view.container.textContent).toContain("Change direction")
+	})
+	it("falls back to the durable queue with the same receipt when the run has finished", async () => {
+		await mount()
+		type("Next request")
+		send()
+		await flush()
+		expect(mocks.enqueue).toHaveBeenCalledWith(
+			expect.objectContaining({
+				requestId: mocks.steer.mock.calls[0][3] as string,
+				content: textContent("Next request"),
+			}),
+		)
+	})
+	it("retries an unacknowledged steer with the same receipt without queueing it", async () => {
+		mocks.steer.mockRejectedValueOnce(new Error("Connection lost")).mockResolvedValue({ messageId: 5 })
+		await mount()
+		type("Once only")
+		send()
+		await flush()
+		act(() =>
+			[...view.container.querySelectorAll("button")].find((button) => button.textContent === "Retry")?.click(),
+		)
+		await flush()
+		expect(mocks.steer).toHaveBeenCalledTimes(2)
+		expect(mocks.steer.mock.calls[1][3]).toBe(mocks.steer.mock.calls[0][3])
+		expect(mocks.enqueue).not.toHaveBeenCalled()
+	})
 	it("can stop the server-owned run before its response stream connects", async () => {
 		mocks.queue.mockResolvedValue({
 			messages: [{ ...queued("running"), runId: "server-run", phase: "compacting" }],

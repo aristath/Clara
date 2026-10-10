@@ -4,10 +4,12 @@ import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
 import { enqueueSteer, getSteerableChatRun } from "$lib/server/chat/runner"
 import { stmts } from "$lib/server/core/user-db"
 import { displayText, normalizeContent, serializeContent } from "$lib/types/chat"
+import { QueueConflictError, trySteerChatMessage } from "$lib/server/chat/message-queue"
 
 interface SteerRequestBody {
 	sessionId?: string
 	content?: unknown
+	requestId?: unknown
 }
 
 /**
@@ -18,7 +20,7 @@ interface SteerRequestBody {
  */
 export async function POST({ request }: RequestEvent) {
 	const body = (await readJsonBody(request)) as SteerRequestBody
-	const { sessionId, content } = body
+	const { sessionId, content, requestId } = body
 	if (!sessionId) error(400, "sessionId is required")
 	if (!getChatSession(sessionId)) error(404, "Session not found")
 	if (chatSessionIsLocked(sessionId)) error(423, "Session is locked")
@@ -29,6 +31,17 @@ export async function POST({ request }: RequestEvent) {
 	const hasText = displayText(normalized).trim().length > 0
 	const hasImages = normalized.parts.some((part) => part.type === "image")
 	if (!hasText && !hasImages) error(400, "content must not be empty")
+	if (requestId !== undefined) {
+		if (typeof requestId !== "string" || !/^[a-zA-Z0-9_-]{1,120}$/.test(requestId)) error(400, "Invalid requestId")
+		try {
+			const messageId = trySteerChatMessage({ requestId, sessionId, content: normalized })
+			if (messageId === null) error(404, "No active chat run to steer")
+			return json({ messageId }, { status: 202 })
+		} catch (err) {
+			if (err instanceof QueueConflictError) error(409, err.message)
+			throw err
+		}
+	}
 
 	const run = getSteerableChatRun(sessionId)
 	if (!run) error(404, "No active chat run to steer")

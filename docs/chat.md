@@ -6,18 +6,23 @@ stream contracts. The HTTP API offers structured and plain-text stream formats.
 
 ## Sending, queueing, and steering
 
-The web composer uses the durable [chat queue](chat-queue.md). Every send receives
-an idempotent receipt from Core before it is shown as Queued. Messages execute in
-order within a conversation; future queue entries do not enter the current model
-request. Failed entries block later entries until retried. Refresh and app restart
-preserve acknowledged work. Separate conversations can run concurrently.
+The web composer steers text-only sends into an active run. Clara receives them
+at the next model-call boundary, after the current generation and blocking tools
+finish. If the run is no longer accepting steering, the send falls back to the
+durable [chat queue](chat-queue.md). Attachments use that queue too. Both paths
+reuse an idempotent receipt on retries to avoid duplicate transcript messages.
+Queued messages execute in order within a conversation; future queue entries do
+not enter the current model request. Failed entries block later entries until
+retried. Refresh and app restart preserve acknowledged queue work. Separate
+conversations can run concurrently.
 
 Direct `POST /api/chat` accepts required `messages` plus optional `sessionId`,
 `agentId`, `skillId`, `temperature`, and `maxTokens`. With a session it persists a
 run; without one it is ephemeral. A direct request does not provide the queue's
 receipt/idempotency contract. An already-running session returns 409.
 
-`POST /api/chat/steer` accepts `sessionId` and `content`, persists the user message
+`POST /api/chat/steer` accepts `sessionId`, `content`, and an optional retry-safe
+`requestId`, persists the user message
 immediately, and delivers it at the next active-run step boundary. The `steer`
 event lists delivered IDs and the new assistant message row. Queueing a later turn
 and steering the current turn are distinct operations.
