@@ -9,13 +9,14 @@ import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { audioInputs, isAudioRecordingActive } from "../integrations/audio-input"
 import { isAudioPlaybackActive } from "../integrations/audio-output"
 import { openRecognitionStream } from "../integrations/asr-stream"
-import { requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-command"
+import { interruptVoiceReply, requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-command"
 
 import { focusedVoiceTarget } from "./voice-focus"
 import { subscribeSyncAvailable } from "../sync/change-signal"
 import { openInputMeter } from "../integrations/input-meter"
 
 const FRAME = 2560 // 80ms, int16 mono 16kHz
+const SILENCE_FRAMES = Math.ceil(5_000 / 80) // Resume within five seconds to keep the same utterance.
 type Wake = NonNullable<ReturnType<typeof loadDeviceSettings>["wakeWord"]> & { clientId?: string; paused?: boolean }
 type Phase = VoiceListenerStatus["phase"]
 let phase: Phase = "disabled",
@@ -262,7 +263,7 @@ async function start(listener: Listener, wake: Wake, device: string) {
 			listener.frameCount++
 			listener.stream.write(frame)
 			listener.quietFrames = event.speech ? 0 : listener.quietFrames + 1
-			if ((listener.quietFrames >= 14 && listener.frameCount >= 30) || listener.frameCount >= 1500) {
+			if (listener.quietFrames >= SILENCE_FRAMES || listener.frameCount >= 1500) {
 				prebuffer.length = 0
 				void finish(listener, wake).then(() => {
 					try {
@@ -281,6 +282,7 @@ async function start(listener: Listener, wake: Wake, device: string) {
 		if (prebuffer.length > 25) prebuffer.shift()
 		if (wake.mode === "always-on" ? !event.speech : !event.wake) return
 		requireVoiceChat(wake.sessionId)
+		interruptVoiceReply(wake.sessionId)
 		error = ""
 		utteranceId = randomUUID()
 		const recognitionId = utteranceId

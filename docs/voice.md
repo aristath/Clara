@@ -141,8 +141,11 @@ mode, keyword spotting is skipped. Both use Silero VAD on CPU for utterance
 boundaries; ambient silence is not written to disk or submitted to ASR.
 
 Speech streams directly to Qwen3-ASR and partial text appears in listener status.
-About 1.1 seconds of silence, or the 120-second limit, completes an utterance.
-Only the final transcript is added as a text user message in the selected chat.
+Speech onset (or a detected wake phrase in wake mode) interrupts the active reply
+without submitting a message yet. The recognition stream stays open across
+pauses; renewed speech resets the silence window. About five seconds of silence
+(63 microphone frames), or the 120-second limit, completes an utterance. Only the
+combined final transcript is added as one text user message in the selected chat.
 The web and Android composer show microphone state, wake detection and revisable
 live text inside the input area. Click or tap the microphone status to pause
 listening; it shows **Listening paused**. Click again to resume the configured
