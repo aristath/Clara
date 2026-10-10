@@ -3,6 +3,7 @@ import {
 	messageHasContent,
 	textContent,
 	type ImagePart,
+	type VideoPart,
 	type AudioPart,
 	type MessageContent,
 	type ActivityEnvelope,
@@ -63,14 +64,14 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 		})
 	}
 	if (
-		event.type === "image" &&
+		(event.type === "image" || event.type === "video") &&
 		typeof event.assetId === "string" &&
 		event.assetId.trim() &&
 		typeof event.filename === "string" &&
 		typeof event.mimeType === "string" &&
-		event.mimeType.startsWith("image/")
+		event.mimeType.startsWith(event.type === "video" ? "video/" : "image/")
 	) {
-		return indexed(normalizeContent({ parts: [event] }).parts[0] as ImagePart)
+		return indexed(normalizeContent({ parts: [event] }).parts[0] as ImagePart | VideoPart)
 	}
 	if (
 		event.type === "audio" &&
@@ -164,7 +165,7 @@ export function parseChatContextUsage(value: unknown): ChatContextUsage | null {
 /** Append committed message parts without overwriting previously received attachments. */
 export function appendChatMessagePart(
 	content: MessageContent,
-	part: Extract<ChatStreamEvent, { type: "text" | "tool_call" | "tool_result" | "image" | "audio" }>,
+	part: Extract<ChatStreamEvent, { type: "text" | "tool_call" | "tool_result" | "image" | "audio" | "video" }>,
 ): MessageContent {
 	const parts = [...content.parts]
 	const previous = parts.at(-1)
@@ -212,7 +213,8 @@ export async function readChatStream(
 			event.type === "tool_call" ||
 			event.type === "tool_result" ||
 			event.type === "image" ||
-			event.type === "audio"
+			event.type === "audio" ||
+			event.type === "video"
 		) {
 			content = appendChatMessagePart(content, event)
 			options.onContent?.(content)

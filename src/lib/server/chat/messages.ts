@@ -279,6 +279,10 @@ function assistantWireMessages(
 			pendingText += `\n[Audio: ${part.filename}]${part.transcript ? ` ${part.transcript}` : ""}\n`
 			continue
 		}
+		if (part.type === "video") {
+			pendingText += `\n[Generated video: ${part.filename}; asset_id: ${part.assetId}]\n`
+			continue
+		}
 		if (part.type === "tool_result") {
 			pendingText += formatToolResultTrace(part.name, limitToolResultText(part.result))
 			continue

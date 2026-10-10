@@ -46,11 +46,18 @@ export async function deliverToolJob(job: ToolJob): Promise<boolean> {
 		},
 	]
 	for (const ref of job.result?.attachments ?? []) {
-		if (content.parts.some((p) => (p.type === "image" || p.type === "audio") && p.assetId === ref.assetId)) continue
+		if (
+			content.parts.some(
+				(p) => (p.type === "image" || p.type === "audio" || p.type === "video") && p.assetId === ref.assetId,
+			)
+		)
+			continue
 		const asset = getAsset(ref.assetId)
 		if (!asset) throw new Error(`Saved asset ${ref.assetId} is temporarily unavailable`)
 		if (asset.mimeType.startsWith("image/"))
 			parts.push({ ...imagePartFromAsset(asset, { source: "tool" }), alt: ref.alt })
+		else if (asset.mimeType.startsWith("video/"))
+			parts.push({ ...imagePartFromAsset(asset, { source: "tool" }), type: "video", alt: ref.alt })
 		else if (asset.mimeType.startsWith("audio/"))
 			parts.push({
 				type: "audio",

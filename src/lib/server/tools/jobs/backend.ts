@@ -18,6 +18,8 @@ import { getAppHandle } from "../../core/app-db"
 import { resolvePhoneDevice } from "../phone-device"
 import { phoneContextObservation } from "../../phone-context/store"
 import { workflowNames } from "../workflows/spec"
+import { videoJobStatus, cancelVideo } from "../../integrations/videogen"
+import { completeVideo } from "../videos"
 import { workflowCoordinator, cancelWorkflow } from "../workflows/runtime"
 import { getToolJobExecutor } from "./service"
 
@@ -74,6 +76,23 @@ async function callMcp(name: string, args: Record<string, unknown>, signal: Abor
 }
 
 export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promise<ToolResult | null> {
+	const video = job.external.find((external) => external.kind === "video")
+	if (video) {
+		let status
+		try {
+			status = await videoJobStatus(video.id, signal)
+		} catch (error) {
+			if (signal.aborted) throw error
+			return null // A transient observation failure never replays generation.
+		}
+		if (!status)
+			return {
+				ok: false,
+				text: `Video job ${video.id} is missing; do not generate a duplicate automatically.`,
+				data: { outcomeUnknown: true },
+			}
+		return completeVideo(status)
+	}
 	if (job.external.some((external) => external.kind === "workflow"))
 		return workflowCoordinator(getToolJobExecutor().store).poll(job, signal)
 	const outcomes: Record<string, unknown>[] = []
@@ -164,7 +183,8 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 
 export async function cancelExternalJobs(job: ToolJob): Promise<void> {
 	for (const external of job.external) {
-		if (external.kind === "workflow") await cancelWorkflow(job)
+		if (external.kind === "video") await cancelVideo(external.id)
+		else if (external.kind === "workflow") await cancelWorkflow(job)
 		else if (external.kind === "himalaya") await himalayaProcessCancel(external.id)
 		else if (external.kind === "sentinel_run")
 			await callMcp("mcp__sentinel__task_run_stop", { run_id: external.id }, new AbortController().signal)

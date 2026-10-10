@@ -3672,6 +3672,22 @@
 		"tools.repeat.parameters.on_error.description": "stop prevents new iterations after a failure; continue processes further iterations. The final outcome preserves failures.",
 		"tools.loop_results.parameters.job_id.description": "The job_id returned by foreach or repeat.",
 		"tools.loop_results.parameters.offset.description": "Zero-based page offset, default 0.",
-		"tools.loop_results.parameters.limit.description": "Number of iterations to return, from 1 to 100. Default 20."
+		"tools.loop_results.parameters.limit.description": "Number of iterations to return, from 1 to 100. Default 20.",
+		"tools.generate_video.description": "Generate a silent video with local MiniMax H3 on the Intel B60. Describe subject, action, setting, motion and style. Optional reference_image supplies character appearance through reference conditioning. Defaults: 4 seconds, 1024x608, five steps. Automatically attach a playable MP4 when the background job finishes. Use generate_clara_animation for Clara herself. Image, speech and video share one GPU reservation; never resubmit an accepted job to poll it. Audio VAE encoding, decoding and export are skipped; internal joint audio sampling remains.",
+		"tools.generate_clara_animation.description": "Animate Clara using her saved character reference, visual identity and anime illustration style automatically. Describe only her action, expression, gaze and setting in prompt, preferably including movement over time. Her defining appearance stays consistent while pose and expression follow the action. Defaults: 4 seconds, 1024x608, five steps, silent MP4. Automatically attach the completed video. No reference or style override is needed. Runs as a background job sharing the B60 with images and speech; do not submit duplicates.",
+		"tools.generate_video.parameters.prompt.description": "Required. Describe the subject, action over time, setting, camera and visual style. When a reference image is supplied, its character is <Picture 1>; the tool adds that tag if absent.",
+		"tools.generate_video.parameters.duration_seconds.description": "Optional. Output duration in seconds, default 4. Range 1-10; must correspond to a whole number of frames at 24 fps. The native model frame count is rounded up, then cropped to the requested duration.",
+		"tools.generate_video.parameters.seed.description": "Optional. Integer seed from 0 to 2147483647; omitted means a fresh random seed. Saved with the job for reproducibility; reuse settings and reference too.",
+		"tools.generate_clara_animation.parameters.prompt.description": "Required. Describe the action and setting for Clara, including any desired expression, gaze and motion. Identity, style and anatomy instructions are added automatically.",
+		"tools.generate_clara_animation.parameters.duration_seconds.description": "Optional. Output duration in seconds, default 4. Range 1-10; must correspond to a whole number of frames at 24 fps. The native model frame count is rounded up, then cropped to the requested duration.",
+		"tools.generate_clara_animation.parameters.seed.description": "Optional. Integer seed from 0 to 2147483647; omitted means a fresh random seed. Saved with the job for reproducibility; reuse settings and reference too.",
+		"tools.generate_video.parameters.reference_image.description": "Optional. Absolute local path or an image asset ID owned by the current user. PNG, JPEG or WebP, at most 20 MiB. Conditions character appearance rather than forcing the supplied image to be the first frame.",
+		"tools.generate_video.parameters.width.description": "Optional. Output width, default 1024. Integer 256-1536, multiple of 32; width times height must be at most 622592 pixels.",
+		"tools.generate_video.parameters.height.description": "Optional. Output height, default 608. Integer 256-1536, multiple of 32; width times height must be at most 622592 pixels.",
+		"tools.generate_video.parameters.steps.description": "Optional. Denoising steps, default 5. Integer 1-30. More steps increase runtime and may improve quality; the qualified fast configuration uses five.",
+		"tool_results.video.pending": "Video job {{id}} accepted by the backend. Completion is pending; do not submit a duplicate.",
+		"tool_results.video.generated": "Video job {{id}} completed: {{url}}",
+		"tool_results.video.failed": "Video job {{id}} {{status}}: {{error}}",
+		"capabilities.core.videos.description": "Generate general videos or animate Clara with her saved appearance and illustration style. Local MiniMax H3 on Intel XPU; silent MP4s delivered as background tool results."
 	}
 }

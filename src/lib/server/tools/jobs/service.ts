@@ -20,7 +20,9 @@ export function getToolJobExecutor(): ToolJobExecutor {
 	if (!executor) {
 		executor = new ToolJobExecutor(new ToolJobStore(getSessionsHandle().db), {
 			isCoordinator: (job) => isCoordinatorTool(job.name),
-			canResume: (job) => workflowNames.has(job.name),
+			canResume: (job) =>
+				workflowNames.has(job.name) || ["generate_video", "generate_clara_animation"].includes(job.name),
+			holdPendingResources: (job) => job.external.some((external) => external.kind === "video"),
 			execute: async (job, signal) =>
 				runWithUserContext(userId, async () => {
 					const override = overrides.get(job.id)

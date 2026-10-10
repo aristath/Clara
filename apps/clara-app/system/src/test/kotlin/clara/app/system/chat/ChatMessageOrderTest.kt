@@ -146,6 +146,7 @@ class ChatMessageOrderTest {
 					is ChatPart.Tool -> if (part.result) "Tool result" else "Tool call"
 					is ChatPart.Image -> "Image"
 					is ChatPart.Audio -> "Audio"
+					is ChatPart.Video -> "Video"
 					is ChatPart.ExternalContext -> "External context"
 				}
 			},
@@ -301,6 +302,7 @@ class ChatMessageOrderTest {
 					is ChatPart.Tool -> if (part.result) "Tool result" else "Tool call"
 					is ChatPart.Image -> "Image"
 					is ChatPart.Audio -> "Audio"
+					is ChatPart.Video -> "Video"
 					is ChatPart.ExternalContext -> "External context"
 				}
 			},

@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { videoTools, completeVideo } from "./videos"
+import { submitVideo, videoJobStatus, waitForVideo } from "../integrations/videogen"
+import { saveAssetFile } from "../chat/assets"
+import { getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
+import { executionResources, resolveExecutionMode } from "./execution-policy"
+
+vi.mock("../integrations/videogen", async (original) => ({
+	...(await original<typeof import("../integrations/videogen")>()),
+	submitVideo: vi.fn(),
+	videoJobStatus: vi.fn(),
+	waitForVideo: vi.fn(),
+}))
+vi.mock("../chat/assets", async (original) => ({
+	...(await original<typeof import("../chat/assets")>()),
+	saveAssetFile: vi.fn(),
+}))
+const tool = (name: string) => videoTools.find((value) => value.name === name)!
+beforeEach(() => {
+	vi.mocked(videoJobStatus).mockResolvedValue(null)
+	vi.mocked(submitVideo).mockImplementation((input) => Promise.resolve({ id: input.id, status: "queued" }))
+})
+afterEach(() => vi.resetAllMocks())
+
+it("exposes two discoverable GPU tools with distinct contracts and background defaults", () => {
+	for (const name of ["generate_video", "generate_clara_animation"]) {
+		expect(getBuiltinToolCatalog().find((t) => t.name === name)?.category).toBe("Videos")
+		expect(resolveExecutionMode(name, {}, {})).toBe("async")
+		expect(executionResources(name, {}, "user-1")).toEqual(executionResources("generate_image", {}, "user-1"))
+	}
+	const definition = getBuiltinToolDefinitions().find(
+		(t) => t.type === "function" && t.function.name === "generate_clara_animation",
+	)!
+	if (definition.type !== "function") throw new Error("Missing animation tool")
+	expect(Object.keys(definition.function.parameters!.properties!)).toEqual(["prompt", "duration_seconds", "seed"])
+})
+it("snapshots Clara's reference and visual profile while leaving expression and setting to the caller", async () => {
+	const signal = new AbortController().signal
+	const result = await tool("generate_clara_animation").execute(
+		{ prompt: "Smiling, she waves beneath an olive tree.", seed: 42 },
+		{ parentJobId: "stable-job", signal },
+	)
+	const [input, forwarded] = vi.mocked(submitVideo).mock.calls[0]
+	expect(input).toMatchObject({
+		id: "stable-job",
+		width: 1024,
+		height: 608,
+		duration_seconds: 4,
+		steps: 5,
+		seed: 42,
+		profile: { version: 2 },
+		reference: { mime: "image/webp" },
+	})
+	expect(input.prompt).toContain("Smiling, she waves beneath an olive tree.")
+	expect(input.prompt).toContain("<Picture 1>")
+	expect(input.prompt).toContain("Her pose, gaze and expression follow the requested action")
+	expect(input.prompt).toContain("graphic cel-shaded")
+	expect(input.prompt).not.toContain("open book")
+	expect(forwarded).toBe(signal)
+	expect(result).toMatchObject({ ok: true, data: { video_job_id: "stable-job" } })
+	expect(waitForVideo).not.toHaveBeenCalled()
+})
+it("reconnects to an accepted job without reopening references or resubmitting", async () => {
+	vi.mocked(videoJobStatus).mockResolvedValue({ id: "stable-job", status: "running" })
+	await tool("generate_video").execute(
+		{ prompt: "scene", reference_image: "/missing/reference.jpg" },
+		{ parentJobId: "stable-job" },
+	)
+	expect(submitVideo).not.toHaveBeenCalled()
+})
+it("supports a generic text-only clip without adding Clara's appearance or style", async () => {
+	await tool("generate_video").execute(
+		{ prompt: "A paper boat drifts across a puddle.", width: 608, height: 1024, duration_seconds: 1 },
+		{ parentJobId: "generic-job" },
+	)
+	expect(submitVideo).toHaveBeenCalledWith(
+		expect.objectContaining({
+			prompt: "A paper boat drifts across a puddle.",
+			width: 608,
+			height: 1024,
+			duration_seconds: 1,
+		}),
+		undefined,
+	)
+	expect(vi.mocked(submitVideo).mock.calls[0][0].reference).toBeUndefined()
+})
+it.each([
+	{ duration_seconds: 0 },
+	{ duration_seconds: 1.1 },
+	{ width: 1000 },
+	{ steps: 0 },
+	{ seed: -1 },
+	{ width: 1536, height: 1536 },
+	{ prompt: "" },
+])("rejects invalid settings before accepting inference %j", async (args) => {
+	await expect(
+		tool("generate_video").execute({ prompt: "scene", ...args }, { parentJobId: "bad-job" }),
+	).rejects.toThrow()
+	expect(submitVideo).not.toHaveBeenCalled()
+})
+it("rejects identity and style overrides on the specialized tool", async () => {
+	await expect(
+		tool("generate_clara_animation").execute(
+			{ prompt: "Waving", reference_image: "/other.jpg" },
+			{ parentJobId: "bad-job" },
+		),
+	).rejects.toThrow("does not accept")
+	expect(submitVideo).not.toHaveBeenCalled()
+})
+it("publishes completed video and preview as user-owned assets", async () => {
+	vi.mocked(saveAssetFile).mockImplementation((_path, filename, mimeType) =>
+		Promise.resolve({
+			id: filename,
+			filename,
+			mimeType,
+			sizeBytes: 100,
+			url: `/api/assets/${filename}`,
+		}),
+	)
+	const result = await completeVideo({
+		id: "finished",
+		status: "succeeded",
+		result: {
+			video_path: "/output/video.mp4",
+			thumbnail_path: "/output/frame.png",
+			report_path: "/output/report.json",
+			width: 1024,
+			height: 608,
+			duration_seconds: 4,
+		},
+	})
+	expect(result).toMatchObject({
+		ok: true,
+		attachments: [{ assetId: "video.mp4" }],
+		data: { thumbnail_asset_id: "video-preview.png" },
+	})
+	expect(saveAssetFile).toHaveBeenCalledWith("/output/video.mp4", "video.mp4", "video/mp4")
+})
+it("preserves cancellation and uncertain outcomes without inventing attachments", async () => {
+	expect(await completeVideo({ id: "x", status: "running" })).toBeNull()
+	expect(await completeVideo({ id: "x", status: "unknown" })).toMatchObject({
+		ok: false,
+		data: { outcomeUnknown: true },
+	})
+	expect(await completeVideo({ id: "x", status: "cancelled" })).toMatchObject({
+		ok: false,
+		data: { cancelled: true },
+	})
+	expect(saveAssetFile).not.toHaveBeenCalled()
+})

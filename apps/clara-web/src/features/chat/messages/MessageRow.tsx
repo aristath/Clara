@@ -1,3 +1,4 @@
+import { MessageVideo } from "./MessageVideo"
 import {
 	displayText,
 	normalizeContent,
@@ -132,6 +133,8 @@ export function MessageRow({
 					}
 					if (part.type === "audio")
 						return <MessageAudio key={`audio:${part.assetId}:${index}`} part={part} />
+					if (part.type === "video")
+						return <MessageVideo key={`video:${part.assetId}:${index}`} part={part} />
 					return <MessageImages key={`image:${part.assetId}:${index}`} images={[part]} />
 				})}
 			</div>

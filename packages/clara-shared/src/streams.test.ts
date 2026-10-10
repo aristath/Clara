@@ -98,6 +98,13 @@ describe("structured chat streams", () => {
 		expect(result.type).toBe("error")
 		expect(content.parts).toMatchObject([image])
 	})
+	it("retains a playable video through streaming, persistence and reconnect", async () => {
+		const video = { type: "video" as const, assetId: "video-1", filename: "video.mp4", mimeType: "video/mp4" }
+		expect(parseChatStreamLine(JSON.stringify(video))).toMatchObject(video)
+		expect(parseChatStreamLine(JSON.stringify({ ...video, mimeType: "text/html" }))).toBeNull()
+		const result = await readChatStream(streamLines([{ ...video, eventIndex: 0 }]))
+		expect(result).toMatchObject({ type: "message", content: { parts: [video] } })
+	})
 	it("retains playable audio, transcript and reconnect cursor through structured streaming", async () => {
 		const audio = {
 			type: "audio" as const,

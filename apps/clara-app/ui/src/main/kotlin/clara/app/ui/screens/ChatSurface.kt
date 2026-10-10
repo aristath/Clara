@@ -2612,6 +2612,7 @@ private fun ChatMessageRow(
 						is ChatPart.ExternalContext -> ExternalContextPart(part)
 						is ChatPart.Image -> ChatImagePart(repository, part, imageActions, connected)
 						is ChatPart.Audio -> ChatAudioPart(repository, part, imageActions, connected, audioPlayer)
+						is ChatPart.Video -> ChatVideoPart(repository, part, imageActions, connected)
 						is ChatPart.Tool -> ToolPart(part)
 						is ChatPart.Thinking -> ThinkingPart(part, initiallyExpanded = message.live)
 					}

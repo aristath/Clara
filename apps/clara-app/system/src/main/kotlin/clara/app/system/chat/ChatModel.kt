@@ -106,6 +106,12 @@ sealed interface ChatPart {
 		val sizeBytes: Long? = null,
 	) : ChatPart
 
+	data class Video(
+		val assetId: String,
+		val filename: String,
+		val mimeType: String,
+	) : ChatPart
+
 	data class Tool(
 		val name: String,
 		val detail: String,
@@ -1080,7 +1086,7 @@ internal class BufferedChatStream(
 					}
 				}
 
-				"tool_call", "tool_result", "image", "audio" -> parts += event
+				"tool_call", "tool_result", "image", "audio", "video" -> parts += event
 			}
 		}
 		return buildJsonObject {

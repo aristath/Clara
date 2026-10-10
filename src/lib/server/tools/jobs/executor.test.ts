@@ -39,6 +39,46 @@ function deferred<T>() {
 	})
 	return { promise, resolve }
 }
+
+it("retains a remote video's GPU reservation between polls and releases it on completion", async () => {
+	let done = false
+	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "accepted" }))
+	const { store, executor } = setup({
+		execute,
+		track: (job) => (job.callId === "video" ? [{ kind: "video", id: "remote" }] : []),
+		holdPendingResources: (job) => job.external.some((external) => external.kind === "video"),
+		poll: () => Promise.resolve(done ? { ok: true, text: "video completed" } : null),
+	})
+	const video = create(store, { callId: "video", resources: ["test:video-gpu"] })
+	await executor.tick()
+	await settle()
+	expect(store.get(video.id)?.status).toBe("pending")
+	const image = create(store, { callId: "image", resources: ["test:video-gpu"] })
+	await executor.tick()
+	await settle()
+	expect(store.get(image.id)?.status).toBe("queued")
+	expect(execute).toHaveBeenCalledOnce()
+	done = true
+	expect((await executor.wait(video.id, undefined, 2000)).status).toBe("succeeded")
+	expect((await executor.wait(image.id, undefined, 2000)).status).toBe("succeeded")
+})
+
+it("restores a pending video's GPU reservation before starting another queued GPU job", async () => {
+	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "new generation" }))
+	const { store, executor } = setup({
+		execute,
+		holdPendingResources: () => true,
+		poll: () => Promise.resolve(null),
+	})
+	const waitingImage = create(store, { callId: "image", resources: ["test:recovered-video-gpu"] })
+	const video = create(store, { callId: "video", resources: ["test:recovered-video-gpu"] })
+	store.claim(video.id)
+	store.pending(video.id, [{ kind: "video", id: "remote" }], { ok: true, text: "accepted" })
+	await executor.recover()
+	await settle()
+	expect(store.get(waitingImage.id)?.status).toBe("queued")
+	expect(execute).not.toHaveBeenCalled()
+})
 async function settle() {
 	await new Promise((done) => setTimeout(done, 0))
 }

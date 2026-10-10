@@ -94,6 +94,12 @@ internal object DisplayContent {
 						)
 					}
 
+					"video" -> {
+						val assetId = po["assetId"]?.jsonPrimitive?.content?.takeIf(String::isNotBlank) ?: continue
+						val mime = po["mimeType"]?.jsonPrimitive?.content?.takeIf { it.startsWith("video/") } ?: continue
+						rich += ChatPart.Video(assetId, po["filename"]?.jsonPrimitive?.content ?: "video.mp4", mime)
+					}
+
 					"external_context" -> {
 						val source = (po["source"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank) ?: continue
 						rich +=
