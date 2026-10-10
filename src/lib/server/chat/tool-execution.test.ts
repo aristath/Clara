@@ -41,6 +41,29 @@ function exposure(input: { result?: string | ToolResult; discovery?: boolean; er
 }
 
 describe("executeToolCalls", () => {
+	it("emits a saved video as a playable attachment instead of dropping it", async () => {
+		mocks.getAsset.mockReturnValue({
+			id: "video-1",
+			filename: "video.mp4",
+			mimeType: "video/mp4",
+			url: "/api/assets/video-1",
+			sizeBytes: 100,
+		})
+		const onParts = vi.fn<NonNullable<Parameters<typeof executeToolCalls>[0]["onParts"]>>()
+		await executeToolCalls({
+			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [toolCall("generate_video")],
+			workspace: "/tmp",
+			toolExposure: exposure({
+				result: { ok: true, text: "Done", attachments: [{ assetId: "video-1", alt: "Video" }] },
+			}),
+			onParts,
+		})
+		expect(onParts.mock.calls.flatMap(([parts]) => parts)).toContainEqual(
+			expect.objectContaining({ type: "video", assetId: "video-1", mimeType: "video/mp4" }),
+		)
+	})
 	beforeEach(() => {
 		mocks.emitChatActivity.mockReset()
 		mocks.getAsset.mockReset()

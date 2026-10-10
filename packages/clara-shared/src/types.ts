@@ -38,6 +38,10 @@ export interface AudioPart {
 	source?: "generated" | "tool"
 }
 
+export interface VideoPart extends Omit<ImagePart, "type"> {
+	type: "video"
+}
+
 export interface ToolCallPart {
 	type: "tool_call"
 	/** Provider tool-call id; pairs with the matching ToolResultPart. */
@@ -73,7 +77,14 @@ export interface ExternalContextPart {
 
 export type ChatAttachmentPart = ImagePart | ExternalContextPart
 
-export type MessagePart = TextPart | ImagePart | AudioPart | ToolCallPart | ToolResultPart | ExternalContextPart
+export type MessagePart =
+	| TextPart
+	| ImagePart
+	| AudioPart
+	| VideoPart
+	| ToolCallPart
+	| ToolResultPart
+	| ExternalContextPart
 
 // version 1: text/image/audio only. version 2: may also carry tool_call/tool_result parts.
 // version 3: may also carry explicitly untrusted external context.
@@ -627,6 +638,7 @@ export type ChatStreamEvent = (
 	| ToolResultPart
 	| ImagePart
 	| AudioPart
+	| VideoPart
 	| { type: "context"; usage: ChatContextUsage }
 	// `compact` is retained only for reading streams from older Core versions.
 	// New Core versions emit a distinct event that stale clients do not interpret
@@ -882,7 +894,7 @@ export function displayText(content: MessageContent): string {
 			if (part.type === "text") return part.text
 			// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- `||` intentionally falls through on an empty-string alt/filename to the next label source; `??` would keep "" and firstNonEmpty would trim the verbatim display label, both changing rendered output
 			const label = (part.type === "image" ? part.alt : undefined) || part.filename || part.type
-			return `[${part.type === "audio" ? "Audio" : "Image"}: ${label}]`
+			return `[${part.type === "audio" ? "Audio" : part.type === "video" ? "Video" : "Image"}: ${label}]`
 		})
 	return parts.join("\n").trim()
 }
@@ -947,9 +959,13 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				source: raw.source === "generated" || raw.source === "tool" ? raw.source : undefined,
 			})
 		}
-		if (raw.type === "image" && typeof raw.assetId === "string") {
+		if (
+			(raw.type === "image" ||
+				(raw.type === "video" && typeof raw.mimeType === "string" && raw.mimeType.startsWith("video/"))) &&
+			typeof raw.assetId === "string"
+		) {
 			normalized.push({
-				type: "image",
+				type: raw.type,
 				assetId: raw.assetId,
 				mimeType: typeof raw.mimeType === "string" ? raw.mimeType : "application/octet-stream",
 				filename: typeof raw.filename === "string" ? raw.filename : "image",

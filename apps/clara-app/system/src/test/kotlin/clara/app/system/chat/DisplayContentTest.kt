@@ -6,6 +6,15 @@ import org.junit.jupiter.api.Test
 
 class DisplayContentTest {
 	@Test
+	fun `generated videos survive history and live stream rendering`() {
+		val video = """{"type":"video","assetId":"video-1","filename":"video.mp4","mimeType":"video/mp4"}"""
+		val expected = ChatPart.Video("video-1", "video.mp4", "video/mp4")
+		assertEquals(listOf(expected), DisplayContent.render("""{"version":1,"parts":[$video]}""").parts)
+		val stream = BufferedChatStream(startedAt = 1_000)
+		stream.append(1L, kotlinx.serialization.json.Json.parseToJsonElement(video) as kotlinx.serialization.json.JsonObject)
+		assertEquals(listOf(expected), DisplayContent.render(stream.content()).parts)
+	}
+	@Test
 	fun `speech audio retains its transcript through history and live stream rendering`() {
 		val audio = """{"type":"audio","assetId":"speech-1","filename":"clara.wav","mimeType":"audio/wav","transcript":"Hello","sizeBytes":2000}"""
 		val expected = ChatPart.Audio("speech-1", "clara.wav", "audio/wav", "Hello", 2000)
@@ -163,6 +172,7 @@ $detail
 					is ChatPart.Tool -> "${if (part.error) "Error" else if (part.result) "Result" else "Call"}:${part.detail}"
 					is ChatPart.Image -> "Image"
 					is ChatPart.Audio -> "Audio"
+			is ChatPart.Video -> "Video"
 					is ChatPart.ExternalContext -> "External context"
 				}
 			},
@@ -233,6 +243,7 @@ $detail
 			is ChatPart.Tool -> "${if (part.result) "Result" else "Call"}:${part.detail}"
 			is ChatPart.Image -> "Image"
 			is ChatPart.Audio -> "Audio"
+			is ChatPart.Video -> "Video"
 			is ChatPart.ExternalContext -> "External context"
 		}
 }

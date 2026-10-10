@@ -11,7 +11,10 @@ const MESSAGE_FLUSH_DELAY_MS = 50
 const MESSAGE_FLUSH_MAX_CHARS = 512
 
 export type ChatRunStatus = "running" | "done" | "error" | "cancelled"
-type MessageStreamEvent = Extract<ChatStreamEvent, { type: "text" | "tool_call" | "tool_result" | "image" | "audio" }>
+type MessageStreamEvent = Extract<
+	ChatStreamEvent,
+	{ type: "text" | "tool_call" | "tool_result" | "image" | "audio" | "video" }
+>
 
 /** A user message persisted to the session and awaiting delivery to a running turn. */
 export interface SteeredMessage {
@@ -319,7 +322,8 @@ function assistantMessageContent(run: ChatRun, pending: MessageStreamEvent[] = [
 			event.type === "tool_call" ||
 			event.type === "tool_result" ||
 			event.type === "image" ||
-			event.type === "audio"
+			event.type === "audio" ||
+			event.type === "video"
 		) {
 			parts.push(event)
 		}
@@ -364,7 +368,7 @@ function commitMessageEvents(run: ChatRun, events: MessageStreamEvent[]): void {
 	const now = Date.now()
 	for (const event of events) {
 		if (event.type === "text") run.assistantContent += event.text
-		else if (event.type !== "image" && event.type !== "audio") run.toolParts.push(event)
+		else if (event.type !== "image" && event.type !== "audio" && event.type !== "video") run.toolParts.push(event)
 		run.streamEvents.push(event)
 	}
 	run.updatedAt = now
@@ -384,7 +388,9 @@ function assistantHasContent(run: ChatRun, pending: MessageStreamEvent[]): boole
 	if (
 		run.assistantContent.trim() !== "" ||
 		run.toolParts.length > 0 ||
-		run.streamEvents.slice(run.messageEventStart).some((event) => event.type === "image" || event.type === "audio")
+		run.streamEvents
+			.slice(run.messageEventStart)
+			.some((event) => event.type === "image" || event.type === "audio" || event.type === "video")
 	)
 		return true
 	return pending.some((event) => event.type !== "text" || event.text.trim() !== "")

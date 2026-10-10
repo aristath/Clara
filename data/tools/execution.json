@@ -1725,5 +1725,13 @@
 	"write_file": {
 		"mode": "async",
 		"resource": "files"
+	},
+	"generate_clara_animation": {
+		"mode": "async",
+		"resource": "gpu"
+	},
+	"generate_video": {
+		"mode": "async",
+		"resource": "gpu"
 	}
 }

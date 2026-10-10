@@ -95,7 +95,10 @@ async function dispatch(mode: "async" | "wait" = "async") {
 	})
 }
 
-it("returns an acceptance before inference finishes and attaches the result to the original completed message", async () => {
+it.each([
+	["image", "image/png"],
+	["video", "video/mp4"],
+])("attaches a completed %s to the original message exactly once", async (type, mimeType) => {
 	const ack = await dispatch()
 	expect(ack.execution?.status).toBe("accepted")
 	persistAcknowledgement(ack)
@@ -103,7 +106,7 @@ it("returns an acceptance before inference finishes and attaches the result to t
 	mocks.getAsset.mockReturnValue({
 		id: "image",
 		filename: "image.png",
-		mimeType: "image/png",
+		mimeType,
 		url: "/api/assets/image",
 	})
 	resolve({ ok: true, text: "Image generated.", attachments: [{ assetId: "image" }] })
@@ -117,7 +120,7 @@ it("returns an acceptance before inference finishes and attaches the result to t
 		content: string
 	}
 	const parts = normalizeContent(row.content).parts
-	expect(parts).toContainEqual(expect.objectContaining({ type: "image", assetId: "image" }))
+	expect(parts).toContainEqual(expect.objectContaining({ type, assetId: "image" }))
 	expect(parts.filter((p) => p.type === "tool_result" && p.id === "call")).toHaveLength(1)
 	expect(parts.filter((p) => p.type === "tool_result" && p.id.startsWith("job-result:"))).toHaveLength(1)
 	await executor.tick()

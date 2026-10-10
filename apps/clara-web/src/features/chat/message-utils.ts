@@ -30,6 +30,7 @@ export function hasMessageBody(message: LocalChatMessage): boolean {
 		(part) =>
 			part.type === "image" ||
 			part.type === "audio" ||
+			part.type === "video" ||
 			part.type === "external_context" ||
 			part.type === "tool_call" ||
 			part.type === "tool_result" ||

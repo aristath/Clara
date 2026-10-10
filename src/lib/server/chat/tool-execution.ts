@@ -4,6 +4,7 @@ import {
 	type ToolCallPart,
 	type ImagePart,
 	type AudioPart,
+	type VideoPart,
 	imagePartFromAsset,
 	type ToolResultPart,
 } from "@clara/shared"
@@ -27,7 +28,7 @@ export interface ExecuteToolCallsInput {
 	maxContextBytes?: number
 	acceptedJobIds?: string[]
 	/** Canonical parts emitted in execution order. */
-	onParts?: (parts: (ToolCallPart | ToolResultPart | ImagePart | AudioPart)[]) => void
+	onParts?: (parts: (ToolCallPart | ToolResultPart | ImagePart | AudioPart | VideoPart)[]) => void
 }
 
 export async function executeToolCalls(
@@ -42,7 +43,7 @@ export async function executeToolCalls(
 		let result: string
 		let resultId: string | undefined
 		let resultUpdatedAt: number | undefined
-		const attachments: (ImagePart | AudioPart)[] = []
+		const attachments: (ImagePart | AudioPart | VideoPart)[] = []
 		let startedEmitted = false
 		const discovery = input.toolExposure.isDiscoveryTool(name)
 		try {
@@ -79,7 +80,12 @@ export async function executeToolCalls(
 				for (const ref of output.attachments ?? []) {
 					try {
 						const asset = getAsset(ref.assetId)
-						if (!asset || (!asset.mimeType.startsWith("image/") && !asset.mimeType.startsWith("audio/")))
+						if (
+							!asset ||
+							(!asset.mimeType.startsWith("image/") &&
+								!asset.mimeType.startsWith("audio/") &&
+								!asset.mimeType.startsWith("video/"))
+						)
 							throw new Error("Attachment asset unavailable")
 						if (!attachments.some((part) => part.assetId === asset.id))
 							attachments.push(
@@ -94,7 +100,11 @@ export async function executeToolCalls(
 											transcript: ref.transcript,
 											source: "tool",
 										}
-									: { ...imagePartFromAsset(asset, { source: "tool" }), alt: ref.alt },
+									: {
+											...imagePartFromAsset(asset, { source: "tool" }),
+											type: asset.mimeType.startsWith("video/") ? "video" : "image",
+											alt: ref.alt,
+										},
 							)
 					} catch {
 						// The generation job already succeeded. A metadata lookup failure must

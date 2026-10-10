@@ -6,6 +6,7 @@ import { resultJobStatus } from "./outcome"
 export interface JobBackend {
 	isCoordinator?(job: ToolJob): boolean
 	canResume?(job: ToolJob): boolean
+	holdPendingResources?(job: ToolJob): boolean
 	execute(job: ToolJob, signal: AbortSignal): Promise<ToolResult>
 	track?(job: ToolJob, result: ToolResult): ExternalJob[]
 	poll?(job: ToolJob, signal: AbortSignal): Promise<ToolResult | null>
@@ -48,6 +49,11 @@ export class ToolJobExecutor {
 		if (this.stopped || this.pumping) return
 		this.pumping = true
 		try {
+			// Remote video work keeps its GPU reservation between polls and across
+			// server recovery, until worker shutdown is confirmed by the backend.
+			for (const job of this.store.list(["pending"]))
+				if (this.backend.holdPendingResources?.(job))
+					for (const key of job.resources) resourceOwners.set(key, job.id)
 			for (const job of this.store.list(["queued", "pending"])) {
 				if (this.active.has(job.id)) continue
 				const coordinator = this.backend.isCoordinator?.(job) ?? false
@@ -116,6 +122,8 @@ export class ToolJobExecutor {
 		}
 	}
 	private release(job: ToolJob): void {
+		const current = this.store.get(job.id)
+		if (current?.status === "pending" && this.backend.holdPendingResources?.(current)) return
 		for (const key of job.resources) if (resourceOwners.get(key) === job.id) resourceOwners.delete(key)
 	}
 	private async run(job: ToolJob, signal: AbortSignal): Promise<void> {
@@ -199,11 +207,16 @@ export class ToolJobExecutor {
 				// observation proves a terminal state; never claim it was undone.
 			} else this.store.finish(id, "cancelled", { ok: false, text: "Tool job cancelled." })
 		}
-		return this.store.get(id)!
+		const result = this.store.get(id)!
+		if (terminalJobStatuses.includes(result.status)) this.release(result)
+		return result
 	}
 	async shutdown(): Promise<void> {
 		this.stopped = true
 		for (const item of this.active.values()) item.abort.abort()
 		await Promise.allSettled([...this.active.values()].map((item) => item.promise))
+		if (this.store.db.open)
+			for (const job of this.store.list())
+				for (const key of job.resources) if (resourceOwners.get(key) === job.id) resourceOwners.delete(key)
 	}
 }
