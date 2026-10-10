@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
 	recording: false,
 	inputs: vi.fn(),
 	require: vi.fn(),
+	interrupt: vi.fn(),
 	submit: vi.fn<(sessionId: string, text: string) => void>(),
 	save: vi.fn(),
 	stream: vi.fn(),
@@ -62,6 +63,7 @@ vi.mock("../integrations/audio-output", () => ({ isAudioPlaybackActive: () => mo
 vi.mock("../integrations/asr-stream", () => ({ openRecognitionStream: mocks.stream }))
 vi.mock("../chat/assets", () => ({ saveAssetBuffer: mocks.save }))
 vi.mock("./voice-command", () => ({
+	interruptVoiceReply: mocks.interrupt,
 	requireVoiceChat: mocks.require,
 	stripWakePhrase: (text: string) => text.replace(/^Clara[. ]*/, ""),
 	submitVoiceCommand: mocks.submit,
@@ -75,6 +77,8 @@ function child() {
 		signalCode: null as string | null,
 		kill: vi.fn(),
 	})
+	// The detector process consumes PCM continuously, including during long utterances.
+	process.stdin.resume()
 	process.kill.mockImplementation(() => {
 		process.signalCode = "SIGTERM"
 		queueMicrotask(() => process.emit("close"))
@@ -141,6 +145,7 @@ it("keeps ambient microphone audio in memory and sends/saves nothing before a wa
 	expect(voiceListenerStatus().phase).toBe("listening")
 	expect(mocks.stream).not.toHaveBeenCalled()
 	expect(mocks.save).not.toHaveBeenCalled()
+	expect(mocks.interrupt).not.toHaveBeenCalled()
 	expect(mocks.spawn.mock.calls[1][1]).toEqual(
 		expect.arrayContaining(["--capture", "--device=jabra", "--property=node.dont-fallback=true"]),
 	)
@@ -148,11 +153,13 @@ it("keeps ambient microphone audio in memory and sends/saves nothing before a wa
 it("streams a wake command, ends on silence, saves no audio and dispatches only text to the selected chat", async () => {
 	await ready()
 	frame(0, true, true)
-	for (let index = 1; index < 30; index++) frame(index)
+	expect(mocks.interrupt).toHaveBeenCalledWith("selected")
+	expect(mocks.submit).not.toHaveBeenCalled()
+	for (let index = 1; index < 64; index++) frame(index)
 	await tick()
 	expect(
 		(mocks.stream.mock.results[0].value as ReturnType<typeof openRecognitionStream>).write,
-	).toHaveBeenCalledTimes(30)
+	).toHaveBeenCalledTimes(64)
 	expect(mocks.save).not.toHaveBeenCalled()
 	expect(mocks.submit).toHaveBeenCalledWith("selected", "Hello")
 	mocks.user = "another-user"
@@ -164,6 +171,52 @@ it("streams a wake command, ends on silence, saves no audio and dispatches only 
 		sessionId: null,
 	})
 })
+it.each(["wake", "always-on"] as const)(
+	"combines speech across pauses shorter than five seconds in %s mode",
+	async (mode) => {
+		mocks.settings().wakeWord.mode = mode
+		const combined = "First sentence. Second sentence."
+		const finish = vi.fn(() => Promise.resolve({ text: mode === "wake" ? `Clara. ${combined}` : combined }))
+		mocks.stream.mockReturnValue({ write: vi.fn(), cancel: vi.fn(), finish })
+		await ready()
+		frame(0, mode === "wake", true)
+		for (let index = 1; index < 63; index++) frame(index)
+		await tick()
+		expect(finish).not.toHaveBeenCalled()
+		expect(mocks.submit).not.toHaveBeenCalled()
+		frame(63, false, true)
+		for (let index = 64; index < 126; index++) frame(index)
+		await tick()
+		expect(voiceListenerStatus().phase).toBe("recording")
+		expect(finish).not.toHaveBeenCalled()
+		expect(mocks.stream).toHaveBeenCalledOnce()
+		expect(mocks.interrupt).toHaveBeenCalledOnce()
+		frame(126)
+		await tick()
+		expect(finish).toHaveBeenCalledOnce()
+		expect(mocks.submit).toHaveBeenCalledExactlyOnceWith("selected", combined)
+	},
+)
+
+it("still finalizes continuous speech at the 120-second limit", async () => {
+	mocks.settings().wakeWord.mode = "always-on"
+	const finish = vi.fn(() => Promise.resolve({ text: "Long utterance" }))
+	mocks.stream.mockReturnValue({ write: vi.fn(), cancel: vi.fn(), finish })
+	await ready()
+	frame(0, false, true)
+	const stream = mocks.stream.mock.results[0].value as ReturnType<typeof openRecognitionStream>
+	for (let index = 1; index < 1499; index++) {
+		frame(index, false, true)
+		if (index % 32 === 0) await tick()
+	}
+	expect(finish).not.toHaveBeenCalled()
+	frame(1499, false, true)
+	await tick()
+	expect(finish).toHaveBeenCalledOnce()
+	expect(stream.write).toHaveBeenCalledTimes(1500)
+	expect(mocks.submit).toHaveBeenCalledOnce()
+})
+
 it("suppresses wake events while Clara plays audio or an explicit recording owns capture", async () => {
 	await ready()
 	mocks.playback = true
@@ -173,6 +226,7 @@ it("suppresses wake events while Clara plays audio or an explicit recording owns
 	frame(1, true, true)
 	expect(voiceListenerStatus().phase).toBe("paused")
 	expect(mocks.stream).not.toHaveBeenCalled()
+	expect(mocks.interrupt).not.toHaveBeenCalled()
 })
 it("refuses disconnected microphones without choosing a different source", async () => {
 	mocks.inputs.mockResolvedValue({ inputs: [{ id: "other", available: true }] })
@@ -201,11 +255,11 @@ it("always-on starts on speech without a wake word and preserves a leading Clara
 	expect(mocks.stream).not.toHaveBeenCalled()
 	frame(10, false, true)
 	expect(voiceListenerStatus()).toMatchObject({ phase: "recording", mode: "always-on", wakeDetected: false })
-	for (let index = 11; index < 40; index++) frame(index)
+	for (let index = 11; index < 74; index++) frame(index)
 	await tick()
 	expect(mocks.submit).toHaveBeenCalledWith("selected", "Clara. Hello")
-	frame(40, false, true)
-	for (let index = 41; index < 70; index++) frame(index)
+	frame(74, false, true)
+	for (let index = 75; index < 138; index++) frame(index)
 	await tick()
 	expect(mocks.submit).toHaveBeenCalledTimes(2)
 	expect(mocks.stream).toHaveBeenCalledTimes(2)
@@ -219,7 +273,7 @@ it("does not submit empty transcripts in always-on mode", async () => {
 	})
 	await ready()
 	frame(0, false, true)
-	for (let index = 1; index < 30; index++) frame(index)
+	for (let index = 1; index < 64; index++) frame(index)
 	await tick()
 	expect(mocks.submit).not.toHaveBeenCalled()
 	expect(voiceListenerStatus().phase).toBe("listening")
@@ -255,15 +309,15 @@ it("buffers the start of the next always-on utterance while the previous transcr
 	mocks.stream.mockReturnValueOnce({ write: vi.fn(), cancel: vi.fn(), finish: vi.fn(() => result) })
 	await ready()
 	frame(0, false, true)
-	for (let index = 1; index < 30; index++) frame(index)
+	for (let index = 1; index < 64; index++) frame(index)
 	expect(voiceListenerStatus().phase).toBe("transcribing")
-	frame(30, false, true)
-	for (let index = 31; index < 45; index++) frame(index, false, true)
+	frame(64, false, true)
+	for (let index = 65; index < 79; index++) frame(index, false, true)
 	expect(mocks.stream).toHaveBeenCalledTimes(1)
 	finalize({ text: "First message" })
 	await tick()
 	expect(mocks.stream).toHaveBeenCalledTimes(2)
-	for (let index = 45; index < 70; index++) frame(index)
+	for (let index = 79; index < 142; index++) frame(index)
 	await tick()
 	expect(mocks.submit.mock.calls.map((call) => call[1])).toEqual(["First message", "Clara. Hello"])
 })
@@ -287,7 +341,7 @@ it("exposes wake detection immediately, replaces revisable live text, and clears
 	onPartial({ text: "Clara. Open my calendar" })
 	expect(voiceListenerStatus().partial).toBe("Open my calendar")
 	expect(mocks.submit).not.toHaveBeenCalled()
-	for (let index = 1; index < 30; index++) frame(index)
+	for (let index = 1; index < 64; index++) frame(index)
 	await tick()
 	expect(voiceListenerStatus()).toMatchObject({ phase: "listening", wakeDetected: false, partial: "" })
 	onPartial({ text: "late partial" })
@@ -328,7 +382,7 @@ it("does not submit a late final transcript after another client claims the same
 	})
 	await ready()
 	frame(0, true, true)
-	for (let index = 1; index < 30; index++) frame(index)
+	for (let index = 1; index < 64; index++) frame(index)
 	expect(voiceListenerStatus().phase).toBe("transcribing")
 	mocks.clientId = "new-client"
 	finalize({ text: "Clara. Late command" })
@@ -347,7 +401,7 @@ it("reports transcription errors with the live preview, without attaching or sav
 	frame(0, true, true)
 	const onPartial = mocks.stream.mock.calls[0][2] as (event: { text: string }) => void
 	onPartial({ text: "Clara. Incomplete words" })
-	for (let index = 1; index < 30; index++) frame(index)
+	for (let index = 1; index < 64; index++) frame(index)
 	await tick()
 	expect(voiceListenerStatus()).toMatchObject({
 		phase: "error",
@@ -398,7 +452,7 @@ it("a pause immediately prevents a late final transcript from being posted", asy
 	})
 	await ready()
 	frame(0, true, true)
-	for (let index = 1; index < 30; index++) frame(index)
+	for (let index = 1; index < 64; index++) frame(index)
 	expect(voiceListenerStatus().phase).toBe("transcribing")
 	mocks.paused = true
 	finalize({ text: "Clara. Do not post this interrupted command" })

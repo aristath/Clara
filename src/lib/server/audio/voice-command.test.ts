@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
-import { requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-command"
+import { interruptVoiceReply, requireVoiceChat, stripWakePhrase, submitVoiceCommand } from "./voice-command"
 const mocks = vi.hoisted(() => ({
 	get: vi.fn(),
 	locked: vi.fn(),
@@ -68,6 +68,36 @@ it("interrupts an active turn and waits for cancellation before starting the new
 	expect(unsubscribe).toHaveBeenCalledOnce()
 	expect(mocks.start).toHaveBeenCalledOnce()
 })
+it("interrupts on speech onset without persisting text or scheduling a reply", () => {
+	const run = {}
+	mocks.active.mockReturnValue(run)
+	interruptVoiceReply("selected")
+	expect(mocks.abort).toHaveBeenCalledWith(run)
+	expect(mocks.append).not.toHaveBeenCalled()
+	expect(mocks.start).not.toHaveBeenCalled()
+	expect(mocks.onComplete).not.toHaveBeenCalled()
+})
+
+it.each([false, true])(
+	"speech onset cancels a pending voice restart even if completion was already delivered: %s",
+	async (completed) => {
+		const unsubscribe = vi.fn()
+		mocks.onComplete.mockReturnValue(unsubscribe)
+		mocks.running.mockReturnValue(true)
+		submitVoiceCommand("selected", "Previous utterance")
+		const onComplete = mocks.onComplete.mock.calls[0][0]
+		if (completed) onComplete({ sessionId: "selected" })
+		interruptVoiceReply("selected")
+		mocks.running.mockReturnValue(false)
+		if (!completed) onComplete({ sessionId: "selected" })
+		await Promise.resolve()
+		expect(unsubscribe).toHaveBeenCalledOnce()
+		expect(mocks.start).not.toHaveBeenCalled()
+		submitVoiceCommand("selected", "New combined utterance")
+		expect(mocks.start).toHaveBeenCalledOnce()
+	},
+)
+
 it("refuses missing, locked or archived chats before writing a message", () => {
 	mocks.get.mockReturnValue(null)
 	expect(() => requireVoiceChat("other-user-chat")).toThrow(/missing/)

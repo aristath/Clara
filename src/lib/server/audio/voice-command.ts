@@ -27,7 +27,18 @@ export function requireVoiceChat(sessionId: string) {
 	return session
 }
 
-const pendingReplies = new Set<string>()
+const pendingReplies = new Map<string, { unsubscribe: () => void }>()
+
+/** Called at speech onset; do not start another reply until a transcript is submitted. */
+export function interruptVoiceReply(sessionId: string) {
+	requireVoiceChat(sessionId)
+	const key = `${currentUserId()}:${sessionId}`
+	pendingReplies.get(key)?.unsubscribe()
+	pendingReplies.delete(key)
+	const active = getChatRun(null, sessionId)
+	if (active) abortChatRun(active)
+}
+
 function startVoiceReply(sessionId: string) {
 	const session = requireVoiceChat(sessionId)
 	const { completion } = startPersistentChatRun({
@@ -56,13 +67,17 @@ export function submitVoiceCommand(sessionId: string, text: string) {
 		const userId = currentUserId(),
 			key = `${userId}:${sessionId}`
 		if (pendingReplies.has(key)) return
-		pendingReplies.add(key)
-		const unsubscribe = onChatRunComplete((run) => {
+		const pending: { unsubscribe: () => void } = { unsubscribe: () => undefined }
+		pendingReplies.set(key, pending)
+		pending.unsubscribe = onChatRunComplete((run) => {
 			if (run.sessionId !== sessionId || currentUserId() !== userId) return
-			unsubscribe()
-			pendingReplies.delete(key)
+			if (pendingReplies.get(key) !== pending) return
+			pending.unsubscribe()
+			pending.unsubscribe = () => undefined
 			queueMicrotask(() =>
 				runWithUserContext(userId, () => {
+					if (pendingReplies.get(key) !== pending) return
+					pendingReplies.delete(key)
 					try {
 						if (!hasRunningChatRun(sessionId)) startVoiceReply(sessionId)
 					} catch {
