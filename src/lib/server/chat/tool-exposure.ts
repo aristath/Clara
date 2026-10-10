@@ -11,7 +11,12 @@ import {
 	type ToolContext,
 	type ToolResult,
 } from "../tools/registry"
-import { filterToolsForProfile, type ToolPermissionScope } from "../tools/permissions"
+import {
+	advancedToolsEnabled,
+	assertToolAllowed,
+	filterToolsForProfile,
+	type ToolPermissionScope,
+} from "../tools/permissions"
 import {
 	executionDefinition,
 	splitExecutionArguments,
@@ -68,6 +73,7 @@ export function createRunToolExposure(input: {
 	const bindings = new Map<string, ResolvedToolBinding>()
 	const openedParents = new Set<string>()
 	const builtinParentIds = new Set<string>()
+	let advanced = advancedToolsEnabled(input.permissionScope)
 
 	for (const binding of builtinBindings(
 		{ ...input.toolContext, signal: input.signal ?? input.toolContext?.signal, modelFacing: true },
@@ -76,8 +82,23 @@ export function createRunToolExposure(input: {
 		addBinding(bindings, binding)
 		builtinParentIds.add(binding.parentId)
 	}
+	const syncBuiltinBindings = () => {
+		const enabled = advancedToolsEnabled(input.permissionScope)
+		if (enabled === advanced) return
+		advanced = enabled
+		for (const [name, binding] of bindings) if (binding.catalog.source === "builtin") bindings.delete(name)
+		builtinParentIds.clear()
+		for (const binding of builtinBindings(
+			{ ...input.toolContext, signal: input.signal ?? input.toolContext?.signal, modelFacing: true },
+			input.permissionScope,
+		)) {
+			addBinding(bindings, binding)
+			builtinParentIds.add(binding.parentId)
+		}
+	}
 
 	const syncMcpBindings = (): void => {
+		syncBuiltinBindings()
 		for (const [name, binding] of bindings) {
 			if (binding.catalog.source === "mcp") bindings.delete(name)
 		}
@@ -118,6 +139,7 @@ export function createRunToolExposure(input: {
 		},
 		isDiscoveryTool: (name) => DISCOVERY_TOOL_NAME_SET.has(name),
 		dispatch: async (name, inputArgs, callId, owner) => {
+			assertToolAllowed(input.permissionScope, name)
 			const { recoveryJobIds, ...jobOwner } = owner
 			const { args, options } = splitExecutionArguments(inputArgs)
 			if (DISCOVERY_TOOL_NAME_SET.has(name)) {
@@ -186,6 +208,8 @@ export function createRunToolExposure(input: {
 			})
 		},
 		execute: async (name, args) => {
+			syncBuiltinBindings()
+			assertToolAllowed(input.permissionScope, name)
 			if (name === "capability_groups") {
 				syncMcpBindings()
 				return JSON.stringify({
@@ -299,6 +323,7 @@ function builtinBindings(
 				catalog: { ...catalog, descriptionSource: "clara" },
 				parentId: `core:${categorySlug(catalog.category)}`,
 				execute: async (args: Record<string, unknown>, signal?: AbortSignal) => {
+					assertToolAllowed(scope, name)
 					const result = await callBuiltinTool(name, args, signal ? { ...context, signal } : context)
 					if (result === null)
 						throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))

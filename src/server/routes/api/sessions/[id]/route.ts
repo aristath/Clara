@@ -37,7 +37,12 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 			archived?: boolean
 			tts_enabled?: boolean
 			listening_mode?: VoiceListeningMode
+			advanced_tools_enabled?: boolean
 		} = {}
+		if (body.advanced_tools_enabled !== undefined) {
+			if (typeof body.advanced_tools_enabled !== "boolean") error(400, "advanced_tools_enabled must be a boolean")
+			changes.advanced_tools_enabled = body.advanced_tools_enabled
+		}
 		if (body.tts_enabled !== undefined) {
 			if (typeof body.tts_enabled !== "boolean") error(400, "tts_enabled must be a boolean")
 			changes.tts_enabled = body.tts_enabled

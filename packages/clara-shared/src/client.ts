@@ -350,6 +350,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					archived?: boolean
 					tts_enabled?: boolean
 					listening_mode?: import("./types").VoiceListeningMode
+					advanced_tools_enabled?: boolean
 				},
 			) => request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}`, jsonInit("PUT", patch)),
 			markPrivate: (id: string, password: string) =>

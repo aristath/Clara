@@ -24,7 +24,7 @@ import { getToolJobExecutor } from "./service"
 export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Promise<string | ToolResult> {
 	signal.throwIfAborted()
 	const settings = expandSettings(await loadSettings())
-	assertToolAllowed(job.owner.profile ? { profile: job.owner.profile, settings } : undefined, job.name)
+	assertToolAllowed({ profile: job.owner.profile ?? "chat", settings, sessionId: job.owner.sessionId }, job.name)
 	if (["tool_job_wait", "tool_job_cancel"].includes(job.name))
 		getToolJobExecutor().store.assertNotAncestor(job.owner.parentJobId, job.args.job_id)
 	if (workflowNames.has(job.name)) return workflowCoordinator(getToolJobExecutor().store).start(job)

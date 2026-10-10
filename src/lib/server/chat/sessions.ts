@@ -15,6 +15,7 @@ import { isAutonomySessionMetadata } from "./internal-sessions"
 import { chatVoiceSettings } from "./voice-settings"
 import { parseSessionMetadata } from "./privacy"
 import type { VoiceListeningMode } from "@clara/shared"
+import { sessionAdvancedToolsEnabled } from "./advanced-tools"
 
 export interface SessionRow {
 	id: string
@@ -30,6 +31,7 @@ export interface SessionRow {
 	locked?: boolean
 	tts_enabled?: boolean
 	listening_mode?: VoiceListeningMode
+	advanced_tools_enabled?: boolean
 }
 
 export interface StoredChatMessage {
@@ -61,6 +63,7 @@ export function publicChatSession(session: SessionRow): SessionRow {
 		latest_message:
 			privacy.locked || !session.latest_message ? null : displayText(parseStoredContent(session.latest_message)),
 		...chatVoiceSettings(session),
+		advanced_tools_enabled: sessionAdvancedToolsEnabled(session.id),
 		private: privacy.private,
 		locked: privacy.locked,
 	}
@@ -107,12 +110,16 @@ export function updateChatSession(
 		archived?: boolean
 		tts_enabled?: boolean
 		listening_mode?: VoiceListeningMode
+		advanced_tools_enabled?: boolean
 	},
 ): SessionRow | null {
 	const existing = getChatSession(id)
 	if (!existing) return null
 	if (
-		(changes.name !== undefined || changes.tts_enabled !== undefined || changes.listening_mode !== undefined) &&
+		(changes.name !== undefined ||
+			changes.tts_enabled !== undefined ||
+			changes.listening_mode !== undefined ||
+			changes.advanced_tools_enabled !== undefined) &&
 		sessionIsLocked(existing)
 	)
 		throw new SessionLockedError()
@@ -157,10 +164,17 @@ export function updateChatSession(
 		}
 		if (changes.agent_id !== undefined) stmts.updateSessionAgent.run(changes.agent_id, now, id)
 		if (changes.archived !== undefined) stmts.updateSessionArchive.run(changes.archived ? now : null, now, id)
-		if (changes.tts_enabled !== undefined || changes.listening_mode !== undefined || changes.archived === true) {
+		if (
+			changes.tts_enabled !== undefined ||
+			changes.listening_mode !== undefined ||
+			changes.advanced_tools_enabled !== undefined ||
+			changes.archived === true
+		) {
 			const metadata = parseSessionMetadata(existing.meta)
 			if (changes.tts_enabled !== undefined) metadata.tts_enabled = changes.tts_enabled
 			if (changes.listening_mode !== undefined) metadata.listening_mode = changes.listening_mode
+			if (changes.advanced_tools_enabled !== undefined)
+				metadata.advanced_tools_enabled = changes.advanced_tools_enabled
 			if (changes.archived === true) metadata.listening_mode = "disabled"
 			stmts.updateSessionMeta.run(JSON.stringify(metadata), now, id)
 		}

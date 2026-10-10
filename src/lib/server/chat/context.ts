@@ -123,7 +123,11 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		signal: input.signal,
 	})
 	try {
-		const toolPermissionScope: ToolPermissionScope = { profile: worker?.system.profile ?? "chat", settings }
+		const toolPermissionScope: ToolPermissionScope = {
+			profile: worker?.system.profile ?? "chat",
+			settings,
+			sessionId: input.sessionId,
+		}
 		const toolExposure = createRunToolExposure({
 			toolContext,
 			mcpLease,

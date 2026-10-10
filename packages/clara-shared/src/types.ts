@@ -146,6 +146,7 @@ export interface SessionRow {
 	latest_message?: string | null
 	tts_enabled?: boolean
 	listening_mode?: VoiceListeningMode
+	advanced_tools_enabled?: boolean
 	private: boolean
 	locked: boolean
 }
