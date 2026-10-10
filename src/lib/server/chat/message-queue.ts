@@ -2,7 +2,7 @@ import { getSessionsHandle } from "../core/user-db"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { normalizeContent, serializeContent, type MessageContent } from "$lib/types/chat"
 import { appendChatMessage, chatSessionIsLocked, createChatSession, getChatSession } from "./sessions"
-import { getChatRun, hasRunningChatRun, startPersistentChatRun } from "./runner"
+import { enqueueSteer, getChatRun, getSteerableChatRun, hasRunningChatRun, startPersistentChatRun } from "./runner"
 import type { ChatRunPhase } from "@clara/shared"
 import type { ChatRun } from "./run-state"
 import { ToolJobStore, terminalJobStatuses, type JobOwner } from "../tools/jobs/store"
@@ -97,6 +97,34 @@ export function listQueuedChatMessages(sessionId: string): QueuedChatMessage[] {
 		.db.prepare("SELECT * FROM chat_message_queue WHERE session_id = ? AND status != 'done' ORDER BY id")
 		.all(sessionId) as QueueRow[]
 	return rows.map(view)
+}
+
+/** Reuse the durable send receipt for retry-safe delivery into an active run. */
+export function trySteerChatMessage(input: QueueChatInput & { sessionId: string }): number | null {
+	const db = getSessionsHandle().db
+	const delivery = db.transaction(() => {
+		const existing = db.prepare("SELECT * FROM chat_message_queue WHERE request_id = ?").get(input.requestId) as
+			| QueueRow
+			| undefined
+		if (existing) {
+			if (existing.session_id !== input.sessionId || existing.content !== serializeContent(input.content))
+				throw new QueueConflictError("requestId was already used for a different message")
+			if (existing.message_id !== null) return { messageId: existing.message_id }
+		}
+		const run = getSteerableChatRun(input.sessionId)
+		if (!run) return null
+		const receipt = queueChatMessage(input)
+		const message = appendChatMessage(input.sessionId, "user", input.content)
+		if (!message) throw new Error("Conversation is unavailable")
+		db.prepare("UPDATE chat_message_queue SET status='done', message_id=?, run_id=? WHERE id=?").run(
+			message.id,
+			run.id,
+			receipt.id,
+		)
+		return { messageId: message.id, run }
+	})()
+	if (delivery?.run) enqueueSteer(delivery.run, { messageId: delivery.messageId, content: input.content })
+	return delivery?.messageId ?? null
 }
 
 export function retryQueuedChatMessage(id: number, sessionId: string): boolean {

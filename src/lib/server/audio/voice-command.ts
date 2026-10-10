@@ -1,5 +1,5 @@
 import { appendChatMessage, chatSessionIsLocked, getChatSession, loadChatMessages } from "../chat/sessions"
-import { enqueueSteer, getSteerableChatRun, hasRunningChatRun, startPersistentChatRun } from "../chat/runner"
+import { abortChatRun, getChatRun, hasRunningChatRun, startPersistentChatRun } from "../chat/runner"
 import { onChatRunComplete } from "../chat/run-state"
 import { currentUserId, runWithUserContext } from "../core/users"
 import type { MessageContent } from "@clara/shared"
@@ -42,20 +42,16 @@ function startVoiceReply(sessionId: string) {
 	void completion
 }
 
-/** Uses the same persisted message, steer and run paths as an ordinary chat send. */
+/** Persist speech, interrupt the current run, then reply after its cancellation settles. */
 export function submitVoiceCommand(sessionId: string, text: string) {
 	requireVoiceChat(sessionId)
 	const content: MessageContent = {
 		version: 2,
 		parts: [{ type: "text", text, source: "speech" }],
 	}
-	const active = getSteerableChatRun(sessionId)
+	const active = getChatRun(null, sessionId)
 	const message = appendChatMessage(sessionId, "user", content)
 	if (!message) throw new Error("The selected voice chat was deleted")
-	if (active) {
-		enqueueSteer(active, { messageId: message.id, content })
-		return
-	}
 	if (hasRunningChatRun(sessionId)) {
 		const userId = currentUserId(),
 			key = `${userId}:${sessionId}`
@@ -75,6 +71,7 @@ export function submitVoiceCommand(sessionId: string, text: string) {
 				}),
 			)
 		})
+		if (active) abortChatRun(active)
 		return
 	}
 	startVoiceReply(sessionId)

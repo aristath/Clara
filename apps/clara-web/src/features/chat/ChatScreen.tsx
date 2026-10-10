@@ -1,4 +1,5 @@
 import {
+	ClaraApiError,
 	deviceSettingsFromSettings,
 	displayText,
 	errorMessage,
@@ -601,11 +602,32 @@ export function ChatScreen() {
 			await runSlashCommand(item.text, { preserveComposer: true, targetSessionId: item.sessionId ?? undefined })
 		} else {
 			let targetSessionId = item.sessionId
+			const content = messageContentFromTextAndAttachments(item.text, item.attachments)
+			if (targetSessionId && item.attachments.length === 0) {
+				try {
+					const { messageId } = await clara.chat.steer(targetSessionId, content, undefined, item.key)
+					setSessionMessages(targetSessionId, (current) => {
+						if (current.some((message) => message.id === messageId)) return current
+						// The stream can deliver the assistant split before this acknowledgement.
+						const next = [...current]
+						const index = next.findIndex((message) => message.id !== undefined && message.id > messageId)
+						next.splice(index < 0 ? next.length : index, 0, { id: messageId, role: "user", content })
+						return next
+					})
+					await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
+					void reconnectActiveRun(targetSessionId)
+					outboxRef.current = outboxRef.current.filter((queued) => queued !== item)
+					updateOutbox()
+					return
+				} catch (error) {
+					if (!(error instanceof ClaraApiError) || error.status !== 404) throw error
+				}
+			}
 			const skill = parsed && enabledSkills.find((entry) => entry.id === parsed.name)
 			const { message } = await clara.chat.enqueue({
 				requestId: item.key,
 				sessionId: targetSessionId,
-				content: messageContentFromTextAndAttachments(item.text, item.attachments),
+				content,
 				temperature,
 				agentId: item.agentId,
 				...(skill ? { skillId: skill.id } : {}),

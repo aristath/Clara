@@ -12,6 +12,8 @@ import { ToolJobStore } from "../tools/jobs/store"
 const mocks = vi.hoisted(() => ({
 	handle: null as unknown as SessionsHandle,
 	start: vi.fn(),
+	steerable: vi.fn(),
+	steer: vi.fn(),
 	active: new Set<string>(),
 	locked: new Set<string>(),
 }))
@@ -28,6 +30,8 @@ vi.mock("./sessions", () => ({
 	}),
 }))
 vi.mock("./runner", () => ({
+	getSteerableChatRun: mocks.steerable,
+	enqueueSteer: mocks.steer,
 	getChatRun: (id: string) => runs.find((item) => item.run.id === id)?.run ?? null,
 	hasRunningChatRun: (id: string) => mocks.active.has(id),
 	startPersistentChatRun: mocks.start,
@@ -38,6 +42,7 @@ const runs: { run: ChatRun; finish: () => void }[] = []
 beforeEach(async () => {
 	vi.resetModules()
 	vi.clearAllMocks()
+	mocks.steerable.mockReturnValue(null)
 	mocks.active.clear()
 	mocks.locked.clear()
 	runs.length = 0
@@ -84,6 +89,30 @@ function enqueue(text: string, requestId = text, sessionId = "a") {
 async function settle() {
 	await new Promise((resolve) => setTimeout(resolve, 0))
 }
+
+it("acknowledges a retried steer only once even after the run finishes", () => {
+	const run = { id: "active" } as ChatRun
+	mocks.steerable.mockReturnValue(run)
+	const input = { requestId: "steer", sessionId: "a", content: textContent("New direction") }
+	const messageId = queue.trySteerChatMessage(input)
+	expect(messageId).toEqual(expect.any(Number))
+	expect(mocks.steer).toHaveBeenCalledWith(run, { messageId, content: input.content })
+	mocks.steerable.mockReturnValue(null)
+	expect(queue.trySteerChatMessage(input)).toBe(messageId)
+	expect(mocks.steer).toHaveBeenCalledOnce()
+	expect(queue.listQueuedChatMessages("a")).toEqual([])
+	expect(mocks.handle.db.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 1 })
+	expect(() => queue.trySteerChatMessage({ ...input, content: textContent("Different") })).toThrow(
+		/different message/,
+	)
+})
+
+it("leaves no receipt when there is no active run, allowing ordinary queue fallback", () => {
+	const input = { requestId: "idle", sessionId: "a", content: textContent("Next") }
+	expect(queue.trySteerChatMessage(input)).toBeNull()
+	expect(queue.listQueuedChatMessages("a")).toEqual([])
+	expect(queue.queueChatMessage(input).status).toBe("queued")
+})
 
 it("stores acknowledged messages durably with idempotency before any inference", () => {
 	const first = enqueue("first")

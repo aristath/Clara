@@ -5,10 +5,10 @@ const mocks = vi.hoisted(() => ({
 	locked: vi.fn(),
 	append: vi.fn(),
 	load: vi.fn(),
-	steerable: vi.fn(),
+	active: vi.fn(),
+	abort: vi.fn(),
 	running: vi.fn(),
 	start: vi.fn(),
-	enqueue: vi.fn(),
 	onComplete: vi.fn<(callback: (run: { sessionId: string }) => void) => () => void>(),
 }))
 vi.mock("../chat/sessions", () => ({
@@ -18,10 +18,10 @@ vi.mock("../chat/sessions", () => ({
 	loadChatMessages: mocks.load,
 }))
 vi.mock("../chat/runner", () => ({
-	getSteerableChatRun: mocks.steerable,
+	getChatRun: mocks.active,
+	abortChatRun: mocks.abort,
 	hasRunningChatRun: mocks.running,
 	startPersistentChatRun: mocks.start,
-	enqueueSteer: mocks.enqueue,
 }))
 vi.mock("../chat/run-state", () => ({ onChatRunComplete: mocks.onComplete }))
 beforeEach(() => {
@@ -52,12 +52,21 @@ it("persists only transcript text and starts the selected chat through its ordin
 	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "selected", agentId: "agent" }))
 	expect((mocks.start.mock.results[0].value as { run: Record<string, unknown> }).run).not.toHaveProperty("voiceReply")
 })
-it("steers an active turn synchronously without starting a second run", () => {
+it("interrupts an active turn and waits for cancellation before starting the new reply", async () => {
 	const run = {}
-	mocks.steerable.mockReturnValue(run)
+	mocks.active.mockReturnValue(run)
+	mocks.running.mockReturnValue(true)
+	const unsubscribe = vi.fn()
+	mocks.onComplete.mockReturnValue(unsubscribe)
 	submitVoiceCommand("selected", "Hello")
-	expect(mocks.enqueue).toHaveBeenCalledWith(run, expect.objectContaining({ messageId: 42 }))
+	expect(mocks.abort).toHaveBeenCalledWith(run)
+	expect(mocks.onComplete.mock.invocationCallOrder[0]).toBeLessThan(mocks.abort.mock.invocationCallOrder[0])
 	expect(mocks.start).not.toHaveBeenCalled()
+	mocks.running.mockReturnValue(false)
+	mocks.onComplete.mock.calls[0][0]({ sessionId: "selected" })
+	await Promise.resolve()
+	expect(unsubscribe).toHaveBeenCalledOnce()
+	expect(mocks.start).toHaveBeenCalledOnce()
 })
 it("refuses missing, locked or archived chats before writing a message", () => {
 	mocks.get.mockReturnValue(null)

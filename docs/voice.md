@@ -152,8 +152,9 @@ it closes; heartbeats and refocusing preserve the pause. Chat listening settings
 remain unchanged. These previews clear after submission and never
 overwrite a typed draft. Paused capture and microphone errors are visible there too.
 Enabled mode removes the leading complete wake phrase; Always-on preserves the
-whole transcript. Active steerable replies accept the new message; finishing
-replies are followed by a queued reply. Clara decides whether to call the speech
+whole transcript. New voice messages persist immediately and cancel the active
+reply. A replacement reply starts after cancellation finishes, using the saved
+conversation including the new speech. Clara decides whether to call the speech
 tool based on the conversation context. There is no automatic response-to-audio generation.
 
 Both detector and capture process use Linux parent-death protection, including
@@ -389,7 +390,7 @@ configuration, rather than per-utterance parameters; speech synthesis remains on
 
 Wake-word and always-on commands persist as text with speech-transcription
 provenance. The model receives a short note identifying spoken input, including
-when a command steers an active response or is replayed from chat history. No
+when a command interrupts an active response or is replayed from chat history. No
 microphone audio is attached to these commands.
 
 Speech generation is an explicit model tool choice. Chat completion does not
