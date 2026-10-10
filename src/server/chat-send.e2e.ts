@@ -36,6 +36,8 @@ beforeAll(async () => {
 			...actual,
 			startPersistentChatRun: (input: Parameters<typeof actual.startPersistentChatRun>[0]) => {
 				const run = actual.createPersistentChatRun(input.sessionId)
+				// This stub exercises durable queue fallback rather than consuming steers.
+				run.acceptingSteers = false
 				const userId = currentUserId(),
 					text = displayText(normalizeContent(input.messages.at(-1)?.content))
 				const completion = new Promise<void>((resolve) => {

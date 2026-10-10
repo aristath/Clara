@@ -65,7 +65,7 @@ async def probe(sample, base, contains):
         )
         response.raise_for_status()
         assert contains.lower() in response.json()["transcript"].lower()
-        assert response.json()["transcriptionModel"] == "Qwen3-ASR-0.6B"
+        assert response.json()["transcriptionModel"] == "Qwen3-ASR-1.7B"
         assert response.json()["device"] == "cpu"
         status = (await client.get(base + "/health")).json()
         assert status["resident"] and status["device"] == "cpu"

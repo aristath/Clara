@@ -43,6 +43,10 @@ summarizer, CPU ASR, and B60 TTS units were active. ASR reported resident
 `5eb144179a02acc5e5ba31e748d22b0cf3e303b0`. This is a dated observation, not an
 ongoing health guarantee or a release of these documentation changes.
 
+The current recognition configuration uses resident `Qwen3-ASR-1.7B` on CPU,
+pinned at `7278e1e70fe206f11671096ffdd38061171dd6e5`; TTS uses the 1.7B
+CustomVoice model with Sohee and delivery instructions. See [voice](voice.md).
+
 ## Read-only diagnosis
 
 ```sh

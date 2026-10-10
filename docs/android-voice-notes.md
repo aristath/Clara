@@ -38,7 +38,7 @@ inference instead of waiting behind it.
 Core accepts the transcription request only for a verified workspace audio
 upload no larger than 64 MiB. It probes duration with `ffprobe`, converts the
 input to 16 kHz mono PCM with `ffmpeg`, and transcribes through the configured
-local recognition backend. The deployed recording backend is Qwen3-ASR-0.6B
+local recognition backend. The deployed recording backend is Qwen3-ASR-1.7B
 on CPU (`CLARA_ASR_BACKEND=qwen`); explicit Whisper configuration is also
 supported for development. The file remains in private upload
 staging until transcription succeeds; failed, disconnected, and timed-out jobs
@@ -64,7 +64,7 @@ subprocess output is bounded, and conversion/inference have hard timeouts.
 ## Box runtime
 
 The primary CPU recognition service is `qwen3-asr-cpu.service` on port 8894.
-It serves pinned Qwen3-ASR-0.6B through a separate CPU Transformers container;
+It serves pinned Qwen3-ASR-1.7B through a separate CPU Transformers container;
 recordings choose it with `CLARA_ASR_BACKEND=qwen`. Core still requires
 `ffmpeg`/`ffprobe` for validation/conversion. The backend is selected explicitly;
 an unavailable Qwen service does not silently fall back to Whisper or cloud ASR.
