@@ -412,7 +412,7 @@ private fun projectSessions(
 			"session.rename" -> if (current != null) rows[id] = JsonObject(current + ("name" to (change.payload["name"] ?: JsonNull)))
 			"session.agent" -> if (current != null) rows[id] = JsonObject(current + ("agent_id" to (change.payload["agentId"] ?: JsonNull)))
 			"session.voice" -> if (current != null) {
-				val voice = change.payload.filterKeys { it in setOf("tts_enabled", "listening_mode") }
+				val voice = change.payload.filterKeys { it == "listening_mode" }
 				rows[id] = JsonObject(current + voice)
 			}
 			"session.archive" -> if (current != null) {

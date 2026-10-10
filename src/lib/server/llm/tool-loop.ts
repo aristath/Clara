@@ -86,7 +86,7 @@ export async function* streamWithTools(
 	const workspace = opts?.workspace ?? defaultWorkspace()
 	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTimeWithWeekday() })
 	const workspaceNote = llmString("system.workspace_note", { workspace })
-	const baseSystem = `${datePrefix}\n${workspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}\n${llmString("system.tool_discovery")}`
+	const baseSystem = `${datePrefix}\n${workspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}\n${llmString("system.tool_discovery")}\n${llmString("system.speech_usage")}`
 	const systemPrompt = opts?.systemPrompt ? `${baseSystem}\n\n${opts.systemPrompt}` : baseSystem
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system" as const, content: systemPrompt },

@@ -44,7 +44,6 @@ async function startAgent(
 					profile: job.owner.profile,
 					workspace: job.owner.workspace,
 				},
-				tts_enabled: false,
 				listening_mode: "disabled",
 			}
 			handle.stmts.insertSession.run(sessionId, "Worker: " + job.name, now, now, body.agent ?? null)

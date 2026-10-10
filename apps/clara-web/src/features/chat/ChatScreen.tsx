@@ -1298,12 +1298,8 @@ export function ChatScreen() {
 			</div>
 
 			<ChatSettingsSheet
-				ttsEnabled={activeSession?.tts_enabled ?? false}
 				listeningMode={activeSession?.listening_mode ?? "disabled"}
 				voiceDisabled={!activeId || archivedMode || Boolean(activeSession?.locked) || session.isMutating}
-				onTtsChange={(tts_enabled) => {
-					if (activeId) void session.setVoice(activeId, { tts_enabled }).catch(() => undefined)
-				}}
 				onListeningChange={(listening_mode) => {
 					if (activeId) void session.setVoice(activeId, { listening_mode }).catch(() => undefined)
 				}}

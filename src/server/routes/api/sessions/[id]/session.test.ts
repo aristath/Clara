@@ -225,24 +225,24 @@ describe("session route", () => {
 	})
 })
 
-it("persists chat TTS without replacing other metadata and returns voice controls on reload", async () => {
-	stmts.updateSessionMeta.run(JSON.stringify({ custom: { kept: true } }), 1000, SESSION_ID)
-	await PUT(makeEvent({ tts_enabled: true }))
+it("ignores the former TTS preference while preserving metadata and listening controls", async () => {
+	stmts.updateSessionMeta.run(JSON.stringify({ custom: { kept: true }, tts_enabled: false }), 1000, SESSION_ID)
+	await PUT(makeEvent({ listening_mode: "wake", tts_enabled: true }))
 	const restored: unknown = await (await GET(makeEvent({}))).json()
-	expect(restored).toMatchObject({ tts_enabled: true, listening_mode: "disabled" })
+	expect(restored).toMatchObject({ listening_mode: "wake" })
+	expect(restored).not.toHaveProperty("tts_enabled")
 	expect(JSON.parse((stmts.getSession.get(SESSION_ID) as { meta: string }).meta)).toEqual({
 		custom: { kept: true },
-		tts_enabled: true,
+		tts_enabled: false,
+		listening_mode: "wake",
 	})
-	await PUT(makeEvent({ tts_enabled: false }))
-	expect(await (await GET(makeEvent({}))).json()).toMatchObject({ tts_enabled: false })
 })
 it("switches listening exclusively to the newly enabled chat and preserves other metadata", async () => {
 	stmts.insertSession.run("second", "Second", 1000, 1000, null)
 	try {
-		await PUT(makeEvent({ listening_mode: "wake", tts_enabled: true }))
+		await PUT(makeEvent({ listening_mode: "wake" }))
 		await PUT(makeEvent({ listening_mode: "always-on" }, "second"))
-		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ listening_mode: "disabled", tts_enabled: true })
+		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ listening_mode: "disabled" })
 		expect(await (await GET(makeEvent({}, "second"))).json()).toMatchObject({ listening_mode: "always-on" })
 		await PUT(makeEvent({ listening_mode: "disabled" }))
 		expect(await (await GET(makeEvent({}, "second"))).json()).toMatchObject({ listening_mode: "always-on" })
@@ -275,7 +275,7 @@ it("archiving or deleting the listening chat disables capture and unarchiving do
 	await DELETE(makeEvent({}))
 	expect(voice.settings.wakeWord.enabled).toBe(false)
 })
-it.each([{ tts_enabled: "yes" }, { listening_mode: "other" }, { listening_mode: true }, { listening_mode: null }])(
+it.each([{ listening_mode: "other" }, { listening_mode: true }, { listening_mode: null }])(
 	"rejects malformed voice settings: %j",
 	async (body) => {
 		await expect(PUT(makeEvent(body))).rejects.toMatchObject({ status: 400 })
@@ -284,18 +284,16 @@ it.each([{ tts_enabled: "yes" }, { listening_mode: "other" }, { listening_mode: 
 
 it("requires unlocking before changing voice controls and hides private chat voice preferences", async () => {
 	const { markSessionPrivate, unlockSession } = await import("$lib/server/chat/privacy")
-	await PUT(makeEvent({ tts_enabled: true }))
+	await PUT(makeEvent({ listening_mode: "wake" }))
 	markSessionPrivate(SESSION_ID, "test-password")
 	expect(await (await GET(makeEvent({}))).json()).toMatchObject({
 		locked: true,
-		tts_enabled: false,
 		listening_mode: "disabled",
 	})
-	await expect(PUT(makeEvent({ tts_enabled: false }))).rejects.toMatchObject({ status: 423 })
 	await expect(PUT(makeEvent({ listening_mode: "always-on" }))).rejects.toMatchObject({ status: 423 })
 	await expect(PUT(makeEvent({ advanced_tools_enabled: true }))).rejects.toMatchObject({ status: 423 })
 	expect(unlockSession(SESSION_ID, "test-password")).toBe("ok")
-	expect(await (await GET(makeEvent({}))).json()).toMatchObject({ tts_enabled: true })
+	expect(await (await GET(makeEvent({}))).json()).toMatchObject({ listening_mode: "wake" })
 })
 
 it("rolls back the old chat's listening change if enabling the new chat fails", async () => {

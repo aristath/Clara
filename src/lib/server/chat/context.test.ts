@@ -144,7 +144,7 @@ describe("chat context", () => {
 		)
 		for (const marker of ["SOUL_MARKER", "USER_MARKER", "WORKER_MARKER", "AGENT_MARKER"])
 			expect(prepared.systemMessages[0].content).toContain(marker)
-		expect(prepared.systemMessages[0].content).toContain('"tts_enabled":false')
+		expect(prepared.systemMessages[0].content).not.toContain("tts_enabled")
 	})
 	it("awaits common MCP initialization before taking the initial tool snapshot", async () => {
 		const { createRunToolExposure } = await import("./tool-exposure")
@@ -239,7 +239,7 @@ describe("chat context", () => {
 	})
 
 	it.each([true, false])(
-		"exposes the chat TTS preference (%s) without prescribing a speech tool call",
+		"ignores the former TTS preference (%s) and leaves speech decisions to Clara",
 		async (enabled) => {
 			mocks.sessionMeta = JSON.stringify({ tts_enabled: enabled, listening_mode: "always-on" })
 			mocks.identity.soul = "Speech decisions belong to my SOUL instructions."
@@ -250,7 +250,8 @@ describe("chat context", () => {
 				workspace: settings.workspace,
 				sessionId: "voice-chat",
 			})
-			expect(prompt).toContain(`"tts_enabled":${enabled}`)
+			expect(prompt).not.toContain("tts_enabled")
+			expect(prompt).toContain("Speech generation is available in every chat")
 			expect(prompt).toContain('"listening_mode":"always-on"')
 			expect(prompt).toContain(mocks.identity.soul)
 			expect(prompt).not.toContain("must call generate_speech")

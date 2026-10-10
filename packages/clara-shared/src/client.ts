@@ -348,7 +348,6 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					name?: string
 					agent_id?: string | null
 					archived?: boolean
-					tts_enabled?: boolean
 					listening_mode?: import("./types").VoiceListeningMode
 					advanced_tools_enabled?: boolean
 				},

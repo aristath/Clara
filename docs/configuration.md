@@ -27,7 +27,7 @@ User preferences in `~/.clara/users/<user-id>/settings.json` include:
 `POST /api/settings/device` or `POST /api/settings/user-preferences`. Android
 receives a redacted safe projection and saves it through the governed Pipe
 settings operations. Passwords/API keys are not part of that mobile projection.
-Per-chat TTS/listening settings are session metadata. Browser listening pause is
+Per-chat listening settings are session metadata. Speech is available in every chat. Browser listening pause is
 stored locally per chat and included in foreground focus leases, not device settings.
 
 ## Initial chat setup

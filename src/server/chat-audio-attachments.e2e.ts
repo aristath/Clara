@@ -353,7 +353,7 @@ describe("automatic audio attachments", () => {
 		await waitFor(() => levelListeners.size === 0)
 	})
 
-	it("saves hardware preferences and per-chat TTS and listening modes in the real settings panels", async () => {
+	it("saves hardware preferences and per-chat listening modes without a TTS toggle", async () => {
 		const selected = (await (
 			await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "Spoken commands" }) })
 		).json()) as { id: string }
@@ -401,16 +401,7 @@ describe("automatic audio attachments", () => {
 			await page.getByText("Chat settings", { exact: true }).click()
 		}
 		await openChatSettings()
-		const tts = page.getByRole("checkbox", { name: "Use TTS on this chat", exact: true })
-		expect(await tts.isChecked()).toBe(false)
-		await Promise.all([
-			page.waitForResponse(
-				(response) =>
-					response.url().endsWith(`/api/sessions/${selected.id}`) && response.request().method() === "PUT",
-			),
-			tts.click(),
-		])
-		await waitFor(() => tts.isChecked())
+		expect(await page.getByRole("checkbox", { name: "Use TTS on this chat", exact: true }).count()).toBe(0)
 		const listening = page.getByRole("combobox", { name: "Wake word", exact: true })
 		for (const [label, mode] of [
 			["Enabled", "wake"],
@@ -426,7 +417,7 @@ describe("automatic audio attachments", () => {
 				),
 				page.getByRole("option", { name: label, exact: true }).click(),
 			])
-			expect(await response.json()).toMatchObject({ tts_enabled: true, listening_mode: mode })
+			expect(await response.json()).toMatchObject({ listening_mode: mode })
 		}
 		const { focusedVoiceChat, focusedVoiceTarget } = await import("$lib/server/audio/voice-focus")
 		await waitFor(() => focusedVoiceChat()?.sessionId === selected.id)
@@ -454,15 +445,8 @@ describe("automatic audio attachments", () => {
 		])
 		await page.reload()
 		await openChatSettings()
-		expect(await tts.isChecked()).toBe(true)
+		expect(await page.getByRole("checkbox", { name: "Use TTS on this chat", exact: true }).count()).toBe(0)
 		expect(await listening.inputValue()).toBe("Disabled")
-		await Promise.all([
-			page.waitForResponse(
-				(response) =>
-					response.url().endsWith(`/api/sessions/${selected.id}`) && response.request().method() === "PUT",
-			),
-			tts.click(),
-		])
 		await page.close()
 	})
 

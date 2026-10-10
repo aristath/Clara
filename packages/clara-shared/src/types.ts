@@ -144,7 +144,6 @@ export interface SessionRow {
 	agent_id: string | null
 	archived_at?: number | null
 	latest_message?: string | null
-	tts_enabled?: boolean
 	listening_mode?: VoiceListeningMode
 	advanced_tools_enabled?: boolean
 	private: boolean

@@ -6,17 +6,14 @@ import { ChatSettingsSheet } from "./ChatSettingsSheet"
 
 Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() })
 
-it("offers chat TTS and all three listening modes and sends changes to the chat callbacks", async () => {
-	const tts = vi.fn(),
-		listening = vi.fn()
+it("offers all three listening modes without a per-chat TTS toggle", async () => {
+	const listening = vi.fn()
 	const result = await renderUi(
 		<ChatSettingsSheet
 			opened
 			onClose={() => undefined}
-			ttsEnabled={false}
 			listeningMode="disabled"
 			voiceDisabled={false}
-			onTtsChange={tts}
 			onListeningChange={listening}
 			temperature={0.5}
 			onTemperatureChange={() => undefined}
@@ -28,13 +25,8 @@ it("offers chat TTS and all three listening modes and sends changes to the chat 
 		/>,
 	)
 	try {
-		const checkbox = document.querySelector<HTMLInputElement>('input[type="checkbox"]')!
-		expect(checkbox).not.toBeNull()
-		await act(async () => {
-			checkbox.click()
-			await Promise.resolve()
-		})
-		expect(tts).toHaveBeenCalledWith(true)
+		expect(document.querySelector('input[type="checkbox"]')).toBeNull()
+		expect(document.body.textContent).not.toContain("Use TTS on this chat")
 		const select = document.querySelector<HTMLInputElement>('input[aria-haspopup="listbox"]')!
 		await act(async () => {
 			select.click()

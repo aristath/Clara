@@ -32,12 +32,11 @@ describe("Android chat write acknowledgements", () => {
 		const result = await dispatchPipeWrite(
 			USER,
 			"session.voice",
-			{ sessionId: session.id, tts_enabled: true, listening_mode: "disabled" },
+			{ sessionId: session.id, listening_mode: "disabled" },
 			"voice-settings-write-0001",
 		)
 		expect(result.ok).toBe(true)
 		expect(runWithUserContext(USER, () => getPublicChatSession(session.id))).toMatchObject({
-			tts_enabled: true,
 			listening_mode: "disabled",
 		})
 		const invalid = await dispatchPipeWrite(
@@ -48,7 +47,6 @@ describe("Android chat write acknowledgements", () => {
 		)
 		expect(invalid.ok).toBe(false)
 		expect(runWithUserContext(USER, () => getPublicChatSession(session.id))).toMatchObject({
-			tts_enabled: true,
 			listening_mode: "disabled",
 		})
 	})

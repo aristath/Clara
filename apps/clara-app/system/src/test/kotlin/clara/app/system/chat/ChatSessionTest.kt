@@ -16,11 +16,9 @@ class ChatSessionTest {
 
 	@Test
 	fun voiceStateIsParsedWithSafeDefaults() {
-		val session = parseChatSession("""{"id":"voice","tts_enabled":true,"listening_mode":"always-on"}""")!!
-		assertTrue(session.ttsEnabled)
+		val session = parseChatSession("""{"id":"voice","listening_mode":"always-on"}""")!!
 		assertEquals("always-on", session.listeningMode)
 		val legacy = parseChatSession("""{"id":"quiet","listening_mode":"invalid"}""")!!
-		assertFalse(legacy.ttsEnabled)
 		assertEquals("disabled", legacy.listeningMode)
 	}
 	@Test

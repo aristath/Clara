@@ -2208,12 +2208,11 @@ fun ChatSurface(
 		)
 	}
 	if (chatSettingsDialog) {
-		fun updateVoice(tts: Boolean? = null, mode: String? = null) {
+		fun updateVoice(mode: String) {
 			val sessionId = active ?: return
 			val payload = buildJsonObject {
 				put("sessionId", sessionId)
-				tts?.let { put("tts_enabled", it) }
-				mode?.let { put("listening_mode", it) }
+				put("listening_mode", mode)
 			}
 			scope.launch {
 				if (repository.mutate("session.voice", payload).isFailure) chatSettingsError = "Could not save chat voice settings" else chatSettingsError = null
@@ -2227,11 +2226,6 @@ fun ChatSurface(
 				LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
 
 					item {
-						Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-							Text("Use TTS on this chat", modifier = Modifier.weight(1f))
-							Switch(checked = activeSession?.ttsEnabled == true, onCheckedChange = { updateVoice(tts = it) }, enabled = activeSession != null && !activeLocked && !activeSession.archived)
-						}
-						Text("Tell Clara you prefer audio replies. She chooses when to generate speech. Playback follows Settings.", style = MaterialTheme.typography.bodySmall)
 						Text("Wake word", style = MaterialTheme.typography.titleSmall)
 						listOf("disabled" to "Disabled", "wake" to "Enabled", "always-on" to "Always-on").forEach { (mode, label) ->
 							Row(Modifier.fillMaxWidth().clickable(enabled = activeSession != null && !activeLocked && !activeSession.archived) { updateVoice(mode = mode) }, verticalAlignment = Alignment.CenterVertically) {
