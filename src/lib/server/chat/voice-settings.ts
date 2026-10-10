@@ -7,14 +7,6 @@ export interface VoiceSession {
 	archived_at?: number | null
 }
 
-export function sessionTtsEnabled(session: VoiceSession | null): boolean {
-	return (
-		!!session &&
-		!sessionIsLocked({ ...session, name: "" }) &&
-		parseSessionMetadata(session.meta).tts_enabled === true
-	)
-}
-
 /** Preferences belong to each chat; the foreground lease decides microphone ownership. */
 export function chatVoiceSettings(session: VoiceSession) {
 	const mode = parseSessionMetadata(session.meta).listening_mode
@@ -22,5 +14,5 @@ export function chatVoiceSettings(session: VoiceSession) {
 		!session.archived_at && !sessionIsLocked({ ...session, name: "" }) && (mode === "wake" || mode === "always-on")
 			? mode
 			: "disabled"
-	return { tts_enabled: sessionTtsEnabled(session), listening_mode }
+	return { listening_mode }
 }

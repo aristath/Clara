@@ -474,14 +474,12 @@ class OfflineMutationsTest {
 	}
 	@Test
 	fun voicePreferencesProjectIndependentlyAndArchiveStopsListening() {
-		val first = buildJsonObject { put("id", "first"); put("listening_mode", "wake"); put("tts_enabled", true) }
+		val first = buildJsonObject { put("id", "first"); put("listening_mode", "wake") }
 		val second = buildJsonObject { put("id", "second"); put("listening_mode", "disabled") }
-		val enabled = OfflineQueuedMutation("session.voice", buildJsonObject { put("sessionId", "second"); put("listening_mode", "always-on"); put("tts_enabled", true) })
+		val enabled = OfflineQueuedMutation("session.voice", buildJsonObject { put("sessionId", "second"); put("listening_mode", "always-on") })
 		val rows = projectOfflineRows("sessions", listOf(first, second), listOf(enabled), now = 123).associateBy { it["id"]?.jsonPrimitive?.content }
 		assertEquals(JsonPrimitive("wake"), rows["first"]?.get("listening_mode"))
-		assertEquals(JsonPrimitive(true), rows["first"]?.get("tts_enabled"))
 		assertEquals(JsonPrimitive("always-on"), rows["second"]?.get("listening_mode"))
-		assertEquals(JsonPrimitive(true), rows["second"]?.get("tts_enabled"))
 		val archived = OfflineQueuedMutation("session.archive", buildJsonObject { put("sessionId", "second"); put("archived", true) })
 		val stopped = projectOfflineRows("sessions", listOf(first, second), listOf(enabled, archived), now = 123)
 		assertEquals(JsonPrimitive("disabled"), stopped.first { it["id"] == JsonPrimitive("second") }["listening_mode"])

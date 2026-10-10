@@ -1,11 +1,9 @@
 import type { VoiceListeningMode } from "@clara/shared"
-import { Checkbox, Select, Sheet, Slider, Text } from "@/ui"
+import { Select, Sheet, Slider, Text } from "@/ui"
 
 export interface ChatSettingsSheetProps {
-	ttsEnabled: boolean
 	listeningMode: VoiceListeningMode
 	voiceDisabled: boolean
-	onTtsChange: (enabled: boolean) => void
 	onListeningChange: (mode: VoiceListeningMode) => void
 	opened: boolean
 	onClose: () => void
@@ -20,10 +18,8 @@ export interface ChatSettingsSheetProps {
 
 /** Bottom sheet consolidating the per-chat controls: temperature, context, model. */
 export function ChatSettingsSheet({
-	ttsEnabled,
 	listeningMode,
 	voiceDisabled,
-	onTtsChange,
 	onListeningChange,
 	opened,
 	onClose,
@@ -39,16 +35,6 @@ export function ChatSettingsSheet({
 		<Sheet opened={opened} onClose={onClose} position="bottom" size="auto" title="Chat settings" withCloseButton>
 			<div className="chat-settings">
 				<section className="chat-settings-block">
-					<Checkbox
-						label="Use TTS on this chat"
-						checked={ttsEnabled}
-						onChange={onTtsChange}
-						disabled={voiceDisabled}
-					/>
-					<Text size="sm" tone="dimmed">
-						Tell Clara you prefer audio replies. She chooses when to generate speech. Playback follows
-						Settings.
-					</Text>
 					<Select
 						label="Wake word"
 						value={listeningMode}

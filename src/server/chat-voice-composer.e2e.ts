@@ -280,11 +280,7 @@ it("resolves multiple old listening preferences into one selected chat on the fi
 	const other = runWithUserContext("ari", () => {
 		const chat = createChatSession("Legacy listening chat")
 		const stmts = getSessionsHandle().stmts
-		stmts.updateSessionMeta.run(
-			JSON.stringify({ listening_mode: "wake", tts_enabled: true }),
-			Date.now() - 1,
-			chat.id,
-		)
+		stmts.updateSessionMeta.run(JSON.stringify({ listening_mode: "wake" }), Date.now() - 1, chat.id)
 		stmts.updateSessionMeta.run(JSON.stringify({ listening_mode: "always-on" }), Date.now(), voiceSessionId)
 		return chat.id
 	})
@@ -293,7 +289,6 @@ it("resolves multiple old listening preferences into one selected chat on the fi
 	await expect.poll(() => focusedVoiceTarget()?.sessionId).toBe(voiceSessionId)
 	expect(runWithUserContext("ari", () => getPublicChatSession(other))).toMatchObject({
 		listening_mode: "disabled",
-		tts_enabled: true,
 	})
 	await page.locator(".app-topbar").getByRole("button", { name: "Disable listening on this chat" }).click()
 	await page.locator(".app-topbar").getByRole("button", { name: "Enable listening on this chat" }).waitFor()

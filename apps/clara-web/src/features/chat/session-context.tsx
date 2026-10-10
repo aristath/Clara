@@ -28,7 +28,7 @@ export interface SessionStore {
 	create: () => Promise<SessionRow>
 	isCreating: boolean
 	rename: (id: string, name: string) => Promise<SessionRow>
-	setVoice: (id: string, patch: Pick<SessionPatch, "tts_enabled" | "listening_mode">) => Promise<SessionRow>
+	setVoice: (id: string, patch: Pick<SessionPatch, "listening_mode">) => Promise<SessionRow>
 	setAdvancedTools: (id: string, enabled: boolean) => Promise<SessionRow>
 	setArchived: (id: string, archived: boolean) => Promise<SessionRow>
 	markPrivate: (id: string, password: string) => Promise<SessionRow>

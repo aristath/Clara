@@ -29,7 +29,6 @@ export interface SessionRow {
 	meta?: string
 	private?: boolean
 	locked?: boolean
-	tts_enabled?: boolean
 	listening_mode?: VoiceListeningMode
 	advanced_tools_enabled?: boolean
 }
@@ -108,7 +107,6 @@ export function updateChatSession(
 		name?: string
 		agent_id?: string | null
 		archived?: boolean
-		tts_enabled?: boolean
 		listening_mode?: VoiceListeningMode
 		advanced_tools_enabled?: boolean
 	},
@@ -117,7 +115,6 @@ export function updateChatSession(
 	if (!existing) return null
 	if (
 		(changes.name !== undefined ||
-			changes.tts_enabled !== undefined ||
 			changes.listening_mode !== undefined ||
 			changes.advanced_tools_enabled !== undefined) &&
 		sessionIsLocked(existing)
@@ -165,13 +162,11 @@ export function updateChatSession(
 		if (changes.agent_id !== undefined) stmts.updateSessionAgent.run(changes.agent_id, now, id)
 		if (changes.archived !== undefined) stmts.updateSessionArchive.run(changes.archived ? now : null, now, id)
 		if (
-			changes.tts_enabled !== undefined ||
 			changes.listening_mode !== undefined ||
 			changes.advanced_tools_enabled !== undefined ||
 			changes.archived === true
 		) {
 			const metadata = parseSessionMetadata(existing.meta)
-			if (changes.tts_enabled !== undefined) metadata.tts_enabled = changes.tts_enabled
 			if (changes.listening_mode !== undefined) metadata.listening_mode = changes.listening_mode
 			if (changes.advanced_tools_enabled !== undefined)
 				metadata.advanced_tools_enabled = changes.advanced_tools_enabled

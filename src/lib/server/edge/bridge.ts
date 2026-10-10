@@ -316,7 +316,7 @@ async function runOp(
 		case "session.voice":
 			return routeWrite(updateSession, userId, {
 				params: { id: requiredString(payload, "sessionId") },
-				body: { tts_enabled: payload.tts_enabled, listening_mode: payload.listening_mode },
+				body: { listening_mode: payload.listening_mode },
 			})
 		case "session.agent":
 			return sessionAgent(payload)

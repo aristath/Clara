@@ -17,7 +17,6 @@ export interface WorkerSessionMetadata {
 		profile?: ToolPermissionProfileId
 		workspace?: string
 	}
-	tts_enabled: false
 	listening_mode: "disabled"
 }
 export function parseWorkerSessionMetadata(meta: string | null | undefined): WorkerSessionMetadata | null {

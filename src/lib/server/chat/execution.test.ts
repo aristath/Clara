@@ -51,7 +51,6 @@ const mocks = vi.hoisted(() => ({
 	replaceChatMessages: vi.fn(),
 	loadChatMessages: vi.fn(),
 	getChatSession: vi.fn(),
-	sessionTtsEnabled: vi.fn(),
 	activateContextSummary: vi.fn(),
 	loadActiveContext: vi.fn(),
 	loadActiveContextSnapshot: vi.fn(),
@@ -140,8 +139,6 @@ vi.mock("./sessions", () => ({
 	getChatSession: mocks.getChatSession,
 }))
 
-vi.mock("./voice-settings", () => ({ sessionTtsEnabled: mocks.sessionTtsEnabled }))
-
 vi.mock("./context-store", () => ({
 	activateContextSummary: mocks.activateContextSummary,
 	loadActiveContext: mocks.loadActiveContext,
@@ -183,7 +180,6 @@ function fakeRun(): ChatRun {
 describe("chat execution", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
-		mocks.sessionTtsEnabled.mockReturnValue(false)
 		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
 		mocks.getSessionsHandle.mockReturnValue({ id: "user-store" })
 		mocks.replaceChatMessages.mockReturnValue(true)
@@ -941,7 +937,6 @@ describe("chat execution", () => {
 describe("chat execution steering", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
-		mocks.sessionTtsEnabled.mockReturnValue(false)
 		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
 		mocks.prepareChatExecutionContext.mockResolvedValue({
 			settings: { defaultModel: "model", contextSize: 0 },
@@ -1534,11 +1529,10 @@ describe("chat execution steering", () => {
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
 	it.each(["Hello from Clara.", "<think>private reasoning</think>Hello.", "<think>unfinished reasoning"])(
-		"does not generate speech automatically even when the chat TTS preference is enabled: %s",
+		"leaves speech generation to explicit model tool calls: %s",
 		async (text) => {
 			const run = fakeRun()
 			run.sessionId = "tts-chat"
-			mocks.sessionTtsEnabled.mockReturnValue(true)
 			run.streamEvents.push({ type: "text", text })
 			run.pendingMessageEvents.push({ type: "text", text: "Pending response text." })
 			const { executeChatRun } = await import("./execution")

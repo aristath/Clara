@@ -6,10 +6,10 @@ message. Web users can play, pause and download it and reveal its transcript.
 Android downloads through the authenticated, hash-verified Clara pipe and uses
 the existing shared audio player. Cached clips remain playable offline.
 
-Each chat's **Chat settings** (web and Android) has **Use TTS on this chat**.
-It is off by default and saved per chat. The model receives `tts_enabled` and
-`listening_mode` as chat preferences in its context. Clara decides whether to
-call `generate_speech` according to her instructions, including SOUL. The app
+Speech generation is available in every chat. Clara decides whether to call
+`generate_speech` based on the conversation context and her instructions,
+including SOUL. There is no per-chat TTS toggle; previously saved TTS preferences
+are ignored. The model still receives the chat's `listening_mode` in its context. The app
 does not generate audio automatically after a response. Generated clips still
 attach to chat and playback follows the shared output device and auto-play preference.
 Android's separate phone voice conversation uses Android TextToSpeech.
@@ -153,8 +153,8 @@ remain unchanged. These previews clear after submission and never
 overwrite a typed draft. Paused capture and microphone errors are visible there too.
 Enabled mode removes the leading complete wake phrase; Always-on preserves the
 whole transcript. Active steerable replies accept the new message; finishing
-replies are followed by a queued reply. The chat TTS toggle exposes the speech preference to Clara; Clara decides
-whether to call the speech tool. There is no automatic response-to-audio generation.
+replies are followed by a queued reply. Clara decides whether to call the speech
+tool based on the conversation context. There is no automatic response-to-audio generation.
 
 Both detector and capture process use Linux parent-death protection, including
 across capture exec, to avoid orphan microphones after abrupt Node termination.
@@ -393,4 +393,4 @@ when a command steers an active response or is replayed from chat history. No
 microphone audio is attached to these commands.
 
 Speech generation is an explicit model tool choice. Chat completion does not
-invoke TTS, including for spoken input or chats with the TTS preference enabled.
+invoke TTS automatically, including for spoken input.
