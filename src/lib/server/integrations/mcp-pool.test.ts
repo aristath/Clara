@@ -150,6 +150,41 @@ describe("per-server MCP pool", () => {
 		}
 	})
 
+	it("bounds one connection attempt without cancelling the pool's shared connection", async () => {
+		vi.useFakeTimers()
+		let resolveConnection: ((value: MCPClientHandle) => void) | undefined
+		try {
+			connectMock.mockImplementation(
+				() => new Promise<MCPClientHandle>((resolve) => (resolveConnection = resolve)),
+			)
+			const lease = await acquireMcpPool([{ name: "search", command: "server" }], { waitForInitial: false })
+			const waiting = lease.ensureConnected("search", { timeoutMs: 1_000 })
+			await vi.advanceTimersByTimeAsync(1_000)
+			await expect(waiting).resolves.toBeNull()
+			expect(lease.states()[0].status).toBe("connecting")
+			resolveConnection!(handle("search"))
+			await expect(lease.ensureConnected("search")).resolves.toMatchObject({ name: "search" })
+			await lease.release()
+		} finally {
+			resolveConnection?.(handle("search"))
+			await shutdownPool()
+			vi.useRealTimers()
+		}
+	})
+
+	it("honours caller cancellation during a single connection attempt", async () => {
+		let resolveConnection: ((value: MCPClientHandle) => void) | undefined
+		connectMock.mockImplementation(() => new Promise<MCPClientHandle>((resolve) => (resolveConnection = resolve)))
+		const lease = await acquireMcpPool([{ name: "search", command: "server" }], { waitForInitial: false })
+		const controller = new AbortController()
+		const waiting = lease.ensureConnected("search", { signal: controller.signal })
+		controller.abort()
+		await expect(waiting).resolves.toBeNull()
+		resolveConnection!(handle("search"))
+		await lease.ensureConnected("search")
+		await lease.release()
+	})
+
 	it("shuts down current and retired generations", async () => {
 		connectMock.mockImplementation((config: MCPServerConfig) =>
 			Promise.resolve(handle(config.name, config.command)),

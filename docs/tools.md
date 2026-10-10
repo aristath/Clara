@@ -13,21 +13,29 @@ and MCP status to administration clients.
 
 ## Discovery and permissions
 
-A run initially exposes two schemas:
+A run initially exposes `tool_search` plus permitted tools marked **Common** in
+Settings > Tools. The Chat checkbox controls permission; Common controls immediate
+exposure. Common does not override permissions or the session's advanced-tools
+toggle. Existing settings default to no common tools; the user selects them.
 
-- `capability_groups`: compact parent groups, connection status, and descriptions.
-- `capability_tools`: accepts a returned `parent` ID, returns that group's child
-  metadata, and opens **all** of the group's operational schemas for subsequent steps.
+`tool_search` accepts a capability query and optional `limit` (1–10, default 5).
+Local SQLite FTS5 BM25 retrieval searches permitted tool names, descriptions,
+categories, and server names. Matching configured MCP sources get one connection
+attempt with a one-second wait budget before searching their live catalogues;
+failed or still-connecting sources are reported alongside local results. The pool
+continues connecting in the background. Common MCP sources use the same bounded
+initialization, and tool definitions refresh before each model request. No
+additional model or hosted Anthropic API is required.
 
-Opened parents remain open during this run, including in-run compaction; a later
-run starts fresh. Core groups use names such as Files, Memory, Phone, Cooking,
-Voice, and Email. MCP groups use configured titles/descriptions.
+The result lists matching tool metadata, and only those tools' full schemas become
+available on the next model step. Search-selected tools remain exposed during the
+run, including in-run compaction; a later run starts with Common tools again.
+System instructions explain that the visible tools are a subset and direct Clara
+to search before concluding a capability is unavailable.
 
-The implementation retains an executable `capability_tool_reveal` compatibility
-branch, but it is not advertised as a current discovery schema. That branch
-also opens the parent group. Do not describe discovery as revealing one isolated
-operational schema at a time. [tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts)
-is the source of truth.
+`capability_groups`, `capability_tools`, and `capability_tool_reveal` remain executable
+for historical calls but are not advertised. Those legacy calls open entire groups.
+[tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts) is the source of truth.
 
 Permissions filter exact operational names before binding. Revealing schemas does
 not grant permission. Device settings contain chat/autonomy profiles; current

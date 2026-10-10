@@ -1152,6 +1152,7 @@ export function ToolAdministration({
 		const nextProfile: ToolPermissionProfileSettings = {
 			default: current.default,
 			tools: { ...current.tools },
+			common: [...(current.common ?? [])],
 		}
 		update(nextProfile)
 		onPermissionsChange({
@@ -1172,6 +1173,19 @@ export function ToolAdministration({
 	function setTool(profile: ToolPermissionProfileId, toolName: string, allowed: boolean) {
 		updateProfile(profile, (settings) => {
 			settings.tools[toolName] = allowed ? "allow" : "deny"
+		})
+	}
+
+	function isCommon(toolName: string): boolean {
+		return profileSettings("chat").common?.includes(toolName) ?? false
+	}
+
+	function setCommon(toolName: string, common: boolean) {
+		updateProfile("chat", (settings) => {
+			const names = new Set(settings.common)
+			if (common) names.add(toolName)
+			else names.delete(toolName)
+			settings.common = [...names]
 		})
 	}
 
@@ -1250,7 +1264,8 @@ export function ToolAdministration({
 				<div>
 					<Title order={2}>Tools</Title>
 					<Text size="sm" c="dimmed">
-						Configure tool sources and choose where Clara may use each capability.
+						Enable tools for chats and mark common tools to expose them immediately. Other enabled tools are
+						available through tool search.
 					</Text>
 				</div>
 				<Tooltip label="Add MCP server">
@@ -1289,6 +1304,8 @@ export function ToolAdministration({
 							emptyText="No tools are currently available from this server."
 							isAllowed={isAllowed}
 							onPermissionChange={setTool}
+							isCommon={isCommon}
+							onCommonChange={setCommon}
 							actions={
 								<Group gap={4} wrap="nowrap">
 									{server.headers && Object.keys(server.headers).length > 0 ? (
@@ -1329,6 +1346,8 @@ export function ToolAdministration({
 						tools={group.tools}
 						isAllowed={isAllowed}
 						onPermissionChange={setTool}
+						isCommon={isCommon}
+						onCommonChange={setCommon}
 					/>
 				))}
 			</div>
@@ -1516,6 +1535,8 @@ function CollapsibleToolGroup({
 	actions,
 	isAllowed,
 	onPermissionChange,
+	isCommon,
+	onCommonChange,
 }: {
 	title: string
 	description?: string
@@ -1526,6 +1547,8 @@ function CollapsibleToolGroup({
 	actions?: ReactNode
 	isAllowed: (profile: ToolPermissionProfileId, toolName: string) => boolean
 	onPermissionChange: (profile: ToolPermissionProfileId, toolName: string, allowed: boolean) => void
+	isCommon: (toolName: string) => boolean
+	onCommonChange: (toolName: string, common: boolean) => void
 }) {
 	const [expanded, setExpanded] = useState(false)
 
@@ -1574,6 +1597,7 @@ function CollapsibleToolGroup({
 										{TOOL_PERMISSION_PROFILES.map((profile) => (
 											<Table.Th key={profile.id}>{profile.label}</Table.Th>
 										))}
+										<Table.Th>Common</Table.Th>
 									</Table.Tr>
 								</Table.Thead>
 								<Table.Tbody>
@@ -1604,6 +1628,16 @@ function CollapsibleToolGroup({
 													/>
 												</Table.Td>
 											))}
+											<Table.Td>
+												<Checkbox
+													aria-label={`Common ${tool.name}`}
+													checked={isCommon(tool.name)}
+													disabled={!isAllowed("chat", tool.name)}
+													onChange={(event) =>
+														onCommonChange(tool.name, event.currentTarget.checked)
+													}
+												/>
+											</Table.Td>
 										</Table.Tr>
 									))}
 								</Table.Tbody>

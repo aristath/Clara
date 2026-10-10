@@ -3,6 +3,7 @@ import Database from "better-sqlite3"
 import { ToolJobStore } from "../tools/jobs/store"
 import { currentUserId } from "../core/users"
 import type { AssistantTurnInput } from "./assistant-turn"
+import type { ChatExecutionContext } from "./context"
 import type { ChatRun, SteeredMessage } from "./run-state"
 import { TOOL_RECOVERY_INSTRUCTIONS } from "./tool-checkpoints"
 import type { ExecuteToolCallsInput } from "./tool-execution"
@@ -525,9 +526,10 @@ describe("chat execution", () => {
 		const run = fakeRun()
 		const discoveryTool = { type: "function", function: { name: "capability_tool_reveal" } }
 		const revealedTool = { type: "function", function: { name: "mcp__search__web_search" } }
+		let revealed = false
 		const toolExposure = {
 			execute: vi.fn(),
-			visibleTools: vi.fn(() => [discoveryTool, revealedTool]),
+			visibleTools: vi.fn(() => (revealed ? [discoveryTool, revealedTool] : [discoveryTool])),
 		}
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
 			settings: { defaultModel: "model", contextSize: 0 },
@@ -558,9 +560,10 @@ describe("chat execution", () => {
 				tokenSeq: 0,
 				toolCalls: [],
 			})
-		mocks.executeToolCalls.mockResolvedValueOnce([
-			{ role: "tool", tool_call_id: "reveal-1", content: "Tool revealed" },
-		])
+		mocks.executeToolCalls.mockImplementationOnce(() => {
+			revealed = true
+			return Promise.resolve([{ role: "tool", tool_call_id: "reveal-1", content: "Tool revealed" }])
+		})
 
 		await executeChatRun(run, { messages: [{ role: "user", content: "search" }] })
 
@@ -570,6 +573,38 @@ describe("chat execution", () => {
 			revealedTool,
 		])
 		expect(mocks.executeToolCalls).toHaveBeenCalledWith(expect.objectContaining({ toolExposure }))
+	})
+
+	it("refreshes common MCP tools that connected after the initial context snapshot", async () => {
+		const { executeChatRun } = await import("./execution")
+		const search = { type: "function", function: { name: "tool_search" } }
+		const common = { type: "function", function: { name: "mcp__search__web_search" } }
+		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			...context,
+			tools: [search],
+			toolExposure: { ...context.toolExposure, visibleTools: () => [search, common] },
+		})
+		await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "search" }] })
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+		expect((mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput).tools).toEqual([search, common])
+	})
+
+	it("rechecks the tool budget when a common MCP connects during preflight", async () => {
+		const { executeChatRun } = await import("./execution")
+		const search = { type: "function", function: { name: "tool_search" } }
+		const common = { type: "function", function: { name: "mcp__search__web_search" } }
+		const visibleTools = vi.fn().mockReturnValueOnce([search]).mockReturnValue([search, common])
+		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			...context,
+			tools: [search],
+			toolExposure: { ...context.toolExposure, visibleTools },
+		})
+		await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "search" }] })
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+		expect((mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput).tools).toEqual([search, common])
+		expect(mocks.estimateRequestSafetyTokens).toHaveBeenCalledWith(expect.any(Array), [search, common])
 	})
 
 	it("adds a pre-turn tool-intent notice when the user request matches configured phrases", async () => {

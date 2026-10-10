@@ -27,6 +27,59 @@ describe("ToolAdministration", () => {
 		document.querySelectorAll(".mantine-Modal-root").forEach((node) => node.remove())
 	})
 
+	it("marks built-in and MCP tools common independently of their Chat permission", async () => {
+		const onPermissionsChange = vi.fn<(permissions: ToolPermissionsSettings) => void>()
+		const tools: ToolCatalogItem[] = [
+			{ name: "event_query", description: "Find calendar events", category: "Events", source: "builtin" },
+			{
+				name: "mcp__searxng__web_search",
+				description: "Search the web",
+				category: "MCP",
+				source: "mcp",
+				serverName: "searxng",
+			},
+		]
+		const permissions = defaultToolPermissions()
+		permissions.profiles.chat!.common = ["event_query"]
+		view = await renderUi(toolAdministration({ servers: [searchServer], tools, permissions, onPermissionsChange }))
+		click(buttonContaining(view.container, "Events"))
+		expect(view.container.querySelector<HTMLInputElement>('input[aria-label="Common event_query"]')?.checked).toBe(
+			true,
+		)
+		click(view.container.querySelector('input[aria-label="Common event_query"]'))
+		expect(onPermissionsChange.mock.lastCall?.[0].profiles.chat?.common).toEqual([])
+		click(view.container.querySelector('input[aria-label="Chat event_query"]'))
+		expect(onPermissionsChange.mock.lastCall?.[0].profiles.chat).toMatchObject({
+			common: ["event_query"],
+			tools: { event_query: "deny" },
+		})
+		click(buttonContaining(view.container, "Search"))
+		click(view.container.querySelector('input[aria-label="Common mcp__searxng__web_search"]'))
+		expect(onPermissionsChange.mock.lastCall?.[0].profiles.chat?.common).toEqual([
+			"event_query",
+			"mcp__searxng__web_search",
+		])
+	})
+
+	it("disables Common for a tool denied in Chat without discarding its saved selection", async () => {
+		const permissions = defaultToolPermissions()
+		permissions.profiles.chat!.common = ["event_query"]
+		permissions.profiles.chat!.tools.event_query = "deny"
+		view = await renderUi(
+			toolAdministration({
+				servers: [],
+				tools: [
+					{ name: "event_query", description: "Find calendar events", category: "Events", source: "builtin" },
+				],
+				permissions,
+			}),
+		)
+		click(buttonContaining(view.container, "Events"))
+		const checkbox = view.container.querySelector<HTMLInputElement>('input[aria-label="Common event_query"]')!
+		expect(checkbox.disabled).toBe(true)
+		expect(checkbox.checked).toBe(true)
+	})
+
 	it("keeps the add form hidden until the add button opens its modal", async () => {
 		view = await renderUi(toolAdministration({ servers: [] }))
 
@@ -121,17 +174,19 @@ function toolAdministration({
 	onServersChange = vi.fn(),
 	tools = [],
 	onPermissionsChange = vi.fn(),
+	permissions = defaultToolPermissions(),
 }: {
 	servers: MCPServerConfig[]
 	onServersChange?: (servers: MCPServerConfig[]) => void
 	tools?: ToolCatalogItem[]
 	onPermissionsChange?: (permissions: ToolPermissionsSettings) => void
+	permissions?: ToolPermissionsSettings
 }) {
 	return (
 		<ToolAdministration
 			servers={servers}
 			onServersChange={onServersChange}
-			permissions={defaultToolPermissions()}
+			permissions={permissions}
 			onPermissionsChange={onPermissionsChange}
 			tools={tools}
 			error=""

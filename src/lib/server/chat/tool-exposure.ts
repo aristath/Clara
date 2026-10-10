@@ -28,9 +28,12 @@ import { reuseAcceptedToolJob } from "./tool-checkpoints"
 import { currentUserId } from "../core/users"
 import type { JobOwner } from "../tools/jobs/store"
 import { workflowNames } from "../tools/workflows/spec"
+import { isToolAllowed, normalizeToolPermissions } from "@clara/shared"
+import { searchToolCatalog } from "./tool-search"
 
-const DISCOVERY_TOOL_NAMES = ["capability_groups", "capability_tools", "capability_tool_reveal"] as const
+const DISCOVERY_TOOL_NAMES = ["tool_search", "capability_groups", "capability_tools", "capability_tool_reveal"] as const
 const DISCOVERY_TOOL_NAME_SET = new Set<string>(DISCOVERY_TOOL_NAMES)
+const DISCOVERY_CONNECTION_TIMEOUT_MS = 1_000
 
 interface ResolvedToolBinding {
 	name: string
@@ -52,6 +55,7 @@ interface CapabilityGroup {
 
 export interface ToolExposure {
 	visibleTools: () => OpenAI.Chat.ChatCompletionTool[]
+	prepareCommonTools?: () => Promise<void>
 	execute: (name: string, args: Record<string, unknown>) => Promise<string | ToolResult>
 	isDiscoveryTool: (name: string) => boolean
 	dispatch?: (
@@ -72,6 +76,14 @@ export function createRunToolExposure(input: {
 	const discoveryDefinitions = createDiscoveryDefinitions()
 	const bindings = new Map<string, ResolvedToolBinding>()
 	const openedParents = new Set<string>()
+	const openedTools = new Set<string>()
+	const commonTools = new Set(
+		input.permissionScope
+			? normalizeToolPermissions(input.permissionScope.settings.toolPermissions).profiles[
+					input.permissionScope.profile
+				]?.common
+			: [],
+	)
 	const builtinParentIds = new Set<string>()
 	let advanced = advancedToolsEnabled(input.permissionScope)
 
@@ -128,18 +140,47 @@ export function createRunToolExposure(input: {
 	}
 
 	const exposure: ToolExposure = {
+		prepareCommonTools: async () => {
+			const names = [...commonTools].filter(
+				(name) =>
+					!input.permissionScope ||
+					isToolAllowed(input.permissionScope.settings, input.permissionScope.profile, name),
+			)
+			await Promise.allSettled(
+				input.mcpServers
+					.filter((server) => {
+						// Hashed model tool names retain at most 54 characters before their suffix.
+						const prefix = `mcp__${server.name}__`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 54)
+						return names.some((name) => name.startsWith(prefix))
+					})
+					.filter((server) => !input.mcpLease.handles().some((handle) => handle.name === server.name))
+					.map((server) =>
+						input.mcpLease.ensureConnected(server.name, {
+							signal: input.signal,
+							timeoutMs: DISCOVERY_CONNECTION_TIMEOUT_MS,
+						}),
+					),
+			)
+			input.signal?.throwIfAborted()
+			syncMcpBindings()
+		},
 		visibleTools: () => {
 			syncMcpBindings()
 			return [
 				...discoveryDefinitions,
 				...[...bindings.values()]
-					.filter((binding) => openedParents.has(binding.parentId))
+					.filter(
+						(binding) =>
+							commonTools.has(binding.name) ||
+							openedTools.has(binding.name) ||
+							openedParents.has(binding.parentId),
+					)
 					.map((binding) => executionDefinition(binding.definition)),
 			]
 		},
 		isDiscoveryTool: (name) => DISCOVERY_TOOL_NAME_SET.has(name),
 		dispatch: async (name, inputArgs, callId, owner) => {
-			assertToolAllowed(input.permissionScope, name)
+			if (!DISCOVERY_TOOL_NAME_SET.has(name)) assertToolAllowed(input.permissionScope, name)
 			const { recoveryJobIds, ...jobOwner } = owner
 			const { args, options } = splitExecutionArguments(inputArgs)
 			if (DISCOVERY_TOOL_NAME_SET.has(name)) {
@@ -209,7 +250,65 @@ export function createRunToolExposure(input: {
 		},
 		execute: async (name, args) => {
 			syncBuiltinBindings()
-			assertToolAllowed(input.permissionScope, name)
+			if (!DISCOVERY_TOOL_NAME_SET.has(name)) assertToolAllowed(input.permissionScope, name)
+			if (name === "tool_search") {
+				const query = requiredString(args.query, "tool_errors.capability.search_query_required")
+				const limit = args.limit === undefined ? 5 : args.limit
+				if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 10)
+					throw new Error("Tool search limit must be an integer from 1 to 10")
+				const servers = searchToolCatalog(
+					input.mcpServers.map((server) => ({
+						name: server.name,
+						description: server.description ?? "",
+						category: server.title ?? server.name,
+						source: "mcp",
+						serverName: server.name,
+					})),
+					query,
+					limit,
+				)
+				const connections = await Promise.allSettled(
+					servers.map(async (server) => {
+						if (!input.mcpLease.handles().some((handle) => handle.name === server.name))
+							await input.mcpLease.ensureConnected(server.name, {
+								signal: input.signal,
+								timeoutMs: DISCOVERY_CONNECTION_TIMEOUT_MS,
+							})
+					}),
+				)
+				input.signal?.throwIfAborted()
+				const failedConnections = new Set(
+					servers.filter((_, index) => connections[index].status === "rejected").map((server) => server.name),
+				)
+				syncMcpBindings()
+				const matches = searchToolCatalog(
+					[...bindings.values()].map((binding) => binding.catalog),
+					query,
+					limit,
+				)
+				for (const tool of matches) openedTools.add(tool.name)
+				return JSON.stringify({
+					query,
+					tools: matches.map((tool) => ({
+						...tool,
+						description: tool.description.slice(0, 500),
+						parent: bindings.get(tool.name)!.parentId,
+					})),
+					unavailable_sources: servers
+						.filter(
+							(server) =>
+								failedConnections.has(server.name) ||
+								stateFor(input.mcpLease, server.name).status !== "available",
+						)
+						.map((server) => ({
+							name: server.name,
+							...publicState(stateFor(input.mcpLease, server.name)),
+							...(failedConnections.has(server.name)
+								? { status: "unavailable", reason: "connection_failed" }
+								: {}),
+						})),
+				})
+			}
 			if (name === "capability_groups") {
 				syncMcpBindings()
 				return JSON.stringify({
@@ -276,25 +375,26 @@ function createDiscoveryDefinitions(): OpenAI.Chat.ChatCompletionTool[] {
 		{
 			type: "function",
 			function: {
-				name: "capability_groups",
-				description: llmString("tools.capability_groups.description"),
-				parameters: { type: "object", properties: {}, additionalProperties: false },
-			},
-		},
-		{
-			type: "function",
-			function: {
-				name: "capability_tools",
-				description: llmString("tools.capability_tools.description"),
+				name: "tool_search",
+				description: llmString("tools.tool_search.description"),
 				parameters: {
 					type: "object",
 					properties: {
-						parent: {
+						query: {
 							type: "string",
-							description: llmString("tools.capability_tools.parameters.parent.description"),
+							minLength: 1,
+							maxLength: 2048,
+							description: llmString("tools.tool_search.parameters.query.description"),
+						},
+						limit: {
+							type: "integer",
+							minimum: 1,
+							maximum: 10,
+							default: 5,
+							description: llmString("tools.tool_search.parameters.limit.description"),
 						},
 					},
-					required: ["parent"],
+					required: ["query"],
 					additionalProperties: false,
 				},
 			},

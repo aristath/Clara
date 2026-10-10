@@ -20,6 +20,7 @@ export function defaultToolPermissionProfile(_profile: ToolPermissionProfileId):
 	return {
 		default: "allow",
 		tools: {},
+		common: [],
 	}
 }
 
@@ -43,6 +44,15 @@ export function normalizeToolPermissions(input: unknown): ToolPermissionsSetting
 		profiles[profile] = {
 			default: permissionValue(rawProfile.default, fallback.default),
 			tools: normalizeToolMap(rawProfile.tools, fallback.tools),
+			common: Array.isArray(rawProfile.common)
+				? [
+						...new Set(
+							rawProfile.common.flatMap((name: unknown) =>
+								typeof name === "string" && name.trim() ? [name.trim()] : [],
+							),
+						),
+					]
+				: [],
 		}
 	}
 

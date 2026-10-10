@@ -82,10 +82,11 @@ export async function* streamWithTools(
 		permissionScope: opts?.toolPermissionScope,
 		signal: opts?.signal,
 	})
+	await toolExposure.prepareCommonTools?.()
 	const workspace = opts?.workspace ?? defaultWorkspace()
 	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTimeWithWeekday() })
 	const workspaceNote = llmString("system.workspace_note", { workspace })
-	const baseSystem = `${datePrefix}\n${workspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}`
+	const baseSystem = `${datePrefix}\n${workspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}\n${llmString("system.tool_discovery")}`
 	const systemPrompt = opts?.systemPrompt ? `${baseSystem}\n\n${opts.systemPrompt}` : baseSystem
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system" as const, content: systemPrompt },

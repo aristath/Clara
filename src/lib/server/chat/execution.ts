@@ -245,6 +245,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				})
 			}
 			const requestIndex = iterations
+			tools = toolExposure?.visibleTools() ?? tools
 			const reserved = responseReserve(activeContextWindow, maxTokens)
 			const checkpoints = pendingTransientMessages.filter(
 				(message) =>
@@ -491,6 +492,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				})
 				if (recovered.omittedMessages > 0 || recovered.reducedMessages > 0)
 					emitRunNotice(run, "Continuing with recent context. Your full chat history is still saved.")
+			}
+			// Connections can finish during async context preparation/compaction. Re-run
+			// budget planning if their schemas changed before sending the model request.
+			const refreshedTools = toolExposure?.visibleTools() ?? tools
+			if (JSON.stringify(refreshedTools) !== JSON.stringify(tools)) {
+				tools = refreshedTools
+				continue
 			}
 			const streamEventStart = run.streamEvents.length
 			assertRequestBudget(currentMessages, tools, activeContextWindow, reserved)
