@@ -1,5 +1,5 @@
 [Unit]
-Description=Resident streaming Qwen3-ASR-0.6B on CPU
+Description=Resident streaming Qwen3-ASR-1.7B on CPU
 After=network-online.target
 Wants=network-online.target
 

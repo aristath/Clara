@@ -40,8 +40,8 @@ composer rather than switching to another recognizer.
 
 ## Speech recognition and microphone
 
-Clara uses resident `Qwen/Qwen3-ASR-0.6B` on CPU, pinned at revision
-`5eb144179a02acc5e5ba31e748d22b0cf3e303b0` in `~/qwen3-asr-cpu/asr-model`.
+Clara uses resident `Qwen/Qwen3-ASR-1.7B` on CPU, pinned at revision
+`7278e1e70fe206f11671096ffdd38061171dd6e5` in `~/qwen3-asr-cpu/asr-model`.
 `qwen3-asr-cpu.service` runs a separate CPU-only PyTorch/Transformers container
 with four inference threads and no GPU devices. The model remains loaded between
 requests and during image/TTS jobs. Live mono 16 kHz PCM produces revisable
@@ -53,10 +53,11 @@ admission lock excludes overlapping recognition sessions; cancellation joins
 native inference before releasing it. ASR has no image/TTS dependency, GPU
 reservation, sleep/wake call, or automatic model fallback.
 
-Language detection defaults to Auto, including English and Greek. The small model
-was less accurate in Greek in the public-sample CPU trial; language support does
-not guarantee equivalent quality to the 1.7B model. Model downloads occur only
-when provisioning. TTS remains Qwen3-TTS-1.7B on the B60.
+Language detection defaults to Auto, including English and Greek. The 1.7B model
+replaces the earlier 0.6B recognizer; the separate CPU service and streaming
+protocol are unchanged. Model downloads occur only when provisioning. TTS remains
+Qwen3-TTS-1.7B on the B60 with Sohee and delivery instructions. The installed SDK
+discards delivery instructions for 0.6B CustomVoice, so that model is not used.
 
 Settings → Runtime → Clara's voice includes a **Microphone** selector for the
 host's physical input sources. It stores a stable source name, excludes speaker
@@ -197,8 +198,8 @@ Continuous breathing has a separate preset cache and CPU-only generator; see
   Design mode requires `instructions` describing a voice. Clone mode requires
   a local `reference_path` and the recording's exact `reference_text`.
 
-Serena is the initial default. Built-in alternatives include Vivian, Uncle_Fu,
-Dylan, Eric, Ryan, Aiden, Ono_Anna and Sohee. Clone recordings must be 1–30
+Sohee is the default. Built-in alternatives include Vivian, Serena, Uncle_Fu,
+Dylan, Eric, Ryan, Aiden and Ono_Anna. Clone recordings must be 1–30
 seconds, mono or stereo, and at most 10 MiB; WAV or FLAC is recommended.
 No reference URLs are fetched. Only one speech request runs at a time; a busy
 backend returns an error instead of queueing or duplicating inference.
@@ -357,7 +358,7 @@ Use `instructions` for expression, emotion, pitch, pace and emphasis. For exampl
 ```json
 {
   "text": "It is good to finally have a voice!",
-  "voice": "Serena",
+  "voice": "Sohee",
   "language": "English",
   "instructions": "Speak warmly, with gentle excitement and a relaxed pace.",
   "do_sample": true,

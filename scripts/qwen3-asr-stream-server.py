@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Resident CPU Qwen3-ASR-0.6B with bounded incremental PCM sessions.
+"""Resident CPU Qwen3-ASR-1.7B with bounded incremental PCM sessions.
 
 The incremental accumulated-audio/prefix-rollback strategy follows Qwen's
 Apache-2.0 streaming implementation: https://github.com/QwenLM/Qwen3-ASR
@@ -30,8 +30,8 @@ from qwen_asr import Qwen3ASRModel
 engine = None
 operation = threading.Lock()
 ROOT = Path(os.environ.get("ASR_MODEL_ROOT", "/model"))
-MODEL_NAME = "Qwen3-ASR-0.6B"
-MODEL_REVISION = "5eb144179a02acc5e5ba31e748d22b0cf3e303b0"
+MODEL_NAME = "Qwen3-ASR-1.7B"
+MODEL_REVISION = "7278e1e70fe206f11671096ffdd38061171dd6e5"
 LANGUAGES = json.loads((ROOT / "config.json").read_text())["support_languages"]
 TEMPLATE = (
     "<|im_start|>system\n{context}<|im_end|>\n<|im_start|>user\n"
@@ -92,8 +92,8 @@ class CpuEngine:
 def initialize():
     global engine
     config = json.loads((ROOT / "config.json").read_text())
-    if config["thinker_config"]["text_config"]["hidden_size"] != 1024:
-        raise RuntimeError("Expected the provisioned Qwen3-ASR-0.6B model")
+    if config["thinker_config"]["text_config"]["hidden_size"] != 2048:
+        raise RuntimeError("Expected the provisioned Qwen3-ASR-1.7B model")
     engine = CpuEngine()
     engine.decode(TEMPLATE.format(context=""), np.zeros(16000, dtype=np.float32), 64)
 
@@ -151,7 +151,7 @@ def metadata():
         **health(),
         "gpu": "",
         "languages": LANGUAGES,
-        "models": {"repo": "Qwen/Qwen3-ASR-0.6B", "revision": MODEL_REVISION},
+        "models": {"repo": f"Qwen/{MODEL_NAME}", "revision": MODEL_REVISION},
         "max_duration_seconds": 1800,
         "streaming": True,
         "stream_chunk_seconds": 1.0,

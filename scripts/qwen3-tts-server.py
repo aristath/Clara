@@ -45,7 +45,7 @@ LANGUAGES = [
     "Italian",
 ]
 VOICES = ["Vivian", "Serena", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden", "Ono_Anna", "Sohee"]
-DEFAULT_VOICE = os.environ.get("QWEN_TTS_VOICE", "Serena")
+DEFAULT_VOICE = os.environ.get("QWEN_TTS_VOICE", "Sohee")
 
 
 class GpuLock:
@@ -540,7 +540,7 @@ def asr_info():
         except (httpx.HTTPError, ValueError):
             return {
                 "ok": False,
-                "model": "Qwen3-ASR-0.6B",
+                "model": "Qwen3-ASR-1.7B",
                 "device": "cpu",
                 "gpu": "",
                 "languages": ASR_LANGUAGES,
