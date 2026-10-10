@@ -54,9 +54,11 @@ chat voice preferences, and bounded memory/event context. External phone/file
 content is explicitly untrusted evidence. Generic autonomy uses its separate
 identity scope; see [autonomy](autonomy.md).
 
-Every run initially exposes `capability_groups` and `capability_tools`.
-Opening a parent reveals that group's operational schemas for subsequent model
-steps. Definitions remain open within this run and are rebuilt on a later run.
+Every run initially exposes `tool_search` and permitted tools marked Common in
+Settings > Tools. Search loads a bounded set of matching tool schemas for subsequent
+model steps, using local BM25 retrieval. Search-selected definitions remain open
+within this run; a later run starts with Common tools again. Legacy group discovery
+calls remain executable for historical messages but are no longer advertised.
 Execution uses an exact built-in/contextual/MCP binding with schema-aware argument
 normalization. Wait/async execution and accepted-job completion are described in
 [tool jobs](tool-jobs.md); acceptance does not mean a detached action finished.

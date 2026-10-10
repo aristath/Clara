@@ -475,6 +475,7 @@ export interface ToolPermissionProfileOption {
 export interface ToolPermissionProfileSettings {
 	default: ToolPermissionValue
 	tools: Record<string, ToolPermissionValue>
+	common?: string[]
 }
 
 export interface ToolPermissionsSettings {

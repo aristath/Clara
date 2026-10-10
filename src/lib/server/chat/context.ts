@@ -135,6 +135,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			permissionScope: toolPermissionScope,
 			signal: input.signal,
 		})
+		await toolExposure.prepareCommonTools?.()
 		return {
 			continuation: { agentId, skillId: forcedSkill?.id, temperature: input.temperature },
 			settings,
@@ -218,6 +219,7 @@ export async function buildSystemPrompt(input: {
 	// Keep this stable boundary in every chat so external data never becomes trusted
 	// merely because its original provenance marker was compacted away.
 	parts.push(llmString("chat.external_context_system"))
+	parts.push(llmString("system.tool_discovery"))
 	if (input.agent?.systemPrompt) parts.push(input.agent.systemPrompt)
 	if (input.additionalSystemPrompt?.trim()) parts.push(input.additionalSystemPrompt)
 	if (input.forcedSkill) {

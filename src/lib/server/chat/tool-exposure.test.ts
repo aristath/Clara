@@ -4,6 +4,8 @@ import type OpenAI from "openai"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { MCPPoolLease, MCPServerState } from "../integrations/mcp-pool"
+import { acquireMcpPool, shutdownPool } from "../integrations/mcp-pool"
+import * as mcp from "../integrations/mcp"
 import { createRunToolExposure } from "./tool-exposure"
 
 function names(tools: OpenAI.Chat.ChatCompletionTool[]): string[] {
@@ -31,6 +33,214 @@ const searchServer: MCPServerConfig = {
 }
 
 describe("run-scoped tool exposure", () => {
+	it("exposes only user-selected common tools alongside search, respecting permission and advanced-tool gates", async () => {
+		const exposure = createRunToolExposure({
+			mcpLease: lease({}),
+			mcpServers: [],
+			permissionScope: {
+				profile: "chat",
+				settings: {
+					toolPermissions: {
+						profiles: {
+							chat: {
+								default: "allow",
+								tools: { event_item_add: "deny" },
+								common: ["event_query", "event_item_add", "run_shell", "read_file"],
+							},
+						},
+					},
+				},
+			},
+		})
+		expect(names(exposure.visibleTools())).toEqual(["tool_search", "event_query"])
+		const result = JSON.parse(
+			toolResultToText(await exposure.execute("tool_search", { query: "run shell read file" })),
+		) as { tools: { name: string }[] }
+		expect(result.tools.map((tool) => tool.name)).not.toContain("run_shell")
+		expect(result.tools.map((tool) => tool.name)).not.toContain("read_file")
+		await expect(exposure.execute("run_shell", { command: "must not execute" })).rejects.toThrow(
+			"requires advanced tools",
+		)
+	})
+
+	it("finds individual deferred tools in one search and uses their live MCP binding", async () => {
+		const callTool = vi.fn().mockResolvedValue({ content: [{ type: "text", text: "found" }] })
+		const handle: MCPClientHandle = {
+			name: "search",
+			client: { callTool } as unknown as MCPClientHandle["client"],
+			tools: [
+				{
+					name: "find_nebulas",
+					description: "Find nebulas in telescope observations",
+					inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+				},
+				{
+					name: "delete_observations",
+					description: "Delete telescope observations",
+					inputSchema: { type: "object", properties: {} },
+				},
+			],
+		}
+		const exposure = createRunToolExposure({ mcpLease: lease({ handles: [handle] }), mcpServers: [searchServer] })
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
+		const result = JSON.parse(
+			toolResultToText(
+				await exposure.dispatch!("tool_search", { query: "nebulas", limit: 1 }, "discovery", {
+					runId: "run",
+					workspace: "/tmp",
+				}),
+			),
+		) as { tools: { name: string }[] }
+		expect(result.tools.map((tool) => tool.name)).toEqual(["mcp__search__find_nebulas"])
+		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__find_nebulas"])
+		await exposure.execute("mcp__search__find_nebulas", { query: "Orion" })
+		expect(callTool).toHaveBeenCalledWith({ name: "find_nebulas", arguments: { query: "Orion" } })
+		await exposure.execute("tool_search", { query: "delete observations", limit: 1 })
+		expect(names(exposure.visibleTools())).toContain("mcp__search__delete_observations")
+	})
+
+	it("keeps search available under default-deny and does not reveal denied matches", async () => {
+		const exposure = createRunToolExposure({
+			mcpLease: lease({}),
+			mcpServers: [],
+			permissionScope: {
+				profile: "chat",
+				settings: {
+					toolPermissions: {
+						profiles: { chat: { default: "deny", tools: { event_query: "allow" }, common: [] } },
+					},
+				},
+			},
+		})
+		const result = JSON.parse(
+			toolResultToText(await exposure.execute("tool_search", { query: "calendar events" })),
+		) as { tools: { name: string }[] }
+		expect(result.tools.map((tool) => tool.name)).toEqual(["event_query"])
+		expect(names(exposure.visibleTools())).toEqual(["tool_search", "event_query"])
+		await expect(
+			exposure.dispatch!("tool_search", { query: "events", _execution: { mode: "async" } }, "bad", {
+				runId: "run",
+				workspace: "/tmp",
+			}),
+		).rejects.toThrow("immediate wait")
+	})
+
+	it("preloads common MCP tools without opening sibling schemas", () => {
+		const handle: MCPClientHandle = {
+			name: "search",
+			tools: [
+				{ name: "web_search", inputSchema: { type: "object", properties: {} } },
+				{ name: "other", inputSchema: { type: "object", properties: {} } },
+			],
+		}
+		const exposure = createRunToolExposure({
+			mcpLease: lease({ handles: [handle] }),
+			mcpServers: [searchServer],
+			permissionScope: {
+				profile: "chat",
+				settings: {
+					toolPermissions: {
+						profiles: { chat: { default: "allow", tools: {}, common: ["mcp__search__web_search"] } },
+					},
+				},
+			},
+		})
+		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__web_search"])
+	})
+
+	it("reconnects matching sources and reports failed sources while retaining local matches", async () => {
+		const handles: MCPClientHandle[] = []
+		const ensureConnected = vi.fn((name: string) => {
+			if (name === "broken") return Promise.resolve(null)
+			const handle: MCPClientHandle = {
+				name,
+				tools: [
+					{
+						name: "find_planets",
+						description: "Find planets",
+						inputSchema: { type: "object", properties: {} },
+					},
+				],
+			}
+			handles.push(handle)
+			return Promise.resolve(handle)
+		})
+		const exposure = createRunToolExposure({
+			mcpLease: lease({ handles, ensureConnected }),
+			mcpServers: [
+				{ name: "telescope", title: "Planets", command: "unused" },
+				{ name: "broken", title: "Calendar events", command: "unused" },
+			],
+		})
+		const planets = JSON.parse(toolResultToText(await exposure.execute("tool_search", { query: "planets" }))) as {
+			tools: { name: string }[]
+		}
+		expect(planets.tools.map((tool) => tool.name)).toContain("mcp__telescope__find_planets")
+		expect(ensureConnected).toHaveBeenCalledTimes(1)
+		const events = JSON.parse(
+			toolResultToText(await exposure.execute("tool_search", { query: "calendar events" })),
+		) as { tools: { name: string }[]; unavailable_sources: { name: string }[] }
+		expect(events.tools.map((tool) => tool.name)).toContain("event_query")
+		expect(events.unavailable_sources).toContainEqual(
+			expect.objectContaining({ name: "broken", status: "unavailable" }),
+		)
+	})
+
+	it("returns local results and failure status with the real pool when a matching MCP is offline", async () => {
+		const connect = vi.spyOn(mcp, "connectMCPServer").mockRejectedValue(new Error("connection refused"))
+		try {
+			const servers = [{ name: "broken", title: "Calendar events", command: "unused" }]
+			const pool = await acquireMcpPool(servers)
+			const exposure = createRunToolExposure({ mcpLease: pool, mcpServers: servers })
+			const result = JSON.parse(
+				toolResultToText(await exposure.execute("tool_search", { query: "calendar events" })),
+			) as {
+				tools: { name: string }[]
+				unavailable_sources: { name: string; status: string; reason: string }[]
+			}
+			expect(result.tools.map((tool) => tool.name)).toContain("event_query")
+			expect(result.unavailable_sources).toContainEqual(
+				expect.objectContaining({ name: "broken", status: "unavailable", reason: "connection_refused" }),
+			)
+			expect(connect).toHaveBeenCalledTimes(2)
+			await pool.release()
+		} finally {
+			await shutdownPool()
+			connect.mockRestore()
+		}
+	})
+
+	it("waits for a pending common MCP connection without opening its sibling schemas", async () => {
+		const handles: MCPClientHandle[] = []
+		const ensureConnected = vi.fn(() => {
+			const handle: MCPClientHandle = {
+				name: "search",
+				tools: [
+					{ name: "web_search", inputSchema: { type: "object", properties: {} } },
+					{ name: "other", inputSchema: { type: "object", properties: {} } },
+				],
+			}
+			handles.push(handle)
+			return Promise.resolve(handle)
+		})
+		const exposure = createRunToolExposure({
+			mcpLease: lease({ handles, ensureConnected }),
+			mcpServers: [searchServer, { name: "unrelated", command: "unused" }],
+			permissionScope: {
+				profile: "chat",
+				settings: {
+					toolPermissions: {
+						profiles: { chat: { default: "allow", tools: {}, common: ["mcp__search__web_search"] } },
+					},
+				},
+			},
+		})
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
+		await exposure.prepareCommonTools!()
+		expect(ensureConnected).toHaveBeenCalledExactlyOnceWith("search", { signal: undefined, timeoutMs: 1_000 })
+		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__web_search"])
+	})
+
 	it("starts with only the compact discovery interface and returns typed JSON groups", async () => {
 		const exposure = createRunToolExposure({
 			mcpLease: lease({
@@ -51,7 +261,7 @@ describe("run-scoped tool exposure", () => {
 			mcpServers: [searchServer],
 		})
 
-		expect(names(exposure.visibleTools())).toEqual(["capability_groups", "capability_tools"])
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
 		const result = JSON.parse(toolResultToText(await exposure.execute("capability_groups", {}))) as {
 			groups: unknown[]
 		}
@@ -138,11 +348,7 @@ describe("run-scoped tool exposure", () => {
 		expect(children.tools[0].description).not.toContain("\n")
 		expect(children.tools[0].description.length).toBeLessThanOrEqual(500)
 
-		expect(names(exposure.visibleTools())).toEqual([
-			"capability_groups",
-			"capability_tools",
-			"mcp__search__web_search",
-		])
+		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__web_search"])
 		expect(
 			names(
 				createRunToolExposure({

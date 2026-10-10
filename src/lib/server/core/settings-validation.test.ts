@@ -210,7 +210,7 @@ describe("validateDeviceSettings — toolPermissions", () => {
 			mcpServers: [],
 			toolPermissions: {
 				profiles: {
-					chat: { default: "allow", tools: { run_shell: "deny" } },
+					chat: { default: "allow", tools: { run_shell: "deny" }, common: ["event_query"] },
 					tasks: { default: "allow", tools: { event_item_add: "deny", event_item_change: "deny" } },
 					autonomy: { default: "allow", tools: { run_shell: "deny", notify_user: "deny" } },
 				},
@@ -219,6 +219,7 @@ describe("validateDeviceSettings — toolPermissions", () => {
 
 		expect(result.toolPermissions?.profiles.chat).toMatchObject({
 			default: "allow",
+			common: ["event_query"],
 			tools: { run_shell: "deny" },
 		})
 		expect((result.toolPermissions?.profiles as Record<string, unknown>).autonomy).toBeUndefined()

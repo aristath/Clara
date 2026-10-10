@@ -19,7 +19,10 @@ export interface MCPServerState {
 export interface MCPPoolLease {
 	handles(): MCPClientHandle[]
 	states(): MCPServerState[]
-	ensureConnected(name: string, options?: { wait?: boolean; signal?: AbortSignal }): Promise<MCPClientHandle | null>
+	ensureConnected(
+		name: string,
+		options?: { wait?: boolean; signal?: AbortSignal; timeoutMs?: number },
+	): Promise<MCPClientHandle | null>
 	release(): Promise<void>
 }
 
@@ -81,8 +84,16 @@ export async function acquireMcpPool(
 		ensureConnected: async (name, options) => {
 			const generation = generations.get(name)
 			if (!generation) return null
-			if (!options?.wait) return await connectGeneration(generation, true)
-			return await waitForConnected(generation, options.signal)
+			const controller = new AbortController()
+			const timer =
+				options?.timeoutMs === undefined ? undefined : setTimeout(() => controller.abort(), options.timeoutMs)
+			const signal = options?.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal
+			try {
+				if (!options?.wait) return await awaitConnectionAttempt(generation, signal, true)
+				return await waitForConnected(generation, signal)
+			} finally {
+				clearTimeout(timer)
+			}
 		},
 		release: async () => {
 			if (released) return
@@ -116,10 +127,14 @@ async function waitForConnected(generation: Generation, signal?: AbortSignal): P
 }
 
 /** Stop awaiting a shared pool connection when this caller is cancelled; the pool keeps supervising it. */
-async function awaitConnectionAttempt(generation: Generation, signal?: AbortSignal): Promise<MCPClientHandle | null> {
-	if (!signal) return await connectGeneration(generation)
+async function awaitConnectionAttempt(
+	generation: Generation,
+	signal?: AbortSignal,
+	retryUnavailable = false,
+): Promise<MCPClientHandle | null> {
+	if (!signal) return await connectGeneration(generation, retryUnavailable)
 	if (signal.aborted) return null
-	const attempt = connectGeneration(generation)
+	const attempt = connectGeneration(generation, retryUnavailable)
 	return await new Promise<MCPClientHandle | null>((resolve) => {
 		let settled = false
 		const finish = (value: MCPClientHandle | null) => {
