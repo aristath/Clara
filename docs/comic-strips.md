@@ -2,9 +2,9 @@
 
 `generate_comic_strip` accepts a complete story recipe and creates its media as
 children of one durable background job. It saves a JSON manifest in the current
-user's media library. The player, transitions, speech bubbles and assembled movie
-export are separate work; this pipeline creates the assets and their ordered
-sequence only. Captions stay text metadata outside the generated artwork.
+user's media library. The browser player reads that manifest and plays its assets
+in order. Speech bubbles and assembled movie export remain separate work.
+Captions stay text metadata outside the generated artwork.
 
 ## Recipe
 
@@ -64,7 +64,7 @@ narration use manual advance. Generated animations default to four seconds and
 accept 1–10 seconds in whole 24 fps frames. Video and narration durations are
 measured from the saved files. Scene duration is at least as long as either
 track; longer narration therefore holds the picture or final video frame. This
-is timing metadata for the future player, not a rendered movie. Narration never
+is timing metadata for the browser player, not a rendered movie. Narration never
 silently disables requested animation sound.
 
 ## Execution, inspection and repair
@@ -97,3 +97,48 @@ applicable. Scene output includes `asset_id`, optional `narration_asset_id`,
 completion recovery adopts the same saved manifest rather than duplicating it.
 Media probing uses `ffprobe` on the runtime PATH; `MEDIA_FFPROBE` can select the
 existing qualified executable explicitly.
+
+## Browser playback
+
+Open a comic strip's preview in **Media**, or follow its completed job's **Play**
+link (`/app/comic-strip?asset=<manifest-asset-id>`). Playback starts only after
+pressing **Play story**. Captions sit below the artwork. Previous/Next, pause and
+resume, mute, replay and full screen are available; arrow keys navigate and space
+toggles playback when focus is outside a button. Leaving the preview or hiding
+the tab stops/pauses playback.
+
+The player uses [Monogatari 2.8.0](https://github.com/Monogatari/Monogatari/releases/tag/v2.8.0)
+in a separate same-origin iframe. Its self-contained MIT-licensed browser bundle
+is pinned and vendored with its license and checksum. No CDN, service worker or
+external player service is needed. The iframe isolates its singleton, custom
+element registry, styles and keyboard bindings from Clara's React application.
+
+The adapter validates the manifest and compiles its ordered scenes into
+Monogatari `ClaraScene` actions. A custom action coordinates the visual and
+narration tracks, instead of treating captions as executable Monogatari script
+or HTML. Media URLs are resolved through the current authenticated user's asset
+endpoint; the manifest cannot supply arbitrary URLs. Generation recipes and
+profile instructions are not interpreted by the player.
+
+Each scene waits for its image/video/narration to load. Pausing freezes both
+tracks and the scene clock; buffering one track pauses the other. Automatic
+advance waits for both the declared minimum duration and the actual ends of all
+media. A short animation holds its final frame until narration finishes. Manual
+scenes wait for **Next**. Animation sound and narration can play together; explicit
+`include_audio: false` mutes the video's track, and the player mute control affects
+both tracks. Missing or unsupported media stops the scene with **Retry scene**
+and **Next** available. Asset authorization remains enforced by the server.
+
+Local validation uses real image, H.264/AAC video and WAV files in an isolated
+test user, without contacting Clara's inference services:
+
+```sh
+npm run web:build
+npx vitest run --config vitest.e2e.config.ts src/server/comic-strip-player.e2e.ts
+```
+
+Set `CLARA_COMIC_REAL_SAMPLE_DIR` to a local qualification folder containing
+`comic-strip.json`, `scene-1-visual.png`, `scene-1-narration.wav` and
+`scene-2-visual.mp4` to also verify playback of previously generated Clara media.
+The test imports those files into its temporary user; it performs no inference
+and does not contact `clara.local`.

@@ -23,6 +23,12 @@ export default () => {
 		},
 		build: {
 			target: "esnext",
+			rolldownOptions: {
+				input: {
+					app: fileURLToPath(new URL("./index.html", import.meta.url)),
+					comicPlayer: fileURLToPath(new URL("./comic-player.html", import.meta.url)),
+				},
+			},
 		},
 		server: {
 			proxy: apiProxy,

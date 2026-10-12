@@ -13,6 +13,7 @@ export async function serveReactAppPath(path = ""): Promise<Response> {
 	if (!routePath) return serveIndex()
 	if (routePath.startsWith("api/")) error(404, "Not found")
 	if (routePath === "clara-web.config.json") return serveRuntimeConfig()
+	if (routePath === "comic-player.html") return serveDistFile(routePath, false)
 	if (routePath.startsWith("assets/")) {
 		return serveDistFile(routePath, routePath.startsWith("assets/"))
 	}
