@@ -40,6 +40,9 @@ export interface BreathingPreset {
 	createdAt: string
 	modelRevision: string
 	adapter: string
+	prompt?: string
+	jobId?: string
+	sessionId?: string
 }
 
 export function breathingDescription(value: string): string {
@@ -66,6 +69,7 @@ export interface BreathingMediaFile {
 	displayName: string
 	sizeBytes: number
 	createdAt: number
+	provenance?: import("../chat/assets").MediaProvenance
 }
 
 /** Inventory reads metadata only; even an incomplete or corrupt preset stays manageable. */
@@ -82,6 +86,7 @@ export async function getBreathingMediaFile(filename: string): Promise<Breathing
 	if (!info.isFile()) return null
 	let displayName = filename
 	let createdAt = info.mtimeMs
+	let provenance: BreathingMediaFile["provenance"]
 	try {
 		const metadata = JSON.parse(
 			(await readRegularFile(join(dir, filename.replace(/\.wav$/, ".json")), 16 * 1024)).toString("utf8"),
@@ -89,11 +94,24 @@ export async function getBreathingMediaFile(filename: string): Promise<Breathing
 		if (typeof metadata?.displayName === "string" && metadata.displayName.trim()) displayName = metadata.displayName
 		if (typeof metadata?.createdAt === "string" && Number.isFinite(Date.parse(metadata.createdAt)))
 			createdAt = Date.parse(metadata.createdAt)
+		if (typeof metadata?.description === "string")
+			provenance = {
+				tool: "start_breathing",
+				prompt: typeof metadata.prompt === "string" ? metadata.prompt : metadata.description,
+				job_id: typeof metadata.jobId === "string" ? metadata.jobId : null,
+				session_id: typeof metadata.sessionId === "string" ? metadata.sessionId : null,
+				parameters: {
+					cycles: metadata.cyclesRequested ?? null,
+					duration_seconds: metadata.durationSeconds ?? null,
+					model_revision: metadata.modelRevision ?? null,
+					adapter: metadata.adapter ?? null,
+				},
+			}
 	} catch {
 		// Playback validates complete metadata separately. Browsing/deletion must still work.
 	}
 	displayName = (await presetDisplayName(dir, filename)) ?? displayName
-	return { filename, displayName, sizeBytes: info.size, createdAt }
+	return { filename, displayName, sizeBytes: info.size, createdAt, ...(provenance ? { provenance } : {}) }
 }
 
 async function presetDisplayName(dir: string, filename: string): Promise<string | null> {
@@ -272,6 +290,7 @@ export async function getBreathingPreset(
 	descriptionValue: string,
 	cycles = 3,
 	signal?: AbortSignal,
+	origin?: { jobId?: string; sessionId?: string },
 ): Promise<{ preset: BreathingPreset; path: string; cached: boolean }> {
 	signal?.throwIfAborted()
 	if (presetEditing) throw new BreathingPresetBusyError("Wait for the breathing preset edit to complete")
@@ -360,6 +379,9 @@ export async function getBreathingPreset(
 			createdAt: new Date().toISOString(),
 			modelRevision: generated.modelRevision,
 			adapter: generated.adapter,
+			...(typeof generated.prompt === "string" ? { prompt: generated.prompt } : {}),
+			...(origin?.jobId ? { jobId: origin.jobId } : {}),
+			...(origin?.sessionId ? { sessionId: origin.sessionId } : {}),
 		}
 		await writeFile(join(temp, "metadata.json"), JSON.stringify(preset, null, 2) + "\n", { mode: 0o600 })
 		await rename(output, join(dir, filename))

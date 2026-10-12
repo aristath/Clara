@@ -31,7 +31,7 @@ const DEFAULT_MODEL = "qwen-image-2.1-UC-Q8_0.gguf"
 export async function generateQwenImage(
 	input: ImageGenerationInput,
 	options: { signal?: AbortSignal; timeoutMs?: number; pollMs?: number } = {},
-): Promise<{ buffer: Buffer; jobId: string }> {
+): Promise<{ buffer: Buffer; jobId: string; prompt?: string }> {
 	const baseUrl = (process.env.IMAGEGEN_BASE_URL ?? "http://127.0.0.1:1234").replace(/\/$/, "")
 	const timeoutMs = options.timeoutMs ?? Number(process.env.IMAGEGEN_TIMEOUT_MS ?? 1_800_000)
 	if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3_600_000) {
@@ -143,7 +143,7 @@ export async function generateQwenImage(
 				) {
 					throw new Error("Image backend returned invalid image bytes or unexpected dimensions")
 				}
-				return { buffer, jobId }
+				return { buffer, jobId, prompt }
 			}
 			if (job.status === "failed" || job.status === "cancelled") {
 				terminal = true

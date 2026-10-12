@@ -96,6 +96,12 @@ export const speechTools: BuiltinTool[] = [
 				filename: "clara-clone-prompt.json",
 				mimeType: "application/vnd.clara.voice-clone-prompt+json",
 				source: "tool",
+				provenance: {
+					tool: "create_speech_clone_prompt",
+					job_id: ctx?.parentJobId ?? null,
+					session_id: ctx?.sessionId ?? null,
+					parameters: { ...args },
+				},
 			})
 			return {
 				ok: true,
@@ -163,7 +169,24 @@ async function executeSpeech(args: Record<string, unknown>, ctx?: ToolContext): 
 	const buffer = await generateSpeech(input, ctx?.signal)
 	let asset: Awaited<ReturnType<typeof saveAssetBuffer>>
 	try {
-		asset = await saveAssetBuffer(buffer, { filename, mimeType: "audio/wav", source: "tool" })
+		asset = await saveAssetBuffer(buffer, {
+			filename,
+			mimeType: "audio/wav",
+			source: "tool",
+			provenance: {
+				tool: "generate_speech",
+				prompt: text,
+				job_id: ctx?.parentJobId ?? null,
+				session_id: ctx?.sessionId ?? null,
+				parameters: {
+					...args,
+					...controls,
+					mode,
+					language: input.language,
+					instructions: instructions ?? null,
+				},
+			},
+		})
 	} catch (error) {
 		throw new Error(
 			"Speech completed but its audio could not be stored. Do not generate a duplicate automatically.",

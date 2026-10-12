@@ -30,6 +30,35 @@ The library indexes published outputs and breathing presets, rather than treatin
 the entire workspace, model installations, or runtime caches as generated media.
 Workspace files remain available through Clara Files.
 
+## Media tools
+
+- `media_list(search?, kind?, source?, limit?, offset?)` lists the current user's
+  library, newest first. Filters match the web library. Limit defaults to 48 and
+  accepts 1–100. It returns `{items, total, sizeBytes, limit, offset, next_offset}`;
+  `next_offset` is `null` on the last page. Items include IDs, names, MIME types,
+  sizes, dimensions where known, sources, `createdAt`, and download URLs.
+- `media_get(id)` returns one item's metadata plus its absolute local `path`, UTC
+  ISO 8601 `datetime`, stored `sha256`, generating `tool`, `prompt`, `job_id`,
+  `backend_job_id`, `session_id`, and `generation_parameters`. `createdAt` is Unix
+  milliseconds. Missing or unsaved provenance is `null`; a missing or unowned ID
+  returns `ok: false`. Metadata retrieval does not read the media contents or
+  start generation. The catalog may retain an entry whose physical file is missing.
+
+Both tools default to `wait` and follow normal capability discovery and tool
+permissions. Presets use `breathing:<cache-filename>` IDs.
+
+New image generation/edits, speech (including batches), videos/previews, comic
+manifests, and breathing presets retain generation provenance in the user's
+storage. `job_id` identifies the Clara tool job; `backend_job_id` identifies the
+image/video service job when available. Speech uses its text as `prompt` and
+retains voice instructions in `generation_parameters`. Comic manifests retain
+their scene recipe there. Video metadata uses the backend's saved effective
+prompt and settings when present, falling back to tool arguments for older
+outputs. `save_media` and `attach_image` retain publication details without
+inventing a generation prompt. Renaming and cached breathing playback preserve
+the original provenance. Older media whose provenance was never stored remains
+browsable, with unknown fields set to `null`.
+
 ## Rename and delete
 
 Renaming changes the display/download filename. Asset IDs, URLs, bytes, and
@@ -68,4 +97,4 @@ Implementation: [library](../src/lib/server/chat/media-library.ts),
 [asset storage](../src/lib/server/chat/assets.ts),
 [streaming](../src/lib/server/chat/media-response.ts),
 [web view](../apps/clara-web/src/routes/MediaLibrary.tsx), and
-[save_media](../src/lib/server/tools/media.ts).
+[media tools](../src/lib/server/tools/media.ts).

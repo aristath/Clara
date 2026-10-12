@@ -32,6 +32,7 @@ export const breathingTools: BuiltinTool[] = [
 				cycles,
 				volume,
 				ctx?.signal,
+				{ jobId: ctx?.parentJobId, sessionId: ctx?.sessionId },
 			)
 			if (!result.playing) {
 				return {

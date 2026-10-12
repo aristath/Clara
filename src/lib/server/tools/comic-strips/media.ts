@@ -189,6 +189,7 @@ export async function publishComic(record: ComicRecord) {
 			filename: "comic-strip.json",
 			mimeType: "application/vnd.clara.comic-strip+json",
 			source: "tool",
+			provenance: { tool: "generate_comic_strip", job_id: record.id, parameters: { recipe: record.plan } },
 		}))
 	return {
 		ok: true,

@@ -5,6 +5,9 @@ import { saveAssetFile } from "../chat/assets"
 import { getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
 import { executionResources, resolveExecutionMode } from "./execution-policy"
 import { resolve } from "node:path"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 vi.mock("../integrations/videogen", async (original) => ({
 	...(await original<typeof import("../integrations/videogen")>()),
@@ -17,6 +20,44 @@ vi.mock("../chat/assets", async (original) => ({
 	saveAssetFile: vi.fn(),
 }))
 const tool = (name: string) => videoTools.find((value) => value.name === name)!
+
+it("persists the effective backend prompt and settings for both video and preview", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "clara-video-provenance-"))
+	try {
+		await writeFile(join(folder, "prompt.txt"), "Use reference 1.\n\nClara waves.\n")
+		await writeFile(join(folder, "settings.json"), JSON.stringify({ prompt: "Clara waves.", seed: 42 }))
+		vi.mocked(saveAssetFile).mockResolvedValue({ id: "video", url: "/api/assets/video" } as Awaited<
+			ReturnType<typeof saveAssetFile>
+		>)
+		await completeVideo(
+			{
+				id: "backend-job",
+				status: "succeeded",
+				result: {
+					video_path: join(folder, "video.mp4"),
+					thumbnail_path: join(folder, "frame.png"),
+					report_path: join(folder, "report.json"),
+					width: 1024,
+					height: 608,
+					duration_seconds: 4,
+				},
+			},
+			{ tool: "generate_clara_animation", job_id: "clara-job", session_id: "chat", prompt: "Clara waves." },
+		)
+		for (const [, , , provenance] of vi.mocked(saveAssetFile).mock.calls)
+			expect(provenance).toEqual({
+				tool: "generate_clara_animation",
+				job_id: "clara-job",
+				session_id: "chat",
+				backend_job_id: "backend-job",
+				prompt: "Use reference 1.\n\nClara waves.",
+				parameters: { prompt: "Clara waves.", seed: 42 },
+			})
+		expect(saveAssetFile).toHaveBeenCalledTimes(2)
+	} finally {
+		await rm(folder, { recursive: true, force: true })
+	}
+})
 beforeEach(() => {
 	vi.mocked(videoJobStatus).mockResolvedValue(null)
 	vi.mocked(submitVideo).mockImplementation((input) => Promise.resolve({ id: input.id, status: "queued" }))
@@ -224,7 +265,12 @@ it("publishes completed video and preview as user-owned assets", async () => {
 		attachments: [{ assetId: "video.mp4" }],
 		data: { thumbnail_asset_id: "video-preview.png" },
 	})
-	expect(saveAssetFile).toHaveBeenCalledWith("/output/video.mp4", "video.mp4", "video/mp4")
+	expect(saveAssetFile).toHaveBeenCalledWith("/output/video.mp4", "video.mp4", "video/mp4", {
+		tool: "generate_video",
+		prompt: null,
+		backend_job_id: "finished",
+		parameters: null,
+	})
 })
 it("preserves cancellation and uncertain outcomes without inventing attachments", async () => {
 	expect(await completeVideo({ id: "x", status: "running" })).toBeNull()

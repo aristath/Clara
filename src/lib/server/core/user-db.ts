@@ -313,6 +313,9 @@ function buildHandle(db: DatabaseType) {
 	    created_at  INTEGER NOT NULL
 	  )
 	`)
+	const assetColumns = db.prepare("PRAGMA table_info(assets)").all() as { name: string }[]
+	if (!assetColumns.some((column) => column.name === "provenance"))
+		db.exec("ALTER TABLE assets ADD COLUMN provenance TEXT CHECK(provenance IS NULL OR json_valid(provenance))")
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS reactions (
 	    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,

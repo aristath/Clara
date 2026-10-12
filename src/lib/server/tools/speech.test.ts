@@ -152,6 +152,13 @@ describe("speech tools", () => {
 			filename: "clara-speech.wav",
 			mimeType: "audio/wav",
 			source: "tool",
+			provenance: {
+				tool: "generate_speech",
+				prompt: "Hello from Clara.",
+				job_id: null,
+				session_id: null,
+				parameters: { text: "Hello from Clara.", mode: "custom", language: "Auto", instructions: null },
+			},
 		})
 		expect(result).toMatchObject({
 			ok: true,

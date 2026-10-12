@@ -167,6 +167,8 @@ const toolCategories: Record<string, string> = {
 	generate_video: "Videos",
 	generate_clara_animation: "Videos",
 	save_media: "Media",
+	media_list: "Media",
+	media_get: "Media",
 	speech_inputs: "Voice",
 	transcribe_audio: "Voice",
 	listen_to_speech: "Voice",

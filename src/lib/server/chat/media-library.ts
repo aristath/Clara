@@ -18,9 +18,12 @@ import {
 	deleteAsset,
 	getAsset,
 	getAssetPath,
+	getAssetProvenance,
+	getAssetWithSha256,
 	renameAsset,
 	validAssetFilename,
 	type AssetRow,
+	type MediaProvenance,
 } from "./assets"
 
 const PRESET_PREFIX = "breathing:"
@@ -98,6 +101,28 @@ export async function getMedia(id: string): Promise<{ asset: Asset; path: string
 	const asset = getAsset(id)
 	const path = getAssetPath(id)
 	return asset && path ? { asset, path } : null
+}
+
+export async function getMediaDetails(id: string) {
+	const media = await getMedia(id)
+	if (!media) return null
+	let provenance: MediaProvenance | null
+	if (id.startsWith(PRESET_PREFIX)) {
+		const preset = await getBreathingMediaFile(id.slice(PRESET_PREFIX.length))
+		provenance = preset?.provenance ?? null
+	} else provenance = getAssetProvenance(id)
+	return {
+		...media.asset,
+		path: media.path,
+		datetime: media.asset.createdAt === undefined ? null : new Date(media.asset.createdAt).toISOString(),
+		sha256: id.startsWith(PRESET_PREFIX) ? null : (getAssetWithSha256(id)?.sha256 ?? null),
+		tool: provenance?.tool ?? null,
+		prompt: provenance?.prompt ?? null,
+		job_id: provenance?.job_id ?? null,
+		backend_job_id: provenance?.backend_job_id ?? null,
+		session_id: provenance?.session_id ?? null,
+		generation_parameters: provenance?.parameters ?? null,
+	}
 }
 
 export async function renameMedia(id: string, filename: unknown): Promise<Asset | null> {
