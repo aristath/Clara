@@ -49,6 +49,37 @@ CustomVoice model with Sohee and delivery instructions. See [voice](voice.md).
 
 ## Read-only diagnosis
 
+### Intel GPU telemetry
+
+The B60's device-wide engine counters require a root caller in Intel Sysman.
+The host [clara-intel-metrics.service](../systemd/clara-intel-metrics.service)
+runs only the root-owned [collector](../scripts/clara-intel-metrics.py), with its
+capabilities limited to `CAP_PERFMON`. It publishes a complete JSON sample every
+two seconds to `/run/clara/gpu-metrics.json` using atomic replacement. The unit
+starts at boot and logs changes in collection failures to the journal.
+
+Install or update it on the host after deploying collector changes:
+
+```sh
+sudo bash /var/home/aristath/clara/scripts/install-intel-metrics.sh
+systemctl status clara-intel-metrics.service
+cat /run/clara/gpu-metrics.json
+```
+
+The installer requires the host's existing Intel Level Zero libraries. It installs
+root-owned copies outside the user-writable checkout. Clara remains unprivileged;
+its existing toolbox host mount exposes the file at
+`/run/host/run/clara/gpu-metrics.json`. Directory/file ownership makes it read-only
+to Clara without changing or recreating the container. Native host installations
+read `/run/clara/gpu-metrics.json`; `CLARA_INTEL_METRICS_PATH` can override the path.
+
+Samples older than six seconds, invalid samples, and collection failures produce
+an unavailable load with a diagnostic reason in the API and meter tooltip. Fresh
+VRAM readings can still come from the unprivileged helper when the collector is
+unavailable; partial process activity is not presented as device-wide GPU load.
+
+### Host and services
+
 ```sh
 ssh clara.local
 hostname

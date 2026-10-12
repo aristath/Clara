@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { parseNvidiaMetrics, readSystemMetrics, utilization } from "./system-metrics"
+import { parseIntelSnapshot, parseNvidiaMetrics, readSystemMetrics, utilization } from "./system-metrics"
 
 const fixtures = vi.hoisted(() => ({
+	hostSnapshot: vi.fn<() => unknown>(() => null),
 	exec: vi.fn((command: string) =>
 		Promise.resolve({
 			stdout:
@@ -37,6 +38,21 @@ vi.mock("node:fs/promises", () => ({
 		),
 	readFile: async (path: string) => {
 		await Promise.resolve()
+		if (path === "/run/host/run/clara/gpu-metrics.json")
+			return JSON.stringify(
+				fixtures.hostSnapshot() ?? {
+					sampledAt: Date.now(),
+					devices: [
+						{
+							id: "0000:0e:00.0",
+							usedBytes: 12 * 1024 ** 3,
+							totalBytes: 24 * 1024 ** 3,
+							loadPercent: 10,
+							loadSource: "device",
+						},
+					],
+				},
+			)
 		if (path === "/proc/meminfo") return "MemAvailable: 16777216 kB\n"
 		if (path.endsWith("/vendor"))
 			return path.includes("card0") ? "0x8086" : path.includes("card1") ? "0x1002" : "0x10de"
@@ -50,7 +66,10 @@ vi.mock("node:fs/promises", () => ({
 	},
 }))
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+	fixtures.hostSnapshot.mockReset().mockReturnValue(null)
+	vi.restoreAllMocks()
+})
 
 it("normalizes NVIDIA device identities, converts MiB to bytes, and preserves missing counters", () => {
 	const rows = parseNvidiaMetrics(
@@ -88,7 +107,7 @@ it("samples all three GPUs and host CPU/RAM, deduplicates NVIDIA, and coalesces 
 	expect(result.gpus.map((gpu) => gpu.id)).toEqual(["0000:01:00.0", "0000:0e:00.0", "0000:10:00.0"])
 	expect(result.gpus[1]).toMatchObject({
 		loadPercent: 10,
-		loadSource: "visible-processes",
+		loadSource: "device",
 		memory: { loadPercent: 50 },
 	})
 	expect(result.gpus[2]).toMatchObject({
@@ -98,5 +117,61 @@ it("samples all three GPUs and host CPU/RAM, deduplicates NVIDIA, and coalesces 
 		memory: { usedBytes: 805306368, totalBytes: 16642998272 },
 	})
 	expect(await readSystemMetrics()).toBe(result)
-	expect(fixtures.exec).toHaveBeenCalledTimes(2)
+	expect(fixtures.exec).toHaveBeenCalledTimes(1)
+})
+
+it("accepts fresh device telemetry including idle zero and preserves missing counters", () => {
+	const snapshot = {
+		sampledAt: 10_000,
+		devices: [{ id: "0000:0e:00.0", usedBytes: 100, totalBytes: 200, loadPercent: 0, loadSource: "device" }],
+	}
+	expect(parseIntelSnapshot(snapshot, 10_500)[0]).toMatchObject({
+		loadPercent: 0,
+		loadSource: "device",
+		loadError: null,
+	})
+	expect(
+		parseIntelSnapshot(
+			{
+				...snapshot,
+				devices: [
+					{ ...snapshot.devices[0], loadPercent: null, loadSource: null, loadError: "permission denied" },
+				],
+			},
+			10_500,
+		)[0],
+	).toMatchObject({ loadPercent: null, loadError: "permission denied" })
+})
+
+it("rejects stale, failed, malformed, and partial-process Intel measurements", () => {
+	const device = { id: "0000:0e:00.0", usedBytes: 100, totalBytes: 200, loadPercent: 50, loadSource: "device" }
+	expect(() => parseIntelSnapshot({ sampledAt: 1000, devices: [device] }, 10_000)).toThrow("stale")
+	expect(() => parseIntelSnapshot({ sampledAt: 20_000, devices: [device] }, 10_000)).toThrow("stale")
+	expect(() => parseIntelSnapshot({ sampledAt: 10_000, devices: [], error: "permission denied" }, 10_000)).toThrow(
+		"permission denied",
+	)
+	expect(() =>
+		parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, loadSource: "visible-processes" }] }, 10_000),
+	).toThrow("device-wide")
+	expect(() =>
+		parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, loadPercent: 101 }] }, 10_000),
+	).toThrow()
+	expect(() => parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, usedBytes: -1 }] }, 10_000)).toThrow()
+	expect(() => parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, id: "card0" }] }, 10_000)).toThrow(
+		"identity",
+	)
+	expect(() => parseIntelSnapshot({ sampledAt: 10_000, devices: [{}] }, 10_000)).toThrow()
+})
+
+it("keeps fresh VRAM but reports unavailable load when the host sample is stale", async () => {
+	fixtures.hostSnapshot.mockReturnValue({ sampledAt: 0, devices: [] })
+	vi.resetModules()
+	const { readSystemMetrics } = await import("./system-metrics")
+	const result = await readSystemMetrics()
+	expect(result.gpus.find((gpu) => gpu.id === "0000:0e:00.0")).toMatchObject({
+		loadPercent: null,
+		loadSource: null,
+		loadError: "Intel telemetry sample is stale",
+		memory: { loadPercent: 50 },
+	})
 })

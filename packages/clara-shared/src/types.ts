@@ -999,6 +999,8 @@ export interface SystemGpuMetric {
 	memory: SystemMemoryMetric
 	loadPercent: number | null
 	loadSource: "device" | "visible-processes" | null
+	/** Diagnostic reason when device load is unavailable. */
+	loadError?: string | null
 }
 
 export interface SystemMetrics {
