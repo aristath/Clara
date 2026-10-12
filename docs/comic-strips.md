@@ -36,7 +36,8 @@ The complete recipe is limited to 128 KiB.
       "character": "clara",
       "prompt": "A butterfly passes the glass. Clara follows it with her eyes. Sound: soft rustling olive leaves and garden birds.",
       "duration_seconds": 4,
-      "include_audio": true
+      "include_audio": true,
+      "references": [{ "scene_id": "glass", "purpose": "Keep the bench, glass, clothing and garden consistent." }]
     }
   ]
 }
@@ -50,6 +51,56 @@ JPEG or WebP, at most 20 MiB); a scene selects its primary character by ID. Shar
 instructions and references encourage continuity but cannot guarantee model
 adherence. Existing strip jobs keep their original compiled prompts and reference
 assets even if the saved profile later changes.
+
+## References between scenes
+
+A generated scene can supply an ordered `references` array. Each entry selects
+exactly one earlier `scene_id` (its visual output) or existing owned `asset_id`,
+with an optional `purpose` describing what to preserve or borrow. Self, forward,
+unknown and circular scene references are rejected before media generation.
+References are optional; scenes do not automatically inherit every earlier output.
+
+Image references work for both pictures and animations. An animation can also
+reference an earlier video clip directly. To use a video as an image reference,
+select `frame: "first"` or `frame: "last"`; this is required for picture scenes
+and optional for animations. The pipeline extracts that frame on the CPU and
+saves it as an owned PNG asset. Reference conditioning does not force an exact
+opening or closing frame in the generated animation.
+
+For example, a picture following an animation can specify:
+
+```json
+{
+  "id": "rest",
+  "type": "picture",
+  "character": "clara",
+  "prompt": "Clara settles back onto the bench.",
+  "references": [
+    { "scene_id": "butterfly", "frame": "last", "purpose": "Continue from this pose and garden composition." },
+    { "asset_id": "saved-setting-image", "purpose": "Preserve these lighting and background details." }
+  ]
+}
+```
+
+Clara's saved identity (or the selected character's saved reference) stays first.
+The pipeline maps reference purposes to the correct image model `<imageN>` labels
+or video model `<Picture N>` / `<Video N>` labels. Image and video labels have
+separate numbering. Callers can describe references by scene ID and purpose
+without predicting generated asset IDs or manually assigning model labels.
+
+Limits include the automatic character reference: pictures accept ten images;
+animations accept nine images, three video clips and twelve files total. Direct
+video references must be 2–15 seconds each and at most 15 seconds combined; select
+a frame for clips outside those limits. Unsupported or unowned assets and known
+reference-count errors are rejected before generation. Video durations and missing
+generated outputs are checked when resolving the scene's inputs.
+
+Prompts and reference declarations are planned upfront. Scene assets are resolved
+only after earlier outputs are saved and inspected. The resolved job arguments,
+reference asset IDs and model labels are then saved in the existing strip record
+before the next generation job starts. Restart recovery reuses those inputs and
+saved extracted frames; it does not recompile accepted jobs or repeat unknown work.
+`comic_strip_get` includes these resolved references, including reusable frame asset IDs.
 
 ## Sound and timing
 
@@ -66,6 +117,9 @@ measured from the saved files. Scene duration is at least as long as either
 track; longer narration therefore holds the picture or final video frame. This
 is timing metadata for the browser player, not a rendered movie. Narration never
 silently disables requested animation sound.
+Animation `include_reference_video_audio` defaults to `true`; set it to `false`
+to use video references visually without their soundtracks conditioning generation.
+This is independent of `include_audio`, which controls the generated video's sound.
 
 ## Execution, inspection and repair
 

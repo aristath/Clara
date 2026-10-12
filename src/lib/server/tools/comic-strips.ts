@@ -78,6 +78,44 @@ export const comicStripTools: BuiltinTool[] = [
 										description:
 											"clara for automatic identity/style/reference, or a character ID from characters.",
 									},
+									references: {
+										type: "array",
+										maxItems: 12,
+										description:
+											"Ordered references to earlier scenes or owned assets. Character identity is supplied first automatically. Reference purposes are mapped to the actual model labels before generation.",
+										items: {
+											type: "object",
+											additionalProperties: false,
+											properties: {
+												scene_id: {
+													type: "string",
+													description:
+														"Visual output of an earlier scene in this strip. Self, forward and unknown scene references are rejected.",
+												},
+												asset_id: {
+													type: "string",
+													description:
+														"Existing owned PNG/JPEG/WebP image or video asset. Mutually exclusive with scene_id.",
+												},
+												frame: {
+													type: "string",
+													enum: ["first", "last"],
+													description:
+														"Extract a saved image from a video reference. Required when a picture scene references a video; optional for animations.",
+												},
+												purpose: {
+													type: "string",
+													maxLength: 1000,
+													description:
+														"What to preserve or borrow from this reference, such as setting, pose or clothing. Defaults to visual continuity.",
+												},
+											},
+											oneOf: [
+												{ required: ["scene_id"], not: { required: ["asset_id"] } },
+												{ required: ["asset_id"], not: { required: ["scene_id"] } },
+											],
+										},
+									},
 									caption: {
 										type: "string",
 										maxLength: 2000,
@@ -97,6 +135,12 @@ export const comicStripTools: BuiltinTool[] = [
 											"Animations only: default true includes generated H3 sound; false generates a silent clip. Unavailable for reused assets.",
 									},
 									narration,
+									include_reference_video_audio: {
+										type: "boolean",
+										default: true,
+										description:
+											"Generated animations only: whether referenced video soundtracks condition generation. Independent of include_audio, which controls output sound.",
+									},
 								},
 								oneOf: [
 									{ required: ["prompt"], not: { required: ["asset_id"] } },
@@ -167,6 +211,19 @@ export const comicStripTools: BuiltinTool[] = [
 					jobs: store
 						.children(id)
 						.map((child) => ({ id: child.id, step: child.callId, status: child.status })),
+					...(record
+						? {
+								resolved_references: record.tasks
+									.filter((task) => task.references_resolved)
+									.map((task) => ({
+										scene_id: task.scene_id,
+										assets: task.reference_assets,
+										reference_paths: task.args.reference_paths,
+										reference_images: task.args.reference_images,
+										reference_videos: task.args.reference_videos,
+									})),
+							}
+						: {}),
 				},
 			}
 		},

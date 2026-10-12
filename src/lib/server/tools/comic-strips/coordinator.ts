@@ -4,10 +4,11 @@ import { terminalJobStatuses } from "../jobs/store"
 import { executionResources } from "../execution-policy"
 import type { ToolResult } from "../types"
 import { parseComicPlan, type ComicPlan } from "./spec"
-import { ComicStore, type ComicRecord } from "./store"
+import { ComicStore, type ComicRecord, type ComicTask } from "./store"
 
 export interface ComicBackend {
 	compile(this: void, plan: ComicPlan): Promise<Omit<ComicRecord, "id" | "asset_id" | "status">>
+	resolve(this: void, record: ComicRecord, task: ComicTask, signal: AbortSignal): Promise<Record<string, unknown>>
 	inspect(
 		this: void,
 		id: string,
@@ -50,6 +51,12 @@ export class ComicCoordinator {
 				if (record.completed_tasks.includes(key)) continue
 				const child = this.jobs.children(job.id).find((item) => item.callId === key)
 				if (!child) {
+					if (task.references?.length && !task.references_resolved) {
+						task.args = await this.backend.resolve(record, task, signal)
+						task.references_resolved = true
+						this.strips.save(record)
+					}
+					signal.throwIfAborted()
 					this.jobs.create({
 						name: task.tool,
 						args: task.args,

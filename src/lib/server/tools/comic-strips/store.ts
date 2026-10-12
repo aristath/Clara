@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto"
 import type { ToolJobStore } from "../jobs/store"
-import type { ComicPlan, ComicScene } from "./spec"
+import type { ComicPlan, ComicScene, ComicReference } from "./spec"
 
 export interface ComicTask {
 	scene_id: string
 	role: "visual" | "narration"
 	tool: string
 	args: Record<string, unknown>
+	references?: ComicReference[]
+	references_resolved?: boolean
+	reference_assets?: { asset_id: string; label: string; kind: "image" | "video" }[]
 }
 export interface ComicManifestScene {
 	id: string
