@@ -10,6 +10,7 @@ export interface VideoRequest {
 	duration_seconds: number
 	steps: number
 	seed: number
+	include_audio: boolean
 	reference?: { mime: string; base64: string }
 	profile?: Record<string, unknown>
 }
