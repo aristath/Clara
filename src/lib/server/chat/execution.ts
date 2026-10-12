@@ -57,6 +57,15 @@ import {
 import { currentUserId } from "../core/users"
 import { resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "./request-budget"
+import {
+	GOAL_BOOKKEEPING_TOOLS,
+	GOAL_INSPECTION_TOOLS,
+	GOAL_CONTEXT_PREFIX,
+	getSessionGoal,
+	goalContext,
+	sessionGoalStore,
+	type GoalResume,
+} from "./goals"
 
 const MAX_TOOL_ITERATIONS = 100
 const MAX_TOOL_INTENT_CORRECTIONS = 2
@@ -71,6 +80,7 @@ export interface ChatRequestBody {
 	/** Internal durable restart checkpoint, supplied by the message dispatcher. */
 	resumeJobIds?: string[]
 	toolFailureIds?: number[]
+	goalResume?: GoalResume
 }
 
 export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promise<void> {
@@ -80,6 +90,22 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 	let mcpLease: ChatExecutionContext["mcpLease"] | undefined
 
 	try {
+		if (body.goalResume) {
+			const goal = getSessionGoal(run.sessionId)
+			if (
+				goal?.id !== body.goalResume.id ||
+				goal.revision !== body.goalResume.revision ||
+				goal.status !== "active"
+			) {
+				finishRun(run, "done")
+				return
+			}
+		}
+		if (run.sessionId && messages.some((message) => message.role === "user")) {
+			const store = sessionGoalStore()
+			const messageId = store.latestUserMessage(run.sessionId)
+			if (messageId) store.activateForUserReply(run.sessionId, messageId)
+		}
 		const context = await prepareChatExecutionContext({
 			messages,
 			sessionId: run.sessionId || undefined,
@@ -129,6 +155,28 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				: message,
 		)
 		let currentMessages = [...systemMessages, ...cleanMessages]
+		let goalMessage: OpenAI.Chat.ChatCompletionMessageParam | undefined
+		const refreshGoal = () => {
+			if (goalMessage) {
+				const index = systemMessages.indexOf(goalMessage)
+				if (index >= 0) systemMessages.splice(index, 1)
+				currentMessages = currentMessages.filter(
+					(message) =>
+						message !== goalMessage &&
+						!(
+							message.role === "system" &&
+							typeof message.content === "string" &&
+							message.content.startsWith(GOAL_CONTEXT_PREFIX)
+						),
+				)
+			}
+			const content = run.sessionId ? goalContext(run.sessionId) : null
+			goalMessage = content ? { role: "system", content } : undefined
+			if (goalMessage) {
+				systemMessages.push(goalMessage)
+				currentMessages.splice(systemMessages.length - 1, 0, goalMessage)
+			}
+		}
 		const recoveryMessages = body.resumeJobIds?.length
 			? toolJobResumeMessages(body.resumeJobIds, run.sessionId, resultBudget)
 			: []
@@ -157,6 +205,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		let tokenSeq = 0
 		let toolIntentCorrections = 0
 		let executedToolCalls = false
+		let goalCorrectionPending = false
+		let correctionGoalId: string | undefined
 		const compactionSettings = {
 			enabled: settings.contextCompaction?.enabled !== false,
 			model: settings.contextCompaction?.model?.trim()
@@ -224,6 +274,9 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			pendingTransientMessages.push(...failures.messages)
 			pendingFailureIds.push(...failures.ids)
 			if (steered.length > 0) {
+				if (run.sessionId)
+					for (const entry of steered) sessionGoalStore().activateForUserReply(run.sessionId, entry.messageId)
+				goalCorrectionPending = false
 				const steeredWireMessages = (
 					await Promise.all(
 						steered.map((entry) =>
@@ -244,6 +297,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					requestIndex: iterations,
 				})
 			}
+			refreshGoal()
 			const requestIndex = iterations
 			tools = toolExposure?.visibleTools() ?? tools
 			const reserved = responseReserve(activeContextWindow, maxTokens)
@@ -558,6 +612,41 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					currentMessages.push({ role: "assistant", content: turn.assistantContent || null })
 					continue
 				}
+				const goal = getSessionGoal(run.sessionId)
+				if (goal?.status === "active") {
+					const store = sessionGoalStore()
+					if (store.pending(run.sessionId, goal).length) {
+						store.update(run.sessionId, goal.id, {
+							status: "waiting",
+							wait_for: "jobs",
+							progress: goal.progress || "Waiting for accepted work to finish.",
+						})
+						break
+					}
+					if (goalCorrectionPending && correctionGoalId === goal.id) {
+						store.update(run.sessionId, goal.id, {
+							status: "blocked",
+							progress:
+								"The model ended twice without advancing or completing the runnable goal. Inspect the saved work before resuming.",
+						})
+						emitRunNotice(
+							run,
+							"The goal is unfinished. I stopped because I did not advance it after a continuation reminder.",
+						)
+						break
+					}
+					goalCorrectionPending = true
+					correctionGoalId = goal.id
+					currentMessages.push({ role: "assistant", content: turn.assistantContent || null })
+					const notice = {
+						role: "system" as const,
+						content:
+							"The saved goal is still active. Continue the next concrete action, verify and complete it, or use goal_update to record a real dependency or blocker. A status or progress message does not complete the task. Follow the latest user instructions.",
+					}
+					currentMessages.push(notice)
+					pendingTransientMessages.push(notice)
+					continue
+				}
 				if (toolIntentGuard.enabled && !executedToolCalls) {
 					const postTurnIntent = classifyToolIntent(
 						visibleAssistantContent(turn.assistantContent),
@@ -592,7 +681,12 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				break
 			}
 
-			executedToolCalls = true
+			const didWork = turn.toolCalls.some((call) => {
+				const name = call.function?.name ?? ""
+				return !GOAL_BOOKKEEPING_TOOLS.has(name) || GOAL_INSPECTION_TOOLS.has(name)
+			})
+			executedToolCalls ||= didWork
+			if (didWork) goalCorrectionPending = false
 			currentMessages.push({
 				role: "assistant",
 				content: turn.assistantContent || null,
@@ -618,26 +712,30 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			currentMessages.push(...toolResultMessages)
 			tools = toolExposure?.visibleTools() ?? tools
 
-			// set_status is conversational metadata, not a request for another model
-			// step. If Clara already produced a visible reply, a status-only call is
-			// complete on its own. Thinking-only or empty turns still continue so a
-			// status update at the beginning or during reasoning cannot swallow the
-			// answer. A real steer queued during execution also always wins.
+			const goal = getSessionGoal(run.sessionId)
 			if (
-				turn.hasVisibleContent &&
-				run.steeringQueue.length === 0 &&
-				!hasToolJobFailures(run.sessionId) &&
-				statusOnlyToolCalls(turn.toolCalls) &&
-				!toolResultMessages.some(
-					(message) => typeof message.content === "string" && message.content.startsWith("Error:"),
-				)
+				!didWork &&
+				goalCorrectionPending &&
+				goal &&
+				goal.id === correctionGoalId &&
+				goal.status === "active" &&
+				run.steeringQueue.length === 0
 			) {
-				run.acceptingSteers = false
+				sessionGoalStore().update(run.sessionId, goal.id, {
+					status: "blocked",
+					progress:
+						"The model only changed bookkeeping after a continuation reminder. No concrete work advanced; inspect before resuming.",
+				})
+				emitRunNotice(
+					run,
+					"The goal is unfinished. I stopped because only status or progress changed after the continuation reminder.",
+				)
 				break
 			}
 		}
 
 		if (terminalError) {
+			blockRunnableGoal(run.sessionId, terminalError)
 			emitChatActivity(run, "chat.failed", { error: terminalError })
 			finishRun(run, "error", terminalError)
 			return
@@ -678,6 +776,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			return
 		}
 		const message = errorMessage(err)
+		blockRunnableGoal(run.sessionId, message)
 		if (run.sessionId) queueChatEmbeddingIndex()
 		emitRunError(run, message)
 		emitChatActivity(run, "chat.failed", { error: message })
@@ -702,8 +801,14 @@ function recoveryMetadata(result: ReturnType<typeof recoverBoundedContext>) {
 	}
 }
 
-function statusOnlyToolCalls(toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[]): boolean {
-	return toolCalls.length > 0 && toolCalls.every((toolCall) => toolCall.function?.name === "set_status")
+function blockRunnableGoal(sessionId: string, reason: string): void {
+	try {
+		const goal = getSessionGoal(sessionId)
+		if (goal?.status === "active")
+			sessionGoalStore().update(sessionId, goal.id, { status: "blocked", progress: reason.slice(0, 4000) })
+	} catch (error) {
+		console.error("Could not record the goal interruption:", error)
+	}
 }
 
 function latestUserMessageText(messages: IncomingChatMessage[]): string {

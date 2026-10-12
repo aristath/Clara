@@ -111,6 +111,14 @@ function addTool(name, path) {
 for (const path of toolFiles) {
 	const ast = source(path, await read(path))
 	visit(ast, (node) => {
+		if (
+			path.endsWith("/goals.ts") &&
+			ts.isCallExpression(node) &&
+			ts.isIdentifier(node.expression) &&
+			node.expression.text === "goalTool" &&
+			ts.isStringLiteral(node.arguments[0])
+		)
+			addTool(node.arguments[0].text, path)
 		if (ts.isObjectLiteralExpression(node)) {
 			const name = property(node, "name")
 			if (name && ts.isStringLiteral(name) && (property(node, "definition") || property(node, "parameters"))) {

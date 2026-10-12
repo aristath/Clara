@@ -8,6 +8,7 @@ export type JobStatus = "queued" | "running" | "pending" | "succeeded" | "failed
 export const terminalJobStatuses: JobStatus[] = ["succeeded", "failed", "cancelled", "unknown"]
 export interface JobOwner {
 	userId: string
+	goalId?: string
 	parentJobId?: string
 	parentIteration?: number
 	sessionId?: string

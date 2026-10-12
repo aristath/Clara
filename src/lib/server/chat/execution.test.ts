@@ -7,8 +7,10 @@ import type { ChatExecutionContext } from "./context"
 import type { ChatRun, SteeredMessage } from "./run-state"
 import { TOOL_RECOVERY_INSTRUCTIONS } from "./tool-checkpoints"
 import type { ExecuteToolCallsInput } from "./tool-execution"
+import type { GoalStore } from "./goals"
 
 const mocks = vi.hoisted(() => ({
+	goalStore: null as GoalStore | null,
 	beginAgentWork: vi.fn(),
 	finishAgentWork: vi.fn(),
 	wakeScheduler: vi.fn(),
@@ -58,6 +60,15 @@ const mocks = vi.hoisted(() => ({
 	fetchModelContextWindow: vi.fn(),
 	releaseMcpLease: vi.fn(),
 }))
+vi.mock("./goals", async (original) => {
+	const real = await original<typeof import("./goals")>()
+	return {
+		...real,
+		getSessionGoal: (id?: string) => (id ? (mocks.goalStore?.get(id) ?? null) : null),
+		goalContext: (id: string) => (mocks.goalStore ? real.goalContext(id) : null),
+		sessionGoalStore: () => mocks.goalStore ?? { latestUserMessage: () => null, activateForUserReply: vi.fn() },
+	}
+})
 
 vi.mock("../core/agent-busy", () => ({
 	beginAgentWork: mocks.beginAgentWork,
@@ -179,6 +190,7 @@ function fakeRun(): ChatRun {
 
 describe("chat execution", () => {
 	beforeEach(() => {
+		mocks.goalStore = null
 		vi.clearAllMocks()
 		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
 		mocks.getSessionsHandle.mockReturnValue({ id: "user-store" })
@@ -399,7 +411,7 @@ describe("chat execution", () => {
 		])
 	})
 
-	it("does not force another model step after a completed reply only sets status", async () => {
+	it("lets the model finish normally after setting status, without treating status as terminal", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()
 		const statusCall = {
@@ -421,7 +433,7 @@ describe("chat execution", () => {
 		await executeChatRun(run, { messages: [{ role: "user", content: "hello" }] })
 
 		expect(mocks.executeToolCalls).toHaveBeenCalledOnce()
-		expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})
 
@@ -1527,6 +1539,225 @@ describe("chat execution steering", () => {
 			expect.objectContaining({ contextWindow: 8_192 }),
 		)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
+	})
+	async function savedGoalRun() {
+		const { createSessionsDb } = await vi.importActual<typeof import("../core/user-db")>("../core/user-db")
+		const { GoalStore } = await vi.importActual<typeof import("./goals")>("./goals")
+		const handle = createSessionsDb(":memory:")
+		handle.stmts.insertSession.run("goal-chat", "Goal chat", 1, 1, null)
+		mocks.getSessionsHandle.mockReturnValue(handle)
+		const store = new GoalStore(handle.db)
+		mocks.goalStore = store
+		const goal = store.create("goal-chat", "Create a verified story", "Deliver the completed story manifest")
+		const run = { ...fakeRun(), sessionId: "goal-chat" }
+		return {
+			handle,
+			store,
+			goal,
+			run,
+			close: () => {
+				mocks.goalStore = null
+				handle.db.close()
+			},
+		}
+	}
+	function goalTurn(name?: string, content = "Working on it") {
+		return {
+			emittedContent: content,
+			assistantContent: content,
+			hasVisibleContent: true,
+			lastUsageTokens: 0,
+			tokenSeq: 0,
+			toolCalls: name ? [{ id: `call-${name}`, function: { name, arguments: "{}" } }] : [],
+		}
+	}
+	it("continues through a visible status update and completes only after verified work", async () => {
+		const state = await savedGoalRun()
+		try {
+			mocks.streamAssistantTurn
+				.mockResolvedValueOnce(goalTurn("set_status"))
+				.mockResolvedValueOnce(goalTurn("generate_image"))
+				.mockResolvedValueOnce(goalTurn("goal_complete"))
+				.mockResolvedValueOnce(goalTurn(undefined, "Here is the verified story"))
+			mocks.executeToolCalls.mockImplementation((input: ExecuteToolCallsInput) => {
+				const name = input.toolCalls[0].function!.name!
+				if (name === "generate_image")
+					state.store.update("goal-chat", state.goal.id, { progress: "Story generated and checked" })
+				if (name === "goal_complete") state.store.complete("goal-chat", state.goal.id, "Verified story.json")
+				return Promise.resolve([{ role: "tool", tool_call_id: input.toolCalls[0].id, content: "ok" }])
+			})
+			const { executeChatRun } = await import("./execution")
+			await executeChatRun(state.run, { messages: [] })
+			expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(4)
+			expect(state.store.get("goal-chat")?.status).toBe("completed")
+			const requests = mocks.streamAssistantTurn.mock.calls.map(([value]) =>
+				(value as AssistantTurnInput).messages.filter(
+					(message) =>
+						message.role === "system" &&
+						typeof message.content === "string" &&
+						message.content.includes("Create a verified story"),
+				),
+			)
+			expect(requests.map((messages) => messages.length)).toEqual([1, 1, 1, 0])
+			expect(JSON.stringify(requests[2])).toContain("Story generated and checked")
+		} finally {
+			state.close()
+		}
+	})
+	it("gives one corrective continuation then blocks a model that only repeats progress", async () => {
+		const state = await savedGoalRun()
+		try {
+			mocks.streamAssistantTurn.mockResolvedValueOnce(goalTurn()).mockResolvedValueOnce(goalTurn("goal_update"))
+			mocks.executeToolCalls.mockImplementation(() => {
+				state.store.update("goal-chat", state.goal.id, { progress: "Still thinking" })
+				return Promise.resolve([{ role: "tool", tool_call_id: "call-goal_update", content: "ok" }])
+			})
+			const { executeChatRun } = await import("./execution")
+			await executeChatRun(state.run, { messages: [] })
+			expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
+			expect(state.store.get("goal-chat")?.status).toBe("blocked")
+			expect(mocks.emitRunNotice).toHaveBeenCalledWith(state.run, expect.stringContaining("unfinished"))
+		} finally {
+			state.close()
+		}
+	})
+	it.each(["read_tool_result", "loop_results", "tool_job_status", "tool_job_wait"])(
+		"lets %s inspect work after a reminder before completing the goal",
+		async (name) => {
+			const state = await savedGoalRun()
+			try {
+				mocks.streamAssistantTurn
+					.mockResolvedValueOnce(goalTurn(undefined, "Need to verify the result"))
+					.mockResolvedValueOnce(goalTurn(name))
+					.mockResolvedValueOnce(goalTurn("goal_complete"))
+					.mockResolvedValueOnce(goalTurn(undefined, "Verified and complete"))
+				mocks.executeToolCalls.mockImplementation((input: ExecuteToolCallsInput) => {
+					if (input.toolCalls[0].function!.name === "goal_complete")
+						state.store.complete("goal-chat", state.goal.id, "Verified canonical result")
+					return Promise.resolve([
+						{ role: "tool", tool_call_id: input.toolCalls[0].id, content: "Verified canonical result" },
+					])
+				})
+				const { executeChatRun } = await import("./execution")
+				await executeChatRun(state.run, { messages: [] })
+				expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(4)
+				expect(state.store.get("goal-chat")?.status).toBe("completed")
+				expect(mocks.emitRunNotice).not.toHaveBeenCalled()
+				const request = mocks.streamAssistantTurn.mock.calls[2][0] as AssistantTurnInput
+				expect(request.messages).toContainEqual(
+					expect.objectContaining({ role: "tool", content: "Verified canonical result" }),
+				)
+			} finally {
+				state.close()
+			}
+		},
+	)
+	it("restores the current goal through compaction without accumulating stale reminders", async () => {
+		const state = await savedGoalRun()
+		try {
+			mocks.compactionThreshold.mockReturnValue(100)
+			mocks.estimateRequestTokens.mockReturnValueOnce(200).mockReturnValue(0)
+			mocks.compactStoredConversation.mockResolvedValueOnce({
+				wireMessages: [{ role: "assistant", content: "Compacted history" }],
+				summaryContent: "Summary",
+				summaryMode: "semantic",
+				sourceMessageIds: [],
+				retainedMessageIds: [],
+			})
+			mocks.streamAssistantTurn
+				.mockResolvedValueOnce(goalTurn("set_status"))
+				.mockResolvedValueOnce(goalTurn("goal_complete"))
+				.mockResolvedValueOnce(goalTurn(undefined, "Done"))
+			mocks.executeToolCalls.mockImplementation((input: ExecuteToolCallsInput) => {
+				if (input.toolCalls[0].function!.name === "goal_complete")
+					state.store.complete("goal-chat", state.goal.id, "Verified manifest")
+				return Promise.resolve([{ role: "tool", tool_call_id: input.toolCalls[0].id, content: "ok" }])
+			})
+			const { executeChatRun } = await import("./execution")
+			await executeChatRun(state.run, { messages: [] })
+			expect(mocks.compactStoredConversation).toHaveBeenCalledOnce()
+			for (const [request] of mocks.streamAssistantTurn.mock.calls.slice(0, 2)) {
+				const goalMessages = (request as AssistantTurnInput).messages.filter(
+					(message) =>
+						message.role === "system" &&
+						typeof message.content === "string" &&
+						message.content.includes(state.goal.objective),
+				)
+				expect(goalMessages).toHaveLength(1)
+				expect(JSON.stringify(goalMessages)).toContain(state.goal.done_when)
+			}
+			expect(state.store.get("goal-chat")?.status).toBe("completed")
+		} finally {
+			state.close()
+		}
+	})
+	it("waits for accepted jobs instead of repeatedly polling the model", async () => {
+		const state = await savedGoalRun()
+		try {
+			const jobs = new ToolJobStore(state.handle.db)
+			const job = jobs.create({
+				name: "generate_image",
+				args: {},
+				callId: "image",
+				mode: "async",
+				owner: {
+					userId: currentUserId(),
+					sessionId: "goal-chat",
+					goalId: state.goal.id,
+					runId: "run",
+					workspace: "/tmp",
+				},
+				resources: [],
+				dependencies: [],
+			})
+			const { executeChatRun } = await import("./execution")
+			await executeChatRun(state.run, { messages: [] })
+			expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+			expect(state.store.get("goal-chat")).toMatchObject({ status: "waiting", waiting_job_ids: [job.id] })
+		} finally {
+			state.close()
+		}
+	})
+	it.each(["paused", "blocked", "cancelled"] as const)("does not force continuation of a %s goal", async (status) => {
+		const state = await savedGoalRun()
+		try {
+			state.store.update("goal-chat", state.goal.id, { status, progress: "User instruction or concrete blocker" })
+			const { executeChatRun } = await import("./execution")
+			await executeChatRun(state.run, { messages: [] })
+			expect(mocks.streamAssistantTurn).toHaveBeenCalledOnce()
+			expect(state.store.get("goal-chat")?.status).toBe(status)
+		} finally {
+			state.close()
+		}
+	})
+	it("rejects a stale queued goal resume before any model dispatch", async () => {
+		const state = await savedGoalRun()
+		try {
+			state.store.update("goal-chat", state.goal.id, { status: "paused" })
+			const { executeChatRun } = await import("./execution")
+			await executeChatRun(state.run, { messages: [], goalResume: { id: state.goal.id, revision: 1 } })
+			expect(mocks.prepareChatExecutionContext).not.toHaveBeenCalled()
+			expect(mocks.streamAssistantTurn).not.toHaveBeenCalled()
+		} finally {
+			state.close()
+		}
+	})
+	it("keeps goal identity and criteria after a provider error", async () => {
+		const state = await savedGoalRun()
+		try {
+			mocks.streamAssistantTurn.mockRejectedValueOnce(new Error("Provider unavailable"))
+			const { executeChatRun } = await import("./execution")
+			await executeChatRun(state.run, { messages: [] })
+			expect(state.store.get("goal-chat")).toMatchObject({
+				id: state.goal.id,
+				objective: state.goal.objective,
+				done_when: state.goal.done_when,
+				status: "blocked",
+				progress: "Provider unavailable",
+			})
+		} finally {
+			state.close()
+		}
 	})
 	it.each(["Hello from Clara.", "<think>private reasoning</think>Hello.", "<think>unfinished reasoning"])(
 		"leaves speech generation to explicit model tool calls: %s",

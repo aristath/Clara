@@ -4,6 +4,9 @@ The web composer stays editable while Clara is working. Send saves each chat mes
 in the requesting user's SQLite database before returning HTTP 202. Pending messages
 are server-owned: refreshing, closing the browser, and restarting Clara do not discard them.
 Creating a conversation and saving its first message happen in the same transaction.
+The same server queue also resumes [conversation goals](chat-goals.md). Internal
+goal entries stay out of the composer queue and never create user transcript rows.
+Real messages take priority over background goal continuations.
 The browser labels requests **Sending** until the server acknowledges them, and
 loads acknowledged **Queued** messages from the server.
 

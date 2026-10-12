@@ -221,6 +221,7 @@ export async function buildSystemPrompt(input: {
 	parts.push(llmString("chat.external_context_system"))
 	parts.push(llmString("system.tool_discovery"))
 	parts.push(llmString("system.speech_usage"))
+	if (input.sessionId) parts.push(llmString("system.goals"))
 	if (input.agent?.systemPrompt) parts.push(input.agent.systemPrompt)
 	if (input.additionalSystemPrompt?.trim()) parts.push(input.additionalSystemPrompt)
 	if (input.forcedSkill) {
