@@ -20,6 +20,7 @@ import { phoneContextObservation } from "../../phone-context/store"
 import { workflowNames } from "../workflows/spec"
 import { videoJobStatus, cancelVideo } from "../../integrations/videogen"
 import { completeVideo } from "../videos"
+import { comicCoordinator, cancelComic } from "../comic-strips/runtime"
 import { workflowCoordinator, cancelWorkflow } from "../workflows/runtime"
 import { getToolJobExecutor } from "./service"
 
@@ -29,6 +30,7 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 	assertToolAllowed({ profile: job.owner.profile ?? "chat", settings, sessionId: job.owner.sessionId }, job.name)
 	if (["tool_job_wait", "tool_job_cancel"].includes(job.name))
 		getToolJobExecutor().store.assertNotAncestor(job.owner.parentJobId, job.args.job_id)
+	if (job.name === "generate_comic_strip") return comicCoordinator(getToolJobExecutor().store).start(job)
 	if (workflowNames.has(job.name)) return workflowCoordinator(getToolJobExecutor().store).start(job)
 	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal)
 	const skills = await listSkills()
@@ -36,6 +38,9 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 		signal,
 		sessionId: job.owner.sessionId,
 		parentJobId: job.id,
+		mediaGenerationOnly:
+			!!job.owner.parentJobId &&
+			getToolJobExecutor().store.get(job.owner.parentJobId)?.name === "generate_comic_strip",
 		skills,
 		agentRunner: async (prompt, opts) =>
 			runSubAgent({
@@ -76,6 +81,8 @@ async function callMcp(name: string, args: Record<string, unknown>, signal: Abor
 }
 
 export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promise<ToolResult | null> {
+	if (job.external.some((external) => external.kind === "comic_strip"))
+		return comicCoordinator(getToolJobExecutor().store).poll(job, signal)
 	const video = job.external.find((external) => external.kind === "video")
 	if (video) {
 		let status
@@ -183,7 +190,8 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 
 export async function cancelExternalJobs(job: ToolJob): Promise<void> {
 	for (const external of job.external) {
-		if (external.kind === "video") await cancelVideo(external.id)
+		if (external.kind === "comic_strip") await cancelComic(job)
+		else if (external.kind === "video") await cancelVideo(external.id)
 		else if (external.kind === "workflow") await cancelWorkflow(job)
 		else if (external.kind === "himalaya") await himalayaProcessCancel(external.id)
 		else if (external.kind === "sentinel_run")

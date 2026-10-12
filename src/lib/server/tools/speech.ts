@@ -171,7 +171,7 @@ async function executeSpeech(args: Record<string, unknown>, ctx?: ToolContext): 
 		)
 	}
 	let playback = "Automatic playback is disabled."
-	if (loadDeviceSettings().audioAutoPlay !== false) {
+	if (!ctx?.mediaGenerationOnly && loadDeviceSettings().audioAutoPlay !== false) {
 		try {
 			await playAudioAsset(asset.id, ctx?.signal)
 			playback = "Played on Clara's selected audio output."

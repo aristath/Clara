@@ -21,7 +21,9 @@ export function getToolJobExecutor(): ToolJobExecutor {
 		executor = new ToolJobExecutor(new ToolJobStore(getSessionsHandle().db), {
 			isCoordinator: (job) => isCoordinatorTool(job.name),
 			canResume: (job) =>
-				workflowNames.has(job.name) || ["generate_video", "generate_clara_animation"].includes(job.name),
+				job.name === "generate_comic_strip" ||
+				workflowNames.has(job.name) ||
+				["generate_video", "generate_clara_animation"].includes(job.name),
 			holdPendingResources: (job) => job.external.some((external) => external.kind === "video"),
 			execute: async (job, signal) =>
 				runWithUserContext(userId, async () => {

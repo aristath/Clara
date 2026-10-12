@@ -59,6 +59,7 @@ reason; opening it retries connection without disturbing healthy servers.
 - Memory/chat: semantic memory, deterministic ID queries, previous-chat search,
   and exact raw-message/summary-source retrieval. See [memory](memory.md).
 - Images: `generate_image`, `edit_image`, `attach_image`. See [images](images.md).
+- Comic strips: `generate_comic_strip`, `comic_strip_get`. See [comic strips](comic-strips.md).
 - Videos: `generate_video`, `generate_clara_animation`. See [videos](videos.md).
 - Voice: host microphone discovery/capture, recorded transcription, speech,
   cloning, and breathing. See [voice](voice.md) and [breathing](breathing.md).

@@ -33,6 +33,8 @@ export interface AgentRunOpts {
 export interface ToolContext {
 	/** Reduce observations only at the model boundary; direct workflow bodies retain typed data. */
 	modelFacing?: boolean
+	/** Internal strip child jobs save speech without playing it. */
+	mediaGenerationOnly?: boolean
 	signal?: AbortSignal
 	skills?: Skill[]
 	sessionId?: string

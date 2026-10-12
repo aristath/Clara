@@ -7,6 +7,7 @@ import { cookingTools } from "./cooking"
 import { callContextualTool, getContextualToolDefinitions } from "./contextual"
 import { filesystemTools } from "./filesystem"
 import { imageTools } from "./images"
+import { comicStripTools } from "./comic-strips"
 import { videoTools } from "./videos"
 import { mediaTools } from "./media"
 import { recognitionTools } from "./recognition"
@@ -56,6 +57,7 @@ const tools: BuiltinTool[] = [
 	...chatTools,
 	...imageTools,
 	...videoTools,
+	...comicStripTools,
 	...mediaTools,
 	...speechTools,
 	...breathingTools,
@@ -155,6 +157,8 @@ const toolCategories: Record<string, string> = {
 	generate_image: "Images",
 	edit_image: "Images",
 	attach_image: "Images",
+	generate_comic_strip: "Comic strips",
+	comic_strip_get: "Comic strips",
 	generate_video: "Videos",
 	generate_clara_animation: "Videos",
 	save_media: "Media",
