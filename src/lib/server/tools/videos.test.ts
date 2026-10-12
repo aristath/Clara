@@ -4,6 +4,7 @@ import { submitVideo, videoJobStatus, waitForVideo } from "../integrations/video
 import { saveAssetFile } from "../chat/assets"
 import { getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
 import { executionResources, resolveExecutionMode } from "./execution-policy"
+import { resolve } from "node:path"
 
 vi.mock("../integrations/videogen", async (original) => ({
 	...(await original<typeof import("../integrations/videogen")>()),
@@ -32,12 +33,21 @@ it("exposes two discoverable GPU tools with distinct contracts and background de
 		(t) => t.type === "function" && t.function.name === "generate_clara_animation",
 	)!
 	if (definition.type !== "function") throw new Error("Missing animation tool")
-	expect(Object.keys(definition.function.parameters!.properties!)).toEqual([
-		"prompt",
-		"duration_seconds",
-		"seed",
-		"include_audio",
-	])
+	expect(Object.keys(definition.function.parameters!.properties!)).toEqual(
+		expect.arrayContaining([
+			"prompt",
+			"duration_seconds",
+			"seed",
+			"include_audio",
+			"reference_images",
+			"reference_videos",
+			"reference_audios",
+			"width",
+			"height",
+			"steps",
+			"guidance",
+		]),
+	)
 })
 it("snapshots Clara's reference and visual profile while leaving expression and setting to the caller", async () => {
 	const signal = new AbortController().signal
@@ -91,6 +101,69 @@ it("supports a generic text-only clip without adding Clara's appearance or style
 	expect(vi.mocked(submitVideo).mock.calls[0][0].reference).toBeUndefined()
 	expect(vi.mocked(submitVideo).mock.calls[0][0].include_audio).toBe(true)
 })
+it.each(["generate_video", "generate_clara_animation"])(
+	"allows %s larger canvases, fifteen seconds and custom sampling",
+	async (name) => {
+		await tool(name).execute(
+			{
+				prompt: "scene",
+				width: 1344,
+				height: 768,
+				duration_seconds: 15,
+				steps: 40,
+				guidance: 3,
+				negative_prompt: "flicker",
+				reference_image_size: "max",
+			},
+			{ parentJobId: "larger" },
+		)
+		expect(vi.mocked(submitVideo).mock.calls[0][0]).toMatchObject({
+			width: 1344,
+			height: 768,
+			duration_seconds: 15,
+			steps: 40,
+			guidance: 3,
+			negative_prompt: "flicker",
+			reference_image_size: "max",
+		})
+	},
+)
+it("keeps Clara's saved identity first and appends extra references", async () => {
+	await tool("generate_clara_animation").execute(
+		{
+			prompt: "Clara beside another character from <Picture 2>",
+			reference_images: [resolve("data/video/clara-reference.webp")],
+		},
+		{ parentJobId: "extra-ref" },
+	)
+	const input = vi.mocked(submitVideo).mock.calls[0][0]
+	expect(input.reference_images).toHaveLength(2)
+	expect(input.profile?.reference_sha256).toBeDefined()
+	expect(input.prompt).toContain("Clara is the young woman from <Picture 1>")
+	expect(input.prompt).toContain("<Picture 2>")
+})
+it("passes all nine image references in order for generic generation", async () => {
+	await tool("generate_video").execute(
+		{ prompt: "scene", reference_images: Array(9).fill(resolve("data/video/clara-reference.webp")) },
+		{ parentJobId: "nine" },
+	)
+	expect(vi.mocked(submitVideo).mock.calls[0][0].reference_images).toHaveLength(9)
+})
+it.each([
+	{ reference_images: Array(10).fill("/missing.png") },
+	{ reference_videos: Array(4).fill("/missing.mp4") },
+	{ reference_audios: Array(4).fill("/missing.wav") },
+	{
+		reference_images: Array(9).fill("/missing.png"),
+		reference_videos: Array(3).fill("/missing.mp4"),
+		reference_audios: ["/missing.wav"],
+	},
+])("rejects references beyond the model limits before reading them: %j", async (args) => {
+	await expect(
+		tool("generate_video").execute({ prompt: "scene", ...args }, { parentJobId: "bad-refs" }),
+	).rejects.toThrow("at most 9")
+	expect(submitVideo).not.toHaveBeenCalled()
+})
 it.each(["generate_video", "generate_clara_animation"])("lets %s explicitly request a silent clip", async (name) => {
 	await tool(name).execute({ prompt: "Clara watches a butterfly.", include_audio: false }, { parentJobId: "silent" })
 	expect(vi.mocked(submitVideo).mock.calls[0][0].include_audio).toBe(false)
@@ -107,7 +180,7 @@ it.each([
 	{ width: 1000 },
 	{ steps: 0 },
 	{ seed: -1 },
-	{ width: 1536, height: 1536 },
+	{ width: 16416 },
 	{ prompt: "" },
 ])("rejects invalid settings before accepting inference %j", async (args) => {
 	await expect(
@@ -115,13 +188,13 @@ it.each([
 	).rejects.toThrow()
 	expect(submitVideo).not.toHaveBeenCalled()
 })
-it("rejects identity and style overrides on the specialized tool", async () => {
+it("rejects unsupported checkpoint options rather than silently ignoring them", async () => {
 	await expect(
 		tool("generate_clara_animation").execute(
-			{ prompt: "Waving", reference_image: "/other.jpg" },
+			{ prompt: "Waving", first_frame: "/other.jpg" },
 			{ parentJobId: "bad-job" },
 		),
-	).rejects.toThrow("does not accept")
+	).rejects.toThrow("Unsupported Ref2VA option")
 	expect(submitVideo).not.toHaveBeenCalled()
 })
 it("publishes completed video and preview as user-owned assets", async () => {

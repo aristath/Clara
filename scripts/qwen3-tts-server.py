@@ -920,8 +920,8 @@ async def image_gateway(path: str, request: Request):
             await native_call(asr_residency, "sleep")
             save_image_lease({"status": "submitting"})
         body = await request.body()
-        if len(body) > 32 * 1024 * 1024:
-            raise HTTPException(413, "Image request exceeds 32 MiB")
+        if len(body) > 512 * 1024 * 1024:
+            raise HTTPException(413, "Image request exceeds 512 MiB")
         headers = {
             key: value
             for key, value in request.headers.items()

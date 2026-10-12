@@ -1,6 +1,7 @@
 import { toolResultToText } from "./types"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { imageTools } from "./images"
+import { readFile } from "node:fs/promises"
 import { generateQwenImage } from "../integrations/imagegen"
 import { saveAssetBuffer } from "../chat/assets"
 import { createRunToolExposure } from "../chat/tool-exposure"
@@ -12,7 +13,7 @@ vi.mock("../chat/assets", async (original) => ({
 }))
 vi.mock("node:fs/promises", async (original) => ({
 	...(await original<typeof import("node:fs/promises")>()),
-	stat: vi.fn().mockResolvedValue({ size: 100 }),
+	stat: vi.fn().mockResolvedValue({ size: 100, isFile: () => true }),
 	readFile: vi
 		.fn()
 		.mockResolvedValue(
@@ -67,7 +68,10 @@ describe("image tools", () => {
 				steps: 25,
 				guidance: 3,
 				seed: -1,
-				reference: undefined,
+				references: [],
+				transparentBackground: undefined,
+				sampler: undefined,
+				scheduler: undefined,
 			},
 			{ signal },
 		)
@@ -94,9 +98,9 @@ describe("image tools", () => {
 		} as Awaited<ReturnType<typeof saveAssetBuffer>>)
 		const result = await tool("edit_image").execute({ input_path: "/tmp/a.png", instruction: "make it blue" })
 		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "asset_1", alt: "edited.png" }] })
-		expect(Buffer.isBuffer(vi.mocked(generateQwenImage).mock.calls[0][0].reference)).toBe(true)
+		expect(Buffer.isBuffer(vi.mocked(generateQwenImage).mock.calls[0][0].references?.[0])).toBe(true)
 		expect(generateQwenImage).toHaveBeenCalledWith(
-			expect.objectContaining({ prompt: "make it blue", width: 256, height: 256 }),
+			expect.objectContaining({ prompt: "make it blue", width: 64, height: 64 }),
 			expect.any(Object),
 		)
 	})
@@ -110,13 +114,78 @@ describe("image tools", () => {
 		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "asset_2", alt: "Existing picture" }] })
 		expect(generateQwenImage).not.toHaveBeenCalled()
 	})
+	it.each(["generate_image", "edit_image"])(
+		"passes multiple ordered references to %s without mutating caller arguments",
+		async (name) => {
+			const paths = ["/tmp/first.png", "/tmp/second.png"]
+			const first = Buffer.from(
+				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
+				"base64",
+			)
+			const second = Buffer.concat([first, Buffer.from("second")])
+			vi.mocked(readFile).mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+			await tool(name).execute({ prompt: "compose", instruction: "compose", reference_paths: paths })
+			expect(vi.mocked(generateQwenImage).mock.calls[0][0].references).toEqual([first, second])
+			expect(paths).toEqual(["/tmp/first.png", "/tmp/second.png"])
+		},
+	)
+	it("supports ten references, native 2K dimensions, transparency and sampling controls", async () => {
+		await tool("generate_image").execute({
+			prompt: "scene",
+			reference_paths: Array.from({ length: 10 }, (_, i) => `/tmp/${i}.png`),
+			width: 2048,
+			height: 2048,
+			steps: 80,
+			guidance: 12,
+			transparent_background: true,
+			sampler: "heun",
+			scheduler: "karras",
+		})
+		expect(vi.mocked(generateQwenImage).mock.calls[0][0]).toMatchObject({
+			width: 2048,
+			height: 2048,
+			steps: 80,
+			guidance: 12,
+			transparentBackground: true,
+			sampler: "heun",
+			scheduler: "karras",
+		})
+		expect(vi.mocked(generateQwenImage).mock.calls[0][0].references).toHaveLength(10)
+	})
+	it("prepends the base edit image before extra references", async () => {
+		await tool("edit_image").execute({
+			input_path: "/tmp/base.png",
+			reference_paths: ["/tmp/style.png"],
+			instruction: "restyle",
+		})
+		expect(vi.mocked(readFile).mock.calls.map(([path]) => path)).toEqual(["/tmp/base.png", "/tmp/style.png"])
+	})
+	it.each([null, "one.png", [1], [""], Array(11).fill("/tmp/a.png")])(
+		"rejects malformed or excessive reference lists: %j",
+		async (reference_paths) => {
+			await expect(tool("generate_image").execute({ prompt: "scene", reference_paths })).rejects.toThrow()
+			expect(generateQwenImage).not.toHaveBeenCalled()
+		},
+	)
+	it("requires an edit reference and counts the legacy base image toward the model limit", async () => {
+		await expect(tool("edit_image").execute({ instruction: "edit", reference_paths: [] })).rejects.toThrow(
+			"requires",
+		)
+		await expect(
+			tool("edit_image").execute({
+				instruction: "edit",
+				input_path: "/tmp/base.png",
+				reference_paths: Array(10).fill("/tmp/a.png"),
+			}),
+		).rejects.toThrow("at most 10")
+	})
 	it.each([
 		{ width: 1000 },
-		{ width: 1536, height: 1536 },
+		{ width: 4128 },
 		{ steps: 0 },
 		{ steps: 2.5 },
 		{ seed: -2 },
-		{ guidance: 11 },
+		{ guidance: -1 },
 		{ prompt: "" },
 	])("rejects invalid generation args before submitting %j", async (args) => {
 		await expect(tool("generate_image").execute({ prompt: "a cat", ...args })).rejects.toThrow()

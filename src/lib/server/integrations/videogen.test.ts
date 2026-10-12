@@ -29,6 +29,28 @@ it("refuses an unexpected backend before submission", async () => {
 	await expect(submitVideo(input)).rejects.toThrow("qualified")
 	expect(fetcher).toHaveBeenCalledOnce()
 })
+it("requires the updated backend for newly exposed reference and sampling options", async () => {
+	const fetcher = vi.fn().mockResolvedValue(Response.json(health))
+	vi.stubGlobal("fetch", fetcher)
+	await expect(submitVideo({ ...input, reference_images: [] })).rejects.toThrow("no job submitted")
+	expect(fetcher).toHaveBeenCalledOnce()
+})
+it("forwards multiple reference types to the updated backend", async () => {
+	const request = {
+		...input,
+		reference_images: [{ mime: "image/png", base64: "a" }],
+		reference_videos: [{ mime: "video/mp4", base64: "b" }],
+		reference_audios: [{ mime: "audio/wav", base64: "c" }],
+		guidance: 3,
+	}
+	const fetcher = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(Response.json({ ...health, capabilities: { api_version: 2 } }))
+		.mockResolvedValueOnce(Response.json({ id: input.id, status: "queued" }))
+	vi.stubGlobal("fetch", fetcher)
+	await submitVideo(request)
+	expect(JSON.parse(fetcher.mock.calls[1][1]?.body as string)).toEqual(request)
+})
 it("never automatically retries a submission whose response was lost", async () => {
 	const fetcher = vi
 		.fn()

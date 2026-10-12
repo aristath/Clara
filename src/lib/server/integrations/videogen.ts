@@ -2,6 +2,11 @@ import { setTimeout as delay } from "node:timers/promises"
 
 export const VIDEO_MODEL = "minimax_h3_ref2va_pruned-Q4_K_M.gguf"
 export const VIDEO_ENCODER = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+export const MAX_VIDEO_REQUEST_BYTES = 512 * 1024 * 1024
+export interface VideoReference {
+	mime: string
+	base64: string
+}
 export interface VideoRequest {
 	id: string
 	prompt: string
@@ -12,6 +17,15 @@ export interface VideoRequest {
 	seed: number
 	include_audio: boolean
 	reference?: { mime: string; base64: string }
+	reference_images?: VideoReference[]
+	reference_videos?: VideoReference[]
+	reference_audios?: VideoReference[]
+	include_reference_video_audio?: boolean
+	reference_image_size?: "match" | "max"
+	guidance?: number
+	negative_prompt?: string
+	sampler?: string
+	scheduler?: string
 	profile?: Record<string, unknown>
 }
 export interface VideoJob {
@@ -60,13 +74,35 @@ export async function submitVideo(input: VideoRequest, signal?: AbortSignal): Pr
 	jobPath(input.id)
 	const health = await request("/health", signal)
 	if (!health.ok) throw new Error(`Video backend unavailable: HTTP ${health.status}`)
-	const capabilities = (await health.json()) as { model?: string; encoder?: string; backend?: string }
+	const capabilities = (await health.json()) as {
+		model?: string
+		encoder?: string
+		backend?: string
+		capabilities?: { api_version?: number }
+	}
 	if (
 		capabilities.model !== VIDEO_MODEL ||
 		capabilities.encoder !== VIDEO_ENCODER ||
 		capabilities.backend !== "Intel XPU"
 	)
 		throw new Error("Video backend does not match the qualified MiniMax H3 Intel XPU runtime")
+	if (
+		(input.reference_images !== undefined ||
+			input.reference_videos !== undefined ||
+			input.reference_audios !== undefined ||
+			input.guidance !== undefined ||
+			input.reference_image_size !== undefined ||
+			input.sampler !== undefined ||
+			input.scheduler !== undefined ||
+			input.negative_prompt !== undefined ||
+			input.duration_seconds > 10) &&
+		capabilities.capabilities?.api_version !== 2
+	)
+		throw new Error(
+			"Video backend needs the updated media-capabilities service before accepting these options; no job submitted",
+		)
+	if (Buffer.byteLength(JSON.stringify(input)) > MAX_VIDEO_REQUEST_BYTES)
+		throw new Error("Video request exceeds the backend's 512 MiB transport limit; use smaller reference files")
 	let response: Response
 	try {
 		response = await request("/jobs", signal, input)

@@ -7,20 +7,37 @@ backend checks, timeout, and cancellation.
 
 ## Tools and assets
 
-- `generate_image` requires a prompt and creates one new image.
-- `edit_image` requires `instruction` and a reference `input_path`; it uses
-  reference-image conditioning for a semantic edit. It does not accept an img2img
+- `generate_image` requires a prompt and creates one new image, optionally
+  conditioned on an ordered `reference_paths` list.
+- `edit_image` requires `instruction` and at least one reference through
+  `input_path` and/or `reference_paths`. When both are supplied, `input_path` comes
+  first. It uses reference-image conditioning for a semantic edit or composition.
+  It does not accept an img2img
   `strength` argument or a reference data URL.
 - `attach_image` attaches an existing image from exactly one `path` or `data_url`.
 
 Check each [tool schema](../src/lib/server/tools/images.ts) for exact required
 fields. Reference paths can point to existing owned chat assets or accessible
-files. References accept PNG/JPEG/WebP up to 20 MiB. Default editing dimensions
-approximately preserve reference aspect ratio with a maximum edge of 1024.
+files. Qwen-Image-2.1 supports up to ten ordered references; each accepts
+PNG/JPEG/WebP up to the chat image upload limit of 32 MiB. Use `<image1>`,
+`<image2>`, etc. to describe their roles, including identities, objects, style,
+annotated regions or reference masks. Default editing dimensions approximately
+preserve the first reference's aspect ratio with a maximum edge of 1024.
+
+`transparent_background=true` adds the model's recommended RGBA instruction;
+`false` requests an opaque image. Omit it to leave the choice to the prompt.
+PNG output preserves the model's native alpha channel; a request does not
+guarantee that every generated pixel has the intended transparency.
 
 Generation defaults to 1024 × 1024, 25 Euler steps, guidance 3, and a random seed
-(`-1`). Width/height must be multiples of 32 between 256 and 1536, with a total
-maximum of 1,048,576 pixels. Steps are 1–50. Successful PNGs are saved as normal
+(`-1`). Width/height must be multiples of 32 between 64 and 4096 and are checked
+against the live backend's advertised bounds. The former one-megapixel cap is
+removed, allowing the model's native 2K sizes. Steps accept positive native
+32-bit integers; guidance accepts finite nonnegative values, and integer seeds
+range from -1 to JavaScript's maximum safe integer. Optional `sampler` and
+`scheduler` names are checked against the backend's capability lists. Defaults
+are unchanged; larger images and reference sets need more memory and time.
+Successful PNGs are saved as normal
 user-owned assets and attached to the assistant's message independently of its
 text, so clients display them on streaming, history, and replay.
 
@@ -38,6 +55,13 @@ provisioned image runtime, not a unit bundled in this repository. The existing
 GPU selection belongs to the service; Core does not load another model copy,
 select a second GPU, or fall back to CPU/CUDA. The gateway rejects contention with
 speech/image jobs before accepting another overlapping job. See [voice](voice.md).
+The gateway accepts requests up to 512 MiB so ten uploaded references fit without
+the old 32 MiB combined-request restriction. Core checks the encoded request
+size before submission. Activate the updated speech/image gateway together with
+Core when deploying this change; its script runs separately from the web service.
+
+Capability sources: [Qwen-Image-2.1](https://github.com/QwenLM/Qwen-Image-2.1) and
+[the installed native backend revision](https://github.com/leejet/stable-diffusion.cpp/blob/3f8527a46c54ecf4cb4ed6003da8e8982283c73c/docs/qwen_image_2.1.md).
 
 ## Failures and cancellation
 
