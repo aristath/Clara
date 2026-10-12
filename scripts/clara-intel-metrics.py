@@ -264,6 +264,29 @@ def watch(path):
         time.sleep(max(0, 2 - (time.monotonic() - started)))
 
 
+def published_metrics():
+    """Older running Core builds invoke this helper; consume the same host sample."""
+    for path in (
+        Path("/run/host/run/clara/gpu-metrics.json"),
+        Path("/run/clara/gpu-metrics.json"),
+    ):
+        try:
+            value = json.loads(path.read_text())
+        except FileNotFoundError:
+            continue
+        if not isinstance(value, dict) or not isinstance(value.get("devices"), list):
+            raise ValueError("Invalid Intel telemetry file")
+        if value.get("error"):
+            raise ValueError(value["error"])
+        age = int(time.time() * 1000) - value["sampledAt"]
+        if age > 6000 or age < -2000:
+            raise ValueError("Intel telemetry sample is stale")
+        if not value.get("devices"):
+            raise ValueError("No Intel device telemetry available")
+        return value["devices"]
+    raise FileNotFoundError("Intel host telemetry service is unavailable")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--watch", action="store_true")
@@ -273,17 +296,12 @@ if __name__ == "__main__":
         watch(args.output)
         sys.exit(0)
     try:
-        metrics = read_metrics()
-        before = client_counters()
-        started = time.monotonic_ns()
-        time.sleep(0.15)
-        after = client_counters()
-        loads = client_loads(before, after, time.monotonic_ns() - started)
+        metrics = published_metrics()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        try:
+            metrics = read_metrics()
+        except (OSError, AttributeError):
+            metrics = []
         for metric in metrics:
-            if metric["loadPercent"] is None:
-                metric["loadPercent"] = loads.get(metric["id"])
-                if metric["loadPercent"] is not None:
-                    metric["loadSource"] = "visible-processes"
-        print(json.dumps(metrics))
-    except (OSError, AttributeError):
-        print("[]")
+            metric.update(loadPercent=None, loadSource=None, loadError=str(exc))
+    print(json.dumps(metrics))
