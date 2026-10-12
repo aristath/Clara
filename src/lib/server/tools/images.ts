@@ -1,5 +1,5 @@
 import { readFile, stat } from "node:fs/promises"
-import { readImageDimensions, saveAssetBuffer, sniffMime } from "../chat/assets"
+import { getAsset, readImageDimensions, saveAssetBuffer, sniffMime } from "../chat/assets"
 import { generateQwenImage } from "../integrations/imagegen"
 import { llmString } from "../llm/strings"
 import {
@@ -147,6 +147,56 @@ async function createImage(
 }
 
 export const imageTools: BuiltinTool[] = [
+	{
+		name: "view_image",
+		definition: {
+			type: "function",
+			function: {
+				name: "view_image",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						path: { type: "string", description: "" },
+						asset_id: { type: "string", description: "" },
+					},
+					oneOf: [{ required: ["path"] }, { required: ["asset_id"] }],
+				},
+			},
+		},
+		execute: async (args, ctx) => {
+			ctx?.signal?.throwIfAborted()
+			const path = optionalStringArg(args.path, "path")
+			const assetId = optionalStringArg(args.asset_id, "asset_id")
+			if (Boolean(path) === Boolean(assetId))
+				throw new Error("view_image requires exactly one of path or asset_id")
+			let asset = assetId ? getAsset(assetId) : null
+			if (assetId && !asset) throw new Error("Image asset not found")
+			if (path) {
+				const info = await stat(path)
+				if (!info.isFile() || info.size > 32 * 1024 * 1024)
+					throw new Error("Image must be a file at most 32 MiB")
+				const buffer = await readFile(path)
+				const mimeType = sniffMime(buffer)
+				if (!mimeType || !["image/png", "image/jpeg", "image/webp"].includes(mimeType))
+					throw new Error("view_image supports PNG, JPEG, and WebP")
+				asset = await saveAssetBuffer(buffer, {
+					filename: path.split("/").pop() ?? "image",
+					mimeType,
+					source: "tool",
+					provenance: { tool: "view_image", session_id: ctx?.sessionId ?? null, parameters: { path } },
+				})
+			}
+			if (!asset || !["image/png", "image/jpeg", "image/webp"].includes(asset.mimeType))
+				throw new Error("view_image supports PNG, JPEG, and WebP")
+			return {
+				ok: true,
+				text: `Image pixels loaded for visual inspection: ${asset.filename} (asset_id: ${asset.id}).`,
+				attachments: [{ assetId: asset.id, alt: asset.filename }],
+			}
+		},
+	},
 	{
 		name: "generate_image",
 		definition: {

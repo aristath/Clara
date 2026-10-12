@@ -7,6 +7,7 @@ import { runModeInstruction } from "./run-mode"
 import { llmString } from "./strings"
 import type { ToolContext } from "../tools/registry"
 import { toolResultToText } from "../tools/types"
+import { toolImageMessages } from "../chat/messages"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from "./loop-protected-chat"
 import { runAgent, type AgentStream } from "./agent/engine"
@@ -142,8 +143,10 @@ export async function* streamWithTools(
 					? `Error: ${toolResultToText(result)}`
 					: toolResultToText(result)
 			const resultId = typeof result === "string" ? undefined : result.resultId
+			const observations =
+				typeof result === "string" || !result.ok ? [] : await toolImageMessages(result.attachments ?? [])
 			try {
-				return (
+				const contextText = (
 					await materializeToolResult({
 						sessionId: opts?.toolCtx?.sessionId,
 						toolCallId: callId ?? toolJobRunId(),
@@ -153,8 +156,9 @@ export async function* streamWithTools(
 						maxContextBytes: resultBudget,
 					})
 				).contextResult
+				return { text: contextText, observations }
 			} catch {
-				return boundedResultText(text, resultId, resultBudget)
+				return { text: boundedResultText(text, resultId, resultBudget), observations }
 			}
 		} catch (err) {
 			return llmString("tool_results.execution_error", { tool_name: name, error: errorMessage(err) })

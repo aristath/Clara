@@ -15,6 +15,17 @@ backend checks, timeout, and cancellation.
   It does not accept an img2img
   `strength` argument or a reference data URL.
 - `attach_image` attaches an existing image from exactly one `path` or `data_url`.
+- `view_image` inspects an existing PNG/JPEG/WebP using Clara's conversational
+  model, not the image generator. Supply exactly one local `path` (up to 32 MiB)
+  or owned `asset_id`; an asset ID reuses the saved image without another copy.
+
+Completed tool image attachments, including generated images and MCP screenshots,
+are sent as native pixel inputs on the next model turn and on history replay.
+These provider-only observations do not create human messages in the transcript.
+Compaction budgets them as images without reading or embedding image bytes in
+summaries. Audio attachments remain separate from image observations.
+The router's model profiles and alias targets supply live capability reporting,
+so `default` inherits vision and context information from its configured target.
 
 Check each [tool schema](../src/lib/server/tools/images.ts) for exact required
 fields. Reference paths can point to existing owned chat assets or accessible

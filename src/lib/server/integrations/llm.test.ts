@@ -1,7 +1,42 @@
 import { describe, expect, it, vi } from "vitest"
-import { addAliasModelContexts, fetchModelContextWindow } from "./llm"
+import { addAliasModelContexts, fetchModelContextWindow, fetchRouterModelContexts } from "./llm"
 
 describe("LLM model contexts", () => {
+	it("discovers vision and context capabilities through aliases without hardcoding default", async () => {
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(
+				new Response(
+					JSON.stringify([
+						{ id: "custom-vision", profile: "vision", context: 262144 },
+						{ id: "plain-text", profile: "chat", context: 8192 },
+					]),
+				),
+			)
+			.mockResolvedValueOnce(
+				new Response(
+					JSON.stringify([
+						{ alias: "balanced", target: "custom-vision" },
+						{ alias: "default", target: "balanced" },
+						{ alias: "broken", target: "gone" },
+						{ alias: "cycle", target: "cycle" },
+					]),
+				),
+			)
+		try {
+			const models = await fetchRouterModelContexts(
+				"http://capabilities.test/v1",
+				"local",
+				new AbortController().signal,
+			)
+			expect(models?.capabilities.default).toMatchObject({ multimodal: true, contextWindow: 262144 })
+			expect(models?.capabilities["plain-text"].multimodal).toBe(false)
+			expect(models?.capabilities.broken).toBeUndefined()
+			expect(models?.capabilities.cycle).toBeUndefined()
+		} finally {
+			fetchMock.mockRestore()
+		}
+	})
 	it("projects physical model context windows through alias chains", () => {
 		expect(
 			addAliasModelContexts({ "qwen3.8-27b": 65_536 }, [

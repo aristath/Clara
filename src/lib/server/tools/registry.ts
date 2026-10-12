@@ -162,6 +162,7 @@ const toolCategories: Record<string, string> = {
 	generate_image: "Images",
 	edit_image: "Images",
 	attach_image: "Images",
+	view_image: "Images",
 	generate_comic_strip: "Comic strips",
 	comic_strip_get: "Comic strips",
 	generate_video: "Videos",
