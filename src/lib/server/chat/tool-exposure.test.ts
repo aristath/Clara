@@ -1,4 +1,4 @@
-import { toolResultToText } from "../tools/types"
+import { toolResultToText, type ToolResult } from "../tools/types"
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import type { MCPServerConfig } from "$lib/types/settings"
@@ -10,6 +10,14 @@ import { createRunToolExposure } from "./tool-exposure"
 
 function names(tools: OpenAI.Chat.ChatCompletionTool[]): string[] {
 	return tools.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
+}
+
+function searchResult(result: string | ToolResult): {
+	status: "matched" | "unavailable" | "no_match"
+	tools: { name: string }[]
+	unavailable_tools: { name: string; reason: string }[]
+} {
+	return JSON.parse(toolResultToText(result)) as ReturnType<typeof searchResult>
 }
 
 function lease(input: {
@@ -146,6 +154,170 @@ describe("run-scoped tool exposure", () => {
 			},
 		})
 		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__web_search"])
+	})
+
+	it("expires unused discoveries at model-step boundaries and retains invoked tools, including failed calls", async () => {
+		const callTool = vi.fn().mockRejectedValue(new Error("temporary failure"))
+		const handle: MCPClientHandle = {
+			name: "search",
+			client: { callTool } as unknown as MCPClientHandle["client"],
+			tools: [
+				{
+					name: "read_records",
+					description: "Read nebula records",
+					inputSchema: { type: "object", properties: {} },
+				},
+				{
+					name: "delete_records",
+					description: "Delete nebula records",
+					inputSchema: { type: "object", properties: {} },
+				},
+			],
+		}
+		const exposure = createRunToolExposure({ mcpLease: lease({ handles: [handle] }), mcpServers: [searchServer] })
+		await exposure.execute("tool_search", { query: "nebula records" })
+		expect(names(exposure.visibleTools())).toEqual([
+			"tool_search",
+			"mcp__search__read_records",
+			"mcp__search__delete_records",
+		])
+		// Planning reads are idempotent; only the completed model turn consumes discoveries.
+		expect(names(exposure.visibleTools())).toHaveLength(3)
+		exposure.completeStep!(["mcp__search__read_records"])
+		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__read_records"])
+		await expect(exposure.execute("mcp__search__read_records", {})).rejects.toThrow("temporary failure")
+		await exposure.execute("tool_search", { query: "mcp__search__delete_records" })
+		exposure.completeStep!([])
+		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__read_records"])
+	})
+
+	it("replaces search candidates instead of accumulating them and clears them after no matches", async () => {
+		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+		await exposure.execute("tool_search", { query: "event_query" })
+		expect(names(exposure.visibleTools())).toContain("event_query")
+		await exposure.execute("tool_search", { query: "todo_query" })
+		expect(names(exposure.visibleTools())).toContain("todo_query")
+		expect(names(exposure.visibleTools())).not.toContain("event_query")
+		const result = searchResult(await exposure.execute("tool_search", { query: "quantum teleportation" }))
+		expect(result).toMatchObject({ status: "no_match", tools: [] })
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
+	})
+
+	it("reports disabled exact names without loading their schemas or suggesting unrelated tools", async () => {
+		const exposure = createRunToolExposure({
+			mcpLease: lease({}),
+			mcpServers: [],
+			permissionScope: {
+				profile: "chat",
+				settings: {
+					toolPermissions: { profiles: { chat: { default: "allow", tools: { event_query: "deny" } } } },
+				},
+			},
+		})
+		for (const [query, reason] of [
+			["run_shell", "requires advanced tools"],
+			["event_query", "denied for"],
+		]) {
+			const result = searchResult(await exposure.execute("tool_search", { query }))
+			expect(result).toMatchObject({ status: "unavailable", tools: [] })
+			expect(result.unavailable_tools).toHaveLength(1)
+			expect(result.unavailable_tools[0].name).toBe(query)
+			expect(result.unavailable_tools[0].reason).toContain(reason)
+		}
+		exposure.completeStep!(["run_shell", "event_query"])
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
+	})
+
+	it("connects the named MCP source for exact searches without opening unrelated sources", async () => {
+		const handles: MCPClientHandle[] = []
+		const ensureConnected = vi.fn(() => {
+			const handle: MCPClientHandle = {
+				name: "search",
+				tools: [{ name: "find_records", inputSchema: { type: "object", properties: {} } }],
+			}
+			handles.push(handle)
+			return Promise.resolve(handle)
+		})
+		const exposure = createRunToolExposure({
+			mcpLease: lease({ handles, ensureConnected }),
+			mcpServers: [searchServer, { name: "other", command: "unused" }],
+		})
+		const result = searchResult(await exposure.execute("tool_search", { query: "mcp__search__find_records" }))
+		expect(result).toMatchObject({ status: "matched", tools: [{ name: "mcp__search__find_records" }] })
+		expect(ensureConnected).toHaveBeenCalledExactlyOnceWith("search", expect.any(Object))
+	})
+
+	it("supports an exact service name containing underscores without confusing it with a missing tool", async () => {
+		const handles: MCPClientHandle[] = []
+		const ensureConnected = vi.fn((name: string) => {
+			const handle: MCPClientHandle = {
+				name,
+				tools: [{ name: "find_records", inputSchema: { type: "object", properties: {} } }],
+			}
+			handles.push(handle)
+			return Promise.resolve(handle)
+		})
+		const exposure = createRunToolExposure({
+			mcpLease: lease({ handles, ensureConnected }),
+			mcpServers: [{ name: "deep_search", command: "unused" }],
+		})
+		const result = searchResult(await exposure.execute("tool_search", { query: "deep_search" }))
+		expect(result).toMatchObject({ status: "matched", tools: [{ name: "mcp__deep_search__find_records" }] })
+		expect(ensureConnected).toHaveBeenCalledExactlyOnceWith("deep_search", expect.any(Object))
+	})
+
+	it("handles synthetic searches without retaining unused or unrelated tool schemas", async () => {
+		const common = ["generate_image", "tool_job_status", "tool_job_wait"]
+		const exposure = createRunToolExposure({
+			mcpLease: lease({}),
+			mcpServers: [],
+			permissionScope: {
+				profile: "chat",
+				settings: { toolPermissions: { profiles: { chat: { default: "allow", tools: {}, common } } } },
+			},
+		})
+		// Synthetic queries cover exact names, broad terms, and mixed-topic searches.
+		const queries = [
+			"run_shell",
+			"read_file write_file attach_image synthetic_probe",
+			"generate image reference_paths synthetic_subject",
+			"generate_image",
+			"terminal directory synthetic_probe",
+			"run_shell synthetic_probe",
+			"shell",
+			"image queue synthetic_accelerator",
+			"read_tool_result synthetic_page",
+			"saved result synthetic_archive",
+			"filesystem directory synthetic_probe",
+			"media assets synthetic_collection",
+			"media download synthetic_identifier",
+			"directory terminal synthetic_probe",
+			"library images synthetic_collection",
+			"shell read synthetic_document",
+			"disk png synthetic_folder",
+			"media store synthetic_collection",
+		]
+		for (const query of queries) {
+			exposure.completeStep!([])
+			const result = searchResult(await exposure.execute("tool_search", { query }))
+			// "shell" genuinely matches Himalaya completion. It must expire, rather
+			// than accumulate with subsequent discoveries. Mixed-topic queries must
+			// not inject unrelated mail/phone/cooking capabilities on a partial match.
+			if (query !== "shell")
+				expect(
+					result.tools.map((tool) => tool.name).filter((name) => /^(himalaya_|phone_|cooking_)/u.test(name)),
+				).toEqual([])
+		}
+		exposure.completeStep!([])
+		expect(new Set(names(exposure.visibleTools()))).toEqual(new Set(["tool_search", ...common]))
+		for (const [query, expected] of [
+			["media list", "media_list"],
+			["calendar events", "event_query"],
+			["generate image", "generate_image"],
+		]) {
+			const result = searchResult(await exposure.execute("tool_search", { query, limit: 1 }))
+			expect(result).toMatchObject({ status: "matched", tools: [{ name: expected }] })
+		}
 	})
 
 	it("reconnects matching sources and reports failed sources while retaining local matches", async () => {
@@ -285,7 +457,7 @@ describe("run-scoped tool exposure", () => {
 		)
 	})
 
-	it("reveals the complete local cooking capability as one core group", async () => {
+	it("lists the complete local cooking capability without opening its schemas", async () => {
 		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
 		const result = JSON.parse(
 			toolResultToText(await exposure.execute("capability_tools", { parent: "core:cooking" })),
@@ -297,10 +469,10 @@ describe("run-scoped tool exposure", () => {
 		expect(result.parent).toBe("core:cooking")
 		expect(result.tools).toHaveLength(13)
 		expect(result.tools.map((tool) => tool.name)).toContain("cooking_find_pairings")
-		expect(names(exposure.visibleTools()).filter((name) => name.startsWith("cooking_"))).toHaveLength(13)
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
 	})
 
-	it("reveals all Himalaya operations through the email capability groups", async () => {
+	it("lists all Himalaya operations through email groups without opening schemas", async () => {
 		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
 		const result = JSON.parse(toolResultToText(await exposure.execute("capability_groups", {}))) as {
 			groups: { id: string; title: string }[]
@@ -317,10 +489,10 @@ describe("run-scoped tool exposure", () => {
 		expect(tools.size).toBe(201)
 		expect(tools).toContain("himalaya_gmail_settings_filters_create")
 		expect(tools).toContain("himalaya_message_reply_all")
-		expect(names(exposure.visibleTools()).filter((name) => name.startsWith("himalaya_"))).toHaveLength(201)
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
 	})
 
-	it("lists bounded child metadata and exposes every child in the selected parent", async () => {
+	it("lists bounded child metadata without exposing child schemas", async () => {
 		const handle: MCPClientHandle = {
 			name: "search",
 			tools: [
@@ -348,7 +520,7 @@ describe("run-scoped tool exposure", () => {
 		expect(children.tools[0].description).not.toContain("\n")
 		expect(children.tools[0].description.length).toBeLessThanOrEqual(500)
 
-		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__web_search"])
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
 		expect(
 			names(
 				createRunToolExposure({
@@ -362,7 +534,10 @@ describe("run-scoped tool exposure", () => {
 	it("accepts legacy reveal calls without exposing the reveal schema", async () => {
 		const handle: MCPClientHandle = {
 			name: "search",
-			tools: [{ name: "web_search", inputSchema: { type: "object", properties: {} } }],
+			tools: [
+				{ name: "web_search", inputSchema: { type: "object", properties: {} } },
+				{ name: "other", inputSchema: { type: "object", properties: {} } },
+			],
 		}
 		const exposure = createRunToolExposure({
 			mcpLease: lease({ handles: [handle], states: [{ name: "search", status: "available" }] }),
@@ -375,6 +550,9 @@ describe("run-scoped tool exposure", () => {
 		})
 		expect(names(exposure.visibleTools())).not.toContain("capability_tool_reveal")
 		expect(names(exposure.visibleTools())).toContain("mcp__search__web_search")
+		expect(names(exposure.visibleTools())).not.toContain("mcp__search__other")
+		exposure.completeStep!([])
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
 	})
 
 	it("routes colliding MCP names through their exact resolved binding", async () => {
@@ -465,7 +643,7 @@ describe("run-scoped tool exposure", () => {
 			tools: { name: string }[]
 		}
 		expect(recovered.tools.map((tool) => tool.name)).toEqual(["mcp__search__web_search"])
-		expect(names(exposure.visibleTools())).toContain("mcp__search__web_search")
+		expect(names(exposure.visibleTools())).not.toContain("mcp__search__web_search")
 	})
 
 	it("does not list or reveal tools denied by the active profile", async () => {

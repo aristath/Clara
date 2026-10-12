@@ -19,8 +19,12 @@ exposure. Common does not override permissions or the session's advanced-tools
 toggle. Existing settings default to no common tools; the user selects them.
 
 `tool_search` accepts a capability query and optional `limit` (1–10, default 5).
-Local SQLite FTS5 BM25 retrieval searches permitted tool names, descriptions,
-categories, and server names. Matching configured MCP sources get one connection
+Exact tool identifiers take precedence over keyword matching. An explicitly named
+disabled tool returns an unavailable reason without exposing its schema. Natural-language
+queries use focused keywords that must match together; local SQLite FTS5 BM25 ranks
+matches across permitted tool names, descriptions, categories, and server names.
+Search reports `matched`, `no_match`, or `unavailable`, and can return fewer tools
+than the requested limit. Matching configured MCP sources get one connection
 attempt with a one-second wait budget before searching their live catalogues;
 failed or still-connecting sources are reported alongside local results. The pool
 continues connecting in the background. Common MCP sources use the same bounded
@@ -28,13 +32,18 @@ initialization, and tool definitions refresh before each model request. No
 additional model or hosted Anthropic API is required.
 
 The result lists matching tool metadata, and only those tools' full schemas become
-available on the next model step. Search-selected tools remain exposed during the
-run, including in-run compaction; a later run starts with Common tools again.
+available on the next model step. Unused candidates expire when that model step
+finishes; subsequent searches replace candidates instead of accumulating them.
+Only invoked tools remain exposed during the run, including after execution errors
+and in-run compaction. Common tools remain visible, and a later run starts with
+Common tools again. Planning reads do not consume candidates; both execution loops
+advance exposure at the completed model-turn boundary.
 System instructions explain that the visible tools are a subset and direct Clara
 to search before concluding a capability is unavailable.
 
 `capability_groups`, `capability_tools`, and `capability_tool_reveal` remain executable
-for historical calls but are not advertised. Those legacy calls open entire groups.
+for historical calls but are not advertised. Group listings return metadata without
+opening schemas; an individual reveal temporarily exposes only the selected tool.
 [tool-exposure.ts](../src/lib/server/chat/tool-exposure.ts) is the source of truth.
 
 Permissions filter exact operational names before binding. Revealing schemas does

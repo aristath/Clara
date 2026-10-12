@@ -169,6 +169,7 @@ export async function* streamWithTools(
 		run,
 		signal: opts?.signal,
 		continueAfterTools: () => true,
+		onTurnComplete: (calls) => toolExposure.completeStep?.(calls.map((call) => call.name)),
 	})
 
 	let next = await agent.next()

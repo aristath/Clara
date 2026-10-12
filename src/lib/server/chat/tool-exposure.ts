@@ -29,7 +29,7 @@ import { currentUserId } from "../core/users"
 import type { JobOwner } from "../tools/jobs/store"
 import { workflowNames } from "../tools/workflows/spec"
 import { isToolAllowed, normalizeToolPermissions } from "@clara/shared"
-import { searchToolCatalog } from "./tool-search"
+import { explicitToolNames, searchToolCatalog } from "./tool-search"
 import { getSessionGoal, GOAL_TOOL_NAMES, GOAL_BOOKKEEPING_TOOLS } from "./goals"
 
 const DISCOVERY_TOOL_NAMES = ["tool_search", "capability_groups", "capability_tools", "capability_tool_reveal"] as const
@@ -56,6 +56,8 @@ interface CapabilityGroup {
 
 export interface ToolExposure {
 	visibleTools: () => OpenAI.Chat.ChatCompletionTool[]
+	/** Expire unused discoveries only after a model turn has completed, retaining invoked tools. */
+	completeStep?: (calledTools: readonly string[]) => void
 	prepareCommonTools?: () => Promise<void>
 	execute: (name: string, args: Record<string, unknown>) => Promise<string | ToolResult>
 	isDiscoveryTool: (name: string) => boolean
@@ -76,8 +78,8 @@ export function createRunToolExposure(input: {
 }): ToolExposure {
 	const discoveryDefinitions = createDiscoveryDefinitions()
 	const bindings = new Map<string, ResolvedToolBinding>()
-	const openedParents = new Set<string>()
-	const openedTools = new Set<string>()
+	const discoveredTools = new Set<string>()
+	const usedTools = new Set<string>()
 	const commonTools = new Set(
 		input.permissionScope
 			? normalizeToolPermissions(input.permissionScope.settings.toolPermissions).profiles[
@@ -142,6 +144,15 @@ export function createRunToolExposure(input: {
 	}
 
 	const exposure: ToolExposure = {
+		completeStep: (calledTools) => {
+			const definitions = calledTools.flatMap((name) => {
+				const binding = bindings.get(name)
+				return binding ? [binding.definition] : []
+			})
+			for (const definition of filterToolsForProfile(definitions, input.permissionScope))
+				if (definition.type === "function") usedTools.add(definition.function.name)
+			discoveredTools.clear()
+		},
 		prepareCommonTools: async () => {
 			const names = [...commonTools].filter(
 				(name) =>
@@ -174,8 +185,8 @@ export function createRunToolExposure(input: {
 					.filter(
 						(binding) =>
 							commonTools.has(binding.name) ||
-							openedTools.has(binding.name) ||
-							openedParents.has(binding.parentId),
+							discoveredTools.has(binding.name) ||
+							usedTools.has(binding.name),
 					)
 					.map((binding) => executionDefinition(binding.definition)),
 			]
@@ -200,6 +211,7 @@ export function createRunToolExposure(input: {
 			}
 			const binding = bindings.get(name)
 			if (!binding) throw new Error(`Unknown or unavailable tool ${name}`)
+			usedTools.add(name)
 			const normalized = normalizedExecutionArguments(binding.definition, args)
 			if (GOAL_TOOL_NAMES.has(name)) {
 				if (options.mode === "async" || options.depends_on?.length)
@@ -280,17 +292,28 @@ export function createRunToolExposure(input: {
 				const limit = args.limit === undefined ? 5 : args.limit
 				if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 10)
 					throw new Error("Tool search limit must be an integer from 1 to 10")
-				const servers = searchToolCatalog(
-					input.mcpServers.map((server) => ({
-						name: server.name,
-						description: server.description ?? "",
-						category: server.title ?? server.name,
-						source: "mcp",
-						serverName: server.name,
-					})),
-					query,
-					limit,
-				)
+				const identifiers = explicitToolNames(query)
+				const serverCatalog = input.mcpServers.map((server) => ({
+					name: server.name,
+					description: server.description ?? "",
+					category: server.title ?? server.name,
+					source: "mcp" as const,
+					serverName: server.name,
+				}))
+				const servers = identifiers.length
+					? serverCatalog.filter(
+							(server) =>
+								server.name.toLowerCase() === query.trim().toLowerCase() ||
+								identifiers.some((name) =>
+									name.startsWith(
+										`mcp__${server.name}__`
+											.replace(/[^a-zA-Z0-9_-]/g, "_")
+											.toLowerCase()
+											.slice(0, 54),
+									),
+								),
+						)
+					: searchToolCatalog(serverCatalog, query, limit)
 				const connections = await Promise.allSettled(
 					servers.map(async (server) => {
 						if (!input.mcpLease.handles().some((handle) => handle.name === server.name))
@@ -305,32 +328,55 @@ export function createRunToolExposure(input: {
 					servers.filter((_, index) => connections[index].status === "rejected").map((server) => server.name),
 				)
 				syncMcpBindings()
-				const matches = searchToolCatalog(
-					[...bindings.values()].map((binding) => binding.catalog),
+				const requested = new Set([...identifiers, query.trim().toLowerCase()])
+				const namedTools = [
+					...getBuiltinToolCatalog(input.toolContext),
+					...getResolvedMcpTools(input.mcpLease.handles()).map((tool) => tool.catalog),
+				].filter((tool) => requested.has(tool.name.toLowerCase()))
+				const candidates = searchToolCatalog(
+					namedTools.length ? namedTools : [...bindings.values()].map((binding) => binding.catalog),
 					query,
 					limit,
 				)
-				for (const tool of matches) openedTools.add(tool.name)
+				const matches = candidates.filter((tool) => bindings.has(tool.name))
+				discoveredTools.clear()
+				for (const tool of matches) discoveredTools.add(tool.name)
+				const unavailableTools = candidates.flatMap((tool) => {
+					if (bindings.has(tool.name)) return []
+					try {
+						assertToolAllowed(input.permissionScope, tool.name)
+						return []
+					} catch (error) {
+						return [{ name: tool.name, reason: error instanceof Error ? error.message : String(error) }]
+					}
+				})
+				const unavailableSources = servers
+					.filter(
+						(server) =>
+							failedConnections.has(server.name) ||
+							stateFor(input.mcpLease, server.name).status !== "available",
+					)
+					.map((server) => ({
+						name: server.name,
+						...publicState(stateFor(input.mcpLease, server.name)),
+						...(failedConnections.has(server.name)
+							? { status: "unavailable", reason: "connection_failed" }
+							: {}),
+					}))
 				return JSON.stringify({
 					query,
+					status: matches.length
+						? "matched"
+						: unavailableTools.length || unavailableSources.length
+							? "unavailable"
+							: "no_match",
+					unavailable_tools: unavailableTools,
 					tools: matches.map((tool) => ({
 						...tool,
 						description: tool.description.slice(0, 500),
 						parent: bindings.get(tool.name)!.parentId,
 					})),
-					unavailable_sources: servers
-						.filter(
-							(server) =>
-								failedConnections.has(server.name) ||
-								stateFor(input.mcpLease, server.name).status !== "available",
-						)
-						.map((server) => ({
-							name: server.name,
-							...publicState(stateFor(input.mcpLease, server.name)),
-							...(failedConnections.has(server.name)
-								? { status: "unavailable", reason: "connection_failed" }
-								: {}),
-						})),
+					unavailable_sources: unavailableSources,
 				})
 			}
 			if (name === "capability_groups") {
@@ -346,7 +392,6 @@ export function createRunToolExposure(input: {
 				if (state && state.status !== "available") {
 					return JSON.stringify({ parent, ...publicState(state), tools: [] })
 				}
-				openedParents.add(parent)
 				return JSON.stringify({
 					parent,
 					status: "available",
@@ -371,7 +416,8 @@ export function createRunToolExposure(input: {
 				if (binding?.parentId !== parent) {
 					throw new Error(llmString("tool_errors.capability.tool_unavailable", { parent, tool }))
 				}
-				openedParents.add(parent)
+				discoveredTools.clear()
+				discoveredTools.add(tool)
 				return JSON.stringify({ parent, tool, revealed: true, status: "available" })
 			}
 
@@ -388,6 +434,7 @@ export function createRunToolExposure(input: {
 				}
 			}
 			if (!binding) throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))
+			usedTools.add(name)
 			return await binding.execute(args)
 		},
 	}

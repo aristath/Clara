@@ -124,6 +124,37 @@ describe("runAgent", () => {
 		expect(stream.mock.calls[1][1]).toEqual(revealed)
 	})
 
+	it("completes each decoded model step before executing calls, including final answers", async () => {
+		const completed: string[][] = []
+		await drive({
+			messages: [],
+			maxRounds: 2,
+			stream: scripted([[callTool("lookup", "{}")], [say("done")]]),
+			onTurnComplete: (calls) => completed.push(calls.map((call) => call.name)),
+			run: () => {
+				expect(completed).toEqual([["lookup"]])
+				return Promise.resolve("found")
+			},
+		})
+		expect(completed).toEqual([["lookup"], []])
+	})
+
+	it("does not consume a step when its provider stream fails", async () => {
+		const onTurnComplete = vi.fn()
+		await expect(
+			drive({
+				messages: [],
+				maxRounds: 2,
+				stream: () => ({
+					[Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new Error("provider unavailable")) }),
+				}),
+				onTurnComplete,
+				run: () => Promise.resolve(""),
+			}),
+		).rejects.toThrow("provider unavailable")
+		expect(onTurnComplete).not.toHaveBeenCalled()
+	})
+
 	it("enforces one tool per round when the transport returns a batch", async () => {
 		const run = vi.fn(() => Promise.resolve("ok"))
 		await drive({ messages: [], maxRounds: 2, stream: scripted([[callTwoTools()], [say("done")]]), run })

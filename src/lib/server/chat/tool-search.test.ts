@@ -28,6 +28,25 @@ describe("tool search", () => {
 		expect(searchToolCatalog(tools, "browser")[0].name).toBe("mcp__browser__openPage")
 		expect(searchToolCatalog(tools, "quantum teleportation")).toEqual([])
 	})
+	it("keeps exact identifiers intact, including multiple names and missing tools", () => {
+		const misleading = { ...tools[0], name: "calendar_send", description: "Send calendar events" }
+		expect(searchToolCatalog([...tools, misleading], "email_send").map((tool) => tool.name)).toEqual(["email_send"])
+		expect(searchToolCatalog(tools, "email_send email_search").map((tool) => tool.name)).toEqual([
+			"email_search",
+			"email_send",
+		])
+		expect(searchToolCatalog(tools, "run_shell")).toEqual([])
+		expect(searchToolCatalog(tools, "read_tool_result page saved results")).toEqual([])
+	})
+
+	it("requires capability keywords together rather than filling results with partial matches", () => {
+		expect(searchToolCatalog(tools, "search calendar")).toEqual([])
+		expect(searchToolCatalog(tools, "email messages").map((tool) => tool.name)).toEqual([
+			"email_search",
+			"email_send",
+		])
+		expect(searchToolCatalog(tools, "search quantum")).toEqual([])
+	})
 	it("handles punctuation and FTS operators as search text", () => {
 		expect(searchToolCatalog(tools, 'calendar " OR * - ( )')[0].name).toBe("event_query")
 		expect(searchToolCatalog(tools, '" * ()')).toEqual([])

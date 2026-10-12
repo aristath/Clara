@@ -585,6 +585,9 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				}
 				throw error
 			}
+			toolExposure?.completeStep?.(
+				turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
+			)
 			acknowledgeToolJobFailures(pendingFailureIds, run.id)
 			const observations = currentMessages.flatMap((message) =>
 				(message.role === "tool" || pendingTransientMessages.includes(message)) &&
