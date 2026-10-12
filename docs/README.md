@@ -24,6 +24,7 @@ Current guides follow the implementation. Product contracts describe requirement
 
 - [Chat](chat.md) — transport, persistence, replay, steering, privacy, and compaction.
 - [Chat queue](chat-queue.md) — durable composer ordering and recovery.
+- [Conversation goals](chat-goals.md) — persistent objectives, progress, and job continuation.
 - [Agents](agents.md) — instruction overlays and delegated runs.
 - [Skills](skills.md) — loading, editing, disabling, and reset.
 - [Identity](identity.md) — SOUL/USER versions and daily evolution.

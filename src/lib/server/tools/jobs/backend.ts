@@ -23,11 +23,17 @@ import { completeVideo } from "../videos"
 import { comicCoordinator, cancelComic } from "../comic-strips/runtime"
 import { workflowCoordinator, cancelWorkflow } from "../workflows/runtime"
 import { getToolJobExecutor } from "./service"
+import { getSessionGoal } from "../../chat/goals"
 
 export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Promise<string | ToolResult> {
 	signal.throwIfAborted()
 	const settings = expandSettings(await loadSettings())
 	assertToolAllowed({ profile: job.owner.profile ?? "chat", settings, sessionId: job.owner.sessionId }, job.name)
+	if (job.owner.goalId) {
+		const goal = getSessionGoal(job.owner.sessionId)
+		if (goal?.id !== job.owner.goalId || ["completed", "cancelled"].includes(goal.status))
+			return { ok: false, text: "The goal was closed before this job started.", data: { cancelled: true } }
+	}
 	if (["tool_job_wait", "tool_job_cancel"].includes(job.name))
 		getToolJobExecutor().store.assertNotAncestor(job.owner.parentJobId, job.args.job_id)
 	if (job.name === "generate_comic_strip") return comicCoordinator(getToolJobExecutor().store).start(job)

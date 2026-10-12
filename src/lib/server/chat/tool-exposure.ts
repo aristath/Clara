@@ -30,6 +30,7 @@ import type { JobOwner } from "../tools/jobs/store"
 import { workflowNames } from "../tools/workflows/spec"
 import { isToolAllowed, normalizeToolPermissions } from "@clara/shared"
 import { searchToolCatalog } from "./tool-search"
+import { getSessionGoal, GOAL_TOOL_NAMES, GOAL_BOOKKEEPING_TOOLS } from "./goals"
 
 const DISCOVERY_TOOL_NAMES = ["tool_search", "capability_groups", "capability_tools", "capability_tool_reveal"] as const
 const DISCOVERY_TOOL_NAME_SET = new Set<string>(DISCOVERY_TOOL_NAMES)
@@ -85,6 +86,7 @@ export function createRunToolExposure(input: {
 			: [],
 	)
 	const builtinParentIds = new Set<string>()
+	if (input.toolContext?.sessionId) for (const name of GOAL_TOOL_NAMES) commonTools.add(name)
 	let advanced = advancedToolsEnabled(input.permissionScope)
 
 	for (const binding of builtinBindings(
@@ -199,6 +201,23 @@ export function createRunToolExposure(input: {
 			const binding = bindings.get(name)
 			if (!binding) throw new Error(`Unknown or unavailable tool ${name}`)
 			const normalized = normalizedExecutionArguments(binding.definition, args)
+			if (GOAL_TOOL_NAMES.has(name)) {
+				if (options.mode === "async" || options.depends_on?.length)
+					throw new Error("Goal tools require an immediate wait result")
+				const result = await callBuiltinTool(name, normalized, {
+					...input.toolContext,
+					sessionId: owner.sessionId,
+					signal: input.signal,
+					goalCallId: `${owner.runId}:${callId}`,
+					goalContinuation: owner.continuation,
+					modelFacing: true,
+				})
+				if (!result) throw new Error("Goal tool is unavailable")
+				return result
+			}
+			const goal = getSessionGoal(owner.sessionId)
+			if (goal?.status === "paused" && !GOAL_BOOKKEEPING_TOOLS.has(name))
+				throw new Error("This conversation's goal is paused. Resume or cancel it before starting more work.")
 			if (
 				["tool_job_status", "tool_job_wait", "tool_job_cancel", "loop_results", "read_tool_result"].includes(
 					name,
@@ -222,6 +241,7 @@ export function createRunToolExposure(input: {
 						currentUserId(),
 						name,
 						normalized,
+						goal ?? undefined,
 					)
 				: undefined
 			if (accepted) return accepted
@@ -233,6 +253,10 @@ export function createRunToolExposure(input: {
 				mode,
 				owner: {
 					...jobOwner,
+					goalId:
+						goal && !["completed", "cancelled"].includes(goal.status) && !GOAL_BOOKKEEPING_TOOLS.has(name)
+							? goal.id
+							: undefined,
 					userId,
 					profile: input.permissionScope?.profile,
 					parentJobId: input.toolContext?.parentJobId ?? owner.parentJobId,

@@ -8,6 +8,7 @@ import { textContent } from "@clara/shared"
 import type { ChatRun } from "./run-state"
 import { ToolJobExecutor } from "../tools/jobs/executor"
 import { ToolJobStore } from "../tools/jobs/store"
+import { GoalStore } from "./goals"
 
 const mocks = vi.hoisted(() => ({
 	handle: null as unknown as SessionsHandle,
@@ -89,6 +90,225 @@ function enqueue(text: string, requestId = text, sessionId = "a") {
 async function settle() {
 	await new Promise((resolve) => setTimeout(resolve, 0))
 }
+
+function waitingGoal(sessionId = "a") {
+	const goals = new GoalStore(mocks.handle.db)
+	const goal = goals.create(sessionId, "Build a story", "Verified manifest", "create", {
+		agentId: "story-agent",
+		temperature: 0.4,
+	})
+	const jobs = new ToolJobStore(mocks.handle.db)
+	const job = jobs.create({
+		name: "generate_image",
+		args: {},
+		callId: `image-${sessionId}`,
+		mode: "async",
+		owner: { userId: currentUserId(), sessionId, goalId: goal.id, runId: "original", workspace: "/tmp" },
+		resources: [],
+		dependencies: [],
+	})
+	goals.update(sessionId, goal.id, { status: "waiting", progress: "Rendering" })
+	return { goals, goal, jobs, job }
+}
+
+it("resumes ready goals exactly once without a browser or a fabricated user row", async () => {
+	const { goals, goal, jobs, job } = waitingGoal()
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	jobs.finish(job.id, "succeeded", { ok: true, text: "image.png" })
+	await queue.processChatMessageQueue()
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledOnce()
+	expect(mocks.start).toHaveBeenCalledWith(
+		expect.objectContaining({
+			sessionId: "a",
+			messages: [],
+			resumeJobIds: [job.id],
+			goalResume: { id: goal.id, revision: 3 },
+			agentId: "story-agent",
+			temperature: 0.4,
+		}),
+	)
+	expect(goals.get("a")?.status).toBe("active")
+	expect(queue.listQueuedChatMessages("a")).toEqual([])
+	expect(mocks.handle.db.prepare("SELECT count(*) AS n FROM messages WHERE role='user'").get()).toEqual({ n: 0 })
+})
+
+it("gives real user input priority over a ready goal continuation", async () => {
+	const { goals, goal, jobs, job } = waitingGoal()
+	jobs.finish(job.id, "succeeded", { ok: true, text: "image.png" })
+	enqueue("Change the story setting")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledOnce()
+	expect(mocks.start.mock.calls[0][0]).not.toHaveProperty("goalResume")
+	expect(mocks.start.mock.calls[0][0]).not.toHaveProperty("resumeJobIds")
+	expect(mocks.handle.db.prepare("SELECT role,content FROM messages").all()).toEqual([
+		expect.objectContaining({
+			role: "user",
+			content: expect.stringContaining("Change the story setting") as unknown,
+		}),
+	])
+	goals.update("a", goal.id, { status: "cancelled" })
+})
+
+it("does not treat completed goal work as recovery for a fresh repeated request", async () => {
+	const { goals, goal, jobs, job } = waitingGoal()
+	jobs.finish(job.id, "succeeded", { ok: true, text: "old.png" })
+	goals.complete("a", goal.id, "Verified old.png")
+	enqueue("Generate another image with the same prompt")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledOnce()
+	expect(mocks.start.mock.calls[0][0]).not.toHaveProperty("resumeJobIds")
+	expect(mocks.start).toHaveBeenCalledWith(
+		expect.objectContaining({ messages: [expect.objectContaining({ role: "user" })] as unknown }),
+	)
+})
+
+it("retains protection for unresolved unknown actions while allowing resolved replacements", async () => {
+	const { goals, goal, jobs, job } = waitingGoal()
+	jobs.finish(job.id, "unknown", { ok: false, text: "Inspect before repeating" })
+	goals.update("a", goal.id, { status: "blocked", progress: "Need to inspect the target" })
+	enqueue("Inspect the target")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ resumeJobIds: [job.id] }))
+	runs[0].run.status = "done"
+	runs[0].finish()
+	await settle()
+	goals.update("a", goal.id, { resolved_job_ids: [job.id], progress: "Inspected target; action did not happen" })
+	enqueue("Try the action again")
+	await queue.processChatMessageQueue()
+	expect(mocks.start.mock.calls[1][0]).not.toHaveProperty("resumeJobIds")
+})
+
+it.each(["paused", "blocked", "cancelled"] as const)("does not wake a %s goal even on job failure", async (status) => {
+	const { goals, goal, jobs, job } = waitingGoal()
+	goals.update("a", goal.id, { status })
+	jobs.finish(job.id, "failed", { ok: false, text: "Render failed" })
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	expect(goals.get("a")?.status).toBe(status)
+})
+
+it("waits for every selected dependency and passes failed/unknown outcomes for inspection", async () => {
+	const { goals, goal, jobs, job } = waitingGoal()
+	const second = jobs.create({
+		name: "generate_speech",
+		args: {},
+		callId: "speech",
+		mode: "async",
+		owner: { ...job.owner },
+		resources: [],
+		dependencies: [],
+	})
+	goals.update("a", goal.id, { status: "waiting", job_ids: [job.id, second.id] })
+	jobs.finish(job.id, "failed", { ok: false, text: "Render failed" })
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	jobs.finish(second.id, "unknown", { ok: false, text: "Outcome needs inspection" })
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledWith(
+		expect.objectContaining({ messages: [], resumeJobIds: [job.id, second.id] }),
+	)
+	expect(() => goals.complete("a", goal.id, "Done")).toThrow(/unresolved/)
+})
+
+it("recovers a runnable saved goal after module restart, without a send receipt", async () => {
+	const goals = new GoalStore(mocks.handle.db)
+	const goal = goals.create("a", "Saved task", "Verified outcome")
+	queue.stopChatMessageQueue()
+	vi.resetModules()
+	queue = await import("./message-queue")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledWith(
+		expect.objectContaining({ messages: [], goalResume: { id: goal.id, revision: 1 } }),
+	)
+	expect(mocks.handle.db.prepare("SELECT count(*) AS n FROM messages").get()).toEqual({ n: 0 })
+})
+
+it("restores waiting goal/job ownership from disk and resumes unknown accepted work for inspection", async () => {
+	const { createSessionsDb } = await import("../core/user-db")
+	diskDir = mkdtempSync(join(tmpdir(), "clara-goal-queue-"))
+	const path = join(diskDir, "sessions.db")
+	mocks.handle.db.close()
+	mocks.handle = createSessionsDb(path)
+	mocks.handle.stmts.insertSession.run("a", "a", 1, 1, null)
+	const { goal, jobs, job } = waitingGoal()
+	jobs.finish(job.id, "unknown", {
+		ok: false,
+		text: "Accepted action outcome is uncertain; inspect before repeating",
+	})
+	queue.stopChatMessageQueue()
+	mocks.handle.db.close()
+	mocks.handle = createSessionsDb(path)
+	vi.resetModules()
+	queue = await import("./message-queue")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledWith(
+		expect.objectContaining({ messages: [], resumeJobIds: [job.id], goalResume: { id: goal.id, revision: 3 } }),
+	)
+	expect(new GoalStore(mocks.handle.db).jobs("a")).toMatchObject([{ id: job.id, status: "unknown" }])
+	expect(mocks.handle.db.prepare("SELECT count(*) AS n FROM messages WHERE role='user'").get()).toEqual({ n: 0 })
+})
+
+it("does not let a failed internal continuation block the next user message", async () => {
+	const { goals, goal, jobs, job } = waitingGoal()
+	jobs.finish(job.id, "succeeded", { ok: true, text: "Ready" })
+	await queue.processChatMessageQueue()
+	runs[0].run.status = "error"
+	runs[0].run.error = "Model unavailable"
+	runs[0].finish()
+	await settle()
+	expect(goals.get("a")).toMatchObject({ id: goal.id, status: "blocked", progress: "Model unavailable" })
+	enqueue("Inspect the saved job")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledTimes(2)
+	expect(queue.listQueuedChatMessages("a")).toHaveLength(1)
+})
+
+it("resumes waiting-for-user only after persisting a new real user message", async () => {
+	const goals = new GoalStore(mocks.handle.db)
+	const goal = goals.create("a", "Task", "Done")
+	goals.update("a", goal.id, { status: "waiting", wait_for: "user", progress: "Need a choice" })
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	enqueue("Choose the garden")
+	await queue.processChatMessageQueue()
+	expect(goals.get("a")?.status).toBe("active")
+	expect(mocks.start.mock.calls[0][0]).not.toHaveProperty("goalResume")
+})
+
+it.each(["archived", "private"])("does not admit goals from an %s conversation", async (kind) => {
+	const { jobs, job } = waitingGoal()
+	jobs.finish(job.id, "succeeded", { ok: true, text: "Ready" })
+	if (kind === "archived") mocks.handle.db.prepare("UPDATE sessions SET archived_at=1 WHERE id='a'").run()
+	else
+		mocks.handle.db
+			.prepare("UPDATE sessions SET meta=json_set(meta,'$.privacy',json(?)) WHERE id='a'")
+			.run(JSON.stringify({ private: true }))
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+})
+
+it("discards a stale internal receipt after the goal was paused", async () => {
+	const { goals, goal, jobs, job } = waitingGoal()
+	jobs.finish(job.id, "succeeded", { ok: true, text: "Ready" })
+	goals.update("a", goal.id, { status: "active" })
+	mocks.handle.db
+		.prepare("INSERT INTO chat_message_queue(request_id,session_id,content,options,created_at) VALUES(?,?,?,?,?)")
+		.run(
+			"old-goal",
+			"a",
+			JSON.stringify(textContent("")),
+			JSON.stringify({ goalResume: { id: goal.id, revision: 3 } }),
+			1,
+		)
+	goals.update("a", goal.id, { status: "paused", progress: "User paused before dispatch" })
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	expect(mocks.handle.db.prepare("SELECT status FROM chat_message_queue WHERE request_id='old-goal'").get()).toEqual({
+		status: "done",
+	})
+})
 
 it("acknowledges a retried steer only once even after the run finishes", () => {
 	const run = { id: "active" } as ChatRun

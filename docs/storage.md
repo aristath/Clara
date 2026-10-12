@@ -3,6 +3,9 @@
 The data root is `~/.clara`, derived from the process owner's home in
 [paths.ts](../src/lib/server/core/paths.ts). `@/` always expands to it.
 The user's `workspace` preference does not redirect databases or Clara Files.
+Conversation [goals](chat-goals.md) live in the user's existing `sessions.meta.goal`
+JSON. Goals and their queue continuations use server-owned SQLite storage; browser
+storage is not involved.
 `CLARA_APP_ROOT` changes the checkout/resource root, not the data root.
 
 ## Device-wide state

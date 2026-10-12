@@ -162,15 +162,17 @@ export function reuseAcceptedToolJob(
 	userId: string,
 	name: string,
 	args: Record<string, unknown>,
+	goal?: { id: string; resolved_job_ids: string[] },
 ): ToolResult | undefined {
 	for (const id of ids) {
 		const job = db.prepare("SELECT name, args, status, owner, updated_at FROM tool_jobs WHERE id=?").get(id) as
 			| { name: string; args: string; status: string; owner: string; updated_at: number }
 			| undefined
 		if (job?.name !== name || canonical(JSON.parse(job.args)) !== canonical(args)) continue
-		const owner = JSON.parse(job.owner) as { sessionId?: string; userId: string }
+		const owner = JSON.parse(job.owner) as { sessionId?: string; userId: string; goalId?: string }
 		if (owner.sessionId !== sessionId || owner.userId !== userId)
 			throw new Error("Accepted job does not belong to this conversation")
+		if ((owner.goalId && owner.goalId !== goal?.id) || goal?.resolved_job_ids.includes(id)) continue
 		const resultId = `job:${id}:result`
 		if (job.status === "unknown")
 			return {

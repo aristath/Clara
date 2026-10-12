@@ -4,6 +4,7 @@ import { ToolJobStore, terminalJobStatuses, type ToolJob, type ExternalJob } fro
 import { resultJobStatus } from "./outcome"
 
 export interface JobBackend {
+	canStart?(job: ToolJob): boolean
 	isCoordinator?(job: ToolJob): boolean
 	canResume?(job: ToolJob): boolean
 	holdPendingResources?(job: ToolJob): boolean
@@ -56,6 +57,7 @@ export class ToolJobExecutor {
 					for (const key of job.resources) resourceOwners.set(key, job.id)
 			for (const job of this.store.list(["queued", "pending"])) {
 				if (this.active.has(job.id)) continue
+				if (job.status === "queued" && this.backend.canStart?.(job) === false) continue
 				const coordinator = this.backend.isCoordinator?.(job) ?? false
 				if (
 					!coordinator &&

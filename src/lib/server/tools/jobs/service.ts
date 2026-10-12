@@ -8,6 +8,7 @@ import type { ToolResult } from "../types"
 import type { ExecutionMode } from "../execution-policy"
 import { errorMessage } from "@clara/shared"
 import { isCoordinatorTool, workflowNames } from "../workflows/spec"
+import { getSessionGoal } from "../../chat/goals"
 
 const executors = new Map<string, ToolJobExecutor>()
 const overrides = new Map<string, (signal: AbortSignal) => Promise<string | ToolResult>>()
@@ -19,6 +20,10 @@ export function getToolJobExecutor(): ToolJobExecutor {
 	let executor = executors.get(userId)
 	if (!executor) {
 		executor = new ToolJobExecutor(new ToolJobStore(getSessionsHandle().db), {
+			canStart: (job) => {
+				const goal = job.owner.goalId ? getSessionGoal(job.owner.sessionId) : null
+				return goal?.id !== job.owner.goalId || goal?.status !== "paused"
+			},
 			isCoordinator: (job) => isCoordinatorTool(job.name),
 			canResume: (job) =>
 				job.name === "generate_comic_strip" ||
@@ -29,6 +34,16 @@ export function getToolJobExecutor(): ToolJobExecutor {
 				runWithUserContext(userId, async () => {
 					const override = overrides.get(job.id)
 					try {
+						const goal = job.owner.goalId ? getSessionGoal(job.owner.sessionId) : null
+						if (
+							job.owner.goalId &&
+							(goal?.id !== job.owner.goalId || ["completed", "cancelled"].includes(goal.status))
+						)
+							return {
+								ok: false,
+								text: "The goal was closed before this job started.",
+								data: { cancelled: true },
+							}
 						const raw = override
 							? await override(signal)
 							: await (await import("./backend")).executeDetachedTool(job, signal)

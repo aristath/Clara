@@ -16,6 +16,8 @@ import { chatVoiceSettings } from "./voice-settings"
 import { parseSessionMetadata } from "./privacy"
 import type { VoiceListeningMode } from "@clara/shared"
 import { sessionAdvancedToolsEnabled } from "./advanced-tools"
+import { GoalStore } from "./goals"
+import { abortChatRun, getActiveOrRecentChatRun } from "./run-state"
 
 export interface SessionRow {
 	id: string
@@ -180,8 +182,10 @@ export function updateChatSession(
 export function deleteChatSession(id: string): boolean {
 	const existing = getChatSession(id)
 	if (!existing) return false
+	const goalJobs = stopConversationGoal(id)
 	lockSession(id, getSessionsHandle(), false)
 	stmts.deleteSession.run(id)
+	cancelGoalJobs(goalJobs)
 	return true
 }
 
@@ -219,16 +223,33 @@ export function replaceChatMessages(sessionId: string, messages: { role: Message
 
 export function deleteChatMessages(sessionId: string): boolean {
 	if (!getChatSession(sessionId)) return false
+	const goalJobs = stopConversationGoal(sessionId)
 
 	const now = Date.now()
 	db.transaction(() => {
 		db.prepare("DELETE FROM chat_message_queue WHERE session_id = ?").run(sessionId)
+		db.prepare("UPDATE sessions SET meta=json_remove(meta,'$.goal') WHERE id=?").run(sessionId)
 		resetContextHistory(sessionId)
 		stmts.deleteMessages.run(sessionId)
 		stmts.bumpSession.run(now, sessionId)
 	})()
+	cancelGoalJobs(goalJobs)
 	queueChatEmbeddingIndex()
 	return true
+}
+
+function stopConversationGoal(sessionId: string): string[] {
+	const ids = new GoalStore(getSessionsHandle().db).pending(sessionId).map((job) => job.id)
+	const run = getActiveOrRecentChatRun(sessionId)
+	if (run?.status === "running") abortChatRun(run)
+	return ids
+}
+
+function cancelGoalJobs(ids: string[]): void {
+	if (!ids.length) return
+	void import("../tools/jobs/service")
+		.then(({ getToolJobExecutor }) => Promise.all(ids.map((id) => getToolJobExecutor().cancel(id))))
+		.catch((error: unknown) => console.error("Conversation goal cancellation failed:", error))
 }
 
 function resetContextHistory(sessionId: string): void {

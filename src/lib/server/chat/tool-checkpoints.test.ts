@@ -37,6 +37,25 @@ function fixture() {
 }
 
 describe("durable bounded tool context", () => {
+	it("scopes goal replay to the current goal and releases inspected unknown actions for replacement", () => {
+		const { db, store, create } = fixture()
+		const args = { prompt: "garden" }
+		const old = create("generate_image", args)
+		db.prepare("UPDATE tool_jobs SET owner=json_set(owner,'$.goalId','old-goal') WHERE id=?").run(old.id)
+		store.finish(old.id, "succeeded", { ok: true, text: "old.png" })
+		const goal = { id: "current-goal", resolved_job_ids: [] as string[] }
+		expect(reuseAcceptedToolJob(db, [old.id], "chat", "ari", "generate_image", args, goal)).toBeUndefined()
+		const unknown = create("generate_image", args)
+		db.prepare("UPDATE tool_jobs SET owner=json_set(owner,'$.goalId',?) WHERE id=?").run(goal.id, unknown.id)
+		store.finish(unknown.id, "unknown", { ok: false, text: "Inspect target first" })
+		expect(
+			reuseAcceptedToolJob(db, [old.id, unknown.id], "chat", "ari", "generate_image", args, goal)?.text,
+		).toContain("not resubmitted")
+		goal.resolved_job_ids.push(unknown.id)
+		expect(
+			reuseAcceptedToolJob(db, [old.id, unknown.id], "chat", "ari", "generate_image", args, goal),
+		).toBeUndefined()
+	})
 	it("combines restart and background events into one manifest under a small total budget", () => {
 		const { db, store, create } = fixture()
 		const ids: string[] = []

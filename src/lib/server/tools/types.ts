@@ -2,6 +2,7 @@ import type OpenAI from "openai"
 import type { ImagePart } from "@clara/shared"
 import type { Skill } from "../instructions/skills"
 import type { ToolPermissionProfileId } from "$lib/types/settings"
+import type { JobOwner } from "./jobs/store"
 import { llmString } from "../llm/strings"
 import { normalizeBoolean, normalizeNumber } from "./argument-normalization"
 
@@ -31,6 +32,9 @@ export interface AgentRunOpts {
 }
 
 export interface ToolContext {
+	/** Runtime-owned idempotency and resume settings for immediate goal tools. */
+	goalCallId?: string
+	goalContinuation?: JobOwner["continuation"]
 	/** Reduce observations only at the model boundary; direct workflow bodies retain typed data. */
 	modelFacing?: boolean
 	/** Internal strip child jobs save speech without playing it. */

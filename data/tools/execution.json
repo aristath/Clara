@@ -1730,10 +1730,23 @@
 		"mode": "async",
 		"resource": "gpu"
 	},
-	"generate_comic_strip": { "mode": "async" },
-	"comic_strip_get": { "mode": "wait" },
+	"generate_comic_strip": {
+		"mode": "async"
+	},
+	"comic_strip_get": {
+		"mode": "wait"
+	},
 	"generate_video": {
 		"mode": "async",
 		"resource": "gpu"
+	},
+	"goal_create": {
+		"mode": "wait"
+	},
+	"goal_update": {
+		"mode": "wait"
+	},
+	"goal_complete": {
+		"mode": "wait"
 	}
 }

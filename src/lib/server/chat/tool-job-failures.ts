@@ -8,6 +8,7 @@ import { ToolJobStore } from "../tools/jobs/store"
 import { currentUserId } from "../core/users"
 import { checkpointMessage, createToolCheckpoint } from "./tool-checkpoints"
 import { MODEL_RESULT_BYTES } from "../tools/result-context"
+import { getSessionGoal, goalIsOpen } from "./goals"
 
 /** A restart resumes accepted work from its ledger rather than replaying the user request. */
 export function toolJobResumeMessages(
@@ -73,6 +74,9 @@ export function dispatchToolFailures(): void {
 	if (!store) return
 	for (const sessionId of new Set(store.failures().map((e) => e.sessionId))) {
 		if (hasRunningChatRun(sessionId)) continue
+		// Goals own their wake-up: wait for their dependencies together and honor pause/block.
+		const goal = getSessionGoal(sessionId)
+		if (goal && goalIsOpen(goal)) continue
 		const session = getChatSession(sessionId)
 		if (!session || session.archived_at || chatSessionIsLocked(sessionId)) continue
 		const waitingUser = getSessionsHandle()
@@ -81,7 +85,16 @@ export function dispatchToolFailures(): void {
 			)
 			.get(sessionId)
 		if (waitingUser) continue // The ordinary queued message will consume the event.
-		const events = store.failures(sessionId)
+		const events = store.failures(sessionId).filter((event) => {
+			const owner = store.db
+				.prepare("SELECT json_extract(owner,'$.goalId') AS goal_id FROM tool_jobs WHERE id=?")
+				.get(event.jobId) as { goal_id: string | null } | undefined
+			if (!owner?.goal_id) return true
+			// Closed goal events need no new model response; the canonical job remains inspectable.
+			store.db.prepare("UPDATE tool_job_failures SET status='done' WHERE id=? AND status='queued'").run(event.id)
+			return false
+		})
+		if (!events.length) continue
 		const context = store.get(events[0].jobId)?.owner.continuation ?? {}
 		const matching = events.filter(
 			(event) => JSON.stringify(store.get(event.jobId)?.owner.continuation ?? {}) === JSON.stringify(context),

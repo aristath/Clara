@@ -129,9 +129,7 @@ export async function* streamWithTools(
 	}
 
 	const runId = toolJobRunId()
-	let lastCallNeedsContinuation = true
 	const run: ToolRunner = async (name, args, callId) => {
-		lastCallNeedsContinuation = true
 		try {
 			const resolved = expandPaths(args, workspace)
 			const result = await toolExposure.dispatch!(name, resolved, callId ?? toolJobRunId(), {
@@ -139,7 +137,6 @@ export async function* streamWithTools(
 				sessionId: opts?.toolCtx?.sessionId,
 				workspace,
 			})
-			lastCallNeedsContinuation = typeof result === "string" || !result.ok || name !== "set_status"
 			const text =
 				typeof result !== "string" && !result.ok
 					? `Error: ${toolResultToText(result)}`
@@ -171,7 +168,7 @@ export async function* streamWithTools(
 		stream,
 		run,
 		signal: opts?.signal,
-		continueAfterTools: (content) => !content.trim() || lastCallNeedsContinuation,
+		continueAfterTools: () => true,
 	})
 
 	let next = await agent.next()

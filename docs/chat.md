@@ -3,6 +3,8 @@
 Chat owns sessions, durable multipart messages, assistant runs, tool continuations,
 context snapshots, and replay. The web and Android clients use shared content and
 stream contracts. The HTTP API offers structured and plain-text stream formats.
+Substantive work can use [conversation goals](chat-goals.md), saved server-side
+in session metadata and restored across context compaction and job continuations.
 
 ## Sending, queueing, and steering
 
