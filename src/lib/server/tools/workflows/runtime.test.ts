@@ -82,6 +82,7 @@ vi.mock("../../chat/assets", async (original) => ({
 	...(await original<typeof import("../../chat/assets")>()),
 	saveAssetBuffer: () => Promise.resolve(testAsset()),
 	getAsset: (id: string) => (id === "worker-image" ? testAsset() : null),
+	getAssetDataUrl: () => Promise.resolve("data:image/png;base64,pixels"),
 }))
 function testAsset() {
 	return {
@@ -150,7 +151,7 @@ function call(
 }
 async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompletionChunk> {
 	await Promise.resolve()
-	const users = request.messages.filter((message) => message.role === "user")
+	const users = request.messages.filter((message) => message.role === "user" && typeof message.content === "string")
 	const latest = users.at(-1)?.content
 	const prompt = typeof latest === "string" ? latest : ""
 	const toolResults = request.messages.filter((message) => message.role === "tool")
@@ -549,7 +550,9 @@ it.each(["wait", "async"])(
 		expect(rows[1].result?.attachments).toBeUndefined()
 		expect(rows[1].result?.data?.child_job_ids).toEqual([])
 		const secondRequest = requests.find(
-			(request) => request.messages.filter((message) => message.role === "user").length === 2,
+			(request) =>
+				request.messages.filter((message) => message.role === "user" && typeof message.content === "string")
+					.length === 2,
 		)!
 		expect(
 			secondRequest.messages.some(

@@ -11,12 +11,24 @@ import type { ToolCall } from "./tool-call-accumulator"
  * autonomy. Failures (bad arguments, a throwing tool) become an `Error:` result
  * fed back to the model; nothing is silently dropped and nothing escapes.
  */
-export type ToolRunner = (name: string, args: Record<string, unknown>, callId?: string) => Promise<string>
+export type ToolRunner = (
+	name: string,
+	args: Record<string, unknown>,
+	callId?: string,
+) => Promise<
+	| string
+	| {
+			text: string
+			observations?: OpenAI.Chat.ChatCompletionMessageParam[]
+	  }
+>
 
 export async function executeToolCall(
 	call: ToolCall,
 	run: ToolRunner,
-): Promise<OpenAI.Chat.Completions.ChatCompletionToolMessageParam> {
+): Promise<
+	OpenAI.Chat.Completions.ChatCompletionToolMessageParam & { observations?: OpenAI.Chat.ChatCompletionMessageParam[] }
+> {
 	let args: Record<string, unknown>
 	try {
 		args = JSON.parse(call.arguments || "{}") as Record<string, unknown>
@@ -24,7 +36,11 @@ export async function executeToolCall(
 		return buildToolMessage(call, `Error: malformed arguments: ${call.arguments}`)
 	}
 	try {
-		return buildToolMessage(call, limitToolResultText(await run(call.name, args, call.id)))
+		const result = await run(call.name, args, call.id)
+		return {
+			...buildToolMessage(call, limitToolResultText(typeof result === "string" ? result : result.text)),
+			...(typeof result !== "string" && result.observations?.length ? { observations: result.observations } : {}),
+		}
 	} catch (err) {
 		return buildToolMessage(call, `Error: ${errorMessage(err)}`)
 	}

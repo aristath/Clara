@@ -51,6 +51,22 @@ async function drive(config: AgentConfig): Promise<{ events: AgentEvent[]; resul
 	return { events, result: next.value }
 }
 
+it("feeds image observations to the next agent turn after the paired tool result", async () => {
+	const observation: OpenAI.Chat.ChatCompletionUserMessageParam = {
+		role: "user",
+		content: [{ type: "image_url", image_url: { url: "data:image/png;base64,pixels" } }],
+	}
+	const { result } = await drive({
+		messages: [{ role: "user", content: "Inspect the picture" }],
+		maxRounds: 2,
+		stream: scripted([[callTool("view_image", "{}")], [say("A red square")]]),
+		run: () => Promise.resolve({ text: "Loaded", observations: [observation] }),
+	})
+	expect(result.messages.map((message) => message.role)).toEqual(["user", "assistant", "tool", "user", "assistant"])
+	expect(result.messages[3]).toEqual(observation)
+	expect(result.messages[2]).not.toHaveProperty("observations")
+})
+
 describe("runAgent", () => {
 	it("allows an async acknowledgement to end a completed reply without another model request", async () => {
 		const stream = vi.fn(

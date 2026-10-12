@@ -42,7 +42,9 @@ export async function GET() {
 			audioTranscription.status === "fulfilled"
 				? audioTranscription.value
 				: { ok: false, reason: errorMessage(audioTranscription.reason) },
-		defaultModelCapabilities: modelCapabilitiesFor(model),
+		defaultModelCapabilities:
+			(health.status === "fulfilled" ? health.value.modelCapabilities?.[model] : undefined) ??
+			modelCapabilitiesFor(model),
 		recommendedModels: recommendedModels(llm.models),
 		memory: {
 			context: settings.memoryContext ?? {

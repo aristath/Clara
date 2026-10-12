@@ -11,7 +11,7 @@ import { phoneDeviceCommandStatus, cancelPhoneDeviceCommand } from "../../phone-
 import { phoneNotificationCommandStatus } from "../../phone-notifications/commands"
 import { object, normalizeOutcome } from "./outcome"
 import type { ToolJob } from "./store"
-import type { ToolResult } from "../types"
+import { toolResultToText, type ToolResult } from "../types"
 import { errorMessage } from "@clara/shared"
 import { currentUserId } from "../../core/users"
 import { getAppHandle } from "../../core/app-db"
@@ -65,7 +65,7 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 	return result
 }
 
-async function callMcp(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<string> {
+async function callMcp(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<string | ToolResult> {
 	const settings = expandSettings(await loadSettings())
 	const lease = await acquireMcpPool(settings.mcpServers ?? [], { waitForInitial: false, signal })
 	try {
@@ -137,7 +137,9 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 				status = phoneNotificationCommandStatus(external.id)
 			} else
 				status = object(
-					JSON.parse(await callMcp("mcp__sentinel__task_run_get", { run_id: external.id }, signal)),
+					JSON.parse(
+						toolResultToText(await callMcp("mcp__sentinel__task_run_get", { run_id: external.id }, signal)),
+					),
 				)
 			if (!status) {
 				unknown = true

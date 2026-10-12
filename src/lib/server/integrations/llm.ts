@@ -1,11 +1,12 @@
 import OpenAI from "openai"
 import { Agent, fetch as undiciFetch } from "undici"
-import { errorMessage } from "@clara/shared"
+import { errorMessage, modelCapabilitiesFor, type ModelCapabilities } from "@clara/shared"
 
 export interface LLMHealth {
 	ok: boolean
 	models?: string[]
 	modelContexts?: Record<string, number>
+	modelCapabilities?: Record<string, ModelCapabilities>
 	error?: string
 }
 
@@ -26,6 +27,7 @@ interface CachedModelContextWindow {
 
 interface RouterModelContexts {
 	contexts: Record<string, number>
+	capabilities: Record<string, ModelCapabilities>
 	complete: boolean
 }
 
@@ -58,7 +60,7 @@ export async function checkLLMHealth(baseUrl?: string, apiKey?: string, timeoutM
 		return {
 			ok: true,
 			models: list.data.map((m) => m.id),
-			...(discovered ? { modelContexts: discovered.contexts } : {}),
+			...(discovered ? { modelContexts: discovered.contexts, modelCapabilities: discovered.capabilities } : {}),
 		}
 	} catch (err: unknown) {
 		// Slow / down LLM shouldn't block page load — return empty so the
@@ -142,7 +144,7 @@ async function fetchCompatibleModelContext(
 	}
 }
 
-async function fetchRouterModelContexts(
+export async function fetchRouterModelContexts(
 	baseUrl: string | undefined,
 	apiKey: string | undefined,
 	signal: AbortSignal,
@@ -162,6 +164,7 @@ async function fetchRouterModelContexts(
 				? (payload as { models: unknown[] }).models
 				: []
 		const contexts: Record<string, number> = {}
+		const capabilities: Record<string, ModelCapabilities> = {}
 		for (const row of rows) {
 			if (typeof row !== "object" || row === null) continue
 			const id = (row as { id?: unknown }).id
@@ -169,17 +172,26 @@ async function fetchRouterModelContexts(
 			if (typeof id === "string" && typeof context === "number" && Number.isFinite(context) && context > 0) {
 				contexts[id] = Math.floor(context)
 			}
+			if (typeof id === "string") {
+				const profile = (row as { profile?: unknown }).profile
+				capabilities[id] = {
+					...modelCapabilitiesFor(id),
+					...(profile === "vision" ? { multimodal: true } : {}),
+					...(contexts[id] ? { contextWindow: contexts[id] } : {}),
+				}
+			}
 		}
 		try {
 			const aliasesResponse = await fetch(`${url}/api/aliases`, { headers, signal })
-			if (!aliasesResponse.ok) return { contexts, complete: false }
+			if (!aliasesResponse.ok) return { contexts, capabilities, complete: false }
 			const aliasesPayload: unknown = await aliasesResponse.json()
 			return {
 				contexts: addAliasModelContexts(contexts, Array.isArray(aliasesPayload) ? aliasesPayload : []),
+				capabilities: addAliasValues(capabilities, Array.isArray(aliasesPayload) ? aliasesPayload : []),
 				complete: Array.isArray(aliasesPayload),
 			}
 		} catch {
-			return { contexts, complete: false }
+			return { contexts, capabilities, complete: false }
 		}
 	} catch {
 		return null
@@ -187,7 +199,11 @@ async function fetchRouterModelContexts(
 }
 
 export function addAliasModelContexts(modelContexts: Record<string, number>, rows: unknown[]): Record<string, number> {
-	const contexts = { ...modelContexts }
+	return addAliasValues(modelContexts, rows)
+}
+
+function addAliasValues<T>(values: Record<string, T>, rows: unknown[]): Record<string, T> {
+	const result = { ...values }
 	const targets = new Map<string, string>()
 	for (const row of rows) {
 		if (typeof row !== "object" || row === null) continue
@@ -202,9 +218,9 @@ export function addAliasModelContexts(modelContexts: Record<string, number>, row
 			seen.add(target)
 			target = targets.get(target)
 		}
-		if (target && contexts[target]) contexts[alias] = contexts[target]
+		if (target && !seen.has(target) && values[target] !== undefined) result[alias] = values[target]
 	}
-	return contexts
+	return result
 }
 
 function routerApiUrl(baseUrl: string | undefined): string | null {

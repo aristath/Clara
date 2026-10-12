@@ -1,6 +1,7 @@
 {
 	"media_list": { "mode": "wait" },
 	"media_get": { "mode": "wait" },
+	"view_image": { "mode": "wait" },
 	"save_media": {
 		"mode": "wait"
 	},

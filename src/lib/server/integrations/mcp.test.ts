@@ -3,6 +3,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { llmString } from "../llm/strings"
+import { toolResultToText } from "../tools/types"
+import { saveAssetBuffer } from "../chat/assets"
+
+vi.mock("../chat/assets", async (original) => ({
+	...(await original<typeof import("../chat/assets")>()),
+	saveAssetBuffer: vi.fn(),
+}))
 import {
 	__mcpTestHooks,
 	callMCPTool,
@@ -94,6 +101,7 @@ function throwingMcpHandle(error: Error, markUnhealthy = vi.fn()): MCPClientHand
 }
 
 afterEach(() => {
+	vi.mocked(saveAssetBuffer).mockReset()
 	vi.unstubAllGlobals()
 	delete process.env.BUDGETBAKERS_MCP_TOKEN
 	__mcpTestHooks.resetDotenvCache()
@@ -104,6 +112,41 @@ afterEach(() => {
 })
 
 describe("MCP OpenAI tool conversion", () => {
+	it.each(["stdio", "http-adapter"] as const)(
+		"preserves %s image output as a saved vision attachment without base64 text",
+		async (transport) => {
+			const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII="
+			const payload = {
+				content: [
+					{ type: "text", text: "Screenshot captured" },
+					{ type: "image", mimeType: "image/png", data },
+				],
+			}
+			vi.mocked(saveAssetBuffer).mockResolvedValue({
+				id: "screenshot",
+				mimeType: "image/png",
+				filename: "screen.png",
+			} as Awaited<ReturnType<typeof saveAssetBuffer>>)
+			vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(payload))))
+			const result = await callMCPToolByRawName(
+				{
+					name: "firefox",
+					transport,
+					url: "http://adapter.test",
+					client: { callTool: vi.fn().mockResolvedValue(payload) } as unknown as MCPClientHandle["client"],
+					tools: [{ name: "screenshot_page", inputSchema: {} }],
+				},
+				"screenshot_page",
+				{},
+			)
+			expect(result).toMatchObject({
+				ok: true,
+				text: "Screenshot captured",
+				attachments: [{ assetId: "screenshot" }],
+			})
+			expect(toolResultToText(result)).not.toContain(data)
+		},
+	)
 	it("normalizes arguments before dispatch to SDK and HTTP adapter tools", async () => {
 		const inputSchema = {
 			type: "object",
@@ -317,7 +360,7 @@ describe("HTTP MCP transport", () => {
 			{ limit: 20 },
 		)
 
-		expect(JSON.parse(result)).toEqual({
+		expect(JSON.parse(toolResultToText(result))).toEqual({
 			total: 3,
 			accounts: [{ name: "Cash", currencyCode: "EUR" }],
 		})

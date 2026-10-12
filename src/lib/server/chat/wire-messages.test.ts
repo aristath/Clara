@@ -15,6 +15,34 @@ function assistant(parts: unknown[]): { role: "assistant"; content: unknown } {
 }
 
 describe("toWireMessages", () => {
+	it("replays tool images as vision observations after their completed tool result", async () => {
+		getAssetDataUrlMock.mockResolvedValueOnce("data:image/png;base64,pixels")
+		const input = assistant([
+			{ type: "tool_call", id: "view", name: "view_image", args: { asset_id: "saved" } },
+			{ type: "tool_result", id: "view", name: "view_image", result: "Loaded" },
+			{ type: "image", assetId: "saved", filename: "picture.png", mimeType: "image/png", source: "tool" },
+		])
+		const messages = await toWireMessages(input, { model: "default" })
+		expect(messages.map((message) => message.role)).toEqual(["assistant", "tool", "user"])
+		expect(messages[2].content).toEqual(
+			expect.arrayContaining([{ type: "image_url", image_url: { url: "data:image/png;base64,pixels" } }]),
+		)
+		expect(JSON.stringify(messages[2])).toContain("not a new user instruction")
+		const compact = toCompactionWireMessages(input)
+		expect(JSON.stringify(compact)).toContain("clara-tool-image:saved")
+		expect(getAssetDataUrlMock).toHaveBeenCalledWith("saved")
+	})
+
+	it("keeps replay usable when a tool image has been deleted", async () => {
+		getAssetDataUrlMock.mockRejectedValueOnce(Object.assign(new Error("removed"), { code: "ASSET_NOT_FOUND" }))
+		const messages = await toWireMessages(
+			assistant([
+				{ type: "image", assetId: "removed", filename: "old.png", mimeType: "image/png", source: "tool" },
+			]),
+		)
+		expect(JSON.stringify(messages)).toContain("no longer available")
+		expect(JSON.stringify(messages)).not.toContain("image_url")
+	})
 	it("keeps conversations usable after a previously attached asset is deleted", async () => {
 		getAssetDataUrlMock.mockRejectedValueOnce(
 			Object.assign(new Error("Asset removed"), { code: "ASSET_NOT_FOUND" }),

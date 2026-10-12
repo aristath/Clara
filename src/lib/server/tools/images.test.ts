@@ -3,13 +3,14 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { imageTools } from "./images"
 import { readFile } from "node:fs/promises"
 import { generateQwenImage } from "../integrations/imagegen"
-import { saveAssetBuffer } from "../chat/assets"
+import { saveAssetBuffer, getAsset } from "../chat/assets"
 import { createRunToolExposure } from "../chat/tool-exposure"
 
 vi.mock("../integrations/imagegen", () => ({ generateQwenImage: vi.fn() }))
 vi.mock("../chat/assets", async (original) => ({
 	...(await original<typeof import("../chat/assets")>()),
 	saveAssetBuffer: vi.fn(),
+	getAsset: vi.fn(),
 }))
 vi.mock("node:fs/promises", async (original) => ({
 	...(await original<typeof import("node:fs/promises")>()),
@@ -27,6 +28,36 @@ const tool = (name: string) => imageTools.find((t) => t.name === name)!
 afterEach(() => vi.clearAllMocks())
 
 describe("image tools", () => {
+	it("loads a local image for vision without calling image generation", async () => {
+		vi.mocked(saveAssetBuffer).mockResolvedValue({
+			id: "seen",
+			filename: "picture.png",
+			mimeType: "image/png",
+		} as Awaited<ReturnType<typeof saveAssetBuffer>>)
+		const result = await tool("view_image").execute({ path: "/tmp/picture.png" })
+		expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "seen", alt: "picture.png" }] })
+		expect(generateQwenImage).not.toHaveBeenCalled()
+	})
+
+	it("reuses owned image assets and rejects missing, non-image, or ambiguous sources", async () => {
+		vi.mocked(getAsset).mockReturnValue({
+			id: "seen",
+			filename: "picture.png",
+			mimeType: "image/png",
+		} as NonNullable<ReturnType<typeof getAsset>>)
+		expect(await tool("view_image").execute({ asset_id: "seen" })).toMatchObject({
+			ok: true,
+			attachments: [{ assetId: "seen", alt: "picture.png" }],
+		})
+		expect(saveAssetBuffer).not.toHaveBeenCalled()
+		await expect(tool("view_image").execute({ asset_id: "seen", path: "/tmp/picture.png" })).rejects.toThrow(
+			"exactly one",
+		)
+		vi.mocked(getAsset).mockReturnValue(null)
+		await expect(tool("view_image").execute({ asset_id: "missing" })).rejects.toThrow("not found")
+		vi.mocked(getAsset).mockReturnValue({ mimeType: "audio/wav" } as NonNullable<ReturnType<typeof getAsset>>)
+		await expect(tool("view_image").execute({ asset_id: "audio" })).rejects.toThrow("supports PNG")
+	})
 	it("propagates chat cancellation through built-in capability dispatch", async () => {
 		const exposure = createRunToolExposure({
 			signal: AbortSignal.abort(),

@@ -8,11 +8,13 @@ const mocks = vi.hoisted(() => ({
 	emitChatActivity: vi.fn(),
 	materializeToolResult: vi.fn(),
 	getAsset: vi.fn(),
+	getAssetDataUrl: vi.fn(),
 }))
 
 vi.mock("./assets", async (original) => ({
 	...(await original<typeof import("./assets")>()),
 	getAsset: mocks.getAsset,
+	getAssetDataUrl: mocks.getAssetDataUrl,
 }))
 
 vi.mock("./run-state", () => ({
@@ -67,6 +69,7 @@ describe("executeToolCalls", () => {
 	beforeEach(() => {
 		mocks.emitChatActivity.mockReset()
 		mocks.getAsset.mockReset()
+		mocks.getAssetDataUrl.mockReset().mockResolvedValue("data:image/png;base64,pixels")
 		mocks.materializeToolResult.mockImplementation((input: { result: string }) =>
 			Promise.resolve({ contextResult: input.result, file: null }),
 		)
@@ -90,7 +93,7 @@ describe("executeToolCalls", () => {
 		},
 	)
 
-	it("commits canonical image parts with their tool result without adding them to model text", async () => {
+	it("commits canonical image parts and feeds pixels to the next turn without encoding them as model text", async () => {
 		mocks.getAsset.mockReturnValue({
 			id: "asset-1",
 			filename: "picture.png",
@@ -113,6 +116,11 @@ describe("executeToolCalls", () => {
 			onParts,
 		})
 		expect(messages[0].content).toBe("Generated.")
+		expect(messages).toHaveLength(2)
+		expect(messages[1].role).toBe("user")
+		expect(messages[1].content).toEqual(
+			expect.arrayContaining([{ type: "image_url", image_url: { url: "data:image/png;base64,pixels" } }]),
+		)
 		expect(onParts.mock.calls[1][0]).toEqual([
 			{ type: "tool_result", id: "call-generate_image", name: "generate_image", result: "Generated." },
 			expect.objectContaining({

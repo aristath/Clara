@@ -74,7 +74,9 @@ export async function* runAgent(config: AgentConfig): AsyncGenerator<AgentEvent,
 			yield { kind: "tool-start", call }
 			const message = await executeToolCall(call, config.run)
 			yield { kind: "tool-result", call, message }
-			messages.push(message)
+			const { observations, ...toolMessage } = message
+			messages.push(toolMessage)
+			if (observations) messages.push(...observations)
 		}
 		if (config.continueAfterTools?.(content) === false) return { content, messages, rounds, stoppedReason: "done" }
 	}

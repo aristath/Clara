@@ -11,6 +11,44 @@ import type { ToolCatalogItem } from "$lib/types/tools"
 import { loadDeviceSettings } from "../core/settings"
 import { llmString, maybeLlmString } from "../llm/strings"
 import { normalizeToolArguments } from "../tools/argument-normalization"
+import { saveAssetBuffer, sniffMime } from "../chat/assets"
+import type { ToolResult } from "../tools/types"
+
+interface McpCallResult {
+	text: string
+	isError: boolean
+	attachments?: ToolResult["attachments"]
+}
+
+async function projectMcpResult(raw: unknown, toolName: string): Promise<McpCallResult> {
+	const isError = isRecord(raw) && raw.isError === true
+	const attachments: NonNullable<ToolResult["attachments"]> = []
+	if (!isError && isRecord(raw) && Array.isArray(raw.content)) {
+		for (const block of raw.content) {
+			if (!isRecord(block) || block.type !== "image" || typeof block.data !== "string") continue
+			if (block.data.length > Math.ceil((32 * 1024 * 1024 * 4) / 3)) throw new Error("MCP image exceeds 32 MiB")
+			const buffer = Buffer.from(block.data, "base64")
+			const mimeType = sniffMime(buffer)
+			if (!mimeType || !["image/png", "image/jpeg", "image/webp"].includes(mimeType))
+				throw new Error("Unsupported MCP image format")
+			const extension = mimeType === "image/jpeg" ? "jpg" : mimeType.split("/")[1]
+			const asset = await saveAssetBuffer(buffer, {
+				filename: `${toolName}-${attachments.length + 1}.${extension}`,
+				mimeType,
+				source: "tool",
+				provenance: { tool: toolName },
+			})
+			attachments.push({ assetId: asset.id, alt: `Image from ${toolName}` })
+		}
+	}
+	return { text: contentText(raw), isError, ...(attachments.length ? { attachments } : {}) }
+}
+
+function mcpToolResult(result: McpCallResult): string | ToolResult {
+	return result.attachments?.length
+		? { ok: true, text: result.text || "Image observation captured.", attachments: result.attachments }
+		: result.text
+}
 
 const MCP_TOOL_TIMEOUT_MS = 60_000
 const SEARXNG_SEARCH_TOOL = "searxng_web_search"
@@ -321,7 +359,7 @@ export async function callMCPTool(
 	handles: MCPClientHandle[],
 	toolName: string,
 	args: Record<string, unknown>,
-): Promise<string> {
+): Promise<string | ToolResult> {
 	const entry = mcpToolEntries(handles).find((candidate) => candidate.name === toolName)
 	if (entry) return callMCPToolByRawName(entry.handle, entry.tool.name, args, toolName)
 	return llmString("tool_results.mcp.not_found", { tool_name: toolName })
@@ -332,7 +370,7 @@ export async function callMCPToolByRawName(
 	rawToolName: string,
 	args: Record<string, unknown>,
 	modelToolName = canonicalMcpToolName(handle.name, rawToolName),
-): Promise<string> {
+): Promise<string | ToolResult> {
 	const tool = handle.tools.find((candidate) => candidate.name === rawToolName)
 	if (tool) {
 		args = normalizeToolArguments(args, tool.inputSchema)
@@ -350,7 +388,7 @@ export async function callMCPToolByRawName(
 			if (tool.name === SEARXNG_SEARCH_TOOL && looksLikeSearchFailure(result.text)) {
 				return callSearchFallback(args, new Error(result.text))
 			}
-			return result.text
+			return mcpToolResult(result)
 		}
 		if (!handle.client) return llmString("tool_results.mcp.not_found", { tool_name: modelToolName })
 		const result = await callMcpWithFallback(handle, tool.name, args, async () => {
@@ -362,10 +400,7 @@ export async function callMCPToolByRawName(
 					seconds: MCP_TOOL_TIMEOUT_MS / 1000,
 				}),
 			)
-			return {
-				text: contentText(raw),
-				isError: isRecord(raw) && raw.isError === true,
-			}
+			return projectMcpResult(raw, modelToolName)
 		})
 		if (result.isError) {
 			const err = new Error(
@@ -377,7 +412,7 @@ export async function callMCPToolByRawName(
 		if (tool.name === SEARXNG_SEARCH_TOOL && looksLikeSearchFailure(result.text)) {
 			return callSearchFallback(args, new Error(result.text))
 		}
-		return result.text
+		return mcpToolResult(result)
 	}
 	return llmString("tool_results.mcp.not_found", { tool_name: modelToolName })
 }
@@ -386,8 +421,8 @@ async function callMcpWithFallback(
 	handle: MCPClientHandle,
 	toolName: string,
 	args: Record<string, unknown>,
-	call: () => Promise<{ text: string; isError: boolean }>,
-): Promise<{ text: string; isError: boolean }> {
+	call: () => Promise<McpCallResult>,
+): Promise<McpCallResult> {
 	try {
 		return await call()
 	} catch (err: unknown) {
@@ -406,7 +441,7 @@ async function callHttpAdapterMCPTool(
 	handle: MCPClientHandle,
 	toolName: string,
 	args: Record<string, unknown>,
-): Promise<{ text: string; isError: boolean }> {
+): Promise<McpCallResult> {
 	if (!handle.url) throw new Error(`HTTP MCP server "${handle.name}" has no URL`)
 	const response = await fetch(new URL("/call", handle.url), {
 		method: "POST",
@@ -422,10 +457,7 @@ async function callHttpAdapterMCPTool(
 	} catch {
 		return { text, isError: false }
 	}
-	return {
-		text: contentText(payload),
-		isError: isRecord(payload) && payload.isError === true,
-	}
+	return projectMcpResult(payload, canonicalMcpToolName(handle.name, toolName))
 }
 
 async function callSearchFallback(args: Record<string, unknown>, originalError: Error): Promise<string> {
@@ -507,7 +539,8 @@ function contentText(result: unknown): string {
 		.join("\n")
 	if (text) return text
 	if (result.structuredContent !== undefined) return jsonContent(result.structuredContent)
-	if (content.length > 0) return jsonContent(content)
+	const nonImages = content.filter((block) => block.type !== "image")
+	if (nonImages.length > 0) return jsonContent(nonImages)
 	return ""
 }
 
