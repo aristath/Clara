@@ -12,6 +12,7 @@ import type {
 	ChatEmbeddingIndexResult,
 	ClaraStatus,
 	DiagnosticsResponse,
+	SystemMetrics,
 	CalendarEvent,
 	CalendarEventInput,
 	ChatAttachmentPart,
@@ -460,6 +461,10 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 
 		diagnostics: {
 			get: () => request<DiagnosticsResponse>("/api/diagnostics"),
+		},
+
+		system: {
+			metrics: (signal?: AbortSignal) => request<SystemMetrics>("/api/system/metrics", { signal }),
 		},
 
 		tools: {
