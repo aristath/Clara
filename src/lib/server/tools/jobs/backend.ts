@@ -24,11 +24,16 @@ import { comicCoordinator, cancelComic } from "../comic-strips/runtime"
 import { workflowCoordinator, cancelWorkflow } from "../workflows/runtime"
 import { getToolJobExecutor } from "./service"
 import { getSessionGoal } from "../../chat/goals"
+import { COMIC_AGENT_TOOLS } from "../comic-strips/coordinator"
+import { executeComicAgent } from "../comic-strips/agents"
 
 export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Promise<string | ToolResult> {
 	signal.throwIfAborted()
 	const settings = expandSettings(await loadSettings())
-	assertToolAllowed({ profile: job.owner.profile ?? "chat", settings, sessionId: job.owner.sessionId }, job.name)
+	assertToolAllowed(
+		{ profile: job.owner.profile ?? "chat", settings, sessionId: job.owner.sessionId },
+		COMIC_AGENT_TOOLS.has(job.name) ? "generate_comic_strip" : job.name,
+	)
 	if (job.owner.goalId) {
 		const goal = getSessionGoal(job.owner.sessionId)
 		if (goal?.id !== job.owner.goalId || ["completed", "cancelled"].includes(goal.status))
@@ -37,6 +42,13 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 	if (["tool_job_wait", "tool_job_cancel"].includes(job.name))
 		getToolJobExecutor().store.assertNotAncestor(job.owner.parentJobId, job.args.job_id)
 	if (job.name === "generate_comic_strip") return comicCoordinator(getToolJobExecutor().store).start(job)
+	if (COMIC_AGENT_TOOLS.has(job.name)) {
+		assertToolAllowed(
+			{ profile: job.owner.profile ?? "chat", settings, sessionId: job.owner.sessionId },
+			"generate_comic_strip",
+		)
+		return executeComicAgent(job, getToolJobExecutor().store, signal)
+	}
 	if (workflowNames.has(job.name)) return workflowCoordinator(getToolJobExecutor().store).start(job)
 	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal)
 	const skills = await listSkills()

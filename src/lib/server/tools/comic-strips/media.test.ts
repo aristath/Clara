@@ -39,13 +39,13 @@ it("applies Clara's snapshot identity and reference to pictures and animations",
 		parseComicPlan({
 			title: "Garden",
 			style: "Warm afternoon light",
-			setting: "Corinth garden",
+			setting: "Future nightclub and bathroom; a cat joins later",
 			scenes: [
 				{
 					id: "one",
 					type: "picture",
 					character: "clara",
-					prompt: "She holds a glass",
+					prompt: "She holds a glass in the Corinth garden",
 					caption: "A quiet moment",
 				},
 				{
@@ -62,6 +62,9 @@ it("applies Clara's snapshot identity and reference to pictures and animations",
 	expect(compiled.tasks.map((task) => task.tool)).toEqual(["edit_image", "generate_video", "generate_speech"])
 	expect(compiled.tasks[0].args.instruction).toContain("long auburn")
 	expect(compiled.tasks[0].args.instruction).toContain("Corinth garden")
+	expect(compiled.tasks[0].args.instruction).not.toContain("Future nightclub")
+	expect(compiled.tasks[0].args.instruction).not.toContain("<Picture 1>")
+	expect(compiled.tasks[0].args.instruction).toContain("<image1>")
 	expect(compiled.tasks[1].args).toMatchObject({
 		include_audio: false,
 		duration_seconds: 4,

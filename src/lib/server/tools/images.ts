@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises"
 import { getAsset, readImageDimensions, saveAssetBuffer, sniffMime } from "../chat/assets"
-import { generateQwenImage } from "../integrations/imagegen"
+import { generateQwenImage, ImageOutcomeUnknownError } from "../integrations/imagegen"
 import { llmString } from "../llm/strings"
 import {
 	optionalFiniteNumberArg,
@@ -96,22 +96,29 @@ async function createImage(
 	const negativePrompt = optionalStringArg(args.negative_prompt, "negative_prompt")
 	const filename = stringArgOr(args.filename, "filename", edit ? "edited.png" : "generated.png")
 	const alt = stringArgOr(args.alt, "alt", filename)
-	const result = await generateQwenImage(
-		{
-			prompt,
-			negativePrompt,
-			width,
-			height,
-			steps,
-			guidance,
-			seed,
-			references,
-			transparentBackground: optionalBooleanArg(args.transparent_background, "transparent_background"),
-			sampler: optionalStringArg(args.sampler, "sampler"),
-			scheduler: optionalStringArg(args.scheduler, "scheduler"),
-		},
-		{ signal: ctx?.signal },
-	)
+	let result: Awaited<ReturnType<typeof generateQwenImage>>
+	try {
+		result = await generateQwenImage(
+			{
+				prompt,
+				negativePrompt,
+				width,
+				height,
+				steps,
+				guidance,
+				seed,
+				references,
+				transparentBackground: optionalBooleanArg(args.transparent_background, "transparent_background"),
+				sampler: optionalStringArg(args.sampler, "sampler"),
+				scheduler: optionalStringArg(args.scheduler, "scheduler"),
+			},
+			{ signal: ctx?.signal },
+		)
+	} catch (error) {
+		if (error instanceof ImageOutcomeUnknownError)
+			return { ok: false, text: error.message, data: { outcomeUnknown: true, image_job_id: error.jobId } }
+		throw error
+	}
 	let asset: Awaited<ReturnType<typeof saveAssetBuffer>>
 	try {
 		asset = await saveAssetBuffer(result.buffer, {
@@ -128,10 +135,11 @@ async function createImage(
 			},
 		})
 	} catch (error) {
-		throw new Error(
-			`Image job ${result.jobId} completed, but Clara could not store its image. Do not generate a duplicate automatically.`,
-			{ cause: error },
-		)
+		return {
+			ok: false,
+			text: `Image job ${result.jobId} completed, but Clara could not store its image. Inspect this backend job; do not generate a duplicate automatically. ${error instanceof Error ? error.message : String(error)}`,
+			data: { outcomeUnknown: true, image_job_id: result.jobId, backend_status: "completed" },
+		}
 	}
 	return {
 		ok: true,

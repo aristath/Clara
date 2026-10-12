@@ -23,7 +23,13 @@ export const GOAL_BOOKKEEPING_TOOLS = new Set([
 	"read_tool_result",
 ])
 // Inspection stays available while paused and creates no job, but advances verification.
-export const GOAL_INSPECTION_TOOLS = new Set(["read_tool_result", "loop_results", "tool_job_status", "tool_job_wait"])
+export const GOAL_INSPECTION_TOOLS = new Set([
+	"read_tool_result",
+	"loop_results",
+	"tool_job_status",
+	"tool_job_wait",
+	"comic_strip_get",
+])
 export type GoalStatus = "active" | "waiting" | "blocked" | "paused" | "completed" | "cancelled"
 export interface SessionGoal {
 	version: 1
@@ -266,6 +272,20 @@ export function goalContext(
 	const goal = store.get(sessionId)
 	if (!goal || !goalIsOpen(goal)) return null
 	const jobs = store.jobs(sessionId, goal)
+	const stories = store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='comic_strips'").get()
+		? store.db
+				.prepare(
+					`SELECT j.id AS strip_id,j.status,json_extract(c.record,'$.phase') AS phase,
+		 json_extract(c.record,'$.current_scene') AS current_scene,
+		 json_array_length(c.record,'$.scenes') AS total_scenes,
+		 (SELECT count(*) FROM json_each(c.record,'$.reviews') WHERE json_extract(value,'$.accepted')=1) AS accepted_scenes,
+		 substr(json_extract(c.record,'$.error'),1,1000) AS failure_reason
+		 FROM tool_jobs j JOIN comic_strips c ON c.id=j.id
+		 WHERE json_extract(j.owner,'$.goalId')=? AND json_extract(j.owner,'$.sessionId')=?
+		 ORDER BY j.rowid DESC LIMIT 4`,
+				)
+				.all(goal.id, sessionId)
+		: []
 	// Successful summaries are already durable. A reference-only fallback must
 	// not replace the last useful continuity note, and visible notes need no copy.
 	const summary = store.db
@@ -319,6 +339,7 @@ export function goalContext(
 			wait_for: goal.wait_for,
 			jobs: jobs.slice(-12).map((job) => ({ ...job, result_id: `job:${job.id}:result` })),
 			total_jobs: jobs.length,
+			stories,
 			completed_outputs: outputs.reverse().map((output) => ({
 				...output,
 				asset_ids: JSON.parse(output.asset_ids) as unknown,

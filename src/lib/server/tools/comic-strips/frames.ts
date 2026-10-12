@@ -9,7 +9,7 @@ const exec = promisify(execFile)
 export async function extractComicFrame(
 	stripId: string,
 	assetId: string,
-	frame: "first" | "last",
+	frame: "first" | "middle" | "last",
 	duration: number,
 	signal: AbortSignal,
 ) {
@@ -33,6 +33,7 @@ export async function extractComicFrame(
 			"-hwaccel",
 			"none",
 			...(frame === "last" && duration > 1 ? ["-sseof", "-1"] : []),
+			...(frame === "middle" ? ["-ss", String(duration / 2)] : []),
 			"-i",
 			getAssetLocalPath(assetId),
 			"-map",

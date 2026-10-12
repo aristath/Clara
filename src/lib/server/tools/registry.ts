@@ -76,7 +76,7 @@ const toolCategories: Record<string, string> = {
 	tool_job_status: "Tool jobs",
 	tool_job_wait: "Tool jobs",
 	tool_job_cancel: "Tool jobs",
-	read_tool_result: "Files",
+	read_tool_result: "Tool jobs",
 	read_file: "Files",
 	write_file: "Files",
 	list_directory: "Files",

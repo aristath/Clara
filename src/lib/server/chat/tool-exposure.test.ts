@@ -188,7 +188,11 @@ describe("run-scoped tool exposure", () => {
 		await expect(exposure.execute("mcp__search__read_records", {})).rejects.toThrow("temporary failure")
 		await exposure.execute("tool_search", { query: "mcp__search__delete_records" })
 		exposure.completeStep!([])
-		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__read_records"])
+		expect(names(exposure.visibleTools())).toEqual([
+			"tool_search",
+			"mcp__search__read_records",
+			"mcp__search__delete_records",
+		])
 	})
 
 	it("replaces search candidates instead of accumulating them and clears them after no matches", async () => {
@@ -552,7 +556,7 @@ describe("run-scoped tool exposure", () => {
 		expect(names(exposure.visibleTools())).toContain("mcp__search__web_search")
 		expect(names(exposure.visibleTools())).not.toContain("mcp__search__other")
 		exposure.completeStep!([])
-		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
+		expect(names(exposure.visibleTools())).toEqual(["tool_search", "mcp__search__web_search"])
 	})
 
 	it("routes colliding MCP names through their exact resolved binding", async () => {

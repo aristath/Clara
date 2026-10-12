@@ -26,11 +26,20 @@ interface Job {
 }
 
 const DEFAULT_MODEL = "qwen-image-2.1-UC-Q8_0.gguf"
+class ImageAdmissionBusyError extends Error {}
+export class ImageOutcomeUnknownError extends Error {
+	constructor(
+		message: string,
+		readonly jobId?: string,
+	) {
+		super(message)
+	}
+}
 
-/** Use the resident B60 service; never spawn another model process or retry submission. */
+/** Use the resident B60 service; never spawn another model process or repeat an accepted submission. */
 export async function generateQwenImage(
 	input: ImageGenerationInput,
-	options: { signal?: AbortSignal; timeoutMs?: number; pollMs?: number } = {},
+	options: { signal?: AbortSignal; timeoutMs?: number; pollMs?: number; admissionRetryMs?: number } = {},
 ): Promise<{ buffer: Buffer; jobId: string; prompt?: string }> {
 	const baseUrl = (process.env.IMAGEGEN_BASE_URL ?? "http://127.0.0.1:1234").replace(/\/$/, "")
 	const timeoutMs = options.timeoutMs ?? Number(process.env.IMAGEGEN_TIMEOUT_MS ?? 1_800_000)
@@ -49,11 +58,14 @@ export async function generateQwenImage(
 			signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
 		})
 		if (!response.ok) {
+			const details = (await response.text()).slice(0, 500)
 			// A definite busy rejection did not accept a job. Keep it distinct from
 			// a lost submission response, which must never trigger a duplicate.
 			if (path === "/sdcpp/v1/img_gen" && [400, 409, 413, 415, 422, 429].includes(response.status))
 				submissionStarted = false
-			throw new Error(`Image backend HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`)
+			if (path === "/sdcpp/v1/img_gen" && response.status === 409 && details.includes("no job was submitted"))
+				throw new ImageAdmissionBusyError(details)
+			throw new Error(`Image backend HTTP ${response.status}: ${details}`)
 		}
 		return (await response.json()) as T
 	}
@@ -111,12 +123,24 @@ export async function generateQwenImage(
 		})
 		if (Buffer.byteLength(body) > MAX_IMAGE_REQUEST_BYTES)
 			throw new Error("Image request exceeds the gateway's 512 MiB transport limit")
-		submissionStarted = true
-		const submitted = await request<Job>("/sdcpp/v1/img_gen", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body,
-		})
+		let submitted: Job
+		for (let retry = 0; ; retry++) {
+			signal.throwIfAborted()
+			submissionStarted = true
+			try {
+				submitted = await request<Job>("/sdcpp/v1/img_gen", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body,
+				})
+				break
+			} catch (error) {
+				if (!(error instanceof ImageAdmissionBusyError)) throw error
+				await delay(Math.min(2000, (options.admissionRetryMs ?? 250) * 2 ** Math.min(retry, 3)), undefined, {
+					signal,
+				})
+			}
+		}
 		if (typeof submitted.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(submitted.id)) {
 			throw new Error("Image backend returned no valid job ID; submission will not be retried")
 		}
@@ -157,9 +181,8 @@ export async function generateQwenImage(
 		const message = error instanceof Error ? error.message : String(error)
 		if (!jobId) {
 			if (submissionStarted)
-				throw new Error(
+				throw new ImageOutcomeUnknownError(
 					`${message}. Submission may have been accepted; do not submit a duplicate automatically.`,
-					{ cause: error },
 				)
 			throw error
 		}
@@ -181,8 +204,11 @@ export async function generateQwenImage(
 		} catch {
 			/* Preserve the original failure and job identity. */
 		}
-		throw new Error(`Image job ${jobId}: ${message}. ${cleanup} Do not submit a duplicate automatically.`, {
-			cause: error,
-		})
+		if (cleanup === "The queued job was cancelled.")
+			throw new Error(`Image job ${jobId}: ${message}. ${cleanup}`, { cause: error })
+		throw new ImageOutcomeUnknownError(
+			`Image job ${jobId}: ${message}. ${cleanup} Do not submit a duplicate automatically.`,
+			jobId,
+		)
 	}
 }

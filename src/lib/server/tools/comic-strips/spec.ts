@@ -15,8 +15,10 @@ export interface ComicScene {
 	id: string
 	type: "picture" | "animation"
 	prompt?: string
+	description?: string
 	asset_id?: string
 	character?: string
+	characters?: string[]
 	caption?: string
 	duration_seconds?: number
 	include_audio?: boolean
@@ -31,13 +33,51 @@ export interface ComicPlan {
 	characters: ComicCharacter[]
 	scenes: ComicScene[]
 }
+export interface ComicRequest {
+	story: string
+	title?: string
+	style?: string
+	asset_ids?: string[]
+	reuse_from?: string
+	include_audio?: boolean
+}
+export function numberedSceneCount(story: string): number | undefined {
+	const numbers = [...story.replaceAll("\\n", "\n").matchAll(/(?:^|\s)(\d+)[.)]\s+/g)].map((match) =>
+		Number(match[1]),
+	)
+	return numbers.length && numbers.every((number, index) => number === index + 1) ? numbers.length : undefined
+}
+export function parseComicRequest(args: Record<string, unknown>): ComicRequest {
+	const allowed = ["story", "title", "style", "asset_ids", "reuse_from", "include_audio"]
+	const unknown = Object.keys(args).filter((key) => !allowed.includes(key))
+	if (unknown.length)
+		throw new Error(
+			`Unknown comic-strip fields: ${unknown.join(", ")}. Use {story: "Describe the scenes in order"}. The story worker builds the scene plan; do not supply scenes or character here.`,
+		)
+	if (
+		args.asset_ids !== undefined &&
+		(!Array.isArray(args.asset_ids) ||
+			args.asset_ids.length > 32 ||
+			args.asset_ids.some((id) => typeof id !== "string" || !id.trim() || id.length > 100))
+	)
+		throw new Error("asset_ids must contain at most 32 owned media asset IDs")
+	return {
+		story: text(args.story, "story", 16000, true)!,
+		title: text(args.title, "title", 200),
+		style: text(args.style, "style", 4000),
+		asset_ids: args.asset_ids as string[] | undefined,
+		reuse_from: text(args.reuse_from, "reuse_from", 100),
+		include_audio: optionalBooleanArg(args.include_audio, "include_audio"),
+	}
+}
 function object(value: unknown, field: string): Record<string, unknown> {
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${field} must be an object`)
 	return value as Record<string, unknown>
 }
 function keys(value: Record<string, unknown>, allowed: string[], field: string) {
-	if (Object.keys(value).some((key) => !allowed.includes(key)))
-		throw new Error(`${field} contains an unsupported option`)
+	const unknown = Object.keys(value).filter((key) => !allowed.includes(key))
+	if (unknown.length)
+		throw new Error(`${field}: unsupported fields ${unknown.join(", ")}. Allowed: ${allowed.join(", ")}`)
 }
 function text(value: unknown, field: string, max: number, required = false): string | undefined {
 	const result = (required ? requiredStringArg(value, field) : optionalStringArg(value, field))?.trim()
@@ -63,8 +103,9 @@ export function parseComicPlan(args: Record<string, unknown>): ComicPlan {
 			const raw = object(value, "character")
 			keys(raw, ["id", "description", "reference_asset_id"], "character")
 			const name = id(raw.id, "character.id")
-			if (name === "clara" || characters.some((character) => character.id === name))
-				throw new Error("Character IDs must be unique; clara is reserved")
+			// Clara is supplied by the runtime; a redundant model definition cannot override her identity.
+			if (name === "clara") continue
+			if (characters.some((character) => character.id === name)) throw new Error("Character IDs must be unique")
 			characters.push({
 				id: name,
 				description: text(raw.description, "character.description", 2000, true)!,
@@ -82,8 +123,10 @@ export function parseComicPlan(args: Record<string, unknown>): ComicPlan {
 				"id",
 				"type",
 				"prompt",
+				"description",
 				"asset_id",
 				"character",
+				"characters",
 				"caption",
 				"duration_seconds",
 				"include_audio",
@@ -102,6 +145,17 @@ export function parseComicPlan(args: Record<string, unknown>): ComicPlan {
 		const character = text(raw.character, "scene.character", 64)
 		if (character && character !== "clara" && !characters.some((item) => item.id === character))
 			throw new Error(`Unknown character: ${character}`)
+		if (
+			raw.characters !== undefined &&
+			(!Array.isArray(raw.characters) ||
+				raw.characters.length > 12 ||
+				raw.characters.some(
+					(name) =>
+						typeof name !== "string" || (name !== "clara" && !characters.some((item) => item.id === name)),
+				))
+		)
+			throw new Error("scene.characters must list declared character IDs (clara is automatic)")
+		if (character && raw.characters !== undefined) throw new Error("Use scene.characters or character, not both")
 		const duration = optionalFiniteNumberArg(raw.duration_seconds, "scene.duration_seconds")
 		if (duration !== undefined && (duration < 1 || duration > (raw.type === "animation" && !asset ? 10 : 300)))
 			throw new Error("Scene duration is out of range")
@@ -165,8 +219,10 @@ export function parseComicPlan(args: Record<string, unknown>): ComicPlan {
 			id: sceneId,
 			type: raw.type,
 			prompt,
+			description: text(raw.description, "scene.description", 8000),
 			asset_id: asset,
 			character,
+			characters: raw.characters as string[] | undefined,
 			caption: text(raw.caption, "scene.caption", 2000),
 			duration_seconds: duration,
 			include_audio:
