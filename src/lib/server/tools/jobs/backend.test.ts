@@ -1,6 +1,15 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import type { ToolJob } from "./store"
-const mocks = vi.hoisted(() => ({ status: vi.fn(), cancel: vi.fn(), process: vi.fn(), call: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+	status: vi.fn(),
+	cancel: vi.fn(),
+	process: vi.fn(),
+	call: vi.fn(),
+	video: vi.fn(),
+	completeVideo: vi.fn(),
+}))
+vi.mock("../../integrations/videogen", () => ({ videoJobStatus: mocks.video, cancelVideo: mocks.cancel }))
+vi.mock("../videos", () => ({ completeVideo: mocks.completeVideo, videoTools: [] }))
 vi.mock("../../phone-device/commands", () => ({
 	phoneDeviceCommandStatus: mocks.status,
 	cancelPhoneDeviceCommand: mocks.cancel,
@@ -39,6 +48,23 @@ function job(external: ToolJob["external"]): ToolJob {
 	}
 }
 beforeEach(() => vi.clearAllMocks())
+it("preserves the original generating tool job and session when a background video completes", async () => {
+	const pending = job([{ kind: "video", id: "backend-job" }])
+	pending.name = "generate_clara_animation"
+	pending.args = { prompt: "Clara waves.", seed: 42 }
+	pending.owner.sessionId = "chat"
+	const completed = { id: "backend-job", status: "succeeded" }
+	mocks.video.mockResolvedValue(completed)
+	mocks.completeVideo.mockResolvedValue({ ok: true, text: "Saved" })
+	expect(await pollExternalJobs(pending, signal)).toMatchObject({ ok: true })
+	expect(mocks.completeVideo).toHaveBeenCalledWith(completed, {
+		tool: "generate_clara_animation",
+		job_id: "job",
+		session_id: "chat",
+		prompt: "Clara waves.",
+		parameters: { prompt: "Clara waves.", seed: 42 },
+	})
+})
 it("waits for every accepted batch item and retains partial successes and failures", async () => {
 	mocks.call.mockImplementation((_handle: unknown, _name: unknown, args: { run_id: string }) =>
 		Promise.resolve(

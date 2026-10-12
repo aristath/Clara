@@ -104,7 +104,13 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 				text: `Video job ${video.id} is missing; do not generate a duplicate automatically.`,
 				data: { outcomeUnknown: true },
 			}
-		return completeVideo(status)
+		return completeVideo(status, {
+			tool: job.name,
+			job_id: job.id,
+			session_id: job.owner.sessionId ?? null,
+			prompt: typeof job.args.prompt === "string" ? job.args.prompt : null,
+			parameters: job.args,
+		})
 	}
 	if (job.external.some((external) => external.kind === "workflow"))
 		return workflowCoordinator(getToolJobExecutor().store).poll(job, signal)

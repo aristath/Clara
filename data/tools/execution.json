@@ -1,4 +1,6 @@
 {
+	"media_list": { "mode": "wait" },
+	"media_get": { "mode": "wait" },
 	"save_media": {
 		"mode": "wait"
 	},

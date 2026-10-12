@@ -1,0 +1,236 @@
+import { mkdtemp, mkdir, rm, writeFile, readFile, readdir } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { beforeEach, afterEach, expect, it, vi } from "vitest"
+
+const state = vi.hoisted(() => ({
+	root: "",
+	handles: new Map<string, ReturnType<typeof import("../core/user-db").createSessionsDb>>(),
+}))
+vi.mock("../core/users", async (original) => {
+	const actual = await original<typeof import("../core/users")>()
+	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
+})
+vi.mock("../core/user-db", async (original) => {
+	const actual = await original<typeof import("../core/user-db")>()
+	const { currentUserId } = await import("../core/users")
+	const handle = () => state.handles.get(currentUserId())!
+	return {
+		...actual,
+		getSessionsHandle: handle,
+		stmts: new Proxy({}, { get: (_target, key): unknown => Reflect.get(handle().stmts, key) as unknown }),
+	}
+})
+import { createSessionsDb } from "../core/user-db"
+import { runWithUserContext } from "../core/users"
+import { saveAssetBuffer, renameAsset, getAssetPath, deleteAsset } from "../chat/assets"
+import { mediaTools } from "./media"
+import type { ToolResult } from "./types"
+
+const call = async (name: string, args: Record<string, unknown>, user = "alice") =>
+	runWithUserContext(user, () => mediaTools.find((tool) => tool.name === name)!.execute(args)) as Promise<ToolResult>
+const save = (filename: string, source = "tool") =>
+	runWithUserContext("alice", () =>
+		saveAssetBuffer(Buffer.from(filename), {
+			filename,
+			mimeType: filename.endsWith(".png") ? "image/png" : "text/plain",
+			source,
+		}),
+	)
+
+beforeEach(async () => {
+	state.root = await mkdtemp(join(tmpdir(), "clara-media-tools-"))
+	for (const user of ["alice", "bob"]) state.handles.set(user, createSessionsDb(":memory:"))
+})
+afterEach(async () => {
+	for (const handle of state.handles.values()) handle.db.close()
+	state.handles.clear()
+	await rm(state.root, { recursive: true, force: true })
+})
+
+it("lists actual owned files with Unicode search, filters, deterministic paging and empty results", async () => {
+	const image = await save("Κόσμος.png")
+	const upload = await save("uploaded.txt", "upload")
+	await save("notes.txt")
+	state.handles.get("alice")!.db.prepare("UPDATE assets SET created_at = 1000").run()
+	const page = await call("media_list", { limit: 1 })
+	expect(page.data).toMatchObject({ total: 3, limit: 1, offset: 0, next_offset: 1 })
+	const next = await call("media_list", { offset: 1, limit: 2 })
+	expect(next.data).toMatchObject({ next_offset: null })
+	const ids = [...(page.data!.items as { id: string }[]), ...(next.data!.items as { id: string }[])].map(
+		(item) => item.id,
+	)
+	expect(new Set(ids).size).toBe(3)
+	expect(
+		(await call("media_list", { search: "ΚΟ\u0301ΣΜΟΣ", kind: "image", source: "generated" })).data,
+	).toMatchObject({
+		total: 1,
+		items: [{ id: image.id }],
+	})
+	expect((await call("media_list", { source: "uploaded" })).data).toMatchObject({
+		total: 1,
+		items: [{ id: upload.id }],
+	})
+	expect((await call("media_list", { search: "missing" })).data).toMatchObject({
+		total: 0,
+		items: [],
+		next_offset: null,
+	})
+	expect((await call("media_list", {}, "bob")).data).toMatchObject({ total: 0, items: [] })
+})
+
+it("retains prompts and both job IDs after rename and a database reopen, scoped to the owner", async () => {
+	const handle = state.handles.get("alice")!
+	handle.db.close()
+	const dbPath = join(state.root, "alice.sqlite")
+	state.handles.set("alice", createSessionsDb(dbPath))
+	const asset = await runWithUserContext("alice", () =>
+		saveAssetBuffer(Buffer.from("image"), {
+			filename: "generated.png",
+			mimeType: "image/png",
+			source: "tool",
+			provenance: {
+				tool: "edit_image",
+				prompt: "Make it blue",
+				job_id: "clara-job",
+				backend_job_id: "image-job",
+				session_id: "chat",
+				parameters: { seed: 42 },
+			},
+		}),
+	)
+	await expect(
+		runWithUserContext("alice", () =>
+			saveAssetBuffer(Buffer.from("replacement"), {
+				id: asset.id,
+				filename: "generated.png",
+				mimeType: "image/png",
+			}),
+		),
+	).rejects.toThrow()
+	expect(await readFile(runWithUserContext("alice", () => getAssetPath(asset.id))!, "utf8")).toBe("image")
+	runWithUserContext("alice", () => renameAsset(asset.id, "Blue.png"))
+	state.handles.get("alice")!.db.close()
+	state.handles.set("alice", createSessionsDb(dbPath))
+	const details = await call("media_get", { id: asset.id })
+	expect(details).toMatchObject({
+		ok: true,
+		data: {
+			filename: "Blue.png",
+			path: join(state.root, "alice", "assets", asset.id + ".png"),
+			prompt: "Make it blue",
+			tool: "edit_image",
+			job_id: "clara-job",
+			backend_job_id: "image-job",
+			session_id: "chat",
+			generation_parameters: { seed: 42 },
+			datetime: new Date(asset.createdAt!).toISOString(),
+		},
+	})
+	expect(details.data?.sha256).toMatch(/^[a-f0-9]{64}$/)
+	expect((await call("media_get", { id: asset.id }, "bob")).ok).toBe(false)
+	expect(await runWithUserContext("alice", () => deleteAsset(asset.id))).toBe(true)
+	expect((await call("media_get", { id: asset.id })).ok).toBe(false)
+})
+
+it("rolls back the asset row and removes copied bytes when provenance cannot be saved", async () => {
+	const parameters: Record<string, unknown> = {}
+	parameters.self = parameters
+	await expect(
+		runWithUserContext("alice", () =>
+			saveAssetBuffer(Buffer.from("image"), {
+				filename: "generated.png",
+				mimeType: "image/png",
+				provenance: { tool: "generate_image", parameters },
+			}),
+		),
+	).rejects.toThrow()
+	expect((await call("media_list", {})).data).toMatchObject({ items: [], total: 0 })
+	expect(await readdir(join(state.root, "alice", "assets"))).toEqual([])
+})
+
+it("reports unknown provenance as null for legacy uploads and saves arbitrary files without changing the source", async () => {
+	const old = await save("old.txt", "upload")
+	expect((await call("media_get", { id: old.id })).data).toMatchObject({
+		prompt: null,
+		tool: null,
+		job_id: null,
+		backend_job_id: null,
+		session_id: null,
+		generation_parameters: null,
+	})
+	const path = join(state.root, "source.txt")
+	await writeFile(path, "source")
+	const result = (await runWithUserContext("alice", () =>
+		mediaTools
+			.find((t) => t.name === "save_media")!
+			.execute({ path }, { parentJobId: "publish-job", sessionId: "session" }),
+	)) as ToolResult
+	const details = await call("media_get", { id: result.data!.id })
+	expect(details.data).toMatchObject({
+		job_id: "publish-job",
+		session_id: "session",
+		prompt: null,
+		tool: "save_media",
+		generation_parameters: { path },
+	})
+	expect(await readFile(path, "utf8")).toBe("source")
+	expect(await readFile(details.data!.path as string, "utf8")).toBe("source")
+})
+
+it("includes breathing presets and reads provenance without decoding even incomplete audio", async () => {
+	const dir = join(state.root, "alice", "breathing-presets")
+	await mkdir(dir, { recursive: true })
+	await writeFile(join(dir, "calm.wav"), "partial audio")
+	await writeFile(
+		join(dir, "calm.json"),
+		JSON.stringify({
+			description: "Calm breaths",
+			createdAt: "2026-10-12T00:00:00Z",
+			jobId: "breathing-job",
+			sessionId: "breathing-chat",
+			modelRevision: "pinned",
+			adapter: "slow",
+		}),
+	)
+	await writeFile(join(dir, "calm.wav.label.json"), JSON.stringify({ displayName: "Relaxed.wav" }))
+	expect((await call("media_list", { kind: "audio", source: "generated" })).data).toMatchObject({
+		total: 1,
+		items: [{ id: "breathing:calm.wav", filename: "Relaxed.wav" }],
+	})
+	expect((await call("media_get", { id: "breathing:calm.wav" })).data).toMatchObject({
+		path: join(dir, "calm.wav"),
+		datetime: "2026-10-12T00:00:00.000Z",
+		prompt: "Calm breaths",
+		job_id: "breathing-job",
+		backend_job_id: null,
+		sha256: null,
+	})
+	await writeFile(join(dir, "calm.json"), "broken metadata")
+	expect((await call("media_get", { id: "breathing:calm.wav" })).data).toMatchObject({ prompt: null })
+	expect((await call("media_list", { source: "uploaded" })).data).toMatchObject({ total: 0 })
+})
+
+it("rejects invalid arguments and cancellation before reading the library", async () => {
+	for (const args of [
+		{ limit: 0 },
+		{ limit: 101 },
+		{ limit: 1.5 },
+		{ offset: -1 },
+		{ offset: Infinity },
+		{ kind: "document" },
+		{ source: "unknown" },
+		{ search: {} },
+	])
+		await expect(call("media_list", args)).rejects.toThrow()
+	await expect(call("media_get", { id: "" })).rejects.toThrow()
+	await expect(call("media_get", { id: {} })).rejects.toThrow()
+	await expect(call("media_get", { id: "breathing:../../secret" })).rejects.toThrow()
+	await expect(
+		mediaTools.find((t) => t.name === "media_list")!.execute({}, { signal: AbortSignal.abort() }),
+	).rejects.toThrow()
+	// A missing physical file retains its catalog metadata and path until deleted.
+	const asset = await save("missing.txt")
+	await rm(runWithUserContext("alice", () => getAssetPath(asset.id))!)
+	expect((await call("media_get", { id: asset.id })).ok).toBe(true)
+})

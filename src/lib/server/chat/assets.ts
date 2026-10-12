@@ -35,6 +35,43 @@ export interface AssetRow {
 	height: number | null
 	source: string | null
 	created_at: number
+	provenance?: string | null
+}
+
+/** Saved with the asset so provenance survives job-history cleanup and renaming. */
+export interface MediaProvenance {
+	tool: string
+	prompt?: string | null
+	job_id?: string | null
+	backend_job_id?: string | null
+	session_id?: string | null
+	parameters?: Record<string, unknown> | null
+}
+
+function insertAsset(row: AssetRow, provenance?: MediaProvenance): void {
+	getSessionsHandle().db.transaction(() => {
+		stmts.insertAsset.run(
+			row.id,
+			row.storage_key,
+			row.filename,
+			row.mime_type,
+			row.size_bytes,
+			row.sha256,
+			row.width,
+			row.height,
+			row.source,
+			row.created_at,
+		)
+		if (provenance)
+			getSessionsHandle()
+				.db.prepare("UPDATE assets SET provenance = ? WHERE id = ?")
+				.run(JSON.stringify(provenance), row.id)
+	})()
+}
+
+export function getAssetProvenance(id: string): MediaProvenance | null {
+	const row = stmts.getAsset.get(id) as AssetRow | undefined
+	return row?.provenance ? (JSON.parse(row.provenance) as MediaProvenance) : null
 }
 
 export async function saveUploadedAsset(file: File, source: ImagePart["source"] = "upload"): Promise<Asset> {
@@ -66,7 +103,7 @@ export async function savePipeUploadedAsset(
 
 export async function saveAssetBuffer(
 	buffer: Buffer,
-	opts: { id?: string; filename: string; mimeType: string; source?: string | null },
+	opts: { id?: string; filename: string; mimeType: string; source?: string | null; provenance?: MediaProvenance },
 ): Promise<Asset> {
 	await mkdir(assetDir(), { recursive: true })
 	const id = opts.id ?? randomUUID()
@@ -77,21 +114,8 @@ export async function saveAssetBuffer(
 	const dimensions = readImageDimensions(buffer, opts.mimeType)
 	const now = Date.now()
 
-	await writeFile(path, buffer)
-	stmts.insertAsset.run(
-		id,
-		storageKey,
-		opts.filename,
-		opts.mimeType,
-		buffer.byteLength,
-		sha256,
-		dimensions.width,
-		dimensions.height,
-		opts.source ?? null,
-		now,
-	)
-
-	return assetFromRow({
+	await writeFile(path, buffer, { flag: "wx" })
+	const row: AssetRow = {
 		id,
 		storage_key: storageKey,
 		filename: opts.filename,
@@ -102,7 +126,14 @@ export async function saveAssetBuffer(
 		height: dimensions.height,
 		source: opts.source ?? null,
 		created_at: now,
-	})
+	}
+	try {
+		insertAsset(row, opts.provenance)
+	} catch (error) {
+		await rm(path, { force: true })
+		throw error
+	}
+	return assetFromRow(row)
 }
 
 export function getAsset(id: string): Asset | null {
@@ -121,7 +152,12 @@ export function listAssets(limit = 100): Asset[] {
 }
 
 /** Publish a file of any type without buffering large videos in memory. */
-export async function saveAssetFile(path: string, filename: string, mimeType: string): Promise<Asset> {
+export async function saveAssetFile(
+	path: string,
+	filename: string,
+	mimeType: string,
+	provenance?: MediaProvenance,
+): Promise<Asset> {
 	const info = await stat(path)
 	if (!info.isFile()) throw new Error("Media source must be a regular file")
 	await mkdir(assetDir(), { recursive: true })
@@ -142,17 +178,20 @@ export async function saveAssetFile(path: string, filename: string, mimeType: st
 		} finally {
 			await handle.close()
 		}
-		stmts.insertAsset.run(
-			id,
-			storageKey,
-			filename,
-			mimeType,
-			storedInfo.size,
-			hash.digest("hex"),
-			dimensions.width,
-			dimensions.height,
-			"tool",
-			Date.now(),
+		insertAsset(
+			{
+				id,
+				storage_key: storageKey,
+				filename,
+				mime_type: mimeType,
+				size_bytes: storedInfo.size,
+				sha256: hash.digest("hex"),
+				width: dimensions.width,
+				height: dimensions.height,
+				source: "tool",
+				created_at: Date.now(),
+			},
+			provenance,
 		)
 	} catch (error) {
 		await rm(destination, { force: true })

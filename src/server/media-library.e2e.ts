@@ -79,7 +79,7 @@ beforeAll(async () => {
 		const { mediaTools } = await import("$lib/server/tools/media")
 		const report = join(root, "report.html")
 		writeFileSync(report, "<script>window.mediaScriptExecuted=true</script>\nReport")
-		const published = await mediaTools[0].execute({ path: report })
+		const published = await mediaTools.find((tool) => tool.name === "save_media")!.execute({ path: report })
 		if (typeof published === "string") throw new Error("Expected saved media metadata")
 		documentAsset = published.data as unknown as Asset
 		for (let i = 0; i < 202; i++)

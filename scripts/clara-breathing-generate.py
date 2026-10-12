@@ -237,6 +237,7 @@ def main():
         json.dumps(
             {
                 "modelRevision": manifest["model"]["revision"],
+                "prompt": instruction,
                 "adapter": adapter,
                 "durationSeconds": len(pcm) / 48000,
                 "cyclesRequested": cycles,

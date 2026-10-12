@@ -1,9 +1,89 @@
 import { basename } from "node:path"
 import { saveAssetFile, validAssetFilename } from "../chat/assets"
 import { mimeTypeFor } from "../files/workspace"
-import { requiredStringArg, type BuiltinTool } from "./types"
+import { getMediaDetails, listMedia } from "../chat/media-library"
+import type { MediaLibraryOptions } from "@clara/shared"
+import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
+
+function pagination(value: unknown, field: string, fallback: number, max: number): number {
+	const number = optionalFiniteNumberArg(value, field) ?? fallback
+	if (!Number.isInteger(number) || number < (field === "limit" ? 1 : 0) || number > max)
+		throw new Error(`${field} must be an integer from ${field === "limit" ? 1 : 0} to ${max}`)
+	return number
+}
 
 export const mediaTools: BuiltinTool[] = [
+	{
+		name: "media_list",
+		definition: {
+			type: "function",
+			function: {
+				name: "media_list",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						search: { type: "string", description: "" },
+						kind: { type: "string", enum: ["all", "image", "audio", "video", "other"], description: "" },
+						source: { type: "string", enum: ["all", "generated", "uploaded"], description: "" },
+						limit: { type: "integer", minimum: 1, maximum: 100, description: "" },
+						offset: { type: "integer", minimum: 0, description: "" },
+					},
+				},
+			},
+		},
+		execute: async (args, ctx) => {
+			ctx?.signal?.throwIfAborted()
+			const kind = optionalStringArg(args.kind, "kind") ?? "all"
+			const source = optionalStringArg(args.source, "source") ?? "all"
+			if (!["all", "image", "audio", "video", "other"].includes(kind)) throw new Error("Invalid media kind")
+			if (!["all", "generated", "uploaded"].includes(source)) throw new Error("Invalid media source")
+			const limit = pagination(args.limit, "limit", 48, 100)
+			const offset = pagination(args.offset, "offset", 0, Number.MAX_SAFE_INTEGER)
+			const page = await listMedia({
+				search: optionalStringArg(args.search, "search"),
+				kind: kind as MediaLibraryOptions["kind"],
+				source: source as MediaLibraryOptions["source"],
+				limit,
+				offset,
+			})
+			return {
+				ok: true,
+				text: `Found ${page.total} media items; returned ${page.items.length}. Use media_get with an item ID for its path and generation details.`,
+				data: {
+					...page,
+					limit,
+					offset,
+					next_offset: offset + page.items.length < page.total ? offset + page.items.length : null,
+				},
+			}
+		},
+	},
+	{
+		name: "media_get",
+		definition: {
+			type: "function",
+			function: {
+				name: "media_get",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: { id: { type: "string", description: "" } },
+					required: ["id"],
+				},
+			},
+		},
+		execute: async (args, ctx) => {
+			ctx?.signal?.throwIfAborted()
+			const id = requiredStringArg(args.id, "id")
+			const media = await getMediaDetails(id)
+			return media
+				? { ok: true, text: `Media details for ${media.filename}.`, data: media }
+				: { ok: false, text: `Media '${id}' not found.`, data: { id } }
+		},
+	},
 	{
 		name: "save_media",
 		definition: {
@@ -21,10 +101,15 @@ export const mediaTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ path, filename }) => {
+		execute: async ({ path, filename }, ctx) => {
 			const source = requiredStringArg(path, "path")
 			const name = validAssetFilename(filename === undefined ? basename(source) : filename)
-			const asset = await saveAssetFile(source, name, mimeTypeFor(source))
+			const asset = await saveAssetFile(source, name, mimeTypeFor(source), {
+				tool: "save_media",
+				job_id: ctx?.parentJobId ?? null,
+				session_id: ctx?.sessionId ?? null,
+				parameters: { path: source },
+			})
 			return {
 				ok: true,
 				text: `Saved [${asset.filename}](${asset.url}) to the media library (asset_id: ${asset.id}).`,

@@ -33,11 +33,13 @@ it("starts continuous playback with defaults and forwards cancellation", async (
 		playbackError: null,
 	})
 	const signal = new AbortController().signal
-	expect(await start.execute({ description: preset.description }, { signal })).toMatchObject({
+	expect(
+		await start.execute({ description: preset.description }, { signal, parentJobId: "job", sessionId: "chat" }),
+	).toMatchObject({
 		ok: true,
 		data: { filename: preset.filename, cached: true, playing: true, inferenceRunning: false },
 	})
-	expect(setBreathing).toHaveBeenCalledWith(preset.description, 3, 1, signal)
+	expect(setBreathing).toHaveBeenCalledWith(preset.description, 3, 1, signal, { jobId: "job", sessionId: "chat" })
 })
 
 it("reports a saved preset when speakers fail, allowing a cache-only retry", async () => {
@@ -54,7 +56,10 @@ it("reports a saved preset when speakers fail, allowing a cache-only retry", asy
 		data: { filename: preset.filename, playing: false },
 	})
 	expect(typeof result === "string" ? result : result.text).toContain("the preset will be reused")
-	expect(setBreathing).toHaveBeenCalledWith(preset.description, 2, 0.1, undefined)
+	expect(setBreathing).toHaveBeenCalledWith(preset.description, 2, 0.1, undefined, {
+		jobId: undefined,
+		sessionId: undefined,
+	})
 })
 
 it("rejects invalid input before submitting generation", async () => {

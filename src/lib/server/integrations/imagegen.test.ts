@@ -29,7 +29,7 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json(completed))
 		vi.stubGlobal("fetch", fetch)
 		const result = await generateQwenImage({ ...input, references: [png] }, { pollMs: 1 })
-		expect(result).toEqual({ buffer: png, jobId: "job_1" })
+		expect(result).toEqual({ buffer: png, jobId: "job_1", prompt: "a teapot" })
 		const request = JSON.parse(fetch.mock.calls[1][1]?.body as string) as Record<string, unknown>
 		expect(request).toMatchObject({
 			ref_images: [png.toString("base64")],
@@ -54,7 +54,7 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json({ id: "job_1" }))
 			.mockResolvedValueOnce(json(completed))
 		vi.stubGlobal("fetch", fetch)
-		await generateQwenImage({
+		const result = await generateQwenImage({
 			...input,
 			references: [png, second],
 			transparentBackground: true,
@@ -64,6 +64,7 @@ describe("Qwen image job client", () => {
 		const request = JSON.parse(fetch.mock.calls[1][1]?.body as string) as Record<string, unknown>
 		expect(request.ref_images).toEqual([png.toString("base64"), second.toString("base64")])
 		expect(request.prompt).toContain("RGBA image with transparency")
+		expect(result.prompt).toBe(request.prompt)
 		expect(request.sample_params).toMatchObject({ sample_method: "heun", scheduler: "karras" })
 	})
 	it("rejects unsupported options and live dimension limits before accepting a job", async () => {

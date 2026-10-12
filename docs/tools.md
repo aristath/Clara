@@ -61,6 +61,7 @@ reason; opening it retries connection without disturbing healthy servers.
 - Images: `generate_image`, `edit_image`, `attach_image`. See [images](images.md).
 - Comic strips: `generate_comic_strip`, `comic_strip_get`. See [comic strips](comic-strips.md).
 - Videos: `generate_video`, `generate_clara_animation`. See [videos](videos.md).
+- Media library: `media_list`, `media_get`, `save_media`. See [media library](media-library.md).
 - Voice: host microphone discovery/capture, recorded transcription, speech,
   cloning, and breathing. See [voice](voice.md) and [breathing](breathing.md).
 - Cooking: thirteen local Epicure tools. See [cooking](cooking.md).

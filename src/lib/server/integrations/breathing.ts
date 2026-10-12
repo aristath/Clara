@@ -60,7 +60,13 @@ export function currentBreathingStatus(): Record<string, unknown> {
 	}
 }
 
-export async function setBreathing(description: string, cycles: number, volume: number, signal?: AbortSignal) {
+export async function setBreathing(
+	description: string,
+	cycles: number,
+	volume: number,
+	signal?: AbortSignal,
+	origin?: { jobId?: string; sessionId?: string },
+) {
 	signal?.throwIfAborted()
 	if (shuttingDown) throw new Error("Clara's audio is shutting down")
 	assertBreathingOutputAvailable()
@@ -79,7 +85,7 @@ export async function setBreathing(description: string, cycles: number, volume: 
 	}
 	pending = request
 	try {
-		const result = await getBreathingPreset(description, cycles, combined)
+		const result = await getBreathingPreset(description, cycles, combined, origin)
 		combined.throwIfAborted()
 		try {
 			await configuring

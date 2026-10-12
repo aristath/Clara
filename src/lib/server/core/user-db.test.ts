@@ -9,6 +9,34 @@ import { autonomySessionMetadata } from "../chat/internal-sessions"
 import { getSessionsHandle, createSessionsDb } from "./user-db"
 
 describe("createSessionsDb", () => {
+	it("adds nullable asset provenance to legacy databases without changing existing files", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-media-provenance-migration-"))
+		const path = join(dir, "sessions.db")
+		try {
+			const legacy = new Database(path)
+			legacy.exec(`CREATE TABLE assets (
+				id TEXT PRIMARY KEY, storage_key TEXT NOT NULL, filename TEXT NOT NULL,
+				mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL,
+				width INTEGER, height INTEGER, source TEXT, created_at INTEGER NOT NULL
+			);
+			INSERT INTO assets VALUES ('old', 'old.txt', 'Old.txt', 'text/plain', 7, 'hash', NULL, NULL, 'tool', 1000)`)
+			legacy.close()
+			for (let pass = 0; pass < 2; pass++) {
+				const migrated = createSessionsDb(path)
+				expect(migrated.stmts.getAsset.get("old")).toMatchObject({
+					id: "old",
+					storage_key: "old.txt",
+					filename: "Old.txt",
+					created_at: 1000,
+					provenance: null,
+				})
+				expect(() => migrated.db.prepare("UPDATE assets SET provenance = ?").run("invalid JSON")).toThrow()
+				migrated.db.close()
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
 	it("creates schema and basic CRUD works", () => {
 		const { stmts } = createSessionsDb(":memory:")
 		const now = Date.now()

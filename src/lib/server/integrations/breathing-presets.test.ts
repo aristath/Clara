@@ -55,7 +55,14 @@ function wav(seconds = 15): Buffer {
 async function generate(_command: string, args: string[]) {
 	const output = args[args.indexOf("--output") + 1]
 	await writeFile(output, wav())
-	await writeFile(`${output}.json`, JSON.stringify({ modelRevision: "pinned-revision", adapter: "slow_breathing" }))
+	await writeFile(
+		`${output}.json`,
+		JSON.stringify({
+			modelRevision: "pinned-revision",
+			adapter: "slow_breathing",
+			prompt: "Effective breathing instruction",
+		}),
+	)
 	return { stdout: "", stderr: "" }
 }
 
@@ -74,14 +81,27 @@ afterEach(async () => {
 
 describe("breathing preset cache", () => {
 	it("generates once and reuses normalized descriptions even when cycle preferences change", async () => {
-		const first = await getBreathingPreset("calm slow breathing", 3)
+		const first = await getBreathingPreset("calm slow breathing", 3, undefined, {
+			jobId: "first-job",
+			sessionId: "chat",
+		})
 		expect(first.cached).toBe(false)
+		expect(first.preset).toMatchObject({
+			jobId: "first-job",
+			sessionId: "chat",
+			prompt: "Effective breathing instruction",
+		})
 		expect(first.preset.filename).toBe("calm-slow-breathing.wav")
-		const second = await getBreathingPreset("  CALM   slow breathing  ", 2)
+		const second = await getBreathingPreset("  CALM   slow breathing  ", 2, undefined, { jobId: "second-job" })
 		expect(second).toMatchObject({ cached: true, preset: first.preset })
 		expect(mocks.run).toHaveBeenCalledTimes(1)
 		expect(mocks.run.mock.calls[0][2].env).toMatchObject({ CUDA_VISIBLE_DEVICES: "", HF_HUB_OFFLINE: "1" })
 		expect(await listBreathingPresets()).toEqual([first.preset])
+		expect((await listBreathingMediaFiles())[0].provenance).toMatchObject({
+			prompt: "Effective breathing instruction",
+			job_id: "first-job",
+			session_id: "chat",
+		})
 	})
 	it("keeps slug collisions separate and never turns descriptions into paths", async () => {
 		const first = await getBreathingPreset("calm slow breathing")

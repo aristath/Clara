@@ -114,7 +114,19 @@ async function createImage(
 	)
 	let asset: Awaited<ReturnType<typeof saveAssetBuffer>>
 	try {
-		asset = await saveAssetBuffer(result.buffer, { filename, mimeType: "image/png", source: "tool" })
+		asset = await saveAssetBuffer(result.buffer, {
+			filename,
+			mimeType: "image/png",
+			source: "tool",
+			provenance: {
+				tool: edit ? "edit_image" : "generate_image",
+				prompt: result.prompt ?? prompt,
+				job_id: ctx?.parentJobId ?? null,
+				backend_job_id: result.jobId,
+				session_id: ctx?.sessionId ?? null,
+				parameters: { ...args, width, height, steps, guidance, seed },
+			},
+		})
 	} catch (error) {
 		throw new Error(
 			`Image job ${result.jobId} completed, but Clara could not store its image. Do not generate a duplicate automatically.`,
@@ -193,7 +205,7 @@ export const imageTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ path, data_url, filename, alt }) => {
+		execute: async ({ path, data_url, filename, alt }, ctx) => {
 			const sourcePath = optionalStringArg(path, "path")
 			const sourceDataUrl = optionalStringArg(data_url, "data_url")
 			const pathName = sourcePath?.split("/").pop()
@@ -213,7 +225,17 @@ export const imageTools: BuiltinTool[] = [
 				throw new Error(llmString("tool_errors.image.attach_source_required"))
 			}
 
-			const asset = await saveAssetBuffer(buffer, { filename: sourceName, mimeType, source: "tool" })
+			const asset = await saveAssetBuffer(buffer, {
+				filename: sourceName,
+				mimeType,
+				source: "tool",
+				provenance: {
+					tool: "attach_image",
+					job_id: ctx?.parentJobId ?? null,
+					session_id: ctx?.sessionId ?? null,
+					parameters: { path: sourcePath ?? null },
+				},
+			})
 			const label = stringArgOr(alt, "alt", asset.filename)
 			return {
 				ok: true,

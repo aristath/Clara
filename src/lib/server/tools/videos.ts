@@ -1,8 +1,15 @@
 import { createHash, randomInt, randomUUID } from "node:crypto"
 import { readFile, stat } from "node:fs/promises"
-import { isAbsolute, join } from "node:path"
+import { dirname, isAbsolute, join } from "node:path"
 import { appRoot } from "../core/app-root"
-import { getAsset, getAssetLocalPath, readImageDimensions, saveAssetFile, sniffMime } from "../chat/assets"
+import {
+	getAsset,
+	getAssetLocalPath,
+	readImageDimensions,
+	saveAssetFile,
+	sniffMime,
+	type MediaProvenance,
+} from "../chat/assets"
 import {
 	submitVideo,
 	videoJobStatus,
@@ -61,7 +68,42 @@ async function reference(
 	return { bytes, mime }
 }
 
-export async function completeVideo(job: VideoJob): Promise<ToolResult | null> {
+async function videoProvenance(job: VideoJob, origin?: MediaProvenance): Promise<MediaProvenance> {
+	// The backend already saves these alongside video.mp4, without reference bytes.
+	const folder = dirname(job.result!.video_path)
+	const optionalText = async (name: string): Promise<string | null> => {
+		try {
+			const path = join(folder, name)
+			const info = await stat(path)
+			if (!info.isFile() || info.size > 256 * 1024) return null
+			return await readFile(path, "utf8")
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") return null
+			throw error
+		}
+	}
+	const prompt = await optionalText("prompt.txt")
+	const settings = await optionalText("settings.json")
+	let parameters = origin?.parameters ?? null
+	if (settings) {
+		try {
+			const parsed: unknown = JSON.parse(settings)
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+				parameters = parsed as Record<string, unknown>
+		} catch {
+			/* Older backend outputs can have incomplete sidecar metadata. */
+		}
+	}
+	return {
+		...origin,
+		tool: origin?.tool ?? "generate_video",
+		prompt: prompt === null ? (origin?.prompt ?? null) : prompt.replace(/\n$/, ""),
+		backend_job_id: job.id,
+		parameters,
+	}
+}
+
+export async function completeVideo(job: VideoJob, origin?: MediaProvenance): Promise<ToolResult | null> {
 	if (["queued", "running"].includes(job.status)) return null
 	if (job.status !== "succeeded")
 		return {
@@ -86,8 +128,9 @@ export async function completeVideo(job: VideoJob): Promise<ToolResult | null> {
 	)
 		throw new Error(`Video job ${job.id} completed with invalid output metadata; do not generate a duplicate`)
 	try {
-		const asset = await saveAssetFile(result.video_path, "video.mp4", "video/mp4")
-		const thumbnail = await saveAssetFile(result.thumbnail_path, "video-preview.png", "image/png")
+		const provenance = await videoProvenance(job, origin)
+		const asset = await saveAssetFile(result.video_path, "video.mp4", "video/mp4", provenance)
+		const thumbnail = await saveAssetFile(result.thumbnail_path, "video-preview.png", "image/png", provenance)
 		return {
 			ok: true,
 			text: llmString("tool_results.video.generated", { id: job.id, url: asset.url }),
@@ -234,7 +277,13 @@ async function generate(
 	if (ctx?.parentJobId)
 		return { ok: true, text: llmString("tool_results.video.pending", { id }), data: { video_job_id: id } }
 	const completed = await waitForVideo(id, ctx?.signal)
-	return (await completeVideo(completed))!
+	return (await completeVideo(completed, {
+		tool: clara ? "generate_clara_animation" : "generate_video",
+		prompt: typeof args.prompt === "string" ? args.prompt : null,
+		job_id: ctx?.parentJobId ?? null,
+		session_id: ctx?.sessionId ?? null,
+		parameters: { ...args },
+	}))!
 }
 
 const generationProperties = {

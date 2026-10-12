@@ -58,7 +58,10 @@ describe("image tools", () => {
 			filename: "generated.png",
 		} as Awaited<ReturnType<typeof saveAssetBuffer>>)
 		const signal = new AbortController().signal
-		const result = await tool("generate_image").execute({ prompt: "a teapot" }, { signal })
+		const result = await tool("generate_image").execute(
+			{ prompt: "a teapot" },
+			{ signal, parentJobId: "tool-job", sessionId: "chat" },
+		)
 		expect(generateQwenImage).toHaveBeenCalledWith(
 			{
 				prompt: "a teapot",
@@ -79,6 +82,14 @@ describe("image tools", () => {
 			filename: "generated.png",
 			mimeType: "image/png",
 			source: "tool",
+			provenance: {
+				tool: "generate_image",
+				prompt: "a teapot",
+				job_id: "tool-job",
+				backend_job_id: "job_1",
+				session_id: "chat",
+				parameters: { prompt: "a teapot", width: 1024, height: 1024, steps: 25, guidance: 3, seed: -1 },
+			},
 		})
 		expect(toolResultToText(result)).toContain("/api/assets/asset_1")
 		expect(result).toEqual(
