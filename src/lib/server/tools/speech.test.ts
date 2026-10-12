@@ -214,3 +214,16 @@ describe("speech tools", () => {
 		expect(generateSpeech).toHaveBeenCalledTimes(1)
 	})
 })
+
+it("saves narration without automatic playback for a strip child", async () => {
+	vi.mocked(generateSpeech).mockResolvedValue(Buffer.from("wav"))
+	vi.mocked(saveAssetBuffer).mockResolvedValue({ id: "narration" } as Awaited<ReturnType<typeof saveAssetBuffer>>)
+	vi.mocked(loadDeviceSettings).mockReturnValue({ audioAutoPlay: true } as ReturnType<typeof loadDeviceSettings>)
+	const tool = speechTools.find((item) => item.name === "generate_speech")!
+	const result = await tool.execute(
+		{ text: "A quiet afternoon", voice: "Sohee", instructions: "Speak softly." },
+		{ mediaGenerationOnly: true },
+	)
+	expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "narration" }] })
+	expect(playAudioAsset).not.toHaveBeenCalled()
+})

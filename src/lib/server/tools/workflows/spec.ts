@@ -16,7 +16,10 @@ export interface WorkflowSpec {
 }
 export const workflowNames = new Set(["spawn_agent", "foreach", "repeat"])
 export function isCoordinatorTool(name: string): boolean {
-	return workflowNames.has(name) || ["propose_identity_edit", "tool_job_wait", "tool_job_cancel"].includes(name)
+	return (
+		workflowNames.has(name) ||
+		["generate_comic_strip", "propose_identity_edit", "tool_job_wait", "tool_job_cancel"].includes(name)
+	)
 }
 function record(value: unknown, field: string): Record<string, unknown> {
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(field + " must be an object")
