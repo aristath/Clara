@@ -14,6 +14,35 @@ spec.loader.exec_module(collector)
 
 
 class IntelCollectorTests(unittest.TestCase):
+    def test_running_core_helper_reads_published_samples_and_rejects_stale_data(self):
+        with (
+            patch.object(
+                collector.Path,
+                "read_text",
+                return_value=json.dumps(
+                    {
+                        "sampledAt": 10_000,
+                        "devices": [{"loadPercent": 42, "loadSource": "device"}],
+                        "error": None,
+                    }
+                ),
+            ),
+            patch.object(collector.time, "time", return_value=10.5),
+        ):
+            self.assertEqual(collector.published_metrics()[0]["loadPercent"], 42)
+        with (
+            patch.object(
+                collector.Path,
+                "read_text",
+                return_value=json.dumps(
+                    {"sampledAt": 0, "devices": [{"loadPercent": 0}], "error": None}
+                ),
+            ),
+            patch.object(collector.time, "time", return_value=10.5),
+            self.assertRaisesRegex(ValueError, "stale"),
+        ):
+            collector.published_metrics()
+
     def test_failed_collection_is_unavailable_not_idle(self):
         with patch.object(collector, "read_metrics", side_effect=OSError("permission denied")):
             result = collector.snapshot()

@@ -77,6 +77,9 @@ Samples older than six seconds, invalid samples, and collection failures produce
 an unavailable load with a diagnostic reason in the API and meter tooltip. Fresh
 VRAM readings can still come from the unprivileged helper when the collector is
 unavailable; partial process activity is not presented as device-wide GPU load.
+The helper also consumes the published host sample, allowing an already-running
+Core build to receive the new device-wide readings without a restart. The updated
+Core reader accesses the file directly after its next ordinary restart.
 
 ### Host and services
 
