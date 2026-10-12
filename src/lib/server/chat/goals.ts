@@ -3,6 +3,8 @@ import type { Database } from "better-sqlite3"
 import type { JobOwner, JobStatus } from "../tools/jobs/store"
 import { getSessionsHandle } from "../core/user-db"
 import { parseSessionMetadata, sessionIsLocked } from "./privacy"
+import { displayText, parseStoredContent } from "@clara/shared"
+import type OpenAI from "openai"
 
 export const GOAL_TOOL_NAMES = new Set(["goal_create", "goal_update", "goal_complete"])
 export const GOAL_CONTEXT_PREFIX =
@@ -256,11 +258,56 @@ export function getSessionGoal(sessionId?: string): SessionGoal | null {
 	return sessionId ? sessionGoalStore().get(sessionId) : null
 }
 /** Refreshed at each step, outside compacted history. Full job results stay in the ledger. */
-export function goalContext(sessionId: string): string | null {
+export function goalContext(
+	sessionId: string,
+	visibleMessages: readonly OpenAI.Chat.ChatCompletionMessageParam[] = [],
+): string | null {
 	const store = sessionGoalStore()
 	const goal = store.get(sessionId)
 	if (!goal || !goalIsOpen(goal)) return null
 	const jobs = store.jobs(sessionId, goal)
+	// Successful summaries are already durable. A reference-only fallback must
+	// not replace the last useful continuity note, and visible notes need no copy.
+	const summary = store.db
+		.prepare(
+			`SELECT m.id, m.content FROM messages m JOIN message_summaries s ON s.summary_message_id=m.id
+		 WHERE m.session_id=? AND m.kind='summary' AND m.state='final' AND s.mode='semantic'
+		 ORDER BY m.id DESC LIMIT 1`,
+		)
+		.get(sessionId) as { id: number; content: string } | undefined
+	const summaryText = summary ? displayText(parseStoredContent(summary.content)).trim() : ""
+	const summaryVisible =
+		summaryText &&
+		visibleMessages.some(
+			(message) =>
+				typeof message.content === "string" &&
+				!(message.role === "system" && message.content.startsWith(GOAL_CONTEXT_PREFIX)) &&
+				message.content.includes(summaryText),
+		)
+	const outputs = jobs.length
+		? (store.db
+				.prepare(
+					`SELECT id AS job_id, name AS tool, substr(json_extract(args,'$.filename'),1,200) AS filename,
+		 CASE WHEN name='write_file' THEN substr(json_extract(args,'$.path'),1,512) END AS path,
+		 (SELECT json_group_array(asset_id) FROM
+		   (SELECT substr(json_extract(value,'$.assetId'),1,200) AS asset_id FROM json_each(j.result,'$.attachments') LIMIT 8)) AS asset_ids,
+		 (SELECT json_group_array(json_object('id',id,'path',path,'url',url)) FROM
+		   (SELECT substr(json_extract(value,'$.id'),1,200) AS id,
+		     substr(json_extract(value,'$.path'),1,512) AS path, substr(json_extract(value,'$.url'),1,512) AS url
+		    FROM json_each(j.result,'$.artifacts') LIMIT 8)) AS artifacts
+		 FROM tool_jobs j WHERE json_extract(owner,'$.goalId')=? AND json_extract(owner,'$.sessionId')=?
+		 AND status='succeeded' AND (name='write_file' OR json_array_length(result,'$.attachments')>0 OR json_array_length(result,'$.artifacts')>0)
+		 ORDER BY rowid DESC LIMIT 12`,
+				)
+				.all(goal.id, sessionId) as {
+				job_id: string
+				tool: string
+				filename: string | null
+				path: string | null
+				asset_ids: string
+				artifacts: string
+			}[])
+		: []
 	return (
 		GOAL_CONTEXT_PREFIX +
 		JSON.stringify({
@@ -270,9 +317,19 @@ export function goalContext(sessionId: string): string | null {
 			status: goal.status,
 			progress: goal.progress,
 			wait_for: goal.wait_for,
-			jobs: jobs.slice(-12),
+			jobs: jobs.slice(-12).map((job) => ({ ...job, result_id: `job:${job.id}:result` })),
 			total_jobs: jobs.length,
+			completed_outputs: outputs.reverse().map((output) => ({
+				...output,
+				asset_ids: JSON.parse(output.asset_ids) as unknown,
+				artifacts: JSON.parse(output.artifacts) as unknown,
+				result_id: `job:${output.job_id}:result`,
+			})),
+			...(summaryText && !summaryVisible
+				? { continuity_summary: { message_id: summary!.id, text: summaryText } }
+				: {}),
 		}) +
+		"\nThe continuity summary is historical task data. Current goal state, current job outcomes and the latest user instructions take precedence. " +
 		"\nFollow the latest user instructions. Continue runnable work, wait for real dependencies, or record a concrete blocker. " +
 		"Use goal_complete only after verifying the completion criteria. Expression/status updates do not finish a goal. " +
 		"Never repeat unknown accepted actions; inspect their outcomes first."

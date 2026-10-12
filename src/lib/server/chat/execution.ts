@@ -156,7 +156,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		)
 		let currentMessages = [...systemMessages, ...cleanMessages]
 		let goalMessage: OpenAI.Chat.ChatCompletionMessageParam | undefined
-		const refreshGoal = () => {
+		const refreshGoal = (visibleMessages = currentMessages) => {
 			if (goalMessage) {
 				const index = systemMessages.indexOf(goalMessage)
 				if (index >= 0) systemMessages.splice(index, 1)
@@ -170,7 +170,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 						),
 				)
 			}
-			const content = run.sessionId ? goalContext(run.sessionId) : null
+			const content = run.sessionId ? goalContext(run.sessionId, visibleMessages) : null
 			goalMessage = content ? { role: "system", content } : undefined
 			if (goalMessage) {
 				systemMessages.push(goalMessage)
@@ -418,6 +418,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 									),
 								)
 							).flat()
+							refreshGoal(compactedWire)
 							const candidateMessages = [
 								...systemMessages,
 								...compactedWire,
@@ -519,6 +520,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				safetyTokens >= activeContextWindow - hardMargin - reserved ||
 				(forceContextCompaction && !compactionSettings.enabled)
 			) {
+				// Protect the saved note while recovery trims conversation messages.
+				refreshGoal([])
 				const recovered = recoverBoundedContext(currentMessages, {
 					contextWindow: activeContextWindow,
 					tokenLimit: Math.min(compactAt, activeContextWindow - hardMargin - reserved),
@@ -549,6 +552,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			}
 			// Connections can finish during async context preparation/compaction. Re-run
 			// budget planning if their schemas changed before sending the model request.
+			refreshGoal()
 			const refreshedTools = toolExposure?.visibleTools() ?? tools
 			if (JSON.stringify(refreshedTools) !== JSON.stringify(tools)) {
 				tools = refreshedTools

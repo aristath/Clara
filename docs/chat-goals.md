@@ -16,6 +16,15 @@ locked, archived, and missing conversations reject changes.
 The chat loop refreshes the saved goal before every model step, outside compacted
 history and within the normal request budget. Job summaries include at most twelve
 recent entries; full results remain in the existing job ledger and checkpoints.
+Continuity is automatic: if useful history is lost from the active context, the
+runtime includes the latest successful semantic summary saved for this conversation.
+A failed or reference-only compaction retains that previous useful summary; a
+summary already visible in the context is not duplicated. Current goal state,
+job outcomes, and the latest user instructions take precedence over historical summaries.
+The goal context also includes up to twelve successful output-producing jobs,
+with bounded asset/file references and IDs for retrieving full results. Later
+status or search calls do not displace those outputs. This uses existing SQLite
+rows, requires no extra model call, and does not depend on `goal_update`.
 Objective and criteria are immutable. If the user changes the intended outcome,
 Clara cancels the old goal and creates a replacement instead of weakening success.
 

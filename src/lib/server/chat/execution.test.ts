@@ -65,7 +65,8 @@ vi.mock("./goals", async (original) => {
 	return {
 		...real,
 		getSessionGoal: (id?: string) => (id ? (mocks.goalStore?.get(id) ?? null) : null),
-		goalContext: (id: string) => (mocks.goalStore ? real.goalContext(id) : null),
+		goalContext: (id: string, visibleMessages: AssistantTurnInput["messages"]) =>
+			mocks.goalStore ? real.goalContext(id, visibleMessages) : null,
 		sessionGoalStore: () => mocks.goalStore ?? { latestUserMessage: () => null, activateForUserReply: vi.fn() },
 	}
 })
@@ -1655,41 +1656,126 @@ describe("chat execution steering", () => {
 			}
 		},
 	)
-	it("restores the current goal through compaction without accumulating stale reminders", async () => {
+	it.each(["semantic", "reference_only"] as const)(
+		"restores goal continuity on the same request after %s compaction",
+		async (mode) => {
+			const state = await savedGoalRun()
+			try {
+				const { activateContextSummary, loadActiveContextSnapshot } =
+					await vi.importActual<typeof import("./context-store")>("./context-store")
+				const source = Number(
+					state.handle.stmts.insertMessage.run("goal-chat", "user", "Make three panels", 1).lastInsertRowid,
+				)
+				const usefulText = "Panel one is done. Finish panels two and three next."
+				const useful = activateContextSummary(
+					{
+						sessionId: "goal-chat",
+						expectedSnapshotId: null,
+						content: usefulText,
+						sourceMessageIds: [source],
+						retainedMessageIds: [],
+						mode: "semantic",
+					},
+					state.handle.db,
+				)
+				mocks.loadActiveContextSnapshot.mockReturnValue(loadActiveContextSnapshot("goal-chat", state.handle.db))
+				mocks.activateContextSummary.mockImplementationOnce(
+					(input: Parameters<typeof activateContextSummary>[0]) =>
+						activateContextSummary(input, state.handle.db),
+				)
+				const nextSummary =
+					mode === "semantic"
+						? "Panels one and two are done; finish panel three."
+						: "Retrieve prior history with read_chat_messages."
+				const expectedContinuity = mode === "semantic" ? nextSummary : usefulText
+				mocks.compactionThreshold.mockReturnValue(100)
+				mocks.estimateRequestTokens.mockReturnValueOnce(200).mockReturnValue(0)
+				mocks.compactStoredConversation.mockResolvedValueOnce({
+					wireMessages: [{ role: "assistant", content: nextSummary }],
+					summaryContent: nextSummary,
+					summaryMode: mode,
+					sourceMessageIds: [useful.summaryMessageId],
+					retainedMessageIds: [],
+				})
+				mocks.streamAssistantTurn
+					.mockResolvedValueOnce(goalTurn("set_status"))
+					.mockResolvedValueOnce(goalTurn("goal_complete"))
+					.mockResolvedValueOnce(goalTurn(undefined, "Done"))
+				mocks.executeToolCalls.mockImplementation((input: ExecuteToolCallsInput) => {
+					if (input.toolCalls[0].function!.name === "goal_complete")
+						state.store.complete("goal-chat", state.goal.id, "Verified manifest")
+					return Promise.resolve([{ role: "tool", tool_call_id: input.toolCalls[0].id, content: "ok" }])
+				})
+				const { executeChatRun } = await import("./execution")
+				await executeChatRun(state.run, { messages: [] })
+				expect(mocks.compactStoredConversation).toHaveBeenCalledOnce()
+				expect(mocks.activateContextSummary).toHaveBeenCalledOnce()
+				expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(3)
+				for (const [request] of mocks.streamAssistantTurn.mock.calls.slice(0, 2)) {
+					const goalMessages = (request as AssistantTurnInput).messages.filter(
+						(message) =>
+							message.role === "system" &&
+							typeof message.content === "string" &&
+							message.content.includes(state.goal.objective),
+					)
+					expect(goalMessages).toHaveLength(1)
+					expect(JSON.stringify(goalMessages)).toContain(state.goal.done_when)
+					const text = JSON.stringify((request as AssistantTurnInput).messages)
+					expect(text.split(expectedContinuity)).toHaveLength(2)
+				}
+				if (mode === "reference_only") {
+					const candidate = mocks.estimateRequestTokens.mock.calls[1][0] as AssistantTurnInput["messages"]
+					expect(JSON.stringify(candidate)).toContain(usefulText)
+				}
+				expect(state.store.get("goal-chat")?.status).toBe("completed")
+			} finally {
+				state.close()
+			}
+		},
+	)
+	it("protects saved continuity during emergency context recovery", async () => {
 		const state = await savedGoalRun()
 		try {
+			const { activateContextSummary, loadActiveContextSnapshot } =
+				await vi.importActual<typeof import("./context-store")>("./context-store")
+			const source = Number(
+				state.handle.stmts.insertMessage.run("goal-chat", "user", "Make three panels", 1).lastInsertRowid,
+			)
+			const usefulText = "Panel one is done; finish two and three next."
+			activateContextSummary(
+				{
+					sessionId: "goal-chat",
+					expectedSnapshotId: null,
+					content: usefulText,
+					sourceMessageIds: [source],
+					retainedMessageIds: [],
+					mode: "semantic",
+				},
+				state.handle.db,
+			)
+			mocks.loadActiveContextSnapshot.mockReturnValue(loadActiveContextSnapshot("goal-chat", state.handle.db))
 			mocks.compactionThreshold.mockReturnValue(100)
 			mocks.estimateRequestTokens.mockReturnValueOnce(200).mockReturnValue(0)
-			mocks.compactStoredConversation.mockResolvedValueOnce({
-				wireMessages: [{ role: "assistant", content: "Compacted history" }],
-				summaryContent: "Summary",
-				summaryMode: "semantic",
-				sourceMessageIds: [],
-				retainedMessageIds: [],
+			mocks.compactStoredConversation.mockRejectedValueOnce(new Error("Empty compaction result"))
+			mocks.recoverBoundedContext.mockImplementationOnce((messages: AssistantTurnInput["messages"]) => {
+				const retained = messages.filter((message) => message.role === "system" || message.role === "user")
+				expect(JSON.stringify(retained)).toContain(usefulText)
+				return { messages: retained, safetyTokens: 0, omittedMessages: 1, reducedMessages: 0 }
 			})
 			mocks.streamAssistantTurn
-				.mockResolvedValueOnce(goalTurn("set_status"))
 				.mockResolvedValueOnce(goalTurn("goal_complete"))
 				.mockResolvedValueOnce(goalTurn(undefined, "Done"))
-			mocks.executeToolCalls.mockImplementation((input: ExecuteToolCallsInput) => {
-				if (input.toolCalls[0].function!.name === "goal_complete")
-					state.store.complete("goal-chat", state.goal.id, "Verified manifest")
-				return Promise.resolve([{ role: "tool", tool_call_id: input.toolCalls[0].id, content: "ok" }])
+			mocks.executeToolCalls.mockImplementation(() => {
+				state.store.complete("goal-chat", state.goal.id, "Verified manifest")
+				return Promise.resolve([{ role: "tool", tool_call_id: "call-goal_complete", content: "ok" }])
 			})
 			const { executeChatRun } = await import("./execution")
 			await executeChatRun(state.run, { messages: [] })
-			expect(mocks.compactStoredConversation).toHaveBeenCalledOnce()
-			for (const [request] of mocks.streamAssistantTurn.mock.calls.slice(0, 2)) {
-				const goalMessages = (request as AssistantTurnInput).messages.filter(
-					(message) =>
-						message.role === "system" &&
-						typeof message.content === "string" &&
-						message.content.includes(state.goal.objective),
-				)
-				expect(goalMessages).toHaveLength(1)
-				expect(JSON.stringify(goalMessages)).toContain(state.goal.done_when)
-			}
-			expect(state.store.get("goal-chat")?.status).toBe("completed")
+			expect(mocks.recoverBoundedContext).toHaveBeenCalledOnce()
+			expect(
+				JSON.stringify((mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput).messages),
+			).toContain(usefulText)
+			expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(2)
 		} finally {
 			state.close()
 		}
