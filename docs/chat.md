@@ -63,8 +63,11 @@ identity scope; see [autonomy](autonomy.md).
 
 Every run initially exposes `tool_search` and permitted tools marked Common in
 Settings > Tools. Search loads a bounded set of matching tool schemas for subsequent
-model steps, using local BM25 retrieval. Search-selected definitions remain open
-within this run; a later run starts with Common tools again. Legacy group discovery
+model steps, using exact-name lookup or focused keyword matching ranked by BM25.
+Search-selected definitions expire after the next completed model step unless
+invoked; only Common and invoked tools persist within this run. Searches report
+disabled named tools and unavailable sources explicitly. A later run starts with
+Common tools again. Legacy group discovery
 calls remain executable for historical messages but are no longer advertised.
 Execution uses an exact built-in/contextual/MCP binding with schema-aware argument
 normalization. Wait/async execution and accepted-job completion are described in

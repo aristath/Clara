@@ -22,6 +22,73 @@ function chunkStream(chunks: unknown[]) {
 }
 
 describe("streamWithTools", () => {
+	it("expires unused search schemas and retains a called tool for argument repair through the real loop", async () => {
+		const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
+		const calls = [
+			{ name: "tool_search", arguments: JSON.stringify({ query: "telescope nebulas" }) },
+			{ name: "mcp__search__find_nebulas", arguments: "{" },
+			{ name: "mcp__search__find_nebulas", arguments: JSON.stringify({ query: "Orion" }) },
+		]
+		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+			const call = calls[requests.length]
+			requests.push(structuredClone(request))
+			return Promise.resolve(
+				chunkStream([
+					{
+						choices: [
+							{
+								delta: call
+									? { tool_calls: [{ index: 0, id: `call-${requests.length}`, function: call }] }
+									: { content: "Done." },
+							},
+						],
+					},
+				]),
+			)
+		})
+		const callTool = vi.fn(() => Promise.resolve({ content: [{ type: "text", text: "Orion" }] }))
+		const lease: MCPPoolLease = {
+			...emptyMcpLease(),
+			handles: () => [
+				{
+					name: "search",
+					client: { callTool } as never,
+					tools: [
+						{
+							name: "find_nebulas",
+							description: "Find telescope nebulas",
+							inputSchema: { type: "object", properties: { query: { type: "string" } } },
+						},
+						{
+							name: "delete_nebulas",
+							description: "Delete telescope nebulas",
+							inputSchema: { type: "object", properties: {} },
+						},
+					],
+				},
+			],
+		}
+		for await (const _chunk of streamWithTools(
+			{ chat: { completions: { create } } } as unknown as OpenAI,
+			"model",
+			"Find Orion",
+			lease,
+			{ contextWindow: 64_000 },
+		)) {
+			/* drain */
+		}
+		const toolNames = (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
+			request.tools?.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
+		expect(requests).toHaveLength(4)
+		expect(toolNames(requests[1])).toEqual([
+			"tool_search",
+			"mcp__search__find_nebulas",
+			"mcp__search__delete_nebulas",
+		])
+		expect(toolNames(requests[2])).toEqual(["tool_search", "mcp__search__find_nebulas"])
+		expect(toolNames(requests[3])).toEqual(["tool_search", "mcp__search__find_nebulas"])
+		expect(callTool).toHaveBeenCalledOnce()
+	})
 	it("uses bounded durable output and a final request budget in the legacy adapter too", async () => {
 		const huge = "x".repeat(3_000_000)
 		const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []

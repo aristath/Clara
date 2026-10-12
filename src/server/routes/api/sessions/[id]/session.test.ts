@@ -132,7 +132,7 @@ describe("session route", () => {
 		await PUT(makeEvent({ advanced_tools_enabled: true }))
 		expect(await groups()).toContain("core:shell")
 		expect(await groups()).toContain("core:files")
-		await exposure.execute("capability_tools", { parent: "core:files" })
+		await exposure.execute("capability_tool_reveal", { parent: "core:files", tool: "write_file" })
 		expect(
 			exposure.visibleTools().some((tool) => tool.type === "function" && tool.function.name === "write_file"),
 		).toBe(true)

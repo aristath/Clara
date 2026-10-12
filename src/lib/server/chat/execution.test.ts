@@ -538,6 +538,7 @@ describe("chat execution", () => {
 		const toolExposure = {
 			execute: vi.fn(),
 			visibleTools: vi.fn(() => (revealed ? [discoveryTool, revealedTool] : [discoveryTool])),
+			completeStep: vi.fn(),
 		}
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
 			settings: { defaultModel: "model", contextSize: 0 },
@@ -569,6 +570,7 @@ describe("chat execution", () => {
 				toolCalls: [],
 			})
 		mocks.executeToolCalls.mockImplementationOnce(() => {
+			expect(toolExposure.completeStep).toHaveBeenCalledWith(["capability_tool_reveal"])
 			revealed = true
 			return Promise.resolve([{ role: "tool", tool_call_id: "reveal-1", content: "Tool revealed" }])
 		})
@@ -581,6 +583,7 @@ describe("chat execution", () => {
 			revealedTool,
 		])
 		expect(mocks.executeToolCalls).toHaveBeenCalledWith(expect.objectContaining({ toolExposure }))
+		expect(toolExposure.completeStep.mock.calls).toEqual([[["capability_tool_reveal"]], [[]]])
 	})
 
 	it("refreshes common MCP tools that connected after the initial context snapshot", async () => {

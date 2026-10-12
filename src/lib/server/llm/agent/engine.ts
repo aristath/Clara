@@ -32,6 +32,7 @@ export interface AgentConfig {
 	signal?: AbortSignal
 	/** Runtime continuation decision after tool acknowledgements/results. */
 	continueAfterTools?: (content: string) => boolean
+	onTurnComplete?: (calls: readonly ToolCall[]) => void
 }
 
 export interface AgentResult {
@@ -58,6 +59,7 @@ export async function* runAgent(config: AgentConfig): AsyncGenerator<AgentEvent,
 		}
 		const turn = next.value
 		const toolCalls = turn.toolCalls.slice(0, 1)
+		config.onTurnComplete?.(toolCalls)
 		content = turn.content
 		messages.push(buildAssistantMessage(turn.content, toolCalls))
 
