@@ -7,6 +7,7 @@ import { submitVideo, videoJobStatus, waitForVideo, type VideoJob, type VideoReq
 import { llmString } from "../llm/strings"
 import {
 	optionalFiniteNumberArg,
+	optionalBooleanArg,
 	optionalStringArg,
 	requiredStringArg,
 	type BuiltinTool,
@@ -101,6 +102,7 @@ async function generate(
 			duration_seconds: number(args.duration_seconds, "duration_seconds", 4, 1, 10, false),
 			steps: number(args.steps, "steps", 5, 1, 30),
 			seed: number(args.seed, "seed", randomInt(2147483648), 0, 2147483647),
+			include_audio: optionalBooleanArg(args.include_audio, "include_audio") ?? true,
 		}
 		if (input.width % 32 || input.height % 32 || input.width * input.height > 1024 * 608)
 			throw new Error("Dimensions must be multiples of 32 with at most 622592 pixels total")
@@ -109,7 +111,7 @@ async function generate(
 		let image: Awaited<ReturnType<typeof reference>> | undefined
 		if (clara) {
 			for (const key of Object.keys(args))
-				if (!["prompt", "duration_seconds", "seed"].includes(key))
+				if (!["prompt", "duration_seconds", "seed", "include_audio"].includes(key))
 					throw new Error(`Clara animation does not accept ${key}`)
 			const folder = join(appRoot(), "data", "video")
 			const profile = JSON.parse(await readFile(join(folder, "clara-visual-profile.json"), "utf8")) as Record<
@@ -192,6 +194,7 @@ export const videoTools: BuiltinTool[] = [
 						height: { type: "integer", description: "", minimum: 256, maximum: 1536 },
 						steps: { type: "integer", description: "", minimum: 1, maximum: 30 },
 						seed,
+						include_audio: { type: "boolean", description: "", default: true },
 					},
 				},
 			},
@@ -209,7 +212,12 @@ export const videoTools: BuiltinTool[] = [
 					type: "object",
 					additionalProperties: false,
 					required: ["prompt"],
-					properties: { prompt: { type: "string", description: "" }, duration_seconds: duration, seed },
+					properties: {
+						prompt: { type: "string", description: "" },
+						duration_seconds: duration,
+						seed,
+						include_audio: { type: "boolean", description: "", default: true },
+					},
 				},
 			},
 		},

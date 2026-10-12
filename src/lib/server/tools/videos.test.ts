@@ -32,7 +32,12 @@ it("exposes two discoverable GPU tools with distinct contracts and background de
 		(t) => t.type === "function" && t.function.name === "generate_clara_animation",
 	)!
 	if (definition.type !== "function") throw new Error("Missing animation tool")
-	expect(Object.keys(definition.function.parameters!.properties!)).toEqual(["prompt", "duration_seconds", "seed"])
+	expect(Object.keys(definition.function.parameters!.properties!)).toEqual([
+		"prompt",
+		"duration_seconds",
+		"seed",
+		"include_audio",
+	])
 })
 it("snapshots Clara's reference and visual profile while leaving expression and setting to the caller", async () => {
 	const signal = new AbortController().signal
@@ -48,6 +53,7 @@ it("snapshots Clara's reference and visual profile while leaving expression and 
 		duration_seconds: 4,
 		steps: 5,
 		seed: 42,
+		include_audio: true,
 		profile: { version: 2 },
 		reference: { mime: "image/webp" },
 	})
@@ -83,6 +89,17 @@ it("supports a generic text-only clip without adding Clara's appearance or style
 		undefined,
 	)
 	expect(vi.mocked(submitVideo).mock.calls[0][0].reference).toBeUndefined()
+	expect(vi.mocked(submitVideo).mock.calls[0][0].include_audio).toBe(true)
+})
+it.each(["generate_video", "generate_clara_animation"])("lets %s explicitly request a silent clip", async (name) => {
+	await tool(name).execute({ prompt: "Clara watches a butterfly.", include_audio: false }, { parentJobId: "silent" })
+	expect(vi.mocked(submitVideo).mock.calls[0][0].include_audio).toBe(false)
+})
+it.each(["generate_video", "generate_clara_animation"])("rejects an invalid audio choice for %s", async (name) => {
+	await expect(
+		tool(name).execute({ prompt: "scene", include_audio: "sometimes" }, { parentJobId: "invalid" }),
+	).rejects.toThrow()
+	expect(submitVideo).not.toHaveBeenCalled()
 })
 it.each([
 	{ duration_seconds: 0 },

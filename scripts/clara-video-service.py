@@ -46,9 +46,12 @@ def validate_input(value):
         "seed",
         "reference",
         "profile",
+        "include_audio",
     }
     if set(value) - allowed:
         raise ValueError("Unknown generation option")
+    if type(value.get("include_audio", True)) is not bool:
+        raise ValueError("include_audio must be a boolean")
     if not isinstance(value.get("id"), str) or not re.fullmatch(
         r"[a-zA-Z0-9_-]{1,100}", value["id"]
     ):
@@ -154,7 +157,88 @@ def workflow(settings, prefix, reference_name=None):
     )
     node(10, "ImageFromBatch", image=["9", 0], batch_index=0, length=frames)
     node(11, "SaveImage", images=["10", 0], filename_prefix=prefix + "/frames/frame")
+    if settings.get("include_audio", True):
+        node(12, "VAELoader", vae_name="minimax_h3_audio_vae_fp32.safetensors")
+        node(13, "VAEDecodeAudio", samples=["8", 1], vae=["12", 0])
+        node(14, "SaveAudio", audio=["13", 0], filename_prefix=prefix + "/audio/soundtrack")
     return graph, frames, native_frames
+
+
+def export_command(ffmpeg, listing, video, frames, audio=None):
+    command = [
+        str(ffmpeg),
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-r",
+        str(FPS),
+        "-i",
+        str(listing),
+    ]
+    if audio is None:
+        command += ["-an"]
+    else:
+        duration = str(frames / FPS)
+        command += [
+            "-i",
+            str(audio),
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-af",
+            f"apad,atrim=end={duration},asetpts=PTS-STARTPTS",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-t",
+            duration,
+        ]
+    return [
+        *command,
+        "-c:v",
+        "libx264",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        str(video),
+    ]
+
+
+def validate_output(probe, settings, frames):
+    streams = probe["streams"]
+    videos = [stream for stream in streams if stream["codec_type"] == "video"]
+    audio = [stream for stream in streams if stream["codec_type"] == "audio"]
+    include_audio = settings.get("include_audio", True)
+    if (
+        len(videos) != 1
+        or len(audio) != int(include_audio)
+        or len(streams) != 1 + int(include_audio)
+    ):
+        raise RuntimeError("Unexpected MP4 streams; requested audio must not be silently omitted")
+    video = videos[0]
+    if video["width"] != settings["width"] or video["height"] != settings["height"]:
+        raise RuntimeError("Unexpected MP4 dimensions")
+    duration = frames / FPS
+    if int(video["nb_frames"]) != frames or abs(float(video["duration"]) - duration) > 0.01:
+        raise RuntimeError("Unexpected MP4 video duration or frame count")
+    if abs(float(probe["format"]["duration"]) - duration) > 0.01:
+        raise RuntimeError("Unexpected MP4 container duration")
+    if audio:
+        track = audio[0]
+        if track["codec_name"] != "aac" or int(track["channels"]) not in (1, 2):
+            raise RuntimeError("Unexpected MP4 audio codec or channels")
+        if abs(float(track["duration"]) - duration) > 1024 / int(track["sample_rate"]) + 0.01:
+            raise RuntimeError("MP4 audio does not cover the requested video duration")
+    return audio[0] if audio else None
 
 
 class VideoService:
@@ -368,6 +452,20 @@ class VideoService:
                 if not path.is_relative_to(out.resolve()) or not path.is_file():
                     raise RuntimeError("Invalid output frame path")
                 paths.append(path)
+            audio_path = None
+            include_audio = settings.get("include_audio", True)
+            if include_audio:
+                tracks = item["outputs"].get("14", {}).get("audio", [])
+                if len(tracks) != 1:
+                    raise RuntimeError(
+                        "Expected one generated audio track; refusing silent fallback"
+                    )
+                track = tracks[0]
+                audio_path = (
+                    self.root / "output" / track["subfolder"] / track["filename"]
+                ).resolve()
+                if not audio_path.is_relative_to(out.resolve()) or not audio_path.is_file():
+                    raise RuntimeError("Invalid output audio path")
             # Generated UUID paths cannot contain concat quoting characters.
             listing = out / "frames.txt"
             listing.write_text("".join("file '" + str(path) + "'\n" for path in paths))
@@ -376,30 +474,7 @@ class VideoService:
             video = out / "video.mp4"
             self.check(started)
             subprocess.run(
-                [
-                    str(ffmpeg),
-                    "-hide_banner",
-                    "-loglevel",
-                    "error",
-                    "-f",
-                    "concat",
-                    "-safe",
-                    "0",
-                    "-r",
-                    str(FPS),
-                    "-i",
-                    str(listing),
-                    "-an",
-                    "-c:v",
-                    "libx264",
-                    "-crf",
-                    "18",
-                    "-pix_fmt",
-                    "yuv420p",
-                    "-movflags",
-                    "+faststart",
-                    str(video),
-                ],
+                export_command(ffmpeg, listing, video, frames, audio_path),
                 check=True,
                 timeout=60,
             )
@@ -418,19 +493,7 @@ class VideoService:
                     timeout=15,
                 )
             )
-            streams = probe["streams"]
-            if (
-                len(streams) != 1
-                or streams[0]["codec_type"] != "video"
-                or streams[0]["width"] != settings["width"]
-                or streams[0]["height"] != settings["height"]
-            ):
-                raise RuntimeError("Unexpected MP4 streams or dimensions")
-            if (
-                int(streams[0]["nb_frames"]) != frames
-                or abs(float(probe["format"]["duration"]) - frames / FPS) > 0.01
-            ):
-                raise RuntimeError("Unexpected MP4 duration or frame count")
+            audio_stream = validate_output(probe, settings, frames)
             subprocess.run(
                 [str(ffmpeg), "-v", "error", "-i", str(video), "-f", "null", "-"],
                 check=True,
@@ -452,10 +515,13 @@ class VideoService:
                 "backend": "Intel XPU",
                 "model": MODEL,
                 "encoder": ENCODER,
-                "audio_vae_loaded": False,
+                "include_audio": include_audio,
+                "audio_vae_loaded": include_audio,
                 "audio_encoded": False,
-                "audio_decoded": False,
-                "audio_exported": False,
+                "audio_decoded": include_audio,
+                "audio_exported": include_audio,
+                "audio_sample_rate": int(audio_stream["sample_rate"]) if audio_stream else None,
+                "audio_channels": audio_stream["channels"] if audio_stream else None,
                 "joint_audio_latent_sampling": True,
                 "profile": settings.get("profile"),
                 "reference_sha256": snapshot.get("reference_sha256"),

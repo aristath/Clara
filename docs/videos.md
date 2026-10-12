@@ -4,16 +4,17 @@ Two local tools use MiniMax H3 Ref2VA with the qualified Q4_K_M transformer and
 Qwen3-VL encoder, ComfyUI and Intel PyTorch XPU on Clara's Arc Pro B60:
 
 - `generate_video`: required `prompt`; optional `reference_image`,
-  `duration_seconds`, `width`, `height`, `steps`, `seed`.
+  `duration_seconds`, `width`, `height`, `steps`, `seed`, `include_audio`.
 - `generate_clara_animation`: required action/setting `prompt`; optional
-  `duration_seconds`, `seed`. Clara's reference, identity, illustration style,
+  `duration_seconds`, `seed`, `include_audio`. Clara's reference, identity, illustration style,
   anatomy and motion instructions are supplied automatically.
 
-Defaults are four seconds, 1024×608, five Euler steps, CFG 1, 24 fps and a fresh
+Defaults are audio included, four seconds, 1024×608, five Euler steps, CFG 1, 24 fps and a fresh
 random seed. Generic dimensions must be multiples of 32 and total at most 622592
 pixels; duration is 1–10 seconds in whole 24 fps frames. Steps are 1–30. The
-four-second default is the qualified fast configuration; longer clips and more
-steps take longer and are subject to the same memory/time limits.
+video settings follow the previously qualified fast configuration. Audio adds
+decoding and export work; longer clips and more steps also take longer and are
+subject to the same memory/time limits.
 
 `reference_image` accepts an absolute local image path (normal tool path expansion
 also supports `@/` and `~/`) or a current-user image asset ID. References must be
@@ -36,7 +37,8 @@ Example:
 ```json
 {
   "prompt": "Sitting beneath an olive tree, Clara slowly lifts a glass of iced water and watches a butterfly pass.",
-  "duration_seconds": 4
+  "duration_seconds": 4,
+  "include_audio": false
 }
 ```
 
@@ -75,7 +77,19 @@ The model's native frame grid is rounded up, then cropped to the requested
 24 fps duration. Video streams/dimensions/frame count/duration and complete
 decoding are checked before success. A preview is saved in Clara's media library.
 
-No audio VAE is loaded; audio reference encoding, decoding and export are skipped.
-The transformer still samples its joint audio latents internally. Generation
+`include_audio` defaults to `true` in both tools. The generated joint audio latents
+are decoded using `minimax_h3_audio_vae_fp32.safetensors`, saved as lossless FLAC,
+and muxed into the individual MP4 as AAC. Audio is cropped or padded to the exact
+requested clip duration. Describe desired sounds, ambience, music or dialogue in
+the same prompt. H3 generates its own voices; it does not use or guarantee Clara's
+Sohee TTS voice. The audio VAE must be available in the private runtime's
+`models/vae` directory; missing weights or audio output fail the job rather than
+silently dropping requested audio.
+
+Set `include_audio=false` to skip audio VAE loading, decoding and export and
+produce a silent MP4. The transformer still samples joint audio latents internally.
+No reference audio is supplied or encoded in either mode. Each report records
+the requested audio mode and verifies the corresponding presence or absence of
+the MP4 audio track. Generation
 stops after twenty minutes or below 1 GiB available host RAM. Cancellation stops
 only the worker belonging to this job; the GPU reservation remains until shutdown.

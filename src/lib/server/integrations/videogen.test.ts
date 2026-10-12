@@ -8,6 +8,7 @@ const input: VideoRequest = {
 	steps: 5,
 	seed: 42,
 	duration_seconds: 4,
+	include_audio: true,
 }
 const health = { model: VIDEO_MODEL, encoder: VIDEO_ENCODER, backend: "Intel XPU" }
 afterEach(() => vi.unstubAllGlobals())
