@@ -9,8 +9,14 @@ export interface ImageGenerationInput {
 	steps: number
 	guidance: number
 	seed: number
-	reference?: Buffer
+	references?: Buffer[]
+	transparentBackground?: boolean
+	sampler?: string
+	scheduler?: string
 }
+
+export const MAX_IMAGE_REFERENCES = 10
+const MAX_IMAGE_REQUEST_BYTES = 512 * 1024 * 1024
 
 interface Job {
 	id: string
@@ -45,7 +51,8 @@ export async function generateQwenImage(
 		if (!response.ok) {
 			// A definite busy rejection did not accept a job. Keep it distinct from
 			// a lost submission response, which must never trigger a duplicate.
-			if (path === "/sdcpp/v1/img_gen" && response.status === 409) submissionStarted = false
+			if (path === "/sdcpp/v1/img_gen" && [400, 409, 413, 415, 422, 429].includes(response.status))
+				submissionStarted = false
 			throw new Error(`Image backend HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`)
 		}
 		return (await response.json()) as T
@@ -53,35 +60,62 @@ export async function generateQwenImage(
 
 	try {
 		signal.throwIfAborted()
-		const capabilities = await request<{ model?: { name?: string } }>("/sdcpp/v1/capabilities")
+		if ((input.references?.length ?? 0) > MAX_IMAGE_REFERENCES)
+			throw new Error("Qwen-Image-2.1 supports at most 10 references")
+		const capabilities = await request<{
+			model?: { name?: string }
+			features?: { ref_images?: boolean }
+			samplers?: string[]
+			schedulers?: string[]
+			limits?: { min_width?: number; max_width?: number; min_height?: number; max_height?: number }
+		}>("/sdcpp/v1/capabilities")
 		const expectedModel = process.env.IMAGEGEN_MODEL ?? DEFAULT_MODEL
 		if (capabilities.model?.name !== expectedModel) {
 			throw new Error(
 				`Image backend model mismatch: expected ${expectedModel}, received ${capabilities.model?.name ?? "unknown"}`,
 			)
 		}
+		if (input.references?.length && capabilities.features?.ref_images === false)
+			throw new Error("Image backend does not support reference images")
+		if (input.sampler && !capabilities.samplers?.includes(input.sampler))
+			throw new Error("Unsupported image sampler")
+		if (input.scheduler && !capabilities.schedulers?.includes(input.scheduler))
+			throw new Error("Unsupported image scheduler")
+		for (const dimension of ["width", "height"] as const) {
+			const min = capabilities.limits?.[`min_${dimension}`]
+			const max = capabilities.limits?.[`max_${dimension}`]
+			if ((min !== undefined && input[dimension] < min) || (max !== undefined && input[dimension] > max))
+				throw new Error(`${dimension} is outside the image backend's supported range`)
+		}
+		const prompt =
+			input.transparentBackground === undefined
+				? input.prompt
+				: `${input.transparentBackground ? "This is an RGBA image with transparency. The image has alpha channel and the background is transparent." : "This is an RGB image with an opaque background."}\n\n${input.prompt}`
+		const body = JSON.stringify({
+			prompt,
+			negative_prompt: input.negativePrompt ?? "",
+			width: input.width,
+			height: input.height,
+			seed: input.seed,
+			batch_count: 1,
+			output_format: "png",
+			ref_images: (input.references ?? []).map((reference) => reference.toString("base64")),
+			strength: 1,
+			sample_params: {
+				sample_method: input.sampler ?? "euler",
+				...(input.scheduler ? { scheduler: input.scheduler } : {}),
+				sample_steps: input.steps,
+				guidance: { txt_cfg: input.guidance },
+			},
+			vae_tiling_params: { enabled: true },
+		})
+		if (Buffer.byteLength(body) > MAX_IMAGE_REQUEST_BYTES)
+			throw new Error("Image request exceeds the gateway's 512 MiB transport limit")
 		submissionStarted = true
 		const submitted = await request<Job>("/sdcpp/v1/img_gen", {
 			method: "POST",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({
-				prompt: input.prompt,
-				negative_prompt: input.negativePrompt ?? "",
-				width: input.width,
-				height: input.height,
-				seed: input.seed,
-				batch_count: 1,
-				output_format: "png",
-				ref_images: input.reference ? [input.reference.toString("base64")] : [],
-				// Qwen reference editing uses full denoising, not SD3.5 img2img strength.
-				strength: 1,
-				sample_params: {
-					sample_method: "euler",
-					sample_steps: input.steps,
-					guidance: { txt_cfg: input.guidance },
-				},
-				vae_tiling_params: { enabled: true },
-			}),
+			body,
 		})
 		if (typeof submitted.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(submitted.id)) {
 			throw new Error("Image backend returned no valid job ID; submission will not be retried")
@@ -95,7 +129,7 @@ export async function generateQwenImage(
 				if (
 					job.result?.output_format !== "png" ||
 					typeof encoded !== "string" ||
-					encoded.length > 24_000_000 ||
+					encoded.length > Math.ceil((input.width * input.height * 4 + 1024 * 1024) / 3) * 4 ||
 					!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)
 				) {
 					throw new Error("Image backend returned an invalid PNG result")

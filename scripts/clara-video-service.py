@@ -2,6 +2,7 @@
 """Loopback MiniMax H3 job service; ComfyUI/XPU lives only for an active job."""
 
 import argparse
+import ast
 import base64
 import hashlib
 import json
@@ -20,6 +21,7 @@ from pathlib import Path
 MODEL = "minimax_h3_ref2va_pruned-Q4_K_M.gguf"
 ENCODER = "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
 FPS = 24
+MAX_REQUEST_BYTES = 512 * 1024 * 1024
 TERMINAL = {"succeeded", "failed", "cancelled", "unknown"}
 
 
@@ -47,6 +49,15 @@ def validate_input(value):
         "reference",
         "profile",
         "include_audio",
+        "reference_images",
+        "reference_videos",
+        "reference_audios",
+        "include_reference_video_audio",
+        "reference_image_size",
+        "guidance",
+        "negative_prompt",
+        "sampler",
+        "scheduler",
     }
     if set(value) - allowed:
         raise ValueError("Unknown generation option")
@@ -63,46 +74,84 @@ def validate_input(value):
     ):
         raise ValueError("Prompt must contain 1-16000 characters")
     for name, low, high in [
-        ("width", 256, 1536),
-        ("height", 256, 1536),
-        ("steps", 1, 30),
-        ("seed", 0, 2147483647),
+        ("width", 32, 16384),
+        ("height", 32, 16384),
+        ("steps", 1, 10000),
+        ("seed", 0, 9007199254740991),
     ]:
         number = value.get(name)
         if type(number) is not int or not low <= number <= high:
             raise ValueError(f"Invalid {name}")
-    if value["width"] % 32 or value["height"] % 32 or value["width"] * value["height"] > 1024 * 608:
-        raise ValueError("Dimensions must be multiples of 32, at most 622592 pixels")
+    if value["width"] % 32 or value["height"] % 32:
+        raise ValueError("Dimensions must be multiples of 32")
     duration = value.get("duration_seconds")
-    if type(duration) not in (int, float) or not math.isfinite(duration) or not 1 <= duration <= 10:
-        raise ValueError("Duration must be 1-10 seconds")
+    if type(duration) not in (int, float) or not math.isfinite(duration) or not 1 <= duration <= 15:
+        raise ValueError("Duration must be 1-15 seconds")
     if abs(duration * FPS - round(duration * FPS)) > 1e-6:
         raise ValueError("Duration must represent a whole number of frames at 24 fps")
-    reference = value.get("reference")
-    if reference is not None:
-        if not isinstance(reference, dict) or set(reference) != {"mime", "base64"}:
-            raise ValueError("Invalid reference")
-        if reference["mime"] not in {"image/png", "image/jpeg", "image/webp"}:
-            raise ValueError("Unsupported reference image")
-        if not isinstance(reference["base64"], str) or len(reference["base64"]) > 28_000_000:
-            raise ValueError("Reference image too large")
-        data = base64.b64decode(reference["base64"], validate=True)
-        if not 0 < len(data) <= 20 * 1024 * 1024:
-            raise ValueError("Reference image must be at most 20 MiB")
-        signatures = {
-            "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
-            "image/jpeg": data.startswith(b"\xff\xd8\xff"),
-            "image/webp": data[:4] == b"RIFF" and data[8:12] == b"WEBP",
-        }
-        if not signatures[reference["mime"]]:
-            raise ValueError("Reference MIME does not match image bytes")
+    if type(value.get("include_reference_video_audio", True)) is not bool:
+        raise ValueError("include_reference_video_audio must be a boolean")
+    if value.get("reference_image_size", "match") not in {"match", "max"}:
+        raise ValueError("reference_image_size must be match or max")
+    guidance = value.get("guidance", 1)
+    if (
+        type(guidance) not in (int, float)
+        or not math.isfinite(guidance)
+        or not 0 <= guidance <= 100
+    ):
+        raise ValueError("guidance must be a finite number from 0 to 100")
+    for name in ("negative_prompt", "sampler", "scheduler"):
+        if name in value and (not isinstance(value[name], str) or len(value[name]) > 16000):
+            raise ValueError(f"Invalid {name}")
+    lists = reference_lists(value)
+    if (
+        any(len(refs) > limit for refs, limit in zip(lists, (9, 3, 3), strict=True))
+        or sum(map(len, lists)) > 12
+    ):
+        raise ValueError("At most 9 images, 3 videos, 3 audio clips and 12 reference files total")
+    mimes = (
+        {"image/png", "image/jpeg", "image/webp"},
+        {"video/mp4", "video/webm", "video/quicktime", "video/x-matroska"},
+        {"audio/wav", "audio/mpeg", "audio/flac", "audio/ogg", "audio/mp4"},
+    )
+    for refs, allowed_mimes in zip(lists, mimes, strict=True):
+        for reference in refs:
+            if not isinstance(reference, dict) or set(reference) != {"mime", "base64"}:
+                raise ValueError("Invalid reference")
+            if reference["mime"] not in allowed_mimes or not isinstance(reference["base64"], str):
+                raise ValueError("Unsupported reference format")
+            if len(reference["base64"]) > MAX_REQUEST_BYTES:
+                raise ValueError("Reference exceeds the transport limit")
+            data = base64.b64decode(reference["base64"], validate=True)
+            if not data:
+                raise ValueError("Reference is empty")
+            if reference["mime"].startswith("image/"):
+                signatures = {
+                    "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
+                    "image/jpeg": data.startswith(b"\xff\xd8\xff"),
+                    "image/webp": data[:4] == b"RIFF" and data[8:12] == b"WEBP",
+                }
+                if not signatures[reference["mime"]]:
+                    raise ValueError("Reference MIME does not match image bytes")
     profile = value.get("profile")
     if profile is not None and (not isinstance(profile, dict) or len(json.dumps(profile)) > 32000):
         raise ValueError("Invalid visual profile snapshot")
     return value
 
 
-def workflow(settings, prefix, reference_name=None):
+def reference_lists(settings):
+    lists = []
+    for name in ("reference_images", "reference_videos", "reference_audios"):
+        refs = settings.get(name, [])
+        if not isinstance(refs, list):
+            raise ValueError(f"{name} must be a list")
+        lists.append(list(refs))
+    if settings.get("reference") is not None:
+        lists[0].insert(0, settings["reference"])
+    return lists
+
+
+def workflow(settings, prefix, reference_name=None, media=None):
     frames = round(settings["duration_seconds"] * FPS)
     native_frames = frames + (5 - frames) % 17
     graph = {}
@@ -114,9 +163,31 @@ def workflow(settings, prefix, reference_name=None):
     node(2, "H3GGUFTextLoader")
     node(3, "VAELoader", vae_name="minimax_h3_video_vae_fp16.safetensors")
     refs = {}
-    if reference_name:
-        node(4, "LoadImage", image=reference_name)
-        refs["ref_images.ref_image_1"] = ["4", 0]
+    media = media or {
+        "images": [reference_name] if reference_name else [],
+        "videos": [],
+        "audios": [],
+    }
+    for index, name in enumerate(media["images"], 1):
+        key = 4 if index == 1 else 20 + index
+        node(key, "LoadImage", image=name)
+        refs[f"ref_images.ref_image_{index}"] = [str(key), 0]
+    for index, item in enumerate(media["videos"], 1):
+        key = 40 + index * 2
+        node(key, "LoadVideo", file=item["name"])
+        node(key + 1, "GetVideoComponents", video=[str(key), 0])
+        refs[f"ref_videos.ref_video_{index}"] = [str(key + 1), 0]
+        if item["audio"]:
+            refs[f"ref_video_audios.ref_video_audio_{index}"] = [str(key + 1), 1]
+    for index, name in enumerate(media["audios"], 1):
+        key = 60 + index
+        node(key, "LoadAudio", audio=name)
+        refs[f"ref_audios.ref_audio_{index}"] = [str(key), 0]
+    reference_audio = bool(media["audios"]) or any(item["audio"] for item in media["videos"])
+    if settings.get("include_audio", True) or reference_audio:
+        node(12, "VAELoader", vae_name="minimax_h3_audio_vae_fp32.safetensors")
+    if reference_audio:
+        refs["audio_vae"] = ["12", 0]
     node(
         5,
         "MiniMaxH3ReferenceToVideo",
@@ -126,19 +197,26 @@ def workflow(settings, prefix, reference_name=None):
         width=settings["width"],
         height=settings["height"],
         length=native_frames,
-        ref_image_size="match",
+        ref_image_size=settings.get("reference_image_size", "match"),
         **refs,
     )
-    node(6, "ConditioningZeroOut", conditioning=["5", 0])
+    if settings.get("negative_prompt"):
+        node(
+            6,
+            "MiniMaxH3ReferenceToVideo",
+            **{**graph["5"]["inputs"], "prompt": settings["negative_prompt"]},
+        )
+    else:
+        node(6, "ConditioningZeroOut", conditioning=["5", 0])
     node(
         7,
         "KSampler",
         model=["1", 0],
         seed=settings["seed"],
         steps=settings["steps"],
-        cfg=1.0,
-        sampler_name="euler",
-        scheduler="simple",
+        cfg=settings.get("guidance", 1.0),
+        sampler_name=settings.get("sampler", "euler"),
+        scheduler=settings.get("scheduler", "simple"),
         positive=["5", 0],
         negative=["6", 0],
         latent_image=["5", 1],
@@ -295,6 +373,10 @@ class VideoService:
 
     def submit(self, settings):
         validate_input(settings)
+        samplers, schedulers = self.sampling_options()
+        for name, choices in (("sampler", samplers), ("scheduler", schedulers)):
+            if name in settings and settings[name] not in choices:
+                raise ValueError(f"Unsupported {name}: {settings[name]}")
         digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
         job_id = settings["id"]
         with self.lock:
@@ -364,6 +446,180 @@ class VideoService:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait(timeout=10)
 
+    def sampling_options(self):
+        path = self.root / "ComfyUI/comfy/samplers.py"
+        if not path.exists():
+            return ["euler"], ["simple"]
+        assignments = {}
+        for node in ast.parse(path.read_text()).body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        assignments[target.id] = node.value
+
+        def names(node):
+            if isinstance(node, ast.List):
+                return ast.literal_eval(node)
+            if isinstance(node, ast.Name):
+                return names(assignments[node.id])
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+                return names(node.left) + names(node.right)
+            if isinstance(node, ast.Dict):
+                return [ast.literal_eval(key) for key in node.keys]
+            raise RuntimeError("Unknown ComfyUI sampling-options declaration")
+
+        return names(assignments["SAMPLER_NAMES"]), names(assignments["SCHEDULER_HANDLERS"])
+
+    def prepare_video_reference_runtime(self):
+        """Remove the private node's output-length crop of reference clips."""
+        path = self.root / "ComfyUI/comfy_extras/nodes_minimax_h3.py"
+        source = path.read_text()
+        marker = "# Clara: reference clip length is independent of output length."
+        if marker in source:
+            return
+        old = (
+            "            if frames.shape[0] > frame_count:\n"
+            "                frames = frames[:frame_count]\n"
+        )
+        if source.count(old) != 1:
+            raise RuntimeError(
+                "Unknown MiniMax reference node revision; cannot preserve full reference clips"
+            )
+        backup = path.with_suffix(".py.before-clara-reference-length")
+        if not backup.exists():
+            backup.write_text(source)
+        temporary = path.with_suffix(".clara-tmp")
+        temporary.write_text(source.replace(old, "            " + marker + "\n"))
+        temporary.replace(path)
+
+    def prepare_references(self, settings, prefix, out, started=None):
+        started = time.monotonic() if started is None else started
+        media = {"images": [], "videos": [], "audios": []}
+        metadata = []
+        ffmpeg = self.root.parent / "runtime/export/bin/ffmpeg"
+        ffprobe = self.root.parent / "runtime/export/bin/ffprobe"
+        suffixes = {
+            "image/png": ".png",
+            "image/jpeg": ".jpg",
+            "image/webp": ".webp",
+            "video/mp4": ".mp4",
+            "video/webm": ".webm",
+            "video/quicktime": ".mov",
+            "video/x-matroska": ".mkv",
+            "audio/wav": ".wav",
+            "audio/mpeg": ".mp3",
+            "audio/flac": ".flac",
+            "audio/ogg": ".ogg",
+            "audio/mp4": ".m4a",
+        }
+        for kind, references in zip(media, reference_lists(settings), strict=True):
+            total_duration = 0
+            for index, reference in enumerate(references, 1):
+                self.check(started)
+                data = base64.b64decode(reference["base64"], validate=True)
+                filename = f"reference-{kind}-{index}" + suffixes[reference["mime"]]
+                original = out / filename
+                original.write_bytes(data)
+                item = {
+                    "type": kind,
+                    "index": index,
+                    "mime": reference["mime"],
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                }
+                name = prefix + "-" + filename
+                destination = self.root / "input" / name
+                if kind == "images":
+                    destination.write_bytes(data)
+                    media[kind].append(name)
+                else:
+                    probe = json.loads(
+                        subprocess.check_output(
+                            [
+                                str(ffprobe),
+                                "-v",
+                                "error",
+                                "-show_streams",
+                                "-show_format",
+                                "-of",
+                                "json",
+                                str(original),
+                            ],
+                            timeout=15,
+                        )
+                    )
+                    stream_type = "video" if kind == "videos" else "audio"
+                    streams = probe.get("streams", [])
+                    stream = next(
+                        (entry for entry in streams if entry.get("codec_type") == stream_type), None
+                    )
+                    if stream is None:
+                        raise ValueError(f"Reference {kind} {index} has no {stream_type} stream")
+                    duration = float(
+                        stream.get("duration") or probe.get("format", {}).get("duration") or 0
+                    )
+                    if not math.isfinite(duration) or not 2 <= duration <= 15.01:
+                        raise ValueError(f"Reference {kind} clips must be 2-15 seconds long")
+                    total_duration += duration
+                    if total_duration > 15.01:
+                        raise ValueError(f"Reference {kind} total duration exceeds 15 seconds")
+                    item["duration_seconds"] = duration
+                    if kind == "videos":
+                        has_audio = settings.get("include_reference_video_audio", True) and any(
+                            entry.get("codec_type") == "audio" for entry in streams
+                        )
+                        name = prefix + f"-video-{index}.mkv"
+                        destination = self.root / "input" / name
+                        width, height = int(stream["width"]), int(stream["height"])
+                        scale = min(1, math.sqrt((1344 * 768) / (width * height)))
+                        width, height = (
+                            max(32, round(axis * scale / 32) * 32) for axis in (width, height)
+                        )
+                        command = [
+                            str(ffmpeg),
+                            "-v",
+                            "error",
+                            "-i",
+                            str(original),
+                            "-map",
+                            "0:v:0",
+                            "-vf",
+                            f"fps=24,scale={width}:{height}",
+                            "-c:v",
+                            "libx264",
+                            "-pix_fmt",
+                            "yuv420p",
+                        ]
+                        command += (
+                            ["-map", "0:a:0", "-c:a", "pcm_s16le", "-ar", "32000", "-ac", "2"]
+                            if has_audio
+                            else ["-an"]
+                        )
+                        media[kind].append({"name": name, "audio": has_audio})
+                        item["include_audio"] = has_audio
+                    else:
+                        name = prefix + f"-audio-{index}.wav"
+                        destination = self.root / "input" / name
+                        command = [
+                            str(ffmpeg),
+                            "-v",
+                            "error",
+                            "-i",
+                            str(original),
+                            "-map",
+                            "0:a:0",
+                            "-vn",
+                            "-c:a",
+                            "pcm_s16le",
+                            "-ar",
+                            "32000",
+                            "-ac",
+                            "2",
+                        ]
+                        media[kind].append(name)
+                    subprocess.run([*command, str(destination)], check=True, timeout=60)
+                metadata.append(item)
+        return media, metadata
+
     def generate(self, settings):
         job_id = settings["id"]
         prefix = "tool-" + job_id
@@ -378,21 +634,32 @@ class VideoService:
             self.check(started)
             out.mkdir(exist_ok=False)
             (out / "prompt.txt").write_text(settings["prompt"] + "\n")
-            reference_name = None
-            if settings.get("reference"):
-                reference = settings["reference"]
-                suffix = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}[
-                    reference["mime"]
-                ]
-                reference_name = prefix + suffix
-                data = base64.b64decode(reference["base64"], validate=True)
-                (self.root / "input" / reference_name).write_bytes(data)
-                (out / ("reference" + suffix)).write_bytes(data)
-            graph, frames, native_frames = workflow(settings, prefix, reference_name)
+            media, reference_metadata = self.prepare_references(settings, prefix, out, started)
+            effective = dict(settings)
+            labels = [f"<Picture {i}>" for i in range(1, len(media["images"]) + 1)]
+            audio_index = 0
+            for index, item in enumerate(media["videos"], 1):
+                labels.append(f"<Video {index}>")
+                if item["audio"]:
+                    audio_index += 1
+                    labels.append(f"<Audio {audio_index}> is the soundtrack of <Video {index}>")
+            labels += [f"<Audio {audio_index + i}>" for i in range(1, len(media["audios"]) + 1)]
+            if labels:
+                effective["prompt"] = (
+                    "Reference inputs in order: " + "; ".join(labels) + ".\n\n" + settings["prompt"]
+                )
+            (out / "prompt.txt").write_text(effective["prompt"] + "\n")
+            graph, frames, native_frames = workflow(effective, prefix, media=media)
             atomic_json(out / "workflow-api.json", graph)
-            snapshot = {key: value for key, value in settings.items() if key != "reference"}
-            if settings.get("reference"):
-                snapshot["reference_sha256"] = hashlib.sha256(data).hexdigest()
+            snapshot = {
+                key: value
+                for key, value in settings.items()
+                if key
+                not in {"reference", "reference_images", "reference_videos", "reference_audios"}
+            }
+            snapshot["references"] = reference_metadata
+            if reference_metadata:
+                snapshot["reference_sha256"] = reference_metadata[0]["sha256"]
             atomic_json(out / "settings.json", snapshot)
             # Never attach to a manually running worker or interrupt another job.
             try:
@@ -401,6 +668,8 @@ class VideoService:
                 pass
             else:
                 raise RuntimeError("ComfyUI port 8196 is already occupied; no generation submitted")
+            if media["videos"]:
+                self.prepare_video_reference_runtime()
             with (out / "runtime.log").open("w") as log:
                 process = subprocess.Popen(
                     ["bash", str(self.root / "run-in-container.sh")],
@@ -516,8 +785,11 @@ class VideoService:
                 "model": MODEL,
                 "encoder": ENCODER,
                 "include_audio": include_audio,
-                "audio_vae_loaded": include_audio,
-                "audio_encoded": False,
+                "audio_vae_loaded": include_audio
+                or bool(media["audios"])
+                or any(item["audio"] for item in media["videos"]),
+                "audio_encoded": bool(media["audios"])
+                or any(item["audio"] for item in media["videos"]),
                 "audio_decoded": include_audio,
                 "audio_exported": include_audio,
                 "audio_sample_rate": int(audio_stream["sample_rate"]) if audio_stream else None,
@@ -525,6 +797,9 @@ class VideoService:
                 "joint_audio_latent_sampling": True,
                 "profile": settings.get("profile"),
                 "reference_sha256": snapshot.get("reference_sha256"),
+                "references": reference_metadata,
+                "guidance": settings.get("guidance", 1),
+                "reference_image_size": settings.get("reference_image_size", "match"),
             }
         except Exception as exception:
             error = str(exception)
@@ -557,6 +832,7 @@ def handler_for(service):
 
         def do_GET(self):
             if self.path == "/health":
+                samplers, schedulers = service.sampling_options()
                 self.respond(
                     200,
                     {
@@ -565,6 +841,21 @@ def handler_for(service):
                         "encoder": ENCODER,
                         "backend": "Intel XPU",
                         "active_job": service.active,
+                        "capabilities": {
+                            "api_version": 2,
+                            "reference_images": 9,
+                            "reference_videos": 3,
+                            "reference_audios": 3,
+                            "total_references": 12,
+                            "max_duration_seconds": 15,
+                            "fps": FPS,
+                            "min_dimension": 32,
+                            "max_dimension": 16384,
+                            "max_steps": 10000,
+                            "max_request_bytes": MAX_REQUEST_BYTES,
+                            "samplers": samplers,
+                            "schedulers": schedulers,
+                        },
                     },
                 )
             elif self.path.startswith("/jobs/"):
@@ -583,7 +874,7 @@ def handler_for(service):
                     self.respond(404, {"error": "Not found"})
                     return
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 29_000_000:
+                if not 0 < length <= MAX_REQUEST_BYTES:
                     raise ValueError("Invalid request size")
                 self.connection.settimeout(15)
                 job = service.submit(json.loads(self.rfile.read(length)))

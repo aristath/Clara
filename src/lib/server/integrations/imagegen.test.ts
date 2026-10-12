@@ -28,7 +28,7 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json({ status: "generating" }))
 			.mockResolvedValueOnce(json(completed))
 		vi.stubGlobal("fetch", fetch)
-		const result = await generateQwenImage({ ...input, reference: png }, { pollMs: 1 })
+		const result = await generateQwenImage({ ...input, references: [png] }, { pollMs: 1 })
 		expect(result).toEqual({ buffer: png, jobId: "job_1" })
 		const request = JSON.parse(fetch.mock.calls[1][1]?.body as string) as Record<string, unknown>
 		expect(request).toMatchObject({
@@ -45,6 +45,38 @@ describe("Qwen image job client", () => {
 		vi.stubGlobal("fetch", fetch)
 		await expect(generateQwenImage(input)).rejects.toThrow("model mismatch")
 		expect(fetch).toHaveBeenCalledTimes(1)
+	})
+	it("preserves reference ordering and forwards native transparency and sampler settings", async () => {
+		const second = Buffer.concat([png, Buffer.from("second")])
+		const fetch = vi
+			.fn<typeof globalThis.fetch>()
+			.mockResolvedValueOnce(json({ ...capabilities, samplers: ["heun"], schedulers: ["karras"] }))
+			.mockResolvedValueOnce(json({ id: "job_1" }))
+			.mockResolvedValueOnce(json(completed))
+		vi.stubGlobal("fetch", fetch)
+		await generateQwenImage({
+			...input,
+			references: [png, second],
+			transparentBackground: true,
+			sampler: "heun",
+			scheduler: "karras",
+		})
+		const request = JSON.parse(fetch.mock.calls[1][1]?.body as string) as Record<string, unknown>
+		expect(request.ref_images).toEqual([png.toString("base64"), second.toString("base64")])
+		expect(request.prompt).toContain("RGBA image with transparency")
+		expect(request.sample_params).toMatchObject({ sample_method: "heun", scheduler: "karras" })
+	})
+	it("rejects unsupported options and live dimension limits before accepting a job", async () => {
+		for (const change of [{ sampler: "missing" }, { scheduler: "missing" }, { width: 64 }]) {
+			const fetch = vi
+				.fn<typeof globalThis.fetch>()
+				.mockResolvedValue(
+					json({ ...capabilities, samplers: ["euler"], schedulers: ["simple"], limits: { max_width: 32 } }),
+				)
+			vi.stubGlobal("fetch", fetch)
+			await expect(generateQwenImage({ ...input, ...change })).rejects.toThrow()
+			expect(fetch).toHaveBeenCalledOnce()
+		}
 	})
 	it("reports a definite GPU busy rejection without claiming the image may have been submitted", async () => {
 		const fetch = vi
@@ -127,7 +159,7 @@ describe("Qwen image job client", () => {
 				.mockResolvedValueOnce(json(capabilities))
 				.mockImplementationOnce(() => response)
 			vi.stubGlobal("fetch", fetch)
-			await expect(generateQwenImage(input)).rejects.toThrow("do not submit a duplicate automatically")
+			await expect(generateQwenImage(input)).rejects.toThrow(/connection lost|HTTP 429/)
 			expect(fetch).toHaveBeenCalledTimes(2)
 		}
 	})

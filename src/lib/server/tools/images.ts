@@ -4,6 +4,7 @@ import { generateQwenImage } from "../integrations/imagegen"
 import { llmString } from "../llm/strings"
 import {
 	optionalFiniteNumberArg,
+	optionalBooleanArg,
 	optionalStringArg,
 	requiredStringArg,
 	stringArgOr,
@@ -12,13 +13,23 @@ import {
 	type ToolResult,
 } from "./types"
 
+const MAX_IMAGE_REFERENCES = 10
 const generationProperties = {
+	reference_paths: {
+		type: "array",
+		items: { type: "string", minLength: 1 },
+		maxItems: MAX_IMAGE_REFERENCES,
+		description: "",
+	},
+	transparent_background: { type: "boolean", description: "" },
 	width: { type: "integer", description: "" },
 	height: { type: "integer", description: "" },
 	steps: { type: "integer", description: "" },
 	guidance: { type: "number", description: "" },
 	seed: { type: "integer", description: "" },
 	negative_prompt: { type: "string", description: "" },
+	sampler: { type: "string", description: "" },
+	scheduler: { type: "string", description: "" },
 	filename: { type: "string", description: "" },
 	alt: { type: "string", description: "" },
 }
@@ -48,33 +59,57 @@ async function createImage(
 		throw new Error(
 			"Qwen reference editing has no img2img strength parameter. Describe how much to change in instruction.",
 		)
-	let reference: Buffer | undefined
+	const supplied = args.reference_paths === undefined ? [] : args.reference_paths
+	if (!Array.isArray(supplied) || supplied.some((path) => typeof path !== "string" || !path.trim()))
+		throw new Error("reference_paths must be an ordered list of image paths")
+	const paths = [...(supplied as string[])]
+	const inputPath = optionalStringArg(args.input_path, "input_path")
+	if (inputPath !== undefined) paths.unshift(requiredStringArg(inputPath, "input_path"))
+	if (paths.length > MAX_IMAGE_REFERENCES)
+		throw new Error(`Qwen-Image-2.1 supports at most ${MAX_IMAGE_REFERENCES} references`)
+	if (edit && !paths.length) throw new Error("edit_image requires input_path or reference_paths")
+	const references: Buffer[] = []
 	let defaults = { width: 1024, height: 1024 }
-	if (edit) {
-		const path = requiredStringArg(args.input_path, "input_path")
-		if ((await stat(path)).size > 20 * 1024 * 1024) throw new Error("Reference image must be at most 20 MiB")
-		reference = await readFile(path)
+	for (const path of paths) {
+		const info = await stat(path)
+		if (!info.isFile() || info.size > 32 * 1024 * 1024)
+			throw new Error("Reference must be an image file at most 32 MiB")
+		const reference = await readFile(path)
 		const mime = sniffMime(reference)
 		if (!mime || !["image/png", "image/jpeg", "image/webp"].includes(mime))
 			throw new Error("Reference image must be PNG, JPEG, or WebP")
 		const dims = readImageDimensions(reference, mime)
 		if (!dims.width || !dims.height) throw new Error("Cannot read reference image dimensions")
-		const scale = Math.min(1, 1024 / Math.max(dims.width, dims.height))
-		const round = (v: number) => Math.max(256, Math.round((v * scale) / 32) * 32)
-		defaults = { width: round(dims.width), height: round(dims.height) }
+		if (edit && !references.length) {
+			const scale = Math.min(1, 1024 / Math.max(dims.width, dims.height))
+			const round = (v: number) => Math.max(64, Math.round((v * scale) / 32) * 32)
+			defaults = { width: round(dims.width), height: round(dims.height) }
+		}
+		references.push(reference)
 	}
-	const width = boundedNumber(args.width, "width", defaults.width, 256, 1536)
-	const height = boundedNumber(args.height, "height", defaults.height, 256, 1536)
-	if (width % 32 || height % 32 || width * height > 1024 * 1024)
-		throw new Error("Dimensions must be multiples of 32 with at most 1048576 pixels total")
-	const steps = boundedNumber(args.steps, "steps", 25, 1, 50)
-	const guidance = boundedNumber(args.guidance, "guidance", 3, 0, 10, false)
-	const seed = boundedNumber(args.seed, "seed", -1, -1, 2147483647)
+	const width = boundedNumber(args.width, "width", defaults.width, 64, 4096)
+	const height = boundedNumber(args.height, "height", defaults.height, 64, 4096)
+	if (width % 32 || height % 32) throw new Error("Dimensions must be multiples of 32")
+	const steps = boundedNumber(args.steps, "steps", 25, 1, 2147483647)
+	const guidance = boundedNumber(args.guidance, "guidance", 3, 0, Number.MAX_VALUE, false)
+	const seed = boundedNumber(args.seed, "seed", -1, -1, Number.MAX_SAFE_INTEGER)
 	const negativePrompt = optionalStringArg(args.negative_prompt, "negative_prompt")
 	const filename = stringArgOr(args.filename, "filename", edit ? "edited.png" : "generated.png")
 	const alt = stringArgOr(args.alt, "alt", filename)
 	const result = await generateQwenImage(
-		{ prompt, negativePrompt, width, height, steps, guidance, seed, reference },
+		{
+			prompt,
+			negativePrompt,
+			width,
+			height,
+			steps,
+			guidance,
+			seed,
+			references,
+			transparentBackground: optionalBooleanArg(args.transparent_background, "transparent_background"),
+			sampler: optionalStringArg(args.sampler, "sampler"),
+			scheduler: optionalStringArg(args.scheduler, "scheduler"),
+		},
 		{ signal: ctx?.signal },
 	)
 	let asset: Awaited<ReturnType<typeof saveAssetBuffer>>
@@ -131,7 +166,8 @@ export const imageTools: BuiltinTool[] = [
 						instruction: { type: "string", description: "" },
 						...generationProperties,
 					},
-					required: ["input_path", "instruction"],
+					required: ["instruction"],
+					anyOf: [{ required: ["input_path"] }, { required: ["reference_paths"] }],
 					additionalProperties: false,
 				},
 			},
