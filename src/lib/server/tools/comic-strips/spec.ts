@@ -5,6 +5,12 @@ export interface ComicCharacter {
 	description: string
 	reference_asset_id?: string
 }
+export interface ComicReference {
+	scene_id?: string
+	asset_id?: string
+	frame?: "first" | "last"
+	purpose?: string
+}
 export interface ComicScene {
 	id: string
 	type: "picture" | "animation"
@@ -14,6 +20,8 @@ export interface ComicScene {
 	caption?: string
 	duration_seconds?: number
 	include_audio?: boolean
+	include_reference_video_audio?: boolean
+	references?: ComicReference[]
 	narration?: { text?: string; asset_id?: string; instructions?: string; language?: string }
 }
 export interface ComicPlan {
@@ -79,6 +87,8 @@ export function parseComicPlan(args: Record<string, unknown>): ComicPlan {
 				"caption",
 				"duration_seconds",
 				"include_audio",
+				"include_reference_video_audio",
+				"references",
 				"narration",
 			],
 			"scene",
@@ -102,10 +112,39 @@ export function parseComicPlan(args: Record<string, unknown>): ComicPlan {
 			Math.abs(duration * 24 - Math.round(duration * 24)) > 1e-6
 		)
 			throw new Error("Animation duration must represent whole frames at 24 fps")
-		if (raw.type === "picture" && raw.include_audio !== undefined)
-			throw new Error("include_audio applies only to animations")
-		if (asset && (character || raw.include_audio !== undefined))
-			throw new Error("Reused assets do not accept character or include_audio overrides")
+		if (
+			raw.type === "picture" &&
+			(raw.include_audio !== undefined || raw.include_reference_video_audio !== undefined)
+		)
+			throw new Error("Audio generation options apply only to animations")
+		if (
+			asset &&
+			(character ||
+				raw.include_audio !== undefined ||
+				raw.include_reference_video_audio !== undefined ||
+				raw.references !== undefined)
+		)
+			throw new Error("Reused assets do not accept generation overrides")
+		let references: ComicReference[] | undefined
+		if (raw.references !== undefined) {
+			if (!Array.isArray(raw.references) || raw.references.length > 12)
+				throw new Error("scene.references must be an array of at most 12 references")
+			references = raw.references.map((value) => {
+				const ref = object(value, "reference")
+				keys(ref, ["scene_id", "asset_id", "frame", "purpose"], "reference")
+				const source = ref.scene_id === undefined ? undefined : id(ref.scene_id, "reference.scene_id")
+				const assetId = text(ref.asset_id, "reference.asset_id", 100)
+				if (!!source === !!assetId) throw new Error("Each reference needs exactly one of scene_id or asset_id")
+				if (ref.frame !== undefined && ref.frame !== "first" && ref.frame !== "last")
+					throw new Error("reference.frame must be first or last")
+				return {
+					scene_id: source,
+					asset_id: assetId,
+					frame: ref.frame,
+					purpose: text(ref.purpose, "reference.purpose", 1000),
+				}
+			})
+		}
 		let narration: ComicScene["narration"]
 		if (raw.narration !== undefined) {
 			const audio = object(raw.narration, "narration")
@@ -134,10 +173,26 @@ export function parseComicPlan(args: Record<string, unknown>): ComicPlan {
 				raw.type === "animation" && !asset
 					? (optionalBooleanArg(raw.include_audio, "scene.include_audio") ?? true)
 					: undefined,
+			include_reference_video_audio: optionalBooleanArg(
+				raw.include_reference_video_audio,
+				"scene.include_reference_video_audio",
+			),
+			references,
 			narration,
 		}
 	})
 	if (new Set(scenes.map((scene) => scene.id)).size !== scenes.length) throw new Error("Scene IDs must be unique")
+	for (const [index, scene] of scenes.entries()) {
+		for (const ref of scene.references ?? []) {
+			if (!ref.scene_id) continue
+			const previous = scenes.slice(0, index).find((item) => item.id === ref.scene_id)
+			if (!previous) throw new Error(`Reference ${ref.scene_id} must name an earlier scene`)
+			if (ref.frame && previous.type !== "animation")
+				throw new Error("Frame selection requires an animation reference")
+			if (scene.type === "picture" && previous.type === "animation" && !ref.frame)
+				throw new Error("Picture scenes require frame=first or last for animation references")
+		}
+	}
 	return {
 		title: text(args.title, "title", 200, true)!,
 		style: text(args.style, "style", 4000),

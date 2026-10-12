@@ -5,8 +5,9 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import { appRoot } from "../../core/app-root"
 import { getAsset, getAssetLocalPath, getAssetWithSha256, saveAssetBuffer } from "../../chat/assets"
-import type { ComicPlan } from "./spec"
+import type { ComicPlan, ComicReference, ComicScene } from "./spec"
 import type { ComicTask, ComicManifestScene, ComicRecord } from "./store"
+import { extractComicFrame } from "./frames"
 
 const exec = promisify(execFile)
 export async function inspectComicAsset(id: string, kind: "picture" | "animation" | "narration") {
@@ -46,6 +47,24 @@ async function referenceAsset(id: string): Promise<string> {
 	const path = getAssetLocalPath(id)
 	if (!(await stat(path)).isFile()) throw new Error("Reference image file is missing")
 	return path
+}
+function referenceKind(scene: ComicScene, ref: ComicReference, source: "picture" | "animation") {
+	if (ref.frame && source !== "animation") throw new Error("Frame selection requires a video reference")
+	if (scene.type === "picture" && source === "animation" && !ref.frame)
+		throw new Error("Picture scenes require frame=first or last for video references")
+	return source === "picture" || ref.frame ? "image" : "video"
+}
+function ownedReferenceKind(assetId: string): "picture" | "animation" {
+	const asset = getAsset(assetId)
+	if (asset && ["image/png", "image/jpeg", "image/webp"].includes(asset.mimeType)) return "picture"
+	if (asset?.mimeType.startsWith("video/")) return "animation"
+	throw new Error("Reference must be an owned PNG, JPEG, WebP or video asset")
+}
+function checkReferenceCounts(scene: ComicScene, kinds: string[]) {
+	const images = kinds.filter((kind) => kind === "image").length
+	const videos = kinds.filter((kind) => kind === "video").length
+	if (scene.type === "picture" ? images > 10 || videos > 0 : images > 9 || videos > 3 || kinds.length > 12)
+		throw new Error(`Scene ${scene.id} exceeds the model reference limits (including its character reference)`)
 }
 export async function compileComic(plan: ComicPlan): Promise<Omit<ComicRecord, "id" | "asset_id" | "status">> {
 	for (const character of plan.characters)
@@ -103,6 +122,15 @@ export async function compileComic(plan: ComicPlan): Promise<Omit<ComicRecord, "
 		} else {
 			const character = plan.characters.find((item) => item.id === scene.character)
 			const ref = scene.character === "clara" ? claraReference : character?.reference_asset_id
+			const kinds = ref ? ["image"] : []
+			for (const reference of scene.references ?? []) {
+				const source = reference.asset_id
+					? ownedReferenceKind(reference.asset_id)
+					: plan.scenes.find((item) => item.id === reference.scene_id)!.type
+				kinds.push(referenceKind(scene, reference, source))
+				if (reference.asset_id) await inspectComicAsset(reference.asset_id, source)
+			}
+			checkReferenceCounts(scene, kinds)
 			const prompt = [
 				scene.character === "clara" ? profile!.identity : character?.description,
 				`Scene: ${scene.prompt!}`,
@@ -135,16 +163,27 @@ export async function compileComic(plan: ComicPlan): Promise<Omit<ComicRecord, "
 					steps: 5,
 					include_audio: scene.include_audio,
 					...(ref ? { reference_image: ref } : {}),
+					...(scene.include_reference_video_audio !== undefined
+						? { include_reference_video_audio: scene.include_reference_video_audio }
+						: {}),
 				}
 			} else {
-				tool = ref ? "edit_image" : "generate_image"
+				tool = ref || scene.references?.length ? "edit_image" : "generate_image"
 				args = {
 					width: 1024,
 					height: 608,
-					...(ref ? { input_path: await referenceAsset(ref), instruction: prompt } : { prompt }),
+					...(tool === "edit_image"
+						? { instruction: prompt, ...(ref ? { input_path: await referenceAsset(ref) } : {}) }
+						: { prompt }),
 				}
 			}
-			tasks.push({ scene_id: scene.id, role: "visual", tool, args })
+			tasks.push({
+				scene_id: scene.id,
+				role: "visual",
+				tool,
+				args,
+				...(scene.references?.length ? { references: scene.references } : {}),
+			})
 		}
 		if (scene.narration?.asset_id) {
 			const narration = await inspectComicAsset(scene.narration.asset_id, "narration")
@@ -167,6 +206,69 @@ export async function compileComic(plan: ComicPlan): Promise<Omit<ComicRecord, "
 		scenes.push(output)
 	}
 	return { plan, tasks, scenes, profile, completed_tasks: [] }
+}
+
+/** Resolve only when all earlier visual outputs exist; the coordinator saves these exact arguments before admission. */
+export async function resolveComicReferences(record: ComicRecord, task: ComicTask, signal: AbortSignal) {
+	const scene = record.plan.scenes.find((item) => item.id === task.scene_id)!
+	const args = { ...task.args }
+	const images: string[] = []
+	const videos: string[] = []
+	const labels: string[] = []
+	const referenceAssets: NonNullable<ComicTask["reference_assets"]> = []
+	const identity = typeof args.input_path === "string" || typeof args.reference_image === "string"
+	if (identity)
+		labels.push(
+			`${scene.type === "picture" ? "<image1>" : "<Picture 1>"}: Primary character identity and appearance.`,
+		)
+	let videoDuration = 0
+	for (const ref of task.references ?? []) {
+		signal.throwIfAborted()
+		const assetId = ref.asset_id ?? record.scenes.find((item) => item.id === ref.scene_id)?.asset_id
+		if (!assetId)
+			throw new Error(`Reference scene ${ref.scene_id} has no proven visual output; do not regenerate it`)
+		const source = ownedReferenceKind(assetId)
+		const kind = referenceKind(scene, ref, source)
+		const asset = await inspectComicAsset(assetId, source)
+		const resolvedId = ref.frame
+			? await extractComicFrame(record.id, assetId, ref.frame, asset.duration_seconds!, signal)
+			: assetId
+		let label: string
+		if (kind === "image") {
+			images.push(resolvedId)
+			const index = images.length + (identity ? 1 : 0)
+			label = scene.type === "picture" ? `<image${index}>` : `<Picture ${index}>`
+		} else {
+			if (asset.duration_seconds! < 2 || asset.duration_seconds! > 15)
+				throw new Error(
+					`Video reference ${assetId} must be 2-15 seconds; select a frame for shorter or longer clips`,
+				)
+			videoDuration += asset.duration_seconds!
+			videos.push(resolvedId)
+			label = `<Video ${videos.length}>`
+		}
+		referenceAssets.push({ asset_id: resolvedId, label, kind })
+		labels.push(
+			`${label}: ${ref.scene_id ? `Scene ${ref.scene_id}` : `Asset ${ref.asset_id}`}${ref.frame ? ` (${ref.frame} frame)` : ""}. ${ref.purpose ?? "Visual continuity with this reference."}`,
+		)
+	}
+	checkReferenceCounts(scene, [
+		...(identity ? ["image"] : []),
+		...images.map(() => "image"),
+		...videos.map(() => "video"),
+	])
+	if (videoDuration > 15) throw new Error("Combined video references exceed 15 seconds")
+	if (scene.type === "picture") args.reference_paths = images.map((id) => getAssetLocalPath(id))
+	else {
+		if (images.length) args.reference_images = images
+		if (videos.length) args.reference_videos = videos
+	}
+	const field = scene.type === "picture" ? "instruction" : "prompt"
+	args[field] = `${String(args[field])}\n\nReference roles:\n${labels.join("\n")}`
+	if (String(args[field]).length > 12000)
+		throw new Error(`Resolved prompt for scene ${scene.id} exceeds 12000 characters; shorten reference purposes`)
+	task.reference_assets = referenceAssets
+	return args
 }
 export async function publishComic(record: ComicRecord) {
 	const manifest = {

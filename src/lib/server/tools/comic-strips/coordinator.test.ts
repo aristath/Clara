@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { afterEach, expect, it, vi } from "vitest"
 import { ComicCoordinator, type ComicBackend } from "./coordinator"
 import { parseComicPlan, type ComicPlan } from "./spec"
-import type { ComicRecord } from "./store"
+import type { ComicRecord, ComicTask } from "./store"
 import { ToolJobStore } from "../jobs/store"
 import { ToolJobExecutor } from "../jobs/executor"
 import { externalJobs } from "../jobs/outcome"
@@ -37,6 +37,7 @@ function setup(path = ":memory:") {
 						role: "visual" as const,
 						tool: scene.type === "picture" ? "generate_image" : "generate_video",
 						args: { prompt: scene.prompt },
+						references: scene.references,
 					},
 					...(scene.narration
 						? [
@@ -56,6 +57,7 @@ function setup(path = ":memory:") {
 				})),
 			}),
 		),
+		resolve: vi.fn((_record: ComicRecord, task: ComicTask) => Promise.resolve(task.args)),
 		inspect: vi.fn((id: string, kind: "picture" | "animation" | "narration") =>
 			Promise.resolve({
 				asset_id: id,
@@ -177,6 +179,70 @@ it("cancellation waits for its accepted children before reporting completion", a
 	expect(await coordinator.poll(cancelled, signal)).toMatchObject({ ok: false, data: { cancelled: true } })
 	expect(jobs.children(job.id)).toHaveLength(1)
 })
+it("waits for an earlier output and persists resolved inputs before admission, including across a restart", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "comic-references-restart-"))
+	dirs.push(dir)
+	const path = join(dir, "jobs.sqlite")
+	const first = setup(path)
+	const job = root(first.jobs, {
+		title: "Continuity",
+		scenes: [
+			{ id: "one", type: "picture", prompt: "garden" },
+			{
+				id: "two",
+				type: "animation",
+				prompt: "lift glass",
+				references: [{ scene_id: "one", purpose: "Same garden" }],
+			},
+		],
+	})
+	await first.coordinator.start(job)
+	await first.coordinator.poll(job, signal)
+	await first.coordinator.poll(job, signal)
+	expect(first.backend.resolve).not.toHaveBeenCalled()
+	expect(first.jobs.children(job.id)).toHaveLength(1)
+	succeed(first.jobs, first.jobs.children(job.id)[0].id, "garden-image")
+	const shutdown = new AbortController()
+	vi.mocked(first.backend.resolve).mockImplementationOnce((record, task) => {
+		expect(record.scenes[0].asset_id).toBe("garden-image")
+		shutdown.abort()
+		return Promise.resolve({ ...task.args, reference_images: ["garden-image"] })
+	})
+	await expect(first.coordinator.poll(job, shutdown.signal)).rejects.toThrow()
+	expect(first.coordinator.strips.get(job.id)?.tasks[1]).toMatchObject({
+		references_resolved: true,
+		args: { reference_images: ["garden-image"] },
+	})
+	expect(first.jobs.children(job.id)).toHaveLength(1)
+	first.db.close()
+	const second = setup(path)
+	await second.coordinator.start(job)
+	await second.coordinator.poll(job, signal)
+	expect(second.backend.resolve).not.toHaveBeenCalled()
+	expect(second.backend.compile).not.toHaveBeenCalled()
+	expect(second.jobs.children(job.id)[1].args.reference_images).toEqual(["garden-image"])
+	await second.coordinator.poll(job, signal)
+	expect(second.jobs.children(job.id)).toHaveLength(2)
+})
+it.each(["failed", "unknown"] as const)(
+	"does not resolve or generate dependent scenes after a %s reference source",
+	async (status) => {
+		const { jobs, coordinator, backend } = setup()
+		const job = root(jobs, {
+			title: "Continuity",
+			scenes: [
+				{ id: "one", type: "picture", prompt: "garden" },
+				{ id: "two", type: "picture", prompt: "same garden", references: [{ scene_id: "one" }] },
+			],
+		})
+		await coordinator.start(job)
+		await coordinator.poll(job, signal)
+		jobs.finish(jobs.children(job.id)[0].id, status, { ok: false, text: "interrupted" })
+		await coordinator.poll(job, signal)
+		expect(backend.resolve).not.toHaveBeenCalled()
+		expect(jobs.children(job.id)).toHaveLength(1)
+	},
+)
 it("executes a strip with a single GPU worker slot and one final delivery", async () => {
 	const { jobs, coordinator } = setup()
 	const job = root(jobs, { title: "Single panel", scenes: [{ id: "one", type: "picture", prompt: "garden" }] })
