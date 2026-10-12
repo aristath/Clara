@@ -143,6 +143,9 @@ describe("chat does not overflow with a wide reply (browser e2e)", () => {
 					(s.overflowX === "auto" || s.overflowX === "scroll") && el.scrollWidth > el.clientWidth + 1
 				if (!scrollsX) continue
 				if (el.tagName.toLowerCase() === "pre") continue // code blocks may scroll
+				// Hosts with more GPUs scroll their meters inside the viewport-bounded bottom bar.
+				if (el.classList.contains("systembar-meters") && el.getBoundingClientRect().right <= innerWidth)
+					continue
 				out.push({
 					tag: el.tagName.toLowerCase(),
 					cls: typeof el.className === "string" ? el.className : "",

@@ -4,6 +4,7 @@ import { SetHeaderActionsProvider } from "./header-actions"
 import { NavDrawer } from "./NavDrawer"
 import { ClaraPresence } from "./ClaraPresence"
 import { TopBar } from "./TopBar"
+import { SystemBar } from "./SystemBar"
 import "./shell.css"
 
 const TerminalPane = lazy(() => import("./TerminalPane"))
@@ -133,6 +134,7 @@ export function AppShell({
 					)}
 				</div>
 			</SetHeaderActionsProvider>
+			<SystemBar />
 		</div>
 	)
 }

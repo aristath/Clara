@@ -88,6 +88,21 @@ snapshot while preserving raw transcript messages. See [chat](chat.md).
 - [packages/clara-pipe](../packages/clara-pipe): CLP1 framing, canonical JSON,
   sync contracts, and cross-language vectors. Pairing URLs use v4; framing remains CLP1.
 
+The web shell's bottom bar samples `/api/system/metrics` every two seconds. It shows
+horizontal segmented meters for each discrete GPU's VRAM/load, integrated GPU
+memory/load, and host CPU/RAM. The authenticated endpoint coalesces concurrent
+requests and caches samples for 1.5 seconds; missing readings remain `null`.
+CPU usage measures aggregate core-time deltas; RAM usage excludes Linux's
+`MemAvailable` (including reclaimable caches). NVIDIA counters come from `nvidia-smi`,
+AMD counters from DRM sysfs, and Intel VRAM from Level Zero Sysman through the
+standard-library Python helper. When Intel device activity is unsupported, the helper
+samples deduplicated readable DRM clients from `/proc/*/fdinfo`; the tooltip identifies
+that process scope, which can exclude processes owned by other users. AMD APUs with
+at most 1 GiB of reserved VRAM show their reserved plus shared GTT memory pool.
+The runtime needs access to host `/sys` and `/proc`, `nvidia-smi` for NVIDIA, and
+Python 3 plus the Level Zero loader/runtime for Intel. Polling and subprocesses have
+timeouts; a failed refresh clears the displayed readings until reconnection.
+
 Android uses one Cloudflare WebSocket endpoint, disposable caches, and durable
 unacknowledged work. Read the actual transport trust boundary in [Pipe](pipe.md)
 and the [phone data architecture](android-phone-data-architecture.md).

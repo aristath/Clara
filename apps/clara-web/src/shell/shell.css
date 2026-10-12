@@ -1,5 +1,6 @@
 :root {
 	--topbar-h: 56px;
+	--systembar-h: calc(42px + env(safe-area-inset-bottom, 0px));
 }
 
 .app-frame {
@@ -65,7 +66,7 @@
 /* Routed content sits below the fixed bar. The `.main` class (from styles.css)
    still supplies the background grid and mobile overflow guards. */
 .app-main {
-	padding: calc(var(--topbar-h) + 0.75rem) 0.75rem calc(1rem + env(safe-area-inset-bottom));
+	padding: calc(var(--topbar-h) + 0.75rem) 0.75rem calc(0.75rem + var(--systembar-h));
 }
 
 .app-workspace {
@@ -79,7 +80,7 @@
 
 .terminal-open .app-workspace {
 	display: grid;
-	height: calc(100dvh - var(--topbar-h));
+	height: calc(100dvh - var(--topbar-h) - var(--systembar-h));
 	margin-top: var(--topbar-h);
 }
 
@@ -328,4 +329,103 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+.app-systembar {
+	position: fixed;
+	inset: auto 0 0;
+	z-index: 150;
+	height: var(--systembar-h);
+	box-sizing: border-box;
+	padding: 5px 12px calc(5px + env(safe-area-inset-bottom, 0px));
+	border-top: 1px solid light-dark(rgba(20, 24, 23, 0.12), rgba(232, 225, 210, 0.08));
+	background: light-dark(rgba(247, 244, 235, 0.94), rgba(17, 21, 20, 0.94));
+	backdrop-filter: blur(14px);
+}
+
+.systembar-meters {
+	display: flex;
+	justify-content: safe center;
+	gap: 16px;
+	height: 100%;
+	overflow-x: auto;
+}
+
+.systembar-pair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(64px, 110px));
+	gap: 10px;
+	flex: 0 1 230px;
+	align-content: center;
+}
+
+.resource-meter {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.resource-meter-caption {
+	display: flex;
+	justify-content: space-between;
+	gap: 4px;
+	font-size: 10px;
+	line-height: 1.2;
+	color: var(--mantine-color-dimmed);
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.resource-meter-leds {
+	display: flex;
+	gap: 2px;
+	height: 6px;
+}
+
+.resource-meter-led {
+	--led-color: #36bf72;
+	flex: 1;
+	border-radius: 1px;
+	background: color-mix(in srgb, var(--led-color) 16%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--led-color) 12%, transparent);
+}
+
+.resource-meter-led[data-color="yellow"] {
+	--led-color: #e8b83e;
+}
+.resource-meter-led[data-color="red"] {
+	--led-color: #ed5b54;
+}
+.resource-meter-led[data-lit="true"] {
+	background: var(--led-color);
+	box-shadow: 0 0 4px color-mix(in srgb, var(--led-color) 45%, transparent);
+}
+
+@media (max-width: 760px) {
+	:root {
+		--systembar-h: calc(64px + env(safe-area-inset-bottom, 0px));
+	}
+	.app-systembar {
+		padding-left: 8px;
+		padding-right: 8px;
+	}
+	.systembar-meters {
+		gap: 12px;
+		justify-content: safe center;
+	}
+	.systembar-pair {
+		grid-template-columns: minmax(64px, 110px);
+		gap: 6px;
+		flex: 1 0 64px;
+	}
+}
+
+@media (max-width: 400px) {
+	.resource-meter-caption {
+		font-size: 9px;
+	}
+	.resource-meter-caption > span:last-child {
+		display: none;
+	}
 }

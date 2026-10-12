@@ -984,3 +984,26 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 function isImageSource(value: unknown): value is ImagePart["source"] {
 	return value === "upload" || value === "camera" || value === "generated" || value === "tool"
 }
+/** Host-wide utilization. Missing hardware counters stay null. */
+export interface SystemMemoryMetric {
+	usedBytes: number | null
+	totalBytes: number | null
+	loadPercent: number | null
+}
+
+export interface SystemGpuMetric {
+	id: string
+	name: string
+	integrated: boolean
+	memoryKind: "vram" | "shared"
+	memory: SystemMemoryMetric
+	loadPercent: number | null
+	loadSource: "device" | "visible-processes" | null
+}
+
+export interface SystemMetrics {
+	sampledAt: number
+	cpuLoadPercent: number | null
+	ram: SystemMemoryMetric
+	gpus: SystemGpuMetric[]
+}

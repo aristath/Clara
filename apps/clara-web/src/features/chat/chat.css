@@ -4,7 +4,7 @@
 .chat-screen {
 	display: flex;
 	min-height: 0;
-	height: calc(100dvh - var(--topbar-h, 56px) - 1.5rem);
+	height: calc(100dvh - var(--topbar-h, 56px) - var(--systembar-h, 0px) - 1.5rem);
 	flex-direction: column;
 	gap: 0.25rem;
 }
