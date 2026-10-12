@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import { prepareComicGoal } from "../tools/comic-strips"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { callMCPToolByRawName, getResolvedMcpTools, type MCPClientHandle } from "../integrations/mcp"
@@ -88,7 +89,7 @@ export function createRunToolExposure(input: {
 			: [],
 	)
 	const builtinParentIds = new Set<string>()
-	if (input.toolContext?.sessionId) for (const name of GOAL_TOOL_NAMES) commonTools.add(name)
+	if (input.toolContext?.sessionId) for (const name of [...GOAL_TOOL_NAMES, "read_tool_result"]) commonTools.add(name)
 	let advanced = advancedToolsEnabled(input.permissionScope)
 
 	for (const binding of builtinBindings(
@@ -151,7 +152,7 @@ export function createRunToolExposure(input: {
 			})
 			for (const definition of filterToolsForProfile(definitions, input.permissionScope))
 				if (definition.type === "function") usedTools.add(definition.function.name)
-			discoveredTools.clear()
+			if (calledTools.some((name) => discoveredTools.has(name))) discoveredTools.clear()
 		},
 		prepareCommonTools: async () => {
 			const names = [...commonTools].filter(
@@ -227,13 +228,19 @@ export function createRunToolExposure(input: {
 				if (!result) throw new Error("Goal tool is unavailable")
 				return result
 			}
+			if (name === "generate_comic_strip") prepareComicGoal(normalized, owner.sessionId, callId)
 			const goal = getSessionGoal(owner.sessionId)
 			if (goal?.status === "paused" && !GOAL_BOOKKEEPING_TOOLS.has(name))
 				throw new Error("This conversation's goal is paused. Resume or cancel it before starting more work.")
 			if (
-				["tool_job_status", "tool_job_wait", "tool_job_cancel", "loop_results", "read_tool_result"].includes(
-					name,
-				)
+				[
+					"tool_job_status",
+					"tool_job_wait",
+					"tool_job_cancel",
+					"loop_results",
+					"read_tool_result",
+					"comic_strip_get",
+				].includes(name)
 			) {
 				if (options.mode === "async" || options.depends_on?.length)
 					throw new Error("Job control tools require an immediate wait result")
@@ -278,7 +285,10 @@ export function createRunToolExposure(input: {
 				dependencies: options.depends_on ?? [],
 				signal: input.signal,
 				execute:
-					(mode === "wait" && !workflowNames.has(name) && name !== "propose_identity_edit") ||
+					(mode === "wait" &&
+						!workflowNames.has(name) &&
+						name !== "propose_identity_edit" &&
+						name !== "generate_comic_strip") ||
 					name === "set_status"
 						? (signal) => binding.execute(normalized, signal)
 						: undefined,
@@ -418,7 +428,13 @@ export function createRunToolExposure(input: {
 				}
 				discoveredTools.clear()
 				discoveredTools.add(tool)
-				return JSON.stringify({ parent, tool, revealed: true, status: "available" })
+				return JSON.stringify({
+					parent,
+					tool,
+					revealed: true,
+					status: "available",
+					definition: binding.definition,
+				})
 			}
 
 			let binding = bindings.get(name)

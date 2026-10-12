@@ -9,6 +9,7 @@ import type { ExecutionMode } from "../execution-policy"
 import { errorMessage } from "@clara/shared"
 import { isCoordinatorTool, workflowNames } from "../workflows/spec"
 import { getSessionGoal } from "../../chat/goals"
+import { COMIC_AGENT_TOOLS } from "../comic-strips/coordinator"
 
 const executors = new Map<string, ToolJobExecutor>()
 const overrides = new Map<string, (signal: AbortSignal) => Promise<string | ToolResult>>()
@@ -26,6 +27,7 @@ export function getToolJobExecutor(): ToolJobExecutor {
 			},
 			isCoordinator: (job) => isCoordinatorTool(job.name),
 			canResume: (job) =>
+				COMIC_AGENT_TOOLS.has(job.name) ||
 				job.name === "generate_comic_strip" ||
 				workflowNames.has(job.name) ||
 				["generate_video", "generate_clara_animation"].includes(job.name),

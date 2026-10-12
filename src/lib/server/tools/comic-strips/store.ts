@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { ToolJobStore } from "../jobs/store"
-import type { ComicPlan, ComicScene, ComicReference } from "./spec"
+import type { ComicPlan, ComicScene, ComicReference, ComicRequest } from "./spec"
 
 export interface ComicTask {
 	scene_id: string
@@ -10,6 +10,8 @@ export interface ComicTask {
 	references?: ComicReference[]
 	references_resolved?: boolean
 	reference_assets?: { asset_id: string; label: string; kind: "image" | "video" }[]
+	identity_assets?: { asset_id: string; character: string }[]
+	attempt?: number
 }
 export interface ComicManifestScene {
 	id: string
@@ -31,6 +33,11 @@ export interface ComicRecord {
 	completed_tasks: string[]
 	profile?: Record<string, unknown>
 	error?: string
+	version?: 2
+	request?: ComicRequest
+	phase?: "planning" | "generating" | "reviewing" | "narrating" | "publishing"
+	current_scene?: string
+	reviews?: Record<string, { asset_id: string; accepted: boolean; reason: string; retry_prompt?: string }>
 }
 /** Per-user storage: immutable recipe and task arguments, durable partial outputs. */
 export class ComicStore {

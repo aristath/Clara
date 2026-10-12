@@ -6,7 +6,10 @@ import { generateQwenImage } from "../integrations/imagegen"
 import { saveAssetBuffer, getAsset } from "../chat/assets"
 import { createRunToolExposure } from "../chat/tool-exposure"
 
-vi.mock("../integrations/imagegen", () => ({ generateQwenImage: vi.fn() }))
+vi.mock("../integrations/imagegen", async (original) => ({
+	...(await original<typeof import("../integrations/imagegen")>()),
+	generateQwenImage: vi.fn(),
+}))
 vi.mock("../chat/assets", async (original) => ({
 	...(await original<typeof import("../chat/assets")>()),
 	saveAssetBuffer: vi.fn(),
@@ -240,4 +243,15 @@ describe("image tools", () => {
 		).rejects.toThrow("no img2img strength")
 		expect(generateQwenImage).not.toHaveBeenCalled()
 	})
+})
+
+it("retains completed backend identity if asset storage fails instead of admitting a replayable failure", async () => {
+	vi.mocked(generateQwenImage).mockResolvedValueOnce({ buffer: Buffer.from("png"), jobId: "completed-job" })
+	vi.mocked(saveAssetBuffer).mockRejectedValueOnce(new Error("Disk full"))
+	const result = await tool("generate_image").execute({ prompt: "A scene" })
+	expect(result).toMatchObject({
+		ok: false,
+		data: { outcomeUnknown: true, image_job_id: "completed-job", backend_status: "completed" },
+	})
+	expect(generateQwenImage).toHaveBeenCalledOnce()
 })
