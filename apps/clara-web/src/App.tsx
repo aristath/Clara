@@ -19,6 +19,7 @@ function titleForPath(path: string): string {
 
 const Chat = lazy(() => import("./routes/Chat").then((module) => ({ default: module.Chat })))
 const MediaLibrary = lazy(() => import("./routes/MediaLibrary").then((module) => ({ default: module.MediaLibrary })))
+const ComicStrip = lazy(() => import("./routes/ComicStrip").then((module) => ({ default: module.ComicStrip })))
 const Diagnostics = lazy(() => import("./routes/Diagnostics").then((module) => ({ default: module.Diagnostics })))
 const Overview = lazy(() => import("./routes/Overview").then((module) => ({ default: module.Overview })))
 const SettingsView = lazy(() => import("./routes/SettingsView").then((module) => ({ default: module.SettingsView })))
@@ -62,6 +63,7 @@ export function App() {
 						<Route path="/archive" element={<Navigate to="/chat" replace />} />
 						<Route path="/files" element={<FilesView />} />
 						<Route path="/media" element={<MediaLibrary />} />
+						<Route path="/comic-strip" element={<ComicStrip />} />
 						<Route path="/artifacts" element={<Navigate to="/media" replace />} />
 						<Route path="/profile" element={<Profile />} />
 						<Route path="/settings" element={<SettingsView />} />

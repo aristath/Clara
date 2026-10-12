@@ -192,7 +192,7 @@ export async function publishComic(record: ComicRecord) {
 		}))
 	return {
 		ok: true,
-		text: `Comic strip completed: [Download ${record.plan.title.replaceAll("[", "").replaceAll("]", "")}](${asset.url})`,
+		text: `Comic strip completed: [Play ${record.plan.title.replaceAll("[", "").replaceAll("]", "")}](/app/comic-strip?asset=${encodeURIComponent(asset.id)}) · [Download JSON](${asset.url})`,
 		data: { comic_strip_id: record.id, asset_id: asset.id, manifest },
 		artifacts: [{ type: "comic_strip", id: asset.id, url: asset.url }],
 	}
