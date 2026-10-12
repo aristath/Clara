@@ -96,7 +96,7 @@ export function SystemBar() {
 							<ResourceMeter
 								label={`${label} load`}
 								value={online ? gpu.loadPercent : null}
-								detail={`${identity}${gpu.loadSource === "visible-processes" ? " · Activity of readable GPU processes" : ""}`}
+								detail={`${identity}${gpu.loadSource === "visible-processes" ? " · Activity of readable GPU processes" : ""}${gpu.loadError ? ` · ${gpu.loadError}` : ""}`}
 							/>
 						</div>
 					)

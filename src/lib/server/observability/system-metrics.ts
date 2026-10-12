@@ -91,15 +91,73 @@ interface IntelMetric {
 	totalBytes: number | null
 	loadPercent: number | null
 	loadSource?: "device" | "visible-processes" | null
+	loadError?: string | null
+}
+
+/** Host samples must be complete, recent and explicitly device-wide. */
+export function parseIntelSnapshot(value: unknown, now = Date.now()): IntelMetric[] {
+	if (!value || typeof value !== "object") throw new Error("Invalid Intel telemetry file")
+	const snapshot = value as { sampledAt?: unknown; devices?: unknown; error?: unknown }
+	if (typeof snapshot.sampledAt !== "number" || !Number.isFinite(snapshot.sampledAt))
+		throw new Error("Invalid Intel telemetry timestamp")
+	if (now - snapshot.sampledAt > 6000 || snapshot.sampledAt > now + 2000)
+		throw new Error("Intel telemetry sample is stale")
+	if (snapshot.error)
+		throw new Error(typeof snapshot.error === "string" ? snapshot.error : "Intel telemetry collection failed")
+	if (!Array.isArray(snapshot.devices) || !snapshot.devices.length)
+		throw new Error("No Intel device telemetry available")
+	return snapshot.devices.map((value: unknown) => {
+		if (!value || typeof value !== "object") throw new Error("Invalid Intel device telemetry")
+		const device = value as IntelMetric
+		if (typeof device.id !== "string" || !/^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/.test(device.id))
+			throw new Error("Invalid Intel device identity")
+		for (const key of ["usedBytes", "totalBytes", "loadPercent"] as const) {
+			if (
+				device[key] !== null &&
+				(typeof device[key] !== "number" || !Number.isFinite(device[key]) || device[key] < 0)
+			)
+				throw new Error("Invalid Intel telemetry counter")
+		}
+		if (device.loadPercent !== null && (device.loadPercent > 100 || device.loadSource !== "device"))
+			throw new Error("Intel load is not a device-wide counter")
+		return {
+			...device,
+			loadSource: device.loadPercent === null ? null : ("device" as const),
+			loadError:
+				device.loadPercent === null ? (device.loadError ?? "Intel engine activity counters unavailable") : null,
+		}
+	})
 }
 
 async function intelMetrics(): Promise<IntelMetric[]> {
+	let error = "Intel host telemetry service is unavailable"
+	const paths = process.env.CLARA_INTEL_METRICS_PATH
+		? [process.env.CLARA_INTEL_METRICS_PATH]
+		: ["/run/host/run/clara/gpu-metrics.json", "/run/clara/gpu-metrics.json"]
+	for (const path of paths) {
+		try {
+			const raw = await readFile(path, "utf8")
+			return parseIntelSnapshot(JSON.parse(raw) as unknown)
+		} catch (failure) {
+			if ((failure as NodeJS.ErrnoException).code !== "ENOENT") {
+				error = failure instanceof Error ? failure.message : "Intel telemetry file could not be read"
+				break
+			}
+		}
+	}
+	// Preserve fresh VRAM readings if the host collector is down. A partial
+	// process-based load must not masquerade as a whole-device measurement.
 	try {
 		const { stdout } = await exec("python3", [join(appRoot(), "scripts/clara-intel-metrics.py")], {
 			timeout: 1500,
 			maxBuffer: 64 * 1024,
 		})
-		return JSON.parse(stdout) as IntelMetric[]
+		return (JSON.parse(stdout) as IntelMetric[]).map((device) => ({
+			...device,
+			loadPercent: null,
+			loadSource: null,
+			loadError: error,
+		}))
 	} catch {
 		return []
 	}
@@ -153,6 +211,14 @@ async function readGpus(): Promise<SystemGpuMetric[]> {
 						: memory(intelMetric?.usedBytes ?? vramUsed, intelMetric?.totalBytes ?? vramTotal),
 				loadPercent,
 				loadSource: loadPercent === null ? null : (intelMetric?.loadSource ?? "device"),
+				...(vendor === "0x8086"
+					? {
+							loadError:
+								loadPercent === null
+									? (intelMetric?.loadError ?? "Intel device telemetry unavailable")
+									: null,
+						}
+					: {}),
 			}
 		}),
 	)

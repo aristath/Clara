@@ -1,11 +1,15 @@
-"""Read Intel local VRAM via Level Zero Sysman, without third-party Python packages.
+"""Read Intel VRAM and device activity via Level Zero Sysman, without Python packages.
 
 ABI definitions: https://github.com/oneapi-src/level-zero/blob/master/include/zes_api.h
 Unsupported counters are omitted rather than reported as zero.
 """
 
+import argparse
 import ctypes as c
 import json
+import os
+import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -209,12 +213,65 @@ def read_metrics():
                     "usedBytes": used if total else None,
                     "loadPercent": load,
                     "loadSource": "device" if load is not None else None,
+                    "loadError": (
+                        None if load is not None else "Intel engine activity counters unavailable"
+                    ),
                 }
             )
     return result
 
 
+def snapshot():
+    """The host service publishes device counters only, never partial client activity."""
+    try:
+        devices = read_metrics()
+        error = None if devices else "No Intel device telemetry available"
+    except Exception as exc:
+        devices = []
+        error = f"Intel telemetry failed: {exc}"
+    return {"sampledAt": int(time.time() * 1000), "devices": devices, "error": error}
+
+
+def publish(path, value):
+    """Readers see either the complete previous sample or the complete new one."""
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
+            temporary = Path(file.name)
+            json.dump(value, file)
+            file.write("\n")
+            file.flush()
+            os.fchmod(file.fileno(), 0o644)
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def watch(path):
+    previous_error = None
+    while True:
+        started = time.monotonic()
+        value = snapshot()
+        publish(path, value)
+        error = value["error"] or next(
+            (device.get("loadError") for device in value["devices"] if device.get("loadError")),
+            None,
+        )
+        if error != previous_error:
+            print(error or "Intel device telemetry recovered", file=sys.stderr, flush=True)
+            previous_error = error
+        time.sleep(max(0, 2 - (time.monotonic() - started)))
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--watch", action="store_true")
+    parser.add_argument("--output", type=Path, default=Path("/run/clara/gpu-metrics.json"))
+    args = parser.parse_args()
+    if args.watch:
+        watch(args.output)
+        sys.exit(0)
     try:
         metrics = read_metrics()
         before = client_counters()

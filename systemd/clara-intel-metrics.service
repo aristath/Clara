@@ -1,0 +1,24 @@
+[Unit]
+Description=Clara Intel GPU device telemetry
+After=systemd-udev-settle.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/python3 /usr/local/libexec/clara-intel-metrics.py --watch --output /run/clara/gpu-metrics.json
+RuntimeDirectory=clara
+RuntimeDirectoryMode=0755
+UMask=0022
+Restart=always
+RestartSec=2
+CapabilityBoundingSet=CAP_PERFMON
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
