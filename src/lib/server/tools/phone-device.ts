@@ -1,6 +1,6 @@
 import type { Database as DatabaseType } from "better-sqlite3"
 import { getAppHandle, type AppHandle } from "$lib/server/core/app-db"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { currentUserId } from "$lib/server/core/users"
 import { getAssetWithSha256 } from "$lib/server/chat/assets"
 import { readWorkspaceFile } from "$lib/server/files/workspace"
@@ -159,7 +159,7 @@ export function queuePhoneMessage(
 	args: MessageArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const command = queuePhoneDeviceCommand(
@@ -180,7 +180,7 @@ export function queuePhoneCall(
 	args: CallArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const command = queuePhoneDeviceCommand(
@@ -197,7 +197,7 @@ export function queuePhoneCallPlace(
 	args: CallArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const command = queuePhoneDeviceCommand(
@@ -224,7 +224,7 @@ export function queuePhoneAlarm(
 	args: AlarmArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const hour = optionalFiniteNumberArg(args.hour, "hour")
@@ -256,7 +256,7 @@ export function queuePhoneTimer(
 	args: TimerArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const seconds = optionalFiniteNumberArg(args.seconds, "seconds")
@@ -275,7 +275,7 @@ export function queuePhoneFlashlight(
 	args: FlashlightArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	if (typeof args.enabled !== "boolean") throw new Error("flashlight_state_required")
@@ -293,7 +293,7 @@ export function queuePhoneVolume(
 	args: VolumeArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const stream = requiredStringArg(args.stream, "stream")
@@ -320,7 +320,7 @@ export function queuePhoneMediaControl(
 	args: MediaControlArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const action = requiredStringArg(args.action, "action")
@@ -345,7 +345,7 @@ export function queuePhoneDoNotDisturb(
 	args: DoNotDisturbArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const mode = requiredStringArg(args.mode, "mode")
@@ -370,7 +370,7 @@ export function queuePhoneAppOpen(
 	args: AppOpenArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const command = queuePhoneDeviceCommand(
@@ -387,7 +387,7 @@ export function queuePhoneSettingsOpen(
 	args: SettingsOpenArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const page = requiredStringArg(args.page, "page")
@@ -425,7 +425,7 @@ export function queuePhoneLinkOpen(
 	args: LinkOpenArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const command = queuePhoneDeviceCommand(
@@ -442,7 +442,7 @@ export function queuePhoneEmailCompose(
 	args: EmailComposeArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const command = queuePhoneDeviceCommand(
@@ -466,7 +466,7 @@ export function queuePhoneContactOpen(
 	args: ContactOpenArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const command = queuePhoneDeviceCommand(
@@ -499,7 +499,7 @@ export async function queuePhoneDocumentOpen(
 	args: DocumentOpenArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	lookup: PhoneDocumentLookup = phoneDocumentLookup,
 ): Promise<Record<string, unknown>> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
@@ -539,7 +539,7 @@ export function queuePhoneClipboardRead(
 	args: DeviceArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const command = queuePhoneDeviceCommand(
@@ -556,7 +556,7 @@ export function queuePhoneClipboardWrite(
 	args: ClipboardWriteArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	const command = queuePhoneDeviceCommand(
@@ -674,7 +674,7 @@ export function queuePhoneAccessibilityWorkflow(
 	args: AccessibilityArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = resolvePhoneDevice(optionalPhoneDeviceId(args.device_id), userId, app)
 	if (!Array.isArray(args.allowed_packages)) throw new Error("accessibility_packages_invalid")

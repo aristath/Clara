@@ -1,9 +1,12 @@
+import { resetTestChatFiles } from "../chat/file-test-support"
+import { chatStore } from "../chat/file-store"
+import { fixtureSession } from "../chat/file-test-support"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { GoalStore } from "../chat/goals"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { ToolJobStore } from "./jobs/store"
 import { goalTools } from "./goals"
-type Handle = ReturnType<typeof import("../core/user-db").createSessionsDb>
+type Handle = ReturnType<typeof import("../core/user-db").createUserStateDb>
 const mocks = vi.hoisted(() => ({
 	handle: null as unknown as Handle,
 	start: vi.fn(),
@@ -12,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock("../core/user-db", async (original) => ({
 	...(await original<typeof import("../core/user-db")>()),
-	getSessionsHandle: () => mocks.handle,
+	getUserStateHandle: () => mocks.handle,
 }))
 vi.mock("../chat/message-queue", () => ({ startChatMessageQueue: mocks.start }))
 vi.mock("./jobs/service", () => ({
@@ -20,10 +23,11 @@ vi.mock("./jobs/service", () => ({
 	getToolJobExecutor: () => ({ cancel: mocks.cancel, store: new ToolJobStore(mocks.handle.db) }),
 }))
 beforeEach(async () => {
+	resetTestChatFiles(chatStore())
 	vi.clearAllMocks()
-	const { createSessionsDb } = await import("../core/user-db")
-	mocks.handle = createSessionsDb(":memory:")
-	mocks.handle.stmts.insertSession.run("chat", "Chat", 1, 1, null)
+	const { createUserStateDb } = await import("../core/user-db")
+	mocks.handle = createUserStateDb(":memory:")
+	fixtureSession(chatStore(), "chat", "Chat", 1, 1, null)
 	mocks.dispatch.mockImplementation((input: Parameters<ToolJobStore["create"]>[0]) => {
 		const job = new ToolJobStore(mocks.handle.db).create(input)
 		return Promise.resolve({ ok: true, text: "Accepted", data: { job_id: job.id } })

@@ -276,13 +276,18 @@ it("selects one listening chat from the top bar and keeps it assigned while brow
 it("resolves multiple old listening preferences into one selected chat on the first focus claim", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { createChatSession, getPublicChatSession } = await import("$lib/server/chat/sessions")
-	const { getSessionsHandle } = await import("$lib/server/core/user-db")
+	const { chatStore } = await import("$lib/server/chat/file-store")
 	const { focusedVoiceTarget } = await import("$lib/server/audio/voice-focus")
 	const other = runWithUserContext("ari", () => {
 		const chat = createChatSession("Legacy listening chat")
-		const stmts = getSessionsHandle().stmts
-		stmts.updateSessionMeta.run(JSON.stringify({ listening_mode: "wake" }), Date.now() - 1, chat.id)
-		stmts.updateSessionMeta.run(JSON.stringify({ listening_mode: "always-on" }), Date.now(), voiceSessionId)
+		chatStore().update(chat.id, (c) => {
+			c.metadata.meta.listening_mode = "wake"
+			c.metadata.updated_at = Date.now() - 1
+		})
+		chatStore().update(voiceSessionId, (c) => {
+			c.metadata.meta.listening_mode = "always-on"
+			c.metadata.updated_at = Date.now()
+		})
 		return chat.id
 	})
 	await page.reload()

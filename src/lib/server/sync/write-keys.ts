@@ -6,10 +6,10 @@
  * the data the writes target). Created in user-db.ts DDL; pruned on access.
  */
 
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 
 const WRITE_KEY_TTL_MS = 24 * 60 * 60 * 1000
-type SessionsHandle = ReturnType<typeof getSessionsHandle>
+type SessionsHandle = ReturnType<typeof getUserStateHandle>
 
 export interface WriteKeyOutcome {
 	/** True when this idemKey was already accepted — `ack` is the original response. */
@@ -21,7 +21,7 @@ export interface WriteKeyOutcome {
  * Look up an idemKey. When unseen, records it (with the pending ack recorded
  * later via `recordWriteAck`) and returns {seen: false}.
  */
-export function checkWriteKey(idemKey: string, handle: SessionsHandle = getSessionsHandle()): WriteKeyOutcome {
+export function checkWriteKey(idemKey: string, handle: SessionsHandle = getUserStateHandle()): WriteKeyOutcome {
 	pruneWriteKeys(handle)
 	const row = handle.db.prepare(`SELECT ack_json FROM write_keys WHERE idem_key = ?`).get(idemKey) as
 		| { ack_json: string }
@@ -40,7 +40,7 @@ export function checkWriteKey(idemKey: string, handle: SessionsHandle = getSessi
 }
 
 /** Store the ack for a previously-seen key (or the ack once the write completes). */
-export function recordWriteAck(idemKey: string, ack: unknown, handle: SessionsHandle = getSessionsHandle()): void {
+export function recordWriteAck(idemKey: string, ack: unknown, handle: SessionsHandle = getUserStateHandle()): void {
 	handle.db.prepare(`UPDATE write_keys SET ack_json = ? WHERE idem_key = ?`).run(JSON.stringify(ack), idemKey)
 }
 

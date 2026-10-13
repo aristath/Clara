@@ -31,7 +31,7 @@ try {
 	appDb.close()
 }
 
-const sessions = new Database(join(claraDir, "users", user, ".sessions.sqlite"))
+const sessions = new Database(join(claraDir, "users", user, ".state.sqlite"))
 const notificationQuery = sessions.prepare(
 	`SELECT record_key, id, active, payload_json FROM phone_notifications
 	 WHERE device_pubkey = ? AND package_name = ? ORDER BY updated_at DESC`,

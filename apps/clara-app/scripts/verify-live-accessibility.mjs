@@ -31,7 +31,7 @@ try {
 	appDb.close()
 }
 
-const sessions = new Database(join(claraDir, "users", user, ".sessions.sqlite"))
+const sessions = new Database(join(claraDir, "users", user, ".state.sqlite"))
 const id = randomUUID()
 const now = Date.now()
 const payload = {

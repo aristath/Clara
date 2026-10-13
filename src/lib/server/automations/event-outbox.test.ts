@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import { createAutomationEventDispatcher, type AutomationEventDispatcher } from "./dispatcher"
 import {
 	enqueueAutomationEvent,
@@ -29,7 +29,7 @@ describe("durable automation event outbox", () => {
 	beforeEach(() => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)
-		db = createSessionsDb(":memory:").db
+		db = createUserStateDb(":memory:").db
 	})
 
 	afterEach(async () => {

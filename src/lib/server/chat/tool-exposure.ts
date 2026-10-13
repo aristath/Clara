@@ -105,6 +105,10 @@ export function createRunToolExposure(input: {
 		for (const name of [
 			...GOAL_TOOL_NAMES,
 			...WORKING_MEMORY_TOOLS,
+			"chat_read_file",
+			"chat_write_file",
+			"chat_list_files",
+			"chat_search_files",
 			"scratchpad_read",
 			"scratchpad_write",
 			"scratchpad_list",
@@ -265,6 +269,10 @@ export function createRunToolExposure(input: {
 					"loop_results",
 					"read_tool_result",
 					...WORKING_MEMORY_TOOLS,
+					"chat_read_file",
+					"chat_write_file",
+					"chat_list_files",
+					"chat_search_files",
 					"comic_strip_get",
 				].includes(name)
 			) {
@@ -274,7 +282,11 @@ export function createRunToolExposure(input: {
 					const { getToolJobExecutor } = await import("../tools/jobs/service")
 					getToolJobExecutor().store.assertNotAncestor(input.toolContext.parentJobId, normalized.job_id)
 				}
-				if (name === "read_tool_result" || WORKING_MEMORY_TOOLS.some((tool) => tool === name)) {
+				if (
+					name === "read_tool_result" ||
+					WORKING_MEMORY_TOOLS.some((tool) => tool === name) ||
+					["chat_read_file", "chat_write_file", "chat_list_files", "chat_search_files"].includes(name)
+				) {
 					const result = await callBuiltinTool(name, normalized, {
 						...input.toolContext,
 						sessionId: owner.sessionId,

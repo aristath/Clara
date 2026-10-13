@@ -633,6 +633,7 @@ export interface UserPreferences {
 	workspace: string
 	/** Owned breathing preset filename; empty disables idle breathing. */
 	defaultBreathingPreset?: string
+	/** Legacy client field; Core ignores it and always uses rolling context. */
 	contextCompaction?: {
 		enabled?: boolean
 		model?: string

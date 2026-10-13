@@ -1,6 +1,6 @@
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 
-type SessionsHandle = ReturnType<typeof getSessionsHandle>
+type SessionsHandle = ReturnType<typeof getUserStateHandle>
 
 export type MobileNotificationKind = "chat" | "proactive" | "problem"
 
@@ -44,7 +44,7 @@ function trimmed(value: string, name: string, max: number): string {
 /** Queue a durable, deduplicated notification in the current user's database. */
 export function enqueueMobileNotification(
 	input: MobileNotificationInput,
-	handle: SessionsHandle = getSessionsHandle(),
+	handle: SessionsHandle = getUserStateHandle(),
 ): number {
 	const db = handle.db
 	const now = input.createdAt ?? Date.now()
@@ -92,7 +92,7 @@ export function enqueueMobileNotification(
 export function pendingMobileNotifications(
 	devicePubkey: string,
 	now = Date.now(),
-	handle: SessionsHandle = getSessionsHandle(),
+	handle: SessionsHandle = getUserStateHandle(),
 ): MobileNotificationRow[] {
 	const pubkey = trimmed(devicePubkey, "devicePubkey", 200)
 	const db = handle.db
@@ -117,7 +117,7 @@ export function acknowledgeMobileNotifications(
 	devicePubkey: string,
 	notificationIds: number[],
 	deliveredAt = Date.now(),
-	handle: SessionsHandle = getSessionsHandle(),
+	handle: SessionsHandle = getUserStateHandle(),
 ): number {
 	const pubkey = trimmed(devicePubkey, "devicePubkey", 200)
 	const ids = [...new Set(notificationIds)].filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, 200)

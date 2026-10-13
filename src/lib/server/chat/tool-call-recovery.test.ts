@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 import { executeToolCalls } from "./tool-execution"
-import { toCompactionWireMessages, toWireMessages } from "./messages"
+import { toPlanningWireMessages, toWireMessages } from "./messages"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import type { ToolCallPart, ToolResultPart } from "@clara/shared"
 
@@ -49,7 +49,7 @@ describe("malformed native tool-call recovery", () => {
 						]
 					: source === "saved history"
 						? await toWireMessages(stored)
-						: toCompactionWireMessages(stored)
+						: toPlanningWireMessages(stored)
 			const originalHistory = structuredClone(history)
 			const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
 				for (const message of request.messages) {

@@ -1,10 +1,10 @@
 # Chat system
 
 Chat owns sessions, durable multipart messages, assistant runs, tool continuations,
-context snapshots, and replay. The web and Android clients use shared content and
+rolling context, and replay. The web and Android clients use shared content and
 stream contracts. The HTTP API offers structured and plain-text stream formats.
 Substantive work can use [conversation goals](chat-goals.md), saved server-side
-in session metadata and restored across context compaction and job continuations.
+in session metadata and restored across context rollover and job continuations.
 
 ## Sending, queueing, and steering
 
@@ -49,7 +49,7 @@ Send `X-Clara-Chat-Stream: structured` for newline-delimited JSON with
 transport; activity and audio meters use SSE separately.
 
 Structured events include text, context usage, notices, paired tool calls/results,
-image/audio parts, steering, context snapshot commits, and errors. `eventIndex`
+image/audio parts, steering, and errors. `eventIndex`
 provides a replay cursor. [The shared stream parser](../packages/clara-shared/src/streams.ts)
 and [event types](../packages/clara-shared/src/types.ts) define the full shapes.
 The parser accumulates one ordered `MessageContent`; prose previews are derived
@@ -119,118 +119,41 @@ Host playback is distinct from browser playback. See [images](images.md),
 [voice](voice.md), and [Android attachments](android-attachments.md).
 
 Assets live in `~/.clara/users/<user-id>/assets/` with metadata in that user's
-`.sessions.sqlite`. Shared workspace uploads live under `Incoming/Web` or
+`.state.sqlite`. Shared workspace uploads live under `Incoming/Web` or
 `Incoming/Android`. See [storage](storage.md).
 
-## Context compaction and transcript preservation
+## Rolling context and conversation files
 
-Context capacity comes from provider/router metadata or a trusted `contextSize`
-override. Zero means discover the model limit, not unlimited context. Metadata
-is cached at most 60 seconds and authoritative model removal invalidates it.
-If capacity is unknown and no override exists, dispatch fails with a configuration
-error. The safety guard remains active when automatic summarization is disabled.
+Every conversation is a Markdown file under `~/.clara/users/<user-id>/chats/`.
+[The format and migration contract](markdown-chats.md) describe headers, metadata,
+private/archived/internal conversations, streaming files and durable receipts.
 
-Default policy reserves 25% of capacity, keeps up to 16,000 recent tokens, and
-requests an 8,000-token summary. Core checks the complete request before each
-model call, including tool continuations, and considers actual provider usage
-after responses. System content, tool schemas, multimodal input, and tool output
-all contribute to the estimate. The latest user turn and delivered steers remain
-protected. Recent native tool calls and results stay paired.
+Capacity comes from provider/router metadata or a configured `contextSize` ceiling.
+Zero discovers the model limit. When both are unavailable, Core plans against
+16,384 tokens. The existing safety estimate and margin remain unchanged. Response
+headroom is at most 64,000 tokens and a quarter of the effective window.
 
-Persistent compaction does **not** replace or delete the raw transcript:
+[rolling-context.ts](../src/lib/server/chat/rolling-context.ts) drops the oldest
+optional exchanges until the complete request fits. System instructions, the latest
+user request, delivered steers and required recovery references remain protected;
+tool calls/results stay paired. Reasoning remains archived and is excluded from
+normal replay. An essential-input overflow fails explicitly rather than deleting
+the current request. Retained messages are selected before image bytes are loaded.
 
-1. [compaction.ts](../src/lib/server/chat/compaction.ts) summarizes older completed model/tool exchanges
-   from the current working context with a bounded request and an explicit untrusted-transcript boundary.
-2. [context-store.ts](../src/lib/server/chat/context-store.ts) transactionally
-   stores the summary, raw-source links, retained tail, and a new active snapshot.
-   A changed snapshot causes a stale-commit refusal rather than overwriting it.
-3. Core emits `context_snapshot_committed` with `snapshotId` and
-   `summaryMessageIds`. Clients refresh context indicators; they do not PUT a
-   shortened transcript back to the messages route.
-4. Summary sources remain retrievable with `read_chat_messages(summary_id=...)`.
-   Nested summaries retain links to original raw messages.
-
-Before the next model request, a completed exchange is finalized and its
-continuation receives a new assistant row through the existing stream protocol.
-An ongoing user-visible run can therefore contain multiple durable exchanges.
-Automatic compaction keeps the current request, delivered steering messages and
-the newest completed exchange verbatim, including native tool pairs and images.
-Older completed exchanges within the same user turn are eligible for summarization.
-A previous summary alone is never rewritten as though new work occurred.
-
-Manual compaction uses `POST /api/sessions/[id]/compact`; active summaries are
-readable at `/context-summaries`. The messages PUT/DELETE routes still exist for
-explicit user history edits, independently of compaction.
-
-Planning estimates use calibrated UTF-8/token ratios; dispatch uses more
-conservative allowances for identifiers, structured JSON, non-ASCII, and media.
-They are approximations because the provider lacks a preflight tokenizer.
-Successful provider usage remains authoritative for the completed request.
+There are no generated summaries, context snapshots, chat embeddings or compaction
+jobs. The archive is unchanged by context selection. `chat_read_file`,
+`chat_search_files`, `chat_list_files` and `chat_write_file` operate only inside the
+owning user's chats directory. Reads and searches enforce private-chat locks;
+edits require a matching file hash and an inactive conversation. Complete tool
+arguments/results stay in the transcript while model projections remain bounded.
+`read_chat_messages` remains available for exact IDs and ranges. Archived legacy
+summaries stay in the file for safekeeping and never enter the rolling window.
 
 ## Overflow recovery and large tool output
 
-If summarization fails, returns an empty response or produces an oversized
-candidate, Clara continues by removing the oldest completed exchanges from the
-active model context. Current requests and steering remain intact, with newest
-work retained whenever it fits. Native tool calls, results and image observations
-belong to the same durable exchange and are evicted together. The trimming target
-leaves headroom for more work.
-
-The retained message IDs and covered-history boundary are saved in the existing
-context snapshot tables. Restarting restores that trimmed view without reloading
-the discarded context. Raw transcript messages and canonical tool results remain
-available. A trim creates no semantic summary or retrieval-only placeholder.
-Summarization is retried after at least five more model requests, while additional
-trimming remains available throughout that interval. If snapshot storage itself
-fails, the in-memory emergency projection still permits work to continue.
-System instructions, tool schemas and protected requests still have to fit the
-provider's capacity; history trimming cannot reduce those essential inputs.
-
-Tool output uses a shared bounded model view, while full job results and arguments
-remain in the job ledger. Normal execution, background delivery, status/wait/cancel,
-recovery, and loop pages return durable references instead of injecting large outputs.
-The per-result byte budget is at most 12,000 and adapts to the model window during
-execution and recovery. Recovery checkpoints have an aggregate budget and paged
-manifests; their data is an assistant observation, separate from short trusted system
-instructions. Completed and unknown matching accepted jobs are reused during
-recovery after argument normalization, including calls with new provider IDs.
-
-Checkpoints are saved before model dispatch. Incorporation markers are recorded
-only after a model turn succeeds, and identify the result version and outcomes
-actually presented. A restart can recover the same manifest without copying output.
-The essential inputs are checked before compaction; the final assembled request is
-checked again before dispatch, reserving response space and reporting the token
-cost of instructions, schemas, user requests, and observations when it cannot fit.
-
-Non-job oversized output uses managed storage with SHA-256 and session ownership;
-filesystem failure falls back to database retention. The normal model byte limit
-also applies when both storage paths fail, with an explicit receipt telling the
-model to inspect existing state before continuing. Full managed output remains
-pinned while its conversation, queued request, or owning workflow is unfinished.
-After those pins end, the 30-day retention threshold permits cleanup. Repeated
-materialization of the same session/call/content reuses its saved reference.
-`read_tool_result` reads exact output in pages of at most 4,000 UTF-8 bytes;
-job/loop references reuse their canonical records and have no independent expiry.
-See [managed result files](../src/lib/server/chat/tool-result-files.ts) and
-[tool jobs](tool-jobs.md#bounded-model-context).
-
-Recovery metadata is logged in user-private `context-recovery.jsonl` (1 MiB plus
-one rotated file) without conversation bodies/media. See [run logging](run-logging.md).
-
-## Search, privacy, and notifications
-
-`search_previous_chats` combines lexical search with optional embedding search.
-It includes durable autonomy transcripts while keeping internal sessions out of
-ordinary chat navigation. `read_chat_messages` retrieves precise raw ranges or
-summary sources. See [memory and recall](memory.md).
-
-Private chats store a scrypt password verifier; unlock state is per user/session
-in memory and expires on process restart. Privacy/unlock APIs gate protected
-history and execution with 423 when locked. Privacy is access control, not
-at-rest transcript encryption or OS isolation from the service owner.
-Archived/locked sessions retain queued work until usable again.
-
-System notifications use a reserved per-user session and durable paired-device
-delivery. They do not count as foreground chat activity or trigger ordinary chat
-completion feedback loops. Phone alerts and retained notification awareness are
-separate data flows; see [notifications](notifications.md).
+The rolling window is checked before every provider request, including tool
+continuations. A provider context rejection before output can reduce the planning
+window and retry the same request; a rejection after streamed output is terminal.
+Oversized tool outputs remain complete in the conversation file. Model projection
+uses bounded text and result references, and explicit history/result reads page
+through the full data. Retrieving a page does not authorize repeating the action.

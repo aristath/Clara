@@ -3,8 +3,8 @@
 The data root is `~/.clara`, derived from the process owner's home in
 [paths.ts](../src/lib/server/core/paths.ts). `@/` always expands to it.
 The user's `workspace` preference does not redirect databases or Clara Files.
-Conversation [goals](chat-goals.md) live in the user's existing `sessions.meta.goal`
-JSON. Goals and their queue continuations use server-owned SQLite storage; browser
+Conversation [goals](chat-goals.md) live in the user's Markdown front matter `meta.goal`.
+Goals and their queue continuations use server-owned files; browser
 storage is not involved.
 `CLARA_APP_ROOT` changes the checkout/resource root, not the data root.
 
@@ -34,26 +34,28 @@ See [playbooks](playbooks.md) and [playbook queue](playbook-queue.md).
 
 ## User-private state
 
-`users/<user-id>/.sessions.sqlite` uses WAL and owns:
+`users/<user-id>/chats/<conversation-id>.md` owns complete conversations and
+metadata: titles, privacy, archive state, goals, reactions, receipts and structured
+content. `.live/` persists streaming output; `.queue/` and `.runs/` persist accepted
+sends and run state. `.sync/` contains hashes and phone revision/delete cursors,
+without duplicating transcript bodies. See [Markdown chats](markdown-chats.md).
 
-- sessions, raw messages, reactions, privacy state, chat stream replay, run
-  records, and durable chat queue;
-- context snapshots, summaries, source links, and tool-result metadata;
-- durable tool jobs, results, dependencies, failure-delivery outbox, ID-only recovery
-  manifests, and per-run/per-result incorporation markers;
-- notification history/delivery state;
-- automation rules, runs, events/outbox, and phone execution grants; and
+`users/<user-id>/.state.sqlite` uses WAL for independent services:
+
+- asset and tool-result metadata;
+- generic tool jobs, results, dependencies, failure delivery and recovery references;
+- notification delivery, automation rules/runs, and phone execution grants; and
 - device-scoped phone notifications, contacts, calendar links, context, health,
-  commands, and audit.
+  commands and audit.
 
-[user-db.ts](../src/lib/server/core/user-db.ts) and domain stores initialize these
-tables. `users/clara/` holds generic autonomy history; normal users each have
-user-autonomy history.
+The migration copies this independent state from the legacy database and removes
+its chat schema. The original `.sessions.sqlite` remains untouched for safekeeping;
+Core does not use it after cutover. `users/clara/` holds generic autonomy history,
+and normal users each have user-autonomy history.
 
 Other user files are `settings.json`, `assets/`, `breathing-presets/`,
 `working-memory/<conversation-ID-hash>.md`, `himalaya/results/`, and bounded
-`context-recovery.jsonl` diagnostics. Conversation memory is loaded from files before
-model requests and retained across compaction/restarts. Assets are
+`context-recovery.jsonl` diagnostics. Conversation recall reads Markdown directly. Assets are
 indexed by the user's database. Images/speech are ordinary assets; breathing WAVs
 have separate preset metadata. The [media library](media-library.md) combines
 both catalogs without duplicating presets; other generated files can be published
@@ -80,5 +82,5 @@ Use SQLite's backup API or stop the app before copying databases: copying only
 Preserve device identity and signing credentials during restoration.
 
 Account for pending uploads/work before removing staging. Raw transcripts and
-assets are durable user content; compaction does not remove them.
+assets are durable user content; context rollover does not remove them.
 See [operations](operations.md) and [run logging](run-logging.md).

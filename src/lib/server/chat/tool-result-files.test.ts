@@ -1,8 +1,10 @@
+import { chatStore } from ".//file-store"
+import { fixtureSession, fixtureMessage } from ".//file-test-support"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { createSessionsDb } from "../core/user-db"
+import { createUserStateDb } from "../core/user-db"
 import { ToolJobStore } from "../tools/jobs/store"
 import {
 	cleanupExpiredToolResults,
@@ -15,9 +17,10 @@ import {
 
 function fixture() {
 	const root = mkdtempSync(join(tmpdir(), "clara-tool-results-"))
-	const handle = createSessionsDb(":memory:")
-	handle.stmts.insertSession.run("s1", "Chat", 1, 1, null)
-	const messageId = Number(handle.stmts.insertMessage.run("s1", "assistant", "", 1).lastInsertRowid)
+	const handle = createUserStateDb(":memory:")
+	for (const chat of chatStore().list()) chatStore().delete(chat.metadata.id)
+	fixtureSession(chatStore(), "s1", "Chat", 1, 1, null)
+	const messageId = Number(fixtureMessage(chatStore(), "s1", "assistant", "", 1))
 	return { root, handle, messageId }
 }
 
@@ -38,7 +41,9 @@ describe("tool result files", () => {
 			expect(second.file?.id).toBe(first.file?.id)
 			expect(handle.db.prepare("SELECT count(*) AS n FROM tool_result_files").get()).toEqual({ n: 1 })
 			expect((await readStoredToolResult(first.file!.id, "s1", handle.db, root)).text).toBe("saved")
-			handle.db.prepare("UPDATE sessions SET archived_at=1 WHERE id='s1'").run()
+			chatStore().update("s1", (chat) => {
+				chat.metadata.archived_at = 1
+			})
 			const jobs = new ToolJobStore(handle.db)
 			const job = jobs.create({
 				name: "unfinished",
@@ -172,7 +177,9 @@ describe("tool result files", () => {
 			const unrelated = join(root, "tool-results", "keep.txt")
 			writeFileSync(unrelated, "keep")
 
-			handle.db.prepare("UPDATE sessions SET archived_at=1 WHERE id='s1'").run()
+			chatStore().update("s1", (chat) => {
+				chat.metadata.archived_at = 1
+			})
 			const deleted = await cleanupExpiredToolResults(root, handle.db, Date.UTC(2026, 9, 10))
 
 			expect(deleted).toBe(1)
@@ -266,7 +273,9 @@ describe("tool result files", () => {
 			)
 			const absolute = join(root, saved.file!.path.slice(2))
 			expect(existsSync(absolute)).toBe(true)
-			handle.db.prepare("UPDATE sessions SET archived_at=1 WHERE id='s1'").run()
+			chatStore().update("s1", (chat) => {
+				chat.metadata.archived_at = 1
+			})
 
 			await materializeToolResult(
 				{ sessionId: "s1", messageId, toolCallId: "small", result: "small" },
@@ -307,6 +316,9 @@ describe("tool result files", () => {
 				),
 			).resolves.toEqual({ contextResult: "large", file: null })
 
+			handle.db.exec(
+				"CREATE TEMP TRIGGER reject_result_metadata BEFORE INSERT ON tool_result_files WHEN NEW.session_id = 'missing' BEGIN SELECT RAISE(ABORT, 'metadata write failure'); END",
+			)
 			await expect(
 				materializeToolResult({ sessionId: "missing", toolCallId: "third", result: "large" }, handle.db, {
 					...options,

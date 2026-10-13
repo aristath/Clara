@@ -24,3 +24,22 @@ if (typeof window !== "undefined" && window.localStorage === undefined) {
 	}
 	Object.defineProperty(window, "localStorage", { value: memoryStorage, configurable: true })
 }
+
+// Core tests must never read or mutate a developer's installed Clara data.
+import { vi, afterAll } from "vitest"
+const testData = vi.hoisted(() => ({ directory: "" }))
+vi.mock("node:os", async () => {
+	const { mkdtempSync } = await import("node:fs")
+	const actual = await vi.importActual<typeof import("node:os")>("node:os")
+	const { join } = await import("node:path")
+	const directory = mkdtempSync(join(actual.tmpdir(), "clara-unit-home-"))
+	testData.directory = directory
+	return { ...actual, homedir: () => directory }
+})
+
+afterAll(async () => {
+	if (testData.directory) {
+		const { rmSync } = await import("node:fs")
+		rmSync(testData.directory, { recursive: true, force: true })
+	}
+})

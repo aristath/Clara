@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { Identity } from "@clara/shared"
 import { renderUi, type RenderResult } from "@/test/render"
 import { clara } from "../client"
-import { applyContextCompactionModel, SettingsView } from "./SettingsView"
+import { SettingsView } from "./SettingsView"
 
-describe("SettingsView compaction model", () => {
+describe("SettingsView rolling context", () => {
 	let view: RenderResult | null = null
 
 	afterEach(() => {
@@ -16,7 +16,7 @@ describe("SettingsView compaction model", () => {
 		vi.restoreAllMocks()
 	})
 
-	it("loads the independent compaction model into an editable setting", async () => {
+	it("explains rolling context and leaves legacy compaction controls out of settings", async () => {
 		vi.spyOn(clara.settings, "get").mockResolvedValue({
 			llmBaseUrl: "http://localhost:8080/v1",
 			llmApiKey: "local",
@@ -45,14 +45,8 @@ describe("SettingsView compaction model", () => {
 			await new Promise((resolve) => setTimeout(resolve, 0))
 		})
 
-		const label = [...view.container.querySelectorAll("label")].find(
-			(entry) => entry.textContent === "Compaction model",
-		)
-		const input = (label?.htmlFor ? document.getElementById(label.htmlFor) : null) as HTMLInputElement | null
-		expect(input?.value).toBe("summary-model")
-		const patch = vi.fn()
-		applyContextCompactionModel(patch, "chat-model")
-		applyContextCompactionModel(patch, null)
-		expect(patch.mock.calls).toEqual([[{ contextCompactionModel: "chat-model" }], [{ contextCompactionModel: "" }]])
+		expect(view.container.textContent).toContain("Chats are stored as Markdown files")
+		expect(view.container.textContent).not.toContain("Compaction model")
+		expect(view.container.textContent).not.toContain("Automatically compact context")
 	})
 })

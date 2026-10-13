@@ -1,3 +1,9 @@
+import { resetTestChatFiles } from "../../chat/file-test-support"
+import { fixtureAllRows } from "../../chat/file-test-support"
+import { queuedRecords } from "../../chat/queue-store"
+import { allChatRunRecords } from "../../chat/../observability/chat-run-history"
+import { chatStore } from "../../chat/file-store"
+import { fixtureSession, fixtureSessionChange } from "../../chat/file-test-support"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -7,7 +13,7 @@ import { currentUserId } from "../../core/users"
 import type { MCPClientHandle } from "../../integrations/mcp"
 import type { ToolResult } from "../types"
 import { createRunToolExposure } from "../../chat/tool-exposure"
-type Sessions = ReturnType<typeof import("../../core/user-db").createSessionsDb>
+type Sessions = ReturnType<typeof import("../../core/user-db").createUserStateDb>
 const mocks = vi.hoisted(() => ({
 	handle: null as unknown as Sessions,
 	dir: "",
@@ -21,7 +27,7 @@ vi.mock("../../core/user-db", async (original) => {
 	const real = await original<typeof import("../../core/user-db")>()
 	return {
 		...real,
-		getSessionsHandle: () => mocks.handle,
+		getUserStateHandle: () => mocks.handle,
 		db: new Proxy({} as Sessions["db"], {
 			get: (_target, key) => {
 				const value: unknown = Reflect.get(mocks.handle.db, key)
@@ -117,6 +123,7 @@ let service: typeof import("../jobs/service")
 let queue: typeof import("../../chat/message-queue")
 let runtime: typeof import("./runtime")
 beforeEach(async () => {
+	resetTestChatFiles(chatStore())
 	vi.clearAllMocks()
 	requests.length = 0
 	mocks.denied = []
@@ -124,10 +131,13 @@ beforeEach(async () => {
 	mocks.defaultReasoningEffort = "xhigh"
 	mocks.dir = mkdtempSync(join(tmpdir(), "clara-worker-runtime-"))
 	writeFileSync(join(mocks.dir, "source.txt"), "FILE_MARKER")
-	const { createSessionsDb } = await import("../../core/user-db")
-	mocks.handle = createSessionsDb(":memory:")
-	mocks.handle.stmts.insertSession.run("parent", "Parent", 1, 1, null)
-	mocks.handle.stmts.updateSessionMeta.run(JSON.stringify({ advanced_tools_enabled: true }), 1, "parent")
+	const { createUserStateDb } = await import("../../core/user-db")
+	mocks.handle = createUserStateDb(":memory:")
+	fixtureSession(chatStore(), "parent", "Parent", 1, 1, null)
+	fixtureSessionChange(chatStore(), "parent", {
+		meta: JSON.parse(JSON.stringify({ advanced_tools_enabled: true })),
+		updated_at: 1,
+	})
 	service = await import("../jobs/service")
 	queue = await import("../../chat/message-queue")
 	runtime = await import("./runtime")
@@ -386,8 +396,13 @@ it("runs builtins, MCP, nested agents and nested loops through the normal persis
 			.store.list()
 			.filter((job) => job.name === "spawn_agent"),
 	).toHaveLength(2)
-	expect(mocks.handle.stmts.listSessions.all()).toMatchObject([{ id: "parent" }])
-	expect(mocks.handle.stmts.listRunRecords.all(100)).toHaveLength(0)
+	expect(
+		chatStore()
+			.list()
+			.filter((chat) => !chat.metadata.meta.system)
+			.map((chat) => ({ id: chat.metadata.id })),
+	).toMatchObject([{ id: "parent" }])
+	expect(allChatRunRecords().filter((run) => !run.refId?.startsWith("system_worker_"))).toHaveLength(0)
 	expect(service.getToolJobExecutor().store.failures()).toHaveLength(0)
 }, 30000)
 it("executes direct tool loops with no model inference and returns paginated stored results", async () => {
@@ -446,7 +461,11 @@ it("resumes an accepted worker after executor restart without running the model 
 	const ack = await dispatch("spawn_agent", { prompt: "simple-result" })
 	await vi.waitFor(
 		() =>
-			expect(mocks.handle.db.prepare("SELECT status FROM chat_message_queue").get()).toEqual({ status: "done" }),
+			expect(
+				queuedRecords()
+					.map(({ status }) => ({ status }))
+					.at(0),
+			).toEqual({ status: "done" }),
 		{ timeout: 5000 },
 	)
 	queue.stopChatMessageQueue()
@@ -455,7 +474,7 @@ it("resumes an accepted worker after executor restart without running the model 
 	const completed = await service.getToolJobExecutor().wait(String(ack.data?.job_id))
 	expect(completed.status).toBe("succeeded")
 	expect(mocks.create).toHaveBeenCalledOnce()
-	expect(mocks.handle.db.prepare("SELECT count(*) AS n FROM messages WHERE role='user'").get()).toEqual({ n: 1 })
+	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 1 })
 }, 15000)
 it("recovers a queued worker whose admission completed before its checkpoint was linked", async () => {
 	const { ToolJobStore } = await import("../jobs/store")
@@ -490,7 +509,11 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 	link.mockRestore()
 	expect(first.iterations.list(job.id)[0].status).toBe("queued")
 	await vi.waitFor(() =>
-		expect(mocks.handle.db.prepare("SELECT status FROM chat_message_queue").get()).toEqual({ status: "done" }),
+		expect(
+			queuedRecords()
+				.map(({ status }) => ({ status }))
+				.at(0),
+		).toEqual({ status: "done" }),
 	)
 	queue.stopChatMessageQueue()
 	const resumed = runtime.workflowCoordinator(new ToolJobStore(mocks.handle.db))
@@ -500,7 +523,7 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 		data: { json: { done: true } },
 	})
 	expect(mocks.create).toHaveBeenCalledOnce()
-	expect(mocks.handle.db.prepare("SELECT count(*) AS n FROM chat_message_queue").get()).toEqual({ n: 1 })
+	expect({ n: queuedRecords().length }).toEqual({ n: 1 })
 }, 15000)
 it("inherits the caller's tool permissions in direct loop actions", async () => {
 	mocks.denied = ["write_file"]
@@ -539,11 +562,12 @@ it("carries a worker's generated image back to its caller", async () => {
 	const result = await dispatch("spawn_agent", { prompt: "media-worker" }, "wait")
 	expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "worker-image" }] })
 	const workerId = String(result.data?.session_id)
-	const rows = mocks.handle.db
-		.prepare(
-			"SELECT content FROM messages WHERE session_id=? AND role='assistant' AND kind='raw' AND state='final' ORDER BY id",
+	const rows = fixtureAllRows(chatStore())
+		.filter(
+			(row) =>
+				row.session_id === workerId && row.role === "assistant" && row.state === "final" && row.kind === "raw",
 		)
-		.all(workerId) as { content: string }[]
+		.map(({ content }) => ({ content })) as { content: string }[]
 	expect(rows.some((row) => row.content.includes('"assetId":"worker-image"'))).toBe(true)
 }, 15000)
 
@@ -593,7 +617,11 @@ it("keeps jobs from a failure follow-up in their originating repeat iteration", 
 	const ack = await dispatch("repeat", { count: 2, body: { prompt: "repeat-followup {{index}}" } })
 	await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledOnce())
 	await vi.waitFor(() =>
-		expect(mocks.handle.db.prepare("SELECT status FROM chat_message_queue ORDER BY id LIMIT 1").get()).toEqual({
+		expect(
+			queuedRecords()
+				.map(({ status }) => ({ status }))
+				.at(0),
+		).toEqual({
 			status: "done",
 		}),
 	)
@@ -643,7 +671,10 @@ it("routes background child failure into the worker context and acknowledges it 
 }, 15000)
 
 it("defaults subagents to the lowest configured level rather than the parent's choice", async () => {
-	mocks.handle.stmts.updateSessionMeta.run(JSON.stringify({ reasoning_effort: "xhigh" }), 1, "parent")
+	fixtureSessionChange(chatStore(), "parent", {
+		meta: JSON.parse(JSON.stringify({ reasoning_effort: "xhigh" })),
+		updated_at: 1,
+	})
 	mocks.reasoningLevels = ["quick", "deep"]
 	mocks.defaultReasoningEffort = "deep"
 	const result = await dispatch("spawn_agent", { prompt: "effort-default" }, "wait")
@@ -660,7 +691,10 @@ it("persists an explicit reasoning level in repeated workers and uses it on ever
 	expect(result).toMatchObject({ ok: true, data: { completed: 2 } })
 	expect(requests).toHaveLength(2)
 	for (const request of requests) expect(request.reasoning_effort).toBe("medium")
-	const rows = mocks.handle.db.prepare("SELECT meta FROM sessions WHERE id LIKE 'system_worker_%'").all() as {
+	const rows = chatStore()
+		.list()
+		.filter((chat) => chat.metadata.id.startsWith("system_worker_"))
+		.map((chat) => ({ meta: JSON.stringify(chat.metadata.meta) })) as {
 		meta: string
 	}[]
 	expect(rows).toHaveLength(1)

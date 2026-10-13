@@ -17,7 +17,7 @@ import type { MemoryRecord } from "../memory/store"
 import type { EventHandle } from "../events/store"
 import { emitActivity } from "../observability/activity"
 import type { Settings } from "$lib/types/settings"
-import { getSessionsHandle } from "../core/user-db"
+import { chatStore, type FileChatStore } from "../chat/file-store"
 import { loadRecentNotifications } from "../notifications/system-channel"
 import { ensureHeartbeatFile } from "./heartbeat"
 import { ensureAutonomySession } from "./sessions"
@@ -37,7 +37,7 @@ export interface AutonomyTickOptions {
 	settings?: Settings
 	isAgentBusy?: () => boolean
 	runTurn?: (input: AutonomyTurnInput) => Promise<string>
-	sessionsHandle?: ReturnType<typeof getSessionsHandle>
+	sessionsHandle?: FileChatStore
 	signal?: AbortSignal
 }
 
@@ -244,7 +244,7 @@ async function loadAutonomyContext(input: {
 	options: AutonomyTickOptions
 	kind: AutonomyKind
 }): Promise<AutonomyContext> {
-	const sessionsHandle = input.options.sessionsHandle ?? getSessionsHandle(input.userId)
+	const sessionsHandle = input.options.sessionsHandle ?? chatStore(input.userId)
 	if (input.kind === "generic") {
 		const seedText = await pickAutonomySeed(input.settings).catch(() => "")
 		const notifications = loadAutonomyNotifications(sessionsHandle)
@@ -265,7 +265,7 @@ async function loadAutonomyContext(input: {
 	}
 }
 
-function loadAutonomyNotifications(handle?: ReturnType<typeof getSessionsHandle>): string | null {
+function loadAutonomyNotifications(handle?: FileChatStore): string | null {
 	const notifications = loadRecentNotifications(handle)
 	if (notifications.length === 0) return null
 	return [

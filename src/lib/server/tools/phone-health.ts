@@ -1,6 +1,6 @@
 import type { Database as DatabaseType } from "better-sqlite3"
 import { getAppHandle, type AppHandle } from "$lib/server/core/app-db"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { currentUserId } from "$lib/server/core/users"
 import {
 	PHONE_HEALTH_RECORDS,
@@ -112,7 +112,7 @@ export function phoneHealthAccess(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = selectedPhone(args, userId, app)
 	const preferences = phoneHealthPreferences(device.pubkey, db)
@@ -141,7 +141,7 @@ export function searchPhoneHealth(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = selectedPhone(args, userId, app)
 	const preferences = accessRequired(device.pubkey, db)
@@ -162,7 +162,7 @@ export function summarizePhoneHealth(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = selectedPhone(args, userId, app)
 	const preferences = accessRequired(device.pubkey, db)
@@ -199,7 +199,7 @@ export function queuePhoneHealthRecord(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	now = Date.now(),
 ): Record<string, unknown> {
 	const device = selectedPhone(args, userId, app)

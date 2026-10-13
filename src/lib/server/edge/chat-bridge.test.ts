@@ -17,13 +17,13 @@ import { dispatchPipeWrite } from "./bridge"
 import { createChatSession, getPublicChatSession } from "$lib/server/chat/sessions"
 import { createPersistentChatRun } from "$lib/server/chat/runner"
 import { finishRun } from "$lib/server/chat/run-state"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { runWithUserContext } from "$lib/server/core/users"
 
 const USER = "chat-bridge-user"
 
 afterAll(() => {
-	getSessionsHandle(USER).db.close()
+	getUserStateHandle(USER).db.close()
 	rmSync(testPaths.root, { recursive: true, force: true })
 })
 

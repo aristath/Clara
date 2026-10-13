@@ -1,6 +1,6 @@
 import type { Database as DatabaseType } from "better-sqlite3"
 import { randomUUID } from "node:crypto"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { datePartsToEpochMs, normalizeRecurrenceRule, type JsonObject } from "$lib/server/events/store"
 import {
 	normalizePhoneDeviceCommandRequest,
@@ -524,7 +524,7 @@ export function createAutomationStore(db: DatabaseType): AutomationStore {
 let automationStore: AutomationStore | null = null
 
 export function getAutomationStore(): AutomationStore {
-	automationStore ??= createAutomationStore(getSessionsHandle().db)
+	automationStore ??= createAutomationStore(getUserStateHandle().db)
 	return automationStore
 }
 

@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 	getMedia: vi.fn(),
 }))
 vi.mock("../core/settings", () => ({ loadSettings: mocks.load, saveUserPreferences: mocks.save }))
-vi.mock("../core/user-db", () => ({ stmts: {}, getSessionsHandle: vi.fn() }))
+vi.mock("../core/user-db", () => ({ stmts: {}, getUserStateHandle: vi.fn() }))
 vi.mock("../integrations/breathing", () => ({ endBreathing: mocks.stop, configureDefaultBreathing: mocks.configure }))
 vi.mock("../integrations/breathing-output", () => ({
 	breathingSelection: () => (mocks.selected ? { preset: { filename: mocks.selected } } : null),

@@ -1,20 +1,25 @@
+import { chatStore } from "../chat/file-store"
+import { fixtureSession, resetTestChatFiles } from "../chat/file-test-support"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { createSessionsDb } from "../core/user-db"
+import { createUserStateDb } from "../core/user-db"
 import { GoalStore, goalContext } from "../chat/goals"
 import { ToolJobStore } from "./jobs/store"
 import { ComicStore } from "./comic-strips/store"
 import { comicStripTools, prepareComicGoal } from "./comic-strips"
 
 const state = vi.hoisted(() => ({
-	handle: null as unknown as ReturnType<typeof createSessionsDb>,
+	handle: null as unknown as ReturnType<typeof createUserStateDb>,
 	jobs: null as unknown as ToolJobStore,
 	dispatch: vi.fn(),
 }))
 vi.mock("../core/user-db", async (original) => ({
 	...(await original<typeof import("../core/user-db")>()),
-	getSessionsHandle: () => state.handle,
+	getUserStateHandle: () => state.handle,
 }))
-vi.mock("../core/users", () => ({ currentUserId: () => "test" }))
+vi.mock("../core/users", async (original) => ({
+	...(await original<typeof import("../core/users")>()),
+	currentUserId: () => "test",
+}))
 vi.mock("../core/workspace", () => ({ defaultWorkspace: () => "/tmp" }))
 vi.mock("../chat/assets", () => ({ getAsset: (id: string) => (id === "owned" ? { id } : null) }))
 vi.mock("./jobs/service", () => ({
@@ -22,8 +27,9 @@ vi.mock("./jobs/service", () => ({
 	dispatchToolJob: state.dispatch,
 }))
 beforeEach(() => {
-	state.handle = createSessionsDb(":memory:")
-	state.handle.stmts.insertSession.run("chat", "Chat", 1, 1, null)
+	state.handle = createUserStateDb(":memory:")
+	resetTestChatFiles(chatStore())
+	fixtureSession(chatStore(), "chat", "Chat", 1, 1, null)
 	state.jobs = new ToolJobStore(state.handle.db)
 	state.dispatch.mockReset().mockResolvedValue({ ok: true, text: "Queued" })
 })

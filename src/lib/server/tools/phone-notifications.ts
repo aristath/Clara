@@ -1,4 +1,7 @@
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { chatStore, fileSessionRecord } from "../chat/file-store"
+import { sessionIsPrivate } from "../chat/privacy"
+import { isInternalSessionMetadata } from "../chat/internal-sessions"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { getAppHandle, type AppHandle } from "$lib/server/core/app-db"
 import { currentUserId } from "$lib/server/core/users"
 import { getTodoHandle } from "$lib/server/todos/store"
@@ -190,16 +193,12 @@ function correlationData(db: DatabaseType): NotificationCorrelationData {
 		),
 		sessions: safe(
 			() =>
-				db
-					.prepare(
-						`SELECT s.id, s.name,
-						        (SELECT m.content FROM messages m WHERE m.session_id = s.id ORDER BY m.id DESC LIMIT 1) latest_message
-						 FROM sessions s
-						 WHERE COALESCE(json_extract(s.meta, '$.privacy.private'), 0) != 1
-						   AND COALESCE(json_extract(s.meta, '$.system.kind'), '') <> 'autonomy'
-						 ORDER BY s.updated_at DESC LIMIT 500`,
-					)
-					.all() as NotificationCorrelationData["sessions"],
+				chatStore()
+					.list()
+					.map(fileSessionRecord)
+					.filter((row) => !sessionIsPrivate(row) && !isInternalSessionMetadata(row.meta))
+					.sort((a, b) => b.updated_at - a.updated_at)
+					.slice(0, 500),
 			[],
 		),
 	}
@@ -209,7 +208,7 @@ function contextualNotificationsForUser(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ) {
 	return contextualizePhoneNotifications(searchPhoneNotificationsForUser(args, userId, app, db), correlationData(db))
 }
@@ -246,7 +245,7 @@ export function createPhoneNotificationReminder(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ) {
 	const notificationId = requiredStringArg(args.notification_id, "notification_id")
 	const source = exactPhoneNotificationForUser(notificationId, optionalDeviceId(args.device_id), userId, app, db)
@@ -274,7 +273,7 @@ export function createPhoneNotificationReminder(
 
 export function searchPhoneNotifications(
 	args: Record<string, unknown>,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown>[] {
 	return searchRows(args, db).map(publicNotification)
 }
@@ -283,7 +282,7 @@ export function searchPhoneNotificationsForUser(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown>[] {
 	const devices = liveNotificationDevices(userId, app)
 	const requested = selectedDevice(devices, optionalDeviceId(args.device_id))
@@ -300,7 +299,7 @@ export function queuePhoneNotificationAction(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ) {
 	const notificationId = requiredStringArg(args.notification_id, "notification_id")
 	const devices = liveNotificationDevices(userId, app)

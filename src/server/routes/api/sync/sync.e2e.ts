@@ -1,3 +1,5 @@
+import { displayText, parseStoredContent } from "@clara/shared"
+import { fixtureSession, fixtureMessage, fixtureRunRecord } from "$lib/server/chat/file-test-support"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -8,7 +10,7 @@ import type { SyncCursors } from "@clara/pipe"
 
 /**
  * API-level e2e for POST /api/sync (SPEC §6): a REAL server on a random port,
- * real SQLite seeded in-process, cursors round-tripped over the wire.
+ * Markdown chats and independent application state seeded in-process, cursors round-tripped over the wire.
  * Verifies the changefeed contract end-to-end: baseline, incremental no-op,
  * cascade-delete tombstones, idempotent replay, and settings redaction.
  */
@@ -123,19 +125,22 @@ describe("POST /api/sync (pipe changefeed e2e)", () => {
 
 	it("reports seeded rows, then no-ops with the returned cursors", async () => {
 		// Seed through the same in-process handles the server uses.
-		const { getSessionsHandle } = await import("$lib/server/core/user-db")
-		const userDb = getSessionsHandle("ari")
-		userDb.stmts.insertSession.run("s-e2e", "E2E session", 1, 1, null)
-		userDb.stmts.insertMessage.run("s-e2e", "user", "first", Date.now())
-		userDb.stmts.insertMessage.run("s-e2e", "assistant", "second", Date.now())
-		userDb.stmts.insertRunRecord.run("run-e2e", "E2E run", "s-e2e", "done", null, null, 1, 1)
+		const { chatStore } = await import("$lib/server/chat/file-store")
+		const files = chatStore("ari")
+		fixtureSession(files, "s-e2e", "E2E session", 1, 1, null)
+		fixtureMessage(files, "s-e2e", "user", "first", Date.now())
+		fixtureMessage(files, "s-e2e", "assistant", "second", Date.now())
+		fixtureRunRecord(files, "run-e2e", "E2E run", "s-e2e", "done", 1, 1)
 
 		const { getTodoHandle } = await import("$lib/server/todos/store")
 		getTodoHandle().createItem({ title: "E2E todo", priority: "low" })
 
 		const before = await sync()
 		const messages = logDeltaOf(before, "messages")
-		expect(messages.added.map((m) => m.content)).toEqual(["first", "second"])
+		expect(messages.added.map((m) => displayText(parseStoredContent(m.content as string)))).toEqual([
+			"first",
+			"second",
+		])
 		expect(logDeltaOf(before, "runs").added[0].id).toBe("run-e2e")
 		expect((before.entities.todos as StateDelta).snapshot?.some((t) => t.title === "E2E todo")).toBe(true)
 
@@ -148,16 +153,16 @@ describe("POST /api/sync (pipe changefeed e2e)", () => {
 	})
 
 	it("session delete cascades to message tombstones exactly once", async () => {
-		const { getSessionsHandle } = await import("$lib/server/core/user-db")
-		const userDb = getSessionsHandle("ari")
+		const { chatStore } = await import("$lib/server/chat/file-store")
+		const files = chatStore("ari")
 
 		const before = await sync()
-		userDb.stmts.insertSession.run("s-del", "Doomed", 1, 1, null)
-		userDb.stmts.insertMessage.run("s-del", "user", "a", Date.now())
-		userDb.stmts.insertMessage.run("s-del", "user", "b", Date.now())
+		fixtureSession(files, "s-del", "Doomed", 1, 1, null)
+		fixtureMessage(files, "s-del", "user", "a", Date.now())
+		fixtureMessage(files, "s-del", "user", "b", Date.now())
 
 		const withRows = await sync(resCursors(before))
-		userDb.stmts.deleteSession.run("s-del")
+		files.delete("s-del")
 
 		const after = await sync(resCursors(withRows))
 		expect(logDeltaOf(after, "messages").deleted).toHaveLength(2)

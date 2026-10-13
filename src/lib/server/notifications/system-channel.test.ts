@@ -1,13 +1,17 @@
+import { createUserStateDb } from "../core/user-db"
+import { fixtureRows } from "../chat/file-test-support"
+import { testChatFiles } from "../chat/file-test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { createSessionsDb } from "$lib/server/core/user-db"
 import { displayText, parseStoredContent } from "$lib/types/chat"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID, loadRecentNotifications, queueUserNotification } from "./system-channel"
 
 describe("system notification channel", () => {
-	let handle: ReturnType<typeof createSessionsDb>
+	let handle: ReturnType<typeof createUserStateDb>
+	let files: ReturnType<typeof testChatFiles>
 
 	beforeEach(() => {
-		handle = createSessionsDb(":memory:")
+		handle = createUserStateDb(":memory:")
+		files = testChatFiles()
 	})
 
 	afterEach(() => {
@@ -15,12 +19,19 @@ describe("system notification channel", () => {
 	})
 
 	it("creates one system session and records each queued notification", () => {
-		const first = queueUserNotification({ message: "First notice", now: 100 }, handle)
-		const second = queueUserNotification({ message: "Second notice", silent: true, now: 200 }, handle)
+		const first = queueUserNotification({ message: "First notice", now: 100 }, handle, files)
+		const second = queueUserNotification({ message: "Second notice", silent: true, now: 200 }, handle, files)
 
 		expect(first.notificationId).toBeGreaterThan(0)
 		expect(second.notificationId).toBeGreaterThan(first.notificationId)
-		expect(handle.db.prepare(`SELECT id, name, created_at, updated_at FROM sessions`).all()).toEqual([
+		expect(
+			files.list().map((c) => ({
+				id: c.metadata.id,
+				name: c.metadata.name,
+				created_at: c.metadata.created_at,
+				updated_at: c.metadata.updated_at,
+			})),
+		).toEqual([
 			{
 				id: SYSTEM_NOTIFICATIONS_SESSION_ID,
 				name: SYSTEM_NOTIFICATIONS_SESSION_ID,
@@ -28,7 +39,7 @@ describe("system notification channel", () => {
 				updated_at: 200,
 			},
 		])
-		const messages = handle.db.prepare(`SELECT role, content, created_at FROM messages ORDER BY id`).all() as {
+		const messages = fixtureRows(files, SYSTEM_NOTIFICATIONS_SESSION_ID) as {
 			role: string
 			content: string
 			created_at: number
@@ -53,10 +64,10 @@ describe("system notification channel", () => {
 
 	it("returns only the five newest notifications in chronological order", () => {
 		for (let index = 1; index <= 6; index += 1) {
-			queueUserNotification({ message: `Notice ${index}`, now: index * 100 }, handle)
+			queueUserNotification({ message: `Notice ${index}`, now: index * 100 }, handle, files)
 		}
 
-		expect(loadRecentNotifications(handle)).toEqual([
+		expect(loadRecentNotifications(files)).toEqual([
 			{ text: "Notice 2", createdAt: 200 },
 			{ text: "Notice 3", createdAt: 300 },
 			{ text: "Notice 4", createdAt: 400 },
@@ -74,8 +85,8 @@ describe("system notification channel", () => {
 			END
 		`)
 
-		expect(() => queueUserNotification({ message: "Never sent", now: 100 }, handle)).toThrow("queue failed")
-		expect(handle.db.prepare(`SELECT COUNT(*) AS count FROM sessions`).get()).toEqual({ count: 0 })
-		expect(handle.db.prepare(`SELECT COUNT(*) AS count FROM messages`).get()).toEqual({ count: 0 })
+		expect(() => queueUserNotification({ message: "Never sent", now: 100 }, handle, files)).toThrow("queue failed")
+		expect(files.list()).toEqual([])
+		expect(files.messages(SYSTEM_NOTIFICATIONS_SESSION_ID)).toEqual([])
 	})
 })

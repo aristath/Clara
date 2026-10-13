@@ -5,7 +5,7 @@ const checkLLMHealthMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
 const acquireMcpPoolMock = vi.hoisted(() => vi.fn())
 const listPlaybookEntriesMock = vi.hoisted(() => vi.fn())
-const getSessionsHandleMock = vi.hoisted(() => vi.fn())
+const getUserStateHandleMock = vi.hoisted(() => vi.fn())
 const execFileMock = vi.hoisted(() => vi.fn())
 const audioTranscriptionStatusMock = vi.hoisted(() => vi.fn())
 
@@ -40,7 +40,7 @@ vi.mock("$lib/model-capabilities", () => ({
 }))
 
 vi.mock("$lib/server/core/user-db", () => ({
-	getSessionsHandle: getSessionsHandleMock,
+	getUserStateHandle: getUserStateHandleMock,
 }))
 
 const { GET } = await import("./route")
@@ -51,7 +51,7 @@ beforeEach(() => {
 	loadSettingsMock.mockReset()
 	acquireMcpPoolMock.mockReset()
 	listPlaybookEntriesMock.mockReset()
-	getSessionsHandleMock.mockReset()
+	getUserStateHandleMock.mockReset()
 	execFileMock.mockReset()
 	audioTranscriptionStatusMock.mockReset()
 
@@ -68,7 +68,7 @@ beforeEach(() => {
 		release: vi.fn(() => Promise.resolve()),
 	})
 	listPlaybookEntriesMock.mockResolvedValue([])
-	getSessionsHandleMock.mockReturnValue({
+	getUserStateHandleMock.mockReturnValue({
 		db: {
 			prepare: vi.fn(() => ({
 				get: vi.fn(() => ({

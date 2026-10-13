@@ -2,6 +2,7 @@ import type OpenAI from "openai"
 import { automationTools } from "./automations"
 import { eventTools } from "./events"
 import { chatTools } from "./chat"
+import { chatFileTools } from "./chat-files"
 import { contentTools } from "./content"
 import { cookingTools } from "./cooking"
 import { callContextualTool, getContextualToolDefinitions } from "./contextual"
@@ -60,6 +61,7 @@ const tools: BuiltinTool[] = [
 	...phoneHealthTools,
 	...memoryTools,
 	...chatTools,
+	...chatFileTools,
 	...playbookTools,
 	...imageTools,
 	...videoTools,
@@ -82,6 +84,10 @@ const toolCategories: Record<string, string> = {
 	tool_job_cancel: "Tool jobs",
 	read_tool_result: "Tool jobs",
 	read_file: "Files",
+	chat_read_file: "Chat files",
+	chat_write_file: "Chat files",
+	chat_list_files: "Chat files",
+	chat_search_files: "Chat files",
 	write_file: "Files",
 	list_directory: "Files",
 	scratchpad_read: "Scratchpad",

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
-import { toCompactionWireMessages, toWireMessages } from "./messages"
+import { toPlanningWireMessages, toWireMessages } from "./messages"
 import { TOOL_RESULT_LIMIT_CHARS } from "../tools/output-limit"
 
 const getAssetDataUrlMock = vi.hoisted(() => vi.fn())
@@ -28,7 +28,7 @@ describe("toWireMessages", () => {
 			expect.arrayContaining([{ type: "image_url", image_url: { url: "data:image/png;base64,pixels" } }]),
 		)
 		expect(JSON.stringify(messages[2])).toContain("not a new user instruction")
-		const compact = toCompactionWireMessages(input)
+		const compact = toPlanningWireMessages(input)
 		expect(JSON.stringify(compact)).toContain("clara-tool-image:saved")
 		expect(getAssetDataUrlMock).toHaveBeenCalledWith("saved")
 	})
@@ -75,7 +75,7 @@ describe("toWireMessages", () => {
 		const wire = await toWireMessages(message)
 		expect(wire[0].content).toContain("Spoken message transcribed from audio")
 		expect(wire[0].content).toContain("What time is it?")
-		const compact = toCompactionWireMessages(message)
+		const compact = toPlanningWireMessages(message)
 		expect(JSON.stringify(compact)).toContain("Spoken message transcribed from audio")
 		expect(await toWireMessages({ role: "user", content: "What time is it?" })).toEqual([
 			{ role: "user", content: "What time is it?" },
@@ -328,8 +328,8 @@ describe("toWireMessages", () => {
 		expect(content).not.toEqual(expect.arrayContaining([expect.objectContaining({ type: "image_url" })]))
 	})
 
-	it("budgets a stored GIF asset as temporal input during compaction", () => {
-		const msgs = toCompactionWireMessages({
+	it("budgets a stored GIF asset as temporal input during rolling-window planning", () => {
+		const msgs = toPlanningWireMessages({
 			role: "user",
 			content: {
 				version: 1,
@@ -346,7 +346,7 @@ describe("toWireMessages", () => {
 		})
 
 		expect(msgs[0].content).toEqual(
-			expect.arrayContaining([{ type: "video_url", video_url: { url: "clara-compaction:legacy-gif" } }]),
+			expect.arrayContaining([{ type: "video_url", video_url: { url: "clara-history:legacy-gif" } }]),
 		)
 	})
 

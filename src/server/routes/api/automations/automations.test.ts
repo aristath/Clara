@@ -5,7 +5,7 @@ import {
 	type AutomationStore,
 } from "$lib/server/automations/store"
 import { __setAppHandleForTests, createAppDb, type AppHandle } from "$lib/server/core/app-db"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import type { RequestEvent } from "$lib/server/http-kit"
 import { DELETE, GET as GET_ONE, PATCH } from "./[id]/route"
 import { POST as RESTORE } from "./[id]/restore/route"
@@ -18,12 +18,12 @@ import { GET, POST } from "./route"
 
 describe("automation API", () => {
 	let app: AppHandle
-	let userDb: ReturnType<typeof createSessionsDb>
+	let userDb: ReturnType<typeof createUserStateDb>
 	let store: AutomationStore
 
 	beforeEach(() => {
 		app = createAppDb(":memory:")
-		userDb = createSessionsDb(":memory:")
+		userDb = createUserStateDb(":memory:")
 		store = createAutomationStore(userDb.db)
 		__setAppHandleForTests(app)
 		__setAutomationStoreForTests(store)

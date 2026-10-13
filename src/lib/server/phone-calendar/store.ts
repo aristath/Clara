@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 
 export type PhoneCalendarOwnership = "device_only" | "linked"
 export type PhoneCalendarLinkState = "active" | "pending_create" | "pending_update" | "pending_delete" | "conflict"
@@ -133,7 +133,7 @@ export function configurePhoneCalendars(
 	devicePubkey: string,
 	values: Record<string, unknown>[],
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): StoredPhoneCalendar[] {
 	const target = deviceKey(devicePubkey)
 	if (!Array.isArray(values) || values.length > MAX_CALENDARS) throw new Error("calendar_list_invalid")
@@ -188,7 +188,7 @@ export function configurePhoneCalendars(
 
 export function listPhoneCalendars(
 	devicePubkey: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): StoredPhoneCalendar[] {
 	const target = deviceKey(devicePubkey)
 	return (
@@ -210,7 +210,7 @@ export function linkPhoneCalendarEntity(
 		providerEventId?: string
 	},
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): PhoneCalendarLink {
 	const target = deviceKey(args.devicePubkey)
 	const calendarId = bounded(args.providerCalendarId, "calendar_provider_id", MAX_PROVIDER_ID, true)!
@@ -287,7 +287,7 @@ export function linkPhoneCalendarEntity(
 
 export function listPhoneCalendarLinks(
 	devicePubkey: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): PhoneCalendarLink[] {
 	const target = deviceKey(devicePubkey)
 	return db
@@ -295,7 +295,7 @@ export function listPhoneCalendarLinks(
 		.all(target) as PhoneCalendarLink[]
 }
 
-export function purgePhoneCalendarsForDevice(devicePubkey: string, db: DatabaseType = getSessionsHandle().db): void {
+export function purgePhoneCalendarsForDevice(devicePubkey: string, db: DatabaseType = getUserStateHandle().db): void {
 	const target = deviceKey(devicePubkey)
 	const transaction = db.transaction(() => {
 		db.prepare(`DELETE FROM phone_calendar_links WHERE device_pubkey = ?`).run(target)

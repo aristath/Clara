@@ -261,12 +261,10 @@ async function resolveToolImageMessages(messages: OpenAI.Chat.ChatCompletionMess
 }
 
 /**
- * Project a stored message for compaction planning and summary input without
- * reading image bytes from disk. Images retain both a textual label for the
- * summary and an image-shaped placeholder so recent-tail budgeting still
- * charges the normal multimodal allowance.
+ * Project a stored message for rolling-window selection without reading image bytes.
+ * Placeholders retain the multimodal token allowance until retained messages are materialized.
  */
-export function toCompactionWireMessages(
+export function toPlanningWireMessages(
 	message: IncomingChatMessage,
 	options: ToOpenAIMessageOptions = {},
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
@@ -285,15 +283,15 @@ export function toCompactionWireMessages(
 			const label = part.alt?.trim() ? part.alt : part.filename.trim() ? part.filename : "image"
 			if (isTemporalVisualMimeType(part.mimeType)) {
 				parts.push({ type: "text", text: `[Temporal visual: ${label}]` })
-				parts.push({ type: "video_url", video_url: { url: `clara-compaction:${part.assetId}` } })
+				parts.push({ type: "video_url", video_url: { url: `clara-history:${part.assetId}` } })
 			} else {
 				parts.push({ type: "text", text: `[Image: ${label}]` })
-				parts.push({ type: "image_url", image_url: { url: `clara-compaction:${part.assetId}` } })
+				parts.push({ type: "image_url", image_url: { url: `clara-history:${part.assetId}` } })
 			}
 		}
 		if (part.type === "external_context" && isTemporalVisualMimeType(part.mimeType)) {
 			parts.push({ type: "text", text: `[Temporal visual: ${part.label}]` })
-			parts.push({ type: "video_url", video_url: { url: `clara-compaction:${part.uri ?? part.label}` } })
+			parts.push({ type: "video_url", video_url: { url: `clara-history:${part.uri ?? part.label}` } })
 		}
 	}
 	if (parts.length === 0) parts.push({ type: "text", text: "" })

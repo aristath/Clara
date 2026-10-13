@@ -1,8 +1,8 @@
+import { testChatFiles } from "../chat/file-test-support"
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import { runAutonomyTick, runUserAutonomyProfiles, type AutonomyTurnInput } from "./service"
 import type { Settings } from "$lib/types/settings"
 import { createEventDb } from "../events/store"
-import { createSessionsDb } from "../core/user-db"
 import { queueUserNotification } from "../notifications/system-channel"
 import { ensureHeartbeatFile } from "./heartbeat"
 
@@ -52,7 +52,7 @@ describe("autonomy scheduler", () => {
 
 	it("schedules a generic chat when idle", async () => {
 		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("no action"))
-		const sessionsHandle = createSessionsDb(":memory:")
+		const sessionsHandle = testChatFiles()
 		const result = await runAutonomyTick({
 			settings: fakeSettings(),
 			sessionsHandle,
@@ -64,14 +64,13 @@ describe("autonomy scheduler", () => {
 		expect(result).toEqual({ ran: true, response: "no action" })
 		expect(runTurn.mock.calls[0]?.[0]).toMatchObject({ kind: "generic", userId: "clara", now: 1500 })
 		expect(typeof runTurn.mock.calls[0]?.[0].prompt).toBe("string")
-		sessionsHandle.db.close()
 	})
 
 	it("keeps scheduling when HEARTBEAT.md setup fails", async () => {
 		vi.mocked(ensureHeartbeatFile).mockRejectedValueOnce(new Error("permission denied"))
 		const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		const runTurn = vi.fn(() => Promise.resolve("continued"))
-		const sessionsHandle = createSessionsDb(":memory:")
+		const sessionsHandle = testChatFiles()
 
 		await expect(
 			runAutonomyTick({
@@ -84,7 +83,6 @@ describe("autonomy scheduler", () => {
 		).resolves.toEqual({ ran: true, response: "continued" })
 		expect(consoleWarn).toHaveBeenCalledWith("HEARTBEAT.md setup skipped: permission denied")
 		consoleWarn.mockRestore()
-		sessionsHandle.db.close()
 	})
 
 	it("skips user autonomy when no user-relevant event needs attention", async () => {
@@ -103,9 +101,9 @@ describe("autonomy scheduler", () => {
 	})
 
 	it("does not treat an already-sent notification as a reason to run user autonomy", async () => {
-		const sessionsHandle = createSessionsDb(":memory:")
+		const sessionsHandle = testChatFiles()
 		const runTurn = vi.fn()
-		queueUserNotification({ message: "Already sent", now: 1000 }, sessionsHandle)
+		queueUserNotification({ message: "Already sent", now: 1000 }, undefined, sessionsHandle)
 
 		const result = await runAutonomyTick({
 			kind: "user",
@@ -119,7 +117,6 @@ describe("autonomy scheduler", () => {
 
 		expect(result).toEqual({ ran: false, response: null })
 		expect(runTurn).not.toHaveBeenCalled()
-		sessionsHandle.db.close()
 	})
 
 	it("schedules a user chat when an event needs attention", async () => {
@@ -149,12 +146,16 @@ describe("autonomy scheduler", () => {
 
 	it("includes only the five newest sent notifications as context", async () => {
 		const events = createEventDb(":memory:")
-		const sessionsHandle = createSessionsDb(":memory:")
+		const sessionsHandle = testChatFiles()
 		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("noticed"))
 		const now = new Date(2026, 4, 10, 12, 0, 0).getTime()
 		events.createItem({ title: "Appointment", at: { year: 2026, month: 5, day: 10, hour: 17 } })
 		for (let index = 1; index <= 6; index += 1) {
-			queueUserNotification({ message: `Notice ${index}`, now: now - (7 - index) * 60_000 }, sessionsHandle)
+			queueUserNotification(
+				{ message: `Notice ${index}`, now: now - (7 - index) * 60_000 },
+				undefined,
+				sessionsHandle,
+			)
 		}
 
 		await runAutonomyTick({
@@ -170,7 +171,6 @@ describe("autonomy scheduler", () => {
 		const prompt = runTurn.mock.calls[0]?.[0].prompt ?? ""
 		expect(prompt).not.toContain("Notice 1")
 		for (let index = 2; index <= 6; index += 1) expect(prompt).toContain(`Notice ${index}`)
-		sessionsHandle.db.close()
 	})
 
 	it("skips the default turn when no model is configured", async () => {
@@ -183,7 +183,7 @@ describe("autonomy scheduler", () => {
 	})
 
 	it("propagates a scheduled chat failure", async () => {
-		const sessionsHandle = createSessionsDb(":memory:")
+		const sessionsHandle = testChatFiles()
 		await expect(
 			runAutonomyTick({
 				settings: fakeSettings(),
@@ -193,6 +193,5 @@ describe("autonomy scheduler", () => {
 				runTurn: () => Promise.reject(new Error("chat failed")),
 			}),
 		).rejects.toThrow("chat failed")
-		sessionsHandle.db.close()
 	})
 })
