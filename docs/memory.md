@@ -49,15 +49,15 @@ including limit, minimum score, character budget, and timeout. Date-based event
 context is a separate Events block. Store reminders and date-range facts through
 [event tools](events-todos.md), not semantic memory.
 
-[chat/search.ts](../src/lib/server/chat/search.ts) combines lexical FTS and optional
-embeddings. `search_previous_chats` includes internal autonomy transcripts while
-ordinary navigation/sync/run views keep those sessions internal. Private sessions are excluded from search/indexing, including when unlocked;
-explicit raw-message retrieval still applies the session privacy checks. `read_chat_messages` retrieves
-precise raw IDs/ranges and the raw sources behind a context summary.
+[chat/search.ts](../src/lib/server/chat/search.ts) searches the conversation files
+without an embedding service or database index. `search_previous_chats` includes
+archived and internal autonomy transcripts and searches text, reasoning, tool
+arguments/results and attachment labels. Private conversations and worker chats
+are excluded from cross-conversation recall. Exact ID retrieval and the scoped
+chat file tools enforce the conversation privacy checks.
 
-Compaction preserves original messages and changes active context snapshots;
-search is not limited to a lossy current summary. Large result paging and source
-retrieval are described in [chat](chat.md).
+The complete archive remains available when old messages leave the model's
+rolling window. See [Markdown chats](markdown-chats.md) and [chat](chat.md).
 
 ## Temporary work and provenance
 
@@ -66,8 +66,6 @@ facts distinguishable from user facts and model inference through metadata and
 source references. Phone records retain explicit untrusted provenance; metadata
 is evidence, not permission to perform a device action.
 
-Changing an embedding model or dimensions is an index/data operation, not an
-ordinary display preference. The [chat indexer](../scripts/index-chat-embeddings.mjs)
-provides explicit user/model/dimension options; inspect its usage and current
-backing store before indexing. Back up PostgreSQL and private conversation stores
-according to [storage](storage.md).
+Changing a semantic-memory embedding model or dimensions is an index/data
+operation. Conversation recall does not require embeddings. Back up PostgreSQL and
+private conversation files according to [storage](storage.md).

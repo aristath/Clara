@@ -13,8 +13,7 @@ loads acknowledged **Queued** messages from the server.
 The composer shows processing activity as soon as the server queue marks a message
 running, even before the browser connects to its response stream or receives text.
 The queue exposes the run's current `phase`: `preparing`, `compacting`, or `responding`
-(null for entries without an active run). Automatic compaction displays
-**Compacting conversation...**. Status polling restores the current phase after a
+(null for entries without an active run). Status polling restores the current phase after a
 refresh, and the Stop button remains available while the stream is connecting.
 
 Messages run in order within a conversation after its current turn finishes. Separate
@@ -25,7 +24,7 @@ The queue's content is hidden while a private conversation is locked.
 
 Repeated requests with the same request ID return the original receipt. Recovery and
 Retry reuse an already persisted user message instead of appending it again. Startup
-recovers interrupted queue entries from SQLite; completed runs are recognized without
+recovers interrupted queue entries from files; completed runs are recognized without
 rerunning them. Failed entries remain available with **Retry** and hold later messages
 behind them. Stopping a current response cancels it and permits the next queued message.
 Clearing or deleting a conversation also removes its pending queue entries.
@@ -34,7 +33,7 @@ Clearing or deleting a conversation also removes its pending queue entries.
 it creates a conversation), and optional `temperature`, `agentId`, and `skillId`.
 `GET /api/chat/queue?sessionId=...` lists pending/running/failed messages.
 `POST /api/chat/queue` with `sessionId` and `retryId` retries a failed entry.
-All three operations use Clara's existing authentication and per-user database.
+All three operations use Clara's existing authentication and per-user conversation files.
 The existing chat stream endpoint reconnects to the server-owned run.
 
 Uploads finish before their message is submitted, and their resulting server-owned
