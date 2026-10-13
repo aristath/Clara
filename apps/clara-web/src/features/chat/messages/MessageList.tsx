@@ -9,12 +9,14 @@ export interface MessageListProps {
 	contextSummaries: ActiveContextSummary[]
 	reactions: Record<number, ReactionType>
 	isRunning: boolean
+	activeAssistantId?: number | null
 	isLoading: boolean
 	streamError: string
 	/** Client keys of optimistic steer rows awaiting their server id. */
 	queuedSteerKeys: Set<string>
 	/** Server ids of persisted steer rows awaiting delivery at a step boundary. */
 	queuedSteerIds: Set<number>
+	sendingKeys?: Set<string>
 	editingIndex: number | null
 	editContent: string
 	viewportRef: Ref<HTMLDivElement>
@@ -43,10 +45,12 @@ export function MessageList({
 	contextSummaries,
 	reactions,
 	isRunning,
+	activeAssistantId = null,
 	isLoading,
 	streamError,
 	queuedSteerKeys,
 	queuedSteerIds,
+	sendingKeys = new Set(),
 	editingIndex,
 	editContent,
 	viewportRef,
@@ -60,8 +64,11 @@ export function MessageList({
 	const rendered = messages
 		.map((message, index) => ({ message, index }))
 		.filter(
-			({ message, index }) =>
-				isMessageStreaming(message, index, messages.length, isRunning) || hasMessageBody(message),
+			({ message }) =>
+				isMessageStreaming(message, activeAssistantId) ||
+				hasMessageBody(message) ||
+				(message.clientKey !== undefined &&
+					(sendingKeys.has(message.clientKey) || queuedSteerKeys.has(message.clientKey))),
 		)
 	const summariesByIndex = new Map<number, ActiveContextSummary[]>()
 	for (const summary of contextSummaries) {
@@ -75,16 +82,22 @@ export function MessageList({
 		<div className="chat-message-scroll" ref={viewportRef}>
 			<div className="chat-message-stack">
 				{rendered.map(({ message, index }, renderedIndex) => (
-					<Fragment key={message.id ? `server-${message.id}` : (message.clientKey ?? `local-${index}`)}>
+					<Fragment key={message.clientKey ?? (message.id ? `server-${message.id}` : `local-${index}`)}>
 						<MessageRow
 							message={message}
-							streaming={isMessageStreaming(message, index, messages.length, isRunning)}
+							streaming={isMessageStreaming(message, activeAssistantId)}
+							sending={message.clientKey !== undefined && sendingKeys.has(message.clientKey)}
 							queued={
 								(message.clientKey !== undefined && queuedSteerKeys.has(message.clientKey)) ||
 								(message.id !== undefined && queuedSteerIds.has(message.id))
 							}
 							editing={editingIndex === index}
-							editable={message.role === "user" && !isRunning && editingIndex === null}
+							editable={
+								message.role === "user" &&
+								message.id !== undefined &&
+								!isRunning &&
+								editingIndex === null
+							}
 							editContent={editContent}
 							reaction={message.id ? reactions[message.id] : undefined}
 							onEditContentChange={onEditContentChange}

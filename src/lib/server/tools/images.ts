@@ -1,5 +1,5 @@
 import { readFile, stat } from "node:fs/promises"
-import { getAsset, readImageDimensions, saveAssetBuffer, sniffMime } from "../chat/assets"
+import { getAsset, readImageDimensions, reuseOrSaveImage, saveAssetBuffer, sniffMime } from "../chat/assets"
 import { DEFAULT_IMAGE_GUIDANCE } from "../integrations/image-config"
 import { generateQwenImage, ImageOutcomeUnknownError } from "../integrations/imagegen"
 import { llmString } from "../llm/strings"
@@ -201,12 +201,16 @@ export const imageTools: BuiltinTool[] = [
 				const mimeType = sniffMime(buffer)
 				if (!mimeType || !["image/png", "image/jpeg", "image/webp"].includes(mimeType))
 					throw new Error("view_image supports PNG, JPEG, and WebP")
-				asset = await saveAssetBuffer(buffer, {
-					filename: path.split("/").pop() ?? "image",
-					mimeType,
-					source: "tool",
-					provenance: { tool: "view_image", session_id: ctx?.sessionId ?? null, parameters: { path } },
-				})
+				asset = await reuseOrSaveImage(
+					buffer,
+					{
+						filename: path.split("/").pop() ?? "image",
+						mimeType,
+						source: "tool",
+						provenance: { tool: "view_image", session_id: ctx?.sessionId ?? null, parameters: { path } },
+					},
+					path,
+				)
 			}
 			if (!asset || !["image/png", "image/jpeg", "image/webp"].includes(asset.mimeType))
 				throw new Error("view_image supports PNG, JPEG, and WebP")
@@ -295,17 +299,21 @@ export const imageTools: BuiltinTool[] = [
 				throw new Error(llmString("tool_errors.image.attach_source_required"))
 			}
 
-			const asset = await saveAssetBuffer(buffer, {
-				filename: sourceName,
-				mimeType,
-				source: "tool",
-				provenance: {
-					tool: "attach_image",
-					job_id: ctx?.parentJobId ?? null,
-					session_id: ctx?.sessionId ?? null,
-					parameters: { path: sourcePath ?? null },
+			const asset = await reuseOrSaveImage(
+				buffer,
+				{
+					filename: sourceName,
+					mimeType,
+					source: "tool",
+					provenance: {
+						tool: "attach_image",
+						job_id: ctx?.parentJobId ?? null,
+						session_id: ctx?.sessionId ?? null,
+						parameters: { path: sourcePath ?? null },
+					},
 				},
-			})
+				sourceDataUrl?.trim() ? undefined : sourcePath,
+			)
 			const label = stringArgOr(alt, "alt", asset.filename)
 			return {
 				ok: true,
@@ -314,7 +322,9 @@ export const imageTools: BuiltinTool[] = [
 					url: asset.url,
 					asset_id: asset.id,
 				}),
-				attachments: [{ assetId: asset.id, alt: label }],
+				attachments: [
+					{ assetId: asset.id, alt: label, ...(filename === undefined ? {} : { filename: sourceName }) },
+				],
 			}
 		},
 	},

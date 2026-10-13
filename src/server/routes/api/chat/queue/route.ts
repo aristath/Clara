@@ -3,7 +3,7 @@ import { readJsonBody } from "$lib/server/http"
 import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
 import {
 	QueueConflictError,
-	listQueuedChatMessages,
+	getChatQueueState,
 	queueChatMessage,
 	retryQueuedChatMessage,
 	startChatMessageQueue,
@@ -14,7 +14,7 @@ export function GET({ url }: RequestEvent) {
 	const sessionId = url.searchParams.get("sessionId") ?? ""
 	if (!getChatSession(sessionId)) error(404, "Session not found")
 	if (chatSessionIsLocked(sessionId)) error(423, "Session is locked")
-	return json({ messages: listQueuedChatMessages(sessionId) })
+	return json(getChatQueueState(sessionId))
 }
 
 export async function POST({ request }: RequestEvent) {

@@ -4,7 +4,7 @@ import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
 import { enqueueSteer, getSteerableChatRun } from "$lib/server/chat/runner"
 import { stmts } from "$lib/server/core/user-db"
 import { displayText, normalizeContent, serializeContent } from "$lib/types/chat"
-import { QueueConflictError, trySteerChatMessage } from "$lib/server/chat/message-queue"
+import { QueueConflictError, getChatQueueState, trySteerChatMessage } from "$lib/server/chat/message-queue"
 
 interface SteerRequestBody {
 	sessionId?: string
@@ -36,7 +36,10 @@ export async function POST({ request }: RequestEvent) {
 		try {
 			const messageId = trySteerChatMessage({ requestId, sessionId, content: normalized })
 			if (messageId === null) error(404, "No active chat run to steer")
-			return json({ messageId }, { status: 202 })
+			return json(
+				{ messageId, queued: getChatQueueState(sessionId).pendingSteerIds.includes(messageId) },
+				{ status: 202 },
+			)
 		} catch (err) {
 			if (err instanceof QueueConflictError) error(409, err.message)
 			throw err
@@ -53,5 +56,5 @@ export async function POST({ request }: RequestEvent) {
 	const messageId = inserted.lastInsertRowid as number
 	stmts.bumpSession.run(now, sessionId)
 	enqueueSteer(run, { messageId, content: normalized })
-	return json({ messageId }, { status: 202 })
+	return json({ messageId, queued: true }, { status: 202 })
 }

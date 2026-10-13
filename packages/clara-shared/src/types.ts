@@ -187,6 +187,8 @@ export type Session = SessionRow
 
 export interface Message {
 	id: number
+	/** Idempotent send receipt, when this message came through the chat queue. */
+	request_id?: string
 	session_id: string
 	role: MessageRole
 	content: MessageContent

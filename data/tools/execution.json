@@ -11,6 +11,12 @@
 	"media_get": {
 		"mode": "wait"
 	},
+	"media_update": {
+		"mode": "wait"
+	},
+	"get_available_assets_tags": {
+		"mode": "wait"
+	},
 	"view_image": {
 		"mode": "wait"
 	},
@@ -1771,12 +1777,6 @@
 		"mode": "wait"
 	},
 	"read_task_run": {
-		"mode": "wait"
-	},
-	"get_available_assets_tags": {
-		"mode": "wait"
-	},
-	"media_update": {
 		"mode": "wait"
 	}
 }

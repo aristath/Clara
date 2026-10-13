@@ -182,7 +182,19 @@ it.each([
 		mimeType,
 		url: "/api/assets/image",
 	})
-	resolve({ ok: true, text: "Image generated.", attachments: [{ assetId: "image" }] })
+	const prior = mocks.handle.db.prepare("SELECT content FROM messages WHERE id=?").get(owner.messageId) as {
+		content: string
+	}
+	const priorContent = normalizeContent(prior.content)
+	priorContent.parts.push({
+		type: type as "image" | "video",
+		assetId: "image",
+		filename: "image.png",
+		mimeType,
+		url: "/api/assets/image",
+	})
+	mocks.handle.stmts.updateMessageContent.run(serializeContent(priorContent), owner.messageId)
+	resolve({ ok: true, text: "Image generated.", attachments: [{ assetId: "image", filename: "message-label.png" }] })
 	const executor = service.getToolJobExecutor()
 	await executor.wait(String(ack.data?.job_id))
 	await vi.waitFor(async () => {
@@ -193,10 +205,15 @@ it.each([
 		content: string
 	}
 	const parts = normalizeContent(row.content).parts
-	expect(parts).toContainEqual(expect.objectContaining({ type, assetId: "image" }))
+	expect(parts).toContainEqual(expect.objectContaining({ type, assetId: "image", filename: "message-label.png" }))
+	expect(parts.filter((part) => part.type === type)).toHaveLength(2)
 	expect(parts.filter((p) => p.type === "tool_result" && p.id === "call")).toHaveLength(1)
 	expect(parts.filter((p) => p.type === "tool_result" && p.id.startsWith("job-result:"))).toHaveLength(1)
 	await executor.tick()
+	const delivered = mocks.handle.db.prepare("SELECT content FROM messages WHERE id=?").get(owner.messageId) as {
+		content: string
+	}
+	expect(normalizeContent(delivered.content).parts.filter((part) => part.type === type)).toHaveLength(2)
 	expect(mocks.execute).toHaveBeenCalledOnce()
 	expect(executor.store.failures()).toEqual([])
 	const { dispatchToolFailures } = await import("../../chat/tool-job-failures")

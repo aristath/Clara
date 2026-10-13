@@ -103,6 +103,28 @@ export function listQueuedChatMessages(sessionId: string): QueuedChatMessage[] {
 	return rows.map(view)
 }
 
+/** Run state also covers goal continuations, whose internal queue entries are hidden. */
+export function getChatQueueState(sessionId: string) {
+	const run = getChatRun(null, sessionId)
+	const active = run?.status === "running" ? run : null
+	const pending = new Set(active?.steeringQueue.map((row) => row.messageId) ?? [])
+	if (active) {
+		const receipts = getSessionsHandle()
+			.db.prepare(
+				"SELECT message_id FROM chat_message_queue WHERE session_id=? AND run_id=? AND status='done' AND message_id IS NOT NULL",
+			)
+			.all(sessionId, active.id) as { message_id: number }[]
+		for (const row of receipts) pending.add(row.message_id)
+		for (const event of active.streamEvents)
+			if (event.type === "steer") for (const id of event.deliveredIds) pending.delete(id)
+	}
+	return {
+		messages: listQueuedChatMessages(sessionId),
+		run: active ? { id: active.id, assistantMessageId: active.assistantMessageId, phase: active.phase } : null,
+		pendingSteerIds: [...pending],
+	}
+}
+
 /** Reuse the durable send receipt for retry-safe delivery into an active run. */
 export function trySteerChatMessage(input: QueueChatInput & { sessionId: string }): number | null {
 	const db = getSessionsHandle().db

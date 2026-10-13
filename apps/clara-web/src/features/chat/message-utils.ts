@@ -3,18 +3,64 @@ import { normalizeContent, textContent, type LocalChatMessage, type Message } fr
 export function messageFromRow(message: Message): LocalChatMessage {
 	return {
 		id: message.id,
+		...(message.request_id ? { clientKey: message.request_id } : {}),
 		role: message.role,
 		content: normalizeContent(message.content),
 	}
 }
 
-export function isMessageStreaming(
-	message: LocalChatMessage,
-	index: number,
-	count: number,
-	isRunning: boolean,
-): boolean {
-	return isRunning && index === count - 1 && message.role === "assistant"
+export function isMessageStreaming(message: LocalChatMessage, activeAssistantId: number | null): boolean {
+	return activeAssistantId !== null && message.id === activeAssistantId && message.role === "assistant"
+}
+
+/** Replaying a run must not replace an already-visible body with its earlier prefix. */
+export function mergeStreamContent(previous: LocalChatMessage["content"], incoming: LocalChatMessage["content"]) {
+	const prefix = incoming.parts.every((part, index) => {
+		const existing = previous.parts[index]
+		return part.type === "text" && existing?.type === "text"
+			? existing.text.startsWith(part.text)
+			: JSON.stringify(part) === JSON.stringify(existing)
+	})
+	return prefix ? previous : incoming
+}
+
+/** Merge a fetched snapshot, preserving rows that advanced after the request began. */
+export function mergeTranscript(
+	current: LocalChatMessage[],
+	incoming: LocalChatMessage[],
+	baseline: LocalChatMessage[],
+	liveIds: ReadonlySet<number> = new Set(),
+): LocalChatMessage[] {
+	const index = (rows: LocalChatMessage[]) => {
+		const ids = new Map(rows.flatMap((row) => (row.id === undefined ? [] : [[row.id, row] as const])))
+		const keys = new Map(
+			rows.flatMap((row) => (row.clientKey === undefined ? [] : [[row.clientKey, row] as const])),
+		)
+		return (row: LocalChatMessage) =>
+			(row.id === undefined ? undefined : ids.get(row.id)) ??
+			(row.clientKey === undefined ? undefined : keys.get(row.clientKey))
+	}
+	const findLocal = index(current)
+	const findStarted = index(baseline)
+	const matched = new Set<LocalChatMessage>()
+	const next = incoming.map((saved) => {
+		const local = findLocal(saved)
+		if (!local) return saved
+		matched.add(local)
+		const started = findStarted(local)
+		const protectedContent = local.content !== started?.content || (local.id !== undefined && liveIds.has(local.id))
+		return {
+			...saved,
+			...(local.clientKey ? { clientKey: local.clientKey } : {}),
+			content: protectedContent ? mergeStreamContent(saved.content, local.content) : saved.content,
+		}
+	})
+	for (const local of current) {
+		if (matched.has(local)) continue
+		const started = findStarted(local)
+		if (local.id === undefined || local !== started || liveIds.has(local.id)) next.push(local)
+	}
+	return next.sort((a, b) => (a.id ?? Infinity) - (b.id ?? Infinity))
 }
 
 function textContentFromPart(part: ReturnType<typeof normalizeContent>["parts"][number]): string {

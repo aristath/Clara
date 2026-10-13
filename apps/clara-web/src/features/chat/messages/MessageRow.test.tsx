@@ -38,6 +38,52 @@ describe("chat/MessageRow", () => {
 		expect(view.container.querySelector('button[aria-label="heart"]')).toBeTruthy()
 	})
 
+	it("shows a running tool without requiring its disclosure to be opened", async () => {
+		view = await renderUi(
+			row(
+				{
+					role: "assistant",
+					content: normalizeContent({
+						parts: [{ type: "tool_call", id: "call", name: "spawn_agent", args: {} }],
+					}),
+				},
+				{ streaming: true },
+			),
+		)
+		expect(view.container.querySelector('span[aria-label="Tool status"]')?.textContent).toContain("running")
+		expect(view.container.querySelector<HTMLDetailsElement>("details")?.open).toBe(false)
+	})
+
+	it("shows pending background work and its final outcome on the original tool call", async () => {
+		const parts = [
+			{ type: "tool_call", id: "call", name: "generate_video", args: {} },
+			{ type: "tool_result", id: "call", name: "generate_video", result: 'Tool job accepted.\n{"job_id":"job"}' },
+		]
+		view = await renderUi(row({ role: "assistant", content: normalizeContent({ parts }) }))
+		expect(view.container.querySelector('span[aria-label="Tool status"]')?.textContent).toContain(
+			"background pending",
+		)
+		view.unmount()
+		view = await renderUi(
+			row({
+				role: "assistant",
+				content: normalizeContent({
+					parts: [
+						...parts,
+						{
+							type: "tool_result",
+							id: "job-result:job",
+							name: "generate_video",
+							result: "Background job job failed.",
+							isError: true,
+						},
+					],
+				}),
+			}),
+		)
+		expect(view.container.querySelector('span[aria-label="Tool status"]')?.textContent).toContain("failed")
+	})
+
 	it("renders headings, lists, fenced code and collapsible reasoning as Markdown", async () => {
 		view = await renderUi(
 			row({
@@ -73,7 +119,7 @@ describe("chat/MessageRow", () => {
 		expect(disclosures).toHaveLength(2)
 		expect(disclosures.every((details) => !details.hasAttribute("open"))).toBe(true)
 		expect(disclosures.map((details) => details.querySelector("summary")?.textContent)).toEqual([
-			"Tool call: search",
+			"Tool call: search · completed",
 			"Tool result: search",
 		])
 		expect(disclosures[0]?.querySelector("code")?.textContent).toBe('{\n    "query": "clara",\n    "limit": 5\n}')
@@ -126,7 +172,7 @@ describe("chat/MessageRow", () => {
 		const disclosures = [...view.container.querySelectorAll("details")]
 		expect(disclosures.map((details) => details.querySelector("summary")?.textContent)).toEqual([
 			"Thinking",
-			"Tool call: search",
+			"Tool call: search · completed",
 			"Tool result: search",
 		])
 		expect(view.container.querySelector(".chat-message-content")?.textContent).toMatch(

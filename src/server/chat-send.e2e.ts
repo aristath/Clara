@@ -127,8 +127,18 @@ it("stores rapid sends while busy and restores the server queue on refresh", asy
 	])
 	expect(runs.length).toBe(before + 1)
 	await page.reload()
-	await page.getByText("Queued: queue second", { exact: true }).waitFor()
-	await page.getByText("Queued: queue third", { exact: true }).waitFor()
+	await page
+		.locator(".chat-message.user")
+		.filter({ hasText: "queue second" })
+		.locator(".chat-message-queued")
+		.getByText("queued", { exact: true })
+		.waitFor()
+	await page
+		.locator(".chat-message.user")
+		.filter({ hasText: "queue third" })
+		.locator(".chat-message-queued")
+		.getByText("queued", { exact: true })
+		.waitFor()
 	expect((await queued(sessionId)).messages).toHaveLength(3)
 })
 
@@ -238,4 +248,37 @@ it("atomically saves the first message with its new conversation and deduplicate
 	expect((await queued(a.message.sessionId)).messages).toHaveLength(1)
 	const response = await fetch(`${baseURL}/api/chat/queue?sessionId=${a.message.sessionId}`)
 	expect(response.status).toBe(401)
+})
+
+it("shows a sent bubble before the server acknowledges it and keeps it exactly once after completion", async () => {
+	const sessionId = await freshSession()
+	let release!: () => void
+	const gate = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	await page.route("**/api/chat/queue", async (route) => {
+		if (route.request().method() === "POST") await gate
+		await route.continue()
+	})
+	try {
+		await page.getByLabel("Message", { exact: true }).fill("visible before acknowledgement")
+		await page.getByRole("button", { name: "Send", exact: true }).click()
+		const bubble = page.locator(".chat-message.user").filter({ hasText: "visible before acknowledgement" })
+		await bubble.waitFor()
+		expect(await bubble.locator(".chat-message-queued").textContent()).toBe("sending")
+		const receipt = page.waitForResponse(
+			(response) => response.url().endsWith("/api/chat/queue") && response.request().method() === "POST",
+		)
+		release()
+		expect((await receipt).status()).toBe(202)
+		await expect.poll(() => runs.some((item) => item.sessionId === sessionId)).toBe(true)
+		expect(await bubble.count()).toBe(1)
+		runs.find((item) => item.sessionId === sessionId)!.finish()
+		await page.getByText("Reply to visible before acknowledgement", { exact: true }).waitFor()
+		expect(await bubble.count()).toBe(1)
+		expect(await bubble.locator(".chat-message-queued").count()).toBe(0)
+	} finally {
+		release()
+		await page.unroute("**/api/chat/queue")
+	}
 })
