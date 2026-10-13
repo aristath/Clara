@@ -15,6 +15,7 @@ import {
 	writeFileSync,
 } from "node:fs"
 import { join } from "node:path"
+import { normalizeContent, type MessageRole } from "@clara/shared"
 import { currentUserId, userDataDir } from "../core/users.ts"
 import { publishSyncAvailable } from "../sync/change-signal.ts"
 import {
@@ -27,6 +28,28 @@ import {
 
 export function chatsDirectory(userId = currentUserId()): string {
 	return join(userDataDir(userId), "chats")
+}
+
+/** Transport-facing records preserve the existing API shape, not a SQL interface. */
+export interface FileSessionRecord {
+	id: string
+	name: string
+	name_source: string
+	created_at: number
+	updated_at: number
+	agent_id: string | null
+	archived_at: number | null
+	meta: string
+	latest_message: string | null
+}
+
+export function fileSessionRecord(chat: MarkdownChat): FileSessionRecord {
+	const latest = chat.messages.findLast((message) => message.state === "final" && message.kind !== "summary")
+	return {
+		...chat.metadata,
+		meta: JSON.stringify(chat.metadata.meta),
+		latest_message: latest ? JSON.stringify(latest.content) : null,
+	}
 }
 
 /** All mutations are synchronous: no await can interleave two read-modify-write operations. */
@@ -81,10 +104,15 @@ export class FileChatStore {
 	write(chat: MarkdownChat, createOnly = false): void {
 		const content = serializeMarkdownChat(chat)
 		parseMarkdownChat(content)
+		this.writeAtomic(this.path(chat.metadata.id), content, createOnly)
+		publishSyncAvailable(this.userId, "sessions")
+		publishSyncAvailable(this.userId, "messages")
+	}
+
+	private writeAtomic(path: string, content: string, createOnly = false): void {
 		this.root(true)
-		const path = this.path(chat.metadata.id)
 		if (existsSync(path)) {
-			if (createOnly) throw new Error(`Conversation '${chat.metadata.id}' already exists`)
+			if (createOnly) throw new Error("Conversation already exists")
 			if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink())
 				throw new Error("Chat files must be regular files")
 		}
@@ -114,8 +142,107 @@ export class FileChatStore {
 			rmSync(temporary, { force: true })
 			throw error
 		}
-		publishSyncAvailable(this.userId, "sessions")
-		publishSyncAvailable(this.userId, "messages")
+	}
+
+	session(id: string): FileSessionRecord | null {
+		const chat = this.read(id)
+		return chat ? fileSessionRecord(chat) : null
+	}
+
+	/** A private counter preserves numeric API IDs across restarts; Core serializes allocations. */
+	nextMessageId(): number {
+		this.root(true)
+		const path = join(this.directory, ".message-sequence")
+		let previous = 0
+		if (existsSync(path)) {
+			if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink())
+				throw new Error("Message sequence must be a regular file")
+			previous = Number(readFileSync(path, "utf8").trim())
+			if (!Number.isSafeInteger(previous) || previous < 0) throw new Error("Invalid message sequence")
+		} else {
+			for (const chat of this.list())
+				for (const message of chat.messages) previous = Math.max(previous, message.id)
+		}
+		const next = previous + 1
+		if (!Number.isSafeInteger(next)) throw new Error("Message sequence exhausted")
+		this.writeAtomic(path, `${next}\n`)
+		return next
+	}
+
+	messages(
+		sessionId: string,
+		options: { includeStreaming?: boolean; includeSummaries?: boolean } = {},
+	): FileChatMessage[] {
+		return (
+			this.read(sessionId)?.messages.filter(
+				(message) =>
+					(options.includeStreaming === true || message.state === "final") &&
+					(options.includeSummaries === true || message.kind !== "summary"),
+			) ?? []
+		)
+	}
+
+	appendMessage(
+		sessionId: string,
+		role: MessageRole,
+		content: unknown,
+		options: { now?: number; state?: FileChatMessage["state"]; requestId?: string } = {},
+	): FileChatMessage | null {
+		const chat = this.read(sessionId)
+		if (!chat) return null
+		if (options.requestId) {
+			const existing = chat.messages.find((message) => message.request_id === options.requestId)
+			if (existing) {
+				if (
+					existing.role !== role ||
+					JSON.stringify(normalizeContent(existing.content)) !== JSON.stringify(normalizeContent(content))
+				)
+					throw new Error("Request receipt was reused for different message content")
+				return existing
+			}
+		}
+		const now = options.now ?? Date.now()
+		const state = options.state ?? "final"
+		const message: FileChatMessage = {
+			id: this.nextMessageId(),
+			session_id: sessionId,
+			role,
+			content: normalizeContent(content),
+			created_at: now,
+			state,
+			kind: "raw",
+			finalized_at: state === "final" ? now : null,
+			...(options.requestId ? { request_id: options.requestId } : {}),
+		}
+		chat.messages.push(message)
+		chat.metadata.updated_at = now
+		this.write(chat)
+		return message
+	}
+
+	updateMessage(
+		sessionId: string,
+		id: number,
+		operation: (message: FileChatMessage) => void,
+		now = Date.now(),
+	): FileChatMessage | null {
+		const chat = this.read(sessionId)
+		const message = chat?.messages.find((message) => message.id === id)
+		if (!chat || !message) return null
+		operation(message)
+		if (message.id !== id || message.session_id !== sessionId) throw new Error("Cannot change a message's identity")
+		chat.metadata.updated_at = now
+		this.write(chat)
+		return message
+	}
+
+	deleteMessage(sessionId: string, id: number, now = Date.now()): boolean {
+		const chat = this.read(sessionId)
+		if (!chat?.messages.some((message) => message.id === id)) return false
+		chat.messages = chat.messages.filter((message) => message.id !== id)
+		chat.metadata.updated_at = now
+		this.write(chat)
+		return true
 	}
 
 	create(metadata: FileChatMetadata): MarkdownChat {
