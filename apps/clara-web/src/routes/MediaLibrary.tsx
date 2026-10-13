@@ -95,11 +95,35 @@ export function MediaLibrary() {
 		])
 	}
 	const uploadMutation = useMutation({
-		mutationFn: (file: File) => clara.assets.upload(file),
-		onSuccess: async (asset) => {
-			setNotice({ text: `Uploaded ${asset.filename}` })
-			setPage(1)
-			await refresh()
+		mutationFn: async (files: File[]) => {
+			const saved: Asset[] = []
+			const failures: string[] = []
+			for (const [index, file] of files.entries()) {
+				setNotice({ text: `Uploading ${index + 1} of ${files.length}: ${file.name}` })
+				try {
+					saved.push(await clara.assets.upload(file))
+				} catch (error) {
+					failures.push(`${file.name}: ${errorMessage(error)}`)
+				}
+			}
+			return { saved, failures, total: files.length }
+		},
+		onSuccess: async ({ saved, failures, total }) => {
+			setNotice({
+				text: failures.length
+					? `Uploaded ${saved.length} of ${total} files. Failed: ${failures.join("; ")}`
+					: total === 1
+						? `Uploaded ${saved[0].filename}`
+						: `Uploaded ${saved.length} files.`,
+				error: failures.length > 0,
+			})
+			if (saved.length) {
+				setSearch("")
+				setKind("all")
+				setSource("all")
+				setPage(1)
+				await refresh()
+			}
 		},
 		onError: (error) => setNotice({ text: errorMessage(error), error: true }),
 	})
@@ -153,18 +177,20 @@ export function MediaLibrary() {
 							: "Clara’s saved media and files"}
 					</Text>
 					<Text size="xs" c="dimmed">
-						Generated outputs, breathing presets, and uploaded images.
+						Generated outputs, breathing presets, and uploaded files.
 					</Text>
 				</div>
 				<Group gap="xs">
 					<input
 						ref={fileInputRef}
 						type="file"
-						accept="image/*"
+						multiple
+						aria-label="Upload files"
+						disabled={uploadMutation.isPending}
 						className="hidden-input"
 						onChange={(event) => {
-							const file = event.currentTarget.files?.item(0)
-							if (file) uploadMutation.mutate(file)
+							const files = Array.from(event.currentTarget.files ?? [])
+							if (files.length) uploadMutation.mutate(files)
 							event.currentTarget.value = ""
 						}}
 					/>
@@ -174,7 +200,7 @@ export function MediaLibrary() {
 						loading={uploadMutation.isPending}
 						variant="light"
 					>
-						Upload image
+						Upload files
 					</Button>
 					<Tooltip label="Refresh library">
 						<ActionIcon

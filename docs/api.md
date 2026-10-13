@@ -94,7 +94,8 @@ The [media library](media-library.md#api) adds paginated, filtered inventory and
 authenticated rename/delete operations for saved outputs and breathing presets.
 It preserves existing asset IDs and `/api/assets/:id` links.
 
-`POST /api/assets` accepts multipart image uploads with field `file`.
+`POST /api/assets` accepts multipart file uploads with field `file`. Images follow
+the existing image-normalization path; other files retain their uploaded bytes.
 `GET /api/assets` lists owned assets; `/api/assets/[id]` serves bytes or metadata
 with `?meta=1`.
 
