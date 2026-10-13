@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
 	read: vi.fn(),
 	reconnect: vi.fn(),
 	stop: vi.fn(),
+	activityOpen: vi.fn(),
+	clearMessages: vi.fn(),
 }))
 vi.mock("@/client", () => ({
 	clara: {
@@ -37,6 +39,7 @@ vi.mock("@/client", () => ({
 			list: mocks.sessionsList,
 			update: mocks.sessionUpdate,
 			create: mocks.sessionCreate,
+			clearMessages: mocks.clearMessages,
 			messages: mocks.sessionMessages,
 			contextSummaries: mocks.contextSummaries,
 			reactions: () => Promise.resolve({}),
@@ -54,6 +57,7 @@ vi.mock("@/client", () => ({
 			readStream: mocks.read,
 		},
 		assets: { url: (id: string) => `/assets/${id}` },
+		activity: { openStream: mocks.activityOpen },
 	},
 }))
 type StreamOptions = NonNullable<Parameters<typeof readChatStream>[1]>
@@ -147,8 +151,301 @@ beforeEach(() => {
 	mocks.steer.mockRejectedValue(new ClaraApiError("No active chat run to steer", 404, ""))
 	mocks.reconnect.mockResolvedValue(null)
 	mocks.stop.mockResolvedValue(undefined)
+	mocks.activityOpen.mockImplementation(
+		() =>
+			new Promise(() => {
+				/* Activity stays open until unmount. */
+			}),
+	)
+	mocks.clearMessages.mockResolvedValue(undefined)
 })
 afterEach(() => view?.unmount())
+
+function pending<T>() {
+	let resolve!: (value: T) => void
+	const promise = new Promise<T>((done) => {
+		resolve = done
+	})
+	return { promise, resolve }
+}
+function stored(id: number, role: "user" | "assistant", text: string) {
+	return { id, session_id: "a", role, content: textContent(text), created_at: id }
+}
+function activitySource() {
+	let controller!: ReadableStreamDefaultController<Uint8Array>
+	const body = new ReadableStream<Uint8Array>({
+		start(next) {
+			controller = next
+		},
+	})
+	mocks.activityOpen.mockImplementation((_cursor: number, signal: AbortSignal) => {
+		signal.addEventListener("abort", () => controller.close(), { once: true })
+		return Promise.resolve(body)
+	})
+	let seq = 0
+	return (type: string, event: Record<string, unknown>) =>
+		controller.enqueue(
+			new TextEncoder().encode(
+				`data: ${JSON.stringify({ seq: ++seq, ts: new Date().toISOString(), type, event })}\n\n`,
+			),
+		)
+}
+
+describe("chat/ChatScreen transcript continuity", () => {
+	it("shows a sent bubble before acknowledgement and never marks the old reply as streaming", async () => {
+		mocks.sessionMessages.mockResolvedValue([stored(1, "user", "old request"), stored(2, "assistant", "old reply")])
+		const acknowledgement = pending<{ message: QueuedChatMessage }>()
+		const connection = pending<ReturnType<typeof stream>>()
+		mocks.enqueue.mockImplementation(() => acknowledgement.promise)
+		await mount()
+		type("new request")
+		send()
+		await flush()
+		expect(view.container.querySelectorAll(".chat-message.user")).toHaveLength(2)
+		expect(view.container.querySelector(".chat-message-stack")?.textContent).toContain("new request")
+		expect(view.container.querySelector(".chat-message-queued")?.textContent).toBe("sending")
+		mocks.queue.mockResolvedValue({
+			messages: [
+				{
+					...queued("running"),
+					content: textContent("new request"),
+					messageId: 3,
+					requestId: (mocks.enqueue.mock.calls[0][0] as { requestId: string }).requestId,
+					runId: "run-a",
+					phase: "preparing",
+				},
+			],
+		})
+		mocks.reconnect.mockImplementation(() => connection.promise)
+		await act(async () => {
+			acknowledgement.resolve({ message: { ...queued("running"), messageId: 3 } })
+			await Promise.resolve()
+		})
+		await flush()
+		expect(view.container.querySelector(".chat-message.assistant .chat-message-meta")).toBeNull()
+		expect(view.container.querySelector(".chat-message-stack")?.textContent).toContain("new request")
+	})
+
+	it("keeps the active reply's thinking open while an accepted instruction awaits delivery", async () => {
+		let options!: StreamOptions
+		mocks.reconnect.mockResolvedValueOnce(stream())
+		mocks.read.mockImplementation((_body: unknown, next: StreamOptions) => {
+			options = next
+			return new Promise(() => {
+				/* Controlled response stays open until the test ends. */
+			})
+		})
+		mocks.steer.mockResolvedValue({ messageId: 5 })
+		await mount()
+		act(() => options.onContent?.(textContent("<think>still working")))
+		type("change direction")
+		send()
+		await flush()
+		expect(view.container.querySelector<HTMLDetailsElement>(".chat-message.assistant details")?.open).toBe(true)
+		expect(view.container.querySelector(".chat-message.user .chat-message-queued")?.textContent).toBe("queued")
+		act(() => {
+			options.onSteer?.({ type: "steer", deliveredIds: [5], assistantMessageId: 6 })
+			options.onContent?.(textContent("<think>following instruction"))
+		})
+		await flush()
+		expect(view.container.querySelector(".chat-message.user .chat-message-queued")).toBeNull()
+		expect(
+			[...view.container.querySelectorAll<HTMLDetailsElement>(".chat-message.assistant details")].at(-1)?.open,
+		).toBe(true)
+	})
+
+	it("merges history arriving after a live connection without losing either history or reasoning", async () => {
+		const history = pending<ReturnType<typeof stored>[]>()
+		mocks.sessionMessages.mockImplementation(() => history.promise)
+		mocks.reconnect.mockResolvedValueOnce(stream())
+		mocks.read.mockImplementation((_body: unknown, options: StreamOptions) => {
+			options.onContent?.(textContent("<think>live reasoning"))
+			return new Promise(() => {
+				/* Controlled response stays open until the test ends. */
+			})
+		})
+		await mount()
+		await act(async () => {
+			history.resolve([stored(1, "user", "original request"), stored(2, "assistant", "<think>live")])
+			await Promise.resolve()
+		})
+		await flush()
+		expect(view.container.querySelector(".chat-message.user")?.textContent).toContain("original request")
+		expect(view.container.querySelector(".chat-message.assistant")?.textContent).toContain("live reasoning")
+	})
+
+	it("preserves an active row when an earlier focus refresh finishes late", async () => {
+		mocks.sessionMessages.mockResolvedValue([stored(1, "user", "request")])
+		await mount()
+		const history = pending<ReturnType<typeof stored>[]>()
+		let options!: StreamOptions
+		mocks.sessionMessages.mockImplementation(() => history.promise)
+		mocks.reconnect.mockResolvedValueOnce(stream())
+		mocks.read.mockImplementation((_body: unknown, next: StreamOptions) => {
+			options = next
+			return new Promise(() => {
+				/* Controlled response stays open until the test ends. */
+			})
+		})
+		act(() => {
+			window.dispatchEvent(new Event("focus"))
+		})
+		await flush()
+		act(() => options.onContent?.(textContent("<think>first live tokens")))
+		await act(async () => {
+			history.resolve([stored(1, "user", "request")])
+			await Promise.resolve()
+		})
+		act(() => options.onContent?.(textContent("<think>first live tokens and later tokens")))
+		await flush()
+		expect(view.container.querySelector(".chat-message.assistant")?.textContent).toContain("and later tokens")
+	})
+
+	it("updates an older background result through activity while preserving current reasoning", async () => {
+		const activity = activitySource()
+		let history = [stored(1, "user", "request"), stored(2, "assistant", "older step")]
+		mocks.sessionMessages.mockImplementation(() => Promise.resolve(history))
+		await mount()
+		let options!: StreamOptions
+		mocks.reconnect.mockResolvedValueOnce({ ...stream(), assistantMessageId: 3, originalAssistantMessageId: 3 })
+		mocks.read.mockImplementation((_body: unknown, next: StreamOptions) => {
+			options = next
+			return new Promise(() => {
+				/* Controlled response stays open until the test ends. */
+			})
+		})
+		act(() => {
+			window.dispatchEvent(new Event("focus"))
+		})
+		await flush()
+		act(() => options.onContent?.(textContent("<think>current reasoning")))
+		history = [history[0], stored(2, "assistant", "older step: finished background asset")]
+		act(() => activity("chat.message.updated", { sessionId: "a", runId: "old-run", messageId: 2 }))
+		await flush()
+		expect(view.container.querySelector(".chat-message-stack")?.textContent).toContain("finished background asset")
+		expect(view.container.querySelector(".chat-message-stack")?.textContent).toContain("current reasoning")
+	})
+
+	it("does not mark a delivered instruction queued when acknowledgement arrives after the handoff", async () => {
+		let options!: StreamOptions
+		const acknowledgement = pending<{ messageId: number }>()
+		mocks.reconnect.mockResolvedValueOnce(stream())
+		mocks.read.mockImplementation((_body: unknown, next: StreamOptions) => {
+			options = next
+			return new Promise(() => {
+				/* Controlled response stays open until the test ends. */
+			})
+		})
+		mocks.steer.mockImplementation(() => acknowledgement.promise)
+		await mount()
+		act(() => options.onContent?.(textContent("<think>first step")))
+		type("steer once")
+		send()
+		await flush()
+		act(() => {
+			options.onSteer?.({ type: "steer", deliveredIds: [5], assistantMessageId: 6 })
+			options.onContent?.(textContent("<think>next step"))
+		})
+		await act(async () => {
+			acknowledgement.resolve({ messageId: 5 })
+			await Promise.resolve()
+		})
+		await flush()
+		expect(view.container.querySelectorAll(".chat-message.user")).toHaveLength(1)
+		expect(view.container.querySelector(".chat-message.user .chat-message-queued")).toBeNull()
+		expect(view.container.querySelector(".chat-message-stack")?.textContent).toContain("next step")
+	})
+
+	it("reconciles a completed queue receipt without duplicating an optimistic message", async () => {
+		mocks.enqueue.mockImplementation((input: { requestId: string }) => {
+			mocks.sessionMessages.mockResolvedValue([
+				{ ...stored(5, "user", "same text"), request_id: input.requestId },
+			])
+			return Promise.resolve({ message: queued() })
+		})
+		await mount()
+		type("same text")
+		send()
+		await flush()
+		expect(view.container.querySelectorAll(".chat-message.user")).toHaveLength(1)
+		expect(view.container.querySelector(".chat-message-queued")).toBeNull()
+	})
+
+	it("does not restore a cleared conversation when an earlier refresh finishes", async () => {
+		mocks.sessionMessages.mockResolvedValue([stored(1, "user", "old history"), stored(2, "assistant", "old reply")])
+		await mount()
+		const history = pending<ReturnType<typeof stored>[]>()
+		mocks.sessionMessages.mockImplementation(() => history.promise)
+		act(() => {
+			window.dispatchEvent(new Event("focus"))
+		})
+		await flush()
+		mocks.clearMessages.mockImplementation(() => {
+			mocks.sessionMessages.mockResolvedValue([])
+			return Promise.resolve()
+		})
+		type("/clear")
+		send()
+		await flush()
+		await act(async () => {
+			history.resolve([stored(1, "user", "old history"), stored(2, "assistant", "old reply")])
+			await Promise.resolve()
+		})
+		await flush()
+		expect(mocks.clearMessages).toHaveBeenCalledWith("a")
+		expect(view.container.querySelectorAll(".chat-message")).toHaveLength(0)
+	})
+
+	it("shows the first message while a new conversation is being created", async () => {
+		mocks.sessionsList.mockResolvedValue([])
+		const acknowledgement = pending<{ message: QueuedChatMessage }>()
+		mocks.enqueue.mockImplementation(() => acknowledgement.promise)
+		await mount()
+		type("first request")
+		send()
+		await flush()
+		expect(view.container.querySelector(".chat-message.user")?.textContent).toContain("first request")
+		const requestId = (mocks.enqueue.mock.calls[0][0] as { requestId: string }).requestId
+		mocks.sessionsList.mockResolvedValue([session("new")])
+		mocks.sessionMessages.mockResolvedValue([
+			{ ...stored(1, "user", "first request"), session_id: "new", request_id: requestId },
+		])
+		await act(async () => {
+			acknowledgement.resolve({ message: { ...queued(), sessionId: "new", messageId: 1, requestId } })
+			await Promise.resolve()
+		})
+		await flush()
+		expect(view.container.querySelectorAll(".chat-message.user")).toHaveLength(1)
+		expect(view.container.querySelector(".chat-message.user")?.textContent).toContain("first request")
+	})
+
+	it("shows compaction for a goal continuation without a visible queued user message", async () => {
+		mocks.queue.mockResolvedValue({
+			messages: [],
+			run: { id: "goal-run", assistantMessageId: 2, phase: "compacting" },
+			pendingSteerIds: [],
+		})
+		mocks.reconnect.mockImplementation(
+			() =>
+				new Promise(() => {
+					/* Stream connection still pending. */
+				}),
+		)
+		await mount()
+		expect(view.container.querySelector(".composer-processing-status")?.textContent).toContain(
+			"Compacting conversation...",
+		)
+	})
+
+	it("does not leave a retried receipt queued after the server has already delivered it", async () => {
+		mocks.steer.mockResolvedValue({ messageId: 5, queued: false })
+		await mount()
+		type("already delivered request")
+		send()
+		await flush()
+		expect(view.container.querySelector(".chat-message.user .chat-message-queued")).toBeNull()
+	})
+})
 
 describe("chat/ChatScreen server queue", () => {
 	it("steers text into an active run instead of queueing another turn", async () => {
@@ -279,10 +576,10 @@ describe("chat/ChatScreen server queue", () => {
 	it("loads the server queue again after remount without resubmitting pending messages", async () => {
 		mocks.queue.mockResolvedValue({ messages: [queued()] })
 		await mount()
-		expect(view.container.querySelector(".composer-outbox")?.textContent).toContain("Saved pending message")
+		expect(view.container.querySelector(".chat-message.user")?.textContent).toContain("Saved pending message")
 		view.unmount()
 		await mount()
-		expect(view.container.querySelector(".composer-outbox")?.textContent).toContain("Saved pending message")
+		expect(view.container.querySelector(".chat-message.user")?.textContent).toContain("Saved pending message")
 		expect(mocks.enqueue).not.toHaveBeenCalled()
 	})
 	it("retries a server-owned failure by queue id without replacing a newer draft", async () => {

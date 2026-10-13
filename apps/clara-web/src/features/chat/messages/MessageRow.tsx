@@ -6,6 +6,7 @@ import {
 	type ImagePart,
 	type LocalChatMessage,
 	type ReactionType,
+	type ToolResultPart,
 } from "@clara/shared"
 import { Check, Pencil, Undo2 } from "lucide-react"
 import { useMemo } from "react"
@@ -15,13 +16,14 @@ import { MarkdownSegments } from "./MarkdownSegments"
 import { MessageAudio } from "./MessageAudio"
 import { MessageImages } from "./MessageImages"
 import { ReactionRow } from "./ReactionRow"
-import { StructuredToolParts } from "./StructuredToolParts"
+import { StructuredToolParts, toolCallStatus } from "./StructuredToolParts"
 
 export interface MessageRowProps {
 	message: LocalChatMessage
 	streaming: boolean
 	/** True while this steer row waits to be delivered at a step boundary. */
 	queued: boolean
+	sending?: boolean
 	editing: boolean
 	editable: boolean
 	editContent: string
@@ -39,6 +41,7 @@ export function MessageRow({
 	message,
 	streaming,
 	queued,
+	sending = false,
 	editing,
 	editable,
 	editContent,
@@ -56,6 +59,15 @@ export function MessageRow({
 		[message.content, message.role],
 	)
 	const text = useMemo(() => displayText(content), [content])
+	const toolResults = useMemo(
+		() =>
+			new Map(
+				content.parts
+					.filter((part): part is ToolResultPart => part.type === "tool_result")
+					.map((part) => [part.id, part]),
+			),
+		[content],
+	)
 	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
 	const hasExternalContext = content.parts.some((part) => part.type === "external_context")
 
@@ -95,10 +107,12 @@ export function MessageRow({
 
 	return (
 		<div className={`chat-message ${message.role}${editable ? " editable" : ""}`}>
-			{streaming || editable || queued ? (
+			{streaming || editable || queued || sending ? (
 				<div className="chat-message-meta">
 					{streaming ? <Spinner size="xs" /> : null}
-					{queued ? <span className="chat-message-queued">queued</span> : null}
+					{sending || queued ? (
+						<span className="chat-message-queued">{sending ? "sending" : "queued"}</span>
+					) : null}
 					{editable ? (
 						<IconButton aria-label="Edit and resend" size="sm" variant="subtle" onClick={onStartEdit}>
 							<Pencil size={14} />
@@ -126,7 +140,15 @@ export function MessageRow({
 						) : null
 					}
 					if (part.type === "tool_call" || part.type === "tool_result") {
-						return <StructuredToolParts key={`tool:${part.id}:${index}`} parts={[part]} />
+						return (
+							<StructuredToolParts
+								key={`tool:${part.id}:${index}`}
+								parts={[part]}
+								status={
+									part.type === "tool_call" ? toolCallStatus(part, toolResults, streaming) : undefined
+								}
+							/>
+						)
 					}
 					if (part.type === "external_context") {
 						return <ExternalContextParts key={`context:${part.source}:${index}`} parts={[part]} />
@@ -139,7 +161,7 @@ export function MessageRow({
 				})}
 			</div>
 			{message.role !== "assistant" && !text && images.length === 0 && !hasExternalContext && !streaming ? (
-				<Text size="sm">(empty)</Text>
+				<Text size="sm">{sending || queued ? "Attachments pending" : "(empty)"}</Text>
 			) : null}
 			{message.role === "assistant" && message.id && !streaming ? (
 				<ReactionRow reaction={reaction} onReact={onReact} />

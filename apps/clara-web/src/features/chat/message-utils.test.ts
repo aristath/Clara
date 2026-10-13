@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { textContent, type LocalChatMessage } from "@clara/shared"
-import { hasMessageBody, steerSplitRows } from "./message-utils"
+import {
+	hasMessageBody,
+	isMessageStreaming,
+	mergeStreamContent,
+	mergeTranscript,
+	messageFromRow,
+	steerSplitRows,
+} from "./message-utils"
 
 function user(id: number, text: string): LocalChatMessage {
 	return { id, role: "user", content: textContent(text) }
@@ -35,6 +42,51 @@ describe("hasMessageBody", () => {
 			},
 		}
 		expect(hasMessageBody(toolOnly)).toBe(true)
+	})
+})
+
+describe("transcript reconciliation", () => {
+	it("identifies the actual active reply even when a user instruction follows it", () => {
+		expect(isMessageStreaming(assistant(2, "thinking"), 2)).toBe(true)
+		expect(isMessageStreaming(assistant(1, "old reply"), 2)).toBe(false)
+		expect(isMessageStreaming(user(3, "steer"), 2)).toBe(false)
+		expect(isMessageStreaming(assistant(2, "old reply"), null)).toBe(false)
+	})
+	it("loads earlier history without dropping a reply that appeared during the request", () => {
+		const live = assistant(2, "live reasoning")
+		const next = mergeTranscript([live], [user(1, "request")], [], new Set([2]))
+		expect(next.map((row) => row.id)).toEqual([1, 2])
+		expect(next[1].content).toEqual(live.content)
+	})
+	it("preserves text that advanced after a snapshot started and applies older-row results", () => {
+		const baseline = [assistant(1, "before"), assistant(2, "partial")]
+		const current = [baseline[0], assistant(2, "partial continued")]
+		const next = mergeTranscript(current, [assistant(1, "before plus background result"), baseline[1]], baseline)
+		expect(next.map((row) => row.content)).toEqual([
+			textContent("before plus background result"),
+			textContent("partial continued"),
+		])
+	})
+	it("binds receipts without deduplicating unrelated messages containing identical text", () => {
+		const optimistic = { ...user(2, "again"), id: undefined, clientKey: "receipt" }
+		const saved = messageFromRow({
+			...user(3, "again"),
+			id: 3,
+			request_id: "receipt",
+			session_id: "a",
+			created_at: 1,
+		})
+		const next = mergeTranscript([user(1, "again"), optimistic], [user(1, "again"), saved], [])
+		expect(next.map((row) => row.id)).toEqual([1, 3])
+		expect(next[1].clientKey).toBe("receipt")
+	})
+	it("accepts explicit deletions and edits in completed history", () => {
+		const baseline = [user(1, "old"), assistant(2, "reply")]
+		expect(mergeTranscript(baseline, [user(1, "edited")], baseline)).toEqual([user(1, "edited")])
+	})
+	it("does not shorten a displayed reply while replay catches up", () => {
+		expect(mergeStreamContent(textContent("full reply"), textContent("full"))).toEqual(textContent("full reply"))
+		expect(mergeStreamContent(textContent("full"), textContent("full reply"))).toEqual(textContent("full reply"))
 	})
 })
 

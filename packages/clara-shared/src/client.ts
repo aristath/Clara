@@ -394,9 +394,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 
 		chat: {
 			queue: (sessionId: string) =>
-				request<{ messages: QueuedChatMessage[] }>(
-					`/api/chat/queue?sessionId=${encodeURIComponent(sessionId)}`,
-				),
+				request<{
+					messages: QueuedChatMessage[]
+					run?: { id: string; assistantMessageId: number; phase: ChatRunPhase } | null
+					pendingSteerIds?: number[]
+				}>(`/api/chat/queue?sessionId=${encodeURIComponent(sessionId)}`),
 			enqueue: (input: {
 				requestId: string
 				sessionId?: string | null
@@ -451,7 +453,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				await requestEmpty(`/api/chat?${query}`, { method: "DELETE" })
 			},
 			steer: (sessionId: string, content: MessageContent, signal?: AbortSignal, requestId?: string) =>
-				request<{ messageId: number }>(
+				request<{ messageId: number; queued?: boolean }>(
 					"/api/chat/steer",
 					jsonInit("POST", { sessionId, content, requestId }, signal),
 				),

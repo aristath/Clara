@@ -22,6 +22,22 @@ beforeAll(async () => {
 
 const { DELETE, GET, POST, PUT } = await import("./route")
 
+it("returns the send receipt even after a queued turn finishes", async () => {
+	const { db } = await import("$lib/server/core/user-db")
+	const response = await POST(makeEvent({ role: "user", content: "receipt request" }))
+	const message = (await response.json()) as { id: number }
+	db.prepare(
+		"INSERT INTO chat_message_queue(request_id,session_id,content,options,status,message_id,created_at) VALUES (?,?,?,'{}','done',?,1)",
+	).run("completed-receipt", SESSION_ID, '"receipt request"', message.id)
+	try {
+		const result = await GET(makeEvent())
+		const saved = (await result.json()) as { id: number; request_id?: string }[]
+		expect(saved.find((row) => row.id === message.id)?.request_id).toBe("completed-receipt")
+	} finally {
+		db.prepare("DELETE FROM chat_message_queue WHERE request_id=?").run("completed-receipt")
+	}
+})
+
 const SESSION_ID = "sess-1"
 
 beforeEach(() => {

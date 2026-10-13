@@ -18,6 +18,18 @@ not enter the current model request. Failed entries block later entries until
 retried. Refresh and app restart preserve acknowledged queue work. Separate
 conversations can run concurrently.
 
+The web transcript shows sent messages immediately, then reconciles each bubble
+with its saved ID using the queue's `request_id`. History loads merge with live
+messages, including when opening a running conversation; late snapshots cannot
+remove newer streamed content. The busy indicator and open reasoning follow the
+active assistant message ID, including while another user instruction is pending.
+Queued sends appear in the transcript, with failures and retry controls beside
+the composer.
+The queue state also reports the actual active run and pending steering IDs,
+including goal continuations. A steer acknowledgement reports whether its
+receipt still awaits delivery, so retrying an already-consumed receipt does not
+show it as queued again.
+
 Direct `POST /api/chat` accepts required `messages` plus optional `sessionId`,
 `agentId`, `skillId`, `temperature`, and `maxTokens`. With a session it persists a
 run; without one it is ephemeral. A direct request does not provide the queue's
@@ -49,6 +61,12 @@ See [API](api.md#chat-streams) for examples and headers.
 Reconnect through `GET /api/chat` by run/session ID and `afterEventIndex`.
 Persistent stream events and assistant parts survive reconnect; a browser
 closing does not cancel the model. `DELETE /api/chat` explicitly stops a run.
+Live activity events show reasoning and the running tool. Background delivery to
+an older message emits `chat.message.updated` after saving it, so clients can
+refresh that message's conversation while its current response continues. Pending
+job history polling remains a fallback when activity updates are disconnected.
+Tool disclosures show running, completed, failed, or background-pending state in
+their headings, without needing to expand the raw arguments and results.
 Startup finalizes nonempty interrupted assistant rows, removes empty ones, and
 marks running records interrupted. Queue recovery recognizes terminal runs and
 reuses persisted user messages rather than blindly appending or rerunning them.
