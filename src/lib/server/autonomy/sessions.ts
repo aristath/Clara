@@ -1,6 +1,6 @@
 import type { AutonomyKind } from "@clara/shared"
 import { autonomySessionMetadata, parseAutonomySessionMetadata } from "../chat/internal-sessions"
-import { GLOBAL_TASK_USER_ID } from "../core/paths"
+import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { getSessionsHandle } from "../core/user-db"
 import { sanitizeUserId } from "../core/users"
 
@@ -14,7 +14,7 @@ export function ensureAutonomySession(
 	now = Date.now(),
 	handle = getSessionsHandle(),
 ): string {
-	const ownerUserId = kind === "generic" ? GLOBAL_TASK_USER_ID : sanitizeUserId(userId)
+	const ownerUserId = kind === "generic" ? GLOBAL_PLAYBOOK_USER_ID : sanitizeUserId(userId)
 	const sessionId = autonomySessionId(kind, ownerUserId)
 	const existing = handle.stmts.getSession.get(sessionId) as { meta?: string | null } | undefined
 	if (existing) {

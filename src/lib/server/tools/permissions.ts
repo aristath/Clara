@@ -10,7 +10,7 @@ export interface ToolPermissionScope {
 }
 
 export function advancedToolsEnabled(scope: ToolPermissionScope | undefined): boolean {
-	return !scope || scope.profile === "tasks" || sessionAdvancedToolsEnabled(scope.sessionId)
+	return !scope || scope.profile === "playbooks" || sessionAdvancedToolsEnabled(scope.sessionId)
 }
 
 export function filterToolsForProfile(

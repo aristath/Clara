@@ -23,7 +23,7 @@ describe("createAppDb", () => {
 			db.exec(`
 				CREATE TABLE task_runs (
 					id                    TEXT PRIMARY KEY,
-					task_id               TEXT NOT NULL,
+					playbook_id               TEXT NOT NULL,
 					mode                  TEXT NOT NULL CHECK(mode IN ('manual', 'scheduled', 'queued')),
 					triggering_user_id    TEXT,
 					run_as_user_id        TEXT NOT NULL,
@@ -55,11 +55,11 @@ describe("createAppDb", () => {
 			db.close()
 
 			const handle = createAppDb(path)
-			const taskRunColumns = handle.db.prepare(`PRAGMA table_info(task_runs)`).all() as { name: string }[]
-			const stepColumns = handle.db.prepare(`PRAGMA table_info(task_run_steps)`).all() as { name: string }[]
+			const playbookRunColumns = handle.db.prepare(`PRAGMA table_info(playbook_runs)`).all() as { name: string }[]
+			const stepColumns = handle.db.prepare(`PRAGMA table_info(playbook_run_steps)`).all() as { name: string }[]
 
-			expect(taskRunColumns.map((column) => column.name)).toEqual(
-				expect.arrayContaining(["task_hash", "work_item_id"]),
+			expect(playbookRunColumns.map((column) => column.name)).toEqual(
+				expect.arrayContaining(["playbook_hash", "work_item_id"]),
 			)
 			expect(stepColumns.map((column) => column.name)).toEqual(
 				expect.arrayContaining([
@@ -71,18 +71,18 @@ describe("createAppDb", () => {
 					"idempotency_key",
 				]),
 			)
-			handle.createTaskRun(
+			handle.createPlaybookRun(
 				{
 					id: "run-1",
-					taskId: "task",
-					taskHash: "sha256:abc",
+					playbookId: "task",
+					playbookHash: "sha256:abc",
 					mode: "manual",
 					runAsUserId: "user-1",
 					workItemId: "work-1",
 				},
 				1000,
 			)
-			handle.upsertTaskRunStep(
+			handle.upsertPlaybookRunStep(
 				{
 					runId: "run-1",
 					stepId: "step",
@@ -93,8 +93,8 @@ describe("createAppDb", () => {
 				},
 				1000,
 			)
-			expect(handle.getTaskRun("run-1")).toMatchObject({ taskHash: "sha256:abc", workItemId: "work-1" })
-			expect(handle.getTaskRunStep("run-1", "step")).toMatchObject({
+			expect(handle.getPlaybookRun("run-1")).toMatchObject({ playbookHash: "sha256:abc", workItemId: "work-1" })
+			expect(handle.getPlaybookRunStep("run-1", "step")).toMatchObject({
 				timeoutSeconds: 30,
 				resumePolicy: "idempotent",
 			})
@@ -115,7 +115,7 @@ describe("createAppDb", () => {
     CREATE TABLE IF NOT EXISTS work_queue (
 	    id             TEXT PRIMARY KEY,
 	    schedule_id    TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
-	    task_id        TEXT NOT NULL,
+	    playbook_id        TEXT NOT NULL,
 	    run_as_user_id TEXT NOT NULL,
 	    title          TEXT,
 	    inputs_json    TEXT NOT NULL DEFAULT '{}',
@@ -131,7 +131,7 @@ describe("createAppDb", () => {
 	    created_at     INTEGER NOT NULL,
 	    updated_at     INTEGER NOT NULL
 	  );
-    INSERT INTO work_queue (id, schedule_id, task_id, run_as_user_id, title, inputs_json,
+    INSERT INTO work_queue (id, schedule_id, playbook_id, run_as_user_id, title, inputs_json,
       dedupe_key, priority, run_mode, status, eligible_at, created_at, updated_at)
     VALUES ('legacy', 'task:research:cron', 'research', 'clara', 'Historical run',
       '{"symbol":"AIR.EU"}', 'legacy-key', 4, 'deep', 'queued', 1000, 900, 1000);
@@ -140,7 +140,10 @@ describe("createAppDb", () => {
 			legacy.close()
 			const app = createAppDb(path)
 			try {
-				expect(app.db.prepare("SELECT * FROM work_queue WHERE id = 'legacy'").get()).toEqual(original)
+				expect(app.db.prepare("SELECT * FROM work_queue WHERE id = 'legacy'").get()).toEqual({
+					...(original as object),
+					schedule_id: "playbook:research:cron",
+				})
 				expect(app.db.prepare("SELECT * FROM scheduled_tasks").get()).toEqual({
 					id: "task:research:cron",
 					metadata: "keep history",
@@ -148,7 +151,7 @@ describe("createAppDb", () => {
 				expect(app.db.pragma("foreign_key_list(work_queue)")).toEqual([])
 				expect(app.claimNextWorkItem(2000)).toBeNull()
 				app.enqueueWorkItem(
-					{ id: "manual", scheduleId: "task:research:manual", taskId: "research", runAsUserId: "clara" },
+					{ id: "manual", scheduleId: "task:research:manual", playbookId: "research", runAsUserId: "clara" },
 					2000,
 				)
 				expect(app.claimNextWorkItem(2000)?.id).toBe("manual")
@@ -179,7 +182,7 @@ describe("createAppDb", () => {
 			).toEqual([])
 			for (const source of ["cron", "stale", "manual", "queue"]) {
 				app.enqueueWorkItem(
-					{ id: source, scheduleId: `task:research:${source}`, taskId: "research", runAsUserId: "clara" },
+					{ id: source, scheduleId: `task:research:${source}`, playbookId: "research", runAsUserId: "clara" },
 					1000,
 				)
 				app.db.prepare("UPDATE work_queue SET status = 'running' WHERE id = ?").run(source)
@@ -201,6 +204,80 @@ describe("createAppDb", () => {
 		}
 	})
 
+	it("renames legacy run history, steps, events and queue ownership without changing IDs or results", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-playbook-db-")),
+			path = join(dir, "app.sqlite")
+		try {
+			const before = createAppDb(path)
+			before.createPlaybookRun(
+				{
+					id: "run-kept",
+					playbookId: "demo",
+					mode: "manual",
+					runAsUserId: "clara",
+					inputs: { symbol: "AAPL" },
+					workItemId: "work-kept",
+					playbookHash: "sha256:kept",
+				},
+				1000,
+			)
+			before.upsertPlaybookRunStep(
+				{
+					runId: "run-kept",
+					stepId: "step-kept",
+					stepType: "tool",
+					status: "succeeded",
+					outputArtifacts: ["completed"],
+					resumePolicy: "idempotent",
+				},
+				1000,
+			)
+			before.appendPlaybookRunEvent("run-kept", "node:complete", { output: "result-kept" }, "step-kept", 1000)
+			before.enqueueWorkItem(
+				{ id: "work-kept", playbookId: "demo", scheduleId: "task:demo:manual", runAsUserId: "clara" },
+				1000,
+			)
+			before.db.exec(`ALTER TABLE playbook_runs RENAME TO task_runs;
+    ALTER TABLE task_runs RENAME COLUMN playbook_id TO task_id;
+    ALTER TABLE task_runs RENAME COLUMN playbook_hash TO task_hash;
+    ALTER TABLE playbook_run_steps RENAME TO task_run_steps;
+    ALTER TABLE playbook_run_events RENAME TO task_run_events;
+    ALTER TABLE work_queue RENAME COLUMN playbook_id TO task_id;`)
+			before.db.close()
+			const after = createAppDb(path)
+			expect(after.getPlaybookRun("run-kept")).toMatchObject({
+				id: "run-kept",
+				playbookId: "demo",
+				playbookHash: "sha256:kept",
+				inputs: { symbol: "AAPL" },
+				workItemId: "work-kept",
+			})
+			expect(after.getPlaybookRunStep("run-kept", "step-kept")).toMatchObject({
+				status: "succeeded",
+				outputArtifacts: ["completed"],
+				resumePolicy: "idempotent",
+			})
+			expect(after.listPlaybookRunEvents("run-kept")).toMatchObject([{ payload: { output: "result-kept" } }])
+			expect(after.listWorkItems()).toMatchObject([
+				{ id: "work-kept", playbookId: "demo", scheduleId: "playbook:demo:manual" },
+			])
+			expect(
+				after.db
+					.prepare(
+						"SELECT name FROM sqlite_master WHERE name IN ('task_runs','task_run_steps','task_run_events')",
+					)
+					.all(),
+			).toEqual([])
+			expect(after.db.pragma("foreign_key_check")).toEqual([])
+			after.db.close()
+			const again = createAppDb(path)
+			expect(again.getPlaybookRun("run-kept")?.id).toBe("run-kept")
+			again.db.close()
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
 	it("claims only eligible queued work, preferring higher priority then older rows", () => {
 		const handle = createAppDb(":memory:")
 
@@ -208,7 +285,7 @@ describe("createAppDb", () => {
 			{
 				id: "future",
 				scheduleId: "task",
-				taskId: "research-task",
+				playbookId: "research-task",
 				runAsUserId: "user-1",
 				title: "Future work",
 				inputs: { symbol: "AIR.EU" },
@@ -220,11 +297,11 @@ describe("createAppDb", () => {
 			1000,
 		)
 		handle.enqueueWorkItem(
-			{ id: "old-low", scheduleId: "task", taskId: "research-task", runAsUserId: "user-1", priority: 1 },
+			{ id: "old-low", scheduleId: "task", playbookId: "research-task", runAsUserId: "user-1", priority: 1 },
 			1100,
 		)
 		handle.enqueueWorkItem(
-			{ id: "new-high", scheduleId: "task", taskId: "research-task", runAsUserId: "user-1", priority: 5 },
+			{ id: "new-high", scheduleId: "task", playbookId: "research-task", runAsUserId: "user-1", priority: 5 },
 			1200,
 		)
 
@@ -235,7 +312,7 @@ describe("createAppDb", () => {
 			dedupeKey: "research-task:AIR.EU",
 			runMode: "deep",
 		})
-		expect(handle.getActiveWorkItemForTask("research-task")).toMatchObject({
+		expect(handle.getActiveWorkItemForPlaybook("research-task")).toMatchObject({
 			id: "future",
 			title: "Future work",
 		})
@@ -260,7 +337,7 @@ describe("createAppDb", () => {
 			{
 				id: "first",
 				scheduleId: "task",
-				taskId: "research-task",
+				playbookId: "research-task",
 				runAsUserId: "user-1",
 				dedupeKey: "research-task:one",
 			},
@@ -270,7 +347,7 @@ describe("createAppDb", () => {
 			{
 				id: "second",
 				scheduleId: "task",
-				taskId: "research-task",
+				playbookId: "research-task",
 				runAsUserId: "user-1",
 				dedupeKey: "research-task:one",
 			},
@@ -285,7 +362,7 @@ describe("createAppDb", () => {
 			{
 				id: "second",
 				scheduleId: "task",
-				taskId: "research-task",
+				playbookId: "research-task",
 				runAsUserId: "user-1",
 				dedupeKey: "research-task:one",
 			},
@@ -297,7 +374,10 @@ describe("createAppDb", () => {
 
 	it("marks claimed work running and then finished", () => {
 		const handle = createAppDb(":memory:")
-		handle.enqueueWorkItem({ id: "work", scheduleId: "task", taskId: "research-task", runAsUserId: "user-1" }, 1000)
+		handle.enqueueWorkItem(
+			{ id: "work", scheduleId: "task", playbookId: "research-task", runAsUserId: "user-1" },
+			1000,
+		)
 		handle.claimNextWorkItem(1100)
 
 		expect(handle.markWorkItemRunning("work", 1200)).toMatchObject({
@@ -317,8 +397,14 @@ describe("createAppDb", () => {
 
 	it("requeues claimed and running work left behind by a restart", () => {
 		const handle = createAppDb(":memory:")
-		handle.enqueueWorkItem({ id: "claimed", scheduleId: "task", taskId: "research-task", runAsUserId: "user-1" }, 1000)
-		handle.enqueueWorkItem({ id: "queued", scheduleId: "task", taskId: "research-task", runAsUserId: "user-1" }, 1001)
+		handle.enqueueWorkItem(
+			{ id: "claimed", scheduleId: "task", playbookId: "research-task", runAsUserId: "user-1" },
+			1000,
+		)
+		handle.enqueueWorkItem(
+			{ id: "queued", scheduleId: "task", playbookId: "research-task", runAsUserId: "user-1" },
+			1001,
+		)
 		handle.claimNextWorkItem(1100)
 
 		expect(handle.listRunningWorkItems()).toMatchObject([{ id: "claimed", status: "claimed" }])
@@ -330,20 +416,20 @@ describe("createAppDb", () => {
 				claimedAt: null,
 				startedAt: null,
 				finishedAt: null,
-				error: "Process restarted before this task work finished; queued to resume",
+				error: "Process restarted before this playbook work finished; queued to resume",
 			},
 			{ id: "queued", status: "queued", finishedAt: null },
 		])
 	})
 
-	it("stores durable task runs in app-level state", () => {
+	it("stores durable playbook runs in app-level state", () => {
 		const handle = createAppDb(":memory:")
 
-		const run = handle.createTaskRun(
+		const run = handle.createPlaybookRun(
 			{
 				id: "run-1",
-				taskId: "daily-research",
-				taskHash: "sha256:abc",
+				playbookId: "daily-research",
+				playbookHash: "sha256:abc",
 				mode: "manual",
 				triggeringUserId: "user-1",
 				runAsUserId: "user-1",
@@ -355,8 +441,8 @@ describe("createAppDb", () => {
 
 		expect(run).toMatchObject({
 			id: "run-1",
-			taskId: "daily-research",
-			taskHash: "sha256:abc",
+			playbookId: "daily-research",
+			playbookHash: "sha256:abc",
 			mode: "manual",
 			triggeringUserId: "user-1",
 			runAsUserId: "user-1",
@@ -369,7 +455,7 @@ describe("createAppDb", () => {
 		})
 
 		expect(
-			handle.updateTaskRun(
+			handle.updatePlaybookRun(
 				"run-1",
 				{
 					status: "running",
@@ -386,7 +472,7 @@ describe("createAppDb", () => {
 		})
 
 		expect(
-			handle.updateTaskRun(
+			handle.updatePlaybookRun(
 				"run-1",
 				{
 					status: "succeeded",
@@ -403,15 +489,15 @@ describe("createAppDb", () => {
 			outputArtifacts: [{ path: "tasks/daily-research/result.json" }],
 		})
 
-		expect(handle.listTaskRuns()).toMatchObject([{ id: "run-1", status: "succeeded" }])
+		expect(handle.listPlaybookRuns()).toMatchObject([{ id: "run-1", status: "succeeded" }])
 	})
 
-	it("stores durable task run steps with resume and idempotency metadata", () => {
+	it("stores durable playbook run steps with resume and idempotency metadata", () => {
 		const handle = createAppDb(":memory:")
-		handle.createTaskRun(
+		handle.createPlaybookRun(
 			{
 				id: "run-1",
-				taskId: "daily-research",
+				playbookId: "daily-research",
 				mode: "scheduled",
 				runAsUserId: "user-1",
 			},
@@ -419,7 +505,7 @@ describe("createAppDb", () => {
 		)
 
 		expect(
-			handle.upsertTaskRunStep(
+			handle.upsertPlaybookRunStep(
 				{
 					runId: "run-1",
 					stepId: "store-memory",
@@ -451,7 +537,7 @@ describe("createAppDb", () => {
 			startedAt: 1100,
 		})
 
-		handle.upsertTaskRunStep(
+		handle.upsertPlaybookRunStep(
 			{
 				runId: "run-1",
 				stepId: "store-memory",
@@ -469,27 +555,27 @@ describe("createAppDb", () => {
 			1300,
 		)
 
-		expect(handle.getTaskRunStep("run-1", "store-memory")).toMatchObject({
+		expect(handle.getPlaybookRunStep("run-1", "store-memory")).toMatchObject({
 			status: "succeeded",
 			outputArtifacts: [{ memoryId: "mem-1" }],
 			completedAt: 1300,
 		})
-		expect(handle.listTaskRunSteps("run-1")).toMatchObject([{ stepId: "store-memory" }])
+		expect(handle.listPlaybookRunSteps("run-1")).toMatchObject([{ stepId: "store-memory" }])
 	})
 
-	it("preserves durable task run step metadata across partial updates", () => {
+	it("preserves durable playbook run step metadata across partial updates", () => {
 		const handle = createAppDb(":memory:")
-		handle.createTaskRun(
+		handle.createPlaybookRun(
 			{
 				id: "run-1",
-				taskId: "daily-research",
+				playbookId: "daily-research",
 				mode: "scheduled",
 				runAsUserId: "user-1",
 			},
 			1000,
 		)
 
-		handle.upsertTaskRunStep(
+		handle.upsertPlaybookRunStep(
 			{
 				runId: "run-1",
 				stepId: "fetch",
@@ -503,7 +589,7 @@ describe("createAppDb", () => {
 			1100,
 		)
 
-		handle.upsertTaskRunStep(
+		handle.upsertPlaybookRunStep(
 			{
 				runId: "run-1",
 				stepId: "fetch",
@@ -514,7 +600,7 @@ describe("createAppDb", () => {
 			1200,
 		)
 
-		expect(handle.getTaskRunStep("run-1", "fetch")).toMatchObject({
+		expect(handle.getPlaybookRunStep("run-1", "fetch")).toMatchObject({
 			stepType: "shell",
 			status: "succeeded",
 			timeoutSeconds: 300,
@@ -525,27 +611,27 @@ describe("createAppDb", () => {
 		})
 	})
 
-	it("stores durable task run events and removes them with the run", () => {
+	it("stores durable playbook run events and removes them with the run", () => {
 		const handle = createAppDb(":memory:")
-		handle.createTaskRun(
+		handle.createPlaybookRun(
 			{
 				id: "run-1",
-				taskId: "daily-research",
+				playbookId: "daily-research",
 				mode: "manual",
 				runAsUserId: "user-1",
 			},
 			1000,
 		)
 
-		handle.appendTaskRunEvent("run-1", "run_start", { taskId: "daily-research" }, null, 1000)
-		handle.appendTaskRunEvent("run-1", "step_end", { output: "ok" }, "fetch", 1100)
+		handle.appendPlaybookRunEvent("run-1", "run_start", { playbookId: "daily-research" }, null, 1000)
+		handle.appendPlaybookRunEvent("run-1", "step_end", { output: "ok" }, "fetch", 1100)
 
-		expect(handle.listTaskRunEvents("run-1")).toEqual([
+		expect(handle.listPlaybookRunEvents("run-1")).toEqual([
 			expect.objectContaining({
 				runId: "run-1",
 				stepId: null,
 				eventType: "run_start",
-				payload: { taskId: "daily-research" },
+				payload: { playbookId: "daily-research" },
 				createdAt: 1000,
 			}),
 			expect.objectContaining({
@@ -557,17 +643,17 @@ describe("createAppDb", () => {
 			}),
 		])
 
-		handle.db.prepare(`DELETE FROM task_runs WHERE id = ?`).run("run-1")
-		expect(handle.listTaskRunEvents("run-1")).toEqual([])
+		handle.db.prepare(`DELETE FROM playbook_runs WHERE id = ?`).run("run-1")
+		expect(handle.listPlaybookRunEvents("run-1")).toEqual([])
 	})
 
-	it("recovers unfinished task runs and their unfinished steps left behind by a restart", () => {
+	it("recovers unfinished playbook runs and their unfinished steps left behind by a restart", () => {
 		const handle = createAppDb(":memory:")
 		handle.enqueueWorkItem(
 			{
 				id: "queued-work",
 				scheduleId: "task:task:manual",
-				taskId: "task",
+				playbookId: "task",
 				runAsUserId: "user-1",
 			},
 			1000,
@@ -576,20 +662,20 @@ describe("createAppDb", () => {
 			{
 				id: "running-work",
 				scheduleId: "task:task:manual",
-				taskId: "task",
+				playbookId: "task",
 				runAsUserId: "user-1",
 			},
 			1001,
 		)
-		handle.createTaskRun({ id: "queued", taskId: "task", mode: "manual", runAsUserId: "user-1" }, 1000)
-		handle.createTaskRun(
-			{ id: "queued-work", taskId: "task", mode: "manual", runAsUserId: "user-1", workItemId: "queued-work" },
+		handle.createPlaybookRun({ id: "queued", playbookId: "task", mode: "manual", runAsUserId: "user-1" }, 1000)
+		handle.createPlaybookRun(
+			{ id: "queued-work", playbookId: "task", mode: "manual", runAsUserId: "user-1", workItemId: "queued-work" },
 			1000,
 		)
-		handle.createTaskRun(
+		handle.createPlaybookRun(
 			{
 				id: "running",
-				taskId: "task",
+				playbookId: "task",
 				mode: "manual",
 				runAsUserId: "user-1",
 				status: "running",
@@ -597,19 +683,19 @@ describe("createAppDb", () => {
 			},
 			1001,
 		)
-		handle.createTaskRun(
-			{ id: "orphan-running", taskId: "task", mode: "manual", runAsUserId: "user-1", status: "running" },
+		handle.createPlaybookRun(
+			{ id: "orphan-running", playbookId: "task", mode: "manual", runAsUserId: "user-1", status: "running" },
 			1001,
 		)
-		handle.createTaskRun(
-			{ id: "waiting", taskId: "task", mode: "manual", runAsUserId: "user-1", status: "waiting" },
+		handle.createPlaybookRun(
+			{ id: "waiting", playbookId: "task", mode: "manual", runAsUserId: "user-1", status: "waiting" },
 			1002,
 		)
-		handle.createTaskRun(
-			{ id: "done", taskId: "task", mode: "manual", runAsUserId: "user-1", status: "succeeded" },
+		handle.createPlaybookRun(
+			{ id: "done", playbookId: "task", mode: "manual", runAsUserId: "user-1", status: "succeeded" },
 			1003,
 		)
-		handle.upsertTaskRunStep(
+		handle.upsertPlaybookRunStep(
 			{
 				runId: "queued",
 				stepId: "not-started",
@@ -618,7 +704,7 @@ describe("createAppDb", () => {
 			},
 			1004,
 		)
-		handle.upsertTaskRunStep(
+		handle.upsertPlaybookRunStep(
 			{
 				runId: "running",
 				stepId: "fetch",
@@ -628,7 +714,7 @@ describe("createAppDb", () => {
 			},
 			1100,
 		)
-		handle.upsertTaskRunStep(
+		handle.upsertPlaybookRunStep(
 			{
 				runId: "orphan-running",
 				stepId: "fetch",
@@ -638,7 +724,7 @@ describe("createAppDb", () => {
 			},
 			1100,
 		)
-		handle.upsertTaskRunStep(
+		handle.upsertPlaybookRunStep(
 			{
 				runId: "running",
 				stepId: "done-step",
@@ -649,7 +735,7 @@ describe("createAppDb", () => {
 			},
 			1120,
 		)
-		handle.upsertTaskRunStep(
+		handle.upsertPlaybookRunStep(
 			{
 				runId: "waiting",
 				stepId: "llm",
@@ -662,7 +748,7 @@ describe("createAppDb", () => {
 			1200,
 		)
 
-		const recoveredRuns = handle.recoverInterruptedTaskRuns(2000)
+		const recoveredRuns = handle.recoverInterruptedPlaybookRuns(2000)
 		expect(recoveredRuns).toHaveLength(4)
 		expect(recoveredRuns).toEqual(
 			expect.arrayContaining([
@@ -672,26 +758,32 @@ describe("createAppDb", () => {
 				expect.objectContaining({ id: "waiting", status: "interrupted", completedAt: 2000 }),
 			]),
 		)
-		expect(handle.getTaskRun("queued-work")).toMatchObject({ status: "queued", completedAt: null })
-		expect(handle.getTaskRun("running")).toMatchObject({
+		expect(handle.getPlaybookRun("queued-work")).toMatchObject({ status: "queued", completedAt: null })
+		expect(handle.getPlaybookRun("running")).toMatchObject({
 			status: "queued",
 			currentStepId: null,
 			completedAt: null,
-			error: "Process restarted before this task run finished; queued to resume",
+			error: "Process restarted before this playbook run finished; queued to resume",
 		})
-		expect(handle.getTaskRun("done")).toMatchObject({ status: "succeeded", completedAt: null })
-		expect(handle.getTaskRunStep("queued", "not-started")).toMatchObject({
+		expect(handle.getPlaybookRun("done")).toMatchObject({ status: "succeeded", completedAt: null })
+		expect(handle.getPlaybookRunStep("queued", "not-started")).toMatchObject({
 			status: "interrupted",
 			completedAt: 2000,
 		})
-		expect(handle.getTaskRunStep("running", "fetch")).toMatchObject({ status: "interrupted", completedAt: 2000 })
-		expect(handle.getTaskRunStep("running", "done-step")).toMatchObject({ status: "succeeded", completedAt: 1120 })
-		expect(handle.getTaskRunStep("orphan-running", "fetch")).toMatchObject({
+		expect(handle.getPlaybookRunStep("running", "fetch")).toMatchObject({
 			status: "interrupted",
 			completedAt: 2000,
 		})
-		expect(handle.getTaskRunStep("waiting", "llm")).toMatchObject({ status: "interrupted", completedAt: 2000 })
-		expect(handle.listActiveTaskRuns()).toMatchObject([
+		expect(handle.getPlaybookRunStep("running", "done-step")).toMatchObject({
+			status: "succeeded",
+			completedAt: 1120,
+		})
+		expect(handle.getPlaybookRunStep("orphan-running", "fetch")).toMatchObject({
+			status: "interrupted",
+			completedAt: 2000,
+		})
+		expect(handle.getPlaybookRunStep("waiting", "llm")).toMatchObject({ status: "interrupted", completedAt: 2000 })
+		expect(handle.listActivePlaybookRuns()).toMatchObject([
 			{ id: "queued-work", status: "queued" },
 			{ id: "running", status: "queued" },
 		])

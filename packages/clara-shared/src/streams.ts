@@ -10,7 +10,12 @@ import {
 	type ChatContextUsage,
 	type ChatStreamEvent,
 } from "./types.ts"
-import type { TaskLiveStreamEvent, TaskRunViewEffect, TaskRunViewState, TaskRunStatus } from "./types.ts"
+import type {
+	PlaybookLiveStreamEvent,
+	PlaybookRunViewEffect,
+	PlaybookRunViewState,
+	PlaybookRunStatus,
+} from "./types.ts"
 import { formatLocalDateTime } from "./local-datetime.ts"
 
 export const STRUCTURED_CHAT_STREAM_HEADER = "X-Clara-Chat-Stream"
@@ -260,19 +265,19 @@ export async function readChatStream(
 	return { type: "message", content }
 }
 
-export function parseTaskRunStreamLine(rawLine: string): TaskLiveStreamEvent | null {
+export function parsePlaybookRunStreamLine(rawLine: string): PlaybookLiveStreamEvent | null {
 	const line = rawLine.replace(/\r$/, "")
 	if (!line.startsWith("data: ")) return null
 	try {
-		return JSON.parse(line.slice(6)) as TaskLiveStreamEvent
+		return JSON.parse(line.slice(6)) as PlaybookLiveStreamEvent
 	} catch {
 		return null
 	}
 }
 
-export async function readTaskRunStream(
+export async function readPlaybookRunStream(
 	body: ReadableStream<Uint8Array>,
-	onEvent: (event: TaskLiveStreamEvent) => void,
+	onEvent: (event: PlaybookLiveStreamEvent) => void,
 ): Promise<void> {
 	const reader = body.getReader()
 	const decoder = new TextDecoder()
@@ -284,14 +289,14 @@ export async function readTaskRunStream(
 		const lines = buffer.split("\n")
 		buffer = lines.pop() ?? ""
 		for (const line of lines) {
-			const event = parseTaskRunStreamLine(line)
+			const event = parsePlaybookRunStreamLine(line)
 			if (event) onEvent(event)
 		}
 	}
 
 	buffer += decoder.decode()
 	if (buffer.trim()) {
-		const event = parseTaskRunStreamLine(buffer)
+		const event = parsePlaybookRunStreamLine(buffer)
 		if (event) onEvent(event)
 	}
 }
@@ -327,7 +332,7 @@ export async function readActivityStream(
 	}
 }
 
-export function initialTaskRunViewState(status: TaskRunStatus = "idle"): TaskRunViewState {
+export function initialPlaybookRunViewState(status: PlaybookRunStatus = "idle"): PlaybookRunViewState {
 	return {
 		status,
 		error: "",
@@ -336,12 +341,12 @@ export function initialTaskRunViewState(status: TaskRunStatus = "idle"): TaskRun
 	}
 }
 
-export function applyTaskRunEvent(
-	state: TaskRunViewState,
-	event: TaskLiveStreamEvent,
+export function applyPlaybookRunEvent(
+	state: PlaybookRunViewState,
+	event: PlaybookLiveStreamEvent,
 	nowText = formatLocalDateTime(),
-): { state: TaskRunViewState; effect?: TaskRunViewEffect } {
-	const next: TaskRunViewState = {
+): { state: PlaybookRunViewState; effect?: PlaybookRunViewEffect } {
+	const next: PlaybookRunViewState = {
 		status: state.status,
 		error: state.error,
 		log: state.log,

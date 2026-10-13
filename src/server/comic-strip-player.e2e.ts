@@ -38,9 +38,9 @@ beforeAll(async () => {
 		SHARED_DIR: join(root, "shared"),
 		USERS_DIR: join(root, "users"),
 		CLARA_SCOPE_ID: "clara",
-		GLOBAL_TASK_USER_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
-		TASKS_DIR: root + "/tasks",
+		PLAYBOOKS_DIR: root + "/playbooks",
 	}))
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { saveAssetBuffer } = await import("$lib/server/chat/assets")

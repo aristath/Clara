@@ -9,20 +9,20 @@ import { buildSettingsStore } from "./settings-store.ts"
 import { prepareAppStatements } from "./statements.ts"
 import { buildPairedDevicesStore } from "../../edge/devices.ts"
 import { installSyncAvailableTriggers } from "../../sync/change-signal.ts"
-import { buildTaskRunsStore } from "./task-runs-store.ts"
+import { buildPlaybookRunsStore } from "./playbook-runs-store.ts"
 import { buildWorkQueueStore } from "./work-queue-store.ts"
 
 export type {
-	TaskRun,
-	TaskRunEvent,
-	TaskRunInput,
-	TaskRunMode,
-	TaskRunPatch,
-	TaskRunStatus,
-	TaskRunStep,
-	TaskRunStepInput,
-	TaskRunStepResumePolicy,
-	TaskRunStepStatus,
+	PlaybookRun,
+	PlaybookRunEvent,
+	PlaybookRunInput,
+	PlaybookRunMode,
+	PlaybookRunPatch,
+	PlaybookRunStatus,
+	PlaybookRunStep,
+	PlaybookRunStepInput,
+	PlaybookRunStepResumePolicy,
+	PlaybookRunStepStatus,
 	WorkItem,
 	WorkItemCompletion,
 	WorkItemInput,
@@ -46,7 +46,7 @@ function buildAppHandle(db: DatabaseType) {
 		...buildIdentityStore(stmts),
 		...buildPairedDevicesStore(db),
 		...buildWorkQueueStore(db, stmts),
-		...buildTaskRunsStore(stmts),
+		...buildPlaybookRunsStore(stmts),
 	}
 }
 

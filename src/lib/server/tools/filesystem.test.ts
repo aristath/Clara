@@ -12,8 +12,8 @@ describe("read_file", () => {
 			const content = JSON.stringify({ values: Array.from({ length: 10_000 }, (_, index) => index) })
 			writeFileSync(path, content)
 			const tool = filesystemTools.find((entry) => entry.name === "read_file")!
-			expect(await tool.execute({ path }, { taskId: "research" })).toBe(content)
-			const model = await tool.execute({ path }, { taskId: "research", modelFacing: true })
+			expect(await tool.execute({ path }, { playbookId: "research" })).toBe(content)
+			const model = await tool.execute({ path }, { playbookId: "research", modelFacing: true })
 			if (typeof model === "string") throw new Error("Model reads must retain paging metadata")
 			expect(typeof model.data?.nextOffset).toBe("number")
 		} finally {

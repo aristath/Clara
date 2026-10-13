@@ -497,7 +497,7 @@ export interface MCPServerConfig {
 	headers?: Record<string, string>
 }
 
-export type ToolPermissionProfileId = "chat" | "tasks"
+export type ToolPermissionProfileId = "chat" | "playbooks"
 export type ToolPermissionValue = "allow" | "deny"
 
 export interface ToolPermissionProfileOption {
@@ -576,7 +576,7 @@ export interface DeviceSettings {
 	toolPermissions?: ToolPermissionsSettings
 	toolIntentGuard?: ToolIntentGuardSettings
 	autonomy?: AutonomySettings
-	postRunHook?: { taskId: string }
+	postRunHook?: { playbookId: string }
 	/** Daily soul update job. Absent = enabled; only an explicit `enabled: false` disables it. */
 	soulUpdate?: { enabled?: boolean }
 	/**
@@ -660,13 +660,13 @@ export type StepConfig =
 	| { command: string; cwd?: string; outputType?: StepOutputType }
 	| { tool: string; args?: Record<string, unknown>; outputType?: StepOutputType }
 
-export interface TaskSchedulePolicy {
+export interface PlaybookSchedulePolicy {
 	staleAfterSeconds?: number
 	runWhen?: "idle" | "immediate"
 	priority?: number
 }
 
-export interface TaskStepBase {
+export interface PlaybookStepBase {
 	id: string
 	label?: string
 	dependsOn?: string[]
@@ -675,45 +675,50 @@ export interface TaskStepBase {
 	idempotencyKey?: string
 }
 
-export interface TaskInlineStep extends TaskStepBase {
+export interface PlaybookInlineStep extends PlaybookStepBase {
 	type: "prompt" | "magi" | "shell" | "tool"
 	config: StepConfig
 }
 
-export interface TaskConditionStep extends TaskStepBase {
+export interface PlaybookConditionStep extends PlaybookStepBase {
 	type: "condition"
 	question: string
-	yes: TaskStep[]
-	no: TaskStep[]
+	yes: PlaybookStep[]
+	no: PlaybookStep[]
 }
 
-export interface TaskLoopStep extends TaskStepBase {
+export interface PlaybookLoopStep extends PlaybookStepBase {
 	type: "loop"
 	stepId?: string
 	itemsFrom?: string
 	parseAs: "lines" | "json-array"
 	concurrency?: number
-	body: TaskStep[]
+	body: PlaybookStep[]
 }
 
-export interface TaskUntilStep extends TaskStepBase {
+export interface PlaybookUntilStep extends PlaybookStepBase {
 	type: "until"
 	condition?: string
 	stopStepId?: string
 	stopPath?: string
 	stopEquals?: string | number | boolean | null
 	maxIterations: number
-	body: TaskStep[]
+	body: PlaybookStep[]
 }
 
-export type TaskStep = TaskInlineStep | TaskConditionStep | TaskLoopStep | TaskUntilStep | TaskOrchestratorStep
+export type PlaybookStep =
+	| PlaybookInlineStep
+	| PlaybookConditionStep
+	| PlaybookLoopStep
+	| PlaybookUntilStep
+	| PlaybookOrchestratorStep
 
-export interface TaskOrchestratorStep extends TaskStepBase {
+export interface PlaybookOrchestratorStep extends PlaybookStepBase {
 	type: "orchestrator"
 	file: string
 }
 
-export interface TaskDefinition {
+export interface PlaybookDefinition {
 	id: string
 	name: string
 	description?: string
@@ -722,34 +727,34 @@ export interface TaskDefinition {
 	schedule: string | null
 	cwd?: string
 	statePath?: string
-	schedulePolicy?: TaskSchedulePolicy
-	steps: TaskStep[]
-	/** Server-internal absolute path to the task folder; stripped before serialization. */
-	taskDir?: string
+	schedulePolicy?: PlaybookSchedulePolicy
+	steps: PlaybookStep[]
+	/** Server-internal absolute path to the playbook folder; stripped before serialization. */
+	playbookDir?: string
 	/**
-	 * How the task is stored: a single markdown file or a multi-file folder
-	 * (orchestrator). Derived from `taskDir` at serialization time; the frontend
-	 * branches on this instead of the (now-stripped) `taskDir`.
+	 * How the playbook is stored: a single markdown file or a multi-file folder
+	 * (orchestrator). Derived from `playbookDir` at serialization time; the frontend
+	 * branches on this instead of the (now-stripped) `playbookDir`.
 	 */
 	format?: "markdown" | "folder"
 	invalid?: false
 }
 
-/** One editable file inside a folder-based task. */
-export interface TaskFileInfo {
+/** One editable file inside a folder-based playbook. */
+export interface PlaybookFileInfo {
 	/** Basename, e.g. "extract.md". */
 	name: string
 	/** Editor language hint, e.g. "shell" | "markdown" | "python" | "javascript" | "json" | "plaintext". */
 	language: string
-	/** task.js / task.json — cannot be renamed or deleted. */
+	/** playbook.js / playbook.json — cannot be renamed or deleted. */
 	protected: boolean
 	/** Whether the effective copy currently lives in the user override or core folder. */
 	source: "user" | "core"
 	size: number
 }
 
-/** Contents of a single folder-task file. */
-export interface TaskFileContent {
+/** Contents of a single folder-playbook file. */
+export interface PlaybookFileContent {
 	name: string
 	content: string
 	language: string
@@ -757,10 +762,10 @@ export interface TaskFileContent {
 }
 
 /**
- * Partial update to a folder task's task.json metadata. Only provided fields are
+ * Partial update to a folder playbook's playbook.json metadata. Only provided fields are
  * changed; a `null` value deletes the key (unknown keys are preserved).
  */
-export interface TaskMetaPatch {
+export interface PlaybookMetaPatch {
 	name?: string
 	description?: string | null
 	tags?: string[] | null
@@ -769,18 +774,18 @@ export interface TaskMetaPatch {
 	cwd?: string | null
 	statePath?: string | null
 	timeout?: number | null
-	schedulePolicy?: TaskSchedulePolicy | null
+	schedulePolicy?: PlaybookSchedulePolicy | null
 }
 
-export type InvalidTaskDefinition = Omit<TaskDefinition, "invalid"> & {
+export type InvalidPlaybookDefinition = Omit<PlaybookDefinition, "invalid"> & {
 	invalid: true
 	error: string
 	source: "core" | "user"
 }
 
-export type TaskDefinitionEntry = TaskDefinition | InvalidTaskDefinition
+export type PlaybookDefinitionEntry = PlaybookDefinition | InvalidPlaybookDefinition
 
-export type TaskPayload = TaskDefinitionEntry & { markdown: string }
+export type PlaybookPayload = PlaybookDefinitionEntry & { markdown: string }
 
 export interface DefinitionLintResult {
 	ok: boolean
@@ -873,25 +878,25 @@ export interface ExecutionTarget {
 	name: string
 	cwd?: string
 	statePath?: string
-	taskDir?: string
+	playbookDir?: string
 	steps: ExecutionStep[]
 }
 
-export type TaskRunStatus = "idle" | "running" | "done" | "error" | "cancelled"
+export type PlaybookRunStatus = "idle" | "running" | "done" | "error" | "cancelled"
 
-export type TaskLiveStreamEvent =
+export type PlaybookLiveStreamEvent =
 	| ExecutionEvent
 	| { type: "error"; error: string }
 	| { type: "live-stream:truncated"; dropped: number }
 
-export interface TaskRunViewState {
-	status: TaskRunStatus
+export interface PlaybookRunViewState {
+	status: PlaybookRunStatus
 	error: string
 	log: string[]
 	liveOutput: string
 }
 
-export interface TaskRunViewEffect {
+export interface PlaybookRunViewEffect {
 	magiOutput?: {
 		stepId: string
 		label: string
@@ -934,7 +939,7 @@ export type ChatStreamEvent = (
 export interface WorkItemSnapshot {
 	id: string
 	scheduleId: string
-	taskId: string
+	playbookId: string
 	runAsUserId: string
 	title: string | null
 	inputs: Record<string, string>
@@ -955,7 +960,7 @@ export interface WorkItemSnapshot {
 
 export interface RunListItem {
 	id: string
-	kind: "chat" | "task"
+	kind: "chat" | "playbook"
 	refId?: string | null
 	title: string
 	status: string
@@ -978,7 +983,7 @@ export interface RunViewEvent {
 export interface RunDetail {
 	run: RunListItem
 	inputs?: Record<string, string>
-	taskHash?: string
+	playbookHash?: string
 	steps?: unknown[]
 	events: RunViewEvent[]
 }
@@ -1002,7 +1007,7 @@ export interface DiagnosticsResponse {
 		contextSize?: number
 		contextCompaction?: UserPreferences["contextCompaction"] | null
 		workspace?: string
-		postRunHook?: { taskId?: string | null } | null
+		postRunHook?: { playbookId?: string | null } | null
 		memoryContext?: {
 			enabled?: boolean
 			limit?: number
@@ -1026,7 +1031,7 @@ export interface DiagnosticsResponse {
 		balanced?: { text?: string | null; vision?: string | null }
 		deep?: { text?: string | null }
 	}
-	tasks?: {
+	playbooks?: {
 		ok?: boolean
 		count?: number
 		invalid?: number
@@ -1047,7 +1052,7 @@ export interface DiagnosticsResponse {
 			messages?: number
 			pendingReviewMessages?: number
 		}
-		reviewTask?: { id?: string; enabled?: boolean; schedule?: string | null } | null
+		reviewPlaybook?: { id?: string; enabled?: boolean; schedule?: string | null } | null
 	}
 	mcp?: {
 		ok?: boolean

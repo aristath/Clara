@@ -11,20 +11,20 @@ import { appRoot } from "$lib/server/core/app-root"
 import packageMetadata from "../../../../../package.json"
 import { audioTranscriptionStatus } from "$lib/server/audio/transcription"
 import type { Settings } from "$lib/types/settings"
-import { listTaskEntries } from "$lib/server/tasks/definitions"
-import type { InvalidTaskDefinition, TaskDefinitionEntry } from "$lib/types/task"
+import { listPlaybookEntries } from "$lib/server/playbooks/definitions"
+import type { InvalidPlaybookDefinition, PlaybookDefinitionEntry } from "$lib/types/playbook"
 
 const execFileAsync = promisify(execFile)
 
-function isInvalidTaskEntry(task: TaskDefinitionEntry): task is InvalidTaskDefinition {
-	return task.invalid === true
+function isInvalidPlaybookEntry(playbook: PlaybookDefinitionEntry): playbook is InvalidPlaybookDefinition {
+	return playbook.invalid === true
 }
 
 export async function GET() {
 	const settings = expandSettings(await loadSettings())
-	const [health, tasks, disk, mcpResult, audioTranscription] = await Promise.allSettled([
+	const [health, playbooks, disk, mcpResult, audioTranscription] = await Promise.allSettled([
 		checkLLMHealth(settings.llmBaseUrl, settings.llmApiKey),
-		Promise.resolve(listTaskEntries()),
+		Promise.resolve(listPlaybookEntries()),
 		readDisk(),
 		readMcpDiagnostics(settings.mcpServers ?? []),
 		audioTranscriptionStatus(),
@@ -32,10 +32,10 @@ export async function GET() {
 	const llm =
 		health.status === "fulfilled" ? health.value : { ok: false, models: [], error: errorMessage(health.reason) }
 	const model = settings.defaultModel
-	const taskList = tasks.status === "fulfilled" ? tasks.value : []
-	const invalidTasks = taskList.filter(isInvalidTaskEntry)
-	const validTasks = taskList.filter((task) => !isInvalidTaskEntry(task))
-	const chatMemoryTask = validTasks.find((task) => task.id === "chat-memory-review")
+	const playbookList = playbooks.status === "fulfilled" ? playbooks.value : []
+	const invalidPlaybooks = playbookList.filter(isInvalidPlaybookEntry)
+	const validPlaybooks = playbookList.filter((playbook) => !isInvalidPlaybookEntry(playbook))
+	const chatMemoryPlaybook = validPlaybooks.find((playbook) => playbook.id === "chat-memory-review")
 	return json({
 		now: Date.now(),
 		core: { version: packageMetadata.version },
@@ -58,15 +58,15 @@ export async function GET() {
 			(health.status === "fulfilled" ? health.value.modelCapabilities?.[model] : undefined) ??
 			modelCapabilitiesFor(model),
 		recommendedModels: recommendedModels(llm.models),
-		tasks:
-			tasks.status === "fulfilled"
+		playbooks:
+			playbooks.status === "fulfilled"
 				? {
-						ok: invalidTasks.length === 0,
-						count: validTasks.length,
-						invalid: invalidTasks.length,
-						errors: invalidTasks.map((task) => ({ id: task.id, error: task.error })),
+						ok: invalidPlaybooks.length === 0,
+						count: validPlaybooks.length,
+						invalid: invalidPlaybooks.length,
+						errors: invalidPlaybooks.map((playbook) => ({ id: playbook.id, error: playbook.error })),
 					}
-				: { ok: false, error: errorMessage(tasks.reason) },
+				: { ok: false, error: errorMessage(playbooks.reason) },
 		memory: {
 			context: settings.memoryContext ?? {
 				enabled: true,
@@ -76,8 +76,12 @@ export async function GET() {
 				timeoutMs: 1800,
 			},
 			chatEmbeddings: readChatEmbeddingStats({ settings }),
-			reviewTask: chatMemoryTask
-				? { id: chatMemoryTask.id, enabled: chatMemoryTask.enabled, schedule: chatMemoryTask.schedule }
+			reviewPlaybook: chatMemoryPlaybook
+				? {
+						id: chatMemoryPlaybook.id,
+						enabled: chatMemoryPlaybook.enabled,
+						schedule: chatMemoryPlaybook.schedule,
+					}
 				: null,
 		},
 		mcp:

@@ -35,7 +35,7 @@ export interface AgentRunOpts {
 
 export interface ToolContext {
 	/** Folder-task identity for the original direct-tool contracts. */
-	taskId?: string
+	playbookId?: string
 	/** Runtime-owned idempotency and resume settings for immediate goal tools. */
 	goalCallId?: string
 	goalContinuation?: JobOwner["continuation"]

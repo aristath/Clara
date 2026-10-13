@@ -7,9 +7,9 @@ vi.mock("$lib/server/core/paths", () => ({
 	SHARED_DIR: `${testPaths.root}/shared`,
 	USERS_DIR: `${testPaths.root}/users`,
 	CLARA_SCOPE_ID: "clara",
-	GLOBAL_TASK_USER_ID: "clara",
+	GLOBAL_PLAYBOOK_USER_ID: "clara",
 	SHARED_MEMORY_USER_ID: "clara",
-	TASKS_DIR: testPaths.root + "/tasks",
+	PLAYBOOKS_DIR: testPaths.root + "/playbooks",
 }))
 
 import { rmSync } from "node:fs"

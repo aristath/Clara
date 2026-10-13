@@ -18,9 +18,9 @@ beforeAll(async () => {
 		CLARA_DIR: claraDir,
 		SHARED_DIR: join(claraDir, "shared"),
 		USERS_DIR: join(claraDir, "users"),
-		TASKS_DIR: join(claraDir, "tasks"),
+		PLAYBOOKS_DIR: join(claraDir, "playbooks"),
 		CLARA_SCOPE_ID: "clara",
-		GLOBAL_TASK_USER_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
 	vi.doMock("$lib/server/chat/search", async () => ({

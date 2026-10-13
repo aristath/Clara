@@ -4,7 +4,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { firstNonEmpty } from "@clara/shared"
 import type { UserProfile } from "$lib/types/user"
-import { GLOBAL_TASK_USER_ID, SHARED_DIR, USERS_DIR } from "./paths.ts"
+import { GLOBAL_PLAYBOOK_USER_ID, SHARED_DIR, USERS_DIR } from "./paths.ts"
 
 export const DEFAULT_USER_ID = sanitizeUserId(
 	firstNonEmpty(process.env.CLARA_USER_ID, process.env.CLARA_DEFAULT_USER) ?? "user-1",
@@ -79,7 +79,7 @@ export async function loadProfileRecords(): Promise<StoredUserProfile[]> {
 
 /** Internal scopes own shared state but must never become login profiles. */
 export function isReservedUserId(userId: string): boolean {
-	return sanitizeUserId(userId) === GLOBAL_TASK_USER_ID
+	return sanitizeUserId(userId) === GLOBAL_PLAYBOOK_USER_ID
 }
 
 export async function saveProfiles(profiles: UserProfile[]): Promise<void> {

@@ -26,7 +26,7 @@ import { workingMemoryTools } from "./working-memory"
 import { shellTools } from "./shell"
 import { statusTools } from "./status"
 import { goalTools } from "./goals"
-import { taskTools } from "./tasks"
+import { playbookTools } from "./playbooks"
 import { todoTools } from "./todos"
 import { toolJobTools } from "./jobs"
 import { loopTools } from "./loops"
@@ -60,7 +60,7 @@ const tools: BuiltinTool[] = [
 	...phoneHealthTools,
 	...memoryTools,
 	...chatTools,
-	...taskTools,
+	...playbookTools,
 	...imageTools,
 	...videoTools,
 	...comicStripTools,
@@ -166,9 +166,9 @@ const toolCategories: Record<string, string> = {
 	search_previous_chats: "Chat",
 	read_chat_messages: "Chat",
 	generate_image: "Images",
-	list_tasks: "Tasks",
-	run_task: "Tasks",
-	read_task_run: "Tasks",
+	list_playbooks: "Playbooks",
+	run_playbook: "Playbooks",
+	read_playbook_run: "Playbooks",
 	edit_image: "Images",
 	attach_image: "Images",
 	view_image: "Images",

@@ -28,7 +28,7 @@ let page: Page
 const ROUTES = [
 	"/chat",
 	"/overview",
-	"/tasks",
+	"/playbooks",
 	"/runs",
 	"/files",
 	"/artifacts",
@@ -52,45 +52,45 @@ interface Offender {
 
 beforeAll(async () => {
 	claraDir = mkdtempSync(join(tmpdir(), "clara-e2e-mobile-"))
-	mkdirSync(join(claraDir, "tasks"), { recursive: true })
+	mkdirSync(join(claraDir, "playbooks"), { recursive: true })
 
-	// Seed a task whose strings are pathologically long and UNBROKEN — file paths, URLs, model
+	// Seed a playbook whose strings are pathologically long and UNBROKEN — file paths, URLs, model
 	// ids — the exact content that, in a flex/grid cell lacking min-width:0/overflow-wrap, refuses
 	// to shrink and shoves the whole row past a phone's right edge. This makes the data-driven
 	// overflow reproducible without touching production data.
 	const longId = "a".repeat(90)
-	const taskDir = join(claraDir, "tasks", "overflow-probe")
-	mkdirSync(taskDir, { recursive: true })
+	const playbookDir = join(claraDir, "playbooks", "overflow-probe")
+	mkdirSync(playbookDir, { recursive: true })
 	writeFileSync(
-		join(taskDir, "task.json"),
+		join(playbookDir, "playbook.json"),
 		JSON.stringify(
 			{
-				name: `Reproduce-mobile-overflow-with-a-very-long-unbroken-task-name-${longId}`,
+				name: `Reproduce-mobile-overflow-with-a-very-long-unbroken-playbook-name-${longId}`,
 				enabled: true,
 				schedule: "0 3 * * *",
 				description: `See https://example.com/very/long/unbroken/path/${longId}/that/never/wraps and model qwen3-235b-a22b-instruct-2507-${longId}`,
 				tags: [`extremely-long-single-tag-token-${longId}`, "CORE"],
-				cwd: `/var/home/aristath/.clara/tasks/artifacts/${longId}`,
+				cwd: `/var/home/aristath/.clara/playbooks/artifacts/${longId}`,
 				timeout: 3600,
 			},
 			null,
 			2,
 		),
 	)
-	writeFileSync(join(taskDir, "task.js"), "export default async function () {}\n")
+	writeFileSync(join(playbookDir, "playbook.js"), "export default async function () {}\n")
 
 	vi.resetModules()
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: claraDir,
 		SHARED_DIR: join(claraDir, "shared"),
 		USERS_DIR: join(claraDir, "users"),
-		TASKS_DIR: join(claraDir, "tasks"),
+		PLAYBOOKS_DIR: join(claraDir, "playbooks"),
 		CLARA_SCOPE_ID: "clara",
-		GLOBAL_TASK_USER_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
 	}))
-	vi.doMock("$lib/server/tasks/queue-worker", () => ({
-		ensureTaskQueueStarted: vi.fn(() => Promise.resolve()),
+	vi.doMock("$lib/server/playbooks/queue-worker", () => ({
+		ensurePlaybookQueueStarted: vi.fn(() => Promise.resolve()),
 	}))
 
 	const { createApp } = await import("./app")
@@ -114,7 +114,7 @@ afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
-	vi.doUnmock("$lib/server/tasks/queue-worker")
+	vi.doUnmock("$lib/server/playbooks/queue-worker")
 })
 
 async function offendersFor(path: string, width: number): Promise<Offender[]> {

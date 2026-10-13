@@ -43,7 +43,7 @@ export function Runs() {
 			if (run.kind === "chat") {
 				await clara.chat.stopRun(run.id)
 			} else if (run.refId) {
-				await clara.tasks.stopRun(run.refId)
+				await clara.playbooks.stopRun(run.refId)
 			}
 		},
 		onSuccess: async () => {
@@ -54,8 +54,9 @@ export function Runs() {
 	})
 	const retryMutation = useMutation({
 		mutationFn: async (detail: RunDetail) => {
-			if (detail.run.kind !== "task" || !detail.run.refId) throw new Error("Only task runs can be retried")
-			const body = await clara.tasks.startRun(detail.run.refId, "balanced", { inputs: detail.inputs ?? {} })
+			if (detail.run.kind !== "playbook" || !detail.run.refId)
+				throw new Error("Only playbook runs can be retried")
+			const body = await clara.playbooks.startRun(detail.run.refId, "balanced", { inputs: detail.inputs ?? {} })
 			await drainStream(body)
 		},
 		onSuccess: async () => {
@@ -147,7 +148,7 @@ export function Runs() {
 										>
 											Stop
 										</Button>
-									) : selected.kind === "task" && selected.refId && detail ? (
+									) : selected.kind === "playbook" && selected.refId && detail ? (
 										<Button
 											size="xs"
 											variant="light"
@@ -260,7 +261,7 @@ function eventText(event: RunViewEvent): string {
 async function drainStream(body: ReadableStream<Uint8Array>) {
 	const reader = body.getReader()
 	while (!(await reader.read()).done) {
-		// Drain task output so the retry request can complete cleanly.
+		// Drain playbook output so the retry request can complete cleanly.
 	}
 }
 

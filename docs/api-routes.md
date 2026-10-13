@@ -120,6 +120,20 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 - **GET** `/api/pipe/qr` — [handler](../src/server/routes/api/pipe/qr/route.ts)
 - **GET** `/api/pipe/status` — [handler](../src/server/routes/api/pipe/status/route.ts)
 
+## playbook-queue
+
+- **POST** `/api/playbook-queue` — [handler](../src/server/routes/api/playbook-queue/route.ts)
+
+## playbooks
+
+- **GET, PUT, DELETE** `/api/playbooks/[id]/files/[file]` — [handler](../src/server/routes/api/playbooks/[id]/files/[file]/route.ts)
+- **GET, POST** `/api/playbooks/[id]/files` — [handler](../src/server/routes/api/playbooks/[id]/files/route.ts)
+- **PUT** `/api/playbooks/[id]/meta` — [handler](../src/server/routes/api/playbooks/[id]/meta/route.ts)
+- **GET, PUT, DELETE** `/api/playbooks/[id]` — [handler](../src/server/routes/api/playbooks/[id]/route.ts)
+- **GET, POST, DELETE** `/api/playbooks/[id]/run` — [handler](../src/server/routes/api/playbooks/[id]/run/route.ts)
+- **GET** `/api/playbooks/[id]/validate` — [handler](../src/server/routes/api/playbooks/[id]/validate/route.ts)
+- **GET, POST** `/api/playbooks` — [handler](../src/server/routes/api/playbooks/route.ts)
+
 ## runs
 
 - **GET** `/api/runs/[id]` — [handler](../src/server/routes/api/runs/[id]/route.ts)
@@ -158,20 +172,6 @@ This is the complete route and method inventory, not an OpenAPI schema. [API Ref
 ## system
 
 - **GET** `/api/system/metrics` — [handler](../src/server/routes/api/system/metrics/route.ts)
-
-## task-queue
-
-- **POST** `/api/task-queue` — [handler](../src/server/routes/api/task-queue/route.ts)
-
-## tasks
-
-- **GET, PUT, DELETE** `/api/tasks/[id]/files/[file]` — [handler](../src/server/routes/api/tasks/[id]/files/[file]/route.ts)
-- **GET, POST** `/api/tasks/[id]/files` — [handler](../src/server/routes/api/tasks/[id]/files/route.ts)
-- **PUT** `/api/tasks/[id]/meta` — [handler](../src/server/routes/api/tasks/[id]/meta/route.ts)
-- **GET, PUT, DELETE** `/api/tasks/[id]` — [handler](../src/server/routes/api/tasks/[id]/route.ts)
-- **GET, POST, DELETE** `/api/tasks/[id]/run` — [handler](../src/server/routes/api/tasks/[id]/run/route.ts)
-- **GET** `/api/tasks/[id]/validate` — [handler](../src/server/routes/api/tasks/[id]/validate/route.ts)
-- **GET, POST** `/api/tasks` — [handler](../src/server/routes/api/tasks/route.ts)
 
 ## todos
 

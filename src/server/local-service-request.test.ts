@@ -25,11 +25,11 @@ describe("local service request marker", () => {
 	})
 
 	it("marks loopback requests and strips spoofed remote markers", () => {
-		const local = withLocalServiceRequestMarker(new Request("http://test/api/task-queue"), env("127.0.0.1"))
+		const local = withLocalServiceRequestMarker(new Request("http://test/api/playbook-queue"), env("127.0.0.1"))
 		expect(isLocalServiceRequest(local)).toBe(true)
 
 		const spoofed = withLocalServiceRequestMarker(
-			new Request("http://test/api/task-queue", { headers: { [LOCAL_SERVICE_REQUEST_HEADER]: "1" } }),
+			new Request("http://test/api/playbook-queue", { headers: { [LOCAL_SERVICE_REQUEST_HEADER]: "1" } }),
 			env("192.0.2.22"),
 		)
 		expect(isLocalServiceRequest(spoofed)).toBe(false)

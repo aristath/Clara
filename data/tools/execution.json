@@ -1770,13 +1770,13 @@
 	"goal_complete": {
 		"mode": "wait"
 	},
-	"list_tasks": {
+	"list_playbooks": {
 		"mode": "wait"
 	},
-	"run_task": {
+	"run_playbook": {
 		"mode": "wait"
 	},
-	"read_task_run": {
+	"read_playbook_run": {
 		"mode": "wait"
 	}
 }
