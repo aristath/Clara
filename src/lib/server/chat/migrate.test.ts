@@ -187,3 +187,22 @@ describe("read-only chat migration", () => {
 		expect(files.appendMessage("public", "user", "Next message")?.id).toBe(100)
 	})
 })
+
+it("migrates a large legacy phone revision ledger without replaying every streaming update", () => {
+	const { source, destination } = fixture()
+	const db = new Database(source)
+	db.exec(`CREATE TABLE sync_updates(seq INTEGER PRIMARY KEY, entity TEXT, id INTEGER);
+    WITH RECURSIVE revisions(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM revisions WHERE n<190000)
+    INSERT INTO sync_updates SELECT n,'messages',2 FROM revisions;`)
+	db.close()
+	const original = readFileSync(source)
+	migrateChatDatabase(source, destination)
+	const index = JSON.parse(readFileSync(join(destination, ".sync", "messages.json"), "utf8")) as {
+		sequence: number
+		updates: { id: number; seq: number }[]
+	}
+	expect(index.sequence).toBe(190000)
+	expect(index.updates).toEqual([{ id: 2, seq: 190000 }])
+	expect(migrateChatDatabase(source, destination, { verifyOnly: true }).verified).toBe(5)
+	expect(readFileSync(source)).toEqual(original)
+}, 15000)

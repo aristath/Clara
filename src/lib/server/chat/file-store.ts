@@ -1,3 +1,4 @@
+import { assertChatDirectory } from "./file-records.ts"
 import { randomUUID } from "node:crypto"
 import {
 	constants,
@@ -66,6 +67,7 @@ export class FileChatStore {
 	}
 
 	private root(create = false): boolean {
+		assertChatDirectory(this.directory)
 		if (!existsSync(this.directory)) {
 			if (!create) return false
 			mkdirSync(this.directory, { recursive: true, mode: 0o700 })

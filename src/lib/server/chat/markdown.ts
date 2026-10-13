@@ -1,3 +1,4 @@
+import { reasoningSegments } from "./reasoning-text.ts"
 import { normalizeContent, type MessageContent, type MessagePart, type MessageRole } from "@clara/shared"
 
 export interface FileChatMessage {
@@ -12,6 +13,8 @@ export interface FileChatMessage {
 	finalized_at?: number | null
 	request_id?: string
 	reaction?: string
+	reaction_created_at?: number
+	reaction_processed?: boolean
 }
 
 export interface FileChatMetadata {
@@ -63,18 +66,6 @@ function unescapeBody(body: string): string {
 	return body.replace(/^\\(\\*)=== CHAT DIVIDER: /gm, "$1=== CHAT DIVIDER: ")
 }
 
-function textSegments(text: string): { type: string; body: string; unclosed?: boolean }[] {
-	const segments: { type: string; body: string; unclosed?: boolean }[] = []
-	let offset = 0
-	for (const match of text.matchAll(/<think>([\s\S]*?)(<\/think>|$)/g)) {
-		if (match.index > offset) segments.push({ type: "MESSAGE", body: text.slice(offset, match.index) })
-		segments.push({ type: "REASONING", body: match[1], ...(match[2] ? {} : { unclosed: true }) })
-		offset = match.index + match[0].length
-	}
-	if (offset < text.length || !segments.length) segments.push({ type: "MESSAGE", body: text.slice(offset) })
-	return segments
-}
-
 /** JSON front matter is a YAML subset; bodies remain readable Markdown, never encoded blobs. */
 export function serializeMarkdownChat(chat: MarkdownChat): string {
 	validateMetadata(chat.metadata)
@@ -92,11 +83,13 @@ export function serializeMarkdownChat(chat: MarkdownChat): string {
 				part?.type === "text"
 					? Object.fromEntries(Object.entries(part).filter(([key]) => key !== "type" && key !== "text"))
 					: {}
-			const segments =
+			const segments: { type: string; body: string; unclosed?: boolean }[] =
 				part?.type === "text"
 					? message.kind === "summary"
 						? [{ type: "CONTEXT-SUMMARY", body: part.text }]
-						: textSegments(part.text)
+						: message.role === "assistant"
+							? reasoningSegments(part.text)
+							: [{ type: "MESSAGE", body: part.text }]
 					: [
 							{
 								type: part
@@ -238,6 +231,11 @@ function validateMetadata(metadata: FileChatMetadata): void {
 		typeof metadata.id !== "string" ||
 		!/^[a-zA-Z0-9_-]{1,180}$/.test(metadata.id) ||
 		typeof metadata.name !== "string" ||
+		typeof metadata.name_source !== "string" ||
+		(metadata.agent_id !== null && typeof metadata.agent_id !== "string") ||
+		(metadata.archived_at !== null &&
+			(!Number.isSafeInteger(metadata.archived_at) ||
+				!Number.isFinite(new Date(metadata.archived_at).getTime()))) ||
 		!metadata.meta ||
 		typeof metadata.meta !== "object" ||
 		Array.isArray(metadata.meta)
