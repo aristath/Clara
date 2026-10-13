@@ -27,10 +27,10 @@ storage is not involved.
 
 Events, todos, URL-cache content, and automation rules are not all stored in `app.sqlite`.
 
-Task definitions and overrides live under `tasks/`; artifacts default to
-`tasks/artifacts/<task-id>/`. The restored device-wide task runtime stores
+Playbook definitions and overrides live under `playbooks/`; artifacts default to
+`playbooks/artifacts/<playbook-id>/`. The restored device-wide playbook runtime stores
 work items, runs, steps, and structural events in `app.sqlite`.
-See [tasks](tasks.md) and [task queue](task-queue.md).
+See [playbooks](playbooks.md) and [playbook queue](playbook-queue.md).
 
 ## User-private state
 

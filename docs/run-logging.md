@@ -15,9 +15,9 @@ Autonomy uses internal persistent chat runs. It remains searchable but is omitte
 from ordinary run-history UI. Notifications have their own delivery acknowledgements;
 queueing an alert or phone command is not evidence of device execution.
 
-The restored device-wide [task queue](task-queue.md) stores task run summaries,
+The restored device-wide [playbook queue](playbook-queue.md) stores playbook run summaries,
 steps, and structural events in `app.sqlite`. The Runs interface combines these
-with chat run records. Task runs also use the filesystem logger below.
+with chat run records. Playbook runs also use the filesystem logger below.
 
 ## Live activity
 
@@ -31,7 +31,7 @@ The bounded in-memory activity buffer resets on restart; it is not an audit data
 
 [startRunLog](../src/lib/server/observability/run-logs.ts) writes detailed files
 when a caller supplies the logger; it is not automatically a full transcript for
-every chat. The soul-update service and restored task pipeline use it. Files are created lazily:
+every chat. The soul-update service and restored playbook pipeline use it. Files are created lazily:
 
 ```text
 ~/.clara/run-logs/<run-id>/

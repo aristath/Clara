@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const appMock = vi.hoisted(() => ({
-	getTaskRun: vi.fn(),
-	listTaskRunSteps: vi.fn(),
-	listTaskRunEvents: vi.fn(),
+	getPlaybookRun: vi.fn(),
+	listPlaybookRunSteps: vi.fn(),
+	listPlaybookRunEvents: vi.fn(),
 }))
 const getChatRunRecordMock = vi.hoisted(() => vi.fn())
 const listChatRunEventsMock = vi.hoisted(() => vi.fn())
@@ -18,29 +18,29 @@ vi.mock("$lib/server/observability/chat-run-history", () => ({
 }))
 
 beforeEach(() => {
-	appMock.getTaskRun.mockReset()
-	appMock.listTaskRunSteps.mockReset()
-	appMock.listTaskRunEvents.mockReset()
+	appMock.getPlaybookRun.mockReset()
+	appMock.listPlaybookRunSteps.mockReset()
+	appMock.listPlaybookRunEvents.mockReset()
 	getChatRunRecordMock.mockReset()
 	listChatRunEventsMock.mockReset()
 })
 
 describe("/api/runs/[id]", () => {
-	it("returns app-level task run details before falling back to chat run history", async () => {
-		appMock.getTaskRun.mockReturnValue({
+	it("returns app-level playbook run details before falling back to chat run history", async () => {
+		appMock.getPlaybookRun.mockReturnValue({
 			id: "task-run",
-			taskId: "daily-research",
+			playbookId: "daily-research",
 			title: "Daily research",
 			status: "running",
 			currentStepId: "fetch",
 			inputs: { symbol: "AIR.EU" },
-			taskHash: "sha256:abc",
+			playbookHash: "sha256:abc",
 			error: null,
 			createdAt: 1000,
 			updatedAt: 2000,
 		})
-		appMock.listTaskRunSteps.mockReturnValue([{ stepId: "fetch", status: "running" }])
-		appMock.listTaskRunEvents.mockReturnValue([
+		appMock.listPlaybookRunSteps.mockReturnValue([{ stepId: "fetch", status: "running" }])
+		appMock.listPlaybookRunEvents.mockReturnValue([
 			{
 				id: 1,
 				runId: "task-run",
@@ -60,13 +60,13 @@ describe("/api/runs/[id]", () => {
 		await expect(response.json()).resolves.toMatchObject({
 			run: {
 				id: "task-run",
-				kind: "task",
+				kind: "playbook",
 				refId: "daily-research",
 				status: "running",
 				summary: "Current step: fetch",
 			},
 			inputs: { symbol: "AIR.EU" },
-			taskHash: "sha256:abc",
+			playbookHash: "sha256:abc",
 			steps: [{ stepId: "fetch", status: "running" }],
 			events: [{ id: 1, runId: "task-run", eventType: "node:start", payload: { id: "fetch" } }],
 		})
@@ -74,8 +74,8 @@ describe("/api/runs/[id]", () => {
 		expect(listChatRunEventsMock).not.toHaveBeenCalled()
 	})
 
-	it("falls back to chat run history when no task run exists", async () => {
-		appMock.getTaskRun.mockReturnValue(null)
+	it("falls back to chat run history when no playbook run exists", async () => {
+		appMock.getPlaybookRun.mockReturnValue(null)
 		getChatRunRecordMock.mockReturnValue({
 			id: "chat-run",
 			kind: "chat",
@@ -112,6 +112,6 @@ describe("/api/runs/[id]", () => {
 				url: new URL("http://test/api/runs/task-run?limit=nope"),
 			} as unknown as Parameters<typeof route.GET>[0]),
 		).toThrow(expect.objectContaining({ status: 400 }))
-		expect(appMock.getTaskRun).not.toHaveBeenCalled()
+		expect(appMock.getPlaybookRun).not.toHaveBeenCalled()
 	})
 })

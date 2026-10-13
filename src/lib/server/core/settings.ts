@@ -200,8 +200,9 @@ function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefi
 
 function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefined {
 	if (!isRecord(value)) return undefined
-	const taskId = typeof value.taskId === "string" ? value.taskId.trim() : ""
-	return taskId ? { taskId } : undefined
+	const id = value.playbookId ?? value.taskId
+	const playbookId = typeof id === "string" ? id.trim() : ""
+	return playbookId ? { playbookId } : undefined
 }
 
 function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>): Partial<UserPreferences> {

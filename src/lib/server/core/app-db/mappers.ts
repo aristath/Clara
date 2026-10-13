@@ -1,10 +1,10 @@
 import type {
-	TaskRun,
-	TaskRunEvent,
-	TaskRunEventRow,
-	TaskRunRow,
-	TaskRunStep,
-	TaskRunStepRow,
+	PlaybookRun,
+	PlaybookRunEvent,
+	PlaybookRunEventRow,
+	PlaybookRunRow,
+	PlaybookRunStep,
+	PlaybookRunStepRow,
 	WorkItem,
 	WorkItemRow,
 } from "./types"
@@ -21,7 +21,7 @@ export function mapWorkItem(row: WorkItemRow): WorkItem {
 	return {
 		id: row.id,
 		scheduleId: row.schedule_id,
-		taskId: row.task_id,
+		playbookId: row.playbook_id,
 		runAsUserId: row.run_as_user_id,
 		title: row.title,
 		inputs: decodeJson<Record<string, string>>(row.inputs_json || "{}"),
@@ -39,11 +39,11 @@ export function mapWorkItem(row: WorkItemRow): WorkItem {
 	}
 }
 
-export function mapTaskRun(row: TaskRunRow): TaskRun {
+export function mapPlaybookRun(row: PlaybookRunRow): PlaybookRun {
 	return {
 		id: row.id,
-		taskId: row.task_id,
-		taskHash: row.task_hash,
+		playbookId: row.playbook_id,
+		playbookHash: row.playbook_hash,
 		mode: row.mode,
 		triggeringUserId: row.triggering_user_id,
 		runAsUserId: row.run_as_user_id,
@@ -61,7 +61,7 @@ export function mapTaskRun(row: TaskRunRow): TaskRun {
 	}
 }
 
-export function mapTaskRunStep(row: TaskRunStepRow): TaskRunStep {
+export function mapPlaybookRunStep(row: PlaybookRunStepRow): PlaybookRunStep {
 	return {
 		runId: row.run_id,
 		stepId: row.step_id,
@@ -82,7 +82,7 @@ export function mapTaskRunStep(row: TaskRunStepRow): TaskRunStep {
 	}
 }
 
-export function mapTaskRunEvent(row: TaskRunEventRow): TaskRunEvent {
+export function mapPlaybookRunEvent(row: PlaybookRunEventRow): PlaybookRunEvent {
 	return {
 		id: row.id,
 		runId: row.run_id,

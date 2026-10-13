@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
 	stopQueue: vi.fn(),
-	stopTasks: vi.fn(),
+	stopPlaybooks: vi.fn(),
 	stopScheduler: vi.fn(),
 	stopDispatcher: vi.fn(),
 	stopBridge: vi.fn(),
@@ -24,9 +24,9 @@ vi.mock("$lib/server/chat/message-queue", () => ({
 	startChatMessageQueue: vi.fn(),
 	stopChatMessageQueue: mocks.stopQueue,
 }))
-vi.mock("$lib/server/tasks/queue-worker", () => ({
-	ensureTaskQueueStarted: vi.fn(),
-	stopTaskQueue: mocks.stopTasks,
+vi.mock("$lib/server/playbooks/queue-worker", () => ({
+	ensurePlaybookQueueStarted: vi.fn(),
+	stopPlaybookQueue: mocks.stopPlaybooks,
 }))
 vi.mock("$lib/server/automations/scheduler", () => ({
 	startAutomationScheduler: vi.fn(),
@@ -85,7 +85,7 @@ it("quiesces admission and timers before work, retains MCP until work drains, an
 	expect(mocks.stopMcp).not.toHaveBeenCalled()
 	expect(mocks.stopMirror).not.toHaveBeenCalled()
 	for (const mock of [
-		mocks.stopTasks,
+		mocks.stopPlaybooks,
 		mocks.stopQueue,
 		mocks.stopScheduler,
 		mocks.stopDispatcher,

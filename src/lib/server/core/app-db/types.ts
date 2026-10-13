@@ -1,8 +1,8 @@
 export type WorkQueueStatus = "queued" | "claimed" | "running" | "done" | "error" | "cancelled"
 export type WorkItemRunMode = "fast" | "balanced" | "deep"
-export type TaskRunMode = "manual" | "scheduled" | "queued"
-export type TaskRunStatus = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted"
-export type TaskRunStepStatus =
+export type PlaybookRunMode = "manual" | "scheduled" | "queued"
+export type PlaybookRunStatus = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted"
+export type PlaybookRunStepStatus =
 	| "pending"
 	| "running"
 	| "waiting"
@@ -11,12 +11,12 @@ export type TaskRunStepStatus =
 	| "skipped"
 	| "cancelled"
 	| "interrupted"
-export type TaskRunStepResumePolicy = "auto" | "idempotent" | "non_resumable"
+export type PlaybookRunStepResumePolicy = "auto" | "idempotent" | "non_resumable"
 
 export interface WorkItemInput {
 	id?: string
 	scheduleId: string
-	taskId: string
+	playbookId: string
 	runAsUserId: string
 	title?: string | null
 	inputs?: Record<string, string>
@@ -34,7 +34,7 @@ export interface WorkItemCompletion {
 export interface WorkItem {
 	id: string
 	scheduleId: string
-	taskId: string
+	playbookId: string
 	runAsUserId: string
 	title: string | null
 	inputs: Record<string, string>
@@ -51,23 +51,23 @@ export interface WorkItem {
 	updatedAt: number
 }
 
-export interface TaskRunInput {
+export interface PlaybookRunInput {
 	id?: string
-	taskId: string
-	taskHash?: string | null
-	mode: TaskRunMode
+	playbookId: string
+	playbookHash?: string | null
+	mode: PlaybookRunMode
 	triggeringUserId?: string | null
 	runAsUserId: string
 	title?: string | null
-	status?: TaskRunStatus
+	status?: PlaybookRunStatus
 	inputs?: Record<string, string>
 	workItemId?: string | null
 }
 
-export interface TaskRunPatch {
-	status?: TaskRunStatus
+export interface PlaybookRunPatch {
+	status?: PlaybookRunStatus
 	title?: string | null
-	taskHash?: string | null
+	playbookHash?: string | null
 	currentStepId?: string | null
 	startedAt?: number | null
 	completedAt?: number | null
@@ -75,15 +75,15 @@ export interface TaskRunPatch {
 	error?: string | null
 }
 
-export interface TaskRun {
+export interface PlaybookRun {
 	id: string
-	taskId: string
-	taskHash: string | null
-	mode: TaskRunMode
+	playbookId: string
+	playbookHash: string | null
+	mode: PlaybookRunMode
 	triggeringUserId: string | null
 	runAsUserId: string
 	title: string | null
-	status: TaskRunStatus
+	status: PlaybookRunStatus
 	currentStepId: string | null
 	inputs: Record<string, string>
 	outputArtifacts: unknown[]
@@ -95,36 +95,36 @@ export interface TaskRun {
 	updatedAt: number
 }
 
-export interface TaskRunStepInput {
+export interface PlaybookRunStepInput {
 	runId: string
 	stepId: string
 	stepType: string
-	status?: TaskRunStepStatus
+	status?: PlaybookRunStepStatus
 	inputArtifacts?: unknown[]
 	outputArtifacts?: unknown[]
 	timeoutSeconds?: number | null
 	retryCount?: number
 	requiresLlm?: boolean
 	waitedForIdle?: boolean
-	resumePolicy?: TaskRunStepResumePolicy
+	resumePolicy?: PlaybookRunStepResumePolicy
 	idempotencyKey?: string | null
 	error?: string | null
 	startedAt?: number | null
 	completedAt?: number | null
 }
 
-export interface TaskRunStep {
+export interface PlaybookRunStep {
 	runId: string
 	stepId: string
 	stepType: string
-	status: TaskRunStepStatus
+	status: PlaybookRunStepStatus
 	inputArtifacts: unknown[]
 	outputArtifacts: unknown[]
 	timeoutSeconds: number | null
 	retryCount: number
 	requiresLlm: boolean
 	waitedForIdle: boolean
-	resumePolicy: TaskRunStepResumePolicy
+	resumePolicy: PlaybookRunStepResumePolicy
 	idempotencyKey: string | null
 	error: string | null
 	startedAt: number | null
@@ -132,7 +132,7 @@ export interface TaskRunStep {
 	updatedAt: number
 }
 
-export interface TaskRunEvent {
+export interface PlaybookRunEvent {
 	id: number
 	runId: string
 	stepId: string | null
@@ -144,7 +144,7 @@ export interface TaskRunEvent {
 export interface WorkItemRow {
 	id: string
 	schedule_id: string
-	task_id: string
+	playbook_id: string
 	run_as_user_id: string
 	title: string | null
 	inputs_json: string
@@ -161,15 +161,15 @@ export interface WorkItemRow {
 	updated_at: number
 }
 
-export interface TaskRunRow {
+export interface PlaybookRunRow {
 	id: string
-	task_id: string
-	task_hash: string | null
-	mode: TaskRunMode
+	playbook_id: string
+	playbook_hash: string | null
+	mode: PlaybookRunMode
 	triggering_user_id: string | null
 	run_as_user_id: string
 	title: string | null
-	status: TaskRunStatus
+	status: PlaybookRunStatus
 	current_step_id: string | null
 	inputs_json: string
 	output_artifacts_json: string
@@ -181,18 +181,18 @@ export interface TaskRunRow {
 	updated_at: number
 }
 
-export interface TaskRunStepRow {
+export interface PlaybookRunStepRow {
 	run_id: string
 	step_id: string
 	step_type: string
-	status: TaskRunStepStatus
+	status: PlaybookRunStepStatus
 	input_artifacts_json: string
 	output_artifacts_json: string
 	timeout_seconds: number | null
 	retry_count: number
 	requires_llm: number
 	waited_for_idle: number
-	resume_policy: TaskRunStepResumePolicy
+	resume_policy: PlaybookRunStepResumePolicy
 	idempotency_key: string | null
 	error: string | null
 	started_at: number | null
@@ -200,7 +200,7 @@ export interface TaskRunStepRow {
 	updated_at: number
 }
 
-export interface TaskRunEventRow {
+export interface PlaybookRunEventRow {
 	id: number
 	run_id: string
 	step_id: string | null

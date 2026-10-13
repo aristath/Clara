@@ -192,7 +192,7 @@ extracted content is returned by default. PDF extraction uses Poppler, without O
 
 Scratchpad tools operate below `~/.clara/scratchpad/<user-id>/`, reject absolute
 paths and traversal segments, and are for temporary conversational work.
-The restored [task pipeline](tasks.md) stores definitions and task artifacts
+The restored [task pipeline](playbooks.md) stores definitions and task artifacts
 separately from scratchpad files. Durable events, memories, rules, identity, and tool artifacts have
 separate owners; see [storage](storage.md).
 
@@ -215,11 +215,11 @@ is bounded to 8 MiB. The working directory is explicit `cwd` or the process
 default, not automatically the user's workspace preference. Nonzero exit status
 is failure; use the exit/result fields rather than assuming captured text means success.
 
-## Reusable task pipelines
+## Reusable playbook pipelines
 
-`list_tasks`, `run_task`, and `read_task_run` expose the original task runtime.
-The [Tasks UI](tasks.md) edits Markdown definitions and folder orchestrators;
-[the task queue](task-queue.md) owns explicit execution, history, and recovery.
+`list_playbooks`, `run_playbook`, and `read_playbook_run` expose the original playbook runtime.
+The [Playbooks UI](playbooks.md) edits Markdown definitions and folder orchestrators;
+[the playbook queue](playbook-queue.md) owns explicit execution, history, and recovery.
 
 ## Contextual tools
 

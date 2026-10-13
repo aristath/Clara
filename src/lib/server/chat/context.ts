@@ -271,7 +271,7 @@ export async function buildSystemPrompt(input: {
 			)
 	}
 
-	// Identity belongs to chat context. Task execution does not load SOUL/USER.
+	// Identity belongs to chat context. Playbook execution does not load SOUL/USER.
 	const identity = loadIdentity()
 	if (identity.soul.trim()) {
 		parts.push(`${llmString("identity.soul_header")}\n\n${identity.soul}`)

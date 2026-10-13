@@ -1,29 +1,29 @@
 import { mkdir } from "node:fs/promises"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import type { Settings } from "$lib/types/settings"
 import { firstNonEmpty } from "@clara/shared"
-import { CLARA_DIR, TASKS_DIR } from "./paths.ts"
+import { CLARA_DIR, PLAYBOOKS_DIR } from "./paths.ts"
 import { currentUserId, userDataDir } from "./users.ts"
 
 /**
  * Shared device data root. This is where app-level state such as app.sqlite,
- * shared integrations, user task definitions, and overlays live.
+ * shared integrations, user playbook definitions, and overlays live.
  */
 export const CLARA_DATA_DIR = CLARA_DIR
 
 const HOME_DIR = homedir()
-const TASK_ID_RE = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/
-const TASK_CWD_RE = /\bTask_CWD\(\s*(?:(['"])([^'"]+)\1)?\s*\)/g
-const TASK_CWD_CALL_RE = /\bTask_CWD\s*\(/
-const TASK_CWD_PLACEHOLDER_RE = /\bTASK_CWD\b/g
-const TASK_CWD_PLACEHOLDER_CALL_RE = /\bTASK_CWD\s*\(/
+const PLAYBOOK_ID_RE = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/
+const PLAYBOOK_CWD_RE = /\bPlaybook_CWD\(\s*(?:(['"])([^'"]+)\1)?\s*\)/g
+const PLAYBOOK_CWD_CALL_RE = /\bPlaybook_CWD\s*\(/
+const PLAYBOOK_CWD_PLACEHOLDER_RE = /\bPLAYBOOK_CWD\b/g
+const PLAYBOOK_CWD_PLACEHOLDER_CALL_RE = /\bPLAYBOOK_CWD\s*\(/
 
 export interface PathExpansionContext {
 	workspace?: string
-	taskId?: string
-	taskCwd?: string
-	taskCwdResolver?: (taskId: string) => string
+	playbookId?: string
+	playbookCwd?: string
+	playbookCwdResolver?: (playbookId: string) => string
 }
 
 function defaultWorkspaceForUser(userId: string = currentUserId()): string {
@@ -38,31 +38,39 @@ export function defaultWorkspace(): string {
  * Expand path shorthands inside a string:
  * - `@/foo` to Clara's shared data root (`~/.clara/foo`)
  * - `~/foo` to the OS home directory
- * - `TASK_CWD` to the current task working directory when a task id is set
- * - `Task_CWD()` to the current task working directory when a task id is set
- * - `Task_CWD("task-id")` to another task's default working directory
+ * - `PLAYBOOK_CWD` to the current playbook working directory when a playbook id is set
+ * - `Playbook_CWD()` to the current playbook working directory when a playbook id is set
+ * - `Playbook_CWD("playbook-id")` to another playbook's default working directory
  */
 export function expandPath(s: string, context: string | PathExpansionContext = defaultWorkspace()): string {
 	const resolved = normalizePathContext(context)
-	return expandBasePath(expandTaskCwdPath(s, resolved))
+	return expandBasePath(expandPlaybookCwdPath(s, resolved))
 }
 
 export function expandBasePath(s: string): string {
-	return s.replace(/@\//g, `${CLARA_DIR}/`).replace(/~\//g, `${HOME_DIR}/`)
+	return s
+		.replace(/@\/tasks(?=\/|$)/g, "@/playbooks")
+		.replace(/@\//g, `${CLARA_DIR}/`)
+		.replace(/~\//g, `${HOME_DIR}/`)
 }
 
-export function expandTaskCwdPath(s: string, context: string | PathExpansionContext): string {
+export function expandPlaybookCwdPath(s: string, context: string | PathExpansionContext): string {
 	const resolved = normalizePathContext(context)
-	let expanded = s.replace(TASK_CWD_RE, (_match, _quote: string | undefined, explicitTaskId: string | undefined) =>
-		taskCwdDir(explicitTaskId ?? requireTaskContext(resolved.taskId), resolved),
+	const canonical = s.replace(/\bTask_CWD\s*\(/g, "Playbook_CWD(").replace(/(?<![$\w{])TASK_CWD\b/g, "PLAYBOOK_CWD")
+	let expanded = canonical.replace(
+		PLAYBOOK_CWD_RE,
+		(_match, _quote: string | undefined, explicitPlaybookId: string | undefined) =>
+			playbookCwdDir(explicitPlaybookId ?? requirePlaybookContext(resolved.playbookId), resolved),
 	)
-	expanded = expanded.replace(TASK_CWD_PLACEHOLDER_RE, (match: string, offset: number, input: string) => {
-		if (isShellEnvTaskCwd(input, offset)) return match
+	expanded = expanded.replace(PLAYBOOK_CWD_PLACEHOLDER_RE, (match: string, offset: number, input: string) => {
+		if (isShellEnvPlaybookCwd(input, offset)) return match
 		if (input[offset + match.length] === "(") return match
-		return taskCwdDir(requireTaskContext(resolved.taskId), resolved)
+		return playbookCwdDir(requirePlaybookContext(resolved.playbookId), resolved)
 	})
-	if (TASK_CWD_CALL_RE.test(expanded) || TASK_CWD_PLACEHOLDER_CALL_RE.test(expanded)) {
-		throw new Error('Malformed task cwd shorthand. Use TASK_CWD, Task_CWD(), or Task_CWD("task-id").')
+	if (PLAYBOOK_CWD_CALL_RE.test(expanded) || PLAYBOOK_CWD_PLACEHOLDER_CALL_RE.test(expanded)) {
+		throw new Error(
+			'Malformed playbook cwd shorthand. Use PLAYBOOK_CWD, Playbook_CWD(), or Playbook_CWD("playbook-id").',
+		)
 	}
 	return expanded
 }
@@ -107,38 +115,45 @@ export function expandSettings(settings: Settings): Settings {
 	return { ...rest, workspace }
 }
 
-export function defaultTaskCwd(taskId: string): string {
-	return join(TASKS_DIR, "artifacts", validateTaskId(taskId))
+export function defaultPlaybookCwd(playbookId: string): string {
+	return join(PLAYBOOKS_DIR, "artifacts", validatePlaybookId(playbookId))
 }
 
-export function resolveTaskCwd(taskId: string, cwd?: string): string {
-	const id = validateTaskId(taskId)
-	const raw = (firstNonEmpty(cwd) ?? "@/tasks/artifacts/{{task-id}}").replace(/\{\{\s*task-id\s*\}\}/g, id)
-	return expandPath(raw, { taskId: id, taskCwd: defaultTaskCwd(id) })
+export function resolvePlaybookCwd(playbookId: string, cwd?: string): string {
+	const id = validatePlaybookId(playbookId)
+	const migratedCwd = cwd?.replace(join(dirname(PLAYBOOKS_DIR), "tasks") + "/", PLAYBOOKS_DIR + "/")
+	const compatibleCwd = migratedCwd
+		?.replace(/@\/tasks(?=\/|$)/g, "@/playbooks")
+		.replace(/\{\{\s*task-id\s*\}\}/g, "{{playbook-id}}")
+	const raw = (firstNonEmpty(compatibleCwd) ?? "@/playbooks/artifacts/{{playbook-id}}").replace(
+		/\{\{\s*playbook-id\s*\}\}/g,
+		id,
+	)
+	return expandPath(raw, { playbookId: id, playbookCwd: defaultPlaybookCwd(id) })
 }
 
-export async function ensureTaskWorkspace(cwd: string): Promise<void> {
+export async function ensurePlaybookWorkspace(cwd: string): Promise<void> {
 	await mkdir(join(cwd, ".work"), { recursive: true })
 }
 
-export function valueUsesTaskCwd(value: unknown): boolean {
-	if (typeof value === "string") return TASK_CWD_CALL_RE.test(value) || stringUsesTaskCwdPlaceholder(value)
-	if (Array.isArray(value)) return value.some((item) => valueUsesTaskCwd(item))
+export function valueUsesPlaybookCwd(value: unknown): boolean {
+	if (typeof value === "string") return PLAYBOOK_CWD_CALL_RE.test(value) || stringUsesPlaybookCwdPlaceholder(value)
+	if (Array.isArray(value)) return value.some((item) => valueUsesPlaybookCwd(item))
 	if (value !== null && typeof value === "object") {
-		return Object.values(value).some((item) => valueUsesTaskCwd(item))
+		return Object.values(value).some((item) => valueUsesPlaybookCwd(item))
 	}
 	return false
 }
 
-function stringUsesTaskCwdPlaceholder(value: string): boolean {
-	for (const match of value.matchAll(TASK_CWD_PLACEHOLDER_RE)) {
+function stringUsesPlaybookCwdPlaceholder(value: string): boolean {
+	for (const match of value.matchAll(PLAYBOOK_CWD_PLACEHOLDER_RE)) {
 		if (match.index === undefined) continue
-		if (!isShellEnvTaskCwd(value, match.index)) return true
+		if (!isShellEnvPlaybookCwd(value, match.index)) return true
 	}
 	return false
 }
 
-function isShellEnvTaskCwd(value: string, offset: number): boolean {
+function isShellEnvPlaybookCwd(value: string, offset: number): boolean {
 	return value[offset - 1] === "$" || (value[offset - 1] === "{" && value[offset - 2] === "$")
 }
 
@@ -146,25 +161,25 @@ function normalizePathContext(context: string | PathExpansionContext): PathExpan
 	return typeof context === "string" ? { workspace: context } : context
 }
 
-function requireTaskContext(taskId: string | undefined): string {
-	if (!taskId)
+function requirePlaybookContext(playbookId: string | undefined): string {
+	if (!playbookId)
 		throw new Error(
-			'TASK_CWD and Task_CWD() require a task execution context; use Task_CWD("task-id") for a named task cwd',
+			'PLAYBOOK_CWD and Playbook_CWD() require a playbook execution context; use Playbook_CWD("playbook-id") for a named playbook cwd',
 		)
-	return taskId
+	return playbookId
 }
 
-function taskCwdDir(taskId: string, context: PathExpansionContext): string {
-	const id = validateTaskId(taskId)
-	if (id === context.taskId && context.taskCwd) return context.taskCwd
-	if (context.taskCwdResolver) return context.taskCwdResolver(id)
-	return defaultTaskCwd(id)
+function playbookCwdDir(playbookId: string, context: PathExpansionContext): string {
+	const id = validatePlaybookId(playbookId)
+	if (id === context.playbookId && context.playbookCwd) return context.playbookCwd
+	if (context.playbookCwdResolver) return context.playbookCwdResolver(id)
+	return defaultPlaybookCwd(id)
 }
 
-function validateTaskId(taskId: string): string {
-	const id = taskId.trim()
-	if (!TASK_ID_RE.test(id)) {
-		throw new Error("Task_CWD task id must use lowercase letters, numbers, dots, underscores, or dashes")
+function validatePlaybookId(playbookId: string): string {
+	const id = playbookId.trim()
+	if (!PLAYBOOK_ID_RE.test(id)) {
+		throw new Error("Playbook_CWD playbook id must use lowercase letters, numbers, dots, underscores, or dashes")
 	}
 	return id
 }

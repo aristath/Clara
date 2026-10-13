@@ -89,9 +89,9 @@ export function SettingsView() {
 		queryKey: queryKeys.health,
 		queryFn: () => clara.health.get(),
 	})
-	const tasksQuery = useQuery({
-		queryKey: queryKeys.tasks.all,
-		queryFn: () => clara.tasks.list(),
+	const playbooksQuery = useQuery({
+		queryKey: queryKeys.playbooks.all,
+		queryFn: () => clara.playbooks.list(),
 	})
 	const toolsQuery = useQuery({
 		queryKey: queryKeys.tools,
@@ -152,15 +152,15 @@ export function SettingsView() {
 		)
 		return [...new Set([...current, ...models])].map((model) => ({ value: model, label: model }))
 	}, [draft?.contextCompactionModel, draft?.defaultModel, healthQuery.data?.llm?.models])
-	const taskOptions = useMemo(() => {
-		const tasks = tasksQuery.data ?? []
-		const current = draft?.postRunHookTaskId
-			? [{ value: draft.postRunHookTaskId, label: `${draft.postRunHookTaskId} (current)` }]
+	const playbookOptions = useMemo(() => {
+		const playbooks = playbooksQuery.data ?? []
+		const current = draft?.postRunHookPlaybookId
+			? [{ value: draft.postRunHookPlaybookId, label: `${draft.postRunHookPlaybookId} (current)` }]
 			: []
-		const options = tasks.map((task) => ({ value: task.id, label: task.name }))
+		const options = playbooks.map((playbook) => ({ value: playbook.id, label: playbook.name }))
 		const byValue = new Map([...current, ...options].map((option) => [option.value, option]))
 		return [{ value: "", label: "None" }, ...byValue.values()]
-	}, [draft?.postRunHookTaskId, tasksQuery.data])
+	}, [draft?.postRunHookPlaybookId, playbooksQuery.data])
 
 	const saveMutation = useMutation({
 		mutationFn: async (current: SettingsDraft) => {
@@ -248,7 +248,7 @@ export function SettingsView() {
 			identityQuery.refetch(),
 			heartbeatQuery.refetch(),
 			healthQuery.refetch(),
-			tasksQuery.refetch(),
+			playbooksQuery.refetch(),
 			toolsQuery.refetch(),
 		])
 	}
@@ -722,11 +722,11 @@ export function SettingsView() {
 									onChange={(event) => patch({ workspace: event.currentTarget.value })}
 								/>
 								<Select
-									label="Post-run hook task"
+									label="Post-run hook playbook"
 									searchable
-									data={taskOptions}
-									value={draft.postRunHookTaskId}
-									onChange={(value) => patch({ postRunHookTaskId: value ?? "" })}
+									data={playbookOptions}
+									value={draft.postRunHookPlaybookId}
+									onChange={(value) => patch({ postRunHookPlaybookId: value ?? "" })}
 								/>
 							</Stack>
 						</Card>
@@ -1790,7 +1790,7 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		contextCompactionSummaryMaxTokens: contextCompaction.summaryMaxTokens ?? 8_000,
 		workspace: settings.workspace ?? "",
 		soulUpdateEnabled: settings.soulUpdate?.enabled !== false,
-		postRunHookTaskId: settings.postRunHook?.taskId ?? "",
+		postRunHookPlaybookId: settings.postRunHook?.playbookId ?? "",
 		soul: identity.soul ?? "",
 		user: identity.user ?? "",
 		heartbeatInstructions,
@@ -1891,7 +1891,7 @@ function payloadFromDraft(
 			},
 		},
 	}
-	if (draft.postRunHookTaskId) device.postRunHook = { taskId: draft.postRunHookTaskId }
+	if (draft.postRunHookPlaybookId) device.postRunHook = { playbookId: draft.postRunHookPlaybookId }
 
 	const preferences: UserPreferences = {
 		defaultBreathingPreset: draft.defaultBreathingPreset,

@@ -28,7 +28,7 @@ export function prepareAppStatements(db: DatabaseType) {
 		`),
 		enqueueWorkItem: db.prepare(`
 		  INSERT INTO work_queue (
-		    id, schedule_id, task_id, run_as_user_id, title, inputs_json, dedupe_key, priority, run_mode, status, eligible_at, created_at, updated_at
+		    id, schedule_id, playbook_id, run_as_user_id, title, inputs_json, dedupe_key, priority, run_mode, status, eligible_at, created_at, updated_at
 		  )
 		  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)
 		`),
@@ -39,7 +39,7 @@ export function prepareAppStatements(db: DatabaseType) {
 		      updated_at = @now
 		  WHERE id = (
 		    SELECT id FROM work_queue
-		    WHERE status = 'queued' AND eligible_at <= @now AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
+		    WHERE status = 'queued' AND eligible_at <= @now AND schedule_id NOT GLOB 'playbook:*:cron' AND schedule_id NOT GLOB 'playbook:*:stale' AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
 		    ORDER BY priority DESC, created_at ASC
 		    LIMIT 1
 		  )
@@ -51,15 +51,15 @@ export function prepareAppStatements(db: DatabaseType) {
 		  ORDER BY created_at ASC
 		  LIMIT 1
 		`),
-		getActiveWorkItemForTask: db.prepare(`
+		getActiveWorkItemForPlaybook: db.prepare(`
 		  SELECT * FROM work_queue
-		  WHERE task_id = ? AND status IN ('queued', 'claimed', 'running') AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
+		  WHERE playbook_id = ? AND status IN ('queued', 'claimed', 'running') AND schedule_id NOT GLOB 'playbook:*:cron' AND schedule_id NOT GLOB 'playbook:*:stale' AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
 		  ORDER BY created_at ASC
 		  LIMIT 1
 		`),
 		listRunningWorkItems: db.prepare(`
 		  SELECT * FROM work_queue
-		  WHERE status IN ('claimed', 'running') AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
+		  WHERE status IN ('claimed', 'running') AND schedule_id NOT GLOB 'playbook:*:cron' AND schedule_id NOT GLOB 'playbook:*:stale' AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
 		  ORDER BY created_at ASC
 		`),
 		getActiveWorkItemByDedupeKey: db.prepare(`
@@ -90,26 +90,26 @@ export function prepareAppStatements(db: DatabaseType) {
 		  SET status = 'queued',
 		      claimed_at = NULL,
 		      started_at = NULL,
-		      error = COALESCE(error, 'Process restarted before this task work finished; queued to resume'),
+		      error = COALESCE(error, 'Process restarted before this playbook work finished; queued to resume'),
 		      updated_at = @now
-		  WHERE status IN ('claimed', 'running') AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
+		  WHERE status IN ('claimed', 'running') AND schedule_id NOT GLOB 'playbook:*:cron' AND schedule_id NOT GLOB 'playbook:*:stale' AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
 		  RETURNING id, schedule_id AS scheduleId
 		`),
 		getWorkItem: db.prepare(`SELECT * FROM work_queue WHERE id = ?`),
 		listWorkItems: db.prepare(`SELECT * FROM work_queue ORDER BY created_at ASC`),
-		createTaskRun: db.prepare(`
-		  INSERT INTO task_runs (
-		    id, task_id, task_hash, mode, triggering_user_id, run_as_user_id, title, status, current_step_id,
+		createPlaybookRun: db.prepare(`
+		  INSERT INTO playbook_runs (
+		    id, playbook_id, playbook_hash, mode, triggering_user_id, run_as_user_id, title, status, current_step_id,
 		    inputs_json, output_artifacts_json, error, work_item_id, created_at, started_at, completed_at, updated_at
 		  )
 		  VALUES (
-		    @id, @taskId, @taskHash, @mode, @triggeringUserId, @runAsUserId, @title, @status, NULL,
+		    @id, @playbookId, @playbookHash, @mode, @triggeringUserId, @runAsUserId, @title, @status, NULL,
 		    @inputsJson, '[]', NULL, @workItemId, @now, NULL, NULL, @now
 		  )
 		`),
-		updateTaskRun: db.prepare(`
-		  UPDATE task_runs
-		  SET task_hash = @taskHash,
+		updatePlaybookRun: db.prepare(`
+		  UPDATE playbook_runs
+		  SET playbook_hash = @playbookHash,
 		      title = @title,
 		      status = @status,
 		      current_step_id = @currentStepId,
@@ -120,53 +120,53 @@ export function prepareAppStatements(db: DatabaseType) {
 		      updated_at = @now
 		  WHERE id = @id
 		`),
-		getTaskRun: db.prepare(`SELECT * FROM task_runs WHERE id = ?`),
-		listTaskRuns: db.prepare(`SELECT * FROM task_runs ORDER BY updated_at DESC LIMIT ?`),
-		listActiveTaskRuns: db.prepare(`
-		  SELECT * FROM task_runs
+		getPlaybookRun: db.prepare(`SELECT * FROM playbook_runs WHERE id = ?`),
+		listPlaybookRuns: db.prepare(`SELECT * FROM playbook_runs ORDER BY updated_at DESC LIMIT ?`),
+		listActivePlaybookRuns: db.prepare(`
+		  SELECT * FROM playbook_runs
 		  WHERE status IN ('queued', 'running', 'waiting')
 		  ORDER BY created_at ASC
 		`),
-		requeueInterruptedTaskRuns: db.prepare(`
-		  UPDATE task_runs
+		requeueInterruptedPlaybookRuns: db.prepare(`
+		  UPDATE playbook_runs
 		  SET status = 'queued',
 		      current_step_id = NULL,
-		      error = COALESCE(error, 'Process restarted before this task run finished; queued to resume'),
+		      error = COALESCE(error, 'Process restarted before this playbook run finished; queued to resume'),
 		      updated_at = @now
 		  WHERE status IN ('running', 'waiting')
 		    AND EXISTS (
 		      SELECT 1 FROM work_queue
-		      WHERE work_queue.id = task_runs.work_item_id
+		      WHERE work_queue.id = playbook_runs.work_item_id
 		        AND work_queue.status = 'queued'
 		    )
 		  RETURNING *
 		`),
-		interruptOrphanedTaskRuns: db.prepare(`
-		  UPDATE task_runs
+		interruptOrphanedPlaybookRuns: db.prepare(`
+		  UPDATE playbook_runs
 		  SET status = 'interrupted',
 		      current_step_id = NULL,
 		      completed_at = @now,
-		      error = COALESCE(error, 'Process restarted before this task run finished'),
+		      error = COALESCE(error, 'Process restarted before this playbook run finished'),
 		      updated_at = @now
 		  WHERE status IN ('queued', 'running', 'waiting')
 		    AND NOT EXISTS (
 		      SELECT 1 FROM work_queue
-		      WHERE work_queue.id = task_runs.work_item_id
+		      WHERE work_queue.id = playbook_runs.work_item_id
 		        AND work_queue.status = 'queued'
 		    )
 		  RETURNING *
 		`),
-		recoverInterruptedTaskRunSteps: db.prepare(`
-		  UPDATE task_run_steps
+		recoverInterruptedPlaybookRunSteps: db.prepare(`
+		  UPDATE playbook_run_steps
 		  SET status = 'interrupted',
 		      completed_at = COALESCE(completed_at, @now),
-		      error = COALESCE(error, 'Process restarted before this task run finished'),
+		      error = COALESCE(error, 'Process restarted before this playbook run finished'),
 		      updated_at = @now
 		  WHERE run_id = @runId AND status IN ('pending', 'running', 'waiting')
 		  RETURNING *
 		`),
-		upsertTaskRunStep: db.prepare(`
-		  INSERT INTO task_run_steps (
+		upsertPlaybookRunStep: db.prepare(`
+		  INSERT INTO playbook_run_steps (
 		    run_id, step_id, step_type, status, input_artifacts_json, output_artifacts_json,
 		    timeout_seconds, retry_count, requires_llm, waited_for_idle, resume_policy,
 		    idempotency_key, error, started_at, completed_at, updated_at
@@ -192,16 +192,16 @@ export function prepareAppStatements(db: DatabaseType) {
 		    completed_at = excluded.completed_at,
 		    updated_at = excluded.updated_at
 		`),
-		getTaskRunStep: db.prepare(`SELECT * FROM task_run_steps WHERE run_id = ? AND step_id = ?`),
-		listTaskRunSteps: db.prepare(
-			`SELECT * FROM task_run_steps WHERE run_id = ? ORDER BY updated_at ASC, step_id ASC`,
+		getPlaybookRunStep: db.prepare(`SELECT * FROM playbook_run_steps WHERE run_id = ? AND step_id = ?`),
+		listPlaybookRunSteps: db.prepare(
+			`SELECT * FROM playbook_run_steps WHERE run_id = ? ORDER BY updated_at ASC, step_id ASC`,
 		),
-		appendTaskRunEvent: db.prepare(`
-		  INSERT INTO task_run_events (run_id, step_id, event_type, payload_json, created_at)
+		appendPlaybookRunEvent: db.prepare(`
+		  INSERT INTO playbook_run_events (run_id, step_id, event_type, payload_json, created_at)
 		  VALUES (?, ?, ?, ?, ?)
 		`),
-		listTaskRunEvents: db.prepare(`
-		  SELECT * FROM task_run_events
+		listPlaybookRunEvents: db.prepare(`
+		  SELECT * FROM playbook_run_events
 		  WHERE run_id = ?
 		  ORDER BY created_at ASC, id ASC
 		  LIMIT ?

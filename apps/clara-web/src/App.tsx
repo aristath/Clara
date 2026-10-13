@@ -22,7 +22,7 @@ const MediaLibrary = lazy(() => import("./routes/MediaLibrary").then((module) =>
 const ComicStrip = lazy(() => import("./routes/ComicStrip").then((module) => ({ default: module.ComicStrip })))
 const Diagnostics = lazy(() => import("./routes/Diagnostics").then((module) => ({ default: module.Diagnostics })))
 const Overview = lazy(() => import("./routes/Overview").then((module) => ({ default: module.Overview })))
-const Tasks = lazy(() => import("./routes/Tasks").then((module) => ({ default: module.Tasks })))
+const Playbooks = lazy(() => import("./routes/Playbooks").then((module) => ({ default: module.Playbooks })))
 const Runs = lazy(() => import("./routes/Runs").then((module) => ({ default: module.Runs })))
 const SettingsView = lazy(() => import("./routes/SettingsView").then((module) => ({ default: module.SettingsView })))
 const Profile = lazy(() => import("./routes/Profile").then((module) => ({ default: module.Profile })))
@@ -63,7 +63,7 @@ export function App() {
 						<Route path="/overview" element={<Overview />} />
 						<Route path="/sessions" element={<Navigate to="/chat" replace />} />
 						<Route path="/archive" element={<Navigate to="/chat" replace />} />
-						<Route path="/tasks" element={<Tasks />} />
+						<Route path="/playbooks" element={<Playbooks />} />
 						<Route path="/runs" element={<Runs />} />
 						<Route path="/files" element={<FilesView />} />
 						<Route path="/media" element={<MediaLibrary />} />

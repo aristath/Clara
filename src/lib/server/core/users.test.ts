@@ -50,7 +50,7 @@ describe("loadProfiles", () => {
 		writeFileSync(join(sharedDir, "users.json"), JSON.stringify({ users: [{ id: "ari", label: "Ari Custom" }] }))
 		vi.doMock("./paths.ts", () => ({
 			CLARA_DIR: root,
-			GLOBAL_TASK_USER_ID: "clara",
+			GLOBAL_PLAYBOOK_USER_ID: "clara",
 			SHARED_DIR: sharedDir,
 			USERS_DIR: usersDir,
 		}))
@@ -70,7 +70,7 @@ describe("loadProfiles", () => {
 		writeFileSync(join(sharedDir, "users.json"), JSON.stringify({ users: [{ id: "clara", label: "Clara" }] }))
 		vi.doMock("./paths.ts", () => ({
 			CLARA_DIR: root,
-			GLOBAL_TASK_USER_ID: "clara",
+			GLOBAL_PLAYBOOK_USER_ID: "clara",
 			SHARED_DIR: sharedDir,
 			USERS_DIR: usersDir,
 		}))
@@ -88,7 +88,7 @@ describe("loadProfiles", () => {
 		writeFileSync(join(sharedDir, "users.json"), JSON.stringify({ users: [{ id: "", label: "Empty" }] }))
 		vi.doMock("./paths.ts", () => ({
 			CLARA_DIR: root,
-			GLOBAL_TASK_USER_ID: "clara",
+			GLOBAL_PLAYBOOK_USER_ID: "clara",
 			SHARED_DIR: sharedDir,
 			USERS_DIR: join(root, "users"),
 		}))
@@ -106,7 +106,7 @@ describe("loadProfiles", () => {
 		writeFileSync(join(sharedDir, "users.json"), JSON.stringify({ users: [{ id: "ari", label: 42 }] }))
 		vi.doMock("./paths.ts", () => ({
 			CLARA_DIR: root,
-			GLOBAL_TASK_USER_ID: "clara",
+			GLOBAL_PLAYBOOK_USER_ID: "clara",
 			SHARED_DIR: sharedDir,
 			USERS_DIR: join(root, "users"),
 		}))

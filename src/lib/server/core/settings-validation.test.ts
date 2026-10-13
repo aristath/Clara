@@ -55,9 +55,9 @@ describe("validateDeviceSettings — postRunHook round-trip", () => {
 			llmApiKey: "local",
 			defaultModel: "qwen",
 			mcpServers: [],
-			postRunHook: { taskId: "soul-update" },
+			postRunHook: { playbookId: "soul-update" },
 		})
-		expect(result.postRunHook).toEqual({ taskId: "soul-update" })
+		expect(result.postRunHook).toEqual({ playbookId: "soul-update" })
 	})
 
 	it("omits postRunHook when not present in input", () => {
@@ -77,7 +77,7 @@ describe("validateDeviceSettings — postRunHook round-trip", () => {
 				llmApiKey: "",
 				defaultModel: "",
 				mcpServers: [],
-				postRunHook: { taskId: 123 },
+				postRunHook: { playbookId: 123 },
 			}),
 		).toThrow()
 	})

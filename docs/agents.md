@@ -53,7 +53,7 @@ The [contextual implementation](../src/lib/server/tools/contextual.ts) also expo
 Agent execution is implemented by [the LLM agent modules](../src/lib/server/llm/agent)
 and the [tool-loop adapter](../src/lib/server/llm/tool-loop.ts). Durable autonomy
 uses the normal persistent chat path; automation `ask_clara` generates bounded
-reasoning without tools. The restored [task pipeline](tasks.md) supports the
+reasoning without tools. The restored [playbook pipeline](playbooks.md) supports the
 original inline MAGI steps and folder `magi()` helper through this tool-loop
 adapter.
 

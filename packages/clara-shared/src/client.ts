@@ -41,13 +41,13 @@ import type {
 	Settings,
 	SkillInput,
 	SkillRecord,
-	TaskDefinitionEntry,
-	TaskFileContent,
-	TaskFileInfo,
-	TaskMetaPatch,
+	PlaybookDefinitionEntry,
+	PlaybookFileContent,
+	PlaybookFileInfo,
+	PlaybookMetaPatch,
 	TodoItem,
 	TodoItemInput,
-	TaskPayload,
+	PlaybookPayload,
 	ToolCatalogResponse,
 	UserProfile,
 	UserProfileDetails,
@@ -472,39 +472,43 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			},
 		},
 
-		tasks: {
-			list: () => request<TaskDefinitionEntry[]>("/api/tasks"),
-			get: (id: string) => request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}`),
-			create: (name: string) => request<TaskPayload>("/api/tasks", jsonInit("POST", { name })),
+		playbooks: {
+			list: () => request<PlaybookDefinitionEntry[]>("/api/playbooks"),
+			get: (id: string) => request<PlaybookPayload>(`/api/playbooks/${encodeURIComponent(id)}`),
+			create: (name: string) => request<PlaybookPayload>("/api/playbooks", jsonInit("POST", { name })),
 			save: (id: string, markdown: string) =>
-				request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}`, jsonInit("PUT", { markdown })),
-			delete: (id: string) => request<{ ok: true }>(`/api/tasks/${encodeURIComponent(id)}`, { method: "DELETE" }),
-			validate: (id: string) => request<DefinitionLintResult>(`/api/tasks/${encodeURIComponent(id)}/validate`),
-			listFiles: (id: string) => request<TaskFileInfo[]>(`/api/tasks/${encodeURIComponent(id)}/files`),
+				request<PlaybookPayload>(`/api/playbooks/${encodeURIComponent(id)}`, jsonInit("PUT", { markdown })),
+			delete: (id: string) =>
+				request<{ ok: true }>(`/api/playbooks/${encodeURIComponent(id)}`, { method: "DELETE" }),
+			validate: (id: string) =>
+				request<DefinitionLintResult>(`/api/playbooks/${encodeURIComponent(id)}/validate`),
+			listFiles: (id: string) => request<PlaybookFileInfo[]>(`/api/playbooks/${encodeURIComponent(id)}/files`),
 			getFile: (id: string, name: string) =>
-				request<TaskFileContent>(`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`),
+				request<PlaybookFileContent>(
+					`/api/playbooks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`,
+				),
 			saveFile: (id: string, name: string, content: string) =>
-				request<TaskFileInfo>(
-					`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`,
+				request<PlaybookFileInfo>(
+					`/api/playbooks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`,
 					jsonInit("PUT", { content }),
 				),
 			createFile: (id: string, name: string, content = "") =>
-				request<TaskFileInfo>(
-					`/api/tasks/${encodeURIComponent(id)}/files`,
+				request<PlaybookFileInfo>(
+					`/api/playbooks/${encodeURIComponent(id)}/files`,
 					jsonInit("POST", { name, content }),
 				),
 			deleteFile: (id: string, name: string) =>
-				request<{ ok: true }>(`/api/tasks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`, {
+				request<{ ok: true }>(`/api/playbooks/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`, {
 					method: "DELETE",
 				}),
-			saveMeta: (id: string, patch: TaskMetaPatch) =>
-				request<TaskPayload>(`/api/tasks/${encodeURIComponent(id)}/meta`, jsonInit("PUT", patch)),
+			saveMeta: (id: string, patch: PlaybookMetaPatch) =>
+				request<PlaybookPayload>(`/api/playbooks/${encodeURIComponent(id)}/meta`, jsonInit("PUT", patch)),
 			startRun: async (
 				id: string,
 				mode: RunMode,
 				options: { inputs?: Record<string, string>; signal?: AbortSignal } = {},
 			): Promise<ReadableStream<Uint8Array>> => {
-				const response = await fetcher(apiUrl(baseUrl, `/api/tasks/${encodeURIComponent(id)}/run`), {
+				const response = await fetcher(apiUrl(baseUrl, `/api/playbooks/${encodeURIComponent(id)}/run`), {
 					...jsonInit("POST", { mode, ...(options.inputs ? { inputs: options.inputs } : {}) }),
 					signal: options.signal,
 				})
@@ -513,24 +517,26 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				return response.body
 			},
 			reconnectRun: async (id: string, signal?: AbortSignal): Promise<ReadableStream<Uint8Array> | null> => {
-				const response = await fetcher(apiUrl(baseUrl, `/api/tasks/${encodeURIComponent(id)}/run`), { signal })
+				const response = await fetcher(apiUrl(baseUrl, `/api/playbooks/${encodeURIComponent(id)}/run`), {
+					signal,
+				})
 				if (response.status === 204) return null
 				if (!response.ok) throw await errorFromResponse(response)
 				return response.body
 			},
-			stopRun: (id: string) => requestEmpty(`/api/tasks/${encodeURIComponent(id)}/run`, { method: "DELETE" }),
+			stopRun: (id: string) => requestEmpty(`/api/playbooks/${encodeURIComponent(id)}/run`, { method: "DELETE" }),
 		},
 
-		taskQueue: {
+		playbookQueue: {
 			enqueue: (
-				task: string,
+				playbook: string,
 				options: {
 					inputs?: Record<string, string>
 					title?: string
 					dedupeKey?: string
 					priority?: number
 				} = {},
-			) => request<unknown>("/api/task-queue", jsonInit("POST", { task, ...options })),
+			) => request<unknown>("/api/playbook-queue", jsonInit("POST", { playbook, ...options })),
 		},
 
 		runs: {

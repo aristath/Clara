@@ -19,7 +19,7 @@
 		"url-summarizer:check": "cargo test --manifest-path apps/url-summarizer/Cargo.toml",
 		"docs:generate": "node scripts/docs.mjs --write",
 		"docs:check": "node scripts/docs.mjs",
-		"eval:task": "node scripts/eval-task.mjs",
+		"eval:playbook": "node scripts/eval-playbook.mjs",
 		"chat:embed": "node scripts/index-chat-embeddings.mjs",
 		"web:dev": "npm run dev -w @clara/web",
 		"web:build": "npm run build -w @clara/web",

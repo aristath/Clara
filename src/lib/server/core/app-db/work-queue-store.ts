@@ -28,7 +28,7 @@ export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 		stmts.enqueueWorkItem.run(
 			id,
 			item.scheduleId,
-			item.taskId,
+			item.playbookId,
 			item.runAsUserId,
 			firstNonEmpty(item.title) ?? null,
 			encodeJson(inputs),
@@ -57,8 +57,8 @@ export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 		return row ? mapWorkItem(row) : null
 	}
 
-	function getActiveWorkItemForTask(taskId: string): WorkItem | null {
-		const row = stmts.getActiveWorkItemForTask.get(taskId) as WorkItemRow | undefined
+	function getActiveWorkItemForPlaybook(playbookId: string): WorkItem | null {
+		const row = stmts.getActiveWorkItemForPlaybook.get(playbookId) as WorkItemRow | undefined
 		return row ? mapWorkItem(row) : null
 	}
 
@@ -98,7 +98,7 @@ export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 		enqueueWorkItem,
 		claimNextWorkItem,
 		getActiveWorkItemForSchedule,
-		getActiveWorkItemForTask,
+		getActiveWorkItemForPlaybook,
 		listRunningWorkItems,
 		getActiveWorkItemByDedupeKey,
 		markWorkItemRunning,

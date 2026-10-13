@@ -119,11 +119,11 @@ independent admission. Breathing generation is CPU-only. See [images](images.md)
 [Storage](storage.md) is the current persistence map. Older proposals and audits
 are indexed separately as history, not current runtime specifications.
 
-## Restored task pipelines
+## Restored playbook pipelines
 
-`src/lib/server/tasks/` preserves the original Markdown and folder orchestrator
-runtime, and `src/lib/server/scheduling/` preserves its device-wide scheduling
-and durable queue. Tasks and runs use the original `app.sqlite` stores and
-Tasks permission profile. They are distinct from user-owned automation rules
-and the current tool-job/worker runtime. See [tasks](tasks.md) and
-[task queue](task-queue.md).
+`src/lib/server/playbooks/` contains the Markdown and folder orchestrator runtime,
+explicit queue worker, editing helpers, and checkpoints. Playbooks and their run
+history use `app.sqlite` and the Playbooks permission profile. They are distinct
+from user-owned automation rules and the tool-job/worker runtime; playbooks have
+no cron or freshness scheduler. See [playbooks](playbooks.md) and the
+[playbook queue](playbook-queue.md).

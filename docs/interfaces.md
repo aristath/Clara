@@ -19,8 +19,8 @@ API traffic to 3000; preview uses 4174. The
 media library, profile, settings, memory, calendar, todos, skills, connect, and diagnostics.
 The [media library](media-library.md) manages saved images, audio, video, breathing
 presets, and other published files; the old artifacts route redirects there.
-The [Tasks interface](tasks.md) restores Markdown and folder editing; Runs shows
-durable task history and offers cancellation and retry.
+The [Playbooks interface](playbooks.md) restores Markdown and folder editing; Runs shows
+durable playbook history and offers cancellation and retry.
 
 Chat uses the [durable queue](chat-queue.md), indexed stream replay, raw transcript
 history, skill/agent selection, owned attachments, and explicit privacy unlock.

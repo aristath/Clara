@@ -36,7 +36,7 @@ export const PRIMARY_NAV: NavItem[] = [
 export const MORE_NAV: NavItem[] = [
 	{ to: "/overview", label: "Overview", icon: Gauge },
 	{ to: "/profile", label: "Profile", icon: UserCog },
-	{ to: "/tasks", label: "Tasks", icon: ListChecks },
+	{ to: "/playbooks", label: "Playbooks", icon: ListChecks },
 	{ to: "/runs", label: "Runs", icon: PlaySquare },
 	{ to: "/files", label: "Files", icon: Files },
 	{ to: "/media", label: "Media library", icon: Images },

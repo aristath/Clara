@@ -1,6 +1,6 @@
-import type { TaskRun, TaskRunEvent, TaskRunStatus } from "../core/app-db"
+import type { PlaybookRun, PlaybookRunEvent, PlaybookRunStatus } from "../core/app-db"
 
-type RunViewKind = "chat" | "task"
+type RunViewKind = "chat" | "playbook"
 export type RunViewStatus = "running" | "done" | "error" | "cancelled" | "interrupted"
 
 export interface RunViewRecord {
@@ -23,7 +23,7 @@ export interface RunViewEvent {
 	createdAt: number
 }
 
-function taskRunStatusToRunStatus(status: TaskRunStatus): RunViewStatus {
+function playbookRunStatusToRunStatus(status: PlaybookRunStatus): RunViewStatus {
 	if (status === "succeeded") return "done"
 	if (status === "failed") return "error"
 	if (status === "cancelled") return "cancelled"
@@ -31,13 +31,13 @@ function taskRunStatusToRunStatus(status: TaskRunStatus): RunViewStatus {
 	return "running"
 }
 
-export function taskRunToRunRecord(run: TaskRun): RunViewRecord {
+export function playbookRunToRunRecord(run: PlaybookRun): RunViewRecord {
 	return {
 		id: run.id,
-		kind: "task",
-		title: run.title ?? run.taskId,
-		refId: run.taskId,
-		status: taskRunStatusToRunStatus(run.status),
+		kind: "playbook",
+		title: run.title ?? run.playbookId,
+		refId: run.playbookId,
+		status: playbookRunStatusToRunStatus(run.status),
 		summary: run.currentStepId ? `Current step: ${run.currentStepId}` : null,
 		error: run.error,
 		createdAt: run.createdAt,
@@ -45,7 +45,7 @@ export function taskRunToRunRecord(run: TaskRun): RunViewRecord {
 	}
 }
 
-export function taskRunEventToRunEvent(event: TaskRunEvent): RunViewEvent {
+export function playbookRunEventToRunEvent(event: PlaybookRunEvent): RunViewEvent {
 	return {
 		id: event.id,
 		runId: event.runId,

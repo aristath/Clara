@@ -1,7 +1,7 @@
 import { isAgentBusy as defaultIsAgentBusy } from "../core/agent-busy"
 import { loadSettings } from "../core/settings"
 import { DEFAULT_USER_ID, loadProfileRecords, runWithUserContext } from "../core/users"
-import { GLOBAL_TASK_USER_ID } from "../core/paths"
+import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { expandSettings } from "../core/workspace"
 import {
 	errorMessage,
@@ -52,7 +52,7 @@ const pendingScheduledKinds = new Set<AutonomyKind>()
 export async function runAutonomyTick(options: AutonomyTickOptions = {}): Promise<AutonomyTickResult> {
 	const kind = options.kind ?? "generic"
 	const now = options.now ?? Date.now()
-	const userId = kind === "generic" ? GLOBAL_TASK_USER_ID : (options.userId ?? DEFAULT_USER_ID)
+	const userId = kind === "generic" ? GLOBAL_PLAYBOOK_USER_ID : (options.userId ?? DEFAULT_USER_ID)
 	const settings = expandSettings(options.settings ?? (await runWithUserContext(userId, () => loadSettings())))
 	options.signal?.throwIfAborted()
 	return runWithUserContext(userId, () => runAutonomyTickForSession({ ...options, kind, now, userId, settings }))
@@ -205,7 +205,7 @@ export async function runUserAutonomyProfiles(
 ): Promise<void> {
 	for (const profile of profiles) {
 		if (!shouldContinue()) break
-		if (profile.id === GLOBAL_TASK_USER_ID) continue
+		if (profile.id === GLOBAL_PLAYBOOK_USER_ID) continue
 		try {
 			await runTick(profile.id)
 		} catch (error) {

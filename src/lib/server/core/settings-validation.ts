@@ -184,7 +184,7 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		result.autonomy = normalizeAutonomySettings(input.autonomy)
 	}
 	if (isRecord(input.postRunHook)) {
-		result.postRunHook = { taskId: asString(input.postRunHook.taskId, "postRunHook.taskId") }
+		result.postRunHook = { playbookId: asString(input.postRunHook.playbookId, "postRunHook.playbookId") }
 	}
 	if (isRecord(input.soulUpdate)) {
 		result.soulUpdate = { enabled: input.soulUpdate.enabled !== false }

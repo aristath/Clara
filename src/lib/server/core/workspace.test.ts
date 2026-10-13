@@ -2,12 +2,12 @@ import { describe, it, expect } from "vitest"
 import { homedir } from "node:os"
 import {
 	CLARA_DATA_DIR,
-	defaultTaskCwd,
+	defaultPlaybookCwd,
 	defaultWorkspace,
 	expandPath,
 	expandPaths,
 	expandSettings,
-	resolveTaskCwd,
+	resolvePlaybookCwd,
 } from "./workspace"
 import type { Settings } from "$lib/types/settings"
 
@@ -83,81 +83,91 @@ describe("expandPaths", () => {
 	})
 })
 
-describe("Task_CWD path expansion", () => {
-	it("expands TASK_CWD to the current task working directory", () => {
-		expect(expandPath("cp TASK_CWD/latest.json TASK_CWD/.work/input.json", { taskId: "rate-portfolio" })).toBe(
-			`cp ${CLARA}/tasks/artifacts/rate-portfolio/latest.json ${CLARA}/tasks/artifacts/rate-portfolio/.work/input.json`,
-		)
-	})
-
-	it("expands Task_CWD() to the current task working directory", () => {
-		expect(expandPath("Task_CWD()/latest.json", { taskId: "rate-portfolio" })).toBe(
-			`${CLARA}/tasks/artifacts/rate-portfolio/latest.json`,
-		)
-	})
-
-	it('expands Task_CWD("task-id") to a named task working directory', () => {
+describe("Playbook_CWD path expansion", () => {
+	it("expands PLAYBOOK_CWD to the current playbook working directory", () => {
 		expect(
-			expandPath("cp Task_CWD('analyze-security')/AAPL.md Task_CWD()/input.md", {
-				taskId: "rate-portfolio",
+			expandPath("cp PLAYBOOK_CWD/latest.json PLAYBOOK_CWD/.work/input.json", { playbookId: "rate-portfolio" }),
+		).toBe(
+			`cp ${CLARA}/playbooks/artifacts/rate-portfolio/latest.json ${CLARA}/playbooks/artifacts/rate-portfolio/.work/input.json`,
+		)
+	})
+
+	it("expands Playbook_CWD() to the current playbook working directory", () => {
+		expect(expandPath("Playbook_CWD()/latest.json", { playbookId: "rate-portfolio" })).toBe(
+			`${CLARA}/playbooks/artifacts/rate-portfolio/latest.json`,
+		)
+	})
+
+	it('expands Playbook_CWD("playbook-id") to a named playbook working directory', () => {
+		expect(
+			expandPath("cp Playbook_CWD('analyze-security')/AAPL.md Playbook_CWD()/input.md", {
+				playbookId: "rate-portfolio",
 			}),
-		).toBe(`cp ${CLARA}/tasks/artifacts/analyze-security/AAPL.md ${CLARA}/tasks/artifacts/rate-portfolio/input.md`)
-	})
-
-	it("expands a named future task cwd without requiring the task to exist", () => {
-		expect(expandPath('Task_CWD("build-shopping-list")/state.json')).toBe(
-			`${CLARA}/tasks/artifacts/build-shopping-list/state.json`,
+		).toBe(
+			`cp ${CLARA}/playbooks/artifacts/analyze-security/AAPL.md ${CLARA}/playbooks/artifacts/rate-portfolio/input.md`,
 		)
 	})
 
-	it("uses the resolved current task cwd when provided", () => {
+	it("expands a named future playbook cwd without requiring the playbook to exist", () => {
+		expect(expandPath('Playbook_CWD("build-shopping-list")/state.json')).toBe(
+			`${CLARA}/playbooks/artifacts/build-shopping-list/state.json`,
+		)
+	})
+
+	it("uses the resolved current playbook cwd when provided", () => {
 		expect(
-			expandPath("Task_CWD()/latest.json", {
-				taskId: "rate-portfolio",
-				taskCwd: "/tmp/rate-work",
+			expandPath("Playbook_CWD()/latest.json", {
+				playbookId: "rate-portfolio",
+				playbookCwd: "/tmp/rate-work",
 			}),
 		).toBe("/tmp/rate-work/latest.json")
 	})
 
-	it("uses a task cwd resolver for named task directories", () => {
+	it("uses a playbook cwd resolver for named playbook directories", () => {
 		expect(
-			expandPath('Task_CWD("analyze-security")/AAPL.md', {
-				taskId: "rate-portfolio",
-				taskCwd: "/tmp/rate-work",
-				taskCwdResolver: (taskId) => `/tmp/tasks/${taskId}`,
+			expandPath('Playbook_CWD("analyze-security")/AAPL.md', {
+				playbookId: "rate-portfolio",
+				playbookCwd: "/tmp/rate-work",
+				playbookCwdResolver: (playbookId) => `/tmp/playbooks/${playbookId}`,
 			}),
-		).toBe("/tmp/tasks/analyze-security/AAPL.md")
+		).toBe("/tmp/playbooks/analyze-security/AAPL.md")
 	})
 
-	it("requires a current task for Task_CWD() without an explicit id", () => {
-		expect(() => expandPath("Task_CWD()/latest.json")).toThrow(/require a task execution context/)
-		expect(() => expandPath("TASK_CWD/latest.json")).toThrow(/require a task execution context/)
+	it("requires a current playbook for Playbook_CWD() without an explicit id", () => {
+		expect(() => expandPath("Playbook_CWD()/latest.json")).toThrow(/require a playbook execution context/)
+		expect(() => expandPath("PLAYBOOK_CWD/latest.json")).toThrow(/require a playbook execution context/)
 	})
 
-	it("rejects task ids that could escape the task root", () => {
-		expect(() => defaultTaskCwd("../bad")).toThrow(/Task_CWD task id/)
+	it("rejects playbook ids that could escape the playbook root", () => {
+		expect(() => defaultPlaybookCwd("../bad")).toThrow(/Playbook_CWD playbook id/)
 	})
 
-	it("rejects malformed Task_CWD calls instead of leaving them literal", () => {
-		expect(() => expandPath("Task_CWD(other-task)/data.json", { taskId: "daily-research" })).toThrow(
-			/Malformed task cwd/,
+	it("rejects malformed Playbook_CWD calls instead of leaving them literal", () => {
+		expect(() => expandPath("Playbook_CWD(other-playbook)/data.json", { playbookId: "daily-research" })).toThrow(
+			/Malformed playbook cwd/,
 		)
-		expect(() => expandPath('Task_CWD("other-task", "extra")/data.json', { taskId: "daily-research" })).toThrow(
-			/Malformed task cwd/,
+		expect(() =>
+			expandPath('Playbook_CWD("other-playbook", "extra")/data.json', { playbookId: "daily-research" }),
+		).toThrow(/Malformed playbook cwd/)
+		expect(() => expandPath("PLAYBOOK_CWD()/data.json", { playbookId: "daily-research" })).toThrow(
+			/Malformed playbook cwd/,
 		)
-		expect(() => expandPath("TASK_CWD()/data.json", { taskId: "daily-research" })).toThrow(/Malformed task cwd/)
 	})
 
-	it("does not rewrite shell environment variables named TASK_CWD", () => {
+	it("does not rewrite shell environment variables named PLAYBOOK_CWD", () => {
 		expect(
-			expandPath('printf "%s %s" "$TASK_CWD" "${TASK_CWD}" && cp TASK_CWD/file .', { taskId: "daily-research" }),
-		).toBe(`printf "%s %s" "$TASK_CWD" "\${TASK_CWD}" && cp ${CLARA}/tasks/artifacts/daily-research/file .`)
+			expandPath('printf "%s %s" "$PLAYBOOK_CWD" "${PLAYBOOK_CWD}" && cp PLAYBOOK_CWD/file .', {
+				playbookId: "daily-research",
+			}),
+		).toBe(
+			`printf "%s %s" "$PLAYBOOK_CWD" "\${PLAYBOOK_CWD}" && cp ${CLARA}/playbooks/artifacts/daily-research/file .`,
+		)
 	})
 
-	it("resolves the task cwd fallback and task-id placeholder", () => {
-		expect(defaultTaskCwd("daily-research")).toBe(`${CLARA}/tasks/artifacts/daily-research`)
-		expect(resolveTaskCwd("daily-research", "@/tasks/artifacts/{{task-id}}")).toBe(
-			`${CLARA}/tasks/artifacts/daily-research`,
+	it("resolves the playbook cwd fallback and playbook-id placeholder", () => {
+		expect(defaultPlaybookCwd("daily-research")).toBe(`${CLARA}/playbooks/artifacts/daily-research`)
+		expect(resolvePlaybookCwd("daily-research", "@/playbooks/artifacts/{{playbook-id}}")).toBe(
+			`${CLARA}/playbooks/artifacts/daily-research`,
 		)
 	})
 })

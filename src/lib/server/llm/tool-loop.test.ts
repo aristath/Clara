@@ -256,24 +256,24 @@ describe("streamWithTools", () => {
 		expect(chunks.at(-1)).toEqual({ kind: "done", result: "Found it." })
 	})
 
-	it("adds task working-directory guidance only for task runs", async () => {
+	it("adds playbook working-directory guidance only for playbook runs", async () => {
 		const create = vi.fn(() => Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])))
 		const client = {
 			chat: { completions: { create } },
 		} as unknown as OpenAI
 
-		for await (const _chunk of streamWithTools(client, "model", "prompt", [], { taskId: "demo-task" })) {
+		for await (const _chunk of streamWithTools(client, "model", "prompt", [], { playbookId: "demo-task" })) {
 			// Drain the generator.
 		}
 
 		const request = (create.mock.calls[0] as unknown[])?.[0] as OpenAI.Chat.ChatCompletionCreateParamsStreaming
 		const system = request.messages[0]?.content
-		expect(system).toContain("TASK_CWD")
-		expect(system).toContain("Task_CWD()")
-		expect(system).toContain(`${homedir()}/.clara/tasks/artifacts/demo-task`)
+		expect(system).toContain("PLAYBOOK_CWD")
+		expect(system).toContain("Playbook_CWD()")
+		expect(system).toContain(`${homedir()}/.clara/playbooks/artifacts/demo-task`)
 	})
 
-	it("does not advertise task working-directory paths outside task runs", async () => {
+	it("does not advertise playbook working-directory paths outside task runs", async () => {
 		const create = vi.fn(() => Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])))
 		const client = {
 			chat: { completions: { create } },
@@ -285,7 +285,7 @@ describe("streamWithTools", () => {
 
 		const request = (create.mock.calls[0] as unknown[])?.[0] as OpenAI.Chat.ChatCompletionCreateParamsStreaming
 		const system = request.messages[0]?.content
-		expect(system).not.toContain("Task_CWD()")
+		expect(system).not.toContain("Playbook_CWD()")
 	})
 
 	it("stops runaway tool loops", async () => {

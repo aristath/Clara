@@ -1,0 +1,845 @@
+# Playbooks
+
+Playbooks are Clara's reusable pipelines: a saved sequence of scripts, direct tool
+calls, and prompts that produces a result without asking the conversation model
+to plan the same sequence repeatedly. Intermediate results stay inside the
+playbook. The calling conversation starts a run and reads its final result.
+
+The runtime supports two definition formats: a folder with an async JavaScript
+orchestrator, and a Markdown file with declarative steps. Both use the same
+device-wide durable queue, execution engine, permissions, run history, and
+checkpoint recovery. Playbooks run when requested; there is no playbook cron or
+freshness scheduler.
+
+This guide covers Clara's implementation. Its research examples follow the
+existing Sentinel pipelines in `~/sentinel/sentinel/task_definitions/`, especially
+`analyze-security`, `rate-security`, `rate-portfolio`, and
+`refresh-securities-universe`. Sentinel's own scheduling, financial tools,
+service environment variables, and extra prompt options belong to Sentinel and
+are not automatically available in Clara.
+
+## Start, inspect, and stop a run
+
+Clara exposes three model-facing tools:
+
+- `list_playbooks()` lists configured IDs, names, and descriptions.
+- `run_playbook({ playbook_id, inputs, mode })` starts an asynchronous durable
+  run and returns its `runId`. `playbook_id` accepts an ID or an exact display
+  name, case-insensitively. `mode` is `fast`, `balanced`, or `deep`, with
+  `balanced` as the default.
+- `read_playbook_run({ run_id, wait_seconds })` reads status and the last completed
+  step output. `wait_seconds` defaults to zero, is rounded down, and is bounded
+  to 300 seconds. It may return before the run finishes; inspect `status` and
+  `final`. A successful final run has `status: "succeeded"` and `ok: true`.
+
+For example, the conversation can submit one request and then wait for its result:
+
+```json
+{
+  "playbook_id": "identity-seeds",
+  "inputs": { "keywords": "writing,notebook,seated,side-braid" },
+  "mode": "balanced"
+}
+```
+
+Input values may be strings, numbers, or booleans. Numbers and booleans are
+converted to strings. Arrays, objects, and null values are rejected: serialize
+structured input to a JSON string explicitly. In folder orchestrators, inputs
+are available as `process.env.<input-name>`. In Markdown playbooks, they seed the
+output map and can be referenced with tokens such as `{{symbol.output}}`.
+
+The Playbooks screen at `/app/playbooks` lists, edits, validates, runs, and stops
+playbooks. The Runs screen shows durable history and step events. A second
+manual run of the same playbook is rejected while it already has queued or
+running work. Use Stop in the Playbooks screen, or
+`DELETE /api/playbooks/<id>/run`, to cancel explicit work.
+
+A configured default model is required by the queue worker, including for
+playbooks containing only scripts or direct tools. Model-backed steps use the
+configured runtime and selected run mode.
+
+## Ownership and permissions
+
+Definitions, overrides, artifacts, and the queue belong to the device-wide
+Clara data root. Runs use the global `clara` identity. The user who requested a
+manual run is recorded separately; the run does not inherit that conversation's
+private media library, workspace, or per-user integration settings.
+
+Use the Playbooks permission profile to control allowed built-in and MCP tools.
+It applies to direct `tool()` calls, declarative tool steps, and model tool use
+inside prompt, MAGI, condition, and until steps. Permissions are checked against
+the resolved canonical tool name. A conversation's advanced-tools switch does
+not disable the Playbooks profile.
+
+Canonical MCP tool names are accepted. A historical raw MCP child name is also
+accepted when it identifies exactly one connected tool; ambiguous names fail.
+An external Sentinel tool still uses Sentinel's actual tool name. Renaming
+Clara's feature does not rename another service's API.
+
+Folder JavaScript runs in the real Node environment, with `require`, `fetch`,
+`Buffer`, and other normal Node facilities. Scripts and shell commands use the
+Clara service owner's OS authority. The tool permission profile controls tool
+calls; it is not an OS sandbox for arbitrary JavaScript or child processes.
+
+## Definition storage and overlays
+
+Bundled definitions live in the repository:
+
+```text
+data/playbooks/<id>/
+data/playbooks/<id>.md
+```
+
+User definitions and overrides live under:
+
+```text
+~/.clara/playbooks/<id>/
+~/.clara/playbooks/<id>.md
+```
+
+A user definition with the same ID shadows the bundled definition. On the first
+edit of a bundled folder, Clara copies the complete folder into the user tree
+before editing, so prompts and scripts remain together. Editing bundled
+Markdown creates a user override. The UI leaves repository definitions intact.
+Deleting a user override makes the bundled definition visible again. A bundled
+core definition cannot itself be deleted through the app.
+
+IDs use lowercase letters, numbers, dots, underscores, and dashes. File APIs
+accept sibling filenames, not paths; traversal, separators, and symlink escapes
+are rejected. Editable sibling extensions are `.js`, `.mjs`, `.py`, `.sh`, `.md`,
+`.json`, and `.txt`. `playbook.js` and `playbook.json` are protected entry files;
+other siblings can be created, saved, and deleted.
+
+The UI's New action creates a Markdown definition. To create a folder
+orchestrator, place its folder in the user definition directory, then refresh
+the Playbooks screen. Its files and metadata are editable there.
+
+## Folder format
+
+A folder requires `playbook.js`. Metadata is optional:
+
+```text
+identity-seeds/
+├── playbook.js
+├── playbook.json
+└── select-two.mjs
+```
+
+For a research pipeline, the same structure can include prompts and several
+scripts:
+
+```text
+rate-security/
+├── playbook.js
+├── playbook.json
+├── resolve-rating-context.py
+├── write-analysis.md
+├── write-rating-raw-json.md
+├── validate-rating.mjs
+└── submit-rating.mjs
+```
+
+### Metadata
+
+A typical `playbook.json` is:
+
+```json
+{
+  "name": "Rate Security",
+  "description": "Prepare evidence, analyze one security, validate its rating, and submit it.",
+  "tags": ["REQUIRES-INPUT"],
+  "cwd": "@/playbooks/artifacts/{{playbook-id}}",
+  "timeout": 43200
+}
+```
+
+Supported fields:
+
+- `name`: display name; a folder defaults to its ID.
+- `description`: purpose and expected input, for discovery and administration.
+- `tags`: classification labels; these do not automatically create input fields.
+- `cwd`: execution and artifact directory. `{{playbook-id}}` is replaced with the
+  current ID. A folder without `cwd` runs in its definition directory; specify
+  the artifact path above when working files should live separately.
+- `statePath`: optional JSON state file for declarative step/loop recovery.
+- `timeout`: positive seconds for the folder's orchestrator step. Zero or absence
+  leaves that step without a playbook-level deadline.
+- `enabled`, `schedule`, and `schedulePolicy`: retained compatibility metadata.
+  They do not schedule playbooks or disable manual execution. Scheduling controls
+  are absent from the UI. Old cron or freshness queue items are never executed.
+
+`statePath` is not a replacement for the per-run orchestrator checkpoint. Both
+mechanisms are described under recovery below.
+
+## The JavaScript orchestrator
+
+`playbook.js` is the body of an async function. Top-level `await` is supported.
+The runtime injects `prompt`, `run`, `tool`, `magi`, `playbook`, `process`, and
+`console`, as well as CommonJS `require`, `module`, `exports`, `__filename`, and
+`__dirname`.
+
+`playbook.id` identifies the definition; `playbook.dir` is its folder.
+`__filename` is the orchestrator path and `__dirname` is the definition folder.
+The working directory for helper processes is configured separately by `cwd`.
+
+Keep intermediate data in ordinary JavaScript variables. Only the context
+explicitly passed to each prompt is added to that prompt. This is how a
+playbook avoids repeatedly returning every intermediate tool result to the
+calling chat.
+
+```javascript
+const context = JSON.parse(
+  await run("resolve-rating-context.py", {
+    env: { SYMBOL: process.env.symbol || "" },
+    timeoutSeconds: 3600,
+  }),
+)
+
+const analysis = await prompt("write-analysis.md", {
+  context: { symbol: context.symbol, evidence: context.evidence },
+  timeoutSeconds: 3600,
+})
+
+await run("save-analysis.py", {
+  env: { SYMBOL: context.symbol, ANALYSIS: analysis },
+  timeoutSeconds: 3600,
+})
+```
+
+The final result is the **last completed helper's output**. `return` and
+`console.log` do not replace that result. End with a helper that emits the
+concise result the caller needs. Console messages are visible in run logs and
+live output.
+
+### `run(file, options)`
+
+Runs a helper process and returns its stdout as text. `.js` and `.mjs` use Node,
+`.py` uses `python`, and `.sh` uses `sh`. Other extensions fall back to Node.
+A nonzero exit code fails the helper and includes stderr in the error.
+
+Relative files are resolved in the definition folder. The default child
+working directory is the playbook's resolved `cwd`. A relative `options.cwd`
+is resolved against the definition folder; an absolute path is used directly.
+
+Options are:
+
+- `env`: string-valued environment overrides for that child.
+- `cwd`: override its working directory.
+- `timeoutSeconds`: positive seconds for this invocation; zero or absence adds
+  no helper-specific deadline.
+
+Children inherit the orchestrator environment and its inputs. They also receive
+`CLARA_USER_ID`, `CLARA_DATA_DIR`, and `CLARA_APP_ROOT`. Changes to
+`process.env` in the orchestrator carry into later `run()` calls; per-call `env`
+values override them. A child cannot change its parent's environment.
+
+Use stdout for results, for example `JSON.stringify(result)` in Node or
+`json.dumps(result)` in Python. Diagnostic output belongs on stderr if the
+caller will parse stdout as JSON.
+
+### `prompt(file, options)`
+
+Reads a prompt file, sends it through Clara's tool-capable model loop, and
+returns text. Empty output fails the helper. With `outputType: "json"`, the
+runtime parses/repairs JSON and returns normalized JSON text; use
+`JSON.parse()` when the orchestrator needs a JavaScript value.
+
+Options are:
+
+- `context`: values substituted for exact `{{key}}` tokens in the prompt file.
+  Strings are inserted directly; other values are JSON serialized.
+- `outputType`: `"text"` or `"json"`.
+- `systemPrompt`: override the helper's system prompt.
+- `temperature`: override its temperature.
+- `timeoutSeconds`: positive seconds for this prompt invocation.
+
+Prompt-file substitution is simple literal replacement, not a JavaScript
+expression language or the declarative step token system. Pass complex values
+under a context key and reference that key exactly.
+
+For example, `write-analysis.md` can contain:
+
+```markdown
+Analyze the long-term structural strengths and risks of {{symbol}}.
+Use only the evidence below. State what remains uncertain.
+
+{{evidence}}
+```
+
+Clara's restored helper does not implement Sentinel's `useTools: false` option.
+It uses Clara's permission-controlled tool loop. Do not copy that option from a
+Sentinel script and assume it disables tools here.
+
+### `tool(name, args, options)`
+
+Calls a built-in or connected MCP tool directly, without asking a model to
+choose it. Its supported option is `timeoutSeconds`.
+
+```javascript
+const results = await tool(
+  "media_list",
+  {
+    tags: ["identity-seed"],
+    keywords: ["writing", "notebook", "seated", "side-braid"],
+    fields: ["id", "filename", "description", "tags"],
+    limit: 10,
+  },
+  { timeoutSeconds: 60 },
+)
+```
+
+The return value is text. Structured Clara results are formatted as explanatory
+text followed by JSON data and optional artifact sections. They are **not**
+generally one JSON document. MCP results follow their tool's text contract.
+Parse only a known result format, or pass the text to a helper/prompt that knows
+that contract. Tool-level execution errors propagate according to the tool's
+result contract; a successful helper return is not a universal business-success
+validator.
+
+Deterministic playbook `read_file` calls without paging arguments retain a
+complete raw-file result. Model-facing file reads use Clara's paged interface.
+
+### `magi(file, options)`
+
+Loads the configured `magi` agent, then runs the prompt with that agent's system
+prompt and temperature. It accepts `context` and `timeoutSeconds` and returns
+text through the same prompt/tool loop. A missing MAGI agent fails the helper.
+It does not add Sentinel-specific tools or a separate orchestration language.
+
+### Timeouts, errors, and exit
+
+Each invocation receives its own timeout budget. A call repeated inside a retry
+loop gets a fresh budget on every attempt. Sentinel's current research
+orchestrators use 3,600 seconds per helper and 43,200 seconds for the whole
+orchestrator. Those are explicit metadata/options, not Clara defaults.
+
+Throw an error when a deterministic validator rejects the result after all
+attempts. A child exit failure and a prompt without output also fail the run.
+`process.exit(0)` ends the orchestrator cleanly; a nonzero exit is an error and
+does not terminate Clara's server process.
+
+## A complete identity-seed example
+
+This example wraps the tag discovery and media search in one reusable playbook
+and returns two selected references. It uses the global `clara` media library;
+place/tag the intended images in that scope before running it.
+
+`playbook.json`:
+
+```json
+{
+  "name": "Pick Identity Seeds",
+  "description": "Find two identity-seed images matching comma-separated keywords.",
+  "cwd": "@/playbooks/artifacts/{{playbook-id}}",
+  "timeout": 180
+}
+```
+
+`playbook.js`:
+
+```javascript
+const available = await tool(
+  "get_available_assets_tags",
+  {
+    existing_tag: "identity-seed",
+  },
+  { timeoutSeconds: 60 },
+)
+
+const keywords = (process.env.keywords || "writing,notebook,seated,side-braid")
+  .split(",")
+  .map((value) => value.trim())
+  .filter(Boolean)
+
+const candidates = await tool(
+  "media_list",
+  {
+    tags: ["identity-seed"],
+    keywords,
+    fields: ["id", "filename", "description", "tags"],
+    limit: 10,
+  },
+  { timeoutSeconds: 60 },
+)
+
+await run("select-two.mjs", {
+  env: { AVAILABLE_TAGS: available, CANDIDATES: candidates },
+  timeoutSeconds: 10,
+})
+```
+
+`select-two.mjs`:
+
+```javascript
+// These two Clara tools append one compact JSON data object to their text.
+function toolData(text, key) {
+  for (const line of text.split("\n")) {
+    if (!line.startsWith("{")) continue
+    try {
+      const value = JSON.parse(line)
+      if (Array.isArray(value[key])) return value
+    } catch {
+      /* This line is not the expected data object. */
+    }
+  }
+  throw new Error(`Missing ${key} data in tool result`)
+}
+
+const availableTags = toolData(process.env.AVAILABLE_TAGS || "", "tags").tags
+const items = toolData(process.env.CANDIDATES || "", "items").items
+if (items.length < 2) throw new Error("Fewer than two identity-seed candidates matched")
+
+const selected = items.slice(0, 2)
+if (selected.some((item) => !item.id)) throw new Error("A selected reference has no asset ID")
+console.log(
+  JSON.stringify({
+    references: selected.map((item) => ({ id: item.id, filename: item.filename })),
+    availableTagCount: availableTags.length,
+  }),
+)
+```
+
+This returns the media search's first two candidates; keyword ranking is not a
+visual identity comparison or a guarantee that every keyword matches. Add an
+explicit review/validation step when selection needs that stronger judgment.
+The tag and ten-item search results stay inside the run, while the chat receives
+the small JSON result from `select-two.mjs`.
+
+## Patterns from Sentinel's research playbooks
+
+### Collect, distill, then write
+
+`analyze-security` resolves a security and cached profile, creates research
+queries, and repeats bounded search/fetch/extract work for each query. It uses
+ordinary JavaScript `if` and `for` statements. Each iteration passes compact
+context to the next helper instead of expanding one indefinitely growing chat.
+
+It then aggregates and distills the security-specific and external-context
+branches independently, writes the full report, and writes a shorter summary.
+The external-context branch uses an explicit recent time range. This pattern
+keeps time-window selection and persistence deterministic while letting prompts
+perform research and synthesis.
+
+In Clara, replace Sentinel's search names with the connected canonical MCP names
+or a uniquely resolvable raw child name. Supply the service configuration and
+script dependencies explicitly. Clara's child environment does not automatically
+provide `SENTINEL_*` variables.
+
+### Validate and retry with feedback
+
+`rate-security` builds an evidence pack, writes an analysis, and attempts a
+rating up to five times. A script validates/repairs each candidate. Its feedback
+is passed to the next prompt, and submission happens only after validation.
+`rate-portfolio` follows the same pattern with up to three attempts and an
+expected set of symbols.
+
+An adapted orchestrator skeleton is:
+
+```javascript
+let validation
+let feedback = ""
+for (let attempt = 0; attempt < 3; attempt++) {
+  await prompt("write-candidate.md", {
+    context: { subject: process.env.subject || "", feedback },
+    timeoutSeconds: 3600,
+  })
+  const raw = await run("validate-candidate.mjs", { timeoutSeconds: 3600 })
+  validation = JSON.parse(raw)
+  if (validation.ok) break
+  feedback = raw
+}
+if (!validation?.ok) throw new Error("Candidate did not validate after three attempts")
+await run("submit-candidate.mjs", {
+  env: { CANONICAL_JSON: JSON.stringify(validation.canonical) },
+  timeoutSeconds: 3600,
+})
+```
+
+The referenced scripts/prompts are application-specific dependencies. Make the
+submission helper safe to retry, using a business identifier or deduplication
+key supported by its destination. A checkpoint cannot make an external write
+and local checkpoint recording one atomic transaction.
+
+### Small deterministic wrappers
+
+`refresh-securities-universe` runs a single Python helper and logs its JSON
+summary. Sentinel's `schedule-next-security-analysis` and
+`schedule-rate-portfolio` run small selector/enqueue helpers. These demonstrate
+that a playbook can be a thin deterministic wrapper, not a mandatory LLM call.
+Their time/freshness policies remain Sentinel behavior; Clara does not recreate
+that scheduler.
+
+## Markdown playbooks
+
+A Markdown definition starts with frontmatter and contains `--- step` blocks.
+Metadata is a strict line-oriented format whose values are JSON-style scalars
+or arrays; it is not general nested YAML. Unknown keys, duplicate keys, and
+invalid step shapes are rejected.
+
+A complete two-step definition is:
+
+````markdown
+---
+id: "summarize-input"
+name: "Summarize Input"
+enabled: false
+schedule: null
+cwd: "@/playbooks/artifacts/{{playbook-id}}"
+---
+
+--- step
+id: "read"
+type: "tool"
+tool: "read_file"
+
+---
+
+```json
+{ "path": "PLAYBOOK_CWD/input.md" }
+```
+
+--- step
+id: "summarize"
+type: "prompt"
+outputType: "text"
+dependsOn: ["read"]
+
+---
+
+Summarize these notes clearly:
+
+{{read.output}}
+````
+
+### Step fields and types
+
+Every step has an `id` and a `type`. Common optional fields are `label`,
+`dependsOn`, `timeout` in seconds, `resumePolicy`, and `idempotencyKey`.
+Dependency ordering is resolved within each step list. Duplicate IDs, missing
+references, self-dependencies, and cycles are lint errors.
+
+Supported types:
+
+- `prompt`: its body is the prompt; optional `outputType` is `text` or `json`.
+- `magi`: prompt body evaluated using the configured MAGI agent.
+- `shell`: a fenced Bash body supplies the command; optional `cwd` changes its
+  working directory and optional `outputType` normalizes JSON output.
+- `tool`: `tool` names the tool and a fenced JSON body supplies its arguments.
+  Arguments receive path and output substitution before the direct call.
+- `orchestrator`: `file` points to an async JavaScript orchestrator.
+- `condition`: `question` is answered yes/no by the model; child steps use the
+  condition's ID as `parent` and `branch: "yes"` or `branch: "no"`.
+- `loop`: use exactly one of `stepId` (an earlier output) or `itemsFrom` (a file
+  path). `parseAs` is `json-array` or `lines`, and `concurrency` defaults to one.
+  Child steps use the loop ID as `parent` and `branch: "body"`.
+- `until`: repeat body steps up to `maxIterations`. Choose either a model
+  `condition`, or a deterministic `stopStepId`, optional `stopPath`, and scalar
+  `stopEquals`. The stop step must belong to the body. Child steps use `parent`
+  and `branch: "body"`. Reaching the limit without success fails the step.
+
+For nested steps, `parent` and `branch` are Markdown structure fields. They
+become nested `yes`, `no`, or `body` arrays in the internal/API definition.
+The loop source is parsed as an actual JSON array in `json-array` mode; each
+non-string item is serialized for substitution. In `lines` mode, empty lines
+are removed. Parallel loops cannot use `statePath` durable state.
+
+### Nested control-flow syntax
+
+For example, a JSON-producing root step can drive a sequential loop:
+
+````markdown
+--- step
+id: "symbols"
+type: "shell"
+outputType: "json"
+---
+
+```bash
+printf '%s' '[{"symbol":"AAPL"},{"symbol":"MSFT"}]'
+```
+
+--- step
+id: "each-symbol"
+type: "loop"
+stepId: "symbols"
+parseAs: "json-array"
+concurrency: 1
+
+---
+
+--- step
+id: "summary"
+type: "prompt"
+parent: "each-symbol"
+branch: "body"
+
+---
+
+Summarize the supplied evidence for {{item.symbol}}. If no evidence was supplied,
+state that research is needed rather than inventing a financial assessment.
+````
+
+A conditional branch is attached through the same parent/branch fields:
+
+````markdown
+--- step
+id: "review-needed"
+type: "condition"
+question: "Does the previous output require further review?"
+---
+
+--- step
+id: "review"
+type: "magi"
+parent: "review-needed"
+branch: "yes"
+
+---
+
+Review the previous output and explain its unresolved assumptions.
+
+--- step
+id: "skip-review"
+type: "shell"
+parent: "review-needed"
+branch: "no"
+
+---
+
+```bash
+printf 'No further review requested'
+```
+````
+
+For deterministic retry completion, a validator step produces JSON and an until
+step tests its field. This minimal example succeeds on its first iteration;
+replace the shell body with a real validator to retry actual candidates:
+
+````markdown
+--- step
+id: "retry-until-valid"
+type: "until"
+stopStepId: "validate"
+stopPath: "valid"
+stopEquals: true
+maxIterations: 3
+---
+
+--- step
+id: "validate"
+type: "shell"
+parent: "retry-until-valid"
+branch: "body"
+outputType: "json"
+
+---
+
+```bash
+printf '%s' '{"valid":true}'
+```
+````
+
+These are step-block examples; prepend the frontmatter shown above to make a
+standalone definition. `maxIterations` defaults to ten when omitted. Folder
+orchestrators can express equivalent control flow with native JavaScript;
+Markdown control flow uses these explicit child relationships.
+
+### Output substitution
+
+Declarative prompts, shell commands, and tool arguments support:
+
+- `{{step-id.output}}`: the prior step's raw output.
+- `{{step-id.json}}`: its raw output encoded as a JSON string literal.
+- `{{step-id.field}}`: a top-level field from JSON output.
+- `{{step-id.field.json}}`: that field encoded as a JSON literal.
+- `{{item}}`, `{{item.field}}`, and `{{item.field.json}}`: current loop input.
+- `{{outer.item}}` and additional `outer.` prefixes: enclosing loop input.
+
+A required token that cannot be resolved fails the step. Add `?` inside a token
+when absence is intentional, such as `{{previous-draft.output?}}`. JSON-encoded
+optional values become an empty string literal when missing. Arbitrary
+expressions and nested field paths are not supported by this substitution
+syntax.
+
+## Paths and artifacts
+
+`@/` means the shared Clara data root (`~/.clara`); `~/` means the service
+owner's OS home. A Markdown playbook without `cwd` defaults to
+`~/.clara/playbooks/artifacts/<id>/`. Folder defaults are described above.
+
+Inside playbook-aware path strings:
+
+- `PLAYBOOK_CWD` and `Playbook_CWD()` expand to the current working directory.
+- `Playbook_CWD("other-id")` resolves another playbook's configured directory,
+  or its canonical default when it does not exist yet.
+
+These are path substitutions, not environment variables automatically exported
+to every child. `$PLAYBOOK_CWD` and `${PLAYBOOK_CWD}` remain shell environment
+references; set them explicitly through `run(..., { env })` when needed.
+
+The runtime creates a `.work` directory under the resolved working directory.
+Use artifacts for full evidence and reports, and return only a compact result
+or file/reference IDs to the conversation.
+
+## Queue, history, and recovery
+
+The queue executes one playbook at a time, in priority order and then creation
+order. Requested work does not wait for the conversation model to become idle.
+Clara records queue items and durable runs in `app.sqlite`:
+
+- `work_queue`: pending inputs, source ID, run identity, priority, eligibility,
+  claim/start/finish timestamps, and result status.
+- `playbook_runs`: definition ID/hash, requesting and run-as identities, status,
+  current step, inputs, artifact references, and error.
+- `playbook_run_steps`: step status, output references, timeout and resume policy.
+- `playbook_run_events`: structural events including completed step outputs.
+
+Run states are `queued`, `running`, `waiting`, `succeeded`, `failed`, `cancelled`,
+and `interrupted`. The UI's live event stream and console output are distinct
+from the durable structural event history. Its in-memory replay buffer is
+bounded; old live events can be truncated while durable step outputs remain.
+
+On startup, claimed/running explicit queue items are requeued and interrupted
+runs/steps are recovered. Completed declarative step instances are reconstructed
+from succeeded steps and `node:complete` outputs and skipped on resume. Loop
+instance paths distinguish separate iterations.
+
+Orchestrator helpers use per-run `.work/orchestrator.<run-id>.json` checkpoints
+with sequential keys `call:0`, `call:1`, and so on. On replay, the JavaScript body
+starts again and completed helpers return cached output without repeating their
+side effects. A cleanly completed orchestrator deletes its checkpoint. Abandoned
+checkpoints older than seven days are pruned when another orchestrator run opens
+that work directory; the current run is retained.
+
+Keep the order of helper calls deterministic across retries/recovery. Logic
+based on time, randomness, mutable external state, or uncheckpointed side effects
+can cause replay to follow a different call sequence. Use stable inputs and
+helper-returned values to decide branches. Sequential `await` is the established
+pattern in the Sentinel examples.
+
+The optional `statePath` file records step/loop state independently, with atomic
+writes. Sequential loops can resume their active item and rewind producer steps
+needed by an interrupted child's templates. It cannot be combined with parallel
+loop execution.
+
+An interrupted step marked `non_resumable` fails recovery rather than replaying
+unknown side effects. `auto` and `idempotent` permit the runner's resume handling;
+`idempotencyKey` is recorded metadata, not a universal exactly-once guarantee for
+external services. Checkpointing after an external write leaves a crash window.
+Use idempotent destination APIs and their own deduplication where necessary.
+
+The worker compares the stored definition hash before resuming started work.
+A changed definition fails recovery instead of guessing. The hash covers the
+normalized ID, working-directory declaration, and step definitions; it does not
+hash every sibling script or prompt file. Keep the complete definition folder
+stable while a run is in progress. Cancel and start a fresh run after substantial
+edits.
+
+## Explicit enqueue and completion hooks
+
+`POST /api/playbook-queue` accepts one item, an array, or `{ "items": [...] }`:
+
+```json
+{
+  "playbook": "rate-security",
+  "inputs": { "symbol": "AAPL" },
+  "title": "Rate AAPL",
+  "dedupeKey": "rate-security:AAPL",
+  "priority": 10
+}
+```
+
+The active deduplication key prevents duplicate queued/running work. The default
+owner is `clara`. `eligibleAt` and `eligible_at` are rejected: delayed scheduling
+has been removed. Do not treat this endpoint as a cron scheduler.
+
+Device settings may configure `postRunHook: { "playbookId": "..." }`. For queued
+(non-manual) runs, the original completion hook enqueues the configured playbook
+once per step log, with a deduplication key. Inputs include `run_id`, `step_id`,
+`step_label`, `step_path`, and `step_log_path`. Errors are logged without changing
+the parent result. It is a completion callback, not a timer. Manual tool/UI runs
+do not fire the hook; a hook does not call itself.
+
+## HTTP interfaces
+
+All APIs use Clara's normal authentication and authorization. The model-facing
+run tool returns a durable ID; the run HTTP endpoint instead streams SSE.
+
+- `GET /api/playbooks`: list serialized definitions, including invalid entries
+  that remain editable.
+- `POST /api/playbooks`: create a Markdown definition from `name`.
+- `GET /api/playbooks/<id>`: read definition and editable source under `markdown`.
+- `PUT /api/playbooks/<id>`: save `{ "markdown": "..." }`. For a folder, that
+  source is the orchestrator JavaScript despite the transport field name.
+- `DELETE /api/playbooks/<id>`: delete a user definition/override.
+- `GET /api/playbooks/<id>/files`: list sibling files.
+- `POST /api/playbooks/<id>/files`: create a sibling file with `name` and `content`.
+- `GET`, `PUT`, and `DELETE /api/playbooks/<id>/files/<file>`: read, save
+  `{ "content": "..." }`, or delete a non-protected sibling.
+- `PUT /api/playbooks/<id>/meta`: patch folder metadata; omitted fields remain
+  unchanged and null clears supported optional fields.
+- `GET /api/playbooks/<id>/validate`: lint the loaded definition.
+- `POST /api/playbooks/<id>/run`: start with optional `{ "inputs": {...},
+"mode": "balanced" }`; returns SSE and an `X-Playbook-Run-Id` header.
+- `GET /api/playbooks/<id>/run`: reconnect to the active run's stream.
+- `DELETE /api/playbooks/<id>/run`: cancel its queued/running work.
+- `POST /api/playbook-queue`: explicit single or batch enqueue.
+- `GET /api/runs` and `GET /api/runs/<run-id>`: unified durable run history.
+
+`npm run eval:playbook -- <id> [base-url]` runs the validation API using the
+local service credential. Validation checks metadata, step structure, IDs,
+dependencies, and references represented by that structure. It does not execute
+scripts, prove prompt quality, validate every JavaScript sibling, or verify
+external service availability.
+
+See the generated [API inventory](api-routes.md) and [tool catalog](tool-catalog.md).
+
+## Migration from the restored task feature
+
+The canonical feature name is now Playbooks: tools are `list_playbooks`,
+`run_playbook`, and `read_playbook_run`; routes are `/api/playbooks` and
+`/api/playbook-queue`; source modules, types, permission profile, and new
+folders/files use the playbook names.
+
+On loading existing definitions, Clara moves the former `~/.clara/tasks` tree
+into `~/.clara/playbooks`, renames `task.js`/`task.json` entry files, and retains
+artifacts and checkpoints. An old-root symlink keeps absolute paths in saved
+outputs usable. Conflicts with existing definitions are reported without
+overwriting either definition. No legacy model-facing tools or API route aliases
+are advertised.
+
+The database migration renames the old run tables and ID/hash columns in place,
+preserving run IDs, step IDs, inputs, completed outputs, history, and foreign-key
+relationships. Queue source IDs use the playbook prefix. Legacy scheduling
+records remain history and do not restore automatic scheduling. Existing
+permission overrides and completion-hook IDs are normalized to the new names.
+
+For existing user-owned scripts, the old `task` global and former built-in
+playbook tool names inside `tool()` are compatibility inputs. New scripts use
+`playbook`, `PLAYBOOK_CWD`, and `Playbook_CWD()`. Former path shorthand is
+accepted during migration, and a pre-rename definition hash can match its
+semantically equivalent renamed definition when recovering an existing run.
+
+## Troubleshooting and implementation map
+
+If a run cannot start, check its definition lint result, configured default
+model, active duplicate run, and Playbooks tool permissions. If a helper fails,
+inspect its stderr or structured error and the corresponding run event. If
+results are large, distill them inside the playbook and leave full evidence in
+artifacts. If a resumed run rejects a changed hash or `non_resumable` step,
+inspect its partial result and start a fresh run deliberately.
+
+Implementation:
+
+- [Definitions and overlays](../src/lib/server/playbooks/definitions.ts),
+  [folder file editing](../src/lib/server/playbooks/folder-files.ts), and
+  [loader](../src/lib/server/playbooks/loader.ts).
+- [Orchestrator helpers](../src/lib/server/playbooks/orchestrator-runner.ts),
+  [declarative executor](../src/lib/server/playbooks/executor.ts), and
+  [execution engine](../src/lib/server/playbooks/execution-engine.ts).
+- [Queue worker](../src/lib/server/playbooks/queue-worker.ts),
+  [manual runs](../src/lib/server/playbooks/manual-runs.ts), and
+  [run store](../src/lib/server/core/app-db/playbook-runs-store.ts).
+- [Model-facing tools](../src/lib/server/tools/playbooks.ts),
+  [shared client](../packages/clara-shared/src/client.ts), and
+  [Playbooks UI](../apps/clara-web/src/routes/Playbooks.tsx).

@@ -53,10 +53,10 @@ export const queryKeys = {
 		qr: ["pipe", "qr"] as const,
 		devices: ["pipe", "devices"] as const,
 	},
-	tasks: {
-		all: ["tasks"] as const,
-		detail: (id: string | null) => ["task", id] as const,
-		files: (id: string | null) => ["task-files", id] as const,
-		file: (id: string | null, name: string | null) => ["task-file", id, name] as const,
+	playbooks: {
+		all: ["playbooks"] as const,
+		detail: (id: string | null) => ["playbook", id] as const,
+		files: (id: string | null) => ["playbook-files", id] as const,
+		file: (id: string | null, name: string | null) => ["playbook-file", id, name] as const,
 	},
 }

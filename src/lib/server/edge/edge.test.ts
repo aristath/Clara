@@ -14,9 +14,9 @@ beforeAll(() => {
 		SHARED_DIR: join(dir, "shared"),
 		USERS_DIR: join(dir, "users"),
 		CLARA_SCOPE_ID: "clara",
-		GLOBAL_TASK_USER_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
-		TASKS_DIR: dir + "/tasks",
+		PLAYBOOKS_DIR: dir + "/playbooks",
 	}))
 })
 

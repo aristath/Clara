@@ -54,9 +54,9 @@ beforeAll(async () => {
 		SHARED_DIR: join(claraDir, "shared"),
 		USERS_DIR: join(claraDir, "users"),
 		CLARA_SCOPE_ID: "clara",
-		GLOBAL_TASK_USER_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
-		TASKS_DIR: claraDir + "/tasks",
+		PLAYBOOKS_DIR: claraDir + "/playbooks",
 	}))
 	vi.doMock("$lib/server/integrations/mcp-pool", async (importOriginal) => ({
 		...(await importOriginal<typeof import("$lib/server/integrations/mcp-pool")>()),

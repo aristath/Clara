@@ -74,9 +74,9 @@ user/endpoint options before writing an index. Soul/reaction and memory-review
 scripts operate on real stored user data. Their existence is not a reason to run
 them during an ordinary code check.
 
-`npm run eval:task` targets the restored `/api/tasks` routes. It executes a real
+`npm run eval:playbook` targets the restored `/api/playbooks` routes. It executes a real
 pipeline and requires an isolated development instance for verification; ordinary
-unit and browser checks do not run production research tasks.
+unit and browser checks do not run production research playbooks.
 
 ## Keeping docs current
 

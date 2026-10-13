@@ -1,8 +1,10 @@
+import { migrateLegacyPlaybookStore } from "./playbook-migration"
 import type { Database as DatabaseType } from "better-sqlite3"
 
 export function initializeAppSchema(db: DatabaseType): void {
 	db.pragma("journal_mode = WAL")
 	db.pragma("foreign_keys = ON")
+	migrateLegacyPlaybookStore(db)
 
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS app_settings (
@@ -42,7 +44,7 @@ export function initializeAppSchema(db: DatabaseType): void {
 	  CREATE TABLE IF NOT EXISTS work_queue (
 	    id             TEXT PRIMARY KEY,
 	    schedule_id    TEXT NOT NULL,
-	    task_id        TEXT NOT NULL,
+	    playbook_id        TEXT NOT NULL,
 	    run_as_user_id TEXT NOT NULL,
 	    title          TEXT,
 	    inputs_json    TEXT NOT NULL DEFAULT '{}',
@@ -73,7 +75,7 @@ export function initializeAppSchema(db: DatabaseType): void {
 	  CREATE TABLE work_queue_without_scheduler (
 	    id             TEXT PRIMARY KEY,
 	    schedule_id    TEXT NOT NULL,
-	    task_id        TEXT NOT NULL,
+	    playbook_id        TEXT NOT NULL,
 	    run_as_user_id TEXT NOT NULL,
 	    title          TEXT,
 	    inputs_json    TEXT NOT NULL DEFAULT '{}',
@@ -91,27 +93,29 @@ export function initializeAppSchema(db: DatabaseType): void {
 	  )
 	`)
 			db.exec(
-				`INSERT INTO work_queue_without_scheduler (id, schedule_id, task_id, run_as_user_id, title, inputs_json, dedupe_key, priority, run_mode, status, eligible_at, claimed_at, started_at, finished_at, error, created_at, updated_at) SELECT id, schedule_id, task_id, run_as_user_id, title, inputs_json, dedupe_key, priority, run_mode, status, eligible_at, claimed_at, started_at, finished_at, error, created_at, updated_at FROM work_queue`,
+				`INSERT INTO work_queue_without_scheduler (id, schedule_id, playbook_id, run_as_user_id, title, inputs_json, dedupe_key, priority, run_mode, status, eligible_at, claimed_at, started_at, finished_at, error, created_at, updated_at) SELECT id, schedule_id, playbook_id, run_as_user_id, title, inputs_json, dedupe_key, priority, run_mode, status, eligible_at, claimed_at, started_at, finished_at, error, created_at, updated_at FROM work_queue`,
 			)
 			db.exec("DROP TABLE work_queue")
 			db.exec("ALTER TABLE work_queue_without_scheduler RENAME TO work_queue")
 		})()
 	}
 
+	db.exec("UPDATE work_queue SET schedule_id = 'playbook:' || substr(schedule_id, 6) WHERE schedule_id GLOB 'task:*'")
+
 	db.exec(
 		`CREATE INDEX IF NOT EXISTS idx_work_queue_ready ON work_queue(status, eligible_at, priority DESC, created_at ASC)`,
 	)
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_schedule_status ON work_queue(schedule_id, status)`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_task_active ON work_queue(task_id, status, created_at)`)
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_work_queue_playbook_active ON work_queue(playbook_id, status, created_at)`)
 	db.exec(
 		`CREATE INDEX IF NOT EXISTS idx_work_queue_active_dedupe ON work_queue(dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued', 'claimed', 'running')`,
 	)
 
 	db.exec(`
-	  CREATE TABLE IF NOT EXISTS task_runs (
+	  CREATE TABLE IF NOT EXISTS playbook_runs (
 	    id                    TEXT PRIMARY KEY,
-	    task_id               TEXT NOT NULL,
-	    task_hash             TEXT,
+	    playbook_id               TEXT NOT NULL,
+	    playbook_hash             TEXT,
 	    mode                  TEXT NOT NULL CHECK(mode IN ('manual', 'scheduled', 'queued')),
 	    triggering_user_id    TEXT,
 	    run_as_user_id        TEXT NOT NULL,
@@ -128,17 +132,19 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at            INTEGER NOT NULL
 	  )
 	`)
-	ensureColumn(db, "task_runs", "task_hash", "TEXT")
-	ensureColumn(db, "task_runs", "work_item_id", "TEXT")
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_runs_status_updated ON task_runs(status, updated_at DESC)`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_runs_task_updated ON task_runs(task_id, updated_at DESC)`)
+	ensureColumn(db, "playbook_runs", "playbook_hash", "TEXT")
+	ensureColumn(db, "playbook_runs", "work_item_id", "TEXT")
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_playbook_runs_status_updated ON playbook_runs(status, updated_at DESC)`)
 	db.exec(
-		`CREATE INDEX IF NOT EXISTS idx_task_runs_work_item ON task_runs(work_item_id) WHERE work_item_id IS NOT NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_playbook_runs_playbook_updated ON playbook_runs(playbook_id, updated_at DESC)`,
+	)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_playbook_runs_work_item ON playbook_runs(work_item_id) WHERE work_item_id IS NOT NULL`,
 	)
 
 	db.exec(`
-	  CREATE TABLE IF NOT EXISTS task_run_steps (
-	    run_id                TEXT NOT NULL REFERENCES task_runs(id) ON DELETE CASCADE,
+	  CREATE TABLE IF NOT EXISTS playbook_run_steps (
+	    run_id                TEXT NOT NULL REFERENCES playbook_runs(id) ON DELETE CASCADE,
 	    step_id               TEXT NOT NULL,
 	    step_type             TEXT NOT NULL,
 	    status                TEXT NOT NULL CHECK(status IN ('pending', 'running', 'waiting', 'succeeded', 'failed', 'skipped', 'cancelled', 'interrupted')),
@@ -157,30 +163,37 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    PRIMARY KEY(run_id, step_id)
 	  )
 	`)
-	ensureColumn(db, "task_run_steps", "timeout_seconds", "INTEGER")
-	ensureColumn(db, "task_run_steps", "retry_count", "INTEGER NOT NULL DEFAULT 0")
-	ensureColumn(db, "task_run_steps", "requires_llm", "INTEGER NOT NULL DEFAULT 0 CHECK(requires_llm IN (0, 1))")
-	ensureColumn(db, "task_run_steps", "waited_for_idle", "INTEGER NOT NULL DEFAULT 0 CHECK(waited_for_idle IN (0, 1))")
+	ensureColumn(db, "playbook_run_steps", "timeout_seconds", "INTEGER")
+	ensureColumn(db, "playbook_run_steps", "retry_count", "INTEGER NOT NULL DEFAULT 0")
+	ensureColumn(db, "playbook_run_steps", "requires_llm", "INTEGER NOT NULL DEFAULT 0 CHECK(requires_llm IN (0, 1))")
 	ensureColumn(
 		db,
-		"task_run_steps",
+		"playbook_run_steps",
+		"waited_for_idle",
+		"INTEGER NOT NULL DEFAULT 0 CHECK(waited_for_idle IN (0, 1))",
+	)
+	ensureColumn(
+		db,
+		"playbook_run_steps",
 		"resume_policy",
 		`TEXT NOT NULL DEFAULT 'auto' CHECK(resume_policy IN ('auto', 'idempotent', 'non_resumable'))`,
 	)
-	ensureColumn(db, "task_run_steps", "idempotency_key", "TEXT")
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_run_steps_status ON task_run_steps(run_id, status)`)
+	ensureColumn(db, "playbook_run_steps", "idempotency_key", "TEXT")
+	db.exec(`CREATE INDEX IF NOT EXISTS idx_playbook_run_steps_status ON playbook_run_steps(run_id, status)`)
 
 	db.exec(`
-	  CREATE TABLE IF NOT EXISTS task_run_events (
+	  CREATE TABLE IF NOT EXISTS playbook_run_events (
 	    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-	    run_id       TEXT NOT NULL REFERENCES task_runs(id) ON DELETE CASCADE,
+	    run_id       TEXT NOT NULL REFERENCES playbook_runs(id) ON DELETE CASCADE,
 	    step_id      TEXT,
 	    event_type   TEXT NOT NULL,
 	    payload_json TEXT NOT NULL,
 	    created_at   INTEGER NOT NULL
 	  )
 	`)
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_task_run_events_run_created ON task_run_events(run_id, created_at, id)`)
+	db.exec(
+		`CREATE INDEX IF NOT EXISTS idx_playbook_run_events_run_created ON playbook_run_events(run_id, created_at, id)`,
+	)
 }
 
 function tableColumns(db: DatabaseType, table: string): Set<string> {
