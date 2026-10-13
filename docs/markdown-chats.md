@@ -1,0 +1,60 @@
+# Markdown conversation storage
+
+The file-backed chat refactor is being implemented on `refactor/markdown-chats`.
+The existing SQLite chat path remains active until the integration is complete.
+
+## Transcript format
+
+Each user's conversations live in `~/.clara/users/<user-id>/chats/<conversation-id>.md`.
+The filename is the stable conversation ID, including internal worker and autonomy
+conversation IDs. Archived and private conversations use the same format.
+
+JSON front matter between `---` lines holds the title, title source, creation and
+update timestamps, agent, archive timestamp, and conversation metadata. Existing
+privacy password verifiers and goal metadata retain their values; passwords are
+never written to the file.
+
+Entries use `=== CHAT DIVIDER:` headers with a speaker, UTC ISO timestamp, entry
+type and stable ID. An entry ID is `<message-id>.<part-index>.<segment-index>`;
+tool entries also identify their call ID and tool name. Compact JSON in the header
+preserves message state, request receipts, reactions and multipart grouping without
+encoding the conversation body. Existing numeric message IDs remain unchanged
+during migration so clients and saved references keep their identities.
+
+Text is readable Markdown. Reasoning inside `<think>` tags is stored in separate
+`REASONING` entries and reconstructs exactly, including unfinished streaming
+reasoning. Tool calls, responses, attachments and external-context parts retain
+their structured JSON; binary media remains in the existing asset store. Empty
+streaming messages have an `EMPTY` entry. File order is authoritative.
+
+A content line matching zero or more backslashes followed by
+`=== CHAT DIVIDER: ` receives one additional leading backslash. Parsing removes
+exactly that added backslash. One writer-added newline ends each entry; all body
+newlines, including trailing newlines, remain content. This makes divider quoting
+and body boundaries reversible.
+
+Malformed files are errors, never missing conversations. Writes validate the
+transcript and atomically replace a private-permission file. Files and the chats
+directory cannot be symlinks. No database or persistent search index is used by
+the file store.
+
+## Remaining integration
+
+All chat operations must use the file store: messages and streaming persistence,
+privacy, titles, reactions, queue receipts, goals, voice selection, worker and
+autonomy conversations, background delivery, search, memory review and client sync.
+Direct SQL readers in these callers must be removed rather than redirected through
+a SQL-shaped compatibility adapter.
+
+Model requests will use a token-bounded recent window with response headroom.
+Older entries leave the request, not the file. Reasoning is excluded from automatic
+replay. Complete tool exchanges remain paired. Automatic/manual summarization and
+context snapshot maintenance are removed; bounded file tools allow direct history
+retrieval within the owning user's chats directory and respect private-chat locks.
+
+The migration must open every user's legacy database read-only, include public,
+archived, private and internal chats, preserve metadata/message IDs/receipts and
+reactions, and compare source records against parsed destination files. It must be
+restartable without overwriting a conversation modified after migration. Existing
+SQLite records remain intact for safekeeping. Production migration follows the
+deployed cutover, with chat writes quiesced for that boundary.
