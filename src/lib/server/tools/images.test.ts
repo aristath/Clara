@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { imageTools } from "./images"
 import { readFile } from "node:fs/promises"
 import { generateQwenImage } from "../integrations/imagegen"
-import { saveAssetBuffer, getAsset } from "../chat/assets"
+import { saveAssetBuffer, getAsset, reuseOrSaveImage } from "../chat/assets"
 import { createRunToolExposure } from "../chat/tool-exposure"
 
 vi.mock("../integrations/imagegen", async (original) => ({
@@ -13,6 +13,7 @@ vi.mock("../integrations/imagegen", async (original) => ({
 vi.mock("../chat/assets", async (original) => ({
 	...(await original<typeof import("../chat/assets")>()),
 	saveAssetBuffer: vi.fn(),
+	reuseOrSaveImage: vi.fn(),
 	getAsset: vi.fn(),
 }))
 vi.mock("node:fs/promises", async (original) => ({
@@ -32,7 +33,7 @@ afterEach(() => vi.clearAllMocks())
 
 describe("image tools", () => {
 	it("loads a local image for vision without calling image generation", async () => {
-		vi.mocked(saveAssetBuffer).mockResolvedValue({
+		vi.mocked(reuseOrSaveImage).mockResolvedValue({
 			id: "seen",
 			filename: "picture.png",
 			mimeType: "image/png",
@@ -53,6 +54,7 @@ describe("image tools", () => {
 			attachments: [{ assetId: "seen", alt: "picture.png" }],
 		})
 		expect(saveAssetBuffer).not.toHaveBeenCalled()
+		expect(reuseOrSaveImage).not.toHaveBeenCalled()
 		await expect(tool("view_image").execute({ asset_id: "seen", path: "/tmp/picture.png" })).rejects.toThrow(
 			"exactly one",
 		)
@@ -166,7 +168,7 @@ describe("image tools", () => {
 		)
 	})
 	it("attaches an existing image with the same structured metadata", async () => {
-		vi.mocked(saveAssetBuffer).mockResolvedValue({
+		vi.mocked(reuseOrSaveImage).mockResolvedValue({
 			id: "asset_2",
 			url: "/api/assets/asset_2",
 			filename: "existing.png",

@@ -154,6 +154,41 @@ async function search(name: string) {
 }
 
 describe("media library", () => {
+	it("viewing and attaching stored images preserves the catalog and tool-output label", async () => {
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		const { getAssetLocalPath, getAsset } = await import("$lib/server/chat/assets")
+		const { imageTools } = await import("$lib/server/tools/images")
+		const before = (await (await context.request.get("/api/media?limit=1")).json()) as MediaLibraryPage
+		const original = runWithUserContext("user-1", () => getAsset(photo.id))
+		const path = runWithUserContext("user-1", () => getAssetLocalPath(photo.id))
+		const copy = join(root, "local-copy.png")
+		writeFileSync(copy, readFileSync(path))
+		for (const input of [path, copy, path]) {
+			const result = await runWithUserContext("user-1", () =>
+				imageTools.find((tool) => tool.name === "view_image")!.execute({ path: input }),
+			)
+			expect(result).toMatchObject({ ok: true, attachments: [{ assetId: photo.id }] })
+		}
+		const attached = await runWithUserContext("user-1", () =>
+			imageTools
+				.find((tool) => tool.name === "attach_image")!
+				.execute({
+					data_url: `data:image/png;base64,${readFileSync(path).toString("base64")}`,
+					filename: "chat-only-label.png",
+				}),
+		)
+		expect(attached).toMatchObject({
+			ok: true,
+			attachments: [{ assetId: photo.id, filename: "chat-only-label.png" }],
+		})
+		expect(runWithUserContext("user-1", () => getAsset(photo.id))).toEqual(original)
+		const after = (await (await context.request.get("/api/media?limit=1")).json()) as MediaLibraryPage
+		expect(after.total).toBe(before.total)
+		await page.reload()
+		await search(photo.filename)
+		await page.getByText("tool output", { exact: true }).waitFor({ state: "visible" })
+	})
+
 	it("lists all saved types beyond the old 100/200 limits, merges presets, and isolates users", async () => {
 		const first = await context.request.get("/api/media?limit=48")
 		const data = (await first.json()) as MediaLibraryPage

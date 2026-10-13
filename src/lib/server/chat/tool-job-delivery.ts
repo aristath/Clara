@@ -6,6 +6,8 @@ import { toolResultToText, type ToolResult } from "../tools/types"
 import { materializeToolResult } from "./tool-result-files"
 import type { ToolJobMetadata } from "../tools/jobs/store"
 import { existingToolJobExecutor } from "../tools/jobs/service"
+import { emitActivity } from "../observability/activity"
+import { currentUserId } from "../core/users"
 
 /** Durable, idempotent transcript projection; never resumes the model on success. */
 export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
@@ -53,21 +55,34 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	for (const ref of result?.attachments ?? []) {
 		if (
 			content.parts.some(
-				(p) => (p.type === "image" || p.type === "audio" || p.type === "video") && p.assetId === ref.assetId,
+				(p) =>
+					(p.type === "image" || p.type === "audio" || p.type === "video") &&
+					p.assetId === ref.assetId &&
+					(ref.filename === undefined || p.filename === ref.filename) &&
+					(ref.alt === undefined || ("alt" in p && p.alt === ref.alt)),
 			)
 		)
 			continue
 		const asset = getAsset(ref.assetId)
 		if (!asset) throw new Error(`Saved asset ${ref.assetId} is temporarily unavailable`)
 		if (asset.mimeType.startsWith("image/"))
-			parts.push({ ...imagePartFromAsset(asset, { source: "tool" }), alt: ref.alt })
+			parts.push({
+				...imagePartFromAsset(asset, { source: "tool" }),
+				alt: ref.alt,
+				filename: ref.filename ?? asset.filename,
+			})
 		else if (asset.mimeType.startsWith("video/"))
-			parts.push({ ...imagePartFromAsset(asset, { source: "tool" }), type: "video", alt: ref.alt })
+			parts.push({
+				...imagePartFromAsset(asset, { source: "tool" }),
+				type: "video",
+				alt: ref.alt,
+				filename: ref.filename ?? asset.filename,
+			})
 		else if (asset.mimeType.startsWith("audio/"))
 			parts.push({
 				type: "audio",
 				assetId: asset.id,
-				filename: asset.filename,
+				filename: ref.filename ?? asset.filename,
 				mimeType: asset.mimeType,
 				url: asset.url,
 				sizeBytes: asset.sizeBytes,
@@ -77,20 +92,30 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	}
 	if (run?.status === "running" && run.assistantMessageId === job.owner.messageId)
 		emitRunParts(run, parts as Parameters<typeof emitRunParts>[1])
-	else
-		handle.db.transaction(() => {
+	else {
+		const updated = handle.db.transaction(() => {
 			// Re-read after asynchronous materialization so another result delivery
 			// cannot be overwritten by an older message snapshot.
 			const fresh = handle.db.prepare("SELECT content FROM messages WHERE id = ?").get(job.owner.messageId) as
 				| { content: string }
 				| undefined
-			if (!fresh) return
+			if (!fresh) return false
 			const next = normalizeContent(fresh.content)
-			if (next.parts.some((p) => p.type === "tool_result" && p.id === completionId)) return
+			if (next.parts.some((p) => p.type === "tool_result" && p.id === completionId)) return false
 			next.parts.push(...parts)
 			handle.stmts.updateMessageContent.run(serializeContent(next), job.owner.messageId)
 			handle.stmts.bumpSession.run(Date.now(), job.owner.sessionId)
+			return true
 		})()
+		if (updated)
+			emitActivity({
+				type: "chat.message.updated",
+				userId: currentUserId(),
+				sessionId: job.owner.sessionId,
+				messageId: job.owner.messageId,
+				runId: job.owner.runId,
+			})
+	}
 	if (job.mode === "wait") queueOrphanedWaitContinuation(job)
 	return true
 }
