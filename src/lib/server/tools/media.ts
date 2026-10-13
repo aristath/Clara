@@ -1,8 +1,8 @@
 import { basename } from "node:path"
 import { saveAssetFile, validAssetFilename } from "../chat/assets"
 import { mimeTypeFor } from "../files/workspace"
-import { getMedia, getMediaDetails, listMedia, updateMedia } from "../chat/media-library"
-import type { MediaLibraryOptions } from "@clara/shared"
+import { getMedia, getMediaDetails, listMedia, mediaLabels, updateMedia } from "../chat/media-library"
+import type { Asset, MediaLibraryOptions } from "@clara/shared"
 import {
 	optionalBooleanArg,
 	optionalFiniteNumberArg,
@@ -18,6 +18,68 @@ function pagination(value: unknown, field: string, fallback: number, max: number
 	return number
 }
 
+const generationFields = [
+	"datetime",
+	"sha256",
+	"tool",
+	"prompt",
+	"job_id",
+	"backend_job_id",
+	"session_id",
+	"generation_parameters",
+] as const
+const mediaFields = [
+	"id",
+	"filename",
+	"description",
+	"people",
+	"tags",
+	"path",
+	"url",
+	"width",
+	"height",
+	"mimeType",
+	"sizeBytes",
+	"source",
+	"createdAt",
+	...generationFields,
+] as const
+type MediaField = (typeof mediaFields)[number]
+const fieldsSchema = {
+	type: "array",
+	minItems: 1,
+	items: { type: "string", enum: [...mediaFields, "all"] },
+	description: "",
+}
+
+function requestedFields(value: unknown): MediaField[] | undefined {
+	if (value === undefined) return undefined
+	if (
+		!Array.isArray(value) ||
+		!value.length ||
+		value.some((field) => typeof field !== "string" || ![...mediaFields, "all"].includes(field))
+	)
+		throw new Error('fields must be a nonempty array of media field names, or ["all"]')
+	if (value.includes("all")) {
+		if (value.length !== 1) throw new Error('Use ["all"] alone to select every field')
+		return [...mediaFields]
+	}
+	return [...new Set(value)] as MediaField[]
+}
+
+async function mediaResult(asset: Asset, fields: MediaField[], path?: string): Promise<Record<string, unknown>> {
+	const data: Record<string, unknown> = {
+		...asset,
+		description: asset.description ?? "",
+		people: asset.people ?? [],
+		tags: asset.tags ?? [],
+	}
+	if (fields.some((field) => (generationFields as readonly string[]).includes(field)))
+		Object.assign(data, await getMediaDetails(asset.id))
+	else if (fields.includes("path")) data.path = path ?? (await getMedia(asset.id))?.path ?? null
+	return Object.fromEntries(fields.map((field) => [field, data[field] ?? null]))
+}
+
 export const mediaTools: BuiltinTool[] = [
 	{
 		name: "media_list",
@@ -31,6 +93,9 @@ export const mediaTools: BuiltinTool[] = [
 					additionalProperties: false,
 					properties: {
 						search: { type: "string", description: "" },
+						tags: { type: "array", items: { type: "string" }, description: "" },
+						people: { type: "array", items: { type: "string" }, description: "" },
+						fields: fieldsSchema,
 						kind: { type: "string", enum: ["all", "image", "audio", "video", "other"], description: "" },
 						source: { type: "string", enum: ["all", "generated", "uploaded"], description: "" },
 						limit: { type: "integer", minimum: 1, maximum: 100, description: "" },
@@ -45,10 +110,15 @@ export const mediaTools: BuiltinTool[] = [
 			const source = optionalStringArg(args.source, "source") ?? "all"
 			if (!["all", "image", "audio", "video", "other"].includes(kind)) throw new Error("Invalid media kind")
 			if (!["all", "generated", "uploaded"].includes(source)) throw new Error("Invalid media source")
+			const fields = requestedFields(args.fields) ?? ["id", "filename"]
+			const tags = mediaLabels(args.tags, "tags")
+			const people = mediaLabels(args.people, "people")
 			const limit = pagination(args.limit, "limit", 48, 100)
 			const offset = pagination(args.offset, "offset", 0, Number.MAX_SAFE_INTEGER)
 			const page = await listMedia({
 				search: optionalStringArg(args.search, "search"),
+				tags,
+				people,
 				kind: kind as MediaLibraryOptions["kind"],
 				source: source as MediaLibraryOptions["source"],
 				limit,
@@ -56,9 +126,9 @@ export const mediaTools: BuiltinTool[] = [
 			})
 			return {
 				ok: true,
-				text: `Found ${page.total} media items; returned ${page.items.length}. Use media_get with an item ID for its path and generation details.`,
+				text: `Found ${page.total} media items; returned ${page.items.length}. Choose fields to retrieve other metadata, or use media_get for one item.`,
 				data: {
-					items: page.items.map(({ id, filename }) => ({ id, filename })),
+					items: await Promise.all(page.items.map((asset) => mediaResult(asset, fields))),
 					total: page.total,
 					next_offset: offset + page.items.length < page.total ? offset + page.items.length : null,
 				},
@@ -78,6 +148,7 @@ export const mediaTools: BuiltinTool[] = [
 					properties: {
 						id: { type: "string", description: "" },
 						include_generation: { type: "boolean", description: "" },
+						fields: fieldsSchema,
 					},
 					required: ["id"],
 				},
@@ -86,35 +157,28 @@ export const mediaTools: BuiltinTool[] = [
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
 			const id = requiredStringArg(args.id, "id")
+			const selected = requestedFields(args.fields)
 			const includeGeneration = optionalBooleanArg(args.include_generation, "include_generation") ?? false
 			const media = await getMedia(id)
 			if (!media) return { ok: false, text: `Media '${id}' not found.`, data: { id } }
-			const generation = includeGeneration ? await getMediaDetails(id) : null
 			const { asset, path } = media
+			const defaults: MediaField[] = [
+				"id",
+				"filename",
+				"description",
+				"people",
+				"tags",
+				"path",
+				"url",
+				...(asset.width == null ? [] : ["width" as const]),
+				...(asset.height == null ? [] : ["height" as const]),
+			]
+			if (includeGeneration)
+				defaults.push("datetime", "tool", "prompt", "job_id", "session_id", "generation_parameters")
 			return {
 				ok: true,
 				text: `Media details for ${asset.filename}.`,
-				data: {
-					id: asset.id,
-					filename: asset.filename,
-					description: asset.description ?? "",
-					people: asset.people ?? [],
-					tags: asset.tags ?? [],
-					path,
-					url: asset.url,
-					...(asset.width == null ? {} : { width: asset.width }),
-					...(asset.height == null ? {} : { height: asset.height }),
-					...(generation
-						? {
-								datetime: generation.datetime,
-								tool: generation.tool,
-								prompt: generation.prompt,
-								job_id: generation.job_id,
-								session_id: generation.session_id,
-								generation_parameters: generation.generation_parameters,
-							}
-						: {}),
-				},
+				data: await mediaResult(asset, selected ?? defaults, path),
 			}
 		},
 	},

@@ -49,3 +49,19 @@ describe("Clara client autonomy heartbeat", () => {
 		})
 	})
 })
+
+it("sends media tag and people filters as separate exact labels, preserving commas", async () => {
+	const fetcher = vi
+		.fn()
+		.mockResolvedValue(
+			new Response(JSON.stringify({ items: [], total: 0, sizeBytes: 0 }), {
+				headers: { "Content-Type": "application/json" },
+			}),
+		) as unknown as typeof fetch
+	const client = createClaraClient({ baseUrl: "https://clara.test/", fetcher })
+	await client.media.list({ tags: ["identity-seed", "warm, calm"], people: ["Clara", "Aristath"], limit: 5 })
+	const url = new URL(vi.mocked(fetcher).mock.calls[0][0] as string)
+	expect(url.searchParams.getAll("tags")).toEqual(["identity-seed", "warm, calm"])
+	expect(url.searchParams.getAll("people")).toEqual(["Clara", "Aristath"])
+	expect(url.searchParams.get("limit")).toBe("5")
+})

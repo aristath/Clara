@@ -126,6 +126,9 @@ export interface MediaUpdate {
 
 export type MediaKind = "image" | "audio" | "video" | "other"
 export interface MediaLibraryOptions {
+	/** Exact labels, case-insensitive; every requested label must match. */
+	tags?: string[]
+	people?: string[]
 	search?: string
 	kind?: MediaKind | "all"
 	source?: "all" | "generated" | "uploaded"

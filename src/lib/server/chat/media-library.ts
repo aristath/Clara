@@ -53,13 +53,25 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 	const clauses: string[] = []
 	const bindings: string[] = []
 	const search = filenameSearch(options.search?.trim() ?? "")
+	const tags = mediaLabels(options.tags, "tags")
+	const people = mediaLabels(options.people, "people")
 	const db = getSessionsHandle().db
-	if (search) {
+	if (search || tags.length || people.length)
 		db.function("media_casefold", { deterministic: true }, (value: unknown) => filenameSearch(String(value)))
+	if (search) {
 		clauses.push(
 			"(instr(media_casefold(filename), ?) > 0 OR instr(media_casefold(description), ?) > 0 OR EXISTS (SELECT 1 FROM json_each(assets.people) WHERE instr(media_casefold(value), ?) > 0) OR EXISTS (SELECT 1 FROM json_each(assets.tags) WHERE instr(media_casefold(value), ?) > 0))",
 		)
 		bindings.push(search, search, search, search)
+	}
+	for (const [field, labels] of [
+		["tags", tags],
+		["people", people],
+	] as const) {
+		for (const label of labels) {
+			clauses.push(`EXISTS (SELECT 1 FROM json_each(assets.${field}) WHERE media_casefold(value) = ?)`)
+			bindings.push(filenameSearch(label))
+		}
 	}
 	if (options.kind && options.kind !== "all") {
 		clauses.push(
@@ -80,6 +92,15 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 			? []
 			: await listBreathingMediaFiles()
 	const breathing = presets
+		.filter(
+			(preset) =>
+				tags.every((tag) =>
+					(preset.tags ?? []).some((value) => filenameSearch(value) === filenameSearch(tag)),
+				) &&
+				people.every((person) =>
+					(preset.people ?? []).some((value) => filenameSearch(value) === filenameSearch(person)),
+				),
+		)
 		.filter(
 			(preset) =>
 				!search ||
@@ -135,6 +156,14 @@ export async function getMediaDetails(id: string) {
 	}
 }
 
+/** Shared label validation for metadata and exact-match filters. */
+export function mediaLabels(value: unknown, field: string): string[] {
+	if (value === undefined) return []
+	if (!Array.isArray(value) || value.some((label) => typeof label !== "string" || !label.trim()))
+		throw new Error(`${field} must be an array of nonempty strings`)
+	return [...new Set((value as string[]).map((label) => label.trim()))]
+}
+
 /** Validate the whole patch before writing; omitted fields are preserved. */
 export function validMediaUpdate(value: unknown): MediaUpdate {
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected media metadata")
@@ -147,10 +176,8 @@ export function validMediaUpdate(value: unknown): MediaUpdate {
 	}
 	for (const field of ["people", "tags"] as const) {
 		if (!Object.hasOwn(body, field)) continue
-		const values = body[field]
-		if (!Array.isArray(values) || values.some((name) => typeof name !== "string" || !name.trim()))
-			throw new Error(`${field} must be an array of nonempty strings`)
-		update[field] = [...new Set((values as string[]).map((name) => name.trim()))]
+		if (body[field] === undefined) throw new Error(`${field} must be an array of nonempty strings`)
+		update[field] = mediaLabels(body[field], field)
 	}
 	if (!Object.keys(update).length) throw new Error("Provide filename, description, people or tags")
 	return update

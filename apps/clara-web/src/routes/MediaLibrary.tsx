@@ -7,6 +7,7 @@ import {
 	Image,
 	Modal,
 	Pagination,
+	Pill,
 	Select,
 	SimpleGrid,
 	Stack,
@@ -84,6 +85,8 @@ export function MediaLibrary() {
 	const [description, setDescription] = useState("")
 	const [people, setPeople] = useState<string[]>([])
 	const [tags, setTags] = useState<string[]>([])
+	const [tagDraft, setTagDraft] = useState("")
+	const tagInputRef = useRef<HTMLInputElement>(null)
 	const [deleting, setDeleting] = useState<Asset | null>(null)
 	const [copiedId, setCopiedId] = useState<string | null>(null)
 	const options = { search: debouncedSearch, kind, source, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }
@@ -181,6 +184,7 @@ export function MediaLibrary() {
 		setDescription(asset.description ?? "")
 		setPeople(asset.people ?? [])
 		setTags(asset.tags ?? [])
+		setTagDraft("")
 	}
 	function remove(asset: Asset) {
 		deleteMutation.reset()
@@ -488,7 +492,14 @@ export function MediaLibrary() {
 				<form
 					onSubmit={(event) => {
 						event.preventDefault()
-						if (editing) editMutation.mutate({ asset: editing, name: filename, description, people, tags })
+						if (editing)
+							editMutation.mutate({
+								asset: editing,
+								name: filename,
+								description,
+								people,
+								tags: [...new Set([...tags, ...(tagDraft.trim() ? [tagDraft.trim()] : [])])],
+							})
 					}}
 				>
 					<Stack>
@@ -517,9 +528,50 @@ export function MediaLibrary() {
 						/>
 						<TagsInput
 							label="Tags"
-							description="Type any tag and press Enter."
+							description="Click a tag to edit it. Type a new tag and press Enter, or save directly."
+							ref={tagInputRef}
 							value={tags}
 							onChange={setTags}
+							searchValue={tagDraft}
+							onSearchChange={setTagDraft}
+							acceptValueOnBlur={false}
+							renderPill={({ value, onRemove }) => (
+								<Pill
+									withRemoveButton
+									onRemove={onRemove}
+									removeButtonProps={{
+										"aria-label": `Remove tag ${value}`,
+										"aria-hidden": false,
+										tabIndex: 0,
+									}}
+								>
+									<button
+										type="button"
+										aria-label={`Edit tag ${value}`}
+										style={{
+											border: 0,
+											padding: 0,
+											background: "transparent",
+											color: "inherit",
+											font: "inherit",
+											cursor: "pointer",
+										}}
+										onMouseDown={(event) => event.preventDefault()}
+										onClick={() => {
+											setTags([
+												...new Set([
+													...tags.filter((tag) => tag !== value),
+													...(tagDraft.trim() ? [tagDraft.trim()] : []),
+												]),
+											])
+											setTagDraft(value ?? "")
+											tagInputRef.current?.focus()
+										}}
+									>
+										{value}
+									</button>
+								</Pill>
+							)}
 							splitChars={[]}
 						/>
 						<Text size="xs" c="dimmed">
