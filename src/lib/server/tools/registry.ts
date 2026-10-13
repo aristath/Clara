@@ -174,6 +174,7 @@ const toolCategories: Record<string, string> = {
 	save_media: "Media",
 	media_list: "Media",
 	media_get: "Media",
+	media_update: "Media",
 	speech_inputs: "Voice",
 	transcribe_audio: "Voice",
 	listen_to_speech: "Voice",

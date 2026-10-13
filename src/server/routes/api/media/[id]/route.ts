@@ -1,6 +1,6 @@
 import { error, json, type RequestHandler } from "$lib/server/http-kit"
-import { deleteMedia, getMedia, renameMedia } from "$lib/server/chat/media-library"
-import { validAssetFilename } from "$lib/server/chat/assets"
+import { deleteMedia, getMedia, updateMedia, validMediaUpdate } from "$lib/server/chat/media-library"
+import type { MediaUpdate } from "@clara/shared"
 import { mediaResponse } from "$lib/server/chat/media-response"
 import { open } from "node:fs/promises"
 import { BreathingPresetBusyError } from "$lib/server/integrations/breathing-presets"
@@ -35,16 +35,15 @@ export const GET: RequestHandler = async ({ params, request, url }) => {
 
 export const PATCH: RequestHandler = async ({ params, request }) => {
 	checkId(params.id)
-	let filename: string
+	let update: MediaUpdate
 	try {
-		const body = (await request.json()) as { filename?: unknown } | null
-		filename = validAssetFilename(body?.filename)
+		update = validMediaUpdate(await request.json())
 	} catch (err) {
-		error(400, err instanceof Error ? err.message : "Invalid filename")
+		error(400, err instanceof Error ? err.message : "Invalid media metadata")
 	}
 	let asset
 	try {
-		asset = await renameMedia(params.id, filename)
+		asset = await updateMedia(params.id, update)
 	} catch (err) {
 		if (err instanceof BreathingPresetBusyError) error(409, err.message)
 		throw err

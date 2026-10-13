@@ -111,6 +111,15 @@ export interface Asset {
 	height?: number | null
 	source?: string | null
 	createdAt?: number
+	description?: string
+	people?: string[]
+}
+
+/** Editable library metadata, independent of generation provenance. */
+export interface MediaUpdate {
+	filename?: string
+	description?: string
+	people?: string[]
 }
 
 export type MediaKind = "image" | "audio" | "video" | "other"

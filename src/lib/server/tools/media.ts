@@ -1,7 +1,7 @@
 import { basename } from "node:path"
 import { saveAssetFile, validAssetFilename } from "../chat/assets"
 import { mimeTypeFor } from "../files/workspace"
-import { getMedia, getMediaDetails, listMedia } from "../chat/media-library"
+import { getMedia, getMediaDetails, listMedia, updateMedia } from "../chat/media-library"
 import type { MediaLibraryOptions } from "@clara/shared"
 import {
 	optionalBooleanArg,
@@ -97,6 +97,8 @@ export const mediaTools: BuiltinTool[] = [
 				data: {
 					id: asset.id,
 					filename: asset.filename,
+					description: asset.description ?? "",
+					people: asset.people ?? [],
 					path,
 					url: asset.url,
 					...(asset.width == null ? {} : { width: asset.width }),
@@ -112,6 +114,41 @@ export const mediaTools: BuiltinTool[] = [
 							}
 						: {}),
 				},
+			}
+		},
+	},
+	{
+		name: "media_update",
+		definition: {
+			type: "function",
+			function: {
+				name: "media_update",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						id: { type: "string", description: "" },
+						description: { type: "string", description: "" },
+						people: { type: "array", items: { type: "string" }, description: "" },
+					},
+					required: ["id"],
+				},
+			},
+		},
+		execute: async (args, ctx) => {
+			ctx?.signal?.throwIfAborted()
+			const id = requiredStringArg(args.id, "id")
+			const metadata = {
+				...(Object.hasOwn(args, "description") ? { description: args.description } : {}),
+				...(Object.hasOwn(args, "people") ? { people: args.people } : {}),
+			}
+			const asset = await updateMedia(id, metadata)
+			if (!asset) return { ok: false, text: `Media '${id}' not found.`, data: { id } }
+			return {
+				ok: true,
+				text: `Updated metadata for ${asset.filename}.`,
+				data: { id: asset.id, description: asset.description ?? "", people: asset.people ?? [] },
 			}
 		},
 	},

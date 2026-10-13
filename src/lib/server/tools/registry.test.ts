@@ -35,7 +35,7 @@ describe("image tools", () => {
 		expect(names).toContain("edit_image")
 		expect(names).toContain("attach_image")
 		expect(names).toContain("save_media")
-		for (const name of ["media_list", "media_get"]) {
+		for (const name of ["media_list", "media_get", "media_update"]) {
 			expect(names).toContain(name)
 			expect(getBuiltinToolCatalog().find((tool) => tool.name === name)?.category).toBe("Media")
 		}

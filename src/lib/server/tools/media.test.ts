@@ -118,6 +118,8 @@ it("returns generation details on request after rename and a database reopen, sc
 	expect((await call("media_get", { id: asset.id })).data).toEqual({
 		id: asset.id,
 		filename: "Blue.png",
+		description: "",
+		people: [],
 		path: join(state.root, "alice", "assets", asset.id + ".png"),
 		url: asset.url,
 	})
@@ -235,6 +237,17 @@ it("includes breathing presets and reads provenance without decoding even incomp
 		prompt: "Calm breaths",
 		job_id: "breathing-job",
 	})
+	await call("media_update", { id: "breathing:calm.wav", description: "A peaceful recording", people: ["Clara"] })
+	const { renameMedia } = await import("../chat/media-library")
+	await runWithUserContext("alice", () => renameMedia("breathing:calm.wav", "Calm again.wav"))
+	expect((await call("media_get", { id: "breathing:calm.wav", include_generation: true })).data).toMatchObject({
+		description: "A peaceful recording",
+		people: ["Clara"],
+		filename: "Calm again.wav",
+		prompt: "Calm breaths",
+	})
+	expect((await call("media_list", { search: "peaceful" })).data).toMatchObject({ total: 1 })
+	expect((await call("media_list", { search: "Clara" })).data).toMatchObject({ total: 1 })
 	await writeFile(join(dir, "calm.json"), "broken metadata")
 	expect((await call("media_get", { id: "breathing:calm.wav", include_generation: true })).data).toMatchObject({
 		prompt: null,
@@ -264,4 +277,64 @@ it("rejects invalid arguments and cancellation before reading the library", asyn
 	const asset = await save("missing.txt")
 	await rm(runWithUserContext("alice", () => getAssetPath(asset.id))!)
 	expect((await call("media_get", { id: asset.id, include_generation: true })).ok).toBe(true)
+})
+
+it("saves free-text descriptions and person names persistently without changing media or provenance", async () => {
+	state.handles.get("alice")!.db.close()
+	const dbPath = join(state.root, "metadata.sqlite")
+	state.handles.set("alice", createSessionsDb(dbPath))
+	const asset = await save("portrait.png", "upload")
+	const description = "Clara by an olive tree.\nSketchlike linework, soft colors. <script>literal text</script>"
+	expect(
+		(await call("media_update", { id: asset.id, description, people: [" Clara ", "John", "Clara"] })).data,
+	).toEqual({ id: asset.id, description, people: ["Clara", "John"] })
+	state.handles.get("alice")!.db.close()
+	state.handles.set("alice", createSessionsDb(dbPath))
+	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
+		description,
+		people: ["Clara", "John"],
+	})
+	for (const search of ["OLIVE", "JOHN", "Clara"])
+		expect((await call("media_list", { search })).data).toMatchObject({ total: 1, items: [{ id: asset.id }] })
+	expect(await readFile(runWithUserContext("alice", () => getAssetPath(asset.id))!, "utf8")).toBe("portrait.png")
+	expect((await call("media_get", { id: asset.id, include_generation: true })).data!.prompt).toBeNull()
+	expect((await call("media_update", { id: asset.id, description: "stolen" }, "bob")).ok).toBe(false)
+	for (const metadata of [
+		{},
+		{ description: null },
+		{ people: "Clara" },
+		{ people: [""] },
+		{ people: [42] },
+		{ description: "changed", people: [null] },
+	])
+		await expect(call("media_update", { id: asset.id, ...metadata })).rejects.toThrow()
+	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
+		description,
+		people: ["Clara", "John"],
+	})
+	await call("media_update", { id: asset.id, description: "" })
+	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
+		description: "",
+		people: ["Clara", "John"],
+	})
+	await call("media_update", { id: asset.id, people: [] })
+	expect((await call("media_get", { id: asset.id })).data).toMatchObject({ description: "", people: [] })
+})
+
+it("adds empty editable metadata to legacy assets on database migration", async () => {
+	state.handles.get("alice")!.db.close()
+	const dbPath = join(state.root, "legacy.sqlite")
+	state.handles.set("alice", createSessionsDb(dbPath))
+	const asset = await save("legacy.txt", "upload")
+	const db = state.handles.get("alice")!.db
+	db.exec("ALTER TABLE assets DROP COLUMN description")
+	db.exec("ALTER TABLE assets DROP COLUMN people")
+	db.close()
+	state.handles.set("alice", createSessionsDb(dbPath))
+	expect((await call("media_get", { id: asset.id })).data).toMatchObject({ description: "", people: [] })
+	await call("media_update", { id: asset.id, description: "Old upload", people: ["Clara"] })
+	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
+		description: "Old upload",
+		people: ["Clara"],
+	})
 })
