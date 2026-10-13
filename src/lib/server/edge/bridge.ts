@@ -1,3 +1,4 @@
+import { chatStore } from "../chat/file-store"
 /**
  * Pipe bridge (M3) — dispatches pipe `write` ops into the core, in-process.
  *
@@ -34,7 +35,7 @@ import { PUT as writeFile } from "../../../server/routes/api/files/content/route
 import { runWithUserContext } from "$lib/server/core/users"
 import { isHttpError, type Cookies, type RequestEvent, type RequestHandler } from "$lib/server/http-kit"
 import { checkWriteKey, pipeWriteKey, recordWriteAck } from "$lib/server/sync/write-keys"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { getAppHandle } from "$lib/server/core/app-db"
 import { loadSettings } from "$lib/server/core/settings"
 import { deepMerge } from "$lib/server/core/overlay"
@@ -375,13 +376,13 @@ async function runOp(
 				payload,
 				devicePubkey,
 				androidAutomationActor(userId, devicePubkey),
-				createAutomationStore(getSessionsHandle().db),
+				createAutomationStore(getUserStateHandle().db),
 			)
 			return { ok: true, ref: { rule } }
 		}
 		case "automation.rule.update": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const rule = updatePipeAutomationRule(payload, devicePubkey, createAutomationStore(getSessionsHandle().db))
+			const rule = updatePipeAutomationRule(payload, devicePubkey, createAutomationStore(getUserStateHandle().db))
 			return { ok: true, ref: { rule } }
 		}
 		case "automation.rule.archive":
@@ -390,7 +391,7 @@ async function runOp(
 			const rule = archivePipeAutomationRule(
 				payload,
 				devicePubkey,
-				createAutomationStore(getSessionsHandle().db),
+				createAutomationStore(getUserStateHandle().db),
 				op === "automation.rule.restore",
 			)
 			return { ok: true, ref: { rule } }
@@ -404,7 +405,7 @@ async function runOp(
 				payload,
 				devicePubkey,
 				androidAutomationActor(userId, devicePubkey),
-				createAutomationStore(getSessionsHandle().db),
+				createAutomationStore(getUserStateHandle().db),
 				decision,
 			)
 			return { ok: true, ref: { run } }
@@ -413,7 +414,9 @@ async function runOp(
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			return {
 				ok: true,
-				ref: { ...enqueuePhoneAutomationEventBatch(payload, devicePubkey, Date.now(), getSessionsHandle().db) },
+				ref: {
+					...enqueuePhoneAutomationEventBatch(payload, devicePubkey, Date.now(), getUserStateHandle().db),
+				},
 			}
 		}
 		case "automation.local.claim": {
@@ -421,7 +424,7 @@ async function runOp(
 			const grant = claimAutomationLocalExecution(
 				payload,
 				devicePubkey,
-				createAutomationStore(getSessionsHandle().db),
+				createAutomationStore(getUserStateHandle().db),
 			)
 			requestAutomationScheduleRefresh()
 			return {
@@ -440,7 +443,7 @@ async function runOp(
 			const released = releaseAutomationLocalExecution(
 				payload,
 				devicePubkey,
-				createAutomationStore(getSessionsHandle().db),
+				createAutomationStore(getUserStateHandle().db),
 			)
 			requestAutomationScheduleRefresh()
 			return { ok: true, ref: { released } }
@@ -450,7 +453,7 @@ async function runOp(
 			const recorded = recordAutomationLocalRun(
 				payload,
 				devicePubkey,
-				createAutomationStore(getSessionsHandle().db),
+				createAutomationStore(getUserStateHandle().db),
 			)
 			return {
 				ok: true,
@@ -480,7 +483,7 @@ async function runOp(
 		}
 		case "phone.notification.purge": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const db = getSessionsHandle().db
+			const db = getUserStateHandle().db
 			const ref = db.transaction(() => {
 				const result = purgePhoneNotificationHistory(payload, devicePubkey, db)
 				const automationEvents = purgeAutomationEventObservations(db, devicePubkey, new Set(["notifications"]))
@@ -497,7 +500,7 @@ async function runOp(
 		}
 		case "phone.device.command.result": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const handle = getSessionsHandle()
+			const handle = getUserStateHandle()
 			return handle.db.transaction(() => {
 				const completed = completePhoneDeviceCommand(payload, devicePubkey, Date.now(), handle.db)
 				const run =
@@ -700,7 +703,7 @@ async function runOp(
 		}
 		case "phone.context.purge": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const db = getSessionsHandle().db
+			const db = getUserStateHandle().db
 			let categories: Set<string> | null = null
 			if (payload.scope === "all") categories = new Set(["location", "activity", "device_state"])
 			else if (payload.scope === "location") categories = new Set(["location"])
@@ -723,7 +726,7 @@ async function runOp(
 		}
 		case "phone.health.purge": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const db = getSessionsHandle().db
+			const db = getUserStateHandle().db
 			const ref = db.transaction(() => {
 				const result = purgePhoneHealth(payload, devicePubkey, db)
 				const automationEvents =
@@ -874,11 +877,9 @@ function chatSteer(payload: Record<string, unknown>): WriteResult {
 	const normalized = normalizeContent(content)
 	if (displayText(normalized).trim().length === 0) return { ok: false, error: "content_empty" }
 
-	const userDb = getSessionsHandle()
-	const now = Date.now()
-	const inserted = userDb.stmts.insertMessage.run(sessionId, "user", content, now)
-	userDb.stmts.bumpSession.run(now, sessionId)
-	const messageId = inserted.lastInsertRowid as number
+	const inserted = chatStore().appendMessage(sessionId, "user", normalized)
+	if (!inserted) return { ok: false, error: "session_not_found" }
+	const messageId = inserted.id
 	enqueueSteer(run, { messageId, content: normalized })
 	return {
 		ok: true,
@@ -900,8 +901,11 @@ function messageReact(payload: Record<string, unknown>): WriteResult {
 	const messageId = num(payload.messageId)
 	const type = str(payload.type)
 	if (messageId === null || !type) return { ok: false, error: "message_id_and_type_required" }
-	const userDb = getSessionsHandle()
-	userDb.stmts.upsertReaction.run(messageId, type, Date.now())
+	const found = chatStore().findMessage(messageId)
+	if (!found) return { ok: false, error: "message_not_found" }
+	chatStore().updateMessage(found.chat.metadata.id, messageId, (message) => {
+		message.reaction = type
+	})
 	return { ok: true, ref: { messageId } }
 }
 
@@ -1177,8 +1181,8 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	purgePhoneContactsForDevice(device.pubkey)
 	purgePhoneContextForDevice(device.pubkey)
 	purgePhoneHealthForDevice(device.pubkey)
-	purgePhoneAutomationObservationsForDevice(getSessionsHandle().db, device.pubkey)
-	revokeAutomationLocalGrantsForDevice(getSessionsHandle().db, device.pubkey)
+	purgePhoneAutomationObservationsForDevice(getUserStateHandle().db, device.pubkey)
+	revokeAutomationLocalGrantsForDevice(getUserStateHandle().db, device.pubkey)
 	return { ok: true, ref: { id, cancelledCommands } }
 }
 
@@ -1193,8 +1197,8 @@ function deviceRevokeAll(userId: string): WriteResult {
 			purgePhoneContactsForDevice(device.pubkey)
 			purgePhoneContextForDevice(device.pubkey)
 			purgePhoneHealthForDevice(device.pubkey)
-			purgePhoneAutomationObservationsForDevice(getSessionsHandle().db, device.pubkey)
-			revokeAutomationLocalGrantsForDevice(getSessionsHandle().db, device.pubkey)
+			purgePhoneAutomationObservationsForDevice(getUserStateHandle().db, device.pubkey)
+			revokeAutomationLocalGrantsForDevice(getUserStateHandle().db, device.pubkey)
 			revoked += 1
 		}
 	}

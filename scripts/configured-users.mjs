@@ -6,16 +6,6 @@ function usersRoot() {
 	return join(homedir(), ".clara", "users")
 }
 
-/** @param {string} userId */
-export function sessionDbPath(userId) {
-	return join(usersRoot(), userId, ".sessions.sqlite")
-}
-
-export function listConfiguredUserIdsWithSessionDb() {
-	const configured = listConfiguredUserIds()
-	return configured.filter((userId) => existsSync(sessionDbPath(userId)))
-}
-
 function listConfiguredUserIds() {
 	const path = join(homedir(), ".clara", "shared", "users.json")
 	if (!existsSync(path)) return []
@@ -43,4 +33,8 @@ function sanitizeUserId(value) {
 		.toLowerCase()
 		.replace(/[^a-z0-9_-]+/g, "-")
 		.replace(/^-+|-+$/g, "")
+}
+
+export function listConfiguredUserIdsWithChats() {
+	return listConfiguredUserIds().filter((userId) => existsSync(join(usersRoot(), userId, "chats")))
 }

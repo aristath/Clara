@@ -1,7 +1,8 @@
+import { parseWorkerSessionMetadata } from "./internal-sessions.ts"
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto"
-import { getSessionsHandle } from "../core/user-db"
-import { currentUserId } from "../core/users"
-import { isSystemNotificationsSession } from "../notifications/constants"
+import { chatStore, type FileChatStore } from "./file-store.ts"
+import { currentUserId } from "../core/users.ts"
+import { isSystemNotificationsSession } from "../notifications/constants.ts"
 
 interface PasswordVerifier {
 	algorithm: "scrypt"
@@ -60,8 +61,20 @@ export function sessionIsUnlocked(sessionId: string, userId = currentUserId()): 
 	return unlockedSessions.get(userId)?.has(sessionId) === true
 }
 
-export function sessionIsLocked(row: PrivacySessionRow, userId = currentUserId()): boolean {
-	return sessionIsPrivate(row) && !sessionIsUnlocked(row.id, userId)
+export function sessionIsLocked(row: PrivacySessionRow, userId = currentUserId(), files?: FileChatStore): boolean {
+	const visited = new Set<string>()
+	for (let current = row; ; ) {
+		if (visited.has(current.id)) return true
+		visited.add(current.id)
+		if (sessionIsPrivate(current) && !sessionIsUnlocked(current.id, userId)) return true
+		const worker = parseWorkerSessionMetadata(current.meta)
+		if (!worker) return false
+		if (worker.system.ownerUserId !== userId) return true
+		if (!worker.system.parentSessionId) return false
+		const parent = (files ?? chatStore(userId)).session(worker.system.parentSessionId)
+		if (!parent) return true
+		current = parent
+	}
 }
 
 export function maskedSessionName(row: Pick<PrivacySessionRow, "id" | "name">): string {
@@ -78,14 +91,10 @@ export function publicSessionPrivacy(row: PrivacySessionRow, userId = currentUse
 	}
 }
 
-export function markSessionPrivate(
-	sessionId: string,
-	password: string,
-	handle: ReturnType<typeof getSessionsHandle> = getSessionsHandle(),
-): boolean {
+export function markSessionPrivate(sessionId: string, password: string, handle: FileChatStore = chatStore()): boolean {
 	if (isSystemNotificationsSession(sessionId)) return false
 	if (!password) throw new Error("Password is required")
-	const row = handle.stmts.getSession.get(sessionId) as PrivacySessionRow | undefined
+	const row = handle.session(sessionId)
 	if (!row) return false
 	if (sessionIsLocked(row)) throw new SessionLockedError()
 	const salt = randomBytes(16).toString("base64url")
@@ -100,7 +109,10 @@ export function markSessionPrivate(
 			parameters: SCRYPT_PARAMETERS,
 		},
 	}
-	handle.stmts.updateSessionMeta.run(JSON.stringify(metadata), Date.now(), sessionId)
+	handle.update(sessionId, (chat) => {
+		chat.metadata.meta = metadata
+		chat.metadata.updated_at = Date.now()
+	})
 	lockSession(sessionId, handle, false)
 	return true
 }
@@ -108,10 +120,10 @@ export function markSessionPrivate(
 export function unlockSession(
 	sessionId: string,
 	password: string,
-	handle: ReturnType<typeof getSessionsHandle> = getSessionsHandle(),
+	handle: FileChatStore = chatStore(),
 ): "ok" | "invalid" | "not_found" {
 	if (isSystemNotificationsSession(sessionId)) return "not_found"
-	const row = handle.stmts.getSession.get(sessionId) as PrivacySessionRow | undefined
+	const row = handle.session(sessionId)
 	if (!row) return "not_found"
 	const privacy = parseSessionMetadata(row.meta).privacy
 	if (!privacy?.private) return "ok"
@@ -119,31 +131,32 @@ export function unlockSession(
 	const set = unlockedSet()
 	if (!set.has(sessionId)) {
 		set.add(sessionId)
-		handle.stmts.touchSessionPrivacy.run(sessionId)
+		handle.update(sessionId, (chat) => {
+			chat.metadata.updated_at = Math.max(Date.now(), chat.metadata.updated_at + 1)
+		})
 	}
 	return "ok"
 }
 
-export function lockSession(
-	sessionId: string,
-	handle: ReturnType<typeof getSessionsHandle> = getSessionsHandle(),
-	signalChange = true,
-): void {
+export function lockSession(sessionId: string, handle: FileChatStore = chatStore(), signalChange = true): void {
 	const changed = unlockedSet().delete(sessionId)
-	if (changed && signalChange) handle.stmts.touchSessionPrivacy.run(sessionId)
+	if (changed && signalChange)
+		handle.update(sessionId, (chat) => {
+			chat.metadata.updated_at = Math.max(Date.now(), chat.metadata.updated_at + 1)
+		})
 }
 
-export function makeSessionPublic(
-	sessionId: string,
-	handle: ReturnType<typeof getSessionsHandle> = getSessionsHandle(),
-): boolean {
+export function makeSessionPublic(sessionId: string, handle: FileChatStore = chatStore()): boolean {
 	if (isSystemNotificationsSession(sessionId)) return false
-	const row = handle.stmts.getSession.get(sessionId) as PrivacySessionRow | undefined
+	const row = handle.session(sessionId)
 	if (!row) return false
 	if (sessionIsLocked(row)) throw new SessionLockedError()
 	const metadata = parseSessionMetadata(row.meta)
 	delete metadata.privacy
-	handle.stmts.updateSessionMeta.run(JSON.stringify(metadata), Date.now(), sessionId)
+	handle.update(sessionId, (chat) => {
+		chat.metadata.meta = metadata
+		chat.metadata.updated_at = Date.now()
+	})
 	lockSession(sessionId, handle, false)
 	return true
 }

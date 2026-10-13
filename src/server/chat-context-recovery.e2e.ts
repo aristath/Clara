@@ -10,8 +10,6 @@ let directory: string
 let server: ServerType
 let baseURL: string
 let cookie = ""
-let failSummary = true
-let compactionAttempts = 0
 const modelRequests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 
 async function api(path: string, init?: RequestInit) {
@@ -35,18 +33,6 @@ beforeAll(async () => {
 		SHARED_MEMORY_USER_ID: "clara",
 		TASKS_DIR: directory + "/tasks",
 	}))
-	vi.doMock("$lib/server/chat/compaction", async () => {
-		const actual =
-			await vi.importActual<typeof import("$lib/server/chat/compaction")>("$lib/server/chat/compaction")
-		return {
-			...actual,
-			compactStoredConversation: (...args: Parameters<typeof actual.compactStoredConversation>) => {
-				compactionAttempts++
-				if (failSummary) return Promise.reject(new Error("Simulated compaction outage"))
-				return actual.compactStoredConversation(...args)
-			},
-		}
-	})
 	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
 		streamLoopProtectedChatCompletion: (
 			_client: unknown,
@@ -105,7 +91,6 @@ afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	if (directory) rmSync(directory, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
-	vi.doUnmock("$lib/server/chat/compaction")
 	vi.doUnmock("$lib/server/llm/loop-protected-chat")
 })
 
@@ -139,20 +124,19 @@ async function send(sessionId: string, text: string) {
 		.map((line) => JSON.parse(line) as { type: string; text?: string; error?: string })
 }
 
-describe("functional chat after compaction failure", () => {
-	it("answers two new messages despite a compaction outage and preserves the full old history", async () => {
+describe("functional chat with a rolling context window", () => {
+	it("answers new messages with bounded context while preserving the full Markdown history", async () => {
 		const oldReply = "x".repeat(400_000)
 		const id = await session([
 			{ role: "user", content: content("Old request") },
 			{ role: "assistant", content: content(oldReply) },
 		])
 		const first = await send(id, "Continue now")
-		expect(first.some((event) => event.type === "notice")).toBe(true)
+		expect(first.some((event) => event.type === "notice")).toBe(false)
 		expect(first.filter((event) => event.type === "error")).toEqual([])
 		expect(first.some((event) => event.type === "text" && event.text === "Reply after recovery")).toBe(true)
 		const second = await send(id, "And continue again")
 		expect(second.some((event) => event.type === "error")).toBe(false)
-		expect(compactionAttempts).toBe(1)
 		expect(modelRequests).toHaveLength(2)
 		expect(JSON.stringify(modelRequests[0].messages)).toContain("Continue now")
 		expect(JSON.stringify(modelRequests[1].messages)).toContain("And continue again")
@@ -162,23 +146,21 @@ describe("functional chat after compaction failure", () => {
 		expect(
 			rows.some((row) => row.content.parts.some((part) => part.type === "text" && part.text === oldReply)),
 		).toBe(true)
-		expect(readFileSync(join(directory, "users", "user-1", "context-recovery.jsonl"), "utf8")).toContain(
-			"Simulated compaction outage",
-		)
+		expect(readFileSync(join(directory, "users", "user-1", "chats", `${id}.md`), "utf8")).toContain(oldReply)
 	})
 
-	it("uses semantic compaction as the normal path and emits no emergency notice when it succeeds", async () => {
-		failSummary = false
+	it("does not emit summaries or modify the archive when older exchanges leave context", async () => {
 		const messages = Array.from({ length: 5 }, (_, index) => [
 			{ role: "user", content: content(`Earlier question ${index}`) },
-			{ role: "assistant", content: content("Earlier fact. ".repeat(8_000)) },
+			{ role: "assistant", content: content("Earlier fact. ".repeat(8000)) },
 		]).flat()
 		const id = await session(messages)
 		const events = await send(id, "Latest request")
-		expect(events.some((event) => event.type === "context_snapshot_committed")).toBe(true)
+		expect(events.some((event) => event.type === "context_snapshot_committed")).toBe(false)
 		expect(events.filter((event) => event.type === "notice" || event.type === "error")).toEqual([])
-		expect(JSON.stringify(modelRequests.at(-1)?.messages)).toContain("Semantic summary")
 		expect(JSON.stringify(modelRequests.at(-1)?.messages)).toContain("Latest request")
-		expect(modelRequests.at(-1)?.messages[0].content).toContain('"media_get"')
+		const archive = readFileSync(join(directory, "users", "user-1", "chats", `${id}.md`), "utf8")
+		expect(archive).toContain("Earlier question 0")
+		expect(archive).not.toContain("CONTEXT-SUMMARY")
 	})
 })

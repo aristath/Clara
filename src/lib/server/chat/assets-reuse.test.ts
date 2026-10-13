@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const state = vi.hoisted(() => ({
 	root: "",
-	handles: new Map<string, ReturnType<typeof import("../core/user-db").createSessionsDb>>(),
+	handles: new Map<string, ReturnType<typeof import("../core/user-db").createUserStateDb>>(),
 }))
 vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
@@ -17,12 +17,12 @@ vi.mock("../core/user-db", async (original) => {
 	const handle = () => state.handles.get(currentUserId())!
 	return {
 		...actual,
-		getSessionsHandle: handle,
+		getUserStateHandle: handle,
 		stmts: new Proxy({}, { get: (_target, key): unknown => Reflect.get(handle().stmts, key) as unknown }),
 	}
 })
 vi.mock("../integrations/imagegen", () => ({ generateQwenImage: vi.fn() }))
-import { createSessionsDb } from "../core/user-db"
+import { createUserStateDb } from "../core/user-db"
 import { runWithUserContext } from "../core/users"
 import {
 	getAsset,
@@ -71,7 +71,7 @@ function count(user = "alice") {
 }
 beforeEach(async () => {
 	state.root = await mkdtemp(join(tmpdir(), "clara-image-reuse-"))
-	for (const user of ["alice", "bob"]) state.handles.set(user, createSessionsDb(":memory:"))
+	for (const user of ["alice", "bob"]) state.handles.set(user, createUserStateDb(":memory:"))
 })
 afterEach(async () => {
 	for (const handle of state.handles.values()) handle.db.close()

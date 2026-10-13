@@ -16,7 +16,7 @@
 
 import { canonicalJsonLoose, canonicalSha256HexLoose, logCursor, DEFAULT_BATCH_CAP } from "@clara/pipe"
 import type { SyncCursors } from "@clara/pipe"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import type { AppHandle } from "$lib/server/core/app-db/index"
 import { getAppHandle } from "$lib/server/core/app-db/index"
 import { getTodoHandle } from "$lib/server/todos/store"
@@ -38,11 +38,10 @@ import { repairPendingChatTitles } from "$lib/server/chat/titles"
 import { chatVoiceSettings } from "$lib/server/chat/voice-settings"
 import { publicSessionPrivacy } from "$lib/server/chat/privacy"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "$lib/server/notifications/constants"
-import {
-	AUTONOMY_SESSION_META_PATH,
-	AUTONOMY_SESSION_META_VALUE,
-	WORKER_SESSION_META_VALUE,
-} from "$lib/server/chat/internal-sessions"
+import { isInternalSessionMetadata } from "$lib/server/chat/internal-sessions"
+import { chatStore, fileSessionRecord, type FileChatStore } from "$lib/server/chat/file-store"
+import { allChatRunRecords } from "$lib/server/observability/chat-run-history"
+import { reconcileChatSync } from "$lib/server/chat/file-sync"
 
 export interface SyncResult {
 	entities: Record<string, unknown>
@@ -52,18 +51,20 @@ export interface SyncResult {
 
 /** Injectable store handles (tests build temp DBs; production uses the globals). */
 export interface SyncStores {
-	userDb: ReturnType<typeof getSessionsHandle>
+	userDb: ReturnType<typeof getUserStateHandle>
 	appDb: AppHandle
 	todoDb: TodoHandle
 	eventDb: EventHandle
+	chats: FileChatStore
 }
 
 export function defaultStores(): SyncStores {
 	return {
-		userDb: getSessionsHandle(),
+		userDb: getUserStateHandle(),
 		appDb: getAppHandle(),
 		todoDb: getTodoHandle(),
 		eventDb: getEventHandle(),
+		chats: chatStore(),
 	}
 }
 
@@ -233,24 +234,6 @@ interface SqlTombstone {
 	id: number
 }
 
-function sqlDeleteDelta(
-	db: SyncStores["userDb"]["db"],
-	entity: "messages" | "runs",
-	requestedCursor: number,
-): { cursor: number; tombstones: SqlTombstone[] } {
-	// Releases before the sequence-cursor repair accidentally persisted deleted
-	// row ids here. A valid non-zero cursor must name a tombstone sequence for
-	// this entity; otherwise replay all tombstones once. Deletes are idempotent.
-	const cursorIsValid =
-		requestedCursor === 0 ||
-		db.prepare(`SELECT 1 FROM sync_deletes WHERE entity = ? AND seq = ?`).get(entity, requestedCursor) !== undefined
-	const cursor = cursorIsValid ? requestedCursor : 0
-	const tombstones = db
-		.prepare(`SELECT seq, id FROM sync_deletes WHERE entity = ? AND seq > ? ORDER BY seq`)
-		.all(entity, cursor) as SqlTombstone[]
-	return { cursor, tombstones }
-}
-
 function logDeltaFromRows(
 	cursor: { id: number; del: number },
 	newIds: number[],
@@ -284,30 +267,22 @@ function rowKey(row: Record<string, unknown>): string {
 	return typeof id === "string" ? id : typeof id === "number" ? String(id) : ""
 }
 
-function sessionRows(userDb: SyncStores["userDb"]): Record<string, unknown>[] {
-	repairPendingChatTitles(userDb)
-	const rows = userDb.db
-		.prepare(
-			`SELECT id, name, agent_id, created_at, updated_at, archived_at, meta
-		          FROM sessions
-		          WHERE id <> ?
-		            AND COALESCE(json_extract(meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')`,
-		)
-		.all(SYSTEM_NOTIFICATIONS_SESSION_ID) as (Record<string, unknown> & {
-		id: string
-		name: string
-		meta?: string | null
-	})[]
-	return rows.map(({ meta: _meta, ...row }) => {
-		const privacy = publicSessionPrivacy({ id: row.id, name: row.name, meta: _meta })
-		return {
-			...row,
-			...chatVoiceSettings({ id: row.id, meta: _meta, archived_at: row.archived_at as number | null }),
-			name: privacy.name,
-			private: privacy.private,
-			locked: privacy.locked,
-		}
-	})
+function sessionRows(files: FileChatStore): Record<string, unknown>[] {
+	repairPendingChatTitles(files)
+	return files
+		.list()
+		.map(fileSessionRecord)
+		.filter((row) => row.id !== SYSTEM_NOTIFICATIONS_SESSION_ID && !isInternalSessionMetadata(row.meta))
+		.map(({ meta, latest_message: _, ...row }) => {
+			const privacy = publicSessionPrivacy({ ...row, meta })
+			return {
+				...row,
+				...chatVoiceSettings({ ...row, meta }),
+				name: privacy.name,
+				private: privacy.private,
+				locked: privacy.locked,
+			}
+		})
 }
 
 function automationRows(
@@ -371,7 +346,7 @@ async function collectStateRows(
 ): Promise<Record<string, Record<string, unknown>[]>> {
 	const { userDb, appDb, todoDb, eventDb } = stores
 	const settings = await loadSettings()
-	const sessions = sessionRows(userDb)
+	const sessions = sessionRows(stores.chats)
 	const assets = userDb.db
 		.prepare(
 			`SELECT id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at FROM assets`,
@@ -423,23 +398,7 @@ async function collectStateRows(
 		: []
 	const contextPlaces = devicePubkey ? listPhonePlaces(devicePubkey, userDb.db) : []
 	const automations = automationRows(userDb, devicePubkey)
-	const contextSummaries = (
-		userDb.db
-			.prepare(
-				`SELECT m.session_id, m.id AS summary_message_id, m.created_at,
-			        ms.hierarchy_level, COUNT(r.raw_message_id) AS source_message_count,
-			        MAX(r.raw_message_id) AS covered_through_message_id
-				 FROM session_context_state s
-				 JOIN sessions chat_session ON chat_session.id = s.session_id
-				 JOIN context_snapshot_items i ON i.snapshot_id = s.active_snapshot_id
-			 JOIN messages m ON m.id = i.message_id AND m.kind = 'summary'
-			 JOIN message_summaries ms ON ms.summary_message_id = m.id
-				 JOIN summary_raw_sources r ON r.summary_message_id = m.id
-				 WHERE COALESCE(json_extract(chat_session.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
-				 GROUP BY m.session_id, m.id, m.created_at, ms.hierarchy_level`,
-			)
-			.all() as Record<string, unknown>[]
-	).map((row) => ({ id: `${String(row.session_id)}:${String(row.summary_message_id)}`, ...row }))
+	const contextSummaries: Record<string, unknown>[] = []
 
 	return {
 		sessions,
@@ -486,7 +445,7 @@ export function redactedSettings(settings: Settings): Record<string, unknown> {
 		userPreferences: {
 			contextSize: typeof settings.contextSize === "number" ? settings.contextSize : null,
 			workspace: typeof settings.workspace === "string" ? settings.workspace : null,
-			contextCompaction: isRecord(settings.contextCompaction) ? settings.contextCompaction : null,
+			contextCompaction: null,
 			memoryContext: isRecord(settings.memoryContext) ? settings.memoryContext : null,
 		},
 	}
@@ -507,211 +466,106 @@ export async function computeUserSync(
 	devicePubkey?: string,
 	messageHistory: "all" | "on-demand" = "all",
 ): Promise<SyncResult> {
-	const { userDb } = stores
 	const entities: Record<string, unknown> = {}
-
-	// --- Log class ---------------------------------------------------------
-	let remaining = batchCap
-
-	// messages
-	{
-		const requestedCursor = logCursor(cursors.messages)
-		if (messageHistory === "on-demand" && cursors.messages == null) {
-			const messageHighWater =
-				(
-					userDb.db.prepare(`SELECT MAX(id) AS id FROM messages`).get() as {
-						id: number | null
-					}
-				).id ?? 0
-			const deleteHighWater =
-				(
-					userDb.db.prepare(`SELECT MAX(seq) AS seq FROM sync_deletes WHERE entity = 'messages'`).get() as {
-						seq: number | null
-					}
-				).seq ?? 0
-			const updateHighWater =
-				(
-					userDb.db.prepare(`SELECT MAX(seq) AS seq FROM sync_updates WHERE entity = 'messages'`).get() as {
-						seq: number | null
-					}
-				).seq ?? 0
-			entities.messages = {
+	const allChats = stores.chats.list()
+	const visibleChats = allChats.filter(
+		(chat) =>
+			chat.metadata.id !== SYSTEM_NOTIFICATIONS_SESSION_ID &&
+			!isInternalSessionMetadata(JSON.stringify(chat.metadata.meta)),
+	)
+	const messages = new Map(
+		visibleChats.flatMap((chat) =>
+			chat.messages
+				.filter((m) => m.kind !== "summary" && m.state === "final")
+				.map((m) => [m.id, mapMessage({ ...m, content: JSON.stringify(m.content) })] as const),
+		),
+	)
+	const runs = new Map(
+		allChatRunRecords(stores.chats.directory)
+			.filter((run) => !run.refId || !isInternalSessionMetadata(stores.chats.session(run.refId)?.meta))
+			.map((run) => [
+				run.sequenceId,
+				mapRun({
+					rowid: run.sequenceId,
+					id: run.id,
+					title: run.title,
+					ref_id: run.refId,
+					status: run.status,
+					summary: run.summary,
+					error: run.error,
+					created_at: run.createdAt,
+					updated_at: run.updatedAt,
+				}),
+			]),
+	)
+	let remaining = Math.max(1, Math.floor(batchCap))
+	let truncated = false
+	for (const [entity, rows] of [
+		["messages", messages],
+		["runs", runs],
+	] as const) {
+		const requested = logCursor(cursors[entity])
+		const appendHighWater =
+			entity === "messages"
+				? allChats.reduce(
+						(maximum, chat) =>
+							chat.messages.reduce((value, message) => Math.max(value, message.id), maximum),
+						0,
+					)
+				: allChatRunRecords(stores.chats.directory).reduce(
+						(maximum, run) => Math.max(maximum, run.sequenceId),
+						0,
+					)
+		const index = reconcileChatSync(stores.chats.directory, entity, rows, appendHighWater)
+		if (entity === "messages" && messageHistory === "on-demand" && cursors.messages == null) {
+			entities[entity] = {
 				kind: "log",
 				added: [],
 				deleted: [],
-				cursor: { id: messageHighWater, del: deleteHighWater, upd: updateHighWater },
+				cursor: { id: index.highWater, del: index.sequence, upd: index.sequence },
 			}
-		} else {
-			const deletes = sqlDeleteDelta(userDb.db, "messages", requestedCursor.del)
-			const cursor = { ...requestedCursor, del: deletes.cursor }
-			const appendHighWater =
-				(
-					userDb.db.prepare(`SELECT MAX(id) AS id FROM messages`).get() as {
-						id: number | null
-					}
-				).id ?? cursor.id
-			// Capture a stable update watermark before reading current rows. Updates at
-			// or below it for rows beyond the append cursor are already represented by
-			// those rows' current content, even when append paging delivers them later.
-			const updateCursor = cursor.upd ?? 0
-			const updateHighWater =
-				(
-					userDb.db.prepare(`SELECT MAX(seq) AS seq FROM sync_updates WHERE entity = 'messages'`).get() as {
-						seq: number | null
-					}
-				).seq ?? updateCursor
-			const rows = userDb.db
-				.prepare(
-					`SELECT m.* FROM messages m
-					 JOIN sessions s ON s.id = m.session_id
-					 WHERE m.id > ? AND m.session_id <> ? AND m.kind = 'raw' AND m.state = 'final'
-					   AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
-					 ORDER BY m.id`,
-				)
-				.all(cursor.id, SYSTEM_NOTIFICATIONS_SESSION_ID) as Record<string, unknown>[]
-			const byId = new Map(rows.map((r) => [r.id as number, r]))
-			const newIds = rows.map((r) => r.id as number)
-			const { delta, truncated, used } = logDeltaFromRows(
-				cursor,
-				newIds,
-				byId,
-				mapMessage,
-				deletes.tombstones,
-				remaining,
-			)
-			if (!truncated) delta.cursor.id = Math.max(delta.cursor.id, appendHighWater)
-			remaining -= used
-
-			// Assistant rows are created before streaming and updated in place as the
-			// response and structured tool parts arrive. Their numeric id therefore
-			// cannot reveal revisions to an already-caught-up phone. The update cursor
-			// reports those revisions as ordinary upserts. Events for ids beyond the
-			// client's incoming append cursor are skipped: the append path sends those
-			// rows with their current content, so replaying their entire update history
-			// would only delay a fresh phone over the pipe.
-			const updateEvents = userDb.db
-				.prepare(
-					`SELECT u.seq AS update_seq, m.id, m.session_id, m.role, m.content, m.created_at
-					 FROM sync_updates u
-					 JOIN messages m ON m.id = u.id
-					 JOIN sessions s ON s.id = m.session_id
-					 WHERE u.entity = 'messages' AND u.seq > ? AND u.seq <= ? AND m.id <= ?
-					   AND m.session_id <> ?
-					   AND m.kind = 'raw' AND m.state = 'final'
-					   AND COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}')
-				 ORDER BY u.seq
-				 LIMIT ?`,
-				)
-				.all(
-					updateCursor,
-					updateHighWater,
-					requestedCursor.id,
-					SYSTEM_NOTIFICATIONS_SESSION_ID,
-					remaining + 1,
-				) as Record<string, unknown>[]
-			const takenUpdates = updateEvents.slice(0, remaining)
-			const updatesTruncated = takenUpdates.length < updateEvents.length
-			const updatedRows = takenUpdates.map(mapMessage)
-			const nextUpdateCursor =
-				updatesTruncated && takenUpdates.length > 0
-					? (takenUpdates[takenUpdates.length - 1].update_seq as number)
-					: updatesTruncated
-						? updateCursor
-						: Math.max(updateCursor, updateHighWater)
-			entities.messages = {
-				kind: "log",
-				...delta,
-				added: [...delta.added, ...updatedRows],
-				cursor: { ...delta.cursor, upd: nextUpdateCursor },
-			}
-			remaining -= takenUpdates.length
-			if (truncated || updatesTruncated) {
-				const runsCursor = logCursor(cursors.runs)
-				entities.runs = {
-					kind: "log",
-					added: [],
-					deleted: [],
-					cursor: runsCursor,
-				}
-				await addStateEntities(entities, cursors, stores, devicePubkey)
-				const batchSha256 = await canonicalSha256HexLoose(entities)
-				return { entities, batchSha256, truncated: true }
-			}
+			continue
 		}
-	}
-
-	// runs (hidden rowid is the cursor)
-	{
-		const requestedCursor = logCursor(cursors.runs)
-		const deletes = sqlDeleteDelta(userDb.db, "runs", requestedCursor.del)
-		const cursor = { ...requestedCursor, del: deletes.cursor }
-		const appendHighWater =
-			(
-				userDb.db.prepare(`SELECT MAX(rowid) AS id FROM chat_run_records`).get() as {
-					id: number | null
-				}
-			).id ?? cursor.id
-		const updateCursor = cursor.upd ?? 0
-		const updateHighWater =
-			(
-				userDb.db.prepare(`SELECT MAX(seq) AS seq FROM sync_updates WHERE entity = 'runs'`).get() as {
-					seq: number | null
-				}
-			).seq ?? updateCursor
-		const rows = userDb.db
-			.prepare(
-				`SELECT r.rowid, r.* FROM chat_run_records r
-				 LEFT JOIN sessions s ON s.id = r.ref_id
-				 WHERE r.rowid > ?
-				   AND (s.id IS NULL
-				     OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}'))
-				 ORDER BY r.rowid`,
-			)
-			.all(cursor.id) as Record<string, unknown>[]
-		const byId = new Map(rows.map((r) => [r.rowid as number, r]))
-		const newIds = rows.map((r) => r.rowid as number)
-		const { delta, truncated, used } = logDeltaFromRows(cursor, newIds, byId, mapRun, deletes.tombstones, remaining)
-		if (!truncated) delta.cursor.id = Math.max(delta.cursor.id, appendHighWater)
-		remaining -= used
-		const updateEvents = userDb.db
-			.prepare(
-				`SELECT u.seq AS update_seq, r.rowid, r.*
-				 FROM sync_updates u
-				 JOIN chat_run_records r ON r.rowid = u.id
-				 LEFT JOIN sessions s ON s.id = r.ref_id
-				 WHERE u.entity = 'runs' AND u.seq > ? AND u.seq <= ? AND r.rowid <= ?
-				   AND (s.id IS NULL
-				     OR COALESCE(json_extract(s.meta, '${AUTONOMY_SESSION_META_PATH}'), '') NOT IN ('${AUTONOMY_SESSION_META_VALUE}', '${WORKER_SESSION_META_VALUE}'))
-				 ORDER BY u.seq
-				 LIMIT ?`,
-			)
-			.all(updateCursor, updateHighWater, requestedCursor.id, remaining + 1) as Record<string, unknown>[]
-		const takenUpdates = updateEvents.slice(0, remaining)
-		const updatesTruncated = takenUpdates.length < updateEvents.length
-		const nextUpdateCursor =
-			updatesTruncated && takenUpdates.length > 0
-				? (takenUpdates[takenUpdates.length - 1].update_seq as number)
-				: updatesTruncated
-					? updateCursor
-					: Math.max(updateCursor, updateHighWater)
-		entities.runs = {
+		if (truncated) {
+			entities[entity] = { kind: "log", added: [], deleted: [], cursor: requested }
+			continue
+		}
+		const newIds = [...rows.keys()].filter((id) => id > requested.id).sort((a, b) => a - b)
+		const deleteCursor =
+			requested.del === 0 ||
+			requested.del === index.sequence ||
+			index.deletes.some((event) => event.seq === requested.del) ||
+			index.updates.some((event) => event.seq === requested.del)
+				? requested.del
+				: 0
+		const deleted = index.deletes.filter((event) => event.seq > deleteCursor && !rows.has(event.id))
+		const result = logDeltaFromRows(
+			{ ...requested, del: deleteCursor },
+			newIds,
+			rows,
+			(row) => row,
+			deleted,
+			remaining,
+		)
+		remaining -= result.used
+		if (!result.truncated) result.delta.cursor.id = Math.max(requested.id, index.highWater)
+		const revisions = index.updates.filter(
+			(event) => event.seq > (requested.upd ?? 0) && event.id <= requested.id && rows.has(event.id),
+		)
+		const taken = revisions.slice(0, remaining)
+		const updatesTruncated = taken.length < revisions.length
+		const upd = updatesTruncated
+			? (taken.at(-1)?.seq ?? requested.upd ?? 0)
+			: Math.max(requested.upd ?? 0, index.sequence)
+		entities[entity] = {
 			kind: "log",
-			...delta,
-			added: [...delta.added, ...takenUpdates.map(mapRun)],
-			cursor: { ...delta.cursor, upd: nextUpdateCursor },
+			...result.delta,
+			added: [...result.delta.added, ...taken.map((event) => rows.get(event.id)!)],
+			cursor: { ...result.delta.cursor, del: Math.max(result.delta.cursor.del, index.sequence), upd },
 		}
-		if (truncated || updatesTruncated) {
-			await addStateEntities(entities, cursors, stores, devicePubkey)
-			const batchSha256 = await canonicalSha256HexLoose(entities)
-			return { entities, batchSha256, truncated: true }
-		}
+		remaining -= taken.length
+		truncated ||= result.truncated || updatesTruncated
 	}
-
-	// State remains current even while a large append-only history is paging.
-	// Otherwise a fresh todo/event can be acknowledged yet remain invisible
-	// until every historical message batch has crossed the pipe.
 	await addStateEntities(entities, cursors, stores, devicePubkey)
-
-	const batchSha256 = await canonicalSha256HexLoose(entities)
-	return { entities, batchSha256, truncated: false }
+	return { entities, batchSha256: await canonicalSha256HexLoose(entities), truncated }
 }

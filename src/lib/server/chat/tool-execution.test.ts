@@ -295,7 +295,7 @@ describe("executeToolCalls", () => {
 		expect(messages[0].content).toContain('Tool "run_shell" is denied for Autonomy')
 	})
 
-	it("materializes tool results before persisting or returning them", async () => {
+	it("archives the complete tool result while returning a bounded model reference", async () => {
 		const oversized = "x".repeat(70_000)
 		const onParts = vi.fn()
 		mocks.materializeToolResult.mockResolvedValueOnce({
@@ -322,8 +322,8 @@ describe("executeToolCalls", () => {
 		expect(messages[0].content).toContain("Saved at @/tool-results/result.txt")
 		expect(messages[0].content).not.toContain(oversized)
 		const trace = JSON.stringify(onParts.mock.calls)
-		expect(trace).toContain("Saved at @/tool-results/result.txt")
-		expect(trace).not.toContain(oversized)
+		expect(trace).not.toContain("Saved at @/tool-results/result.txt")
+		expect(trace).toContain(oversized)
 	})
 
 	it("keeps the exact result inline when materialization itself fails", async () => {

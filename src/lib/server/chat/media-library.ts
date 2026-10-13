@@ -1,6 +1,6 @@
 import { join } from "node:path"
 import type { Asset, MediaLibraryItem, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
-import { getSessionsHandle } from "../core/user-db"
+import { getUserStateHandle } from "../core/user-db"
 import { loadSettings, saveUserPreferences } from "../core/settings"
 import {
 	breathingPresetDir,
@@ -56,7 +56,7 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 	const search = filenameSearch(options.search?.trim() ?? "")
 	const tags = mediaLabels(options.tags, "tags")
 	const people = mediaLabels(options.people, "people")
-	const db = getSessionsHandle().db
+	const db = getUserStateHandle().db
 	if (search || tags.length || people.length || keywords.length)
 		db.function("media_casefold", { deterministic: true }, (value: unknown) => filenameSearch(String(value)))
 	if (search) {
@@ -149,7 +149,7 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 /** Vocabulary comes from owned media already bearing the requested tag. */
 export async function getAvailableAssetTags(existingTag: string): Promise<string[]> {
 	const filter = filenameSearch(existingTag.trim())
-	const db = getSessionsHandle().db
+	const db = getUserStateHandle().db
 	db.function("media_casefold", { deterministic: true }, (value: unknown) => filenameSearch(String(value)))
 	const rows = db
 		.prepare(
@@ -234,7 +234,7 @@ export async function updateMedia(id: string, value: unknown): Promise<Asset | n
 			columns.push(`${field} = ?`)
 			bindings.push(field === "people" || field === "tags" ? JSON.stringify(value) : (value as string))
 		}
-		getSessionsHandle()
+		getUserStateHandle()
 			.db.prepare(`UPDATE assets SET ${columns.join(", ")} WHERE id = ?`)
 			.run(...bindings, id)
 		return getAsset(id)

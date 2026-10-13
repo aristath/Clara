@@ -1,24 +1,22 @@
-import { db, getSessionsHandle, stmts } from "../core/user-db"
+import { clearQueueRecords } from "./queue-store"
+import { chatStore, fileSessionRecord } from "./file-store"
 import {
 	displayText,
 	normalizeContent,
 	parseStoredContent,
-	serializeContent,
+	messageHasContent,
 	type MessageContent,
 	type MessageRole,
 } from "$lib/types/chat"
-import { queueChatEmbeddingIndex } from "./search"
 import { assignFallbackChatTitle, EMPTY_CHAT_TITLE, fallbackChatTitle, repairPendingChatTitles } from "./titles"
-import { lockSession, publicSessionPrivacy, sessionIsLocked, SessionLockedError } from "./privacy"
+import { lockSession, publicSessionPrivacy, sessionIsLocked, SessionLockedError, parseSessionMetadata } from "./privacy"
 import { isSystemNotificationsSession } from "../notifications/constants"
-import { isAutonomySessionMetadata } from "./internal-sessions"
+import { isInternalSessionMetadata, isAutonomySessionMetadata } from "./internal-sessions"
 import { chatVoiceSettings } from "./voice-settings"
-import { parseSessionMetadata } from "./privacy"
 import type { VoiceListeningMode } from "@clara/shared"
 import { sessionAdvancedToolsEnabled } from "./advanced-tools"
-import { GoalStore } from "./goals"
+import { sessionGoalStore } from "./goals"
 import { abortChatRun, getActiveOrRecentChatRun } from "./run-state"
-
 export interface SessionRow {
 	id: string
 	name: string
@@ -46,13 +44,20 @@ export interface StoredChatMessage {
 }
 
 export function listChatSessions(archived: boolean): SessionRow[] {
-	repairPendingChatTitles(getSessionsHandle())
-	const rows = (archived ? stmts.listArchivedSessions : stmts.listSessions).all() as (SessionRow & {
-		latest_message: string | null
-	})[]
-	return rows.map(publicChatSession)
+	const store = chatStore()
+	repairPendingChatTitles(store)
+	return store
+		.list()
+		.map(fileSessionRecord)
+		.filter(
+			(row) =>
+				!isSystemNotificationsSession(row.id) &&
+				!isInternalSessionMetadata(row.meta) &&
+				Boolean(row.archived_at) === archived,
+		)
+		.sort((a, b) => b.updated_at - a.updated_at || a.id.localeCompare(b.id))
+		.map(publicChatSession)
 }
-
 export function publicChatSession(session: SessionRow): SessionRow {
 	const privacy = publicSessionPrivacy(session)
 	const effort = parseSessionMetadata(session.meta).reasoning_effort
@@ -91,22 +96,28 @@ export function chatSessionIsLocked(id: string): boolean {
 }
 
 export function createChatSession(name: unknown): SessionRow {
-	const id = crypto.randomUUID()
-	const now = Date.now()
+	const store = chatStore()
+	const id = crypto.randomUUID(),
+		now = Date.now()
 	const explicitName = typeof name === "string" ? name.trim() : ""
-	const displayName = explicitName || EMPTY_CHAT_TITLE
-
-	stmts.insertSession.run(id, displayName, now, now, null)
-	if (!explicitName) stmts.markSessionNamePending.run(id)
-	return stmts.getSession.get(id) as SessionRow
+	store.create({
+		format: 1,
+		id,
+		name: explicitName || EMPTY_CHAT_TITLE,
+		name_source: explicitName ? "manual" : "pending",
+		created_at: now,
+		updated_at: now,
+		agent_id: null,
+		archived_at: null,
+		meta: {},
+	})
+	return store.session(id)!
 }
-
 export function getChatSession(id: string): SessionRow | null {
 	if (isSystemNotificationsSession(id)) return null
-	const session = (stmts.getSession.get(id) as SessionRow | undefined) ?? null
+	const session = chatStore().session(id)
 	return session && !isAutonomySessionMetadata(session.meta) ? session : null
 }
-
 export function updateChatSession(
 	id: string,
 	changes: {
@@ -118,7 +129,8 @@ export function updateChatSession(
 		reasoning_effort?: string | null
 	},
 ): SessionRow | null {
-	const existing = getChatSession(id)
+	const store = chatStore(),
+		existing = getChatSession(id)
 	if (!existing) return null
 	if (
 		(changes.name !== undefined ||
@@ -134,184 +146,151 @@ export function updateChatSession(
 		(changes.archived === true || (existing.archived_at && changes.archived !== false))
 	)
 		throw new Error("Unarchive this chat before enabling listening")
-
-	return db.transaction(() => {
-		const now = Date.now()
-		if (changes.listening_mode && changes.listening_mode !== "disabled") {
-			// A user's microphone has one selected conversation. Switch both
-			// preferences in this transaction so clients never see two enabled chats.
-			const others = db.prepare("SELECT id, meta FROM sessions WHERE id != ?").all(id) as {
-				id: string
-				meta: string | null
-			}[]
-			for (const other of others) {
-				const metadata = parseSessionMetadata(other.meta)
-				if (metadata.listening_mode !== "wake" && metadata.listening_mode !== "always-on") continue
-				metadata.listening_mode = "disabled"
-				stmts.updateSessionMeta.run(JSON.stringify(metadata), now, other.id)
+	const now = Date.now()
+	const changed: ReturnType<typeof store.list> = []
+	const previous = store.read(id)!
+	try {
+		store.update(id, (chat) => {
+			const meta = chat.metadata
+			if (changes.name !== undefined) {
+				const name = changes.name.trim()
+				const firstUser = chat.messages.find((message) => message.role === "user" && message.kind !== "summary")
+				meta.name = name || (firstUser ? fallbackChatTitle(displayText(firstUser.content)) : EMPTY_CHAT_TITLE)
+				meta.name_source = name ? "manual" : firstUser ? "fallback" : "pending"
 			}
-		}
-		if (changes.name !== undefined) {
-			const nextName = changes.name.trim()
-			if (nextName) {
-				stmts.updateSessionManualName.run(nextName, now, id)
-			} else {
-				const firstUser = loadChatMessages(id).find((message) => message.role === "user")
-				if (firstUser) {
-					stmts.updateSessionName.run(fallbackChatTitle(displayText(firstUser.content)), now, id)
-					stmts.markSessionNamePending.run(id)
-					assignFallbackChatTitle(getSessionsHandle(), id, firstUser.content)
-				} else {
-					stmts.updateSessionName.run(EMPTY_CHAT_TITLE, now, id)
-					stmts.markSessionNamePending.run(id)
-				}
-			}
-		}
-		if (changes.agent_id !== undefined) stmts.updateSessionAgent.run(changes.agent_id, now, id)
-		if (changes.archived !== undefined) stmts.updateSessionArchive.run(changes.archived ? now : null, now, id)
-		if (
-			changes.listening_mode !== undefined ||
-			changes.advanced_tools_enabled !== undefined ||
-			changes.reasoning_effort !== undefined ||
-			changes.archived === true
-		) {
-			const metadata = parseSessionMetadata(existing.meta)
-			if (changes.listening_mode !== undefined) metadata.listening_mode = changes.listening_mode
+			if (changes.agent_id !== undefined) meta.agent_id = changes.agent_id
+			if (changes.archived !== undefined) meta.archived_at = changes.archived ? now : null
+			if (changes.listening_mode !== undefined) meta.meta.listening_mode = changes.listening_mode
 			if (changes.advanced_tools_enabled !== undefined)
-				metadata.advanced_tools_enabled = changes.advanced_tools_enabled
-			if (changes.reasoning_effort !== undefined) metadata.reasoning_effort = changes.reasoning_effort
-			if (changes.archived === true) metadata.listening_mode = "disabled"
-			stmts.updateSessionMeta.run(JSON.stringify(metadata), now, id)
-		}
-		return getChatSession(id)
-	})()
-}
-
-export function deleteChatSession(id: string): boolean {
-	const existing = getChatSession(id)
-	if (!existing) return false
-	const goalJobs = stopConversationGoal(id)
-	lockSession(id, getSessionsHandle(), false)
-	stmts.deleteSession.run(id)
-	cancelGoalJobs(goalJobs)
-	return true
-}
-
-export function loadChatMessages(sessionId: string): StoredChatMessage[] {
-	const receipts = new Map(
-		(
-			getSessionsHandle()
-				.db.prepare(
-					"SELECT message_id, request_id FROM chat_message_queue WHERE session_id = ? AND message_id IS NOT NULL",
+				meta.meta.advanced_tools_enabled = changes.advanced_tools_enabled
+			if (changes.reasoning_effort !== undefined) meta.meta.reasoning_effort = changes.reasoning_effort
+			if (changes.archived === true) meta.meta.listening_mode = "disabled"
+			meta.updated_at = now
+		})
+		changed.push(previous)
+		if (changes.listening_mode && changes.listening_mode !== "disabled") {
+			for (const other of store.list()) {
+				if (
+					other.metadata.id === id ||
+					!["wake", "always-on"].includes(String(other.metadata.meta.listening_mode))
 				)
-				.all(sessionId) as { message_id: number; request_id: string }[]
-		).map((row) => [row.message_id, row.request_id]),
-	)
-	const rows = stmts.loadMessages.all(sessionId) as {
-		id: number
-		session_id: string
-		role: string
-		content: string
-		created_at: number
-	}[]
-	return rows.map((message) => ({
-		...message,
-		...(receipts.has(message.id) ? { request_id: receipts.get(message.id) } : {}),
-		content: parseStoredContent(message.content),
-	}))
-}
+					continue
+				const original = structuredClone(other)
+				other.metadata.meta.listening_mode = "disabled"
+				other.metadata.updated_at = now
+				store.write(other)
+				changed.push(original)
+			}
+		}
+	} catch (error) {
+		for (const original of changed.reverse()) store.write(original)
+		throw error
+	}
 
+	return getChatSession(id)
+}
+export function deleteChatSession(id: string): boolean {
+	if (!getChatSession(id)) return false
+	clearQueueRecords(id)
+	const jobs = stopConversationGoal(id)
+	lockSession(id, chatStore(), false)
+	const removed = chatStore().delete(id)
+	cancelGoalJobs(jobs)
+	return removed
+}
+export function loadChatMessages(sessionId: string): StoredChatMessage[] {
+	return chatStore()
+		.messages(sessionId, { includeStreaming: true })
+		.filter((message) => messageHasContent(message.content))
+}
 export function replaceChatMessages(sessionId: string, messages: { role: MessageRole; content: unknown }[]): boolean {
 	if (!getChatSession(sessionId)) return false
-
-	const now = Date.now()
-	db.transaction(() => {
-		resetContextHistory(sessionId)
-		stmts.deleteMessages.run(sessionId)
-		for (const message of messages) {
-			stmts.insertMessage.run(sessionId, message.role, serializeContent(normalizeContent(message.content)), now)
-		}
-		stmts.bumpSession.run(now, sessionId)
-	})()
+	const store = chatStore(),
+		now = Date.now()
+	const replacedIds = new Set(store.read(sessionId)!.messages.map((message) => message.id))
+	store.update(sessionId, (chat) => {
+		chat.messages = messages.map((message) => ({
+			id: store.nextMessageId(),
+			session_id: sessionId,
+			role: message.role,
+			content: normalizeContent(message.content),
+			created_at: now,
+			state: "final",
+			kind: "raw",
+			finalized_at: now,
+		}))
+		chat.metadata.updated_at = now
+	})
+	clearQueueRecords(sessionId, replacedIds)
 	const firstUser = messages.find((message) => message.role === "user")
-	if (firstUser) assignFallbackChatTitle(getSessionsHandle(), sessionId, firstUser.content)
-	queueChatEmbeddingIndex()
+	if (firstUser) assignFallbackChatTitle(store, sessionId, firstUser.content)
 	return true
 }
-
 export function deleteChatMessages(sessionId: string): boolean {
 	if (!getChatSession(sessionId)) return false
-	const goalJobs = stopConversationGoal(sessionId)
-
-	const now = Date.now()
-	db.transaction(() => {
-		db.prepare("DELETE FROM chat_message_queue WHERE session_id = ?").run(sessionId)
-		db.prepare("UPDATE sessions SET meta=json_remove(meta,'$.goal') WHERE id=?").run(sessionId)
-		resetContextHistory(sessionId)
-		stmts.deleteMessages.run(sessionId)
-		stmts.bumpSession.run(now, sessionId)
-	})()
-	cancelGoalJobs(goalJobs)
-	queueChatEmbeddingIndex()
+	clearQueueRecords(sessionId)
+	const jobs = stopConversationGoal(sessionId)
+	chatStore().update(sessionId, (chat) => {
+		chat.messages = []
+		delete chat.metadata.meta.goal
+		delete chat.metadata.meta.chat_queue
+		chat.metadata.updated_at = Date.now()
+	})
+	cancelGoalJobs(jobs)
 	return true
 }
-
 function stopConversationGoal(sessionId: string): string[] {
-	const ids = new GoalStore(getSessionsHandle().db).pending(sessionId).map((job) => job.id)
+	const ids = sessionGoalStore()
+		.pending(sessionId)
+		.map((job) => job.id)
 	const run = getActiveOrRecentChatRun(sessionId)
 	if (run?.status === "running") abortChatRun(run)
 	return ids
 }
-
 function cancelGoalJobs(ids: string[]): void {
 	if (!ids.length) return
 	void import("../tools/jobs/service")
 		.then(({ getToolJobExecutor }) => Promise.all(ids.map((id) => getToolJobExecutor().cancel(id))))
 		.catch((error: unknown) => console.error("Conversation goal cancellation failed:", error))
 }
-
-function resetContextHistory(sessionId: string): void {
-	db.prepare(`DELETE FROM session_context_state WHERE session_id = ?`).run(sessionId)
-	db.prepare(`DELETE FROM context_snapshots WHERE session_id = ?`).run(sessionId)
-}
-
 export function appendChatMessage(
 	sessionId: string,
 	role: MessageRole,
 	content: unknown,
 ): { id: number; created_at: number } | null {
-	if (!stmts.getSession.get(sessionId) || isSystemNotificationsSession(sessionId)) return null
-
-	const now = Date.now()
-	const result = db.transaction(() => {
-		const inserted = stmts.insertMessage.run(sessionId, role, serializeContent(normalizeContent(content)), now)
-		stmts.bumpSession.run(now, sessionId)
-		return inserted
-	})()
-	if (role === "user") assignFallbackChatTitle(getSessionsHandle(), sessionId, content)
-	queueChatEmbeddingIndex()
-
-	return { id: result.lastInsertRowid as number, created_at: now }
+	if (isSystemNotificationsSession(sessionId)) return null
+	const message = chatStore().appendMessage(sessionId, role, content)
+	if (!message) return null
+	if (role === "user") assignFallbackChatTitle(chatStore(), sessionId, content)
+	return { id: message.id, created_at: message.created_at }
 }
-
 export function getSessionReactions(sessionId: string): Record<number, string> | null {
 	if (!getChatSession(sessionId)) return null
-	const rows = stmts.getSessionReactions.all(sessionId) as { message_id: number; type: string }[]
-	const result: Record<number, string> = {}
-	for (const row of rows) result[row.message_id] = row.type
-	return result
+	return Object.fromEntries(
+		chatStore()
+			.messages(sessionId, { includeStreaming: true })
+			.filter((message) => message.reaction)
+			.map((message) => [message.id, message.reaction!]),
+	)
 }
-
 export function getMessageReaction(messageId: number): { type: string } | null {
-	return (stmts.getReaction.get(messageId) as { type: string } | undefined) ?? null
+	const value = chatStore().findMessage(messageId)?.message.reaction
+	return value ? { type: value } : null
 }
-
 export function setMessageReaction(messageId: number, type: string): boolean {
-	if (!stmts.getMessage.get(messageId)) return false
-	stmts.upsertReaction.run(messageId, type, Date.now())
+	const found = chatStore().findMessage(messageId)
+	if (!found) return false
+	chatStore().updateMessage(found.chat.metadata.id, messageId, (message) => {
+		message.reaction = type
+		message.reaction_created_at = Date.now()
+		message.reaction_processed = false
+	})
 	return true
 }
-
 export function deleteMessageReaction(messageId: number): void {
-	stmts.deleteReaction.run(messageId)
+	const found = chatStore().findMessage(messageId)
+	if (found)
+		chatStore().updateMessage(found.chat.metadata.id, messageId, (message) => {
+			delete message.reaction
+		})
 }

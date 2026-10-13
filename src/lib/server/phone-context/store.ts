@@ -1,5 +1,5 @@
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 
 export type PhoneLocationMode = "off" | "on_demand" | "background"
 export type PhoneLocationPrecision = "approximate" | "precise"
@@ -88,7 +88,7 @@ const NETWORK_TYPES = new Set(["none", "wifi", "cellular", "ethernet", "vpn", "o
 const HEADSET_STATES = new Set(["none", "wired", "bluetooth", "usb", "multiple"])
 
 function dbOrDefault(db?: DatabaseType): DatabaseType {
-	return db ?? getSessionsHandle().db
+	return db ?? getUserStateHandle().db
 }
 
 function validDevice(value: string): string {

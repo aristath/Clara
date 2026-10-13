@@ -1,5 +1,5 @@
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { subscribeActivity, type ActivityEnvelope, type ActivityListener } from "$lib/server/observability/activity"
 import { enqueueAutomationEvent, ensureAutomationEventOutbox } from "./event-outbox"
 import { getAutomationStore, type AutomationStore } from "./store"
@@ -75,7 +75,7 @@ export function stopClaraAutomationEventBridge(): void {
 
 function dependencies(input: Partial<ClaraAutomationEventBridgeDependencies>): ClaraAutomationEventBridgeDependencies {
 	return {
-		db: input.db ?? getSessionsHandle().db,
+		db: input.db ?? getUserStateHandle().db,
 		store: input.store ?? getAutomationStore(),
 		subscribe: input.subscribe ?? subscribeActivity,
 		onError: input.onError ?? ((message) => console.error(`[automations] ${message}`)),

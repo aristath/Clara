@@ -1,18 +1,22 @@
+import { resetTestChatFiles } from "./file-test-support"
+import { chatStore } from ".//file-store"
+import { fixtureSession, fixtureMessage } from ".//file-test-support"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createSessionsDb } from "../core/user-db"
+import { createUserStateDb } from "../core/user-db"
 import { GoalStore } from "./goals"
 import { ToolJobStore, type JobStatus } from "../tools/jobs/store"
 import { markSessionPrivate } from "./privacy"
 
-let handle: ReturnType<typeof createSessionsDb>
+let handle: ReturnType<typeof createUserStateDb>
 let store: GoalStore
 let jobs: ToolJobStore
 beforeEach(() => {
-	handle = createSessionsDb(":memory:")
-	for (const id of ["a", "b"]) handle.stmts.insertSession.run(id, id, 1, 1, null)
+	resetTestChatFiles(chatStore())
+	handle = createUserStateDb(":memory:")
+	for (const id of ["a", "b"]) fixtureSession(chatStore(), id, id, 1, 1, null)
 	store = new GoalStore(handle.db)
 	jobs = new ToolJobStore(handle.db)
 })
@@ -30,9 +34,9 @@ function goalJob(goalId: string, sessionId = "a") {
 }
 
 it("preserves other metadata and uses no new goal table", () => {
-	handle.db
-		.prepare("UPDATE sessions SET meta=? WHERE id='a'")
-		.run(JSON.stringify({ custom: 42, internal: { kind: "worker" } }))
+	chatStore().update("a", (chat) => {
+		chat.metadata.meta = { custom: 42, internal: { kind: "worker" } }
+	})
 	const before = handle.db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all()
 	const goal = store.create("a", "Make a story", "Three finished panels", "create-1")
 	expect(store.create("a", goal.objective, goal.done_when, "create-2").id).toBe(goal.id)
@@ -41,9 +45,11 @@ it("preserves other metadata and uses no new goal table", () => {
 	store.complete("a", goal.id, "Three verified panels: story.json")
 	expect(store.complete("a", goal.id, "retry").result).toContain("story.json")
 	expect(store.create("a", goal.objective, goal.done_when, "create-1").status).toBe("completed")
-	expect(
-		JSON.parse((handle.db.prepare("SELECT meta FROM sessions WHERE id='a'").get() as { meta: string }).meta),
-	).toMatchObject({ custom: 42, internal: { kind: "worker" }, goal: { status: "completed" } })
+	expect(chatStore().read("a")!.metadata.meta).toMatchObject({
+		custom: 42,
+		internal: { kind: "worker" },
+		goal: { status: "completed" },
+	})
 	expect(handle.db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all()).toEqual(before)
 	expect(() => store.update("a", goal.id, { status: "active" })).toThrow(/cannot be changed/)
 	expect(store.create("a", "Next", "Done").id).not.toBe(goal.id)
@@ -53,9 +59,11 @@ it("checks conversation ownership, archive and privacy before mutating", () => {
 	const goal = store.create("a", "Task", "Done")
 	expect(() => store.update("b", goal.id, { progress: "Wrong conversation" })).toThrow(/current goal/)
 	expect(() => store.create("missing", "Task", "Done")).toThrow(/unavailable/)
-	markSessionPrivate("a", "test-password", handle)
+	markSessionPrivate("a", "test-password", chatStore())
 	expect(() => store.complete("a", goal.id, "Done")).toThrow(/locked/)
-	handle.db.prepare("UPDATE sessions SET archived_at=1 WHERE id='b'").run()
+	chatStore().update("b", (chat) => {
+		chat.metadata.archived_at = 1
+	})
 	expect(() => store.create("b", "Task", "Done")).toThrow(/unavailable/)
 })
 
@@ -93,13 +101,13 @@ it("waits on owned metadata, including a job that finished before the wait was s
 })
 
 it("waits for a newer real user message, while paused and cancelled goals stay stopped", () => {
-	const first = Number(handle.stmts.insertMessage.run("a", "user", "hello", 1).lastInsertRowid)
+	const first = Number(fixtureMessage(chatStore(), "a", "user", "hello", 1))
 	const goal = store.create("a", "Task", "Done")
 	expect(goal.source_message_id).toBe(first)
 	store.update("a", goal.id, { status: "waiting", wait_for: "user" })
 	store.activateForUserReply("a", first)
 	expect(store.get("a")?.status).toBe("waiting")
-	const second = Number(handle.stmts.insertMessage.run("a", "user", "answer", 2).lastInsertRowid)
+	const second = Number(fixtureMessage(chatStore(), "a", "user", "answer", 2))
 	store.activateForUserReply("a", second)
 	expect(store.get("a")?.status).toBe("active")
 	store.update("a", goal.id, { status: "paused" })
@@ -113,9 +121,9 @@ it("waits for a newer real user message, while paused and cancelled goals stay s
 it("survives a real database close/reopen with linkage and other metadata intact", () => {
 	const dir = mkdtempSync(join(tmpdir(), "clara-goal-"))
 	const path = join(dir, "sessions.db")
-	let disk = createSessionsDb(path)
+	let disk = createUserStateDb(path)
 	try {
-		disk.stmts.insertSession.run("saved", "saved", 1, 1, null)
+		fixtureSession(chatStore(), "saved", "saved", 1, 1, null)
 		const saved = new GoalStore(disk.db).create("saved", "Persistent", "Verified")
 		new GoalStore(disk.db).update("saved", saved.id, {
 			status: "waiting",
@@ -123,7 +131,7 @@ it("survives a real database close/reopen with linkage and other metadata intact
 			progress: "Need an answer",
 		})
 		disk.db.close()
-		disk = createSessionsDb(path)
+		disk = createUserStateDb(path)
 		expect(new GoalStore(disk.db).get("saved")).toMatchObject({
 			id: saved.id,
 			status: "waiting",

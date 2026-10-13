@@ -1,3 +1,4 @@
+import { chatStore } from "./file-store"
 import { createHash } from "node:crypto"
 import type { Database } from "better-sqlite3"
 import { previewText, MODEL_RESULT_BYTES } from "../tools/result-context"
@@ -101,18 +102,12 @@ export function checkpointPage(
 	const sourceMessageIds = entries.flatMap((entry) =>
 		entry.originating_message_id == null ? [] : [entry.originating_message_id],
 	)
-	const hasMessages = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages'").get()
-	const task =
-		hasMessages && sourceMessageIds.length
-			? (db
-					.prepare(
-						"SELECT id FROM messages WHERE session_id=? AND role='user' AND id<=? ORDER BY id DESC LIMIT 1",
-					)
-					.get(
-						sessionId,
-						sourceMessageIds.reduce((first, id) => Math.min(first, id), Infinity),
-					) as { id: number } | undefined)
-			: undefined
+	const firstSource = sourceMessageIds.reduce((first, id) => Math.min(first, id), Infinity)
+	const task = sourceMessageIds.length
+		? chatStore()
+				.messages(sessionId, { includeStreaming: true })
+				.findLast((message) => message.role === "user" && message.id <= firstSource)
+		: undefined
 	const page = {
 		checkpoint_id: id,
 		task_message_id: task?.id ?? null,

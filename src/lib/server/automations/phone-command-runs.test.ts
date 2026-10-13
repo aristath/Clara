@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import {
 	cancelPhoneDeviceCommandsForDevice,
 	completePhoneDeviceCommand,
@@ -52,7 +52,7 @@ async function startRun(): Promise<AutomationRun> {
 
 describe("automation phone command settlement", () => {
 	beforeEach(() => {
-		db = createSessionsDb(":memory:").db
+		db = createUserStateDb(":memory:").db
 		store = createAutomationStore(db)
 		now = 2_000
 	})

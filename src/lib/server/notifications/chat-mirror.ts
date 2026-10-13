@@ -1,6 +1,6 @@
 import { onChatRunComplete, type ChatRun, type ChatRunStatus } from "$lib/server/chat/run-state"
 import { currentUserId, runWithUserContext } from "$lib/server/core/users"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { chatStore } from "$lib/server/chat/file-store"
 import { enqueueMobileNotification, type MobileNotificationInput } from "./store"
 import { sessionIsPrivate } from "$lib/server/chat/privacy"
 import { stripToolTraceBlocks } from "@clara/shared"
@@ -52,9 +52,7 @@ export function registerMobileNotificationMirror(): void {
 	unsubscribe = onChatRunComplete((run, status, error) => {
 		const userId = currentUserId()
 		void runWithUserContext(userId, () => {
-			const row = getSessionsHandle().stmts.getSession.get(run.sessionId) as
-				| { name?: string; meta?: string | null }
-				| undefined
+			const row = chatStore().session(run.sessionId) as { name?: string; meta?: string | null } | undefined
 			if (isInternalSessionMetadata(row?.meta)) return
 			const notification = chatCompletionNotification(
 				run,

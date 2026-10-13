@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 
 export const PHONE_CONTACT_FIELDS = [
 	"names",
@@ -308,7 +308,7 @@ export function configurePhoneContacts(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): PhoneContactPreferences {
 	const device = deviceKey(devicePubkey)
 	const enabled = boolean(payload.enabled, "enabled")
@@ -361,7 +361,7 @@ export function beginPhoneContactScan(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): { scanId: string; resumed: boolean } {
 	const device = deviceKey(devicePubkey)
 	const scanId = uuid(payload.scanId, "contact_scan_id_invalid")
@@ -405,7 +405,7 @@ export function upsertPhoneContactBatch(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): { accepted: number; duplicate: boolean } {
 	const device = deviceKey(devicePubkey)
 	const scanId = uuid(payload.scanId, "contact_scan_id_invalid")
@@ -477,7 +477,7 @@ export function finishPhoneContactScan(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): { published: number; removed: number } {
 	const device = deviceKey(devicePubkey)
 	const scanId = uuid(payload.scanId, "contact_scan_id_invalid")
@@ -568,7 +568,7 @@ export function applyPhoneContactChanges(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): { upserted: number; removed: number } {
 	const device = deviceKey(devicePubkey)
 	timestamp(now, "changes_received_at")
@@ -664,7 +664,7 @@ export function applyPhoneContactChanges(
 
 export function listPhoneContacts(
 	devicePubkey: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): StoredPhoneContact[] {
 	return db
 		.prepare(
@@ -676,7 +676,7 @@ export function listPhoneContacts(
 
 export function purgePhoneContactsForDevice(
 	devicePubkey: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): { contacts: number; preferences: number } {
 	const device = deviceKey(devicePubkey)
 	const transaction = db.transaction(() => {

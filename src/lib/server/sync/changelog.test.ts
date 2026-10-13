@@ -1,10 +1,15 @@
+import { normalizeContent } from "@clara/shared"
+import { readChatRecord, writeChatRecord } from "../chat/file-records"
+import { FileChatStore } from "../chat/file-store"
+import { chatStore } from "../chat/file-store"
+import { fixtureSession, fixtureMessage, fixtureSessionChange, fixtureRunRecord } from "../chat/file-test-support"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { canonicalSha256HexLoose } from "@clara/pipe"
 import type { SyncCursors } from "@clara/pipe"
-import { createSessionsDb, getSessionsHandle } from "$lib/server/core/user-db"
+import { createUserStateDb, getUserStateHandle } from "$lib/server/core/user-db"
 import { createAppDb } from "$lib/server/core/app-db/index"
 import type { AppHandle } from "$lib/server/core/app-db/index"
 import { createTodoDb } from "$lib/server/todos/store"
@@ -25,7 +30,6 @@ import { completePhoneDeviceCommand, queuePhoneDeviceCommand } from "$lib/server
 import { configurePhoneContext, upsertPhonePlace } from "$lib/server/phone-context/store"
 import { createAutomationStore } from "$lib/server/automations/store"
 import { claimAutomationLocalExecution } from "$lib/server/automations/local-grants"
-import { activateContextSummary } from "$lib/server/chat/context-store"
 import { autonomySessionMetadata } from "$lib/server/chat/internal-sessions"
 
 vi.mock("$lib/server/status/store", () => ({
@@ -48,7 +52,7 @@ vi.mock("$lib/server/core/settings", () => ({
 	}),
 }))
 
-type UserDb = ReturnType<typeof getSessionsHandle>
+type UserDb = ReturnType<typeof getUserStateHandle>
 
 /** The two wire delta shapes (SPEC §6) — typed here for the test assertions. */
 interface LogDelta {
@@ -99,11 +103,11 @@ function resCursors(res: SyncResponse): SyncCursors {
 
 beforeAll(() => {
 	dir = mkdtempSync(join(tmpdir(), "clara-sync-test-"))
-	userDb = createSessionsDb(join(dir, "user.sqlite"))
+	userDb = createUserStateDb(join(dir, "user.sqlite"))
 	appDb = createAppDb(join(dir, "app.sqlite"))
 	todoDb = createTodoDb(join(dir, "todos.sqlite"))
 	eventDb = createEventDb(join(dir, "events.sqlite"))
-	stores = { userDb, appDb, todoDb, eventDb }
+	stores = { userDb, appDb, todoDb, eventDb, chats: chatStore() }
 })
 
 afterAll(() => {
@@ -111,11 +115,11 @@ afterAll(() => {
 })
 
 function seedSession(id: string): void {
-	userDb.stmts.insertSession.run(id, "Session " + id, 1, 1, null)
+	fixtureSession(stores.chats, id, "Session " + id, 1, 1, null)
 }
 
 function seedMessage(sessionId: string, content: string): void {
-	userDb.stmts.insertMessage.run(sessionId, "user", content, Date.now())
+	fixtureMessage(stores.chats, sessionId, "user", content, Date.now())
 }
 
 describe("computeUserSync (SQL changelog — SPEC §6)", () => {
@@ -123,48 +127,36 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		const sessionId = "system_worker_test"
 		try {
 			seedSession(sessionId)
-			userDb.stmts.updateSessionMeta.run(
-				JSON.stringify({ system: { kind: "worker", jobId: "job", ownerUserId: "user-1" } }),
-				Date.now(),
-				sessionId,
-			)
+			fixtureSessionChange(stores.chats, sessionId, {
+				meta: JSON.parse(JSON.stringify({ system: { kind: "worker", jobId: "job", ownerUserId: "user-1" } })),
+				updated_at: Date.now(),
+			})
 			seedMessage(sessionId, "worker transcript")
-			userDb.stmts.insertRunRecord.run(
-				"worker-run",
-				"Worker",
-				sessionId,
-				"done",
-				null,
-				null,
-				Date.now(),
-				Date.now(),
-			)
+			fixtureRunRecord(stores.chats, "worker-run", "Worker", sessionId, "done", Date.now(), Date.now())
 			const response = (await computeUserSync({}, 500, stores, "worker-hidden-phone")) as unknown as SyncResponse
 			expect(stateDeltaOf(response, "sessions").snapshot?.some((row) => row.id === sessionId)).toBe(false)
 			expect(logDeltaOf(response, "messages").added.some((row) => row.session_id === sessionId)).toBe(false)
 			expect(logDeltaOf(response, "runs").added.some((row) => row.id === "worker-run")).toBe(false)
 		} finally {
-			userDb.db.prepare("DELETE FROM chat_run_records WHERE id=?").run("worker-run")
-			userDb.stmts.deleteSession.run(sessionId)
+			rmSync(join(stores.chats.directory, ".runs", "worker-run.json"), { force: true })
+			stores.chats.delete(sessionId)
 		}
 	})
 	it("does not sync internal autonomy sessions or their transcript", async () => {
 		const sessionId = "system_autonomy_generic_test"
 		try {
 			seedSession(sessionId)
-			userDb.stmts.updateSessionMeta.run(
-				JSON.stringify(autonomySessionMetadata("generic", "clara")),
-				Date.now(),
-				sessionId,
-			)
+			fixtureSessionChange(stores.chats, sessionId, {
+				meta: JSON.parse(JSON.stringify(autonomySessionMetadata("generic", "clara"))),
+				updated_at: Date.now(),
+			})
 			seedMessage(sessionId, "hidden autonomy transcript")
-			userDb.stmts.insertRunRecord.run(
+			fixtureRunRecord(
+				stores.chats,
 				"hidden-autonomy-run",
 				"Scheduled chat",
 				sessionId,
 				"done",
-				null,
-				null,
 				Date.now(),
 				Date.now(),
 			)
@@ -186,8 +178,8 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 				expect.arrayContaining([expect.objectContaining({ id: "hidden-autonomy-run" })]),
 			)
 		} finally {
-			userDb.db.prepare(`DELETE FROM chat_run_records WHERE id = ?`).run("hidden-autonomy-run")
-			userDb.stmts.deleteSession.run(sessionId)
+			rmSync(join(stores.chats.directory, ".runs", "hidden-autonomy-run.json"), { force: true })
+			stores.chats.delete(sessionId)
 		}
 	})
 
@@ -225,61 +217,20 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 					.run(notificationId)
 				userDb.db.prepare(`DELETE FROM mobile_notifications WHERE id = ?`).run(notificationId)
 			}
-			userDb.stmts.deleteSession.run("visible-session")
-			userDb.stmts.deleteSession.run("system_notifications")
-			userDb.db.prepare(`DELETE FROM sync_deletes`).run()
-		}
-	})
-	it("syncs active context-summary dividers without exposing summary content as chat messages", async () => {
-		try {
-			seedSession("summary-sync")
-			const first = Number(userDb.stmts.insertMessage.run("summary-sync", "user", "first", 1).lastInsertRowid)
-			const second = Number(
-				userDb.stmts.insertMessage.run("summary-sync", "assistant", "second", 2).lastInsertRowid,
-			)
-			const latest = Number(userDb.stmts.insertMessage.run("summary-sync", "user", "latest", 3).lastInsertRowid)
-			const summary = activateContextSummary(
-				{
-					sessionId: "summary-sync",
-					expectedSnapshotId: null,
-					content: "private compacted content",
-					sourceMessageIds: [first, second],
-					retainedMessageIds: [latest],
-					mode: "semantic",
-				},
-				userDb.db,
-			)
-			const response = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
-			const synced = stateDeltaOf(response, "contextSummaries").snapshot?.find(
-				(row) => row.summary_message_id === summary.summaryMessageId,
-			)
-			expect(synced).toMatchObject({
-				id: `summary-sync:${summary.summaryMessageId}`,
-				session_id: "summary-sync",
-				summary_message_id: summary.summaryMessageId,
-				covered_through_message_id: second,
-				source_message_count: 2,
-				hierarchy_level: 0,
-			})
-			expect(typeof synced?.created_at).toBe("number")
-		} finally {
-			userDb.stmts.deleteSession.run("summary-sync")
-			userDb.db.prepare(`DELETE FROM sync_deletes`).run()
+			stores.chats.delete("visible-session")
+			stores.chats.delete("system_notifications")
+			rmSync(join(stores.chats.directory, ".sync"), { recursive: true, force: true })
 		}
 	})
 	it("baseline sync returns everything with a verifiable checksum", async () => {
 		seedSession("s1")
 		seedMessage("s1", "hello")
 		seedMessage("s1", "world")
-		const summaryId = Number(
-			userDb.db
-				.prepare(
-					`INSERT INTO messages (session_id, role, content, kind, state, finalized_at, created_at)
-				 VALUES ('s1', 'assistant', 'internal summary', 'summary', 'final', 2, 2)`,
-				)
-				.run().lastInsertRowid,
-		)
-		userDb.stmts.insertRunRecord.run("run-1", "test run", "s1", "done", null, null, 1, 1)
+		const summaryId = fixtureMessage(stores.chats, "s1", "assistant", "internal summary", 2)
+		stores.chats.update("s1", (chat) => {
+			chat.messages.find((m) => m.id === summaryId)!.kind = "summary"
+		})
+		fixtureRunRecord(stores.chats, "run-1", "test run", "s1", "done", 1, 1)
 		todoDb.db
 			.prepare(
 				`INSERT INTO todo_items (id, title, description, done, priority, tags, due_at, sort_order, created_at, updated_at)
@@ -327,7 +278,7 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		// Log class.
 		const messages = logDeltaOf(res, "messages")
 		expect(messages.added).toHaveLength(2)
-		expect(messages.added[0].content).toBe("hello")
+		expect(messages.added[0].content).toBe(JSON.stringify(normalizeContent("hello")))
 		expect(messages.added.map((message) => message.id)).not.toContain(summaryId)
 		expect(messages.cursor).toEqual({ id: summaryId, del: 0, upd: 0 })
 		expect(messages.deleted).toEqual([])
@@ -372,12 +323,7 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		expect(snapshot?.defaultModel).toBe("test-model")
 		expect(snapshot?.soulUpdate).toEqual({ enabled: true })
 		expect((snapshot?.userPreferences as Record<string, unknown>)?.contextSize).toBe(128_000)
-		expect((snapshot?.userPreferences as Record<string, unknown>)?.contextCompaction).toEqual({
-			enabled: true,
-			reservePercent: 25,
-			keepRecentTokens: 16_000,
-			summaryMaxTokens: 8_000,
-		})
+		expect((snapshot?.userPreferences as Record<string, unknown>)?.contextCompaction).toBeNull()
 		expect((snapshot?.userPreferences as Record<string, unknown>)?.workspace).toBe("/tmp/ws")
 		const serialized = JSON.stringify(snapshot)
 		expect(serialized).not.toContain("super-secret-key")
@@ -421,7 +367,10 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 			"on-demand",
 		)) as unknown as SyncResponse
 		expect(logDeltaOf(next, "messages").added).toEqual([
-			expect.objectContaining({ session_id: "lazy-history", content: "new after pairing" }),
+			expect.objectContaining({
+				session_id: "lazy-history",
+				content: JSON.stringify(normalizeContent("new after pairing")),
+			}),
 		])
 	})
 
@@ -668,18 +617,26 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 
 	it("syncs a streaming assistant row once when it is committed", async () => {
 		seedSession("s-update")
-		const inserted = userDb.stmts.insertStreamingMessage.run("s-update", "assistant", "", Date.now())
+		const inserted = fixtureMessage(stores.chats, "s-update", "assistant", "", Date.now(), "streaming")
 		const before = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
 
-		userDb.stmts.updateMessageContent.run("final answer", inserted.lastInsertRowid)
+		stores.chats.updateMessage(stores.chats.findMessage(inserted)!.chat.metadata.id, inserted, (message) => {
+			message.content = normalizeContent("final answer")
+		})
 		const whileOpen = (await computeUserSync(resCursors(before), 500, stores)) as unknown as SyncResponse
 		expect(logDeltaOf(whileOpen, "messages").added).toEqual([])
 
-		userDb.stmts.finalizeMessage.run(Date.now(), inserted.lastInsertRowid)
+		stores.chats.updateMessage(stores.chats.findMessage(inserted)!.chat.metadata.id, inserted, (m) => {
+			m.state = "final"
+			m.finalized_at = Date.now()
+		})
 		const after = (await computeUserSync(resCursors(before), 500, stores)) as unknown as SyncResponse
 		const messages = logDeltaOf(after, "messages")
 		expect(messages.added).toEqual([
-			expect.objectContaining({ id: Number(inserted.lastInsertRowid), content: "final answer" }),
+			expect.objectContaining({
+				id: Number(inserted),
+				content: JSON.stringify(normalizeContent("final answer")),
+			}),
 		])
 		expect(messages.cursor.upd).toBeGreaterThan(0)
 
@@ -688,10 +645,16 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 	})
 
 	it("reports run completion once through the update cursor", async () => {
-		userDb.stmts.insertRunRecord.run("run-update", "chat", "s-update", "running", null, null, 1, 1)
+		fixtureRunRecord(stores.chats, "run-update", "chat", "s-update", "running", 1, 1)
 		const before = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
 
-		userDb.stmts.updateRunRecord.run("done", "finished", null, 2, "run-update")
+		const runPath = join(stores.chats.directory, ".runs", "run-update.json")
+		writeChatRecord(runPath, {
+			...readChatRecord<Record<string, unknown>>(runPath),
+			status: "done",
+			summary: "finished",
+			updatedAt: 2,
+		})
 		const after = (await computeUserSync(resCursors(before), 500, stores)) as unknown as SyncResponse
 		const runs = logDeltaOf(after, "runs")
 		expect(runs.added).toEqual([
@@ -703,51 +666,33 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		expect(logDeltaOf(replay, "runs").added).toEqual([])
 	})
 
-	it("backfills current runs once when upgrading a database without the update trigger", async () => {
-		const path = join(dir, "legacy-run-updates.sqlite")
-		const legacy = createSessionsDb(path)
-		legacy.db.exec(`DROP TRIGGER trg_sync_updates_runs`)
-		legacy.stmts.insertSession.run("s-legacy-run", "Legacy run", 1, 1, null)
-		legacy.stmts.insertRunRecord.run("run-before-trigger", "chat", "s-legacy-run", "running", null, null, 1, 1)
-		legacy.stmts.updateRunRecord.run("done", "already finished", null, 2, "run-before-trigger")
-		const row = legacy.db.prepare(`SELECT rowid FROM chat_run_records WHERE id = ?`).get("run-before-trigger") as {
-			rowid: number
-		}
-		legacy.db.close()
-
-		const upgraded = createSessionsDb(path)
-		const upgradedStores = { ...stores, userDb: upgraded }
-		try {
-			const sync = (await computeUserSync(
-				{ runs: { id: row.rowid, del: 0, upd: 0 } },
-				500,
-				upgradedStores,
-			)) as unknown as SyncResponse
-			expect(logDeltaOf(sync, "runs").added).toEqual([
-				expect.objectContaining({ id: "run-before-trigger", status: "done", summary: "already finished" }),
-			])
-			const replay = (await computeUserSync(resCursors(sync), 500, upgradedStores)) as unknown as SyncResponse
-			expect(logDeltaOf(replay, "runs").added).toEqual([])
-		} finally {
-			upgraded.db.close()
-		}
-	})
-
 	it("does not replay historical updates for rows delivered by the append snapshot", async () => {
-		const isolatedUserDb = createSessionsDb(join(dir, "fresh-message-updates.sqlite"))
-		const isolatedStores = { ...stores, userDb: isolatedUserDb }
+		const isolatedUserDb = createUserStateDb(join(dir, "fresh-message-updates.sqlite"))
+		const isolatedStores = {
+			...stores,
+			userDb: isolatedUserDb,
+			chats: new FileChatStore(join(dir, `isolated-${crypto.randomUUID()}-chats`)),
+		}
 		try {
-			isolatedUserDb.stmts.insertSession.run("s-fresh-updates", "Fresh updates", 1, 1, null)
-			const inserted = isolatedUserDb.stmts.insertMessage.run("s-fresh-updates", "assistant", "", 1)
+			fixtureSession(isolatedStores.chats, "s-fresh-updates", "Fresh updates", 1, 1, null)
+			const inserted = fixtureMessage(isolatedStores.chats, "s-fresh-updates", "assistant", "", 1)
 			for (let revision = 1; revision <= 600; revision++) {
-				isolatedUserDb.stmts.updateMessageContent.run(`revision-${revision}`, inserted.lastInsertRowid)
+				isolatedStores.chats.updateMessage(
+					isolatedStores.chats.findMessage(inserted)!.chat.metadata.id,
+					inserted,
+					(message) => {
+						message.content = normalizeContent(`revision-${revision}`)
+					},
+				)
 			}
 
 			const first = (await computeUserSync({}, 1, isolatedStores)) as unknown as SyncResponse
 			const messages = logDeltaOf(first, "messages")
 			expect(first.truncated).toBe(false)
-			expect(messages.added).toEqual([expect.objectContaining({ content: "revision-600" })])
-			expect(messages.cursor.upd).toBe(600)
+			expect(messages.added).toEqual([
+				expect.objectContaining({ content: JSON.stringify(normalizeContent("revision-600")) }),
+			])
+			expect(messages.cursor.upd).toBe(0)
 
 			const replay = (await computeUserSync(resCursors(first), 1, isolatedStores)) as unknown as SyncResponse
 			expect(logDeltaOf(replay, "messages").added).toEqual([])
@@ -764,7 +709,7 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		const cursors = resCursors(before)
 
 		// Cascade delete: the AFTER DELETE trigger on messages must fire per row.
-		userDb.stmts.deleteSession.run("s-del")
+		stores.chats.delete("s-del")
 		const after = (await computeUserSync(cursors, 500, stores)) as unknown as SyncResponse
 		expect(logDeltaOf(after, "messages").deleted).toHaveLength(2)
 
@@ -774,37 +719,57 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 	})
 
 	it("advances delete cursors by tombstone sequence rather than deleted row id", async () => {
-		const isolatedUserDb = createSessionsDb(join(dir, "sparse-message-delete.sqlite"))
-		const isolatedStores = { ...stores, userDb: isolatedUserDb }
+		const isolatedUserDb = createUserStateDb(join(dir, "sparse-message-delete.sqlite"))
+		const isolatedStores = {
+			...stores,
+			userDb: isolatedUserDb,
+			chats: new FileChatStore(join(dir, `isolated-${crypto.randomUUID()}-chats`)),
+		}
 		try {
-			isolatedUserDb.stmts.insertSession.run("s-sparse", "Sparse ids", 1, 1, null)
-			isolatedUserDb.db
-				.prepare(`INSERT INTO messages (id, session_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)`)
-				.run(1_000_000, "s-sparse", "user", "first", 1)
+			fixtureSession(isolatedStores.chats, "s-sparse", "Sparse ids", 1, 1, null)
+			isolatedStores.chats.update("s-sparse", (chat) => {
+				chat.messages.push({
+					id: 1_000_000,
+					session_id: "s-sparse",
+					role: "user",
+					content: normalizeContent("first"),
+					created_at: 1,
+					state: "final",
+				})
+			})
 			const before = (await computeUserSync({}, 500, isolatedStores)) as unknown as SyncResponse
 
-			isolatedUserDb.stmts.deleteMessages.run("s-sparse")
+			isolatedStores.chats.update("s-sparse", (chat) => {
+				chat.messages = []
+			})
 			const firstDelete = (await computeUserSync(
 				resCursors(before),
 				500,
 				isolatedStores,
 			)) as unknown as SyncResponse
 			const firstMessages = logDeltaOf(firstDelete, "messages")
-			const firstSequence = (
-				isolatedUserDb.db.prepare(`SELECT MAX(seq) AS seq FROM sync_deletes`).get() as { seq: number }
-			).seq
+			const firstSequence = firstMessages.cursor.del
 			expect(firstMessages.deleted).toEqual([1_000_000])
 			expect(firstMessages.cursor.del).toBe(firstSequence)
 
-			isolatedUserDb.db
-				.prepare(`INSERT INTO messages (id, session_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)`)
-				.run(2_000_000, "s-sparse", "user", "second", 2)
+			isolatedStores.chats.update("s-sparse", (chat) => {
+				chat.messages.push({
+					id: 2_000_000,
+					session_id: "s-sparse",
+					role: "user",
+					content: normalizeContent("second"),
+					created_at: 2,
+					state: "final",
+				})
+			})
 			const afterAdd = (await computeUserSync(
 				resCursors(firstDelete),
 				500,
 				isolatedStores,
 			)) as unknown as SyncResponse
-			isolatedUserDb.stmts.deleteMessages.run("s-sparse")
+			isolatedStores.chats.update("s-sparse", (chat) => {
+				chat.messages = []
+			})
 			const corruptedLegacyCursors = resCursors(afterAdd)
 			corruptedLegacyCursors.messages = { ...logDeltaOf(afterAdd, "messages").cursor, del: 1_000_000 }
 			const recovered = (await computeUserSync(

@@ -1,6 +1,6 @@
 import type { Database as DatabaseType } from "better-sqlite3"
 import { errorMessage } from "@clara/shared"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { getEventHandle } from "$lib/server/events/store"
 import { getTodoHandle } from "$lib/server/todos/store"
 import { evaluateAutomationEvent, type AutomationEvent, type AutomationEvaluationResult } from "./evaluator"
@@ -189,7 +189,7 @@ function dispatcherDependencies(
 
 function defaultSources(): AutomationEventSource[] {
 	return [
-		{ name: "core", db: getSessionsHandle().db },
+		{ name: "core", db: getUserStateHandle().db },
 		{ name: "todos", db: getTodoHandle().db },
 		{ name: "calendar", db: getEventHandle().db },
 	]

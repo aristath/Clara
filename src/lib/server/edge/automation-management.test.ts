@@ -17,7 +17,7 @@ vi.mock("$lib/server/core/paths", () => ({
 
 import { subscribeAutomationScheduleRefresh } from "$lib/server/automations/reschedule-signal"
 import { createAutomationStore } from "$lib/server/automations/store"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { runWithUserContext } from "$lib/server/core/users"
 import { dispatchPipeWrite } from "./bridge"
 
@@ -31,7 +31,7 @@ const LOCAL_RULE_ID = "91000000-0000-4000-8000-000000000005"
 beforeAll(() => mkdirSync(testPaths.root, { recursive: true }))
 
 afterAll(() => {
-	getSessionsHandle(USER).db.close()
+	getUserStateHandle(USER).db.close()
 	rmSync(testPaths.root, { recursive: true, force: true })
 })
 
@@ -136,7 +136,7 @@ describe("automation management Pipe writes", () => {
 		unsubscribe()
 
 		const stored = runWithUserContext(USER, () =>
-			createAutomationStore(getSessionsHandle().db).getRule(DEVICE_RULE_ID),
+			createAutomationStore(getUserStateHandle().db).getRule(DEVICE_RULE_ID),
 		)
 		if (!stored) throw new Error("expected stored automation rule")
 		expect(stored.devicePubkey).toBe(DEVICE_A)
@@ -277,7 +277,7 @@ describe("automation management Pipe writes", () => {
 
 	it("approves, denies, and cancels only runs visible to the authenticated phone", async () => {
 		const runs = runWithUserContext(USER, () => {
-			const store = createAutomationStore(getSessionsHandle().db)
+			const store = createAutomationStore(getUserStateHandle().db)
 			const ids = [
 				"92000000-0000-4000-8000-000000000001",
 				"92000000-0000-4000-8000-000000000002",

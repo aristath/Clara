@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { stdin as input } from "node:process"
 import { pathToFileURL } from "node:url"
-import { listConfiguredUserIdsWithSessionDb } from "./configured-users.mjs"
+import { listConfiguredUserIdsWithChats } from "./configured-users.mjs"
 import { listChatMemoryReviewCandidates, markChatMemoryReviewed } from "../src/lib/server/chat/memory-review.ts"
-import { getSessionsHandle } from "../src/lib/server/core/user-db.ts"
+import { chatStore } from "../src/lib/server/chat/file-store.ts"
 
 /**
  * @typedef {{
@@ -58,7 +58,7 @@ export function runChatMemoryReviewCommand(command, args, stdinText = "", deps =
 
 	if (command === "list") {
 		const limit = optionalNumber(flags.get("limit"))
-		const userIds = deps.listUserIds?.() ?? listConfiguredUserIdsWithSessionDb()
+		const userIds = deps.listUserIds?.() ?? listConfiguredUserIdsWithChats()
 		const candidates = userIds.flatMap((userId) => {
 			/** @type {Record<string, unknown>} */
 			const options = {
@@ -66,7 +66,7 @@ export function runChatMemoryReviewCommand(command, args, stdinText = "", deps =
 				windowMessages: optionalNumber(flags.get("window-messages")),
 				olderThanMinutes: optionalNumber(flags.get("older-than-minutes")),
 			}
-			if (!deps.listChatMemoryReviewCandidates) options.stmts = getSessionsHandle(userId).stmts
+			if (!deps.listChatMemoryReviewCandidates) options.files = chatStore(userId)
 			return list(options).map((candidate) => Object.assign({ user_id: userId }, candidate))
 		})
 		return JSON.stringify(candidates.slice(0, limit ?? candidates.length), null, 2)
@@ -86,7 +86,7 @@ export function runChatMemoryReviewCommand(command, args, stdinText = "", deps =
 		if (deps.markChatMemoryReviewed) {
 			mark(sessionId, throughMessageId)
 		} else {
-			mark(sessionId, throughMessageId, { stmts: getSessionsHandle(userId).stmts })
+			mark(sessionId, throughMessageId, { files: chatStore(userId) })
 		}
 		return JSON.stringify({
 			ok: true,

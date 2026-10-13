@@ -1,5 +1,6 @@
+import { reasoningSegments } from "./reasoning-text"
 import type OpenAI from "openai"
-import { estimateRequestSafetyTokens } from "./compaction"
+import { estimateRequestSafetyTokens } from "./context-budget"
 
 type Message = OpenAI.Chat.ChatCompletionMessageParam
 
@@ -17,7 +18,11 @@ function isImageObservation(message: Message): boolean {
 /** Remove archived reasoning from the model projection; the transcript is unchanged. */
 export function withoutArchivedReasoning(message: Message): Message {
 	if (message.role !== "assistant" || typeof message.content !== "string") return message
-	return { ...message, content: message.content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, "") }
+	const content = reasoningSegments(message.content, true)
+		.filter((segment) => segment.type === "MESSAGE")
+		.map((segment) => segment.body)
+		.join("")
+	return content === message.content ? message : { ...message, content }
 }
 
 /** Keep a recent window, dropping the oldest optional exchanges without summaries or persistent snapshots. */
@@ -28,12 +33,12 @@ export function rollingContext(
 		tokenLimit: number
 		protectedMessages?: Message[]
 	},
-): { messages: Message[]; omittedMessages: number; safetyTokens: number } {
+): { messages: Message[]; omittedMessages: number; safetyTokens: number; sourceMessages: Message[] } {
 	if (!Number.isFinite(options.tokenLimit) || options.tokenLimit <= 0)
 		throw new Error("Invalid rolling context budget")
 	const protectedSet = new Set(options.protectedMessages ?? [])
 	const latestUser = messages.findLast((message) => message.role === "user" && !isImageObservation(message))
-	const groups: { messages: Message[]; protected: boolean; cost: number }[] = []
+	const groups: { messages: Message[]; originals: Message[]; protected: boolean; cost: number }[] = []
 	for (let index = 0; index < messages.length; index++) {
 		const originals = [messages[index]]
 		if (
@@ -59,6 +64,7 @@ export function rollingContext(
 			)
 		groups.push({
 			messages: projected,
+			originals,
 			cost: estimateRequestSafetyTokens(projected),
 			protected: originals.some(
 				(message) =>
@@ -86,5 +92,10 @@ export function rollingContext(
 	safetyTokens = estimateRequestSafetyTokens(selected, options.tools)
 	if (safetyTokens >= options.tokenLimit)
 		throw new Error("System instructions, tools and the current request exceed the rolling context budget")
-	return { messages: selected, omittedMessages, safetyTokens }
+	return {
+		messages: selected,
+		omittedMessages,
+		safetyTokens,
+		sourceMessages: groups.flatMap((group) => (retained.has(group) ? group.originals : [])),
+	}
 }

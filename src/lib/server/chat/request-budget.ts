@@ -1,6 +1,6 @@
 import type OpenAI from "openai"
 import type { Database } from "better-sqlite3"
-import { estimateRequestSafetyTokens, contextSafetyMargin } from "./compaction"
+import { estimateRequestSafetyTokens, contextSafetyMargin } from "./context-budget"
 import { MODEL_RESULT_BYTES, boundedResultText } from "../tools/result-context"
 
 type Message = OpenAI.Chat.ChatCompletionMessageParam
@@ -61,7 +61,7 @@ export function responseReserve(contextWindow: number, requested?: number): numb
 	)
 }
 
-/** Check essential inputs before expensive compaction, then check the entire final wire request. */
+/** Check essential inputs before preparing the rolling window, then check the entire final wire request. */
 export function assertRequestBudget(
 	messages: Message[],
 	tools: OpenAI.Chat.ChatCompletionTool[],

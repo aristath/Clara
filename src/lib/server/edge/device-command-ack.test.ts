@@ -15,7 +15,7 @@ vi.mock("$lib/server/core/paths", () => ({
 	TASKS_DIR: testPaths.root + "/tasks",
 }))
 
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { runWithUserContext } from "$lib/server/core/users"
 import { evaluateAutomationEvent } from "$lib/server/automations/evaluator"
 import { createAutomationStore } from "$lib/server/automations/store"
@@ -32,14 +32,14 @@ const DEVICE = "authenticated-command-phone"
 beforeAll(() => mkdirSync(testPaths.root, { recursive: true }))
 
 afterAll(() => {
-	getSessionsHandle(USER).db.close()
+	getUserStateHandle(USER).db.close()
 	rmSync(testPaths.root, { recursive: true, force: true })
 })
 
 describe("phone command receipt Pipe write", () => {
 	it("acknowledges only the authenticated target and replays idempotently", async () => {
 		const command = runWithUserContext(USER, () => {
-			const handle = getSessionsHandle()
+			const handle = getUserStateHandle()
 			const queued = queuePhoneDeviceCommand(
 				DEVICE,
 				{ kind: "flashlight_set", enabled: true },
@@ -82,14 +82,14 @@ describe("phone command receipt Pipe write", () => {
 		).toEqual(accepted)
 
 		const events = runWithUserContext(USER, () =>
-			phoneDeviceCommandAudit(command.id, getSessionsHandle().db).map((row) => row.event),
+			phoneDeviceCommandAudit(command.id, getUserStateHandle().db).map((row) => row.event),
 		)
 		expect(events).toEqual(["queued", "offered", "acknowledged"])
 	})
 
 	it("settles the linked automation in the same transaction as a terminal result", async () => {
 		const pending = await runWithUserContext(USER, async () => {
-			const store = createAutomationStore(getSessionsHandle().db)
+			const store = createAutomationStore(getUserStateHandle().db)
 			const rule = store.createRule({
 				id: "83000000-0000-4000-8000-000000000001",
 				name: "Pause media",

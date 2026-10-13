@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import { createAutomationStore, type AutomationRuleInput, type AutomationStore } from "./store"
 import {
 	approveAndExecuteAutomationRun,
@@ -55,7 +55,7 @@ function event(input: Partial<AutomationEvent> = {}): AutomationEvent {
 
 describe("governed automation evaluator", () => {
 	beforeEach(() => {
-		db = createSessionsDb(":memory:").db
+		db = createUserStateDb(":memory:").db
 		store = createAutomationStore(db)
 		notificationId = 40
 		todoId = 90

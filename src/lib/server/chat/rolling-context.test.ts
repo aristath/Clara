@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type OpenAI from "openai"
-import { estimateRequestSafetyTokens } from "./compaction"
+import { estimateRequestSafetyTokens } from "./context-budget"
 import { rollingContext } from "./rolling-context"
 
 type Message = OpenAI.Chat.ChatCompletionMessageParam
@@ -101,4 +101,19 @@ describe("rolling context", () => {
 		expect(result.messages.some((message) => message.role === "assistant" && message.content === "")).toBe(false)
 		expect(result.omittedMessages).toBeGreaterThan(4900)
 	})
+})
+
+it("keeps reasoning-tag examples in code while excluding actual archived reasoning", () => {
+	const text =
+		"Example: `<think>literal</think>`\n```js\nconst tag = '<think>';\n```\n<think>Actual reasoning</think>Visible reply"
+	const result = rollingContext(
+		[
+			{ role: "assistant", content: text },
+			{ role: "user", content: "Next" },
+		],
+		{ tokenLimit: 4000 },
+	)
+	expect(result.messages[0].content).toContain("`<think>literal</think>`")
+	expect(result.messages[0].content).toContain("const tag = '<think>'")
+	expect(result.messages[0].content).not.toContain("Actual reasoning")
 })

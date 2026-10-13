@@ -1,9 +1,17 @@
+import { resetTestChatFiles } from "../../chat/file-test-support"
+import { fixtureRunRecord } from "../../chat/file-test-support"
+import { createQueueRecord } from "../../chat/queue-store"
+
+import { fixtureAllRows } from "../../chat/file-test-support"
+
+import { chatStore } from "../../chat/file-store"
+import { fixtureSession, fixtureMessage } from "../../chat/file-test-support"
 import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { normalizeContent, serializeContent } from "@clara/shared"
 import { currentUserId } from "../../core/users"
 import type { ToolResult } from "../types"
 import { GoalStore } from "../../chat/goals"
-type Sessions = ReturnType<typeof import("../../core/user-db").createSessionsDb>
+type Sessions = ReturnType<typeof import("../../core/user-db").createUserStateDb>
 const mocks = vi.hoisted(() => ({
 	handle: null as unknown as Sessions,
 	execute: vi.fn(),
@@ -14,7 +22,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock("../../core/user-db", async (original) => ({
 	...(await original<typeof import("../../core/user-db")>()),
-	getSessionsHandle: () => mocks.handle,
+	getUserStateHandle: () => mocks.handle,
 }))
 vi.mock("../../core/users", async (original) => ({
 	...(await original<typeof import("../../core/users")>()),
@@ -24,7 +32,7 @@ vi.mock("./backend", () => ({ executeDetachedTool: mocks.execute }))
 vi.mock("../../chat/run-state", () => ({ getChatRun: mocks.run }))
 vi.mock("../../chat/runner", () => ({ hasRunningChatRun: () => mocks.active, startPersistentChatRun: mocks.start }))
 vi.mock("../../chat/sessions", () => ({
-	getChatSession: (id: string) => mocks.handle.stmts.getSession.get(id),
+	getChatSession: (id: string) => chatStore().session(id),
 	chatSessionIsLocked: () => false,
 }))
 vi.mock("../../chat/assets", () => ({ getAsset: mocks.getAsset }))
@@ -35,15 +43,17 @@ let service: typeof import("./service")
 let owner: { userId: string; sessionId: string; runId: string; messageId: number; workspace: string }
 let resolve!: (result: ToolResult) => void
 beforeEach(async () => {
+	resetTestChatFiles(chatStore())
 	mocks.run.mockReturnValue(null)
 	vi.resetModules()
 	vi.clearAllMocks()
 	mocks.active = false
-	const { createSessionsDb } = await import("../../core/user-db")
-	mocks.handle = createSessionsDb(":memory:")
-	mocks.handle.stmts.insertSession.run("chat", "chat", 1, 1, null)
+	const { createUserStateDb } = await import("../../core/user-db")
+	mocks.handle = createUserStateDb(":memory:")
+	fixtureSession(chatStore(), "chat", "chat", 1, 1, null)
 	const messageId = Number(
-		mocks.handle.stmts.insertMessage.run(
+		fixtureMessage(
+			chatStore(),
 			"chat",
 			"assistant",
 			serializeContent({
@@ -51,7 +61,7 @@ beforeEach(async () => {
 				parts: [{ type: "tool_call", id: "call", name: "generate_image", args: {} }],
 			}),
 			Date.now(),
-		).lastInsertRowid,
+		),
 	)
 	owner = { userId: currentUserId(), sessionId: "chat", runId: "origin", messageId, workspace: "/tmp" }
 	mocks.execute.mockImplementation(
@@ -144,7 +154,10 @@ it.each(["waiting", "paused", "blocked", "cancelled"] as const)(
 	},
 )
 function persistAcknowledgement(result: ToolResult) {
-	const stored = mocks.handle.db.prepare("SELECT content FROM messages WHERE id = ?").get(owner.messageId) as {
+	const stored = fixtureAllRows(chatStore())
+		.filter((row) => row.id === owner.messageId)
+		.map(({ content }) => ({ content }))
+		.at(0) as {
 		content: string
 	}
 	const content = normalizeContent(stored.content)
@@ -154,7 +167,13 @@ function persistAcknowledgement(result: ToolResult) {
 		name: "generate_image",
 		result: `${result.text}\n${JSON.stringify(result.data)}`,
 	})
-	mocks.handle.stmts.updateMessageContent.run(serializeContent(content), owner.messageId)
+	chatStore().updateMessage(
+		chatStore().findMessage(owner.messageId)!.chat.metadata.id,
+		owner.messageId,
+		(message) => {
+			message.content = normalizeContent(serializeContent(content))
+		},
+	)
 }
 async function dispatch(mode: "async" | "wait" = "async") {
 	return service.dispatchToolJob({
@@ -182,7 +201,10 @@ it.each([
 		mimeType,
 		url: "/api/assets/image",
 	})
-	const prior = mocks.handle.db.prepare("SELECT content FROM messages WHERE id=?").get(owner.messageId) as {
+	const prior = fixtureAllRows(chatStore())
+		.filter((row) => row.id === owner.messageId)
+		.map(({ content }) => ({ content }))
+		.at(0) as {
 		content: string
 	}
 	const priorContent = normalizeContent(prior.content)
@@ -193,7 +215,13 @@ it.each([
 		mimeType,
 		url: "/api/assets/image",
 	})
-	mocks.handle.stmts.updateMessageContent.run(serializeContent(priorContent), owner.messageId)
+	chatStore().updateMessage(
+		chatStore().findMessage(owner.messageId)!.chat.metadata.id,
+		owner.messageId,
+		(message) => {
+			message.content = normalizeContent(serializeContent(priorContent))
+		},
+	)
 	resolve({ ok: true, text: "Image generated.", attachments: [{ assetId: "image", filename: "message-label.png" }] })
 	const executor = service.getToolJobExecutor()
 	await executor.wait(String(ack.data?.job_id))
@@ -201,7 +229,10 @@ it.each([
 		await executor.tick()
 		expect(executor.store.get(String(ack.data?.job_id))?.deliveredAt).not.toBeNull()
 	})
-	const row = mocks.handle.db.prepare("SELECT content FROM messages WHERE id = ?").get(owner.messageId) as {
+	const row = fixtureAllRows(chatStore())
+		.filter((row) => row.id === owner.messageId)
+		.map(({ content }) => ({ content }))
+		.at(0) as {
 		content: string
 	}
 	const parts = normalizeContent(row.content).parts
@@ -210,7 +241,10 @@ it.each([
 	expect(parts.filter((p) => p.type === "tool_result" && p.id === "call")).toHaveLength(1)
 	expect(parts.filter((p) => p.type === "tool_result" && p.id.startsWith("job-result:"))).toHaveLength(1)
 	await executor.tick()
-	const delivered = mocks.handle.db.prepare("SELECT content FROM messages WHERE id=?").get(owner.messageId) as {
+	const delivered = fixtureAllRows(chatStore())
+		.filter((row) => row.id === owner.messageId)
+		.map(({ content }) => ({ content }))
+		.at(0) as {
 		content: string
 	}
 	expect(normalizeContent(delivered.content).parts.filter((part) => part.type === type)).toHaveLength(2)
@@ -259,18 +293,14 @@ it("routes an idle failure without fabricating a user message and lets an active
 		>[0]).ids,
 	).toEqual([])
 	events.acknowledgeToolJobFailures(consumed.ids, "continuation")
-	expect(mocks.handle.db.prepare("SELECT count(*) AS n FROM messages WHERE role = 'user'").get()).toEqual({ n: 0 })
+	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 0 })
 	expect(events.hasToolJobFailures("chat")).toBe(false)
 })
 
 it("restores a wait result and schedules continuation when its original run was interrupted", async () => {
 	const promise = dispatch("wait")
 	await settle()
-	mocks.handle.db
-		.prepare(
-			"INSERT INTO chat_run_records (id, title, status, created_at, updated_at) VALUES (?, 'Tool wait', 'interrupted', ?, ?)",
-		)
-		.run(owner.runId, Date.now(), Date.now())
+	fixtureRunRecord(chatStore(), owner.runId, "Tool wait", null, "interrupted", Date.now(), Date.now())
 	resolve({ ok: true, text: "Restored result", data: { value: 42 } })
 	await promise
 	const executor = service.getToolJobExecutor()
@@ -278,7 +308,10 @@ it("restores a wait result and schedules continuation when its original run was 
 		await executor.tick()
 		expect(executor.store.failures()).toHaveLength(1)
 	})
-	const row = mocks.handle.db.prepare("SELECT content FROM messages WHERE id = ?").get(owner.messageId) as {
+	const row = fixtureAllRows(chatStore())
+		.filter((row) => row.id === owner.messageId)
+		.map(({ content }) => ({ content }))
+		.at(0) as {
 		content: string
 	}
 	expect(normalizeContent(row.content).parts.filter((p) => p.type === "tool_result" && p.id === "call")).toHaveLength(
@@ -294,16 +327,18 @@ it("does not enqueue a second resume when queue recovery already supplied the wa
 	await settle()
 	const executor = service.getToolJobExecutor()
 	const job = executor.store.list()[0]
-	mocks.handle.db
-		.prepare(
-			"INSERT INTO chat_run_records(id,title,status,created_at,updated_at) VALUES (?, 'Original', 'interrupted', 1, 1)",
-		)
-		.run(owner.runId)
-	mocks.handle.db
-		.prepare(
-			"INSERT INTO chat_message_queue(request_id,session_id,content,options,status,run_id,created_at) VALUES ('request','chat','{}',?,'running','resumed',1)",
-		)
-		.run(JSON.stringify({ resumeJobIds: [job.id] }))
+	fixtureRunRecord(chatStore(), owner.runId, "Original", null, "interrupted", 1, 1)
+	createQueueRecord({
+		request_id: "request",
+		session_id: "chat",
+		content: "{}",
+		options: JSON.stringify({ resumeJobIds: [job.id] }),
+		status: "running",
+		message_id: null,
+		run_id: "resumed",
+		error: null,
+		created_at: 1,
+	})
 	resolve({ ok: true, text: "Restored result" })
 	await waiting
 	await vi.waitFor(async () => {
@@ -411,12 +446,17 @@ it("defers delivery without loading result bodies and skips bodies already proje
 	mocks.run.mockReturnValue({ status: "running" })
 	expect(await deliverToolJob(executor.store.getMetadata(job.id)!)).toBe(false)
 	mocks.run.mockReturnValue(null)
-	mocks.handle.stmts.updateMessageContent.run(
-		serializeContent({
-			version: 2,
-			parts: [{ type: "tool_result", id: "call", name: "action", result: "Already projected" }],
-		}),
+	chatStore().updateMessage(
+		chatStore().findMessage(owner.messageId)!.chat.metadata.id,
 		owner.messageId,
+		(message) => {
+			message.content = normalizeContent(
+				serializeContent({
+					version: 2,
+					parts: [{ type: "tool_result", id: "call", name: "action", result: "Already projected" }],
+				}),
+			)
+		},
 	)
 	expect(await deliverToolJob(executor.store.getMetadata(job.id)!)).toBe(true)
 	executor.store.markDelivered(job.id)

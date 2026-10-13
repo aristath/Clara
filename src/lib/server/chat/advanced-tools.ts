@@ -1,4 +1,4 @@
-import { getSessionsHandle } from "../core/user-db"
+import { chatStore } from "./file-store"
 import { currentUserId } from "../core/users"
 import { parseWorkerSessionMetadata } from "./internal-sessions"
 import { parseSessionMetadata, sessionIsLocked } from "./privacy"
@@ -10,7 +10,7 @@ export function sessionAdvancedToolsEnabled(sessionId: string | undefined): bool
 	const visited = new Set<string>()
 	while (sessionId && !visited.has(sessionId) && visited.size < 32) {
 		visited.add(sessionId)
-		const session = getSessionsHandle().stmts.getSession.get(sessionId) as { meta?: string | null } | undefined
+		const session = chatStore().session(sessionId)
 		if (!session || sessionIsLocked({ id: sessionId, name: "", meta: session.meta })) return false
 		const worker = parseWorkerSessionMetadata(session.meta)
 		if (worker) {

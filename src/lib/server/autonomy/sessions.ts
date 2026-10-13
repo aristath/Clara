@@ -1,7 +1,7 @@
 import type { AutonomyKind } from "@clara/shared"
 import { autonomySessionMetadata, parseAutonomySessionMetadata } from "../chat/internal-sessions"
 import { GLOBAL_TASK_USER_ID } from "../core/paths"
-import { getSessionsHandle } from "../core/user-db"
+import { chatStore } from "../chat/file-store"
 import { sanitizeUserId } from "../core/users"
 
 export function autonomySessionId(kind: AutonomyKind, userId: string): string {
@@ -12,11 +12,11 @@ export function ensureAutonomySession(
 	kind: AutonomyKind,
 	userId: string,
 	now = Date.now(),
-	handle = getSessionsHandle(),
+	handle = chatStore(),
 ): string {
 	const ownerUserId = kind === "generic" ? GLOBAL_TASK_USER_ID : sanitizeUserId(userId)
 	const sessionId = autonomySessionId(kind, ownerUserId)
-	const existing = handle.stmts.getSession.get(sessionId) as { meta?: string | null } | undefined
+	const existing = handle.session(sessionId)
 	if (existing) {
 		const metadata = parseAutonomySessionMetadata(existing.meta)
 		if (metadata?.system.autonomyKind !== kind || metadata.system.ownerUserId !== ownerUserId) {
@@ -25,15 +25,16 @@ export function ensureAutonomySession(
 		return sessionId
 	}
 
-	handle.db.transaction(() => {
-		handle.stmts.insertSession.run(
-			sessionId,
-			kind === "generic" ? "Generic autonomy" : "User autonomy",
-			now,
-			now,
-			null,
-		)
-		handle.stmts.updateSessionMeta.run(JSON.stringify(autonomySessionMetadata(kind, ownerUserId)), now, sessionId)
-	})()
+	handle.create({
+		format: 1,
+		id: sessionId,
+		name: kind === "generic" ? "Generic autonomy" : "User autonomy",
+		name_source: "manual",
+		created_at: now,
+		updated_at: now,
+		agent_id: null,
+		archived_at: null,
+		meta: autonomySessionMetadata(kind, ownerUserId) as unknown as Record<string, unknown>,
+	})
 	return sessionId
 }
