@@ -1,7 +1,8 @@
 # Markdown conversation storage
 
-The file-backed chat refactor is being implemented on `refactor/markdown-chats`.
-The existing SQLite chat path remains active until the integration is complete.
+Core stores complete conversations and their metadata in Markdown files. Model
+context uses a bounded recent window; older entries remain in the archive and
+can be retrieved directly. Legacy SQLite sources are retained for safekeeping.
 
 ## Transcript format
 
@@ -57,15 +58,14 @@ to detect file changes; it is never a persistent index or an alternative source 
 history. Rolling-window selection counts each complete exchange once and checks
 the final request again with the existing safety estimator.
 
-## Remaining integration
+## Runtime integration
 
-All chat operations must use the file store: messages and streaming persistence,
+All chat operations use the file store: messages and streaming persistence,
 privacy, titles, reactions, queue receipts, goals, voice selection, worker and
 autonomy conversations, background delivery, search, memory review and client sync.
-Direct SQL readers in these callers must be removed rather than redirected through
-a SQL-shaped compatibility adapter.
+The old SQL chat readers and compaction engine are removed.
 
-Model requests will use a token-bounded recent window with response headroom.
+Model requests use a token-bounded recent window with response headroom.
 Older entries leave the request, not the file. Reasoning is excluded from automatic
 replay. Complete tool exchanges remain paired. Automatic/manual summarization and
 context snapshot maintenance are removed; bounded file tools allow direct history
@@ -79,7 +79,7 @@ SQLite records remain intact for safekeeping. Production migration follows the
 deployed cutover, with chat writes quiesced for that boundary.
 
 The migration script is [scripts/migrate-chats.mjs](../scripts/migrate-chats.mjs).
-Use Node 24 or newer. All user directories are included by default; `--user ID`
+The migration script is qualified with Node 22.23 and Node 24.19. All user directories are included by default; `--user ID`
 restricts an inspection to one owner. `--root PATH` selects an alternate Clara data
 root for rehearsal. `--dry-run` validates conversion without writing chat files;
 `--verify` requires every destination file to exist and match the source.
@@ -89,3 +89,20 @@ node scripts/migrate-chats.mjs --dry-run
 node scripts/migrate-chats.mjs
 node scripts/migrate-chats.mjs --verify
 ```
+
+## Runtime records and the archived database
+
+The complete transcript and per-conversation metadata are authoritative Markdown.
+Small runtime files under `.queue/` and `.runs/` hold send receipts and run lifecycle
+records. `.sync/` holds hashes and revision/delete cursors required by the existing
+phone protocol; it contains no duplicate message bodies and is not used for recall.
+Direct file edits are reconciled by sync. Restart recovery retains nonempty partial
+assistant output, removes empty placeholders and marks unfinished runs interrupted.
+
+Migration copies unrelated per-user state into `.state.sqlite`, removes the chat
+schema from that copy, and leaves `.sessions.sqlite` untouched. Assets, phone
+commands and generic tool jobs continue to use their existing independent stores.
+Core refuses to start against an unmigrated legacy user database. Install the code,
+quiesce Core, run migration and exact verification, then start the new runtime.
+Migration includes private, archived and internal transcripts, reactions and review
+cursors, queues, run records, historical run events and existing phone cursors.

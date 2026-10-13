@@ -22,7 +22,7 @@ Current guides follow the implementation. Product contracts describe requirement
 
 ## Conversations and instructions
 
-- [Chat](chat.md) — transport, persistence, replay, steering, privacy, and compaction.
+- [Chat](chat.md) — transport, persistence, replay, steering, privacy, and rolling context.
 - [Markdown chats](markdown-chats.md) — file format and the ongoing chat-storage refactor.
 - [Chat queue](chat-queue.md) — durable composer ordering and recovery.
 - [Conversation goals](chat-goals.md) — persistent objectives, progress, and job continuation.
