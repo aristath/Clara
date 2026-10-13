@@ -6,6 +6,8 @@ import { toolResultToText, type ToolResult } from "../tools/types"
 import { materializeToolResult } from "./tool-result-files"
 import type { ToolJobMetadata } from "../tools/jobs/store"
 import { existingToolJobExecutor } from "../tools/jobs/service"
+import { emitActivity } from "../observability/activity"
+import { currentUserId } from "../core/users"
 
 /** Durable, idempotent transcript projection; never resumes the model on success. */
 export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
@@ -90,20 +92,30 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	}
 	if (run?.status === "running" && run.assistantMessageId === job.owner.messageId)
 		emitRunParts(run, parts as Parameters<typeof emitRunParts>[1])
-	else
-		handle.db.transaction(() => {
+	else {
+		const updated = handle.db.transaction(() => {
 			// Re-read after asynchronous materialization so another result delivery
 			// cannot be overwritten by an older message snapshot.
 			const fresh = handle.db.prepare("SELECT content FROM messages WHERE id = ?").get(job.owner.messageId) as
 				| { content: string }
 				| undefined
-			if (!fresh) return
+			if (!fresh) return false
 			const next = normalizeContent(fresh.content)
-			if (next.parts.some((p) => p.type === "tool_result" && p.id === completionId)) return
+			if (next.parts.some((p) => p.type === "tool_result" && p.id === completionId)) return false
 			next.parts.push(...parts)
 			handle.stmts.updateMessageContent.run(serializeContent(next), job.owner.messageId)
 			handle.stmts.bumpSession.run(Date.now(), job.owner.sessionId)
+			return true
 		})()
+		if (updated)
+			emitActivity({
+				type: "chat.message.updated",
+				userId: currentUserId(),
+				sessionId: job.owner.sessionId,
+				messageId: job.owner.messageId,
+				runId: job.owner.runId,
+			})
+	}
 	if (job.mode === "wait") queueOrphanedWaitContinuation(job)
 	return true
 }

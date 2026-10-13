@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 type SessionsHandle = ReturnType<typeof import("../core/user-db").createSessionsDb>
 import { currentUserId, runWithUserContext } from "../core/users"
 import { textContent } from "@clara/shared"
-import type { ChatRun } from "./run-state"
+import type { ChatRun, SteeredMessage } from "./run-state"
 import { ToolJobExecutor } from "../tools/jobs/executor"
 import { ToolJobStore } from "../tools/jobs/store"
 import { GoalStore } from "./goals"
@@ -33,7 +33,8 @@ vi.mock("./sessions", () => ({
 vi.mock("./runner", () => ({
 	getSteerableChatRun: mocks.steerable,
 	enqueueSteer: mocks.steer,
-	getChatRun: (id: string) => runs.find((item) => item.run.id === id)?.run ?? null,
+	getChatRun: (id: string | null, sessionId: string | null) =>
+		runs.find((item) => (id ? item.run.id === id : item.run.sessionId === sessionId))?.run ?? null,
 	hasRunningChatRun: (id: string) => mocks.active.has(id),
 	startPersistentChatRun: mocks.start,
 }))
@@ -688,4 +689,43 @@ it("observes a pending external action across a disk restart without submitting 
 	} finally {
 		await second.shutdown()
 	}
+})
+
+it("reports active work even when no user queue receipt is visible", async () => {
+	enqueue("goal turn")
+	await queue.processChatMessageQueue()
+	const run = runs[0].run
+	Object.assign(run, { assistantMessageId: 42, phase: "compacting", steeringQueue: [], streamEvents: [] })
+	mocks.handle.db
+		.prepare("UPDATE chat_message_queue SET options=? WHERE session_id='a'")
+		.run(JSON.stringify({ goalResume: { id: "goal" } }))
+	expect(queue.getChatQueueState("a")).toEqual({
+		messages: [],
+		run: { id: run.id, assistantMessageId: 42, phase: "compacting" },
+		pendingSteerIds: [],
+	})
+})
+
+it("retains pending steering through compaction buffering and clears it after its delivery event", async () => {
+	enqueue("original turn")
+	await queue.processChatMessageQueue()
+	const run = runs[0].run
+	Object.assign(run, { assistantMessageId: 42, steeringQueue: [], streamEvents: [] })
+	mocks.steerable.mockReturnValue(run)
+	mocks.steer.mockImplementation((_run: ChatRun, message: SteeredMessage) => {
+		run.steeringQueue.push(message)
+	})
+	const messageId = queue.trySteerChatMessage({
+		requestId: "pending-steer",
+		sessionId: "a",
+		content: textContent("new instruction"),
+	})
+	expect(messageId).not.toBeNull()
+	expect(queue.getChatQueueState("a").pendingSteerIds).toEqual([messageId])
+	run.steeringQueue = []
+	expect(queue.getChatQueueState("a").pendingSteerIds).toEqual([messageId])
+	run.streamEvents.push({ type: "steer", deliveredIds: [messageId!], assistantMessageId: 43 })
+	expect(queue.getChatQueueState("a").pendingSteerIds).toEqual([])
+	run.status = "done"
+	expect(queue.getChatQueueState("a").run).toBeNull()
 })

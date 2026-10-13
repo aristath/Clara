@@ -38,6 +38,7 @@ export interface SessionRow {
 
 export interface StoredChatMessage {
 	id: number
+	request_id?: string
 	session_id: string
 	role: string
 	content: MessageContent
@@ -197,6 +198,15 @@ export function deleteChatSession(id: string): boolean {
 }
 
 export function loadChatMessages(sessionId: string): StoredChatMessage[] {
+	const receipts = new Map(
+		(
+			getSessionsHandle()
+				.db.prepare(
+					"SELECT message_id, request_id FROM chat_message_queue WHERE session_id = ? AND message_id IS NOT NULL",
+				)
+				.all(sessionId) as { message_id: number; request_id: string }[]
+		).map((row) => [row.message_id, row.request_id]),
+	)
 	const rows = stmts.loadMessages.all(sessionId) as {
 		id: number
 		session_id: string
@@ -206,6 +216,7 @@ export function loadChatMessages(sessionId: string): StoredChatMessage[] {
 	}[]
 	return rows.map((message) => ({
 		...message,
+		...(receipts.has(message.id) ? { request_id: receipts.get(message.id) } : {}),
 		content: parseStoredContent(message.content),
 	}))
 }

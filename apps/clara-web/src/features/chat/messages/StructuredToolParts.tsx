@@ -23,7 +23,24 @@ function formatToolValue(value: unknown): string {
 	}
 }
 
-export function StructuredToolParts({ parts }: { parts: MessagePart[] }) {
+export function toolCallStatus(
+	call: ToolCallPart,
+	results: ReadonlyMap<string, ToolResultPart>,
+	streaming: boolean,
+): string | undefined {
+	const result = results.get(call.id)
+	if (!result) return call.id.startsWith("legacy-display-") ? undefined : streaming ? "running" : "pending"
+	if (result.result.startsWith("Tool job accepted.")) {
+		const jobId = /"job_id"\s*:\s*"([^"]+)"/.exec(result.result)?.[1]
+		const completed = jobId ? results.get(`job-result:${jobId}`) : undefined
+		if (!completed) return "background pending"
+		if (completed.result.startsWith(`Background job ${jobId} cancelled.`)) return "cancelled"
+		return completed.isError ? "failed" : "completed"
+	}
+	return result.isError ? "failed" : "completed"
+}
+
+export function StructuredToolParts({ parts, status }: { parts: MessagePart[]; status?: string }) {
 	const tools = parts.filter(isStructuredToolPart)
 	if (tools.length === 0) return null
 
@@ -36,7 +53,10 @@ export function StructuredToolParts({ parts }: { parts: MessagePart[] }) {
 						key={`${part.type}:${part.id}:${index}`}
 						className={`tool-details structured-tool-details${part.type === "tool_result" && part.isError ? " error" : ""}`}
 					>
-						<summary>{`${call ? "Tool call" : "Tool result"}: ${part.name}`}</summary>
+						<summary>
+							{`${call ? "Tool call" : "Tool result"}: ${part.name}`}
+							{call && status ? <span aria-label="Tool status">{` · ${status}`}</span> : null}
+						</summary>
 						<pre className="structured-tool-code">
 							<code>{formatToolValue(call ? part.args : part.result)}</code>
 						</pre>
