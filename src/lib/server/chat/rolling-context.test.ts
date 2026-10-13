@@ -85,4 +85,20 @@ describe("rolling context", () => {
 			/current request/,
 		)
 	})
+
+	it("selects the recent tail of a large archive without replaying blank reasoning-only messages", () => {
+		const messages: Message[] = Array.from({ length: 5000 }, (_, index) => ({
+			role: index % 2 ? "assistant" : "user",
+			content: `Historical exchange ${index}: ` + "word ".repeat(30),
+		}))
+		messages.push(
+			{ role: "assistant", content: "<think>Only deliberation</think>" },
+			{ role: "user", content: "Current request" },
+		)
+		const result = rollingContext(messages, { tokenLimit: 1000 })
+		expect(result.safetyTokens).toBeLessThan(1000)
+		expect(result.messages.at(-1)).toEqual(messages.at(-1))
+		expect(result.messages.some((message) => message.role === "assistant" && message.content === "")).toBe(false)
+		expect(result.omittedMessages).toBeGreaterThan(4900)
+	})
 })

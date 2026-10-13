@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -134,5 +134,49 @@ describe("FileChatStore", () => {
 			}),
 		).toThrow(/identity/)
 		expect(files.messages("chat-1")[0].id).toBe(message.id)
+	})
+
+	it("persists streamed chunks in a small Markdown file and merges them into the archive on completion", () => {
+		const files = store()
+		files.create(metadata())
+		files.appendMessage("chat-1", "user", "Question")
+		const assistant = files.appendMessage("chat-1", "assistant", "", { state: "streaming" })!
+		const original = readFileSync(files.path("chat-1"), "utf8")
+		for (let index = 0; index < 10; index++)
+			files.updateMessage("chat-1", assistant.id, (message) => {
+				message.content = { version: 1, parts: [{ type: "text", text: "word ".repeat(index + 1) }] }
+			})
+		expect(readFileSync(files.path("chat-1"), "utf8")).toBe(original)
+		const reloaded = new FileChatStore(files.directory)
+		expect(reloaded.messages("chat-1", { includeStreaming: true })[1].content.parts[0]).toEqual({
+			type: "text",
+			text: "word ".repeat(10),
+		})
+		// Steering can append a user message while output continues to the earlier assistant.
+		files.appendMessage("chat-1", "user", "A correction")
+		files.updateMessage("chat-1", assistant.id, (message) => {
+			message.state = "final"
+			message.finalized_at = 3000
+		})
+		expect(files.messages("chat-1").map((message) => message.role)).toEqual(["user", "assistant", "user"])
+		expect(files.messages("chat-1")[1].content.parts[0]).toEqual({ type: "text", text: "word ".repeat(10) })
+		expect(existsSync(join(files.directory, ".live", "chat-1.md"))).toBe(false)
+	})
+
+	it("ignores a stale live file left behind after the finalized archive was committed", () => {
+		const files = store()
+		files.create(metadata())
+		const assistant = files.appendMessage("chat-1", "assistant", "Reply", { state: "streaming" })!
+		const livePath = join(files.directory, ".live", "chat-1.md")
+		const stale = readFileSync(livePath, "utf8")
+		files.updateMessage("chat-1", assistant.id, (message) => {
+			message.state = "final"
+		})
+		writeFileSync(livePath, stale)
+		files.updateMessage("chat-1", assistant.id, (message) => {
+			message.content.parts.push({ type: "text", text: "Later tool delivery" })
+		})
+		expect(files.messages("chat-1")[0].content.parts).toHaveLength(2)
+		expect(files.messages("chat-1")[0].state).toBe("final")
 	})
 })

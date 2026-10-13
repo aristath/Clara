@@ -33,7 +33,7 @@ export function rollingContext(
 		throw new Error("Invalid rolling context budget")
 	const protectedSet = new Set(options.protectedMessages ?? [])
 	const latestUser = messages.findLast((message) => message.role === "user" && !isImageObservation(message))
-	const groups: { messages: Message[]; protected: boolean }[] = []
+	const groups: { messages: Message[]; protected: boolean; cost: number }[] = []
 	for (let index = 0; index < messages.length; index++) {
 		const originals = [messages[index]]
 		if (
@@ -46,8 +46,20 @@ export function rollingContext(
 			)
 				originals.push(messages[++index])
 		}
+		const projected = originals
+			.map(withoutArchivedReasoning)
+			.filter(
+				(message) =>
+					!(
+						message.role === "assistant" &&
+						!message.tool_calls?.length &&
+						typeof message.content === "string" &&
+						!message.content.trim()
+					),
+			)
 		groups.push({
-			messages: originals.map(withoutArchivedReasoning),
+			messages: projected,
+			cost: estimateRequestSafetyTokens(projected),
 			protected: originals.some(
 				(message) =>
 					message.role === "system" ||
@@ -60,16 +72,18 @@ export function rollingContext(
 	const retained = new Set(groups)
 	let omittedMessages = 0
 	const candidate = () => groups.flatMap((group) => (retained.has(group) ? group.messages : []))
-	let selected = candidate()
-	let safetyTokens = estimateRequestSafetyTokens(selected, options.tools)
+	let safetyTokens =
+		estimateRequestSafetyTokens([], options.tools) + groups.reduce((total, group) => total + group.cost, 0)
 	for (const group of groups) {
 		if (safetyTokens < options.tokenLimit) break
 		if (group.protected) continue
 		retained.delete(group)
 		omittedMessages += group.messages.length
-		selected = candidate()
-		safetyTokens = estimateRequestSafetyTokens(selected, options.tools)
+		safetyTokens -= group.cost
 	}
+	const selected = candidate()
+	// Verify the final request with the unchanged estimator; each group was counted only once while selecting it.
+	safetyTokens = estimateRequestSafetyTokens(selected, options.tools)
 	if (safetyTokens >= options.tokenLimit)
 		throw new Error("System instructions, tools and the current request exceed the rolling context budget")
 	return { messages: selected, omittedMessages, safetyTokens }

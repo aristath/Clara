@@ -40,6 +40,23 @@ transcript and atomically replace a private-permission file. Files and the chats
 directory cannot be symlinks. No database or persistent search index is used by
 the file store.
 
+Numeric message allocation uses a small `.message-sequence` file. Migration seeds
+it from SQLite's allocation watermark, including previously deleted message IDs,
+so restored clients cannot miss new messages behind an older sync cursor.
+
+Active assistant output is persisted as a small Markdown file under
+`chats/.live/<conversation-id>.md`. The archive contains its streaming placeholder;
+chat readers combine it with the live output. Completion commits that output into
+the main archive once and removes the live file. A finalized archive wins over a
+stale live file after interruption. This avoids rewriting a 41.7 MB existing
+autonomy archive for every streamed chunk. Scoped tools must consult the parent
+conversation's privacy metadata when accessing live output.
+
+A small in-memory hot cache uses inode, size, modification and change timestamps
+to detect file changes; it is never a persistent index or an alternative source of
+history. Rolling-window selection counts each complete exchange once and checks
+the final request again with the existing safety estimator.
+
 ## Remaining integration
 
 All chat operations must use the file store: messages and streaming persistence,

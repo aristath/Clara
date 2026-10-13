@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import { migrateChatDatabase } from "./migrate"
 import { parseMarkdownChat } from "./markdown"
+import { FileChatStore } from "./file-store"
 
 const directories: string[] = []
 afterEach(() => {
@@ -19,7 +20,7 @@ function fixture() {
 	const db = new Database(source)
 	db.exec(`
 		CREATE TABLE sessions(id TEXT PRIMARY KEY, name TEXT, name_source TEXT, created_at INTEGER, updated_at INTEGER, agent_id TEXT, archived_at INTEGER, meta TEXT);
-		CREATE TABLE messages(id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, created_at INTEGER, state TEXT, kind TEXT, finalized_at INTEGER);
+		CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, created_at INTEGER, state TEXT, kind TEXT, finalized_at INTEGER);
 		CREATE TABLE reactions(message_id INTEGER, type TEXT);
 		CREATE TABLE chat_message_queue(message_id INTEGER, request_id TEXT, created_at INTEGER);
 	`)
@@ -109,7 +110,7 @@ describe("read-only chat migration", () => {
 		})
 		rmSync(join(destination, "archived.md"))
 		expect(migrateChatDatabase(source, destination)).toMatchObject({ written: 1, verified: 5 })
-		expect(readdirSync(destination)).toHaveLength(5)
+		expect(readdirSync(destination).filter((name) => name.endsWith(".md"))).toHaveLength(5)
 	})
 
 	it("refuses to overwrite a migrated chat edited after the import", () => {
@@ -173,5 +174,16 @@ describe("read-only chat migration", () => {
 		const chat = parseMarkdownChat(readFileSync(join(destination, "public.md"), "utf8"))
 		expect(chat.messages[0].content.parts).toEqual([{ type: "text", text: '{"a":"JSON-looking user text"}' }])
 		expect(chat.messages[1].content).toEqual({ version: 2, parts })
+	})
+
+	it("preserves the SQLite allocation watermark after higher message IDs have been deleted", () => {
+		const { source, destination } = fixture()
+		const db = new Database(source)
+		db.prepare("INSERT INTO messages VALUES(99,'public','user','Deleted message',1001,'final','raw',1002)").run()
+		db.prepare("DELETE FROM messages WHERE id=99").run()
+		db.close()
+		expect(migrateChatDatabase(source, destination).messageSequence).toBe(99)
+		const files = new FileChatStore(destination)
+		expect(files.appendMessage("public", "user", "Next message")?.id).toBe(100)
 	})
 })

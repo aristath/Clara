@@ -43,6 +43,7 @@ export interface ChatMigrationReport {
 	written: number
 	verified: number
 	sourceDigest: string
+	messageSequence: number
 }
 
 /** Read-only source, exclusive destination creation, exact parsed verification, and safe restart. */
@@ -64,6 +65,7 @@ export function migrateChatDatabase(
 		written: 0,
 		verified: 0,
 		sourceDigest: "",
+		messageSequence: 0,
 	}
 	const digest = createHash("sha256")
 	const files = new FileChatStore(destination)
@@ -81,6 +83,13 @@ export function migrateChatDatabase(
 		)
 		if (!tables.has("sessions") || !tables.has("messages"))
 			throw new Error("Source does not contain legacy chat tables")
+		const maximum = database.prepare("SELECT MAX(id) AS id FROM messages").get() as { id: number | null }
+		const sequence = tables.has("sqlite_sequence")
+			? (database.prepare("SELECT seq FROM sqlite_sequence WHERE name='messages'").get() as
+					| { seq: number }
+					| undefined)
+			: undefined
+		report.messageSequence = Math.max(maximum.id ?? 0, sequence?.seq ?? 0)
 		const receipts = new Map<number, string>()
 		if (tables.has("chat_message_queue")) {
 			for (const row of database
@@ -159,6 +168,7 @@ export function migrateChatDatabase(
 				`Source contains ${orphan.count} messages without a conversation; migration cannot be considered complete`,
 			)
 		report.sourceDigest = digest.digest("hex")
+		if (!options.dryRun && !options.verifyOnly) files.seedMessageSequence(report.messageSequence)
 		database.exec("COMMIT")
 		return report
 	} finally {
