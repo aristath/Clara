@@ -6,10 +6,16 @@ import type { MCPClientHandle } from "../integrations/mcp"
 import type { MCPPoolLease, MCPServerState } from "../integrations/mcp-pool"
 import { acquireMcpPool, shutdownPool } from "../integrations/mcp-pool"
 import * as mcp from "../integrations/mcp"
-import { createRunToolExposure } from "./tool-exposure"
+import { createRunToolExposure, toolInventoryMessage } from "./tool-exposure"
 
 function names(tools: OpenAI.Chat.ChatCompletionTool[]): string[] {
 	return tools.flatMap((tool) => (tool.type === "function" ? [tool.function.name] : []))
+}
+
+function inventory(exposure: ReturnType<typeof createRunToolExposure>): string[] {
+	const content = toolInventoryMessage(exposure).content
+	if (typeof content !== "string") throw new Error("Inventory must be text")
+	return JSON.parse(content.split("Available tool names: ")[1]) as string[]
 }
 
 function searchResult(result: string | ToolResult): {
@@ -41,6 +47,58 @@ const searchServer: MCPServerConfig = {
 }
 
 describe("run-scoped tool exposure", () => {
+	it("exposes working memory and separate scratchpad tools immediately in a persistent chat, respecting denied tools", () => {
+		const exposure = createRunToolExposure({
+			toolContext: { sessionId: "chat" },
+			mcpLease: lease({}),
+			mcpServers: [],
+			permissionScope: {
+				profile: "chat",
+				settings: {
+					toolPermissions: {
+						profiles: {
+							chat: {
+								default: "allow",
+								common: [],
+								tools: { conversation_memory_write: "deny", scratchpad_write: "deny" },
+							},
+						},
+					},
+				},
+			},
+		})
+		const visible = names(exposure.visibleTools())
+		expect(visible).toEqual(
+			expect.arrayContaining(["conversation_memory_read", "scratchpad_read", "scratchpad_list"]),
+		)
+		expect(visible).not.toContain("conversation_memory_write")
+		expect(visible).not.toContain("scratchpad_write")
+	})
+	it("refreshes the names-only inventory as MCP tools become available without loading their schemas", async () => {
+		const handles: MCPClientHandle[] = []
+		const exposure = createRunToolExposure({ mcpLease: lease({ handles }), mcpServers: [searchServer] })
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
+		expect(inventory(exposure)).toContain("media_get")
+		handles.push({
+			name: "search",
+			tools: [
+				{
+					name: "find_nebulas",
+					description: "Find nebula observations",
+					inputSchema: { type: "object", properties: {} },
+				},
+			],
+		})
+		expect(inventory(exposure)).toContain("mcp__search__find_nebulas")
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
+		await exposure.execute("tool_search", { query: "media_get" })
+		expect(names(exposure.visibleTools())).toContain("media_get")
+		await exposure.execute("tool_search", { query: "no nonexistent results" })
+		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
+		expect(inventory(exposure)).toEqual(expect.arrayContaining(["media_get", "mcp__search__find_nebulas"]))
+		handles.splice(0)
+		expect(inventory(exposure)).not.toContain("mcp__search__find_nebulas")
+	})
 	it("exposes only user-selected common tools alongside search, respecting permission and advanced-tool gates", async () => {
 		const exposure = createRunToolExposure({
 			mcpLease: lease({}),
@@ -61,6 +119,10 @@ describe("run-scoped tool exposure", () => {
 			},
 		})
 		expect(names(exposure.visibleTools())).toEqual(["tool_search", "event_query"])
+		const available = inventory(exposure)
+		expect(available).toEqual(expect.arrayContaining(["tool_search", "media_get"]))
+		for (const denied of ["event_item_add", "run_shell", "read_file", "write_file"])
+			expect(available).not.toContain(denied)
 		const result = JSON.parse(
 			toolResultToText(await exposure.execute("tool_search", { query: "run shell read file" })),
 		) as { tools: { name: string }[] }

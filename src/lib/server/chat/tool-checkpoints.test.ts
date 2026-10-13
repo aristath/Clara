@@ -113,7 +113,7 @@ describe("durable bounded tool context", () => {
 		expect(Buffer.byteLength(materialized.contextResult)).toBeLessThanOrEqual(12_000)
 		expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='tool_result_files'").get()).toBeUndefined()
 		const page = await readStoredToolResult(`job:${first.id}:result`, "chat", db, "/tmp", 0, 16_000)
-		expect(Buffer.byteLength(page.text)).toBeLessThanOrEqual(4_000)
+		expect(Buffer.byteLength(page.text)).toBeLessThanOrEqual(10_976)
 		expect(page.data.nextOffset).not.toBeNull()
 		expect((await readStoredToolResult(`job:${first.id}:arguments`, "chat", db)).text).toContain("huge")
 		await expect(readStoredToolResult(`job:${first.id}:result`, "other", db)).rejects.toThrow("not available")

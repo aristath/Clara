@@ -59,8 +59,24 @@ describe("tool result files", () => {
 	})
 	it("pages large text under the tool-result token ceiling", () => {
 		const page = pageToolResult("x".repeat(30_000), 0, 16_000)
-		expect(page.text.length).toBe(4_000)
-		expect(page.data.nextOffset).toBe(4_000)
+		expect(page.text.length).toBe(10_976)
+		expect(page.data.nextOffset).toBe(10_976)
+	})
+
+	it("uses the supplied byte budget without wasting half the page or losing Unicode at boundaries", () => {
+		const content = "😀α漢".repeat(2_000)
+		let offset = 0
+		let recovered = ""
+		do {
+			const page = pageToolResult(content, offset, 16_000, 6_788)
+			expect(Buffer.byteLength(page.text)).toBeLessThanOrEqual(6_788)
+			if (page.data.nextOffset !== null) expect(Buffer.byteLength(page.text)).toBeGreaterThan(6_784)
+			expect(page.data.endOffset).toBe(offset + [...page.text].length)
+			recovered += page.text
+			if (page.data.nextOffset === null) break
+			offset = page.data.nextOffset
+		} while (offset < [...content].length)
+		expect(recovered).toBe(content)
 	})
 
 	it("labels a pure tool-result page with its durable id", () => {

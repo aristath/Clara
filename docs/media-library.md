@@ -34,13 +34,14 @@ Workspace files remain available through Clara Files.
 
 - `media_list(search?, kind?, source?, limit?, offset?)` lists the current user's
   library, newest first. Filters match the web library. Limit defaults to 48 and
-  accepts 1–100. It returns `{items, total, sizeBytes, limit, offset, next_offset}`;
-  `next_offset` is `null` on the last page. Items include IDs, names, MIME types,
-  sizes, dimensions where known, sources, `createdAt`, and download URLs.
-- `media_get(id)` returns one item's metadata plus its absolute local `path`, UTC
-  ISO 8601 `datetime`, stored `sha256`, generating `tool`, `prompt`, `job_id`,
-  `backend_job_id`, `session_id`, and `generation_parameters`. `createdAt` is Unix
-  milliseconds. Missing or unsaved provenance is `null`; a missing or unowned ID
+  accepts 1–100. It returns `{items, total, next_offset}`; each item contains only
+  `id` and `filename`. `next_offset` is `null` on the last page. The web library
+  retains its full display metadata.
+- `media_get(id, include_generation?)` returns `id`, `filename`, absolute local
+  `path`, playback/download `url`, and dimensions where known. `include_generation=true` additionally
+  returns UTC ISO 8601 `datetime`, generating `tool`, `prompt`, `job_id`,
+  `session_id`, and `generation_parameters`. Missing or unsaved provenance is
+  `null`; a missing or unowned ID
   returns `ok: false`. Metadata retrieval does not read the media contents or
   start generation. The catalog may retain an entry whose physical file is missing.
 

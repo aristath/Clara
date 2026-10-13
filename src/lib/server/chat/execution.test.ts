@@ -1267,7 +1267,7 @@ describe("chat execution steering", () => {
 		expect(mocks.emitRunSteer).toHaveBeenCalledWith(run, [77], 10)
 		const request = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
 		expect(request.messages).toEqual([
-			{ role: "system", content: `system\n\n${TOOL_RECOVERY_INSTRUCTIONS}` },
+			{ role: "system", content: expect.stringContaining(`system\n\n${TOOL_RECOVERY_INSTRUCTIONS}`) as string },
 			...compacted,
 			{ role: "user", content: "steered during compaction" },
 		])

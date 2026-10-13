@@ -9,16 +9,22 @@ import { createSessionsDb } from "../core/user-db"
 import { loadActiveContextSnapshot } from "./context-store"
 import { createPersistentChatRun, emitRunText, emitRunParts } from "./run-state"
 import { executeChatRun } from "./execution"
+import { createWorkingMemoryLoader, writeWorkingMemory } from "./working-memory"
 import type { ChatExecutionContext } from "./context"
 import type { AssistantTurnInput } from "./assistant-turn"
 import type { ExecuteToolCallsInput } from "./tool-execution"
 
 const state = vi.hoisted(() => ({
+	root: "",
 	handle: null as unknown as ReturnType<typeof createSessionsDb>,
 	context: vi.fn<() => Promise<ChatExecutionContext>>(),
 	turn: vi.fn(),
 	tools: vi.fn(),
 }))
+vi.mock("../core/users", async (original) => {
+	const actual = await original<typeof import("../core/users")>()
+	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
+})
 vi.mock("../core/user-db", async (original) => ({
 	...(await original<typeof import("../core/user-db")>()),
 	getSessionsHandle: () => state.handle,
@@ -61,6 +67,7 @@ it.each([false, true])(
 	"continues a long single user turn through repeated compaction; summary failure=%s",
 	async (fail) => {
 		folder = mkdtempSync(join(tmpdir(), "clara-context-loop-"))
+		state.root = folder
 		const path = join(folder, "sessions.sqlite")
 		state.handle = createSessionsDb(path)
 		state.handle.stmts.insertSession.run("chat", "Chat", 1, 1, null)
@@ -128,6 +135,7 @@ it.each([false, true])(
 				if (message.role === "tool") expect(calls.has(message.tool_call_id)).toBe(true)
 			if (step > 1) {
 				const text = JSON.stringify(input.messages)
+				expect(text).toContain(`Working note: cataloged ${step - 1}; next: ${step}`)
 				expect(text).toContain(`asset_id: image-${step - 1}`)
 				expect(text).toContain(`Confirmed entry ${step - 1}`)
 			}
@@ -159,9 +167,10 @@ it.each([false, true])(
 				],
 			})
 		})
-		state.tools.mockImplementation((input: ExecuteToolCallsInput) => {
+		state.tools.mockImplementation(async (input: ExecuteToolCallsInput) => {
 			const id = input.toolCalls[0].id!,
 				asset = `image-${step}`
+			await writeWorkingMemory("chat", `Working note: cataloged ${step}; next: ${step + 1}`)
 			emitRunParts(input.run, [
 				{ type: "tool_result", id, name: "view_image", result: `Loaded ${asset}` },
 				{ type: "image", assetId: asset, filename: asset + ".png", mimeType: "image/png" },
@@ -205,6 +214,7 @@ it.each([false, true])(
 		).toEqual({ n: 11 })
 		state.handle.db.close()
 		state.handle = createSessionsDb(path)
+		expect(await createWorkingMemoryLoader("chat")()).toContain("cataloged 10; next: 11")
 		const reopened = loadActiveContextSnapshot("chat", state.handle.db)
 		expect(reopened.messages.map((message) => message.id)).toEqual(ids)
 		expect(JSON.stringify(reopened.messages)).toContain("image-10")

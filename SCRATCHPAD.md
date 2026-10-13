@@ -1,44 +1,47 @@
-# Scratchpad
+# Scratchpad and conversation memory
 
-Scratchpads are Clara's temporary conversational workspace. They are for drafts, transient notes, and short-lived structured snippets that help the current conversation.
+Clara's scratchpad is a persistent, general-purpose notebook. It is available for
+casual conversation, reflection, ideas, preferences, lists, drafts, planning,
+creative work and tasks. No goal or long-running operation is required.
 
-## Location
+## Conversation memory
 
-Scratchpad files live under:
+A separate, concise conversation note is automatically reloaded before every model
+request, including after compaction and restart. Clara uses it to preserve relevant
+context, preferences and corrections, ideas, decisions, important details and
+unfinished threads. Task progress and asset/result IDs belong here when relevant.
 
-```text
-~/.clara/scratchpad/<user-id>/
-```
+`conversation_memory_write(content)` replaces the current note;
+`conversation_memory_read(offset?)` reads it. The tools apply to ordinary chats
+as well as goal-driven work. Saving notes does not complete other outstanding work;
+saving may also be the whole action the user requested.
 
-The user id is sanitized before it becomes the final path segment.
+The note is a Markdown file per user and conversation under
+`~/.clara/users/<user-id>/working-memory/`, with a hashed conversation ID as its
+filename. It survives compaction and restart without browser storage or a new
+database table. A failed reload retains the last readable note in the running
+session and lets Clara continue. Oversized notes remain complete on disk, with a
+bounded automatic preview and continuation offset. Latest user instructions and
+current facts take precedence over historical notes.
 
-## What Belongs Here
+## Scratchpad files
 
-Use scratchpads for:
+Scratchpad files live under `~/.clara/scratchpad/<user-id>/`. They can contain
+thoughts, ideas, conversational notes, lists, drafts, detailed references or
+structured data. File contents are loaded on demand; record useful paths in the
+automatically loaded conversation note when they help continuity.
 
-1. Draft text the user may revise in the current conversation.
-2. Temporary notes that do not belong in semantic memory.
-3. Short-lived JSON snippets that are useful while a conversation is active.
+The separate tools are `scratchpad_read`, `scratchpad_write`, `scratchpad_list`,
+`scratchpad_json_read` and `scratchpad_json_write`. Paths are relative to the
+current user's root. Absolute paths and `.` / `..` segments are rejected.
 
-Do not use scratchpads for:
-
-1. Memories or user facts. Use memory tools.
-2. Time-based facts, reminders, logs, birthdays, schedules, or date-range data. Use event tools.
-3. Durable work outputs. Save these to an explicitly chosen workspace path or owned asset; automation records belong in the user database. There is no current task-artifacts directory contract.
-4. Identity, settings, secrets, queues, scheduler state, or other app state.
-
-## Tools
-
-The model-facing scratchpad tools are:
-
-1. `scratchpad_read`
-2. `scratchpad_write`
-3. `scratchpad_list`
-4. `scratchpad_json_read`
-5. `scratchpad_json_write`
-
-Tool paths are relative to the current user's scratchpad root. Absolute paths and `.` / `..` segments are rejected.
+Conversation-memory and scratchpad read/write/list tools are immediately exposed
+in persistent chats, subject to permissions. Scratchpad JSON tools remain
+discoverable. Existing long-term memory tools also remain available for useful
+cross-conversation facts; event tools handle schedules and reminders.
 
 ## Retention
 
-Scratchpad content is temporary by convention. It should be safe to delete once it is no longer useful to the active conversation or a nearby follow-up. Anything that must survive as knowledge, schedule, work output, or configuration belongs in the appropriate durable store instead.
+Conversation notes and scratchpad files persist until explicitly changed or
+removed. Compaction does not delete them. They are not disposable merely because
+a conversation is casual or has no active goal.

@@ -1,9 +1,15 @@
 import { basename } from "node:path"
 import { saveAssetFile, validAssetFilename } from "../chat/assets"
 import { mimeTypeFor } from "../files/workspace"
-import { getMediaDetails, listMedia } from "../chat/media-library"
+import { getMedia, getMediaDetails, listMedia } from "../chat/media-library"
 import type { MediaLibraryOptions } from "@clara/shared"
-import { optionalFiniteNumberArg, optionalStringArg, requiredStringArg, type BuiltinTool } from "./types"
+import {
+	optionalBooleanArg,
+	optionalFiniteNumberArg,
+	optionalStringArg,
+	requiredStringArg,
+	type BuiltinTool,
+} from "./types"
 
 function pagination(value: unknown, field: string, fallback: number, max: number): number {
 	const number = optionalFiniteNumberArg(value, field) ?? fallback
@@ -52,9 +58,8 @@ export const mediaTools: BuiltinTool[] = [
 				ok: true,
 				text: `Found ${page.total} media items; returned ${page.items.length}. Use media_get with an item ID for its path and generation details.`,
 				data: {
-					...page,
-					limit,
-					offset,
+					items: page.items.map(({ id, filename }) => ({ id, filename })),
+					total: page.total,
 					next_offset: offset + page.items.length < page.total ? offset + page.items.length : null,
 				},
 			}
@@ -70,7 +75,10 @@ export const mediaTools: BuiltinTool[] = [
 				parameters: {
 					type: "object",
 					additionalProperties: false,
-					properties: { id: { type: "string", description: "" } },
+					properties: {
+						id: { type: "string", description: "" },
+						include_generation: { type: "boolean", description: "" },
+					},
 					required: ["id"],
 				},
 			},
@@ -78,10 +86,33 @@ export const mediaTools: BuiltinTool[] = [
 		execute: async (args, ctx) => {
 			ctx?.signal?.throwIfAborted()
 			const id = requiredStringArg(args.id, "id")
-			const media = await getMediaDetails(id)
-			return media
-				? { ok: true, text: `Media details for ${media.filename}.`, data: media }
-				: { ok: false, text: `Media '${id}' not found.`, data: { id } }
+			const includeGeneration = optionalBooleanArg(args.include_generation, "include_generation") ?? false
+			const media = await getMedia(id)
+			if (!media) return { ok: false, text: `Media '${id}' not found.`, data: { id } }
+			const generation = includeGeneration ? await getMediaDetails(id) : null
+			const { asset, path } = media
+			return {
+				ok: true,
+				text: `Media details for ${asset.filename}.`,
+				data: {
+					id: asset.id,
+					filename: asset.filename,
+					path,
+					url: asset.url,
+					...(asset.width == null ? {} : { width: asset.width }),
+					...(asset.height == null ? {} : { height: asset.height }),
+					...(generation
+						? {
+								datetime: generation.datetime,
+								tool: generation.tool,
+								prompt: generation.prompt,
+								job_id: generation.job_id,
+								session_id: generation.session_id,
+								generation_parameters: generation.generation_parameters,
+							}
+						: {}),
+				},
+			}
 		},
 	},
 	{

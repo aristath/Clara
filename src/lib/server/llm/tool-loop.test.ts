@@ -141,7 +141,8 @@ describe("streamWithTools", () => {
 		expect(requests).toHaveLength(2)
 		expect(JSON.stringify(requests[1].messages)).not.toContain(huge)
 		expect(JSON.stringify(requests[1].messages)).toContain("job:")
-		expect(Buffer.byteLength(JSON.stringify(requests[1].messages))).toBeLessThan(12_000)
+		const observations = requests[1].messages.filter((message) => message.role !== "system")
+		expect(Buffer.byteLength(JSON.stringify(observations))).toBeLessThan(12_000)
 		expect(requests[1].max_tokens).toBe(16_000)
 	})
 	it("exposes the weekday in model-visible date guidance", async () => {

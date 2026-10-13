@@ -12,7 +12,8 @@ import type { ToolPermissionScope } from "../tools/permissions"
 import { streamLoopProtectedChatCompletion, type LoopProtectedChatOptions } from "./loop-protected-chat"
 import { runAgent, type AgentStream } from "./agent/engine"
 import type { ToolRunner } from "./agent/execute"
-import { createRunToolExposure } from "../chat/tool-exposure"
+import { createRunToolExposure, toolInventoryMessage } from "../chat/tool-exposure"
+import { createWorkingMemoryLoader } from "../chat/working-memory"
 import { toolJobRunId } from "../tools/jobs/service"
 import { materializeToolResult } from "../chat/tool-result-files"
 import { boundedResultText, resultContextBudget } from "../tools/result-context"
@@ -94,10 +95,15 @@ export async function* streamWithTools(
 		{ role: "user", content: userContent },
 	]
 	const maxRounds = Math.max(1, Math.min(100, Math.floor(opts?.maxToolRounds ?? DEFAULT_MAX_TOOL_ROUNDS)))
+	const loadWorkingMemory = createWorkingMemoryLoader(opts?.toolCtx?.sessionId, opts?.toolPermissionScope)
 
-	const stream: AgentStream = (msgs, tools) => {
+	const stream: AgentStream = async function* (msgs, tools) {
+		const requestMessages = [...msgs]
+		if (toolExposure.availableToolNames) requestMessages.splice(1, 0, toolInventoryMessage(toolExposure))
+		const memory = await loadWorkingMemory(resultBudget)
+		if (memory) requestMessages.splice(1, 0, { role: "system", content: memory })
 		const bounded = boundModelToolMessages(
-			msgs,
+			requestMessages,
 			opts?.toolCtx?.sessionId ? getSessionsHandle().db : undefined,
 			opts?.toolCtx?.sessionId ?? "",
 			resultBudget,
@@ -114,7 +120,7 @@ export async function* streamWithTools(
 			tools,
 		}).messages
 		assertRequestBudget(projected, tools ?? [], contextWindow, reserved)
-		return streamLoopProtectedChatCompletion(
+		yield* streamLoopProtectedChatCompletion(
 			client,
 			{
 				model,
@@ -137,6 +143,7 @@ export async function* streamWithTools(
 				runId,
 				sessionId: opts?.toolCtx?.sessionId,
 				workspace,
+				maxContextBytes: resultBudget,
 			})
 			const text =
 				typeof result !== "string" && !result.ok

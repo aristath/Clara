@@ -17,7 +17,7 @@ storage is not involved.
 - `shared/service-auth.json`: trusted service credential.
 - `HEARTBEAT.md`: editable generic-autonomy guidance.
 - `agents/` and `skills/`: shared instruction overlays.
-- `scratchpad/<user-id>/`: temporary drafts and conversational notes.
+- `scratchpad/<user-id>/`: persistent general-purpose thoughts, notes and drafts.
 - `tool-results/<UTC-date>/`: full oversized tool outputs; originating user
   databases hold ownership metadata. [Result files](../src/lib/server/chat/tool-result-files.ts).
 - `run-logs/<run-id>/`: detailed artifacts created when the run logger is used.
@@ -46,7 +46,9 @@ tables. `users/clara/` holds generic autonomy history; normal users each have
 user-autonomy history.
 
 Other user files are `settings.json`, `assets/`, `breathing-presets/`,
-`himalaya/results/`, and bounded `context-recovery.jsonl` diagnostics. Assets are
+`working-memory/<conversation-ID-hash>.md`, `himalaya/results/`, and bounded
+`context-recovery.jsonl` diagnostics. Conversation memory is loaded from files before
+model requests and retained across compaction/restarts. Assets are
 indexed by the user's database. Images/speech are ordinary assets; breathing WAVs
 have separate preset metadata. The [media library](media-library.md) combines
 both catalogs without duplicating presets; other generated files can be published
