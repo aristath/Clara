@@ -1,4 +1,7 @@
-import { getSessionsHandle } from "../../core/user-db"
+import { getUserStateHandle } from "../../core/user-db"
+import { chatStore } from "../../chat/file-store"
+import { queueRecord, updateQueueRecord } from "../../chat/queue-store"
+import { getChatRunRecord } from "../../observability/chat-run-history"
 import { currentUserId } from "../../core/users"
 import { queueChatMessage, startChatMessageQueue } from "../../chat/message-queue"
 import { getChatRun, abortChatRun, hasRunningChatRun } from "../../chat/run-state"
@@ -20,17 +23,19 @@ async function startAgent(
 ) {
 	await Promise.resolve()
 	signal.throwIfAborted()
-	const handle = getSessionsHandle()
 	const sessionId = "system_worker_" + job.id + (job.name === "repeat" ? "" : "_" + index)
-	const queue = handle.db.transaction(() => {
-		const existing = handle.stmts.getSession.get(sessionId) as { meta?: string } | undefined
+	const queue = (() => {
+		const existing = chatStore().session(sessionId)
 		if (existing) {
 			const meta = parseWorkerSessionMetadata(existing.meta)
 			if (meta?.system.jobId !== job.id || meta.system.ownerUserId !== currentUserId())
 				throw new Error("Worker session ownership mismatch")
 			meta.system.iteration = index
 			if (body.reasoning_effort !== undefined) meta.reasoning_effort = body.reasoning_effort
-			handle.stmts.updateSessionMeta.run(JSON.stringify(meta), Date.now(), sessionId)
+			chatStore().update(sessionId, (chat) => {
+				chat.metadata.meta = meta as unknown as Record<string, unknown>
+				chat.metadata.updated_at = Date.now()
+			})
 		} else {
 			const now = Date.now()
 			const meta: WorkerSessionMetadata = {
@@ -48,8 +53,17 @@ async function startAgent(
 				...(body.reasoning_effort === undefined ? {} : { reasoning_effort: body.reasoning_effort }),
 				listening_mode: "disabled",
 			}
-			handle.stmts.insertSession.run(sessionId, "Worker: " + job.name, now, now, body.agent ?? null)
-			handle.stmts.updateSessionMeta.run(JSON.stringify(meta), now, sessionId)
+			chatStore().create({
+				format: 1,
+				id: sessionId,
+				name: "Worker: " + job.name,
+				name_source: "manual",
+				created_at: now,
+				updated_at: now,
+				agent_id: body.agent ?? null,
+				archived_at: null,
+				meta: meta as unknown as Record<string, unknown>,
+			})
 		}
 		const prompt =
 			job.name === "spawn_agent"
@@ -72,12 +86,8 @@ async function agentResult(job: ToolJob, iteration: Iteration, store: ToolJobSto
 			status: "unknown" as const,
 			result: { ok: false, text: "Worker checkpoint is missing.", data: { outcomeUnknown: true } },
 		}
-	const db = getSessionsHandle().db
-	const queue = db
-		.prepare("SELECT status, error, message_id, run_id FROM chat_message_queue WHERE id=?")
-		.get(iteration.queueId) as
-		| { status: string; error: string | null; message_id: number | null; run_id: string | null }
-		| undefined
+	const db = getUserStateHandle().db
+	const queue = queueRecord(iteration.queueId)
 	if (!queue)
 		return {
 			status: "unknown" as const,
@@ -93,11 +103,7 @@ async function agentResult(job: ToolJob, iteration: Iteration, store: ToolJobSto
 			.get(iteration.sessionId)
 	)
 		return null
-	const run = queue.run_id
-		? (db.prepare("SELECT status FROM chat_run_records WHERE id=?").get(queue.run_id) as
-				| { status: string }
-				| undefined)
-		: undefined
+	const run = queue.run_id ? getChatRunRecord(queue.run_id, true) : null
 	if (queue.error === "cancelled" || run?.status === "cancelled")
 		return {
 			status: "cancelled" as const,
@@ -108,11 +114,9 @@ async function agentResult(job: ToolJob, iteration: Iteration, store: ToolJobSto
 			status: "failed" as const,
 			result: { ok: false, text: queue.error ?? "Agent failed.", data: { session_id: iteration.sessionId } },
 		}
-	const last = db
-		.prepare(
-			"SELECT content FROM messages WHERE session_id=? AND role='assistant' AND id>? ORDER BY id DESC LIMIT 1",
-		)
-		.get(iteration.sessionId, queue.message_id ?? 0) as { content: string } | undefined
+	const last = chatStore()
+		.messages(iteration.sessionId, { includeStreaming: true })
+		.findLast((message) => message.role === "assistant" && message.id > (queue.message_id ?? 0))
 	const texts = normalizeContent(last?.content)
 		.parts.filter((part) => part.type === "text")
 		.map((part) => part.text)
@@ -139,25 +143,19 @@ export function workflowCoordinator(store: ToolJobStore): WorkflowCoordinator {
 		startAgent,
 		agentResult: (job, iteration) => agentResult(job, iteration, store),
 		acknowledgeAgent: (iteration) => {
-			if (iteration.queueId)
-				store.db
-					.prepare("UPDATE chat_message_queue SET status='done' WHERE id=? AND status='failed'")
-					.run(iteration.queueId)
+			if (iteration.queueId && queueRecord(iteration.queueId)?.status === "failed")
+				updateQueueRecord(iteration.queueId, { status: "done" })
 		},
 	})
 }
 export async function cancelWorkflow(job: ToolJob): Promise<void> {
-	const handle = getSessionsHandle()
+	const handle = getUserStateHandle()
 	for (const row of new WorkflowStore(handle.db).list(job.id)) {
 		if (!row.sessionId) continue
 		const active = getChatRun(null, row.sessionId)
 		if (active) abortChatRun(active)
-		if (row.queueId)
-			handle.db
-				.prepare(
-					"UPDATE chat_message_queue SET status='failed', error='cancelled' WHERE id=? AND status='queued'",
-				)
-				.run(row.queueId)
+		if (row.queueId && queueRecord(row.queueId)?.status === "queued")
+			updateQueueRecord(row.queueId, { status: "failed", error: "cancelled" })
 	}
 	const { getToolJobExecutor } = await import("../jobs/service")
 	const executor = getToolJobExecutor()

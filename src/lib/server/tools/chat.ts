@@ -2,9 +2,9 @@ import { formatPreviousChatResults, searchPreviousChats } from "../chat/search"
 import { loadSettings } from "../core/settings"
 import { optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
 import type { ToolContext, ToolResult } from "./types"
-import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "../core/user-db"
-import { displayText, parseStoredContent } from "$lib/types/chat"
+import { chatStore, type FileChatStore } from "../chat/file-store"
+import { sessionIsLocked } from "../chat/privacy"
+import { searchableMessageText } from "../chat/search"
 
 export const chatTools: BuiltinTool[] = [
 	{
@@ -68,31 +68,22 @@ export const chatTools: BuiltinTool[] = [
 	},
 ]
 
-interface RawMessageRow {
-	id: number
-	session_id: string
-	role: string
-	content: string
-}
-
 export function readChatMessages(
 	args: Record<string, unknown>,
 	ctx: ToolContext = {},
-	database: DatabaseType = getSessionsHandle().db,
+	files: FileChatStore = chatStore(),
 ): ToolResult {
 	const activeSessionId = ctx.sessionId?.trim()
 	if (!activeSessionId) throw new Error("read_chat_messages requires an active chat session")
 	const sessionId =
 		typeof args.session_id === "string" && args.session_id.trim() ? args.session_id.trim() : activeSessionId
+	const session = files.session(sessionId)
+	if (!session) throw new Error("Conversation not found")
+	if (sessionIsLocked(session, files.userId, files)) throw new Error("Session is locked")
 	const summaryId = boundedInteger(args.summary_id, "summary_id", -1, 1)
-	const selection =
-		summaryId > 0 ? summarySourceSelection(summaryId, sessionId, database) : requestedMessageSelection(args)
-	const allRows = database
-		.prepare(
-			`SELECT id, session_id, role, content FROM messages
-			 WHERE session_id = ? AND kind = 'raw' AND state = 'final' ORDER BY id`,
-		)
-		.all(sessionId) as RawMessageRow[]
+	if (summaryId > 0) throw new Error("Automatic summaries are retired; read the original Markdown conversation")
+	const selection = requestedMessageSelection(args)
+	const allRows = files.messages(sessionId)
 	const indexes = new Map(allRows.map((row, index) => [row.id, index]))
 	const requestedIds =
 		selection.type === "ids"
@@ -109,9 +100,7 @@ export function readChatMessages(
 	const rows = allRows.slice(start, end)
 	return {
 		ok: true,
-		text: rows
-			.map((row) => `Message #${row.id} (${row.role}): ${displayText(parseStoredContent(row.content))}`)
-			.join("\n\n"),
+		text: rows.map((row) => `Message #${row.id} (${row.role}): ${searchableMessageText(row.content)}`).join("\n\n"),
 		data: {
 			messageIds: rows.map((row) => row.id),
 			count: rows.length,
@@ -119,24 +108,6 @@ export function readChatMessages(
 			sessionId,
 		},
 	}
-}
-
-function summarySourceSelection(
-	summaryId: number,
-	sessionId: string,
-	database: DatabaseType,
-): { type: "ids"; ids: number[] } {
-	const rows = database
-		.prepare(
-			`SELECT r.raw_message_id AS id
-		 FROM summary_raw_sources r
-		 JOIN messages s ON s.id = r.summary_message_id
-		 WHERE r.summary_message_id = ? AND s.session_id = ?
-		 ORDER BY r.ordinal`,
-		)
-		.all(summaryId, sessionId) as { id: number }[]
-	if (rows.length === 0) throw new Error(`Context summary #${summaryId} does not belong to session '${sessionId}'`)
-	return { type: "ids", ids: rows.map((row) => row.id) }
 }
 
 function requestedMessageSelection(

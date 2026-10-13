@@ -1,3 +1,8 @@
+import { fixtureAllRows } from ".//file-test-support"
+
+import { allChatRunRecords } from ".//../observability/chat-run-history"
+import { chatStore } from ".//file-store"
+import { fixtureSession } from ".//file-test-support"
 import { createServer, type Server } from "node:http"
 import { once } from "node:events"
 import { afterEach, expect, it, vi } from "vitest"
@@ -8,11 +13,11 @@ import { createRunToolExposure } from "./tool-exposure"
 import { llmString } from "../llm/strings"
 import type { ChatExecutionContext } from "./context"
 import type { ToolJob } from "../tools/jobs/store"
-type Handle = ReturnType<typeof import("../core/user-db").createSessionsDb>
+type Handle = ReturnType<typeof import("../core/user-db").createUserStateDb>
 const mocks = vi.hoisted(() => ({ handle: null as unknown as Handle, context: vi.fn(), backend: vi.fn() }))
 vi.mock("../core/user-db", async (original) => ({
 	...(await original<typeof import("../core/user-db")>()),
-	getSessionsHandle: () => mocks.handle,
+	getUserStateHandle: () => mocks.handle,
 	db: new Proxy(
 		{},
 		{
@@ -53,9 +58,9 @@ afterEach(async () => {
 })
 
 it("runs a streamed goal/status/async-work/wake/complete story through the real server pipeline", async () => {
-	const { createSessionsDb } = await import("../core/user-db")
-	mocks.handle = createSessionsDb(":memory:")
-	mocks.handle.stmts.insertSession.run("story", "Story", 1, 1, null)
+	const { createUserStateDb } = await import("../core/user-db")
+	mocks.handle = createUserStateDb(":memory:")
+	fixtureSession(chatStore(), "story", "Story", 1, 1, null)
 	const goals = new GoalStore(mocks.handle.db)
 	let releaseImage!: (value: { ok: boolean; text: string }) => void
 	const image = new Promise<{ ok: boolean; text: string }>((resolve) => {
@@ -155,9 +160,9 @@ it("runs a streamed goal/status/async-work/wake/complete story through the real 
 			toolContext: { sessionId: input.sessionId },
 			permissionScope: { profile: "chat", settings },
 		})
-		const rows = mocks.handle.db
-			.prepare("SELECT role,content FROM messages WHERE session_id=? AND role='user' ORDER BY id")
-			.all(input.sessionId) as { role: "user"; content: string }[]
+		const rows = fixtureAllRows(chatStore())
+			.filter((row) => row.session_id === input.sessionId && row.role === "user")
+			.map(({ role, content }) => ({ role, content })) as { role: "user"; content: string }[]
 		return Promise.resolve({
 			settings,
 			modelContextWindow: 65536,
@@ -202,11 +207,9 @@ it("runs a streamed goal/status/async-work/wake/complete story through the real 
 	await vi.waitFor(() => expect(requests).toHaveLength(6))
 	expect(mocks.backend.mock.calls.filter(([job]) => (job as ToolJob).name === "generate_image")).toHaveLength(1)
 	expect(JSON.stringify(requests[4].messages)).toContain("Verified story fixture: garden.png")
-	expect(mocks.handle.db.prepare("SELECT count(*) AS n FROM messages WHERE role='user'").get()).toEqual({ n: 1 })
+	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 1 })
 	await vi.waitFor(() =>
-		expect(mocks.handle.db.prepare("SELECT count(*) AS n FROM chat_run_records WHERE status='done'").get()).toEqual(
-			{ n: 2 },
-		),
+		expect({ n: allChatRunRecords().filter((run) => run.status === "done").length }).toEqual({ n: 2 }),
 	)
 	expect(goals.get("story")?.result).toContain("garden.png")
 	const next = goals.create("story", "Next task", "Verified next result")

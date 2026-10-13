@@ -1,19 +1,6 @@
-import {
-	ActionIcon,
-	Alert,
-	Badge,
-	Button,
-	Card,
-	Group,
-	Progress,
-	SimpleGrid,
-	Stack,
-	Table,
-	Text,
-	Tooltip,
-} from "@mantine/core"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Bell, Brain, CheckCircle2, HardDrive, RefreshCw, Server, TriangleAlert } from "lucide-react"
+import { ActionIcon, Alert, Badge, Button, Card, Group, SimpleGrid, Stack, Table, Text, Tooltip } from "@mantine/core"
+import { useQuery } from "@tanstack/react-query"
+import { Bell, CheckCircle2, HardDrive, RefreshCw, Server, TriangleAlert } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import {
 	formatDateTime,
@@ -25,12 +12,11 @@ import {
 	type ActivityEnvelope,
 } from "@clara/shared"
 import { clara } from "../client"
-import { ErrorPane, LoadingPane, errorMessage } from "../components/DataState"
+import { ErrorPane, LoadingPane } from "../components/DataState"
 import { MetricCard } from "../components/MetricCard"
 import { queryKeys } from "../query-keys"
 
 export function Diagnostics() {
-	const queryClient = useQueryClient()
 	const [notificationPermission, setNotificationPermission] = useState(
 		typeof Notification === "undefined" ? "unsupported" : Notification.permission,
 	)
@@ -44,14 +30,6 @@ export function Diagnostics() {
 		queryKey: queryKeys.diagnostics,
 		queryFn: () => clara.diagnostics.get(),
 		refetchInterval: 30_000,
-	})
-	const indexMutation = useMutation({
-		mutationFn: () => clara.chatEmbeddings.index(1000),
-		onSuccess: async (result) => {
-			setNotice(`Indexed ${result.indexed ?? 0}, skipped ${result.skipped ?? 0}`)
-			await queryClient.invalidateQueries({ queryKey: queryKeys.diagnostics })
-		},
-		onError: (error) => setNotice(errorMessage(error)),
 	})
 
 	useEffect(() => {
@@ -117,7 +95,6 @@ export function Diagnostics() {
 		setNotificationPermission(await Notification.requestPermission())
 	}
 
-	const embeddingCoverage = diagnostics.memory?.chatEmbeddings?.coverage ?? 0
 	const diskPercent = capacityPercent(diagnostics.disk?.capacity)
 	const mcpDetail =
 		firstNonEmpty(
@@ -222,31 +199,13 @@ export function Diagnostics() {
 								<Text size="xs" fw={800} c="dimmed" tt="uppercase">
 									Memory
 								</Text>
-								<Text fw={800}>Chat embedding coverage {embeddingCoverage}%</Text>
+								<Text fw={800}>Conversation recall</Text>
 								<Text size="xs" c="dimmed">
-									Counts final, non-private messages with enough text to index.
+									Searches complete Markdown conversations directly. No indexing step is needed.
 								</Text>
 							</div>
-							<Button
-								leftSection={<Brain size={15} />}
-								onClick={() => indexMutation.mutate()}
-								loading={indexMutation.isPending}
-								variant="light"
-								size="xs"
-							>
-								Index
-							</Button>
 						</Group>
-						<Progress value={embeddingCoverage} color={embeddingCoverage < 80 ? "orange" : "teal"} />
 						<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-							<Fact
-								label="Indexed eligible messages"
-								value={`${diagnostics.memory?.chatEmbeddings?.embeddings ?? 0}/${diagnostics.memory?.chatEmbeddings?.messages ?? 0}`}
-							/>
-							<Fact
-								label="Pending Review"
-								value={String(diagnostics.memory?.chatEmbeddings?.pendingReviewMessages ?? 0)}
-							/>
 							<Fact
 								label="Context"
 								value={diagnostics.memory?.context?.enabled === false ? "off" : "on"}

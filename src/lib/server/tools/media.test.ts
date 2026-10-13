@@ -5,7 +5,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest"
 
 const state = vi.hoisted(() => ({
 	root: "",
-	handles: new Map<string, ReturnType<typeof import("../core/user-db").createSessionsDb>>(),
+	handles: new Map<string, ReturnType<typeof import("../core/user-db").createUserStateDb>>(),
 }))
 vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
@@ -17,11 +17,11 @@ vi.mock("../core/user-db", async (original) => {
 	const handle = () => state.handles.get(currentUserId())!
 	return {
 		...actual,
-		getSessionsHandle: handle,
+		getUserStateHandle: handle,
 		stmts: new Proxy({}, { get: (_target, key): unknown => Reflect.get(handle().stmts, key) as unknown }),
 	}
 })
-import { createSessionsDb } from "../core/user-db"
+import { createUserStateDb } from "../core/user-db"
 import { runWithUserContext } from "../core/users"
 import { saveAssetBuffer, renameAsset, getAssetPath, deleteAsset } from "../chat/assets"
 import { mediaTools } from "./media"
@@ -42,7 +42,7 @@ const save = (filename: string, source = "tool") =>
 
 beforeEach(async () => {
 	state.root = await mkdtemp(join(tmpdir(), "clara-media-tools-"))
-	for (const user of ["alice", "bob"]) state.handles.set(user, createSessionsDb(":memory:"))
+	for (const user of ["alice", "bob"]) state.handles.set(user, createUserStateDb(":memory:"))
 })
 afterEach(async () => {
 	for (const handle of state.handles.values()) handle.db.close()
@@ -85,7 +85,7 @@ it("returns generation details on request after rename and a database reopen, sc
 	const handle = state.handles.get("alice")!
 	handle.db.close()
 	const dbPath = join(state.root, "alice.sqlite")
-	state.handles.set("alice", createSessionsDb(dbPath))
+	state.handles.set("alice", createUserStateDb(dbPath))
 	const asset = await runWithUserContext("alice", () =>
 		saveAssetBuffer(Buffer.from("image"), {
 			filename: "generated.png",
@@ -113,7 +113,7 @@ it("returns generation details on request after rename and a database reopen, sc
 	expect(await readFile(runWithUserContext("alice", () => getAssetPath(asset.id))!, "utf8")).toBe("image")
 	runWithUserContext("alice", () => renameAsset(asset.id, "Blue.png"))
 	state.handles.get("alice")!.db.close()
-	state.handles.set("alice", createSessionsDb(dbPath))
+	state.handles.set("alice", createUserStateDb(dbPath))
 	const details = await call("media_get", { id: asset.id, include_generation: true })
 	expect((await call("media_get", { id: asset.id })).data).toEqual({
 		id: asset.id,
@@ -306,14 +306,14 @@ it("rejects invalid arguments and cancellation before reading the library", asyn
 it("saves free-text descriptions and person names persistently without changing media or provenance", async () => {
 	state.handles.get("alice")!.db.close()
 	const dbPath = join(state.root, "metadata.sqlite")
-	state.handles.set("alice", createSessionsDb(dbPath))
+	state.handles.set("alice", createUserStateDb(dbPath))
 	const asset = await save("portrait.png", "upload")
 	const description = "Clara by an olive tree.\nSketchlike linework, soft colors. <script>literal text</script>"
 	expect(
 		(await call("media_update", { id: asset.id, description, people: [" Clara ", "Aristath", "Clara"] })).data,
 	).toEqual({ id: asset.id, description, people: ["Clara", "Aristath"], tags: [] })
 	state.handles.get("alice")!.db.close()
-	state.handles.set("alice", createSessionsDb(dbPath))
+	state.handles.set("alice", createUserStateDb(dbPath))
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
 		description,
 		people: ["Clara", "Aristath"],
@@ -348,14 +348,14 @@ it("saves free-text descriptions and person names persistently without changing 
 it("adds empty editable metadata to legacy assets on database migration", async () => {
 	state.handles.get("alice")!.db.close()
 	const dbPath = join(state.root, "legacy.sqlite")
-	state.handles.set("alice", createSessionsDb(dbPath))
+	state.handles.set("alice", createUserStateDb(dbPath))
 	const asset = await save("legacy.txt", "upload")
 	const db = state.handles.get("alice")!.db
 	db.exec("ALTER TABLE assets DROP COLUMN description")
 	db.exec("ALTER TABLE assets DROP COLUMN people")
 	db.exec("ALTER TABLE assets DROP COLUMN tags")
 	db.close()
-	state.handles.set("alice", createSessionsDb(dbPath))
+	state.handles.set("alice", createUserStateDb(dbPath))
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({ description: "", people: [] })
 	await call("media_update", { id: asset.id, description: "Old upload", people: ["Clara"] })
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
@@ -367,13 +367,13 @@ it("adds empty editable metadata to legacy assets on database migration", async 
 it("migrates and persists arbitrary tags independently of people and descriptions", async () => {
 	state.handles.get("alice")!.db.close()
 	const dbPath = join(state.root, "tags.sqlite")
-	state.handles.set("alice", createSessionsDb(dbPath))
+	state.handles.set("alice", createUserStateDb(dbPath))
 	const asset = await save("identity.png", "upload")
 	await call("media_update", { id: asset.id, description: "Standing with loose hair", people: ["Clara"] })
 	const db = state.handles.get("alice")!.db
 	db.exec("ALTER TABLE assets DROP COLUMN tags")
 	db.close()
-	state.handles.set("alice", createSessionsDb(dbPath))
+	state.handles.set("alice", createUserStateDb(dbPath))
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
 		description: "Standing with loose hair",
 		people: ["Clara"],
@@ -381,7 +381,7 @@ it("migrates and persists arbitrary tags independently of people and description
 	})
 	await call("media_update", { id: asset.id, tags: [" identity-seed ", "Κήπος", "identity-seed", "two words"] })
 	state.handles.get("alice")!.db.close()
-	state.handles.set("alice", createSessionsDb(dbPath))
+	state.handles.set("alice", createUserStateDb(dbPath))
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
 		description: "Standing with loose hair",
 		people: ["Clara"],

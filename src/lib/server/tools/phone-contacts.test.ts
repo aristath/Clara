@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { AppHandle } from "$lib/server/core/app-db"
 import { createAppDb } from "$lib/server/core/app-db"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import {
 	beginPhoneContactScan,
 	configurePhoneContacts,
@@ -39,13 +39,13 @@ function contact(id: string, displayName: string, phone: string, email?: string)
 
 describe("phone contact knowledge tools", () => {
 	let app: AppHandle
-	let userDb: ReturnType<typeof createSessionsDb>
+	let userDb: ReturnType<typeof createUserStateDb>
 	let phoneAId: number
 	let phoneBId: number
 
 	beforeEach(() => {
 		app = createAppDb(":memory:")
-		userDb = createSessionsDb(":memory:")
+		userDb = createUserStateDb(":memory:")
 		phoneAId = app.registerDevice(PHONE_A, "Nothing Phone", "ari")!
 		phoneBId = app.registerDevice(PHONE_B, "Tablet", "ari")!
 		for (const [device, scanId, contacts] of [

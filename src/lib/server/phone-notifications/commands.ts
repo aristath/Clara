@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 
 export type PhoneNotificationAction = "open" | "dismiss" | "snooze" | "invoke"
 export type PhoneNotificationCommandStatus = "pending_confirmation" | "executed" | "denied" | "expired" | "failed"
@@ -84,7 +84,7 @@ export function queuePhoneNotificationCommand(
 		requestedBy?: string
 	},
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): PhoneNotificationCommand {
 	const row = currentNotification(args.notificationId, db, args.devicePubkey)
 	const payload = notificationPayload(row)
@@ -184,7 +184,7 @@ export function queuePhoneNotificationCommand(
 export function pendingPhoneNotificationCommands(
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown>[] {
 	db.prepare(
 		`UPDATE phone_notification_commands SET status = 'expired', completed_at = ?
@@ -229,7 +229,7 @@ export function completePhoneNotificationCommand(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): boolean {
 	const id = typeof payload.id === "string" && UUID.test(payload.id) ? payload.id : ""
 	if (!id) throw new Error("notification_command_id_invalid")
@@ -263,7 +263,7 @@ export function completePhoneNotificationCommand(
 
 export function phoneNotificationCommandStatus(
 	id: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> | null {
 	if (!UUID.test(id)) throw new Error("notification_command_id_invalid")
 	const command = db

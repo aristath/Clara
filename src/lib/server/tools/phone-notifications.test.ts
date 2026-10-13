@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createAppDb, type AppHandle } from "$lib/server/core/app-db"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import { __setTodoHandleForTests, createTodoDb, type TodoHandle } from "$lib/server/todos/store"
 import { removePhoneNotification, upsertPhoneNotification } from "../phone-notifications/store"
 import {
@@ -20,7 +20,7 @@ describe("phone notification search", () => {
 	let todos: TodoHandle
 
 	beforeEach(() => {
-		db = createSessionsDb(":memory:").db
+		db = createUserStateDb(":memory:").db
 		app = createAppDb(":memory:")
 		todos = createTodoDb(":memory:")
 		__setTodoHandleForTests(todos)

@@ -5,7 +5,7 @@ import { requiredStringArg, optionalFiniteNumberArg, type BuiltinTool } from "./
 import { dispatchToolJob, toolJobStatus } from "./jobs/service"
 import { parseWorkflow } from "./workflows/spec"
 import { WorkflowStore } from "./workflows/store"
-import { getSessionsHandle } from "../core/user-db"
+import { getUserStateHandle } from "../core/user-db"
 import { projectToolResult } from "./result-context"
 
 const body = {
@@ -148,7 +148,7 @@ loopTools.push({
 		const limit = optionalFiniteNumberArg(args.limit, "limit") ?? 20
 		if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100)
 			throw new Error("Invalid result page")
-		const store = new WorkflowStore(getSessionsHandle().db)
+		const store = new WorkflowStore(getUserStateHandle().db)
 		const total = store.count(job.id)
 		const rows = (
 			ctx?.modelFacing ? store.contextPage(job.id, offset, limit) : store.list(job.id, offset, limit)

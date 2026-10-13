@@ -1,8 +1,10 @@
+import { chatStore } from "./file-store"
+import { queuedRecords } from "./queue-store"
 import { createHash, randomUUID } from "node:crypto"
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, join, relative, resolve } from "node:path"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "../core/user-db"
+import { getUserStateHandle } from "../core/user-db"
 import { CLARA_DIR } from "../core/paths"
 import { boundedResultText, MODEL_RESULT_BYTES } from "../tools/result-context"
 import { checkpointPage } from "./tool-checkpoints"
@@ -43,7 +45,7 @@ interface MaterializeOptions {
 
 export async function materializeToolResult(
 	input: MaterializeInput,
-	database: DatabaseType = getSessionsHandle().db,
+	database: DatabaseType = getUserStateHandle().db,
 	options: MaterializeOptions = {},
 ): Promise<{ contextResult: string; file: ToolResultFileRef | null }> {
 	const budget = input.maxContextBytes ?? MODEL_RESULT_BYTES
@@ -160,7 +162,7 @@ export async function materializeToolResult(
 export function readStoredToolResult(
 	resultId: string,
 	sessionId: string,
-	database: DatabaseType = getSessionsHandle().db,
+	database: DatabaseType = getUserStateHandle().db,
 	managedRoot = CLARA_DIR,
 	offset = 0,
 	maxCharacters = 16_000,
@@ -297,7 +299,7 @@ export function toolResultAbsolutePath(publicPath: string, managedRoot = CLARA_D
 
 export async function cleanupExpiredToolResults(
 	workspace: string,
-	database: DatabaseType = getSessionsHandle().db,
+	database: DatabaseType = getUserStateHandle().db,
 	now = Date.now(),
 ): Promise<number> {
 	const hasJobs = !!database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_jobs'").get()
@@ -306,16 +308,24 @@ export async function cleanupExpiredToolResults(
 		: ""
 	const rows = database
 		.prepare(
-			`SELECT id, path FROM tool_result_files WHERE deleted_at IS NULL AND expires_at <= ?
-			 AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.id=tool_result_files.session_id AND archived_at IS NULL)
-			 AND NOT EXISTS (SELECT 1 FROM chat_message_queue q WHERE q.session_id=tool_result_files.session_id AND q.status IN ('queued','running'))
+			`SELECT id, path, session_id FROM tool_result_files WHERE deleted_at IS NULL AND expires_at <= ?
 			 ${jobPins}
 			 ORDER BY expires_at`,
 		)
-		.all(now) as { id: string; path: string }[]
+		.all(now) as { id: string; path: string; session_id: string | null }[]
 	const managedRoot = resolve(workspace, "tool-results")
 	let deleted = 0
+	const pinnedSessions = new Set(
+		queuedRecords()
+			.filter((q) => ["queued", "running"].includes(q.status))
+			.map((q) => q.session_id),
+	)
 	for (const row of rows) {
+		if (
+			row.session_id &&
+			(chatStore().session(row.session_id)?.archived_at === null || pinnedSessions.has(row.session_id))
+		)
+			continue
 		if (row.path.startsWith("@/tool-results/")) {
 			const absolutePath = resolve(workspace, row.path.slice(2))
 			const rel = relative(managedRoot, absolutePath)

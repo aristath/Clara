@@ -1,26 +1,32 @@
+import { testChatFiles, fixtureSession } from "./file-test-support"
 import { describe, expect, it } from "vitest"
-import { createSessionsDb } from "../core/user-db"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants"
-import { lockSession, makeSessionPublic, markSessionPrivate, publicSessionPrivacy, unlockSession } from "./privacy"
+import {
+	lockSession,
+	makeSessionPublic,
+	markSessionPrivate,
+	publicSessionPrivacy,
+	sessionIsLocked,
+	unlockSession,
+} from "./privacy"
 
 describe("chat privacy", () => {
 	it("does not apply normal chat privacy operations to the system notification log", () => {
-		const handle = createSessionsDb(":memory:")
-		handle.stmts.insertSession.run(SYSTEM_NOTIFICATIONS_SESSION_ID, SYSTEM_NOTIFICATIONS_SESSION_ID, 1, 1, null)
+		const handle = testChatFiles()
+		fixtureSession(handle, SYSTEM_NOTIFICATIONS_SESSION_ID, SYSTEM_NOTIFICATIONS_SESSION_ID, 1, 1, null)
 
 		expect(markSessionPrivate(SYSTEM_NOTIFICATIONS_SESSION_ID, "password", handle)).toBe(false)
 		expect(makeSessionPublic(SYSTEM_NOTIFICATIONS_SESSION_ID, handle)).toBe(false)
 		expect(unlockSession(SYSTEM_NOTIFICATIONS_SESSION_ID, "password", handle)).toBe("not_found")
-		expect(handle.stmts.getSession.get(SYSTEM_NOTIFICATIONS_SESSION_ID)).toMatchObject({ meta: "{}" })
-		handle.db.close()
+		expect(handle.session(SYSTEM_NOTIFICATIONS_SESSION_ID)).toMatchObject({ meta: "{}" })
 	})
 
 	it("stores a password verifier in metadata and masks the title until unlock", () => {
-		const handle = createSessionsDb(":memory:")
-		handle.stmts.insertSession.run("private-1", "Athens plans", 1, 1, null)
+		const handle = testChatFiles()
+		fixtureSession(handle, "private-1", "Athens plans", 1, 1, null)
 
 		expect(markSessionPrivate("private-1", "correct horse", handle)).toBe(true)
-		const locked = handle.stmts.getSession.get("private-1") as { id: string; name: string; meta: string }
+		const locked = handle.session("private-1") as { id: string; name: string; meta: string }
 		const metadata = JSON.parse(locked.meta) as Record<string, unknown>
 		expect(locked.meta).not.toContain("correct horse")
 		expect(metadata).toMatchObject({ privacy: { private: true, password: { algorithm: "scrypt" } } })
@@ -33,8 +39,24 @@ describe("chat privacy", () => {
 		expect(publicSessionPrivacy(locked)).toEqual({ private: true, locked: false, name: "Athens plans" })
 
 		expect(makeSessionPublic("private-1", handle)).toBe(true)
-		const publicRow = handle.stmts.getSession.get("private-1") as { id: string; name: string; meta: string }
+		const publicRow = handle.session("private-1") as { id: string; name: string; meta: string }
 		expect(publicSessionPrivacy(publicRow)).toEqual({ private: false, locked: false, name: "Athens plans" })
 		lockSession("private-1")
 	})
+})
+
+it("applies a private parent conversation's lock to its worker history", () => {
+	const files = testChatFiles()
+	fixtureSession(files, "parent")
+	fixtureSession(files, "worker")
+	files.update("worker", (chat) => {
+		chat.metadata.meta = {
+			system: { kind: "worker", jobId: "job", ownerUserId: files.userId, parentSessionId: "parent" },
+		}
+	})
+	markSessionPrivate("parent", "test-password", files)
+	expect(sessionIsLocked(files.session("worker")!, files.userId, files)).toBe(true)
+	expect(unlockSession("parent", "test-password", files)).toBe("ok")
+	expect(sessionIsLocked(files.session("worker")!, files.userId, files)).toBe(false)
+	lockSession("parent", files)
 })

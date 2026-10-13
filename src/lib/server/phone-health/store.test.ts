@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import type { Database as DatabaseType } from "better-sqlite3"
 import {
 	configurePhoneHealth,
@@ -35,7 +35,7 @@ function instantRecord(overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
-	db = createSessionsDb(":memory:").db
+	db = createUserStateDb(":memory:").db
 })
 
 afterEach(() => db.close())

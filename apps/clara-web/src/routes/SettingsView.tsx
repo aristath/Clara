@@ -147,11 +147,9 @@ export function SettingsView() {
 
 	const modelOptions = useMemo(() => {
 		const models = healthQuery.data?.llm?.models ?? []
-		const current = [draft?.defaultModel, draft?.contextCompactionModel].filter((model): model is string =>
-			Boolean(model),
-		)
+		const current = [draft?.defaultModel].filter((model): model is string => Boolean(model))
 		return [...new Set([...current, ...models])].map((model) => ({ value: model, label: model }))
-	}, [draft?.contextCompactionModel, draft?.defaultModel, healthQuery.data?.llm?.models])
+	}, [draft?.defaultModel, healthQuery.data?.llm?.models])
 	const taskOptions = useMemo(() => {
 		const tasks = tasksQuery.data ?? []
 		const current = draft?.postRunHookTaskId
@@ -672,50 +670,11 @@ export function SettingsView() {
 									step={1024}
 									onChange={(value) => patch({ contextSize: numeric(value, 0) })}
 								/>
-								<Checkbox
-									label="Automatically compact context"
-									checked={draft.contextCompactionEnabled}
-									onChange={(event) =>
-										patch({ contextCompactionEnabled: event.currentTarget.checked })
-									}
-								/>
-								<Select
-									label="Compaction model"
-									description="Leave blank to use the active chat model."
-									data={modelOptions}
-									value={draft.contextCompactionModel || null}
-									clearable
-									searchable
-									onChange={applyContextCompactionModel.bind(null, patch)}
-								/>
-								<NumberInput
-									label="Context reserve (%)"
-									description="Compaction starts while this percentage of the effective model window is still unused."
-									value={draft.contextCompactionReservePercent}
-									min={5}
-									max={50}
-									onChange={(value) => patch({ contextCompactionReservePercent: numeric(value, 25) })}
-								/>
-								<NumberInput
-									label="Keep recent context (tokens)"
-									value={draft.contextCompactionKeepRecentTokens}
-									min={0}
-									max={1_000_000}
-									step={1024}
-									onChange={(value) =>
-										patch({ contextCompactionKeepRecentTokens: numeric(value, 16_000) })
-									}
-								/>
-								<NumberInput
-									label="Maximum summary tokens"
-									value={draft.contextCompactionSummaryMaxTokens}
-									min={256}
-									max={64_000}
-									step={256}
-									onChange={(value) =>
-										patch({ contextCompactionSummaryMaxTokens: numeric(value, 8_000) })
-									}
-								/>
+								<Text size="sm" c="dimmed">
+									Chats are stored as Markdown files. Context keeps the latest messages within the
+									model limit, with room reserved for its response. Older entries stay in the file and
+									can be retrieved when needed.
+								</Text>
 								<TextInput
 									label="Workspace"
 									value={draft.workspace}
@@ -989,13 +948,6 @@ export function SettingsView() {
 			</Tabs>
 		</Stack>
 	)
-}
-
-export function applyContextCompactionModel(
-	patch: (change: { contextCompactionModel: string }) => void,
-	value: string | null,
-): void {
-	patch({ contextCompactionModel: value ?? "" })
 }
 
 function Mem0VectorStoreEditor({
@@ -1759,7 +1711,6 @@ function IdentityHistory({ target, label }: { target: IdentityTarget; label: str
 function draftFromSettings(settings: Settings, identity: Identity, heartbeatInstructions: string) {
 	const autonomy = normalizeAutonomy(settings.autonomy)
 	const memoryContext = settings.memoryContext ?? {}
-	const contextCompaction = settings.contextCompaction ?? {}
 	const mem0 = settings.memoryStore?.mem0 ?? {}
 	const mem0VectorStoreConfig = vectorStoreDraftFromConfig(mem0.vectorStoreConfig)
 	const toolIntentGuard = settings.toolIntentGuard ?? { enabled: true, preTurnPhrases: [], postTurnPhrases: [] }
@@ -1783,11 +1734,6 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		wakeThreshold: settings.wakeWord?.threshold ?? 0.1,
 		activityHeartbeatMs: settings.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 		contextSize: settings.contextSize ?? 0,
-		contextCompactionEnabled: contextCompaction.enabled !== false,
-		contextCompactionModel: contextCompaction.model ?? "",
-		contextCompactionReservePercent: contextCompaction.reservePercent ?? 25,
-		contextCompactionKeepRecentTokens: contextCompaction.keepRecentTokens ?? 16_000,
-		contextCompactionSummaryMaxTokens: contextCompaction.summaryMaxTokens ?? 8_000,
 		workspace: settings.workspace ?? "",
 		soulUpdateEnabled: settings.soulUpdate?.enabled !== false,
 		postRunHookTaskId: settings.postRunHook?.taskId ?? "",
@@ -1897,13 +1843,7 @@ function payloadFromDraft(
 		defaultBreathingPreset: draft.defaultBreathingPreset,
 		contextSize: Math.max(0, Math.floor(draft.contextSize)),
 		workspace: draft.workspace,
-		contextCompaction: {
-			enabled: draft.contextCompactionEnabled,
-			model: draft.contextCompactionModel.trim() || undefined,
-			reservePercent: Math.max(5, Math.min(50, Math.floor(draft.contextCompactionReservePercent))),
-			keepRecentTokens: Math.max(0, Math.min(1_000_000, Math.floor(draft.contextCompactionKeepRecentTokens))),
-			summaryMaxTokens: Math.max(256, Math.min(64_000, Math.floor(draft.contextCompactionSummaryMaxTokens))),
-		},
+
 		memoryContext: {
 			enabled: draft.memoryContextEnabled,
 			limit: Math.max(1, Math.floor(draft.memoryContextLimit)),

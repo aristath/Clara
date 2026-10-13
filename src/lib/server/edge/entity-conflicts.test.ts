@@ -16,7 +16,7 @@ import { rmSync } from "node:fs"
 import { dispatchPipeWrite } from "./bridge"
 import { createTodoDb, __setTodoHandleForTests, type TodoHandle } from "$lib/server/todos/store"
 import { createEventDb, __setEventHandleForTests, type EventHandle } from "$lib/server/events/store"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 
 const USER = "entity-conflict-user"
 let todos: TodoHandle
@@ -34,7 +34,7 @@ afterAll(() => {
 	__setEventHandleForTests(null)
 	todos.db.close()
 	events.db.close()
-	getSessionsHandle(USER).db.close()
+	getUserStateHandle(USER).db.close()
 	rmSync(testPaths.root, { recursive: true, force: true })
 })
 

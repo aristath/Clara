@@ -244,24 +244,6 @@ export function validateUserPreferences(input: unknown): UserPreferences {
 			throw new Error("defaultBreathingPreset must be a saved breathing preset filename")
 		result.defaultBreathingPreset = filename
 	}
-	if (isRecord(input.contextCompaction)) {
-		const raw = input.contextCompaction
-		const model = typeof raw.model === "string" ? raw.model.trim() : ""
-		result.contextCompaction = {
-			enabled: typeof raw.enabled === "boolean" ? raw.enabled : true,
-			...(model ? { model } : {}),
-			reservePercent:
-				typeof raw.reservePercent === "number" ? Math.max(5, Math.min(50, Math.floor(raw.reservePercent))) : 25,
-			keepRecentTokens:
-				typeof raw.keepRecentTokens === "number"
-					? Math.max(0, Math.min(1_000_000, Math.floor(raw.keepRecentTokens)))
-					: 16_000,
-			summaryMaxTokens:
-				typeof raw.summaryMaxTokens === "number"
-					? Math.max(256, Math.min(64_000, Math.floor(raw.summaryMaxTokens)))
-					: 8_000,
-		}
-	}
 	if (isRecord(input.memoryContext)) {
 		const memoryContext: UserPreferences["memoryContext"] = {}
 		if (typeof input.memoryContext.enabled === "boolean") memoryContext.enabled = input.memoryContext.enabled

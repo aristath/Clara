@@ -6,7 +6,7 @@ import { ThinkTagWrapper } from "./think-wrapper"
 import { visibleAssistantContent } from "./assistant-content"
 import { streamLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
 import { reasoningDelta } from "../llm/chat-deltas"
-import { contextSafetyMargin, estimateRequestSafetyTokens } from "./compaction"
+import { contextSafetyMargin, estimateRequestSafetyTokens } from "./context-budget"
 
 interface ChatChunkUsage {
 	prompt_tokens?: unknown

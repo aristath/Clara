@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import { emitActivity, resetActivityForTests } from "$lib/server/observability/activity"
 import { createClaraAutomationEventBridge, type ClaraAutomationEventBridge } from "./clara-events"
 import { pendingAutomationEvents } from "./event-outbox"
@@ -17,7 +17,7 @@ describe("Clara automation activity bridge", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(Date.UTC(2026, 7, 28, 9))
 		resetActivityForTests()
-		db = createSessionsDb(":memory:").db
+		db = createUserStateDb(":memory:").db
 		store = createAutomationStore(db)
 	})
 

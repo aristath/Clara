@@ -1,5 +1,5 @@
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 
 export type PhoneNotificationLifecycle = "posted" | "updated" | "ranking"
 
@@ -101,7 +101,7 @@ function deviceKey(devicePubkey: string): string {
 
 export function phoneNotificationRetentionDays(
 	devicePubkey: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): number {
 	const key = deviceKey(devicePubkey)
 	const row = db
@@ -112,7 +112,7 @@ export function phoneNotificationRetentionDays(
 
 export function prunePhoneNotificationHistory(
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	retentionMs = DEFAULT_RETENTION_DAYS * DAY_MS,
 	devicePubkey?: string,
 ): number {
@@ -135,7 +135,7 @@ export function configurePhoneNotificationHistory(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): { retentionDays: number; pruned: number } {
 	const key = deviceKey(devicePubkey)
 	const retentionDays = payload.retentionDays
@@ -165,7 +165,7 @@ export function configurePhoneNotificationHistory(
 export function purgePhoneNotificationHistory(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): { deleted: number } {
 	if (payload.scope !== "all") throw new Error("notification_purge_scope_invalid")
 	const deleted = db
@@ -176,7 +176,7 @@ export function purgePhoneNotificationHistory(
 
 export function purgePhoneNotificationsForDevice(
 	devicePubkey: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): { notifications: number; preferences: number } {
 	const key = deviceKey(devicePubkey)
 	const transaction = db.transaction(() => {
@@ -192,7 +192,7 @@ export function purgePhoneNotificationsForDevice(
 export function upsertPhoneNotification(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): StoredPhoneNotification {
 	const id = requiredString(payload, "id", 64, ID)
 	const packageName = requiredString(payload, "packageName", MAX_LABEL_FIELD, PACKAGE)
@@ -244,7 +244,7 @@ export function upsertPhoneNotification(
 export function removePhoneNotification(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): boolean {
 	const id = requiredString(payload, "id", 64, ID)
 	const removedAt = timestamp(payload.removedAt, "removed_at")

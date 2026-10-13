@@ -1,41 +1,27 @@
+import { resetTestChatFiles } from "./file-test-support"
+import { chatStore } from ".//file-store"
+import { fixtureSession } from ".//file-test-support"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { createSessionsDb } from "../core/user-db"
-import { activateContextSummary, loadActiveContextSnapshot } from "./context-store"
+import { createUserStateDb } from "../core/user-db"
 import { GOAL_CONTEXT_PREFIX, GoalStore, goalContext } from "./goals"
 import { ToolJobStore } from "../tools/jobs/store"
 import type { ToolResult } from "../tools/types"
 
-const mocks = vi.hoisted(() => ({ handle: null as unknown as ReturnType<typeof createSessionsDb> }))
+const mocks = vi.hoisted(() => ({ handle: null as unknown as ReturnType<typeof createUserStateDb> }))
 vi.mock("../core/user-db", async (original) => ({
 	...(await original<typeof import("../core/user-db")>()),
-	getSessionsHandle: () => mocks.handle,
+	getUserStateHandle: () => mocks.handle,
 }))
 let goals: GoalStore
 let jobs: ToolJobStore
 beforeEach(() => {
-	mocks.handle = createSessionsDb(":memory:")
-	for (const session of ["story", "other"]) mocks.handle.stmts.insertSession.run(session, session, 1, 1, null)
+	resetTestChatFiles(chatStore())
+	mocks.handle = createUserStateDb(":memory:")
+	for (const session of ["story", "other"]) fixtureSession(chatStore(), session, session, 1, 1, null)
 	goals = new GoalStore(mocks.handle.db)
 	jobs = new ToolJobStore(mocks.handle.db)
 })
 afterEach(() => mocks.handle.db.close())
-function summary(sessionId: string, content: string, mode: "semantic" | "reference_only" = "semantic") {
-	const snapshot = loadActiveContextSnapshot(sessionId, mocks.handle.db)
-	const source = Number(
-		mocks.handle.stmts.insertMessage.run(sessionId, "user", "Continue the story", 1).lastInsertRowid,
-	)
-	return activateContextSummary(
-		{
-			sessionId,
-			expectedSnapshotId: snapshot.snapshotId,
-			content,
-			mode,
-			sourceMessageIds: [...snapshot.messages.map((message) => message.id), source],
-			retainedMessageIds: [],
-		},
-		mocks.handle.db,
-	)
-}
 function context(sessionId = "story", visibleMessages: Parameters<typeof goalContext>[1] = []) {
 	const text = goalContext(sessionId, visibleMessages)!
 	return JSON.parse(text.slice(GOAL_CONTEXT_PREFIX.length).split("\n")[0]) as {
@@ -70,33 +56,6 @@ function job(
 	jobs.finish(saved.id, status, result)
 	return saved
 }
-
-it("automatically preserves the last useful summary across reference-only compactions without a goal update", () => {
-	const useful = summary("story", "Plan: three panels. Panel one is finished; animate panel two next.")
-	const goal = goals.create("story", "Make a story", "Deliver three verified panels")
-	summary("story", "Use read_chat_messages to retrieve prior history", "reference_only")
-	summary("other", "Private unrelated task")
-	expect(context().continuity_summary).toEqual({
-		message_id: useful.summaryMessageId,
-		text: "Plan: three panels. Panel one is finished; animate panel two next.",
-	})
-	expect(goals.get("story")).toEqual(goal)
-	expect(context().progress).toBe("")
-	// Refreshing a previously injected goal note must not count as visible history.
-	const previous = goalContext("story")!
-	expect(context("story", [{ role: "system", content: previous }]).continuity_summary?.message_id).toBe(
-		useful.summaryMessageId,
-	)
-	const newer = summary("story", "Panel two finished; make panel three next.")
-	expect(context().continuity_summary?.message_id).toBe(newer.summaryMessageId)
-	expect(
-		context("story", [{ role: "assistant", content: "Panel two finished; make panel three next." }])
-			.continuity_summary,
-	).toBeUndefined()
-	goals.complete("story", goal.id, "Three verified panels")
-	expect(goalContext("story")).toBeNull()
-	expect(goalContext("other")).toBeNull()
-})
 
 it("retains completed asset and file references when newer bookkeeping jobs displace recent jobs", () => {
 	const goal = goals.create("story", "Make a story", "Deliver three panels")

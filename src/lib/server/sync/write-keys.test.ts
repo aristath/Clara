@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import { checkWriteKey, pipeWriteKey, recordWriteAck } from "./write-keys"
 
 describe("pipe write idempotency", () => {
-	let handle: ReturnType<typeof createSessionsDb>
+	let handle: ReturnType<typeof createUserStateDb>
 
 	beforeEach(() => {
-		handle = createSessionsDb(":memory:")
+		handle = createUserStateDb(":memory:")
 	})
 
 	afterEach(() => {

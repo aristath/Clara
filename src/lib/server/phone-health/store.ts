@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import {
 	PHONE_HEALTH_HISTORY_DAYS,
 	PHONE_HEALTH_RECORDS,
@@ -93,7 +93,7 @@ const RECORD_TYPES = new Set<string>(PHONE_HEALTH_RECORDS.map((record) => record
 const HISTORY_DAYS = new Set<number>(PHONE_HEALTH_HISTORY_DAYS)
 
 function targetDb(db?: DatabaseType): DatabaseType {
-	return db ?? getSessionsHandle().db
+	return db ?? getUserStateHandle().db
 }
 
 function hasInvalidControl(value: string): boolean {

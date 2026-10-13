@@ -1,5 +1,5 @@
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import type { EventHandle, EventItem } from "$lib/server/events/store"
 import { getEventHandle } from "$lib/server/events/store"
 import {
@@ -27,7 +27,7 @@ interface CalendarAccessRow {
 export function upsertPhoneCalendarEvent(
 	args: { devicePubkey: string; providerCalendarId: string; event: unknown },
 	now = Date.now(),
-	userDb: DatabaseType = getSessionsHandle().db,
+	userDb: DatabaseType = getUserStateHandle().db,
 	events: EventHandle = getEventHandle(),
 ): PhoneCalendarLink {
 	const device = requiredText(args.devicePubkey, "device_pubkey", 1_024)
@@ -170,7 +170,7 @@ export function upsertPhoneCalendarEvent(
 export function removePhoneCalendarEvent(
 	args: { devicePubkey: string; providerCalendarId: string; providerEventId: string },
 	now = Date.now(),
-	userDb: DatabaseType = getSessionsHandle().db,
+	userDb: DatabaseType = getUserStateHandle().db,
 	events: EventHandle = getEventHandle(),
 ): { removed: boolean; conflict: boolean } {
 	const device = requiredText(args.devicePubkey, "device_pubkey", 1_024)
@@ -203,7 +203,7 @@ export function removePhoneCalendarEvent(
 export function linkClaraEventToPhoneCalendar(
 	args: { devicePubkey: string; providerCalendarId: string; eventId: number },
 	now = Date.now(),
-	userDb: DatabaseType = getSessionsHandle().db,
+	userDb: DatabaseType = getUserStateHandle().db,
 	events: EventHandle = getEventHandle(),
 ): PhoneCalendarLink {
 	if (!events.getItem(requiredId(args.eventId))) throw new Error("event_not_found")
@@ -224,7 +224,7 @@ export function linkClaraEventToPhoneCalendar(
 export function promotePhoneCalendarLink(
 	args: { devicePubkey: string; linkId: string },
 	now = Date.now(),
-	userDb: DatabaseType = getSessionsHandle().db,
+	userDb: DatabaseType = getUserStateHandle().db,
 ): PhoneCalendarLink {
 	const link = findLink(args.devicePubkey, args.linkId, userDb)
 	selectedWritableCalendar(link.device_pubkey, link.provider_calendar_id, userDb)
@@ -234,7 +234,7 @@ export function promotePhoneCalendarLink(
 export function movePhoneCalendarLink(
 	args: { devicePubkey: string; linkId: string; providerCalendarId: string },
 	now = Date.now(),
-	userDb: DatabaseType = getSessionsHandle().db,
+	userDb: DatabaseType = getUserStateHandle().db,
 ): PhoneCalendarLink {
 	const link = findLink(args.devicePubkey, args.linkId, userDb)
 	if (link.ownership !== "linked") throw new Error("calendar_link_not_bidirectional")
@@ -252,7 +252,7 @@ export function movePhoneCalendarLink(
 export function demotePhoneCalendarLink(
 	args: { devicePubkey: string; linkId: string },
 	now = Date.now(),
-	userDb: DatabaseType = getSessionsHandle().db,
+	userDb: DatabaseType = getUserStateHandle().db,
 	events: EventHandle = getEventHandle(),
 ): PhoneCalendarLink {
 	const link = findLink(args.devicePubkey, args.linkId, userDb)
@@ -272,7 +272,7 @@ export function demotePhoneCalendarLink(
 export function detachPhoneCalendarLink(
 	args: { devicePubkey: string; linkId: string },
 	now = Date.now(),
-	userDb: DatabaseType = getSessionsHandle().db,
+	userDb: DatabaseType = getUserStateHandle().db,
 ): PhoneCalendarLink {
 	const link = findLink(args.devicePubkey, args.linkId, userDb)
 	if (link.entity_type !== "event") throw new Error("calendar_link_entity_unsupported")
@@ -292,7 +292,7 @@ export function completePhoneCalendarWrite(
 		event?: unknown
 	},
 	now = Date.now(),
-	userDb: DatabaseType = getSessionsHandle().db,
+	userDb: DatabaseType = getUserStateHandle().db,
 	events: EventHandle = getEventHandle(),
 ): boolean {
 	const link = findOptionalLink(args.devicePubkey, args.linkId, userDb)
@@ -351,7 +351,7 @@ export function completePhoneCalendarWrite(
 export function resolvePhoneCalendarConflict(
 	args: { devicePubkey: string; linkId: string; resolution: "android" | "clara" | "duplicate" },
 	now = Date.now(),
-	userDb: DatabaseType = getSessionsHandle().db,
+	userDb: DatabaseType = getUserStateHandle().db,
 	events: EventHandle = getEventHandle(),
 ): { link: PhoneCalendarLink; duplicateEventId?: number } {
 	const link = findLink(args.devicePubkey, args.linkId, userDb)
@@ -402,7 +402,7 @@ export function resolvePhoneCalendarConflict(
 
 export function phoneCalendarLinksForSync(
 	devicePubkey: string,
-	userDb: DatabaseType = getSessionsHandle().db,
+	userDb: DatabaseType = getUserStateHandle().db,
 	events: EventHandle = getEventHandle(),
 ): PhoneCalendarSyncLink[] {
 	const calendars = new Map(
@@ -462,7 +462,7 @@ export function phoneCalendarLinksForSync(
 export function purgePhoneCalendarData(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
-	userDb: DatabaseType = getSessionsHandle().db,
+	userDb: DatabaseType = getUserStateHandle().db,
 	events: EventHandle = getEventHandle(),
 ): { calendars: number; links: number; importedEvents: number; preservedEvents: number } {
 	if (payload.scope !== "all") throw new Error("calendar_purge_scope_invalid")

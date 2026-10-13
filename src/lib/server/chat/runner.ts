@@ -23,8 +23,8 @@ export interface StartedChatRun {
 }
 
 /** Start the ordinary persistent-chat execution path used by every client and scheduler. */
-export function startPersistentChatRun(body: ChatRequestBody & { sessionId: string }): StartedChatRun {
+export function startPersistentChatRun(body: ChatRequestBody & { sessionId: string }, runId?: string): StartedChatRun {
 	cleanupRecentChatRuns()
-	const run = createPersistentChatRun(body.sessionId)
+	const run = createPersistentChatRun(body.sessionId, runId)
 	return { run, completion: executeChatRun(run, body) }
 }

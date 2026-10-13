@@ -1,5 +1,5 @@
+import { testChatFiles, fixtureSession, fixtureMessage, fixtureSessionChange } from "../chat/file-test-support"
 import { afterEach, describe, expect, it } from "vitest"
-import { createSessionsDb } from "$lib/server/core/user-db"
 import type { Settings } from "$lib/types/settings"
 import { emitActivity, resetActivityForTests } from "$lib/server/observability/activity"
 import { dispatchPipeRpc, mobileSettingsSnapshot, sessionMessagePage } from "./rpc"
@@ -9,92 +9,82 @@ afterEach(() => resetActivityForTests())
 
 describe("pipe read RPC", () => {
 	it("pages the selected session from newest history first without crossing sessions", () => {
-		const handle = createSessionsDb(":memory:")
-		try {
-			handle.stmts.insertSession.run("selected", "Selected", 1, 1, null)
-			handle.stmts.insertSession.run("other", "Other", 1, 1, null)
-			for (const content of ["one", "two", "three", "four"]) {
-				handle.stmts.insertMessage.run("selected", "user", content, 1)
-			}
-			handle.stmts.insertMessage.run("other", "user", "private-other-session", 1)
+		const handle = testChatFiles()
 
-			const latest = sessionMessagePage({ sessionId: "selected", limit: 2 }, handle.db)
-			expect(latest).toMatchObject({
-				sessionId: "selected",
-				messages: [{ content: "three" }, { content: "four" }],
-			})
-			expect(latest.nextBeforeId).toEqual(3)
-			const older = sessionMessagePage(
-				{ sessionId: "selected", limit: 2, beforeId: latest.nextBeforeId },
-				handle.db,
-			)
-			expect(older).toMatchObject({
-				messages: [{ content: "one" }, { content: "two" }],
-				nextBeforeId: null,
-			})
-			expect(JSON.stringify([latest, older])).not.toContain("private-other-session")
-		} finally {
-			handle.db.close()
+		fixtureSession(handle, "selected", "Selected", 1, 1, null)
+		fixtureSession(handle, "other", "Other", 1, 1, null)
+		for (const content of ["one", "two", "three", "four"]) {
+			fixtureMessage(handle, "selected", "user", content, 1)
 		}
+		fixtureMessage(handle, "other", "user", "private-other-session", 1)
+
+		const latest = sessionMessagePage({ sessionId: "selected", limit: 2 }, handle)
+		expect(latest).toMatchObject({
+			sessionId: "selected",
+			messages: [
+				{ content: JSON.stringify({ version: 1, parts: [{ type: "text", text: "three" }] }) },
+				{ content: JSON.stringify({ version: 1, parts: [{ type: "text", text: "four" }] }) },
+			],
+		})
+		expect(latest.nextBeforeId).toEqual(3)
+		const older = sessionMessagePage({ sessionId: "selected", limit: 2, beforeId: latest.nextBeforeId }, handle)
+		expect(older).toMatchObject({
+			messages: [
+				{ content: JSON.stringify({ version: 1, parts: [{ type: "text", text: "one" }] }) },
+				{ content: JSON.stringify({ version: 1, parts: [{ type: "text", text: "two" }] }) },
+			],
+			nextBeforeId: null,
+		})
+		expect(JSON.stringify([latest, older])).not.toContain("private-other-session")
 	})
 
 	it("uses the same raw non-empty transcript projection as the chat API", () => {
-		const handle = createSessionsDb(":memory:")
-		try {
-			handle.stmts.insertSession.run("selected", "Selected", 1, 1, null)
-			handle.stmts.insertMessage.run("selected", "user", "visible", 1)
-			handle.db
-				.prepare(
-					`INSERT INTO messages (session_id, role, content, kind, state, finalized_at, created_at)
-					 VALUES ('selected', 'assistant', 'summary', 'summary', 'final', 2, 2)`,
-				)
-				.run()
-			handle.stmts.insertStreamingMessage.run("selected", "assistant", "durable partial", 3)
-			handle.stmts.insertStreamingMessage.run("selected", "assistant", '{"version":1,"parts":[]}', 4)
+		const handle = testChatFiles()
 
-			const page = sessionMessagePage({ sessionId: "selected" }, handle.db)
+		fixtureSession(handle, "selected", "Selected", 1, 1, null)
+		fixtureMessage(handle, "selected", "user", "visible", 1)
+		const summaryId = fixtureMessage(handle, "selected", "assistant", "summary", 2)
+		handle.update("selected", (chat) => {
+			chat.messages.find((m) => m.id === summaryId)!.kind = "summary"
+		})
+		fixtureMessage(handle, "selected", "assistant", "durable partial", 3, "streaming")
+		fixtureMessage(handle, "selected", "assistant", '{"version":1,"parts":[]}', 4, "streaming")
 
-			expect(page.messages).toEqual([
-				expect.objectContaining({ content: "visible" }),
-				expect.objectContaining({ content: "durable partial" }),
-			])
-		} finally {
-			handle.db.close()
-		}
+		const page = sessionMessagePage({ sessionId: "selected" }, handle)
+
+		expect(page.messages).toEqual([
+			expect.objectContaining({
+				content: JSON.stringify({ version: 1, parts: [{ type: "text", text: "visible" }] }),
+			}),
+			expect.objectContaining({
+				content: JSON.stringify({ version: 1, parts: [{ type: "text", text: "durable partial" }] }),
+			}),
+		])
 	})
 
 	it("rejects missing sessions and unsafe history cursors", () => {
-		const handle = createSessionsDb(":memory:")
-		try {
-			expect(() => sessionMessagePage({ sessionId: "missing" }, handle.db)).toThrow("session_not_found")
-			handle.stmts.insertSession.run("selected", "Selected", 1, 1, null)
-			expect(() => sessionMessagePage({ sessionId: "selected", beforeId: 0 }, handle.db)).toThrow(
-				"before_id_out_of_range",
-			)
-			expect(() => sessionMessagePage({ sessionId: "selected", limit: 201 }, handle.db)).toThrow(
-				"integer_out_of_range",
-			)
-			expect(() => sessionMessagePage({ sessionId: "x".repeat(257) }, handle.db)).toThrow("session_id_too_long")
-		} finally {
-			handle.db.close()
-		}
+		const handle = testChatFiles()
+
+		expect(() => sessionMessagePage({ sessionId: "missing" }, handle)).toThrow("session_not_found")
+		fixtureSession(handle, "selected", "Selected", 1, 1, null)
+		expect(() => sessionMessagePage({ sessionId: "selected", beforeId: 0 }, handle)).toThrow(
+			"before_id_out_of_range",
+		)
+		expect(() => sessionMessagePage({ sessionId: "selected", limit: 201 }, handle)).toThrow("integer_out_of_range")
+		expect(() => sessionMessagePage({ sessionId: "x".repeat(257) }, handle)).toThrow("session_id_too_long")
 	})
 
 	it("does not expose internal scheduled-chat transcripts", () => {
-		const handle = createSessionsDb(":memory:")
-		try {
-			handle.stmts.insertSession.run("scheduled", "Scheduled", 1, 1, null)
-			handle.stmts.updateSessionMeta.run(
-				JSON.stringify(autonomySessionMetadata("generic", "ari")),
-				1,
-				"scheduled",
-			)
-			handle.stmts.insertMessage.run("scheduled", "user", "hidden", 1)
+		const handle = testChatFiles()
 
-			expect(() => sessionMessagePage({ sessionId: "scheduled" }, handle.db)).toThrow("session_not_found")
-		} finally {
-			handle.db.close()
-		}
+		fixtureSession(handle, "scheduled", "Scheduled", 1, 1, null)
+		fixtureSessionChange(handle, "scheduled", {
+			meta: JSON.parse(JSON.stringify(autonomySessionMetadata("generic", "ari"))),
+			updated_at: 1,
+		})
+		fixtureMessage(handle, "scheduled", "user", "hidden", 1)
+
+		expect(() => sessionMessagePage({ sessionId: "scheduled" }, handle)).toThrow("session_not_found")
 	})
 
 	it("returns a bounded tail of activity for the paired user", async () => {

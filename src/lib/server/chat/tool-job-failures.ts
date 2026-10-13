@@ -1,7 +1,8 @@
+import { queuedRecords } from "./queue-store"
 import { existingToolJobExecutor } from "../tools/jobs/service"
 import { getChatSession, chatSessionIsLocked } from "./sessions"
 import { hasRunningChatRun, startPersistentChatRun } from "./runner"
-import { getSessionsHandle } from "../core/user-db"
+import { getUserStateHandle } from "../core/user-db"
 import type { ChatRun } from "./run-state"
 import type OpenAI from "openai"
 import { ToolJobStore } from "../tools/jobs/store"
@@ -17,7 +18,7 @@ export function toolJobResumeMessages(
 	budget = MODEL_RESULT_BYTES,
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
 	if (!ids.length) return []
-	const store = existingToolJobExecutor()?.store ?? new ToolJobStore(getSessionsHandle().db)
+	const store = existingToolJobExecutor()?.store ?? new ToolJobStore(getUserStateHandle().db)
 	const id = createToolCheckpoint(store.db, ids, sessionId, currentUserId())
 	return [
 		{
@@ -79,11 +80,9 @@ export function dispatchToolFailures(): void {
 		if (goal && goalIsOpen(goal)) continue
 		const session = getChatSession(sessionId)
 		if (!session || session.archived_at || chatSessionIsLocked(sessionId)) continue
-		const waitingUser = getSessionsHandle()
-			.db.prepare(
-				"SELECT 1 FROM chat_message_queue WHERE session_id = ? AND status IN ('queued', 'running') LIMIT 1",
-			)
-			.get(sessionId)
+		const waitingUser = queuedRecords().some(
+			(row) => row.session_id === sessionId && ["queued", "running"].includes(row.status),
+		)
 		if (waitingUser) continue // The ordinary queued message will consume the event.
 		const events = store.failures(sessionId).filter((event) => {
 			const owner = store.db

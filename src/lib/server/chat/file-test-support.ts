@@ -1,0 +1,99 @@
+import { writeChatRecord } from "./file-records"
+import { afterEach } from "vitest"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { normalizeContent, type MessageRole } from "@clara/shared"
+import { FileChatStore, fileSessionRecord } from "./file-store"
+import { isInternalSessionMetadata } from "./internal-sessions"
+
+const directories: string[] = []
+afterEach(() => {
+	for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
+})
+export function testChatFiles(): FileChatStore {
+	const directory = mkdtempSync(join(tmpdir(), "clara-test-chats-"))
+	directories.push(directory)
+	return new FileChatStore(directory)
+}
+export function fixtureSession(
+	files: FileChatStore,
+	id: string,
+	name = id,
+	created = 1,
+	updated = created,
+	agent: string | null = null,
+): void {
+	files.create({
+		format: 1,
+		id,
+		name,
+		name_source: "manual",
+		created_at: created,
+		updated_at: updated,
+		agent_id: agent,
+		archived_at: null,
+		meta: {},
+	})
+}
+export function fixtureMessage(
+	files: FileChatStore,
+	sessionId: string,
+	role: MessageRole,
+	content: unknown,
+	now = 1,
+	state: "final" | "streaming" = "final",
+): number {
+	return files.appendMessage(sessionId, role, normalizeContent(content), { now, state })!.id
+}
+export function fixtureSessionChange(files: FileChatStore, id: string, changes: Record<string, unknown>): void {
+	files.update(id, (chat) => {
+		Object.assign(chat.metadata, changes)
+	})
+}
+export function fixtureVisibleSessions(files: FileChatStore) {
+	return files
+		.list()
+		.map(fileSessionRecord)
+		.filter((row) => !row.archived_at && !isInternalSessionMetadata(row.meta))
+}
+export function fixtureRows(files: FileChatStore, id: string, includeStreaming = false, includeSummaries = false) {
+	return files
+		.messages(id, { includeStreaming, includeSummaries })
+		.map((m) => ({ ...m, content: JSON.stringify(m.content) }))
+}
+
+export function fixtureAllRows(files: FileChatStore) {
+	return files
+		.list()
+		.flatMap((chat) => chat.messages.map((message) => ({ ...message, content: JSON.stringify(message.content) })))
+}
+
+export function fixtureRunRecord(
+	files: FileChatStore,
+	id: string,
+	title: string,
+	refId: string | null,
+	status: import("../observability/runs-view").RunViewStatus = "running",
+	created = 1,
+	updated = created,
+): void {
+	writeChatRecord(join(files.directory, ".runs", `${id}.json`), {
+		id,
+		kind: "chat",
+		title,
+		refId,
+		status,
+		summary: null,
+		error: null,
+		createdAt: created,
+		updatedAt: updated,
+		sequenceId: files.nextMessageId(),
+	})
+}
+
+export function resetTestChatFiles(files: FileChatStore): void {
+	for (const chat of files.list()) files.delete(chat.metadata.id)
+	for (const name of [".runs", ".queue", ".sync", ".live", ".message-sequence"])
+		rmSync(join(files.directory, name), { recursive: true, force: true })
+}

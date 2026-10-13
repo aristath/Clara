@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createHash } from "node:crypto"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import {
 	applyPhoneContactChanges,
 	beginPhoneContactScan,
@@ -35,7 +35,7 @@ describe("phone contact snapshots", () => {
 	let db: DatabaseType
 
 	beforeEach(() => {
-		db = createSessionsDb(":memory:").db
+		db = createUserStateDb(":memory:").db
 		configurePhoneContacts({ enabled: true, mode: "all", fields: ["phone_numbers"] }, PHONE_A, 900, db)
 	})
 

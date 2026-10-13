@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { getAppHandle, type AppHandle } from "$lib/server/core/app-db"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { currentUserId } from "$lib/server/core/users"
 import {
 	listPhoneContextObservations,
@@ -93,7 +93,7 @@ export function currentPhoneLocation(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	now = Date.now(),
 ): Record<string, unknown> {
 	const device = selectedPhone(args, userId, app)
@@ -139,7 +139,7 @@ export async function currentPhoneLocationWithRefresh(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	options: PhoneLocationRefreshOptions = {},
 ): Promise<Record<string, unknown>> {
 	const clock = options.now ?? Date.now
@@ -199,7 +199,7 @@ export function listPhoneContextHistory(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown>[] {
 	const device = selectedPhone(args, userId, app)
 	const limit = optionalFiniteNumberArg(args.limit, "limit") ?? 50
@@ -216,7 +216,7 @@ export function latestPhoneDeviceContext(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = selectedPhone(args, userId, app)
 	const preferences = phoneContextPreferences(device.pubkey, db)
@@ -234,7 +234,7 @@ export function listPhoneNamedPlaces(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown>[] {
 	const device = selectedPhone(args, userId, app)
 	return listPhonePlaces(device.pubkey, db).map((place) => withDevice(place, device))
@@ -244,7 +244,7 @@ export function savePhoneNamedPlace(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	now = Date.now(),
 ): Record<string, unknown> {
 	const device = selectedPhone(args, userId, app)
@@ -265,7 +265,7 @@ export function removePhoneNamedPlace(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = selectedPhone(args, userId, app)
 	const placeId = requiredStringArg(args.place_id, "place_id")
@@ -281,7 +281,7 @@ export function preparePhoneNavigation(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	now = Date.now(),
 ): Record<string, unknown> {
 	const device = selectedPhone(args, userId, app)

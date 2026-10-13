@@ -1,8 +1,9 @@
-import { db, stmts } from "../core/user-db"
-import { createChatRunRecord, finishChatRunRecord } from "../observability/chat-run-history"
+import { getUserStateHandle } from "../core/user-db"
+import { chatStore } from "./file-store"
+import { createChatRunRecord, finishChatRunRecord, listChatRunRecords } from "../observability/chat-run-history"
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
-import { serializeContent, textContent } from "$lib/types/chat"
+import { textContent } from "$lib/types/chat"
 import type { ChatRunPhase, MessageContent, MessagePart, ToolCallPart, ToolResultPart } from "@clara/shared"
 import { type ChatContextUsage, type ChatStreamEvent } from "$lib/chat-stream"
 import { getSessionGoal, goalIsOpen, sessionGoalStore } from "./goals"
@@ -24,6 +25,7 @@ export interface SteeredMessage {
 }
 
 export interface ChatRun {
+	userId: string
 	id: string
 	sessionId: string
 	assistantMessageId: number
@@ -62,6 +64,7 @@ export interface ChatRun {
 let acceptingRuns = true
 const runsById = new Map<string, ChatRun>()
 const activeRunBySession = new Map<string, ChatRun>()
+const sessionRunKey = (sessionId: string, userId = currentUserId()) => `${userId}:${sessionId}`
 
 export type ChatRunCompletionListener = (run: ChatRun, status: ChatRunStatus, error?: string) => void
 const completionListeners = new Set<ChatRunCompletionListener>()
@@ -84,24 +87,23 @@ export function cleanupRecentChatRuns() {
 }
 
 export function getChatRun(runId: string | null, sessionId: string | null): ChatRun | null {
-	return runId ? (runsById.get(runId) ?? null) : sessionId ? (activeRunBySession.get(sessionId) ?? null) : null
+	const run = runId ? runsById.get(runId) : sessionId ? activeRunBySession.get(sessionRunKey(sessionId)) : undefined
+	return run?.userId === currentUserId() ? run : null
 }
 
 export function getActiveOrRecentChatRun(sessionId: string): ChatRun | null {
-	const active = activeRunBySession.get(sessionId)
+	const active = activeRunBySession.get(sessionRunKey(sessionId))
 	if (active) return active
-	const row = db
-		.prepare(`SELECT id FROM chat_run_records WHERE ref_id = ? ORDER BY rowid DESC LIMIT 1`)
-		.get(sessionId) as { id: string } | undefined
+	const row = listChatRunRecords(Number.MAX_SAFE_INTEGER).find((run) => run.refId === sessionId)
 	return row ? (runsById.get(row.id) ?? null) : null
 }
 
 export function hasRunningChatRun(sessionId: string): boolean {
-	return activeRunBySession.get(sessionId)?.status === "running"
+	return activeRunBySession.get(sessionRunKey(sessionId))?.status === "running"
 }
 
 export function getSteerableChatRun(sessionId: string): ChatRun | null {
-	const run = activeRunBySession.get(sessionId)
+	const run = activeRunBySession.get(sessionRunKey(sessionId))
 	return run?.status === "running" && run.acceptingSteers ? run : null
 }
 
@@ -167,21 +169,22 @@ export function splitAssistantMessage(run: ChatRun): number {
 	const pending = run.pendingMessageEvents
 	const hasContent = assistantHasContent(run, pending)
 	const now = Date.now()
-	const newId = db.transaction(() => {
+	const newId = (() => {
 		if (run.assistantMessageId > 0 && !hasContent) {
-			stmts.deleteMessage.run(run.assistantMessageId)
+			chatStore(run.userId).deleteMessage(run.sessionId, run.assistantMessageId)
 		} else if (run.assistantMessageId > 0) {
 			persistAssistantRow(run, pending)
-			stmts.finalizeMessage.run(now, run.assistantMessageId)
+			chatStore(run.userId).updateMessage(run.sessionId, run.assistantMessageId, (message) => {
+				message.state = "final"
+				message.finalized_at = now
+			})
 		}
-		const inserted = stmts.insertStreamingMessage.run(
-			run.sessionId,
-			"assistant",
-			serializeContent(textContent("")),
+		const inserted = chatStore(run.userId).appendMessage(run.sessionId, "assistant", textContent(""), {
+			state: "streaming",
 			now,
-		)
-		stmts.bumpSession.run(now, run.sessionId)
-		return inserted.lastInsertRowid as number
+		})
+		if (!inserted) throw new Error("Conversation no longer exists")
+		return inserted.id
 	})()
 	if (hasContent) commitPendingMessageEvents(run, pending)
 	else run.pendingMessageEvents = []
@@ -232,10 +235,6 @@ export function emitRunContextUsage(run: ChatRun, usage: ChatContextUsage) {
 	emitRunEvent(run, { type: "context", usage })
 }
 
-export function emitRunCompact(run: ChatRun, commit: { snapshotId: number; summaryMessageIds: number[] }) {
-	emitRunEvent(run, { type: "context_snapshot_committed", ...commit })
-}
-
 export function emitRunError(run: ChatRun, error: string) {
 	emitRunEvent(run, { type: "error", error })
 }
@@ -276,23 +275,24 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 		if (run.assistantMessageId > 0) {
 			if (hasContent) {
 				persistAssistantRow(run, pending)
-				stmts.finalizeMessage.run(finishedAt, run.assistantMessageId)
+				chatStore(run.userId).updateMessage(run.sessionId, run.assistantMessageId, (message) => {
+					message.state = "final"
+					message.finalized_at = finishedAt
+				})
 			} else {
-				stmts.deleteMessage.run(run.assistantMessageId)
+				chatStore(run.userId).deleteMessage(run.sessionId, run.assistantMessageId)
 			}
-			stmts.bumpSession.run(finishedAt, run.sessionId)
 		}
-		finishChatRunRecord(run.id, status, errorMessage ?? null)
+		finishChatRunRecord(run.id, status, errorMessage ?? null, run.userId)
 	}
-	if (run.sessionId) db.transaction(finishPersistedRun)()
-	else finishPersistedRun()
+	finishPersistedRun()
 	if (hasContent) commitPendingMessageEvents(run, pending)
 	else run.pendingMessageEvents = []
 	run.acceptingSteers = false
 	run.status = status
 	run.error = errorMessage
 	run.updatedAt = finishedAt
-	activeRunBySession.delete(run.sessionId)
+	activeRunBySession.delete(sessionRunKey(run.sessionId, run.userId))
 	for (const listener of run.listeners) {
 		try {
 			listener(null)
@@ -371,7 +371,9 @@ function flushPendingMessageEvents(run: ChatRun): void {
 	cancelPendingMessageFlush(run)
 	if (run.pendingMessageEvents.length === 0) return
 	const pending = run.pendingMessageEvents
-	stmts.updateMessageContent.run(serializeContent(assistantMessageContent(run, pending)), run.assistantMessageId)
+	chatStore(run.userId).updateMessage(run.sessionId, run.assistantMessageId, (message) => {
+		message.content = assistantMessageContent(run, pending)
+	})
 	commitPendingMessageEvents(run, pending)
 }
 
@@ -408,7 +410,9 @@ function assistantHasContent(run: ChatRun, pending: MessageStreamEvent[]): boole
 }
 
 function persistAssistantRow(run: ChatRun, pending: MessageStreamEvent[] = []): void {
-	stmts.updateMessageContent.run(serializeContent(assistantMessageContent(run, pending)), run.assistantMessageId)
+	chatStore(run.userId).updateMessage(run.sessionId, run.assistantMessageId, (message) => {
+		message.content = assistantMessageContent(run, pending)
+	})
 }
 
 /** Subscribe to committed events directly, independent of any transport encoding. */
@@ -442,30 +446,31 @@ export function subscribeChatRun(
 }
 
 export function createEphemeralChatRun(): ChatRun {
+	getUserStateHandle() // Recover persisted history before admitting any new run.
 	const run = newChatRun("", 0)
 	createChatRunRecord({ id: run.id, title: "Ephemeral chat", refId: null })
 	registerChatRun(run)
 	return run
 }
 
-export function createPersistentChatRun(sessionId: string): ChatRun {
-	const now = Date.now()
-	const run = newChatRun(sessionId, 0, now)
-	db.transaction(() => {
-		const result = stmts.insertStreamingMessage.run(sessionId, "assistant", serializeContent(textContent("")), now)
-		run.assistantMessageId = result.lastInsertRowid as number
-		run.rootAssistantMessageId = run.assistantMessageId
-		stmts.bumpSession.run(now, sessionId)
-		createChatRunRecord({ id: run.id, title: `Chat ${sessionId}`, refId: sessionId })
-	})()
+export function createPersistentChatRun(sessionId: string, runId?: string): ChatRun {
+	getUserStateHandle() // A lazy startup recovery must never remove this run's new placeholder.
+	const now = Date.now(),
+		run = newChatRun(sessionId, 0, now, runId)
+	const message = chatStore().appendMessage(sessionId, "assistant", textContent(""), { state: "streaming", now })
+	if (!message) throw new Error("Conversation no longer exists")
+	run.assistantMessageId = message.id
+	run.rootAssistantMessageId = message.id
+	createChatRunRecord({ id: run.id, title: `Chat ${sessionId}`, refId: sessionId })
 	registerChatRun(run)
 	return run
 }
 
-function newChatRun(sessionId: string, assistantMessageId: number, now = Date.now()): ChatRun {
+function newChatRun(sessionId: string, assistantMessageId: number, now = Date.now(), runId?: string): ChatRun {
 	if (!acceptingRuns) throw new Error("Clara is shutting down")
 	const run: ChatRun = {
-		id: crypto.randomUUID(),
+		userId: currentUserId(),
+		id: runId ?? crypto.randomUUID(),
 		sessionId,
 		assistantMessageId,
 		rootAssistantMessageId: assistantMessageId,
@@ -489,7 +494,7 @@ function newChatRun(sessionId: string, assistantMessageId: number, now = Date.no
 
 function registerChatRun(run: ChatRun): void {
 	runsById.set(run.id, run)
-	if (run.sessionId) activeRunBySession.set(run.sessionId, run)
+	if (run.sessionId) activeRunBySession.set(sessionRunKey(run.sessionId, run.userId), run)
 }
 
 export { streamChatRun } from "./run-stream"

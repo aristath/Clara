@@ -28,7 +28,7 @@ while (Date.now() < pairingDeadline) {
 appDb.close()
 if (!pubkey) throw new Error("The background-smoke phone did not pair in time")
 
-const sessions = new Database(join(claraDir, "users", user, ".sessions.sqlite"))
+const sessions = new Database(join(claraDir, "users", user, ".state.sqlite"))
 const dedupeKey = `phone-background-smoke:${randomUUID()}`
 const now = Date.now()
 const inserted = sessions

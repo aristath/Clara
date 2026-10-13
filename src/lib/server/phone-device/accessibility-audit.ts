@@ -1,5 +1,5 @@
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 
 export interface PhoneAccessibilityAuditRow {
 	event_id: string
@@ -160,7 +160,7 @@ function risk(value: unknown): "ordinary" | "sensitive" {
 export function upsertPhoneAccessibilityAudit(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): PhoneAccessibilityAuditRow {
 	const eventId = string(payload.event_id, 36, UUID).toLowerCase()
 	const commandId = string(payload.command_id, 36, UUID).toLowerCase()
@@ -218,7 +218,7 @@ export function upsertPhoneAccessibilityAudit(
 
 export function phoneAccessibilityAudit(
 	commandId: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown>[] {
 	if (!UUID.test(commandId)) throw new Error("accessibility_command_id_invalid")
 	return (
@@ -246,7 +246,7 @@ export function phoneAccessibilityAudit(
 export function purgePhoneAccessibilityAudit(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): { deleted: number } {
 	if (payload.scope !== "all") throw new Error("accessibility_purge_scope_invalid")
 	const deleted = db

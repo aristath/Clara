@@ -141,8 +141,8 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 			let status: Record<string, unknown> | null
 			if (external.kind === "phone") status = phoneDeviceCommandStatus(external.id)
 			else if (external.kind === "phone_notification") {
-				const { getSessionsHandle } = await import("../../core/user-db")
-				getSessionsHandle()
+				const { getUserStateHandle } = await import("../../core/user-db")
+				getUserStateHandle()
 					.db.prepare(
 						"UPDATE phone_notification_commands SET status = 'expired', completed_at = ? WHERE id = ? AND status = 'pending_confirmation' AND expires_at <= ?",
 					)
@@ -225,8 +225,8 @@ export async function cancelExternalJobs(job: ToolJob): Promise<void> {
 			await callMcp("mcp__sentinel__task_run_stop", { run_id: external.id }, new AbortController().signal)
 		else if (external.kind === "phone") cancelPhoneDeviceCommand(external.id, "core:tool_job_cancel")
 		else {
-			const { getSessionsHandle } = await import("../../core/user-db")
-			getSessionsHandle()
+			const { getUserStateHandle } = await import("../../core/user-db")
+			getUserStateHandle()
 				.db.prepare(
 					"UPDATE phone_notification_commands SET status = 'denied', completed_at = ?, completed_by = 'core:tool_job_cancel', result_json = ? WHERE id = ? AND status = 'pending_confirmation'",
 				)

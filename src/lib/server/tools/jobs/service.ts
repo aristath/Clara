@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { currentUserId, runWithUserContext, loadProfiles } from "../../core/users"
-import { getSessionsHandle } from "../../core/user-db"
+import { getUserStateHandle } from "../../core/user-db"
 import { ToolJobExecutor } from "./executor"
 import { ToolJobStore, type ToolJob, type JobOwner } from "./store"
 import { normalizeOutcome, externalJobs } from "./outcome"
@@ -20,7 +20,7 @@ export function getToolJobExecutor(): ToolJobExecutor {
 	const userId = currentUserId()
 	let executor = executors.get(userId)
 	if (!executor) {
-		executor = new ToolJobExecutor(new ToolJobStore(getSessionsHandle().db), {
+		executor = new ToolJobExecutor(new ToolJobStore(getUserStateHandle().db), {
 			canStart: (job) => {
 				const goal = job.owner.goalId ? getSessionGoal(job.owner.sessionId) : null
 				return goal?.id !== job.owner.goalId || goal?.status !== "paused"

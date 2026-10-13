@@ -41,6 +41,7 @@ const settings: Settings = {
 
 function fakeRun(sessionId: string, status: ChatRun["status"] = "done"): ChatRun {
 	return {
+		userId: "clara",
 		id: "chat-run",
 		sessionId,
 		assistantMessageId: 1,
