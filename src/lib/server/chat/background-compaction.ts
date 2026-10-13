@@ -66,6 +66,7 @@ export async function runBackgroundContextCompaction(
 		}))
 	const compacted = await compactStoredConversation(input.client, input.summaryModel, messages, input.signal, {
 		keepRecentTokens: 0,
+		completedSteps: true,
 		summaryMaxTokens: boundedSummaryMaxTokens(
 			input.summaryMaxTokens,
 			input.activeContextWindow ?? input.contextWindow,
@@ -78,6 +79,7 @@ export async function runBackgroundContextCompaction(
 		{
 			sessionId: input.sessionId,
 			expectedSnapshotId: captured.snapshotId,
+			expectedMessages: captured.messages,
 			content: compacted.summaryContent,
 			sourceMessageIds: compacted.sourceMessageIds,
 			retainedMessageIds: compacted.retainedMessageIds,

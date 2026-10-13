@@ -169,7 +169,7 @@ describe("background context compaction", () => {
 		const duplicate = queueBackgroundContextCompaction(input, handle.db)
 
 		expect(duplicate).toBe(first)
-		expect(create).toHaveBeenCalledOnce()
+		await vi.waitFor(() => expect(create).toHaveBeenCalledOnce())
 		release()
 		await first
 	})

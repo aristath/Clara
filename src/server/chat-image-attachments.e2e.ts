@@ -71,8 +71,8 @@ async function start() {
 		}),
 	})
 	expect(response.ok).toBe(true)
-	const assistantId = Number(response.headers.get("X-Assistant-Message-Id"))
 	await waitFor(() => Boolean(releaseFinal))
+	const assistantId = (await rows(sessionId)).find((row) => images(row).length > 0)!.id
 	return { response, sessionId, assistantId }
 }
 
@@ -293,13 +293,13 @@ describe("automatic image attachments", () => {
 		const {
 			message: { sessionId },
 		} = (await response.json()) as { message: { sessionId: string } }
-		const stored = (await rows(sessionId)).find((row) => row.role === "assistant")!
-		expect(images(stored), JSON.stringify(stored)).toHaveLength(3)
+		const storedImages = (await rows(sessionId)).flatMap(images)
+		expect(storedImages).toHaveLength(3)
 		await page.getByAltText("Generated square", { exact: true }).waitFor({ state: "visible" })
 		await page.getByAltText("Edited square", { exact: true }).waitFor({ state: "visible" })
 		await page.getByAltText("Existing square", { exact: true }).waitFor({ state: "visible" })
 		expect(await page.locator(".message-images img").count()).toBe(3)
-		for (const image of images(stored)) {
+		for (const image of storedImages) {
 			const asset = await api(`/api/assets/${image.assetId}`)
 			expect(asset.headers.get("content-type")).toBe("image/png")
 			expect(Buffer.from(await asset.arrayBuffer())).toEqual(png)
@@ -357,7 +357,7 @@ describe("automatic image attachments", () => {
 		).toBe(202)
 		finishModelTurn()
 		const events = (await response.text()).split("\n").filter(Boolean).map(parseChatStreamLine)
-		const steer = events.find((event) => event?.type === "steer")
+		const steer = events.find((event) => event?.type === "steer" && event.deliveredIds.length > 0)
 		if (steer?.type !== "steer") throw new Error("Steer missing from stream")
 		const messages = await rows(sessionId)
 		expect(images(messages.find((row) => row.id === assistantId)!)).toHaveLength(1)

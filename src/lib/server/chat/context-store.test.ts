@@ -243,3 +243,33 @@ describe("context store", () => {
 		).toThrow("positive integers")
 	})
 })
+
+it("does not commit a summary that missed a late result appended to a finalized source", () => {
+	const handle = createSessionsDb(":memory:")
+	try {
+		handle.stmts.insertSession.run("chat", "Chat", 1, 1, null)
+		const id = Number(
+			handle.stmts.insertMessage.run("chat", "assistant", serializeContent(textContent("Job accepted")), 1)
+				.lastInsertRowid,
+		)
+		const captured = loadActiveContextSnapshot("chat", handle.db)
+		handle.stmts.updateMessageContent.run(serializeContent(textContent("Job completed; image ready")), id)
+		expect(() =>
+			activateContextSummary(
+				{
+					sessionId: "chat",
+					expectedSnapshotId: null,
+					expectedMessages: captured.messages,
+					content: "Job was accepted",
+					sourceMessageIds: [id],
+					retainedMessageIds: [],
+					mode: "semantic",
+				},
+				handle.db,
+			),
+		).toThrow(StaleContextSnapshotError)
+		expect(loadActiveContextSnapshot("chat", handle.db).snapshotId).toBeNull()
+	} finally {
+		handle.db.close()
+	}
+})

@@ -1243,6 +1243,11 @@ describe("chat execution steering", () => {
 		expect(mocks.activateContextSummary).toHaveBeenCalledWith({
 			sessionId: "session-1",
 			expectedSnapshotId: null,
+			expectedMessages: [
+				{ id: 11, kind: undefined, role: "user", content: "old" },
+				{ id: 12, kind: undefined, role: "assistant", content: "answer" },
+				{ id: 13, kind: undefined, role: "user", content: "latest request" },
+			],
 			content: "summary",
 			sourceMessageIds: [11, 12],
 			retainedMessageIds: [13, 77],
@@ -1709,7 +1714,8 @@ describe("chat execution steering", () => {
 				const { executeChatRun } = await import("./execution")
 				await executeChatRun(state.run, { messages: [] })
 				expect(mocks.compactStoredConversation).toHaveBeenCalledOnce()
-				expect(mocks.activateContextSummary).toHaveBeenCalledOnce()
+				if (mode === "semantic") expect(mocks.activateContextSummary).toHaveBeenCalledOnce()
+				else expect(mocks.activateContextSummary).not.toHaveBeenCalled()
 				expect(mocks.streamAssistantTurn).toHaveBeenCalledTimes(3)
 				for (const [request] of mocks.streamAssistantTurn.mock.calls.slice(0, 2)) {
 					const goalMessages = (request as AssistantTurnInput).messages.filter(
@@ -1724,7 +1730,7 @@ describe("chat execution steering", () => {
 					expect(text.split(expectedContinuity)).toHaveLength(2)
 				}
 				if (mode === "reference_only") {
-					const candidate = mocks.estimateRequestTokens.mock.calls[1][0] as AssistantTurnInput["messages"]
+					const candidate = (mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput).messages
 					expect(JSON.stringify(candidate)).toContain(usefulText)
 				}
 				expect(state.store.get("goal-chat")?.status).toBe("completed")

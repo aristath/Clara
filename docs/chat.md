@@ -121,8 +121,8 @@ protected. Recent native tool calls and results stay paired.
 
 Persistent compaction does **not** replace or delete the raw transcript:
 
-1. [compaction.ts](../src/lib/server/chat/compaction.ts) summarizes older completed
-   context with a bounded request and an explicit untrusted-transcript boundary.
+1. [compaction.ts](../src/lib/server/chat/compaction.ts) summarizes older completed model/tool exchanges
+   from the current working context with a bounded request and an explicit untrusted-transcript boundary.
 2. [context-store.ts](../src/lib/server/chat/context-store.ts) transactionally
    stores the summary, raw-source links, retained tail, and a new active snapshot.
    A changed snapshot causes a stale-commit refusal rather than overwriting it.
@@ -131,6 +131,14 @@ Persistent compaction does **not** replace or delete the raw transcript:
    shortened transcript back to the messages route.
 4. Summary sources remain retrievable with `read_chat_messages(summary_id=...)`.
    Nested summaries retain links to original raw messages.
+
+Before the next model request, a completed exchange is finalized and its
+continuation receives a new assistant row through the existing stream protocol.
+An ongoing user-visible run can therefore contain multiple durable exchanges.
+Automatic compaction keeps the current request, delivered steering messages and
+the newest completed exchange verbatim, including native tool pairs and images.
+Older completed exchanges within the same user turn are eligible for summarization.
+A previous summary alone is never rewritten as though new work occurred.
 
 Manual compaction uses `POST /api/sessions/[id]/compact`; active summaries are
 readable at `/context-summaries`. The messages PUT/DELETE routes still exist for
@@ -143,14 +151,22 @@ Successful provider usage remains authoritative for the completed request.
 
 ## Overflow recovery and large tool output
 
-If semantic compaction fails, cannot commit, or leaves oversized context,
-[context-fallback.ts](../src/lib/server/chat/context-fallback.ts) builds a bounded
-request projection while preserving system policy, the latest request, and steers.
-It retains recent complete turns and can shorten oversized completed tool results
-with history references. It never re-executes historical tools or commits the
-projection as a semantic summary. Subsequent turns can attempt summarization again.
-A latest request/system/schema set that cannot fit remains an explicit capacity
-error, not permission to discard the current request.
+If summarization fails, returns an empty response or produces an oversized
+candidate, Clara continues by removing the oldest completed exchanges from the
+active model context. Current requests and steering remain intact, with newest
+work retained whenever it fits. Native tool calls, results and image observations
+belong to the same durable exchange and are evicted together. The trimming target
+leaves headroom for more work.
+
+The retained message IDs and covered-history boundary are saved in the existing
+context snapshot tables. Restarting restores that trimmed view without reloading
+the discarded context. Raw transcript messages and canonical tool results remain
+available. A trim creates no semantic summary or retrieval-only placeholder.
+Summarization is retried after at least five more model requests, while additional
+trimming remains available throughout that interval. If snapshot storage itself
+fails, the in-memory emergency projection still permits work to continue.
+System instructions, tool schemas and protected requests still have to fit the
+provider's capacity; history trimming cannot reduce those essential inputs.
 
 Tool output uses a shared bounded model view, while full job results and arguments
 remain in the job ledger. Normal execution, background delivery, status/wait/cancel,

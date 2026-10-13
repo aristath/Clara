@@ -151,7 +151,7 @@ describe("functional chat after compaction failure", () => {
 		expect(first.some((event) => event.type === "text" && event.text === "Reply after recovery")).toBe(true)
 		const second = await send(id, "And continue again")
 		expect(second.some((event) => event.type === "error")).toBe(false)
-		expect(compactionAttempts).toBe(2)
+		expect(compactionAttempts).toBe(1)
 		expect(modelRequests).toHaveLength(2)
 		expect(JSON.stringify(modelRequests[0].messages)).toContain("Continue now")
 		expect(JSON.stringify(modelRequests[1].messages)).toContain("And continue again")
