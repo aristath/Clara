@@ -1,6 +1,7 @@
 import { readFile, readdir, writeFile } from "node:fs/promises"
 import { llmString } from "../llm/strings"
 import { estimateToolResultTokens, readStoredToolResult } from "../chat/tool-result-files"
+import { MODEL_RESULT_BYTES } from "./result-context"
 import { optionalBooleanArg, requiredStringArg, stringArg, type BuiltinTool, type ToolResult } from "./types"
 
 const DEFAULT_READ_CHARACTERS = 16_000
@@ -36,6 +37,7 @@ export const filesystemTools: BuiltinTool[] = [
 				undefined,
 				pagingInteger(offset, "offset", 0),
 				pagingInteger(max_chars, "max_chars", DEFAULT_READ_CHARACTERS, 1, MAX_READ_CHARACTERS),
+				Math.max(4, (ctx?.maxResultBytes ?? MODEL_RESULT_BYTES) - 1024),
 			)
 		},
 	},

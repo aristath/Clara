@@ -1,3 +1,5 @@
+import { toolInventoryMessage } from "./tool-exposure"
+import { createWorkingMemoryLoader } from "./working-memory"
 import type OpenAI from "openai"
 import type { IncomingChatMessage } from "./messages"
 import { toWireMessages } from "./messages"
@@ -155,6 +157,22 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					}
 				: message,
 		)
+		const systemHeader = systemMessages.find((message) => message.role === "system")
+		const staticHeader = systemHeader?.content
+		const loadWorkingMemory = createWorkingMemoryLoader(run.sessionId, context.toolPermissionScope)
+		const refreshWorkingContext = async () => {
+			if (!systemHeader || staticHeader === undefined) return
+			const inventory = toolExposure?.availableToolNames
+				? (toolInventoryMessage(toolExposure).content as string)
+				: ""
+			const memory = await loadWorkingMemory(resultContextBudget(activeContextWindow))
+			const content = [inventory, memory].filter(Boolean).join("\n\n")
+			systemHeader.content = !content
+				? staticHeader
+				: typeof staticHeader === "string"
+					? `${staticHeader}\n\n${content}`
+					: [...staticHeader, { type: "text", text: content }]
+		}
 		let currentMessages = [...systemMessages, ...cleanMessages]
 		let goalMessage: OpenAI.Chat.ChatCompletionMessageParam | undefined
 		const refreshGoal = (visibleMessages = currentMessages) => {
@@ -316,6 +334,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			refreshGoal()
 			const requestIndex = iterations
 			tools = toolExposure?.visibleTools() ?? tools
+			await refreshWorkingContext()
 			const reserved = responseReserve(activeContextWindow, maxTokens)
 			const checkpoints = pendingTransientMessages.filter(
 				(message) =>

@@ -22,6 +22,7 @@ import { phoneContactTools } from "./phone-contacts"
 import { phoneContextTools } from "./phone-context"
 import { phoneHealthTools } from "./phone-health"
 import { scratchpadTools } from "./scratchpad"
+import { workingMemoryTools } from "./working-memory"
 import { shellTools } from "./shell"
 import { statusTools } from "./status"
 import { goalTools } from "./goals"
@@ -41,6 +42,7 @@ const tools: BuiltinTool[] = [
 	...toolJobTools,
 	...filesystemTools,
 	...scratchpadTools,
+	...workingMemoryTools,
 	...shellTools,
 	...contentTools,
 	...cookingTools,
@@ -85,6 +87,8 @@ const toolCategories: Record<string, string> = {
 	scratchpad_list: "Scratchpad",
 	scratchpad_json_read: "Scratchpad",
 	scratchpad_json_write: "Scratchpad",
+	conversation_memory_read: "Conversation memory",
+	conversation_memory_write: "Conversation memory",
 	run_shell: "Shell",
 	read_url: "Web",
 	automation_add: "Automations",

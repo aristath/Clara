@@ -68,6 +68,7 @@ export async function executeToolCalls(
 							sessionId: input.run.sessionId || undefined,
 							messageId: input.run.assistantMessageId || undefined,
 							workspace: input.workspace,
+							maxContextBytes: input.maxContextBytes,
 							continuation: input.continuation,
 							...(input.acceptedJobIds?.length ? { recoveryJobIds: input.acceptedJobIds } : {}),
 						})

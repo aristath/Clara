@@ -37,6 +37,8 @@ export interface ToolContext {
 	goalContinuation?: JobOwner["continuation"]
 	/** Reduce observations only at the model boundary; direct workflow bodies retain typed data. */
 	modelFacing?: boolean
+	/** Runtime-owned observation budget, including the paging envelope. */
+	maxResultBytes?: number
 	/** Internal strip child jobs save speech without playing it. */
 	mediaGenerationOnly?: boolean
 	signal?: AbortSignal
@@ -59,10 +61,10 @@ export function toolResultToText(result: string | ToolResult): string {
 	if (typeof result === "string") return result
 	const details: string[] = [result.text]
 	if (result.data && Object.keys(result.data).length > 0) {
-		details.push(`${llmString("tool_results.data_header")}\n${JSON.stringify(result.data, null, 2)}`)
+		details.push(`${llmString("tool_results.data_header")}\n${JSON.stringify(result.data)}`)
 	}
 	if (result.artifacts?.length) {
-		details.push(`${llmString("tool_results.artifacts_header")}\n${JSON.stringify(result.artifacts, null, 2)}`)
+		details.push(`${llmString("tool_results.artifacts_header")}\n${JSON.stringify(result.artifacts)}`)
 	}
 	return details.filter(Boolean).join("\n")
 }

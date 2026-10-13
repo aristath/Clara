@@ -142,7 +142,7 @@ it("runs a streamed goal/status/async-work/wake/complete story through the real 
 			llmApiKey: "local-test",
 			workspace: "/tmp",
 			defaultModel: "fixture",
-			contextSize: 32768,
+			contextSize: 65536,
 			mcpServers: [],
 			contextCompaction: { enabled: false },
 			toolPermissions: {
@@ -160,7 +160,7 @@ it("runs a streamed goal/status/async-work/wake/complete story through the real 
 			.all(input.sessionId) as { role: "user"; content: string }[]
 		return Promise.resolve({
 			settings,
-			modelContextWindow: 32768,
+			modelContextWindow: 65536,
 			effectiveTemperature: undefined,
 			client,
 			cleanMessages: rows.map((row) => ({ role: row.role, content: displayText(normalizeContent(row.content)) })),

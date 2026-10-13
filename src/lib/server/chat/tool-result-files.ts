@@ -164,10 +164,11 @@ export function readStoredToolResult(
 	managedRoot = CLARA_DIR,
 	offset = 0,
 	maxCharacters = 16_000,
+	maxBytes = MODEL_RESULT_BYTES - 1024,
 ): Promise<{ ok: true; text: string; data: Record<string, unknown> }> {
 	if (resultId.startsWith("checkpoint:")) {
 		try {
-			const page = checkpointPage(database, resultId, sessionId, offset, 4_000)
+			const page = checkpointPage(database, resultId, sessionId, offset, maxBytes)
 			return Promise.resolve({
 				ok: true,
 				text: JSON.stringify(page),
@@ -202,7 +203,7 @@ export function readStoredToolResult(
 						.get(jobId)
 			const content = (record as { content: string | null } | undefined)?.content
 			if (content == null) throw new Error("This job has no saved output yet; inspect its status or wait")
-			return Promise.resolve(storedToolResultResponse(resultId, content, offset, maxCharacters))
+			return Promise.resolve(storedToolResultResponse(resultId, content, offset, maxCharacters, maxBytes))
 		} catch (error) {
 			return Promise.reject(error instanceof Error ? error : new Error("Tool result retrieval failed"))
 		}
@@ -217,10 +218,10 @@ export function readStoredToolResult(
 		return Promise.reject(new Error(`Tool result '${resultId}' is not available in this session`))
 	}
 	if (row.content !== null) {
-		return Promise.resolve(storedToolResultResponse(resultId, row.content, offset, maxCharacters))
+		return Promise.resolve(storedToolResultResponse(resultId, row.content, offset, maxCharacters, maxBytes))
 	}
 	return readFile(toolResultAbsolutePath(row.path, managedRoot), "utf8").then((content) =>
-		storedToolResultResponse(resultId, content, offset, maxCharacters),
+		storedToolResultResponse(resultId, content, offset, maxCharacters, maxBytes),
 	)
 }
 
@@ -229,8 +230,9 @@ export function storedToolResultResponse(
 	content: string,
 	offset = 0,
 	maxCharacters = 16_000,
+	maxBytes = MODEL_RESULT_BYTES - 1024,
 ): { ok: true; text: string; data: Record<string, unknown> } {
-	const page = pageToolResult(content, offset, maxCharacters)
+	const page = pageToolResult(content, offset, maxCharacters, maxBytes)
 	return {
 		ok: true,
 		text: page.text,
@@ -242,6 +244,7 @@ export function pageToolResult(
 	content: string,
 	offset = 0,
 	maxCharacters = 16_000,
+	maxBytes = MODEL_RESULT_BYTES - 1024,
 ): {
 	text: string
 	data: { offset: number; endOffset: number; totalCharacters: number; nextOffset: number | null }
@@ -249,8 +252,15 @@ export function pageToolResult(
 	const characters = [...content]
 	let endOffset = Math.min(characters.length, offset + Math.min(16_000, maxCharacters))
 	let chunk = characters.slice(offset, endOffset).join("")
-	while (Buffer.byteLength(chunk) > 4_000 && endOffset > offset) {
-		endOffset = offset + Math.floor((endOffset - offset) / 2)
+	if (Buffer.byteLength(chunk) > maxBytes) {
+		let low = offset
+		let high = endOffset
+		while (low < high) {
+			const middle = Math.ceil((low + high) / 2)
+			if (Buffer.byteLength(characters.slice(offset, middle).join("")) <= maxBytes) low = middle
+			else high = middle - 1
+		}
+		endOffset = low
 		chunk = characters.slice(offset, endOffset).join("")
 	}
 	return {

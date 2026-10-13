@@ -88,6 +88,7 @@ function resourceValue(value: unknown): string {
 export function executionDefinition(definition: OpenAI.Chat.ChatCompletionTool): OpenAI.Chat.ChatCompletionTool {
 	if (definition.type !== "function") return definition
 	const fn = definition.function
+	if (fn.name === "conversation_memory_read" || fn.name === "conversation_memory_write") return definition
 	const parameters = fn.parameters ?? { type: "object" }
 	const properties = (parameters.properties ?? {}) as Record<string, unknown>
 	if (properties._execution) throw new Error(`Reserved execution argument in ${fn.name}`)

@@ -18,6 +18,11 @@ Settings > Tools. The Chat checkbox controls permission; Common controls immedia
 exposure. Common does not override permissions or the session's advanced-tools
 toggle. Existing settings default to no common tools; the user selects them.
 
+System context also includes a JSON array of all currently available, permitted
+tool names, without descriptions or schemas for those tools. This array
+refreshes with the live bindings before each model request, including after
+compaction. Clara can choose a name directly and search it to load its full schema.
+
 `tool_search` accepts a capability query and optional `limit` (1–10, default 5).
 Exact tool identifiers take precedence over keyword matching. An explicitly named
 disabled tool returns an unavailable reason without exposing its schema. Natural-language
@@ -60,7 +65,12 @@ reason; opening it retries connection without disturbing healthy servers.
 ## Capability families
 
 - Files/shell/scratchpad: file read/write/list, shell execution, paged retained
-  tool output, and temporary user-scoped drafts. See [scratchpads](#url-reading-and-scratchpad).
+  tool output, and persistent general-purpose notes. See [scratchpads](#url-reading-and-scratchpad).
+- Conversation memory: `conversation_memory_read`, `conversation_memory_write`
+  maintain a separate file for conversational context, preferences, ideas, decisions
+  and unfinished threads, with task progress when relevant. It reloads before each
+  model request, including compaction recovery and restarts. No goal is required.
+  See [scratchpads](#url-reading-and-scratchpad).
 - Events/todos: dated/recurring records and dependency-aware todo CRUD.
   See [events and todos](events-todos.md).
 - Automations: `automation_add`, `automation_change`, `automation_archive`,

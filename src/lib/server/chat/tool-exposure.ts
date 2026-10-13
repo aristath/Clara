@@ -32,6 +32,7 @@ import { workflowNames } from "../tools/workflows/spec"
 import { isToolAllowed, normalizeToolPermissions } from "@clara/shared"
 import { explicitToolNames, searchToolCatalog } from "./tool-search"
 import { getSessionGoal, GOAL_TOOL_NAMES, GOAL_BOOKKEEPING_TOOLS } from "./goals"
+import { WORKING_MEMORY_TOOLS } from "./working-memory"
 
 const DISCOVERY_TOOL_NAMES = ["tool_search", "capability_groups", "capability_tools", "capability_tool_reveal"] as const
 const DISCOVERY_TOOL_NAME_SET = new Set<string>(DISCOVERY_TOOL_NAMES)
@@ -57,6 +58,7 @@ interface CapabilityGroup {
 
 export interface ToolExposure {
 	visibleTools: () => OpenAI.Chat.ChatCompletionTool[]
+	availableToolNames?: () => string[]
 	/** Expire unused discoveries only after a model turn has completed, retaining invoked tools. */
 	completeStep?: (calledTools: readonly string[]) => void
 	prepareCommonTools?: () => Promise<void>
@@ -66,8 +68,18 @@ export interface ToolExposure {
 		name: string,
 		args: Record<string, unknown>,
 		callId: string,
-		owner: Omit<JobOwner, "userId" | "profile"> & { recoveryJobIds?: string[] },
+		owner: Omit<JobOwner, "userId" | "profile"> & { recoveryJobIds?: string[]; maxContextBytes?: number },
 	) => Promise<string | ToolResult>
+}
+
+export function toolInventoryMessage(exposure: ToolExposure): OpenAI.Chat.ChatCompletionSystemMessageParam {
+	return {
+		role: "system",
+		name: "available_tools",
+		content: llmString("system.available_tool_names", {
+			names_json: JSON.stringify(exposure.availableToolNames?.() ?? []),
+		}),
+	}
 }
 
 export function createRunToolExposure(input: {
@@ -89,7 +101,16 @@ export function createRunToolExposure(input: {
 			: [],
 	)
 	const builtinParentIds = new Set<string>()
-	if (input.toolContext?.sessionId) for (const name of [...GOAL_TOOL_NAMES, "read_tool_result"]) commonTools.add(name)
+	if (input.toolContext?.sessionId)
+		for (const name of [
+			...GOAL_TOOL_NAMES,
+			...WORKING_MEMORY_TOOLS,
+			"scratchpad_read",
+			"scratchpad_write",
+			"scratchpad_list",
+			"read_tool_result",
+		])
+			commonTools.add(name)
 	let advanced = advancedToolsEnabled(input.permissionScope)
 
 	for (const binding of builtinBindings(
@@ -178,6 +199,10 @@ export function createRunToolExposure(input: {
 			input.signal?.throwIfAborted()
 			syncMcpBindings()
 		},
+		availableToolNames: () => {
+			syncMcpBindings()
+			return ["tool_search", ...bindings.keys()].sort()
+		},
 		visibleTools: () => {
 			syncMcpBindings()
 			return [
@@ -195,7 +220,7 @@ export function createRunToolExposure(input: {
 		isDiscoveryTool: (name) => DISCOVERY_TOOL_NAME_SET.has(name),
 		dispatch: async (name, inputArgs, callId, owner) => {
 			if (!DISCOVERY_TOOL_NAME_SET.has(name)) assertToolAllowed(input.permissionScope, name)
-			const { recoveryJobIds, ...jobOwner } = owner
+			const { recoveryJobIds, maxContextBytes, ...jobOwner } = owner
 			const { args, options } = splitExecutionArguments(inputArgs)
 			if (DISCOVERY_TOOL_NAME_SET.has(name)) {
 				if (options.mode === "async" || options.depends_on?.length)
@@ -239,6 +264,7 @@ export function createRunToolExposure(input: {
 					"tool_job_cancel",
 					"loop_results",
 					"read_tool_result",
+					...WORKING_MEMORY_TOOLS,
 					"comic_strip_get",
 				].includes(name)
 			) {
@@ -247,6 +273,16 @@ export function createRunToolExposure(input: {
 				if (["tool_job_wait", "tool_job_cancel"].includes(name) && input.toolContext?.parentJobId) {
 					const { getToolJobExecutor } = await import("../tools/jobs/service")
 					getToolJobExecutor().store.assertNotAncestor(input.toolContext.parentJobId, normalized.job_id)
+				}
+				if (name === "read_tool_result" || WORKING_MEMORY_TOOLS.some((tool) => tool === name)) {
+					const result = await callBuiltinTool(name, normalized, {
+						...input.toolContext,
+						sessionId: owner.sessionId,
+						signal: input.signal,
+						maxResultBytes: maxContextBytes,
+					})
+					if (!result) throw new Error("Immediate memory or result tool is unavailable")
+					return result
 				}
 				return binding.execute(normalized, input.signal)
 			}

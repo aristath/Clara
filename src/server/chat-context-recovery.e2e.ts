@@ -147,7 +147,7 @@ describe("functional chat after compaction failure", () => {
 		])
 		const first = await send(id, "Continue now")
 		expect(first.some((event) => event.type === "notice")).toBe(true)
-		expect(first.some((event) => event.type === "error")).toBe(false)
+		expect(first.filter((event) => event.type === "error")).toEqual([])
 		expect(first.some((event) => event.type === "text" && event.text === "Reply after recovery")).toBe(true)
 		const second = await send(id, "And continue again")
 		expect(second.some((event) => event.type === "error")).toBe(false)
@@ -155,6 +155,7 @@ describe("functional chat after compaction failure", () => {
 		expect(modelRequests).toHaveLength(2)
 		expect(JSON.stringify(modelRequests[0].messages)).toContain("Continue now")
 		expect(JSON.stringify(modelRequests[1].messages)).toContain("And continue again")
+		for (const request of modelRequests) expect(request.messages[0].content).toContain('"media_get"')
 		expect(JSON.stringify(modelRequests[0].messages)).not.toContain(oldReply)
 		const rows = (await (await api(`/api/sessions/${id}/messages`)).json()) as { content: MessageContent }[]
 		expect(
@@ -174,8 +175,9 @@ describe("functional chat after compaction failure", () => {
 		const id = await session(messages)
 		const events = await send(id, "Latest request")
 		expect(events.some((event) => event.type === "context_snapshot_committed")).toBe(true)
-		expect(events.some((event) => event.type === "notice" || event.type === "error")).toBe(false)
+		expect(events.filter((event) => event.type === "notice" || event.type === "error")).toEqual([])
 		expect(JSON.stringify(modelRequests.at(-1)?.messages)).toContain("Semantic summary")
 		expect(JSON.stringify(modelRequests.at(-1)?.messages)).toContain("Latest request")
+		expect(modelRequests.at(-1)?.messages[0].content).toContain('"media_get"')
 	})
 })

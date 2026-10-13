@@ -21,6 +21,8 @@ export const GOAL_BOOKKEEPING_TOOLS = new Set([
 	"tool_job_cancel",
 	"loop_results",
 	"read_tool_result",
+	"conversation_memory_read",
+	"conversation_memory_write",
 ])
 // Inspection stays available while paused and creates no job, but advances verification.
 export const GOAL_INSPECTION_TOOLS = new Set([

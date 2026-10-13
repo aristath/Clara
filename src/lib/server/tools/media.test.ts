@@ -25,7 +25,9 @@ import { createSessionsDb } from "../core/user-db"
 import { runWithUserContext } from "../core/users"
 import { saveAssetBuffer, renameAsset, getAssetPath, deleteAsset } from "../chat/assets"
 import { mediaTools } from "./media"
-import type { ToolResult } from "./types"
+import { toolResultToText, type ToolResult } from "./types"
+import { resultContextBudget } from "./result-context"
+import { materializeToolResult } from "../chat/tool-result-files"
 
 const call = async (name: string, args: Record<string, unknown>, user = "alice") =>
 	runWithUserContext(user, () => mediaTools.find((tool) => tool.name === name)!.execute(args)) as Promise<ToolResult>
@@ -54,7 +56,7 @@ it("lists actual owned files with Unicode search, filters, deterministic paging 
 	await save("notes.txt")
 	state.handles.get("alice")!.db.prepare("UPDATE assets SET created_at = 1000").run()
 	const page = await call("media_list", { limit: 1 })
-	expect(page.data).toMatchObject({ total: 3, limit: 1, offset: 0, next_offset: 1 })
+	expect(page.data).toMatchObject({ total: 3, next_offset: 1 })
 	const next = await call("media_list", { offset: 1, limit: 2 })
 	expect(next.data).toMatchObject({ next_offset: null })
 	const ids = [...(page.data!.items as { id: string }[]), ...(next.data!.items as { id: string }[])].map(
@@ -79,7 +81,7 @@ it("lists actual owned files with Unicode search, filters, deterministic paging 
 	expect((await call("media_list", {}, "bob")).data).toMatchObject({ total: 0, items: [] })
 })
 
-it("retains prompts and both job IDs after rename and a database reopen, scoped to the owner", async () => {
+it("returns generation details on request after rename and a database reopen, scoped to the owner", async () => {
 	const handle = state.handles.get("alice")!
 	handle.db.close()
 	const dbPath = join(state.root, "alice.sqlite")
@@ -112,7 +114,13 @@ it("retains prompts and both job IDs after rename and a database reopen, scoped 
 	runWithUserContext("alice", () => renameAsset(asset.id, "Blue.png"))
 	state.handles.get("alice")!.db.close()
 	state.handles.set("alice", createSessionsDb(dbPath))
-	const details = await call("media_get", { id: asset.id })
+	const details = await call("media_get", { id: asset.id, include_generation: true })
+	expect((await call("media_get", { id: asset.id })).data).toEqual({
+		id: asset.id,
+		filename: "Blue.png",
+		path: join(state.root, "alice", "assets", asset.id + ".png"),
+		url: asset.url,
+	})
 	expect(details).toMatchObject({
 		ok: true,
 		data: {
@@ -121,16 +129,40 @@ it("retains prompts and both job IDs after rename and a database reopen, scoped 
 			prompt: "Make it blue",
 			tool: "edit_image",
 			job_id: "clara-job",
-			backend_job_id: "image-job",
 			session_id: "chat",
 			generation_parameters: { seed: 42 },
 			datetime: new Date(asset.createdAt!).toISOString(),
 		},
 	})
-	expect(details.data?.sha256).toMatch(/^[a-f0-9]{64}$/)
+	expect(details.data).not.toHaveProperty("sha256")
 	expect((await call("media_get", { id: asset.id }, "bob")).ok).toBe(false)
 	expect(await runWithUserContext("alice", () => deleteAsset(asset.id))).toBe(true)
-	expect((await call("media_get", { id: asset.id })).ok).toBe(false)
+	expect((await call("media_get", { id: asset.id, include_generation: true })).ok).toBe(false)
+})
+
+it("keeps a 100-image inventory inline with complete IDs and filenames", async () => {
+	for (let index = 0; index < 100; index++) await save(`${10900 + index}.png`, "upload")
+	const result = await call("media_list", { kind: "image", limit: 100 })
+	const items = result.data!.items as { id: string; filename: string }[]
+	expect(items).toHaveLength(100)
+	expect(new Set(items.map((item) => item.id)).size).toBe(100)
+	for (const item of items) expect(Object.keys(item).sort()).toEqual(["filename", "id"])
+	expect(Object.keys(result.data!).sort()).toEqual(["items", "next_offset", "total"])
+	const text = toolResultToText(result)
+	const budget = resultContextBudget(250_000)
+	const rendered = await materializeToolResult(
+		{
+			sessionId: "chat",
+			toolCallId: "inventory",
+			resultId: "job:inventory:result",
+			result: text,
+			maxContextBytes: budget,
+		},
+		state.handles.get("alice")!.db,
+	)
+	expect(rendered.contextResult).toContain(text)
+	expect(rendered.contextResult).not.toContain("Output omitted")
+	expect(Buffer.byteLength(rendered.contextResult)).toBeLessThanOrEqual(budget)
 })
 
 it("rolls back the asset row and removes copied bytes when provenance cannot be saved", async () => {
@@ -151,11 +183,10 @@ it("rolls back the asset row and removes copied bytes when provenance cannot be 
 
 it("reports unknown provenance as null for legacy uploads and saves arbitrary files without changing the source", async () => {
 	const old = await save("old.txt", "upload")
-	expect((await call("media_get", { id: old.id })).data).toMatchObject({
+	expect((await call("media_get", { id: old.id, include_generation: true })).data).toMatchObject({
 		prompt: null,
 		tool: null,
 		job_id: null,
-		backend_job_id: null,
 		session_id: null,
 		generation_parameters: null,
 	})
@@ -166,7 +197,7 @@ it("reports unknown provenance as null for legacy uploads and saves arbitrary fi
 			.find((t) => t.name === "save_media")!
 			.execute({ path }, { parentJobId: "publish-job", sessionId: "session" }),
 	)) as ToolResult
-	const details = await call("media_get", { id: result.data!.id })
+	const details = await call("media_get", { id: result.data!.id, include_generation: true })
 	expect(details.data).toMatchObject({
 		job_id: "publish-job",
 		session_id: "session",
@@ -198,16 +229,16 @@ it("includes breathing presets and reads provenance without decoding even incomp
 		total: 1,
 		items: [{ id: "breathing:calm.wav", filename: "Relaxed.wav" }],
 	})
-	expect((await call("media_get", { id: "breathing:calm.wav" })).data).toMatchObject({
+	expect((await call("media_get", { id: "breathing:calm.wav", include_generation: true })).data).toMatchObject({
 		path: join(dir, "calm.wav"),
 		datetime: "2026-10-12T00:00:00.000Z",
 		prompt: "Calm breaths",
 		job_id: "breathing-job",
-		backend_job_id: null,
-		sha256: null,
 	})
 	await writeFile(join(dir, "calm.json"), "broken metadata")
-	expect((await call("media_get", { id: "breathing:calm.wav" })).data).toMatchObject({ prompt: null })
+	expect((await call("media_get", { id: "breathing:calm.wav", include_generation: true })).data).toMatchObject({
+		prompt: null,
+	})
 	expect((await call("media_list", { source: "uploaded" })).data).toMatchObject({ total: 0 })
 })
 
@@ -232,5 +263,5 @@ it("rejects invalid arguments and cancellation before reading the library", asyn
 	// A missing physical file retains its catalog metadata and path until deleted.
 	const asset = await save("missing.txt")
 	await rm(runWithUserContext("alice", () => getAssetPath(asset.id))!)
-	expect((await call("media_get", { id: asset.id })).ok).toBe(true)
+	expect((await call("media_get", { id: asset.id, include_generation: true })).ok).toBe(true)
 })

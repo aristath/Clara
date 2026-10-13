@@ -43,6 +43,26 @@ function exposure(input: { result?: string | ToolResult; discovery?: boolean; er
 }
 
 describe("executeToolCalls", () => {
+	it("passes the active output budget to the immediate saved-result reader", async () => {
+		const toolExposure = exposure()
+		toolExposure.dispatch = vi.fn().mockResolvedValue({ ok: true, text: "page" })
+		await executeToolCalls({
+			run: { id: "run", sessionId: "chat", assistantMessageId: 12 } as Parameters<
+				typeof executeToolCalls
+			>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [toolCall("read_tool_result")],
+			workspace: "/tmp",
+			maxContextBytes: 7_812,
+			toolExposure,
+		})
+		expect(toolExposure.dispatch).toHaveBeenCalledWith(
+			"read_tool_result",
+			{},
+			"call-read_tool_result",
+			expect.objectContaining({ sessionId: "chat", maxContextBytes: 7_812 }),
+		)
+	})
 	it("emits a saved video as a playable attachment instead of dropping it", async () => {
 		mocks.getAsset.mockReturnValue({
 			id: "video-1",
