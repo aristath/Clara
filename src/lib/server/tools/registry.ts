@@ -173,6 +173,7 @@ const toolCategories: Record<string, string> = {
 	generate_clara_animation: "Videos",
 	save_media: "Media",
 	media_list: "Media",
+	get_available_assets_tags: "Media",
 	media_get: "Media",
 	media_update: "Media",
 	speech_inputs: "Voice",

@@ -351,6 +351,51 @@ describe("media library", () => {
 		await context.request.delete(url)
 	})
 
+	it("ranks keyword preferences separately from required tags and people through the API", async () => {
+		const ids: string[] = []
+		try {
+			for (const [name, tags] of [
+				["rank-best.txt", ["ranking-test", "calm", "three-quarters"]],
+				["rank-third.txt", ["ranking-test", "calm"]],
+			] as const) {
+				const upload = await context.request.post("/api/assets", {
+					multipart: { file: { name, mimeType: "text/plain", buffer: Buffer.from(name) } },
+				})
+				const asset = (await upload.json()) as Asset
+				ids.push(asset.id)
+				expect(
+					(await context.request.patch(`/api/media/${asset.id}`, { data: { tags, people: ["Clara"] } })).ok(),
+				).toBe(true)
+			}
+			const query =
+				"tags=ranking-test&people=Clara&keywords=CALM&keywords=calm&keywords=three-quarters"
+			const page = (await (await context.request.get(`/api/media?${query}`)).json()) as MediaLibraryPage
+			expect(page.total).toBe(2)
+			expect(page.items.map((item) => [item.id, item.match_count])).toEqual(
+				ids.map((id, index) => [id, 2 - index]),
+			)
+			expect(page.items[0].matched_keywords).toEqual(["calm", "three-quarters"])
+			expect(
+				((await (await context.request.get(`/api/media?${query}&limit=1`)).json()) as MediaLibraryPage).items[0]
+					.id,
+			).toBe(ids[0])
+			expect(
+				((await (await context.request.get(`/api/media?${query}&offset=1&limit=1`)).json()) as MediaLibraryPage)
+					.items[0].id,
+			).toBe(ids[1])
+			expect(
+				(
+					(await (
+						await context.request.get("/api/media?tags=ranking-test&keywords=absent")
+					).json()) as MediaLibraryPage
+				).total,
+			).toBe(0)
+			expect((await context.request.get("/api/media?keywords=")).status()).toBe(400)
+		} finally {
+			for (const id of ids) await context.request.delete(`/api/media/${id}`)
+		}
+	})
+
 	it("keeps breathing identity on rename and clears a deleted default", async () => {
 		const rename = await context.request.patch(presetUrl, { data: { filename: "Quiet breathing.wav" } })
 		expect(rename.ok()).toBe(true)

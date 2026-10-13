@@ -129,14 +129,20 @@ export interface MediaLibraryOptions {
 	/** Exact labels, case-insensitive; every requested label must match. */
 	tags?: string[]
 	people?: string[]
+	/** Optional preferences ranked by distinct matching tags, rather than required filters. */
+	keywords?: string[]
 	search?: string
 	kind?: MediaKind | "all"
 	source?: "all" | "generated" | "uploaded"
 	limit?: number
 	offset?: number
 }
+export interface MediaLibraryItem extends Asset {
+	matched_keywords?: string[]
+	match_count?: number
+}
 export interface MediaLibraryPage {
-	items: Asset[]
+	items: MediaLibraryItem[]
 	total: number
 	sizeBytes: number
 }

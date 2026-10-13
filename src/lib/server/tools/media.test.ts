@@ -506,3 +506,129 @@ it("returns only selected fields, or all metadata, with provenance loaded on exp
 	for (const filters of [{ tags: "identity-seed" }, { people: [""] }, { tags: [12] }, { people: null }])
 		await expect(call("media_list", filters)).rejects.toThrow()
 })
+
+it("ranks by distinct keyword matches before limiting, preserving required filters and chosen fields", async () => {
+	const best = await save("best.png", "upload")
+	await call("media_update", {
+		id: best.id,
+		description: "Best seed",
+		tags: ["identity-seed", "calm", "three-quarters"],
+		people: ["Clara"],
+	})
+	state.handles.get("alice")!.db.prepare("UPDATE assets SET created_at = 1 WHERE id = ?").run(best.id)
+	const second = await save("second.png", "upload")
+	await call("media_update", { id: second.id, tags: ["identity-seed", "calm"], people: ["Clara"] })
+	for (let i = 0; i < 12; i++) {
+		const asset = await save(`calm-${i}.png`, "upload")
+		await call("media_update", { id: asset.id, tags: ["identity-seed", "calm", "CALM"], people: ["Clara"] })
+	}
+	const zero = await save("calm-three-quarters.png", "upload")
+	await call("media_update", { id: zero.id, tags: ["identity-seed", "calm-extra"], people: ["Clara"] })
+	const unscoped = await save("other.png", "upload")
+	await call("media_update", { id: unscoped.id, tags: ["calm", "three-quarters"], people: ["Clara"] })
+	// Keep the one-keyword control ahead of equally scored older controls.
+	state.handles
+		.get("alice")!
+		.db.prepare("UPDATE assets SET created_at = CASE WHEN id = ? THEN 2 ELSE 1 END")
+		.run(second.id)
+	const query = {
+		tags: ["identity-seed"],
+		people: ["Clara"],
+		keywords: [" CALM ", "calm", "three-quarters"],
+		kind: "image",
+		source: "uploaded",
+	}
+	const result = (await call("media_list", query)).data!
+	const items = result.items as { id: string; match_count: number; matched_keywords: string[] }[]
+	expect(result).toMatchObject({ total: 14, next_offset: 10 })
+	expect(items).toHaveLength(10)
+	expect(items[0]).toMatchObject({
+		id: best.id,
+		match_count: 2,
+		matched_keywords: ["calm", "three-quarters"],
+	})
+	expect(items[1]).toMatchObject({ id: second.id, match_count: 1 })
+	for (const item of items.slice(2)) expect(item.match_count).toBe(1)
+	expect(
+		(await call("media_list", { ...query, limit: 1, fields: ["id", "description", "match_count"] })).data!.items,
+	).toEqual([{ id: best.id, description: "Best seed", match_count: 2 }])
+	const tail = (await call("media_list", { ...query, offset: 10 })).data!
+	expect(tail).toMatchObject({ total: 14, next_offset: null })
+	expect(new Set([...items, ...(tail.items as { id: string }[])].map((item) => item.id)).size).toBe(14)
+	expect((await call("media_list", { ...query, fields: ["id"] })).data!.items).toEqual(
+		items.map(({ id }) => ({ id })),
+	)
+	expect((await call("media_list", { ...query, keywords: ["missing"] })).data).toMatchObject({
+		total: 0,
+		items: [],
+		next_offset: null,
+	})
+	expect((await call("media_list", query, "bob")).data!.items).toEqual([])
+	expect((await call("media_list", { keywords: [] })).data!.items).toHaveLength(16)
+	await expect(call("media_list", { keywords: "calm" })).rejects.toThrow("keywords")
+	await expect(call("media_get", { id: best.id, fields: ["match_count"] })).rejects.toThrow()
+})
+
+it("discovers only tags co-occurring on owned assets and presets in the requested collection", async () => {
+	const image = await save("seed.png")
+	await call("media_update", { id: image.id, tags: ["identity-seed", "Calm", "CALM", "Κόσμος", "quoted' tag"] })
+	const other = await save("unrelated.png")
+	await call("media_update", { id: other.id, tags: ["private-other-tag"] })
+	const dir = join(state.root, "alice", "breathing-presets")
+	await mkdir(dir, { recursive: true })
+	await writeFile(join(dir, "calm.wav"), "partial audio")
+	await writeFile(join(dir, "calm.wav.label.json"), JSON.stringify({ tags: ["Identity-Seed", "sleeping", "calm"] }))
+	expect((await call("get_available_assets_tags", { existing_tag: " IDENTITY-SEED " })).data).toEqual({
+		tags: ["calm", "identity-seed", "quoted' tag", "sleeping", "κόσμοσ"],
+	})
+	expect((await call("get_available_assets_tags", { existing_tag: "identity" })).data).toEqual({ tags: [] })
+	expect((await call("get_available_assets_tags", { existing_tag: "identity-seed" }, "bob")).data).toEqual({
+		tags: [],
+	})
+	expect(
+		(
+			await call("media_list", {
+				tags: ["identity-seed"],
+				keywords: ["calm", "sleeping"],
+				fields: ["id", "match_count"],
+			})
+		).data,
+	).toMatchObject({
+		total: 2,
+		items: [
+			{ id: "breathing:calm.wav", match_count: 2 },
+			{ id: image.id, match_count: 1 },
+		],
+	})
+	await expect(call("get_available_assets_tags", { existing_tag: "" })).rejects.toThrow()
+	await expect(call("get_available_assets_tags", { existing_tag: [] })).rejects.toThrow()
+})
+
+it("normalizes Unicode keywords, binds literal labels, and includes ranking in explicit all-fields results", async () => {
+	const asset = await save("unicode.png")
+	await call("media_update", { id: asset.id, tags: ["Κόσμος", "quoted' tag"] })
+	const result = await call("media_list", { keywords: ["ΚΟ\u0301ΣΜΟΣ", "quoted' tag"], fields: ["all"] })
+	expect(result.data!.items).toMatchObject([
+		{ id: asset.id, matched_keywords: ["κόσμοσ", "quoted' tag"], match_count: 2, prompt: null },
+	])
+})
+
+it("merges ranked presets into deterministic pages rather than appending them after images", async () => {
+	const asset = await save("seed.png")
+	await call("media_update", { id: asset.id, tags: ["identity-seed", "calm"] })
+	const dir = join(state.root, "alice", "breathing-presets")
+	await mkdir(dir, { recursive: true })
+	await writeFile(join(dir, "calm.wav"), "partial audio")
+	await writeFile(join(dir, "calm.wav.label.json"), JSON.stringify({ tags: ["identity-seed", "calm", "sleeping"] }))
+	const query = { tags: ["identity-seed"], keywords: ["calm", "sleeping"], fields: ["id", "match_count"], limit: 1 }
+	expect((await call("media_list", query)).data).toEqual({
+		total: 2,
+		next_offset: 1,
+		items: [{ id: "breathing:calm.wav", match_count: 2 }],
+	})
+	expect((await call("media_list", { ...query, offset: 1 })).data).toEqual({
+		total: 2,
+		next_offset: null,
+		items: [{ id: asset.id, match_count: 1 }],
+	})
+})

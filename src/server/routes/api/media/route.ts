@@ -10,10 +10,11 @@ export const GET: RequestHandler = async ({ url }) => {
 	if (!["all", "image", "audio", "video", "other"].includes(kind)) error(400, "Invalid media type")
 	if (!["all", "generated", "uploaded"].includes(source)) error(400, "Invalid media source")
 	if (search.length > 255) error(400, "Search must be at most 255 characters")
-	let tags: string[], people: string[]
+	let tags: string[], people: string[], keywords: string[]
 	try {
 		tags = mediaLabels(url.searchParams.getAll("tags"), "tags")
 		people = mediaLabels(url.searchParams.getAll("people"), "people")
+		keywords = mediaLabels(url.searchParams.getAll("keywords"), "keywords")
 	} catch (cause) {
 		error(400, cause instanceof Error ? cause.message : "Invalid media labels")
 	}
@@ -24,7 +25,8 @@ export const GET: RequestHandler = async ({ url }) => {
 			search,
 			tags,
 			people,
-			limit: boundedQueryInteger(url.searchParams.get("limit"), "limit", 48, 1, 200),
+			keywords,
+			limit: boundedQueryInteger(url.searchParams.get("limit"), "limit", keywords.length ? 10 : 48, 1, 200),
 			offset: boundedQueryInteger(url.searchParams.get("offset"), "offset", 0, 0, 1_000_000),
 		}),
 	)

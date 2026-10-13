@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import type { Asset, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
+import type { Asset, MediaLibraryItem, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
 import { getSessionsHandle } from "../core/user-db"
 import { loadSettings, saveUserPreferences } from "../core/settings"
 import {
@@ -48,7 +48,8 @@ function presetAsset(preset: BreathingMediaFile): Asset {
 }
 
 export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibraryPage> {
-	const limit = options.limit ?? 48
+	const keywords = [...new Set(mediaLabels(options.keywords, "keywords").map(filenameSearch))]
+	const limit = options.limit ?? (keywords.length ? 10 : 48)
 	const offset = options.offset ?? 0
 	const clauses: string[] = []
 	const bindings: string[] = []
@@ -56,7 +57,7 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 	const tags = mediaLabels(options.tags, "tags")
 	const people = mediaLabels(options.people, "people")
 	const db = getSessionsHandle().db
-	if (search || tags.length || people.length)
+	if (search || tags.length || people.length || keywords.length)
 		db.function("media_casefold", { deterministic: true }, (value: unknown) => filenameSearch(String(value)))
 	if (search) {
 		clauses.push(
@@ -72,6 +73,20 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 			clauses.push(`EXISTS (SELECT 1 FROM json_each(assets.${field}) WHERE media_casefold(value) = ?)`)
 			bindings.push(filenameSearch(label))
 		}
+	}
+	const keywordMatches = `media_casefold(value) IN (${keywords.map(() => "?").join(",")})`
+	const score = keywords.length
+		? `(SELECT count(DISTINCT media_casefold(value)) FROM json_each(assets.tags) WHERE ${keywordMatches})`
+		: "0"
+	if (keywords.length) {
+		clauses.push(`EXISTS (SELECT 1 FROM json_each(assets.tags) WHERE ${keywordMatches})`)
+		bindings.push(...keywords)
+	}
+	const ranked = (asset: Asset): MediaLibraryItem => {
+		if (!keywords.length) return asset
+		const labels = new Set((asset.tags ?? []).map(filenameSearch))
+		const matched_keywords = keywords.filter((keyword) => labels.has(keyword))
+		return { ...asset, matched_keywords, match_count: matched_keywords.length }
 	}
 	if (options.kind && options.kind !== "all") {
 		clauses.push(
@@ -109,19 +124,46 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 				),
 		)
 		.map(presetAsset)
+		.map(ranked)
+		.filter((asset) => !keywords.length || (asset.match_count ?? 0) > 0)
 	// A preset can shift the requested stored-file window by at most the preset count.
 	const assetOffset = Math.max(0, offset - breathing.length)
 	const rows = db
-		.prepare(`SELECT * FROM assets${where} ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`)
-		.all(...bindings, limit + breathing.length, assetOffset) as AssetRow[]
-	const items = [...rows.map(assetFromRow), ...breathing].sort(
-		(a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+		.prepare(
+			`SELECT *${keywords.length ? `, ${score} AS match_count` : ""} FROM assets${where} ORDER BY ${keywords.length ? "match_count DESC, " : ""}created_at DESC, id ASC LIMIT ? OFFSET ?`,
+		)
+		.all(...keywords, ...bindings, limit + breathing.length, assetOffset) as AssetRow[]
+	const items = [...rows.map(assetFromRow).map(ranked), ...breathing].sort(
+		(a, b) =>
+			(b.match_count ?? 0) - (a.match_count ?? 0) ||
+			(b.createdAt ?? 0) - (a.createdAt ?? 0) ||
+			(a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
 	)
 	return {
 		items: items.slice(offset - assetOffset, offset - assetOffset + limit),
 		total: totals.total + breathing.length,
 		sizeBytes: totals.sizeBytes + breathing.reduce((total, item) => total + item.sizeBytes, 0),
 	}
+}
+
+/** Vocabulary comes from owned media already bearing the requested tag. */
+export async function getAvailableAssetTags(existingTag: string): Promise<string[]> {
+	const filter = filenameSearch(existingTag.trim())
+	const db = getSessionsHandle().db
+	db.function("media_casefold", { deterministic: true }, (value: unknown) => filenameSearch(String(value)))
+	const rows = db
+		.prepare(
+			`SELECT DISTINCT media_casefold(label.value) AS tag
+		FROM assets, json_each(assets.tags) AS label
+		WHERE EXISTS (SELECT 1 FROM json_each(assets.tags) AS scope WHERE media_casefold(scope.value) = ?)`,
+		)
+		.all(filter) as { tag: string }[]
+	const tags = new Set(rows.map(({ tag }) => tag))
+	for (const preset of await listBreathingMediaFiles()) {
+		if (!(preset.tags ?? []).some((tag) => filenameSearch(tag) === filter)) continue
+		for (const tag of preset.tags ?? []) tags.add(filenameSearch(tag))
+	}
+	return [...tags].sort()
 }
 
 export async function getMedia(id: string): Promise<{ asset: Asset; path: string } | null> {
