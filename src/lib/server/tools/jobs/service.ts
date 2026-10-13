@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { currentUserId, runWithUserContext, loadProfiles } from "../../core/users"
 import { getSessionsHandle } from "../../core/user-db"
 import { ToolJobExecutor } from "./executor"
-import { ToolJobStore, terminalJobStatuses, type ToolJob, type JobOwner } from "./store"
+import { ToolJobStore, type ToolJob, type JobOwner } from "./store"
 import { normalizeOutcome, externalJobs } from "./outcome"
 import type { ToolResult } from "../types"
 import type { ExecutionMode } from "../execution-policy"
@@ -127,8 +127,12 @@ export function toolJobStatus(id: string): ToolJob {
 export function existingToolJobExecutor(): ToolJobExecutor | undefined {
 	return executors.get(currentUserId())
 }
+function requireOwnedJob(id: string): void {
+	if (getToolJobExecutor().store.getMetadata(id)?.owner.userId !== currentUserId())
+		throw new Error("Tool job not found")
+}
 export async function waitForToolJob(id: string, signal?: AbortSignal, timeoutMs?: number): Promise<ToolResult> {
-	toolJobStatus(id)
+	requireOwnedJob(id)
 	const job = await getToolJobExecutor().wait(id, signal, timeoutMs)
 	return {
 		...(job.result ?? { ok: false, text: `Tool job ${job.status}.` }),
@@ -137,15 +141,15 @@ export async function waitForToolJob(id: string, signal?: AbortSignal, timeoutMs
 	}
 }
 export async function cancelToolJob(id: string): Promise<ToolJob> {
-	toolJobStatus(id)
+	requireOwnedJob(id)
 	return getToolJobExecutor().cancel(id)
 }
 export async function cancelRunToolJobs(runId: string): Promise<void> {
 	const executor = getToolJobExecutor()
 	await Promise.allSettled(
 		executor.store
-			.list()
-			.filter((j) => j.owner.runId === runId && !terminalJobStatuses.includes(j.status))
+			.listMetadata(["queued", "running", "pending"])
+			.filter((j) => j.owner.runId === runId)
 			.map((j) => executor.cancel(j.id)),
 	)
 }

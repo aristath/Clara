@@ -243,7 +243,7 @@ describe("media library", () => {
 		).toBe(400)
 	})
 
-	it("edits descriptions and person tags, preserves them on rename, and searches metadata", async () => {
+	it("edits descriptions, people and arbitrary tags, preserves them on rename, and searches metadata", async () => {
 		const uploaded = await context.request.post("/api/assets", {
 			multipart: {
 				file: { name: "metadata.txt", mimeType: "text/plain", buffer: Buffer.from("immutable bytes") },
@@ -261,6 +261,11 @@ describe("media library", () => {
 			await peopleInput.fill(name)
 			await peopleInput.press("Enter")
 		}
+		const tagsInput = page.getByRole("combobox", { name: "Tags", exact: true })
+		for (const tag of ["identity-seed", "portrait"]) {
+			await tagsInput.fill(tag)
+			await tagsInput.press("Enter")
+		}
 		await page.getByRole("button", { name: "Save details", exact: true }).click()
 		await page.getByRole("dialog").waitFor({ state: "hidden" })
 		await page.reload()
@@ -268,6 +273,7 @@ describe("media library", () => {
 		await page.getByLabel("Preview metadata.txt", { exact: true }).click()
 		expect(await page.getByRole("dialog").textContent()).toContain(description)
 		expect(await page.getByRole("dialog").textContent()).toContain("Clara")
+		expect(await page.getByRole("dialog").textContent()).toContain("identity-seed")
 		expect(await page.locator('[role="dialog"] script').count()).toBe(0)
 		await page.getByRole("button", { name: "Close preview" }).click()
 		const url = `/api/media/${asset.id}`
@@ -275,9 +281,10 @@ describe("media library", () => {
 		expect(await (await context.request.get(`${url}?meta=1`)).json()).toMatchObject({
 			description,
 			people: ["Clara", "John"],
+			tags: ["identity-seed", "portrait"],
 			filename: "renamed-meta.txt",
 		})
-		for (const search of ["John", "olive tree"])
+		for (const search of ["John", "olive tree", "identity-seed"])
 			expect(
 				(
 					(await (
@@ -288,6 +295,8 @@ describe("media library", () => {
 		for (const body of [
 			{ description: null },
 			{ people: [42] },
+			{ tags: "identity-seed" },
+			{ description: "overwritten", tags: [42] },
 			{ filename: "oops.txt", description: "overwritten", people: "Clara" },
 			{},
 		])
@@ -295,20 +304,23 @@ describe("media library", () => {
 		expect(await (await context.request.get(`${url}?meta=1`)).json()).toMatchObject({
 			description,
 			people: ["Clara", "John"],
+			tags: ["identity-seed", "portrait"],
 			filename: "renamed-meta.txt",
 		})
 		expect(await (await context.request.get(asset.url)).text()).toBe("immutable bytes")
 		const other = await browser.newContext({ baseURL })
 		try {
 			await other.request.post("/api/auth/login", { data: { userId: "other", pin: "0000" } })
-			expect(
-				(await other.request.patch(url, { data: { description: "stolen", people: ["Other"] } })).status(),
-			).toBe(404)
+			expect((await other.request.patch(url, { data: { tags: ["stolen"] } })).status()).toBe(404)
 		} finally {
 			await other.close()
 		}
-		await context.request.patch(url, { data: { description: "", people: [] } })
-		expect(await (await context.request.get(`${url}?meta=1`)).json()).toMatchObject({ description: "", people: [] })
+		await context.request.patch(url, { data: { description: "", people: [], tags: [] } })
+		expect(await (await context.request.get(`${url}?meta=1`)).json()).toMatchObject({
+			description: "",
+			people: [],
+			tags: [],
+		})
 		await context.request.delete(url)
 	})
 

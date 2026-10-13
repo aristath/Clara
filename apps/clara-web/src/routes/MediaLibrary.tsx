@@ -83,6 +83,7 @@ export function MediaLibrary() {
 	const [filename, setFilename] = useState("")
 	const [description, setDescription] = useState("")
 	const [people, setPeople] = useState<string[]>([])
+	const [tags, setTags] = useState<string[]>([])
 	const [deleting, setDeleting] = useState<Asset | null>(null)
 	const [copiedId, setCopiedId] = useState<string | null>(null)
 	const options = { search: debouncedSearch, kind, source, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }
@@ -137,12 +138,14 @@ export function MediaLibrary() {
 			name,
 			description,
 			people,
+			tags,
 		}: {
 			asset: Asset
 			name: string
 			description: string
 			people: string[]
-		}) => clara.media.update(asset.id, { filename: name, description, people }),
+			tags: string[]
+		}) => clara.media.update(asset.id, { filename: name, description, people, tags }),
 		onSuccess: async (asset) => {
 			setEditing(null)
 			setPreview((current) => (current?.id === asset.id ? asset : current))
@@ -177,6 +180,7 @@ export function MediaLibrary() {
 		setFilename(asset.filename)
 		setDescription(asset.description ?? "")
 		setPeople(asset.people ?? [])
+		setTags(asset.tags ?? [])
 	}
 	function remove(asset: Asset) {
 		deleteMutation.reset()
@@ -233,7 +237,7 @@ export function MediaLibrary() {
 			<Group className="media-filters" align="end" gap="sm">
 				<TextInput
 					className="media-search"
-					placeholder="Search names, descriptions, people"
+					placeholder="Search names, descriptions, people, tags"
 					aria-label="Search media"
 					leftSection={<Search size={16} />}
 					value={search}
@@ -420,9 +424,24 @@ export function MediaLibrary() {
 						)}
 						{!!preview.people?.length && (
 							<Group gap="xs">
+								<Text size="xs" c="dimmed">
+									People
+								</Text>
 								{preview.people.map((person) => (
 									<Badge key={person} variant="light">
 										{person}
+									</Badge>
+								))}
+							</Group>
+						)}
+						{!!preview.tags?.length && (
+							<Group gap="xs">
+								<Text size="xs" c="dimmed">
+									Tags
+								</Text>
+								{preview.tags.map((tag) => (
+									<Badge key={tag} variant="outline">
+										{tag}
 									</Badge>
 								))}
 							</Group>
@@ -469,7 +488,7 @@ export function MediaLibrary() {
 				<form
 					onSubmit={(event) => {
 						event.preventDefault()
-						if (editing) editMutation.mutate({ asset: editing, name: filename, description, people })
+						if (editing) editMutation.mutate({ asset: editing, name: filename, description, people, tags })
 					}}
 				>
 					<Stack>
@@ -494,6 +513,13 @@ export function MediaLibrary() {
 							description="Type a person or character name and press Enter."
 							value={people}
 							onChange={setPeople}
+							splitChars={[]}
+						/>
+						<TagsInput
+							label="Tags"
+							description="Type any tag and press Enter."
+							value={tags}
+							onChange={setTags}
 							splitChars={[]}
 						/>
 						<Text size="xs" c="dimmed">

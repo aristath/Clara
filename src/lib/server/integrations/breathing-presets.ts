@@ -71,6 +71,7 @@ export interface BreathingMediaFile {
 	createdAt: number
 	description?: string
 	people?: string[]
+	tags?: string[]
 	provenance?: import("../chat/assets").MediaProvenance
 }
 
@@ -119,6 +120,7 @@ export async function getBreathingMediaFile(filename: string): Promise<Breathing
 		displayName,
 		description: label.description ?? "",
 		people: label.people ?? [],
+		tags: label.tags ?? [],
 		sizeBytes: info.size,
 		createdAt,
 		...(provenance ? { provenance } : {}),
@@ -128,11 +130,11 @@ export async function getBreathingMediaFile(filename: string): Promise<Breathing
 async function presetLabel(
 	dir: string,
 	filename: string,
-): Promise<{ displayName?: string; description?: string; people?: string[] }> {
+): Promise<{ displayName?: string; description?: string; people?: string[]; tags?: string[] }> {
 	try {
 		const label = JSON.parse(
 			(await readRegularFile(join(dir, `${filename}.label.json`), Infinity)).toString("utf8"),
-		) as { displayName?: unknown; description?: unknown; people?: unknown } | null
+		) as { displayName?: unknown; description?: unknown; people?: unknown; tags?: unknown } | null
 		return {
 			...(typeof label?.displayName === "string" && label.displayName.trim()
 				? { displayName: label.displayName }
@@ -140,6 +142,9 @@ async function presetLabel(
 			...(typeof label?.description === "string" ? { description: label.description } : {}),
 			...(Array.isArray(label?.people) && label.people.every((person) => typeof person === "string")
 				? { people: label.people }
+				: {}),
+			...(Array.isArray(label?.tags) && label.tags.every((tag) => typeof tag === "string")
+				? { tags: label.tags }
 				: {}),
 		}
 	} catch {
@@ -306,6 +311,7 @@ export async function updateBreathingMedia(
 				...(metadata.filename === undefined ? {} : { displayName: metadata.filename }),
 				...(metadata.description === undefined ? {} : { description: metadata.description }),
 				...(metadata.people === undefined ? {} : { people: metadata.people }),
+				...(metadata.tags === undefined ? {} : { tags: metadata.tags }),
 			}) + "\n",
 			{ mode: 0o600 },
 		)

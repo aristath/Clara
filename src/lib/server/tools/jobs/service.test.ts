@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 	active: false,
 	start: vi.fn(),
 	getAsset: vi.fn(),
+	run: vi.fn(),
 }))
 vi.mock("../../core/user-db", async (original) => ({
 	...(await original<typeof import("../../core/user-db")>()),
@@ -20,7 +21,7 @@ vi.mock("../../core/users", async (original) => ({
 	loadProfiles: () => Promise.resolve([]),
 }))
 vi.mock("./backend", () => ({ executeDetachedTool: mocks.execute }))
-vi.mock("../../chat/run-state", () => ({ getChatRun: () => null }))
+vi.mock("../../chat/run-state", () => ({ getChatRun: mocks.run }))
 vi.mock("../../chat/runner", () => ({ hasRunningChatRun: () => mocks.active, startPersistentChatRun: mocks.start }))
 vi.mock("../../chat/sessions", () => ({
 	getChatSession: (id: string) => mocks.handle.stmts.getSession.get(id),
@@ -34,6 +35,7 @@ let service: typeof import("./service")
 let owner: { userId: string; sessionId: string; runId: string; messageId: number; workspace: string }
 let resolve!: (result: ToolResult) => void
 beforeEach(async () => {
+	mocks.run.mockReturnValue(null)
 	vi.resetModules()
 	vi.clearAllMocks()
 	mocks.active = false
@@ -372,4 +374,62 @@ it("dispatches idle failures with different agent options as separate continuati
 	mocks.active = false
 	events.dispatchToolFailures()
 	expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ agentId: "second" }))
+})
+
+it("defers delivery without loading result bodies and skips bodies already projected", async () => {
+	const executor = service.getToolJobExecutor()
+	await settle()
+	const job = executor.store.create({
+		name: "action",
+		args: {},
+		mode: "wait",
+		callId: "call",
+		owner,
+		resources: [],
+		dependencies: [],
+	})
+	executor.store.finish(job.id, "succeeded", { ok: true, text: "Saved body" })
+	mocks.handle.db.prepare("UPDATE tool_jobs SET result='not JSON' WHERE id=?").run(job.id)
+	const { deliverToolJob } = await import("../../chat/tool-job-delivery")
+	mocks.run.mockReturnValue({ status: "running" })
+	expect(await deliverToolJob(executor.store.getMetadata(job.id)!)).toBe(false)
+	mocks.run.mockReturnValue(null)
+	mocks.handle.stmts.updateMessageContent.run(
+		serializeContent({
+			version: 2,
+			parts: [{ type: "tool_result", id: "call", name: "action", result: "Already projected" }],
+		}),
+		owner.messageId,
+	)
+	expect(await deliverToolJob(executor.store.getMetadata(job.id)!)).toBe(true)
+	executor.store.markDelivered(job.id)
+})
+
+it("cancels a run without loading already-delivered results from history", async () => {
+	const executor = service.getToolJobExecutor()
+	await settle()
+	const old = executor.store.create({
+		name: "action",
+		args: {},
+		mode: "async",
+		callId: "old",
+		owner,
+		resources: [],
+		dependencies: [],
+	})
+	executor.store.finish(old.id, "succeeded", { ok: true, text: "Historical output" })
+	executor.store.markDelivered(old.id)
+	mocks.handle.db.prepare("UPDATE tool_jobs SET args='not JSON',result='not JSON' WHERE id=?").run(old.id)
+	const job = executor.store.create({
+		name: "action",
+		args: {},
+		mode: "async",
+		callId: "new",
+		owner,
+		resources: [],
+		dependencies: [],
+	})
+	await service.cancelRunToolJobs(owner.runId)
+	expect(executor.store.getMetadata(job.id)?.status).toBe("cancelled")
+	expect(executor.store.getMetadata(old.id)?.status).toBe("succeeded")
 })

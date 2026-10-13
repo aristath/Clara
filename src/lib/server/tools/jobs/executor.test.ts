@@ -374,3 +374,24 @@ it("requeues an unacknowledged failure after model failure with backoff", () => 
 		next_attempt_at: expect.any(Number) as unknown,
 	})
 })
+
+it("polls, checks dependencies and shuts down without reading historical payloads", async () => {
+	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Child finished" }))
+	const { db, store, executor } = setup({
+		execute,
+		canStart: (job) => job.callId !== "held",
+		deliver: () => Promise.resolve(),
+	})
+	const history = create(store, { callId: "history" })
+	store.finish(history.id, "succeeded", { ok: true, text: "Historical result" })
+	store.markDelivered(history.id)
+	db.prepare("UPDATE tool_jobs SET args='not JSON', result='not JSON' WHERE id=?").run(history.id)
+	const held = create(store, { callId: "held" })
+	db.prepare("UPDATE tool_jobs SET args='not JSON', result='not JSON' WHERE id=?").run(held.id)
+	const child = create(store, { callId: "child", dependencies: [history.id] })
+	await executor.tick()
+	expect((await executor.wait(child.id)).result?.text).toBe("Child finished")
+	expect(execute).toHaveBeenCalledOnce()
+	expect(store.getMetadata(held.id)?.status).toBe("queued")
+	await expect(executor.shutdown()).resolves.toBeUndefined()
+})

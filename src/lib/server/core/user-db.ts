@@ -322,6 +322,10 @@ function buildHandle(db: DatabaseType) {
 		db.exec(
 			"ALTER TABLE assets ADD COLUMN people TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(people) AND json_type(people) = 'array')",
 		)
+	if (!assetColumns.some((column) => column.name === "tags"))
+		db.exec(
+			"ALTER TABLE assets ADD COLUMN tags TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(tags) AND json_type(tags) = 'array')",
+		)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS reactions (
 	    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
