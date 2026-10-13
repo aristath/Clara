@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { normalizePhoneHealthWrite, type PhoneHealthWriteRequest } from "$lib/server/phone-health/write"
 
 export type PhoneDeviceCommandKind =
@@ -885,7 +885,7 @@ function expireCommand(id: string, devicePubkey: string, now: number, db: Databa
 
 export function expirePendingPhoneDeviceCommands(
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	devicePubkey?: string,
 ): number {
 	const whereDevice = devicePubkey === undefined ? "" : "AND device_pubkey = ?"
@@ -907,7 +907,7 @@ export function queuePhoneDeviceCommand(
 	devicePubkey: string,
 	request: PhoneDeviceCommandRequest,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	requestedBy = "clara",
 	options: PhoneDeviceCommandQueueOptions = {},
 ): PhoneDeviceCommand {
@@ -926,7 +926,7 @@ export function queueNormalizedPhoneDeviceCommand(
 	devicePubkey: string,
 	request: NormalizedPhoneDeviceCommand,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	requestedBy = "clara",
 	options: PhoneDeviceCommandQueueOptions = {},
 ): PhoneDeviceCommand {
@@ -1027,7 +1027,7 @@ export function queueNormalizedPhoneDeviceCommand(
 export function pendingPhoneDeviceCommands(
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown>[] {
 	expirePendingPhoneDeviceCommands(now, db, devicePubkey)
 	const rows = db
@@ -1069,7 +1069,7 @@ export function acknowledgePhoneDeviceCommand(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): boolean {
 	if (typeof payload.id !== "string" || !UUID.test(payload.id)) throw new Error("phone_device_command_id_invalid")
 	if (expireCommand(payload.id, devicePubkey, now, db)) return false
@@ -1099,7 +1099,7 @@ export function cancelPhoneDeviceCommand(
 	id: string,
 	cancelledBy: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): boolean {
 	if (!UUID.test(id)) throw new Error("phone_device_command_id_invalid")
 	const command = db.prepare(`SELECT * FROM phone_device_commands WHERE id = ?`).get(id) as
@@ -1132,7 +1132,7 @@ export function cancelPhoneDeviceCommandsForDevice(
 	devicePubkey: string,
 	cancelledBy: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): number {
 	const device = devicePubkey.trim()
 	if (!device || device.length > MAX_DEVICE_KEY) throw new Error("device_pubkey_invalid")
@@ -1153,7 +1153,7 @@ export function completePhoneDeviceCommand(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): boolean {
 	if (typeof payload.id !== "string" || !UUID.test(payload.id)) throw new Error("phone_device_command_id_invalid")
 	const status = payload.status
@@ -1225,7 +1225,7 @@ export function completePhoneDeviceCommand(
 
 export function phoneDeviceCommandStatus(
 	id: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	now = Date.now(),
 ): Record<string, unknown> | null {
 	if (!UUID.test(id)) return null
@@ -1274,7 +1274,7 @@ export function phoneDeviceCommandStatus(
 
 export function getPhoneDeviceCommand(
 	id: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): PhoneDeviceCommand | null {
 	if (!UUID.test(id)) throw new Error("phone_device_command_id_invalid")
 	return (
@@ -1285,7 +1285,7 @@ export function getPhoneDeviceCommand(
 
 export function phoneDeviceCommandAudit(
 	id: string,
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown>[] {
 	if (!UUID.test(id)) throw new Error("phone_device_command_id_invalid")
 	return (

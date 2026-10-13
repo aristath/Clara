@@ -20,7 +20,7 @@ Device settings in `~/.clara/app.sqlite` include:
 User preferences in `~/.clara/users/<user-id>/settings.json` include:
 
 - `workspace` (defaults to the user's data directory);
-- `contextSize` (default 0), compaction policy/model, and memory-context policy; and
+- `contextSize` (default 0), rolling model context, and memory-context policy; and
 - `defaultBreathingPreset` (empty means Off).
 
 `GET /api/settings` returns effective settings. Save each half through

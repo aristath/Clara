@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { getAppHandle, type AppHandle } from "$lib/server/core/app-db"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { currentUserId } from "$lib/server/core/users"
 import {
 	queuePhoneDeviceCommand,
@@ -225,7 +225,7 @@ export function queuePhoneContactCreate(
 	args: ContactMutationArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = mutationDevice(args.device_id, userId, app)
 	requireSynchronizedMutationFields(args, device.pubkey, db)
@@ -243,7 +243,7 @@ export function queuePhoneContactEdit(
 	args: ContactMutationArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = mutationDevice(args.device_id, userId, app)
 	requireSynchronizedMutationFields(args, device.pubkey, db)
@@ -267,7 +267,7 @@ export function queuePhoneContactDelete(
 	args: ContactMutationArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const device = mutationDevice(args.device_id, userId, app)
 	requireSynchronizedMutationFields(args, device.pubkey, db)
@@ -484,7 +484,7 @@ export function searchPhoneContacts(
 	args: ContactToolArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): { contacts: Record<string, unknown>[]; untrusted_external_data: true } {
 	const limit = integer(args.limit, "contact_limit", 1, 100) ?? 25
 	return {
@@ -497,7 +497,7 @@ export function resolvePhoneContact(
 	args: ResolveArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown> {
 	const reference = requiredStringArg(args.reference, "reference").trim()
 	if (reference.length > MAX_QUERY) throw new Error("contact_reference_invalid")
@@ -548,7 +548,7 @@ export function linkPhonePerson(
 	args: LinkArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 	now = Date.now(),
 ): { person: Record<string, unknown>; contacts: Record<string, unknown>[] } {
 	if (!Array.isArray(args.contact_refs) || args.contact_refs.length === 0 || args.contact_refs.length > 20) {
@@ -633,7 +633,7 @@ export function potentialPhoneContactDuplicates(
 	args: { device_id?: unknown; limit?: unknown },
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getSessionsHandle().db,
+	db: DatabaseType = getUserStateHandle().db,
 ): Record<string, unknown>[] {
 	const limit = integer(args.limit, "contact_limit", 1, 100) ?? 50
 	const all = candidates({ device_id: args.device_id, query: "" }, userId, app, db)

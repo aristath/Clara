@@ -7,7 +7,7 @@ Setting status expresses what Clara is doing; it does not finish the task.
 ## Persistence and context
 
 Each persistent conversation has at most one open goal. The requesting user's
-existing SQLite `sessions.meta.goal` holds its objective, completion criteria,
+Markdown front matter `meta.goal` holds its objective, completion criteria,
 progress, state, revision, and continuation settings. There is no new database
 table, browser storage, separate scheduler, dashboard, or subgoal hierarchy.
 Writes preserve the other session metadata. Goal IDs are conversation-scoped;

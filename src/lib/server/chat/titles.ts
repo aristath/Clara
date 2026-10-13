@@ -2,27 +2,14 @@ import type OpenAI from "openai"
 import { errorMessage } from "@clara/shared"
 import { displayText, normalizeContent, parseStoredContent } from "$lib/types/chat"
 import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
-import type { SessionStmts } from "../core/user-db"
+import type { FileChatStore } from "./file-store"
 
 export const EMPTY_CHAT_TITLE = "New chat"
 const MAX_TITLE_LENGTH = 72
 const TITLE_CONTEXT_LENGTH = 2_000
 const TITLE_CONTEXT_MESSAGES = 8
 
-interface TitleStore {
-	db: {
-		prepare(sql: string): {
-			all(...params: unknown[]): unknown[]
-		}
-	}
-	stmts: Pick<SessionStmts, "getSession" | "loadMessages" | "setSessionFallbackName" | "setSessionGeneratedName">
-}
-
-interface TitleSession {
-	id: string
-	name: string
-	name_source: string
-}
+type TitleStore = FileChatStore
 
 interface TitleMessage {
 	role: string
@@ -86,28 +73,37 @@ function cleanTitle(value: string): string {
  * even when the LLM is temporarily unavailable.
  */
 export function repairPendingChatTitles(store: TitleStore): number {
-	const sessions = store.db
-		.prepare(`SELECT id, name, name_source FROM sessions WHERE name_source = 'pending'`)
-		.all() as TitleSession[]
+	const sessions = store
+		.list()
+		.map((chat) => chat.metadata)
+		.filter((session) => session.name_source === "pending")
 	let repaired = 0
 	for (const session of sessions) {
 		const firstUser = firstMessage(store, session.id, "user")
 		if (!firstUser) continue
-		const result = store.stmts.setSessionFallbackName.run(fallbackChatTitle(messageText(firstUser)), session.id)
-		if (result.changes > 0) repaired++
+		store.update(session.id, (chat) => {
+			chat.metadata.name = fallbackChatTitle(messageText(firstUser))
+			chat.metadata.name_source = "fallback"
+		})
+		repaired++
 	}
 	return repaired
 }
 
 /** Give a newly started chat a distinguishable name before Clara has replied. */
 export function assignFallbackChatTitle(store: TitleStore, sessionId: string, userContent: unknown): void {
-	const session = store.stmts.getSession.get(sessionId) as TitleSession | undefined
+	const session = store.session(sessionId)
 	if (session?.name_source !== "pending") return
 	const text =
 		typeof userContent === "string"
 			? messageText({ role: "user", content: userContent })
 			: displayText(normalizeContent(userContent)).trim()
-	store.stmts.setSessionFallbackName.run(fallbackChatTitle(text), sessionId)
+	store.update(sessionId, (chat) => {
+		if (chat.metadata.name_source === "pending") {
+			chat.metadata.name = fallbackChatTitle(text)
+			chat.metadata.name_source = "fallback"
+		}
+	})
 }
 
 /**
@@ -122,10 +118,12 @@ export async function generateChatTitle(input: {
 	model: string
 	signal?: AbortSignal
 }): Promise<string | null> {
-	const session = input.store.stmts.getSession.get(input.sessionId) as TitleSession | undefined
+	const session = input.store.session(input.sessionId)
 	if (!session || !["pending", "fallback"].includes(session.name_source)) return null
 
-	const conversation = (input.store.stmts.loadMessages.all(input.sessionId) as TitleMessage[])
+	const conversation = input.store
+		.messages(input.sessionId, { includeStreaming: true })
+		.map((message) => ({ role: message.role, content: JSON.stringify(message.content) }))
 		.filter((message) => message.role === "user" || message.role === "assistant")
 		.map((message) => ({ role: message.role, text: messageText(message).slice(0, TITLE_CONTEXT_LENGTH) }))
 		.filter((message) => message.text.length > 0)
@@ -165,8 +163,15 @@ export async function generateChatTitle(input: {
 		const raw = result.choices[0]?.message?.content
 		const generated = typeof raw === "string" ? cleanGeneratedChatTitle(raw) : null
 		if (!generated) return null
-		const updated = input.store.stmts.setSessionGeneratedName.run(generated, input.sessionId)
-		return updated.changes > 0 ? generated : null
+		let changed = false
+		input.store.update(input.sessionId, (chat) => {
+			if (["pending", "fallback"].includes(chat.metadata.name_source)) {
+				chat.metadata.name = generated
+				chat.metadata.name_source = "generated"
+				changed = true
+			}
+		})
+		return changed ? generated : null
 	} catch (error) {
 		console.warn(`Chat title generation failed for ${input.sessionId}: ${errorMessage(error)}`)
 		return null
@@ -174,7 +179,9 @@ export async function generateChatTitle(input: {
 }
 
 function firstMessage(store: TitleStore, sessionId: string, role: string): TitleMessage | null {
-	const rows = store.stmts.loadMessages.all(sessionId) as TitleMessage[]
+	const rows = store
+		.messages(sessionId, { includeStreaming: true })
+		.map((message) => ({ role: message.role, content: JSON.stringify(message.content) }))
 	return rows.find((row) => row.role === role) ?? null
 }
 

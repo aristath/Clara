@@ -1,49 +1,54 @@
+import {
+	fixtureSession,
+	fixtureRows,
+	fixtureSessionChange,
+	fixtureMessage,
+} from "../../../../../../lib/server/chat/file-test-support"
+import { chatStore } from "$lib/server/chat/file-store"
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest"
-import type { SessionStmts } from "$lib/server/core/user-db"
 import { errorStatus } from "@clara/shared"
 
 vi.mock("$lib/server/core/user-db", async () => {
 	const real = await vi.importActual<typeof import("$lib/server/core/user-db")>("$lib/server/core/user-db")
-	const handle = real.createSessionsDb(":memory:")
+	const handle = real.createUserStateDb(":memory:")
 	return {
-		createSessionsDb: real.createSessionsDb,
+		createUserStateDb: real.createUserStateDb,
 		db: handle.db,
 		stmts: handle.stmts,
-		getSessionsHandle: () => handle,
+		getUserStateHandle: () => handle,
 	}
 })
 
-let stmts: SessionStmts
+let files: ReturnType<typeof chatStore>
 
-beforeAll(async () => {
-	const mod = await import("$lib/server/core/user-db")
-	stmts = mod.stmts
+beforeAll(() => {
+	files = chatStore()
 })
 
 const { DELETE, GET, POST, PUT } = await import("./route")
 
 it("returns the send receipt even after a queued turn finishes", async () => {
-	const { db } = await import("$lib/server/core/user-db")
 	const response = await POST(makeEvent({ role: "user", content: "receipt request" }))
 	const message = (await response.json()) as { id: number }
-	db.prepare(
-		"INSERT INTO chat_message_queue(request_id,session_id,content,options,status,message_id,created_at) VALUES (?,?,?,'{}','done',?,1)",
-	).run("completed-receipt", SESSION_ID, '"receipt request"', message.id)
+	files.updateMessage(SESSION_ID, message.id, (m) => {
+		m.request_id = "completed-receipt"
+	})
 	try {
 		const result = await GET(makeEvent())
 		const saved = (await result.json()) as { id: number; request_id?: string }[]
 		expect(saved.find((row) => row.id === message.id)?.request_id).toBe("completed-receipt")
 	} finally {
-		db.prepare("DELETE FROM chat_message_queue WHERE request_id=?").run("completed-receipt")
+		files.updateMessage(SESSION_ID, message.id, (m) => {
+			delete m.request_id
+		})
 	}
 })
 
 const SESSION_ID = "sess-1"
 
 beforeEach(() => {
-	stmts.deleteMessages.run(SESSION_ID)
-	stmts.deleteSession.run(SESSION_ID)
-	stmts.insertSession.run(SESSION_ID, "Test", 1000, 1000, null)
+	files.delete(SESSION_ID)
+	fixtureSession(files, SESSION_ID, "Test", 1000, 1000, null)
 })
 
 function makeEvent(body?: unknown, id = SESSION_ID) {
@@ -68,7 +73,7 @@ function expectSyncStatus(run: () => unknown, status: number): void {
 
 describe("messages route — bumps session.updated_at", () => {
 	it("rejects every normal transcript operation for the system notification session", async () => {
-		stmts.insertSession.run("system_notifications", "system_notifications", 1, 1, null)
+		fixtureSession(files, "system_notifications", "system_notifications", 1, 1, null)
 		const read = makeEvent(undefined, "system_notifications")
 		const append = makeEvent({ role: "assistant", content: "forbidden" }, "system_notifications")
 		const replace = makeEvent({ messages: [] }, "system_notifications")
@@ -77,16 +82,16 @@ describe("messages route — bumps session.updated_at", () => {
 		await expect(POST(append)).rejects.toMatchObject({ status: 404 })
 		await expect(PUT(replace)).rejects.toMatchObject({ status: 404 })
 		expectSyncStatus(() => DELETE(read), 404)
-		expect(stmts.loadMessages.all("system_notifications")).toEqual([])
-		stmts.deleteSession.run("system_notifications")
+		expect(fixtureRows(files, "system_notifications")).toEqual([])
+		files.delete("system_notifications")
 	})
 	it("names a new chat from its first message instead of leaving a placeholder", async () => {
-		stmts.updateSessionName.run("New chat", 1000, SESSION_ID)
-		stmts.markSessionNamePending.run(SESSION_ID)
+		fixtureSessionChange(files, SESSION_ID, { name: "New chat", updated_at: 1000 })
+		fixtureSessionChange(files, SESSION_ID, { name_source: "pending" })
 
 		await POST(makeEvent({ role: "user", content: "Compare solar panel quotes for the house" }))
 
-		expect(stmts.getSession.get(SESSION_ID)).toMatchObject({
+		expect(files.session(SESSION_ID)).toMatchObject({
 			name: "Compare solar panel quotes for the house",
 			name_source: "fallback",
 		})
@@ -94,13 +99,13 @@ describe("messages route — bumps session.updated_at", () => {
 
 	it("POST /messages bumps updated_at on the session", async () => {
 		await POST(makeEvent({ role: "user", content: "hi" }))
-		const row = stmts.getSession.get(SESSION_ID) as { updated_at: number }
+		const row = files.session(SESSION_ID) as { updated_at: number }
 		expect(row.updated_at).toBeGreaterThan(1000)
 	})
 
 	it("PUT /messages (compact) bumps updated_at on the session", async () => {
 		await PUT(makeEvent({ messages: [{ role: "user", content: "a" }] }))
-		const row = stmts.getSession.get(SESSION_ID) as { updated_at: number }
+		const row = files.session(SESSION_ID) as { updated_at: number }
 		expect(row.updated_at).toBeGreaterThan(1000)
 	})
 
@@ -108,68 +113,42 @@ describe("messages route — bumps session.updated_at", () => {
 		await POST(makeEvent({ role: "user", content: "hi" }))
 		await DELETE(makeEvent())
 
-		expect(stmts.loadMessages.all(SESSION_ID)).toEqual([])
-		const row = stmts.getSession.get(SESSION_ID) as { updated_at: number }
+		expect(fixtureRows(files, SESSION_ID)).toEqual([])
+		const row = files.session(SESSION_ID) as { updated_at: number }
 		expect(row.updated_at).toBeGreaterThan(1000)
 	})
 
 	it("GET exposes finalized and durable in-progress raw messages but not empty placeholders", async () => {
-		const raw = stmts.insertMessage.run(SESSION_ID, "user", "visible", 1001)
-		const { db } = await import("$lib/server/core/user-db")
-		db.prepare(
-			`INSERT INTO messages (session_id, role, content, kind, state, finalized_at, created_at)
-			 VALUES (?, 'assistant', 'hidden summary', 'summary', 'final', 1002, 1002)`,
-		).run(SESSION_ID)
-		const unfinished = stmts.insertStreamingMessage.run(SESSION_ID, "assistant", "unfinished", 1003)
-		stmts.insertStreamingMessage.run(SESSION_ID, "assistant", '{"version":1,"parts":[]}', 1004)
+		const raw = fixtureMessage(files, SESSION_ID, "user", "visible", 1001)
+		const summary = fixtureMessage(files, SESSION_ID, "assistant", "hidden summary", 1002)
+		files.update(SESSION_ID, (chat) => {
+			chat.messages.find((m) => m.id === summary)!.kind = "summary"
+		})
+		const unfinished = fixtureMessage(files, SESSION_ID, "assistant", "unfinished", 1003, "streaming")
+		fixtureMessage(files, SESSION_ID, "assistant", '{"version":1,"parts":[]}', 1004, "streaming")
 
 		const response = await GET(makeEvent())
 		const messages = (await response.json()) as { id: number; content: unknown }[]
 
-		expect(messages.map((message) => message.id)).toEqual([
-			Number(raw.lastInsertRowid),
-			Number(unfinished.lastInsertRowid),
-		])
+		expect(messages.map((message) => message.id)).toEqual([raw, unfinished])
 	})
 
 	it.each(["PUT", "DELETE"] as const)(
-		"%s resets active context history with the explicit transcript mutation",
+		"%s changes the file transcript without retaining legacy summaries",
 		async (method) => {
-			const source = Number(stmts.insertMessage.run(SESSION_ID, "user", "old", 1001).lastInsertRowid)
-			const { activateContextSummary } = await import("$lib/server/chat/context-store")
-			const { db } = await import("$lib/server/core/user-db")
-			activateContextSummary(
-				{
-					sessionId: SESSION_ID,
-					expectedSnapshotId: null,
-					content: "summary",
-					sourceMessageIds: [source],
-					retainedMessageIds: [],
-					mode: "semantic",
-					hierarchyLevel: 0,
-				},
-				db,
-			)
-
+			const source = fixtureMessage(files, SESSION_ID, "assistant", "old summary", 1001)
+			files.update(SESSION_ID, (chat) => {
+				chat.messages.find((m) => m.id === source)!.kind = "summary"
+			})
 			if (method === "PUT") await PUT(makeEvent({ messages: [{ role: "user", content: "replacement" }] }))
 			else await DELETE(makeEvent())
-
-			expect(
-				db.prepare(`SELECT COUNT(*) AS count FROM session_context_state WHERE session_id = ?`).get(SESSION_ID),
-			).toEqual({
-				count: 0,
-			})
-			expect(
-				db.prepare(`SELECT COUNT(*) AS count FROM context_snapshots WHERE session_id = ?`).get(SESSION_ID),
-			).toEqual({
-				count: 0,
-			})
+			expect(files.read(SESSION_ID)?.messages.some((m) => m.kind === "summary")).toBe(false)
 		},
 	)
 
 	it("GET /messages does not modify updated_at", async () => {
 		await GET(makeEvent())
-		const row = stmts.getSession.get(SESSION_ID) as { updated_at: number }
+		const row = files.session(SESSION_ID) as { updated_at: number }
 		expect(row.updated_at).toBe(1000)
 	})
 })

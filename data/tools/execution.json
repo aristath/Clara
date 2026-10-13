@@ -1778,5 +1778,17 @@
 	},
 	"read_playbook_run": {
 		"mode": "wait"
+	},
+	"chat_read_file": {
+		"mode": "wait"
+	},
+	"chat_write_file": {
+		"mode": "wait"
+	},
+	"chat_list_files": {
+		"mode": "wait"
+	},
+	"chat_search_files": {
+		"mode": "wait"
 	}
 }

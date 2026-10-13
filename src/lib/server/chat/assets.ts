@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import { basename, dirname, extname, join } from "node:path"
 import { promisify } from "node:util"
 import { firstNonEmpty } from "@clara/shared"
-import { getSessionsHandle, stmts } from "../core/user-db"
+import { getUserStateHandle, stmts } from "../core/user-db"
 import { userDataDir } from "../core/users"
 import type { Asset, ImagePart } from "$lib/types/chat"
 
@@ -52,7 +52,7 @@ export interface MediaProvenance {
 }
 
 function insertAsset(row: AssetRow, provenance?: MediaProvenance): void {
-	getSessionsHandle().db.transaction(() => {
+	getUserStateHandle().db.transaction(() => {
 		stmts.insertAsset.run(
 			row.id,
 			row.storage_key,
@@ -66,7 +66,7 @@ function insertAsset(row: AssetRow, provenance?: MediaProvenance): void {
 			row.created_at,
 		)
 		if (provenance)
-			getSessionsHandle()
+			getUserStateHandle()
 				.db.prepare("UPDATE assets SET provenance = ? WHERE id = ?")
 				.run(JSON.stringify(provenance), row.id)
 	})()
@@ -162,7 +162,7 @@ export async function reuseOrSaveImage(
 	sourcePath?: string,
 ): Promise<Asset> {
 	const directory = assetDir()
-	const db = getSessionsHandle().db
+	const db = getUserStateHandle().db
 	const sha256 = createHash("sha256").update(buffer).digest("hex")
 	// A known file retains its specific identity, even if other assets share its bytes.
 	if (sourcePath) {
@@ -280,7 +280,7 @@ export function validAssetFilename(value: unknown): string {
 }
 
 export function renameAsset(id: string, filename: string): Asset | null {
-	getSessionsHandle().db.prepare("UPDATE assets SET filename = ? WHERE id = ?").run(validAssetFilename(filename), id)
+	getUserStateHandle().db.prepare("UPDATE assets SET filename = ? WHERE id = ?").run(validAssetFilename(filename), id)
 	return getAsset(id)
 }
 
@@ -289,7 +289,7 @@ export async function deleteAsset(id: string): Promise<boolean> {
 	if (!path) return false
 	// A missing file is still removable from the catalog; other filesystem errors retain the row.
 	await rm(path, { force: true })
-	getSessionsHandle().db.prepare("DELETE FROM assets WHERE id = ?").run(id)
+	getUserStateHandle().db.prepare("DELETE FROM assets WHERE id = ?").run(id)
 	dataUrlCache.delete(`${userDataDir()}:${id}`)
 	return true
 }

@@ -337,58 +337,15 @@ describe("validateUserPreferences — workspace", () => {
 	})
 })
 
-describe("validateUserPreferences — context compaction", () => {
-	it("normalizes explicit context compaction settings", () => {
-		const result = validateUserPreferences({
-			contextSize: 0,
-			workspace: "/workspace",
-			contextCompaction: {
-				enabled: false,
-				model: "  summary-model  ",
-				reservePercent: 30,
-				keepRecentTokens: 12_000,
-				summaryMaxTokens: 4_000,
-			},
-		})
-
-		expect(result.contextCompaction).toEqual({
-			enabled: false,
-			model: "summary-model",
-			reservePercent: 30,
-			keepRecentTokens: 12_000,
-			summaryMaxTokens: 4_000,
-		})
-	})
-
-	it("omits an invalid or blank compaction model", () => {
-		for (const model of ["   ", 42]) {
-			const result = validateUserPreferences({
+describe("validateUserPreferences - retired compaction settings", () => {
+	it("ignores old compaction preferences because context always rolls over the original file", () => {
+		expect(
+			validateUserPreferences({
 				contextSize: 0,
-				workspace: "/workspace",
-				contextCompaction: { model },
-			})
-			expect(result.contextCompaction?.model).toBeUndefined()
-		}
-	})
-
-	it("clamps unsafe context compaction settings", () => {
-		const result = validateUserPreferences({
-			contextSize: 0,
-			workspace: "/workspace",
-			contextCompaction: {
-				enabled: true,
-				reservePercent: 99,
-				keepRecentTokens: -1,
-				summaryMaxTokens: 1,
-			},
-		})
-
-		expect(result.contextCompaction).toEqual({
-			enabled: true,
-			reservePercent: 50,
-			keepRecentTokens: 0,
-			summaryMaxTokens: 256,
-		})
+				workspace: "/tmp",
+				contextCompaction: { enabled: true, model: "old", reservePercent: 25 },
+			}),
+		).not.toHaveProperty("contextCompaction")
 	})
 })
 

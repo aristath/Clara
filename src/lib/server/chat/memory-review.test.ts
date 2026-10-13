@@ -1,40 +1,44 @@
+import { testChatFiles, fixtureSession, fixtureMessage, fixtureSessionChange } from "./file-test-support"
 import { describe, expect, it } from "vitest"
-import { createSessionsDb } from "../core/user-db"
 import { listChatMemoryReviewCandidates, markChatMemoryReviewed } from "./memory-review"
 import { serializeContent, textContent } from "$lib/types/chat"
 
 describe("chat memory review candidates", () => {
 	it("does not turn the system notification log into memory", () => {
-		const { stmts } = createSessionsDb(":memory:")
+		const files = testChatFiles()
 		const now = 10_000_000
-		stmts.insertSession.run("system_notifications", "system_notifications", 1, 1, null)
-		stmts.insertMessage.run(
+		fixtureSession(files, "system_notifications", "system_notifications", 1, 1, null)
+		fixtureMessage(
+			files,
 			"system_notifications",
 			"assistant",
 			serializeContent(textContent("A notification Clara already sent.")),
 			now - 3_600_000,
 		)
 
-		expect(listChatMemoryReviewCandidates({ stmts, now, olderThanMinutes: 45 })).toEqual([])
+		expect(listChatMemoryReviewCandidates({ files, now, olderThanMinutes: 45 })).toEqual([])
 	})
 	it("returns bounded unreviewed chat windows older than the cutoff, including archived sessions", () => {
-		const { stmts } = createSessionsDb(":memory:")
+		const files = testChatFiles()
 		const now = 10_000_000
-		stmts.insertSession.run("s1", "Living Room", now - 10_000, now - 10_000, null)
-		stmts.updateSessionArchive.run(now - 5_000, now - 5_000, "s1")
-		stmts.insertMessage.run(
+		fixtureSession(files, "s1", "Living Room", now - 10_000, now - 10_000, null)
+		fixtureSessionChange(files, "s1", { archived_at: now - 5_000, updated_at: now - 5_000 })
+		fixtureMessage(
+			files,
 			"s1",
 			"user",
 			serializeContent(textContent("I like the glow of yellow curtains but not for my living room.")),
 			now - 3_600_000,
 		)
-		stmts.insertMessage.run(
+		fixtureMessage(
+			files,
 			"s1",
 			"assistant",
 			serializeContent(textContent("Warm indirect lighting may preserve the mood without yellow fabric.")),
 			now - 3_599_000,
 		)
-		stmts.insertMessage.run(
+		fixtureMessage(
+			files,
 			"s1",
 			"user",
 			serializeContent(textContent("This new message is too recent to review.")),
@@ -42,7 +46,7 @@ describe("chat memory review candidates", () => {
 		)
 
 		const candidates = listChatMemoryReviewCandidates({
-			stmts,
+			files,
 			now,
 			olderThanMinutes: 45,
 			windowMessages: 10,
@@ -61,16 +65,16 @@ describe("chat memory review candidates", () => {
 	})
 
 	it("advances the review cursor without moving it backwards", () => {
-		const { stmts } = createSessionsDb(":memory:")
+		const files = testChatFiles()
 		const now = 10_000_000
-		stmts.insertSession.run("s1", "Kitchen", now, now, null)
-		stmts.insertMessage.run("s1", "user", serializeContent(textContent("First old preference.")), now - 3_600_000)
-		stmts.insertMessage.run("s1", "user", serializeContent(textContent("Second old preference.")), now - 3_500_000)
+		fixtureSession(files, "s1", "Kitchen", now, now, null)
+		fixtureMessage(files, "s1", "user", serializeContent(textContent("First old preference.")), now - 3_600_000)
+		fixtureMessage(files, "s1", "user", serializeContent(textContent("Second old preference.")), now - 3_500_000)
 
-		markChatMemoryReviewed("s1", 2, { stmts, now })
-		markChatMemoryReviewed("s1", 1, { stmts, now: now + 1 })
+		markChatMemoryReviewed("s1", 2, { files, now })
+		markChatMemoryReviewed("s1", 1, { files, now: now + 1 })
 
-		const candidates = listChatMemoryReviewCandidates({ stmts, now, olderThanMinutes: 45 })
+		const candidates = listChatMemoryReviewCandidates({ files, now, olderThanMinutes: 45 })
 		expect(candidates).toEqual([])
 	})
 })

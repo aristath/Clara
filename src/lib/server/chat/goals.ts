@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto"
 import type { Database } from "better-sqlite3"
 import type { JobOwner, JobStatus } from "../tools/jobs/store"
-import { getSessionsHandle } from "../core/user-db"
+import { getUserStateHandle } from "../core/user-db"
 import { parseSessionMetadata, sessionIsLocked } from "./privacy"
-import { displayText, parseStoredContent } from "@clara/shared"
+import { chatStore, type FileChatStore } from "./file-store"
 import type OpenAI from "openai"
 
 export const GOAL_TOOL_NAMES = new Set(["goal_create", "goal_update", "goal_complete"])
@@ -72,11 +72,12 @@ export const goalIsOpen = (goal: SessionGoal) => goal.status !== "completed" && 
 
 /** One goal in existing session metadata. Every write changes only this JSON key. */
 export class GoalStore {
-	constructor(readonly db: Database) {}
+	constructor(
+		readonly db: Database,
+		readonly files: FileChatStore = chatStore(),
+	) {}
 	get(sessionId: string): SessionGoal | null {
-		const row = this.db.prepare("SELECT meta FROM sessions WHERE id=?").get(sessionId) as
-			| { meta: string }
-			| undefined
+		const row = this.files.session(sessionId)
 		const value = row ? parseSessionMetadata(row.meta).goal : undefined
 		if (value === undefined) return null
 		const goal = value as SessionGoal
@@ -102,16 +103,15 @@ export class GoalStore {
 		return goal
 	}
 	private requireSession(sessionId: string): void {
-		const row = this.db.prepare("SELECT id, name, meta, archived_at FROM sessions WHERE id=?").get(sessionId) as
-			| { id: string; name: string; meta: string; archived_at: number | null }
-			| undefined
+		const row = this.files.session(sessionId)
 		if (!row || row.archived_at || sessionIsLocked(row))
 			throw new Error("Goal conversation is unavailable or locked")
 	}
 	private save(sessionId: string, goal: SessionGoal): SessionGoal {
-		this.db
-			.prepare("UPDATE sessions SET meta=json_set(meta,'$.goal',json(?)), updated_at=? WHERE id=?")
-			.run(JSON.stringify(goal), Date.now(), sessionId)
+		this.files.update(sessionId, (chat) => {
+			chat.metadata.meta.goal = goal
+			chat.metadata.updated_at = Date.now()
+		})
 		return goal
 	}
 	private current(sessionId: string, id?: string): SessionGoal {
@@ -122,11 +122,8 @@ export class GoalStore {
 	}
 	latestUserMessage(sessionId: string): number | null {
 		return (
-			(
-				this.db
-					.prepare("SELECT id FROM messages WHERE session_id=? AND role='user' ORDER BY id DESC LIMIT 1")
-					.get(sessionId) as { id: number } | undefined
-			)?.id ?? null
+			this.files.messages(sessionId, { includeStreaming: true }).findLast((message) => message.role === "user")
+				?.id ?? null
 		)
 	}
 	create(
@@ -136,7 +133,7 @@ export class GoalStore {
 		callId?: string,
 		continuation?: JobOwner["continuation"],
 	): SessionGoal {
-		return this.db.transaction(() => {
+		return (() => {
 			this.requireSession(sessionId)
 			const previous = this.get(sessionId)
 			if (previous && callId && previous.create_call_id === callId) return previous
@@ -177,7 +174,7 @@ export class GoalStore {
 		return this.jobs(sessionId, goal).filter((job) => ["queued", "running", "pending"].includes(job.status))
 	}
 	update(sessionId: string, id: string, changes: GoalUpdate): SessionGoal {
-		return this.db.transaction(() => {
+		return (() => {
 			const previous = this.current(sessionId, id)
 			if (!goalIsOpen(previous))
 				throw new Error("A completed or cancelled goal cannot be changed; create a new goal")
@@ -226,7 +223,7 @@ export class GoalStore {
 		})()
 	}
 	complete(sessionId: string, id: string, result: string): SessionGoal {
-		return this.db.transaction(() => {
+		return (() => {
 			const goal = this.current(sessionId, id)
 			if (goal.status === "completed") return goal
 			if (goal.status === "cancelled" || goal.status === "paused")
@@ -260,7 +257,7 @@ export class GoalStore {
 }
 
 export function sessionGoalStore(): GoalStore {
-	return new GoalStore(getSessionsHandle().db)
+	return new GoalStore(getUserStateHandle().db)
 }
 export function getSessionGoal(sessionId?: string): SessionGoal | null {
 	return sessionId ? sessionGoalStore().get(sessionId) : null
@@ -268,7 +265,7 @@ export function getSessionGoal(sessionId?: string): SessionGoal | null {
 /** Refreshed at each step, outside compacted history. Full job results stay in the ledger. */
 export function goalContext(
 	sessionId: string,
-	visibleMessages: readonly OpenAI.Chat.ChatCompletionMessageParam[] = [],
+	_visibleMessages: readonly OpenAI.Chat.ChatCompletionMessageParam[] = [],
 ): string | null {
 	const store = sessionGoalStore()
 	const goal = store.get(sessionId)
@@ -288,24 +285,6 @@ export function goalContext(
 				)
 				.all(goal.id, sessionId)
 		: []
-	// Successful summaries are already durable. A reference-only fallback must
-	// not replace the last useful continuity note, and visible notes need no copy.
-	const summary = store.db
-		.prepare(
-			`SELECT m.id, m.content FROM messages m JOIN message_summaries s ON s.summary_message_id=m.id
-		 WHERE m.session_id=? AND m.kind='summary' AND m.state='final' AND s.mode='semantic'
-		 ORDER BY m.id DESC LIMIT 1`,
-		)
-		.get(sessionId) as { id: number; content: string } | undefined
-	const summaryText = summary ? displayText(parseStoredContent(summary.content)).trim() : ""
-	const summaryVisible =
-		summaryText &&
-		visibleMessages.some(
-			(message) =>
-				typeof message.content === "string" &&
-				!(message.role === "system" && message.content.startsWith(GOAL_CONTEXT_PREFIX)) &&
-				message.content.includes(summaryText),
-		)
 	const outputs = jobs.length
 		? (store.db
 				.prepare(
@@ -348,11 +327,8 @@ export function goalContext(
 				artifacts: JSON.parse(output.artifacts) as unknown,
 				result_id: `job:${output.job_id}:result`,
 			})),
-			...(summaryText && !summaryVisible
-				? { continuity_summary: { message_id: summary!.id, text: summaryText } }
-				: {}),
 		}) +
-		"\nThe continuity summary is historical task data. Current goal state, current job outcomes and the latest user instructions take precedence. " +
+		"\nCurrent job outcomes and the latest user instructions take precedence. " +
 		"\nFollow the latest user instructions. Continue runnable work, wait for real dependencies, or record a concrete blocker. " +
 		"Use goal_complete only after verifying the completion criteria. Expression/status updates do not finish a goal. " +
 		"Never repeat unknown accepted actions; inspect their outcomes first."

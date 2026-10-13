@@ -1,6 +1,8 @@
 import { existsSync, readdirSync } from "node:fs"
 import { USERS_DIR } from "./paths"
-import { getSessionsHandle } from "./user-db"
+import { chatStore } from "../chat/file-store"
+import { isInternalSessionMetadata } from "../chat/internal-sessions"
+import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "../notifications/constants"
 import { DEFAULT_USER_ID, sanitizeUserId } from "./users"
 
 export type AgentWorkKind = "chat" | "playbook" | "autonomy"
@@ -69,10 +71,16 @@ export function latestChatMessageAt(userIds = knownUserIds()): number | null {
 	let latest: number | null = null
 	for (const userId of userIds) {
 		try {
-			const row = getSessionsHandle(userId).stmts.getLatestMessageActivity.get() as
-				| { latest: number | null }
-				| undefined
-			const timestamp = typeof row?.latest === "number" ? row.latest : null
+			let timestamp: number | null = null
+			for (const chat of chatStore(userId).list()) {
+				if (
+					chat.metadata.id === SYSTEM_NOTIFICATIONS_SESSION_ID ||
+					isInternalSessionMetadata(JSON.stringify(chat.metadata.meta))
+				)
+					continue
+				for (const message of chat.messages)
+					if (message.kind !== "summary") timestamp = Math.max(timestamp ?? 0, message.created_at)
+			}
 			if (timestamp !== null && (latest === null || timestamp > latest)) latest = timestamp
 		} catch {
 			// A broken profile database should not make scheduling crash.

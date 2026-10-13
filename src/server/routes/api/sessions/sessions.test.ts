@@ -1,34 +1,34 @@
+import { fixtureSession, fixtureSessionChange } from "../../../../lib/server/chat/file-test-support"
+import { chatStore } from "$lib/server/chat/file-store"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import type { SessionStmts } from "$lib/server/core/user-db"
 
 vi.mock("$lib/server/core/user-db", async () => {
 	const real = await vi.importActual<typeof import("$lib/server/core/user-db")>("$lib/server/core/user-db")
-	const handle = real.createSessionsDb(":memory:")
+	const handle = real.createUserStateDb(":memory:")
 	return {
-		createSessionsDb: real.createSessionsDb,
+		createUserStateDb: real.createUserStateDb,
 		db: handle.db,
 		stmts: handle.stmts,
-		getSessionsHandle: () => handle,
+		getUserStateHandle: () => handle,
 	}
 })
 
-let stmts: SessionStmts
+let files: ReturnType<typeof chatStore>
 
-beforeAll(async () => {
-	const mod = await import("$lib/server/core/user-db")
-	stmts = mod.stmts
+beforeAll(() => {
+	files = chatStore()
 })
 
 const { GET, POST } = await import("./route")
 
 beforeEach(() => {
-	stmts.deleteSession.run("active-1")
-	stmts.deleteSession.run("archived-1")
-	stmts.deleteSession.run("system_notifications")
-	stmts.insertSession.run("active-1", "Active", 1000, 1000, null)
-	stmts.insertSession.run("archived-1", "Archived", 1000, 2000, null)
-	stmts.insertSession.run("system_notifications", "system_notifications", 1000, 3000, null)
-	stmts.updateSessionArchive.run(3000, 3000, "archived-1")
+	files.delete("active-1")
+	files.delete("archived-1")
+	files.delete("system_notifications")
+	fixtureSession(files, "active-1", "Active", 1000, 1000, null)
+	fixtureSession(files, "archived-1", "Archived", 1000, 2000, null)
+	fixtureSession(files, "system_notifications", "system_notifications", 1000, 3000, null)
+	fixtureSessionChange(files, "archived-1", { archived_at: 3000, updated_at: 3000 })
 })
 
 afterEach(() => {
@@ -59,7 +59,7 @@ describe("sessions list route", () => {
 	})
 
 	it("lists archived sessions when requested", async () => {
-		stmts.updateSessionArchive.run(3000, 3000, "system_notifications")
+		fixtureSessionChange(files, "system_notifications", { archived_at: 3000, updated_at: 3000 })
 		const res = await GET(makeEvent("http://test/api/sessions?archived=1"))
 		const rows = (await res.json()) as { id: string }[]
 		expect(rows.map((row) => row.id)).toEqual(["archived-1"])
@@ -71,6 +71,6 @@ describe("sessions list route", () => {
 
 		expect(session.name).toBe("New chat")
 		expect(session.name_source).toBe("pending")
-		stmts.deleteSession.run(session.id)
+		files.delete(session.id)
 	})
 })

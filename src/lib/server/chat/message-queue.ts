@@ -1,7 +1,17 @@
-import { getSessionsHandle } from "../core/user-db"
+import { getUserStateHandle } from "../core/user-db"
+import { chatStore } from "./file-store"
+import { getChatRunRecord } from "../observability/chat-run-history"
+import {
+	queuedRecords,
+	queueRecord,
+	queueReceipt,
+	updateQueueRecord,
+	createQueueRecord,
+	type QueueRow,
+} from "./queue-store"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { normalizeContent, serializeContent, type MessageContent } from "$lib/types/chat"
-import { appendChatMessage, chatSessionIsLocked, createChatSession, getChatSession } from "./sessions"
+import { chatSessionIsLocked, createChatSession, getChatSession } from "./sessions"
 import { enqueueSteer, getChatRun, getSteerableChatRun, hasRunningChatRun, startPersistentChatRun } from "./runner"
 import type { ChatRunPhase } from "@clara/shared"
 import type { ChatRun } from "./run-state"
@@ -31,18 +41,6 @@ export interface QueueChatInput {
 }
 export class QueueConflictError extends Error {}
 
-interface QueueRow {
-	id: number
-	request_id: string
-	session_id: string
-	content: string
-	options: string
-	status: QueuedChatMessage["status"]
-	message_id: number | null
-	run_id: string | null
-	error: string | null
-	created_at: number
-}
 const workers = new Set<string>()
 const users = new Set<string>()
 let timer: ReturnType<typeof setInterval> | null = null
@@ -65,42 +63,40 @@ function view(row: QueueRow): QueuedChatMessage {
 }
 
 export function queueChatMessage(input: QueueChatInput): QueuedChatMessage {
-	const db = getSessionsHandle().db
-	const row = db.transaction(() => {
-		const existing = db.prepare("SELECT * FROM chat_message_queue WHERE request_id = ?").get(input.requestId) as
-			| QueueRow
-			| undefined
-		if (existing) {
-			if (
-				(input.sessionId != null && existing.session_id !== input.sessionId) ||
-				existing.content !== serializeContent(input.content)
-			)
-				throw new QueueConflictError("requestId was already used for a different message")
-			return existing
-		}
-		const sessionId = input.sessionId ?? createChatSession(undefined).id
-		db.prepare(
-			"INSERT INTO chat_message_queue (request_id, session_id, content, options, created_at) VALUES (?, ?, ?, ?, ?)",
-		).run(
-			input.requestId,
-			sessionId,
-			serializeContent(input.content),
-			JSON.stringify({ temperature: input.temperature, agentId: input.agentId, skillId: input.skillId }),
-			Date.now(),
+	const existing = queueReceipt(input.requestId)
+	if (existing) {
+		if (
+			(input.sessionId != null && existing.session_id !== input.sessionId) ||
+			existing.content !== serializeContent(input.content)
 		)
-		return db.prepare("SELECT * FROM chat_message_queue WHERE request_id = ?").get(input.requestId) as QueueRow
-	})()
+			throw new QueueConflictError("requestId was already used for a different message")
+		return view(existing)
+	}
+	const sessionId = input.sessionId ?? createChatSession(undefined).id
+	if (!chatStore().session(sessionId)) throw new Error("Conversation is unavailable")
+	const row = createQueueRecord({
+		request_id: input.requestId,
+		session_id: sessionId,
+		content: serializeContent(input.content),
+		options: JSON.stringify({ temperature: input.temperature, agentId: input.agentId, skillId: input.skillId }),
+		status: "queued",
+		message_id: null,
+		run_id: null,
+		error: null,
+		created_at: Date.now(),
+	})
 	users.add(currentUserId())
 	return view(row)
 }
-
 export function listQueuedChatMessages(sessionId: string): QueuedChatMessage[] {
-	const rows = getSessionsHandle()
-		.db.prepare(
-			"SELECT * FROM chat_message_queue WHERE session_id = ? AND status != 'done' AND json_extract(options,'$.goalResume') IS NULL ORDER BY id",
+	return queuedRecords()
+		.filter(
+			(row) =>
+				row.session_id === sessionId &&
+				row.status !== "done" &&
+				!(JSON.parse(row.options) as { goalResume?: unknown }).goalResume,
 		)
-		.all(sessionId) as QueueRow[]
-	return rows.map(view)
+		.map(view)
 }
 
 /** Run state also covers goal continuations, whose internal queue entries are hidden. */
@@ -109,12 +105,14 @@ export function getChatQueueState(sessionId: string) {
 	const active = run?.status === "running" ? run : null
 	const pending = new Set(active?.steeringQueue.map((row) => row.messageId) ?? [])
 	if (active) {
-		const receipts = getSessionsHandle()
-			.db.prepare(
-				"SELECT message_id FROM chat_message_queue WHERE session_id=? AND run_id=? AND status='done' AND message_id IS NOT NULL",
-			)
-			.all(sessionId, active.id) as { message_id: number }[]
-		for (const row of receipts) pending.add(row.message_id)
+		const receipts = queuedRecords().filter(
+			(row) =>
+				row.session_id === sessionId &&
+				row.run_id === active.id &&
+				row.status === "done" &&
+				row.message_id !== null,
+		)
+		for (const row of receipts) pending.add(row.message_id!)
 		for (const event of active.streamEvents)
 			if (event.type === "steer") for (const id of event.deliveredIds) pending.delete(id)
 	}
@@ -127,52 +125,30 @@ export function getChatQueueState(sessionId: string) {
 
 /** Reuse the durable send receipt for retry-safe delivery into an active run. */
 export function trySteerChatMessage(input: QueueChatInput & { sessionId: string }): number | null {
-	const db = getSessionsHandle().db
-	const delivery = db.transaction(() => {
-		const existing = db.prepare("SELECT * FROM chat_message_queue WHERE request_id = ?").get(input.requestId) as
-			| QueueRow
-			| undefined
-		if (existing) {
-			if (existing.session_id !== input.sessionId || existing.content !== serializeContent(input.content))
-				throw new QueueConflictError("requestId was already used for a different message")
-			if (existing.message_id !== null) return { messageId: existing.message_id }
-		}
-		const run = getSteerableChatRun(input.sessionId)
-		if (!run) return null
-		const receipt = queueChatMessage(input)
-		const message = appendChatMessage(input.sessionId, "user", input.content)
-		if (!message) throw new Error("Conversation is unavailable")
-		new GoalStore(db).activateForUserReply(input.sessionId, message.id)
-		db.prepare("UPDATE chat_message_queue SET status='done', message_id=?, run_id=? WHERE id=?").run(
-			message.id,
-			run.id,
-			receipt.id,
-		)
-		return { messageId: message.id, run }
-	})()
-	if (delivery?.run) enqueueSteer(delivery.run, { messageId: delivery.messageId, content: input.content })
-	return delivery?.messageId ?? null
+	const existing = queueReceipt(input.requestId)
+	if (existing) {
+		if (existing.session_id !== input.sessionId || existing.content !== serializeContent(input.content))
+			throw new QueueConflictError("requestId was already used for a different message")
+		if (existing.message_id !== null) return existing.message_id
+	}
+	const run = getSteerableChatRun(input.sessionId)
+	if (!run) return null
+	const receipt = queueChatMessage(input)
+	const message = chatStore().appendMessage(input.sessionId, "user", input.content, { requestId: input.requestId })
+	if (!message) throw new Error("Conversation is unavailable")
+	new GoalStore(getUserStateHandle().db).activateForUserReply(input.sessionId, message.id)
+	updateQueueRecord(receipt.id, { status: "done", message_id: message.id, run_id: run.id })
+	enqueueSteer(run, { messageId: message.id, content: input.content })
+	return message.id
 }
-
 export function retryQueuedChatMessage(id: number, sessionId: string): boolean {
-	const db = getSessionsHandle().db
-	return db.transaction(() => {
-		const row = db
-			.prepare("SELECT * FROM chat_message_queue WHERE id=? AND session_id=? AND status='failed'")
-			.get(id, sessionId) as QueueRow | undefined
-		if (!row) return false
-		const options = JSON.parse(row.options) as { resumeJobIds?: string[] }
-		const accepted = row.run_id ? new ToolJobStore(db).recoveryJobs(row.run_id, sessionId) : []
-		const ids = [...new Set([...(options.resumeJobIds ?? []), ...accepted.map((job) => job.id)])]
-		if (ids.length) options.resumeJobIds = ids
-		return (
-			db
-				.prepare(
-					"UPDATE chat_message_queue SET status='queued', error=NULL, run_id=NULL, options=? WHERE id=? AND status='failed'",
-				)
-				.run(JSON.stringify(options), id).changes > 0
-		)
-	})()
+	const row = queueRecord(id)
+	if (row?.session_id !== sessionId || row.status !== "failed") return false
+	const options = JSON.parse(row.options) as { resumeJobIds?: string[] }
+	const accepted = row.run_id ? new ToolJobStore(getUserStateHandle().db).recoveryJobs(row.run_id, sessionId) : []
+	const ids = [...new Set([...(options.resumeJobIds ?? []), ...accepted.map((job) => job.id)])]
+	if (ids.length) options.resumeJobIds = ids
+	return updateQueueRecord(id, { status: "queued", error: null, run_id: null, options: JSON.stringify(options) })
 }
 
 /** Browser-independent dispatch. Only the head of each conversation may claim a run. */
@@ -183,11 +159,13 @@ export async function processChatMessageQueue(): Promise<void> {
 	const userId = currentUserId()
 	users.add(userId)
 	queueReadyGoals()
-	const rows = getSessionsHandle()
-		.db.prepare(
-			"SELECT * FROM chat_message_queue WHERE status != 'done' ORDER BY CASE WHEN json_extract(options,'$.goalResume') IS NULL THEN 0 ELSE 1 END, id",
+	const rows = queuedRecords()
+		.filter((row) => row.status !== "done")
+		.sort(
+			(a, b) =>
+				Number(Boolean((JSON.parse(a.options) as { goalResume?: unknown }).goalResume)) -
+					Number(Boolean((JSON.parse(b.options) as { goalResume?: unknown }).goalResume)) || a.id - b.id,
 		)
-		.all() as QueueRow[]
 	const seen = new Set<string>()
 	for (const row of rows) {
 		if (seen.has(row.session_id)) continue
@@ -196,11 +174,7 @@ export async function processChatMessageQueue(): Promise<void> {
 		if (workers.has(key) || hasRunningChatRun(row.session_id)) continue
 		if (row.status === "failed") continue
 		const internal = !!(JSON.parse(row.options) as { goalResume?: GoalResume }).goalResume
-		const session = internal
-			? (getSessionsHandle().db.prepare("SELECT * FROM sessions WHERE id=?").get(row.session_id) as
-					| { id: string; name: string; meta: string; archived_at: number | null }
-					| undefined)
-			: getChatSession(row.session_id)
+		const session = internal ? chatStore().session(row.session_id) : getChatSession(row.session_id)
 		if (
 			!session ||
 			session.archived_at ||
@@ -209,7 +183,7 @@ export async function processChatMessageQueue(): Promise<void> {
 			continue
 		workers.add(key)
 		try {
-			const db = getSessionsHandle().db
+			const db = getUserStateHandle().db
 			let options = JSON.parse(row.options) as Omit<NonNullable<JobOwner["continuation"]>, "agentId"> & {
 				agentId?: string | null
 				resumeJobIds?: string[]
@@ -222,18 +196,16 @@ export async function processChatMessageQueue(): Promise<void> {
 					goal.status !== "active" ||
 					(row.status !== "running" && goal.revision !== options.goalResume.revision)
 				) {
-					db.prepare("UPDATE chat_message_queue SET status='done' WHERE id=?").run(row.id)
+					updateQueueRecord(row.id, { status: "done" })
 					workers.delete(key)
 					continue
 				}
 				options.goalResume.revision = goal.revision
 			}
 			if (row.status === "running" && row.run_id) {
-				const run = db.prepare("SELECT status, error FROM chat_run_records WHERE id = ?").get(row.run_id) as
-					| { status: string; error: string | null }
-					| undefined
+				const run = getChatRunRecord(row.run_id, true)
 				if (run?.status === "done" || run?.status === "cancelled") {
-					db.prepare("UPDATE chat_message_queue SET status = 'done', error = NULL WHERE id = ?").run(row.id)
+					updateQueueRecord(row.id, { status: "done", error: null })
 					workers.delete(key)
 					continue
 				}
@@ -243,10 +215,7 @@ export async function processChatMessageQueue(): Promise<void> {
 						workers.delete(key)
 						continue
 					}
-					db.prepare("UPDATE chat_message_queue SET status = 'failed', error = ? WHERE id = ?").run(
-						run.error ?? run.status,
-						row.id,
-					)
+					updateQueueRecord(row.id, { status: "failed", error: run.error ?? run.status })
 					workers.delete(key)
 					continue
 				}
@@ -256,10 +225,7 @@ export async function processChatMessageQueue(): Promise<void> {
 				const ids = [...new Set([...(options.resumeJobIds ?? []), ...accepted.map((job) => job.id)])]
 				if (ids.length) {
 					options.resumeJobIds = ids
-					db.prepare("UPDATE chat_message_queue SET options = ? WHERE id = ?").run(
-						JSON.stringify(options),
-						row.id,
-					)
+					updateQueueRecord(row.id, { options: JSON.stringify(options) })
 				}
 			}
 			if (options.resumeJobIds?.length) {
@@ -274,18 +240,25 @@ export async function processChatMessageQueue(): Promise<void> {
 					continue
 				}
 			}
-			// Persist the transcript row and its queue link together, so crash recovery cannot duplicate it.
-			const messageId = db.transaction(() => {
+			// The request identity makes transcript append replay-safe across a crash before receipt linkage.
+			const messageId = (() => {
 				const id = internal
 					? null
-					: (row.message_id ?? appendChatMessage(row.session_id, "user", JSON.parse(row.content))?.id)
+					: (row.message_id ??
+						chatStore().appendMessage(row.session_id, "user", JSON.parse(row.content), {
+							requestId: row.request_id,
+						})?.id)
 				if (!internal && !id) throw new Error("Conversation is unavailable")
 				if (id) {
 					new GoalStore(db).activateForUserReply(row.session_id, id)
 					// A real user turn supersedes queued background continuations, not accepted jobs.
-					db.prepare(
-						"UPDATE chat_message_queue SET status='done' WHERE session_id=? AND id!=? AND json_extract(options,'$.goalResume') IS NOT NULL",
-					).run(row.session_id, row.id)
+					for (const other of queuedRecords())
+						if (
+							other.session_id === row.session_id &&
+							other.id !== row.id &&
+							(JSON.parse(other.options) as { goalResume?: unknown }).goalResume
+						)
+							updateQueueRecord(other.id, { status: "done" })
 					const goals = new GoalStore(db)
 					const goal = goals.get(row.session_id)
 					// New user requests may repeat completed work. Protect only unresolved
@@ -305,21 +278,24 @@ export async function processChatMessageQueue(): Promise<void> {
 							...new Set([...(options.resumeJobIds ?? []), ...goalJobs.map((job) => job.id)]),
 						]
 				}
-				db.prepare(
-					"UPDATE chat_message_queue SET status = 'running', message_id = ?, error = NULL WHERE id = ?",
-				).run(id, row.id)
+				updateQueueRecord(row.id, { status: "running", message_id: id ?? null, error: null })
 				return id
 			})()
-			const { run, completion } = startPersistentChatRun({
-				...options,
-				agentId: options.agentId ?? undefined,
-				sessionId: row.session_id,
-				messages:
-					internal || options.resumeJobIds?.length
-						? []
-						: [{ id: messageId!, role: "user", content: JSON.parse(row.content) as MessageContent }],
-			})
-			db.prepare("UPDATE chat_message_queue SET run_id = ? WHERE id = ?").run(run.id, row.id)
+			const runId = crypto.randomUUID()
+			updateQueueRecord(row.id, { run_id: runId })
+			const { run, completion } = startPersistentChatRun(
+				{
+					...options,
+					agentId: options.agentId ?? undefined,
+					sessionId: row.session_id,
+					messages:
+						internal || options.resumeJobIds?.length
+							? []
+							: [{ id: messageId!, role: "user", content: JSON.parse(row.content) as MessageContent }],
+				},
+				runId,
+			)
+			updateQueueRecord(row.id, { run_id: run.id })
 			void completion
 				.then(
 					() => finishQueuedMessage(userId, row.id, run),
@@ -329,9 +305,7 @@ export async function processChatMessageQueue(): Promise<void> {
 							return
 						}
 						runWithUserContext(userId, () =>
-							db
-								.prepare("UPDATE chat_message_queue SET status = 'failed', error = ? WHERE id = ?")
-								.run(String(error), row.id),
+							updateQueueRecord(row.id, { status: "failed", error: String(error) }),
 						)
 					},
 				)
@@ -348,9 +322,10 @@ export async function processChatMessageQueue(): Promise<void> {
 				workers.delete(key)
 				continue
 			}
-			getSessionsHandle()
-				.db.prepare("UPDATE chat_message_queue SET status = 'failed', error = ? WHERE id = ?")
-				.run(error instanceof Error ? error.message : String(error), row.id)
+			updateQueueRecord(row.id, {
+				status: "failed",
+				error: error instanceof Error ? error.message : String(error),
+			})
 			workers.delete(key)
 		}
 	}
@@ -358,7 +333,7 @@ export async function processChatMessageQueue(): Promise<void> {
 
 function finishQueuedMessage(userId: string, id: number, run: ChatRun) {
 	runWithUserContext(userId, () => {
-		const row = getSessionsHandle().db.prepare("SELECT * FROM chat_message_queue WHERE id=?").get(id) as QueueRow
+		const row = queueRecord(id)
 		if (!row) return // The conversation may have been deleted while the run was active.
 		if (
 			(JSON.parse(row.options) as { goalResume?: GoalResume }).goalResume &&
@@ -368,13 +343,10 @@ function finishQueuedMessage(userId: string, id: number, run: ChatRun) {
 			finishInternalGoal(row, run.error ?? run.status)
 			return
 		}
-		getSessionsHandle()
-			.db.prepare("UPDATE chat_message_queue SET status = ?, error = ? WHERE id = ?")
-			.run(
-				run.status === "done" || run.status === "cancelled" ? "done" : "failed",
-				run.status === "done" || run.status === "cancelled" ? null : (run.error ?? run.status),
-				id,
-			)
+		updateQueueRecord(id, {
+			status: run.status === "done" || run.status === "cancelled" ? "done" : "failed",
+			error: run.status === "done" || run.status === "cancelled" ? null : (run.error ?? run.status),
+		})
 	})
 }
 
@@ -402,19 +374,23 @@ export function startChatMessageQueue(): void {
 
 /** Admit from saved job metadata, using the ordinary queue and its single-run guard. */
 function queueReadyGoals(): void {
-	const db = getSessionsHandle().db
+	const db = getUserStateHandle().db
 	const store = new GoalStore(db)
-	const rows = db
-		.prepare(
-			"SELECT id,name,meta,archived_at FROM sessions WHERE archived_at IS NULL AND json_extract(meta,'$.goal.status') IN ('active','waiting')",
+	const rows = chatStore()
+		.list()
+		.filter(
+			(chat) =>
+				!chat.metadata.archived_at &&
+				["active", "waiting"].includes(
+					String((chat.metadata.meta.goal as { status?: string } | undefined)?.status),
+				),
 		)
-		.all() as { id: string; name: string; meta: string; archived_at: number | null }[]
+		.map((chat) => chatStore().session(chat.metadata.id)!)
 	for (const row of rows) {
 		if (sessionIsLocked(row) || workers.has(`${currentUserId()}:${row.id}`) || hasRunningChatRun(row.id)) continue
-		if (db.prepare("SELECT 1 FROM chat_message_queue WHERE session_id=? AND status!='done' LIMIT 1").get(row.id))
-			continue
+		if (queuedRecords().some((entry) => entry.session_id === row.id && entry.status !== "done")) continue
 		try {
-			db.transaction(() => {
+			;(() => {
 				let goal = store.get(row.id)!
 				if (goal.status === "waiting" && goal.wait_for === "user") return
 				const jobs = store.jobs(row.id, goal)
@@ -440,19 +416,23 @@ function queueReadyGoals(): void {
 					return
 				}
 				if (goal.status === "waiting") goal = store.update(row.id, goal.id, { status: "active" })
-				db.prepare(
-					"INSERT OR IGNORE INTO chat_message_queue(request_id,session_id,content,options,created_at) VALUES(?,?,?,?,?)",
-				).run(
-					`goal:${goal.id}:${goal.revision}`,
-					row.id,
-					serializeContent(normalizeContent("")),
-					JSON.stringify({
-						...goal.continuation,
-						goalResume: { id: goal.id, revision: goal.revision },
-						resumeJobIds: jobs.map((job) => job.id),
-					}),
-					Date.now(),
-				)
+				const requestId = `goal:${goal.id}:${goal.revision}`
+				if (!queueReceipt(requestId))
+					createQueueRecord({
+						request_id: requestId,
+						session_id: row.id,
+						content: serializeContent(normalizeContent("")),
+						options: JSON.stringify({
+							...goal.continuation,
+							goalResume: { id: goal.id, revision: goal.revision },
+							resumeJobIds: jobs.map((job) => job.id),
+						}),
+						created_at: Date.now(),
+						status: "queued",
+						message_id: null,
+						run_id: null,
+						error: null,
+					})
 			})()
 		} catch (error) {
 			console.error("Goal continuation admission failed:", error)
@@ -461,7 +441,7 @@ function queueReadyGoals(): void {
 }
 
 function finishInternalGoal(row: QueueRow, reason: string): void {
-	const db = getSessionsHandle().db
+	const db = getUserStateHandle().db
 	const store = new GoalStore(db)
 	try {
 		const goal = store.get(row.session_id)
@@ -473,7 +453,7 @@ function finishInternalGoal(row: QueueRow, reason: string): void {
 	} catch (error) {
 		console.error("Could not record the goal continuation failure:", error)
 	}
-	db.prepare("UPDATE chat_message_queue SET status='done',error=? WHERE id=?").run(reason, row.id)
+	updateQueueRecord(row.id, { status: "done", error: reason })
 }
 
 export function stopChatMessageQueue(): void {

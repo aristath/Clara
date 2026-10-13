@@ -25,10 +25,10 @@ import { toolJobRunId } from "../tools/jobs/service"
 import { materializeToolResult } from "../chat/tool-result-files"
 import { boundedResultText, resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "../chat/request-budget"
-import { recoverBoundedContext } from "../chat/context-fallback"
-import { contextSafetyMargin } from "../chat/compaction"
+import { rollingContext } from "../chat/rolling-context"
+import { contextSafetyMargin } from "../chat/context-budget"
 import { fetchModelContextWindow } from "../integrations/llm"
-import { getSessionsHandle } from "../core/user-db"
+import { getUserStateHandle } from "../core/user-db"
 
 export type ToolLoopChunk =
 	| { kind: "token"; text: string }
@@ -131,7 +131,7 @@ export async function* streamWithTools(
 		if (memory) requestMessages.splice(1, 0, { role: "system", content: memory })
 		const bounded = boundModelToolMessages(
 			requestMessages,
-			opts?.toolCtx?.sessionId ? getSessionsHandle().db : undefined,
+			opts?.toolCtx?.sessionId ? getUserStateHandle().db : undefined,
 			opts?.toolCtx?.sessionId ?? "",
 			resultBudget,
 		)
@@ -141,8 +141,7 @@ export async function* streamWithTools(
 			contextWindow,
 			reserved,
 		)
-		const projected = recoverBoundedContext(bounded, {
-			contextWindow,
+		const projected = rollingContext(bounded, {
 			tokenLimit: contextWindow - contextSafetyMargin(contextWindow) - reserved,
 			tools,
 		}).messages

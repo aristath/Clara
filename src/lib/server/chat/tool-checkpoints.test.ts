@@ -1,3 +1,6 @@
+import { chatStore } from "./file-store"
+import { fixtureSession, fixtureMessage } from "./file-test-support"
+
 import Database from "better-sqlite3"
 import { afterEach, describe, expect, it } from "vitest"
 import { ToolJobStore } from "../tools/jobs/store"
@@ -74,13 +77,15 @@ describe("durable bounded tool context", () => {
 	})
 	it("references the originating task without inserting its body into checkpoint data", () => {
 		const { db, create } = fixture()
-		db.exec("CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT)")
-		db.prepare("INSERT INTO messages VALUES(?,?,?,?)").run(4, "chat", "user", "Original task")
-		db.prepare("INSERT INTO messages VALUES(?,?,?,?)").run(6, "chat", "user", "Later unrelated task")
+		fixtureSession(chatStore(), "chat")
+		fixtureMessage(chatStore(), "chat", "user", "Original task")
+		const first = chatStore().messages("chat")[0].id
+		fixtureMessage(chatStore(), "chat", "user", "Later unrelated task")
+
 		const job = create()
-		db.prepare("UPDATE tool_jobs SET owner=json_set(owner,'$.messageId',5) WHERE id=?").run(job.id)
+		db.prepare("UPDATE tool_jobs SET owner=json_set(owner,'$.messageId',?) WHERE id=?").run(first, job.id)
 		const id = createToolCheckpoint(db, [job.id], "chat", "user-1")
-		expect(checkpointPage(db, id, "chat").task_message_id).toBe(4)
+		expect(checkpointPage(db, id, "chat").task_message_id).toBe(first)
 		expect(checkpointMessage(db, id, "chat", 4_000)).not.toContain("Original task")
 	})
 	it("recovers multi-megabyte results and arguments under one budget without copying output", async () => {

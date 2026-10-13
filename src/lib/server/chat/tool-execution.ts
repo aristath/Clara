@@ -132,6 +132,7 @@ export async function executeToolCalls(
 			}
 		}
 
+		const archiveResult = result
 		const error = result.startsWith("Error: ") ? result.slice("Error: ".length) : undefined
 		try {
 			result = (
@@ -167,7 +168,7 @@ export async function executeToolCalls(
 				type: "tool_result",
 				id: toolCall.id!,
 				name,
-				result,
+				result: archiveResult,
 				...(error ? { isError: true } : {}),
 			},
 			...attachments,

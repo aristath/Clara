@@ -33,7 +33,7 @@ try {
 	appDb.close()
 }
 
-const sessions = new Database(join(claraDir, "users", user, ".sessions.sqlite"))
+const sessions = new Database(join(claraDir, "users", user, ".state.sqlite"))
 const preferenceQuery = sessions.prepare(
 	`SELECT enabled, read_types_json, write_types_json, history_days, background_read,
 	        retention_days, last_sync_at

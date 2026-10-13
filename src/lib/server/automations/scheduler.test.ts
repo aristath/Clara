@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import { createEventDb, type EventHandle } from "$lib/server/events/store"
 import { createTodoDb, type TodoHandle } from "$lib/server/todos/store"
 import { linkClaraEventToPhoneCalendar } from "$lib/server/phone-calendar/sync"
@@ -22,7 +22,7 @@ let events: AutomationEvent[]
 describe("automation time scheduler", () => {
 	beforeEach(() => {
 		vi.useFakeTimers()
-		db = createSessionsDb(":memory:").db
+		db = createUserStateDb(":memory:").db
 		store = createAutomationStore(db)
 		todos = createTodoDb(":memory:")
 		calendar = createEventDb(":memory:")

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import { createAutomationStore, type AutomationStore, type AutomationTriggerInput } from "./store"
 
 const RULE_ID = "11111111-1111-4111-8111-111111111111"
@@ -29,7 +29,7 @@ function notificationRule(overrides: Record<string, unknown> = {}) {
 
 describe("user-defined automation store", () => {
 	beforeEach(() => {
-		db = createSessionsDb(":memory:").db
+		db = createUserStateDb(":memory:").db
 		store = createAutomationStore(db)
 	})
 

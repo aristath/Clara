@@ -23,6 +23,7 @@ vi.mock("../llm/loop-protected-chat", () => ({
 
 function fakeRun(sessionId = ""): ChatRun {
 	return {
+		userId: "user-1",
 		id: "run-1",
 		sessionId,
 		assistantMessageId: sessionId ? 1 : 0,

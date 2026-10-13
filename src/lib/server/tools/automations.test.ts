@@ -1,18 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { createAutomationStore, type AutomationStore } from "$lib/server/automations/store"
 import { createAppDb, type AppHandle } from "$lib/server/core/app-db"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import { addAutomation, archiveAutomation, automationHistory, changeAutomation, queryAutomations } from "./automations"
 import { getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
 
 describe("automation tools", () => {
 	let app: AppHandle
-	let userDb: ReturnType<typeof createSessionsDb>
+	let userDb: ReturnType<typeof createUserStateDb>
 	let store: AutomationStore
 
 	beforeEach(() => {
 		app = createAppDb(":memory:")
-		userDb = createSessionsDb(":memory:")
+		userDb = createUserStateDb(":memory:")
 		store = createAutomationStore(userDb.db)
 	})
 

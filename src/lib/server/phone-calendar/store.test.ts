@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import {
 	configurePhoneCalendars,
 	linkPhoneCalendarEntity,
@@ -32,7 +32,7 @@ describe("phone calendar registry and links", () => {
 	let db: DatabaseType
 
 	beforeEach(() => {
-		db = createSessionsDb(":memory:").db
+		db = createUserStateDb(":memory:").db
 	})
 
 	afterEach(() => db.close())

@@ -25,7 +25,8 @@ import { GET as toolsList } from "../../../server/routes/api/tools/route"
 import { GET as profileGet } from "../../../server/routes/api/users/me/route"
 import { isHttpError, type Cookies, type RequestEvent, type RequestHandler } from "$lib/server/http-kit"
 import { loadSettings } from "$lib/server/core/settings"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { chatStore, type FileChatStore } from "$lib/server/chat/file-store"
+import { messageHasContent } from "@clara/shared"
 import type { Settings } from "$lib/types/settings"
 import { runWithUserContext } from "$lib/server/core/users"
 import { activityVisibleToUser, recentActivity } from "$lib/server/observability/activity"
@@ -187,38 +188,29 @@ async function runRpc(userId: string, method: PipeRpcMethod, params: Record<stri
 
 export function sessionMessagePage(
 	params: Record<string, unknown>,
-	db = getSessionsHandle().db,
+	files: FileChatStore = chatStore(),
 ): Record<string, unknown> {
 	const sessionId = paramString(params, "sessionId")
 	if (sessionId.length > 256) throw new Error("session_id_too_long")
 	const limit = boundedInteger(params.limit, 100, 1, 200)
 	const beforeId = optionalInteger(params.beforeId)
 	if (beforeId !== undefined && beforeId < 1) throw new Error("before_id_out_of_range")
-	const session = db
-		.prepare(
-			`SELECT id FROM sessions
-			 WHERE id = ? AND COALESCE(json_extract(meta, '$.system.kind'), '') <> 'autonomy'`,
-		)
-		.get(sessionId)
-	if (!session) throw new Error("session_not_found")
+	const session = files.session(sessionId)
+	if (!session || (JSON.parse(session.meta) as { system?: { kind?: string } }).system?.kind === "autonomy")
+		throw new Error("session_not_found")
 	if (chatSessionIsLocked(sessionId)) throw new Error("session_locked")
-	const rows = (
-		beforeId === undefined
-			? db
-					.prepare(
-						`SELECT id, session_id, role, content, created_at FROM messages
-						 WHERE session_id = ? AND kind = 'raw' AND message_has_content(content) = 1
-						 ORDER BY id DESC LIMIT ?`,
-					)
-					.all(sessionId, limit + 1)
-			: db
-					.prepare(
-						`SELECT id, session_id, role, content, created_at FROM messages
-						 WHERE session_id = ? AND id < ? AND kind = 'raw' AND message_has_content(content) = 1
-						 ORDER BY id DESC LIMIT ?`,
-					)
-					.all(sessionId, beforeId, limit + 1)
-	) as Record<string, unknown>[]
+	const rows = files
+		.messages(sessionId, { includeStreaming: true })
+		.filter((message) => (beforeId === undefined || message.id < beforeId) && messageHasContent(message.content))
+		.sort((a, b) => b.id - a.id)
+		.slice(0, limit + 1)
+		.map((message) => ({
+			id: message.id,
+			session_id: message.session_id,
+			role: message.role,
+			content: JSON.stringify(message.content),
+			created_at: message.created_at,
+		}))
 	const hasMore = rows.length > limit
 	const pageDescending = rows.slice(0, limit)
 	const nextBeforeId = hasMore ? pageDescending.at(-1)?.id : null

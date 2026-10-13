@@ -1,6 +1,6 @@
+import { testChatFiles, fixtureSession, fixtureSessionChange, fixtureMessage } from "./file-test-support"
 import type OpenAI from "openai"
 import { describe, expect, it, vi } from "vitest"
-import { createSessionsDb } from "../core/user-db"
 import { serializeContent, textContent } from "$lib/types/chat"
 import {
 	assignFallbackChatTitle,
@@ -12,16 +12,18 @@ import {
 } from "./titles"
 
 function openingConversation() {
-	const store = createSessionsDb(":memory:")
-	store.stmts.insertSession.run("chat-1", "New chat", 1, 1, null)
-	store.stmts.markSessionNamePending.run("chat-1")
-	store.stmts.insertMessage.run(
+	const store = testChatFiles()
+	fixtureSession(store, "chat-1", "New chat", 1, 1, null)
+	fixtureSessionChange(store, "chat-1", { name_source: "pending" })
+	fixtureMessage(
+		store,
 		"chat-1",
 		"user",
 		serializeContent(textContent("Help me plan a quiet three-day trip to Naxos")),
 		2,
 	)
-	store.stmts.insertMessage.run(
+	fixtureMessage(
+		store,
 		"chat-1",
 		"assistant",
 		serializeContent(textContent("Let's compare villages, beaches, and ferry times.")),
@@ -46,13 +48,13 @@ function completionClient(result: Promise<string> | string): OpenAI {
 
 describe("chat titles", () => {
 	it("gives the chat an immediate subject-based name after its first user message", () => {
-		const store = createSessionsDb(":memory:")
-		store.stmts.insertSession.run("chat-1", "New chat", 1, 1, null)
-		store.stmts.markSessionNamePending.run("chat-1")
+		const store = testChatFiles()
+		fixtureSession(store, "chat-1", "New chat", 1, 1, null)
+		fixtureSessionChange(store, "chat-1", { name_source: "pending" })
 
 		assignFallbackChatTitle(store, "chat-1", "Investigate the Android notification delivery delay")
 
-		expect(store.stmts.getSession.get("chat-1")).toMatchObject({
+		expect(store.session("chat-1")).toMatchObject({
 			name: "Investigate the Android notification delivery delay",
 			name_source: "fallback",
 		})
@@ -60,11 +62,11 @@ describe("chat titles", () => {
 
 	it("replaces old date and App chat placeholders from their actual conversations", () => {
 		const store = openingConversation()
-		store.stmts.updateSessionName.run("App chat", 1, "chat-1")
-		store.stmts.markSessionNamePending.run("chat-1")
+		fixtureSessionChange(store, "chat-1", { name: "App chat", updated_at: 1 })
+		fixtureSessionChange(store, "chat-1", { name_source: "pending" })
 
 		expect(repairPendingChatTitles(store)).toBe(1)
-		expect(store.stmts.getSession.get("chat-1")).toMatchObject({
+		expect(store.session("chat-1")).toMatchObject({
 			name: "Help me plan a quiet three-day trip to Naxos",
 			name_source: "fallback",
 		})
@@ -83,7 +85,7 @@ describe("chat titles", () => {
 		})
 
 		expect(title).toBe("Naxos Three-Day Trip Planning")
-		expect(store.stmts.getSession.get("chat-1")).toMatchObject({
+		expect(store.session("chat-1")).toMatchObject({
 			name: "Naxos Three-Day Trip Planning",
 			name_source: "generated",
 		})
@@ -109,22 +111,22 @@ describe("chat titles", () => {
 			model: "local-model",
 		})
 		await vi.waitFor(() => expect(resolve).toBeTypeOf("function"))
-		store.stmts.updateSessionManualName.run("My Naxos holiday", 4, "chat-1")
+		fixtureSessionChange(store, "chat-1", { name: "My Naxos holiday", name_source: "manual", updated_at: 4 })
 		resolve("Naxos Three-Day Trip Planning")
 
 		expect(await generation).toBeNull()
-		expect(store.stmts.getSession.get("chat-1")).toMatchObject({
+		expect(store.session("chat-1")).toMatchObject({
 			name: "My Naxos holiday",
 			name_source: "manual",
 		})
 	})
 
 	it("waits for an actual subject when a chat begins with only a greeting", async () => {
-		const store = createSessionsDb(":memory:")
-		store.stmts.insertSession.run("chat-1", "New chat", 1, 1, null)
-		store.stmts.markSessionNamePending.run("chat-1")
-		store.stmts.insertMessage.run("chat-1", "user", serializeContent(textContent("Hey Clara!")), 2)
-		store.stmts.insertMessage.run("chat-1", "assistant", serializeContent(textContent("Hey! What's up?")), 3)
+		const store = testChatFiles()
+		fixtureSession(store, "chat-1", "New chat", 1, 1, null)
+		fixtureSessionChange(store, "chat-1", { name_source: "pending" })
+		fixtureMessage(store, "chat-1", "user", serializeContent(textContent("Hey Clara!")), 2)
+		fixtureMessage(store, "chat-1", "assistant", serializeContent(textContent("Hey! What's up?")), 3)
 		assignFallbackChatTitle(store, "chat-1", "Hey Clara!")
 		const client = completionClient("Kitchen Renovation Budget")
 
@@ -132,13 +134,15 @@ describe("chat titles", () => {
 		// eslint-disable-next-line @typescript-eslint/unbound-method -- OpenAI method is a Vitest mock in this test client
 		expect(client.chat.completions.create).not.toHaveBeenCalled()
 
-		store.stmts.insertMessage.run(
+		fixtureMessage(
+			store,
 			"chat-1",
 			"user",
 			serializeContent(textContent("I need to set a budget for the kitchen renovation")),
 			4,
 		)
-		store.stmts.insertMessage.run(
+		fixtureMessage(
+			store,
 			"chat-1",
 			"assistant",
 			serializeContent(textContent("Let's break down materials and labour.")),
@@ -148,7 +152,7 @@ describe("chat titles", () => {
 		expect(await generateChatTitle({ store, sessionId: "chat-1", client, model: "local-model" })).toBe(
 			"Kitchen Renovation Budget",
 		)
-		expect(store.stmts.getSession.get("chat-1")).toMatchObject({
+		expect(store.session("chat-1")).toMatchObject({
 			name: "Kitchen Renovation Budget",
 			name_source: "generated",
 		})

@@ -1,28 +1,29 @@
+import { fixtureSession, fixtureMessage } from "../../../../../../lib/server/chat/file-test-support"
+import { chatStore } from "$lib/server/chat/file-store"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import type { SessionStmts } from "$lib/server/core/user-db"
 
 vi.mock("$lib/server/core/user-db", async () => {
 	const real = await vi.importActual<typeof import("$lib/server/core/user-db")>("$lib/server/core/user-db")
-	const handle = real.createSessionsDb(":memory:")
+	const handle = real.createUserStateDb(":memory:")
 	return {
-		createSessionsDb: real.createSessionsDb,
+		createUserStateDb: real.createUserStateDb,
 		db: handle.db,
 		stmts: handle.stmts,
-		getSessionsHandle: () => handle,
+		getUserStateHandle: () => handle,
 	}
 })
 
-let stmts: SessionStmts
+let files: ReturnType<typeof chatStore>
 const SESSION_ID = "private-route-session"
 
-beforeAll(async () => {
-	stmts = (await import("$lib/server/core/user-db")).stmts
+beforeAll(() => {
+	files = chatStore()
 })
 
 beforeEach(() => {
-	stmts.deleteSession.run(SESSION_ID)
-	stmts.insertSession.run(SESSION_ID, "Private route test", 1, 1, null)
-	stmts.insertMessage.run(SESSION_ID, "user", "hidden message", 2)
+	files.delete(SESSION_ID)
+	fixtureSession(files, SESSION_ID, "Private route test", 1, 1, null)
+	fixtureMessage(files, SESSION_ID, "user", "hidden message", 2)
 })
 
 const { POST: protect, DELETE: makePublic } = await import("./route")
@@ -46,7 +47,7 @@ describe("session privacy routes", () => {
 		const protectedSession = (await protectedResponse.json()) as { name: string; private: boolean; locked: boolean }
 		expect(protectedSession).toMatchObject({ private: true, locked: true })
 		expect(protectedSession.name).toMatch(/^[a-f0-9]{64}$/)
-		expect((stmts.getSession.get(SESSION_ID) as { meta: string }).meta).not.toContain("route password")
+		expect((files.session(SESSION_ID) as { meta: string }).meta).not.toContain("route password")
 		expect(() => messages(event("GET"))).toThrow(expect.objectContaining({ status: 423 }))
 		await expect(unlock(event("POST", { password: "wrong" }))).rejects.toMatchObject({ status: 401 })
 

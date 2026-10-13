@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import { pendingAutomationEvents } from "$lib/server/automations/event-outbox"
 import { createEventDb, type EventHandle } from "$lib/server/events/store"
 import { configurePhoneCalendars } from "./store"
@@ -80,7 +80,7 @@ describe("bidirectional phone calendar links", () => {
 	let events: EventHandle
 
 	beforeEach(() => {
-		db = createSessionsDb(":memory:").db
+		db = createUserStateDb(":memory:").db
 		events = createEventDb(":memory:")
 		configurePhoneCalendars(PHONE, [descriptor()], 1_000, db)
 	})

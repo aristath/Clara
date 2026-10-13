@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { AppHandle } from "$lib/server/core/app-db"
 import { createAppDb } from "$lib/server/core/app-db"
-import { createSessionsDb } from "$lib/server/core/user-db"
+import { createUserStateDb } from "$lib/server/core/user-db"
 import { configurePhoneContext, upsertPhoneContextObservations } from "$lib/server/phone-context/store"
 import { completePhoneDeviceCommand } from "$lib/server/phone-device/commands"
 import {
@@ -20,12 +20,12 @@ const LOCATION_ID = "11111111-1111-4111-8111-111111111111"
 
 describe("phone context tools", () => {
 	let app: AppHandle
-	let userDb: ReturnType<typeof createSessionsDb>
+	let userDb: ReturnType<typeof createUserStateDb>
 	let phoneId: number
 
 	beforeEach(() => {
 		app = createAppDb(":memory:")
-		userDb = createSessionsDb(":memory:")
+		userDb = createUserStateDb(":memory:")
 		phoneId = app.registerDevice(PHONE_KEY, "Nothing Phone", "user-1")!
 		configurePhoneContext(
 			{

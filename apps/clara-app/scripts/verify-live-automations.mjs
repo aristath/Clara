@@ -11,7 +11,7 @@ const user = requiredEnv("CLARA_AUTOMATION_USER", /^[a-zA-Z0-9_-]+$/)
 const ruleId = requiredEnv("CLARA_AUTOMATION_RULE_ID", UUID)
 const eventId = requiredEnv("CLARA_AUTOMATION_EVENT_ID", UUID)
 const claraDir = join(homedir(), ".clara")
-const sessionsPath = join(claraDir, "users", user, ".sessions.sqlite")
+const sessionsPath = join(claraDir, "users", user, ".state.sqlite")
 
 if (mode === "cleanup") {
 	cleanup()

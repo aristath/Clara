@@ -211,19 +211,16 @@ it("deduplicates retries after the server saved a request but its acknowledgemen
 it("keeps a failed server-owned head retryable and never overwrites newer composer text", async () => {
 	const sessionId = await freshSession()
 	await send("retryable")
-	const { getSessionsHandle } = await import("$lib/server/core/user-db"),
+	const { queuedRecords, updateQueueRecord } = await import("$lib/server/chat/queue-store"),
 		{ runWithUserContext } = await import("$lib/server/core/users")
 	await expect.poll(() => runs.some((run) => run.sessionId === sessionId && run.text === "retryable")).toBe(true)
 	const latest = runs.find((run) => run.sessionId === sessionId && run.text === "retryable")!
 	latest.finish()
 	await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
-	runWithUserContext("user-1", () =>
-		getSessionsHandle()
-			.db.prepare(
-				"UPDATE chat_message_queue SET status = 'failed', error = 'Temporary failure' WHERE session_id = ?",
-			)
-			.run(sessionId),
-	)
+	runWithUserContext("user-1", () => {
+		for (const row of queuedRecords().filter((row) => row.session_id === sessionId))
+			updateQueueRecord(row.id, { status: "failed", error: "Temporary failure" })
+	})
 	await page.reload()
 	await page.getByRole("button", { name: "Retry", exact: true }).waitFor()
 	await page.getByLabel("Message", { exact: true }).fill("newer typing")
@@ -272,7 +269,7 @@ it("shows a sent bubble before the server acknowledges it and keeps it exactly o
 		release()
 		expect((await receipt).status()).toBe(202)
 		await expect.poll(() => runs.some((item) => item.sessionId === sessionId)).toBe(true)
-		expect(await bubble.count()).toBe(1)
+		await expect.poll(() => bubble.count()).toBe(1)
 		runs.find((item) => item.sessionId === sessionId)!.finish()
 		await page.getByText("Reply to visible before acknowledgement", { exact: true }).waitFor()
 		expect(await bubble.count()).toBe(1)

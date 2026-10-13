@@ -20,7 +20,6 @@
 		"docs:generate": "node scripts/docs.mjs --write",
 		"docs:check": "node scripts/docs.mjs",
 		"eval:playbook": "node scripts/eval-playbook.mjs",
-		"chat:embed": "node scripts/index-chat-embeddings.mjs",
 		"web:dev": "npm run dev -w @clara/web",
 		"web:build": "npm run build -w @clara/web",
 		"web:check": "npm run check -w @clara/web",

@@ -1,21 +1,26 @@
-import { stmts, getSessionsHandle } from "../core/user-db"
+import { sessionIsLocked } from "../chat/privacy.ts"
+import { isInternalSessionMetadata } from "../chat/internal-sessions.ts"
+import { existsSync, readdirSync } from "node:fs"
+import { join } from "node:path"
+import { chatStore, chatsDirectory } from "../chat/file-store.ts"
+import { readChatRecord, writeChatRecord } from "../chat/file-records.ts"
+import { currentUserId } from "../core/users.ts"
+import { publishSyncAvailable } from "../sync/change-signal.ts"
 import type { RunViewEvent, RunViewRecord, RunViewStatus } from "./runs-view"
 
-interface RunRecordRow {
-	id: string
-	title: string
-	ref_id: string | null
-	status: RunViewStatus
-	summary: string | null
-	error: string | null
-	created_at: number
-	updated_at: number
+export interface FileRunRecord extends RunViewRecord {
+	sequenceId: number
 }
-
+function directory(userId = currentUserId()) {
+	return join(chatsDirectory(userId), ".runs")
+}
+function path(id: string, userId = currentUserId()) {
+	if (!/^[a-zA-Z0-9_-]{1,180}$/.test(id)) throw new Error("Invalid chat run ID")
+	return join(directory(userId), `${id}.json`)
+}
 export function createChatRunRecord(input: { id: string; title: string; refId?: string | null }): RunViewRecord {
 	const now = Date.now()
-	stmts.insertRunRecord.run(input.id, input.title, input.refId ?? null, "running", null, null, now, now)
-	return {
+	const record: FileRunRecord = {
 		id: input.id,
 		kind: "chat",
 		title: input.title,
@@ -25,56 +30,54 @@ export function createChatRunRecord(input: { id: string; title: string; refId?: 
 		error: null,
 		createdAt: now,
 		updatedAt: now,
+		sequenceId: chatStore().nextMessageId(),
 	}
+	writeChatRecord(path(input.id), record)
+	publishSyncAvailable(currentUserId(), "runs")
+	return record
 }
-
-export function finishChatRunRecord(id: string, status: RunViewStatus, error?: string | null): void {
-	stmts.updateRunRecord.run(status, null, error ?? null, Date.now(), id)
+export function finishChatRunRecord(
+	id: string,
+	status: RunViewStatus,
+	error?: string | null,
+	userId = currentUserId(),
+): void {
+	const record = readChatRecord<FileRunRecord>(path(id, userId))
+	if (!record) return
+	writeChatRecord(path(id, userId), { ...record, status, error: error ?? null, updatedAt: Date.now() })
+	publishSyncAvailable(userId, "runs")
 }
-
+export function allChatRunRecords(chatsRoot = chatsDirectory()): FileRunRecord[] {
+	const root = join(chatsRoot, ".runs")
+	if (!existsSync(root)) return []
+	return readdirSync(root)
+		.filter((name) => name.endsWith(".json") && !name.endsWith(".events.json"))
+		.map((name) => readChatRecord<FileRunRecord>(join(root, name))!)
+		.sort((a, b) => b.sequenceId - a.sequenceId)
+}
 export function listChatRunRecords(limit = 50): RunViewRecord[] {
-	return (stmts.listRunRecords.all(limit) as RunRecordRow[]).map(chatRunFromRow)
+	return allChatRunRecords()
+		.filter(
+			(record) =>
+				!record.refId ||
+				(!isInternalSessionMetadata(chatStore().session(record.refId)?.meta) &&
+					!(chatStore().session(record.refId) && sessionIsLocked(chatStore().session(record.refId)!))),
+		)
+		.sort((a, b) => b.updatedAt - a.updatedAt || b.sequenceId - a.sequenceId)
+		.slice(0, limit)
 }
-
-export function getChatRunRecord(id: string): RunViewRecord | null {
-	const row = stmts.getRunRecord.get(id) as RunRecordRow | undefined
-	return row ? chatRunFromRow(row) : null
+export function getChatRunRecord(id: string, includeInternal = false): RunViewRecord | null {
+	const record = readChatRecord<FileRunRecord>(path(id))
+	if (
+		!includeInternal &&
+		record?.refId &&
+		(isInternalSessionMetadata(chatStore().session(record.refId)?.meta) ||
+			(chatStore().session(record.refId) && sessionIsLocked(chatStore().session(record.refId)!)))
+	)
+		return null
+	return record
 }
-
-function chatRunFromRow(row: RunRecordRow): RunViewRecord {
-	return {
-		id: row.id,
-		kind: "chat",
-		title: row.title,
-		refId: row.ref_id,
-		status: row.status,
-		summary: row.summary,
-		error: row.error,
-		createdAt: row.created_at,
-		updatedAt: row.updated_at,
-	}
-}
-
 export function listChatRunEvents(runId: string, limit = 500): RunViewEvent[] {
-	const db = getSessionsHandle().db
-	// Older installations retain this history; current chat activity has a separate owner.
-	if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='chat_run_events'").get()) return []
-	const rows = db
-		.prepare("SELECT * FROM chat_run_events WHERE run_id=? ORDER BY created_at,id LIMIT ?")
-		.all(runId, limit) as {
-		id: number
-		run_id: string
-		event_type: string
-		payload: string
-		created_at: number
-	}[]
-	return rows.map((row) => {
-		let payload: unknown = row.payload
-		try {
-			payload = JSON.parse(row.payload)
-		} catch {
-			/* retain historical plain text */
-		}
-		return { id: row.id, runId: row.run_id, eventType: row.event_type, payload, createdAt: row.created_at }
-	})
+	const events = readChatRecord<RunViewEvent[]>(path(runId).replace(/\.json$/, ".events.json")) ?? []
+	return events.slice(0, limit)
 }

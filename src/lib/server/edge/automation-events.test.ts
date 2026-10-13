@@ -16,7 +16,7 @@ vi.mock("$lib/server/core/paths", () => ({
 }))
 
 import { pendingAutomationEvents } from "$lib/server/automations/event-outbox"
-import { getSessionsHandle } from "$lib/server/core/user-db"
+import { getUserStateHandle } from "$lib/server/core/user-db"
 import { runWithUserContext } from "$lib/server/core/users"
 import { dispatchPipeWrite } from "./bridge"
 
@@ -43,7 +43,7 @@ function payload(): Record<string, unknown> {
 beforeAll(() => mkdirSync(testPaths.root, { recursive: true }))
 
 afterAll(() => {
-	getSessionsHandle(USER).db.close()
+	getUserStateHandle(USER).db.close()
 	rmSync(testPaths.root, { recursive: true, force: true })
 })
 
@@ -66,7 +66,7 @@ describe("automation event Pipe write", () => {
 		)
 		expect(accepted).toEqual({ ok: true, ref: { accepted: 1, duplicates: 0 } })
 		const stored = runWithUserContext(USER, () =>
-			pendingAutomationEvents(getSessionsHandle().db, Date.now() + 1_000),
+			pendingAutomationEvents(getUserStateHandle().db, Date.now() + 1_000),
 		)
 		expect(stored).toHaveLength(1)
 		expect(stored[0]?.event).toMatchObject({
@@ -84,7 +84,7 @@ describe("automation event Pipe write", () => {
 		)
 		expect(replay).toEqual(accepted)
 		expect(
-			runWithUserContext(USER, () => pendingAutomationEvents(getSessionsHandle().db, Date.now() + 1_000)),
+			runWithUserContext(USER, () => pendingAutomationEvents(getUserStateHandle().db, Date.now() + 1_000)),
 		).toHaveLength(1)
 
 		const otherDevice = await dispatchPipeWrite(
@@ -96,7 +96,7 @@ describe("automation event Pipe write", () => {
 		)
 		expect(otherDevice).toEqual({ ok: true, ref: { accepted: 1, duplicates: 0 } })
 		expect(
-			runWithUserContext(USER, () => pendingAutomationEvents(getSessionsHandle().db, Date.now() + 1_000)),
+			runWithUserContext(USER, () => pendingAutomationEvents(getUserStateHandle().db, Date.now() + 1_000)),
 		).toHaveLength(2)
 
 		const purged = await dispatchPipeWrite(
@@ -108,7 +108,7 @@ describe("automation event Pipe write", () => {
 		)
 		expect(purged).toMatchObject({ ok: true, ref: { observations: 0, automationEvents: 1 } })
 		expect(
-			runWithUserContext(USER, () => pendingAutomationEvents(getSessionsHandle().db, Date.now() + 1_000)),
+			runWithUserContext(USER, () => pendingAutomationEvents(getUserStateHandle().db, Date.now() + 1_000)),
 		).toHaveLength(1)
 	})
 })

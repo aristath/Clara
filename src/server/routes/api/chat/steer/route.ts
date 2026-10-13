@@ -2,8 +2,8 @@ import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { readJsonBody } from "$lib/server/http"
 import { chatSessionIsLocked, getChatSession } from "$lib/server/chat/sessions"
 import { enqueueSteer, getSteerableChatRun } from "$lib/server/chat/runner"
-import { stmts } from "$lib/server/core/user-db"
-import { displayText, normalizeContent, serializeContent } from "$lib/types/chat"
+import { chatStore } from "$lib/server/chat/file-store"
+import { displayText, normalizeContent } from "$lib/types/chat"
 import { QueueConflictError, getChatQueueState, trySteerChatMessage } from "$lib/server/chat/message-queue"
 
 interface SteerRequestBody {
@@ -51,10 +51,9 @@ export async function POST({ request }: RequestEvent) {
 
 	// Synchronous from here on: no await between the running-check and the enqueue,
 	// so the run cannot finish in between (Node is single-threaded per tick).
-	const now = Date.now()
-	const inserted = stmts.insertMessage.run(sessionId, "user", serializeContent(normalized), now)
-	const messageId = inserted.lastInsertRowid as number
-	stmts.bumpSession.run(now, sessionId)
+	const message = chatStore().appendMessage(sessionId, "user", normalized)
+	if (!message) error(404, "Session not found")
+	const messageId = message.id
 	enqueueSteer(run, { messageId, content: normalized })
 	return json({ messageId, queued: true }, { status: 202 })
 }

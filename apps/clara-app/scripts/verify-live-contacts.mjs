@@ -29,7 +29,7 @@ while (Date.now() < pairingDeadline) {
 appDb.close()
 if (!pubkey) throw new Error("The live Contacts phone did not pair in time")
 
-const sessions = new Database(join(claraDir, "users", user, ".sessions.sqlite"))
+const sessions = new Database(join(claraDir, "users", user, ".state.sqlite"))
 const commandId = randomUUID()
 const now = Date.now()
 sessions
