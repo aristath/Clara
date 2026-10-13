@@ -50,6 +50,7 @@ interface EntryMetadata {
 	version: MessageContent["version"]
 	part: number
 	source?: "speech"
+	attributes?: Record<string, unknown>
 	unclosed?: boolean
 }
 
@@ -87,6 +88,10 @@ export function serializeMarkdownChat(chat: MarkdownChat): string {
 		const parts: (MessagePart | null)[] = content.parts.length ? content.parts : [null]
 		for (const [partIndex, part] of parts.entries()) {
 			if (part) validatePart(part)
+			const attributes =
+				part?.type === "text"
+					? Object.fromEntries(Object.entries(part).filter(([key]) => key !== "type" && key !== "text"))
+					: {}
 			const segments =
 				part?.type === "text"
 					? message.kind === "summary"
@@ -109,7 +114,7 @@ export function serializeMarkdownChat(chat: MarkdownChat): string {
 					message: messageMetadata,
 					version: content.version,
 					part: partIndex,
-					...(part?.type === "text" && part.source ? { source: part.source } : {}),
+					...(Object.keys(attributes).length ? { attributes } : {}),
 					...(segment.unclosed ? { unclosed: true } : {}),
 				}
 				const tool =
@@ -157,6 +162,14 @@ export function parseMarkdownChat(text: string): MarkdownChat {
 		if (info.message.id !== id || info.part !== partIndex || ![1, 2, 3].includes(info.version))
 			throw new Error("Chat entry metadata does not match its divider")
 		if (info.source !== undefined && info.source !== "speech") throw new Error("Invalid text source")
+		if (
+			info.attributes &&
+			(typeof info.attributes !== "object" ||
+				Array.isArray(info.attributes) ||
+				Object.hasOwn(info.attributes, "type") ||
+				Object.hasOwn(info.attributes, "text"))
+		)
+			throw new Error("Invalid text attributes")
 		if (info.unclosed !== undefined && (info.unclosed !== true || type !== "REASONING"))
 			throw new Error("Invalid reasoning metadata")
 		let message = messages.at(-1)
@@ -189,13 +202,19 @@ export function parseMarkdownChat(text: string): MarkdownChat {
 				throw new Error("Summary entry does not match message kind")
 			const text = type === "REASONING" ? `<think>${value}${info.unclosed ? "" : "</think>"}` : value
 			const prior = message.content.parts[partIndex]
+			const attributes = info.attributes ?? (info.source ? { source: info.source } : {})
 			if (prior) {
 				if (prior.type !== "text" || Number(header[6]) === 0) throw new Error("Invalid text segment order")
+				const priorAttributes = Object.fromEntries(
+					Object.entries(prior).filter(([key]) => key !== "type" && key !== "text"),
+				)
+				if (JSON.stringify(priorAttributes) !== JSON.stringify(attributes))
+					throw new Error("Conflicting text attributes")
 				prior.text += text
 			} else {
 				if (partIndex !== message.content.parts.length || Number(header[6]) !== 0)
 					throw new Error("Invalid chat part order")
-				message.content.parts.push({ type: "text", text, ...(info.source ? { source: info.source } : {}) })
+				message.content.parts.push({ ...attributes, type: "text", text })
 			}
 		} else {
 			const part = JSON.parse(value) as MessagePart
@@ -248,6 +267,7 @@ function validateMessage(message: FileChatMessage, sessionId: string): void {
 
 function validatePart(part: MessagePart): void {
 	if (!part || normalizeContent({ parts: [part] }).parts.length !== 1) throw new Error("Invalid chat part")
+	if (part.type === "text" && typeof part.text !== "string") throw new Error("Chat text must be a string")
 	if ((part.type === "tool_call" || part.type === "tool_result") && (!part.id || !part.name))
 		throw new Error("Tool entries require a call ID and name")
 }

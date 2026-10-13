@@ -149,4 +149,29 @@ describe("read-only chat migration", () => {
 		const verified = execFileSync(process.execPath, [...command, "--verify"], { encoding: "utf8" })
 		expect(verified).toContain('"verified":5')
 	})
+
+	it("preserves original attachment fields, false flags, extra metadata and JSON-looking plain text", () => {
+		const { source, destination } = fixture()
+		const db = new Database(source)
+		const parts = [
+			{ type: "text", text: "<think>Thought</think>Reply", source: "speech", legacy_label: "Original label" },
+			{
+				type: "image",
+				assetId: "image-id",
+				filename: "portrait.png",
+				mimeType: "image/png",
+				url: "/original/path",
+				legacy_caption: "Preserve this",
+				width: 1024,
+			},
+			{ type: "tool_result", id: "call", name: "inspect", result: "Exact result", isError: false },
+		]
+		db.prepare("UPDATE messages SET content=? WHERE id=2").run(JSON.stringify({ version: 2, parts }))
+		db.prepare("UPDATE messages SET content=? WHERE id=1").run('{"a":"JSON-looking user text"}')
+		db.close()
+		migrateChatDatabase(source, destination)
+		const chat = parseMarkdownChat(readFileSync(join(destination, "public.md"), "utf8"))
+		expect(chat.messages[0].content.parts).toEqual([{ type: "text", text: '{"a":"JSON-looking user text"}' }])
+		expect(chat.messages[1].content).toEqual({ version: 2, parts })
+	})
 })

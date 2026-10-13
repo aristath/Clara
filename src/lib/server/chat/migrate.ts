@@ -2,7 +2,7 @@ import Database from "better-sqlite3"
 import { createHash } from "node:crypto"
 import { existsSync, lstatSync } from "node:fs"
 import { isDeepStrictEqual } from "node:util"
-import { parseStoredContent } from "@clara/shared"
+import { textContent, type MessageContent } from "@clara/shared"
 import { FileChatStore } from "./file-store.ts"
 import {
 	parseMarkdownChat,
@@ -119,7 +119,7 @@ export function migrateChatDatabase(
 				id: row.id,
 				session_id: row.session_id,
 				role: row.role,
-				content: parseStoredContent(row.content),
+				content: legacyMessageContent(row.content),
 				created_at: row.created_at,
 				state: row.state ?? "final",
 				kind: row.kind ?? "raw",
@@ -172,4 +172,14 @@ function assertSame(expected: MarkdownChat, actual: MarkdownChat): void {
 		throw new Error(
 			`Migrated conversation '${expected.metadata.id}' differs from its source; refusing to overwrite it`,
 		)
+}
+
+function legacyMessageContent(value: string): MessageContent {
+	try {
+		const parsed = JSON.parse(value) as MessageContent
+		if (parsed && [1, 2, 3].includes(parsed.version) && Array.isArray(parsed.parts)) return parsed
+	} catch {
+		// Legacy plain text, including JSON-looking prose, remains exactly that text.
+	}
+	return textContent(value)
 }
