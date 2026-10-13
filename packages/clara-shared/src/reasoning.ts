@@ -28,3 +28,12 @@ export function resolveReasoningEffort(
 	const { levels, defaultEffort } = reasoningOptions(settings)
 	return typeof selected === "string" && levels.includes(selected) ? selected : defaultEffort
 }
+
+/** Configured levels are ordered from lowest to highest; workers default to the first. */
+export function resolveWorkerReasoningEffort(
+	settings: Pick<DeviceSettings, "reasoningLevels" | "defaultReasoningEffort">,
+	selected: unknown,
+): string | undefined {
+	const { levels } = reasoningOptions(settings)
+	return typeof selected === "string" && levels.includes(selected) ? selected : levels[0]
+}

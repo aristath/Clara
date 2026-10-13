@@ -23,6 +23,11 @@ const body = {
 			description: "Task for a tool-capable agent. Optional placeholders: {{item}}, {{index}}, {{previous}}.",
 		},
 		agent: { type: "string", description: "Optional configured agent name." },
+		reasoning_effort: {
+			type: "string",
+			description:
+				"Optional worker reasoning level for a prompt body. Defaults to the lowest configured level. Choose from the model-supported reasoning levels in Settings.",
+		},
 		system_prompt: { type: "string", description: "Optional additional worker instructions." },
 	},
 	allOf: [

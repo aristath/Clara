@@ -12,7 +12,7 @@ import { phoneNotificationCommandStatus } from "../../phone-notifications/comman
 import { object, normalizeOutcome } from "./outcome"
 import type { ToolJob } from "./store"
 import { toolResultToText, type ToolResult } from "../types"
-import { errorMessage } from "@clara/shared"
+import { errorMessage, reasoningOptions } from "@clara/shared"
 import { currentUserId } from "../../core/users"
 import { getAppHandle } from "../../core/app-db"
 import { resolvePhoneDevice } from "../phone-device"
@@ -53,6 +53,7 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal)
 	const skills = await listSkills()
 	const result = await callBuiltinTool(job.name, job.args, {
+		reasoningLevels: reasoningOptions(settings).levels,
 		signal,
 		sessionId: job.owner.sessionId,
 		parentJobId: job.id,

@@ -421,3 +421,26 @@ it("restores the chat effort on new runs and falls back when configured levels c
 	mocks.sessionMeta = null
 	expect((await prepare()).effectiveReasoningEffort).toBe("xhigh")
 })
+
+it("restores worker-specific reasoning on continuations and uses the lowest current level as fallback", async () => {
+	const { loadSettings } = await import("../core/settings")
+	const worker = {
+		system: { kind: "worker", jobId: "worker-job", ownerUserId: "ari", parentSessionId: "parent" },
+		listening_mode: "disabled",
+	}
+	const prepare = () =>
+		prepareChatExecutionContext({ sessionId: "worker", messages: [], signal: new AbortController().signal })
+	mocks.sessionMeta = JSON.stringify(worker)
+	expect((await prepare()).effectiveReasoningEffort).toBe("low")
+	mocks.sessionMeta = JSON.stringify({ ...worker, reasoning_effort: "medium" })
+	for (let i = 0; i < 2; i++) expect((await prepare()).effectiveReasoningEffort).toBe("medium")
+	vi.mocked(loadSettings).mockResolvedValueOnce({
+		...settings,
+		reasoningLevels: ["quick", "deep"],
+		defaultReasoningEffort: "deep",
+	})
+	expect((await prepare()).effectiveReasoningEffort).toBe("quick")
+	vi.mocked(loadSettings).mockResolvedValueOnce({ ...settings, reasoningLevels: [] })
+	expect((await prepare()).effectiveReasoningEffort).toBeUndefined()
+	mocks.sessionMeta = null
+})

@@ -23,6 +23,11 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 							type: "string",
 							description: "",
 						},
+						reasoning_effort: {
+							type: "string",
+							...(ctx.reasoningLevels?.length ? { enum: ctx.reasoningLevels } : {}),
+							description: "",
+						},
 						system_prompt: {
 							type: "string",
 							description: "",
@@ -85,7 +90,13 @@ export async function callContextualTool(
 		const prompt = requiredStringArg(args.prompt, "prompt")
 		const agent = optionalStringArg(args.agent, "agent")
 		const systemPrompt = optionalStringArg(args.system_prompt, "system_prompt")
-		return ctx.agentRunner(prompt, { agent, systemPrompt, ...(ctx.signal ? { signal: ctx.signal } : {}) })
+		const reasoningEffort = optionalStringArg(args.reasoning_effort, "reasoning_effort")
+		return ctx.agentRunner(prompt, {
+			agent,
+			systemPrompt,
+			...(reasoningEffort ? { reasoningEffort } : {}),
+			...(ctx.signal ? { signal: ctx.signal } : {}),
+		})
 	}
 
 	if (name === "load_skill") {

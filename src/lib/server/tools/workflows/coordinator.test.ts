@@ -325,3 +325,19 @@ it("reports an early conditional-repeat failure without claiming the limit was e
 	jobs.finish(workflow.iterations.list(job.id)[0].childId!, "failed", { ok: false, text: "iteration failed" })
 	expect((await workflow.poll(job, signal))?.text).toBe("Loop completed with unsuccessful iterations.")
 })
+
+it("preserves reasoning choices in spawn_agent and prompt loop specifications", () => {
+	expect(parseWorkflow("spawn_agent", { prompt: "Task", reasoning_effort: "medium" }).body).toEqual({
+		prompt: "Task",
+		reasoning_effort: "medium",
+	})
+	for (const name of ["foreach", "repeat"]) {
+		const args = name === "foreach" ? { items: [1] } : { count: 2 }
+		expect(parseWorkflow(name, { ...args, body: { prompt: "Task", reasoning_effort: "xhigh" } }).body).toEqual({
+			prompt: "Task",
+			reasoning_effort: "xhigh",
+		})
+	}
+	for (const value of [12, {}, ""])
+		expect(() => parseWorkflow("spawn_agent", { prompt: "Task", reasoning_effort: value })).toThrow()
+})

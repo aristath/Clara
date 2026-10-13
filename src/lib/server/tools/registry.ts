@@ -30,7 +30,7 @@ import { todoTools } from "./todos"
 import { toolJobTools } from "./jobs"
 import { loopTools } from "./loops"
 import { type BuiltinTool, type ToolContext, type ToolResult } from "./types"
-import { LOCAL_DATETIME_FORMAT } from "@clara/shared"
+import { DEFAULT_REASONING_LEVELS, LOCAL_DATETIME_FORMAT } from "@clara/shared"
 import { applyLlmStringsToToolDefinition } from "../llm/strings"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { normalizeToolArguments } from "./argument-normalization"
@@ -206,6 +206,7 @@ const toolCategories: Record<string, string> = {
 export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCompletionTool[] {
 	const vars = {
 		local_datetime_format: LOCAL_DATETIME_FORMAT,
+		available_reasoning_levels: JSON.stringify(ctx?.reasoningLevels ?? DEFAULT_REASONING_LEVELS),
 		available_skills: (ctx?.skills ?? []).map((s) => `- ${s.name}: ${s.description}`).join("\n"),
 	}
 	return [

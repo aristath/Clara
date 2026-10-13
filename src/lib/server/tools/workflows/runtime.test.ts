@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
 	create: vi.fn(),
 	call: vi.fn(),
 	denied: [] as string[],
+	reasoningLevels: ["low", "medium", "xhigh"] as string[],
+	defaultReasoningEffort: "xhigh",
 }))
 vi.mock("../../core/user-db", async (original) => {
 	const real = await original<typeof import("../../core/user-db")>()
@@ -42,6 +44,8 @@ vi.mock("../../core/settings", () => ({
 		Promise.resolve({
 			llmBaseUrl: "http://model.invalid/v1",
 			defaultModel: "test-model",
+			reasoningLevels: mocks.reasoningLevels,
+			defaultReasoningEffort: mocks.defaultReasoningEffort,
 			workspace: mocks.dir,
 			mcpServers: [{ name: "test", command: "unused" }],
 			contextCompaction: { enabled: false },
@@ -116,6 +120,8 @@ beforeEach(async () => {
 	vi.clearAllMocks()
 	requests.length = 0
 	mocks.denied = []
+	mocks.reasoningLevels = ["low", "medium", "xhigh"]
+	mocks.defaultReasoningEffort = "xhigh"
 	mocks.dir = mkdtempSync(join(tmpdir(), "clara-worker-runtime-"))
 	writeFileSync(join(mocks.dir, "source.txt"), "FILE_MARKER")
 	const { createSessionsDb } = await import("../../core/user-db")
@@ -344,7 +350,11 @@ it("bounds job controls and loop pages while keeping canonical results available
 	expect((directRows[0].result.data!.large as string).length).toBe(20_000)
 })
 it("runs builtins, MCP, nested agents and nested loops through the normal persistent chat runner", async () => {
-	const result = await dispatch("spawn_agent", { prompt: "worker-all-tools", system_prompt: "WORKER_MARKER" }, "wait")
+	const result = await dispatch(
+		"spawn_agent",
+		{ prompt: "worker-all-tools", system_prompt: "WORKER_MARKER", reasoning_effort: "xhigh" },
+		"wait",
+	)
 	expect(result).toMatchObject({ ok: true, data: { json: { done: true } } })
 	expect(mocks.call).toHaveBeenCalledTimes(3)
 	expect(mocks.call.mock.calls.map((args: unknown[]) => args[0])).toEqual([
@@ -355,6 +365,9 @@ it("runs builtins, MCP, nested agents and nested loops through the normal persis
 	const first = requests.find((request) =>
 		request.messages.some((message) => message.content === "worker-all-tools"),
 	)!
+	expect(first.reasoning_effort).toBe("xhigh")
+	const nested = requests.find((request) => request.messages.some((message) => message.content === "nested-leaf"))!
+	expect(nested.reasoning_effort).toBe("low")
 	for (const marker of ["WORKER_MARKER", "SOUL_MARKER", "USER_MARKER"])
 		expect(first.messages[0].content).toContain(marker)
 	expect(
@@ -628,3 +641,49 @@ it("routes background child failure into the worker context and acknowledges it 
 	).toBe(true)
 	expect(service.getToolJobExecutor().store.failures("parent")).toHaveLength(0)
 }, 15000)
+
+it("defaults subagents to the lowest configured level rather than the parent's choice", async () => {
+	mocks.handle.stmts.updateSessionMeta.run(JSON.stringify({ reasoning_effort: "xhigh" }), 1, "parent")
+	mocks.reasoningLevels = ["quick", "deep"]
+	mocks.defaultReasoningEffort = "deep"
+	const result = await dispatch("spawn_agent", { prompt: "effort-default" }, "wait")
+	expect(result.ok).toBe(true)
+	expect(requests[0].reasoning_effort).toBe("quick")
+})
+
+it("persists an explicit reasoning level in repeated workers and uses it on every request", async () => {
+	const result = await dispatch(
+		"repeat",
+		{ count: 2, body: { prompt: "effort-loop {{index}}", reasoning_effort: "medium" } },
+		"wait",
+	)
+	expect(result).toMatchObject({ ok: true, data: { completed: 2 } })
+	expect(requests).toHaveLength(2)
+	for (const request of requests) expect(request.reasoning_effort).toBe("medium")
+	const rows = mocks.handle.db.prepare("SELECT meta FROM sessions WHERE id LIKE 'system_worker_%'").all() as {
+		meta: string
+	}[]
+	expect(rows).toHaveLength(1)
+	expect(JSON.parse(rows[0].meta)).toMatchObject({ reasoning_effort: "medium", system: { iteration: 1 } })
+})
+
+it("uses the requested effort for each foreach worker", async () => {
+	const result = await dispatch(
+		"foreach",
+		{ items: [1, 2], body: { prompt: "effort-item {{item}}", reasoning_effort: "medium" } },
+		"wait",
+	)
+	expect(result.ok).toBe(true)
+	for (const request of requests) expect(request.reasoning_effort).toBe("medium")
+})
+
+it("omits worker effort when the configured model has no reasoning levels", async () => {
+	mocks.reasoningLevels = []
+	await dispatch("spawn_agent", { prompt: "effort-disabled", reasoning_effort: "xhigh" }, "wait")
+	expect(requests[0]).not.toHaveProperty("reasoning_effort")
+})
+
+it("forwards programmatic subagent choices through the durable worker job", async () => {
+	await runtime.runAgentJob("effort-programmatic", { reasoningEffort: "medium", parentSessionId: "parent" })
+	expect(requests[0].reasoning_effort).toBe("medium")
+})

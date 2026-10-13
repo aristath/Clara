@@ -17,6 +17,8 @@ export interface WorkerSessionMetadata {
 		profile?: ToolPermissionProfileId
 		workspace?: string
 	}
+	/** Worker-specific selection; omission uses the lowest configured level. */
+	reasoning_effort?: string
 	listening_mode: "disabled"
 }
 export function parseWorkerSessionMetadata(meta: string | null | undefined): WorkerSessionMetadata | null {
@@ -29,6 +31,7 @@ export function parseWorkerSessionMetadata(meta: string | null | undefined): Wor
 			typeof value.system.ownerUserId !== "string"
 		)
 			return null
+		if (value.reasoning_effort !== undefined && typeof value.reasoning_effort !== "string") return null
 		for (const key of ["parentSessionId", "agent", "systemPrompt", "workspace"] as const) {
 			if (value.system[key] !== undefined && typeof value.system[key] !== "string") return null
 		}

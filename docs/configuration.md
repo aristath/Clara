@@ -42,8 +42,9 @@ trusted override, chat fails before dispatch.
 The chat topbar's **Reasoning level** selector saves a choice per conversation in
 server-side session metadata (`reasoning_effort`). It applies to the next chat run,
 including goal/job continuations, and survives refresh and restart. Worker runs
-inherit the originating chat's choice. In Settings, edit **Reasoning levels** as
-comma-separated model-supported values and choose a **Default reasoning level**.
+use their own optional `reasoning_effort`, defaulting to the lowest available
+level rather than the parent chat's choice. In Settings, edit **Reasoning levels** as
+comma-separated model-supported values ordered lowest to highest and choose a **Default reasoning level**.
 Defaults for Qwen3.8-27B are `low, medium, xhigh`, with `xhigh` selected by default.
 An override no longer present in the configured list falls back to the default.
 An empty list hides the selector and omits `reasoning_effort` from chat requests,

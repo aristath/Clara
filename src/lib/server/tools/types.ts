@@ -21,6 +21,7 @@ export interface ToolResult {
 }
 
 export interface AgentRunOpts {
+	reasoningEffort?: string
 	agent?: string
 	systemPrompt?: string
 	signal?: AbortSignal
@@ -46,6 +47,8 @@ export interface ToolContext {
 	sessionId?: string
 	parentJobId?: string
 	parentIteration?: number
+	/** Model-supported effort names, ordered lowest to highest. */
+	reasoningLevels?: string[]
 	agentRunner?: (prompt: string, opts?: AgentRunOpts) => Promise<string>
 }
 
