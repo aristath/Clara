@@ -7,6 +7,8 @@ export interface FileChatMessage {
 	content: MessageContent
 	created_at: number
 	state: "streaming" | "final"
+	/** Old summaries remain archived during migration, but never enter rolling context. */
+	kind?: "raw" | "summary"
 	finalized_at?: number | null
 	request_id?: string
 	reaction?: string
@@ -40,6 +42,7 @@ const TYPES = new Set([
 	"VIDEO",
 	"EXTERNAL-CONTEXT",
 	"EMPTY",
+	"CONTEXT-SUMMARY",
 ])
 
 interface EntryMetadata {
@@ -86,7 +89,9 @@ export function serializeMarkdownChat(chat: MarkdownChat): string {
 			if (part) validatePart(part)
 			const segments =
 				part?.type === "text"
-					? textSegments(part.text)
+					? message.kind === "summary"
+						? [{ type: "CONTEXT-SUMMARY", body: part.text }]
+						: textSegments(part.text)
 					: [
 							{
 								type: part
@@ -179,7 +184,9 @@ export function parseMarkdownChat(text: string): MarkdownChat {
 		const value = unescapeBody(escaped.slice(0, -1))
 		if (type === "EMPTY") {
 			if (value || message.content.parts.length || partIndex !== 0) throw new Error("Invalid empty chat message")
-		} else if (type === "MESSAGE" || type === "REASONING") {
+		} else if (type === "MESSAGE" || type === "REASONING" || type === "CONTEXT-SUMMARY") {
+			if ((type === "CONTEXT-SUMMARY") !== (message.kind === "summary"))
+				throw new Error("Summary entry does not match message kind")
 			const text = type === "REASONING" ? `<think>${value}${info.unclosed ? "" : "</think>"}` : value
 			const prior = message.content.parts[partIndex]
 			if (prior) {
@@ -230,6 +237,7 @@ function validateMessage(message: FileChatMessage, sessionId: string): void {
 		message.session_id !== sessionId ||
 		!["user", "assistant"].includes(message.role) ||
 		!["streaming", "final"].includes(message.state) ||
+		(message.kind !== undefined && !["raw", "summary"].includes(message.kind)) ||
 		!Number.isSafeInteger(message.created_at) ||
 		!Number.isFinite(new Date(message.created_at).getTime()) ||
 		![1, 2, 3].includes(message.content.version) ||

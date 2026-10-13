@@ -25,7 +25,9 @@ Text is readable Markdown. Reasoning inside `<think>` tags is stored in separate
 `REASONING` entries and reconstructs exactly, including unfinished streaming
 reasoning. Tool calls, responses, attachments and external-context parts retain
 their structured JSON; binary media remains in the existing asset store. Empty
-streaming messages have an `EMPTY` entry. File order is authoritative.
+streaming messages have an `EMPTY` entry. Migrated legacy summaries have
+`CONTEXT-SUMMARY` entries; they remain in the archive and are excluded from rolling
+context. File order is authoritative.
 
 A content line matching zero or more backslashes followed by
 `=== CHAT DIVIDER: ` receives one additional leading backslash. Parsing removes
@@ -58,3 +60,15 @@ reactions, and compare source records against parsed destination files. It must 
 restartable without overwriting a conversation modified after migration. Existing
 SQLite records remain intact for safekeeping. Production migration follows the
 deployed cutover, with chat writes quiesced for that boundary.
+
+The migration script is [scripts/migrate-chats.mjs](../scripts/migrate-chats.mjs).
+Use Node 24 or newer. All user directories are included by default; `--user ID`
+restricts an inspection to one owner. `--root PATH` selects an alternate Clara data
+root for rehearsal. `--dry-run` validates conversion without writing chat files;
+`--verify` requires every destination file to exist and match the source.
+
+```sh
+node scripts/migrate-chats.mjs --dry-run
+node scripts/migrate-chats.mjs
+node scripts/migrate-chats.mjs --verify
+```
