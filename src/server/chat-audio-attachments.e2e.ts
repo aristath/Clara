@@ -117,6 +117,7 @@ beforeAll(async () => {
 		CLARA_SCOPE_ID: "clara",
 		GLOBAL_TASK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
+		TASKS_DIR: claraDir + "/tasks",
 	}))
 	vi.doMock("$lib/server/integrations/tts", () => ({
 		generateSpeech: () => Promise.resolve(wav),

@@ -1,8 +1,9 @@
 # Core automations
 
 Current automations are structured rules in the active user's `.sessions.sqlite`.
-They replace the removed Markdown task/workflow/step registry. Device-global
-coordination does not mean rules are stored in `app.sqlite`. Each user's global
+The restored [task pipelines](tasks.md) remain a separate runtime for executable
+procedures. Device-global coordination does not mean automation rules are stored
+in `app.sqlite`. Each user's global
 rules can be shared with their paired phones; device-scoped rules bind an exact
 paired device. [store.ts](../src/lib/server/automations/store.ts) owns the contract.
 

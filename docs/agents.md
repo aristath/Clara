@@ -53,7 +53,9 @@ The [contextual implementation](../src/lib/server/tools/contextual.ts) also expo
 Agent execution is implemented by [the LLM agent modules](../src/lib/server/llm/agent)
 and the [tool-loop adapter](../src/lib/server/llm/tool-loop.ts). Durable autonomy
 uses the normal persistent chat path; automation `ask_clara` generates bounded
-reasoning without tools. There is no Markdown task/MAGI-step registry.
+reasoning without tools. The restored [task pipeline](tasks.md) supports the
+original inline MAGI steps and folder `magi()` helper through this tool-loop
+adapter.
 
 `GET /api/agents` lists available agent definitions. The repo has no agent
 CRUD HTTP endpoints; shared custom agents are files. See [skills](skills.md),

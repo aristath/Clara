@@ -11,13 +11,20 @@ import { appRoot } from "$lib/server/core/app-root"
 import packageMetadata from "../../../../../package.json"
 import { audioTranscriptionStatus } from "$lib/server/audio/transcription"
 import type { Settings } from "$lib/types/settings"
+import { listTaskEntries } from "$lib/server/tasks/definitions"
+import type { InvalidTaskDefinition, TaskDefinitionEntry } from "$lib/types/task"
 
 const execFileAsync = promisify(execFile)
 
+function isInvalidTaskEntry(task: TaskDefinitionEntry): task is InvalidTaskDefinition {
+	return task.invalid === true
+}
+
 export async function GET() {
 	const settings = expandSettings(await loadSettings())
-	const [health, disk, mcpResult, audioTranscription] = await Promise.allSettled([
+	const [health, tasks, disk, mcpResult, audioTranscription] = await Promise.allSettled([
 		checkLLMHealth(settings.llmBaseUrl, settings.llmApiKey),
+		Promise.resolve(listTaskEntries()),
 		readDisk(),
 		readMcpDiagnostics(settings.mcpServers ?? []),
 		audioTranscriptionStatus(),
@@ -25,6 +32,10 @@ export async function GET() {
 	const llm =
 		health.status === "fulfilled" ? health.value : { ok: false, models: [], error: errorMessage(health.reason) }
 	const model = settings.defaultModel
+	const taskList = tasks.status === "fulfilled" ? tasks.value : []
+	const invalidTasks = taskList.filter(isInvalidTaskEntry)
+	const validTasks = taskList.filter((task) => !isInvalidTaskEntry(task))
+	const chatMemoryTask = validTasks.find((task) => task.id === "chat-memory-review")
 	return json({
 		now: Date.now(),
 		core: { version: packageMetadata.version },
@@ -35,6 +46,7 @@ export async function GET() {
 			contextSize: settings.contextSize,
 			contextCompaction: settings.contextCompaction ?? null,
 			workspace: settings.workspace,
+			postRunHook: settings.postRunHook ?? null,
 			memoryContext: settings.memoryContext ?? null,
 		},
 		llm,
@@ -46,6 +58,15 @@ export async function GET() {
 			(health.status === "fulfilled" ? health.value.modelCapabilities?.[model] : undefined) ??
 			modelCapabilitiesFor(model),
 		recommendedModels: recommendedModels(llm.models),
+		tasks:
+			tasks.status === "fulfilled"
+				? {
+						ok: invalidTasks.length === 0,
+						count: validTasks.length,
+						invalid: invalidTasks.length,
+						errors: invalidTasks.map((task) => ({ id: task.id, error: task.error })),
+					}
+				: { ok: false, error: errorMessage(tasks.reason) },
 		memory: {
 			context: settings.memoryContext ?? {
 				enabled: true,
@@ -55,6 +76,9 @@ export async function GET() {
 				timeoutMs: 1800,
 			},
 			chatEmbeddings: readChatEmbeddingStats({ settings }),
+			reviewTask: chatMemoryTask
+				? { id: chatMemoryTask.id, enabled: chatMemoryTask.enabled, schedule: chatMemoryTask.schedule }
+				: null,
 		},
 		mcp:
 			mcpResult.status === "fulfilled"

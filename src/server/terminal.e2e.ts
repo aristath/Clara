@@ -19,6 +19,7 @@ beforeAll(async () => {
 		CLARA_SCOPE_ID: "clara",
 		GLOBAL_TASK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
+		TASKS_DIR: root + "/tasks",
 	}))
 	const { createApp } = await import("./app")
 	const { serve } = await import("@hono/node-server")

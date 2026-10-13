@@ -34,6 +34,12 @@ export const queryKeys = {
 		stats: ["memory-stats"] as const,
 	},
 
+	runs: {
+		all: ["runs"] as const,
+		detailAll: ["run"] as const,
+		detail: (id: string | null) => ["run", id] as const,
+	},
+
 	sessions: {
 		all: ["sessions"] as const,
 		list: (archived = false) => ["sessions", archived] as const,
@@ -46,5 +52,11 @@ export const queryKeys = {
 		status: ["pipe", "status"] as const,
 		qr: ["pipe", "qr"] as const,
 		devices: ["pipe", "devices"] as const,
+	},
+	tasks: {
+		all: ["tasks"] as const,
+		detail: (id: string | null) => ["task", id] as const,
+		files: (id: string | null) => ["task-files", id] as const,
+		file: (id: string | null, name: string | null) => ["task-file", id, name] as const,
 	},
 }

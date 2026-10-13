@@ -47,18 +47,7 @@ describe("tool permissions", () => {
 		})
 
 		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
-	})
-
-	it("drops legacy tasks-profile entries from saved settings", () => {
-		const permissions = normalizeToolPermissions({
-			profiles: {
-				chat: { default: "allow", tools: {} },
-				tasks: { default: "allow", tools: { run_shell: "deny" } },
-			},
-		})
-
-		expect((permissions.profiles as Record<string, unknown>).tasks).toBeUndefined()
-		expect(isToolAllowed({ toolPermissions: permissions }, "chat", "run_shell")).toBe(true)
+		expect(isToolAllowed({ toolPermissions: permissions }, "tasks", "run_shell")).toBe(true)
 	})
 
 	it("drops the obsolete autonomy profile because scheduled turns use chat permissions", () => {

@@ -1,9 +1,19 @@
 {
-	"media_list": { "mode": "wait" },
-	"conversation_memory_read": { "mode": "wait" },
-	"conversation_memory_write": { "mode": "wait" },
-	"media_get": { "mode": "wait" },
-	"view_image": { "mode": "wait" },
+	"media_list": {
+		"mode": "wait"
+	},
+	"conversation_memory_read": {
+		"mode": "wait"
+	},
+	"conversation_memory_write": {
+		"mode": "wait"
+	},
+	"media_get": {
+		"mode": "wait"
+	},
+	"view_image": {
+		"mode": "wait"
+	},
 	"save_media": {
 		"mode": "wait"
 	},
@@ -1752,6 +1762,21 @@
 		"mode": "wait"
 	},
 	"goal_complete": {
+		"mode": "wait"
+	},
+	"list_tasks": {
+		"mode": "wait"
+	},
+	"run_task": {
+		"mode": "wait"
+	},
+	"read_task_run": {
+		"mode": "wait"
+	},
+	"get_available_assets_tags": {
+		"mode": "wait"
+	},
+	"media_update": {
 		"mode": "wait"
 	}
 }

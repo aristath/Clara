@@ -32,6 +32,9 @@ vi.mock("./paths.ts", () => ({
 	get GLOBAL_TASK_USER_ID() {
 		return "clara"
 	},
+	get TASKS_DIR() {
+		return join(mockState.root, "tasks")
+	},
 }))
 
 vi.mock("./users.ts", () => ({
@@ -164,6 +167,7 @@ describe("settings ownership", () => {
 			urlSummarizerBaseUrl: "http://iota.example:8890",
 			activityHeartbeatMs: 1800,
 			mcpServers: [{ name: "search", command: "node" }],
+			postRunHook: { taskId: "retrospective" },
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },
@@ -186,6 +190,7 @@ describe("settings ownership", () => {
 			urlSummarizerBaseUrl: "http://iota.example:8890",
 			activityHeartbeatMs: 1800,
 			mcpServers: [{ name: "search", command: "node" }],
+			postRunHook: { taskId: "retrospective" },
 			autonomy: {
 				generic: { enabled: false, intervalMs: 900000, minIdleMs: 120000 },
 				user: { enabled: true, intervalMs: 300000, minIdleMs: 0 },

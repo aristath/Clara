@@ -74,10 +74,9 @@ user/endpoint options before writing an index. Soul/reaction and memory-review
 scripts operate on real stored user data. Their existence is not a reason to run
 them during an ordinary code check.
 
-`npm run eval:task` still points at a legacy helper for removed `/api/tasks`
-routes. It is not a supported automation validation command. Current automation
-schemas, APIs, and tests are under [automations](../src/lib/server/automations).
-This leftover script is documented as technical debt rather than a working workflow.
+`npm run eval:task` targets the restored `/api/tasks` routes. It executes a real
+pipeline and requires an isolated development instance for verification; ordinary
+unit and browser checks do not run production research tasks.
 
 ## Keeping docs current
 

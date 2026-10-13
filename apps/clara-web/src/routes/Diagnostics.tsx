@@ -130,7 +130,7 @@ export function Diagnostics() {
 			<Group justify="space-between" align="flex-start">
 				<div>
 					<Text c="dimmed" size="sm">
-						Service, scheduler, MCP, memory, and disk state
+						Service, MCP, memory, and disk state
 					</Text>
 				</div>
 				<Group gap="xs">
@@ -296,7 +296,7 @@ function ActivityStreamCard({
 }) {
 	return (
 		<Card className="panel activity-card">
-			<Group justify="space-between" className="scheduler-card-head">
+			<Group justify="space-between" className="diagnostics-card-head">
 				<div>
 					<Text size="xs" fw={800} c="dimmed" tt="uppercase">
 						Live Activity

@@ -42,6 +42,7 @@ describe("deviceSettingsFromSettings", () => {
 				generic: { enabled: false, intervalMs: 1000, minIdleMs: 2000 },
 				user: { enabled: true, intervalMs: 3000, minIdleMs: 4000 },
 			},
+			postRunHook: { taskId: "after-run" },
 			memoryStore: { mem0: { userId: "user-1" } },
 			contextSize: 8192,
 			workspace: "/tmp/clara-workspace",
@@ -58,6 +59,7 @@ describe("deviceSettingsFromSettings", () => {
 			toolPermissions: settings.toolPermissions,
 			toolIntentGuard: settings.toolIntentGuard,
 			autonomy: settings.autonomy,
+			postRunHook: settings.postRunHook,
 			memoryStore: settings.memoryStore,
 		})
 	})

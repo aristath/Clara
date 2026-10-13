@@ -10,6 +10,8 @@ import {
 	type ChatContextUsage,
 	type ChatStreamEvent,
 } from "./types.ts"
+import type { TaskLiveStreamEvent, TaskRunViewEffect, TaskRunViewState, TaskRunStatus } from "./types.ts"
+import { formatLocalDateTime } from "./local-datetime.ts"
 
 export const STRUCTURED_CHAT_STREAM_HEADER = "X-Clara-Chat-Stream"
 export const STRUCTURED_CHAT_STREAM_VALUE = "structured"
@@ -258,6 +260,42 @@ export async function readChatStream(
 	return { type: "message", content }
 }
 
+export function parseTaskRunStreamLine(rawLine: string): TaskLiveStreamEvent | null {
+	const line = rawLine.replace(/\r$/, "")
+	if (!line.startsWith("data: ")) return null
+	try {
+		return JSON.parse(line.slice(6)) as TaskLiveStreamEvent
+	} catch {
+		return null
+	}
+}
+
+export async function readTaskRunStream(
+	body: ReadableStream<Uint8Array>,
+	onEvent: (event: TaskLiveStreamEvent) => void,
+): Promise<void> {
+	const reader = body.getReader()
+	const decoder = new TextDecoder()
+	let buffer = ""
+	while (true) {
+		const { done, value } = await reader.read()
+		if (done) break
+		buffer += decoder.decode(value, { stream: true })
+		const lines = buffer.split("\n")
+		buffer = lines.pop() ?? ""
+		for (const line of lines) {
+			const event = parseTaskRunStreamLine(line)
+			if (event) onEvent(event)
+		}
+	}
+
+	buffer += decoder.decode()
+	if (buffer.trim()) {
+		const event = parseTaskRunStreamLine(buffer)
+		if (event) onEvent(event)
+	}
+}
+
 export async function readActivityStream(
 	body: ReadableStream<Uint8Array>,
 	onEvent: (event: ActivityEnvelope) => void,
@@ -288,6 +326,88 @@ export async function readActivityStream(
 		if (event) onEvent(event)
 	}
 }
+
+export function initialTaskRunViewState(status: TaskRunStatus = "idle"): TaskRunViewState {
+	return {
+		status,
+		error: "",
+		log: [],
+		liveOutput: "",
+	}
+}
+
+export function applyTaskRunEvent(
+	state: TaskRunViewState,
+	event: TaskLiveStreamEvent,
+	nowText = formatLocalDateTime(),
+): { state: TaskRunViewState; effect?: TaskRunViewEffect } {
+	const next: TaskRunViewState = {
+		status: state.status,
+		error: state.error,
+		log: state.log,
+		liveOutput: state.liveOutput,
+	}
+	const append = (line: string) => {
+		next.log = [...next.log, line]
+	}
+
+	switch (event.type) {
+		case "live-stream:truncated":
+			append(`! ${event.dropped} earlier event${event.dropped === 1 ? "" : "s"} dropped before reconnect`)
+			break
+		case "node:start":
+			append(`> ${event.label}`)
+			next.liveOutput = ""
+			break
+		case "node:waiting":
+			append(`... ${event.label}: ${event.reason === "work_queue" ? "queued" : "waiting for agent idle"}`)
+			break
+		case "node:token":
+			next.liveOutput += event.text
+			break
+		case "node:complete":
+			append(`✓ ${event.label}`)
+			break
+		case "node:warn":
+			append(`! ${event.label}: ${event.warning}`)
+			break
+		case "node:error":
+			append(`✗ ${event.label}`)
+			next.error = event.error
+			break
+		case "magi:output":
+			return {
+				state: next,
+				effect: {
+					magiOutput: {
+						stepId: event.id,
+						label: event.label,
+						output: event.output,
+						timestamp: nowText,
+					},
+				},
+			}
+		case "done":
+			next.status = next.error ? "error" : "done"
+			append("-- done --")
+			break
+		case "cancelled":
+			next.status = "cancelled"
+			next.error = ""
+			append("-- cancelled --")
+			break
+		case "error":
+			next.status = "error"
+			next.error = event.error
+			break
+		case "node:skip":
+			append(`- ${event.label}`)
+			break
+	}
+
+	return { state: next }
+}
+
 function numericTokenCount(value: unknown): number | null {
 	return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null
 }

@@ -89,6 +89,10 @@ export function SettingsView() {
 		queryKey: queryKeys.health,
 		queryFn: () => clara.health.get(),
 	})
+	const tasksQuery = useQuery({
+		queryKey: queryKeys.tasks.all,
+		queryFn: () => clara.tasks.list(),
+	})
 	const toolsQuery = useQuery({
 		queryKey: queryKeys.tools,
 		queryFn: () => clara.tools.catalog(),
@@ -148,6 +152,15 @@ export function SettingsView() {
 		)
 		return [...new Set([...current, ...models])].map((model) => ({ value: model, label: model }))
 	}, [draft?.contextCompactionModel, draft?.defaultModel, healthQuery.data?.llm?.models])
+	const taskOptions = useMemo(() => {
+		const tasks = tasksQuery.data ?? []
+		const current = draft?.postRunHookTaskId
+			? [{ value: draft.postRunHookTaskId, label: `${draft.postRunHookTaskId} (current)` }]
+			: []
+		const options = tasks.map((task) => ({ value: task.id, label: task.name }))
+		const byValue = new Map([...current, ...options].map((option) => [option.value, option]))
+		return [{ value: "", label: "None" }, ...byValue.values()]
+	}, [draft?.postRunHookTaskId, tasksQuery.data])
 
 	const saveMutation = useMutation({
 		mutationFn: async (current: SettingsDraft) => {
@@ -235,6 +248,7 @@ export function SettingsView() {
 			identityQuery.refetch(),
 			heartbeatQuery.refetch(),
 			healthQuery.refetch(),
+			tasksQuery.refetch(),
 			toolsQuery.refetch(),
 		])
 	}
@@ -706,6 +720,13 @@ export function SettingsView() {
 									label="Workspace"
 									value={draft.workspace}
 									onChange={(event) => patch({ workspace: event.currentTarget.value })}
+								/>
+								<Select
+									label="Post-run hook task"
+									searchable
+									data={taskOptions}
+									value={draft.postRunHookTaskId}
+									onChange={(value) => patch({ postRunHookTaskId: value ?? "" })}
 								/>
 							</Stack>
 						</Card>
@@ -1769,6 +1790,7 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		contextCompactionSummaryMaxTokens: contextCompaction.summaryMaxTokens ?? 8_000,
 		workspace: settings.workspace ?? "",
 		soulUpdateEnabled: settings.soulUpdate?.enabled !== false,
+		postRunHookTaskId: settings.postRunHook?.taskId ?? "",
 		soul: identity.soul ?? "",
 		user: identity.user ?? "",
 		heartbeatInstructions,
@@ -1869,6 +1891,7 @@ function payloadFromDraft(
 			},
 		},
 	}
+	if (draft.postRunHookTaskId) device.postRunHook = { taskId: draft.postRunHookTaskId }
 
 	const preferences: UserPreferences = {
 		defaultBreathingPreset: draft.defaultBreathingPreset,

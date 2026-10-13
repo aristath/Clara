@@ -37,9 +37,13 @@ beforeAll(async () => {
 		CLARA_DIR: claraDir,
 		SHARED_DIR: join(claraDir, "shared"),
 		USERS_DIR: join(claraDir, "users"),
+		TASKS_DIR: join(claraDir, "tasks"),
 		CLARA_SCOPE_ID: "clara",
 		GLOBAL_TASK_USER_ID: "clara",
 		SHARED_MEMORY_USER_ID: "clara",
+	}))
+	vi.doMock("$lib/server/tasks/queue-worker", () => ({
+		ensureTaskQueueStarted: vi.fn(() => Promise.resolve()),
 	}))
 
 	const { createApp } = await import("./app")
@@ -70,6 +74,7 @@ afterAll(async () => {
 	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
 	if (claraDir) rmSync(claraDir, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
+	vi.doUnmock("$lib/server/tasks/queue-worker")
 })
 
 async function offenders(): Promise<Offender[]> {

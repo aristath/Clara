@@ -1,5 +1,5 @@
-import { stmts } from "../core/user-db"
-import type { RunViewRecord, RunViewStatus } from "./runs-view"
+import { stmts, getSessionsHandle } from "../core/user-db"
+import type { RunViewEvent, RunViewRecord, RunViewStatus } from "./runs-view"
 
 interface RunRecordRow {
 	id: string
@@ -53,4 +53,28 @@ function chatRunFromRow(row: RunRecordRow): RunViewRecord {
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
 	}
+}
+
+export function listChatRunEvents(runId: string, limit = 500): RunViewEvent[] {
+	const db = getSessionsHandle().db
+	// Older installations retain this history; current chat activity has a separate owner.
+	if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='chat_run_events'").get()) return []
+	const rows = db
+		.prepare("SELECT * FROM chat_run_events WHERE run_id=? ORDER BY created_at,id LIMIT ?")
+		.all(runId, limit) as {
+		id: number
+		run_id: string
+		event_type: string
+		payload: string
+		created_at: number
+	}[]
+	return rows.map((row) => {
+		let payload: unknown = row.payload
+		try {
+			payload = JSON.parse(row.payload)
+		} catch {
+			/* retain historical plain text */
+		}
+		return { id: row.id, runId: row.run_id, eventType: row.event_type, payload, createdAt: row.created_at }
+	})
 }

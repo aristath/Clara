@@ -59,12 +59,16 @@ export const filesystemTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ path, offset, max_chars }) =>
-			readFileChunk(
+		execute: async ({ path, offset, max_chars }, ctx) => {
+			// Original deterministic task calls consume the complete raw file as data.
+			if (ctx?.taskId && !ctx.modelFacing && offset === undefined && max_chars === undefined)
+				return readFile(requiredStringArg(path, "path"), "utf-8")
+			return readFileChunk(
 				requiredStringArg(path, "path"),
 				pagingInteger(offset, "offset", 0),
 				pagingInteger(max_chars, "max_chars", DEFAULT_READ_CHARACTERS, 1, MAX_READ_CHARACTERS),
-			),
+			)
+		},
 	},
 
 	{
