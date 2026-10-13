@@ -5,6 +5,21 @@ import { describe, expect, it } from "vitest"
 import { filesystemTools, readFileChunk } from "./filesystem"
 
 describe("read_file", () => {
+	it("preserves complete raw JSON for deterministic task callers while model reads remain paged", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-task-read-file-"))
+		const path = join(dir, "result.json")
+		try {
+			const content = JSON.stringify({ values: Array.from({ length: 10_000 }, (_, index) => index) })
+			writeFileSync(path, content)
+			const tool = filesystemTools.find((entry) => entry.name === "read_file")!
+			expect(await tool.execute({ path }, { taskId: "research" })).toBe(content)
+			const model = await tool.execute({ path }, { taskId: "research", modelFacing: true })
+			if (typeof model === "string") throw new Error("Model reads must retain paging metadata")
+			expect(typeof model.data?.nextOffset).toBe("number")
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
 	it("reads unicode text by character offset and returns a continuation offset", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "clara-read-file-"))
 		const path = join(dir, "result.txt")

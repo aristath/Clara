@@ -630,37 +630,11 @@ pre code {
 	color: light-dark(#7b1d1d, #ffb6b6);
 }
 
-.schedule-panel {
+.task-metadata-panel {
 	padding: 0.8rem 0.9rem;
 	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
 	max-height: 19rem;
 	overflow: auto;
-}
-
-.schedule-editor-react {
-	min-width: 0;
-}
-
-.schedule-summary {
-	min-width: 0;
-}
-
-.schedule-summary code {
-	overflow-wrap: anywhere;
-}
-
-.cron-field-row {
-	display: grid;
-	grid-template-columns: minmax(4.5rem, 6rem) minmax(0, 1fr);
-	gap: 0.6rem;
-	align-items: start;
-}
-
-.cron-option-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-	gap: 0.35rem 0.7rem;
-	min-width: 0;
 }
 
 .task-editor-body {
@@ -1255,8 +1229,7 @@ pre code {
 	gap: 1rem;
 }
 
-.diagnostics-card,
-.scheduler-card {
+.diagnostics-card {
 	min-width: 0;
 }
 
@@ -1276,18 +1249,9 @@ pre code {
 	border-color: light-dark(rgba(142, 37, 37, 0.28), rgba(255, 124, 124, 0.2));
 }
 
-.scheduler-card {
-	padding: 0;
-	overflow: hidden;
-}
-
-.scheduler-card-head {
+.diagnostics-card-head {
 	padding: 0.8rem 0.9rem;
 	border-bottom: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
-}
-
-.scheduler-card-head.sub {
-	border-top: 1px solid light-dark(rgba(18, 24, 22, 0.1), rgba(229, 222, 205, 0.08));
 }
 
 .diagnostics-table td,
@@ -1443,8 +1407,7 @@ pre code {
 	}
 
 	.task-layout,
-	.task-editor-body,
-	.cron-field-row {
+	.task-editor-body {
 		grid-template-columns: 1fr;
 	}
 

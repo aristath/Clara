@@ -118,3 +118,12 @@ independent admission. Breathing generation is CPU-only. See [images](images.md)
 
 [Storage](storage.md) is the current persistence map. Older proposals and audits
 are indexed separately as history, not current runtime specifications.
+
+## Restored task pipelines
+
+`src/lib/server/tasks/` preserves the original Markdown and folder orchestrator
+runtime, and `src/lib/server/scheduling/` preserves its device-wide scheduling
+and durable queue. Tasks and runs use the original `app.sqlite` stores and
+Tasks permission profile. They are distinct from user-owned automation rules
+and the current tool-job/worker runtime. See [tasks](tasks.md) and
+[task queue](task-queue.md).

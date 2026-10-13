@@ -22,6 +22,7 @@ import { configureDefaultBreathing, shutdownBreathing } from "$lib/server/integr
 
 import { startChatMessageQueue, stopChatMessageQueue } from "$lib/server/chat/message-queue"
 import { startToolJobs, stopToolJobs } from "$lib/server/tools/jobs/service"
+import { ensureTaskQueueStarted, stopTaskQueue } from "$lib/server/tasks/queue-worker"
 
 let started = false
 
@@ -48,6 +49,9 @@ export function startBackgroundServices(): void {
 	startAutomationScheduler()
 	startAutomationEventDispatcher()
 	startSoulUpdate()
+	void ensureTaskQueueStarted().catch((err: unknown) =>
+		console.error("Failed to start task queue:", errorMessage(err)),
+	)
 	registerMobileNotificationMirror()
 	startPipeEdge()
 }
@@ -63,6 +67,7 @@ export async function stopBackgroundServices(): Promise<void> {
 	}
 	// Invoke quiescence synchronously before aborting or awaiting active work.
 	const quiescing = [
+		stopTaskQueue,
 		stopChatMessageQueue,
 		stopAutomationScheduler,
 		stopAutomationEventDispatcher,

@@ -34,6 +34,9 @@ Current guides follow the implementation. Product contracts describe requirement
 
 ## Personal data and background work
 
+- [Tasks](tasks.md) — original Markdown and folder pipelines, editing, and tool execution.
+- [Task queue](task-queue.md) — explicit task execution, durable queue, and checkpoint recovery.
+
 - [Events and todos](events-todos.md) — recurrence, dates, dependencies, and projection.
 - [Automations](automations.md) — rules, revisions, triggers, runs, and phone grants.
 - [Memory](memory.md) — Mem0, deterministic retrieval, and transcript search.

@@ -3,7 +3,7 @@ import { USERS_DIR } from "./paths"
 import { getSessionsHandle } from "./user-db"
 import { DEFAULT_USER_ID, sanitizeUserId } from "./users"
 
-export type AgentWorkKind = "chat" | "autonomy"
+export type AgentWorkKind = "chat" | "task" | "autonomy"
 
 export interface AgentWork {
 	kind: AgentWorkKind

@@ -48,6 +48,41 @@ describe("audio output settings", () => {
 	)
 })
 
+describe("validateDeviceSettings — postRunHook round-trip", () => {
+	it("preserves postRunHook when present in input", () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: "http://localhost:8080/v1",
+			llmApiKey: "local",
+			defaultModel: "qwen",
+			mcpServers: [],
+			postRunHook: { taskId: "soul-update" },
+		})
+		expect(result.postRunHook).toEqual({ taskId: "soul-update" })
+	})
+
+	it("omits postRunHook when not present in input", () => {
+		const result = validateDeviceSettings({
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			mcpServers: [],
+		})
+		expect(result.postRunHook).toBeUndefined()
+	})
+
+	it("throws when postRunHook is malformed", () => {
+		expect(() =>
+			validateDeviceSettings({
+				llmBaseUrl: "",
+				llmApiKey: "",
+				defaultModel: "",
+				mcpServers: [],
+				postRunHook: { taskId: 123 },
+			}),
+		).toThrow()
+	})
+})
+
 describe("validateDeviceSettings — required fields", () => {
 	it("throws when device settings are incomplete", () => {
 		expect(() =>

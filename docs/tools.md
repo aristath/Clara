@@ -192,8 +192,8 @@ extracted content is returned by default. PDF extraction uses Poppler, without O
 
 Scratchpad tools operate below `~/.clara/scratchpad/<user-id>/`, reject absolute
 paths and traversal segments, and are for temporary conversational work.
-There is no Markdown task-artifact directory or task registry in the current
-runtime. Durable events, memories, rules, identity, and tool artifacts have
+The restored [task pipeline](tasks.md) stores definitions and task artifacts
+separately from scratchpad files. Durable events, memories, rules, identity, and tool artifacts have
 separate owners; see [storage](storage.md).
 
 ## Execution and retained output
@@ -214,6 +214,12 @@ floored/clamped to 0–3600, and 0 disables its timeout. Its stdout/stderr buffe
 is bounded to 8 MiB. The working directory is explicit `cwd` or the process
 default, not automatically the user's workspace preference. Nonzero exit status
 is failure; use the exit/result fields rather than assuming captured text means success.
+
+## Reusable task pipelines
+
+`list_tasks`, `run_task`, and `read_task_run` expose the original task runtime.
+The [Tasks UI](tasks.md) edits Markdown definitions and folder orchestrators;
+[the task queue](task-queue.md) owns explicit execution, history, and recovery.
 
 ## Contextual tools
 

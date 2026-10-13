@@ -1,8 +1,9 @@
 import type OpenAI from "openai"
 import { errorMessage, formatLocalDateTimeWithWeekday, type RunMode } from "@clara/shared"
-import { defaultWorkspace, expandPaths } from "../core/workspace"
+import { defaultWorkspace, ensureTaskWorkspace, expandPaths, resolveTaskCwd, valueUsesTaskCwd } from "../core/workspace"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
+import type { MCPClientHandle } from "../integrations/mcp"
 import { runModeInstruction } from "./run-mode"
 import { llmString } from "./strings"
 import type { ToolContext } from "../tools/registry"
@@ -40,6 +41,9 @@ export interface StreamWithToolsOptions {
 	toolCtx?: ToolContext
 	logFn?: ToolLoopLogFn
 	workspace?: string
+	taskId?: string
+	taskCwd?: string
+	taskCwdResolver?: (taskId: string) => string
 	runMode?: RunMode
 	maxToolRounds?: number
 	toolPermissionScope?: ToolPermissionScope
@@ -61,9 +65,18 @@ export async function* streamWithTools(
 	client: OpenAI,
 	model: string,
 	userContent: string,
-	mcpLease: MCPPoolLease,
+	mcp: MCPPoolLease | MCPClientHandle[],
 	opts?: StreamWithToolsOptions,
 ): AsyncGenerator<ToolLoopChunk> {
+	// Historical task callers supply a handle snapshot; the task execution owns its lease.
+	const mcpLease: MCPPoolLease = Array.isArray(mcp)
+		? {
+				handles: () => mcp,
+				states: () => mcp.map((handle) => ({ name: handle.name, status: "available" as const })),
+				ensureConnected: (name) => Promise.resolve(mcp.find((handle) => handle.name === name) ?? null),
+				release: () => Promise.resolve(),
+			}
+		: mcp
 	const contextWindow =
 		opts?.contextWindow ??
 		(typeof client.baseURL === "string" && typeof client.apiKey === "string"
@@ -86,9 +99,15 @@ export async function* streamWithTools(
 	})
 	await toolExposure.prepareCommonTools?.()
 	const workspace = opts?.workspace ?? defaultWorkspace()
+	const taskId = opts?.taskId
+	const taskCwdResolver = opts?.taskCwdResolver
+	const taskCwd = taskId ? (opts?.taskCwd ?? taskCwdResolver?.(taskId) ?? resolveTaskCwd(taskId)) : undefined
 	const datePrefix = llmString("system.date_prefix", { datetime: formatLocalDateTimeWithWeekday() })
 	const workspaceNote = llmString("system.workspace_note", { workspace })
-	const baseSystem = `${datePrefix}\n${workspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}\n${llmString("system.tool_discovery")}\n${llmString("system.speech_usage")}`
+	const taskWorkspaceNote = taskId
+		? `\n${llmString("system.task_workspace_note", { task_id: taskId, task_cwd: taskCwd })}`
+		: ""
+	const baseSystem = `${datePrefix}\n${workspaceNote}${taskWorkspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}\n${llmString("system.tool_discovery")}\n${llmString("system.speech_usage")}`
 	const systemPrompt = opts?.systemPrompt ? `${baseSystem}\n\n${opts.systemPrompt}` : baseSystem
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system" as const, content: systemPrompt },
@@ -138,7 +157,8 @@ export async function* streamWithTools(
 	const runId = toolJobRunId()
 	const run: ToolRunner = async (name, args, callId) => {
 		try {
-			const resolved = expandPaths(args, workspace)
+			if (taskCwd && valueUsesTaskCwd(args)) await ensureTaskWorkspace(taskCwd)
+			const resolved = expandPaths(args, { workspace, taskId, taskCwd, taskCwdResolver })
 			const result = await toolExposure.dispatch!(name, resolved, callId ?? toolJobRunId(), {
 				runId,
 				sessionId: opts?.toolCtx?.sessionId,

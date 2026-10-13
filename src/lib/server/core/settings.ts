@@ -135,6 +135,7 @@ function isMissingPathError(err: unknown): boolean {
 
 function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>): Partial<DeviceSettings> {
 	const raw = input as Record<string, unknown>
+	const postRunHook = pickPostRunHook(raw.postRunHook)
 	const memoryStore = pickMemoryStore(raw.memoryStore)
 	const autonomy = pickAutonomySettings(raw.autonomy)
 	const soulUpdate = pickSoulUpdate(raw.soulUpdate)
@@ -176,6 +177,7 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 			: {}),
 		...(autonomy ? { autonomy } : {}),
 		...(soulUpdate ? { soulUpdate } : {}),
+		...(postRunHook ? { postRunHook } : {}),
 		...(memoryStore ? { memoryStore } : {}),
 	}
 }
@@ -194,6 +196,12 @@ function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefi
 	if (!isRecord(value)) return undefined
 	const mem0 = isRecord(value.mem0) ? (value.mem0 as NonNullable<DeviceSettings["memoryStore"]>["mem0"]) : undefined
 	return mem0 ? { mem0 } : undefined
+}
+
+function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefined {
+	if (!isRecord(value)) return undefined
+	const taskId = typeof value.taskId === "string" ? value.taskId.trim() : ""
+	return taskId ? { taskId } : undefined
 }
 
 function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>): Partial<UserPreferences> {

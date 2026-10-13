@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
 	goalStore: null as GoalStore | null,
 	beginAgentWork: vi.fn(),
 	finishAgentWork: vi.fn(),
-	wakeScheduler: vi.fn(),
 	queueChatEmbeddingIndex: vi.fn(),
 	prepareChatExecutionContext: vi.fn(),
 	streamAssistantTurn: vi.fn(),
@@ -73,10 +72,6 @@ vi.mock("./goals", async (original) => {
 
 vi.mock("../core/agent-busy", () => ({
 	beginAgentWork: mocks.beginAgentWork,
-}))
-
-vi.mock("../scheduling/scheduler", () => ({
-	wakeScheduler: mocks.wakeScheduler,
 }))
 
 vi.mock("./search", () => ({

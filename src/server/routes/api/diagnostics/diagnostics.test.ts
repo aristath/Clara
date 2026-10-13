@@ -4,6 +4,7 @@ import { homedir } from "node:os"
 const checkLLMHealthMock = vi.hoisted(() => vi.fn())
 const loadSettingsMock = vi.hoisted(() => vi.fn())
 const acquireMcpPoolMock = vi.hoisted(() => vi.fn())
+const listTaskEntriesMock = vi.hoisted(() => vi.fn())
 const getSessionsHandleMock = vi.hoisted(() => vi.fn())
 const execFileMock = vi.hoisted(() => vi.fn())
 const audioTranscriptionStatusMock = vi.hoisted(() => vi.fn())
@@ -23,6 +24,10 @@ vi.mock("$lib/server/audio/transcription", () => ({
 
 vi.mock("$lib/server/core/settings", () => ({
 	loadSettings: loadSettingsMock,
+}))
+
+vi.mock("$lib/server/tasks/definitions", () => ({
+	listTaskEntries: listTaskEntriesMock,
 }))
 
 vi.mock("$lib/server/integrations/mcp-pool", () => ({
@@ -45,6 +50,7 @@ beforeEach(() => {
 	checkLLMHealthMock.mockReset()
 	loadSettingsMock.mockReset()
 	acquireMcpPoolMock.mockReset()
+	listTaskEntriesMock.mockReset()
 	getSessionsHandleMock.mockReset()
 	execFileMock.mockReset()
 	audioTranscriptionStatusMock.mockReset()
@@ -61,6 +67,7 @@ beforeEach(() => {
 		states: () => [{ name: "local-toolbox", status: "available" }],
 		release: vi.fn(() => Promise.resolve()),
 	})
+	listTaskEntriesMock.mockResolvedValue([])
 	getSessionsHandleMock.mockReturnValue({
 		db: {
 			prepare: vi.fn(() => ({

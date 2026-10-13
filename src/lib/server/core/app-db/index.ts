@@ -9,6 +9,26 @@ import { buildSettingsStore } from "./settings-store.ts"
 import { prepareAppStatements } from "./statements.ts"
 import { buildPairedDevicesStore } from "../../edge/devices.ts"
 import { installSyncAvailableTriggers } from "../../sync/change-signal.ts"
+import { buildTaskRunsStore } from "./task-runs-store.ts"
+import { buildWorkQueueStore } from "./work-queue-store.ts"
+
+export type {
+	TaskRun,
+	TaskRunEvent,
+	TaskRunInput,
+	TaskRunMode,
+	TaskRunPatch,
+	TaskRunStatus,
+	TaskRunStep,
+	TaskRunStepInput,
+	TaskRunStepResumePolicy,
+	TaskRunStepStatus,
+	WorkItem,
+	WorkItemCompletion,
+	WorkItemInput,
+	WorkItemRunMode,
+	WorkQueueStatus,
+} from "./types"
 
 const APP_DB_PATH = join(CLARA_DIR, "app.sqlite")
 
@@ -25,6 +45,8 @@ function buildAppHandle(db: DatabaseType) {
 		...buildSettingsStore(stmts),
 		...buildIdentityStore(stmts),
 		...buildPairedDevicesStore(db),
+		...buildWorkQueueStore(db, stmts),
+		...buildTaskRunsStore(stmts),
 	}
 }
 

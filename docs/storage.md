@@ -27,6 +27,11 @@ storage is not involved.
 
 Events, todos, URL-cache content, and automation rules are not all stored in `app.sqlite`.
 
+Task definitions and overrides live under `tasks/`; artifacts default to
+`tasks/artifacts/<task-id>/`. The restored device-wide task runtime stores
+work items, runs, steps, and structural events in `app.sqlite`.
+See [tasks](tasks.md) and [task queue](task-queue.md).
+
 ## User-private state
 
 `users/<user-id>/.sessions.sqlite` uses WAL and owns:
