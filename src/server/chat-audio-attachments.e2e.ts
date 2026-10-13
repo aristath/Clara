@@ -420,8 +420,7 @@ describe("automatic audio attachments", () => {
 			])
 			expect(await response.json()).toMatchObject({ listening_mode: mode })
 		}
-		const { focusedVoiceChat, focusedVoiceTarget } = await import("$lib/server/audio/voice-focus")
-		await waitFor(() => focusedVoiceChat()?.sessionId === selected.id)
+		const { focusedVoiceTarget } = await import("$lib/server/audio/voice-focus")
 		await listening.click()
 		await Promise.all([
 			page.waitForResponse(
