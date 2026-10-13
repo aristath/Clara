@@ -15,15 +15,15 @@ import {
 	writeFileSync,
 } from "node:fs"
 import { join } from "node:path"
-import { currentUserId, userDataDir } from "../core/users"
-import { publishSyncAvailable } from "../sync/change-signal"
+import { currentUserId, userDataDir } from "../core/users.ts"
+import { publishSyncAvailable } from "../sync/change-signal.ts"
 import {
 	parseMarkdownChat,
 	serializeMarkdownChat,
 	type FileChatMessage,
 	type FileChatMetadata,
 	type MarkdownChat,
-} from "./markdown"
+} from "./markdown.ts"
 
 export function chatsDirectory(userId = currentUserId()): string {
 	return join(userDataDir(userId), "chats")
@@ -31,10 +31,13 @@ export function chatsDirectory(userId = currentUserId()): string {
 
 /** All mutations are synchronous: no await can interleave two read-modify-write operations. */
 export class FileChatStore {
-	constructor(
-		readonly directory = chatsDirectory(),
-		readonly userId = currentUserId(),
-	) {}
+	readonly directory: string
+	readonly userId: string
+
+	constructor(directory = chatsDirectory(), userId = currentUserId()) {
+		this.directory = directory
+		this.userId = userId
+	}
 
 	private root(create = false): boolean {
 		if (!existsSync(this.directory)) {
