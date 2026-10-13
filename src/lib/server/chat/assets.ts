@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
-import { copyFile, mkdir, mkdtemp, open, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, mkdtemp, open, readFile, realpath, rm, stat, writeFile } from "node:fs/promises"
 import { createReadStream } from "node:fs"
 import { tmpdir } from "node:os"
-import { basename, extname, join } from "node:path"
+import { basename, dirname, extname, join } from "node:path"
 import { promisify } from "node:util"
 import { firstNonEmpty } from "@clara/shared"
 import { getSessionsHandle, stmts } from "../core/user-db"
@@ -142,6 +142,62 @@ export async function saveAssetBuffer(
 export function getAsset(id: string): Asset | null {
 	const row = stmts.getAsset.get(id) as AssetRow | undefined
 	return row ? assetFromRow(row) : null
+}
+
+const pendingImageImports = new Map<string, Promise<Asset>>()
+
+async function realPathOrNull(path: string): Promise<string | null> {
+	try {
+		return await realpath(path)
+	} catch (error) {
+		if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null
+		throw error
+	}
+}
+
+/** Viewing/attaching reuses owned bytes; uploads and generators still create their own assets. */
+export async function reuseOrSaveImage(
+	buffer: Buffer,
+	opts: Omit<Parameters<typeof saveAssetBuffer>[1], "id">,
+	sourcePath?: string,
+): Promise<Asset> {
+	const directory = assetDir()
+	const db = getSessionsHandle().db
+	const sha256 = createHash("sha256").update(buffer).digest("hex")
+	// A known file retains its specific identity, even if other assets share its bytes.
+	if (sourcePath) {
+		const [path, root] = await Promise.all([realPathOrNull(sourcePath), realPathOrNull(directory)])
+		if (path && root && dirname(path) === root) {
+			const row = db.prepare("SELECT * FROM assets WHERE storage_key = ?").get(basename(path)) as
+				| AssetRow
+				| undefined
+			if (row?.sha256 === sha256 && row.mime_type === opts.mimeType) return assetFromRow(row)
+		}
+	}
+	const key = `${directory}:${sha256}:${opts.mimeType}`
+	const pending = pendingImageImports.get(key)
+	if (pending) return pending
+	const importing = (async () => {
+		// Materialize rows before awaiting filesystem checks; do not hold a SQLite cursor open.
+		const rows = db
+			.prepare("SELECT * FROM assets WHERE sha256 = ? AND mime_type = ? ORDER BY created_at, id")
+			.all(sha256, opts.mimeType) as AssetRow[]
+		for (const row of rows) {
+			try {
+				const info = await stat(join(directory, row.storage_key))
+				if (info.isFile() && info.size === buffer.length) return assetFromRow(row)
+			} catch (error) {
+				if (!["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error
+			}
+		}
+		return saveAssetBuffer(buffer, opts)
+	})()
+	pendingImageImports.set(key, importing)
+	try {
+		return await importing
+	} finally {
+		pendingImageImports.delete(key)
+	}
 }
 
 /** Immutable transfer identity used to bind a remote download to its stored bytes. */

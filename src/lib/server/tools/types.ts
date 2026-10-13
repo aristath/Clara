@@ -17,7 +17,8 @@ export interface ToolResult {
 	data?: Record<string, unknown>
 	artifacts?: { type: string; id?: string; path?: string; url?: string }[]
 	/** Saved assets to attach to the assistant message, independently of model text. */
-	attachments?: (Pick<ImagePart, "assetId" | "alt"> & { transcript?: string })[]
+	/** filename is a per-message display override; it never renames the saved asset. */
+	attachments?: (Pick<ImagePart, "assetId" | "alt"> & { transcript?: string; filename?: string })[]
 }
 
 export interface AgentRunOpts {

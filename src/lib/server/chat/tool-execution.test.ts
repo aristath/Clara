@@ -130,7 +130,10 @@ describe("executeToolCalls", () => {
 				result: {
 					ok: true,
 					text: "Generated.",
-					attachments: [{ assetId: "asset-1", alt: "A picture" }, { assetId: "asset-1" }],
+					attachments: [
+						{ assetId: "asset-1", alt: "A picture", filename: "message-name.png" },
+						{ assetId: "asset-1" },
+					],
 				},
 			}),
 			onParts,
@@ -146,7 +149,7 @@ describe("executeToolCalls", () => {
 			expect.objectContaining({
 				type: "image",
 				assetId: "asset-1",
-				filename: "picture.png",
+				filename: "message-name.png",
 				alt: "A picture",
 				source: "tool",
 			}),
