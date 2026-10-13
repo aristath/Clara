@@ -83,4 +83,56 @@ describe("FileChatStore", () => {
 		writeFileSync(files.path("broken"), "not a valid chat")
 		expect(() => files.list()).toThrow(/metadata/)
 	})
+
+	it("allocates stable global message IDs across conversations and store instances, preserving receipts", () => {
+		const files = store()
+		files.create(metadata())
+		files.create(metadata("chat-2"))
+		files.update("chat-1", (chat) => {
+			chat.messages.push({
+				id: 9000,
+				session_id: "chat-1",
+				role: "user",
+				created_at: 1000,
+				state: "final",
+				content: { version: 1, parts: [{ type: "text", text: "Migrated" }] },
+			})
+		})
+		const first = files.appendMessage("chat-1", "user", "New message", { requestId: "request-1" })!
+		expect(first.id).toBe(9001)
+		expect(files.appendMessage("chat-1", "user", "New message", { requestId: "request-1" })!.id).toBe(9001)
+		expect(() => files.appendMessage("chat-1", "user", "Different message", { requestId: "request-1" })).toThrow(
+			/receipt/,
+		)
+		const reloaded = new FileChatStore(files.directory, files.userId)
+		const second = reloaded.appendMessage("chat-2", "assistant", "", { state: "streaming" })!
+		expect(second.id).toBe(9002)
+		expect(reloaded.messages("chat-2")).toEqual([])
+		reloaded.updateMessage(
+			"chat-2",
+			second.id,
+			(message) => {
+				message.content = { version: 1, parts: [{ type: "text", text: "Final reply" }] }
+				message.state = "final"
+				message.finalized_at = 2000
+			},
+			2000,
+		)
+		expect(reloaded.messages("chat-2")).toHaveLength(1)
+		expect(reloaded.session("chat-2")?.updated_at).toBe(2000)
+		expect(reloaded.deleteMessage("chat-2", second.id)).toBe(true)
+		expect(reloaded.appendMessage("chat-2", "user", "Next")!.id).toBe(9003)
+	})
+
+	it("rejects message identity changes without altering the transcript", () => {
+		const files = store()
+		files.create(metadata())
+		const message = files.appendMessage("chat-1", "user", "Original")!
+		expect(() =>
+			files.updateMessage("chat-1", message.id, (message) => {
+				message.id = 99
+			}),
+		).toThrow(/identity/)
+		expect(files.messages("chat-1")[0].id).toBe(message.id)
+	})
 })
