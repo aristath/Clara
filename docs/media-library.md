@@ -6,6 +6,11 @@ to the library. Search by filename, filter by type or origin, and browse pages
 without the old recent-assets limit. Each file has preview, download, copy-link,
 rename, and delete actions.
 
+**Upload files** accepts multiple images, audio, videos, documents, and other files
+in one selection. The library shows progress, refreshes after the batch, and reports
+any failed filenames while keeping successful uploads. The picker can be used again
+to upload the same filenames.
+
 Images, audio, and video have native previews. Text, JSON, XML, and HTML are shown
 as escaped text, limited to the first 64 KiB; download retrieves the full file.
 Other formats can be downloaded for their associated application. Media previews

@@ -294,4 +294,70 @@ describe("media library", () => {
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 		await page.screenshot({ path: "/tmp/clara-media-library-mobile.png", fullPage: true })
 	})
+
+	it("uploads mixed file types in one selection and allows selecting the same files again", async () => {
+		const files = [
+			{
+				name: "batch-photo.png",
+				mimeType: "image/png",
+				buffer: Buffer.from(
+					"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+					"base64",
+				),
+			},
+			{ name: "batch-speech.wav", mimeType: "audio/wav", buffer: wav(1) },
+			{ name: "batch-notes.txt", mimeType: "text/plain", buffer: Buffer.from("Batch upload notes") },
+		]
+		await page.getByLabel("Search media").fill("no match")
+		await page.getByLabel("Upload files", { exact: true }).setInputFiles(files)
+		await page.getByRole("status").filter({ hasText: "Uploaded 3 files." }).waitFor()
+		for (const file of files) await page.getByLabel(`Preview ${file.name}`, { exact: true }).waitFor()
+		expect(await page.getByLabel("Search media").inputValue()).toBe("")
+		const first = (await (
+			await context.request.get("/api/media?source=uploaded&search=batch-")
+		).json()) as MediaLibraryPage
+		expect(first.items).toHaveLength(3)
+		for (const item of first.items) {
+			expect(item.source).toBe("upload")
+			expect((await context.request.get(item.url)).status()).toBe(200)
+		}
+		const notes = first.items.find((item) => item.filename === "batch-notes.txt")!
+		expect(await (await context.request.get(notes.url)).text()).toBe("Batch upload notes")
+		await page.getByLabel("Upload files", { exact: true }).setInputFiles(files)
+		await page.getByRole("status").filter({ hasText: "Uploaded 3 files." }).waitFor()
+		const second = (await (
+			await context.request.get("/api/media?source=uploaded&search=batch-")
+		).json()) as MediaLibraryPage
+		expect(second.items).toHaveLength(6)
+		expect(new Set(second.items.map((item) => item.id)).size).toBe(6)
+	})
+
+	it("keeps successful uploads and continues after a failed file", async () => {
+		await page.route("**/api/assets", async (route) => {
+			if (
+				route.request().method() === "POST" &&
+				route.request().postData()?.includes('filename="batch-failed.txt"')
+			)
+				await route.fulfill({
+					status: 503,
+					contentType: "application/json",
+					body: JSON.stringify({ error: "Simulated upload failure" }),
+				})
+			else await route.continue()
+		})
+		try {
+			await page.getByLabel("Upload files", { exact: true }).setInputFiles([
+				{ name: "batch-before.txt", mimeType: "text/plain", buffer: Buffer.from("before") },
+				{ name: "batch-failed.txt", mimeType: "text/plain", buffer: Buffer.from("failed") },
+				{ name: "batch-after.txt", mimeType: "text/plain", buffer: Buffer.from("after") },
+			])
+			await page.getByRole("alert").filter({ hasText: "Uploaded 2 of 3 files." }).waitFor()
+			expect(await page.getByRole("alert").textContent()).toContain("batch-failed.txt")
+			for (const name of ["batch-before.txt", "batch-after.txt"])
+				await page.getByLabel(`Preview ${name}`, { exact: true }).waitFor()
+			expect(await page.getByLabel("Preview batch-failed.txt", { exact: true }).count()).toBe(0)
+		} finally {
+			await page.unroute("**/api/assets")
+		}
+	})
 })
