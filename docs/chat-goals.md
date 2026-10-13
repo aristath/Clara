@@ -18,7 +18,8 @@ history and within the normal request budget. Job summaries include at most twel
 recent entries; full results remain in the existing job ledger and checkpoints.
 Continuity is automatic: if useful history is lost from the active context, the
 runtime includes the latest successful semantic summary saved for this conversation.
-A failed or reference-only compaction retains that previous useful summary; a
+Failed summarization uses durable oldest-context trimming and retains the previous
+useful summary for goal continuity; a
 summary already visible in the context is not duplicated. Current goal state,
 job outcomes, and the latest user instructions take precedence over historical summaries.
 The goal context also includes up to twelve successful output-producing jobs,

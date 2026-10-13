@@ -526,10 +526,12 @@ it("carries a worker's generated image back to its caller", async () => {
 	const result = await dispatch("spawn_agent", { prompt: "media-worker" }, "wait")
 	expect(result).toMatchObject({ ok: true, attachments: [{ assetId: "worker-image" }] })
 	const workerId = String(result.data?.session_id)
-	const row = mocks.handle.db
-		.prepare("SELECT content FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC LIMIT 1")
-		.get(workerId) as { content: string }
-	expect(row.content).toContain('"assetId":"worker-image"')
+	const rows = mocks.handle.db
+		.prepare(
+			"SELECT content FROM messages WHERE session_id=? AND role='assistant' AND kind='raw' AND state='final' ORDER BY id",
+		)
+		.all(workerId) as { content: string }[]
+	expect(rows.some((row) => row.content.includes('"assetId":"worker-image"'))).toBe(true)
 }, 15000)
 
 it.each(["wait", "async"])(

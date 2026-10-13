@@ -434,11 +434,11 @@ describe("compactConversation", () => {
 		expect(compacted.retainedMessageIds).toEqual([91])
 	})
 
-	it("stops retrying non-context failures and preserves an actionable summary handle", async () => {
+	it("reports unavailable summarization to runtime trimming without fabricating a summary", async () => {
 		const create = vi.fn(() => Promise.reject(new Error("backend unavailable")))
 		const client = { chat: { completions: { create } } } as unknown as OpenAI
 
-		const compacted = await compactStoredConversation(
+		const attempt = compactStoredConversation(
 			client,
 			"any-model",
 			[
@@ -450,12 +450,8 @@ describe("compactConversation", () => {
 			{ keepRecentTokens: 0, contextWindow: 16_000 },
 		)
 
-		expect(compacted.summaryContent).toContain("this context summary")
-		expect(compacted.summaryContent).toContain("read_chat_messages")
-		expect(compacted.summaryMode).toBe("reference_only")
-		expect(compacted.sourceMessageIds).toEqual([6754, 6755])
-		expect(compacted.retainedMessageIds).toEqual([6756])
 		expect(create).toHaveBeenCalledOnce()
+		await expect(attempt).rejects.toThrow("backend unavailable")
 	})
 
 	it("recompacts successful child summaries into one bounded parent summary", async () => {
@@ -520,19 +516,18 @@ describe("compactConversation", () => {
 		expect(calls[1][0].max_tokens).toBe(150)
 	})
 
-	it("falls back to an exact raw-message handle when micro-compaction also fails", async () => {
+	it("reports failed micro-compaction to runtime trimming", async () => {
 		const create = vi.fn(() => Promise.reject(new Error("context length exceeded")))
 		const client = { chat: { completions: { create } } } as unknown as OpenAI
-		const compacted = await compactStoredConversation(client, "model", [
+		const attempt = compactStoredConversation(client, "model", [
 			{ id: 41, kind: "raw", role: "user", content: "old decision" },
 			{ id: 42, kind: "raw", role: "user", content: "latest request" },
 		])
-		expect(compacted).toMatchObject({ summaryMode: "reference_only" })
-		expect(compacted.summaryContent).toContain("read_chat_messages(message_ids=[41])")
+		await expect(attempt).rejects.toThrow("context length exceeded")
 		expect(create).toHaveBeenCalledTimes(2)
 	})
 
-	it("bounds recovery when child summaries cannot be recompressed", async () => {
+	it("reports failed recompression instead of committing a retrieval notice", async () => {
 		let call = 0
 		const create = vi.fn(async () => {
 			await Promise.resolve()
@@ -544,13 +539,12 @@ describe("compactConversation", () => {
 			})()
 		})
 		const client = { chat: { completions: { create } } } as unknown as OpenAI
-		const compacted = await compactStoredConversation(client, "model", [
+		const attempt = compactStoredConversation(client, "model", [
 			{ id: 1, role: "user", content: "old question" },
 			{ id: 2, role: "assistant", content: "old answer" },
 			{ id: 3, role: "user", content: "latest" },
 		])
-		expect(compacted.summaryMode).toBe("reference_only")
-		expect(compacted.summaryContent.length).toBeLessThan(500)
+		await expect(attempt).rejects.toThrow("context length exceeded")
 	})
 
 	it("rethrows cancellation without attempting recovery", async () => {
@@ -566,17 +560,16 @@ describe("compactConversation", () => {
 		expect(create).toHaveBeenCalledOnce()
 	})
 
-	it("uses the correct retrieval argument for an existing summary source", async () => {
+	it("propagates nested-summary failures without replacing their useful content", async () => {
 		const create = vi.fn(() => Promise.reject(new Error("context length exceeded")))
 		const client = { chat: { completions: { create } } } as unknown as OpenAI
-		const compacted = await compactStoredConversation(client, "model", [
+		const attempt = compactStoredConversation(client, "model", [
 			{ id: 90, kind: "summary", role: "assistant", content: "older summary" },
 			{ id: 91, kind: "raw", role: "user", content: "older follow-up" },
 			{ id: 92, kind: "raw", role: "assistant", content: "older answer" },
 			{ id: 93, kind: "raw", role: "user", content: "latest" },
 		])
-		expect(compacted.summaryContent).toContain("summary_id=90")
-		expect(compacted.summaryContent).not.toContain("message_ids=[90]")
+		await expect(attempt).rejects.toThrow("context length exceeded")
 	})
 
 	it("rejects a summary request that cannot fit its own safety margin", async () => {

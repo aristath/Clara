@@ -14,6 +14,8 @@ export interface ActivateContextSummaryInput {
 	mode: SummaryMode
 	model?: string
 	hierarchyLevel?: number
+	/** Async delivery can append to an already-finalized message while summarization runs. */
+	expectedMessages?: { id: number; content: unknown }[]
 }
 
 export class StaleContextSnapshotError extends Error {
@@ -96,6 +98,7 @@ export function activateContextSummary(
 			throw new Error(`Context sources must be finalized messages from session '${input.sessionId}'`)
 		}
 		const byId = new Map(rows.map((row) => [row.id, row]))
+		assertCapturedMessages(input.sessionId, rows, input.expectedMessages)
 		const hierarchyLevel = input.hierarchyLevel ?? inferredHierarchyLevel(sourceIds, database)
 		const digest = createHash("sha256")
 		for (const id of sourceIds) {
@@ -191,6 +194,70 @@ export function loadActiveContext(
 	database: DatabaseType = getSessionsHandle().db,
 ): ContextMessage[] {
 	return loadActiveContextSnapshot(sessionId, database).messages
+}
+
+/** Persist emergency eviction as a retained-message snapshot, never as a semantic summary. */
+export function activateTrimmedContext(
+	input: {
+		sessionId: string
+		expectedSnapshotId: number | null
+		retainedMessageIds: number[]
+		coveredMessageIds: number[]
+		expectedMessages?: { id: number; content: unknown }[]
+	},
+	database: DatabaseType = getSessionsHandle().db,
+): { snapshotId: number; highWaterMessageId: number } {
+	return database.transaction(() => {
+		const active = database
+			.prepare("SELECT active_snapshot_id FROM session_context_state WHERE session_id=?")
+			.get(input.sessionId) as { active_snapshot_id: number | null } | undefined
+		if ((active?.active_snapshot_id ?? null) !== input.expectedSnapshotId)
+			throw new StaleContextSnapshotError(input.sessionId)
+		const covered = uniquePositiveIds(input.coveredMessageIds)
+		const kept = uniquePositiveIds(input.retainedMessageIds)
+		const rows = loadRowsByIds(database, covered)
+		if (
+			!covered.length ||
+			rows.length !== covered.length ||
+			rows.some((row) => row.session_id !== input.sessionId || row.state !== "final") ||
+			kept.some((id) => !covered.includes(id))
+		)
+			throw new Error("Trimmed context requires finalized sources from its conversation")
+		assertCapturedMessages(input.sessionId, rows, input.expectedMessages)
+		const highWaterMessageId = Math.max(...covered)
+		const result = database
+			.prepare(
+				"INSERT INTO context_snapshots(session_id,high_water_message_id,supersedes_snapshot_id,created_at) VALUES(?,?,?,?)",
+			)
+			.run(input.sessionId, highWaterMessageId, active?.active_snapshot_id ?? null, Date.now())
+		const snapshotId = Number(result.lastInsertRowid)
+		const insert = database.prepare(
+			"INSERT INTO context_snapshot_items(snapshot_id,ordinal,message_id) VALUES(?,?,?)",
+		)
+		kept.forEach((id, index) => insert.run(snapshotId, index, id))
+		database
+			.prepare(
+				"INSERT INTO session_context_state(session_id,active_snapshot_id) VALUES(?,?) ON CONFLICT(session_id) DO UPDATE SET active_snapshot_id=excluded.active_snapshot_id",
+			)
+			.run(input.sessionId, snapshotId)
+		return { snapshotId, highWaterMessageId }
+	})()
+}
+
+function assertCapturedMessages(
+	sessionId: string,
+	rows: StoredContextRow[],
+	expected: { id: number; content: unknown }[] = [],
+) {
+	const byId = new Map(rows.map((row) => [row.id, row]))
+	for (const message of expected) {
+		const row = byId.get(message.id)
+		if (
+			row &&
+			serializeContent(parseStoredContent(row.content)) !== serializeContent(normalizeContent(message.content))
+		)
+			throw new StaleContextSnapshotError(sessionId)
+	}
 }
 
 export function loadActiveContextSnapshot(

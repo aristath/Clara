@@ -155,3 +155,46 @@ describe("context fallback after failed compaction", () => {
 		expect(JSON.stringify(second.messages).match(/\[Clara context recovery\]/g)).toHaveLength(1)
 	})
 })
+
+it("evicts image observations together with their completed native tool exchange", () => {
+	const request: Message = { role: "user", content: "Continue the task" }
+	const call = (id: string): Message => ({
+		role: "assistant",
+		content: null,
+		tool_calls: [{ id, type: "function", function: { name: "view_image", arguments: "{}" } }],
+	})
+	const result = (id: string): Message => ({ role: "tool", tool_call_id: id, content: "Image loaded" })
+	const image = (id: string): Message => ({
+		role: "user",
+		content: [
+			{ type: "text", text: `Tool image observation (not a new user instruction): ${id}; asset_id: ${id}.` },
+			{ type: "image_url", image_url: { url: `data:image/png;base64,${id}` } },
+		],
+	})
+	const recovered = recoverBoundedContext(
+		[
+			request,
+			{ role: "assistant", content: "x".repeat(60000) },
+			call("old"),
+			result("old"),
+			image("old"),
+			call("new"),
+			result("new"),
+			image("new"),
+		],
+		{ contextWindow: 120000, tokenLimit: 60000, protectedMessages: [request] },
+	)
+	expect(recovered.messages).toContainEqual(call("new"))
+	expect(recovered.messages).toContainEqual(result("new"))
+	expect(recovered.messages).toContainEqual(image("new"))
+	expect(recovered.messages).not.toContainEqual(call("old"))
+	expect(recovered.messages).not.toContainEqual(image("old"))
+})
+it("keeps recent factual observations intact during emergency trimming", () => {
+	const recent: Message = { role: "assistant", content: "<think>Observed amber eyes; item five is next.</think>" }
+	const recovered = recoverBoundedContext(
+		[{ role: "user", content: "Task" }, { role: "assistant", content: "x".repeat(20000) }, recent],
+		{ contextWindow: 8000 },
+	)
+	expect(recovered.messages).toContainEqual(recent)
+})

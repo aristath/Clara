@@ -11,6 +11,10 @@ export interface ContextCompactionOptions {
 	summaryMaxTokens?: number
 	contextWindow?: number
 	wireModel?: string
+	/** Automatic maintenance can summarize completed exchanges inside the current user turn. */
+	completedSteps?: boolean
+	currentRequest?: string
+	protectedMessages?: OpenAI.Chat.ChatCompletionMessageParam[]
 }
 
 export interface StoredCompactionMessage {
@@ -177,8 +181,23 @@ export async function compactStoredConversation(
 		.filter(hasStoredMessageBody)
 		.map((stored) => ({ stored, wire: toCompactionWireMessages(stored, { model: options.wireModel ?? model }) }))
 		.filter((entry) => entry.wire.length > 0)
-	const { summaryEntries, recentEntries } = splitRecentStoredMessages(prepared, options.keepRecentTokens ?? 0)
-	const summary = await summarizeStoredEntriesWithRecovery(client, model, summaryEntries, signal, options)
+	const { summaryEntries, recentEntries } = options.completedSteps
+		? await splitCompletedSteps(
+				prepared,
+				options.keepRecentTokens ?? 0,
+				options.protectedMessages,
+				options.wireModel ?? model,
+			)
+		: splitRecentStoredMessages(prepared, options.keepRecentTokens ?? 0)
+	const summary = await summarizeStoredEntriesWithRecovery(client, model, summaryEntries, signal, {
+		...options,
+		currentRequest: options.completedSteps
+			? prepared
+					.findLast((entry) => entry.stored.role === "user")
+					?.wire.map(messageParamText)
+					.join("\n")
+			: options.currentRequest,
+	})
 	const continuation: StoredCompactionMessage[] = [
 		{ role: "user", content: llmString("compaction.continuation_user") },
 		{ role: "assistant", content: llmString("compaction.continuation_assistant", { summary: summary.content }) },
@@ -230,41 +249,30 @@ async function summarizeStoredEntriesWithRecovery(
 			lastSourceId: entries.at(-1)?.stored.id,
 			error: errorMessage(error),
 		})
-		if (!isContextSizeError(error)) return referenceOnlySummary(entries)
+		if (!isContextSizeError(error)) throw error
 		if (entries.length > 1) {
 			const middle = Math.ceil(entries.length / 2)
 			const children = [
 				await summarizeStoredEntriesWithRecovery(client, model, entries.slice(0, middle), signal, options),
 				await summarizeStoredEntriesWithRecovery(client, model, entries.slice(middle), signal, options),
 			]
-			if (children.some((child) => child.mode === "reference_only")) return referenceOnlySummary(entries)
 			const combined = children.map((child) => child.content).join("\n\n")
-			try {
-				return {
-					content: await summarizeConversation(
-						client,
-						model,
-						[{ role: "assistant", content: combined }],
-						signal,
-						options,
-					),
-					mode: "semantic",
-				}
-			} catch (parentError) {
-				if (signal?.aborted || isAbortError(parentError)) throw parentError
-				return referenceOnlySummary(entries)
+			return {
+				content: await summarizeConversation(
+					client,
+					model,
+					[{ role: "assistant", content: combined }],
+					signal,
+					options,
+				),
+				mode: "semantic",
 			}
 		}
 		const entry = entries[0]
 		if (!entry?.stored.id) throw error
-		try {
-			return {
-				content: await summarizeSingleStoredMessage(client, model, entry, signal, options),
-				mode: "single_sentence",
-			}
-		} catch (singleError) {
-			if (signal?.aborted || isAbortError(singleError)) throw singleError
-			return referenceOnlySummary(entries)
+		return {
+			content: await summarizeSingleStoredMessage(client, model, entry, signal, options),
+			mode: "single_sentence",
 		}
 	}
 }
@@ -281,37 +289,6 @@ export function isContextSizeError(error: unknown): boolean {
 		/token limit/i,
 		/max(?:imum)? sequence length/i,
 	].some((pattern) => pattern.test(message))
-}
-
-function referenceOnlySummary(entries: PreparedStoredEntry[]): {
-	content: string
-	mode: "reference_only"
-} {
-	const only = entries.length === 1 ? entries[0]?.stored : undefined
-	if (only?.id && only.kind === "summary") {
-		return {
-			content: `Context summary #${only.id} remains available. Retrieve its exact raw sources with read_chat_messages(summary_id=${only.id}).`,
-			mode: "reference_only",
-		}
-	}
-	if (only?.id) {
-		return {
-			content: `Message #${only.id} remains available. Retrieve it with read_chat_messages(message_ids=[${only.id}]).`,
-			mode: "reference_only",
-		}
-	}
-	const nestedSummaryIds = entries
-		.map((entry) => entry.stored)
-		.filter((message) => message.kind === "summary" && message.id)
-		.map((message) => message.id!)
-	const nested =
-		nestedSummaryIds.length > 0
-			? ` Existing nested summaries can be expanded with ${nestedSummaryIds.map((id) => `read_chat_messages(summary_id=${id})`).join(", ")}.`
-			: ""
-	return {
-		content: `Detailed history remains stored behind this context summary. Retrieve its exact raw sources with read_chat_messages(summary_id=<this context summary's ID>).${nested}`,
-		mode: "reference_only",
-	}
 }
 
 async function summarizeSingleStoredMessage(
@@ -389,6 +366,48 @@ function splitRecentStoredMessages<
 	return { summaryEntries: entries.slice(0, start), recentEntries: entries.slice(start) }
 }
 
+async function splitCompletedSteps(
+	entries: PreparedStoredEntry[],
+	budget: number,
+	protectedMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [],
+	wireModel?: string,
+) {
+	const latestUser = entries.findLastIndex((entry) => entry.stored.role === "user")
+	const kept = new Set<number>()
+	if (latestUser >= 0) kept.add(latestUser)
+	const protectedKeys = new Set(protectedMessages.map((message) => JSON.stringify(message)))
+	for (const [index, entry] of entries.entries()) {
+		if (entry.stored.role !== "user" || !protectedKeys.size) continue
+		const matches = (messages: OpenAI.Chat.ChatCompletionMessageParam[]) =>
+			messages.some((message) => protectedKeys.has(JSON.stringify(message)))
+		// Compaction uses image placeholders, while the working request has resolved asset URLs and labels.
+		if (
+			matches(entry.wire) ||
+			(entry.wire.some((message) => Array.isArray(message.content)) &&
+				matches(await toWireMessages(entry.stored, { model: wireModel })))
+		)
+			kept.add(index)
+	}
+
+	// The newest completed exchange remains verbatim, even when it exceeds the preferred recent budget.
+	const latestStep = entries.findLastIndex(
+		(entry) => entry.stored.role === "assistant" && entry.stored.kind !== "summary",
+	)
+	if (latestStep >= 0) kept.add(latestStep)
+	let tokens = estimateTokens([...kept].flatMap((index) => entries[index].wire))
+	for (let index = entries.length - 1; index >= 0; index--) {
+		if (kept.has(index)) continue
+		const cost = estimateTokens(entries[index].wire)
+		if (tokens + cost > budget) break
+		kept.add(index)
+		tokens += cost
+	}
+	const summaryEntries = entries.filter((_, index) => !kept.has(index))
+	if (!summaryEntries.some((entry) => entry.stored.kind !== "summary"))
+		throw new Error("No new completed exchanges to summarize; retain the existing summary")
+	return { summaryEntries, recentEntries: entries.filter((_, index) => kept.has(index)) }
+}
+
 function positiveInteger(value: number | undefined): number | undefined {
 	return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined
 }
@@ -421,7 +440,12 @@ async function summarizeConversation(
 		.join("\n\n")
 	if (!turns) throw new Error("Context compaction has no older turns to summarize")
 
-	const prompt = llmString("compaction.prompt", { turns_json: jsonForPrompt(turns) })
+	const prompt =
+		llmString("compaction.prompt", { turns_json: jsonForPrompt(turns) }) +
+		(options.currentRequest
+			? "\nCurrent user request, supplied only to interpret the completed work: " +
+				JSON.stringify(options.currentRequest)
+			: "")
 	const result = await createLoopProtectedChatCompletion(
 		client,
 		{

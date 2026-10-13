@@ -39,6 +39,7 @@ import { generateChatTitle } from "./titles"
 import { activateContextSummary, loadActiveContextSnapshot, StaleContextSnapshotError } from "./context-store"
 import { queueBackgroundContextCompaction } from "./background-compaction"
 import { fetchModelContextWindow } from "../integrations/llm"
+import { trimStoredContext } from "./context-trimming"
 import { recoverBoundedContext } from "./context-fallback"
 import { recordContextDiagnostic } from "./context-diagnostics"
 import {
@@ -199,7 +200,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		}
 		persistCheckpoints(recoveryMessages)
 		const activeUserMessages = cleanMessages.filter((message) => message.role === "user").slice(-1)
-		let recoveringContext = false
+		let summaryRetryAfter = 0
 		let pendingTransientMessages: typeof currentMessages = [...recoveryMessages]
 		let terminalError: string | null = null
 		let tokenSeq = 0
@@ -267,6 +268,21 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			// the final allowed iteration stays queued (deferred) instead of being
 			// "delivered" into a run that then errors out.
 			const steered = drainSteeringQueue(run)
+			// A model/tool exchange is complete even while the user-visible run continues.
+			if (
+				iterations > 1 &&
+				!steered.length &&
+				run.sessionId &&
+				(run.assistantContent.trim() ||
+					run.toolParts.length ||
+					run.pendingMessageEvents?.length ||
+					run.streamEvents
+						.slice(run.messageEventStart)
+						.some((event) => event.type === "image" || event.type === "audio" || event.type === "video"))
+			) {
+				const nextId = splitAssistantMessage(run)
+				emitRunSteer(run, [], nextId)
+			}
 			const failures = takeToolJobFailures(run, body.toolFailureIds, resultBudget)
 			for (const id of failures.jobIds ?? []) acceptedJobIds.add(id)
 			persistCheckpoints(failures.messages)
@@ -340,7 +356,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			let safetyTokens = estimateRequestSafetyTokens(currentMessages, tools)
 			const compactAt = compactionThreshold(activeContextWindow, compactionSettings.reservePercent)
 			let compactionFailure: string | null = null
-			if (compactionSettings.enabled && compactAt && !recoveringContext) {
+			if (compactionSettings.enabled && compactAt && requestIndex >= summaryRetryAfter) {
 				const hardLimit = activeContextWindow - contextSafetyMargin(activeContextWindow) - reserved
 				if (forceContextCompaction || promptTokens >= compactAt || safetyTokens >= hardLimit) {
 					run.phase = "compacting"
@@ -382,6 +398,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 								summaryMaxTokens,
 								contextWindow: compactionContextWindow,
 								wireModel: settings.defaultModel,
+								completedSteps: true,
+								protectedMessages: activeUserMessages,
 							}
 							const compactedResult = storedSnapshot
 								? await compactStoredConversation(
@@ -392,6 +410,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 										options,
 									)
 								: null
+							if (compactedResult?.summaryMode === "reference_only")
+								throw new Error("Summarization failed; trim old exchanges and continue")
 							const compactedWire =
 								compactedResult?.wireMessages ??
 								(await compactConversation(
@@ -443,6 +463,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 								const contextCommit = activateContextSummary({
 									sessionId: run.sessionId,
 									expectedSnapshotId: storedSnapshot?.snapshotId ?? null,
+									expectedMessages: storedSnapshot?.messages,
 									content: compactedResult.summaryContent,
 									sourceMessageIds: compactedResult.sourceMessageIds,
 									retainedMessageIds: [
@@ -522,21 +543,47 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			) {
 				// Protect the saved note while recovery trims conversation messages.
 				refreshGoal([])
-				const recovered = recoverBoundedContext(currentMessages, {
-					contextWindow: activeContextWindow,
-					tokenLimit: Math.min(compactAt, activeContextWindow - hardMargin - reserved),
-					tools,
-					protectedMessages: [...activeUserMessages, ...pendingTransientMessages],
-					historyReference:
-						run.sessionId && run.assistantMessageId > 0
-							? `read_chat_messages(from_id=1, to_id=${run.assistantMessageId})`
-							: undefined,
-				})
+				const tokenLimit = Math.min(compactAt, activeContextWindow - hardMargin - reserved)
+				const fallback = () =>
+					recoverBoundedContext(currentMessages, {
+						contextWindow: activeContextWindow,
+						tokenLimit: Math.floor(tokenLimit * 0.85),
+						tools,
+						protectedMessages: [...activeUserMessages, ...pendingTransientMessages],
+					})
+				let recovered: ReturnType<typeof recoverBoundedContext> & { snapshotId?: number }
+				try {
+					const captured = run.sessionId ? loadActiveContextSnapshot(run.sessionId) : null
+					recovered = captured?.messages.length
+						? await trimStoredContext({
+								sessionId: run.sessionId,
+								snapshot: captured,
+								database: getSessionsHandle().db,
+								model: settings.defaultModel,
+								systemMessages,
+								pendingMessages: pendingTransientMessages,
+								protectedMessages: activeUserMessages,
+								tools,
+								tokenLimit: Math.floor(tokenLimit * 0.85),
+								resultBudget: resultContextBudget(activeContextWindow),
+								signal,
+							})
+						: fallback()
+				} catch (error) {
+					if (signal.aborted) throw error
+					console.error(
+						"Could not persist trimmed context; continuing with live context:",
+						errorMessage(error),
+					)
+					recovered = fallback()
+				}
+				if ("snapshotId" in recovered && typeof recovered.snapshotId === "number")
+					emitRunCompact(run, { snapshotId: recovered.snapshotId, summaryMessageIds: [] })
 				currentMessages = recovered.messages
 				safetyTokens = recovered.safetyTokens
 				promptTokens = estimateRequestTokens(currentMessages, tools)
-				// Retry semantic compaction on the next user run; don't repeatedly delay this one.
-				recoveringContext = true
+				// Give work several exchanges to advance before retrying summarization.
+				summaryRetryAfter = requestIndex + 5
 				forceContextCompaction = false
 				emitChatActivity(run, "chat.context.recovered", { requestIndex, ...recoveryMetadata(recovered) })
 				recordContextDiagnostic("fallback.applied", {
@@ -582,7 +629,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					const smallerWindow = Math.max(512, Math.floor(activeContextWindow / 2))
 					if (smallerWindow < activeContextWindow) {
 						activeContextWindow = smallerWindow
-						recoveringContext = false
+						summaryRetryAfter = 0
 						forceContextCompaction = true
 						continue
 					}

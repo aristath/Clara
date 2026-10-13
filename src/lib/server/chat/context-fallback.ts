@@ -38,7 +38,7 @@ export function recoverBoundedContext(messages: Message[], options: ContextFallb
 	const originalTokens = estimateRequestSafetyTokens(messages, options.tools)
 	if (originalTokens < limit)
 		return { messages, safetyTokens: originalTokens, omittedMessages: 0, reducedMessages: 0 }
-	const latestUser = messages.findLast((message) => message.role === "user")
+	const latestUser = messages.findLast((message) => message.role === "user" && !isToolImageObservation(message))
 	const protectedKeys = new Set([...(options.protectedMessages ?? []), ...(latestUser ? [latestUser] : [])].map(key))
 	const groups = groupMessages(
 		messages
@@ -77,17 +77,6 @@ export function recoverBoundedContext(messages: Message[], options: ContextFallb
 		return projected
 	}
 	const fits = () => estimateRequestSafetyTokens(candidate(), options.tools) < limit
-
-	// Old reasoning is unnecessary for the emergency continuation, but remains saved.
-	for (const group of groups) {
-		group.messages = group.messages.map((message) => {
-			if (message.role !== "assistant" || typeof message.content !== "string") return message
-			const content = message.content.replace(/<think>[\s\S]*?<\/think>/giu, "").replace(/<think>[\s\S]*$/giu, "")
-			if (content === message.content) return message
-			reducedMessages++
-			return { ...message, content: content || null }
-		})
-	}
 
 	// Prefer removing whole older turns, including their complete native tool rounds.
 	const turns = [...new Set(groups.filter((group) => !group.pinned).map((group) => group.turn))]
@@ -180,10 +169,14 @@ function groupMessages(messages: Message[], protectedKeys: Set<string>): Message
 	let turn = 0
 	for (let index = 0; index < messages.length; index++) {
 		const message = messages[index]
-		if (message.role === "user") turn++
+		if (message.role === "user" && !isToolImageObservation(message)) turn++
 		const original = [message]
 		if (message.role === "assistant" && message.tool_calls?.length) {
-			while (messages[index + 1]?.role === "tool") original.push(messages[++index])
+			while (
+				messages[index + 1]?.role === "tool" ||
+				(messages[index + 1] && isToolImageObservation(messages[index + 1]))
+			)
+				original.push(messages[++index])
 		}
 		groups.push({
 			messages: [...original],
@@ -194,4 +187,15 @@ function groupMessages(messages: Message[], protectedKeys: Set<string>): Message
 		})
 	}
 	return groups
+}
+
+function isToolImageObservation(message: Message) {
+	return (
+		message.role === "user" &&
+		Array.isArray(message.content) &&
+		message.content.some(
+			(part) =>
+				part.type === "text" && part.text.startsWith("Tool image observation (not a new user instruction):"),
+		)
+	)
 }

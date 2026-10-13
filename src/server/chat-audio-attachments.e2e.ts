@@ -78,8 +78,8 @@ async function start() {
 		}),
 	})
 	expect(response.ok).toBe(true)
-	const assistantId = Number(response.headers.get("X-Assistant-Message-Id"))
 	await waitFor(() => Boolean(releaseFinal))
+	const assistantId = (await rows(sessionId)).find((row) => audios(row).length > 0)!.id
 	return { response, sessionId, assistantId }
 }
 
@@ -466,7 +466,7 @@ describe("automatic audio attachments", () => {
 		const {
 			message: { sessionId },
 		} = (await response.json()) as { message: { sessionId: string } }
-		const stored = (await rows(sessionId)).find((r) => r.role === "assistant")!
+		const stored = (await rows(sessionId)).find((r) => audios(r).length > 0)!
 		expect(audios(stored), JSON.stringify(stored)).toHaveLength(1)
 		expect(audios(stored)[0].transcript).toBe("Hello from Clara.")
 		expect(hostPlayback).toHaveBeenCalledTimes(1)
@@ -544,7 +544,7 @@ describe("automatic audio attachments", () => {
 		).toBe(202)
 		finishModelTurn()
 		const events = (await response.text()).split("\n").filter(Boolean).map(parseChatStreamLine)
-		const steer = events.find((event) => event?.type === "steer")
+		const steer = events.find((event) => event?.type === "steer" && event.deliveredIds.length > 0)
 		if (steer?.type !== "steer") throw new Error("Steer missing from stream")
 		const messages = await rows(sessionId)
 		expect(audios(messages.find((row) => row.id === assistantId)!)).toHaveLength(1)
