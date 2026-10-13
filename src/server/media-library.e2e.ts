@@ -217,9 +217,9 @@ describe("media library", () => {
 		const { getAssetDataUrl: warmImageCache } = await import("$lib/server/chat/assets")
 		await warmImageCache(photo.id)
 		await search("garden.png")
-		await page.getByLabel("Rename garden.png", { exact: true }).click()
+		await page.getByLabel("Edit details for garden.png", { exact: true }).click()
 		await page.getByLabel("Filename", { exact: true }).fill("ΚΗΠΟΣ.png")
-		await page.getByRole("button", { name: "Save name" }).click()
+		await page.getByRole("button", { name: "Save details" }).click()
 		await page.getByRole("dialog").waitFor({ state: "hidden" })
 		await page.reload()
 		await search("ΚΗΠΟΣ.png")
@@ -241,6 +241,75 @@ describe("media library", () => {
 		expect(
 			(await context.request.patch(`/api/media/${audio.id}`, { data: { filename: "../escape" } })).status(),
 		).toBe(400)
+	})
+
+	it("edits descriptions and person tags, preserves them on rename, and searches metadata", async () => {
+		const uploaded = await context.request.post("/api/assets", {
+			multipart: {
+				file: { name: "metadata.txt", mimeType: "text/plain", buffer: Buffer.from("immutable bytes") },
+			},
+		})
+		expect(uploaded.ok()).toBe(true)
+		const asset = (await uploaded.json()) as Asset
+		await page.reload()
+		await search("metadata.txt")
+		await page.getByLabel("Edit details for metadata.txt", { exact: true }).click()
+		const description = "Two friends under an olive tree.\n<script>literal description</script>"
+		await page.getByLabel("Description", { exact: true }).fill(description)
+		const peopleInput = page.getByRole("combobox", { name: "People", exact: true })
+		for (const name of ["Clara", "Aristath"]) {
+			await peopleInput.fill(name)
+			await peopleInput.press("Enter")
+		}
+		await page.getByRole("button", { name: "Save details", exact: true }).click()
+		await page.getByRole("dialog").waitFor({ state: "hidden" })
+		await page.reload()
+		await page.getByLabel("Search media").fill("olive tree")
+		await page.getByLabel("Preview metadata.txt", { exact: true }).click()
+		expect(await page.getByRole("dialog").textContent()).toContain(description)
+		expect(await page.getByRole("dialog").textContent()).toContain("Clara")
+		expect(await page.locator('[role="dialog"] script').count()).toBe(0)
+		await page.getByRole("button", { name: "Close preview" }).click()
+		const url = `/api/media/${asset.id}`
+		expect((await context.request.patch(url, { data: { filename: "renamed-meta.txt" } })).ok()).toBe(true)
+		expect(await (await context.request.get(`${url}?meta=1`)).json()).toMatchObject({
+			description,
+			people: ["Clara", "Aristath"],
+			filename: "renamed-meta.txt",
+		})
+		for (const search of ["Aristath", "olive tree"])
+			expect(
+				(
+					(await (
+						await context.request.get(`/api/media?search=${encodeURIComponent(search)}`)
+					).json()) as MediaLibraryPage
+				).items.some((item) => item.id === asset.id),
+			).toBe(true)
+		for (const body of [
+			{ description: null },
+			{ people: [42] },
+			{ filename: "oops.txt", description: "overwritten", people: "Clara" },
+			{},
+		])
+			expect((await context.request.patch(url, { data: body })).status()).toBe(400)
+		expect(await (await context.request.get(`${url}?meta=1`)).json()).toMatchObject({
+			description,
+			people: ["Clara", "Aristath"],
+			filename: "renamed-meta.txt",
+		})
+		expect(await (await context.request.get(asset.url)).text()).toBe("immutable bytes")
+		const other = await browser.newContext({ baseURL })
+		try {
+			await other.request.post("/api/auth/login", { data: { userId: "other", pin: "0000" } })
+			expect(
+				(await other.request.patch(url, { data: { description: "stolen", people: ["Other"] } })).status(),
+			).toBe(404)
+		} finally {
+			await other.close()
+		}
+		await context.request.patch(url, { data: { description: "", people: [] } })
+		expect(await (await context.request.get(`${url}?meta=1`)).json()).toMatchObject({ description: "", people: [] })
+		await context.request.delete(url)
 	})
 
 	it("keeps breathing identity on rename and clears a deleted default", async () => {

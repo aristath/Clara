@@ -27,7 +27,7 @@ vi.mock("../integrations/breathing-presets", () => ({
 	listBreathingMediaFiles: vi.fn(),
 	getBreathingMediaFile: mocks.getMedia,
 	deleteBreathingPreset: mocks.remove,
-	renameBreathingPreset: mocks.rename,
+	updateBreathingMedia: mocks.rename,
 	editBreathingPresets: async (work: () => Promise<unknown>) => {
 		if (!mocks.editable) throw new Error("Generation busy")
 		return work()

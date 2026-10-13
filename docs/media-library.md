@@ -2,9 +2,9 @@
 
 Open **More → Media library** (`/app/media`) to browse saved images, audio,
 video, documents, and other files. The previous `/app/artifacts` address redirects
-to the library. Search by filename, filter by type or origin, and browse pages
+to the library. Search filenames, descriptions, or person tags, filter by type or origin, and browse pages
 without the old recent-assets limit. Each file has preview, download, copy-link,
-rename, and delete actions.
+edit-details, and delete actions.
 
 **Upload files** accepts multiple images, audio, videos, documents, and other files
 in one selection. The library shows progress, refreshes after the batch, and reports
@@ -15,6 +15,20 @@ Images, audio, and video have native previews. Text, JSON, XML, and HTML are sho
 as escaped text, limited to the first 64 KiB; download retrieves the full file.
 Other formats can be downloaded for their associated application. Media previews
 do not start model inference or change Clara's server-side speech playback.
+
+## Descriptions and people
+
+Use **Edit details** on a file to edit its filename, free-text description, and
+person or character names. Press Enter after each name. The preview shows saved
+descriptions and tags. Both fields are searchable and apply to every media type,
+including older uploads and breathing presets. Existing items start with an empty
+description and no people tags.
+
+Clara can inspect an image with `view_image` and then save its interpretation with
+`media_update(id, description?, people?)`. This does not automatically run vision
+on uploads. Descriptions are separate from original generation prompts; editing
+metadata preserves file contents, IDs, links, and provenance. Person tags are
+names, not face coordinates or links to user accounts.
 
 ## Saved outputs
 
@@ -43,14 +57,18 @@ Workspace files remain available through Clara Files.
   `id` and `filename`. `next_offset` is `null` on the last page. The web library
   retains its full display metadata.
 - `media_get(id, include_generation?)` returns `id`, `filename`, absolute local
-  `path`, playback/download `url`, and dimensions where known. `include_generation=true` additionally
+  `path`, playback/download `url`, `description`, `people`, and dimensions where known. `include_generation=true` additionally
   returns UTC ISO 8601 `datetime`, generating `tool`, `prompt`, `job_id`,
   `session_id`, and `generation_parameters`. Missing or unsaved provenance is
   `null`; a missing or unowned ID
   returns `ok: false`. Metadata retrieval does not read the media contents or
   start generation. The catalog may retain an entry whose physical file is missing.
 
-Both tools default to `wait` and follow normal capability discovery and tool
+- `media_update(id, description?, people?)` replaces the supplied metadata fields.
+  Omitted fields are preserved; `description=""` or `people=[]` clears the field.
+  Person names are trimmed and exact duplicates removed. At least one field is required.
+
+These tools default to `wait` and follow normal capability discovery and tool
 permissions. Presets use `breathing:<cache-filename>` IDs.
 
 New image generation/edits, speech (including batches), videos/previews, comic
@@ -89,7 +107,7 @@ incomplete preset files can be browsed, renamed, and deleted.
   `uploaded`. Limit is 1–200; offsets allow later pages.
 - `GET /api/media/:id` serves a file. `?meta=1` returns metadata, `?preview=1`
   returns bounded text `{text, truncated}`, and `?download=1` downloads it.
-- `PATCH /api/media/:id` accepts `{filename}` and returns updated metadata.
+- `PATCH /api/media/:id` accepts any of `{filename?, description?, people?}` (at least one field) and returns updated metadata.
 - `DELETE /api/media/:id` returns `{ok:true}` after deletion.
 
 Ordinary assets keep their `/api/assets/:id` links. Breathing preset IDs are

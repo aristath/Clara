@@ -12,6 +12,8 @@ import {
 	Stack,
 	Text,
 	TextInput,
+	Textarea,
+	TagsInput,
 	Tooltip,
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -79,6 +81,8 @@ export function MediaLibrary() {
 	const [preview, setPreview] = useState<Asset | null>(null)
 	const [editing, setEditing] = useState<Asset | null>(null)
 	const [filename, setFilename] = useState("")
+	const [description, setDescription] = useState("")
+	const [people, setPeople] = useState<string[]>([])
 	const [deleting, setDeleting] = useState<Asset | null>(null)
 	const [copiedId, setCopiedId] = useState<string | null>(null)
 	const options = { search: debouncedSearch, kind, source, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }
@@ -127,12 +131,22 @@ export function MediaLibrary() {
 		},
 		onError: (error) => setNotice({ text: errorMessage(error), error: true }),
 	})
-	const renameMutation = useMutation({
-		mutationFn: ({ asset, name }: { asset: Asset; name: string }) => clara.media.rename(asset.id, name),
+	const editMutation = useMutation({
+		mutationFn: ({
+			asset,
+			name,
+			description,
+			people,
+		}: {
+			asset: Asset
+			name: string
+			description: string
+			people: string[]
+		}) => clara.media.update(asset.id, { filename: name, description, people }),
 		onSuccess: async (asset) => {
 			setEditing(null)
 			setPreview((current) => (current?.id === asset.id ? asset : current))
-			setNotice({ text: `Renamed to ${asset.filename}` })
+			setNotice({ text: `Saved ${asset.filename}` })
 			await refresh()
 		},
 	})
@@ -158,9 +172,11 @@ export function MediaLibrary() {
 		}
 	}
 	function edit(asset: Asset) {
-		renameMutation.reset()
+		editMutation.reset()
 		setEditing(asset)
 		setFilename(asset.filename)
+		setDescription(asset.description ?? "")
+		setPeople(asset.people ?? [])
 	}
 	function remove(asset: Asset) {
 		deleteMutation.reset()
@@ -217,7 +233,7 @@ export function MediaLibrary() {
 			<Group className="media-filters" align="end" gap="sm">
 				<TextInput
 					className="media-search"
-					placeholder="Search filenames"
+					placeholder="Search names, descriptions, people"
 					aria-label="Search media"
 					leftSection={<Search size={16} />}
 					value={search}
@@ -348,9 +364,9 @@ export function MediaLibrary() {
 													<Download size={14} />
 												</ActionIcon>
 											</Tooltip>
-											<Tooltip label="Rename">
+											<Tooltip label="Edit details">
 												<ActionIcon
-													aria-label={`Rename ${asset.filename}`}
+													aria-label={`Edit details for ${asset.filename}`}
 													size="sm"
 													variant="subtle"
 													onClick={() => edit(asset)}
@@ -397,6 +413,20 @@ export function MediaLibrary() {
 							{preview.mimeType} · {formatFileSize(preview.sizeBytes)}
 							{preview.createdAt ? ` · ${new Date(preview.createdAt).toLocaleString()}` : ""}
 						</Text>
+						{preview.description && (
+							<Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+								{preview.description}
+							</Text>
+						)}
+						{!!preview.people?.length && (
+							<Group gap="xs">
+								{preview.people.map((person) => (
+									<Badge key={person} variant="light">
+										{person}
+									</Badge>
+								))}
+							</Group>
+						)}
 						<Group justify="space-between">
 							<Button
 								component="a"
@@ -412,7 +442,7 @@ export function MediaLibrary() {
 									leftSection={<Pencil size={15} />}
 									onClick={() => edit(preview)}
 								>
-									Rename
+									Edit details
 								</Button>
 								<Button
 									variant="subtle"
@@ -428,18 +458,18 @@ export function MediaLibrary() {
 				)}
 			</Modal>
 			<Modal
-				closeButtonProps={{ "aria-label": "Close rename dialog" }}
+				closeButtonProps={{ "aria-label": "Close edit dialog" }}
 				opened={!!editing}
 				onClose={() => {
-					if (!renameMutation.isPending) setEditing(null)
+					if (!editMutation.isPending) setEditing(null)
 				}}
-				title="Rename file"
+				title="Edit file details"
 				centered
 			>
 				<form
 					onSubmit={(event) => {
 						event.preventDefault()
-						if (editing) renameMutation.mutate({ asset: editing, name: filename })
+						if (editing) editMutation.mutate({ asset: editing, name: filename, description, people })
 					}}
 				>
 					<Stack>
@@ -451,24 +481,39 @@ export function MediaLibrary() {
 							autoFocus
 							required
 						/>
+						<Textarea
+							label="Description"
+							value={description}
+							onChange={(event) => setDescription(event.currentTarget.value)}
+							autosize
+							minRows={4}
+							maxRows={12}
+						/>
+						<TagsInput
+							label="People"
+							description="Type a person or character name and press Enter."
+							value={people}
+							onChange={setPeople}
+							splitChars={[]}
+						/>
 						<Text size="xs" c="dimmed">
 							Existing chat links and file contents stay the same.
 						</Text>
-						{renameMutation.isError && (
+						{editMutation.isError && (
 							<Text c="red" size="sm" role="alert">
-								{errorMessage(renameMutation.error)}
+								{errorMessage(editMutation.error)}
 							</Text>
 						)}
 						<Group justify="end">
 							<Button
 								variant="default"
-								disabled={renameMutation.isPending}
+								disabled={editMutation.isPending}
 								onClick={() => setEditing(null)}
 							>
 								Cancel
 							</Button>
-							<Button type="submit" loading={renameMutation.isPending} disabled={!filename.trim()}>
-								Save name
+							<Button type="submit" loading={editMutation.isPending} disabled={!filename.trim()}>
+								Save details
 							</Button>
 						</Group>
 					</Stack>

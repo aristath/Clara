@@ -69,6 +69,8 @@ export interface BreathingMediaFile {
 	displayName: string
 	sizeBytes: number
 	createdAt: number
+	description?: string
+	people?: string[]
 	provenance?: import("../chat/assets").MediaProvenance
 }
 
@@ -110,19 +112,43 @@ export async function getBreathingMediaFile(filename: string): Promise<Breathing
 	} catch {
 		// Playback validates complete metadata separately. Browsing/deletion must still work.
 	}
-	displayName = (await presetDisplayName(dir, filename)) ?? displayName
-	return { filename, displayName, sizeBytes: info.size, createdAt, ...(provenance ? { provenance } : {}) }
+	const label = await presetLabel(dir, filename)
+	displayName = label.displayName ?? displayName
+	return {
+		filename,
+		displayName,
+		description: label.description ?? "",
+		people: label.people ?? [],
+		sizeBytes: info.size,
+		createdAt,
+		...(provenance ? { provenance } : {}),
+	}
+}
+
+async function presetLabel(
+	dir: string,
+	filename: string,
+): Promise<{ displayName?: string; description?: string; people?: string[] }> {
+	try {
+		const label = JSON.parse(
+			(await readRegularFile(join(dir, `${filename}.label.json`), Infinity)).toString("utf8"),
+		) as { displayName?: unknown; description?: unknown; people?: unknown } | null
+		return {
+			...(typeof label?.displayName === "string" && label.displayName.trim()
+				? { displayName: label.displayName }
+				: {}),
+			...(typeof label?.description === "string" ? { description: label.description } : {}),
+			...(Array.isArray(label?.people) && label.people.every((person) => typeof person === "string")
+				? { people: label.people }
+				: {}),
+		}
+	} catch {
+		return {}
+	}
 }
 
 async function presetDisplayName(dir: string, filename: string): Promise<string | null> {
-	try {
-		const label = JSON.parse(
-			(await readRegularFile(join(dir, `${filename}.label.json`), 4 * 1024)).toString("utf8"),
-		) as { displayName?: unknown } | null
-		return typeof label?.displayName === "string" && label.displayName.trim() ? label.displayName : null
-	} catch {
-		return null
-	}
+	return (await presetLabel(dir, filename)).displayName ?? null
 }
 
 export async function listBreathingMediaFiles(): Promise<BreathingMediaFile[]> {
@@ -260,13 +286,29 @@ export async function getSavedBreathingPreset(filename: string): Promise<{ prese
 
 /** Library edits change the label, never the cache identity used by playback. */
 export async function renameBreathingPreset(filename: string, displayName: string): Promise<void> {
+	await updateBreathingMedia(filename, { filename: displayName })
+}
+
+export async function updateBreathingMedia(
+	filename: string,
+	metadata: import("@clara/shared").MediaUpdate,
+): Promise<void> {
 	assertBreathingPresetEditable()
 	if (!(await getBreathingMediaFile(filename))) throw new Error("The selected breathing preset is missing")
 	// Keep library labels separate from generator provenance, including for incomplete files.
 	const path = join(breathingPresetDir(), `${filename}.label.json`)
 	const temporary = `${path}.${createHash("sha256").update(String(Math.random())).digest("hex").slice(0, 16)}.tmp`
 	try {
-		await writeFile(temporary, JSON.stringify({ displayName }) + "\n", { mode: 0o600 })
+		await writeFile(
+			temporary,
+			JSON.stringify({
+				...(await presetLabel(breathingPresetDir(), filename)),
+				...(metadata.filename === undefined ? {} : { displayName: metadata.filename }),
+				...(metadata.description === undefined ? {} : { description: metadata.description }),
+				...(metadata.people === undefined ? {} : { people: metadata.people }),
+			}) + "\n",
+			{ mode: 0o600 },
+		)
 		await rename(temporary, path)
 	} finally {
 		await rm(temporary, { force: true })

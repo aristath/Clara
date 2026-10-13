@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import type { Asset, MediaLibraryOptions, MediaLibraryPage } from "@clara/shared"
+import type { Asset, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
 import { getSessionsHandle } from "../core/user-db"
 import { loadSettings, saveUserPreferences } from "../core/settings"
 import {
@@ -8,7 +8,7 @@ import {
 	editBreathingPresets,
 	getBreathingMediaFile,
 	listBreathingMediaFiles,
-	renameBreathingPreset,
+	updateBreathingMedia,
 	type BreathingMediaFile,
 } from "../integrations/breathing-presets"
 import { breathingSelection } from "../integrations/breathing-output"
@@ -20,7 +20,6 @@ import {
 	getAssetPath,
 	getAssetProvenance,
 	getAssetWithSha256,
-	renameAsset,
 	validAssetFilename,
 	type AssetRow,
 	type MediaProvenance,
@@ -42,6 +41,8 @@ function presetAsset(preset: BreathingMediaFile): Asset {
 		url: `/api/media/${encodeURIComponent(id)}`,
 		source: "breathing",
 		createdAt: preset.createdAt,
+		description: preset.description ?? "",
+		people: preset.people ?? [],
 	}
 }
 
@@ -54,8 +55,10 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 	const db = getSessionsHandle().db
 	if (search) {
 		db.function("media_casefold", { deterministic: true }, (value: unknown) => filenameSearch(String(value)))
-		clauses.push("instr(media_casefold(filename), ?) > 0")
-		bindings.push(search)
+		clauses.push(
+			"(instr(media_casefold(filename), ?) > 0 OR instr(media_casefold(description), ?) > 0 OR EXISTS (SELECT 1 FROM json_each(assets.people) WHERE instr(media_casefold(value), ?) > 0))",
+		)
+		bindings.push(search, search, search)
 	}
 	if (options.kind && options.kind !== "all") {
 		clauses.push(
@@ -76,7 +79,13 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 			? []
 			: await listBreathingMediaFiles()
 	const breathing = presets
-		.filter((preset) => !search || filenameSearch(preset.displayName).includes(search))
+		.filter(
+			(preset) =>
+				!search ||
+				[preset.displayName, preset.description ?? "", ...(preset.people ?? [])].some((text) =>
+					filenameSearch(text).includes(search),
+				),
+		)
 		.map(presetAsset)
 	// A preset can shift the requested stored-file window by at most the preset count.
 	const assetOffset = Math.max(0, offset - breathing.length)
@@ -125,14 +134,48 @@ export async function getMediaDetails(id: string) {
 	}
 }
 
-export async function renameMedia(id: string, filename: unknown): Promise<Asset | null> {
-	const name = validAssetFilename(filename)
-	if (!id.startsWith(PRESET_PREFIX)) return renameAsset(id, name)
+/** Validate the whole patch before writing; omitted fields are preserved. */
+export function validMediaUpdate(value: unknown): MediaUpdate {
+	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected media metadata")
+	const body = value as Record<string, unknown>
+	const update: MediaUpdate = {}
+	if (Object.hasOwn(body, "filename")) update.filename = validAssetFilename(body.filename)
+	if (Object.hasOwn(body, "description")) {
+		if (typeof body.description !== "string") throw new Error("description must be a string")
+		update.description = body.description
+	}
+	if (Object.hasOwn(body, "people")) {
+		if (!Array.isArray(body.people) || body.people.some((name) => typeof name !== "string" || !name.trim()))
+			throw new Error("people must be an array of nonempty names")
+		update.people = [...new Set((body.people as string[]).map((name) => name.trim()))]
+	}
+	if (!Object.keys(update).length) throw new Error("Provide filename, description or people")
+	return update
+}
+
+export async function updateMedia(id: string, value: unknown): Promise<Asset | null> {
+	const update = validMediaUpdate(value)
+	if (!id.startsWith(PRESET_PREFIX)) {
+		const columns: string[] = []
+		const bindings: string[] = []
+		for (const [field, value] of Object.entries(update)) {
+			columns.push(`${field} = ?`)
+			bindings.push(field === "people" ? JSON.stringify(value) : (value as string))
+		}
+		getSessionsHandle()
+			.db.prepare(`UPDATE assets SET ${columns.join(", ")} WHERE id = ?`)
+			.run(...bindings, id)
+		return getAsset(id)
+	}
 	return editBreathingPresets(async () => {
 		if (!(await getMedia(id))) return null
-		await renameBreathingPreset(id.slice(PRESET_PREFIX.length), name)
+		await updateBreathingMedia(id.slice(PRESET_PREFIX.length), update)
 		return (await getMedia(id))!.asset
 	})
+}
+
+export async function renameMedia(id: string, filename: unknown): Promise<Asset | null> {
+	return updateMedia(id, { filename })
 }
 
 export async function deleteMedia(id: string): Promise<boolean> {

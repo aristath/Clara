@@ -7,6 +7,7 @@ import type {
 	Asset,
 	MediaLibraryOptions,
 	MediaLibraryPage,
+	MediaUpdate,
 	AuthStatus,
 	CalendarEntry,
 	ChatEmbeddingIndexResult,
@@ -504,6 +505,8 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					if (value !== undefined) query.set(key, String(value))
 				return request<MediaLibraryPage>(`/api/media?${query}`)
 			},
+			update: (id: string, metadata: MediaUpdate) =>
+				request<Asset>(`/api/media/${encodeURIComponent(id)}`, jsonInit("PATCH", metadata)),
 			rename: (id: string, filename: string) =>
 				request<Asset>(`/api/media/${encodeURIComponent(id)}`, jsonInit("PATCH", { filename })),
 			delete: (id: string) => request<{ ok: true }>(`/api/media/${encodeURIComponent(id)}`, { method: "DELETE" }),
