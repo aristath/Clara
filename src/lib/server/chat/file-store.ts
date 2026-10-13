@@ -56,10 +56,13 @@ export function fileSessionRecord(chat: MarkdownChat): FileSessionRecord {
 export class FileChatStore {
 	readonly directory: string
 	readonly userId: string
+	private readonly liveEnabled: boolean
+	private readonly cache = new Map<string, { fingerprint: string; chat: MarkdownChat }>()
 
-	constructor(directory = chatsDirectory(), userId = currentUserId()) {
+	constructor(directory = chatsDirectory(), userId = currentUserId(), liveEnabled = true) {
 		this.directory = directory
 		this.userId = userId
+		this.liveEnabled = liveEnabled
 	}
 
 	private root(create = false): boolean {
@@ -78,14 +81,37 @@ export class FileChatStore {
 	}
 
 	read(id: string): MarkdownChat | null {
+		const chat = this.readCached(id)
+		if (!chat) return null
+		const snapshot = structuredClone(chat)
+		const live = this.liveEnabled ? this.liveStore().readCached(id) : null
+		if (live) {
+			for (const message of live.messages) {
+				const index = snapshot.messages.findIndex(
+					(stored) => stored.id === message.id && stored.state === "streaming",
+				)
+				if (index >= 0) snapshot.messages[index] = structuredClone(message)
+			}
+		}
+		return snapshot
+	}
+
+	private readCached(id: string): MarkdownChat | null {
 		const path = this.path(id)
 		if (!this.root() || !existsSync(path)) return null
-		if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink())
-			throw new Error("Chat files must be regular files")
+		const stat = lstatSync(path, { bigint: true })
+		if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Chat files must be regular files")
+		const fingerprint = `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
+		const cached = this.cache.get(id)
+		if (cached?.fingerprint === fingerprint) return cached.chat
 		const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW)
 		try {
 			const chat = parseMarkdownChat(readFileSync(fd, "utf8"))
 			if (chat.metadata.id !== id) throw new Error("Conversation ID does not match its filename")
+			this.cache.delete(id)
+			this.cache.set(id, { fingerprint, chat })
+			// Only a small hot set is cached; the filesystem remains authoritative.
+			if (this.cache.size > 4) this.cache.delete(this.cache.keys().next().value!)
 			return chat
 		} finally {
 			closeSync(fd)
@@ -105,8 +131,11 @@ export class FileChatStore {
 		const content = serializeMarkdownChat(chat)
 		parseMarkdownChat(content)
 		this.writeAtomic(this.path(chat.metadata.id), content, createOnly)
-		publishSyncAvailable(this.userId, "sessions")
-		publishSyncAvailable(this.userId, "messages")
+		this.cache.delete(chat.metadata.id)
+		if (this.liveEnabled) {
+			publishSyncAvailable(this.userId, "sessions")
+			publishSyncAvailable(this.userId, "messages")
+		}
 	}
 
 	private writeAtomic(path: string, content: string, createOnly = false): void {
@@ -145,28 +174,47 @@ export class FileChatStore {
 	}
 
 	session(id: string): FileSessionRecord | null {
-		const chat = this.read(id)
+		const chat = this.readCached(id)
 		return chat ? fileSessionRecord(chat) : null
+	}
+
+	private liveStore(): FileChatStore {
+		return new FileChatStore(join(this.directory, ".live"), this.userId, false)
 	}
 
 	/** A private counter preserves numeric API IDs across restarts; Core serializes allocations. */
 	nextMessageId(): number {
 		this.root(true)
 		const path = join(this.directory, ".message-sequence")
-		let previous = 0
-		if (existsSync(path)) {
-			if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink())
-				throw new Error("Message sequence must be a regular file")
-			previous = Number(readFileSync(path, "utf8").trim())
-			if (!Number.isSafeInteger(previous) || previous < 0) throw new Error("Invalid message sequence")
-		} else {
-			for (const chat of this.list())
-				for (const message of chat.messages) previous = Math.max(previous, message.id)
-		}
+		const previous = this.messageSequence()
 		const next = previous + 1
 		if (!Number.isSafeInteger(next)) throw new Error("Message sequence exhausted")
 		this.writeAtomic(path, `${next}\n`)
 		return next
+	}
+
+	/** Deleted legacy IDs must not be reused, especially by a phone carrying an older sync cursor. */
+	seedMessageSequence(highWater: number): void {
+		if (!Number.isSafeInteger(highWater) || highWater < 0) throw new Error("Invalid legacy message sequence")
+		this.root(true)
+		const path = join(this.directory, ".message-sequence")
+		const previous = this.messageSequence()
+		if (previous >= highWater && existsSync(path)) return
+		this.writeAtomic(path, `${Math.max(previous, highWater)}\n`)
+	}
+
+	private messageSequence(): number {
+		const path = join(this.directory, ".message-sequence")
+		if (existsSync(path)) {
+			if (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink())
+				throw new Error("Message sequence must be a regular file")
+			const previous = Number(readFileSync(path, "utf8").trim())
+			if (!Number.isSafeInteger(previous) || previous < 0) throw new Error("Invalid message sequence")
+			return previous
+		}
+		let previous = 0
+		for (const chat of this.list()) for (const message of chat.messages) previous = Math.max(previous, message.id)
+		return previous
 	}
 
 	messages(
@@ -217,6 +265,8 @@ export class FileChatStore {
 		chat.messages.push(message)
 		chat.metadata.updated_at = now
 		this.write(chat)
+		if (state === "streaming" && this.liveEnabled)
+			this.liveStore().write({ metadata: { ...chat.metadata, meta: {} }, messages: [message] })
 		return message
 	}
 
@@ -226,6 +276,29 @@ export class FileChatStore {
 		operation: (message: FileChatMessage) => void,
 		now = Date.now(),
 	): FileChatMessage | null {
+		const liveStore = this.liveEnabled ? this.liveStore() : null
+		const live = liveStore?.read(sessionId)
+		const streaming = live?.messages.find((message) => message.id === id)
+		const canonical = this.readCached(sessionId)?.messages.find((message) => message.id === id)
+		if (live && streaming && liveStore && canonical?.state === "streaming") {
+			operation(streaming)
+			if (streaming.id !== id || streaming.session_id !== sessionId)
+				throw new Error("Cannot change a message's identity")
+			if (streaming.state === "streaming") {
+				liveStore.write(live)
+				return streaming
+			}
+			// Publish completed output into the archive once, rather than rewriting a large archive per chunk.
+			const archive = this.read(sessionId)
+			if (!archive) return null
+			const index = archive.messages.findIndex((message) => message.id === id)
+			if (index < 0) return null
+			archive.messages[index] = streaming
+			archive.metadata.updated_at = now
+			this.write(archive)
+			liveStore.delete(sessionId)
+			return streaming
+		}
 		const chat = this.read(sessionId)
 		const message = chat?.messages.find((message) => message.id === id)
 		if (!chat || !message) return null
@@ -242,6 +315,10 @@ export class FileChatStore {
 		chat.messages = chat.messages.filter((message) => message.id !== id)
 		chat.metadata.updated_at = now
 		this.write(chat)
+		if (this.liveEnabled) {
+			const live = this.liveStore()
+			if (live.read(sessionId)?.messages.some((message) => message.id === id)) live.delete(sessionId)
+		}
 		return true
 	}
 
@@ -263,8 +340,12 @@ export class FileChatStore {
 	delete(id: string): boolean {
 		if (!this.read(id)) return false
 		rmSync(this.path(id))
-		publishSyncAvailable(this.userId, "sessions")
-		publishSyncAvailable(this.userId, "messages")
+		this.cache.delete(id)
+		if (this.liveEnabled) {
+			this.liveStore().delete(id)
+			publishSyncAvailable(this.userId, "sessions")
+			publishSyncAvailable(this.userId, "messages")
+		}
 		return true
 	}
 
@@ -277,6 +358,13 @@ export class FileChatStore {
 	}
 }
 
+const stores = new Map<string, FileChatStore>()
 export function chatStore(userId = currentUserId()): FileChatStore {
-	return new FileChatStore(chatsDirectory(userId), userId)
+	const directory = chatsDirectory(userId)
+	let store = stores.get(directory)
+	if (!store) {
+		store = new FileChatStore(directory, userId)
+		stores.set(directory, store)
+	}
+	return store
 }
