@@ -43,6 +43,7 @@ function presetAsset(preset: BreathingMediaFile): Asset {
 		createdAt: preset.createdAt,
 		description: preset.description ?? "",
 		people: preset.people ?? [],
+		tags: preset.tags ?? [],
 	}
 }
 
@@ -56,9 +57,9 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 	if (search) {
 		db.function("media_casefold", { deterministic: true }, (value: unknown) => filenameSearch(String(value)))
 		clauses.push(
-			"(instr(media_casefold(filename), ?) > 0 OR instr(media_casefold(description), ?) > 0 OR EXISTS (SELECT 1 FROM json_each(assets.people) WHERE instr(media_casefold(value), ?) > 0))",
+			"(instr(media_casefold(filename), ?) > 0 OR instr(media_casefold(description), ?) > 0 OR EXISTS (SELECT 1 FROM json_each(assets.people) WHERE instr(media_casefold(value), ?) > 0) OR EXISTS (SELECT 1 FROM json_each(assets.tags) WHERE instr(media_casefold(value), ?) > 0))",
 		)
-		bindings.push(search, search, search)
+		bindings.push(search, search, search, search)
 	}
 	if (options.kind && options.kind !== "all") {
 		clauses.push(
@@ -82,8 +83,8 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 		.filter(
 			(preset) =>
 				!search ||
-				[preset.displayName, preset.description ?? "", ...(preset.people ?? [])].some((text) =>
-					filenameSearch(text).includes(search),
+				[preset.displayName, preset.description ?? "", ...(preset.people ?? []), ...(preset.tags ?? [])].some(
+					(text) => filenameSearch(text).includes(search),
 				),
 		)
 		.map(presetAsset)
@@ -144,12 +145,14 @@ export function validMediaUpdate(value: unknown): MediaUpdate {
 		if (typeof body.description !== "string") throw new Error("description must be a string")
 		update.description = body.description
 	}
-	if (Object.hasOwn(body, "people")) {
-		if (!Array.isArray(body.people) || body.people.some((name) => typeof name !== "string" || !name.trim()))
-			throw new Error("people must be an array of nonempty names")
-		update.people = [...new Set((body.people as string[]).map((name) => name.trim()))]
+	for (const field of ["people", "tags"] as const) {
+		if (!Object.hasOwn(body, field)) continue
+		const values = body[field]
+		if (!Array.isArray(values) || values.some((name) => typeof name !== "string" || !name.trim()))
+			throw new Error(`${field} must be an array of nonempty strings`)
+		update[field] = [...new Set((values as string[]).map((name) => name.trim()))]
 	}
-	if (!Object.keys(update).length) throw new Error("Provide filename, description or people")
+	if (!Object.keys(update).length) throw new Error("Provide filename, description, people or tags")
 	return update
 }
 
@@ -160,7 +163,7 @@ export async function updateMedia(id: string, value: unknown): Promise<Asset | n
 		const bindings: string[] = []
 		for (const [field, value] of Object.entries(update)) {
 			columns.push(`${field} = ?`)
-			bindings.push(field === "people" ? JSON.stringify(value) : (value as string))
+			bindings.push(field === "people" || field === "tags" ? JSON.stringify(value) : (value as string))
 		}
 		getSessionsHandle()
 			.db.prepare(`UPDATE assets SET ${columns.join(", ")} WHERE id = ?`)

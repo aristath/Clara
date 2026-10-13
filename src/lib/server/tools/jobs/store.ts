@@ -48,6 +48,9 @@ export interface ToolJob {
 	deliveredAt: number | null
 	cancelRequested?: boolean
 }
+/** Scheduling and ownership checks never need argument or result bodies. */
+export type ToolJobMetadata = Omit<ToolJob, "args" | "result">
+
 interface JobRow {
 	id: string
 	call_id: string
@@ -73,23 +76,33 @@ export interface FailureEvent {
 	kind: "failure" | "resume"
 }
 
-function view(row: JobRow): ToolJob {
+type JobMetadataRow = Omit<JobRow, "args" | "result">
+const JOB_METADATA_COLUMNS =
+	"id, call_id, name, mode, owner, resources, dependencies, status, external, created_at, updated_at, delivered_at, cancel_requested"
+
+function metadataView(row: JobMetadataRow): ToolJobMetadata {
 	return {
 		id: row.id,
 		callId: row.call_id,
 		name: row.name,
-		args: JSON.parse(row.args) as ToolJob["args"],
 		mode: row.mode,
 		owner: JSON.parse(row.owner) as JobOwner,
 		resources: JSON.parse(row.resources) as string[],
 		dependencies: JSON.parse(row.dependencies) as string[],
 		status: row.status,
-		result: row.result ? (JSON.parse(row.result) as ToolResult) : null,
 		external: JSON.parse(row.external) as ExternalJob[],
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
 		deliveredAt: row.delivered_at,
 		cancelRequested: row.cancel_requested === 1,
+	}
+}
+
+function view(row: JobRow): ToolJob {
+	return {
+		...metadataView(row),
+		args: JSON.parse(row.args) as ToolJob["args"],
+		result: row.result ? (JSON.parse(row.result) as ToolResult) : null,
 	}
 }
 
@@ -107,6 +120,7 @@ export class ToolJobStore {
 				cancel_requested INTEGER NOT NULL DEFAULT 0
 			);
 			CREATE INDEX IF NOT EXISTS tool_jobs_status ON tool_jobs(status, created_at);
+			CREATE INDEX IF NOT EXISTS tool_jobs_undelivered ON tool_jobs(delivered_at) WHERE delivered_at IS NULL;
 			CREATE INDEX IF NOT EXISTS tool_jobs_parent ON tool_jobs(json_extract(owner, '$.parentJobId'));
 			CREATE TABLE IF NOT EXISTS tool_job_failures (
 				id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL UNIQUE,
@@ -129,6 +143,20 @@ export class ToolJobStore {
 	get(id: string): ToolJob | null {
 		const row = this.db.prepare("SELECT * FROM tool_jobs WHERE id = ?").get(id) as JobRow | undefined
 		return row ? view(row) : null
+	}
+	getMetadata(id: string): ToolJobMetadata | null {
+		const row = this.db.prepare(`SELECT ${JOB_METADATA_COLUMNS} FROM tool_jobs WHERE id = ?`).get(id) as
+			| JobMetadataRow
+			| undefined
+		return row ? metadataView(row) : null
+	}
+	listMetadata(statuses?: JobStatus[]): ToolJobMetadata[] {
+		if (statuses?.length === 0) return []
+		const where = statuses ? ` WHERE status IN (${statuses.map(() => "?").join(",")})` : ""
+		const rows = this.db
+			.prepare(`SELECT ${JOB_METADATA_COLUMNS} FROM tool_jobs${where} ORDER BY rowid`)
+			.all(...(statuses ?? [])) as JobMetadataRow[]
+		return rows.map(metadataView)
 	}
 	/** Restart and retry admission needs identities/statuses, never full result blobs. */
 	recoveryJobs(runId: string, sessionId: string): Pick<ToolJob, "id" | "mode" | "status" | "owner">[] {
@@ -182,7 +210,8 @@ export class ToolJobStore {
 					throw new Error("Tool-call ID reused for different arguments")
 				return view(old)
 			}
-			for (const id of input.dependencies) if (!this.get(id)) throw new Error(`Unknown prerequisite job ${id}`)
+			for (const id of input.dependencies)
+				if (!this.recoveryStatus(id)) throw new Error(`Unknown prerequisite job ${id}`)
 			const id = randomUUID(),
 				now = Date.now()
 			this.db
@@ -208,12 +237,12 @@ export class ToolJobStore {
 		})()
 	}
 	assertNotAncestor(parentId: string | undefined, target: unknown): void {
-		let ancestor = parentId ? this.get(parentId) : null
+		let ancestor = parentId ? this.getMetadata(parentId) : null
 		const seen = new Set<string>()
 		while (ancestor && !seen.has(ancestor.id)) {
 			if (ancestor.id === target) throw new Error("A child job cannot wait for or cancel its own ancestor job")
 			seen.add(ancestor.id)
-			ancestor = ancestor.owner.parentJobId ? this.get(ancestor.owner.parentJobId) : null
+			ancestor = ancestor.owner.parentJobId ? this.getMetadata(ancestor.owner.parentJobId) : null
 		}
 	}
 	claim(id: string): boolean {
@@ -249,9 +278,9 @@ export class ToolJobStore {
 		result: ToolResult,
 	): ToolJob {
 		return this.db.transaction(() => {
-			const job = this.get(id)
+			const job = this.getMetadata(id)
 			if (!job) throw new Error("Tool job not found")
-			if (terminalJobStatuses.includes(job.status)) return job
+			if (terminalJobStatuses.includes(job.status)) return this.get(id)!
 			this.db
 				.prepare("UPDATE tool_jobs SET status = ?, result = ?, updated_at = ? WHERE id = ?")
 				.run(status, JSON.stringify(result), Date.now(), id)
@@ -262,8 +291,13 @@ export class ToolJobStore {
 			return this.get(id)!
 		})()
 	}
-	undelivered(): ToolJob[] {
-		return this.list(terminalJobStatuses).filter((job) => job.deliveredAt === null)
+	undelivered(): ToolJobMetadata[] {
+		const rows = this.db
+			.prepare(
+				`SELECT ${JOB_METADATA_COLUMNS} FROM tool_jobs WHERE delivered_at IS NULL AND status IN (${terminalJobStatuses.map(() => "?").join(",")}) ORDER BY rowid`,
+			)
+			.all(...terminalJobStatuses) as JobMetadataRow[]
+		return rows.map(metadataView)
 	}
 	markDelivered(id: string): void {
 		this.db.prepare("UPDATE tool_jobs SET delivered_at = ? WHERE id = ?").run(Date.now(), id)
@@ -302,7 +336,7 @@ export class ToolJobStore {
 		this.db.prepare("UPDATE tool_job_failures SET status = 'queued', run_id = NULL WHERE status = 'running'").run()
 	}
 	enqueueResume(id: string): void {
-		const job = this.get(id)
+		const job = this.getMetadata(id)
 		if (job?.owner.sessionId)
 			this.db
 				.prepare(

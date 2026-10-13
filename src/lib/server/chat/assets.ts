@@ -38,6 +38,7 @@ export interface AssetRow {
 	provenance?: string | null
 	description?: string
 	people?: string
+	tags?: string
 }
 
 /** Saved with the asset so provenance survives job-history cleanup and renaming. */
@@ -292,6 +293,7 @@ export function assetFromRow(row: AssetRow): Asset {
 		createdAt: row.created_at,
 		description: row.description ?? "",
 		people: row.people ? (JSON.parse(row.people) as string[]) : [],
+		tags: row.tags ? (JSON.parse(row.tags) as string[]) : [],
 	}
 }
 

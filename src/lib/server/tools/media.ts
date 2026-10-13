@@ -99,6 +99,7 @@ export const mediaTools: BuiltinTool[] = [
 					filename: asset.filename,
 					description: asset.description ?? "",
 					people: asset.people ?? [],
+					tags: asset.tags ?? [],
 					path,
 					url: asset.url,
 					...(asset.width == null ? {} : { width: asset.width }),
@@ -131,6 +132,7 @@ export const mediaTools: BuiltinTool[] = [
 						id: { type: "string", description: "" },
 						description: { type: "string", description: "" },
 						people: { type: "array", items: { type: "string" }, description: "" },
+						tags: { type: "array", items: { type: "string" }, description: "" },
 					},
 					required: ["id"],
 				},
@@ -142,13 +144,19 @@ export const mediaTools: BuiltinTool[] = [
 			const metadata = {
 				...(Object.hasOwn(args, "description") ? { description: args.description } : {}),
 				...(Object.hasOwn(args, "people") ? { people: args.people } : {}),
+				...(Object.hasOwn(args, "tags") ? { tags: args.tags } : {}),
 			}
 			const asset = await updateMedia(id, metadata)
 			if (!asset) return { ok: false, text: `Media '${id}' not found.`, data: { id } }
 			return {
 				ok: true,
 				text: `Updated metadata for ${asset.filename}.`,
-				data: { id: asset.id, description: asset.description ?? "", people: asset.people ?? [] },
+				data: {
+					id: asset.id,
+					description: asset.description ?? "",
+					people: asset.people ?? [],
+					tags: asset.tags ?? [],
+				},
 			}
 		},
 	},

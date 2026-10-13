@@ -1,18 +1,18 @@
 import { errorMessage } from "@clara/shared"
 import type { ToolResult } from "../types"
-import { ToolJobStore, terminalJobStatuses, type ToolJob, type ExternalJob } from "./store"
+import { ToolJobStore, terminalJobStatuses, type ToolJob, type ToolJobMetadata, type ExternalJob } from "./store"
 import { resultJobStatus } from "./outcome"
 
 export interface JobBackend {
-	canStart?(job: ToolJob): boolean
-	isCoordinator?(job: ToolJob): boolean
-	canResume?(job: ToolJob): boolean
-	holdPendingResources?(job: ToolJob): boolean
+	canStart?(job: ToolJobMetadata): boolean
+	isCoordinator?(job: ToolJobMetadata): boolean
+	canResume?(job: ToolJobMetadata): boolean
+	holdPendingResources?(job: ToolJobMetadata): boolean
 	execute(job: ToolJob, signal: AbortSignal): Promise<ToolResult>
 	track?(job: ToolJob, result: ToolResult): ExternalJob[]
 	poll?(job: ToolJob, signal: AbortSignal): Promise<ToolResult | null>
 	cancelExternal?(job: ToolJob): Promise<void>
-	deliver?(job: ToolJob): Promise<void | boolean>
+	deliver?(job: ToolJobMetadata): Promise<void | boolean>
 }
 
 // Host resources are shared across profile executors, not just across one chat.
@@ -31,7 +31,7 @@ export class ToolJobExecutor {
 
 	async recover(): Promise<void> {
 		this.store.recoverFailures()
-		for (const job of this.store.list(["running"])) {
+		for (const job of this.store.listMetadata(["running"])) {
 			if (this.backend.canResume?.(job)) {
 				this.store.requeue(job.id)
 				continue
@@ -52,10 +52,10 @@ export class ToolJobExecutor {
 		try {
 			// Remote video work keeps its GPU reservation between polls and across
 			// server recovery, until worker shutdown is confirmed by the backend.
-			for (const job of this.store.list(["pending"]))
+			for (const job of this.store.listMetadata(["pending"]))
 				if (this.backend.holdPendingResources?.(job))
 					for (const key of job.resources) resourceOwners.set(key, job.id)
-			for (const job of this.store.list(["queued", "pending"])) {
+			for (const job of this.store.listMetadata(["queued", "pending"])) {
 				if (this.active.has(job.id)) continue
 				if (job.status === "queued" && this.backend.canStart?.(job) === false) continue
 				const coordinator = this.backend.isCoordinator?.(job) ?? false
@@ -65,7 +65,7 @@ export class ToolJobExecutor {
 				)
 					continue
 				if (job.status === "pending" && (this.nextPoll.get(job.id) ?? 0) > Date.now()) continue
-				const dependencies = job.dependencies.map((id) => this.store.get(id))
+				const dependencies = job.dependencies.map((id) => this.store.recoveryStatus(id))
 				if (
 					dependencies.some(
 						(dep) => !dep || (terminalJobStatuses.includes(dep.status) && dep.status !== "succeeded"),
@@ -79,12 +79,14 @@ export class ToolJobExecutor {
 				}
 				if (dependencies.some((dep) => dep?.status !== "succeeded")) continue
 				if (job.status === "queued" && job.resources.some((key) => resourceOwners.has(key))) {
-					let ancestor = job.owner.parentJobId ? this.store.get(job.owner.parentJobId) : null
+					let ancestor = job.owner.parentJobId ? this.store.getMetadata(job.owner.parentJobId) : null
 					let blockedByAncestor = false
 					while (ancestor) {
 						if (job.resources.some((key) => resourceOwners.get(key) === ancestor!.id))
 							blockedByAncestor = true
-						ancestor = ancestor.owner.parentJobId ? this.store.get(ancestor.owner.parentJobId) : null
+						ancestor = ancestor.owner.parentJobId
+							? this.store.getMetadata(ancestor.owner.parentJobId)
+							: null
 					}
 					if (blockedByAncestor)
 						this.store.finish(job.id, "failed", {
@@ -98,7 +100,11 @@ export class ToolJobExecutor {
 				const abort = new AbortController()
 				// Defer execution until the active entry exists, including for synchronous handlers.
 				const promise = Promise.resolve()
-					.then(() => this.run(job, abort.signal))
+					.then(() => {
+						const fullJob = this.store.get(job.id)
+						if (!fullJob) throw new Error("Tool job not found")
+						return this.run(fullJob, abort.signal)
+					})
 					.finally(() => {
 						this.release(job)
 						this.active.delete(job.id)
@@ -123,8 +129,8 @@ export class ToolJobExecutor {
 			this.pumping = false
 		}
 	}
-	private release(job: ToolJob): void {
-		const current = this.store.get(job.id)
+	private release(job: ToolJobMetadata): void {
+		const current = this.store.getMetadata(job.id)
 		if (current?.status === "pending" && this.backend.holdPendingResources?.(current)) return
 		for (const key of job.resources) if (resourceOwners.get(key) === job.id) resourceOwners.delete(key)
 	}
@@ -143,7 +149,7 @@ export class ToolJobExecutor {
 				if (result)
 					this.store.finish(
 						job.id,
-						resultJobStatus(result, this.store.get(job.id)?.cancelRequested === true),
+						resultJobStatus(result, this.store.getMetadata(job.id)?.cancelRequested === true),
 						result,
 					)
 				else this.nextPoll.set(job.id, Date.now() + 1000)
@@ -156,7 +162,7 @@ export class ToolJobExecutor {
 			else
 				this.store.finish(
 					job.id,
-					resultJobStatus(result, this.store.get(job.id)?.cancelRequested === true),
+					resultJobStatus(result, this.store.getMetadata(job.id)?.cancelRequested === true),
 					result,
 				)
 		} catch (error) {
@@ -168,9 +174,9 @@ export class ToolJobExecutor {
 		const started = Date.now()
 		for (;;) {
 			signal?.throwIfAborted()
-			const job = this.store.get(id)
+			const job = this.store.getMetadata(id)
 			if (!job) throw new Error("Tool job not found")
-			if (terminalJobStatuses.includes(job.status)) return job
+			if (terminalJobStatuses.includes(job.status)) return this.store.get(id)!
 			if (timeoutMs !== undefined && Date.now() - started >= timeoutMs)
 				throw new Error("Tool job is still running; waiting timed out. Do not submit a duplicate.")
 			await this.tick()
@@ -218,7 +224,7 @@ export class ToolJobExecutor {
 		for (const item of this.active.values()) item.abort.abort()
 		await Promise.allSettled([...this.active.values()].map((item) => item.promise))
 		if (this.store.db.open)
-			for (const job of this.store.list())
+			for (const job of this.store.listMetadata())
 				for (const key of job.resources) if (resourceOwners.get(key) === job.id) resourceOwners.delete(key)
 	}
 }

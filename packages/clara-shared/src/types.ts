@@ -113,6 +113,7 @@ export interface Asset {
 	createdAt?: number
 	description?: string
 	people?: string[]
+	tags?: string[]
 }
 
 /** Editable library metadata, independent of generation provenance. */
@@ -120,6 +121,7 @@ export interface MediaUpdate {
 	filename?: string
 	description?: string
 	people?: string[]
+	tags?: string[]
 }
 
 export type MediaKind = "image" | "audio" | "video" | "other"

@@ -2,13 +2,13 @@ import { normalizeContent, serializeContent, imagePartFromAsset, type MessagePar
 import { getSessionsHandle } from "../core/user-db"
 import { getChatRun, emitRunParts } from "./run-state"
 import { getAsset } from "./assets"
-import { toolResultToText } from "../tools/types"
+import { toolResultToText, type ToolResult } from "../tools/types"
 import { materializeToolResult } from "./tool-result-files"
-import type { ToolJob } from "../tools/jobs/store"
+import type { ToolJobMetadata } from "../tools/jobs/store"
 import { existingToolJobExecutor } from "../tools/jobs/service"
 
 /** Durable, idempotent transcript projection; never resumes the model on success. */
-export async function deliverToolJob(job: ToolJob): Promise<boolean> {
+export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	if (!job.owner.sessionId || !job.owner.messageId) return true
 	const handle = getSessionsHandle()
 	const row = handle.db
@@ -25,7 +25,12 @@ export async function deliverToolJob(job: ToolJob): Promise<boolean> {
 	const run = getChatRun(job.owner.runId, job.owner.sessionId)
 	if (!acknowledged && row.state === "streaming" && run?.status === "running") return false
 	if (job.mode === "wait" && run?.status === "running") return false
-	let text = job.result ? toolResultToText(job.result) : `Tool job ${job.status}.`
+	// Deferred or already-projected jobs do not need their potentially large result body.
+	const saved = handle.db.prepare("SELECT result FROM tool_jobs WHERE id = ?").get(job.id) as
+		| { result: string | null }
+		| undefined
+	const result = saved?.result ? (JSON.parse(saved.result) as ToolResult) : null
+	let text = result ? toolResultToText(result) : `Tool job ${job.status}.`
 	text = (
 		await materializeToolResult({
 			sessionId: job.owner.sessionId,
@@ -45,7 +50,7 @@ export async function deliverToolJob(job: ToolJob): Promise<boolean> {
 			isError: job.status === "failed" || job.status === "unknown",
 		},
 	]
-	for (const ref of job.result?.attachments ?? []) {
+	for (const ref of result?.attachments ?? []) {
 		if (
 			content.parts.some(
 				(p) => (p.type === "image" || p.type === "audio" || p.type === "video") && p.assetId === ref.assetId,
@@ -90,7 +95,7 @@ export async function deliverToolJob(job: ToolJob): Promise<boolean> {
 	return true
 }
 
-function queueOrphanedWaitContinuation(job: ToolJob): void {
+function queueOrphanedWaitContinuation(job: ToolJobMetadata): void {
 	if (!job.owner.sessionId || job.status === "cancelled") return
 	// Queue recovery already supplied this result directly to its resumed run.
 	const resumed = getSessionsHandle()

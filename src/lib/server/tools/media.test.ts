@@ -120,6 +120,7 @@ it("returns generation details on request after rename and a database reopen, sc
 		filename: "Blue.png",
 		description: "",
 		people: [],
+		tags: [],
 		path: join(state.root, "alice", "assets", asset.id + ".png"),
 		url: asset.url,
 	})
@@ -237,16 +238,22 @@ it("includes breathing presets and reads provenance without decoding even incomp
 		prompt: "Calm breaths",
 		job_id: "breathing-job",
 	})
-	await call("media_update", { id: "breathing:calm.wav", description: "A peaceful recording", people: ["Clara"] })
+	await call("media_update", {
+		id: "breathing:calm.wav",
+		description: "A peaceful recording",
+		people: ["Clara"],
+		tags: ["library-tag"],
+	})
 	const { renameMedia } = await import("../chat/media-library")
 	await runWithUserContext("alice", () => renameMedia("breathing:calm.wav", "Calm again.wav"))
 	expect((await call("media_get", { id: "breathing:calm.wav", include_generation: true })).data).toMatchObject({
 		description: "A peaceful recording",
 		people: ["Clara"],
+		tags: ["library-tag"],
 		filename: "Calm again.wav",
 		prompt: "Calm breaths",
 	})
-	expect((await call("media_list", { search: "peaceful" })).data).toMatchObject({ total: 1 })
+	expect((await call("media_list", { search: "library-tag" })).data).toMatchObject({ total: 1 })
 	expect((await call("media_list", { search: "Clara" })).data).toMatchObject({ total: 1 })
 	await writeFile(join(dir, "calm.json"), "broken metadata")
 	expect((await call("media_get", { id: "breathing:calm.wav", include_generation: true })).data).toMatchObject({
@@ -287,7 +294,7 @@ it("saves free-text descriptions and person names persistently without changing 
 	const description = "Clara by an olive tree.\nSketchlike linework, soft colors. <script>literal text</script>"
 	expect(
 		(await call("media_update", { id: asset.id, description, people: [" Clara ", "Aristath", "Clara"] })).data,
-	).toEqual({ id: asset.id, description, people: ["Clara", "Aristath"] })
+	).toEqual({ id: asset.id, description, people: ["Clara", "Aristath"], tags: [] })
 	state.handles.get("alice")!.db.close()
 	state.handles.set("alice", createSessionsDb(dbPath))
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
@@ -329,6 +336,7 @@ it("adds empty editable metadata to legacy assets on database migration", async 
 	const db = state.handles.get("alice")!.db
 	db.exec("ALTER TABLE assets DROP COLUMN description")
 	db.exec("ALTER TABLE assets DROP COLUMN people")
+	db.exec("ALTER TABLE assets DROP COLUMN tags")
 	db.close()
 	state.handles.set("alice", createSessionsDb(dbPath))
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({ description: "", people: [] })
@@ -336,5 +344,50 @@ it("adds empty editable metadata to legacy assets on database migration", async 
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
 		description: "Old upload",
 		people: ["Clara"],
+	})
+})
+
+it("migrates and persists arbitrary tags independently of people and descriptions", async () => {
+	state.handles.get("alice")!.db.close()
+	const dbPath = join(state.root, "tags.sqlite")
+	state.handles.set("alice", createSessionsDb(dbPath))
+	const asset = await save("identity.png", "upload")
+	await call("media_update", { id: asset.id, description: "Standing with loose hair", people: ["Clara"] })
+	const db = state.handles.get("alice")!.db
+	db.exec("ALTER TABLE assets DROP COLUMN tags")
+	db.close()
+	state.handles.set("alice", createSessionsDb(dbPath))
+	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
+		description: "Standing with loose hair",
+		people: ["Clara"],
+		tags: [],
+	})
+	await call("media_update", { id: asset.id, tags: [" identity-seed ", "Κήπος", "identity-seed", "two words"] })
+	state.handles.get("alice")!.db.close()
+	state.handles.set("alice", createSessionsDb(dbPath))
+	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
+		description: "Standing with loose hair",
+		people: ["Clara"],
+		tags: ["identity-seed", "Κήπος", "two words"],
+	})
+	for (const search of ["IDENTITY-SEED", "ΚΗ\u0301ΠΟΣ", "two words"])
+		expect((await call("media_list", { search })).data).toMatchObject({ total: 1, items: [{ id: asset.id }] })
+	for (const tags of [null, "identity-seed", [42], [""], ["  "]])
+		await expect(call("media_update", { id: asset.id, description: "overwritten", tags })).rejects.toThrow()
+	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
+		description: "Standing with loose hair",
+		tags: ["identity-seed", "Κήπος", "two words"],
+	})
+	expect((await call("media_update", { id: asset.id, tags: ["stolen"] }, "bob")).ok).toBe(false)
+	await call("media_update", { id: asset.id, people: ["Someone"] })
+	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
+		people: ["Someone"],
+		tags: ["identity-seed", "Κήπος", "two words"],
+	})
+	await call("media_update", { id: asset.id, tags: [] })
+	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
+		description: "Standing with loose hair",
+		people: ["Someone"],
+		tags: [],
 	})
 })
