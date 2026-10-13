@@ -85,3 +85,23 @@ describe("propose_identity_edit", () => {
 		expect(agentRunner.mock.calls[0][1]).toEqual({ agent: "magi" })
 	})
 })
+
+describe("spawn_agent reasoning", () => {
+	it("exposes configured choices and forwards an explicit effort to the worker runner", async () => {
+		const { callContextualTool, getContextualToolDefinitions } = await fresh()
+		const agentRunner = vi.fn<(prompt: string, opts?: import("./types").AgentRunOpts) => Promise<string>>(() =>
+			Promise.resolve("done"),
+		)
+		const ctx = { agentRunner, reasoningLevels: ["quick", "deep"] }
+		const tool = getContextualToolDefinitions(ctx).find(
+			(tool) => tool.type === "function" && tool.function.name === "spawn_agent",
+		)!
+		if (tool.type !== "function") throw new Error("Missing spawn_agent")
+		const properties = tool.function.parameters!.properties as Record<string, { enum?: string[] }>
+		expect(properties.reasoning_effort.enum).toEqual(["quick", "deep"])
+		await callContextualTool("spawn_agent", { prompt: "Check this", reasoning_effort: "deep" }, ctx)
+		expect(agentRunner).toHaveBeenCalledWith("Check this", expect.objectContaining({ reasoningEffort: "deep" }))
+		await callContextualTool("spawn_agent", { prompt: "Simple task" }, ctx)
+		expect(agentRunner.mock.calls.at(-1)![1]).not.toHaveProperty("reasoningEffort")
+	})
+})

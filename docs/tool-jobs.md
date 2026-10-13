@@ -105,7 +105,14 @@ completion; the delay uses persisted timestamps and survives restarts.
 
 Both loop tools default to async. Use `_execution.mode: "wait"` when the caller
 needs completion. Each `body` contains either `tool` and optional `args`, or
-`prompt` with optional `agent` and `system_prompt`. Direct tool bodies do not
+`prompt` with optional `agent`, `system_prompt`, and `reasoning_effort`.
+`spawn_agent` accepts the same optional `reasoning_effort`. Workers default to the
+first configured reasoning level (lowest to highest in Settings; `low` for Qwen),
+independently of the parent chat. An explicit choice is saved with the worker
+conversation and restored on tool/goal continuations and repeated iterations.
+If that choice becomes unavailable, the worker falls back to the lowest current
+level. An empty configured list omits reasoning effort. Nested workers default
+to the lowest too, unless their caller supplies a choice. Direct tool bodies do not
 add an extra agent run. Their results are recorded only after actual execution or tracked
 external work finishes, even if that tool normally defaults to async.
 

@@ -609,7 +609,7 @@ export function SettingsView() {
 								/>
 								<TextInput
 									label="Reasoning levels"
-									description="Comma-separated levels supported by your model. Leave empty to omit reasoning effort from requests."
+									description="Comma-separated levels supported by your model, ordered lowest to highest. Subagents default to the first. Leave empty to omit reasoning effort from requests."
 									value={draft.reasoningLevels}
 									onChange={(event) => patch({ reasoningLevels: event.currentTarget.value })}
 								/>

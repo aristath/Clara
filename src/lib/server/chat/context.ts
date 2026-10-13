@@ -14,6 +14,8 @@ import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
 import {
 	resolveReasoningEffort,
+	resolveWorkerReasoningEffort,
+	reasoningOptions,
 	formatLocalDateTimeWithWeekday,
 	isSlashCommandName,
 	parseSlashCommand,
@@ -72,15 +74,10 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	if (agentId && !agent) throw new Error(`Agent '${agentId}' not found`)
 	const forcedSkill = await resolveForcedSkill(input)
 
-	const reasoningSession = worker?.system.parentSessionId
-		? (getSessionsHandle().stmts.getSession.get(worker.system.parentSessionId) as
-				| { meta?: string | null }
-				| undefined)
-		: session
-	const effectiveReasoningEffort = resolveReasoningEffort(
-		settings,
-		parseSessionMetadata(reasoningSession?.meta).reasoning_effort,
-	)
+	const selectedEffort = parseSessionMetadata(session?.meta).reasoning_effort
+	const effectiveReasoningEffort = worker
+		? resolveWorkerReasoningEffort(settings, selectedEffort)
+		: resolveReasoningEffort(settings, selectedEffort)
 	const effectiveTemperature = typeof input.temperature === "number" ? input.temperature : agent?.temperature
 	const cleanMessages = (
 		await Promise.all(messages.map((message) => toWireMessages(message, { model: settings.defaultModel })))
@@ -98,6 +95,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const skills = await listSkills()
 	const workspace = worker?.system.workspace ?? (settings.workspace || defaultWorkspace())
 	const toolContext: ToolContext = {
+		reasoningLevels: reasoningOptions(settings).levels,
 		skills: skills.length > 0 ? skills : undefined,
 		sessionId: input.sessionId,
 		parentJobId: worker?.system.jobId,

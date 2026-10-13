@@ -3,7 +3,7 @@ import { optionalFiniteNumberArg, requiredStringArg } from "../types"
 
 export type WorkflowBody =
 	| { tool: string; args: Record<string, unknown> }
-	| { prompt: string; agent?: string; system_prompt?: string }
+	| { prompt: string; agent?: string; system_prompt?: string; reasoning_effort?: string }
 export interface WorkflowSpec {
 	kind: "agent" | "foreach" | "repeat"
 	body: WorkflowBody
@@ -41,6 +41,8 @@ export function parseWorkflow(name: string, args: Record<string, unknown>): Work
 		body = { tool: requiredStringArg(raw.tool, "body.tool"), args: record(raw.args ?? {}, "body.args") }
 	} else if (raw.prompt !== undefined && raw.tool === undefined) {
 		body = { prompt: requiredStringArg(raw.prompt, "prompt") }
+		if (raw.reasoning_effort !== undefined)
+			body.reasoning_effort = requiredStringArg(raw.reasoning_effort, "reasoning_effort")
 		if (raw.agent !== undefined) body.agent = requiredStringArg(raw.agent, "agent")
 		if (raw.system_prompt !== undefined) body.system_prompt = requiredStringArg(raw.system_prompt, "system_prompt")
 	} else throw new Error("body must contain either tool or prompt")

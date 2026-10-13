@@ -29,6 +29,7 @@ async function startAgent(
 			if (meta?.system.jobId !== job.id || meta.system.ownerUserId !== currentUserId())
 				throw new Error("Worker session ownership mismatch")
 			meta.system.iteration = index
+			if (body.reasoning_effort !== undefined) meta.reasoning_effort = body.reasoning_effort
 			handle.stmts.updateSessionMeta.run(JSON.stringify(meta), Date.now(), sessionId)
 		} else {
 			const now = Date.now()
@@ -44,6 +45,7 @@ async function startAgent(
 					profile: job.owner.profile,
 					workspace: job.owner.workspace,
 				},
+				...(body.reasoning_effort === undefined ? {} : { reasoning_effort: body.reasoning_effort }),
 				listening_mode: "disabled",
 			}
 			handle.stmts.insertSession.run(sessionId, "Worker: " + job.name, now, now, body.agent ?? null)
@@ -175,6 +177,7 @@ export async function runAgentJob(prompt: string, options: import("../types").Ag
 		args: {
 			prompt,
 			...(options.agent ? { agent: options.agent } : {}),
+			...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
 			...(options.systemPrompt ? { system_prompt: options.systemPrompt } : {}),
 		},
 		callId: randomUUID(),
