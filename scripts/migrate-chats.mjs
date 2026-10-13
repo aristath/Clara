@@ -4,6 +4,8 @@ import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 import { migrateChatDatabase } from "../src/lib/server/chat/migrate.ts"
 
+import { migrateUserStateDatabase } from "../src/lib/server/chat/migrate-state.ts"
+
 const args = process.argv.slice(2)
 if (args.includes("--help")) {
 	console.log(
@@ -41,7 +43,7 @@ for (const id of users) {
 	const directory = join(usersRoot, id)
 	const source = join(directory, ".sessions.sqlite")
 	if (!existsSync(source)) continue
-	console.log(
-		JSON.stringify({ user: id, ...migrateChatDatabase(source, join(directory, "chats"), { dryRun, verifyOnly }) }),
-	)
+	const report = migrateChatDatabase(source, join(directory, "chats"), { dryRun, verifyOnly })
+	if (!dryRun && !verifyOnly) await migrateUserStateDatabase(source, join(directory, ".state.sqlite"))
+	console.log(JSON.stringify({ user: id, ...report }))
 }

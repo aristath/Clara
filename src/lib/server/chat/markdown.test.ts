@@ -172,3 +172,26 @@ describe("Markdown chat transcript", () => {
 			expect(() => parseMarkdownChat(broken)).toThrow()
 	})
 })
+
+it("keeps literal reasoning tags in a user message classified as a user message", () => {
+	const chat = fixture()
+	chat.messages = chat.messages.slice(0, 1)
+	chat.messages[0].content = {
+		version: 1,
+		parts: [{ type: "text", text: "Please explain <think> and </think> tags" }],
+	}
+	const serialized = serializeMarkdownChat(chat)
+	expect(serialized).not.toContain(" - REASONING - ")
+	expect(parseMarkdownChat(serialized)).toEqual(chat)
+})
+
+it("preserves quoted provider tags as literal code while separating actual reasoning", () => {
+	const chat = fixture()
+	chat.messages = chat.messages.slice(1, 2)
+	const text =
+		"Example: `<think>literal</think>`\n```js\nconst tag = '<think>';\n```\n<think>Actual reasoning</think>Visible reply"
+	chat.messages[0].content = { version: 1, parts: [{ type: "text", text }] }
+	const markdown = serializeMarkdownChat(chat)
+	expect((markdown.match(/ - REASONING - /g) ?? []).length).toBe(1)
+	expect(parseMarkdownChat(markdown)).toEqual(chat)
+})

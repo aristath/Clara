@@ -1,3 +1,5 @@
+import { join } from "node:path"
+import { readChatRecord, writeChatRecord } from "./file-records.ts"
 import Database from "better-sqlite3"
 import { createHash } from "node:crypto"
 import { existsSync, lstatSync } from "node:fs"
@@ -85,9 +87,11 @@ export function migrateChatDatabase(
 			throw new Error("Source does not contain legacy chat tables")
 		const maximum = database.prepare("SELECT MAX(id) AS id FROM messages").get() as { id: number | null }
 		const sequence = tables.has("sqlite_sequence")
-			? (database.prepare("SELECT seq FROM sqlite_sequence WHERE name='messages'").get() as
-					| { seq: number }
-					| undefined)
+			? (database
+					.prepare(
+						"SELECT MAX(seq) AS seq FROM sqlite_sequence WHERE name IN ('messages','chat_message_queue')",
+					)
+					.get() as { seq: number } | undefined)
 			: undefined
 		report.messageSequence = Math.max(maximum.id ?? 0, sequence?.seq ?? 0)
 		const receipts = new Map<number, string>()
@@ -99,13 +103,15 @@ export function migrateChatDatabase(
 				.all() as { message_id: number; request_id: string }[])
 				receipts.set(row.message_id, row.request_id)
 		}
-		const reactions = new Map<number, string>()
+		const reactions = new Map<number, { type: string; created_at?: number; processed?: number }>()
 		if (tables.has("reactions")) {
-			for (const row of database.prepare("SELECT message_id, type FROM reactions").all() as {
+			for (const row of database.prepare("SELECT * FROM reactions").all() as {
 				message_id: number
 				type: string
+				created_at?: number
+				processed?: number
 			}[])
-				reactions.set(row.message_id, row.type)
+				reactions.set(row.message_id, row)
 		}
 		const sessions = database.prepare("SELECT * FROM sessions ORDER BY id").all() as LegacySession[]
 		const messages = database.prepare("SELECT * FROM messages WHERE session_id=? ORDER BY id")
@@ -113,6 +119,15 @@ export function migrateChatDatabase(
 			const rows = messages.all(session.id) as LegacyMessage[]
 			digest.update(JSON.stringify({ session, rows }) + "\n")
 			const meta = session.meta ? (JSON.parse(session.meta) as Record<string, unknown>) : {}
+			if (tables.has("chat_memory_reviews")) {
+				const review = database
+					.prepare("SELECT reviewed_through_id, reviewed_at FROM chat_memory_reviews WHERE session_id=?")
+					.get(session.id) as { reviewed_through_id: number; reviewed_at: number } | undefined
+				if (review) {
+					meta.memory_review_through_id = review.reviewed_through_id
+					meta.memory_review_at = review.reviewed_at
+				}
+			}
 			const metadata: FileChatMetadata = {
 				format: 1,
 				id: session.id,
@@ -134,7 +149,17 @@ export function migrateChatDatabase(
 				kind: row.kind ?? "raw",
 				finalized_at: row.finalized_at ?? null,
 				...(receipts.has(row.id) ? { request_id: receipts.get(row.id)! } : {}),
-				...(reactions.has(row.id) ? { reaction: reactions.get(row.id)! } : {}),
+				...(reactions.has(row.id)
+					? {
+							reaction: reactions.get(row.id)!.type,
+							...(reactions.get(row.id)!.created_at !== undefined
+								? { reaction_created_at: reactions.get(row.id)!.created_at }
+								: {}),
+							...(reactions.get(row.id)!.processed !== undefined
+								? { reaction_processed: reactions.get(row.id)!.processed === 1 }
+								: {}),
+						}
+					: {}),
 			}))
 			const chat: MarkdownChat = { metadata, messages: migrated }
 			const content = serializeMarkdownChat(chat)
@@ -167,6 +192,151 @@ export function migrateChatDatabase(
 			throw new Error(
 				`Source contains ${orphan.count} messages without a conversation; migration cannot be considered complete`,
 			)
+		const writeRecord = (path: string, value: unknown) => {
+			const existing = readChatRecord<unknown>(path)
+			if (existing !== null) {
+				if (!isDeepStrictEqual(existing, value))
+					throw new Error(`Migrated runtime record differs from source: ${path}`)
+			} else if (options.verifyOnly) throw new Error(`Missing runtime record: ${path}`)
+			else if (!options.dryRun) writeChatRecord(path, value)
+			digest.update(JSON.stringify({ path: path.slice(destination.length), value }) + "\n")
+		}
+		if (tables.has("chat_message_queue")) {
+			const columns = database.prepare("PRAGMA table_info(chat_message_queue)").all() as { name: string }[]
+			if (columns.some((c) => c.name === "status")) {
+				for (const row of database.prepare("SELECT * FROM chat_message_queue ORDER BY id").all() as {
+					id: number
+				}[]) {
+					report.messageSequence = Math.max(report.messageSequence, row.id)
+					writeRecord(join(destination, ".queue", `${row.id}.json`), row)
+				}
+			}
+		}
+		if (tables.has("chat_run_records")) {
+			for (const row of database.prepare("SELECT rowid, * FROM chat_run_records ORDER BY rowid").all() as {
+				rowid: number
+				id: string
+				title: string
+				ref_id: string | null
+				status: string
+				summary: string | null
+				error: string | null
+				created_at: number
+				updated_at: number
+			}[]) {
+				if (!/^[a-zA-Z0-9_-]{1,180}$/.test(row.id)) throw new Error("Invalid legacy run ID")
+				report.messageSequence = Math.max(report.messageSequence, row.rowid)
+				writeRecord(join(destination, ".runs", `${row.id}.json`), {
+					sequenceId: row.rowid,
+					id: row.id,
+					kind: "chat",
+					title: row.title,
+					refId: row.ref_id,
+					status: row.status,
+					summary: row.summary,
+					error: row.error,
+					createdAt: row.created_at,
+					updatedAt: row.updated_at,
+				})
+				if (tables.has("chat_run_events")) {
+					const events = (
+						database
+							.prepare("SELECT * FROM chat_run_events WHERE run_id=? ORDER BY created_at,id")
+							.all(row.id) as { id: number; event_type: string; payload: string; created_at: number }[]
+					).map((event) => {
+						let payload: unknown = event.payload
+						try {
+							payload = JSON.parse(event.payload)
+						} catch {
+							/* Legacy plain text remains readable. */
+						}
+						return {
+							id: event.id,
+							runId: row.id,
+							eventType: event.event_type,
+							payload,
+							createdAt: event.created_at,
+						}
+					})
+					writeRecord(join(destination, ".runs", `${row.id}.events.json`), events)
+				}
+			}
+		}
+		for (const entity of ["messages", "runs"] as const) {
+			const deletes = tables.has("sync_deletes")
+				? (database
+						.prepare("SELECT MAX(seq) AS seq,id FROM sync_deletes WHERE entity=? GROUP BY id ORDER BY seq")
+						.all(entity) as {
+						seq: number
+						id: number
+					}[])
+				: []
+			const updates = tables.has("sync_updates")
+				? (database
+						.prepare("SELECT MAX(seq) AS seq,id FROM sync_updates WHERE entity=? GROUP BY id ORDER BY seq")
+						.all(entity) as {
+						seq: number
+						id: number
+					}[])
+				: []
+			report.messageSequence = deletes.reduce(
+				(maximum, event) => Math.max(maximum, event.id),
+				report.messageSequence,
+			)
+			const known: Record<string, string> = {}
+			const hash = (id: number, value: unknown) => {
+				known[id] = createHash("sha256").update(JSON.stringify(value)).digest("hex")
+			}
+			const visible = (id: string) => {
+				const session = sessions.find((s) => s.id === id)
+				const meta = session?.meta ? (JSON.parse(session.meta) as { system?: { kind?: string } }) : {}
+				return id !== "system_notifications" && !["autonomy", "worker"].includes(meta.system?.kind ?? "")
+			}
+			let highWater = maximum.id ?? 0
+			if (entity === "messages") {
+				for (const session of sessions) {
+					if (!visible(session.id)) continue
+					for (const row of messages.all(session.id) as LegacyMessage[]) {
+						if ((row.kind ?? "raw") !== "raw" || (row.state ?? "final") !== "final") continue
+						hash(row.id, {
+							id: row.id,
+							session_id: row.session_id,
+							role: row.role,
+							content: JSON.stringify(legacyMessageContent(row.content)),
+							created_at: row.created_at,
+						})
+					}
+				}
+			} else {
+				highWater = 0
+				if (tables.has("chat_run_records"))
+					for (const row of database.prepare("SELECT rowid, * FROM chat_run_records").all() as Record<
+						string,
+						unknown
+					>[]) {
+						highWater = Math.max(highWater, Number(row.rowid))
+						if (typeof row.ref_id === "string" && !visible(row.ref_id)) continue
+						hash(Number(row.rowid), {
+							rowid: row.rowid,
+							id: row.id,
+							title: row.title ?? null,
+							ref_id: row.ref_id ?? null,
+							status: row.status,
+							summary: row.summary ?? null,
+							error: row.error ?? null,
+							created_at: row.created_at,
+							updated_at: row.updated_at,
+						})
+					}
+			}
+			writeRecord(join(destination, ".sync", `${entity}.json`), {
+				known,
+				sequence: [...deletes, ...updates].reduce((maximum, event) => Math.max(maximum, event.seq), 0),
+				highWater,
+				updates,
+				deletes,
+			})
+		}
 		report.sourceDigest = digest.digest("hex")
 		if (!options.dryRun && !options.verifyOnly) files.seedMessageSequence(report.messageSequence)
 		database.exec("COMMIT")
