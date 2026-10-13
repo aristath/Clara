@@ -1,8 +1,15 @@
 import { basename } from "node:path"
 import { saveAssetFile, validAssetFilename } from "../chat/assets"
 import { mimeTypeFor } from "../files/workspace"
-import { getMedia, getMediaDetails, listMedia, mediaLabels, updateMedia } from "../chat/media-library"
-import type { Asset, MediaLibraryOptions } from "@clara/shared"
+import {
+	getAvailableAssetTags,
+	getMedia,
+	getMediaDetails,
+	listMedia,
+	mediaLabels,
+	updateMedia,
+} from "../chat/media-library"
+import type { MediaLibraryItem, MediaLibraryOptions } from "@clara/shared"
 import {
 	optionalBooleanArg,
 	optionalFiniteNumberArg,
@@ -44,7 +51,8 @@ const mediaFields = [
 	"createdAt",
 	...generationFields,
 ] as const
-type MediaField = (typeof mediaFields)[number]
+const rankingFields = ["matched_keywords", "match_count"] as const
+type MediaField = (typeof mediaFields)[number] | (typeof rankingFields)[number]
 const fieldsSchema = {
 	type: "array",
 	minItems: 1,
@@ -52,22 +60,27 @@ const fieldsSchema = {
 	description: "",
 }
 
-function requestedFields(value: unknown): MediaField[] | undefined {
+function requestedFields(value: unknown, ranked = false): MediaField[] | undefined {
+	const available = ranked ? [...mediaFields, ...rankingFields] : [...mediaFields]
 	if (value === undefined) return undefined
 	if (
 		!Array.isArray(value) ||
 		!value.length ||
-		value.some((field) => typeof field !== "string" || ![...mediaFields, "all"].includes(field))
+		value.some((field) => typeof field !== "string" || ![...available, "all"].includes(field))
 	)
 		throw new Error('fields must be a nonempty array of media field names, or ["all"]')
 	if (value.includes("all")) {
 		if (value.length !== 1) throw new Error('Use ["all"] alone to select every field')
-		return [...mediaFields]
+		return available
 	}
 	return [...new Set(value)] as MediaField[]
 }
 
-async function mediaResult(asset: Asset, fields: MediaField[], path?: string): Promise<Record<string, unknown>> {
+async function mediaResult(
+	asset: MediaLibraryItem,
+	fields: MediaField[],
+	path?: string,
+): Promise<Record<string, unknown>> {
 	const data: Record<string, unknown> = {
 		...asset,
 		description: asset.description ?? "",
@@ -95,7 +108,11 @@ export const mediaTools: BuiltinTool[] = [
 						search: { type: "string", description: "" },
 						tags: { type: "array", items: { type: "string" }, description: "" },
 						people: { type: "array", items: { type: "string" }, description: "" },
-						fields: fieldsSchema,
+						keywords: { type: "array", items: { type: "string" }, description: "" },
+						fields: {
+							...fieldsSchema,
+							items: { type: "string", enum: [...mediaFields, ...rankingFields, "all"] },
+						},
 						kind: { type: "string", enum: ["all", "image", "audio", "video", "other"], description: "" },
 						source: { type: "string", enum: ["all", "generated", "uploaded"], description: "" },
 						limit: { type: "integer", minimum: 1, maximum: 100, description: "" },
@@ -110,15 +127,20 @@ export const mediaTools: BuiltinTool[] = [
 			const source = optionalStringArg(args.source, "source") ?? "all"
 			if (!["all", "image", "audio", "video", "other"].includes(kind)) throw new Error("Invalid media kind")
 			if (!["all", "generated", "uploaded"].includes(source)) throw new Error("Invalid media source")
-			const fields = requestedFields(args.fields) ?? ["id", "filename"]
+			const keywords = mediaLabels(args.keywords, "keywords")
+			const ranked = keywords.length > 0
+			const fields =
+				requestedFields(args.fields, ranked) ??
+				(ranked ? ["id", "filename", ...rankingFields] : ["id", "filename"])
 			const tags = mediaLabels(args.tags, "tags")
 			const people = mediaLabels(args.people, "people")
-			const limit = pagination(args.limit, "limit", 48, 100)
+			const limit = pagination(args.limit, "limit", ranked ? 10 : 48, 100)
 			const offset = pagination(args.offset, "offset", 0, Number.MAX_SAFE_INTEGER)
 			const page = await listMedia({
 				search: optionalStringArg(args.search, "search"),
 				tags,
 				people,
+				keywords,
 				kind: kind as MediaLibraryOptions["kind"],
 				source: source as MediaLibraryOptions["source"],
 				limit,
@@ -133,6 +155,28 @@ export const mediaTools: BuiltinTool[] = [
 					next_offset: offset + page.items.length < page.total ? offset + page.items.length : null,
 				},
 			}
+		},
+	},
+	{
+		name: "get_available_assets_tags",
+		definition: {
+			type: "function",
+			function: {
+				name: "get_available_assets_tags",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: { existing_tag: { type: "string", description: "" } },
+					required: ["existing_tag"],
+				},
+			},
+		},
+		execute: async (args, ctx) => {
+			ctx?.signal?.throwIfAborted()
+			const existingTag = requiredStringArg(args.existing_tag, "existing_tag")
+			const tags = await getAvailableAssetTags(existingTag)
+			return { ok: true, text: `Found ${tags.length} available tags.`, data: { tags } }
 		},
 	},
 	{

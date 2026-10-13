@@ -52,13 +52,18 @@ Workspace files remain available through Clara Files.
 
 ## Media tools
 
-- `media_list(search?, tags?, people?, fields?, kind?, source?, limit?, offset?)`
+- `media_list(search?, tags?, people?, keywords?, fields?, kind?, source?, limit?, offset?)`
   lists the current user's library, newest first. `tags` and `people` are arrays
   of exact labels, matched case-insensitively with Unicode normalization. Every
   requested tag and person must be present. These filters combine with each other
   and search/type/source filters using AND; omitted or empty arrays add no filter.
-  Limit defaults to 48 and accepts 1–100. Returns `{items, total, next_offset}`.
-  By default each item contains only `id` and `filename`. `next_offset` is `null`
+  With `keywords`, results rank by distinct matching tags, highest count first,
+  and zero-match items are excluded. Repeated keywords or stored tags count once;
+  ties use newest-first order, then ID. These are preferred tags, while `tags`
+  and `people` remain required filters. Limit defaults to 10 with keywords and
+  48 without; accepts 1–100. Returns `{items, total, next_offset}`.
+  By default each item contains only `id` and `filename`; ranked results also
+  include `matched_keywords` and `match_count`. `next_offset` is `null`
   on the last page. The web library retains its full display metadata.
 - `media_get(id, fields?, include_generation?)` gets one owned item. Defaults to
   `id`, `filename`, `description`, `people`, `tags`, absolute local `path`,
@@ -71,12 +76,24 @@ Workspace files remain available through Clara Files.
   `description`, `people`, `tags`, `path`, `url`, `width`, `height`, `mimeType`,
   `sizeBytes`, `source`, `createdAt`, `datetime`, `sha256`, `tool`, `prompt`,
   `job_id`, `backend_job_id`, `session_id`, and `generation_parameters`.
-  Explicit selection overrides `include_generation`; generation fields load
+  Ranked `media_list` queries also accept `matched_keywords` and `match_count`
+  in `fields`; `["all"]` includes them when ranking. Explicit selection overrides `include_generation`; generation fields load
   provenance automatically. Unavailable requested values are `null`. File contents
   are not read and no generation starts. Missing physical files can retain catalog entries.
 
-For example, `media_list({tags: ["identity-seed"], people: ["Clara"], fields:
-["id", "description"]})` returns only IDs and descriptions of Clara's identity seeds.
+- `get_available_assets_tags(existing_tag)` returns `{tags: [...]}`: the distinct,
+  normalized, sorted tag vocabulary on owned items bearing that exact tag,
+  including saved breathing presets. It includes the scope tag and returns an
+  empty array if no items match.
+
+For example, discover labels with
+`get_available_assets_tags({existing_tag: "identity-seed"})`, then request
+`media_list({tags: ["identity-seed"], people: ["Clara"], keywords:
+["three-quarters", "calm", "underwear"], fields: ["id", "description", "match_count"]})`.
+This returns at most ten matching candidates, strongest first, with only the
+requested metadata. Inspect shortlisted images before choosing a reference.
+Descriptive identity tags describe visible viewpoint, expression, posture,
+clothing, hairstyle and activity; they do not prescribe uses.
 
 - `media_update(id, description?, people?, tags?)` replaces the supplied metadata fields.
   Omitted fields are preserved; `description=""`, `people=[]`, or `tags=[]` clears the corresponding field.
@@ -120,7 +137,9 @@ incomplete preset files can be browsed, renamed, and deleted.
   `image`, `audio`, `video`, or `other`; `source` accepts `all`, `generated`, or
   `uploaded`. Optional repeated `tags` and `people` query parameters use the same
   exact-label AND matching as the tool, e.g. `?tags=identity-seed&people=Clara`.
-  Repeat the parameter for multiple labels. Limit is 1–200; offsets allow later pages.
+  Repeat the parameter for multiple labels. Optional repeated `keywords`
+  parameters apply the same ranked tag matching. Limit defaults to 10 for ranked
+  queries and 48 otherwise; accepts 1–200. Offsets allow later pages.
 - `GET /api/media/:id` serves a file. `?meta=1` returns metadata, `?preview=1`
   returns bounded text `{text, truncated}`, and `?download=1` downloads it.
 - `PATCH /api/media/:id` accepts any of `{filename?, description?, people?, tags?}` (at least one field) and returns updated metadata.
