@@ -33,10 +33,19 @@ of arbitrary labels, such as `identity-seed`, `garden`, or `portrait`.
 
 ## Saved outputs
 
-Image generation/editing/attachment and speech generation already register their
+Image generation/editing and speech generation already register their
 outputs in the originating user's asset catalog. Voice-clone prompt files are
 included too. The library also reads that user's breathing presets directly,
 without duplicating their audio.
+
+Viewing or attaching an image already in the user's library reuses its asset ID.
+Local copies and data URLs are matched by exact SHA-256; unavailable stored files
+are skipped. New external images are imported only when no usable owned match
+exists. Reuse preserves the original filename, editable metadata and creation
+provenance; an attachment's display filename/caption stays in that chat message.
+The **Tool outputs** filter includes generated media and imported/published tool
+outputs. Its API value remains `source=generated`. The **tool output** badge does
+not claim that every file registered by a tool was produced by an image generator.
 
 `save_media(path, filename?)` publishes any other local output, including files
 produced by scripts or external generators. It copies a regular file into the asset store and returns its asset ID, filename, MIME type, size,

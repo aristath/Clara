@@ -16,9 +16,15 @@ backend checks, timeout, and cancellation.
   It does not accept an img2img
   `strength` argument or a reference data URL.
 - `attach_image` attaches an existing image from exactly one `path` or `data_url`.
+  Its optional filename and alt text apply to the chat attachment; they do not rename a reused library asset.
 - `view_image` inspects an existing PNG/JPEG/WebP using Clara's conversational
   model, not the image generator. Supply exactly one local `path` (up to 32 MiB)
-  or owned `asset_id`; an asset ID reuses the saved image without another copy.
+  or owned `asset_id`. Library paths reuse their specific asset. Other local paths
+  and attachment data URLs reuse an owned byte-identical image by SHA-256 when its
+  file is available. Otherwise the image is imported for durable chat/history delivery.
+  Reuse preserves IDs, filenames, source, description, people, tags, and creation
+  provenance. Concurrent first-time imports are shared within the current user's
+  running service. Uploads and actual generation/editing still create their own assets.
 
 Completed tool image attachments, including generated images and MCP screenshots,
 are sent as native pixel inputs on the next model turn and on history replay.

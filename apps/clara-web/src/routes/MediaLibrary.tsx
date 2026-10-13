@@ -201,7 +201,7 @@ export function MediaLibrary() {
 							: "Clara’s saved media and files"}
 					</Text>
 					<Text size="xs" c="dimmed">
-						Generated outputs, breathing presets, and uploaded files.
+						Tool outputs, breathing presets, and uploaded files.
 					</Text>
 				</div>
 				<Group gap="xs">
@@ -265,7 +265,7 @@ export function MediaLibrary() {
 					aria-label="Media source"
 					data={[
 						{ value: "all", label: "All sources" },
-						{ value: "generated", label: "Generated" },
+						{ value: "generated", label: "Tool outputs" },
 						{ value: "uploaded", label: "Uploaded" },
 					]}
 					value={source}
@@ -348,7 +348,7 @@ export function MediaLibrary() {
 									</div>
 									<Group justify="space-between" gap={4} wrap="nowrap">
 										<Badge size="xs" variant="light">
-											{asset.source === "tool" ? "generated" : (asset.source ?? "file")}
+											{asset.source === "tool" ? "tool output" : (asset.source ?? "file")}
 										</Badge>
 										<Group gap={2} wrap="nowrap">
 											<Tooltip label={copiedId === asset.id ? "Copied" : "Copy Markdown"}>

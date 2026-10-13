@@ -3,6 +3,8 @@
 	"conversation_memory_read": { "mode": "wait" },
 	"conversation_memory_write": { "mode": "wait" },
 	"media_get": { "mode": "wait" },
+	"media_update": { "mode": "wait" },
+	"get_available_assets_tags": { "mode": "wait" },
 	"view_image": { "mode": "wait" },
 	"save_media": {
 		"mode": "wait"

@@ -53,21 +53,34 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	for (const ref of result?.attachments ?? []) {
 		if (
 			content.parts.some(
-				(p) => (p.type === "image" || p.type === "audio" || p.type === "video") && p.assetId === ref.assetId,
+				(p) =>
+					(p.type === "image" || p.type === "audio" || p.type === "video") &&
+					p.assetId === ref.assetId &&
+					(ref.filename === undefined || p.filename === ref.filename) &&
+					(ref.alt === undefined || ("alt" in p && p.alt === ref.alt)),
 			)
 		)
 			continue
 		const asset = getAsset(ref.assetId)
 		if (!asset) throw new Error(`Saved asset ${ref.assetId} is temporarily unavailable`)
 		if (asset.mimeType.startsWith("image/"))
-			parts.push({ ...imagePartFromAsset(asset, { source: "tool" }), alt: ref.alt })
+			parts.push({
+				...imagePartFromAsset(asset, { source: "tool" }),
+				alt: ref.alt,
+				filename: ref.filename ?? asset.filename,
+			})
 		else if (asset.mimeType.startsWith("video/"))
-			parts.push({ ...imagePartFromAsset(asset, { source: "tool" }), type: "video", alt: ref.alt })
+			parts.push({
+				...imagePartFromAsset(asset, { source: "tool" }),
+				type: "video",
+				alt: ref.alt,
+				filename: ref.filename ?? asset.filename,
+			})
 		else if (asset.mimeType.startsWith("audio/"))
 			parts.push({
 				type: "audio",
 				assetId: asset.id,
-				filename: asset.filename,
+				filename: ref.filename ?? asset.filename,
 				mimeType: asset.mimeType,
 				url: asset.url,
 				sizeBytes: asset.sizeBytes,

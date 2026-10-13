@@ -96,7 +96,7 @@ export async function executeToolCalls(
 									? {
 											type: "audio",
 											assetId: asset.id,
-											filename: asset.filename,
+											filename: ref.filename ?? asset.filename,
 											mimeType: asset.mimeType,
 											url: asset.url,
 											sizeBytes: asset.sizeBytes,
@@ -105,6 +105,7 @@ export async function executeToolCalls(
 										}
 									: {
 											...imagePartFromAsset(asset, { source: "tool" }),
+											filename: ref.filename ?? asset.filename,
 											type: asset.mimeType.startsWith("video/") ? "video" : "image",
 											alt: ref.alt,
 										},
