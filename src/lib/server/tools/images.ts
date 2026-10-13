@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises"
 import { getAsset, readImageDimensions, saveAssetBuffer, sniffMime } from "../chat/assets"
+import { DEFAULT_IMAGE_GUIDANCE } from "../integrations/image-config"
 import { generateQwenImage, ImageOutcomeUnknownError } from "../integrations/imagegen"
 import { llmString } from "../llm/strings"
 import {
@@ -91,7 +92,7 @@ async function createImage(
 	const height = boundedNumber(args.height, "height", defaults.height, 64, 4096)
 	if (width % 32 || height % 32) throw new Error("Dimensions must be multiples of 32")
 	const steps = boundedNumber(args.steps, "steps", 25, 1, 2147483647)
-	const guidance = boundedNumber(args.guidance, "guidance", 3, 0, Number.MAX_VALUE, false)
+	const guidance = boundedNumber(args.guidance, "guidance", DEFAULT_IMAGE_GUIDANCE, 0, Number.MAX_VALUE, false)
 	const seed = boundedNumber(args.seed, "seed", -1, -1, Number.MAX_SAFE_INTEGER)
 	const negativePrompt = optionalStringArg(args.negative_prompt, "negative_prompt")
 	const filename = stringArgOr(args.filename, "filename", edit ? "edited.png" : "generated.png")
@@ -131,7 +132,18 @@ async function createImage(
 				job_id: ctx?.parentJobId ?? null,
 				backend_job_id: result.jobId,
 				session_id: ctx?.sessionId ?? null,
-				parameters: { ...args, width, height, steps, guidance, seed },
+				parameters: {
+					...args,
+					width,
+					height,
+					steps,
+					guidance,
+					seed,
+					...(result.model ? { model: result.model } : {}),
+					...(result.backend ? { backend: result.backend } : {}),
+					sampler: args.sampler ?? "euler",
+					scheduler: args.scheduler ?? "simple",
+				},
 			},
 		})
 	} catch (error) {

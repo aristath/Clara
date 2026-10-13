@@ -6,7 +6,14 @@ const png = Buffer.from(
 	"base64",
 )
 const input = { prompt: "a teapot", width: 1, height: 1, steps: 25, guidance: 3, seed: 42 }
-const capabilities = { model: { name: "qwen-image-2.1-UC-Q8_0.gguf" } }
+const capabilities = {
+	model: { name: "qwen-image-2.1-UC-int8_convrot.safetensors" },
+	backend: "Intel OmniXPU ComfyUI",
+	runtime: {
+		container_image_id: "29d8f9e66e0a553947b81a2656f8c8c3c673e75ac61463af62838a65cbf93db2",
+		pipeline: "int8-convrot-v1",
+	},
+}
 const completed = {
 	id: "job_1",
 	status: "completed",
@@ -29,7 +36,13 @@ describe("Qwen image job client", () => {
 			.mockResolvedValueOnce(json(completed))
 		vi.stubGlobal("fetch", fetch)
 		const result = await generateQwenImage({ ...input, references: [png] }, { pollMs: 1 })
-		expect(result).toEqual({ buffer: png, jobId: "job_1", prompt: "a teapot" })
+		expect(result).toEqual({
+			buffer: png,
+			jobId: "job_1",
+			prompt: "a teapot",
+			model: capabilities.model.name,
+			backend: capabilities.backend,
+		})
 		const request = JSON.parse(fetch.mock.calls[1][1]?.body as string) as Record<string, unknown>
 		expect(request).toMatchObject({
 			ref_images: [png.toString("base64")],
@@ -45,6 +58,14 @@ describe("Qwen image job client", () => {
 		vi.stubGlobal("fetch", fetch)
 		await expect(generateQwenImage(input)).rejects.toThrow("model mismatch")
 		expect(fetch).toHaveBeenCalledTimes(1)
+	})
+	it("refuses the INT8 weights served by an unqualified runtime before submission", async () => {
+		for (const override of [{ backend: "stock ComfyUI" }, { runtime: { pipeline: "other" } }]) {
+			const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json({ ...capabilities, ...override }))
+			vi.stubGlobal("fetch", fetch)
+			await expect(generateQwenImage(input)).rejects.toThrow("runtime mismatch")
+			expect(fetch).toHaveBeenCalledOnce()
+		}
 	})
 	it("preserves reference ordering and forwards native transparency and sampler settings", async () => {
 		const second = Buffer.concat([png, Buffer.from("second")])

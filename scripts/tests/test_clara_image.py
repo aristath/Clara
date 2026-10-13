@@ -1,0 +1,162 @@
+import base64
+import fcntl
+import importlib.util
+import struct
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+spec = importlib.util.spec_from_file_location(
+    "clara_image", Path(__file__).parents[1] / "clara-image-service.py"
+)
+image = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(image)
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 8 + struct.pack(">II", 1024, 608)
+
+
+class ImageTests(unittest.TestCase):
+    def test_default_and_ten_ordered_references_reach_qualified_workflow(self):
+        settings, refs = image.normalize(
+            {
+                "prompt": "A comic",
+                "width": 1024,
+                "height": 608,
+                "ref_images": [base64.b64encode(PNG).decode()] * 10,
+            }
+        )
+        self.assertEqual(
+            (settings["guidance"], settings["sampler"], settings["scheduler"], settings["steps"]),
+            (1, "euler", "simple", 25),
+        )
+        graph = image.workflow(settings, "job", [f"ref-{i}.png" for i in range(10)])
+        self.assertEqual(
+            graph["1"]["inputs"], {"unet_name": image.MODEL, "weight_dtype": "default"}
+        )
+        self.assertEqual(graph["2"]["inputs"], {"clip_name": image.ENCODER, "type": "qwen_image"})
+        self.assertEqual(
+            graph["6"]["inputs"], {"model": ["1", 0], "device": "auto", "dtype": "default"}
+        )
+        for index in range(1, 11):
+            link = graph["4"]["inputs"][f"images.image_{index}"]
+            self.assertEqual(graph[link[0]]["inputs"]["image"], f"ref-{index - 1}.png")
+        self.assertEqual(len(refs), 10)
+
+    def test_invalid_and_unsupported_requests_are_rejected(self):
+        cases = [
+            {"width": 65},
+            {"ref_images": ["bad"]},
+            {"ref_images": [""] * 11},
+            {"sample_params": {"guidance": {"txt_cfg": float("nan")}}},
+            {"sample_params": {"sample_method": "missing"}},
+            {"init_image": "x"},
+            {"strength": 0.5},
+            {"output_format": "jpeg"},
+            {"batch_count": 2},
+        ]
+        for change in cases:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                image.normalize({"prompt": "test", **change})
+
+    def service(self, root):
+        service = image.ImageService.__new__(image.ImageService)
+        service.root = root / "qwen-image21-b60/int8-comfy"
+        service.jobs = service.root / "jobs"
+        for path in (service.jobs, service.root / "input", root / "minimax-h3-b60/runtime/locks"):
+            path.mkdir(parents=True)
+        service.lock = threading.RLock()
+        service.active = None
+        service.stopping = False
+        service.cancel = threading.Event()
+        service.worker = None
+        return service
+
+    def test_busy_video_lock_rejects_before_a_job_is_created(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.service(Path(directory))
+            with (Path(directory) / "minimax-h3-b60/runtime/locks/0000:0e:00.0.lock").open(
+                "a"
+            ) as gpu:
+                fcntl.flock(gpu, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with self.assertRaisesRegex(BlockingIOError, "no job was submitted"):
+                    service.submit({"prompt": "test"})
+            self.assertFalse(list(service.jobs.iterdir()))
+
+    def test_cancellation_publishes_terminal_state_after_worker_exit_and_lock_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.service(Path(directory))
+            with patch.object(threading.Thread, "start"):
+                job = service.submit({"prompt": "test"})
+            gpu = service.worker._args[2]
+            service.cancel.set()
+            process = Mock()
+            process.poll.return_value = None
+            order = []
+            original = service.update
+
+            def update(job_id, **values):
+                if values.get("status") in image.TERMINAL:
+                    self.assertTrue(gpu.closed)
+                    self.assertEqual(order, ["remove", "wait"])
+                return original(job_id, **values)
+
+            process.wait.side_effect = lambda **_kwargs: order.append("wait")
+            with (
+                patch.object(service, "request", side_effect=OSError),
+                patch.object(service, "update", side_effect=update),
+                patch.object(service, "remove_worker", side_effect=lambda: order.append("remove")),
+                patch.object(image.subprocess, "Popen", return_value=process),
+            ):
+                service.generate(*service.worker._args)
+            self.assertEqual(service.get(job["id"])["status"], "cancelled")
+            self.assertIsNone(service.active)
+
+    def test_failed_cleanup_keeps_job_nonterminal_and_gpu_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.service(Path(directory))
+            with patch.object(threading.Thread, "start"):
+                job = service.submit({"prompt": "test"})
+            gpu = service.worker._args[2]
+            service.cancel.set()
+            process = Mock()
+            process.poll.return_value = None
+            with (
+                patch.object(service, "request", side_effect=OSError),
+                patch.object(service, "remove_worker", side_effect=RuntimeError("still alive")),
+                patch.object(image.subprocess, "Popen", return_value=process),
+            ):
+                service.generate(*service.worker._args)
+            self.assertNotIn(service.get(job["id"])["status"], image.TERMINAL)
+            self.assertFalse(gpu.closed)
+            self.assertTrue(service.stopping)
+            gpu.close()
+
+    def test_restart_reconciles_worker_without_replaying_accepted_job(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            job_dir = root / "jobs" / ("a" * 32)
+            job_dir.mkdir(parents=True)
+            image.atomic_json(job_dir / "job.json", {"id": "a" * 32, "status": "generating"})
+            with (
+                patch.object(image.ImageService, "verify_runtime"),
+                patch.object(image.ImageService, "remove_worker") as remove,
+            ):
+                service = image.ImageService(root)
+            remove.assert_called_once()
+            self.assertEqual(service.get("a" * 32)["status"], "failed")
+            self.assertIsNone(service.worker)
+            service.singleton.close()
+
+    def test_foreign_container_is_not_removed(self):
+        service = image.ImageService.__new__(image.ImageService)
+        with patch.object(
+            image.subprocess, "run", return_value=Mock(returncode=0, stdout="other", stderr="")
+        ) as run:
+            with self.assertRaisesRegex(RuntimeError, "another container"):
+                service.remove_worker()
+            self.assertEqual(run.call_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
