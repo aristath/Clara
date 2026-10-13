@@ -33,6 +33,7 @@ export interface SessionRow {
 	locked?: boolean
 	listening_mode?: VoiceListeningMode
 	advanced_tools_enabled?: boolean
+	reasoning_effort?: string | null
 }
 
 export interface StoredChatMessage {
@@ -53,6 +54,7 @@ export function listChatSessions(archived: boolean): SessionRow[] {
 
 export function publicChatSession(session: SessionRow): SessionRow {
 	const privacy = publicSessionPrivacy(session)
+	const effort = parseSessionMetadata(session.meta).reasoning_effort
 	return {
 		id: session.id,
 		name: privacy.name,
@@ -65,6 +67,7 @@ export function publicChatSession(session: SessionRow): SessionRow {
 			privacy.locked || !session.latest_message ? null : displayText(parseStoredContent(session.latest_message)),
 		...chatVoiceSettings(session),
 		advanced_tools_enabled: sessionAdvancedToolsEnabled(session.id),
+		reasoning_effort: typeof effort === "string" ? effort : null,
 		private: privacy.private,
 		locked: privacy.locked,
 	}
@@ -111,6 +114,7 @@ export function updateChatSession(
 		archived?: boolean
 		listening_mode?: VoiceListeningMode
 		advanced_tools_enabled?: boolean
+		reasoning_effort?: string | null
 	},
 ): SessionRow | null {
 	const existing = getChatSession(id)
@@ -118,7 +122,8 @@ export function updateChatSession(
 	if (
 		(changes.name !== undefined ||
 			changes.listening_mode !== undefined ||
-			changes.advanced_tools_enabled !== undefined) &&
+			changes.advanced_tools_enabled !== undefined ||
+			changes.reasoning_effort !== undefined) &&
 		sessionIsLocked(existing)
 	)
 		throw new SessionLockedError()
@@ -166,12 +171,14 @@ export function updateChatSession(
 		if (
 			changes.listening_mode !== undefined ||
 			changes.advanced_tools_enabled !== undefined ||
+			changes.reasoning_effort !== undefined ||
 			changes.archived === true
 		) {
 			const metadata = parseSessionMetadata(existing.meta)
 			if (changes.listening_mode !== undefined) metadata.listening_mode = changes.listening_mode
 			if (changes.advanced_tools_enabled !== undefined)
 				metadata.advanced_tools_enabled = changes.advanced_tools_enabled
+			if (changes.reasoning_effort !== undefined) metadata.reasoning_effort = changes.reasoning_effort
 			if (changes.archived === true) metadata.listening_mode = "disabled"
 			stmts.updateSessionMeta.run(JSON.stringify(metadata), now, id)
 		}

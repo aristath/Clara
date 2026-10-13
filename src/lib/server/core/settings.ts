@@ -9,6 +9,8 @@ import { currentUserId } from "./users.ts"
 import { publishSyncAvailable } from "$lib/server/sync/change-signal"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
+	DEFAULT_REASONING_LEVELS,
+	reasoningOptions,
 	defaultToolIntentGuard,
 	defaultToolPermissions,
 	normalizeActivityHeartbeatMs,
@@ -38,6 +40,8 @@ function deviceDefaults(): DeviceSettings {
 		llmBaseUrl: process.env.LLM_BASE_URL ?? "http://localhost:8080/v1",
 		llmApiKey: process.env.LLM_API_KEY ?? "local",
 		defaultModel: "",
+		reasoningLevels: [...DEFAULT_REASONING_LEVELS],
+		defaultReasoningEffort: "xhigh",
 		urlSummarizerBaseUrl: DEFAULT_URL_SUMMARIZER_BASE_URL,
 		browserSearchBaseUrl: DEFAULT_BROWSER_SEARCH_BASE_URL,
 		activityHeartbeatMs: normalizeActivityHeartbeatMs(
@@ -86,6 +90,8 @@ export function saveDeviceSettings(settings: DeviceSettings): void {
 		DEVICE_SETTINGS_KEY,
 		deviceSettingsFrom({
 			...settings,
+			reasoningLevels: settings.reasoningLevels ?? existing.reasoningLevels,
+			defaultReasoningEffort: settings.defaultReasoningEffort ?? existing.defaultReasoningEffort,
 			speechVolume: settings.speechVolume ?? existing.speechVolume,
 			breathingVolume: settings.breathingVolume ?? existing.breathingVolume,
 		}),
@@ -142,6 +148,16 @@ function pickDeviceSettings(input: Record<string, unknown> | Partial<Settings>):
 		...(typeof raw.llmBaseUrl === "string" ? { llmBaseUrl: raw.llmBaseUrl } : {}),
 		...(typeof raw.llmApiKey === "string" ? { llmApiKey: raw.llmApiKey } : {}),
 		...(typeof raw.defaultModel === "string" ? { defaultModel: raw.defaultModel } : {}),
+		...(Array.isArray(raw.reasoningLevels)
+			? {
+					reasoningLevels: raw.reasoningLevels
+						.filter((level): level is string => typeof level === "string" && !!level.trim())
+						.map((level) => level.trim()),
+				}
+			: {}),
+		...(typeof raw.defaultReasoningEffort === "string"
+			? { defaultReasoningEffort: raw.defaultReasoningEffort.trim() }
+			: {}),
 		...(typeof raw.urlSummarizerBaseUrl === "string"
 			? { urlSummarizerBaseUrl: raw.urlSummarizerBaseUrl.trim() || DEFAULT_URL_SUMMARIZER_BASE_URL }
 			: {}),
@@ -198,7 +214,9 @@ function pickUserPreferences(input: Record<string, unknown> | Partial<Settings>)
 function deviceSettingsFrom(input: Record<string, unknown> | Partial<DeviceSettings>): DeviceSettings {
 	// SAFETY: deviceDefaults() is a plain JSON-shaped object, safe to deepMerge as a record.
 	const merged = deepMerge(deviceDefaults() as unknown as Record<string, unknown>, input)
-	return pickDeviceSettings(merged) as DeviceSettings
+	const settings = pickDeviceSettings(merged) as DeviceSettings
+	const { levels, defaultEffort } = reasoningOptions(settings)
+	return { ...settings, reasoningLevels: [...new Set(levels)], defaultReasoningEffort: defaultEffort ?? "" }
 }
 
 function userPreferencesFrom(input: Record<string, unknown> | Partial<UserPreferences>): UserPreferences {

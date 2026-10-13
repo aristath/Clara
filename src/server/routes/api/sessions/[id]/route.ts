@@ -1,6 +1,7 @@
+import { loadDeviceSettings } from "$lib/server/core/settings"
 import { json, error } from "$lib/server/http-kit"
 import type { RequestHandler } from "$lib/server/http-kit"
-import { errorMessage, errorStatus } from "@clara/shared"
+import { errorMessage, errorStatus, reasoningOptions } from "@clara/shared"
 import { readJsonObjectBody } from "$lib/server/http"
 import {
 	deleteChatSession,
@@ -37,7 +38,17 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 			archived?: boolean
 			listening_mode?: VoiceListeningMode
 			advanced_tools_enabled?: boolean
+			reasoning_effort?: string | null
 		} = {}
+		if (body.reasoning_effort !== undefined) {
+			const { levels } = reasoningOptions(loadDeviceSettings())
+			if (
+				body.reasoning_effort !== null &&
+				(typeof body.reasoning_effort !== "string" || !levels.includes(body.reasoning_effort))
+			)
+				error(400, "reasoning_effort must be a configured level or null")
+			changes.reasoning_effort = body.reasoning_effort
+		}
 		if (body.advanced_tools_enabled !== undefined) {
 			if (typeof body.advanced_tools_enabled !== "boolean") error(400, "advanced_tools_enabled must be a boolean")
 			changes.advanced_tools_enabled = body.advanced_tools_enabled

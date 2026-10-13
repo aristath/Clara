@@ -9,7 +9,7 @@ validation in [settings-validation.ts](../src/lib/server/core/settings-validatio
 
 Device settings in `~/.clara/app.sqlite` include:
 
-- LLM base URL/API key and selected `defaultModel`;
+- LLM base URL/API key, selected `defaultModel`, `reasoningLevels`, and `defaultReasoningEffort`;
 - MCP connections/metadata, tool permissions, and intent guard;
 - Mem0 connection/model/scope settings;
 - URL summarizer and browser-search service addresses;
@@ -38,6 +38,17 @@ No chat model is started by Clara. Core discovers context capacity through the
 provider/router; for endpoints without metadata, explicitly set `contextSize`.
 Metadata is cached for at most 60 seconds. With neither known capacity nor a
 trusted override, chat fails before dispatch.
+
+The chat topbar's **Reasoning level** selector saves a choice per conversation in
+server-side session metadata (`reasoning_effort`). It applies to the next chat run,
+including goal/job continuations, and survives refresh and restart. Worker runs
+inherit the originating chat's choice. In Settings, edit **Reasoning levels** as
+comma-separated model-supported values and choose a **Default reasoning level**.
+Defaults for Qwen3.8-27B are `low, medium, xhigh`, with `xhigh` selected by default.
+An override no longer present in the configured list falls back to the default.
+An empty list hides the selector and omits `reasoning_effort` from chat requests,
+allowing the model/provider to use its own behavior. No browser storage is used
+for these preferences.
 
 Compaction defaults to enabled, 25% reserve, up to 16,000 recent tokens, and an
 8,000-token summary. Disabling summarization does not disable capacity checks.

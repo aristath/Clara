@@ -34,6 +34,7 @@ export interface AssistantTurnInput {
 	messages: OpenAI.Chat.ChatCompletionMessageParam[]
 	tools: OpenAI.Chat.ChatCompletionTool[]
 	temperature?: number
+	reasoningEffort?: string
 	maxTokens?: number
 	contextWindow?: number
 	requestIndex: number
@@ -99,6 +100,13 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			stream: true as const,
 			stream_options: { include_usage: true },
 			temperature: input.temperature,
+			// Keep labels configurable for OpenAI-compatible models with their own effort names.
+			...(input.reasoningEffort
+				? {
+						reasoning_effort:
+							input.reasoningEffort as OpenAI.Chat.ChatCompletionCreateParamsStreaming["reasoning_effort"],
+					}
+				: {}),
 			max_tokens: completionTokenBudget(input),
 		},
 		{

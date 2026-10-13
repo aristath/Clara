@@ -79,6 +79,29 @@ function expectSyncStatus(run: () => unknown, status: number): void {
 }
 
 describe("session route", () => {
+	it("persists a per-chat effort without changing other metadata or sessions", async () => {
+		stmts.updateSessionMeta.run(JSON.stringify({ custom: "preserved" }), 1000, SESSION_ID)
+		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ reasoning_effort: null })
+		await PUT(makeEvent({ reasoning_effort: "low" }))
+		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ reasoning_effort: "low" })
+		expect(JSON.parse((stmts.getSession.get(SESSION_ID) as { meta: string }).meta)).toEqual({
+			custom: "preserved",
+			reasoning_effort: "low",
+		})
+		stmts.insertSession.run("reasoning-other", "Other", 1000, 1000, null)
+		try {
+			expect(await (await GET(makeEvent({}, "reasoning-other"))).json()).toMatchObject({ reasoning_effort: null })
+		} finally {
+			stmts.deleteSession.run("reasoning-other")
+		}
+		await PUT(makeEvent({ reasoning_effort: null }))
+		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ reasoning_effort: null })
+	})
+
+	it.each(["high", "", 1, [], {}])("rejects an effort outside configured levels: %j", async (effort) => {
+		await expect(PUT(makeEvent({ reasoning_effort: effort }))).rejects.toMatchObject({ status: 400 })
+	})
+
 	it("defaults advanced tools off and persists the choice only for the selected session", async () => {
 		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ advanced_tools_enabled: false })
 		stmts.updateSessionMeta.run(JSON.stringify({ custom: "preserved" }), 1000, SESSION_ID)

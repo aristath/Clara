@@ -136,6 +136,10 @@ export function deviceSettingsFromSettings(
 		llmBaseUrl: settings.llmBaseUrl,
 		llmApiKey: settings.llmApiKey,
 		defaultModel: overrides.defaultModel ?? settings.defaultModel,
+		...(settings.reasoningLevels !== undefined ? { reasoningLevels: settings.reasoningLevels } : {}),
+		...(settings.defaultReasoningEffort !== undefined
+			? { defaultReasoningEffort: settings.defaultReasoningEffort }
+			: {}),
 		mcpServers: settings.mcpServers,
 	}
 

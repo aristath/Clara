@@ -171,6 +171,8 @@ export interface SessionRow {
 	latest_message?: string | null
 	listening_mode?: VoiceListeningMode
 	advanced_tools_enabled?: boolean
+	/** Per-chat override; null follows the configured default. */
+	reasoning_effort?: string | null
 	private: boolean
 	locked: boolean
 }
@@ -556,6 +558,9 @@ export interface DeviceSettings {
 	llmBaseUrl: string
 	llmApiKey: string
 	defaultModel: string
+	/** Configured model effort labels; [] omits reasoning_effort from requests. */
+	reasoningLevels?: string[]
+	defaultReasoningEffort?: string
 	urlSummarizerBaseUrl?: string
 	browserSearchBaseUrl?: string
 	activityHeartbeatMs?: number

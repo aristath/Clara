@@ -1,6 +1,7 @@
 import type { DeviceSettings, MCPServerConfig, UserPreferences } from "$lib/types/settings"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
+	reasoningOptions,
 	MCP_SERVER_DESCRIPTION_MAX_LENGTH,
 	MCP_SERVER_TITLE_MAX_LENGTH,
 	normalizeActivityHeartbeatMs,
@@ -103,6 +104,18 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		defaultModel: asString(input.defaultModel, "defaultModel"),
 		activityHeartbeatMs: normalizeActivityHeartbeatMs(input.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS),
 		mcpServers,
+	}
+	if (input.reasoningLevels !== undefined) {
+		const levels = asStringArray(input.reasoningLevels, "reasoningLevels").map((level) => level.trim())
+		if (levels.some((level) => !level || level.includes(",")))
+			throw new Error("reasoningLevels must contain nonempty labels without commas")
+		result.reasoningLevels = [...new Set(levels)]
+	}
+	if (input.defaultReasoningEffort !== undefined) {
+		const effort = asString(input.defaultReasoningEffort, "defaultReasoningEffort").trim()
+		const { levels } = reasoningOptions(result)
+		if (effort && !levels.includes(effort)) throw new Error("defaultReasoningEffort must be one of reasoningLevels")
+		result.defaultReasoningEffort = effort
 	}
 	if (input.urlSummarizerBaseUrl !== undefined) {
 		result.urlSummarizerBaseUrl = asString(input.urlSummarizerBaseUrl, "urlSummarizerBaseUrl").trim()

@@ -401,3 +401,23 @@ describe("chat context", () => {
 		).toBeNull()
 	})
 })
+
+it("restores the chat effort on new runs and falls back when configured levels change", async () => {
+	const { loadSettings } = await import("../core/settings")
+	mocks.sessionMeta = JSON.stringify({ reasoning_effort: "low" })
+	const prepare = () =>
+		prepareChatExecutionContext({ sessionId: "chat", messages: [], signal: new AbortController().signal })
+	expect((await prepare()).effectiveReasoningEffort).toBe("low")
+	mocks.sessionMeta = JSON.stringify({ reasoning_effort: "medium" })
+	expect((await prepare()).effectiveReasoningEffort).toBe("medium")
+	vi.mocked(loadSettings).mockResolvedValueOnce({
+		...settings,
+		reasoningLevels: ["quick", "deep"],
+		defaultReasoningEffort: "deep",
+	})
+	expect((await prepare()).effectiveReasoningEffort).toBe("deep")
+	vi.mocked(loadSettings).mockResolvedValueOnce({ ...settings, reasoningLevels: [] })
+	expect((await prepare()).effectiveReasoningEffort).toBeUndefined()
+	mocks.sessionMeta = null
+	expect((await prepare()).effectiveReasoningEffort).toBe("xhigh")
+})
