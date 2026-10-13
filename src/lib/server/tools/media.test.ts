@@ -254,6 +254,23 @@ it("includes breathing presets and reads provenance without decoding even incomp
 		prompt: "Calm breaths",
 	})
 	expect((await call("media_list", { search: "library-tag" })).data).toMatchObject({ total: 1 })
+	expect(
+		(
+			await call("media_list", {
+				tags: ["LIBRARY-TAG"],
+				people: ["CLARA"],
+				fields: ["id", "tags", "description", "prompt"],
+			})
+		).data!.items,
+	).toEqual([
+		{
+			id: "breathing:calm.wav",
+			tags: ["library-tag"],
+			description: "A peaceful recording",
+			prompt: "Calm breaths",
+		},
+	])
+	expect((await call("media_list", { tags: ["library-tag"], people: ["Other"] })).data!.total).toBe(0)
 	expect((await call("media_list", { search: "Clara" })).data).toMatchObject({ total: 1 })
 	await writeFile(join(dir, "calm.json"), "broken metadata")
 	expect((await call("media_get", { id: "breathing:calm.wav", include_generation: true })).data).toMatchObject({
@@ -390,4 +407,102 @@ it("migrates and persists arbitrary tags independently of people and description
 		people: ["Someone"],
 		tags: [],
 	})
+})
+
+it("filters exact tags and people together, not incidental filename or description matches", async () => {
+	const seed = await save("seed.png", "upload")
+	const unrelated = await save("Clara-identity-seed.png", "upload")
+	const other = await save("other.png", "upload")
+	await call("media_update", {
+		id: seed.id,
+		tags: ["identity-seed", "Κόσμος", "warm, calm"],
+		people: ["Clara", "John"],
+	})
+	await call("media_update", {
+		id: unrelated.id,
+		description: "Clara identity-seed",
+		tags: ["identity-seed-extra"],
+		people: ["Clarabelle"],
+	})
+	await call("media_update", { id: other.id, tags: ["identity-seed"], people: ["Other"] })
+	const filters = {
+		tags: [" IDENTITY-SEED ", "ΚΟ\u0301ΣΜΟΣ", "warm, calm"],
+		people: ["CLARA", "John"],
+		kind: "image",
+		source: "uploaded",
+	}
+	expect((await call("media_list", filters)).data).toEqual({
+		total: 1,
+		next_offset: null,
+		items: [{ id: seed.id, filename: "seed.png" }],
+	})
+	expect((await call("media_list", { ...filters, search: "missing" })).data!.total).toBe(0)
+	expect((await call("media_list", { tags: ["identity"] })).data!.total).toBe(0)
+	expect((await call("media_list", { tags: ["identity-seed"], people: ["Clara", "Other"] })).data!.total).toBe(0)
+	expect((await call("media_list", filters, "bob")).data!.total).toBe(0)
+	const first = await call("media_list", { tags: ["identity-seed"], limit: 1 })
+	expect(first.data).toMatchObject({ total: 2, next_offset: 1 })
+	const second = await call("media_list", { tags: ["identity-seed"], offset: 1, limit: 1 })
+	expect(second.data).toMatchObject({ total: 2, next_offset: null })
+	expect(second.data!.items).not.toEqual(first.data!.items)
+	expect((await call("media_list", { tags: [], people: [] })).data!.total).toBe(3)
+})
+
+it("returns only selected fields, or all metadata, with provenance loaded on explicit request", async () => {
+	const asset = await runWithUserContext("alice", () =>
+		saveAssetBuffer(Buffer.from("pixels"), {
+			filename: "generated.png",
+			mimeType: "image/png",
+			source: "tool",
+			provenance: {
+				tool: "generate_image",
+				prompt: "A garden",
+				backend_job_id: "backend",
+				parameters: { seed: 42 },
+			},
+		}),
+	)
+	await call("media_update", {
+		id: asset.id,
+		description: "Clara under an olive tree",
+		people: ["Clara"],
+		tags: ["identity-seed"],
+	})
+	const expected = { id: asset.id, description: "Clara under an olive tree" }
+	expect(
+		(await call("media_get", { id: asset.id, fields: ["id", "description"], include_generation: true })).data,
+	).toEqual(expected)
+	expect((await call("media_list", { fields: ["id", "description"] })).data).toEqual({
+		total: 1,
+		next_offset: null,
+		items: [expected],
+	})
+	expect((await call("media_get", { id: asset.id, fields: ["prompt"] })).data).toEqual({ prompt: "A garden" })
+	expect((await call("media_list", { fields: ["prompt", "generation_parameters"] })).data!.items).toEqual([
+		{ prompt: "A garden", generation_parameters: { seed: 42 } },
+	])
+	const all = (await call("media_get", { id: asset.id, fields: ["all"] })).data!
+	expect(all).toMatchObject({
+		...expected,
+		filename: "generated.png",
+		people: ["Clara"],
+		tags: ["identity-seed"],
+		backend_job_id: "backend",
+		mimeType: "image/png",
+		sizeBytes: 6,
+		width: null,
+		height: null,
+		job_id: null,
+	})
+	expect(all.sha256).toMatch(/^[0-9a-f]{64}$/)
+	expect(all.path).toBe(join(state.root, "alice", "assets", asset.id + ".png"))
+	expect((await call("media_list", { fields: ["all"] })).data!.items).toEqual([all])
+	expect((await call("media_get", { id: asset.id, fields: ["id", "id"] })).data).toEqual({ id: asset.id })
+	expect((await call("media_get", { id: asset.id, fields: ["all"] }, "bob")).ok).toBe(false)
+	for (const fields of [[], null, "all", ["unknown"], [12], ["all", "id"]]) {
+		await expect(call("media_list", { fields })).rejects.toThrow()
+		await expect(call("media_get", { id: asset.id, fields })).rejects.toThrow()
+	}
+	for (const filters of [{ tags: "identity-seed" }, { people: [""] }, { tags: [12] }, { people: null }])
+		await expect(call("media_list", filters)).rejects.toThrow()
 })

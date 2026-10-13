@@ -262,10 +262,14 @@ describe("media library", () => {
 			await peopleInput.press("Enter")
 		}
 		const tagsInput = page.getByRole("combobox", { name: "Tags", exact: true })
-		for (const tag of ["identity-seed", "portrait"]) {
+		for (const tag of ["identity-seed", "old-tag"]) {
 			await tagsInput.fill(tag)
 			await tagsInput.press("Enter")
 		}
+		await page.getByRole("button", { name: "Edit tag old-tag", exact: true }).click()
+		expect(await tagsInput.inputValue()).toBe("old-tag")
+		await tagsInput.fill("portrait")
+		// Saving a draft tag should not require Enter or discard the edit.
 		await page.getByRole("button", { name: "Save details", exact: true }).click()
 		await page.getByRole("dialog").waitFor({ state: "hidden" })
 		await page.reload()
@@ -292,6 +296,29 @@ describe("media library", () => {
 					).json()) as MediaLibraryPage
 				).items.some((item) => item.id === asset.id),
 			).toBe(true)
+		const filtered = (await (
+			await context.request.get("/api/media?tags=IDENTITY-SEED&tags=portrait&people=CLARA&people=John")
+		).json()) as MediaLibraryPage
+		expect(filtered.total).toBe(1)
+		expect(filtered.items[0].id).toBe(asset.id)
+		expect(
+			((await (await context.request.get("/api/media?tags=identity&people=Clara")).json()) as MediaLibraryPage)
+				.total,
+		).toBe(0)
+		expect((await context.request.get("/api/media?tags=")).status()).toBe(400)
+		await page.getByLabel("Search media").fill("renamed-meta.txt")
+		await page.getByLabel("Edit details for renamed-meta.txt", { exact: true }).click()
+		for (const tag of ["identity-seed", "portrait"])
+			await page.getByRole("button", { name: `Remove tag ${tag}`, exact: true }).click()
+		await page.getByRole("button", { name: "Save details", exact: true }).click()
+		await page.getByRole("dialog").waitFor({ state: "hidden" })
+		expect(await (await context.request.get(`${url}?meta=1`)).json()).toMatchObject({
+			tags: [],
+			people: ["Clara", "John"],
+			description,
+		})
+		// Restore tags for the following partial-update and validation checks.
+		await context.request.patch(url, { data: { tags: ["identity-seed", "portrait"] } })
 		for (const body of [
 			{ description: null },
 			{ people: [42] },

@@ -19,7 +19,7 @@ do not start model inference or change Clara's server-side speech playback.
 ## Descriptions, people and tags
 
 Use **Edit details** on a file to edit its filename, free-text description, and
-person or character names, and arbitrary tags. Press Enter after each name or tag. The preview shows saved
+person or character names, and arbitrary tags. Click an existing tag to edit it, or remove it with its × button. Press Enter to add a tag; saving also includes any tag still being typed. The preview shows saved
 descriptions and tags. All three fields are searchable and apply to every media type,
 including older uploads and breathing presets. Existing items start with an empty
 description, no people names, and no tags.
@@ -52,18 +52,31 @@ Workspace files remain available through Clara Files.
 
 ## Media tools
 
-- `media_list(search?, kind?, source?, limit?, offset?)` lists the current user's
-  library, newest first. Filters match the web library. Limit defaults to 48 and
-  accepts 1–100. It returns `{items, total, next_offset}`; each item contains only
-  `id` and `filename`. `next_offset` is `null` on the last page. The web library
-  retains its full display metadata.
-- `media_get(id, include_generation?)` returns `id`, `filename`, absolute local
-  `path`, playback/download `url`, `description`, `people`, `tags`, and dimensions where known. `include_generation=true` additionally
-  returns UTC ISO 8601 `datetime`, generating `tool`, `prompt`, `job_id`,
-  `session_id`, and `generation_parameters`. Missing or unsaved provenance is
-  `null`; a missing or unowned ID
-  returns `ok: false`. Metadata retrieval does not read the media contents or
-  start generation. The catalog may retain an entry whose physical file is missing.
+- `media_list(search?, tags?, people?, fields?, kind?, source?, limit?, offset?)`
+  lists the current user's library, newest first. `tags` and `people` are arrays
+  of exact labels, matched case-insensitively with Unicode normalization. Every
+  requested tag and person must be present. These filters combine with each other
+  and search/type/source filters using AND; omitted or empty arrays add no filter.
+  Limit defaults to 48 and accepts 1–100. Returns `{items, total, next_offset}`.
+  By default each item contains only `id` and `filename`. `next_offset` is `null`
+  on the last page. The web library retains its full display metadata.
+- `media_get(id, fields?, include_generation?)` gets one owned item. Defaults to
+  `id`, `filename`, `description`, `people`, `tags`, absolute local `path`,
+  playback/download `url`, and known dimensions. `include_generation=true` adds
+  `datetime`, `tool`, `prompt`, `job_id`, `session_id`, and `generation_parameters`
+  to that default result. A missing or unowned ID returns `ok: false`.
+- Both tools accept `fields`: a nonempty array of exactly the fields to return,
+  such as `["id", "description"]` or `["id", "filename", "people", "tags"]`.
+  Use `["all"]` alone for everything. Available fields are `id`, `filename`,
+  `description`, `people`, `tags`, `path`, `url`, `width`, `height`, `mimeType`,
+  `sizeBytes`, `source`, `createdAt`, `datetime`, `sha256`, `tool`, `prompt`,
+  `job_id`, `backend_job_id`, `session_id`, and `generation_parameters`.
+  Explicit selection overrides `include_generation`; generation fields load
+  provenance automatically. Unavailable requested values are `null`. File contents
+  are not read and no generation starts. Missing physical files can retain catalog entries.
+
+For example, `media_list({tags: ["identity-seed"], people: ["Clara"], fields:
+["id", "description"]})` returns only IDs and descriptions of Clara's identity seeds.
 
 - `media_update(id, description?, people?, tags?)` replaces the supplied metadata fields.
   Omitted fields are preserved; `description=""`, `people=[]`, or `tags=[]` clears the corresponding field.
@@ -105,7 +118,9 @@ incomplete preset files can be browsed, renamed, and deleted.
 - `GET /api/media?search=&kind=all&source=all&limit=48&offset=0` returns
   `{items, total, sizeBytes}` for the selected filters. `kind` accepts `all`,
   `image`, `audio`, `video`, or `other`; `source` accepts `all`, `generated`, or
-  `uploaded`. Limit is 1–200; offsets allow later pages.
+  `uploaded`. Optional repeated `tags` and `people` query parameters use the same
+  exact-label AND matching as the tool, e.g. `?tags=identity-seed&people=Clara`.
+  Repeat the parameter for multiple labels. Limit is 1–200; offsets allow later pages.
 - `GET /api/media/:id` serves a file. `?meta=1` returns metadata, `?preview=1`
   returns bounded text `{text, truncated}`, and `?download=1` downloads it.
 - `PATCH /api/media/:id` accepts any of `{filename?, description?, people?, tags?}` (at least one field) and returns updated metadata.

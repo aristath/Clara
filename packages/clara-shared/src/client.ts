@@ -501,8 +501,10 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				request<{ text: string; truncated: boolean }>(`/api/media/${encodeURIComponent(id)}?preview=1`),
 			list: (options: MediaLibraryOptions = {}) => {
 				const query = new URLSearchParams()
-				for (const [key, value] of Object.entries(options))
-					if (value !== undefined) query.set(key, String(value))
+				for (const [key, value] of Object.entries(options)) {
+					if (Array.isArray(value)) for (const label of value) query.append(key, String(label))
+					else if (value !== undefined) query.set(key, String(value))
+				}
 				return request<MediaLibraryPage>(`/api/media?${query}`)
 			},
 			update: (id: string, metadata: MediaUpdate) =>
