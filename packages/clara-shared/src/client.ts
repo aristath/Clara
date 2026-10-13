@@ -352,6 +352,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					archived?: boolean
 					listening_mode?: import("./types").VoiceListeningMode
 					advanced_tools_enabled?: boolean
+					reasoning_effort?: string | null
 				},
 			) => request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}`, jsonInit("PUT", patch)),
 			markPrivate: (id: string, password: string) =>

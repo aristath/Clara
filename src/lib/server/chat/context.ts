@@ -1,3 +1,4 @@
+import { parseSessionMetadata } from "./privacy"
 import type OpenAI from "openai"
 import { loadSettings } from "../core/settings"
 import { defaultWorkspace, expandSettings } from "../core/workspace"
@@ -11,7 +12,12 @@ import type { ToolPermissionScope } from "../tools/permissions"
 import { createRunToolExposure, type ToolExposure } from "./tool-exposure"
 import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
-import { formatLocalDateTimeWithWeekday, isSlashCommandName, parseSlashCommand } from "@clara/shared"
+import {
+	resolveReasoningEffort,
+	formatLocalDateTimeWithWeekday,
+	isSlashCommandName,
+	parseSlashCommand,
+} from "@clara/shared"
 import { llmString } from "../llm/strings"
 import { buildMemoryContext } from "../memory/context"
 import { formatEventContext } from "../events/context"
@@ -39,6 +45,7 @@ export interface ChatExecutionContext {
 	settings: Settings
 	modelContextWindow?: number
 	effectiveTemperature: number | undefined
+	effectiveReasoningEffort?: string
 	cleanMessages: OpenAI.Chat.ChatCompletionMessageParam[]
 	client: OpenAI
 	mcpLease: MCPPoolLease
@@ -65,6 +72,15 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	if (agentId && !agent) throw new Error(`Agent '${agentId}' not found`)
 	const forcedSkill = await resolveForcedSkill(input)
 
+	const reasoningSession = worker?.system.parentSessionId
+		? (getSessionsHandle().stmts.getSession.get(worker.system.parentSessionId) as
+				| { meta?: string | null }
+				| undefined)
+		: session
+	const effectiveReasoningEffort = resolveReasoningEffort(
+		settings,
+		parseSessionMetadata(reasoningSession?.meta).reasoning_effort,
+	)
 	const effectiveTemperature = typeof input.temperature === "number" ? input.temperature : agent?.temperature
 	const cleanMessages = (
 		await Promise.all(messages.map((message) => toWireMessages(message, { model: settings.defaultModel })))
@@ -141,6 +157,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			settings,
 			modelContextWindow,
 			effectiveTemperature,
+			effectiveReasoningEffort,
 			cleanMessages,
 			client,
 			mcpLease,

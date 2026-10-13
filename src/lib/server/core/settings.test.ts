@@ -56,6 +56,31 @@ describe("settings ownership", () => {
 		rmSync(mockState.root, { recursive: true, force: true })
 	})
 
+	it("defaults to Qwen efforts and preserves configured efforts across older client saves", async () => {
+		const { loadDeviceSettings, saveDeviceSettings } = await import("./settings")
+		expect(loadDeviceSettings()).toMatchObject({
+			reasoningLevels: ["low", "medium", "xhigh"],
+			defaultReasoningEffort: "xhigh",
+		})
+		saveDeviceSettings({
+			...loadDeviceSettings(),
+			reasoningLevels: ["quick", "deep"],
+			defaultReasoningEffort: "deep",
+		})
+		const legacy = { ...loadDeviceSettings() }
+		delete legacy.reasoningLevels
+		delete legacy.defaultReasoningEffort
+		saveDeviceSettings(legacy)
+		expect(loadDeviceSettings()).toMatchObject({
+			reasoningLevels: ["quick", "deep"],
+			defaultReasoningEffort: "deep",
+		})
+		saveDeviceSettings({ ...loadDeviceSettings(), reasoningLevels: ["fast"] })
+		expect(loadDeviceSettings().defaultReasoningEffort).toBe("fast")
+		saveDeviceSettings({ ...loadDeviceSettings(), reasoningLevels: [] })
+		expect(loadDeviceSettings()).toMatchObject({ reasoningLevels: [], defaultReasoningEffort: "" })
+	})
+
 	it("loads device settings from app storage and user preferences from the user file", async () => {
 		mockState.appSettings.set("device_settings", {
 			llmBaseUrl: "http://device.example/v1",

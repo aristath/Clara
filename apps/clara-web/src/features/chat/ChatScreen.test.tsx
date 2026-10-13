@@ -9,13 +9,16 @@ import {
 } from "@clara/shared"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act } from "react"
+import { act, useState, type ReactNode } from "react"
+import { SetHeaderActionsProvider } from "@/shell/header-actions"
 import { renderUi, type RenderResult } from "@/test/render"
 import { ChatScreen, isChatViewportNearBottom } from "./ChatScreen"
 import { SessionProvider, useSessions } from "./session-context"
 
 const mocks = vi.hoisted(() => ({
 	sessionsList: vi.fn(),
+	sessionUpdate: vi.fn(),
+	settingsGet: vi.fn(),
 	sessionCreate: vi.fn(),
 	sessionMessages: vi.fn(),
 	contextSummaries: vi.fn(),
@@ -32,12 +35,13 @@ vi.mock("@/client", () => ({
 		audio: { focusVoice: () => Promise.resolve({ accepted: true }) },
 		sessions: {
 			list: mocks.sessionsList,
+			update: mocks.sessionUpdate,
 			create: mocks.sessionCreate,
 			messages: mocks.sessionMessages,
 			contextSummaries: mocks.contextSummaries,
 			reactions: () => Promise.resolve({}),
 		},
-		settings: { get: () => Promise.resolve({ defaultModel: "" }) },
+		settings: { get: mocks.settingsGet },
 		health: { get: () => Promise.resolve({ llm: { models: [] } }) },
 		skills: { list: () => Promise.resolve([]) },
 		chat: {
@@ -94,11 +98,22 @@ async function flush() {
 	})
 }
 let view: RenderResult
-async function mount(switchable = false) {
+function HeaderChat() {
+	const [actions, setActions] = useState<ReactNode>(null)
+	return (
+		<SetHeaderActionsProvider value={setActions}>
+			<header>{actions}</header>
+			<SwitchableChat />
+		</SetHeaderActionsProvider>
+	)
+}
+async function mount(switchable = false, header = false) {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	view = await renderUi(
 		<QueryClientProvider client={client}>
-			<SessionProvider>{switchable ? <SwitchableChat /> : <ChatScreen />}</SessionProvider>
+			<SessionProvider>
+				{header ? <HeaderChat /> : switchable ? <SwitchableChat /> : <ChatScreen />}
+			</SessionProvider>
 		</QueryClientProvider>,
 	)
 	await flush()
@@ -124,6 +139,7 @@ beforeEach(() => {
 	vi.resetAllMocks()
 	window.localStorage.clear()
 	mocks.sessionsList.mockResolvedValue([session("a")])
+	mocks.settingsGet.mockResolvedValue({ defaultModel: "" })
 	mocks.sessionMessages.mockResolvedValue([])
 	mocks.contextSummaries.mockResolvedValue([])
 	mocks.queue.mockResolvedValue({ messages: [] })
@@ -428,4 +444,50 @@ it("does not require the browser's history request to finish before durably subm
 	expect(mocks.enqueue).toHaveBeenCalledWith(
 		expect.objectContaining({ content: textContent("send while history loads") }),
 	)
+})
+
+it("switches reasoning in the topbar for the selected chat and restores each chat's choice", async () => {
+	let sessions = [session("a"), { ...session("b"), reasoning_effort: "medium" }]
+	mocks.sessionsList.mockImplementation(() => Promise.resolve(sessions))
+	mocks.sessionUpdate.mockImplementation((id: string, patch: Partial<SessionRow>) => {
+		sessions = sessions.map((item) => (item.id === id ? { ...item, ...patch } : item))
+		return Promise.resolve(sessions.find((item) => item.id === id))
+	})
+	await mount(false, true)
+	const input = () => view.container.querySelector<HTMLInputElement>('input[aria-label="Reasoning level"]')!
+	expect(input().value).toBe("xhigh")
+	Object.defineProperty(window.HTMLElement.prototype, "scrollIntoView", {
+		configurable: true,
+		value: () => undefined,
+	})
+	act(() => input().click())
+	await flush()
+	const low = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+		(option) => option.textContent === "low",
+	)
+	expect(low).toBeDefined()
+	act(() => low!.click())
+	await flush()
+	expect(mocks.sessionUpdate).toHaveBeenCalledWith("a", { reasoning_effort: "low" })
+	expect(input().value).toBe("low")
+	act(() => [...view.container.querySelectorAll("button")].find((button) => button.textContent === "B")!.click())
+	await flush()
+	expect(input().value).toBe("medium")
+	act(() => [...view.container.querySelectorAll("button")].find((button) => button.textContent === "A")!.click())
+	await flush()
+	expect(input().value).toBe("low")
+})
+
+it("uses configured effort names in the topbar and hides it when no levels are configured", async () => {
+	mocks.settingsGet.mockResolvedValue({
+		defaultModel: "",
+		reasoningLevels: ["quick", "deep"],
+		defaultReasoningEffort: "deep",
+	})
+	await mount(false, true)
+	expect(view.container.querySelector<HTMLInputElement>('input[aria-label="Reasoning level"]')!.value).toBe("deep")
+	view.unmount()
+	mocks.settingsGet.mockResolvedValue({ defaultModel: "", reasoningLevels: [] })
+	await mount(false, true)
+	expect(view.container.querySelector('input[aria-label="Reasoning level"]')).toBeNull()
 })

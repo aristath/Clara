@@ -422,3 +422,28 @@ describe("validateDeviceSettings — memoryStore", () => {
 		})
 	})
 })
+
+describe("reasoning settings", () => {
+	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
+	it("supports arbitrary model-specific effort labels and disabling the parameter", () => {
+		expect(
+			validateDeviceSettings({
+				...base,
+				reasoningLevels: [" quick ", "deep", "quick"],
+				defaultReasoningEffort: "deep",
+			}),
+		).toMatchObject({ reasoningLevels: ["quick", "deep"], defaultReasoningEffort: "deep" })
+		expect(validateDeviceSettings({ ...base, reasoningLevels: [], defaultReasoningEffort: "" })).toMatchObject({
+			reasoningLevels: [],
+		})
+	})
+	it.each([
+		{ reasoningLevels: "low, xhigh" },
+		{ reasoningLevels: [""] },
+		{ reasoningLevels: [2] },
+		{ reasoningLevels: ["low,high"] },
+		{ defaultReasoningEffort: "high" },
+	])("rejects invalid reasoning settings: %j", (input) => {
+		expect(() => validateDeviceSettings({ ...base, ...input })).toThrow()
+	})
+})

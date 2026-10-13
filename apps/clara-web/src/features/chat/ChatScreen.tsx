@@ -9,6 +9,8 @@ import {
 	messageHasContent,
 	normalizeContent,
 	parseSlashCommand,
+	reasoningOptions,
+	resolveReasoningEffort,
 	SLASH_COMMANDS,
 	setTextPart,
 	textContent,
@@ -339,12 +341,27 @@ export function ChatScreen() {
 		}
 	}, [])
 
+	const reasoning = useMemo(() => reasoningOptions(settingsQuery.data), [settingsQuery.data])
+	const reasoningEffort = resolveReasoningEffort(settingsQuery.data ?? {}, activeSession?.reasoning_effort)
+
 	// Render the chat's actions into the shared top bar instead of a separate row.
 	// Handlers are intentionally omitted from deps: they're recreated each render but
 	// stay valid, and including them would loop (the registration re-renders this tree).
 	useEffect(() => {
 		setHeaderActions(
 			<ChatActions
+				reasoningLevels={reasoning.levels}
+				reasoningEffort={reasoningEffort}
+				reasoningDisabled={
+					!activeSession ||
+					archivedMode ||
+					Boolean(activeSession.locked) ||
+					session.isMutating ||
+					settingsQuery.isLoading
+				}
+				onReasoningChange={(effort) => {
+					if (activeSession) void session.setReasoningEffort(activeSession.id, effort).catch(() => undefined)
+				}}
 				advancedToolsEnabled={activeSession?.advanced_tools_enabled ?? false}
 				advancedToolsDisabled={
 					!activeSession || archivedMode || Boolean(activeSession.locked) || session.isMutating
@@ -419,6 +436,9 @@ export function ChatScreen() {
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- handlers omitted on purpose; see note above
 	}, [
 		setHeaderActions,
+		reasoning,
+		reasoningEffort,
+		settingsQuery.isLoading,
 		activeSession,
 		activeId,
 		archivedMode,

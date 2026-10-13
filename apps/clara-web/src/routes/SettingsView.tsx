@@ -32,6 +32,8 @@ import {
 	MCP_SERVER_DESCRIPTION_MAX_LENGTH,
 	MCP_SERVER_TITLE_MAX_LENGTH,
 	normalizeToolPermissions,
+	parseReasoningLevels,
+	reasoningOptions,
 	TOOL_PERMISSION_PROFILES,
 	toolPermissionFor,
 	type AutonomySettings,
@@ -604,6 +606,25 @@ export function SettingsView() {
 									data={modelOptions}
 									value={draft.defaultModel}
 									onChange={(value) => patch({ defaultModel: value ?? "" })}
+								/>
+								<TextInput
+									label="Reasoning levels"
+									description="Comma-separated levels supported by your model. Leave empty to omit reasoning effort from requests."
+									value={draft.reasoningLevels}
+									onChange={(event) => patch({ reasoningLevels: event.currentTarget.value })}
+								/>
+								<Select
+									label="Default reasoning level"
+									data={parseReasoningLevels(draft.reasoningLevels)}
+									value={
+										reasoningOptions({
+											reasoningLevels: parseReasoningLevels(draft.reasoningLevels),
+											defaultReasoningEffort: draft.defaultReasoningEffort,
+										}).defaultEffort ?? null
+									}
+									disabled={!parseReasoningLevels(draft.reasoningLevels).length}
+									allowDeselect={false}
+									onChange={(value) => patch({ defaultReasoningEffort: value ?? "" })}
 								/>
 								<TextInput
 									label="URL summarizer base URL"
@@ -1725,6 +1746,8 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		llmBaseUrl: settings.llmBaseUrl ?? "",
 		llmApiKey: settings.llmApiKey ?? "",
 		defaultModel: settings.defaultModel ?? "",
+		reasoningLevels: reasoningOptions(settings).levels.join(", "),
+		defaultReasoningEffort: reasoningOptions(settings).defaultEffort ?? "",
 		urlSummarizerBaseUrl: settings.urlSummarizerBaseUrl ?? "",
 		browserSearchBaseUrl: settings.browserSearchBaseUrl ?? "",
 		audioInputDevice: settings.audioInputDevice ?? "",
@@ -1800,6 +1823,12 @@ function payloadFromDraft(
 		llmBaseUrl: draft.llmBaseUrl,
 		llmApiKey: draft.llmApiKey,
 		defaultModel: draft.defaultModel,
+		reasoningLevels: parseReasoningLevels(draft.reasoningLevels),
+		defaultReasoningEffort:
+			reasoningOptions({
+				reasoningLevels: parseReasoningLevels(draft.reasoningLevels),
+				defaultReasoningEffort: draft.defaultReasoningEffort,
+			}).defaultEffort ?? "",
 		urlSummarizerBaseUrl: draft.urlSummarizerBaseUrl.trim() || undefined,
 		browserSearchBaseUrl: draft.browserSearchBaseUrl.trim() || undefined,
 		activityHeartbeatMs: Math.max(100, Math.floor(draft.activityHeartbeatMs)),

@@ -1,3 +1,4 @@
+import { Select } from "@mantine/core"
 import {
 	Archive,
 	ArchiveRestore,
@@ -18,6 +19,10 @@ import {
 import { IconButton, Menu } from "@/ui"
 
 export interface ChatActionsProps {
+	reasoningLevels: string[]
+	reasoningEffort?: string
+	reasoningDisabled: boolean
+	onReasoningChange: (effort: string) => void
 	listening: boolean
 	listeningDisabled: boolean
 	onListeningToggle: () => void
@@ -44,6 +49,10 @@ export interface ChatActionsProps {
 
 /** Floating cluster over the transcript: start a new chat, or manage this one. */
 export function ChatActions({
+	reasoningLevels,
+	reasoningEffort,
+	reasoningDisabled,
+	onReasoningChange,
 	listening,
 	listeningDisabled,
 	onListeningToggle,
@@ -83,6 +92,21 @@ export function ChatActions({
 				]
 	return (
 		<div className="chat-actions">
+			{reasoningLevels.length > 0 && (
+				<Select
+					aria-label="Reasoning level"
+					title="Reasoning level for the next chat run"
+					size="xs"
+					w={92}
+					data={reasoningLevels}
+					value={reasoningEffort ?? null}
+					allowDeselect={false}
+					disabled={reasoningDisabled}
+					onChange={(value) => {
+						if (value) onReasoningChange(value)
+					}}
+				/>
+			)}
 			<IconButton
 				aria-label={advancedToolsEnabled ? "Disable advanced tools" : "Enable advanced tools"}
 				aria-pressed={advancedToolsEnabled}

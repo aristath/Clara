@@ -264,6 +264,14 @@ describe("chat execution", () => {
 		})
 	})
 
+	it("carries the selected effort into every assistant step", async () => {
+		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({ ...context, effectiveReasoningEffort: "medium" })
+		const { executeChatRun } = await import("./execution")
+		await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "Hello" }] })
+		expect(mocks.streamAssistantTurn).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: "medium" }))
+	})
+
 	it(" visible progress plus async ack stops the actual chat loop before follow-on work", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()

@@ -324,3 +324,25 @@ describe("streamAssistantTurn", () => {
 		})
 	})
 })
+
+it.each(["low", "xhigh", "deep", undefined])(
+	"sends the configured reasoning effort verbatim to the inference request: %s",
+	async (reasoningEffort) => {
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue(chunkStream([]))
+		const { streamAssistantTurn } = await import("./assistant-turn")
+		await streamAssistantTurn({
+			run: fakeRun(),
+			client: {} as OpenAI,
+			model: "model",
+			messages: [],
+			tools: [],
+			reasoningEffort,
+			requestIndex: 1,
+			signal: new AbortController().signal,
+			tokenSeq: 0,
+		})
+		const request = mocks.streamLoopProtectedChatCompletion.mock.calls.at(-1)![1] as Record<string, unknown>
+		if (reasoningEffort) expect(request.reasoning_effort).toBe(reasoningEffort)
+		else expect(request).not.toHaveProperty("reasoning_effort")
+	},
+)
