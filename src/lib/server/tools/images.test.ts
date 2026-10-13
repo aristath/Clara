@@ -85,7 +85,12 @@ describe("image tools", () => {
 	})
 	it("generates a stored chat attachment and passes cancellation through", async () => {
 		const buffer = Buffer.from("png")
-		vi.mocked(generateQwenImage).mockResolvedValue({ buffer, jobId: "job_1" })
+		vi.mocked(generateQwenImage).mockResolvedValue({
+			buffer,
+			jobId: "job_1",
+			model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+			backend: "Intel OmniXPU ComfyUI",
+		})
 		vi.mocked(saveAssetBuffer).mockResolvedValue({
 			id: "asset_1",
 			url: "/api/assets/asset_1",
@@ -103,7 +108,7 @@ describe("image tools", () => {
 				width: 1024,
 				height: 1024,
 				steps: 25,
-				guidance: 3,
+				guidance: 1,
 				seed: -1,
 				references: [],
 				transparentBackground: undefined,
@@ -122,7 +127,18 @@ describe("image tools", () => {
 				job_id: "tool-job",
 				backend_job_id: "job_1",
 				session_id: "chat",
-				parameters: { prompt: "a teapot", width: 1024, height: 1024, steps: 25, guidance: 3, seed: -1 },
+				parameters: {
+					prompt: "a teapot",
+					width: 1024,
+					height: 1024,
+					steps: 25,
+					guidance: 1,
+					seed: -1,
+					model: "qwen-image-2.1-UC-int8_convrot.safetensors",
+					backend: "Intel OmniXPU ComfyUI",
+					sampler: "euler",
+					scheduler: "simple",
+				},
 			},
 		})
 		expect(toolResultToText(result)).toContain("/api/assets/asset_1")

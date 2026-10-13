@@ -252,9 +252,9 @@ are written to the service log.
 ## Sharing the B60 with image generation
 
 The same serving process provides an image gateway at the existing port 1234.
-The image service runs privately on `127.0.0.1:1235`; the configuration helper
-changes only its bind address and port, and saves `run.sh.before-tts-gateway`.
-The original image API and frontend remain available through port 1234.
+The Intel INT8 ComfyUI image adapter runs privately on `127.0.0.1:1235`.
+Core's asynchronous image API remains available through port 1234; see
+[the qualified image runtime](images.md#qualified-runtime-and-persistence).
 Read-only requests and image cancellation are forwarded without acquiring the
 GPU. Generation reserves the B60 until the native job is completed, failed or
 cancelled; cancelling a running image does not release the reservation early.
@@ -271,10 +271,11 @@ reports this condition. Reconcile or restart the image backend before removing
 an unknown lease and restarting the gateway; never clear it while an image job
 is active. Ordinary image jobs release their lease automatically.
 
-To roll back the gateway, stop `qwen3-tts-b60.service`, restore the image
-`run.sh.before-tts-gateway` backup, and restart `qwen-image21-b60.service`.
-Do this after generation finishes. Speech tools will be unavailable until the
-speech service is restored.
+The gateway remains required for GPU sharing with images. The historical
+`run.sh.before-tts-gateway` backup belongs to the old stable-diffusion.cpp runtime
+and must not be restored independently of the image unit and Core model setting.
+For an image runtime rollback, follow [the image deployment notes](images.md#qualified-runtime-and-persistence)
+after all generation finishes.
 
 Run GPU ownership regression tests inside the provisioned environment:
 

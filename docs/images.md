@@ -1,7 +1,8 @@
 # Image generation, editing, and attachments
 
-Clara's Images capability uses the resident Qwen-Image-2.1 native asynchronous
-service. [images.ts](../src/lib/server/tools/images.ts) owns model-facing tools;
+Clara's Images capability uses Qwen-Image-2.1 UC INT8 ConvRot through the qualified
+Intel OmniXPU ComfyUI asynchronous service on the Arc Pro B60.
+[images.ts](../src/lib/server/tools/images.ts) owns model-facing tools;
 [imagegen.ts](../src/lib/server/integrations/imagegen.ts) owns submission, polling,
 backend checks, timeout, and cancellation.
 
@@ -40,7 +41,7 @@ preserve the first reference's aspect ratio with a maximum edge of 1024.
 PNG output preserves the model's native alpha channel; a request does not
 guarantee that every generated pixel has the intended transparency.
 
-Generation defaults to 1024 × 1024, 25 Euler steps, guidance 3, and a random seed
+Generation defaults to 1024 × 1024, 25 Euler steps, the simple scheduler, guidance 1, and a random seed
 (`-1`). Width/height must be multiples of 32 between 64 and 4096 and are checked
 against the live backend's advertised bounds. The former one-megapixel cap is
 removed, allowing the model's native 2K sizes. Steps accept positive native
@@ -55,14 +56,21 @@ text, so clients display them on streaming, history, and replay.
 ## Backend configuration
 
 `IMAGEGEN_BASE_URL` defaults to `http://127.0.0.1:1234`.
-`IMAGEGEN_MODEL` defaults to `qwen-image-2.1-UC-Q8_0.gguf` and is checked before
-submission. `IMAGEGEN_TIMEOUT_MS` defaults to 1,800,000 (30 minutes including
+`IMAGEGEN_MODEL` defaults to `qwen-image-2.1-UC-int8_convrot.safetensors` and is checked before
+submission. The default also requires the qualified Intel ComfyUI container ID
+and pipeline identity; a mismatch fails before submission without model or runtime fallback.
+`IMAGEGEN_TIMEOUT_MS` defaults to 1,800,000 (30 minutes including
 queueing), with a one-hour maximum. Individual HTTP requests use a 30-second timeout.
 
 On the B60 deployment, port 1234 is the shared GPU gateway and the native image
-backend is private on 1235. `qwen-image21-b60.service` belongs to the separately
-provisioned image runtime, not a unit bundled in this repository. The existing
-[configuration helper](../scripts/configure-b60-image-gateway.py) adapts that runtime.
+adapter is private on 1235. [qwen-image21-b60.service](../systemd/qwen-image21-b60.service)
+runs [clara-image-service.py](../scripts/clara-image-service.py). The existing
+`/sdcpp/v1/capabilities`, `/sdcpp/v1/img_gen`, job polling and cancellation contract
+is retained for Core and the gateway. The adapter starts a private ComfyUI worker
+on 8195 for each accepted job and stops it before publishing terminal state.
+Worker startup/cleanup therefore adds time beyond the warm benchmark's execution timings.
+The worker does not hold GPU memory while idle; speech and the separate video runtime
+can use the shared B60 between image jobs.
 GPU selection belongs to the service; Core does not load another model copy,
 select a second GPU, or fall back to CPU/CUDA. The gateway rejects contention with
 speech/image jobs before accepting another overlapping job. See [voice](voice.md).
@@ -71,15 +79,51 @@ the old 32 MiB combined-request restriction. Core checks the encoded request
 size before submission. Activate the updated speech/image gateway together with
 Core when deploying this change; its script runs separately from the web service.
 
-Capability sources: [Qwen-Image-2.1](https://github.com/QwenLM/Qwen-Image-2.1) and
-[the installed native backend revision](https://github.com/leejet/stable-diffusion.cpp/blob/3f8527a46c54ecf4cb4ed6003da8e8982283c73c/docs/qwen_image_2.1.md).
+## Qualified runtime and persistence
+
+The production runtime is `~/qwen-image21-b60/int8-comfy`, independently copied
+from the qualified benchmark runtime with [install-clara-image-int8.py](../scripts/install-clara-image-int8.py).
+This installer verifies weight checksums and copies the loader and launcher;
+it does not restart services or convert weights. Model links expose only the
+selected diffusion model, encoder, projector, and VAE. `runtime.json` records
+their checksums, the pinned container, loader, GPU and settings. Startup refuses
+changed runtime files or weights. The launcher binds the GPU by PCI identity,
+checks Intel B60 vendor/device IDs, and exposes only its render device.
+
+The matched benchmark configuration is:
+
+- Intel OmniXPU ComfyUI container image ID `29d8f9e66e0a553947b81a2656f8c8c3c673e75ac61463af62838a65cbf93db2`.
+- A separate production tag, `localhost/clara-image-int8:qualified-20261013`; the launcher uses the immutable image ID, and removing the benchmark tag does not remove the production image.
+- Qwen-Image-2.1 UC INT8 ConvRot safetensors, publisher revision `7959e658915f52274897fb573ffeda49de8dc16b`.
+- Heretic Q8 GGUF text encoder with its F16 vision projector and BF16 Qwen 2.1 VAE.
+- The model-card-compatible GGUF checkpoint reader from `leejet/ComfyUI-GGUF` commit `373048b8403a7820620065210a691263d4da0a61`; Intel kernel operations remain unchanged.
+- Lossless Qwen prefix cache (`auto`, `default`), tiled VAE decode (512, overlap 64), reference resolution 0, and standard PyTorch cross-attention.
+- 2 GiB VRAM reserve, no Comfy execution cache, dynamic VRAM/pinned memory/smart memory disabled, BF16 text encoder, and no previews.
+
+Generation, editing, and comic picture scenes all use the same image tools and
+backend. Explicit per-request dimensions, guidance, steps, seed, sampler and scheduler
+remain supported; omission selects the qualified defaults. Asset provenance includes
+the actual backend/model, effective guidance, sampler, scheduler and backend job ID.
+Job settings, ordered reference hashes, workflow, XPU device report, runtime log,
+container identity, history and terminal PNG remain in the production runtime.
+Service restarts reconcile the labelled worker and fail interrupted jobs without
+replaying them. GPU cleanup must finish before the gateway releases its reservation.
+
+The old stable-diffusion.cpp launcher is retained only as an explicit rollback
+artifact. It is not a fallback or the enabled image service. To roll back, drain
+jobs, restore the saved unit/drop-ins and compatible Core model configuration,
+then restart the image service and gateway together.
+
+The timing and quality comparisons establish this pipeline as the preferred
+speed/quality balance for tested image workloads. They do not resolve the shared
+reference-composition and edit-texture limitations found across the top ten pipelines.
 
 ## Failures and cancellation
 
 Submissions and polls are not automatically resubmitted. Cancellation/timeouts
-attempt to cancel queued jobs. Already-running native generation cannot be
-interrupted; the error preserves the job ID and says it may finish in the
-background. A busy submission is not a successful queued job. Verify an accepted
+request cancellation. The adapter stops its own ComfyUI worker before reporting
+`cancelled`. Until that terminal confirmation, the error preserves the job ID
+and says it may finish in the background. A busy submission is not a successful queued job. Verify an accepted
 job ID and terminal backend result before claiming success.
 
 Web/Android use authenticated assets. Saved assets live in the originating user's directory. See

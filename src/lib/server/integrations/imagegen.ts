@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises"
 import { readImageDimensions } from "../chat/assets"
+import { DEFAULT_IMAGE_MODEL, IMAGE_RUNTIME_ID } from "./image-config"
 
 export interface ImageGenerationInput {
 	prompt: string
@@ -25,7 +26,6 @@ interface Job {
 	result?: { output_format?: string; images?: { b64_json?: string }[] } | null
 }
 
-const DEFAULT_MODEL = "qwen-image-2.1-UC-Q8_0.gguf"
 class ImageAdmissionBusyError extends Error {}
 export class ImageOutcomeUnknownError extends Error {
 	constructor(
@@ -40,7 +40,7 @@ export class ImageOutcomeUnknownError extends Error {
 export async function generateQwenImage(
 	input: ImageGenerationInput,
 	options: { signal?: AbortSignal; timeoutMs?: number; pollMs?: number; admissionRetryMs?: number } = {},
-): Promise<{ buffer: Buffer; jobId: string; prompt?: string }> {
+): Promise<{ buffer: Buffer; jobId: string; prompt?: string; model?: string; backend?: string }> {
 	const baseUrl = (process.env.IMAGEGEN_BASE_URL ?? "http://127.0.0.1:1234").replace(/\/$/, "")
 	const timeoutMs = options.timeoutMs ?? Number(process.env.IMAGEGEN_TIMEOUT_MS ?? 1_800_000)
 	if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3_600_000) {
@@ -76,16 +76,26 @@ export async function generateQwenImage(
 			throw new Error("Qwen-Image-2.1 supports at most 10 references")
 		const capabilities = await request<{
 			model?: { name?: string }
+			backend?: string
+			runtime?: { container_image_id?: string; pipeline?: string }
 			features?: { ref_images?: boolean }
 			samplers?: string[]
 			schedulers?: string[]
 			limits?: { min_width?: number; max_width?: number; min_height?: number; max_height?: number }
 		}>("/sdcpp/v1/capabilities")
-		const expectedModel = process.env.IMAGEGEN_MODEL ?? DEFAULT_MODEL
+		const expectedModel = process.env.IMAGEGEN_MODEL ?? DEFAULT_IMAGE_MODEL
 		if (capabilities.model?.name !== expectedModel) {
 			throw new Error(
 				`Image backend model mismatch: expected ${expectedModel}, received ${capabilities.model?.name ?? "unknown"}`,
 			)
+		}
+		if (
+			expectedModel === DEFAULT_IMAGE_MODEL &&
+			(capabilities.backend !== "Intel OmniXPU ComfyUI" ||
+				capabilities.runtime?.container_image_id !== IMAGE_RUNTIME_ID ||
+				capabilities.runtime?.pipeline !== "int8-convrot-v1")
+		) {
+			throw new Error("Image backend runtime mismatch: expected the qualified Intel INT8 ComfyUI pipeline")
 		}
 		if (input.references?.length && capabilities.features?.ref_images === false)
 			throw new Error("Image backend does not support reference images")
@@ -167,7 +177,7 @@ export async function generateQwenImage(
 				) {
 					throw new Error("Image backend returned invalid image bytes or unexpected dimensions")
 				}
-				return { buffer, jobId, prompt }
+				return { buffer, jobId, prompt, model: capabilities.model?.name, backend: capabilities.backend }
 			}
 			if (job.status === "failed" || job.status === "cancelled") {
 				terminal = true
