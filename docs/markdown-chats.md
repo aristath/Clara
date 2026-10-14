@@ -135,6 +135,13 @@ IDs in a replacement identify retained canonical rows, including any background
 results delivered since the client read them. Older clients without IDs retain an
 exact matching prefix. New or changed rows receive new IDs.
 
+Revert retains the selected message and removes only the messages after it.
+Edit and resend replaces the selected message and the messages after it.
+The replacement response returns canonical messages and reactions, so clients
+apply the committed change and leave editing without requiring a second read.
+Web history actions stay disabled until the write completes; rejected writes
+leave the editor and history intact. Resends use the ordinary retryable outbox.
+
 An edit invalidates the old pending sends and goal continuation. The transcript
 stores the queue cutoff with the edit, so restart recovery cannot dispatch the old
 branch if the process stopped before receipt cleanup. Receipts remain available

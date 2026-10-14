@@ -1132,7 +1132,7 @@ class PrimaryScreensInstrumentedTest {
 
 		compose.runOnIdle {
 			assertEquals(listOf("41"), controller.editedResent.map { it.first })
-			assertEquals(listOf("41"), controller.truncatedBefore)
+			assertEquals(listOf("41"), controller.revertedTo)
 			assertEquals(listOf("Better question"), controller.editedResent.map { it.second })
 			assertEquals(listOf("asset-edit"), controller.sentImages.map { it.assetId })
 		}
@@ -2557,7 +2557,7 @@ internal class FakeChatController(
 	val steered = mutableListOf<String>()
 	val persistedImages = mutableListOf<List<ChatPart.Image>>()
 	val persistedExternalContexts = mutableListOf<List<ChatPart.ExternalContext>>()
-	val truncatedBefore = mutableListOf<String>()
+	val revertedTo = mutableListOf<String>()
 	val editedResent = mutableListOf<Pair<String, String>>()
 	val retried = mutableListOf<String>()
 	val composerEvents = mutableListOf<String>()
@@ -2617,7 +2617,7 @@ internal class FakeChatController(
 	override suspend fun selectedSkillId(): String? = selectedSkill
 	override suspend fun updateSelectedSkillId(value: String?): Boolean =
 		updateComposerDraft(draftValue, imageDraft, value, externalContextDraft)
-	override suspend fun truncateBefore(messageId: String): Boolean {
+	override suspend fun revertTo(messageId: String): Boolean {
 		val sessionId = activeSessionId ?: return false
 		val committed =
 			editDraftUpdates?.invoke(
@@ -2626,7 +2626,7 @@ internal class FakeChatController(
 					chatEditDraftKey(sessionId, messageId) to null,
 				),
 			) ?: true
-		if (committed) truncatedBefore += messageId
+		if (committed) revertedTo += messageId
 		return committed
 	}
 	override suspend fun editAndResend(

@@ -17,6 +17,7 @@ export interface MessageListProps {
 	queuedSteerIds: Set<number>
 	sendingKeys?: Set<string>
 	editingIndex: number | null
+	historyEditBusy?: boolean
 	editContent: string
 	viewportRef: Ref<HTMLDivElement>
 	onEditContentChange: (value: string) => void
@@ -50,6 +51,7 @@ export function MessageList({
 	queuedSteerIds,
 	sendingKeys = new Set(),
 	editingIndex,
+	historyEditBusy = false,
 	editContent,
 	viewportRef,
 	onEditContentChange,
@@ -83,8 +85,13 @@ export function MessageList({
 							(message.id !== undefined && queuedSteerIds.has(message.id))
 						}
 						editing={editingIndex === index}
+						historyEditBusy={historyEditBusy}
 						editable={
-							message.role === "user" && message.id !== undefined && !isRunning && editingIndex === null
+							message.role === "user" &&
+							message.id !== undefined &&
+							!isRunning &&
+							!historyEditBusy &&
+							editingIndex === null
 						}
 						editContent={editContent}
 						reaction={message.id ? reactions[message.id] : undefined}

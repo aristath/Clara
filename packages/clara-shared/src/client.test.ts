@@ -114,3 +114,39 @@ it("sends media tag and people filters as separate exact labels, preserving comm
 	expect(url.searchParams.get("limit")).toBe("5")
 	expect(url.searchParams.getAll("keywords")).toEqual(["calm", "three-quarters"])
 })
+
+it("returns the canonical history snapshot and forwards retained identity, concurrency precondition and cancellation", async () => {
+	const saved = {
+		ok: true,
+		messages: [
+			{
+				id: 3,
+				session_id: "chat",
+				role: "user",
+				content: { version: 1, parts: [{ type: "text", text: "Retained" }] },
+				created_at: 1,
+			},
+		],
+		reactions: { 3: "heart" },
+	}
+	const fetcher = vi
+		.fn()
+		.mockResolvedValue(
+			new Response(JSON.stringify(saved), { headers: { "Content-Type": "application/json" } }),
+		) as unknown as typeof fetch
+	const signal = new AbortController().signal
+	await expect(
+		createClaraClient({ fetcher }).sessions.replaceMessages(
+			"chat",
+			[{ id: 3, role: "user", content: "Retained" }],
+			9,
+			signal,
+		),
+	).resolves.toEqual(saved)
+	expect(fetcher).toHaveBeenCalledWith("/api/sessions/chat/messages", {
+		method: "PUT",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ messages: [{ id: 3, role: "user", content: "Retained" }], expectedLastMessageId: 9 }),
+		signal,
+	})
+})

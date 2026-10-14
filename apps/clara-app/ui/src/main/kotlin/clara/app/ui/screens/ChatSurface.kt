@@ -2333,7 +2333,7 @@ fun ChatSurface(
 				dismissButton = {
 					Row {
 						TextButton(onClick = {
-							scope.launch { if (withContext(Dispatchers.IO) { controller.truncateBefore(message.id) }) {
+							scope.launch { if (withContext(Dispatchers.IO) { controller.revertTo(message.id) }) {
 							closeEdit()
 							} else {
 								editActionError = "Couldn’t save the history change locally. Try again."

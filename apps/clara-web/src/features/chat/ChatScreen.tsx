@@ -81,6 +81,8 @@ interface QueuedMessage {
 	attachments: ChatAttachmentPart[]
 	uploads: PendingUpload[]
 	agentId: string | null
+	/** Edited structured content is retained through send retries. */
+	content?: MessageContent
 	error?: string
 }
 
@@ -118,7 +120,9 @@ export function ChatScreen() {
 	const steerRequestKeysRef = useRef(new Set<string>())
 	const [activeAssistantIds, setActiveAssistantIds] = useState<Record<string, number | null>>({})
 	const [reactions, setReactions] = useState<Record<number, ReactionType>>({})
-	const [editingIndex, setEditingIndex] = useState<number | null>(null)
+	const [editingMessageId, setEditingMessageId] = useState<number | null>(null)
+	const [historyEditSessionId, setHistoryEditSessionId] = useState<string | null>(null)
+	const historyEditRef = useRef(false)
 	const [editContent, setEditContent] = useState("")
 	const [temperature, setTemperature] = useState(() => readStoredTemperature())
 	const [runningSessions, setRunningSessions] = useState<Set<string>>(() => new Set())
@@ -186,7 +190,9 @@ export function ChatScreen() {
 	const serverQueueQuery = useQuery({
 		queryKey: ["chat-message-queue", activeId],
 		queryFn: () => clara.chat.queue(activeId!),
-		enabled: Boolean(activeId && !activeSession?.locked && !activeSession?.history_error),
+		enabled: Boolean(
+			activeId && !activeSession?.locked && !activeSession?.history_error && historyEditSessionId !== activeId,
+		),
 		refetchInterval: 1000,
 	})
 	const queuedRun = !activeSession?.locked
@@ -215,6 +221,10 @@ export function ChatScreen() {
 				: [],
 		[activeId, activeSession?.locked, activeSession?.history_error, messagesBySession],
 	)
+
+	const selectedEditIndex = messages.findIndex((message) => message.id === editingMessageId)
+	const editingIndex = selectedEditIndex >= 0 ? selectedEditIndex : null
+	const historyEditBusy = activeId !== null && historyEditSessionId === activeId
 
 	const settingsQuery = useQuery({ queryKey: queryKeys.settings, queryFn: () => clara.settings.get() })
 	const healthQuery = useQuery({ queryKey: queryKeys.health, queryFn: () => clara.health.get() })
@@ -298,7 +308,11 @@ export function ChatScreen() {
 
 	// Settings retain their access/busy guards; the composer always accepts queued sends.
 	const chatInputDisabled =
-		archivedMode || activeSession?.locked === true || activeSession?.history_error != null || commandBusy
+		archivedMode ||
+		activeSession?.locked === true ||
+		activeSession?.history_error != null ||
+		commandBusy ||
+		historyEditBusy
 
 	useLayoutEffect(() => {
 		draftRef.current = draft
@@ -324,25 +338,29 @@ export function ChatScreen() {
 	useEffect(() => {
 		if (!activeId) {
 			setReactions({})
-			setEditingIndex(null)
+			setEditingMessageId(null)
 			return
 		}
 		if (activeSession?.locked) {
 			setReactions({})
-			setEditingIndex(null)
+			setEditingMessageId(null)
 			return
 		}
 
 		if (!messagesQuery.data) {
 			// Switched to a not-yet-loaded session: clear so the previous chat never lingers.
 			setReactions({})
-			setEditingIndex(null)
+			setEditingMessageId(null)
 			return
 		}
 		applySessionTranscript(activeId, messagesQuery.data)
-		setEditingIndex(null)
+		if (
+			activeRunning ||
+			(editingMessageId !== null && !messagesQuery.data.messages.some((row) => row.id === editingMessageId))
+		)
+			setEditingMessageId(null)
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- queue polling owns reconnection; snapshots only reconcile history
-	}, [activeId, activeSession?.locked, archivedMode, messagesQuery.data, runningSessions])
+	}, [activeId, activeSession?.locked, archivedMode, messagesQuery.data, activeRunning, editingMessageId])
 	/* eslint-enable react-hooks/set-state-in-effect */
 
 	useEffect(() => {
@@ -432,7 +450,7 @@ export function ChatScreen() {
 				}}
 				hasActiveSession={Boolean(activeSession)}
 				archived={archivedMode}
-				disabled={isRunning || session.isMutating}
+				disabled={isRunning || historyEditBusy || session.isMutating}
 				private={activeSession?.private ?? false}
 				locked={activeSession?.locked ?? false}
 				onNewChat={() => void session.create()}
@@ -484,6 +502,7 @@ export function ChatScreen() {
 		activeId,
 		archivedMode,
 		isRunning,
+		historyEditBusy,
 		session.isMutating,
 		session.sessions,
 		session.voiceFocus.sessionId,
@@ -701,7 +720,7 @@ export function ChatScreen() {
 		setDraft("")
 		setPendingAttachments([])
 		setUploadError("")
-		setEditingIndex(null)
+		setEditingMessageId(null)
 		setCommandPanel(null)
 		setCommandStatus(null)
 		updateOutbox()
@@ -745,7 +764,7 @@ export function ChatScreen() {
 			await runSlashCommand(item.text, { preserveComposer: true, targetSessionId: item.sessionId ?? undefined })
 		} else {
 			let targetSessionId = item.sessionId
-			const content = messageContentFromTextAndAttachments(item.text, item.attachments)
+			const content = item.content ?? messageContentFromTextAndAttachments(item.text, item.attachments)
 			acknowledgeSentMessage(targetSessionId ?? NEW_CHAT_KEY, item.key, content)
 			if (targetSessionId && item.attachments.length === 0) {
 				try {
@@ -855,7 +874,7 @@ export function ChatScreen() {
 		await clara.sessions.clearMessages(targetId)
 		replaceSessionTranscript(targetId, [])
 		setReactions({})
-		setEditingIndex(null)
+		setEditingMessageId(null)
 		clearContextUsageForSession(targetId)
 		setCommandStatus({ kind: "info", text: "Chat cleared." })
 		await Promise.all([
@@ -897,80 +916,110 @@ export function ChatScreen() {
 	}
 
 	function startEdit(index: number) {
-		if (activeRunning) return
+		if (activeRunning || historyEditRef.current) return
 		const message = messages[index]
-		if (message?.role !== "user") return
-		setEditingIndex(index)
+		if (message?.role !== "user" || message.id === undefined) return
+		setEditingMessageId(message.id)
 		setEditContent(displayText(normalizeContent(message.content)))
 	}
 
 	function cancelEdit() {
-		setEditingIndex(null)
+		setEditingMessageId(null)
 		setEditContent("")
 	}
 
-	async function truncateAt(index: number): Promise<LocalChatMessage[] | null> {
-		if (!activeId) return null
-		await queryClient.cancelQueries({ queryKey: queryKeys.sessions.messages(activeId) })
-		const truncated = messages.slice(0, index)
-		await clara.sessions.replaceMessages(
-			activeId,
-			truncated.map((message) => ({
+	async function replaceHistoryPrefix(sessionId: string, messageId: number, mode: "revert" | "resend") {
+		const history = messagesBySessionRef.current[sessionId] ?? []
+		const index = history.findIndex((message) => message.id === messageId)
+		if (index < 0) throw new Error("The selected message no longer exists in this conversation")
+		const retained = history.slice(0, index + (mode === "revert" ? 1 : 0))
+		await Promise.all([
+			queryClient.cancelQueries({ queryKey: queryKeys.sessions.messages(sessionId) }),
+			queryClient.cancelQueries({ queryKey: ["chat-message-queue", sessionId] }),
+		])
+		const saved = await clara.sessions.replaceMessages(
+			sessionId,
+			retained.map((message) => ({
 				id: message.id,
 				role: message.role,
 				content: normalizeContent(message.content),
 			})),
-			messages.at(-1)?.id ?? null,
+			history.at(-1)?.id ?? null,
+			AbortSignal.timeout(CHAT_STREAM_IDLE_TIMEOUT_MS),
 		)
-		const loaded = await loadSessionMessages(activeId)
-		const nextMessages = loaded.messages.map(messageFromRow)
-		replaceSessionTranscript(activeId, nextMessages)
-		queryClient.setQueryData(queryKeys.sessions.messages(activeId), loaded)
-		setReactions(loaded.reactions)
-		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(activeId) })
-		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
-		return nextMessages
+		// The write's canonical response is the commit boundary. Reads and list refreshes
+		// cannot turn a saved history change into a failed action or resurrect the old branch.
+		replaceSessionTranscript(sessionId, saved.messages.map(messageFromRow))
+		queryClient.setQueryData(queryKeys.sessions.messages(sessionId), {
+			messages: saved.messages,
+			reactions: saved.reactions,
+			generation: transcriptGenerationsRef.current.get(sessionId),
+		})
+		queryClient.setQueryData(["chat-message-queue", sessionId], { messages: [], run: null, pendingSteerIds: [] })
+		updateQueuedSteerIds(sessionId, () => new Set())
+		setQueuedSteerKeysBySession((current) => ({ ...current, [sessionId]: new Set() }))
+		if (activeIdRef.current === sessionId) {
+			setReactions(saved.reactions)
+			cancelEdit()
+		}
+		void queryClient
+			.invalidateQueries({ queryKey: queryKeys.sessions.all })
+			.catch((error: unknown) => console.error("Chat list refresh failed after history edit:", error))
 	}
 
 	async function revertHere(index: number) {
-		if (activeRunning) return
+		const sessionId = activeId
+		const messageId = messages[index]?.id
+		if (!sessionId || messageId === undefined || activeRunning || historyEditRef.current) return
+		historyEditRef.current = true
+		setHistoryEditSessionId(sessionId)
 		try {
-			await truncateAt(index)
-			cancelEdit()
+			await replaceHistoryPrefix(sessionId, messageId, "revert")
 		} catch (error) {
 			notifications.show({ color: "red", title: "History edit failed", message: errorMessage(error) })
+		} finally {
+			historyEditRef.current = false
+			setHistoryEditSessionId(null)
 		}
 	}
 
 	async function saveEdit() {
-		if (editingIndex === null || activeRunning) return
-		const original = messages[editingIndex]
-		if (!original) return
+		const sessionId = activeId
+		const original = messages.find((message) => message.id === editingMessageId)
+		if (!sessionId || original?.id === undefined || activeRunning || historyEditRef.current) return
 		const text = editContent.trim()
 		const originalContent = normalizeContent(original.content)
 		const attachments = originalContent.parts.filter(
 			(part): part is ChatAttachmentPart => part.type === "image" || part.type === "external_context",
 		)
 		if (!text && attachments.length === 0) return
-		let truncated: LocalChatMessage[] | null
+		const agentId = activeSession?.agent_id ?? null
+		historyEditRef.current = true
+		setHistoryEditSessionId(sessionId)
 		try {
-			truncated = await truncateAt(editingIndex)
+			await replaceHistoryPrefix(sessionId, original.id, "resend")
+			// Use the ordinary outbox so a failed resend retains the edited content and a retry receipt.
+			const content = setTextPart(originalContent, text)
+			const item: QueuedMessage = {
+				key: `edit-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+				sessionId,
+				text,
+				attachments,
+				uploads: [],
+				agentId,
+				interpretCommand: false,
+				content,
+			}
+			outboxRef.current.push(item)
+			acknowledgeSentMessage(sessionId, item.key, content)
+			setSendQueued(sessionId, item.key, true)
+			updateOutbox()
+			queueDrainRef.current()
 		} catch (error) {
 			notifications.show({ color: "red", title: "History edit failed", message: errorMessage(error) })
-			return
-		}
-		cancelEdit()
-		if (truncated) {
-			if (!activeId) return
-			await clara.chat.enqueue({
-				requestId: `edit-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-				sessionId: activeId,
-				content: setTextPart(originalContent, text),
-				temperature,
-				agentId: activeSession?.agent_id,
-			})
-			await queryClient.invalidateQueries({ queryKey: ["chat-message-queue", activeId] })
-			void reconnectActiveRun(activeId)
+		} finally {
+			historyEditRef.current = false
+			setHistoryEditSessionId(null)
 		}
 	}
 
@@ -1354,6 +1403,7 @@ export function ChatScreen() {
 					)
 				}
 				editingIndex={editingIndex}
+				historyEditBusy={historyEditBusy}
 				editContent={editContent}
 				viewportRef={bindChatViewport}
 				onEditContentChange={setEditContent}
