@@ -448,6 +448,15 @@ export class FileChatStore {
 		return true
 	}
 
+	/** Cheap canonical revision for discovery, including edits made outside the app. */
+	historyRevision(id: string): string | null {
+		const path = this.path(id)
+		if (!this.root() || !existsSync(path)) return null
+		const stat = lstatSync(path, { bigint: true })
+		if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Chat files must be regular files")
+		return `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
+	}
+
 	findMessage(id: number): { chat: MarkdownChat; message: FileChatMessage } | null {
 		for (const chat of this.list()) {
 			const message = chat.messages.find((message) => message.id === id)

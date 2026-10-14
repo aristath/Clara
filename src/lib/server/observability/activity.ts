@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { DEFAULT_ACTIVITY_HEARTBEAT_MS, normalizeActivityHeartbeatMs } from "@clara/shared"
 
 export interface ActivityEnvelope {
@@ -16,6 +17,7 @@ const initialHeartbeatMs = normalizeActivityHeartbeatMs(
 	process.env.ACTIVITY_HEARTBEAT_MS ?? DEFAULT_ACTIVITY_HEARTBEAT_MS,
 )
 
+let instance = randomUUID()
 let nextSeq = 1
 const startedAt = Date.now()
 const events: ActivityEnvelope[] = []
@@ -52,6 +54,11 @@ export function subscribeActivity(listener: ActivityListener): () => void {
 	return () => listeners.delete(listener)
 }
 
+/** An epoch distinguishes a restart from an ordinary empty replay. */
+export function activityReplayState() {
+	return { instance, first: events[0]?.seq ?? nextSeq, last: nextSeq - 1 }
+}
+
 export function recentActivity(sinceSeq = 0): ActivityEnvelope[] {
 	return events.filter((event) => event.seq > sinceSeq)
 }
@@ -73,6 +80,7 @@ export function stopActivityHeartbeat(): void {
 export function resetActivityForTests() {
 	stopActivityHeartbeat()
 	heartbeatMs = initialHeartbeatMs
+	instance = randomUUID()
 	nextSeq = 1
 	events.length = 0
 	listeners.clear()

@@ -440,6 +440,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 					messages: QueuedChatMessage[]
 					run?: { id: string; assistantMessageId: number; phase: ChatRunPhase } | null
 					pendingSteerIds?: number[]
+					historyRevision?: string | null
 				}>(`/api/chat/queue?sessionId=${encodeURIComponent(sessionId)}`),
 			enqueue: (input: {
 				requestId: string

@@ -50,7 +50,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function activeStreamIdForPlaybook(playbookId: string): string | null {
+export function activeStreamIdForPlaybook(playbookId: string): string | null {
 	const activeWork = getAppHandle().getActiveWorkItemForPlaybook(playbookId)
 	if (activeWork) return activeWork.id
 	const activeRun = getActivePlaybookRun(playbookId)

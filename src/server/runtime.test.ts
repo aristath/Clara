@@ -10,7 +10,7 @@ vi.mock("@hono/node-server", () => ({
 	serve: vi.fn(() => ({ close: mocks.closeHttp })),
 }))
 vi.mock("./app", () => ({ app: { fetch: vi.fn() } }))
-vi.mock("./terminal", () => ({ attachTerminalServer: vi.fn(() => vi.fn()) }))
+vi.mock("./app-websockets", () => ({ attachAppWebSockets: vi.fn(() => vi.fn()) }))
 vi.mock("./startup", () => ({
 	startBackgroundServices: mocks.startBackgroundServices,
 	stopBackgroundServices: mocks.stopBackgroundServices,

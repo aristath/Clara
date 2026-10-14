@@ -383,6 +383,8 @@ export function applyPlaybookRunEvent(
 	}
 
 	switch (event.type) {
+		case "live-stream:reset":
+			return { state: initialPlaybookRunViewState("running") }
 		case "live-stream:truncated":
 			append(`! ${event.dropped} earlier event${event.dropped === 1 ? "" : "s"} dropped before reconnect`)
 			break
@@ -394,7 +396,7 @@ export function applyPlaybookRunEvent(
 			append(`... ${event.label}: ${event.reason === "work_queue" ? "queued" : "waiting for agent idle"}`)
 			break
 		case "node:token":
-			next.liveOutput += event.text
+			next.liveOutput = event.replace ? event.text : next.liveOutput + event.text
 			break
 		case "node:complete":
 			append(`✓ ${event.label}`)

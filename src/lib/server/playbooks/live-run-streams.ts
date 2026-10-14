@@ -75,6 +75,7 @@ export function finishLiveRunStream(id: string, status: "done" | "error" | "canc
 	const stream = streams.get(id)
 	if (!stream) return
 	stream.status = status
+	for (const listener of stream.listeners) listener(": finished\n\n")
 	setTimeout(() => streams.delete(id), 5 * 60 * 1000)
 }
 

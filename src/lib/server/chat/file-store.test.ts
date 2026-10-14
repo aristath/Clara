@@ -185,3 +185,15 @@ describe("FileChatStore", () => {
 		expect(files.messages("chat-1")[0].state).toBe("final")
 	})
 })
+
+it("exposes a stable cheap revision and detects external edits without metadata timestamp changes", () => {
+	const files = store()
+	files.create(metadata())
+	const revision = files.historyRevision("chat-1")
+	expect(revision).toBe(files.historyRevision("chat-1"))
+	const path = files.path("chat-1"),
+		text = readFileSync(path, "utf8")
+	writeFileSync(path, text.replace("A chat", "New chat"))
+	expect(files.historyRevision("chat-1")).not.toBe(revision)
+	expect(files.historyRevision("missing")).toBeNull()
+})

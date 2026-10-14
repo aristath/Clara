@@ -1,58 +1,22 @@
 import type { ServerType } from "@hono/node-server"
-import type { IncomingMessage } from "node:http"
-import type { Duplex } from "node:stream"
 import { homedir } from "node:os"
 import { statSync } from "node:fs"
 import { spawn } from "node-pty"
-import { WebSocket, WebSocketServer } from "ws"
-import { authenticatedUserIdFromCookies } from "$lib/server/core/auth"
+import { WebSocket } from "ws"
 import { loadSettings } from "$lib/server/core/settings"
 import { runWithUserContext } from "$lib/server/core/users"
 import { expandPath } from "$lib/server/core/workspace"
-import { createRequestCookies } from "./cookies"
+import { attachAuthenticatedWebSockets } from "./websockets"
 
-/** Each authenticated browser connection owns an actual interactive PTY. */
+/** Kept for embedders that only need the terminal route. */
 export function attachTerminalServer(server: ServerType): () => void {
-	const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
-	let closing = false
-	const reject = (socket: Duplex, status: number) => {
-		socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
-	}
-	const upgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-		socket.on("error", () => socket.destroy())
-		void (async () => {
-			const url = new URL(request.url ?? "/", "http://localhost")
-			if (url.pathname !== "/api/terminal/ws") return reject(socket, 404)
-			if (closing) return reject(socket, 503)
-			// Browser cookies alone must not permit cross-site WebSocket shell access.
-			const origin = request.headers.origin ? new URL(request.headers.origin) : null
-			if (!origin || !["http:", "https:"].includes(origin.protocol) || origin.host !== request.headers.host)
-				return reject(socket, 403)
-			const userId = await authenticatedUserIdFromCookies(createRequestCookies(request.headers.cookie ?? null))
-			if (!userId) return reject(socket, 401)
-			const cwd = await runWithUserContext(userId, async () => expandPath((await loadSettings()).workspace))
-			if (closing || socket.destroyed) return reject(socket, 503)
-			wss.handleUpgrade(request, socket, head, (ws) => {
-				try {
-					connectTerminal(
-						ws,
-						cwd,
-						dimension(url.searchParams.get("cols"), 80),
-						dimension(url.searchParams.get("rows"), 24),
-					)
-				} catch {
-					ws.close(1011, "Unable to start terminal")
-				}
-			})
-		})().catch(() => reject(socket, 400))
-	}
-	server.on("upgrade", upgrade)
-	return () => {
-		closing = true
-		server.off("upgrade", upgrade)
-		for (const ws of wss.clients) ws.terminate()
-		wss.close()
-	}
+	return attachAuthenticatedWebSockets(server, { "/api/terminal/ws": openTerminalSocket })
+}
+
+export async function openTerminalSocket(ws: WebSocket, userId: string, url: URL): Promise<void> {
+	const cwd = await runWithUserContext(userId, async () => expandPath((await loadSettings()).workspace))
+	if (ws.readyState !== WebSocket.OPEN) return
+	connectTerminal(ws, cwd, dimension(url.searchParams.get("cols"), 80), dimension(url.searchParams.get("rows"), 24))
 }
 
 function dimension(value: unknown, fallback: number): number {
