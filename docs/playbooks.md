@@ -175,6 +175,9 @@ Supported fields:
 - `tags`: classification labels; these do not automatically create input fields.
 - `runAs`: `"caller"` for the requesting user's context on manual runs, or
   `"global"` (the default) for the shared `clara` identity.
+- `verbatimInputs`: optional array of folder input names whose values bypass
+  tool-argument path shorthand expansion. Use this for literal testimony or
+  other evidence; undeclared inputs retain their existing expansion behavior.
 - `cwd`: execution and artifact directory. `{{playbook-id}}` is replaced with the
   current ID. A folder without `cwd` runs in its definition directory; specify
   the artifact path above when working files should live separately.
@@ -274,6 +277,8 @@ Options are:
 - `context`: values substituted for exact `{{key}}` tokens in the prompt file.
   Strings are inserted directly; other values are JSON serialized.
 - `outputType`: `"text"` or `"json"`.
+- `useTools`: defaults to true. Set false for a data-only prompt that must
+  neither advertise nor execute tools, such as legacy memory preparation.
 - `systemPrompt`: override the helper's system prompt.
 - `temperature`: override its temperature.
 - `reasoningEffort`: override the run reasoning level for this prompt.
@@ -292,9 +297,9 @@ Use only the evidence below. State what remains uncertain.
 {{evidence}}
 ```
 
-Clara's restored helper does not implement Sentinel's `useTools: false` option.
-It uses Clara's permission-controlled tool loop. Do not copy that option from a
-Sentinel script and assume it disables tools here.
+Tool-capable prompts use Clara's permission-controlled tool loop. Data-only
+prompts explicitly opt out with `useTools: false`; deterministic `tool()` and
+`toolResult()` calls remain permission-controlled and are unaffected.
 
 ### `tool(name, args, options)`
 

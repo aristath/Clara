@@ -1,0 +1,209 @@
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync, statSync } from "node:fs"
+import { join } from "node:path"
+import { describe, expect, it, vi, afterEach } from "vitest"
+import { runWithUserContext, userDataDir } from "../core/users.ts"
+import * as atomic from "../files/atomic.ts"
+import { legacyMemoriesDirectory, memoryId, saveMemory, validateMetadata } from "./store.ts"
+import { prepareAccounts } from "./accounts.ts"
+import { chatStore } from "../chat/file-store.ts"
+import { randomUUID } from "node:crypto"
+
+afterEach(() => {
+	vi.restoreAllMocks()
+})
+function input(capture: string = randomUUID()) {
+	return {
+		capture_id: capture,
+		accounts: [{ text: "  A summer with Dimitra.\r\nMaybe 2014?\n```text\nLiteral fence\n```\n\n" }],
+		metadata: {
+			title: "A summer",
+			retelling: "The narrator recalls a summer, perhaps in 2014.",
+			people: ["Dimitra"],
+			tags: ["travel"],
+			event_date: { description: "Perhaps summer 2014" },
+		},
+	}
+}
+function header(path: string) {
+	return JSON.parse(/^---\n([\s\S]*?)\n---\n/.exec(readFileSync(path, "utf8"))![1]) as Record<string, unknown>
+}
+
+describe("legacy Markdown storage", () => {
+	it("writes verbatim originals and separately labeled retelling with safe YAML-subset frontmatter", () => {
+		const args = input()
+		args.metadata.title = 'A summer: "remembered"'
+		args.metadata.tags.push("---\nmisleading: frontmatter")
+		const saved = saveMemory(args)
+		const file = readFileSync(saved.path, "utf8")
+		expect(saved.path).toBe(join(userDataDir(), "legacy", "memories", `${saved.id}.md`))
+		expect(saved.id).toMatch(/^[a-f0-9]{64}$/)
+		expect(file).toContain(`\n\n\`\`\`\`text\n${args.accounts[0].text}\n\`\`\`\``)
+		expect(file).toContain("## Organized retelling — LLM-generated")
+		expect(file).toContain("Supplied account; no verified chat source reference.")
+		expect(header(saved.path)).toMatchObject({
+			format: 1,
+			id: saved.id,
+			type: "memory",
+			title: args.metadata.title,
+			tags: args.metadata.tags,
+			event_date: { description: "Perhaps summer 2014" },
+			sources: [],
+			recorded_at: saved.recorded_at,
+		})
+		expect(header(saved.path)).not.toHaveProperty("retelling")
+		expect(statSync(saved.path).mode & 0o777).toBe(0o600)
+	})
+	it("requires only a title and an account, preserving unknown event dates", () => {
+		const saved = saveMemory({
+			capture_id: randomUUID(),
+			accounts: [{ text: "I can't remember when." }],
+			metadata: { title: "A memory" },
+		})
+		expect(header(saved.path)).toMatchObject({ people: [], activities: [], topics: [], tags: [] })
+		expect(header(saved.path)).not.toHaveProperty("event_date")
+		expect(readFileSync(saved.path, "utf8")).toContain("No retelling supplied.")
+	})
+	it("replays an unchanged operation, but never deduplicates distinct operations by content", () => {
+		const args = input()
+		const first = saveMemory(args)
+		const before = readFileSync(first.path, "utf8")
+		const retry = saveMemory(args)
+		expect(retry).toEqual({ ...first, replayed: true })
+		expect(readFileSync(first.path, "utf8")).toBe(before)
+		const second = saveMemory({ ...args, capture_id: randomUUID() })
+		expect(second.id).not.toBe(first.id)
+		expect(second.path).not.toBe(first.path)
+		expect(() => saveMemory({ ...args, metadata: { title: "Changed" } })).toThrow(/different content/)
+		expect(readFileSync(first.path, "utf8")).toBe(before)
+	})
+	it("replays a saved sourced account even if the original conversation has since been removed", () => {
+		const files = chatStore(),
+			id = randomUUID()
+		files.create({
+			format: 1,
+			id,
+			name: "Source",
+			name_source: "manual",
+			created_at: 1,
+			updated_at: 1,
+			agent_id: null,
+			archived_at: null,
+			meta: {},
+		})
+		const message = files.appendMessage(id, "user", "Eleni was there.")!
+		const accounts = prepareAccounts({ sources: [{ session_id: id, message_id: message.id }] })
+		const args = { capture_id: randomUUID(), accounts, metadata: { title: "Eleni" } }
+		const saved = saveMemory(args)
+		expect(header(saved.path).sources).toEqual([accounts[0].source])
+		const another = saveMemory({ ...args, capture_id: randomUUID() })
+		expect(another.id).not.toBe(saved.id)
+		files.delete(id)
+		expect(saveMemory(args).id).toBe(saved.id)
+		expect(() => saveMemory({ ...args, capture_id: randomUUID() })).toThrow(/not found/)
+	})
+	it("does not publish when source validation or metadata validation fails", () => {
+		const args = {
+			capture_id: randomUUID(),
+			accounts: [
+				{
+					text: "Invented",
+					source: { session_id: "missing", message_id: 1, part: 0, recorded_at: new Date(0).toISOString() },
+				},
+			],
+			metadata: { title: "X" },
+		}
+		expect(() => saveMemory(args)).toThrow(/not found/)
+		expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(args.capture_id)}.md`))).toBe(false)
+		for (const metadata of [
+			{},
+			{ title: " " },
+			{ title: "two\nlines" },
+			{ title: "X", user_id: "other" },
+			{ title: "X", tags: "tag" },
+			{ title: "X", people: [1] },
+			{ title: "X", retelling: "" },
+			{ title: "X", event_date: { description: "x", start: "2025-02-29" } },
+			{ title: "X", event_date: { description: "x", start: "2020-13" } },
+			{ title: "X", event_date: { description: "x", start: "last year" } },
+			{ title: "X", event_date: { description: "x", start: "2020", end: "2019" } },
+		])
+			expect(() => validateMetadata(metadata)).toThrow()
+		expect(
+			validateMetadata({
+				title: "X",
+				event_date: { description: "2014 to February 2015", start: "2014", end: "2015-02" },
+			}),
+		).toMatchObject({ event_date: { start: "2014", end: "2015-02" } })
+	})
+	it("isolates callers and ignores no user-selected destination, including traversal in operation IDs", () => {
+		const args = input("../../outside")
+		const first = runWithUserContext("legacy-one", () => saveMemory(args))
+		const second = runWithUserContext("legacy-two", () => saveMemory(args))
+		expect(first.id).not.toBe(second.id)
+		expect(first.path).toContain("/users/legacy-one/legacy/memories/")
+		expect(second.path).toContain("/users/legacy-two/legacy/memories/")
+		for (const field of ["user_id", "path", "id"])
+			expect(() => saveMemory({ ...input(), [field]: "../../elsewhere" })).toThrow(/Unknown/)
+	})
+	it("rejects symlink records, roots and ancestors without touching their targets", () => {
+		const args = input(),
+			saved = saveMemory(args)
+		const target = join(userDataDir(), "outside.md")
+		writeFileSync(target, "Keep me")
+		rmSync(saved.path)
+		symlinkSync(target, saved.path)
+		expect(() => saveMemory(args)).toThrow()
+		expect(readFileSync(target, "utf8")).toBe("Keep me")
+		runWithUserContext("legacy-symlink", () => {
+			mkdirSync(userDataDir(), { recursive: true })
+			symlinkSync(join(userDataDir("legacy-one"), "legacy"), join(userDataDir(), "legacy"))
+			expect(() => saveMemory(input())).toThrow(/real directory/)
+		})
+	})
+	it("refuses changed or damaged existing records without overwriting them", () => {
+		const args = input(),
+			saved = saveMemory(args)
+		writeFileSync(saved.path, readFileSync(saved.path, "utf8").replace("Literal fence", "Altered original"))
+		expect(() => saveMemory(args)).toThrow(/has changed/)
+		writeFileSync(saved.path, "Damaged header")
+		expect(() => saveMemory(args)).toThrow(/invalid frontmatter/)
+		expect(readFileSync(saved.path, "utf8")).toBe("Damaged header")
+	})
+	it("returns the concurrent winner only when the operation and content agree", () => {
+		const args = input()
+		const write = atomic.writeAtomicFile
+		vi.spyOn(atomic, "writeAtomicFile").mockImplementationOnce((path, content, exclusive) => {
+			saveMemory(args) // Competing publisher wins after the initial absent-record check.
+			write(path, content, exclusive)
+		})
+		expect(saveMemory(args).replayed).toBe(true)
+		expect(
+			readdirSync(legacyMemoriesDirectory()).filter((name) => name.startsWith(memoryId(args.capture_id))),
+		).toHaveLength(1)
+		const conflicting = input()
+		vi.spyOn(atomic, "writeAtomicFile").mockImplementationOnce((path, content, exclusive) => {
+			saveMemory({ ...conflicting, metadata: { title: "Other account" } })
+			write(path, content, exclusive)
+		})
+		expect(() => saveMemory(conflicting)).toThrow(/different content/)
+	})
+	it("surfaces write failure and recovers a crash after publication without duplicate files", () => {
+		const args = input()
+		const write = atomic.writeAtomicFile
+		vi.spyOn(atomic, "writeAtomicFile").mockImplementationOnce(() => {
+			throw new Error("Disk unavailable")
+		})
+		expect(() => saveMemory(args)).toThrow(/Disk unavailable/)
+		expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(args.capture_id)}.md`))).toBe(false)
+		vi.spyOn(atomic, "writeAtomicFile").mockImplementationOnce((path, content, exclusive) => {
+			write(path, content, exclusive, () => {
+				throw new Error("Crash before acknowledgment")
+			})
+		})
+		expect(() => saveMemory(args)).toThrow(/Crash before acknowledgment/)
+		expect(saveMemory(args).replayed).toBe(true)
+		expect(
+			readdirSync(legacyMemoriesDirectory()).filter((name) => name.startsWith(memoryId(args.capture_id))),
+		).toHaveLength(1)
+	})
+})

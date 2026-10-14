@@ -8,6 +8,7 @@ interface PlaybookJsonMeta {
 	description?: string
 	tags?: string[]
 	runAs?: PlaybookDefinition["runAs"]
+	verbatimInputs?: string[]
 	enabled?: boolean
 	schedule?: string | null
 	cwd?: string
@@ -74,6 +75,12 @@ export function folderToPlaybookDefinition(playbookDir: string, playbookId: stri
 	const enabled = meta.enabled ?? false
 	const schedule = meta.schedule ?? null
 	const schedulePolicy = normalizeSchedulePolicy(meta.schedulePolicy)
+	if (
+		meta.verbatimInputs !== undefined &&
+		(!Array.isArray(meta.verbatimInputs) ||
+			!meta.verbatimInputs.every((name) => typeof name === "string" && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)))
+	)
+		throw new Error("verbatimInputs must be an array of input names")
 
 	return {
 		id: playbookId,
@@ -81,6 +88,7 @@ export function folderToPlaybookDefinition(playbookDir: string, playbookId: stri
 		description: meta.description ?? undefined,
 		tags: meta.tags ?? undefined,
 		runAs: validatePlaybookRunAs(meta.runAs),
+		...(meta.verbatimInputs ? { verbatimInputs: meta.verbatimInputs } : {}),
 		enabled,
 		schedule,
 		cwd: meta.cwd ?? playbookDir,

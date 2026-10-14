@@ -1,12 +1,6 @@
 import type OpenAI from "openai"
 import { errorMessage, formatLocalDateTimeWithWeekday } from "@clara/shared"
-import {
-	defaultWorkspace,
-	ensurePlaybookWorkspace,
-	expandPaths,
-	resolvePlaybookCwd,
-	valueUsesPlaybookCwd,
-} from "../core/workspace"
+import { defaultWorkspace, ensurePlaybookWorkspace, resolvePlaybookCwd, valueUsesPlaybookCwd } from "../core/workspace"
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 import type { MCPClientHandle } from "../integrations/mcp"
@@ -28,6 +22,7 @@ import { rollingContext } from "../chat/rolling-context"
 import { contextSafetyMargin } from "../chat/context-budget"
 import { fetchModelContextWindow } from "../integrations/llm"
 import { getUserStateHandle } from "../core/user-db"
+import { expandToolArguments } from "../tools/argument-paths"
 
 export type ToolLoopChunk =
 	| { kind: "token"; text: string }
@@ -38,6 +33,8 @@ export type ToolLoopChunk =
 type ToolLoopLogFn = (type: string, label: string | undefined, payload: string) => void
 
 export interface StreamWithToolsOptions {
+	/** Data-only prompts neither advertise nor execute tools. Defaults to true. */
+	useTools?: boolean
 	contextWindow?: number
 	maxTokens?: number
 	systemPrompt?: string
@@ -102,7 +99,7 @@ export async function* streamWithTools(
 		permissionScope: opts?.toolPermissionScope,
 		signal: opts?.signal,
 	})
-	await toolExposure.prepareCommonTools?.()
+	if (opts?.useTools !== false) await toolExposure.prepareCommonTools?.()
 	const workspace = opts?.workspace ?? defaultWorkspace()
 	const playbookId = opts?.playbookId
 	const playbookCwdResolver = opts?.playbookCwdResolver
@@ -114,7 +111,9 @@ export async function* streamWithTools(
 	const playbookWorkspaceNote = playbookId
 		? `\n${llmString("system.playbook_workspace_note", { playbook_id: playbookId, playbook_cwd: playbookCwd })}`
 		: ""
-	const baseSystem = `${datePrefix}\n${workspaceNote}${playbookWorkspaceNote}\n${llmString("system.tool_discovery")}\n${llmString("system.speech_usage")}`
+	const toolInstructions =
+		opts?.useTools === false ? "" : `\n${llmString("system.tool_discovery")}\n${llmString("system.speech_usage")}`
+	const baseSystem = `${datePrefix}\n${workspaceNote}${playbookWorkspaceNote}${toolInstructions}`
 	const systemPrompt = opts?.systemPrompt ? `${baseSystem}\n\n${opts.systemPrompt}` : baseSystem
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system" as const, content: systemPrompt },
@@ -125,7 +124,8 @@ export async function* streamWithTools(
 
 	const stream: AgentStream = async function* (msgs, tools) {
 		const requestMessages = [...msgs]
-		if (toolExposure.availableToolNames) requestMessages.splice(1, 0, toolInventoryMessage(toolExposure))
+		if (opts?.useTools !== false && toolExposure.availableToolNames)
+			requestMessages.splice(1, 0, toolInventoryMessage(toolExposure))
 		const memory = await loadWorkingMemory(resultBudget)
 		if (memory) requestMessages.splice(1, 0, { role: "system", content: memory })
 		const bounded = boundModelToolMessages(
@@ -168,9 +168,15 @@ export async function* streamWithTools(
 
 	const runId = toolJobRunId()
 	const run: ToolRunner = async (name, args, callId) => {
+		if (opts?.useTools === false) throw new Error("Tools are disabled for this prompt")
 		try {
 			if (playbookCwd && valueUsesPlaybookCwd(args)) await ensurePlaybookWorkspace(playbookCwd)
-			const resolved = expandPaths(args, { workspace, playbookId, playbookCwd, playbookCwdResolver })
+			const resolved = expandToolArguments(name, args, {
+				workspace,
+				playbookId,
+				playbookCwd,
+				playbookCwdResolver,
+			})
 			const result = await toolExposure.dispatch!(name, resolved, callId ?? toolJobRunId(), {
 				runId,
 				sessionId: opts?.toolCtx?.sessionId,
@@ -204,7 +210,7 @@ export async function* streamWithTools(
 
 	const agent = runAgent({
 		messages,
-		tools: () => toolExposure.visibleTools(),
+		tools: () => (opts?.useTools === false ? [] : toolExposure.visibleTools()),
 		maxRounds,
 		stream,
 		run,

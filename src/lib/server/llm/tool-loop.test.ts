@@ -23,6 +23,61 @@ function chunkStream(chunks: unknown[]) {
 }
 
 describe("streamWithTools", () => {
+	it("data-only prompts advertise no tools and reject unsolicited tool execution", async () => {
+		const { mkdtempSync, existsSync, rmSync } = await import("node:fs")
+		const { tmpdir } = await import("node:os")
+		const { join } = await import("node:path")
+		const directory = mkdtempSync(join(tmpdir(), "clara-data-only-"))
+		const path = join(directory, "must-not-write.txt")
+		const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
+		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+			requests.push(request)
+			return Promise.resolve(
+				chunkStream([
+					{
+						choices: [
+							{
+								delta:
+									requests.length === 1
+										? {
+												tool_calls: [
+													{
+														index: 0,
+														id: "unwanted",
+														function: {
+															name: "write_file",
+															arguments: JSON.stringify({
+																path,
+																content: "Unwanted side effect",
+															}),
+														},
+													},
+												],
+											}
+										: { content: '{"title":"A memory"}' },
+							},
+						],
+					},
+				]),
+			)
+		})
+		try {
+			for await (const chunk of streamWithTools(
+				{ chat: { completions: { create } } } as unknown as OpenAI,
+				"model",
+				"Organize this account",
+				[],
+				{ useTools: false, contextWindow: 64000 },
+			))
+				void chunk
+			expect(requests).toHaveLength(2)
+			expect(requests.every((request) => request.tools === undefined)).toBe(true)
+			expect(JSON.stringify(requests[1].messages)).toContain("Tools are disabled for this prompt")
+			expect(existsSync(path)).toBe(false)
+		} finally {
+			rmSync(directory, { recursive: true, force: true })
+		}
+	})
 	it.each(["low", "medium", "xhigh", "custom-effort", undefined])(
 		"sends reasoning effort %s as a completion parameter",
 		async (reasoningEffort) => {

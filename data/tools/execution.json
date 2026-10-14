@@ -252,6 +252,12 @@
 		"mode": "async",
 		"resource": "mail"
 	},
+	"legacy_memory_prepare": {
+		"mode": "wait"
+	},
+	"legacy_memory_store": {
+		"mode": "wait"
+	},
 	"list_directory": {
 		"mode": "wait",
 		"resource": "files"

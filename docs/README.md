@@ -43,6 +43,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Events and todos](events-todos.md) — recurrence, dates, dependencies, and projection.
 - [Automations](automations.md) — rules, revisions, triggers, runs, and phone grants.
 - [Memory](memory.md) — Mem0, deterministic retrieval, and transcript search.
+- [Personal legacy memories](legacy-memories.md) — caller-owned Markdown capture and original testimony.
 - [Notifications](notifications.md) — durable delivery and phone awareness.
 - [Autonomy](autonomy.md) — durable generic/user idle conversations.
 - [Heartbeat](heartbeat.md) — process liveness.

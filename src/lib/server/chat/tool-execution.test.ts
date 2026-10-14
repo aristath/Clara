@@ -43,6 +43,23 @@ function exposure(input: { result?: string | ToolResult; discovery?: boolean; er
 }
 
 describe("executeToolCalls", () => {
+	it("preserves verbatim memory playbook input through the chat dispatch boundary", async () => {
+		const toolExposure = exposure()
+		const account = "I wrote ~/notes, @/memories and PLAYBOOK_CWD in my notebook."
+		const call = toolCall("run_playbook")
+		call.function!.arguments = JSON.stringify({ playbook_id: "capture-legacy-memory", inputs: { account } })
+		await executeToolCalls({
+			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
+			requestIndex: 0,
+			toolCalls: [call],
+			workspace: "/tmp",
+			toolExposure,
+		})
+		expect(toolExposure.execute).toHaveBeenCalledWith("run_playbook", {
+			playbook_id: "capture-legacy-memory",
+			inputs: { account },
+		})
+	})
 	it("passes the active output budget to the immediate saved-result reader", async () => {
 		const toolExposure = exposure()
 		toolExposure.dispatch = vi.fn().mockResolvedValue({ ok: true, text: "page" })

@@ -16,6 +16,7 @@ import { speechTools } from "./speech"
 import { breathingTools } from "./breathing"
 import { himalayaTools, himalayaCategory } from "./himalaya"
 import { memoryTools } from "./memory"
+import { legacyMemoryTools } from "./legacy-memory"
 import { notificationTools } from "./notifications"
 import { phoneNotificationTools } from "./phone-notifications"
 import { phoneDeviceTools } from "./phone-device"
@@ -60,6 +61,7 @@ const tools: BuiltinTool[] = [
 	...phoneContextTools,
 	...phoneHealthTools,
 	...memoryTools,
+	...legacyMemoryTools,
 	...chatTools,
 	...chatFileTools,
 	...playbookTools,
@@ -164,6 +166,8 @@ const toolCategories: Record<string, string> = {
 	phone_health_summary: "Phone",
 	phone_health_record: "Phone",
 	remember_memory: "Memory",
+	legacy_memory_prepare: "Legacy memories",
+	legacy_memory_store: "Legacy memories",
 	search_memories: "Memory",
 	list_memories: "Memory",
 	query_memory_ids: "Memory",

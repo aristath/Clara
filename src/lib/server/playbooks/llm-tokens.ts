@@ -12,6 +12,7 @@ const LOOP_RETRY_MARKER = "\n[loop detected; retrying response]\n"
 const LOOP_STOP_MARKER = "\n[loop detected; response stopped]\n"
 
 export interface YieldTokensOptions {
+	useTools?: boolean
 	systemPrompt?: string
 	temperature?: number
 	signal?: AbortSignal
