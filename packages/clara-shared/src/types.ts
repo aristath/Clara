@@ -1,9 +1,3 @@
-export type RunMode = "fast" | "balanced" | "deep"
-
-export function normalizeRunMode(value: unknown): RunMode {
-	return value === "fast" || value === "deep" ? value : "balanced"
-}
-
 export type MessageRole = "user" | "assistant"
 export type ReactionType = "heart" | "thumbs_up" | "thumbs_down"
 
@@ -933,7 +927,7 @@ export interface WorkItemSnapshot {
 	inputs: Record<string, string>
 	dedupeKey: string | null
 	priority: number
-	runMode: RunMode
+	reasoningEffort: string | null
 	status: string
 	eligibleAt: number
 	claimedAt?: number | null
@@ -969,6 +963,7 @@ export interface RunViewEvent {
 }
 
 export interface RunDetail {
+	reasoningEffort?: string | null
 	run: RunListItem
 	inputs?: Record<string, string>
 	playbookHash?: string
@@ -1012,11 +1007,6 @@ export interface DiagnosticsResponse {
 		multimodal?: boolean
 		contextWindow?: number | null
 		tools?: boolean
-	}
-	recommendedModels?: {
-		fast?: { text?: string | null }
-		balanced?: { text?: string | null; vision?: string | null }
-		deep?: { text?: string | null }
 	}
 	playbooks?: {
 		ok?: boolean

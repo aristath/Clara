@@ -13,7 +13,7 @@ import { resolveAgent } from "../instructions/agents"
 import { listSkills, type Skill } from "../instructions/skills"
 import { substitute } from "./substitute"
 import { beginAgentWork, beginAgentWorkWhenIdle, isAgentBusy } from "../core/agent-busy"
-import { errorMessage, type RunMode } from "@clara/shared"
+import { errorMessage, resolveReasoningEffort } from "@clara/shared"
 import type { RunLogger, StepLogFn } from "../observability/run-logs"
 import type { ToolPermissionScope } from "../tools/permissions"
 import { createStepControl } from "./step-control"
@@ -141,7 +141,7 @@ interface ExecutionRuntime {
 	playbookCwdResolver: (playbookId: string) => string
 	playbookDir?: string
 	runId?: string
-	runMode: RunMode
+	reasoningEffort?: string | null
 	toolPermissionScope: ToolPermissionScope
 	resume?: PlaybookExecutionResumeState
 	agentWorkOwned: boolean
@@ -181,7 +181,7 @@ async function* executeSteps(
 		playbookCwdResolver,
 		playbookDir,
 		runId,
-		runMode,
+		reasoningEffort,
 		toolPermissionScope,
 		resume,
 		agentWorkOwned,
@@ -193,6 +193,7 @@ async function* executeSteps(
 	let activeSignal = signal
 	let agentWorkDepth = 0
 	const toolContext = createAgentToolContext({
+		reasoningSettings: runtime.settings,
 		client,
 		model,
 		mcpHandles,
@@ -200,7 +201,7 @@ async function* executeSteps(
 		playbookId,
 		playbookCwd,
 		playbookCwdResolver,
-		runMode,
+		reasoningEffort,
 		toolPermissionScope,
 		skills,
 		signal: () => activeSignal ?? signal,
@@ -312,7 +313,7 @@ async function* executeSteps(
 						playbookId,
 						playbookCwd,
 						playbookCwdResolver,
-						runMode,
+						reasoningEffort,
 					}),
 				)
 				let r = await stepControl.wait(gen.next())
@@ -344,7 +345,7 @@ async function* executeSteps(
 							playbookId,
 							playbookCwd,
 							playbookCwdResolver,
-							runMode,
+							reasoningEffort,
 						}),
 					)
 					let r = await stepControl.wait(gen.next())
@@ -441,7 +442,7 @@ async function* executeSteps(
 						runId,
 						settings: runtime.settings,
 						playbookStack: runtime.playbookStack,
-						runMode,
+						reasoningEffort,
 						toolPermissionScope,
 						toolContext,
 						mcpHandles,
@@ -526,7 +527,7 @@ async function* executeSteps(
 						playbookId,
 						playbookCwd,
 						playbookCwdResolver,
-						runMode,
+						reasoningEffort,
 					}),
 				)
 				let r = await stepControl.wait(gen.next())
@@ -607,7 +608,7 @@ async function* executeSteps(
 								playbookId,
 								playbookCwd,
 								playbookCwdResolver,
-								runMode,
+								reasoningEffort,
 							}),
 						)
 						let cr = await stepControl.wait(condGen.next())
@@ -730,13 +731,15 @@ export async function* executeExecutionTarget(
 	signal?: AbortSignal,
 	logger?: RunLogger,
 	initialOutputs?: Record<string, string>,
-	runMode: RunMode = "balanced",
+	reasoningEffort?: string | null,
 	resume?: PlaybookExecutionResumeState,
 	options: ExecutionOptions = {},
 ): AsyncGenerator<ExecutionEvent> {
 	const resolved = expandSettings(settings)
 	const client = createLLMClient(resolved.llmBaseUrl, resolved.llmApiKey)
 	const model = resolved.defaultModel
+	const effectiveReasoningEffort =
+		reasoningEffort === undefined ? resolveReasoningEffort(resolved, undefined) : reasoningEffort
 	const mcpLease = await acquireMcpPool(resolved.mcpServers ?? [], { signal })
 	try {
 		const mcpHandles = mcpLease.handles()
@@ -772,7 +775,7 @@ export async function* executeExecutionTarget(
 				playbookCwdResolver,
 				playbookDir: target.playbookDir,
 				runId: options.runId,
-				runMode,
+				reasoningEffort: effectiveReasoningEffort,
 				toolPermissionScope,
 				resume,
 				agentWorkOwned: options.agentWorkOwned === true,

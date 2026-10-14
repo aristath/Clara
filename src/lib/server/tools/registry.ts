@@ -221,7 +221,17 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 		available_skills: (ctx?.skills ?? []).map((s) => `- ${s.name}: ${s.description}`).join("\n"),
 	}
 	return [
-		...tools.map((tool) => applyLlmStringsToToolDefinition(tool.definition, vars)),
+		...tools.map((tool) => {
+			const definition = applyLlmStringsToToolDefinition(tool.definition, vars)
+			if (tool.name === "run_playbook" && definition.type === "function") {
+				const properties = definition.function.parameters?.properties as
+					| Record<string, Record<string, unknown>>
+					| undefined
+				const levels = ctx?.reasoningLevels ?? [...DEFAULT_REASONING_LEVELS]
+				if (properties?.reasoning_effort && levels.length) properties.reasoning_effort.enum = levels
+			}
+			return definition
+		}),
 		...getContextualToolDefinitions(ctx).map((tool) => applyLlmStringsToToolDefinition(tool, vars)),
 	]
 }

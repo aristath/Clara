@@ -15,6 +15,7 @@ export function GET({ params, url }: RequestEvent) {
 			run: playbookRunToRunRecord(playbookRun),
 			inputs: playbookRun.inputs,
 			playbookHash: playbookRun.playbookHash,
+			reasoningEffort: playbookRun.reasoningEffort,
 			steps: app.listPlaybookRunSteps(id),
 			events: app.listPlaybookRunEvents(id, limit).map(playbookRunEventToRunEvent),
 		})

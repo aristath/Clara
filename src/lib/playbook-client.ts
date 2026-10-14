@@ -1,4 +1,3 @@
-import type { RunMode } from "@clara/shared"
 import type { PlaybookDefinitionEntry } from "$lib/types/playbook"
 export { readPlaybookRunStream } from "$lib/playbook-run-view"
 
@@ -39,12 +38,12 @@ export async function deletePlaybook(id: string): Promise<void> {
 	await expectOk(await fetch(`/api/playbooks/${encodeURIComponent(id)}`, { method: "DELETE" }))
 }
 
-export async function startPlaybookRun(id: string, mode: RunMode): Promise<ReadableStream<Uint8Array>> {
+export async function startPlaybookRun(id: string, reasoningEffort?: string): Promise<ReadableStream<Uint8Array>> {
 	const response = await expectOk(
 		await fetch(`/api/playbooks/${encodeURIComponent(id)}/run`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ mode }),
+			body: JSON.stringify({ reasoning_effort: reasoningEffort }),
 		}),
 	)
 	if (!response.body) throw new Error("Empty response")

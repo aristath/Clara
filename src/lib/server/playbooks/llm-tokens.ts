@@ -1,5 +1,4 @@
 import type OpenAI from "openai"
-import type { RunMode } from "@clara/shared"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { ToolContext } from "../tools/registry"
 import type { ToolPermissionScope } from "../tools/permissions"
@@ -23,7 +22,7 @@ export interface YieldTokensOptions {
 	playbookId?: string
 	playbookCwd?: string
 	playbookCwdResolver?: (playbookId: string) => string
-	runMode?: RunMode
+	reasoningEffort?: string | null
 	loopGuard?: LoopProtectedChatOptions["loopGuard"]
 	loopProtection?: Omit<LoopProtectedChatOptions, "signal" | "loopGuard">
 }

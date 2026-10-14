@@ -3,18 +3,7 @@ import { firstNonEmpty } from "@clara/shared"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { encodeJson, mapWorkItem } from "./mappers.ts"
 import type { AppStatements } from "./statements"
-import type {
-	WorkItem,
-	WorkItemCompletion,
-	WorkItemInput,
-	WorkItemRow,
-	WorkItemRunMode,
-	WorkQueueStatus,
-} from "./types"
-
-function normalizeWorkItemRunMode(value: WorkItemInput["runMode"]): WorkItemRunMode {
-	return value === "fast" || value === "deep" ? value : "balanced"
-}
+import type { WorkItem, WorkItemCompletion, WorkItemInput, WorkItemRow, WorkQueueStatus } from "./types"
 
 export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 	const enqueueWorkItemTx = db.transaction((item: WorkItemInput, now: number): WorkItem => {
@@ -34,7 +23,7 @@ export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 			encodeJson(inputs),
 			dedupeKey,
 			item.priority ?? 0,
-			normalizeWorkItemRunMode(item.runMode),
+			firstNonEmpty(item.reasoningEffort) ?? null,
 			item.eligibleAt ?? now,
 			now,
 			now,

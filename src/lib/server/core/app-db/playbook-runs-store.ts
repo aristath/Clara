@@ -24,6 +24,7 @@ export function buildPlaybookRunsStore(stmts: AppStatements) {
 			id,
 			playbookId: input.playbookId,
 			playbookHash: input.playbookHash ?? null,
+			reasoningEffort: firstNonEmpty(input.reasoningEffort) ?? null,
 			mode: input.mode,
 			triggeringUserId: input.triggeringUserId ?? null,
 			runAsUserId: input.runAsUserId,
@@ -47,6 +48,9 @@ export function buildPlaybookRunsStore(stmts: AppStatements) {
 		if (!current) return null
 		const next: PlaybookRun = {
 			...current,
+			reasoningEffort: Object.hasOwn(patch, "reasoningEffort")
+				? (firstNonEmpty(patch.reasoningEffort) ?? null)
+				: current.reasoningEffort,
 			playbookHash: Object.hasOwn(patch, "playbookHash") ? (patch.playbookHash ?? null) : current.playbookHash,
 			title: Object.hasOwn(patch, "title") ? (firstNonEmpty(patch.title) ?? null) : current.title,
 			status: patch.status ?? current.status,
@@ -62,6 +66,7 @@ export function buildPlaybookRunsStore(stmts: AppStatements) {
 		stmts.updatePlaybookRun.run({
 			id,
 			playbookHash: next.playbookHash,
+			reasoningEffort: next.reasoningEffort,
 			title: next.title,
 			status: next.status,
 			currentStepId: next.currentStepId,

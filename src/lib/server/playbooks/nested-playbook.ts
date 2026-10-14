@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto"
 import type { Settings } from "$lib/types/settings"
-import type { RunMode } from "@clara/shared"
 import { getAppHandle } from "../core/app-db"
 import { currentUserId } from "../core/users"
 import { startRunLog } from "../observability/run-logs"
@@ -18,7 +17,7 @@ export async function runNestedPlaybook(request: {
 	playbookId: string
 	inputs?: Record<string, unknown>
 	settings: Settings
-	runMode: RunMode
+	reasoningEffort?: string | null
 	stack: string[]
 	signal?: AbortSignal
 	onEvent: (event: ExecutionEvent) => void
@@ -43,14 +42,16 @@ export async function runNestedPlaybook(request: {
 		(existing.playbookId !== playbook.id ||
 			existing.playbookHash !== hash ||
 			existing.runAsUserId !== currentUserId() ||
+			existing.reasoningEffort !== (request.reasoningEffort ?? null) ||
 			JSON.stringify(existing.inputs) !== JSON.stringify(inputs))
 	)
-		throw new Error("Nested playbook definition, inputs, or execution user changed; cannot resume")
+		throw new Error("Nested playbook definition, inputs, reasoning level, or execution user changed; cannot resume")
 	if (!existing) {
 		app.createPlaybookRun({
 			id,
 			playbookId: playbook.id,
 			playbookHash: hash,
+			reasoningEffort: request.reasoningEffort ?? null,
 			mode: "manual",
 			triggeringUserId: currentUserId(),
 			runAsUserId: currentUserId(),
@@ -99,7 +100,7 @@ export async function runNestedPlaybook(request: {
 			{
 				durablePlaybookRunId: id,
 				initialOutputs: inputs,
-				runMode: request.runMode,
+				reasoningEffort: request.reasoningEffort,
 				agentWorkOwned: true,
 				playbookStack: [...request.stack, playbook.id],
 			},

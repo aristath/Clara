@@ -24,6 +24,7 @@ interface ApiEnqueueInput {
 	title?: string
 	dedupeKey?: string
 	priority?: number
+	reasoningEffort?: string
 }
 
 function normalizeEnqueueRequests(body: unknown): ApiEnqueueInput[] {
@@ -45,6 +46,7 @@ function normalizeEnqueueRequest(raw: unknown): ApiEnqueueInput {
 		title: optionalString(raw.title),
 		dedupeKey: optionalString(raw.dedupeKey ?? raw.dedupe_key),
 		priority: optionalInteger(raw.priority, "priority"),
+		...(raw.reasoning_effort !== undefined ? { reasoningEffort: optionalString(raw.reasoning_effort) } : {}),
 	}
 }
 
@@ -77,7 +79,7 @@ function serializeWorkItem(item: WorkItem) {
 		inputs: item.inputs,
 		dedupeKey: item.dedupeKey,
 		priority: item.priority,
-		runMode: item.runMode,
+		reasoningEffort: item.reasoningEffort,
 		status: item.status,
 	}
 }

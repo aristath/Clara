@@ -39,7 +39,7 @@ function makeRuntime(
 		workspace: workDir,
 		playbookId: "probe-playbook",
 		runId: "probe-run",
-		runMode: "balanced",
+		reasoningEffort: "medium",
 		toolPermissionScope: { profile: "playbooks", settings: {} } as never,
 		toolContext: {},
 		mcpHandles: [],

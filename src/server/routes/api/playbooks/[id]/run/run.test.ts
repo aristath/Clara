@@ -103,7 +103,7 @@ describe("/api/playbooks/[id]/run", () => {
 			locals: { userId: "maria" },
 			request: new Request("http://test/api/playbooks/daily-research/run", {
 				method: "POST",
-				body: JSON.stringify({ inputs: { symbol: "AIR.EU" }, mode: "deep" }),
+				body: JSON.stringify({ inputs: { symbol: "AIR.EU" }, reasoning_effort: "xhigh" }),
 				headers: { "content-type": "application/json" },
 			}),
 		} as unknown as Parameters<typeof route.POST>[0])
@@ -131,7 +131,7 @@ describe("/api/playbooks/[id]/run", () => {
 				playbookName: "Daily Research",
 				runAsUserId: "clara",
 				inputs: { symbol: "AIR.EU" },
-				runMode: "deep",
+				reasoningEffort: "xhigh",
 			}),
 			expect.any(Number),
 			expect.any(Object),

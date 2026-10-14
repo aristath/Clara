@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import type OpenAI from "openai"
 
 let root: string
+let reasoningLevels = ["low", "medium", "xhigh"]
 const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 
 beforeAll(() => {
@@ -20,7 +21,7 @@ beforeAll(() => {
 		`
 const scene = await run("prepare.mjs", { env: { SCENE: process.env.scene } });
 const candidates = await tool("read_file", { path: process.env.candidates });
-const selected = await prompt("choose.md", { context: { scene, candidates }, outputType: "json" });
+const selected = await prompt("choose.md", { context: { scene, candidates }, outputType: "json", reasoningEffort: process.env.effort });
 process.env.SELECTED = selected;
 await run("finish.mjs");
 `,
@@ -55,6 +56,8 @@ await run("finish.mjs");
 				llmBaseUrl: "http://unused/v1",
 				llmApiKey: "local",
 				defaultModel: "fixture",
+				reasoningLevels,
+				defaultReasoningEffort: "medium",
 				contextSize: 250_000,
 				workspace: root,
 				mcpServers: [],
@@ -135,3 +138,30 @@ it("runs the original tool-to-script-to-prompt pipeline through the durable play
 		expect.arrayContaining([expect.objectContaining({ eventType: "node:complete", stepId: "orchestrator" })]),
 	)
 }, 15_000)
+
+it("lets a prompt override the run reasoning level and still respects disabled reasoning", async () => {
+	const { callBuiltinTool } = await import("$lib/server/tools/registry")
+	try {
+		for (const levels of [["low", "medium", "xhigh"], []]) {
+			reasoningLevels = levels
+			const before = requests.length
+			const accepted = await callBuiltinTool("run_playbook", {
+				playbook_id: "select-references",
+				reasoning_effort: "xhigh",
+				inputs: { scene: "Clara writing", candidates: join(root, "candidates.json"), effort: "low" },
+			})
+			if (!accepted || typeof accepted === "string") throw new Error("Missing run")
+			const result = await callBuiltinTool("read_playbook_run", {
+				run_id: accepted.data?.runId,
+				wait_seconds: 10,
+			})
+			expect(result).toMatchObject({ ok: true, data: { status: "succeeded" } })
+			for (const request of requests.slice(before)) {
+				if (levels.length) expect(request.reasoning_effort).toBe("low")
+				else expect(request).not.toHaveProperty("reasoning_effort")
+			}
+		}
+	} finally {
+		reasoningLevels = ["low", "medium", "xhigh"]
+	}
+})

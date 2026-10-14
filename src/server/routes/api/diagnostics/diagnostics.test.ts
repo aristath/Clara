@@ -36,7 +36,6 @@ vi.mock("$lib/server/integrations/mcp-pool", () => ({
 
 vi.mock("$lib/model-capabilities", () => ({
 	modelCapabilitiesFor: vi.fn(() => ({ supportsImages: false })),
-	recommendedModels: vi.fn(() => []),
 }))
 
 vi.mock("$lib/server/core/user-db", () => ({

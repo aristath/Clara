@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import { errorMessage, formatLocalDateTimeWithWeekday, type RunMode } from "@clara/shared"
+import { errorMessage, formatLocalDateTimeWithWeekday } from "@clara/shared"
 import {
 	defaultWorkspace,
 	ensurePlaybookWorkspace,
@@ -10,7 +10,6 @@ import {
 import type { MCPServerConfig } from "$lib/types/settings"
 import type { MCPPoolLease } from "../integrations/mcp-pool"
 import type { MCPClientHandle } from "../integrations/mcp"
-import { runModeInstruction } from "./run-mode"
 import { llmString } from "./strings"
 import type { ToolContext } from "../tools/registry"
 import { toolResultToText } from "../tools/types"
@@ -50,7 +49,7 @@ export interface StreamWithToolsOptions {
 	playbookId?: string
 	playbookCwd?: string
 	playbookCwdResolver?: (playbookId: string) => string
-	runMode?: RunMode
+	reasoningEffort?: string | null
 	maxToolRounds?: number
 	toolPermissionScope?: ToolPermissionScope
 	loopGuard?: LoopProtectedChatOptions["loopGuard"]
@@ -115,7 +114,7 @@ export async function* streamWithTools(
 	const playbookWorkspaceNote = playbookId
 		? `\n${llmString("system.playbook_workspace_note", { playbook_id: playbookId, playbook_cwd: playbookCwd })}`
 		: ""
-	const baseSystem = `${datePrefix}\n${workspaceNote}${playbookWorkspaceNote}\n${runModeInstruction(opts?.runMode ?? "balanced")}\n${llmString("system.tool_discovery")}\n${llmString("system.speech_usage")}`
+	const baseSystem = `${datePrefix}\n${workspaceNote}${playbookWorkspaceNote}\n${llmString("system.tool_discovery")}\n${llmString("system.speech_usage")}`
 	const systemPrompt = opts?.systemPrompt ? `${baseSystem}\n\n${opts.systemPrompt}` : baseSystem
 	const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
 		{ role: "system" as const, content: systemPrompt },
@@ -155,6 +154,12 @@ export async function* streamWithTools(
 				tools: tools && tools.length > 0 ? tools : undefined,
 				parallel_tool_calls: false,
 				temperature: opts?.temperature,
+				...(opts?.reasoningEffort
+					? {
+							reasoning_effort:
+								opts.reasoningEffort as OpenAI.Chat.ChatCompletionCreateParamsStreaming["reasoning_effort"],
+						}
+					: {}),
 				stream: true as const,
 			},
 			{ signal: opts?.signal, loopGuard: opts?.loopGuard, ...opts?.loopProtection },

@@ -87,7 +87,7 @@ describe("pumpRun durable playbook run persistence", () => {
 			logger(),
 			vi.fn(),
 			{
-				runMode: "balanced",
+				reasoningEffort: "medium",
 				durablePlaybookRunId: "history-1",
 			},
 		)
@@ -322,7 +322,7 @@ describe("pumpRun durable playbook run persistence", () => {
 			expect.any(AbortSignal),
 			expect.any(Object),
 			undefined,
-			"balanced",
+			"xhigh",
 			{ completedOutputs: new Map([["fetch", "cached article list"]]) },
 			{ agentWorkOwned: false, ignoreAgentIdle: false, runId: "run-resume" },
 		)
@@ -491,7 +491,7 @@ describe("pumpRun durable playbook run persistence", () => {
 		const write = vi.fn()
 		await expect(
 			pumpRun("playbook:daily-research", playbook, settings, { abort: new AbortController() }, logger(), write, {
-				runMode: "balanced",
+				reasoningEffort: "medium",
 				durablePlaybookRunId: "missing-run",
 			}),
 		).resolves.toBe("error")

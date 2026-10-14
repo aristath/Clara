@@ -1,3 +1,5 @@
+import { resolveReasoningEffort } from "@clara/shared"
+import { createAgentToolContext } from "./agent-tool-context"
 import { toolResultToText } from "../tools/types"
 import { readFileSync, readdirSync, statSync, rmSync } from "node:fs"
 import { basename, join } from "node:path"
@@ -7,7 +9,6 @@ import type { ExecutionEvent } from "./execution-types"
 import type { StepLogFn } from "../observability/run-logs"
 import type { ToolPermissionScope } from "../tools/permissions"
 import type { ToolContext } from "../tools/registry"
-import type { RunMode } from "@clara/shared"
 import type { MCPClientHandle } from "../integrations/mcp"
 import type { StepControl } from "./step-control"
 import { yieldTokens } from "./llm-tokens"
@@ -74,6 +75,7 @@ function deriveSignal(
 }
 
 interface PromptOptions {
+	reasoningEffort?: string
 	outputType?: "text" | "json"
 	context?: Record<string, unknown>
 	timeoutSeconds?: number
@@ -89,7 +91,10 @@ interface OrchestratorContext {
 		options?: { env?: Record<string, string>; timeoutSeconds?: number; cwd?: string },
 	) => Promise<string>
 	tool: (name: string, args?: Record<string, unknown>, options?: { timeoutSeconds?: number }) => Promise<string>
-	magi: (file: string, options?: { context?: Record<string, unknown>; timeoutSeconds?: number }) => Promise<string>
+	magi: (
+		file: string,
+		options?: Pick<PromptOptions, "context" | "timeoutSeconds" | "reasoningEffort">,
+	) => Promise<string>
 	playbook: { id: string; dir: string; cwd: string; runId?: string }
 }
 
@@ -145,7 +150,7 @@ export interface OrchestratorRuntime {
 	playbookId: string
 	/** Stable durable invocation ID, reused when this run resumes. */
 	runId?: string
-	runMode: RunMode
+	reasoningEffort?: string | null
 	toolPermissionScope: ToolPermissionScope
 	toolContext: ToolContext
 	mcpHandles: MCPClientHandle[]
@@ -196,7 +201,7 @@ export async function* runOrchestrator(
 		workspace,
 		playbookId,
 		runId,
-		runMode,
+		reasoningEffort,
 		toolPermissionScope,
 		toolContext,
 		mcpHandles,
@@ -241,16 +246,37 @@ export async function* runOrchestrator(
 
 		const { signal: callSignal, cleanup } = deriveSignal(signal, options?.timeoutSeconds)
 		try {
+			const promptReasoningEffort =
+				options?.reasoningEffort === undefined
+					? reasoningEffort
+					: resolveReasoningEffort(runtime.settings ?? {}, options.reasoningEffort)
+			const promptToolContext =
+				options?.reasoningEffort === undefined
+					? toolContext
+					: createAgentToolContext({
+							client,
+							model,
+							mcpHandles,
+							workspace,
+							playbookId,
+							playbookCwd: workDir,
+							playbookCwdResolver: () => workDir,
+							reasoningEffort: promptReasoningEffort,
+							reasoningSettings: runtime.settings,
+							toolPermissionScope,
+							skills: toolContext.skills,
+							signal: () => callSignal,
+						})
 			const gen = yieldTokens(stepName, client, model, promptContent, mcpHandles, {
 				signal: callSignal,
-				toolCtx: toolContext,
+				toolCtx: promptToolContext,
 				toolPermissionScope,
 				logFn,
 				workspace,
 				playbookId,
 				playbookCwd: workDir,
 				playbookCwdResolver: () => workDir,
-				runMode,
+				reasoningEffort: promptReasoningEffort,
 				...(options?.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
 				...(options?.temperature !== undefined ? { temperature: options.temperature } : {}),
 			})
@@ -335,7 +361,7 @@ export async function* runOrchestrator(
 
 	async function executeMagi(
 		file: string,
-		options?: { context?: Record<string, unknown>; timeoutSeconds?: number },
+		options?: Pick<PromptOptions, "context" | "timeoutSeconds" | "reasoningEffort">,
 	): Promise<string> {
 		const { resolveAgent } = await import("../instructions/agents")
 		const agent = await stepControl.wait(resolveAgent("magi"))
@@ -343,6 +369,7 @@ export async function* runOrchestrator(
 		return executePrompt(file, {
 			systemPrompt: agent.systemPrompt || undefined,
 			temperature: agent.temperature,
+			reasoningEffort: options?.reasoningEffort,
 			context: options?.context,
 			timeoutSeconds: options?.timeoutSeconds,
 		})
@@ -383,7 +410,7 @@ export async function* runOrchestrator(
 					playbookId: id,
 					inputs,
 					settings: runtime.settings,
-					runMode,
+					reasoningEffort,
 					stack: runtime.playbookStack ?? [playbookId],
 					signal,
 					onEvent: (event) => eventQueue.push(event),

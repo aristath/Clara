@@ -46,7 +46,7 @@ describe("execution engine — step types", () => {
 			undefined,
 			undefined,
 			undefined,
-			"balanced",
+			"medium",
 		))
 			events.push(event)
 

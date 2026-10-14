@@ -23,6 +23,28 @@ function chunkStream(chunks: unknown[]) {
 }
 
 describe("streamWithTools", () => {
+	it.each(["low", "medium", "xhigh", "custom-effort", undefined])(
+		"sends reasoning effort %s as a completion parameter",
+		async (reasoningEffort) => {
+			const create = vi.fn((_request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
+				Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])),
+			)
+			for await (const _chunk of streamWithTools(
+				{ chat: { completions: { create } } } as unknown as OpenAI,
+				"model",
+				"prompt",
+				[],
+				{ reasoningEffort, contextWindow: 64_000 },
+			)) {
+				void _chunk
+			}
+			const request = create.mock.calls[0][0]
+			if (reasoningEffort) expect(request.reasoning_effort).toBe(reasoningEffort)
+			else expect(request).not.toHaveProperty("reasoning_effort")
+			expect(JSON.stringify(request.messages)).not.toContain("Run mode:")
+		},
+	)
+
 	it("expires unused search schemas and retains a called tool for argument repair through the real loop", async () => {
 		const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 		const calls = [
@@ -147,7 +169,9 @@ describe("streamWithTools", () => {
 		expect(requests[1].max_tokens).toBe(16_000)
 	})
 	it("exposes the weekday in model-visible date guidance", async () => {
-		const create = vi.fn(() => Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])))
+		const create = vi.fn((_request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
+			Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])),
+		)
 		const client = {
 			chat: { completions: { create } },
 		} as unknown as OpenAI
@@ -257,7 +281,9 @@ describe("streamWithTools", () => {
 	})
 
 	it("adds playbook working-directory guidance only for playbook runs", async () => {
-		const create = vi.fn(() => Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])))
+		const create = vi.fn((_request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
+			Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])),
+		)
 		const client = {
 			chat: { completions: { create } },
 		} as unknown as OpenAI
@@ -274,7 +300,9 @@ describe("streamWithTools", () => {
 	})
 
 	it("does not advertise playbook working-directory paths outside task runs", async () => {
-		const create = vi.fn(() => Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])))
+		const create = vi.fn((_request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
+			Promise.resolve(chunkStream([{ choices: [{ delta: { content: "Done." } }] }])),
+		)
 		const client = {
 			chat: { completions: { create } },
 		} as unknown as OpenAI

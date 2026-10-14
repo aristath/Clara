@@ -1,4 +1,4 @@
-import { errorMessage, normalizeRunMode } from "@clara/shared"
+import { errorMessage } from "@clara/shared"
 import { currentUserId } from "../core/users"
 import { getAppHandle, type PlaybookRun, type PlaybookRunStatus } from "../core/app-db"
 import { llmString } from "../llm/strings"
@@ -149,7 +149,7 @@ export const playbookTools: BuiltinTool[] = [
 							},
 							description: "",
 						},
-						mode: { type: "string", enum: ["fast", "balanced", "deep"], description: "" },
+						reasoning_effort: { type: "string", description: "" },
 					},
 					required: ["playbook_id"],
 				},
@@ -161,11 +161,10 @@ export const playbookTools: BuiltinTool[] = [
 			if (!playbook) throw new Error(`Playbook "${requestedPlaybook}" not found`)
 
 			const inputs = normalizePlaybookInputs(args.inputs)
-			const mode = normalizeRunMode(args.mode)
 			const { playbookRunId } = await startManualPlaybookRun({
 				playbookId: playbook.id,
 				triggeringUserId: currentUserId(),
-				body: { inputs, mode },
+				body: { inputs, reasoning_effort: args.reasoning_effort },
 			})
 
 			return {
@@ -174,13 +173,11 @@ export const playbookTools: BuiltinTool[] = [
 					playbook_name: playbook.name,
 					playbook_id: playbook.id,
 					run_id: playbookRunId,
-					mode,
 				}),
 				data: {
 					runId: playbookRunId,
 					playbookId: playbook.id,
 					playbookName: playbook.name,
-					mode,
 					status: "queued",
 					inputs: inputs ?? {},
 				},

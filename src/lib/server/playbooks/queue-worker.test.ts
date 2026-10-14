@@ -72,7 +72,7 @@ function workItem(overrides: Partial<WorkItem> = {}): WorkItem {
 		inputs: { symbol: "AIR.EU" },
 		dedupeKey: null,
 		priority: 0,
-		runMode: "balanced",
+		reasoningEffort: "medium",
 		status: "claimed",
 		eligibleAt: 1000,
 		claimedAt: 1100,
@@ -99,6 +99,7 @@ function resetMocks() {
 		id: input.id,
 		playbookId: input.playbookId,
 		mode: input.mode,
+		reasoningEffort: input.reasoningEffort ?? null,
 		runAsUserId: input.runAsUserId,
 		error: null,
 	}))
@@ -260,7 +261,7 @@ describe("playbook queue worker", () => {
 			expect.objectContaining({ runId: "work-1" }),
 			expect.any(Function),
 			expect.objectContaining({
-				runMode: "balanced",
+				reasoningEffort: "medium",
 				initialOutputs: { symbol: "AIR.EU" },
 				durablePlaybookRunId: "work-1",
 				ignoreAgentIdle: true,
@@ -311,7 +312,7 @@ describe("playbook queue worker", () => {
 			id: "manual-run",
 			scheduleId: "playbook:daily-research:manual",
 			title: "Daily Research",
-			runMode: "deep",
+			reasoningEffort: "xhigh",
 		})
 		getPlaybookMock.mockReturnValue(playbook)
 		loadSettingsMock.mockResolvedValue({ defaultModel: "test-model", postRunHook: { playbookId: "soul-update" } })
@@ -341,7 +342,7 @@ describe("playbook queue worker", () => {
 			expect.any(Object),
 			expect.any(Object),
 			expect.any(Function),
-			expect.objectContaining({ runMode: "deep", ignoreAgentIdle: true }),
+			expect.objectContaining({ reasoningEffort: "xhigh", ignoreAgentIdle: true }),
 		)
 		expect(fireHookMock).not.toHaveBeenCalled()
 	})

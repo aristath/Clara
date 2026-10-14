@@ -34,7 +34,6 @@ import type {
 	PipeStatus,
 	RunListItem,
 	RunDetail,
-	RunMode,
 	ReactionType,
 	SessionRow,
 	Settings,
@@ -533,11 +532,19 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				request<PlaybookPayload>(`/api/playbooks/${encodeURIComponent(id)}/meta`, jsonInit("PUT", patch)),
 			startRun: async (
 				id: string,
-				mode: RunMode,
-				options: { inputs?: Record<string, string>; signal?: AbortSignal } = {},
+				options: {
+					inputs?: Record<string, string>
+					reasoning_effort?: string | null
+					signal?: AbortSignal
+				} = {},
 			): Promise<ReadableStream<Uint8Array>> => {
 				const response = await fetcher(apiUrl(baseUrl, `/api/playbooks/${encodeURIComponent(id)}/run`), {
-					...jsonInit("POST", { mode, ...(options.inputs ? { inputs: options.inputs } : {}) }),
+					...jsonInit("POST", {
+						...(options.reasoning_effort !== undefined
+							? { reasoning_effort: options.reasoning_effort }
+							: {}),
+						...(options.inputs ? { inputs: options.inputs } : {}),
+					}),
 					signal: options.signal,
 				})
 				if (!response.ok) throw await errorFromResponse(response)

@@ -23,10 +23,11 @@ are not automatically available in Clara.
 Clara exposes three model-facing tools:
 
 - `list_playbooks()` lists configured IDs, names, and descriptions.
-- `run_playbook({ playbook_id, inputs, mode })` starts an asynchronous durable
+- `run_playbook({ playbook_id, inputs, reasoning_effort })` starts an asynchronous durable
   run and returns its `runId`. `playbook_id` accepts an ID or an exact display
-  name, case-insensitively. `mode` is `fast`, `balanced`, or `deep`, with
-  `balanced` as the default.
+  name, case-insensitively. `reasoning_effort` selects a configured reasoning
+  level for LLM prompts (such as `low`, `medium`, or `xhigh`); omitted values use
+  the configured default.
 - `read_playbook_run({ run_id, wait_seconds })` reads status and the last completed
   step output. `wait_seconds` defaults to zero, is rounded down, and is bounded
   to 300 seconds. It may return before the run finishes; inspect `status` and
@@ -38,7 +39,7 @@ For example, the conversation can submit one request and then wait for its resul
 {
   "playbook_id": "identity-seeds",
   "inputs": { "prompt": "Clara writing in a notebook, seated, with a side braid" },
-  "mode": "balanced"
+  "reasoning_effort": "medium"
 }
 ```
 
@@ -56,7 +57,17 @@ running work. Use Stop in the Playbooks screen, or
 
 A configured default model is required by the queue worker, including for
 playbooks containing only scripts or direct tools. Model-backed steps use the
-configured runtime and selected run mode.
+configured runtime and selected reasoning level.
+
+## Reasoning levels
+
+Reasoning levels use the same configurable labels as chat. The chosen level is
+sent as the LLM completion request's `reasoning_effort` parameter on every model
+turn, and is saved with the queued work and run history. Nested playbooks inherit
+it. `prompt(file, { reasoningEffort: "low" })` can override it for one prompt.
+An empty `reasoningLevels` setting omits `reasoning_effort` from model requests
+and hides the playbook UI selector. Reasoning level does not change deterministic
+scripts, media filtering, image styles, or image-generation settings.
 
 ## Ownership and permissions
 
@@ -264,6 +275,7 @@ Options are:
 - `outputType`: `"text"` or `"json"`.
 - `systemPrompt`: override the helper's system prompt.
 - `temperature`: override its temperature.
+- `reasoningEffort`: override the run reasoning level for this prompt.
 - `timeoutSeconds`: positive seconds for this prompt invocation.
 
 Prompt-file substitution is simple literal replacement, not a JavaScript
@@ -316,7 +328,7 @@ complete raw-file result. Model-facing file reads use Clara's paged interface.
 
 Runs an existing playbook as a durable child within the current execution,
 without enqueuing it behind its waiting parent. It inherits the parent's user,
-settings, Playbooks permissions, run mode, and cancellation signal. The child
+settings, Playbooks permissions, reasoning level, and cancellation signal. The child
 has a stable run ID, its own checkpoints, logs and run history; the parent's
 history records its child run ID. Recursive calls are rejected. Recovery reuses
 a successful child's saved output or resumes an interrupted child with matching
@@ -822,7 +834,7 @@ run tool returns a durable ID; the run HTTP endpoint instead streams SSE.
   unchanged and null clears supported optional fields.
 - `GET /api/playbooks/<id>/validate`: lint the loaded definition.
 - `POST /api/playbooks/<id>/run`: start with optional `{ "inputs": {...},
-"mode": "balanced" }`; returns SSE and an `X-Playbook-Run-Id` header.
+"reasoning_effort": "medium" }`; returns SSE and an `X-Playbook-Run-Id` header.
 - `GET /api/playbooks/<id>/run`: reconnect to the active run's stream.
 - `DELETE /api/playbooks/<id>/run`: cancel its queued/running work.
 - `POST /api/playbook-queue`: explicit single or batch enqueue.

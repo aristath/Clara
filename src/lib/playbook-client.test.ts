@@ -63,6 +63,6 @@ describe("playbook run API helpers", () => {
 			vi.fn(() => Promise.resolve(new Response(null, { status: 200 }))),
 		)
 
-		await expect(startPlaybookRun("daily", "balanced")).rejects.toThrow("Empty response")
+		await expect(startPlaybookRun("daily", "medium")).rejects.toThrow("Empty response")
 	})
 })
