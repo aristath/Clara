@@ -83,6 +83,11 @@ it("authenticates telemetry and keeps eight horizontal meters clear of the compo
 			const meters = [...document.querySelectorAll(".resource-meter")]
 			return {
 				count: meters.length,
+				valuesVisible: meters.every(
+					(meter) =>
+						getComputedStyle(meter.querySelector(".resource-meter-caption > span:last-child")!).display !==
+						"none",
+				),
 				noPageOverflow: document.documentElement.scrollWidth === innerWidth,
 				composerVisible: composer.bottom <= bar.top,
 				pinned: bar.bottom === innerHeight,
@@ -104,6 +109,7 @@ it("authenticates telemetry and keeps eight horizontal meters clear of the compo
 		})
 		expect(layout).toEqual({
 			count: 8,
+			valuesVisible: true,
 			noPageOverflow: true,
 			composerVisible: true,
 			pinned: true,
@@ -114,11 +120,11 @@ it("authenticates telemetry and keeps eight horizontal meters clear of the compo
 			await page.screenshot({ path: `/tmp/clara-systembar-${width}.png`, fullPage: true })
 	}
 	offline = true
-	await page.waitForFunction(() => document.querySelectorAll('.resource-meter-led[data-lit="true"]').length === 0)
+	await page.waitForFunction(() => document.querySelectorAll('.resource-meter[data-status="stale"]').length === 8)
+	expect(await page.locator('.resource-meter-led[data-lit="true"]').count()).toBeGreaterThan(0)
+	expect(await page.getByRole("meter", { name: "GPU1 load", exact: true }).getAttribute("aria-valuenow")).toBe("80")
 	offline = false
-	await page.waitForFunction(
-		() => document.querySelector('[aria-label="CPU load"]')?.getAttribute("aria-valuenow") === "25",
-	)
+	await page.waitForFunction(() => document.querySelectorAll('.resource-meter[data-status="live"]').length === 8)
 	await page.getByLabel("Open terminal").click()
 	await page.locator(".terminal-pane").waitFor()
 	expect(

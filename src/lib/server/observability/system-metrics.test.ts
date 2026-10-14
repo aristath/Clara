@@ -19,6 +19,8 @@ const fixtures = vi.hoisted(() => ({
 						]),
 		}),
 	),
+	blockedPaths: new Set<string>(),
+	totalMemory: vi.fn(() => 32 * 1024 ** 3),
 	cpu: vi.fn(() => [{ times: { user: 100, nice: 0, sys: 100, idle: 800, irq: 0 } }]),
 }))
 vi.mock("node:child_process", () => ({
@@ -29,7 +31,7 @@ vi.mock("node:child_process", () => ({
 		{ [Symbol.for("nodejs.util.promisify.custom")]: fixtures.exec },
 	),
 }))
-vi.mock("node:os", () => ({ cpus: fixtures.cpu, totalmem: () => 32 * 1024 ** 3, freemem: () => 1 }))
+vi.mock("node:os", () => ({ cpus: fixtures.cpu, totalmem: fixtures.totalMemory, freemem: () => 1 }))
 vi.mock("node:fs/promises", () => ({
 	readdir: () => Promise.resolve(["card0", "card1", "card2", "card0-DP-1", "renderD128"]),
 	realpath: (path: string) =>
@@ -38,6 +40,10 @@ vi.mock("node:fs/promises", () => ({
 		),
 	readFile: async (path: string) => {
 		await Promise.resolve()
+		if (fixtures.blockedPaths.has(path))
+			return new Promise<string>(() => {
+				/* Simulate a stalled driver read. */
+			})
 		if (path === "/run/host/run/clara/gpu-metrics.json")
 			return JSON.stringify(
 				fixtures.hostSnapshot() ?? {
@@ -68,7 +74,9 @@ vi.mock("node:fs/promises", () => ({
 
 afterEach(() => {
 	fixtures.hostSnapshot.mockReset().mockReturnValue(null)
+	fixtures.blockedPaths.clear()
 	vi.restoreAllMocks()
+	vi.useRealTimers()
 })
 
 it("normalizes NVIDIA device identities, converts MiB to bytes, and preserves missing counters", () => {
@@ -143,24 +151,25 @@ it("accepts fresh device telemetry including idle zero and preserves missing cou
 	).toMatchObject({ loadPercent: null, loadError: "permission denied" })
 })
 
-it("rejects stale, failed, malformed, and partial-process Intel measurements", () => {
+it("rejects stale and globally failed snapshots while isolating invalid Intel devices and counters", () => {
 	const device = { id: "0000:0e:00.0", usedBytes: 100, totalBytes: 200, loadPercent: 50, loadSource: "device" }
 	expect(() => parseIntelSnapshot({ sampledAt: 1000, devices: [device] }, 10_000)).toThrow("stale")
 	expect(() => parseIntelSnapshot({ sampledAt: 20_000, devices: [device] }, 10_000)).toThrow("stale")
 	expect(() => parseIntelSnapshot({ sampledAt: 10_000, devices: [], error: "permission denied" }, 10_000)).toThrow(
 		"permission denied",
 	)
-	expect(() =>
-		parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, loadSource: "visible-processes" }] }, 10_000),
-	).toThrow("device-wide")
-	expect(() =>
-		parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, loadPercent: 101 }] }, 10_000),
-	).toThrow()
-	expect(() => parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, usedBytes: -1 }] }, 10_000)).toThrow()
-	expect(() => parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, id: "card0" }] }, 10_000)).toThrow(
-		"identity",
+	expect(
+		parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, loadSource: "visible-processes" }] }, 10_000)[0],
+	).toMatchObject({ loadPercent: null, usedBytes: 100 })
+	expect(
+		parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, loadPercent: 101 }] }, 10_000)[0],
+	).toMatchObject({ loadPercent: null, usedBytes: 100 })
+	expect(parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, usedBytes: -1 }] }, 10_000)[0]).toMatchObject(
+		{ usedBytes: null, loadPercent: 50 },
 	)
-	expect(() => parseIntelSnapshot({ sampledAt: 10_000, devices: [{}] }, 10_000)).toThrow()
+	expect(
+		parseIntelSnapshot({ sampledAt: 10_000, devices: [{ ...device, id: "card0" }, {}, device] }, 10_000),
+	).toEqual([expect.objectContaining({ id: device.id, loadPercent: 50 })])
 })
 
 it("keeps fresh VRAM but reports unavailable load when the host sample is stale", async () => {
@@ -174,4 +183,81 @@ it("keeps fresh VRAM but reports unavailable load when the host sample is stale"
 		loadError: "Intel telemetry sample is stale",
 		memory: { loadPercent: 50 },
 	})
+})
+
+it("isolates a stalled device counter while retaining fresh memory and other devices, then retries", async () => {
+	vi.useFakeTimers()
+	vi.resetModules()
+	const { readSystemMetrics: read } = await import("./system-metrics")
+	fixtures.blockedPaths.add("/sys/class/drm/card1/device/gpu_busy_percent")
+	const reading = read()
+	await vi.advanceTimersByTimeAsync(1000)
+	const result = await reading
+	expect(result.gpus.find((gpu) => gpu.id === "0000:10:00.0")?.loadPercent).toBeNull()
+	expect(result.gpus.find((gpu) => gpu.id === "0000:10:00.0")?.memory.loadPercent).toBeGreaterThan(0)
+	expect(result.gpus.find((gpu) => gpu.id === "0000:01:00.0")?.loadPercent).toBe(88)
+	expect(result.gpus.find((gpu) => gpu.id === "0000:0e:00.0")?.loadPercent).toBe(10)
+	expect(result.ram.loadPercent).toBe(50)
+	fixtures.blockedPaths.clear()
+	await vi.advanceTimersByTimeAsync(2000)
+	expect((await read()).gpus.find((gpu) => gpu.id === "0000:10:00.0")?.loadPercent).toBe(35)
+})
+
+it("isolates a permanently hanging NVIDIA command and releases the shared sample for retries", async () => {
+	vi.useFakeTimers()
+	vi.resetModules()
+	const { readSystemMetrics: read } = await import("./system-metrics")
+	fixtures.exec.mockImplementationOnce(
+		() =>
+			new Promise(() => {
+				/* Simulate a process that never returns. */
+			}),
+	)
+	const reading = read()
+	expect(read()).toBe(reading)
+	await vi.advanceTimersByTimeAsync(2100)
+	const result = await reading
+	expect(result.gpus.find((gpu) => gpu.id === "0000:01:00.0")?.loadPercent).toBeNull()
+	expect(result.gpus.find((gpu) => gpu.id === "0000:0e:00.0")?.loadPercent).toBe(10)
+	expect(result.gpus.find((gpu) => gpu.id === "0000:10:00.0")?.loadPercent).toBe(35)
+	expect(result.ram.loadPercent).toBe(50)
+	await vi.advanceTimersByTimeAsync(2000)
+	expect((await read()).gpus.find((gpu) => gpu.id === "0000:01:00.0")?.loadPercent).toBe(88)
+})
+
+it("keeps GPU readings when RAM or CPU sampling fails and recovers the failed sources", async () => {
+	vi.resetModules()
+	const { readSystemMetrics: read } = await import("./system-metrics")
+	fixtures.totalMemory.mockImplementationOnce(() => {
+		throw new Error("RAM read failed")
+	})
+	fixtures.cpu.mockImplementationOnce(() => {
+		throw new Error("CPU read failed")
+	})
+	const result = await read()
+	expect(result.cpuLoadPercent).toBeNull()
+	expect(result.ram.loadPercent).toBeNull()
+	expect(result.gpus.map((gpu) => gpu.loadPercent)).toEqual([88, 10, 35])
+	vi.useFakeTimers()
+	await vi.advanceTimersByTimeAsync(2000)
+	expect((await read()).ram.loadPercent).toBe(50)
+})
+
+it("keeps healthy Intel devices and a healthy load when another device or memory field is malformed", () => {
+	const good = { id: "0000:0e:00.0", usedBytes: 100, totalBytes: 200, loadPercent: 80, loadSource: "device" }
+	const result = parseIntelSnapshot(
+		{
+			sampledAt: 10_000,
+			devices: [
+				null,
+				{ id: "invalid" },
+				{ ...good, usedBytes: "invalid" },
+				{ ...good, id: "0000:0f:00.0", loadPercent: 0 },
+			],
+		},
+		10_000,
+	)
+	expect(result).toHaveLength(2)
+	expect(result[0]).toMatchObject({ loadPercent: 80, usedBytes: null, totalBytes: 200 })
+	expect(result[1]).toMatchObject({ loadPercent: 0, loadSource: "device" })
 })

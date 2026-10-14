@@ -12,17 +12,38 @@ let cached: SystemMetrics | null = null
 let pending: Promise<SystemMetrics> | null = null
 
 function cpuTimes() {
-	return cpus().reduce(
-		(sum, cpu) => ({
-			idle: sum.idle + cpu.times.idle,
-			total: sum.total + Object.values(cpu.times).reduce((a, b) => a + b, 0),
-		}),
-		{ idle: 0, total: 0 },
-	)
+	try {
+		return cpus().reduce(
+			(sum, cpu) => ({
+				idle: sum.idle + cpu.times.idle,
+				total: sum.total + Object.values(cpu.times).reduce((a, b) => a + b, 0),
+			}),
+			{ idle: 0, total: 0 },
+		)
+	} catch {
+		return null
+	}
+}
+
+/** A failed or stalled source yields missing readings, without blocking its neighbours. */
+async function collect<T>(read: () => Promise<T> | T, fallback: T, timeoutMs = 2000): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined
+	try {
+		return await Promise.race([
+			Promise.resolve()
+				.then(read)
+				.catch(() => fallback),
+			new Promise<T>((resolve) => {
+				timer = setTimeout(() => resolve(fallback), timeoutMs)
+			}),
+		])
+	} finally {
+		clearTimeout(timer)
+	}
 }
 
 export function utilization(used: number | null, total: number | null): number | null {
-	return used !== null && total !== null && Number.isFinite(used) && Number.isFinite(total) && total > 0
+	return used !== null && total !== null && Number.isFinite(used) && used >= 0 && Number.isFinite(total) && total > 0
 		? Math.max(0, Math.min(100, (used / total) * 100))
 		: null
 }
@@ -32,9 +53,10 @@ function memory(usedBytes: number | null, totalBytes: number | null): SystemMemo
 }
 
 async function readText(path: string): Promise<string | null> {
-	return readFile(path, "utf8").then(
-		(value) => value.trim(),
-		() => null,
+	return collect(
+		() => readFile(path, { encoding: "utf8", signal: AbortSignal.timeout(750) }).then((value) => value.trim()),
+		null,
+		750,
 	)
 }
 
@@ -44,7 +66,7 @@ async function readNumber(path: string): Promise<number | null> {
 }
 
 function percent(value: number | null): number | null {
-	return value !== null && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null
+	return value !== null && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null
 }
 
 export function parseNvidiaMetrics(csv: string): SystemGpuMetric[] {
@@ -94,7 +116,7 @@ interface IntelMetric {
 	loadError?: string | null
 }
 
-/** Host samples must be complete, recent and explicitly device-wide. */
+/** Validate the snapshot clock, then isolate failures to their device or counter. */
 export function parseIntelSnapshot(value: unknown, now = Date.now()): IntelMetric[] {
 	if (!value || typeof value !== "object") throw new Error("Invalid Intel telemetry file")
 	const snapshot = value as { sampledAt?: unknown; devices?: unknown; error?: unknown }
@@ -106,26 +128,30 @@ export function parseIntelSnapshot(value: unknown, now = Date.now()): IntelMetri
 		throw new Error(typeof snapshot.error === "string" ? snapshot.error : "Intel telemetry collection failed")
 	if (!Array.isArray(snapshot.devices) || !snapshot.devices.length)
 		throw new Error("No Intel device telemetry available")
-	return snapshot.devices.map((value: unknown) => {
-		if (!value || typeof value !== "object") throw new Error("Invalid Intel device telemetry")
+	return snapshot.devices.flatMap((value: unknown) => {
+		if (!value || typeof value !== "object") return []
 		const device = value as IntelMetric
-		if (typeof device.id !== "string" || !/^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/.test(device.id))
-			throw new Error("Invalid Intel device identity")
-		for (const key of ["usedBytes", "totalBytes", "loadPercent"] as const) {
-			if (
-				device[key] !== null &&
-				(typeof device[key] !== "number" || !Number.isFinite(device[key]) || device[key] < 0)
-			)
-				throw new Error("Invalid Intel telemetry counter")
-		}
-		if (device.loadPercent !== null && (device.loadPercent > 100 || device.loadSource !== "device"))
-			throw new Error("Intel load is not a device-wide counter")
-		return {
-			...device,
-			loadSource: device.loadPercent === null ? null : ("device" as const),
-			loadError:
-				device.loadPercent === null ? (device.loadError ?? "Intel engine activity counters unavailable") : null,
-		}
+		if (typeof device.id !== "string" || !/^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/.test(device.id)) return []
+		const counter = (value: unknown) =>
+			typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null
+		const measuredLoad = counter(device.loadPercent)
+		const loadPercent =
+			measuredLoad !== null && measuredLoad <= 100 && device.loadSource === "device" ? measuredLoad : null
+		return [
+			{
+				id: device.id,
+				usedBytes: counter(device.usedBytes),
+				totalBytes: counter(device.totalBytes),
+				loadPercent,
+				loadSource: loadPercent === null ? null : ("device" as const),
+				loadError:
+					loadPercent === null
+						? typeof device.loadError === "string"
+							? device.loadError
+							: "Intel engine activity counters unavailable"
+						: null,
+			},
+		]
 	})
 }
 
@@ -164,18 +190,16 @@ async function intelMetrics(): Promise<IntelMetric[]> {
 }
 
 async function readGpus(): Promise<SystemGpuMetric[]> {
-	const cards = (await readdir("/sys/class/drm").catch(() => [])).filter((name) => /^card\d+$/.test(name))
-	const vendors = await Promise.all(cards.map((card) => readText(`/sys/class/drm/${card}/device/vendor`)))
-	const [nvidia, intel] = await Promise.all([nvidiaMetrics(), vendors.includes("0x8086") ? intelMetrics() : []])
-	const others = await Promise.all(
-		cards.map(async (card, index): Promise<SystemGpuMetric | null> => {
+	const nvidiaRead = collect(nvidiaMetrics, [])
+	const cards = (await collect(() => readdir("/sys/class/drm"), [], 1500)).filter((name) => /^card\d+$/.test(name))
+	let intelRead: Promise<IntelMetric[]> | undefined
+	const devices = cards.map((card) =>
+		collect(async (): Promise<SystemGpuMetric | null> => {
 			const path = `/sys/class/drm/${card}/device`
-			const id = await realpath(path).then(
-				(path) => path.split("/").at(-1)!,
-				() => card,
-			)
-			if (nvidia.some((gpu) => gpu.id === id)) return null
-			const vendor = vendors[index]
+			const [devicePath, vendor] = await Promise.all([realpath(path), readText(`${path}/vendor`)])
+			if (!vendor) return null
+			const id = devicePath.split("/").at(-1)!
+			const intel = vendor === "0x8086" ? await (intelRead ??= collect(intelMetrics, [])) : []
 			const [vramUsed, vramTotal, gttUsed, gttTotal, busy] = await Promise.all([
 				readNumber(`${path}/mem_info_vram_used`),
 				readNumber(`${path}/mem_info_vram_total`),
@@ -184,7 +208,6 @@ async function readGpus(): Promise<SystemGpuMetric[]> {
 				readNumber(`${path}/gpu_busy_percent`),
 			])
 			const intelMetric = intel.find((gpu) => gpu.id === id)
-			// AMD APUs expose a small reserved VRAM aperture plus shared GTT memory.
 			const integrated =
 				vendor === "0x1002"
 					? vramTotal !== null && vramTotal <= 1024 ** 3
@@ -220,23 +243,31 @@ async function readGpus(): Promise<SystemGpuMetric[]> {
 						}
 					: {}),
 			}
-		}),
+		}, null),
 	)
-	return [...nvidia, ...others.filter((gpu): gpu is SystemGpuMetric => gpu !== null)].sort(
-		(a, b) => Number(a.integrated) - Number(b.integrated) || a.id.localeCompare(b.id),
-	)
+	const [nvidia, others] = await Promise.all([nvidiaRead, Promise.all(devices)])
+	return [
+		...nvidia,
+		...others.filter((gpu): gpu is SystemGpuMetric => gpu !== null && !nvidia.some((item) => item.id === gpu.id)),
+	].sort((a, b) => Number(a.integrated) - Number(b.integrated) || a.id.localeCompare(b.id))
 }
 
-async function sample(): Promise<SystemMetrics> {
-	const [gpus, meminfo] = await Promise.all([readGpus(), readText("/proc/meminfo")])
-	const current = cpuTimes()
-	const elapsed = current.total - previousCpu.total
-	const cpuLoadPercent = elapsed > 0 ? utilization(elapsed - (current.idle - previousCpu.idle), elapsed) : null
-	previousCpu = current
+async function readMemory(): Promise<SystemMemoryMetric> {
+	const meminfo = await readText("/proc/meminfo")
 	const total = totalmem()
 	const availableKiB = meminfo?.match(/^MemAvailable:\s+(\d+)\s+kB/m)?.[1]
 	const available = availableKiB === undefined ? freemem() : Number(availableKiB) * 1024
-	return { sampledAt: Date.now(), cpuLoadPercent, ram: memory(total - available, total), gpus }
+	return memory(total - available, total)
+}
+
+async function sample(): Promise<SystemMetrics> {
+	const [gpus, ram] = await Promise.all([readGpus(), collect(readMemory, memory(null, null))])
+	const current = cpuTimes()
+	const elapsed = current && previousCpu ? current.total - previousCpu.total : 0
+	const cpuLoadPercent =
+		current && previousCpu && elapsed > 0 ? utilization(elapsed - (current.idle - previousCpu.idle), elapsed) : null
+	if (current) previousCpu = current
+	return { sampledAt: Date.now(), cpuLoadPercent, ram, gpus }
 }
 
 /** Coalesce all browsers into a single bounded host sample per interval. */
