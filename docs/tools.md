@@ -84,7 +84,7 @@ reason; opening it retries connection without disturbing healthy servers.
 - Voice: host microphone discovery/capture, recorded transcription, speech,
   cloning, and breathing. See [voice](voice.md) and [breathing](breathing.md).
 - Cooking: thirteen local Epicure tools. See [cooking](cooking.md).
-- Models: `call_slm` for stateless decisions and extraction on the B60. See [small decision model](slm.md).
+- Models: `call_slm` for general text tasks on the B60. See [small language model](slm.md).
 - Email: the complete Himalaya native command catalog and process/reply helpers.
   See [Himalaya](himalaya.md).
 - Phone: approved notification/contact/context/health reads and durable reviewed

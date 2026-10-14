@@ -1,89 +1,70 @@
-# Small decision model
+# Small language model
 
-`call_slm` sends a self-contained text task to Qwen3.5-2B MTP on the Intel Arc
-Pro B60. It is intended for quick playbook decisions, routing, classification,
-and extraction. It does not use Clara's main conversational model, identity,
-history, memories, tools, or media inputs.
+`call_slm` sends text to Qwen3.5-2B MTP on the Intel Arc Pro B60. Use it for
+any text task: comparison, writing, translation, classification, extraction,
+or whatever a playbook needs. Each call receives only the supplied input.
 
 ## Tool contract
 
-Required:
+- `prompt`: required text to send to the model.
+- `system_prompt`: optional system instruction, passed verbatim. None is injected
+  when omitted.
+- `max_tokens`: optional positive integer limiting generated tokens. When omitted,
+  the native server default applies; there is no tool-specific 256-token cap.
+- `temperature`: optional nonnegative sampling temperature. When omitted, the
+  native server default applies.
+- `thinking`: optional boolean, default `false` for speed. Set `true` to enable
+  model thinking; separated reasoning is returned in `data.reasoning`.
 
-- `prompt`: task, evidence, and decision criteria; 1–48000 characters.
-
-Optional:
-
-- `system_prompt`: task-specific instructions; 1–8000 characters. Defaults to
-  a concise decision assistant using the supplied evidence.
-- `output_type`: `json` (default) or `text`.
-- `json_schema`: a self-contained JSON Schema, at most 16000 serialized
-  characters; requires JSON output. External references are rejected.
-- `max_tokens`: 1–4096, default 256.
-- `temperature`: 0–2, default 0. Greedy sampling is not an accuracy guarantee.
-
-The dedicated context is 16384 tokens, including input and output. Character
-limits do not guarantee that a prompt fits that token budget. Oversize contexts
-fail rather than silently discarding evidence. Thinking is disabled. No vision
-projector is loaded; this service is deliberately text-only.
+Ask for any response format in the prompt. There is no `output_type`, JSON schema,
+constrained decoding, parsing, repair, or validation of the model's answer.
+Prose, CSV, JSON (including malformed JSON), whitespace, and empty answers pass
+through unchanged. Token-limited answers are returned with `finish_reason: "length"`
+instead of failing the call. The caller decides how to interpret the response.
 
 Successful results have `ok: true` and `data` containing:
 
-- `output`: the parsed JSON object or final text string.
+- `output`: the model's text, unchanged.
+- `finish_reason`: the native completion reason, such as `stop` or `length`.
+- `reasoning`: separated model reasoning, when present.
 - `model`: `qwen3.5-2b-mtp`.
 - `usage`: `prompt_tokens` and `completion_tokens`.
 - `elapsed_ms`: server time including cold startup when necessary.
 
-JSON decoding is constrained by llama.cpp and parsed strictly. A supplied schema
-also validates the completed object. There is no JSON repair. Empty answers,
-truncated output, invalid JSON, and schema violations fail the call. They never
-become an affirmative or negative verdict. HTTP/network failures are reported;
-there is no automatic retry or fallback to the main model.
-
-Structured output validates shape, not truth. Supply explicit decision criteria
-and handle insufficient evidence deliberately. A short evidence explanation
-before the verdict can help with decisions that need more than label selection.
-Evaluate the model on the actual playbook's cases before relying on its judgments.
+The runtime currently has a 16384-token context for input and output and accepts
+text inputs. Context overflow, unavailable GPU, and transport/runtime errors are
+reported as errors. There is no automatic retry or fallback to the main model.
 
 ## Calling from a playbook
 
-Use the structured helper so branching reads the actual output rather than
-parsing the human-readable tool result envelope:
+The task and response format belong in the caller's prompt:
 
 ```javascript
 const result = await toolResult(
   "call_slm",
   {
-    prompt: `Decide whether the supplied evidence supports the claim.
-Explain the evidence briefly before selecting supported, contradicted, or unknown.
-Missing evidence means unknown.
+    prompt: `Do these two paragraphs describe the same event? Explain briefly.
 
-Claim: ${process.env.claim}
-Evidence: ${process.env.evidence}`,
-    json_schema: {
-      type: "object",
-      properties: {
-        reason: { type: "string", maxLength: 240 },
-        verdict: {
-          type: "string",
-          enum: ["supported", "contradicted", "unknown"],
-        },
-      },
-      required: ["reason", "verdict"],
-      additionalProperties: false,
-    },
-    max_tokens: 128,
+${process.env.firstParagraph}
+
+${process.env.secondParagraph}`,
+    max_tokens: 512,
+    temperature: 0,
   },
   { durable: true },
 )
 if (!result.ok) throw new Error(result.text)
-const decision = result.data.output
-await finish({ ok: true, text: JSON.stringify(decision), data: { decision } })
+const answer = result.data.output
+await finish({ ok: true, text: answer, data: { answer } })
 ```
 
-This does not invoke the main model to choose the tool. The usual Playbooks
+Other prompts can ask for a poem, CSV, translation, or a short label. A JSON request
+also returns text; the playbook chooses whether and how to parse it.
+
+This invokes the tool directly without a main-model turn. The usual Playbooks
 permission profile and checkpoint rules apply. See [playbooks](playbooks.md).
-The tool defaults to synchronous `wait` execution and uses the shared host B60
-resource. It remains available through normal tool discovery in chat.
+The tool uses synchronous `wait` execution and the shared host B60 resource.
+It is also available through normal tool discovery in chat.
 
 ## GPU residency and cancellation
 
@@ -92,10 +73,10 @@ starts the dedicated llama.cpp worker with all model layers on `SYCL0` and MTP
 speculative decoding. It verifies that `SYCL0` is the B60; there is no CPU or
 other-GPU fallback.
 
-The worker remains warm for up to 60 idle seconds to serve bursts of decisions.
-Cold startup is included in `elapsed_ms` and can dominate a short decision.
+The worker remains warm for up to 60 idle seconds to serve bursts of calls.
+Cold startup is included in `elapsed_ms` and can dominate a short response.
 Clara's other B60 tools request release of an idle worker before executing when
-`SLM_BASE_URL` is configured. An active judge is not interrupted by that request.
+`SLM_BASE_URL` is configured. An active inference is not interrupted by that request.
 The native worker must exit before its GPU reservations are released.
 
 Two existing host locks protect coexistence with image, speech, and video
@@ -157,19 +138,18 @@ logs live at `~/clara-slm-b60/llama-server.log`.
 
 ## Verification
 
-Normal tool tests mock HTTP and never load a model. Python tests cover schema
-validation, lock contention, cancellation cleanup, and idle release:
+Normal tool tests mock HTTP and never load a model. Python tests cover verbatim responses, caller controls, lock contention, cancellation cleanup, and idle release:
 
 ```sh
 uv run --python 3.12 \
   --with fastapi==0.115.12 --with uvicorn==0.34.2 \
-  --with httpx==0.28.1 --with jsonschema==4.23.0 \
+  --with httpx==0.28.1 \
   python -m unittest scripts/tests/test_clara_slm.py
 ```
 
-The explicit host qualification runs real B60 inference, checks English and
-Greek decisions, text output, truncation failure, context overflow, both shared
-locks, cancellation, and recovery. Run it when the B60 is available:
+The explicit host qualification runs real B60 inference, checks free-form prose,
+CSV, token-limited partial output, context overflow, both shared locks,
+cancellation, and recovery. Run it when the B60 is available:
 
 ```sh
 python3 ~/clara/scripts/tests/live_clara_slm.py

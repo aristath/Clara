@@ -10,7 +10,8 @@ afterEach(() => {
 
 const answer = {
 	model: "qwen3.5-2b-mtp",
-	output: { accept: true },
+	output: "These two paragraphs describe the same event.",
+	finish_reason: "stop",
 	usage: { prompt_tokens: 30, completion_tokens: 6 },
 	elapsed_ms: 120,
 }
@@ -19,46 +20,64 @@ it("exposes a described synchronous tool using the shared media resource", () =>
 	const definition = getBuiltinToolDefinitions().find(
 		(tool) => tool.type === "function" && tool.function.name === "call_slm",
 	)
-	expect(definition?.type === "function" && definition.function.description).toContain("Stateless")
+	expect(definition?.type === "function" && definition.function.description).toContain("text unchanged")
 	expect(getBuiltinToolCatalog().find((tool) => tool.name === "call_slm")?.category).toBe("Models")
 	expect(resolveExecutionMode("call_slm", {}, {})).toBe("wait")
 	expect(executionResources("call_slm", {}, "one")).toEqual(executionResources("generate_image", {}, "two"))
 })
 
-it("calls only the dedicated backend with normalized arguments and parsed output", async () => {
+it("forwards caller controls without adding task or format defaults", async () => {
 	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(answer))
 	vi.stubGlobal("fetch", fetch)
 	vi.stubEnv("SLM_BASE_URL", "http://127.0.0.1:18897/")
-	const schema = {
-		type: "object",
-		required: ["accept"],
-		properties: { accept: { type: "boolean" } },
-		additionalProperties: false,
-	}
 	const result = await callBuiltinTool("call_slm", {
-		prompt: "Check this evidence",
-		max_tokens: "64",
-		temperature: "0",
-		json_schema: schema,
+		prompt: "Write a poem",
+		system_prompt: "Answer in Greek",
+		max_tokens: "8192",
+		temperature: "0.7",
+		thinking: "true",
 	})
 	expect(result).toMatchObject({ ok: true, data: answer })
 	expect(fetch).toHaveBeenCalledOnce()
 	const [url, request] = fetch.mock.calls[0]
 	expect(url).toBe("http://127.0.0.1:18897/generate")
 	expect(JSON.parse(request!.body as string)).toEqual({
-		prompt: "Check this evidence",
-		max_tokens: 64,
-		temperature: 0,
-		output_type: "json",
-		json_schema: schema,
+		prompt: "Write a poem",
+		system_prompt: "Answer in Greek",
+		max_tokens: 8192,
+		temperature: 0.7,
+		thinking: true,
 	})
-	expect(JSON.parse(request!.body as string)).not.toHaveProperty("tools")
 })
 
-it("supports plain text decisions", async () => {
-	vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ...answer, output: "ACCEPT" })))
-	expect(await callBuiltinTool("call_slm", { prompt: "Reply ACCEPT", output_type: "text" })).toMatchObject({
-		data: { output: "ACCEPT" },
+it.each(["ordinary prose", "name,score\nAlex,7\n", '{"unfinished":', "[]", "", "  yes\n"])(
+	"returns model text verbatim, including incomplete JSON and whitespace",
+	async (output) => {
+		const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ ...answer, output }))
+		vi.stubGlobal("fetch", fetch)
+		expect(await callBuiltinTool("call_slm", { prompt: "Use whatever format I ask for" })).toMatchObject({
+			data: { output },
+		})
+		expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({ prompt: "Use whatever format I ask for" })
+	},
+)
+
+it("returns partial output and reasoning instead of failing a token-limited call", async () => {
+	vi.stubGlobal(
+		"fetch",
+		vi.fn().mockResolvedValue(
+			Response.json({
+				...answer,
+				output: "partial",
+				finish_reason: "length",
+				reasoning: "Working it out",
+				usage: { prompt_tokens: 10, completion_tokens: 0 },
+			}),
+		),
+	)
+	expect(await callBuiltinTool("call_slm", { prompt: "Think", thinking: true })).toMatchObject({
+		ok: true,
+		data: { output: "partial", finish_reason: "length", reasoning: "Working it out" },
 	})
 })
 
@@ -68,20 +87,15 @@ it.each([
 	{ prompt: "x", max_tokens: 1.5 },
 	{ prompt: "x", temperature: -1 },
 	{ prompt: "x", temperature: Infinity },
-	{ prompt: "x", output_type: "yaml" },
-	{ prompt: "x", output_type: "text", json_schema: {} },
-	{ prompt: "x", json_schema: [] },
-	{ prompt: "x", json_schema: { description: "x".repeat(16001) } },
-	{ prompt: "x".repeat(48001) },
-	{ prompt: "x", system_prompt: "x".repeat(8001) },
-])("rejects invalid input before inference", async (args) => {
+	{ prompt: "x", thinking: "maybe" },
+])("rejects invalid parameter types before inference", async (args) => {
 	const fetch = vi.fn()
 	vi.stubGlobal("fetch", fetch)
 	await expect(callBuiltinTool("call_slm", args)).rejects.toThrow()
 	expect(fetch).not.toHaveBeenCalled()
 })
 
-it.each([409, 422, 502])("reports HTTP %s without retrying or inventing a decision", async (status) => {
+it.each([409, 422, 502])("reports HTTP %s without retrying", async (status) => {
 	const fetch = vi.fn().mockResolvedValue(Response.json({ detail: "failed" }, { status }))
 	vi.stubGlobal("fetch", fetch)
 	await expect(callBuiltinTool("call_slm", { prompt: "judge" })).rejects.toThrow(
@@ -92,10 +106,10 @@ it.each([409, 422, 502])("reports HTTP %s without retrying or inventing a decisi
 
 it.each([
 	{ ...answer, model: "main-model" },
-	{ ...answer, output: '{"accept":true}' },
+	{ ...answer, output: { accept: true } },
 	{ ...answer, output: [] },
 	{ ...answer, usage: { prompt_tokens: -1, completion_tokens: 5 } },
-	{ ...answer, usage: { prompt_tokens: 1, completion_tokens: 0 } },
+	{ ...answer, usage: { prompt_tokens: 1, completion_tokens: -1 } },
 	{ ...answer, elapsed_ms: null },
 ])("rejects malformed backend success responses", async (value) => {
 	vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(value)))
@@ -129,7 +143,7 @@ it("bounds response bodies", async () => {
 	await expect(callBuiltinTool("call_slm", { prompt: "judge" })).rejects.toThrow(/exceeds/)
 })
 
-it("releases idle judge residency before media and rejects an unconfirmed handoff", async () => {
+it("releases idle model residency before media and rejects an unconfirmed handoff", async () => {
 	vi.stubEnv("SLM_BASE_URL", "http://127.0.0.1:8897")
 	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ resident: false }))
 	vi.stubGlobal("fetch", fetch)

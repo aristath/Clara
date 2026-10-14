@@ -3,20 +3,21 @@ export const SLM_MODEL = "qwen3.5-2b-mtp"
 export interface SlmOptions {
 	prompt: string
 	system_prompt?: string
-	output_type?: "text" | "json"
-	json_schema?: Record<string, unknown>
 	max_tokens?: number
 	temperature?: number
+	thinking?: boolean
 }
 
 export interface SlmResponse {
 	model: string
-	output: string | Record<string, unknown>
+	output: string
+	finish_reason: string | null
+	reasoning?: string
 	usage: { prompt_tokens: number; completion_tokens: number }
 	elapsed_ms: number
 }
 
-/** Release an idle resident judge before another Clara tool uses the B60. */
+/** Release an idle resident model before another Clara tool uses the B60. */
 export async function releaseSlmForMedia(signal?: AbortSignal): Promise<void> {
 	if (!process.env.SLM_BASE_URL) return
 	const response = await fetch(`${process.env.SLM_BASE_URL.replace(/\/$/, "")}/release`, {
@@ -60,16 +61,15 @@ export async function callSlm(options: SlmOptions, signal?: AbortSignal): Promis
 		throw new Error(`SLM backend HTTP ${response.status}: ${Buffer.concat(chunks).toString("utf8").slice(0, 500)}`)
 	}
 	const data = JSON.parse(Buffer.concat(chunks).toString("utf8")) as SlmResponse
-	const json = (options.output_type ?? "json") === "json"
 	if (
 		data?.model !== SLM_MODEL ||
-		(json
-			? !data.output || typeof data.output !== "object" || Array.isArray(data.output)
-			: typeof data.output !== "string" || !data.output.trim()) ||
+		typeof data.output !== "string" ||
+		(data.finish_reason !== null && typeof data.finish_reason !== "string") ||
+		(data.reasoning !== undefined && typeof data.reasoning !== "string") ||
 		!Number.isSafeInteger(data.usage?.prompt_tokens) ||
 		data.usage.prompt_tokens < 0 ||
 		!Number.isSafeInteger(data.usage?.completion_tokens) ||
-		data.usage.completion_tokens < 1 ||
+		data.usage.completion_tokens < 0 ||
 		!Number.isFinite(data.elapsed_ms) ||
 		data.elapsed_ms < 0
 	)
