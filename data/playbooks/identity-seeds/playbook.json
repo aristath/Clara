@@ -1,0 +1,6 @@
+{
+	"name": "Identity images from prompt",
+	"description": "Pick up to three identity-seed images for a scene. Requires inputs.prompt: the scene or animation prompt. Returns a JSON array of ranked image records.",
+	"tags": ["REQUIRES-INPUT"],
+	"cwd": "@/playbooks/artifacts/{{playbook-id}}"
+}

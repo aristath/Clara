@@ -38,6 +38,7 @@ function makeRuntime(
 		workDir,
 		workspace: workDir,
 		playbookId: "probe-playbook",
+		runId: "probe-run",
 		runMode: "balanced",
 		toolPermissionScope: { profile: "playbooks", settings: {} } as never,
 		toolContext: {},
@@ -252,9 +253,12 @@ async function driveEnv(
 
 it("provides the playbook identity", async () => {
 	const logs: string[] = []
-	const { playbookDir, workDir } = setup('console.log(playbook.id, playbook.dir); await run("echo.sh")', {
-		"echo.sh": "printf done",
-	})
+	const { playbookDir, workDir } = setup(
+		'console.log(playbook.id, playbook.dir, playbook.cwd, playbook.runId); await run("echo.sh")',
+		{
+			"echo.sh": "printf done",
+		},
+	)
 	expect(await drive(playbookDir, workDir, logs)).toBe("done")
-	expect(logs.join("\n")).toContain(`probe-playbook ${playbookDir}`)
+	expect(logs.join("\n")).toContain(`probe-playbook ${playbookDir} ${workDir} probe-run`)
 })

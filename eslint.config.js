@@ -53,9 +53,9 @@ export default tseslint.config(
 		languageOptions: { sourceType: "module", globals: { ...globals.browser } },
 	},
 
-	// Node JS — the kiosk server, build scripts, root config files, and task step
-	// scripts. Task step files (.mjs) run as real Node subprocesses via the runner;
-	// only the orchestrator `task.js` runs in the VM sandbox (it declares its
+	// Node JS — the kiosk server, build scripts, root config files, and playbook
+	// scripts. Helper files (.mjs) run as real Node subprocesses via the runner;
+	// the orchestrator `playbook.js` runs in the VM (it declares its
 	// injected globals inline instead).
 	{
 		files: [
@@ -63,7 +63,7 @@ export default tseslint.config(
 			"apps/*/scripts/**/*.{js,mjs}",
 			"scripts/**/*.{js,mjs}",
 			"packages/**/*.{js,mjs,cjs}",
-			"data/tasks/**/*.mjs",
+			"data/playbooks/**/*.{js,mjs}",
 			"*.{js,mjs,cjs}",
 		],
 		languageOptions: { globals: { ...globals.node } },
