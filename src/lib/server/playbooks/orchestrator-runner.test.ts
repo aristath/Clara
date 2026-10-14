@@ -250,12 +250,11 @@ async function driveEnv(
 	return r.value
 }
 
-it("provides the canonical playbook identity and keeps existing user script identity usable", async () => {
+it("provides the playbook identity", async () => {
 	const logs: string[] = []
-	const { playbookDir, workDir } = setup(
-		'console.log(playbook.id, playbook.dir, task.id === playbook.id); await run("echo.sh")',
-		{ "echo.sh": "printf done" },
-	)
+	const { playbookDir, workDir } = setup('console.log(playbook.id, playbook.dir); await run("echo.sh")', {
+		"echo.sh": "printf done",
+	})
 	expect(await drive(playbookDir, workDir, logs)).toBe("done")
-	expect(logs.join("\n")).toContain(`probe-playbook ${playbookDir} true`)
+	expect(logs.join("\n")).toContain(`probe-playbook ${playbookDir}`)
 })

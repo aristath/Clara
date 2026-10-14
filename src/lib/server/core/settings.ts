@@ -194,8 +194,7 @@ function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefi
 
 function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefined {
 	if (!isRecord(value)) return undefined
-	const id = value.playbookId ?? value.taskId
-	const playbookId = typeof id === "string" ? id.trim() : ""
+	const playbookId = typeof value.playbookId === "string" ? value.playbookId.trim() : ""
 	return playbookId ? { playbookId } : undefined
 }
 

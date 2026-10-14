@@ -292,20 +292,6 @@ export async function* runOrchestrator(
 		args?: Record<string, unknown>,
 		options?: { timeoutSeconds?: number },
 	): Promise<string> {
-		// Keep existing user scripts callable while exposing only canonical tool names.
-		const canonical = new Map([
-			["list_tasks", "list_playbooks"],
-			["run_task", "run_playbook"],
-			["read_task_run", "read_playbook_run"],
-		]).get(name)
-		if (canonical) {
-			if (name === "run_task") {
-				const { task_id, task, ...rest } = args ?? {}
-				args = { ...rest, playbook_id: rest.playbook_id ?? task_id ?? task }
-			}
-			name = canonical
-		}
-
 		logFn("orchestrator_tool", name, JSON.stringify(args ?? {}, null, 2))
 		assertToolAllowed(toolPermissionScope, name)
 
@@ -416,7 +402,6 @@ export async function* runOrchestrator(
 		"tool",
 		"magi",
 		"playbook",
-		"task", // Compatibility for existing user-owned orchestrators.
 	] as const
 	const wrapped = `(async function (${paramNames.join(", ")}) {\n${source}\n})`
 
@@ -440,7 +425,6 @@ export async function* runOrchestrator(
 				ctx.run,
 				ctx.tool,
 				ctx.magi,
-				ctx.playbook,
 				ctx.playbook,
 			)
 		} catch (err) {

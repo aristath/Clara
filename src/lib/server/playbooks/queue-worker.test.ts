@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { PlaybookRunInput, PlaybookRunPatch, WorkItem } from "../core/app-db"
 import type { PlaybookDefinition } from "$lib/types/playbook"
+import { playbookContentHash } from "./hash"
 
 const appHandle = vi.hoisted(() => ({
 	recoverInterruptedWorkItems: vi.fn(),
@@ -359,6 +360,47 @@ describe("playbook queue worker", () => {
 
 		expect(fireHookMock).toHaveBeenCalledWith("soul-update", "queued-run")
 		expect(appHandle.finishWorkItem).toHaveBeenCalledWith("queued-run", "done", null)
+	})
+
+	it("rejects a changed tool path before replaying completed work", async () => {
+		const item = workItem({ id: "resume-path-change" })
+		const original: PlaybookDefinition = {
+			...playbook,
+			steps: [
+				{ id: "read", type: "tool", config: { tool: "read_file", args: { path: "/srv/tasks/input.json" } } },
+			],
+		}
+		getPlaybookMock.mockReturnValue({
+			...original,
+			steps: [
+				{
+					id: "read",
+					type: "tool",
+					config: { tool: "read_file", args: { path: "/srv/playbooks/input.json" } },
+				},
+			],
+		})
+		appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
+		appHandle.markWorkItemRunning.mockReturnValue(item)
+		appHandle.getPlaybookRun.mockReturnValue({
+			id: item.id,
+			playbookHash: playbookContentHash(original),
+			startedAt: 1234,
+			error: null,
+		})
+		appHandle.listPlaybookRunSteps.mockReturnValue([{ stepId: "read", status: "succeeded" }])
+		const { ensurePlaybookQueueStarted } = await loadQueueWorker()
+
+		await ensurePlaybookQueueStarted()
+		await settleQueueWorker()
+
+		expect(pumpRunMock).not.toHaveBeenCalled()
+		expect(appHandle.updatePlaybookRun).toHaveBeenCalledWith(item.id, expect.objectContaining({ status: "failed" }))
+		expect(appHandle.finishWorkItem).toHaveBeenCalledWith(
+			item.id,
+			"error",
+			"Playbook definition changed since this run started; cannot resume automatically",
+		)
 	})
 
 	it("fails a resumed queued run when the playbook definition changed after it started", async () => {

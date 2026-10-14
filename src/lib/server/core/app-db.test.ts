@@ -1,8 +1,4 @@
 import { describe, it, expect } from "vitest"
-import Database from "better-sqlite3"
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import { createAppDb } from "./app-db"
 
 describe("createAppDb", () => {
@@ -15,164 +11,7 @@ describe("createAppDb", () => {
 		expect(handle.getAppSetting("missing")).toBeNull()
 	})
 
-	it("adds durable task-run columns required by the current runtime to an existing app database", () => {
-		const dir = mkdtempSync(join(tmpdir(), "assistant-app-db-"))
-		const path = join(dir, "app.sqlite")
-		try {
-			const db = new Database(path)
-			db.exec(`
-				CREATE TABLE task_runs (
-					id                    TEXT PRIMARY KEY,
-					playbook_id               TEXT NOT NULL,
-					mode                  TEXT NOT NULL CHECK(mode IN ('manual', 'scheduled', 'queued')),
-					triggering_user_id    TEXT,
-					run_as_user_id        TEXT NOT NULL,
-					title                 TEXT,
-					status                TEXT NOT NULL CHECK(status IN ('queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled', 'interrupted')),
-					current_step_id       TEXT,
-					inputs_json           TEXT NOT NULL DEFAULT '{}',
-					output_artifacts_json TEXT NOT NULL DEFAULT '[]',
-					error                 TEXT,
-					created_at            INTEGER NOT NULL,
-					started_at            INTEGER,
-					completed_at          INTEGER,
-					updated_at            INTEGER NOT NULL
-				);
-				CREATE TABLE task_run_steps (
-					run_id                TEXT NOT NULL,
-					step_id               TEXT NOT NULL,
-					step_type             TEXT NOT NULL,
-					status                TEXT NOT NULL CHECK(status IN ('pending', 'running', 'waiting', 'succeeded', 'failed', 'skipped', 'cancelled', 'interrupted')),
-					input_artifacts_json  TEXT NOT NULL DEFAULT '[]',
-					output_artifacts_json TEXT NOT NULL DEFAULT '[]',
-					error                 TEXT,
-					started_at            INTEGER,
-					completed_at          INTEGER,
-					updated_at            INTEGER NOT NULL,
-					PRIMARY KEY(run_id, step_id)
-				)
-			`)
-			db.close()
-
-			const handle = createAppDb(path)
-			const playbookRunColumns = handle.db.prepare(`PRAGMA table_info(playbook_runs)`).all() as { name: string }[]
-			const stepColumns = handle.db.prepare(`PRAGMA table_info(playbook_run_steps)`).all() as { name: string }[]
-
-			expect(playbookRunColumns.map((column) => column.name)).toEqual(
-				expect.arrayContaining(["playbook_hash", "work_item_id"]),
-			)
-			expect(stepColumns.map((column) => column.name)).toEqual(
-				expect.arrayContaining([
-					"timeout_seconds",
-					"retry_count",
-					"requires_llm",
-					"waited_for_idle",
-					"resume_policy",
-					"idempotency_key",
-				]),
-			)
-			handle.createPlaybookRun(
-				{
-					id: "run-1",
-					playbookId: "task",
-					playbookHash: "sha256:abc",
-					mode: "manual",
-					runAsUserId: "user-1",
-					workItemId: "work-1",
-				},
-				1000,
-			)
-			handle.upsertPlaybookRunStep(
-				{
-					runId: "run-1",
-					stepId: "step",
-					stepType: "shell",
-					timeoutSeconds: 30,
-					requiresLlm: false,
-					resumePolicy: "idempotent",
-				},
-				1000,
-			)
-			expect(handle.getPlaybookRun("run-1")).toMatchObject({ playbookHash: "sha256:abc", workItemId: "work-1" })
-			expect(handle.getPlaybookRunStep("run-1", "step")).toMatchObject({
-				timeoutSeconds: 30,
-				resumePolicy: "idempotent",
-			})
-			handle.db.close()
-		} finally {
-			rmSync(dir, { recursive: true, force: true })
-		}
-	})
-
-	it("detaches the legacy queue from scheduler records without losing work or history", () => {
-		const dir = mkdtempSync(join(tmpdir(), "clara-queue-migration-"))
-		const path = join(dir, "app.sqlite")
-		try {
-			const legacy = new Database(path)
-			legacy.exec(`
-    CREATE TABLE scheduled_tasks (id TEXT PRIMARY KEY, metadata TEXT);
-    INSERT INTO scheduled_tasks VALUES ('task:research:cron', 'keep history');
-    CREATE TABLE IF NOT EXISTS work_queue (
-	    id             TEXT PRIMARY KEY,
-	    schedule_id    TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
-	    playbook_id        TEXT NOT NULL,
-	    run_as_user_id TEXT NOT NULL,
-	    title          TEXT,
-	    inputs_json    TEXT NOT NULL DEFAULT '{}',
-	    dedupe_key     TEXT,
-	    priority       INTEGER NOT NULL DEFAULT 0,
-	    run_mode       TEXT NOT NULL DEFAULT 'balanced' CHECK(run_mode IN ('fast', 'balanced', 'deep')),
-	    status         TEXT NOT NULL CHECK(status IN ('queued', 'claimed', 'running', 'done', 'error', 'cancelled')),
-	    eligible_at    INTEGER NOT NULL,
-	    claimed_at     INTEGER,
-	    started_at     INTEGER,
-	    finished_at    INTEGER,
-	    error          TEXT,
-	    created_at     INTEGER NOT NULL,
-	    updated_at     INTEGER NOT NULL
-	  );
-    INSERT INTO work_queue (id, schedule_id, playbook_id, run_as_user_id, title, inputs_json,
-      dedupe_key, priority, run_mode, status, eligible_at, created_at, updated_at)
-    VALUES ('legacy', 'task:research:cron', 'research', 'clara', 'Historical run',
-      '{"symbol":"AIR.EU"}', 'legacy-key', 4, 'deep', 'queued', 1000, 900, 1000);
-   `)
-			const original = legacy.prepare("SELECT * FROM work_queue").get()
-			legacy.close()
-			const app = createAppDb(path)
-			try {
-				expect(app.db.prepare("SELECT * FROM work_queue WHERE id = 'legacy'").get()).toEqual({
-					...(original as object),
-					schedule_id: "playbook:research:cron",
-				})
-				expect(app.db.prepare("SELECT * FROM scheduled_tasks").get()).toEqual({
-					id: "task:research:cron",
-					metadata: "keep history",
-				})
-				expect(app.db.pragma("foreign_key_list(work_queue)")).toEqual([])
-				expect(app.claimNextWorkItem(2000)).toBeNull()
-				app.enqueueWorkItem(
-					{ id: "manual", scheduleId: "task:research:manual", playbookId: "research", runAsUserId: "clara" },
-					2000,
-				)
-				expect(app.claimNextWorkItem(2000)?.id).toBe("manual")
-				expect(app.db.pragma("index_list(work_queue)")).toEqual(
-					expect.arrayContaining([
-						expect.objectContaining({ name: "idx_work_queue_ready" }),
-						expect.objectContaining({ name: "idx_work_queue_active_dedupe" }),
-					]),
-				)
-			} finally {
-				app.db.close()
-			}
-			const reopened = createAppDb(path)
-			expect(reopened.listWorkItems().find((item) => item.id === "legacy")?.status).toBe("queued")
-			reopened.db.close()
-		} finally {
-			rmSync(dir, { recursive: true, force: true })
-		}
-	})
-
-	it("creates a queue without scheduler tables and ignores old automatic work on recovery", () => {
+	it("creates a durable queue without scheduler tables", () => {
 		const app = createAppDb(":memory:")
 		try {
 			expect(
@@ -180,101 +19,9 @@ describe("createAppDb", () => {
 					.prepare("SELECT name FROM sqlite_master WHERE name IN ('scheduled_tasks', 'scheduled_task_state')")
 					.all(),
 			).toEqual([])
-			for (const source of ["cron", "stale", "manual", "queue"]) {
-				app.enqueueWorkItem(
-					{ id: source, scheduleId: `task:research:${source}`, playbookId: "research", runAsUserId: "clara" },
-					1000,
-				)
-				app.db.prepare("UPDATE work_queue SET status = 'running' WHERE id = ?").run(source)
-			}
-			expect(
-				app
-					.recoverInterruptedWorkItems(2000)
-					.map((item) => item.id)
-					.sort(),
-			).toEqual(["manual", "queue"])
-			expect(app.listRunningWorkItems()).toEqual([])
-			expect(app.claimNextWorkItem(2000)?.id).toBe("manual")
-			expect(app.claimNextWorkItem(2000)?.id).toBe("queue")
-			expect(app.claimNextWorkItem(2000)).toBeNull()
-			expect(app.listWorkItems().find((item) => item.id === "cron")?.status).toBe("running")
-			expect(app.listWorkItems().find((item) => item.id === "stale")?.status).toBe("running")
+			expect(app.db.pragma("foreign_key_list(work_queue)")).toEqual([])
 		} finally {
 			app.db.close()
-		}
-	})
-
-	it("renames legacy run history, steps, events and queue ownership without changing IDs or results", () => {
-		const dir = mkdtempSync(join(tmpdir(), "clara-playbook-db-")),
-			path = join(dir, "app.sqlite")
-		try {
-			const before = createAppDb(path)
-			before.createPlaybookRun(
-				{
-					id: "run-kept",
-					playbookId: "demo",
-					mode: "manual",
-					runAsUserId: "clara",
-					inputs: { symbol: "AAPL" },
-					workItemId: "work-kept",
-					playbookHash: "sha256:kept",
-				},
-				1000,
-			)
-			before.upsertPlaybookRunStep(
-				{
-					runId: "run-kept",
-					stepId: "step-kept",
-					stepType: "tool",
-					status: "succeeded",
-					outputArtifacts: ["completed"],
-					resumePolicy: "idempotent",
-				},
-				1000,
-			)
-			before.appendPlaybookRunEvent("run-kept", "node:complete", { output: "result-kept" }, "step-kept", 1000)
-			before.enqueueWorkItem(
-				{ id: "work-kept", playbookId: "demo", scheduleId: "task:demo:manual", runAsUserId: "clara" },
-				1000,
-			)
-			before.db.exec(`ALTER TABLE playbook_runs RENAME TO task_runs;
-    ALTER TABLE task_runs RENAME COLUMN playbook_id TO task_id;
-    ALTER TABLE task_runs RENAME COLUMN playbook_hash TO task_hash;
-    ALTER TABLE playbook_run_steps RENAME TO task_run_steps;
-    ALTER TABLE playbook_run_events RENAME TO task_run_events;
-    ALTER TABLE work_queue RENAME COLUMN playbook_id TO task_id;`)
-			before.db.close()
-			const after = createAppDb(path)
-			expect(after.getPlaybookRun("run-kept")).toMatchObject({
-				id: "run-kept",
-				playbookId: "demo",
-				playbookHash: "sha256:kept",
-				inputs: { symbol: "AAPL" },
-				workItemId: "work-kept",
-			})
-			expect(after.getPlaybookRunStep("run-kept", "step-kept")).toMatchObject({
-				status: "succeeded",
-				outputArtifacts: ["completed"],
-				resumePolicy: "idempotent",
-			})
-			expect(after.listPlaybookRunEvents("run-kept")).toMatchObject([{ payload: { output: "result-kept" } }])
-			expect(after.listWorkItems()).toMatchObject([
-				{ id: "work-kept", playbookId: "demo", scheduleId: "playbook:demo:manual" },
-			])
-			expect(
-				after.db
-					.prepare(
-						"SELECT name FROM sqlite_master WHERE name IN ('task_runs','task_run_steps','task_run_events')",
-					)
-					.all(),
-			).toEqual([])
-			expect(after.db.pragma("foreign_key_check")).toEqual([])
-			after.db.close()
-			const again = createAppDb(path)
-			expect(again.getPlaybookRun("run-kept")?.id).toBe("run-kept")
-			again.db.close()
-		} finally {
-			rmSync(dir, { recursive: true, force: true })
 		}
 	})
 
@@ -652,7 +399,7 @@ describe("createAppDb", () => {
 		handle.enqueueWorkItem(
 			{
 				id: "queued-work",
-				scheduleId: "task:task:manual",
+				scheduleId: "playbook:task:manual",
 				playbookId: "task",
 				runAsUserId: "user-1",
 			},
@@ -661,7 +408,7 @@ describe("createAppDb", () => {
 		handle.enqueueWorkItem(
 			{
 				id: "running-work",
-				scheduleId: "task:task:manual",
+				scheduleId: "playbook:task:manual",
 				playbookId: "task",
 				runAsUserId: "user-1",
 			},

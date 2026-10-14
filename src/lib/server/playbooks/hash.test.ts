@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { legacyPlaybookContentHash, playbookContentHash } from "./hash"
+import { playbookContentHash } from "./hash"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 
 const playbook: PlaybookDefinition = {
@@ -58,24 +58,4 @@ describe("playbookContentHash", () => {
 			}),
 		)
 	})
-})
-
-it("matches a pre-rename definition hash but still detects real step edits", () => {
-	const previous: PlaybookDefinition = {
-		...playbook,
-		cwd: "@/tasks/artifacts/{{task-id}}",
-		steps: [{ id: "orchestrator", type: "orchestrator", file: "task.js" }],
-	}
-	const current: PlaybookDefinition = {
-		...playbook,
-		cwd: "@/playbooks/artifacts/{{playbook-id}}",
-		steps: [{ id: "orchestrator", type: "orchestrator", file: "playbook.js" }],
-	}
-	expect(legacyPlaybookContentHash(current)).toBe(playbookContentHash(previous))
-	expect(
-		legacyPlaybookContentHash({
-			...current,
-			steps: [{ id: "different", type: "orchestrator", file: "playbook.js" }],
-		}),
-	).not.toBe(playbookContentHash(previous))
 })

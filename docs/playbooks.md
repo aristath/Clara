@@ -164,9 +164,9 @@ Supported fields:
 - `statePath`: optional JSON state file for declarative step/loop recovery.
 - `timeout`: positive seconds for the folder's orchestrator step. Zero or absence
   leaves that step without a playbook-level deadline.
-- `enabled`, `schedule`, and `schedulePolicy`: retained compatibility metadata.
+- `enabled`, `schedule`, and `schedulePolicy`: retained definition metadata.
   They do not schedule playbooks or disable manual execution. Scheduling controls
-  are absent from the UI. Old cron or freshness queue items are never executed.
+  are absent from the UI.
 
 `statePath` is not a replacement for the per-run orchestrator checkpoint. Both
 mechanisms are described under recovery below.
@@ -793,32 +793,6 @@ scripts, prove prompt quality, validate every JavaScript sibling, or verify
 external service availability.
 
 See the generated [API inventory](api-routes.md) and [tool catalog](tool-catalog.md).
-
-## Migration from the restored task feature
-
-The canonical feature name is now Playbooks: tools are `list_playbooks`,
-`run_playbook`, and `read_playbook_run`; routes are `/api/playbooks` and
-`/api/playbook-queue`; source modules, types, permission profile, and new
-folders/files use the playbook names.
-
-On loading existing definitions, Clara moves the former `~/.clara/tasks` tree
-into `~/.clara/playbooks`, renames `task.js`/`task.json` entry files, and retains
-artifacts and checkpoints. An old-root symlink keeps absolute paths in saved
-outputs usable. Conflicts with existing definitions are reported without
-overwriting either definition. No legacy model-facing tools or API route aliases
-are advertised.
-
-The database migration renames the old run tables and ID/hash columns in place,
-preserving run IDs, step IDs, inputs, completed outputs, history, and foreign-key
-relationships. Queue source IDs use the playbook prefix. Legacy scheduling
-records remain history and do not restore automatic scheduling. Existing
-permission overrides and completion-hook IDs are normalized to the new names.
-
-For existing user-owned scripts, the old `task` global and former built-in
-playbook tool names inside `tool()` are compatibility inputs. New scripts use
-`playbook`, `PLAYBOOK_CWD`, and `Playbook_CWD()`. Former path shorthand is
-accepted during migration, and a pre-rename definition hash can match its
-semantically equivalent renamed definition when recovering an existing run.
 
 ## Troubleshooting and implementation map
 

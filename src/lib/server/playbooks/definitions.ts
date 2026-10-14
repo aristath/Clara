@@ -1,4 +1,3 @@
-import { migrateLegacyPlaybooks } from "./migration"
 import { join } from "node:path"
 import { rmSync, existsSync, readdirSync } from "node:fs"
 import { PLAYBOOKS_DIR } from "../core/paths"
@@ -69,9 +68,7 @@ function corePlaybookDir(options: DefinitionStoreOptions): string {
 }
 
 function userPlaybookDir(options: DefinitionStoreOptions): string {
-	const dir = options.userPlaybookDir ?? USER_PLAYBOOK_DIR
-	if (!options.userPlaybookDir) migrateLegacyPlaybooks(dir)
-	return dir
+	return options.userPlaybookDir ?? USER_PLAYBOOK_DIR
 }
 
 function parseErrorMessage(err: unknown): string {
