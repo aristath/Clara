@@ -85,7 +85,7 @@ views, or logs.
 
 | Concept             | Source of truth                                             | Notes                                                                                                                      |
 | ------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Device settings     | `~/.clara/app.sqlite`                                       | LLM endpoint, MCP config, memory backend, scheduler settings, shared integrations.                                         |
+| Device settings     | `~/.clara/shared/settings.json`                             | LLM endpoint, MCP config, memory backend, scheduler settings, shared integrations. Private `.bak` recovery copy.           |
 | User preferences    | `~/.clara/users/<user-id>/settings.json`                    | UI preferences and user-specific behavior only. If these ever move to user SQLite, migrate them fully and update this row. |
 | Profile SOUL        | `~/.clara/users/<id>/identity/soul/`                        | Immutable Markdown revisions belonging to that profile.                                                                    |
 | User identity       | `~/.clara/users/<id>/identity/user/`                        | Immutable Markdown revisions belonging to that profile.                                                                    |

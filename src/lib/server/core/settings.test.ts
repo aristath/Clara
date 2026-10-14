@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -6,7 +6,6 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest"
 import type { DeviceSettings, UserPreferences } from "$lib/types/settings"
 
 const mockState = vi.hoisted(() => ({
-	appSettings: new Map<string, unknown>(),
 	root: "",
 	sharedDir: "",
 	userDir: "",
@@ -14,13 +13,17 @@ const mockState = vi.hoisted(() => ({
 }))
 
 vi.mock("./app-db", () => ({
-	getAppHandle: () => ({
-		getAppSetting: (key: string) => mockState.appSettings.get(key) ?? null,
-		setAppSetting: (key: string, value: unknown) => {
-			mockState.appSettings.set(key, value)
-		},
-	}),
+	getAppHandle: () => {
+		throw new Error("Device settings must not open SQLite")
+	},
 }))
+
+function seedDeviceSettings(value: unknown) {
+	writeFileSync(join(mockState.sharedDir, "settings.json"), JSON.stringify(value))
+}
+function persistedDeviceSettings() {
+	return JSON.parse(readFileSync(join(mockState.sharedDir, "settings.json"), "utf8")) as Record<string, unknown>
+}
 
 vi.mock("./paths.ts", () => ({
 	get CLARA_DIR() {
@@ -45,7 +48,6 @@ vi.mock("./users.ts", () => ({
 
 describe("settings ownership", () => {
 	beforeEach(async () => {
-		mockState.appSettings.clear()
 		mockState.root = mkdtempSync(join(tmpdir(), "assistant-settings-"))
 		mockState.sharedDir = join(mockState.root, "shared")
 		mockState.userDir = join(mockState.root, "users", "ari")
@@ -56,7 +58,36 @@ describe("settings ownership", () => {
 	})
 
 	afterEach(() => {
+		vi.unstubAllEnvs()
 		rmSync(mockState.root, { recursive: true, force: true })
+	})
+
+	it("uses environment defaults only for absent values and retains explicit empty credentials and zero/false settings", async () => {
+		vi.stubEnv("LLM_BASE_URL", "http://environment/v1")
+		vi.stubEnv("LLM_API_KEY", "environment-key")
+		const { loadDeviceSettings } = await import("./settings")
+		expect(loadDeviceSettings()).toMatchObject({
+			llmBaseUrl: "http://environment/v1",
+			llmApiKey: "environment-key",
+		})
+		seedDeviceSettings({
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			audioAutoPlay: false,
+			speechVolume: 0,
+			reasoningLevels: [],
+			defaultReasoningEffort: "",
+		})
+		expect(loadDeviceSettings()).toMatchObject({
+			llmBaseUrl: "",
+			llmApiKey: "",
+			defaultModel: "",
+			audioAutoPlay: false,
+			speechVolume: 0,
+			reasoningLevels: [],
+			defaultReasoningEffort: "",
+		})
 	})
 
 	it("defaults to Qwen efforts and preserves configured efforts across older client saves", async () => {
@@ -84,8 +115,8 @@ describe("settings ownership", () => {
 		expect(loadDeviceSettings()).toMatchObject({ reasoningLevels: [], defaultReasoningEffort: "" })
 	})
 
-	it("loads device settings from app storage and user preferences from the user file", async () => {
-		mockState.appSettings.set("device_settings", {
+	it("loads device settings and user preferences from their separate files without SQLite", async () => {
+		seedDeviceSettings({
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
@@ -124,8 +155,8 @@ describe("settings ownership", () => {
 			workspace: "~/workspace",
 			memoryContext: { enabled: true, limit: 7 },
 		})
-		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("workspace")
-		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("memoryContext")
+		expect(persistedDeviceSettings()).not.toHaveProperty("workspace")
+		expect(persistedDeviceSettings()).not.toHaveProperty("memoryContext")
 	})
 
 	it("does not import device settings from user preferences", async () => {
@@ -155,7 +186,7 @@ describe("settings ownership", () => {
 			contextSize: 8192,
 			workspace: "~/workspace",
 		})
-		expect(mockState.appSettings.has("device_settings")).toBe(false)
+		expect(existsSync(join(mockState.sharedDir, "settings.json"))).toBe(false)
 	})
 
 	it("saves device settings and user preferences to their separate sources of truth", async () => {
@@ -183,7 +214,7 @@ describe("settings ownership", () => {
 		saveDeviceSettings(deviceSettings)
 		await saveUserPreferences(userPreferences)
 
-		expect(mockState.appSettings.get("device_settings")).toMatchObject({
+		expect(persistedDeviceSettings()).toMatchObject({
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
@@ -197,8 +228,8 @@ describe("settings ownership", () => {
 			},
 			memoryStore: { mem0: { collectionName: "clara_memories" } },
 		})
-		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("contextSize")
-		expect(mockState.appSettings.get("device_settings")).not.toHaveProperty("workspace")
+		expect(persistedDeviceSettings()).not.toHaveProperty("contextSize")
+		expect(persistedDeviceSettings()).not.toHaveProperty("workspace")
 
 		const savedUserPreferences = JSON.parse(await readFile(mockState.userSettingsPath, "utf8")) as unknown
 		expect(savedUserPreferences).toEqual({
@@ -251,12 +282,12 @@ describe("settings ownership", () => {
 	})
 
 	it("normalizes invalid persisted activity heartbeat interval settings", async () => {
-		mockState.appSettings.set("device_settings", {
+		seedDeviceSettings({
 			llmBaseUrl: "http://device.example/v1",
 			llmApiKey: "device-key",
 			defaultModel: "device-model",
 			mcpServers: [],
-			activityHeartbeatMs: Number.NaN,
+			activityHeartbeatMs: "not-a-number",
 		})
 
 		const { loadDeviceSettings } = await import("./settings")

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { appRoot } from "../core/app-root"
-import { getAppHandle } from "../core/app-db"
+import { loadDeviceSettings } from "../core/settings"
 import { getIdentity, readIdentity, saveIdentity, IdentityConflictError, identityOwner } from "../core/identity"
 import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { createLLMClient } from "../integrations/llm"
@@ -212,22 +212,14 @@ export interface SoulDeviceSettings {
 }
 
 export function readSoulDeviceSettings(): SoulDeviceSettings {
-	const raw = getAppHandle().getAppSetting<Record<string, unknown>>("device_settings") ?? {}
-	const baseUrl = typeof raw.llmBaseUrl === "string" ? raw.llmBaseUrl : undefined
-	const apiKey = typeof raw.llmApiKey === "string" ? raw.llmApiKey : undefined
-	const model = typeof raw.defaultModel === "string" ? raw.defaultModel : ""
+	const settings = loadDeviceSettings()
+	const model = settings.defaultModel
 	if (!model) throw new Error("No default model configured — cannot run soul update")
-	const soulUpdateRaw =
-		typeof raw.soulUpdate === "object" && raw.soulUpdate !== null
-			? (raw.soulUpdate as Record<string, unknown>)
-			: undefined
 	return {
 		model,
-		baseUrl,
-		apiKey,
-		soulUpdate: soulUpdateRaw
-			? { enabled: typeof soulUpdateRaw.enabled === "boolean" ? soulUpdateRaw.enabled : undefined }
-			: undefined,
+		baseUrl: settings.llmBaseUrl,
+		apiKey: settings.llmApiKey,
+		soulUpdate: settings.soulUpdate,
 	}
 }
 

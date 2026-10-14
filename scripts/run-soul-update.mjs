@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Manual one-shot trigger for the soul update pipeline (ops/verification).
 // Runs the same code path as the scheduled job, reading settings from the
-// app DB. Exits non-zero on pipeline failure.
+// device settings file. Exits non-zero on pipeline failure.
 //
 // The pipeline lives in TypeScript with the repo's extensionless import
-// convention, so this script bundles it on the fly with vite (all bare
-// imports stay external) and runs the bundle.
+// convention, so this script bundles local imports (including $lib aliases)
+// on the fly with vite, keeps package imports external, and runs the bundle.
 //
 // Usage: node scripts/run-soul-update.mjs --user ID
 import { mkdtempSync, rmSync } from "node:fs"
@@ -23,6 +23,7 @@ try {
 		logLevel: "silent",
 		resolve: {
 			alias: [
+				{ find: "$lib", replacement: join(repoRoot, "src", "lib") },
 				{
 					find: /^@clara\/shared$/,
 					replacement: join(repoRoot, "packages", "clara-shared", "src", "index.ts"),
@@ -39,11 +40,14 @@ try {
 				fileName: "bundle",
 			},
 			rollupOptions: {
-				// bundle only relative imports; keep node: builtins and every bare
-				// specifier (openai, better-sqlite3, @clara/shared, ...) as a
-				// runtime import
+				// Bundle relative imports and $lib aliases; keep builtins and packages
+				// (openai, better-sqlite3, @clara/shared, ...) as runtime imports.
 				external: (id) =>
-					id.startsWith("node:") || (!id.startsWith(".") && !id.startsWith("/") && !id.startsWith("file://")),
+					id.startsWith("node:") ||
+					(!id.startsWith(".") &&
+						!id.startsWith("/") &&
+						!id.startsWith("file://") &&
+						!id.startsWith("$lib/")),
 			},
 		},
 	})
