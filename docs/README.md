@@ -58,6 +58,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Comic strips](comic-strips.md) — durable story generation and JSON manifests.
 - [Videos](videos.md) — general video generation and Clara's visual animations.
 - [Media library](media-library.md) — saved outputs, previews, rename, and deletion.
+- [Media metadata](media-metadata.md): file sidecars, recovery, and explicit migration/cutover.
 - [Breathing](breathing.md) — generated audio, presets, and playback.
 - [Himalaya](himalaya.md) — focused email operations, folders and Gmail tags.
 - [Cooking](cooking.md) — local Epicure vector models.

@@ -229,7 +229,7 @@ beforeAll(async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { saveAssetBuffer, getAssetPath } = await import("$lib/server/chat/assets")
 	const { updateMedia } = await import("$lib/server/chat/media-library")
-	const { getUserStateHandle } = await import("$lib/server/core/user-db")
+	const { mediaCatalog } = await import("$lib/server/chat/media-catalog")
 	await runWithUserContext("user-1", async () => {
 		const fixtures = [
 			["best", ["identity-seed", "writing", "seated", "side-braid"], "image/png", 1],
@@ -265,7 +265,7 @@ beforeAll(async () => {
 						} as Record<string, string>
 					)[name] ?? `${name} reference`,
 			})
-			getUserStateHandle().db.prepare("UPDATE assets SET created_at = ? WHERE id = ?").run(createdAt, asset.id)
+			mediaCatalog().update(asset.id, { createdAt })
 		}
 		for (const [name, description, people, tags] of [
 			[

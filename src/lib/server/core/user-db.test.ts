@@ -8,7 +8,7 @@ import { describe, it, expect } from "vitest"
 import { getUserStateHandle, createUserStateDb } from "./user-db"
 
 describe("createUserStateDb", () => {
-	it("adds nullable asset provenance to legacy databases without changing existing files", () => {
+	it("leaves legacy asset tables and records untouched as backups", () => {
 		const dir = mkdtempSync(join(tmpdir(), "clara-media-provenance-migration-"))
 		const path = join(dir, "sessions.db")
 		try {
@@ -22,14 +22,13 @@ describe("createUserStateDb", () => {
 			legacy.close()
 			for (let pass = 0; pass < 2; pass++) {
 				const migrated = createUserStateDb(path)
-				expect(migrated.stmts.getAsset.get("old")).toMatchObject({
+				expect(migrated.db.prepare("SELECT * FROM assets WHERE id=?").get("old")).toMatchObject({
 					id: "old",
 					storage_key: "old.txt",
 					filename: "Old.txt",
 					created_at: 1000,
-					provenance: null,
 				})
-				expect(() => migrated.db.prepare("UPDATE assets SET provenance = ?").run("invalid JSON")).toThrow()
+				expect(migrated.db.prepare("PRAGMA table_info(assets)").all()).toHaveLength(10)
 				migrated.db.close()
 			}
 		} finally {
@@ -43,7 +42,7 @@ describe("createUserStateDb", () => {
 			expect(
 				db
 					.prepare(
-						"SELECT name FROM sqlite_master WHERE name IN ('sessions','messages','tool_result_files','tool_context_checkpoints','tool_context_consumption','tool_context_job_consumption')",
+						"SELECT name FROM sqlite_master WHERE name IN ('assets','sessions','messages','tool_result_files','tool_context_checkpoints','tool_context_consumption','tool_context_job_consumption')",
 					)
 					.all(),
 			).toEqual([])

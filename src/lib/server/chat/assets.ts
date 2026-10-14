@@ -1,12 +1,16 @@
 import { execFile } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import { copyFile, mkdir, mkdtemp, open, readFile, realpath, rm, stat, writeFile } from "node:fs/promises"
-import { createReadStream } from "node:fs"
+import { constants, createReadStream } from "node:fs"
+import { assertRealDirectory } from "../files/atomic.ts"
 import { tmpdir } from "node:os"
 import { basename, dirname, extname, join } from "node:path"
 import { promisify } from "node:util"
 import { firstNonEmpty } from "@clara/shared"
-import { getUserStateHandle, stmts } from "../core/user-db"
+import { mediaCatalog } from "./media-catalog"
+import { MediaPublishedError, safeMediaName, type MediaRecord } from "./media-records.ts"
+import type { MediaProvenance } from "./media-records.ts"
+export type { MediaProvenance } from "./media-records.ts"
 import { userDataDir } from "../core/users"
 import type { Asset, ImagePart } from "$lib/types/chat"
 
@@ -24,57 +28,8 @@ export class AssetNotFoundError extends Error {
 	readonly code = "ASSET_NOT_FOUND"
 }
 
-export interface AssetRow {
-	id: string
-	storage_key: string
-	filename: string
-	mime_type: string
-	size_bytes: number
-	sha256: string
-	width: number | null
-	height: number | null
-	source: string | null
-	created_at: number
-	provenance?: string | null
-	description?: string
-	people?: string
-	tags?: string
-}
-
-/** Saved with the asset so provenance survives job-history cleanup and renaming. */
-export interface MediaProvenance {
-	tool: string
-	prompt?: string | null
-	job_id?: string | null
-	backend_job_id?: string | null
-	session_id?: string | null
-	parameters?: Record<string, unknown> | null
-}
-
-function insertAsset(row: AssetRow, provenance?: MediaProvenance): void {
-	getUserStateHandle().db.transaction(() => {
-		stmts.insertAsset.run(
-			row.id,
-			row.storage_key,
-			row.filename,
-			row.mime_type,
-			row.size_bytes,
-			row.sha256,
-			row.width,
-			row.height,
-			row.source,
-			row.created_at,
-		)
-		if (provenance)
-			getUserStateHandle()
-				.db.prepare("UPDATE assets SET provenance = ? WHERE id = ?")
-				.run(JSON.stringify(provenance), row.id)
-	})()
-}
-
 export function getAssetProvenance(id: string): MediaProvenance | null {
-	const row = stmts.getAsset.get(id) as AssetRow | undefined
-	return row?.provenance ? (JSON.parse(row.provenance) as MediaProvenance) : null
+	return mediaCatalog().get(id)?.provenance ?? null
 }
 
 export async function saveUploadedAsset(file: File, source: ImagePart["source"] = "upload"): Promise<Asset> {
@@ -108,8 +63,10 @@ export async function saveAssetBuffer(
 	buffer: Buffer,
 	opts: { id?: string; filename: string; mimeType: string; source?: string | null; provenance?: MediaProvenance },
 ): Promise<Asset> {
+	assertRealDirectory(assetDir())
 	await mkdir(assetDir(), { recursive: true })
 	const id = opts.id ?? randomUUID()
+	if (!safeMediaName(id)) throw new Error("Invalid asset ID")
 	const ext = firstNonEmpty(extensionForMime(opts.mimeType), extname(opts.filename).toLowerCase()) ?? ".bin"
 	const storageKey = `${id}${ext}`
 	const path = join(assetDir(), storageKey)
@@ -117,31 +74,43 @@ export async function saveAssetBuffer(
 	const dimensions = readImageDimensions(buffer, opts.mimeType)
 	const now = Date.now()
 
-	await writeFile(path, buffer, { flag: "wx" })
-	const row: AssetRow = {
+	const row: MediaRecord = {
 		id,
-		storage_key: storageKey,
+		storageKey: storageKey,
 		filename: opts.filename,
-		mime_type: opts.mimeType,
-		size_bytes: buffer.byteLength,
+		mimeType: opts.mimeType,
+		sizeBytes: buffer.byteLength,
 		sha256,
 		width: dimensions.width,
 		height: dimensions.height,
 		source: opts.source ?? null,
-		created_at: now,
+		createdAt: now,
+		description: "",
+		people: [],
+		tags: [],
+		provenance: opts.provenance ?? null,
 	}
+	let created = false
 	try {
-		insertAsset(row, opts.provenance)
+		const handle = await open(path, "wx", 0o600)
+		created = true
+		try {
+			await handle.writeFile(buffer)
+			await handle.sync()
+		} finally {
+			await handle.close()
+		}
+		mediaCatalog().create(row)
 	} catch (error) {
-		await rm(path, { force: true })
+		if (created && !(error instanceof MediaPublishedError)) await rm(path, { force: true })
 		throw error
 	}
-	return assetFromRow(row)
+	return assetFromRecord(row)
 }
 
 export function getAsset(id: string): Asset | null {
-	const row = stmts.getAsset.get(id) as AssetRow | undefined
-	return row ? assetFromRow(row) : null
+	const row = mediaCatalog().get(id)
+	return row ? assetFromRecord(row) : null
 }
 
 const pendingImageImports = new Map<string, Promise<Asset>>()
@@ -162,30 +131,28 @@ export async function reuseOrSaveImage(
 	sourcePath?: string,
 ): Promise<Asset> {
 	const directory = assetDir()
-	const db = getUserStateHandle().db
+	const catalog = mediaCatalog()
 	const sha256 = createHash("sha256").update(buffer).digest("hex")
 	// A known file retains its specific identity, even if other assets share its bytes.
 	if (sourcePath) {
 		const [path, root] = await Promise.all([realPathOrNull(sourcePath), realPathOrNull(directory)])
 		if (path && root && dirname(path) === root) {
-			const row = db.prepare("SELECT * FROM assets WHERE storage_key = ?").get(basename(path)) as
-				| AssetRow
-				| undefined
-			if (row?.sha256 === sha256 && row.mime_type === opts.mimeType) return assetFromRow(row)
+			const row = catalog.list().find((record) => record.storageKey === basename(path))
+			if (row?.sha256 === sha256 && row.mimeType === opts.mimeType) return assetFromRecord(row)
 		}
 	}
 	const key = `${directory}:${sha256}:${opts.mimeType}`
 	const pending = pendingImageImports.get(key)
 	if (pending) return pending
 	const importing = (async () => {
-		// Materialize rows before awaiting filesystem checks; do not hold a SQLite cursor open.
-		const rows = db
-			.prepare("SELECT * FROM assets WHERE sha256 = ? AND mime_type = ? ORDER BY created_at, id")
-			.all(sha256, opts.mimeType) as AssetRow[]
+		const rows = catalog
+			.list()
+			.filter((record) => record.sha256 === sha256 && record.mimeType === opts.mimeType)
+			.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
 		for (const row of rows) {
 			try {
-				const info = await stat(join(directory, row.storage_key))
-				if (info.isFile() && info.size === buffer.length) return assetFromRow(row)
+				const info = await stat(join(directory, row.storageKey))
+				if (info.isFile() && info.size === buffer.length) return assetFromRecord(row)
 			} catch (error) {
 				if (!["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error
 			}
@@ -202,12 +169,16 @@ export async function reuseOrSaveImage(
 
 /** Immutable transfer identity used to bind a remote download to its stored bytes. */
 export function getAssetWithSha256(id: string): (Asset & { sha256: string }) | null {
-	const row = stmts.getAsset.get(id) as AssetRow | undefined
-	return row ? { ...assetFromRow(row), sha256: row.sha256 } : null
+	const row = mediaCatalog().get(id)
+	return row ? { ...assetFromRecord(row), sha256: row.sha256 } : null
 }
 
 export function listAssets(limit = 100): Asset[] {
-	return (stmts.listAssets.all(limit) as AssetRow[]).map(assetFromRow)
+	return mediaCatalog()
+		.list()
+		.sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+		.slice(0, limit)
+		.map(assetFromRecord)
 }
 
 /** Publish a file of any type without buffering large videos in memory. */
@@ -219,12 +190,15 @@ export async function saveAssetFile(
 ): Promise<Asset> {
 	const info = await stat(path)
 	if (!info.isFile()) throw new Error("Media source must be a regular file")
+	assertRealDirectory(assetDir())
 	await mkdir(assetDir(), { recursive: true })
 	const id = randomUUID()
 	const storageKey = id + (extensionForMime(mimeType) ?? extname(filename).toLowerCase())
 	const destination = join(assetDir(), storageKey)
+	let copied = false
 	try {
-		await copyFile(path, destination)
+		await copyFile(path, destination, constants.COPYFILE_EXCL)
+		copied = true
 		const hash = createHash("sha256")
 		for await (const chunk of createReadStream(destination)) hash.update(chunk as Buffer)
 		const storedInfo = await stat(destination)
@@ -234,26 +208,28 @@ export async function saveAssetFile(
 			const header = Buffer.alloc(64 * 1024)
 			const { bytesRead } = await handle.read(header, 0, header.length, 0)
 			dimensions = readImageDimensions(header.subarray(0, bytesRead), mimeType)
+			await handle.sync()
 		} finally {
 			await handle.close()
 		}
-		insertAsset(
-			{
-				id,
-				storage_key: storageKey,
-				filename,
-				mime_type: mimeType,
-				size_bytes: storedInfo.size,
-				sha256: hash.digest("hex"),
-				width: dimensions.width,
-				height: dimensions.height,
-				source: "tool",
-				created_at: Date.now(),
-			},
-			provenance,
-		)
+		mediaCatalog().create({
+			id,
+			storageKey: storageKey,
+			filename,
+			mimeType: mimeType,
+			sizeBytes: storedInfo.size,
+			sha256: hash.digest("hex"),
+			width: dimensions.width,
+			height: dimensions.height,
+			source: "tool",
+			createdAt: Date.now(),
+			description: "",
+			people: [],
+			tags: [],
+			provenance: provenance ?? null,
+		})
 	} catch (error) {
-		await rm(destination, { force: true })
+		if (copied && !(error instanceof MediaPublishedError)) await rm(destination, { force: true })
 		throw error
 	}
 	return getAsset(id)!
@@ -280,23 +256,21 @@ export function validAssetFilename(value: unknown): string {
 }
 
 export function renameAsset(id: string, filename: string): Asset | null {
-	getUserStateHandle().db.prepare("UPDATE assets SET filename = ? WHERE id = ?").run(validAssetFilename(filename), id)
-	return getAsset(id)
+	const record = mediaCatalog().update(id, { filename: validAssetFilename(filename) })
+	return record ? assetFromRecord(record) : null
 }
 
-export async function deleteAsset(id: string): Promise<boolean> {
-	const path = getAssetPath(id)
-	if (!path) return false
-	// A missing file is still removable from the catalog; other filesystem errors retain the row.
-	await rm(path, { force: true })
-	getUserStateHandle().db.prepare("DELETE FROM assets WHERE id = ?").run(id)
-	dataUrlCache.delete(`${userDataDir()}:${id}`)
-	return true
+export function deleteAsset(id: string): Promise<boolean> {
+	return Promise.resolve().then(() => {
+		const deleted = mediaCatalog().delete(id)
+		if (deleted) dataUrlCache.delete(`${userDataDir()}:${id}`)
+		return deleted
+	})
 }
 
 export function getAssetPath(id: string): string | null {
-	const row = stmts.getAsset.get(id) as AssetRow | undefined
-	return row ? join(assetDir(), row.storage_key) : null
+	const row = mediaCatalog().get(id)
+	return row ? join(assetDir(), row.storageKey) : null
 }
 
 export function getAssetLocalPath(id: string): string {
@@ -315,7 +289,7 @@ const dataUrlCache = new Map<string, string>()
 export async function getAssetDataUrl(id: string): Promise<string> {
 	const cacheKey = `${userDataDir()}:${id}`
 	// Check ownership/existence even when bytes were previously cached.
-	const row = stmts.getAsset.get(id) as AssetRow | undefined
+	const row = mediaCatalog().get(id)
 	if (!row) throw new AssetNotFoundError(`Asset '${id}' not found`)
 	const cached = dataUrlCache.get(cacheKey)
 	if (cached !== undefined) {
@@ -324,8 +298,8 @@ export async function getAssetDataUrl(id: string): Promise<string> {
 		dataUrlCache.set(cacheKey, cached)
 		return cached
 	}
-	const buffer = await readFile(join(assetDir(), row.storage_key))
-	const mimeType = firstNonEmpty(sniffMime(buffer)) ?? row.mime_type
+	const buffer = await readFile(join(assetDir(), row.storageKey))
+	const mimeType = firstNonEmpty(sniffMime(buffer)) ?? row.mimeType
 	const normalized = await normalizeImageForModel(buffer, row.filename, mimeType)
 	const dataUrl = `data:${normalized.mimeType};base64,${normalized.buffer.toString("base64")}`
 	if (dataUrlCache.size >= DATA_URL_CACHE_LIMIT) {
@@ -336,20 +310,20 @@ export async function getAssetDataUrl(id: string): Promise<string> {
 	return dataUrl
 }
 
-export function assetFromRow(row: AssetRow): Asset {
+export function assetFromRecord(row: MediaRecord): Asset {
 	return {
 		id: row.id,
 		filename: row.filename,
-		mimeType: row.mime_type,
-		sizeBytes: row.size_bytes,
+		mimeType: row.mimeType,
+		sizeBytes: row.sizeBytes,
 		url: `/api/assets/${row.id}`,
 		width: row.width,
 		height: row.height,
 		source: row.source,
-		createdAt: row.created_at,
+		createdAt: row.createdAt,
 		description: row.description ?? "",
-		people: row.people ? (JSON.parse(row.people) as string[]) : [],
-		tags: row.tags ? (JSON.parse(row.tags) as string[]) : [],
+		people: row.people,
+		tags: row.tags,
 	}
 }
 

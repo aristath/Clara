@@ -5,23 +5,13 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest"
 
 const state = vi.hoisted(() => ({
 	root: "",
-	handles: new Map<string, ReturnType<typeof import("../core/user-db").createUserStateDb>>(),
 }))
 vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
 	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
 })
-vi.mock("../core/user-db", async (original) => {
-	const actual = await original<typeof import("../core/user-db")>()
-	const { currentUserId } = await import("../core/users")
-	const handle = () => state.handles.get(currentUserId())!
-	return {
-		...actual,
-		getUserStateHandle: handle,
-		stmts: new Proxy({}, { get: (_target, key): unknown => Reflect.get(handle().stmts, key) as unknown }),
-	}
-})
-import { createUserStateDb } from "../core/user-db"
+import { mediaCatalog } from "../chat/media-catalog"
+import { MediaCatalog } from "../chat/media-records"
 import { runWithUserContext } from "../core/users"
 import { saveAssetBuffer, renameAsset, getAssetPath, deleteAsset } from "../chat/assets"
 import { mediaTools } from "./media"
@@ -42,11 +32,8 @@ const save = (filename: string, source = "tool") =>
 
 beforeEach(async () => {
 	state.root = await mkdtemp(join(tmpdir(), "clara-media-tools-"))
-	for (const user of ["alice", "bob"]) state.handles.set(user, createUserStateDb(":memory:"))
 })
 afterEach(async () => {
-	for (const handle of state.handles.values()) handle.db.close()
-	state.handles.clear()
 	await rm(state.root, { recursive: true, force: true })
 })
 
@@ -54,7 +41,9 @@ it("lists actual owned files with Unicode search, filters, deterministic paging 
 	const image = await save("Κόσμος.png")
 	const upload = await save("uploaded.txt", "upload")
 	await save("notes.txt")
-	state.handles.get("alice")!.db.prepare("UPDATE assets SET created_at = 1000").run()
+	runWithUserContext("alice", () => {
+		for (const asset of mediaCatalog().list()) mediaCatalog().update(asset.id, { createdAt: 1000 })
+	})
 	const page = await call("media_list", { limit: 1 })
 	expect(page.data).toMatchObject({ total: 3, next_offset: 1 })
 	const next = await call("media_list", { offset: 1, limit: 2 })
@@ -81,11 +70,7 @@ it("lists actual owned files with Unicode search, filters, deterministic paging 
 	expect((await call("media_list", {}, "bob")).data).toMatchObject({ total: 0, items: [] })
 })
 
-it("returns generation details on request after rename and a database reopen, scoped to the owner", async () => {
-	const handle = state.handles.get("alice")!
-	handle.db.close()
-	const dbPath = join(state.root, "alice.sqlite")
-	state.handles.set("alice", createUserStateDb(dbPath))
+it("returns generation details on request after rename and a catalogue reopen, scoped to the owner", async () => {
 	const asset = await runWithUserContext("alice", () =>
 		saveAssetBuffer(Buffer.from("image"), {
 			filename: "generated.png",
@@ -112,8 +97,9 @@ it("returns generation details on request after rename and a database reopen, sc
 	).rejects.toThrow()
 	expect(await readFile(runWithUserContext("alice", () => getAssetPath(asset.id))!, "utf8")).toBe("image")
 	runWithUserContext("alice", () => renameAsset(asset.id, "Blue.png"))
-	state.handles.get("alice")!.db.close()
-	state.handles.set("alice", createUserStateDb(dbPath))
+	const reopened = new MediaCatalog(join(state.root, "alice", "assets"))
+	expect(reopened.get(asset.id)?.provenance?.prompt).toBe("Make it blue")
+	reopened.close()
 	const details = await call("media_get", { id: asset.id, include_generation: true })
 	expect((await call("media_get", { id: asset.id })).data).toEqual({
 		id: asset.id,
@@ -301,16 +287,11 @@ it("rejects invalid arguments and cancellation before reading the library", asyn
 })
 
 it("saves free-text descriptions and person names persistently without changing media or provenance", async () => {
-	state.handles.get("alice")!.db.close()
-	const dbPath = join(state.root, "metadata.sqlite")
-	state.handles.set("alice", createUserStateDb(dbPath))
 	const asset = await save("portrait.png", "upload")
 	const description = "Clara by an olive tree.\nSketchlike linework, soft colors. <script>literal text</script>"
 	expect(
 		(await call("media_update", { id: asset.id, description, people: [" Clara ", "John", "Clara"] })).data,
 	).toEqual({ id: asset.id, description, people: ["Clara", "John"], tags: [] })
-	state.handles.get("alice")!.db.close()
-	state.handles.set("alice", createUserStateDb(dbPath))
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
 		description,
 		people: ["Clara", "John"],
@@ -342,17 +323,8 @@ it("saves free-text descriptions and person names persistently without changing 
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({ description: "", people: [] })
 })
 
-it("adds empty editable metadata to legacy assets on database migration", async () => {
-	state.handles.get("alice")!.db.close()
-	const dbPath = join(state.root, "legacy.sqlite")
-	state.handles.set("alice", createUserStateDb(dbPath))
+it("starts new assets with empty editable metadata", async () => {
 	const asset = await save("legacy.txt", "upload")
-	const db = state.handles.get("alice")!.db
-	db.exec("ALTER TABLE assets DROP COLUMN description")
-	db.exec("ALTER TABLE assets DROP COLUMN people")
-	db.exec("ALTER TABLE assets DROP COLUMN tags")
-	db.close()
-	state.handles.set("alice", createUserStateDb(dbPath))
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({ description: "", people: [] })
 	await call("media_update", { id: asset.id, description: "Old upload", people: ["Clara"] })
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
@@ -361,24 +333,15 @@ it("adds empty editable metadata to legacy assets on database migration", async 
 	})
 })
 
-it("migrates and persists arbitrary tags independently of people and descriptions", async () => {
-	state.handles.get("alice")!.db.close()
-	const dbPath = join(state.root, "tags.sqlite")
-	state.handles.set("alice", createUserStateDb(dbPath))
+it("persists arbitrary tags independently of people and descriptions", async () => {
 	const asset = await save("identity.png", "upload")
 	await call("media_update", { id: asset.id, description: "Standing with loose hair", people: ["Clara"] })
-	const db = state.handles.get("alice")!.db
-	db.exec("ALTER TABLE assets DROP COLUMN tags")
-	db.close()
-	state.handles.set("alice", createUserStateDb(dbPath))
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
 		description: "Standing with loose hair",
 		people: ["Clara"],
 		tags: [],
 	})
 	await call("media_update", { id: asset.id, tags: [" identity-seed ", "Κήπος", "identity-seed", "two words"] })
-	state.handles.get("alice")!.db.close()
-	state.handles.set("alice", createUserStateDb(dbPath))
 	expect((await call("media_get", { id: asset.id })).data).toMatchObject({
 		description: "Standing with loose hair",
 		people: ["Clara"],
@@ -512,7 +475,7 @@ it("ranks by distinct keyword matches before limiting, preserving required filte
 		tags: ["identity-seed", "calm", "three-quarters"],
 		people: ["Clara"],
 	})
-	state.handles.get("alice")!.db.prepare("UPDATE assets SET created_at = 1 WHERE id = ?").run(best.id)
+	runWithUserContext("alice", () => mediaCatalog().update(best.id, { createdAt: 1 }))
 	const second = await save("second.png", "upload")
 	await call("media_update", { id: second.id, tags: ["identity-seed", "calm"], people: ["Clara"] })
 	for (let i = 0; i < 12; i++) {
@@ -524,10 +487,10 @@ it("ranks by distinct keyword matches before limiting, preserving required filte
 	const unscoped = await save("other.png", "upload")
 	await call("media_update", { id: unscoped.id, tags: ["calm", "three-quarters"], people: ["Clara"] })
 	// Keep the one-keyword control ahead of equally scored older controls.
-	state.handles
-		.get("alice")!
-		.db.prepare("UPDATE assets SET created_at = CASE WHEN id = ? THEN 2 ELSE 1 END")
-		.run(second.id)
+	runWithUserContext("alice", () => {
+		for (const asset of mediaCatalog().list())
+			mediaCatalog().update(asset.id, { createdAt: asset.id === second.id ? 2 : 1 })
+	})
 	const query = {
 		tags: ["identity-seed"],
 		people: ["Clara"],
@@ -628,4 +591,16 @@ it("merges ranked presets into deterministic pages rather than appending them af
 		next_offset: null,
 		items: [{ id: asset.id, match_count: 1 }],
 	})
+})
+
+it("retains case-insensitive MIME kind filtering from the SQLite library", async () => {
+	const asset = await runWithUserContext("alice", () =>
+		saveAssetBuffer(Buffer.from("image"), {
+			filename: "legacy.png",
+			mimeType: "IMAGE/PNG",
+			source: "upload",
+		}),
+	)
+	expect((await call("media_list", { kind: "image" })).data).toMatchObject({ total: 1, items: [{ id: asset.id }] })
+	expect((await call("media_list", { kind: "other" })).data).toMatchObject({ total: 0, items: [] })
 })
