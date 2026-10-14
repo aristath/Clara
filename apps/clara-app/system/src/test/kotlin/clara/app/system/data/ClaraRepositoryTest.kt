@@ -256,6 +256,23 @@ class ClaraRepositoryTest {
 		}
 
 	@Test
+	fun `identity conflict review reads canonical data without projecting rejected edits`() = runTest {
+		val source = FakeSource()
+		source.rpcResult = buildJsonObject {
+			put("soul", "Server soul")
+			put("user", "Server user")
+			put("versions", buildJsonObject { put("soul", 4); put("user", 2) })
+		}
+		val repository = ClaraRepository(source)
+		repository.mutate("identity.update", buildJsonObject { put("soul", "Phone draft") }).getOrThrow()
+		val projected = repository.read("identity.get").getOrThrow() as JsonObject
+		assertEquals("Phone draft", projected["soul"]?.jsonPrimitive?.content)
+		val canonical = repository.read("identity.get", includeQueuedChanges = false).getOrThrow()
+		assertEquals(source.rpcResult, canonical)
+		assertEquals("Phone draft", source.lastWrite?.second?.get("soul")?.jsonPrimitive?.content)
+	}
+
+	@Test
 	fun `queued memory remains readable without any prior server snapshot`() =
 		runTest {
 			val source = FakeSource()

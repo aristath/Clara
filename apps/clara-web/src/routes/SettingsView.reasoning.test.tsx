@@ -33,7 +33,7 @@ it("edits comma-separated model effort names and saves the normalized list and d
 	vi.spyOn(clara.tools, "catalog").mockResolvedValue({ profiles: [], tools: [] })
 	const save = vi.spyOn(clara.settings, "saveDevice").mockResolvedValue({ ok: true })
 	vi.spyOn(clara.settings, "saveUserPreferences").mockResolvedValue({ ok: true })
-	vi.spyOn(clara.identity, "save").mockResolvedValue({ ok: true })
+	vi.spyOn(clara.identity, "save").mockResolvedValue({ ok: true, versions: {} })
 	vi.spyOn(clara.autonomy.heartbeat, "save").mockResolvedValue({ ok: true })
 	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	view = await renderUi(

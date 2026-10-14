@@ -37,6 +37,7 @@ import { isHttpError, type Cookies, type RequestEvent, type RequestHandler } fro
 import { checkWriteKey, pipeWriteKey, recordWriteAck } from "$lib/server/sync/write-keys"
 import { getUserStateHandle } from "$lib/server/core/user-db"
 import { getAppHandle } from "$lib/server/core/app-db"
+import { readIdentity } from "$lib/server/core/identity"
 import { loadSettings } from "$lib/server/core/settings"
 import { deepMerge } from "$lib/server/core/overlay"
 import { PUT as updateSession } from "../../../server/routes/api/sessions/[id]/route"
@@ -348,10 +349,27 @@ async function runOp(
 			return eventDelete(payload, devicePubkey)
 		case "profile.update":
 			return routeWrite(updateProfile, userId, { body: payload })
-		case "identity.update":
-			return routeWrite(saveIdentity, userId, { body: payload })
-		case "identity.restore":
-			return routeWrite(restoreIdentity, userId, { body: payload })
+		case "identity.update": {
+			// Older APKs saved both documents without revision fields. Preserve that phone-only contract.
+			const legacy =
+				!("expectedVersions" in payload) && typeof payload.soul === "string" && typeof payload.user === "string"
+			const body = legacy
+				? {
+						...payload,
+						expectedVersions: {
+							soul: readIdentity("soul")?.version ?? 0,
+							user: readIdentity("user")?.version ?? 0,
+						},
+					}
+				: payload
+			return routeWrite(saveIdentity, userId, { body })
+		}
+		case "identity.restore": {
+			const target = payload.target
+			const legacy = !("expectedVersion" in payload) && (target === "soul" || target === "user")
+			const body = legacy ? { ...payload, expectedVersion: readIdentity(target)?.version ?? 0 } : payload
+			return routeWrite(restoreIdentity, userId, { body })
+		}
 		case "skill.create":
 			return routeWrite(createSkill, userId, { body: payload })
 		case "skill.update":

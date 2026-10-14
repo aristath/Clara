@@ -245,6 +245,14 @@ export interface AuthStatus {
 export interface Identity {
 	soul: string
 	user: string
+	versions?: Record<IdentityTarget, number>
+	nextVersions?: Record<IdentityTarget, number>
+}
+
+export interface IdentityEdit {
+	soul?: string
+	user?: string
+	expectedVersions: Partial<Record<IdentityTarget, number>>
 }
 
 export type IdentityTarget = "soul" | "user"

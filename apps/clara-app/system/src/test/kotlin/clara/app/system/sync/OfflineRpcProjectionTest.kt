@@ -23,7 +23,7 @@ class OfflineRpcProjectionTest {
 
 	@Test
 	fun `queued identity edits and restores project document and version history`() {
-		val document = json("""{"soul":"Original Clara","user":"Original John"}""")
+		val document = json("""{"soul":"Original Clara","user":"Original John","versions":{"soul":2,"user":5}}""")
 		val soulVersions =
 			json(
 				"""{"versions":[{"version":2,"content":"Original Clara","updatedAt":200},{"version":1,"content":"First Clara","updatedAt":100}]}""",
@@ -40,6 +40,8 @@ class OfflineRpcProjectionTest {
 		val projectedDocument = projectOfflineRpc("identity.get", document, queued).jsonObject
 		assertEquals("First Clara", projectedDocument["soul"]!!.jsonPrimitive.content)
 		assertEquals("Edited user", projectedDocument["user"]!!.jsonPrimitive.content)
+		assertEquals("4", projectedDocument["versions"]!!.jsonObject["soul"]!!.jsonPrimitive.content)
+		assertEquals("6", projectedDocument["versions"]!!.jsonObject["user"]!!.jsonPrimitive.content)
 
 		val projectedVersions =
 			projectOfflineRpc(
@@ -53,6 +55,23 @@ class OfflineRpcProjectionTest {
 		assertEquals(listOf("4", "3", "2", "1"), versions.map { it["version"]!!.jsonPrimitive.content })
 		assertEquals(listOf("First Clara", "Edited offline", "Original Clara", "First Clara"), versions.map { it["content"]!!.jsonPrimitive.content })
 		assertEquals("1000", versions.first()["updatedAt"]!!.jsonPrimitive.content)
+	}
+
+	@Test
+	fun `queued identity history skips damaged revision numbers from the canonical snapshot`() {
+		val document = json("""{"soul":"Recovered soul","user":"User","versions":{"soul":1,"user":2},"nextVersions":{"soul":3,"user":3}}""")
+		val history = json("""{"versions":[{"version":1,"content":"Recovered soul","updatedAt":100}],"nextVersion":3}""")
+		val queued = listOf(
+			change("identity.update", """{"soul":"First edit","expectedVersions":{"soul":1}}"""),
+			change("identity.restore", """{"target":"soul","version":1,"expectedVersion":3,"$LOCAL_IDENTITY_CONTENT":"Recovered soul"}"""),
+		)
+		val projected = projectOfflineRpc("identity.get", document, queued).jsonObject
+		assertEquals("4", projected["versions"]!!.jsonObject["soul"]!!.jsonPrimitive.content)
+		assertEquals("5", projected["nextVersions"]!!.jsonObject["soul"]!!.jsonPrimitive.content)
+		assertEquals("2", projected["versions"]!!.jsonObject["user"]!!.jsonPrimitive.content)
+		val projectedHistory = projectOfflineRpc("identity.versions", history, queued, json("""{"target":"soul"}""")).jsonObject
+		assertEquals(listOf("4", "3", "1"), (projectedHistory["versions"] as JsonArray).map { it.jsonObject["version"]!!.jsonPrimitive.content })
+		assertEquals("5", projectedHistory["nextVersion"]!!.jsonPrimitive.content)
 	}
 
 	@Test

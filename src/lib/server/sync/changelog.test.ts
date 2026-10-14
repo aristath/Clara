@@ -2,8 +2,10 @@ import { normalizeContent } from "@clara/shared"
 import { readChatRecord, writeChatRecord } from "../chat/file-records"
 import { FileChatStore } from "../chat/file-store"
 import { chatStore } from "../chat/file-store"
+import { identityDirectory, saveIdentity } from "../core/identity"
+import { runWithUserContext } from "../core/users"
 import { fixtureSession, fixtureMessage, fixtureSessionChange, fixtureRunRecord } from "../chat/file-test-support"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
@@ -123,6 +125,47 @@ function seedMessage(sessionId: string, content: string): number {
 }
 
 describe("computeUserSync (file chat changelog — SPEC §6)", () => {
+	it("keeps unrelated data syncing and preserves the phone's identity snapshot until damaged history is repaired", async () => {
+		await runWithUserContext("sync-recovery", async () => {
+			saveIdentity("soul", "readable soul", 0)
+			saveIdentity("user", "readable user", 0)
+			const before = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+			const path = join(identityDirectory("user"), "000001.md")
+			const bytes = readFileSync(path)
+			const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+			seedSession("identity-recovery")
+			seedMessage("identity-recovery", "still arriving")
+			try {
+				writeFileSync(path, "damaged")
+				const cursors = resCursors(before)
+				for (let retry = 0; retry < 2; retry++) {
+					const response = (await computeUserSync(cursors, 500, stores)) as unknown as SyncResponse
+					expect(response.entities).not.toHaveProperty("identity")
+					expect(
+						logDeltaOf(response, "messages").added.some(
+							(row) => row.content === JSON.stringify(normalizeContent("still arriving")),
+						),
+					).toBe(true)
+					for (const entity of ["todos", "events", "settings", "status"])
+						expect(response.entities[entity]).toBeDefined()
+					expect(response.batchSha256).toBe(await canonicalSha256HexLoose(response.entities))
+				}
+				writeFileSync(path, bytes)
+				const recovered = (await computeUserSync(cursors, 500, stores)) as unknown as SyncResponse
+				expect(stateDeltaOf(recovered, "identity").version).toBe(stateDeltaOf(before, "identity").version)
+				const newPhone = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+				expect(
+					stateDeltaOf(newPhone, "identity")
+						.snapshot?.map((row) => row.content)
+						.sort(),
+				).toEqual(["readable soul", "readable user"])
+			} finally {
+				writeFileSync(path, bytes)
+				warning.mockRestore()
+				stores.chats.delete("identity-recovery")
+			}
+		})
+	})
 	it("keeps worker sessions, messages and run records out of phone sync", async () => {
 		const sessionId = "system_worker_test"
 		try {
@@ -250,9 +293,10 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 				 VALUES (1, 'Dentist', '', 0, '{}', ?, '30min', null, 1, 1)`,
 			)
 			.run(JSON.stringify({ start: "2026-08-21T10:00", end: "2026-08-21T10:30", tz: "Europe/Athens" }))
-		appDb.db.prepare(`INSERT INTO identity (key, version, content, updated_at) VALUES ('clara', 1, 'v1', 1)`).run()
-		appDb.db.prepare(`INSERT INTO identity (key, version, content, updated_at) VALUES ('clara', 2, 'v2', 2)`).run()
-		appDb.db.prepare(`INSERT INTO identity (key, version, content, updated_at) VALUES ('user-1', 1, 'me', 1)`).run()
+		saveIdentity("soul", "v1", 0)
+		saveIdentity("soul", "v2", 1)
+		saveIdentity("user", "me", 0)
+		saveIdentity("soul", "another private identity", 0, "other-user")
 
 		const res = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
 		expect(res.truncated).toBe(false)
@@ -313,7 +357,7 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 		// Identity: latest version per key only.
 		const identity = stateDeltaOf(res, "identity")
 		expect(identity.snapshot).toHaveLength(2)
-		const clara = identity.snapshot?.find((r) => r.id === "clara")
+		const clara = identity.snapshot?.find((r) => r.id === "soul")
 		expect(clara?.version).toBe(2)
 		expect(clara?.content).toBe("v2")
 

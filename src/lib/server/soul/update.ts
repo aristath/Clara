@@ -4,8 +4,8 @@ import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { appRoot } from "../core/app-root"
 import { getAppHandle } from "../core/app-db"
-import { getIdentity, listIdentityVersions, saveIdentity } from "../core/identity"
-import { CLARA_SCOPE_ID } from "../core/paths"
+import { getIdentity, readIdentity, saveIdentity, IdentityConflictError, identityOwner } from "../core/identity"
+import { currentUserId, loadProfiles, runWithUserContext } from "../core/users"
 import { createLLMClient } from "../integrations/llm"
 import { resolveAgent } from "../instructions/agents"
 import { createLoopProtectedChatCompletion } from "../llm/loop-protected-chat"
@@ -29,8 +29,7 @@ import { startRunLog, type RunLogger } from "../observability/run-logs"
  * Reactions are marked processed on every *processed* terminal path
  * (no-change, magi-rejected, not-approved, updated) — never on below-threshold.
  *
- * Identity is read/written through the app identity store (`identity` table,
- * key `clara`), NOT a file — the live soul is what chat actually loads.
+ * Identity uses the owning profile's immutable Markdown revisions, exactly as chat does.
  */
 
 const SOUL_UPDATE_THRESHOLD = 100
@@ -49,6 +48,7 @@ export type SoulUpdateResult =
 	| { status: "magi-rejected"; reactions: number }
 	| { status: "not-approved"; iterations: number; reactions: number }
 	| { status: "updated"; version: number; reactions: number }
+	| { status: "identity-changed"; reactions: number }
 
 interface PipelineDeps {
 	model: string
@@ -65,20 +65,24 @@ interface PipelineDeps {
 export async function runSoulUpdate(
 	trigger: SoulUpdateTrigger = "manual",
 	signal?: AbortSignal,
+	userId = currentUserId(),
 ): Promise<SoulUpdateResult> {
-	const logger = startRunLog("soul-update", "Soul update", randomUUID())
-	emitActivity({ type: "soul_update.started", scope: "soul", trigger })
-	try {
-		const result = await runPipelineWithTimeout(logger, signal)
-		emitActivity({ type: "soul_update.finished", scope: "soul", trigger, ...result })
-		await logger.finish("done")
-		return result
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error)
-		emitActivity({ type: "soul_update.error", scope: "soul", trigger, error: message })
-		await logger.finish("error")
-		throw error
-	}
+	userId = identityOwner("soul", userId)
+	return runWithUserContext(userId, async () => {
+		const logger = startRunLog("soul-update", "Soul update", randomUUID())
+		emitActivity({ type: "soul_update.started", scope: "soul", trigger, userId })
+		try {
+			const result = await runPipelineWithTimeout(logger, signal)
+			emitActivity({ type: "soul_update.finished", scope: "soul", trigger, userId, ...result })
+			await logger.finish("done")
+			return result
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error)
+			emitActivity({ type: "soul_update.error", scope: "soul", trigger, userId, error: message })
+			await logger.finish("error")
+			throw error
+		}
+	})
 }
 
 async function runPipelineWithTimeout(logger: RunLogger, signal?: AbortSignal): Promise<SoulUpdateResult> {
@@ -114,7 +118,8 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 	}
 
 	// 3. Read the current soul from the live identity store
-	const soul = getIdentity(CLARA_SCOPE_ID)
+	const original = readIdentity("soul")
+	const soul = original?.content ?? ""
 	if (!soul.trim()) throw new Error("No SOUL identity content — cannot update")
 
 	// 4. LLM client + model from device settings
@@ -178,11 +183,16 @@ async function executePipeline(signal: AbortSignal, logger: RunLogger): Promise<
 
 	// 9. Persist via the versioned identity store + read-back verify
 	signal.throwIfAborted()
-	const versionsBefore = listIdentityVersions(CLARA_SCOPE_ID).length
-	saveIdentity(CLARA_SCOPE_ID, currentDraft)
-	const written = getIdentity(CLARA_SCOPE_ID)
+	let version: number
+	try {
+		version = saveIdentity("soul", currentDraft, original?.version ?? 0).version
+	} catch (error) {
+		if (!(error instanceof IdentityConflictError)) throw error
+		// The draft is already in the run log. Reactions stay pending for another review.
+		return { status: "identity-changed", reactions: reactions.length }
+	}
+	const written = getIdentity("soul")
 	if (written !== currentDraft) throw new Error("SOUL update write verification failed")
-	const version = listIdentityVersions(CLARA_SCOPE_ID)[0]?.version ?? versionsBefore + 1
 
 	// 10. Mark reactions processed
 	await markReactionsProcessed(reactions, signal)
@@ -287,13 +297,17 @@ async function complete(
 }
 
 // ---------------------------------------------------------------------------
-// Reaction store access via scripts/soul-reactions.mjs (opens per-user
-// session DBs — same CLI surface the old task used)
+// Reaction store access via scripts/soul-reactions.mjs (reads profile-owned
+// conversation files — same CLI surface the old task used)
 // ---------------------------------------------------------------------------
 
 function runReactionsScript(args: string[], stdin?: string, signal?: AbortSignal): Promise<unknown> {
 	return new Promise((resolve, reject) => {
-		const child = spawn(process.execPath, [join(appRoot(), "scripts", "soul-reactions.mjs"), ...args], { signal })
+		const child = spawn(
+			process.execPath,
+			[join(appRoot(), "scripts", "soul-reactions.mjs"), ...args, "--user", currentUserId()],
+			{ signal },
+		)
 		let stdout = ""
 		let stderr = ""
 		const timer = setTimeout(() => child.kill("SIGKILL"), REACTIONS_SCRIPT_TIMEOUT_MS)
@@ -351,7 +365,19 @@ let pendingTimer: ReturnType<typeof setTimeout> | null = null
 let inFlight = false
 let schedulerStarted = false
 let scheduledController: AbortController | null = null
-let scheduledRun: Promise<SoulUpdateResult> | null = null
+let scheduledRun: Promise<void> | null = null
+
+export async function runScheduledSoulUpdates(signal?: AbortSignal): Promise<void> {
+	const users = new Set((await loadProfiles()).map((profile) => profile.id))
+	for (const userId of users) {
+		if (signal?.aborted) break
+		try {
+			await runSoulUpdate("schedule", signal, userId)
+		} catch (error) {
+			console.error(`[soul-update] ${userId}:`, error instanceof Error ? error.message : String(error))
+		}
+	}
+}
 
 export function startSoulUpdate(): void {
 	if (schedulerStarted) return
@@ -395,7 +421,7 @@ async function fireSoulUpdate(): Promise<void> {
 		inFlight = true
 		try {
 			scheduledController = new AbortController()
-			scheduledRun = runSoulUpdate("schedule", scheduledController.signal)
+			scheduledRun = runScheduledSoulUpdates(scheduledController.signal)
 			await scheduledRun
 		} catch (error) {
 			console.error("[soul-update] scheduled run failed:", error instanceof Error ? error.message : String(error))
