@@ -11,6 +11,7 @@ function playbookFrontmatter(playbook: PlaybookDefinition): Frontmatter {
 	}
 	if (playbook.description) data.description = playbook.description
 	if (playbook.tags?.length) data.tags = playbook.tags.join(", ")
+	if (playbook.runAs) data.runAs = playbook.runAs
 	if (playbook.cwd) data.cwd = playbook.cwd
 	if (playbook.statePath) data.statePath = playbook.statePath
 	if (playbook.schedulePolicy?.staleAfterSeconds !== undefined)

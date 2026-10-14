@@ -320,10 +320,12 @@ describe("metadata merge changes only what the patch names", () => {
 		const opts = fixture()
 		const def = updateFolderPlaybookMeta(
 			PLAYBOOK_ID,
-			{ enabled: true, schedule: "17 */3 * * *", timeout: 99 },
+			{ enabled: true, schedule: "17 */3 * * *", timeout: 99, runAs: "caller" },
 			opts,
 		)
-		expect(def).toMatchObject({ enabled: true, schedule: "17 */3 * * *" })
+		expect(def).toMatchObject({ enabled: true, schedule: "17 */3 * * *", runAs: "caller" })
+		expect(() => updateFolderPlaybookMeta(PLAYBOOK_ID, { runAs: "user-1" } as never, opts)).toThrow(/runAs/)
+		expect(updateFolderPlaybookMeta(PLAYBOOK_ID, { runAs: null }, opts).runAs).toBeUndefined()
 		expect(def.steps[0]).toMatchObject({ type: "orchestrator", timeout: 99 })
 	})
 

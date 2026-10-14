@@ -15,6 +15,7 @@ import { PLAYBOOKS_DIR } from "../core/paths"
 import { appRoot } from "../core/app-root"
 import { writeFileAtomic } from "./markdown"
 import { folderToPlaybookDefinition, playbookDirHasOrchestrator } from "./loader"
+import { validatePlaybookRunAs } from "./validation"
 import type { DefinitionStoreOptions } from "./definitions"
 import type {
 	PlaybookDefinition,
@@ -297,6 +298,7 @@ function applyMetaPatch(meta: Record<string, unknown>, patch: PlaybookMetaPatch)
 		meta.name = name
 	}
 	if ("description" in patch) setOrDelete("description", normalizeOptionalString(patch.description))
+	if ("runAs" in patch) setOrDelete("runAs", validatePlaybookRunAs(patch.runAs))
 	if ("cwd" in patch) setOrDelete("cwd", normalizeOptionalString(patch.cwd))
 	if ("statePath" in patch) setOrDelete("statePath", normalizeOptionalString(patch.statePath))
 	if ("enabled" in patch) {

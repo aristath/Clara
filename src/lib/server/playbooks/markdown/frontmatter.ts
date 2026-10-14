@@ -12,6 +12,7 @@ const PLAYBOOK_KEYS = new Set([
 	"schedule",
 	"cwd",
 	"statePath",
+	"runAs",
 	"staleAfterSeconds",
 	"runWhen",
 	"priority",

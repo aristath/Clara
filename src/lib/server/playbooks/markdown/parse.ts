@@ -376,6 +376,7 @@ export function playbookMarkdownToDefinition(raw: string, file: string): Playboo
 		enabled: asBoolean(data.enabled, "enabled", file),
 		schedule: scheduleValue(data.schedule, file),
 		cwd,
+		runAs: data.runAs,
 		statePath,
 		schedulePolicy: Object.keys(schedulePolicy).length > 0 ? schedulePolicy : undefined,
 		steps: buildStepTree(blocks, file),
