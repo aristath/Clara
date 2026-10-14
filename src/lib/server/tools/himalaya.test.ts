@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest"
 import { himalayaArgv, himalayaCommands, himalayaTools } from "./himalaya"
 import { getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
 
-describe("complete Himalaya command catalog", () => {
-	it("registers every parser leaf and every described parameter", () => {
-		expect(himalayaCommands).toHaveLength(195)
+describe("focused Himalaya email catalog", () => {
+	it("registers only ordinary email operations with described parameters", () => {
+		expect(himalayaCommands).toHaveLength(19)
 		const catalog = getBuiltinToolCatalog()
 		const definitions = new Map(
 			getBuiltinToolDefinitions().flatMap((d) =>
@@ -20,12 +20,45 @@ describe("complete Himalaya command catalog", () => {
 				expect(properties[arg.property].description.length, command.name + ":" + arg.property).toBeGreaterThan(
 					5,
 				)
-			for (const name of ["stdin", "stdin_base64", "background", "timeout_seconds", "cwd"])
-				expect(properties[name].description).toBeTruthy()
+			for (const name of [
+				"config",
+				"backend",
+				"log_level",
+				"log_file",
+				"stdin_base64",
+				"background",
+				"timeout_seconds",
+				"cwd",
+			])
+				expect(properties).not.toHaveProperty(name)
 		}
-		expect(himalayaTools).toHaveLength(201)
+		expect(himalayaTools).toHaveLength(23)
 		expect(new Set(himalayaTools.map((tool) => tool.name)).size).toBe(himalayaTools.length)
-		expect(new Set(himalayaCommands.map((c) => c.path[0])).size).toBe(20)
+		expect(new Set(himalayaCommands.map((c) => c.path[0])).size).toBe(7)
+		for (const name of [
+			"himalaya_imap_raw",
+			"himalaya_configure",
+			"himalaya_message_add",
+			"himalaya_flag_set",
+			"himalaya_process_input",
+			"himalaya_gmail_settings_imap_set",
+		])
+			expect(
+				catalog.some((item) => item.name === name),
+				name,
+			).toBe(false)
+		for (const name of [
+			"himalaya_mailbox_create",
+			"himalaya_mailbox_rename",
+			"himalaya_mailbox_delete",
+			"himalaya_message_tags_get",
+			"himalaya_message_tags_update",
+			"himalaya_message_tags_search",
+		])
+			expect(
+				catalog.some((item) => item.name === name),
+				name,
+			).toBe(true)
 	})
 	it("handles opaque IDs, repeated flags, positional arrays, and numeric options", () => {
 		const command = (name: string) => himalayaCommands.find((c) => c.name === name)!
@@ -46,16 +79,13 @@ describe("complete Himalaya command catalog", () => {
 			"opaque.123",
 		])
 		expect(himalayaArgv(command("himalaya_envelope_list"), { page: 2, page_size: 10 })).toContain("--page=2")
-		expect(himalayaArgv(command("himalaya_gmail_settings_imap_set"), { auto_expunge: false })).toContain(
-			"--auto-expunge=false",
-		)
 		expect(
 			himalayaArgv(command("himalaya_message_move"), {
 				from: "inbox",
 				to: "archive",
 				message_ids: ["-flag-like-id", "other"],
 			}),
-		).toEqual(["message", "move", "--from=inbox", "--to=archive", "--json", "--", "-flag-like-id", "other"])
+		).toEqual(["message", "move", "--json", "--from=inbox", "--to=archive", "--", "-flag-like-id", "other"])
 	})
 	it("rejects invalid types, missing required arguments, unknown options and enum values", () => {
 		const read = himalayaCommands.find((c) => c.name === "himalaya_message_read")!
@@ -63,6 +93,6 @@ describe("complete Himalaya command catalog", () => {
 		expect(() => himalayaArgv(read, { id: "x", shell: "rm" })).toThrow("Unknown argument")
 		expect(() => himalayaArgv(read, { id: 12 })).toThrow("string")
 		expect(() => himalayaArgv(read, { id: "x\0y" })).toThrow("NUL")
-		expect(() => himalayaArgv(read, { id: "x", backend: "imaginary" })).toThrow("one of")
+		expect(() => himalayaArgv(read, { id: "x", backend: "imaginary" })).toThrow("Unknown argument")
 	})
 })

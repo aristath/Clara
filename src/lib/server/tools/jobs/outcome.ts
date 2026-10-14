@@ -91,13 +91,7 @@ export function externalJobs(job: ToolJob, result: ToolResult): ExternalJob[] {
 		return [{ kind: "phone_notification", id: command.id }]
 	if (job.name.startsWith("phone_") && typeof command?.id === "string" && command.status !== "executed")
 		return [{ kind: "phone", id: command.id }]
-	if (
-		job.name.startsWith("himalaya_") &&
-		job.name !== "himalaya_configure" &&
-		!["himalaya_process_status", "himalaya_process_input", "himalaya_process_cancel"].includes(job.name) &&
-		data?.running === true &&
-		typeof data.processId === "string"
-	)
+	if (job.name.startsWith("himalaya_") && data?.running === true && typeof data.processId === "string")
 		return [{ kind: "himalaya", id: data.processId }]
 	if (job.name === "mcp__sentinel__ai_research_run" && typeof data?.request_id === "string")
 		return [{ kind: "sentinel_run", id: data.request_id }]

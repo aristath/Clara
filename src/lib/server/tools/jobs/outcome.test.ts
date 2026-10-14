@@ -14,13 +14,13 @@ it.each(["phone_device_command_status", "phone_notification_command_status"])(
 		).toEqual([])
 	},
 )
-it("preserves partial JMAP output and treats protocol rejection as a failure", () => {
+it("preserves partial mail output and treats protocol rejection as a failure", () => {
 	const output = {
 		methodResponses: [
 			["Email/set", { created: { good: { id: "mail" } }, notCreated: { bad: { type: "forbidden" } } }, "call"],
 		],
 	}
-	expect(normalizeOutcome("himalaya_jmap_query", { ok: true, text: "Native output", data: { output } })).toEqual({
+	expect(normalizeOutcome("himalaya_message_move", { ok: true, text: "Native output", data: { output } })).toEqual({
 		ok: false,
 		text: "Native output",
 		data: { output, partialOutcome: true },

@@ -19,8 +19,9 @@ it("explicitly covers every registered builtin, contextual and reviewed MCP tool
 		if (d.type === "function") expect(policies, d.function.name).toHaveProperty(d.function.name)
 	for (const name of ["goal_create", "goal_update", "goal_complete"])
 		expect(toolExecutionPolicy(name).mode).toBe("wait")
-	expect(Object.values(policies).filter((p) => p.mode === "async")).toHaveLength(217)
-	expect(Object.values(policies).filter((p) => p.mode === "conditional")).toHaveLength(18)
+	expect(toolExecutionPolicy("himalaya_message_tags_update").mode).toBe("async")
+	expect(toolExecutionPolicy("himalaya_message_tags_search").mode).toBe("wait")
+	expect(policies).not.toHaveProperty("himalaya_configure")
 	expect(toolExecutionPolicy("mcp__new_server__unknown").mode).toBe("wait")
 })
 
@@ -30,15 +31,11 @@ it.each([
 	["set_status", {}, "async"],
 	["create_speech_clone_prompt", {}, "wait"],
 	["mcp__firefox__new_page", {}, "wait"],
-	["himalaya_jmap_email_export", {}, "wait"],
-	["himalaya_configure", {}, "wait"],
 	["himalaya_message_reply", {}, "wait"],
 	["himalaya_message_reply", { send: true }, "async"],
-	["himalaya_message_compose", { save: true }, "async"],
-	["himalaya_completion", {}, "wait"],
-	["himalaya_completion", { dir: "/tmp/scripts" }, "async"],
-	["himalaya_gmail_attachments_get", {}, "wait"],
-	["himalaya_gmail_attachments_get", { output: "/tmp/file" }, "async"],
+	["himalaya_message_compose", { save: "drafts" }, "async"],
+	["himalaya_mailbox_create", { name: "Invoices" }, "async"],
+	["himalaya_message_tags_update", { message_ids: ["1"], add: ["invoices"] }, "async"],
 	["mcp__firefox__screenshot_page", {}, "wait"],
 	["mcp__firefox__screenshot_page", { saveTo: "/tmp/file.png" }, "async"],
 	["run_shell", { command: "echo x" }, "wait"],

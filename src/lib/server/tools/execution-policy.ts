@@ -53,14 +53,7 @@ export function resolveExecutionMode(
 		case "himalaya_message_reply":
 		case "himalaya_message_reply_all":
 		case "himalaya_message_forward":
-			return args.send === true || args.save === true ? "async" : "wait"
-		case "himalaya_completion":
-		case "himalaya_manual":
-		case "himalaya_json_schema":
-			return args.dir ? "async" : "wait"
-		case "himalaya_gmail_attachments_get":
-		case "himalaya_msgraph_attachments_get":
-			return args.output ? "async" : "wait"
+			return args.send === true || (typeof args.save === "string" && args.save.length > 0) ? "async" : "wait"
 		case "mcp__firefox__screenshot_page":
 		case "mcp__firefox__screenshot_by_uid":
 			return args.saveTo ? "async" : "wait"
