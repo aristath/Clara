@@ -84,6 +84,16 @@ or `sessionId`, using `afterEventIndex` to replay only later events.
 when successful or 404 when no cancellable run exists. A stream disconnect alone
 is not cancellation.
 
+Structured HTTP streams advertise `X-Clara-Chat-Liveness: 1`, flush an initial blank
+line, and send blank heartbeats every 10 seconds, including while thinking or
+waiting for tools. A final `{"type":"stream_end"}` line confirms completion.
+These transport frames are not conversation events and have no event index.
+The web client reconnects to the same run and cursor after 45 seconds without
+bytes, or after EOF without the advertised completion marker. Connection
+establishment and transcript reconciliation also have a 45-second transport
+deadline; healthy generation has no time limit. Older servers without the
+liveness header retain their EOF-based behavior.
+
 Context uses a rolling window without summary or snapshot events. Current clients
 ignore retired compaction events and load the original transcript directly.
 The context-summary endpoint returns an empty list for older clients; current

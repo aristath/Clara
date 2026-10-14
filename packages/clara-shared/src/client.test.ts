@@ -1,5 +1,68 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { createClaraClient } from "./client"
+import { CHAT_STREAM_IDLE_TIMEOUT_MS, ChatStreamInterruptedError } from "./streams"
+
+afterEach(() => vi.useRealTimers())
+
+describe("chat connection deadlines", () => {
+	it("releases a reconnect waiting indefinitely for response headers as a recoverable transport error", async () => {
+		vi.useFakeTimers()
+		const fetcher = vi.fn(
+			(_url: unknown, init?: RequestInit) =>
+				new Promise<Response>((_resolve, reject) => {
+					init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
+						once: true,
+					})
+				}),
+		) as unknown as typeof fetch
+		const client = createClaraClient({ fetcher })
+		const reading = client.chat.reconnect("chat", undefined, { runId: "existing", afterEventIndex: 7 })
+		const assertion = expect(reading).rejects.toBeInstanceOf(ChatStreamInterruptedError)
+		await vi.advanceTimersByTimeAsync(CHAT_STREAM_IDLE_TIMEOUT_MS)
+		await assertion
+		expect(vi.getTimerCount()).toBe(0)
+		expect(vi.mocked(fetcher).mock.calls[0][0]).toContain("runId=existing&afterEventIndex=7")
+	})
+
+	it("clears the headers deadline while retaining caller cancellation for a healthy long stream", async () => {
+		vi.useFakeTimers()
+		const body = new ReadableStream<Uint8Array>()
+		const fetcher = vi
+			.fn()
+			.mockResolvedValue(
+				new Response(body, { headers: { "X-Clara-Chat-Liveness": "1" } }),
+			) as unknown as typeof fetch
+		const client = createClaraClient({ fetcher }),
+			controller = new AbortController()
+		const stream = await client.chat.reconnect("chat", controller.signal)
+		expect(stream?.requiresEndEvent).toBe(true)
+		const signal = vi.mocked(fetcher).mock.calls[0][1]?.signal
+		await vi.advanceTimersByTimeAsync(CHAT_STREAM_IDLE_TIMEOUT_MS * 3)
+		expect(signal?.aborted).toBe(false)
+		controller.abort()
+		expect(signal?.aborted).toBe(true)
+		await body.cancel()
+	})
+
+	it("preserves explicit caller cancellation rather than retrying it as a transport deadline", async () => {
+		vi.useFakeTimers()
+		const controller = new AbortController()
+		const fetcher = vi.fn(
+			(_url: unknown, init?: RequestInit) =>
+				new Promise<Response>((_resolve, reject) => {
+					init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
+						once: true,
+					})
+				}),
+		) as unknown as typeof fetch
+		const pending = createClaraClient({ fetcher }).chat.reconnect("chat", controller.signal)
+		const assertion = expect(pending).rejects.toMatchObject({ name: "AbortError" })
+		controller.abort()
+		await assertion
+		expect(vi.getTimerCount()).toBe(0)
+	})
+})
+
 describe("Clara client autonomy heartbeat", () => {
 	it("loads and saves HEARTBEAT.md through the bounded autonomy endpoint", async () => {
 		const fetcher = vi

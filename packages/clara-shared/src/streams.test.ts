@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest"
-import { parseChatStreamLine, readChatStream } from "./streams.ts"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import {
+	CHAT_STREAM_END_LINE,
+	CHAT_STREAM_IDLE_TIMEOUT_MS,
+	ChatStreamInterruptedError,
+	parseChatStreamLine,
+	readChatStream,
+} from "./streams.ts"
 import { textContent, type MessageContent } from "./types.ts"
+
+afterEach(() => vi.useRealTimers())
 
 function streamLines(events: unknown[]): ReadableStream<Uint8Array> {
 	const body = events.map((event) => `${JSON.stringify(event)}\n`).join("")
@@ -13,6 +21,96 @@ function streamLines(events: unknown[]): ReadableStream<Uint8Array> {
 }
 
 describe("structured chat streams", () => {
+	it("keeps a quiet run alive on heartbeats without rendering them or advancing the cursor", async () => {
+		vi.useFakeTimers()
+		let source!: ReadableStreamDefaultController<Uint8Array>
+		const cancel = vi.fn()
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				source = controller
+			},
+			cancel,
+		})
+		const onContent = vi.fn(),
+			onEventIndex = vi.fn()
+		const reading = readChatStream(body, { requireEndEvent: true, onContent, onEventIndex })
+		for (let i = 0; i < 12; i++) {
+			await vi.advanceTimersByTimeAsync(10_000)
+			source.enqueue(new TextEncoder().encode("\n"))
+			await vi.advanceTimersByTimeAsync(0)
+		}
+		expect(onContent).not.toHaveBeenCalled()
+		expect(onEventIndex).not.toHaveBeenCalled()
+		source.enqueue(new TextEncoder().encode(`${CHAT_STREAM_END_LINE}\n`))
+		await expect(reading).resolves.toEqual({ type: "empty" })
+		expect(cancel).toHaveBeenCalledOnce()
+		expect(body.locked).toBe(false)
+		expect(vi.getTimerCount()).toBe(0)
+	})
+
+	it("treats premature EOF as an interruption only when the server advertises completion markers", async () => {
+		const partial = [{ type: "text", text: "Partial", eventIndex: 0 }]
+		await expect(readChatStream(streamLines(partial), { requireEndEvent: true })).rejects.toBeInstanceOf(
+			ChatStreamInterruptedError,
+		)
+		await expect(readChatStream(streamLines(partial))).resolves.toMatchObject({ content: textContent("Partial") })
+		await expect(
+			readChatStream(streamLines([...partial, { type: "stream_end" }]), { requireEndEvent: true }),
+		).resolves.toMatchObject({ content: textContent("Partial") })
+		await expect(
+			readChatStream(streamLines([{ type: "error", error: "Model failed" }]), { requireEndEvent: true }),
+		).resolves.toMatchObject({ type: "error", error: "Model failed" })
+	})
+
+	it("cancels a blocked read immediately on navigation disposal and clears the deadline", async () => {
+		vi.useFakeTimers()
+		const controller = new AbortController(),
+			cancel = vi.fn()
+		const body = new ReadableStream<Uint8Array>({ cancel })
+		const reading = readChatStream(body, { signal: controller.signal, requireEndEvent: true })
+		const assertion = expect(reading).rejects.toMatchObject({ name: "AbortError" })
+		controller.abort()
+		await assertion
+		expect(cancel).toHaveBeenCalledOnce()
+		expect(body.locked).toBe(false)
+		expect(vi.getTimerCount()).toBe(0)
+	})
+
+	it("uses the production liveness deadline and cancels only the stalled subscription", async () => {
+		vi.useFakeTimers()
+		const cancel = vi.fn(),
+			body = new ReadableStream<Uint8Array>({ cancel })
+		const reading = readChatStream(body, { requireEndEvent: true })
+		const assertion = expect(reading).rejects.toBeInstanceOf(ChatStreamInterruptedError)
+		await vi.advanceTimersByTimeAsync(CHAT_STREAM_IDLE_TIMEOUT_MS)
+		await assertion
+		expect(cancel).toHaveBeenCalledOnce()
+		expect(body.locked).toBe(false)
+	})
+	it("detects an open connection that stops delivering data without waiting for EOF", async () => {
+		vi.useFakeTimers()
+		let source!: ReadableStreamDefaultController<Uint8Array>
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				source = controller
+			},
+		})
+		let failure: unknown
+		const reading = readChatStream(body, { idleTimeoutMs: 25 }).catch((error: unknown) => {
+			failure = error
+		})
+		try {
+			await vi.advanceTimersByTimeAsync(30)
+			expect(failure).toBeInstanceOf(Error)
+		} finally {
+			try {
+				source.close()
+			} catch {
+				/* Recovery already canceled the reader. */
+			}
+			await reading
+		}
+	})
 	const image = { type: "image" as const, assetId: "asset-1", filename: "generated.png", mimeType: "image/png" }
 
 	it("shows a recovery notice without ending the stream or adding it to the assistant message", async () => {

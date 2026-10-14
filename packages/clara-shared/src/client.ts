@@ -55,7 +55,14 @@ import type {
 	WorkspaceFileList,
 	VoiceListenerStatus,
 } from "./types.ts"
-import { STRUCTURED_CHAT_STREAM_HEADER, STRUCTURED_CHAT_STREAM_VALUE, readChatStream } from "./streams.ts"
+import {
+	STRUCTURED_CHAT_STREAM_HEADER,
+	STRUCTURED_CHAT_STREAM_VALUE,
+	CHAT_STREAM_LIVENESS_HEADER,
+	CHAT_STREAM_IDLE_TIMEOUT_MS,
+	ChatStreamInterruptedError,
+	readChatStream,
+} from "./streams.ts"
 
 export interface ClaraClientOptions {
 	baseUrl?: string
@@ -87,6 +94,7 @@ export interface ChatRunRequest {
 }
 
 export interface ChatRunStream {
+	requiresEndEvent?: boolean
 	body: ReadableStream<Uint8Array>
 	runId: string | null
 	assistantMessageId: number | null
@@ -131,6 +139,22 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 	async function requestEmpty(path: string, init?: RequestInit): Promise<void> {
 		const response = await fetcher(apiUrl(baseUrl, path), init)
 		if (!response.ok) throw await errorFromResponse(response)
+	}
+
+	async function requestChatStream(path: string, init: RequestInit): Promise<Response> {
+		// Bound connection establishment only. A responding stream can run indefinitely.
+		const deadline = new AbortController()
+		const timer = setTimeout(() => deadline.abort(), CHAT_STREAM_IDLE_TIMEOUT_MS)
+		const signal = init.signal ? AbortSignal.any([init.signal, deadline.signal]) : deadline.signal
+		try {
+			return await fetcher(apiUrl(baseUrl, path), { ...init, signal })
+		} catch (error) {
+			if (deadline.signal.aborted && !init.signal?.aborted)
+				throw new ChatStreamInterruptedError("Chat connection did not respond")
+			throw error
+		} finally {
+			clearTimeout(timer)
+		}
 	}
 
 	return {
@@ -275,9 +299,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			archive: (id: string, expectedRevision: number) =>
 				request<AutomationRule>(
 					`/api/automations/${encodeURIComponent(id)}?expected_revision=${expectedRevision}`,
-					{
-						method: "DELETE",
-					},
+					{ method: "DELETE" },
 				),
 			restore: (id: string, expectedRevision: number) =>
 				request<AutomationRule>(
@@ -374,7 +396,8 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}/unlock`, { method: "DELETE" }),
 			delete: (id: string) =>
 				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
-			messages: (id: string) => request<Message[]>(`/api/sessions/${encodeURIComponent(id)}/messages`),
+			messages: (id: string, signal?: AbortSignal) =>
+				request<Message[]>(`/api/sessions/${encodeURIComponent(id)}/messages`, signal ? { signal } : undefined),
 			appendMessage: (id: string, role: "user" | "assistant", content: MessageContent | string) =>
 				request<{ id: number; created_at: number }>(
 					`/api/sessions/${encodeURIComponent(id)}/messages`,
@@ -391,8 +414,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				),
 			clearMessages: (id: string) =>
 				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/messages`, { method: "DELETE" }),
-			reactions: (id: string) =>
-				request<Record<number, ReactionType>>(`/api/sessions/${encodeURIComponent(id)}/reactions`),
+			reactions: (id: string, signal?: AbortSignal) =>
+				request<Record<number, ReactionType>>(
+					`/api/sessions/${encodeURIComponent(id)}/reactions`,
+					signal ? { signal } : undefined,
+				),
 		},
 
 		messages: {
@@ -419,7 +445,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			retryQueued: (sessionId: string, retryId: number) =>
 				request<{ ok: true }>("/api/chat/queue", jsonInit("POST", { sessionId, retryId })),
 			start: async (input: ChatRunRequest, signal?: AbortSignal): Promise<ChatRunStream> => {
-				const response = await fetcher(apiUrl(baseUrl, "/api/chat"), {
+				const response = await requestChatStream("/api/chat", {
 					method: "POST",
 					headers: {
 						"Content-Type": "application/json",
@@ -446,7 +472,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 				query.set(options.runId ? "runId" : "sessionId", options.runId ?? sessionId)
 				if (options.afterEventIndex !== undefined) query.set("afterEventIndex", String(options.afterEventIndex))
 				if (options.allowRecent) query.set("includeRecent", "1")
-				const response = await fetcher(apiUrl(baseUrl, `/api/chat?${query}`), {
+				const response = await requestChatStream(`/api/chat?${query}`, {
 					signal,
 					headers: { [STRUCTURED_CHAT_STREAM_HEADER]: STRUCTURED_CHAT_STREAM_VALUE },
 				})
@@ -727,6 +753,7 @@ function readStreamHeaders(response: Response): ChatRunStream {
 	const originalAssistantMessageId = Number(response.headers.get("X-Chat-Original-Assistant-Message-Id") ?? "")
 	return {
 		body,
+		...(response.headers.get(CHAT_STREAM_LIVENESS_HEADER) === "1" ? { requiresEndEvent: true } : {}),
 		runId: response.headers.get("X-Chat-Run-Id"),
 		assistantMessageId: Number.isFinite(assistantMessageId) && assistantMessageId > 0 ? assistantMessageId : null,
 		originalAssistantMessageId:

@@ -20,6 +20,19 @@ import { formatLocalDateTime } from "./local-datetime.ts"
 
 export const STRUCTURED_CHAT_STREAM_HEADER = "X-Clara-Chat-Stream"
 export const STRUCTURED_CHAT_STREAM_VALUE = "structured"
+export const CHAT_STREAM_LIVENESS_HEADER = "X-Clara-Chat-Liveness"
+export const CHAT_STREAM_HEARTBEAT_MS = 10_000
+export const CHAT_STREAM_IDLE_TIMEOUT_MS = 45_000
+export const CHAT_STREAM_END_LINE = '{"type":"stream_end"}'
+
+/** A transport failure: callers resume the existing run from their committed event cursor. */
+export class ChatStreamInterruptedError extends Error {
+	constructor(message = "Chat connection stopped delivering data") {
+		super(message)
+		this.name = "ChatStreamInterruptedError"
+	}
+}
+
 export type ChatStreamResult =
 	| { type: "message"; content: MessageContent }
 	| { type: "error"; content: MessageContent; error: string }
@@ -150,6 +163,9 @@ export function appendChatMessagePart(
 export async function readChatStream(
 	body: ReadableStream<Uint8Array>,
 	options: {
+		signal?: AbortSignal
+		idleTimeoutMs?: number
+		requireEndEvent?: boolean
 		isActive?: () => boolean
 		onContent?: (content: MessageContent) => void
 		onContextUsage?: (usage: ChatContextUsage) => void
@@ -167,8 +183,14 @@ export async function readChatStream(
 	let lastEventIndex = options.afterEventIndex ?? -1
 	let terminal: ChatStreamResult | null = null
 	let sawEvent = false
+	let sawEnd = false
 
 	const consumeLine = (line: string) => {
+		if (sawEnd || terminal) return
+		if (line.trim() === CHAT_STREAM_END_LINE) {
+			sawEnd = true
+			return
+		}
 		const event = parseChatStreamLine(line)
 		if (!event) return
 		if (event.eventIndex !== undefined) {
@@ -202,24 +224,71 @@ export async function readChatStream(
 		}
 	}
 
-	while (true) {
-		const { done, value } = await reader.read()
-		if (done) break
-		if (options.isActive && !options.isActive()) break
-		buffer += decoder.decode(value, { stream: true })
-		const lines = buffer.split("\n")
-		buffer = lines.pop() ?? ""
-		for (const line of lines) consumeLine(line)
+	try {
+		while (!sawEnd && !terminal) {
+			const { done, value } = await readChatChunk(
+				reader,
+				options.signal,
+				options.idleTimeoutMs ?? (options.requireEndEvent ? CHAT_STREAM_IDLE_TIMEOUT_MS : 0),
+			)
+			if (done) break
+			if (options.isActive && !options.isActive()) break
+			buffer += decoder.decode(value, { stream: true })
+			const lines = buffer.split("\n")
+			buffer = lines.pop() ?? ""
+			for (const line of lines) consumeLine(line)
+		}
+		buffer += decoder.decode()
+		if (buffer.trim()) consumeLine(buffer)
+		if (options.requireEndEvent && !sawEnd && !terminal && (!options.isActive || options.isActive()))
+			throw new ChatStreamInterruptedError("Chat connection ended before the run finished")
+	} finally {
+		// Cancel only this subscription, including a reader stuck in read(). Never stop server generation.
+		void reader.cancel().catch(() => {
+			/* A disconnected transport may already be canceled. */
+		})
+		reader.releaseLock()
 	}
-
-	buffer += decoder.decode()
-	if (buffer.trim()) consumeLine(buffer)
 	// TypeScript cannot follow assignments made inside consumeLine, so preserve
 	// the declared union explicitly before returning the final content.
 	const completed = terminal as Extract<ChatStreamResult, { content: MessageContent }> | null
 	if (completed) return { ...completed, content }
 	if (!sawEvent && !messageHasContent(content)) return { type: "empty" }
 	return { type: "message", content }
+}
+
+function readChatChunk(
+	reader: ReadableStreamDefaultReader<Uint8Array>,
+	signal: AbortSignal | undefined,
+	idleTimeoutMs: number,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+	return new Promise((resolve, reject) => {
+		let settled = false
+		let timer: ReturnType<typeof setTimeout> | undefined
+		const cleanup = () => {
+			clearTimeout(timer)
+			signal?.removeEventListener("abort", abort)
+		}
+		const fail = (error: unknown) => {
+			if (settled) return
+			settled = true
+			cleanup()
+			reject(error instanceof Error ? error : new Error(String(error), { cause: error }))
+		}
+		const abort = () => fail(new DOMException("Chat subscription canceled", "AbortError"))
+		if (signal?.aborted) {
+			abort()
+			return
+		}
+		signal?.addEventListener("abort", abort, { once: true })
+		if (idleTimeoutMs > 0) timer = setTimeout(() => fail(new ChatStreamInterruptedError()), idleTimeoutMs)
+		void reader.read().then((chunk) => {
+			if (settled) return
+			settled = true
+			cleanup()
+			resolve(chunk)
+		}, fail)
+	})
 }
 
 export function parsePlaybookRunStreamLine(rawLine: string): PlaybookLiveStreamEvent | null {
