@@ -219,6 +219,11 @@ The final result is the **last completed helper's output**. `return` and
 concise result the caller needs. Console messages are visible in run logs and
 live output.
 
+Use `finish(result)` to return a structured Clara tool result, including saved
+image attachments. This is a checkpointed final helper: `read_playbook_run`
+delivers attachments only after success and checks they belong to the reading
+user's media library. Ordinary text and JSON outputs retain their existing format.
+
 ### `run(file, options)`
 
 Runs a helper process and returns its stdout as text. `.js` and `.mjs` use Node,
@@ -307,6 +312,35 @@ validator.
 Deterministic playbook `read_file` calls without paging arguments retain a
 complete raw-file result. Model-facing file reads use Clara's paged interface.
 
+### `runPlaybook(id, inputs)`
+
+Runs an existing playbook as a durable child within the current execution,
+without enqueuing it behind its waiting parent. It inherits the parent's user,
+settings, Playbooks permissions, run mode, and cancellation signal. The child
+has a stable run ID, its own checkpoints, logs and run history; the parent's
+history records its child run ID. Recursive calls are rejected. Recovery reuses
+a successful child's saved output or resumes an interrupted child with matching
+definition, inputs and execution user. A failed child fails the parent.
+
+The helper returns the child's final output as text. It requires a durable
+parent run, and `run_playbook` must be allowed in the Playbooks profile.
+
+### `toolResult(name, args, options)` and `finish(result)`
+
+`toolResult` returns a structured built-in tool result instead of flattening
+it into text. Its result, including attachment IDs and business status, is
+checkpointed. Check `result.ok` before continuing.
+
+With `{ durable: true }`, it executes through Clara's existing tool-job ledger
+in wait mode. The call identity is stable across recovery: completed jobs return
+their saved result, and started jobs with uncertain external outcomes are not
+submitted again. Existing tool permissions and host resource reservations
+apply. An uncertain image job fails the image playbook and preserves the
+available receipt for inspection; it does not trigger another generation.
+
+Call `await finish(result)` as the final helper to preserve its structured data
+and attachments in the durable output. Failed results cannot finish successfully.
+
 ### `magi(file, options)`
 
 Loads the configured `magi` agent, then runs the prompt with that agent's system
@@ -368,6 +402,45 @@ and checkpoint for inspection; a new invocation receives a different run ID.
 Source: [orchestrator](../data/playbooks/identity-seeds/playbook.js),
 [tag-selection prompt](../data/playbooks/identity-seeds/select-tags.md), and
 [file helpers](../data/playbooks/identity-seeds/files.mjs).
+
+## Generate an image of Clara
+
+The bundled `generate-clara-image` playbook accepts `inputs.prompt` and an
+optional named `inputs.style` preset. Omitted or blank style defaults to
+`clara-anime`; unknown preset IDs fail before identity selection or generation.
+Presets live in `data/image-styles/<id>.json`; the bundled anime instructions are
+the existing style text from Clara's visual profile.
+
+```json
+{
+  "playbook_id": "generate-clara-image",
+  "inputs": { "prompt": "Clara writing in a notebook at a quiet cafe" }
+}
+```
+
+The playbook uses the caller's media library and calls `identity-seeds` unchanged
+as a durable child. It resolves the ranked results to local image paths with
+`media_get`, keeping their order. One to three references are accepted; zero
+references stop the run before generation. Its only agent work is the child's
+existing tag-selection prompt.
+
+The supplied scene prompt is preserved verbatim, including whitespace. The
+pipeline appends the preset's exact instructions and ordered `<image1>`,
+`<image2>`, etc. identity-reference roles. It does not rewrite wording, mood,
+setting, action or composition. `generate_image` receives this prompt and the
+ordered `reference_paths`, with its normal generation settings.
+
+Working files live under
+`@/playbooks/artifacts/generate-clara-image/<run-id>/`. The resolved preset and
+generation arguments are checkpointed for recovery. A successful run returns
+the saved image through `read_playbook_run` as an attachment with structured
+asset ID and URL data, then removes temporary working files. Source references
+and the generated image remain in the caller's media library. Failed runs retain
+their working files and available job receipts for inspection.
+
+Source: [orchestrator](../data/playbooks/generate-clara-image/playbook.js),
+[file helpers](../data/playbooks/generate-clara-image/files.mjs), and
+[anime preset](../data/image-styles/clara-anime.json).
 
 ## Patterns from Sentinel's research playbooks
 
