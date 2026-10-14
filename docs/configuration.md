@@ -128,6 +128,7 @@ shared `.clara` root, independently of `workspace`.
 - [Voice](voice.md): `TTS_BASE_URL`, `TTS_TIMEOUT_MS`, `ASR_BASE_URL`, host devices,
   wake detection, and recorded-audio `CLARA_ASR_BACKEND`/Whisper configuration.
 - [Breathing](breathing.md): CPU models, presets, output mixing, and runtime variables.
+- [Small decision model](slm.md): `SLM_BASE_URL`, B60 residency, and the separate judge service.
 - [Himalaya](himalaya.md): `CLARA_HIMALAYA_BIN` and provider configuration.
 - [Pipe](pipe.md): loopback listeners, Cloudflare proxy file, and pairing credentials.
 

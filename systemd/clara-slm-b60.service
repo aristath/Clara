@@ -1,0 +1,15 @@
+[Unit]
+Description=Clara small decision model on Intel Arc Pro B60
+Requires=clara-box.service
+After=clara-box.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/podman exec --user aristath --env HOME=/var/home/aristath -w /var/home/aristath/clara clara bash /var/home/aristath/clara/scripts/clara-slm-run.sh
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=25
+ExecStop=/usr/bin/podman exec --user aristath clara /usr/bin/pkill --signal TERM --full "^/var/home/aristath/clara-slm-b60/.venv/bin/python /var/home/aristath/clara/scripts/clara-slm-service.py$"
+
+[Install]
+WantedBy=default.target
