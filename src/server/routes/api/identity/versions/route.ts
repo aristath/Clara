@@ -1,10 +1,8 @@
 import { json, error, type RequestEvent } from "$lib/server/http-kit"
-import { listIdentityVersions } from "$lib/server/core/identity"
-import { CLARA_SCOPE_ID } from "$lib/server/core/paths"
+import { listIdentityVersions, nextIdentityVersion } from "$lib/server/core/identity"
 
-export function GET({ url, locals }: RequestEvent) {
+export function GET({ url }: RequestEvent) {
 	const target = url.searchParams.get("target")
 	if (target !== "soul" && target !== "user") error(400, "target must be 'soul' or 'user'")
-	const key = target === "soul" ? CLARA_SCOPE_ID : locals.userId
-	return json({ versions: listIdentityVersions(key) })
+	return json({ versions: listIdentityVersions(target), nextVersion: nextIdentityVersion(target) })
 }

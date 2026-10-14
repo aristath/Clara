@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import type { Cookies } from "$lib/server/http-kit"
 import type { UserProfileDetails } from "$lib/types/user"
 import { getAppHandle } from "./app-db"
+import { seedSoul } from "./identity"
 import {
 	ensureUserDir,
 	loadProfileRecords,
@@ -71,6 +72,11 @@ export async function loginWithPin(rawUserId: string, rawPin: unknown, now = Dat
 	delete attempts[userId]
 	writeAuthAttempts(attempts)
 	ensureUserDir(userId)
+	try {
+		seedSoul(userId)
+	} catch (err) {
+		console.warn("SOUL initialization deferred:", err instanceof Error ? err.message : String(err))
+	}
 	return { ok: true, userId }
 }
 

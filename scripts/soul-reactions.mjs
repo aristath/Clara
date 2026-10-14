@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { chatStore } from "../src/lib/server/chat/file-store.ts"
 import { readFileSync } from "node:fs"
-import { listConfiguredUserIdsWithChats } from "./configured-users.mjs"
 
 const DEFAULT_THRESHOLD = 100
 
@@ -24,8 +23,8 @@ function optionalInt(value, fallback = undefined) {
 	return Number.isFinite(number) ? Math.max(0, Math.floor(number)) : fallback
 }
 
-function pendingRows() {
-	return listConfiguredUserIdsWithChats()
+function pendingRows(userId) {
+	return [userId]
 		.flatMap((userId) =>
 			chatStore(userId)
 				.list()
@@ -46,21 +45,20 @@ function pendingRows() {
 		)
 		.sort((a, b) => b.created_at - a.created_at)
 }
-function countPending() {
-	return pendingRows().length
+function countPending(userId) {
+	return pendingRows(userId).length
 }
-function listPending(limit) {
-	return pendingRows()
+function listPending(userId, limit) {
+	return pendingRows(userId)
 		.slice(0, limit)
 		.map(({ created_at: _, ...row }) => row)
 }
-function markPendingProcessed(stdinText) {
+function markPendingProcessed(userId, stdinText) {
 	const payload = JSON.parse(stdinText)
 	if (!Array.isArray(payload)) throw new Error("mark expects the fetched reactions JSON array on stdin")
 	let updated = 0
-	const users = new Set(listConfiguredUserIdsWithChats())
 	for (const item of payload) {
-		if (!users.has(item?.user_id) || !Number.isSafeInteger(item.message_id)) continue
+		if (item?.user_id !== userId || !Number.isSafeInteger(item.message_id)) continue
 		const files = chatStore(item.user_id),
 			found = files.findMessage(item.message_id)
 		if (!found?.message.reaction || found.message.reaction_processed) continue
@@ -83,18 +81,20 @@ function readStdinText() {
 function main(argv) {
 	const [command, ...args] = argv
 	const flags = parseFlags(args)
+	const userId = flags.get("user")
+	if (!userId || !/^[a-z0-9_][a-z0-9_-]*$/.test(userId)) throw new Error("Provide --user with the owning profile ID")
 	if (command === "count") {
-		const count = countPending()
+		const count = countPending(userId)
 		const threshold = optionalInt(flags.get("threshold"), DEFAULT_THRESHOLD)
 		return JSON.stringify(count >= threshold ? [{ count }] : [])
 	}
 	if (command === "list") {
-		return JSON.stringify(listPending(optionalInt(flags.get("limit"))), null, 2)
+		return JSON.stringify(listPending(userId, optionalInt(flags.get("limit"))), null, 2)
 	}
 	if (command === "mark") {
-		return JSON.stringify({ ok: true, updated: markPendingProcessed(readStdinText()) })
+		return JSON.stringify({ ok: true, updated: markPendingProcessed(userId, readStdinText()) })
 	}
-	throw new Error("Usage: soul-reactions.mjs count|list|mark [--threshold N] [--limit N]")
+	throw new Error("Usage: soul-reactions.mjs count|list|mark --user ID [--threshold N] [--limit N]")
 }
 
 try {

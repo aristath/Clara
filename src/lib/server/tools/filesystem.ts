@@ -2,6 +2,7 @@ import { readFile, readdir, writeFile } from "node:fs/promises"
 import { llmString } from "../llm/strings"
 import { estimateToolResultTokens, readStoredToolResult } from "../chat/tool-result-files"
 import { MODEL_RESULT_BYTES } from "./result-context"
+import { assertIdentityFileAccess } from "../core/identity"
 import { optionalBooleanArg, requiredStringArg, stringArg, type BuiltinTool, type ToolResult } from "./types"
 
 const DEFAULT_READ_CHARACTERS = 16_000
@@ -60,6 +61,7 @@ export const filesystemTools: BuiltinTool[] = [
 			},
 		},
 		execute: async ({ path, offset, max_chars }, ctx) => {
+			assertIdentityFileAccess(requiredStringArg(path, "path"))
 			// Original deterministic playbook calls consume the complete raw file as data.
 			if (ctx?.playbookId && !ctx.modelFacing && offset === undefined && max_chars === undefined)
 				return readFile(requiredStringArg(path, "path"), "utf-8")
@@ -91,6 +93,7 @@ export const filesystemTools: BuiltinTool[] = [
 		},
 		execute: async ({ path, content, append }) => {
 			const targetPath = requiredStringArg(path, "path")
+			assertIdentityFileAccess(targetPath, true)
 			const text = stringArg(content, "content")
 			await writeFile(targetPath, text, {
 				encoding: "utf-8",

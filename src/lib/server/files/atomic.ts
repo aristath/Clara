@@ -1,0 +1,61 @@
+import { randomUUID } from "node:crypto"
+import {
+	constants,
+	closeSync,
+	existsSync,
+	fsyncSync,
+	linkSync,
+	lstatSync,
+	mkdirSync,
+	openSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs"
+import { dirname, resolve } from "node:path"
+
+/** Publish only complete, flushed files. Exclusive publication never replaces an existing record. */
+export function writeAtomicFile(path: string, text: string, exclusive = false): void {
+	const directory = dirname(path)
+	assertRealDirectory(directory)
+	mkdirSync(directory, { recursive: true, mode: 0o700 })
+	if (existsSync(path) && (!lstatSync(path).isFile() || lstatSync(path).isSymbolicLink()))
+		throw new Error("Runtime records must be regular files")
+	const temporary = `${path}.${randomUUID()}.tmp`
+	const fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600)
+	try {
+		writeFileSync(fd, text)
+		fsyncSync(fd)
+	} catch (error) {
+		rmSync(temporary, { force: true })
+		throw error
+	} finally {
+		closeSync(fd)
+	}
+	try {
+		if (exclusive) linkSync(temporary, path)
+		else renameSync(temporary, path)
+		const directoryFd = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY)
+		try {
+			fsyncSync(directoryFd)
+		} finally {
+			closeSync(directoryFd)
+		}
+	} finally {
+		rmSync(temporary, { force: true })
+	}
+}
+
+export function assertRealDirectory(directory: string): void {
+	let current = resolve(directory)
+	for (;;) {
+		if (existsSync(current)) {
+			const stat = lstatSync(current)
+			if (!stat.isDirectory() || stat.isSymbolicLink())
+				throw new Error("Each runtime directory must be a real directory, not a symlink")
+		}
+		const parent = dirname(current)
+		if (parent === current) return
+		current = parent
+	}
+}

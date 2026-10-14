@@ -336,11 +336,17 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 
 		identity: {
 			get: () => request<Identity>("/api/identity"),
-			save: (identity: Identity) => request<{ ok: true }>("/api/identity", jsonInit("PUT", identity)),
+			save: (identity: import("./types").IdentityEdit) =>
+				request<{ ok: true; versions: Partial<Record<IdentityTarget, number>> }>(
+					"/api/identity",
+					jsonInit("PUT", identity),
+				),
 			versions: (target: IdentityTarget) =>
-				request<{ versions: IdentityVersion[] }>(`/api/identity/versions?target=${target}`),
-			restore: (target: IdentityTarget, version: number) =>
-				request<{ ok: true }>("/api/identity/restore", jsonInit("POST", { target, version })),
+				request<{ versions: IdentityVersion[]; nextVersion: number }>(
+					`/api/identity/versions?target=${target}`,
+				),
+			restore: (target: IdentityTarget, version: number, expectedVersion: number) =>
+				request<{ ok: true }>("/api/identity/restore", jsonInit("POST", { target, version, expectedVersion })),
 		},
 
 		autonomy: {

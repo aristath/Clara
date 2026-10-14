@@ -7,9 +7,17 @@ import {
 	msUntilNextRun,
 	renderPrompt,
 	runSoulUpdate,
+	runScheduledSoulUpdates,
 	startSoulUpdate,
 	stopSoulUpdate,
 } from "./update"
+import { loadProfiles } from "../core/users"
+import { saveIdentity, IdentityConflictError } from "../core/identity"
+
+vi.mock("../core/users", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../core/users")>()),
+	loadProfiles: vi.fn(() => Promise.resolve([])),
+}))
 
 // ---------------------------------------------------------------------------
 // Mock state (hoisted so vi.mock factories can reach it)
@@ -127,7 +135,13 @@ vi.mock("../llm/loop-protected-chat", () => ({
 	),
 }))
 
-vi.mock("../core/identity", () => ({
+vi.mock("../core/identity", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../core/identity")>()),
+	readIdentity: vi.fn(() => ({
+		version: state.identity.versions[0]?.version ?? 0,
+		content: state.identity.content,
+		updatedAt: 1,
+	})),
 	getIdentity: vi.fn(() => state.identity.content),
 	saveIdentity: vi.fn((_key: string, content: string) => {
 		state.identity.content = state.identity.corruptSave ? `CORRUPTED ${content}` : content
@@ -136,6 +150,7 @@ vi.mock("../core/identity", () => ({
 			{ version: state.identity.versions.length + 1, content: state.identity.content, updatedAt: 2 },
 			...state.identity.versions,
 		]
+		return state.identity.versions[0]
 	}),
 	listIdentityVersions: vi.fn(() => state.identity.versions),
 }))
@@ -184,6 +199,7 @@ describe("soul update pipeline", () => {
 		state.identity.versions = [{ version: 1, content: "SOUL v1", updatedAt: 1 }]
 		state.identity.saved.length = 0
 		state.identity.corruptSave = false
+		vi.mocked(loadProfiles).mockResolvedValue([{ id: "ari", label: "Ari" }])
 	})
 
 	it("returns below-threshold without calling the LLM or marking reactions", async () => {
@@ -195,6 +211,34 @@ describe("soul update pipeline", () => {
 		expect(llmCalls).toHaveLength(0)
 		expect(markCalls()).toHaveLength(0)
 		expect(state.identity.saved).toHaveLength(0)
+	})
+
+	it("scopes scheduled reaction reads to each profile without reviewing the main SOUL twice", async () => {
+		vi.mocked(loadProfiles).mockResolvedValueOnce([
+			{ id: "ari", label: "Ari" },
+			{ id: "dafni", label: "Dafni" },
+		])
+		state.behavior = () => ({ code: 0, stdout: "[]" })
+		await runScheduledSoulUpdates()
+		expect(state.calls.map((call) => call.args.slice(-2))).toEqual([
+			["--user", "ari"],
+			["--user", "dafni"],
+		])
+	})
+	it("scopes an internal SOUL update to the main user's reactions", async () => {
+		state.behavior = () => ({ code: 0, stdout: "[]" })
+		await runSoulUpdate("manual", undefined, "clara")
+		expect(state.calls.map((call) => call.args.slice(-2))).toEqual([["--user", "ari"]])
+	})
+
+	it("retains pending reactions when a newer identity supersedes the reviewed draft", async () => {
+		state.llmQueue.push("SUMMARIES", "CHANGE_WARRANTED: shorter", "CONSENSUS: approve", "DRAFT", "TALLY: 3/3")
+		vi.mocked(saveIdentity).mockImplementationOnce(() => {
+			throw new IdentityConflictError()
+		})
+		expect(await runSoulUpdate("manual", undefined, "dafni")).toEqual({ status: "identity-changed", reactions: 2 })
+		expect(markCalls()).toHaveLength(0)
+		expect(state.calls.every((call) => call.args.at(-1) === "dafni")).toBe(true)
 	})
 
 	it("marks processed and skips the save when the judge finds no change warranted", async () => {
@@ -335,6 +379,7 @@ describe("scheduling", () => {
 	})
 
 	it("fires at 03:00 and re-arms for the next day", async () => {
+		vi.mocked(loadProfiles).mockResolvedValue([{ id: "ari", label: "Ari" }])
 		vi.useFakeTimers()
 		vi.setSystemTime(new Date("2026-08-21T02:59:00"))
 		state.behavior = (args) => (args[0] === "count" ? { code: 0, stdout: "[]" } : defaultBehavior(args))

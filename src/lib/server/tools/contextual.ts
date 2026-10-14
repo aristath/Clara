@@ -1,5 +1,6 @@
 import type OpenAI from "openai"
-import { getIdentity, saveIdentity } from "../core/identity"
+import { readIdentity, saveIdentity, IdentityConflictError } from "../core/identity"
+import { currentUserId } from "../core/users"
 import { llmString } from "../llm/strings"
 import { optionalStringArg, requiredStringArg, type ToolContext, type ToolResult } from "./types"
 
@@ -45,7 +46,7 @@ export function getContextualToolDefinitions(ctx?: ToolContext): OpenAI.Chat.Cha
 				parameters: {
 					type: "object",
 					properties: {
-						key: { type: "string", description: "" },
+						key: { type: "string", enum: ["soul", "user"], description: "" },
 						content: { type: "string", description: "" },
 						rationale: { type: "string", description: "" },
 					},
@@ -113,12 +114,21 @@ export async function callContextualTool(
 	if (name === "propose_identity_edit") {
 		if (!ctx?.agentRunner) return { ok: false, text: llmString("tool_results.identity.review_unavailable") }
 		const key = requiredStringArg(args.key, "key")
+		// Accept old saved calls only within the owning profile.
+		const target =
+			key === "soul" || key === "clara" ? "soul" : key === "user" || key === currentUserId() ? "user" : null
+		if (!target)
+			return {
+				ok: false,
+				text: "Choose soul or user for the active profile; another profile's identity cannot be edited here.",
+			}
+		const original = readIdentity(target)
 		const content = requiredStringArg(args.content, "content")
 		const rationale = requiredStringArg(args.rationale, "rationale")
 		const proposal = llmString("identity.magi_proposal", {
 			key,
 			rationale,
-			current: getIdentity(key) || "(empty — no identity set yet)",
+			current: original?.content ?? "(empty — no identity set yet)",
 			proposed: content,
 		})
 		const verdict = await ctx.agentRunner(proposal, {
@@ -127,7 +137,12 @@ export async function callContextualTool(
 		})
 		const decision = [...verdict.matchAll(/CONSENSUS:\s*(approve|reject|error)/gi)].at(-1)?.[1]?.toLowerCase()
 		if (decision === "approve") {
-			saveIdentity(key, content)
+			try {
+				saveIdentity(target, content, original?.version ?? 0)
+			} catch (error) {
+				if (!(error instanceof IdentityConflictError)) throw error
+				return { ok: false, text: error.message, data: { decision: "outdated", proposed_content: content } }
+			}
 			return llmString("tool_results.identity.approved", { key, verdict })
 		}
 		return {
