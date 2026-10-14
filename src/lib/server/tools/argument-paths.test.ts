@@ -27,10 +27,47 @@ describe("verbatim memory arguments", () => {
 				inputs: { account: literal, sources: literal, ...expandPaths({ other: "@/archive" }, "/tmp") },
 			})
 	})
-	it("leaves existing and unknown playbooks on their existing path-expansion contract", () => {
-		for (const playbook_id of ["identity-seeds", "nonexistent"])
+	it("leaves unknown playbooks on their existing path-expansion contract", () => {
+		for (const playbook_id of ["nonexistent"])
 			expect(expandToolArguments("run_playbook", { playbook_id, inputs: { prompt: "~/notes" } }, "/tmp")).toEqual(
 				expandPaths({ playbook_id, inputs: { prompt: "~/notes" } }, "/tmp"),
 			)
+	})
+	it("keeps scene text and native entity arrays literal through every generation entry point", () => {
+		for (const playbook_id of [
+			"generate-clara-image",
+			"Generate an image",
+			"generate-clara-video",
+			"Generate a video",
+			"generation-references",
+		])
+			expect(
+				expandToolArguments(
+					"run_playbook",
+					{ playbook_id, inputs: { prompt: literal, entities: [literal, "@/dog"], other: "@/archive" } },
+					"/tmp",
+				),
+			).toEqual({
+				playbook_id,
+				inputs: {
+					prompt: literal,
+					entities: [literal, "@/dog"],
+					...expandPaths({ other: "@/archive" }, "/tmp"),
+				},
+			})
+		expect(
+			expandToolArguments(
+				"run_playbook",
+				{ playbook_id: "identity-seeds", inputs: { prompt: literal, person: "~/dog" } },
+				"/tmp",
+			),
+		).toEqual({ playbook_id: "identity-seeds", inputs: { prompt: literal, person: "~/dog" } })
+		expect(
+			expandToolArguments(
+				"run_playbook",
+				{ playbook_id: "generate-clara-video", inputs: { negative_prompt: literal } },
+				"/tmp",
+			),
+		).toEqual({ playbook_id: "generate-clara-video", inputs: { negative_prompt: literal } })
 	})
 })

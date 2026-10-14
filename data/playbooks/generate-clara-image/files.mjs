@@ -18,47 +18,36 @@ switch (process.env.OPERATION) {
 		}
 		if (preset.id !== style || typeof preset.instructions !== "string" || !preset.instructions.trim())
 			throw new Error("Invalid image style preset")
-		const request = { prompt, style, instructions: preset.instructions }
+		const request = {
+			prompt,
+			style,
+			...(process.env.entities === undefined ? {} : { entities: JSON.parse(process.env.entities) }),
+		}
 		writeFileSync("request.json", JSON.stringify(request))
 		process.stdout.write(JSON.stringify(request))
 		break
 	}
 	case "compose": {
-		const request = JSON.parse(process.env.REQUEST)
+		const plan = JSON.parse(process.env.REFERENCE_PLAN)
 		const paths = JSON.parse(process.env.REFERENCE_PATHS)
 		if (
 			!Array.isArray(paths) ||
-			![3, 4].includes(paths.length) ||
-			paths.some((path) => typeof path !== "string" || !path) ||
-			new Set(paths).size !== paths.length
+			paths.length !== plan.reference_ids.length ||
+			paths.length > 10 ||
+			paths.some((path) => typeof path !== "string" || !path)
 		)
-			throw new Error("Invalid identity reference paths")
-		const references = paths
-			.slice(0, 3)
-			.map(
-				(_, index) =>
-					`<image${index + 1}>: Identity reference for the same person, Clara. Preserve her recognizable face and defining appearance. Follow the requested scene, pose and expression; these references are not additional subjects, panels, or a layout to copy.`,
-			)
-		const setting =
-			paths.length === 4
-				? "\n\nHome setting reference image:\n<image4>: Environment reference for Clara's home. Use the relevant room or garden, furnishings, materials and spatial arrangement for the requested scene. Place Clara naturally in this environment, following the requested action and camera framing. This image establishes the setting, not Clara's face or appearance; do not turn the references into additional subjects, panels or a collage. The reference does not prescribe the camera composition."
-				: ""
+			throw new Error("Invalid generation reference paths")
 		const args = {
-			prompt:
-				request.prompt +
-				"\n\nStyle instructions:\n" +
-				request.instructions +
-				"\n\nIdentity reference images:\n" +
-				references.join("\n") +
-				setting,
+			prompt: plan.prompt,
 			reference_paths: paths,
-			filename: `clara-${process.env.RUN_ID}.png`,
-			alt: "Generated image of Clara",
+			filename: `${plan.filename_prefix}-${process.env.RUN_ID}.png`,
+			alt: plan.alt,
 		}
 		writeFileSync("generation-request.json", JSON.stringify(args))
 		process.stdout.write(JSON.stringify(args))
 		break
 	}
+
 	default:
 		throw new Error("Unknown image playbook file operation")
 }

@@ -1,4 +1,5 @@
 import type {
+	PlaybookInputs,
 	AgentConfig,
 	AutomationRule,
 	AutomationRuleInput,
@@ -540,7 +541,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			startRun: async (
 				id: string,
 				options: {
-					inputs?: Record<string, string>
+					inputs?: PlaybookInputs
 					reasoning_effort?: string | null
 					signal?: AbortSignal
 				} = {},
@@ -573,7 +574,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			enqueue: (
 				playbook: string,
 				options: {
-					inputs?: Record<string, string>
+					inputs?: PlaybookInputs
 					title?: string
 					dedupeKey?: string
 					priority?: number

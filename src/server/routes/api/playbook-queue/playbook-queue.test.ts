@@ -57,7 +57,7 @@ describe("/api/playbook-queue", () => {
 	it("enqueues one playbook and wakes the worker", async () => {
 		const res = await postJson({
 			playbook: "worker",
-			inputs: { symbol: "AIR.EU", rank: 7 },
+			inputs: { symbol: "AIR.EU", rank: 7, entities: ["Mary", "John"] },
 			title: "Generate queries for AIR.EU",
 			dedupe_key: "worker:AIR.EU",
 			priority: "3.8",
@@ -66,7 +66,7 @@ describe("/api/playbook-queue", () => {
 		expect(res.status).toBe(201)
 		expect(enqueuePlaybookRunMock).toHaveBeenCalledWith({
 			playbook: "worker",
-			inputs: { symbol: "AIR.EU", rank: "7" },
+			inputs: { symbol: "AIR.EU", rank: "7", entities: '["Mary","John"]' },
 			title: "Generate queries for AIR.EU",
 			dedupeKey: "worker:AIR.EU",
 			priority: 3,
@@ -76,7 +76,7 @@ describe("/api/playbook-queue", () => {
 			ok: true,
 			item: {
 				playbookId: "worker",
-				inputs: { symbol: "AIR.EU", rank: "7" },
+				inputs: { symbol: "AIR.EU", rank: "7", entities: '["Mary","John"]' },
 				dedupeKey: "worker:AIR.EU",
 			},
 		})

@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest"
 import { lintPlaybookDefinition, validatePlaybookDefinition } from "./validation"
 
 describe("validatePlaybookDefinition", () => {
+	it("preserves literal input declarations in durable definitions and rejects invalid names", () => {
+		const definition = { id: "literal", name: "Literal", enabled: false, schedule: null, steps: [] }
+		expect(
+			validatePlaybookDefinition({ ...definition, verbatimInputs: ["prompt", "entities", "prompt"] })
+				.verbatimInputs,
+		).toEqual(["prompt", "entities"])
+		for (const value of [null, "prompt", [1], [""], ["bad-name"]])
+			expect(() => validatePlaybookDefinition({ ...definition, verbatimInputs: value })).toThrow(
+				"verbatimInputs must be an array of input names",
+			)
+	})
 	it("validates inline prompt, MAGI, shell, and tool steps", () => {
 		const playbook = validatePlaybookDefinition({
 			id: "inline",

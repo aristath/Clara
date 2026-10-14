@@ -2,9 +2,9 @@
 const { mkdirSync, rmSync } = require("node:fs")
 const { join } = require("node:path")
 
-if (!process.env.prompt?.trim()) throw new Error("Generate Clara image requires a nonempty inputs.prompt")
+if (!process.env.prompt?.trim()) throw new Error("Image generation requires a nonempty inputs.prompt")
 if (!playbook.runId || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(playbook.runId))
-	throw new Error("Generate Clara image requires a durable playbook run ID")
+	throw new Error("Image generation requires a durable playbook run ID")
 const runDir = join(playbook.cwd, playbook.runId)
 mkdirSync(runDir, { recursive: true })
 const request = JSON.parse(
@@ -13,22 +13,15 @@ const request = JSON.parse(
 		env: { OPERATION: "prepare", SCENE: process.env.prompt, STYLE: process.env.style ?? "" },
 	}),
 )
-const images = JSON.parse(
-	await runPlaybook("identity-seeds", { prompt: request.prompt, person: "Clara", purpose: "character" }),
+const referencePlan = JSON.parse(
+	await runPlaybook("generation-references", {
+		prompt: request.prompt,
+		style: request.style,
+		medium: "image",
+		...(request.entities === undefined ? {} : { entities: request.entities }),
+	}),
 )
-if (!Array.isArray(images) || images.length !== 3)
-	throw new Error("Image generation requires exactly three Clara identity reference images")
-const settingImages = JSON.parse(
-	await runPlaybook("identity-seeds", { prompt: request.prompt, person: "house", purpose: "home-setting" }),
-)
-if (!Array.isArray(settingImages) || settingImages.length > 1)
-	throw new Error("Image generation accepts at most one home setting reference image")
-const references = [...images, ...settingImages]
-if (
-	references.some((image) => typeof image?.id !== "string" || !image.id) ||
-	new Set(references.map((image) => image.id)).size !== references.length
-)
-	throw new Error("Image references must contain distinct image IDs")
+const references = referencePlan.reference_ids.map((id) => ({ id }))
 const paths = []
 for (const image of references) {
 	const media = await toolResult("media_get", { id: image.id, fields: ["id", "path"] })
@@ -44,6 +37,7 @@ const args = JSON.parse(
 			REQUEST: JSON.stringify(request),
 			REFERENCE_PATHS: JSON.stringify(paths),
 			RUN_ID: playbook.runId,
+			REFERENCE_PLAN: JSON.stringify(referencePlan),
 		},
 	}),
 )

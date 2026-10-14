@@ -145,7 +145,12 @@ export const playbookTools: BuiltinTool[] = [
 						inputs: {
 							type: "object",
 							additionalProperties: {
-								anyOf: [{ type: "string" }, { type: "number" }, { type: "boolean" }],
+								anyOf: [
+									{ type: "string" },
+									{ type: "number" },
+									{ type: "boolean" },
+									{ type: "array", items: { type: "string" } },
+								],
 							},
 							description: "",
 						},

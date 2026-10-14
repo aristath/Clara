@@ -1,7 +1,8 @@
 {
 	"name": "Identity images from prompt",
-	"description": "Select owned identity-seed images by description for inputs.prompt, filtered by inputs.person. Default purpose=character and person=Clara returns exactly three closest character references, strongest first. purpose=home-setting defaults person=house, recognizes home scenes automatically and returns the best single environment reference, or no environment reference for other settings or an unavailable house catalog.",
+	"description": "Select caller-owned identity-seed images for inputs.prompt and inputs.person, strongest match first by description. Default purpose=character, person=Clara, kind=human, count=3. kind=dog uses canine identity criteria; count specifies 1–10 distinct images. purpose=home-setting defaults person=house and returns one best environment image for a household home scene, or none for other settings or an unavailable house catalog.",
 	"tags": ["REQUIRES-INPUT"],
 	"runAs": "caller",
-	"cwd": "@/playbooks/artifacts/{{playbook-id}}"
+	"cwd": "@/playbooks/artifacts/{{playbook-id}}",
+	"verbatimInputs": ["prompt", "person"]
 }

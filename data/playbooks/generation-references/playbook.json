@@ -1,0 +1,8 @@
+{
+	"name": "Plan generation references",
+	"description": "Internal shared reference planner for image and video playbooks. Requires prompt and medium=image or video. Optional entities is an array of configured subject names, defaulting to Clara only when omitted; style defaults to clara-anime. Resolves caller-owned identity seeds, allocates references, selects home when appropriate and returns a checkpointed prompt and ordered identity/environment reference plan. Does not generate media.",
+	"tags": ["REQUIRES-INPUT"],
+	"runAs": "caller",
+	"cwd": "@/playbooks/artifacts/{{playbook-id}}",
+	"verbatimInputs": ["prompt", "entities"]
+}

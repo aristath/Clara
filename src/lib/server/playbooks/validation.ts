@@ -323,6 +323,16 @@ function validatePlaybookSteps(value: unknown, context: string): PlaybookStep[] 
 	return value.map((step, index) => validatePlaybookStep(step, `${context}[${index}]`))
 }
 
+export function validateVerbatimInputs(value: unknown): string[] | undefined {
+	if (value === undefined) return undefined
+	if (
+		!Array.isArray(value) ||
+		!value.every((name) => typeof name === "string" && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name))
+	)
+		throw new Error("verbatimInputs must be an array of input names")
+	return [...new Set(value as string[])]
+}
+
 export function validatePlaybookDefinition(input: unknown): PlaybookDefinition {
 	if (!isRecord(input)) throw new Error("Playbook payload must be an object")
 	assertKnownKeys(
@@ -333,6 +343,7 @@ export function validatePlaybookDefinition(input: unknown): PlaybookDefinition {
 			"description",
 			"tags",
 			"runAs",
+			"verbatimInputs",
 			"enabled",
 			"schedule",
 			"cwd",
@@ -361,6 +372,8 @@ export function validatePlaybookDefinition(input: unknown): PlaybookDefinition {
 	if (tags && tags.length > 0) playbook.tags = tags
 	const runAs = validatePlaybookRunAs(input.runAs)
 	if (runAs) playbook.runAs = runAs
+	const verbatimInputs = validateVerbatimInputs(input.verbatimInputs)
+	if (verbatimInputs) playbook.verbatimInputs = verbatimInputs
 	const cwd = optionalString(input.cwd, "cwd")?.trim()
 	if (cwd) playbook.cwd = cwd
 	const statePath = optionalString(input.statePath, "statePath")?.trim()

@@ -20,6 +20,13 @@ const playbook: PlaybookDefinition = {
 }
 
 describe("playbookContentHash", () => {
+	it("tracks literal-input semantics while preserving hashes for omitted and empty declarations", () => {
+		expect(playbookContentHash({ ...playbook, verbatimInputs: [] })).toBe(playbookContentHash(playbook))
+		expect(playbookContentHash({ ...playbook, verbatimInputs: ["prompt"] })).not.toBe(playbookContentHash(playbook))
+		expect(playbookContentHash({ ...playbook, verbatimInputs: ["entities", "prompt"] })).toBe(
+			playbookContentHash({ ...playbook, verbatimInputs: ["prompt", "entities", "prompt"] }),
+		)
+	})
 	it("invalidates folder checkpoints after orchestrator, helper, or prompt edits while ignoring runtime checkpoints", () => {
 		const dir = mkdtempSync(join(tmpdir(), "clara-playbook-hash-"))
 		try {

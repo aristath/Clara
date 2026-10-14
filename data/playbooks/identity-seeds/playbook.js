@@ -8,6 +8,12 @@ const purpose = process.env.purpose?.trim() || "character"
 if (!["character", "home-setting"].includes(purpose)) throw new Error(`Unknown reference purpose: ${purpose}`)
 const person = process.env.person?.trim() || (purpose === "character" ? "Clara" : "house")
 const selectionEnv = { PURPOSE: purpose, PERSON: person }
+const count = Number(process.env.count?.trim() || 3)
+if (!Number.isSafeInteger(count) || count < 1 || count > 10)
+	throw new Error("Reference count must be an integer from 1 to 10")
+const kind = process.env.kind?.trim() || "human"
+if (!["human", "dog"].includes(kind)) throw new Error(`Unknown character kind: ${kind}`)
+selectionEnv.COUNT = String(count)
 const personKey = (value) => value.normalize("NFKC").trim().toLowerCase().replaceAll("ς", "σ")
 if (!playbook.runId || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(playbook.runId))
 	throw new Error("Identity images requires a durable playbook run ID")
@@ -41,14 +47,23 @@ if (purpose === "home-setting" && candidates.length === 0) {
 	// A caller without house assets can still generate Clara. Never borrow another user's setting.
 	writeFileSync(join(runDir, selectionFile), JSON.stringify({ use_home: false, image_ids: [] }))
 } else {
-	await prompt(purpose === "character" ? "select-images.md" : "select-setting.md", {
-		context: {
-			person_json: JSON.stringify(person),
-			candidates_json: candidates,
-			selected_ids_path_json: JSON.stringify(join(runDir, selectionFile)),
-			scene_json: JSON.stringify(scene),
+	await prompt(
+		purpose === "home-setting" ? "select-setting.md" : kind === "dog" ? "select-dogs.md" : "select-images.md",
+		{
+			context: {
+				count_label: ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][count],
+				order_instructions:
+					count === 3
+						? "best match first, second-best next, third-best last"
+						: "best match first, then remaining matches in descending usefulness",
+				example_ids_json: JSON.stringify(Array.from({ length: count }, (_, index) => `image-id-${index + 1}`)),
+				person_json: JSON.stringify(person),
+				candidates_json: candidates,
+				selected_ids_path_json: JSON.stringify(join(runDir, selectionFile)),
+				scene_json: JSON.stringify(scene),
+			},
 		},
-	})
+	)
 }
 const selected = JSON.parse(
 	await run("files.mjs", { cwd: runDir, env: { ...selectionEnv, OPERATION: "read-selection" } }),

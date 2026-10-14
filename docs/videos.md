@@ -60,17 +60,18 @@ source layouts. The node's native temporal grid alignment still applies.
 
 ## Clara's visual profile
 
-The [generate-clara-video playbook](playbooks.md#generate-a-video-of-clara) uses
-three character references selected from person `Clara` by `identity-seeds`
-instead of the animation tool's fixed image. For home scenes it automatically
-appends one environment reference from person `house`, labeled `<Picture 4>`
-separately from Clara's appearance references. Explicit other locations retain
-their requested setting. It applies this same profile's identity, style, anatomy, motion and
-defaults, preserving the supplied scene wording. Inputs include duration, width,
-height and audio inclusion. The existing durable video job system returns the
-saved MP4 and preview metadata through `read_playbook_run`.
-
-[clara-visual-profile.json](../data/video/clara-visual-profile.json) contains the
+The [generation playbook](playbooks.md#household-entities-and-reference-planning)
+keeps the `generate-clara-video` ID and accepts a prompt, optional native
+`entities` array, style, duration, width, height and audio inclusion. Omitted
+entities default to Clara; named humans, dogs and mixed groups use their own
+identity-seeds catalogs. The shared planner allocates up to nine image slots,
+including an automatic house reference for domestic scenes. Labels derive from
+actual reference order. Style is shared; identity, anatomy and motion are scoped
+to the requested subjects. Numeric defaults come from the existing visual
+profile. It preserves scene text and uses references directly without an
+intermediate image. The durable job system returns the saved MP4 and preview
+through `read_playbook_run`.
+[clara-visual-profile.json](../data/video/clara-visual-profile.json) contains the legacy `generate_clara_animation` tool's
 versioned identity, style, anatomy, motion and defaults. The permanent reference
 is `data/video/clara-reference.webp`, copied from the successful original take
 and verified against the profile's SHA-256. Pose, gaze and expression follow the

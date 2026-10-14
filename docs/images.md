@@ -8,11 +8,13 @@ backend checks, timeout, and cancellation.
 
 ## Tools and assets
 
-For an image containing Clara, the [Generate an image of Clara playbook](playbooks.md#generate-an-image-of-clara)
-accepts a scene prompt and optional style preset. It selects exactly three character
-references from `identity-seed` images with person `Clara`, and automatically adds
-one environment reference from person `house` for home scenes. Explicit outside
-settings keep their requested location. Clara needs no manual media search or IDs.
+The [generation playbook](playbooks.md#household-entities-and-reference-planning)
+keeps the `generate-clara-image` ID and accepts a scene prompt, optional native
+`entities` array and style preset. Omitted entities default to Clara; named
+people, dogs and mixed groups use their own owned identity-seed catalogs.
+Automatic household references apply to domestic scenes even without Clara.
+Explicit outside settings keep their location. Clara needs no manual media
+search or reference IDs. Style and identity instructions are separated.
 
 - `generate_image` requires a prompt and creates one new image, optionally
   conditioned on an ordered `reference_paths` list.

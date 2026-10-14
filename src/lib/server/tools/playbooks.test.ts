@@ -92,7 +92,7 @@ describe("playbook tools", () => {
 		const tool = await playbookTool("run_playbook")
 		const result = await tool.execute({
 			playbook_id: "Rate Security",
-			inputs: { symbol: "EXAMPLE.US", refresh: true, limit: 3 },
+			inputs: { symbol: "EXAMPLE.US", refresh: true, limit: 3, entities: ["Mary", "Τζον"] },
 			reasoning_effort: "xhigh",
 		})
 
@@ -101,11 +101,21 @@ describe("playbook tools", () => {
 			playbookId: "rate-security",
 			triggeringUserId: "user-1",
 			body: {
-				inputs: { symbol: "EXAMPLE.US", refresh: "true", limit: "3" },
+				inputs: { symbol: "EXAMPLE.US", refresh: "true", limit: "3", entities: '["Mary","Τζον"]' },
 				reasoning_effort: "xhigh",
 			},
 		})
 		if (typeof result === "string") throw new Error("expected a structured tool result, got a string")
+		if (tool.definition.type !== "function") throw new Error("expected a function tool")
+		expect(tool.definition.function.parameters).toMatchObject({
+			properties: {
+				inputs: {
+					additionalProperties: {
+						anyOf: expect.arrayContaining([{ type: "array", items: { type: "string" } }]) as unknown[],
+					},
+				},
+			},
+		})
 		expect(result.ok).toBe(true)
 		expect(result.data).toMatchObject({
 			runId: "run-123",
