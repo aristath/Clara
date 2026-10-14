@@ -1,7 +1,8 @@
 import { toolResultToText } from "../tools/types"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { callMCPTool, getResolvedMcpTools } from "../integrations/mcp"
-import { ensurePlaybookWorkspace, expandPaths, valueUsesPlaybookCwd } from "../core/workspace"
+import { ensurePlaybookWorkspace, valueUsesPlaybookCwd } from "../core/workspace"
+import { expandToolArguments } from "../tools/argument-paths"
 import { callBuiltinTool, type ToolContext } from "../tools/registry"
 import { assertToolAllowed, type ToolPermissionScope } from "../tools/permissions"
 import { substitute } from "./substitute"
@@ -51,7 +52,12 @@ export function prepareToolStep(
 	if (!isRecord(substitutedArgs)) throw new Error(`Playbook step "${step.id}" tool args must be an object`)
 	return {
 		toolName,
-		args: expandPaths(substitutedArgs, { workspace, playbookId, playbookCwd, playbookCwdResolver }),
+		args: expandToolArguments(toolName, substitutedArgs, {
+			workspace,
+			playbookId,
+			playbookCwd,
+			playbookCwdResolver,
+		}),
 		playbookCwd,
 		usesPlaybookCwd: valueUsesPlaybookCwd(substitutedArgs),
 	}

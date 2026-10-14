@@ -718,6 +718,8 @@ export interface PlaybookDefinition {
 	tags?: string[]
 	/** Manual runs use the caller's user context when opted in; otherwise global Clara. */
 	runAs?: "caller" | "global"
+	/** Folder inputs whose contents must bypass tool-argument path expansion. */
+	verbatimInputs?: string[]
 	enabled: boolean
 	schedule: string | null
 	cwd?: string

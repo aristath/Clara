@@ -1,0 +1,119 @@
+# Personal legacy memories
+
+The bundled `capture-legacy-memory` playbook (**Capture legacy memory**) records
+one personal memory as one permanent Markdown file. It runs as the requesting
+user. An explicit request to record a memory needs no additional confirmation.
+The collection is separate from Clara's semantic memory, chats, temporary
+artifacts, and source code. Files are authoritative; there is no legacy database.
+
+## Invocation
+
+Prefer exact user-message references when recording material from a chat:
+
+```json
+{
+  "playbook_id": "capture-legacy-memory",
+  "inputs": {
+    "sources": "[{\"session_id\":\"conversation-id\",\"message_id\":123},{\"session_id\":\"conversation-id\",\"message_id\":127}]"
+  }
+}
+```
+
+Call `run_playbook`, then `read_playbook_run` with the returned run ID until it
+finishes. An initial run receipt means accepted, not saved. The successful final
+result includes the memory ID, title, absolute file path, recording timestamp,
+and `replayed` flag. Read the saved file using `read_file` at that path.
+
+Only selected final user messages are included, in supplied order. Preparation
+reads their text parts directly from the conversation files, including spoken
+input transcriptions. Assistant messages, external context, tool parts, and
+intervening discussion are excluded. Missing, locked, or other-user sources
+fail; do not silently substitute copied text. Audio without a text account must
+be transcribed first. Each original retains its actual conversation ID, message
+ID, zero-based part index, and source timestamp. Storage verifies these originals
+before the first save.
+
+If no chat references are available, supply the account itself:
+
+```json
+{
+  "playbook_id": "capture-legacy-memory",
+  "inputs": { "account": "I remember a trip with Mary. Perhaps John came too, but I'm unsure." }
+}
+```
+
+Supply **either** `account` **or** `sources`. Playbook inputs are scalar values;
+encode the source array as a JSON string. Unsourced accounts preserve exactly
+the supplied input, but cannot verify that it matches earlier chat testimony.
+Files label this distinction. The playbook declares these inputs verbatim so
+literal path shorthand in a story is not expanded.
+
+## Storage format
+
+Files live at `~/.clara/users/<requesting-user>/legacy/memories/<opaque-id>.md`.
+Titles never determine identity or destination. Each file begins with
+YAML-compatible JSON frontmatter, following Clara's Markdown chat convention:
+
+```json
+{
+  "format": 1,
+  "id": "<opaque-record-id>",
+  "type": "memory",
+  "title": "A summer trip",
+  "people": ["Mary", "John"],
+  "activities": ["travel"],
+  "topics": [],
+  "tags": ["summer"],
+  "event_date": { "description": "Perhaps summer 2014" },
+  "recorded_at": "2026-10-14T15:00:00.000Z",
+  "sources": [],
+  "capture_sha256": "<prepared-input-digest>"
+}
+```
+
+Frontmatter is enclosed by `---` lines. JSON quoting safely preserves punctuation,
+Unicode, and newlines in metadata. The body has **Original accounts — verbatim**
+and **Organized retelling — LLM-generated** sections. Multiple selected text
+parts receive separate original sections, each with attribution and a fenced
+text block. Fences are longer than any backticks in the original. Text is never
+trimmed or rewritten; the added newline before the closing fence is a delimiter.
+
+Only an account and title are required. Missing people/activity/topic/tag fields
+become empty arrays. Unknown event dates are omitted. An optional
+`event_date.description` preserves uncertainty or approximate dates; optional
+`start` and `end` accept valid YYYY, YYYY-MM, or YYYY-MM-DD bounds, only when
+supported by the account. Reversed ranges are rejected. The storage-generated
+`recorded_at` is not the event date.
+
+People and activities are descriptive strings, not fabricated entity IDs.
+Separate person/activity records and stable links can be added later without
+changing memory IDs; this version does not create them. Source references already
+connect memories to original chat evidence.
+
+## Persistence and recovery
+
+`legacy_memory_prepare` resolves originals without writing. The playbook sends
+them to a metadata-only LLM prompt with tool execution disabled, then passes the unchanged originals and the
+model metadata to `legacy_memory_store`. It finishes with the saved tool receipt.
+
+The durable playbook run ID identifies the operation. A caller-scoped hash of
+that key produces the opaque record ID; text, titles, and source IDs do not.
+The prepared-input digest detects conflicting retries. Checkpoints replay
+preparation and model output rather than regenerating them.
+
+Complete files are flushed and published atomically using an exclusive hard
+link, never overwriting an existing record. Files use mode 0600; new directories
+use 0700. Symlink directories/files and supplied destinations are rejected.
+Retries after publication but before acknowledgment return the same intact
+record. Conflicting input or an edited saved file causes failure without
+overwriting it. Saved originals survive later chat deletion; new captures from
+deleted sources fail.
+
+Distinct runs can save overlapping or identical accounts. Semantic reconciliation,
+merging, retrieval, backfill, and training are later work. Metadata and retelling
+are model interpretations: structural validation does not prove factual fidelity,
+which is why original testimony remains separate.
+
+Tests cover source selection, verbatim content, metadata, ownership, concurrent
+atomic publication, write failures, and interrupted-run recovery. Playbook
+integration uses mocked model responses without live inference.

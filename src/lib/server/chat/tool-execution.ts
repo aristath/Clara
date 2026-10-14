@@ -10,7 +10,7 @@ import {
 } from "@clara/shared"
 import { getAsset } from "./assets"
 import { toolResultToText } from "../tools/types"
-import { expandPaths } from "../core/workspace"
+import { expandToolArguments } from "../tools/argument-paths"
 import { materializeToolResult } from "./tool-result-files"
 import { emitChatActivity, type ChatRun } from "./run-state"
 import type { ToolExposure } from "./tool-exposure"
@@ -49,7 +49,7 @@ export async function executeToolCalls(
 		let startedEmitted = false
 		const discovery = input.toolExposure.isDiscoveryTool(name)
 		try {
-			expandedArgs = expandPaths(parseToolCallArguments(rawArguments), input.workspace)
+			expandedArgs = expandToolArguments(name, parseToolCallArguments(rawArguments), input.workspace)
 			emitChatActivity(input.run, "tool.call.started", {
 				requestIndex: input.requestIndex,
 				toolCallId: toolCall.id,

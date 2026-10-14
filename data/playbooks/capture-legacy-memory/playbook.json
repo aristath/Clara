@@ -1,0 +1,8 @@
+{
+	"name": "Capture legacy memory",
+	"description": "Save one personal legacy memory in the caller's permanent Markdown collection. Supply inputs.sources as a JSON array of exact {session_id,message_id} user-message references (preferred when available), OR inputs.account as the verbatim account without chat references. Multiple selected user messages form one memory. Preparation preserves originals deterministically; the LLM supplies only metadata and an optional retelling. No semantic deduplication or extra confirmation. Each new run creates a separate memory; retries of that run return the same record.",
+	"tags": ["REQUIRES-INPUT"],
+	"runAs": "caller",
+	"verbatimInputs": ["account", "sources"],
+	"cwd": "@/playbooks/artifacts/{{playbook-id}}"
+}

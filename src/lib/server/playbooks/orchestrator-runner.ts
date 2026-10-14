@@ -75,6 +75,7 @@ function deriveSignal(
 }
 
 interface PromptOptions {
+	useTools?: boolean
 	reasoningEffort?: string
 	outputType?: "text" | "json"
 	context?: Record<string, unknown>
@@ -268,6 +269,7 @@ export async function* runOrchestrator(
 							signal: () => callSignal,
 						})
 			const gen = yieldTokens(stepName, client, model, promptContent, mcpHandles, {
+				useTools: options?.useTools,
 				signal: callSignal,
 				toolCtx: promptToolContext,
 				toolPermissionScope,
