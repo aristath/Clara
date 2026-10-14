@@ -1,3 +1,4 @@
+import { LiveRecovery } from "./LiveConnection"
 import { useMantineColorScheme } from "@mantine/core"
 import { lazy, Suspense } from "react"
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router"
@@ -48,6 +49,7 @@ export function App() {
 
 	return (
 		<SessionProvider>
+			<LiveRecovery />
 			<AppShell
 				title={titleForPath(location.pathname)}
 				dark={dark}

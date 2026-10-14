@@ -5,6 +5,15 @@ import { renderUi } from "@/test/render"
 import { PlaybackMeter } from "./composer/PlaybackMeter"
 import { InputMeter } from "./composer/InputMeter"
 
+vi.mock("@/live-client", () => ({
+	live: {
+		subscribeLevel: (channel: string, callback: (value: unknown) => void) => {
+			const stream = new FakeStream(channel === "input" ? "/api/audio/input-level" : "/api/audio/level")
+			stream.onmessage = (event) => callback(JSON.parse(event.data))
+			return stream.close
+		},
+	},
+}))
 const streams: FakeStream[] = []
 class FakeStream {
 	onmessage: ((event: MessageEvent<string>) => void) | null = null
@@ -22,7 +31,7 @@ beforeEach(() => {
 	vi.useFakeTimers()
 	streams.length = 0
 	visible = "visible"
-	vi.stubGlobal("EventSource", FakeStream)
+
 	Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visible })
 })
 it("keeps input and output readings independent and closes both subscriptions", async () => {
@@ -45,7 +54,7 @@ it("keeps input and output readings independent and closes both subscriptions", 
 		streams[0].level({ peak: 1, available: true })
 		streams[1].level({ peak: 0, available: false })
 		await act(async () => {
-			await vi.advanceTimersByTimeAsync(1000)
+			await vi.advanceTimersByTimeAsync(900)
 		})
 		expect(input.getAttribute("aria-valuetext")).toBe("Silent")
 		expect(input.getAttribute("title")).toBe("Microphone inactive")
@@ -78,7 +87,7 @@ it("drops stale or disconnected readings and releases the stream when hidden or 
 		streams[0].level({ peak: 1, available: true })
 		await tick()
 		streams[0].onerror?.()
-		await tick(1000)
+		await tick(2500)
 		expect(meter.getAttribute("aria-valuetext")).toBe("Silent")
 		act(() => {
 			visible = "hidden"

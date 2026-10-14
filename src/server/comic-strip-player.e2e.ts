@@ -217,7 +217,7 @@ beforeAll(async () => {
 		}),
 	)
 	const { createApp } = await import("./app")
-	const { serve } = await import("@hono/node-server")
+	const { serve } = await import("./test-server")
 	const app = createApp()
 	const port = await new Promise<number>((resolve) => {
 		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))

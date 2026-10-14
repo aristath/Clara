@@ -5,6 +5,13 @@ import type { VoiceListenerStatus } from "@clara/shared"
 import { renderUi } from "@/test/render"
 const mocks = vi.hoisted(() => ({ status: vi.fn(), submit: vi.fn(), draft: vi.fn() }))
 vi.mock("@/client", () => ({ clara: { audio: { voiceStatus: mocks.status } } }))
+vi.mock("@/live-client", () => ({
+	live: {
+		subscribeLevel: () => () => {
+			/* Voice tests do not create audio subscriptions. */
+		},
+	},
+}))
 import { useVoiceStatus, voicePreview, voiceStatusLabel } from "./use-voice-status"
 import { Composer } from "./composer/Composer"
 function snapshot(update: Partial<VoiceListenerStatus> = {}): VoiceListenerStatus {

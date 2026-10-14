@@ -1,14 +1,13 @@
+import { live } from "@/live-client"
 import { ActionIcon, Alert, Badge, Button, Card, Group, SimpleGrid, Stack, Table, Text, Tooltip } from "@mantine/core"
 import { useQuery } from "@tanstack/react-query"
 import { Bell, CheckCircle2, HardDrive, RefreshCw, Server, TriangleAlert } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import {
 	formatDateTime,
 	firstNonEmpty,
 	formatElapsedDuration,
 	formatTimeOfDay,
-	isAbortError,
-	readActivityStream,
 	type ActivityEnvelope,
 } from "@clara/shared"
 import { clara } from "../client"
@@ -24,7 +23,6 @@ export function Diagnostics() {
 	const [activityStatus, setActivityStatus] = useState<"connecting" | "live" | "offline">("connecting")
 	const [activityEvents, setActivityEvents] = useState<ActivityEnvelope[]>([])
 	const [lastHeartbeat, setLastHeartbeat] = useState<ActivityEnvelope | null>(null)
-	const activitySeqRef = useRef(0)
 
 	const diagnosticsQuery = useQuery({
 		queryKey: queryKeys.diagnostics,
@@ -33,49 +31,26 @@ export function Diagnostics() {
 	})
 
 	useEffect(() => {
-		let stopped = false
-		let controller: AbortController | null = null
-		let retryTimer: number | null = null
-
-		const connect = async () => {
-			controller = new AbortController()
-			setActivityStatus("connecting")
-			try {
-				const body = await clara.activity.openStream(activitySeqRef.current, controller.signal)
-				if (stopped || controller.signal.aborted) return
-				setActivityStatus("live")
-				await readActivityStream(
-					body,
-					(event) => {
-						activitySeqRef.current = Math.max(activitySeqRef.current, event.seq)
-						if (event.type === "system.heartbeat") {
-							setLastHeartbeat(event)
-							return
-						}
-						setActivityEvents((current) =>
-							[event, ...current.filter((item) => item.seq !== event.seq)].slice(0, 30),
-						)
-					},
-					{
-						isActive: () => !stopped && !controller?.signal.aborted,
-					},
-				)
-				if (!stopped) {
-					setActivityStatus("offline")
-					retryTimer = window.setTimeout(() => void connect(), 1200)
-				}
-			} catch (error) {
-				if (stopped || isAbortError(error)) return
-				setActivityStatus("offline")
-				retryTimer = window.setTimeout(() => void connect(), 2500)
+		const status = () => setActivityStatus(live.getStatus())
+		status()
+		const unsubscribe = live.subscribeActivity((event) => {
+			if (event.type === "system.heartbeat") {
+				setLastHeartbeat(event)
+				return
 			}
-		}
-
-		void connect()
+			setActivityEvents((current) => [event, ...current.filter((item) => item.seq !== event.seq)].slice(0, 30))
+		})
+		const statusUnsubscribe = live.subscribeStatus(status)
+		const reset = live.subscribeReset((reason) => {
+			if (reason !== "reconnect") {
+				setActivityEvents([])
+				setLastHeartbeat(null)
+			}
+		})
 		return () => {
-			stopped = true
-			if (retryTimer) clearTimeout(retryTimer)
-			controller?.abort()
+			unsubscribe()
+			statusUnsubscribe()
+			reset()
 		}
 	}, [])
 

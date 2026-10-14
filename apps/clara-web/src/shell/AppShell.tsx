@@ -1,3 +1,4 @@
+import { LiveConnectionStatus } from "../LiveConnection"
 import type { ReactNode, PointerEvent } from "react"
 import { lazy, Suspense, useRef, useState } from "react"
 import { SetHeaderActionsProvider } from "./header-actions"
@@ -57,7 +58,12 @@ export function AppShell({
 		<div className={`app-frame${terminalOpen ? " terminal-open" : ""}`}>
 			<TopBar
 				title={title}
-				presence={<ClaraPresence />}
+				presence={
+					<>
+						<ClaraPresence />
+						<LiveConnectionStatus />
+					</>
+				}
 				dark={dark}
 				onOpenNav={() => setNavOpen(true)}
 				onToggleTheme={onToggleTheme}

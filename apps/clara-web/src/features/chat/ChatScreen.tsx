@@ -1,3 +1,4 @@
+import { live } from "@/live-client"
 import {
 	ClaraApiError,
 	CHAT_STREAM_IDLE_TIMEOUT_MS,
@@ -158,6 +159,7 @@ export function ChatScreen() {
 	const runGenerationsRef = useRef(new Map<string, number>())
 	const transcriptGenerationsRef = useRef(new Map<string, number>())
 	const appliedSnapshotsRef = useRef(new Map<string, SessionTranscript>())
+	const transcriptRefreshesRef = useRef(new Map<string, { pending: boolean; promise: Promise<void> }>())
 	const outboxRef = useRef<QueuedMessage[]>([])
 	const [outbox, setOutbox] = useState<QueuedMessage[]>([])
 	const queueWorkersRef = useRef(new Set<string>())
@@ -168,8 +170,10 @@ export function ChatScreen() {
 		/* Installed by the queue lifecycle effect. */
 	})
 	const activity = useChatActivity((sessionId) => {
-		if (sessionId === activeIdRef.current && !session.activeSession?.locked)
+		if (sessionId === activeIdRef.current && !session.activeSession?.locked) {
 			void refreshSessionTranscript(sessionId)
+			void reconnectActiveRun(sessionId)
+		}
 	})
 	const updateFollowLatest = useCallback((event: Event) => {
 		followLatestRef.current = isChatViewportNearBottom(event.currentTarget as HTMLDivElement)
@@ -205,6 +209,13 @@ export function ChatScreen() {
 	const activeRunning = Boolean(activeId && (runningSessions.has(activeId) || queuedRun))
 	const isRunning = activeRunning
 	const streamAssistantId = activeId ? (activeAssistantIds[activeId] ?? null) : null
+	const queueDiscoveryKey = JSON.stringify({
+		history: serverQueueQuery.data?.historyRevision,
+		run: serverQueueQuery.data?.run?.id ?? null,
+		assistant: serverQueueQuery.data?.run?.assistantMessageId ?? null,
+		messages: serverQueueQuery.data?.messages.map((row) => [row.id, row.status, row.runId]),
+		steers: serverQueueQuery.data?.pendingSteerIds,
+	})
 	const reportedRun = serverQueueQuery.data?.run
 	const displayAssistantId =
 		reportedRun && streamAssistantId !== null && reportedRun.id === (activeId ? runIds[activeId] : null)
@@ -233,8 +244,20 @@ export function ChatScreen() {
 	useEffect(() => {
 		if (!activeId || activeSession?.locked || activeSession?.history_error) return
 		void reconnectActiveRun(activeId)
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- each queue snapshot discovers server-owned runs and their persisted transcript
-	}, [activeId, activeSession?.locked, activeSession?.history_error, serverQueueQuery.dataUpdatedAt])
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- changes to server-owned work discover runs; idle queue heartbeats do not reload history
+	}, [activeId, activeSession?.locked, activeSession?.history_error, queueDiscoveryKey])
+
+	useEffect(() => {
+		const unsubscribe = live.subscribeReset(() => {
+			const id = activeIdRef.current
+			if (id) {
+				void refreshSessionTranscript(id)
+				void reconnectActiveRun(id)
+			}
+		})
+		return unsubscribe
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- current transcript and run ownership are read from refs
+	}, [])
 
 	const messagesQuery = useQuery({
 		queryKey: queryKeys.sessions.messages(activeId),
@@ -666,17 +689,35 @@ export function ChatScreen() {
 		}))
 	}
 
-	async function refreshSessionTranscript(sessionId: string): Promise<void> {
-		try {
-			const loaded = await fetchSessionTranscript(sessionId)
-			if (loaded.generation !== (transcriptGenerationsRef.current.get(sessionId) ?? 0)) return
-			queryClient.setQueryData(queryKeys.sessions.messages(sessionId), loaded)
-			applySessionTranscript(sessionId, loaded)
-		} catch (error) {
-			// Keep the complete optimistic/live transcript when reconciliation fails;
-			// a later focus refresh can retry without making visible state regress.
-			console.error("Chat transcript refresh failed:", error)
+	function refreshSessionTranscript(sessionId: string): Promise<void> {
+		const existing = transcriptRefreshesRef.current.get(sessionId)
+		if (existing) {
+			existing.pending = true
+			return existing.promise
 		}
+		const refresh = { pending: false, promise: Promise.resolve() }
+		transcriptRefreshesRef.current.set(sessionId, refresh)
+		refresh.promise = Promise.resolve()
+			.then(async () => {
+				do {
+					refresh.pending = false
+					if (queueDisposedRef.current) return
+					try {
+						const loaded = await fetchSessionTranscript(sessionId)
+						if (queueDisposedRef.current) return
+						if (loaded.generation !== (transcriptGenerationsRef.current.get(sessionId) ?? 0)) continue
+						queryClient.setQueryData(queryKeys.sessions.messages(sessionId), loaded)
+						applySessionTranscript(sessionId, loaded)
+					} catch (error) {
+						console.error("Chat transcript refresh failed:", error)
+					}
+				} while (refresh.pending)
+			})
+			.finally(() => {
+				if (transcriptRefreshesRef.current.get(sessionId) === refresh)
+					transcriptRefreshesRef.current.delete(sessionId)
+			})
+		return refresh.promise
 	}
 
 	function updateOutbox() {
@@ -775,7 +816,7 @@ export function ChatScreen() {
 						queued === false || (deliveredSteerIdsRef.current.get(targetSessionId)?.has(messageId) ?? false)
 					setSendQueued(targetSessionId, item.key, !delivered)
 					if (!delivered) updateQueuedSteerIds(targetSessionId, (current) => new Set([...current, messageId]))
-					await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
+					void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
 					void reconnectActiveRun(targetSessionId)
 					outboxRef.current = outboxRef.current.filter((queued) => queued !== item)
 					updateOutbox()
@@ -809,8 +850,8 @@ export function ChatScreen() {
 				activeIdRef.current = targetSessionId
 				session.selectSession(targetSessionId)
 			}
-			await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
-			await queryClient.invalidateQueries({ queryKey: ["chat-message-queue", targetSessionId] })
+			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
+			void queryClient.invalidateQueries({ queryKey: ["chat-message-queue", targetSessionId] })
 			if (!session.sessions.find((chat) => chat.id === targetSessionId)?.locked)
 				void reconnectActiveRun(targetSessionId)
 		}
@@ -1071,13 +1112,7 @@ export function ChatScreen() {
 		} catch (error) {
 			if (!isAbortError(error)) console.error("Chat reconnect failed:", error)
 		} finally {
-			if (!controller.signal.aborted) await refreshSessionTranscript(sessionId)
-			if (connected) {
-				liveMessageIdsRef.current.delete(sessionId)
-				setActiveAssistantIds((current) => ({ ...current, [sessionId]: null }))
-				// Session-list refresh must not keep a completed stream's reconnect guard locked.
-				void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
-			}
+			const ownedLiveIds = connected ? liveMessageIdsRef.current.get(sessionId) : undefined
 			if (runGenerationsRef.current.get(sessionId) === generation) {
 				if (abortControllersRef.current.get(sessionId) === controller)
 					abortControllersRef.current.delete(sessionId)
@@ -1087,6 +1122,17 @@ export function ChatScreen() {
 				}
 			}
 			reconnectSessionsRef.current.delete(sessionId)
+			// Release discovery immediately, but protect completed live rows until reconciliation
+			// has merged its snapshot. A new run owns a different set and cannot be cleared here.
+			const reconcile = !controller.signal.aborted ? refreshSessionTranscript(sessionId) : Promise.resolve()
+			if (connected) {
+				void reconcile.finally(() => {
+					if (liveMessageIdsRef.current.get(sessionId) !== ownedLiveIds) return
+					liveMessageIdsRef.current.delete(sessionId)
+					setActiveAssistantIds((current) => ({ ...current, [sessionId]: null }))
+				})
+				void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
+			}
 		}
 	}
 
