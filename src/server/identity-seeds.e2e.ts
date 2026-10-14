@@ -110,7 +110,7 @@ beforeAll(async () => {
 	const { saveAssetBuffer, getAssetPath } = await import("$lib/server/chat/assets")
 	const { updateMedia } = await import("$lib/server/chat/media-library")
 	const { getUserStateHandle } = await import("$lib/server/core/user-db")
-	await runWithUserContext("clara", async () => {
+	await runWithUserContext("ari", async () => {
 		const fixtures = [
 			["best", ["identity-seed", "writing", "seated", "side-braid"], "image/png", 1],
 			["second", ["identity-seed", "writing", "seated"], "image/png", 2],
@@ -132,6 +132,14 @@ beforeAll(async () => {
 			getUserStateHandle().db.prepare("UPDATE assets SET created_at = ? WHERE id = ?").run(createdAt, asset.id)
 		}
 	})
+	await runWithUserContext("dafni", async () => {
+		const asset = await saveAssetBuffer(Buffer.from("private"), {
+			filename: "private.png",
+			mimeType: "image/png",
+			source: "upload",
+		})
+		await updateMedia(asset.id, { tags: ["identity-seed", "writing", "seated", "side-braid", "private-only"] })
+	})
 })
 
 afterAll(async () => {
@@ -143,7 +151,12 @@ afterAll(async () => {
 	if (root) rmSync(root, { recursive: true, force: true })
 })
 
-async function invoke(prompt = "Clara writing in a notebook, seated, with a side braid") {
+async function invoke(prompt = "Clara writing in a notebook, seated, with a side braid", userId = "ari") {
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	return runWithUserContext(userId, () => invokeAsCurrentUser(prompt))
+}
+
+async function invokeAsCurrentUser(prompt: string) {
 	const { callBuiltinTool } = await import("$lib/server/tools/registry")
 	const { getAppHandle } = await import("$lib/server/core/app-db")
 	const started = (await callBuiltinTool("run_playbook", {
@@ -170,7 +183,7 @@ it("runs the bundled playbook with an agent-written tag file and returns the thr
 	expect(images.map((image) => image.id)).toEqual([ids.best, ids.second, ids.third])
 	expect(images.map((image) => image.match_count)).toEqual([3, 2, 1])
 	expect(completed.result.text).toContain(completed.output!.trim())
-	expect(completed.run).toMatchObject({ runAsUserId: "clara" })
+	expect(completed.run).toMatchObject({ triggeringUserId: "ari", runAsUserId: "ari" })
 	expect(requests.length - before).toBe(2) // One agent turn writes the file; the next acknowledges it.
 	const promptInput = requests[before].messages.find((message) => message.role === "user")?.content
 	expect(promptInput).toContain(JSON.stringify("Clara writing in a notebook, seated, with a side braid"))
@@ -178,6 +191,7 @@ it("runs the bundled playbook with an agent-written tag file and returns the thr
 	expect(promptInput).toContain('_execution: {"mode":"wait"}')
 	expect(vocabularies.at(-1)).toEqual(expect.arrayContaining(["identity-seed", "writing", "seated", "side-braid"]))
 	expect(vocabularies.at(-1)).not.toContain("unscoped-only")
+	expect(vocabularies.at(-1)).not.toContain("private-only")
 	expect(workspaces.at(-1)).toBe(join(root, "playbooks/artifacts/identity-seeds", completed.runId))
 	expect(existsSync(workspaces.at(-1)!)).toBe(false)
 	expect(existsSync(assetPaths.best)).toBe(true)
@@ -188,6 +202,14 @@ it("runs the bundled playbook with an agent-written tag file and returns the thr
 	expect(next.runId).not.toBe(completed.runId)
 	expect(next.output).toBe(completed.output)
 	expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", next.runId))).toBe(false)
+})
+
+it("does not fall back to another user's identity seeds when the caller's library is empty", async () => {
+	const before = requests.length
+	const failed = await invoke("Writing while seated with a side braid", "clara")
+	expect(failed.run).toMatchObject({ triggeringUserId: "clara", runAsUserId: "clara", status: "failed" })
+	expect(failed.result.text).toContain("No selectable identity-seed tags are available")
+	expect(requests).toHaveLength(before)
 })
 
 it.each(["[]", '["identity-seed"]', '["invented"]', '{"tags":["writing"]}', "broken JSON"])(
@@ -225,7 +247,7 @@ it("replays the actual bundled pipeline after cleanup without rereading deleted 
 	const { loadSettings } = await import("$lib/server/core/settings")
 	const { getPlaybook } = await import("$lib/server/playbooks/definitions")
 	const { executePlaybook } = await import("$lib/server/playbooks/executor")
-	await runWithUserContext("clara", async () => {
+	await runWithUserContext("ari", async () => {
 		const settings = await loadSettings()
 		const definition = getPlaybook("identity-seeds")!
 		const runId = "recovery-probe"
@@ -272,7 +294,7 @@ it("fails a missing scene prompt before invoking the agent or creating a run wor
 it("reports an empty identity-seed vocabulary before invoking the agent or searching for images", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { updateMedia } = await import("$lib/server/chat/media-library")
-	await runWithUserContext("clara", async () => {
+	await runWithUserContext("ari", async () => {
 		for (const id of Object.values(ids)) await updateMedia(id, { tags: [] })
 	})
 	const before = requests.length

@@ -60,15 +60,16 @@ function activeStreamIdForPlaybook(playbookId: string): string | null {
 export async function startManualPlaybookRun(request: ManualPlaybookRunRequest): Promise<ManualPlaybookRunStart> {
 	const playbookId = request.playbookId
 	const triggeringUserId = request.triggeringUserId ?? request.runAsUserId ?? DEFAULT_USER_ID
-	const runAsUserId = request.runAsUserId ?? GLOBAL_PLAYBOOK_USER_ID
-	const [playbook, lint, settings] = await Promise.all([
+	const [playbook, lint] = await Promise.all([
 		Promise.resolve(getPlaybook(playbookId)),
 		Promise.resolve(lintPlaybook(playbookId)),
-		runWithUserContext(runAsUserId, () => loadSettings()),
 	])
 	if (!lint) throw new ManualPlaybookRunError(404, "Playbook not found")
 	if (!lint.ok) throw new ManualPlaybookRunError(400, lint.errors.join("; "))
 	if (!playbook) throw new ManualPlaybookRunError(404, "Playbook not found")
+	const runAsUserId =
+		request.runAsUserId ?? (playbook.runAs === "caller" ? triggeringUserId : GLOBAL_PLAYBOOK_USER_ID)
+	const settings = await runWithUserContext(runAsUserId, () => loadSettings())
 	if (!settings.defaultModel) throw new ManualPlaybookRunError(400, "No model selected — configure one in settings")
 
 	const body = isRecord(request.body) ? request.body : {}

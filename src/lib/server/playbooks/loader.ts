@@ -1,11 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { PlaybookDefinition, PlaybookSchedulePolicy, PlaybookStep } from "$lib/types/playbook"
+import { validatePlaybookRunAs } from "./validation"
 
 interface PlaybookJsonMeta {
 	name?: string
 	description?: string
 	tags?: string[]
+	runAs?: PlaybookDefinition["runAs"]
 	enabled?: boolean
 	schedule?: string | null
 	cwd?: string
@@ -78,6 +80,7 @@ export function folderToPlaybookDefinition(playbookDir: string, playbookId: stri
 		name: meta.name ?? playbookId,
 		description: meta.description ?? undefined,
 		tags: meta.tags ?? undefined,
+		runAs: validatePlaybookRunAs(meta.runAs),
 		enabled,
 		schedule,
 		cwd: meta.cwd ?? playbookDir,

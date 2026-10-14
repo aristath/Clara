@@ -724,6 +724,8 @@ export interface PlaybookDefinition {
 	name: string
 	description?: string
 	tags?: string[]
+	/** Manual runs use the caller's user context when opted in; otherwise global Clara. */
+	runAs?: "caller" | "global"
 	enabled: boolean
 	schedule: string | null
 	cwd?: string
@@ -770,6 +772,7 @@ export interface PlaybookMetaPatch {
 	name?: string
 	description?: string | null
 	tags?: string[] | null
+	runAs?: "caller" | "global" | null
 	enabled?: boolean
 	schedule?: string | null
 	cwd?: string | null

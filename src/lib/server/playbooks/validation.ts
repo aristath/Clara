@@ -13,6 +13,12 @@ import type {
 
 const ID_RE = /^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/
 
+export function validatePlaybookRunAs(value: unknown): PlaybookDefinition["runAs"] {
+	if (value === undefined || value === null) return undefined
+	if (value === "caller" || value === "global") return value
+	throw new Error('runAs must be "caller" or "global"')
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
@@ -326,6 +332,7 @@ export function validatePlaybookDefinition(input: unknown): PlaybookDefinition {
 			"name",
 			"description",
 			"tags",
+			"runAs",
 			"enabled",
 			"schedule",
 			"cwd",
@@ -352,6 +359,8 @@ export function validatePlaybookDefinition(input: unknown): PlaybookDefinition {
 	if (description) playbook.description = description
 	const tags = validateStringArray(input.tags, "tags")
 	if (tags && tags.length > 0) playbook.tags = tags
+	const runAs = validatePlaybookRunAs(input.runAs)
+	if (runAs) playbook.runAs = runAs
 	const cwd = optionalString(input.cwd, "cwd")?.trim()
 	if (cwd) playbook.cwd = cwd
 	const statePath = optionalString(input.statePath, "statePath")?.trim()

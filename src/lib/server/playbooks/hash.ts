@@ -8,6 +8,7 @@ export function playbookContentHash(playbook: PlaybookDefinition): string {
 		id: normalized.id,
 		cwd: normalized.cwd,
 		steps: normalized.steps,
+		...(normalized.runAs === "caller" ? { runAs: normalized.runAs } : {}),
 	}
 	const digest = createHash("sha256").update(JSON.stringify(executionContent)).digest("hex")
 	return `sha256:${digest}`

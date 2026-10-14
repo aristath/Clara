@@ -18,6 +18,10 @@ function playbookFolder(json?: string): string {
 }
 
 describe("folderToPlaybookDefinition", () => {
+	it("loads caller context and rejects arbitrary execution identities", () => {
+		expect(folderToPlaybookDefinition(playbookFolder('{"runAs":"caller"}'), "x").runAs).toBe("caller")
+		expect(() => folderToPlaybookDefinition(playbookFolder('{"runAs":"ari"}'), "x")).toThrow(/runAs/)
+	})
 	it("maps schedulePolicy (staleAfterSeconds/runWhen/priority) from playbook.json", () => {
 		const dir = playbookFolder(
 			JSON.stringify({ name: "X", schedulePolicy: { staleAfterSeconds: 3900, runWhen: "idle", priority: 2 } }),

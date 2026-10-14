@@ -17,6 +17,10 @@ const playbook: PlaybookDefinition = {
 }
 
 describe("playbookContentHash", () => {
+	it("changes for caller execution but preserves the existing global default hash", () => {
+		expect(playbookContentHash({ ...playbook, runAs: "caller" })).not.toBe(playbookContentHash(playbook))
+		expect(playbookContentHash({ ...playbook, runAs: "global" })).toBe(playbookContentHash(playbook))
+	})
 	it("is stable for identical normalized playbook definitions", () => {
 		expect(playbookContentHash(playbook)).toBe(playbookContentHash({ ...playbook, steps: [...playbook.steps] }))
 		expect(playbookContentHash(playbook)).toMatch(/^sha256:[a-f0-9]{64}$/)

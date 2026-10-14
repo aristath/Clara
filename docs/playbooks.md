@@ -61,9 +61,11 @@ configured runtime and selected run mode.
 ## Ownership and permissions
 
 Definitions, overrides, artifacts, and the queue belong to the device-wide
-Clara data root. Runs use the global `clara` identity. The user who requested a
-manual run is recorded separately; the run does not inherit that conversation's
-private media library, workspace, or per-user integration settings.
+Clara data root. Runs default to the global `clara` identity. A definition with
+`runAs: "caller"` uses the requesting user's media library, workspace, settings,
+and tool permissions for manual runs. The bundled identity-seeds playbook opts
+into this caller context. The requesting user and execution user are both
+recorded in durable history, and recovery keeps the saved execution user.
 
 Use the Playbooks permission profile to control allowed built-in and MCP tools.
 It applies to direct `tool()` calls, declarative tool steps, and model tool use
@@ -159,6 +161,8 @@ Supported fields:
 - `name`: display name; a folder defaults to its ID.
 - `description`: purpose and expected input, for discovery and administration.
 - `tags`: classification labels; these do not automatically create input fields.
+- `runAs`: `"caller"` for the requesting user's context on manual runs, or
+  `"global"` (the default) for the shared `clara` identity.
 - `cwd`: execution and artifact directory. `{{playbook-id}}` is replaced with the
   current ID. A folder without `cwd` runs in its definition directory; specify
   the artifact path above when working files should live separately.
@@ -352,7 +356,7 @@ The search uses `media_list` with required `tags: ["identity-seed"]`, the select
 array as `keywords`, `kind: "image"`, and `limit: 3`. Each result must have the
 scope tag and at least one selected tag. Images rank by distinct matched tags,
 then newest first and ID. Tag discovery covers all media bearing the scope tag;
-the search returns images only. Both tools use the global `clara` media library.
+the search returns images only. Both tools use the requesting user's media library.
 
 The final helper saves `result.json` and emits that same JSON as the playbook
 output. Its output is checkpointed before the orchestrator removes the run

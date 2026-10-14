@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest"
 import type { EnqueueManualPlaybookInput } from "$lib/server/playbooks/queue"
 
-async function loadRoute() {
+async function loadRoute(runAs?: "caller" | "global") {
 	vi.resetModules()
 	const createPlaybookRun = vi.fn()
 	const enqueueManualPlaybookRun = vi.fn((input: EnqueueManualPlaybookInput) => ({
@@ -26,6 +26,7 @@ async function loadRoute() {
 		getPlaybook: vi.fn(() => ({
 			id: "daily-research",
 			name: "Daily Research",
+			runAs,
 			enabled: true,
 			schedule: null,
 			steps: [],
@@ -72,6 +73,28 @@ afterEach(() => {
 })
 
 describe("/api/playbooks/[id]/run", () => {
+	it("persists and queues caller context, using authenticated identity rather than body overrides", async () => {
+		const { route, createPlaybookRun, enqueueManualPlaybookRun, runWithUserContext } = await loadRoute("caller")
+		await route.POST({
+			params: { id: "daily-research" },
+			locals: { userId: "maria" },
+			request: new Request("http://test/api/playbooks/daily-research/run", {
+				method: "POST",
+				body: JSON.stringify({ runAsUserId: "other-user", inputs: { runAsUserId: "other-user" } }),
+				headers: { "content-type": "application/json" },
+			}),
+		} as unknown as Parameters<typeof route.POST>[0])
+		expect(createPlaybookRun).toHaveBeenCalledWith(
+			expect.objectContaining({ triggeringUserId: "maria", runAsUserId: "maria" }),
+			expect.any(Number),
+		)
+		expect(enqueueManualPlaybookRun).toHaveBeenCalledWith(
+			expect.objectContaining({ runAsUserId: "maria" }),
+			expect.any(Number),
+			expect.any(Object),
+		)
+		expect(runWithUserContext).toHaveBeenCalledWith("maria", expect.any(Function))
+	})
 	it("creates an app-level durable playbook run for a manual run", async () => {
 		const { route, createPlaybookRun, enqueueManualPlaybookRun, runWithUserContext } = await loadRoute()
 
