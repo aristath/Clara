@@ -25,6 +25,10 @@
 	"breathing_presets": {
 		"mode": "wait"
 	},
+	"call_slm": {
+		"mode": "wait",
+		"resource": "gpu"
+	},
 	"capability_groups": {
 		"mode": "wait"
 	},

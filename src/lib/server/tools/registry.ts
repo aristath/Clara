@@ -5,6 +5,7 @@ import { chatTools } from "./chat"
 import { chatFileTools } from "./chat-files"
 import { contentTools } from "./content"
 import { cookingTools } from "./cooking"
+import { slmTools } from "./slm"
 import { callContextualTool, getContextualToolDefinitions } from "./contextual"
 import { filesystemTools } from "./filesystem"
 import { imageTools } from "./images"
@@ -37,6 +38,8 @@ import { DEFAULT_REASONING_LEVELS, LOCAL_DATETIME_FORMAT } from "@clara/shared"
 import { applyLlmStringsToToolDefinition } from "../llm/strings"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { normalizeToolArguments } from "./argument-normalization"
+import { toolExecutionPolicy } from "./execution-policy"
+import { releaseSlmForMedia } from "../integrations/slm"
 
 export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types"
 
@@ -49,6 +52,7 @@ const tools: BuiltinTool[] = [
 	...shellTools,
 	...contentTools,
 	...cookingTools,
+	...slmTools,
 	...automationTools,
 	...eventTools,
 	...todoTools,
@@ -79,6 +83,7 @@ const toolByName = buildToolIndex(tools)
 
 const toolCategories: Record<string, string> = {
 	foreach: "Loops",
+	call_slm: "Models",
 	repeat: "Loops",
 	loop_results: "Loops",
 	tool_job_status: "Tool jobs",
@@ -261,6 +266,7 @@ export async function callBuiltinTool(
 ): Promise<string | ToolResult | null> {
 	const tool = toolByName.get(name)
 	if (tool) {
+		if (name !== "call_slm" && toolExecutionPolicy(name).resource === "gpu") await releaseSlmForMedia(ctx?.signal)
 		const schema = tool.definition.type === "function" ? tool.definition.function.parameters : undefined
 		return await tool.execute(normalizeToolArguments(args, schema), ctx)
 	}
