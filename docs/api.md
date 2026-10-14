@@ -54,6 +54,19 @@ The HTTP messages GET returns the transcript array; Pipe history retrieval also
 supports bounded pages. Use the [shared client](../packages/clara-shared/src/client.ts)
 and [Pipe contracts](../packages/clara-pipe/src/types.ts) for each transport's shape.
 
+## Web live delivery
+
+The web app shares one authenticated `/api/live/ws` connection per tab. The
+`clara-live-v1` protocol multiplexes existing activity, chat, playbook, and meter
+subscriptions with heartbeat, replay/reset, and acknowledgement frames. Same-origin
+cookie authentication matches the terminal socket. See [web live updates](web-live-updates.md)
+for ownership, backpressure, and snapshot reconciliation. Durable writes remain HTTP.
+
+`POST /api/playbooks/:id/run` and its GET discovery endpoint accept
+`X-Clara-Run-Receipt: 1` to return a finite `{playbookRunId}` receipt; the web
+subscribes to that run over its live socket. Existing consumers without that explicit opt-in
+continue to receive the original SSE response.
+
 ## Chat streams
 
 Send `X-Clara-Chat-Stream: structured` for `application/x-ndjson`. Without the header,

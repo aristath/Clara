@@ -46,7 +46,9 @@ and steering the current turn are distinct operations.
 Send `X-Clara-Chat-Stream: structured` for newline-delimited JSON with
 `Content-Type: application/x-ndjson`. Without the header, the response is
 `text/plain` with inline tool/reasoning markers. There is no SSE chat-response
-transport; activity and audio meters use SSE separately.
+transport in the HTTP API. The web app carries chat, activity, and audio-meter
+updates over one shared WebSocket per tab; see [web live updates](web-live-updates.md).
+The HTTP streaming endpoints remain available for other clients.
 
 Structured events include text, context usage, notices, paired tool calls/results,
 image/audio parts, steering, and errors. `eventIndex`
