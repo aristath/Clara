@@ -128,6 +128,8 @@ interface StepExecutionState {
 }
 
 interface ExecutionRuntime {
+	settings: Settings
+	playbookStack: string[]
 	client: OpenAI
 	model: string
 	mcpHandles: MCPClientHandle[]
@@ -149,6 +151,7 @@ interface ExecutionRuntime {
 }
 
 export interface ExecutionOptions {
+	playbookStack?: string[]
 	agentWorkOwned?: boolean
 	ignoreAgentIdle?: boolean
 	/** Durable run id — enables per-run orchestrator checkpointing/resume when set. */
@@ -436,6 +439,8 @@ async function* executeSteps(
 						workspace,
 						playbookId,
 						runId,
+						settings: runtime.settings,
+						playbookStack: runtime.playbookStack,
 						runMode,
 						toolPermissionScope,
 						toolContext,
@@ -754,6 +759,8 @@ export async function* executeExecutionTarget(
 			target.steps,
 			{ outputs, itemStack: [] },
 			{
+				settings: resolved,
+				playbookStack: options.playbookStack ?? [target.id],
 				client,
 				model,
 				mcpHandles,

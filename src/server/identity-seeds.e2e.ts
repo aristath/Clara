@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -13,6 +13,13 @@ const vocabularies: string[][] = []
 const ids: Record<string, string> = {}
 const assetPaths: Record<string, string> = {}
 const directTools: { runId: string; name: string }[] = []
+const png = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
+	"base64",
+)
+const generations: import("$lib/server/integrations/imagegen").ImageGenerationInput[] = []
+let denyGeneration = false
+let unknownGeneration = false
 
 beforeAll(async () => {
 	root = mkdtempSync(join(tmpdir(), "clara-identity-seeds-"))
@@ -36,7 +43,15 @@ beforeAll(async () => {
 				contextSize: 250_000,
 				workspace: root,
 				mcpServers: [],
-				toolPermissions: { profiles: { playbooks: { default: "allow", tools: {}, common: ["write_file"] } } },
+				toolPermissions: {
+					profiles: {
+						playbooks: {
+							default: "allow",
+							tools: denyGeneration ? { generate_image: "deny" } : {},
+							common: ["write_file"],
+						},
+					},
+				},
 			}),
 	}))
 	vi.doMock("$lib/server/integrations/llm", async () => ({
@@ -106,6 +121,23 @@ beforeAll(async () => {
 			finish: () => Promise.resolve(),
 		}),
 	}))
+	vi.doMock("$lib/server/integrations/imagegen", async () => {
+		const original = await vi.importActual<typeof import("$lib/server/integrations/imagegen")>(
+			"$lib/server/integrations/imagegen",
+		)
+		return {
+			...original,
+			generateQwenImage: (input: import("$lib/server/integrations/imagegen").ImageGenerationInput) => {
+				generations.push(input)
+				if (unknownGeneration)
+					throw new original.ImageOutcomeUnknownError(
+						"Image backend result is uncertain; do not resubmit",
+						"uncertain-image-job",
+					)
+				return Promise.resolve({ buffer: png, jobId: `fixture-image-${generations.length}` })
+			},
+		}
+	})
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { saveAssetBuffer, getAssetPath } = await import("$lib/server/chat/assets")
 	const { updateMedia } = await import("$lib/server/chat/media-library")
@@ -121,11 +153,14 @@ beforeAll(async () => {
 			["audio", ["identity-seed", "writing", "seated", "side-braid", "audio-only"], "audio/wav", 7],
 		] as const
 		for (const [name, tags, mimeType, createdAt] of fixtures) {
-			const asset = await saveAssetBuffer(Buffer.from(name), {
-				filename: `${name}.${mimeType === "image/png" ? "png" : "wav"}`,
-				mimeType,
-				source: "upload",
-			})
+			const asset = await saveAssetBuffer(
+				mimeType === "image/png" ? Buffer.concat([png, Buffer.from(name)]) : Buffer.from(name),
+				{
+					filename: `${name}.${mimeType === "image/png" ? "png" : "wav"}`,
+					mimeType,
+					source: "upload",
+				},
+			)
 			ids[name] = asset.id
 			assetPaths[name] = getAssetPath(asset.id)!
 			await updateMedia(asset.id, { tags: [...tags], description: `${name} reference` })
@@ -144,10 +179,12 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	await (await import("$lib/server/playbooks/queue-worker")).stopPlaybookQueue()
+	await (await import("$lib/server/tools/jobs/service")).stopToolJobs()
 	await (await import("$lib/server/integrations/mcp-pool")).shutdownPool()
 	for (const name of ["paths", "settings"]) vi.doUnmock(`$lib/server/core/${name}`)
 	vi.doUnmock("$lib/server/integrations/llm")
 	vi.doUnmock("$lib/server/observability/run-logs")
+	vi.doUnmock("$lib/server/integrations/imagegen")
 	if (root) rmSync(root, { recursive: true, force: true })
 })
 
@@ -289,6 +326,239 @@ it("fails a missing scene prompt before invoking the agent or creating a run wor
 	expect(failed.result.text).toContain("nonempty inputs.prompt")
 	expect(requests).toHaveLength(before)
 	expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", failed.runId))).toBe(false)
+})
+
+async function generateClara(inputs: Record<string, string>, userId = "user-1") {
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	return runWithUserContext(userId, async () => {
+		const { callBuiltinTool } = await import("$lib/server/tools/registry")
+		const { getAppHandle } = await import("$lib/server/core/app-db")
+		const started = (await callBuiltinTool("run_playbook", {
+			playbook_id: "generate-clara-image",
+			inputs,
+		})) as ToolResult
+		const runId = String(started.data?.runId)
+		const result = (await callBuiltinTool("read_playbook_run", { run_id: runId, wait_seconds: 10 })) as ToolResult
+		return {
+			runId,
+			result,
+			run: getAppHandle().getPlaybookRun(runId)!,
+			child: getAppHandle()
+				.listPlaybookRunEvents(runId)
+				.find((event) => event.eventType === "child_run")?.payload as { runId: string } | undefined,
+		}
+	})
+}
+
+it("generates Clara with the default preset, preserves the prompt byte for byte, and returns an owned attachment", async () => {
+	selection = '["writing","seated","side-braid"]'
+	const scene = "  Clara writes in a notebook. A quiet, wistful evening.\nKeep the setting ambiguous.  "
+	const before = generations.length
+	const agentBefore = requests.length
+	const completed = await generateClara({ prompt: scene })
+	expect(completed.result).toMatchObject({
+		ok: true,
+		data: { status: "succeeded", final: true },
+		attachments: [{ assetId: expect.any(String) as unknown, alt: "Generated image of Clara" }],
+	})
+	expect(completed.run).toMatchObject({ runAsUserId: "user-1" })
+	expect(requests.length - agentBefore).toBe(2) // The identity tag agent only; no scene rewrite agent.
+	const generation = generations[before]
+	expect(generation.prompt.startsWith(scene + "\n\nStyle instructions:\n")).toBe(true)
+	const { appRoot } = await import("$lib/server/core/app-root")
+	const style = JSON.parse(readFileSync(join(appRoot(), "data/image-styles/clara-anime.json"), "utf8")) as {
+		instructions: string
+	}
+	expect(generation.prompt).toContain(style.instructions)
+	expect(generation.prompt).toContain("<image1>: Identity reference")
+	expect(generation.prompt).toContain("<image3>: Identity reference")
+	expect(generation.references).toEqual(
+		[assetPaths.best, assetPaths.second, assetPaths.third].map((path) => readFileSync(path)),
+	)
+	expect(generations.length - before).toBe(1)
+	const { getAppHandle } = await import("$lib/server/core/app-db")
+	expect(getAppHandle().getPlaybookRun(completed.child!.runId)).toMatchObject({
+		playbookId: "identity-seeds",
+		status: "succeeded",
+		runAsUserId: "user-1",
+		inputs: { prompt: scene },
+	})
+	expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", completed.child!.runId))).toBe(false)
+	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-image", completed.runId))).toBe(false)
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { getAsset, getAssetPath } = await import("$lib/server/chat/assets")
+	const assetId = completed.result.attachments![0].assetId
+	await runWithUserContext("user-1", async () => {
+		expect(getAsset(assetId)?.mimeType).toBe("image/png")
+		expect(readFileSync(getAssetPath(assetId)!)).toEqual(png)
+		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+		const job = getToolJobExecutor()
+			.store.list()
+			.find((item) => item.name === "generate_image" && item.owner.runId === completed.runId)!
+		expect(job.status).toBe("succeeded")
+		expect(job.result?.attachments).toEqual(completed.result.attachments)
+	})
+	const { callBuiltinTool } = await import("$lib/server/tools/registry")
+	await runWithUserContext("user-2", async () => {
+		const foreign = (await callBuiltinTool("read_playbook_run", { run_id: completed.runId })) as ToolResult
+		expect(foreign.ok).toBe(false)
+		expect(foreign.attachments).toBeUndefined()
+		expect(getAsset(assetId)).toBeNull()
+	})
+})
+
+it("accepts an explicit preset and fewer identity references", async () => {
+	selection = '["side-braid"]'
+	const completed = await generateClara({ prompt: "Clara reads", style: "clara-anime" })
+	expect(completed.result.ok).toBe(true)
+	expect(generations.at(-1)!.references).toHaveLength(1)
+	expect(generations.at(-1)!.prompt).not.toContain("<image2>")
+})
+
+it.each(["watercolor", "../../video/clara-visual-profile"])(
+	"rejects unknown style %s before agent work or generation",
+	async (style) => {
+		const before = generations.length,
+			agentBefore = requests.length
+		const failed = await generateClara({ prompt: "Clara reads", style })
+		expect(failed.result.ok).toBe(false)
+		expect(failed.result.text).toContain("Unknown image style preset")
+		expect(failed.child).toBeUndefined()
+		expect(generations).toHaveLength(before)
+		expect(requests).toHaveLength(agentBefore)
+	},
+)
+
+it("stops before generation when identity selection fails or returns no matching images", async () => {
+	const before = generations.length
+	selection = "[]"
+	const invalid = await generateClara({ prompt: "Clara reads" })
+	expect(invalid.result.ok).toBe(false)
+	expect(invalid.result.text).toContain("Selected tags must be a nonempty JSON array")
+	selection = '["audio-only"]'
+	const empty = await generateClara({ prompt: "Clara reads" })
+	expect(empty.result.ok).toBe(false)
+	expect(empty.result.text).toContain("No identity reference images")
+	expect(generations).toHaveLength(before)
+})
+
+it("honors generation permissions and rejects missing input before creating work files", async () => {
+	const before = generations.length
+	selection = '["writing"]'
+	denyGeneration = true
+	try {
+		const denied = await generateClara({ prompt: "Clara reads" })
+		expect(denied.result.ok).toBe(false)
+		expect(denied.result.text).toContain('Tool "generate_image" is denied')
+	} finally {
+		denyGeneration = false
+	}
+	const missing = await generateClara({ prompt: "" })
+	expect(missing.result.ok).toBe(false)
+	expect(missing.result.text).toContain("nonempty inputs.prompt")
+	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-image", missing.runId))).toBe(false)
+	expect(generations).toHaveLength(before)
+})
+
+it("recovers child and image results after workspace cleanup even when their parent call checkpoints are lost", async () => {
+	selection = '["writing","seated","side-braid"]'
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { getAppHandle } = await import("$lib/server/core/app-db")
+	const { getPlaybook } = await import("$lib/server/playbooks/definitions")
+	const { loadSettings } = await import("$lib/server/core/settings")
+	const { executePlaybook } = await import("$lib/server/playbooks/executor")
+	await runWithUserContext("user-1", async () => {
+		const runId = "image-recovery-probe",
+			definition = getPlaybook("generate-clara-image")!,
+			settings = await loadSettings()
+		getAppHandle().createPlaybookRun({
+			id: runId,
+			playbookId: definition.id,
+			mode: "manual",
+			runAsUserId: "user-1",
+			inputs: { prompt: "Clara writes" },
+		})
+		const invokeEngine = () =>
+			executePlaybook(
+				definition,
+				settings,
+				undefined,
+				undefined,
+				{ prompt: "Clara writes" },
+				"balanced",
+				undefined,
+				{ runId },
+			)
+		const first = invokeEngine()
+		let event = await first.next()
+		while (!event.done && event.value.type !== "node:complete") event = await first.next()
+		if (event.done || event.value.type !== "node:complete") throw new Error("Image pipeline did not complete")
+		const output = event.value.output
+		await first.return(undefined)
+		const checkpoint = join(root, "playbooks/artifacts/generate-clara-image/.work", `orchestrator.${runId}.json`)
+		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
+		delete cache["call:1"] // Child run committed its result before the parent helper could checkpoint it.
+		delete cache["call:6"] // Image job committed its result before the parent helper could checkpoint it.
+		delete cache["call:7"]
+		writeFileSync(checkpoint, JSON.stringify(cache))
+		const before = generations.length,
+			agentBefore = requests.length
+		let replayed: string | undefined
+		for await (const item of invokeEngine()) if (item.type === "node:complete") replayed = item.output
+		expect(replayed).toBe(output)
+		expect(generations).toHaveLength(before)
+		expect(requests).toHaveLength(agentBefore)
+		expect(existsSync(checkpoint)).toBe(false)
+		expect(existsSync(join(root, "playbooks/artifacts/generate-clara-image", runId))).toBe(false)
+	})
+})
+
+it("retains an uncertain generation receipt instead of submitting a duplicate on recovery", async () => {
+	selection = '["writing","seated","side-braid"]'
+	unknownGeneration = true
+	let failed: Awaited<ReturnType<typeof generateClara>>
+	try {
+		failed = await generateClara({ prompt: "Clara reads" })
+	} finally {
+		unknownGeneration = false
+	}
+	expect(failed.result.ok).toBe(false)
+	expect(failed.result.text).toContain("uncertain")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	await runWithUserContext("user-1", async () => {
+		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+		const job = getToolJobExecutor()
+			.store.list()
+			.find((item) => item.name === "generate_image" && item.owner.runId === failed.runId)!
+		expect(job.status).toBe("unknown")
+		expect(job.result?.data).toMatchObject({ image_job_id: "uncertain-image-job", outcomeUnknown: true })
+		const checkpoint = join(
+			root,
+			"playbooks/artifacts/generate-clara-image/.work",
+			`orchestrator.${failed.runId}.json`,
+		)
+		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
+		delete cache["call:6"]
+		writeFileSync(checkpoint, JSON.stringify(cache))
+		const before = generations.length
+		const { executePlaybook } = await import("$lib/server/playbooks/executor")
+		const { getPlaybook } = await import("$lib/server/playbooks/definitions")
+		const { loadSettings } = await import("$lib/server/core/settings")
+		const errors: string[] = []
+		for await (const item of executePlaybook(
+			getPlaybook("generate-clara-image")!,
+			await loadSettings(),
+			undefined,
+			undefined,
+			{ prompt: "Clara reads" },
+			"balanced",
+			undefined,
+			{ runId: failed.runId },
+		))
+			if (item.type === "node:error") errors.push(item.error)
+		expect(errors.join(" ")).toContain("uncertain")
+		expect(generations).toHaveLength(before)
+	})
 })
 
 it("reports an empty identity-seed vocabulary before invoking the agent or searching for images", async () => {

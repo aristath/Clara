@@ -6,6 +6,7 @@ import { startManualPlaybookRun } from "../playbooks/manual-runs"
 import { getPlaybookByName, listPlaybooks } from "../playbooks/definitions"
 import { normalizePlaybookInputs } from "../playbooks/input-values"
 import { optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
+import { decodePlaybookResult } from "../playbooks/result"
 
 const PLAYBOOK_RUN_TERMINAL_STATUSES = new Set<PlaybookRunStatus>(["succeeded", "failed", "cancelled", "interrupted"])
 const PLAYBOOK_RUN_WAIT_POLL_MS = 1000
@@ -75,7 +76,7 @@ function formatPlaybookRunResult(run: PlaybookRun, output: PlaybookRunOutput | n
 	const title = run.title ? ` "${run.title}"` : ""
 	if (run.status === "succeeded") {
 		return output
-			? `Playbook run${title} (${run.id}) succeeded.${waited}\nFinal output from ${output.label ?? output.stepId ?? "last completed step"}:\n${output.output}`
+			? `Playbook run${title} (${run.id}) succeeded.${waited}\nFinal output from ${output.label ?? output.stepId ?? "last completed step"}:\n${decodePlaybookResult(output.output)?.text ?? output.output}`
 			: `Playbook run${title} (${run.id}) succeeded.${waited}\nNo final step output was recorded.`
 	}
 	if (run.status === "failed") {
@@ -208,8 +209,16 @@ export const playbookTools: BuiltinTool[] = [
 			const waitSeconds = normalizeWaitSeconds(args.wait_seconds ?? args.waitSeconds)
 			try {
 				const { run, output, waitedMs } = await readPlaybookRun(runId, waitSeconds)
+				const structured = run.status === "succeeded" && output ? decodePlaybookResult(output.output) : null
+				if (structured?.attachments?.length) {
+					const { getAsset } = await import("../chat/assets")
+					if (structured.attachments.some((attachment) => !getAsset(attachment.assetId)))
+						throw new Error("Playbook result image is not available in this user's media library")
+				}
 				return {
 					ok: run.status === "succeeded",
+					...(structured?.attachments?.length ? { attachments: structured.attachments } : {}),
+					...(structured?.artifacts?.length ? { artifacts: structured.artifacts } : {}),
 					text: formatPlaybookRunResult(run, output, waitedMs),
 					data: {
 						runId: run.id,
@@ -219,6 +228,7 @@ export const playbookTools: BuiltinTool[] = [
 						currentStepId: run.currentStepId,
 						outputStepId: output?.stepId ?? null,
 						waitedSeconds: Math.round(waitedMs / 1000),
+						...(structured?.data ? { output: structured.data } : {}),
 					},
 				}
 			} catch (err: unknown) {

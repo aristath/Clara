@@ -19,6 +19,10 @@ import { assertToolAllowed } from "../tools/permissions"
 import { appRoot } from "../core/app-root"
 import { CLARA_DIR } from "../core/paths"
 import { currentUserId } from "../core/users"
+import type { Settings } from "$lib/types/settings"
+import type { ToolResult } from "../tools/types"
+import { encodePlaybookResult } from "./result"
+import { executionResources } from "../tools/execution-policy"
 
 /**
  * Thrown by the orchestrator's `process.exit()` shim to unwind the script.
@@ -76,6 +80,9 @@ interface PromptOptions {
 }
 
 interface OrchestratorContext {
+	runPlaybook: (id: string, inputs?: Record<string, unknown>) => Promise<string>
+	toolResult: (name: string, args?: Record<string, unknown>, options?: { durable?: boolean }) => Promise<ToolResult>
+	finish: (result: ToolResult) => Promise<void>
 	prompt: (file: string, options?: PromptOptions) => Promise<string>
 	run: (
 		file: string,
@@ -127,6 +134,8 @@ export function pruneOrchestratorCheckpoints(workDir: string, keepRunId: string)
 }
 
 export interface OrchestratorRuntime {
+	settings?: Settings
+	playbookStack?: string[]
 	/** Playbook definition directory — where playbook.js and its step files live. */
 	playbookDir: string
 	/** Runtime working/artifacts directory — used as the shell cwd and prompt playbookCwd. */
@@ -344,7 +353,11 @@ export async function* runOrchestrator(
 	// the first not-yet-cached call onward re-executes. Requires deterministic call
 	// ordering (await calls in sequence) — the standard durable-execution constraint.
 	let callIndex = 0
-	async function checkpointed(kind: string, label: string, exec: () => Promise<string>): Promise<string> {
+	async function checkpointed(
+		kind: string,
+		label: string,
+		exec: (callKey: string) => Promise<string>,
+	): Promise<string> {
 		const callKey = `call:${callIndex++}`
 		const cached = checkpoint?.get(callKey)
 		if (cached !== undefined) {
@@ -352,13 +365,69 @@ export async function* runOrchestrator(
 			lastOutput = cached
 			return cached
 		}
-		const output = await exec()
+		const output = await exec(callKey)
 		await checkpoint?.set(callKey, output)
 		lastOutput = output
 		return output
 	}
 
 	const ctx: OrchestratorContext = {
+		runPlaybook: (id, inputs) =>
+			checkpointed("playbook", id, async (callKey) => {
+				assertToolAllowed(toolPermissionScope, "run_playbook")
+				if (!runId || !runtime.settings) throw new Error("Nested playbooks require a durable run and settings")
+				const { runNestedPlaybook } = await import("./nested-playbook")
+				return runNestedPlaybook({
+					parentRunId: runId,
+					callId: `${runtime.loopPath}/${runtime.stepId}/${callKey}`,
+					playbookId: id,
+					inputs,
+					settings: runtime.settings,
+					runMode,
+					stack: runtime.playbookStack ?? [playbookId],
+					signal,
+					onEvent: (event) => eventQueue.push(event),
+				})
+			}),
+		toolResult: async (name, args = {}, options) =>
+			JSON.parse(
+				await checkpointed("tool-result", name, async (callKey) => {
+					assertToolAllowed(toolPermissionScope, name)
+					logFn("orchestrator_tool", name, JSON.stringify(args))
+					const execute = async (callSignal?: AbortSignal, parentJobId?: string) => {
+						const result = await callBuiltinTool(name, args, {
+							...toolContext,
+							signal: callSignal ?? signal,
+							parentJobId,
+						})
+						if (!result || typeof result === "string")
+							throw new Error(`Tool "${name}" does not return a structured result`)
+						return result
+					}
+					let result: ToolResult
+					if (options?.durable) {
+						if (!runId) throw new Error("Durable tools require a durable playbook run")
+						const { dispatchToolJob } = await import("../tools/jobs/service")
+						result = await stepControl.wait(
+							dispatchToolJob({
+								name,
+								args,
+								callId: `${runtime.loopPath}/${runtime.stepId}/${callKey}`,
+								mode: "wait",
+								owner: { userId: currentUserId(), runId, profile: "playbooks", workspace },
+								resources: executionResources(name, args, currentUserId()),
+								dependencies: [],
+								signal,
+							}),
+						)
+					} else result = await stepControl.wait(execute())
+					return JSON.stringify(result)
+				}),
+			) as ToolResult,
+		finish: async (result) => {
+			if (!result.ok) throw new Error(result.text)
+			await checkpointed("result", "final", () => Promise.resolve(encodePlaybookResult(result)))
+		},
 		prompt: (file, options) => checkpointed("prompt", file, () => executePrompt(file, options)),
 		run: (file, options) => checkpointed("run", file, () => executeRun(file, options)),
 		tool: (name, args, options) => checkpointed("tool", name, () => executeTool(name, args, options)),
@@ -405,6 +474,9 @@ export async function* runOrchestrator(
 		"tool",
 		"magi",
 		"playbook",
+		"runPlaybook",
+		"toolResult",
+		"finish",
 	] as const
 	const wrapped = `(async function (${paramNames.join(", ")}) {\n${source}\n})`
 
@@ -429,6 +501,9 @@ export async function* runOrchestrator(
 				ctx.tool,
 				ctx.magi,
 				ctx.playbook,
+				ctx.runPlaybook,
+				ctx.toolResult,
+				ctx.finish,
 			)
 		} catch (err) {
 			// A graceful process.exit(0) unwinds via OrchestratorExit — not an error.

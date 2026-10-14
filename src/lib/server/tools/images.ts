@@ -163,6 +163,7 @@ async function createImage(
 			job_id: result.jobId,
 		}),
 		attachments: [{ assetId: asset.id, alt }],
+		data: { asset_id: asset.id, url: asset.url, image_job_id: result.jobId },
 	}
 }
 

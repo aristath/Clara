@@ -16,6 +16,7 @@ import {
 import { errorMessage, type RunMode } from "@clara/shared"
 
 export interface PumpRunOptions {
+	playbookStack?: string[]
 	runMode?: RunMode
 	initialOutputs?: Record<string, string>
 	durablePlaybookRunId: string
@@ -228,7 +229,7 @@ export async function pumpRun(
 			initialOutputs,
 			runMode,
 			resume,
-			{ agentWorkOwned, ignoreAgentIdle, runId: durablePlaybookRunId },
+			{ agentWorkOwned, ignoreAgentIdle, runId: durablePlaybookRunId, playbookStack: options.playbookStack },
 		)) {
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToLiveRunStream(id, event)
