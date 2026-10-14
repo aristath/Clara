@@ -148,13 +148,7 @@ const grouped = new Map()
 for (const [name, path] of [...tools].sort(([a], [b]) => a.localeCompare(b))) {
 	let category = categories.get(name)
 	if (name.startsWith("himalaya_")) {
-		const family =
-			name === "himalaya_message_reply_all"
-				? "message"
-				: (manifest.commands.find((c) => c.name === name)?.path[0] ?? "utilities")
-		category = ["mailbox", "envelope", "flag", "message", "attachment"].includes(family)
-			? "Email"
-			: `Email ${family.toUpperCase()}`
+		category = "Email"
 	}
 	if (!category) throw new Error(`Unclassified tool ${name}; update registry toolCategories and the docs extractor`)
 	if (typeof strings[`tools.${name}.description`] !== "string") throw new Error(`Missing description for ${name}`)

@@ -57,7 +57,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Videos](videos.md) — general video generation and Clara's visual animations.
 - [Media library](media-library.md) — saved outputs, previews, rename, and deletion.
 - [Breathing](breathing.md) — generated audio, presets, and playback.
-- [Himalaya](himalaya.md) — native email CLI capabilities and helpers.
+- [Himalaya](himalaya.md) — focused email operations, folders and Gmail tags.
 - [Cooking](cooking.md) — local Epicure vector models.
 - [URL summarizer](../apps/url-summarizer/README.md) — Rust service, caching, HTML/PDF extraction.
 

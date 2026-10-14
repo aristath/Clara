@@ -1,13 +1,8 @@
 import manifest from "../../../../data/himalaya/commands.json"
 import { readFileSync } from "node:fs"
-import {
-	runHimalaya,
-	himalayaProcessStatus,
-	himalayaProcessInput,
-	himalayaProcessCancel,
-	type HimalayaRunOptions,
-} from "../integrations/himalaya"
-import { requiredStringArg, type BuiltinTool } from "./types"
+import { runHimalaya } from "../integrations/himalaya"
+import type { BuiltinTool, ToolResult } from "./types"
+import { readMessageTags, updateMessageTags, searchMessageTags } from "./himalaya-tags"
 
 export interface HimalayaArgument {
 	property: string
@@ -26,21 +21,19 @@ export interface HimalayaCommand {
 	arguments: HimalayaArgument[]
 }
 export const himalayaCommands: HimalayaCommand[] = manifest.commands
-const transportProperties = {
-	stdin: { type: "string", description: "" },
-	stdin_base64: { type: "string", description: "" },
-	timeout_seconds: { type: "number", minimum: 0, description: "" },
-	background: { type: "boolean", description: "" },
-	cwd: { type: "string", description: "" },
-}
 
 /** Keep positional IDs opaque and pass every option as argv, including embedded shell syntax. */
 export function himalayaArgv(command: HimalayaCommand, input: Record<string, unknown>): string[] {
-	const allowed = new Set([...command.arguments.map((a) => a.property), ...Object.keys(transportProperties)])
+	const allowed = new Set(command.arguments.map((a) => a.property))
+	if (command.name === "himalaya_message_send") allowed.add("stdin")
 	for (const key of Object.keys(input)) if (!allowed.has(key)) throw new Error(`Unknown argument ${key}`)
-	const flags: string[] = []
+	const flags: string[] = input.json === false ? [] : ["--json"]
 	const positional: { index: number; values: string[] }[] = []
 	for (const arg of command.arguments) {
+		if (arg.property === "json") {
+			if (input.json !== undefined && typeof input.json !== "boolean") throw new Error("json must be a boolean")
+			continue
+		}
 		const value = input[arg.property] ?? (arg.property === "json" ? true : undefined)
 		if (value === undefined || value === null) {
 			if (arg.required) throw new Error(`${arg.property} is required`)
@@ -112,21 +105,37 @@ function commandTool(command: HimalayaCommand): BuiltinTool {
 					additionalProperties: false,
 					properties: {
 						...Object.fromEntries(command.arguments.map((a) => [a.property, argumentSchema(a)])),
-						...transportProperties,
+						...(command.name === "himalaya_message_send"
+							? { stdin: { type: "string", description: "" } }
+							: {}),
 					},
 					required: command.arguments.filter((a) => a.required).map((a) => a.property),
 				},
 			},
 		},
-		execute: (input, ctx) =>
-			runHimalaya(
-				himalayaArgv(command, input),
-				{
-					...(input as HimalayaRunOptions),
-					interactive: command.path[0] === "configure",
-				},
-				ctx?.signal,
-			),
+		execute: async (input, ctx) => {
+			const argv = himalayaArgv(command, input)
+			if (input.stdin !== undefined && typeof input.stdin !== "string") throw new Error("stdin must be a string")
+			if (command.name === "himalaya_message_send" && !input.stdin && !Array.isArray(input.message_raw))
+				throw new Error("Supply message_raw or stdin with the prepared email")
+			return compactEmailResult(await runHimalaya(argv, { stdin: input.stdin }, ctx?.signal))
+		},
+	}
+}
+
+/** Keep one copy of the mail data; subprocess diagnostics stay in the saved files. */
+function compactEmailResult(result: ToolResult): ToolResult {
+	const data = result.data ?? {}
+	return {
+		ok: result.ok,
+		text: result.text,
+		data: {
+			...(data.output != null ? { output: data.output } : { stdout: data.stdout }),
+			...(!result.ok
+				? { stderr: data.stderr, reason: data.reason, sent: data.sent, saveCopyFailed: data.saveCopyFailed }
+				: {}),
+			...(data.stdoutTruncated ? { stdoutPath: data.stdoutPath } : {}),
+		},
 	}
 }
 
@@ -151,46 +160,39 @@ function helper(
 }
 export const himalayaTools: BuiltinTool[] = [
 	...himalayaCommands.map(commandTool),
-	helper("himalaya_version", {}, [], (_args, ctx) => runHimalaya(["--version"], {}, ctx?.signal)),
 	helper(
-		"himalaya_help",
-		{ command: { type: "array", items: { type: "string" }, description: "" } },
-		[],
-		(args, ctx) => {
-			const path = args.command ?? []
-			if (
-				!Array.isArray(path) ||
-				!path.every((item) => typeof item === "string" && /^[a-z][a-z0-9-]*$/.test(item))
-			)
-				throw new Error("command must contain command names")
-			if (!himalayaCommands.some((c) => path.every((item, index) => c.path[index] === item)))
-				throw new Error("Unknown Himalaya command")
-			return runHimalaya([...(path as string[]), "--help"], {}, ctx?.signal)
-		},
-	),
-	helper("himalaya_process_status", { process_id: { type: "string", description: "" } }, ["process_id"], (args) =>
-		himalayaProcessStatus(requiredStringArg(args.process_id, "process_id")),
-	),
-	helper(
-		"himalaya_process_input",
+		"himalaya_message_tags_get",
 		{
-			process_id: { type: "string", description: "" },
-			input: { type: "string", description: "" },
-			close: { type: "boolean", description: "" },
+			account: { type: "string", description: "" },
+			mailbox: { type: "string", description: "" },
+			message_ids: { type: "array", items: { type: "string" }, minItems: 1, description: "" },
 		},
-		["process_id", "input"],
-		(args) => {
-			if (args.close !== undefined && typeof args.close !== "boolean") throw new Error("close must be a boolean")
-			if (typeof args.input !== "string") throw new Error("input must be a string")
-			return himalayaProcessInput(
-				requiredStringArg(args.process_id, "process_id"),
-				args.input,
-				args.close === true,
-			)
-		},
+		["message_ids"],
+		readMessageTags,
 	),
-	helper("himalaya_process_cancel", { process_id: { type: "string", description: "" } }, ["process_id"], (args) =>
-		himalayaProcessCancel(requiredStringArg(args.process_id, "process_id")),
+	helper(
+		"himalaya_message_tags_update",
+		{
+			account: { type: "string", description: "" },
+			mailbox: { type: "string", description: "" },
+			message_ids: { type: "array", items: { type: "string" }, minItems: 1, description: "" },
+			add: { type: "array", items: { type: "string" }, description: "" },
+			remove: { type: "array", items: { type: "string" }, description: "" },
+		},
+		["message_ids"],
+		updateMessageTags,
+	),
+	helper(
+		"himalaya_message_tags_search",
+		{
+			account: { type: "string", description: "" },
+			mailbox: { type: "string", description: "" },
+			tags: { type: "array", items: { type: "string" }, minItems: 1, description: "" },
+			page: { type: "integer", minimum: 1, description: "" },
+			page_size: { type: "integer", minimum: 1, maximum: 100, description: "" },
+		},
+		["tags"],
+		searchMessageTags,
 	),
 ]
 
@@ -207,9 +209,7 @@ replyAll.execute = async (input, ctx) => {
 	// Validate the original request before the supporting read calls.
 	himalayaArgv(replyCommand, args)
 	const routing = Object.fromEntries(
-		["config", "account", "backend", "cwd", "timeout_seconds"]
-			.filter((key) => args[key] !== undefined)
-			.map((key) => [key, args[key]]),
+		["account"].filter((key) => args[key] !== undefined).map((key) => [key, args[key]]),
 	)
 	const readCommand = himalayaCommands.find((c) => c.name === "himalaya_message_read")!
 	const read = await runHimalaya(
@@ -217,7 +217,7 @@ replyAll.execute = async (input, ctx) => {
 		routing,
 		ctx?.signal,
 	)
-	if (!read.ok) return read
+	if (!read.ok) return compactEmailResult(read)
 	const original = (read.data?.output ?? JSON.parse(readFileSync(read.data?.stdoutPath as string, "utf8"))) as {
 		parts?: { headers?: { name: string; value: unknown }[] }[]
 	}
@@ -237,7 +237,7 @@ replyAll.execute = async (input, ctx) => {
 		routing,
 		ctx?.signal,
 	)
-	if (!identity.ok) return identity
+	if (!identity.ok) return compactEmailResult(identity)
 	const from = (identity.data?.output as { from?: string }).from ?? ""
 	const self = new Set([...selfAddresses, /<([^>]+)>/.exec(from)?.[1] ?? from].map((a) => a.toLowerCase()))
 	const seen = new Set(self)
@@ -252,13 +252,10 @@ replyAll.execute = async (input, ctx) => {
 	const to = args.to ?? unique([...source, ...addresses("to")])
 	if (Array.isArray(to)) for (const value of to) seen.add(String(value).toLowerCase())
 	const cc = args.cc ?? unique(addresses("cc"))
-	return runHimalaya(himalayaArgv(replyCommand, { ...args, to, cc }), args, ctx?.signal)
+	return compactEmailResult(await runHimalaya(himalayaArgv(replyCommand, { ...args, to, cc }), {}, ctx?.signal))
 }
 himalayaTools.push(replyAll)
 
-export function himalayaCategory(name: string): string {
-	const command = himalayaCommands.find((c) => c.name === name)
-	const family = name === "himalaya_message_reply_all" ? "message" : (command?.path[0] ?? "utilities")
-	if (["mailbox", "envelope", "flag", "message", "attachment"].includes(family)) return "Email"
-	return `Email ${family.toUpperCase()}`
+export function himalayaCategory(_name: string): string {
+	return "Email"
 }

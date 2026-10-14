@@ -538,13 +538,13 @@ describe("run-scoped tool exposure", () => {
 		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
 	})
 
-	it("lists all Himalaya operations through email groups without opening schemas", async () => {
+	it("lists only focused email operations in one group without opening schemas", async () => {
 		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
 		const result = JSON.parse(toolResultToText(await exposure.execute("capability_groups", {}))) as {
 			groups: { id: string; title: string }[]
 		}
 		const emails = result.groups.filter((g) => g.title.startsWith("Email"))
-		expect(emails.length).toBeGreaterThan(10)
+		expect(emails).toHaveLength(1)
 		const tools = new Set<string>()
 		for (const group of emails) {
 			const children = JSON.parse(
@@ -552,8 +552,10 @@ describe("run-scoped tool exposure", () => {
 			) as { tools: { name: string }[] }
 			for (const child of children.tools) tools.add(child.name)
 		}
-		expect(tools.size).toBe(201)
-		expect(tools).toContain("himalaya_gmail_settings_filters_create")
+		expect(tools.size).toBe(23)
+		expect(tools).not.toContain("himalaya_gmail_settings_filters_create")
+		expect(tools).toContain("himalaya_mailbox_create")
+		expect(tools).toContain("himalaya_message_tags_update")
 		expect(tools).toContain("himalaya_message_reply_all")
 		expect(names(exposure.visibleTools())).toEqual(["tool_search"])
 	})

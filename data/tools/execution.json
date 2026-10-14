@@ -1,28 +1,4 @@
 {
-	"media_list": {
-		"mode": "wait"
-	},
-	"conversation_memory_read": {
-		"mode": "wait"
-	},
-	"conversation_memory_write": {
-		"mode": "wait"
-	},
-	"media_get": {
-		"mode": "wait"
-	},
-	"media_update": {
-		"mode": "wait"
-	},
-	"get_available_assets_tags": {
-		"mode": "wait"
-	},
-	"view_image": {
-		"mode": "wait"
-	},
-	"save_media": {
-		"mode": "wait"
-	},
 	"attach_image": {
 		"mode": "async"
 	},
@@ -56,6 +32,27 @@
 		"mode": "wait"
 	},
 	"capability_tools": {
+		"mode": "wait"
+	},
+	"chat_list_files": {
+		"mode": "wait"
+	},
+	"chat_read_file": {
+		"mode": "wait"
+	},
+	"chat_search_files": {
+		"mode": "wait"
+	},
+	"chat_write_file": {
+		"mode": "wait"
+	},
+	"comic_strip_get": {
+		"mode": "wait"
+	},
+	"conversation_memory_read": {
+		"mode": "wait"
+	},
+	"conversation_memory_write": {
 		"mode": "wait"
 	},
 	"cooking_closest_modes": {
@@ -132,6 +129,13 @@
 	"foreach": {
 		"mode": "async"
 	},
+	"generate_clara_animation": {
+		"mode": "async",
+		"resource": "gpu"
+	},
+	"generate_comic_strip": {
+		"mode": "async"
+	},
 	"generate_image": {
 		"mode": "async",
 		"resource": "gpu"
@@ -140,9 +144,21 @@
 		"mode": "async",
 		"resource": "gpu"
 	},
-	"himalaya_account_check": {
-		"mode": "wait",
-		"resource": "mail"
+	"generate_video": {
+		"mode": "async",
+		"resource": "gpu"
+	},
+	"get_available_assets_tags": {
+		"mode": "wait"
+	},
+	"goal_complete": {
+		"mode": "wait"
+	},
+	"goal_create": {
+		"mode": "wait"
+	},
+	"goal_update": {
+		"mode": "wait"
 	},
 	"himalaya_account_list": {
 		"mode": "wait",
@@ -153,14 +169,6 @@
 		"resource": "mail"
 	},
 	"himalaya_attachment_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_completion": {
-		"mode": "conditional",
-		"resource": "mail"
-	},
-	"himalaya_configure": {
 		"mode": "wait",
 		"resource": "mail"
 	},
@@ -180,475 +188,11 @@
 		"mode": "async",
 		"resource": "mail"
 	},
-	"himalaya_flag_set": {
+	"himalaya_mailbox_create": {
 		"mode": "async",
 		"resource": "mail"
 	},
-	"himalaya_gmail_attachments_get": {
-		"mode": "conditional",
-		"resource": "mail"
-	},
-	"himalaya_gmail_drafts_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_drafts_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_drafts_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_drafts_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_drafts_send": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_drafts_update": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_history_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_labels_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_labels_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_labels_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_labels_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_labels_update": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_messages_batch_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_messages_batch_modify": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_messages_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_messages_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_messages_import": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_messages_insert": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_messages_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_messages_modify": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_messages_send": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_messages_trash": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_messages_untrash": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_profile_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_auto_forwarding_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_auto_forwarding_set": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_delegates_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_delegates_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_delegates_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_delegates_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_filters_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_filters_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_filters_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_filters_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_forwarding_addresses_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_forwarding_addresses_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_forwarding_addresses_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_forwarding_addresses_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_imap_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_imap_set": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_language_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_language_set": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_pop_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_pop_set": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_send_as_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_send_as_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_send_as_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_send_as_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_send_as_update": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_send_as_verify": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_vacation_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_settings_vacation_set": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_threads_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_threads_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_threads_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_gmail_threads_modify": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_threads_trash": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_gmail_threads_untrash": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_help": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_imap_append": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_imap_close": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_imap_copy": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_imap_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_imap_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_imap_expunge": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_imap_fetch": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_imap_flag": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_imap_id": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_imap_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_imap_move": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_imap_raw": {
-		"mode": "conditional",
-		"resource": "mail"
-	},
-	"himalaya_imap_rename": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_imap_search": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_imap_select": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_imap_sort": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_imap_status": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_imap_store": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_imap_subscribe": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_imap_thread": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_imap_unselect": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_imap_unsubscribe": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_email_copy": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_email_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_email_export": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_email_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_email_import": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_email_parse": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_email_query": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_email_read": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_email_update": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_identity_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_identity_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_identity_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_identity_update": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_mailbox_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_mailbox_destroy": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_mailbox_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_mailbox_query": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_mailbox_update": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_query": {
-		"mode": "conditional",
-		"resource": "mail"
-	},
-	"himalaya_jmap_submission_cancel": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_submission_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_jmap_submission_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_submission_query": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_thread_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_vacation_response_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_jmap_vacation_response_set": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_json_schema": {
-		"mode": "conditional",
-		"resource": "mail"
-	},
-	"himalaya_m2dir_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_m2dir_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_m2dir_flag_add": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_m2dir_flag_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_m2dir_flag_remove": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_m2dir_flag_set": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_m2dir_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_m2dir_message_save": {
+	"himalaya_mailbox_delete": {
 		"mode": "async",
 		"resource": "mail"
 	},
@@ -656,99 +200,7 @@
 		"mode": "wait",
 		"resource": "mail"
 	},
-	"himalaya_maildir_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_maildir_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_maildir_flag_add": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_maildir_flag_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_maildir_flag_remove": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_maildir_flag_set": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_maildir_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_maildir_message_copy": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_maildir_message_move": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_maildir_message_save": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_maildir_rename": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_manual": {
-		"mode": "conditional",
-		"resource": "mail"
-	},
-	"himalaya_mbox_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_mbox_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_mbox_flag_add": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_mbox_flag_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_mbox_flag_remove": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_mbox_flag_set": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_mbox_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_mbox_message_copy": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_mbox_message_move": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_mbox_message_save": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_mbox_rename": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_message_add": {
+	"himalaya_mailbox_rename": {
 		"mode": "async",
 		"resource": "mail"
 	},
@@ -788,160 +240,16 @@
 		"mode": "async",
 		"resource": "mail"
 	},
-	"himalaya_msgraph_attachments_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_attachments_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_attachments_get": {
-		"mode": "conditional",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_attachments_list": {
+	"himalaya_message_tags_get": {
 		"mode": "wait",
 		"resource": "mail"
 	},
-	"himalaya_msgraph_mail_folders_child_folders": {
+	"himalaya_message_tags_search": {
 		"mode": "wait",
 		"resource": "mail"
 	},
-	"himalaya_msgraph_mail_folders_copy": {
+	"himalaya_message_tags_update": {
 		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_mail_folders_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_mail_folders_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_mail_folders_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_mail_folders_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_mail_folders_move": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_mail_folders_rename": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_messages_copy": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_messages_create": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_messages_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_messages_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_messages_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_messages_move": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_messages_send": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_messages_update": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_msgraph_profile_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_pimdir_queue_cancel": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_pimdir_queue_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_process_cancel": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_process_input": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_process_status": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_sieve_activate": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_sieve_capability": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_sieve_check": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_sieve_deactivate": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_sieve_delete": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_sieve_get": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_sieve_list": {
-		"mode": "wait",
-		"resource": "mail"
-	},
-	"himalaya_sieve_put": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_sieve_raw": {
-		"mode": "conditional",
-		"resource": "mail"
-	},
-	"himalaya_sieve_rename": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_smtp_raw": {
-		"mode": "conditional",
-		"resource": "mail"
-	},
-	"himalaya_smtp_send": {
-		"mode": "async",
-		"resource": "mail"
-	},
-	"himalaya_version": {
-		"mode": "wait",
 		"resource": "mail"
 	},
 	"list_directory": {
@@ -951,6 +259,9 @@
 	"list_memories": {
 		"mode": "wait",
 		"resource": "memory"
+	},
+	"list_playbooks": {
+		"mode": "wait"
 	},
 	"listen_to_speech": {
 		"mode": "wait"
@@ -1451,6 +762,15 @@
 	"mcp__weather__get_weather_details": {
 		"mode": "wait"
 	},
+	"media_get": {
+		"mode": "wait"
+	},
+	"media_list": {
+		"mode": "wait"
+	},
+	"media_update": {
+		"mode": "wait"
+	},
 	"notify_user": {
 		"mode": "async"
 	},
@@ -1641,6 +961,9 @@
 		"mode": "wait",
 		"resource": "files"
 	},
+	"read_playbook_run": {
+		"mode": "wait"
+	},
 	"read_tool_result": {
 		"mode": "wait",
 		"resource": "files"
@@ -1655,8 +978,14 @@
 	"repeat": {
 		"mode": "async"
 	},
+	"run_playbook": {
+		"mode": "wait"
+	},
 	"run_shell": {
 		"mode": "conditional"
+	},
+	"save_media": {
+		"mode": "wait"
 	},
 	"scratchpad_json_read": {
 		"mode": "wait",
@@ -1743,52 +1072,11 @@
 		"mode": "async",
 		"resource": "memory"
 	},
+	"view_image": {
+		"mode": "wait"
+	},
 	"write_file": {
 		"mode": "async",
 		"resource": "files"
-	},
-	"generate_clara_animation": {
-		"mode": "async",
-		"resource": "gpu"
-	},
-	"generate_comic_strip": {
-		"mode": "async"
-	},
-	"comic_strip_get": {
-		"mode": "wait"
-	},
-	"generate_video": {
-		"mode": "async",
-		"resource": "gpu"
-	},
-	"goal_create": {
-		"mode": "wait"
-	},
-	"goal_update": {
-		"mode": "wait"
-	},
-	"goal_complete": {
-		"mode": "wait"
-	},
-	"list_playbooks": {
-		"mode": "wait"
-	},
-	"run_playbook": {
-		"mode": "wait"
-	},
-	"read_playbook_run": {
-		"mode": "wait"
-	},
-	"chat_read_file": {
-		"mode": "wait"
-	},
-	"chat_write_file": {
-		"mode": "wait"
-	},
-	"chat_list_files": {
-		"mode": "wait"
-	},
-	"chat_search_files": {
-		"mode": "wait"
 	}
 }
