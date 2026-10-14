@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { getBuiltinToolDefinitions } from "../tools/registry"
 import { applyLlmStringsToToolDefinition, llmString, llmStringsPath } from "./strings"
-import { runModeInstruction } from "./run-mode"
 
 describe("LLM strings", () => {
 	it("loads model-facing text from the central editable file", () => {
 		expect(llmStringsPath()).toMatch(/data\/llm-strings\.json$/)
 		expect(llmString("system.date_prefix", { datetime: "2026-05-13 09:30:00" })).toContain("2026-05-13 09:30:00")
-		expect(runModeInstruction("deep")).toBeTruthy()
 	})
 
 	it("applies central text to exposed tool definitions", () => {

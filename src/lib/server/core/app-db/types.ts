@@ -1,5 +1,4 @@
 export type WorkQueueStatus = "queued" | "claimed" | "running" | "done" | "error" | "cancelled"
-export type WorkItemRunMode = "fast" | "balanced" | "deep"
 export type PlaybookRunMode = "manual" | "scheduled" | "queued"
 export type PlaybookRunStatus = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted"
 export type PlaybookRunStepStatus =
@@ -23,7 +22,7 @@ export interface WorkItemInput {
 	dedupeKey?: string | null
 	priority?: number
 	eligibleAt?: number
-	runMode?: WorkItemRunMode
+	reasoningEffort?: string | null
 }
 
 export interface WorkItemCompletion {
@@ -40,7 +39,7 @@ export interface WorkItem {
 	inputs: Record<string, string>
 	dedupeKey: string | null
 	priority: number
-	runMode: WorkItemRunMode
+	reasoningEffort: string | null
 	status: WorkQueueStatus
 	eligibleAt: number
 	claimedAt: number | null
@@ -54,6 +53,7 @@ export interface WorkItem {
 export interface PlaybookRunInput {
 	id?: string
 	playbookId: string
+	reasoningEffort?: string | null
 	playbookHash?: string | null
 	mode: PlaybookRunMode
 	triggeringUserId?: string | null
@@ -67,6 +67,7 @@ export interface PlaybookRunInput {
 export interface PlaybookRunPatch {
 	status?: PlaybookRunStatus
 	title?: string | null
+	reasoningEffort?: string | null
 	playbookHash?: string | null
 	currentStepId?: string | null
 	startedAt?: number | null
@@ -78,6 +79,7 @@ export interface PlaybookRunPatch {
 export interface PlaybookRun {
 	id: string
 	playbookId: string
+	reasoningEffort: string | null
 	playbookHash: string | null
 	mode: PlaybookRunMode
 	triggeringUserId: string | null
@@ -150,7 +152,7 @@ export interface WorkItemRow {
 	inputs_json: string
 	dedupe_key: string | null
 	priority: number
-	run_mode: WorkItemRunMode
+	reasoning_effort: string | null
 	status: WorkQueueStatus
 	eligible_at: number
 	claimed_at: number | null
@@ -164,6 +166,7 @@ export interface WorkItemRow {
 export interface PlaybookRunRow {
 	id: string
 	playbook_id: string
+	reasoning_effort: string | null
 	playbook_hash: string | null
 	mode: PlaybookRunMode
 	triggering_user_id: string | null

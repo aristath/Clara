@@ -181,12 +181,6 @@ export function Diagnostics() {
 								value={diagnostics.defaultModelCapabilities.multimodal ? "yes" : "no"}
 							/>
 							<Fact label="Tools" value={diagnostics.defaultModelCapabilities.tools ? "yes" : "no"} />
-							<Fact label="Balanced" value={diagnostics.recommendedModels?.balanced?.text ?? "none"} />
-							<Fact
-								label="Vision Model"
-								value={diagnostics.recommendedModels?.balanced?.vision ?? "none"}
-								tone={diagnostics.recommendedModels?.balanced?.vision ? "normal" : "bad"}
-							/>
 							<Fact label="Workspace" value={diagnostics.settings.workspace ?? "none"} />
 						</SimpleGrid>
 					</Stack>

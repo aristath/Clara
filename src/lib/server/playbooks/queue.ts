@@ -1,4 +1,7 @@
-import { getAppHandle, type AppHandle, type WorkItem, type WorkItemRunMode } from "../core/app-db"
+import { getAppHandle, type AppHandle, type WorkItem } from "../core/app-db"
+import { resolveReasoningEffort } from "@clara/shared"
+import { loadSettings } from "../core/settings"
+import { runWithUserContext } from "../core/users"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { getPlaybookByName } from "../playbooks/definitions"
 
@@ -25,6 +28,7 @@ export interface EnqueuePlaybookInput {
 	dedupeKey?: string | null
 	priority?: number
 	runAsUserId?: string
+	reasoningEffort?: string
 }
 
 export interface EnqueueManualPlaybookInput {
@@ -34,7 +38,7 @@ export interface EnqueueManualPlaybookInput {
 	runAsUserId: string
 	inputs?: Record<string, string>
 	priority?: number
-	runMode?: WorkItemRunMode
+	reasoningEffort?: string | null
 }
 
 export function enqueueManualPlaybookRun(
@@ -53,14 +57,14 @@ export function enqueueManualPlaybookRun(
 			inputs: input.inputs,
 			priority: input.priority,
 			eligibleAt: now,
-			runMode: input.runMode,
+			reasoningEffort: input.reasoningEffort,
 		},
 		now,
 	)
 	return item
 }
 
-export function enqueuePlaybookRun(
+export async function enqueuePlaybookRun(
 	input: EnqueuePlaybookInput,
 	now = Date.now(),
 	app: AppHandle = getAppHandle(),
@@ -69,6 +73,8 @@ export function enqueuePlaybookRun(
 	if (!playbook) throw new Error(`Playbook "${input.playbook}" not found`)
 	const runAsUserId = input.runAsUserId ?? GLOBAL_PLAYBOOK_USER_ID
 	const scheduleId = playbookQueueScheduleId(playbook.id)
+	const settings = await runWithUserContext(runAsUserId, () => loadSettings())
+	const reasoningEffort = resolveReasoningEffort(settings, input.reasoningEffort) ?? null
 	const item = app.enqueueWorkItem(
 		{
 			scheduleId,
@@ -77,6 +83,7 @@ export function enqueuePlaybookRun(
 			title: input.title ?? playbook.name,
 			inputs: input.inputs,
 			dedupeKey: input.dedupeKey,
+			reasoningEffort,
 			priority: input.priority,
 			eligibleAt: now,
 		},

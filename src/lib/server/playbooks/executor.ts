@@ -9,7 +9,6 @@ import {
 import type { Settings } from "$lib/types/settings"
 import type { RunLogger } from "../observability/run-logs"
 import type { PlaybookDefinition, PlaybookStep } from "$lib/types/playbook"
-import type { RunMode } from "@clara/shared"
 
 function orderedSteps(steps: PlaybookStep[]): PlaybookStep[] {
 	const pending = [...steps]
@@ -142,7 +141,7 @@ export async function* executePlaybook(
 	signal?: AbortSignal,
 	logger?: RunLogger,
 	initialOutputs?: Record<string, string>,
-	runMode: RunMode = "balanced",
+	reasoningEffort?: string | null,
 	resume?: PlaybookExecutionResumeState,
 	options?: ExecutionOptions,
 ): AsyncGenerator<ExecutionEvent> {
@@ -152,7 +151,7 @@ export async function* executePlaybook(
 		signal,
 		logger,
 		initialOutputs,
-		runMode,
+		reasoningEffort,
 		resume,
 		options,
 	)

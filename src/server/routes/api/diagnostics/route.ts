@@ -5,7 +5,7 @@ import { checkLLMHealth } from "$lib/server/integrations/llm"
 import { loadSettings } from "$lib/server/core/settings"
 import { expandSettings } from "$lib/server/core/workspace"
 import { acquireMcpPool } from "$lib/server/integrations/mcp-pool"
-import { errorMessage, modelCapabilitiesFor, recommendedModels } from "@clara/shared"
+import { errorMessage, modelCapabilitiesFor } from "@clara/shared"
 import { appRoot } from "$lib/server/core/app-root"
 import packageMetadata from "../../../../../package.json"
 import { audioTranscriptionStatus } from "$lib/server/audio/transcription"
@@ -55,7 +55,6 @@ export async function GET() {
 		defaultModelCapabilities:
 			(health.status === "fulfilled" ? health.value.modelCapabilities?.[model] : undefined) ??
 			modelCapabilitiesFor(model),
-		recommendedModels: recommendedModels(llm.models),
 		playbooks:
 			playbooks.status === "fulfilled"
 				? {

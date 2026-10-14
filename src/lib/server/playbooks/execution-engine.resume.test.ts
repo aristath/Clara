@@ -57,7 +57,7 @@ console.log('{"images":["seed"]}');
 			],
 		}
 		const invoke = () =>
-			executeExecutionTarget(target, settings, undefined, undefined, undefined, "balanced", undefined, {
+			executeExecutionTarget(target, settings, undefined, undefined, undefined, "medium", undefined, {
 				runId: "stable-run",
 			})
 		const checkpoint = join(cwd, ".work/orchestrator.stable-run.json")
@@ -107,7 +107,7 @@ console.log('{"images":["seed"]}');
 			undefined,
 			undefined,
 			undefined,
-			"balanced",
+			"medium",
 			{ completedOutputs: new Map([["fetch", "cached result"]]) },
 		))
 			events.push(event)
@@ -153,7 +153,7 @@ console.log('{"images":["seed"]}');
 				undefined,
 				undefined,
 				undefined,
-				"balanced",
+				"medium",
 				{ completedOutputs: new Map([["fetch", "cached result"]]) },
 			))
 				events.push(event)
@@ -195,7 +195,7 @@ console.log('{"images":["seed"]}');
 			undefined,
 			undefined,
 			undefined,
-			"balanced",
+			"medium",
 			{ completedOutputs: new Map([["gate", "yes"]]) },
 		))
 			events.push(event)

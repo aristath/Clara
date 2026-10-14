@@ -56,7 +56,10 @@ export function Runs() {
 		mutationFn: async (detail: RunDetail) => {
 			if (detail.run.kind !== "playbook" || !detail.run.refId)
 				throw new Error("Only playbook runs can be retried")
-			const body = await clara.playbooks.startRun(detail.run.refId, "balanced", { inputs: detail.inputs ?? {} })
+			const body = await clara.playbooks.startRun(detail.run.refId, {
+				inputs: detail.inputs ?? {},
+				reasoning_effort: detail.reasoningEffort,
+			})
 			await drainStream(body)
 		},
 		onSuccess: async () => {

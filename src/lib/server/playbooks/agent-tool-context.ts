@@ -1,5 +1,6 @@
+import { reasoningOptions, resolveReasoningEffort } from "@clara/shared"
+import type { Settings } from "$lib/types/settings"
 import type OpenAI from "openai"
-import type { RunMode } from "@clara/shared"
 import type { MCPClientHandle } from "../integrations/mcp"
 import { resolveAgent } from "../instructions/agents"
 import type { Skill } from "../instructions/skills"
@@ -16,7 +17,8 @@ export interface AgentToolContextOptions {
 	playbookId: string
 	playbookCwd: string
 	playbookCwdResolver: (playbookId: string) => string
-	runMode: RunMode
+	reasoningSettings?: Pick<Settings, "reasoningLevels" | "defaultReasoningEffort">
+	reasoningEffort?: string | null
 	toolPermissionScope: ToolPermissionScope
 	skills?: Skill[]
 	signal: () => AbortSignal | undefined
@@ -24,6 +26,7 @@ export interface AgentToolContextOptions {
 
 export function createAgentToolContext(options: AgentToolContextOptions): ToolContext {
 	const context: ToolContext = {
+		reasoningLevels: reasoningOptions(options.reasoningSettings ?? {}).levels,
 		playbookId: options.playbookId,
 		agentRunner,
 		...(options.skills?.length ? { skills: options.skills } : {}),
@@ -50,7 +53,10 @@ export function createAgentToolContext(options: AgentToolContextOptions): ToolCo
 			playbookId: options.playbookId,
 			playbookCwd: options.playbookCwd,
 			playbookCwdResolver: options.playbookCwdResolver,
-			runMode: options.runMode,
+			reasoningEffort:
+				opts?.reasoningEffort !== undefined
+					? resolveReasoningEffort(options.reasoningSettings ?? {}, opts.reasoningEffort)
+					: options.reasoningEffort,
 		})) {
 			if (chunk.kind === "tool-call") toolsSeen.push(chunk.name)
 			else if (chunk.kind === "done") result = chunk.result

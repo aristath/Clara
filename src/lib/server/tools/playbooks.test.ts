@@ -93,7 +93,7 @@ describe("playbook tools", () => {
 		const result = await tool.execute({
 			playbook_id: "Rate Security",
 			inputs: { symbol: "EXAMPLE.US", refresh: true, limit: 3 },
-			mode: "deep",
+			reasoning_effort: "xhigh",
 		})
 
 		expect(getPlaybookByNameMock).toHaveBeenCalledWith("Rate Security")
@@ -102,7 +102,7 @@ describe("playbook tools", () => {
 			triggeringUserId: "user-1",
 			body: {
 				inputs: { symbol: "EXAMPLE.US", refresh: "true", limit: "3" },
-				mode: "deep",
+				reasoning_effort: "xhigh",
 			},
 		})
 		if (typeof result === "string") throw new Error("expected a structured tool result, got a string")

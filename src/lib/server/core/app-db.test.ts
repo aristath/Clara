@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { createAppDb } from "./app-db"
+import { initializeAppSchema } from "./app-db/schema"
 
 describe("createAppDb", () => {
 	it("stores global app settings as JSON", () => {
@@ -38,7 +39,7 @@ describe("createAppDb", () => {
 				inputs: { symbol: "AIR.EU" },
 				dedupeKey: "research-task:AIR.EU",
 				priority: 100,
-				runMode: "deep",
+				reasoningEffort: "xhigh",
 				eligibleAt: 9000,
 			},
 			1000,
@@ -57,7 +58,7 @@ describe("createAppDb", () => {
 			title: "Future work",
 			inputs: { symbol: "AIR.EU" },
 			dedupeKey: "research-task:AIR.EU",
-			runMode: "deep",
+			reasoningEffort: "xhigh",
 		})
 		expect(handle.getActiveWorkItemForPlaybook("research-task")).toMatchObject({
 			id: "future",
@@ -535,4 +536,61 @@ describe("createAppDb", () => {
 			{ id: "running", status: "queued" },
 		])
 	})
+})
+
+it("stores reasoning effort in run history and queue records, including disabled reasoning", () => {
+	const handle = createAppDb(":memory:")
+	try {
+		for (const reasoningEffort of ["custom-effort", null]) {
+			const queued = handle.enqueueWorkItem({
+				scheduleId: "playbook:selection:manual",
+				playbookId: "selection",
+				runAsUserId: "user-1",
+				reasoningEffort,
+			})
+			const run = handle.createPlaybookRun({
+				id: queued.id,
+				playbookId: "selection",
+				mode: "manual",
+				runAsUserId: "user-1",
+				reasoningEffort,
+			})
+			expect(handle.getPlaybookRun(run.id)?.reasoningEffort).toBe(reasoningEffort)
+			expect(handle.listWorkItems().find((item) => item.id === queued.id)?.reasoningEffort).toBe(reasoningEffort)
+			expect(queued).not.toHaveProperty("runMode")
+		}
+	} finally {
+		handle.db.close()
+	}
+})
+
+it("opens an existing queue schema without treating retired mode labels as reasoning levels", () => {
+	const handle = createAppDb(":memory:")
+	try {
+		handle.createPlaybookRun({
+			id: "existing",
+			playbookId: "selection",
+			mode: "manual",
+			runAsUserId: "user-1",
+			inputs: { prompt: "Clara writing" },
+		})
+		handle.db.exec(`ALTER TABLE work_queue DROP COLUMN reasoning_effort;
+		ALTER TABLE work_queue ADD COLUMN run_mode TEXT NOT NULL DEFAULT 'balanced' CHECK(run_mode IN ('fast','balanced','deep'));
+		ALTER TABLE playbook_runs DROP COLUMN reasoning_effort;`)
+		initializeAppSchema(handle.db)
+		expect(handle.getPlaybookRun("existing")).toMatchObject({
+			inputs: { prompt: "Clara writing" },
+			reasoningEffort: null,
+		})
+		const queued = handle.enqueueWorkItem({
+			scheduleId: "playbook:selection:manual",
+			playbookId: "selection",
+			runAsUserId: "user-1",
+			reasoningEffort: "medium",
+		})
+		expect(queued.reasoningEffort).toBe("medium")
+		expect(queued).not.toHaveProperty("runMode")
+	} finally {
+		handle.db.close()
+	}
 })

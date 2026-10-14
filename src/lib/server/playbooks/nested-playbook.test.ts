@@ -12,7 +12,7 @@ describe("nested playbook admission", () => {
 					playbookId: "parent",
 					stack,
 					settings: {} as never,
-					runMode: "balanced",
+					reasoningEffort: "medium",
 					onEvent: () => {
 						/* Admission rejects before any event can be emitted. */
 					},
@@ -31,7 +31,7 @@ describe("nested playbook admission", () => {
 				playbookId: "identity-seeds",
 				stack: ["parent"],
 				settings: {} as never,
-				runMode: "balanced",
+				reasoningEffort: "medium",
 				signal: abort.signal,
 				onEvent: () => {
 					/* Admission rejects before any event can be emitted. */

@@ -6,7 +6,7 @@ import {
 	Code,
 	Group,
 	ScrollArea,
-	SegmentedControl,
+	Select,
 	Stack,
 	Text,
 	Title,
@@ -23,7 +23,8 @@ import {
 	omit,
 	readPlaybookRunStream,
 	type DefinitionLintResult,
-	type RunMode,
+	reasoningOptions,
+	resolveReasoningEffort,
 	type PlaybookDefinitionEntry,
 	type PlaybookPayload,
 	type PlaybookRunViewState,
@@ -34,13 +35,7 @@ import { ErrorPane, LoadingPane } from "../components/DataState"
 import { FolderFilesPane, FolderMetaForm } from "../components/FolderPlaybookEditor"
 import { queryKeys } from "../query-keys"
 
-const runModes: { label: string; value: RunMode }[] = [
-	{ label: "Fast", value: "fast" },
-	{ label: "Balanced", value: "balanced" },
-	{ label: "Deep", value: "deep" },
-]
-
-const RUN_MODE_KEY = "clara.web.playbookRunMode"
+const REASONING_KEY = "clara.web.playbookReasoningEffort"
 
 export function Playbooks() {
 	const queryClient = useQueryClient()
@@ -51,13 +46,19 @@ export function Playbooks() {
 	const [notice, setNotice] = useState("")
 	const [folderFilesDirty, setFolderFilesDirty] = useState(false)
 	const [folderMetaDirty, setFolderMetaDirty] = useState(false)
-	const [runMode, setRunMode] = useState<RunMode>(() => readStoredRunMode())
+	const [selectedReasoningEffort, setSelectedReasoningEffort] = useState<string | null>(() =>
+		readStoredReasoningEffort(),
+	)
 	const [runView, setRunViewState] = useState<PlaybookRunViewState>(() => initialPlaybookRunViewState())
 	const runViewRef = useRef(runView)
 	const streamAbortRef = useRef<AbortController | null>(null)
 	const runSeqRef = useRef(0)
 	const logViewportRef = useRef<HTMLDivElement>(null)
 	const liveViewportRef = useRef<HTMLDivElement>(null)
+
+	const settingsQuery = useQuery({ queryKey: queryKeys.settings, queryFn: () => clara.settings.get() })
+	const reasoning = reasoningOptions(settingsQuery.data ?? {})
+	const reasoningEffort = resolveReasoningEffort(settingsQuery.data ?? {}, selectedReasoningEffort)
 
 	const playbooksQuery = useQuery({
 		queryKey: queryKeys.playbooks.all,
@@ -174,10 +175,6 @@ export function Playbooks() {
 	/* eslint-enable react-hooks/set-state-in-effect */
 
 	useEffect(() => {
-		localStorage.setItem(RUN_MODE_KEY, runMode)
-	}, [runMode])
-
-	useEffect(() => {
 		const viewport = logViewportRef.current
 		if (viewport) viewport.scrollTo({ top: viewport.scrollHeight })
 	}, [runView.log])
@@ -260,7 +257,10 @@ export function Playbooks() {
 		setLintResult(null)
 
 		try {
-			const body = await clara.playbooks.startRun(loadedPlaybook.id, runMode, { signal: controller.signal })
+			const body = await clara.playbooks.startRun(loadedPlaybook.id, {
+				reasoning_effort: reasoningEffort,
+				signal: controller.signal,
+			})
 			if (controller.signal.aborted || seq !== runSeqRef.current) return
 			await readPlaybookRunStream(body, handleRunEvent)
 		} catch (error) {
@@ -406,12 +406,20 @@ export function Playbooks() {
 										</Button>
 									) : (
 										<>
-											<SegmentedControl
-												data={runModes}
-												value={runMode}
-												onChange={(value) => setRunMode(value)}
-												size="xs"
-											/>
+											{reasoning.levels.length > 0 && (
+												<Select
+													aria-label="Reasoning level"
+													title="Reasoning level for playbook prompts"
+													data={reasoning.levels}
+													value={reasoningEffort ?? null}
+													onChange={(value) => {
+														setSelectedReasoningEffort(value)
+														if (value) localStorage.setItem(REASONING_KEY, value)
+													}}
+													size="xs"
+													allowDeselect={false}
+												/>
+											)}
 											<Button
 												leftSection={<Play size={15} />}
 												onClick={() => void runPlaybook()}
@@ -419,7 +427,8 @@ export function Playbooks() {
 													!loadedPlaybook ||
 													loadedPlaybookInvalid ||
 													effectiveDirty ||
-													playbookQuery.isLoading
+													playbookQuery.isLoading ||
+													settingsQuery.isLoading
 												}
 												variant="light"
 											>
@@ -653,10 +662,8 @@ function LintBanner({ result }: { result: DefinitionLintResult }) {
 	)
 }
 
-function readStoredRunMode(): RunMode {
-	if (typeof localStorage === "undefined") return "balanced"
-	const value = localStorage.getItem(RUN_MODE_KEY)
-	return value === "fast" || value === "deep" ? value : "balanced"
+function readStoredReasoningEffort(): string | null {
+	return typeof localStorage === "undefined" ? null : localStorage.getItem(REASONING_KEY)
 }
 
 function upsertPlaybookInCache(queryClient: ReturnType<typeof useQueryClient>, playbook: PlaybookPayload) {

@@ -15,7 +15,7 @@ import {
 	getLiveRunStream,
 	startLiveRunStream,
 } from "./live-run-streams"
-import { normalizeRunMode } from "@clara/shared"
+import { resolveReasoningEffort } from "@clara/shared"
 
 const SSE_HEADERS = {
 	"Content-Type": "text/event-stream",
@@ -73,7 +73,7 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 	if (!settings.defaultModel) throw new ManualPlaybookRunError(400, "No model selected — configure one in settings")
 
 	const body = isRecord(request.body) ? request.body : {}
-	const runMode = normalizeRunMode(body.mode)
+	const reasoningEffort = resolveReasoningEffort(settings, body.reasoning_effort) ?? null
 	let inputs: Record<string, string> | undefined
 	try {
 		inputs = normalizePlaybookInputs(body.inputs)
@@ -101,6 +101,7 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 					id: playbookRunId,
 					playbookId,
 					playbookHash: playbookContentHash(playbook),
+					reasoningEffort,
 					mode: "manual",
 					triggeringUserId,
 					runAsUserId,
@@ -118,7 +119,7 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 					playbookName: playbook.name,
 					runAsUserId,
 					inputs,
-					runMode,
+					reasoningEffort,
 				},
 				now,
 				app,

@@ -28,7 +28,7 @@ export function prepareAppStatements(db: DatabaseType) {
 		`),
 		enqueueWorkItem: db.prepare(`
 		  INSERT INTO work_queue (
-		    id, schedule_id, playbook_id, run_as_user_id, title, inputs_json, dedupe_key, priority, run_mode, status, eligible_at, created_at, updated_at
+		    id, schedule_id, playbook_id, run_as_user_id, title, inputs_json, dedupe_key, priority, reasoning_effort, status, eligible_at, created_at, updated_at
 		  )
 		  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)
 		`),
@@ -99,17 +99,18 @@ export function prepareAppStatements(db: DatabaseType) {
 		listWorkItems: db.prepare(`SELECT * FROM work_queue ORDER BY created_at ASC`),
 		createPlaybookRun: db.prepare(`
 		  INSERT INTO playbook_runs (
-		    id, playbook_id, playbook_hash, mode, triggering_user_id, run_as_user_id, title, status, current_step_id,
+		    id, playbook_id, playbook_hash, reasoning_effort, mode, triggering_user_id, run_as_user_id, title, status, current_step_id,
 		    inputs_json, output_artifacts_json, error, work_item_id, created_at, started_at, completed_at, updated_at
 		  )
 		  VALUES (
-		    @id, @playbookId, @playbookHash, @mode, @triggeringUserId, @runAsUserId, @title, @status, NULL,
+		    @id, @playbookId, @playbookHash, @reasoningEffort, @mode, @triggeringUserId, @runAsUserId, @title, @status, NULL,
 		    @inputsJson, '[]', NULL, @workItemId, @now, NULL, NULL, @now
 		  )
 		`),
 		updatePlaybookRun: db.prepare(`
 		  UPDATE playbook_runs
 		  SET playbook_hash = @playbookHash,
+		      reasoning_effort = @reasoningEffort,
 		      title = @title,
 		      status = @status,
 		      current_step_id = @currentStepId,

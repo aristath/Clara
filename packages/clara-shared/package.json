@@ -17,7 +17,6 @@
 		"./local-datetime": "./src/local-datetime.ts",
 		"./memory-view": "./src/memory-view.ts",
 		"./model-capabilities": "./src/model-capabilities.ts",
-		"./run-mode": "./src/run-mode.ts",
 		"./segments": "./src/segments.ts",
 		"./settings-form": "./src/settings-form.ts",
 		"./slash-commands": "./src/slash-commands.ts",

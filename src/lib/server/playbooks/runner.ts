@@ -13,11 +13,11 @@ import {
 	type PlaybookRunStepInput,
 	type PlaybookRunStepStatus,
 } from "../core/app-db"
-import { errorMessage, type RunMode } from "@clara/shared"
+import { errorMessage, resolveReasoningEffort } from "@clara/shared"
 
 export interface PumpRunOptions {
 	playbookStack?: string[]
-	runMode?: RunMode
+	reasoningEffort?: string | null
 	initialOutputs?: Record<string, string>
 	durablePlaybookRunId: string
 	agentWorkOwned?: boolean
@@ -121,7 +121,7 @@ export async function pumpRun(
 	options: PumpRunOptions,
 ): Promise<"done" | "error" | "cancelled"> {
 	const {
-		runMode = "balanced",
+		reasoningEffort: requestedReasoningEffort,
 		initialOutputs,
 		durablePlaybookRunId,
 		agentWorkOwned = false,
@@ -134,6 +134,10 @@ export async function pumpRun(
 	const activityRunId = durablePlaybookRunId
 	const app = getAppHandle()
 	const playbookRun: PlaybookRun | null = app.getPlaybookRun(durablePlaybookRunId)
+	const reasoningEffort =
+		requestedReasoningEffort === undefined
+			? (playbookRun?.reasoningEffort ?? resolveReasoningEffort(settings, undefined) ?? null)
+			: requestedReasoningEffort
 	const playbookRunId = playbookRun?.id ?? null
 	let stepMetadata = new Map<string, StepMetadata>()
 	try {
@@ -193,7 +197,7 @@ export async function pumpRun(
 			error,
 		})
 	}
-	emitPlaybookActivity(activityRunId, playbook, "playbook.started", { mode: runMode })
+	emitPlaybookActivity(activityRunId, playbook, "playbook.started", { reasoningEffort })
 	if (!playbookRunId) {
 		status = "error"
 		const message = `Cannot start playbook run ${durablePlaybookRunId}: durable playbook run record does not exist`
@@ -211,13 +215,18 @@ export async function pumpRun(
 		}
 		return status
 	}
-	updatePlaybookRun({ status: "running", startedAt: playbookRun?.startedAt ?? Date.now(), completedAt: null })
+	updatePlaybookRun({
+		reasoningEffort,
+		status: "running",
+		startedAt: playbookRun?.startedAt ?? Date.now(),
+		completedAt: null,
+	})
 	try {
 		assertInterruptedStepsCanResume(app, playbookRunId, stepMetadata)
 		const resume = collectResumeOutputs(app, playbookRunId)
 		appendPlaybookRunEvent("run_start", {
 			playbookId: playbook.id,
-			mode: runMode,
+			reasoningEffort,
 			resumed: Boolean(resume),
 			resumeStepCount: resume?.completedOutputs.size ?? 0,
 		})
@@ -227,7 +236,7 @@ export async function pumpRun(
 			entry.abort.signal,
 			logger,
 			initialOutputs,
-			runMode,
+			reasoningEffort,
 			resume,
 			{ agentWorkOwned, ignoreAgentIdle, runId: durablePlaybookRunId, playbookStack: options.playbookStack },
 		)) {
@@ -237,7 +246,7 @@ export async function pumpRun(
 			const stepKey = "id" in event ? eventStepKey(event) : null
 			if (event.type !== "node:token") appendPlaybookRunEvent(event.type, event, stepKey)
 			if (event.type === "node:start") {
-				updatePlaybookRun({ status: "running", currentStepId: stepKey })
+				updatePlaybookRun({ reasoningEffort, status: "running", currentStepId: stepKey })
 				if (stepKey)
 					upsertPlaybookRunStep(stepKey, event.id, "running", {
 						startedAt: Date.now(),
@@ -251,7 +260,7 @@ export async function pumpRun(
 					upsertPlaybookRunStep(stepKey, event.id, "waiting", { requiresLlm: true, waitedForIdle: true })
 			}
 			if (event.type === "node:complete") {
-				updatePlaybookRun({ status: "running", currentStepId: null })
+				updatePlaybookRun({ reasoningEffort, status: "running", currentStepId: null })
 				if (stepKey)
 					upsertPlaybookRunStep(stepKey, event.id, "succeeded", { completedAt: Date.now(), error: null })
 			}

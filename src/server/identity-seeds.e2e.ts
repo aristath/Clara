@@ -7,6 +7,8 @@ import type { ToolResult } from "$lib/server/tools/types"
 
 let root: string
 let selection = "default"
+let reasoningLevels = ["low", "medium", "xhigh"]
+let defaultReasoningEffort = "medium"
 const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 const workspaces: string[] = []
 const catalogues: { id: string; description: string }[][] = []
@@ -40,6 +42,8 @@ beforeAll(async () => {
 				llmBaseUrl: "http://unused/v1",
 				llmApiKey: "local",
 				defaultModel: "fixture",
+				reasoningLevels,
+				defaultReasoningEffort,
 				contextSize: 250_000,
 				workspace: root,
 				mcpServers: [],
@@ -215,15 +219,20 @@ afterAll(async () => {
 	if (root) rmSync(root, { recursive: true, force: true })
 })
 
-async function invoke(prompt = "Clara writing in a notebook, seated, with a side braid", userId = "user-1") {
+async function invoke(
+	prompt = "Clara writing in a notebook, seated, with a side braid",
+	userId = "user-1",
+	reasoningEffort?: string,
+) {
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	return runWithUserContext(userId, () => invokeAsCurrentUser(prompt))
+	return runWithUserContext(userId, () => invokeAsCurrentUser(prompt, reasoningEffort))
 }
 
-async function invokeAsCurrentUser(prompt: string) {
+async function invokeAsCurrentUser(prompt: string, reasoningEffort?: string) {
 	const { callBuiltinTool } = await import("$lib/server/tools/registry")
 	const { getAppHandle } = await import("$lib/server/core/app-db")
 	const started = (await callBuiltinTool("run_playbook", {
+		reasoning_effort: reasoningEffort,
 		playbook_id: "identity-seeds",
 		inputs: { prompt },
 	})) as ToolResult
@@ -248,6 +257,7 @@ it("selects described images by ID and preserves the model order instead of tag-
 	expect(Object.keys(images[0]).sort()).toEqual(["description", "filename", "id", "tags", "url"])
 	expect(completed.result.text).toContain(completed.output!.trim())
 	expect(completed.run).toMatchObject({ triggeringUserId: "user-1", runAsUserId: "user-1" })
+	expect(requests[before].reasoning_effort).toBe("medium")
 	expect(requests.length - before).toBe(2) // One agent turn writes the file; the next acknowledges it.
 	const promptInput = requests[before].messages.find((message) => message.role === "user")?.content
 	expect(promptInput).toContain(JSON.stringify("Clara writing in a notebook, seated, with a side braid"))
@@ -280,6 +290,47 @@ it("selects described images by ID and preserves the model order instead of tag-
 	expect(next.runId).not.toBe(completed.runId)
 	expect(next.output).toBe(completed.output)
 	expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", next.runId))).toBe(false)
+})
+
+it.each(["low", "medium", "xhigh"])(
+	"uses reasoning level %s on every model turn and stores it for recovery",
+	async (effort) => {
+		selection = "default"
+		const before = requests.length
+		const completed = await invoke("Clara writing", "user-1", effort)
+		expect(completed.result.ok).toBe(true)
+		expect(completed.run).toMatchObject({ reasoningEffort: effort })
+		const { getAppHandle } = await import("$lib/server/core/app-db")
+		expect(
+			getAppHandle()
+				.listWorkItems()
+				.find((item) => item.id === completed.runId)?.reasoningEffort,
+		).toBe(effort)
+		for (const request of requests.slice(before)) {
+			expect(request.reasoning_effort).toBe(effort)
+			expect(JSON.stringify(request.messages)).not.toContain("Run mode:")
+		}
+	},
+)
+
+it("uses configurable reasoning labels and omits the completion parameter when reasoning is disabled", async () => {
+	try {
+		reasoningLevels = ["quick", "thorough"]
+		defaultReasoningEffort = "thorough"
+		const before = requests.length
+		const completed = await invoke()
+		expect(completed.result.ok).toBe(true)
+		for (const request of requests.slice(before)) expect(request.reasoning_effort).toBe("thorough")
+		reasoningLevels = []
+		const disabledBefore = requests.length
+		const disabled = await invoke("Clara writing", "user-1", "xhigh")
+		expect(disabled.result.ok).toBe(true)
+		expect(disabled.run?.reasoningEffort).toBeNull()
+		for (const request of requests.slice(disabledBefore)) expect(request).not.toHaveProperty("reasoning_effort")
+	} finally {
+		reasoningLevels = ["low", "medium", "xhigh"]
+		defaultReasoningEffort = "medium"
+	}
 })
 
 it("does not fall back to another user's identity seeds when the caller's library is empty", async () => {
@@ -387,7 +438,7 @@ it("replays the actual bundled pipeline after cleanup without rereading deleted 
 				undefined,
 				undefined,
 				{ prompt: "Writing in a notebook, seated, side braid" },
-				"balanced",
+				"medium",
 				undefined,
 				{ runId },
 			)
@@ -420,13 +471,14 @@ it("fails a missing scene prompt before invoking the agent or creating a run wor
 	expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", failed.runId))).toBe(false)
 })
 
-async function generateClara(inputs: Record<string, string>, userId = "user-1") {
+async function generateClara(inputs: Record<string, string>, userId = "user-1", reasoningEffort?: string) {
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	return runWithUserContext(userId, async () => {
 		const { callBuiltinTool } = await import("$lib/server/tools/registry")
 		const { getAppHandle } = await import("$lib/server/core/app-db")
 		const started = (await callBuiltinTool("run_playbook", {
 			playbook_id: "generate-clara-image",
+			reasoning_effort: reasoningEffort,
 			inputs,
 		})) as ToolResult
 		const runId = String(started.data?.runId)
@@ -447,13 +499,14 @@ it("generates Clara with the default preset, preserves the prompt byte for byte,
 	const scene = "  Clara writes in a notebook. A quiet, wistful evening.\nKeep the setting ambiguous.  "
 	const before = generations.length
 	const agentBefore = requests.length
-	const completed = await generateClara({ prompt: scene })
+	const completed = await generateClara({ prompt: scene }, "user-1", "low")
 	expect(completed.result).toMatchObject({
 		ok: true,
 		data: { status: "succeeded", final: true },
 		attachments: [{ assetId: expect.any(String) as unknown, alt: "Generated image of Clara" }],
 	})
-	expect(completed.run).toMatchObject({ runAsUserId: "user-1" })
+	expect(completed.run).toMatchObject({ runAsUserId: "user-1", reasoningEffort: "low" })
+	for (const request of requests.slice(agentBefore)) expect(request.reasoning_effort).toBe("low")
 	expect(requests.length - agentBefore).toBe(2) // The identity-selection agent only; no scene rewrite agent.
 	const generation = generations[before]
 	expect(generation.prompt.startsWith(scene + "\n\nStyle instructions:\n")).toBe(true)
@@ -471,6 +524,7 @@ it("generates Clara with the default preset, preserves the prompt byte for byte,
 	const { getAppHandle } = await import("$lib/server/core/app-db")
 	expect(getAppHandle().getPlaybookRun(completed.child!.runId)).toMatchObject({
 		playbookId: "identity-seeds",
+		reasoningEffort: "low",
 		status: "succeeded",
 		runAsUserId: "user-1",
 		inputs: { prompt: scene },
@@ -577,7 +631,7 @@ it("recovers child and image results after workspace cleanup even when their par
 				undefined,
 				undefined,
 				{ prompt: "Clara writes" },
-				"balanced",
+				"medium",
 				undefined,
 				{ runId },
 			)
@@ -643,7 +697,7 @@ it("retains an uncertain generation receipt instead of submitting a duplicate on
 			undefined,
 			undefined,
 			{ prompt: "Clara reads" },
-			"balanced",
+			"medium",
 			undefined,
 			{ runId: failed.runId },
 		))

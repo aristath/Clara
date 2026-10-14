@@ -48,7 +48,7 @@ describe("execution engine — loop steps", () => {
 			undefined,
 			undefined,
 			undefined,
-			"balanced",
+			"medium",
 			{ completedOutputs: new Map([["each[0]/read", "cached one"]]) },
 		))
 			events.push(event)

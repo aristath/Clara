@@ -44,4 +44,4 @@ If the existing live Mem0 data should be kept as-is, keep explicit settings poin
 
 ## Browser State
 
-The app now uses `clara_user`, `clara.activeSessionId`, `clara.activeView`, and `clara.taskRunMode`. Clear or ignore old browser keys during the one-time migration.
+The app now uses `clara_user`, `clara.activeSessionId`, `clara.activeView`. Clear or ignore old browser keys during the one-time migration.

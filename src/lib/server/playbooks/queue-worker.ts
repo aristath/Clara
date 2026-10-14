@@ -94,7 +94,7 @@ async function runQueuedPlaybook(item: WorkItem) {
 
 				const playbookRun = existingPlaybookRun
 					? (getAppHandle().updatePlaybookRun(item.id, {
-							...(hasExecutionHistory ? {} : { playbookHash }),
+							...(hasExecutionHistory ? {} : { playbookHash, reasoningEffort: item.reasoningEffort }),
 							title: item.title ?? playbook.name,
 							error: null,
 						}) ?? existingPlaybookRun)
@@ -102,6 +102,7 @@ async function runQueuedPlaybook(item: WorkItem) {
 							id: item.id,
 							playbookId: playbook.id,
 							playbookHash,
+							reasoningEffort: item.reasoningEffort,
 							mode: isManualPlaybookScheduleId(item.scheduleId) ? "manual" : "queued",
 							triggeringUserId: isManualPlaybookScheduleId(item.scheduleId) ? item.runAsUserId : null,
 							runAsUserId: item.runAsUserId,
@@ -120,7 +121,7 @@ async function runQueuedPlaybook(item: WorkItem) {
 						/* no per-token side effect needed for queued runs */
 					},
 					{
-						runMode: item.runMode,
+						reasoningEffort: playbookRun.reasoningEffort,
 						initialOutputs: item.inputs,
 						durablePlaybookRunId: playbookRun.id,
 						ignoreAgentIdle: true,

@@ -48,7 +48,7 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    inputs_json    TEXT NOT NULL DEFAULT '{}',
 	    dedupe_key     TEXT,
 	    priority       INTEGER NOT NULL DEFAULT 0,
-	    run_mode       TEXT NOT NULL DEFAULT 'balanced' CHECK(run_mode IN ('fast', 'balanced', 'deep')),
+	    reasoning_effort TEXT,
 	    status         TEXT NOT NULL CHECK(status IN ('queued', 'claimed', 'running', 'done', 'error', 'cancelled')),
 	    eligible_at    INTEGER NOT NULL,
 	    claimed_at     INTEGER,
@@ -74,6 +74,7 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    id                    TEXT PRIMARY KEY,
 	    playbook_id               TEXT NOT NULL,
 	    playbook_hash             TEXT,
+	    reasoning_effort      TEXT,
 	    mode                  TEXT NOT NULL CHECK(mode IN ('manual', 'scheduled', 'queued')),
 	    triggering_user_id    TEXT,
 	    run_as_user_id        TEXT NOT NULL,
@@ -90,6 +91,12 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at            INTEGER NOT NULL
 	  )
 	`)
+	for (const table of ["work_queue", "playbook_runs"]) {
+		const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
+		if (!columns.some((column) => column.name === "reasoning_effort"))
+			db.exec(`ALTER TABLE ${table} ADD COLUMN reasoning_effort TEXT`)
+	}
+
 	db.exec(`CREATE INDEX IF NOT EXISTS idx_playbook_runs_status_updated ON playbook_runs(status, updated_at DESC)`)
 	db.exec(
 		`CREATE INDEX IF NOT EXISTS idx_playbook_runs_playbook_updated ON playbook_runs(playbook_id, updated_at DESC)`,
