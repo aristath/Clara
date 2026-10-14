@@ -146,3 +146,9 @@ opened. Healthy conversations continue to work. Phone sync preserves existing
 messages while a file is unreadable and notices repairs through file fingerprints.
 Metadata polling and sync cache unchanged file projections; they do not reparse
 every transcript on each poll. Full transcript parsing remains on demand.
+
+When older entries leave model context, Clara receives an explicit archive-retrieval
+instruction. A regression exercises the actual search/read tool loop against old
+comic decisions absent from the initial model request. This verifies the retrieval
+path with a controlled model, rather than asserting that every model will always
+choose to retrieve history.
