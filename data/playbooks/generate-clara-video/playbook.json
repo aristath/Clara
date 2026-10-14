@@ -1,0 +1,7 @@
+{
+	"name": "Generate a video of Clara",
+	"description": "Generate a Clara animation using exactly three identity-seed images and the existing Clara identity, style, anatomy and motion instructions. Requires inputs.prompt, preserved verbatim. Optional inputs.duration_seconds defaults to 4, width to 1024, height to 608, and include_audio to true. Returns the saved playable video and metadata.",
+	"tags": ["REQUIRES-INPUT"],
+	"runAs": "caller",
+	"cwd": "@/playbooks/artifacts/{{playbook-id}}"
+}

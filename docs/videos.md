@@ -60,6 +60,13 @@ source layouts. The node's native temporal grid alignment still applies.
 
 ## Clara's visual profile
 
+The [generate-clara-video playbook](playbooks.md#generate-a-video-of-clara) uses
+three references selected by `identity-seeds` instead of the animation tool's
+fixed image. It applies this same profile's identity, style, anatomy, motion and
+defaults, preserving the supplied scene wording. Inputs include duration, width,
+height and audio inclusion. The existing durable video job system returns the
+saved MP4 and preview metadata through `read_playbook_run`.
+
 [clara-visual-profile.json](../data/video/clara-visual-profile.json) contains the
 versioned identity, style, anatomy, motion and defaults. The permanent reference
 is `data/video/clara-reference.webp`, copied from the successful original take

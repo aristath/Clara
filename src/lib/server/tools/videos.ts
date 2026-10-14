@@ -139,6 +139,7 @@ export async function completeVideo(job: VideoJob, origin?: MediaProvenance): Pr
 				...result,
 				video_job_id: job.id,
 				asset_id: asset.id,
+				url: asset.url,
 				thumbnail_asset_id: thumbnail.id,
 				thumbnail_url: thumbnail.url,
 			},
