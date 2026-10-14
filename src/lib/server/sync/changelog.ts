@@ -15,6 +15,7 @@
  */
 
 import { canonicalJsonLoose, canonicalSha256HexLoose, logCursor, DEFAULT_BATCH_CAP } from "@clara/pipe"
+import { readIdentity, type IdentityTarget } from "../core/identity"
 import type { SyncCursors } from "@clara/pipe"
 import { getUserStateHandle } from "$lib/server/core/user-db"
 import type { AppHandle } from "$lib/server/core/app-db/index"
@@ -344,7 +345,7 @@ async function collectStateRows(
 	stores: SyncStores,
 	devicePubkey?: string,
 ): Promise<Record<string, Record<string, unknown>[]>> {
-	const { userDb, appDb, todoDb, eventDb } = stores
+	const { userDb, todoDb, eventDb } = stores
 	const settings = await loadSettings()
 	const sessions = sessionRows(stores.chats)
 	const assets = userDb.db
@@ -359,15 +360,29 @@ async function collectStateRows(
 		)
 		.all() as Record<string, unknown>[]
 	const events = eventDb.db.prepare(`SELECT * FROM event_items ORDER BY id`).all() as Record<string, unknown>[]
-	const identityRows = (
-		appDb.db
-			.prepare(
-				`SELECT i.key, i.version, i.content, i.updated_at FROM identity i
-				 JOIN (SELECT key, MAX(version) AS max_version FROM identity GROUP BY key) m
-				 ON i.key = m.key AND i.version = m.max_version ORDER BY i.key`,
-			)
-			.all() as Record<string, unknown>[]
-	).map((row) => ({ id: row.key, ...row }))
+	let identityRows: Record<string, unknown>[] | undefined
+	try {
+		identityRows = (["soul", "user"] as IdentityTarget[]).flatMap((target) => {
+			const revision = readIdentity(target)
+			return revision
+				? [
+						{
+							id: target,
+							key: target,
+							version: revision.version,
+							content: revision.content,
+							updated_at: revision.updatedAt,
+						},
+					]
+				: []
+		})
+	} catch (error) {
+		// Omit this entity so the phone keeps its last good snapshot; unrelated data still syncs.
+		console.warn(
+			"Identity sync deferred until its history is readable:",
+			error instanceof Error ? error.message : String(error),
+		)
+	}
 	const status = readClaraStatus()
 	const notifications = devicePubkey
 		? pendingMobileNotifications(devicePubkey, Date.now(), userDb).map((row) => ({
@@ -404,7 +419,7 @@ async function collectStateRows(
 		sessions,
 		todos: todosRaw.map(mapTodo),
 		events: events.map(mapEvent),
-		identity: identityRows,
+		...(identityRows ? { identity: identityRows } : {}),
 		settings: [redactedSettings(settings)],
 		status: [{ id: "status", text: status.text, updated_at: status.updatedAt }],
 		notifications,

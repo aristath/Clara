@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 internal fun operationsProjectingRpc(method: String): Set<String> =
 	when (method) {
@@ -125,19 +126,33 @@ private fun projectIdentityDocument(
 	queued: List<OfflineQueuedMutation>,
 ): JsonObject {
 	val values = canonical.toMutableMap()
+	val versions = (canonical["versions"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+	val nextVersions = (canonical["nextVersions"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+	fun advanceVersion(target: String) {
+		val next = nextVersions[target]?.jsonPrimitive?.intOrNull ?: ((versions[target]?.jsonPrimitive?.intOrNull ?: 0) + 1)
+		versions[target] = JsonPrimitive(next)
+		nextVersions[target] = JsonPrimitive(next + 1)
+	}
 	for (change in queued) {
 		when (change.operation) {
 			"identity.update" -> {
-				change.payload["soul"]?.let { values["soul"] = it }
-				change.payload["user"]?.let { values["user"] = it }
+				for (target in listOf("soul", "user")) change.payload[target]?.let {
+					if (values[target] != it) advanceVersion(target)
+					values[target] = it
+				}
 			}
 			"identity.restore" -> {
 				val target = change.payload.string("target") ?: continue
 				val content = change.payload[LOCAL_IDENTITY_CONTENT] ?: continue
-				if (target == "soul" || target == "user") values[target] = content
+				if (target == "soul" || target == "user") {
+					values[target] = content
+					advanceVersion(target)
+				}
 			}
 		}
 	}
+	values["versions"] = JsonObject(versions)
+	values["nextVersions"] = JsonObject(nextVersions)
 	return JsonObject(values)
 }
 
@@ -149,7 +164,7 @@ private fun projectIdentityVersions(
 ): JsonObject {
 	val target = params.string("target") ?: return canonical
 	val versions = (canonical["versions"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.toMutableList() ?: mutableListOf()
-	var nextVersion = (versions.maxOfOrNull { it.integer("version") ?: 0 } ?: 0) + 1
+	var nextVersion = canonical.integer("nextVersion") ?: ((versions.maxOfOrNull { it.integer("version") ?: 0 } ?: 0) + 1)
 	for (change in queued) {
 		val content =
 			when (change.operation) {
@@ -168,7 +183,7 @@ private fun projectIdentityVersions(
 			),
 		)
 	}
-	return JsonObject(canonical + ("versions" to JsonArray(versions)))
+	return JsonObject(canonical + mapOf("versions" to JsonArray(versions), "nextVersion" to JsonPrimitive(nextVersion)))
 }
 
 private fun projectConnectedDevices(

@@ -1,36 +1,111 @@
 # Identity and soul updates
 
-Clara's current SOUL and per-user USER text are versioned records in
-`~/.clara/app.sqlite`. They are not live `SOUL.md`/`USER.md` files in each profile.
-[core/identity.ts](../src/lib/server/core/identity.ts) reads the latest content:
-SOUL uses key `clara`, USER uses the active profile ID.
+Each login profile owns its SOUL and USER independently.
+Generic autonomy runs in the internal `clara` scope but always reads and edits the
+main user's SOUL: `CLARA_USER_ID`, then `CLARA_DEFAULT_USER`, defaulting to `user-1`.
+It does not load that user's USER document. There is no separate autonomous SOUL
+to manage: editing the main profile's SOUL also updates generic autonomy.
+Revisions live in `~/.clara/users/<user-id>/identity/soul/` and `identity/user/`.
+Each numbered Markdown file contains a JSON metadata header (version, original
+update time, content checksum) followed by the exact identity text. The newest
+readable revision is current. Temporary writes are ignored; damaged revisions
+remain available for repair while an earlier readable revision keeps Clara working.
+If every revision is unreadable, chat continues without that document, editors
+report the problem, and saving cannot replace the damaged history with empty text.
+Runtime identity reads and writes never use SQLite.
+New profiles receive a first SOUL revision from [the SOUL seed](../data/soul-seed.md)
+when created or first logged in. USER starts empty. Seeding never replaces existing
+revisions, including deliberately cleared or damaged history.
 
 ## Editing and restoration
 
-`GET /api/identity` returns `{soul, user}`; PUT validates and saves both as new
-versions. `/api/identity/versions` lists history. POST `/api/identity/restore`
-accepts target `soul` or `user` and a version, then appends its content as a new
-latest version instead of deleting history.
+`GET /api/identity` returns `{soul, user, versions: {soul, user}, nextVersions: {soul, user}}` for the active
+profile. PUT accepts only the changed `soul` and/or `user` fields and their starting
+versions in `expectedVersions`. Unchanged saves do nothing. A changed starting
+version returns HTTP 409 and leaves the draft and stored identity intact.
+Older Android builds are supported at the phone bridge: saves containing both
+documents and no revision fields retain their previous last-write-wins behavior;
+legacy restores likewise use the current revision. Versioned phone requests and
+the web API retain stale-write protection. Existing phone outbox items remain usable.
+A successful PUT returns the exact saved `versions` so edits typed while a save is
+pending retain their text and use the acknowledged version on the next save.
+`/api/identity/versions?target=soul|user` lists that profile's readable revisions and `nextVersion`.
+The server supplies the next revision number because damaged revisions still occupy
+their numbers. Android uses it for queued edits and restores, including saved drafts.
+POST `/api/identity/restore` accepts `target`, `version`, and `expectedVersion`, then
+appends the old content as a new revision instead of replacing history.
 
-The contextual `propose_identity_edit` tool requires an agent runner, obtains a
-MAGI verdict, and saves only `CONSENSUS: approve`. See [agents](agents.md).
-Chat rebuilds identity context on each run. Generic autonomy loads SOUL and
-HEARTBEAT without a user's USER; user autonomy includes the matching USER.
+A save flushes a private temporary file and publishes it without replacing an
+existing revision. Independent writers cannot overwrite each other's revisions.
+Web and Android keep identity drafts and starting versions together; Android also
+preserves these preconditions in its offline outbox. Phone synchronization includes
+only the owning profile's SOUL and USER. Saves explicitly wake synchronization.
+If identity history is unreadable, sync omits the identity entity so the phone retains
+its cached copy; other data continues syncing and identity is retried on the next sync.
+Android's **Review latest identity** shows the canonical documents without queued
+edits. **Keep my edits** preserves the text with the reviewed starting versions;
+**Use Clara's version** replaces it with the reviewed text. Both retire rejected
+identity writes only after the chosen text is saved durably. A newer edit after
+review still causes a conflict rather than being silently overwritten.
+
+The contextual `propose_identity_edit` tool uses key `soul` or `user` within the
+active profile, obtains a MAGI verdict, and saves only `CONSENSUS: approve`.
+A newer edit during review leaves the proposed draft available and the current
+identity unchanged. Saved calls using legacy key `clara` mean the active profile's
+SOUL; they never select another profile. Generic file writes cannot overwrite
+managed identity revisions, including through symlink aliases. See [agents](agents.md).
+Chat rebuilds identity context on each run. Generic autonomy loads the main user's
+SOUL and the shared HEARTBEAT without a USER document; user autonomy loads
+the matching profile's SOUL and USER. Other users' SOULs remain independent;
+new profiles start with the seed, not a copy of another user's personal identity.
 
 ## Daily reaction-driven update
 
 [soul/update.ts](../src/lib/server/soul/update.ts) runs in-process at 03:00 local
 process time. It is enabled unless `soulUpdate.enabled` is explicitly false.
-It is no longer a Markdown task or independent systemd timer.
+The scheduler reviews login profiles independently, without a duplicate internal
+SOUL review. Manual updates targeting `clara` use the main user's reactions. A
+failed profile does not prevent the remaining profiles from being reviewed.
 
-At least 100 unprocessed reactions are required; up to 200 are fetched with
-context. The pipeline summarizes patterns, judges whether change is warranted,
-asks MAGI to approve the brief, and reviews at most five candidate drafts.
-A successful final review needs `TALLY: 3/3`. Saving creates an identity version
-and verifies read-back. Processed terminal outcomes mark reactions processed;
-below-threshold work does not. Infrastructure failures do not represent an approved update.
+At least 100 unprocessed reactions belonging to the profile are required; up to
+200 are fetched with context. The pipeline summarizes patterns, judges whether
+change is warranted, asks MAGI to approve the brief, and reviews at most five
+drafts. A successful final review needs `TALLY: 3/3`. Saving creates an identity
+revision and verifies read-back. A superseded draft remains in the run log and
+its reactions stay pending for a later review. Other processed terminal outcomes
+mark only that profile's reactions processed; below-threshold work does not.
 
 Prompts live under [data/soul](../data/soul); the job uses current device LLM
-settings. It has a one-hour total deadline and writes detailed [run logs](run-logging.md).
-[scripts/run-soul-update.mjs](../scripts/run-soul-update.mjs) is a manual operational
-entry; it can change real identity/reaction state and is not a read-only diagnostic.
+settings. It has a one-hour deadline per review and writes detailed
+[run logs](run-logging.md). The manual command
+`node scripts/run-soul-update.mjs --user <profile-id>` uses the same scoped pipeline.
+It changes real identity/reaction state and is not a read-only diagnostic.
+The reactions helper likewise requires `--user <profile-id>`.
+
+## Migration from SQLite
+
+Stop Core and any manual SOUL updates before conversion. Run with the same home
+and data ownership as Core:
+
+```sh
+node scripts/migrate-identities.mjs --dry-run
+node scripts/migrate-identities.mjs
+node scripts/migrate-identities.mjs --verify
+```
+
+`--root <directory>` selects a copy or temporary data root for rehearsal. The
+migration opens `app.sqlite` read-only, retains every version number, timestamp,
+and exact text (including duplicate revisions), copies the former shared SOUL
+history to every existing login profile, and copies each USER history to its owner.
+Profiles are discovered from the registry, user directories, and legacy identity
+keys; the configured main user is always included. Internal `clara` uses the main
+user's migrated SOUL and receives no separate SOUL or USER history.
+
+Each complete history is staged before publishing its directory. A repeated run
+preserves existing destination identities, including later edits. Verification
+compares every source revision exactly and allows additional newer revisions;
+it never repairs or overwrites destination files. The source records remain
+untouched for migration backup. Start the new Core after successful verification.
+Empty destinations or ones containing only private interrupted writes are recovered.
+Their previous directories are retained beside the completed history with an
+`.interrupted` suffix; numbered revisions and unrecognized files are never replaced.

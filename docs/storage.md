@@ -10,7 +10,7 @@ storage is not involved.
 
 ## Device-wide state
 
-- `app.sqlite`: device settings, auth state, status, versioned identity, paired devices, and Pipe idempotency state. [App stores](../src/lib/server/core/app-db).
+- `app.sqlite`: device settings, auth state, status, and paired devices. [App stores](../src/lib/server/core/app-db).
 - `events.sqlite`: Clara events/recurrence, including Android imports. [Event store](../src/lib/server/events/store.ts).
 - `todos.sqlite`: todos, tags, order, and dependencies. [Todo store](../src/lib/server/todos/store.ts).
 - `shared/users.json`: profile registry and salted PIN hashes.
@@ -54,6 +54,8 @@ The migration copies this independent state from the legacy database and removes
 its chat schema. The original `.sessions.sqlite` remains untouched for safekeeping;
 Core does not use it after cutover. `users/clara/` holds generic autonomy history,
 and normal users each have user-autonomy history.
+
+Versioned SOUL and USER live in `users/<user-id>/identity/soul/` and `identity/user/` as immutable Markdown revisions. See [identity](identity.md).
 
 Other user files are `settings.json`, `assets/`, `breathing-presets/`,
 `working-memory/<conversation-ID-hash>.md`, `himalaya/results/`, and bounded

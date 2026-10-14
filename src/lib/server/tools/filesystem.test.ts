@@ -1,10 +1,62 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { filesystemTools, readFileChunk } from "./filesystem"
 
 describe("read_file", () => {
+	it("protects saved identity revisions from unreviewed file writes", async () => {
+		const { identityDirectory, saveIdentity, getIdentity } = await import("../core/identity")
+		saveIdentity("soul", "approved identity", 0)
+		const write = filesystemTools.find((entry) => entry.name === "write_file")!
+		await expect(
+			write.execute({ path: join(identityDirectory("soul"), "000001.md"), content: "bypass" }),
+		).rejects.toThrow("propose_identity_edit")
+		expect(getIdentity("soul")).toBe("approved identity")
+	})
+	it("protects identity revisions and profile reads through directory and file symlink aliases", async () => {
+		const { identityDirectory, saveIdentity, getIdentity } = await import("../core/identity")
+		saveIdentity("soul", "approved identity", 0)
+		saveIdentity("soul", "private identity", 0, "other-profile")
+		const directory = mkdtempSync(join(tmpdir(), "clara-identity-alias-"))
+		const own = join(identityDirectory("soul"), "000001.md")
+		const foreign = join(identityDirectory("soul", "other-profile"), "000001.md")
+		const ownBytes = readFileSync(own)
+		const read = filesystemTools.find((entry) => entry.name === "read_file")!
+		const write = filesystemTools.find((entry) => entry.name === "write_file")!
+		try {
+			symlinkSync(identityDirectory("soul"), join(directory, "own"))
+			symlinkSync(own, join(directory, "own.md"))
+			symlinkSync(identityDirectory("soul", "other-profile"), join(directory, "foreign"))
+			symlinkSync(foreign, join(directory, "foreign.md"))
+			for (const path of [
+				join(directory, "own", "000001.md"),
+				join(directory, "own.md"),
+				join(directory, "own", "000002.md"),
+			]) {
+				await expect(write.execute({ path, content: "bypass" })).rejects.toThrow("propose_identity_edit")
+			}
+			for (const path of [join(directory, "foreign", "000001.md"), join(directory, "foreign.md")]) {
+				await expect(read.execute({ path })).rejects.toThrow("another profile")
+			}
+			// A dangling final symlink must not let write_file create a managed revision either.
+			const missing = join(identityDirectory("soul"), "000003.md")
+			symlinkSync(missing, join(directory, "dangling.md"))
+			await expect(write.execute({ path: join(directory, "dangling.md"), content: "bypass" })).rejects.toThrow()
+			expect(existsSync(missing)).toBe(false)
+			expect(readFileSync(own)).toEqual(ownBytes)
+			expect(getIdentity("soul", "other-profile")).toBe("private identity")
+			const ownRead = await read.execute({ path: join(directory, "own.md") })
+			expect(typeof ownRead === "string" ? ownRead : ownRead.text).toContain("approved identity")
+			// Ordinary file aliases remain usable.
+			writeFileSync(join(directory, "ordinary.md"), "original")
+			symlinkSync(join(directory, "ordinary.md"), join(directory, "ordinary-alias.md"))
+			await write.execute({ path: join(directory, "ordinary-alias.md"), content: "allowed" })
+			expect(readFileSync(join(directory, "ordinary.md"), "utf8")).toBe("allowed")
+		} finally {
+			rmSync(directory, { recursive: true, force: true })
+		}
+	})
 	it("preserves complete raw JSON for deterministic task callers while model reads remain paged", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "clara-task-read-file-"))
 		const path = join(dir, "result.json")

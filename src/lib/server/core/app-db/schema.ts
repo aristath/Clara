@@ -11,15 +11,6 @@ export function initializeAppSchema(db: DatabaseType): void {
 	    updated_at INTEGER NOT NULL
 	  )
 	`)
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS identity (
-	    key        TEXT NOT NULL,
-	    version    INTEGER NOT NULL,
-	    content    TEXT NOT NULL,
-	    updated_at INTEGER NOT NULL,
-	    PRIMARY KEY(key, version)
-	  )
-	`)
 	// Pipe paired-device registry (M3): N devices, each bound to a user via PIN
 	// at pairing. `token` is the loopback credential for core calls; `pubkey`
 	// is the device's Ed25519 identity (what the phone presents at auth).

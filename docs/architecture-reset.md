@@ -87,8 +87,8 @@ views, or logs.
 | ------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Device settings     | `~/.clara/app.sqlite`                                       | LLM endpoint, MCP config, memory backend, scheduler settings, shared integrations.                                         |
 | User preferences    | `~/.clara/users/<user-id>/settings.json`                    | UI preferences and user-specific behavior only. If these ever move to user SQLite, migrate them fully and update this row. |
-| Shared identity     | `~/.clara/app.sqlite`                                       | Versioned `SOUL` content stored under the `clara` identity key.                                                            |
-| User identity       | `~/.clara/app.sqlite`                                       | Versioned `USER` content stored under the local user's identity key.                                                       |
+| Profile SOUL        | `~/.clara/users/<id>/identity/soul/`                        | Immutable Markdown revisions belonging to that profile.                                                                    |
+| User identity       | `~/.clara/users/<id>/identity/user/`                        | Immutable Markdown revisions belonging to that profile.                                                                    |
 | Tasks               | `data/tasks/<task-id>.md` and `~/.clara/tasks/<task-id>.md` | Human-editable automation definitions.                                                                                     |
 | Task runs           | `~/.clara/app.sqlite`                                       | Manual and scheduled runs use the same durable model.                                                                      |
 | Schedules and queue | `~/.clara/app.sqlite`                                       | Device-wide because one LLM/GPU runtime is shared.                                                                         |

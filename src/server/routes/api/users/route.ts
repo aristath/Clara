@@ -2,6 +2,7 @@ import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { ensureUserDir, isReservedUserId, loadProfiles, requireUserId, saveProfiles } from "$lib/server/core/users"
 import { readOptionalJsonObjectBody } from "$lib/server/http"
 import type { UserProfile } from "$lib/types/user"
+import { seedSoul } from "$lib/server/core/identity"
 
 export async function GET({ locals }: RequestEvent) {
 	const users = await loadProfiles()
@@ -26,5 +27,6 @@ export async function POST({ request }: RequestEvent) {
 		await saveProfiles(next)
 	}
 	ensureUserDir(id)
+	seedSoul(id)
 	return json({ id, label }, { status: 201 })
 }

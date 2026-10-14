@@ -24,7 +24,7 @@ import {
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronRight, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, X } from "lucide-react"
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
 	defaultToolPermissionProfile,
@@ -118,17 +118,21 @@ export function SettingsView() {
 	const [snapshot, setSnapshot] = useState("")
 	const [notice, setNotice] = useState("")
 	const dirtyRef = useRef(false)
+	const draftRef = useRef(draft)
+	const identityBaseline = useRef<Identity | null>(null)
 	const dirty = draft ? stableJson(draft) !== snapshot : false
 
-	useEffect(() => {
+	useLayoutEffect(() => {
+		draftRef.current = draft
 		dirtyRef.current = dirty
 		setSettingsDirty(dirty)
 		return () => setSettingsDirty(false)
-	}, [dirty])
+	}, [dirty, draft])
 
 	useEffect(() => {
 		if (!settingsQuery.data || !identityQuery.data || heartbeatQuery.isLoading) return
 		if (dirtyRef.current) return
+		identityBaseline.current = identityQuery.data
 		const next = draftFromSettings(settingsQuery.data, identityQuery.data, heartbeatQuery.data?.content ?? "")
 		setDraft(next)
 		setSnapshot(stableJson(next))
@@ -173,15 +177,40 @@ export function SettingsView() {
 			const saves: Promise<unknown>[] = [
 				clara.settings.saveDevice(device),
 				clara.settings.saveUserPreferences(preferences),
-				clara.identity.save(identity),
 			]
+			const baseline = identityBaseline.current
+			if (!baseline) throw new Error("Identity not loaded")
+			let publishedIdentity = baseline
+			const changes = Object.fromEntries(
+				(["soul", "user"] as const)
+					.filter((target) => identity[target] !== baseline[target])
+					.map((target) => [target, identity[target]]),
+			)
+			if (Object.keys(changes).length)
+				saves.push(
+					clara.identity
+						.save({ ...changes, expectedVersions: baseline.versions ?? {} })
+						.then(({ versions }) => {
+							publishedIdentity = {
+								...baseline,
+								...changes,
+								versions: { soul: 0, user: 0, ...baseline.versions, ...versions },
+							}
+							identityBaseline.current = publishedIdentity
+						}),
+				)
 			if (heartbeatQuery.data) saves.push(clara.autonomy.heartbeat.save(current.heartbeatInstructions))
-			await Promise.all(saves)
-			return current
+			const results = await Promise.allSettled(saves)
+			const failed = results.find((result) => result.status === "rejected")
+			if (failed?.status === "rejected") throw failed.reason
+			return { draft: current, identity: publishedIdentity }
 		},
 		onSuccess: async (saved) => {
-			setSnapshot(stableJson(saved))
-			setNotice("Saved")
+			const savedSnapshot = stableJson(saved.draft)
+			dirtyRef.current = draftRef.current !== null && stableJson(draftRef.current) !== savedSnapshot
+			identityBaseline.current = saved.identity
+			setSnapshot(savedSnapshot)
+			setNotice(dirtyRef.current ? "Saved; newer edits are still unsaved" : "Saved")
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
 				queryClient.invalidateQueries({ queryKey: queryKeys.identity }),
@@ -236,6 +265,7 @@ export function SettingsView() {
 				heartbeatQuery.data?.content ?? draft?.heartbeatInstructions ?? "",
 			)
 			dirtyRef.current = false
+			identityBaseline.current = identityQuery.data
 			setSettingsDirty(false)
 			setDraft(next)
 			setSnapshot(stableJson(next))
@@ -253,6 +283,7 @@ export function SettingsView() {
 
 	function resetDraft() {
 		if (!settingsQuery.data || !identityQuery.data) return
+		identityBaseline.current = identityQuery.data
 		const next = draftFromSettings(
 			settingsQuery.data,
 			identityQuery.data,
@@ -1663,7 +1694,8 @@ function IdentityHistory({ target, label }: { target: IdentityTarget; label: str
 		queryFn: () => clara.identity.versions(target),
 	})
 	const restoreMutation = useMutation({
-		mutationFn: (version: number) => clara.identity.restore(target, version),
+		mutationFn: (version: number) =>
+			clara.identity.restore(target, version, versionsQuery.data?.versions[0]?.version ?? 0),
 		onSuccess: () =>
 			Promise.all([
 				queryClient.invalidateQueries({ queryKey: queryKeys.identity }),

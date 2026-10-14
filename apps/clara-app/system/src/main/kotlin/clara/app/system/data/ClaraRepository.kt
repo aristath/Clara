@@ -191,9 +191,10 @@ class ClaraRepository(
 	suspend fun read(
 		method: String,
 		params: JsonObject = buildJsonObject {},
+		includeQueuedChanges: Boolean = true,
 	): Result<JsonElement> =
 		runCatching {
-			val operations = operationsProjectingRpc(method)
+			val operations = if (includeQueuedChanges) operationsProjectingRpc(method) else emptySet()
 			if (operations.isEmpty()) {
 				onNetwork { source.rpc(method, params) }
 			} else {

@@ -3,7 +3,6 @@ import type { Database as DatabaseType } from "better-sqlite3"
 import { mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { CLARA_DIR } from "../paths.ts"
-import { buildIdentityStore } from "./identity-store.ts"
 import { initializeAppSchema } from "./schema.ts"
 import { buildSettingsStore } from "./settings-store.ts"
 import { prepareAppStatements } from "./statements.ts"
@@ -34,16 +33,12 @@ const APP_DB_PATH = join(CLARA_DIR, "app.sqlite")
 
 function buildAppHandle(db: DatabaseType) {
 	initializeAppSchema(db)
-	installSyncAvailableTriggers(db, () => null, [
-		{ table: "app_settings", entity: "settings" },
-		{ table: "identity", entity: "identity" },
-	])
+	installSyncAvailableTriggers(db, () => null, [{ table: "app_settings", entity: "settings" }])
 	const stmts = prepareAppStatements(db)
 	return {
 		db,
 		stmts,
 		...buildSettingsStore(stmts),
-		...buildIdentityStore(stmts),
 		...buildPairedDevicesStore(db),
 		...buildWorkQueueStore(db, stmts),
 		...buildPlaybookRunsStore(stmts),

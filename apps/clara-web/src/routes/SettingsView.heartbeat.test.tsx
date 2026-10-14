@@ -41,7 +41,7 @@ describe("SettingsView HEARTBEAT.md editor", () => {
 		})
 		vi.spyOn(clara.settings, "saveDevice").mockResolvedValue({ ok: true })
 		vi.spyOn(clara.settings, "saveUserPreferences").mockResolvedValue({ ok: true })
-		vi.spyOn(clara.identity, "save").mockResolvedValue({ ok: true })
+		vi.spyOn(clara.identity, "save").mockResolvedValue({ ok: true, versions: {} })
 		const saveHeartbeat = vi.spyOn(clara.autonomy.heartbeat, "save").mockResolvedValue({ ok: true })
 
 		view = await renderSettings()
@@ -89,6 +89,41 @@ describe("SettingsView HEARTBEAT.md editor", () => {
 		expect(view.container.textContent).toContain("heartbeat unavailable")
 		expect(view.container.textContent).toContain("Retry")
 		expect(view.container.textContent).toContain("Replace with empty file")
+	})
+	it("keeps the acknowledged identity version when another settings save fails", async () => {
+		mockSupportingQueries()
+		vi.mocked(clara.identity.get).mockResolvedValue({
+			soul: "Soul\n",
+			user: "User\n",
+			versions: { soul: 6, user: 4 },
+		})
+		vi.spyOn(clara.autonomy.heartbeat, "get").mockResolvedValue({
+			content: "",
+			filename: "HEARTBEAT.md",
+			maxBytes: 32768,
+		})
+		const device = vi.spyOn(clara.settings, "saveDevice").mockRejectedValueOnce(new Error("Device save failed"))
+		device.mockResolvedValue({ ok: true })
+		vi.spyOn(clara.settings, "saveUserPreferences").mockResolvedValue({ ok: true })
+		vi.spyOn(clara.autonomy.heartbeat, "save").mockResolvedValue({ ok: true })
+		const identity = vi
+			.spyOn(clara.identity, "save")
+			.mockResolvedValueOnce({ ok: true, versions: { soul: 7 } })
+			.mockResolvedValue({ ok: true, versions: { soul: 8 } })
+		view = await renderSettings()
+		const editor = view.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="SOUL"]')
+		const save = [...view.container.querySelectorAll("button")].find((button) => button.textContent === "Save")!
+		editTextarea(editor, "First saved soul")
+		act(() => save.click())
+		await flushUi()
+		expect(view.container.textContent).toContain("Device save failed")
+		editTextarea(editor, "Following soul edit")
+		act(() => save.click())
+		await flushUi()
+		expect(identity).toHaveBeenNthCalledWith(2, {
+			soul: "Following soul edit",
+			expectedVersions: { soul: 7, user: 4 },
+		})
 	})
 })
 
