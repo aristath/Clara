@@ -4,7 +4,7 @@ import { dirname } from "node:path"
 import { deepMerge } from "./overlay.ts"
 import { userSettingsPath } from "./users.ts"
 import { defaultWorkspace } from "./workspace.ts"
-import { getAppHandle } from "./app-db/index.ts"
+import { DeviceSettingsPublishedError, readDeviceSettingsRecord, writeDeviceSettingsRecord } from "./device-settings.ts"
 import { currentUserId } from "./users.ts"
 import { publishSyncAvailable } from "$lib/server/sync/change-signal"
 import {
@@ -26,8 +26,6 @@ import {
 	type Settings,
 	type UserPreferences,
 } from "$lib/types/settings"
-
-const DEVICE_SETTINGS_KEY = "device_settings"
 
 function deviceDefaults(): DeviceSettings {
 	return {
@@ -69,8 +67,7 @@ export async function loadSettings(): Promise<Settings> {
 }
 
 export function loadDeviceSettings(): DeviceSettings {
-	const stored = getAppHandle().getAppSetting<Record<string, unknown>>(DEVICE_SETTINGS_KEY)
-	return deviceSettingsFrom(stored ?? {})
+	return deviceSettingsFrom(readDeviceSettingsRecord())
 }
 
 async function loadUserPreferences(): Promise<UserPreferences> {
@@ -80,16 +77,21 @@ async function loadUserPreferences(): Promise<UserPreferences> {
 
 export function saveDeviceSettings(settings: DeviceSettings): void {
 	const existing = loadDeviceSettings()
-	getAppHandle().setAppSetting(
-		DEVICE_SETTINGS_KEY,
-		deviceSettingsFrom({
-			...settings,
-			reasoningLevels: settings.reasoningLevels ?? existing.reasoningLevels,
-			defaultReasoningEffort: settings.defaultReasoningEffort ?? existing.defaultReasoningEffort,
-			speechVolume: settings.speechVolume ?? existing.speechVolume,
-			breathingVolume: settings.breathingVolume ?? existing.breathingVolume,
-		}),
-	)
+	try {
+		writeDeviceSettingsRecord(
+			deviceSettingsFrom({
+				...settings,
+				reasoningLevels: settings.reasoningLevels ?? existing.reasoningLevels,
+				defaultReasoningEffort: settings.defaultReasoningEffort ?? existing.defaultReasoningEffort,
+				speechVolume: settings.speechVolume ?? existing.speechVolume,
+				breathingVolume: settings.breathingVolume ?? existing.breathingVolume,
+			}),
+		)
+	} catch (error) {
+		if (error instanceof DeviceSettingsPublishedError) publishSyncAvailable(null, "settings")
+		throw error
+	}
+	publishSyncAvailable(null, "settings")
 }
 
 export async function saveUserPreferences(preferences: UserPreferences): Promise<void> {

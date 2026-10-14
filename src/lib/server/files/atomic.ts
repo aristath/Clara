@@ -14,8 +14,11 @@ import {
 } from "node:fs"
 import { dirname, resolve } from "node:path"
 
-/** Publish only complete, flushed files. Exclusive publication never replaces an existing record. */
-export function writeAtomicFile(path: string, text: string, exclusive = false): void {
+/**
+ * Publish complete, flushed files. Exclusive publication never replaces an existing record.
+ * onPublished runs before the directory flush confirms durability.
+ */
+export function writeAtomicFile(path: string, text: string, exclusive = false, onPublished?: () => void): void {
 	const directory = dirname(path)
 	assertRealDirectory(directory)
 	mkdirSync(directory, { recursive: true, mode: 0o700 })
@@ -35,6 +38,7 @@ export function writeAtomicFile(path: string, text: string, exclusive = false): 
 	try {
 		if (exclusive) linkSync(temporary, path)
 		else renameSync(temporary, path)
+		onPublished?.()
 		const directoryFd = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY)
 		try {
 			fsyncSync(directoryFd)

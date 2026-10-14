@@ -15,7 +15,9 @@ than one process-wide mutable selection.
 
 Sessions, queued messages, assets, preferences, notification history,
 automations, and phone records belong to the user's directory/database.
-Device settings and versioned `SOUL`/`USER` contents are in `app.sqlite`.
+Device settings live in `shared/settings.json`; see [device settings](device-settings.md).
+Versioned `SOUL`/`USER` contents live in each profile's `identity/` directory;
+see [identity](identity.md). Authentication and shared status remain in `app.sqlite`.
 Events/todos are shared. Semantic memory defaults to the shared `clara` backend
 scope. See [storage](storage.md).
 

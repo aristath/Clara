@@ -75,8 +75,8 @@ revision and verifies read-back. A superseded draft remains in the run log and
 its reactions stay pending for a later review. Other processed terminal outcomes
 mark only that profile's reactions processed; below-threshold work does not.
 
-Prompts live under [data/soul](../data/soul); the job uses current device LLM
-settings. It has a one-hour deadline per review and writes detailed
+Prompts live under [data/soul](../data/soul); the job uses current [file-based device LLM
+settings](device-settings.md), including the normal defaults and recovery behavior. It has a one-hour deadline per review and writes detailed
 [run logs](run-logging.md). The manual command
 `node scripts/run-soul-update.mjs --user <profile-id>` uses the same scoped pipeline.
 It changes real identity/reaction state and is not a read-only diagnostic.

@@ -155,10 +155,8 @@ vi.mock("../core/identity", async (importOriginal) => ({
 	listIdentityVersions: vi.fn(() => state.identity.versions),
 }))
 
-vi.mock("../core/app-db", () => ({
-	getAppHandle: () => ({
-		getAppSetting: (key: string) => (key === "device_settings" ? state.deviceSettings : null),
-	}),
+vi.mock("../core/settings", () => ({
+	loadDeviceSettings: () => state.deviceSettings,
 }))
 
 vi.mock("../integrations/llm", () => ({

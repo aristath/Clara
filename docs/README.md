@@ -14,6 +14,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Architecture](architecture.md) — runtime boundaries and source owners.
 - [Development](development.md) — builds, checks, tests, and Android workflow.
 - [Configuration](configuration.md) — settings, environment, defaults, and paths.
+- [Device settings](device-settings.md) — file storage, recovery, and offline migration.
 - [Storage](storage.md) — shared/user databases, assets, memory, and backups.
 - [Interfaces](interfaces.md) — web navigation, Android, and shared clients.
 - [Users and authentication](users.md).

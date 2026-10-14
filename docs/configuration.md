@@ -7,7 +7,7 @@ validation in [settings-validation.ts](../src/lib/server/core/settings-validatio
 
 ## Settings ownership
 
-Device settings in `~/.clara/app.sqlite` include:
+Device settings in `~/.clara/shared/settings.json` include:
 
 - LLM base URL/API key, selected `defaultModel`, `reasoningLevels`, and `defaultReasoningEffort`;
 - MCP connections/metadata, tool permissions, and intent guard;
@@ -16,6 +16,10 @@ Device settings in `~/.clara/app.sqlite` include:
 - activity heartbeat, generic/user autonomy, daily soul-update enablement;
 - Pipe enablement/port; and
 - host microphone/output, autoplay, speech/breathing gains, and wake detector.
+
+See [device settings](device-settings.md) for atomic saves, backup recovery, and
+the explicit offline migration required for existing installations. SQLite's
+original records remain untouched as a backup.
 
 User preferences in `~/.clara/users/<user-id>/settings.json` include:
 

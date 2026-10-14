@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
@@ -157,6 +157,12 @@ describe("audio mix settings", () => {
 		expect(await saved.json()).toMatchObject({
 			speechVolume: 0.6,
 			breathingVolume: 0.2,
+			defaultBreathingPreset: "calm-slow-breathing.wav",
+		})
+		const deviceFile = join(claraDir, "shared", "settings.json")
+		expect(JSON.parse(readFileSync(deviceFile, "utf8"))).toMatchObject({ speechVolume: 0.6, breathingVolume: 0.2 })
+		expect(statSync(deviceFile).mode & 0o777).toBe(0o600)
+		expect(JSON.parse(readFileSync(join(claraDir, "users/user-1/settings.json"), "utf8"))).toMatchObject({
 			defaultBreathingPreset: "calm-slow-breathing.wav",
 		})
 		expect(breathingStart).toHaveBeenCalledWith(
@@ -319,4 +325,36 @@ describe("MCP settings editor", () => {
 			env: { MODE: "safe" },
 		})
 	})
+})
+
+it("retains the browser draft after a failed file save and succeeds when storage is restored", async () => {
+	await page.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
+	const key = page.getByLabel("API key", { exact: true })
+	await key.fill("retry-test-key")
+	const file = join(claraDir, "shared/settings.json")
+	const previous = readFileSync(file)
+	renameSync(file, `${file}.retained`)
+	mkdirSync(file)
+	try {
+		const failed = page.waitForResponse(
+			(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
+		)
+		await page.getByRole("button", { name: "Save", exact: true }).click()
+		expect((await failed).status()).toBe(500)
+		await expect.poll(() => key.inputValue()).toBe("retry-test-key")
+		await page.getByText("unsaved", { exact: true }).waitFor({ state: "visible" })
+		await expect.poll(() => page.getByRole("button", { name: "Save", exact: true }).isEnabled()).toBe(true)
+		expect(readFileSync(`${file}.retained`)).toEqual(previous)
+	} finally {
+		rmSync(file, { recursive: true })
+		renameSync(`${file}.retained`, file)
+	}
+	const saved = page.waitForResponse(
+		(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
+	)
+	await page.getByRole("button", { name: "Save", exact: true }).click()
+	expect((await saved).ok()).toBe(true)
+	expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ llmApiKey: "retry-test-key" })
+	await page.reload()
+	await expect.poll(() => page.getByLabel("API key", { exact: true }).inputValue()).toBe("retry-test-key")
 })
