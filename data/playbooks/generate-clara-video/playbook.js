@@ -8,11 +8,21 @@ if (!playbook.runId || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(playbook.runId))
 const runDir = join(playbook.cwd, playbook.runId)
 mkdirSync(runDir, { recursive: true })
 const request = JSON.parse(await run("files.mjs", { cwd: runDir, env: { OPERATION: "prepare" } }))
-const images = JSON.parse(await runPlaybook("identity-seeds", { prompt: request.prompt }))
+const images = JSON.parse(
+	await runPlaybook("identity-seeds", { prompt: request.prompt, person: "Clara", purpose: "character" }),
+)
+const settingImages = JSON.parse(
+	await runPlaybook("identity-seeds", { prompt: request.prompt, person: "house", purpose: "home-setting" }),
+)
 const args = JSON.parse(
 	await run("files.mjs", {
 		cwd: runDir,
-		env: { OPERATION: "compose", REQUEST: JSON.stringify(request), REFERENCES: JSON.stringify(images) },
+		env: {
+			OPERATION: "compose",
+			REQUEST: JSON.stringify(request),
+			REFERENCES: JSON.stringify(images),
+			SETTING_REFERENCES: JSON.stringify(settingImages),
+		},
 	}),
 )
 const generated = await toolResult("generate_video", args, { durable: true })

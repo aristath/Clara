@@ -7,6 +7,8 @@ import type { ToolResult } from "$lib/server/tools/types"
 
 let root: string
 let selection = "default"
+let settingSelection: string | undefined
+const settingChoices = new Map<string, string>()
 let reasoningLevels = ["low", "medium", "xhigh"]
 let defaultReasoningEffort = "medium"
 const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
@@ -91,6 +93,19 @@ beforeAll(async () => {
 						const match = /JSON-encoded\):\n("[^\n]+")/.exec(content)
 						if (!match) throw new Error("Selected-image-IDs file path missing")
 						const path = JSON.parse(match[1]) as string
+						const sceneMatch = /Scene prompt, as a JSON string:\n("[^\n]+")/.exec(content)
+						if (!sceneMatch) throw new Error("Scene prompt missing")
+						const scene = JSON.parse(sceneMatch[1]) as string
+						const isSetting = path.endsWith("setting-selection.json")
+						const selected = isSetting
+							? (settingSelection ??
+								JSON.stringify({
+									use_home: settingChoices.has(scene),
+									image_ids: settingChoices.has(scene) ? [settingChoices.get(scene)!] : [],
+								}))
+							: selection === "default"
+								? JSON.stringify([ids.third, ids.zero, ids.best])
+								: selection
 						workspaces.push(dirname(path))
 						catalogues.push(
 							JSON.parse(readFileSync(join(dirname(path), "available-images.json"), "utf8")) as {
@@ -112,14 +127,7 @@ beforeAll(async () => {
 															name: "write_file",
 															arguments: JSON.stringify({
 																path,
-																content:
-																	selection === "default"
-																		? JSON.stringify([
-																				ids.third,
-																				ids.zero,
-																				ids.best,
-																			])
-																		: selection,
+																content: selected,
 																_execution: { mode: "wait" },
 															}),
 														},
@@ -245,6 +253,7 @@ beforeAll(async () => {
 			assetPaths[name] = getAssetPath(asset.id)!
 			await updateMedia(asset.id, {
 				tags: [...tags],
+				people: ["Clara"],
 				description:
 					(
 						{
@@ -258,6 +267,43 @@ beforeAll(async () => {
 			})
 			getUserStateHandle().db.prepare("UPDATE assets SET created_at = ? WHERE id = ?").run(createdAt, asset.id)
 		}
+		for (const [name, description, people, tags] of [
+			[
+				"house-table",
+				"Wooden dining table with woven chairs, a mug and bread box. Fridge and coffee machines behind.",
+				["house"],
+				["identity-seed", "table", "coffee-machine"],
+			],
+			[
+				"house-sink",
+				"Kitchen with a sink, countertop oven, red kettle, gray cabinets and teal tiles.",
+				["house"],
+				["identity-seed", "sink", "kitchen"],
+			],
+			[
+				"house-garden",
+				"Garden patio with a hanging wicker chair beneath leafy trees beside a stone path.",
+				["house"],
+				["identity-seed", "garden", "hanging-chair"],
+			],
+			["house-untagged", "Kitchen sink reference without the seed tag.", ["house"], ["sink"]],
+			[
+				"other-character",
+				"Someone else with a clear face, seated at a desk.",
+				["other"],
+				["identity-seed", "writing", "seated"],
+			],
+			["unassigned", "Clara portrait without a person label.", [], ["identity-seed"]],
+		] as const) {
+			const asset = await saveAssetBuffer(Buffer.concat([png, Buffer.from(name)]), {
+				filename: `${name}.png`,
+				mimeType: "image/png",
+				source: "upload",
+			})
+			ids[name] = asset.id
+			assetPaths[name] = getAssetPath(asset.id)!
+			await updateMedia(asset.id, { description, people: [...people], tags: [...tags] })
+		}
 	})
 	await runWithUserContext("user-2", async () => {
 		const asset = await saveAssetBuffer(Buffer.from("private"), {
@@ -266,7 +312,21 @@ beforeAll(async () => {
 			source: "upload",
 		})
 		ids.private = asset.id
-		await updateMedia(asset.id, { tags: ["identity-seed", "writing", "seated", "side-braid", "private-only"] })
+		await updateMedia(asset.id, {
+			people: ["Clara"],
+			tags: ["identity-seed", "writing", "seated", "side-braid", "private-only"],
+		})
+		const house = await saveAssetBuffer(Buffer.concat([png, Buffer.from("private-house")]), {
+			filename: "house-private.png",
+			mimeType: "image/png",
+			source: "upload",
+		})
+		ids.privateHouse = house.id
+		await updateMedia(house.id, {
+			description: "Private dining room with a coffee machine.",
+			people: ["house"],
+			tags: ["identity-seed"],
+		})
 	})
 })
 
@@ -286,18 +346,19 @@ async function invoke(
 	prompt = "Clara writing in a notebook, seated, with a side braid",
 	userId = "user-1",
 	reasoningEffort?: string,
+	inputs: Record<string, string> = {},
 ) {
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	return runWithUserContext(userId, () => invokeAsCurrentUser(prompt, reasoningEffort))
+	return runWithUserContext(userId, () => invokeAsCurrentUser(prompt, reasoningEffort, inputs))
 }
 
-async function invokeAsCurrentUser(prompt: string, reasoningEffort?: string) {
+async function invokeAsCurrentUser(prompt: string, reasoningEffort?: string, inputs: Record<string, string> = {}) {
 	const { callBuiltinTool } = await import("$lib/server/tools/registry")
 	const { getAppHandle } = await import("$lib/server/core/app-db")
 	const started = (await callBuiltinTool("run_playbook", {
 		reasoning_effort: reasoningEffort,
 		playbook_id: "identity-seeds",
-		inputs: { prompt },
+		inputs: { ...inputs, prompt },
 	})) as ToolResult
 	const runId = String(started.data?.runId)
 	const result = (await callBuiltinTool("read_playbook_run", { run_id: runId, wait_seconds: 10 })) as ToolResult
@@ -343,6 +404,14 @@ it("selects described images by ID and preserves the model order instead of tag-
 	expect(
 		directTools.find((call) => call.runId === completed.runId && call.name === "media_list")!.args,
 	).not.toHaveProperty("keywords")
+	expect(
+		directTools.find((call) => call.runId === completed.runId && call.name === "media_list")!.args,
+	).toMatchObject({
+		tags: ["identity-seed"],
+		people: ["Clara"],
+		kind: "image",
+		fields: ["id", "description"],
+	})
 	expect(workspaces.at(-1)).toBe(join(root, "playbooks/artifacts/identity-seeds", completed.runId))
 	expect(existsSync(workspaces.at(-1)!)).toBe(false)
 	expect(existsSync(assetPaths.best)).toBe(true)
@@ -416,6 +485,9 @@ it.each([
 	{ name: "more than three IDs", content: () => JSON.stringify([ids.best, ids.second, ids.third, ids.fourth]) },
 	{ name: "audio ID", content: () => JSON.stringify([ids.audio, ids.best, ids.second]) },
 	{ name: "unscoped ID", content: () => JSON.stringify([ids.unscoped, ids.best, ids.second]) },
+	{ name: "house ID", content: () => JSON.stringify([ids["house-table"], ids.best, ids.second]) },
+	{ name: "other character ID", content: () => JSON.stringify([ids["other-character"], ids.best, ids.second]) },
+	{ name: "unassigned person ID", content: () => JSON.stringify([ids.unassigned, ids.best, ids.second]) },
 ])("rejects invalid selected image IDs: $name", async ({ content }) => {
 	selection = content()
 	const failed = await invoke()
@@ -459,6 +531,7 @@ it("includes every catalog page and allows selecting images from later pages", a
 			extra.push(asset.id)
 			await updateMedia(asset.id, {
 				tags: ["identity-seed"],
+				people: ["Clara"],
 				description: `Clara portrait ${index}. Visible face and hairstyle.`,
 			})
 		}
@@ -575,7 +648,7 @@ it("generates Clara with the default preset, preserves the prompt byte for byte,
 	})
 	expect(completed.run).toMatchObject({ runAsUserId: "user-1", reasoningEffort: "low" })
 	for (const request of requests.slice(agentBefore)) expect(request.reasoning_effort).toBe("low")
-	expect(requests.length - agentBefore).toBe(2) // The identity-selection agent only; no scene rewrite agent.
+	expect(requests.length - agentBefore).toBe(4) // Character selection and setting selection; no scene rewrite agent.
 	const generation = generations[before]
 	expect(generation.prompt.startsWith(scene + "\n\nStyle instructions:\n")).toBe(true)
 	const { appRoot } = await import("$lib/server/core/app-root")
@@ -595,7 +668,7 @@ it("generates Clara with the default preset, preserves the prompt byte for byte,
 		reasoningEffort: "low",
 		status: "succeeded",
 		runAsUserId: "user-1",
-		inputs: { prompt: scene },
+		inputs: { prompt: scene, person: "Clara", purpose: "character" },
 	})
 	expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", completed.child!.runId))).toBe(false)
 	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-image", completed.runId))).toBe(false)
@@ -676,6 +749,8 @@ it("honors generation permissions and rejects missing input before creating work
 
 it("recovers child and image results after workspace cleanup even when their parent call checkpoints are lost", async () => {
 	selection = JSON.stringify([ids.best, ids.second, ids.third])
+	const scene = "Clara drinks coffee at her table"
+	settingChoices.set(scene, ids["house-table"])
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { getAppHandle } = await import("$lib/server/core/app-db")
 	const { getPlaybook } = await import("$lib/server/playbooks/definitions")
@@ -690,30 +765,26 @@ it("recovers child and image results after workspace cleanup even when their par
 			playbookId: definition.id,
 			mode: "manual",
 			runAsUserId: "user-1",
-			inputs: { prompt: "Clara writes" },
+			inputs: { prompt: scene },
 		})
 		const invokeEngine = () =>
-			executePlaybook(
-				definition,
-				settings,
-				undefined,
-				undefined,
-				{ prompt: "Clara writes" },
-				"medium",
-				undefined,
-				{ runId },
-			)
+			executePlaybook(definition, settings, undefined, undefined, { prompt: scene }, "medium", undefined, {
+				runId,
+			})
 		const first = invokeEngine()
 		let event = await first.next()
 		while (!event.done && event.value.type !== "node:complete") event = await first.next()
 		if (event.done || event.value.type !== "node:complete") throw new Error("Image pipeline did not complete")
 		const output = event.value.output
+		expect(generations.at(-1)!.references).toHaveLength(4)
 		await first.return(undefined)
 		const checkpoint = join(root, "playbooks/artifacts/generate-clara-image/.work", `orchestrator.${runId}.json`)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
 		delete cache["call:1"] // Child run committed its result before the parent helper could checkpoint it.
-		delete cache["call:6"] // Image job committed its result before the parent helper could checkpoint it.
-		delete cache["call:7"]
+		delete cache["call:2"] // Setting child committed its result before its parent checkpoint.
+		delete cache["call:7"] // Recompose from cached references after the run folder was removed.
+		delete cache["call:8"] // Image job committed its result before the parent helper could checkpoint it.
+		delete cache["call:9"]
 		writeFileSync(checkpoint, JSON.stringify(cache))
 		const before = generations.length,
 			agentBefore = requests.length
@@ -725,6 +796,7 @@ it("recovers child and image results after workspace cleanup even when their par
 		expect(existsSync(checkpoint)).toBe(false)
 		expect(existsSync(join(root, "playbooks/artifacts/generate-clara-image", runId))).toBe(false)
 	})
+	settingChoices.delete(scene)
 })
 
 it("retains an uncertain generation receipt instead of submitting a duplicate on recovery", async () => {
@@ -752,7 +824,7 @@ it("retains an uncertain generation receipt instead of submitting a duplicate on
 			`orchestrator.${failed.runId}.json`,
 		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
-		delete cache["call:6"]
+		delete cache["call:7"]
 		writeFileSync(checkpoint, JSON.stringify(cache))
 		const before = generations.length
 		const { executePlaybook } = await import("$lib/server/playbooks/executor")
@@ -821,7 +893,7 @@ it("generates a caller-owned video from exactly three selected seeds with the or
 			profile.motion,
 		].join("\n\n"),
 	)
-	expect(requests.length - agentBefore).toBe(2)
+	expect(requests.length - agentBefore).toBe(4)
 	for (const request of requests.slice(agentBefore)) expect(request.reasoning_effort).toBe("low")
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
@@ -939,6 +1011,8 @@ it("rejects missing prompts, invalid seeds, and denied video permissions without
 
 it("recovers video and seed results after cleanup even when parent checkpoints are missing", async () => {
 	selection = "default"
+	const scene = "Clara drinks coffee at her table"
+	settingChoices.set(scene, ids["house-table"])
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
 		const { getAppHandle } = await import("$lib/server/core/app-db")
@@ -953,30 +1027,26 @@ it("recovers video and seed results after cleanup even when parent checkpoints a
 			playbookId: definition.id,
 			mode: "manual",
 			runAsUserId: "user-1",
-			inputs: { prompt: "Clara waves" },
+			inputs: { prompt: scene },
 		})
 		const invoke = () =>
-			executePlaybook(
-				definition,
-				settings,
-				undefined,
-				undefined,
-				{ prompt: "Clara waves" },
-				"medium",
-				undefined,
-				{ runId },
-			)
+			executePlaybook(definition, settings, undefined, undefined, { prompt: scene }, "medium", undefined, {
+				runId,
+			})
 		const first = invoke()
 		let event = await first.next()
 		while (!event.done && event.value.type !== "node:complete") event = await first.next()
 		if (event.done || event.value.type !== "node:complete") throw new Error("Video playbook did not complete")
 		const output = event.value.output
+		expect(videoGenerations.at(-1)!.reference_images).toHaveLength(4)
 		await first.return(undefined)
 		const checkpoint = join(root, "playbooks/artifacts/generate-clara-video/.work", `orchestrator.${runId}.json`)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
 		delete cache["call:1"]
-		delete cache["call:3"]
+		delete cache["call:2"]
+		delete cache["call:3"] // Recompose the original scene and both reference roles after cleanup.
 		delete cache["call:4"]
+		delete cache["call:5"]
 		writeFileSync(checkpoint, JSON.stringify(cache))
 		const before = videoGenerations.length,
 			agentBefore = requests.length
@@ -988,6 +1058,7 @@ it("recovers video and seed results after cleanup even when parent checkpoints a
 		expect(existsSync(checkpoint)).toBe(false)
 		expect(existsSync(join(root, "playbooks/artifacts/generate-clara-video", runId))).toBe(false)
 	})
+	settingChoices.delete(scene)
 })
 
 it("retains an uncertain video receipt and does not resubmit on recovery", async () => {
@@ -1014,7 +1085,7 @@ it("retains an uncertain video receipt and does not resubmit on recovery", async
 			`orchestrator.${failed.runId}.json`,
 		)
 		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
-		delete cache["call:3"]
+		delete cache["call:4"]
 		writeFileSync(checkpoint, JSON.stringify(cache))
 		const before = videoGenerations.length
 		const { executePlaybook } = await import("$lib/server/playbooks/executor")
@@ -1048,6 +1119,8 @@ it("retries transient video observations without resubmitting the generation", a
 
 it("cancels the pending backend job when the video playbook is stopped", async () => {
 	selection = "default"
+	const scene = "Clara drinks coffee at her table"
+	settingChoices.set(scene, ids["house-table"])
 	holdVideo = true
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	try {
@@ -1057,7 +1130,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 			const { cancelManualPlaybookRun } = await import("$lib/server/playbooks/manual-runs")
 			const started = (await callBuiltinTool("run_playbook", {
 				playbook_id: "generate-clara-video",
-				inputs: { prompt: "Clara waves" },
+				inputs: { prompt: scene },
 			})) as ToolResult
 			const runId = String(started.data?.runId)
 			const executor = getToolJobExecutor()
@@ -1068,6 +1141,7 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 				await new Promise((resolve) => setTimeout(resolve, 10))
 			}
 			expect(job?.status).toBe("pending")
+			expect(videoGenerations.at(-1)!.reference_images).toHaveLength(4)
 			expect(cancelManualPlaybookRun("generate-clara-video")).toBe(true)
 			const result = (await callBuiltinTool("read_playbook_run", {
 				run_id: runId,
@@ -1079,6 +1153,218 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 		})
 	} finally {
 		holdVideo = false
+		settingChoices.delete(scene)
+	}
+})
+
+const homeScenes = [
+	{ scene: "  Clara drinking coffee at the table.\nA quiet morning.  ", image: "house-table" },
+	{ scene: "Clara washing dishes in her kitchen", image: "house-sink" },
+	{ scene: "Clara drinking coffee, not at a cafe, at her own table", image: "house-table" },
+	{ scene: "Clara relaxing in her garden chair", image: "house-garden" },
+	{ scene: "Clara arranging a telescope on her balcony at home", image: "house-garden" },
+]
+const homeGenerations = ["generate-clara-image", "generate-clara-video"].flatMap((playbookId) =>
+	homeScenes.map((scene) => ({ playbookId, ...scene })),
+)
+it.each(homeGenerations)(
+	"$playbookId selects separate Clara and house references for $scene",
+	async ({ playbookId, scene, image }) => {
+		selection = "default"
+		settingChoices.set(scene, ids[image])
+		const imageBefore = generations.length,
+			videoBefore = videoGenerations.length,
+			agentBefore = requests.length
+		try {
+			const completed = await generateClara({ prompt: scene }, "user-1", "low", playbookId)
+			expect(completed.result).toMatchObject({
+				ok: true,
+				data: { status: "succeeded", final: true },
+				attachments: [{ assetId: expect.any(String) as unknown }],
+			})
+			const expectedBytes = [assetPaths.third, assetPaths.zero, assetPaths.best, assetPaths[image]].map((path) =>
+				readFileSync(path),
+			)
+			if (playbookId === "generate-clara-image") {
+				expect(generations).toHaveLength(imageBefore + 1)
+				expect(videoGenerations).toHaveLength(videoBefore)
+				const generated = generations.at(-1)!
+				expect(generated.references).toEqual(expectedBytes)
+				expect(generated.prompt.startsWith(scene + "\n\nStyle instructions:\n")).toBe(true)
+				expect(generated.prompt).toContain("<image3>: Identity reference for the same person, Clara.")
+				expect(generated.prompt).toContain("<image4>: Environment reference for Clara's home.")
+				expect(generated.prompt).not.toContain("<image4>: Identity reference")
+				expect(generated.prompt).not.toContain("<image5>")
+			} else {
+				expect(videoGenerations).toHaveLength(videoBefore + 1)
+				expect(generations).toHaveLength(imageBefore)
+				const generated = videoGenerations.at(-1)!
+				expect(generated.reference_images?.map((image) => Buffer.from(image.base64, "base64"))).toEqual(
+					expectedBytes,
+				)
+				expect(generated.prompt).toContain(`Action and setting: ${scene}`)
+				expect(generated.prompt).toContain(
+					"Clara is the young woman from <Picture 1>, <Picture 2> and <Picture 3>.",
+				)
+				expect(generated.prompt).toContain("<Picture 4>: Environment reference for Clara's home.")
+				expect(generated.prompt).not.toContain("<Picture 5>")
+				expect(generated.prompt).toContain("or use it as the opening frame")
+			}
+			expect(requests).toHaveLength(agentBefore + 4)
+			for (const request of requests.slice(agentBefore)) expect(request.reasoning_effort).toBe("low")
+			const characterCatalog = catalogues.at(-2)!,
+				houseCatalog = catalogues.at(-1)!
+			expect(characterCatalog.map((item) => item.id).sort()).toEqual(
+				[ids.best, ids.second, ids.third, ids.fourth, ids.zero].sort(),
+			)
+			expect(houseCatalog.map((item) => item.id).sort()).toEqual(
+				[ids["house-table"], ids["house-sink"], ids["house-garden"]].sort(),
+			)
+			const settingPrompt = requests.at(-2)!.messages.find((message) => message.role === "user")!.content
+			expect(settingPrompt).toContain(JSON.stringify(scene))
+			expect(settingPrompt).toContain(JSON.stringify(houseCatalog))
+			expect(settingPrompt).toContain("A weak match is never a reason to set use_home to false")
+			const { getAppHandle } = await import("$lib/server/core/app-db")
+			const children = getAppHandle()
+				.listPlaybookRunEvents(completed.runId)
+				.filter((event) => event.eventType === "child_run")
+				.map((event) => event.payload as { runId: string })
+			expect(children).toHaveLength(2)
+			for (const [index, child] of children.entries()) {
+				const run = getAppHandle().getPlaybookRun(child.runId)!
+				expect(run).toMatchObject({
+					status: "succeeded",
+					runAsUserId: "user-1",
+					reasoningEffort: "low",
+					inputs: {
+						prompt: scene,
+						person: index ? "house" : "Clara",
+						purpose: index ? "home-setting" : "character",
+					},
+				})
+				expect(
+					directTools.find((call) => call.runId === child.runId && call.name === "media_list")!.args,
+				).toMatchObject({
+					tags: ["identity-seed"],
+					people: [index ? "house" : "Clara"],
+					fields: ["id", "description"],
+				})
+				expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", child.runId))).toBe(false)
+			}
+			expect(existsSync(join(root, `playbooks/artifacts/${playbookId}`, completed.runId))).toBe(false)
+		} finally {
+			settingChoices.delete(scene)
+		}
+	},
+)
+
+const outsideScenes = [
+	"Clara drinking coffee at a cafe table",
+	"Clara washing dishes in a hotel kitchen",
+	"Clara relaxing on a chair at the beach",
+	"Clara drinking coffee at a friend's dining table",
+	"Clara not at home, drinking coffee at a cafe",
+	"Clara holding a mug in a portrait with an abstract background",
+	"Clara reading; keep the setting ambiguous",
+]
+it.each(
+	["generate-clara-image", "generate-clara-video"].flatMap((playbookId) =>
+		outsideScenes.map((scene) => ({ playbookId, scene })),
+	),
+)("$playbookId respects external or deliberately ambiguous setting: $scene", async ({ playbookId, scene }) => {
+	selection = "default"
+	const completed = await generateClara({ prompt: scene }, "user-1", "low", playbookId)
+	expect(completed.result.ok).toBe(true)
+	if (playbookId === "generate-clara-image") {
+		expect(generations.at(-1)!.references).toHaveLength(3)
+		expect(generations.at(-1)!.prompt).not.toContain("Home setting reference")
+		expect(generations.at(-1)!.prompt).not.toContain("<image4>")
+		expect(generations.at(-1)!.prompt.startsWith(scene)).toBe(true)
+	} else {
+		expect(videoGenerations.at(-1)!.reference_images).toHaveLength(3)
+		expect(videoGenerations.at(-1)!.prompt).not.toContain("<Picture 4>")
+		expect(videoGenerations.at(-1)!.prompt).toContain(`Action and setting: ${scene}`)
+	}
+	const settingPrompt = requests.at(-2)!.messages.find((message) => message.role === "user")!.content
+	expect(settingPrompt).toContain("An explicitly different setting takes precedence over the activity")
+	expect(settingPrompt).toContain("Do not infer home merely from a mug, chair, plant")
+	expect(settingPrompt).toContain("Handle negation and contrasts by the actual requested location")
+})
+
+it.each([
+	{ person: "other", stored: "Other", extra: true },
+	{ person: "οδυσσεύσ", stored: "Οδυσσεύς", extra: false },
+])(
+	"uses the same selector for person $person with the library's normalized matching",
+	async ({ person, stored, extra }) => {
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		const { updateMedia } = await import("$lib/server/chat/media-library")
+		await runWithUserContext("user-1", async () => {
+			for (const name of ["best", "second", "third"]) await updateMedia(ids[name], { people: [stored] })
+		})
+		selection = JSON.stringify([ids.third, ids.best, ids.second])
+		try {
+			const result = await invoke(`${person} writing at a table`, "user-1", "low", { person, purpose: "character" })
+			expect(result.result.ok).toBe(true)
+			expect(JSON.parse(result.output!)).toMatchObject([{ id: ids.third }, { id: ids.best }, { id: ids.second }])
+			expect(catalogues.at(-1)!.map((item) => item.id)).toEqual(
+				expect.arrayContaining([ids.best, ids.second, ids.third]),
+			)
+			expect(catalogues.at(-1)!).toHaveLength(extra ? 4 : 3)
+			expect(requests.at(-2)!.messages.find((message) => message.role === "user")!.content).toContain(
+				`identity of ${JSON.stringify(person)}`,
+			)
+		} finally {
+			await runWithUserContext("user-1", async () => {
+				for (const name of ["best", "second", "third"]) await updateMedia(ids[name], { people: ["Clara"] })
+			})
+		}
+	},
+)
+
+it.each([
+	{ name: "missing decision", value: "[]" },
+	{ name: "nonboolean decision", value: '{"use_home":"true","image_ids":[]}' },
+	{ name: "empty home selection", value: '{"use_home":true,"image_ids":[]}' },
+	{
+		name: "two home IDs",
+		value: () => JSON.stringify({ use_home: true, image_ids: [ids["house-table"], ids["house-sink"]] }),
+	},
+	{ name: "non-home with an ID", value: () => JSON.stringify({ use_home: false, image_ids: [ids["house-table"]] }) },
+	{ name: "character ID as house", value: () => JSON.stringify({ use_home: true, image_ids: [ids.best] }) },
+	{ name: "private house ID", value: () => JSON.stringify({ use_home: true, image_ids: [ids.privateHouse] }) },
+	{ name: "untagged house ID", value: () => JSON.stringify({ use_home: true, image_ids: [ids["house-untagged"]] }) },
+])("rejects invalid environment selection: $name", async ({ value }) => {
+	selection = "default"
+	settingSelection = typeof value === "function" ? value() : value
+	const before = generations.length
+	try {
+		const failed = await generateClara({ prompt: "Clara drinking coffee at the table" })
+		expect(failed.result).toMatchObject({ ok: false, data: { status: "failed" } })
+		expect(generations).toHaveLength(before)
+	} finally {
+		settingSelection = undefined
+	}
+})
+
+it("continues with Clara's three references when the caller has no house catalog, without using another user's house", async () => {
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { updateMedia } = await import("$lib/server/chat/media-library")
+	await runWithUserContext("user-1", async () => {
+		for (const name of ["house-table", "house-sink", "house-garden"]) await updateMedia(ids[name], { tags: [] })
+	})
+	try {
+		selection = "default"
+		const before = requests.length
+		const completed = await generateClara({ prompt: "Clara drinking coffee at the table" })
+		expect(completed.result.ok).toBe(true)
+		expect(generations.at(-1)!.references).toHaveLength(3)
+		expect(requests).toHaveLength(before + 2)
+	} finally {
+		await runWithUserContext("user-1", async () => {
+			for (const name of ["house-table", "house-sink", "house-garden"])
+				await updateMedia(ids[name], { tags: ["identity-seed"] })
+		})
 	}
 })
 
@@ -1086,7 +1372,8 @@ it("reports an empty identity-image catalog before invoking the agent", async ()
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { updateMedia } = await import("$lib/server/chat/media-library")
 	await runWithUserContext("user-1", async () => {
-		for (const [name, id] of Object.entries(ids)) if (name !== "private") await updateMedia(id, { tags: [] })
+		for (const [name, id] of Object.entries(ids))
+			if (!name.startsWith("private")) await updateMedia(id, { tags: [] })
 	})
 	const before = requests.length
 	const failed = await invoke()

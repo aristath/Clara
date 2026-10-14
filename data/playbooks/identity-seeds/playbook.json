@@ -1,6 +1,6 @@
 {
 	"name": "Identity images from prompt",
-	"description": "Choose exactly three closest identity-seed reference images from their descriptions for a scene. Requires inputs.prompt. Returns image records ordered by strongest match first.",
+	"description": "Select owned identity-seed images by description for inputs.prompt, filtered by inputs.person. Default purpose=character and person=Clara returns exactly three closest character references, strongest first. purpose=home-setting defaults person=house, recognizes home scenes automatically and returns the best single environment reference, or no environment reference for other settings or an unavailable house catalog.",
 	"tags": ["REQUIRES-INPUT"],
 	"runAs": "caller",
 	"cwd": "@/playbooks/artifacts/{{playbook-id}}"
