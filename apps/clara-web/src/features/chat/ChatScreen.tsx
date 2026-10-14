@@ -1,5 +1,6 @@
 import {
 	ClaraApiError,
+	CHAT_STREAM_IDLE_TIMEOUT_MS,
 	deviceSettingsFromSettings,
 	displayText,
 	errorMessage,
@@ -1025,7 +1026,8 @@ export function ChatScreen() {
 			if (connected) {
 				liveMessageIdsRef.current.delete(sessionId)
 				setActiveAssistantIds((current) => ({ ...current, [sessionId]: null }))
-				await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
+				// Session-list refresh must not keep a completed stream's reconnect guard locked.
+				void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
 			}
 			if (runGenerationsRef.current.get(sessionId) === generation) {
 				if (abortControllersRef.current.get(sessionId) === controller)
@@ -1093,6 +1095,8 @@ export function ChatScreen() {
 		for (;;) {
 			try {
 				result = await clara.chat.readStream(currentRun.body, {
+					signal: controller.signal,
+					requireEndEvent: currentRun.requiresEndEvent,
 					initialContent: streamedContent,
 					afterEventIndex: lastEventIndex,
 					// Navigation only changes what is rendered. It must not stop consuming or
@@ -1562,9 +1566,10 @@ async function loadSessionMessages(sessionId: string): Promise<{
 	messages: Message[]
 	reactions: Record<number, ReactionType>
 }> {
+	const signal = AbortSignal.timeout(CHAT_STREAM_IDLE_TIMEOUT_MS)
 	const [messages, reactions] = await Promise.all([
-		clara.sessions.messages(sessionId),
-		clara.sessions.reactions(sessionId),
+		clara.sessions.messages(sessionId, signal),
+		clara.sessions.reactions(sessionId, signal),
 	])
 	return { messages, reactions }
 }

@@ -681,6 +681,46 @@ describe("chat/ChatScreen server queue", () => {
 		})
 		expect(view.container.textContent).toContain("Partial done")
 	})
+	it("recovers a silent open connection through the real reader without restarting or duplicating the reply", async () => {
+		const encoder = new TextEncoder(),
+			cancel = vi.fn()
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(encoder.encode('{"type":"text","text":"Partial","eventIndex":0}\n'))
+			},
+			cancel,
+		})
+		const resumed = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(
+					encoder.encode(
+						'{"type":"text","text":"Partial","eventIndex":0}\n{"type":"text","text":" done","eventIndex":1}\n{"type":"stream_end"}\n',
+					),
+				)
+				controller.close()
+			},
+		})
+		mocks.reconnect
+			.mockResolvedValueOnce({ ...stream(), body, requiresEndEvent: true })
+			.mockResolvedValueOnce({ ...stream(), body: resumed, requiresEndEvent: true })
+		mocks.read.mockImplementation((body: ReadableStream<Uint8Array>, options: StreamOptions) =>
+			readChatStream(body, { ...options, idleTimeoutMs: 25 }),
+		)
+		await mount()
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 350))
+		})
+		expect(mocks.reconnect).toHaveBeenCalledWith("a", expect.any(AbortSignal), {
+			runId: "run-a",
+			afterEventIndex: 0,
+			allowRecent: false,
+		})
+		expect(view.container.textContent).toContain("Partial done")
+		expect(view.container.textContent).not.toContain("PartialPartial")
+		expect(cancel).toHaveBeenCalledOnce()
+		expect(mocks.enqueue).not.toHaveBeenCalled()
+		expect(mocks.stop).not.toHaveBeenCalled()
+	})
 })
 
 it("keeps the complete streamed response when transcript reconciliation fails", async () => {

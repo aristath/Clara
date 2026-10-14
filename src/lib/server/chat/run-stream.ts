@@ -1,4 +1,12 @@
-import { encodeChatStreamEvent, formatToolCallTrace, formatToolResultTrace, type ChatStreamEvent } from "@clara/shared"
+import {
+	encodeChatStreamEvent,
+	formatToolCallTrace,
+	formatToolResultTrace,
+	CHAT_STREAM_HEARTBEAT_MS,
+	CHAT_STREAM_END_LINE,
+	CHAT_STREAM_LIVENESS_HEADER,
+	type ChatStreamEvent,
+} from "@clara/shared"
 import { subscribeChatRun, type ChatRun } from "./run-state"
 
 const ERROR_SENTINEL = "\n__ERROR__:"
@@ -9,14 +17,18 @@ export function streamChatRun(run: ChatRun, structured = false, afterEventIndex 
 	const encoder = new TextEncoder()
 	let unsubscribe: (() => void) | undefined
 	let closed = false
+	let heartbeat: ReturnType<typeof setInterval> | undefined
 	const stream = new ReadableStream({
 		start(controller) {
+			if (structured) controller.enqueue(encoder.encode("\n"))
 			unsubscribe = subscribeChatRun(
 				run,
 				(event, eventIndex) => {
 					if (closed) return
 					if (!event) {
 						closed = true
+						clearInterval(heartbeat)
+						if (structured) controller.enqueue(encoder.encode(`${CHAT_STREAM_END_LINE}\n`))
 						controller.close()
 						return
 					}
@@ -28,15 +40,21 @@ export function streamChatRun(run: ChatRun, structured = false, afterEventIndex 
 				},
 				afterEventIndex,
 			)
+			if (structured && !closed) {
+				heartbeat = setInterval(() => controller.enqueue(encoder.encode("\n")), CHAT_STREAM_HEARTBEAT_MS)
+				heartbeat.unref()
+			}
 		},
 		cancel() {
 			closed = true
+			clearInterval(heartbeat)
 			unsubscribe?.()
 		},
 	})
 
 	return new Response(stream, {
 		headers: {
+			...(structured ? { [CHAT_STREAM_LIVENESS_HEADER]: "1" } : {}),
 			"Content-Type": structured ? "application/x-ndjson; charset=utf-8" : "text/plain; charset=utf-8",
 			"Cache-Control": "no-cache",
 			"X-Accel-Buffering": "no",

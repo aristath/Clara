@@ -116,6 +116,94 @@ async function queued(sessionId: string) {
 	}
 }
 
+it("recovers a blackholed response stream without a refresh, a new generation, or duplicated text", async () => {
+	const previousPage = page
+	page = await context.newPage()
+	try {
+		await page.clock.install()
+		const sessionId = await freshSession(),
+			before = runs.length
+		await page.evaluate((sessionId) => {
+			const originalFetch = window.fetch.bind(window)
+			let intercepted = false
+			window.fetch = async (input, init) => {
+				const response = await originalFetch(input, init)
+				const url = new URL(
+					typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+					location.href,
+				)
+				if (
+					intercepted ||
+					url.pathname !== "/api/chat" ||
+					url.searchParams.get("sessionId") !== sessionId ||
+					!response.body
+				)
+					return response
+				intercepted = true
+				const reader = response.body.getReader(),
+					decoder = new TextDecoder()
+				// Deliver the prefix, then leave the connection open while dropping every later byte.
+				const body = new ReadableStream<Uint8Array>({
+					async start(controller) {
+						for (;;) {
+							const { done, value } = await reader.read()
+							if (done) {
+								controller.close()
+								return
+							}
+							controller.enqueue(value)
+							if (decoder.decode(value).includes('"type":"text"')) return
+						}
+					},
+					cancel: () => reader.cancel(),
+				})
+				return new Response(body, { status: response.status, headers: response.headers })
+			}
+		}, sessionId)
+		await send("stalled transport")
+		await expect.poll(() => runs.length).toBe(before + 1)
+		const entry = runs[before]
+		const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state")
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		runWithUserContext("ari", () => {
+			emitRunText(entry.run, "Partial ")
+			emitRunParts(entry.run, [])
+		})
+		await page.locator(".chat-message.assistant").filter({ hasText: "Partial" }).waitFor()
+		const resumed = page.waitForResponse((response) => {
+			const url = new URL(response.url())
+			return (
+				url.pathname === "/api/chat" &&
+				url.searchParams.get("runId") === entry.run.id &&
+				url.searchParams.get("afterEventIndex") === "0"
+			)
+		})
+		await page.clock.fastForward(45_001)
+		await page.clock.runFor(300)
+		expect((await resumed).ok()).toBe(true)
+		expect(entry.run.abort.signal.aborted).toBe(false)
+		expect(entry.run.status).toBe("running")
+		entry.finish()
+		await page
+			.locator(".chat-message.assistant")
+			.filter({ hasText: "Partial Reply to stalled transport" })
+			.waitFor()
+		expect(await page.locator(".chat-message.assistant").filter({ hasText: "Partial" }).count()).toBe(1)
+		expect(await page.locator(".chat-message.assistant").filter({ hasText: "Partial" }).innerText()).not.toContain(
+			"Partial Partial",
+		)
+		expect(runs.length).toBe(before + 1)
+		await expect.poll(() => page.getByRole("button", { name: "Stop", exact: true }).count()).toBe(0)
+		await send("after recovery")
+		await expect.poll(() => runs.length).toBe(before + 2)
+		runs[before + 1].finish()
+		await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
+	} finally {
+		await page.close()
+		page = previousPage
+	}
+})
+
 it("stores rapid sends while busy and restores the server queue on refresh", async () => {
 	const sessionId = await freshSession(),
 		before = runs.length
@@ -130,7 +218,8 @@ it("stores rapid sends while busy and restores the server queue on refresh", asy
 		"queue second",
 		"queue third",
 	])
-	expect(runs.length).toBe(before + 1)
+	// Queue acceptance precedes the worker's one-second processing tick.
+	await expect.poll(() => runs.length).toBe(before + 1)
 	await page.reload()
 	await page
 		.locator(".chat-message.user")
