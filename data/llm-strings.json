@@ -979,7 +979,7 @@
 		"tools.list_playbooks.description": "List configured playbooks that can be started with run_playbook.",
 		"tools.run_playbook.description": "Start a configured playbook asynchronously and return the durable run ID. Use this when the user asks you to run an existing automation playbook. If the user needs the result, call read_playbook_run with the returned run_id.",
 		"tools.run_playbook.parameters.playbook_id.description": "Playbook id or exact playbook name. Call list_playbooks first if unsure.",
-		"tools.run_playbook.parameters.inputs.description": "Optional playbook inputs. Values must be strings, finite numbers, or booleans.",
+		"tools.run_playbook.parameters.inputs.description": "Optional playbook inputs. Values may be strings, finite numbers, booleans, or arrays of strings. Pass entities as a JSON array of names; array values are preserved through queueing and recovery.",
 		"tools.run_playbook.parameters.reasoning_effort.description": "Reasoning level for playbook LLM prompts. Available levels: {{available_reasoning_levels}}. Defaults to the configured default reasoning level.",
 		"tools.read_playbook_run.description": "Read a playbook run status and its latest final output. Optionally wait for completion. Use this after run_playbook when the user expects the playbook result in the conversation.",
 		"tools.read_playbook_run.parameters.run_id.description": "Durable playbook run ID returned by run_playbook.",

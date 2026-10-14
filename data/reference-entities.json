@@ -1,0 +1,33 @@
+{
+	"version": 1,
+	"entities": [
+		{
+			"id": "clara",
+			"name": "Clara",
+			"person": "Clara",
+			"aliases": ["Κλάρα"],
+			"kind": "human",
+			"minimumReferences": 3,
+			"preferredReferences": 3,
+			"instructions": "Preserve her recognizable face, facial proportions and long auburn hair. Render her hair as long, flowing, tapered ribbonlike locks with dark shadow wedges and sparse, sharp-edged pale highlights. Her pose, gaze and expression follow the scene."
+		},
+		{
+			"id": "aristeidis",
+			"name": "Aristeidis",
+			"person": "Aristeidis",
+			"aliases": ["Aristath", "Ari", "Αριστείδης"],
+			"kind": "human",
+			"minimumReferences": 1,
+			"preferredReferences": 3
+		},
+		{
+			"id": "daphne",
+			"name": "Daphne",
+			"person": "Daphne",
+			"aliases": ["Dafni", "Δάφνη"],
+			"kind": "human",
+			"minimumReferences": 1,
+			"preferredReferences": 3
+		}
+	]
+}

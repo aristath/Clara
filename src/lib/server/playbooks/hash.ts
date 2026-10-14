@@ -27,6 +27,7 @@ export function playbookContentHash(playbook: PlaybookDefinition): string {
 		cwd: normalized.cwd,
 		steps: normalized.steps,
 		...(normalized.runAs === "caller" ? { runAs: normalized.runAs } : {}),
+		...(normalized.verbatimInputs?.length ? { verbatimInputs: [...normalized.verbatimInputs].sort() } : {}),
 		...(normalized.playbookDir ? { sources: folderSources(normalized.playbookDir) } : {}),
 	}
 	const digest = createHash("sha256").update(JSON.stringify(executionContent)).digest("hex")

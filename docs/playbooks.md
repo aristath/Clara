@@ -43,9 +43,11 @@ For example, the conversation can submit one request and then wait for its resul
 }
 ```
 
-Input values may be strings, numbers, or booleans. Numbers and booleans are
-converted to strings. Arrays, objects, and null values are rejected: serialize
-structured input to a JSON string explicitly. In folder orchestrators, inputs
+Input values may be strings, numbers, booleans, or arrays of strings. Numbers
+and booleans become strings; string arrays are JSON-encoded once for persistence
+and environment transport. Repeated normalization preserves that encoding.
+Objects, mixed arrays, and null input values are rejected. Public callers pass
+native arrays, such as `"entities": ["Daphne", "Aristeidis"]`. In folder orchestrators, inputs
 are available as `process.env.<input-name>`. In Markdown playbooks, they seed the
 output map and can be referenced with tokens such as `{{symbol.output}}`.
 
@@ -407,17 +409,21 @@ and `description` fields. It follows every page and saves the complete candidate
 catalog as `available-images.json`. The catalog uses the requesting user's media
 library and excludes audio, untagged images, images without the specified person,
 and other users' media. Optional `inputs.person` selects another character's
-catalog using the same exact-label, case-insensitive filter.
+catalog using the same exact-label, case-insensitive filter. Optional `inputs.count`
+requests one to ten distinct references (default three); `inputs.kind` selects
+`human` (default) or `dog` criteria. Generation planning supplies the allocated
+count and entity kind. Dog selection judges recognizable coat, markings, muzzle,
+ears, proportions and viewpoints instead of human hairstyle and clothing.
 
 A tool-capable agent receives the scene prompt and the `{id, description}`
-catalog. It chooses exactly three best-matching identity references using the
+catalog. It chooses exactly the requested number of best-matching identity references using the
 described face visibility, viewing angle, pose, expression, hairstyle, and
 clothing. The references need not depict the requested activity or setting. It
-writes `selected-image-ids.json` as a JSON array of three distinct candidate IDs,
+writes `selected-image-ids.json` as a JSON array of distinct candidate IDs,
 waiting for the write to complete. It never omits references because the scene
 has weak matches.
 
-Deterministic file validation reads the saved IDs, enforces exactly three unique
+Deterministic file validation reads the saved IDs, enforces the requested count of unique
 IDs from the candidate catalog, and preserves their order. `media_get` resolves
 each selected image's current metadata and verifies that it remains an image
 with the `identity-seed` tag and specified person in the caller's library. The final response is built
@@ -433,12 +439,12 @@ and checkpoint for inspection; a new invocation receives a different run ID.
 ### Automatic home references
 
 The same selector supports `inputs.purpose: "home-setting"`, with person defaulting
-to `house`. Both Clara generation playbooks call this internally after selecting
-the three character references; Clara still makes just one generation playbook call
+to `house`. Both generation playbooks call this through their shared reference planner
+before allocating character slots; Clara still makes just one generation playbook call
 with the original scene prompt. No setting argument or manual image IDs are required.
 
 The candidate query requires `identity-seed` and `people: ["house"]`. A separate
-setting-selection prompt judges whether the scene establishes Clara's own home or
+setting-selection prompt judges whether the scene establishes the household's home or
 garden and, if it does, chooses the single most useful environment description:
 
 - Coffee at an unspecified table uses the home's dining-table/coffee-area view.
@@ -459,14 +465,15 @@ The agent writes `setting-selection.json` containing
 `{"use_home":false,"image_ids":[]}`. Deterministic validation requires a boolean
 decision, exactly one candidate ID when true and none when false, then resolves
 and revalidates the metadata. The final output remains an array of image records:
-one for home, none for another setting. These records supplement the three Clara
-references rather than occupying their slots.
+one for home, none for another setting. These records supplement subject references
+and reserve one slot in the backend reference budget. Home selection applies to
+people and dogs whether or not Clara is present.
 
 If the caller has no tagged house images, the selector returns no environment
-reference without an agent call. Generation continues with the three Clara
-references; another user's house is never used. Character selection still requires
-three distinct eligible images. Existing assets must carry the appropriate person
-label (`Clara` or `house`) as well as `identity-seed`; filename prefixes alone do
+reference without an agent call. Generation continues with the requested subjects'
+references; another user's house is never used. Character selection requires the
+allocated number of distinct eligible images. Existing assets must carry the appropriate person
+label (the entity's configured catalog label or `house`) as well as `identity-seed`; filename prefixes alone do
 not establish eligibility. No metadata migration or automatic retagging is performed.
 
 Source: [orchestrator](../data/playbooks/identity-seeds/playbook.js),
@@ -474,46 +481,137 @@ Source: [orchestrator](../data/playbooks/identity-seeds/playbook.js),
 [setting-selection prompt](../data/playbooks/identity-seeds/select-setting.md), and
 [file helpers](../data/playbooks/identity-seeds/files.mjs).
 
-## Generate an image of Clara
+## Household entities and reference planning
 
-The bundled `generate-clara-image` playbook accepts `inputs.prompt` and an
-optional named `inputs.style` preset. Omitted or blank style defaults to
-`clara-anime`; unknown preset IDs fail before identity selection or generation.
-Presets live in `data/image-styles/<id>.json`; the bundled anime instructions are
-the existing style text from Clara's visual profile.
+The existing `generate-clara-image` and `generate-clara-video` IDs now support
+people, dogs and mixed groups. Their optional `inputs.entities` is a native JSON
+array of names. Omission defaults to `["Clara"]`; explicit `[]` requests no
+identity subjects, producing a scene with style and an automatic house reference
+when applicable. It does not remove subjects from the original scene text or
+invent identity references for unnamed subjects.
 
 ```json
 {
   "playbook_id": "generate-clara-image",
-  "inputs": { "prompt": "Clara writing in a notebook at a quiet cafe" }
+  "inputs": {
+    "prompt": "Daphne and Aristeidis drinking coffee at the table.",
+    "entities": ["Daphne", "Aristeidis"]
+  }
 }
 ```
 
-The playbook uses the caller's media library and calls `identity-seeds` as two
-durable children: exactly three `Clara` character references, then the automatic
-`house` setting decision described above. It resolves the selected results to
-local image paths with `media_get`, preserving strongest-match-first character
-order and appending the single house reference when selected. Its only agent work
-is character selection and setting applicability/selection; there is no scene rewrite.
+Both parents call the durable `generation-references` child. It resolves metadata,
+counts owned image catalogs, asks `identity-seeds` for the automatic home decision,
+allocates subject slots deterministically, and calls that same selector once per
+resolved entity. Only reference selection uses an agent; scene text is never rewritten.
 
-The supplied scene prompt is preserved verbatim, including whitespace. The
-pipeline appends the preset's exact instructions and ordered `<image1>`,
-`<image2>` and `<image3>` identity-reference roles. If selected, `<image4>` is
-explicitly an environment reference for the relevant room or garden, furnishings,
-materials and spatial arrangement. Clara is placed naturally there following the
-requested action and camera framing. The environment image is not treated as a
-reference for her face, an extra subject or a collage panel, and its camera
-composition need not be copied. The pipeline does not rewrite wording, mood,
-setting, action or composition. `generate_image` receives this prompt and the
-ordered `reference_paths`, with its normal generation settings.
+### Names, aliases and adding entities
 
-Working files live under
-`@/playbooks/artifacts/generate-clara-image/<run-id>/`. The resolved preset and
-generation arguments are checkpointed for recovery. A successful run returns
-the saved image through `read_playbook_run` as an attachment with structured
-asset ID and URL data, then removes temporary working files. Source references
-and the generated image remain in the caller's media library. Failed runs retain
-their working files and available job receipts for inspection.
+[data/reference-entities.json](../data/reference-entities.json) defines canonical
+IDs, display names, media-library `person` labels, aliases, `human`/`dog` kinds and
+optional identity instructions. Current catalog labels are `Clara`, `Aristeidis`
+and `Daphne`. Aliases include `Κλάρα`, `Aristath`, `Ari`, `Αριστείδης`, `Dafni` and
+`Δάφνη`. Resolution uses Unicode NFKC normalization, trimmed case-insensitive
+matching and normalized Greek sigma. Canonical IDs also resolve as names.
+Aliases for the same entity deduplicate in first-occurrence order. Relative
+names such as `me` are not inferred. Unknown names and ambiguous configured
+aliases are errors, never substitutions with Clara.
+
+Caller-specific metadata lives in
+`<CLARA_DATA_DIR>/users/<user-id>/reference-entities.json`, merged over bundled
+entries by ID. A new dog needs owned images with `identity-seed` and its `person`
+label, plus metadata such as:
+
+```json
+{
+  "version": 1,
+  "entities": [
+    {
+      "id": "example-dog",
+      "name": "Example dog",
+      "person": "Example dog",
+      "aliases": ["Example nickname"],
+      "kind": "dog"
+    }
+  ]
+}
+```
+
+These names are illustrative. Use the dog's actual catalog name. New entities
+default to a minimum of one and a preferred count of three references; optional
+`minimumReferences`, `preferredReferences` and `instructions` customize metadata.
+Counts must be positive integers, preference must cover the minimum and cannot
+exceed ten. Clara retains minimum and preferred counts of exactly three.
+The planner never modifies assets or borrows a different person's or user's pool.
+
+### Allocation and prompt roles
+
+Image generation has ten image slots; video has nine. A selected house reference
+reserves one slot. Each subject receives its minimum first (three for Clara,
+one for other bundled or newly configured entities). Remaining slots are assigned
+one at a time in rounds through first-occurrence entity order, until preferences,
+available catalog sizes or capacity are exhausted. Small catalogs receive their
+available distinct images: one portrait is sufficient for Aristeidis or Daphne.
+Every requested entity remains represented. Missing required catalogs or a
+minimum allocation exceeding capacity fail with the affected entity or backend
+limit identified. Weak scene matches still select the closest eligible images.
+
+Subject groups remain in requested order, with each group's selected images
+strongest match first. The house image comes last. Shared assets tagged for more
+than one requested person use one backend slot and map each role to the same
+label. Allocation conservatively reserves each subject's requested slots before
+this deduplication; it does not search for shared assets to fit oversized groups.
+
+The generation and selector definitions declare literal scene/entity inputs in
+`verbatimInputs`, so tool-argument path expansion cannot rewrite text containing
+`@/`, `~/` or `PLAYBOOK_CWD`. The original prompt, including whitespace, remains
+intact. Composition appends
+style and entity-specific identity/anatomy instructions. Actual ordered IDs derive
+`<imageN>` or `<Picture N>` labels; each role explicitly names its subject.
+Human anatomy applies to named humans and canine anatomy to named dogs. References
+are identities and environments, not extra subjects, panels, a collage or a
+mandatory opening frame. Video motion supports relevant hands, paws and objects
+and maintains each subject's identity and environment across the clip.
+
+Both playbooks default to the named `clara-anime` preset. Its illustration style
+is shared, while long auburn hair and its rendering instructions live only in
+Clara's entity metadata. Calls excluding Clara do not add her identity or hair.
+The legacy `generate_clara_animation` tool retains its fixed Clara visual profile;
+generic playbooks use that profile only for existing video numeric defaults.
+
+### Durability and working files
+
+Each parent, planner and selector owns a separate run-ID folder beneath
+`@/playbooks/artifacts/<playbook-id>/`. Catalogs, metadata/style snapshots,
+allocation and selected files stay inside runs, outside Clara's conversational
+context. The prepared request freezes resolved identities and style; allocation,
+selection order and composed arguments are checkpointed. Durable child identities,
+caller execution, permissions and reasoning level are inherited.
+
+Recovery reuses saved successful children and accepted generation receipts, even
+when cleaned working files or parent call checkpoints are missing. It does not
+repeat completed selections or submit another generation. Cancellation propagates
+to pending jobs. Successful runs remove working folders; failed runs retain them
+and available receipts for inspection. Source references and generated assets
+remain in the caller's media library.
+
+Source: [shared planner](../data/playbooks/generation-references/playbook.js),
+[planner helpers](../data/playbooks/generation-references/files.mjs),
+[human selector](../data/playbooks/identity-seeds/select-images.md), and
+[dog selector](../data/playbooks/identity-seeds/select-dogs.md).
+
+## Generate an image of Clara
+
+The retained `generate-clara-image` ID accepts required `inputs.prompt`, optional
+`inputs.entities`, and optional named `inputs.style`. Omitted or blank style uses
+`clara-anime`; unknown styles fail before selection or generation. The playbook
+resolves the shared plan's owned IDs to local paths in the same order and calls
+`generate_image` through the existing durable job ledger with normal generation
+settings. Filenames use the sole entity's ID or a generic image prefix for groups
+and empty entity arrays. Captions name the requested canonical subjects.
+
+`read_playbook_run` returns the saved caller-owned image attachment with asset ID
+and URL metadata. No manual media search or reference IDs are required.
 
 Source: [orchestrator](../data/playbooks/generate-clara-image/playbook.js),
 [file helpers](../data/playbooks/generate-clara-image/files.mjs), and
@@ -521,25 +619,18 @@ Source: [orchestrator](../data/playbooks/generate-clara-image/playbook.js),
 
 ## Generate a video of Clara
 
-The bundled `generate-clara-video` playbook reuses `identity-seeds` to select
-exactly three `Clara` character references in strongest-match-first order and
-automatically select one `house` environment reference for home scenes, then calls
-`generate_video`. It uses the same identity, style, anatomy and motion text as
-`generate_clara_animation` from `data/video/clara-visual-profile.json`. Only the
-identity reference labels change to cover `<Picture 1>`, `<Picture 2>` and
-`<Picture 3>`. A selected house image is appended as `<Picture 4>` with separate
-environment instructions. It establishes the relevant surroundings and scene
-continuity, not Clara's appearance or a mandatory opening frame. External and
-deliberately ambiguous settings retain only the three character references.
-The supplied scene wording and whitespace are preserved inside
-the existing `Action and setting:` section. No intermediate image is generated.
+The retained `generate-clara-video` ID accepts the same prompt, entities and style
+contract, plus existing video controls. It sends selected IDs directly to
+`generate_video`; no intermediate image is generated. Scene text remains verbatim
+inside `Action and setting:`. Captions name the requested canonical subjects.
 
 ```json
 {
   "playbook_id": "generate-clara-video",
   "reasoning_effort": "low",
   "inputs": {
-    "prompt": "Clara drinks coffee at the table.",
+    "prompt": "Daphne and Aristeidis drink coffee at the table.",
+    "entities": ["Daphne", "Aristeidis"],
     "duration_seconds": 6,
     "width": 1024,
     "height": 608,
@@ -548,38 +639,23 @@ the existing `Action and setting:` section. No intermediate image is generated.
 }
 ```
 
-`prompt` is required. Omitted duration, width, height and steps use the visual
-profile's defaults: four seconds, 1024 by 608, and five steps. `include_audio`
-defaults to true; false requests a silent clip. Numeric and boolean inputs may
-be passed as JSON values or their string forms. The existing video tool's
-dimension and native-frame duration rules apply; invalid values are checked
-before identity selection. The optional scalar controls `steps`, `guidance`,
-`seed`, `negative_prompt`, `sampler`, `scheduler` and `reference_image_size` are
-also forwarded to the existing generator. Its current sampler/scheduler checks
-and other backend limits remain authoritative; see [video generation](videos.md).
+Omitted duration, width, height and steps keep the visual profile's defaults:
+four seconds, 1024 by 608 and five steps. Audio defaults to true; false requests
+a silent clip. Numeric and boolean controls accept native JSON values or scalar
+string forms. Existing dimension and native-frame duration rules are validated
+before reference selection. Optional `steps`, `guidance`, `seed`, `negative_prompt`,
+`sampler`, `scheduler` and `reference_image_size` still reach the generator.
+Sampler/scheduler rules and backend limits remain authoritative;
+see [video generation](videos.md).
 
-The playbook runs as the caller, passing the selected owned image IDs directly
-to the video tool in their chosen order: three character IDs, followed by a house
-ID when selected. The only agent work is character selection and the automatic
-home-setting decision/selection. Profile instructions and settings are frozen in the checkpointed
-prepare result. Working files live under
-`@/playbooks/artifacts/generate-clara-video/<run-id>/`.
-
-The existing durable tool-job ledger submits and tracks the video, keeps its
-GPU reservation while pending, and waits for completion. Recovery reuses the
-same job receipt rather than submitting another generation, including when the
-parent call checkpoint is missing. Transient observation failures keep tracking
-the original job. Stop propagates cancellation to that job.
-
-`read_playbook_run` returns the caller-owned playable MP4 attachment and structured
-metadata: asset ID and URL, backend job ID, preview asset ID and URL, duration and
-resolution. Successful runs remove their working folder. Source images and the
-generated video and preview remain in the caller's media library; failed runs
-retain their working files and job receipts for inspection.
+The durable video job retains its GPU reservation while pending. Transient
+observation failures keep tracking the original receipt; recovery never resubmits
+it. `read_playbook_run` returns the owned playable MP4 attachment, asset ID and
+URL, backend job ID, preview asset ID and URL, duration and resolution.
 
 Source: [orchestrator](../data/playbooks/generate-clara-video/playbook.js),
 [file helpers](../data/playbooks/generate-clara-video/files.mjs), and
-[Clara visual profile](../data/video/clara-visual-profile.json).
+[video defaults](../data/video/clara-visual-profile.json).
 
 ## Patterns from Sentinel's research playbooks
 

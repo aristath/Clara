@@ -3,6 +3,8 @@ import { resolveReasoningEffort } from "@clara/shared"
 import { loadSettings } from "../core/settings"
 import { runWithUserContext } from "../core/users"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
+import { normalizePlaybookInputs } from "./input-values"
+import type { PlaybookInputs } from "@clara/shared"
 import { getPlaybookByName } from "../playbooks/definitions"
 
 function playbookQueueScheduleId(playbookId: string): string {
@@ -23,7 +25,7 @@ export function isManualPlaybookScheduleId(scheduleId: string): boolean {
 
 export interface EnqueuePlaybookInput {
 	playbook: string
-	inputs?: Record<string, string>
+	inputs?: PlaybookInputs
 	title?: string | null
 	dedupeKey?: string | null
 	priority?: number
@@ -54,7 +56,7 @@ export function enqueueManualPlaybookRun(
 			playbookId: input.playbookId,
 			runAsUserId: input.runAsUserId,
 			title: input.playbookName,
-			inputs: input.inputs,
+			inputs: normalizePlaybookInputs(input.inputs),
 			priority: input.priority,
 			eligibleAt: now,
 			reasoningEffort: input.reasoningEffort,
@@ -81,7 +83,7 @@ export async function enqueuePlaybookRun(
 			playbookId: playbook.id,
 			runAsUserId,
 			title: input.title ?? playbook.name,
-			inputs: input.inputs,
+			inputs: normalizePlaybookInputs(input.inputs),
 			dedupeKey: input.dedupeKey,
 			reasoningEffort,
 			priority: input.priority,

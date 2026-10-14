@@ -9,6 +9,7 @@ import {
 	Select,
 	Stack,
 	Text,
+	Textarea,
 	Title,
 	Tooltip,
 } from "@mantine/core"
@@ -25,6 +26,7 @@ import {
 	type DefinitionLintResult,
 	reasoningOptions,
 	resolveReasoningEffort,
+	parsePlaybookInputs,
 	type PlaybookDefinitionEntry,
 	type PlaybookPayload,
 	type PlaybookRunViewState,
@@ -44,6 +46,7 @@ export function Playbooks() {
 	const [draftMarkdown, setDraftMarkdown] = useState("")
 	const [lintResult, setLintResult] = useState<DefinitionLintResult | null>(null)
 	const [notice, setNotice] = useState("")
+	const [runInputs, setRunInputs] = useState("")
 	const [folderFilesDirty, setFolderFilesDirty] = useState(false)
 	const [folderMetaDirty, setFolderMetaDirty] = useState(false)
 	const [selectedReasoningEffort, setSelectedReasoningEffort] = useState<string | null>(() =>
@@ -249,6 +252,13 @@ export function Playbooks() {
 			setNotice("Save before running.")
 			return
 		}
+		let inputs
+		try {
+			inputs = parsePlaybookInputs(runInputs)
+		} catch (error) {
+			setNotice(errorMessage(error))
+			return
+		}
 
 		const controller = new AbortController()
 		const seq = nextRunSeq(controller)
@@ -258,6 +268,7 @@ export function Playbooks() {
 
 		try {
 			const body = await clara.playbooks.startRun(loadedPlaybook.id, {
+				...(inputs ? { inputs } : {}),
 				reasoning_effort: reasoningEffort,
 				signal: controller.signal,
 			})
@@ -549,6 +560,19 @@ export function Playbooks() {
 									</div>
 								)}
 								<div className="playbook-run-pane">
+									<Textarea
+										label="Run inputs"
+										aria-label="Run inputs"
+										description="Optional JSON object with strings, numbers, booleans or arrays of strings."
+										placeholder={
+											'{"prompt":"Coffee at the table","entities":["Daphne","Aristeidis"]}'
+										}
+										value={runInputs}
+										onChange={(event) => setRunInputs(event.currentTarget.value)}
+										disabled={running}
+										minRows={3}
+										mb="sm"
+									/>
 									<Group justify="space-between" mb="xs">
 										<Text size="xs" fw={800} c="dimmed" tt="uppercase">
 											Run
