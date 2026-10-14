@@ -6,13 +6,13 @@ import type OpenAI from "openai"
 import type { ToolResult } from "$lib/server/tools/types"
 
 let root: string
-let selection = '["writing","seated","side-braid","writing"]'
+let selection = "default"
 const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
 const workspaces: string[] = []
-const vocabularies: string[][] = []
+const catalogues: { id: string; description: string }[][] = []
 const ids: Record<string, string> = {}
 const assetPaths: Record<string, string> = {}
-const directTools: { runId: string; name: string }[] = []
+const directTools: { runId: string; name: string; args: Record<string, unknown> }[] = []
 const png = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
 	"base64",
@@ -65,17 +65,20 @@ beforeAll(async () => {
 						if (written)
 							return Promise.resolve({
 								*[Symbol.asyncIterator]() {
-									yield { choices: [{ delta: { content: "Saved the selected tags." } }] }
+									yield { choices: [{ delta: { content: "Saved the selected image IDs." } }] }
 								},
 							})
 						const content = request.messages.find((message) => message.role === "user")?.content
-						if (typeof content !== "string") throw new Error("Tag-selection prompt missing")
+						if (typeof content !== "string") throw new Error("Image-selection prompt missing")
 						const match = /JSON-encoded\):\n("[^\n]+")/.exec(content)
-						if (!match) throw new Error("Selected-tags file path missing")
+						if (!match) throw new Error("Selected-image-IDs file path missing")
 						const path = JSON.parse(match[1]) as string
 						workspaces.push(dirname(path))
-						vocabularies.push(
-							JSON.parse(readFileSync(join(dirname(path), "available-tags.json"), "utf8")) as string[],
+						catalogues.push(
+							JSON.parse(readFileSync(join(dirname(path), "available-images.json"), "utf8")) as {
+								id: string
+								description: string
+							}[],
 						)
 						return Promise.resolve({
 							*[Symbol.asyncIterator]() {
@@ -91,7 +94,14 @@ beforeAll(async () => {
 															name: "write_file",
 															arguments: JSON.stringify({
 																path,
-																content: selection,
+																content:
+																	selection === "default"
+																		? JSON.stringify([
+																				ids.third,
+																				ids.zero,
+																				ids.best,
+																			])
+																		: selection,
 																_execution: { mode: "wait" },
 															}),
 														},
@@ -112,9 +122,13 @@ beforeAll(async () => {
 		startRunLog: (_id: string, _name: string, runId: string) => ({
 			runId,
 			runDir: join(root, "logs", runId),
-			log: (event: { eventType: string; toolName?: string }) => {
+			log: (event: { eventType: string; toolName?: string; content?: string }) => {
 				if (event.eventType === "orchestrator_tool" && event.toolName)
-					directTools.push({ runId, name: event.toolName })
+					directTools.push({
+						runId,
+						name: event.toolName,
+						args: JSON.parse(event.content ?? "{}") as Record<string, unknown>,
+					})
 			},
 			stepLogPath: () => "",
 			flush: () => Promise.resolve(),
@@ -163,7 +177,19 @@ beforeAll(async () => {
 			)
 			ids[name] = asset.id
 			assetPaths[name] = getAssetPath(asset.id)!
-			await updateMedia(asset.id, { tags: [...tags], description: `${name} reference` })
+			await updateMedia(asset.id, {
+				tags: [...tags],
+				description:
+					(
+						{
+							best: "Clara seated at a desk, writing in a notebook, viewed from the side.",
+							second: "Clara wearing a cream blouse, writing with both hands visible.",
+							third: "Clara smiling softly in a three-quarter view, with a clear face and a side braid.",
+							fourth: "Clara bending over her notebook, face partly hidden.",
+							zero: "Clear close-up portrait of Clara, looking toward the camera, auburn hair framing her face.",
+						} as Record<string, string>
+					)[name] ?? `${name} reference`,
+			})
 			getUserStateHandle().db.prepare("UPDATE assets SET created_at = ? WHERE id = ?").run(createdAt, asset.id)
 		}
 	})
@@ -173,6 +199,7 @@ beforeAll(async () => {
 			mimeType: "image/png",
 			source: "upload",
 		})
+		ids.private = asset.id
 		await updateMedia(asset.id, { tags: ["identity-seed", "writing", "seated", "side-braid", "private-only"] })
 	})
 })
@@ -208,7 +235,7 @@ async function invokeAsCurrentUser(prompt: string) {
 	return { runId, result, output: output?.output, run: getAppHandle().getPlaybookRun(runId) }
 }
 
-it("runs the bundled playbook with an agent-written tag file and returns the three ranked images after cleanup", async () => {
+it("selects described images by ID and preserves the model order instead of tag-match ranking", async () => {
 	const { callBuiltinTool } = await import("$lib/server/tools/registry")
 	expect(await callBuiltinTool("list_playbooks", {})).toMatchObject({
 		data: { playbooks: expect.arrayContaining([expect.objectContaining({ id: "identity-seeds" })]) as unknown[] },
@@ -216,19 +243,33 @@ it("runs the bundled playbook with an agent-written tag file and returns the thr
 	const before = requests.length
 	const completed = await invoke()
 	expect(completed.result).toMatchObject({ ok: true, data: { status: "succeeded", final: true } })
-	const images = JSON.parse(completed.output!) as { id: string; match_count: number; tags: string[] }[]
-	expect(images.map((image) => image.id)).toEqual([ids.best, ids.second, ids.third])
-	expect(images.map((image) => image.match_count)).toEqual([3, 2, 1])
+	const images = JSON.parse(completed.output!) as { id: string; description: string; tags: string[] }[]
+	expect(images.map((image) => image.id)).toEqual([ids.third, ids.zero, ids.best])
+	expect(Object.keys(images[0]).sort()).toEqual(["description", "filename", "id", "tags", "url"])
 	expect(completed.result.text).toContain(completed.output!.trim())
 	expect(completed.run).toMatchObject({ triggeringUserId: "ari", runAsUserId: "ari" })
 	expect(requests.length - before).toBe(2) // One agent turn writes the file; the next acknowledges it.
 	const promptInput = requests[before].messages.find((message) => message.role === "user")?.content
 	expect(promptInput).toContain(JSON.stringify("Clara writing in a notebook, seated, with a side braid"))
-	expect(promptInput).toContain(JSON.stringify(vocabularies.at(-1)))
+	expect(promptInput).toContain(JSON.stringify(catalogues.at(-1)))
 	expect(promptInput).toContain('_execution: {"mode":"wait"}')
-	expect(vocabularies.at(-1)).toEqual(expect.arrayContaining(["identity-seed", "writing", "seated", "side-braid"]))
-	expect(vocabularies.at(-1)).not.toContain("unscoped-only")
-	expect(vocabularies.at(-1)).not.toContain("private-only")
+	expect(
+		catalogues
+			.at(-1)!
+			.map((image) => image.id)
+			.sort(),
+	).toEqual([ids.best, ids.second, ids.third, ids.fourth, ids.zero].sort())
+	expect(catalogues.at(-1)!.every((image) => Object.keys(image).sort().join(",") === "description,id")).toBe(true)
+	expect(catalogues.at(-1)!.find((image) => image.id === ids.zero)?.description).toContain("Clear close-up portrait")
+	expect(directTools.filter((call) => call.runId === completed.runId).map((call) => call.name)).toEqual([
+		"media_list",
+		"media_get",
+		"media_get",
+		"media_get",
+	])
+	expect(
+		directTools.find((call) => call.runId === completed.runId && call.name === "media_list")!.args,
+	).not.toHaveProperty("keywords")
 	expect(workspaces.at(-1)).toBe(join(root, "playbooks/artifacts/identity-seeds", completed.runId))
 	expect(existsSync(workspaces.at(-1)!)).toBe(false)
 	expect(existsSync(assetPaths.best)).toBe(true)
@@ -245,41 +286,92 @@ it("does not fall back to another user's identity seeds when the caller's librar
 	const before = requests.length
 	const failed = await invoke("Writing while seated with a side braid", "clara")
 	expect(failed.run).toMatchObject({ triggeringUserId: "clara", runAsUserId: "clara", status: "failed" })
-	expect(failed.result.text).toContain("No selectable identity-seed tags are available")
+	expect(failed.result.text).toContain("No identity-seed images are available")
 	expect(requests).toHaveLength(before)
 })
 
-it.each(["[]", '["identity-seed"]', '["invented"]', '{"tags":["writing"]}', "broken JSON"])(
-	"rejects invalid agent selection %s before the image search",
-	async (content) => {
-		selection = content
-		const failed = await invoke()
-		expect(failed.result).toMatchObject({ ok: false, data: { status: "failed", final: true } })
-		expect(failed.output).toBeUndefined()
-		expect(
-			readFileSync(join(root, "playbooks/artifacts/identity-seeds", failed.runId, "selected-tags.json"), "utf8"),
-		).toBe(content)
-		expect(directTools.filter((call) => call.runId === failed.runId && call.name === "media_list")).toEqual([])
-		expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", failed.runId, "available-tags.json"))).toBe(
-			true,
-		)
-	},
-)
+it.each([
+	{ name: "unknown ID", content: () => JSON.stringify(["invented", ids.best, ids.second]) },
+	{ name: "empty selection", content: () => "[]" },
+	{ name: "one ID", content: () => JSON.stringify([ids.best]) },
+	{ name: "two IDs", content: () => JSON.stringify([ids.best, ids.second]) },
+	{ name: "other user ID", content: () => JSON.stringify([ids.private, ids.best, ids.second]) },
+	{ name: "wrong shape", content: () => '{"ids":["invented"]}' },
+	{ name: "broken JSON", content: () => "broken JSON" },
+	{ name: "duplicate ID", content: () => JSON.stringify([ids.best, ids.best, ids.third]) },
+	{ name: "more than three IDs", content: () => JSON.stringify([ids.best, ids.second, ids.third, ids.fourth]) },
+	{ name: "audio ID", content: () => JSON.stringify([ids.audio, ids.best, ids.second]) },
+	{ name: "unscoped ID", content: () => JSON.stringify([ids.unscoped, ids.best, ids.second]) },
+])("rejects invalid selected image IDs: $name", async ({ content }) => {
+	selection = content()
+	const failed = await invoke()
+	expect(failed.result).toMatchObject({ ok: false, data: { status: "failed", final: true } })
+	expect(failed.output).toBeUndefined()
+	expect(
+		readFileSync(join(root, "playbooks/artifacts/identity-seeds", failed.runId, "selected-image-ids.json"), "utf8"),
+	).toBe(selection)
+	expect(directTools.filter((call) => call.runId === failed.runId && call.name === "media_get")).toEqual([])
+	expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", failed.runId, "available-images.json"))).toBe(
+		true,
+	)
+})
 
-it("returns fewer images, including an empty array, without relaxing the selected-tag requirement", async () => {
-	selection = '["side-braid"]'
-	const one = await invoke()
-	expect(one.result.ok).toBe(true)
-	expect(JSON.parse(one.output!)).toMatchObject([{ id: ids.best, match_count: 1 }])
-	selection = '["audio-only"]'
-	const none = await invoke()
-	expect(none.result.ok).toBe(true)
-	expect(JSON.parse(none.output!)).toEqual([])
-	expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", none.runId))).toBe(false)
+it("returns exactly three closest references even when the scene has no matching tags or activity", async () => {
+	selection = JSON.stringify([ids.zero, ids.third, ids.second])
+	const completed = await invoke("Clara piloting a submarine through an underwater volcano")
+	expect(completed.result.ok).toBe(true)
+	expect(JSON.parse(completed.output!)).toMatchObject([{ id: ids.zero }, { id: ids.third }, { id: ids.second }])
+	const promptInput = requests.at(-2)!.messages.find((message) => message.role === "user")?.content
+	expect(promptInput).toContain("Select exactly three images, ordered by strongest match to the prompt")
+	expect(promptInput).toContain("best match first, second-best next, third-best last")
+	expect(promptInput).toContain("Always choose the three")
+	expect(promptInput).toContain("even when none closely matches")
+	expect(promptInput).not.toContain("empty array")
+	expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", completed.runId))).toBe(false)
+})
+
+it("includes every catalog page and allows selecting images from later pages", async () => {
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { saveAssetBuffer } = await import("$lib/server/chat/assets")
+	const { updateMedia } = await import("$lib/server/chat/media-library")
+	const extra: string[] = []
+	await runWithUserContext("ari", async () => {
+		for (let index = 0; index < 101; index++) {
+			const asset = await saveAssetBuffer(Buffer.concat([png, Buffer.from(`page-${index}`)]), {
+				filename: `page-${index}.png`,
+				mimeType: "image/png",
+				source: "upload",
+			})
+			extra.push(asset.id)
+			await updateMedia(asset.id, {
+				tags: ["identity-seed"],
+				description: `Clara portrait ${index}. Visible face and hairstyle.`,
+			})
+		}
+	})
+	try {
+		selection = JSON.stringify([ids.zero, extra[100], ids.third])
+		const completed = await invoke()
+		expect(completed.result.ok).toBe(true)
+		expect(JSON.parse(completed.output!)).toMatchObject([{ id: ids.zero }, { id: extra[100] }, { id: ids.third }])
+		const catalogue = catalogues.at(-1)!
+		expect(catalogue).toHaveLength(106)
+		expect(catalogue.map((image) => image.id)).toEqual(expect.arrayContaining(extra))
+		expect(catalogue.slice(100).map((image) => image.id)).toContain(ids.zero)
+		expect(
+			directTools
+				.filter((call) => call.runId === completed.runId && call.name === "media_list")
+				.map((call) => call.args.offset),
+		).toEqual([0, 100])
+	} finally {
+		await runWithUserContext("ari", async () => {
+			for (const id of extra) await updateMedia(id, { tags: [] })
+		})
+	}
 })
 
 it("replays the actual bundled pipeline after cleanup without rereading deleted files or invoking the agent again", async () => {
-	selection = '["writing","seated","side-braid"]'
+	selection = JSON.stringify([ids.best, ids.second, ids.third])
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { loadSettings } = await import("$lib/server/core/settings")
 	const { getPlaybook } = await import("$lib/server/playbooks/definitions")
@@ -351,7 +443,7 @@ async function generateClara(inputs: Record<string, string>, userId = "ari") {
 }
 
 it("generates Clara with the default preset, preserves the prompt byte for byte, and returns an owned attachment", async () => {
-	selection = '["writing","seated","side-braid"]'
+	selection = JSON.stringify([ids.best, ids.second, ids.third])
 	const scene = "  Clara writes in a notebook. A quiet, wistful evening.\nKeep the setting ambiguous.  "
 	const before = generations.length
 	const agentBefore = requests.length
@@ -362,7 +454,7 @@ it("generates Clara with the default preset, preserves the prompt byte for byte,
 		attachments: [{ assetId: expect.any(String) as unknown, alt: "Generated image of Clara" }],
 	})
 	expect(completed.run).toMatchObject({ runAsUserId: "ari" })
-	expect(requests.length - agentBefore).toBe(2) // The identity tag agent only; no scene rewrite agent.
+	expect(requests.length - agentBefore).toBe(2) // The identity-selection agent only; no scene rewrite agent.
 	const generation = generations[before]
 	expect(generation.prompt.startsWith(scene + "\n\nStyle instructions:\n")).toBe(true)
 	const { appRoot } = await import("$lib/server/core/app-root")
@@ -407,12 +499,12 @@ it("generates Clara with the default preset, preserves the prompt byte for byte,
 	})
 })
 
-it("accepts an explicit preset and fewer identity references", async () => {
-	selection = '["side-braid"]'
+it("accepts an explicit preset with all three selected identity references", async () => {
+	selection = JSON.stringify([ids.best, ids.second, ids.third])
 	const completed = await generateClara({ prompt: "Clara reads", style: "clara-anime" })
 	expect(completed.result.ok).toBe(true)
-	expect(generations.at(-1)!.references).toHaveLength(1)
-	expect(generations.at(-1)!.prompt).not.toContain("<image2>")
+	expect(generations.at(-1)!.references).toHaveLength(3)
+	expect(generations.at(-1)!.prompt).toContain("<image3>")
 })
 
 it.each(["watercolor", "../../video/clara-visual-profile"])(
@@ -429,22 +521,22 @@ it.each(["watercolor", "../../video/clara-visual-profile"])(
 	},
 )
 
-it("stops before generation when identity selection fails or returns no matching images", async () => {
+it("stops before generation when identity selection contains invalid IDs or the wrong number of references", async () => {
 	const before = generations.length
-	selection = "[]"
+	selection = JSON.stringify(["invented", ids.best, ids.second])
 	const invalid = await generateClara({ prompt: "Clara reads" })
 	expect(invalid.result.ok).toBe(false)
-	expect(invalid.result.text).toContain("Selected tags must be a nonempty JSON array")
-	selection = '["audio-only"]'
+	expect(invalid.result.text).toContain("Selected image IDs must come from available-images.json")
+	selection = "[]"
 	const empty = await generateClara({ prompt: "Clara reads" })
 	expect(empty.result.ok).toBe(false)
-	expect(empty.result.text).toContain("No identity reference images")
+	expect(empty.result.text).toContain("exactly three nonempty strings")
 	expect(generations).toHaveLength(before)
 })
 
 it("honors generation permissions and rejects missing input before creating work files", async () => {
 	const before = generations.length
-	selection = '["writing"]'
+	selection = JSON.stringify([ids.best, ids.second, ids.third])
 	denyGeneration = true
 	try {
 		const denied = await generateClara({ prompt: "Clara reads" })
@@ -461,7 +553,7 @@ it("honors generation permissions and rejects missing input before creating work
 })
 
 it("recovers child and image results after workspace cleanup even when their parent call checkpoints are lost", async () => {
-	selection = '["writing","seated","side-braid"]'
+	selection = JSON.stringify([ids.best, ids.second, ids.third])
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { getAppHandle } = await import("$lib/server/core/app-db")
 	const { getPlaybook } = await import("$lib/server/playbooks/definitions")
@@ -514,7 +606,7 @@ it("recovers child and image results after workspace cleanup even when their par
 })
 
 it("retains an uncertain generation receipt instead of submitting a duplicate on recovery", async () => {
-	selection = '["writing","seated","side-braid"]'
+	selection = JSON.stringify([ids.best, ids.second, ids.third])
 	unknownGeneration = true
 	let failed: Awaited<ReturnType<typeof generateClara>>
 	try {
@@ -561,21 +653,24 @@ it("retains an uncertain generation receipt instead of submitting a duplicate on
 	})
 })
 
-it("reports an empty identity-seed vocabulary before invoking the agent or searching for images", async () => {
+it("reports an empty identity-image catalog before invoking the agent", async () => {
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { updateMedia } = await import("$lib/server/chat/media-library")
 	await runWithUserContext("ari", async () => {
-		for (const id of Object.values(ids)) await updateMedia(id, { tags: [] })
+		for (const [name, id] of Object.entries(ids)) if (name !== "private") await updateMedia(id, { tags: [] })
 	})
 	const before = requests.length
 	const failed = await invoke()
 	expect(failed.result).toMatchObject({ ok: false, data: { status: "failed" } })
-	expect(failed.result.text).toContain("No selectable identity-seed tags are available")
+	expect(failed.result.text).toContain("No identity-seed images are available")
 	expect(requests).toHaveLength(before)
 	expect(
 		JSON.parse(
-			readFileSync(join(root, "playbooks/artifacts/identity-seeds", failed.runId, "available-tags.json"), "utf8"),
+			readFileSync(
+				join(root, "playbooks/artifacts/identity-seeds", failed.runId, "available-images.json"),
+				"utf8",
+			),
 		),
 	).toEqual([])
-	expect(directTools.filter((call) => call.runId === failed.runId && call.name === "media_list")).toEqual([])
+	expect(directTools.filter((call) => call.runId === failed.runId && call.name === "media_get")).toEqual([])
 })

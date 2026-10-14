@@ -1,39 +1,70 @@
-/* global playbook, tool, prompt, run */
-const { mkdirSync, rmSync } = require("node:fs")
+/* global playbook, toolResult, prompt, run */
+const { mkdirSync, rmSync, writeFileSync } = require("node:fs")
 const { join } = require("node:path")
 
-const scene = process.env.prompt?.trim()
-if (!scene) throw new Error("Identity images requires a nonempty inputs.prompt")
+const scene = process.env.prompt
+if (!scene?.trim()) throw new Error("Identity images requires a nonempty inputs.prompt")
 if (!playbook.runId || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(playbook.runId))
 	throw new Error("Identity images requires a durable playbook run ID")
-
 const runDir = join(playbook.cwd, playbook.runId)
 mkdirSync(runDir, { recursive: true })
 
-const discovered = await tool("get_available_assets_tags", { existing_tag: "identity-seed" })
-const availableTags = JSON.parse(
-	await run("files.mjs", { cwd: runDir, env: { OPERATION: "save-tags", TOOL_RESULT: discovered } }),
-)
-
-await prompt("select-tags.md", {
+const available = []
+let offset = 0
+for (;;) {
+	const page = await toolResult("media_list", {
+		tags: ["identity-seed"],
+		kind: "image",
+		fields: ["id", "description"],
+		limit: 100,
+		offset,
+	})
+	if (!page.ok || !Array.isArray(page.data?.items)) throw new Error("Unable to list identity-seed images")
+	available.push(...page.data.items)
+	const next = page.data.next_offset
+	if (next === null) break
+	if (!Number.isSafeInteger(next) || next <= offset) throw new Error("Invalid identity-image pagination")
+	offset = next
+}
+// Cached tool pages reconstruct this file during recovery. Large catalogs stay
+// in the run folder rather than being passed through subprocess environment vars.
+writeFileSync(join(runDir, "available-images.json"), JSON.stringify(available))
+const candidates = JSON.parse(await run("files.mjs", { cwd: runDir, env: { OPERATION: "prepare" } }))
+await prompt("select-images.md", {
 	context: {
-		available_tags_json: availableTags,
-		selected_tags_path_json: JSON.stringify(join(runDir, "selected-tags.json")),
+		candidates_json: candidates,
+		selected_ids_path_json: JSON.stringify(join(runDir, "selected-image-ids.json")),
 		scene_json: JSON.stringify(scene),
 	},
 })
-
-const selectedTags = JSON.parse(await run("files.mjs", { cwd: runDir, env: { OPERATION: "validate-selection" } }))
-const candidates = await tool("media_list", {
-	tags: ["identity-seed"],
-	keywords: selectedTags,
-	kind: "image",
-	fields: ["id", "filename", "description", "tags", "url", "matched_keywords", "match_count"],
-	limit: 3,
-})
-
-// This last helper emits the final JSON, which the runtime checkpoints before
-// returning here. Every earlier file read is also checkpointed, so a resumed
-// run can replay its result even after this invocation's workspace is gone.
-await run("files.mjs", { cwd: runDir, env: { OPERATION: "save-result", TOOL_RESULT: candidates } })
+const selected = JSON.parse(await run("files.mjs", { cwd: runDir, env: { OPERATION: "read-selection" } }))
+const images = []
+for (const id of selected) {
+	const result = await toolResult("media_get", {
+		id,
+		fields: ["id", "filename", "description", "tags", "url", "mimeType"],
+	})
+	const image = result.data
+	if (
+		!result.ok ||
+		image?.id !== id ||
+		typeof image.mimeType !== "string" ||
+		!image.mimeType.startsWith("image/") ||
+		!Array.isArray(image.tags) ||
+		!image.tags.some(
+			(tag) => typeof tag === "string" && tag.normalize("NFKC").trim().toLowerCase() === "identity-seed",
+		)
+	)
+		throw new Error(`Selected identity image ${id} is no longer available as an identity-seed image`)
+	images.push({
+		id: image.id,
+		filename: image.filename,
+		description: image.description,
+		tags: image.tags,
+		url: image.url,
+	})
+}
+writeFileSync(join(runDir, "resolved-images.json"), JSON.stringify(images))
+// The final helper's result is checkpointed before this run folder is removed.
+await run("files.mjs", { cwd: runDir, env: { OPERATION: "save-result" } })
 rmSync(runDir, { recursive: true, force: true })

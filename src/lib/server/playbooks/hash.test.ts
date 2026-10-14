@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 import { playbookContentHash } from "./hash"
 import type { PlaybookDefinition } from "$lib/types/playbook"
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
 
 const playbook: PlaybookDefinition = {
 	id: "daily-research",
@@ -17,6 +20,28 @@ const playbook: PlaybookDefinition = {
 }
 
 describe("playbookContentHash", () => {
+	it("invalidates folder checkpoints after orchestrator, helper, or prompt edits while ignoring runtime checkpoints", () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-playbook-hash-"))
+		try {
+			const definition = { ...playbook, playbookDir: dir }
+			writeFileSync(join(dir, "playbook.js"), "await prompt('select.md')")
+			writeFileSync(join(dir, "select.md"), "Pick tags")
+			writeFileSync(join(dir, "files.mjs"), "console.log('tags')")
+			const original = playbookContentHash(definition)
+			writeFileSync(join(dir, "playbook.json"), '{"name":"Display metadata"}')
+			expect(playbookContentHash(definition)).toBe(original)
+			mkdirSync(join(dir, ".work"))
+			writeFileSync(join(dir, ".work", "checkpoint.js"), "runtime state")
+			expect(playbookContentHash(definition)).toBe(original)
+			for (const file of ["playbook.js", "files.mjs", "select.md"]) {
+				const previous = playbookContentHash(definition)
+				writeFileSync(join(dir, file), `Changed ${file}`)
+				expect(playbookContentHash(definition)).not.toBe(previous)
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
 	it("changes for caller execution but preserves the existing global default hash", () => {
 		expect(playbookContentHash({ ...playbook, runAs: "caller" })).not.toBe(playbookContentHash(playbook))
 		expect(playbookContentHash({ ...playbook, runAs: "global" })).toBe(playbookContentHash(playbook))

@@ -124,7 +124,7 @@ A folder requires `playbook.js`. Metadata is optional:
 identity-seeds/
 ├── playbook.js
 ├── playbook.json
-├── select-tags.md
+├── select-images.md
 └── files.mjs
 ```
 
@@ -362,7 +362,7 @@ does not terminate Clara's server process.
 
 ## Identity images from a prompt
 
-The bundled `identity-seeds` playbook implements tag selection and image search:
+The bundled `identity-seeds` playbook selects reference images by their descriptions:
 
 ```json
 {
@@ -372,25 +372,30 @@ The bundled `identity-seeds` playbook implements tag selection and image search:
 ```
 
 Call `read_playbook_run` with the returned run ID to retrieve its final JSON
-array. Each image record contains `id`, `filename`, `description`, `tags`, `url`,
-`matched_keywords`, and `match_count`. The array contains up to three images;
-fewer matches, including no matches, return a shorter array rather than relaxing
-the filters.
+array. It contains exactly three image records with `id`, `filename`,
+`description`, `tags`, and `url`, in the model-selected order, strongest match
+first. The model always chooses the closest available references, even when the
+catalog contains no close match for the scene. Tags do not score or rank images.
 
-The pipeline creates `@/playbooks/artifacts/identity-seeds/<run-id>/`, calls
-`get_available_assets_tags` with `existing_tag: "identity-seed"`, and saves the
-complete discovered vocabulary in `available-tags.json`. A tool-capable agent
-receives the scene prompt and vocabulary and writes `selected-tags.json` as a
-JSON array, waiting for the file write to complete. Deterministic validation
-requires at least one available tag and
-excludes `identity-seed` itself; duplicate selections count once. Invalid JSON,
-unknown tags, and empty selections fail the run.
+The pipeline creates `@/playbooks/artifacts/identity-seeds/<run-id>/` and calls
+`media_list` with `tags: ["identity-seed"]`, `kind: "image"`, and only the `id`
+and `description` fields. It follows every page and saves the complete candidate
+catalog as `available-images.json`. The catalog uses the requesting user's media
+library and excludes audio, untagged images, and other users' media.
 
-The search uses `media_list` with required `tags: ["identity-seed"]`, the selected
-array as `keywords`, `kind: "image"`, and `limit: 3`. Each result must have the
-scope tag and at least one selected tag. Images rank by distinct matched tags,
-then newest first and ID. Tag discovery covers all media bearing the scope tag;
-the search returns images only. Both tools use the requesting user's media library.
+A tool-capable agent receives the scene prompt and the `{id, description}`
+catalog. It chooses exactly three best-matching identity references using the
+described face visibility, viewing angle, pose, expression, hairstyle, and
+clothing. The references need not depict the requested activity or setting. It
+writes `selected-image-ids.json` as a JSON array of three distinct candidate IDs,
+waiting for the write to complete. It never omits references because the scene
+has weak matches.
+
+Deterministic file validation reads the saved IDs, enforces exactly three unique
+IDs from the candidate catalog, and preserves their order. `media_get` resolves
+each selected image's current metadata and verifies that it remains an image
+with the `identity-seed` tag in the caller's library. The final response is built
+from those resolved records rather than model-written metadata.
 
 The final helper saves `result.json` and emits that same JSON as the playbook
 output. Its output is checkpointed before the orchestrator removes the run
@@ -400,7 +405,7 @@ has been acknowledged by the durable runner. Failed runs retain their folder
 and checkpoint for inspection; a new invocation receives a different run ID.
 
 Source: [orchestrator](../data/playbooks/identity-seeds/playbook.js),
-[tag-selection prompt](../data/playbooks/identity-seeds/select-tags.md), and
+[image-selection prompt](../data/playbooks/identity-seeds/select-images.md), and
 [file helpers](../data/playbooks/identity-seeds/files.mjs).
 
 ## Generate an image of Clara
@@ -419,10 +424,9 @@ the existing style text from Clara's visual profile.
 ```
 
 The playbook uses the caller's media library and calls `identity-seeds` unchanged
-as a durable child. It resolves the ranked results to local image paths with
-`media_get`, keeping their order. One to three references are accepted; zero
-references stop the run before generation. Its only agent work is the child's
-existing tag-selection prompt.
+as a durable child. It resolves the selected results to local image paths with
+`media_get`, keeping the order of all three references. Its only agent work is
+the child's description-based image-selection prompt.
 
 The supplied scene prompt is preserved verbatim, including whitespace. The
 pipeline appends the preset's exact instructions and ordered `<image1>`,
@@ -767,8 +771,9 @@ Use idempotent destination APIs and their own deduplication where necessary.
 
 The worker compares the stored definition hash before resuming started work.
 A changed definition fails recovery instead of guessing. The hash covers the
-normalized ID, working-directory declaration, and step definitions; it does not
-hash every sibling script or prompt file. Keep the complete definition folder
+normalized ID, working-directory declaration, run-as scope, and step definitions,
+plus the source contents of folder scripts and Markdown prompts. Hidden runtime
+checkpoint directories and display metadata are excluded. Keep the complete definition folder
 stable while a run is in progress. Cancel and start a fresh run after substantial
 edits.
 
