@@ -53,6 +53,7 @@ switch (process.env.OPERATION) {
 	case "compose": {
 		const request = JSON.parse(process.env.REQUEST)
 		const images = JSON.parse(process.env.REFERENCES)
+		const settingImages = JSON.parse(process.env.SETTING_REFERENCES)
 		if (
 			!Array.isArray(images) ||
 			images.length !== 3 ||
@@ -60,18 +61,31 @@ switch (process.env.OPERATION) {
 			new Set(images.map((image) => image.id)).size !== 3
 		)
 			throw new Error("Video generation requires exactly three distinct identity reference images")
+		if (!Array.isArray(settingImages) || settingImages.length > 1)
+			throw new Error("Video generation accepts at most one home setting reference image")
+		const references = [...images, ...settingImages]
+		if (
+			references.some((image) => typeof image?.id !== "string" || !image.id) ||
+			new Set(references.map((image) => image.id)).size !== references.length
+		)
+			throw new Error("Video references must contain distinct image IDs")
 		const { profile } = request
 		const identity = profile.identity.split("<Picture 1>").join("<Picture 1>, <Picture 2> and <Picture 3>")
+		const sections = [
+			identity,
+			`Action and setting: ${request.prompt}`,
+			profile.style,
+			profile.anatomy,
+			profile.motion,
+		]
+		if (settingImages.length)
+			sections.push(
+				"<Picture 4>: Environment reference for Clara's home. Use the relevant room or garden, furnishings, materials and spatial arrangement for the requested scene. Place Clara naturally in this environment, following the requested action and camera framing. This image establishes the setting, not Clara's face or appearance; do not turn the references into additional subjects, panels or a collage, or use it as the opening frame. The reference does not prescribe the camera composition. Preserve the environment consistently throughout the clip.",
+			)
 		const args = {
 			...request.settings,
-			prompt: [
-				identity,
-				`Action and setting: ${request.prompt}`,
-				profile.style,
-				profile.anatomy,
-				profile.motion,
-			].join("\n\n"),
-			reference_images: images.map((image) => image.id),
+			prompt: sections.join("\n\n"),
+			reference_images: references.map((image) => image.id),
 		}
 		if (args.prompt.length > 16000) throw new Error("Combined prompt must be at most 16000 characters")
 		writeFileSync("generation-request.json", JSON.stringify(args))

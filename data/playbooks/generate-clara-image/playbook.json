@@ -1,6 +1,6 @@
 {
 	"name": "Generate an image of Clara",
-	"description": "Generate an image containing Clara using identity-seed references. Requires inputs.prompt, preserved verbatim. Optional inputs.style is a named preset; defaults to clara-anime. Returns the saved image attachment.",
+	"description": "Generate an image containing Clara using exactly three Clara identity-seed references, plus one automatically selected house environment reference for home scenes such as coffee at her table, her kitchen or garden. Explicit other locations keep their requested setting. Requires inputs.prompt, preserved verbatim; no manual reference selection needed. Optional inputs.style is a named preset; defaults to clara-anime. Returns the saved image attachment.",
 	"tags": ["REQUIRES-INPUT"],
 	"runAs": "caller",
 	"cwd": "@/playbooks/artifacts/{{playbook-id}}"

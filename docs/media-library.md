@@ -108,6 +108,14 @@ clothing, hairstyle and activity; they do not prescribe uses.
   Omitted fields are preserved; `description=""`, `people=[]`, or `tags=[]` clears the corresponding field.
   Person names and tags are trimmed and exact duplicates removed. At least one field is required.
 
+The Clara image and video playbooks select character references from images carrying
+both `identity-seed` and person `Clara`. Home environment references carry
+`identity-seed` and person `house`; the playbooks automatically choose the relevant
+home view from its description when the scene calls for it. House references
+supplement the three character references. Use descriptions that name the room,
+furniture and main objects; a `house-` filename alone does not make an image eligible.
+See [automatic home references](playbooks.md#automatic-home-references).
+
 These tools default to `wait` and follow normal capability discovery and tool
 permissions. Presets use `breathing:<cache-filename>` IDs.
 

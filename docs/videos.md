@@ -61,8 +61,11 @@ source layouts. The node's native temporal grid alignment still applies.
 ## Clara's visual profile
 
 The [generate-clara-video playbook](playbooks.md#generate-a-video-of-clara) uses
-three references selected by `identity-seeds` instead of the animation tool's
-fixed image. It applies this same profile's identity, style, anatomy, motion and
+three character references selected from person `Clara` by `identity-seeds`
+instead of the animation tool's fixed image. For home scenes it automatically
+appends one environment reference from person `house`, labeled `<Picture 4>`
+separately from Clara's appearance references. Explicit other locations retain
+their requested setting. It applies this same profile's identity, style, anatomy, motion and
 defaults, preserving the supplied scene wording. Inputs include duration, width,
 height and audio inclusion. The existing durable video job system returns the
 saved MP4 and preview metadata through `read_playbook_run`.

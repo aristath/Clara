@@ -136,6 +136,7 @@ identity-seeds/
 ├── playbook.js
 ├── playbook.json
 ├── select-images.md
+├── select-setting.md
 └── files.mjs
 ```
 
@@ -374,7 +375,8 @@ does not terminate Clara's server process.
 
 ## Identity images from a prompt
 
-The bundled `identity-seeds` playbook selects reference images by their descriptions:
+The bundled `identity-seeds` playbook selects owned reference images by their descriptions
+and separates candidate catalogs by the media library's person field:
 
 ```json
 {
@@ -384,16 +386,19 @@ The bundled `identity-seeds` playbook selects reference images by their descript
 ```
 
 Call `read_playbook_run` with the returned run ID to retrieve its final JSON
-array. It contains exactly three image records with `id`, `filename`,
+array. Its default purpose, `character`, and default person, `Clara`, return exactly
+three image records with `id`, `filename`,
 `description`, `tags`, and `url`, in the model-selected order, strongest match
 first. The model always chooses the closest available references, even when the
 catalog contains no close match for the scene. Tags do not score or rank images.
 
 The pipeline creates `@/playbooks/artifacts/identity-seeds/<run-id>/` and calls
-`media_list` with `tags: ["identity-seed"]`, `kind: "image"`, and only the `id`
+`media_list` with `tags: ["identity-seed"]`, `people: ["Clara"]`, `kind: "image"`, and only the `id`
 and `description` fields. It follows every page and saves the complete candidate
 catalog as `available-images.json`. The catalog uses the requesting user's media
-library and excludes audio, untagged images, and other users' media.
+library and excludes audio, untagged images, images without the specified person,
+and other users' media. Optional `inputs.person` selects another character's
+catalog using the same exact-label, case-insensitive filter.
 
 A tool-capable agent receives the scene prompt and the `{id, description}`
 catalog. It chooses exactly three best-matching identity references using the
@@ -406,7 +411,7 @@ has weak matches.
 Deterministic file validation reads the saved IDs, enforces exactly three unique
 IDs from the candidate catalog, and preserves their order. `media_get` resolves
 each selected image's current metadata and verifies that it remains an image
-with the `identity-seed` tag in the caller's library. The final response is built
+with the `identity-seed` tag and specified person in the caller's library. The final response is built
 from those resolved records rather than model-written metadata.
 
 The final helper saves `result.json` and emits that same JSON as the playbook
@@ -416,8 +421,48 @@ deleted. The runtime retains the checkpoint until the completed output event
 has been acknowledged by the durable runner. Failed runs retain their folder
 and checkpoint for inspection; a new invocation receives a different run ID.
 
+### Automatic home references
+
+The same selector supports `inputs.purpose: "home-setting"`, with person defaulting
+to `house`. Both Clara generation playbooks call this internally after selecting
+the three character references; Clara still makes just one generation playbook call
+with the original scene prompt. No setting argument or manual image IDs are required.
+
+The candidate query requires `identity-seed` and `people: ["house"]`. A separate
+setting-selection prompt judges whether the scene establishes Clara's own home or
+garden and, if it does, chooses the single most useful environment description:
+
+- Coffee at an unspecified table uses the home's dining-table/coffee-area view.
+- Washing dishes in her kitchen favors a view showing the sink.
+- Relaxing in her garden chair favors the hanging-chair garden view.
+- An explicit cafe, hotel, beach, someone else's home or other outside location
+  takes precedence over a domestic activity and receives no house reference.
+- An isolated mug or chair does not establish home; deliberately ambiguous,
+  abstract and unspecified portrait settings receive no house reference.
+
+This is model judgment from the scene and descriptions, not keyword matching or
+tag-count ranking. When home applies, it always chooses one closest available
+reference, even if the exact area or object is absent. A weak scene match does
+not justify skipping that reference.
+
+The agent writes `setting-selection.json` containing
+`{"use_home":true,"image_ids":["owned-house-image-id"]}` or, for another setting,
+`{"use_home":false,"image_ids":[]}`. Deterministic validation requires a boolean
+decision, exactly one candidate ID when true and none when false, then resolves
+and revalidates the metadata. The final output remains an array of image records:
+one for home, none for another setting. These records supplement the three Clara
+references rather than occupying their slots.
+
+If the caller has no tagged house images, the selector returns no environment
+reference without an agent call. Generation continues with the three Clara
+references; another user's house is never used. Character selection still requires
+three distinct eligible images. Existing assets must carry the appropriate person
+label (`Clara` or `house`) as well as `identity-seed`; filename prefixes alone do
+not establish eligibility. No metadata migration or automatic retagging is performed.
+
 Source: [orchestrator](../data/playbooks/identity-seeds/playbook.js),
-[image-selection prompt](../data/playbooks/identity-seeds/select-images.md), and
+[image-selection prompt](../data/playbooks/identity-seeds/select-images.md),
+[setting-selection prompt](../data/playbooks/identity-seeds/select-setting.md), and
 [file helpers](../data/playbooks/identity-seeds/files.mjs).
 
 ## Generate an image of Clara
@@ -435,14 +480,21 @@ the existing style text from Clara's visual profile.
 }
 ```
 
-The playbook uses the caller's media library and calls `identity-seeds` unchanged
-as a durable child. It resolves the selected results to local image paths with
-`media_get`, keeping the order of all three references. Its only agent work is
-the child's description-based image-selection prompt.
+The playbook uses the caller's media library and calls `identity-seeds` as two
+durable children: exactly three `Clara` character references, then the automatic
+`house` setting decision described above. It resolves the selected results to
+local image paths with `media_get`, preserving strongest-match-first character
+order and appending the single house reference when selected. Its only agent work
+is character selection and setting applicability/selection; there is no scene rewrite.
 
 The supplied scene prompt is preserved verbatim, including whitespace. The
 pipeline appends the preset's exact instructions and ordered `<image1>`,
-`<image2>`, etc. identity-reference roles. It does not rewrite wording, mood,
+`<image2>` and `<image3>` identity-reference roles. If selected, `<image4>` is
+explicitly an environment reference for the relevant room or garden, furnishings,
+materials and spatial arrangement. Clara is placed naturally there following the
+requested action and camera framing. The environment image is not treated as a
+reference for her face, an extra subject or a collage panel, and its camera
+composition need not be copied. The pipeline does not rewrite wording, mood,
 setting, action or composition. `generate_image` receives this prompt and the
 ordered `reference_paths`, with its normal generation settings.
 
@@ -461,11 +513,16 @@ Source: [orchestrator](../data/playbooks/generate-clara-image/playbook.js),
 ## Generate a video of Clara
 
 The bundled `generate-clara-video` playbook reuses `identity-seeds` to select
-exactly three character references in strongest-match-first order, then calls
+exactly three `Clara` character references in strongest-match-first order and
+automatically select one `house` environment reference for home scenes, then calls
 `generate_video`. It uses the same identity, style, anatomy and motion text as
 `generate_clara_animation` from `data/video/clara-visual-profile.json`. Only the
 identity reference labels change to cover `<Picture 1>`, `<Picture 2>` and
-`<Picture 3>`. The supplied scene wording and whitespace are preserved inside
+`<Picture 3>`. A selected house image is appended as `<Picture 4>` with separate
+environment instructions. It establishes the relevant surroundings and scene
+continuity, not Clara's appearance or a mandatory opening frame. External and
+deliberately ambiguous settings retain only the three character references.
+The supplied scene wording and whitespace are preserved inside
 the existing `Action and setting:` section. No intermediate image is generated.
 
 ```json
@@ -473,7 +530,7 @@ the existing `Action and setting:` section. No intermediate image is generated.
   "playbook_id": "generate-clara-video",
   "reasoning_effort": "low",
   "inputs": {
-    "prompt": "Clara slowly lifts a glass of iced water beneath an olive tree.",
+    "prompt": "Clara drinks coffee at the table.",
     "duration_seconds": 6,
     "width": 1024,
     "height": 608,
@@ -493,8 +550,9 @@ also forwarded to the existing generator. Its current sampler/scheduler checks
 and other backend limits remain authoritative; see [video generation](videos.md).
 
 The playbook runs as the caller, passing the selected owned image IDs directly
-to the video tool in their chosen order. The only agent work is identity-image
-selection. Profile instructions and settings are frozen in the checkpointed
+to the video tool in their chosen order: three character IDs, followed by a house
+ID when selected. The only agent work is character selection and the automatic
+home-setting decision/selection. Profile instructions and settings are frozen in the checkpointed
 prepare result. Working files live under
 `@/playbooks/artifacts/generate-clara-video/<run-id>/`.
 

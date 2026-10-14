@@ -16,13 +16,31 @@ function candidates() {
 	return images
 }
 function selection() {
-	const selected = readJson("selected-image-ids.json")
+	const home = process.env.PURPOSE === "home-setting"
+	let selected
+	if (home) {
+		const decision = readJson("setting-selection.json")
+		if (
+			!decision ||
+			typeof decision.use_home !== "boolean" ||
+			!Array.isArray(decision.image_ids) ||
+			decision.image_ids.length !== (decision.use_home ? 1 : 0)
+		)
+			throw new Error(
+				"Home selection requires use_home boolean and exactly one image ID when true, none when false",
+			)
+		selected = decision.image_ids
+	} else selected = readJson("selected-image-ids.json")
 	if (
 		!Array.isArray(selected) ||
-		selected.length !== 3 ||
+		(!home && selected.length !== 3) ||
 		!selected.every((id) => typeof id === "string" && id.trim())
 	)
-		throw new Error("Selected image IDs must be a JSON array of exactly three nonempty strings")
+		throw new Error(
+			home
+				? "Selected home image ID must be a nonempty string"
+				: "Selected image IDs must be a JSON array of exactly three nonempty strings",
+		)
 	if (new Set(selected).size !== selected.length) throw new Error("Selected image IDs must not contain duplicates")
 	const available = new Set(candidates().map((image) => image.id))
 	if (!selected.every((id) => available.has(id)))
@@ -32,7 +50,8 @@ function selection() {
 switch (process.env.OPERATION) {
 	case "prepare": {
 		const images = candidates()
-		if (!images.length) throw new Error("No identity-seed images are available")
+		if (!images.length && process.env.PURPOSE !== "home-setting")
+			throw new Error(`No identity-seed images are available for person ${process.env.PERSON}`)
 		console.log(JSON.stringify(images.map(({ id, description }) => ({ id, description }))))
 		break
 	}
