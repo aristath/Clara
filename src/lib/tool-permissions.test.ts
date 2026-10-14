@@ -61,17 +61,3 @@ describe("tool permissions", () => {
 		expect((permissions.profiles as Record<string, unknown>).autonomy).toBeUndefined()
 	})
 })
-
-it("retains the former tasks profile and renames its tool overrides", () => {
-	const permissions = normalizeToolPermissions({
-		profiles: {
-			tasks: { default: "deny", tools: { run_task: "allow", read_task_run: "deny" }, common: ["run_task"] },
-		},
-	})
-	expect(permissions.profiles.playbooks).toMatchObject({
-		default: "deny",
-		tools: { run_playbook: "allow", read_playbook_run: "deny" },
-		common: ["run_playbook"],
-	})
-	expect(permissions.profiles).not.toHaveProperty("tasks")
-})

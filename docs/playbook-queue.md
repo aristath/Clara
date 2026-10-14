@@ -14,12 +14,10 @@ its checkpoints. A changed playbook definition fails the resumed run instead of
 replaying against a different definition. Core shutdown aborts active runs and
 waits for the worker to drain.
 
-Legacy `enabled`, `schedule`, and `schedulePolicy` fields remain compatibility
-metadata for old definitions; they do not schedule or disable manual execution.
-Existing scheduler database records and historical runs are preserved, but
-cron/stale queue entries are never claimed or resumed.
-New databases do not create scheduler tables; the queue has no foreign key to
-scheduler records. The legacy `schedule_id` column remains the work source ID.
+The `enabled`, `schedule`, and `schedulePolicy` fields are definition metadata;
+they do not schedule or disable manual execution. The database has no scheduler
+tables or queue foreign key to scheduler records. The `schedule_id` column stores
+the work source ID.
 
 The explicit enqueue endpoint retains the original single-item, array, and
 `{ "items": [...] }` request forms, playbook inputs, title, deduplication key, and

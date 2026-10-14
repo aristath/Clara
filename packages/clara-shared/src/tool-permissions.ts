@@ -37,15 +37,6 @@ export function defaultToolPermissions(): ToolPermissionsSettings {
 	}
 }
 
-const legacyPlaybookTools = new Map([
-	["list_tasks", "list_playbooks"],
-	["run_task", "run_playbook"],
-	["read_task_run", "read_playbook_run"],
-])
-function canonicalPlaybookToolName(name: string): string {
-	return legacyPlaybookTools.get(name.trim()) ?? name.trim()
-}
-
 export function normalizeToolPermissions(input: unknown): ToolPermissionsSettings {
 	const raw = isRecord(input) ? input : {}
 	const rawProfiles = isRecord(raw.profiles) ? raw.profiles : {}
@@ -53,8 +44,7 @@ export function normalizeToolPermissions(input: unknown): ToolPermissionsSetting
 	const profiles: Partial<Record<ToolPermissionProfileId, ToolPermissionProfileSettings>> = {}
 
 	for (const profile of TOOL_PERMISSION_PROFILE_IDS) {
-		const compatible = rawProfiles[profile] ?? (profile === "playbooks" ? rawProfiles.tasks : undefined)
-		const rawProfile = isRecord(compatible) ? compatible : {}
+		const rawProfile = isRecord(rawProfiles[profile]) ? rawProfiles[profile] : {}
 		const fallback = defaults.profiles[profile] ?? defaultToolPermissionProfile(profile)
 		profiles[profile] = {
 			default: permissionValue(rawProfile.default, fallback.default),
@@ -63,7 +53,7 @@ export function normalizeToolPermissions(input: unknown): ToolPermissionsSetting
 				? [
 						...new Set(
 							rawProfile.common.flatMap((name: unknown) =>
-								typeof name === "string" && name.trim() ? [canonicalPlaybookToolName(name)] : [],
+								typeof name === "string" && name.trim() ? [name.trim()] : [],
 							),
 						),
 					]
@@ -99,8 +89,7 @@ function normalizeToolMap(
 	const tools: Record<string, ToolPermissionValue> = { ...fallback }
 	if (!isRecord(rawTools)) return tools
 	for (const [name, value] of Object.entries(rawTools)) {
-		const trimmed = canonicalPlaybookToolName(name)
-		if (trimmed !== name.trim() && Object.hasOwn(rawTools, trimmed)) continue
+		const trimmed = name.trim()
 		if (!trimmed) continue
 		const permission = maybePermissionValue(value)
 		if (permission) tools[trimmed] = permission

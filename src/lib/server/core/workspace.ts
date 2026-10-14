@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises"
 import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import type { Settings } from "$lib/types/settings"
 import { firstNonEmpty } from "@clara/shared"
 import { CLARA_DIR, PLAYBOOKS_DIR } from "./paths.ts"
@@ -48,16 +48,12 @@ export function expandPath(s: string, context: string | PathExpansionContext = d
 }
 
 export function expandBasePath(s: string): string {
-	return s
-		.replace(/@\/tasks(?=\/|$)/g, "@/playbooks")
-		.replace(/@\//g, `${CLARA_DIR}/`)
-		.replace(/~\//g, `${HOME_DIR}/`)
+	return s.replace(/@\//g, `${CLARA_DIR}/`).replace(/~\//g, `${HOME_DIR}/`)
 }
 
 export function expandPlaybookCwdPath(s: string, context: string | PathExpansionContext): string {
 	const resolved = normalizePathContext(context)
-	const canonical = s.replace(/\bTask_CWD\s*\(/g, "Playbook_CWD(").replace(/(?<![$\w{])TASK_CWD\b/g, "PLAYBOOK_CWD")
-	let expanded = canonical.replace(
+	let expanded = s.replace(
 		PLAYBOOK_CWD_RE,
 		(_match, _quote: string | undefined, explicitPlaybookId: string | undefined) =>
 			playbookCwdDir(explicitPlaybookId ?? requirePlaybookContext(resolved.playbookId), resolved),
@@ -121,11 +117,7 @@ export function defaultPlaybookCwd(playbookId: string): string {
 
 export function resolvePlaybookCwd(playbookId: string, cwd?: string): string {
 	const id = validatePlaybookId(playbookId)
-	const migratedCwd = cwd?.replace(join(dirname(PLAYBOOKS_DIR), "tasks") + "/", PLAYBOOKS_DIR + "/")
-	const compatibleCwd = migratedCwd
-		?.replace(/@\/tasks(?=\/|$)/g, "@/playbooks")
-		.replace(/\{\{\s*task-id\s*\}\}/g, "{{playbook-id}}")
-	const raw = (firstNonEmpty(compatibleCwd) ?? "@/playbooks/artifacts/{{playbook-id}}").replace(
+	const raw = (firstNonEmpty(cwd) ?? "@/playbooks/artifacts/{{playbook-id}}").replace(
 		/\{\{\s*playbook-id\s*\}\}/g,
 		id,
 	)

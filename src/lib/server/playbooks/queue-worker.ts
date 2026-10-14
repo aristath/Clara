@@ -2,7 +2,7 @@ import { getPlaybook } from "./definitions"
 import { loadSettings } from "../core/settings"
 import { startRunLog } from "../observability/run-logs"
 import { fireHook } from "./post-run-hook"
-import { legacyPlaybookContentHash, playbookContentHash } from "./hash"
+import { playbookContentHash } from "./hash"
 import { getAppHandle, type WorkItem } from "../core/app-db"
 import { runWithUserContext } from "../core/users"
 import { isManualPlaybookScheduleId } from "./queue"
@@ -77,12 +77,7 @@ async function runQueuedPlaybook(item: WorkItem) {
 					(existingPlaybookRun
 						? getAppHandle().listPlaybookRunSteps(existingPlaybookRun.id).length > 0
 						: false)
-				if (
-					existingPlaybookRun &&
-					hasExecutionHistory &&
-					existingPlaybookRun.playbookHash !== playbookHash &&
-					existingPlaybookRun.playbookHash !== legacyPlaybookContentHash(playbook)
-				) {
+				if (existingPlaybookRun && hasExecutionHistory && existingPlaybookRun.playbookHash !== playbookHash) {
 					error = existingPlaybookRun.playbookHash
 						? "Playbook definition changed since this run started; cannot resume automatically"
 						: "Playbook definition hash was not recorded before this run started; cannot resume automatically"

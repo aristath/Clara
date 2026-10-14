@@ -39,7 +39,7 @@ export function prepareAppStatements(db: DatabaseType) {
 		      updated_at = @now
 		  WHERE id = (
 		    SELECT id FROM work_queue
-		    WHERE status = 'queued' AND eligible_at <= @now AND schedule_id NOT GLOB 'playbook:*:cron' AND schedule_id NOT GLOB 'playbook:*:stale' AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
+		    WHERE status = 'queued' AND eligible_at <= @now
 		    ORDER BY priority DESC, created_at ASC
 		    LIMIT 1
 		  )
@@ -53,13 +53,13 @@ export function prepareAppStatements(db: DatabaseType) {
 		`),
 		getActiveWorkItemForPlaybook: db.prepare(`
 		  SELECT * FROM work_queue
-		  WHERE playbook_id = ? AND status IN ('queued', 'claimed', 'running') AND schedule_id NOT GLOB 'playbook:*:cron' AND schedule_id NOT GLOB 'playbook:*:stale' AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
+		  WHERE playbook_id = ? AND status IN ('queued', 'claimed', 'running')
 		  ORDER BY created_at ASC
 		  LIMIT 1
 		`),
 		listRunningWorkItems: db.prepare(`
 		  SELECT * FROM work_queue
-		  WHERE status IN ('claimed', 'running') AND schedule_id NOT GLOB 'playbook:*:cron' AND schedule_id NOT GLOB 'playbook:*:stale' AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
+		  WHERE status IN ('claimed', 'running')
 		  ORDER BY created_at ASC
 		`),
 		getActiveWorkItemByDedupeKey: db.prepare(`
@@ -92,7 +92,7 @@ export function prepareAppStatements(db: DatabaseType) {
 		      started_at = NULL,
 		      error = COALESCE(error, 'Process restarted before this playbook work finished; queued to resume'),
 		      updated_at = @now
-		  WHERE status IN ('claimed', 'running') AND schedule_id NOT GLOB 'playbook:*:cron' AND schedule_id NOT GLOB 'playbook:*:stale' AND schedule_id NOT GLOB 'task:*:cron' AND schedule_id NOT GLOB 'task:*:stale'
+		  WHERE status IN ('claimed', 'running')
 		  RETURNING id, schedule_id AS scheduleId
 		`),
 		getWorkItem: db.prepare(`SELECT * FROM work_queue WHERE id = ?`),
