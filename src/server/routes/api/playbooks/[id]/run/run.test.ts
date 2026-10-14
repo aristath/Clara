@@ -111,7 +111,7 @@ describe("/api/playbooks/[id]/run", () => {
 		expect(response.headers.get("X-Playbook-Run-Id")).toEqual(expect.any(String))
 		expect(createPlaybookRun).toHaveBeenCalledWith(
 			expect.objectContaining({
-				id: expect.any(String) as unknown as string,
+				id: expect.any(String) as unknown,
 				playbookId: "daily-research",
 				playbookHash: expect.stringMatching(/^sha256:/) as unknown as string,
 				mode: "manual",
@@ -120,13 +120,13 @@ describe("/api/playbooks/[id]/run", () => {
 				title: "Daily Research",
 				status: "queued",
 				inputs: { symbol: "AIR.EU" },
-				workItemId: expect.any(String) as unknown as string,
+				workItemId: expect.any(String) as unknown,
 			}),
 			expect.any(Number),
 		)
 		expect(enqueueManualPlaybookRun).toHaveBeenCalledWith(
 			expect.objectContaining({
-				id: expect.any(String) as unknown as string,
+				id: expect.any(String) as unknown,
 				playbookId: "daily-research",
 				playbookName: "Daily Research",
 				runAsUserId: "clara",
@@ -255,4 +255,35 @@ describe("/api/playbooks/[id]/run", () => {
 			}),
 		)
 	})
+})
+
+it("requires explicit receipt opt-in and preserves legacy SSE negotiation", async () => {
+	const { route } = await loadRoute()
+	const { LIVE_RECEIPT_HEADER } = await import("@clara/shared")
+	const event = (request: Request) => ({
+		params: { id: "daily-research" },
+		locals: { userId: "user-1" },
+		request,
+		url: new URL(request.url),
+		cookies: { get: () => undefined, set: () => undefined, delete: () => undefined },
+	})
+	const receipt = await route.POST(
+		event(
+			new Request("http://localhost/api/playbooks/daily-research/run", {
+				method: "POST",
+				headers: { "Content-Type": "application/json", [LIVE_RECEIPT_HEADER]: "1" },
+				body: "{}",
+			}),
+		),
+	)
+	expect(receipt.headers.get("content-type")).toContain("application/json")
+	expect(await receipt.json()).toMatchObject({ playbookRunId: expect.any(String) as unknown })
+	const legacy = route.GET(
+		event(
+			new Request("http://localhost/api/playbooks/daily-research/run", {
+				headers: { Accept: "application/json" },
+			}),
+		),
+	)
+	expect(legacy.status).toBe(204)
 })

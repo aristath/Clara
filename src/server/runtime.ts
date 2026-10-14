@@ -9,7 +9,7 @@ import {
 } from "./body-limit"
 import { withLocalServiceRequestMarker } from "./local-service-request"
 import { startBackgroundServices, stopBackgroundServices } from "./startup"
-import { attachTerminalServer } from "./terminal"
+import { attachAppWebSockets } from "./app-websockets"
 
 export interface ClaraServerHandle {
 	server: ServerType
@@ -51,7 +51,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 			if (options.log !== false) console.log(`Clara listening on http://${info.address}:${info.port}`)
 		},
 	)
-	const closeTerminals = attachTerminalServer(server)
+	const closeSockets = attachAppWebSockets(server)
 	startBackgroundServices()
 	let closing: Promise<void> | null = null
 	const closeHttpServer = () =>
@@ -69,7 +69,7 @@ export function startClaraServer(options: StartClaraServerOptions = {}): ClaraSe
 		close: () => {
 			closing ??= (async () => {
 				shuttingDown = true
-				closeTerminals()
+				closeSockets()
 				const httpClosed = closeHttpServer()
 				// Close persistent SSE/stream connections as well as idle keep-alives.
 				if ("closeAllConnections" in server) server.closeAllConnections()

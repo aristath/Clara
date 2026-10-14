@@ -120,6 +120,7 @@ export function getChatQueueState(sessionId: string) {
 	}
 	return {
 		messages: listQueuedChatMessages(sessionId),
+		historyRevision: chatStore().historyRevision(sessionId),
 		run: active ? { id: active.id, assistantMessageId: active.assistantMessageId, phase: active.phase } : null,
 		pendingSteerIds: [...pending],
 	}

@@ -796,7 +796,7 @@ interface ExecutionEventScope {
 export type ExecutionEvent =
 	| ({ type: "node:start"; id: string; label: string; summary?: string } & ExecutionEventScope)
 	| ({ type: "node:waiting"; id: string; label: string; reason: string } & ExecutionEventScope)
-	| ({ type: "node:token"; id: string; text: string } & ExecutionEventScope)
+	| ({ type: "node:token"; id: string; text: string; replace?: boolean } & ExecutionEventScope)
 	| ({ type: "node:complete"; id: string; label: string; output: string } & ExecutionEventScope)
 	| ({ type: "node:skip"; id: string; label: string } & ExecutionEventScope)
 	| ({ type: "node:warn"; id: string; label: string; warning: string } & ExecutionEventScope)
@@ -884,6 +884,7 @@ export type PlaybookLiveStreamEvent =
 	| ExecutionEvent
 	| { type: "error"; error: string }
 	| { type: "live-stream:truncated"; dropped: number }
+	| { type: "live-stream:reset" }
 
 export interface PlaybookRunViewState {
 	status: PlaybookRunStatus

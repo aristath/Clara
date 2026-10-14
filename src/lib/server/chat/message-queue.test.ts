@@ -709,6 +709,7 @@ it("reports active work even when no user queue receipt is visible", async () =>
 		.filter((row) => row.session_id === "a")
 		.map((row) => updateQueueRecord(row.id, { options: JSON.stringify({ goalResume: { id: "goal" } }) }))
 	expect(queue.getChatQueueState("a")).toEqual({
+		historyRevision: expect.any(String) as unknown,
 		messages: [],
 		run: { id: run.id, assistantMessageId: 42, phase: "preparing" },
 		pendingSteerIds: [],

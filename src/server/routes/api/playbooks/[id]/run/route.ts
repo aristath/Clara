@@ -1,6 +1,10 @@
-import { error, type RequestEvent } from "$lib/server/http-kit"
+import { LIVE_RECEIPT_HEADER } from "@clara/shared"
+import { playbookRunVisibleToUser } from "$lib/server/playbooks/access"
+import { getAppHandle } from "$lib/server/core/app-db"
+import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { DEFAULT_USER_ID } from "$lib/server/core/users"
 import {
+	activeStreamIdForPlaybook,
 	cancelManualPlaybookRun,
 	ManualPlaybookRunError,
 	startManualPlaybookRun,
@@ -29,6 +33,7 @@ export async function POST(event: RequestEvent) {
 			triggeringUserId: requestUserId(event),
 			body: await requestBody(event.request),
 		})
+		if (event.request.headers.get(LIVE_RECEIPT_HEADER) === "1") return json({ playbookRunId })
 		return streamManualPlaybookRunById(playbookRunId, { "X-Playbook-Run-Id": playbookRunId })
 	} catch (err) {
 		handleManualRunError(err)
@@ -39,6 +44,12 @@ export function DELETE({ params }: RequestEvent) {
 	return new Response(null, { status: cancelManualPlaybookRun(params.id) ? 204 : 404 })
 }
 
-export function GET({ params }: RequestEvent) {
+export function GET(event: RequestEvent) {
+	const { params, request } = event
+	if (request.headers.get(LIVE_RECEIPT_HEADER) === "1") {
+		const id = activeStreamIdForPlaybook(params.id)
+		const record = id ? getAppHandle().getPlaybookRun(id) : null
+		return json({ playbookRunId: record && playbookRunVisibleToUser(record, requestUserId(event)) ? id : null })
+	}
 	return streamManualPlaybookRun(params.id)
 }
