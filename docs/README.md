@@ -56,7 +56,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Tool jobs](tool-jobs.md) — wait/async policy, dependencies, recovery, and completion.
 - [Pipe](pipe.md), [generated operations](pipe-methods.md), and [wire spec](../packages/clara-pipe/SPEC.md).
 - [Voice](voice.md) — live ASR, speech, voices, wake handling, and service provisioning.
-- [Small decision model](slm.md) — B60 judge tool, structured output, and playbook use.
+- [Small language model](slm.md) — general text generation on the B60 and playbook use.
 - [Images](images.md) — Qwen generation/editing and owned attachments.
 - [Comic strips](comic-strips.md) — durable story generation and JSON manifests.
 - [Videos](videos.md) — general video generation and Clara's visual animations.

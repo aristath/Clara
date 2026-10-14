@@ -36,6 +36,6 @@ print(json.dumps(manifest))
 PY
 uv venv --python 3.12 --allow-existing "$slm_root/.venv"
 uv pip install --python "$slm_root/.venv/bin/python" \
-    'fastapi==0.115.12' 'uvicorn==0.34.2' 'httpx==0.28.1' 'jsonschema==4.23.0'
+    'fastapi==0.115.12' 'uvicorn==0.34.2' 'httpx==0.28.1'
 test -x "$HOME/llama.cpp-sycl/build-fast-b60/bin/llama-server"
 echo 'Verified model and installed SLM service dependencies. No model was loaded.'

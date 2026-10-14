@@ -212,9 +212,9 @@ explicitly passed to each prompt is added to that prompt. This is how a
 playbook avoids repeatedly returning every intermediate tool result to the
 calling chat.
 
-For quick decisions without a main-model turn, call `call_slm` through
-`toolResult()`. The [small decision model guide](slm.md#calling-from-a-playbook)
-shows schema-constrained output and a structured branching example.
+For text tasks without a main-model turn, call `call_slm` through
+`toolResult()`. The [small language model guide](slm.md#calling-from-a-playbook)
+shows caller-defined prompts and free-form responses.
 
 ```javascript
 const context = JSON.parse(

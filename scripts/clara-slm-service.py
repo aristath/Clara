@@ -1,9 +1,8 @@
-"""Local text-only judge with a warm burst cache and exclusive B60 admission."""
+"""Local text model with a warm burst cache and exclusive B60 admission."""
 
 import asyncio
 import ctypes
 import fcntl
-import json
 import os
 import re
 import signal
@@ -16,9 +15,7 @@ from pathlib import Path
 import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from jsonschema import Draft202012Validator
-from jsonschema.exceptions import ValidationError as SchemaValidationError
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 MODEL_ID = "qwen3.5-2b-mtp"
 ROOT = Path(os.environ.get("SLM_ROOT", str(Path.home() / "clara-slm-b60")))
@@ -39,49 +36,11 @@ DEADLINE_SECONDS = 110
 
 class Generate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    prompt: str = Field(min_length=1, max_length=48000)
-    system_prompt: str = Field(
-        default=(
-            "You are a concise decision assistant. "
-            "Follow the supplied task using only its evidence."
-        ),
-        min_length=1,
-        max_length=8000,
-    )
-    output_type: str = "json"
-    json_schema: dict | None = None
-    max_tokens: int = Field(default=256, ge=1, le=4096)
-    temperature: float = Field(default=0, ge=0, le=2)
-
-    @model_validator(mode="after")
-    def validate_output(self):
-        if not self.prompt.strip() or not self.system_prompt.strip():
-            raise ValueError("Prompts must not be blank")
-        if self.output_type not in ("json", "text"):
-            raise ValueError("output_type must be json or text")
-        if self.json_schema is not None:
-            if self.output_type != "json":
-                raise ValueError("json_schema requires output_type=json")
-            if len(json.dumps(self.json_schema)) > 16000:
-                raise ValueError("json_schema exceeds 16000 characters")
-
-            # Local inference schemas must be self-contained; never retrieve references.
-            def check(value):
-                if isinstance(value, dict):
-                    for key, item in value.items():
-                        if key in ("$ref", "$dynamicRef") and not str(item).startswith("#"):
-                            raise ValueError("Only local JSON schema references are supported")
-                        check(item)
-                elif isinstance(value, list):
-                    for item in value:
-                        check(item)
-
-            check(self.json_schema)
-            try:
-                Draft202012Validator.check_schema(self.json_schema)
-            except Exception as error:
-                raise ValueError("Invalid JSON schema") from error
-        return self
+    prompt: str = Field(min_length=1)
+    system_prompt: str | None = None
+    max_tokens: int | None = Field(default=None, ge=1)
+    temperature: float | None = Field(default=None, ge=0)
+    thinking: bool = False
 
 
 async def settle(awaitable):
@@ -182,11 +141,7 @@ class Backend:
             "--spec-draft-n-max",
             "3",
             "--jinja",
-            "--reasoning",
-            "off",
             "--no-webui",
-            "--chat-template-kwargs",
-            '{"enable_thinking":false}',
             "--no-warmup",
             "--no-context-shift",
         ]
@@ -220,52 +175,41 @@ class Backend:
                     httpx.AsyncClient(trust_env=False, timeout=90) as client,
                 ):
                     await self.start(client)
-                    messages = [{"role": "system", "content": data.system_prompt}]
-                    if data.output_type == "json":
-                        messages[0]["content"] += " Return only a JSON object."
+                    messages = []
+                    if data.system_prompt is not None:
+                        messages.append({"role": "system", "content": data.system_prompt})
                     messages.append({"role": "user", "content": data.prompt})
                     payload = {
                         "model": MODEL_ID,
                         "messages": messages,
                         "stream": False,
-                        "max_tokens": data.max_tokens,
-                        "temperature": data.temperature,
-                        "seed": 0,
                         "cache_prompt": False,
-                        "chat_template_kwargs": {"enable_thinking": False},
+                        "chat_template_kwargs": {"enable_thinking": data.thinking},
                     }
-                    if data.output_type == "json":
-                        payload["response_format"] = (
-                            {
-                                "type": "json_schema",
-                                "json_schema": {
-                                    "name": "decision",
-                                    "strict": True,
-                                    "schema": data.json_schema,
-                                },
-                            }
-                            if data.json_schema is not None
-                            else {"type": "json_object"}
-                        )
+                    for key in ("max_tokens", "temperature"):
+                        value = getattr(data, key)
+                        if value is not None:
+                            payload[key] = value
                     response = await client.post(f"{BACKEND}/v1/chat/completions", json=payload)
                     response.raise_for_status()
                     result = response.json()
                     choice = result["choices"][0]
-                    if choice["finish_reason"] != "stop":
-                        raise ValueError("SLM output was truncated or did not finish normally")
-                    content = choice["message"].get("content")
-                    if not isinstance(content, str) or not content.strip():
-                        raise ValueError("SLM returned no final answer")
-                    output = json.loads(content) if data.output_type == "json" else content.strip()
-                    if data.output_type == "json":
-                        if not isinstance(output, dict):
-                            raise ValueError("SLM did not return a JSON object")
-                        if data.json_schema is not None:
-                            Draft202012Validator(data.json_schema).validate(output)
+                    message = choice["message"]
+                    content = message.get("content")
+                    if content is None:
+                        content = ""
+                    if not isinstance(content, str):
+                        raise ValueError("SLM backend returned a non-text message")
                     self.last_used = time.monotonic()
                     return {
                         "model": MODEL_ID,
-                        "output": output,
+                        "output": content,
+                        "finish_reason": choice.get("finish_reason"),
+                        **(
+                            {"reasoning": message["reasoning_content"]}
+                            if isinstance(message.get("reasoning_content"), str)
+                            else {}
+                        ),
                         "usage": {
                             key: result["usage"][key]
                             for key in ("prompt_tokens", "completion_tokens")
@@ -351,17 +295,13 @@ async def generate(request: Request, data: Generate):
         raise HTTPException(
             502,
             f"SLM native backend rejected the request (HTTP {error.response.status_code}); "
-            "check the context budget and JSON schema",
-        ) from error
-    except (json.JSONDecodeError, SchemaValidationError) as error:
-        raise HTTPException(
-            502, "SLM output was invalid JSON or did not match json_schema"
+            "check the native backend log for details",
         ) from error
     except ValueError as error:
         raise HTTPException(502, str(error)) from error
     except Exception as error:
         # Input/prompt contents are never written to the service journal.
-        raise HTTPException(502, "SLM inference failed or output was invalid") from error
+        raise HTTPException(502, "SLM inference failed") from error
 
 
 @app.post("/release")

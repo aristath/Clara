@@ -7,7 +7,6 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import httpx
-from jsonschema.exceptions import ValidationError as SchemaValidationError
 from pydantic import ValidationError
 
 spec = importlib.util.spec_from_file_location(
@@ -20,12 +19,11 @@ spec.loader.exec_module(slm)
 class ValidationTests(unittest.TestCase):
     def test_invalid_contracts(self):
         for value in (
-            {"prompt": " "},
+            {"prompt": ""},
             {"prompt": "x", "max_tokens": True},
-            {"prompt": "x", "output_type": "text", "json_schema": {}},
-            {"prompt": "x", "json_schema": {"$ref": "http://example.com/schema"}},
-            {"prompt": "x", "json_schema": {"type": "invalid"}},
-            {"prompt": "x", "tools": []},
+            {"prompt": "x", "max_tokens": 0},
+            {"prompt": "x", "thinking": "true"},
+            {"prompt": "x", "system_prompt": 42},
         ):
             with self.subTest(value=value), self.assertRaises(ValidationError):
                 slm.Generate(**value)
@@ -56,68 +54,72 @@ class GenerationTests(unittest.IsolatedAsyncioTestCase):
         self.backend.stop = AsyncMock()
         self.payloads = []
 
-    def client(self, content='{"accept":true}', finish="stop"):
+    def client(self, content="A free-form response", finish="stop", reasoning=None):
         def respond(request):
             self.payloads.append(json.loads(request.content))
             return httpx.Response(
                 200,
                 json={
-                    "choices": [{"finish_reason": finish, "message": {"content": content}}],
+                    "choices": [
+                        {
+                            "finish_reason": finish,
+                            "message": {"content": content, "reasoning_content": reasoning},
+                        }
+                    ],
                     "usage": {"prompt_tokens": 12, "completion_tokens": 5},
                 },
             )
 
         return httpx.AsyncClient(transport=httpx.MockTransport(respond))
 
-    async def test_schema_constrained_stateless_request(self):
-        schema = {
-            "type": "object",
-            "properties": {"accept": {"type": "boolean"}},
-            "required": ["accept"],
-            "additionalProperties": False,
-        }
+    async def test_no_injected_task_or_format(self):
         with patch.object(slm.httpx, "AsyncClient", return_value=self.client()):
-            result = await self.backend.generate(
-                slm.Generate(prompt="Judge this", json_schema=schema)
-            )
-        self.assertEqual(result["output"], {"accept": True})
+            result = await self.backend.generate(slm.Generate(prompt="Write a poem"))
+        self.assertEqual(result["output"], "A free-form response")
         payload = self.payloads[0]
+        self.assertEqual(payload["messages"], [{"role": "user", "content": "Write a poem"}])
         self.assertFalse(payload["cache_prompt"])
-        self.assertFalse(payload["chat_template_kwargs"]["enable_thinking"])
-        self.assertEqual(payload["response_format"]["json_schema"]["schema"], schema)
-        self.assertEqual(len(payload["messages"]), 2)
-        self.assertNotIn("tools", payload)
+        for key in ("response_format", "max_tokens", "temperature", "seed"):
+            self.assertNotIn(key, payload)
 
-    async def test_invalid_or_truncated_verdict_stops_native_worker(self):
+    async def test_caller_controls_and_reasoning_are_preserved(self):
+        with patch.object(
+            slm.httpx, "AsyncClient", return_value=self.client("Answer", reasoning="Thoughts")
+        ):
+            result = await self.backend.generate(
+                slm.Generate(
+                    prompt="Explain",
+                    system_prompt="Be creative",
+                    max_tokens=8192,
+                    temperature=0.7,
+                    thinking=True,
+                )
+            )
+        self.assertEqual(result["reasoning"], "Thoughts")
+        payload = self.payloads[0]
+        self.assertEqual(payload["messages"][0], {"role": "system", "content": "Be creative"})
+        self.assertEqual(payload["max_tokens"], 8192)
+        self.assertEqual(payload["temperature"], 0.7)
+        self.assertTrue(payload["chat_template_kwargs"]["enable_thinking"])
+
+    async def test_any_text_and_finish_reason_are_returned_verbatim(self):
         for content, finish in [
-            ("{}", "length"),
+            ("{incomplete", "length"),
             ("not json", "stop"),
             ("[]", "stop"),
+            ("name,score\nAlex,7\n", "stop"),
+            ("  yes\n", "stop"),
             ("", "stop"),
+            (None, "length"),
         ]:
             with self.subTest(content=content, finish=finish):
-                self.backend.stop.reset_mock()
-                with (
-                    patch.object(
-                        slm.httpx, "AsyncClient", return_value=self.client(content, finish)
-                    ),
-                    self.assertRaises(ValueError),
+                with patch.object(
+                    slm.httpx, "AsyncClient", return_value=self.client(content, finish)
                 ):
-                    await self.backend.generate(slm.Generate(prompt="Judge"))
-                self.backend.stop.assert_awaited_once()
-
-    async def test_schema_violation_is_not_returned_as_a_decision(self):
-        schema = {
-            "type": "object",
-            "required": ["accept"],
-            "properties": {"accept": {"type": "boolean"}},
-        }
-        with (
-            patch.object(slm.httpx, "AsyncClient", return_value=self.client('{"accept":"yes"}')),
-            self.assertRaises(SchemaValidationError),
-        ):
-            await self.backend.generate(slm.Generate(prompt="Judge", json_schema=schema))
-        self.backend.stop.assert_awaited_once()
+                    result = await self.backend.generate(slm.Generate(prompt="Anything"))
+                self.assertEqual(result["output"], content if content is not None else "")
+                self.assertEqual(result["finish_reason"], finish)
+                self.backend.stop.assert_not_awaited()
 
     async def test_cancellation_waits_for_cleanup_before_releasing_request(self):
         entered = asyncio.Event()
