@@ -263,7 +263,7 @@ it("publishes completed video and preview as user-owned assets", async () => {
 	expect(result).toMatchObject({
 		ok: true,
 		attachments: [{ assetId: "video.mp4" }],
-		data: { thumbnail_asset_id: "video-preview.png" },
+		data: { asset_id: "video.mp4", url: "/api/assets/video.mp4", thumbnail_asset_id: "video-preview.png" },
 	})
 	expect(saveAssetFile).toHaveBeenCalledWith("/output/video.mp4", "video.mp4", "video/mp4", {
 		tool: "generate_video",

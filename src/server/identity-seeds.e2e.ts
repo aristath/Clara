@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
@@ -20,6 +20,17 @@ const png = Buffer.from(
 	"base64",
 )
 const generations: import("$lib/server/integrations/imagegen").ImageGenerationInput[] = []
+const mp4 = Buffer.from(
+	"AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAM6bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAPoAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAmR0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAPoAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAD6AAAAAAABAAAAAAHcbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAwAAAADABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABh21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUdzdGJsAAAAt3N0c2QAAAAAAAAAAQAAAKdhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFUxhdmM2Mi4yOC4xMDMgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAK/+EAFmdCwAraJbARAAADAAEAAAMAMA8SJqABAARozg/IAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAUqAAAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAYAAAIAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAYAAAABAAAALHN0c3oAAAAAAAAAAAAAAAYAAAJoAAAACQAAAAkAAAAJAAAACQAAAAkAAAAUc3RjbwAAAAAAAAABAAADagAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjIuMTIuMTAzAAAACGZyZWUAAAKdbWRhdAAAAlQGBf//UNxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjUgcjMyMjIgYjM1NjA1YSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0xIGRlYmxvY2s9MDowOjAgYW5hbHlzZT0wOjAgbWU9ZGlhIHN1Ym1lPTAgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MCBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTAgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9MCB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0wIHdlaWdodHA9MCBrZXlpbnQ9MjUwIGtleWludF9taW49MjQgc2NlbmVjdXQ9MCBpbnRyYV9yZWZyZXNoPTAgcmM9Y3JmIG1idHJlZT0wIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTAAgAAAAAxliIQ6JigACQLJ114AAAAFQZogJosAAAAFQZpAKosAAAAFQZpgKosAAAAFQZqAKosAAAAFQZqgKos=",
+	"base64",
+)
+const videoGenerations: import("$lib/server/integrations/videogen").VideoRequest[] = []
+const videoReceipts = new Map<string, import("$lib/server/integrations/videogen").VideoJob>()
+const videoCancellations: string[] = []
+let holdVideo = false
+let unknownVideo = false
+let videoPollFailures = 0
+let denyVideo = false
 let denyGeneration = false
 let unknownGeneration = false
 
@@ -51,7 +62,10 @@ beforeAll(async () => {
 					profiles: {
 						playbooks: {
 							default: "allow",
-							tools: denyGeneration ? { generate_image: "deny" } : {},
+							tools: {
+								...(denyGeneration ? { generate_image: "deny" } : {}),
+								...(denyVideo ? { generate_video: "deny" } : {}),
+							},
 							common: ["write_file"],
 						},
 					},
@@ -156,6 +170,54 @@ beforeAll(async () => {
 			},
 		}
 	})
+	vi.doMock("$lib/server/integrations/videogen", async () => ({
+		...(await vi.importActual<typeof import("$lib/server/integrations/videogen")>(
+			"$lib/server/integrations/videogen",
+		)),
+		submitVideo: (input: import("$lib/server/integrations/videogen").VideoRequest) => {
+			videoGenerations.push(structuredClone(input))
+			const directory = join(root, "video-backend", input.id)
+			mkdirSync(directory, { recursive: true })
+			writeFileSync(join(directory, "video.mp4"), mp4)
+			writeFileSync(join(directory, "frame.png"), png)
+			writeFileSync(join(directory, "prompt.txt"), input.prompt + "\n")
+			writeFileSync(join(directory, "settings.json"), JSON.stringify(input))
+			const job: import("$lib/server/integrations/videogen").VideoJob = {
+				id: input.id,
+				status: "queued",
+				result: {
+					video_path: join(directory, "video.mp4"),
+					thumbnail_path: join(directory, "frame.png"),
+					report_path: join(directory, "report.json"),
+					width: input.width,
+					height: input.height,
+					duration_seconds: input.duration_seconds,
+					include_audio: input.include_audio,
+				},
+			}
+			videoReceipts.set(input.id, job)
+			return Promise.resolve(job)
+		},
+		videoJobStatus: (id: string) => {
+			const job = videoReceipts.get(id)
+			if (!job) return Promise.resolve(null)
+			if (videoPollFailures > 0) {
+				videoPollFailures--
+				return Promise.reject(new Error("Temporary video observation failure"))
+			}
+			if (job.status === "queued" && !holdVideo) {
+				job.status = unknownVideo ? "unknown" : "succeeded"
+				if (unknownVideo) job.error = "Video result is uncertain"
+			}
+			return Promise.resolve(structuredClone(job))
+		},
+		cancelVideo: (id: string) => {
+			videoCancellations.push(id)
+			const job = videoReceipts.get(id)
+			if (job) job.status = "cancelled"
+			return Promise.resolve()
+		},
+	}))
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	const { saveAssetBuffer, getAssetPath } = await import("$lib/server/chat/assets")
 	const { updateMedia } = await import("$lib/server/chat/media-library")
@@ -216,6 +278,7 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/integrations/llm")
 	vi.doUnmock("$lib/server/observability/run-logs")
 	vi.doUnmock("$lib/server/integrations/imagegen")
+	vi.doUnmock("$lib/server/integrations/videogen")
 	if (root) rmSync(root, { recursive: true, force: true })
 })
 
@@ -471,13 +534,18 @@ it("fails a missing scene prompt before invoking the agent or creating a run wor
 	expect(existsSync(join(root, "playbooks/artifacts/identity-seeds", failed.runId))).toBe(false)
 })
 
-async function generateClara(inputs: Record<string, string>, userId = "user-1", reasoningEffort?: string) {
+async function generateClara(
+	inputs: Record<string, string | number | boolean>,
+	userId = "user-1",
+	reasoningEffort?: string,
+	playbookId = "generate-clara-image",
+) {
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	return runWithUserContext(userId, async () => {
 		const { callBuiltinTool } = await import("$lib/server/tools/registry")
 		const { getAppHandle } = await import("$lib/server/core/app-db")
 		const started = (await callBuiltinTool("run_playbook", {
-			playbook_id: "generate-clara-image",
+			playbook_id: playbookId,
 			reasoning_effort: reasoningEffort,
 			inputs,
 		})) as ToolResult
@@ -705,6 +773,313 @@ it("retains an uncertain generation receipt instead of submitting a duplicate on
 		expect(errors.join(" ")).toContain("uncertain")
 		expect(generations).toHaveLength(before)
 	})
+})
+
+async function generateClaraVideo(inputs: Record<string, string | number | boolean>) {
+	return generateClara(inputs, "user-1", "low", "generate-clara-video")
+}
+
+it("generates a caller-owned video from exactly three selected seeds with the original visual profile and no image generation", async () => {
+	selection = JSON.stringify([ids.third, ids.zero, ids.best])
+	const scene = "  Clara slowly writes in her notebook.\nA quiet, wistful evening.  "
+	const before = videoGenerations.length,
+		imageBefore = generations.length,
+		agentBefore = requests.length
+	const completed = await generateClaraVideo({ prompt: scene })
+	expect(completed.result).toMatchObject({
+		ok: true,
+		data: { status: "succeeded", final: true },
+		attachments: [{ assetId: expect.any(String) as unknown, alt: "Generated video of Clara" }],
+	})
+	expect(videoGenerations).toHaveLength(before + 1)
+	expect(generations).toHaveLength(imageBefore)
+	const generated = videoGenerations[before]
+	expect(generated).toMatchObject({
+		width: 1024,
+		height: 608,
+		duration_seconds: 4,
+		steps: 5,
+		include_audio: true,
+		guidance: 1,
+		reference_image_size: "match",
+	})
+	expect(generated.reference).toBeUndefined()
+	expect(generated.reference_images?.map((image) => Buffer.from(image.base64, "base64"))).toEqual(
+		[assetPaths.third, assetPaths.zero, assetPaths.best].map((path) => readFileSync(path)),
+	)
+	const { appRoot } = await import("$lib/server/core/app-root")
+	const profile = JSON.parse(readFileSync(join(appRoot(), "data/video/clara-visual-profile.json"), "utf8")) as Record<
+		string,
+		string
+	>
+	expect(generated.prompt).toBe(
+		[
+			profile.identity.replaceAll("<Picture 1>", "<Picture 1>, <Picture 2> and <Picture 3>"),
+			`Action and setting: ${scene}`,
+			profile.style,
+			profile.anatomy,
+			profile.motion,
+		].join("\n\n"),
+	)
+	expect(requests.length - agentBefore).toBe(2)
+	for (const request of requests.slice(agentBefore)) expect(request.reasoning_effort).toBe("low")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	await runWithUserContext("user-1", async () => {
+		const { getAsset, getAssetLocalPath } = await import("$lib/server/chat/assets")
+		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+		const assetId = completed.result.attachments![0].assetId
+		const asset = getAsset(assetId)!
+		expect(asset.mimeType).toBe("video/mp4")
+		expect(readFileSync(getAssetLocalPath(assetId))).toEqual(mp4)
+		expect(completed.result.data?.output).toMatchObject({
+			asset_id: assetId,
+			url: asset.url,
+			video_job_id: generated.id,
+			width: 1024,
+			height: 608,
+			duration_seconds: 4,
+			include_audio: true,
+			thumbnail_asset_id: expect.any(String) as unknown,
+		})
+		const job = getToolJobExecutor()
+			.store.list()
+			.find((job) => job.name === "generate_video" && job.owner.runId === completed.runId)!
+		expect(job.status).toBe("succeeded")
+		expect(job.mode).toBe("wait")
+		expect(job.owner).toMatchObject({ userId: "user-1", profile: "playbooks" })
+		expect(job.resources).toContain("host:gpu-b60")
+	})
+	const { getAppHandle } = await import("$lib/server/core/app-db")
+	expect(getAppHandle().getPlaybookRun(completed.child!.runId)).toMatchObject({
+		playbookId: "identity-seeds",
+		reasoningEffort: "low",
+		runAsUserId: "user-1",
+	})
+	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-video", completed.runId))).toBe(false)
+	await runWithUserContext("user-2", async () => {
+		const { callBuiltinTool } = await import("$lib/server/tools/registry")
+		const other = await callBuiltinTool("read_playbook_run", { run_id: completed.runId })
+		expect(other).toMatchObject({ ok: false })
+	})
+})
+
+it("forwards numeric duration and resolution, explicit silent audio, and existing sampler settings", async () => {
+	selection = "default"
+	const completed = await generateClaraVideo({
+		prompt: "Clara waves",
+		duration_seconds: 6,
+		width: 768,
+		height: 768,
+		include_audio: false,
+		steps: 8,
+		guidance: 1.5,
+		seed: 42,
+		sampler: "euler",
+		scheduler: "simple",
+		negative_prompt: "blurry",
+		reference_image_size: "max",
+	})
+	expect(completed.result.ok).toBe(true)
+	expect(videoGenerations.at(-1)).toMatchObject({
+		duration_seconds: 6,
+		width: 768,
+		height: 768,
+		include_audio: false,
+		steps: 8,
+		guidance: 1.5,
+		seed: 42,
+		sampler: "euler",
+		scheduler: "simple",
+		negative_prompt: "blurry",
+		reference_image_size: "max",
+	})
+	expect(completed.result.data?.output).toMatchObject({
+		width: 768,
+		height: 768,
+		duration_seconds: 6,
+		include_audio: false,
+	})
+})
+
+const invalidVideoInputs: Record<string, string | number | boolean>[] = [
+	{ duration_seconds: 0 },
+	{ duration_seconds: 1.1 },
+	{ width: 1000 },
+	{ height: "broken" },
+	{ include_audio: "no" },
+	{ width: 16416 },
+]
+it.each(invalidVideoInputs)("rejects invalid video inputs before selection and video submission %j", async (inputs) => {
+	const before = videoGenerations.length,
+		agentBefore = requests.length
+	const failed = await generateClaraVideo({ prompt: "Clara waves", ...inputs })
+	expect(failed.result.ok).toBe(false)
+	expect(failed.child).toBeUndefined()
+	expect(videoGenerations).toHaveLength(before)
+	expect(requests).toHaveLength(agentBefore)
+})
+
+it("rejects missing prompts, invalid seeds, and denied video permissions without starting a video", async () => {
+	const before = videoGenerations.length
+	const missing = await generateClaraVideo({ prompt: "" })
+	expect(missing.result.ok).toBe(false)
+	expect(existsSync(join(root, "playbooks/artifacts/generate-clara-video", missing.runId))).toBe(false)
+	selection = JSON.stringify(["invented", ids.best, ids.second])
+	expect((await generateClaraVideo({ prompt: "Clara waves" })).result.ok).toBe(false)
+	selection = "default"
+	denyVideo = true
+	try {
+		const denied = await generateClaraVideo({ prompt: "Clara waves" })
+		expect(denied.result.text).toContain('Tool "generate_video" is denied')
+	} finally {
+		denyVideo = false
+	}
+	expect(videoGenerations).toHaveLength(before)
+})
+
+it("recovers video and seed results after cleanup even when parent checkpoints are missing", async () => {
+	selection = "default"
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	await runWithUserContext("user-1", async () => {
+		const { getAppHandle } = await import("$lib/server/core/app-db")
+		const { getPlaybook } = await import("$lib/server/playbooks/definitions")
+		const { executePlaybook } = await import("$lib/server/playbooks/executor")
+		const { loadSettings } = await import("$lib/server/core/settings")
+		const runId = "video-recovery-probe",
+			definition = getPlaybook("generate-clara-video")!,
+			settings = await loadSettings()
+		getAppHandle().createPlaybookRun({
+			id: runId,
+			playbookId: definition.id,
+			mode: "manual",
+			runAsUserId: "user-1",
+			inputs: { prompt: "Clara waves" },
+		})
+		const invoke = () =>
+			executePlaybook(
+				definition,
+				settings,
+				undefined,
+				undefined,
+				{ prompt: "Clara waves" },
+				"medium",
+				undefined,
+				{ runId },
+			)
+		const first = invoke()
+		let event = await first.next()
+		while (!event.done && event.value.type !== "node:complete") event = await first.next()
+		if (event.done || event.value.type !== "node:complete") throw new Error("Video playbook did not complete")
+		const output = event.value.output
+		await first.return(undefined)
+		const checkpoint = join(root, "playbooks/artifacts/generate-clara-video/.work", `orchestrator.${runId}.json`)
+		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
+		delete cache["call:1"]
+		delete cache["call:3"]
+		delete cache["call:4"]
+		writeFileSync(checkpoint, JSON.stringify(cache))
+		const before = videoGenerations.length,
+			agentBefore = requests.length
+		let replayed: string | undefined
+		for await (const item of invoke()) if (item.type === "node:complete") replayed = item.output
+		expect(replayed).toBe(output)
+		expect(videoGenerations).toHaveLength(before)
+		expect(requests).toHaveLength(agentBefore)
+		expect(existsSync(checkpoint)).toBe(false)
+		expect(existsSync(join(root, "playbooks/artifacts/generate-clara-video", runId))).toBe(false)
+	})
+})
+
+it("retains an uncertain video receipt and does not resubmit on recovery", async () => {
+	selection = "default"
+	unknownVideo = true
+	let failed: Awaited<ReturnType<typeof generateClaraVideo>>
+	try {
+		failed = await generateClaraVideo({ prompt: "Clara waves" })
+	} finally {
+		unknownVideo = false
+	}
+	expect(failed.result.ok).toBe(false)
+	expect(failed.result.text).toContain("uncertain")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	await runWithUserContext("user-1", async () => {
+		const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+		const job = getToolJobExecutor()
+			.store.list()
+			.find((job) => job.name === "generate_video" && job.owner.runId === failed.runId)!
+		expect(job.status).toBe("unknown")
+		const checkpoint = join(
+			root,
+			"playbooks/artifacts/generate-clara-video/.work",
+			`orchestrator.${failed.runId}.json`,
+		)
+		const cache = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<string, string>
+		delete cache["call:3"]
+		writeFileSync(checkpoint, JSON.stringify(cache))
+		const before = videoGenerations.length
+		const { executePlaybook } = await import("$lib/server/playbooks/executor")
+		const { getPlaybook } = await import("$lib/server/playbooks/definitions")
+		const { loadSettings } = await import("$lib/server/core/settings")
+		const errors: string[] = []
+		for await (const item of executePlaybook(
+			getPlaybook("generate-clara-video")!,
+			await loadSettings(),
+			undefined,
+			undefined,
+			{ prompt: "Clara waves" },
+			"low",
+			undefined,
+			{ runId: failed.runId },
+		))
+			if (item.type === "node:error") errors.push(item.error)
+		expect(errors.join(" ")).toContain("uncertain")
+		expect(videoGenerations).toHaveLength(before)
+	})
+})
+
+it("retries transient video observations without resubmitting the generation", async () => {
+	selection = "default"
+	const before = videoGenerations.length
+	videoPollFailures = 1
+	const completed = await generateClaraVideo({ prompt: "Clara waves" })
+	expect(completed.result.ok).toBe(true)
+	expect(videoGenerations).toHaveLength(before + 1)
+})
+
+it("cancels the pending backend job when the video playbook is stopped", async () => {
+	selection = "default"
+	holdVideo = true
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	try {
+		await runWithUserContext("user-1", async () => {
+			const { callBuiltinTool } = await import("$lib/server/tools/registry")
+			const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+			const { cancelManualPlaybookRun } = await import("$lib/server/playbooks/manual-runs")
+			const started = (await callBuiltinTool("run_playbook", {
+				playbook_id: "generate-clara-video",
+				inputs: { prompt: "Clara waves" },
+			})) as ToolResult
+			const runId = String(started.data?.runId)
+			const executor = getToolJobExecutor()
+			let job: import("$lib/server/tools/jobs/store").ToolJob | undefined
+			for (let attempt = 0; attempt < 500; attempt++) {
+				job = executor.store.list().find((item) => item.name === "generate_video" && item.owner.runId === runId)
+				if (job?.status === "pending") break
+				await new Promise((resolve) => setTimeout(resolve, 10))
+			}
+			expect(job?.status).toBe("pending")
+			expect(cancelManualPlaybookRun("generate-clara-video")).toBe(true)
+			const result = (await callBuiltinTool("read_playbook_run", {
+				run_id: runId,
+				wait_seconds: 10,
+			})) as ToolResult
+			expect(result.data?.status).toBe("cancelled")
+			expect(videoCancellations).toContain(job!.id)
+			expect(videoReceipts.get(job!.id)?.status).toBe("cancelled")
+		})
+	} finally {
+		holdVideo = false
+	}
 })
 
 it("reports an empty identity-image catalog before invoking the agent", async () => {

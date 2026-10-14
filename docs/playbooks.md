@@ -458,6 +458,62 @@ Source: [orchestrator](../data/playbooks/generate-clara-image/playbook.js),
 [file helpers](../data/playbooks/generate-clara-image/files.mjs), and
 [anime preset](../data/image-styles/clara-anime.json).
 
+## Generate a video of Clara
+
+The bundled `generate-clara-video` playbook reuses `identity-seeds` to select
+exactly three character references in strongest-match-first order, then calls
+`generate_video`. It uses the same identity, style, anatomy and motion text as
+`generate_clara_animation` from `data/video/clara-visual-profile.json`. Only the
+identity reference labels change to cover `<Picture 1>`, `<Picture 2>` and
+`<Picture 3>`. The supplied scene wording and whitespace are preserved inside
+the existing `Action and setting:` section. No intermediate image is generated.
+
+```json
+{
+  "playbook_id": "generate-clara-video",
+  "reasoning_effort": "low",
+  "inputs": {
+    "prompt": "Clara slowly lifts a glass of iced water beneath an olive tree.",
+    "duration_seconds": 6,
+    "width": 1024,
+    "height": 608,
+    "include_audio": false
+  }
+}
+```
+
+`prompt` is required. Omitted duration, width, height and steps use the visual
+profile's defaults: four seconds, 1024 by 608, and five steps. `include_audio`
+defaults to true; false requests a silent clip. Numeric and boolean inputs may
+be passed as JSON values or their string forms. The existing video tool's
+dimension and native-frame duration rules apply; invalid values are checked
+before identity selection. The optional scalar controls `steps`, `guidance`,
+`seed`, `negative_prompt`, `sampler`, `scheduler` and `reference_image_size` are
+also forwarded to the existing generator. Its current sampler/scheduler checks
+and other backend limits remain authoritative; see [video generation](videos.md).
+
+The playbook runs as the caller, passing the selected owned image IDs directly
+to the video tool in their chosen order. The only agent work is identity-image
+selection. Profile instructions and settings are frozen in the checkpointed
+prepare result. Working files live under
+`@/playbooks/artifacts/generate-clara-video/<run-id>/`.
+
+The existing durable tool-job ledger submits and tracks the video, keeps its
+GPU reservation while pending, and waits for completion. Recovery reuses the
+same job receipt rather than submitting another generation, including when the
+parent call checkpoint is missing. Transient observation failures keep tracking
+the original job. Stop propagates cancellation to that job.
+
+`read_playbook_run` returns the caller-owned playable MP4 attachment and structured
+metadata: asset ID and URL, backend job ID, preview asset ID and URL, duration and
+resolution. Successful runs remove their working folder. Source images and the
+generated video and preview remain in the caller's media library; failed runs
+retain their working files and job receipts for inspection.
+
+Source: [orchestrator](../data/playbooks/generate-clara-video/playbook.js),
+[file helpers](../data/playbooks/generate-clara-video/files.mjs), and
+[Clara visual profile](../data/video/clara-visual-profile.json).
+
 ## Patterns from Sentinel's research playbooks
 
 ### Collect, distill, then write
