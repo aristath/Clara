@@ -135,17 +135,15 @@ export async function executeToolCalls(
 		const archiveResult = result
 		const error = result.startsWith("Error: ") ? result.slice("Error: ".length) : undefined
 		try {
-			result = (
-				await materializeToolResult({
-					sessionId: input.run.sessionId || undefined,
-					messageId: input.run.assistantMessageId || undefined,
-					toolCallId: toolCall.id!,
-					result,
-					...(resultId ? { resultId } : {}),
-					...(resultUpdatedAt !== undefined ? { resultUpdatedAt } : {}),
-					...(input.maxContextBytes ? { maxContextBytes: input.maxContextBytes } : {}),
-				})
-			).contextResult
+			result = materializeToolResult({
+				sessionId: input.run.sessionId || undefined,
+				messageId: input.run.assistantMessageId || undefined,
+				toolCallId: toolCall.id!,
+				result,
+				...(resultId ? { resultId } : {}),
+				...(resultUpdatedAt !== undefined ? { resultUpdatedAt } : {}),
+				...(input.maxContextBytes ? { maxContextBytes: input.maxContextBytes } : {}),
+			}).contextResult
 		} catch {
 			result = boundedResultText(result, resultId, input.maxContextBytes)
 		}

@@ -17,7 +17,7 @@ import type { ChatRunPhase } from "@clara/shared"
 import type { ChatRun } from "./run-state"
 import { ToolJobStore, terminalJobStatuses, type JobOwner } from "../tools/jobs/store"
 import { GoalStore, goalIsOpen, type GoalResume } from "./goals"
-import { sessionIsLocked } from "./privacy"
+import { sessionIsLocked, parseSessionMetadata } from "./privacy"
 
 export interface QueuedChatMessage {
 	id: number
@@ -89,10 +89,12 @@ export function queueChatMessage(input: QueueChatInput): QueuedChatMessage {
 	return view(row)
 }
 export function listQueuedChatMessages(sessionId: string): QueuedChatMessage[] {
+	const cutoff = historyQueueCutoff(chatStore().session(sessionId)?.meta)
 	return queuedRecords()
 		.filter(
 			(row) =>
 				row.session_id === sessionId &&
+				row.id > cutoff &&
 				row.status !== "done" &&
 				!(JSON.parse(row.options) as { goalResume?: unknown }).goalResume,
 		)
@@ -167,7 +169,19 @@ export async function processChatMessageQueue(): Promise<void> {
 					Number(Boolean((JSON.parse(b.options) as { goalResume?: unknown }).goalResume)) || a.id - b.id,
 		)
 	const seen = new Set<string>()
+	const sessions = new Map(
+		chatStore()
+			.sessions()
+			.map((session) => [session.id, session]),
+	)
 	for (const row of rows) {
+		const savedSession = sessions.get(row.session_id)
+		if (savedSession?.history_error) continue
+		const cutoff = historyQueueCutoff(savedSession?.meta)
+		if (row.id <= cutoff) {
+			updateQueueRecord(row.id, { status: "done", error: "Conversation history was edited" })
+			continue
+		}
 		if (seen.has(row.session_id)) continue
 		seen.add(row.session_id)
 		const key = `${userId}:${row.session_id}`
@@ -377,15 +391,15 @@ function queueReadyGoals(): void {
 	const db = getUserStateHandle().db
 	const store = new GoalStore(db)
 	const rows = chatStore()
-		.list()
+		.sessions()
 		.filter(
 			(chat) =>
-				!chat.metadata.archived_at &&
+				!chat.history_error &&
+				!chat.archived_at &&
 				["active", "waiting"].includes(
-					String((chat.metadata.meta.goal as { status?: string } | undefined)?.status),
+					String((parseSessionMetadata(chat.meta).goal as { status?: string } | undefined)?.status),
 				),
 		)
-		.map((chat) => chatStore().session(chat.metadata.id)!)
 	for (const row of rows) {
 		if (sessionIsLocked(row) || workers.has(`${currentUserId()}:${row.id}`) || hasRunningChatRun(row.id)) continue
 		if (queuedRecords().some((entry) => entry.session_id === row.id && entry.status !== "done")) continue
@@ -460,4 +474,9 @@ export function stopChatMessageQueue(): void {
 	stopping = true
 	if (timer) clearInterval(timer)
 	timer = null
+}
+
+function historyQueueCutoff(meta: string | undefined): number {
+	const cutoff = parseSessionMetadata(meta).history_queue_cutoff
+	return typeof cutoff === "number" && Number.isSafeInteger(cutoff) && cutoff >= 0 ? cutoff : 0
 }

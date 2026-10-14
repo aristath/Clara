@@ -37,7 +37,7 @@ vi.mock("../../chat/sessions", () => ({
 }))
 vi.mock("../../chat/assets", () => ({ getAsset: mocks.getAsset }))
 vi.mock("../../chat/tool-result-files", () => ({
-	materializeToolResult: (i: { result: string }) => Promise.resolve({ contextResult: i.result }),
+	materializeToolResult: (i: { result: string }) => ({ contextResult: i.result }),
 }))
 let service: typeof import("./service")
 let owner: { userId: string; sessionId: string; runId: string; messageId: number; workspace: string }

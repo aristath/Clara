@@ -149,7 +149,6 @@ it("runs a streamed goal/status/async-work/wake/complete story through the real 
 			defaultModel: "fixture",
 			contextSize: 65536,
 			mcpServers: [],
-			contextCompaction: { enabled: false },
 			toolPermissions: {
 				profiles: { chat: { default: "allow", tools: {}, common: ["set_status", "generate_image"] } },
 			},

@@ -1,3 +1,4 @@
+import { recoverFileChats } from "./recovery.ts"
 import { assertChatDirectory } from "./file-records.ts"
 import { randomUUID } from "node:crypto"
 import {
@@ -42,6 +43,16 @@ export interface FileSessionRecord {
 	archived_at: number | null
 	meta: string
 	latest_message: string | null
+	history_error?: string
+}
+
+export class ChatFileError extends Error {
+	readonly status = 422
+	readonly body: { message: string }
+	constructor(id: string, cause: unknown) {
+		super(`Conversation ${id}.md needs repair: ${cause instanceof Error ? cause.message : String(cause)}`)
+		this.body = { message: this.message }
+	}
 }
 
 export function fileSessionRecord(chat: MarkdownChat): FileSessionRecord {
@@ -59,6 +70,8 @@ export class FileChatStore {
 	readonly userId: string
 	private readonly liveEnabled: boolean
 	private readonly cache = new Map<string, { fingerprint: string; chat: MarkdownChat }>()
+	private readonly summaries = new Map<string, { fingerprint: string; session: FileSessionRecord }>()
+	private readonly failures = new Map<string, { fingerprint: string; error: ChatFileError }>()
 
 	constructor(directory = chatsDirectory(), userId = currentUserId(), liveEnabled = true) {
 		this.directory = directory
@@ -95,7 +108,14 @@ export class FileChatStore {
 				if (index >= 0) snapshot.messages[index] = structuredClone(message)
 			}
 		}
+		if (this.failures.get(id)?.fingerprint === "") this.failures.delete(id)
 		return snapshot
+	}
+
+	/** Sync reads canonical state; live sidecars are never a source of finalized rows. */
+	readArchive(id: string): MarkdownChat | null {
+		const chat = this.readCached(id)
+		return chat ? structuredClone(chat) : null
 	}
 
 	private readCached(id: string): MarkdownChat | null {
@@ -104,6 +124,8 @@ export class FileChatStore {
 		const stat = lstatSync(path, { bigint: true })
 		if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Chat files must be regular files")
 		const fingerprint = `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
+		const failed = this.failures.get(id)
+		if (failed?.fingerprint === fingerprint) throw failed.error
 		const cached = this.cache.get(id)
 		if (cached?.fingerprint === fingerprint) return cached.chat
 		const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW)
@@ -112,20 +134,84 @@ export class FileChatStore {
 			if (chat.metadata.id !== id) throw new Error("Conversation ID does not match its filename")
 			this.cache.delete(id)
 			this.cache.set(id, { fingerprint, chat })
+			this.summaries.set(id, { fingerprint, session: fileSessionRecord(chat) })
+			this.failures.delete(id)
 			// Only a small hot set is cached; the filesystem remains authoritative.
 			if (this.cache.size > 4) this.cache.delete(this.cache.keys().next().value!)
 			return chat
+		} catch (cause) {
+			const error = new ChatFileError(id, cause)
+			this.failures.set(id, { fingerprint, error })
+			throw error
 		} finally {
 			closeSync(fd)
 		}
 	}
 
-	list(): MarkdownChat[] {
+	/** File fingerprints let metadata polling and sync revisit only changed transcripts. */
+	archiveEntries(): { id: string; fingerprint: string }[] {
 		if (!this.root()) return []
-		return readdirSync(this.directory)
+		const entries = readdirSync(this.directory)
 			.filter((name) => name.endsWith(".md"))
 			.sort()
-			.map((name) => this.read(name.slice(0, -3))!)
+			.map((name) => {
+				const id = name.slice(0, -3)
+				const stat = lstatSync(join(this.directory, name), { bigint: true })
+				return { id, fingerprint: `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}` }
+			})
+		const ids = new Set(entries.map((entry) => entry.id))
+		for (const map of [this.cache, this.summaries, this.failures])
+			for (const id of map.keys()) if (!ids.has(id)) map.delete(id)
+		return entries
+	}
+
+	list(options: { strict?: boolean } = {}): MarkdownChat[] {
+		const chats: MarkdownChat[] = []
+		for (const { id } of this.archiveEntries()) {
+			try {
+				const chat = this.read(id)
+				if (chat) {
+					chats.push(chat)
+					this.failures.delete(id)
+				}
+			} catch (cause) {
+				if (options.strict) throw cause
+				const error = cause instanceof ChatFileError ? cause : new ChatFileError(id, cause)
+				// A bad live sidecar must not poison the unchanged canonical archive's read cache.
+				if (!this.failures.has(id)) this.failures.set(id, { fingerprint: "", error })
+			}
+		}
+		return chats
+	}
+
+	/** Damaged files stay visible in listings without blocking other conversations. */
+	sessions(): FileSessionRecord[] {
+		return this.archiveEntries().map(({ id, fingerprint }) => {
+			try {
+				return this.session(id)!
+			} catch (cause) {
+				const error = cause instanceof ChatFileError ? cause : new ChatFileError(id, cause)
+				this.failures.set(id, { fingerprint, error })
+				return {
+					...(this.summaries.get(id)?.session ?? {
+						id,
+						name: "Conversation needs repair",
+						name_source: "manual",
+						created_at: 0,
+						updated_at: 0,
+						agent_id: null,
+						archived_at: null,
+						meta: "{}",
+					}),
+					latest_message: null,
+					history_error: error.message,
+				}
+			}
+		})
+	}
+
+	hasUnreadableChats(): boolean {
+		return this.failures.size > 0
 	}
 
 	/** Atomic replacement leaves the old transcript intact if serialization or writing fails. */
@@ -134,6 +220,8 @@ export class FileChatStore {
 		parseMarkdownChat(content)
 		this.writeAtomic(this.path(chat.metadata.id), content, createOnly)
 		this.cache.delete(chat.metadata.id)
+		this.summaries.delete(chat.metadata.id)
+		this.failures.delete(chat.metadata.id)
 		if (this.liveEnabled) {
 			publishSyncAvailable(this.userId, "sessions")
 			publishSyncAvailable(this.userId, "messages")
@@ -176,6 +264,13 @@ export class FileChatStore {
 	}
 
 	session(id: string): FileSessionRecord | null {
+		const path = this.path(id)
+		if (!this.root() || !existsSync(path)) return null
+		const stat = lstatSync(path, { bigint: true })
+		if (!stat.isFile() || stat.isSymbolicLink()) throw new ChatFileError(id, "Chat files must be regular files")
+		const fingerprint = `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
+		const cached = this.summaries.get(id)
+		if (cached?.fingerprint === fingerprint) return structuredClone(cached.session)
 		const chat = this.readCached(id)
 		return chat ? fileSessionRecord(chat) : null
 	}
@@ -343,6 +438,8 @@ export class FileChatStore {
 		if (!this.read(id)) return false
 		rmSync(this.path(id))
 		this.cache.delete(id)
+		this.summaries.delete(id)
+		this.failures.delete(id)
 		if (this.liveEnabled) {
 			this.liveStore().delete(id)
 			publishSyncAvailable(this.userId, "sessions")
@@ -367,6 +464,12 @@ export function chatStore(userId = currentUserId()): FileChatStore {
 	if (!store) {
 		store = new FileChatStore(directory, userId)
 		stores.set(directory, store)
+		try {
+			recoverFileChats(store)
+		} catch (error) {
+			stores.delete(directory)
+			throw error
+		}
 	}
 	return store
 }

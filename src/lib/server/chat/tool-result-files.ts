@@ -1,18 +1,20 @@
-import { chatStore } from "./file-store"
+import { existingToolJobExecutor } from "../tools/jobs/service"
+import { toolResultRecordPath as recordPath } from "./runtime-records"
+import { chatStore, chatsDirectory } from "./file-store"
 import { queuedRecords } from "./queue-store"
-import { createHash, randomUUID } from "node:crypto"
-import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
-import { dirname, join, relative, resolve } from "node:path"
+import { createHash } from "node:crypto"
+import { existsSync, readdirSync, rmSync } from "node:fs"
+import { readChatRecord, writeChatRecord, assertChatDirectory } from "./file-records"
+import { join } from "node:path"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { getUserStateHandle } from "../core/user-db"
-import { CLARA_DIR } from "../core/paths"
 import { boundedResultText, MODEL_RESULT_BYTES } from "../tools/result-context"
 import { checkpointPage } from "./tool-checkpoints"
 
 const DEFAULT_MAX_INLINE_TOKENS = 10_000
-const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1_000
+const lastCleanup = new Map<string, number>()
+const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1_000
-const lastCleanupByDatabase = new WeakMap<object, number>()
 
 export interface ToolResultFileRef {
 	id: string
@@ -43,11 +45,27 @@ interface MaterializeOptions {
 	verifyStoredResult?: (stored: Buffer, expectedSha256: string) => boolean
 }
 
-export async function materializeToolResult(
+interface StoredToolResult extends ToolResultFileRef {
+	sessionId: string | null
+	messageId: number | null
+	toolCallId: string
+	content: string
+}
+
+export const toolResultRecordPath = (id: string, root = chatsDirectory()) => recordPath(id, root)
+export function toolResultRecords(root = chatsDirectory()): StoredToolResult[] {
+	const directory = join(root, ".results")
+	assertChatDirectory(directory)
+	if (!existsSync(directory)) return []
+	return readdirSync(directory)
+		.filter((name) => /^[a-zA-Z0-9_-]+\.json$/.test(name))
+		.map((name) => readChatRecord<StoredToolResult>(join(directory, name))!)
+}
+
+export function materializeToolResult(
 	input: MaterializeInput,
-	database: DatabaseType = getUserStateHandle().db,
 	options: MaterializeOptions = {},
-): Promise<{ contextResult: string; file: ToolResultFileRef | null }> {
+): { contextResult: string; file: ToolResultFileRef | null } {
 	const budget = input.maxContextBytes ?? MODEL_RESULT_BYTES
 	if (input.resultId)
 		return {
@@ -56,121 +74,85 @@ export async function materializeToolResult(
 				`\nSaved result: ${input.resultId}${input.resultUpdatedAt === undefined ? "" : `; version=${input.resultUpdatedAt}`}.`,
 			file: null,
 		}
-	const now = (options.now ?? Date.now)()
-	await cleanupExpiredToolResultsIfDue(options.managedRoot ?? CLARA_DIR, database, now)
-	const estimateTokens = options.estimateTokens ?? estimateToolResultTokens
-	const estimatedTokens = estimateTokens(input.result)
+	const estimatedTokens = (options.estimateTokens ?? estimateToolResultTokens)(input.result)
 	if (
 		estimatedTokens <= (options.maxInlineTokens ?? DEFAULT_MAX_INLINE_TOKENS) &&
 		Buffer.byteLength(input.result) <= budget
-	) {
+	)
 		return { contextResult: input.result, file: null }
-	}
-
 	const sha256 = createHash("sha256").update(input.result).digest("hex")
-	const existing = database
-		.prepare(
-			"SELECT id, path, expires_at AS expiresAt, sha256, size_bytes AS sizeBytes, estimated_tokens AS estimatedTokens FROM tool_result_files WHERE session_id IS ? AND tool_call_id=? AND sha256=? AND deleted_at IS NULL LIMIT 1",
-		)
-		.get(input.sessionId ?? null, input.toolCallId, sha256) as ToolResultFileRef | undefined
-	if (existing) return { contextResult: toolResultReference(existing), file: existing }
-	const id = (options.id ?? randomUUID)()
-	const day = new Date(now).toISOString().slice(0, 10)
-	const extension = isCompleteJson(input.result) ? "json" : "txt"
-	const relativePath = join("tool-results", day, `${id}.${extension}`)
-	const publicPath = `@/${relativePath}`
-	const absolutePath = toolResultAbsolutePath(publicPath, options.managedRoot ?? CLARA_DIR)
-	const temporaryPath = `${absolutePath}.${randomUUID()}.tmp`
-	const sizeBytes = Buffer.byteLength(input.result)
-	const expiresAt = now + RETENTION_MS
-	let installed = false
-
-	try {
-		await mkdir(dirname(absolutePath), { recursive: true })
+	const root = options.managedRoot ?? chatsDirectory()
+	const now = (options.now ?? Date.now)()
+	if (now - (lastCleanup.get(root) ?? -Infinity) >= CLEANUP_INTERVAL_MS) {
 		try {
-			await readFile(absolutePath)
-			throw new Error(`Managed tool result path already exists: ${publicPath}`)
-		} catch (error: unknown) {
-			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
-		}
-		await writeFile(temporaryPath, input.result, { encoding: "utf8", mode: 0o600, flag: "wx" })
-		await rename(temporaryPath, absolutePath)
-		installed = true
-		await chmod(absolutePath, 0o600)
-		const stored = await readFile(absolutePath)
-		const verified = options.verifyStoredResult
-			? options.verifyStoredResult(stored, sha256)
-			: createHash("sha256").update(stored).digest("hex") === sha256
-		if (!verified) {
-			throw new Error(`Managed tool result verification failed: ${publicPath}`)
-		}
-		database
-			.prepare(
-				`INSERT INTO tool_result_files
-				 (id, session_id, message_id, tool_call_id, path, sha256, size_bytes, estimated_tokens,
-				  created_at, expires_at, deleted_at, content)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`,
-			)
-			.run(
-				id,
-				input.sessionId ?? null,
-				input.messageId ?? null,
-				input.toolCallId,
-				publicPath,
-				sha256,
-				sizeBytes,
-				estimatedTokens,
-				now,
-				expiresAt,
-			)
-	} catch {
-		await rm(temporaryPath, { force: true }).catch(() => undefined)
-		if (installed) await rm(absolutePath, { force: true }).catch(() => undefined)
-		const fallbackPath = `db://tool-results/${id}`
-		try {
-			database
-				.prepare(
-					`INSERT INTO tool_result_files
-				 (id, session_id, message_id, tool_call_id, path, sha256, size_bytes, estimated_tokens,
-				  created_at, expires_at, deleted_at, content)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
-				)
-				.run(
-					id,
-					input.sessionId ?? null,
-					input.messageId ?? null,
-					input.toolCallId,
-					fallbackPath,
-					sha256,
-					sizeBytes,
-					estimatedTokens,
-					now,
-					expiresAt,
-					input.result,
-				)
-			const file = { id, path: fallbackPath, expiresAt, sha256, sizeBytes, estimatedTokens }
-			return { contextResult: toolResultReference(file), file }
+			// Reuse the existing generic job ledger for pins; never open SQLite for result storage.
+			cleanupExpiredToolResults(root, existingToolJobExecutor()?.store.db, now)
+			lastCleanup.set(root, now)
 		} catch {
-			return { contextResult: boundedResultText(input.result, undefined, budget), file: null }
+			/* Retention is opportunistic; persistence of this result still proceeds. */
 		}
 	}
-
-	const file = { id, path: publicPath, expiresAt, sha256, sizeBytes, estimatedTokens }
-	return { contextResult: toolResultReference(file), file }
+	const id = (
+		options.id ??
+		(() =>
+			createHash("sha256")
+				.update(JSON.stringify([input.sessionId, input.toolCallId, sha256]))
+				.digest("hex"))
+	)()
+	const path = toolResultRecordPath(id, root)
+	try {
+		const existing = readChatRecord<StoredToolResult>(path)
+		if (existsSync(path)) {
+			if (
+				existing?.sha256 !== sha256 ||
+				existing.sessionId !== (input.sessionId ?? null) ||
+				existing.toolCallId !== input.toolCallId ||
+				existing.content !== input.result
+			)
+				throw new Error("Tool result ID is already used")
+			return { contextResult: toolResultReference(existing), file: existing }
+		}
+		const record: StoredToolResult = {
+			id,
+			path,
+			expiresAt: now + RETENTION_MS,
+			sha256,
+			sizeBytes: Buffer.byteLength(input.result),
+			estimatedTokens,
+			sessionId: input.sessionId ?? null,
+			messageId: input.messageId ?? null,
+			toolCallId: input.toolCallId,
+			content: input.result,
+		}
+		writeChatRecord(path, record)
+		const stored = readChatRecord<StoredToolResult>(path)!
+		const bytes = Buffer.from(stored.content)
+		const verified = options.verifyStoredResult
+			? options.verifyStoredResult(bytes, sha256)
+			: createHash("sha256").update(bytes).digest("hex") === sha256
+		if (!verified) {
+			rmSync(path)
+			throw new Error("Tool result verification failed")
+		}
+		return { contextResult: toolResultReference(record), file: record }
+	} catch {
+		// The full result is still committed to the Markdown transcript by the caller.
+		return { contextResult: boundedResultText(input.result, undefined, budget), file: null }
+	}
 }
 
 export function readStoredToolResult(
 	resultId: string,
 	sessionId: string,
-	database: DatabaseType = getUserStateHandle().db,
-	managedRoot = CLARA_DIR,
+	database?: DatabaseType,
+	managedRoot = chatsDirectory(),
 	offset = 0,
 	maxCharacters = 16_000,
 	maxBytes = MODEL_RESULT_BYTES - 1024,
 ): Promise<{ ok: true; text: string; data: Record<string, unknown> }> {
 	if (resultId.startsWith("checkpoint:")) {
 		try {
-			const page = checkpointPage(database, resultId, sessionId, offset, maxBytes)
+			const page = checkpointPage(database ?? getUserStateHandle().db, resultId, sessionId, offset, maxBytes)
 			return Promise.resolve({
 				ok: true,
 				text: JSON.stringify(page),
@@ -184,6 +166,7 @@ export function readStoredToolResult(
 	const loop = /^loop:([^:]+):(\d+):result$/u.exec(resultId)
 	if (match || loop) {
 		try {
+			database ??= getUserStateHandle().db
 			const jobId = (match ?? loop)![1]
 			const owner = database
 				.prepare("SELECT json_extract(owner, '$.sessionId') AS session_id FROM tool_jobs WHERE id=?")
@@ -210,21 +193,10 @@ export function readStoredToolResult(
 			return Promise.reject(error instanceof Error ? error : new Error("Tool result retrieval failed"))
 		}
 	}
-	const row = database
-		.prepare(
-			`SELECT id, session_id, path, content FROM tool_result_files
-		 WHERE id = ? AND deleted_at IS NULL`,
-		)
-		.get(resultId) as { id: string; session_id: string | null; path: string; content: string | null } | undefined
-	if (row?.session_id !== sessionId) {
+	const row = readChatRecord<StoredToolResult>(toolResultRecordPath(resultId, managedRoot))
+	if (row?.sessionId !== sessionId)
 		return Promise.reject(new Error(`Tool result '${resultId}' is not available in this session`))
-	}
-	if (row.content !== null) {
-		return Promise.resolve(storedToolResultResponse(resultId, row.content, offset, maxCharacters, maxBytes))
-	}
-	return readFile(toolResultAbsolutePath(row.path, managedRoot), "utf8").then((content) =>
-		storedToolResultResponse(resultId, content, offset, maxCharacters, maxBytes),
-	)
+	return Promise.resolve(storedToolResultResponse(resultId, row.content, offset, maxCharacters, maxBytes))
 }
 
 export function storedToolResultResponse(
@@ -276,65 +248,31 @@ export function pageToolResult(
 	}
 }
 
-async function cleanupExpiredToolResultsIfDue(managedRoot: string, database: DatabaseType, now: number): Promise<void> {
-	const lastCleanup = lastCleanupByDatabase.get(database)
-	if (lastCleanup !== undefined && now - lastCleanup < CLEANUP_INTERVAL_MS) return
-	try {
-		await cleanupExpiredToolResults(managedRoot, database, now)
-		lastCleanupByDatabase.set(database, now)
-	} catch {
-		// Cleanup is opportunistic. A transient filesystem failure must not discard
-		// the current tool result; leaving the timestamp unset retries next time.
-	}
-}
-
-export function toolResultAbsolutePath(publicPath: string, managedRoot = CLARA_DIR): string {
-	if (!publicPath.startsWith("@/tool-results/")) throw new Error("Path is not a managed tool result")
-	const root = resolve(managedRoot)
-	const absolutePath = resolve(root, publicPath.slice(2))
-	const rel = relative(resolve(root, "tool-results"), absolutePath)
-	if (!rel || rel.startsWith("..")) throw new Error("Path is not a managed tool result")
-	return absolutePath
-}
-
-export async function cleanupExpiredToolResults(
-	workspace: string,
-	database: DatabaseType = getUserStateHandle().db,
-	now = Date.now(),
-): Promise<number> {
-	const hasJobs = !!database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_jobs'").get()
-	const jobPins = hasJobs
-		? `AND NOT EXISTS (SELECT 1 FROM tool_jobs j WHERE json_extract(j.owner,'$.sessionId')=tool_result_files.session_id AND (j.status IN ('queued','running','pending') OR EXISTS (SELECT 1 FROM tool_jobs p WHERE p.id=json_extract(j.owner,'$.parentJobId') AND p.status IN ('queued','running','pending'))))`
-		: ""
-	const rows = database
-		.prepare(
-			`SELECT id, path, session_id FROM tool_result_files WHERE deleted_at IS NULL AND expires_at <= ?
-			 ${jobPins}
-			 ORDER BY expires_at`,
-		)
-		.all(now) as { id: string; path: string; session_id: string | null }[]
-	const managedRoot = resolve(workspace, "tool-results")
-	let deleted = 0
-	const pinnedSessions = new Set(
+export function cleanupExpiredToolResults(root = chatsDirectory(), database?: DatabaseType, now = Date.now()): number {
+	const queued = new Set(
 		queuedRecords()
 			.filter((q) => ["queued", "running"].includes(q.status))
 			.map((q) => q.session_id),
 	)
-	for (const row of rows) {
-		if (
-			row.session_id &&
-			(chatStore().session(row.session_id)?.archived_at === null || pinnedSessions.has(row.session_id))
-		)
-			continue
-		if (row.path.startsWith("@/tool-results/")) {
-			const absolutePath = resolve(workspace, row.path.slice(2))
-			const rel = relative(managedRoot, absolutePath)
-			if (!rel || rel.startsWith("..") || resolve(managedRoot, rel) !== absolutePath) continue
-			await rm(absolutePath, { force: true })
-		} else if (!row.path.startsWith("db://tool-results/")) continue
-		database
-			.prepare(`UPDATE tool_result_files SET deleted_at = ?, content = NULL WHERE id = ? AND deleted_at IS NULL`)
-			.run(now, row.id)
+	const hasJobs = database?.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_jobs'").get()
+	let deleted = 0
+	for (const record of toolResultRecords(root)) {
+		if (record.expiresAt > now) continue
+		if (record.sessionId) {
+			if (chatStore().session(record.sessionId)?.archived_at === null || queued.has(record.sessionId)) continue
+			// Generic execution jobs pin their originating result while work is pending.
+			if (
+				hasJobs &&
+				database!
+					.prepare(
+						`SELECT 1 FROM tool_jobs j WHERE json_extract(j.owner,'$.sessionId')=? AND
+    (j.status IN ('queued','running','pending') OR EXISTS(SELECT 1 FROM tool_jobs p WHERE p.id=json_extract(j.owner,'$.parentJobId') AND p.status IN ('queued','running','pending'))) LIMIT 1`,
+					)
+					.get(record.sessionId)
+			)
+				continue
+		}
+		rmSync(toolResultRecordPath(record.id, root))
 		deleted++
 	}
 	return deleted
@@ -342,15 +280,6 @@ export async function cleanupExpiredToolResults(
 
 export function estimateToolResultTokens(text: string): number {
 	return Math.ceil(Buffer.byteLength(text, "utf8") / 3)
-}
-
-function isCompleteJson(value: string): boolean {
-	try {
-		JSON.parse(value)
-		return true
-	} catch {
-		return false
-	}
 }
 
 function toolResultReference(file: ToolResultFileRef): string {

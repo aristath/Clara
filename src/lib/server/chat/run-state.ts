@@ -1,4 +1,3 @@
-import { getUserStateHandle } from "../core/user-db"
 import { chatStore } from "./file-store"
 import { createChatRunRecord, finishChatRunRecord, listChatRunRecords } from "../observability/chat-run-history"
 import { emitActivity } from "../observability/activity"
@@ -45,7 +44,7 @@ export interface ChatRun {
 	updatedAt: number
 	/** Text already committed to the canonical message row. */
 	assistantContent: string
-	/** Content waiting for the next bounded database flush; never replayed or broadcast early. */
+	/** Content waiting for the next bounded file flush; never replayed or broadcast early. */
 	pendingMessageEvents: MessageStreamEvent[]
 	pendingMessageFlush: ReturnType<typeof setTimeout> | null
 	// Structured tool activity owned by the current assistant row. The ordered
@@ -236,6 +235,11 @@ export function emitRunContextUsage(run: ChatRun, usage: ChatContextUsage) {
 }
 
 export function emitRunError(run: ChatRun, error: string) {
+	try {
+		flushPendingMessageEvents(run)
+	} catch {
+		run.pendingMessageEvents = []
+	}
 	emitRunEvent(run, { type: "error", error })
 }
 
@@ -265,6 +269,7 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 	cancelPendingMessageFlush(run)
 	const pending = run.pendingMessageEvents
 	const hasContent = assistantHasContent(run, pending)
+	let publishPending = hasContent
 	const finishedAt = Date.now()
 	if (run.steeringQueue.length > 0) {
 		// Steers queued after the run's final decision were not delivered to this turn;
@@ -274,7 +279,7 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 	const finishPersistedRun = () => {
 		if (run.assistantMessageId > 0) {
 			if (hasContent) {
-				persistAssistantRow(run, pending)
+				publishPending = persistAssistantRow(run, pending)
 				chatStore(run.userId).updateMessage(run.sessionId, run.assistantMessageId, (message) => {
 					message.state = "final"
 					message.finalized_at = finishedAt
@@ -285,8 +290,22 @@ export function finishRun(run: ChatRun, status: ChatRunStatus, errorMessage?: st
 		}
 		finishChatRunRecord(run.id, status, errorMessage ?? null, run.userId)
 	}
-	finishPersistedRun()
-	if (hasContent) commitPendingMessageEvents(run, pending)
+	try {
+		finishPersistedRun()
+	} catch (cause) {
+		status = "error"
+		errorMessage = `Could not save the reply: ${cause instanceof Error ? cause.message : String(cause)}`
+		publishPending = false
+		try {
+			finishChatRunRecord(run.id, status, errorMessage, run.userId)
+		} catch (error) {
+			console.error("Could not record chat persistence failure:", error)
+		}
+		const event: ChatStreamEvent = { type: "error", error: errorMessage }
+		run.streamEvents.push(event)
+		broadcastRunEvent(run, event, run.streamEvents.length - 1)
+	}
+	if (publishPending) commitPendingMessageEvents(run, pending)
 	else run.pendingMessageEvents = []
 	run.acceptingSteers = false
 	run.status = status
@@ -371,9 +390,16 @@ function flushPendingMessageEvents(run: ChatRun): void {
 	cancelPendingMessageFlush(run)
 	if (run.pendingMessageEvents.length === 0) return
 	const pending = run.pendingMessageEvents
-	chatStore(run.userId).updateMessage(run.sessionId, run.assistantMessageId, (message) => {
+	const saved = chatStore(run.userId).updateMessage(run.sessionId, run.assistantMessageId, (message) => {
 		message.content = assistantMessageContent(run, pending)
 	})
+	if (!saved) {
+		if (run.abort.signal.aborted) {
+			run.pendingMessageEvents = []
+			return
+		}
+		throw new Error("Reply destination no longer exists")
+	}
 	commitPendingMessageEvents(run, pending)
 }
 
@@ -409,10 +435,12 @@ function assistantHasContent(run: ChatRun, pending: MessageStreamEvent[]): boole
 	return pending.some((event) => event.type !== "text" || event.text.trim() !== "")
 }
 
-function persistAssistantRow(run: ChatRun, pending: MessageStreamEvent[] = []): void {
-	chatStore(run.userId).updateMessage(run.sessionId, run.assistantMessageId, (message) => {
+function persistAssistantRow(run: ChatRun, pending: MessageStreamEvent[] = []): boolean {
+	const saved = chatStore(run.userId).updateMessage(run.sessionId, run.assistantMessageId, (message) => {
 		message.content = assistantMessageContent(run, pending)
 	})
+	if (!saved && !run.abort.signal.aborted) throw new Error("Reply destination no longer exists")
+	return Boolean(saved)
 }
 
 /** Subscribe to committed events directly, independent of any transport encoding. */
@@ -446,7 +474,7 @@ export function subscribeChatRun(
 }
 
 export function createEphemeralChatRun(): ChatRun {
-	getUserStateHandle() // Recover persisted history before admitting any new run.
+	chatStore() // Recover file history before admitting any new run.
 	const run = newChatRun("", 0)
 	createChatRunRecord({ id: run.id, title: "Ephemeral chat", refId: null })
 	registerChatRun(run)
@@ -454,7 +482,7 @@ export function createEphemeralChatRun(): ChatRun {
 }
 
 export function createPersistentChatRun(sessionId: string, runId?: string): ChatRun {
-	getUserStateHandle() // A lazy startup recovery must never remove this run's new placeholder.
+	chatStore() // Recover file history before appending this run's placeholder.
 	const now = Date.now(),
 		run = newChatRun(sessionId, 0, now, runId)
 	const message = chatStore().appendMessage(sessionId, "assistant", textContent(""), { state: "streaming", now })

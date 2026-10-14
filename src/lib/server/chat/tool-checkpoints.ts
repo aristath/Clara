@@ -1,4 +1,10 @@
-import { chatStore } from "./file-store"
+import {
+	checkpointRecordPath as checkpointPath,
+	consumedJobPath as jobPath,
+	type ToolCheckpointRecord,
+} from "./runtime-records"
+import { readChatRecord, writeChatRecord } from "./file-records"
+import { chatStore, chatsDirectory } from "./file-store"
 import { createHash } from "node:crypto"
 import type { Database } from "better-sqlite3"
 import { previewText, MODEL_RESULT_BYTES } from "../tools/result-context"
@@ -20,23 +26,19 @@ interface CheckpointEntry {
 	incorporated: number
 }
 
-export function initializeToolCheckpoints(db: Database): void {
-	db.exec(`CREATE TABLE IF NOT EXISTS tool_context_checkpoints (
-		id TEXT PRIMARY KEY, session_id TEXT NOT NULL, job_ids TEXT NOT NULL, created_at INTEGER NOT NULL
-	);
-	CREATE TABLE IF NOT EXISTS tool_context_consumption (
-		checkpoint_id TEXT NOT NULL, run_id TEXT NOT NULL, consumed_at INTEGER NOT NULL,
-		PRIMARY KEY(checkpoint_id, run_id)
-	);
-	CREATE TABLE IF NOT EXISTS tool_context_job_consumption (
-		job_id TEXT NOT NULL, run_id TEXT NOT NULL, result_updated_at INTEGER NOT NULL,
-		consumed_at INTEGER NOT NULL, PRIMARY KEY(job_id, run_id, result_updated_at)
-	)`)
+export const checkpointRecordPath = (id: string, root = chatsDirectory()) => checkpointPath(id, root)
+export const consumedJobPath = (id: string, root = chatsDirectory()) => jobPath(id, root)
+export function readJobConsumption(id: string, root = chatsDirectory()): number[] {
+	return readChatRecord<{ versions: number[] }>(consumedJobPath(id, root))?.versions ?? []
+}
+function recordJobConsumption(id: string, version: number): void {
+	const versions = readJobConsumption(id)
+	if (!versions.includes(version))
+		writeChatRecord(consumedJobPath(id), { jobId: id, versions: [...versions, version] })
 }
 
 /** Stable manifest contains IDs only; full payloads remain in the canonical job ledger. */
 export function createToolCheckpoint(db: Database, ids: string[], sessionId: string, userId: string): string {
-	initializeToolCheckpoints(db)
 	const jobIds = [...new Set(ids)].sort()
 	for (const id of jobIds) {
 		const owner = db.prepare("SELECT owner FROM tool_jobs WHERE id=?").get(id) as { owner: string } | undefined
@@ -58,12 +60,15 @@ export function createToolCheckpoint(db: Database, ids: string[], sessionId: str
 	const priority = (status: string) =>
 		["unknown", "failed", "running", "pending", "queued", "cancelled", "succeeded"].indexOf(status)
 	prioritized.sort((a, b) => priority(a.status) - priority(b.status) || b.updated_at - a.updated_at)
-	db.prepare("INSERT OR IGNORE INTO tool_context_checkpoints VALUES(?,?,?,?)").run(
-		id,
-		sessionId,
-		JSON.stringify(prioritized.map((job) => job.id)),
-		Date.now(),
-	)
+	const path = checkpointRecordPath(id, chatsDirectory(userId))
+	const existing = readChatRecord<ToolCheckpointRecord>(path)
+	if (!existing)
+		writeChatRecord(path, {
+			session_id: sessionId,
+			job_ids: prioritized.map((job) => job.id),
+			created_at: Date.now(),
+			presented: false,
+		})
 	return id
 }
 
@@ -74,12 +79,9 @@ export function checkpointPage(
 	offset = 0,
 	budget = MODEL_RESULT_BYTES,
 ): Record<string, unknown> {
-	initializeToolCheckpoints(db)
-	const row = db
-		.prepare("SELECT job_ids FROM tool_context_checkpoints WHERE id=? AND session_id=?")
-		.get(id, sessionId) as { job_ids: string } | undefined
-	if (!row) throw new Error(`Tool result '${id}' is not available in this session`)
-	const ids = JSON.parse(row.job_ids) as string[]
+	const row = readChatRecord<ToolCheckpointRecord>(checkpointRecordPath(id))
+	if (row?.session_id !== sessionId) throw new Error(`Tool result '${id}' is not available in this session`)
+	const ids = row.job_ids
 	// Inspect bounded metadata, never fetch/parse complete results or arguments for a checkpoint.
 	const entries = ids.map(
 		(jobId) =>
@@ -89,14 +91,15 @@ export function checkpointPage(
 		json_extract(owner, '$.messageId') AS originating_message_id,
 		substr(args,1,160) AS arguments_preview,
 		substr(json_extract(result, '$.text'),1,256) AS outcome_preview,
-		json_extract(result, '$.ok') AS ok, updated_at,
-		EXISTS(SELECT 1 FROM tool_context_job_consumption c WHERE c.job_id=tool_jobs.id AND c.result_updated_at=tool_jobs.updated_at) AS incorporated
+		json_extract(result, '$.ok') AS ok, updated_at
 		FROM tool_jobs WHERE id=?`,
 				)
 				.get(jobId) as CheckpointEntry,
 	)
+	for (const entry of entries)
+		entry.incorporated = Number(readJobConsumption(entry.job_id).includes(entry.updated_at))
 	const jobs: Record<string, unknown>[] = []
-	const incorporated = !!db.prepare("SELECT 1 FROM tool_context_consumption WHERE checkpoint_id=? LIMIT 1").get(id)
+	const incorporated = row.presented
 	const counts: Record<string, number> = {}
 	for (const entry of entries) counts[String(entry.status)] = (counts[String(entry.status)] ?? 0) + 1
 	const sourceMessageIds = entries.flatMap((entry) =>
@@ -202,35 +205,31 @@ export function checkpointMessage(db: Database, id: string, sessionId: string, b
 /** One manifest budget covers simultaneous restart and background-continuation events. */
 export function combineToolCheckpoints(db: Database, ids: string[], sessionId: string, userId: string): string {
 	const jobs = ids.flatMap((id) => {
-		const row = db
-			.prepare("SELECT job_ids FROM tool_context_checkpoints WHERE id=? AND session_id=?")
-			.get(id, sessionId) as { job_ids: string } | undefined
-		if (!row) throw new Error("Tool recovery checkpoint does not belong to this conversation")
-		return JSON.parse(row.job_ids) as string[]
+		const row = readChatRecord<ToolCheckpointRecord>(checkpointRecordPath(id))
+		if (row?.session_id !== sessionId)
+			throw new Error("Tool recovery checkpoint does not belong to this conversation")
+		return row.job_ids
 	})
 	return createToolCheckpoint(db, jobs, sessionId, userId)
 }
 
-export function acknowledgeToolCheckpoints(db: Database, contents: string[], runId: string): void {
-	initializeToolCheckpoints(db)
+export function acknowledgeToolCheckpoints(contents: string[]): void {
 	for (const content of contents) {
 		if (content.startsWith(PREFIX)) {
 			const [id, ...json] = content.slice(PREFIX.length).split("\n")
-			db.prepare("INSERT OR IGNORE INTO tool_context_consumption VALUES(?,?,?)").run(id, runId, Date.now())
+			const path = checkpointRecordPath(id)
+			const record = readChatRecord<ToolCheckpointRecord>(path)
+			if (!record) throw new Error("Tool checkpoint is missing")
 			const page = JSON.parse(json.join("\n")) as { jobs: { job_id: string; updated_at: number }[] }
-			for (const job of page.jobs)
-				db.prepare("INSERT OR IGNORE INTO tool_context_job_consumption VALUES(?,?,?,?)").run(
-					job.job_id,
-					runId,
-					job.updated_at,
-					Date.now(),
-				)
+			// Acknowledge only jobs actually presented in this bounded page.
+			for (const job of page.jobs) {
+				if (!record.job_ids.includes(job.job_id)) throw new Error("Job is outside this checkpoint")
+				recordJobConsumption(job.job_id, job.updated_at)
+			}
+			if (!record.presented) writeChatRecord(path, { ...record, presented: true })
 		} else {
-			// A normal result or an explicitly retrieved result page was incorporated too.
 			for (const match of content.matchAll(/Saved result: job:([^\s"\\:]+):result; version=(\d+)/gu))
-				db.prepare(
-					"INSERT OR IGNORE INTO tool_context_job_consumption SELECT id, ?, ?, ? FROM tool_jobs WHERE id=?",
-				).run(runId, Number(match[2]), Date.now(), match[1])
+				recordJobConsumption(match[1], Number(match[2]))
 		}
 	}
 }

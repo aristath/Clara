@@ -103,17 +103,19 @@ describe("durable bounded tool context", () => {
 		const message = checkpointMessage(db, id, "chat", resultContextBudget(250_000))
 		expect(Buffer.byteLength(message)).toBeLessThanOrEqual(resultContextBudget(250_000))
 		expect(message).not.toContain(huge)
-		expect(db.prepare("SELECT count(*) AS n FROM tool_context_checkpoints").get()).toEqual({ n: 1 })
+		expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='tool_context_checkpoints'").get()).toBeUndefined()
 		const again = createToolCheckpoint(db, ids.toReversed(), "chat", "ari")
 		expect(again).toBe(id)
-		acknowledgeToolCheckpoints(db, [message], "resumed")
+		acknowledgeToolCheckpoints([message])
 		expect(checkpointPage(db, id, "chat").previously_presented).toBe(true)
 		const raw = db.prepare("SELECT result FROM tool_jobs WHERE id=?").get(first.id) as { result: string }
 		expect((JSON.parse(raw.result) as { data: { huge: string } }).data.huge).toBe(huge)
-		const materialized = await materializeToolResult(
-			{ sessionId: "chat", toolCallId: first.callId, result: raw.result, resultId: `job:${first.id}:result` },
-			db,
-		)
+		const materialized = materializeToolResult({
+			sessionId: "chat",
+			toolCallId: first.callId,
+			result: raw.result,
+			resultId: `job:${first.id}:result`,
+		})
 		expect(materialized.file).toBeNull()
 		expect(Buffer.byteLength(materialized.contextResult)).toBeLessThanOrEqual(12_000)
 		expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='tool_result_files'").get()).toBeUndefined()
@@ -231,9 +233,9 @@ describe("durable bounded tool context", () => {
 		store.finish(job.id, "succeeded", { ok: true, text: "Completed later" })
 		// Force distinct versions independent of the test machine's clock granularity.
 		db.prepare("UPDATE tool_jobs SET updated_at=? WHERE id=?").run(originalVersion + 1, job.id)
-		acknowledgeToolCheckpoints(db, [observation], "resumed")
+		acknowledgeToolCheckpoints([observation])
 		expect((checkpointPage(db, id, "chat").jobs as { incorporated: number }[])[0].incorporated).toBe(0)
-		acknowledgeToolCheckpoints(db, [`Saved result: job:${job.id}:result; version=${originalVersion + 1}.`], "next")
+		acknowledgeToolCheckpoints([`Saved result: job:${job.id}:result; version=${originalVersion + 1}.`])
 		expect((checkpointPage(db, id, "chat").jobs as { incorporated: number }[])[0].incorporated).toBe(1)
 	})
 })

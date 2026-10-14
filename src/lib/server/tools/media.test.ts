@@ -153,16 +153,13 @@ it("keeps a 100-image inventory inline with complete IDs and filenames", async (
 	expect(Object.keys(result.data!).sort()).toEqual(["items", "next_offset", "total"])
 	const text = toolResultToText(result)
 	const budget = resultContextBudget(250_000)
-	const rendered = await materializeToolResult(
-		{
-			sessionId: "chat",
-			toolCallId: "inventory",
-			resultId: "job:inventory:result",
-			result: text,
-			maxContextBytes: budget,
-		},
-		state.handles.get("alice")!.db,
-	)
+	const rendered = materializeToolResult({
+		sessionId: "chat",
+		toolCallId: "inventory",
+		resultId: "job:inventory:result",
+		result: text,
+		maxContextBytes: budget,
+	})
 	expect(rendered.contextResult).toContain(text)
 	expect(rendered.contextResult).not.toContain("Output omitted")
 	expect(Buffer.byteLength(rendered.contextResult)).toBeLessThanOrEqual(budget)

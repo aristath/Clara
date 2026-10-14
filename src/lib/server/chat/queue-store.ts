@@ -58,3 +58,10 @@ export function clearQueueRecords(sessionId: string, messageIds?: ReadonlySet<nu
 		)
 			rmSync(path(row.id))
 }
+
+/** Keep send receipts so a lost acknowledgement cannot resurrect a discarded request. */
+export function discardQueuedHistory(sessionId: string, throughId: number): void {
+	for (const row of queuedRecords())
+		if (row.session_id === sessionId && row.id <= throughId && row.status !== "done")
+			updateQueueRecord(row.id, { status: "done", error: "Conversation history was edited" })
+}

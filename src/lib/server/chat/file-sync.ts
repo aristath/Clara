@@ -4,6 +4,7 @@ import { readChatRecord, writeChatRecord } from "./file-records"
 
 export interface ChatSyncIndex {
 	known: Record<string, string>
+	messageSessions?: Record<string, string>
 	sequence: number
 	highWater: number
 	updates: { seq: number; id: number }[]
@@ -15,6 +16,7 @@ export function reconcileChatSync(
 	entity: "messages" | "runs",
 	rows: Map<number, Record<string, unknown>>,
 	appendHighWater = 0,
+	unreadableSessions: ReadonlySet<string> = new Set(),
 ): ChatSyncIndex {
 	const path = join(directory, ".sync", `${entity}.json`)
 	const index = readChatRecord<ChatSyncIndex>(path) ?? {
@@ -26,6 +28,13 @@ export function reconcileChatSync(
 	}
 	let changed = false
 	for (const [id, row] of rows) {
+		if (entity === "messages" && typeof row.session_id === "string") {
+			index.messageSessions ??= {}
+			if (index.messageSessions[id] !== row.session_id) {
+				index.messageSessions[id] = row.session_id
+				changed = true
+			}
+		}
 		const hash = createHash("sha256").update(JSON.stringify(row)).digest("hex")
 		if (index.known[id] !== hash) {
 			if (index.known[id] !== undefined || id <= index.highWater)
@@ -36,8 +45,14 @@ export function reconcileChatSync(
 	}
 	for (const id of Object.keys(index.known)) {
 		if (rows.has(Number(id))) continue
+		const sessionId = index.messageSessions?.[id]
+		// Older indexes lack ownership for missing rows: preserve those until the
+		// damaged file is repaired instead of guessing that its messages were deleted.
+		if (entity === "messages" && unreadableSessions.size && (!sessionId || unreadableSessions.has(sessionId)))
+			continue
 		index.deletes.push({ seq: ++index.sequence, id: Number(id) })
 		delete index.known[id]
+		if (index.messageSessions) delete index.messageSessions[id]
 		changed = true
 	}
 	const highWater = [...rows.keys()].reduce(

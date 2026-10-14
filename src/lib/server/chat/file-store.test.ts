@@ -81,7 +81,12 @@ describe("FileChatStore", () => {
 	it("surfaces corrupt files instead of treating conversations as missing", () => {
 		const files = store()
 		writeFileSync(files.path("broken"), "not a valid chat")
-		expect(() => files.list()).toThrow(/metadata/)
+		expect(files.list()).toEqual([])
+		expect(() => files.read("broken")).toThrow(/metadata/)
+		expect(() => files.list({ strict: true })).toThrow(/metadata/)
+		expect(files.sessions()).toMatchObject([
+			{ id: "broken", history_error: expect.stringContaining("needs repair") as unknown },
+		])
 	})
 
 	it("allocates stable global message IDs across conversations and store instances, preserving receipts", () => {

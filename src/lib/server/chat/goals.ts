@@ -262,7 +262,7 @@ export function sessionGoalStore(): GoalStore {
 export function getSessionGoal(sessionId?: string): SessionGoal | null {
 	return sessionId ? sessionGoalStore().get(sessionId) : null
 }
-/** Refreshed at each step, outside compacted history. Full job results stay in the ledger. */
+/** Refreshed at each step, outside the rolling window. Full job results stay in the ledger. */
 export function goalContext(
 	sessionId: string,
 	_visibleMessages: readonly OpenAI.Chat.ChatCompletionMessageParam[] = [],

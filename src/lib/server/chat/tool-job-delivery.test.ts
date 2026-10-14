@@ -26,7 +26,7 @@ vi.mock("../core/users", async () => ({
 }))
 vi.mock("../observability/activity", () => ({ emitActivity: mocks.activity }))
 vi.mock("./tool-result-files", () => ({
-	materializeToolResult: (input: { result: string }) => Promise.resolve({ contextResult: input.result }),
+	materializeToolResult: (input: { result: string }) => ({ contextResult: input.result }),
 }))
 vi.mock("./assets", () => ({ getAsset: () => null }))
 vi.mock("../tools/jobs/service", () => ({ existingToolJobExecutor: () => undefined }))

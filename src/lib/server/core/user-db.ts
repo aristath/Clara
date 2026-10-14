@@ -1,5 +1,3 @@
-import { recoverFileChats } from "../chat/recovery.ts"
-import { chatStore } from "../chat/file-store.ts"
 import Database from "better-sqlite3"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { join } from "node:path"
@@ -15,56 +13,6 @@ interface UserStateHandle {
 function buildHandle(db: DatabaseType) {
 	db.pragma("journal_mode = WAL")
 	db.pragma("foreign_keys = OFF")
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS tool_result_files (
-	    id               TEXT PRIMARY KEY,
-	    session_id       TEXT,
-	    message_id       INTEGER,
-	    tool_call_id     TEXT NOT NULL,
-	    path             TEXT NOT NULL UNIQUE,
-	    sha256           TEXT NOT NULL,
-	    size_bytes       INTEGER NOT NULL CHECK(size_bytes >= 0),
-	    estimated_tokens INTEGER NOT NULL CHECK(estimated_tokens >= 0),
-	    created_at       INTEGER NOT NULL,
-	    expires_at       INTEGER NOT NULL,
-	    deleted_at       INTEGER,
-	    content          TEXT
-	  )
-	`)
-	const toolResultForeignKeys = db.prepare(`PRAGMA foreign_key_list(tool_result_files)`).all() as {
-		on_delete: string
-	}[]
-	if (toolResultForeignKeys.some((foreignKey) => foreignKey.on_delete !== "SET NULL")) {
-		db.transaction(() => {
-			db.exec(`ALTER TABLE tool_result_files RENAME TO tool_result_files_legacy`)
-			db.exec(`
-			  CREATE TABLE tool_result_files (
-			    id               TEXT PRIMARY KEY,
-			    session_id       TEXT,
-			    message_id       INTEGER,
-			    tool_call_id     TEXT NOT NULL,
-			    path             TEXT NOT NULL UNIQUE,
-			    sha256           TEXT NOT NULL,
-			    size_bytes       INTEGER NOT NULL CHECK(size_bytes >= 0),
-			    estimated_tokens INTEGER NOT NULL CHECK(estimated_tokens >= 0),
-			    created_at       INTEGER NOT NULL,
-			    expires_at       INTEGER NOT NULL,
-			    deleted_at       INTEGER,
-			    content          TEXT
-			  )
-			`)
-			db.exec(`INSERT INTO tool_result_files
-			 (id, session_id, message_id, tool_call_id, path, sha256, size_bytes, estimated_tokens, created_at, expires_at, deleted_at)
-			 SELECT id, session_id, message_id, tool_call_id, path, sha256, size_bytes, estimated_tokens, created_at, expires_at, deleted_at
-			 FROM tool_result_files_legacy`)
-			db.exec(`DROP TABLE tool_result_files_legacy`)
-		})()
-	}
-	const toolResultColumns = db.prepare(`PRAGMA table_info(tool_result_files)`).all() as { name: string }[]
-	if (!toolResultColumns.some((column) => column.name === "content")) {
-		db.exec(`ALTER TABLE tool_result_files ADD COLUMN content TEXT`)
-	}
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_tool_result_files_expiry ON tool_result_files(expires_at, deleted_at)`)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS assets (
 	    id          TEXT PRIMARY KEY,
@@ -686,7 +634,7 @@ function repairPhoneDeviceCommandAuditForeignKeys(db: DatabaseType): void {
 }
 
 /**
- * Open a sessions database (file or `:memory:`) and create schema +
+ * Open an independent user-state database (file or `:memory:`) and create schema +
  * prepared statements. Use this for tests that need an isolated DB.
  */
 export function createUserStateDb(path: string, syncUserId?: string) {
@@ -728,13 +676,7 @@ export function getUserStateHandle(userId = currentUserId()): UserStateHandle {
 		)
 	const handle = createUserStateDb(statePath, cleanUserId)
 	handles.set(cleanUserId, handle)
-	try {
-		recoverFileChats(chatStore(cleanUserId))
-	} catch (error) {
-		handles.delete(cleanUserId)
-		handle.db.close()
-		throw error
-	}
+
 	return handle
 }
 

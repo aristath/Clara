@@ -168,6 +168,7 @@ export interface VoiceListenerStatus {
 }
 
 export interface SessionRow {
+	history_error?: string
 	id: string
 	name: string
 	created_at: number

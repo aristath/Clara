@@ -21,7 +21,7 @@ function validateRole(value: unknown): MessageRole {
 	return value as MessageRole
 }
 
-function validateReplacementMessages(value: unknown): { role: MessageRole; content: unknown }[] {
+function validateReplacementMessages(value: unknown): { id?: number; role: MessageRole; content: unknown }[] {
 	if (!Array.isArray(value)) error(400, "messages must be an array")
 	return value.map((message, index) => {
 		if (!message || typeof message !== "object" || Array.isArray(message)) {
@@ -29,7 +29,10 @@ function validateReplacementMessages(value: unknown): { role: MessageRole; conte
 		}
 		const record = message as Record<string, unknown>
 		if (record.content === undefined) error(400, `messages[${index}].content is required`)
+		if (record.id !== undefined && (!Number.isSafeInteger(record.id) || Number(record.id) < 1))
+			error(400, `messages[${index}].id must be a positive integer`)
 		return {
+			...(record.id !== undefined ? { id: record.id as number } : {}),
 			role: validateRole(record.role),
 			content: record.content,
 		}
@@ -48,14 +51,21 @@ export const GET: RequestHandler = ({ params }) => {
 }
 
 // Atomically replace all messages for explicit history edits and older clients.
-// Server-owned compaction does not use this route.
+// Explicit transcript replacement; rolling context never rewrites history.
 export const PUT: RequestHandler = async ({ params, request }) => {
 	try {
 		if (!requireUnlockedChatSession(params.id)) error(404, "Session not found")
 		const body = await readJsonObjectBody(request)
 		const messages = validateReplacementMessages(body.messages)
+		if (
+			body.expectedLastMessageId !== undefined &&
+			body.expectedLastMessageId !== null &&
+			(!Number.isSafeInteger(body.expectedLastMessageId) || Number(body.expectedLastMessageId) < 1)
+		)
+			error(400, "expectedLastMessageId must be a positive integer or null")
 
-		if (!replaceChatMessages(params.id, messages)) error(404, "Session not found")
+		if (!replaceChatMessages(params.id, messages, body.expectedLastMessageId as number | null | undefined))
+			error(404, "Session not found")
 
 		return json({ ok: true })
 	} catch (err: unknown) {
