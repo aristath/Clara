@@ -5,6 +5,8 @@ const recordsState = vi.hoisted(() => ({
 	records: [{ id: "ari", label: "Ari" }] as { id: string; label: string; pinHash?: string; pinSalt?: string }[],
 }))
 const ensureUserDirMock = vi.hoisted(() => vi.fn())
+const seedSoulMock = vi.hoisted(() => vi.fn())
+vi.mock("./identity", () => ({ seedSoul: seedSoulMock }))
 const saveProfileRecordsMock = vi.hoisted(() =>
 	vi.fn((records: typeof recordsState.records) => {
 		recordsState.records = records
@@ -33,6 +35,23 @@ vi.mock("./users.ts", () => ({
 }))
 
 const auth = await import("./auth")
+
+it("seeds a SOUL only after successful authentication and keeps login available if seeding needs repair", async () => {
+	seedSoulMock.mockReset()
+	expect((await auth.loginWithPin("ari", "1111")).ok).toBe(false)
+	expect(seedSoulMock).not.toHaveBeenCalled()
+	expect((await auth.loginWithPin("ari", "0000")).ok).toBe(true)
+	expect(seedSoulMock).toHaveBeenCalledWith("ari")
+	seedSoulMock.mockImplementationOnce(() => {
+		throw new Error("disk unavailable")
+	})
+	const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	try {
+		expect((await auth.loginWithPin("ari", "0000")).ok).toBe(true)
+	} finally {
+		warning.mockRestore()
+	}
+})
 
 beforeEach(() => {
 	appSettings.clear()

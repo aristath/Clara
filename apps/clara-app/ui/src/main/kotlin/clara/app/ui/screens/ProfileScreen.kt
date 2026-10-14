@@ -5,11 +5,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import clara.app.system.data.ClaraRepository
+import clara.app.system.data.QueuedChangeStatus
 import clara.app.system.sync.LOCAL_IDENTITY_CONTENT
 import clara.app.ui.components.QuietCard
 import clara.app.ui.components.QuietTab
@@ -70,7 +75,28 @@ data class ProfileDraft(
 data class IdentityDocument(
 	val soul: String,
 	val user: String,
+	val soulVersion: Int = 0,
+	val userVersion: Int = 0,
+	val soulNextVersion: Int = soulVersion + 1,
+	val userNextVersion: Int = userVersion + 1,
 )
+
+internal fun IdentityDocument.withQueuedContent(
+	nextSoul: String = soul,
+	nextUser: String = user,
+	restoredTarget: String? = null,
+): IdentityDocument {
+	val soulChanged = nextSoul != soul || restoredTarget == "soul"
+	val userChanged = nextUser != user || restoredTarget == "user"
+	return copy(
+		soul = nextSoul,
+		user = nextUser,
+		soulVersion = if (soulChanged) soulNextVersion else soulVersion,
+		userVersion = if (userChanged) userNextVersion else userVersion,
+		soulNextVersion = if (soulChanged) soulNextVersion + 1 else soulNextVersion,
+		userNextVersion = if (userChanged) userNextVersion + 1 else userNextVersion,
+	)
+}
 
 data class IdentityVersionRow(
 	val version: Int,
@@ -82,7 +108,28 @@ internal data class ProfileTextDraft(
 	val label: String? = null,
 	val soul: String? = null,
 	val user: String? = null,
+	val soulVersion: Int? = null,
+	val userVersion: Int? = null,
+	val soulNextVersion: Int? = null,
+	val userNextVersion: Int? = null,
 )
+
+internal fun identityTextDraft(soul: String, user: String, baseline: IdentityDocument) = ProfileTextDraft(
+	soul = soul.takeIf { it != baseline.soul },
+	user = user.takeIf { it != baseline.user },
+	soulVersion = baseline.soulVersion.takeIf { soul != baseline.soul },
+	userVersion = baseline.userVersion.takeIf { user != baseline.user },
+	soulNextVersion = baseline.soulNextVersion.takeIf { soul != baseline.soul },
+	userNextVersion = baseline.userNextVersion.takeIf { user != baseline.user },
+)
+
+internal fun identityReviewContent(current: IdentityDocument, latest: IdentityDocument, editedTargets: Set<String>, keepEdits: Boolean) = latest.copy(
+	soul = if (keepEdits && "soul" in editedTargets) current.soul else latest.soul,
+	user = if (keepEdits && "user" in editedTargets) current.user else latest.user,
+)
+
+private data class IdentityReview(val latest: IdentityDocument, val failedKeys: List<String>, val editedTargets: Set<String>)
+private val IDENTITY_OPERATIONS = setOf("identity.update", "identity.restore")
 
 internal data class ProfilePinDraft(
 	val pin: String,
@@ -108,7 +155,24 @@ fun parseProfileDetails(value: JsonObject?): ProfileDetails? {
 
 fun parseIdentityDocument(value: JsonObject?): IdentityDocument? {
 	value ?: return null
-	return IdentityDocument(value.string("soul").orEmpty(), value.string("user").orEmpty())
+	val versions = value["versions"] as? JsonObject
+	val nextVersions = value["nextVersions"] as? JsonObject
+	val soulVersion = versions?.string("soul")?.toIntOrNull() ?: 0
+	val userVersion = versions?.string("user")?.toIntOrNull() ?: 0
+	return IdentityDocument(
+		value.string("soul").orEmpty(), value.string("user").orEmpty(), soulVersion, userVersion,
+		nextVersions?.string("soul")?.toIntOrNull() ?: (soulVersion + 1),
+		nextVersions?.string("user")?.toIntOrNull() ?: (userVersion + 1),
+	)
+}
+
+internal fun identityEditPayload(next: IdentityDocument, baseline: IdentityDocument): JsonObject = buildJsonObject {
+	if (next.soul != baseline.soul) put("soul", next.soul)
+	if (next.user != baseline.user) put("user", next.user)
+	put("expectedVersions", buildJsonObject {
+		if (next.soul != baseline.soul) put("soul", baseline.soulVersion)
+		if (next.user != baseline.user) put("user", baseline.userVersion)
+	})
 }
 
 fun parseIdentityVersions(value: JsonObject?): List<IdentityVersionRow> =
@@ -139,8 +203,7 @@ fun ProfileScreen(repository: ClaraRepository) {
 	var pinConfirmation by remember(repository) { mutableStateOf("") }
 	var soul by remember { mutableStateOf("") }
 	var user by remember { mutableStateOf("") }
-	var savedSoul by remember { mutableStateOf("") }
-	var savedUser by remember { mutableStateOf("") }
+	var savedIdentity by remember { mutableStateOf(IdentityDocument("", "")) }
 	var soulVersions by remember { mutableStateOf<List<IdentityVersionRow>>(emptyList()) }
 	var userVersions by remember { mutableStateOf<List<IdentityVersionRow>>(emptyList()) }
 	var versionTarget by remember { mutableStateOf("soul") }
@@ -148,6 +211,8 @@ fun ProfileScreen(repository: ClaraRepository) {
 	var accountMessageIsError by remember { mutableStateOf(false) }
 	var identityMessage by remember { mutableStateOf<String?>(null) }
 	var identityMessageIsError by remember { mutableStateOf(false) }
+	var identityReview by remember { mutableStateOf<IdentityReview?>(null) }
+	var identityReviewBusy by remember { mutableStateOf(false) }
 
 	fun profileDraftPersistence(
 		nextLabel: String = label,
@@ -156,14 +221,13 @@ fun ProfileScreen(repository: ClaraRepository) {
 		nextPin: String = pin,
 		nextPinConfirmation: String = pinConfirmation,
 		baselineLabel: String = savedLabel,
-		baselineSoul: String = savedSoul,
-		baselineUser: String = savedUser,
+		baselineIdentity: IdentityDocument = savedIdentity,
+		baselineSoul: String = baselineIdentity.soul,
+		baselineUser: String = baselineIdentity.user,
 	): ProfileDraftPersistence {
 		val draft =
-			ProfileTextDraft(
+			identityTextDraft(nextSoul, nextUser, baselineIdentity.copy(soul = baselineSoul, user = baselineUser)).copy(
 				label = nextLabel.takeIf { it != baselineLabel },
-				soul = nextSoul.takeIf { it != baselineSoul },
-				user = nextUser.takeIf { it != baselineUser },
 			).takeUnless { it.label == null && it.soul == null && it.user == null }
 		val pinDraft = ProfilePinDraft(nextPin, nextPinConfirmation).takeUnless { it.pin.isEmpty() && it.confirmation.isEmpty() }
 		return ProfileDraftPersistence(
@@ -209,6 +273,64 @@ fun ProfileScreen(repository: ClaraRepository) {
 		return result
 	}
 
+	suspend fun reviewLatestIdentity() {
+		identityReviewBusy = true
+		try {
+			val queued = repository.queuedChanges(IDENTITY_OPERATIONS)
+			if (queued.any { it.status != QueuedChangeStatus.FAILED }) {
+				identityMessage = "Wait for the queued identity changes to sync, then review again."
+				return
+			}
+			val latest = repository.read("identity.get", includeQueuedChanges = false).getOrThrow()
+			val editedTargets = buildSet {
+				if (soul != savedIdentity.soul || restoredDraft?.soul != null) add("soul")
+				if (user != savedIdentity.user || restoredDraft?.user != null) add("user")
+				for (change in queued) {
+					if (change.operation == "identity.update") addAll(listOf("soul", "user").filter { it in change.payload })
+					if (change.operation == "identity.restore") change.payload.string("target")?.let { add(it) }
+				}
+			}
+			identityReview = IdentityReview(
+				parseIdentityDocument(latest as? JsonObject) ?: error("Latest identity is unavailable"),
+				queued.map { it.idemKey },
+				editedTargets,
+			)
+		} catch (failure: Exception) {
+			identityMessage = failure.message ?: "Could not read the latest identity"
+			identityMessageIsError = true
+		} finally {
+			identityReviewBusy = false
+		}
+	}
+
+	suspend fun resolveIdentityReview(review: IdentityReview, keepEdits: Boolean) {
+		identityReviewBusy = true
+		try {
+			if (repository.queuedChanges(IDENTITY_OPERATIONS).any { it.status != QueuedChangeStatus.FAILED })
+				error("Wait for the queued identity changes to sync, then review again.")
+			val chosen = identityReviewContent(IdentityDocument(soul, user), review.latest, review.editedTargets, keepEdits)
+			val nextSoul = chosen.soul
+			val nextUser = chosen.user
+			val persistence = profileDraftPersistence(nextSoul = nextSoul, nextUser = nextUser, baselineIdentity = review.latest)
+			// Preserve the chosen text durably before retiring any rejected outbox copies.
+			repository.replaceSensitiveDrafts(persistence.updates).getOrThrow()
+			acceptDraftPersistence(persistence)
+			val failed = repository.failedChanges().map { it.idemKey }.toSet()
+			for (key in review.failedKeys.filter { it in failed }) repository.discardFailedChange(key).getOrThrow()
+			savedIdentity = review.latest
+			soul = nextSoul
+			user = nextUser
+			identityReview = null
+			identityMessageIsError = false
+			identityMessage = if (keepEdits) "Your edits are kept. Save identity to apply them." else "Using Clara's latest identity."
+		} catch (failure: Exception) {
+			identityMessage = failure.message ?: "Could not resolve the identity draft"
+			identityMessageIsError = true
+		} finally {
+			identityReviewBusy = false
+		}
+	}
+
 	LaunchedEffect(repository) {
 		restoredDraft =
 			parseStoredProfileTextDraft(
@@ -235,8 +357,12 @@ fun ProfileScreen(repository: ClaraRepository) {
 			label = restoredDraft?.label ?: it.label
 		}
 		parseIdentityDocument(identityResult.getOrNull() as? JsonObject)?.let {
-			savedSoul = it.soul
-			savedUser = it.user
+			savedIdentity = it.copy(
+				soulVersion = if (restoredDraft?.soul != null) restoredDraft?.soulVersion ?: -1 else it.soulVersion,
+				userVersion = if (restoredDraft?.user != null) restoredDraft?.userVersion ?: -1 else it.userVersion,
+				soulNextVersion = if (restoredDraft?.soul != null) restoredDraft?.soulNextVersion ?: it.soulNextVersion else it.soulNextVersion,
+				userNextVersion = if (restoredDraft?.user != null) restoredDraft?.userNextVersion ?: it.userNextVersion else it.userNextVersion,
+			)
 			soul = restoredDraft?.soul ?: it.soul
 			user = restoredDraft?.user ?: it.user
 		}
@@ -401,20 +527,23 @@ fun ProfileScreen(repository: ClaraRepository) {
 						Text(it, color = if (identityMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
 					}
 					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+						TextButton(enabled = !loading && !identityReviewBusy, onClick = { actionScope.launch { reviewLatestIdentity() } }) { Text("Review latest identity") }
 						Button(
+							enabled = !loading && !identityReviewBusy && (soul != savedIdentity.soul || user != savedIdentity.user),
 							onClick = { actionScope.launch {
+								val edit = IdentityDocument(soul, user)
+								val baseline = savedIdentity
 								val persistence = profileDraftPersistence(baselineSoul = soul, baselineUser = user)
 								val queued =
 									queueProfileMutation(
 										"identity.update",
-										buildJsonObject { put("soul", soul); put("user", user) },
+										identityEditPayload(edit, baseline),
 										persistence,
 									).isSuccess
 								identityMessageIsError = !queued
 								identityMessage =
 									if (queued) {
-									savedSoul = soul
-									savedUser = user
+										savedIdentity = baseline.withQueuedContent(edit.soul, edit.user)
 									"Saved for sync"
 									} else {
 										"Could not queue the identity update"
@@ -459,17 +588,18 @@ fun ProfileScreen(repository: ClaraRepository) {
 											buildJsonObject {
 												put("target", versionTarget)
 												put("version", version.version)
+												put("expectedVersion", if (versionTarget == "soul") savedIdentity.soulVersion else savedIdentity.userVersion)
 												put(LOCAL_IDENTITY_CONTENT, version.content)
 											},
 											persistence,
 										)
 									if (result.isSuccess) {
 										if (versionTarget == "soul") {
+											savedIdentity = savedIdentity.withQueuedContent(nextSoul = version.content, restoredTarget = "soul")
 											soul = version.content
-											savedSoul = version.content
 										} else {
+											savedIdentity = savedIdentity.withQueuedContent(nextUser = version.content, restoredTarget = "user")
 											user = version.content
-											savedUser = version.content
 										}
 										identityMessageIsError = false
 										identityMessage = "Version ${version.version} queued for restore"
@@ -488,6 +618,31 @@ fun ProfileScreen(repository: ClaraRepository) {
 		}
 		item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 12.dp)) }
 	}
+	identityReview?.let { review ->
+		AlertDialog(
+			onDismissRequest = { if (!identityReviewBusy) identityReview = null },
+			title = { Text("Review latest identity") },
+			text = {
+				Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Text("Your edits are still in the form. Keep them using the versions shown below, or replace them with Clara's latest text.")
+					if (identityMessageIsError) identityMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+					Text("Clara's identity · version ${review.latest.soulVersion}", style = MaterialTheme.typography.titleSmall)
+					Text(review.latest.soul.ifBlank { "Empty document" })
+					Text("About you · version ${review.latest.userVersion}", style = MaterialTheme.typography.titleSmall)
+					Text(review.latest.user.ifBlank { "Empty document" })
+				}
+			},
+			confirmButton = {
+				TextButton(enabled = !identityReviewBusy, onClick = { actionScope.launch { resolveIdentityReview(review, true) } }) { Text("Keep my edits") }
+			},
+			dismissButton = {
+				Row {
+					TextButton(enabled = !identityReviewBusy, onClick = { actionScope.launch { resolveIdentityReview(review, false) } }) { Text("Use Clara's version") }
+					TextButton(enabled = !identityReviewBusy, onClick = { identityReview = null }) { Text("Cancel") }
+				}
+			},
+		)
+	}
 }
 
 internal fun storedProfileTextDraft(draft: ProfileTextDraft): String =
@@ -495,13 +650,21 @@ internal fun storedProfileTextDraft(draft: ProfileTextDraft): String =
 		draft.label?.let { put("label", it) }
 		draft.soul?.let { put("soul", it) }
 		draft.user?.let { put("user", it) }
+		draft.soulVersion?.let { put("soulVersion", it) }
+		draft.userVersion?.let { put("userVersion", it) }
+		draft.soulNextVersion?.let { put("soulNextVersion", it) }
+		draft.userNextVersion?.let { put("userNextVersion", it) }
 	}.toString()
 
 internal fun parseStoredProfileTextDraft(value: String?): ProfileTextDraft? =
 	runCatching {
 		if (value == null) return null
 		val row = Json.parseToJsonElement(value) as JsonObject
-		ProfileTextDraft(row.string("label"), row.string("soul"), row.string("user"))
+		ProfileTextDraft(
+			row.string("label"), row.string("soul"), row.string("user"),
+			row.string("soulVersion")?.toIntOrNull(), row.string("userVersion")?.toIntOrNull(),
+			row.string("soulNextVersion")?.toIntOrNull(), row.string("userNextVersion")?.toIntOrNull(),
+		)
 	}.getOrNull()
 
 internal fun storedProfilePinDraft(draft: ProfilePinDraft): String =

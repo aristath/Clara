@@ -29,7 +29,7 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 ## Modules and ownership
 
 - [core](../src/lib/server/core): paths, databases, settings, authentication, profiles,
-  versioned identity, and agent busy state.
+  profile-owned file identities, and agent busy state.
 - [chat](../src/lib/server/chat): sessions, durable messages/queue, orchestration,
   streams, steering, assets, search, rolling context, and recovery.
 - [tools](../src/lib/server/tools): model schemas and wrappers around domain services.

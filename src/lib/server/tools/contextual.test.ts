@@ -44,19 +44,19 @@ describe("propose_identity_edit", () => {
 			{ agentRunner },
 		)
 		expect(agentRunner).toHaveBeenCalledOnce()
-		expect(getIdentity("clara")).toBe("new soul")
+		expect(getIdentity("soul")).toBe("new soul")
 		expect(out).toContain("approved")
 	})
 
 	it("does not save when MAGI rejects", async () => {
 		const { callContextualTool, getIdentity, saveIdentity } = await fresh()
-		saveIdentity("clara", "original")
+		saveIdentity("soul", "original", 0)
 		const out = await callContextualTool(
 			"propose_identity_edit",
 			{ key: "clara", content: "hallucinated rewrite", rationale: "vibes" },
 			{ agentRunner: () => Promise.resolve(REJECT) },
 		)
-		expect(getIdentity("clara")).toBe("original")
+		expect(getIdentity("soul")).toBe("original")
 		expect(out).toMatchObject({ ok: false, data: { decision: "reject" } })
 	})
 
@@ -67,7 +67,7 @@ describe("propose_identity_edit", () => {
 			{ key: "clara", content: "sneaky", rationale: "x" },
 			{},
 		)
-		expect(getIdentity("clara")).toBe("")
+		expect(getIdentity("soul")).toBe("")
 		expect(out).toMatchObject({
 			ok: false,
 			text: expect.stringMatching(/isn't available|not.*available/i) as unknown,
@@ -83,6 +83,44 @@ describe("propose_identity_edit", () => {
 			{ agentRunner },
 		)
 		expect(agentRunner.mock.calls[0][1]).toEqual({ agent: "magi" })
+	})
+
+	it("keeps the proposed draft without replacing an identity changed during review", async () => {
+		const { callContextualTool, saveIdentity, getIdentity } = await fresh()
+		saveIdentity("soul", "original", 0)
+		const out = await callContextualTool(
+			"propose_identity_edit",
+			{ key: "soul", content: "reviewed draft", rationale: "clearer" },
+			{
+				agentRunner: () => {
+					saveIdentity("soul", "newer edit", 1)
+					return Promise.resolve(APPROVE)
+				},
+			},
+		)
+		expect(out).toMatchObject({ ok: false, data: { decision: "outdated", proposed_content: "reviewed draft" } })
+		expect(getIdentity("soul")).toBe("newer edit")
+	})
+
+	it("limits proposals to the active profile, including legacy clara calls", async () => {
+		const { callContextualTool, getIdentity } = await fresh()
+		const { runWithUserContext } = await import("../core/users")
+		await runWithUserContext("dafni", () =>
+			callContextualTool(
+				"propose_identity_edit",
+				{ key: "clara", content: "Dafni soul", rationale: "clearer" },
+				{ agentRunner: () => Promise.resolve(APPROVE) },
+			),
+		)
+		expect(getIdentity("soul", "dafni")).toBe("Dafni soul")
+		expect(getIdentity("soul", "clara")).toBe(getIdentity("soul", "ari"))
+		expect(
+			await callContextualTool(
+				"propose_identity_edit",
+				{ key: "dafni", content: "overwrite", rationale: "x" },
+				{ agentRunner: () => Promise.resolve(APPROVE) },
+			),
+		).toMatchObject({ ok: false })
 	})
 })
 

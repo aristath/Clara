@@ -1,0 +1,320 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { beforeAll, afterAll, describe, expect, it, vi } from "vitest"
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
+import type { ServerType } from "@hono/node-server"
+
+let root: string,
+	baseURL: string,
+	server: ServerType,
+	browser: Browser,
+	ari: BrowserContext,
+	dafni: BrowserContext,
+	page: Page
+beforeAll(async () => {
+	root = mkdtempSync(join(tmpdir(), "clara-identity-e2e-"))
+	mkdirSync(join(root, "shared"), { recursive: true })
+	writeFileSync(
+		join(root, "shared", "users.json"),
+		JSON.stringify({
+			users: [
+				{ id: "ari", label: "Ari" },
+				{ id: "dafni", label: "Dafni" },
+			],
+		}),
+	)
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: root,
+		SHARED_DIR: join(root, "shared"),
+		USERS_DIR: join(root, "users"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+		PLAYBOOKS_DIR: join(root, "playbooks"),
+	}))
+	vi.doMock("$lib/server/integrations/mcp-pool", async (importOriginal) => ({
+		...(await importOriginal<typeof import("$lib/server/integrations/mcp-pool")>()),
+		reconcileMcpPool: vi.fn(),
+	}))
+	const { saveIdentity } = await import("$lib/server/core/identity")
+	saveIdentity("soul", "Ari original soul", 0, "ari")
+	saveIdentity("soul", "Ari current soul", 1, "ari")
+	saveIdentity("user", "Ari user", 0, "ari")
+	saveIdentity("soul", "Dafni private soul", 0, "dafni")
+	saveIdentity("user", "Dafni private user", 0, "dafni")
+	const { saveDeviceSettings } = await import("$lib/server/core/settings")
+	saveDeviceSettings({
+		defaultModel: "test",
+		llmBaseUrl: "http://127.0.0.1:1/v1",
+		llmApiKey: "local",
+		mcpServers: [],
+	})
+	const { createApp } = await import("./app"),
+		{ serve } = await import("@hono/node-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
+	browser = await chromium.launch({ headless: true })
+	ari = await browser.newContext({ baseURL })
+	dafni = await browser.newContext({ baseURL })
+	for (const [context, userId] of [
+		[ari, "ari"],
+		[dafni, "dafni"],
+	] as const)
+		expect((await context.request.post("/api/auth/login", { data: { userId, pin: "0000" } })).ok()).toBe(true)
+	page = await ari.newPage()
+	page.on("pageerror", (error) => console.error("Identity browser error:", error.message))
+	await page.route("**/api/health", (route) => route.fulfill({ json: { llm: { ok: true, models: ["test"] } } }))
+	await page.route("**/api/tools", (route) => route.fulfill({ json: { profiles: [], tools: [], mcp: { ok: true } } }))
+})
+afterAll(async () => {
+	await ari?.close()
+	await dafni?.close()
+	await browser?.close()
+	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	const { __resetPoolForTests } = await import("$lib/server/integrations/mcp-pool")
+	await __resetPoolForTests()
+	if (root) rmSync(root, { recursive: true, force: true })
+	vi.doUnmock("$lib/server/core/paths")
+	vi.doUnmock("$lib/server/integrations/mcp-pool")
+})
+
+describe("profile identity workflow", () => {
+	it("scopes reads and sync, saves only a selected document, rejects stale writes, and restores without SQL identity storage", async () => {
+		expect(await (await ari.request.get("/api/identity")).json()).toMatchObject({
+			soul: "Ari current soul",
+			user: "Ari user",
+			versions: { soul: 2, user: 1 },
+		})
+		expect(await (await dafni.request.get("/api/identity")).json()).toMatchObject({
+			soul: "Dafni private soul",
+			user: "Dafni private user",
+		})
+		expect(
+			(
+				await ari.request.put("/api/identity", { data: { user: "Edited Ari", expectedVersions: { user: 1 } } })
+			).ok(),
+		).toBe(true)
+		expect(
+			(
+				await ari.request.put("/api/identity", { data: { user: "Stale", expectedVersions: { user: 1 } } })
+			).status(),
+		).toBe(409)
+		expect((await ari.request.put("/api/identity", { data: { soul: "Missing version" } })).status()).toBe(409)
+		expect(
+			(
+				await ari.request.post("/api/identity/restore", {
+					data: { target: "soul", version: 1, expectedVersion: 2 },
+				})
+			).ok(),
+		).toBe(true)
+		expect(await (await ari.request.get("/api/identity")).json()).toMatchObject({
+			soul: "Ari original soul",
+			user: "Edited Ari",
+			versions: { soul: 3, user: 2 },
+		})
+		const sync = (await (await ari.request.post("/api/sync", { data: { cursors: {} } })).json()) as {
+			entities: { identity: { snapshot: { content: string }[] } }
+		}
+		expect(sync.entities.identity.snapshot.map((row) => row.content).sort()).toEqual([
+			"Ari original soul",
+			"Edited Ari",
+		])
+		const { getAppHandle } = await import("$lib/server/core/app-db")
+		expect(getAppHandle().db.prepare("SELECT name FROM sqlite_master WHERE name='identity'").get()).toBeUndefined()
+	})
+	it("does not save identity for unrelated settings and retains a stale browser draft", async () => {
+		const identityWrites: Record<string, unknown>[] = []
+		page.on("request", (request) => {
+			if (request.method() === "PUT" && new URL(request.url()).pathname === "/api/identity")
+				identityWrites.push(request.postDataJSON() as Record<string, unknown>)
+		})
+		await page.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
+		await page.getByRole("tab", { name: "Runtime", exact: true }).click()
+		await page.getByLabel("Workspace", { exact: true }).fill("/tmp/identity-editor-workspace")
+		const saved = page.waitForResponse(
+			(response) =>
+				new URL(response.url()).pathname === "/api/settings/device" && response.request().method() === "POST",
+		)
+		await page.getByRole("button", { name: "Save", exact: true }).click()
+		expect((await saved).ok()).toBe(true)
+		await expect.poll(async () => page.getByRole("button", { name: "Save", exact: true }).isDisabled()).toBe(true)
+		expect(identityWrites).toHaveLength(0)
+		await page.getByRole("tab", { name: "Identity", exact: true }).click()
+		const editor = page.getByRole("textbox", { name: "SOUL", exact: true })
+		await editor.fill("Browser draft")
+		expect(
+			(
+				await ari.request.put("/api/identity", {
+					data: { soul: "Newer external edit", expectedVersions: { soul: 3 } },
+				})
+			).ok(),
+		).toBe(true)
+		const conflict = page.waitForResponse(
+			(response) => new URL(response.url()).pathname === "/api/identity" && response.request().method() === "PUT",
+		)
+		await page.getByRole("button", { name: "Save", exact: true }).click()
+		expect((await conflict).status()).toBe(409)
+		expect(identityWrites).toEqual([{ soul: "Browser draft", expectedVersions: { soul: 3, user: 2 } }])
+		expect(await editor.textContent()).toContain("Browser draft")
+		expect(await (await ari.request.get("/api/identity")).json()).toMatchObject({
+			soul: "Newer external edit",
+			user: "Edited Ari",
+		})
+	})
+	it("advertises the real next revision and accepts consecutive edits after falling back from damaged history", async () => {
+		const { identityDirectory } = await import("$lib/server/core/identity")
+		const path = join(identityDirectory("user", "ari"), "000002.md")
+		const bytes = readFileSync(path)
+		try {
+			writeFileSync(path, "damaged")
+			const recovered: unknown = await (await ari.request.get("/api/identity")).json()
+			expect(recovered).toMatchObject({ user: "Ari user", versions: { user: 1 }, nextVersions: { user: 3 } })
+			expect(await (await ari.request.get("/api/identity/versions?target=user")).json()).toMatchObject({
+				nextVersion: 3,
+			})
+			for (const [user, expectedVersion, publishedVersion] of [
+				["Recovery edit", 1, 3],
+				["Following edit", 3, 4],
+			] as const) {
+				expect(
+					(
+						await ari.request.put("/api/identity", {
+							data: { user, expectedVersions: { user: expectedVersion } },
+						})
+					).ok(),
+				).toBe(true)
+				expect(await (await ari.request.get("/api/identity")).json()).toMatchObject({
+					user,
+					versions: { user: publishedVersion },
+					nextVersions: { user: publishedVersion + 1 },
+				})
+			}
+		} finally {
+			writeFileSync(path, bytes)
+		}
+	})
+	it("preserves edits typed during a save and uses the acknowledged version for the following save", async () => {
+		await page.close()
+		page = await ari.newPage()
+		await page.route("**/api/health", (route) => route.fulfill({ json: { llm: { ok: true, models: ["test"] } } }))
+		await page.route("**/api/tools", (route) =>
+			route.fulfill({ json: { profiles: [], tools: [], mcp: { ok: true } } }),
+		)
+		let release!: () => void, began!: () => void
+		const gate = new Promise<void>((resolve) => {
+			release = resolve
+		})
+		const started = new Promise<void>((resolve) => {
+			began = resolve
+		})
+		const writes: { soul?: string; expectedVersions?: { soul?: number } }[] = []
+		await page.route("**/api/identity", async (route) => {
+			if (route.request().method() === "PUT") {
+				writes.push(route.request().postDataJSON() as { soul?: string; expectedVersions?: { soul?: number } })
+				began()
+				await gate
+			}
+			await route.continue()
+		})
+		try {
+			await page.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
+			await page.getByRole("tab", { name: "Identity", exact: true }).click()
+			const editor = page.getByRole("textbox", { name: "SOUL", exact: true })
+			await editor.fill("First save while editing")
+			await page.getByRole("button", { name: "Save", exact: true }).click()
+			await started
+			await editor.fill("Newer unsaved text")
+			const acknowledged = page.waitForResponse(
+				(response) =>
+					new URL(response.url()).pathname === "/api/identity" && response.request().method() === "PUT",
+			)
+			const refreshed = page.waitForResponse(
+				(response) =>
+					new URL(response.url()).pathname === "/api/identity" && response.request().method() === "GET",
+			)
+			release()
+			const response = await acknowledged
+			expect(response.ok()).toBe(true)
+			const saved = (await response.json()) as { versions: { soul: number } }
+			await refreshed
+			await expect
+				.poll(() => page.getByRole("button", { name: "Save", exact: true }).getAttribute("data-loading"))
+				.toBe(null)
+			expect(await editor.textContent()).toContain("Newer unsaved text")
+			expect(((await (await ari.request.get("/api/identity")).json()) as { soul: string }).soul).toBe(
+				"First save while editing",
+			)
+			const second = page.waitForResponse(
+				(reply) => new URL(reply.url()).pathname === "/api/identity" && reply.request().method() === "PUT",
+			)
+			await page.getByRole("button", { name: "Save", exact: true }).click()
+			expect((await second).ok()).toBe(true)
+			expect(writes[1]).toMatchObject({
+				soul: "Newer unsaved text",
+				expectedVersions: { soul: saved.versions.soul },
+			})
+			expect(((await (await ari.request.get("/api/identity")).json()) as { soul: string }).soul).toBe(
+				"Newer unsaved text",
+			)
+		} finally {
+			release()
+		}
+	})
+	it("seeds new profiles and keeps generic autonomy on the main user's editable SOUL", async () => {
+		const seed = readFileSync(join(process.cwd(), "data", "soul-seed.md"), "utf8")
+		expect(
+			(await ari.request.post("/api/users", { data: { id: "seeded-person", label: "Seeded Person" } })).status(),
+		).toBe(201)
+		const { getIdentity, identitySnapshot } = await import("$lib/server/core/identity")
+		expect(getIdentity("soul", "seeded-person")).toBe(seed)
+		expect(getIdentity("user", "seeded-person")).toBe("")
+		const before = identitySnapshot("ari")
+		expect(
+			(
+				await ari.request.put("/api/identity", {
+					data: { soul: "Main user's current soul", expectedVersions: { soul: before.versions.soul } },
+				})
+			).ok(),
+		).toBe(true)
+		expect(getIdentity("soul", "clara")).toBe("Main user's current soul")
+		expect(getIdentity("user", "clara")).toBe("")
+		expect(getIdentity("soul", "seeded-person")).toBe(seed)
+	})
+	it.each(["/api/auth/login", "/api/users/active"])(
+		"initializes a missing SOUL through %s without replacing later edits",
+		async (path) => {
+			const userId = path.endsWith("active") ? "first-switch" : "first-login"
+			const { loadProfiles, saveProfiles } = await import("$lib/server/core/users")
+			await saveProfiles([...(await loadProfiles()), { id: userId, label: "First Login" }])
+			const context = await browser.newContext({ baseURL })
+			try {
+				expect((await context.request.post(path, { data: { userId, pin: "0000" } })).ok()).toBe(true)
+				const seeded = (await (await context.request.get("/api/identity")).json()) as {
+					soul: string
+					user: string
+					versions: { soul: number }
+				}
+				expect(seeded.soul).toBe(readFileSync(join(process.cwd(), "data", "soul-seed.md"), "utf8"))
+				expect(seeded.user).toBe("")
+				expect(
+					(
+						await context.request.put("/api/identity", {
+							data: { soul: "", expectedVersions: { soul: seeded.versions.soul } },
+						})
+					).ok(),
+				).toBe(true)
+				await context.request.post(path, { data: { userId, pin: "0000" } })
+				expect(await (await context.request.get("/api/identity")).json()).toMatchObject({
+					soul: "",
+					versions: { soul: 2 },
+				})
+			} finally {
+				await context.close()
+			}
+		},
+	)
+})

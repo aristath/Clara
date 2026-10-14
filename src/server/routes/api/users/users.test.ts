@@ -7,6 +7,9 @@ const isReservedUserIdMock = vi.hoisted(() => vi.fn((value: string) => value ===
 const saveProfilesMock = vi.hoisted(() => vi.fn())
 const loginWithPinMock = vi.hoisted(() => vi.fn())
 const setAuthCookiesMock = vi.hoisted(() => vi.fn())
+const seedSoulMock = vi.hoisted(() => vi.fn())
+
+vi.mock("$lib/server/core/identity", () => ({ seedSoul: seedSoulMock }))
 
 vi.mock("$lib/server/core/users", () => ({
 	ensureUserDir: ensureUserDirMock,
@@ -32,6 +35,7 @@ beforeEach(() => {
 	saveProfilesMock.mockReset()
 	loginWithPinMock.mockReset()
 	setAuthCookiesMock.mockReset()
+	seedSoulMock.mockReset()
 
 	loadProfilesMock.mockResolvedValue([{ id: "ari", label: "Ari" }])
 	loginWithPinMock.mockResolvedValue({ ok: true, userId: "ari" })
@@ -51,6 +55,13 @@ function request(body: unknown): Request {
 }
 
 describe("users API", () => {
+	it("initializes a new profile's SOUL", async () => {
+		await usersRoute.POST({ request: request({ id: "new-person", label: "New Person" }) } as unknown as Parameters<
+			typeof usersRoute.POST
+		>[0])
+		expect(seedSoulMock).toHaveBeenCalledWith("new-person")
+		expect(ensureUserDirMock).toHaveBeenCalledWith("new-person")
+	})
 	it("rejects empty create requests instead of creating a fallback user", async () => {
 		await expect(
 			usersRoute.POST({
