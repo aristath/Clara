@@ -1,5 +1,7 @@
 import { normalizeContent } from "@clara/shared"
 import { readChatRecord, writeChatRecord } from "../chat/file-records"
+import { saveAssetBuffer, deleteAsset } from "../chat/assets"
+import { mediaCatalog } from "../chat/media-catalog"
 import { FileChatStore } from "../chat/file-store"
 import { chatStore } from "../chat/file-store"
 import { identityDirectory, saveIdentity } from "../core/identity"
@@ -125,6 +127,29 @@ function seedMessage(sessionId: string, content: string): number {
 }
 
 describe("computeUserSync (file chat changelog — SPEC §6)", () => {
+	it("syncs file-backed asset creation, rename and deletion without a SQLite asset table", async () => {
+		await runWithUserContext("file-media-sync", async () => {
+			const asset = await saveAssetBuffer(Buffer.from("document"), {
+				filename: "Original.txt",
+				mimeType: "text/plain",
+			})
+			const first = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+			expect(stateDeltaOf(first, "assets").snapshot).toContainEqual(
+				expect.objectContaining({
+					id: asset.id,
+					filename: "Original.txt",
+					storage_key: asset.id + ".txt",
+					mime_type: "text/plain",
+				}),
+			)
+			mediaCatalog().update(asset.id, { filename: "Renamed.txt" })
+			const renamed = (await computeUserSync(resCursors(first), 500, stores)) as unknown as SyncResponse
+			expect(stateDeltaOf(renamed, "assets").snapshot?.[0].filename).toBe("Renamed.txt")
+			await deleteAsset(asset.id)
+			const deleted = (await computeUserSync(resCursors(renamed), 500, stores)) as unknown as SyncResponse
+			expect(stateDeltaOf(deleted, "assets").snapshot).toEqual([])
+		})
+	})
 	it("keeps unrelated data syncing and preserves the phone's identity snapshot until damaged history is repaired", async () => {
 		await runWithUserContext("sync-recovery", async () => {
 			saveIdentity("soul", "readable soul", 0)

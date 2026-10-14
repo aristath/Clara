@@ -42,11 +42,15 @@ export function runWithSyncMutationOrigin<T>(origin: string, operation: () => T)
 	return mutationOrigin.run(origin, operation)
 }
 
-export function publishSyncAvailable(userId: string | null, entity: string): void {
+export function publishSyncAvailable(
+	userId: string | null,
+	entity: string,
+	origin: string | null = mutationOrigin.getStore() ?? null,
+): void {
 	const key = userId ?? "*"
 	const current = pending.get(key) ?? { userId, entities: new Set<string>(), origins: new Set<string | null>() }
 	current.entities.add(entity)
-	current.origins.add(mutationOrigin.getStore() ?? null)
+	current.origins.add(origin)
 	pending.set(key, current)
 	if (flushScheduled) return
 	flushScheduled = true

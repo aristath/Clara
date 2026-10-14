@@ -5,24 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const state = vi.hoisted(() => ({
 	root: "",
-	handles: new Map<string, ReturnType<typeof import("../core/user-db").createUserStateDb>>(),
 }))
 vi.mock("../core/users", async (original) => {
 	const actual = await original<typeof import("../core/users")>()
 	return { ...actual, userDataDir: () => join(state.root, actual.currentUserId()) }
 })
-vi.mock("../core/user-db", async (original) => {
-	const actual = await original<typeof import("../core/user-db")>()
-	const { currentUserId } = await import("../core/users")
-	const handle = () => state.handles.get(currentUserId())!
-	return {
-		...actual,
-		getUserStateHandle: handle,
-		stmts: new Proxy({}, { get: (_target, key): unknown => Reflect.get(handle().stmts, key) as unknown }),
-	}
-})
 vi.mock("../integrations/imagegen", () => ({ generateQwenImage: vi.fn() }))
-import { createUserStateDb } from "../core/user-db"
+import { mediaCatalog } from "./media-catalog"
 import { runWithUserContext } from "../core/users"
 import {
 	getAsset,
@@ -60,22 +49,24 @@ async function original(user = "alice") {
 			}),
 		user,
 	)
-	state.handles
-		.get(user)!
-		.db.prepare("UPDATE assets SET description=?, people=?, tags=? WHERE id=?")
-		.run("Existing description", '["Clara"]', '["identity-seed"]', asset.id)
+	asUser(
+		() =>
+			mediaCatalog().update(asset.id, {
+				description: "Existing description",
+				people: ["Clara"],
+				tags: ["identity-seed"],
+			}),
+		user,
+	)
 	return asUser(() => getAsset(asset.id)!, user)
 }
 function count(user = "alice") {
-	return (state.handles.get(user)!.db.prepare("SELECT count(*) AS n FROM assets").get() as { n: number }).n
+	return asUser(() => mediaCatalog().list().length, user)
 }
 beforeEach(async () => {
 	state.root = await mkdtemp(join(tmpdir(), "clara-image-reuse-"))
-	for (const user of ["alice", "bob"]) state.handles.set(user, createUserStateDb(":memory:"))
 })
 afterEach(async () => {
-	for (const handle of state.handles.values()) handle.db.close()
-	state.handles.clear()
 	await rm(state.root, { recursive: true, force: true })
 })
 
@@ -172,10 +163,10 @@ it("concurrent first inspections of an external image import once per user", asy
 	const results = await Promise.all(Array.from({ length: 8 }, () => call("view_image", { path: external })))
 	expect(new Set(results.map((result) => result.attachments?.[0].assetId)).size).toBe(1)
 	expect(count()).toBe(1)
-	expect(await readdir(join(state.root, "alice/assets"))).toHaveLength(1)
+	expect(await readdir(join(state.root, "alice/assets"))).toHaveLength(3)
 })
 
-it("concurrent imports remain scoped to their owner's database", async () => {
+it("concurrent imports remain scoped to their owner's library", async () => {
 	const [alice, bob] = await Promise.all([
 		asUser(() => reuseOrSaveImage(png, options)),
 		asUser(() => reuseOrSaveImage(png, options), "bob"),

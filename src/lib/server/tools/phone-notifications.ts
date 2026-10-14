@@ -1,3 +1,4 @@
+import { listAssets } from "../chat/assets"
 import { chatStore, fileSessionRecord } from "../chat/file-store"
 import { sessionIsPrivate } from "../chat/privacy"
 import { isInternalSessionMetadata } from "../chat/internal-sessions"
@@ -168,7 +169,7 @@ function safe<T>(read: () => T, fallback: T): T {
 	}
 }
 
-function correlationData(db: DatabaseType): NotificationCorrelationData {
+function correlationData(): NotificationCorrelationData {
 	return {
 		todos: safe(
 			() =>
@@ -185,10 +186,7 @@ function correlationData(db: DatabaseType): NotificationCorrelationData {
 			[],
 		),
 		assets: safe(
-			() =>
-				db
-					.prepare(`SELECT id, filename, source FROM assets ORDER BY created_at DESC LIMIT 1000`)
-					.all() as NotificationCorrelationData["assets"],
+			() => listAssets(1000).map(({ id, filename, source }) => ({ id, filename, source: source ?? null })),
 			[],
 		),
 		sessions: safe(
@@ -210,7 +208,7 @@ function contextualNotificationsForUser(
 	app: AppHandle = getAppHandle(),
 	db: DatabaseType = getUserStateHandle().db,
 ) {
-	return contextualizePhoneNotifications(searchPhoneNotificationsForUser(args, userId, app, db), correlationData(db))
+	return contextualizePhoneNotifications(searchPhoneNotificationsForUser(args, userId, app, db), correlationData())
 }
 
 function exactPhoneNotificationForUser(

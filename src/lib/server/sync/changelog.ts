@@ -43,6 +43,7 @@ import { isInternalSessionMetadata } from "$lib/server/chat/internal-sessions"
 import { chatStore, type FileChatStore } from "$lib/server/chat/file-store"
 import type { MarkdownChat } from "$lib/server/chat/markdown"
 import { allChatRunRecords } from "$lib/server/observability/chat-run-history"
+import { mediaCatalog } from "../chat/media-catalog"
 import { reconcileChatSync } from "$lib/server/chat/file-sync"
 
 export interface SyncResult {
@@ -348,11 +349,20 @@ async function collectStateRows(
 	const { userDb, todoDb, eventDb } = stores
 	const settings = await loadSettings()
 	const sessions = sessionRows(stores.chats)
-	const assets = userDb.db
-		.prepare(
-			`SELECT id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at FROM assets`,
-		)
-		.all() as Record<string, unknown>[]
+	const assets = mediaCatalog()
+		.list()
+		.map((record) => ({
+			id: record.id,
+			storage_key: record.storageKey,
+			filename: record.filename,
+			mime_type: record.mimeType,
+			size_bytes: record.sizeBytes,
+			sha256: record.sha256,
+			width: record.width,
+			height: record.height,
+			source: record.source,
+			created_at: record.createdAt,
+		}))
 	const todosRaw = todoDb.db
 		.prepare(
 			`SELECT t.*, (SELECT COALESCE(json_group_array(d.depends_on_id), '[]') FROM todo_dependencies d WHERE d.todo_id = t.id) AS dependency_ids

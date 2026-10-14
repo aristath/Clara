@@ -1,6 +1,6 @@
 import { join } from "node:path"
 import type { Asset, MediaLibraryItem, MediaLibraryOptions, MediaLibraryPage, MediaUpdate } from "@clara/shared"
-import { getUserStateHandle } from "../core/user-db"
+import { mediaCatalog } from "./media-catalog"
 import { loadSettings, saveUserPreferences } from "../core/settings"
 import {
 	breathingPresetDir,
@@ -14,14 +14,13 @@ import {
 import { breathingSelection } from "../integrations/breathing-output"
 import { configureDefaultBreathing, endBreathing } from "../integrations/breathing"
 import {
-	assetFromRow,
+	assetFromRecord,
 	deleteAsset,
 	getAsset,
 	getAssetPath,
 	getAssetProvenance,
 	getAssetWithSha256,
 	validAssetFilename,
-	type AssetRow,
 	type MediaProvenance,
 } from "./assets"
 
@@ -51,114 +50,62 @@ export async function listMedia(options: MediaLibraryOptions): Promise<MediaLibr
 	const keywords = [...new Set(mediaLabels(options.keywords, "keywords").map(filenameSearch))]
 	const limit = options.limit ?? (keywords.length ? 10 : 48)
 	const offset = options.offset ?? 0
-	const clauses: string[] = []
-	const bindings: string[] = []
 	const search = filenameSearch(options.search?.trim() ?? "")
-	const tags = mediaLabels(options.tags, "tags")
-	const people = mediaLabels(options.people, "people")
-	const db = getUserStateHandle().db
-	if (search || tags.length || people.length || keywords.length)
-		db.function("media_casefold", { deterministic: true }, (value: unknown) => filenameSearch(String(value)))
-	if (search) {
-		clauses.push(
-			"(instr(media_casefold(filename), ?) > 0 OR instr(media_casefold(description), ?) > 0 OR EXISTS (SELECT 1 FROM json_each(assets.people) WHERE instr(media_casefold(value), ?) > 0) OR EXISTS (SELECT 1 FROM json_each(assets.tags) WHERE instr(media_casefold(value), ?) > 0))",
-		)
-		bindings.push(search, search, search, search)
-	}
-	for (const [field, labels] of [
-		["tags", tags],
-		["people", people],
-	] as const) {
-		for (const label of labels) {
-			clauses.push(`EXISTS (SELECT 1 FROM json_each(assets.${field}) WHERE media_casefold(value) = ?)`)
-			bindings.push(filenameSearch(label))
-		}
-	}
-	const keywordMatches = `media_casefold(value) IN (${keywords.map(() => "?").join(",")})`
-	const score = keywords.length
-		? `(SELECT count(DISTINCT media_casefold(value)) FROM json_each(assets.tags) WHERE ${keywordMatches})`
-		: "0"
-	if (keywords.length) {
-		clauses.push(`EXISTS (SELECT 1 FROM json_each(assets.tags) WHERE ${keywordMatches})`)
-		bindings.push(...keywords)
-	}
+	const tags = mediaLabels(options.tags, "tags").map(filenameSearch)
+	const people = mediaLabels(options.people, "people").map(filenameSearch)
 	const ranked = (asset: Asset): MediaLibraryItem => {
 		if (!keywords.length) return asset
 		const labels = new Set((asset.tags ?? []).map(filenameSearch))
 		const matched_keywords = keywords.filter((keyword) => labels.has(keyword))
 		return { ...asset, matched_keywords, match_count: matched_keywords.length }
 	}
-	if (options.kind && options.kind !== "all") {
-		clauses.push(
-			options.kind === "other"
-				? "mime_type NOT LIKE 'image/%' AND mime_type NOT LIKE 'audio/%' AND mime_type NOT LIKE 'video/%'"
-				: "mime_type LIKE ?",
+	const matches = (asset: Asset): boolean => {
+		const assetTags = new Set((asset.tags ?? []).map(filenameSearch))
+		const assetPeople = new Set((asset.people ?? []).map(filenameSearch))
+		return (
+			tags.every((tag) => assetTags.has(tag)) &&
+			people.every((person) => assetPeople.has(person)) &&
+			(!search ||
+				[asset.filename, asset.description ?? "", ...(asset.people ?? []), ...(asset.tags ?? [])].some((text) =>
+					filenameSearch(text).includes(search),
+				)) &&
+			(!keywords.length || keywords.some((keyword) => assetTags.has(keyword))) &&
+			(!options.kind ||
+				options.kind === "all" ||
+				(options.kind === "other"
+					? !/^(image|audio|video)\//i.test(asset.mimeType)
+					: asset.mimeType.toLowerCase().startsWith(options.kind + "/"))) &&
+			(options.source !== "generated" || ["tool", "generated", "breathing"].includes(asset.source ?? "")) &&
+			(options.source !== "uploaded" || ["upload", "camera"].includes(asset.source ?? ""))
 		)
-		if (options.kind !== "other") bindings.push(`${options.kind}/%`)
 	}
-	if (options.source === "generated") clauses.push("source IN ('tool', 'generated')")
-	if (options.source === "uploaded") clauses.push("source IN ('upload', 'camera')")
-	const where = clauses.length ? " WHERE " + clauses.join(" AND ") : ""
-	const totals = db
-		.prepare(`SELECT count(*) AS total, coalesce(sum(size_bytes), 0) AS sizeBytes FROM assets${where}`)
-		.get(...bindings) as { total: number; sizeBytes: number }
+	const ordinary = mediaCatalog().list().map(assetFromRecord).filter(matches).map(ranked)
 	const presets =
 		(options.kind && options.kind !== "audio" && options.kind !== "all") || options.source === "uploaded"
 			? []
 			: await listBreathingMediaFiles()
-	const breathing = presets
-		.filter(
-			(preset) =>
-				tags.every((tag) =>
-					(preset.tags ?? []).some((value) => filenameSearch(value) === filenameSearch(tag)),
-				) &&
-				people.every((person) =>
-					(preset.people ?? []).some((value) => filenameSearch(value) === filenameSearch(person)),
-				),
-		)
-		.filter(
-			(preset) =>
-				!search ||
-				[preset.displayName, preset.description ?? "", ...(preset.people ?? []), ...(preset.tags ?? [])].some(
-					(text) => filenameSearch(text).includes(search),
-				),
-		)
-		.map(presetAsset)
-		.map(ranked)
-		.filter((asset) => !keywords.length || (asset.match_count ?? 0) > 0)
-	// A preset can shift the requested stored-file window by at most the preset count.
-	const assetOffset = Math.max(0, offset - breathing.length)
-	const rows = db
-		.prepare(
-			`SELECT *${keywords.length ? `, ${score} AS match_count` : ""} FROM assets${where} ORDER BY ${keywords.length ? "match_count DESC, " : ""}created_at DESC, id ASC LIMIT ? OFFSET ?`,
-		)
-		.all(...keywords, ...bindings, limit + breathing.length, assetOffset) as AssetRow[]
-	const items = [...rows.map(assetFromRow).map(ranked), ...breathing].sort(
+	const breathing = presets.map(presetAsset).filter(matches).map(ranked)
+	const items = [...ordinary, ...breathing].sort(
 		(a, b) =>
 			(b.match_count ?? 0) - (a.match_count ?? 0) ||
 			(b.createdAt ?? 0) - (a.createdAt ?? 0) ||
 			(a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
 	)
 	return {
-		items: items.slice(offset - assetOffset, offset - assetOffset + limit),
-		total: totals.total + breathing.length,
-		sizeBytes: totals.sizeBytes + breathing.reduce((total, item) => total + item.sizeBytes, 0),
+		items: items.slice(offset, offset + limit),
+		total: items.length,
+		sizeBytes: items.reduce((total, item) => total + item.sizeBytes, 0),
 	}
 }
 
 /** Vocabulary comes from owned media already bearing the requested tag. */
 export async function getAvailableAssetTags(existingTag: string): Promise<string[]> {
 	const filter = filenameSearch(existingTag.trim())
-	const db = getUserStateHandle().db
-	db.function("media_casefold", { deterministic: true }, (value: unknown) => filenameSearch(String(value)))
-	const rows = db
-		.prepare(
-			`SELECT DISTINCT media_casefold(label.value) AS tag
-		FROM assets, json_each(assets.tags) AS label
-		WHERE EXISTS (SELECT 1 FROM json_each(assets.tags) AS scope WHERE media_casefold(scope.value) = ?)`,
-		)
-		.all(filter) as { tag: string }[]
-	const tags = new Set(rows.map(({ tag }) => tag))
+	const tags = new Set<string>()
+	for (const record of mediaCatalog().list()) {
+		if (record.tags.some((tag) => filenameSearch(tag) === filter))
+			for (const tag of record.tags) tags.add(filenameSearch(tag))
+	}
 	for (const preset of await listBreathingMediaFiles()) {
 		if (!(preset.tags ?? []).some((tag) => filenameSearch(tag) === filter)) continue
 		for (const tag of preset.tags ?? []) tags.add(filenameSearch(tag))
@@ -228,16 +175,8 @@ export function validMediaUpdate(value: unknown): MediaUpdate {
 export async function updateMedia(id: string, value: unknown): Promise<Asset | null> {
 	const update = validMediaUpdate(value)
 	if (!id.startsWith(PRESET_PREFIX)) {
-		const columns: string[] = []
-		const bindings: string[] = []
-		for (const [field, value] of Object.entries(update)) {
-			columns.push(`${field} = ?`)
-			bindings.push(field === "people" || field === "tags" ? JSON.stringify(value) : (value as string))
-		}
-		getUserStateHandle()
-			.db.prepare(`UPDATE assets SET ${columns.join(", ")} WHERE id = ?`)
-			.run(...bindings, id)
-		return getAsset(id)
+		const record = mediaCatalog().update(id, update)
+		return record ? assetFromRecord(record) : null
 	}
 	return editBreathingPresets(async () => {
 		if (!(await getMedia(id))) return null

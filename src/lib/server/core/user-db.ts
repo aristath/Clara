@@ -13,33 +13,7 @@ interface UserStateHandle {
 function buildHandle(db: DatabaseType) {
 	db.pragma("journal_mode = WAL")
 	db.pragma("foreign_keys = OFF")
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS assets (
-	    id          TEXT PRIMARY KEY,
-	    storage_key TEXT NOT NULL,
-	    filename    TEXT NOT NULL,
-	    mime_type   TEXT NOT NULL,
-	    size_bytes  INTEGER NOT NULL,
-	    sha256      TEXT NOT NULL,
-	    width       INTEGER,
-	    height      INTEGER,
-	    source      TEXT,
-	    created_at  INTEGER NOT NULL
-	  )
-	`)
-	const assetColumns = db.prepare("PRAGMA table_info(assets)").all() as { name: string }[]
-	if (!assetColumns.some((column) => column.name === "provenance"))
-		db.exec("ALTER TABLE assets ADD COLUMN provenance TEXT CHECK(provenance IS NULL OR json_valid(provenance))")
-	if (!assetColumns.some((column) => column.name === "description"))
-		db.exec("ALTER TABLE assets ADD COLUMN description TEXT NOT NULL DEFAULT ''")
-	if (!assetColumns.some((column) => column.name === "people"))
-		db.exec(
-			"ALTER TABLE assets ADD COLUMN people TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(people) AND json_type(people) = 'array')",
-		)
-	if (!assetColumns.some((column) => column.name === "tags"))
-		db.exec(
-			"ALTER TABLE assets ADD COLUMN tags TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(tags) AND json_type(tags) = 'array')",
-		)
+
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS mobile_notifications (
 	    id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -556,18 +530,7 @@ function buildHandle(db: DatabaseType) {
 	`)
 	db.pragma("foreign_keys = ON")
 
-	return {
-		insertAsset: db.prepare(
-			`INSERT INTO assets (id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		),
-		getAsset: db.prepare(`SELECT * FROM assets WHERE id = ?`),
-		listAssets: db.prepare(`
-		  SELECT * FROM assets
-		  ORDER BY created_at DESC
-		  LIMIT ?
-		`),
-	}
+	return {}
 }
 
 /**
@@ -642,7 +605,6 @@ export function createUserStateDb(path: string, syncUserId?: string) {
 	const stmts = buildHandle(db)
 	if (syncUserId) {
 		installSyncAvailableTriggers(db, () => syncUserId, [
-			{ table: "assets", entity: "assets" },
 			{ table: "mobile_notifications", entity: "notifications" },
 			{ table: "mobile_notification_receipts", entity: "notifications" },
 			{ table: "phone_notification_commands", entity: "phoneCommands" },
@@ -689,9 +651,13 @@ export const db = new Proxy({} as DatabaseType, {
 	},
 })
 
-export const stmts = new Proxy({} as UserStateStmts, {
-	get(_target, prop) {
-		const handle = getUserStateHandle().stmts
-		return Reflect.get(handle, prop, handle) as unknown
+export const stmts = new Proxy(
+	{},
+	{
+		get(_target, prop) {
+			const handle = getUserStateHandle().stmts
+			const value: unknown = Reflect.get(handle, prop, handle)
+			return value
+		},
 	},
-})
+)

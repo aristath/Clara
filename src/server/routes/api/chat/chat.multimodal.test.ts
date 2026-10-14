@@ -1,22 +1,24 @@
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("$lib/server/core/user-db", () => ({
-	stmts: {
-		getAsset: {
-			get: vi.fn(() => ({
-				id: "asset-1",
-				storage_key: "asset-1.png",
-				filename: "flower.png",
-				mime_type: "image/png",
-				size_bytes: 1,
-				sha256: "x",
-				width: 1,
-				height: 1,
-				source: "upload",
-				created_at: 1,
-			})),
-		},
-	},
+vi.mock("$lib/server/chat/media-catalog", () => ({
+	mediaCatalog: () => ({
+		get: vi.fn(() => ({
+			id: "asset-1",
+			storageKey: "asset-1.png",
+			filename: "flower.png",
+			mimeType: "image/png",
+			sizeBytes: 1,
+			sha256: "x",
+			width: 1,
+			height: 1,
+			source: "upload",
+			createdAt: 1,
+			description: "",
+			people: [],
+			tags: [],
+			provenance: null,
+		})),
+	}),
 }))
 
 vi.mock("node:fs/promises", async () => {

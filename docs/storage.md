@@ -45,7 +45,6 @@ without duplicating transcript bodies. See [Markdown chats](markdown-chats.md).
 
 `users/<user-id>/.state.sqlite` uses WAL for independent services:
 
-- asset metadata;
 - generic tool jobs, results, dependencies and failure delivery;
 - notification delivery, automation rules/runs, and phone execution grants; and
 - device-scoped phone notifications, contacts, calendar links, context, health,
@@ -61,10 +60,10 @@ Versioned SOUL and USER live in `users/<user-id>/identity/soul/` and `identity/u
 Other user files are `settings.json`, `assets/`, `breathing-presets/`,
 `working-memory/<conversation-ID-hash>.md`, `himalaya/results/`, and bounded
 `context-recovery.jsonl` diagnostics. Conversation recall reads Markdown directly. Assets are
-indexed by the user's database. Images/speech are ordinary assets; breathing WAVs
+described by private `<asset-id>.meta.json` sidecars alongside their bytes, with last-good `.bak` files. SQLite asset records remain untouched backups. Images/speech are ordinary assets; breathing WAVs
 have separate preset metadata. The [media library](media-library.md) combines
 both catalogs without duplicating presets; other generated files can be published
-with `save_media`.
+with `save_media`. See [media metadata and migration](media-metadata.md).
 
 ## External owners
 

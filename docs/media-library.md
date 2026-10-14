@@ -147,6 +147,22 @@ admission guard. All library operations use the authenticated user's storage.
 Library labels are stored separately from breathing generator provenance; even
 incomplete preset files can be browsed, renamed, and deleted.
 
+## Metadata storage
+
+Ordinary assets use one authoritative `users/<user-id>/assets/<asset-id>.meta.json`
+sidecar alongside the unchanged media file. Display filenames, editable descriptions,
+people/tags, file facts and complete generation provenance live together. URLs and
+absolute paths are derived. Renaming changes only metadata. Search uses a rebuildable
+per-user in-memory catalogue; filesystem notifications and periodic reconciliation
+pick up external sidecar edits. Ordinary asset operations never read SQLite.
+
+Private atomic writes keep last-good `.bak` records. Damaged metadata is isolated
+per item, with recovery from loaded data or backup; broken files are retained until
+explicit repair. Missing media bytes do not remove catalog entries. Breathing
+presets keep their existing metadata and stable IDs.
+
+See [migration and recovery](media-metadata.md) before deploying this storage change.
+
 ## API
 
 - `GET /api/media?search=&kind=all&source=all&limit=48&offset=0` returns
