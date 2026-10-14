@@ -196,6 +196,13 @@ export interface Message {
 	created_at: number
 }
 
+/** Canonical history returned by a committed replacement; no follow-up read is required. */
+export interface ChatHistoryReplacement {
+	ok: true
+	messages: Message[]
+	reactions: Record<number, ReactionType>
+}
+
 export interface AgentConfig {
 	id: string
 	name: string

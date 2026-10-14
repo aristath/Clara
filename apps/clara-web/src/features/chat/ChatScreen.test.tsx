@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
 	stop: vi.fn(),
 	activityOpen: vi.fn(),
 	clearMessages: vi.fn(),
+	replaceMessages: vi.fn(),
 }))
 vi.mock("@/client", () => ({
 	clara: {
@@ -39,6 +40,7 @@ vi.mock("@/client", () => ({
 			update: mocks.sessionUpdate,
 			create: mocks.sessionCreate,
 			clearMessages: mocks.clearMessages,
+			replaceMessages: mocks.replaceMessages,
 			messages: mocks.sessionMessages,
 			reactions: () => Promise.resolve({}),
 		},
@@ -832,4 +834,180 @@ it("shows a repair error and blocks sending while other conversations remain usa
 	})
 	await flush()
 	expect(view.container.textContent).toContain("Healthy conversation")
+})
+
+describe("chat history actions", () => {
+	const history = () => [
+		stored(1, "user", "Earlier question"),
+		stored(2, "assistant", "Earlier answer"),
+		stored(3, "user", "Selected question"),
+		stored(4, "assistant", "Later answer"),
+	]
+	function click(label: string) {
+		act(() =>
+			[...view.container.querySelectorAll<HTMLButtonElement>("button")]
+				.find((button) => button.textContent?.trim() === label)
+				?.click(),
+		)
+	}
+	function editSelected() {
+		act(() => view.container.querySelectorAll<HTMLButtonElement>('button[aria-label="Edit and resend"]')[1].click())
+	}
+	it("keeps the selected message, uses the canonical save response, and closes editing without another read", async () => {
+		const rows = history()
+		mocks.sessionMessages.mockResolvedValue(rows)
+		await mount()
+		editSelected()
+		const save = pending<{ ok: true; messages: typeof rows; reactions: Record<number, "heart"> }>()
+		mocks.replaceMessages.mockReturnValue(save.promise)
+		click("Revert")
+		click("Revert")
+		await flush()
+		expect(mocks.replaceMessages).toHaveBeenCalledTimes(1)
+		expect(mocks.replaceMessages).toHaveBeenCalledWith(
+			"a",
+			rows.slice(0, 3).map(({ id, role, content }) => ({ id, role, content })),
+			4,
+			expect.any(AbortSignal),
+		)
+		expect(
+			[...view.container.querySelectorAll<HTMLButtonElement>("button")].find(
+				(button) => button.textContent === "Revert",
+			)?.disabled,
+		).toBe(true)
+		// No read can resolve after the commit. The saved response alone must complete the action.
+		mocks.sessionMessages.mockImplementation(
+			() =>
+				new Promise(() => {
+					/* Simulate an unavailable post-commit read. */
+				}),
+		)
+		const saved = [rows[0], { ...rows[1], content: textContent("New background result") }, rows[2]]
+		await act(async () => {
+			save.resolve({ ok: true, messages: saved, reactions: { 1: "heart" } })
+			await Promise.resolve()
+		})
+		await flush()
+		expect(view.container.querySelector('[aria-label="Edit message"]')).toBeNull()
+		expect(view.container.textContent).toContain("Selected question")
+		expect(view.container.textContent).toContain("New background result")
+		expect(view.container.textContent).not.toContain("Later answer")
+		expect(mocks.enqueue).not.toHaveBeenCalled()
+	})
+	it("keeps the editor and history when the server rejects a stale write", async () => {
+		mocks.sessionMessages.mockResolvedValue(history())
+		mocks.replaceMessages.mockRejectedValue(
+			new ClaraApiError("Conversation changed; refresh it before editing", 409, ""),
+		)
+		await mount()
+		editSelected()
+		click("Revert")
+		await flush()
+		expect(view.container.querySelector('[aria-label="Edit message"]')).not.toBeNull()
+		expect(view.container.textContent).toContain("Later answer")
+		expect(
+			[...view.container.querySelectorAll<HTMLButtonElement>("button")].find(
+				(button) => button.textContent === "Revert",
+			)?.disabled,
+		).toBe(false)
+	})
+	it("applies a pending revert to its original conversation when the user navigates away", async () => {
+		const rows = history(),
+			save = pending<{ ok: true; messages: typeof rows; reactions: Record<number, never> }>()
+		mocks.sessionsList.mockResolvedValue([session("a"), session("b")])
+		mocks.sessionMessages.mockImplementation((id) =>
+			Promise.resolve(id === "a" ? rows : [stored(8, "user", "Other conversation")]),
+		)
+		mocks.replaceMessages.mockReturnValue(save.promise)
+		await mount(true)
+		editSelected()
+		click("Revert")
+		click("B")
+		await flush()
+		type("Other draft")
+		await act(async () => {
+			save.resolve({ ok: true, messages: rows.slice(0, 3), reactions: {} })
+			await Promise.resolve()
+		})
+		await flush()
+		expect(view.container.textContent).toContain("Other conversation")
+		expect(view.container.textContent).not.toContain("Selected question")
+		expect(text()).toBe("Other draft")
+		mocks.sessionMessages.mockImplementation((id) =>
+			Promise.resolve(id === "a" ? rows.slice(0, 3) : [stored(8, "user", "Other conversation")]),
+		)
+		click("A")
+		await flush()
+		expect(view.container.textContent).toContain("Selected question")
+		expect(view.container.textContent).not.toContain("Later answer")
+	})
+	it("resends from before the selected message and preserves the edited content for send retries", async () => {
+		const rows = history()
+		mocks.sessionMessages.mockResolvedValue(rows)
+		mocks.replaceMessages.mockImplementation(() => {
+			mocks.sessionMessages.mockResolvedValue(rows.slice(0, 2))
+			return Promise.resolve({ ok: true, messages: rows.slice(0, 2), reactions: {} })
+		})
+		mocks.enqueue.mockRejectedValue(new Error("Send temporarily unavailable"))
+		await mount()
+		editSelected()
+		const field = view.container.querySelector<HTMLTextAreaElement>('[aria-label="Edit message"]')!
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- native setter drives React input state
+		const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set
+		act(() => {
+			setter?.call(field, "Revised question")
+			field.dispatchEvent(new Event("input", { bubbles: true }))
+		})
+		click("Resend")
+		await flush()
+		expect((mocks.replaceMessages.mock.calls[0][1] as { id: number }[]).map((row) => row.id)).toEqual([1, 2])
+		expect(mocks.enqueue).toHaveBeenCalledWith(
+			expect.objectContaining({ sessionId: "a", content: textContent("Revised question") }),
+		)
+		expect(view.container.querySelector('[aria-label="Edit message"]')).toBeNull()
+		expect(view.container.textContent).toContain("Revised question")
+		expect(view.container.textContent).toContain("Send temporarily unavailable")
+		expect(view.container.textContent).toContain("Retry")
+		const requestId = (mocks.enqueue.mock.calls[0][0] as { requestId: string }).requestId
+		mocks.enqueue.mockResolvedValue({
+			message: { ...queued(), requestId, content: textContent("Revised question") },
+		})
+		click("Retry")
+		await flush()
+		expect((mocks.enqueue.mock.calls.at(-1)?.[0] as { requestId: string }).requestId).toBe(requestId)
+	})
+})
+
+it("ignores a pre-save history read that arrives after the canonical revert response", async () => {
+	const rows = [
+		stored(1, "user", "Earlier"),
+		stored(2, "assistant", "Answer"),
+		stored(3, "user", "Selected"),
+		stored(4, "assistant", "Removed tail"),
+	]
+	mocks.sessionMessages.mockResolvedValue(rows)
+	await mount()
+	act(() => view.container.querySelectorAll<HTMLButtonElement>('button[aria-label="Edit and resend"]')[1].click())
+	const stale = pending<typeof rows>()
+	mocks.sessionMessages.mockReturnValueOnce(stale.promise)
+	await act(async () => {
+		window.dispatchEvent(new Event("focus"))
+		await Promise.resolve()
+	})
+	mocks.sessionMessages.mockResolvedValue(rows.slice(0, 3))
+	mocks.replaceMessages.mockResolvedValue({ ok: true, messages: rows.slice(0, 3), reactions: {} })
+	act(() =>
+		[...view.container.querySelectorAll<HTMLButtonElement>("button")]
+			.find((button) => button.textContent === "Revert")!
+			.click(),
+	)
+	await flush()
+	await act(async () => {
+		stale.resolve(rows)
+		await Promise.resolve()
+	})
+	await flush()
+	expect(view.container.textContent).toContain("Selected")
+	expect(view.container.textContent).not.toContain("Removed tail")
+	expect(view.container.querySelector('[aria-label="Edit message"]')).toBeNull()
 })

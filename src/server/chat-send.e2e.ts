@@ -4,7 +4,14 @@ import { join } from "node:path"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core"
 import type { ServerType } from "@hono/node-server"
-import { displayText, normalizeContent, textContent, type QueuedChatMessage } from "@clara/shared"
+import {
+	displayText,
+	normalizeContent,
+	textContent,
+	type QueuedChatMessage,
+	type ChatHistoryReplacement,
+	type Message,
+} from "@clara/shared"
 import type { ChatRun } from "$lib/server/chat/run-state"
 
 let claraDir: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
@@ -273,7 +280,9 @@ it("continues FIFO processing with the browser closed and retains each message e
 		runs[before + index].finish()
 	}
 	await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
-	const transcript = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as {
+	const transcript = (await (
+		await context.request.get(`/api/sessions/${sessionId}/messages`)
+	).json()) as Message[] as {
 		role: string
 		content: unknown
 	}[]
@@ -393,4 +402,122 @@ it("loads original history without depending on the retired context-summary endp
 	} finally {
 		await page.unroute("**/context-summaries")
 	}
+})
+
+async function editableHistory() {
+	const sessionId = await freshSession()
+	for (const [role, text] of [
+		["user", "Previous question"],
+		["assistant", "Previous answer"],
+		["user", "Selected revert point"],
+		["assistant", "Later answer"],
+	]) {
+		expect(
+			(
+				await context.request.post(`/api/sessions/${sessionId}/messages`, {
+					data: { role, content: textContent(text) },
+				})
+			).ok(),
+		).toBe(true)
+	}
+	await page.reload()
+	await page
+		.locator(".chat-message.user")
+		.filter({ hasText: "Selected revert point" })
+		.getByRole("button", { name: "Edit and resend" })
+		.click()
+	return sessionId
+}
+
+it("reverts through the selected message and completes locally even when subsequent history reads fail", async () => {
+	const sessionId = await editableHistory(),
+		before = runs.length
+	await page.evaluate((sessionId) => {
+		const native = window.fetch.bind(window)
+		let saved = false
+		window.fetch = async (input, init) => {
+			const url = new URL(
+				typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+				location.href,
+			)
+			const method = init?.method ?? "GET"
+			if (
+				saved &&
+				method === "GET" &&
+				[`/api/sessions/${sessionId}/messages`, `/api/sessions/${sessionId}/reactions`].includes(url.pathname)
+			)
+				throw new TypeError("Follow-up read unavailable")
+			const response = await native(input, init)
+			if (method === "PUT" && url.pathname === `/api/sessions/${sessionId}/messages` && response.ok) saved = true
+			return response
+		}
+	}, sessionId)
+	const saved = page.waitForResponse(
+		(r) => r.request().method() === "PUT" && r.url().endsWith(`/sessions/${sessionId}/messages`),
+	)
+	await page.getByRole("button", { name: "Revert", exact: true }).click()
+	const response = await saved
+	expect(response.status()).toBe(200)
+	expect(((await response.json()) as ChatHistoryReplacement).messages.length).toBe(3)
+	await expect.poll(() => page.getByLabel("Edit message", { exact: true }).count()).toBe(0)
+	await page.getByText("Selected revert point", { exact: true }).waitFor()
+	expect(await page.getByText("Later answer", { exact: true }).count()).toBe(0)
+	expect(await page.getByText("History edit failed", { exact: true }).count()).toBe(0)
+	expect(runs.length).toBe(before)
+	expect(
+		((await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]).map(
+			(r: { content: unknown }) => displayText(normalizeContent(r.content)),
+		),
+	).toEqual(["Previous question", "Previous answer", "Selected revert point"])
+	await page.reload()
+	await page.getByText("Selected revert point", { exact: true }).waitFor()
+	expect(await page.getByText("Later answer", { exact: true }).count()).toBe(0)
+})
+
+it("blocks repeated history actions while a save is pending", async () => {
+	const sessionId = await editableHistory()
+	let release!: () => void
+	const gate = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	let puts = 0
+	await page.route(`**/api/sessions/${sessionId}/messages`, async (route) => {
+		if (route.request().method() !== "PUT") return route.continue()
+		puts++
+		const response = await route.fetch()
+		await gate
+		await route.fulfill({ response })
+	})
+	try {
+		await page.getByRole("button", { name: "Revert", exact: true }).click()
+		await expect.poll(() => puts).toBe(1)
+		expect(await page.getByRole("button", { name: "Revert", exact: true }).isDisabled()).toBe(true)
+		expect(await page.getByRole("button", { name: "Resend", exact: true }).isDisabled()).toBe(true)
+		expect(await page.getByLabel("Edit message", { exact: true }).isDisabled()).toBe(true)
+		release()
+		await expect.poll(() => page.getByLabel("Edit message", { exact: true }).count()).toBe(0)
+		await page.getByText("Selected revert point", { exact: true }).waitFor()
+		expect(puts).toBe(1)
+	} finally {
+		release()
+		await page.unroute(`**/api/sessions/${sessionId}/messages`)
+	}
+})
+
+it("edit and resend replaces the selected message while revert retains it", async () => {
+	const sessionId = await editableHistory(),
+		before = runs.length
+	await page.getByLabel("Edit message", { exact: true }).fill("Revised selected question")
+	await page.getByRole("button", { name: "Resend", exact: true }).click()
+	await expect.poll(() => runs.length).toBe(before + 1)
+	expect(runs[before].text).toBe("Revised selected question")
+	runs[before].finish()
+	await page.getByText("Reply to Revised selected question", { exact: true }).waitFor()
+	const saved = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
+	expect(saved.map((row: { content: unknown }) => displayText(normalizeContent(row.content)))).toEqual([
+		"Previous question",
+		"Previous answer",
+		"Revised selected question",
+		"Reply to Revised selected question",
+	])
 })

@@ -6,7 +6,7 @@ import {
 } from "../../../../../../lib/server/chat/file-test-support"
 import { chatStore } from "$lib/server/chat/file-store"
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest"
-import { errorStatus } from "@clara/shared"
+import { errorStatus, type ChatHistoryReplacement } from "@clara/shared"
 
 vi.mock("$lib/server/core/user-db", async () => {
 	const real = await vi.importActual<typeof import("$lib/server/core/user-db")>("$lib/server/core/user-db")
@@ -103,7 +103,7 @@ describe("messages route — bumps session.updated_at", () => {
 		expect(row.updated_at).toBeGreaterThan(1000)
 	})
 
-	it("PUT /messages (compact) bumps updated_at on the session", async () => {
+	it("PUT /messages bumps updated_at on the session", async () => {
 		await PUT(makeEvent({ messages: [{ role: "user", content: "a" }] }))
 		const row = files.session(SESSION_ID) as { updated_at: number }
 		expect(row.updated_at).toBeGreaterThan(1000)
@@ -171,4 +171,27 @@ describe("messages route — validates replacement payloads", () => {
 			expect(errorStatus(err)).toBe(400)
 		}
 	})
+})
+
+it("returns canonical retained rows and reactions from the successful write, including newer background content", async () => {
+	const first = fixtureMessage(files, SESSION_ID, "user", "Retained", 1001)
+	const answer = fixtureMessage(files, SESSION_ID, "assistant", "Older content", 1002)
+	const last = fixtureMessage(files, SESSION_ID, "user", "Discarded", 1003)
+	const old = files.messages(SESSION_ID)
+	files.updateMessage(SESSION_ID, first, (m) => {
+		m.reaction = "heart"
+		m.request_id = "receipt"
+	})
+	files.updateMessage(SESSION_ID, answer, (m) => {
+		m.content.parts.push({ type: "text", text: "Background result" })
+	})
+	const response = await PUT(makeEvent({ messages: old.slice(0, 2), expectedLastMessageId: last }))
+	expect(response.status).toBe(200)
+	const saved = (await response.json()) as ChatHistoryReplacement
+	expect(saved.ok).toBe(true)
+	expect(saved.messages).toEqual(files.messages(SESSION_ID))
+	expect(saved.messages.map((m: { id: number }) => m.id)).toEqual([first, answer])
+	expect(saved.messages[0]).toMatchObject({ id: first, created_at: 1001, request_id: "receipt" })
+	expect(saved.messages[1].content.parts).toContainEqual({ type: "text", text: "Background result" })
+	expect(saved.reactions).toEqual({ [first]: "heart" })
 })

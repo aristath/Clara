@@ -235,19 +235,19 @@ class ChatModelInstrumentedTest {
 
 		ChatModel(context).use { model ->
 			model.setActiveSession("offline-session")
-			assertTrue(model.truncateBefore("11"))
-			assertEquals(listOf("10"), model.messages().map(ChatMsg::id))
+			assertTrue(model.revertTo("11"))
+			assertEquals(listOf("10", "11"), model.messages().map(ChatMsg::id))
 		}
 
 		ChatModel(context).use { restored ->
 			assertEquals("offline-session", restored.activeSessionId)
-			assertEquals(listOf("10"), restored.messages().map(ChatMsg::id))
+			assertEquals(listOf("10", "11"), restored.messages().map(ChatMsg::id))
 		}
 
 		MirrorDb(context).use { db ->
 			val queued = db.outboxForOperations(setOf("session.replace")).single().payloadObject()
-			assertEquals(listOf("10"), (queued[LOCAL_SESSION_RETAINED_IDS] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content })
-			assertEquals(listOf("11", "12"), (queued[LOCAL_SESSION_REMOVED_IDS] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content })
+			assertEquals(listOf("10", "11"), (queued[LOCAL_SESSION_RETAINED_IDS] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content })
+			assertEquals(listOf("12"), (queued[LOCAL_SESSION_REMOVED_IDS] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content })
 			val wire = resolveOfflineWirePayload("session.replace", queued, remoteIdFor = { _, _ -> null })
 			assertNull((wire as OfflineWirePayload.Ready).payload[LOCAL_SESSION_RETAINED_IDS])
 			assertNull(wire.payload[LOCAL_SESSION_REMOVED_IDS])

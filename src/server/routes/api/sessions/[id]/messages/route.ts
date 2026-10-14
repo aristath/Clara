@@ -8,6 +8,7 @@ import {
 	appendChatMessage,
 	deleteChatMessages,
 	loadChatMessages,
+	getSessionReactions,
 	replaceChatMessages,
 	requireUnlockedChatSession,
 } from "$lib/server/chat/sessions"
@@ -67,7 +68,13 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 		if (!replaceChatMessages(params.id, messages, body.expectedLastMessageId as number | null | undefined))
 			error(404, "Session not found")
 
-		return json({ ok: true })
+		// Return the saved rows, including canonical background results and original identity.
+		// Clients must not need another successful HTTP request to commit the visible edit.
+		return json({
+			ok: true,
+			messages: loadChatMessages(params.id),
+			reactions: getSessionReactions(params.id) ?? {},
+		})
 	} catch (err: unknown) {
 		if (err instanceof SessionLockedError) error(423, err.message)
 		if (errorStatus(err)) throw err

@@ -25,6 +25,7 @@ export interface MessageRowProps {
 	queued: boolean
 	sending?: boolean
 	editing: boolean
+	historyEditBusy?: boolean
 	editable: boolean
 	editContent: string
 	reaction?: ReactionType
@@ -43,6 +44,7 @@ export function MessageRow({
 	queued,
 	sending = false,
 	editing,
+	historyEditBusy = false,
 	editable,
 	editContent,
 	reaction,
@@ -76,6 +78,7 @@ export function MessageRow({
 			<div className="chat-message user editing">
 				<Textarea
 					aria-label="Edit message"
+					disabled={historyEditBusy}
 					value={editContent}
 					onChange={onEditContentChange}
 					onKeyDown={(event) => {
@@ -91,13 +94,19 @@ export function MessageRow({
 				<ExternalContextParts parts={content.parts} />
 				{images.length > 0 ? <MessageImages images={images} /> : null}
 				<div className="chat-message-edit-actions">
-					<Button size="xs" leftIcon={<Check size={14} />} onClick={onSaveEdit}>
+					<Button size="xs" disabled={historyEditBusy} leftIcon={<Check size={14} />} onClick={onSaveEdit}>
 						Resend
 					</Button>
-					<Button size="xs" variant="light" leftIcon={<Undo2 size={14} />} onClick={onRevert}>
+					<Button
+						size="xs"
+						disabled={historyEditBusy}
+						variant="light"
+						leftIcon={<Undo2 size={14} />}
+						onClick={onRevert}
+					>
 						Revert
 					</Button>
-					<Button size="xs" variant="subtle" onClick={onCancelEdit}>
+					<Button size="xs" disabled={historyEditBusy} variant="subtle" onClick={onCancelEdit}>
 						Cancel
 					</Button>
 				</div>
