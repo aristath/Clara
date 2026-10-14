@@ -21,7 +21,6 @@ const mocks = vi.hoisted(() => ({
 	settingsGet: vi.fn(),
 	sessionCreate: vi.fn(),
 	sessionMessages: vi.fn(),
-	contextSummaries: vi.fn(),
 	enqueue: vi.fn(),
 	steer: vi.fn(),
 	queue: vi.fn(),
@@ -41,7 +40,6 @@ vi.mock("@/client", () => ({
 			create: mocks.sessionCreate,
 			clearMessages: mocks.clearMessages,
 			messages: mocks.sessionMessages,
-			contextSummaries: mocks.contextSummaries,
 			reactions: () => Promise.resolve({}),
 		},
 		settings: { get: mocks.settingsGet },
@@ -145,7 +143,6 @@ beforeEach(() => {
 	mocks.sessionsList.mockResolvedValue([session("a")])
 	mocks.settingsGet.mockResolvedValue({ defaultModel: "" })
 	mocks.sessionMessages.mockResolvedValue([])
-	mocks.contextSummaries.mockResolvedValue([])
 	mocks.queue.mockResolvedValue({ messages: [] })
 	mocks.enqueue.mockResolvedValue({ message: queued() })
 	mocks.steer.mockRejectedValue(new ClaraApiError("No active chat run to steer", 404, ""))
@@ -419,10 +416,10 @@ describe("chat/ChatScreen transcript continuity", () => {
 		expect(view.container.querySelector(".chat-message.user")?.textContent).toContain("first request")
 	})
 
-	it("shows compaction for a goal continuation without a visible queued user message", async () => {
+	it("shows preparation for a goal continuation without a visible queued user message", async () => {
 		mocks.queue.mockResolvedValue({
 			messages: [],
-			run: { id: "goal-run", assistantMessageId: 2, phase: "compacting" },
+			run: { id: "goal-run", assistantMessageId: 2, phase: "preparing" },
 			pendingSteerIds: [],
 		})
 		mocks.reconnect.mockImplementation(
@@ -433,7 +430,7 @@ describe("chat/ChatScreen transcript continuity", () => {
 		)
 		await mount()
 		expect(view.container.querySelector(".composer-processing-status")?.textContent).toContain(
-			"Compacting conversation...",
+			"Preparing response...",
 		)
 	})
 
@@ -491,7 +488,7 @@ describe("chat/ChatScreen server queue", () => {
 	})
 	it("can stop the server-owned run before its response stream connects", async () => {
 		mocks.queue.mockResolvedValue({
-			messages: [{ ...queued("running"), runId: "server-run", phase: "compacting" }],
+			messages: [{ ...queued("running"), runId: "server-run", phase: "preparing" }],
 		})
 		mocks.reconnect.mockImplementation(
 			() =>
@@ -502,7 +499,7 @@ describe("chat/ChatScreen server queue", () => {
 		await mount()
 		await flush()
 		expect(view.container.querySelector(".composer-processing-status")?.textContent).toContain(
-			"Compacting conversation...",
+			"Preparing response...",
 		)
 		await act(async () => {
 			view.container.querySelector<HTMLButtonElement>('button[aria-label="Stop"]')!.click()
@@ -514,26 +511,13 @@ describe("chat/ChatScreen server queue", () => {
 		expect(isChatViewportNearBottom({ scrollHeight: 1000, scrollTop: 550, clientHeight: 400 })).toBe(false)
 		expect(isChatViewportNearBottom({ scrollHeight: 1000, scrollTop: 570, clientHeight: 400 })).toBe(true)
 	})
-	it("renders the composer and persisted compacted-history divider", async () => {
+	it("renders the composer and persisted original history", async () => {
 		mocks.sessionMessages.mockResolvedValue([
 			{ id: 10, session_id: "a", role: "user", content: textContent("older"), created_at: 1 },
 		])
-		mocks.contextSummaries.mockResolvedValue([
-			{
-				snapshotId: 1,
-				summaryMessageId: 15,
-				content: textContent("Earlier context summary"),
-				coveredThroughMessageId: 10,
-				sourceMessageCount: 1,
-				hierarchyLevel: 0,
-				createdAt: 2,
-			},
-		])
 		await mount()
 		expect(view.container.querySelector('textarea[aria-label="Message"]')).toBeTruthy()
-		expect(view.container.querySelector("details.context-summary-divider")?.textContent).toContain(
-			"Earlier context summary",
-		)
+		expect(view.container.textContent).toContain("older")
 	})
 	it("accepts rapid sends while a previous acknowledgement is pending and preserves later typing", async () => {
 		let accept!: (result: { message: QueuedChatMessage }) => void
@@ -787,4 +771,25 @@ it("uses configured effort names in the topbar and hides it when no levels are c
 	mocks.settingsGet.mockResolvedValue({ defaultModel: "", reasoningLevels: [] })
 	await mount(false, true)
 	expect(view.container.querySelector('input[aria-label="Reasoning level"]')).toBeNull()
+})
+
+it("shows a repair error and blocks sending while other conversations remain usable", async () => {
+	mocks.sessionsList.mockResolvedValue([
+		{ ...session("a"), history_error: "Conversation a.md needs repair" },
+		session("b"),
+	])
+	mocks.sessionMessages.mockImplementation((id) =>
+		Promise.resolve(id === "b" ? [stored(4, "user", "Healthy conversation")] : []),
+	)
+	await mount(true)
+	expect(view.container.textContent).toContain("Conversation a.md needs repair")
+	expect(view.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')?.disabled).toBe(true)
+	expect(mocks.sessionMessages).not.toHaveBeenCalledWith("a")
+	act(() => {
+		Array.from(view.container.querySelectorAll("button"))
+			.find((button) => button.textContent === "B")!
+			.click()
+	})
+	await flush()
+	expect(view.container.textContent).toContain("Healthy conversation")
 })

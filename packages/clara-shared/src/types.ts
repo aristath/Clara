@@ -196,16 +196,6 @@ export interface Message {
 	created_at: number
 }
 
-export interface ActiveContextSummary {
-	snapshotId: number
-	summaryMessageId: number
-	content: MessageContent
-	coveredThroughMessageId: number
-	sourceMessageCount: number
-	hierarchyLevel: number
-	createdAt: number
-}
-
 export interface AgentConfig {
 	id: string
 	name: string
@@ -634,14 +624,6 @@ export interface UserPreferences {
 	workspace: string
 	/** Owned breathing preset filename; empty disables idle breathing. */
 	defaultBreathingPreset?: string
-	/** Legacy client field; Core ignores it and always uses rolling context. */
-	contextCompaction?: {
-		enabled?: boolean
-		model?: string
-		reservePercent?: number
-		keepRecentTokens?: number
-		summaryMaxTokens?: number
-	}
 	memoryContext?: {
 		enabled?: boolean
 		limit?: number
@@ -927,12 +909,6 @@ export type ChatStreamEvent = (
 	| AudioPart
 	| VideoPart
 	| { type: "context"; usage: ChatContextUsage }
-	// `compact` is retained only for reading streams from older Core versions.
-	// New Core versions emit a distinct event that stale clients do not interpret
-	// as an instruction to write the supplied transcript back to the server.
-	| { type: "compact"; payload: string }
-	| { type: "compaction_committed"; payload?: string; assistantMessageId: number }
-	| { type: "context_snapshot_committed"; snapshotId: number; summaryMessageIds: number[] }
 	| { type: "error"; error: string }
 	// A queued steer message was delivered to the running turn. The run's assistant
 	// message was split: `assistantMessageId` is the fresh row that subsequent text
@@ -1010,7 +986,6 @@ export interface DiagnosticsResponse {
 		llmBaseUrl?: string
 		defaultModel?: string | null
 		contextSize?: number
-		contextCompaction?: UserPreferences["contextCompaction"] | null
 		workspace?: string
 		postRunHook?: { playbookId?: string | null } | null
 		memoryContext?: {
@@ -1051,12 +1026,6 @@ export interface DiagnosticsResponse {
 			maxChars?: number
 			timeoutMs?: number
 		}
-		chatEmbeddings?: {
-			coverage?: number
-			embeddings?: number
-			messages?: number
-			pendingReviewMessages?: number
-		}
 		reviewPlaybook?: { id?: string; enabled?: boolean; schedule?: string | null } | null
 	}
 	mcp?: {
@@ -1074,13 +1043,6 @@ export interface DiagnosticsResponse {
 		mount?: string
 		error?: string
 	}
-}
-
-export interface ChatEmbeddingIndexResult {
-	ok: true
-	indexed?: number
-	skipped?: number
-	[key: string]: unknown
 }
 
 export interface ActivityEnvelope {

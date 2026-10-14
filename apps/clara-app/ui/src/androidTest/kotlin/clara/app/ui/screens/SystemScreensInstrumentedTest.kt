@@ -269,7 +269,7 @@ class SystemScreensInstrumentedTest {
 	}
 
 	@Test
-	fun diagnosticsCanQueueChatMemoryIndexing() {
+	fun diagnosticsDoesNotOfferRetiredChatMemoryIndexing() {
 		val diagnostics =
 			buildJsonObject {
 				put("core", buildJsonObject { put("version", "2026.8.24-core") })
@@ -290,10 +290,10 @@ class SystemScreensInstrumentedTest {
 		val repository = ClaraRepository(source)
 		compose.setContent { ClaraTheme { DiagnosticsScreen(repository) } }
 
-		compose.waitUntil(5_000) { compose.onAllNodesWithText("50% indexed").fetchSemanticsNodes().isNotEmpty() }
-		compose.onNodeWithText("Index missing chat memory").performClick()
-		compose.runOnIdle { assertEquals("chatEmbeddings.index", source.enqueued.single().first) }
-		compose.onNodeWithText("Chat indexing queued").assertIsDisplayed()
+  compose.waitUntil(5_000) { compose.onAllNodesWithText("Recent activity").fetchSemanticsNodes().isNotEmpty() }
+  compose.onNodeWithText("Index missing chat memory").assertDoesNotExist()
+  compose.onNodeWithText("50% indexed").assertDoesNotExist()
+  compose.runOnIdle { assertTrue(source.enqueued.isEmpty()) }
 	}
 
 	@Test

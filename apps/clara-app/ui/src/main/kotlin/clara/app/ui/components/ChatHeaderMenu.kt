@@ -29,7 +29,6 @@ enum class ChatHeaderAction {
 	RENAME,
 	CHOOSE_AGENT,
 	USE_SKILL,
-	COMPACT,
 	CLEAR,
 	MAKE_PRIVATE,
 	MAKE_PUBLIC,
@@ -99,11 +98,6 @@ fun ChatHeaderMenu(
 					onClick = { choose(ChatHeaderAction.MAKE_PUBLIC) },
 				)
 			}
-			DropdownMenuItem(
-				text = { Text("Compact history") },
-				onClick = { choose(ChatHeaderAction.COMPACT) },
-				enabled = state.hasActiveChat && !state.locked,
-			)
 			DropdownMenuItem(
 				text = { Text(if (state.archived) "Restore from archive" else "Archive") },
 				leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },

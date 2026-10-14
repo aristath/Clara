@@ -75,19 +75,7 @@ class ChatMessageOrderTest {
 		assertEquals(true, shouldDisplayPendingMessage(pending, "chat-a", emptySet()))
 	}
 
-	@Test
-	fun `compacted stream remains until its old row leaves the mirror`() {
-		assertEquals(false, shouldRetireCompactedStream(42, setOf(41, 42)))
-		assertEquals(true, shouldRetireCompactedStream(42, setOf(51, 52)))
-		assertEquals(false, shouldRetireCompactedStream(null, emptySet()))
-	}
 
-	@Test
-	fun `compaction stream events are recognized as server refresh signals`() {
-		assertEquals(true, isCompactionEvent(buildJsonObject { put("type", "compaction_committed") }))
-		assertEquals(true, isCompactionEvent(buildJsonObject { put("type", "compact") }))
-		assertEquals(false, isCompactionEvent(buildJsonObject { put("type", "text") }))
-	}
 
 	@Test
 	fun `replayed stream chunks are deduplicated and restored by event chronology`() {

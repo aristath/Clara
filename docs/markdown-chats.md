@@ -124,6 +124,8 @@ nothing is overwritten. The export leaves `.state.sqlite` unchanged and never op
 chat migration exports these records and omits their tables from the state copy.
 
 Chat recovery runs when the file store first opens, independently of SQLite.
+Compaction and embedding-index endpoints return HTTP 410 for older clients;
+current web and Android clients offer neither operation nor compaction settings.
 
 History edits retain unchanged message IDs, timestamps, reactions, request receipts,
 attachments, and background-job ownership. Web and Android clients send retained

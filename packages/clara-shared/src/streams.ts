@@ -20,10 +20,8 @@ import { formatLocalDateTime } from "./local-datetime.ts"
 
 export const STRUCTURED_CHAT_STREAM_HEADER = "X-Clara-Chat-Stream"
 export const STRUCTURED_CHAT_STREAM_VALUE = "structured"
-
 export type ChatStreamResult =
 	| { type: "message"; content: MessageContent }
-	| { type: "compact"; content: MessageContent; payload: string }
 	| { type: "error"; content: MessageContent; error: string }
 	| { type: "empty" }
 
@@ -90,38 +88,6 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 	) {
 		return indexed(normalizeContent({ parts: [event] }).parts[0] as AudioPart)
 	}
-	if (event.type === "compact" && typeof event.payload === "string") {
-		return indexed({ type: "compact", payload: event.payload })
-	}
-	if (event.type === "compaction_committed") {
-		const assistantMessageId =
-			typeof event.assistantMessageId === "number" &&
-			Number.isSafeInteger(event.assistantMessageId) &&
-			event.assistantMessageId > 0
-				? event.assistantMessageId
-				: undefined
-		if (assistantMessageId === undefined) {
-			return typeof event.payload === "string" ? indexed({ type: "compact", payload: event.payload }) : null
-		}
-		return indexed({
-			type: "compaction_committed",
-			...(typeof event.payload === "string" ? { payload: event.payload } : {}),
-			assistantMessageId,
-		})
-	}
-	if (
-		event.type === "context_snapshot_committed" &&
-		positiveSafeInteger(event.snapshotId) &&
-		Array.isArray(event.summaryMessageIds) &&
-		event.summaryMessageIds.length > 0 &&
-		event.summaryMessageIds.every(positiveSafeInteger)
-	) {
-		return indexed({
-			type: "context_snapshot_committed",
-			snapshotId: event.snapshotId,
-			summaryMessageIds: event.summaryMessageIds,
-		})
-	}
 	if (event.type === "error" && typeof event.error === "string") {
 		return indexed({ type: "error", error: event.error })
 	}
@@ -147,10 +113,6 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 
 function numericEventIndex(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined
-}
-
-function positiveSafeInteger(value: unknown): value is number {
-	return typeof value === "number" && Number.isSafeInteger(value) && value > 0
 }
 
 export function parseChatContextUsage(value: unknown): ChatContextUsage | null {
@@ -193,7 +155,6 @@ export async function readChatStream(
 		onContextUsage?: (usage: ChatContextUsage) => void
 		onNotice?: (text: string) => void
 		onSteer?: (steer: Extract<ChatStreamEvent, { type: "steer" }>) => void
-		onContextSnapshot?: (snapshot: Extract<ChatStreamEvent, { type: "context_snapshot_committed" }>) => void
 		onEventIndex?: (eventIndex: number) => void
 		initialContent?: MessageContent
 		afterEventIndex?: number
@@ -236,10 +197,6 @@ export async function readChatStream(
 			// belongs to the fresh row, so the run-level accumulation restarts.
 			options.onSteer?.(event)
 			content = textContent("")
-		} else if (event.type === "context_snapshot_committed") {
-			options.onContextSnapshot?.(event)
-		} else if (event.type === "compact" || event.type === "compaction_committed") {
-			terminal = { type: "compact", content, payload: event.payload ?? "" }
 		} else if (event.type === "error") {
 			terminal = { type: "error", content, error: event.error }
 		}

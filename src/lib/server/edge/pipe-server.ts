@@ -870,12 +870,10 @@ export function assistantMessageIdAtEventCursor(
 
 export function assistantMessageIdAfterRelayEvent(
 	currentAssistantMessageId: number,
-	runAssistantMessageId: number,
+	_runAssistantMessageId: number,
 	event: ChatStreamEvent,
 ): number {
 	if (event.type === "steer") return event.assistantMessageId
-	if (event.type === "compaction_committed") return event.assistantMessageId ?? runAssistantMessageId
-	if (event.type === "compact") return runAssistantMessageId
 	return currentAssistantMessageId
 }
 

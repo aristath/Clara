@@ -62,14 +62,14 @@ Both POST and reconnect GET support this distinction.
 
 Structured events are defined by [ChatStreamEvent](../packages/clara-shared/src/types.ts)
 and encoded/parsed in [streams.ts](../packages/clara-shared/src/streams.ts). They include
-`text`, `notice`, `context`, `tool_call`, `tool_result`, `image`, `audio`, `steer`,
-`context_snapshot_committed`, and `error`. Each event can include `eventIndex`.
+`text`, `notice`, `context`, `tool_call`, `tool_result`, `image`, `audio`, `video`, `steer`,
+and `error`. Each event can include `eventIndex`.
 
 ```json
 {"type":"text","text":"Hello","eventIndex":0}
 {"type":"tool_call","id":"call-id","name":"read_file","args":{"path":"@/example.txt"},"eventIndex":1}
 {"type":"tool_result","id":"call-id","name":"read_file","result":"contents","eventIndex":2}
-{"type":"context_snapshot_committed","snapshotId":3,"summaryMessageIds":[42],"eventIndex":3}
+{"type":"context","usage":{"totalTokens":2048},"eventIndex":3}
 ```
 
 Attachment events reference owned assets, with filename/MIME and optional speech
@@ -84,8 +84,10 @@ or `sessionId`, using `afterEventIndex` to replay only later events.
 when successful or 404 when no cancellable run exists. A stream disconnect alone
 is not cancellation.
 
-The current compaction event announces a new context snapshot; it does not ask
-clients to replace raw messages. Parsers still recognize older compact events.
+Context uses a rolling window without summary or snapshot events. Current clients
+ignore retired compaction events and load the original transcript directly.
+The context-summary endpoint returns an empty list for older clients; current
+clients do not fetch it. Retired compaction and embedding-index writes return HTTP 410.
 See [chat](chat.md) for transcript preservation, privacy, and recovery.
 
 ## Attachments and files

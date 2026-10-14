@@ -150,7 +150,7 @@ button. Each accepted text edit is written to the conversation's durable local
 draft before the field displays it; no debounce window can lose the latest
 characters during immediate navigation, activity recreation, or process death.
 Chat renames follow the same rule and reopen after recreation until Save or
-Cancel. Rename, archive, clear, delete, compact, and stop never dismiss their
+Cancel. Rename, archive, clear, delete, and stop never dismiss their
 state or navigate away when the local durable queue rejects the operation.
 Core-assigned and invalidated chat-session identities cross a synchronous local
 commit before their live callback is presented. If Android rejects that
@@ -171,7 +171,7 @@ request; images enter chat through Clara's reviewed attachment pipeline.
 | Surface     | Required native workflows                                                                                                                                                                                         |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Pairing     | Scan QR, open pairing link, validate expiry/key/Cloudflare endpoint, retry, unpair                                                                                                                                |
-| Chat        | Create/select/rename/archive/clear/delete sessions, edit/resend/revert, structured messages, images, tools, forced skills, reactions, stream/reconnect, steer, stop, compact                                      |
+| Chat        | Create/select/rename/archive/clear/delete sessions, edit/resend/revert, structured messages, images, tools, forced skills, reactions, stream/reconnect, steer, stop                                               |
 | Capture     | Camera photos, document scan, QR, OCR review, voice notes, durable visible meeting recording with local box transcription, and per-session Android screen recording with private review and Clara upload          |
 | Assistant   | Select Clara as Android's default assistant; invoke by the configured assist action; enter text or use on-device speech; include permitted visible-screen context; continue the same conversation in the full app |
 | Calendar    | Month/agenda navigation, create/edit/delete events, all-day/time-zone/recurrence/duration/location/notes                                                                                                          |

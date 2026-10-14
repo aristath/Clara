@@ -54,7 +54,6 @@ export const chatTools: BuiltinTool[] = [
 					type: "object",
 					properties: {
 						session_id: { type: "string", description: "" },
-						summary_id: { type: "number", description: "" },
 						message_ids: { type: "array", items: { type: "number" }, description: "" },
 						from_id: { type: "number", description: "" },
 						to_id: { type: "number", description: "" },
@@ -80,8 +79,8 @@ export function readChatMessages(
 	const session = files.session(sessionId)
 	if (!session) throw new Error("Conversation not found")
 	if (sessionIsLocked(session, files.userId, files)) throw new Error("Session is locked")
-	const summaryId = boundedInteger(args.summary_id, "summary_id", -1, 1)
-	if (summaryId > 0) throw new Error("Automatic summaries are retired; read the original Markdown conversation")
+	if (args.summary_id !== undefined)
+		throw new Error("Automatic summaries are retired; read the original Markdown conversation")
 	const selection = requestedMessageSelection(args)
 	const allRows = files.messages(sessionId)
 	const indexes = new Map(allRows.map((row, index) => [row.id, index]))
@@ -104,7 +103,6 @@ export function readChatMessages(
 		data: {
 			messageIds: rows.map((row) => row.id),
 			count: rows.length,
-			...(summaryId > 0 ? { summaryId } : {}),
 			sessionId,
 		},
 	}

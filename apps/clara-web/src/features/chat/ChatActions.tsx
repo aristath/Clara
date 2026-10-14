@@ -12,7 +12,6 @@ import {
 	MoreVertical,
 	Pencil,
 	Settings2,
-	Shrink,
 	Trash2,
 	Wrench,
 } from "lucide-react"
@@ -35,7 +34,6 @@ export interface ChatActionsProps {
 	onNewChat: () => void
 	onRename: () => void
 	onClear: () => void
-	onCompact: () => void
 	onOpenSettings: () => void
 	onArchiveToggle: () => void
 	onDelete: () => void
@@ -65,7 +63,6 @@ export function ChatActions({
 	onNewChat,
 	onRename,
 	onClear,
-	onCompact,
 	onOpenSettings,
 	onArchiveToggle,
 	onDelete,
@@ -149,13 +146,6 @@ export function ChatActions({
 						label: "Clear messages",
 						icon: <Eraser size={15} />,
 						onClick: onClear,
-						disabled: disabled || locked,
-					},
-					{
-						key: "compact",
-						label: "Compact",
-						icon: <Shrink size={15} />,
-						onClick: onCompact,
 						disabled: disabled || locked,
 					},
 					{

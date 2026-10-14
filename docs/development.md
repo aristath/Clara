@@ -69,9 +69,8 @@ vectors. Regenerate vectors only when intentionally changing that contract.
 
 ## Maintenance helpers
 
-`npm run chat:embed -- --help` describes the chat embedding indexer; inspect its
-user/endpoint options before writing an index. Soul/reaction and memory-review
-scripts operate on real stored user data. Their existence is not a reason to run
+Chat recall searches Markdown directly; there is no chat embedding indexer.
+Soul/reaction and memory-review scripts operate on real stored user data. Their existence is not a reason to run
 them during an ordinary code check.
 
 `npm run eval:playbook` targets the restored `/api/playbooks` routes. It executes a real

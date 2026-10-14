@@ -151,9 +151,8 @@ floats inside user/LLM JSON (`0.35`) are representable (§5 loose). REAL row
 fields (e.g. `todo_items.sort_order`) travel as decimal strings for the same
 reason — the strict canonical form never sees a non-integer number in a row.
 
-- `deleted`: ids from the append-only **tombstone table** (`sync_deletes`:
-  `entity, id, seq` — the core records a tombstone whenever it deletes a log
-  row) with `seq > cursor.del`. Tombstones are reported in full (unbounded);
+- `deleted`: ids from the append-only **tombstone records** (Core stores chat revisions/deletions in
+  `chats/.sync/` and records a tombstone whenever it deletes a log row) with `seq > cursor.del`. Tombstones are reported in full (unbounded);
   the `del` cursor makes each tombstone reported exactly once.
 - The committed cursor is `{id: <last append id, or max existing append id when
 the whole range is covered>, del: <max reported tombstone seq>, upd: <max
@@ -167,7 +166,9 @@ reported update seq>}`. When the
 **State class** — small mutable tables: `sessions`, `todos`, `events`,
 `identity`, `settings`, `status`, `notifications`, `phoneCommands`,
 `deviceCommands`, `deviceCalendars`, `calendarLinks`, `contextPreferences`,
-`contextPlaces`, `automationRules`, `automationRuns`, `contextSummaries`, `assets`.
+`contextPlaces`, `automationRules`, `automationRuns`, `assets`.
+Core retains an empty `contextSummaries` state response to clear cached state in
+older clients. Current clients do not request it or render summary boundaries.
 Current row projections are implemented by
 [collectStateRows](../../src/lib/server/sync/changelog.ts).
 

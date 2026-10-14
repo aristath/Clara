@@ -15,7 +15,6 @@ import {
 	setTextPart,
 	textContent,
 	type ChatContextUsage,
-	type ActiveContextSummary,
 	type ChatAttachmentPart,
 	type ChatRunStream,
 	type LocalChatMessage,
@@ -58,7 +57,6 @@ const NEW_CHAT_KEY = "pending-new-chat"
 interface SessionTranscript {
 	messages: Message[]
 	reactions: Record<number, ReactionType>
-	contextSummaries: ActiveContextSummary[]
 	baseline?: LocalChatMessage[]
 	generation?: number
 }
@@ -187,7 +185,7 @@ export function ChatScreen() {
 	const serverQueueQuery = useQuery({
 		queryKey: ["chat-message-queue", activeId],
 		queryFn: () => clara.chat.queue(activeId!),
-		enabled: Boolean(activeId && !activeSession?.locked),
+		enabled: Boolean(activeId && !activeSession?.locked && !activeSession?.history_error),
 		refetchInterval: 1000,
 	})
 	const queuedRun = !activeSession?.locked
@@ -210,8 +208,11 @@ export function ChatScreen() {
 	const queuedSteerKeys = queuedSteerKeysBySession[activeId ?? NEW_CHAT_KEY] ?? new Set<string>()
 	const queuedSteerIds = activeId ? (queuedSteerIdsBySession[activeId] ?? new Set<number>()) : new Set<number>()
 	const messages = useMemo(
-		() => (!activeSession?.locked ? (messagesBySession[activeId ?? NEW_CHAT_KEY] ?? []) : []),
-		[activeId, activeSession?.locked, messagesBySession],
+		() =>
+			!activeSession?.locked && !activeSession?.history_error
+				? (messagesBySession[activeId ?? NEW_CHAT_KEY] ?? [])
+				: [],
+		[activeId, activeSession?.locked, activeSession?.history_error, messagesBySession],
 	)
 
 	const settingsQuery = useQuery({ queryKey: queryKeys.settings, queryFn: () => clara.settings.get() })
@@ -219,18 +220,15 @@ export function ChatScreen() {
 	const skillsQuery = useQuery({ queryKey: queryKeys.skills, queryFn: () => clara.skills.list(), staleTime: 60_000 })
 
 	useEffect(() => {
-		if (!activeId || activeSession?.locked) return
+		if (!activeId || activeSession?.locked || activeSession?.history_error) return
 		void reconnectActiveRun(activeId)
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- each queue snapshot discovers server-owned runs and their persisted transcript
-	}, [activeId, activeSession?.locked, serverQueueQuery.dataUpdatedAt])
+	}, [activeId, activeSession?.locked, activeSession?.history_error, serverQueueQuery.dataUpdatedAt])
 
 	const messagesQuery = useQuery({
 		queryKey: queryKeys.sessions.messages(activeId),
-		queryFn: () =>
-			activeId
-				? fetchSessionTranscript(activeId)
-				: Promise.resolve({ messages: [], reactions: {}, contextSummaries: [] }),
-		enabled: Boolean(activeId && !activeSession?.locked),
+		queryFn: () => (activeId ? fetchSessionTranscript(activeId) : Promise.resolve({ messages: [], reactions: {} })),
+		enabled: Boolean(activeId && !activeSession?.locked && !activeSession?.history_error),
 		structuralSharing: false,
 		staleTime: isRunning ? Infinity : 0,
 		refetchInterval: messages.some((message) => hasPendingToolJob(message.content)) ? 5000 : false,
@@ -298,7 +296,8 @@ export function ChatScreen() {
 	})
 
 	// Settings retain their access/busy guards; the composer always accepts queued sends.
-	const chatInputDisabled = archivedMode || Boolean(activeSession?.locked) || commandBusy
+	const chatInputDisabled =
+		archivedMode || activeSession?.locked === true || activeSession?.history_error != null || commandBusy
 
 	useLayoutEffect(() => {
 		draftRef.current = draft
@@ -468,7 +467,6 @@ export function ChatScreen() {
 				}}
 				onRename={openRename}
 				onClear={() => void clearCurrentChat()}
-				onCompact={() => void compactCurrentChat()}
 				onOpenSettings={() => setSettingsOpen(true)}
 				onArchiveToggle={() => activeSession && void session.setArchived(activeSession.id, !archivedMode)}
 				onDelete={() => setShowDelete(true)}
@@ -689,7 +687,7 @@ export function ChatScreen() {
 				!item.attachments.length &&
 				!item.uploads.length &&
 				parsed &&
-				["new", "sessions", "model", "clear", "compact", "help"].includes(parsed.name)
+				["new", "sessions", "model", "clear", "help"].includes(parsed.name)
 			)
 		) {
 			const target = item.sessionId ?? NEW_CHAT_KEY
@@ -741,7 +739,7 @@ export function ChatScreen() {
 			item.interpretCommand &&
 			item.attachments.length === 0 &&
 			parsed &&
-			["new", "sessions", "model", "clear", "compact", "help"].includes(parsed.name)
+			["new", "sessions", "model", "clear", "help"].includes(parsed.name)
 		) {
 			await runSlashCommand(item.text, { preserveComposer: true, targetSessionId: item.sessionId ?? undefined })
 		} else {
@@ -834,10 +832,6 @@ export function ChatScreen() {
 					await clearCurrentChat(options.targetSessionId)
 					if (!options.preserveComposer) setDraft("")
 					return true
-				case "compact":
-					await compactCurrentChat(options.targetSessionId)
-					if (!options.preserveComposer) setDraft("")
-					return true
 				case "help":
 					if (!options.preserveComposer) setDraft("")
 					setCommandPanel("help")
@@ -867,29 +861,6 @@ export function ChatScreen() {
 			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(targetId) }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all }),
 		])
-	}
-
-	async function compactCurrentChat(targetId = activeId) {
-		if (!targetId) return
-		if ((await loadSessionMessages(targetId)).messages.length === 0) {
-			setCommandStatus({ kind: "info", text: "Nothing to compact." })
-			return
-		}
-		setCommandStatus({ kind: "info", text: "Compacting chat..." })
-		clearContextUsageForSession(targetId)
-		await clara.sessions.compact(targetId)
-		const loaded = await fetchSessionTranscript(targetId)
-		applySessionTranscript(targetId, loaded)
-		queryClient.setQueryData(queryKeys.sessions.messages(targetId), loaded)
-		setReactions(loaded.reactions)
-		setEditingIndex(null)
-		setContextUsageByRunSession((current) => {
-			const next = { ...current }
-			delete next[targetId]
-			return next
-		})
-		setCommandStatus({ kind: "info", text: "Chat compacted." })
-		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.messages(targetId) })
 	}
 
 	async function selectModel(model: string) {
@@ -943,7 +914,12 @@ export function ChatScreen() {
 		const truncated = messages.slice(0, index)
 		await clara.sessions.replaceMessages(
 			activeId,
-			truncated.map((message) => ({ role: message.role, content: normalizeContent(message.content) })),
+			truncated.map((message) => ({
+				id: message.id,
+				role: message.role,
+				content: normalizeContent(message.content),
+			})),
+			messages.at(-1)?.id ?? null,
 		)
 		const loaded = await loadSessionMessages(activeId)
 		const nextMessages = loaded.messages.map(messageFromRow)
@@ -957,8 +933,12 @@ export function ChatScreen() {
 
 	async function revertHere(index: number) {
 		if (activeRunning) return
-		await truncateAt(index)
-		cancelEdit()
+		try {
+			await truncateAt(index)
+			cancelEdit()
+		} catch (error) {
+			notifications.show({ color: "red", title: "History edit failed", message: errorMessage(error) })
+		}
 	}
 
 	async function saveEdit() {
@@ -971,7 +951,13 @@ export function ChatScreen() {
 			(part): part is ChatAttachmentPart => part.type === "image" || part.type === "external_context",
 		)
 		if (!text && attachments.length === 0) return
-		const truncated = await truncateAt(editingIndex)
+		let truncated: LocalChatMessage[] | null
+		try {
+			truncated = await truncateAt(editingIndex)
+		} catch (error) {
+			notifications.show({ color: "red", title: "History edit failed", message: errorMessage(error) })
+			return
+		}
 		cancelEdit()
 		if (truncated) {
 			if (!activeId) return
@@ -1150,9 +1136,6 @@ export function ChatScreen() {
 							removeOnEmpty: true,
 						}
 					},
-					onContextSnapshot: () => {
-						void refreshSessionTranscript(sessionId)
-					},
 				})
 				break
 			} catch (error) {
@@ -1174,10 +1157,7 @@ export function ChatScreen() {
 		}
 		if (controller.signal.aborted) return
 
-		if (result.type === "compact") {
-			await refreshCompactedSession(sessionId)
-			notifyBrowser("Clara compacted", "Context was compacted.")
-		} else if (result.type === "error") {
+		if (result.type === "error") {
 			if (activeIdRef.current === sessionId) {
 				setSessionStreamError(sessionId, result.error)
 				notifications.show({ color: "red", title: "Chat failed", message: result.error })
@@ -1294,18 +1274,6 @@ export function ChatScreen() {
 		)
 	}
 
-	async function refreshCompactedSession(sessionId: string) {
-		const loaded = await fetchSessionTranscript(sessionId)
-		queryClient.setQueryData(queryKeys.sessions.messages(sessionId), loaded)
-		applySessionTranscript(sessionId, loaded)
-		if (activeIdRef.current === sessionId) {
-			setReactions(loaded.reactions)
-			setEditingIndex(null)
-			clearContextUsageForSession(sessionId)
-		}
-		await queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all })
-	}
-
 	function notifyBrowser(title: string, body: string) {
 		if (document.visibilityState === "visible") return
 		if (typeof Notification === "undefined" || Notification.permission !== "granted") return
@@ -1364,12 +1332,14 @@ export function ChatScreen() {
 		<div className="chat-screen">
 			<MessageList
 				messages={messages}
-				contextSummaries={messagesQuery.data?.contextSummaries ?? []}
 				reactions={reactions}
 				isRunning={activeRunning}
 				activeAssistantId={activeRunning ? displayAssistantId : null}
 				isLoading={messagesQuery.isLoading}
-				streamError={streamError}
+				streamError={
+					activeSession?.history_error ??
+					(messagesQuery.error ? errorMessage(messagesQuery.error) : streamError)
+				}
 				queuedSteerKeys={queuedSteerKeys}
 				queuedSteerIds={queuedSteerIds}
 				sendingKeys={
@@ -1414,15 +1384,13 @@ export function ChatScreen() {
 					<div className="composer-processing-status" role="status" aria-live="polite">
 						<Spinner size="xs" />
 						<Text size="sm" tone="dimmed">
-							{queuedRun?.phase === "compacting"
-								? "Compacting conversation..."
-								: queuedRun?.phase === "preparing"
-									? "Preparing response..."
-									: activeId &&
-										  activity[activeId]?.runId === (runIds[activeId] ?? queuedRun?.runId) &&
-										  activity[activeId]?.label
-										? activity[activeId].label
-										: "Processing..."}
+							{queuedRun?.phase === "preparing"
+								? "Preparing response..."
+								: activeId &&
+									  activity[activeId]?.runId === (runIds[activeId] ?? queuedRun?.runId) &&
+									  activity[activeId]?.label
+									? activity[activeId].label
+									: "Processing..."}
 						</Text>
 					</div>
 				) : null}
@@ -1593,14 +1561,12 @@ function hasPendingToolJob(value: unknown): boolean {
 async function loadSessionMessages(sessionId: string): Promise<{
 	messages: Message[]
 	reactions: Record<number, ReactionType>
-	contextSummaries: ActiveContextSummary[]
 }> {
-	const [messages, reactions, contextSummaries] = await Promise.all([
+	const [messages, reactions] = await Promise.all([
 		clara.sessions.messages(sessionId),
 		clara.sessions.reactions(sessionId),
-		clara.sessions.contextSummaries(sessionId),
 	])
-	return { messages, reactions, contextSummaries }
+	return { messages, reactions }
 }
 
 function readStoredTemperature(): number {

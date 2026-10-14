@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest"
 import { assistantMessageIdAfterRelayEvent, assistantMessageIdAtEventCursor } from "./pipe-server"
 
 describe("pipe chat stream relay state", () => {
-	it("reanchors chunks after compaction to the replacement assistant row", () => {
+	it("reanchors chunks after steering to the replacement assistant row", () => {
 		expect(
 			assistantMessageIdAfterRelayEvent(41, 99, {
-				type: "compaction_committed",
-				payload: "replacement",
+				type: "steer",
+				deliveredIds: [70],
 				assistantMessageId: 88,
 			}),
 		).toBe(88)
@@ -27,8 +27,8 @@ describe("pipe chat stream relay state", () => {
 					{ type: "text", text: "before" },
 					{ type: "steer", deliveredIds: [70], assistantMessageId: 88 },
 					{ type: "text", text: "after steer" },
-					{ type: "compaction_committed", assistantMessageId: 99 },
-					{ type: "text", text: "after compaction" },
+					{ type: "steer", deliveredIds: [70], assistantMessageId: 99 },
+					{ type: "text", text: "after steer" },
 				],
 				3,
 			),

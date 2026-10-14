@@ -1,7 +1,6 @@
 import { encodeChatStreamEvent, formatToolCallTrace, formatToolResultTrace, type ChatStreamEvent } from "@clara/shared"
 import { subscribeChatRun, type ChatRun } from "./run-state"
 
-const COMPACT_SENTINEL = "\n__COMPACT__:"
 const ERROR_SENTINEL = "\n__ERROR__:"
 const CONTEXT_USAGE_SENTINEL = "\n__CONTEXT__:"
 
@@ -55,11 +54,6 @@ function encodeLegacyChatStreamEvent(event: ChatStreamEvent): string | null {
 	if (event.type === "context") {
 		return `${CONTEXT_USAGE_SENTINEL}${Buffer.from(JSON.stringify(event.usage)).toString("base64")}\n`
 	}
-	// Server-owned compaction must be invisible to stale legacy clients. Older
-	// clients treat the compact sentinel as an instruction to overwrite Core's
-	// transcript after the stream ends, which can erase a post-compaction reply.
-	if (event.type === "compaction_committed" || event.type === "context_snapshot_committed") return null
-	if (event.type === "compact") return `${COMPACT_SENTINEL}${event.payload}`
 	if (event.type === "error") return `${ERROR_SENTINEL}${event.error}`
 	// Steer events have no legacy representation; stale clients simply don't see them.
 	return null

@@ -51,9 +51,10 @@ An empty list hides the selector and omits `reasoning_effort` from chat requests
 allowing the model/provider to use its own behavior. No browser storage is used
 for these preferences.
 
-Compaction defaults to enabled, 25% reserve, up to 16,000 recent tokens, and an
-8,000-token summary. Disabling summarization does not disable capacity checks.
-See [chat](chat.md) for snapshots and overflow recovery.
+Context uses a rolling window of recent messages, preserving the model response
+reserve and safety margin. It never summarizes or rewrites the saved conversation.
+Older messages remain in Markdown and can be retrieved with chat file tools.
+See [chat](chat.md) for capacity checks and history retrieval.
 
 ## Runtime environment
 

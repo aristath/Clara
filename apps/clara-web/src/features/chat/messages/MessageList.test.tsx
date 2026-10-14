@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
-import { textContent, type ActiveContextSummary, type LocalChatMessage } from "@clara/shared"
+import { textContent, type LocalChatMessage } from "@clara/shared"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { renderUi, type RenderResult } from "@/test/render"
 import { MessageList } from "./MessageList"
 
-describe("chat/MessageList context summary", () => {
+describe("chat/MessageList", () => {
 	let view: RenderResult | null = null
 	afterEach(() => {
 		view?.unmount()
 		view = null
 	})
 
-	it("renders the active summary as a collapsed divider at its raw-history boundary", async () => {
+	it("preserves original message order and edit and reaction targets", async () => {
 		const onStartEdit = vi.fn()
 		const onReact = vi.fn()
 		const messages: LocalChatMessage[] = [
@@ -19,20 +19,10 @@ describe("chat/MessageList context summary", () => {
 			{ id: 12, role: "assistant", content: textContent("second") },
 			{ id: 18, role: "user", content: textContent("current") },
 		]
-		const summary: ActiveContextSummary = {
-			snapshotId: 3,
-			summaryMessageId: 15,
-			content: textContent("The earlier discussion established the exact decision."),
-			coveredThroughMessageId: 12,
-			sourceMessageCount: 2,
-			hierarchyLevel: 0,
-			createdAt: 20,
-		}
 
 		view = await renderUi(
 			<MessageList
 				messages={messages}
-				contextSummaries={[summary]}
 				reactions={{}}
 				isRunning={false}
 				isLoading={false}
@@ -52,11 +42,12 @@ describe("chat/MessageList context summary", () => {
 		)
 
 		const stack = view.container.querySelector(".chat-message-stack")
-		const divider = stack?.querySelector("details.context-summary-divider")
-		expect(divider?.hasAttribute("open")).toBe(false)
-		expect(divider?.querySelector("summary")?.textContent).toContain("2 earlier messages compacted")
-		expect(divider?.textContent).toContain("The earlier discussion established the exact decision.")
-		expect([...stack!.children].indexOf(divider!)).toBe(2)
+		expect(stack?.children).toHaveLength(3)
+		expect([...stack!.children].map((row) => row.textContent)).toEqual([
+			expect.stringContaining("first"),
+			expect.stringContaining("second"),
+			expect.stringContaining("current"),
+		])
 		view.container.querySelector<HTMLButtonElement>('button[aria-label="Edit and resend"]')?.click()
 		view.container.querySelector<HTMLButtonElement>('button[aria-label="heart"]')?.click()
 		expect(onStartEdit).toHaveBeenCalledWith(0)
@@ -68,7 +59,6 @@ describe("chat/MessageList context summary", () => {
 		view = await renderUi(
 			<MessageList
 				messages={[{ id: 10, role: "user", content: textContent("first") }]}
-				contextSummaries={[]}
 				reactions={{}}
 				isRunning={false}
 				isLoading={false}

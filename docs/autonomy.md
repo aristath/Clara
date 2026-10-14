@@ -79,7 +79,7 @@ profiles from running.
 Once scheduled, the turn is an ordinary chat run: it uses the normal chat tool
 permissions, 100-iteration limit, tool/result persistence, steering semantics,
 cancellation, completion budgeting, model context-window discovery, activity
-events, run records, and automatic context compaction. There is no autonomy
+events, run records, and rolling context. There is no autonomy
 runner, autonomy tool loop, or autonomy-specific run state.
 
 ## Events And Memory

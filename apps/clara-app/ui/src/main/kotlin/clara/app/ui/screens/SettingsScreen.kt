@@ -831,29 +831,12 @@ private fun ContextSettingsCard(
 		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 			Text("Working context", style = MaterialTheme.typography.titleMedium)
 			Text(
-				"Control how much conversation and long-term memory Clara brings into each turn. A non-zero context limit is trusted as model capacity when router metadata is temporarily unavailable.",
+				"Core keeps recent messages in a rolling context window and reserves room for the reply. Older messages remain in conversation files. Configure capacity and long-term memory here. A non-zero context limit is trusted as model capacity when router metadata is temporarily unavailable.",
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
 			NumberField("Trusted context limit override (0 = router)", draft.contextSize) {
 				onChange(draft.copy(contextSize = it))
-			}
-			SettingSwitch(
-				"Automatic compaction",
-				"Compact on Core before the model runs out of context",
-				draft.contextCompactionEnabled,
-			) { onChange(draft.copy(contextCompactionEnabled = it)) }
-			SettingTextField("Compaction model (blank = active model)", draft.contextCompactionModel) {
-				onChange(draft.copy(contextCompactionModel = it))
-			}
-			NumberField("Context reserve (%)", draft.contextCompactionReservePercent) {
-				onChange(draft.copy(contextCompactionReservePercent = it))
-			}
-			NumberField("Keep recent context (tokens)", draft.contextCompactionKeepRecentTokens) {
-				onChange(draft.copy(contextCompactionKeepRecentTokens = it))
-			}
-			NumberField("Maximum summary tokens", draft.contextCompactionSummaryMaxTokens) {
-				onChange(draft.copy(contextCompactionSummaryMaxTokens = it))
 			}
 			OutlinedTextField(
 				draft.workspace,

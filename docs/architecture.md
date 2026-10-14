@@ -31,7 +31,7 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 - [core](../src/lib/server/core): paths, databases, settings, authentication, profiles,
   versioned identity, and agent busy state.
 - [chat](../src/lib/server/chat): sessions, durable messages/queue, orchestration,
-  streams, steering, assets, search, context snapshots, and recovery.
+  streams, steering, assets, search, rolling context, and recovery.
 - [tools](../src/lib/server/tools): model schemas and wrappers around domain services.
 - [instructions](../src/lib/server/instructions): agents, skills, and shared overlays.
 - [llm](../src/lib/server/llm): model-facing strings, provider tool loops, repeat/rate-limit guards.
@@ -76,8 +76,8 @@ opens operational schema groups. Execution uses its exact selected binding.
 parts and indexed stream events. Its typed subscription feeds Pipe directly;
 [run-stream.ts](../src/lib/server/chat/run-stream.ts) adapts the same events to
 HTTP NDJSON or the compatible plaintext format. Disconnecting a client detaches its stream;
-explicit cancellation stops the run. Compaction changes the active context
-snapshot while preserving raw transcript messages. See [chat](chat.md).
+explicit cancellation stops the run. Rolling context drops the oldest exchanges from model input
+while preserving every original message in the conversation file. See [chat](chat.md).
 
 ## Clients and shared contracts
 

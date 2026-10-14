@@ -2,16 +2,15 @@
  * Reference changelog implementation (SPEC §6).
  *
  * This is the executable spec: it computes sync deltas from in-memory tables
- * exactly as the box's `POST /api/sync` must compute them from SQLite (M2), and
- * the Kotlin app's tests replay the same vectors. The M2 server implementation
- * is this module with the Map lookups swapped for SQL — no semantics change.
+ * with the same cursor semantics as Core's `POST /api/sync`, and
+ * the Kotlin app's tests replay the same vectors. Core reads chat Markdown and file revision/delete records; other entities use
+ * their own stores.
  *
  * Entity classes (SPEC §6):
  * - Log class: append-only with ids. Dual cursor (SPEC §6): `id` is the
  *   high-water mark for appends; `del` is the high-water mark for delete
- *   tombstones, which carry their own monotonic sequence (the `sync_deletes`
- *   table's rowid in M2). Deletes are recorded in that small append-only
- *   table when the core deletes a row — explicit, exactly-once reporting,
+ *   tombstones, which carry their own monotonic sequence (the chat file delete cursor). Deletes are recorded in that small append-only
+ *   record when Core deletes a message — explicit, exactly-once reporting,
  *   no range-scan guesswork, works for any id.
  * - State class: small mutable tables. Version = sha256 over canonicalJson of
  *   the sorted rows. Client sends its version back; box includes the full
