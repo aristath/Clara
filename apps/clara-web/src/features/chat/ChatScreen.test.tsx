@@ -28,7 +28,7 @@ const mocks = vi.hoisted(() => ({
 	read: vi.fn(),
 	reconnect: vi.fn(),
 	stop: vi.fn(),
-	activityOpen: vi.fn(),
+	activityOpen: vi.fn<(cursor: number, signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>>(),
 	clearMessages: vi.fn(),
 	replaceMessages: vi.fn(),
 }))
@@ -58,6 +58,34 @@ vi.mock("@/client", () => ({
 		},
 		assets: { url: (id: string) => `/assets/${id}` },
 		activity: { openStream: mocks.activityOpen },
+	},
+}))
+vi.mock("@/live-client", () => ({
+	live: {
+		subscribeActivity: (callback: (event: import("@clara/shared").ActivityEnvelope) => void) => {
+			const controller = new AbortController()
+			void mocks
+				.activityOpen(0, controller.signal)
+				.then((body: ReadableStream<Uint8Array>) =>
+					import("@clara/shared").then(({ readActivityStream }) =>
+						readActivityStream(body, callback, { isActive: () => !controller.signal.aborted }),
+					),
+				)
+				.catch(() => {
+					/* Fixture subscription cancelled. */
+				})
+			return () => controller.abort()
+		},
+		subscribeReset: () => () => {
+			/* No physical transport in this component fixture. */
+		},
+		subscribeLevel: () => () => {
+			/* No physical transport in this component fixture. */
+		},
+		subscribeStatus: () => () => {
+			/* No physical transport in this component fixture. */
+		},
+		getStatus: () => "live",
 	},
 }))
 type StreamOptions = NonNullable<Parameters<typeof readChatStream>[1]>

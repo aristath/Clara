@@ -4,34 +4,31 @@ import { act } from "react"
 import { renderUi, type RenderResult } from "@/test/render"
 import { useChatActivity, type ChatActivity } from "./use-chat-activity"
 
-const mocks = vi.hoisted(() => ({ open: vi.fn(), updated: vi.fn() }))
-vi.mock("@/client", () => ({ clara: { activity: { openStream: mocks.open } } }))
+const mocks = vi.hoisted(() => ({
+	updated: vi.fn(),
+	unsubscribe: vi.fn(),
+	callback: null as null | ((event: import("@clara/shared").ActivityEnvelope) => void),
+	reset: null as null | (() => void),
+}))
+vi.mock("@/live-client", () => ({
+	live: {
+		subscribeActivity: (callback: typeof mocks.callback) => {
+			mocks.callback = callback
+			return mocks.unsubscribe
+		},
+		subscribeReset: (callback: () => void) => {
+			mocks.reset = callback
+			return () => {
+				/* Local fixture callback. */
+			}
+		},
+	},
+}))
 let view: RenderResult | undefined
-let controller: ReadableStreamDefaultController<Uint8Array>
 let seq: number
 beforeEach(() => {
 	vi.clearAllMocks()
 	seq = 0
-	mocks.open.mockImplementation((_cursor: number, signal: AbortSignal) => {
-		const body = new ReadableStream<Uint8Array>({
-			start(next) {
-				controller = next
-			},
-		})
-		const current = controller
-		signal.addEventListener(
-			"abort",
-			() => {
-				try {
-					current.close()
-				} catch {
-					/* A completed connection is already closed. */
-				}
-			},
-			{ once: true },
-		)
-		return Promise.resolve(body)
-	})
 })
 afterEach(() => view?.unmount())
 function Probe() {
@@ -43,11 +40,7 @@ function state(): Record<string, ChatActivity> {
 }
 async function emit(type: string, event: Record<string, unknown>) {
 	await act(async () => {
-		controller.enqueue(
-			new TextEncoder().encode(
-				`data: ${JSON.stringify({ seq: ++seq, ts: new Date().toISOString(), type, event })}\n\n`,
-			),
-		)
+		mocks.callback?.({ seq: ++seq, ts: "now", type, event })
 		await Promise.resolve()
 	})
 }
@@ -73,12 +66,13 @@ it("notifies message updates without confusing an old job with the active run's 
 	expect(state().a).toEqual({ runId: "current", label: "Thinking..." })
 })
 
-it("reconnects with its event cursor after a connection ends", async () => {
+it("clears old phases on resynchronization and releases its local subscription", async () => {
 	view = await renderUi(<Probe />)
 	await emit("llm.token", { sessionId: "a", runId: "run-a", channel: "content" })
-	await act(async () => {
-		controller.close()
-		await new Promise((resolve) => setTimeout(resolve, 1100))
+	act(() => {
+		mocks.reset?.()
 	})
-	expect(mocks.open).toHaveBeenLastCalledWith(1, expect.any(AbortSignal))
+	expect(state()).toEqual({})
+	view.unmount()
+	expect(mocks.unsubscribe).toHaveBeenCalledOnce()
 })

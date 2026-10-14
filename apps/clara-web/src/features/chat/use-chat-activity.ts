@@ -1,6 +1,6 @@
-import { readActivityStream, type ActivityEnvelope } from "@clara/shared"
+import { type ActivityEnvelope } from "@clara/shared"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { clara } from "@/client"
+import { live } from "@/live-client"
 
 export interface ChatActivity {
 	runId: string
@@ -26,39 +26,27 @@ export function useChatActivity(onMessageUpdated: (sessionId: string) => void) {
 		callback.current = onMessageUpdated
 	}, [onMessageUpdated])
 	useEffect(() => {
-		if (!clara.activity?.openStream) return
-		const controller = new AbortController()
-		let cursor = 0
-		let retry: ReturnType<typeof setTimeout> | undefined
-		async function connect() {
-			try {
-				const body = await clara.activity.openStream(cursor, controller.signal)
-				await readActivityStream(
-					body,
-					(envelope) => {
-						cursor = envelope.seq
-						const { sessionId, runId } = envelope.event
-						if (typeof sessionId !== "string") return
-						if (envelope.type === "chat.message.updated") callback.current(sessionId)
-						const label = chatActivityLabel(envelope)
-						if (label === null || typeof runId !== "string") return
-						setActivity((current) =>
-							current[sessionId]?.runId === runId && current[sessionId]?.label === label
-								? current
-								: { ...current, [sessionId]: { runId, label } },
-						)
-					},
-					{ isActive: () => !controller.signal.aborted },
+		const unsubscribe = live.subscribeActivity((envelope) => {
+			const { sessionId, runId } = envelope.event
+			if (typeof sessionId !== "string") return
+			if (
+				["chat.started", "chat.message.updated", "chat.finished", "chat.failed", "chat.cancelled"].includes(
+					envelope.type,
 				)
-			} catch {
-				// Keep stream/queue status usable while the activity connection recovers.
-			}
-			if (!controller.signal.aborted) retry = setTimeout(() => void connect(), 1000)
-		}
-		void connect()
+			)
+				callback.current(sessionId)
+			const label = chatActivityLabel(envelope)
+			if (label === null || typeof runId !== "string") return
+			setActivity((current) =>
+				current[sessionId]?.runId === runId && current[sessionId]?.label === label
+					? current
+					: { ...current, [sessionId]: { runId, label } },
+			)
+		})
+		const reset = live.subscribeReset(() => setActivity({}))
 		return () => {
-			controller.abort()
-			clearTimeout(retry)
+			unsubscribe()
+			reset()
 		}
 	}, [])
 	return activity

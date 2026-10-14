@@ -1,4 +1,4 @@
-import { readActivityStream } from "@clara/shared"
+import { live } from "@/live-client"
 import { useEffect, useState } from "react"
 import { clara } from "@/client"
 
@@ -6,52 +6,43 @@ import { clara } from "@/client"
 export function ClaraPresence() {
 	const [text, setText] = useState("")
 	useEffect(() => {
-		const controller = new AbortController()
-		let cursor = 0
-		let updatedAt = -1
-		let retryTimer: ReturnType<typeof setTimeout> | undefined
+		let stopped = false,
+			updatedAt = -1,
+			generation = 0
 		const refresh = async () => {
+			const request = ++generation
 			try {
 				const status = await clara.status.get()
-				if (!controller.signal.aborted && status.status.updatedAt >= updatedAt) {
+				if (!stopped && request === generation && status.status.updatedAt >= updatedAt) {
 					updatedAt = status.status.updatedAt
 					setText(status.status.text)
 				}
 			} catch {
-				/* Keep the last known presence while disconnected. */
+				/* Retain saved presence while reconnecting. */
 			}
 		}
-		const connect = async () => {
-			try {
-				await refresh()
-				const body = await clara.activity.openStream(cursor, controller.signal)
-				await readActivityStream(
-					body,
-					(envelope) => {
-						cursor = envelope.seq
-						if (envelope.type === "status.updated") {
-							const status = envelope.event.status as { text?: unknown; updatedAt?: unknown } | undefined
-							if (
-								typeof status?.text === "string" &&
-								typeof status.updatedAt === "number" &&
-								status.updatedAt >= updatedAt
-							) {
-								updatedAt = status.updatedAt
-								setText(status.text)
-							}
-						}
-					},
-					{ isActive: () => !controller.signal.aborted },
-				)
-			} catch {
-				/* Reconnect with the last received event cursor. */
+		const unsubscribe = live.subscribeActivity((envelope) => {
+			if (envelope.type !== "status.updated") return
+			const status = envelope.event.status as { text?: unknown; updatedAt?: unknown } | undefined
+			if (
+				typeof status?.text === "string" &&
+				typeof status.updatedAt === "number" &&
+				status.updatedAt >= updatedAt
+			) {
+				updatedAt = status.updatedAt
+				setText(status.text)
 			}
-			if (!controller.signal.aborted) retryTimer = setTimeout(() => void connect(), 1_000)
-		}
-		void connect()
+		})
+		const reset = live.subscribeReset(() => {
+			updatedAt = -1
+			void refresh()
+		})
+		void refresh()
 		return () => {
-			controller.abort()
-			clearTimeout(retryTimer)
+			stopped = true
+			generation++
+			unsubscribe()
+			reset()
 		}
 	}, [])
 	return text ? (

@@ -17,25 +17,7 @@ import type { ChatRun } from "$lib/server/chat/run-state"
 let claraDir: string, server: ServerType, baseURL: string, browser: Browser, context: BrowserContext, page: Page
 const runs: { text: string; sessionId: string; run: ChatRun; finish: () => void }[] = []
 let stopping = false
-beforeAll(async () => {
-	claraDir = mkdtempSync(join(tmpdir(), "clara-durable-chat-"))
-	mkdirSync(join(claraDir, "tasks"), { recursive: true })
-	vi.resetModules()
-	vi.doMock("$lib/server/core/paths", () => ({
-		CLARA_DIR: claraDir,
-		SHARED_DIR: join(claraDir, "shared"),
-		USERS_DIR: join(claraDir, "users"),
-		PLAYBOOKS_DIR: join(claraDir, "playbooks"),
-		CLARA_SCOPE_ID: "clara",
-		GLOBAL_PLAYBOOK_USER_ID: "clara",
-		SHARED_MEMORY_USER_ID: "clara",
-	}))
-	vi.doMock("$lib/server/chat/search", async () => ({
-		...(await vi.importActual<typeof import("$lib/server/chat/search")>("$lib/server/chat/search")),
-		queueChatEmbeddingIndex: () => {
-			/* Queue tests use a stub model. */
-		},
-	}))
+function installStubRunner() {
 	vi.doMock("$lib/server/chat/runner", async () => {
 		const actual = await vi.importActual<typeof import("$lib/server/chat/runner")>("$lib/server/chat/runner")
 		const { emitRunText, finishRun } = await import("$lib/server/chat/run-state")
@@ -68,8 +50,29 @@ beforeAll(async () => {
 			},
 		}
 	})
+}
+beforeAll(async () => {
+	claraDir = mkdtempSync(join(tmpdir(), "clara-durable-chat-"))
+	mkdirSync(join(claraDir, "tasks"), { recursive: true })
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: claraDir,
+		SHARED_DIR: join(claraDir, "shared"),
+		USERS_DIR: join(claraDir, "users"),
+		PLAYBOOKS_DIR: join(claraDir, "playbooks"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+	}))
+	vi.doMock("$lib/server/chat/search", async () => ({
+		...(await vi.importActual<typeof import("$lib/server/chat/search")>("$lib/server/chat/search")),
+		queueChatEmbeddingIndex: () => {
+			/* Queue tests use a stub model. */
+		},
+	}))
+	installStubRunner()
 	const { createApp } = await import("./app"),
-		{ serve } = await import("@hono/node-server")
+		{ serve } = await import("./test-server")
 	const app = createApp()
 	const port = await new Promise<number>((resolve) => {
 		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
@@ -128,45 +131,35 @@ it("recovers a blackholed response stream without a refresh, a new generation, o
 	page = await context.newPage()
 	try {
 		await page.clock.install()
-		const sessionId = await freshSession(),
-			before = runs.length
-		await page.evaluate((sessionId) => {
-			const originalFetch = window.fetch.bind(window)
-			let intercepted = false
-			window.fetch = async (input, init) => {
-				const response = await originalFetch(input, init)
-				const url = new URL(
-					typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
-					location.href,
-				)
-				if (
-					intercepted ||
-					url.pathname !== "/api/chat" ||
-					url.searchParams.get("sessionId") !== sessionId ||
-					!response.body
-				)
-					return response
-				intercepted = true
-				const reader = response.body.getReader(),
-					decoder = new TextDecoder()
-				// Deliver the prefix, then leave the connection open while dropping every later byte.
-				const body = new ReadableStream<Uint8Array>({
-					async start(controller) {
-						for (;;) {
-							const { done, value } = await reader.read()
-							if (done) {
-								controller.close()
-								return
-							}
-							controller.enqueue(value)
-							if (decoder.decode(value).includes('"type":"text"')) return
+		const before = runs.length
+		await page.addInitScript(() => {
+			const Native = window.WebSocket
+			Reflect.set(window, "droppedLiveFrames", 0)
+			let ownerId: number | null = null,
+				sequence = 0
+			window.WebSocket = class extends Native {
+				constructor(url: string | URL, protocols?: string | string[]) {
+					super(url, protocols)
+					const socketId = ++sequence
+					let blocked = false
+					const add = this.addEventListener.bind(this)
+					// Filter actual incoming frames, preserving the first text chunk then blackholing that socket.
+					add("message", (event) => {
+						const frame = JSON.parse(String(event.data)) as { type: string; data?: string }
+						if (blocked) {
+							;(window as unknown as { droppedLiveFrames: number }).droppedLiveFrames++
+							event.stopImmediatePropagation()
+							return
 						}
-					},
-					cancel: () => reader.cancel(),
-				})
-				return new Response(body, { status: response.status, headers: response.headers })
+						if (frame.type === "data" && frame.data?.includes('"type":"text"')) {
+							ownerId ??= socketId
+							if (ownerId === socketId) blocked = true
+						}
+					})
+				}
 			}
-		}, sessionId)
+		})
+		const sessionId = await freshSession()
 		await send("stalled transport")
 		await expect.poll(() => runs.length).toBe(before + 1)
 		const entry = runs[before]
@@ -177,23 +170,23 @@ it("recovers a blackholed response stream without a refresh, a new generation, o
 			emitRunParts(entry.run, [])
 		})
 		await page.locator(".chat-message.assistant").filter({ hasText: "Partial" }).waitFor()
-		const resumed = page.waitForResponse((response) => {
-			const url = new URL(response.url())
-			return (
-				url.pathname === "/api/chat" &&
-				url.searchParams.get("runId") === entry.run.id &&
-				url.searchParams.get("afterEventIndex") === "0"
-			)
+		runWithUserContext("user-1", () => {
+			emitRunText(entry.run, "hidden ")
+			emitRunParts(entry.run, [])
 		})
-		await page.clock.fastForward(45_001)
-		await page.clock.runFor(300)
-		expect((await resumed).ok()).toBe(true)
+		await expect
+			.poll(() => page.evaluate(() => (window as unknown as { droppedLiveFrames: number }).droppedLiveFrames))
+			.toBeGreaterThan(0)
+		const resumed = page.waitForEvent("websocket")
+		await page.clock.fastForward(35_001)
+		await page.clock.runFor(400)
+		await resumed
 		expect(entry.run.abort.signal.aborted).toBe(false)
 		expect(entry.run.status).toBe("running")
 		entry.finish()
 		await page
 			.locator(".chat-message.assistant")
-			.filter({ hasText: "Partial Reply to stalled transport" })
+			.filter({ hasText: "Partial hidden Reply to stalled transport" })
 			.waitFor()
 		expect(await page.locator(".chat-message.assistant").filter({ hasText: "Partial" }).count()).toBe(1)
 		expect(await page.locator(".chat-message.assistant").filter({ hasText: "Partial" }).innerText()).not.toContain(
@@ -243,27 +236,26 @@ it("stores rapid sends while busy and restores the server queue on refresh", asy
 	expect((await queued(sessionId)).messages).toHaveLength(3)
 })
 
-it("shows processing and preparation while the response stream is unavailable, including after refresh", async () => {
-	const sessionId = await freshSession()
-	await page.route(/\/api\/chat\?/, (route) => route.abort("failed"))
+it("shows preparation through queue state while live transport is unavailable", async () => {
+	const previous = page
+	page = await context.newPage()
+	await page.routeWebSocket("**/api/live/ws", (route) => route.close())
 	try {
-		await send("silent response")
-		await page.getByRole("status").filter({ hasText: "Preparing response..." }).waitFor()
-		expect(await page.getByRole("button", { name: "Stop", exact: true }).isVisible()).toBe(true)
-		const current = runs.find((item) => item.sessionId === sessionId)!
-		current.run.phase = "preparing"
-		await page.getByRole("status").filter({ hasText: "Preparing response..." }).waitFor()
+		const sessionId = await freshSession(),
+			before = runs.length
+		await send("prepare without transport")
+		await expect.poll(() => runs.length).toBe(before + 1)
+		runs[before].run.phase = "preparing"
+		await page.getByText("Preparing response...", { exact: true }).waitFor()
 		await page.reload()
-		await page.getByRole("status").filter({ hasText: "Preparing response..." }).waitFor()
-		expect(await page.getByLabel("Message", { exact: true }).isEnabled()).toBe(true)
-		expect(await page.getByRole("button", { name: "Stop", exact: true }).isVisible()).toBe(true)
-		current.run.phase = "responding"
-		await page.getByRole("status").filter({ hasText: "Processing..." }).waitFor()
-		current.finish()
-		await page.getByRole("status").filter({ hasText: "Processing..." }).waitFor({ state: "hidden" })
-		await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden" })
+		await page.getByText("Preparing response...", { exact: true }).waitFor()
+		runs[before].run.phase = "responding"
+		await page.getByText("Processing...", { exact: true }).waitFor()
+		expect((await queued(sessionId)).messages.length).toBe(1)
+		runs[before].finish()
 	} finally {
-		await page.unroute(/\/api\/chat\?/)
+		await page.close()
+		page = previous
 	}
 })
 
@@ -500,7 +492,7 @@ it("blocks repeated history actions while a save is pending", async () => {
 		expect(puts).toBe(1)
 	} finally {
 		release()
-		await page.unroute(`**/api/sessions/${sessionId}/messages`)
+		await page.unrouteAll({ behavior: "wait" })
 	}
 })
 
@@ -520,4 +512,371 @@ it("edit and resend replaces the selected message while revert retains it", asyn
 		"Revised selected question",
 		"Reply to Revised selected question",
 	])
+})
+
+it("keeps sends and incremental replies available with chat, media, settings and additional tabs", async () => {
+	const sessionId = await freshSession(),
+		before = runs.length,
+		extras: Page[] = []
+	const sockets = new Map<Page, Set<import("playwright-core").WebSocket>>()
+	function observeSockets(target: Page) {
+		const active = new Set<import("playwright-core").WebSocket>()
+		sockets.set(target, active)
+		target.on("websocket", (socket) => {
+			if (!socket.url().endsWith("/api/live/ws")) return
+			active.add(socket)
+			socket.on("close", () => active.delete(socket))
+		})
+	}
+	let legacyStreams = 0
+	observeSockets(page)
+	await page.reload()
+	const observe = (target: Page) =>
+		target.on("request", (request) => {
+			if (
+				["/api/activity/stream", "/api/audio/level", "/api/audio/input-level", "/api/chat"].includes(
+					new URL(request.url()).pathname,
+				) &&
+				request.method() === "GET"
+			)
+				legacyStreams++
+		})
+	observe(page)
+	try {
+		for (const route of ["media", "settings", "media", "settings", "media", "settings", "chat", "chat"]) {
+			const extra = await context.newPage()
+			extras.push(extra)
+			observeSockets(extra)
+			observe(extra)
+			await extra.goto(`/app/${route}`)
+			await expect.poll(() => extra.getByLabel("Live connection", { exact: true }).count()).toBe(0)
+		}
+		const opened = page.waitForEvent("popup")
+		await page.evaluate(() => window.open("/app/settings", "clara-test-window", "popup,width=800,height=600"))
+		const popup = await opened
+		extras.push(popup)
+		await popup.waitForLoadState()
+		await expect.poll(() => popup.getByLabel("Live connection", { exact: true }).count()).toBe(0)
+		await page.bringToFront()
+		await send("many tabs work")
+		await expect.poll(() => runs.length).toBe(before + 1)
+		const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state")
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		runWithUserContext("user-1", () => {
+			emitRunText(runs[before].run, "Incremental many-tab output ")
+			emitRunParts(runs[before].run, [])
+		})
+		await page.locator(".chat-message.assistant").filter({ hasText: "Incremental many-tab output" }).waitFor()
+		expect((await context.request.get(`/api/chat/queue?sessionId=${sessionId}`)).ok()).toBe(true)
+		runs[before].finish()
+		await page
+			.locator(".chat-message.assistant")
+			.filter({ hasText: "Incremental many-tab output Reply to many tabs work" })
+			.waitFor()
+		expect(legacyStreams).toBe(0)
+		for (const active of sockets.values()) await expect.poll(() => active.size).toBe(1)
+	} finally {
+		await Promise.all(extras.map((extra) => extra.close()))
+	}
+})
+
+it("discovers a new reply while an idle history reconciliation is stalled", async () => {
+	const sessionId = await freshSession()
+	let release!: () => void,
+		intercepted = false
+	const gate = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	await page.route(`**/api/sessions/${sessionId}/messages`, async (route) => {
+		intercepted = true
+		await gate
+		await route.continue()
+	})
+	try {
+		await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+		await expect.poll(() => intercepted).toBe(true)
+		const before = runs.length
+		await send("history must not block discovery")
+		await expect.poll(() => runs.length).toBe(before + 1)
+		const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state")
+		const { runWithUserContext } = await import("$lib/server/core/users")
+		runWithUserContext("user-1", () => {
+			emitRunText(runs[before].run, "Visible despite stalled history")
+			emitRunParts(runs[before].run, [])
+		})
+		await page.locator(".chat-message.assistant").filter({ hasText: "Visible despite stalled history" }).waitFor()
+		release()
+		runs[before].finish()
+	} finally {
+		release()
+		await page.unrouteAll({ behavior: "wait" })
+	}
+})
+
+it("recovers browser connectivity and replays saved run events without restarting generation", async () => {
+	const sessionId = await freshSession(),
+		before = runs.length
+	await page.clock.install()
+	await send("network interruption")
+	await expect.poll(() => runs.length).toBe(before + 1)
+	const entry = runs[before],
+		{ emitRunText, emitRunParts } = await import("$lib/server/chat/run-state"),
+		{ runWithUserContext } = await import("$lib/server/core/users")
+	runWithUserContext("user-1", () => {
+		emitRunText(entry.run, "Before interruption ")
+		emitRunParts(entry.run, [])
+	})
+	await page.locator(".chat-message.assistant").filter({ hasText: "Before interruption" }).waitFor()
+	await context.setOffline(true)
+	await page.clock.fastForward(35_001)
+	runWithUserContext("user-1", () => {
+		emitRunText(entry.run, "after interruption ")
+		emitRunParts(entry.run, [])
+	})
+	await context.setOffline(false)
+	await page.evaluate(() => window.dispatchEvent(new Event("online")))
+	await page.clock.runFor(1000)
+	await page
+		.locator(".chat-message.assistant")
+		.filter({ hasText: "Before interruption after interruption" })
+		.waitFor()
+	expect(entry.run.abort.signal.aborted).toBe(false)
+	expect(runs.length).toBe(before + 1)
+	entry.finish()
+	await page.clock.resume()
+	expect((await queued(sessionId)).messages.length).toBeLessThanOrEqual(1)
+})
+
+it("reconciles persisted partial history after a real server restart and accepts the next send", async () => {
+	const sessionId = await freshSession(),
+		before = runs.length
+	await send("restart interruption")
+	await expect.poll(() => runs.length).toBe(before + 1)
+	const { emitRunText, emitRunParts } = await import("$lib/server/chat/run-state"),
+		{ runWithUserContext } = await import("$lib/server/core/users")
+	runWithUserContext("user-1", () => {
+		emitRunText(runs[before].run, "Persisted before restart")
+		emitRunParts(runs[before].run, [])
+	})
+	await page.locator(".chat-message.assistant").filter({ hasText: "Persisted before restart" }).waitFor()
+	;(await import("$lib/server/chat/message-queue")).stopChatMessageQueue()
+	const port = Number(new URL(baseURL).port)
+	;(await import("./test-server")).closeTestSockets(server)
+	if ("closeAllConnections" in server) server.closeAllConnections()
+	await new Promise<void>((resolve) => server.close(() => resolve()))
+	vi.resetModules()
+	vi.doUnmock("$lib/server/chat/runner")
+	installStubRunner()
+	const { createApp } = await import("./app"),
+		{ serve } = await import("./test-server")
+	const app = createApp()
+	server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" })
+	;(await import("$lib/server/chat/message-queue")).startChatMessageQueue()
+	await expect.poll(() => page.getByLabel("Live connection", { exact: true }).count()).toBe(0)
+	// Other tests may have their own durable work; assertions follow this conversation.
+	await expect.poll(() => runs.filter((entry) => entry.sessionId === sessionId).length).toBe(2)
+	runs.filter((entry) => entry.sessionId === sessionId)
+		.at(-1)!
+		.finish()
+	for (const entry of runs.slice(before + 1)) if (entry.sessionId !== sessionId) entry.finish()
+	await expect.poll(() => page.getByRole("button", { name: "Stop", exact: true }).count()).toBe(0)
+	expect(await page.locator(".chat-message.assistant").filter({ hasText: "Persisted before restart" }).count()).toBe(
+		1,
+	)
+	await send("after server restart")
+	await expect.poll(() => runs.filter((entry) => entry.sessionId === sessionId).length).toBe(3)
+	runs.filter((entry) => entry.sessionId === sessionId)
+		.at(-1)!
+		.finish()
+	await page.getByText("Reply to after server restart", { exact: true }).waitFor()
+	const saved = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
+	expect(saved.some((row) => displayText(normalizeContent(row.content)).includes("Persisted before restart"))).toBe(
+		true,
+	)
+})
+
+it("reloads authoritative history when the activity replay window expires", async () => {
+	const sessionId = await freshSession()
+	const { emitActivity } = await import("$lib/server/observability/activity")
+	emitActivity({ type: "marker", userId: "user-1" })
+	await page.waitForTimeout(100)
+	;(await import("./test-server")).closeTestSockets(server)
+	for (let i = 0; i < 5100; i++) emitActivity({ type: "filler", userId: "user-1" })
+	const saved = await context.request.post(`/api/sessions/${sessionId}/messages`, {
+		data: { role: "assistant", content: textContent("Saved while replay was unavailable") },
+	})
+	expect(saved.ok()).toBe(true)
+	;(await import("./test-server")).openTestSockets(server)
+	await page.getByText("Saved while replay was unavailable", { exact: true }).waitFor()
+	expect(await page.getByText("Saved while replay was unavailable", { exact: true }).count()).toBe(1)
+})
+
+it("rejects unauthenticated and cross-origin live subscriptions and isolates private chat history", async () => {
+	const { WebSocket } = await import("ws"),
+		{ LIVE_PROTOCOL } = await import("@clara/shared")
+	const cookie = (await context.cookies()).map((item) => `${item.name}=${item.value}`).join("; ")
+	async function rejected(origin: string, withCookie = false) {
+		return new Promise<number>((resolve, reject) => {
+			const socket = new WebSocket(baseURL.replace("http:", "ws:") + "/api/live/ws", LIVE_PROTOCOL, {
+				origin,
+				headers: withCookie ? { Cookie: cookie } : {},
+			})
+			socket.on("unexpected-response", (_, response) => {
+				response.resume()
+				socket.terminate()
+				resolve(response.statusCode ?? 0)
+			})
+			socket.on("open", () => {
+				socket.terminate()
+				reject(new Error("Unauthorized live subscription connected"))
+			})
+			socket.on("error", () => {
+				/* Expected handshake rejection. */
+			})
+		})
+	}
+	expect(await rejected(baseURL)).toBe(401)
+	expect(await rejected("http://unrelated.example", true)).toBe(403)
+	const other = await browser.newContext({ baseURL })
+	try {
+		const { saveProfiles } = await import("$lib/server/core/users")
+		await saveProfiles([
+			{ id: "user-1", label: "User-1" },
+			{ id: "user-2", label: "User-2" },
+		])
+		expect((await other.request.post("/api/auth/login", { data: { userId: "user-2", pin: "0000" } })).ok()).toBe(
+			true,
+		)
+		const sessionId = await freshSession()
+		const otherCookie = (await other.cookies()).map((item) => `${item.name}=${item.value}`).join("; ")
+		const socket = new WebSocket(baseURL.replace("http:", "ws:") + "/api/live/ws", LIVE_PROTOCOL, {
+			origin: baseURL,
+			headers: { Cookie: otherCookie },
+		})
+		try {
+			const frames: import("@clara/shared").LiveFrame[] = []
+			socket.on("message", (data) =>
+				frames.push(
+					JSON.parse(
+						(Array.isArray(data)
+							? Buffer.concat(data)
+							: data instanceof ArrayBuffer
+								? Buffer.from(data)
+								: data
+						).toString("utf8"),
+					) as import("@clara/shared").LiveFrame,
+				),
+			)
+			await new Promise<void>((resolve) => socket.once("open", () => resolve()))
+			socket.send(JSON.stringify({ type: "subscribe", id: "private", channel: "chat", sessionId }))
+			await expect.poll(() => frames.some((frame) => frame.type === "error" && frame.status === 404)).toBe(true)
+			expect(frames.some((frame) => frame.type === "data")).toBe(false)
+		} finally {
+			socket.terminate()
+		}
+	} finally {
+		await other.close()
+	}
+})
+
+it("does not resurrect reverted history when a pre-recovery snapshot arrives late", async () => {
+	const sessionId = await editableHistory()
+	let release!: () => void,
+		captured = false
+	const gate = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	await page.route(`**/api/sessions/${sessionId}/messages`, async (route) => {
+		if (route.request().method() !== "GET" || captured) return route.continue()
+		captured = true
+		const response = await route.fetch()
+		await gate
+		await route.fulfill({ response })
+	})
+	try {
+		await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+		await expect.poll(() => captured).toBe(true)
+		const sockets = await import("./test-server")
+		sockets.closeTestSockets(server)
+		const saved = page.waitForResponse(
+			(response) =>
+				response.request().method() === "PUT" && response.url().endsWith(`/sessions/${sessionId}/messages`),
+		)
+		await page.getByRole("button", { name: "Revert", exact: true }).click()
+		expect((await saved).status()).toBe(200)
+		sockets.openTestSockets(server)
+		release()
+		await page.unrouteAll({ behavior: "wait" })
+		await expect.poll(() => page.getByLabel("Live connection", { exact: true }).count()).toBe(0)
+		await page.getByText("Selected revert point", { exact: true }).waitFor()
+		expect(await page.getByText("Later answer", { exact: true }).count()).toBe(0)
+		const history = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
+		expect(history.map((row) => displayText(normalizeContent(row.content)))).toEqual([
+			"Previous question",
+			"Previous answer",
+			"Selected revert point",
+		])
+	} finally {
+		release()
+		await page.unrouteAll({ behavior: "wait" })
+	}
+})
+
+it("does not reload an unchanged idle transcript on every queue poll", async () => {
+	const sessionId = await freshSession()
+	let reads = 0
+	const track = (request: import("playwright-core").Request) => {
+		if (request.method() === "GET" && new URL(request.url()).pathname === `/api/sessions/${sessionId}/messages`)
+			reads++
+	}
+	page.on("request", track)
+	try {
+		await page.waitForTimeout(1200)
+		const baseline = reads
+		await page.waitForTimeout(3000)
+		expect(reads).toBe(baseline)
+	} finally {
+		page.off("request", track)
+	}
+})
+
+it("discovers an externally edited idle chat through its file revision", async () => {
+	const sessionId = await freshSession()
+	const { chatStore } = await import("$lib/server/chat/file-store"),
+		{ runWithUserContext } = await import("$lib/server/core/users")
+	runWithUserContext("user-1", () =>
+		chatStore().appendMessage(sessionId, "assistant", textContent("Externally updated history")),
+	)
+	await page.getByText("Externally updated history", { exact: true }).waitFor()
+	expect(await page.getByText("Externally updated history", { exact: true }).count()).toBe(1)
+})
+
+it("coalesces stalled history notifications and performs one follow-up read", async () => {
+	const sessionId = await freshSession()
+	await page.waitForTimeout(500)
+	let held = 0,
+		release!: () => void
+	const gate = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	await page.route(`**/api/sessions/${sessionId}/messages`, async (route) => {
+		held++
+		await gate
+		await route.continue()
+	})
+	try {
+		await page.evaluate(() => {
+			for (let i = 0; i < 20; i++) window.dispatchEvent(new Event("focus"))
+		})
+		await expect.poll(() => held).toBeGreaterThan(0)
+		await page.waitForTimeout(1000)
+		// One query-owned read and one imperative reconciliation can be in flight;
+		// notification bursts must not create a request per event.
+		expect(held).toBeLessThanOrEqual(2)
+		release()
+		await page.unrouteAll({ behavior: "wait" })
+	} finally {
+		release()
+		await page.unrouteAll({ behavior: "wait" })
+	}
 })
