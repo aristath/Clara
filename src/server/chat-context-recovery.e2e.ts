@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ServerType } from "@hono/node-server"
 import type OpenAI from "openai"
 import type { MessageContent } from "@clara/shared"
@@ -11,6 +11,13 @@ let server: ServerType
 let baseURL: string
 let cookie = ""
 const modelRequests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
+let retrievalPath: string | null = null
+let retrievalStep = 0
+beforeEach(() => {
+	modelRequests.length = 0
+	retrievalPath = null
+	retrievalStep = 0
+})
 
 async function api(path: string, init?: RequestInit) {
 	return fetch(`${baseURL}${path}`, {
@@ -24,6 +31,7 @@ beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), "clara-context-e2e-"))
 	mkdirSync(join(directory, "tasks"), { recursive: true })
 	vi.resetModules()
+	vi.doMock("$lib/server/memory/context", () => ({ buildMemoryContext: () => Promise.resolve("") }))
 	vi.doMock("$lib/server/core/paths", () => ({
 		CLARA_DIR: directory,
 		SHARED_DIR: join(directory, "shared"),
@@ -44,6 +52,42 @@ beforeAll(async () => {
 				if (params.messages.some((message, index) => message.role === "system" && index !== 0))
 					throw new Error("400 System message must be at the beginning.")
 				await Promise.resolve()
+				if (retrievalPath) {
+					if (retrievalStep < 2) {
+						const name = retrievalStep++ === 0 ? "chat_search_files" : "chat_read_file"
+						const args =
+							name === "chat_search_files"
+								? { path: retrievalPath, query: "frame 1" }
+								: { path: retrievalPath, max_chars: 16000 }
+						yield {
+							choices: [
+								{
+									index: 0,
+									delta: {
+										tool_calls: [
+											{
+												index: 0,
+												id: `history-${retrievalStep}`,
+												type: "function",
+												function: { name, arguments: JSON.stringify(args) },
+											},
+										],
+									},
+								},
+							],
+						}
+						return
+					}
+					const retrieved = params.messages.filter((message) => message.role === "tool")
+					expect(JSON.stringify(retrieved)).toContain("Clara appears in frame 1")
+					expect(JSON.stringify(retrieved)).toContain("avatar enters later")
+					yield {
+						choices: [
+							{ index: 0, delta: { content: "Frame 1 features Clara; your avatar enters later." } },
+						],
+					}
+					return
+				}
 				yield { choices: [{ index: 0, delta: { content: "Reply after recovery" } }] }
 			})()
 		},
@@ -92,6 +136,7 @@ afterAll(async () => {
 	if (directory) rmSync(directory, { recursive: true, force: true })
 	vi.doUnmock("$lib/server/core/paths")
 	vi.doUnmock("$lib/server/llm/loop-protected-chat")
+	vi.doUnmock("$lib/server/memory/context")
 })
 
 async function session(messages: { role: string; content: MessageContent }[]) {
@@ -125,6 +170,30 @@ async function send(sessionId: string, text: string) {
 }
 
 describe("functional chat with a rolling context window", () => {
+	it("retrieves earlier comic decisions from the actual archive after they leave context", async () => {
+		const id = await session([
+			{
+				role: "user",
+				content: content("Comic story decision: Clara appears in frame 1. My avatar enters later."),
+			},
+			{ role: "assistant", content: content("Long intervening discussion. ".repeat(20000)) },
+		])
+		const start = modelRequests.length
+		retrievalPath = `${id}.md`
+		retrievalStep = 0
+		try {
+			const events = await send(id, "Continue the comic using our earlier character decisions.")
+			expect(events.filter((event) => event.type === "error")).toEqual([])
+			expect(JSON.stringify(modelRequests[start].messages)).not.toContain("Clara appears in frame 1")
+			expect(JSON.stringify(modelRequests[start].messages[0])).toContain("older context entries were omitted")
+			expect(events).toContainEqual(
+				expect.objectContaining({ type: "text", text: "Frame 1 features Clara; your avatar enters later." }),
+			)
+			expect(retrievalStep).toBe(2)
+		} finally {
+			retrievalPath = null
+		}
+	})
 	it("answers new messages with bounded context while preserving the full Markdown history", async () => {
 		const oldReply = "x".repeat(400_000)
 		const id = await session([

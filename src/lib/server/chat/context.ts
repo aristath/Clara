@@ -161,6 +161,8 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			tools: toolExposure.visibleTools(),
 		})
 		const retained = new Set(selected.sourceMessages)
+		if (input.sessionId && selected.omittedMessages && typeof systemMessages[0].content === "string")
+			systemMessages[0].content += `\n\n${selected.omittedMessages} older context entries were omitted from this request. The complete discussion remains in ${input.sessionId}.md. If the latest request depends on earlier decisions or says to continue previous work, read the relevant earlier entries with chat_search_files and chat_read_file before assuming what was agreed.`
 		const cleanMessages = (
 			await Promise.all(
 				planning
