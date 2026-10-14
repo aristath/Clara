@@ -22,7 +22,8 @@ presets, and other published files; the old artifacts route redirects there.
 The [Playbooks interface](playbooks.md) restores Markdown and folder editing; Runs shows
 durable playbook history and offers cancellation and retry.
 
-Chat uses the [durable queue](chat-queue.md), indexed stream replay, raw transcript
+Chat uses the [durable queue](chat-queue.md), a [shared live connection](web-live-updates.md),
+indexed stream replay, raw transcript
 history, skill/agent selection, owned attachments, and explicit privacy unlock.
 The web renders Markdown headings, lists, emphasis, links, and code, with
 collapsible reasoning and canonical tool disclosures. Streaming accumulates ordered
