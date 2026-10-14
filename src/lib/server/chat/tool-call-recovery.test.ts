@@ -7,12 +7,12 @@ import type { ToolCallPart, ToolResultPart } from "@clara/shared"
 
 vi.mock("./run-state", () => ({ emitChatActivity: vi.fn() }))
 vi.mock("./tool-result-files", () => ({
-	materializeToolResult: (input: { result: string }) => Promise.resolve({ contextResult: input.result }),
+	materializeToolResult: (input: { result: string }) => ({ contextResult: input.result }),
 }))
 vi.mock("./assets", () => ({ getAsset: vi.fn() }))
 
 describe("malformed native tool-call recovery", () => {
-	it.each(["current turn", "saved history", "compaction history"])(
+	it.each(["current turn", "saved history", "planning history"])(
 		"continues %s after rejecting malformed arguments without executing or changing the original call",
 		async (source) => {
 			const call: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall = {

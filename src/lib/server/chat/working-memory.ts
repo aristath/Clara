@@ -29,7 +29,7 @@ export async function writeWorkingMemory(sessionId: string, content: string): Pr
 	await atomicWriteFile(workingMemoryPath(sessionId), content)
 }
 
-/** Reload outside compacted history; a transient file failure keeps the last readable note. */
+/** Reload outside the rolling window; a transient file failure keeps the last readable note. */
 export function createWorkingMemoryLoader(sessionId?: string, scope?: ToolPermissionScope) {
 	let lastContent = ""
 	return async (maxBytes = MODEL_RESULT_BYTES): Promise<string> => {

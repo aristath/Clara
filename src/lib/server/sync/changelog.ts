@@ -1,5 +1,5 @@
 /**
- * Pipe sync changelog (SPEC §6) — the SQL implementation of the reference
+ * Pipe sync changelog (SPEC §6) — the implementation of the reference
  * semantics in @clara/pipe (packages/clara-pipe). The reference implementation
  * is the executable spec (vectors); this module is that same logic over the
  * real stores, with the row mappers enforcing the canonical-safe value rule
@@ -10,7 +10,7 @@
  * - REAL columns (todo sort_order) are emitted as strings.
  *
  * Log class: messages + runs, revision cursor {id, del, upd} (tombstones and
- * in-place updates come from sync triggers). State class: sessions, todos, events, identity,
+ * chat revisions and tombstones come from file records). State class: sessions, todos, events, identity,
  * settings (redacted), status, assets.
  */
 
@@ -39,7 +39,8 @@ import { chatVoiceSettings } from "$lib/server/chat/voice-settings"
 import { publicSessionPrivacy } from "$lib/server/chat/privacy"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "$lib/server/notifications/constants"
 import { isInternalSessionMetadata } from "$lib/server/chat/internal-sessions"
-import { chatStore, fileSessionRecord, type FileChatStore } from "$lib/server/chat/file-store"
+import { chatStore, type FileChatStore } from "$lib/server/chat/file-store"
+import type { MarkdownChat } from "$lib/server/chat/markdown"
 import { allChatRunRecords } from "$lib/server/observability/chat-run-history"
 import { reconcileChatSync } from "$lib/server/chat/file-sync"
 
@@ -270,8 +271,7 @@ function rowKey(row: Record<string, unknown>): string {
 function sessionRows(files: FileChatStore): Record<string, unknown>[] {
 	repairPendingChatTitles(files)
 	return files
-		.list()
-		.map(fileSessionRecord)
+		.sessions()
 		.filter((row) => row.id !== SYSTEM_NOTIFICATIONS_SESSION_ID && !isInternalSessionMetadata(row.meta))
 		.map(({ meta, latest_message: _, ...row }) => {
 			const privacy = publicSessionPrivacy({ ...row, meta })
@@ -445,7 +445,6 @@ export function redactedSettings(settings: Settings): Record<string, unknown> {
 		userPreferences: {
 			contextSize: typeof settings.contextSize === "number" ? settings.contextSize : null,
 			workspace: typeof settings.workspace === "string" ? settings.workspace : null,
-			contextCompaction: null,
 			memoryContext: isRecord(settings.memoryContext) ? settings.memoryContext : null,
 		},
 	}
@@ -467,7 +466,13 @@ export async function computeUserSync(
 	messageHistory: "all" | "on-demand" = "all",
 ): Promise<SyncResult> {
 	const entities: Record<string, unknown> = {}
-	const allChats = stores.chats.list()
+	const allChats = syncChats(stores.chats)
+	const unreadableSessions = new Set(
+		stores.chats
+			.sessions()
+			.filter((session) => session.history_error)
+			.map((session) => session.id),
+	)
 	const visibleChats = allChats.filter(
 		(chat) =>
 			chat.metadata.id !== SYSTEM_NOTIFICATIONS_SESSION_ID &&
@@ -516,7 +521,13 @@ export async function computeUserSync(
 						(maximum, run) => Math.max(maximum, run.sequenceId),
 						0,
 					)
-		const index = reconcileChatSync(stores.chats.directory, entity, rows, appendHighWater)
+		const index = reconcileChatSync(
+			stores.chats.directory,
+			entity,
+			rows,
+			appendHighWater,
+			entity === "messages" ? unreadableSessions : undefined,
+		)
 		if (entity === "messages" && messageHistory === "on-demand" && cursors.messages == null) {
 			entities[entity] = {
 				kind: "log",
@@ -568,4 +579,30 @@ export async function computeUserSync(
 	}
 	await addStateEntities(entities, cursors, stores, devicePubkey)
 	return { entities, batchSha256: await canonicalSha256HexLoose(entities), truncated }
+}
+
+// Keep the projection needed by sync, not another persistence layer. External edits
+// change fingerprints; unchanged conversations need no disk read or transcript clone.
+const syncChatCache = new WeakMap<FileChatStore, Map<string, { fingerprint: string; chat: MarkdownChat }>>()
+function syncChats(files: FileChatStore): MarkdownChat[] {
+	let cache = syncChatCache.get(files)
+	if (!cache) {
+		cache = new Map()
+		syncChatCache.set(files, cache)
+	}
+	const sessions = new Map(files.sessions().map((session) => [session.id, session]))
+	const chats: MarkdownChat[] = []
+	for (const { id, fingerprint } of files.archiveEntries()) {
+		if (sessions.get(id)?.history_error) continue
+		let entry = cache.get(id)
+		if (entry?.fingerprint !== fingerprint) {
+			const chat = files.readArchive(id)
+			if (!chat) continue
+			entry = { fingerprint, chat }
+			cache.set(id, entry)
+		}
+		chats.push(entry.chat)
+	}
+	for (const id of cache.keys()) if (!sessions.has(id) || sessions.get(id)?.history_error) cache.delete(id)
+	return chats
 }

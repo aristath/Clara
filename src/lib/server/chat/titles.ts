@@ -74,9 +74,8 @@ function cleanTitle(value: string): string {
  */
 export function repairPendingChatTitles(store: TitleStore): number {
 	const sessions = store
-		.list()
-		.map((chat) => chat.metadata)
-		.filter((session) => session.name_source === "pending")
+		.sessions()
+		.filter((session) => !session.history_error && session.name_source === "pending")
 	let repaired = 0
 	for (const session of sessions) {
 		const firstUser = firstMessage(store, session.id, "user")
@@ -108,7 +107,7 @@ export function assignFallbackChatTitle(store: TitleStore, sessionId: string, us
 
 /**
  * Generate the final automatic title from the opening exchange. The conditional
- * database update is the concurrency guard: a rename made while the model is
+ * file update is the concurrency guard: a rename made while the model is
  * working wins and can never be overwritten by this result.
  */
 export async function generateChatTitle(input: {

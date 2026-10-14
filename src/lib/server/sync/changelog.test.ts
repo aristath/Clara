@@ -118,11 +118,11 @@ function seedSession(id: string): void {
 	fixtureSession(stores.chats, id, "Session " + id, 1, 1, null)
 }
 
-function seedMessage(sessionId: string, content: string): void {
-	fixtureMessage(stores.chats, sessionId, "user", content, Date.now())
+function seedMessage(sessionId: string, content: string): number {
+	return fixtureMessage(stores.chats, sessionId, "user", content, Date.now())
 }
 
-describe("computeUserSync (SQL changelog — SPEC §6)", () => {
+describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 	it("keeps worker sessions, messages and run records out of phone sync", async () => {
 		const sessionId = "system_worker_test"
 		try {
@@ -323,7 +323,7 @@ describe("computeUserSync (SQL changelog — SPEC §6)", () => {
 		expect(snapshot?.defaultModel).toBe("test-model")
 		expect(snapshot?.soulUpdate).toEqual({ enabled: true })
 		expect((snapshot?.userPreferences as Record<string, unknown>)?.contextSize).toBe(128_000)
-		expect((snapshot?.userPreferences as Record<string, unknown>)?.contextCompaction).toBeNull()
+		expect((snapshot?.userPreferences as Record<string, unknown>)?.contextCompaction).toBeUndefined()
 		expect((snapshot?.userPreferences as Record<string, unknown>)?.workspace).toBe("/tmp/ws")
 		const serialized = JSON.stringify(snapshot)
 		expect(serialized).not.toContain("super-secret-key")
@@ -874,4 +874,52 @@ describe("redactedSettings", () => {
 		expect(row?.userPreferences.memoryContext.minScore).toBe(0.35)
 		expect(a.batchSha256).toBe(await canonicalSha256HexLoose(a.entities))
 	})
+})
+
+it("preserves phone messages during a damaged file and delivers healthy changes and later repair", async () => {
+	const { readFileSync, writeFileSync } = await import("node:fs")
+	seedSession("sync-damaged")
+	const damagedId = seedMessage("sync-damaged", "Original retained history")
+	seedSession("sync-healthy")
+	const healthyDeletedId = seedMessage("sync-healthy", "Healthy initial history")
+	const initial = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
+	const path = stores.chats.path("sync-damaged"),
+		original = readFileSync(path, "utf8")
+	writeFileSync(path, "Incomplete edit")
+	stores.chats.deleteMessage("sync-healthy", healthyDeletedId)
+	seedMessage("sync-healthy", "Fresh healthy response")
+	const damaged = (await computeUserSync(resCursors(initial), 500, stores)) as unknown as SyncResponse
+	expect(logDeltaOf(damaged, "messages").deleted).not.toContain(damagedId)
+	expect(logDeltaOf(damaged, "messages").deleted).toContain(healthyDeletedId)
+	expect(logDeltaOf(damaged, "messages").added).toContainEqual(
+		expect.objectContaining({ content: expect.stringContaining("Fresh healthy response") as unknown }),
+	)
+	expect(stateDeltaOf(damaged, "sessions").snapshot).toContainEqual(
+		expect.objectContaining({ id: "sync-damaged", history_error: expect.any(String) as unknown }),
+	)
+	writeFileSync(path, original.replace("Original retained history", "Recovered changed history"))
+	const repaired = (await computeUserSync(resCursors(damaged), 500, stores)) as unknown as SyncResponse
+	expect(logDeltaOf(repaired, "messages").added).toContainEqual(
+		expect.objectContaining({ content: expect.stringContaining("Recovered changed history") as unknown }),
+	)
+	expect(stores.chats.hasUnreadableChats()).toBe(false)
+})
+
+it("does not reread unchanged archives for metadata polling or phone sync, including direct edits", async () => {
+	const { vi } = await import("vitest"),
+		{ readFileSync, writeFileSync } = await import("node:fs")
+	for (let index = 0; index < 12; index++) {
+		seedSession(`cached-${index}`)
+		seedMessage(`cached-${index}`, `Initial ${index}`)
+	}
+	await computeUserSync({}, 500, stores)
+	const read = vi.spyOn(stores.chats, "readArchive")
+	stores.chats.sessions()
+	await computeUserSync({}, 500, stores)
+	expect(read).not.toHaveBeenCalled()
+	const path = stores.chats.path("cached-7")
+	writeFileSync(path, readFileSync(path, "utf8").replace("Initial 7", "Externally edited 7"))
+	await computeUserSync({}, 500, stores)
+	expect(read.mock.calls.map(([id]) => id)).toEqual(["cached-7"])
+	read.mockRestore()
 })

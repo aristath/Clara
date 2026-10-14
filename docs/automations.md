@@ -1,6 +1,6 @@
 # Core automations
 
-Current automations are structured rules in the active user's `.sessions.sqlite`.
+Current automations are structured rules in the active user's `.state.sqlite`.
 The restored [playbook pipelines](playbooks.md) remain a separate runtime for executable
 procedures. Device-global coordination does not mean automation rules are stored
 in `app.sqlite`. Each user's global

@@ -18,8 +18,9 @@ storage is not involved.
 - `HEARTBEAT.md`: editable generic-autonomy guidance.
 - `agents/` and `skills/`: shared instruction overlays.
 - `scratchpad/<user-id>/`: persistent general-purpose thoughts, notes and drafts.
-- `tool-results/<UTC-date>/`: full oversized tool outputs; originating user
-  databases hold ownership metadata. [Result files](../src/lib/server/chat/tool-result-files.ts).
+- `tool-results/`: legacy output files retained for safekeeping. New exact overflow
+  results and ownership metadata live together in `users/<user-id>/chats/.results/`.
+  [Result files](../src/lib/server/chat/tool-result-files.ts).
 - `run-logs/<run-id>/`: detailed artifacts created when the run logger is used.
 - `edge/`: certificates, Cloudflare proxy config, staged uploads, transcription
   caches, and TLS diagnostics. [Edge paths](../src/lib/server/edge/identity.ts).
@@ -37,13 +38,14 @@ See [playbooks](playbooks.md) and [playbook queue](playbook-queue.md).
 `users/<user-id>/chats/<conversation-id>.md` owns complete conversations and
 metadata: titles, privacy, archive state, goals, reactions, receipts and structured
 content. `.live/` persists streaming output; `.queue/` and `.runs/` persist accepted
-sends and run state. `.sync/` contains hashes and phone revision/delete cursors,
+sends and run state. `.results/` holds exact tool-result overflow, and `.recovery/`
+holds checkpoint manifests and consumed job versions. `.sync/` contains hashes and phone revision/delete cursors,
 without duplicating transcript bodies. See [Markdown chats](markdown-chats.md).
 
 `users/<user-id>/.state.sqlite` uses WAL for independent services:
 
-- asset and tool-result metadata;
-- generic tool jobs, results, dependencies, failure delivery and recovery references;
+- asset metadata;
+- generic tool jobs, results, dependencies and failure delivery;
 - notification delivery, automation rules/runs, and phone execution grants; and
 - device-scoped phone notifications, contacts, calendar links, context, health,
   commands and audit.

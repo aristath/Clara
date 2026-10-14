@@ -180,16 +180,14 @@ export async function* streamWithTools(
 			const observations =
 				typeof result === "string" || !result.ok ? [] : await toolImageMessages(result.attachments ?? [])
 			try {
-				const contextText = (
-					await materializeToolResult({
-						sessionId: opts?.toolCtx?.sessionId,
-						toolCallId: callId ?? toolJobRunId(),
-						result: text,
-						resultId,
-						resultUpdatedAt: typeof result === "string" ? undefined : result.resultUpdatedAt,
-						maxContextBytes: resultBudget,
-					})
-				).contextResult
+				const contextText = materializeToolResult({
+					sessionId: opts?.toolCtx?.sessionId,
+					toolCallId: callId ?? toolJobRunId(),
+					result: text,
+					resultId,
+					resultUpdatedAt: typeof result === "string" ? undefined : result.resultUpdatedAt,
+					maxContextBytes: resultBudget,
+				}).contextResult
 				return { text: contextText, observations }
 			} catch {
 				return { text: boundedResultText(text, resultId, resultBudget), observations }

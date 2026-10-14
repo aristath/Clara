@@ -5,9 +5,9 @@ questions. A live stream is not the durable source of truth.
 
 ## Durable state
 
-Chat messages, run records, replay events, queues, and context snapshots live in
-the requesting user's `.sessions.sqlite`. Automation rules/runs/events/decisions
-also belong to the user database. Startup reconciles interrupted chat state;
+Chat messages live in the requesting user's `chats/<id>.md`. Run records, replay
+events, queues, tool-result overflow, and recovery manifests live in private files
+under `chats/`. Automation rules/runs/events/decisions belong to `.state.sqlite`. Startup reconciles interrupted chat state;
 queue recovery retains acknowledged messages. See [chat](chat.md),
 [chat queue](chat-queue.md), and [automations](automations.md).
 

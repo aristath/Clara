@@ -1,5 +1,7 @@
-import { clearQueueRecords } from "./queue-store"
-import { chatStore, fileSessionRecord } from "./file-store"
+import { clearQueueRecords, discardQueuedHistory, queuedRecords } from "./queue-store"
+import { error } from "../http-kit"
+import { hasRunningChatRun } from "./run-state"
+import { chatStore } from "./file-store"
 import {
 	displayText,
 	normalizeContent,
@@ -32,6 +34,7 @@ export interface SessionRow {
 	listening_mode?: VoiceListeningMode
 	advanced_tools_enabled?: boolean
 	reasoning_effort?: string | null
+	history_error?: string
 }
 
 export interface StoredChatMessage {
@@ -47,8 +50,7 @@ export function listChatSessions(archived: boolean): SessionRow[] {
 	const store = chatStore()
 	repairPendingChatTitles(store)
 	return store
-		.list()
-		.map(fileSessionRecord)
+		.sessions()
 		.filter(
 			(row) =>
 				!isSystemNotificationsSession(row.id) &&
@@ -72,10 +74,11 @@ export function publicChatSession(session: SessionRow): SessionRow {
 		latest_message:
 			privacy.locked || !session.latest_message ? null : displayText(parseStoredContent(session.latest_message)),
 		...chatVoiceSettings(session),
-		advanced_tools_enabled: sessionAdvancedToolsEnabled(session.id),
+		advanced_tools_enabled: !session.history_error && sessionAdvancedToolsEnabled(session.id),
 		reasoning_effort: typeof effort === "string" ? effort : null,
 		private: privacy.private,
 		locked: privacy.locked,
+		...(session.history_error ? { history_error: session.history_error } : {}),
 	}
 }
 
@@ -203,25 +206,58 @@ export function loadChatMessages(sessionId: string): StoredChatMessage[] {
 		.messages(sessionId, { includeStreaming: true })
 		.filter((message) => messageHasContent(message.content))
 }
-export function replaceChatMessages(sessionId: string, messages: { role: MessageRole; content: unknown }[]): boolean {
+export function replaceChatMessages(
+	sessionId: string,
+	messages: { id?: number; role: MessageRole; content: unknown }[],
+	expectedLastMessageId?: number | null,
+): boolean {
 	if (!getChatSession(sessionId)) return false
+	if (hasRunningChatRun(sessionId)) error(409, "Stop the active reply before editing this conversation")
 	const store = chatStore(),
 		now = Date.now()
-	const replacedIds = new Set(store.read(sessionId)!.messages.map((message) => message.id))
-	store.update(sessionId, (chat) => {
-		chat.messages = messages.map((message) => ({
+	const previous = store.messages(sessionId)
+	if (expectedLastMessageId !== undefined && (previous.at(-1)?.id ?? null) !== expectedLastMessageId)
+		error(409, "Conversation changed; refresh it before editing")
+	let matchingPrefix = true
+	const replacement = messages.map((message, index) => {
+		const original = previous[index]
+		const content = normalizeContent(message.content)
+		if (message.id !== undefined) {
+			if (!matchingPrefix || original?.id !== message.id || original.role !== message.role)
+				error(409, "Retained messages changed; refresh the conversation before editing")
+			// The client retains this row. Preserve newer background results and all metadata.
+			return original
+		}
+		if (
+			matchingPrefix &&
+			original?.role === message.role &&
+			JSON.stringify(original.content) === JSON.stringify(content)
+		)
+			return original
+		matchingPrefix = false
+		return {
 			id: store.nextMessageId(),
 			session_id: sessionId,
 			role: message.role,
-			content: normalizeContent(message.content),
+			content,
 			created_at: now,
-			state: "final",
-			kind: "raw",
+			state: "final" as const,
+			kind: "raw" as const,
 			finalized_at: now,
-		}))
+		}
+	})
+	const queueCutoff = queuedRecords()
+		.filter((row) => row.session_id === sessionId)
+		.reduce((max, row) => Math.max(max, row.id), 0)
+	store.update(sessionId, (chat) => {
+		chat.messages = replacement
+		// A reverted conversation must not continue the old goal on the next queue tick.
+		delete chat.metadata.meta.goal
+		// Commit invalidation with the transcript, including recovery after a crash before receipt cleanup.
+		chat.metadata.meta.history_queue_cutoff = queueCutoff
 		chat.metadata.updated_at = now
 	})
-	clearQueueRecords(sessionId, replacedIds)
+	discardQueuedHistory(sessionId, queueCutoff)
 	const firstUser = messages.find((message) => message.role === "user")
 	if (firstUser) assignFallbackChatTitle(store, sessionId, firstUser.content)
 	return true

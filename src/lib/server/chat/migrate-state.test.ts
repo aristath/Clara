@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+import { toolResultRecords } from "./tool-result-files"
 import Database from "better-sqlite3"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
@@ -13,19 +15,22 @@ it("copies unrelated state and removes chat tables without altering the legacy d
 		const db = new Database(source)
 		db.exec(`CREATE TABLE sessions(id TEXT PRIMARY KEY); CREATE TABLE messages(id INTEGER PRIMARY KEY);
       CREATE TABLE assets(id TEXT PRIMARY KEY, filename TEXT); INSERT INTO assets VALUES('asset','original.png');
-      CREATE TABLE tool_result_files(id TEXT PRIMARY KEY, session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL, message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL);
-      INSERT INTO sessions VALUES('chat'); INSERT INTO messages VALUES(42); INSERT INTO tool_result_files VALUES('result','chat',42);`)
+      CREATE TABLE tool_result_files(id TEXT PRIMARY KEY, session_id TEXT, message_id INTEGER, tool_call_id TEXT, path TEXT, content TEXT, expires_at INTEGER, sha256 TEXT, deleted_at INTEGER);
+      INSERT INTO sessions VALUES('chat'); INSERT INTO messages VALUES(42); INSERT INTO tool_result_files VALUES('result','chat',42,'call','db://tool-results/result','exact output',1000,'${createHash("sha256").update("exact output").digest("hex")}',NULL);`)
 		db.close()
 		const original = readFileSync(source)
 		await migrateUserStateDatabase(source, destination)
 		expect(readFileSync(source)).toEqual(original)
 		const copied = new Database(destination)
 		expect(copied.prepare("SELECT * FROM assets").all()).toEqual([{ id: "asset", filename: "original.png" }])
-		expect(copied.prepare("SELECT * FROM tool_result_files").all()).toEqual([
-			{ id: "result", session_id: "chat", message_id: 42 },
+		expect(toolResultRecords(join(root, "chats"))).toMatchObject([
+			{ id: "result", sessionId: "chat", messageId: 42, content: "exact output" },
 		])
-		expect(copied.prepare("PRAGMA foreign_key_list(tool_result_files)").all()).toEqual([])
-		expect(copied.prepare("SELECT name FROM sqlite_master WHERE name IN ('sessions','messages')").all()).toEqual([])
+		expect(
+			copied
+				.prepare("SELECT name FROM sqlite_master WHERE name IN ('sessions','messages','tool_result_files')")
+				.all(),
+		).toEqual([])
 		copied.exec("INSERT INTO assets VALUES('new','new.png')")
 		copied.close()
 		await migrateUserStateDatabase(source, destination)

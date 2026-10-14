@@ -90,9 +90,10 @@ describe("executeToolCalls", () => {
 		mocks.emitChatActivity.mockReset()
 		mocks.getAsset.mockReset()
 		mocks.getAssetDataUrl.mockReset().mockResolvedValue("data:image/png;base64,pixels")
-		mocks.materializeToolResult.mockImplementation((input: { result: string }) =>
-			Promise.resolve({ contextResult: input.result, file: null }),
-		)
+		mocks.materializeToolResult.mockImplementation((input: { result: string }) => ({
+			contextResult: input.result,
+			file: null,
+		}))
 	})
 
 	it.each(["null", "[]", '"command"', "42", "true"])(
@@ -298,7 +299,7 @@ describe("executeToolCalls", () => {
 	it("archives the complete tool result while returning a bounded model reference", async () => {
 		const oversized = "x".repeat(70_000)
 		const onParts = vi.fn()
-		mocks.materializeToolResult.mockResolvedValueOnce({
+		mocks.materializeToolResult.mockReturnValueOnce({
 			contextResult: "Saved at @/tool-results/result.txt",
 			file: { path: "@/tool-results/result.txt" },
 		})
@@ -328,7 +329,9 @@ describe("executeToolCalls", () => {
 
 	it("keeps the exact result inline when materialization itself fails", async () => {
 		const exact = "completed side effect and returned this exact value"
-		mocks.materializeToolResult.mockRejectedValueOnce(new Error("storage unavailable"))
+		mocks.materializeToolResult.mockImplementationOnce(() => {
+			throw new Error("storage unavailable")
+		})
 		const messages = await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
 			requestIndex: 0,

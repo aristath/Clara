@@ -37,31 +37,18 @@ describe("createUserStateDb", () => {
 		}
 	})
 
-	it("adds database-backed tool result content to an existing non-cascading table", () => {
-		const dir = mkdtempSync(join(tmpdir(), "clara-tool-content-migration-"))
-		const path = join(dir, "sessions.db")
+	it("does not create chat or tool-context persistence tables", () => {
+		const { db } = createUserStateDb(":memory:")
 		try {
-			const original = createUserStateDb(path)
-			original.db.exec(`DROP TABLE tool_result_files; CREATE TABLE tool_result_files (
-				id TEXT PRIMARY KEY, session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
-				message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL, tool_call_id TEXT NOT NULL,
-				path TEXT NOT NULL UNIQUE, sha256 TEXT NOT NULL, size_bytes INTEGER NOT NULL,
-				estimated_tokens INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
-				deleted_at INTEGER
-			)`)
-			original.db.close()
-			const migrated = createUserStateDb(path)
-			try {
-				expect(
-					(migrated.db.prepare(`PRAGMA table_info(tool_result_files)`).all() as { name: string }[]).map(
-						(row) => row.name,
-					),
-				).toContain("content")
-			} finally {
-				migrated.db.close()
-			}
+			expect(
+				db
+					.prepare(
+						"SELECT name FROM sqlite_master WHERE name IN ('sessions','messages','tool_result_files','tool_context_checkpoints','tool_context_consumption','tool_context_job_consumption')",
+					)
+					.all(),
+			).toEqual([])
 		} finally {
-			rmSync(dir, { recursive: true, force: true })
+			db.close()
 		}
 	})
 

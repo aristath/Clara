@@ -106,3 +106,41 @@ Core refuses to start against an unmigrated legacy user database. Install the co
 quiesce Core, run migration and exact verification, then start the new runtime.
 Migration includes private, archived and internal transcripts, reactions and review
 cursors, queues, run records, historical run events and existing phone cursors.
+
+## Removing remaining database chat records
+
+Tool-result overflow is stored in private `chats/.results/<id>.json` files.
+Recovery manifests and consumed job-result versions are in `chats/.recovery/`.
+The generic execution ledger continues to own jobs and their full outputs.
+Core reads no chat-specific tool-result or checkpoint tables.
+
+For an install already migrated to Markdown, stop Core and run
+`node scripts/migrate-chat-records.mjs`, followed by the same command with
+`--verify`, before starting the new build. This exports all users' remaining
+result and checkpoint records from `.state.sqlite` read-only, preserving IDs,
+exact output, manifests and acknowledgement state. Existing files must match;
+nothing is overwritten. The export leaves `.state.sqlite` unchanged and never opens the archived
+`.sessions.sqlite`. A fresh full
+chat migration exports these records and omits their tables from the state copy.
+
+Chat recovery runs when the file store first opens, independently of SQLite.
+
+History edits retain unchanged message IDs, timestamps, reactions, request receipts,
+attachments, and background-job ownership. Web and Android clients send retained
+message IDs and the last message ID they saw. Core returns HTTP 409 if a reply is
+running or that history has changed; it does not overwrite a newer conversation.
+IDs in a replacement identify retained canonical rows, including any background
+results delivered since the client read them. Older clients without IDs retain an
+exact matching prefix. New or changed rows receive new IDs.
+
+An edit invalidates the old pending sends and goal continuation. The transcript
+stores the queue cutoff with the edit, so restart recovery cannot dispatch the old
+branch if the process stopped before receipt cleanup. Receipts remain available
+for duplicate request detection. Background results for retained messages still
+land in their original rows.
+
+An unreadable transcript is shown as needing repair and returns HTTP 422 when
+opened. Healthy conversations continue to work. Phone sync preserves existing
+messages while a file is unreadable and notices repairs through file fingerprints.
+Metadata polling and sync cache unchanged file projections; they do not reparse
+every transcript on each poll. Full transcript parsing remains on demand.

@@ -32,7 +32,7 @@ different arguments is rejected. Do not resubmit an accepted action to poll it.
 
 ## Persistence, recovery, and delivery
 
-The user's `.sessions.sqlite` owns `tool_jobs` and `tool_job_failures`. Jobs retain
+The user's `.state.sqlite` owns `tool_jobs` and `tool_job_failures`. Jobs retain
 owner/session/run, call identity, arguments, resource/dependency keys, result,
 external operation references, timestamps, and delivery state. Statuses are
 queued, running, pending, succeeded, failed, cancelled, or unknown.
@@ -73,8 +73,8 @@ cannot cause paging to skip entries. Unknown/failed/pending jobs take priority w
 a new manifest is created. The originating task message ID, bounded previews, exact statuses,
 result/argument/record references, and status totals provide action awareness even when most output is omitted.
 
-`tool_context_checkpoints` stores stable manifests of IDs only. Consumption tables
-record which checkpoint and job-result versions reached a successful model step;
+`chats/.recovery/` stores stable file manifests of job IDs only. File records
+track which checkpoint and job-result versions reached a successful model step;
 unpresented entries are not marked incorporated. Recovery data is persisted in the
 canonical assistant transcript before dispatch and supplied as an observation,
 with trusted recovery instructions kept in the initial system message. Failed
@@ -94,7 +94,7 @@ Pending wait jobs finish before resumed dispatch, including on manual retry.
 occupy ordinary tool-worker slots while awaiting their children. Iteration
 checkpoints live in `workflow_iterations`; tool children remain in `tool_jobs`.
 Agent bodies use worker conversations and the existing durable chat-message
-queue, including the normal tool orchestration, recovery, and compaction paths.
+queue, including the normal tool orchestration, recovery, and rolling-context paths.
 
 `foreach` processes a JSON array. Its default concurrency is 1; `concurrency`
 accepts 1–64. An empty array completes without work. Each agent item gets a

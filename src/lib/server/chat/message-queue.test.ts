@@ -376,8 +376,8 @@ it("reports current processing phases and stops exposing them after completion",
 	expect(queue.listQueuedChatMessages("a")[0].phase).toBeNull()
 	await queue.processChatMessageQueue()
 	expect(queue.listQueuedChatMessages("a")[0].phase).toBe("preparing")
-	runs[0].run.phase = "compacting"
-	expect(queue.listQueuedChatMessages("a")[0].phase).toBe("compacting")
+	runs[0].run.phase = "preparing"
+	expect(queue.listQueuedChatMessages("a")[0].phase).toBe("preparing")
 	runs[0].run.phase = "responding"
 	expect(queue.listQueuedChatMessages("a")[0].phase).toBe("responding")
 	runs[0].run.status = "done"
@@ -400,7 +400,7 @@ it("processes messages in FIFO order with one run per conversation and allows an
 	expect(queue.listQueuedChatMessages("a")).toHaveLength(1)
 	expect(JSON.stringify(mocks.start.mock.calls[2])).toContain("second")
 })
-it("recovers queued work from the database after module restart without a browser", async () => {
+it("recovers queued work from saved files after module restart without a browser", async () => {
 	enqueue("saved before restart")
 	queue.stopChatMessageQueue()
 	vi.resetModules()
@@ -547,7 +547,7 @@ it("treats intentional cancellation as finished so later queued messages can run
 	expect(JSON.stringify(mocks.start.mock.calls[1])).toContain("next")
 })
 
-it("recovers an interrupted queue after closing and reopening its SQLite file", async () => {
+it("recovers the file queue after reopening the ancillary state database", async () => {
 	const { createUserStateDb } = await import("../core/user-db")
 	mocks.handle.db.close()
 	diskDir = mkdtempSync(join(tmpdir(), "clara-queue-recovery-"))
@@ -704,18 +704,18 @@ it("reports active work even when no user queue receipt is visible", async () =>
 	enqueue("goal turn")
 	await queue.processChatMessageQueue()
 	const run = runs[0].run
-	Object.assign(run, { assistantMessageId: 42, phase: "compacting", steeringQueue: [], streamEvents: [] })
+	Object.assign(run, { assistantMessageId: 42, phase: "preparing", steeringQueue: [], streamEvents: [] })
 	queuedRecords()
 		.filter((row) => row.session_id === "a")
 		.map((row) => updateQueueRecord(row.id, { options: JSON.stringify({ goalResume: { id: "goal" } }) }))
 	expect(queue.getChatQueueState("a")).toEqual({
 		messages: [],
-		run: { id: run.id, assistantMessageId: 42, phase: "compacting" },
+		run: { id: run.id, assistantMessageId: 42, phase: "preparing" },
 		pendingSteerIds: [],
 	})
 })
 
-it("retains pending steering through compaction buffering and clears it after its delivery event", async () => {
+it("retains pending steering until its delivery event and then clears it", async () => {
 	enqueue("original turn")
 	await queue.processChatMessageQueue()
 	const run = runs[0].run
@@ -737,4 +737,32 @@ it("retains pending steering through compaction buffering and clears it after it
 	expect(queue.getChatQueueState("a").pendingSteerIds).toEqual([])
 	run.status = "done"
 	expect(queue.getChatQueueState("a").run).toBeNull()
+})
+
+it("never dispatches discarded history after a crash before queue receipt cleanup", async () => {
+	const old = enqueue("Old instruction", "discarded-receipt")
+	chatStore().update("a", (chat) => {
+		chat.metadata.meta.history_queue_cutoff = old.id
+	})
+	expect(queue.listQueuedChatMessages("a")).toEqual([])
+	await queue.processChatMessageQueue()
+	expect(mocks.start).not.toHaveBeenCalled()
+	expect(queuedRecords().find((row) => row.id === old.id)).toMatchObject({ status: "done" })
+	const retried = enqueue("Old instruction", "discarded-receipt")
+	expect(retried.status).toBe("done")
+	enqueue("New instruction", "new-after-edit")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledOnce()
+	expect((mocks.start.mock.calls[0][0] as { messages: { content: unknown }[] }).messages[0].content).toEqual(
+		textContent("New instruction"),
+	)
+})
+
+it("dispatches a healthy conversation when an unrelated transcript needs repair", async () => {
+	const { writeFileSync } = await import("node:fs")
+	enqueue("Healthy request", "healthy-receipt", "b")
+	writeFileSync(chatStore().path("a"), "damaged transcript")
+	await queue.processChatMessageQueue()
+	expect(mocks.start).toHaveBeenCalledOnce()
+	expect((mocks.start.mock.calls[0][0] as { sessionId: string }).sessionId).toBe("b")
 })
