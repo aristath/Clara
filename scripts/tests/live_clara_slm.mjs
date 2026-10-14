@@ -35,7 +35,10 @@ assert(
 const html = await (await request("/app/overview")).text()
 const asset = html.match(/(?:src|href)="([^"]+\.js)"/)?.[1]
 assert(asset, "Served entry has no JS asset")
-const servedAsset = await fetch(new URL(asset, base), { signal: AbortSignal.timeout(10_000) })
+const servedAsset = await fetch(new URL(asset, new URL("/app/overview", base)), {
+	headers,
+	signal: AbortSignal.timeout(10_000),
+})
 assert(servedAsset.ok && (await servedAsset.text()).length > 0, "Served JS asset is unavailable")
 
 const created = await (await request("/api/playbooks", { name: `SLM live qualification ${Date.now()}` })).json()
