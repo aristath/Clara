@@ -83,7 +83,7 @@ interface OrchestratorContext {
 	) => Promise<string>
 	tool: (name: string, args?: Record<string, unknown>, options?: { timeoutSeconds?: number }) => Promise<string>
 	magi: (file: string, options?: { context?: Record<string, unknown>; timeoutSeconds?: number }) => Promise<string>
-	playbook: { id: string; dir: string }
+	playbook: { id: string; dir: string; cwd: string; runId?: string }
 }
 
 /**
@@ -134,6 +134,8 @@ export interface OrchestratorRuntime {
 	/** Global workspace root. */
 	workspace: string
 	playbookId: string
+	/** Stable durable invocation ID, reused when this run resumes. */
+	runId?: string
 	runMode: RunMode
 	toolPermissionScope: ToolPermissionScope
 	toolContext: ToolContext
@@ -184,6 +186,7 @@ export async function* runOrchestrator(
 		workDir,
 		workspace,
 		playbookId,
+		runId,
 		runMode,
 		toolPermissionScope,
 		toolContext,
@@ -360,7 +363,7 @@ export async function* runOrchestrator(
 		run: (file, options) => checkpointed("run", file, () => executeRun(file, options)),
 		tool: (name, args, options) => checkpointed("tool", name, () => executeTool(name, args, options)),
 		magi: (file, options) => checkpointed("magi", file, () => executeMagi(file, options)),
-		playbook: { id: playbookId, dir: playbookDir },
+		playbook: { id: playbookId, dir: playbookDir, cwd: workDir, runId },
 	}
 
 	// A fresh vm context has no working `console` (output is silently dropped), so route

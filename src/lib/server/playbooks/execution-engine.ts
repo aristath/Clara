@@ -435,6 +435,7 @@ async function* executeSteps(
 						workDir: playbookCwd,
 						workspace,
 						playbookId,
+						runId,
 						runMode,
 						toolPermissionScope,
 						toolContext,
@@ -466,8 +467,6 @@ async function* executeSteps(
 					or = await stepControl.wait(gen.next())
 				}
 				orchestratorOutput = or.value
-				// Completed cleanly — discard the checkpoint so the next run starts fresh.
-				await checkpointStore?.removeFile()
 				outputs.set(step.id, orchestratorOutput)
 				lastOutput = orchestratorOutput
 				stepLog?.({
@@ -481,6 +480,9 @@ async function* executeSteps(
 					{ type: "node:complete", id: step.id, label: step.label, output: orchestratorOutput },
 					loopPath,
 				)
+				// The durable runner records the completed output before asking for the
+				// next event. Keep helper results replayable until that acknowledgement.
+				await checkpointStore?.removeFile()
 			} else if (step.type === "tool") {
 				const toolStep = prepareToolStep(
 					step,

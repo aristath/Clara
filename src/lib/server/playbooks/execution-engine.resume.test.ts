@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { executeExecutionTarget, type ExecutionTarget } from "./execution-engine"
@@ -25,6 +25,61 @@ function withTestPlaybookCwd<T extends ExecutionTarget>(target: T): T & { cwd: s
 }
 
 describe("execution engine — resume", () => {
+	it("keeps final helper output replayable until the completed event is acknowledged, even after workspace cleanup", async () => {
+		const cwd = join(playbookCwdRoot, "cleanup-resume")
+		mkdirSync(cwd)
+		writeFileSync(
+			join(cwd, "playbook.js"),
+			`
+const fs = require("node:fs"), path = require("node:path");
+const dir = path.join(playbook.cwd, playbook.runId);
+fs.mkdirSync(dir, {recursive:true});
+await run("result.mjs", {cwd:dir, env:{COUNTER:path.join(playbook.cwd,"counter")}});
+fs.rmSync(dir, {recursive:true,force:true});
+`,
+		)
+		writeFileSync(
+			join(cwd, "result.mjs"),
+			`
+import {appendFileSync, writeFileSync} from "node:fs";
+appendFileSync(process.env.COUNTER,"x");
+writeFileSync("result.json",'{"images":["seed"]}');
+console.log('{"images":["seed"]}');
+`,
+		)
+		const target: ExecutionTarget = {
+			id: "cleanup-resume",
+			name: "Cleanup resume",
+			cwd,
+			playbookDir: cwd,
+			steps: [
+				{ id: "orchestrator", label: "Orchestrator", type: "orchestrator", config: { file: "playbook.js" } },
+			],
+		}
+		const invoke = () =>
+			executeExecutionTarget(target, settings, undefined, undefined, undefined, "balanced", undefined, {
+				runId: "stable-run",
+			})
+		const checkpoint = join(cwd, ".work/orchestrator.stable-run.json")
+		const first = invoke()
+		let event = await first.next()
+		while (!event.done && event.value.type !== "node:complete") event = await first.next()
+		expect(event.value).toMatchObject({ type: "node:complete", output: '{"images":["seed"]}\n' })
+		expect(existsSync(join(cwd, "stable-run"))).toBe(false)
+		expect(existsSync(checkpoint)).toBe(true)
+		// End the consumer at the exact crash boundary, before it can acknowledge
+		// this completion. Restarting must recover the output without recreating it.
+		await first.return(undefined)
+		const resumed = []
+		for await (const item of invoke()) resumed.push(item)
+		expect(resumed).toContainEqual(
+			expect.objectContaining({ type: "node:complete", output: '{"images":["seed"]}\n' }),
+		)
+		expect(readFileSync(join(cwd, "counter"), "utf8")).toBe("x")
+		expect(existsSync(checkpoint)).toBe(false)
+		expect(existsSync(join(cwd, "stable-run"))).toBe(false)
+	})
+
 	it("skips a completed step during resume and reuses its output downstream", async () => {
 		const target: ExecutionTarget = {
 			id: "resume-test",

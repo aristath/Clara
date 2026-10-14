@@ -37,7 +37,7 @@ For example, the conversation can submit one request and then wait for its resul
 ```json
 {
   "playbook_id": "identity-seeds",
-  "inputs": { "keywords": "writing,notebook,seated,side-braid" },
+  "inputs": { "prompt": "Clara writing in a notebook, seated, with a side braid" },
   "mode": "balanced"
 }
 ```
@@ -122,7 +122,8 @@ A folder requires `playbook.js`. Metadata is optional:
 identity-seeds/
 ├── playbook.js
 ├── playbook.json
-└── select-two.mjs
+├── select-tags.md
+└── files.mjs
 ```
 
 For a research pipeline, the same structure can include prompts and several
@@ -179,6 +180,9 @@ The runtime injects `prompt`, `run`, `tool`, `magi`, `playbook`, `process`, and
 `__dirname`.
 
 `playbook.id` identifies the definition; `playbook.dir` is its folder.
+`playbook.cwd` is its resolved working directory. Durable invocations also expose
+`playbook.runId`, which remains the same when that invocation resumes. Use this
+ID when creating a separate workspace for each run.
 `__filename` is the orchestrator path and `__dirname` is the definition folder.
 The working directory for helper processes is configured separately by `cwd`.
 
@@ -318,92 +322,48 @@ attempts. A child exit failure and a prompt without output also fail the run.
 `process.exit(0)` ends the orchestrator cleanly; a nonzero exit is an error and
 does not terminate Clara's server process.
 
-## A complete identity-seed example
+## Identity images from a prompt
 
-This example wraps the tag discovery and media search in one reusable playbook
-and returns two selected references. It uses the global `clara` media library;
-place/tag the intended images in that scope before running it.
-
-`playbook.json`:
+The bundled `identity-seeds` playbook implements tag selection and image search:
 
 ```json
 {
-  "name": "Pick Identity Seeds",
-  "description": "Find two identity-seed images matching comma-separated keywords.",
-  "cwd": "@/playbooks/artifacts/{{playbook-id}}",
-  "timeout": 180
+  "playbook_id": "identity-seeds",
+  "inputs": { "prompt": "Clara writing in a notebook, seated, with a side braid" }
 }
 ```
 
-`playbook.js`:
+Call `read_playbook_run` with the returned run ID to retrieve its final JSON
+array. Each image record contains `id`, `filename`, `description`, `tags`, `url`,
+`matched_keywords`, and `match_count`. The array contains up to three images;
+fewer matches, including no matches, return a shorter array rather than relaxing
+the filters.
 
-```javascript
-const available = await tool(
-  "get_available_assets_tags",
-  {
-    existing_tag: "identity-seed",
-  },
-  { timeoutSeconds: 60 },
-)
+The pipeline creates `@/playbooks/artifacts/identity-seeds/<run-id>/`, calls
+`get_available_assets_tags` with `existing_tag: "identity-seed"`, and saves the
+complete discovered vocabulary in `available-tags.json`. A tool-capable agent
+receives the scene prompt and vocabulary and writes `selected-tags.json` as a
+JSON array, waiting for the file write to complete. Deterministic validation
+requires at least one available tag and
+excludes `identity-seed` itself; duplicate selections count once. Invalid JSON,
+unknown tags, and empty selections fail the run.
 
-const keywords = (process.env.keywords || "writing,notebook,seated,side-braid")
-  .split(",")
-  .map((value) => value.trim())
-  .filter(Boolean)
+The search uses `media_list` with required `tags: ["identity-seed"]`, the selected
+array as `keywords`, `kind: "image"`, and `limit: 3`. Each result must have the
+scope tag and at least one selected tag. Images rank by distinct matched tags,
+then newest first and ID. Tag discovery covers all media bearing the scope tag;
+the search returns images only. Both tools use the global `clara` media library.
 
-const candidates = await tool(
-  "media_list",
-  {
-    tags: ["identity-seed"],
-    keywords,
-    fields: ["id", "filename", "description", "tags"],
-    limit: 10,
-  },
-  { timeoutSeconds: 60 },
-)
+The final helper saves `result.json` and emits that same JSON as the playbook
+output. Its output is checkpointed before the orchestrator removes the run
+folder. Checkpointed helper reads allow recovery even after that folder has been
+deleted. The runtime retains the checkpoint until the completed output event
+has been acknowledged by the durable runner. Failed runs retain their folder
+and checkpoint for inspection; a new invocation receives a different run ID.
 
-await run("select-two.mjs", {
-  env: { AVAILABLE_TAGS: available, CANDIDATES: candidates },
-  timeoutSeconds: 10,
-})
-```
-
-`select-two.mjs`:
-
-```javascript
-// These two Clara tools append one compact JSON data object to their text.
-function toolData(text, key) {
-  for (const line of text.split("\n")) {
-    if (!line.startsWith("{")) continue
-    try {
-      const value = JSON.parse(line)
-      if (Array.isArray(value[key])) return value
-    } catch {
-      /* This line is not the expected data object. */
-    }
-  }
-  throw new Error(`Missing ${key} data in tool result`)
-}
-
-const availableTags = toolData(process.env.AVAILABLE_TAGS || "", "tags").tags
-const items = toolData(process.env.CANDIDATES || "", "items").items
-if (items.length < 2) throw new Error("Fewer than two identity-seed candidates matched")
-
-const selected = items.slice(0, 2)
-if (selected.some((item) => !item.id)) throw new Error("A selected reference has no asset ID")
-console.log(
-  JSON.stringify({
-    references: selected.map((item) => ({ id: item.id, filename: item.filename })),
-    availableTagCount: availableTags.length,
-  }),
-)
-```
-
-This returns the media search's first two candidates; keyword ranking is not a
-visual identity comparison or a guarantee that every keyword matches. Add an
-explicit review/validation step when selection needs that stronger judgment.
-The tag and ten-item search results stay inside the run, while the chat receives
-the small JSON result from `select-two.mjs`.
+Source: [orchestrator](../data/playbooks/identity-seeds/playbook.js),
+[tag-selection prompt](../data/playbooks/identity-seeds/select-tags.md), and
+[file helpers](../data/playbooks/identity-seeds/files.mjs).
 
 ## Patterns from Sentinel's research playbooks
 
