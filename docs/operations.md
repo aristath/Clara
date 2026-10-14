@@ -81,6 +81,20 @@ The helper also consumes the published host sample, allowing an already-running
 Core build to receive the new device-wide readings without a restart. The updated
 Core reader accesses the file directly after its next ordinary restart.
 
+Each telemetry source is isolated: a broken GPU probe or missing counter does not
+discard healthy GPU, CPU or RAM readings. Collection deadlines keep a stalled
+source from holding up the complete response, and subsequent polls retry it.
+Invalid Intel counters affect only their own device or field; timestamp validation
+and the requirement for device-wide GPU activity remain in place.
+
+The bottom bar polls every two seconds after a request completes and retries after
+network failures or its five-second request timeout. Each meter retains its own
+last valid reading. A missing reading displays `~` before that last percentage,
+with a dimmed, dashed meter and a tooltip giving the last update time. A meter
+that has never received data displays `↻`. These are recoverable states, not zero
+usage. New valid readings, including an idle zero, automatically clear the stale
+state. Percentages and retry markers remain visible on narrow screens.
+
 ### Host and services
 
 ```sh
