@@ -8,6 +8,12 @@ import org.junit.jupiter.api.Test
 
 class ChatSessionTest {
 	@Test
+	fun damagedHistoryRemainsVisibleWithItsRepairError() {
+		val session = parseChatSession("""{"id":"damaged","name":"Conversation needs repair","history_error":"Conversation damaged.md needs repair"}""")!!
+		assertEquals("Conversation damaged.md needs repair", session.historyError)
+		assertNull(parseChatSession("""{"id":"healthy"}""")!!.historyError)
+	}
+	@Test
 	fun archivedStateIsParsedWithoutDroppingSession() {
 		assertFalse(parseChatSession("""{"id":"live","name":"Live","updated_at":2,"archived_at":null}""")!!.archived)
 		assertTrue(parseChatSession("""{"id":"old","name":"Old","updated_at":1,"archived_at":123}""")!!.archived)

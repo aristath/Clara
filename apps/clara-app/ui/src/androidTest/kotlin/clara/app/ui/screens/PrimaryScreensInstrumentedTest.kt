@@ -955,7 +955,7 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithText("New chat").assertIsDisplayed()
 		compose.onNodeWithText("Chat settings").assertIsDisplayed()
 		compose.onNodeWithText("Rename").assertIsDisplayed()
-		compose.onNodeWithText("Compact history").assertIsDisplayed()
+		compose.onAllNodesWithText("Compact history").assertCountEquals(0)
 		compose.onNodeWithText("Archive").assertIsDisplayed()
 		compose.onNodeWithText("Delete").assertIsDisplayed()
 		compose.onAllNodesWithText("Choose agent").assertCountEquals(0)
@@ -1079,7 +1079,7 @@ class PrimaryScreensInstrumentedTest {
 	}
 
 	@Test
-	fun runningChatCanBeSteeredStoppedAndCompacted() {
+	fun runningChatCanBeSteeredAndStoppedWithoutCompaction() {
 		val source =
 			FakePrimarySource(
 				rpc = mapOf("agents.list" to buildJsonArray {}),
@@ -1095,11 +1095,11 @@ class PrimaryScreensInstrumentedTest {
 		compose.onNodeWithContentDescription("Steer Clara").performClick()
 		compose.onNodeWithContentDescription("Stop Clara").performClick()
 		compose.onNodeWithContentDescription("Chat actions").performClick()
-		compose.onNodeWithText("Compact history").performClick()
+		compose.onAllNodesWithText("Compact history").assertCountEquals(0)
 
 		compose.runOnIdle {
 			assertEquals(listOf("Check the source"), controller.steered)
-			assertEquals(listOf("chat.stop", "session.compact"), source.enqueued.map { it.first })
+			assertEquals(listOf("chat.stop"), source.enqueued.map { it.first })
 		}
 	}
 

@@ -21,7 +21,7 @@ toggle. Existing settings default to no common tools; the user selects them.
 System context also includes a JSON array of all currently available, permitted
 tool names, without descriptions or schemas for those tools. This array
 refreshes with the live bindings before each model request, including after
-compaction. Clara can choose a name directly and search it to load its full schema.
+context rollover. Clara can choose a name directly and search it to load its full schema.
 
 `tool_search` accepts a capability query and optional `limit` (1–10, default 5).
 Exact tool identifiers take precedence over keyword matching. An explicitly named
@@ -40,7 +40,7 @@ The result lists matching tool metadata, and only those tools' full schemas beco
 available on the next model step. Unused candidates expire when that model step
 finishes; subsequent searches replace candidates instead of accumulating them.
 Only invoked tools remain exposed during the run, including after execution errors
-and in-run compaction. Common tools remain visible, and a later run starts with
+and context rollover. Common tools remain visible, and a later run starts with
 Common tools again. Planning reads do not consume candidates; both execution loops
 advance exposure at the completed model-turn boundary.
 System instructions explain that the visible tools are a subset and direct Clara
@@ -69,14 +69,14 @@ reason; opening it retries connection without disturbing healthy servers.
 - Conversation memory: `conversation_memory_read`, `conversation_memory_write`
   maintain a separate file for conversational context, preferences, ideas, decisions
   and unfinished threads, with task progress when relevant. It reloads before each
-  model request, including compaction recovery and restarts. No goal is required.
+  model request, including context rollover and restarts. No goal is required.
   See [scratchpads](../SCRATCHPAD.md).
 - Events/todos: dated/recurring records and dependency-aware todo CRUD.
   See [events and todos](events-todos.md).
 - Automations: `automation_add`, `automation_change`, `automation_archive`,
   `automation_query`, and `automation_history`. See [automations](automations.md).
 - Memory/chat: semantic memory, deterministic ID queries, previous-chat search,
-  and exact raw-message/summary-source retrieval. See [memory](memory.md).
+  and exact message retrieval from conversation files. See [memory](memory.md).
 - Images: `generate_image`, `edit_image`, `attach_image`, `view_image`. See [images](images.md).
 - Comic strips: `generate_comic_strip`, `comic_strip_get`. See [comic strips](comic-strips.md).
 - Videos: `generate_video`, `generate_clara_animation`. See [videos](videos.md).

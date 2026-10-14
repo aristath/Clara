@@ -63,7 +63,6 @@ class DiagnosticsScreenTest {
 		assertTrue(snapshot?.llmHealthy == true)
 		assertEquals("2026.8.24-core", snapshot?.coreVersion)
 		assertEquals(1, snapshot?.mcpConnected)
-		assertEquals(80, snapshot?.embeddingCoverage)
 		assertEquals("chat.run.completed", activity.single().type)
 		assertEquals("ok", activity.single().detail)
 	}
@@ -111,9 +110,6 @@ class DiagnosticsScreenTest {
 				diskCapacity = "40%",
 				diskAvailable = "10G",
 				diskMount = "/secret/workspace",
-				embeddings = 8,
-				messages = 10,
-				embeddingCoverage = 80,
 			)
 
 		val report =

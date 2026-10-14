@@ -2,7 +2,7 @@
 import { act } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { Identity } from "@clara/shared"
+import type { Identity, Settings } from "@clara/shared"
 import { renderUi, type RenderResult } from "@/test/render"
 import { clara } from "../client"
 import { SettingsView } from "./SettingsView"
@@ -25,7 +25,7 @@ describe("SettingsView rolling context", () => {
 			workspace: "/tmp",
 			mcpServers: [],
 			contextCompaction: { enabled: true, model: "summary-model" },
-		})
+		} as Settings)
 		vi.spyOn(clara.identity, "get").mockResolvedValue({ soul: "", user: "", versions: {} } as Identity)
 		vi.spyOn(clara.autonomy.heartbeat, "get").mockResolvedValue({
 			content: "Check the garden.\n",

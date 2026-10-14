@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.AlertDialog
@@ -67,9 +66,6 @@ data class DiagnosticsSnapshot(
 	val diskCapacity: String,
 	val diskAvailable: String,
 	val diskMount: String,
-	val embeddings: Int,
-	val messages: Int,
-	val embeddingCoverage: Int,
 )
 
 data class ActivityRow(
@@ -84,7 +80,6 @@ fun parseDiagnostics(value: JsonObject?): DiagnosticsSnapshot? {
 	value ?: return null
 	val mcp = value.objectValue("mcp")
 	val disk = value.objectValue("disk")
-	val embeddings = value.objectValue("memory")?.objectValue("chatEmbeddings")
 	return DiagnosticsSnapshot(
 		coreVersion = value.objectValue("core")?.string("version") ?: "Unknown",
 		llmHealthy = value.objectValue("llm")?.bool("ok") ?: false,
@@ -95,9 +90,6 @@ fun parseDiagnostics(value: JsonObject?): DiagnosticsSnapshot? {
 		diskCapacity = disk?.string("capacity") ?: "—",
 		diskAvailable = disk?.string("available") ?: "—",
 		diskMount = disk?.string("mount") ?: "—",
-		embeddings = embeddings?.int("embeddings") ?: 0,
-		messages = embeddings?.int("messages") ?: 0,
-		embeddingCoverage = embeddings?.int("coverage") ?: 0,
 	)
 }
 
@@ -259,32 +251,7 @@ fun DiagnosticsScreen(
 					"${snapshot.diskAvailable} free on ${snapshot.diskMount}",
 				)
 			}
-			item {
-				QuietCard {
-					Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-						Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-							Icon(Icons.Outlined.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-							Column(Modifier.weight(1f)) {
-								Text("Chat memory", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-								Text("${snapshot.embeddingCoverage}% indexed", style = MaterialTheme.typography.titleMedium)
-								Text("${snapshot.embeddings}/${snapshot.messages} messages", color = MaterialTheme.colorScheme.onSurfaceVariant)
-							}
-						}
-						Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-							Button(
-								onClick = {
-									actionScope.launch { notice =
-										if (repository.mutate("chatEmbeddings.index", buildJsonObject { put("limit", 1000) }).isSuccess) {
-											"Chat indexing queued"
-										} else {
-											"Could not queue chat indexing"
-										} }
-								},
-							) { Text("Index missing chat memory") }
-						}
-					}
-				}
-			}
+
 		}
 		item { Text("Recent activity", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
 		if (activity.isEmpty()) {
@@ -393,7 +360,6 @@ internal fun buildDiagnosticReport(
 		appendLine("Core uptime: ${formatDuration(snapshot.uptimeSeconds)}")
 		appendLine("LLM: ${if (snapshot.llmHealthy) "healthy" else "offline"} (${snapshot.model})")
 		appendLine("Tool servers: ${snapshot.mcpConnected}/${snapshot.mcpConfigured} connected")
-		appendLine("Chat memory: ${snapshot.embeddingCoverage}% indexed (${snapshot.embeddings}/${snapshot.messages})")
 		appendLine("Disk: ${snapshot.diskCapacity} used, ${snapshot.diskAvailable} free")
 		append("This report excludes pairing secrets, keys, addresses, paths, messages, and activity details.")
 	}
@@ -442,7 +408,6 @@ internal fun failedOperationLabel(operation: String): String =
 		"chat.send" -> "Send message"
 		"chat.steer" -> "Steer chat"
 		"chat.stop" -> "Stop chat"
-		"chatEmbeddings.index" -> "Index chat memory"
 		"message.react" -> "React to message"
 		"message.reaction.clear" -> "Remove message reaction"
 		"device.revoke" -> "Revoke device"

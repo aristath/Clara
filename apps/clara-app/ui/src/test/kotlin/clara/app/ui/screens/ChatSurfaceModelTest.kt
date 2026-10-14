@@ -8,10 +8,6 @@ import org.junit.jupiter.api.Test
 
 class ChatSurfaceModelTest {
 	@Test
-	fun `context summary divider describes preserved raw history`() {
-		assertEquals("Earlier context compacted · 12 messages preserved", contextSummaryLabel(12))
-	}
-	@Test
 	fun `chat settings combine configured model health options and context window`() {
 		val settings = Json.parseToJsonElement("""{"device":{"defaultModel":"model-a"},"userPreferences":{"contextSize":8192}}""").jsonObject
 		val health = Json.parseToJsonElement("""{"llm":{"models":["model-b","model-a"],"modelContexts":{"model-a":32768}}}""").jsonObject

@@ -13,15 +13,12 @@ table, browser storage, separate scheduler, dashboard, or subgoal hierarchy.
 Writes preserve the other session metadata. Goal IDs are conversation-scoped;
 locked, archived, and missing conversations reject changes.
 
-The chat loop refreshes the saved goal before every model step, outside compacted
-history and within the normal request budget. Job summaries include at most twelve
-recent entries; full results remain in the existing job ledger and checkpoints.
-Continuity is automatic: if useful history is lost from the active context, the
-runtime includes the latest successful semantic summary saved for this conversation.
-Failed summarization uses durable oldest-context trimming and retains the previous
-useful summary for goal continuity; a
-summary already visible in the context is not duplicated. Current goal state,
-job outcomes, and the latest user instructions take precedence over historical summaries.
+The chat loop refreshes the saved goal before every model step, within the normal
+request budget. Context retains a recent rolling window; it never creates semantic
+summaries or rewrites history. Older messages stay searchable in Markdown files.
+Job summaries include at most twelve recent entries; full results remain in the
+execution ledger, with recovery manifests and consumption records in chat files.
+Current goal state, job outcomes, and the latest user instructions take precedence.
 The goal context also includes up to twelve successful output-producing jobs,
 with bounded asset/file references and IDs for retrieving full results. Later
 status or search calls do not displace those outputs. This uses existing SQLite
@@ -56,7 +53,7 @@ when all selected dependencies become terminal, including failed/unknown outcome
 that need inspection. Completion-before-wait races are safe. Runnable saved goals
 can also resume after an interrupted process without needing a browser.
 
-Internal continuations use `chat_message_queue.options.goalResume`; they create
+Internal continuations use the file queue's `options.goalResume`; they create
 assistant runs, never user transcript rows, and stay out of the queued-message UI.
 Real user messages take priority and retain checkpoints for unfinished accepted
 work. Completed actions do not suppress fresh user requests with the same arguments.

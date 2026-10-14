@@ -1,6 +1,6 @@
 import { parseArgs } from "./args.ts"
 
-export type SlashCommandName = "new" | "sessions" | "model" | "clear" | "compact" | "help"
+export type SlashCommandName = "new" | "sessions" | "model" | "clear" | "help"
 
 export interface SlashCommandDefinition {
 	name: SlashCommandName
@@ -18,7 +18,6 @@ export const SLASH_COMMANDS: SlashCommandDefinition[] = [
 	{ name: "sessions", usage: "/sessions", description: "Open the session picker." },
 	{ name: "model", usage: "/model [model-id]", description: "Show or change the active model." },
 	{ name: "clear", usage: "/clear", description: "Clear the current chat." },
-	{ name: "compact", usage: "/compact", description: "Compact the current chat now." },
 	{ name: "help", usage: "/help", description: "Show slash commands." },
 ]
 

@@ -1,9 +1,9 @@
 # Chat message queue
 
 The web composer stays editable while Clara is working. Send saves each chat message
-in the requesting user's SQLite database before returning HTTP 202. Pending messages
+in private files under the requesting user's `chats/.queue/` before returning HTTP 202. Pending messages
 are server-owned: refreshing, closing the browser, and restarting Clara do not discard them.
-Creating a conversation and saving its first message happen in the same transaction.
+The server returns acknowledgement only after the conversation and its queue receipt are durably saved.
 The same server queue also resumes [conversation goals](chat-goals.md). Internal
 goal entries stay out of the composer queue and never create user transcript rows.
 Real messages take priority over background goal continuations.
@@ -12,7 +12,7 @@ loads acknowledged **Queued** messages from the server.
 
 The composer shows processing activity as soon as the server queue marks a message
 running, even before the browser connects to its response stream or receives text.
-The queue exposes the run's current `phase`: `preparing`, `compacting`, or `responding`
+The queue exposes the run's current `phase`: `preparing` or `responding`
 (null for entries without an active run). Status polling restores the current phase after a
 refresh, and the Stop button remains available while the stream is connecting.
 

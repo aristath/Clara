@@ -39,8 +39,8 @@ class SyncEngineCheckpointTest {
 	}
 
 	@Test
-	fun `context summaries participate in every state checkpoint`() {
-		assertEquals(true, "contextSummaries" in MIRROR_STATE_ENTITIES)
+	fun `retired context summaries are not requested in state checkpoints`() {
+		assertEquals(false, "contextSummaries" in MIRROR_STATE_ENTITIES)
 	}
 
 	@Test

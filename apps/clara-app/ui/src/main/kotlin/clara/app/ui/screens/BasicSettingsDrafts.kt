@@ -37,11 +37,6 @@ internal fun storedBasicSettingsDrafts(drafts: BasicSettingsDrafts): String =
 		drafts.user?.let { user ->
 			put("user", buildJsonObject {
 				put("contextSize", user.contextSize)
-				put("contextCompactionEnabled", user.contextCompactionEnabled)
-				put("contextCompactionModel", user.contextCompactionModel)
-				put("contextCompactionReservePercent", user.contextCompactionReservePercent)
-				put("contextCompactionKeepRecentTokens", user.contextCompactionKeepRecentTokens)
-				put("contextCompactionSummaryMaxTokens", user.contextCompactionSummaryMaxTokens)
 				put("workspace", user.workspace)
 				put("memoryContextEnabled", user.memoryContextEnabled)
 				put("memoryLimit", user.memoryLimit)
@@ -113,11 +108,6 @@ private fun JsonObject.toRuntimeDraft(): RuntimeSettingsDraft? {
 private fun JsonObject.toUserDraft(): UserSettingsDraft? {
 	return UserSettingsDraft(
 		contextSize = string("contextSize") ?: return null,
-		contextCompactionEnabled = bool("contextCompactionEnabled") ?: true,
-		contextCompactionModel = string("contextCompactionModel") ?: "",
-		contextCompactionReservePercent = string("contextCompactionReservePercent") ?: "25",
-		contextCompactionKeepRecentTokens = string("contextCompactionKeepRecentTokens") ?: "16000",
-		contextCompactionSummaryMaxTokens = string("contextCompactionSummaryMaxTokens") ?: "8000",
 		workspace = string("workspace") ?: return null,
 		memoryContextEnabled = bool("memoryContextEnabled") ?: return null,
 		memoryLimit = string("memoryLimit") ?: return null,

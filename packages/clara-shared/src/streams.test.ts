@@ -153,18 +153,16 @@ describe("structured chat streams", () => {
 		expect(snapshots.at(-1)).toBe(result.content)
 	})
 
-	it("treats a committed context snapshot as non-terminal and keeps later streamed text", async () => {
-		const snapshots: unknown[] = []
+	it("ignores retired context events and continues receiving text", async () => {
 		const result = await readChatStream(
 			streamLines([
-				{ type: "context_snapshot_committed", snapshotId: 7, summaryMessageIds: [81, 82] },
-				{ type: "text", text: "answer after compaction" },
+				{ type: "context_snapshot_committed", snapshotId: 7, summaryMessageIds: [81] },
+				{ type: "compaction_committed", assistantMessageId: 88 },
+				{ type: "compact", payload: "old summary" },
+				{ type: "text", text: "Current answer" },
 			]),
-			{ onContextSnapshot: (snapshot) => snapshots.push(snapshot) },
 		)
-
-		expect(result).toEqual({ type: "message", content: textContent("answer after compaction") })
-		expect(snapshots).toEqual([{ type: "context_snapshot_committed", snapshotId: 7, summaryMessageIds: [81, 82] }])
+		expect(result).toEqual({ type: "message", content: textContent("Current answer") })
 	})
 
 	it("rejects malformed context snapshot events", () => {
@@ -188,10 +186,7 @@ describe("structured chat streams", () => {
 		})
 	})
 
-	it("continues to understand client-owned compaction from older Core versions", () => {
-		expect(parseChatStreamLine(JSON.stringify({ type: "compact", payload: "legacy" }))).toEqual({
-			type: "compact",
-			payload: "legacy",
-		})
+	it("ignores retired client-owned compaction events", () => {
+		expect(parseChatStreamLine(JSON.stringify({ type: "compact", payload: "legacy" }))).toBeNull()
 	})
 })

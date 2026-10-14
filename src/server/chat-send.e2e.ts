@@ -89,12 +89,17 @@ afterAll(async () => {
 	vi.doUnmock("$lib/server/chat/search")
 })
 async function freshSession() {
-	const session = (await (await context.request.post("/api/sessions", { data: { name: "Queue test" } })).json()) as {
-		id: string
-	}
+	const loaded = page.waitForResponse(
+		(response) => new URL(response.url()).pathname === "/api/sessions" && response.request().method() === "GET",
+	)
 	await page.goto("/app/chat")
-	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), session.id)
-	await page.reload()
+	await loaded
+	const created = page.waitForResponse(
+		(response) => new URL(response.url()).pathname === "/api/sessions" && response.request().method() === "POST",
+	)
+	await page.getByRole("button", { name: "New chat", exact: true }).click()
+	const session = (await (await created).json()) as { id: string }
+	await expect.poll(() => page.evaluate(() => localStorage.getItem("clara.activeSessionId"))).toBe(session.id)
 	return session.id
 }
 async function send(text: string) {
@@ -142,7 +147,7 @@ it("stores rapid sends while busy and restores the server queue on refresh", asy
 	expect((await queued(sessionId)).messages).toHaveLength(3)
 })
 
-it("shows processing and compaction while the response stream is unavailable, including after refresh", async () => {
+it("shows processing and preparation while the response stream is unavailable, including after refresh", async () => {
 	const sessionId = await freshSession()
 	await page.route(/\/api\/chat\?/, (route) => route.abort("failed"))
 	try {
@@ -150,10 +155,10 @@ it("shows processing and compaction while the response stream is unavailable, in
 		await page.getByRole("status").filter({ hasText: "Preparing response..." }).waitFor()
 		expect(await page.getByRole("button", { name: "Stop", exact: true }).isVisible()).toBe(true)
 		const current = runs.find((item) => item.sessionId === sessionId)!
-		current.run.phase = "compacting"
-		await page.getByRole("status").filter({ hasText: "Compacting conversation..." }).waitFor()
+		current.run.phase = "preparing"
+		await page.getByRole("status").filter({ hasText: "Preparing response..." }).waitFor()
 		await page.reload()
-		await page.getByRole("status").filter({ hasText: "Compacting conversation..." }).waitFor()
+		await page.getByRole("status").filter({ hasText: "Preparing response..." }).waitFor()
 		expect(await page.getByLabel("Message", { exact: true }).isEnabled()).toBe(true)
 		expect(await page.getByRole("button", { name: "Stop", exact: true }).isVisible()).toBe(true)
 		current.run.phase = "responding"
@@ -277,5 +282,26 @@ it("shows a sent bubble before the server acknowledges it and keeps it exactly o
 	} finally {
 		release()
 		await page.unroute("**/api/chat/queue")
+	}
+})
+
+it("loads original history without depending on the retired context-summary endpoint", async () => {
+	const sessionId = await freshSession()
+	const text = "Saved history remains available without context summaries"
+	const saved = await context.request.post(`/api/sessions/${sessionId}/messages`, {
+		data: { role: "user", content: textContent(text) },
+	})
+	expect(saved.ok()).toBe(true)
+	let summaryRequests = 0
+	await page.route("**/context-summaries", async (route) => {
+		summaryRequests++
+		await route.abort("failed")
+	})
+	try {
+		await page.reload()
+		await page.getByText(text, { exact: true }).waitFor()
+		expect(summaryRequests).toBe(0)
+	} finally {
+		await page.unroute("**/context-summaries")
 	}
 })

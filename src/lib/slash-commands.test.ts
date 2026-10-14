@@ -15,7 +15,8 @@ describe("slash commands", () => {
 	})
 
 	it("recognizes the supported commands", () => {
-		expect(isSlashCommandName("compact")).toBe(true)
+		expect(isSlashCommandName("compact")).toBe(false)
+		expect(isSlashCommandName("model")).toBe(true)
 		expect(isSlashCommandName("unknown")).toBe(false)
 	})
 })

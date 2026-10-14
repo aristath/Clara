@@ -1,6 +1,5 @@
 import type {
 	AgentConfig,
-	ActiveContextSummary,
 	AutomationRule,
 	AutomationRuleInput,
 	AutomationRun,
@@ -10,7 +9,6 @@ import type {
 	MediaUpdate,
 	AuthStatus,
 	CalendarEntry,
-	ChatEmbeddingIndexResult,
 	ClaraStatus,
 	DefinitionLintResult,
 	DiagnosticsResponse,
@@ -64,7 +62,7 @@ export interface ClaraClientOptions {
 	fetcher?: typeof fetch
 }
 
-export type ChatRunPhase = "preparing" | "compacting" | "responding"
+export type ChatRunPhase = "preparing" | "responding"
 
 export interface QueuedChatMessage {
 	id: number
@@ -277,7 +275,9 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			archive: (id: string, expectedRevision: number) =>
 				request<AutomationRule>(
 					`/api/automations/${encodeURIComponent(id)}?expected_revision=${expectedRevision}`,
-					{ method: "DELETE" },
+					{
+						method: "DELETE",
+					},
 				),
 			restore: (id: string, expectedRevision: number) =>
 				request<AutomationRule>(
@@ -375,22 +375,22 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			delete: (id: string) =>
 				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
 			messages: (id: string) => request<Message[]>(`/api/sessions/${encodeURIComponent(id)}/messages`),
-			contextSummaries: (id: string) =>
-				request<ActiveContextSummary[]>(`/api/sessions/${encodeURIComponent(id)}/context-summaries`),
 			appendMessage: (id: string, role: "user" | "assistant", content: MessageContent | string) =>
 				request<{ id: number; created_at: number }>(
 					`/api/sessions/${encodeURIComponent(id)}/messages`,
 					jsonInit("POST", { role, content }),
 				),
-			replaceMessages: (id: string, messages: { role: string; content: MessageContent | string }[]) =>
+			replaceMessages: (
+				id: string,
+				messages: { id?: number; role: string; content: MessageContent | string }[],
+				expectedLastMessageId?: number | null,
+			) =>
 				request<{ ok: true }>(
 					`/api/sessions/${encodeURIComponent(id)}/messages`,
-					jsonInit("PUT", { messages }),
+					jsonInit("PUT", { messages, expectedLastMessageId }),
 				),
 			clearMessages: (id: string) =>
 				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/messages`, { method: "DELETE" }),
-			compact: (id: string) =>
-				request<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/compact`, { method: "POST" }),
 			reactions: (id: string) =>
 				request<Record<number, ReactionType>>(`/api/sessions/${encodeURIComponent(id)}/reactions`),
 		},
@@ -554,11 +554,6 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 
 		tools: {
 			catalog: () => request<ToolCatalogResponse>("/api/tools"),
-		},
-
-		chatEmbeddings: {
-			index: (limit = 1000) =>
-				request<ChatEmbeddingIndexResult>("/api/chat-embeddings/index", jsonInit("POST", { limit })),
 		},
 
 		activity: {

@@ -23,6 +23,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.util.Collections
@@ -73,14 +74,6 @@ data class ChatMsg(
 	/** Distinguishes a new-chat anchor from older provisional rows with no anchor metadata. */
 	val orderAnchorKnown: Boolean = false,
 	val live: Boolean = false,
-	val contextSummary: ChatContextSummary? = null,
-)
-
-data class ChatContextSummary(
-	val summaryMessageId: Long,
-	val sourceMessageCount: Int,
-	val coveredThroughMessageId: Long,
-	val hierarchyLevel: Int,
 )
 
 sealed interface ChatPart {
@@ -144,6 +137,7 @@ data class ChatSession(
 	val isPrivate: Boolean = false,
 	val locked: Boolean = false,
 	val listeningMode: String = "disabled",
+	val historyError: String? = null,
 )
 
 /** Test seam for the native chat surface. */
@@ -291,7 +285,6 @@ class ChatModel(
 	 * whichever assistant message happens to be newest.
 	 */
 	private val streamFinal = mutableMapOf<ChatStreamKey, FinalizedChatStream>()
-	private val compactionInvalidatedStreams = mutableSetOf<ChatStreamKey>()
 	private val activeLiveRuns = mutableMapOf<String, String>()
 	private val finishedLiveRuns = mutableSetOf<String>()
 
@@ -379,7 +372,6 @@ class ChatModel(
 			} catch (_: Exception) {
 			}
 		}
-		if (sid != null) out += contextSummaryMessages(db.rows("contextSummaries"), sid)
 		out.replaceWithOrderedMessages()
 		val mirroredIds = out.mapTo(mutableSetOf()) { it.id }
 		val historyProjections = sid?.let(db::chatHistoryProjections).orEmpty()
@@ -420,22 +412,6 @@ class ChatModel(
 		}
 		out += visiblePending
 		out.replaceWithOrderedMessages()
-		// A compaction invalidates old assistant ids, but the old overlay remains
-		// visible until the replacement rows have actually reached the local mirror.
-		// This prevents both thinking and prose from blinking out on the event alone.
-		if (sid != null) {
-			synchronized(streamLock) {
-				val resolved =
-					compactionInvalidatedStreams.filter { key ->
-						key.sessionId == sid && shouldRetireCompactedStream(key.assistantMessageId, mirroredOrderIds)
-					}
-				for (key in resolved) {
-					streaming.remove(key)
-					streamFinal.remove(key)
-					compactionInvalidatedStreams.remove(key)
-				}
-			}
-		}
 		val finalized =
 			if (sid == null) {
 				emptyList()
@@ -900,18 +876,6 @@ class ChatModel(
 			notifyChanged()
 		}
 		val removeChunk = DataSyncService.onStreamChunk { chunk ->
-			if (isCompactionEvent(chunk.event)) {
-				// Core has replaced the rows, but the mirror may still contain the old
-				// transcript. Mark its overlays stale and retire them only after the new
-				// canonical rows arrive, so visible content never has a sync-sized gap.
-				synchronized(streamLock) {
-					compactionInvalidatedStreams += streaming.keys.filter { it.sessionId == chunk.sessionId }
-					compactionInvalidatedStreams += streamFinal.keys.filter { it.sessionId == chunk.sessionId }
-				}
-				prefs.edit().remove(contextUsageKey(chunk.sessionId)).apply()
-				notifyChanged()
-				return@onStreamChunk
-			}
 			chunk.runId?.let { observedRunId ->
 				synchronized(streamLock) {
 					activeLiveRuns[chunk.sessionId] = observedRunId
@@ -1187,6 +1151,7 @@ internal fun replacementPayload(
 ): JsonObject =
 	buildJsonObject {
 		put("sessionId", sessionId)
+		put("expectedLastMessageId", (messages.map { it.id } + removedIds).mapNotNull(String::toLongOrNull).maxOrNull()?.let(::JsonPrimitive) ?: JsonNull)
 		put(LOCAL_SESSION_RETAINED_IDS, buildJsonArray { messages.forEach { message -> add(JsonPrimitive(message.id)) } })
 		put(LOCAL_SESSION_REMOVED_IDS, buildJsonArray { removedIds.sorted().forEach { add(JsonPrimitive(it)) } })
 		put(
@@ -1194,6 +1159,7 @@ internal fun replacementPayload(
 			buildJsonArray {
 				messages.forEach { message ->
 					add(buildJsonObject {
+						message.id.toLongOrNull()?.let { put("id", it) }
 						put("role", message.role)
 						put("content", message.rawContent)
 					})
@@ -1213,6 +1179,7 @@ internal fun parseChatSession(payload: String): ChatSession? =
 			isPrivate = row["private"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
 			listeningMode = row["listening_mode"]?.jsonPrimitive?.content?.takeIf { it in setOf("disabled", "wake", "always-on") } ?: "disabled",
 			locked = row["locked"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true,
+			historyError = (row["history_error"] as? JsonPrimitive)?.contentOrNull,
 		)
 	}.getOrNull()
 
@@ -1247,24 +1214,6 @@ internal fun orderChatMessages(messages: List<ChatMsg>): List<ChatMsg> {
 	}
 	return canonical
 }
-
-internal fun contextSummaryMessages(rows: Map<String, String>, sessionId: String): List<ChatMsg> =
-	rows.values.mapNotNull { payload ->
-		val row = runCatching { Json.parseToJsonElement(payload).jsonObject }.getOrNull() ?: return@mapNotNull null
-		if (row["session_id"]?.jsonPrimitive?.content != sessionId) return@mapNotNull null
-		val summaryId = row["summary_message_id"]?.jsonPrimitive?.content?.toLongOrNull() ?: return@mapNotNull null
-		val coveredThrough = row["covered_through_message_id"]?.jsonPrimitive?.content?.toLongOrNull() ?: return@mapNotNull null
-		val sourceCount = row["source_message_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: return@mapNotNull null
-		val hierarchyLevel = row["hierarchy_level"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
-		ChatMsg(
-			id = "context-summary-$summaryId",
-			role = "context_summary",
-			content = "",
-			createdAt = row["created_at"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
-			orderId = coveredThrough,
-			contextSummary = ChatContextSummary(summaryId, sourceCount, coveredThrough, hierarchyLevel),
-		)
-	}
 
 private fun MutableList<ChatMsg>.replaceWithOrderedMessages() {
 	val ordered = orderChatMessages(this)
@@ -1370,11 +1319,6 @@ internal fun isUnacknowledgedChatSend(
 		message.delivery != ChatDelivery.FAILED &&
 		message.idemKey?.startsWith("chat-") == true
 
-internal fun shouldRetireCompactedStream(
-	assistantMessageId: Long?,
-	mirroredOrderIds: Set<Long>,
-): Boolean = assistantMessageId != null && assistantMessageId !in mirroredOrderIds
-
 const val DEFAULT_CHAT_TEMPERATURE = 0.7
 
 fun chatEditActiveDraftKey(sessionId: String): String = "chat:edit-active:$sessionId"
@@ -1392,9 +1336,6 @@ internal fun parseContextUsage(event: JsonObject): Long? {
 	val usage = event["usage"] as? JsonObject ?: return null
 	return (usage["totalTokens"] as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it >= 0 }
 }
-
-internal fun isCompactionEvent(event: JsonObject): Boolean =
-	(event["type"] as? JsonPrimitive)?.content in setOf("compact", "compaction_committed")
 
 fun imageFromUpload(value: JsonObject): ChatPart.Image? {
 	val id =

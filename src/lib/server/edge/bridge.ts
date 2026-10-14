@@ -330,7 +330,7 @@ async function runOp(
 		case "session.replace":
 			return routeWrite(replaceSession, userId, {
 				params: { id: requiredString(payload, "sessionId") },
-				body: { messages: payload.messages },
+				body: { messages: payload.messages, expectedLastMessageId: payload.expectedLastMessageId },
 			})
 		case "session.compact":
 			return routeWrite(compactSession, userId, { params: { id: requiredString(payload, "sessionId") } })
@@ -1161,7 +1161,6 @@ async function settingsUpdate(userId: string, payload: Record<string, unknown>):
 		const base = {
 			contextSize: current.contextSize,
 			workspace: current.workspace,
-			contextCompaction: current.contextCompaction,
 			memoryContext: current.memoryContext,
 		}
 		return routeWrite(saveUserPreferences, userId, { body: deepMerge(base, patch) })

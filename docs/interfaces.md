@@ -39,8 +39,9 @@ Clara's persisted presence appears in the app topbar. `set_status` and
 `POST /api/status` publish `status.updated` activity after the database write;
 the web restores the saved status and subscribes to live updates with reconnect replay.
 [Shared slash commands](../packages/clara-shared/src/slash-commands.ts) are
-`/new`, `/sessions`, `/model [model-id]`, `/clear`, `/compact`, and `/help`.
-Clear removes user content; compact only changes active context snapshots.
+`/new`, `/sessions`, `/model [model-id]`, `/clear`, and `/help`.
+Clear removes user content. Context rollover changes only the model request;
+the saved conversation remains intact.
 
 The [web entry](../apps/clara-web/src/main.tsx) owns authentication gating,
 React Query, Mantine, and router configuration. Its runtime configuration

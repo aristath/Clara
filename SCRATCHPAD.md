@@ -7,7 +7,7 @@ creative work and tasks. No goal or long-running operation is required.
 ## Conversation memory
 
 A separate, concise conversation note is automatically reloaded before every model
-request, including after compaction and restart. Clara uses it to preserve relevant
+request, including after context rollover and restart. Clara uses it to preserve relevant
 context, preferences and corrections, ideas, decisions, important details and
 unfinished threads. Task progress and asset/result IDs belong here when relevant.
 
@@ -18,7 +18,7 @@ saving may also be the whole action the user requested.
 
 The note is a Markdown file per user and conversation under
 `~/.clara/users/<user-id>/working-memory/`, with a hashed conversation ID as its
-filename. It survives compaction and restart without browser storage or a new
+filename. It survives context rollover and restart without browser storage or a new
 database table. A failed reload retains the last readable note in the running
 session and lets Clara continue. Oversized notes remain complete on disk, with a
 bounded automatic preview and continuation offset. Latest user instructions and
@@ -43,5 +43,5 @@ cross-conversation facts; event tools handle schedules and reminders.
 ## Retention
 
 Conversation notes and scratchpad files persist until explicitly changed or
-removed. Compaction does not delete them. They are not disposable merely because
+removed. Context rollover does not delete them. They are not disposable merely because
 a conversation is casual or has no active goal.

@@ -33,10 +33,6 @@ class SettingsModelTest {
 		val settings = parseClaraSettings(snapshot)!!
 
 		assertEquals(32768, settings.user.contextSize)
-		assertEquals("summary-model", settings.user.contextCompaction.model)
-		assertEquals(30, settings.user.contextCompaction.reservePercent)
-		assertEquals(12000, settings.user.contextCompaction.keepRecentTokens)
-		assertEquals(4000, settings.user.contextCompaction.summaryMaxTokens)
 		assertFalse(settings.user.memoryContext.enabled)
 		assertEquals(0.42, settings.user.memoryContext.minScore)
 		assertTrue(settings.device.llmApiKeyConfigured)
@@ -59,9 +55,6 @@ class SettingsModelTest {
 		val settings = parseClaraSettings(minimal)!!
 
 		assertTrue(settings.user.memoryContext.enabled)
-		assertTrue(settings.user.contextCompaction.enabled)
-		assertEquals("", settings.user.contextCompaction.model)
-		assertEquals(25, settings.user.contextCompaction.reservePercent)
 		assertEquals(5, settings.user.memoryContext.limit)
 		assertEquals(1500, settings.device.activityHeartbeatMs)
 		assertTrue(settings.device.soulUpdateEnabled)
@@ -78,13 +71,7 @@ class SettingsModelTest {
 		val payload = draft.mutationPayload()
 		assertEquals("user", payload["scope"]?.toString()?.trim('"'))
 		assertEquals(32768, ((payload["patch"] as JsonObject)["contextSize"]?.toString()?.toInt()))
-		val compaction = ((payload["patch"] as JsonObject)["contextCompaction"] as JsonObject)
-		assertEquals("summary-model", compaction["model"]?.toString()?.trim('"'))
-		assertEquals(30, compaction["reservePercent"]?.toString()?.toInt())
-		assertEquals(
-			"Context reserve must be between 5 and 50 percent",
-			draft.copy(contextCompactionReservePercent = "51").validationError(),
-		)
+		assertFalse((payload["patch"] as JsonObject).containsKey("contextCompaction"))
 		assertEquals("Memory score must be between 0 and 1", draft.copy(memoryMinScore = "1.1").validationError())
 		assertEquals("Workspace is required", draft.copy(workspace = " ").validationError())
 	}

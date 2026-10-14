@@ -1136,8 +1136,8 @@ fun ChatSurface(
 		snapshotFlow { mirrorRevision to liveRevision }.collect {
 			val snapshot = withContext(Dispatchers.IO) {
 				val sessionRows = controller.sessions()
-				val locked = sessionRows.firstOrNull { row -> row.id == active }?.locked == true
-				sessionRows to if (locked) emptyList() else controller.messages()
+				val selected = sessionRows.firstOrNull { row -> row.id == active }
+				sessionRows to if (selected?.locked == true || selected?.historyError != null) emptyList() else controller.messages()
 			}
 			sessions = snapshot.first
 			messages = snapshot.second
@@ -1171,6 +1171,7 @@ fun ChatSurface(
 	}
 	val activeSession = sessions.firstOrNull { it.id == active }
 	val activeLocked = activeSession?.locked == true
+	val historyError = activeSession?.historyError
 	val voiceClientId = remember { UUID.randomUUID().toString() }
 	val voiceSequence = remember { java.util.concurrent.atomic.AtomicLong() }
 	var pausedVoiceChats by remember { mutableStateOf(emptySet<String>()) }
@@ -1261,16 +1262,9 @@ fun ChatSurface(
 			}
 		}
 	}
-	var compactionUnresolved by remember { mutableStateOf(false) }
-	LaunchedEffect(mirrorRevision, active) {
-		compactionUnresolved =
-			active != null && repository.queuedChanges(setOf("session.compact")).any { change ->
-				change.payload.string("sessionId") == active
-			}
-	}
 	var contextUsage by remember { mutableStateOf<Long?>(null) }
-	LaunchedEffect(liveRevision, mirrorRevision, active, compactionUnresolved) {
-		contextUsage = if (compactionUnresolved) null else withContext(Dispatchers.IO) { controller.contextUsageTokens() }
+	LaunchedEffect(liveRevision, mirrorRevision, active) {
+		contextUsage = withContext(Dispatchers.IO) { controller.contextUsageTokens() }
 	}
 	val activeName = activeSession?.name ?: "New chat"
 	val runRowsFlow = remember(repository) { repository.observeRows("runs") }
@@ -1348,16 +1342,6 @@ fun ChatSurface(
 				agentDialog = true
 			}
 			ChatHeaderAction.USE_SKILL -> skillDialog = true
-			ChatHeaderAction.COMPACT -> {
-				active?.let {
-					if (repository.mutate("session.compact", buildJsonObject { put("sessionId", it) }).isSuccess) {
-						withContext(Dispatchers.IO) { controller.clearContextUsage() }
-					} else {
-						sendFeedback = "Couldn’t queue chat compaction. Try again."
-						sendFailed = true
-					}
-				}
-			}
 			ChatHeaderAction.CLEAR -> if (active != null) {
 				chatActionError = null
 				clearSession = true
@@ -1420,7 +1404,7 @@ fun ChatSurface(
 	val hasComposerContent = draft.isNotBlank() || draftImages.isNotEmpty() || draftExternalContexts.isNotEmpty()
 	val stopAction = running && !hasComposerContent
 	fun performComposerAction() {
-		if (activeLocked) return
+		if (activeLocked || historyError != null) return
 		if (composerBlockedByPendingSend) {
 			sendFeedback = "Waiting for Clara to accept this message"
 			return
@@ -1487,6 +1471,11 @@ fun ChatSurface(
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 				)
 			}
+		} else if (historyError != null) {
+			Column(Modifier.weight(1f).fillMaxWidth().padding(28.dp), verticalArrangement = Arrangement.Center) {
+				Text("Conversation needs repair", style = MaterialTheme.typography.headlineSmall)
+				Text(historyError, color = MaterialTheme.colorScheme.error)
+			}
 		} else if (messages.isEmpty()) {
 			Column(
 				Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) { detectTapGestures { dismissInput() } }.padding(28.dp),
@@ -1507,10 +1496,7 @@ fun ChatSurface(
 				verticalArrangement = Arrangement.spacedBy(6.dp),
 			) {
 				items(messages.asReversed(), key = { it.id }) { message ->
-					val contextSummary = message.contextSummary
-					if (contextSummary != null) {
-						ContextSummaryDivider(contextSummary.sourceMessageCount)
-					} else ChatMessageRow(
+					ChatMessageRow(
 						repository = repository,
 						message = message,
 						imageActions = attachmentActions,
@@ -1742,7 +1728,7 @@ fun ChatSurface(
 		) {
 			IconButton(
 				onClick = { dismissInput(); showAttachmentSources = true },
-				enabled = !activeLocked && activeUpload == null && !composerBlockedByPendingSend,
+				enabled = !activeLocked && historyError == null && activeUpload == null && !composerBlockedByPendingSend,
 			) {
 				if (activeUpload != null) CircularProgressIndicator(Modifier.size(24.dp))
 				else Icon(Icons.Outlined.AttachFile, contentDescription = "Attach files")
@@ -1772,7 +1758,7 @@ fun ChatSurface(
 					{ Text(voiceStatus.preview, modifier = Modifier.semantics { contentDescription = "Live voice transcript" }) }
 				} else null,
 				value = if (activeLocked) "" else draft,
-				enabled = !activeLocked && !composerBlockedByPendingSend,
+				enabled = !activeLocked && historyError == null && !composerBlockedByPendingSend,
 				onValueChange = {
 					draft = it
 					composerRevision += 1
@@ -1829,7 +1815,7 @@ fun ChatSurface(
 			FilledIconButton(
 				onClick = ::performComposerAction,
 				enabled =
-					!activeLocked && !composerBlockedByPendingSend &&
+					!activeLocked && historyError == null && !composerBlockedByPendingSend &&
 						(if (stopAction) active != null else hasComposerContent && pendingUploads.isEmpty()),
 			) {
 				if (stopAction) Icon(Icons.Outlined.StopCircle, contentDescription = "Stop Clara")
@@ -2399,24 +2385,6 @@ fun ChatSurface(
 			},
 			confirmButton = {},
 			dismissButton = { TextButton(onClick = { chatActionError = null; agentDialog = false }) { Text("Cancel") } },
-		)
-	}
-}
-
-internal fun contextSummaryLabel(sourceMessageCount: Int): String =
-	"Earlier context compacted · $sourceMessageCount messages preserved"
-
-@Composable
-private fun ContextSummaryDivider(sourceMessageCount: Int) {
-	Row(
-		Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-			.semantics { contentDescription = "Context summary boundary" },
-		horizontalArrangement = Arrangement.Center,
-	) {
-		Text(
-			contextSummaryLabel(sourceMessageCount),
-			style = MaterialTheme.typography.labelSmall,
-			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
 	}
 }
