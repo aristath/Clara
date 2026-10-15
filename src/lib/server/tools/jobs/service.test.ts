@@ -490,3 +490,45 @@ it("cancels a run without loading already-delivered results from history", async
 	expect(executor.store.getMetadata(job.id)?.status).toBe("cancelled")
 	expect(executor.store.getMetadata(old.id)?.status).toBe("succeeded")
 })
+
+it("allows waiting playbooks to coordinate without consuming ordinary tool worker slots", async () => {
+	let finish!: () => void
+	const childDone = new Promise<void>((done) => {
+		finish = done
+	})
+	const parents = await Promise.all(
+		Array.from({ length: 8 }, (_, index) =>
+			service.dispatchToolJob({
+				name: "run_playbook",
+				args: {},
+				callId: `parent-${index}`,
+				mode: "async",
+				owner,
+				resources: [],
+				dependencies: [],
+				execute: async () => {
+					await childDone
+					return { ok: true, text: "saved" }
+				},
+			}),
+		),
+	)
+	const child = await service.dispatchToolJob({
+		name: "read_file",
+		args: {},
+		callId: "child",
+		mode: "wait",
+		owner,
+		resources: [],
+		dependencies: [],
+		execute: () => {
+			finish()
+			return Promise.resolve({ ok: true, text: "child finished" })
+		},
+	})
+	finish()
+	expect(child.text).toBe("child finished")
+	expect(child.ok).toBe(true)
+	for (const parent of parents) expect((await service.waitForToolJob(parent.execution!.jobId)).ok).toBe(true)
+	await settle()
+})

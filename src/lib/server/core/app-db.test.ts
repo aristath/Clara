@@ -3,6 +3,39 @@ import { createAppDb } from "./app-db"
 import { initializeAppSchema } from "./app-db/schema"
 
 describe("createAppDb", () => {
+	it("round-trips structured and legacy inputs through durable queue recovery", () => {
+		const app = createAppDb(":memory:")
+		try {
+			const inputs = {
+				sources: [{ session_id: "chat", message_id: 7 }],
+				options: { flags: [true, null, 4] },
+				legacy: '[{"id":1}]',
+			}
+			app.enqueueWorkItem({
+				id: "structured",
+				scheduleId: "test",
+				playbookId: "capture",
+				runAsUserId: "user-1",
+				inputs,
+			})
+			app.createPlaybookRun({
+				id: "structured",
+				playbookId: "capture",
+				mode: "manual",
+				runAsUserId: "user-1",
+				inputs,
+				workItemId: "structured",
+			})
+			app.claimNextWorkItem()
+			app.markWorkItemRunning("structured")
+			app.recoverInterruptedWorkItems()
+			app.recoverInterruptedPlaybookRuns()
+			expect(app.getPlaybookRun("structured")?.inputs).toEqual(inputs)
+			expect(app.claimNextWorkItem()?.inputs).toEqual(inputs)
+		} finally {
+			app.db.close()
+		}
+	})
 	it("stores global app settings as JSON", () => {
 		const handle = createAppDb(":memory:")
 

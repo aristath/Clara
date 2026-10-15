@@ -38,7 +38,7 @@ export interface EnqueueManualPlaybookInput {
 	playbookId: string
 	playbookName: string
 	runAsUserId: string
-	inputs?: Record<string, string>
+	inputs?: PlaybookInputs
 	priority?: number
 	reasoningEffort?: string | null
 }

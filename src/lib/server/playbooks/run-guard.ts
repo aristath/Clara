@@ -57,10 +57,10 @@ export function getActivePlaybookRun(playbookId: string): ActivePlaybookRun | nu
 	return active ? publicRun(active) : null
 }
 
-export function abortActivePlaybookRun(playbookId: string): boolean {
+export function abortActivePlaybookRun(playbookId: string, reason?: unknown): boolean {
 	const active = activeRuns.get(playbookId)
 	if (!active?.abort || active.abort.signal.aborted) return false
-	active.abort.abort()
+	active.abort.abort(reason)
 	return true
 }
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { firstNonEmpty } from "@clara/shared"
+import { firstNonEmpty, normalizePlaybookInputs } from "@clara/shared"
 import { encodeJson, mapPlaybookRun, mapPlaybookRunEvent, mapPlaybookRunStep } from "./mappers.ts"
 import type { AppStatements } from "./statements"
 import type {
@@ -17,9 +17,7 @@ import type {
 export function buildPlaybookRunsStore(stmts: AppStatements) {
 	function createPlaybookRun(input: PlaybookRunInput, now = Date.now()): PlaybookRun {
 		const id = input.id ?? randomUUID()
-		const inputs = Object.fromEntries(
-			Object.entries(input.inputs ?? {}).map(([key, value]) => [key, String(value)]),
-		)
+		const inputs = normalizePlaybookInputs(input.inputs) ?? {}
 		stmts.createPlaybookRun.run({
 			id,
 			playbookId: input.playbookId,

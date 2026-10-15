@@ -1,3 +1,4 @@
+import { RuntimeShutdownError } from "../core/shutdown"
 import { getPlaybook } from "./definitions"
 import { loadSettings } from "../core/settings"
 import { startRunLog } from "../observability/run-logs"
@@ -147,7 +148,8 @@ async function runQueuedPlaybook(item: WorkItem) {
 				error = err instanceof Error ? err.message : String(err)
 				console.error(`Queued ${runKey} crashed:`, error)
 			} finally {
-				getAppHandle().finishWorkItem(item.id, status, error)
+				if (!(abort.signal.reason instanceof RuntimeShutdownError))
+					getAppHandle().finishWorkItem(item.id, status, error)
 				const hookId = settings.postRunHook?.playbookId
 				const runLogId = logger?.runId
 				if (runLogId && hookId && hookId !== playbook.id && !isManualPlaybookScheduleId(item.scheduleId)) {
@@ -224,7 +226,7 @@ export function wakePlaybookQueue() {
 }
 export async function stopPlaybookQueue(): Promise<void> {
 	stopping = true
-	for (const run of listActivePlaybookRuns()) abortActivePlaybookRun(run.playbookId)
+	for (const run of listActivePlaybookRuns()) abortActivePlaybookRun(run.playbookId, new RuntimeShutdownError())
 	await Promise.allSettled([startPromise, pumping].filter((value) => value !== null))
 	started = false
 }

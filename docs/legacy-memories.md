@@ -23,14 +23,17 @@ model-facing metadata and are not copied into original account text.
 {
   "playbook_id": "capture-legacy-memory",
   "inputs": {
-    "sources": "[{\"session_id\":\"conversation-id\",\"message_id\":123},{\"session_id\":\"conversation-id\",\"message_id\":127}]"
+    "sources": [
+      { "session_id": "conversation-id", "message_id": 123 },
+      { "session_id": "conversation-id", "message_id": 127 }
+    ]
   }
 }
 ```
 
-Call `run_playbook`, then `read_playbook_run` with the returned run ID until it
-finishes. An initial run receipt means accepted, not saved. The successful final
-result includes the memory ID, title, absolute file path, recording timestamp,
+Call `run_playbook` once. The default blocking call returns after verified
+persistence; no status polling is needed. Explicit async acceptance remains
+distinct from saving. The successful final result includes the memory ID, title, absolute file path, recording timestamp,
 and `replayed` flag. Read the saved file using `read_file` at that path.
 
 Only selected final user messages are included, in supplied order. Preparation
@@ -51,8 +54,8 @@ If no chat references are available, supply the account itself:
 }
 ```
 
-Supply **either** `account` **or** `sources`. Playbook inputs are scalar values;
-encode the source array as a JSON string. Unsourced accounts preserve exactly
+Supply **either** `account` **or** `sources`. Playbook inputs accept ordinary structured JSON;
+pass the source array directly. Unsourced accounts preserve exactly
 the supplied input, but cannot verify that it matches earlier chat testimony.
 Files label this distinction. The playbook declares these inputs verbatim so
 literal path shorthand in a story is not expanded.

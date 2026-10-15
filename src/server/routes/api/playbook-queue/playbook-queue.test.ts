@@ -66,7 +66,7 @@ describe("/api/playbook-queue", () => {
 		expect(res.status).toBe(201)
 		expect(enqueuePlaybookRunMock).toHaveBeenCalledWith({
 			playbook: "worker",
-			inputs: { symbol: "AIR.EU", rank: "7", entities: '["Mary","John"]' },
+			inputs: { symbol: "AIR.EU", rank: 7, entities: ["Mary", "John"] },
 			title: "Generate queries for AIR.EU",
 			dedupeKey: "worker:AIR.EU",
 			priority: 3,
@@ -76,7 +76,7 @@ describe("/api/playbook-queue", () => {
 			ok: true,
 			item: {
 				playbookId: "worker",
-				inputs: { symbol: "AIR.EU", rank: "7", entities: '["Mary","John"]' },
+				inputs: { symbol: "AIR.EU", rank: 7, entities: ["Mary", "John"] },
 				dedupeKey: "worker:AIR.EU",
 			},
 		})
@@ -108,11 +108,11 @@ describe("/api/playbook-queue", () => {
 		expect(ensurePlaybookQueueStartedMock).not.toHaveBeenCalled()
 	})
 
-	it("rejects object-valued playbook inputs instead of stringifying them", async () => {
+	it("rejects a non-object playbook input envelope", async () => {
 		await expect(
 			postJson({
 				playbook: "worker",
-				inputs: { payload: { nested: true } },
+				inputs: ["invalid root"],
 			}),
 		).rejects.toMatchObject({ status: 400 })
 

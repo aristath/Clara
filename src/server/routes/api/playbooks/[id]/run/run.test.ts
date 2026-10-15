@@ -4,6 +4,7 @@ import type { EnqueueManualPlaybookInput } from "$lib/server/playbooks/queue"
 async function loadRoute(runAs?: "caller" | "global") {
 	vi.resetModules()
 	const createPlaybookRun = vi.fn()
+	const getPlaybookRun = vi.fn((): unknown => null)
 	const enqueueManualPlaybookRun = vi.fn((input: EnqueueManualPlaybookInput) => ({
 		id: input.id,
 		playbookId: input.playbookId,
@@ -43,6 +44,7 @@ async function loadRoute(runAs?: "caller" | "global") {
 		getAppHandle: () => ({
 			db: { transaction: (fn: () => unknown) => fn },
 			createPlaybookRun,
+			getPlaybookRun,
 			getActiveWorkItemForPlaybook,
 			finishWorkItem,
 			updatePlaybookRun,
@@ -54,6 +56,7 @@ async function loadRoute(runAs?: "caller" | "global") {
 		route,
 		guard,
 		createPlaybookRun,
+		getPlaybookRun,
 		enqueueManualPlaybookRun,
 		getActiveWorkItemForPlaybook,
 		finishWorkItem,
@@ -73,6 +76,25 @@ afterEach(() => {
 })
 
 describe("/api/playbooks/[id]/run", () => {
+	it("reattaches to an accepted run after interruption without enqueueing another capture", async () => {
+		const { createPlaybookRun, getPlaybookRun, enqueueManualPlaybookRun } = await loadRoute("caller")
+		const { startManualPlaybookRun } = await import("$lib/server/playbooks/manual-runs")
+		const request = {
+			runId: "accepted-job",
+			playbookId: "daily-research",
+			triggeringUserId: "user-1",
+			body: { inputs: { sources: [{ session_id: "chat", message_id: 7 }] } },
+		}
+		expect(await startManualPlaybookRun(request)).toEqual({ playbookRunId: "accepted-job" })
+		getPlaybookRun.mockReturnValue(createPlaybookRun.mock.calls[0][0])
+		expect(await startManualPlaybookRun(request)).toEqual({ playbookRunId: "accepted-job" })
+		expect(createPlaybookRun).toHaveBeenCalledOnce()
+		expect(enqueueManualPlaybookRun).toHaveBeenCalledOnce()
+		await expect(startManualPlaybookRun({ ...request, body: { inputs: { different: true } } })).rejects.toThrow(
+			"identity conflicts",
+		)
+	})
+
 	it("persists and queues caller context, using authenticated identity rather than body overrides", async () => {
 		const { route, createPlaybookRun, enqueueManualPlaybookRun, runWithUserContext } = await loadRoute("caller")
 		await route.POST({
@@ -122,7 +144,7 @@ describe("/api/playbooks/[id]/run", () => {
 				runAsUserId: "clara",
 				title: "Daily Research",
 				status: "queued",
-				inputs: { symbol: "AIR.EU", entities: '["Mary","John"]' },
+				inputs: { symbol: "AIR.EU", entities: ["Mary", "John"] },
 				workItemId: expect.any(String) as unknown,
 			}),
 			expect.any(Number),
@@ -133,7 +155,7 @@ describe("/api/playbooks/[id]/run", () => {
 				playbookId: "daily-research",
 				playbookName: "Daily Research",
 				runAsUserId: "clara",
-				inputs: { symbol: "AIR.EU", entities: '["Mary","John"]' },
+				inputs: { symbol: "AIR.EU", entities: ["Mary", "John"] },
 				reasoningEffort: "xhigh",
 			}),
 			expect.any(Number),
@@ -169,7 +191,7 @@ describe("/api/playbooks/[id]/run", () => {
 		}
 	})
 
-	it("rejects object-valued manual run inputs instead of stringifying them", async () => {
+	it("rejects a non-object manual input envelope", async () => {
 		const { route, createPlaybookRun, enqueueManualPlaybookRun } = await loadRoute()
 
 		await expect(
@@ -177,7 +199,7 @@ describe("/api/playbooks/[id]/run", () => {
 				params: { id: "daily-research" },
 				request: new Request("http://test/api/playbooks/daily-research/run", {
 					method: "POST",
-					body: JSON.stringify({ inputs: { payload: { nested: true } } }),
+					body: JSON.stringify({ inputs: ["invalid root"] }),
 					headers: { "content-type": "application/json" },
 				}),
 			} as unknown as Parameters<typeof route.POST>[0]),

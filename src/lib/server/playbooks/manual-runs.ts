@@ -1,3 +1,4 @@
+import type { PlaybookInputs } from "@clara/shared"
 import { getAppHandle } from "../core/app-db"
 import { loadSettings } from "../core/settings"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
@@ -37,6 +38,8 @@ export class ManualPlaybookRunError extends Error {
 
 export interface ManualPlaybookRunRequest {
 	playbookId: string
+	/** Stable identity from the accepted tool job, for restart-safe attachment. */
+	runId?: string
 	triggeringUserId?: string
 	runAsUserId?: string
 	body?: unknown
@@ -74,13 +77,27 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 
 	const body = isRecord(request.body) ? request.body : {}
 	const reasoningEffort = resolveReasoningEffort(settings, body.reasoning_effort) ?? null
-	let inputs: Record<string, string> | undefined
+	let inputs: PlaybookInputs | undefined
 	try {
 		inputs = normalizePlaybookInputs(body.inputs)
 	} catch (err) {
 		throw new ManualPlaybookRunError(400, err instanceof Error ? err.message : "inputs must be an object")
 	}
 	const app = getAppHandle()
+	const existing = request.runId ? app.getPlaybookRun(request.runId) : null
+	if (existing) {
+		if (
+			existing.playbookId !== playbookId ||
+			existing.runAsUserId !== runAsUserId ||
+			existing.triggeringUserId !== triggeringUserId ||
+			JSON.stringify(existing.inputs) !== JSON.stringify(inputs ?? {}) ||
+			(body.reasoning_effort !== undefined && existing.reasoningEffort !== reasoningEffort)
+		)
+			throw new ManualPlaybookRunError(409, "Accepted playbook run identity conflicts with this request")
+		await ensurePlaybookQueueStarted()
+		wakePlaybookQueue()
+		return { playbookRunId: existing.id }
+	}
 	const activeRun = getActivePlaybookRun(playbookId)
 	if (activeRun) throw new ManualPlaybookRunError(409, playbookAlreadyRunningMessage(activeRun))
 	const activeWork = app.getActiveWorkItemForPlaybook(playbookId)
@@ -92,7 +109,7 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 	}
 
 	await ensurePlaybookQueueStarted()
-	const playbookRunId = crypto.randomUUID()
+	const playbookRunId = request.runId ?? crypto.randomUUID()
 	try {
 		const now = Date.now()
 		app.db.transaction(() => {
@@ -140,8 +157,9 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 	}
 }
 
-export function cancelManualPlaybookRun(playbookId: string): boolean {
+export function cancelManualPlaybookRun(playbookId: string, expectedRunId?: string): boolean {
 	const streamId = activeStreamIdForPlaybook(playbookId)
+	if (expectedRunId && streamId !== expectedRunId) return false
 	const entry = streamId ? getLiveRunStream(streamId) : undefined
 	const abortedActive = abortActivePlaybookRun(playbookId)
 	const abortedLive = Boolean(entry?.status === "running")

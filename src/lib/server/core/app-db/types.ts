@@ -1,3 +1,4 @@
+import type { PlaybookInputs } from "@clara/shared"
 export type WorkQueueStatus = "queued" | "claimed" | "running" | "done" | "error" | "cancelled"
 export type PlaybookRunMode = "manual" | "scheduled" | "queued"
 export type PlaybookRunStatus = "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted"
@@ -18,7 +19,7 @@ export interface WorkItemInput {
 	playbookId: string
 	runAsUserId: string
 	title?: string | null
-	inputs?: Record<string, string>
+	inputs?: PlaybookInputs
 	dedupeKey?: string | null
 	priority?: number
 	eligibleAt?: number
@@ -36,7 +37,7 @@ export interface WorkItem {
 	playbookId: string
 	runAsUserId: string
 	title: string | null
-	inputs: Record<string, string>
+	inputs: PlaybookInputs
 	dedupeKey: string | null
 	priority: number
 	reasoningEffort: string | null
@@ -60,7 +61,7 @@ export interface PlaybookRunInput {
 	runAsUserId: string
 	title?: string | null
 	status?: PlaybookRunStatus
-	inputs?: Record<string, string>
+	inputs?: PlaybookInputs
 	workItemId?: string | null
 }
 
@@ -87,7 +88,7 @@ export interface PlaybookRun {
 	title: string | null
 	status: PlaybookRunStatus
 	currentStepId: string | null
-	inputs: Record<string, string>
+	inputs: PlaybookInputs
 	outputArtifacts: unknown[]
 	error: string | null
 	workItemId: string | null

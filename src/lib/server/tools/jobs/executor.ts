@@ -1,3 +1,4 @@
+import { RuntimeShutdownError } from "../../core/shutdown"
 import { errorMessage } from "@clara/shared"
 import type { ToolResult } from "../types"
 import { ToolJobStore, terminalJobStatuses, type ToolJob, type ToolJobMetadata, type ExternalJob } from "./store"
@@ -167,6 +168,12 @@ export class ToolJobExecutor {
 				)
 		} catch (error) {
 			if (job.status === "pending" && signal.aborted) return
+			if (
+				job.name === "run_playbook" &&
+				signal.reason instanceof RuntimeShutdownError &&
+				!this.store.getMetadata(job.id)?.cancelRequested
+			)
+				return
 			this.store.finish(job.id, signal.aborted ? "cancelled" : "failed", { ok: false, text: errorMessage(error) })
 		}
 	}
@@ -221,7 +228,7 @@ export class ToolJobExecutor {
 	}
 	async shutdown(): Promise<void> {
 		this.stopped = true
-		for (const item of this.active.values()) item.abort.abort()
+		for (const item of this.active.values()) item.abort.abort(new RuntimeShutdownError())
 		await Promise.allSettled([...this.active.values()].map((item) => item.promise))
 		if (this.store.db.open)
 			for (const job of this.store.listMetadata())

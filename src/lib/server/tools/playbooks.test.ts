@@ -1,3 +1,4 @@
+import { RuntimeShutdownError } from "../core/shutdown"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const startManualPlaybookRunMock = vi.hoisted(() => vi.fn(() => Promise.resolve({ playbookRunId: "run-123" })))
@@ -37,6 +38,7 @@ const appMock = vi.hoisted(() => ({
 
 vi.mock("../playbooks/manual-runs", () => ({
 	startManualPlaybookRun: startManualPlaybookRunMock,
+	cancelManualPlaybookRun: vi.fn(),
 }))
 
 vi.mock("../playbooks/definitions", () => ({
@@ -62,11 +64,20 @@ function playbookTool(name: string) {
 
 describe("playbook tools", () => {
 	beforeEach(() => {
+		vi.clearAllMocks()
 		startManualPlaybookRunMock.mockClear()
 		listPlaybooksMock.mockClear()
 		getPlaybookByNameMock.mockClear()
 		appMock.getPlaybookRun.mockReset()
-		appMock.listPlaybookRunEvents.mockReset()
+		appMock.listPlaybookRunEvents.mockReset().mockReturnValue([])
+		appMock.getPlaybookRun.mockReturnValue({
+			id: "run-123",
+			playbookId: "rate-security",
+			title: "Rate Security",
+			status: "succeeded",
+			currentStepId: null,
+			error: null,
+		})
 	})
 
 	it("lists configured playbooks", async () => {
@@ -100,28 +111,119 @@ describe("playbook tools", () => {
 		expect(startManualPlaybookRunMock).toHaveBeenCalledWith({
 			playbookId: "rate-security",
 			triggeringUserId: "user-1",
+			runId: undefined,
 			body: {
-				inputs: { symbol: "EXAMPLE.US", refresh: "true", limit: "3", entities: '["Mary","Τζον"]' },
+				inputs: { symbol: "EXAMPLE.US", refresh: true, limit: 3, entities: ["Mary", "Τζον"] },
 				reasoning_effort: "xhigh",
 			},
 		})
 		if (typeof result === "string") throw new Error("expected a structured tool result, got a string")
 		if (tool.definition.type !== "function") throw new Error("expected a function tool")
 		expect(tool.definition.function.parameters).toMatchObject({
-			properties: {
-				inputs: {
-					additionalProperties: {
-						anyOf: expect.arrayContaining([{ type: "array", items: { type: "string" } }]) as unknown[],
-					},
-				},
-			},
+			properties: { inputs: { additionalProperties: {} } },
 		})
 		expect(result.ok).toBe(true)
 		expect(result.data).toMatchObject({
 			runId: "run-123",
 			playbookId: "rate-security",
-			status: "queued",
+			status: "succeeded",
+			final: true,
 		})
+	})
+
+	it("waits for completion using the accepted job identity, with no status-call round trip", async () => {
+		vi.useFakeTimers()
+		try {
+			let status = "queued"
+			appMock.getPlaybookRun.mockImplementation(() => ({ id: "run-123", playbookId: "rate-security", status }))
+			const tool = await playbookTool("run_playbook")
+			let finished = false
+			const result = Promise.resolve(
+				tool.execute(
+					{ playbook_id: "rate-security", inputs: { sources: [{ session_id: "chat", message_id: 7 }] } },
+					{ parentJobId: "accepted-job" },
+				),
+			).then((value) => {
+				finished = true
+				return value
+			})
+			await vi.advanceTimersByTimeAsync(301_000)
+			expect(finished).toBe(false)
+			expect(startManualPlaybookRunMock).toHaveBeenCalledExactlyOnceWith(
+				expect.objectContaining({
+					runId: "accepted-job",
+					body: expect.objectContaining({
+						inputs: { sources: [{ session_id: "chat", message_id: 7 }] },
+					}) as unknown,
+				}),
+			)
+			status = "succeeded"
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(await result).toMatchObject({ ok: true, data: { status: "succeeded", final: true } })
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+	it("reports pending reads as successful observations and terminal failures as failures", async () => {
+		const tool = await playbookTool("read_playbook_run")
+		for (const status of ["queued", "running", "waiting", "failed", "cancelled", "interrupted"]) {
+			appMock.getPlaybookRun.mockReturnValue({ id: "run-123", status, error: "failure" })
+			expect(await tool.execute({ run_id: "run-123" })).toMatchObject({
+				ok: ["queued", "running", "waiting"].includes(status),
+				data: { status },
+			})
+		}
+	})
+	it("cancels only its own durable run when the waiting tool is explicitly aborted", async () => {
+		const { cancelManualPlaybookRun } = await import("../playbooks/manual-runs")
+		appMock.getPlaybookRun.mockReturnValue({ id: "run-123", status: "running" })
+		const controller = new AbortController()
+		const tool = await playbookTool("run_playbook")
+		const result = Promise.resolve(tool.execute({ playbook_id: "rate-security" }, { signal: controller.signal }))
+		const rejected = expect(result).rejects.toThrow()
+		await Promise.resolve()
+		await Promise.resolve()
+		await Promise.resolve()
+		controller.abort()
+		await rejected
+		expect(cancelManualPlaybookRun).toHaveBeenCalledWith("rate-security", "run-123")
+	})
+
+	it("detaches a shutdown waiter without explicitly cancelling its accepted run", async () => {
+		const { cancelManualPlaybookRun } = await import("../playbooks/manual-runs")
+		appMock.getPlaybookRun.mockReturnValue({ id: "run-123", status: "running" })
+		const controller = new AbortController()
+		const tool = await playbookTool("run_playbook")
+		const pending = Promise.resolve(tool.execute({ playbook_id: "rate-security" }, { signal: controller.signal }))
+		const rejected = expect(pending).rejects.toThrow()
+		await Promise.resolve()
+		await Promise.resolve()
+		await Promise.resolve()
+		controller.abort(new RuntimeShutdownError())
+		await rejected
+		expect(cancelManualPlaybookRun).not.toHaveBeenCalled()
+	})
+
+	it("rejects a queue wait inside a parent playbook and directs it to the existing nested helper", async () => {
+		const tool = await playbookTool("run_playbook")
+		await expect(tool.execute({ playbook_id: "rate-security" }, { playbookId: "parent" })).rejects.toThrow(
+			"runPlaybook() helper",
+		)
+		expect(startManualPlaybookRunMock).not.toHaveBeenCalled()
+	})
+
+	it("returns proven completion if cancellation races with an already completed save", async () => {
+		let status = "running"
+		appMock.getPlaybookRun.mockImplementation(() => ({ id: "run-123", status }))
+		const controller = new AbortController()
+		const tool = await playbookTool("run_playbook")
+		const pending = Promise.resolve(tool.execute({ playbook_id: "rate-security" }, { signal: controller.signal }))
+		await Promise.resolve()
+		await Promise.resolve()
+		await Promise.resolve()
+		status = "succeeded"
+		controller.abort()
+		expect(await pending).toMatchObject({ ok: true, data: { status: "succeeded", final: true } })
 	})
 
 	it("reads a durable playbook run status and final output", async () => {

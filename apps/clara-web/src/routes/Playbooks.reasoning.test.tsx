@@ -145,12 +145,12 @@ it("sends native entities arrays and scalar controls from the run form", async (
 
 it("shows invalid input without starting or stopping an existing stream", async () => {
 	const start = await mount([])
-	setInputs('{"entities":[1]}')
+	setInputs('["invalid input envelope"]')
 	const run = [...view!.container.querySelectorAll("button")].find((node) => node.textContent === "Run")!
 	await act(async () => {
 		run.click()
 		await new Promise((resolve) => setTimeout(resolve, 0))
 	})
 	expect(start).not.toHaveBeenCalled()
-	expect(view!.container.textContent).toContain("inputs.entities")
+	expect(view!.container.textContent).toContain("inputs must be an object")
 })

@@ -335,6 +335,7 @@ export function createRunToolExposure(input: {
 				execute:
 					(mode === "wait" &&
 						!workflowNames.has(name) &&
+						name !== "run_playbook" &&
 						name !== "propose_identity_edit" &&
 						name !== "generate_comic_strip") ||
 					name === "set_status"
