@@ -47,7 +47,7 @@ They cannot be submitted asynchronously or wait behind job dependencies.
 
 ## Continuation and user control
 
-Accepted work is linked durably through `tool_jobs.owner.goalId`. The normal
+Accepted work is linked durably through each saved job's `owner.goalId`. The normal
 message queue checks saved job metadata once per second. A waiting goal resumes
 when all selected dependencies become terminal, including failed/unknown outcomes
 that need inspection. Completion-before-wait races are safe. Runnable saved goals
