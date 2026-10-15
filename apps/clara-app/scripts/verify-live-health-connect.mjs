@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import Database from "better-sqlite3"
+import { findPairedPhone } from "./paired-phone.mjs"
 import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -12,26 +13,16 @@ const externalClientRecordId = requiredEnv("CLARA_HEALTH_EXTERNAL_RECORD", /^[a-
 const expectedSteps = Number(requiredEnv("CLARA_HEALTH_STEPS", /^[0-9]+$/))
 const fixturePackage = "clara.app.healthfixture"
 const claraDir = join(homedir(), ".clara")
-const appDb = new Database(join(claraDir, "app.sqlite"), { readonly: true })
-const deviceQuery = appDb.prepare(
-	`SELECT pubkey FROM paired_devices
-	 WHERE label = ? AND user = ? AND (created_at >= ? OR last_seen >= ?) AND revoked = 0
-	 ORDER BY MAX(created_at, COALESCE(last_seen, 0)) DESC LIMIT 1`,
-)
 
 let pubkey = null
-try {
-	await waitUntil(
-		() => {
-			pubkey = deviceQuery.get(label, user, startedAt, startedAt)?.pubkey ?? null
-			return typeof pubkey === "string" && pubkey.length > 0
-		},
-		180_000,
-		"The live Health Connect phone did not pair in time",
-	)
-} finally {
-	appDb.close()
-}
+await waitUntil(
+	() => {
+		pubkey = findPairedPhone(claraDir, label, user, startedAt) ?? null
+		return typeof pubkey === "string" && pubkey.length > 0
+	},
+	180_000,
+	"The live Health Connect phone did not pair in time",
+)
 
 const sessions = new Database(join(claraDir, "users", user, ".state.sqlite"))
 const preferenceQuery = sessions.prepare(

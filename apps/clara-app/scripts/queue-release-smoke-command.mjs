@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import Database from "better-sqlite3"
+import { findPairedPhone } from "./paired-phone.mjs"
 import { randomUUID } from "node:crypto"
 import { mkdir, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
@@ -13,21 +14,15 @@ const commandKind = process.env.CLARA_SMOKE_COMMAND?.trim() || "call"
 if (!["call", "message", "timer", "volume", "clipboard", "document"].includes(commandKind))
 	throw new Error("CLARA_SMOKE_COMMAND is invalid")
 const claraDir = join(homedir(), ".clara")
-const appDb = new Database(join(claraDir, "app.sqlite"), { readonly: true })
-const deviceQuery = appDb.prepare(
-	`SELECT pubkey FROM paired_devices
-	 WHERE label = ? AND user = ? AND (created_at >= ? OR last_seen >= ?) AND revoked = 0
-	 ORDER BY MAX(created_at, COALESCE(last_seen, 0)) DESC LIMIT 1`,
-)
 
 let pubkey = null
 const pairingDeadline = Date.now() + 120_000
 while (Date.now() < pairingDeadline) {
-	pubkey = deviceQuery.get(label, user, startedAt, startedAt)?.pubkey ?? null
+	pubkey = findPairedPhone(claraDir, label, user, startedAt) ?? null
 	if (typeof pubkey === "string" && pubkey.length > 0) break
 	await delay(250)
 }
-appDb.close()
+
 if (!pubkey) throw new Error("The release-smoke phone did not pair in time")
 
 const sessions = new Database(join(claraDir, "users", user, ".state.sqlite"))

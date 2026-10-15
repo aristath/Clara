@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { securityFiles } from "../core/security-records"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { AppHandle } from "$lib/server/core/app-db"
 import { createAppDb } from "$lib/server/core/app-db"
@@ -19,12 +23,14 @@ const PHONE_KEY = "phone-context-tools-public-key"
 const LOCATION_ID = "11111111-1111-4111-8111-111111111111"
 
 describe("phone context tools", () => {
+	let securityRoot: string
 	let app: AppHandle
 	let userDb: ReturnType<typeof createUserStateDb>
 	let phoneId: number
 
 	beforeEach(() => {
-		app = createAppDb(":memory:")
+		securityRoot = mkdtempSync(join(tmpdir(), "clara-phone-context-security-"))
+		app = createAppDb(":memory:", securityRoot)
 		userDb = createUserStateDb(":memory:")
 		phoneId = app.registerDevice(PHONE_KEY, "Nothing Phone", "user-1")!
 		configurePhoneContext(
@@ -46,6 +52,7 @@ describe("phone context tools", () => {
 
 	afterEach(() => {
 		app.db.close()
+		rmSync(securityRoot, { recursive: true, force: true })
 		userDb.db.close()
 	})
 
@@ -123,7 +130,9 @@ describe("phone context tools", () => {
 
 	it("waits for a just-active phone and returns the bounded fresh reading", async () => {
 		let now = 1_000_000
-		app.db.prepare(`UPDATE paired_devices SET last_seen = ? WHERE id = ?`).run(now, phoneId)
+		securityFiles(securityRoot).updateDevices((record) => {
+			record.devices.find((device) => device.id === phoneId)!.last_seen = now
+		})
 		let completed = false
 		const result = await currentPhoneLocationWithRefresh({ max_age_minutes: 5 }, "user-1", app, userDb.db, {
 			now: () => now,
@@ -191,7 +200,9 @@ describe("phone context tools", () => {
 
 	it("returns the phone's terminal collection failure instead of claiming a queued refresh", async () => {
 		let now = 2_000_000
-		app.db.prepare(`UPDATE paired_devices SET last_seen = ? WHERE id = ?`).run(now, phoneId)
+		securityFiles(securityRoot).updateDevices((record) => {
+			record.devices.find((device) => device.id === phoneId)!.last_seen = now
+		})
 		const result = await currentPhoneLocationWithRefresh({}, "user-1", app, userDb.db, {
 			now: () => now,
 			pollIntervalMs: 10,
@@ -218,7 +229,9 @@ describe("phone context tools", () => {
 	it("stops waiting at the bounded deadline while preserving the durable request", async () => {
 		let now = 3_000_000
 		let waited = 0
-		app.db.prepare(`UPDATE paired_devices SET last_seen = ? WHERE id = ?`).run(now, phoneId)
+		securityFiles(securityRoot).updateDevices((record) => {
+			record.devices.find((device) => device.id === phoneId)!.last_seen = now
+		})
 		const result = await currentPhoneLocationWithRefresh({}, "user-1", app, userDb.db, {
 			now: () => now,
 			pollIntervalMs: 25,

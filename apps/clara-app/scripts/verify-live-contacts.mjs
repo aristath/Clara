@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import Database from "better-sqlite3"
+import { findPairedPhone } from "./paired-phone.mjs"
 import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -12,21 +13,15 @@ const sentinel = requiredEnv("CLARA_CONTACT_SENTINEL", /^[a-zA-Z0-9 ._-]{1,200}$
 const createdDisplayName = `Clara automatic ${sentinel}`
 const startedAt = Number(requiredEnv("CLARA_CONTACT_STARTED_AT", /^[0-9]+$/))
 const claraDir = join(homedir(), ".clara")
-const appDb = new Database(join(claraDir, "app.sqlite"), { readonly: true })
-const deviceQuery = appDb.prepare(
-	`SELECT pubkey FROM paired_devices
-	 WHERE label = ? AND user = ? AND (created_at >= ? OR last_seen >= ?) AND revoked = 0
-	 ORDER BY MAX(created_at, COALESCE(last_seen, 0)) DESC LIMIT 1`,
-)
 
 let pubkey = null
 const pairingDeadline = Date.now() + 180_000
 while (Date.now() < pairingDeadline) {
-	pubkey = deviceQuery.get(label, user, startedAt, startedAt)?.pubkey ?? null
+	pubkey = findPairedPhone(claraDir, label, user, startedAt) ?? null
 	if (typeof pubkey === "string" && pubkey.length > 0) break
 	await delay(250)
 }
-appDb.close()
+
 if (!pubkey) throw new Error("The live Contacts phone did not pair in time")
 
 const sessions = new Database(join(claraDir, "users", user, ".state.sqlite"))

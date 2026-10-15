@@ -27,7 +27,7 @@ afterAll(() => {
 describe("paired devices store", () => {
 	it("registers, finds, repairs, and revokes devices", async () => {
 		const { createAppDb } = await import("$lib/server/core/app-db/index")
-		const app = createAppDb(join(dir, "devices-app.sqlite"))
+		const app = createAppDb(join(dir, "devices-app.sqlite"), join(dir, "device-security"))
 
 		const id = app.registerDevice("pub-1", "phone", "user-1")
 		expect(id).toBeTypeOf("number")
@@ -42,9 +42,8 @@ describe("paired devices store", () => {
 		expect(found?.label).toBe("phone")
 
 		// Token lookup (bridge auth path).
-		const row = app.db.prepare(`SELECT token FROM paired_devices WHERE pubkey = ?`).get("pub-1") as {
-			token: string
-		}
+		const { securityFiles } = await import("../core/security-records")
+		const row = securityFiles(join(dir, "device-security")).readDevices().devices[0]
 		expect(app.findDeviceByToken(row.token)?.pubkey).toBe("pub-1")
 
 		// Revoke: find returns null (live-only), list still shows it as revoked.
@@ -60,9 +59,7 @@ describe("paired devices store", () => {
 		const repaired = app.findDeviceByPubkey("pub-1")
 		expect(repaired?.label).toBe("phone-2")
 		expect(repaired?.revoked).toBe(false)
-		const newTokenRow = app.db.prepare(`SELECT token FROM paired_devices WHERE pubkey = ?`).get("pub-1") as {
-			token: string
-		}
+		const newTokenRow = securityFiles(join(dir, "device-security")).readDevices().devices[0]
 		expect(newTokenRow.token).not.toBe(row.token)
 
 		// Revoke-all.

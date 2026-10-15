@@ -19,6 +19,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Storage](storage.md) — shared/user databases, assets, memory, and backups.
 - [Interfaces](interfaces.md) — web navigation, Android, and shared clients.
 - [Users and authentication](users.md).
+- [Authentication storage and migration](authentication-storage.md).
 - [Operations](operations.md) — systemd/toolbox layout and dated service verification.
 - [Documentation maintenance](documentation.md) — required updates and drift checks.
 - [Future ideas](future-ideas.md) — exploratory directions for Clara as a friend and companion.
