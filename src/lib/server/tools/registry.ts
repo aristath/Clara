@@ -39,7 +39,7 @@ import { applyLlmStringsToToolDefinition } from "../llm/strings"
 import type { ToolCatalogItem } from "$lib/types/tools"
 import { normalizeToolArguments } from "./argument-normalization"
 import { toolExecutionPolicy } from "./execution-policy"
-import { releaseSlmForMedia } from "../integrations/slm"
+import { releaseGpuForMedia } from "../integrations/slm"
 
 export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types"
 
@@ -266,7 +266,7 @@ export async function callBuiltinTool(
 ): Promise<string | ToolResult | null> {
 	const tool = toolByName.get(name)
 	if (tool) {
-		if (name !== "call_slm" && toolExecutionPolicy(name).resource === "gpu") await releaseSlmForMedia(ctx?.signal)
+		if (name !== "call_slm" && toolExecutionPolicy(name).resource === "gpu") await releaseGpuForMedia(ctx?.signal)
 		const schema = tool.definition.type === "function" ? tool.definition.function.parameters : undefined
 		return await tool.execute(normalizeToolArguments(args, schema), ctx)
 	}

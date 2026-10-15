@@ -26,8 +26,7 @@
 		"mode": "wait"
 	},
 	"call_slm": {
-		"mode": "wait",
-		"resource": "gpu"
+		"mode": "wait"
 	},
 	"capability_groups": {
 		"mode": "wait"

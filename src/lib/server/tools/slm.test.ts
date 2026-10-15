@@ -1,83 +1,110 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { callBuiltinTool, getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
 import { executionResources, resolveExecutionMode } from "./execution-policy"
-import { releaseSlmForMedia } from "../integrations/slm"
+import { releaseGpuForMedia } from "../integrations/slm"
+
+vi.mock("../core/settings", async (original) => ({
+	...(await original<typeof import("../core/settings")>()),
+	loadSettings: vi.fn(() => Promise.resolve({ llmBaseUrl: "http://router.test/v1", llmApiKey: "test-key" })),
+}))
 
 afterEach(() => {
 	vi.unstubAllGlobals()
 	vi.unstubAllEnvs()
 })
 
-const answer = {
-	model: "qwen3.5-2b-mtp",
-	output: "These two paragraphs describe the same event.",
-	finish_reason: "stop",
-	usage: { prompt_tokens: 30, completion_tokens: 6 },
-	elapsed_ms: 120,
+function answer(output: string | null = "These paragraphs describe the same event.", model = "qwen3.5-2b-mtp") {
+	return {
+		model,
+		choices: [{ message: { content: output }, finish_reason: "stop" }],
+		usage: { prompt_tokens: 30, completion_tokens: 6 },
+	}
 }
 
-it("exposes a described synchronous tool using the shared media resource", () => {
+it("exposes a model-independent alias tool without assuming its GPU", () => {
 	const definition = getBuiltinToolDefinitions().find(
 		(tool) => tool.type === "function" && tool.function.name === "call_slm",
 	)
-	expect(definition?.type === "function" && definition.function.description).toContain("text unchanged")
+	expect(definition?.type === "function" && definition.function.description).toContain("slm alias")
 	expect(getBuiltinToolCatalog().find((tool) => tool.name === "call_slm")?.category).toBe("Models")
 	expect(resolveExecutionMode("call_slm", {}, {})).toBe("wait")
-	expect(executionResources("call_slm", {}, "one")).toEqual(executionResources("generate_image", {}, "two"))
+	expect(executionResources("call_slm", {}, "one")).toEqual([])
 })
 
-it("forwards caller controls without adding task or format defaults", async () => {
-	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(answer))
+it("uses OpenAI chat completions and the alias with normalized caller controls", async () => {
+	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(answer()))
 	vi.stubGlobal("fetch", fetch)
-	vi.stubEnv("SLM_BASE_URL", "http://127.0.0.1:18897/")
-	const result = await callBuiltinTool("call_slm", {
-		prompt: "Write a poem",
-		system_prompt: "Answer in Greek",
-		max_tokens: "8192",
-		temperature: "0.7",
-		thinking: "true",
-	})
-	expect(result).toMatchObject({ ok: true, data: answer })
-	expect(fetch).toHaveBeenCalledOnce()
+	vi.stubEnv("SLM_BASE_URL", "http://127.0.0.1:18080/v1/")
+	vi.stubEnv("SLM_API_KEY", "slm-test-key")
+	expect(
+		await callBuiltinTool("call_slm", {
+			prompt: "Write a poem",
+			system_prompt: "Answer in Greek",
+			max_tokens: "8192",
+			temperature: "0.7",
+			thinking: "true",
+		}),
+	).toMatchObject({ ok: true, data: { model: "qwen3.5-2b-mtp" } })
 	const [url, request] = fetch.mock.calls[0]
-	expect(url).toBe("http://127.0.0.1:18897/generate")
+	expect(url).toBe("http://127.0.0.1:18080/v1/chat/completions")
+	expect(request?.headers).toMatchObject({ authorization: "Bearer slm-test-key" })
 	expect(JSON.parse(request!.body as string)).toEqual({
-		prompt: "Write a poem",
-		system_prompt: "Answer in Greek",
+		model: "slm",
+		messages: [
+			{ role: "system", content: "Answer in Greek" },
+			{ role: "user", content: "Write a poem" },
+		],
+		stream: false,
 		max_tokens: 8192,
 		temperature: 0.7,
-		thinking: true,
+		chat_template_kwargs: { enable_thinking: true },
 	})
+})
+
+it("accepts alias retargeting to a different model family without changing the caller", async () => {
+	const fetch = vi
+		.fn<typeof globalThis.fetch>()
+		.mockResolvedValueOnce(Response.json(answer("First", "qwen-2b")))
+		.mockResolvedValueOnce(Response.json(answer("Second", "gemma-new")))
+	vi.stubGlobal("fetch", fetch)
+	for (const model of ["qwen-2b", "gemma-new"]) {
+		expect(await callBuiltinTool("call_slm", { prompt: "Compare these paragraphs" })).toMatchObject({
+			data: { model },
+		})
+	}
+	for (const [url, request] of fetch.mock.calls) {
+		expect(url).toBe("http://router.test/v1/chat/completions")
+		expect(JSON.parse(request!.body as string)).toEqual({
+			model: "slm",
+			messages: [{ role: "user", content: "Compare these paragraphs" }],
+			stream: false,
+		})
+	}
 })
 
 it.each(["ordinary prose", "name,score\nAlex,7\n", '{"unfinished":', "[]", "", "  yes\n"])(
-	"returns model text verbatim, including incomplete JSON and whitespace",
+	"returns model text verbatim",
 	async (output) => {
-		const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ ...answer, output }))
-		vi.stubGlobal("fetch", fetch)
-		expect(await callBuiltinTool("call_slm", { prompt: "Use whatever format I ask for" })).toMatchObject({
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(answer(output))))
+		expect(await callBuiltinTool("call_slm", { prompt: "Use my chosen format" })).toMatchObject({
 			data: { output },
 		})
-		expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({ prompt: "Use whatever format I ask for" })
 	},
 )
 
-it("returns partial output and reasoning instead of failing a token-limited call", async () => {
+it("returns empty content, reasoning and partial output without requiring usage metadata", async () => {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn().mockResolvedValue(
 			Response.json({
-				...answer,
-				output: "partial",
-				finish_reason: "length",
-				reasoning: "Working it out",
-				usage: { prompt_tokens: 10, completion_tokens: 0 },
+				model: "another-model",
+				choices: [{ message: { content: null, reasoning: "Working it out" }, finish_reason: "length" }],
 			}),
 		),
 	)
 	expect(await callBuiltinTool("call_slm", { prompt: "Think", thinking: true })).toMatchObject({
 		ok: true,
-		data: { output: "partial", finish_reason: "length", reasoning: "Working it out" },
+		data: { output: "", finish_reason: "length", reasoning: "Working it out" },
 	})
 })
 
@@ -96,70 +123,74 @@ it.each([
 })
 
 it.each([409, 422, 502])("reports HTTP %s without retrying", async (status) => {
-	const fetch = vi.fn().mockResolvedValue(Response.json({ detail: "failed" }, { status }))
+	const fetch = vi.fn().mockResolvedValue(Response.json({ error: "failed" }, { status }))
 	vi.stubGlobal("fetch", fetch)
-	await expect(callBuiltinTool("call_slm", { prompt: "judge" })).rejects.toThrow(
-		status === 409 ? /busy/ : new RegExp(String(status)),
-	)
+	await expect(callBuiltinTool("call_slm", { prompt: "Hello" })).rejects.toThrow(String(status))
 	expect(fetch).toHaveBeenCalledOnce()
 })
 
-it.each([
-	{ ...answer, model: "main-model" },
-	{ ...answer, output: { accept: true } },
-	{ ...answer, output: [] },
-	{ ...answer, usage: { prompt_tokens: -1, completion_tokens: 5 } },
-	{ ...answer, usage: { prompt_tokens: 1, completion_tokens: -1 } },
-	{ ...answer, elapsed_ms: null },
-])("rejects malformed backend success responses", async (value) => {
-	vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(value)))
-	await expect(callBuiltinTool("call_slm", { prompt: "judge" })).rejects.toThrow(/Invalid SLM response/)
-})
+it.each([{}, { choices: [] }, { choices: [{ message: { content: [] } }] }])(
+	"reports malformed OpenAI transport responses",
+	async (value) => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(value)))
+		await expect(callBuiltinTool("call_slm", { prompt: "Hello" })).rejects.toThrow(
+			/Invalid SLM chat-completions response/,
+		)
+	},
+)
 
-it("does not start a cancelled call and forwards cancellation during inference", async () => {
-	const fetch = vi.fn().mockImplementation(
-		(_url: string, options: RequestInit) =>
-			new Promise((_resolve, reject) => {
-				options.signal!.addEventListener("abort", () => reject(new Error("cancelled during inference")), {
-					once: true,
-				})
-			}),
-	)
+it("does not start cancelled calls and forwards cancellation during inference", async () => {
+	const fetch = vi
+		.fn()
+		.mockImplementation(
+			(_url: string, options: RequestInit) =>
+				new Promise((_resolve, reject) =>
+					options.signal!.addEventListener("abort", () => reject(new Error("cancelled")), { once: true }),
+				),
+		)
 	vi.stubGlobal("fetch", fetch)
 	const cancelled = new AbortController()
 	cancelled.abort(new Error("cancelled"))
-	await expect(callBuiltinTool("call_slm", { prompt: "judge" }, { signal: cancelled.signal })).rejects.toThrow(
+	await expect(callBuiltinTool("call_slm", { prompt: "Hello" }, { signal: cancelled.signal })).rejects.toThrow(
 		"cancelled",
 	)
 	expect(fetch).not.toHaveBeenCalled()
 	const controller = new AbortController()
-	const pending = callBuiltinTool("call_slm", { prompt: "judge" }, { signal: controller.signal })
-	controller.abort(new Error("cancelled during inference"))
-	await expect(pending).rejects.toThrow("cancelled during inference")
+	const pending = callBuiltinTool("call_slm", { prompt: "Hello" }, { signal: controller.signal })
+	// Settings are resolved before the transport starts.
+	await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+	controller.abort()
+	await expect(pending).rejects.toThrow("cancelled")
 })
 
-it("preserves large prompts and answers without imposing an inference deadline", async () => {
-	const prompt = "word ".repeat(262000)
-	const output = "x".repeat(300000)
-	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ ...answer, output }))
+it("preserves large prompts and answers with caller-controlled cancellation", async () => {
+	const prompt = "word ".repeat(262000),
+		output = "x".repeat(300000)
+	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(answer(output)))
 	vi.stubGlobal("fetch", fetch)
 	const controller = new AbortController()
 	expect(await callBuiltinTool("call_slm", { prompt }, { signal: controller.signal })).toMatchObject({
 		data: { output },
 	})
 	const request = fetch.mock.calls[0][1]!
-	expect(JSON.parse(request.body as string)).toEqual({ prompt })
+	expect(JSON.parse(request.body as string)).toMatchObject({
+		messages: [{ role: "user", content: prompt }],
+		model: "slm",
+	})
 	expect(request.signal).toBe(controller.signal)
 })
 
-it("releases idle model residency before media and rejects an unconfirmed handoff", async () => {
-	vi.stubEnv("SLM_BASE_URL", "http://127.0.0.1:8897")
-	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ resident: false }))
+it("requests configured idle GPU release and refuses to proceed when inference is active", async () => {
+	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ released: [] }))
 	vi.stubGlobal("fetch", fetch)
-	await releaseSlmForMedia()
-	expect(fetch).toHaveBeenCalledWith("http://127.0.0.1:8897/release", expect.objectContaining({ method: "POST" }))
-	fetch.mockResolvedValueOnce(Response.json({ resident: true }))
-	await expect(releaseSlmForMedia()).rejects.toThrow(/confirm GPU release/)
+	await releaseGpuForMedia()
+	expect(fetch).not.toHaveBeenCalled()
+	vi.stubEnv("INFERENCE_GPU_RELEASE_URL", "http://router.test/api/backends/sycl/release-idle")
+	await releaseGpuForMedia()
+	expect(fetch).toHaveBeenCalledWith(
+		"http://router.test/api/backends/sycl/release-idle",
+		expect.objectContaining({ method: "POST" }),
+	)
 	fetch.mockResolvedValueOnce(new Response(null, { status: 409 }))
-	await expect(releaseSlmForMedia()).rejects.toThrow(/409/)
+	await expect(releaseGpuForMedia()).rejects.toThrow(/409/)
 })
