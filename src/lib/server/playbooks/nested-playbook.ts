@@ -1,7 +1,8 @@
+import { persistPlaybookChange } from "./runtime-files/files"
 import { RuntimeShutdownError } from "../core/shutdown"
 import { createHash } from "node:crypto"
 import type { Settings } from "$lib/types/settings"
-import { getAppHandle } from "../core/app-db"
+import { getAppHandle } from "../core/app-store"
 import { currentUserId } from "../core/users"
 import { startRunLog } from "../observability/run-logs"
 import { getPlaybook, lintPlaybook } from "./definitions"
@@ -48,35 +49,33 @@ export async function runNestedPlaybook(request: {
 	)
 		throw new Error("Nested playbook definition, inputs, reasoning level, or execution user changed; cannot resume")
 	if (!existing) {
-		app.createPlaybookRun({
-			id,
-			playbookId: playbook.id,
-			playbookHash: hash,
-			reasoningEffort: request.reasoningEffort ?? null,
-			mode: "manual",
-			triggeringUserId: currentUserId(),
-			runAsUserId: currentUserId(),
-			title: playbook.name,
-			inputs,
-		})
-		app.appendPlaybookRunEvent(request.parentRunId, "child_run", {
-			runId: id,
-			playbookId: playbook.id,
-			callId: request.callId,
-		})
+		await persistPlaybookChange(() =>
+			app.withPlaybookTransaction(() => {
+				app.createPlaybookRun({
+					id,
+					playbookId: playbook.id,
+					playbookHash: hash,
+					reasoningEffort: request.reasoningEffort ?? null,
+					mode: "manual",
+					triggeringUserId: currentUserId(),
+					runAsUserId: currentUserId(),
+					title: playbook.name,
+					inputs,
+				})
+				app.appendPlaybookRunEvent(request.parentRunId, "child_run", {
+					runId: id,
+					playbookId: playbook.id,
+					callId: request.callId,
+				})
+			}),
+		)
 	}
 	const lastOutput = () => {
-		const events = app.listPlaybookRunEvents(id, 1_000_000)
-		for (let index = events.length - 1; index >= 0; index--) {
-			const event = events[index]
-			if (
-				event.eventType === "node:complete" &&
-				typeof (event.payload as { output?: unknown }).output === "string"
-			)
-				return (event.payload as { output: string }).output
-		}
-		throw new Error(`Nested playbook "${playbook.id}" has no completed output`)
+		const result = app.getPlaybookRunOutput(id)
+		if (!result) throw new Error(`Nested playbook "${playbook.id}" has no completed output`)
+		return result.output
 	}
+
 	if (existing?.status === "succeeded") return lastOutput()
 	if (existing && ["failed", "cancelled"].includes(existing.status))
 		throw new Error(existing.error ?? `Nested playbook "${playbook.id}" ${existing.status}`)

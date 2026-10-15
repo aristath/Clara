@@ -8,7 +8,7 @@ const appMock = vi.hoisted(() => ({
 const getChatRunRecordMock = vi.hoisted(() => vi.fn())
 const listChatRunEventsMock = vi.hoisted(() => vi.fn())
 
-vi.mock("$lib/server/core/app-db", () => ({
+vi.mock("$lib/server/core/app-store", () => ({
 	getAppHandle: () => appMock,
 }))
 

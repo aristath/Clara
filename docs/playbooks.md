@@ -950,14 +950,14 @@ or file/reference IDs to the conversation.
 
 The queue executes one playbook at a time, in priority order and then creation
 order. Requested work does not wait for the conversation model to become idle.
-Clara records queue items and durable runs in `app.sqlite`:
+Clara records queue items and durable runs in server-owned `playbook-runtime/` files:
 
-- `work_queue`: pending inputs, source ID, run identity, priority, eligibility,
-  claim/start/finish timestamps, and result status.
-- `playbook_runs`: definition ID/hash, requesting and run-as identities, status,
-  current step, inputs, artifact references, and error.
-- `playbook_run_steps`: step status, output references, timeout and resume policy.
-- `playbook_run_events`: structural events including completed step outputs.
+- Queue records retain inputs, source ID, run identity, priority, eligibility, ordering, claim/start/finish timestamps and status.
+- Run records retain definition ID/hash, requesting and run-as identities, current step, inputs, artifact references and errors.
+- Step records retain exact loop-instance IDs, timeout, retry/resume policy, idempotency and saved outputs.
+- Per-run events retain structural payloads, their original ordering and IDs. Direct saved-output references avoid scanning event history during recovery.
+
+See [playbook runtime storage](playbook-runtime-storage.md) for durability, migration and rollback.
 
 Run states are `queued`, `running`, `waiting`, `succeeded`, `failed`, `cancelled`,
 and `interrupted`. The UI's live event stream and console output are distinct
@@ -1079,7 +1079,7 @@ Implementation:
   [execution engine](../src/lib/server/playbooks/execution-engine.ts).
 - [Queue worker](../src/lib/server/playbooks/queue-worker.ts),
   [manual runs](../src/lib/server/playbooks/manual-runs.ts), and
-  [run store](../src/lib/server/core/app-db/playbook-runs-store.ts).
+  [run store](../src/lib/server/playbooks/runtime-files/store.ts).
 - [Model-facing tools](../src/lib/server/tools/playbooks.ts),
   [shared client](../packages/clara-shared/src/client.ts), and
   [Playbooks UI](../apps/clara-web/src/routes/Playbooks.tsx).

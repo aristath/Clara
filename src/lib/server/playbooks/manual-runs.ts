@@ -1,5 +1,5 @@
 import type { PlaybookInputs } from "@clara/shared"
-import { getAppHandle } from "../core/app-db"
+import { getAppHandle } from "../core/app-store"
 import { loadSettings } from "../core/settings"
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
 import { DEFAULT_USER_ID, runWithUserContext } from "../core/users"
@@ -112,7 +112,7 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 	const playbookRunId = request.runId ?? crypto.randomUUID()
 	try {
 		const now = Date.now()
-		app.db.transaction(() => {
+		app.withPlaybookTransaction(() => {
 			app.createPlaybookRun(
 				{
 					id: playbookRunId,
@@ -141,7 +141,7 @@ export async function startManualPlaybookRun(request: ManualPlaybookRunRequest):
 				now,
 				app,
 			)
-		})()
+		})
 		startLiveRunStream(playbookRunId)
 		emitToLiveRunStream(playbookRunId, {
 			type: "node:waiting",
@@ -165,17 +165,17 @@ export function cancelManualPlaybookRun(playbookId: string, expectedRunId?: stri
 	const abortedLive = Boolean(entry?.status === "running")
 	const app = getAppHandle()
 	const activeWork = app.getActiveWorkItemForPlaybook(playbookId)
-	const cancelledQueued =
-		activeWork?.status === "queued"
-			? Boolean(app.finishWorkItem(activeWork.id, "cancelled", QUEUED_CANCEL_REASON))
-			: false
-	if (cancelledQueued) {
-		app.updatePlaybookRun(activeWork!.id, {
-			status: "cancelled",
-			completedAt: Date.now(),
-			error: QUEUED_CANCEL_REASON,
-		})
-	}
+	const cancelledQueued = app.withPlaybookTransaction(() => {
+		if (activeWork?.status !== "queued") return false
+		const cancelled = Boolean(app.finishWorkItem(activeWork.id, "cancelled", QUEUED_CANCEL_REASON))
+		if (cancelled)
+			app.updatePlaybookRun(activeWork.id, {
+				status: "cancelled",
+				completedAt: Date.now(),
+				error: QUEUED_CANCEL_REASON,
+			})
+		return cancelled
+	})
 	if (!abortedActive && !abortedLive && !cancelledQueued) return false
 	if (abortedLive) {
 		abortLiveRunStream(streamId!)

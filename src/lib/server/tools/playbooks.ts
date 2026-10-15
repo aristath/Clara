@@ -2,7 +2,7 @@ import { RuntimeShutdownError } from "../core/shutdown"
 import { setTimeout as delay } from "node:timers/promises"
 import { errorMessage } from "@clara/shared"
 import { currentUserId } from "../core/users"
-import { getAppHandle, type PlaybookRun, type PlaybookRunStatus } from "../core/app-db"
+import { getAppHandle, type PlaybookRun, type PlaybookRunStatus } from "../core/app-store"
 import { llmString } from "../llm/strings"
 import { cancelManualPlaybookRun, startManualPlaybookRun } from "../playbooks/manual-runs"
 import { getPlaybookByName, listPlaybooks } from "../playbooks/definitions"
@@ -20,10 +20,6 @@ interface PlaybookRunOutput {
 	output: string
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
 function normalizeWaitSeconds(value: unknown): number {
 	const seconds = optionalFiniteNumberArg(value, "wait_seconds")
 	if (seconds === undefined) return 0
@@ -32,19 +28,7 @@ function normalizeWaitSeconds(value: unknown): number {
 }
 
 function latestPlaybookRunOutput(runId: string): PlaybookRunOutput | null {
-	const events = getAppHandle().listPlaybookRunEvents(runId, 10_000)
-	for (let index = events.length - 1; index >= 0; index--) {
-		const event = events[index]
-		if (event.eventType !== "node:complete") continue
-		if (!isRecord(event.payload)) continue
-		if (typeof event.payload.output !== "string") continue
-		return {
-			stepId: event.stepId,
-			label: typeof event.payload.label === "string" ? event.payload.label : event.stepId,
-			output: event.payload.output,
-		}
-	}
-	return null
+	return getAppHandle().getPlaybookRunOutput(runId)
 }
 
 async function readPlaybookRun(

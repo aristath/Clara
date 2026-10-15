@@ -1,5 +1,5 @@
 import { error, json, type RequestHandler } from "$lib/server/http-kit"
-import { getAppHandle } from "$lib/server/core/app-db/index"
+import { getAppHandle } from "$lib/server/core/app-store/index"
 import { runWithUserContext } from "$lib/server/core/users"
 import { purgePhoneNotificationsForDevice } from "$lib/server/phone-notifications/store"
 import { purgePhoneCalendarData } from "$lib/server/phone-calendar/sync"

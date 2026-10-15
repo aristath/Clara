@@ -40,9 +40,9 @@ async function loadRoute(runAs?: "caller" | "global") {
 	vi.doMock("$lib/server/playbooks/queue", () => ({
 		enqueueManualPlaybookRun,
 	}))
-	vi.doMock("$lib/server/core/app-db", () => ({
+	vi.doMock("$lib/server/core/app-store", () => ({
 		getAppHandle: () => ({
-			db: { transaction: (fn: () => unknown) => fn },
+			withPlaybookTransaction: (fn: () => unknown) => fn(),
 			createPlaybookRun,
 			getPlaybookRun,
 			getActiveWorkItemForPlaybook,
@@ -72,7 +72,7 @@ afterEach(() => {
 	vi.doUnmock("$lib/server/playbooks/definitions")
 	vi.doUnmock("$lib/server/core/settings")
 	vi.doUnmock("$lib/server/playbooks/queue")
-	vi.doUnmock("$lib/server/core/app-db")
+	vi.doUnmock("$lib/server/core/app-store")
 })
 
 describe("/api/playbooks/[id]/run", () => {

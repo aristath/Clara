@@ -1,10 +1,10 @@
+import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { describe, it, expect } from "vitest"
-import { createAppDb } from "./app-db"
-import { initializeAppSchema } from "./app-db/schema"
+import { createAppStore } from "./app-store"
 
-describe("createAppDb", () => {
+describe("createAppStore", () => {
 	it("round-trips structured and legacy inputs through durable queue recovery", () => {
-		const app = createAppDb(":memory:")
+		const app = createAppStore(testAppRoot())
 		try {
 			const inputs = {
 				sources: [{ session_id: "chat", message_id: 7 }],
@@ -33,34 +33,11 @@ describe("createAppDb", () => {
 			expect(app.getPlaybookRun("structured")?.inputs).toEqual(inputs)
 			expect(app.claimNextWorkItem()?.inputs).toEqual(inputs)
 		} finally {
-			app.db.close()
+			app.close()
 		}
 	})
-	it("stores global app settings as JSON", () => {
-		const handle = createAppDb(":memory:")
-
-		handle.setAppSetting("scheduler", { maxConcurrency: 1 }, 1000)
-
-		expect(handle.getAppSetting("scheduler")).toEqual({ maxConcurrency: 1 })
-		expect(handle.getAppSetting("missing")).toBeNull()
-	})
-
-	it("creates a durable queue without scheduler tables", () => {
-		const app = createAppDb(":memory:")
-		try {
-			expect(
-				app.db
-					.prepare("SELECT name FROM sqlite_master WHERE name IN ('scheduled_tasks', 'scheduled_task_state')")
-					.all(),
-			).toEqual([])
-			expect(app.db.pragma("foreign_key_list(work_queue)")).toEqual([])
-		} finally {
-			app.db.close()
-		}
-	})
-
 	it("claims only eligible queued work, preferring higher priority then older rows", () => {
-		const handle = createAppDb(":memory:")
+		const handle = createAppStore(testAppRoot())
 
 		handle.enqueueWorkItem(
 			{
@@ -112,7 +89,7 @@ describe("createAppDb", () => {
 	})
 
 	it("deduplicates active work items by dedupe key", () => {
-		const handle = createAppDb(":memory:")
+		const handle = createAppStore(testAppRoot())
 
 		const first = handle.enqueueWorkItem(
 			{
@@ -154,7 +131,7 @@ describe("createAppDb", () => {
 	})
 
 	it("marks claimed work running and then finished", () => {
-		const handle = createAppDb(":memory:")
+		const handle = createAppStore(testAppRoot())
 		handle.enqueueWorkItem(
 			{ id: "work", scheduleId: "task", playbookId: "research-task", runAsUserId: "ari" },
 			1000,
@@ -177,7 +154,7 @@ describe("createAppDb", () => {
 	})
 
 	it("requeues claimed and running work left behind by a restart", () => {
-		const handle = createAppDb(":memory:")
+		const handle = createAppStore(testAppRoot())
 		handle.enqueueWorkItem(
 			{ id: "claimed", scheduleId: "task", playbookId: "research-task", runAsUserId: "ari" },
 			1000,
@@ -204,7 +181,7 @@ describe("createAppDb", () => {
 	})
 
 	it("stores durable playbook runs in app-level state", () => {
-		const handle = createAppDb(":memory:")
+		const handle = createAppStore(testAppRoot())
 
 		const run = handle.createPlaybookRun(
 			{
@@ -274,7 +251,7 @@ describe("createAppDb", () => {
 	})
 
 	it("stores durable playbook run steps with resume and idempotency metadata", () => {
-		const handle = createAppDb(":memory:")
+		const handle = createAppStore(testAppRoot())
 		handle.createPlaybookRun(
 			{
 				id: "run-1",
@@ -345,7 +322,7 @@ describe("createAppDb", () => {
 	})
 
 	it("preserves durable playbook run step metadata across partial updates", () => {
-		const handle = createAppDb(":memory:")
+		const handle = createAppStore(testAppRoot())
 		handle.createPlaybookRun(
 			{
 				id: "run-1",
@@ -392,8 +369,8 @@ describe("createAppDb", () => {
 		})
 	})
 
-	it("stores durable playbook run events and removes them with the run", () => {
-		const handle = createAppDb(":memory:")
+	it("stores durable playbook run events", () => {
+		const handle = createAppStore(testAppRoot())
 		handle.createPlaybookRun(
 			{
 				id: "run-1",
@@ -423,13 +400,10 @@ describe("createAppDb", () => {
 				createdAt: 1100,
 			}),
 		])
-
-		handle.db.prepare(`DELETE FROM playbook_runs WHERE id = ?`).run("run-1")
-		expect(handle.listPlaybookRunEvents("run-1")).toEqual([])
 	})
 
 	it("recovers unfinished playbook runs and their unfinished steps left behind by a restart", () => {
-		const handle = createAppDb(":memory:")
+		const handle = createAppStore(testAppRoot())
 		handle.enqueueWorkItem(
 			{
 				id: "queued-work",
@@ -572,7 +546,7 @@ describe("createAppDb", () => {
 })
 
 it("stores reasoning effort in run history and queue records, including disabled reasoning", () => {
-	const handle = createAppDb(":memory:")
+	const handle = createAppStore(testAppRoot())
 	try {
 		for (const reasoningEffort of ["custom-effort", null]) {
 			const queued = handle.enqueueWorkItem({
@@ -593,37 +567,6 @@ it("stores reasoning effort in run history and queue records, including disabled
 			expect(queued).not.toHaveProperty("runMode")
 		}
 	} finally {
-		handle.db.close()
-	}
-})
-
-it("opens an existing queue schema without treating retired mode labels as reasoning levels", () => {
-	const handle = createAppDb(":memory:")
-	try {
-		handle.createPlaybookRun({
-			id: "existing",
-			playbookId: "selection",
-			mode: "manual",
-			runAsUserId: "ari",
-			inputs: { prompt: "Clara writing" },
-		})
-		handle.db.exec(`ALTER TABLE work_queue DROP COLUMN reasoning_effort;
-		ALTER TABLE work_queue ADD COLUMN run_mode TEXT NOT NULL DEFAULT 'balanced' CHECK(run_mode IN ('fast','balanced','deep'));
-		ALTER TABLE playbook_runs DROP COLUMN reasoning_effort;`)
-		initializeAppSchema(handle.db)
-		expect(handle.getPlaybookRun("existing")).toMatchObject({
-			inputs: { prompt: "Clara writing" },
-			reasoningEffort: null,
-		})
-		const queued = handle.enqueueWorkItem({
-			scheduleId: "playbook:selection:manual",
-			playbookId: "selection",
-			runAsUserId: "ari",
-			reasoningEffort: "medium",
-		})
-		expect(queued.reasoningEffort).toBe("medium")
-		expect(queued).not.toHaveProperty("runMode")
-	} finally {
-		handle.db.close()
+		handle.close()
 	}
 })

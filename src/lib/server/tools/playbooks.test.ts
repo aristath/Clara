@@ -33,6 +33,7 @@ const getPlaybookByNameMock = vi.hoisted(() =>
 )
 const appMock = vi.hoisted(() => ({
 	getPlaybookRun: vi.fn(),
+	getPlaybookRunOutput: vi.fn(),
 	listPlaybookRunEvents: vi.fn(),
 }))
 
@@ -50,7 +51,7 @@ vi.mock("../core/users", () => ({
 	currentUserId: () => "ari",
 }))
 
-vi.mock("../core/app-db", () => ({
+vi.mock("../core/app-store", () => ({
 	getAppHandle: () => appMock,
 }))
 
@@ -70,6 +71,14 @@ describe("playbook tools", () => {
 		getPlaybookByNameMock.mockClear()
 		appMock.getPlaybookRun.mockReset()
 		appMock.listPlaybookRunEvents.mockReset().mockReturnValue([])
+		appMock.getPlaybookRunOutput.mockImplementation(() => {
+			const event = (
+				appMock.listPlaybookRunEvents() as { stepId: string; payload: { output: string; label?: string } }[]
+			).at(-1)
+			return event
+				? { stepId: event.stepId, label: event.payload.label ?? event.stepId, output: event.payload.output }
+				: null
+		})
 		appMock.getPlaybookRun.mockReturnValue({
 			id: "run-123",
 			playbookId: "rate-security",

@@ -10,7 +10,7 @@ storage is not involved.
 
 ## Device-wide state
 
-- `app.sqlite`: playbook execution and its work queue. [App stores](../src/lib/server/core/app-db).
+- `playbook-runtime/`: device-wide work requests, runs, step checkpoints, outputs and execution events. [Playbook storage and migration](playbook-runtime-storage.md). `app.sqlite` is retained untouched as a backup; normal runtime never opens it.
 - `shared/auth.json` and `shared/paired-devices.json`: authentication and pairing, with current recovery copies. [Authentication storage and migration](authentication-storage.md).
 - `shared/status.json`: shared status text and timestamp, with last-good `.bak` recovery. [Status storage and migration](status.md).
 - `shared/settings.json`: device-wide settings, with a private last-good `.bak` copy. [Device settings and migration](device-settings.md).
@@ -29,11 +29,11 @@ storage is not involved.
   caches, and TLS diagnostics. [Edge paths](../src/lib/server/edge/identity.ts).
 - `Incoming/Web/` and `Incoming/Android/`: published non-image attachments in Clara Files.
 
-Events, todos, URL-cache content, and automation rules are not all stored in `app.sqlite`.
+Events, todos and automation rules have separate owners. Legacy SQLite backups do not own migrated runtime state.
 
 Playbook definitions and overrides live under `playbooks/`; artifacts default to
 `playbooks/artifacts/<playbook-id>/`. The restored device-wide playbook runtime stores
-work items, runs, steps, and structural events in `app.sqlite`.
+work items, runs, steps, and structural events in `playbook-runtime/`.
 See [playbooks](playbooks.md) and [playbook queue](playbook-queue.md).
 
 ## User-private state

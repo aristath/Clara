@@ -8,6 +8,8 @@ const executePlaybookMock = vi.hoisted(() => vi.fn())
 const playbookToExecutionTargetMock = vi.hoisted(() => vi.fn())
 const appMock = vi.hoisted(() => ({
 	getPlaybookRun: vi.fn(),
+	withPlaybookTransaction: <T>(fn: () => T): T => fn(),
+	getPlaybookStepOutput: vi.fn(),
 	updatePlaybookRun: vi.fn(),
 	appendPlaybookRunEvent: vi.fn(),
 	upsertPlaybookRunStep: vi.fn(),
@@ -25,7 +27,7 @@ vi.mock("./activity", () => ({
 	emitPlaybookExecutionActivity: vi.fn(),
 }))
 
-vi.mock("../core/app-db", () => ({
+vi.mock("../core/app-store", () => ({
 	getAppHandle: () => appMock,
 }))
 
@@ -69,6 +71,11 @@ beforeEach(() => {
 	appMock.listPlaybookRunSteps.mockReturnValue([])
 	appMock.listPlaybookRunEvents.mockReset()
 	appMock.listPlaybookRunEvents.mockReturnValue([])
+	appMock.getPlaybookStepOutput.mockImplementation((_runId: string, stepId: string) => {
+		const events = appMock.listPlaybookRunEvents() as { stepId: string; payload: { output?: unknown } }[]
+		const output = events.filter((event) => event.stepId === stepId).at(-1)?.payload.output
+		return typeof output === "string" ? output : null
+	})
 })
 
 describe("pumpRun durable playbook run persistence", () => {

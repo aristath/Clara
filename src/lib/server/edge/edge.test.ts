@@ -26,8 +26,8 @@ afterAll(() => {
 
 describe("paired devices store", () => {
 	it("registers, finds, repairs, and revokes devices", async () => {
-		const { createAppDb } = await import("$lib/server/core/app-db/index")
-		const app = createAppDb(join(dir, "devices-app.sqlite"), join(dir, "device-security"))
+		const { createAppStore } = await import("$lib/server/core/app-store/index")
+		const app = createAppStore(join(dir, "devices-app.sqlite"), join(dir, "device-security"))
 
 		const id = app.registerDevice("pub-1", "phone", "ari")
 		expect(id).toBeTypeOf("number")
@@ -69,8 +69,8 @@ describe("paired devices store", () => {
 	})
 
 	it("scopes listing by user", async () => {
-		const { createAppDb } = await import("$lib/server/core/app-db/index")
-		const app = createAppDb(join(dir, "devices-scoped.sqlite"))
+		const { createAppStore } = await import("$lib/server/core/app-store/index")
+		const app = createAppStore(join(dir, "devices-scoped.sqlite"))
 		app.registerDevice("pub-a", "a", "ari")
 		app.registerDevice("pub-b", "b", "boris")
 		expect(app.listDevices()).toHaveLength(2)

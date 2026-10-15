@@ -7,7 +7,7 @@ import { CLARA_DIR, PLAYBOOKS_DIR } from "./paths.ts"
 import { currentUserId, userDataDir } from "./users.ts"
 
 /**
- * Shared device data root. This is where app-level state such as app.sqlite,
+ * Shared device data root. This is where device state such as the playbook runtime,
  * shared integrations, user playbook definitions, and overlays live.
  */
 export const CLARA_DATA_DIR = CLARA_DIR

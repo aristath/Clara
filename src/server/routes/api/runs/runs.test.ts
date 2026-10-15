@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const listPlaybookRunsMock = vi.hoisted(() => vi.fn())
 const listChatRunRecordsMock = vi.hoisted(() => vi.fn())
 
-vi.mock("$lib/server/core/app-db", () => ({
+vi.mock("$lib/server/core/app-store", () => ({
 	getAppHandle: () => ({ listPlaybookRuns: listPlaybookRunsMock }),
 }))
 

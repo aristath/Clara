@@ -1,6 +1,7 @@
 import { fsyncSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
-import { getAppHandle } from "./app-db"
+import { CLARA_DIR } from "./paths"
+import { join } from "node:path"
 import { deviceSettingsPath } from "./device-settings"
 import { loadDeviceSettings, saveDeviceSettings, saveUserPreferences } from "./settings"
 import { userSettingsPath } from "./users"
@@ -120,10 +121,9 @@ describe("device settings routes and phone synchronization", () => {
 		const { computeUserSync } = await import("../sync/changelog")
 		const { POST } = await import("../../../server/routes/api/settings/device/route")
 		const { configureVoiceListener } = await import("../audio/voice-listener")
-		const app = getAppHandle()
-		app.setAppSetting("device_settings", { defaultModel: "SQLite backup" })
-		app.setAppSetting("auth_secret", "retained-signing-secret")
-		app.setAppSetting("clara_status", { text: "unchanged status", updatedAt: 1 })
+		const backupPath = join(CLARA_DIR, "app.sqlite")
+		const backup = "Retained SQLite backup bytes"
+		writeFileSync(backupPath, backup)
 		saveDeviceSettings({
 			defaultModel: "file-model",
 			llmApiKey: "private-key",
@@ -164,9 +164,7 @@ describe("device settings routes and phone synchronization", () => {
 				llmApiKey: "private-key",
 			})
 			expect(readFileSync(userSettingsPath())).toEqual(preferences)
-			expect(app.getAppSetting("device_settings")).toEqual({ defaultModel: "SQLite backup" })
-			expect(app.getAppSetting("auth_secret")).toBe("retained-signing-secret")
-			expect(app.getAppSetting("clara_status")).toEqual({ text: "unchanged status", updatedAt: 1 })
+			expect(readFileSync(backupPath, "utf8")).toBe(backup)
 			const path = deviceSettingsPath()
 			const original = readFileSync(path)
 			renameSync(path, `${path}.retained`)

@@ -1,3 +1,4 @@
+import { persistPlaybookChange } from "./runtime-files/files"
 import { RuntimeShutdownError } from "../core/shutdown"
 import { serializePlaybookInputs, type PlaybookInputs } from "@clara/shared"
 import type { PlaybookDefinition } from "$lib/types/playbook"
@@ -14,7 +15,7 @@ import {
 	type PlaybookRunStatus,
 	type PlaybookRunStepInput,
 	type PlaybookRunStepStatus,
-} from "../core/app-db"
+} from "../core/app-store"
 import { errorMessage, resolveReasoningEffort } from "@clara/shared"
 
 export interface PumpRunOptions {
@@ -94,17 +95,15 @@ function collectResumeOutputs(app: AppHandle, runId: string): PlaybookExecutionR
 	if (completedStepIds.size === 0) return undefined
 
 	const completedOutputs = new Map<string, string>()
-	const events = app.listPlaybookRunEvents(runId, 1_000_000)
 	const missingOutputStepIds = new Set(completedStepIds)
-	for (const event of events) {
-		if (event.eventType !== "node:complete") continue
-		if (!event.stepId || !completedStepIds.has(event.stepId)) continue
-		const payload = event.payload as { output?: unknown }
-		if (typeof payload.output === "string") {
-			completedOutputs.set(event.stepId, payload.output)
-			missingOutputStepIds.delete(event.stepId)
+	for (const stepId of completedStepIds) {
+		const output = app.getPlaybookStepOutput(runId, stepId)
+		if (output !== null) {
+			completedOutputs.set(stepId, output)
+			missingOutputStepIds.delete(stepId)
 		}
 	}
+
 	if (missingOutputStepIds.size > 0) {
 		const [stepId] = missingOutputStepIds
 		throw new Error(`Cannot resume playbook run ${runId}: completed step "${stepId}" has no durable output event`)
@@ -217,21 +216,25 @@ export async function pumpRun(
 		}
 		return status
 	}
-	updatePlaybookRun({
-		reasoningEffort,
-		status: "running",
-		startedAt: playbookRun?.startedAt ?? Date.now(),
-		completedAt: null,
-	})
+	await persistPlaybookChange(() =>
+		updatePlaybookRun({
+			reasoningEffort,
+			status: "running",
+			startedAt: playbookRun?.startedAt ?? Date.now(),
+			completedAt: null,
+		}),
+	)
 	try {
 		assertInterruptedStepsCanResume(app, playbookRunId, stepMetadata)
 		const resume = collectResumeOutputs(app, playbookRunId)
-		appendPlaybookRunEvent("run_start", {
-			playbookId: playbook.id,
-			reasoningEffort,
-			resumed: Boolean(resume),
-			resumeStepCount: resume?.completedOutputs.size ?? 0,
-		})
+		await persistPlaybookChange(() =>
+			appendPlaybookRunEvent("run_start", {
+				playbookId: playbook.id,
+				reasoningEffort,
+				resumed: Boolean(resume),
+				resumeStepCount: resume?.completedOutputs.size ?? 0,
+			}),
+		)
 		for await (const event of executePlaybook(
 			playbook,
 			settings,
@@ -242,53 +245,73 @@ export async function pumpRun(
 			resume,
 			{ agentWorkOwned, ignoreAgentIdle, runId: durablePlaybookRunId, playbookStack: options.playbookStack },
 		)) {
+			if (event.type !== "node:token")
+				await persistPlaybookChange(() =>
+					app.withPlaybookTransaction(() => {
+						const stepKey = "id" in event ? eventStepKey(event) : null
+						appendPlaybookRunEvent(event.type, event, stepKey)
+						if (event.type === "node:start") {
+							updatePlaybookRun({ reasoningEffort, status: "running", currentStepId: stepKey })
+							if (stepKey)
+								upsertPlaybookRunStep(stepKey, event.id, "running", {
+									startedAt: Date.now(),
+									completedAt: null,
+									error: null,
+								})
+						}
+						if (event.type === "node:waiting") {
+							updatePlaybookRun({ status: "waiting", currentStepId: stepKey })
+							if (stepKey)
+								upsertPlaybookRunStep(stepKey, event.id, "waiting", {
+									requiresLlm: true,
+									waitedForIdle: true,
+								})
+						}
+						if (event.type === "node:complete") {
+							updatePlaybookRun({ reasoningEffort, status: "running", currentStepId: null })
+							if (stepKey)
+								upsertPlaybookRunStep(stepKey, event.id, "succeeded", {
+									completedAt: Date.now(),
+									error: null,
+								})
+						}
+						if (event.type === "node:skip") {
+							if (stepKey)
+								upsertPlaybookRunStep(stepKey, event.id, "skipped", {
+									completedAt: Date.now(),
+									error: null,
+								})
+						}
+						if (event.type === "node:error") {
+							firstNodeError ??= `Step "${event.label}" failed: ${event.error}`
+							if (stepKey)
+								upsertPlaybookRunStep(
+									stepKey,
+									event.id,
+									entry.abort.signal.reason instanceof RuntimeShutdownError
+										? "interrupted"
+										: "failed",
+									{ completedAt: Date.now(), error: event.error },
+								)
+						}
+					}),
+				)
 			safeWrite(`data: ${JSON.stringify(event)}\n\n`)
 			emitToLiveRunStream(id, event)
 			emitPlaybookExecutionActivity(activityRunId, playbook, event)
-			const stepKey = "id" in event ? eventStepKey(event) : null
-			if (event.type !== "node:token") appendPlaybookRunEvent(event.type, event, stepKey)
-			if (event.type === "node:start") {
-				updatePlaybookRun({ reasoningEffort, status: "running", currentStepId: stepKey })
-				if (stepKey)
-					upsertPlaybookRunStep(stepKey, event.id, "running", {
-						startedAt: Date.now(),
-						completedAt: null,
-						error: null,
-					})
-			}
-			if (event.type === "node:waiting") {
-				updatePlaybookRun({ status: "waiting", currentStepId: stepKey })
-				if (stepKey)
-					upsertPlaybookRunStep(stepKey, event.id, "waiting", { requiresLlm: true, waitedForIdle: true })
-			}
-			if (event.type === "node:complete") {
-				updatePlaybookRun({ reasoningEffort, status: "running", currentStepId: null })
-				if (stepKey)
-					upsertPlaybookRunStep(stepKey, event.id, "succeeded", { completedAt: Date.now(), error: null })
-			}
-			if (event.type === "node:skip") {
-				if (stepKey)
-					upsertPlaybookRunStep(stepKey, event.id, "skipped", { completedAt: Date.now(), error: null })
-			}
-			if (event.type === "node:error") {
-				firstNodeError ??= `Step "${event.label}" failed: ${event.error}`
-				if (stepKey)
-					upsertPlaybookRunStep(
-						stepKey,
-						event.id,
-						entry.abort.signal.reason instanceof RuntimeShutdownError ? "interrupted" : "failed",
-						{ completedAt: Date.now(), error: event.error },
-					)
-			}
 		}
 		status = entry.abort.signal.aborted ? "cancelled" : firstNodeError ? "error" : "done"
 		finishLiveRunStream(id, status)
-		if (!(entry.abort.signal.reason instanceof RuntimeShutdownError))
-			finishPlaybookRun(
-				status === "done" ? "succeeded" : status === "cancelled" ? "cancelled" : "failed",
-				firstNodeError,
-			)
-		appendPlaybookRunEvent("run_end", { status, error: firstNodeError })
+		await persistPlaybookChange(() =>
+			app.withPlaybookTransaction(() => {
+				if (!(entry.abort.signal.reason instanceof RuntimeShutdownError))
+					finishPlaybookRun(
+						status === "done" ? "succeeded" : status === "cancelled" ? "cancelled" : "failed",
+						firstNodeError,
+					)
+				appendPlaybookRunEvent("run_end", { status, error: firstNodeError })
+			}),
+		)
 		emitPlaybookActivity(activityRunId, playbook, "playbook.finished", { status })
 	} catch (err: unknown) {
 		status = "error"
@@ -298,8 +321,12 @@ export async function pumpRun(
 		emitToLiveRunStream(id, ev)
 		emitPlaybookExecutionActivity(activityRunId, playbook, ev)
 		finishLiveRunStream(id, "error")
-		if (!(entry.abort.signal.reason instanceof RuntimeShutdownError)) finishPlaybookRun("failed", message)
-		appendPlaybookRunEvent("run_error", ev)
+		await persistPlaybookChange(() =>
+			app.withPlaybookTransaction(() => {
+				if (!(entry.abort.signal.reason instanceof RuntimeShutdownError)) finishPlaybookRun("failed", message)
+				appendPlaybookRunEvent("run_error", ev)
+			}),
+		)
 		emitPlaybookActivity(activityRunId, playbook, "playbook.failed", { error: message })
 	} finally {
 		await logger.finish(status)

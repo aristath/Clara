@@ -106,7 +106,7 @@ afterAll(async () => {
 
 it("runs the original tool-to-script-to-prompt pipeline through the durable playbook queue and returns its last helper output", async () => {
 	const { callBuiltinTool } = await import("$lib/server/tools/registry")
-	const { getAppHandle } = await import("$lib/server/core/app-db")
+	const { getAppHandle } = await import("$lib/server/core/app-store")
 	const { currentUserId } = await import("$lib/server/core/users")
 	const list = await callBuiltinTool("list_playbooks", {})
 	expect(list).toMatchObject({

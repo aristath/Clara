@@ -1,4 +1,4 @@
-import { getAppHandle, type AppHandle, type WorkItem } from "../core/app-db"
+import { getAppHandle, type AppHandle, type WorkItem } from "../core/app-store"
 import { resolveReasoningEffort } from "@clara/shared"
 import { loadSettings } from "../core/settings"
 import { runWithUserContext } from "../core/users"

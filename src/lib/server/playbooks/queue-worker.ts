@@ -1,10 +1,11 @@
+import { persistPlaybookChange } from "./runtime-files/files"
 import { RuntimeShutdownError } from "../core/shutdown"
 import { getPlaybook } from "./definitions"
 import { loadSettings } from "../core/settings"
 import { startRunLog } from "../observability/run-logs"
 import { fireHook } from "./post-run-hook"
 import { playbookContentHash } from "./hash"
-import { getAppHandle, type WorkItem } from "../core/app-db"
+import { getAppHandle, type WorkItem } from "../core/app-store"
 import { runWithUserContext } from "../core/users"
 import { isManualPlaybookScheduleId } from "./queue"
 import { pumpRun } from "./runner"
@@ -24,7 +25,7 @@ let startPromise: Promise<void> | null = null
 let lastStartError: string | null = null
 const PUMP_RETRY_DELAY_MS = 5_000
 function canRunQueuedWork() {
-	return !stopping && getAppHandle().listRunningWorkItems().length === 0
+	return !stopping && !getAppHandle().hasRunningWorkItems()
 }
 async function runQueuedPlaybook(item: WorkItem) {
 	const runKey = `playbook:${item.playbookId}`
@@ -46,7 +47,7 @@ async function runQueuedPlaybook(item: WorkItem) {
 		}
 		throw err
 	}
-	const runningItem = getAppHandle().markWorkItemRunning(item.id)
+	const runningItem = await persistPlaybookChange(() => getAppHandle().markWorkItemRunning(item.id))
 	if (!runningItem) {
 		releasePlaybookRun()
 		return
@@ -93,24 +94,26 @@ async function runQueuedPlaybook(item: WorkItem) {
 					return
 				}
 
-				const playbookRun = existingPlaybookRun
-					? (getAppHandle().updatePlaybookRun(item.id, {
-							...(hasExecutionHistory ? {} : { playbookHash, reasoningEffort: item.reasoningEffort }),
-							title: item.title ?? playbook.name,
-							error: null,
-						}) ?? existingPlaybookRun)
-					: getAppHandle().createPlaybookRun({
-							id: item.id,
-							playbookId: playbook.id,
-							playbookHash,
-							reasoningEffort: item.reasoningEffort,
-							mode: isManualPlaybookScheduleId(item.scheduleId) ? "manual" : "queued",
-							triggeringUserId: isManualPlaybookScheduleId(item.scheduleId) ? item.runAsUserId : null,
-							runAsUserId: item.runAsUserId,
-							title: item.title ?? playbook.name,
-							inputs: item.inputs,
-							workItemId: item.id,
-						})
+				const playbookRun = await persistPlaybookChange(() =>
+					existingPlaybookRun
+						? (getAppHandle().updatePlaybookRun(item.id, {
+								...(hasExecutionHistory ? {} : { playbookHash, reasoningEffort: item.reasoningEffort }),
+								title: item.title ?? playbook.name,
+								error: null,
+							}) ?? existingPlaybookRun)
+						: getAppHandle().createPlaybookRun({
+								id: item.id,
+								playbookId: playbook.id,
+								playbookHash,
+								reasoningEffort: item.reasoningEffort,
+								mode: isManualPlaybookScheduleId(item.scheduleId) ? "manual" : "queued",
+								triggeringUserId: isManualPlaybookScheduleId(item.scheduleId) ? item.runAsUserId : null,
+								runAsUserId: item.runAsUserId,
+								title: item.title ?? playbook.name,
+								inputs: item.inputs,
+								workItemId: item.id,
+							}),
+				)
 				logger = startRunLog(runKey, playbook.name, item.id)
 				const runStatus = await pumpRun(
 					item.id,
@@ -149,7 +152,7 @@ async function runQueuedPlaybook(item: WorkItem) {
 				console.error(`Queued ${runKey} crashed:`, error)
 			} finally {
 				if (!(abort.signal.reason instanceof RuntimeShutdownError))
-					getAppHandle().finishWorkItem(item.id, status, error)
+					await persistPlaybookChange(() => getAppHandle().finishWorkItem(item.id, status, error))
 				const hookId = settings.postRunHook?.playbookId
 				const runLogId = logger?.runId
 				if (runLogId && hookId && hookId !== playbook.id && !isManualPlaybookScheduleId(item.scheduleId)) {
@@ -171,8 +174,13 @@ async function pumpPlaybookQueue() {
 	pumpingStartedAt = Date.now()
 	const pump = (async () => {
 		while (canRunQueuedWork()) {
-			const item = getAppHandle().claimNextWorkItem()
-			if (!item) return
+			const item = await persistPlaybookChange(() => getAppHandle().claimNextWorkItem())
+			if (!item) {
+				setTimeout(() => {
+					if (started && !stopping) void pumpPlaybookQueue()
+				}, PUMP_RETRY_DELAY_MS).unref?.()
+				return
+			}
 			try {
 				await runQueuedPlaybook(item)
 			} catch (err) {
@@ -201,11 +209,11 @@ async function pumpPlaybookQueue() {
 export async function ensurePlaybookQueueStarted() {
 	if (stopping || started) return
 	if (startPromise) return startPromise
-	const p = Promise.resolve().then(() => {
+	const p = Promise.resolve().then(async () => {
 		try {
 			const app = getAppHandle()
-			app.recoverInterruptedWorkItems()
-			app.recoverInterruptedPlaybookRuns()
+			await persistPlaybookChange(() => app.recoverInterruptedWorkItems())
+			await persistPlaybookChange(() => app.recoverInterruptedPlaybookRuns())
 			started = true
 			lastStartError = null
 			void pumpPlaybookQueue()

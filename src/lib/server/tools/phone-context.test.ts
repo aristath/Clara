@@ -1,10 +1,11 @@
+import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { securityFiles } from "../core/security-records"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import type { AppHandle } from "$lib/server/core/app-db"
-import { createAppDb } from "$lib/server/core/app-db"
+import type { AppHandle } from "$lib/server/core/app-store"
+import { createAppStore } from "$lib/server/core/app-store"
 import { createUserStateDb } from "$lib/server/core/user-db"
 import { configurePhoneContext, upsertPhoneContextObservations } from "$lib/server/phone-context/store"
 import { completePhoneDeviceCommand } from "$lib/server/phone-device/commands"
@@ -30,7 +31,7 @@ describe("phone context tools", () => {
 
 	beforeEach(() => {
 		securityRoot = mkdtempSync(join(tmpdir(), "clara-phone-context-security-"))
-		app = createAppDb(":memory:", securityRoot)
+		app = createAppStore(testAppRoot(), securityRoot)
 		userDb = createUserStateDb(":memory:")
 		phoneId = app.registerDevice(PHONE_KEY, "Nothing Phone", "ari")!
 		configurePhoneContext(
@@ -51,7 +52,7 @@ describe("phone context tools", () => {
 	})
 
 	afterEach(() => {
-		app.db.close()
+		app.close()
 		rmSync(securityRoot, { recursive: true, force: true })
 		userDb.db.close()
 	})
