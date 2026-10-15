@@ -1,6 +1,7 @@
+import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { createAutomationStore, type AutomationStore } from "$lib/server/automations/store"
+import { type AutomationStore } from "$lib/server/automations/store"
 import { createAppStore, type AppHandle } from "$lib/server/core/app-store"
 import { createUserStateDb } from "$lib/server/core/user-db"
 import { addAutomation, archiveAutomation, automationHistory, changeAutomation, queryAutomations } from "./automations"

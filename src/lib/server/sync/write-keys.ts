@@ -17,6 +17,19 @@ export interface WriteKeyOutcome {
 	ack?: unknown
 }
 
+/** Read an existing receipt without reserving a new operation. */
+export function lookupWriteKey(idemKey: string, handle: SessionsHandle = getUserStateHandle()): WriteKeyOutcome {
+	const row = handle.db
+		.prepare("SELECT ack_json FROM write_keys WHERE idem_key=? AND created_at>=?")
+		.get(idemKey, Date.now() - WRITE_KEY_TTL_MS) as { ack_json: string } | undefined
+	if (!row) return { seen: false }
+	try {
+		return { seen: true, ack: JSON.parse(row.ack_json) as unknown }
+	} catch {
+		return { seen: true, ack: null }
+	}
+}
+
 /**
  * Look up an idemKey. When unseen, records it (with the pending ack recorded
  * later via `recordWriteAck`) and returns {seen: false}.
@@ -75,5 +88,9 @@ const DEVICE_SCOPED_WRITE_OPS = new Set([
 
 function pruneWriteKeys(handle: SessionsHandle): void {
 	const cutoff = Date.now() - WRITE_KEY_TTL_MS
-	handle.db.prepare(`DELETE FROM write_keys WHERE created_at < ?`).run(cutoff)
+	handle.db
+		.prepare(
+			`DELETE FROM write_keys WHERE created_at < ? AND COALESCE(json_extract(CASE WHEN json_valid(ack_json) THEN ack_json ELSE 'null' END,'$.automationCleanupPending'),0) <> 1`,
+		)
+		.run(cutoff)
 }

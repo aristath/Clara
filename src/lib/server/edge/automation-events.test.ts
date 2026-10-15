@@ -1,3 +1,4 @@
+import { getAutomationStore } from "$lib/server/automations/store"
 import { mkdirSync, rmSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
@@ -65,9 +66,7 @@ describe("automation event Pipe write", () => {
 			DEVICE,
 		)
 		expect(accepted).toEqual({ ok: true, ref: { accepted: 1, duplicates: 0 } })
-		const stored = runWithUserContext(USER, () =>
-			pendingAutomationEvents(getUserStateHandle().db, Date.now() + 1_000),
-		)
+		const stored = runWithUserContext(USER, () => pendingAutomationEvents(getAutomationStore(), Date.now() + 1_000))
 		expect(stored).toHaveLength(1)
 		expect(stored[0]?.event).toMatchObject({
 			kind: "charging",
@@ -84,7 +83,7 @@ describe("automation event Pipe write", () => {
 		)
 		expect(replay).toEqual(accepted)
 		expect(
-			runWithUserContext(USER, () => pendingAutomationEvents(getUserStateHandle().db, Date.now() + 1_000)),
+			runWithUserContext(USER, () => pendingAutomationEvents(getAutomationStore(), Date.now() + 1_000)),
 		).toHaveLength(1)
 
 		const otherDevice = await dispatchPipeWrite(
@@ -96,7 +95,7 @@ describe("automation event Pipe write", () => {
 		)
 		expect(otherDevice).toEqual({ ok: true, ref: { accepted: 1, duplicates: 0 } })
 		expect(
-			runWithUserContext(USER, () => pendingAutomationEvents(getUserStateHandle().db, Date.now() + 1_000)),
+			runWithUserContext(USER, () => pendingAutomationEvents(getAutomationStore(), Date.now() + 1_000)),
 		).toHaveLength(2)
 
 		const purged = await dispatchPipeWrite(
@@ -108,7 +107,7 @@ describe("automation event Pipe write", () => {
 		)
 		expect(purged).toMatchObject({ ok: true, ref: { observations: 0, automationEvents: 1 } })
 		expect(
-			runWithUserContext(USER, () => pendingAutomationEvents(getUserStateHandle().db, Date.now() + 1_000)),
+			runWithUserContext(USER, () => pendingAutomationEvents(getAutomationStore(), Date.now() + 1_000)),
 		).toHaveLength(1)
 	})
 })

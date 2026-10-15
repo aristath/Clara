@@ -16,7 +16,7 @@ vi.mock("$lib/server/core/paths", () => ({
 }))
 
 import { subscribeAutomationScheduleRefresh } from "$lib/server/automations/reschedule-signal"
-import { createAutomationStore } from "$lib/server/automations/store"
+import { getAutomationStore } from "$lib/server/automations/store"
 import { getUserStateHandle } from "$lib/server/core/user-db"
 import { runWithUserContext } from "$lib/server/core/users"
 import { dispatchPipeWrite } from "./bridge"
@@ -135,9 +135,7 @@ describe("automation management Pipe writes", () => {
 		expect(refresh).toHaveBeenCalledTimes(4)
 		unsubscribe()
 
-		const stored = runWithUserContext(USER, () =>
-			createAutomationStore(getUserStateHandle().db).getRule(DEVICE_RULE_ID),
-		)
+		const stored = runWithUserContext(USER, () => getAutomationStore().getRule(DEVICE_RULE_ID))
 		if (!stored) throw new Error("expected stored automation rule")
 		expect(stored.devicePubkey).toBe(DEVICE_A)
 		expect(stored.createdBy).toContain(":android:")
@@ -277,7 +275,7 @@ describe("automation management Pipe writes", () => {
 
 	it("approves, denies, and cancels only runs visible to the authenticated phone", async () => {
 		const runs = runWithUserContext(USER, () => {
-			const store = createAutomationStore(getUserStateHandle().db)
+			const store = getAutomationStore()
 			const ids = [
 				"92000000-0000-4000-8000-000000000001",
 				"92000000-0000-4000-8000-000000000002",

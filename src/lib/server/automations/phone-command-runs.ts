@@ -1,3 +1,4 @@
+import { automationPhoneDatabase } from "./phone-store"
 import type { Database as DatabaseType } from "better-sqlite3"
 import {
 	expirePendingPhoneDeviceCommands,
@@ -17,7 +18,7 @@ export interface AutomationPhoneCommandReconcileResult {
 export function settleAutomationRunForPhoneCommand(
 	commandId: string,
 	store: AutomationStore = getAutomationStore(),
-	db: DatabaseType = store.db,
+	db: DatabaseType = automationPhoneDatabase(store),
 ): AutomationRun | null {
 	const command = getPhoneDeviceCommand(commandId, db)
 	if (!command?.automation_run_id || !TERMINAL_COMMAND_STATUSES.has(command.status)) return null
@@ -25,9 +26,14 @@ export function settleAutomationRunForPhoneCommand(
 	if (!run) return null
 	if (run.completedAt !== null) return run
 	if (run.status !== "pending_execution") throw new Error("automation_phone_command_run_not_pending")
-	if (run.devicePubkey !== command.device_pubkey || run.result?.commandId !== command.id) {
+	if (
+		run.devicePubkey !== command.device_pubkey ||
+		(run.result?.commandId !== undefined && run.result.commandId !== command.id)
+	) {
 		throw new Error("automation_phone_command_link_invalid")
 	}
+	if (run.result?.commandId === undefined)
+		store.annotateRun(run.id, { ...run.result, commandId: command.id, delivery: "phone_device_command" })
 	const result = commandResult(command)
 	if (command.status === "executed") {
 		return store.completeRun(run.id, "executed", result, null, command.completed_at ?? Date.now())
@@ -46,22 +52,27 @@ export function settleAutomationRunForPhoneCommand(
 export function reconcileAutomationPhoneCommandRuns(
 	now = Date.now(),
 	store: AutomationStore = getAutomationStore(),
-	db: DatabaseType = store.db,
+	db: DatabaseType = automationPhoneDatabase(store),
 ): AutomationPhoneCommandReconcileResult {
 	const expired = expirePendingPhoneDeviceCommands(now, db)
-	const commands = db
-		.prepare(
-			`SELECT c.id FROM phone_device_commands c
-			 JOIN automation_runs r ON r.id = c.automation_run_id
-			 WHERE c.automation_run_id IS NOT NULL
-			   AND c.status IN ('executed', 'denied', 'expired', 'failed', 'cancelled')
-			   AND r.completed_at IS NULL
-			 ORDER BY c.completed_at, c.id`,
-		)
-		.all() as { id: string }[]
+	const commands = store.files
+		.metadata("runs", true)
+		.filter((row) => row.status === "pending_execution")
+		.flatMap((row) => {
+			const command = db
+				.prepare(
+					"SELECT id FROM phone_device_commands WHERE automation_run_id=? AND status IN ('executed','denied','expired','failed','cancelled') ORDER BY completed_at,id",
+				)
+				.get(row.id) as { id: string } | undefined
+			return command ? [command] : []
+		})
 	let settled = 0
 	for (const command of commands) {
-		if (settleAutomationRunForPhoneCommand(command.id, store, db)) settled += 1
+		try {
+			if (settleAutomationRunForPhoneCommand(command.id, store, db)) settled += 1
+		} catch (error) {
+			console.warn("Automation phone result save deferred", command.id, error)
+		}
 	}
 	return { expired, settled }
 }

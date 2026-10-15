@@ -1,4 +1,4 @@
-import type { Database as DatabaseType } from "better-sqlite3"
+import type { AutomationStore } from "./store"
 import { createHash } from "node:crypto"
 import type { AutomationEvent, AutomationEventObservation } from "./evaluator"
 import { enqueueAutomationEvent } from "./event-outbox"
@@ -64,7 +64,7 @@ export function enqueuePhoneAutomationEventBatch(
 	input: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType,
+	store: AutomationStore,
 ): PhoneAutomationEventBatchResult {
 	const device = devicePubkey.trim()
 	if (!device || device.length > MAX_DEVICE_KEY) throw new Error("device_pubkey_invalid")
@@ -84,15 +84,15 @@ export function enqueuePhoneAutomationEventBatch(
 
 	const deviceNamespace = createHash("sha256").update(device).digest("hex")
 	const events = input.events.map((raw) => phoneAutomationEvent(raw, device, deviceNamespace))
-	return db.transaction(() => {
+	return store.atomic(() => {
 		let accepted = 0
 		let duplicates = 0
 		for (const event of events) {
-			if (enqueueAutomationEvent(db, event, now)) accepted += 1
+			if (enqueueAutomationEvent(store, event, now)) accepted += 1
 			else duplicates += 1
 		}
 		return { accepted, duplicates }
-	})()
+	})
 }
 
 function phoneAutomationEvent(raw: unknown, device: string, deviceNamespace: string): AutomationEvent {

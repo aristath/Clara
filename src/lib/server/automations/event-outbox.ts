@@ -1,4 +1,4 @@
-import type { Database as DatabaseType } from "better-sqlite3"
+import type { AutomationStore } from "./store"
 import { canonicalJsonLoose } from "@clara/pipe"
 import type { AutomationEvent, AutomationEventObservation } from "./evaluator"
 
@@ -8,16 +8,6 @@ export interface AutomationEventOutboxEntry {
 	attempts: number
 	nextAttemptAt: number
 	lastError: string | null
-}
-
-interface AutomationEventOutboxRow {
-	event_id: string
-	event_json: string
-	created_at: number
-	delivered_at: number | null
-	attempts: number
-	next_attempt_at: number
-	last_error: string | null
 }
 
 type WakeListener = () => void
@@ -45,170 +35,208 @@ const MAX_OBSERVATION_RETENTION_DAYS = 3_650
 const MAX_ERROR = 1_000
 const MAX_ATTEMPTS = 1_000_000
 
-export function ensureAutomationEventOutbox(db: DatabaseType): void {
-	db.exec(`
-		CREATE TABLE IF NOT EXISTS automation_event_outbox (
-		  event_id TEXT PRIMARY KEY,
-		  event_json TEXT NOT NULL CHECK(json_valid(event_json)),
-		  created_at INTEGER NOT NULL,
-		  delivered_at INTEGER,
-		  attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0),
-		  next_attempt_at INTEGER NOT NULL,
-		  last_error TEXT
-		);
-		CREATE INDEX IF NOT EXISTS idx_automation_event_outbox_pending
-		  ON automation_event_outbox(delivered_at, next_attempt_at, created_at, event_id);
-	`)
+export function ensureAutomationEventOutbox(store: AutomationStore): void {
+	store.files.ensure()
 }
-
-/** Enqueue within the caller's current SQLite transaction. Replaying an
- * identical event is harmless; reusing an id for different content is not. */
-export function enqueueAutomationEvent(db: DatabaseType, input: AutomationEvent, createdAt = Date.now()): boolean {
-	ensureAutomationEventOutbox(db)
-	const event = normalizedOutboxEvent(input)
-	const encoded = canonicalJsonLoose(event)
+interface EventRecord extends AutomationEventOutboxEntry {
+	id: string
+	deliveredAt: number | null
+	devicePubkey: string | null
+	deletionCategory: string | null
+	recordType: string | null
+}
+const blocked = new WeakMap<AutomationStore, Map<string, number>>()
+function blockedEvents(store: AutomationStore) {
+	let map = blocked.get(store)
+	if (!map) blocked.set(store, (map = new Map<string, number>()))
+	return map
+}
+function entry(record: EventRecord): AutomationEventOutboxEntry {
+	return {
+		event: record.event,
+		createdAt: record.createdAt,
+		attempts: record.attempts,
+		nextAttemptAt: record.nextAttemptAt,
+		lastError: record.lastError,
+	}
+}
+export function enqueueAutomationEvent(
+	store: AutomationStore,
+	input: AutomationEvent,
+	createdAt = Date.now(),
+): boolean {
+	const event = normalizedOutboxEvent(input),
+		encoded = canonicalJsonLoose(event)
 	if (Buffer.byteLength(encoded, "utf8") > MAX_EVENT_BYTES) throw new Error("automation_event_too_large")
 	if (!Number.isSafeInteger(createdAt) || createdAt < 0) throw new Error("automation_event_created_at_invalid")
-	const existing = db.prepare(`SELECT event_json FROM automation_event_outbox WHERE event_id = ?`).get(event.id) as
-		| { event_json: string }
-		| undefined
-	if (existing) {
-		if (existing.event_json !== encoded) throw new Error("automation_event_id_conflict")
-		return false
-	}
-	db.prepare(
-		`INSERT INTO automation_event_outbox
-		 (event_id, event_json, created_at, delivered_at, attempts, next_attempt_at, last_error)
-		 VALUES (?, ?, ?, NULL, 0, ?, NULL)`,
-	).run(event.id, encoded, createdAt, createdAt)
-	queueMicrotask(notifyWakeListeners)
-	return true
+	return store.atomic(() => {
+		store.files.assertAvailable()
+		const existing = store.files.read<EventRecord>("events", event.id)
+		if (existing) {
+			if (canonicalJsonLoose(existing.event) !== encoded) throw new Error("automation_event_id_conflict")
+			return false
+		}
+		store.files.put(
+			"events",
+			event.id,
+			{
+				event,
+				createdAt,
+				deliveredAt: null,
+				attempts: 0,
+				nextAttemptAt: createdAt,
+				lastError: null,
+				devicePubkey: event.devicePubkey ?? null,
+				deletionCategory: event.observation?.deletionCategory ?? null,
+				recordType: event.payload.recordType ?? null,
+			},
+			["event"],
+		)
+		queueMicrotask(notifyWakeListeners)
+		return true
+	})
 }
-
-export function pendingAutomationEvents(db: DatabaseType, now = Date.now(), limit = 100): AutomationEventOutboxEntry[] {
-	ensureAutomationEventOutbox(db)
+export function pendingAutomationEvents(
+	store: AutomationStore,
+	now = Date.now(),
+	limit = 100,
+): AutomationEventOutboxEntry[] {
 	if (!Number.isSafeInteger(now) || now < 0) throw new Error("automation_event_time_invalid")
 	if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("automation_event_limit_invalid")
-	const rows = db
-		.prepare(
-			`SELECT * FROM automation_event_outbox
-			 WHERE delivered_at IS NULL AND next_attempt_at <= ?
-			 ORDER BY created_at ASC, event_id ASC
-			 LIMIT ?`,
+	const rows = store.files
+		.metadata("events", true)
+		.filter((row) => Number(row.nextAttemptAt) <= now && (blockedEvents(store).get(row.id) ?? 0) <= now)
+		.sort(
+			(a, b) => Number(a.createdAt) - Number(b.createdAt) || Buffer.compare(Buffer.from(a.id), Buffer.from(b.id)),
 		)
-		.all(now, limit) as AutomationEventOutboxRow[]
-	return rows.map(mapEntry)
+	const results: AutomationEventOutboxEntry[] = []
+	for (const row of rows) {
+		try {
+			results.push(entry(store.files.read<EventRecord>("events", row.id)!))
+			blockedEvents(store).delete(row.id)
+		} catch (error) {
+			blockedEvents(store).set(row.id, now + 3000)
+			console.warn("Automation event payload unavailable; will retry", row.id, error)
+		}
+		if (results.length === limit) break
+	}
+	return results
 }
-
-export function hasAutomationEvent(db: DatabaseType, eventId: string): boolean {
-	ensureAutomationEventOutbox(db)
+export function hasAutomationEvent(store: AutomationStore, eventId: string): boolean {
 	const id = boundedText(eventId, MAX_EVENT_ID, "automation_event_id_invalid")
-	return db.prepare(`SELECT 1 FROM automation_event_outbox WHERE event_id = ?`).get(id) !== undefined
+	return store.files.read("events", id) !== null
 }
-
-export function nextAutomationEventAttemptAt(db: DatabaseType): number | null {
-	ensureAutomationEventOutbox(db)
-	const row = db
-		.prepare(
-			`SELECT MIN(next_attempt_at) AS next_attempt_at
-			 FROM automation_event_outbox
-			 WHERE delivered_at IS NULL`,
-		)
-		.get() as { next_attempt_at: number | null }
-	return row.next_attempt_at
-}
-
-export function markAutomationEventDelivered(db: DatabaseType, eventId: string, deliveredAt = Date.now()): boolean {
-	if (!Number.isSafeInteger(deliveredAt) || deliveredAt < 0) throw new Error("automation_event_time_invalid")
-	return (
-		db
-			.prepare(
-				`UPDATE automation_event_outbox
-				 SET delivered_at = ?, last_error = NULL
-				 WHERE event_id = ? AND delivered_at IS NULL`,
+export function nextAutomationEventAttemptAt(store: AutomationStore): number | null {
+	const rows = store.files.metadata("events", true)
+	return rows.length
+		? rows.reduce(
+				(next, row) =>
+					Math.min(next, Math.max(Number(row.nextAttemptAt), blockedEvents(store).get(row.id) ?? 0)),
+				Infinity,
 			)
-			.run(deliveredAt, boundedText(eventId, MAX_EVENT_ID, "automation_event_id_invalid")).changes === 1
-	)
+		: null
 }
-
-export function markAutomationEventFailed(db: DatabaseType, eventId: string, error: string, now = Date.now()): number {
+export function markAutomationEventDelivered(
+	store: AutomationStore,
+	eventId: string,
+	deliveredAt = Date.now(),
+): boolean {
+	if (!Number.isSafeInteger(deliveredAt) || deliveredAt < 0) throw new Error("automation_event_time_invalid")
+	const id = boundedText(eventId, MAX_EVENT_ID, "automation_event_id_invalid")
+	return store.atomic(() => {
+		const current = store.files.read<EventRecord>("events", id)
+		if (current?.deliveredAt !== null) return false
+		store.files.put("events", id, { ...current, deliveredAt, lastError: null }, ["event"])
+		return true
+	})
+}
+export function markAutomationEventFailed(
+	store: AutomationStore,
+	eventId: string,
+	error: string,
+	now = Date.now(),
+): number {
 	if (!Number.isSafeInteger(now) || now < 0) throw new Error("automation_event_time_invalid")
 	const id = boundedText(eventId, MAX_EVENT_ID, "automation_event_id_invalid")
-	const row = db
-		.prepare(`SELECT attempts FROM automation_event_outbox WHERE event_id = ? AND delivered_at IS NULL`)
-		.get(id) as { attempts: number } | undefined
-	if (!row) throw new Error("automation_event_not_pending")
-	const attempts = Math.min(row.attempts + 1, MAX_ATTEMPTS)
-	const nextAttemptAt = now + retryDelayMs(attempts)
-	db.prepare(
-		`UPDATE automation_event_outbox
-		 SET attempts = ?, next_attempt_at = ?, last_error = ?
-		 WHERE event_id = ? AND delivered_at IS NULL`,
-	).run(attempts, nextAttemptAt, boundedText(error, MAX_ERROR, "automation_event_error_invalid"), id)
-	return nextAttemptAt
+	return store.atomic(() => {
+		const current = store.files.read<EventRecord>("events", id)
+		if (current?.deliveredAt !== null) throw new Error("automation_event_not_pending")
+		const attempts = Math.min(current.attempts + 1, MAX_ATTEMPTS),
+			nextAttemptAt = now + retryDelayMs(attempts)
+		store.files.put(
+			"events",
+			id,
+			{
+				...current,
+				attempts,
+				nextAttemptAt,
+				lastError: boundedText(error, MAX_ERROR, "automation_event_error_invalid"),
+			},
+			["event"],
+		)
+		return nextAttemptAt
+	})
 }
-
-export function pruneAutomationEventOutbox(db: DatabaseType, before: number): number {
+export function pruneAutomationEventOutbox(store: AutomationStore, before: number): number {
 	if (!Number.isSafeInteger(before) || before < 0) throw new Error("automation_event_time_invalid")
-	return db
-		.prepare(`DELETE FROM automation_event_outbox WHERE delivered_at IS NOT NULL AND delivered_at < ?`)
-		.run(before).changes
+	return store.atomic(() => {
+		let count = 0
+		for (const row of store.files.metadata("events"))
+			if (row.deliveredAt !== null && Number(row.deliveredAt) < before) {
+				store.files.remove("events", row.id)
+				count++
+			}
+		return count
+	})
 }
-
-/** Delete retained phone observations under the same device/category consent boundary. */
 export function purgeAutomationEventObservations(
-	db: DatabaseType,
+	store: AutomationStore,
 	devicePubkey: string,
 	categories: ReadonlySet<string>,
 ): number {
-	ensureAutomationEventOutbox(db)
-	const device = boundedText(devicePubkey, MAX_DEVICE_KEY, "automation_event_device_invalid")
-	const normalized = [...categories].map((category) =>
-		boundedText(category, MAX_DELETION_CATEGORY, "automation_event_observation_deletion_invalid"),
-	)
-	if (normalized.length < 1 || normalized.length > 20 || new Set(normalized).size !== normalized.length) {
-		throw new Error("automation_event_observation_deletion_invalid")
-	}
-	const placeholders = normalized.map(() => "?").join(", ")
-	return db
-		.prepare(
-			`DELETE FROM automation_event_outbox
-			 WHERE json_extract(event_json, '$.devicePubkey') = ?
-			   AND json_extract(event_json, '$.observation.deletionCategory') IN (${placeholders})`,
+	const device = boundedText(devicePubkey, MAX_DEVICE_KEY, "automation_event_device_invalid"),
+		normalized = [...categories].map((category) =>
+			boundedText(category, MAX_DELETION_CATEGORY, "automation_event_observation_deletion_invalid"),
 		)
-		.run(device, ...normalized).changes
+	if (normalized.length < 1 || normalized.length > 20 || new Set(normalized).size !== normalized.length)
+		throw new Error("automation_event_observation_deletion_invalid")
+	return purge(store, (row) => row.devicePubkey === device && normalized.includes(String(row.deletionCategory)))
 }
-
 export function purgeAutomationHealthObservations(
-	db: DatabaseType,
+	store: AutomationStore,
 	devicePubkey: string,
 	recordTypes: ReadonlySet<string>,
 ): number {
-	ensureAutomationEventOutbox(db)
-	const device = boundedText(devicePubkey, MAX_DEVICE_KEY, "automation_event_device_invalid")
-	const normalized = [...recordTypes].map((type) => boundedText(type, 100, "automation_health_record_type_invalid"))
-	if (normalized.length < 1 || normalized.length > 100 || new Set(normalized).size !== normalized.length) {
+	const device = boundedText(devicePubkey, MAX_DEVICE_KEY, "automation_event_device_invalid"),
+		normalized = [...recordTypes].map((type) => boundedText(type, 100, "automation_health_record_type_invalid"))
+	if (normalized.length < 1 || normalized.length > 100 || new Set(normalized).size !== normalized.length)
 		throw new Error("automation_health_record_type_invalid")
-	}
-	const placeholders = normalized.map(() => "?").join(", ")
-	return db
-		.prepare(
-			`DELETE FROM automation_event_outbox
-			 WHERE json_extract(event_json, '$.devicePubkey') = ?
-			   AND json_extract(event_json, '$.observation.deletionCategory') = 'health'
-			   AND json_extract(event_json, '$.payload.recordType') IN (${placeholders})`,
-		)
-		.run(device, ...normalized).changes
+	return purge(
+		store,
+		(row) =>
+			row.devicePubkey === device &&
+			row.deletionCategory === "health" &&
+			normalized.includes(String(row.recordType)),
+	)
 }
-
-export function purgePhoneAutomationObservationsForDevice(db: DatabaseType, devicePubkey: string): number {
+function purge(store: AutomationStore, matches: (row: Record<string, unknown>) => boolean) {
+	return store.atomic(() => {
+		let count = 0
+		for (const row of store.files.metadata("events"))
+			if (matches(row)) {
+				store.files.remove("events", row.id)
+				count++
+			}
+		return count
+	})
+}
+export function purgePhoneAutomationObservationsForDevice(store: AutomationStore, devicePubkey: string): number {
 	return purgeAutomationEventObservations(
-		db,
+		store,
 		devicePubkey,
 		new Set(["notifications", "location", "activity", "device_state", "health"]),
 	)
 }
-
 export function subscribeAutomationEventWake(listener: WakeListener): () => void {
 	wakeListeners.add(listener)
 	return () => wakeListeners.delete(listener)
@@ -291,16 +319,6 @@ function normalizeObservation(value: unknown): AutomationEventObservation | null
 			MAX_DELETION_CATEGORY,
 			"automation_event_observation_deletion_invalid",
 		),
-	}
-}
-
-function mapEntry(row: AutomationEventOutboxRow): AutomationEventOutboxEntry {
-	return {
-		event: JSON.parse(row.event_json) as AutomationEvent,
-		createdAt: row.created_at,
-		attempts: row.attempts,
-		nextAttemptAt: row.next_attempt_at,
-		lastError: row.last_error,
 	}
 }
 

@@ -45,9 +45,12 @@ sends and run state. `.results/` holds exact tool-result overflow, and `.recover
 holds checkpoint manifests and consumed job versions. `.sync/` contains hashes and phone revision/delete cursors,
 without duplicating transcript bodies. See [Markdown chats](markdown-chats.md).
 
-`users/<user-id>/.state.sqlite` uses WAL for independent services:
+Automation rules, runs, event delivery and historical phone execution grants live
+in `users/<user-id>/automations/`. [Automation storage and migration](automation-storage.md).
+The legacy automation tables remain untouched backups.
 
-- automation rules/runs and phone execution grants; and
+`users/<user-id>/.state.sqlite` uses WAL for independent phone services:
+
 - device-scoped phone notifications, contacts, calendar links, context, health,
   commands and audit.
 

@@ -1,3 +1,4 @@
+import { testAutomationStore } from "$lib/server/automations/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createUserStateDb } from "$lib/server/core/user-db"
@@ -42,20 +43,20 @@ describe("authenticated phone automation events", () => {
 	afterEach(() => db.close())
 
 	it("injects device identity and policy, deduplicates retries, and namespaces devices", () => {
-		expect(enqueuePhoneAutomationEventBatch(batch(), DEVICE_A, 20_000, db)).toEqual({
+		expect(enqueuePhoneAutomationEventBatch(batch(), DEVICE_A, 20_000, testAutomationStore(db))).toEqual({
 			accepted: 1,
 			duplicates: 0,
 		})
-		expect(enqueuePhoneAutomationEventBatch(batch(), DEVICE_A, 20_001, db)).toEqual({
+		expect(enqueuePhoneAutomationEventBatch(batch(), DEVICE_A, 20_001, testAutomationStore(db))).toEqual({
 			accepted: 0,
 			duplicates: 1,
 		})
-		expect(enqueuePhoneAutomationEventBatch(batch(), DEVICE_B, 20_002, db)).toEqual({
+		expect(enqueuePhoneAutomationEventBatch(batch(), DEVICE_B, 20_002, testAutomationStore(db))).toEqual({
 			accepted: 1,
 			duplicates: 0,
 		})
 
-		const events = pendingAutomationEvents(db, 30_000).map((entry) => entry.event)
+		const events = pendingAutomationEvents(testAutomationStore(db), 30_000).map((entry) => entry.event)
 		expect(events).toHaveLength(2)
 		expect(new Set(events.map((event) => event.id)).size).toBe(2)
 		expect(events.find((event) => event.devicePubkey === DEVICE_A)).toMatchObject({
@@ -82,11 +83,16 @@ describe("authenticated phone automation events", () => {
 				batch({ events: [{ ...raw, targetRuleId: RULE_ID }] }),
 				DEVICE_A,
 				20_000,
-				db,
+				testAutomationStore(db),
 			),
 		).toThrow("automation_phone_event_field_invalid")
 		expect(() =>
-			enqueuePhoneAutomationEventBatch(batch({ events: [{ ...raw, kind: "clara" }] }), DEVICE_A, 20_000, db),
+			enqueuePhoneAutomationEventBatch(
+				batch({ events: [{ ...raw, kind: "clara" }] }),
+				DEVICE_A,
+				20_000,
+				testAutomationStore(db),
+			),
 		).toThrow("automation_phone_event_kind_invalid")
 	})
 
@@ -102,21 +108,21 @@ describe("authenticated phone automation events", () => {
 				}),
 				DEVICE_A,
 				20_000,
-				db,
+				testAutomationStore(db),
 			),
 		).toThrow("automation_phone_event_id_invalid")
-		expect(pendingAutomationEvents(db, 30_000)).toEqual([])
+		expect(pendingAutomationEvents(testAutomationStore(db), 30_000)).toEqual([])
 
-		enqueuePhoneAutomationEventBatch(batch(), DEVICE_A, 20_001, db)
+		enqueuePhoneAutomationEventBatch(batch(), DEVICE_A, 20_001, testAutomationStore(db))
 		expect(() =>
 			enqueuePhoneAutomationEventBatch(
 				batch({ events: [{ ...first, payload: { transition: "exit", placeId: "home" } }] }),
 				DEVICE_A,
 				20_002,
-				db,
+				testAutomationStore(db),
 			),
 		).toThrow("automation_event_id_conflict")
-		expect(pendingAutomationEvents(db, 30_000)).toHaveLength(1)
+		expect(pendingAutomationEvents(testAutomationStore(db), 30_000)).toHaveLength(1)
 	})
 
 	it("purges only the authenticated device and observation category", () => {
@@ -135,20 +141,25 @@ describe("authenticated phone automation events", () => {
 			}),
 			DEVICE_A,
 			20_000,
-			db,
+			testAutomationStore(db),
 		)
-		enqueuePhoneAutomationEventBatch(batch(), DEVICE_B, 20_001, db)
+		enqueuePhoneAutomationEventBatch(batch(), DEVICE_B, 20_001, testAutomationStore(db))
 
-		expect(purgeAutomationEventObservations(db, DEVICE_A, new Set(["location"]))).toBe(1)
+		expect(purgeAutomationEventObservations(testAutomationStore(db), DEVICE_A, new Set(["location"]))).toBe(1)
 		expect(
-			pendingAutomationEvents(db, 30_000).map((entry) => [entry.event.devicePubkey, entry.event.kind]),
+			pendingAutomationEvents(testAutomationStore(db), 30_000).map((entry) => [
+				entry.event.devicePubkey,
+				entry.event.kind,
+			]),
 		).toEqual([
 			[DEVICE_A, "health"],
 			[DEVICE_B, "location"],
 		])
-		expect(purgeAutomationHealthObservations(db, DEVICE_A, new Set(["steps"]))).toBe(1)
-		expect(pendingAutomationEvents(db, 30_000).map((entry) => entry.event.devicePubkey)).toEqual([DEVICE_B])
-		expect(purgePhoneAutomationObservationsForDevice(db, DEVICE_B)).toBe(1)
-		expect(pendingAutomationEvents(db, 30_000)).toEqual([])
+		expect(purgeAutomationHealthObservations(testAutomationStore(db), DEVICE_A, new Set(["steps"]))).toBe(1)
+		expect(
+			pendingAutomationEvents(testAutomationStore(db), 30_000).map((entry) => entry.event.devicePubkey),
+		).toEqual([DEVICE_B])
+		expect(purgePhoneAutomationObservationsForDevice(testAutomationStore(db), DEVICE_B)).toBe(1)
+		expect(pendingAutomationEvents(testAutomationStore(db), 30_000)).toEqual([])
 	})
 })

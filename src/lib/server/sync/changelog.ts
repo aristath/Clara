@@ -38,7 +38,7 @@ import { listPhoneCalendars } from "$lib/server/phone-calendar/store"
 import { phoneCalendarLinksForSync } from "$lib/server/phone-calendar/sync"
 import { listPhonePlaces, phoneContextPreferences } from "$lib/server/phone-context/store"
 import { activeAutomationLocalGrant, type AutomationLocalGrant } from "$lib/server/automations/local-grants"
-import { createAutomationStore } from "$lib/server/automations/store"
+import { getAutomationStore, type AutomationStore } from "$lib/server/automations/store"
 import { repairPendingChatTitles } from "$lib/server/chat/titles"
 import { chatVoiceSettings } from "$lib/server/chat/voice-settings"
 import { publicSessionPrivacy } from "$lib/server/chat/privacy"
@@ -63,6 +63,7 @@ export interface SyncStores {
 	todoDb: TodoHandle
 	eventDb: EventHandle
 	notifications: NotificationStore
+	automations?: AutomationStore
 	chats: FileChatStore
 }
 
@@ -73,6 +74,7 @@ export function defaultStores(): SyncStores {
 		todoDb: getTodoHandle(),
 		eventDb: getEventHandle(),
 		notifications: getNotificationStore(),
+		automations: getAutomationStore(),
 		chats: chatStore(),
 	}
 }
@@ -294,45 +296,61 @@ function sessionRows(files: FileChatStore): Record<string, unknown>[] {
 }
 
 function automationRows(
-	userDb: SyncStores["userDb"],
+	store: AutomationStore,
 	devicePubkey?: string,
 ): { rules: Record<string, unknown>[]; runs: Record<string, unknown>[] } {
 	if (!devicePubkey) return { rules: [], runs: [] }
-	const existingTables = new Set(
-		(
-			userDb.db
-				.prepare(
-					`SELECT name FROM sqlite_master
-					 WHERE type = 'table' AND name IN ('automation_rules', 'automation_runs')`,
-				)
-				.all() as { name: string }[]
-		).map((row) => row.name),
-	)
-	if (!existingTables.has("automation_rules") || !existingTables.has("automation_runs")) {
-		return { rules: [], runs: [] }
-	}
-	const rules = userDb.db
-		.prepare(
-			`SELECT * FROM automation_rules
-			 WHERE device_pubkey IS NULL OR device_pubkey = ?
-			 ORDER BY id`,
-		)
-		.all(devicePubkey) as Record<string, unknown>[]
-	const runs = userDb.db
-		.prepare(
-			`SELECT * FROM automation_runs
-			 WHERE device_pubkey IS NULL OR device_pubkey = ?
-			 ORDER BY id`,
-		)
-		.all(devicePubkey) as Record<string, unknown>[]
-	const store = createAutomationStore(userDb.db)
+	const rules = store
+		.listRules({ archived: "all" })
+		.filter((rule) => rule.devicePubkey === null || rule.devicePubkey === devicePubkey)
+		.sort((a, b) => a.id.localeCompare(b.id))
+	const runs = store.files
+		.metadata("runs")
+		.filter((row) => row.devicePubkey === null || row.devicePubkey === devicePubkey)
+		.sort((a, b) => a.id.localeCompare(b.id))
+		.map((row) => store.getRun(row.id)!)
 	return {
-		rules: rules.map((row) => {
-			const id = String(row.id)
-			const rule = store.getRule(id)
-			return mapAutomationRule(row, rule ? activeAutomationLocalGrant(userDb.db, rule) : null)
-		}),
-		runs: runs.map(mapAutomationRun),
+		rules: rules.map((rule) =>
+			mapAutomationRule(
+				{
+					id: rule.id,
+					name: rule.name,
+					enabled: rule.enabled ? 1 : 0,
+					device_pubkey: rule.devicePubkey,
+					trigger_json: rule.trigger,
+					action_json: rule.action,
+					authority: rule.authority,
+					cooldown_ms: rule.cooldownMs,
+					retention_days: rule.retentionDays,
+					created_by: rule.createdBy,
+					created_at: rule.createdAt,
+					updated_at: rule.updatedAt,
+					revision: rule.revision,
+					archived_at: rule.archivedAt,
+					last_fired_at: rule.lastFiredAt,
+				},
+				activeAutomationLocalGrant(store, rule),
+			),
+		),
+		runs: runs.map((run) =>
+			mapAutomationRun({
+				id: run.id,
+				rule_id: run.ruleId,
+				rule_name: run.ruleName,
+				rule_revision: run.ruleRevision,
+				device_pubkey: run.devicePubkey,
+				trigger_event_id: run.triggerEventId,
+				trigger_kind: run.triggerKind,
+				trigger_payload_json: run.triggerPayload,
+				action_json: run.action,
+				authority: run.authority,
+				status: run.status,
+				created_at: run.createdAt,
+				completed_at: run.completedAt,
+				result_json: run.result,
+				error: run.error,
+			}),
+		),
 	}
 }
 
@@ -486,7 +504,7 @@ async function collectStateRows(
 		? [{ id: "preferences", ...phoneContextPreferences(devicePubkey, userDb.db) }]
 		: []
 	const contextPlaces = devicePubkey ? listPhonePlaces(devicePubkey, userDb.db) : []
-	const automations = automationRows(userDb, devicePubkey)
+	const automations = automationRows(stores.automations ?? getAutomationStore(), devicePubkey)
 	const contextSummaries: Record<string, unknown>[] = []
 
 	return {

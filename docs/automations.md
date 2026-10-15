@@ -1,6 +1,7 @@
 # Core automations
 
-Current automations are structured rules in the active user's `.state.sqlite`.
+Current automations are structured rules in the active user's server-owned `automations/` files.
+See [storage, recovery and migration](automation-storage.md).
 The restored [playbook pipelines](playbooks.md) remain a separate runtime for executable
 procedures. Device-global coordination does not mean automation rules are stored
 in server-owned `playbook-runtime/` files. Each user's global
@@ -30,8 +31,7 @@ feed the same rule evaluator. Cooldown, duplicate suppression, revision checks,
 and device scope prevent an observation replay from blindly repeating an action.
 
 Durable run states include observed, recommended, prepared, pending confirmation,
-pending execution, executed, denied, skipped, failed, and cancelled. An exact
-rule revision/trigger event identifies the decision. Phone execution remains
+pending execution, executed, denied, skipped, failed, and cancelled. Each run freezes its rule revision; the rule ID/trigger event identifies the decision across revisions. Phone execution remains
 pending until an attributable device result, not merely a queue acknowledgement.
 Sources: [scheduler](../src/lib/server/automations/scheduler.ts),
 [dispatcher](../src/lib/server/automations/dispatcher.ts),

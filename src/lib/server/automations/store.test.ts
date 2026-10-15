@@ -1,7 +1,8 @@
+import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createUserStateDb } from "$lib/server/core/user-db"
-import { createAutomationStore, type AutomationStore, type AutomationTriggerInput } from "./store"
+import { type AutomationStore, type AutomationTriggerInput } from "./store"
 
 const RULE_ID = "11111111-1111-4111-8111-111111111111"
 const SECOND_RULE_ID = "22222222-2222-4222-8222-222222222222"
@@ -322,5 +323,15 @@ describe("user-defined automation store", () => {
 				trigger: { kind: "charging", state: "connected", secret: true } as never,
 			}),
 		).toThrow("automation_trigger_field_invalid")
+	})
+	it("retains approval details when a delayed review save annotates the same run", () => {
+		store.createRule({ ...notificationRule(), authority: "confirmation" }, 1000)
+		const begun = store.beginRun(RULE_ID, "review-race", {}, 2000)!
+		store.approveRun(begun.run.id, "user:user-1:web", 2100)
+		store.annotateRun(begun.run.id, { preview: { kind: "notify" }, reviewNotificationId: 1 })
+		expect(store.getRun(begun.run.id)).toMatchObject({
+			status: "pending_execution",
+			result: { approval: { by: "user:user-1:web", at: 2100 }, reviewNotificationId: 1 },
+		})
 	})
 })

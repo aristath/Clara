@@ -60,6 +60,7 @@ interface AutomationQueryArgs {
 interface AutomationHistoryArgs {
 	id?: unknown
 	limit?: unknown
+	after_id?: unknown
 }
 
 interface OpenAutomationRunsArgs {
@@ -192,7 +193,8 @@ export function queryAutomations(
 export function automationHistory(args: AutomationHistoryArgs, store: AutomationStore = getAutomationStore()) {
 	const id = requiredStringArg(args.id, "id")
 	const limit = args.limit === undefined ? 50 : integerArg(args.limit, "limit")
-	return store.listRuns(id, limit).map((run) => publicAutomationRun(run))
+	const afterId = args.after_id === undefined ? undefined : requiredStringArg(args.after_id, "after_id")
+	return store.listRuns(id, limit, afterId).map((run) => publicAutomationRun(run))
 }
 
 export function openAutomationRuns(
@@ -524,6 +526,7 @@ export const automationTools: BuiltinTool[] = [
 					properties: {
 						id: { type: "string", description: "" },
 						limit: { type: "integer", minimum: 1, maximum: 500, description: "" },
+						after_id: { type: "string", description: "" },
 					},
 					required: ["id"],
 				},

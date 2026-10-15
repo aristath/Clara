@@ -2,18 +2,13 @@ import { canonicalJsonLoose } from "@clara/pipe"
 import { createHash } from "node:crypto"
 import { datePartsToEpochMs, previousRecurrenceOccurrence } from "$lib/server/events/store"
 import { automationRuleMatches, type AutomationEvent } from "./evaluator"
-import {
-	automationLocalGrantedRule,
-	automationLocalGrantForReport,
-	ensureAutomationLocalExecutionSchema,
-} from "./local-grants"
+import { automationLocalGrantedRule, automationLocalGrantForReport } from "./local-grants"
 import type { AutomationRun, AutomationRunStatus, AutomationStore, AutomationTriggerKind } from "./store"
 
 export {
 	activeAutomationLocalGrant,
 	automationLocalRuleDigest,
 	claimAutomationLocalExecution,
-	ensureAutomationLocalExecutionSchema,
 	isAutomationLocallyExecutable,
 	releaseAutomationLocalExecution,
 	revokeAutomationLocalGrantsForDevice,
@@ -100,9 +95,8 @@ export function recordAutomationLocalRun(
 	if (status === "executed" && error !== null) throw new Error("automation_run_error_invalid")
 	if (status === "failed" && error === null) throw new Error("automation_run_error_invalid")
 
-	ensureAutomationLocalExecutionSchema(store.db)
-	return store.db.transaction(() => {
-		const grant = automationLocalGrantForReport(store.db, grantId, device)
+	return store.atomic(() => {
+		const grant = automationLocalGrantForReport(store, grantId, device)
 		if (grant?.rule_id !== ruleId || grant.rule_revision !== ruleRevision) {
 			throw new Error("automation_local_grant_invalid")
 		}
@@ -135,9 +129,7 @@ export function recordAutomationLocalRun(
 			}
 			throw new Error("automation_run_id_conflict")
 		}
-		const byEvent = store.db
-			.prepare(`SELECT id FROM automation_runs WHERE rule_id = ? AND trigger_event_id = ?`)
-			.get(ruleId, triggerEventId) as { id: string } | undefined
+		const byEvent = store.findRunForEvent(ruleId, triggerEventId)
 		if (byEvent) return { run: store.getRun(byEvent.id)!, duplicate: true }
 
 		const storedPayload = {
@@ -160,35 +152,29 @@ export function recordAutomationLocalRun(
 			reportedAt: now,
 		}
 		const completedResult = { ...(result ?? {}), localExecution }
-		store.db
-			.prepare(
-				`INSERT INTO automation_runs
-				 (id, rule_id, rule_name, rule_revision, device_pubkey, trigger_event_id, trigger_kind,
-				  trigger_payload_json, action_json, authority, status, created_at, completed_at, result_json, error)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'execution', ?, ?, ?, ?, ?)`,
-			)
-			.run(
-				runId,
-				ruleId,
-				grant.rule_name,
-				grant.rule_revision,
-				device,
-				triggerEventId,
-				triggerKind,
-				canonicalJsonLoose(storedPayload),
-				grant.action_json,
-				status,
-				startedAt,
-				completedAt,
-				canonicalJsonLoose(completedResult),
-				error,
-			)
+		store.putRun({
+			id: runId,
+			ruleId,
+			ruleName: grant.rule_name,
+			ruleRevision: grant.rule_revision,
+			devicePubkey: device,
+			triggerEventId,
+			triggerKind,
+			triggerPayload: storedPayload,
+			action: JSON.parse(grant.action_json) as Json,
+			authority: "execution",
+			status,
+			createdAt: startedAt,
+			completedAt,
+			result: completedResult,
+			error,
+		})
 		const current = store.getRule(ruleId)
 		if (current?.revision === grant.rule_revision) {
-			store.db.prepare(`UPDATE automation_rules SET last_fired_at = ? WHERE id = ?`).run(occurredAt, ruleId)
+			store.putRule({ ...current, lastFiredAt: occurredAt })
 		}
 		return { run: store.getRun(runId)!, duplicate: false }
-	})()
+	})
 }
 
 function localScheduleMatches(rule: ReturnType<typeof automationLocalGrantedRule>, event: AutomationEvent): boolean {

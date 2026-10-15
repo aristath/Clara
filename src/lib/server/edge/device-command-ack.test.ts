@@ -1,3 +1,4 @@
+import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import { mkdirSync, rmSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
@@ -18,7 +19,7 @@ vi.mock("$lib/server/core/paths", () => ({
 import { getUserStateHandle } from "$lib/server/core/user-db"
 import { runWithUserContext } from "$lib/server/core/users"
 import { evaluateAutomationEvent } from "$lib/server/automations/evaluator"
-import { createAutomationStore } from "$lib/server/automations/store"
+import {} from "$lib/server/automations/store"
 import {
 	pendingPhoneDeviceCommands,
 	phoneDeviceCommandAudit,

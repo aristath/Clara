@@ -1,6 +1,9 @@
-import type { Database as DatabaseType } from "better-sqlite3"
+import { existsSync } from "node:fs"
+import { join } from "node:path"
+import { currentUserId, userDataDir, sanitizeUserId } from "../core/users"
+import { publishSyncAvailable } from "../sync/change-signal"
+import { automationFiles, type AutomationFiles } from "./files"
 import { randomUUID } from "node:crypto"
-import { getUserStateHandle } from "$lib/server/core/user-db"
 import { datePartsToEpochMs, normalizeRecurrenceRule, type JsonObject } from "$lib/server/events/store"
 import {
 	normalizePhoneDeviceCommandRequest,
@@ -158,44 +161,13 @@ export interface AutomationRun {
 	error: string | null
 }
 
-interface AutomationRuleRow {
-	id: string
-	name: string
-	enabled: number
-	device_pubkey: string | null
-	trigger_json: string
-	action_json: string
-	authority: AutomationAuthority
-	cooldown_ms: number
-	retention_days: number
-	created_by: string
-	created_at: number
-	updated_at: number
-	revision: number
-	archived_at: number | null
-	last_fired_at: number | null
-}
-
-interface AutomationRunRow {
-	id: string
-	rule_id: string
-	rule_name: string | null
-	rule_revision: number | null
-	device_pubkey: string | null
-	trigger_event_id: string
-	trigger_kind: AutomationTriggerKind
-	trigger_payload_json: string
-	action_json: string
-	authority: AutomationAuthority
-	status: AutomationRunStatus
-	created_at: number
-	completed_at: number | null
-	result_json: string | null
-	error: string | null
-}
-
 export interface AutomationStore {
-	db: DatabaseType
+	userId: string
+	files: AutomationFiles
+	atomic<T>(fn: () => T): T
+	putRun(run: AutomationRun): void
+	putRule(rule: AutomationRule): void
+	findRunForEvent(ruleId: string, eventId: string): AutomationRun | null
 	createRule(input: AutomationRuleInput, now?: number): AutomationRule
 	updateRule(id: string, patch: AutomationRulePatch, expectedRevision: number, now?: number): AutomationRule
 	archiveRule(id: string, expectedRevision: number, now?: number): AutomationRule
@@ -218,7 +190,7 @@ export interface AutomationStore {
 	annotateRun(runId: string, result: Record<string, unknown>): AutomationRun
 	approveRun(runId: string, approvedBy: string, now?: number): AutomationRun
 	getRun(id: string): AutomationRun | null
-	listRuns(ruleId: string, limit?: number): AutomationRun[]
+	listRuns(ruleId: string, limit?: number, afterId?: string): AutomationRun[]
 	listOpenRuns(options?: { devicePubkey?: string; limit?: number }): AutomationRun[]
 	pruneRuns(now?: number): number
 }
@@ -258,337 +230,295 @@ const AUTO_EXECUTABLE_PHONE_COMMANDS = new Set<PhoneDeviceCommandKind>([
 	"media_control",
 ])
 
-export function createAutomationStore(db: DatabaseType): AutomationStore {
-	ensureAutomationSchema(db)
-
-	const getRuleRow = db.prepare(`SELECT * FROM automation_rules WHERE id = ?`)
-	const getRunRow = db.prepare(`SELECT * FROM automation_runs WHERE id = ?`)
-
-	return {
-		db,
+export function createAutomationStore(
+	root = join(userDataDir(currentUserId()), "automations"),
+	legacy?: string,
+	userId = currentUserId(),
+): AutomationStore {
+	const files = automationFiles(root, legacy)
+	files.subscribe((kind) => {
+		if (kind === "rules" || kind === "grants") publishSyncAvailable(userId, "automationRules")
+		if (kind === "runs") publishSyncAvailable(userId, "automationRuns")
+	})
+	const store: AutomationStore = {
+		files,
+		userId,
+		atomic: <T>(fn: () => T) => files.atomic(fn),
+		putRun(run) {
+			files.put("runs", run.id, run as unknown as Record<string, unknown>, ["triggerPayload", "action", "result"])
+		},
+		putRule(rule) {
+			files.put("rules", rule.id, rule as unknown as Record<string, unknown>, ["trigger", "action"])
+		},
+		findRunForEvent(ruleId, eventId) {
+			const id = files.findEventRun(ruleId, eventId)
+			return id ? this.getRun(id) : null
+		},
 		createRule(input, now = Date.now()) {
-			const id = automationId(input.id ?? randomUUID(), "automation_id_invalid")
-			const normalized = normalizedRule(input, now)
-			db.prepare(
-				`INSERT INTO automation_rules
-				 (id, name, enabled, device_pubkey, trigger_json, action_json, authority, cooldown_ms,
-				  retention_days, created_by, created_at, updated_at, revision, archived_at, last_fired_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, NULL)`,
-			).run(
-				id,
-				normalized.name,
-				normalized.enabled ? 1 : 0,
-				normalized.devicePubkey,
-				JSON.stringify(normalized.trigger),
-				JSON.stringify(normalized.action),
-				normalized.authority,
-				normalized.cooldownMs,
-				normalized.retentionDays,
-				normalized.createdBy,
-				now,
-				now,
-			)
-			return mapRule(getRuleRow.get(id) as AutomationRuleRow)
+			return files.atomic(() => {
+				files.assertAvailable()
+				const id = automationId(input.id ?? randomUUID(), "automation_id_invalid")
+				if (this.getRule(id)) throw new Error("automation_id_conflict")
+				const normalized = normalizedRule(input, now)
+				const rule: AutomationRule = {
+					id,
+					...normalized,
+					createdAt: now,
+					updatedAt: now,
+					revision: 1,
+					archivedAt: null,
+					lastFiredAt: null,
+				}
+				this.putRule(rule)
+				return rule
+			})
 		},
 		updateRule(id, patch, expectedRevision, now = Date.now()) {
-			const current = requiredRule(
-				getRuleRow.get(automationId(id, "automation_id_invalid")) as AutomationRuleRow | undefined,
-			)
-			if (current.archivedAt !== null) throw new Error("automation_archived")
-			if (current.revision !== revision(expectedRevision)) throw new Error("automation_revision_conflict")
-			const normalized = normalizedRulePatch(current, patch, now)
-			const changed = db
-				.prepare(
-					`UPDATE automation_rules SET
-					 name = ?, enabled = ?, device_pubkey = ?, trigger_json = ?, action_json = ?, authority = ?,
-					 cooldown_ms = ?, retention_days = ?, updated_at = ?, revision = revision + 1
-					 WHERE id = ? AND revision = ? AND archived_at IS NULL`,
-				)
-				.run(
-					normalized.name,
-					normalized.enabled ? 1 : 0,
-					normalized.devicePubkey,
-					JSON.stringify(normalized.trigger),
-					JSON.stringify(normalized.action),
-					normalized.authority,
-					normalized.cooldownMs,
-					normalized.retentionDays,
-					now,
-					current.id,
-					current.revision,
-				)
-			if (changed.changes !== 1) throw new Error("automation_revision_conflict")
-			return mapRule(getRuleRow.get(current.id) as AutomationRuleRow)
+			return files.atomic(() => {
+				const current = this.getRule(id)
+				if (!current) throw new Error("automation_not_found")
+				if (current.archivedAt !== null) throw new Error("automation_archived")
+				if (current.revision !== revision(expectedRevision)) throw new Error("automation_revision_conflict")
+				const next = {
+					...current,
+					...normalizedRulePatch(current, patch, now),
+					updatedAt: now,
+					revision: current.revision + 1,
+				}
+				this.putRule(next)
+				return next
+			})
 		},
 		archiveRule(id, expectedRevision, now = Date.now()) {
-			return changeArchiveState(db, getRuleRow, id, expectedRevision, now, true)
+			return changeArchiveState(this, id, expectedRevision, now, true)
 		},
 		restoreRule(id, expectedRevision, now = Date.now()) {
-			return changeArchiveState(db, getRuleRow, id, expectedRevision, now, false)
+			return changeArchiveState(this, id, expectedRevision, now, false)
 		},
 		getRule(id) {
-			const row = getRuleRow.get(automationId(id, "automation_id_invalid")) as AutomationRuleRow | undefined
-			return row ? mapRule(row) : null
+			return files.read<AutomationRule>("rules", automationId(id, "automation_id_invalid"))
 		},
 		listRules(options = {}) {
-			const clauses: string[] = []
-			const params: unknown[] = []
-			if (options.archived !== "all")
-				clauses.push(options.archived === true ? "archived_at IS NOT NULL" : "archived_at IS NULL")
-			if (options.devicePubkey !== undefined) {
-				clauses.push("device_pubkey = ?")
-				params.push(deviceKey(options.devicePubkey, true))
-			}
-			const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""
-			return (
-				db
-					.prepare(`SELECT * FROM automation_rules ${where} ORDER BY updated_at DESC, id`)
-					.all(...params) as AutomationRuleRow[]
-			).map(mapRule)
+			return files
+				.metadata("rules")
+				.filter(
+					(row) =>
+						(options.archived === "all" ||
+							(options.archived === true ? row.archivedAt !== null : row.archivedAt === null)) &&
+						(options.devicePubkey === undefined ||
+							row.devicePubkey === deviceKey(options.devicePubkey, true)),
+				)
+				.sort((a, b) => Number(b.updatedAt) - Number(a.updatedAt) || binary(a.id, b.id))
+				.map((row) => this.getRule(row.id)!)
 		},
 		beginRun(ruleId, triggerEventId, triggerPayload, now = Date.now()) {
-			const rule = this.getRule(ruleId)
-			if (!rule) throw new Error("automation_not_found")
-			if (!rule.enabled || rule.archivedAt !== null) return null
-			const eventId = bounded(triggerEventId, 200, "automation_trigger_event_id_invalid")
-			const payload = plainObject(triggerPayload, "automation_trigger_payload_invalid")
-			if (Buffer.byteLength(JSON.stringify(payload), "utf8") > MAX_TRIGGER_PAYLOAD_BYTES) {
-				throw new Error("automation_trigger_payload_too_large")
-			}
-			const existing = db
-				.prepare(`SELECT * FROM automation_runs WHERE rule_id = ? AND trigger_event_id = ?`)
-				.get(rule.id, eventId) as AutomationRunRow | undefined
-			if (existing) return { run: mapRun(existing), duplicate: true }
-
-			const inCooldown = rule.lastFiredAt !== null && now - rule.lastFiredAt < rule.cooldownMs
-			const run: AutomationRunRow = {
-				id: randomUUID(),
-				rule_id: rule.id,
-				rule_name: rule.name,
-				rule_revision: rule.revision,
-				device_pubkey: rule.devicePubkey,
-				trigger_event_id: eventId,
-				trigger_kind: triggerKind(rule.trigger),
-				trigger_payload_json: JSON.stringify(payload),
-				action_json: JSON.stringify(rule.action),
-				authority: rule.authority,
-				status: inCooldown ? "skipped" : initialRunStatus(rule.authority),
-				created_at: now,
-				completed_at: inCooldown ? now : initialTerminalTime(rule.authority, now),
-				result_json: null,
-				error: inCooldown ? "cooldown" : null,
-			}
-			db.transaction(() => {
-				db.prepare(
-					`INSERT INTO automation_runs
-					 (id, rule_id, rule_name, rule_revision, device_pubkey, trigger_event_id, trigger_kind,
-					  trigger_payload_json, action_json, authority, status, created_at, completed_at, result_json, error)
-					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
-				).run(
-					run.id,
-					run.rule_id,
-					run.rule_name,
-					run.rule_revision,
-					run.device_pubkey,
-					run.trigger_event_id,
-					run.trigger_kind,
-					run.trigger_payload_json,
-					run.action_json,
-					run.authority,
-					run.status,
-					run.created_at,
-					run.completed_at,
-					run.error,
-				)
-				if (!inCooldown)
-					db.prepare(`UPDATE automation_rules SET last_fired_at = ? WHERE id = ?`).run(now, rule.id)
-			})()
-			return { run: mapRun(run), duplicate: false }
+			return files.atomic(() => {
+				files.assertAvailable()
+				const rule = this.getRule(ruleId)
+				if (!rule) throw new Error("automation_not_found")
+				if (!rule.enabled || rule.archivedAt !== null) return null
+				const eventId = bounded(triggerEventId, 200, "automation_trigger_event_id_invalid"),
+					payload = plainObject(triggerPayload, "automation_trigger_payload_invalid")
+				if (Buffer.byteLength(JSON.stringify(payload), "utf8") > MAX_TRIGGER_PAYLOAD_BYTES)
+					throw new Error("automation_trigger_payload_too_large")
+				const existing = this.findRunForEvent(rule.id, eventId)
+				if (existing) return { run: existing, duplicate: true }
+				const cooldown = rule.lastFiredAt !== null && now - rule.lastFiredAt < rule.cooldownMs
+				const run: AutomationRun = {
+					id: randomUUID(),
+					ruleId: rule.id,
+					ruleName: rule.name,
+					ruleRevision: rule.revision,
+					devicePubkey: rule.devicePubkey,
+					triggerEventId: eventId,
+					triggerKind: triggerKind(rule.trigger),
+					triggerPayload: payload,
+					action: rule.action,
+					authority: rule.authority,
+					status: cooldown ? "skipped" : initialRunStatus(rule.authority),
+					createdAt: now,
+					completedAt: cooldown ? now : initialTerminalTime(rule.authority, now),
+					result: null,
+					error: cooldown ? "cooldown" : null,
+				}
+				this.putRun(run)
+				if (run.completedAt === null)
+					files.put("effects", JSON.stringify([run.id, "admission"]), {
+						id: JSON.stringify([run.id, "admission"]),
+						runId: run.id,
+						kind: "admission",
+						state: "ready",
+						startedAt: now,
+					})
+				if (!cooldown) this.putRule({ ...rule, lastFiredAt: now })
+				return { run, duplicate: false }
+			})
 		},
 		completeRun(runId, status, result = null, error = null, now = Date.now()) {
-			const id = automationId(runId, "automation_run_id_invalid")
-			if (!TERMINAL_STATUSES.has(status)) throw new Error("automation_run_status_invalid")
-			const normalizedResult = result === null ? null : plainObject(result, "automation_run_result_invalid")
-			const normalizedError = error === null ? null : bounded(error, 1_000, "automation_run_error_invalid")
-			const current = getRunRow.get(id) as AutomationRunRow | undefined
-			if (!current) throw new Error("automation_run_not_found")
-			if (current.completed_at !== null) {
-				const currentResult = current.result_json
-					? (JSON.parse(current.result_json) as Record<string, unknown>)
-					: null
-				if (
-					current.status === status &&
-					resultMatches(currentResult, normalizedResult) &&
-					current.error === normalizedError
-				)
-					return mapRun(current)
-				throw new Error("automation_run_already_completed")
-			}
-			const existingResult = current.result_json
-				? (JSON.parse(current.result_json) as Record<string, unknown>)
-				: null
-			const completedResult =
-				normalizedResult === null
-					? existingResult
-					: existingResult === null
-						? normalizedResult
-						: { ...existingResult, ...normalizedResult }
-			db.prepare(
-				`UPDATE automation_runs SET status = ?, completed_at = ?, result_json = ?, error = ? WHERE id = ?`,
-			).run(status, now, completedResult === null ? null : JSON.stringify(completedResult), normalizedError, id)
-			return mapRun(getRunRow.get(id) as AutomationRunRow)
+			return files.atomic(() => {
+				const id = automationId(runId, "automation_run_id_invalid")
+				if (!TERMINAL_STATUSES.has(status)) throw new Error("automation_run_status_invalid")
+				const normalizedResult = result === null ? null : plainObject(result, "automation_run_result_invalid"),
+					normalizedError = error === null ? null : bounded(error, 1000, "automation_run_error_invalid"),
+					current = this.getRun(id)
+				if (!current) throw new Error("automation_run_not_found")
+				if (current.completedAt !== null) {
+					if (
+						current.status === status &&
+						resultMatches(current.result, normalizedResult) &&
+						current.error === normalizedError
+					)
+						return current
+					throw new Error("automation_run_already_completed")
+				}
+				const next = {
+					...current,
+					status,
+					completedAt: now,
+					result:
+						normalizedResult === null
+							? current.result
+							: current.result === null
+								? normalizedResult
+								: { ...current.result, ...normalizedResult },
+					error: normalizedError,
+				}
+				this.putRun(next)
+				for (const effect of files.metadata("effects"))
+					if (effect.runId === id) files.remove("effects", effect.id)
+				return next
+			})
 		},
 		annotateRun(runId, result) {
-			const id = automationId(runId, "automation_run_id_invalid")
-			const normalizedResult = plainObject(result, "automation_run_result_invalid")
-			const current = getRunRow.get(id) as AutomationRunRow | undefined
-			if (!current) throw new Error("automation_run_not_found")
-			if (current.completed_at !== null) {
-				throw new Error("automation_run_already_completed")
-			}
-			db.prepare(`UPDATE automation_runs SET result_json = ? WHERE id = ?`).run(
-				JSON.stringify(normalizedResult),
-				id,
-			)
-			return mapRun(getRunRow.get(id) as AutomationRunRow)
+			return files.atomic(() => {
+				const current = this.getRun(automationId(runId, "automation_run_id_invalid"))
+				if (!current) throw new Error("automation_run_not_found")
+				if (current.completedAt !== null) throw new Error("automation_run_already_completed")
+				const next = {
+					...current,
+					result: { ...current.result, ...plainObject(result, "automation_run_result_invalid") },
+				}
+				this.putRun(next)
+				return next
+			})
 		},
 		approveRun(runId, approvedBy, now = Date.now()) {
-			const id = automationId(runId, "automation_run_id_invalid")
-			if (!Number.isSafeInteger(now) || now < 0) throw new Error("automation_timestamp_invalid")
-			const actor = bounded(approvedBy, MAX_CREATED_BY, "automation_approved_by_invalid")
-			const current = getRunRow.get(id) as AutomationRunRow | undefined
-			if (!current) throw new Error("automation_run_not_found")
-			if (current.status !== "prepared" && current.status !== "pending_confirmation") {
-				throw new Error("automation_run_not_approvable")
-			}
-			const result = current.result_json ? (JSON.parse(current.result_json) as Record<string, unknown>) : {}
-			db.prepare(`UPDATE automation_runs SET status = 'pending_execution', result_json = ? WHERE id = ?`).run(
-				JSON.stringify({ ...result, approval: { by: actor, at: now } }),
-				id,
-			)
-			return mapRun(getRunRow.get(id) as AutomationRunRow)
+			return files.atomic(() => {
+				if (!Number.isSafeInteger(now) || now < 0) throw new Error("automation_timestamp_invalid")
+				const actor = bounded(approvedBy, MAX_CREATED_BY, "automation_approved_by_invalid"),
+					current = this.getRun(automationId(runId, "automation_run_id_invalid"))
+				if (!current) throw new Error("automation_run_not_found")
+				if (current.status !== "prepared" && current.status !== "pending_confirmation")
+					throw new Error("automation_run_not_approvable")
+				const next: AutomationRun = {
+					...current,
+					status: "pending_execution",
+					result: { ...current.result, approval: { by: actor, at: now } },
+				}
+				this.putRun(next)
+				return next
+			})
 		},
 		getRun(id) {
-			const row = getRunRow.get(automationId(id, "automation_run_id_invalid")) as AutomationRunRow | undefined
-			return row ? mapRun(row) : null
+			return files.read<AutomationRun>("runs", automationId(id, "automation_run_id_invalid"))
 		},
-		listRuns(ruleId, limit = 100) {
-			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500)
-				throw new Error("automation_run_limit_invalid")
-			return (
-				db
-					.prepare(
-						`SELECT * FROM automation_runs WHERE rule_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`,
-					)
-					.all(automationId(ruleId, "automation_id_invalid"), limit) as AutomationRunRow[]
-			).map(mapRun)
+		listRuns(ruleId, limit = 100, afterId) {
+			checkLimit(limit)
+			const id = automationId(ruleId, "automation_id_invalid")
+			let rows = files
+				.metadata("runs")
+				.filter((row) => row.ruleId === id)
+				.sort(runOrder)
+			if (afterId) {
+				const index = rows.findIndex((row) => row.id === afterId)
+				if (index >= 0) rows = rows.slice(index + 1)
+			}
+			return rows.slice(0, limit).map((row) => this.getRun(row.id)!)
 		},
 		listOpenRuns(options = {}) {
 			const limit = options.limit ?? 100
-			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500)
-				throw new Error("automation_run_limit_invalid")
-			const params: unknown[] = []
-			let deviceClause = ""
-			if (options.devicePubkey !== undefined) {
-				deviceClause = "AND (device_pubkey IS NULL OR device_pubkey = ?)"
-				params.push(deviceKey(options.devicePubkey, true))
-			}
-			params.push(limit)
-			return (
-				db
-					.prepare(
-						`SELECT * FROM automation_runs
-						 WHERE completed_at IS NULL
-						   AND status IN ('prepared', 'pending_confirmation', 'pending_execution')
-						   ${deviceClause}
-						 ORDER BY created_at DESC, id DESC LIMIT ?`,
-					)
-					.all(...params) as AutomationRunRow[]
-			).map(mapRun)
+			checkLimit(limit)
+			return files
+				.metadata("runs", true)
+				.filter(
+					(row) =>
+						["prepared", "pending_confirmation", "pending_execution"].includes(String(row.status)) &&
+						(options.devicePubkey === undefined ||
+							row.devicePubkey === null ||
+							row.devicePubkey === deviceKey(options.devicePubkey, true)),
+				)
+				.sort(runOrder)
+				.slice(0, limit)
+				.map((row) => this.getRun(row.id)!)
 		},
 		pruneRuns(now = Date.now()) {
-			return db
-				.prepare(
-					`DELETE FROM automation_runs
-					 WHERE completed_at IS NOT NULL
-					   AND completed_at < ? - COALESCE(
-					     (SELECT retention_days * 86400000 FROM automation_rules WHERE automation_rules.id = automation_runs.rule_id),
-					     2592000000
-					   )`,
-				)
-				.run(now).changes
+			return files.atomic(() => {
+				let count = 0
+				for (const row of files.metadata("runs")) {
+					if (
+						row.completedAt !== null &&
+						Number(row.completedAt) <
+							now - (this.getRule(String(row.ruleId))?.retentionDays ?? 30) * 86400000
+					) {
+						files.remove("runs", row.id)
+						for (const effect of files.metadata("effects"))
+							if (effect.runId === row.id) files.remove("effects", effect.id)
+						count++
+					}
+				}
+				return count
+			})
 		},
 	}
+	return store
 }
-
-let automationStore: AutomationStore | null = null
-
-export function getAutomationStore(): AutomationStore {
-	automationStore ??= createAutomationStore(getUserStateHandle().db)
-	return automationStore
+const binary = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b))
+const runOrder = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+	Number(b.createdAt) - Number(a.createdAt) || binary(String(b.id), String(a.id))
+function checkLimit(limit: number) {
+	if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("automation_run_limit_invalid")
 }
-
-export function __setAutomationStoreForTests(store: AutomationStore | null): void {
-	automationStore = store
-}
-
-export function ensureAutomationSchema(db: DatabaseType): void {
-	db.exec(`
-		CREATE TABLE IF NOT EXISTS automation_rules (
-		  id TEXT PRIMARY KEY,
-		  name TEXT NOT NULL,
-		  enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
-		  device_pubkey TEXT,
-		  trigger_json TEXT NOT NULL CHECK(json_valid(trigger_json)),
-		  action_json TEXT NOT NULL CHECK(json_valid(action_json)),
-		  authority TEXT NOT NULL CHECK(authority IN ('observation', 'recommendation', 'preparation', 'confirmation', 'execution')),
-		  cooldown_ms INTEGER NOT NULL CHECK(cooldown_ms BETWEEN 0 AND 2592000000),
-		  retention_days INTEGER NOT NULL CHECK(retention_days BETWEEN 1 AND 3650),
-		  created_by TEXT NOT NULL,
-		  created_at INTEGER NOT NULL,
-		  updated_at INTEGER NOT NULL,
-		  revision INTEGER NOT NULL CHECK(revision >= 1),
-		  archived_at INTEGER,
-		  last_fired_at INTEGER
-		);
-		CREATE INDEX IF NOT EXISTS idx_automation_rules_active ON automation_rules(archived_at, enabled, updated_at DESC);
-		CREATE INDEX IF NOT EXISTS idx_automation_rules_device ON automation_rules(device_pubkey, archived_at, enabled);
-		CREATE TABLE IF NOT EXISTS automation_runs (
-		  id TEXT PRIMARY KEY,
-		  rule_id TEXT NOT NULL REFERENCES automation_rules(id) ON DELETE RESTRICT,
-		  rule_name TEXT NOT NULL,
-		  rule_revision INTEGER NOT NULL CHECK(rule_revision >= 1),
-		  device_pubkey TEXT,
-		  trigger_event_id TEXT NOT NULL,
-		  trigger_kind TEXT NOT NULL CHECK(trigger_kind IN ('time', 'calendar', 'todo', 'notification', 'location', 'activity', 'charging', 'connectivity', 'health', 'clara')),
-		  trigger_payload_json TEXT NOT NULL CHECK(json_valid(trigger_payload_json)),
-		  action_json TEXT NOT NULL CHECK(json_valid(action_json)),
-		  authority TEXT NOT NULL CHECK(authority IN ('observation', 'recommendation', 'preparation', 'confirmation', 'execution')),
-		  status TEXT NOT NULL CHECK(status IN ('observed', 'recommended', 'prepared', 'pending_confirmation', 'pending_execution', 'executed', 'denied', 'skipped', 'failed', 'cancelled')),
-		  created_at INTEGER NOT NULL,
-		  completed_at INTEGER,
-		  result_json TEXT CHECK(result_json IS NULL OR json_valid(result_json)),
-		  error TEXT,
-		  UNIQUE(rule_id, trigger_event_id)
-		);
-		CREATE INDEX IF NOT EXISTS idx_automation_runs_rule_time ON automation_runs(rule_id, created_at DESC);
-		CREATE INDEX IF NOT EXISTS idx_automation_runs_pending ON automation_runs(status, created_at);
-	`)
-	const runColumns = db.prepare(`PRAGMA table_info(automation_runs)`).all() as { name: string }[]
-	if (!runColumns.some((column) => column.name === "rule_name")) {
-		db.exec(`ALTER TABLE automation_runs ADD COLUMN rule_name TEXT`)
+let testStore: AutomationStore | null = null
+const userStores = new Map<string, AutomationStore>()
+export function getAutomationStore(userId = currentUserId()): AutomationStore {
+	if (testStore?.userId === sanitizeUserId(userId)) return testStore
+	const id = sanitizeUserId(userId)
+	let store = userStores.get(id)
+	if (!store) {
+		const directory = userDataDir(id)
+		store = createAutomationStore(
+			join(directory, "automations"),
+			existsSync(join(directory, ".state.sqlite"))
+				? join(directory, ".state.sqlite")
+				: existsSync(join(directory, ".sessions.sqlite"))
+					? join(directory, ".sessions.sqlite")
+					: undefined,
+			id,
+		)
+		userStores.set(id, store)
 	}
-	if (!runColumns.some((column) => column.name === "rule_revision")) {
-		db.exec(`ALTER TABLE automation_runs ADD COLUMN rule_revision INTEGER`)
-	}
-	db.exec(`
-		UPDATE automation_runs
-		SET rule_name = COALESCE(rule_name, (SELECT name FROM automation_rules WHERE id = automation_runs.rule_id), 'Automation'),
-		    rule_revision = COALESCE(rule_revision, (SELECT revision FROM automation_rules WHERE id = automation_runs.rule_id), 1)
-		WHERE rule_name IS NULL OR rule_revision IS NULL
-	`)
+	return store
 }
-
+export function __setAutomationStoreForTests(store: AutomationStore | null) {
+	testStore = store
+}
+function changeArchiveState(
+	store: AutomationStore,
+	id: string,
+	expectedRevision: number,
+	now: number,
+	archive: boolean,
+): AutomationRule {
+	return store.atomic(() => {
+		const current = store.getRule(automationId(id, "automation_id_invalid"))
+		if (!current) throw new Error("automation_not_found")
+		if (current.revision !== revision(expectedRevision)) throw new Error("automation_revision_conflict")
+		if ((current.archivedAt !== null) === archive) return current
+		const next = { ...current, archivedAt: archive ? now : null, updatedAt: now, revision: current.revision + 1 }
+		store.putRule(next)
+		return next
+	})
+}
 function normalizedRule(input: AutomationRuleInput, now: number) {
 	if (!Number.isSafeInteger(now) || now < 0) throw new Error("automation_timestamp_invalid")
 	const name = bounded(input.name, MAX_NAME, "automation_name_invalid")
@@ -872,28 +802,6 @@ function normalizeDateParts(value: unknown): AutomationDateParts {
 	return normalized
 }
 
-function changeArchiveState(
-	db: DatabaseType,
-	getRuleRow: ReturnType<DatabaseType["prepare"]>,
-	id: string,
-	expectedRevision: number,
-	now: number,
-	archive: boolean,
-): AutomationRule {
-	const normalizedId = automationId(id, "automation_id_invalid")
-	const current = requiredRule(getRuleRow.get(normalizedId) as AutomationRuleRow | undefined)
-	if (current.revision !== revision(expectedRevision)) throw new Error("automation_revision_conflict")
-	if ((current.archivedAt !== null) === archive) return current
-	const changed = db
-		.prepare(
-			`UPDATE automation_rules SET archived_at = ?, updated_at = ?, revision = revision + 1
-			 WHERE id = ? AND revision = ?`,
-		)
-		.run(archive ? now : null, now, normalizedId, current.revision)
-	if (changed.changes !== 1) throw new Error("automation_revision_conflict")
-	return mapRule(getRuleRow.get(normalizedId) as AutomationRuleRow)
-}
-
 function initialRunStatus(authority: AutomationAuthority): AutomationRunStatus {
 	if (authority === "observation") return "observed"
 	if (authority === "recommendation") return "recommended"
@@ -904,51 +812,6 @@ function initialRunStatus(authority: AutomationAuthority): AutomationRunStatus {
 
 function initialTerminalTime(authority: AutomationAuthority, now: number): number | null {
 	return authority === "observation" ? now : null
-}
-
-function mapRule(row: AutomationRuleRow): AutomationRule {
-	return {
-		id: row.id,
-		name: row.name,
-		enabled: row.enabled === 1,
-		devicePubkey: row.device_pubkey,
-		trigger: JSON.parse(row.trigger_json) as Record<string, unknown>,
-		action: JSON.parse(row.action_json) as Record<string, unknown>,
-		authority: row.authority,
-		cooldownMs: row.cooldown_ms,
-		retentionDays: row.retention_days,
-		createdBy: row.created_by,
-		createdAt: row.created_at,
-		updatedAt: row.updated_at,
-		revision: row.revision,
-		archivedAt: row.archived_at,
-		lastFiredAt: row.last_fired_at,
-	}
-}
-
-function mapRun(row: AutomationRunRow): AutomationRun {
-	return {
-		id: row.id,
-		ruleId: row.rule_id,
-		ruleName: row.rule_name ?? "Automation",
-		ruleRevision: row.rule_revision ?? 1,
-		devicePubkey: row.device_pubkey,
-		triggerEventId: row.trigger_event_id,
-		triggerKind: row.trigger_kind,
-		triggerPayload: JSON.parse(row.trigger_payload_json) as Record<string, unknown>,
-		action: JSON.parse(row.action_json) as Record<string, unknown>,
-		authority: row.authority,
-		status: row.status,
-		createdAt: row.created_at,
-		completedAt: row.completed_at,
-		result: row.result_json ? (JSON.parse(row.result_json) as Record<string, unknown>) : null,
-		error: row.error,
-	}
-}
-
-function requiredRule(row: AutomationRuleRow | undefined): AutomationRule {
-	if (!row) throw new Error("automation_not_found")
-	return mapRule(row)
 }
 
 function automationAuthority(value: unknown): AutomationAuthority {

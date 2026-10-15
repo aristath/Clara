@@ -48,6 +48,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Outgoing notification storage](notification-storage.md) — per-user delivery queues, acknowledgments, recovery, and migration.
 - [Event storage](event-storage.md) — per-event files, durable delivery, recovery, and offline migration.
 - [Todo storage](todo-storage.md) — per-task files, recovery, and offline migration.
+- [Automation storage and migration](automation-storage.md) — per-user records, recovery and cutover.
 - [Automations](automations.md) — rules, revisions, triggers, runs, and phone grants.
 - [Memory](memory.md) — Mem0, deterministic retrieval, and transcript search.
 - [Personal legacy memories](legacy-memories.md) — caller-owned Markdown capture and original testimony.
