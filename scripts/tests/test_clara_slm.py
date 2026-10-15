@@ -4,7 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
 from pydantic import ValidationError
@@ -72,9 +72,29 @@ class GenerationTests(unittest.IsolatedAsyncioTestCase):
 
         return httpx.AsyncClient(transport=httpx.MockTransport(respond))
 
+    async def test_worker_has_full_context_in_one_slot(self):
+        self.backend.acquire_gpu = Mock()
+        native = Mock()
+        native.poll.return_value = None
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(slm, "ROOT", Path(folder)),
+            patch.object(slm.subprocess, "Popen", return_value=native) as launch,
+        ):
+            async with httpx.AsyncClient(
+                transport=httpx.MockTransport(lambda _request: httpx.Response(200))
+            ) as client:
+                await slm.Backend.start(self.backend, client)
+            command = launch.call_args.args[0]
+            self.assertEqual(command[command.index("--ctx-size") + 1], "262144")
+            self.assertEqual(command[command.index("--parallel") + 1], "1")
+            self.assertIn("--no-context-shift", command)
+            self.backend.log.close()
+
     async def test_no_injected_task_or_format(self):
-        with patch.object(slm.httpx, "AsyncClient", return_value=self.client()):
+        with patch.object(slm.httpx, "AsyncClient", return_value=self.client()) as factory:
             result = await self.backend.generate(slm.Generate(prompt="Write a poem"))
+        self.assertIsNone(factory.call_args.kwargs["timeout"].read)
         self.assertEqual(result["output"], "A free-form response")
         payload = self.payloads[0]
         self.assertEqual(payload["messages"], [{"role": "user", "content": "Write a poem"}])

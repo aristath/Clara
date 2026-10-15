@@ -31,7 +31,7 @@ GPU_LOCKS = (
     Path.home() / "minimax-h3-b60/runtime/locks/0000:0e:00.0.lock",
 )
 IDLE_SECONDS = 60.0
-DEADLINE_SECONDS = 110
+CONTEXT_TOKENS = 262144
 
 
 class Generate(BaseModel):
@@ -125,7 +125,7 @@ class Backend:
             "--split-mode",
             "none",
             "--ctx-size",
-            "16384",
+            str(CONTEXT_TOKENS),
             "--parallel",
             "1",
             "--threads",
@@ -170,10 +170,11 @@ class Backend:
         async with self.mutex:
             started = time.monotonic()
             try:
-                async with (
-                    asyncio.timeout(DEADLINE_SECONDS),
-                    httpx.AsyncClient(trust_env=False, timeout=90) as client,
-                ):
+                # Long-context prefill and generation have no fixed wall-clock cap.
+                # Request disconnect/cancellation still stops and reaps the worker.
+                async with httpx.AsyncClient(
+                    trust_env=False, timeout=httpx.Timeout(None, connect=15, write=60, pool=15)
+                ) as client:
                     await self.start(client)
                     messages = []
                     if data.system_prompt is not None:
@@ -289,8 +290,6 @@ async def generate(request: Request, data: Generate):
         with suppress(asyncio.CancelledError, Exception):
             await settle(task)
         raise
-    except TimeoutError as error:
-        raise HTTPException(504, "SLM inference exceeded its deadline") from error
     except httpx.HTTPStatusError as error:
         raise HTTPException(
             502,

@@ -31,8 +31,8 @@ Successful results have `ok: true` and `data` containing:
 - `usage`: `prompt_tokens` and `completion_tokens`.
 - `elapsed_ms`: server time including cold startup when necessary.
 
-The runtime currently has a 16384-token context for input and output and accepts
-text inputs. Context overflow, unavailable GPU, and transport/runtime errors are
+The runtime has the model's full native 262144-token (256k) context for input and
+output in one slot, and accepts text inputs. Context overflow, unavailable GPU, and transport/runtime errors are
 reported as errors. There is no automatic retry or fallback to the main model.
 
 ## Calling from a playbook
@@ -88,8 +88,11 @@ locks and may request `POST /release` before media work.
 Client cancellation or disconnect stops the native worker before admission is
 released. A worker inherits the lock descriptors and has Linux parent-death
 protection, so a supervisor crash cannot release admission while leaving its
-native inference running. Calls have a 110-second service deadline and a
-120-second Core request deadline. Prompt caching across requests is disabled.
+native inference running. Inference has no fixed service or Core deadline. The
+HTTP client permits
+long-context prefill without a read/header timeout. Caller cancellation still
+stops the worker. Model output has no tool-specific byte cap. Prompt caching
+across requests is disabled.
 
 ## Provisioning and service
 
@@ -158,3 +161,15 @@ python3 ~/clara/scripts/tests/live_clara_slm.py
 Before restarting Core, inspect active work and follow [operations](operations.md).
 Deployment acceptance must also invoke `call_slm` through Clara's running tool
 or playbook path, rather than treating a direct backend probe as sufficient.
+
+To qualify the full context through the running Core playbook path, run inside
+its toolbox after the host is idle:
+
+```sh
+CLARA_SLM_FULL_CONTEXT=1 node scripts/tests/live_clara_slm.mjs
+```
+
+This checks the native worker has one 262144-token slot, tokenizes a chat prompt
+near that limit, and verifies the completed Clara tool call reports the same
+prompt-token count. It also runs the normal short playbook/chat and served-asset
+checks. A full-context prefill can take minutes on the B60.
