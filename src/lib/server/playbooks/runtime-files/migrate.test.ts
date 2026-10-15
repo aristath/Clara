@@ -105,6 +105,18 @@ describe("playbook migration", () => {
 		app.appendPlaybookRunEvent("run/../1", "next", {})
 		expect(app.listPlaybookRunEvents("run/../1").map((e) => e.id)).toEqual([70, 501])
 	})
+	it("retains historical run insertion order when timestamps tie", () => {
+		for (const id of ["z", "a", "b"])
+			db.prepare(
+				"INSERT INTO playbook_runs(id,playbook_id,mode,run_as_user_id,status,created_at,updated_at) VALUES(?,'p','manual','user-1','succeeded',10,11)",
+			).run(id)
+		migratePlaybookRuntime(root)
+		expect(
+			createAppStore(root)
+				.listPlaybookRuns()
+				.map((run) => run.id),
+		).toEqual(["run/../1", "z", "a", "b"])
+	})
 	it("safely reruns and repairs a missing destination copy", () => {
 		seed()
 		migratePlaybookRuntime(root)

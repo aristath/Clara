@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { createAppStore } from "../../core/app-store"
 import { closePlaybookFiles, PlaybookFiles, persistPlaybookChange, PendingPlaybookSave } from "./files"
-import { queuePath } from "./records"
+import { queuePath, stepPath, runPath } from "./records"
 
 vi.mock("node:fs", async (original) => {
 	const fs = await original<typeof import("node:fs")>()
@@ -71,6 +71,17 @@ describe("file-backed playbook durability", () => {
 		expect(next.enqueueWorkItem({ ...input("duplicate"), dedupeKey: "z" }).id).toBe("z")
 		expect(next.claimNextWorkItem(100)?.id).toBe("z")
 		expect(next.claimNextWorkItem(100)?.id).toBe("a")
+	})
+	it("retains run-history insertion ties after reopening", () => {
+		const store = createAppStore(root)
+		for (const id of ["z", "a", "b"])
+			store.createPlaybookRun({ id, playbookId: "test", mode: "manual", runAsUserId: "user-1" }, 10)
+		store.close()
+		expect(
+			createAppStore(root)
+				.listPlaybookRuns()
+				.map((run) => run.id),
+		).toEqual(["z", "a", "b"])
 	})
 	it("publishes output and succeeded checkpoint together, preserving safe loop IDs", () => {
 		const store = fixture()
@@ -201,6 +212,62 @@ describe("file-backed playbook durability", () => {
 		store.close()
 		rmSync(join(root, "playbook-runtime", "queue"), { recursive: true })
 		expect(() => createAppStore(root).listWorkItems()).toThrow("inventory is missing")
+	})
+	it("retries a damaged run's recovery while other queue work proceeds", async () => {
+		const store = fixture()
+		store.enqueueWorkItem(input("two"))
+		store.claimNextWorkItem()
+		store.markWorkItemRunning("one")
+		store.updatePlaybookRun("one", { status: "running", startedAt: 1 })
+		store.upsertPlaybookRunStep({
+			runId: "one",
+			stepId: "save",
+			stepType: "tool",
+			status: "running",
+			resumePolicy: "non_resumable",
+		})
+		store.close()
+		const path = join(root, "playbook-runtime", stepPath("one", "save"), "meta.json"),
+			original = readFileSync(path)
+		for (const suffix of ["", ".bak"]) writeFileSync(path + suffix, "broken")
+		vi.spyOn(console, "warn").mockImplementation(() => undefined)
+		vi.useFakeTimers()
+		const reopened = createAppStore(root)
+		reopened.recoverInterruptedWorkItems()
+		reopened.recoverInterruptedPlaybookRuns()
+		expect(reopened.claimNextWorkItem()?.id).toBe("two")
+		for (const suffix of ["", ".bak"]) writeFileSync(path + suffix, original)
+		await vi.advanceTimersByTimeAsync(3100)
+		expect(reopened.getPlaybookRunStep("one", "save")).toMatchObject({
+			status: "interrupted",
+			resumePolicy: "non_resumable",
+		})
+		expect(reopened.claimNextWorkItem()?.id).toBe("one")
+		vi.useRealTimers()
+	})
+	it("recovers interrupted first initialization without an existing SQLite source", async () => {
+		const actual = await vi.importActual<typeof import("node:fs")>("node:fs")
+		let fail = true
+		vi.mocked(renameSync).mockImplementation((from, to) => {
+			if (fail && String(to).endsWith("state.json")) {
+				fail = false
+				throw new Error("initialization interrupted")
+			}
+			actual.renameSync(from, to)
+		})
+		const store = createAppStore(root)
+		expect(() => store.listWorkItems()).toThrow("initialization unavailable")
+		store.close()
+		expect(createAppStore(root).listWorkItems()).toEqual([])
+	})
+	it("does not overwrite an existing run whose metadata copies are missing", () => {
+		const store = fixture()
+		store.close()
+		const path = join(root, "playbook-runtime", runPath("one"), "meta.json")
+		for (const suffix of ["", ".bak"]) rmSync(path + suffix)
+		const reopened = createAppStore(root)
+		expect(() => reopened.getPlaybookRun("one")).toThrow("metadata is missing")
+		expect(() => reopened.createPlaybookRun({ ...input(), mode: "manual" })).toThrow("metadata is missing")
 	})
 	it("enforces one writer even when a second module process attempts admission", () => {
 		fixture()
