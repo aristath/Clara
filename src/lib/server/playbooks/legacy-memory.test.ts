@@ -20,7 +20,12 @@ import { streamAssistantTurn } from "../chat/assistant-turn"
 import { createEphemeralChatRun } from "../chat/run-state"
 import { messageParamText } from "../chat/messages"
 
-const model = vi.hoisted(() => ({ output: "", prompts: [] as string[], toolModes: [] as unknown[] }))
+const model = vi.hoisted(() => ({
+	output: "",
+	prompts: [] as string[],
+	systems: [] as string[],
+	toolModes: [] as unknown[],
+}))
 vi.mock("./llm-tokens", () => ({
 	// eslint-disable-next-line require-yield, @typescript-eslint/require-await -- Stub returns metadata through the same generator contract.
 	yieldTokens: async function* (
@@ -29,9 +34,10 @@ vi.mock("./llm-tokens", () => ({
 		_model: string,
 		prompt: string,
 		_mcp: unknown,
-		options?: { useTools?: boolean },
+		options?: { useTools?: boolean; systemPrompt?: string },
 	): AsyncGenerator<ExecutionEvent, string> {
 		model.prompts.push(prompt)
+		model.systems.push(options?.systemPrompt ?? "")
 		model.toolModes.push(options?.useTools)
 		return model.output
 	},
@@ -40,6 +46,7 @@ vi.mock("./llm-tokens", () => ({
 const playbookDir = join(process.cwd(), "data", "playbooks", "capture-legacy-memory")
 afterEach(() => {
 	model.prompts.length = 0
+	model.systems.length = 0
 	model.toolModes.length = 0
 	vi.restoreAllMocks()
 })
@@ -79,6 +86,48 @@ async function capture(
 }
 
 describe("bundled legacy memory capture", () => {
+	it.each([
+		"  Ίσως πήγα στη θάλασσα με τη Μαίρη.\r\n",
+		"  Perhaps I went to the sea with Mary.\r\n",
+		"  Perhaps πήγα στη θάλασσα with Mary.\r\n",
+	])("requests English derived writing and preserves the supplied account: %s", async (account) => {
+		model.output = JSON.stringify({
+			title: "Perhaps a trip to the sea",
+			people: ["Mary"],
+			tags: ["travel"],
+			retelling: "The narrator may have gone to the sea with Mary.",
+		})
+		const receipt = await capture({ account })
+		expect(readFileSync(receipt.data!.path as string, "utf8")).toContain(`\n${account}\n`)
+		expect(model.prompts[0]).toContain("All generated writing must be in English")
+		expect(model.prompts[0]).not.toMatch(/in the account's language|retelling in that language/)
+		expect(model.systems[0]).toContain("All generated writing must be in English")
+		expect(model.systems[0]).toContain("lowercase English tags")
+	})
+	it("rejects cached Greek model output on resume without writing or issuing a replacement capture", async () => {
+		const runId = randomUUID(),
+			cache = new Map<string, string>()
+		const checkpoint: OrchestratorCheckpoint = {
+			get: (key) => cache.get(key),
+			set: (key, value) => {
+				cache.set(key, value)
+				return Promise.resolve()
+			},
+		}
+		const account = "Η Μαίρη ίσως ήταν εκεί.\n"
+		model.output = JSON.stringify({ title: "A recollection", retelling: "Η Μαίρη ήταν εκεί." })
+		await expect(capture({ account }, runId, checkpoint)).rejects.toThrow(/metadata.retelling.*Greek script/)
+		model.output = JSON.stringify({ title: "A recollection", retelling: "Mary may have been there." })
+		await expect(capture({ account }, runId, checkpoint)).rejects.toThrow(/metadata.retelling.*Greek script/)
+		expect(model.prompts).toHaveLength(1)
+		expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(runId)}.md`))).toBe(false)
+		// Explicitly retrying failed generation with a fresh checkpoint retains the same operation ID.
+		const receipt = await capture({ account }, runId)
+		expect(receipt.data!.id).toBe(memoryId(runId))
+		expect(readdirSync(legacyMemoriesDirectory()).filter((name) => name.startsWith(memoryId(runId)))).toHaveLength(
+			1,
+		)
+	})
 	it("uses references from the actual chat request to capture originals without looking up IDs", async () => {
 		const settings = await import("../core/settings")
 		const llm = await import("../integrations/llm")

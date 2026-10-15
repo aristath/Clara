@@ -29,6 +29,57 @@ function header(path: string) {
 }
 
 describe("legacy Markdown storage", () => {
+	it.each([
+		["title", { title: "Μια ανάμνηση" }],
+		["retelling", { retelling: "I remember Μαίρη." }],
+		["people[1]", { people: ["John", "Μαίρη"] }],
+		["activities[1]", { activities: ["travel", "μουσική"] }],
+		["topics[1]", { topics: ["childhood", "σχολείο"] }],
+		["tags[1]", { tags: ["travel", "ἀνάμνηση"] }],
+		["event_date.description", { event_date: { description: "ίσως το 2014" } }],
+	])("rejects Greek script in metadata.%s before persistence without dropping content", (field, metadata) => {
+		const args = { ...input(), metadata: { title: "A memory", ...metadata } }
+		const before = structuredClone(args)
+		const publish = vi.spyOn(atomic, "writeAtomicFile")
+		try {
+			saveMemory(args)
+			throw new Error("Expected language rejection")
+		} catch (error) {
+			expect((error as Error).message).toContain(`metadata.${field}`)
+			expect((error as Error).message).toContain("Greek script is not allowed")
+		}
+		expect(publish).not.toHaveBeenCalled()
+		expect(args).toEqual(before)
+		expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(args.capture_id)}.md`))).toBe(false)
+	})
+	it("preserves Greek originals while accepting English Unicode, Latin names and lowercase tags", () => {
+		const original = "  Η Μαίρη είπε: «Ίσως ήρθε κι η Τζον».\r\n\n"
+		const saved = saveMemory({
+			capture_id: randomUUID(),
+			accounts: [{ text: original }],
+			metadata: {
+				title: "A café visit — perhaps in 2014",
+				retelling:
+					"The narrator recalls Mary saying, “Perhaps John came too.” José’s presence is uncertain…",
+				people: ["Mary", "John", "José"],
+				activities: ["visiting a café"],
+				topics: ["childhood memories"],
+				tags: ["café", "uncertainty"],
+				event_date: { description: "Perhaps summer 2014", start: "2014" },
+			},
+		})
+		expect(readFileSync(saved.path, "utf8")).toContain(`\n${original}\n`)
+		expect(header(saved.path)).toMatchObject({
+			people: ["Mary", "John", "José"],
+			tags: ["café", "uncertainty"],
+		})
+	})
+	it("rejects uppercase tags rather than silently changing them", () => {
+		const args = { ...input(), metadata: { title: "Music", tags: ["music", "ADHD"] } }
+		expect(() => saveMemory(args)).toThrow("metadata.tags[1] must be lowercase English")
+		expect(args.metadata.tags).toEqual(["music", "ADHD"])
+		expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(args.capture_id)}.md`))).toBe(false)
+	})
 	it("writes verbatim originals and separately labeled retelling with safe YAML-subset frontmatter", () => {
 		const args = input()
 		args.metadata.title = 'A summer: "remembered"'
@@ -168,6 +219,23 @@ describe("legacy Markdown storage", () => {
 		writeFileSync(saved.path, "Damaged header")
 		expect(() => saveMemory(args)).toThrow(/invalid frontmatter/)
 		expect(readFileSync(saved.path, "utf8")).toBe("Damaged header")
+	})
+	it("preserves the capture digest and refuses to overwrite a later edit of derived content", () => {
+		const args = input(),
+			saved = saveMemory(args)
+		const before = readFileSync(saved.path, "utf8")
+		const digest = header(saved.path).capture_sha256
+		const edited = before.replace(
+			"The narrator recalls a summer, perhaps in 2014.",
+			"The narrator may recall a summer in 2014.",
+		)
+		writeFileSync(saved.path, edited)
+		expect(header(saved.path).capture_sha256).toBe(digest)
+		expect(() => saveMemory(args)).toThrow(/Saved memory has changed/)
+		expect(readFileSync(saved.path, "utf8")).toBe(edited)
+		expect(edited.split("## Original accounts — verbatim")[1].split("## Organized retelling")[0]).toBe(
+			before.split("## Original accounts — verbatim")[1].split("## Organized retelling")[0],
+		)
 	})
 	it("returns the concurrent winner only when the operation and content agree", () => {
 		const args = input()

@@ -102,6 +102,29 @@ Separate person/activity records and stable links can be added later without
 changing memory IDs; this version does not create them. Source references already
 connect memories to original chat evidence.
 
+## Generated language
+
+Original accounts remain verbatim in their source language. All generated titles,
+retellings, activities, topics, tags and event-date descriptions must be English.
+Names use established Latin spellings or consistent transliterations, and tags
+are lowercase English words or short phrases. Quoted speech in a retelling is
+translated into English; the original wording stays in the original account.
+Uncertainty, competing recollections and attribution must remain intact.
+
+The shared metadata validator rejects Greek script in every generated textual
+field, including people and individual array elements, and rejects uppercase tags
+before writing a file. It identifies the offending field without stripping text
+or silently dropping fields. This targeted check catches the reported failure;
+it does not prove that arbitrary Latin-script prose is English. Unicode English
+punctuation and accented Latin names remain valid.
+
+Changed script/prompt hashes prevent automatic resumption of a started run under
+a different playbook definition. Replayed prompt output still passes the storage
+validator before any new write. A failed capture is not a saved memory; do not
+claim success or bypass validation by removing fields. Existing edited records
+remain protected against overwrite by retries. One-time translation of existing
+derived content preserves the original capture digest, not a new capture identity.
+
 ## Persistence and recovery
 
 `legacy_memory_prepare` resolves originals without writing. The playbook sends
