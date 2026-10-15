@@ -1,3 +1,4 @@
+import { createPhoneNotificationStore, type PhoneNotificationStore } from "../phone-notifications/persistence"
 import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import { normalizeContent } from "@clara/shared"
 import { readChatRecord, writeChatRecord } from "../chat/file-records"
@@ -90,6 +91,7 @@ let appDb: AppHandle
 let todoDb: TodoHandle
 let eventDb: EventHandle
 let notifications: NotificationStore
+let incoming: PhoneNotificationStore
 let stores: SyncStores
 
 function logDeltaOf(response: SyncResponse, entity: string): LogDelta {
@@ -119,7 +121,8 @@ beforeAll(() => {
 	todoDb = createTodoStore(join(dir, "todos.sqlite"))
 	eventDb = createEventStore(join(dir, "events"))
 	notifications = createNotificationStore(join(dir, "notifications"), { chats: chatStore() })
-	stores = { userDb, appDb, todoDb, eventDb, notifications, chats: chatStore() }
+	incoming = createPhoneNotificationStore(join(dir, "phone-notifications"))
+	stores = { phoneNotifications: incoming, userDb, appDb, todoDb, eventDb, notifications, chats: chatStore() }
 })
 
 afterAll(() => {
@@ -589,9 +592,9 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 				observedAt: Date.now(),
 			},
 			deviceA,
-			userDb.db,
+			incoming,
 		)
-		const command = queuePhoneNotificationCommand({ notificationId, action: "dismiss" }, Date.now(), userDb.db)
+		const command = queuePhoneNotificationCommand({ notificationId, action: "dismiss" }, Date.now(), incoming)
 
 		const phoneA = (await computeUserSync({}, 500, stores, deviceA)) as unknown as SyncResponse
 		const phoneB = (await computeUserSync({}, 500, stores, deviceB)) as unknown as SyncResponse
@@ -601,10 +604,10 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 		expect(stateDeltaOf(phoneB, "phoneCommands").snapshot).toEqual([])
 
 		expect(
-			completePhoneNotificationCommand({ id: command.id, status: "denied" }, deviceB, Date.now(), userDb.db),
+			completePhoneNotificationCommand({ id: command.id, status: "denied" }, deviceB, Date.now(), incoming),
 		).toBe(false)
 		expect(
-			completePhoneNotificationCommand({ id: command.id, status: "denied" }, deviceA, Date.now(), userDb.db),
+			completePhoneNotificationCommand({ id: command.id, status: "denied" }, deviceA, Date.now(), incoming),
 		).toBe(true)
 		const after = (await computeUserSync(resCursors(phoneA), 500, stores, deviceA)) as unknown as SyncResponse
 		expect(stateDeltaOf(after, "phoneCommands").snapshot).toEqual([])

@@ -123,3 +123,8 @@ it("retains integrations until the automation dispatcher finishes its active eva
 	expect(stopped).toBe(true)
 	expect(mocks.stopMcp).toHaveBeenCalledOnce()
 })
+
+vi.mock("$lib/server/phone-notifications/recovery", () => ({
+	startPhoneNotificationRecovery: vi.fn(),
+	stopPhoneNotificationRecovery: vi.fn(),
+}))

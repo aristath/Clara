@@ -1,3 +1,4 @@
+import { startPhoneNotificationRecovery, stopPhoneNotificationRecovery } from "$lib/server/phone-notifications/recovery"
 import { startPhoneContactRecovery, stopPhoneContactRecovery } from "$lib/server/phone-contacts/recovery"
 import { shutdownAudioPlayback } from "$lib/server/integrations/audio-output"
 import { stopChatRuns } from "$lib/server/chat/run-state"
@@ -38,6 +39,7 @@ export function startBackgroundServices(): void {
 	)
 	startClaraAutomationEventBridge()
 	startPhoneContactRecovery()
+	startPhoneNotificationRecovery()
 
 	try {
 		const settings = loadDeviceSettings()
@@ -75,6 +77,7 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopAutomationEventDispatcher,
 		stopClaraAutomationEventBridge,
 		stopPhoneContactRecovery,
+		stopPhoneNotificationRecovery,
 		stopSoulUpdate,
 		stopActivityHeartbeat,
 		stopAutonomy,

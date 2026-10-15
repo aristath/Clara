@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import type { Database as DatabaseType } from "better-sqlite3"
-import { createUserStateDb } from "$lib/server/core/user-db"
+import type { PhoneNotificationStore } from "$lib/server/phone-notifications/persistence"
+import { testPhoneNotificationStore } from "$lib/server/phone-notifications/test-support"
 import { queuePhoneNotificationCommand } from "./commands"
 import {
 	configurePhoneNotificationHistory,
@@ -9,7 +9,6 @@ import {
 	purgePhoneNotificationHistory,
 	purgePhoneNotificationsForDevice,
 	removePhoneNotification,
-	type StoredPhoneNotification,
 	upsertPhoneNotification,
 } from "./store"
 
@@ -37,13 +36,13 @@ function capture(overrides: Record<string, unknown> = {}): Record<string, unknow
 }
 
 describe("phone notification history", () => {
-	let db: DatabaseType
+	let db: PhoneNotificationStore
 
 	beforeEach(() => {
-		db = createUserStateDb(":memory:").db
+		db = testPhoneNotificationStore()
 	})
 
-	afterEach(() => db.close())
+	afterEach(() => db.files.close())
 
 	it("keeps current state and append-only lifecycle events per paired device", () => {
 		const first = upsertPhoneNotification(capture(), DEVICE_A, db)
@@ -58,13 +57,15 @@ describe("phone notification history", () => {
 		expect(updated.posted_at).toBe(1_000)
 		expect(updated.updated_at).toBe(2_000)
 		expect(updated.searchable_text).toContain("Dinner at eight.")
-		expect(db.prepare(`SELECT event_type FROM phone_notification_events ORDER BY event_id`).pluck().all()).toEqual([
-			"posted",
-			"updated",
-		])
+		expect(
+			db
+				.metadata("events")
+				.sort((a, b) => a.event_id - b.event_id)
+				.map((row) => row.event_type),
+		).toEqual(["posted", "updated"])
 
 		upsertPhoneNotification(capture({ text: "Other phone", observedAt: 2_100 }), DEVICE_B, db)
-		expect(db.prepare(`SELECT COUNT(*) FROM phone_notifications`).pluck().get()).toBe(2)
+		expect(db.metadata("items").length).toBe(2)
 	})
 
 	it("never lets delayed lifecycle delivery roll back or resurrect the current snapshot", () => {
@@ -80,11 +81,11 @@ describe("phone notification history", () => {
 			db,
 		)
 
-		let current = db.prepare(`SELECT * FROM phone_notifications`).get() as StoredPhoneNotification
+		let current = db.item(DEVICE_A, ID)!
 		expect(current).toMatchObject({ active: 1, updated_at: 3_000 })
 		expect(JSON.parse(current.payload_json)).toMatchObject({ text: "Current content", observedAt: 3_000 })
 		expect(removePhoneNotification({ id: ID, removedAt: 2_500, reason: 2 }, DEVICE_A, db)).toBe(false)
-		current = db.prepare(`SELECT * FROM phone_notifications`).get() as StoredPhoneNotification
+		current = db.item(DEVICE_A, ID)!
 		expect(current).toMatchObject({ active: 1, updated_at: 3_000, removed_at: null })
 
 		expect(removePhoneNotification({ id: ID, removedAt: 4_000, reason: 2 }, DEVICE_A, db)).toBe(true)
@@ -94,10 +95,10 @@ describe("phone notification history", () => {
 			db,
 		)
 
-		current = db.prepare(`SELECT * FROM phone_notifications`).get() as StoredPhoneNotification
+		current = db.item(DEVICE_A, ID)!
 		expect(current).toMatchObject({ active: 0, updated_at: 4_000, removed_at: 4_000 })
 		expect(JSON.parse(current.payload_json)).toMatchObject({ text: "Current content", observedAt: 3_000 })
-		expect(db.prepare(`SELECT COUNT(*) FROM phone_notification_events`).pluck().get()).toBe(5)
+		expect(db.metadata("events").length).toBe(5)
 	})
 
 	it("records removal without erasing searchable history", () => {
@@ -105,12 +106,10 @@ describe("phone notification history", () => {
 		expect(
 			removePhoneNotification({ id: ID, removedAt: 3_000, reason: 1, reasonName: "click" }, DEVICE_A, db),
 		).toBe(true)
-		const row = db.prepare(`SELECT * FROM phone_notifications`).get() as StoredPhoneNotification
+		const row = db.item(DEVICE_A, ID)!
 		expect(row).toMatchObject({ active: 0, removed_at: 3_000, removal_reason: 1 })
 		expect(row.searchable_text).toContain("Alex")
-		expect(
-			db.prepare(`SELECT event_type FROM phone_notification_events ORDER BY event_id DESC LIMIT 1`).pluck().get(),
-		).toBe("removed")
+		expect(db.metadata("events").sort((a, b) => b.event_id - a.event_id)[0]?.event_type).toBe("removed")
 		expect(removePhoneNotification({ id: ID, removedAt: 3_000, reason: 1 }, DEVICE_A, db)).toBe(false)
 		expect(removePhoneNotification({ id: ID, removedAt: 4_000, reason: 1 }, DEVICE_B, db)).toBe(false)
 	})
@@ -125,8 +124,8 @@ describe("phone notification history", () => {
 		)
 
 		expect(prunePhoneNotificationHistory(10_000, db, 5_000)).toBe(1)
-		expect(db.prepare(`SELECT COUNT(*) FROM phone_notifications`).pluck().get()).toBe(1)
-		expect(db.prepare(`SELECT COUNT(*) FROM phone_notification_events`).pluck().get()).toBe(1)
+		expect(db.metadata("items").length).toBe(1)
+		expect(db.metadata("events").length).toBe(1)
 	})
 
 	it("stores a bounded per-device retention policy and prunes only that device", () => {
@@ -140,7 +139,7 @@ describe("phone notification history", () => {
 		expect(result).toEqual({ retentionDays: 7, pruned: 1 })
 		expect(phoneNotificationRetentionDays(DEVICE_A, db)).toBe(7)
 		expect(phoneNotificationRetentionDays(DEVICE_B, db)).toBe(30)
-		expect(db.prepare(`SELECT device_pubkey FROM phone_notifications`).pluck().all()).toEqual([DEVICE_B])
+		expect(db.metadata("items").map((row) => row.device_pubkey)).toEqual([DEVICE_B])
 		expect(() => configurePhoneNotificationHistory({ retentionDays: 0 }, DEVICE_A, 3_000, db)).toThrow(
 			"notification_retention_invalid",
 		)
@@ -156,9 +155,9 @@ describe("phone notification history", () => {
 		configurePhoneNotificationHistory({ retentionDays: 90 }, DEVICE_A, 2_000, db)
 
 		expect(purgePhoneNotificationHistory({ scope: "all" }, DEVICE_A, db)).toEqual({ deleted: 1 })
-		expect(db.prepare(`SELECT device_pubkey FROM phone_notifications`).pluck().all()).toEqual([DEVICE_B])
-		expect(db.prepare(`SELECT COUNT(*) FROM phone_notification_events`).pluck().get()).toBe(1)
-		expect(db.prepare(`SELECT COUNT(*) FROM phone_notification_commands`).pluck().get()).toBe(0)
+		expect(db.metadata("items").map((row) => row.device_pubkey)).toEqual([DEVICE_B])
+		expect(db.metadata("events").length).toBe(1)
+		expect(db.metadata("commands").length).toBe(0)
 		expect(phoneNotificationRetentionDays(DEVICE_A, db)).toBe(90)
 		expect(() => purgePhoneNotificationHistory({ scope: "active" }, DEVICE_A, db)).toThrow(
 			"notification_purge_scope_invalid",

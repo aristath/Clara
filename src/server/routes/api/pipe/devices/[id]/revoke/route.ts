@@ -1,3 +1,5 @@
+import { getPhoneNotificationStore } from "$lib/server/phone-notifications/persistence"
+import { prepareNotificationDeviceRevoke } from "$lib/server/phone-notifications/recovery"
 import { getPhoneContactStore } from "$lib/server/phone-contacts/store"
 import { prepareContactDeviceRevoke } from "$lib/server/phone-contacts/recovery"
 import { prepareAutomationDeviceRevoke, finishAutomationDeviceRevoke } from "$lib/server/automations/phone-cleanup"
@@ -18,6 +20,7 @@ export const POST: RequestHandler = ({ params }) => {
 	const device = getAppHandle().getDevice(id)
 	if (!device) error(404, "Device not found")
 	runWithUserContext(device.user, () => {
+		prepareNotificationDeviceRevoke(getPhoneNotificationStore(), device.pubkey)
 		prepareContactDeviceRevoke(getPhoneContactStore(), device.pubkey)
 		prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
 	})

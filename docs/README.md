@@ -49,6 +49,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Event storage](event-storage.md) — per-event files, durable delivery, recovery, and offline migration.
 - [Todo storage](todo-storage.md) — per-task files, recovery, and offline migration.
 - [Phone contact storage and migration](phone-contact-storage.md) — address books, people, imports and recovery.
+- [Incoming Android notification storage](phone-notification-storage.md)
 - [Automation storage and migration](automation-storage.md) — per-user records, recovery and cutover.
 - [Automations](automations.md) — rules, revisions, triggers, runs, and phone grants.
 - [Memory](memory.md) — Mem0, deterministic retrieval, and transcript search.
