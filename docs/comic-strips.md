@@ -73,7 +73,7 @@ silently becoming the next reference or the delivered story.
 
 ## Storage, recovery and repair
 
-The existing per-user `comic_strips` record saves the original request, plan,
+The parent job's file-backed `comic.json` checkpoint saves the original request, plan,
 current phase, scene assets, resolved references, attempts and visual verdicts.
 Media jobs and the focused planning/review jobs are children in the existing ledger.
 No browser storage, new scheduler or additional persistence table is used.
