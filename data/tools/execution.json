@@ -780,6 +780,18 @@
 	"media_update": {
 		"mode": "wait"
 	},
+	"memory_graph": {
+		"mode": "wait"
+	},
+	"memory_query": {
+		"mode": "wait"
+	},
+	"memory_record": {
+		"mode": "wait"
+	},
+	"memory_vocabulary": {
+		"mode": "wait"
+	},
 	"notify_user": {
 		"mode": "async"
 	},

@@ -23,6 +23,7 @@ import { contextSafetyMargin } from "../chat/context-budget"
 import { fetchModelContextWindow } from "../integrations/llm"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { expandToolArguments } from "../tools/argument-paths"
+import { memoryVocabularyContext } from "../memory/vocabulary-context"
 
 export type ToolLoopChunk =
 	| { kind: "token"; text: string }
@@ -124,6 +125,10 @@ export async function* streamWithTools(
 
 	const stream: AgentStream = async function* (msgs, tools) {
 		const requestMessages = [...msgs]
+		if (opts?.useTools !== false) {
+			const vocabulary = await memoryVocabularyContext(undefined, opts?.signal)
+			if (vocabulary) requestMessages.splice(1, 0, { role: "system", content: vocabulary })
+		}
 		if (opts?.useTools !== false && toolExposure.availableToolNames)
 			requestMessages.splice(1, 0, toolInventoryMessage(toolExposure))
 		const memory = await loadWorkingMemory(resultBudget)

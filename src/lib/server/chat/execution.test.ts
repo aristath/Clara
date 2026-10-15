@@ -235,6 +235,46 @@ describe("chat execution", () => {
 		expect(mocks.streamAssistantTurn).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: "medium" }))
 	})
 
+	it("refreshes memory taxonomy context on each assistant request without accumulating old copies", async () => {
+		const vocabulary = await import("../memory/vocabulary-context")
+		const lookup = vi
+			.spyOn(vocabulary, "memoryVocabularyContext")
+			.mockResolvedValueOnce("Memory taxonomy names: []")
+			.mockResolvedValueOnce('Memory taxonomy names: ["people"]')
+		try {
+			const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
+			mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+				...context,
+				systemMessages: [{ role: "system", content: "Base context" }],
+			})
+			const requests: string[] = []
+			mocks.streamAssistantTurn.mockImplementation((input: AssistantTurnInput) => {
+				requests.push(JSON.stringify(input.messages.filter((message) => message.role === "system")))
+				return Promise.resolve({
+					emittedContent: "",
+					assistantContent: requests.length === 1 ? "" : "Done",
+					lastUsageTokens: 0,
+					tokenSeq: 0,
+					toolCalls:
+						requests.length === 1
+							? [{ id: "memory-vocab", function: { name: "memory_record", arguments: "{}" } }]
+							: [],
+				})
+			})
+			mocks.executeToolCalls.mockResolvedValueOnce([
+				{ role: "tool", tool_call_id: "memory-vocab", content: "Saved" },
+			])
+			const { executeChatRun } = await import("./execution")
+			await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "Store a memory" }] })
+			expect(requests).toHaveLength(2)
+			expect(requests[0]).toContain("Memory taxonomy names: []")
+			expect(requests[1]).toContain("people")
+			expect(requests[1]).not.toContain("Memory taxonomy names: []")
+		} finally {
+			lookup.mockRestore()
+		}
+	})
+
 	it(" visible progress plus async ack stops the actual chat loop before follow-on work", async () => {
 		const { executeChatRun } = await import("./execution")
 		const run = fakeRun()

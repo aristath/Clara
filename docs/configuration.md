@@ -89,6 +89,11 @@ Sources: [repeat detector](../src/lib/server/llm/repetition-guard.ts) and
 
 ## Memory and embeddings
 
+`memoryStore.backend` selects `mem0` (the default when absent) or the staged
+`markdown` engine for both ordinary memory and legacy capture. Switching does
+not import or migrate data. Keep the current setting until the migration and
+activation plan is agreed. See [engine integration](markdown-memory-engine.md).
+
 `memoryStore.mem0` supplies backend settings. Environment fallbacks include
 `MEM0_USER_ID`, `MEM0_COLLECTION`, `MEM0_VECTOR_STORE_PROVIDER`,
 `MEM0_EMBEDDER_PROVIDER`, `MEM0_LLM_PROVIDER`, `MEM0_DISABLE_HISTORY`, and `MEM0_INFER`.

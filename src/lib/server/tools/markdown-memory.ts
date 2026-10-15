@@ -1,0 +1,287 @@
+import { loadSettings } from "../core/settings"
+import { markdownMemoryEnabled, markdownMemoryEngine } from "../memory/markdown-config"
+import type { MarkdownRecord, EngineQuery } from "../memory/markdown-engine"
+import { requiredStringArg, type BuiltinTool } from "./types"
+
+const collection = { type: "string", enum: ["normal", "legacy"], description: "" }
+const value = {
+	type: "object",
+	description:
+		"Typed value: {type:'text',text:'Dimitra'}, {type:'number',number:3}, {type:'boolean',boolean:true}, {type:'reference',ref:'record-id'}, {type:'time',time:{date:'2008',approximate:true}} or {type:'list',items:[typed values]}. Time also accepts start/end (open bounds allowed), unknown and description. Dates retain YYYY/YYYY-MM/YYYY-MM-DD precision.",
+}
+const filter = {
+	type: "object",
+	properties: {
+		taxonomy: { type: "string" },
+		op: {
+			type: "string",
+			enum: [
+				"eq",
+				"ne",
+				"exists",
+				"not_exists",
+				"contains",
+				"gt",
+				"gte",
+				"lt",
+				"lte",
+				"overlaps",
+				"before",
+				"after",
+			],
+		},
+		value,
+	},
+	required: ["taxonomy", "op"],
+	additionalProperties: false,
+}
+
+async function selectedEngine(args: Record<string, unknown>) {
+	const settings = await loadSettings()
+	if (!markdownMemoryEnabled(settings))
+		throw new Error("The Markdown memory backend is not enabled. Existing memory storage remains active.")
+	const name = args.collection ?? "normal"
+	if (name !== "normal" && name !== "legacy") throw new Error("collection must be normal or legacy")
+	return { engine: markdownMemoryEngine(settings, name), collection: name }
+}
+function object(value: unknown, name: string): Record<string, unknown> {
+	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name} must be an object`)
+	return value as Record<string, unknown>
+}
+
+export const markdownMemoryTools: BuiltinTool[] = [
+	{
+		name: "memory_record",
+		definition: {
+			type: "function",
+			function: {
+				name: "memory_record",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						collection,
+						action: { type: "string", enum: ["read", "create", "patch", "delete"], description: "" },
+						ids: { type: "array", items: { type: "string" }, description: "" },
+						expected_hash: { type: "string", description: "" },
+						record: {
+							type: "object",
+							description: "",
+							properties: {
+								id: { type: "string" },
+								title: { type: "string" },
+								kind: { type: "string" },
+								body: { type: "string" },
+								taxonomies: { type: "object", additionalProperties: { type: "array", items: value } },
+								links: {
+									type: "array",
+									items: {
+										type: "object",
+										properties: { relation: { type: "string" }, target: { type: "string" } },
+										required: ["relation", "target"],
+										additionalProperties: false,
+									},
+								},
+								sources: { type: "array", items: { type: "object" } },
+								extra: { type: "object" },
+							},
+							additionalProperties: false,
+						},
+					},
+					required: ["action"],
+				},
+			},
+		},
+		execute: async (args, ctx) => {
+			const { engine, collection } = await selectedEngine(args)
+			const options = { signal: ctx?.signal }
+			const action = requiredStringArg(args.action, "action")
+			if (action === "read") {
+				if (!Array.isArray(args.ids) || !args.ids.length || !args.ids.every((id) => typeof id === "string"))
+					throw new Error("ids must be a nonempty array of record IDs")
+				const result = await engine.run("get-many", { ids: args.ids }, options)
+				return { ok: true, text: "Memory records read.", data: { collection, root: engine.root, ...result } }
+			}
+			if (collection === "legacy")
+				throw new Error(
+					"Use capture-legacy-memory to save verified legacy accounts; memory_record provides read access to that collection.",
+				)
+			if (action === "create") {
+				const receipt = await engine.run(
+					"create",
+					object(args.record, "record") as unknown as MarkdownRecord,
+					options,
+				)
+				return { ok: true, text: "Memory saved.", data: { collection, root: engine.root, ...receipt } }
+			}
+			if (!Array.isArray(args.ids) || args.ids.length !== 1 || typeof args.ids[0] !== "string")
+				throw new Error("patch/delete requires exactly one ID in ids")
+			const id = args.ids[0],
+				expected_hash = requiredStringArg(args.expected_hash, "expected_hash")
+			const receipt =
+				action === "patch"
+					? await engine.run("patch", { id, expected_hash, changes: object(args.record, "record") }, options)
+					: action === "delete"
+						? await engine.run("delete", { id, expected_hash }, options)
+						: undefined
+			if (!receipt) throw new Error("Unknown memory_record action")
+			return {
+				ok: true,
+				text: `Memory ${action === "patch" ? "updated" : "deleted"}.`,
+				data: { collection, root: engine.root, ...receipt },
+			}
+		},
+	},
+	{
+		name: "memory_query",
+		definition: {
+			type: "function",
+			function: {
+				name: "memory_query",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						collection,
+						mode: {
+							type: "string",
+							enum: ["structured", "lexical", "semantic", "hybrid"],
+							description: "",
+						},
+						query: {
+							type: "object",
+							description: "",
+							additionalProperties: false,
+							properties: {
+								all: { type: "array", items: filter },
+								any: { type: "array", items: filter },
+								ids: { type: "array", items: { type: "string" } },
+								kind: { type: "string" },
+								text: { type: "string" },
+								include_uncertain: { type: "boolean" },
+								sort: {
+									type: "array",
+									items: {
+										type: "object",
+										properties: { field: { type: "string" }, desc: { type: "boolean" } },
+										required: ["field"],
+										additionalProperties: false,
+									},
+								},
+								limit: { type: "integer", minimum: 0 },
+								offset: { type: "integer", minimum: 0 },
+							},
+						},
+					},
+					required: ["query"],
+				},
+			},
+		},
+		execute: async (args, ctx) => {
+			const { engine, collection } = await selectedEngine(args)
+			const query = object(args.query, "query") as EngineQuery
+			const mode = args.mode ?? "structured"
+			if (typeof mode !== "string" || !["structured", "lexical", "semantic", "hybrid"].includes(mode))
+				throw new Error("Invalid memory query mode")
+			const { text, limit, offset, ...filter } = query
+			const results =
+				mode === "structured"
+					? await engine.run("query", query, { signal: ctx?.signal })
+					: await engine.run(
+							"search",
+							{
+								text: requiredStringArg(text, "query.text"),
+								mode: mode as "lexical" | "semantic" | "hybrid",
+								filter,
+								limit,
+								offset,
+							},
+							{ signal: ctx?.signal },
+						)
+			return {
+				ok: true,
+				text: `Found ${results.total} memory candidates.`,
+				data: { collection, root: engine.root, ...results },
+			}
+		},
+	},
+	{
+		name: "memory_vocabulary",
+		definition: {
+			type: "function",
+			function: {
+				name: "memory_vocabulary",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						collection,
+						name: { type: "string", description: "" },
+						search: { type: "string", description: "" },
+						limit: { type: "integer", minimum: 0, description: "" },
+						offset: { type: "integer", minimum: 0, description: "" },
+					},
+				},
+			},
+		},
+		execute: async (args, ctx) => {
+			const { engine, collection } = await selectedEngine(args)
+			const result =
+				args.name === undefined
+					? await engine.run("taxonomies", undefined, { signal: ctx?.signal })
+					: await engine.run(
+							"entries",
+							{
+								name: requiredStringArg(args.name, "name"),
+								search: args.search as string | undefined,
+								limit: args.limit as number | undefined,
+								offset: args.offset as number | undefined,
+							},
+							{ signal: ctx?.signal },
+						)
+			return {
+				ok: true,
+				text: args.name === undefined ? "Taxonomy names." : "Requested vocabulary entries.",
+				data: { collection, ...result },
+			}
+		},
+	},
+	{
+		name: "memory_graph",
+		definition: {
+			type: "function",
+			function: {
+				name: "memory_graph",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						collection,
+						id: { type: "string", description: "" },
+						direction: { type: "string", enum: ["both", "incoming", "outgoing"], description: "" },
+						relation: { type: "string", description: "" },
+						depth: { type: "integer", minimum: 0, description: "" },
+						limit: { type: "integer", minimum: 0, description: "" },
+						offset: { type: "integer", minimum: 0, description: "" },
+					},
+					required: ["id"],
+				},
+			},
+		},
+		execute: async (args, ctx) => {
+			const { engine, collection } = await selectedEngine(args)
+			const { collection: _, ...input } = args
+			void _
+			const result = await engine.run(
+				"traverse",
+				{ ...input, id: requiredStringArg(args.id, "id") },
+				{ signal: ctx?.signal },
+			)
+			return { ok: true, text: `Found ${result.total} memory relationships.`, data: { collection, ...result } }
+		},
+	},
+]
