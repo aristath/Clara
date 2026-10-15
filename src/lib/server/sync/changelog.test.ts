@@ -18,7 +18,7 @@ import { createAppDb } from "$lib/server/core/app-db/index"
 import type { AppHandle } from "$lib/server/core/app-db/index"
 import { createTodoStore } from "$lib/server/todos/store"
 import type { TodoHandle } from "$lib/server/todos/store"
-import { createEventDb } from "$lib/server/events/store"
+import { createEventStore } from "$lib/server/events/store"
 import type { EventHandle } from "$lib/server/events/store"
 import { computeUserSync, redactedSettings } from "$lib/server/sync/changelog"
 import type { SyncStores } from "$lib/server/sync/changelog"
@@ -110,7 +110,7 @@ beforeAll(() => {
 	userDb = createUserStateDb(join(dir, "user.sqlite"))
 	appDb = createAppDb(join(dir, "app.sqlite"))
 	todoDb = createTodoStore(join(dir, "todos.sqlite"))
-	eventDb = createEventDb(join(dir, "events.sqlite"))
+	eventDb = createEventStore(join(dir, "events"))
 	stores = { userDb, appDb, todoDb, eventDb, chats: chatStore() }
 })
 
@@ -155,6 +155,33 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 			writeFileSync(path + ".bak", bytes)
 			warning.mockRestore()
 			todoDb.deleteItem(item.id)
+		}
+	})
+	it("omits unreadable events and calendar links without deleting phone data, then resumes", async () => {
+		const eventDb = createEventStore(join(dir, "incomplete-events"))
+		const recoveryStores = { ...stores, eventDb }
+		const item = eventDb.createItem({ title: "Keep on phone", at: { year: 2026, month: 10, day: 15 } })
+		const path = join(eventDb.files.root, `items/0000/${item.id}.json`)
+		const bytes = readFileSync(path)
+		const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+		try {
+			const before = (await computeUserSync({}, 500, recoveryStores)) as unknown as SyncResponse
+			writeFileSync(path, "broken")
+			writeFileSync(path + ".bak", "broken")
+			const response = (await computeUserSync(resCursors(before), 500, recoveryStores)) as unknown as SyncResponse
+			expect(response.entities).not.toHaveProperty("events")
+			expect(response.entities).not.toHaveProperty("calendarLinks")
+			expect(response.entities.settings).toBeDefined()
+			expect(response.batchSha256).toBe(await canonicalSha256HexLoose(response.entities))
+			writeFileSync(path, bytes)
+			writeFileSync(path + ".bak", bytes)
+			const recovered = (await computeUserSync({}, 500, recoveryStores)) as unknown as SyncResponse
+			expect(stateDeltaOf(recovered, "events").snapshot).toContainEqual(
+				expect.objectContaining({ id: item.id, title: item.title }),
+			)
+		} finally {
+			warning.mockRestore()
+			eventDb.close()
 		}
 	})
 	it("syncs file-backed asset creation, rename and deletion without a SQLite asset table", async () => {
@@ -331,13 +358,11 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 		fixtureRunRecord(stores.chats, "run-1", "test run", "s1", "done", 1, 1)
 		todoDb.createItem({ title: "Buy milk", tags: ["grocery"], sortOrder: 0 })
 		todoDb.createItem({ title: "Walk dog", priority: "low", dependencyIds: [1] })
-		eventDb.db
-			.prepare(
-				`INSERT INTO event_items
-				 (id, title, description, all_day, metadata, at, duration, recurrence, created_at, updated_at)
-				 VALUES (1, 'Dentist', '', 0, '{}', ?, '30min', null, 1, 1)`,
-			)
-			.run(JSON.stringify({ start: "2026-08-21T10:00", end: "2026-08-21T10:30", tz: "Europe/Athens" }))
+		const dentist = eventDb.createItem({
+			title: "Dentist",
+			at: { year: 2026, month: 8, day: 21, hour: 10, timeZone: "Europe/Athens" },
+			duration: "PT30M",
+		})
 		saveIdentity("soul", "v1", 0)
 		saveIdentity("soul", "v2", 1)
 		saveIdentity("user", "me", 0)
@@ -395,9 +420,9 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 		// Events: at column is a canonical JSON string.
 		const events = stateDeltaOf(res, "events")
 		expect(events.snapshot).toHaveLength(1)
-		expect(JSON.parse(String(events.snapshot?.[0].at))).toMatchObject({ start: "2026-08-21T10:00" })
-		expect(events.snapshot?.[0].created_at).toBe(1)
-		expect(events.snapshot?.[0].updated_at).toBe(1)
+		expect(JSON.parse(String(events.snapshot?.[0].at))).toMatchObject({ year: 2026, month: 8, day: 21, hour: 10 })
+		expect(events.snapshot?.[0].created_at).toBe(eventDb.files.get(dentist.id)!.createdAt)
+		expect(events.snapshot?.[0].updated_at).toBe(eventDb.files.get(dentist.id)!.updatedAt)
 
 		// Identity: latest version per key only.
 		const identity = stateDeltaOf(res, "identity")
@@ -901,20 +926,18 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 		const cursors = resCursors((await computeUserSync({}, 500, stores)) as unknown as SyncResponse)
 		seedSession("s-state-priority")
 		for (let i = 0; i < 6; i++) seedMessage("s-state-priority", `history-${i}`)
-		eventDb.db
-			.prepare(
-				`INSERT INTO event_items
-				 (id, title, description, all_day, metadata, at, duration, recurrence, created_at, updated_at)
-				 VALUES (77, 'Fresh phone event', '', 1, '{}', ?, 'PT0S', null, 1, 1)`,
-			)
-			.run(JSON.stringify({ year: 2026, month: 8, day: 27, timeZone: "UTC" }))
+		const fresh = eventDb.createItem({
+			title: "Fresh phone event",
+			allDay: true,
+			at: { year: 2026, month: 8, day: 27, timeZone: "UTC" },
+		})
 
 		const page = (await computeUserSync(cursors, 2, stores)) as unknown as SyncResponse
 
 		expect(page.truncated).toBe(true)
 		expect(logDeltaOf(page, "messages").added).toHaveLength(2)
 		expect(stateDeltaOf(page, "events").snapshot).toContainEqual(
-			expect.objectContaining({ id: 77, title: "Fresh phone event" }),
+			expect.objectContaining({ id: fresh.id, title: "Fresh phone event" }),
 		)
 	})
 

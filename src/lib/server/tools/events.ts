@@ -344,22 +344,32 @@ export const eventTools: BuiltinTool[] = [
 			if (!query && !hasFrom) throw new Error("event_query requires query or a from/to range")
 
 			const event = getEventHandle()
-			const items = hasFrom ? [] : event.queryItems({ query: query ?? "" })
-			const occurrences = hasFrom
-				? event.listOccurrences({
+			const itemResult = hasFrom ? { items: [], warnings: [] } : event.queryItemsResult({ query: query ?? "" })
+			const items = itemResult.items
+			const occurrenceResult = hasFrom
+				? event.queryOccurrences({
 						query: query ?? "",
 						from: requiredJsonObjectArg(args.from, "from"),
 						to: requiredJsonObjectArg(args.to, "to"),
 					})
-				: []
+				: { occurrences: [], truncated: false }
+			const occurrences = occurrenceResult.occurrences
+			const warnings = [...itemResult.warnings, ...(occurrenceResult.warnings ?? [])]
 			return {
 				ok: true,
 				text: llmString("tool_results.event_query.results", {
 					item_count: items.length,
 					occurrence_count: occurrences.length,
-					results: [...items.map(formatItem), ...occurrences.map(formatOccurrence)].join("\n") || "(none)",
+					results:
+						[
+							...warnings.map((w) => `Warning: ${w}`),
+							...items.map(formatItem),
+							...occurrences.map(formatOccurrence),
+						].join("\n") || "(none)",
 				}),
 				data: {
+					...(warnings.length ? { warnings } : {}),
+					...(occurrenceResult.truncated ? { truncated: true } : {}),
 					items: items.map(publicItem),
 					occurrences: occurrences.map(publicOccurrence),
 				},

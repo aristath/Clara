@@ -2,7 +2,7 @@ import { testChatFiles } from "../chat/file-test-support"
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import { runAutonomyTick, runUserAutonomyProfiles, type AutonomyTurnInput } from "./service"
 import type { Settings } from "$lib/types/settings"
-import { createEventDb } from "../events/store"
+import { createEventStore } from "../events/store"
 import { queueUserNotification } from "../notifications/system-channel"
 import { ensureHeartbeatFile } from "./heartbeat"
 
@@ -90,7 +90,7 @@ describe("autonomy scheduler", () => {
 		const result = await runAutonomyTick({
 			kind: "user",
 			settings: fakeSettings(),
-			eventHandle: createEventDb(":memory:"),
+			eventHandle: createEventStore(":memory:"),
 			now: 1500,
 			isAgentBusy: () => false,
 			runTurn,
@@ -108,7 +108,7 @@ describe("autonomy scheduler", () => {
 		const result = await runAutonomyTick({
 			kind: "user",
 			settings: fakeSettings(),
-			eventHandle: createEventDb(":memory:"),
+			eventHandle: createEventStore(":memory:"),
 			sessionsHandle,
 			now: 1500,
 			isAgentBusy: () => false,
@@ -120,7 +120,7 @@ describe("autonomy scheduler", () => {
 	})
 
 	it("schedules a user chat when an event needs attention", async () => {
-		const events = createEventDb(":memory:")
+		const events = createEventStore(":memory:")
 		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("noticed"))
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
 		events.createItem({
@@ -145,7 +145,7 @@ describe("autonomy scheduler", () => {
 	})
 
 	it("includes only the five newest sent notifications as context", async () => {
-		const events = createEventDb(":memory:")
+		const events = createEventStore(":memory:")
 		const sessionsHandle = testChatFiles()
 		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("noticed"))
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()

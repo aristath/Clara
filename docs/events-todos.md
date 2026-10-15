@@ -5,7 +5,9 @@ semantic memories, automation rules, or Android-only provider records.
 
 ## Events
 
-[events/store.ts](../src/lib/server/events/store.ts) owns `~/.clara/events.sqlite`.
+[events/store.ts](../src/lib/server/events/store.ts) owns per-event JSON files
+under `~/.clara/shared/events/`, grouped by stable numeric ID range.
+See [event storage and migration](event-storage.md) for the layout, recovery and cutover.
 An event has typed local date/time parts and an explicit IANA time zone,
 all-day/timed semantics, optional recurrence, and metadata. Recurrence expansion
 uses the current JSON rule contract; do not pass a display-formatted timestamp

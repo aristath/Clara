@@ -1,5 +1,7 @@
+import { writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { __setEventHandleForTests, createEventDb, type EventHandle } from "$lib/server/events/store"
+import { __setEventHandleForTests, createEventStore, type EventHandle } from "$lib/server/events/store"
 import { __setTodoHandleForTests, createTodoStore, type TodoHandle } from "$lib/server/todos/store"
 import { GET } from "./route"
 
@@ -7,7 +9,7 @@ let events: EventHandle
 let todos: TodoHandle
 
 beforeEach(() => {
-	events = createEventDb(":memory:")
+	events = createEventStore(":memory:")
 	todos = createTodoStore(":memory:")
 	__setEventHandleForTests(events)
 	__setTodoHandleForTests(todos)
@@ -16,7 +18,7 @@ beforeEach(() => {
 afterEach(() => {
 	__setEventHandleForTests(null)
 	__setTodoHandleForTests(null)
-	events.db.close()
+	events.close()
 	todos.close()
 })
 
@@ -48,6 +50,19 @@ describe("calendar route", () => {
 		expect(body.entries.every((entry) => entry.title !== "Outside")).toBe(true)
 	})
 
+	it("serves healthy entries with warnings when one event is unreadable", async () => {
+		const a = events.createItem({ title: "Damaged", at: { year: 2026, month: 10, day: 15 } })
+		events.createItem({ title: "Healthy", at: { year: 2026, month: 10, day: 15 } })
+		for (const suffix of ["", ".bak"])
+			writeFileSync(join(events.files.root, `items/0000/${a.id}.json` + suffix), "broken")
+		events.files.records.clear()
+		const result = (await GET(request("http://test/api/calendar")).json()) as {
+			entries: { title: string }[]
+			warnings: string[]
+		}
+		expect(result.entries.map((item) => item.title)).toEqual(["Healthy"])
+		expect(result.warnings.length).toBeGreaterThan(0)
+	})
 	it("rejects partial, reversed, and excessive ranges", () => {
 		expect(() => GET(request("http://test/api/calendar?from=1"))).toThrow()
 		expect(() => GET(request("http://test/api/calendar?from=2&to=1"))).toThrow()

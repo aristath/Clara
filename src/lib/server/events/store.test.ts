@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { pendingAutomationEvents } from "../automations/event-outbox"
+import { migrateEvents } from "./migrate"
 import {
-	createEventDb,
+	createEventStore,
 	datePartsToEpochMs,
 	nextRecurrenceDateParts,
 	nextRecurrenceOccurrence,
@@ -17,7 +17,7 @@ afterEach(() => vi.useRealTimers())
 describe("event store", () => {
 	it("commits typed calendar mutation events with source identity and calendar scope", () => {
 		vi.useFakeTimers()
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		const lineage = ["11111111-1111-4111-8111-111111111111"]
 		try {
 			vi.setSystemTime(1_000)
@@ -36,7 +36,7 @@ describe("event store", () => {
 			vi.setSystemTime(3_000)
 			event.deleteItem(item.id, { calendarId: "work", devicePubkey: "phone-a" })
 
-			const events = pendingAutomationEvents(event.db, 3_000).map((entry) => entry.event)
+			const events = event.outbox.pending(3_000).map((entry) => entry.event)
 			expect(events.map((entry) => entry.payload.event)).toEqual(["created", "updated", "deleted"])
 			expect(events[0]).toMatchObject({
 				kind: "calendar",
@@ -58,14 +58,14 @@ describe("event store", () => {
 			expect(events[2]?.payload.title).toBe("Dental cleaning")
 			expect(event.getItem(item.id)).toBeNull()
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("defaults Core-owned events to Clara's calendar and honors explicit metadata calendar ids", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({ title: "Core event", at: { year: 2026, month: 9, day: 1 } })
 			vi.setSystemTime(2_000)
@@ -74,29 +74,27 @@ describe("event store", () => {
 				at: { year: 2026, month: 9, day: 2 },
 				metadata: { calendarId: "family" },
 			})
-			const events = pendingAutomationEvents(event.db, 2_000)
+			const events = event.outbox.pending(2_000)
 			expect(events.map((entry) => entry.event.payload.calendarId)).toEqual(["clara", "family"])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("rolls back the calendar mutation when its durable event cannot be committed", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
-			event.db.exec(`
-				CREATE TRIGGER reject_calendar_event
-				BEFORE INSERT ON automation_event_outbox
-				BEGIN
-					SELECT RAISE(ABORT, 'outbox unavailable');
-				END
-			`)
+			const write = event.files.records.write.bind(event.files.records)
+			vi.spyOn(event.files.records, "write").mockImplementation((path, value, parse) => {
+				if (path.startsWith("operations/")) throw new Error("outbox unavailable")
+				return write(path, value, parse)
+			})
 			expect(() =>
 				event.createItem({ title: "Never half-commit", at: { year: 2026, month: 9, day: 1 } }),
 			).toThrow("outbox unavailable")
 			expect(event.queryItems({})).toEqual([])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
@@ -142,10 +140,10 @@ describe("event store", () => {
 		})
 	})
 
-	it("stores items in the minimal event schema", () => {
+	it("stores complete event records with stable timestamps", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			const item = event.createItem({
 				title: "John's birthday",
@@ -167,37 +165,24 @@ describe("event store", () => {
 				recurrence: { "@type": "RecurrenceRule", frequency: "yearly" },
 			})
 
-			const row = event.db
-				.prepare(
-					"SELECT metadata, at, duration, recurrence, created_at, updated_at FROM event_items WHERE id = 1",
-				)
-				.get() as {
-				metadata: string
-				at: string
-				duration: string
-				recurrence: string
-				created_at: number
-				updated_at: number
-			}
-			expect(JSON.parse(row.metadata)).toEqual({ birth_year: 1986 })
-			expect(JSON.parse(row.at)).toEqual({ month: 5, day: 24 })
+			const row = event.files.get(item.id)!
+			expect(row.metadata).toEqual({ birth_year: 1986 })
+			expect(row.at).toEqual({ month: 5, day: 24 })
 			expect(row.duration).toBe("PT0S")
-			expect(JSON.parse(row.recurrence)).toEqual({ "@type": "RecurrenceRule", frequency: "yearly" })
-			expect(row.created_at).toBe(1_000)
-			expect(row.updated_at).toBe(1_000)
+			expect(row.recurrence).toEqual({ "@type": "RecurrenceRule", frequency: "yearly" })
+			expect(row.createdAt).toBe(1000)
+			expect(row.updatedAt).toBe(1000)
 
 			vi.setSystemTime(2_000)
 			event.updateItem(item.id, { title: "John's birthday party" })
-			expect(
-				event.db.prepare(`SELECT created_at, updated_at FROM event_items WHERE id = ?`).get(item.id),
-			).toEqual({ created_at: 1_000, updated_at: 2_000 })
+			expect(event.files.get(item.id)).toMatchObject({ createdAt: 1000, updatedAt: 2000 })
 		} finally {
-			event.db.close()
+			event.close()
 			vi.useRealTimers()
 		}
 	})
 
-	it("backfills durable revision timestamps when opening a legacy event database", () => {
+	it("migrates a legacy event database without altering it; absent timestamps remain unknown", () => {
 		const dir = mkdtempSync(join(tmpdir(), "clara-event-revision-migration-"))
 		const path = join(dir, "events.sqlite")
 		try {
@@ -217,21 +202,17 @@ describe("event store", () => {
 			`)
 			legacy.close()
 
-			const migrated = createEventDb(path)
-			const row = migrated.db.prepare(`SELECT created_at, updated_at FROM event_items`).get() as {
-				created_at: number
-				updated_at: number
-			}
-			expect(row.created_at).toBeGreaterThan(0)
-			expect(row.updated_at).toBe(row.created_at)
-			migrated.db.close()
+			migrateEvents(dir)
+			const migrated = createEventStore(join(dir, "shared", "events"))
+			expect(migrated.snapshotItems()[0]).toMatchObject({ title: "Legacy", createdAt: 0, updatedAt: 0 })
+			migrated.close()
 		} finally {
 			rmSync(dir, { recursive: true, force: true })
 		}
 	})
 
 	it("expands daily interval occurrences across a requested range", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "Take medication",
@@ -251,12 +232,12 @@ describe("event store", () => {
 				{ year: 2026, month: 6, day: 3, hour: 9, minute: 0 },
 			])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("bounds dense recurrence expansion and reports truncation", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "Heartbeat",
@@ -280,12 +261,12 @@ describe("event store", () => {
 				}),
 			).toThrow("occurrence limit")
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("keeps recurring wall time stable across daylight-saving changes", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "Morning briefing",
@@ -314,12 +295,12 @@ describe("event store", () => {
 			expect(atSixUtc.map((occurrence) => occurrence.title)).toEqual(["Morning briefing"])
 			expect(atSevenUtc).toEqual([])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("expands full recurrence sets and replaces moved or cancelled instances", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		const daily = { "@type": "RecurrenceRule" as const, frequency: "daily" as const, count: 5 }
 		try {
 			const master = event.createItem({
@@ -403,12 +384,12 @@ describe("event store", () => {
 				{ title: "Moved instance", day: 8 },
 			])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("applies recurrence-set dates as exact instants across daylight-saving changes", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		const daily = { "@type": "RecurrenceRule" as const, frequency: "daily" as const, count: 3 }
 		try {
 			event.createItem({
@@ -438,12 +419,12 @@ describe("event store", () => {
 				{ year: 2026, month: 3, day: 31, hour: 9, timeZone: "Europe/Athens" },
 			])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("rejects invalid zones and wall times skipped by daylight saving", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			expect(() =>
 				event.createItem({
@@ -458,12 +439,12 @@ describe("event store", () => {
 				}),
 			).toThrow("IANA time-zone identifier")
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("omits a recurring local time that does not exist during a daylight-saving jump", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "Nightly task",
@@ -480,12 +461,12 @@ describe("event store", () => {
 				{ year: 2026, month: 3, day: 30, hour: 3, minute: 30, timeZone: "Europe/Athens" },
 			])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("keeps calendar-day durations aligned to local time across daylight saving", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "Athens day",
@@ -505,12 +486,12 @@ describe("event store", () => {
 			expect(beforeLocalEnd.map((occurrence) => occurrence.title)).toEqual(["Athens day"])
 			expect(afterLocalEnd).toEqual([])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("lists items whose duration overlaps the requested range", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "Migraine",
@@ -533,12 +514,12 @@ describe("event store", () => {
 				},
 			])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("treats all-day items as covering the whole day when no duration is set", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "John's birthday",
@@ -558,12 +539,12 @@ describe("event store", () => {
 			expect(midday.map((occurrence) => occurrence.title)).toEqual(["John's birthday"])
 			expect(nextDay).toEqual([])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("expands yearly partial-date occurrences", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "John's birthday",
@@ -586,12 +567,12 @@ describe("event store", () => {
 				},
 			])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("lets rrule omit invalid leap-day recurrence instances", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "Leap birthday",
@@ -619,12 +600,12 @@ describe("event store", () => {
 				},
 			])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("expands nth weekday monthly occurrences", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "Second Wednesday",
@@ -645,12 +626,12 @@ describe("event store", () => {
 				{ year: 2026, month: 5, day: 13, hour: 9, minute: 0 },
 			])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("supports JSCalendar byMonth strings", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "Quarterly check",
@@ -673,12 +654,12 @@ describe("event store", () => {
 				{ year: 2026, month: 7, day: 5, hour: 10 },
 			])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("rejects invalid date parts before storing", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			expect(() =>
 				event.createItem({
@@ -710,12 +691,12 @@ describe("event store", () => {
 				}),
 			).toThrow("duration weeks cannot be combined")
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("rejects recurrence rules with unstable partial anchors", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			expect(() =>
 				event.createItem({
@@ -733,12 +714,12 @@ describe("event store", () => {
 				}),
 			).toThrow("recurrence requires at.year")
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("rejects non-standard or empty recurrence arrays", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			expect(() =>
 				event.createItem({
@@ -769,12 +750,12 @@ describe("event store", () => {
 				}),
 			).toThrow("count and until")
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("queries non-ASCII text", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			event.createItem({
 				title: "Ημικρανία",
@@ -789,12 +770,12 @@ describe("event store", () => {
 
 			expect(event.queryItems({ query: "πονοκέφαλος" }).map((item) => item.title)).toEqual(["Ημικρανία"])
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("updates and deletes event items", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			const item = event.createItem({
 				title: "Appointment",
@@ -818,7 +799,7 @@ describe("event store", () => {
 			expect(event.deleteItem(item.id)).toBe(true)
 			expect(event.getItem(item.id)).toBeNull()
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 })

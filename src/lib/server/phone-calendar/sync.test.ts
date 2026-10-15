@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createUserStateDb } from "$lib/server/core/user-db"
-import { pendingAutomationEvents } from "$lib/server/automations/event-outbox"
-import { createEventDb, type EventHandle } from "$lib/server/events/store"
+import { createEventStore, type EventHandle } from "$lib/server/events/store"
 import { configurePhoneCalendars } from "./store"
 import {
 	completePhoneCalendarWrite,
@@ -81,13 +80,13 @@ describe("bidirectional phone calendar links", () => {
 
 	beforeEach(() => {
 		db = createUserStateDb(":memory:").db
-		events = createEventDb(":memory:")
+		events = createEventStore(":memory:")
 		configurePhoneCalendars(PHONE, [descriptor()], 1_000, db)
 	})
 
 	afterEach(() => {
 		db.close()
-		events.db.close()
+		events.close()
 	})
 
 	it("imports device events once with stable device-only ownership", () => {
@@ -107,7 +106,7 @@ describe("bidirectional phone calendar links", () => {
 		expect(second).toMatchObject({ ownership: "device_only", state: "active", provider_event_id: "42" })
 		expect(events.queryItems({})).toHaveLength(1)
 		expect(events.getItem(first.entity_id)).toMatchObject({ title: "Planning", duration: "PT1H" })
-		expect(pendingAutomationEvents(events.db, Date.now()).map((entry) => entry.event)).toMatchObject([
+		expect(events.outbox.pending(Date.now()).map((entry) => entry.event)).toMatchObject([
 			{
 				kind: "calendar",
 				devicePubkey: PHONE,
