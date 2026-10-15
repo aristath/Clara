@@ -21,6 +21,19 @@ Shell commands also receive `CLARA_USER_ID`, `CLARA_DATA_DIR`, and
 `CLARA_APP_ROOT` in their environment. Use `CLARA_APP_ROOT` for app-owned
 scripts such as files under `scripts/`.
 
+## Files browser access
+
+Files keeps the shared `@/` root. Under `@/users/`, a signed-in user sees only
+and can access only their own profile directory. For example, User-1 can browse
+`@/users/user-1/legacy/memories/` and edit those Markdown files in the existing
+editor. Other profiles are excluded from directory listings and rejected by
+reads, downloads, writes, uploads, renames and deletes, including symlink aliases.
+
+Identity revision files are readable by their owner but remain immutable in
+Files; use the existing identity editor to publish a new version. Profile roots,
+the `users/` container, shared credentials and pipe credentials remain protected.
+Rejected writes do not create parent directories.
+
 ## Playbook working directories
 
 The restored [playbook runtime](playbooks.md) supports `PLAYBOOK_CWD`, `Playbook_CWD()`, and

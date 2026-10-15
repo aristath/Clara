@@ -77,6 +77,7 @@ export function FilesView() {
 		mutationFn: async () => {
 			if (!selected || !preview?.textLike) throw new Error("No editable file selected")
 			if (preview.truncated) throw new Error("Truncated files are preview-only")
+			if (preview.readOnly) throw new Error("Managed identity revisions are read-only in Files")
 			return await clara.files.write(selected.path, draft)
 		},
 		onSuccess: async () => {
@@ -489,14 +490,17 @@ function FilePreview({
 					<Button
 						size="xs"
 						leftSection={<Save size={14} />}
-						disabled={!dirty || preview.truncated}
+						disabled={!dirty || preview.truncated || preview.readOnly}
 						loading={saving}
 						onClick={onSave}
 					>
-						{dirty ? "Save" : "Saved"}
+						{preview.readOnly ? "Read-only" : dirty ? "Save" : "Saved"}
 					</Button>
 				</Group>
 				{preview.truncated ? <StatusLine text="Large files are preview-only here." /> : null}
+				{preview.readOnly ? (
+					<StatusLine text="Identity revisions are read-only here. Use Settings to save a new version." />
+				) : null}
 				<div className="file-editor-textarea">
 					<CodeEditor
 						value={draft}
@@ -504,7 +508,7 @@ function FilePreview({
 						documentId={selected.path}
 						filename={selected.name}
 						language={language}
-						disabled={preview.truncated}
+						disabled={preview.truncated || preview.readOnly}
 						ariaLabel={`File content for ${selected.name}`}
 						fillHeight
 					/>
