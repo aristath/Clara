@@ -1,3 +1,5 @@
+import { getPhoneNotificationStore } from "$lib/server/phone-notifications/persistence"
+import { prepareNotificationDeviceRevoke } from "$lib/server/phone-notifications/recovery"
 import { getPhoneContactStore } from "$lib/server/phone-contacts/store"
 import { prepareContactDeviceRevoke } from "$lib/server/phone-contacts/recovery"
 import { prepareAutomationDeviceRevoke, finishAutomationDeviceRevoke } from "$lib/server/automations/phone-cleanup"
@@ -45,6 +47,7 @@ export const POST: RequestHandler = () => {
 	const devices = app.listDevices().filter((device) => !device.revoked)
 	for (const device of devices)
 		runWithUserContext(device.user, () => {
+			prepareNotificationDeviceRevoke(getPhoneNotificationStore(), device.pubkey)
 			prepareContactDeviceRevoke(getPhoneContactStore(), device.pubkey)
 			prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
 		})

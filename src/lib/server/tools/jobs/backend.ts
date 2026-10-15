@@ -1,3 +1,4 @@
+import { persistIncomingNotifications } from "../../phone-notifications/files"
 import { loadSettings } from "../../core/settings"
 import { expandSettings } from "../../core/workspace"
 import { acquireMcpPool } from "../../integrations/mcp-pool"
@@ -8,7 +9,11 @@ import { listSkills } from "../../instructions/skills"
 import { runSubAgent } from "../../chat/context"
 import { himalayaProcessStatus, himalayaProcessCancel } from "../../integrations/himalaya"
 import { phoneDeviceCommandStatus, cancelPhoneDeviceCommand } from "../../phone-device/commands"
-import { phoneNotificationCommandStatus } from "../../phone-notifications/commands"
+import {
+	phoneNotificationCommandStatus,
+	expirePhoneNotificationCommands,
+	cancelPhoneNotificationCommand,
+} from "../../phone-notifications/commands"
 import { object, normalizeOutcome } from "./outcome"
 import type { ToolJob } from "./store"
 import { toolResultToText, type ToolResult } from "../types"
@@ -141,12 +146,9 @@ export async function pollExternalJobs(job: ToolJob, signal: AbortSignal): Promi
 			let status: Record<string, unknown> | null
 			if (external.kind === "phone") status = phoneDeviceCommandStatus(external.id)
 			else if (external.kind === "phone_notification") {
-				const { getUserStateHandle } = await import("../../core/user-db")
-				getUserStateHandle()
-					.db.prepare(
-						"UPDATE phone_notification_commands SET status = 'expired', completed_at = ? WHERE id = ? AND status = 'pending_confirmation' AND expires_at <= ?",
-					)
-					.run(Date.now(), external.id, Date.now())
+				await persistIncomingNotifications(() =>
+					expirePhoneNotificationCommands(Date.now(), undefined, undefined, external.id),
+				)
 				status = phoneNotificationCommandStatus(external.id)
 			} else
 				status = object(
@@ -225,12 +227,7 @@ export async function cancelExternalJobs(job: ToolJob): Promise<void> {
 			await callMcp("mcp__sentinel__task_run_stop", { run_id: external.id }, new AbortController().signal)
 		else if (external.kind === "phone") cancelPhoneDeviceCommand(external.id, "core:tool_job_cancel")
 		else {
-			const { getUserStateHandle } = await import("../../core/user-db")
-			getUserStateHandle()
-				.db.prepare(
-					"UPDATE phone_notification_commands SET status = 'denied', completed_at = ?, completed_by = 'core:tool_job_cancel', result_json = ? WHERE id = ? AND status = 'pending_confirmation'",
-				)
-				.run(Date.now(), JSON.stringify({ message: "Cancelled before execution." }), external.id)
+			await persistIncomingNotifications(() => cancelPhoneNotificationCommand(external.id))
 		}
 	}
 }

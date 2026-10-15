@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import type { Database as DatabaseType } from "better-sqlite3"
-import { createUserStateDb } from "$lib/server/core/user-db"
+import type { PhoneNotificationStore } from "$lib/server/phone-notifications/persistence"
+import { testPhoneNotificationStore } from "$lib/server/phone-notifications/test-support"
 import { upsertPhoneNotification } from "./store"
 import {
 	completePhoneNotificationCommand,
@@ -35,14 +35,14 @@ function capture(overrides: Record<string, unknown> = {}): Record<string, unknow
 }
 
 describe("phone notification command queue", () => {
-	let db: DatabaseType
+	let db: PhoneNotificationStore
 
 	beforeEach(() => {
-		db = createUserStateDb(":memory:").db
+		db = testPhoneNotificationStore()
 		upsertPhoneNotification(capture(), DEVICE_A, db)
 	})
 
-	afterEach(() => db.close())
+	afterEach(() => db.files.close())
 
 	it("queues every supported action for local phone confirmation", () => {
 		const open = queuePhoneNotificationCommand({ notificationId: ID, action: "open" }, 2_000, db)
@@ -153,7 +153,7 @@ describe("phone notification command queue", () => {
 			),
 		).toBe(true)
 		expect(pendingPhoneNotificationCommands(DEVICE_A, 2_000 + 10 * 60_000, db)).toEqual([])
-		expect(db.prepare(`SELECT status FROM phone_notification_commands`).pluck().get()).toBe("expired")
+		expect(db.metadata("commands")[0]?.status).toBe("expired")
 		expect(phoneNotificationCommandStatus(command.id, db)?.message).toBeNull()
 	})
 })

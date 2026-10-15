@@ -1,3 +1,6 @@
+import { dispatchNotificationWrite, notificationOperation } from "../phone-notifications/pipe"
+import { prepareNotificationDeviceRevoke } from "../phone-notifications/recovery"
+import { getPhoneNotificationStore } from "../phone-notifications/persistence"
 import { dispatchContactWrite, contactOperation } from "../phone-contacts/pipe"
 import { prepareContactDeviceRevoke } from "../phone-contacts/recovery"
 import { getPhoneContactStore } from "../phone-contacts/store"
@@ -80,14 +83,7 @@ import { displayText, normalizeContent } from "$lib/types/chat"
 import { enqueueSteer } from "$lib/server/chat/run-state"
 import { applyMobileMcpMutation } from "./mobile-settings"
 import { acknowledgeMobileNotifications } from "$lib/server/notifications/store"
-import {
-	configurePhoneNotificationHistory,
-	purgePhoneNotificationHistory,
-	purgePhoneNotificationsForDevice,
-	removePhoneNotification,
-	upsertPhoneNotification,
-} from "$lib/server/phone-notifications/store"
-import { completePhoneNotificationCommand } from "$lib/server/phone-notifications/commands"
+import { purgePhoneNotificationsForDevice } from "$lib/server/phone-notifications/store"
 import {
 	acknowledgePhoneDeviceCommand,
 	cancelPhoneDeviceCommandsForDevice,
@@ -263,6 +259,8 @@ export async function dispatchPipeWrite(
 	}
 	return runWithUserContext(userId, async () => {
 		const writeKey = pipeWriteKey(op, idemKey, devicePubkey)
+		if (op.startsWith("phone.notification."))
+			return dispatchNotificationWrite(op, payload, writeKey, devicePubkey, automationWriteError)
 		if (op.startsWith("phone.contact."))
 			return dispatchContactWrite(op, payload, writeKey, devicePubkey, automationWriteError)
 		if (op.startsWith("automation.")) {
@@ -294,33 +292,26 @@ export async function dispatchPipeWrite(
 			}
 		}
 
-		if (
-			devicePubkey &&
-			(op === "phone.notification.purge" || op === "phone.context.purge" || op === "phone.health.purge")
-		) {
+		if (devicePubkey && (op === "phone.context.purge" || op === "phone.health.purge")) {
 			const store = getAutomationStore(),
 				db = getUserStateHandle().db
 			const categories =
-				op === "phone.notification.purge"
-					? ["notifications"]
-					: op === "phone.health.purge"
-						? ["health"]
-						: payload.scope === "all"
-							? ["location", "activity", "device_state"]
-							: ["location", "activity", "device_state"].includes(String(payload.scope))
-								? [String(payload.scope)]
-								: []
+				op === "phone.health.purge"
+					? ["health"]
+					: payload.scope === "all"
+						? ["location", "activity", "device_state"]
+						: ["location", "activity", "device_state"].includes(String(payload.scope))
+							? [String(payload.scope)]
+							: []
 			const types =
 				op === "phone.health.purge" && payload.scope === "types" && Array.isArray(payload.types)
 					? payload.types.filter((type): type is string => typeof type === "string")
 					: null
 			try {
 				return await automationPhoneCleanup(store, writeKey, devicePubkey, categories, types, () =>
-					op === "phone.notification.purge"
-						? purgePhoneNotificationHistory(payload, devicePubkey, db)
-						: op === "phone.context.purge"
-							? purgePhoneContext(payload, devicePubkey, db)
-							: purgePhoneHealth(payload, devicePubkey, db),
+					op === "phone.context.purge"
+						? purgePhoneContext(payload, devicePubkey, db)
+						: purgePhoneHealth(payload, devicePubkey, db),
 				)
 			} catch (error) {
 				return automationWriteError(error)
@@ -573,30 +564,12 @@ async function runOp(
 				return { ok: false, error: "notification_storage_unavailable", retryable: true }
 			}
 		}
-		case "phone.notification.upsert": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const row = upsertPhoneNotification(payload, devicePubkey)
-			return { ok: true, ref: { id: row.id, active: row.active === 1, updatedAt: row.updated_at } }
-		}
-		case "phone.notification.remove": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return { ok: true, ref: { id: payload.id, removed: removePhoneNotification(payload, devicePubkey) } }
-		}
-		case "phone.notification.configure": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return { ok: true, ref: configurePhoneNotificationHistory(payload, devicePubkey) }
-		}
-		case "phone.notification.purge": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return { ok: true, ref: purgePhoneNotificationHistory(payload, devicePubkey) }
-		}
-		case "phone.notification.command.result": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return {
-				ok: true,
-				ref: { completed: completePhoneNotificationCommand(payload, devicePubkey) },
-			}
-		}
+		case "phone.notification.upsert":
+		case "phone.notification.remove":
+		case "phone.notification.configure":
+		case "phone.notification.purge":
+		case "phone.notification.command.result":
+			return notificationOperation(op, payload, devicePubkey)
 		case "phone.device.command.result": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			const handle = getUserStateHandle()
@@ -1215,6 +1188,7 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	const store = getAppHandle()
 	const device = store.getDevice(id)
 	if (device?.user !== userId) return { ok: false, error: "device_not_found" }
+	prepareNotificationDeviceRevoke(getPhoneNotificationStore(), device.pubkey)
 	prepareContactDeviceRevoke(getPhoneContactStore(), device.pubkey)
 	prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
 	if (!store.revokeDevice(id)) return { ok: false, error: "device_revoke_failed" }
@@ -1233,6 +1207,7 @@ function deviceRevokeAll(userId: string): WriteResult {
 	let revoked = 0
 	for (const device of store.listDevices()) {
 		if (device.user === userId && !device.revoked) {
+			prepareNotificationDeviceRevoke(getPhoneNotificationStore(), device.pubkey)
 			prepareContactDeviceRevoke(getPhoneContactStore(), device.pubkey)
 			prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
 			if (!store.revokeDevice(device.id)) continue

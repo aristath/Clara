@@ -1,6 +1,5 @@
-import type { Database as DatabaseType } from "better-sqlite3"
-import { getUserStateHandle } from "$lib/server/core/user-db"
-
+import { key as importDeviceKey } from "../files/records"
+import { getPhoneNotificationStore } from "./persistence"
 export type PhoneNotificationLifecycle = "posted" | "updated" | "ranking"
 
 export interface StoredPhoneNotification {
@@ -99,46 +98,33 @@ function deviceKey(devicePubkey: string): string {
 	return devicePubkey
 }
 
-export function phoneNotificationRetentionDays(
-	devicePubkey: string,
-	db: DatabaseType = getUserStateHandle().db,
-): number {
-	const key = deviceKey(devicePubkey)
-	const row = db
-		.prepare(`SELECT retention_days FROM phone_notification_preferences WHERE device_pubkey = ?`)
-		.get(key) as { retention_days: number } | undefined
-	return row?.retention_days ?? DEFAULT_RETENTION_DAYS
+export function phoneNotificationRetentionDays(devicePubkey: string, store = getPhoneNotificationStore()): number {
+	return store.preferences(deviceKey(devicePubkey))?.retention_days ?? DEFAULT_RETENTION_DAYS
 }
-
 export function prunePhoneNotificationHistory(
 	now = Date.now(),
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneNotificationStore(),
 	retentionMs = DEFAULT_RETENTION_DAYS * DAY_MS,
 	devicePubkey?: string,
 ): number {
 	if (!Number.isSafeInteger(now) || retentionMs <= 0) throw new Error("notification_retention_invalid")
-	const cutoff = now - retentionMs
-	if (devicePubkey !== undefined) {
-		return db
-			.prepare(
-				`DELETE FROM phone_notifications
-				 WHERE device_pubkey = ? AND active = 0 AND COALESCE(removed_at, updated_at) < ?`,
-			)
-			.run(deviceKey(devicePubkey), cutoff).changes
-	}
-	return db
-		.prepare(`DELETE FROM phone_notifications WHERE active = 0 AND COALESCE(removed_at, updated_at) < ?`)
-		.run(cutoff).changes
+	if (devicePubkey !== undefined) deviceKey(devicePubkey)
+	return store.atomic(() => {
+		const rows = store
+			.metadata("items", devicePubkey)
+			.filter((row) => row.active === 0 && (row.removed_at ?? row.updated_at) < now - retentionMs)
+		for (const row of rows) store.removeItem(row.device_pubkey, row.id)
+		return rows.length
+	})
 }
-
 export function configurePhoneNotificationHistory(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneNotificationStore(),
 ): { retentionDays: number; pruned: number } {
-	const key = deviceKey(devicePubkey)
-	const retentionDays = payload.retentionDays
+	const key = deviceKey(devicePubkey),
+		retentionDays = payload.retentionDays
 	if (
 		typeof retentionDays !== "number" ||
 		!Number.isSafeInteger(retentionDays) ||
@@ -146,135 +132,135 @@ export function configurePhoneNotificationHistory(
 		retentionDays > MAX_RETENTION_DAYS ||
 		!Number.isSafeInteger(now) ||
 		now <= 0
-	) {
+	)
 		throw new Error("notification_retention_invalid")
-	}
-	const transaction = db.transaction(() => {
-		db.prepare(
-			`INSERT INTO phone_notification_preferences(device_pubkey, retention_days, updated_at)
-			 VALUES (?, ?, ?)
-			 ON CONFLICT(device_pubkey) DO UPDATE SET
-			   retention_days = excluded.retention_days,
-			   updated_at = MAX(phone_notification_preferences.updated_at, excluded.updated_at)`,
-		).run(key, retentionDays, now)
-		return prunePhoneNotificationHistory(now, db, retentionDays * DAY_MS, key)
+	return store.atomic(() => {
+		const previous = store.preferences(key)
+		store.savePreferences({
+			device_pubkey: key,
+			retention_days: retentionDays,
+			updated_at: Math.max(previous?.updated_at ?? 0, now),
+		})
+		return { retentionDays, pruned: prunePhoneNotificationHistory(now, store, retentionDays * DAY_MS, key) }
 	})
-	return { retentionDays, pruned: transaction() }
 }
-
 export function purgePhoneNotificationHistory(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneNotificationStore(),
 ): { deleted: number } {
 	if (payload.scope !== "all") throw new Error("notification_purge_scope_invalid")
-	const deleted = db
-		.prepare(`DELETE FROM phone_notifications WHERE device_pubkey = ?`)
-		.run(deviceKey(devicePubkey)).changes
-	return { deleted }
+	const device = deviceKey(devicePubkey)
+	return store.atomic(() => {
+		const rows = store.metadata("items", device)
+		for (const row of rows) store.removeItem(device, row.id)
+		return { deleted: rows.length }
+	})
 }
-
 export function purgePhoneNotificationsForDevice(
 	devicePubkey: string,
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneNotificationStore(),
 ): { notifications: number; preferences: number } {
-	const key = deviceKey(devicePubkey)
-	const transaction = db.transaction(() => {
-		const notifications = db.prepare(`DELETE FROM phone_notifications WHERE device_pubkey = ?`).run(key).changes
-		const preferences = db
-			.prepare(`DELETE FROM phone_notification_preferences WHERE device_pubkey = ?`)
-			.run(key).changes
-		return { notifications, preferences }
+	const device = deviceKey(devicePubkey)
+	return store.atomic(() => {
+		const prefs = store.preferences(device),
+			result = purgePhoneNotificationHistory({ scope: "all" }, device, store)
+		if (prefs) store.files.remove(`devices/${importDeviceKey(device)}/preferences.json`)
+		const entry = store.device(device)
+		if (entry) {
+			const { revokeRequestedAt: _, ...rest } = entry
+			store.files.write(`devices/${importDeviceKey(device)}/meta.json`, rest)
+		}
+		return { notifications: result.deleted, preferences: prefs ? 1 : 0 }
 	})
-	return transaction()
 }
-
 export function upsertPhoneNotification(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneNotificationStore(),
 ): StoredPhoneNotification {
-	const id = requiredString(payload, "id", 64, ID)
-	const packageName = requiredString(payload, "packageName", MAX_LABEL_FIELD, PACKAGE)
-	const appName = requiredString(payload, "appName", MAX_LABEL_FIELD)
-	const channelId = optionalString(payload.channelId, MAX_LABEL_FIELD)
-	const category = optionalString(payload.category, 100)
-	const postedAt = timestamp(payload.postedAt, "posted_at")
-	const observedAt = timestamp(payload.observedAt, "observed_at")
-	const eventType = lifecycle(payload.lifecycle)
-	const encoded = encodePayload(payload)
-	const search = searchableText(payload)
-	const key = recordKey(devicePubkey, id)
-
-	const transaction = db.transaction(() => {
+	const id = requiredString(payload, "id", 64, ID),
+		packageName = requiredString(payload, "packageName", MAX_LABEL_FIELD, PACKAGE),
+		appName = requiredString(payload, "appName", MAX_LABEL_FIELD),
+		channelId = optionalString(payload.channelId, MAX_LABEL_FIELD),
+		category = optionalString(payload.category, 100),
+		postedAt = timestamp(payload.postedAt, "posted_at"),
+		observedAt = timestamp(payload.observedAt, "observed_at"),
+		eventType = lifecycle(payload.lifecycle),
+		encoded = encodePayload(payload),
+		search = searchableText(payload),
+		key = recordKey(devicePubkey, id)
+	return store.atomic(() => {
 		prunePhoneNotificationHistory(
 			observedAt,
-			db,
-			phoneNotificationRetentionDays(devicePubkey, db) * DAY_MS,
+			store,
+			phoneNotificationRetentionDays(devicePubkey, store) * DAY_MS,
 			devicePubkey,
 		)
-		db.prepare(
-			`INSERT INTO phone_notifications
-			 (record_key, id, device_pubkey, package_name, app_name, channel_id, category, active,
-			  posted_at, updated_at, removed_at, removal_reason, searchable_text, payload_json)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, NULL, ?, ?)
-			 ON CONFLICT(record_key) DO UPDATE SET
-			   package_name = excluded.package_name,
-			   app_name = excluded.app_name,
-			   channel_id = excluded.channel_id,
-			   category = excluded.category,
-			   active = 1,
-			   posted_at = MIN(phone_notifications.posted_at, excluded.posted_at),
-			   updated_at = MAX(phone_notifications.updated_at, excluded.updated_at),
-			   removed_at = NULL,
-			   removal_reason = NULL,
-			   searchable_text = excluded.searchable_text,
-			   payload_json = excluded.payload_json
-			 WHERE excluded.updated_at >= phone_notifications.updated_at`,
-		).run(key, id, devicePubkey, packageName, appName, channelId, category, postedAt, observedAt, search, encoded)
-		db.prepare(
-			`INSERT INTO phone_notification_events (record_key, event_type, occurred_at, payload_json)
-			 VALUES (?, ?, ?, ?)`,
-		).run(key, eventType, observedAt, encoded)
+		const current = store.item(devicePubkey, id)
+		if (!current || observedAt >= current.updated_at)
+			store.saveItem({
+				record_key: key,
+				id,
+				device_pubkey: devicePubkey,
+				package_name: packageName,
+				app_name: appName,
+				channel_id: channelId,
+				category,
+				active: 1,
+				posted_at: Math.min(current?.posted_at ?? postedAt, postedAt),
+				updated_at: Math.max(current?.updated_at ?? observedAt, observedAt),
+				removed_at: null,
+				removal_reason: null,
+				searchable_text: search,
+				payload_json: encoded,
+			})
+		store.saveEvent(devicePubkey, {
+			event_id: store.allocate("nextEventId"),
+			record_key: key,
+			event_type: eventType,
+			occurred_at: observedAt,
+			payload_json: encoded,
+		})
+		return store.item(devicePubkey, id)!
 	})
-	transaction()
-	return db.prepare(`SELECT * FROM phone_notifications WHERE record_key = ?`).get(key) as StoredPhoneNotification
 }
-
 export function removePhoneNotification(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneNotificationStore(),
 ): boolean {
-	const id = requiredString(payload, "id", 64, ID)
-	const removedAt = timestamp(payload.removedAt, "removed_at")
-	const reason = payload.reason
-	if (typeof reason !== "number" || !Number.isSafeInteger(reason) || reason < 0 || reason > 100) {
+	const id = requiredString(payload, "id", 64, ID),
+		removedAt = timestamp(payload.removedAt, "removed_at"),
+		reason = payload.reason
+	if (typeof reason !== "number" || !Number.isSafeInteger(reason) || reason < 0 || reason > 100)
 		throw new Error("notification_reason_invalid")
-	}
 	optionalString(payload.reasonName, 100)
-	const encoded = encodePayload(payload)
-	const key = recordKey(devicePubkey, id)
-	const transaction = db.transaction(() => {
-		const changed = db
-			.prepare(
-				`UPDATE phone_notifications
-				 SET active = 0, updated_at = MAX(updated_at, ?), removed_at = ?, removal_reason = ?
-				 WHERE record_key = ? AND active = 1 AND updated_at <= ?`,
-			)
-			.run(removedAt, removedAt, reason, key, removedAt).changes
-		if (changed === 0) return false
-		db.prepare(
-			`INSERT INTO phone_notification_events (record_key, event_type, occurred_at, payload_json)
-			 VALUES (?, 'removed', ?, ?)`,
-		).run(key, removedAt, encoded)
+	const encoded = encodePayload(payload),
+		key = recordKey(devicePubkey, id)
+	return store.atomic(() => {
+		const row = store.item(devicePubkey, id)
+		if (row?.active !== 1 || row.updated_at > removedAt) return false
+		store.saveItem({
+			...row,
+			active: 0,
+			updated_at: Math.max(row.updated_at, removedAt),
+			removed_at: removedAt,
+			removal_reason: reason,
+		})
+		store.saveEvent(devicePubkey, {
+			event_id: store.allocate("nextEventId"),
+			record_key: key,
+			event_type: "removed",
+			occurred_at: removedAt,
+			payload_json: encoded,
+		})
 		prunePhoneNotificationHistory(
 			removedAt,
-			db,
-			phoneNotificationRetentionDays(devicePubkey, db) * DAY_MS,
+			store,
+			phoneNotificationRetentionDays(devicePubkey, store) * DAY_MS,
 			devicePubkey,
 		)
 		return true
 	})
-	return transaction()
 }

@@ -28,6 +28,8 @@ redacted public version for private content, Clara stores that public version
 rather than the private notification. Clara never claims to have recovered an
 OTP or other content Android withheld.
 
+Core storage and migration are documented in [incoming notification storage](phone-notification-storage.md).
+
 ## Durable history and intelligence
 
 Posting, update, ranking change, removal, and removal reason are delivered

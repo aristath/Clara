@@ -1,3 +1,4 @@
+import { getPhoneNotificationStore, type PhoneNotificationStore } from "../phone-notifications/persistence"
 /**
  * Pipe sync changelog (SPEC §6) — the implementation of the reference
  * semantics in @clara/pipe (packages/clara-pipe). The reference implementation
@@ -58,6 +59,7 @@ export interface SyncResult {
 
 /** Injectable store handles (tests build temp DBs; production uses the globals). */
 export interface SyncStores {
+	phoneNotifications?: PhoneNotificationStore
 	userDb: ReturnType<typeof getUserStateHandle>
 	appDb: AppHandle
 	todoDb: TodoHandle
@@ -492,7 +494,13 @@ async function collectStateRows(
 		)
 	}
 
-	const phoneCommands = devicePubkey ? pendingPhoneNotificationCommands(devicePubkey, Date.now(), userDb.db) : []
+	const phoneCommands = devicePubkey
+		? pendingPhoneNotificationCommands(
+				devicePubkey,
+				Date.now(),
+				stores.phoneNotifications ?? getPhoneNotificationStore(),
+			)
+		: []
 	const deviceCommands = devicePubkey ? pendingPhoneDeviceCommands(devicePubkey, Date.now(), userDb.db) : []
 	const deviceCalendars = devicePubkey
 		? listPhoneCalendars(devicePubkey, userDb.db).map(({ device_pubkey: _, ...calendar }) => ({

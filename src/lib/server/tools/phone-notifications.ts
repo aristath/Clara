@@ -2,12 +2,13 @@ import { listAssets } from "../chat/assets"
 import { chatStore, fileSessionRecord } from "../chat/file-store"
 import { sessionIsPrivate } from "../chat/privacy"
 import { isInternalSessionMetadata } from "../chat/internal-sessions"
-import { getUserStateHandle } from "$lib/server/core/user-db"
+import { getPhoneNotificationStore, type PhoneNotificationStore } from "../phone-notifications/persistence"
+import { persistIncomingNotifications } from "../phone-notifications/files"
+import type { StoredPhoneNotification } from "../phone-notifications/store"
 import { getAppHandle, type AppHandle } from "$lib/server/core/app-store"
 import { currentUserId } from "$lib/server/core/users"
 import { getTodoHandle } from "$lib/server/todos/store"
 import { getEventHandle } from "$lib/server/events/store"
-import type { Database as DatabaseType } from "better-sqlite3"
 import {
 	phoneNotificationCommandStatus,
 	queuePhoneNotificationCommand,
@@ -35,11 +36,7 @@ function parseTimestamp(value: unknown, field: string): number | undefined {
 	return parsed
 }
 
-function escapeLike(value: string): string {
-	return value.replace(/[\\%_]/g, "\\$&")
-}
-
-function publicNotification(row: Record<string, unknown>): Record<string, unknown> {
+function publicNotification(row: StoredPhoneNotification): Record<string, unknown> {
 	const payload = JSON.parse(String(row.payload_json)) as Record<string, unknown>
 	return {
 		id: row.id,
@@ -99,7 +96,7 @@ function selectedDevice(devices: NotificationDevice[], deviceId: number | undefi
 	return device
 }
 
-function withNotificationDevice(row: Record<string, unknown>, device: NotificationDevice): Record<string, unknown> {
+function withNotificationDevice(row: StoredPhoneNotification, device: NotificationDevice): Record<string, unknown> {
 	const notification = publicNotification(row)
 	return {
 		...notification,
@@ -115,9 +112,9 @@ function withNotificationDevice(row: Record<string, unknown>, device: Notificati
 
 function searchRows(
 	args: Record<string, unknown>,
-	db: DatabaseType,
+	store: PhoneNotificationStore,
 	allowedDevicePubkeys?: string[],
-): Record<string, unknown>[] {
+): StoredPhoneNotification[] {
 	if (allowedDevicePubkeys?.length === 0) return []
 	const query = optionalStringArg(args.query, "query")?.trim()
 	const packageName = optionalStringArg(args.package_name, "package_name")?.trim()
@@ -129,36 +126,20 @@ function searchRows(
 		throw new Error("limit_invalid")
 	}
 	if (since !== undefined && until !== undefined && since > until) throw new Error("date_range_invalid")
-	const clauses: string[] = []
-	const params: unknown[] = []
-	if (allowedDevicePubkeys) {
-		clauses.push(`device_pubkey IN (${allowedDevicePubkeys.map(() => "?").join(", ")})`)
-		params.push(...allowedDevicePubkeys)
-	}
-	if (query) {
-		clauses.push(`searchable_text LIKE ? ESCAPE '\\'`)
-		params.push(`%${escapeLike(query)}%`)
-	}
-	if (packageName) {
-		clauses.push("package_name = ?")
-		params.push(packageName)
-	}
-	if (active !== undefined) {
-		clauses.push("active = ?")
-		params.push(active ? 1 : 0)
-	}
-	if (since !== undefined) {
-		clauses.push("updated_at >= ?")
-		params.push(since)
-	}
-	if (until !== undefined) {
-		clauses.push("updated_at <= ?")
-		params.push(until)
-	}
-	const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : ""
-	return db
-		.prepare(`SELECT * FROM phone_notifications ${where} ORDER BY updated_at DESC LIMIT ?`)
-		.all(...params, requestedLimit) as Record<string, unknown>[]
+	const fold = (value: string) => value.replace(/[A-Z]/g, (value) => value.toLowerCase())
+	return (allowedDevicePubkeys ?? store.devices())
+		.flatMap((device) => store.metadata("items", device))
+		.filter(
+			(row) =>
+				(!query || fold(row.searchable_text).includes(fold(query))) &&
+				(!packageName || row.package_name === packageName) &&
+				(active === undefined || row.active === (active ? 1 : 0)) &&
+				(since === undefined || row.updated_at >= since) &&
+				(until === undefined || row.updated_at <= until),
+		)
+		.sort((a, b) => b.updated_at - a.updated_at || a._order - b._order)
+		.slice(0, requestedLimit)
+		.map((row) => store.item(row.device_pubkey, row.id)!)
 }
 
 function safe<T>(read: () => T, fallback: T): T {
@@ -206,9 +187,9 @@ function contextualNotificationsForUser(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getUserStateHandle().db,
+	store: PhoneNotificationStore = getPhoneNotificationStore(userId),
 ) {
-	return contextualizePhoneNotifications(searchPhoneNotificationsForUser(args, userId, app, db), correlationData())
+	return contextualizePhoneNotifications(searchPhoneNotificationsForUser(args, userId, app, store), correlationData())
 }
 
 function exactPhoneNotificationForUser(
@@ -216,13 +197,14 @@ function exactPhoneNotificationForUser(
 	deviceId: number | undefined,
 	userId: string,
 	app: AppHandle,
-	db: DatabaseType,
+	store: PhoneNotificationStore,
 ): Record<string, unknown> {
 	const devices = liveNotificationDevices(userId, app)
 	let device = selectedDevice(devices, deviceId)
-	const rows = db
-		.prepare(`SELECT * FROM phone_notifications WHERE id = ? ORDER BY device_pubkey`)
-		.all(notificationId) as Record<string, unknown>[]
+	const rows = devices.flatMap((device) => {
+		const row = store.item(device.pubkey, notificationId)
+		return row ? [row] : []
+	})
 	if (!device) {
 		const candidates = devices.filter((candidate) => rows.some((row) => row.device_pubkey === candidate.pubkey))
 		if (candidates.length === 0) throw new Error("notification_not_found")
@@ -243,10 +225,10 @@ export function createPhoneNotificationReminder(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getUserStateHandle().db,
+	store: PhoneNotificationStore = getPhoneNotificationStore(userId),
 ) {
 	const notificationId = requiredStringArg(args.notification_id, "notification_id")
-	const source = exactPhoneNotificationForUser(notificationId, optionalDeviceId(args.device_id), userId, app, db)
+	const source = exactPhoneNotificationForUser(notificationId, optionalDeviceId(args.device_id), userId, app, store)
 	const sourceSummary = [source.title, source.text, source.big_text]
 		.filter((value): value is string => typeof value === "string" && value.trim().length > 0)
 		.filter((value, index, all) => all.indexOf(value) === index)
@@ -271,22 +253,22 @@ export function createPhoneNotificationReminder(
 
 export function searchPhoneNotifications(
 	args: Record<string, unknown>,
-	db: DatabaseType = getUserStateHandle().db,
+	store: PhoneNotificationStore = getPhoneNotificationStore(),
 ): Record<string, unknown>[] {
-	return searchRows(args, db).map(publicNotification)
+	return searchRows(args, store).map(publicNotification)
 }
 
 export function searchPhoneNotificationsForUser(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getUserStateHandle().db,
+	store: PhoneNotificationStore = getPhoneNotificationStore(userId),
 ): Record<string, unknown>[] {
 	const devices = liveNotificationDevices(userId, app)
 	const requested = selectedDevice(devices, optionalDeviceId(args.device_id))
 	const allowed = requested ? [requested.pubkey] : devices.map((device) => device.pubkey)
 	const byKey = new Map(devices.map((device) => [device.pubkey, device]))
-	return searchRows(args, db, allowed).map((row) => {
+	return searchRows(args, store, allowed).map((row) => {
 		const device = byKey.get(String(row.device_pubkey))
 		if (!device) throw new Error("phone_device_not_found")
 		return withNotificationDevice(row, device)
@@ -297,15 +279,15 @@ export function queuePhoneNotificationAction(
 	args: Record<string, unknown>,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getUserStateHandle().db,
+	store: PhoneNotificationStore = getPhoneNotificationStore(userId),
 ) {
 	const notificationId = requiredStringArg(args.notification_id, "notification_id")
 	const devices = liveNotificationDevices(userId, app)
 	let device = selectedDevice(devices, optionalDeviceId(args.device_id))
 	if (!device) {
-		const rows = db
-			.prepare(`SELECT device_pubkey FROM phone_notifications WHERE id = ? AND active = 1`)
-			.all(notificationId) as { device_pubkey: string }[]
+		const rows = devices
+			.flatMap((device) => store.metadata("items", device.pubkey))
+			.filter((row) => row.id === notificationId && row.active === 1)
 		const candidates = devices.filter((candidate) => rows.some((row) => row.device_pubkey === candidate.pubkey))
 		if (candidates.length === 0) throw new Error("notification_not_found")
 		if (candidates.length > 1) throw new Error("notification_device_required")
@@ -323,7 +305,7 @@ export function queuePhoneNotificationAction(
 			requestedBy: `user:${userId}:assistant`,
 		},
 		Date.now(),
-		db,
+		store,
 	)
 }
 
@@ -478,8 +460,8 @@ export const phoneNotificationTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const command = queuePhoneNotificationAction(args)
+		execute: async (args) => {
+			const command = await persistIncomingNotifications(() => queuePhoneNotificationAction(args))
 			return {
 				ok: true,
 				text: "The action is waiting for confirmation on the phone.",

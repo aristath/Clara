@@ -1,8 +1,8 @@
 import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import type { Database as DatabaseType } from "better-sqlite3"
+import type { PhoneNotificationStore } from "$lib/server/phone-notifications/persistence"
+import { testPhoneNotificationStore } from "$lib/server/phone-notifications/test-support"
 import { createAppStore, type AppHandle } from "$lib/server/core/app-store"
-import { createUserStateDb } from "$lib/server/core/user-db"
 import { __setTodoHandleForTests, createTodoStore, type TodoHandle } from "$lib/server/todos/store"
 import { removePhoneNotification, upsertPhoneNotification } from "../phone-notifications/store"
 import {
@@ -16,12 +16,12 @@ const DEVICE = "device-a-public-key"
 const DEVICE_B = "device-b-public-key"
 
 describe("phone notification search", () => {
-	let db: DatabaseType
+	let db: PhoneNotificationStore
 	let app: AppHandle
 	let todos: TodoHandle
 
 	beforeEach(() => {
-		db = createUserStateDb(":memory:").db
+		db = testPhoneNotificationStore()
 		app = createAppStore(testAppRoot())
 		todos = createTodoStore(":memory:")
 		__setTodoHandleForTests(todos)
@@ -69,7 +69,7 @@ describe("phone notification search", () => {
 	})
 
 	afterEach(() => {
-		db.close()
+		db.files.close()
 		app.close()
 		todos.close()
 		__setTodoHandleForTests(null)
