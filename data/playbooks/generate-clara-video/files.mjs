@@ -48,6 +48,7 @@ switch (process.env.OPERATION) {
 			prompt,
 			settings,
 			style: process.env.style?.trim() || "clara-anime",
+			count: process.env.count?.trim() || "2",
 			...(process.env.entities === undefined ? {} : { entities: JSON.parse(process.env.entities) }),
 		}
 		writeFileSync("request.json", JSON.stringify(request))

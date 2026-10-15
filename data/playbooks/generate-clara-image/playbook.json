@@ -1,6 +1,6 @@
 {
 	"name": "Generate an image",
-	"description": "Generate a household image from inputs.prompt and optional entities (a JSON array of configured person/dog names). Omitted entities defaults to Clara; explicit [] requests no identity references. Resolves each subject separately from caller-owned seeds, retains exactly three Clara references when requested, and automatically adds a house reference for home scenes. The scene is preserved verbatim. Style defaults to clara-anime. Returns the saved image attachment.",
+	"description": "Generate a household image from inputs.prompt and optional entities (a JSON array of configured person/dog names). Omitted entities defaults to Clara; explicit [] requests no identity references. Resolves each subject separately from caller-owned seeds, uses inputs.count identity references per subject (default 2, supports 1–10), and automatically adds a house reference for home scenes. The scene is preserved verbatim. Style defaults to clara-anime. Returns the saved image attachment.",
 	"tags": ["REQUIRES-INPUT"],
 	"runAs": "caller",
 	"cwd": "@/playbooks/artifacts/{{playbook-id}}",

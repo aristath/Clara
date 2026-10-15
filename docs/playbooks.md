@@ -411,7 +411,7 @@ and separates candidate catalogs by the media library's person field:
 
 The blocking `run_playbook` call returns its final JSON array directly.
 `read_playbook_run` can inspect the retained result afterward. Its default purpose, `character`, and default person, `Clara`, return exactly
-three image records with `id`, `filename`,
+two image records with `id`, `filename`,
 `description`, `tags`, and `url`, in the model-selected order, strongest match
 first. The model always chooses the closest available references, even when the
 catalog contains no close match for the scene. Tags do not score or rank images.
@@ -423,17 +423,17 @@ catalog as `available-images.json`. The catalog uses the requesting user's media
 library and excludes audio, untagged images, images without the specified person,
 and other users' media. Optional `inputs.person` selects another character's
 catalog using the same exact-label, case-insensitive filter. Optional `inputs.count`
-requests one to ten distinct references (default three); `inputs.kind` selects
+requests one to ten distinct references (default two); `inputs.kind` selects
 `human` (default) or `dog` criteria. Generation planning supplies the allocated
 count and entity kind. Dog selection judges recognizable coat, markings, muzzle,
 ears, proportions and viewpoints instead of human hairstyle and clothing.
 
-A tool-capable agent receives the scene prompt and the `{id, description}`
-catalog. It chooses exactly the requested number of best-matching identity references using the
+The `slm` router alias receives the complete scene prompt and candidate descriptions,
+with short `REF1`, `REF2`, etc. labels instead of asset IDs. It chooses exactly the requested number of best-matching identity references using the
 described face visibility, viewing angle, pose, expression, hairstyle, and
-clothing. The references need not depict the requested activity or setting. It
-writes `selected-image-ids.json` as a JSON array of distinct candidate IDs,
-waiting for the write to complete. It never omits references because the scene
+clothing. The references need not depict the requested activity or setting. It returns the selected labels in ordinary text. Playbook code accepts labels in
+plain prose, CSV or JSON, resolves them to asset IDs, and writes
+`selected-image-ids.json` itself. The model does not call tools or write files. It never omits references because the scene
 has weak matches.
 
 Deterministic file validation reads the saved IDs, enforces the requested count of unique
@@ -473,7 +473,8 @@ tag-count ranking. When home applies, it always chooses one closest available
 reference, even if the exact area or object is absent. A weak scene match does
 not justify skipping that reference.
 
-The agent writes `setting-selection.json` containing
+The SLM returns a single reference label for home or `NONE` otherwise.
+Playbook code writes `setting-selection.json` containing
 `{"use_home":true,"image_ids":["owned-house-image-id"]}` or, for another setting,
 `{"use_home":false,"image_ids":[]}`. Deterministic validation requires a boolean
 decision, exactly one candidate ID when true and none when false, then resolves
@@ -483,7 +484,7 @@ and reserve one slot in the backend reference budget. Home selection applies to
 people and dogs whether or not Clara is present.
 
 If the caller has no tagged house images, the selector returns no environment
-reference without an agent call. Generation continues with the requested subjects'
+reference without an SLM call. Generation continues with the requested subjects'
 references; another user's house is never used. Character selection requires the
 allocated number of distinct eligible images. Existing assets must carry the appropriate person
 label (the entity's configured catalog label or `house`) as well as `identity-seed`; filename prefixes alone do
@@ -517,6 +518,12 @@ Both parents call the durable `generation-references` child. It resolves metadat
 counts owned image catalogs, asks `identity-seeds` for the automatic home decision,
 allocates subject slots deterministically, and calls that same selector once per
 resolved entity. Only reference selection uses an agent; scene text is never rewritten.
+Optional `inputs.count` on either generation playbook requests that many identity
+references per subject (1–10), overriding registry counts. Omission uses two per
+subject. The automatic house
+reference is additional. Explicit counts still need enough owned images and must
+fit the existing image/video reference capacity. For example,
+`{"prompt":"Clara reading at a cafe","count":4}` requests four Clara references.
 
 ### Names, aliases and adding entities
 
@@ -554,20 +561,19 @@ These names are illustrative. Use the dog's actual catalog name. New entities
 default to a minimum of one and a preferred count of three references; optional
 `minimumReferences`, `preferredReferences` and `instructions` customize metadata.
 Counts must be positive integers, preference must cover the minimum and cannot
-exceed ten. Clara retains minimum and preferred counts of exactly three.
+exceed ten. Generation `inputs.count` overrides minimum and preferred counts for every
+requested subject; its default is two.
 The planner never modifies assets or borrows a different person's or user's pool.
 
 ### Allocation and prompt roles
 
 Image generation has ten image slots; video has nine. A selected house reference
-reserves one slot. Each subject receives its minimum first (three for Clara,
-one for other bundled or newly configured entities). Remaining slots are assigned
-one at a time in rounds through first-occurrence entity order, until preferences,
-available catalog sizes or capacity are exhausted. Small catalogs receive their
-available distinct images: one portrait is sufficient for John or Mary.
-Every requested entity remains represented. Missing required catalogs or a
-minimum allocation exceeding capacity fail with the affected entity or backend
-limit identified. Weak scene matches still select the closest eligible images.
+reserves one slot. Each subject receives the requested `count` of identity
+references (default two), and every requested entity remains represented. A
+subject needs that many distinct eligible images; pass `count: 1` when only one
+portrait per subject is wanted. Missing required catalogs or a total allocation
+exceeding capacity fail with the affected entity or backend limit identified.
+Weak scene matches still select the closest eligible images.
 
 Subject groups remain in requested order, with each group's selected images
 strongest match first. The house image comes last. Shared assets tagged for more
