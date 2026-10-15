@@ -1,4 +1,4 @@
-/* global playbook, toolResult, prompt, run */
+/* global playbook, toolResult, run */
 const { mkdirSync, rmSync, writeFileSync } = require("node:fs")
 const { join } = require("node:path")
 
@@ -8,7 +8,7 @@ const purpose = process.env.purpose?.trim() || "character"
 if (!["character", "home-setting"].includes(purpose)) throw new Error(`Unknown reference purpose: ${purpose}`)
 const person = process.env.person?.trim() || (purpose === "character" ? "Clara" : "house")
 const selectionEnv = { PURPOSE: purpose, PERSON: person }
-const count = Number(process.env.count?.trim() || 3)
+const count = Number(process.env.count?.trim() || 2)
 if (!Number.isSafeInteger(count) || count < 1 || count > 10)
 	throw new Error("Reference count must be an integer from 1 to 10")
 const kind = process.env.kind?.trim() || "human"
@@ -41,29 +41,24 @@ for (;;) {
 // Cached tool pages reconstruct this file during recovery. Large catalogs stay
 // in the run folder rather than being passed through subprocess environment vars.
 writeFileSync(join(runDir, "available-images.json"), JSON.stringify(available))
-const candidates = JSON.parse(await run("files.mjs", { cwd: runDir, env: { ...selectionEnv, OPERATION: "prepare" } }))
+const prepared = JSON.parse(
+	await run("files.mjs", { cwd: runDir, env: { ...selectionEnv, KIND: kind, OPERATION: "prepare" } }),
+)
 const selectionFile = purpose === "character" ? "selected-image-ids.json" : "setting-selection.json"
-if (purpose === "home-setting" && candidates.length === 0) {
+if (purpose === "home-setting" && prepared.candidates.length === 0) {
 	// A caller without house assets can still generate Clara. Never borrow another user's setting.
 	writeFileSync(join(runDir, selectionFile), JSON.stringify({ use_home: false, image_ids: [] }))
 } else {
-	await prompt(
-		purpose === "home-setting" ? "select-setting.md" : kind === "dog" ? "select-dogs.md" : "select-images.md",
-		{
-			context: {
-				count_label: ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][count],
-				order_instructions:
-					count === 3
-						? "best match first, second-best next, third-best last"
-						: "best match first, then remaining matches in descending usefulness",
-				example_ids_json: JSON.stringify(Array.from({ length: count }, (_, index) => `image-id-${index + 1}`)),
-				person_json: JSON.stringify(person),
-				candidates_json: candidates,
-				selected_ids_path_json: JSON.stringify(join(runDir, selectionFile)),
-				scene_json: JSON.stringify(scene),
-			},
-		},
-	)
+	const response = await toolResult("call_slm", {
+		prompt: prepared.prompt,
+		temperature: 0,
+		thinking: false,
+		max_tokens: 512,
+	})
+	if (!response.ok || typeof response.data?.output !== "string")
+		throw new Error(response.text || "Reference selection failed")
+	// Keep the raw answer for inspection; formatting is handled by this playbook.
+	writeFileSync(join(runDir, "selection-response.txt"), response.data.output)
 }
 const selected = JSON.parse(
 	await run("files.mjs", { cwd: runDir, env: { ...selectionEnv, OPERATION: "read-selection" } }),

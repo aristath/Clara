@@ -37,8 +37,6 @@ function entityRegistry() {
 			entity.preferredReferences > 10
 		)
 			throw new Error(`Invalid reference metadata for ${entity.id}`)
-		if (entity.id === "clara" && (entity.minimumReferences !== 3 || entity.preferredReferences !== 3))
-			throw new Error("Clara must retain exactly three references")
 		for (const name of [entity.id, entity.name, entity.person, ...entity.aliases]) {
 			const normalized = key(name)
 			if (names.has(normalized) && names.get(normalized).id !== entity.id)
@@ -95,12 +93,19 @@ switch (process.env.OPERATION) {
 		}
 		if (preset.id !== style || typeof preset.instructions !== "string" || !preset.instructions.trim())
 			throw new Error("Invalid image style preset")
+		const count = Number(process.env.count?.trim() || 2)
+		if (!Number.isSafeInteger(count) || count < 1 || count > 10)
+			throw new Error("Reference count must be an integer from 1 to 10")
 		output("request.json", {
 			prompt,
 			medium,
 			style,
 			instructions: preset.instructions,
-			entities: resolveEntities(process.env.entities),
+			entities: resolveEntities(process.env.entities).map((entity) => ({
+				...entity,
+				minimumReferences: count,
+				preferredReferences: count,
+			})),
 			capacity: medium === "image" ? 10 : 9,
 		})
 		break

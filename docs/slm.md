@@ -80,20 +80,22 @@ blocking media work. The tool itself assumes no GPU resource assignment.
 
 ## Current deployment
 
-The initial alias target is `qwen3.5-2b-mtp`, backed by
-`~/models/qwen3.5-2b-mtp/Qwen3.5-2B-UD-Q8_K_XL.gguf` on the B60. Its router
-configuration preserves the full 262144-token context, one slot, native F16 KV
-cache, four CPU threads, flash attention, and three MTP draft tokens. Thinking
-is disabled in that model's defaults and can be overridden per request.
+The `slm` alias targets `qwen3.5-2b-mtp-q4`, backed by
+`~/models/qwen3.5-2b-mtp/Qwen3.5-2B-UD-Q4_K_XL.gguf` on CPU.
+The model's router configuration sets `cpu_only: true` and uses the native CPU
+llama.cpp binary, six generation and batch threads, the full 262144-token
+context, one slot, F16 KV cache, flash attention, and three MTP draft tokens.
+Target and draft GPU offload are disabled. No B60 GPU admission or media lock
+is needed for this model. Thinking defaults to disabled and remains overridable.
 
-The model sets `request_idle_timeout_secs: 0` in the router so long non-streaming
-prefills are not cut off by the router's global watchdog timeout. Other models
-retain their own timeout policy. `--sleep-idle-seconds 60` releases idle model
-GPU memory; a media handoff stops the idle process to release its lock handles.
+The model sets `request_idle_timeout_secs: 0` so long non-streaming prefills
+are not cut off by the router watchdog. `--sleep-idle-seconds 60` retains the
+existing idle-sleep policy.
 
-The pinned weights are unchanged: repository `unsloth/Qwen3.5-2B-MTP-GGUF`,
-revision `e05864f8066d874d5f85aaff007ae57a2a7d1efe`, size `2893114784` bytes,
-SHA-256 `1eb01bfc3fbb04323e03fe6123d1d396f531474985b5d06e851ddf0522192f52`.
+The human, dog and home selectors in `identity-seeds` use this alias directly;
+their orchestration resolves text selections to asset IDs and owns file writes.
+Image and video generation inherit these selectors through `generation-references`.
+Personal-memory preparation continues to use the main LLM.
 
 ## Calling from a playbook
 

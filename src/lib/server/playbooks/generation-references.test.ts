@@ -19,7 +19,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 function metadata(entities: Record<string, unknown>[]) {
 	writeFileSync(join(root, "users/test/reference-entities.json"), JSON.stringify({ version: 1, entities }))
 }
-function prepare(entities: string[]) {
+function prepare(entities: string[], count?: string | number) {
 	return JSON.parse(
 		execFileSync(process.execPath, [join(appRoot, "data/playbooks/generation-references/files.mjs")], {
 			cwd,
@@ -32,12 +32,41 @@ function prepare(entities: string[]) {
 				prompt: "  Original scene\nunchanged  ",
 				medium: "image",
 				entities: JSON.stringify(entities),
+				...(count === undefined ? {} : { count: String(count) }),
 			},
 			encoding: "utf8",
 			stdio: ["ignore", "pipe", "pipe"],
 		}),
-	) as { entities: { id: string; name: string; kind: string }[]; instructions: string; prompt: string }
+	) as {
+		entities: { id: string; name: string; kind: string; minimumReferences: number; preferredReferences: number }[]
+		instructions: string
+		prompt: string
+	}
 }
+
+it("defaults to two identity references per requested subject", () => {
+	const request = prepare(["Clara", "Daphne"])
+	expect(
+		request.entities.map(({ minimumReferences, preferredReferences }) => [minimumReferences, preferredReferences]),
+	).toEqual([
+		[2, 2],
+		[2, 2],
+	])
+})
+
+it.each([1, 3, 4])("uses explicit count %s for every subject instead of registry counts", (count) => {
+	const request = prepare(["Clara", "Daphne"], count)
+	expect(
+		request.entities.map(({ minimumReferences, preferredReferences }) => [minimumReferences, preferredReferences]),
+	).toEqual([
+		[count, count],
+		[count, count],
+	])
+})
+
+it.each([0, 11, 1.5, "not-a-number"])("rejects invalid count %s before selecting references", (count) => {
+	expect(() => prepare(["Clara"], count)).toThrow("Reference count must be an integer from 1 to 10")
+})
 
 it("adds a dog from caller metadata and resolves Unicode aliases in first occurrence order", () => {
 	metadata([{ id: "dog", name: "Test dog", person: "Catalog dog", aliases: ["ΟΣ", "Pup"], kind: "dog" }])
@@ -56,7 +85,7 @@ it.each([
 		entity: { id: "new", name: "New", person: "New", aliases: ["Ari"], kind: "dog" },
 		message: "Ambiguous reference entity alias",
 	},
-	{ entity: { id: "clara", minimumReferences: 1 }, message: "Clara must retain exactly three" },
+	{ entity: { id: "clara", minimumReferences: 0 }, message: "Invalid reference metadata" },
 	{ entity: { id: "new", name: "New", person: "New", kind: "unknown" }, message: "Invalid reference metadata" },
 	{
 		entity: { id: "new", name: "New", person: "New", kind: "dog", minimumReferences: 3, preferredReferences: 2 },

@@ -13,6 +13,7 @@ const referencePlan = JSON.parse(
 		prompt: request.prompt,
 		style: request.style,
 		medium: "video",
+		...(request.count === undefined ? {} : { count: request.count }),
 		...(request.entities === undefined ? {} : { entities: request.entities }),
 	}),
 )
