@@ -36,9 +36,12 @@ vi.mock("../../core/user-db", async (original) => {
 					: value
 			},
 		}),
-		stmts: new Proxy({} as Sessions["stmts"], {
-			get: (_target, key) => Reflect.get(mocks.handle.stmts, key) as unknown,
-		}),
+		stmts: new Proxy(
+			{},
+			{
+				get: (_target, key) => Reflect.get(mocks.handle.stmts, key) as unknown,
+			},
+		),
 	}
 })
 vi.mock("../../core/users", async (original) => ({
@@ -168,11 +171,19 @@ function call(
 		],
 	}
 }
+function promptText(message: Request["messages"][number] | undefined): string {
+	const text = typeof message?.content === "string" ? message.content : ""
+	const reference = /^\[clara_source session_id=("[^"]+") message_id=(\d+)\]\n/.exec(text)
+	if (reference) {
+		// The fake model reads the metadata envelope, and proves it points to a real worker record.
+		expect(chatStore().findMessage(Number(reference[2]))?.chat.metadata.id).toBe(JSON.parse(reference[1]))
+	}
+	return reference ? text.slice(reference[0].length) : text
+}
 async function* response(request: Request): AsyncGenerator<OpenAI.Chat.ChatCompletionChunk> {
 	await Promise.resolve()
 	const users = request.messages.filter((message) => message.role === "user" && typeof message.content === "string")
-	const latest = users.at(-1)?.content
-	const prompt = typeof latest === "string" ? latest : ""
+	const prompt = promptText(users.at(-1))
 	const toolResults = request.messages.filter((message) => message.role === "tool")
 	const step = toolResults.length
 	let delta: OpenAI.Chat.ChatCompletionChunk.Choice.Delta = { content: '{"done":true}' }
@@ -376,10 +387,12 @@ it("runs builtins, MCP, nested agents and nested loops through the normal persis
 		expect.objectContaining({ name: "counter", arguments: { value: 3 } }),
 	])
 	const first = requests.find((request) =>
-		request.messages.some((message) => message.content === "worker-all-tools"),
+		request.messages.some((message) => promptText(message) === "worker-all-tools"),
 	)!
 	expect(first.reasoning_effort).toBe("xhigh")
-	const nested = requests.find((request) => request.messages.some((message) => message.content === "nested-leaf"))!
+	const nested = requests.find((request) =>
+		request.messages.some((message) => promptText(message) === "nested-leaf"),
+	)!
 	expect(nested.reasoning_effort).toBe("low")
 	for (const marker of ["WORKER_MARKER", "SOUL_MARKER", "USER_MARKER"])
 		expect(first.messages[0].content).toContain(marker)

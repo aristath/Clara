@@ -4,6 +4,7 @@ import { chatStore } from "./file-store"
 import type OpenAI from "openai"
 import type { IncomingChatMessage } from "./messages"
 import { toWireMessages } from "./messages"
+import { withMessageReference } from "./message-projection"
 import { beginAgentWork } from "../core/agent-busy"
 import { classifyToolIntent, errorMessage, isAbortError, normalizeToolIntentGuard } from "@clara/shared"
 import {
@@ -155,6 +156,13 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					: [...staticHeader, { type: "text", text: content }]
 		}
 		let currentMessages = [...systemMessages, ...cleanMessages]
+		const appendAssistantTurn = (message: OpenAI.Chat.ChatCompletionAssistantMessageParam) => {
+			const projected = withMessageReference(message, {
+				sessionId: run.sessionId,
+				messageId: run.assistantMessageId,
+			})
+			if (projected) currentMessages.push(projected)
+		}
 		let goalMessage: OpenAI.Chat.ChatCompletionMessageParam | undefined
 		const refreshGoal = (visibleMessages = currentMessages) => {
 			if (goalMessage) {
@@ -285,7 +293,10 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				const steeredWireMessages = (
 					await Promise.all(
 						steered.map((entry) =>
-							toWireMessages({ role: "user", content: entry.content }, { model: settings.defaultModel }),
+							toWireMessages(
+								{ id: entry.messageId, role: "user", content: entry.content },
+								{ model: settings.defaultModel, sessionId: run.sessionId },
+							),
 						),
 					)
 				).flat()
@@ -417,7 +428,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				// Keep this turn's text in the LLM context — the continuation call must see
 				// what Clara just wrote, not just the steer.
 				if (run.steeringQueue.length > 0 || hasToolJobFailures(run.sessionId)) {
-					currentMessages.push({ role: "assistant", content: turn.assistantContent || null })
+					appendAssistantTurn({ role: "assistant", content: turn.assistantContent || null })
 					continue
 				}
 				const goal = getSessionGoal(run.sessionId)
@@ -445,7 +456,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					}
 					goalCorrectionPending = true
 					correctionGoalId = goal.id
-					currentMessages.push({ role: "assistant", content: turn.assistantContent || null })
+					appendAssistantTurn({ role: "assistant", content: turn.assistantContent || null })
 					const notice = {
 						role: "system" as const,
 						content:
@@ -467,7 +478,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 							break
 						}
 						toolIntentCorrections++
-						currentMessages.push({
+						appendAssistantTurn({
 							role: "assistant",
 							content: turn.assistantContent || null,
 						})
@@ -495,7 +506,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			})
 			executedToolCalls ||= didWork
 			if (didWork) goalCorrectionPending = false
-			currentMessages.push({
+			appendAssistantTurn({
 				role: "assistant",
 				content: turn.assistantContent || null,
 				tool_calls: turn.toolCalls.map((toolCall) => ({

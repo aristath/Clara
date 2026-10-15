@@ -277,6 +277,7 @@ describe("chat execution", () => {
 
 				await executeChatRun(run, { sessionId: "chat", messages: [], resumeJobIds: [job.id] })
 				const input = mocks.streamAssistantTurn.mock.calls[0][0] as AssistantTurnInput
+				expect(JSON.stringify(input.messages)).not.toContain("clara_source")
 				expect(input.messages).toContainEqual(
 					expect.objectContaining({
 						role: "assistant",
@@ -848,9 +849,59 @@ describe("chat execution", () => {
 })
 
 describe("chat execution steering", () => {
+	it("sends persisted steer and assistant record references through the real projection", async () => {
+		const actual = await vi.importActual<typeof import("./messages")>("./messages")
+		mocks.toWireMessages.mockImplementation(actual.toWireMessages)
+		const { executeChatRun } = await import("./execution")
+		const run = persistentRun()
+		fixtureSession(chatStore(), run.sessionId)
+		const assistantId = chatStore().appendMessage(run.sessionId, "assistant", "Earlier answer", {
+			state: "streaming",
+		})!.id
+		run.assistantMessageId = assistantId
+		run.rootAssistantMessageId = assistantId
+		const steer = chatStore().appendMessage(run.sessionId, "user", {
+			parts: [{ type: "text", text: "A spoken correction", source: "speech" }],
+		})!
+		mocks.streamAssistantTurn.mockImplementationOnce(() => {
+			mocks.enqueueSteer(run, { messageId: steer.id, content: steer.content })
+			return Promise.resolve({
+				emittedContent: "Earlier answer",
+				assistantContent: "<think>Hidden</think>Earlier answer",
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [],
+			})
+		})
+		await executeChatRun(run, { messages: [] })
+		expect(mocks.emitRunError).not.toHaveBeenCalled()
+		const continuation = mocks.streamAssistantTurn.mock.calls[1][0] as AssistantTurnInput
+		const source = continuation.messages.find(
+			(message) =>
+				message.role === "user" &&
+				typeof message.content === "string" &&
+				message.content.includes("A spoken correction"),
+		)!
+		expect(source.content).toMatch(new RegExp(`^\\[clara_source session_id="session-1" message_id=${steer.id}\\]`))
+		expect(source.content).toContain("Spoken message transcribed from audio")
+		expect(continuation.messages).toContainEqual({
+			role: "assistant",
+			content: `[clara_source session_id="session-1" message_id=${assistantId}]\nEarlier answer`,
+		})
+		expect(chatStore().findMessage(steer.id)?.message.content).toEqual(steer.content)
+		expect(JSON.stringify(continuation.messages)).not.toContain("Hidden")
+	})
 	beforeEach(() => {
 		resetTestChatFiles(chatStore())
 		vi.clearAllMocks()
+		mocks.goalStore = null
+		mocks.getUserStateHandle.mockReturnValue({ id: "user-store" })
+		mocks.estimateRequestSafetyTokens.mockReturnValue(0)
+		mocks.resolvePlanningContextWindow.mockImplementation(
+			(configured: number | undefined, discovered: number | undefined) =>
+				(configured && configured > 0 ? configured : discovered) ?? 16384,
+		)
+		mocks.contextSafetyMargin.mockReturnValue(1)
 		mocks.beginAgentWork.mockReturnValue(mocks.finishAgentWork)
 		mocks.prepareChatExecutionContext.mockResolvedValue({
 			settings: { defaultModel: "model", contextSize: 0 },
@@ -973,7 +1024,10 @@ describe("chat execution steering", () => {
 		const steerIndex = secondCall.messages.findIndex(
 			(message) => message.role === "user" && message.content === "also add a summary",
 		)
-		expect(secondCall.messages[steerIndex - 1]).toMatchObject({ role: "assistant", content: "final answer" })
+		expect(secondCall.messages[steerIndex - 1]).toMatchObject({
+			role: "assistant",
+			content: '[clara_source session_id="session-1" message_id=5]\nfinal answer',
+		})
 		expect(mocks.splitAssistantMessage).toHaveBeenCalledTimes(1)
 		expect(mocks.finishRun).toHaveBeenCalledWith(run, "done")
 	})

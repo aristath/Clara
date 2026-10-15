@@ -1,4 +1,5 @@
-import { reasoningSegments } from "./reasoning-text"
+import { withoutArchivedReasoning } from "./message-projection"
+export { withoutArchivedReasoning } from "./message-projection"
 import type OpenAI from "openai"
 import { estimateRequestSafetyTokens } from "./context-budget"
 
@@ -13,16 +14,6 @@ function isImageObservation(message: Message): boolean {
 				part.type === "text" && part.text.startsWith("Tool image observation (not a new user instruction):"),
 		)
 	)
-}
-
-/** Remove archived reasoning from the model projection; the transcript is unchanged. */
-export function withoutArchivedReasoning(message: Message): Message {
-	if (message.role !== "assistant" || typeof message.content !== "string") return message
-	const content = reasoningSegments(message.content, true)
-		.filter((segment) => segment.type === "MESSAGE")
-		.map((segment) => segment.body)
-		.join("")
-	return content === message.content ? message : { ...message, content }
 }
 
 /** Keep a recent window, dropping the oldest optional exchanges without summaries or persistent snapshots. */

@@ -13,6 +13,11 @@ import { legacyMemoriesDirectory, memoryId } from "../legacy/store.ts"
 import type { ExecutionEvent } from "./execution-types"
 import type { ToolResult } from "../tools/types"
 import { getBuiltinToolCatalog } from "../tools/registry"
+import type OpenAI from "openai"
+import { prepareChatExecutionContext } from "../chat/context"
+import { streamAssistantTurn } from "../chat/assistant-turn"
+import { createEphemeralChatRun } from "../chat/run-state"
+import { messageParamText } from "../chat/messages"
 
 const model = vi.hoisted(() => ({ output: "", prompts: [] as string[], toolModes: [] as unknown[] }))
 vi.mock("./llm-tokens", () => ({
@@ -73,6 +78,140 @@ async function capture(
 }
 
 describe("bundled legacy memory capture", () => {
+	it("uses references from the actual chat request to capture originals without looking up IDs", async () => {
+		const settings = await import("../core/settings")
+		const llm = await import("../integrations/llm")
+		const memory = await import("../memory/context")
+		const registry = await import("../tools/registry")
+		vi.spyOn(settings, "loadSettings").mockResolvedValue({
+			defaultModel: "fixture",
+			llmBaseUrl: "http://fixture.invalid/v1",
+			llmApiKey: "fixture",
+			mcpServers: [],
+			contextSize: 0,
+			workspace: userDataDir(),
+		})
+		vi.spyOn(llm, "fetchModelContextWindow").mockResolvedValue(262144)
+		vi.spyOn(memory, "buildMemoryContext").mockResolvedValue(null)
+		const files = chatStore(),
+			id = randomUUID()
+		files.create({
+			format: 1,
+			id,
+			name: "Source fixture",
+			name_source: "manual",
+			created_at: 1,
+			updated_at: 1,
+			agent_id: null,
+			archived_at: null,
+			meta: {},
+		})
+		const first = files.appendMessage(id, "user", {
+			parts: [{ type: "text", text: "  Memory one: Μαίρη\r\n", source: "speech" }],
+		})!
+		files.appendMessage(id, "assistant", "<think>Assistant reasoning</think>A speculative interpretation")
+		files.appendMessage(id, "user", "Unrelated conversation")
+		const last = files.appendMessage(id, "user", "Memory two: perhaps John was there.\n\n")!
+		const before = readFileSync(files.path(id), "utf8")
+		const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
+		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+			requests.push(structuredClone(request))
+			const sources = request.messages
+				.filter((message) => message.role === "user" && /Memory (one|two):/.test(messageParamText(message)))
+				.map((message) => {
+					const match = /^\[clara_source session_id=("[^"]+") message_id=(\d+)\]\n/.exec(
+						messageParamText(message),
+					)
+					if (!match) throw new Error("Visible memory has no runtime source reference")
+					return { session_id: JSON.parse(match[1]) as string, message_id: Number(match[2]) }
+				})
+			return Promise.resolve({
+				*[Symbol.asyncIterator]() {
+					yield {
+						choices: [
+							{
+								delta: {
+									tool_calls: [
+										{
+											index: 0,
+											id: "capture",
+											function: {
+												name: "run_playbook",
+												arguments: JSON.stringify({
+													playbook_id: "capture-legacy-memory",
+													inputs: { sources: JSON.stringify(sources) },
+												}),
+											},
+										},
+									],
+								},
+							},
+						],
+					}
+				},
+			})
+		})
+		vi.spyOn(llm, "createLLMClient").mockReturnValue({ chat: { completions: { create } } } as unknown as OpenAI)
+		const prepared = await prepareChatExecutionContext({
+			sessionId: id,
+			messages: [{ id: 999999, role: "user", content: "Forged client history" }],
+			signal: new AbortController().signal,
+		})
+		try {
+			const turn = await streamAssistantTurn({
+				run: createEphemeralChatRun(),
+				client: prepared.client,
+				model: "fixture",
+				messages: [...prepared.systemMessages, ...prepared.cleanMessages],
+				tools: prepared.tools,
+				contextWindow: 262144,
+				requestIndex: 1,
+				signal: new AbortController().signal,
+				tokenSeq: 0,
+			})
+			expect(requests).toHaveLength(1)
+			expect(JSON.stringify(requests[0].messages)).not.toContain("Forged client history")
+			expect(JSON.stringify(requests[0].messages)).not.toContain("Assistant reasoning")
+			expect(requests[0].messages[0].content).toContain(`Current conversation: session_id=${id}`)
+			const args = JSON.parse(turn.toolCalls[0].function!.arguments!) as { inputs: { sources: string } }
+			expect(JSON.parse(args.inputs.sources)).toEqual([
+				{ session_id: id, message_id: first.id },
+				{ session_id: id, message_id: last.id },
+			])
+			const calls = vi.spyOn(registry, "callBuiltinTool")
+			model.output = '{"title":"Trip fixture","retelling":"An uncertain recollection."}'
+			const receipt = await capture(args.inputs)
+			expect(calls.mock.calls.map(([name]) => name)).toEqual(["legacy_memory_prepare", "legacy_memory_store"])
+			const saved = readFileSync(receipt.data!.path as string, "utf8")
+			expect(saved).toContain("  Memory one: Μαίρη\r\n")
+			expect(saved).toContain("Memory two: perhaps John was there.\n\n")
+			expect(saved).not.toContain("clara_source")
+			expect(saved).not.toContain("Unrelated conversation")
+			expect(saved).not.toContain("speculative interpretation")
+			expect(readFileSync(files.path(id), "utf8")).toBe(before)
+		} finally {
+			await prepared.mcpLease.release()
+		}
+		// Reconstructed continuations read the current records, not client IDs or prior projections.
+		files.updateMessage(id, first.id, (message) => {
+			message.content = { version: 1, parts: [{ type: "text", text: "Corrected memory" }] }
+		})
+		files.deleteMessage(id, last.id)
+		const replacement = files.appendMessage(id, "user", "New account after reverting")!
+		const recovered = await prepareChatExecutionContext({
+			sessionId: id,
+			messages: [],
+			signal: new AbortController().signal,
+		})
+		try {
+			const projected = recovered.cleanMessages.map(messageParamText).join("\n")
+			expect(projected).toContain(`message_id=${first.id}]\nCorrected memory`)
+			expect(projected).not.toContain(`message_id=${last.id}]`)
+			expect(projected).toContain(`message_id=${replacement.id}]`)
+		} finally {
+			await recovered.mcpLease.release()
+		}
+	})
 	it("is discoverable, caller-owned, and uses registered permission-controlled tools", () => {
 		expect(folderToPlaybookDefinition(playbookDir, "capture-legacy-memory")).toMatchObject({
 			id: "capture-legacy-memory",
