@@ -1,5 +1,8 @@
 import { prepareAccounts } from "../legacy/accounts.ts"
 import { saveMemory } from "../legacy/store.ts"
+import { saveMarkdownLegacyMemory } from "../legacy/markdown-store"
+import { markdownMemoryEnabled } from "../memory/markdown-config"
+import { loadSettings } from "../core/settings"
 import type { BuiltinTool } from "./types"
 
 export const legacyMemoryTools: BuiltinTool[] = [
@@ -104,8 +107,11 @@ export const legacyMemoryTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => {
-			const receipt = saveMemory(args)
+		execute: async (args, ctx) => {
+			const settings = await loadSettings()
+			const receipt = markdownMemoryEnabled(settings)
+				? await saveMarkdownLegacyMemory(args, settings, undefined, ctx?.signal)
+				: saveMemory(args)
 			return {
 				ok: true,
 				text: `Memory saved: ${receipt.title}. ID: ${receipt.id}. Read with read_file at ${receipt.path}.`,

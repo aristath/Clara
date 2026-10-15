@@ -11,7 +11,7 @@ interface EventDate {
 	start?: string
 	end?: string
 }
-interface MemoryMetadata {
+export interface MemoryMetadata {
 	title: string
 	retelling?: string
 	event_date?: EventDate
@@ -26,6 +26,7 @@ export interface MemoryReceipt {
 	path: string
 	recorded_at: string
 	replayed: boolean
+	warnings?: string[]
 }
 
 /** Targeted guard for the reported Greek-output failure; not a general English-language detector. */
@@ -109,7 +110,7 @@ function renderMemory(
 	metadata: MemoryMetadata,
 	accounts: OriginalAccount[],
 ): string {
-	const { retelling, ...fields } = metadata
+	const { retelling: _retelling, ...fields } = metadata
 	// JSON is a YAML subset, matching Clara's existing authoritative Markdown transcripts.
 	const header = {
 		format: 1,
@@ -120,10 +121,14 @@ function renderMemory(
 		sources: accounts.flatMap(({ source }) => (source ? [source] : [])),
 		capture_sha256: captureHash,
 	}
-	return `---\n${JSON.stringify(header, null, 2)}\n---\n\n# ${metadata.title}\n\n## Original accounts — verbatim\n\n${accounts.map(originalSection).join("\n\n")}\n\n## Organized retelling — LLM-generated\n\n${retelling ?? "No retelling supplied."}\n`
+	return `---\n${JSON.stringify(header, null, 2)}\n---\n${memoryBody(metadata, accounts)}`
 }
 
-export function saveMemory(args: Record<string, unknown>, files?: FileChatStore): MemoryReceipt {
+export function memoryBody(metadata: MemoryMetadata, accounts: OriginalAccount[]): string {
+	return `\n# ${metadata.title}\n\n## Original accounts — verbatim\n\n${accounts.map(originalSection).join("\n\n")}\n\n## Organized retelling — LLM-generated\n\n${metadata.retelling ?? "No retelling supplied."}\n`
+}
+
+export function prepareMemoryCapture(args: Record<string, unknown>) {
 	onlyKeys(args, ["capture_id", "accounts", "metadata"], "memory input")
 	const captureId = text(args.capture_id, "capture_id")
 	if (captureId.length > 512 || [...captureId].some((character) => character.charCodeAt(0) < 32))
@@ -131,10 +136,15 @@ export function saveMemory(args: Record<string, unknown>, files?: FileChatStore)
 	const accounts = validateAccounts(args.accounts)
 	const metadata = validateMetadata(args.metadata)
 	const id = memoryId(captureId)
+	const captureHash = digest(JSON.stringify({ accounts, metadata }))
+	return { accounts, metadata, id, captureHash }
+}
+
+export function saveMemory(args: Record<string, unknown>, files?: FileChatStore): MemoryReceipt {
+	const { accounts, metadata, id, captureHash } = prepareMemoryCapture(args)
 	const directory = legacyMemoriesDirectory()
 	assertRealDirectory(directory)
 	const path = join(directory, `${id}.md`)
-	const captureHash = digest(JSON.stringify({ accounts, metadata }))
 	const existing = (): MemoryReceipt | null => {
 		let fd: number
 		try {

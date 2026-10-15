@@ -202,6 +202,9 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		result.pipe = pipe
 	}
 	if (isRecord(input.memoryStore)) {
+		const backend = input.memoryStore.backend
+		if (backend !== undefined && backend !== "mem0" && backend !== "markdown")
+			throw new Error("memoryStore.backend must be mem0 or markdown")
 		const raw: Record<string, unknown> = isRecord(input.memoryStore.mem0) ? input.memoryStore.mem0 : {}
 		const mem0: NonNullable<DeviceSettings["memoryStore"]>["mem0"] = {}
 		for (const key of [
@@ -225,7 +228,7 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		if (typeof raw.infer === "boolean") mem0.infer = raw.infer
 		if (typeof raw.duplicateThreshold === "number")
 			mem0.duplicateThreshold = Math.max(0, Math.min(1, raw.duplicateThreshold))
-		result.memoryStore = { mem0 }
+		result.memoryStore = { ...(backend === undefined ? {} : { backend }), mem0 }
 	}
 	return result
 }

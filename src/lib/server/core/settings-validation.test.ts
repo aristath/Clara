@@ -374,6 +374,17 @@ describe("validateUserPreferences — memoryContext", () => {
 })
 
 describe("validateDeviceSettings — memoryStore", () => {
+	it("preserves an explicit backend selector and rejects misspellings without changing the default", () => {
+		const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
+		expect(validateDeviceSettings({ ...base, memoryStore: { backend: "markdown" } }).memoryStore).toEqual({
+			backend: "markdown",
+			mem0: {},
+		})
+		expect(validateDeviceSettings({ ...base, memoryStore: {} }).memoryStore).toEqual({ mem0: {} })
+		expect(() => validateDeviceSettings({ ...base, memoryStore: { backend: "markdonw" } })).toThrow(
+			"memoryStore.backend",
+		)
+	})
 	it("preserves Mem0 settings", () => {
 		const result = validateDeviceSettings({
 			llmBaseUrl: "",

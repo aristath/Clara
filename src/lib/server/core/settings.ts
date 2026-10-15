@@ -81,6 +81,17 @@ export function saveDeviceSettings(settings: DeviceSettings): void {
 		writeDeviceSettingsRecord(
 			deviceSettingsFrom({
 				...settings,
+				// Older clients cannot unset the selected backend by omitting this new field.
+				memoryStore:
+					settings.memoryStore === undefined
+						? existing.memoryStore
+						: {
+								...settings.memoryStore,
+								...(settings.memoryStore.backend === undefined &&
+								existing.memoryStore?.backend !== undefined
+									? { backend: existing.memoryStore.backend }
+									: {}),
+							},
 				reasoningLevels: settings.reasoningLevels ?? existing.reasoningLevels,
 				defaultReasoningEffort: settings.defaultReasoningEffort ?? existing.defaultReasoningEffort,
 				speechVolume: settings.speechVolume ?? existing.speechVolume,
@@ -190,8 +201,13 @@ function pickSoulUpdate(value: unknown): DeviceSettings["soulUpdate"] | undefine
 
 function pickMemoryStore(value: unknown): DeviceSettings["memoryStore"] | undefined {
 	if (!isRecord(value)) return undefined
+	const backend = value.backend
+	if (backend !== undefined && backend !== "mem0" && backend !== "markdown")
+		throw new Error("memoryStore.backend must be mem0 or markdown")
 	const mem0 = isRecord(value.mem0) ? (value.mem0 as NonNullable<DeviceSettings["memoryStore"]>["mem0"]) : undefined
-	return mem0 ? { mem0 } : undefined
+	return mem0 || backend !== undefined
+		? { ...(backend === undefined ? {} : { backend }), ...(mem0 ? { mem0 } : {}) }
+		: undefined
 }
 
 function pickPostRunHook(value: unknown): DeviceSettings["postRunHook"] | undefined {

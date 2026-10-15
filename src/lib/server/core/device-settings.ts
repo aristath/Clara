@@ -43,6 +43,7 @@ const fieldTypes = {
 	soulUpdate: { enabled: "boolean" },
 	pipe: { enabled: "boolean", port: "number" },
 	memoryStore: {
+		backend: "string",
 		mem0: {
 			userId: "string",
 			collectionName: "string",
