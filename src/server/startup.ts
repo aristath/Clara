@@ -1,3 +1,4 @@
+import { startPhoneContactRecovery, stopPhoneContactRecovery } from "$lib/server/phone-contacts/recovery"
 import { shutdownAudioPlayback } from "$lib/server/integrations/audio-output"
 import { stopChatRuns } from "$lib/server/chat/run-state"
 import { shutdownHimalaya } from "$lib/server/integrations/himalaya"
@@ -36,6 +37,7 @@ export function startBackgroundServices(): void {
 		console.error("Failed to configure default breathing:", errorMessage(err)),
 	)
 	startClaraAutomationEventBridge()
+	startPhoneContactRecovery()
 
 	try {
 		const settings = loadDeviceSettings()
@@ -72,6 +74,7 @@ export async function stopBackgroundServices(): Promise<void> {
 		stopAutomationScheduler,
 		stopAutomationEventDispatcher,
 		stopClaraAutomationEventBridge,
+		stopPhoneContactRecovery,
 		stopSoulUpdate,
 		stopActivityHeartbeat,
 		stopAutonomy,

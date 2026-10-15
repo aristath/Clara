@@ -114,3 +114,8 @@ ANDROID_SERIAL=emulator-5554 ./scripts/test-live-contacts.sh
 
 See the [product contract](../apps/clara-app/PRODUCT.md#contacts-and-relationship-knowledge)
 and [verification guide](../apps/clara-app/README.md).
+
+Core contact storage uses per-user server files, with staged generations for complete
+snapshots and recoverable file acknowledgements. People and links retain their existing
+user scope. Phone commands, SQL write receipts and Android persistence keep their
+existing owners. See [contact storage and migration](phone-contact-storage.md).

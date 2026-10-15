@@ -1,3 +1,5 @@
+import { getPhoneContactStore } from "$lib/server/phone-contacts/store"
+import { prepareContactDeviceRevoke } from "$lib/server/phone-contacts/recovery"
 import { prepareAutomationDeviceRevoke, finishAutomationDeviceRevoke } from "$lib/server/automations/phone-cleanup"
 import { getAutomationStore } from "$lib/server/automations/store"
 import { error, json, type RequestHandler } from "$lib/server/http-kit"
@@ -15,7 +17,10 @@ export const POST: RequestHandler = ({ params }) => {
 	if (!Number.isInteger(id) || id <= 0) error(400, "Invalid device id")
 	const device = getAppHandle().getDevice(id)
 	if (!device) error(404, "Device not found")
-	runWithUserContext(device.user, () => prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey))
+	runWithUserContext(device.user, () => {
+		prepareContactDeviceRevoke(getPhoneContactStore(), device.pubkey)
+		prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
+	})
 	const revoked = getAppHandle().revokeDevice(id)
 	if (!revoked) error(500, "Revoke failed")
 	runWithUserContext(device.user, () => {

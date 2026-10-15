@@ -1,3 +1,5 @@
+import { getPhoneContactStore } from "$lib/server/phone-contacts/store"
+import { prepareContactDeviceRevoke } from "$lib/server/phone-contacts/recovery"
 import { prepareAutomationDeviceRevoke, finishAutomationDeviceRevoke } from "$lib/server/automations/phone-cleanup"
 import { getAutomationStore } from "$lib/server/automations/store"
 import { json, type RequestHandler } from "$lib/server/http-kit"
@@ -42,7 +44,10 @@ export const POST: RequestHandler = () => {
 	const app = getAppHandle()
 	const devices = app.listDevices().filter((device) => !device.revoked)
 	for (const device of devices)
-		runWithUserContext(device.user, () => prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey))
+		runWithUserContext(device.user, () => {
+			prepareContactDeviceRevoke(getPhoneContactStore(), device.pubkey)
+			prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
+		})
 	const count = app.revokeAllDevices()
 	for (const device of devices) {
 		runWithUserContext(device.user, () => {

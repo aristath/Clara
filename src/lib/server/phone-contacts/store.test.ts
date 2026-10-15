@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import type { Database as DatabaseType } from "better-sqlite3"
+import type { PhoneContactStore } from "./store"
 import { createHash } from "node:crypto"
-import { createUserStateDb } from "$lib/server/core/user-db"
+import { testContactStore } from "./test-support"
 import {
 	applyPhoneContactChanges,
 	beginPhoneContactScan,
@@ -32,14 +32,14 @@ function contact(id: string, name: string, phone: string): Record<string, unknow
 }
 
 describe("phone contact snapshots", () => {
-	let db: DatabaseType
+	let db: PhoneContactStore
 
 	beforeEach(() => {
-		db = createUserStateDb(":memory:").db
+		db = testContactStore()
 		configurePhoneContacts({ enabled: true, mode: "all", fields: ["phone_numbers"] }, PHONE_A, 900, db)
 	})
 
-	afterEach(() => db.close())
+	afterEach(() => db.files.close())
 
 	it("publishes a complete multi-batch snapshot atomically", () => {
 		beginPhoneContactScan({ scanId: SCAN_A }, PHONE_A, 1_000, db)
@@ -100,14 +100,18 @@ describe("phone contact snapshots", () => {
 			db,
 		)
 		finishPhoneContactScan({ scanId: SCAN_A, batchCount: 1, contactCount: 1 }, PHONE_A, 1_200, db)
-		db.prepare(
-			`INSERT INTO phone_people(id, display_name, relationship, aliases_json, notes, created_at, updated_at)
-			 VALUES (?, ?, NULL, '[]', NULL, ?, ?)`,
-		).run("person-alex", "Alex", 1_200, 1_200)
-		db.prepare(
-			`INSERT INTO phone_contact_person_links(record_key, person_id, linked_by, linked_at)
-			 VALUES (?, ?, 'test', ?)`,
-		).run(recordKey, "person-alex", 1_200)
+		db.atomic(() => {
+			db.savePerson({
+				id: "person-alex",
+				display_name: "Alex",
+				relationship: null,
+				aliases_json: "[]",
+				notes: null,
+				created_at: 1200,
+				updated_at: 1200,
+			})
+			db.saveLink({ record_key: recordKey, person_id: "person-alex", linked_by: "test", linked_at: 1200 })
+		})
 
 		beginPhoneContactScan({ scanId: SCAN_B }, PHONE_A, 1_300, db)
 		upsertPhoneContactBatch(
@@ -118,9 +122,7 @@ describe("phone contact snapshots", () => {
 		)
 		finishPhoneContactScan({ scanId: SCAN_B, batchCount: 1, contactCount: 1 }, PHONE_A, 1_500, db)
 
-		expect(
-			db.prepare(`SELECT person_id FROM phone_contact_person_links WHERE record_key = ?`).pluck().get(recordKey),
-		).toBe("person-alex")
+		expect(db.link(recordKey)?.person_id).toBe("person-alex")
 	})
 
 	it("stores long notes without truncating them", () => {
@@ -278,9 +280,7 @@ describe("phone contact snapshots", () => {
 		expect(() =>
 			finishPhoneContactScan({ scanId: SCAN_A, batchCount: 1, contactCount: 1 }, PHONE_A, 1_300, db),
 		).toThrow("contact_scan_not_active")
-		expect(
-			db.prepare(`SELECT COUNT(*) FROM phone_contact_stage WHERE device_pubkey = ?`).pluck().get(PHONE_A),
-		).toBe(0)
+		expect(db.files.metadata("devices").filter((row) => row.scan_id === SCAN_A && row.contact_id)).toEqual([])
 	})
 
 	it("isolates devices and separates disabling from explicit deletion", () => {

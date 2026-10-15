@@ -1,3 +1,6 @@
+import { dispatchContactWrite, contactOperation } from "../phone-contacts/pipe"
+import { prepareContactDeviceRevoke } from "../phone-contacts/recovery"
+import { getPhoneContactStore } from "../phone-contacts/store"
 import {
 	automationPhoneCleanup,
 	prepareAutomationDeviceRevoke,
@@ -107,14 +110,7 @@ import {
 	resolvePhoneCalendarConflict,
 	upsertPhoneCalendarEvent,
 } from "$lib/server/phone-calendar/sync"
-import {
-	applyPhoneContactChanges,
-	beginPhoneContactScan,
-	configurePhoneContacts,
-	finishPhoneContactScan,
-	purgePhoneContactsForDevice,
-	upsertPhoneContactBatch,
-} from "$lib/server/phone-contacts/store"
+import { purgePhoneContactsForDevice } from "$lib/server/phone-contacts/store"
 import {
 	configurePhoneContext,
 	purgePhoneContext,
@@ -267,6 +263,8 @@ export async function dispatchPipeWrite(
 	}
 	return runWithUserContext(userId, async () => {
 		const writeKey = pipeWriteKey(op, idemKey, devicePubkey)
+		if (op.startsWith("phone.contact."))
+			return dispatchContactWrite(op, payload, writeKey, devicePubkey, automationWriteError)
 		if (op.startsWith("automation.")) {
 			const store = getAutomationStore(),
 				hit = lookupWriteKey(writeKey)
@@ -750,39 +748,13 @@ async function runOp(
 				},
 			}
 		}
-		case "phone.contact.configure": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const preferences = configurePhoneContacts(payload, devicePubkey)
-			return {
-				ok: true,
-				ref: {
-					enabled: preferences.enabled,
-					mode: preferences.collection_mode,
-					fields: preferences.fields,
-				},
-			}
-		}
-		case "phone.contact.scan.begin": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return { ok: true, ref: beginPhoneContactScan(payload, devicePubkey) }
-		}
-		case "phone.contact.batch": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return { ok: true, ref: upsertPhoneContactBatch(payload, devicePubkey) }
-		}
-		case "phone.contact.changes": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return { ok: true, ref: applyPhoneContactChanges(payload, devicePubkey) }
-		}
-		case "phone.contact.scan.finish": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return { ok: true, ref: finishPhoneContactScan(payload, devicePubkey) }
-		}
-		case "phone.contact.purge": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			if (payload.scope !== "all") return { ok: false, error: "contact_purge_scope_invalid" }
-			return { ok: true, ref: purgePhoneContactsForDevice(devicePubkey) }
-		}
+		case "phone.contact.configure":
+		case "phone.contact.scan.begin":
+		case "phone.contact.batch":
+		case "phone.contact.changes":
+		case "phone.contact.scan.finish":
+		case "phone.contact.purge":
+			return contactOperation(op, payload, devicePubkey)
 		case "phone.context.configure": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			return { ok: true, ref: { ...configurePhoneContext(payload, devicePubkey) } }
@@ -1243,6 +1215,7 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	const store = getAppHandle()
 	const device = store.getDevice(id)
 	if (device?.user !== userId) return { ok: false, error: "device_not_found" }
+	prepareContactDeviceRevoke(getPhoneContactStore(), device.pubkey)
 	prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
 	if (!store.revokeDevice(id)) return { ok: false, error: "device_revoke_failed" }
 	const cancelledCommands = cancelPhoneDeviceCommandsForDevice(device.pubkey, `device_revoke:${userId}`)
@@ -1260,6 +1233,7 @@ function deviceRevokeAll(userId: string): WriteResult {
 	let revoked = 0
 	for (const device of store.listDevices()) {
 		if (device.user === userId && !device.revoked) {
+			prepareContactDeviceRevoke(getPhoneContactStore(), device.pubkey)
 			prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
 			if (!store.revokeDevice(device.id)) continue
 			cancelPhoneDeviceCommandsForDevice(device.pubkey, `device_revoke:${userId}`)

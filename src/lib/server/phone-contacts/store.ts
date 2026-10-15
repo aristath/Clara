@@ -1,6 +1,8 @@
-import { createHash } from "node:crypto"
-import type { Database as DatabaseType } from "better-sqlite3"
-import { getUserStateHandle } from "$lib/server/core/user-db"
+import { createHash, randomUUID } from "node:crypto"
+import { existsSync, readdirSync } from "node:fs"
+import { join } from "node:path"
+import { currentUserId, userDataDir, sanitizeUserId } from "../core/users"
+import { contactFiles, devicePath, bookPath, recordPath, ContactStorageError, type ContactFiles } from "./files"
 
 export const PHONE_CONTACT_FIELDS = [
 	"names",
@@ -269,425 +271,584 @@ function searchableText(contact: Record<string, unknown>): string {
 	return [...values].join("\n").slice(0, 48_000)
 }
 
-function readPreferences(devicePubkey: string, db: DatabaseType): PhoneContactPreferences | null {
-	const row = db
-		.prepare(`SELECT * FROM phone_contact_preferences WHERE device_pubkey = ?`)
-		.get(deviceKey(devicePubkey)) as
-		| {
-				device_pubkey: string
-				enabled: number
-				collection_mode: PhoneContactCollectionMode
-				fields_json: string
-				updated_at: number
-				last_scan_at: number | null
-		  }
-		| undefined
-	if (!row) return null
-	return {
-		device_pubkey: row.device_pubkey,
-		enabled: row.enabled === 1,
-		collection_mode: row.collection_mode,
-		fields: JSON.parse(row.fields_json) as PhoneContactField[],
-		updated_at: row.updated_at,
-		last_scan_at: row.last_scan_at,
+export interface PersonRow {
+	id: string
+	display_name: string
+	relationship: string | null
+	aliases_json: string
+	notes: string | null
+	created_at: number
+	updated_at: number
+}
+export interface PersonLink {
+	record_key: string
+	person_id: string
+	linked_by: string
+	linked_at: number
+}
+export interface ScanRow {
+	device_pubkey: string
+	scan_id: string
+	status: "active" | "abandoned" | "complete"
+	started_at: number
+	completed_at: number | null
+}
+export interface BatchRow {
+	device_pubkey: string
+	scan_id: string
+	batch_index: number
+	digest: string
+	contact_count: number
+	received_at: number
+}
+interface PreferencesRow {
+	device_pubkey: string
+	enabled: number
+	collection_mode: PhoneContactCollectionMode
+	fields_json: string
+	updated_at: number
+	last_scan_at: number | null
+}
+export interface ContactHead {
+	device_pubkey: string
+	generation: string
+	published_at: number | null
+	revokeRequestedAt?: number
+}
+export type ContactMetadata = Omit<StoredPhoneContact, "payload_json"> & {
+	scan_id?: string
+	_match: Record<string, unknown>
+	_id: string
+}
+const scanGeneration = (id: string) => `scan:${id}`
+const scanPath = (device: string, id: string) => recordPath(`${devicePath(device)}/scans`, id) + "/meta.json"
+const batchPath = (device: string, id: string, index: number) =>
+	`${recordPath(`${devicePath(device)}/scans`, id)}/batches/${String(index).padStart(7, "0")}/meta.json`
+const contactPath = (device: string, generation: string, id: string) =>
+	recordPath(`${bookPath(device, generation)}/contacts`, id)
+export const contactOrder = (
+	a: { display_name: string; contact_id: string },
+	b: { display_name: string; contact_id: string },
+) =>
+	Buffer.compare(
+		Buffer.from(a.display_name.replace(/[A-Z]/g, (value) => value.toLowerCase())),
+		Buffer.from(b.display_name.replace(/[A-Z]/g, (value) => value.toLowerCase())),
+	) || Buffer.compare(Buffer.from(a.contact_id), Buffer.from(b.contact_id))
+
+export class PhoneContactStore {
+	readonly files: ContactFiles
+	readonly userId: string
+	constructor(root: string, legacy?: string, userId = currentUserId()) {
+		this.files = contactFiles(root, legacy)
+		this.userId = userId
+	}
+	atomic<T>(fn: () => T) {
+		return this.files.atomic(fn)
+	}
+	head(device: string): ContactHead | null {
+		return this.files.read(`${devicePath(device)}/head.json`, true)
+	}
+	ensureDevice(device: string): ContactHead {
+		const head = this.head(device)
+		if (head) return head
+		const next = { device_pubkey: device, generation: "initial", published_at: null }
+		this.files.write(`${devicePath(device)}/head.json`, next)
+		this.files.write(`${bookPath(device, next.generation)}/inventory.json`, { schemaVersion: 1, count: 0 })
+		return next
+	}
+	preferences(device: string): PreferencesRow | null {
+		return this.files.read(`${devicePath(device)}/preferences.json`, true)
+	}
+	savePreferences(row: PreferencesRow) {
+		this.files.write(`${devicePath(row.device_pubkey)}/preferences.json`, row)
+	}
+	scans(device: string): ScanRow[] {
+		return this.files
+			.metadata(`${devicePath(device)}/scans`)
+			.filter((row) => typeof row.status === "string") as unknown as ScanRow[]
+	}
+	scan(device: string, id: string): ScanRow | null {
+		return this.files.read(scanPath(device, id), true)
+	}
+	saveScan(row: ScanRow) {
+		this.files.write(scanPath(row.device_pubkey, row.scan_id), row)
+	}
+	batches(device: string, id: string): BatchRow[] {
+		return (
+			this.files.metadata(`${recordPath(`${devicePath(device)}/scans`, id)}/batches`) as unknown as BatchRow[]
+		).sort((a, b) => a.batch_index - b.batch_index)
+	}
+	batch(device: string, id: string, index: number): BatchRow | null {
+		return this.files.read(batchPath(device, id, index), true)
+	}
+	saveBatch(row: BatchRow) {
+		this.files.write(batchPath(row.device_pubkey, row.scan_id, row.batch_index), row)
+	}
+	clearBatches(device: string, id: string) {
+		for (const row of this.batches(device, id)) this.files.remove(batchPath(device, id, row.batch_index))
+	}
+	bookMetadata(device: string, generation: string): ContactMetadata[] {
+		const inventory = this.files.read<{ count: number }>(`${bookPath(device, generation)}/inventory.json`)!
+		const rows = this.files.metadata(`${bookPath(device, generation)}/contacts`) as unknown as ContactMetadata[]
+		if (!Number.isSafeInteger(inventory.count) || inventory.count < 0 || rows.length !== inventory.count)
+			throw new ContactStorageError("Contact book inventory is incomplete; recovery must restore it")
+		return rows
+	}
+
+	metadata(device: string): ContactMetadata[] {
+		const head = this.head(device)
+		return head
+			? this.bookMetadata(device, head.generation)
+					.map((row) => ({ ...row, published_at: row.published_at ?? head.published_at! }))
+					.sort(contactOrder)
+			: []
+	}
+	bookContact(
+		device: string,
+		generation: string,
+		id: string,
+		publishedAt: number | null = null,
+	): StoredPhoneContact | null {
+		const path = contactPath(device, generation, id),
+			row = this.files.read<ContactMetadata>(path + "/meta.json", true)
+		if (!row) return null
+		const body = this.files.read<{ payload_json: string }>(path + "/body.json")!
+		return {
+			record_key: row.record_key,
+			device_pubkey: row.device_pubkey,
+			contact_id: row.contact_id,
+			display_name: row.display_name,
+			searchable_text: row.searchable_text,
+			source_updated_at: row.source_updated_at,
+			observed_at: row.observed_at,
+			published_at: row.published_at ?? publishedAt!,
+			payload_json: body.payload_json,
+		}
+	}
+	contact(device: string, id: string) {
+		const head = this.head(device)
+		return head ? this.bookContact(device, head.generation, id, head.published_at) : null
+	}
+	saveContact(
+		device: string,
+		generation: string,
+		row: Omit<StoredPhoneContact, "published_at"> & { published_at: number | null },
+		scanId?: string,
+	) {
+		const existing = this.files.read(contactPath(device, generation, row.contact_id) + "/meta.json", true)
+		if (!existing) {
+			const path = `${bookPath(device, generation)}/inventory.json`,
+				inventory = this.files.read<{ count: number }>(path)!
+			this.files.write(path, { ...inventory, count: inventory.count + 1 })
+		}
+		const { payload_json, ...values } = row,
+			payload = JSON.parse(payload_json) as Record<string, unknown>,
+			path = contactPath(device, generation, row.contact_id)
+		const match = {
+			phones: Array.isArray(payload.phones) ? payload.phones : [],
+			emails: Array.isArray(payload.emails) ? payload.emails : [],
+		}
+		this.files.write(path + "/body.json", { payload_json })
+		this.files.write(path + "/meta.json", {
+			...values,
+			_id: row.contact_id,
+			_match: match,
+			...(scanId ? { scan_id: scanId } : {}),
+		})
+	}
+	removeContact(device: string, generation: string, id: string) {
+		const path = contactPath(device, generation, id)
+		if (this.files.read(path + "/meta.json", true)) {
+			const inventoryPath = `${bookPath(device, generation)}/inventory.json`,
+				inventory = this.files.read<{ count: number }>(inventoryPath)!
+			this.files.write(inventoryPath, { ...inventory, count: inventory.count - 1 })
+		}
+		this.files.remove(path + "/body.json")
+		this.files.remove(path + "/meta.json")
+		this.files.remove(recordPath("links", `${device}:${id}`) + "/meta.json")
+	}
+	person(id: string): PersonRow | null {
+		return this.files.read(recordPath("people", id) + "/meta.json", true)
+	}
+	link(recordKey: string): PersonLink | null {
+		return this.files.read(recordPath("links", recordKey) + "/meta.json", true)
+	}
+	savePerson(row: PersonRow) {
+		this.files.write(recordPath("people", row.id) + "/meta.json", row)
+	}
+	saveLink(row: PersonLink) {
+		this.files.write(recordPath("links", row.record_key) + "/meta.json", row)
+	}
+	heads(): ContactHead[] {
+		this.files.ensure()
+		return readdirSync(join(this.files.root, "devices"), { withFileTypes: true })
+			.map((entry) => {
+				if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name))
+					throw new Error("Invalid contact device directory")
+				try {
+					return this.files.read<ContactHead>(`devices/${entry.name}/head.json`)
+				} catch (error) {
+					console.warn("Contact device recovery deferred", entry.name, error)
+					return null
+				}
+			})
+			.filter((row): row is ContactHead => row !== null)
+	}
+	abandon(device: string) {
+		for (const scan of this.scans(device))
+			if (scan.status === "active") {
+				this.clearBatches(device, scan.scan_id)
+				this.saveScan({ ...scan, status: "abandoned" })
+				this.files.cleanupBook(bookPath(device, scanGeneration(scan.scan_id)))
+			}
 	}
 }
-
+const stores = new Map<string, PhoneContactStore>()
+let testStore: PhoneContactStore | null = null
+export function __setPhoneContactStoreForTests(store: PhoneContactStore | null) {
+	testStore = store
+}
+export function createPhoneContactStore(root: string, legacy?: string, userId = currentUserId()) {
+	return new PhoneContactStore(root, legacy, userId)
+}
+export function getPhoneContactStore(userId = currentUserId()): PhoneContactStore {
+	const user = sanitizeUserId(userId)
+	if (testStore?.userId === user) return testStore
+	let store = stores.get(user)
+	if (!store) {
+		const dir = userDataDir(user)
+		store = new PhoneContactStore(
+			join(dir, "phone-contacts"),
+			existsSync(join(dir, ".state.sqlite"))
+				? join(dir, ".state.sqlite")
+				: existsSync(join(dir, ".sessions.sqlite"))
+					? join(dir, ".sessions.sqlite")
+					: undefined,
+			user,
+		)
+		stores.set(user, store)
+	}
+	return store
+}
+export function readPhoneContactPreferences(
+	device: string,
+	store = getPhoneContactStore(),
+): PhoneContactPreferences | null {
+	const row = store.preferences(deviceKey(device))
+	return row
+		? {
+				device_pubkey: row.device_pubkey,
+				enabled: row.enabled === 1,
+				collection_mode: row.collection_mode,
+				fields: JSON.parse(row.fields_json) as PhoneContactField[],
+				updated_at: row.updated_at,
+				last_scan_at: row.last_scan_at,
+			}
+		: null
+}
 function configuredFields(value: unknown): PhoneContactField[] {
 	if (!Array.isArray(value)) throw new Error("contact_fields_invalid")
-	const allowed = new Set<string>(PHONE_CONTACT_FIELDS)
 	const fields = value.map((field) => {
-		if (typeof field !== "string" || !allowed.has(field)) throw new Error("contact_fields_invalid")
+		if (typeof field !== "string" || !PHONE_CONTACT_FIELDS.includes(field as PhoneContactField))
+			throw new Error("contact_fields_invalid")
 		return field as PhoneContactField
 	})
 	if (new Set(fields).size !== fields.length) throw new Error("contact_fields_duplicate")
 	return fields.sort()
 }
-
 export function configurePhoneContacts(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneContactStore(),
 ): PhoneContactPreferences {
-	const device = deviceKey(devicePubkey)
-	const enabled = boolean(payload.enabled, "enabled")
-	const mode = payload.mode
+	const device = deviceKey(devicePubkey),
+		enabled = boolean(payload.enabled, "enabled"),
+		mode = payload.mode
 	if (mode !== "all" && mode !== "selected") throw new Error("contact_mode_invalid")
 	const fields = configuredFields(payload.fields)
 	timestamp(now, "configured_at")
-	const fieldsJson = JSON.stringify(fields)
-	const current = readPreferences(device, db)
-	if (current && current.updated_at > now) return current
-	const changed =
-		current !== null &&
-		(current.enabled !== enabled ||
-			current.collection_mode !== mode ||
-			JSON.stringify(current.fields) !== fieldsJson)
-	const transaction = db.transaction(() => {
+	return store.atomic(() => {
+		const current = readPhoneContactPreferences(device, store)
+		if (current && current.updated_at > now) return current
+		const head = store.ensureDevice(device),
+			changed =
+				current !== null &&
+				(current.enabled !== enabled ||
+					current.collection_mode !== mode ||
+					JSON.stringify(current.fields) !== JSON.stringify(fields))
 		if (changed) {
-			const active = db
-				.prepare(`SELECT scan_id FROM phone_contact_scans WHERE device_pubkey = ? AND status = 'active'`)
-				.all(device) as { scan_id: string }[]
-			for (const scan of active) {
-				db.prepare(`DELETE FROM phone_contact_stage WHERE device_pubkey = ? AND scan_id = ?`).run(
-					device,
-					scan.scan_id,
-				)
-				db.prepare(`DELETE FROM phone_contact_scan_batches WHERE device_pubkey = ? AND scan_id = ?`).run(
-					device,
-					scan.scan_id,
-				)
+			store.abandon(device)
+			for (const scan of store.scans(device)) {
+				const generation = scanGeneration(scan.scan_id)
+				if (generation !== head.generation) store.files.cleanupBook(bookPath(device, generation))
 			}
-			db.prepare(
-				`UPDATE phone_contact_scans SET status = 'abandoned' WHERE device_pubkey = ? AND status = 'active'`,
-			).run(device)
 		}
-		db.prepare(
-			`INSERT INTO phone_contact_preferences(device_pubkey, enabled, collection_mode, fields_json, updated_at, last_scan_at)
-			 VALUES (?, ?, ?, ?, ?, NULL)
-			 ON CONFLICT(device_pubkey) DO UPDATE SET
-			   enabled = excluded.enabled,
-			   collection_mode = excluded.collection_mode,
-			   fields_json = excluded.fields_json,
-			   updated_at = excluded.updated_at`,
-		).run(device, enabled ? 1 : 0, mode, fieldsJson, now)
+		// Disabling retains the existing snapshot; reducing an enabled field scope removes revoked fields.
+		if (enabled && (!current || !current.enabled || current.fields.some((field) => !fields.includes(field)))) {
+			for (const meta of store.bookMetadata(device, head.generation)) {
+				const row = store.bookContact(device, head.generation, meta.contact_id, head.published_at)!,
+					data = JSON.parse(row.payload_json) as Record<string, unknown>
+				for (const [field, property] of Object.entries(SCOPED_PROPERTIES))
+					if (!fields.includes(field as PhoneContactField)) delete data[property]
+				store.saveContact(device, head.generation, {
+					...row,
+					payload_json: JSON.stringify(data),
+					searchable_text: searchableText(data),
+				})
+			}
+		}
+		store.savePreferences({
+			device_pubkey: device,
+			enabled: enabled ? 1 : 0,
+			collection_mode: mode,
+			fields_json: JSON.stringify(fields),
+			updated_at: now,
+			last_scan_at: current?.last_scan_at ?? null,
+		})
+		return readPhoneContactPreferences(device, store)!
 	})
-	transaction()
-	return readPreferences(device, db)!
 }
-
 export function beginPhoneContactScan(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneContactStore(),
 ): { scanId: string; resumed: boolean } {
-	const device = deviceKey(devicePubkey)
-	const scanId = uuid(payload.scanId, "contact_scan_id_invalid")
+	const device = deviceKey(devicePubkey),
+		scanId = uuid(payload.scanId, "contact_scan_id_invalid")
 	timestamp(now, "scan_started_at")
-	const preferences = readPreferences(device, db)
-	if (!preferences?.enabled) throw new Error("contact_access_disabled")
-	const existing = db
-		.prepare(`SELECT status FROM phone_contact_scans WHERE device_pubkey = ? AND scan_id = ?`)
-		.get(device, scanId) as { status: string } | undefined
-	if (existing) {
-		if (existing.status !== "active") throw new Error("contact_scan_closed")
-		return { scanId, resumed: true }
-	}
-	const transaction = db.transaction(() => {
-		const abandoned = db
-			.prepare(`SELECT scan_id FROM phone_contact_scans WHERE device_pubkey = ? AND status = 'active'`)
-			.all(device) as { scan_id: string }[]
-		for (const row of abandoned) {
-			db.prepare(`DELETE FROM phone_contact_stage WHERE device_pubkey = ? AND scan_id = ?`).run(
-				device,
-				row.scan_id,
-			)
-			db.prepare(`DELETE FROM phone_contact_scan_batches WHERE device_pubkey = ? AND scan_id = ?`).run(
-				device,
-				row.scan_id,
-			)
+	return store.atomic(() => {
+		if (!readPhoneContactPreferences(device, store)?.enabled) throw new Error("contact_access_disabled")
+		const existing = store.scan(device, scanId)
+		if (existing) {
+			if (existing.status !== "active") throw new Error("contact_scan_closed")
+			return { scanId, resumed: true }
 		}
-		db.prepare(
-			`UPDATE phone_contact_scans SET status = 'abandoned' WHERE device_pubkey = ? AND status = 'active'`,
-		).run(device)
-		db.prepare(
-			`INSERT INTO phone_contact_scans(device_pubkey, scan_id, status, started_at, completed_at)
-			 VALUES (?, ?, 'active', ?, NULL)`,
-		).run(device, scanId, now)
+		store.abandon(device)
+		store.saveScan({
+			device_pubkey: device,
+			scan_id: scanId,
+			status: "active",
+			started_at: now,
+			completed_at: null,
+		})
+		store.files.write(bookPath(device, scanGeneration(scanId)) + "/inventory.json", { schemaVersion: 1, count: 0 })
+		return { scanId, resumed: false }
 	})
-	transaction()
-	return { scanId, resumed: false }
 }
-
 export function upsertPhoneContactBatch(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneContactStore(),
 ): { accepted: number; duplicate: boolean } {
-	const device = deviceKey(devicePubkey)
-	const scanId = uuid(payload.scanId, "contact_scan_id_invalid")
-	const batchIndex = integer(payload.batchIndex, "batch_index", 0, 1_000_000)
+	const device = deviceKey(devicePubkey),
+		scanId = uuid(payload.scanId, "contact_scan_id_invalid"),
+		batchIndex = integer(payload.batchIndex, "batch_index", 0, 1000000)
 	if (batchIndex === null) throw new Error("contact_batch_index_invalid")
 	timestamp(now, "batch_received_at")
-	const preferences = readPreferences(device, db)
-	if (!preferences?.enabled) throw new Error("contact_access_disabled")
-	const scan = db
-		.prepare(`SELECT status FROM phone_contact_scans WHERE device_pubkey = ? AND scan_id = ?`)
-		.get(device, scanId) as { status: string } | undefined
-	if (scan?.status !== "active") throw new Error("contact_scan_not_active")
-	const contacts = array(payload.contacts, "batch", MAX_CONTACTS_PER_BATCH).map((contact) =>
-		normalizeContact(contact, new Set(preferences.fields)),
-	)
-	if (new Set(contacts.map((contact) => contact.id)).size !== contacts.length) {
-		throw new Error("contact_id_duplicate")
-	}
-	const encoded = JSON.stringify(contacts)
-	if (Buffer.byteLength(encoded, "utf8") > MAX_BATCH_PAYLOAD_BYTES) throw new Error("contact_batch_too_large")
-	const digest = createHash("sha256").update(encoded).digest("hex")
-	const previous = db
-		.prepare(
-			`SELECT digest, contact_count FROM phone_contact_scan_batches
-			 WHERE device_pubkey = ? AND scan_id = ? AND batch_index = ?`,
+	return store.atomic(() => {
+		const prefs = readPhoneContactPreferences(device, store)
+		if (!prefs?.enabled) throw new Error("contact_access_disabled")
+		if (store.scan(device, scanId)?.status !== "active") throw new Error("contact_scan_not_active")
+		const contacts = array(payload.contacts, "batch", MAX_CONTACTS_PER_BATCH).map((row) =>
+			normalizeContact(row, new Set(prefs.fields)),
 		)
-		.get(device, scanId, batchIndex) as { digest: string; contact_count: number } | undefined
-	if (previous) {
-		if (previous.digest !== digest || previous.contact_count !== contacts.length)
-			throw new Error("contact_batch_conflict")
-		return { accepted: previous.contact_count, duplicate: true }
-	}
-	const transaction = db.transaction(() => {
-		const insert = db.prepare(
-			`INSERT INTO phone_contact_stage
-			 (device_pubkey, scan_id, contact_id, display_name, searchable_text, payload_json, source_updated_at, observed_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		)
-		for (const contact of contacts) {
-			try {
-				insert.run(
-					device,
-					scanId,
-					contact.id,
-					contact.displayName,
-					searchableText(contact),
-					JSON.stringify(contact),
-					contact.sourceUpdatedAt,
-					contact.observedAt,
-				)
-			} catch (error) {
-				if (error instanceof Error && error.message.includes("UNIQUE constraint failed")) {
-					throw new Error("contact_id_duplicate", { cause: error })
-				}
-				throw error
-			}
+		if (new Set(contacts.map((row) => row.id)).size !== contacts.length) throw new Error("contact_id_duplicate")
+		const encoded = JSON.stringify(contacts)
+		if (Buffer.byteLength(encoded, "utf8") > MAX_BATCH_PAYLOAD_BYTES) throw new Error("contact_batch_too_large")
+		const digest = createHash("sha256").update(encoded).digest("hex"),
+			previous = store.batch(device, scanId, batchIndex)
+		if (previous) {
+			if (previous.digest !== digest || previous.contact_count !== contacts.length)
+				throw new Error("contact_batch_conflict")
+			return { accepted: previous.contact_count, duplicate: true }
 		}
-		db.prepare(
-			`INSERT INTO phone_contact_scan_batches
-			 (device_pubkey, scan_id, batch_index, digest, contact_count, received_at)
-			 VALUES (?, ?, ?, ?, ?, ?)`,
-		).run(device, scanId, batchIndex, digest, contacts.length, now)
+		for (const contact of contacts) {
+			const id = contact.id as string
+			if (store.bookContact(device, scanGeneration(scanId), id)) throw new Error("contact_id_duplicate")
+			store.saveContact(
+				device,
+				scanGeneration(scanId),
+				{
+					record_key: `${device}:${id}`,
+					device_pubkey: device,
+					contact_id: id,
+					display_name: contact.displayName as string,
+					searchable_text: searchableText(contact),
+					payload_json: JSON.stringify(contact),
+					source_updated_at: contact.sourceUpdatedAt as number,
+					observed_at: contact.observedAt as number,
+					published_at: null,
+				},
+				scanId,
+			)
+		}
+		store.saveBatch({
+			device_pubkey: device,
+			scan_id: scanId,
+			batch_index: batchIndex,
+			digest,
+			contact_count: contacts.length,
+			received_at: now,
+		})
+		return { accepted: contacts.length, duplicate: false }
 	})
-	transaction()
-	return { accepted: contacts.length, duplicate: false }
 }
-
 export function finishPhoneContactScan(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneContactStore(),
 ): { published: number; removed: number } {
-	const device = deviceKey(devicePubkey)
-	const scanId = uuid(payload.scanId, "contact_scan_id_invalid")
-	const batchCount = integer(payload.batchCount, "batch_count", 0, 1_000_000)
-	const contactCount = integer(payload.contactCount, "contact_count", 0, 10_000_000)
+	const device = deviceKey(devicePubkey),
+		scanId = uuid(payload.scanId, "contact_scan_id_invalid"),
+		batchCount = integer(payload.batchCount, "batch_count", 0, 1000000),
+		contactCount = integer(payload.contactCount, "contact_count", 0, 10000000)
 	if (batchCount === null || contactCount === null) throw new Error("contact_scan_counts_invalid")
 	timestamp(now, "scan_completed_at")
-	const preferences = readPreferences(device, db)
-	if (!preferences?.enabled) throw new Error("contact_access_disabled")
-	const scan = db
-		.prepare(`SELECT status FROM phone_contact_scans WHERE device_pubkey = ? AND scan_id = ?`)
-		.get(device, scanId) as { status: string } | undefined
-	if (scan?.status !== "active") throw new Error("contact_scan_not_active")
-	const batches = db
-		.prepare(
-			`SELECT batch_index, contact_count FROM phone_contact_scan_batches
-			 WHERE device_pubkey = ? AND scan_id = ? ORDER BY batch_index`,
+	return store.atomic(() => {
+		const prefs = store.preferences(device)
+		if (prefs?.enabled !== 1) throw new Error("contact_access_disabled")
+		const scan = store.scan(device, scanId)
+		if (scan?.status !== "active") throw new Error("contact_scan_not_active")
+		const batches = store.batches(device, scanId),
+			staged = store.bookMetadata(device, scanGeneration(scanId))
+		if (
+			batches.length !== batchCount ||
+			!batches.every((row, i) => row.batch_index === i) ||
+			batches.reduce((sum, row) => sum + row.contact_count, 0) !== contactCount ||
+			staged.length !== contactCount
 		)
-		.all(device, scanId) as { batch_index: number; contact_count: number }[]
-	const staged = db
-		.prepare(`SELECT COUNT(*) FROM phone_contact_stage WHERE device_pubkey = ? AND scan_id = ?`)
-		.pluck()
-		.get(device, scanId) as number
-	const complete =
-		batches.length === batchCount &&
-		batches.every((batch, index) => batch.batch_index === index) &&
-		batches.reduce((sum, batch) => sum + batch.contact_count, 0) === contactCount &&
-		staged === contactCount
-	if (!complete) throw new Error("contact_scan_incomplete")
-	const removed = db
-		.prepare(
-			`SELECT COUNT(*) FROM phone_contacts AS contact
-			 WHERE contact.device_pubkey = ?
-			   AND NOT EXISTS (
-			    SELECT 1 FROM phone_contact_stage AS staged
-			    WHERE staged.device_pubkey = ? AND staged.scan_id = ?
-			      AND staged.contact_id = contact.contact_id
-			   )`,
-		)
-		.pluck()
-		.get(device, device, scanId) as number
-	const transaction = db.transaction(() => {
-		db.prepare(
-			`INSERT INTO phone_contacts
-			 (record_key, contact_id, device_pubkey, display_name, searchable_text, payload_json,
-			  source_updated_at, observed_at, published_at)
-			 SELECT ? || ':' || contact_id, contact_id, device_pubkey, display_name, searchable_text,
-			        payload_json, source_updated_at, observed_at, ?
-			 FROM phone_contact_stage WHERE device_pubkey = ? AND scan_id = ?
-			 ON CONFLICT(device_pubkey, contact_id) DO UPDATE SET
-			  display_name = excluded.display_name,
-			  searchable_text = excluded.searchable_text,
-			  payload_json = excluded.payload_json,
-			  source_updated_at = excluded.source_updated_at,
-			  observed_at = excluded.observed_at,
-			  published_at = excluded.published_at`,
-		).run(device, now, device, scanId)
-		db.prepare(
-			`DELETE FROM phone_contacts AS contact
-			 WHERE contact.device_pubkey = ?
-			   AND NOT EXISTS (
-			    SELECT 1 FROM phone_contact_stage AS staged
-			    WHERE staged.device_pubkey = ? AND staged.scan_id = ?
-			      AND staged.contact_id = contact.contact_id
-			   )`,
-		).run(device, device, scanId)
-		db.prepare(
-			`UPDATE phone_contact_preferences SET last_scan_at = ?, updated_at = MAX(updated_at, ?)
-			 WHERE device_pubkey = ?`,
-		).run(now, now, device)
-		db.prepare(
-			`UPDATE phone_contact_scans SET status = 'complete', completed_at = ?
-			 WHERE device_pubkey = ? AND scan_id = ?`,
-		).run(now, device, scanId)
-		db.prepare(`DELETE FROM phone_contact_stage WHERE device_pubkey = ? AND scan_id = ?`).run(device, scanId)
-		db.prepare(`DELETE FROM phone_contact_scan_batches WHERE device_pubkey = ? AND scan_id = ?`).run(device, scanId)
+			throw new Error("contact_scan_incomplete")
+		for (const row of staged) {
+			const contact = store.bookContact(device, scanGeneration(scanId), row.contact_id)!
+			normalizeContact(
+				JSON.parse(contact.payload_json) as unknown,
+				new Set(JSON.parse(prefs.fields_json) as PhoneContactField[]),
+			)
+		}
+		const head = store.head(device)!,
+			ids = new Set(staged.map((row) => row.contact_id)),
+			missing = store.bookMetadata(device, head.generation).filter((row) => !ids.has(row.contact_id))
+		for (const row of missing) store.files.remove(recordPath("links", row.record_key) + "/meta.json")
+		store.files.write(`${devicePath(device)}/head.json`, {
+			...head,
+			generation: scanGeneration(scanId),
+			published_at: now,
+		})
+		store.savePreferences({ ...prefs, last_scan_at: now, updated_at: Math.max(prefs.updated_at, now) })
+		store.saveScan({ ...scan, status: "complete", completed_at: now })
+		store.clearBatches(device, scanId)
+		store.files.cleanupBook(bookPath(device, head.generation))
+		return { published: contactCount, removed: missing.length }
 	})
-	transaction()
-	return { published: contactCount, removed }
 }
-
-/**
- * Apply one bounded incremental provider delta directly to the authoritative
- * server copy. Pipe write idempotency is handled by the edge before this
- * function is called, so no second phone-contact journal is required here.
- */
 export function applyPhoneContactChanges(
 	payload: Record<string, unknown>,
 	devicePubkey: string,
 	now = Date.now(),
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneContactStore(),
 ): { upserted: number; removed: number } {
 	const device = deviceKey(devicePubkey)
 	timestamp(now, "changes_received_at")
-	const preferences = readPreferences(device, db)
-	if (!preferences?.enabled) throw new Error("contact_access_disabled")
-	const expectedFingerprint = (value: unknown, nullable = false): string | null => {
-		if (nullable && value === null) return null
-		if (typeof value !== "string" || !SHA256.test(value)) throw new Error("contact_expected_fingerprint_invalid")
-		return value
-	}
-	const upserts = array(payload.upserts, "upserts", MAX_CONTACTS_PER_BATCH).map((value) => {
-		const row = object(value, "contact_change_invalid")
-		if (Object.keys(row).some((key) => key !== "contact" && key !== "expectedProviderFingerprint")) {
-			throw new Error("contact_change_invalid")
+	return store.atomic(() => {
+		const prefs = readPhoneContactPreferences(device, store)
+		if (!prefs?.enabled) throw new Error("contact_access_disabled")
+		const expectedFingerprint = (value: unknown, nullable = false): string | null => {
+			if (nullable && value === null) return null
+			if (typeof value !== "string" || !SHA256.test(value))
+				throw new Error("contact_expected_fingerprint_invalid")
+			return value
 		}
-		return {
-			contact: normalizeContact(row.contact, new Set(preferences.fields)),
-			expectedProviderFingerprint: expectedFingerprint(row.expectedProviderFingerprint, true),
+		const upserts = array(payload.upserts, "upserts", MAX_CONTACTS_PER_BATCH).map((value) => {
+			const row = object(value, "contact_change_invalid")
+			if (Object.keys(row).some((key) => key !== "contact" && key !== "expectedProviderFingerprint"))
+				throw new Error("contact_change_invalid")
+			return {
+				contact: normalizeContact(row.contact, new Set(prefs.fields)),
+				expectedProviderFingerprint: expectedFingerprint(row.expectedProviderFingerprint, true),
+			}
+		})
+		const removals = array(payload.removals, "removals", MAX_CONTACTS_PER_BATCH).map((value) => {
+			const row = object(value, "contact_change_invalid")
+			if (Object.keys(row).some((key) => key !== "id" && key !== "expectedProviderFingerprint"))
+				throw new Error("contact_change_invalid")
+			return {
+				id: uuid(row.id, "contact_id_invalid"),
+				expectedProviderFingerprint: expectedFingerprint(row.expectedProviderFingerprint)!,
+			}
+		})
+		const upsertIds = upserts.map((row) => row.contact.id as string),
+			removeIds = removals.map((row) => row.id)
+		if (new Set(upsertIds).size !== upserts.length || new Set(removeIds).size !== removals.length)
+			throw new Error("contact_id_duplicate")
+		if (removeIds.some((id) => upsertIds.includes(id))) throw new Error("contact_change_conflict")
+		if (Buffer.byteLength(JSON.stringify({ upserts, removals }), "utf8") > MAX_BATCH_PAYLOAD_BYTES)
+			throw new Error("contact_batch_too_large")
+		const fingerprint = (id: string) => {
+			const row = store.contact(device, id)
+			if (!row) return null
+			const value = (JSON.parse(row.payload_json) as Record<string, unknown>).providerFingerprint
+			return typeof value === "string" && SHA256.test(value) ? value : null
 		}
-	})
-	const removals = array(payload.removals, "removals", MAX_CONTACTS_PER_BATCH).map((value) => {
-		const row = object(value, "contact_change_invalid")
-		if (Object.keys(row).some((key) => key !== "id" && key !== "expectedProviderFingerprint")) {
-			throw new Error("contact_change_invalid")
-		}
-		return {
-			id: uuid(row.id, "contact_id_invalid"),
-			expectedProviderFingerprint: expectedFingerprint(row.expectedProviderFingerprint)!,
-		}
-	})
-	const upsertIds = upserts.map(({ contact }) => contact.id as string)
-	const removalIds = removals.map(({ id }) => id)
-	if (new Set(upsertIds).size !== upsertIds.length || new Set(removalIds).size !== removalIds.length) {
-		throw new Error("contact_id_duplicate")
-	}
-	if (removalIds.some((id) => upsertIds.includes(id))) throw new Error("contact_change_conflict")
-	const encoded = JSON.stringify({ upserts, removals })
-	if (Buffer.byteLength(encoded, "utf8") > MAX_BATCH_PAYLOAD_BYTES) throw new Error("contact_batch_too_large")
-
-	const transaction = db.transaction(() => {
-		const currentFingerprint = (id: string): string | null => {
-			const current = db
-				.prepare(`SELECT payload_json FROM phone_contacts WHERE device_pubkey = ? AND contact_id = ?`)
-				.get(device, id) as { payload_json: string } | undefined
-			if (!current) return null
-			const fingerprint = (JSON.parse(current.payload_json) as Record<string, unknown>).providerFingerprint
-			return typeof fingerprint === "string" && SHA256.test(fingerprint) ? fingerprint : null
-		}
-		for (const { contact, expectedProviderFingerprint } of upserts) {
-			if (currentFingerprint(contact.id as string) !== expectedProviderFingerprint)
+		for (const row of upserts)
+			if (fingerprint(row.contact.id as string) !== row.expectedProviderFingerprint)
 				throw new Error("contact_change_conflict")
-		}
-		for (const { id, expectedProviderFingerprint } of removals) {
-			if (currentFingerprint(id) !== expectedProviderFingerprint) throw new Error("contact_change_conflict")
-		}
-		const upsert = db.prepare(
-			`INSERT INTO phone_contacts
-			 (record_key, contact_id, device_pubkey, display_name, searchable_text, payload_json,
-			  source_updated_at, observed_at, published_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-			 ON CONFLICT(device_pubkey, contact_id) DO UPDATE SET
-			   display_name = excluded.display_name,
-			   searchable_text = excluded.searchable_text,
-			   payload_json = excluded.payload_json,
-			   source_updated_at = excluded.source_updated_at,
-			   observed_at = excluded.observed_at,
-			   published_at = excluded.published_at`,
-		)
+		for (const row of removals)
+			if (fingerprint(row.id) !== row.expectedProviderFingerprint) throw new Error("contact_change_conflict")
+		const head = store.head(device)!
 		for (const { contact } of upserts) {
-			upsert.run(
-				`${device}:${contact.id as string}`,
-				contact.id,
-				device,
-				contact.displayName,
-				searchableText(contact),
-				JSON.stringify(contact),
-				contact.sourceUpdatedAt,
-				contact.observedAt,
-				now,
-			)
+			const id = contact.id as string
+			store.saveContact(device, head.generation, {
+				record_key: `${device}:${id}`,
+				contact_id: id,
+				device_pubkey: device,
+				display_name: contact.displayName as string,
+				searchable_text: searchableText(contact),
+				payload_json: JSON.stringify(contact),
+				source_updated_at: contact.sourceUpdatedAt as number,
+				observed_at: contact.observedAt as number,
+				published_at: now,
+			})
 		}
-		const remove = db.prepare(`DELETE FROM phone_contacts WHERE device_pubkey = ? AND contact_id = ?`)
-		let removed = 0
-		for (const { id } of removals) removed += remove.run(device, id).changes
-		db.prepare(
-			`UPDATE phone_contact_preferences SET last_scan_at = ?, updated_at = MAX(updated_at, ?)
-			 WHERE device_pubkey = ?`,
-		).run(now, now, device)
-		return removed
+		for (const row of removals) store.removeContact(device, head.generation, row.id)
+		const raw = store.preferences(device)!
+		store.savePreferences({ ...raw, last_scan_at: now, updated_at: Math.max(raw.updated_at, now) })
+		return { upserted: upserts.length, removed: removals.length }
 	})
-	return { upserted: upserts.length, removed: transaction() }
 }
-
-export function listPhoneContacts(
-	devicePubkey: string,
-	db: DatabaseType = getUserStateHandle().db,
-): StoredPhoneContact[] {
-	return db
-		.prepare(
-			`SELECT * FROM phone_contacts WHERE device_pubkey = ?
-			 ORDER BY display_name COLLATE NOCASE, contact_id`,
-		)
-		.all(deviceKey(devicePubkey)) as StoredPhoneContact[]
+export function listPhoneContacts(devicePubkey: string, store = getPhoneContactStore()): StoredPhoneContact[] {
+	return store.metadata(deviceKey(devicePubkey)).map((row) => store.contact(devicePubkey, row.contact_id)!)
 }
-
 export function purgePhoneContactsForDevice(
 	devicePubkey: string,
-	db: DatabaseType = getUserStateHandle().db,
+	store = getPhoneContactStore(),
 ): { contacts: number; preferences: number } {
 	const device = deviceKey(devicePubkey)
-	const transaction = db.transaction(() => {
-		const contacts = db.prepare(`DELETE FROM phone_contacts WHERE device_pubkey = ?`).run(device).changes
-		const preferences = db
-			.prepare(`DELETE FROM phone_contact_preferences WHERE device_pubkey = ?`)
-			.run(device).changes
-		db.prepare(`DELETE FROM phone_contact_stage WHERE device_pubkey = ?`).run(device)
-		db.prepare(`DELETE FROM phone_contact_scan_batches WHERE device_pubkey = ?`).run(device)
-		db.prepare(`DELETE FROM phone_contact_scans WHERE device_pubkey = ?`).run(device)
-		return { contacts, preferences }
+	return store.atomic(() => {
+		const head = store.head(device)
+		if (!head) return { contacts: 0, preferences: 0 }
+		const rows = store.metadata(device),
+			prefs = store.preferences(device)
+		for (const row of store.files.metadata("links"))
+			if (typeof row.record_key === "string" && row.record_key.startsWith(device + ":"))
+				store.files.remove(recordPath("links", row.record_key) + "/meta.json")
+		store.files.remove(`${devicePath(device)}/preferences.json`)
+		for (const scan of store.scans(device)) {
+			store.clearBatches(device, scan.scan_id)
+			store.files.remove(scanPath(device, scan.scan_id))
+		}
+		const books = join(store.files.root, devicePath(device), "books")
+		for (const entry of readdirSync(books, { withFileTypes: true })) {
+			if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name))
+				throw new Error("Invalid contact book inventory")
+			store.files.cleanupBook(`${devicePath(device)}/books/${entry.name}`)
+		}
+		const generation = randomUUID()
+		store.files.write(`${devicePath(device)}/head.json`, { device_pubkey: device, generation, published_at: null })
+		store.files.write(`${bookPath(device, generation)}/inventory.json`, { schemaVersion: 1, count: 0 })
+		return { contacts: rows.length, preferences: prefs ? 1 : 0 }
 	})
-	return transaction()
 }
