@@ -266,13 +266,30 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		todos: {
-			list: (opts?: { done?: boolean; query?: string; archived?: boolean | "all" }) => {
+			list: (opts?: {
+				done?: boolean
+				query?: string
+				archived?: boolean | "all"
+				limit?: number
+				cursor?: string
+				displayQuery?: string
+				related?: boolean
+			}) => {
 				const search = new URLSearchParams()
 				if (opts?.done !== undefined) search.set("done", String(opts.done))
 				if (opts?.query) search.set("q", opts.query)
 				if (opts?.archived !== undefined) search.set("archived", String(opts.archived))
+				if (opts?.limit !== undefined) search.set("limit", String(opts.limit))
+				if (opts?.cursor) search.set("cursor", opts.cursor)
+				if (opts?.displayQuery) search.set("display_q", opts.displayQuery)
+				if (opts?.related) search.set("related", "1")
 				const query = search.size > 0 ? `?${search.toString()}` : ""
-				return request<{ todos: TodoItem[] }>(`/api/todos${query}`)
+				return request<{
+					todos: TodoItem[]
+					nextCursor?: string | null
+					related?: TodoItem[]
+					warnings?: string[]
+				}>(`/api/todos${query}`)
 			},
 			create: (input: TodoItemInput) => request<TodoItem>("/api/todos", jsonInit("POST", input)),
 			update: (id: number, patch: Partial<TodoItemInput>) =>

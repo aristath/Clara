@@ -1,3 +1,4 @@
+import type { TodoOutbox } from "../todos/outbox"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { errorMessage } from "@clara/shared"
 import { getUserStateHandle } from "$lib/server/core/user-db"
@@ -17,10 +18,7 @@ import { reconcileAutomationPhoneCommandRuns } from "./phone-command-runs"
 
 type DispatcherTimer = ReturnType<typeof setTimeout>
 
-export interface AutomationEventSource {
-	name: string
-	db: DatabaseType
-}
+export type AutomationEventSource = { name: string; db: DatabaseType } | { name: string; outbox: TodoOutbox }
 
 export interface AutomationEventDispatcherDependencies {
 	sources: () => AutomationEventSource[]
@@ -67,7 +65,8 @@ export function createAutomationEventDispatcher(
 		let delay = immediate ? 1 : deps.pollMs
 		for (const source of sources) {
 			try {
-				const next = nextAutomationEventAttemptAt(source.db)
+				const next =
+					"outbox" in source ? source.outbox.nextAttemptAt() : nextAutomationEventAttemptAt(source.db)
 				if (next !== null) delay = Math.min(delay, Math.max(1, next - now))
 			} catch (cause) {
 				deps.onError(`Automation outbox ${source.name} could not be scheduled: ${errorMessage(cause)}`)
@@ -106,21 +105,27 @@ export function createAutomationEventDispatcher(
 			}
 			for (const source of sources) {
 				try {
-					ensureAutomationEventOutbox(source.db)
-					const entries = pendingAutomationEvents(source.db, now, BATCH_SIZE)
+					if ("db" in source) ensureAutomationEventOutbox(source.db)
+					const entries =
+						"outbox" in source
+							? source.outbox.pending(now, BATCH_SIZE)
+							: pendingAutomationEvents(source.db, now, BATCH_SIZE)
 					batchWasFull ||= entries.length === BATCH_SIZE
 					for (const entry of entries) {
 						if (!active) break
 						try {
 							await deps.evaluate(entry.event)
-							markAutomationEventDelivered(source.db, entry.event.id, validTime(deps.now()))
+							if ("outbox" in source) source.outbox.delivered(entry.event.id, validTime(deps.now()))
+							else markAutomationEventDelivered(source.db, entry.event.id, validTime(deps.now()))
 						} catch (cause) {
 							const message = errorMessage(cause).trim().slice(0, 1_000) || "Unknown dispatch failure"
-							markAutomationEventFailed(source.db, entry.event.id, message, validTime(deps.now()))
+							if ("outbox" in source) source.outbox.failed(entry.event.id, message, validTime(deps.now()))
+							else markAutomationEventFailed(source.db, entry.event.id, message, validTime(deps.now()))
 							deps.onError(`Automation event ${entry.event.id} failed: ${message}`)
 						}
 					}
-					pruneAutomationEventOutbox(source.db, Math.max(0, now - deps.retentionMs))
+					if ("outbox" in source) source.outbox.prune(Math.max(0, now - deps.retentionMs))
+					else pruneAutomationEventOutbox(source.db, Math.max(0, now - deps.retentionMs))
 				} catch (cause) {
 					deps.onError(`Automation outbox ${source.name} failed: ${errorMessage(cause)}`)
 				}
@@ -190,7 +195,7 @@ function dispatcherDependencies(
 function defaultSources(): AutomationEventSource[] {
 	return [
 		{ name: "core", db: getUserStateHandle().db },
-		{ name: "todos", db: getTodoHandle().db },
+		{ name: "todos", outbox: getTodoHandle().outbox },
 		{ name: "calendar", db: getEventHandle().db },
 	]
 }

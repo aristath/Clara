@@ -14,7 +14,7 @@ vi.mock("$lib/server/core/paths", () => ({
 
 import { rmSync } from "node:fs"
 import { dispatchPipeWrite } from "./bridge"
-import { createTodoDb, __setTodoHandleForTests, type TodoHandle } from "$lib/server/todos/store"
+import { createTodoStore, __setTodoHandleForTests, type TodoHandle } from "$lib/server/todos/store"
 import { createEventDb, __setEventHandleForTests, type EventHandle } from "$lib/server/events/store"
 import { getUserStateHandle } from "$lib/server/core/user-db"
 
@@ -23,7 +23,7 @@ let todos: TodoHandle
 let events: EventHandle
 
 beforeAll(() => {
-	todos = createTodoDb(":memory:")
+	todos = createTodoStore(":memory:")
 	events = createEventDb(":memory:")
 	__setTodoHandleForTests(todos)
 	__setEventHandleForTests(events)
@@ -32,7 +32,7 @@ beforeAll(() => {
 afterAll(() => {
 	__setTodoHandleForTests(null)
 	__setEventHandleForTests(null)
-	todos.db.close()
+	todos.close()
 	events.db.close()
 	getUserStateHandle(USER).db.close()
 	rmSync(testPaths.root, { recursive: true, force: true })

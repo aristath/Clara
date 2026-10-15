@@ -203,11 +203,7 @@ export const todoTools: BuiltinTool[] = [
 					data: { id, found: false },
 				}
 			}
-			const nextItem = done
-				? (getTodoHandle()
-						.queryItems({ archived: "all" })
-						.find((candidate) => candidate.recurrenceParentId === id) ?? null)
-				: null
+			const nextItem = done ? getTodoHandle().getSuccessor(id) : null
 			return {
 				ok: true,
 				text: llmString(done ? "tool_results.todo_item.completed" : "tool_results.todo_item.reopened", { id }),
@@ -289,6 +285,8 @@ export const todoTools: BuiltinTool[] = [
 						query: { type: "string", description: "" },
 						done: { type: "boolean", description: "" },
 						archived: { type: "string", enum: ["active", "archived", "all"], description: "" },
+						limit: { type: "integer", minimum: 1, maximum: 500, description: "" },
+						cursor: { type: "string", description: "" },
 					},
 				},
 			},
@@ -297,14 +295,21 @@ export const todoTools: BuiltinTool[] = [
 			const query = optionalStringArg(args.query, "query")?.trim()
 			const done = Object.hasOwn(args, "done") ? optionalBooleanArg(args.done, "done") : undefined
 			const archived = optionalArchiveFilter(args.archived)
-			const items = getTodoHandle().queryItems({ query: query ?? "", done, archived })
+			const page = getTodoHandle().queryPage({
+				query: query ?? "",
+				done,
+				archived,
+				limit: optionalFiniteNumberArg(args.limit, "limit"),
+				cursor: optionalStringArg(args.cursor, "cursor"),
+			})
+			const items = page.items
 			return {
 				ok: true,
 				text: llmString("tool_results.todo_query.results", {
 					count: items.length,
 					results: items.map(formatItem).join("\n") || "(none)",
 				}),
-				data: { items: items.map(publicItem) },
+				data: { items: items.map(publicItem), next_cursor: page.nextCursor, warnings: page.warnings },
 			}
 		},
 	},

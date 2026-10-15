@@ -214,7 +214,7 @@ export function subscribeAutomationEventWake(listener: WakeListener): () => void
 	return () => wakeListeners.delete(listener)
 }
 
-function normalizedOutboxEvent(input: AutomationEvent): AutomationEvent {
+export function normalizedOutboxEvent(input: AutomationEvent): AutomationEvent {
 	if (!input || typeof input !== "object") throw new Error("automation_event_invalid")
 	const id = boundedText(input.id, MAX_EVENT_ID, "automation_event_id_invalid")
 	if (!EVENT_KINDS.has(input.kind)) throw new Error("automation_event_kind_invalid")
@@ -308,7 +308,7 @@ function retryDelayMs(attempts: number): number {
 	return Math.min(60 * 60_000, 1_000 * 2 ** Math.min(attempts - 1, 12))
 }
 
-function notifyWakeListeners(): void {
+export function notifyWakeListeners(): void {
 	for (const listener of wakeListeners) {
 		try {
 			listener()

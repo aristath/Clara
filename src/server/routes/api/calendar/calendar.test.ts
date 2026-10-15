@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { __setEventHandleForTests, createEventDb, type EventHandle } from "$lib/server/events/store"
-import { __setTodoHandleForTests, createTodoDb, type TodoHandle } from "$lib/server/todos/store"
+import { __setTodoHandleForTests, createTodoStore, type TodoHandle } from "$lib/server/todos/store"
 import { GET } from "./route"
 
 let events: EventHandle
@@ -8,7 +8,7 @@ let todos: TodoHandle
 
 beforeEach(() => {
 	events = createEventDb(":memory:")
-	todos = createTodoDb(":memory:")
+	todos = createTodoStore(":memory:")
 	__setEventHandleForTests(events)
 	__setTodoHandleForTests(todos)
 })
@@ -17,7 +17,7 @@ afterEach(() => {
 	__setEventHandleForTests(null)
 	__setTodoHandleForTests(null)
 	events.db.close()
-	todos.db.close()
+	todos.close()
 })
 
 function request(url: string) {
