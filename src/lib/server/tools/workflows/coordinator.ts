@@ -1,3 +1,4 @@
+import { JobStorageError } from "../jobs/records"
 import type { ToolJob, ToolJobStore, JobStatus } from "../jobs/store"
 import { terminalJobStatuses } from "../jobs/store"
 import type { ToolResult } from "../types"
@@ -24,7 +25,7 @@ export class WorkflowCoordinator {
 		readonly jobs: ToolJobStore,
 		private backend: WorkflowBackend,
 	) {
-		this.iterations = new WorkflowStore(jobs.db)
+		this.iterations = new WorkflowStore(jobs)
 	}
 	start(job: ToolJob): ToolResult {
 		parseWorkflow(job.name, job.args)
@@ -32,6 +33,9 @@ export class WorkflowCoordinator {
 	}
 	async poll(job: ToolJob, signal: AbortSignal): Promise<ToolResult | null> {
 		const spec = parseWorkflow(job.name, job.args)
+		// Queue acknowledgments are replay-safe even if a crash follows checkpoint publication.
+		for (const row of this.iterations.list(job.id))
+			if (terminalJobStatuses.includes(row.status)) this.backend.acknowledgeAgent?.(row)
 		for (const row of this.iterations.list(job.id).filter((item) => item.status === "running")) {
 			signal.throwIfAborted()
 			if (row.childId) {
@@ -51,11 +55,10 @@ export class WorkflowCoordinator {
 					)
 			} else {
 				const outcome = await this.backend.agentResult(job, row)
-				if (outcome)
-					this.jobs.db.transaction(() => {
-						this.iterations.finish(job.id, row.index, outcome.status, outcome.result)
-						this.backend.acknowledgeAgent?.(row)
-					})()
+				if (outcome) {
+					this.iterations.finish(job.id, row.index, outcome.status, outcome.result)
+					this.backend.acknowledgeAgent?.(row)
+				}
 			}
 		}
 		let rows = this.iterations.list(job.id)
@@ -131,7 +134,7 @@ export class WorkflowCoordinator {
 						if (["tool_job_wait", "tool_job_cancel"].includes(spec.body.tool))
 							this.jobs.assertNotAncestor(job.id, args.job_id)
 						const body = spec.body
-						this.jobs.db.transaction(() => {
+						{
 							const child = this.jobs.create({
 								name: body.tool,
 								args,
@@ -148,13 +151,13 @@ export class WorkflowCoordinator {
 								dependencies: options.depends_on ?? [],
 							})
 							this.iterations.link(job.id, row.index, { childId: child.id })
-						})()
+						}
 					} else {
 						const link = await this.backend.startAgent(job, row.index, spec.body, context, signal)
 						this.iterations.link(job.id, row.index, link)
 					}
 				} catch (error) {
-					if (signal.aborted) throw error
+					if (signal.aborted || error instanceof JobStorageError) throw error
 					this.iterations.finish(job.id, row.index, "failed", { ok: false, text: errorMessage(error) })
 					if (spec.onError === "stop") break
 				}

@@ -44,6 +44,9 @@ Start with the [documentation index](docs/README.md).
 - [Media library](docs/media-library.md): generated files, previews, rename, and deletion.
 - [Android](apps/clara-app/README.md): native companion setup and capability guides.
 
+Existing installations migrating job storage must follow the
+[tool-job cutover guide](docs/tool-job-storage.md) before starting the new build.
+
 ## Check changes
 
 ```sh

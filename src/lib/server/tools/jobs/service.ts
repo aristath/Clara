@@ -1,9 +1,13 @@
 import { RuntimeShutdownError } from "../../core/shutdown"
+import { readdir } from "node:fs/promises"
+import { existsSync } from "node:fs"
+import { join } from "node:path"
+import { USERS_DIR } from "../../core/paths"
 import { randomUUID } from "node:crypto"
 import { currentUserId, runWithUserContext, loadProfiles } from "../../core/users"
-import { getUserStateHandle } from "../../core/user-db"
+import { getToolJobStore } from "./runtime-store"
 import { ToolJobExecutor } from "./executor"
-import { ToolJobStore, type ToolJob, type JobOwner } from "./store"
+import { type ToolJob, type JobOwner } from "./store"
 import { normalizeOutcome, externalJobs } from "./outcome"
 import type { ToolResult } from "../types"
 import type { ExecutionMode } from "../execution-policy"
@@ -16,13 +20,16 @@ const executors = new Map<string, ToolJobExecutor>()
 const overrides = new Map<string, (signal: AbortSignal) => Promise<string | ToolResult>>()
 let timer: ReturnType<typeof setInterval> | null = null
 let stopping = false
+let initializing = false
+let profileRetry: ReturnType<typeof setTimeout> | undefined
 
 export function getToolJobExecutor(): ToolJobExecutor {
 	const userId = currentUserId()
 	let executor = executors.get(userId)
 	if (!executor) {
-		executor = new ToolJobExecutor(new ToolJobStore(getUserStateHandle().db), {
+		executor = new ToolJobExecutor(getToolJobStore(), {
 			canStart: (job) => {
+				if (initializing && job.resources.length) return false
 				const goal = job.owner.goalId ? getSessionGoal(job.owner.sessionId) : null
 				return goal?.id !== job.owner.goalId || goal?.status !== "paused"
 			},
@@ -68,7 +75,7 @@ export function getToolJobExecutor(): ToolJobExecutor {
 		})
 		executors.set(userId, executor)
 		void executor
-			.recover()
+			.recover(!initializing)
 			.catch((error: unknown) => console.error("Tool job recovery failed:", errorMessage(error)))
 	}
 	return executor
@@ -162,23 +169,59 @@ export function startToolJobs(): void {
 	const tick = () => {
 		for (const userId of executors.keys())
 			void runWithUserContext(userId, async () => {
-				await getToolJobExecutor().tick()
+				const executor = getToolJobExecutor()
+				await executor.recover(false)
+				await executor.tick()
 				const events = await import("../../chat/tool-job-failures")
 				events.dispatchToolFailures()
 			}).catch((error: unknown) => console.error("Tool job supervision failed:", errorMessage(error)))
 	}
 	timer = setInterval(tick, 1000)
 	timer.unref()
-	void loadProfiles()
-		.then((profiles) => {
-			if (stopping || !timer) return
-			for (const p of profiles) runWithUserContext(p.id, () => getToolJobExecutor())
-			tick()
-		})
-		.catch((error: unknown) => console.error("Tool job recovery failed:", errorMessage(error)))
+	const discover = () => {
+		if (stopping || !timer) return
+		initializing = true
+		void Promise.all([
+			loadProfiles(),
+			readdir(USERS_DIR, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+				if (error.code === "ENOENT") return []
+				throw error
+			}),
+		])
+			.then(([profiles, directories]) => {
+				if (stopping || !timer) return
+				const users = new Set(profiles.map((profile) => profile.id))
+				for (const directory of directories)
+					if (directory.isDirectory() && existsSync(join(USERS_DIR, directory.name, "tool-jobs")))
+						users.add(directory.name)
+				// Restore every user's reservations before allowing queued resource-consuming jobs.
+				for (const userId of users)
+					runWithUserContext(userId, () => {
+						try {
+							getToolJobExecutor().restoreReservations()
+						} catch (error) {
+							console.error("Tool job inventory recovery will retry:", errorMessage(error))
+						}
+					})
+			})
+			.catch((error: unknown) => {
+				console.error("Tool job profile recovery will retry:", errorMessage(error))
+				if (!stopping && timer) {
+					profileRetry = setTimeout(discover, 3000)
+					profileRetry.unref()
+				}
+			})
+			.finally(() => {
+				initializing = false
+				tick()
+			})
+	}
+	discover()
 }
 export async function stopToolJobs(): Promise<void> {
 	stopping = true
+	if (profileRetry) clearTimeout(profileRetry)
+	profileRetry = undefined
 	if (timer) clearInterval(timer)
 	timer = null
 	await Promise.allSettled([...executors.values()].map((e) => e.shutdown()))

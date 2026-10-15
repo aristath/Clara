@@ -1,5 +1,5 @@
-import type { Database } from "better-sqlite3"
-import type { JobStatus } from "../jobs/store"
+import { JobStorageError } from "../jobs/records"
+import type { JobStatus, ToolJobStore } from "../jobs/store"
 import type { ToolResult } from "../types"
 
 export interface Iteration {
@@ -11,82 +11,100 @@ export interface Iteration {
 	result: ToolResult | null
 	updatedAt: number
 }
-interface Row {
-	iteration: number
-	status: JobStatus
-	child_id: string | null
-	session_id: string | null
-	queue_id: number | null
-	result: string | null
-	updated_at: number
+interface IterationMetadata extends Omit<Iteration, "result"> {
+	resultPreview: ToolResult | null
+	hasResult: boolean
 }
 export class WorkflowStore {
-	constructor(readonly db: Database) {
-		db.exec(`CREATE TABLE IF NOT EXISTS workflow_iterations (
-			job_id TEXT NOT NULL, iteration INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'queued',
-			child_id TEXT, session_id TEXT, queue_id INTEGER, result TEXT, updated_at INTEGER NOT NULL,
-			PRIMARY KEY(job_id, iteration), FOREIGN KEY(job_id) REFERENCES tool_jobs(id)
-		)`)
-	}
+	constructor(readonly jobs: ToolJobStore) {}
 	count(jobId: string): number {
-		return (
-			this.db.prepare("SELECT count(*) AS count FROM workflow_iterations WHERE job_id=?").get(jobId) as {
-				count: number
-			}
-		).count
+		return this.jobs.files.iterationIds(jobId).length
+	}
+	private getMetadata(jobId: string, index: number): IterationMetadata | null {
+		const row = this.jobs.readCheckpoint<IterationMetadata>(jobId, `iterations/${index}/meta.json`)
+		if (
+			row &&
+			(row.index !== index ||
+				!["queued", "running", "pending", "succeeded", "failed", "cancelled", "unknown"].includes(row.status))
+		)
+			throw new JobStorageError("Invalid workflow checkpoint")
+		return row
+	}
+	getResult(jobId: string, index: number): ToolResult | null {
+		return this.jobs.readCheckpoint<ToolResult>(jobId, `iterations/${index}/result.json`)
+	}
+	private page(jobId: string, offset: number, limit: number): number[] {
+		const ids = this.jobs.files.iterationIds(jobId)
+		return ids.slice(offset, limit < 0 ? undefined : offset + limit)
 	}
 	list(jobId: string, offset = 0, limit = -1): Iteration[] {
-		const rows = this.db
-			.prepare("SELECT * FROM workflow_iterations WHERE job_id=? ORDER BY iteration LIMIT ? OFFSET ?")
-			.all(jobId, limit, offset) as Row[]
-		return rows.map((row) => ({
-			index: row.iteration,
-			status: row.status,
-			childId: row.child_id,
-			sessionId: row.session_id,
-			queueId: row.queue_id,
-			result: row.result ? (JSON.parse(row.result) as ToolResult) : null,
-			updatedAt: row.updated_at,
-		}))
+		return this.page(jobId, offset, limit).map((index) => {
+			const row = this.getMetadata(jobId, index)
+			if (!row) throw new JobStorageError("Workflow checkpoint unavailable")
+			const { resultPreview: _preview, hasResult, ...meta } = row
+			const result = hasResult ? this.getResult(jobId, index) : null
+			if (hasResult && !result) throw new JobStorageError("Workflow result unavailable")
+			return { ...meta, result }
+		})
 	}
-	/** Model-facing pages avoid loading complete large iteration blobs. */
 	contextPage(jobId: string, offset: number, limit: number): Iteration[] {
-		const rows = this.db
-			.prepare(
-				`SELECT iteration, status, child_id, session_id, queue_id, updated_at,
-			CASE WHEN length(result)>512 THEN json_object('ok', json(CASE WHEN json_extract(result,'$.ok') THEN 'true' ELSE 'false' END),
-			 'text', substr(json_extract(result,'$.text'),1,64),
-			 'data', json_object('output_omitted', json('true'), 'result_id', 'loop:' || job_id || ':' || iteration || ':result')) ELSE result END AS result
-			FROM workflow_iterations WHERE job_id=? ORDER BY iteration LIMIT ? OFFSET ?`,
-			)
-			.all(jobId, limit, offset) as Row[]
-		return rows.map((row) => ({
-			index: row.iteration,
-			status: row.status,
-			childId: row.child_id,
-			sessionId: row.session_id,
-			queueId: row.queue_id,
-			updatedAt: row.updated_at,
-			result: row.result ? (JSON.parse(row.result) as ToolResult) : null,
-		}))
+		return this.page(jobId, offset, limit).map((index) => {
+			const row = this.getMetadata(jobId, index)
+			if (!row) throw new JobStorageError("Workflow checkpoint unavailable")
+			const { resultPreview, hasResult: _hasResult, ...meta } = row
+			return { ...meta, result: resultPreview }
+		})
 	}
 	ensure(jobId: string, index: number): void {
-		this.db
-			.prepare("INSERT OR IGNORE INTO workflow_iterations(job_id, iteration, updated_at) VALUES(?,?,?)")
-			.run(jobId, index, Date.now())
+		if (!Number.isSafeInteger(index) || index < 0) throw new Error("Invalid workflow iteration")
+		if (this.getMetadata(jobId, index)) return
+		this.jobs.saveCheckpoint(jobId, {
+			[`iterations/${index}/meta.json`]: {
+				index,
+				status: "queued",
+				childId: null,
+				sessionId: null,
+				queueId: null,
+				hasResult: false,
+				resultPreview: null,
+				updatedAt: Date.now(),
+			},
+		})
 	}
 	link(jobId: string, index: number, link: { childId?: string; sessionId?: string; queueId?: number }): void {
-		this.db
-			.prepare(
-				"UPDATE workflow_iterations SET status='running', child_id=?, session_id=?, queue_id=?, updated_at=? WHERE job_id=? AND iteration=? AND status='queued'",
-			)
-			.run(link.childId ?? null, link.sessionId ?? null, link.queueId ?? null, Date.now(), jobId, index)
+		const row = this.getMetadata(jobId, index)
+		if (row?.status !== "queued") return
+		this.jobs.saveCheckpoint(jobId, {
+			[`iterations/${index}/meta.json`]: {
+				...row,
+				status: "running",
+				childId: link.childId ?? null,
+				sessionId: link.sessionId ?? null,
+				queueId: link.queueId ?? null,
+				updatedAt: Date.now(),
+			},
+		})
 	}
 	finish(jobId: string, index: number, status: JobStatus, result: ToolResult): void {
-		this.db
-			.prepare(
-				"UPDATE workflow_iterations SET status=?, result=?, updated_at=? WHERE job_id=? AND iteration=? AND status IN ('queued','running')",
-			)
-			.run(status, JSON.stringify(result), Date.now(), jobId, index)
+		const row = this.getMetadata(jobId, index)
+		if (!row || !["queued", "running"].includes(row.status)) return
+		const preview =
+			JSON.stringify(result).length > 512
+				? {
+						ok: result.ok,
+						text: result.text.slice(0, 64),
+						data: { output_omitted: true, result_id: `loop:${jobId}:${index}:result` },
+					}
+				: result
+		this.jobs.saveCheckpoint(jobId, {
+			[`iterations/${index}/meta.json`]: {
+				...row,
+				status,
+				updatedAt: Date.now(),
+				hasResult: true,
+				resultPreview: preview,
+			},
+			[`iterations/${index}/result.json`]: result,
+		})
 	}
 }

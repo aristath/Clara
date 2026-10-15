@@ -1,5 +1,5 @@
 import type OpenAI from "openai"
-import type { Database } from "better-sqlite3"
+import type { ToolJobStore } from "../tools/jobs/store"
 import { estimateRequestSafetyTokens, contextSafetyMargin } from "./context-budget"
 import { MODEL_RESULT_BYTES, boundedResultText } from "../tools/result-context"
 
@@ -8,7 +8,7 @@ type Message = OpenAI.Chat.ChatCompletionMessageParam
 /** Project executed tool arguments as observations; exact arguments stay in the job ledger/transcript. */
 export function boundModelToolMessages(
 	messages: Message[],
-	db: Database | undefined,
+	db: ToolJobStore | undefined,
 	sessionId: string,
 	budget = MODEL_RESULT_BYTES,
 ): Message[] {
@@ -20,11 +20,7 @@ export function boundModelToolMessages(
 			...message,
 			tool_calls: message.tool_calls.map((call) => {
 				if (call.type !== "function" || Buffer.byteLength(call.function.arguments) <= budget) return call
-				const row = db
-					?.prepare(
-						"SELECT id FROM tool_jobs WHERE call_id=? AND json_extract(owner, '$.sessionId')=? ORDER BY created_at DESC LIMIT 1",
-					)
-					.get(call.id, sessionId) as { id: string } | undefined
+				const row = db?.latestCall(call.id, sessionId)
 				return {
 					...call,
 					function: {

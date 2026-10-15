@@ -1,3 +1,4 @@
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { resetTestChatFiles } from "./file-test-support"
 import { fixtureAllRows } from ".//file-test-support"
 
@@ -5,7 +6,6 @@ import { chatStore } from ".//file-store"
 import { fixtureSession, fixtureMessage } from ".//file-test-support"
 import { beforeEach, expect, it, vi } from "vitest"
 import type { ToolJobMetadata } from "../tools/jobs/store"
-import { ToolJobStore } from "../tools/jobs/store"
 import { textContent, normalizeContent } from "@clara/shared"
 
 const mocks = vi.hoisted(() => ({
@@ -35,7 +35,7 @@ let messageId: number
 beforeEach(() => {
 	resetTestChatFiles(chatStore())
 	vi.clearAllMocks()
-	new ToolJobStore(mocks.handle.db)
+	getToolJobStore()
 	mocks.run = null
 	fixtureSession(chatStore(), "a", "a", 1, 1, null)
 	messageId = fixtureMessage(chatStore(), "a", "assistant", JSON.stringify(textContent("older step")), 1)

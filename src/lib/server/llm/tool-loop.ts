@@ -21,7 +21,7 @@ import { assertRequestBudget, boundModelToolMessages, responseReserve } from "..
 import { rollingContext } from "../chat/rolling-context"
 import { contextSafetyMargin } from "../chat/context-budget"
 import { fetchModelContextWindow } from "../integrations/llm"
-import { getUserStateHandle } from "../core/user-db"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { expandToolArguments } from "../tools/argument-paths"
 
 export type ToolLoopChunk =
@@ -130,7 +130,7 @@ export async function* streamWithTools(
 		if (memory) requestMessages.splice(1, 0, { role: "system", content: memory })
 		const bounded = boundModelToolMessages(
 			requestMessages,
-			opts?.toolCtx?.sessionId ? getUserStateHandle().db : undefined,
+			opts?.toolCtx?.sessionId ? getToolJobStore() : undefined,
 			opts?.toolCtx?.sessionId ?? "",
 			resultBudget,
 		)

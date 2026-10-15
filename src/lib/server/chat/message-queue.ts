@@ -1,4 +1,4 @@
-import { getUserStateHandle } from "../core/user-db"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { chatStore } from "./file-store"
 import { getChatRunRecord } from "../observability/chat-run-history"
 import {
@@ -15,7 +15,7 @@ import { chatSessionIsLocked, createChatSession, getChatSession } from "./sessio
 import { enqueueSteer, getChatRun, getSteerableChatRun, hasRunningChatRun, startPersistentChatRun } from "./runner"
 import type { ChatRunPhase } from "@clara/shared"
 import type { ChatRun } from "./run-state"
-import { ToolJobStore, terminalJobStatuses, type JobOwner } from "../tools/jobs/store"
+import { terminalJobStatuses, type JobOwner } from "../tools/jobs/store"
 import { GoalStore, goalIsOpen, type GoalResume } from "./goals"
 import { sessionIsLocked, parseSessionMetadata } from "./privacy"
 
@@ -139,7 +139,7 @@ export function trySteerChatMessage(input: QueueChatInput & { sessionId: string 
 	const receipt = queueChatMessage(input)
 	const message = chatStore().appendMessage(input.sessionId, "user", input.content, { requestId: input.requestId })
 	if (!message) throw new Error("Conversation is unavailable")
-	new GoalStore(getUserStateHandle().db).activateForUserReply(input.sessionId, message.id)
+	new GoalStore().activateForUserReply(input.sessionId, message.id)
 	updateQueueRecord(receipt.id, { status: "done", message_id: message.id, run_id: run.id })
 	enqueueSteer(run, { messageId: message.id, content: input.content })
 	return message.id
@@ -148,7 +148,7 @@ export function retryQueuedChatMessage(id: number, sessionId: string): boolean {
 	const row = queueRecord(id)
 	if (row?.session_id !== sessionId || row.status !== "failed") return false
 	const options = JSON.parse(row.options) as { resumeJobIds?: string[] }
-	const accepted = row.run_id ? new ToolJobStore(getUserStateHandle().db).recoveryJobs(row.run_id, sessionId) : []
+	const accepted = row.run_id ? getToolJobStore().recoveryJobs(row.run_id, sessionId) : []
 	const ids = [...new Set([...(options.resumeJobIds ?? []), ...accepted.map((job) => job.id)])]
 	if (ids.length) options.resumeJobIds = ids
 	return updateQueueRecord(id, { status: "queued", error: null, run_id: null, options: JSON.stringify(options) })
@@ -198,7 +198,7 @@ export async function processChatMessageQueue(): Promise<void> {
 			continue
 		workers.add(key)
 		try {
-			const db = getUserStateHandle().db
+			const db = getToolJobStore()
 			let options = JSON.parse(row.options) as Omit<NonNullable<JobOwner["continuation"]>, "agentId"> & {
 				agentId?: string | null
 				resumeJobIds?: string[]
@@ -234,7 +234,7 @@ export async function processChatMessageQueue(): Promise<void> {
 					workers.delete(key)
 					continue
 				}
-				const store = new ToolJobStore(db)
+				const store = db
 				const accepted = store.recoveryJobs(row.run_id, row.session_id)
 				options = { ...accepted[0]?.owner.continuation, ...options }
 				const ids = [...new Set([...(options.resumeJobIds ?? []), ...accepted.map((job) => job.id)])]
@@ -244,7 +244,7 @@ export async function processChatMessageQueue(): Promise<void> {
 				}
 			}
 			if (options.resumeJobIds?.length) {
-				const store = new ToolJobStore(db)
+				const store = db
 				const jobs = options.resumeJobIds.map((id) => store.recoveryStatus(id))
 				if (jobs.some((job) => !job))
 					throw new Error(
@@ -389,7 +389,7 @@ export function startChatMessageQueue(): void {
 
 /** Admit from saved job metadata, using the ordinary queue and its single-run guard. */
 function queueReadyGoals(): void {
-	const db = getUserStateHandle().db
+	const db = getToolJobStore()
 	const store = new GoalStore(db)
 	const rows = chatStore()
 		.sessions()
@@ -456,7 +456,7 @@ function queueReadyGoals(): void {
 }
 
 function finishInternalGoal(row: QueueRow, reason: string): void {
-	const db = getUserStateHandle().db
+	const db = getToolJobStore()
 	const store = new GoalStore(db)
 	try {
 		const goal = store.get(row.session_id)

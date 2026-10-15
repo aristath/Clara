@@ -2,10 +2,10 @@ import { chatStore } from "./file-store"
 import { queuedRecords } from "./queue-store"
 import { getChatRunRecord } from "../observability/chat-run-history"
 import { normalizeContent, imagePartFromAsset, type MessagePart } from "@clara/shared"
-import { getUserStateHandle } from "../core/user-db"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { getChatRun, emitRunParts } from "./run-state"
 import { getAsset } from "./assets"
-import { toolResultToText, type ToolResult } from "../tools/types"
+import { toolResultToText } from "../tools/types"
 import type { ToolJobMetadata } from "../tools/jobs/store"
 import { existingToolJobExecutor } from "../tools/jobs/service"
 import { emitActivity } from "../observability/activity"
@@ -15,7 +15,6 @@ import { currentUserId } from "../core/users"
 // eslint-disable-next-line @typescript-eslint/require-await -- Callers retain the asynchronous operation contract.
 export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	if (!job.owner.sessionId || !job.owner.messageId) return true
-	const handle = getUserStateHandle()
 	const row = chatStore()
 		.messages(job.owner.sessionId, { includeStreaming: true })
 		.find((message) => message.id === job.owner.messageId)
@@ -31,10 +30,7 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	if (!acknowledged && row.state === "streaming" && run?.status === "running") return false
 	if (job.mode === "wait" && run?.status === "running") return false
 	// Deferred or already-projected jobs do not need their potentially large result body.
-	const saved = handle.db.prepare("SELECT result FROM tool_jobs WHERE id = ?").get(job.id) as
-		| { result: string | null }
-		| undefined
-	const result = saved?.result ? (JSON.parse(saved.result) as ToolResult) : null
+	const result = getToolJobStore().getResult(job.id)
 	const text = result ? toolResultToText(result) : `Tool job ${job.status}.`
 	const parts: MessagePart[] = [
 		{

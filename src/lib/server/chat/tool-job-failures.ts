@@ -2,10 +2,9 @@ import { queuedRecords } from "./queue-store"
 import { existingToolJobExecutor } from "../tools/jobs/service"
 import { getChatSession, chatSessionIsLocked } from "./sessions"
 import { hasRunningChatRun, startPersistentChatRun } from "./runner"
-import { getUserStateHandle } from "../core/user-db"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import type { ChatRun } from "./run-state"
 import type OpenAI from "openai"
-import { ToolJobStore } from "../tools/jobs/store"
 import { currentUserId } from "../core/users"
 import { checkpointMessage, createToolCheckpoint } from "./tool-checkpoints"
 import { MODEL_RESULT_BYTES } from "../tools/result-context"
@@ -18,12 +17,12 @@ export function toolJobResumeMessages(
 	budget = MODEL_RESULT_BYTES,
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
 	if (!ids.length) return []
-	const store = existingToolJobExecutor()?.store ?? new ToolJobStore(getUserStateHandle().db)
-	const id = createToolCheckpoint(store.db, ids, sessionId, currentUserId())
+	const store = existingToolJobExecutor()?.store ?? getToolJobStore()
+	const id = createToolCheckpoint(store, ids, sessionId, currentUserId())
 	return [
 		{
 			role: "assistant",
-			content: checkpointMessage(store.db, id, sessionId, budget),
+			content: checkpointMessage(store, id, sessionId, budget),
 		},
 	]
 }
@@ -46,7 +45,7 @@ export function takeToolJobFailures(
 	const events = store.claimFailures(run.sessionId, run.id, ids)
 	if (!events.length) return { ids: [], messages: [] }
 	const id = createToolCheckpoint(
-		store.db,
+		store,
 		events.map((event) => event.jobId),
 		run.sessionId,
 		currentUserId(),
@@ -57,7 +56,7 @@ export function takeToolJobFailures(
 		messages: [
 			{
 				role: "assistant",
-				content: checkpointMessage(store.db, id, run.sessionId, budget),
+				content: checkpointMessage(store, id, run.sessionId, budget),
 			},
 		],
 	}
@@ -85,18 +84,17 @@ export function dispatchToolFailures(): void {
 		)
 		if (waitingUser) continue // The ordinary queued message will consume the event.
 		const events = store.failures(sessionId).filter((event) => {
-			const owner = store.db
-				.prepare("SELECT json_extract(owner,'$.goalId') AS goal_id FROM tool_jobs WHERE id=?")
-				.get(event.jobId) as { goal_id: string | null } | undefined
-			if (!owner?.goal_id) return true
+			const owner = store.getMetadata(event.jobId)?.owner
+			if (!owner?.goalId) return true
 			// Closed goal events need no new model response; the canonical job remains inspectable.
-			store.db.prepare("UPDATE tool_job_failures SET status='done' WHERE id=? AND status='queued'").run(event.id)
+			store.dismissFailure(event.id)
 			return false
 		})
 		if (!events.length) continue
-		const context = store.get(events[0].jobId)?.owner.continuation ?? {}
+		const context = store.getMetadata(events[0].jobId)?.owner.continuation ?? {}
 		const matching = events.filter(
-			(event) => JSON.stringify(store.get(event.jobId)?.owner.continuation ?? {}) === JSON.stringify(context),
+			(event) =>
+				JSON.stringify(store.getMetadata(event.jobId)?.owner.continuation ?? {}) === JSON.stringify(context),
 		)
 		const { completion } = startPersistentChatRun({
 			...context,

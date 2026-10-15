@@ -2,7 +2,8 @@ import { writeChatRecord } from "./file-records"
 import { afterEach } from "vitest"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { closeJobFiles } from "../tools/jobs/files"
+import { join, dirname } from "node:path"
 import { normalizeContent, type MessageRole } from "@clara/shared"
 import { FileChatStore, fileSessionRecord } from "./file-store"
 import { isInternalSessionMetadata } from "./internal-sessions"
@@ -93,6 +94,9 @@ export function fixtureRunRecord(
 }
 
 export function resetTestChatFiles(files: FileChatStore): void {
+	const jobs = join(dirname(files.directory), "tool-jobs")
+	closeJobFiles(jobs)
+	rmSync(jobs, { recursive: true, force: true })
 	for (const chat of files.list()) files.delete(chat.metadata.id)
 	for (const name of [".runs", ".queue", ".sync", ".live", ".message-sequence"])
 		rmSync(join(files.directory, name), { recursive: true, force: true })

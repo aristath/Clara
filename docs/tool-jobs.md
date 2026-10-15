@@ -34,7 +34,9 @@ different arguments is rejected. Do not resubmit an accepted action to poll it.
 
 ## Persistence, recovery, and delivery
 
-The user's `.state.sqlite` owns `tool_jobs` and `tool_job_failures`. Jobs retain
+The user's file-backed `tool-jobs/` directory owns the job ledger and durable
+failure/resume delivery state. See [storage and migration](tool-job-storage.md).
+Jobs retain
 owner/session/run, call identity, arguments, resource/dependency keys, result,
 external operation references, timestamps, and delivery state. Statuses are
 queued, running, pending, succeeded, failed, cancelled, or unknown.
@@ -94,7 +96,8 @@ Pending wait jobs finish before resumed dispatch, including on manual retry.
 
 `spawn_agent`, `foreach`, and `repeat` are persisted coordinators. They do not
 occupy ordinary tool-worker slots while awaiting their children. Iteration
-checkpoints live in `workflow_iterations`; tool children remain in `tool_jobs`.
+checkpoints live with the parent job under `iterations/`; tool children have
+separate job directories linked by their existing IDs.
 Agent bodies use worker conversations and the existing durable chat-message
 queue, including the normal tool orchestration, recovery, and rolling-context paths.
 

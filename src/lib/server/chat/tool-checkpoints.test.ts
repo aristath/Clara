@@ -1,9 +1,9 @@
+import { testJobStore, patchJob } from "../tools/jobs/test-support"
 import { chatStore } from "./file-store"
 import { fixtureSession, fixtureMessage } from "./file-test-support"
 
 import Database from "better-sqlite3"
 import { afterEach, describe, expect, it } from "vitest"
-import { ToolJobStore } from "../tools/jobs/store"
 import { WorkflowStore } from "../tools/workflows/store"
 import { boundedResultText, projectToolResult, resultContextBudget } from "../tools/result-context"
 import { readStoredToolResult, materializeToolResult } from "./tool-result-files"
@@ -24,7 +24,7 @@ afterEach(() => {
 function fixture() {
 	const db = new Database(":memory:")
 	databases.push(db)
-	const store = new ToolJobStore(db)
+	const store = testJobStore()
 	let seq = 0
 	const create = (name = "action", args: Record<string, unknown> = {}) =>
 		store.create({
@@ -41,52 +41,52 @@ function fixture() {
 
 describe("durable bounded tool context", () => {
 	it("scopes goal replay to the current goal and releases inspected unknown actions for replacement", () => {
-		const { db, store, create } = fixture()
+		const { store, create } = fixture()
 		const args = { prompt: "garden" }
 		const old = create("generate_image", args)
-		db.prepare("UPDATE tool_jobs SET owner=json_set(owner,'$.goalId','old-goal') WHERE id=?").run(old.id)
+		patchJob(store, old.id, { owner: { ...old.owner, goalId: "old-goal" } })
 		store.finish(old.id, "succeeded", { ok: true, text: "old.png" })
 		const goal = { id: "current-goal", resolved_job_ids: [] as string[] }
-		expect(reuseAcceptedToolJob(db, [old.id], "chat", "ari", "generate_image", args, goal)).toBeUndefined()
+		expect(reuseAcceptedToolJob(store, [old.id], "chat", "ari", "generate_image", args, goal)).toBeUndefined()
 		const unknown = create("generate_image", args)
-		db.prepare("UPDATE tool_jobs SET owner=json_set(owner,'$.goalId',?) WHERE id=?").run(goal.id, unknown.id)
+		patchJob(store, unknown.id, { owner: { ...unknown.owner, goalId: goal.id } })
 		store.finish(unknown.id, "unknown", { ok: false, text: "Inspect target first" })
 		expect(
-			reuseAcceptedToolJob(db, [old.id, unknown.id], "chat", "ari", "generate_image", args, goal)?.text,
+			reuseAcceptedToolJob(store, [old.id, unknown.id], "chat", "ari", "generate_image", args, goal)?.text,
 		).toContain("not resubmitted")
 		goal.resolved_job_ids.push(unknown.id)
 		expect(
-			reuseAcceptedToolJob(db, [old.id, unknown.id], "chat", "ari", "generate_image", args, goal),
+			reuseAcceptedToolJob(store, [old.id, unknown.id], "chat", "ari", "generate_image", args, goal),
 		).toBeUndefined()
 	})
 	it("combines restart and background events into one manifest under a small total budget", () => {
-		const { db, store, create } = fixture()
+		const { store, create } = fixture()
 		const ids: string[] = []
 		for (let i = 0; i < 40; i++) {
 			const job = create()
 			store.finish(job.id, i % 2 ? "succeeded" : "failed", { ok: !!(i % 2), text: "Saved outcome" })
 			ids.push(job.id)
 		}
-		const first = createToolCheckpoint(db, ids.slice(0, 30), "chat", "ari")
-		const second = createToolCheckpoint(db, ids.slice(20), "chat", "ari")
-		const combined = combineToolCheckpoints(db, [first, second], "chat", "ari")
-		expect(checkpointPage(db, combined, "chat").total).toBe(40)
-		expect(Buffer.byteLength(checkpointMessage(db, combined, "chat", 512))).toBeLessThanOrEqual(512)
-		expect(checkpointMessage(db, combined, "chat", 512)).toContain(combined)
-		expect(() => combineToolCheckpoints(db, [first, second], "other", "ari")).toThrow("does not belong")
+		const first = createToolCheckpoint(store, ids.slice(0, 30), "chat", "ari")
+		const second = createToolCheckpoint(store, ids.slice(20), "chat", "ari")
+		const combined = combineToolCheckpoints(store, [first, second], "chat", "ari")
+		expect(checkpointPage(store, combined, "chat").total).toBe(40)
+		expect(Buffer.byteLength(checkpointMessage(store, combined, "chat", 512))).toBeLessThanOrEqual(512)
+		expect(checkpointMessage(store, combined, "chat", 512)).toContain(combined)
+		expect(() => combineToolCheckpoints(store, [first, second], "other", "ari")).toThrow("does not belong")
 	})
 	it("references the originating task without inserting its body into checkpoint data", () => {
-		const { db, create } = fixture()
+		const { store, create } = fixture()
 		fixtureSession(chatStore(), "chat")
 		fixtureMessage(chatStore(), "chat", "user", "Original task")
 		const first = chatStore().messages("chat")[0].id
 		fixtureMessage(chatStore(), "chat", "user", "Later unrelated task")
 
 		const job = create()
-		db.prepare("UPDATE tool_jobs SET owner=json_set(owner,'$.messageId',?) WHERE id=?").run(first, job.id)
-		const id = createToolCheckpoint(db, [job.id], "chat", "ari")
-		expect(checkpointPage(db, id, "chat").task_message_id).toBe(first)
-		expect(checkpointMessage(db, id, "chat", 4_000)).not.toContain("Original task")
+		patchJob(store, job.id, { owner: { ...job.owner, messageId: first } })
+		const id = createToolCheckpoint(store, [job.id], "chat", "ari")
+		expect(checkpointPage(store, id, "chat").task_message_id).toBe(first)
+		expect(checkpointMessage(store, id, "chat", 4_000)).not.toContain("Original task")
 	})
 	it("recovers multi-megabyte results and arguments under one budget without copying output", async () => {
 		const { db, store, create } = fixture()
@@ -99,16 +99,16 @@ describe("durable bounded tool context", () => {
 			store.finish(job.id, "succeeded", { ok: true, text: "Already completed" })
 			ids.push(job.id)
 		}
-		const id = createToolCheckpoint(db, ids, "chat", "ari")
-		const message = checkpointMessage(db, id, "chat", resultContextBudget(250_000))
+		const id = createToolCheckpoint(store, ids, "chat", "ari")
+		const message = checkpointMessage(store, id, "chat", resultContextBudget(250_000))
 		expect(Buffer.byteLength(message)).toBeLessThanOrEqual(resultContextBudget(250_000))
 		expect(message).not.toContain(huge)
 		expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='tool_context_checkpoints'").get()).toBeUndefined()
-		const again = createToolCheckpoint(db, ids.toReversed(), "chat", "ari")
+		const again = createToolCheckpoint(store, ids.toReversed(), "chat", "ari")
 		expect(again).toBe(id)
 		acknowledgeToolCheckpoints([message])
-		expect(checkpointPage(db, id, "chat").previously_presented).toBe(true)
-		const raw = db.prepare("SELECT result FROM tool_jobs WHERE id=?").get(first.id) as { result: string }
+		expect(checkpointPage(store, id, "chat").previously_presented).toBe(true)
+		const raw = { result: JSON.stringify(store.getResult(first.id)) }
 		expect((JSON.parse(raw.result) as { data: { huge: string } }).data.huge).toBe(huge)
 		const materialized = materializeToolResult({
 			sessionId: "chat",
@@ -119,26 +119,26 @@ describe("durable bounded tool context", () => {
 		expect(materialized.file).toBeNull()
 		expect(Buffer.byteLength(materialized.contextResult)).toBeLessThanOrEqual(12_000)
 		expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='tool_result_files'").get()).toBeUndefined()
-		const page = await readStoredToolResult(`job:${first.id}:result`, "chat", db, "/tmp", 0, 16_000)
+		const page = await readStoredToolResult(`job:${first.id}:result`, "chat", store, "/tmp", 0, 16_000)
 		expect(Buffer.byteLength(page.text)).toBeLessThanOrEqual(10_976)
 		expect(page.data.nextOffset).not.toBeNull()
-		expect((await readStoredToolResult(`job:${first.id}:arguments`, "chat", db)).text).toContain("huge")
-		await expect(readStoredToolResult(`job:${first.id}:result`, "other", db)).rejects.toThrow("not available")
+		expect((await readStoredToolResult(`job:${first.id}:arguments`, "chat", store)).text).toContain("huge")
+		await expect(readStoredToolResult(`job:${first.id}:result`, "other", store)).rejects.toThrow("not available")
 	})
 
 	it("pages the entire action manifest, prioritizing failures and unknowns", async () => {
-		const { db, store, create } = fixture()
+		const { store, create } = fixture()
 		const ids: string[] = []
 		for (let i = 0; i < 150; i++) {
 			const job = create()
 			store.finish(job.id, i === 149 ? "unknown" : "succeeded", { ok: i !== 149, text: "Outcome" })
 			ids.push(job.id)
 		}
-		const id = createToolCheckpoint(db, ids, "chat", "ari")
+		const id = createToolCheckpoint(store, ids, "chat", "ari")
 		const seen: string[] = []
 		let offset = 0
 		do {
-			const page = await readStoredToolResult(id, "chat", db, "/tmp", offset)
+			const page = await readStoredToolResult(id, "chat", store, "/tmp", offset)
 			const data = JSON.parse(page.text) as { jobs: { job_id: string; status: string }[] }
 			if (!offset) expect(data.jobs[0].status).toBe("unknown")
 			seen.push(...data.jobs.map((job) => job.job_id))
@@ -147,30 +147,30 @@ describe("durable bounded tool context", () => {
 			offset = Number(page.data.nextOffset)
 		} while (offset < ids.length)
 		expect(new Set(seen)).toEqual(new Set(ids))
-		expect(() => createToolCheckpoint(db, ids, "chat", "another-user")).toThrow("does not belong")
+		expect(() => createToolCheckpoint(store, ids, "chat", "another-user")).toThrow("does not belong")
 	})
 
 	it("reuses completed and unknown actions with new provider call IDs across restarts", () => {
-		const { db, store, create } = fixture()
+		const { store, create } = fixture()
 		const job = create("send", { to: "person", body: "message" })
 		store.finish(job.id, "succeeded", { ok: true, text: "Message sent", data: { receipt: "exact-receipt" } })
 		for (let i = 0; i < 3; i++)
 			expect(
-				reuseAcceptedToolJob(db, [job.id], "chat", "ari", "send", { body: "message", to: "person" }),
+				reuseAcceptedToolJob(store, [job.id], "chat", "ari", "send", { body: "message", to: "person" }),
 			).toMatchObject({ ok: true, data: { receipt: "exact-receipt" }, resultId: `job:${job.id}:result` })
 		expect(store.list()).toHaveLength(1)
-		expect(reuseAcceptedToolJob(db, [job.id], "chat", "ari", "send", { body: "different" })).toBeUndefined()
+		expect(reuseAcceptedToolJob(store, [job.id], "chat", "ari", "send", { body: "different" })).toBeUndefined()
 		const unknown = create("charge", { amount: 100 })
 		store.finish(unknown.id, "unknown", { ok: false, text: "Disconnected after dispatch" })
-		expect(reuseAcceptedToolJob(db, [unknown.id], "chat", "ari", "charge", { amount: 100 })?.text).toContain(
+		expect(reuseAcceptedToolJob(store, [unknown.id], "chat", "ari", "charge", { amount: 100 })?.text).toContain(
 			"not resubmitted",
 		)
 	})
 
 	it("retains exact Unicode results through bounded pages and loop references", async () => {
-		const { db, create } = fixture()
+		const { store, create } = fixture()
 		const job = create("foreach")
-		const workflows = new WorkflowStore(db)
+		const workflows = new WorkflowStore(store)
 		const result = {
 			ok: true,
 			text: "Saved",
@@ -186,7 +186,7 @@ describe("durable bounded tool context", () => {
 		let full = "",
 			offset = 0
 		while (true) {
-			const page = await readStoredToolResult(id, "chat", db, "/tmp", offset)
+			const page = await readStoredToolResult(id, "chat", store, "/tmp", offset)
 			full += page.text
 			if (page.data.nextOffset == null) break
 			offset = Number(page.data.nextOffset)
@@ -197,7 +197,7 @@ describe("durable bounded tool context", () => {
 
 	it("bounds storage-failure output and identifies oversized essential request components", () => {
 		expect(Buffer.byteLength(boundedResultText("x".repeat(3_000_000), undefined, 2_000))).toBeLessThan(2_000)
-		const { db, create } = fixture()
+		const { store, create } = fixture()
 		const job = create("send", { body: "x".repeat(30_000) })
 		const projected = boundModelToolMessages(
 			[
@@ -213,7 +213,7 @@ describe("durable bounded tool context", () => {
 					],
 				},
 			],
-			db,
+			store,
 			"chat",
 			1_000,
 		)
@@ -225,17 +225,17 @@ describe("durable bounded tool context", () => {
 	})
 
 	it("marks only observed result versions, preserving awareness when a pending action finishes during inference", () => {
-		const { db, store, create } = fixture()
+		const { store, create } = fixture()
 		const job = create("pending")
-		const id = createToolCheckpoint(db, [job.id], "chat", "ari")
-		const observation = checkpointMessage(db, id, "chat", 4_000)
+		const id = createToolCheckpoint(store, [job.id], "chat", "ari")
+		const observation = checkpointMessage(store, id, "chat", 4_000)
 		const originalVersion = store.get(job.id)!.updatedAt
 		store.finish(job.id, "succeeded", { ok: true, text: "Completed later" })
 		// Force distinct versions independent of the test machine's clock granularity.
-		db.prepare("UPDATE tool_jobs SET updated_at=? WHERE id=?").run(originalVersion + 1, job.id)
+		patchJob(store, job.id, { updatedAt: originalVersion + 1 })
 		acknowledgeToolCheckpoints([observation])
-		expect((checkpointPage(db, id, "chat").jobs as { incorporated: number }[])[0].incorporated).toBe(0)
+		expect((checkpointPage(store, id, "chat").jobs as { incorporated: number }[])[0].incorporated).toBe(0)
 		acknowledgeToolCheckpoints([`Saved result: job:${job.id}:result; version=${originalVersion + 1}.`])
-		expect((checkpointPage(db, id, "chat").jobs as { incorporated: number }[])[0].incorporated).toBe(1)
+		expect((checkpointPage(store, id, "chat").jobs as { incorporated: number }[])[0].incorporated).toBe(1)
 	})
 })

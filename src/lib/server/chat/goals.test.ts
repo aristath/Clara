@@ -1,3 +1,5 @@
+import { patchJob } from "../tools/jobs/test-support"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { resetTestChatFiles } from "./file-test-support"
 import { chatStore } from ".//file-store"
 import { fixtureSession, fixtureMessage } from ".//file-test-support"
@@ -17,8 +19,8 @@ beforeEach(() => {
 	resetTestChatFiles(chatStore())
 	handle = createUserStateDb(":memory:")
 	for (const id of ["a", "b"]) fixtureSession(chatStore(), id, id, 1, 1, null)
-	store = new GoalStore(handle.db)
-	jobs = new ToolJobStore(handle.db)
+	store = new GoalStore(getToolJobStore())
+	jobs = getToolJobStore()
 })
 afterEach(() => handle.db.close())
 function goalJob(goalId: string, sessionId = "a") {
@@ -72,7 +74,7 @@ it.each(["queued", "running", "pending", "failed", "cancelled", "unknown"] as Jo
 	(status) => {
 		const goal = store.create("a", "Task", "Done")
 		const job = goalJob(goal.id)
-		handle.db.prepare("UPDATE tool_jobs SET status=? WHERE id=?").run(status, job.id)
+		patchJob(jobs, job.id, { status })
 		expect(() => store.complete("a", goal.id, "Done")).toThrow(/unfinished or unresolved/)
 		if (["failed", "cancelled", "unknown"].includes(status)) {
 			expect(() => store.update("a", goal.id, { resolved_job_ids: [job.id] })).toThrow(/Describe/)
@@ -124,15 +126,15 @@ it("survives a real database close/reopen with linkage and other metadata intact
 	let disk = createUserStateDb(path)
 	try {
 		fixtureSession(chatStore(), "saved", "saved", 1, 1, null)
-		const saved = new GoalStore(disk.db).create("saved", "Persistent", "Verified")
-		new GoalStore(disk.db).update("saved", saved.id, {
+		const saved = new GoalStore(getToolJobStore()).create("saved", "Persistent", "Verified")
+		new GoalStore(getToolJobStore()).update("saved", saved.id, {
 			status: "waiting",
 			wait_for: "user",
 			progress: "Need an answer",
 		})
 		disk.db.close()
 		disk = createUserStateDb(path)
-		expect(new GoalStore(disk.db).get("saved")).toMatchObject({
+		expect(new GoalStore(getToolJobStore()).get("saved")).toMatchObject({
 			id: saved.id,
 			status: "waiting",
 			progress: "Need an answer",

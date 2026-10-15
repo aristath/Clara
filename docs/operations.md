@@ -47,6 +47,14 @@ The current recognition configuration uses resident `Qwen3-ASR-1.7B` on CPU,
 pinned at `7278e1e70fe206f11671096ffdd38061171dd6e5`; TTS uses the 1.7B
 CustomVoice model with Sohee and delivery instructions. See [voice](voice.md).
 
+## Tool-job storage cutover
+
+Existing installations require the explicit [tool-job migration](tool-job-storage.md)
+before starting this build. Stop writers only after Clara's current work finishes;
+retain the original SQLite sources and keep the startup migration hold until
+verification succeeds. The guide covers rehearsal, commands, and rollback after
+new file-backed writes.
+
 ## Read-only diagnosis
 
 ### Intel GPU telemetry

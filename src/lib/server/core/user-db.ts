@@ -1,4 +1,5 @@
 import Database from "better-sqlite3"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { getNotificationStore } from "../notifications/store"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { join } from "node:path"
@@ -602,7 +603,10 @@ export function getUserStateHandle(userId = currentUserId()): UserStateHandle {
 			`Chat migration is required for ${cleanUserId}; run scripts/migrate-chats.mjs before starting Core`,
 		)
 	// Initialize the new user's file queue BEFORE creating any shared state database.
-	if (!existsSync(statePath)) getNotificationStore(cleanUserId).files.ensure()
+	if (!existsSync(statePath)) {
+		getNotificationStore(cleanUserId).files.ensure()
+		getToolJobStore(cleanUserId).files.ensure()
+	}
 	const handle = createUserStateDb(statePath, cleanUserId)
 	handles.set(cleanUserId, handle)
 

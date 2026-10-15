@@ -1,3 +1,4 @@
+import { getToolJobStore } from "./jobs/runtime-store"
 import { resetTestChatFiles } from "../chat/file-test-support"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession } from "../chat/file-test-support"
@@ -20,7 +21,7 @@ vi.mock("../core/user-db", async (original) => ({
 vi.mock("../chat/message-queue", () => ({ startChatMessageQueue: mocks.start }))
 vi.mock("./jobs/service", () => ({
 	dispatchToolJob: mocks.dispatch,
-	getToolJobExecutor: () => ({ cancel: mocks.cancel, store: new ToolJobStore(mocks.handle.db) }),
+	getToolJobExecutor: () => ({ cancel: mocks.cancel, store: getToolJobStore() }),
 }))
 beforeEach(async () => {
 	resetTestChatFiles(chatStore())
@@ -29,7 +30,7 @@ beforeEach(async () => {
 	mocks.handle = createUserStateDb(":memory:")
 	fixtureSession(chatStore(), "chat", "Chat", 1, 1, null)
 	mocks.dispatch.mockImplementation((input: Parameters<ToolJobStore["create"]>[0]) => {
-		const job = new ToolJobStore(mocks.handle.db).create(input)
+		const job = getToolJobStore().create(input)
 		return Promise.resolve({ ok: true, text: "Accepted", data: { job_id: job.id } })
 	})
 	mocks.cancel.mockResolvedValue({ status: "cancelled" })
@@ -75,7 +76,7 @@ it("exposes immediate goal controls, links accepted work, and preserves restart-
 		"create",
 		owner,
 	)
-	const store = new GoalStore(mocks.handle.db)
+	const store = new GoalStore(getToolJobStore())
 	const goal = store.get("chat")!
 	expect(goal.continuation).toEqual(owner.continuation)
 	expect(mocks.dispatch).not.toHaveBeenCalled()
@@ -105,10 +106,10 @@ it("exposes immediate goal controls, links accepted work, and preserves restart-
 
 it("starts new goal work instead of replaying an older goal's identical generation", async () => {
 	const tools = exposure()
-	const goals = new GoalStore(mocks.handle.db)
+	const goals = new GoalStore(getToolJobStore())
 	const first = goals.create("chat", "First image", "Verified image")
 	await tools.dispatch!("generate_image", { prompt: "garden" }, "first-image", owner)
-	const jobs = new ToolJobStore(mocks.handle.db)
+	const jobs = getToolJobStore()
 	const old = goals.jobs("chat")[0]
 	jobs.finish(old.id, "succeeded", { ok: true, text: "old.png" })
 	goals.complete("chat", first.id, "Verified old.png")
@@ -124,11 +125,11 @@ it.each(["failed", "cancelled", "unknown"] as const)(
 	"allows a replacement for an inspected/resolved %s job",
 	async (status) => {
 		const tools = exposure()
-		const goals = new GoalStore(mocks.handle.db)
+		const goals = new GoalStore(getToolJobStore())
 		const goal = goals.create("chat", "Image", "Verified image")
 		await tools.dispatch!("generate_image", { prompt: "garden" }, "original-image", owner)
 		const old = goals.jobs("chat")[0]
-		new ToolJobStore(mocks.handle.db).finish(old.id, status, { ok: false, text: "Original outcome" })
+		getToolJobStore().finish(old.id, status, { ok: false, text: "Original outcome" })
 		const recovery = { ...owner, recoveryJobIds: [old.id] }
 		const protectedResult = await tools.dispatch!("generate_image", { prompt: "garden" }, "inspect-first", recovery)
 		expect(typeof protectedResult === "string" ? protectedResult : protectedResult.ok).toBe(false)
@@ -155,7 +156,7 @@ it("respects permissions and cannot defer bookkeeping behind a GPU job", async (
 			tools.dispatch!("goal_create", { objective: "Task", done_when: "Done", _execution }, "create", owner),
 		).rejects.toThrow(/immediate/)
 	expect(mocks.dispatch).not.toHaveBeenCalled()
-	expect(new GoalStore(mocks.handle.db).get("chat")).toBeNull()
+	expect(new GoalStore(getToolJobStore()).get("chat")).toBeNull()
 })
 
 it("rejects invalid control input and tools without a persistent session", async () => {
@@ -163,7 +164,7 @@ it("rejects invalid control input and tools without a persistent session", async
 	await expect(create.execute({ objective: "Task", done_when: "Done" })).rejects.toThrow(/persistent/)
 	await expect(create.execute({ objective: " ", done_when: "Done" }, { sessionId: "chat" })).rejects.toThrow()
 	await create.execute({ objective: "Task", done_when: "Done" }, { sessionId: "chat" })
-	const goal = new GoalStore(mocks.handle.db).get("chat")!
+	const goal = new GoalStore(getToolJobStore()).get("chat")!
 	const update = goalTools.find((tool) => tool.name === "goal_update")!
 	await expect(update.execute({ goal_id: goal.id, status: ["active"] }, { sessionId: "chat" })).rejects.toThrow(
 		/Invalid/,

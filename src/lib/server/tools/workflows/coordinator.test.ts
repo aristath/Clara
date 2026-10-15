@@ -1,3 +1,4 @@
+import { testJobStore } from "../jobs/test-support"
 import Database from "better-sqlite3"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -19,7 +20,7 @@ function setup(
 ) {
 	const db = new Database(path)
 	databases.push(db)
-	const jobs = new ToolJobStore(db)
+	const jobs = testJobStore(path)
 	const workflow = new WorkflowCoordinator(jobs, backend)
 	return { jobs, workflow, db }
 }
@@ -340,4 +341,24 @@ it("preserves reasoning choices in spawn_agent and prompt loop specifications", 
 	}
 	for (const value of [12, {}, ""])
 		expect(() => parseWorkflow("spawn_agent", { prompt: "Task", reasoning_effort: value })).toThrow()
+})
+
+it("relinks an admitted child after interruption without creating another execution", async () => {
+	const { jobs, workflow } = setup()
+	const job = root(jobs, "foreach", { items: [1], body: { tool: "mutation" } })
+	workflow.iterations.ensure(job.id, 0)
+	const child = jobs.create({
+		name: "mutation",
+		args: {},
+		callId: "iteration:0",
+		mode: "wait",
+		owner: { ...job.owner, runId: job.id, messageId: undefined, parentJobId: job.id, parentIteration: 0 },
+		resources: [],
+		dependencies: [],
+	})
+	jobs.finish(child.id, "succeeded", { ok: true, text: "Already completed" })
+	await workflow.poll(job, signal)
+	expect(workflow.iterations.list(job.id)[0].childId).toBe(child.id)
+	expect(jobs.list()).toHaveLength(2)
+	expect(await workflow.poll(jobs.get(job.id)!, signal)).toMatchObject({ ok: true })
 })

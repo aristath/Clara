@@ -1,3 +1,5 @@
+import { jobResourceStateAvailable } from "./files"
+import { JobStorageError } from "./records"
 import { RuntimeShutdownError } from "../../core/shutdown"
 import { errorMessage } from "@clara/shared"
 import type { ToolResult } from "../types"
@@ -22,6 +24,8 @@ const resourceOwners = new Map<string, string>()
 export class ToolJobExecutor {
 	private active = new Map<string, { abort: AbortController; promise: Promise<void>; coordinator: boolean }>()
 	private stopped = false
+	private failuresRecovered = false
+	private interrupted = new Set<string>()
 	private pumping = false
 	private nextPoll = new Map<string, number>()
 	constructor(
@@ -30,21 +34,38 @@ export class ToolJobExecutor {
 		private concurrency = 8,
 	) {}
 
-	async recover(): Promise<void> {
-		this.store.recoverFailures()
-		for (const job of this.store.listMetadata(["running"])) {
-			if (this.backend.canResume?.(job)) {
-				this.store.requeue(job.id)
-				continue
-			}
-			// We cannot prove whether a remote mutation happened before the crash.
-			// Never replay a started action just because its completion was lost.
-			this.store.finish(job.id, "unknown", {
-				ok: false,
-				text: "Execution was interrupted; its external outcome is unknown. Inspect the target before repeating this action.",
-			})
+	restoreReservations(): void {
+		for (const job of this.store.listMetadata(["pending"]))
+			if (this.backend.holdPendingResources?.(job))
+				for (const key of job.resources) resourceOwners.set(key, job.id)
+	}
+	async recover(dispatch = true): Promise<void> {
+		if (!this.failuresRecovered) {
+			this.store.recoverFailures()
+			this.failuresRecovered = true
 		}
-		await this.tick()
+		for (const job of this.store.listMetadata(["running"])) {
+			if (this.active.has(job.id)) continue
+			this.interrupted.add(job.id)
+		}
+		for (const id of [...this.interrupted]) {
+			try {
+				const job = this.store.getMetadata(id)
+				if (job?.status === "running") {
+					if (this.backend.canResume?.(job)) this.store.requeue(id)
+					else
+						this.store.finish(id, "unknown", {
+							ok: false,
+							text: "Execution was interrupted; its external outcome is unknown. Inspect the target before repeating this action.",
+						})
+				}
+				this.interrupted.delete(id)
+			} catch (error) {
+				console.error(`Tool job ${id} recovery will retry:`, errorMessage(error))
+			}
+		}
+		this.restoreReservations()
+		if (dispatch) await this.tick()
 	}
 
 	async tick(): Promise<void> {
@@ -57,64 +78,82 @@ export class ToolJobExecutor {
 				if (this.backend.holdPendingResources?.(job))
 					for (const key of job.resources) resourceOwners.set(key, job.id)
 			for (const job of this.store.listMetadata(["queued", "pending"])) {
-				if (this.active.has(job.id)) continue
-				if (job.status === "queued" && this.backend.canStart?.(job) === false) continue
-				const coordinator = this.backend.isCoordinator?.(job) ?? false
-				if (
-					!coordinator &&
-					[...this.active.values()].filter((item) => !item.coordinator).length >= this.concurrency
-				)
-					continue
-				if (job.status === "pending" && (this.nextPoll.get(job.id) ?? 0) > Date.now()) continue
-				const dependencies = job.dependencies.map((id) => this.store.recoveryStatus(id))
-				if (
-					dependencies.some(
-						(dep) => !dep || (terminalJobStatuses.includes(dep.status) && dep.status !== "succeeded"),
+				try {
+					if (job.status === "queued" && job.resources.length && !jobResourceStateAvailable()) continue
+					if (this.active.has(job.id)) continue
+					if (job.status === "queued" && this.backend.canStart?.(job) === false) continue
+					const coordinator = this.backend.isCoordinator?.(job) ?? false
+					if (
+						!coordinator &&
+						[...this.active.values()].filter((item) => !item.coordinator).length >= this.concurrency
 					)
-				) {
-					this.store.finish(job.id, "failed", {
-						ok: false,
-						text: "A prerequisite tool job did not succeed; this action was not executed.",
-					})
-					continue
-				}
-				if (dependencies.some((dep) => dep?.status !== "succeeded")) continue
-				if (job.status === "queued" && job.resources.some((key) => resourceOwners.has(key))) {
-					let ancestor = job.owner.parentJobId ? this.store.getMetadata(job.owner.parentJobId) : null
-					let blockedByAncestor = false
-					while (ancestor) {
-						if (job.resources.some((key) => resourceOwners.get(key) === ancestor!.id))
-							blockedByAncestor = true
-						ancestor = ancestor.owner.parentJobId
-							? this.store.getMetadata(ancestor.owner.parentJobId)
-							: null
-					}
-					if (blockedByAncestor)
+						continue
+					if ((this.nextPoll.get(job.id) ?? 0) > Date.now()) continue
+					const dependencies = job.dependencies.map((id) => this.store.recoveryStatus(id))
+					if (
+						dependencies.some(
+							(dep) => !dep || (terminalJobStatuses.includes(dep.status) && dep.status !== "succeeded"),
+						)
+					) {
 						this.store.finish(job.id, "failed", {
 							ok: false,
-							text: "An ancestor job holds a resource required by this tool; executing it here would deadlock.",
+							text: "A prerequisite tool job did not succeed; this action was not executed.",
 						})
-					continue
+						continue
+					}
+					if (dependencies.some((dep) => dep?.status !== "succeeded")) continue
+					if (job.status === "queued" && job.resources.some((key) => resourceOwners.has(key))) {
+						let ancestor = job.owner.parentJobId ? this.store.getMetadata(job.owner.parentJobId) : null
+						let blockedByAncestor = false
+						while (ancestor) {
+							if (job.resources.some((key) => resourceOwners.get(key) === ancestor!.id))
+								blockedByAncestor = true
+							ancestor = ancestor.owner.parentJobId
+								? this.store.getMetadata(ancestor.owner.parentJobId)
+								: null
+						}
+						if (blockedByAncestor)
+							this.store.finish(job.id, "failed", {
+								ok: false,
+								text: "An ancestor job holds a resource required by this tool; executing it here would deadlock.",
+							})
+						continue
+					}
+					if (job.status === "queued" && !this.store.claim(job.id)) continue
+					if (job.status === "queued") for (const key of job.resources) resourceOwners.set(key, job.id)
+					const abort = new AbortController()
+					// Defer execution until the active entry exists, including for synchronous handlers.
+					const promise = Promise.resolve()
+						.then(async () => {
+							let fullJob: ToolJob
+							try {
+								const saved = this.store.get(job.id)
+								if (!saved) throw new JobStorageError("Tool job unavailable")
+								fullJob = saved
+							} catch (error) {
+								console.error("Tool job payload read will retry before execution:", errorMessage(error))
+								this.nextPoll.set(job.id, Date.now() + 3000)
+								if (job.status === "queued") await this.save(() => this.store.requeue(job.id))
+								return
+							}
+							return this.run(fullJob, abort.signal)
+						})
+						.finally(() => {
+							try {
+								this.release(job)
+							} catch (error) {
+								console.error("Tool resource release will retry:", errorMessage(error))
+							}
+							this.active.delete(job.id)
+							if (!this.stopped)
+								void this.tick().catch((e: unknown) =>
+									console.error("Tool queue dispatch failed:", errorMessage(e)),
+								)
+						})
+					this.active.set(job.id, { abort, promise, coordinator })
+				} catch (error) {
+					console.error(`Tool job ${job.id} scheduling will retry:`, errorMessage(error))
 				}
-				if (job.status === "queued" && !this.store.claim(job.id)) continue
-				if (job.status === "queued") for (const key of job.resources) resourceOwners.set(key, job.id)
-				const abort = new AbortController()
-				// Defer execution until the active entry exists, including for synchronous handlers.
-				const promise = Promise.resolve()
-					.then(() => {
-						const fullJob = this.store.get(job.id)
-						if (!fullJob) throw new Error("Tool job not found")
-						return this.run(fullJob, abort.signal)
-					})
-					.finally(() => {
-						this.release(job)
-						this.active.delete(job.id)
-						if (!this.stopped)
-							void this.tick().catch((e: unknown) =>
-								console.error("Tool queue dispatch failed:", errorMessage(e)),
-							)
-					})
-				this.active.set(job.id, { abort, promise, coordinator })
 			}
 			if (this.backend.deliver)
 				for (const job of this.store.undelivered()) {
@@ -135,7 +174,20 @@ export class ToolJobExecutor {
 		if (current?.status === "pending" && this.backend.holdPendingResources?.(current)) return
 		for (const key of job.resources) if (resourceOwners.get(key) === job.id) resourceOwners.delete(key)
 	}
+	private async save(write: () => unknown): Promise<void> {
+		for (;;) {
+			try {
+				write()
+				return
+			} catch (error) {
+				console.error("Tool job outcome save will retry without repeating execution:", errorMessage(error))
+				if (this.stopped) return
+				await new Promise<void>((resolve) => setTimeout(resolve, 3000))
+			}
+		}
+	}
 	private async run(job: ToolJob, signal: AbortSignal): Promise<void> {
+		let result: ToolResult
 		try {
 			if (job.status === "pending") {
 				if (!this.backend.poll) throw new Error("External job tracker is unavailable")
@@ -146,37 +198,55 @@ export class ToolJobExecutor {
 						console.error("External cancellation will be retried:", errorMessage(error))
 					}
 				}
-				const result = await this.backend.poll(job, signal)
-				if (result)
-					this.store.finish(
-						job.id,
-						resultJobStatus(result, this.store.getMetadata(job.id)?.cancelRequested === true),
-						result,
+				const polled = await this.backend.poll(job, signal)
+				if (polled)
+					await this.save(() =>
+						this.store.finish(
+							job.id,
+							resultJobStatus(polled, this.store.getMetadata(job.id)?.cancelRequested === true),
+							polled,
+						),
 					)
 				else this.nextPoll.set(job.id, Date.now() + 1000)
 				return
 			}
 			signal.throwIfAborted()
-			const result = await this.backend.execute(job, signal)
-			const external = result.ok ? (this.backend.track?.(job, result) ?? []) : []
-			if (external.length) this.store.pending(job.id, external, result)
-			else
-				this.store.finish(
-					job.id,
-					resultJobStatus(result, this.store.getMetadata(job.id)?.cancelRequested === true),
-					result,
-				)
+			result = await this.backend.execute(job, signal)
 		} catch (error) {
 			if (job.status === "pending" && signal.aborted) return
+			if (error instanceof JobStorageError && (job.status === "pending" || this.backend.canResume?.(job))) {
+				// Coordinator checkpoints/call identities make this retry resumable, never an arbitrary action replay.
+				if (job.status !== "pending") await this.save(() => this.store.requeue(job.id))
+				this.nextPoll.set(job.id, Date.now() + 3000)
+				return
+			}
 			if (
 				job.name === "run_playbook" &&
 				signal.reason instanceof RuntimeShutdownError &&
 				!this.store.getMetadata(job.id)?.cancelRequested
 			)
 				return
-			this.store.finish(job.id, signal.aborted ? "cancelled" : "failed", { ok: false, text: errorMessage(error) })
+			await this.save(() =>
+				this.store.finish(job.id, signal.aborted ? "cancelled" : "failed", {
+					ok: false,
+					text: errorMessage(error),
+				}),
+			)
+			return
 		}
+		// Once execution returned, retry only persistence. Never send a completed action through execute again.
+		const external = result.ok ? (this.backend.track?.(job, result) ?? []) : []
+		if (external.length) await this.save(() => this.store.pending(job.id, external, result))
+		else
+			await this.save(() =>
+				this.store.finish(
+					job.id,
+					resultJobStatus(result, this.store.getMetadata(job.id)?.cancelRequested === true),
+					result,
+				),
+			)
 	}
+
 	async wait(id: string, signal?: AbortSignal, timeoutMs?: number): Promise<ToolJob> {
 		const started = Date.now()
 		for (;;) {
@@ -230,8 +300,6 @@ export class ToolJobExecutor {
 		this.stopped = true
 		for (const item of this.active.values()) item.abort.abort(new RuntimeShutdownError())
 		await Promise.allSettled([...this.active.values()].map((item) => item.promise))
-		if (this.store.db.open)
-			for (const job of this.store.listMetadata())
-				for (const key of job.resources) if (resourceOwners.get(key) === job.id) resourceOwners.delete(key)
+		for (const [key, owner] of resourceOwners) if (this.store.getMetadata(owner)) resourceOwners.delete(key)
 	}
 }

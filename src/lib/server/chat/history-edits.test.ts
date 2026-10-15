@@ -1,3 +1,4 @@
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { afterEach, expect, it } from "vitest"
 import { chatStore } from "./file-store"
 import { createChatSession, appendChatMessage, replaceChatMessages, listChatSessions } from "./sessions"
@@ -14,8 +15,6 @@ import { deliverToolJob } from "./tool-job-delivery"
 import { runWithUserContext, currentUserId } from "../core/users"
 import { writeFileSync } from "node:fs"
 import type { ToolJobMetadata } from "../tools/jobs/store"
-import { ToolJobStore } from "../tools/jobs/store"
-import { getUserStateHandle } from "../core/user-db"
 const runs: ChatRun[] = []
 afterEach(() => {
 	for (const run of runs.splice(0))
@@ -42,7 +41,7 @@ it("preserves retained message identity, chronology, reactions, receipts and lat
 		const saved = chatStore().messages(session.id)
 		expect(saved[0]).toEqual(retained[0])
 		expect(saved[1].id).toBe(assistant.id)
-		new ToolJobStore(getUserStateHandle().db)
+		getToolJobStore()
 		expect(saved[1].content.parts).toContainEqual({ type: "text", text: "A newer result" })
 		await deliverToolJob({
 			id: "review-job",
