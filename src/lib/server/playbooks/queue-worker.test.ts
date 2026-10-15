@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { PlaybookRunInput, PlaybookRunPatch, WorkItem } from "../core/app-db"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 import { playbookContentHash } from "./hash"
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
+import { folderToPlaybookDefinition } from "./loader"
 
 const appHandle = vi.hoisted(() => ({
 	recoverInterruptedWorkItems: vi.fn(),
@@ -381,6 +385,38 @@ describe("playbook queue worker", () => {
 		expect(appHandle.finishWorkItem).toHaveBeenCalledWith("queued-run", "done", null)
 	})
 
+	it("rejects a cached capture under the old language prompt before replaying its saved calls", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "clara-memory-language-resume-"))
+		try {
+			cpSync(join(process.cwd(), "data/playbooks/capture-legacy-memory"), dir, { recursive: true })
+			const promptPath = join(dir, "prepare-memory.md")
+			const current = readFileSync(promptPath, "utf8")
+			writeFileSync(
+				promptPath,
+				current.replace("All generated writing must be in English", "Use the account's language"),
+			)
+			const definition = folderToPlaybookDefinition(dir, "capture-legacy-memory")
+			const oldHash = playbookContentHash(definition)
+			writeFileSync(promptPath, current)
+			const item = workItem({ id: "old-language-capture", playbookId: definition.id })
+			getPlaybookMock.mockReturnValue(definition)
+			appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
+			appHandle.markWorkItemRunning.mockReturnValue(item)
+			appHandle.getPlaybookRun.mockReturnValue({ id: item.id, playbookHash: oldHash, startedAt: 1234 })
+			appHandle.listPlaybookRunSteps.mockReturnValue([{ stepId: "orchestrator", status: "interrupted" }])
+			const { ensurePlaybookQueueStarted } = await loadQueueWorker()
+			await ensurePlaybookQueueStarted()
+			await settleQueueWorker()
+			expect(pumpRunMock).not.toHaveBeenCalled()
+			expect(appHandle.finishWorkItem).toHaveBeenCalledWith(
+				item.id,
+				"error",
+				"Playbook definition changed since this run started; cannot resume automatically",
+			)
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
 	it("rejects a changed tool path before replaying completed work", async () => {
 		const item = workItem({ id: "resume-path-change" })
 		const original: PlaybookDefinition = {

@@ -28,10 +28,20 @@ export interface MemoryReceipt {
 	replayed: boolean
 }
 
+/** Targeted guard for the reported Greek-output failure; not a general English-language detector. */
+function generatedText(value: unknown, field: string): string {
+	const result = text(value, field)
+	if (/\p{Script=Greek}/u.test(result))
+		throw new Error(
+			`${field} must be written in English; use Latin spellings for names (Greek script is not allowed)`,
+		)
+	return result
+}
+
 function stringList(value: unknown, field: string): string[] {
 	if (value === undefined) return []
 	if (!Array.isArray(value)) throw new Error(`${field} must be an array`)
-	return [...new Set(value.map((item) => text(item, field).trim()))]
+	return [...new Set(value.map((item, index) => generatedText(item, `metadata.${field}[${index}]`).trim()))]
 }
 function partialDate(value: unknown, field: string): string {
 	const date = text(value, field)
@@ -45,7 +55,7 @@ function partialDate(value: unknown, field: string): string {
 export function validateMetadata(value: unknown): MemoryMetadata {
 	const input = object(value, "metadata")
 	onlyKeys(input, ["title", "retelling", "event_date", "people", "activities", "topics", "tags"], "metadata")
-	const title = text(input.title, "title").trim()
+	const title = generatedText(input.title, "metadata.title").trim()
 	if (/[\r\n]/.test(title)) throw new Error("title must be a single line")
 	const metadata: MemoryMetadata = {
 		title,
@@ -54,16 +64,19 @@ export function validateMetadata(value: unknown): MemoryMetadata {
 		topics: stringList(input.topics, "topics"),
 		tags: stringList(input.tags, "tags"),
 	}
-	if (input.retelling !== undefined) metadata.retelling = text(input.retelling, "retelling")
+	if (input.retelling !== undefined) metadata.retelling = generatedText(input.retelling, "metadata.retelling")
 	if (input.event_date !== undefined && input.event_date !== null) {
 		const date = object(input.event_date, "event_date")
 		onlyKeys(date, ["description", "start", "end"], "event_date")
-		metadata.event_date = { description: text(date.description, "event_date.description") }
+		metadata.event_date = { description: generatedText(date.description, "metadata.event_date.description") }
 		if (date.start !== undefined) metadata.event_date.start = partialDate(date.start, "event_date.start")
 		if (date.end !== undefined) metadata.event_date.end = partialDate(date.end, "event_date.end")
 		const { start, end } = metadata.event_date
 		if (start && end && start > end && !start.startsWith(end)) throw new Error("event_date range is reversed")
 	}
+	metadata.tags.forEach((tag, index) => {
+		if (tag !== tag.toLowerCase()) throw new Error(`metadata.tags[${index}] must be lowercase English`)
+	})
 	return metadata
 }
 
