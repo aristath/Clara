@@ -1,4 +1,10 @@
+import { Agent } from "undici"
+
 export const SLM_MODEL = "qwen3.5-2b-mtp"
+
+// Full-context prefill can outlast fetch's default header timeout. The caller's
+// abort signal, rather than a short inference timer, controls cancellation.
+const slmDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
 
 export interface SlmOptions {
 	prompt: string
@@ -32,35 +38,23 @@ export async function releaseSlmForMedia(signal?: AbortSignal): Promise<void> {
 /** A stateless local inference call, with no tools, chat history, or automatic retry. */
 export async function callSlm(options: SlmOptions, signal?: AbortSignal): Promise<SlmResponse> {
 	signal?.throwIfAborted()
+	const request: RequestInit & { dispatcher: Agent } = {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(options),
+		signal,
+		dispatcher: slmDispatcher,
+	}
 	const response = await fetch(
 		`${(process.env.SLM_BASE_URL ?? "http://127.0.0.1:8897").replace(/\/$/, "")}/generate`,
-		{
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(options),
-			signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(120_000)]),
-		},
+		request,
 	)
-	const reader = response.body?.getReader()
-	if (!reader) throw new Error("Missing SLM response")
-	const chunks: Uint8Array[] = []
-	let size = 0
-	try {
-		for (;;) {
-			const { value, done } = await reader.read()
-			if (done) break
-			size += value.byteLength
-			if (size > 256 * 1024) throw new Error("SLM response exceeds 256 KiB")
-			chunks.push(value)
-		}
-	} finally {
-		await reader.cancel()
-	}
+	const body = await response.text()
 	if (!response.ok) {
 		if (response.status === 409) throw new Error("SLM or B60 is busy. Wait before trying again.")
-		throw new Error(`SLM backend HTTP ${response.status}: ${Buffer.concat(chunks).toString("utf8").slice(0, 500)}`)
+		throw new Error(`SLM backend HTTP ${response.status}: ${body.slice(0, 500)}`)
 	}
-	const data = JSON.parse(Buffer.concat(chunks).toString("utf8")) as SlmResponse
+	const data = JSON.parse(body) as SlmResponse
 	if (
 		data?.model !== SLM_MODEL ||
 		typeof data.output !== "string" ||

@@ -15,7 +15,7 @@ def request(data=None, path="/generate"):
     encoded = json.dumps(data).encode() if data is not None else None
     req = Request(BASE + path, data=encoded, headers={"Content-Type": "application/json"})
     try:
-        with urlopen(req, timeout=120) as response:
+        with urlopen(req, timeout=None) as response:
             return response.status, json.load(response)
     except HTTPError as error:
         return error.code, json.load(error)
@@ -70,7 +70,7 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             status, _ = request({"prompt": "Return anything."})
             assert status == 409, f"Busy GPU must reject inference: {path}"
-    status, _ = request({"prompt": "不" * 47000, "max_tokens": 64})
+    status, _ = request({"prompt": "不" * 262145, "max_tokens": 64})
     assert status == 502, "Context overflow must fail without silently removing evidence"
     idle()
     payload = json.dumps({"prompt": "Write a very long story.", "max_tokens": 4096}).encode()

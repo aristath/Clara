@@ -138,9 +138,18 @@ it("does not start a cancelled call and forwards cancellation during inference",
 	await expect(pending).rejects.toThrow("cancelled during inference")
 })
 
-it("bounds response bodies", async () => {
-	vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("x".repeat(262145))))
-	await expect(callBuiltinTool("call_slm", { prompt: "judge" })).rejects.toThrow(/exceeds/)
+it("preserves large prompts and answers without imposing an inference deadline", async () => {
+	const prompt = "word ".repeat(262000)
+	const output = "x".repeat(300000)
+	const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ ...answer, output }))
+	vi.stubGlobal("fetch", fetch)
+	const controller = new AbortController()
+	expect(await callBuiltinTool("call_slm", { prompt }, { signal: controller.signal })).toMatchObject({
+		data: { output },
+	})
+	const request = fetch.mock.calls[0][1]!
+	expect(JSON.parse(request.body as string)).toEqual({ prompt })
+	expect(request.signal).toBe(controller.signal)
 })
 
 it("releases idle model residency before media and rejects an unconfirmed handoff", async () => {
