@@ -1,3 +1,4 @@
+import { SourceOutputGuard } from "./source-output"
 import type OpenAI from "openai"
 import { errorMessage, isAbortError } from "@clara/shared"
 import { extractXmlToolCalls, stripXmlToolCalls } from "../llm/xml-tool-calls"
@@ -61,6 +62,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	let emittedContent = ""
 	let toolCalls: OpenAI.Chat.ChatCompletionChunk.Choice.Delta.ToolCall[] = []
 	let thinkWrapper = new ThinkTagWrapper()
+	let sourceGuard = new SourceOutputGuard()
 	let sawFirstToken = false
 	let lastUsage: ChatUsageSnapshot | null = null
 	let tokenSeq = input.tokenSeq
@@ -84,7 +86,9 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		})
 	}
 
-	const emitAssistantChunk = (text: string) => {
+	const emitAssistantChunk = (raw: string) => {
+		const text = sourceGuard.push(raw)
+		if (!text) return
 		assistantContent += text
 		emittedContent += text
 		emitRunText(input.run, text)
@@ -115,7 +119,10 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 				toolCalls = []
 				const tail = thinkWrapper.finalize()
 				if (tail) emitAssistantChunk(tail)
+				emitAssistantChunk(sourceGuard.finish())
+				sourceGuard = new SourceOutputGuard()
 				emitAssistantChunk(willRetry ? LOOP_RETRY_MARKER : LOOP_STOP_MARKER)
+				sourceGuard = new SourceOutputGuard()
 				thinkWrapper = new ThinkTagWrapper()
 			},
 		},
@@ -172,6 +179,11 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		if (isAbortError(err)) throw err
 		streamError = err
 	}
+
+	const remaining = sourceGuard.finish()
+	assistantContent += remaining
+	emittedContent += remaining
+	if (remaining) emitRunText(input.run, remaining)
 
 	emitChatActivity(input.run, "llm.request.finished", {
 		model: input.model,

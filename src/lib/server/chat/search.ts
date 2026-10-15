@@ -1,3 +1,4 @@
+import { reasoningSegments } from "./reasoning-text"
 import type { Settings } from "$lib/types/settings"
 import { chatStore, type FileChatStore } from "./file-store"
 import { sessionIsPrivate } from "./privacy"
@@ -11,15 +12,28 @@ export interface PreviousChatSearchResult {
 	sessionId: string
 	sessionName: string
 	createdAt: number
+	role: string
+	attachments: ReturnType<typeof messageAttachmentReferences>
 	score: number
 	snippet: string
 }
-/** Includes reasoning and exact tool data; search has no embedding or database dependency. */
-export function searchableMessageText(content: MessageContent): string {
+export function messageAttachmentReferences(content: MessageContent) {
 	return content.parts
+		.filter((part) => part.type === "image" || part.type === "audio" || part.type === "video")
+		.map((part) => ({ type: part.type, assetId: part.assetId, filename: part.filename, mimeType: part.mimeType }))
+}
+/** Shared conversation projection; archival reasoning and operations require explicit opt-in. */
+export function searchableMessageText(content: MessageContent, includeArchived = false, role = "assistant"): string {
+	return content.parts
+		.filter((part) => includeArchived || !["tool_call", "tool_result", "external_context"].includes(part.type))
 		.map((part) =>
 			part.type === "text"
-				? part.text
+				? includeArchived || role !== "assistant"
+					? part.text
+					: reasoningSegments(part.text, true)
+							.filter((segment) => segment.type === "MESSAGE")
+							.map((segment) => segment.body)
+							.join("")
 				: part.type === "tool_call"
 					? `${part.name} ${JSON.stringify(part.args)}`
 					: part.type === "tool_result"
@@ -34,7 +48,7 @@ export function searchableMessageText(content: MessageContent): string {
 export async function searchPreviousChats(
 	_settings: Settings,
 	query: string,
-	options: { limit?: number; files?: FileChatStore } = {},
+	options: { limit?: number; files?: FileChatStore; includeArchived?: boolean } = {},
 ): Promise<PreviousChatSearchResult[]> {
 	const words = [...new Set(query.toLocaleLowerCase().match(/[\p{L}\p{N}_-]+/gu) ?? [])]
 	if (!words.length) return []
@@ -49,7 +63,7 @@ export async function searchPreviousChats(
 			continue
 		for (const message of chat.messages) {
 			if (message.state !== "final" || message.kind === "summary") continue
-			const text = searchableMessageText(message.content),
+			const text = searchableMessageText(message.content, options.includeArchived, message.role),
 				lower = text.toLocaleLowerCase()
 			const matches = words.filter((word) => lower.includes(word))
 			if (!matches.length) continue
@@ -59,6 +73,8 @@ export async function searchPreviousChats(
 				sessionId: chat.metadata.id,
 				sessionName: chat.metadata.name,
 				createdAt: message.created_at,
+				role: message.role,
+				attachments: messageAttachmentReferences(message.content),
 				score: matches.length / words.length,
 				snippet: text.slice(start, start + 1200),
 			})
@@ -73,15 +89,18 @@ export function formatPreviousChatResults(results: PreviousChatSearchResult[]): 
 	if (!results.length) return llmString("tool_results.previous_chats.none")
 	const parts = results.map((result, index) => {
 		const date = formatLocalDateTime(result.createdAt)
-		return llmString("tool_results.previous_chats.item", {
-			index: index + 1,
-			date,
-			session_name: result.sessionName,
-			message_id: result.messageId,
-			session_id: result.sessionId,
-			score: result.score.toFixed(3),
-			snippet: result.snippet,
-		})
+		return (
+			`Speaker: ${result.role}\n` +
+			llmString("tool_results.previous_chats.item", {
+				index: index + 1,
+				date,
+				session_name: result.sessionName,
+				message_id: result.messageId,
+				session_id: result.sessionId,
+				score: result.score.toFixed(3),
+				snippet: result.snippet,
+			})
+		)
 	})
 	return [llmString("tool_results.previous_chats.heading"), "", ...parts].join("\n\n")
 }

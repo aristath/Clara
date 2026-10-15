@@ -4,7 +4,7 @@ import { searchPreviousChats, searchableMessageText } from "./search"
 import type { Settings } from "$lib/types/settings"
 
 describe("Markdown conversation recall", () => {
-	it("searches archived conversations, reasoning and complete tool arguments/results directly", async () => {
+	it("searches visible discussion by default and archives only on explicit request", async () => {
 		const files = testChatFiles()
 		fixtureSession(files, "old", "Old chat")
 		fixtureSessionChange(files, "old", { archived_at: 2 })
@@ -16,9 +16,15 @@ describe("Markdown conversation recall", () => {
 				{ type: "tool_result", id: "c", name: "book", result: "Confirmation: ferry42" },
 			],
 		})
-		expect(await searchPreviousChats({} as Settings, "ferry42", { files })).toMatchObject([{ sessionId: "old" }])
-		expect(await searchPreviousChats({} as Settings, "Naxos", { files })).toHaveLength(1)
-		expect(searchableMessageText(files.messages("old")[0].content)).toContain("Naxos booking")
+		expect(await searchPreviousChats({} as Settings, "ferry42", { files, includeArchived: true })).toMatchObject([
+			{ sessionId: "old" },
+		])
+		expect(await searchPreviousChats({} as Settings, "Naxos", { files })).toHaveLength(0)
+		expect(await searchPreviousChats({} as Settings, "Naxos", { files, includeArchived: true })).toHaveLength(1)
+		expect(await searchPreviousChats({} as Settings, "Done", { files })).toMatchObject([
+			{ role: "assistant", sessionId: "old" },
+		])
+		expect(searchableMessageText(files.messages("old")[0].content, true)).toContain("Naxos booking")
 	})
 	it("excludes private chats and unfinished responses", async () => {
 		const files = testChatFiles()

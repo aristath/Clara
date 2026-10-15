@@ -187,3 +187,19 @@ window and retry the same request; a rejection after streamed output is terminal
 Oversized tool outputs remain complete in the conversation file. Model projection
 uses bounded text and result references, and explicit history/result reads page
 through the full data. Retrieving a page does not authorize repeating the action.
+
+## Visible discussion and archival inspection
+
+`search_previous_chats` and `read_chat_messages` default to visible conversational
+content. Assistant reasoning and tool calls/results are excluded; literal user
+text and quoted code remain unchanged. Results include exact conversation and
+message identities, speaker and timestamp; message reads also return attachment
+references. Set `include_archived: true` to inspect reasoning and tool traces.
+Raw chat file tools retain literal file semantics for archive inspection.
+
+Runtime source headers are input-only annotations. A streaming output guard
+suppresses complete leading reserved source lines before broadcast and
+persistence, including lines fragmented across provider chunks. Quoted examples,
+fenced code, later references and malformed/incomplete candidates remain literal.
+Raw provider tokens remain available in diagnostic activity. Existing history
+and saved original accounts are not rewritten.

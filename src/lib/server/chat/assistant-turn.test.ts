@@ -59,6 +59,36 @@ describe("streamAssistantTurn", () => {
 		vi.clearAllMocks()
 	})
 
+	it("never streams or returns an echoed source header, but retains raw diagnostic tokens", async () => {
+		const header = '[clara_source session_id="chat" message_id=999]\n'
+		mocks.streamLoopProtectedChatCompletion.mockReturnValue(
+			chunkStream([
+				{ choices: [{ delta: { reasoning_content: "Thinking" } }] },
+				...[...(header + "Saved.")].map((content) => ({ choices: [{ delta: { content } }] })),
+			]),
+		)
+		const { streamAssistantTurn } = await import("./assistant-turn")
+		const result = await streamAssistantTurn({
+			run: fakeRun(),
+			client: {} as OpenAI,
+			model: "model",
+			messages: [],
+			tools: [],
+			requestIndex: 1,
+			signal: new AbortController().signal,
+			tokenSeq: 0,
+		})
+		expect(result.assistantContent).toBe("<think>Thinking</think>Saved.")
+		expect(result.emittedContent).toBe(result.assistantContent)
+		expect(mocks.emitRunText.mock.calls.map((call) => call[1] as string).join("")).toBe(result.assistantContent)
+		expect(
+			mocks.emitChatActivity.mock.calls
+				.filter((call) => call[1] === "llm.token")
+				.map((call) => (call[2] as { text: string }).text)
+				.join(""),
+		).toContain(header)
+	})
+
 	it("still recovers a complete XML call carried by a provider parser error", async () => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue({
 			async *[Symbol.asyncIterator]() {
