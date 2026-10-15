@@ -363,12 +363,37 @@ async function collectStateRows(
 			source: record.source,
 			created_at: record.createdAt,
 		}))
-	const todosRaw = todoDb.db
-		.prepare(
-			`SELECT t.*, (SELECT COALESCE(json_group_array(d.depends_on_id), '[]') FROM todo_dependencies d WHERE d.todo_id = t.id) AS dependency_ids
-			 FROM todo_items t ORDER BY t.sort_order, t.id`,
+	let todoRows: Record<string, unknown>[] | undefined
+	try {
+		todoRows = todoDb.snapshotItems().map((item) =>
+			mapTodo({
+				id: item.id,
+				title: item.title,
+				description: item.description,
+				done: item.done ? 1 : 0,
+				priority: item.priority,
+				tags: JSON.stringify(item.tags),
+				due_at: item.dueAt === null ? null : JSON.stringify(item.dueAt),
+				metadata: JSON.stringify(item.metadata),
+				sort_order: item.sortOrder,
+				dependency_ids: JSON.stringify(item.dependencyIds),
+				created_at: item.createdAt,
+				updated_at: item.updatedAt,
+				completed_at: item.completedAt,
+				archived_at: item.archivedAt,
+				recurrence: item.recurrence === null ? null : JSON.stringify(item.recurrence),
+				recurrence_series_id: item.recurrenceSeriesId,
+				recurrence_parent_id: item.recurrenceParentId,
+				recurrence_index: item.recurrenceIndex,
+			}),
 		)
-		.all() as Record<string, unknown>[]
+	} catch (error) {
+		console.warn(
+			"Todo sync deferred until a complete snapshot is readable:",
+			error instanceof Error ? error.message : "storage unavailable",
+		)
+	}
+
 	const events = eventDb.db.prepare(`SELECT * FROM event_items ORDER BY id`).all() as Record<string, unknown>[]
 	let identityRows: Record<string, unknown>[] | undefined
 	try {
@@ -427,7 +452,7 @@ async function collectStateRows(
 
 	return {
 		sessions,
-		todos: todosRaw.map(mapTodo),
+		...(todoRows ? { todos: todoRows } : {}),
 		events: events.map(mapEvent),
 		...(identityRows ? { identity: identityRows } : {}),
 		settings: [redactedSettings(settings)],

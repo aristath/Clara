@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { __setTodoHandleForTests, createTodoDb, type TodoHandle } from "../todos/store"
+import { __setTodoHandleForTests, createTodoStore, type TodoHandle } from "../todos/store"
 import { todoTools } from "./todos"
 import { callBuiltinTool } from "./registry"
 
@@ -13,13 +13,13 @@ function tool(name: string) {
 
 describe("todo tools", () => {
 	beforeEach(() => {
-		todo = createTodoDb(":memory:")
+		todo = createTodoStore(":memory:")
 		__setTodoHandleForTests(todo)
 	})
 
 	afterEach(() => {
 		__setTodoHandleForTests(null)
-		todo.db.close()
+		todo.close()
 	})
 
 	it("adds a todo with priority, tags, and a due date", async () => {
@@ -114,6 +114,19 @@ describe("todo tools", () => {
 			ok: true,
 			data: { items: [expect.objectContaining({ id: 1, title: "Buy milk" })] },
 		})
+	})
+
+	it("exposes continuation and keeps internal relationship fields out of model results", async () => {
+		for (let i = 0; i < 3; i++) todo.createItem({ title: `Page ${i}`, tags: ["match"] })
+		const first = await tool("todo_query").execute({ query: "match", limit: 2 })
+		if (typeof first === "string") throw new Error("Expected a structured todo result")
+		const data = first.data as { items: { id: number }[]; next_cursor: string; warnings: string[] }
+		expect(data.items.map((item) => item.id)).toEqual([1, 2])
+		expect(data.next_cursor).toBeTypeOf("string")
+		expect(data.items[0]).not.toHaveProperty("dependentIds")
+		expect(data.items[0]).not.toHaveProperty("successorId")
+		const second = await tool("todo_query").execute({ query: "match", limit: 2, cursor: data.next_cursor })
+		expect(second).toMatchObject({ data: { items: [{ id: 3 }], next_cursor: null, warnings: [] } })
 	})
 
 	it("shows, changes, and removes todos", async () => {

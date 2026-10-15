@@ -1,3 +1,4 @@
+import { todoMatchesDisplaySearch } from "@clara/shared"
 import {
 	closestCenter,
 	DndContext,
@@ -17,7 +18,7 @@ import {
 import { CSS } from "@dnd-kit/utilities"
 import { useComputedColorScheme } from "@mantine/core"
 import type { EventDateParts, TodoItem, TodoItemInput } from "@clara/shared"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
 import { Archive, ArchiveRestore, Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { FormEvent, type CSSProperties, useState } from "react"
 import { clara } from "../client"
@@ -103,20 +104,7 @@ export function todoIsBlocked(todo: TodoItem, todoById: Map<number, TodoItem>): 
 	return !todo.done && todo.dependencyIds.some((id) => !todoById.get(id)?.done)
 }
 
-export function todoMatchesSearch(todo: TodoItem, query: string): boolean {
-	const needle = query.trim().toLocaleLowerCase()
-	if (!needle) return true
-	return [
-		todo.title,
-		todo.description,
-		todo.tags.join(" "),
-		dueAtToDateInput(todo.dueAt),
-		dueAtToTimeInput(todo.dueAt),
-	]
-		.join(" ")
-		.toLocaleLowerCase()
-		.includes(needle)
-}
+export const todoMatchesSearch = todoMatchesDisplaySearch
 
 export function todoDisplayOrder(
 	todos: TodoItem[],
@@ -381,13 +369,55 @@ function SortableTodoRow({ todo, graph, blockedBy, reorderable, onToggle, onEdit
 
 export function TodosView() {
 	const queryClient = useQueryClient()
-	const todosQuery = useQuery({ queryKey: TODOS_KEY, queryFn: () => clara.todos.list({ archived: "all" }) })
-	const todos = todosQuery.data?.todos ?? []
-	const todoById = new Map(todos.map((todo) => [todo.id, todo]))
-	const graph = dependencyGraph(todos)
-
 	const [section, setSection] = useState<TodoSection>("open")
 	const [search, setSearch] = useState("")
+	// The editor and dependency graph need the active set; archive bodies stay lazy.
+	const todosQuery = useQuery({
+		queryKey: TODOS_KEY,
+		refetchInterval: (query) => (query.state.error || query.state.data?.warnings.length ? 3000 : false),
+		queryFn: async () => {
+			const items = new Map<number, TodoItem>(),
+				related = new Map<number, TodoItem>(),
+				warnings: string[] = []
+			let cursor: string | undefined
+			do {
+				const page = await clara.todos.list({ archived: false, limit: 500, cursor, related: true })
+				for (const item of page.todos) items.set(item.id, item)
+				for (const item of page.related ?? []) related.set(item.id, item)
+				warnings.push(...(page.warnings ?? []))
+				cursor = page.nextCursor ?? undefined
+			} while (cursor)
+			return { todos: [...items.values()], related: [...related.values()], warnings }
+		},
+	})
+	const archiveQuery = useInfiniteQuery({
+		queryKey: [...TODOS_KEY, "archive", search],
+		enabled: section === "archived",
+		refetchInterval: (query) =>
+			query.state.error || query.state.data?.pages.some((page) => page.warnings?.length) ? 3000 : false,
+		initialPageParam: undefined as string | undefined,
+		queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+			clara.todos.list({ archived: true, limit: 100, cursor: pageParam, displayQuery: search, related: true }),
+		getNextPageParam: (page) => page.nextCursor ?? undefined,
+	})
+	const todos = [
+		...new Map(
+			[...(todosQuery.data?.todos ?? []), ...(archiveQuery.data?.pages.flatMap((page) => page.todos) ?? [])].map(
+				(item) => [item.id, item],
+			),
+		).values(),
+	]
+	const related = [
+		...(todosQuery.data?.related ?? []),
+		...(archiveQuery.data?.pages.flatMap((page) => page.related ?? []) ?? []),
+	]
+	const todoById = new Map([...related, ...todos].map((todo) => [todo.id, todo]))
+	const graph = dependencyGraph([...todoById.values()])
+	const storageWarnings = [
+		...(todosQuery.data?.warnings ?? []),
+		...(archiveQuery.data?.pages.flatMap((page) => page.warnings ?? []) ?? []),
+	]
+
 	const [editingId, setEditingId] = useState<number | null>(null)
 	const [title, setTitle] = useState("")
 	const [description, setDescription] = useState("")
@@ -571,7 +601,7 @@ export function TodosView() {
 		activeParentId: overviewById.get(todo.id)?.activeParentId ?? null,
 	}))
 	const canReorder = section === "open" && !search.trim()
-	const dependencyOptions = todos.filter(
+	const dependencyOptions = [...todoById.values()].filter(
 		(todo) => todo.id !== editingId && (todo.archivedAt === null || dependencyIds.includes(todo.id)),
 	)
 	const editedTodo = editingId === null ? null : (todoById.get(editingId) ?? null)
@@ -670,6 +700,15 @@ export function TodosView() {
 				className="todo-search"
 			/>
 
+			{storageWarnings.length > 0 ? (
+				<div role="alert" className="status-banner error">
+					Some todos could not be read. Their files are preserved; retry after storage recovers.
+				</div>
+			) : null}
+			{section === "archived" && archiveQuery.isPending ? <LoadingPane label="Loading archived todos" /> : null}
+			{section === "archived" && archiveQuery.isError ? (
+				<ErrorPane error={archiveQuery.error} onRetry={() => void archiveQuery.refetch()} />
+			) : null}
 			{notice ? (
 				<div
 					className={`status-banner${notice.error ? " error" : ""}`}
@@ -721,6 +760,11 @@ export function TodosView() {
 				</DndContext>
 			)}
 
+			{section === "archived" && archiveQuery.hasNextPage ? (
+				<Button disabled={archiveQuery.isFetchingNextPage} onClick={() => void archiveQuery.fetchNextPage()}>
+					Load more archived todos
+				</Button>
+			) : null}
 			<Sheet
 				opened={formOpen}
 				onClose={() => setFormOpen(false)}

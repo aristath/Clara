@@ -20,7 +20,10 @@ semantic memory. Schemas: [event tools](../src/lib/server/tools/events.ts).
 
 ## Todos
 
-[todos/store.ts](../src/lib/server/todos/store.ts) owns `~/.clara/todos.sqlite`.
+[todos/store.ts](../src/lib/server/todos/store.ts) owns shared per-task JSON files
+under `~/.clara/shared/todos/`. Unarchived tasks live in `active/<id>.json`;
+archived tasks live in `archived/<UTC-archive-year>/<id>.json`. Completion does
+not archive a task. IDs remain stable when moving between directories.
 Todos retain completion, description, priority, ordered tags, manual order,
 due date/recurrence, reminders, and dependencies. Completing a todo with unfinished
 dependencies fails instead of marking it done.
@@ -28,6 +31,16 @@ dependencies fails instead of marking it done.
 Tools are `todo_add`, `todo_change`, `todo_complete`, `todo_remove`, `todo_show`,
 and `todo_query`. The [tool schemas](../src/lib/server/tools/todos.ts) define
 structured due dates, recurrence, filters, and valid priority values.
+
+`todo_query` and `GET /api/todos` return paginated results, defaulting to 100 and
+allowing up to 500 tasks per page. Continue with `next_cursor` (tools) or
+`nextCursor` (HTTP) as `cursor`, retaining the same filters. HTTP filters are
+`q`, `done`, and `archived`; `display_q` retains the web UI's literal search,
+and `related=1` includes the referenced dependency graph separately. Partial
+read warnings are explicit. The UI loads the active graph on entry, fetches
+archived pages only on demand, and offers **Load more archived todos**.
+
+See [todo storage and migration](todo-storage.md) for recovery and cutover.
 
 ## Combined calendar and phone providers
 

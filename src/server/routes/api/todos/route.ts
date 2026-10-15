@@ -13,7 +13,43 @@ export function GET({ url }: RequestEvent) {
 	const done = doneParam === null ? undefined : doneParam === "true"
 	const archived =
 		archivedParam === null || archivedParam === "false" ? false : archivedParam === "true" ? true : "all"
-	return json({ todos: getTodoHandle().queryItems({ query, done, archived }) })
+	try {
+		const page = getTodoHandle().queryPage({
+			query,
+			displayQuery: url.searchParams.get("display_q") ?? undefined,
+			done,
+			archived,
+			limit: url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : undefined,
+			cursor: url.searchParams.get("cursor") ?? undefined,
+		})
+		const related = new Map<number, ReturnType<ReturnType<typeof getTodoHandle>["getItem"]>>()
+		if (url.searchParams.get("related") === "1") {
+			const seen = new Set(page.items.map((item) => item.id))
+			const pending = page.items.flatMap((item) => item.dependencyIds)
+			while (pending.length) {
+				const id = pending.pop()!
+				if (seen.has(id)) continue
+				seen.add(id)
+				try {
+					const dependency = getTodoHandle().getItem(id)
+					if (dependency) {
+						related.set(id, dependency)
+						pending.push(...dependency.dependencyIds)
+					} else page.warnings.push(`Dependency ${id} is unavailable`)
+				} catch {
+					page.warnings.push(`Dependency ${id} is unavailable`)
+				}
+			}
+		}
+		return json({
+			todos: page.items,
+			nextCursor: page.nextCursor,
+			warnings: page.warnings,
+			related: [...related.values()],
+		})
+	} catch (cause) {
+		error(400, errorMessage(cause, "Unable to list todos"))
+	}
 }
 
 export async function POST({ request }: RequestEvent) {

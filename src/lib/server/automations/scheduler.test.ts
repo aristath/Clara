@@ -2,10 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createUserStateDb } from "$lib/server/core/user-db"
 import { createEventDb, type EventHandle } from "$lib/server/events/store"
-import { createTodoDb, type TodoHandle } from "$lib/server/todos/store"
+import { createTodoStore, type TodoHandle } from "$lib/server/todos/store"
 import { linkClaraEventToPhoneCalendar } from "$lib/server/phone-calendar/sync"
 import { configurePhoneCalendars } from "$lib/server/phone-calendar/store"
-import { pendingAutomationEvents } from "./event-outbox"
 import { createAutomationStore, type AutomationStore } from "./store"
 import { createAutomationScheduler, type AutomationScheduler } from "./scheduler"
 import type { AutomationEvent } from "./evaluator"
@@ -24,7 +23,7 @@ describe("automation time scheduler", () => {
 		vi.useFakeTimers()
 		db = createUserStateDb(":memory:").db
 		store = createAutomationStore(db)
-		todos = createTodoDb(":memory:")
+		todos = createTodoStore(":memory:")
 		calendar = createEventDb(":memory:")
 		events = []
 	})
@@ -32,7 +31,7 @@ describe("automation time scheduler", () => {
 	afterEach(() => {
 		scheduler?.stop()
 		db.close()
-		todos.db.close()
+		todos.close()
 		calendar.db.close()
 		vi.useRealTimers()
 	})
@@ -296,12 +295,12 @@ describe("automation time scheduler", () => {
 			dueAt: { year: 2026, month: 8, day: 28, hour: 9, minute: 0, second: 5, timeZone: "UTC" },
 		})
 		await vi.advanceTimersByTimeAsync(0)
-		expect(pendingAutomationEvents(todos.db, now)).toMatchObject([
+		expect(todos.outbox.pending(now)).toMatchObject([
 			{ event: { kind: "todo", payload: { event: "created", todoId: item.id } } },
 		])
 
 		await vi.advanceTimersByTimeAsync(5_000)
-		const pending = pendingAutomationEvents(todos.db, now + 5_000).map((entry) => entry.event)
+		const pending = todos.outbox.pending(now + 5_000).map((entry) => entry.event)
 		expect(pending).toHaveLength(2)
 		expect(pending[1]).toMatchObject({
 			id: `todo-due:${RULE_ID}:${item.id}:${now + 5_000}:0`,
@@ -313,7 +312,7 @@ describe("automation time scheduler", () => {
 		todos.updateItem(item.id, { title: "Soon, renamed" })
 		await vi.advanceTimersByTimeAsync(0)
 		expect(
-			pendingAutomationEvents(todos.db, now + 5_000).filter((entry) => entry.event.id.startsWith("todo-due:")),
+			todos.outbox.pending(now + 5_000).filter((entry) => entry.event.id.startsWith("todo-due:")),
 		).toHaveLength(1)
 		expect(onError).not.toHaveBeenCalled()
 	})

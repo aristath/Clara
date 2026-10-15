@@ -1018,11 +1018,7 @@ function todoUpdate(payload: Record<string, unknown>, devicePubkey?: string): Wr
 	// SAFETY: patch fields are validated against TodoItemPatch at the store boundary.
 	const item = getTodoHandle().updateItem(id, patch, devicePubkey ? { devicePubkey } : undefined)
 	if (!item) return { ok: false, error: "todo_not_found" }
-	const next = item.done
-		? getTodoHandle()
-				.queryItems({ archived: "all" })
-				.find((candidate) => candidate.recurrenceParentId === item.id)
-		: undefined
+	const next = item.done ? getTodoHandle().getSuccessor(item.id) : null
 	return { ok: true, ref: { id: item.id, ...(next ? { nextId: next.id } : {}) } }
 }
 

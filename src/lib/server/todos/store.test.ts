@@ -1,17 +1,12 @@
-import Database from "better-sqlite3"
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { pendingAutomationEvents } from "../automations/event-outbox"
-import { createTodoDb } from "./store"
+import { createTodoStore } from "./store"
 
 afterEach(() => vi.useRealTimers())
 
 describe("todo store", () => {
 	it("commits typed mutation events with trusted provenance", () => {
 		vi.useFakeTimers()
-		const todo = createTodoDb(":memory:")
+		const todo = createTodoStore(":memory:")
 		const lineage = ["11111111-1111-4111-8111-111111111111"]
 		try {
 			vi.setSystemTime(1_000)
@@ -32,7 +27,7 @@ describe("todo store", () => {
 			vi.setSystemTime(4_000)
 			todo.updateItem(item.id, { done: false })
 
-			const events = pendingAutomationEvents(todo.db, 4_000).map((entry) => entry.event)
+			const events = todo.outbox.pending(4_000).map((entry) => entry.event)
 			expect(events.map((event) => event.payload.event)).toEqual(["created", "updated", "completed", "reopened"])
 			expect(events[0]).toMatchObject({
 				kind: "todo",
@@ -53,31 +48,29 @@ describe("todo store", () => {
 			expect(events[2]?.payload.done).toBe(true)
 			expect(events[3]?.payload.done).toBe(false)
 		} finally {
-			todo.db.close()
+			todo.close()
 		}
 	})
 
 	it("rolls back the todo when its durable event cannot be committed", () => {
-		const todo = createTodoDb(":memory:")
+		const todo = createTodoStore(":memory:")
 		try {
-			todo.db.exec(`
-				CREATE TRIGGER reject_todo_event
-				BEFORE INSERT ON automation_event_outbox
-				BEGIN
-					SELECT RAISE(ABORT, 'outbox unavailable');
-				END
-			`)
+			const original = todo.files.records.write.bind(todo.files.records)
+			vi.spyOn(todo.files.records, "write").mockImplementation((path, ...args) => {
+				if (path.startsWith("operations/")) throw new Error("outbox unavailable")
+				return original(path, ...args)
+			})
 			expect(() => todo.createItem({ title: "Never half-commit" })).toThrow("outbox unavailable")
 			expect(todo.queryItems({ archived: "all" })).toEqual([])
 		} finally {
-			todo.db.close()
+			todo.close()
 		}
 	})
 
 	it("emits one created event for a new recurrence successor and updates dependents after deletion", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)
-		const todo = createTodoDb(":memory:")
+		const todo = createTodoStore(":memory:")
 		try {
 			const dependency = todo.createItem({ title: "Dependency" })
 			const recurring = todo.createItem({
@@ -97,7 +90,7 @@ describe("todo store", () => {
 
 			vi.setSystemTime(3_000)
 			todo.deleteItem(dependency.id)
-			const events = pendingAutomationEvents(todo.db, 3_000).map((entry) => entry.event)
+			const events = todo.outbox.pending(3_000).map((entry) => entry.event)
 			expect(
 				events.filter((event) => event.payload.event === "created" && event.payload.todoId === successor?.id),
 			).toHaveLength(1)
@@ -109,14 +102,14 @@ describe("todo store", () => {
 			)
 			expect(dependencyUpdates.every((event) => JSON.stringify(event.payload.dependencyIds) === "[]")).toBe(true)
 		} finally {
-			todo.db.close()
+			todo.close()
 		}
 	})
 
 	it("archives without deleting and keeps archived items out of the active query", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)
-		const todo = createTodoDb(":memory:")
+		const todo = createTodoStore(":memory:")
 		try {
 			const active = todo.createItem({ title: "Active" })
 			const archived = todo.createItem({ title: "Archived" })
@@ -132,14 +125,14 @@ describe("todo store", () => {
 			expect(todo.updateItem(archived.id, { archived: false })?.archivedAt).toBeNull()
 			expect(todo.queryItems().map((item) => item.id)).toEqual([active.id, archived.id])
 		} finally {
-			todo.db.close()
+			todo.close()
 		}
 	})
 
 	it("creates each recurring occurrence exactly once in calendar order", () => {
 		vi.useFakeTimers()
 		vi.setSystemTime(1_000)
-		const todo = createTodoDb(":memory:")
+		const todo = createTodoStore(":memory:")
 		try {
 			const first = todo.createItem({
 				title: "Morning medicine",
@@ -191,12 +184,12 @@ describe("todo store", () => {
 			todo.updateItem(third!.id, { done: true })
 			expect(todo.queryItems({ archived: "all" })).toHaveLength(3)
 		} finally {
-			todo.db.close()
+			todo.close()
 		}
 	})
 
 	it("requires a concrete due date for recurrence and validates its shared rule dialect", () => {
-		const todo = createTodoDb(":memory:")
+		const todo = createTodoStore(":memory:")
 		try {
 			expect(() =>
 				todo.createItem({
@@ -218,50 +211,7 @@ describe("todo store", () => {
 				}),
 			).toThrow("due_at.timeZone must be an IANA time-zone identifier")
 		} finally {
-			todo.db.close()
-		}
-	})
-
-	it("migrates existing todo databases without changing their items", () => {
-		const dir = mkdtempSync(join(tmpdir(), "clara-todo-lifecycle-migration-"))
-		const path = join(dir, "todos.sqlite")
-		try {
-			const legacy = new Database(path)
-			legacy.exec(`
-				CREATE TABLE todo_items (
-					id INTEGER PRIMARY KEY AUTOINCREMENT,
-					title TEXT NOT NULL,
-					description TEXT NOT NULL DEFAULT '',
-					done INTEGER NOT NULL DEFAULT 0,
-					priority TEXT NOT NULL DEFAULT 'normal',
-					tags JSON NOT NULL DEFAULT '[]',
-					due_at JSON,
-					metadata JSON NOT NULL DEFAULT '{}',
-					sort_order REAL NOT NULL DEFAULT 0,
-					created_at INTEGER NOT NULL,
-					updated_at INTEGER NOT NULL,
-					completed_at INTEGER
-				);
-				INSERT INTO todo_items(title, due_at, created_at, updated_at)
-				VALUES ('Legacy', '{"year":2026,"month":8,"day":27}', 10, 20);
-			`)
-			legacy.close()
-
-			const migrated = createTodoDb(path)
-			expect(migrated.getItem(1)).toMatchObject({
-				title: "Legacy",
-				dueAt: { year: 2026, month: 8, day: 27 },
-				archivedAt: null,
-				recurrence: null,
-				recurrenceSeriesId: null,
-				recurrenceParentId: null,
-				recurrenceIndex: 0,
-				createdAt: 10,
-				updatedAt: 20,
-			})
-			migrated.db.close()
-		} finally {
-			rmSync(dir, { recursive: true, force: true })
+			todo.close()
 		}
 	})
 })

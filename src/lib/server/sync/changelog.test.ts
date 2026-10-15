@@ -16,7 +16,7 @@ import type { SyncCursors } from "@clara/pipe"
 import { createUserStateDb, getUserStateHandle } from "$lib/server/core/user-db"
 import { createAppDb } from "$lib/server/core/app-db/index"
 import type { AppHandle } from "$lib/server/core/app-db/index"
-import { createTodoDb } from "$lib/server/todos/store"
+import { createTodoStore } from "$lib/server/todos/store"
 import type { TodoHandle } from "$lib/server/todos/store"
 import { createEventDb } from "$lib/server/events/store"
 import type { EventHandle } from "$lib/server/events/store"
@@ -109,7 +109,7 @@ beforeAll(() => {
 	dir = mkdtempSync(join(tmpdir(), "clara-sync-test-"))
 	userDb = createUserStateDb(join(dir, "user.sqlite"))
 	appDb = createAppDb(join(dir, "app.sqlite"))
-	todoDb = createTodoDb(join(dir, "todos.sqlite"))
+	todoDb = createTodoStore(join(dir, "todos.sqlite"))
 	eventDb = createEventDb(join(dir, "events.sqlite"))
 	stores = { userDb, appDb, todoDb, eventDb, chats: chatStore() }
 })
@@ -127,6 +127,36 @@ function seedMessage(sessionId: string, content: string): number {
 }
 
 describe("computeUserSync (file chat changelog — SPEC §6)", () => {
+	it("omits unreadable todos instead of sending a partial snapshot that deletes phone data", async () => {
+		const todoDb = createTodoStore(join(dir, "incomplete-todos"))
+		const recoveryStores = { ...stores, todoDb }
+		const item = todoDb.createItem({ title: "Phone must retain this" })
+		const path = join(todoDb.files.root, `active/${item.id}.json`)
+		const bytes = readFileSync(path)
+		const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+		const before = (await computeUserSync({}, 500, recoveryStores)) as unknown as SyncResponse
+		try {
+			writeFileSync(path, "damaged")
+			writeFileSync(path + ".bak", "damaged")
+			todoDb.close()
+			const response = (await computeUserSync(resCursors(before), 500, recoveryStores)) as unknown as SyncResponse
+			expect(response.entities).not.toHaveProperty("todos")
+			expect(response.entities.events).toBeDefined()
+			expect(response.entities.settings).toBeDefined()
+			expect(response.batchSha256).toBe(await canonicalSha256HexLoose(response.entities))
+			writeFileSync(path, bytes)
+			writeFileSync(path + ".bak", bytes)
+			const recovered = (await computeUserSync({}, 500, recoveryStores)) as unknown as SyncResponse
+			expect(stateDeltaOf(recovered, "todos").snapshot).toContainEqual(
+				expect.objectContaining({ id: item.id, title: item.title }),
+			)
+		} finally {
+			writeFileSync(path, bytes)
+			writeFileSync(path + ".bak", bytes)
+			warning.mockRestore()
+			todoDb.deleteItem(item.id)
+		}
+	})
 	it("syncs file-backed asset creation, rename and deletion without a SQLite asset table", async () => {
 		await runWithUserContext("file-media-sync", async () => {
 			const asset = await saveAssetBuffer(Buffer.from("document"), {
@@ -299,18 +329,8 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 			chat.messages.find((m) => m.id === summaryId)!.kind = "summary"
 		})
 		fixtureRunRecord(stores.chats, "run-1", "test run", "s1", "done", 1, 1)
-		todoDb.db
-			.prepare(
-				`INSERT INTO todo_items (id, title, description, done, priority, tags, due_at, sort_order, created_at, updated_at)
-				 VALUES (1, 'Buy milk', '', 0, 'normal', ?, null, 0, 1, 1)`,
-			)
-			.run(JSON.stringify(["grocery"]))
-		todoDb.db
-			.prepare(
-				`INSERT INTO todo_items (id, title, done, priority, created_at, updated_at) VALUES (2, 'Walk dog', 0, 'low', 1, 1)`,
-			)
-			.run()
-		todoDb.db.prepare(`INSERT INTO todo_dependencies (todo_id, depends_on_id, created_at) VALUES (2, 1, 1)`).run()
+		todoDb.createItem({ title: "Buy milk", tags: ["grocery"], sortOrder: 0 })
+		todoDb.createItem({ title: "Walk dog", priority: "low", dependencyIds: [1] })
 		eventDb.db
 			.prepare(
 				`INSERT INTO event_items
@@ -901,15 +921,11 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 	it("state version changes when a row changes", async () => {
 		const a = (await computeUserSync({}, 500, stores)) as unknown as SyncResponse
 		const sessionsA = stateDeltaOf(a, "sessions")
-		todoDb.db
-			.prepare(
-				`INSERT INTO todo_items (id, title, done, priority, created_at, updated_at) VALUES (100, 'New', 0, 'normal', 1, 1)`,
-			)
-			.run()
+		const created = todoDb.createItem({ title: "New" })
 		const b = (await computeUserSync(resCursors(a), 500, stores)) as unknown as SyncResponse
 		const todosB = stateDeltaOf(b, "todos")
 		expect(todosB.version).not.toBe(stateDeltaOf(a, "todos").version)
-		expect(todosB.snapshot?.some((t) => t.id === 100)).toBe(true)
+		expect(todosB.snapshot?.some((t) => t.id === created.id)).toBe(true)
 		// Sessions unchanged → no snapshot.
 		expect(stateDeltaOf(b, "sessions").snapshot).toBeUndefined()
 		expect(sessionsA.version).toBe(stateDeltaOf(b, "sessions").version)

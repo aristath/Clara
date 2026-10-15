@@ -208,7 +208,16 @@ describe("TodosView", () => {
 	let view: RenderResult | null = null
 
 	beforeEach(() => {
-		list.mockResolvedValue({ todos: allTodos })
+		list.mockImplementation(({ archived, displayQuery }: { archived?: boolean; displayQuery?: string }) =>
+			Promise.resolve({
+				todos: allTodos.filter(
+					(item) =>
+						(item.archivedAt !== null) === (archived === true) &&
+						(!displayQuery || todoMatchesSearch(item, displayQuery)),
+				),
+				nextCursor: null,
+			}),
+		)
 		create.mockResolvedValue(todo(10, "New item", 10))
 		update.mockImplementation((id: number) =>
 			Promise.resolve(allTodos.find((item) => item.id === id) ?? allTodos[0]),
@@ -233,9 +242,9 @@ describe("TodosView", () => {
 		await flush()
 	}
 
-	it("loads active and archived data and renders only the quiet four-control row", async () => {
+	it("loads active data without the archive and renders only the quiet four-control row", async () => {
 		await renderTodos()
-		expect(list).toHaveBeenCalledWith({ archived: "all" })
+		expect(list).toHaveBeenCalledExactlyOnceWith({ archived: false, cursor: undefined, limit: 500, related: true })
 		const rows = [...view!.container.querySelectorAll<HTMLElement>(".todo-row")]
 		expect(rows.map((row) => row.querySelector(".todo-title > span")?.textContent)).toEqual([
 			"Prerequisite",
@@ -261,19 +270,20 @@ describe("TodosView", () => {
 		expect(view!.container.querySelector('[class*="todo-graph"]')).toBeNull()
 	})
 
-	it("switches between completed and archived lists and searches locally", async () => {
+	it("loads the archive on demand and searches active tasks locally", async () => {
 		await renderTodos()
 		click(option(view!.container, "Completed"))
 		expect(view!.container.querySelector(".todo-title")?.textContent).toContain("Finished")
 
 		click(option(view!.container, "Archived"))
+		await flush()
 		expect(view!.container.querySelector(".todo-title")?.textContent).toContain("Stored away")
 
 		click(option(view!.container, "Open"))
 		setInput(view!.container.querySelector('input[aria-label="Search todos"]'), "studio")
 		expect(view!.container.querySelectorAll(".todo-row")).toHaveLength(1)
 		expect(view!.container.querySelector(".todo-title")?.textContent).toContain("Independent")
-		expect(list).toHaveBeenCalledTimes(1)
+		expect(list).toHaveBeenCalledTimes(2)
 	})
 
 	it("creates a timed todo with the browser timezone and preserved Core metadata semantics", async () => {
@@ -298,9 +308,42 @@ describe("TodosView", () => {
 		expect(created.dueAt?.timeZone).toBeTruthy()
 	})
 
+	it("follows active pages and fetches archive continuation only when requested", async () => {
+		list.mockImplementation(({ archived, cursor }: { archived: boolean; cursor?: string }) =>
+			Promise.resolve({
+				todos: archived
+					? [
+							todo(cursor ? 7 : 6, cursor ? "Older archive" : "Recent archive", cursor ? 7 : 6, {
+								archivedAt: 3,
+							}),
+						]
+					: cursor
+						? [allTodos[2]]
+						: [allTodos[1]],
+				nextCursor: cursor ? null : "next-page",
+			}),
+		)
+		await renderTodos()
+		expect(view!.container.querySelectorAll(".todo-row")).toHaveLength(2)
+		expect(list).toHaveBeenCalledTimes(2)
+		click(option(view!.container, "Archived"))
+		await flush()
+		expect(view!.container.querySelectorAll(".todo-row")).toHaveLength(1)
+		expect(list).toHaveBeenCalledTimes(3)
+		click(
+			[...view!.container.querySelectorAll("button")].find((button) =>
+				button.textContent?.includes("Load more archived"),
+			),
+		)
+		await flush()
+		expect(view!.container.querySelectorAll(".todo-row")).toHaveLength(2)
+		expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ archived: true, cursor: "next-page" }))
+	})
+
 	it("restores archived todos through the same Core update operation", async () => {
 		await renderTodos()
 		click(option(view!.container, "Archived"))
+		await flush()
 		click(view!.container.querySelector('button[aria-label="Edit Stored away"]'))
 		await flush()
 		click([...document.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Restore"))

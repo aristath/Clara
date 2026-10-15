@@ -405,7 +405,12 @@ function schedulerDependencies(input: Partial<AutomationSchedulerDependencies>):
 		emit:
 			input.emit ??
 			((event) => {
-				const targetDb = event.kind === "todo" ? todos.db : event.kind === "calendar" ? calendar.db : store.db
+				if (event.kind === "todo") {
+					if (todos.outbox.has(event.id)) return
+					todos.outbox.enqueue(event, validNow(now()))
+					return
+				}
+				const targetDb = event.kind === "calendar" ? calendar.db : store.db
 				if (hasAutomationEvent(targetDb, event.id)) return
 				enqueueAutomationEvent(targetDb, event, validNow(now()))
 			}),
