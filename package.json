@@ -8,8 +8,8 @@
 		"packages/*"
 	],
 	"scripts": {
-		"dev": "node scripts/dev.mjs",
-		"build": "npm run web:build && vite build && node scripts/copy-react-dist.mjs",
+		"dev": "npm run memory:build && node scripts/dev.mjs",
+		"build": "npm run memory:build && npm run web:build && vite build && node scripts/copy-react-dist.mjs",
 		"start": "node build/index.js",
 		"server:start": "node build/index.js",
 		"check": "tsc -p tsconfig.json --noEmit",
@@ -35,7 +35,10 @@
 		"lint:fix": "eslint . --fix",
 		"format": "prettier --write . && ruff format . && ruff check --fix .",
 		"format:check": "prettier --check .",
-		"prepare": "lefthook install"
+		"prepare": "lefthook install",
+		"memory:build": "cd tools && CGO_ENABLED=0 go build -mod=readonly -o ../.bin/memory github.com/aristath/go-md-memory-engine/cmd/memory",
+		"pretest": "npm run memory:build",
+		"pretest:coverage": "npm run memory:build"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

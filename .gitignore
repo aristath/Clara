@@ -39,3 +39,6 @@ hardware/__pycache__/
 __pycache__/
 
 coverage/
+
+# External Go tools built from tools/go.mod
+/.bin/
