@@ -56,9 +56,11 @@ export function readPlaybookMigrationSource(root: string) {
 					.prepare("SELECT rowid AS insertion_order,* FROM work_queue ORDER BY rowid")
 					.all() as (WorkItemRow & { insertion_order: number })[]
 			).map((row) => ({ ...mapWorkItem(row), order: row.insertion_order }))
-			const runs = (sql.prepare("SELECT * FROM playbook_runs ORDER BY rowid").all() as PlaybookRunRow[]).map(
-				mapPlaybookRun,
-			)
+			const runs = (
+				sql
+					.prepare("SELECT rowid AS insertion_order,* FROM playbook_runs ORDER BY rowid")
+					.all() as (PlaybookRunRow & { insertion_order: number })[]
+			).map((row) => ({ ...mapPlaybookRun(row), order: row.insertion_order }))
 			const steps = (
 				sql.prepare("SELECT * FROM playbook_run_steps ORDER BY run_id,step_id").all() as PlaybookRunStepRow[]
 			).map(mapPlaybookRunStep)
@@ -116,7 +118,11 @@ export function readPlaybookMigrationSource(root: string) {
 				events,
 				outputs: [...outputs],
 				warnings,
-				nextOrder: work.reduce((n, item) => Math.max(n, item.order), 0) + 1,
+				nextOrder:
+					Math.max(
+						work.reduce((n, item) => Math.max(n, item.order), 0),
+						runs.reduce((n, run) => Math.max(n, run.order), 0),
+					) + 1,
 				nextEventId: events.reduce((n, event) => Math.max(n, event.id), highWater) + 1,
 			}
 		})()

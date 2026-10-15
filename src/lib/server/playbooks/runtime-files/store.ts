@@ -15,7 +15,7 @@ import { PlaybookStorageError, queuePath, runPath, stepPath, eventPath } from ".
 import type { PlaybookFiles } from "./files.ts"
 
 type WorkMeta = Omit<WorkItem, "inputs"> & { order: number }
-type RunMeta = Omit<PlaybookRun, "inputs" | "outputArtifacts">
+type RunMeta = Omit<PlaybookRun, "inputs" | "outputArtifacts"> & { order: number }
 type StepMeta = Omit<PlaybookRunStep, "inputArtifacts" | "outputArtifacts">
 const activeWork = (status: string) => ["queued", "claimed", "running"].includes(status)
 const terminalRun = (status: string) => ["succeeded", "failed", "cancelled", "interrupted"].includes(status)
@@ -29,8 +29,9 @@ export function buildPlaybookFileStore(files: PlaybookFiles) {
 		return { ...item, inputs: files.read<WorkItem["inputs"]>(`${queuePath(meta.id)}/inputs.json`)! }
 	}
 	function run(meta: RunMeta): PlaybookRun {
+		const { order: _, ...record } = meta
 		return {
-			...meta,
+			...record,
 			inputs: files.read<PlaybookRun["inputs"]>(`${runPath(meta.id)}/inputs.json`)!,
 			outputArtifacts: files.read<unknown[]>(`${runPath(meta.id)}/artifacts.json`)!,
 		}
@@ -139,6 +140,7 @@ export function buildPlaybookFileStore(files: PlaybookFiles) {
 			if (files.read(`${runPath(id)}/meta.json`, true)) throw new Error(`Playbook run already exists: ${id}`)
 			const meta: RunMeta = {
 				id,
+				order: files.allocate("nextOrder"),
 				playbookId: input.playbookId,
 				playbookHash: input.playbookHash ?? null,
 				reasoningEffort: firstNonEmpty(input.reasoningEffort) ?? null,
@@ -250,7 +252,7 @@ export function buildPlaybookFileStore(files: PlaybookFiles) {
 				const meta = files.read<StepMeta>(`${runPath(runId)}/steps/${name}/meta.json`)!
 				return getPlaybookRunStep(runId, meta.stepId)!
 			})
-			.sort((a, b) => a.updatedAt - b.updatedAt || a.stepId.localeCompare(b.stepId))
+			.sort((a, b) => a.updatedAt - b.updatedAt || Buffer.compare(Buffer.from(a.stepId), Buffer.from(b.stepId)))
 	}
 	function appendPlaybookRunEvent(
 		runId: string,
@@ -382,7 +384,7 @@ export function buildPlaybookFileStore(files: PlaybookFiles) {
 						)
 				recovered.push(next)
 			})
-		for (const meta of allRuns(true).sort((a, b) => a.createdAt - b.createdAt)) {
+		for (const meta of allRuns(true).sort((a, b) => a.createdAt - b.createdAt || a.order - b.order)) {
 			try {
 				recover(meta)
 			} catch (error) {
@@ -416,12 +418,12 @@ export function buildPlaybookFileStore(files: PlaybookFiles) {
 		updatePlaybookRun,
 		listPlaybookRuns: (limit = 50) =>
 			allRuns()
-				.sort((a, b) => b.updatedAt - a.updatedAt)
+				.sort((a, b) => b.updatedAt - a.updatedAt || a.order - b.order)
 				.slice(0, Math.max(1, Math.floor(limit)))
 				.map(run),
 		listActivePlaybookRuns: () =>
 			allRuns(true)
-				.sort((a, b) => a.createdAt - b.createdAt)
+				.sort((a, b) => a.createdAt - b.createdAt || a.order - b.order)
 				.map(run),
 		recoverInterruptedPlaybookRuns,
 		upsertPlaybookRunStep,
