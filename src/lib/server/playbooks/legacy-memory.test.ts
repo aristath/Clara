@@ -1,3 +1,4 @@
+import { serializePlaybookInputs, type PlaybookInputs } from "@clara/shared"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
@@ -44,7 +45,7 @@ afterEach(() => {
 })
 
 async function capture(
-	inputs: Record<string, string>,
+	inputs: PlaybookInputs,
 	runId = randomUUID(),
 	checkpoint?: OrchestratorCheckpoint,
 	permissions: OrchestratorRuntime["toolPermissionScope"]["settings"] = {},
@@ -66,7 +67,7 @@ async function capture(
 		stepLabel: "Capture memory",
 		loopPath: "",
 		logFn: () => undefined,
-		initialOutputs: inputs,
+		initialOutputs: serializePlaybookInputs(inputs),
 		checkpoint,
 	}
 	const generator = runOrchestrator(join(playbookDir, "playbook.js"), runtime)
@@ -114,7 +115,7 @@ describe("bundled legacy memory capture", () => {
 		const last = files.appendMessage(id, "user", "Memory two: perhaps John was there.\n\n")!
 		const before = readFileSync(files.path(id), "utf8")
 		const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
-		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+		const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming): Promise<unknown> => {
 			requests.push(structuredClone(request))
 			const sources = request.messages
 				.filter((message) => message.role === "user" && /Memory (one|two):/.test(messageParamText(message)))
@@ -139,7 +140,7 @@ describe("bundled legacy memory capture", () => {
 												name: "run_playbook",
 												arguments: JSON.stringify({
 													playbook_id: "capture-legacy-memory",
-													inputs: { sources: JSON.stringify(sources) },
+													inputs: { sources },
 												}),
 											},
 										},
@@ -173,21 +174,59 @@ describe("bundled legacy memory capture", () => {
 			expect(JSON.stringify(requests[0].messages)).not.toContain("Forged client history")
 			expect(JSON.stringify(requests[0].messages)).not.toContain("Assistant reasoning")
 			expect(requests[0].messages[0].content).toContain(`Current conversation: session_id=${id}`)
-			const args = JSON.parse(turn.toolCalls[0].function!.arguments!) as { inputs: { sources: string } }
-			expect(JSON.parse(args.inputs.sources)).toEqual([
+			const args = JSON.parse(turn.toolCalls[0].function!.arguments!) as {
+				inputs: { sources: { session_id: string; message_id: number }[] }
+			}
+			expect(args.inputs.sources).toEqual([
 				{ session_id: id, message_id: first.id },
 				{ session_id: id, message_id: last.id },
 			])
 			const calls = vi.spyOn(registry, "callBuiltinTool")
 			model.output = '{"title":"Trip fixture","retelling":"An uncertain recollection."}'
-			const receipt = await capture(args.inputs)
-			expect(calls.mock.calls.map(([name]) => name)).toEqual(["legacy_memory_prepare", "legacy_memory_store"])
-			const saved = readFileSync(receipt.data!.path as string, "utf8")
+			const receipt = await prepared.toolExposure.dispatch!(
+				"run_playbook",
+				{ playbook_id: "capture-legacy-memory", inputs: args.inputs },
+				"capture",
+				{ sessionId: id, runId: randomUUID(), workspace: userDataDir() },
+			)
+			if (typeof receipt === "string") throw new Error("Expected final saved receipt")
+			expect(receipt).toMatchObject({ ok: true, data: { final: true, status: "succeeded" } })
+			expect(receipt.resultId).toBe(`job:${String(receipt.data!.runId)}:result`)
+			expect(calls.mock.calls.map(([name]) => name)).toEqual([
+				"run_playbook",
+				"legacy_memory_prepare",
+				"legacy_memory_store",
+			])
+			const saved = readFileSync((receipt.data!.output as { path: string }).path, "utf8")
 			expect(saved).toContain("  Memory one: Μαίρη\r\n")
 			expect(saved).toContain("Memory two: perhaps John was there.\n\n")
 			expect(saved).not.toContain("clara_source")
 			expect(saved).not.toContain("Unrelated conversation")
 			expect(saved).not.toContain("speculative interpretation")
+
+			create.mockImplementationOnce(() =>
+				Promise.resolve({
+					*[Symbol.asyncIterator]() {
+						for (const content of '[clara_source session_id="invented" message_id=999]\nSaved.')
+							yield { choices: [{ delta: { content } }] }
+					},
+				}),
+			)
+			const reply = await streamAssistantTurn({
+				run: createEphemeralChatRun(),
+				client: prepared.client,
+				model: "fixture",
+				messages: [
+					...prepared.systemMessages,
+					...prepared.cleanMessages,
+					{ role: "tool", tool_call_id: "capture", content: receipt.text },
+				],
+				tools: [],
+				requestIndex: 2,
+				signal: new AbortController().signal,
+				tokenSeq: 0,
+			})
+			expect(reply.emittedContent).toBe("Saved.")
 			expect(readFileSync(files.path(id), "utf8")).toBe(before)
 		} finally {
 			await prepared.mcpLease.release()

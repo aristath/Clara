@@ -1,10 +1,10 @@
 import { formatPreviousChatResults, searchPreviousChats } from "../chat/search"
 import { loadSettings } from "../core/settings"
-import { optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
+import { optionalFiniteNumberArg, optionalBooleanArg, requiredStringArg, type BuiltinTool } from "./types"
 import type { ToolContext, ToolResult } from "./types"
 import { chatStore, type FileChatStore } from "../chat/file-store"
 import { sessionIsLocked } from "../chat/privacy"
-import { searchableMessageText } from "../chat/search"
+import { searchableMessageText, messageAttachmentReferences } from "../chat/search"
 
 export const chatTools: BuiltinTool[] = [
 	{
@@ -17,6 +17,10 @@ export const chatTools: BuiltinTool[] = [
 				parameters: {
 					type: "object",
 					properties: {
+						include_archived: {
+							type: "boolean",
+							description: "Include archived reasoning and tool traces. Defaults to false.",
+						},
 						query: {
 							type: "string",
 							description: "",
@@ -30,11 +34,12 @@ export const chatTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ query, limit }) => {
+		execute: async ({ query, limit, include_archived }) => {
 			const text = requiredStringArg(query, "query").trim()
 			const settings = await loadSettings()
 			const results = await searchPreviousChats(settings, text, {
 				limit: optionalFiniteNumberArg(limit, "limit"),
+				includeArchived: optionalBooleanArg(include_archived, "include_archived"),
 			})
 			return {
 				ok: true,
@@ -53,6 +58,10 @@ export const chatTools: BuiltinTool[] = [
 				parameters: {
 					type: "object",
 					properties: {
+						include_archived: {
+							type: "boolean",
+							description: "Include archived reasoning and tool traces. Defaults to false.",
+						},
 						session_id: { type: "string", description: "" },
 						message_ids: { type: "array", items: { type: "number" }, description: "" },
 						from_id: { type: "number", description: "" },
@@ -72,6 +81,7 @@ export function readChatMessages(
 	ctx: ToolContext = {},
 	files: FileChatStore = chatStore(),
 ): ToolResult {
+	const includeArchived = optionalBooleanArg(args.include_archived, "include_archived") ?? false
 	const activeSessionId = ctx.sessionId?.trim()
 	if (!activeSessionId) throw new Error("read_chat_messages requires an active chat session")
 	const sessionId =
@@ -99,8 +109,20 @@ export function readChatMessages(
 	const rows = allRows.slice(start, end)
 	return {
 		ok: true,
-		text: rows.map((row) => `Message #${row.id} (${row.role}): ${searchableMessageText(row.content)}`).join("\n\n"),
+		text: rows
+			.map(
+				(row) =>
+					`Message #${row.id} (${row.role}): ${searchableMessageText(row.content, includeArchived, row.role)}`,
+			)
+			.join("\n\n"),
 		data: {
+			messages: rows.map((row) => ({
+				sessionId,
+				messageId: row.id,
+				role: row.role,
+				createdAt: row.created_at,
+				attachments: messageAttachmentReferences(row.content),
+			})),
 			messageIds: rows.map((row) => row.id),
 			count: rows.length,
 			sessionId,
