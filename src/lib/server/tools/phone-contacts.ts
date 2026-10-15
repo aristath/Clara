@@ -1,3 +1,11 @@
+import { persistContacts } from "../phone-contacts/files"
+import {
+	getPhoneContactStore,
+	type PhoneContactStore,
+	type ContactMetadata,
+	type PersonRow,
+	type StoredPhoneContact,
+} from "../phone-contacts/store"
 import { randomUUID } from "node:crypto"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { getAppHandle, type AppHandle } from "$lib/server/core/app-store"
@@ -44,27 +52,7 @@ interface ContactMutationArgs {
 	relationships?: unknown
 }
 
-interface ContactRow {
-	record_key: string
-	contact_id: string
-	device_pubkey: string
-	display_name: string
-	searchable_text: string
-	payload_json: string
-	source_updated_at: number
-	observed_at: number
-	published_at: number
-}
-
-interface PersonRow {
-	id: string
-	display_name: string
-	relationship: string | null
-	aliases_json: string
-	notes: string | null
-	created_at: number
-	updated_at: number
-}
+type ContactRow = StoredPhoneContact
 
 interface LiveDevice {
 	id: number
@@ -73,10 +61,11 @@ interface LiveDevice {
 }
 
 interface SearchCandidate {
-	row: ContactRow
+	row: ContactMetadata
 	device: LiveDevice
 	person: PersonRow | null
 	payload: Record<string, unknown>
+	loadPayload: () => Record<string, unknown>
 	score: number
 	reasons: string[]
 	exact: boolean
@@ -193,17 +182,17 @@ const mutationFieldScopes: Record<string, string> = {
 	notes: "notes",
 }
 
-function requireSynchronizedMutationFields(args: ContactMutationArgs, devicePubkey: string, db: DatabaseType): void {
-	const row = db
-		.prepare(`SELECT enabled, fields_json FROM phone_contact_preferences WHERE device_pubkey = ?`)
-		.get(devicePubkey) as { enabled: number; fields_json: string } | undefined
+function requireSynchronizedMutationFields(
+	args: ContactMutationArgs,
+	devicePubkey: string,
+	contacts: PhoneContactStore,
+): void {
+	const row = contacts.preferences(devicePubkey)
 	if (row?.enabled !== 1) throw new Error("contact_access_disabled")
 	const fields = new Set(JSON.parse(row.fields_json) as string[])
-	for (const [argument, scope] of Object.entries(mutationFieldScopes)) {
-		if (args[argument as keyof ContactMutationArgs] !== undefined && !fields.has(scope)) {
+	for (const [argument, scope] of Object.entries(mutationFieldScopes))
+		if (args[argument as keyof ContactMutationArgs] !== undefined && !fields.has(scope))
 			throw new Error("contact_field_not_synchronized")
-		}
-	}
 }
 
 function publicMutationCommand(
@@ -225,10 +214,11 @@ export function queuePhoneContactCreate(
 	args: ContactMutationArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getUserStateHandle().db,
+	db: DatabaseType = getUserStateHandle(userId).db,
+	contacts: PhoneContactStore = getPhoneContactStore(userId),
 ): Record<string, unknown> {
 	const device = mutationDevice(args.device_id, userId, app)
-	requireSynchronizedMutationFields(args, device.pubkey, db)
+	requireSynchronizedMutationFields(args, device.pubkey, contacts)
 	const command = queuePhoneDeviceCommand(
 		device.pubkey,
 		{ kind: "contact_create", draft: contactMutationDraft(args) },
@@ -243,14 +233,13 @@ export function queuePhoneContactEdit(
 	args: ContactMutationArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getUserStateHandle().db,
+	db: DatabaseType = getUserStateHandle(userId).db,
+	contacts: PhoneContactStore = getPhoneContactStore(userId),
 ): Record<string, unknown> {
 	const device = mutationDevice(args.device_id, userId, app)
-	requireSynchronizedMutationFields(args, device.pubkey, db)
+	requireSynchronizedMutationFields(args, device.pubkey, contacts)
 	const contactId = uuid(args.contact_id, "contact_id")
-	const contact = db
-		.prepare(`SELECT payload_json FROM phone_contacts WHERE device_pubkey = ? AND contact_id = ?`)
-		.get(device.pubkey, contactId) as { payload_json: string } | undefined
+	const contact = contacts.contact(device.pubkey, contactId)
 	if (!contact) throw new Error("phone_contact_not_found")
 	const expectedProviderFingerprint = contactProviderFingerprint(contact.payload_json)
 	const command = queuePhoneDeviceCommand(
@@ -267,14 +256,13 @@ export function queuePhoneContactDelete(
 	args: ContactMutationArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getUserStateHandle().db,
+	db: DatabaseType = getUserStateHandle(userId).db,
+	contacts: PhoneContactStore = getPhoneContactStore(userId),
 ): Record<string, unknown> {
 	const device = mutationDevice(args.device_id, userId, app)
-	requireSynchronizedMutationFields(args, device.pubkey, db)
+	requireSynchronizedMutationFields(args, device.pubkey, contacts)
 	const contactId = uuid(args.contact_id, "contact_id")
-	const contact = db
-		.prepare(`SELECT payload_json FROM phone_contacts WHERE device_pubkey = ? AND contact_id = ?`)
-		.get(device.pubkey, contactId) as { payload_json: string } | undefined
+	const contact = contacts.contact(device.pubkey, contactId)
 	if (!contact) throw new Error("phone_contact_not_found")
 	const expectedProviderFingerprint = contactProviderFingerprint(contact.payload_json)
 	const command = queuePhoneDeviceCommand(
@@ -295,16 +283,9 @@ function contactProviderFingerprint(payloadJson: string): string {
 	return fingerprint
 }
 
-function personForRecord(recordKey: string, db: DatabaseType): PersonRow | null {
-	return (
-		(db
-			.prepare(
-				`SELECT p.* FROM phone_people p
-				 JOIN phone_contact_person_links l ON l.person_id = p.id
-				 WHERE l.record_key = ?`,
-			)
-			.get(recordKey) as PersonRow | undefined) ?? null
-	)
+function personForRecord(recordKey: string, store: PhoneContactStore): PersonRow | null {
+	const link = store.link(recordKey)
+	return link ? store.person(link.person_id) : null
 }
 
 function aliases(person: PersonRow | null): string[] {
@@ -360,7 +341,7 @@ function contactEmails(payload: Record<string, unknown>): string[] {
 }
 
 function evaluateMatch(
-	row: ContactRow,
+	row: ContactMetadata,
 	payload: Record<string, unknown>,
 	person: PersonRow | null,
 	query: string,
@@ -418,7 +399,7 @@ function publicPerson(person: PersonRow | null): Record<string, unknown> | null 
 }
 
 function publicContact(candidate: SearchCandidate): Record<string, unknown> {
-	const payload = candidate.payload
+	const payload = candidate.loadPayload()
 	const photo =
 		typeof payload.photo === "object" && payload.photo !== null && !Array.isArray(payload.photo)
 			? (payload.photo as Record<string, unknown>)
@@ -459,24 +440,36 @@ function publicContact(candidate: SearchCandidate): Record<string, unknown> {
 	}
 }
 
-function candidates(args: ContactToolArgs, userId: string, app: AppHandle, db: DatabaseType): SearchCandidate[] {
+function candidates(
+	args: ContactToolArgs,
+	userId: string,
+	app: AppHandle,
+	store: PhoneContactStore,
+): SearchCandidate[] {
 	const query = (optionalStringArg(args.query, "query") ?? "").trim()
 	if (query.length > MAX_QUERY) throw new Error("contact_query_invalid")
 	const found: SearchCandidate[] = []
 	let order = 0
-	for (const device of selectedDevices(args.device_id, userId, app)) {
-		const contacts = db
-			.prepare(
-				`SELECT * FROM phone_contacts WHERE device_pubkey = ? ORDER BY display_name COLLATE NOCASE, contact_id`,
-			)
-			.all(device.pubkey) as ContactRow[]
-		for (const row of contacts) {
-			const person = personForRecord(row.record_key, db)
-			const payload = parsePayload(row)
-			const match = evaluateMatch(row, payload, person, query)
-			if (match) found.push({ row, device, person, payload, ...match, order: order++ })
+	for (const device of selectedDevices(args.device_id, userId, app))
+		for (const row of store.metadata(device.pubkey)) {
+			const person = personForRecord(row.record_key, store),
+				payload = row._match,
+				match = evaluateMatch(row, payload, person, query)
+			if (match)
+				found.push({
+					row,
+					device,
+					person,
+					payload,
+					loadPayload: () => {
+						const contact = store.contact(device.pubkey, row.contact_id)
+						if (!contact) throw new Error("phone_contact_not_found")
+						return parsePayload(contact)
+					},
+					...match,
+					order: order++,
+				})
 		}
-	}
 	return found.sort((a, b) => b.score - a.score || a.order - b.order)
 }
 
@@ -484,11 +477,11 @@ export function searchPhoneContacts(
 	args: ContactToolArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getUserStateHandle().db,
+	store: PhoneContactStore = getPhoneContactStore(userId),
 ): { contacts: Record<string, unknown>[]; untrusted_external_data: true } {
 	const limit = integer(args.limit, "contact_limit", 1, 100) ?? 25
 	return {
-		contacts: candidates(args, userId, app, db).slice(0, limit).map(publicContact),
+		contacts: candidates(args, userId, app, store).slice(0, limit).map(publicContact),
 		untrusted_external_data: true,
 	}
 }
@@ -497,11 +490,11 @@ export function resolvePhoneContact(
 	args: ResolveArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getUserStateHandle().db,
+	store: PhoneContactStore = getPhoneContactStore(userId),
 ): Record<string, unknown> {
 	const reference = requiredStringArg(args.reference, "reference").trim()
 	if (reference.length > MAX_QUERY) throw new Error("contact_reference_invalid")
-	const found = candidates({ device_id: args.device_id, query: reference, limit: 25 }, userId, app, db)
+	const found = candidates({ device_id: args.device_id, query: reference, limit: 25 }, userId, app, store)
 	const exact = found.filter((candidate) => candidate.exact)
 	if (exact.length === 1) {
 		return { status: "found", contact: publicContact(exact[0]), untrusted_external_data: true }
@@ -511,16 +504,14 @@ export function resolvePhoneContact(
 	return { status: "ambiguous", candidates: options, untrusted_external_data: true }
 }
 
-function contactReference(value: unknown, userId: string, app: AppHandle, db: DatabaseType): ContactRow {
+function contactReference(value: unknown, userId: string, app: AppHandle, store: PhoneContactStore): ContactRow {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("contact_ref_invalid")
 	const row = value as Record<string, unknown>
 	const deviceId = integer(row.device_id, "phone_device_id", 1, Number.MAX_SAFE_INTEGER)
 	if (deviceId === undefined) throw new Error("phone_device_id_invalid")
 	const device = selectedDevices(deviceId, userId, app)[0]
 	const contactId = uuid(row.contact_id, "contact_id")
-	const contact = db
-		.prepare(`SELECT * FROM phone_contacts WHERE device_pubkey = ? AND contact_id = ?`)
-		.get(device.pubkey, contactId) as ContactRow | undefined
+	const contact = store.contact(device.pubkey, contactId)
 	if (!contact) throw new Error("phone_contact_not_found")
 	return contact
 }
@@ -540,110 +531,97 @@ function validatedAliases(value: unknown): string[] {
 	return output
 }
 
-function personById(id: string, db: DatabaseType): PersonRow | null {
-	return (db.prepare(`SELECT * FROM phone_people WHERE id = ?`).get(id) as PersonRow | undefined) ?? null
+function personById(id: string, store: PhoneContactStore): PersonRow | null {
+	return store.person(id)
 }
 
 export function linkPhonePerson(
 	args: LinkArgs,
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getUserStateHandle().db,
+	store: PhoneContactStore = getPhoneContactStore(userId),
 	now = Date.now(),
 ): { person: Record<string, unknown>; contacts: Record<string, unknown>[] } {
-	if (!Array.isArray(args.contact_refs) || args.contact_refs.length === 0 || args.contact_refs.length > 20) {
-		throw new Error("contact_refs_invalid")
-	}
-	const contacts = args.contact_refs.map((ref) => contactReference(ref, userId, app, db))
-	if (new Set(contacts.map((contact) => contact.record_key)).size !== contacts.length) {
-		throw new Error("contact_refs_duplicate")
-	}
-	const requestedPersonId = args.person_id === undefined ? null : uuid(args.person_id, "person_id")
-	const displayName = cleanOptional(args.display_name, "display_name", MAX_NAME)
-	const relationship = cleanOptional(args.relationship, "relationship", MAX_NAME)
-	const notes = cleanOptional(args.notes, "notes", MAX_NOTES)
-	const nextAliases = validatedAliases(args.aliases)
-	const existingLinks = contacts
-		.map(
-			(contact) =>
-				(
-					db
-						.prepare(`SELECT person_id FROM phone_contact_person_links WHERE record_key = ?`)
-						.get(contact.record_key) as { person_id: string } | undefined
-				)?.person_id,
-		)
-		.filter((id): id is string => typeof id === "string")
-	const existingPeople = [...new Set(existingLinks)]
-	if (existingPeople.length > 1) throw new Error("contacts_linked_to_different_people")
-	if (requestedPersonId && existingPeople.some((id) => id !== requestedPersonId)) {
-		throw new Error("contact_already_linked")
-	}
-	const personId = requestedPersonId ?? existingPeople[0] ?? randomUUID()
-	let person = personById(personId, db)
-	if (requestedPersonId && !person) throw new Error("phone_person_not_found")
-	if (!person && !displayName) throw new Error("display_name_required")
-	const transaction = db.transaction(() => {
-		if (!person) {
-			db.prepare(
-				`INSERT INTO phone_people(id, display_name, relationship, aliases_json, notes, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			).run(personId, displayName, relationship, JSON.stringify(nextAliases), notes, now, now)
-		} else if (displayName !== null || relationship !== null || args.aliases !== undefined || notes !== null) {
-			db.prepare(
-				`UPDATE phone_people SET
-				 display_name = COALESCE(?, display_name),
-				 relationship = COALESCE(?, relationship),
-				 aliases_json = CASE WHEN ? THEN ? ELSE aliases_json END,
-				 notes = COALESCE(?, notes), updated_at = ? WHERE id = ?`,
-			).run(
-				displayName,
-				relationship,
-				args.aliases !== undefined ? 1 : 0,
-				JSON.stringify(nextAliases),
-				notes,
-				now,
-				personId,
-			)
+	return store.atomic(() => {
+		if (!Array.isArray(args.contact_refs) || args.contact_refs.length === 0 || args.contact_refs.length > 20) {
+			throw new Error("contact_refs_invalid")
 		}
-		const link = db.prepare(
-			`INSERT INTO phone_contact_person_links(record_key, person_id, linked_by, linked_at)
-			 VALUES (?, ?, ?, ?)
-			 ON CONFLICT(record_key) DO UPDATE SET
-			 person_id = excluded.person_id, linked_by = excluded.linked_by, linked_at = excluded.linked_at`,
-		)
-		for (const contact of contacts) link.run(contact.record_key, personId, `user:${userId}:assistant`, now)
+		const contacts = args.contact_refs.map((ref) => contactReference(ref, userId, app, store))
+		if (new Set(contacts.map((contact) => contact.record_key)).size !== contacts.length) {
+			throw new Error("contact_refs_duplicate")
+		}
+		const requestedPersonId = args.person_id === undefined ? null : uuid(args.person_id, "person_id")
+		const displayName = cleanOptional(args.display_name, "display_name", MAX_NAME)
+		const relationship = cleanOptional(args.relationship, "relationship", MAX_NAME)
+		const notes = cleanOptional(args.notes, "notes", MAX_NOTES)
+		const nextAliases = validatedAliases(args.aliases)
+		const existingLinks = contacts
+			.map((contact) => store.link(contact.record_key)?.person_id)
+			.filter((id): id is string => typeof id === "string")
+		const existingPeople = [...new Set(existingLinks)]
+		if (existingPeople.length > 1) throw new Error("contacts_linked_to_different_people")
+		if (requestedPersonId && existingPeople.some((id) => id !== requestedPersonId)) {
+			throw new Error("contact_already_linked")
+		}
+		const personId = requestedPersonId ?? existingPeople[0] ?? randomUUID()
+		let person = personById(personId, store)
+		if (requestedPersonId && !person) throw new Error("phone_person_not_found")
+		if (!person && !displayName) throw new Error("display_name_required")
+		store.atomic(() => {
+			if (!person)
+				store.savePerson({
+					id: personId,
+					display_name: displayName!,
+					relationship,
+					aliases_json: JSON.stringify(nextAliases),
+					notes,
+					created_at: now,
+					updated_at: now,
+				})
+			else if (displayName !== null || relationship !== null || args.aliases !== undefined || notes !== null)
+				store.savePerson({
+					...person,
+					display_name: displayName ?? person.display_name,
+					relationship: relationship ?? person.relationship,
+					aliases_json: args.aliases !== undefined ? JSON.stringify(nextAliases) : person.aliases_json,
+					notes: notes ?? person.notes,
+					updated_at: now,
+				})
+			for (const contact of contacts)
+				store.saveLink({
+					record_key: contact.record_key,
+					person_id: personId,
+					linked_by: `user:${userId}:assistant`,
+					linked_at: now,
+				})
+		})
+		person = personById(personId, store)
+		return {
+			person: publicPerson(person)!,
+			contacts: contacts.map((contact) => ({ id: contact.contact_id, display_name: contact.display_name })),
+		}
 	})
-	transaction()
-	person = personById(personId, db)
-	return {
-		person: publicPerson(person)!,
-		contacts: contacts.map((contact) => ({ id: contact.contact_id, display_name: contact.display_name })),
-	}
 }
 
-function linkedPersonId(recordKey: string, db: DatabaseType): string | null {
-	return (
-		(db.prepare(`SELECT person_id FROM phone_contact_person_links WHERE record_key = ?`).pluck().get(recordKey) as
-			| string
-			| undefined) ?? null
-	)
+function linkedPersonId(recordKey: string, store: PhoneContactStore): string | null {
+	return store.link(recordKey)?.person_id ?? null
 }
 
 export function potentialPhoneContactDuplicates(
 	args: { device_id?: unknown; limit?: unknown },
 	userId = currentUserId(),
 	app: AppHandle = getAppHandle(),
-	db: DatabaseType = getUserStateHandle().db,
+	store: PhoneContactStore = getPhoneContactStore(userId),
 ): Record<string, unknown>[] {
 	const limit = integer(args.limit, "contact_limit", 1, 100) ?? 50
-	const all = candidates({ device_id: args.device_id, query: "" }, userId, app, db)
+	const all = candidates({ device_id: args.device_id, query: "" }, userId, app, store)
 	const proposals: Record<string, unknown>[] = []
 	for (let leftIndex = 0; leftIndex < all.length; leftIndex += 1) {
 		for (let rightIndex = leftIndex + 1; rightIndex < all.length; rightIndex += 1) {
 			const left = all[leftIndex]
 			const right = all[rightIndex]
-			const leftPerson = linkedPersonId(left.row.record_key, db)
-			const rightPerson = linkedPersonId(right.row.record_key, db)
+			const leftPerson = linkedPersonId(left.row.record_key, store)
+			const rightPerson = linkedPersonId(right.row.record_key, store)
 			if (leftPerson && rightPerson) continue
 			const reasons = [
 				...[...new Set(contactPhones(left.payload))]
@@ -957,10 +935,10 @@ export const phoneContactTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => ({
+		execute: async (args) => ({
 			ok: true,
 			text: "Contact records linked to Clara's person knowledge.",
-			data: linkPhonePerson(args),
+			data: await persistContacts(() => linkPhonePerson(args)),
 		}),
 	},
 ]

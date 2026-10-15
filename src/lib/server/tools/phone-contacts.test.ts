@@ -1,3 +1,4 @@
+import { testContactStoreForDatabase } from "$lib/server/phone-contacts/test-support"
 import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { AppHandle } from "$lib/server/core/app-store"
@@ -72,11 +73,21 @@ describe("phone contact knowledge tools", () => {
 				},
 				device,
 				900,
-				userDb.db,
+				testContactStoreForDatabase(userDb.db),
 			)
-			beginPhoneContactScan({ scanId }, device, 1_000, userDb.db)
-			upsertPhoneContactBatch({ scanId, batchIndex: 0, contacts }, device, 1_100, userDb.db)
-			finishPhoneContactScan({ scanId, batchCount: 1, contactCount: contacts.length }, device, 1_200, userDb.db)
+			beginPhoneContactScan({ scanId }, device, 1_000, testContactStoreForDatabase(userDb.db))
+			upsertPhoneContactBatch(
+				{ scanId, batchIndex: 0, contacts },
+				device,
+				1_100,
+				testContactStoreForDatabase(userDb.db),
+			)
+			finishPhoneContactScan(
+				{ scanId, batchCount: 1, contactCount: contacts.length },
+				device,
+				1_200,
+				testContactStoreForDatabase(userDb.db),
+			)
 		}
 	})
 
@@ -86,7 +97,12 @@ describe("phone contact knowledge tools", () => {
 	})
 
 	it("searches approved fields across the user's live devices without exposing device keys", () => {
-		const result = searchPhoneContacts({ query: "alex", limit: 10 }, "ari", app, userDb.db)
+		const result = searchPhoneContacts(
+			{ query: "alex", limit: 10 },
+			"ari",
+			app,
+			testContactStoreForDatabase(userDb.db),
+		)
 		expect(result.untrusted_external_data).toBe(true)
 		expect(result.contacts).toHaveLength(3)
 		expect(result.contacts.map((row) => row.device_label)).toEqual(["Nothing Phone", "Nothing Phone", "Tablet"])
@@ -111,20 +127,24 @@ describe("phone contact knowledge tools", () => {
 			},
 			"ari",
 			app,
-			userDb.db,
+			testContactStoreForDatabase(userDb.db),
 		)
 		expect(linked.person).toMatchObject({ relationship: "mother", aliases: ["Mom", "Mum"] })
-		expect(resolvePhoneContact({ reference: "Mom" }, "ari", app, userDb.db)).toMatchObject({
+		expect(
+			resolvePhoneContact({ reference: "Mom" }, "ari", app, testContactStoreForDatabase(userDb.db)),
+		).toMatchObject({
 			status: "found",
 			contact: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
 		})
-		expect(resolvePhoneContact({ reference: "Alex" }, "ari", app, userDb.db)).toMatchObject({
+		expect(
+			resolvePhoneContact({ reference: "Alex" }, "ari", app, testContactStoreForDatabase(userDb.db)),
+		).toMatchObject({
 			status: "ambiguous",
 		})
 	})
 
 	it("proposes exact endpoint duplicates and removes them only after an explicit person link", () => {
-		const proposals = potentialPhoneContactDuplicates({}, "ari", app, userDb.db)
+		const proposals = potentialPhoneContactDuplicates({}, "ari", app, testContactStoreForDatabase(userDb.db))
 		expect(proposals).toHaveLength(1)
 		expect(proposals[0]).toMatchObject({
 			left: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
@@ -138,7 +158,7 @@ describe("phone contact knowledge tools", () => {
 			},
 			"ari",
 			app,
-			userDb.db,
+			testContactStoreForDatabase(userDb.db),
 		)
 		linkPhonePerson(
 			{
@@ -147,15 +167,21 @@ describe("phone contact knowledge tools", () => {
 			},
 			"ari",
 			app,
-			userDb.db,
+			testContactStoreForDatabase(userDb.db),
 		)
-		expect(potentialPhoneContactDuplicates({}, "ari", app, userDb.db)).toEqual([])
+		expect(potentialPhoneContactDuplicates({}, "ari", app, testContactStoreForDatabase(userDb.db))).toEqual([])
 	})
 
 	it("queues native contact creation and edits only for an owned explicit phone contact", () => {
-		expect(() => queuePhoneContactCreate({ display_name: "Ada Lovelace" }, "ari", app, userDb.db)).toThrow(
-			"phone_device_required",
-		)
+		expect(() =>
+			queuePhoneContactCreate(
+				{ display_name: "Ada Lovelace" },
+				"ari",
+				app,
+				userDb.db,
+				testContactStoreForDatabase(userDb.db),
+			),
+		).toThrow("phone_device_required")
 
 		const create = queuePhoneContactCreate(
 			{
@@ -167,6 +193,7 @@ describe("phone contact knowledge tools", () => {
 			"ari",
 			app,
 			userDb.db,
+			testContactStoreForDatabase(userDb.db),
 		)
 		const edit = queuePhoneContactEdit(
 			{
@@ -177,12 +204,14 @@ describe("phone contact knowledge tools", () => {
 			"ari",
 			app,
 			userDb.db,
+			testContactStoreForDatabase(userDb.db),
 		)
 		const remove = queuePhoneContactDelete(
 			{ device_id: phoneAId, contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
 			"ari",
 			app,
 			userDb.db,
+			testContactStoreForDatabase(userDb.db),
 		)
 
 		expect(create).toMatchObject({
@@ -231,6 +260,7 @@ describe("phone contact knowledge tools", () => {
 				"ari",
 				app,
 				userDb.db,
+				testContactStoreForDatabase(userDb.db),
 			),
 		).toThrow("phone_contact_not_found")
 	})
@@ -245,12 +275,18 @@ describe("phone contact knowledge tools", () => {
 			"ari",
 			app,
 			userDb.db,
+			testContactStoreForDatabase(userDb.db),
 		)
 		expect(pendingPhoneDeviceCommands(PHONE_A, Date.now(), userDb.db)).toEqual(
 			expect.arrayContaining([expect.objectContaining({ kind: "contact_edit", notes: null })]),
 		)
 
-		configurePhoneContacts({ enabled: true, mode: "all", fields: ["names"] }, PHONE_A, Date.now(), userDb.db)
+		configurePhoneContacts(
+			{ enabled: true, mode: "all", fields: ["names"] },
+			PHONE_A,
+			Date.now(),
+			testContactStoreForDatabase(userDb.db),
+		)
 		expect(() =>
 			queuePhoneContactEdit(
 				{
@@ -261,26 +297,40 @@ describe("phone contact knowledge tools", () => {
 				"ari",
 				app,
 				userDb.db,
+				testContactStoreForDatabase(userDb.db),
 			),
 		).toThrow("contact_field_not_synchronized")
 
-		configurePhoneContacts({ enabled: false, mode: "all", fields: ["names"] }, PHONE_A, Date.now(), userDb.db)
+		configurePhoneContacts(
+			{ enabled: false, mode: "all", fields: ["names"] },
+			PHONE_A,
+			Date.now(),
+			testContactStoreForDatabase(userDb.db),
+		)
 		expect(() =>
 			queuePhoneContactDelete(
 				{ device_id: phoneAId, contact_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
 				"ari",
 				app,
 				userDb.db,
+				testContactStoreForDatabase(userDb.db),
 			),
 		).toThrow("contact_access_disabled")
 	})
 
 	it("never searches another user's or revoked device's contacts", () => {
 		const otherId = app.registerDevice("other-user-phone-key", "Other", "other")!
-		expect(() => searchPhoneContacts({ device_id: otherId, query: "Alex" }, "ari", app, userDb.db)).toThrow(
-			"phone_device_not_found",
-		)
+		expect(() =>
+			searchPhoneContacts(
+				{ device_id: otherId, query: "Alex" },
+				"ari",
+				app,
+				testContactStoreForDatabase(userDb.db),
+			),
+		).toThrow("phone_device_not_found")
 		app.revokeDevice(phoneBId)
-		expect(searchPhoneContacts({ query: "Alex" }, "ari", app, userDb.db).contacts).toHaveLength(2)
+		expect(
+			searchPhoneContacts({ query: "Alex" }, "ari", app, testContactStoreForDatabase(userDb.db)).contacts,
+		).toHaveLength(2)
 	})
 })

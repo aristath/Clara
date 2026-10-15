@@ -1,3 +1,7 @@
+vi.mock("$lib/server/phone-contacts/recovery", () => ({
+	startPhoneContactRecovery: vi.fn(),
+	stopPhoneContactRecovery: vi.fn(),
+}))
 import { beforeEach, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
 	stopQueue: vi.fn(),

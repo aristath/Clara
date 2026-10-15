@@ -51,13 +51,17 @@ The legacy automation tables remain untouched backups.
 
 `users/<user-id>/.state.sqlite` uses WAL for independent phone services:
 
-- device-scoped phone notifications, contacts, calendar links, context, health,
+- device-scoped phone notifications, calendar links, context, health,
   commands and audit.
 
 The migration copies this independent state from the legacy database and removes
 its chat schema. The original `.sessions.sqlite` remains untouched for safekeeping;
 Core does not use it after cutover. `users/clara/` holds generic autonomy history,
 and normal users each have user-autonomy history.
+
+Phone contacts, collection preferences, import staging, people and person links live
+in `users/<user-id>/phone-contacts/`. [Phone contact storage and migration](phone-contact-storage.md).
+Legacy contact SQL rows remain untouched backups.
 
 Versioned SOUL and USER live in `users/<user-id>/identity/soul/` and `identity/user/` as immutable Markdown revisions. See [identity](identity.md).
 
