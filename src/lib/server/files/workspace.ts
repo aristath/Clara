@@ -1,9 +1,10 @@
 import { createReadStream } from "node:fs"
 import { createHash, randomUUID } from "node:crypto"
-import { link, mkdir, open, readdir, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises"
+import { link, lstat, mkdir, open, readdir, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises"
 import { basename, dirname, extname, join, relative as pathRelative, resolve, sep } from "node:path"
 import { errorCode } from "@clara/shared"
 import { CLARA_DIR } from "../core/paths.ts"
+import { currentUserId } from "../core/users.ts"
 
 const TEXT_EXTENSIONS = new Set([
 	".c",
@@ -76,7 +77,6 @@ const DOCUMENT_TYPES: Record<string, string> = {
 const PROTECTED_PATHS = [
 	/^\.sessions\.sqlite(?:-.+)?$/,
 	/^edge(?:\/|$)/,
-	/^users(?:\/|$)/,
 	/^shared\/(?:service-auth|telegram|telegram-state|users)\.json$/,
 ]
 
@@ -102,10 +102,11 @@ export interface WorkspaceFileContent {
 	image: boolean
 	content: string
 	truncated: boolean
+	readOnly: boolean
 }
 
 // The file workspace is a single shared root for the whole install (it used to be per-user;
-// that was deliberately collapsed to one shared drawer). One seam to change if it ever moves.
+// that was deliberately collapsed to one shared drawer). Profile paths inside it are owner-scoped.
 export function workspaceFileRoot(): string {
 	return CLARA_DIR
 }
@@ -127,6 +128,7 @@ export async function listWorkspaceFiles(path = ""): Promise<{
 	})) {
 		if (!entry.isDirectory() && !entry.isFile()) continue
 		const childRelative = joinRelative(target.relative, entry.name)
+		if (isOtherUserPath(joinRelative(target.canonicalRelative, entry.name))) continue
 		const childAbsolute = join(target.absolute, entry.name)
 		const childStat = await stat(childAbsolute)
 		const extension = entry.isFile() ? extname(entry.name).toLowerCase() : ""
@@ -177,6 +179,8 @@ export async function readWorkspaceFile(path: string, opts: { maxBytes?: number 
 		image: isImage(target.absolute),
 		content: textLike ? prefix.toString("utf-8") : "",
 		truncated: info.size > maxBytes,
+		readOnly:
+			isProtectedWorkspacePath(target.relative, true) || isProtectedWorkspacePath(target.canonicalRelative, true),
 	}
 }
 
@@ -250,7 +254,7 @@ export async function createWorkspaceDirectory(path: string): Promise<WorkspaceF
 
 export async function renameWorkspacePath(path: string, nextPath: string): Promise<WorkspaceFileEntry> {
 	const root = workspaceFileRoot()
-	const source = await resolveWorkspacePath(path, { root, mustExist: true })
+	const source = await resolveWorkspacePath(path, { root, mustExist: true, forWrite: true })
 	const target = await resolveWorkspacePath(nextPath, { root, forWrite: true })
 	if (!source.relative || !target.relative) throw new Error("Cannot rename the workspace root")
 	assertNotProtected(source.relative)
@@ -267,7 +271,7 @@ export async function renameWorkspacePath(path: string, nextPath: string): Promi
 }
 
 export async function deleteWorkspacePath(path: string): Promise<{ path: string }> {
-	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), mustExist: true })
+	const target = await resolveWorkspacePath(path, { root: workspaceFileRoot(), mustExist: true, forWrite: true })
 	if (!target.relative) throw new Error("Cannot delete the workspace root")
 	assertNotProtected(target.relative)
 	await rm(target.absolute, { recursive: true, force: false })
@@ -369,43 +373,41 @@ export function cleanWorkspaceRelativePath(path: string): string {
 async function resolveWorkspacePath(
 	path: string,
 	opts: { root: string; mustExist?: boolean; forWrite?: boolean },
-): Promise<{ absolute: string; relative: string }> {
+): Promise<{ absolute: string; relative: string; canonicalRelative: string }> {
 	const relative = cleanWorkspaceRelativePath(path)
 	const base = resolve(opts.root)
 	const absolute = relative ? resolve(base, ...relative.split("/")) : base
 	if (absolute !== base && !absolute.startsWith(`${base}${sep}`)) {
 		throw new Error("Path escapes @/")
 	}
-	if (opts.mustExist) {
-		const [realBase, realTarget] = await Promise.all([realpath(base), realpath(absolute)])
-		if (realTarget !== realBase && !realTarget.startsWith(`${realBase}${sep}`)) {
-			throw new Error("Path escapes @/")
-		}
-		assertNotProtected(pathRelative(realBase, realTarget))
+	// Authorize the requested path before inspecting it or creating any parent directories.
+	assertNotProtected(relative, opts.forWrite)
+	const [realBase, realTarget] = await Promise.all([
+		realpath(base),
+		opts.mustExist ? realpath(absolute) : canonicalWritePath(absolute),
+	])
+	if (realTarget !== realBase && !realTarget.startsWith(`${realBase}${sep}`)) {
+		throw new Error("Path escapes @/")
 	}
-	if (opts.forWrite) {
-		const parent = dirname(absolute)
-		const realBase = await realpath(base)
-		const realParent = await realpath(parent).catch(async (err: unknown) => {
-			if (errorCode(err) !== "ENOENT") throw err
-			await mkdir(parent, { recursive: true })
-			return realpath(parent)
+	const canonicalRelative = pathRelative(realBase, realTarget)
+	assertNotProtected(canonicalRelative, opts.forWrite)
+	return { absolute, relative, canonicalRelative }
+}
+
+/** Resolve missing descendants without mkdir: a rejected write must leave the filesystem untouched. */
+async function canonicalWritePath(path: string): Promise<string> {
+	try {
+		return await realpath(path)
+	} catch (err: unknown) {
+		if (errorCode(err) !== "ENOENT") throw err
+		const entry = await lstat(path).catch((error: unknown) => {
+			if (errorCode(error) !== "ENOENT") throw error
+			return null
 		})
-		if (realParent !== realBase && !realParent.startsWith(`${realBase}${sep}`)) {
-			throw new Error("Path escapes @/")
-		}
-		assertNotProtected(pathRelative(realBase, realParent))
-		try {
-			const realTarget = await realpath(absolute)
-			if (realTarget !== realBase && !realTarget.startsWith(`${realBase}${sep}`)) {
-				throw new Error("Path escapes @/")
-			}
-			assertNotProtected(pathRelative(realBase, realTarget))
-		} catch (err: unknown) {
-			if (errorCode(err) !== "ENOENT") throw err
-		}
+		// An existing, dangling symlink must not become a write through an unchecked destination.
+		if (entry) throw err
+		return join(await canonicalWritePath(dirname(path)), basename(path))
 	}
-	return { absolute, relative }
 }
 
 async function workspaceEntryFor(relative: string, absolute: string): Promise<WorkspaceFileEntry> {
@@ -432,12 +434,24 @@ function isImage(path: string): boolean {
 	return extname(path).toLowerCase() in IMAGE_TYPES
 }
 
-function assertNotProtected(path: string): void {
-	if (isProtectedWorkspacePath(path)) throw new Error("Path is managed by Clara and is not available in Files")
+function assertNotProtected(path: string, write = false): void {
+	if (isProtectedWorkspacePath(path, write)) throw new Error("Path is managed by Clara and is not available in Files")
 }
 
-function isProtectedWorkspacePath(path: string): boolean {
+function isOtherUserPath(path: string): boolean {
+	const [scope, owner] = path.split("/")
+	return scope === "users" && owner !== undefined && owner !== currentUserId()
+}
+
+function isProtectedWorkspacePath(path: string, write: boolean): boolean {
 	const normalized = cleanWorkspaceRelativePath(path)
+	if (isOtherUserPath(normalized)) return true
+	// Keep profile/container roots stable and managed identity history immutable.
+	if (write) {
+		const parts = normalized.split("/")
+		if (normalized === "users" || normalized === "shared") return true
+		if (parts[0] === "users" && (parts.length === 2 || parts[2] === "identity")) return true
+	}
 	return PROTECTED_PATHS.some((pattern) => pattern.test(normalized))
 }
 

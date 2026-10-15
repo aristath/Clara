@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -131,18 +131,18 @@ describe("workspace file manager", () => {
 		await expect(readFile(join(root, "settings.json"), "utf-8")).resolves.toBe('{"contextSize":1000}\n')
 	})
 
-	it("protects pipe credentials and profile-private storage from every file operation", async () => {
+	it("protects pipe credentials and other profiles from every file operation", async () => {
 		const root = tempRoot()
 		mkdirSync(join(root, "edge"), { recursive: true })
-		mkdirSync(join(root, "users", "ari"), { recursive: true })
+		mkdirSync(join(root, "users", "eleni"), { recursive: true })
 		mkdirSync(join(root, "shared"), { recursive: true })
 		writeFileSync(join(root, "edge", "identity.key.pem"), "private", "utf-8")
-		writeFileSync(join(root, "users", "ari", "settings.json"), '{"apiKey":"secret"}', "utf-8")
+		writeFileSync(join(root, "users", "eleni", "settings.json"), '{"apiKey":"secret"}', "utf-8")
 		writeFileSync(join(root, "shared", "users.json"), '{"pinHash":"secret"}', "utf-8")
 		symlinkSync(join(root, "edge", "identity.key.pem"), join(root, "innocent-link.txt"))
 		const files = await loadWorkspaceFiles(root)
 
-		for (const path of ["edge/identity.key.pem", "users/ari/settings.json", "shared/users.json"]) {
+		for (const path of ["edge/identity.key.pem", "users/eleni/settings.json", "shared/users.json"]) {
 			await expect(files.readWorkspaceFile(path)).rejects.toThrow(/managed by Clara/)
 			await expect(files.openWorkspaceReadStream(path)).rejects.toThrow(/managed by Clara/)
 			await expect(files.writeWorkspaceTextFile(path, "changed")).rejects.toThrow(/managed by Clara/)
@@ -153,6 +153,129 @@ describe("workspace file manager", () => {
 		await expect(files.renameWorkspacePath("shared", "users/ari/shared")).rejects.toThrow(/managed by Clara/)
 		await expect(files.readWorkspaceFile("innocent-link.txt")).rejects.toThrow(/managed by Clara/)
 		await expect(files.writeWorkspaceTextFile("innocent-link.txt", "changed")).rejects.toThrow(/managed by Clara/)
+	})
+
+	it("lets each profile browse and edit its own files without listing other profiles", async () => {
+		const root = tempRoot()
+		for (const user of ["ari", "eleni"]) {
+			mkdirSync(join(root, "users", user, "legacy", "memories"), { recursive: true })
+			writeFileSync(join(root, "users", user, "legacy", "memories", "one.md"), `# ${user}\n`)
+		}
+		const files = await loadWorkspaceFiles(root)
+		const { runWithUserContext } = await import("../core/users")
+		// Overlapping requests must retain their own authenticated identity across filesystem awaits.
+		await Promise.all(
+			["ari", "eleni"].map((user) =>
+				runWithUserContext(user, async () => {
+					expect((await files.listWorkspaceFiles("users")).entries.map((entry) => entry.name)).toEqual([user])
+					const path = `users/${user}/legacy/memories/one.md`
+					expect((await files.readWorkspaceFile(path)).content).toBe(`# ${user}\n`)
+					await files.writeWorkspaceTextFile(path, `Edited ${user}`)
+					const raw = await files.openWorkspaceReadStream(path)
+					const chunks = []
+					for await (const chunk of raw.stream) chunks.push(chunk)
+					expect(Buffer.concat(chunks).toString()).toBe(`Edited ${user}`)
+					await files.createWorkspaceDirectory(`users/${user}/notes`)
+					await files.createWorkspaceBinaryFile(`users/${user}/notes/upload.md`, Buffer.from("uploaded"))
+					await files.renameWorkspacePath(`users/${user}/notes/upload.md`, `users/${user}/notes/renamed.md`)
+					await files.deleteWorkspacePath(`users/${user}/notes/renamed.md`)
+				}),
+			),
+		)
+	})
+
+	it("rejects every cross-profile operation before creating parents or changing files", async () => {
+		const root = tempRoot()
+		mkdirSync(join(root, "users", "eleni"), { recursive: true })
+		const secret = join(root, "users", "eleni", "private.md")
+		writeFileSync(secret, "private")
+		writeFileSync(join(root, "shared-note.md"), "shared")
+		const files = await loadWorkspaceFiles(root)
+		const { runWithUserContext } = await import("../core/users")
+		await runWithUserContext("ari", async () => {
+			const path = "users/eleni/private.md"
+			const missing = "users/eleni/new/nested/file.md"
+			const operations = [
+				() => files.listWorkspaceFiles("users/eleni"),
+				() => files.readWorkspaceFile(path),
+				() => files.openWorkspaceReadStream(path),
+				() => files.inspectWorkspaceFile(path),
+				() => files.writeWorkspaceTextFile(path, "changed"),
+				() => files.writeWorkspaceBinaryFile(path, Buffer.from("changed")),
+				() => files.createWorkspaceTextFile(missing, "changed"),
+				() => files.createWorkspaceBinaryFile(missing, Buffer.from("changed")),
+				() =>
+					files.createWorkspaceStreamFile(
+						missing,
+						(async function* () {
+							await Promise.resolve()
+							yield Buffer.from("changed")
+						})(),
+					),
+				() => files.createWorkspaceDirectory("users/eleni/new/nested"),
+				() => files.publishWorkspaceStagedFile(missing, secret, { overwrite: true, sha256: "unused" }),
+				() => files.renameWorkspacePath(path, "stolen.md"),
+				() => files.renameWorkspacePath("shared-note.md", missing),
+				() => files.deleteWorkspacePath(path),
+				() => files.readWorkspaceFile("users/ari-suffix/private.md"),
+			]
+			for (const operation of operations) await expect(operation()).rejects.toThrow(/managed by Clara/)
+		})
+		expect(readFileSync(secret, "utf8")).toBe("private")
+		expect(existsSync(join(root, "users", "eleni", "new"))).toBe(false)
+		expect(readFileSync(join(root, "shared-note.md"), "utf8")).toBe("shared")
+	})
+
+	it("applies ownership to symlink targets and aliases of the users listing", async () => {
+		const root = tempRoot()
+		for (const user of ["ari", "eleni"]) mkdirSync(join(root, "users", user), { recursive: true })
+		writeFileSync(join(root, "users", "eleni", "private.md"), "private")
+		symlinkSync(join(root, "users"), join(root, "profiles"))
+		symlinkSync(join(root, "users", "eleni"), join(root, "users", "ari", "other"))
+		symlinkSync(join(root, "users", "eleni", "missing.md"), join(root, "dangling.md"))
+		const files = await loadWorkspaceFiles(root)
+		const { runWithUserContext } = await import("../core/users")
+		await runWithUserContext("ari", async () => {
+			expect((await files.listWorkspaceFiles("profiles")).entries.map((entry) => entry.name)).toEqual(["ari"])
+			await expect(files.readWorkspaceFile("users/ari/other/private.md")).rejects.toThrow(/managed by Clara/)
+			await expect(files.writeWorkspaceTextFile("users/ari/other/new/nested.md", "changed")).rejects.toThrow(
+				/managed by Clara/,
+			)
+			await expect(files.deleteWorkspacePath("profiles/eleni/private.md")).rejects.toThrow(/managed by Clara/)
+			await expect(files.writeWorkspaceTextFile("dangling.md", "changed")).rejects.toMatchObject({
+				code: "ENOENT",
+			})
+		})
+		expect(existsSync(join(root, "users", "eleni", "new"))).toBe(false)
+		expect(existsSync(join(root, "users", "eleni", "missing.md"))).toBe(false)
+	})
+
+	it("keeps identity revisions and their containing roots immutable through Files", async () => {
+		const root = tempRoot()
+		const identity = "users/ari/identity/soul/000001.md"
+		mkdirSync(join(root, "users", "ari", "identity", "soul"), { recursive: true })
+		mkdirSync(join(root, "shared"), { recursive: true })
+		writeFileSync(join(root, identity), "original identity")
+		writeFileSync(join(root, "shared", "service-auth.json"), "private")
+		symlinkSync(join(root, "users", "ari", "identity"), join(root, "identity-alias"))
+		const files = await loadWorkspaceFiles(root)
+		const { runWithUserContext } = await import("../core/users")
+		await runWithUserContext("ari", async () => {
+			expect(await files.readWorkspaceFile(identity)).toMatchObject({
+				content: "original identity",
+				readOnly: true,
+			})
+			await expect(files.writeWorkspaceTextFile(identity, "changed")).rejects.toThrow(/managed by Clara/)
+			await expect(files.writeWorkspaceTextFile("identity-alias/user/new/file.md", "changed")).rejects.toThrow(
+				/managed by Clara/,
+			)
+			for (const path of ["users", "users/ari", "users/ari/identity", "shared"]) {
+				await expect(files.deleteWorkspacePath(path)).rejects.toThrow(/managed by Clara/)
+				await expect(files.renameWorkspacePath(path, "moved")).rejects.toThrow(/managed by Clara/)
+			}
+		})
+		expect(readFileSync(join(root, identity), "utf8")).toBe("original identity")
+		expect(existsSync(join(root, "users", "ari", "identity", "user"))).toBe(false)
 	})
 
 	it("shows ordinary hidden files", async () => {

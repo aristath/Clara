@@ -1098,6 +1098,7 @@ export interface WorkspaceFileContent {
 	image: boolean
 	content: string
 	truncated: boolean
+	readOnly: boolean
 }
 
 export type WorkspaceFileAction =
