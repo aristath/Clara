@@ -42,7 +42,7 @@ describe("createUserStateDb", () => {
 			expect(
 				db
 					.prepare(
-						"SELECT name FROM sqlite_master WHERE name IN ('assets','sessions','messages','tool_result_files','tool_context_checkpoints','tool_context_consumption','tool_context_job_consumption')",
+						"SELECT name FROM sqlite_master WHERE name IN ('mobile_notifications','mobile_notification_receipts','assets','sessions','messages','tool_result_files','tool_context_checkpoints','tool_context_consumption','tool_context_job_consumption')",
 					)
 					.all(),
 			).toEqual([])
@@ -51,7 +51,7 @@ describe("createUserStateDb", () => {
 		}
 	})
 
-	it("migrates existing mobile notifications to optional per-device delivery", () => {
+	it("leaves legacy notification tables untouched", () => {
 		const dir = mkdtempSync(join(tmpdir(), "clara-mobile-notification-migration-"))
 		const path = join(dir, "sessions.db")
 		try {
@@ -76,10 +76,10 @@ describe("createUserStateDb", () => {
 			legacy.close()
 
 			const handle = createUserStateDb(path)
-			const row = handle.db.prepare(`SELECT target_device_pubkey FROM mobile_notifications`).get() as {
-				target_device_pubkey: string | null
-			}
-			expect(row.target_device_pubkey).toBeNull()
+			expect(handle.db.prepare("SELECT body FROM mobile_notifications").get()).toEqual({
+				body: "Still broadcast",
+			})
+			expect(handle.db.prepare("PRAGMA table_info(mobile_notifications)").all()).toHaveLength(10)
 			handle.db.close()
 		} finally {
 			rmSync(dir, { recursive: true, force: true })

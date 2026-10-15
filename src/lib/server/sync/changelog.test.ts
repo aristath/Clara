@@ -23,7 +23,12 @@ import type { EventHandle } from "$lib/server/events/store"
 import { computeUserSync, redactedSettings } from "$lib/server/sync/changelog"
 import type { SyncStores } from "$lib/server/sync/changelog"
 import type { Settings } from "$lib/types/settings"
-import { acknowledgeMobileNotifications, enqueueMobileNotification } from "$lib/server/notifications/store"
+import {
+	createNotificationStore,
+	type NotificationStore,
+	acknowledgeMobileNotifications,
+	enqueueMobileNotification,
+} from "$lib/server/notifications/store"
 import { queueUserNotification } from "$lib/server/notifications/system-channel"
 import { upsertPhoneNotification } from "$lib/server/phone-notifications/store"
 import {
@@ -83,6 +88,7 @@ let userDb: UserDb
 let appDb: AppHandle
 let todoDb: TodoHandle
 let eventDb: EventHandle
+let notifications: NotificationStore
 let stores: SyncStores
 
 function logDeltaOf(response: SyncResponse, entity: string): LogDelta {
@@ -111,7 +117,8 @@ beforeAll(() => {
 	appDb = createAppDb(join(dir, "app.sqlite"))
 	todoDb = createTodoStore(join(dir, "todos.sqlite"))
 	eventDb = createEventStore(join(dir, "events"))
-	stores = { userDb, appDb, todoDb, eventDb, chats: chatStore() }
+	notifications = createNotificationStore(join(dir, "notifications"), { chats: chatStore() })
+	stores = { userDb, appDb, todoDb, eventDb, notifications, chats: chatStore() }
 })
 
 afterAll(() => {
@@ -182,6 +189,53 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 		} finally {
 			warning.mockRestore()
 			eventDb.close()
+		}
+	})
+	it("omits unreadable notifications while other entities sync, then resumes without losing acknowledgments", async () => {
+		const queue = createNotificationStore(join(dir, "unreadable-notifications"))
+		const recoveryStores = { ...stores, notifications: queue }
+		const id = queue.enqueue({
+			dedupeKey: "safe",
+			kind: "chat",
+			title: "Clara",
+			body: "Keep me",
+			destination: "CHAT",
+		})
+		queue.acknowledge("notification-other-phone", [id], 1000)
+		const path = join(queue.files.root, `items/0000/${id}.json`)
+		const bytes = readFileSync(path)
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+		try {
+			const before = (await computeUserSync(
+				{},
+				500,
+				recoveryStores,
+				"notification-recovery-phone",
+			)) as unknown as SyncResponse
+			writeFileSync(path, "broken")
+			writeFileSync(path + ".bak", "broken")
+			const partial = (await computeUserSync(
+				resCursors(before),
+				500,
+				recoveryStores,
+				"notification-recovery-phone",
+			)) as unknown as SyncResponse
+			expect(partial.entities).not.toHaveProperty("notifications")
+			expect(partial.entities.settings).toBeDefined()
+			expect(partial.batchSha256).toBe(await canonicalSha256HexLoose(partial.entities))
+			writeFileSync(path, bytes)
+			writeFileSync(path + ".bak", bytes)
+			const recovered = (await computeUserSync(
+				{},
+				500,
+				recoveryStores,
+				"notification-recovery-phone",
+			)) as unknown as SyncResponse
+			expect(stateDeltaOf(recovered, "notifications").snapshot).toHaveLength(1)
+			expect(queue.pending("notification-other-phone")).toEqual([])
+		} finally {
+			warn.mockRestore()
+			queue.close()
 		}
 	})
 	it("syncs file-backed asset creation, rename and deletion without a SQLite asset table", async () => {
@@ -315,7 +369,7 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 			seedMessage("visible-session", "visible message")
 			notificationId = queueUserNotification(
 				{ message: "hidden notification log", now: Date.now() },
-				userDb,
+				notifications,
 			).notificationId
 
 			const response = (await computeUserSync({}, 500, stores, "system-log-phone")) as unknown as SyncResponse
@@ -337,10 +391,7 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 			])
 		} finally {
 			if (notificationId !== undefined) {
-				userDb.db
-					.prepare(`DELETE FROM mobile_notification_receipts WHERE notification_id = ?`)
-					.run(notificationId)
-				userDb.db.prepare(`DELETE FROM mobile_notifications WHERE id = ?`).run(notificationId)
+				notifications.files.commit([], [notificationId], null)
 			}
 			stores.chats.delete("visible-session")
 			stores.chats.delete("system_notifications")
@@ -500,14 +551,14 @@ describe("computeUserSync (file chat changelog — SPEC §6)", () => {
 				destination: "CHAT",
 				entityId: "s1",
 			},
-			userDb,
+			notifications,
 		)
 		const phoneA = (await computeUserSync({}, 500, stores, phoneAKey)) as unknown as SyncResponse
 		const phoneB = (await computeUserSync({}, 500, stores, phoneBKey)) as unknown as SyncResponse
 		expect(stateDeltaOf(phoneA, "notifications").snapshot).toMatchObject([{ id, body: "A finished reply" }])
 		expect(stateDeltaOf(phoneB, "notifications").snapshot).toHaveLength(1)
 
-		acknowledgeMobileNotifications(phoneAKey, [id], Date.now(), userDb)
+		acknowledgeMobileNotifications(phoneAKey, [id], Date.now(), notifications)
 		const afterAck = (await computeUserSync(resCursors(phoneA), 500, stores, phoneAKey)) as unknown as SyncResponse
 		const otherPhone = (await computeUserSync(
 			resCursors(phoneB),

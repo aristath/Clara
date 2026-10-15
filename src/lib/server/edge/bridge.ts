@@ -34,7 +34,7 @@ import { POST as fileAction } from "../../../server/routes/api/files/route"
 import { PUT as writeFile } from "../../../server/routes/api/files/content/route"
 import { runWithUserContext } from "$lib/server/core/users"
 import { isHttpError, type Cookies, type RequestEvent, type RequestHandler } from "$lib/server/http-kit"
-import { checkWriteKey, pipeWriteKey, recordWriteAck } from "$lib/server/sync/write-keys"
+import { releasePendingWriteKey, checkWriteKey, pipeWriteKey, recordWriteAck } from "$lib/server/sync/write-keys"
 import { getUserStateHandle } from "$lib/server/core/user-db"
 import { getAppHandle } from "$lib/server/core/app-db"
 import { readIdentity } from "$lib/server/core/identity"
@@ -267,7 +267,8 @@ export async function dispatchPipeWrite(
 			return { ok: false, error: "idempotency_replay_corrupt", retryable: true }
 		}
 		const result = await dispatchOp(userId, op, payload, devicePubkey)
-		recordWriteAck(writeKey, result)
+		if (op === "notification.ack" && !result.ok && result.retryable) releasePendingWriteKey(writeKey)
+		else recordWriteAck(writeKey, result)
 		return result
 	})
 }
@@ -484,7 +485,11 @@ async function runOp(
 				? payload.ids.filter((id): id is number => Number.isSafeInteger(id))
 				: []
 			if (ids.length === 0 || ids.length > 200) return { ok: false, error: "notification_ids_required" }
-			return { ok: true, ref: { acknowledged: acknowledgeMobileNotifications(devicePubkey, ids) } }
+			try {
+				return { ok: true, ref: { acknowledged: acknowledgeMobileNotifications(devicePubkey, ids) } }
+			} catch {
+				return { ok: false, error: "notification_storage_unavailable", retryable: true }
+			}
 		}
 		case "phone.notification.upsert": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }

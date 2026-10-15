@@ -1,10 +1,8 @@
-import { getUserStateHandle } from "../core/user-db"
+import { randomUUID } from "node:crypto"
+import { getNotificationStore, type NotificationStore } from "./store"
 import { chatStore, type FileChatStore } from "../chat/file-store"
-import { displayText, textContent } from "$lib/types/chat"
-import { enqueueMobileNotification } from "./store"
+import { displayText } from "$lib/types/chat"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID } from "./constants"
-
-type SessionsHandle = ReturnType<typeof getUserStateHandle>
 
 export { SYSTEM_NOTIFICATIONS_SESSION_ID } from "./constants"
 
@@ -15,14 +13,16 @@ export interface RecentNotification {
 
 export function queueUserNotification(
 	input: { message: string; silent?: boolean; now?: number },
-	handle?: SessionsHandle,
-	files: FileChatStore = chatStore(),
+	handle?: NotificationStore,
+	files: FileChatStore = handle?.chats ?? chatStore(),
 ): { notificationId: number; messageId: number } {
-	const target = handle ?? getUserStateHandle()
+	const target = handle ?? getNotificationStore()
+	if (files !== target.chats) throw new Error("Notification history must use the queue owner's chat store")
 	const now = input.now ?? Date.now()
-	const notificationId = enqueueMobileNotification(
+	const messageId = files.nextMessageId()
+	const notificationId = target.enqueue(
 		{
-			dedupeKey: `proactive:${crypto.randomUUID()}`,
+			dedupeKey: `proactive:${randomUUID()}`,
 			kind: "proactive",
 			title: "Clara",
 			body: input.message,
@@ -30,24 +30,9 @@ export function queueUserNotification(
 			silent: input.silent,
 			createdAt: now,
 		},
-		target,
+		{ messageId, text: input.message, createdAt: now },
 	)
-	if (!files.session(SYSTEM_NOTIFICATIONS_SESSION_ID))
-		files.create({
-			format: 1,
-			id: SYSTEM_NOTIFICATIONS_SESSION_ID,
-			name: SYSTEM_NOTIFICATIONS_SESSION_ID,
-			name_source: "manual",
-			created_at: now,
-			updated_at: now,
-			agent_id: null,
-			archived_at: null,
-			meta: {},
-		})
-	const message = files.appendMessage(SYSTEM_NOTIFICATIONS_SESSION_ID, "assistant", textContent(input.message), {
-		now,
-	})!
-	return { notificationId, messageId: message.id }
+	return { notificationId, messageId }
 }
 
 export function loadRecentNotifications(files: FileChatStore = chatStore()): RecentNotification[] {

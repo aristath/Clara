@@ -1,3 +1,4 @@
+import { createNotificationStore } from "../notifications/store"
 import { chatStore } from "../chat/file-store"
 import { describe, expect, it, vi } from "vitest"
 import type { Settings } from "$lib/types/settings"
@@ -32,8 +33,14 @@ describe("per-user autonomy notification context", () => {
 		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("noticed"))
 		const now = new Date(2030, 0, 14, 12, 0, 0).getTime()
 		getUserStateHandle.mockImplementation((userId?: string) => (userId === "user-2" ? user2 : user1))
-		queueUserNotification({ message: "User-1 notification", now: now - 2_000 }, user1, chatStore("user1"))
-		queueUserNotification({ message: "User-2 notification", now: now - 1_000 }, user2, chatStore("user-2"))
+		queueUserNotification(
+			{ message: "User-1 notification", now: now - 2_000 },
+			createNotificationStore(":memory:", { chats: chatStore("user1") }),
+		)
+		queueUserNotification(
+			{ message: "User-2 notification", now: now - 1_000 },
+			createNotificationStore(":memory:", { chats: chatStore("user-2") }),
+		)
 		events.createItem({ title: "Project planning meeting", at: { year: 2030, month: 1, day: 14, hour: 15 } })
 
 		try {

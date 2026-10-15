@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { createUserStateDb } from "$lib/server/core/user-db"
+import { createNotificationStore } from "./store"
 import { acknowledgeMobileNotifications, enqueueMobileNotification, pendingMobileNotifications } from "./store"
 
 describe("mobile notification store", () => {
-	let handle: ReturnType<typeof createUserStateDb>
+	let handle: ReturnType<typeof createNotificationStore>
 
 	beforeEach(() => {
-		handle = createUserStateDb(":memory:")
+		handle = createNotificationStore(":memory:")
 	})
 
 	afterEach(() => {
-		handle.db.close()
+		handle.close()
 	})
 
 	it("queues idempotently and acknowledges per device", () => {
