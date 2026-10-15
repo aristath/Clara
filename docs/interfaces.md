@@ -37,8 +37,9 @@ distinct results remain visible. Tool markers inside reasoning stay in the compl
 or unfinished reasoning block rather than splitting it into public prose.
 
 Clara's persisted presence appears in the app topbar. `set_status` and
-`POST /api/status` publish `status.updated` activity after the database write;
+`POST /api/status` publish `status.updated` activity after file publication;
 the web restores the saved status and subscribes to live updates with reconnect replay.
+Status is shared across users and stored in `shared/status.json`; see [status storage](status.md).
 [Shared slash commands](../packages/clara-shared/src/slash-commands.ts) are
 `/new`, `/sessions`, `/model [model-id]`, `/clear`, and `/help`.
 Clear removes user content. Context rollover changes only the model request;

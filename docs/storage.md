@@ -10,7 +10,8 @@ storage is not involved.
 
 ## Device-wide state
 
-- `app.sqlite`: auth state, status, and paired devices. [App stores](../src/lib/server/core/app-db).
+- `app.sqlite`: auth state and paired devices. [App stores](../src/lib/server/core/app-db).
+- `shared/status.json`: shared status text and timestamp, with last-good `.bak` recovery. [Status storage and migration](status.md).
 - `shared/settings.json`: device-wide settings, with a private last-good `.bak` copy. [Device settings and migration](device-settings.md).
 - `events.sqlite`: Clara events/recurrence, including Android imports. [Event store](../src/lib/server/events/store.ts).
 - `todos.sqlite`: todos, tags, order, and dependencies. [Todo store](../src/lib/server/todos/store.ts).
