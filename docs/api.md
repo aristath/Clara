@@ -132,6 +132,11 @@ assets; GIF/video/documents become workspace attachments under unique
 inference backend. Files listing, text read/write, raw bytes, and upload endpoints
 are in [the route inventory](api-routes.md#files).
 
+In the web Files browser, click Name, Size or Updated to sort the current folder;
+click again to reverse the order. Size starts largest first and Updated uses the
+last-modified date, newest first. Folders stay grouped first, and the selected
+ordering carries across folder navigation and refreshes.
+
 ## Other domains
 
 - `/api/settings` and its save endpoints separate device settings/preferences.

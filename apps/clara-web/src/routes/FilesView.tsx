@@ -11,9 +11,23 @@ import {
 	Text,
 	Title,
 	Tooltip,
+	UnstyledButton,
 } from "@mantine/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Copy, Download, FilePlus2, Folder, FolderPlus, RefreshCw, Save, Trash2, Upload } from "lucide-react"
+import {
+	ArrowDown,
+	ArrowUp,
+	ArrowUpDown,
+	Copy,
+	Download,
+	FilePlus2,
+	Folder,
+	FolderPlus,
+	RefreshCw,
+	Save,
+	Trash2,
+	Upload,
+} from "lucide-react"
 import { ChangeEvent, useMemo, useRef, useState } from "react"
 import {
 	editorLanguageForPath,
@@ -23,7 +37,6 @@ import {
 	formatFileSize,
 	type WorkspaceFileContent,
 	type WorkspaceFileEntry,
-	type WorkspaceFileList,
 } from "@clara/shared"
 import { clara } from "../client"
 import { CodeEditor } from "../components/CodeEditor"
@@ -38,6 +51,7 @@ export function FilesView() {
 	const [draft, setDraft] = useState("")
 	const [dirty, setDirty] = useState(false)
 	const [notice, setNotice] = useState("")
+	const [sort, setSort] = useState<FileSort>({ field: "name", direction: "ascending" })
 	const uploadRef = useRef<HTMLInputElement>(null)
 
 	const listingQuery = useQuery({
@@ -47,6 +61,7 @@ export function FilesView() {
 	const listing = listingQuery.data ?? null
 	const entries = listing?.entries ?? []
 	const directories = entries.filter((entry) => entry.type === "dir")
+	const sortedEntries = useMemo(() => sortFileEntries(listing?.entries ?? [], sort), [listing, sort])
 	const selected =
 		selectedEntry && entries.some((entry) => entry.path === selectedEntry.path)
 			? selectedEntry
@@ -289,7 +304,26 @@ export function FilesView() {
 				</Card>
 
 				<Card className="panel files-table-panel">
-					<FileTable listing={listing} selected={selected} onSelect={selectEntry} onOpen={openEntry} />
+					<FileTable
+						entries={sortedEntries}
+						sort={sort}
+						onSort={(field) =>
+							setSort((current) => ({
+								field,
+								direction:
+									current.field === field
+										? current.direction === "ascending"
+											? "descending"
+											: "ascending"
+										: field === "name"
+											? "ascending"
+											: "descending",
+							}))
+						}
+						selected={selected}
+						onSelect={selectEntry}
+						onOpen={openEntry}
+					/>
 				</Card>
 
 				<Card className="panel file-preview-panel">
@@ -351,26 +385,70 @@ export function FilesView() {
 	)
 }
 
+type FileSortField = "name" | "sizeBytes" | "updatedAt"
+interface FileSort {
+	field: FileSortField
+	direction: "ascending" | "descending"
+}
+
+function sortFileEntries(entries: WorkspaceFileEntry[], sort: FileSort): WorkspaceFileEntry[] {
+	const direction = sort.direction === "ascending" ? 1 : -1
+	return [...entries].sort((a, b) => {
+		if (a.type !== b.type) return a.type === "dir" ? -1 : 1
+		if (sort.field === "name") return direction * a.name.localeCompare(b.name)
+		const value = (entry: WorkspaceFileEntry) => {
+			if (sort.field === "sizeBytes") return entry.sizeBytes
+			const timestamp = entry.updatedAt === null ? NaN : Date.parse(entry.updatedAt)
+			return Number.isFinite(timestamp) ? timestamp : null
+		}
+		const left = value(a),
+			right = value(b)
+		if (left === null && right !== null) return 1
+		if (left !== null && right === null) return -1
+		return (left !== null && right !== null ? direction * (left - right) : 0) || a.name.localeCompare(b.name)
+	})
+}
+
 function FileTable({
-	listing,
+	entries,
+	sort,
+	onSort,
 	selected,
 	onSelect,
 	onOpen,
 }: {
-	listing: WorkspaceFileList | null
+	entries: WorkspaceFileEntry[]
+	sort: FileSort
+	onSort: (field: FileSortField) => void
 	selected: WorkspaceFileEntry | null
 	onSelect: (entry: WorkspaceFileEntry) => void
 	onOpen: (entry: WorkspaceFileEntry) => void
 }) {
-	const entries = listing?.entries ?? []
 	return (
 		<ScrollArea h="100%">
 			<Table stickyHeader highlightOnHover className="files-table">
 				<Table.Thead>
 					<Table.Tr>
-						<Table.Th>Name</Table.Th>
-						<Table.Th>Size</Table.Th>
-						<Table.Th>Updated</Table.Th>
+						{(
+							[
+								["name", "Name"],
+								["sizeBytes", "Size"],
+								["updatedAt", "Updated"],
+							] as const
+						).map(([field, label]) => {
+							const active = sort.field === field
+							const Icon = active ? (sort.direction === "ascending" ? ArrowUp : ArrowDown) : ArrowUpDown
+							return (
+								<Table.Th key={field} scope="col" aria-sort={active ? sort.direction : "none"}>
+									<UnstyledButton onClick={() => onSort(field)} w="100%">
+										<Group component="span" gap={6} wrap="nowrap">
+											{label}
+											<Icon size={14} aria-hidden="true" />
+										</Group>
+									</UnstyledButton>
+								</Table.Th>
+							)
+						})}
 					</Table.Tr>
 				</Table.Thead>
 				<Table.Tbody>
