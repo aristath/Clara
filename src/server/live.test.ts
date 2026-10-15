@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 	unsub: vi.fn(),
 	levels: new Map<string, (level: { peak: number; available: boolean }) => void>(),
 }))
-vi.mock("$lib/server/core/app-db", () => ({
+vi.mock("$lib/server/core/app-store", () => ({
 	getAppHandle: () => ({
 		getPlaybookRun: (id: string) =>
 			id === "p-run"

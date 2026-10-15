@@ -1,6 +1,6 @@
 import { LIVE_RECEIPT_HEADER } from "@clara/shared"
 import { playbookRunVisibleToUser } from "$lib/server/playbooks/access"
-import { getAppHandle } from "$lib/server/core/app-db"
+import { getAppHandle } from "$lib/server/core/app-store"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { DEFAULT_USER_ID } from "$lib/server/core/users"
 import {

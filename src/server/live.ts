@@ -1,6 +1,6 @@
 import { playbookRunVisibleToUser } from "$lib/server/playbooks/access"
 import { getLiveRunStream } from "$lib/server/playbooks/live-run-streams"
-import { getAppHandle } from "$lib/server/core/app-db"
+import { getAppHandle } from "$lib/server/core/app-store"
 import { WebSocket } from "ws"
 import {
 	encodeChatStreamEvent,

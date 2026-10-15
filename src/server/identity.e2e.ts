@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -123,8 +124,8 @@ describe("profile identity workflow", () => {
 			"John original soul",
 			"Edited John",
 		])
-		const { getAppHandle } = await import("$lib/server/core/app-db")
-		expect(getAppHandle().db.prepare("SELECT name FROM sqlite_master WHERE name='identity'").get()).toBeUndefined()
+		const { CLARA_DIR } = await import("$lib/server/core/paths")
+		expect(existsSync(join(CLARA_DIR, "app.sqlite"))).toBe(false)
 	})
 	it("does not save identity for unrelated settings and retains a stale browser draft", async () => {
 		const identityWrites: Record<string, unknown>[] = []

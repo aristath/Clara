@@ -12,7 +12,7 @@ const mockState = vi.hoisted(() => ({
 	userSettingsPath: "",
 }))
 
-vi.mock("./app-db", () => ({
+vi.mock("./app-store", () => ({
 	getAppHandle: () => {
 		throw new Error("Device settings must not open SQLite")
 	},

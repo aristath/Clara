@@ -1,4 +1,4 @@
-import type { PlaybookRun, PlaybookRunEvent, PlaybookRunStatus } from "../core/app-db"
+import type { PlaybookRun, PlaybookRunEvent, PlaybookRunStatus } from "../core/app-store"
 
 type RunViewKind = "chat" | "playbook"
 export type RunViewStatus = "running" | "done" | "error" | "cancelled" | "interrupted"

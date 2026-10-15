@@ -1,5 +1,5 @@
 import { GLOBAL_PLAYBOOK_USER_ID } from "../core/paths"
-import type { PlaybookRun } from "../core/app-db/types"
+import type { PlaybookRun } from "../core/app-store/types"
 
 /** Shared Clara runs are public to profiles; caller-scoped execution stays with its owner/initiator. */
 export function playbookRunVisibleToUser(

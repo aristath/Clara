@@ -1,5 +1,5 @@
 import { currentUserId } from "$lib/server/core/users"
-import { getAppHandle, type AppHandle } from "$lib/server/core/app-db"
+import { getAppHandle, type AppHandle } from "$lib/server/core/app-store"
 import {
 	AUTOMATION_AUTHORITIES,
 	getAutomationStore,

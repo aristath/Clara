@@ -1,10 +1,11 @@
+import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
 	__setAutomationStoreForTests,
 	createAutomationStore,
 	type AutomationStore,
 } from "$lib/server/automations/store"
-import { __setAppHandleForTests, createAppDb, type AppHandle } from "$lib/server/core/app-db"
+import { __setAppHandleForTests, createAppStore, type AppHandle } from "$lib/server/core/app-store"
 import { createUserStateDb } from "$lib/server/core/user-db"
 import type { RequestEvent } from "$lib/server/http-kit"
 import { DELETE, GET as GET_ONE, PATCH } from "./[id]/route"
@@ -22,7 +23,7 @@ describe("automation API", () => {
 	let store: AutomationStore
 
 	beforeEach(() => {
-		app = createAppDb(":memory:")
+		app = createAppStore(testAppRoot())
 		userDb = createUserStateDb(":memory:")
 		store = createAutomationStore(userDb.db)
 		__setAppHandleForTests(app)
@@ -32,7 +33,7 @@ describe("automation API", () => {
 	afterEach(() => {
 		__setAutomationStoreForTests(null)
 		__setAppHandleForTests(null)
-		app.db.close()
+		app.close()
 		userDb.db.close()
 	})
 

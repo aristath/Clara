@@ -1,6 +1,7 @@
+import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import type { AppHandle } from "$lib/server/core/app-db"
-import { createAppDb } from "$lib/server/core/app-db"
+import type { AppHandle } from "$lib/server/core/app-store"
+import { createAppStore } from "$lib/server/core/app-store"
 import { createUserStateDb } from "$lib/server/core/user-db"
 import {
 	listAvailablePhoneDevices,
@@ -29,12 +30,12 @@ describe("phone device tools", () => {
 	let userDb: ReturnType<typeof createUserStateDb>
 
 	beforeEach(() => {
-		app = createAppDb(":memory:")
+		app = createAppStore(testAppRoot())
 		userDb = createUserStateDb(":memory:")
 	})
 
 	afterEach(() => {
-		app.db.close()
+		app.close()
 		userDb.db.close()
 	})
 

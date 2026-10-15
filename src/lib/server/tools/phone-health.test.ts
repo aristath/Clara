@@ -1,6 +1,7 @@
+import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import type { AppHandle } from "$lib/server/core/app-db"
-import { createAppDb } from "$lib/server/core/app-db"
+import type { AppHandle } from "$lib/server/core/app-store"
+import { createAppStore } from "$lib/server/core/app-store"
 import { createUserStateDb } from "$lib/server/core/user-db"
 import { configurePhoneHealth, upsertPhoneHealthBatch } from "$lib/server/phone-health/store"
 import { pendingPhoneDeviceCommands } from "$lib/server/phone-device/commands"
@@ -15,7 +16,7 @@ describe("phone health tools", () => {
 	let phoneId: number
 
 	beforeEach(() => {
-		app = createAppDb(":memory:")
+		app = createAppStore(testAppRoot())
 		userDb = createUserStateDb(":memory:")
 		phoneId = app.registerDevice(PHONE_KEY, "Nothing Phone", "user-1")!
 		configurePhoneHealth(
@@ -54,7 +55,7 @@ describe("phone health tools", () => {
 	})
 
 	afterEach(() => {
-		app.db.close()
+		app.close()
 		userDb.db.close()
 	})
 

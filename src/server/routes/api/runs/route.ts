@@ -1,6 +1,6 @@
 import { json, type RequestEvent } from "$lib/server/http-kit"
 import { listChatRunRecords } from "$lib/server/observability/chat-run-history"
-import { getAppHandle } from "$lib/server/core/app-db"
+import { getAppHandle } from "$lib/server/core/app-store"
 import { playbookRunToRunRecord } from "$lib/server/observability/runs-view"
 import { boundedQueryInteger } from "$lib/server/http"
 

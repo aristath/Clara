@@ -1,5 +1,5 @@
 import type { Database as DatabaseType } from "better-sqlite3"
-import { getAppHandle, type AppHandle } from "$lib/server/core/app-db"
+import { getAppHandle, type AppHandle } from "$lib/server/core/app-store"
 import { getUserStateHandle } from "$lib/server/core/user-db"
 import { currentUserId } from "$lib/server/core/users"
 import { getAssetWithSha256 } from "$lib/server/chat/assets"

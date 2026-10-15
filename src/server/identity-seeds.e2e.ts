@@ -420,7 +420,7 @@ async function invoke(
 
 async function invokeAsCurrentUser(prompt: string, reasoningEffort?: string, inputs: Record<string, string> = {}) {
 	const { callBuiltinTool } = await import("$lib/server/tools/registry")
-	const { getAppHandle } = await import("$lib/server/core/app-db")
+	const { getAppHandle } = await import("$lib/server/core/app-store")
 	const result = (await callBuiltinTool("run_playbook", {
 		reasoning_effort: reasoningEffort,
 		playbook_id: "identity-seeds",
@@ -497,7 +497,7 @@ it.each(["low", "medium", "xhigh"])(
 		const completed = await invoke("Clara writing", "user-1", effort)
 		expect(completed.result.ok).toBe(true)
 		expect(completed.run).toMatchObject({ reasoningEffort: effort })
-		const { getAppHandle } = await import("$lib/server/core/app-db")
+		const { getAppHandle } = await import("$lib/server/core/app-store")
 		expect(
 			getAppHandle()
 				.listWorkItems()
@@ -681,7 +681,7 @@ async function generateClara(
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	return runWithUserContext(userId, async () => {
 		const { callBuiltinTool } = await import("$lib/server/tools/registry")
-		const { getAppHandle } = await import("$lib/server/core/app-db")
+		const { getAppHandle } = await import("$lib/server/core/app-store")
 		const result = (await callBuiltinTool("run_playbook", {
 			playbook_id: playbookId,
 			reasoning_effort: reasoningEffort,
@@ -700,7 +700,7 @@ async function generateClara(
 }
 
 function savedReferencePlan(runId: string) {
-	return import("$lib/server/core/app-db").then(({ getAppHandle }) => {
+	return import("$lib/server/core/app-store").then(({ getAppHandle }) => {
 		const event = getAppHandle()
 			.listPlaybookRunEvents(runId)
 			.find((event) => event.eventType === "node:complete")!
@@ -925,7 +925,7 @@ it("preserves native arrays through public queue storage, nested calls and subpr
 	const entities = [" Μαίρη ", 'Name "quoted"\nsecond line']
 	const completed = await generateClara({ entities }, "user-1", undefined, "array-parent")
 	expect(completed.result.ok, completed.result.text).toBe(true)
-	const { getAppHandle } = await import("$lib/server/core/app-db")
+	const { getAppHandle } = await import("$lib/server/core/app-store")
 	const output = getAppHandle()
 		.listPlaybookRunEvents(completed.runId)
 		.find((event) => event.eventType === "node:complete")!.payload as { output: string }
@@ -1014,7 +1014,7 @@ it("generates Clara with the default preset, preserves the prompt byte for byte,
 		[assetPaths.best, assetPaths.second, assetPaths.third].map((path) => readFileSync(path)),
 	)
 	expect(generations.length - before).toBe(1)
-	const { getAppHandle } = await import("$lib/server/core/app-db")
+	const { getAppHandle } = await import("$lib/server/core/app-store")
 	expect(getAppHandle().getPlaybookRun(completed.child!.runId)).toMatchObject({
 		playbookId: "generation-references",
 		reasoningEffort: "low",
@@ -1104,7 +1104,7 @@ it("recovers child and image results after workspace cleanup even when their par
 	const scene = "Clara drinks coffee at her table"
 	settingChoices.set(scene, ids["house-table"])
 	const { runWithUserContext } = await import("$lib/server/core/users")
-	const { getAppHandle } = await import("$lib/server/core/app-db")
+	const { getAppHandle } = await import("$lib/server/core/app-store")
 	const { getPlaybook } = await import("$lib/server/playbooks/definitions")
 	const { loadSettings } = await import("$lib/server/core/settings")
 	const { executePlaybook } = await import("$lib/server/playbooks/executor")
@@ -1288,7 +1288,7 @@ it("generates a caller-owned video with shared style, Clara-specific identity an
 		expect(job.owner).toMatchObject({ userId: "user-1", profile: "playbooks" })
 		expect(job.resources).toContain("host:gpu-b60")
 	})
-	const { getAppHandle } = await import("$lib/server/core/app-db")
+	const { getAppHandle } = await import("$lib/server/core/app-store")
 	expect(getAppHandle().getPlaybookRun(completed.child!.runId)).toMatchObject({
 		playbookId: "generation-references",
 		reasoningEffort: "low",
@@ -1382,7 +1382,7 @@ it("recovers video and seed results after cleanup even when parent checkpoints a
 	settingChoices.set(scene, ids["house-table"])
 	const { runWithUserContext } = await import("$lib/server/core/users")
 	await runWithUserContext("user-1", async () => {
-		const { getAppHandle } = await import("$lib/server/core/app-db")
+		const { getAppHandle } = await import("$lib/server/core/app-store")
 		const { getPlaybook } = await import("$lib/server/playbooks/definitions")
 		const { executePlaybook } = await import("$lib/server/playbooks/executor")
 		const { loadSettings } = await import("$lib/server/core/settings")
@@ -1609,7 +1609,7 @@ it.each(homeGenerations)(
 			expect(settingPrompt).toContain(JSON.stringify(scene))
 			expect(settingPrompt).toContain(JSON.stringify(houseCatalog))
 			expect(settingPrompt).toContain("A weak match is never a reason to set use_home to false")
-			const { getAppHandle } = await import("$lib/server/core/app-db")
+			const { getAppHandle } = await import("$lib/server/core/app-store")
 			const children = getAppHandle()
 				.listPlaybookRunEvents(completed.child!.runId)
 				.filter((event) => event.eventType === "child_run")

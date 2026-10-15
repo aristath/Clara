@@ -2,7 +2,7 @@ import type { PlaybookInputs } from "@clara/shared"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { ensurePlaybookQueueStarted, wakePlaybookQueue } from "$lib/server/playbooks/queue-worker"
 import { enqueuePlaybookRun } from "$lib/server/playbooks/queue"
-import type { WorkItem } from "$lib/server/core/app-db"
+import type { WorkItem } from "$lib/server/core/app-store"
 import { isRecord, readJsonBody } from "$lib/server/http"
 import { normalizePlaybookInputs } from "$lib/server/playbooks/input-values"
 

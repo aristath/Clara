@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { PlaybookRunInput, PlaybookRunPatch, WorkItem } from "../core/app-db"
+import type { PlaybookRunInput, PlaybookRunPatch, WorkItem } from "../core/app-store"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 import { playbookContentHash } from "./hash"
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -9,6 +9,7 @@ import { folderToPlaybookDefinition } from "./loader"
 
 const appHandle = vi.hoisted(() => ({
 	recoverInterruptedWorkItems: vi.fn(),
+	hasRunningWorkItems: vi.fn(() => false),
 	listRunningWorkItems: vi.fn(),
 	claimNextWorkItem: vi.fn(),
 	markWorkItemRunning: vi.fn(),
@@ -29,7 +30,7 @@ const pumpRunMock = vi.hoisted(() => vi.fn())
 const startRunLogMock = vi.hoisted(() => vi.fn())
 const fireHookMock = vi.hoisted(() => vi.fn())
 
-vi.mock("../core/app-db", () => ({
+vi.mock("../core/app-store", () => ({
 	getAppHandle: () => appHandle,
 }))
 

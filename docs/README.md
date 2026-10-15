@@ -41,6 +41,7 @@ Current guides follow the implementation. Product contracts describe requirement
 ## Personal data and background work
 
 - [Playbooks](playbooks.md) — original Markdown and folder pipelines, editing, and tool execution.
+- [Playbook runtime storage](playbook-runtime-storage.md) — files, recovery, migration and rollback.
 - [Playbook queue](playbook-queue.md) — explicit playbook execution, durable queue, and checkpoint recovery.
 
 - [Events and todos](events-todos.md) — recurrence, dates, dependencies, and projection.

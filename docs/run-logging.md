@@ -16,7 +16,7 @@ from ordinary run-history UI. Notifications have their own delivery acknowledgem
 queueing an alert or phone command is not evidence of device execution.
 
 The restored device-wide [playbook queue](playbook-queue.md) stores playbook run summaries,
-steps, and structural events in `app.sqlite`. The Runs interface combines these
+steps, and structural events in server-owned `playbook-runtime/` files. The Runs interface combines these
 with chat run records. Playbook runs also use the filesystem logger below.
 
 ## Live activity

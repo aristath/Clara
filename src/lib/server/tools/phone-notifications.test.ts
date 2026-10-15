@@ -1,6 +1,7 @@
+import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
-import { createAppDb, type AppHandle } from "$lib/server/core/app-db"
+import { createAppStore, type AppHandle } from "$lib/server/core/app-store"
 import { createUserStateDb } from "$lib/server/core/user-db"
 import { __setTodoHandleForTests, createTodoStore, type TodoHandle } from "$lib/server/todos/store"
 import { removePhoneNotification, upsertPhoneNotification } from "../phone-notifications/store"
@@ -21,7 +22,7 @@ describe("phone notification search", () => {
 
 	beforeEach(() => {
 		db = createUserStateDb(":memory:").db
-		app = createAppDb(":memory:")
+		app = createAppStore(testAppRoot())
 		todos = createTodoStore(":memory:")
 		__setTodoHandleForTests(todos)
 		upsertPhoneNotification(
@@ -69,7 +70,7 @@ describe("phone notification search", () => {
 
 	afterEach(() => {
 		db.close()
-		app.db.close()
+		app.close()
 		todos.close()
 		__setTodoHandleForTests(null)
 	})

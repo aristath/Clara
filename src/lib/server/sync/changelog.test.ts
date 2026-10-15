@@ -14,8 +14,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { canonicalSha256HexLoose } from "@clara/pipe"
 import type { SyncCursors } from "@clara/pipe"
 import { createUserStateDb, getUserStateHandle } from "$lib/server/core/user-db"
-import { createAppDb } from "$lib/server/core/app-db/index"
-import type { AppHandle } from "$lib/server/core/app-db/index"
+import { createAppStore } from "$lib/server/core/app-store/index"
+import type { AppHandle } from "$lib/server/core/app-store/index"
 import { createTodoStore } from "$lib/server/todos/store"
 import type { TodoHandle } from "$lib/server/todos/store"
 import { createEventStore } from "$lib/server/events/store"
@@ -114,7 +114,7 @@ function resCursors(res: SyncResponse): SyncCursors {
 beforeAll(() => {
 	dir = mkdtempSync(join(tmpdir(), "clara-sync-test-"))
 	userDb = createUserStateDb(join(dir, "user.sqlite"))
-	appDb = createAppDb(join(dir, "app.sqlite"))
+	appDb = createAppStore(join(dir, "app.sqlite"))
 	todoDb = createTodoStore(join(dir, "todos.sqlite"))
 	eventDb = createEventStore(join(dir, "events"))
 	notifications = createNotificationStore(join(dir, "notifications"), { chats: chatStore() })
