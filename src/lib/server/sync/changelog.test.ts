@@ -1,3 +1,4 @@
+import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import { normalizeContent } from "@clara/shared"
 import { readChatRecord, writeChatRecord } from "../chat/file-records"
 import { saveAssetBuffer, deleteAsset } from "../chat/assets"
@@ -37,7 +38,7 @@ import {
 } from "$lib/server/phone-notifications/commands"
 import { completePhoneDeviceCommand, queuePhoneDeviceCommand } from "$lib/server/phone-device/commands"
 import { configurePhoneContext, upsertPhonePlace } from "$lib/server/phone-context/store"
-import { createAutomationStore } from "$lib/server/automations/store"
+import {} from "$lib/server/automations/store"
 import { claimAutomationLocalExecution } from "$lib/server/automations/local-grants"
 import { autonomySessionMetadata } from "$lib/server/chat/internal-sessions"
 

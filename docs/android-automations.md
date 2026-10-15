@@ -139,3 +139,8 @@ round trip with:
 ```bash
 ANDROID_SERIAL=emulator-5554 ./apps/clara-app/scripts/test-release-clara.sh
 ```
+
+Core rules, runs, outbox delivery and historical grants use per-user server files.
+Phone commands, audit and sync receipts retain their existing SQLite owner; Android
+local persistence is unchanged. See [automation storage and migration](automation-storage.md)
+for recoverable command links, result saves, revocation and Pipe acknowledgement boundaries.

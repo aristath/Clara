@@ -1,3 +1,7 @@
+import { automationPhoneDatabase } from "./phone-store"
+import type { Database as DatabaseType } from "better-sqlite3"
+import { persistAutomation } from "./files"
+import { automationEffect } from "./effects"
 import { errorMessage } from "@clara/shared"
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { createLLMClient } from "$lib/server/integrations/llm"
@@ -5,6 +9,7 @@ import { createLoopProtectedChatCompletion } from "$lib/server/llm/loop-protecte
 import { enqueueMobileNotification, type MobileNotificationInput } from "$lib/server/notifications/store"
 import {
 	cancelPhoneDeviceCommand,
+	getPhoneDeviceCommand,
 	queueNormalizedPhoneDeviceCommand,
 	type PhoneDeviceCommandKind,
 } from "$lib/server/phone-device/commands"
@@ -66,14 +71,14 @@ export interface AutomationActionDependencies {
 			ruleId: string
 			now: number
 		},
-		db: AutomationStore["db"],
+		db: DatabaseType,
 	) => {
 		id: string
 		status: string
 		confirmation_policy: string
 		expires_at: number
 	}
-	cancelPhoneCommand: (id: string, actor: string, now: number, db: AutomationStore["db"]) => boolean
+	cancelPhoneCommand: (id: string, actor: string, now: number, db: DatabaseType) => boolean
 }
 
 export interface AutomationEvaluationResult {
@@ -155,11 +160,13 @@ export async function evaluateAutomationEvent(
 	const matchedRuleIds: string[] = []
 	const runs: AutomationRun[] = []
 	for (const rule of rules) {
-		if (activeAutomationLocalGrant(deps.store.db, rule)) continue
+		if (activeAutomationLocalGrant(deps.store, rule)) continue
 		if (!rule.enabled || rule.archivedAt !== null || !automationRuleMatches(rule, event)) continue
 		if (event.lineageRuleIds?.includes(rule.id)) continue
 		matchedRuleIds.push(rule.id)
-		const begun = deps.store.beginRun(rule.id, event.id, storedTriggerPayload(event, rule.id), deps.now())
+		const begun = await persistAutomation(() =>
+			deps.store.beginRun(rule.id, event.id, storedTriggerPayload(event, rule.id), deps.now()),
+		)
 		if (!begun) continue
 		if (begun.duplicate || begun.run.completedAt !== null) {
 			runs.push(begun.run)
@@ -181,8 +188,60 @@ export async function approveAndExecuteAutomationRun(
 	dependencies: Partial<AutomationActionDependencies> = {},
 ): Promise<AutomationRun> {
 	const deps = resolveDependencies(dependencies)
-	const approved = deps.store.approveRun(runId, approvedBy, deps.now())
+	const approved = await persistAutomation(() => deps.store.approveRun(runId, approvedBy, deps.now()))
 	return executePendingRun(approved, eventFromRun(approved), deps)
+}
+
+/** Reattach only to an approval with the same recorded actor. */
+export async function resumeAcceptedAutomationRun(
+	runId: string,
+	actor: string,
+	dependencies: Partial<AutomationActionDependencies> = {},
+): Promise<AutomationRun> {
+	const deps = resolveDependencies(dependencies),
+		run = deps.store.getRun(runId)
+	if (!run) throw new Error("automation_run_not_found")
+	if (run.status === "prepared" || run.status === "pending_confirmation")
+		return approveAndExecuteAutomationRun(runId, actor, deps)
+	if ((run.result?.approval as { by?: unknown } | undefined)?.by !== actor)
+		throw new Error("automation_run_not_approvable")
+	if (run.completedAt !== null || typeof run.result?.commandId === "string") return run
+	return executePendingRun(run, eventFromRun(run), deps)
+}
+export async function resumeIncompleteAutomationRuns(store: AutomationStore): Promise<void> {
+	const runIds = new Set(
+		store.files
+			.metadata("effects")
+			.map((row) => row.runId)
+			.filter((id): id is string => typeof id === "string"),
+	)
+	await Promise.all(
+		[...runIds].map(async (id) => {
+			try {
+				const run = store.getRun(id)
+				if (run?.completedAt !== null) return
+				const deps = resolveDependencies({ store })
+				const cancellation = store.files.read<{ actor: string }>(
+					"effects",
+					JSON.stringify([run.id, "cancellation"]),
+				)
+				if (cancellation) {
+					cancelAutomationRun(run.id, cancellation.actor, deps)
+					return
+				}
+				if (run.status === "pending_execution" && typeof run.result?.commandId !== "string")
+					await executePendingRun(run, eventFromRun(run), deps)
+				else if (
+					run.status === "recommended" ||
+					((run.status === "prepared" || run.status === "pending_confirmation") &&
+						!run.result?.reviewNotificationId)
+				)
+					await advanceNewRun(run, eventFromRun(run), deps)
+			} catch (error) {
+				console.warn("Automation action recovery deferred", id, error)
+			}
+		}),
+	)
 }
 
 /** Deny a prepared or confirmation-gated run while retaining its preview and provenance. */
@@ -216,13 +275,40 @@ export function cancelAutomationRun(
 	}
 	const actor = boundedActor(cancelledBy)
 	const now = deps.now()
-	return deps.store.db.transaction(() => {
-		const commandId = typeof run.result?.commandId === "string" ? run.result.commandId : null
-		if (commandId && !deps.cancelPhoneCommand(commandId, actor, now, deps.store.db)) {
+	const effectId = JSON.stringify([run.id, "cancellation"])
+	const phone = run.action.kind === "phone_command"
+	if (!phone && activeRunExecutions.get(deps.store)?.has(run.id)) throw new Error("automation_run_not_cancellable")
+	const db = phone ? automationPhoneDatabase(deps.store) : null
+	const linked = db?.prepare("SELECT id FROM phone_device_commands WHERE automation_run_id=?").get(run.id) as
+		| { id: string }
+		| undefined
+	const commandId = typeof run.result?.commandId === "string" ? run.result.commandId : linked?.id
+	const saved = deps.store.files.read<{ actor: string; at: number }>("effects", effectId)
+	const cancellation = saved ?? { actor, at: now }
+	deps.store.files.put("effects", effectId, { id: effectId, runId: run.id, kind: "cancellation", ...cancellation })
+	if (commandId && db) {
+		const command = getPhoneDeviceCommand(commandId, db)
+		if (command?.status === "cancelled" && command.completed_by !== cancellation.actor)
+			return deps.store.completeRun(
+				run.id,
+				"cancelled",
+				{ cancellation: { by: command.completed_by, at: command.completed_at } },
+				null,
+				command.completed_at ?? now,
+			)
+		const alreadyCancelled = command?.status === "cancelled" && command.completed_by === cancellation.actor
+		if (!alreadyCancelled && !deps.cancelPhoneCommand(commandId, cancellation.actor, cancellation.at, db)) {
+			deps.store.files.remove("effects", effectId)
 			throw new Error("automation_phone_command_not_cancellable")
 		}
-		return deps.store.completeRun(run.id, "cancelled", { cancellation: { by: actor, at: now } }, null, now)
-	})()
+	}
+	return deps.store.completeRun(
+		run.id,
+		"cancelled",
+		{ cancellation: { by: cancellation.actor, at: cancellation.at } },
+		null,
+		cancellation.at,
+	)
 }
 
 /** Match normalized rule filters without allowing payload data to influence authority or action selection. */
@@ -309,21 +395,28 @@ async function advanceNewRun(
 ): Promise<AutomationRun> {
 	try {
 		if (run.authority === "recommendation") {
-			const result = await executeCoreAction(run, event, deps)
-			return deps.store.completeRun(run.id, "recommended", result, null, deps.now())
+			const result = await automationEffect(deps.store, run.id, "core-action", () =>
+				executeCoreAction(run, event, deps),
+			)
+			return await persistAutomation(() =>
+				deps.store.completeRun(run.id, "recommended", result, null, deps.now()),
+			)
 		}
 		if (run.authority === "preparation" || run.authority === "confirmation") {
 			const preview = previewAction(run, event)
-			const reviewNotificationId = await deps.notify({
-				dedupeKey: `automation-review:${run.id}`,
-				kind: "proactive",
-				title: run.authority === "confirmation" ? "Automation needs confirmation" : "Automation is prepared",
-				body: `${run.ruleName}: ${previewText(preview)}`,
-				destination: "AUTOMATION",
-				entityId: run.id,
-				devicePubkey: run.devicePubkey,
-			})
-			return deps.store.annotateRun(run.id, { preview, reviewNotificationId })
+			const reviewNotificationId = await automationEffect(deps.store, run.id, "review-notification", () =>
+				deps.notify({
+					dedupeKey: `automation-review:${run.id}`,
+					kind: "proactive",
+					title:
+						run.authority === "confirmation" ? "Automation needs confirmation" : "Automation is prepared",
+					body: `${run.ruleName}: ${previewText(preview)}`,
+					destination: "AUTOMATION",
+					entityId: run.id,
+					devicePubkey: run.devicePubkey,
+				}),
+			)
+			return await persistAutomation(() => deps.store.annotateRun(run.id, { preview, reviewNotificationId }))
 		}
 		return executePendingRun(run, event, deps)
 	} catch (cause) {
@@ -331,7 +424,25 @@ async function advanceNewRun(
 	}
 }
 
+const activeRunExecutions = new WeakMap<AutomationStore, Map<string, Promise<AutomationRun>>>()
 async function executePendingRun(
+	run: AutomationRun,
+	event: AutomationEvent,
+	deps: AutomationActionDependencies,
+): Promise<AutomationRun> {
+	let active = activeRunExecutions.get(deps.store)
+	if (!active) activeRunExecutions.set(deps.store, (active = new Map<string, Promise<AutomationRun>>()))
+	const current = active.get(run.id)
+	if (current) return current
+	const promise = Promise.resolve().then(() => executePendingRunBody(run, event, deps))
+	active.set(run.id, promise)
+	try {
+		return await promise
+	} finally {
+		active.delete(run.id)
+	}
+}
+async function executePendingRunBody(
 	run: AutomationRun,
 	event: AutomationEvent,
 	deps: AutomationActionDependencies,
@@ -346,24 +457,29 @@ async function executePendingRun(
 				"automation_phone_command_invalid",
 			) as PhoneDeviceCommandKind
 			const payload = plainActionObject(run.action.payload, "automation_phone_command_invalid")
-			return deps.store.db.transaction(() => {
-				const command = deps.queuePhoneCommand(
+			const command = await automationEffect(deps.store, run.id, "phone-command", () => {
+				if (deps.store.getRun(run.id)?.completedAt !== null) throw new Error("automation_run_already_completed")
+				return deps.queuePhoneCommand(
 					{ devicePubkey, kind, payload, runId: run.id, ruleId: run.ruleId, now: deps.now() },
-					deps.store.db,
+					automationPhoneDatabase(deps.store),
 				)
-				return deps.store.annotateRun(run.id, {
-					...(run.result ?? {}),
+			})
+			return await persistAutomation(() =>
+				deps.store.annotateRun(run.id, {
+					...run.result,
 					delivery: "phone_device_command",
 					commandId: command.id,
 					commandKind: kind,
 					commandStatus: command.status,
 					confirmationPolicy: command.confirmation_policy,
 					commandExpiresAt: command.expires_at,
-				})
-			})()
+				}),
+			)
 		}
-		const result = await executeCoreAction(run, event, deps)
-		return deps.store.completeRun(run.id, "executed", result, null, deps.now())
+		const result = await automationEffect(deps.store, run.id, "core-action", () =>
+			executeCoreAction(run, event, deps),
+		)
+		return await persistAutomation(() => deps.store.completeRun(run.id, "executed", result, null, deps.now()))
 	} catch (cause) {
 		return failRun(run, cause, deps)
 	}
@@ -409,11 +525,13 @@ async function executeCoreAction(
 	}
 	if (kind === "ask_clara") {
 		const response = (
-			await deps.askClara({
-				prompt: requiredActionText(run.action.prompt, "automation_prompt_invalid"),
-				ruleName: run.ruleName,
-				event,
-			})
+			await automationEffect(deps.store, run.id, "clara-answer", () =>
+				deps.askClara({
+					prompt: requiredActionText(run.action.prompt, "automation_prompt_invalid"),
+					ruleName: run.ruleName,
+					event,
+				}),
+			)
 		)
 			.trim()
 			.slice(0, MAX_RENDERED_TEXT)
@@ -436,7 +554,7 @@ async function failRun(run: AutomationRun, cause: unknown, deps: AutomationActio
 	const message = errorMessage(cause).trim().slice(0, 1_000) || "Unknown automation failure"
 	let failed: AutomationRun
 	try {
-		failed = deps.store.completeRun(run.id, "failed", null, message, deps.now())
+		failed = await persistAutomation(() => deps.store.completeRun(run.id, "failed", null, message, deps.now()))
 	} catch (settleError) {
 		if (errorMessage(settleError) === "automation_run_already_completed") {
 			return deps.store.getRun(run.id) ?? run

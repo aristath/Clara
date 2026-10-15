@@ -1,3 +1,5 @@
+import { forAutomationUsers } from "./users"
+import { automationPhoneDatabase } from "./phone-store"
 import { errorMessage } from "@clara/shared"
 import { getTodoHandle, type TodoHandle, type TodoItem } from "$lib/server/todos/store"
 import {
@@ -130,21 +132,38 @@ export function createAutomationScheduler(input: Partial<AutomationSchedulerDepe
 	}
 }
 
-let defaultScheduler: AutomationScheduler | null = null
-
+const schedulers = new Map<string, AutomationScheduler>()
+let refreshTimer: ReturnType<typeof setInterval> | null = null
+let unsubscribeUsers: (() => void) | null = null
+function refreshSchedulers() {
+	forAutomationUsers((store) => {
+		let scheduler = schedulers.get(store.userId)
+		if (!scheduler) {
+			scheduler = createAutomationScheduler({ store })
+			schedulers.set(store.userId, scheduler)
+			void scheduler.start()
+		}
+		return scheduler
+	})
+}
 export function startAutomationScheduler(): void {
-	defaultScheduler ??= createAutomationScheduler()
-	void defaultScheduler.start()
+	if (refreshTimer) return
+	refreshSchedulers()
+	refreshTimer = setInterval(refreshSchedulers, 30_000)
+	refreshTimer.unref()
+	unsubscribeUsers = subscribeAutomationScheduleRefresh(refreshSchedulers)
 }
-
 export function stopAutomationScheduler(): void {
-	defaultScheduler?.stop()
-	defaultScheduler = null
+	if (refreshTimer) clearInterval(refreshTimer)
+	refreshTimer = null
+	unsubscribeUsers?.()
+	unsubscribeUsers = null
+	for (const scheduler of schedulers.values()) scheduler.stop()
+	schedulers.clear()
 }
-
 export function requestAutomationReschedule(): void {
-	if (!defaultScheduler) return
-	void defaultScheduler.reschedule()
+	refreshSchedulers()
+	for (const scheduler of schedulers.values()) void scheduler.reschedule()
 }
 
 function collectSchedule(
@@ -153,10 +172,11 @@ function collectSchedule(
 ): { due: ScheduledEvent[]; nextEpochMs: number | null } {
 	const due: ScheduledEvent[] = []
 	let nextEpochMs: number | null = null
-	for (const rule of deps.store.listRules({ archived: false })) {
-		if (!rule.enabled) continue
-		if (activeAutomationLocalGrant(deps.store.db, rule)) continue
+	for (const meta of deps.store.files.metadata("rules", true)) {
 		try {
+			const rule = deps.store.getRule(meta.id)
+			if (!rule) continue
+			if (activeAutomationLocalGrant(deps.store, rule)) continue
 			const schedule =
 				rule.trigger.kind === "time"
 					? timeRuleSchedule(rule, now, deps.catchupMs)
@@ -169,7 +189,8 @@ function collectSchedule(
 			due.push(...schedule.due)
 			nextEpochMs = earlier(nextEpochMs, schedule.nextEpochMs)
 		} catch (cause) {
-			deps.onError(`Automation schedule invalid for ${rule.name}: ${errorMessage(cause)}`)
+			deps.onError(`Automation schedule invalid for ${meta.id}: ${errorMessage(cause)}`)
+			nextEpochMs = earlier(nextEpochMs, now + 3000)
 		}
 	}
 	return { due, nextEpochMs }
@@ -341,7 +362,7 @@ function matchingCalendarEvent(
 }
 
 function calendarEventContexts(rule: AutomationRule, itemId: number, store: AutomationStore): CalendarEventContext[] {
-	const links = store.db
+	const links = automationPhoneDatabase(store)
 		.prepare(
 			`SELECT l.device_pubkey, l.provider_calendar_id
 			 FROM phone_calendar_links l
@@ -414,7 +435,7 @@ function schedulerDependencies(input: Partial<AutomationSchedulerDependencies>):
 					if (!calendar.outbox.has(event.id)) calendar.outbox.enqueue(event, validNow(now()))
 					return
 				}
-				const targetDb = store.db
+				const targetDb = store
 				if (hasAutomationEvent(targetDb, event.id)) return
 				enqueueAutomationEvent(targetDb, event, validNow(now()))
 			}),

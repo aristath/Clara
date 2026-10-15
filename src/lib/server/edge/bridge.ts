@@ -1,3 +1,10 @@
+import {
+	automationPhoneCleanup,
+	prepareAutomationDeviceRevoke,
+	finishAutomationDeviceRevoke,
+} from "../automations/phone-cleanup"
+import { persistAutomation } from "../automations/files"
+import { automationPipeWrite, readAutomationReceipt, isAutomationStorageFailure } from "../automations/pipe-receipts"
 import { chatStore } from "../chat/file-store"
 /**
  * Pipe bridge (M3) — dispatches pipe `write` ops into the core, in-process.
@@ -34,7 +41,13 @@ import { POST as fileAction } from "../../../server/routes/api/files/route"
 import { PUT as writeFile } from "../../../server/routes/api/files/content/route"
 import { runWithUserContext } from "$lib/server/core/users"
 import { isHttpError, type Cookies, type RequestEvent, type RequestHandler } from "$lib/server/http-kit"
-import { releasePendingWriteKey, checkWriteKey, pipeWriteKey, recordWriteAck } from "$lib/server/sync/write-keys"
+import {
+	releasePendingWriteKey,
+	checkWriteKey,
+	lookupWriteKey,
+	pipeWriteKey,
+	recordWriteAck,
+} from "$lib/server/sync/write-keys"
 import { getUserStateHandle } from "$lib/server/core/user-db"
 import { getAppHandle } from "$lib/server/core/app-store"
 import { readIdentity } from "$lib/server/core/identity"
@@ -117,18 +130,12 @@ import {
 	upsertPhoneHealthBatch,
 } from "$lib/server/phone-health/store"
 import { enqueuePhoneAutomationEventBatch } from "$lib/server/automations/phone-events"
-import {
-	purgeAutomationEventObservations,
-	purgeAutomationHealthObservations,
-	purgePhoneAutomationObservationsForDevice,
-} from "$lib/server/automations/event-outbox"
 import { settleAutomationRunForPhoneCommand } from "$lib/server/automations/phone-command-runs"
-import { createAutomationStore } from "$lib/server/automations/store"
+import { getAutomationStore } from "$lib/server/automations/store"
 import {
 	claimAutomationLocalExecution,
 	recordAutomationLocalRun,
 	releaseAutomationLocalExecution,
-	revokeAutomationLocalGrantsForDevice,
 } from "$lib/server/automations/local-execution"
 import { requestAutomationScheduleRefresh } from "$lib/server/automations/reschedule-signal"
 import {
@@ -260,6 +267,67 @@ export async function dispatchPipeWrite(
 	}
 	return runWithUserContext(userId, async () => {
 		const writeKey = pipeWriteKey(op, idemKey, devicePubkey)
+		if (op.startsWith("automation.")) {
+			const store = getAutomationStore(),
+				hit = lookupWriteKey(writeKey)
+			if (hit.seen && hit.ack) return hit.ack as WriteResult
+			const receipt = await persistAutomation(() => readAutomationReceipt<WriteResult>(store, writeKey))
+			if (hit.seen && !receipt) return { ok: false, error: "idempotency_replay_corrupt", retryable: true }
+			const synchronous = !op.startsWith("automation.run.")
+			try {
+				return await automationPipeWrite(
+					store,
+					writeKey,
+					synchronous,
+					(replay) => {
+						if (synchronous) return runAutomationFileOp(userId, op, payload, devicePubkey)
+						return dispatchOp(userId, op, payload, devicePubkey, replay)
+					},
+					() => {
+						checkWriteKey(writeKey)
+					},
+					(result) => recordWriteAck(writeKey, result),
+					(err) => automationWriteError(err),
+				)
+			} catch (error) {
+				if (isAutomationStorageFailure(error))
+					return { ok: false, error: "automation_storage_unavailable", retryable: true }
+				throw error
+			}
+		}
+
+		if (
+			devicePubkey &&
+			(op === "phone.notification.purge" || op === "phone.context.purge" || op === "phone.health.purge")
+		) {
+			const store = getAutomationStore(),
+				db = getUserStateHandle().db
+			const categories =
+				op === "phone.notification.purge"
+					? ["notifications"]
+					: op === "phone.health.purge"
+						? ["health"]
+						: payload.scope === "all"
+							? ["location", "activity", "device_state"]
+							: ["location", "activity", "device_state"].includes(String(payload.scope))
+								? [String(payload.scope)]
+								: []
+			const types =
+				op === "phone.health.purge" && payload.scope === "types" && Array.isArray(payload.types)
+					? payload.types.filter((type): type is string => typeof type === "string")
+					: null
+			try {
+				return await automationPhoneCleanup(store, writeKey, devicePubkey, categories, types, () =>
+					op === "phone.notification.purge"
+						? purgePhoneNotificationHistory(payload, devicePubkey, db)
+						: op === "phone.context.purge"
+							? purgePhoneContext(payload, devicePubkey, db)
+							: purgePhoneHealth(payload, devicePubkey, db),
+				)
+			} catch (error) {
+				return automationWriteError(error)
+			}
+		}
 		const hit = checkWriteKey(writeKey)
 		if (hit.seen) {
 			const replayed = hit.ack as WriteResult | null
@@ -273,14 +341,27 @@ export async function dispatchPipeWrite(
 	})
 }
 
+function automationWriteError(err: unknown): WriteResult {
+	const message = isHttpError(err) ? errorMessage(err.body) : err instanceof Error ? err.message : String(err)
+	return {
+		ok: false,
+		error:
+			message
+				.toLowerCase()
+				.replace(/[^a-z0-9]+/g, "_")
+				.slice(0, 60) || "error",
+		retryable: isAutomationStorageFailure(err) || (isHttpError(err) ? err.status >= 500 : false),
+	}
+}
 async function dispatchOp(
 	userId: string,
 	op: PipeWriteOp,
 	payload: Record<string, unknown>,
 	devicePubkey?: string,
+	replayAutomation = false,
 ): Promise<WriteResult> {
 	try {
-		return await runOp(userId, op, payload, devicePubkey)
+		return await runOp(userId, op, payload, devicePubkey, replayAutomation)
 	} catch (err) {
 		const message = isHttpError(err) ? errorMessage(err.body) : err instanceof Error ? err.message : String(err)
 		return {
@@ -290,8 +371,84 @@ async function dispatchOp(
 					.toLowerCase()
 					.replace(/[^a-z0-9]+/g, "_")
 					.slice(0, 60) || "error",
-			retryable: isHttpError(err) ? err.status >= 500 : false,
+			retryable: isAutomationStorageFailure(err) || (isHttpError(err) ? err.status >= 500 : false),
 		}
+	}
+}
+
+function runAutomationFileOp(
+	userId: string,
+	op: PipeWriteOp,
+	payload: Record<string, unknown>,
+	devicePubkey?: string,
+): WriteResult {
+	switch (op) {
+		case "automation.rule.create": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const rule = createPipeAutomationRule(
+				payload,
+				devicePubkey,
+				androidAutomationActor(userId, devicePubkey),
+				getAutomationStore(),
+			)
+			return { ok: true, ref: { rule } }
+		}
+		case "automation.rule.update": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const rule = updatePipeAutomationRule(payload, devicePubkey, getAutomationStore())
+			return { ok: true, ref: { rule } }
+		}
+		case "automation.rule.archive":
+		case "automation.rule.restore": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const rule = archivePipeAutomationRule(
+				payload,
+				devicePubkey,
+				getAutomationStore(),
+				op === "automation.rule.restore",
+			)
+			return { ok: true, ref: { rule } }
+		}
+		case "automation.event.batch": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			return {
+				ok: true,
+				ref: {
+					...enqueuePhoneAutomationEventBatch(payload, devicePubkey, Date.now(), getAutomationStore()),
+				},
+			}
+		}
+		case "automation.local.claim": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const grant = claimAutomationLocalExecution(payload, devicePubkey, getAutomationStore())
+			requestAutomationScheduleRefresh()
+			return {
+				ok: true,
+				ref: {
+					grant_id: grant.id,
+					rule_id: grant.ruleId,
+					rule_revision: grant.ruleRevision,
+					rule_digest: grant.ruleDigest,
+					issued_at: grant.issuedAt,
+				},
+			}
+		}
+		case "automation.local.release": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const released = releaseAutomationLocalExecution(payload, devicePubkey, getAutomationStore())
+			requestAutomationScheduleRefresh()
+			return { ok: true, ref: { released } }
+		}
+		case "automation.local.run": {
+			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
+			const recorded = recordAutomationLocalRun(payload, devicePubkey, getAutomationStore())
+			return {
+				ok: true,
+				ref: { run_id: recorded.run.id, status: recorded.run.status, duplicate: recorded.duplicate },
+			}
+		}
+		default:
+			throw new Error("automation_operation_invalid")
 	}
 }
 
@@ -300,6 +457,7 @@ async function runOp(
 	op: PipeWriteOp,
 	payload: Record<string, unknown>,
 	devicePubkey?: string,
+	replayAutomation = false,
 ): Promise<WriteResult> {
 	switch (op) {
 		case "chat.send":
@@ -389,32 +547,6 @@ async function runOp(
 			return settingsUpdate(userId, payload)
 		case "status.update":
 			return routeWrite(updateStatus, userId, { body: payload })
-		case "automation.rule.create": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const rule = createPipeAutomationRule(
-				payload,
-				devicePubkey,
-				androidAutomationActor(userId, devicePubkey),
-				createAutomationStore(getUserStateHandle().db),
-			)
-			return { ok: true, ref: { rule } }
-		}
-		case "automation.rule.update": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const rule = updatePipeAutomationRule(payload, devicePubkey, createAutomationStore(getUserStateHandle().db))
-			return { ok: true, ref: { rule } }
-		}
-		case "automation.rule.archive":
-		case "automation.rule.restore": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const rule = archivePipeAutomationRule(
-				payload,
-				devicePubkey,
-				createAutomationStore(getUserStateHandle().db),
-				op === "automation.rule.restore",
-			)
-			return { ok: true, ref: { rule } }
-		}
 		case "automation.run.approve":
 		case "automation.run.deny":
 		case "automation.run.cancel": {
@@ -424,60 +556,12 @@ async function runOp(
 				payload,
 				devicePubkey,
 				androidAutomationActor(userId, devicePubkey),
-				createAutomationStore(getUserStateHandle().db),
+				getAutomationStore(),
 				decision,
+				{},
+				replayAutomation,
 			)
 			return { ok: true, ref: { run } }
-		}
-		case "automation.event.batch": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			return {
-				ok: true,
-				ref: {
-					...enqueuePhoneAutomationEventBatch(payload, devicePubkey, Date.now(), getUserStateHandle().db),
-				},
-			}
-		}
-		case "automation.local.claim": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const grant = claimAutomationLocalExecution(
-				payload,
-				devicePubkey,
-				createAutomationStore(getUserStateHandle().db),
-			)
-			requestAutomationScheduleRefresh()
-			return {
-				ok: true,
-				ref: {
-					grant_id: grant.id,
-					rule_id: grant.ruleId,
-					rule_revision: grant.ruleRevision,
-					rule_digest: grant.ruleDigest,
-					issued_at: grant.issuedAt,
-				},
-			}
-		}
-		case "automation.local.release": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const released = releaseAutomationLocalExecution(
-				payload,
-				devicePubkey,
-				createAutomationStore(getUserStateHandle().db),
-			)
-			requestAutomationScheduleRefresh()
-			return { ok: true, ref: { released } }
-		}
-		case "automation.local.run": {
-			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const recorded = recordAutomationLocalRun(
-				payload,
-				devicePubkey,
-				createAutomationStore(getUserStateHandle().db),
-			)
-			return {
-				ok: true,
-				ref: { run_id: recorded.run.id, status: recorded.run.status, duplicate: recorded.duplicate },
-			}
 		}
 		case "notification.ack": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
@@ -506,13 +590,7 @@ async function runOp(
 		}
 		case "phone.notification.purge": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const db = getUserStateHandle().db
-			const ref = db.transaction(() => {
-				const result = purgePhoneNotificationHistory(payload, devicePubkey, db)
-				const automationEvents = purgeAutomationEventObservations(db, devicePubkey, new Set(["notifications"]))
-				return { ...result, automationEvents }
-			})()
-			return { ok: true, ref }
+			return { ok: true, ref: purgePhoneNotificationHistory(payload, devicePubkey) }
 		}
 		case "phone.notification.command.result": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
@@ -524,20 +602,17 @@ async function runOp(
 		case "phone.device.command.result": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
 			const handle = getUserStateHandle()
-			return handle.db.transaction(() => {
-				const completed = completePhoneDeviceCommand(payload, devicePubkey, Date.now(), handle.db)
-				const run =
-					completed && typeof payload.id === "string"
-						? settleAutomationRunForPhoneCommand(payload.id, createAutomationStore(handle.db), handle.db)
-						: null
-				return {
-					ok: true,
-					ref: {
-						completed,
-						...(run ? { automation_run_id: run.id, automation_run_status: run.status } : {}),
-					},
-				}
-			})()
+			const completed = completePhoneDeviceCommand(payload, devicePubkey, Date.now(), handle.db)
+			const run =
+				completed && typeof payload.id === "string"
+					? await persistAutomation(() =>
+							settleAutomationRunForPhoneCommand(String(payload.id), getAutomationStore(), handle.db),
+						)
+					: null
+			return {
+				ok: true,
+				ref: { completed, ...(run ? { automation_run_id: run.id, automation_run_status: run.status } : {}) },
+			}
 		}
 		case "phone.device.command.ack": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
@@ -726,18 +801,7 @@ async function runOp(
 		}
 		case "phone.context.purge": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const db = getUserStateHandle().db
-			let categories: Set<string> | null = null
-			if (payload.scope === "all") categories = new Set(["location", "activity", "device_state"])
-			else if (payload.scope === "location") categories = new Set(["location"])
-			else if (payload.scope === "activity") categories = new Set(["activity"])
-			else if (payload.scope === "device_state") categories = new Set(["device_state"])
-			const ref = db.transaction(() => {
-				const result = purgePhoneContext(payload, devicePubkey, db)
-				const automationEvents = categories ? purgeAutomationEventObservations(db, devicePubkey, categories) : 0
-				return { ...result, automationEvents }
-			})()
-			return { ok: true, ref }
+			return { ok: true, ref: purgePhoneContext(payload, devicePubkey) }
 		}
 		case "phone.health.configure": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
@@ -749,20 +813,7 @@ async function runOp(
 		}
 		case "phone.health.purge": {
 			if (!devicePubkey) return { ok: false, error: "device_identity_required" }
-			const db = getUserStateHandle().db
-			const ref = db.transaction(() => {
-				const result = purgePhoneHealth(payload, devicePubkey, db)
-				const automationEvents =
-					payload.scope === "types" && Array.isArray(payload.types)
-						? purgeAutomationHealthObservations(
-								db,
-								devicePubkey,
-								new Set(payload.types.filter((type): type is string => typeof type === "string")),
-							)
-						: purgeAutomationEventObservations(db, devicePubkey, new Set(["health"]))
-				return { ...result, automationEvents }
-			})()
-			return { ok: true, ref }
+			return { ok: true, ref: purgePhoneHealth(payload, devicePubkey) }
 		}
 		case "file.mkdir":
 			return routeWrite(fileAction, userId, { body: { action: "mkdir", path: payload.path } })
@@ -1192,6 +1243,7 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	const store = getAppHandle()
 	const device = store.getDevice(id)
 	if (device?.user !== userId) return { ok: false, error: "device_not_found" }
+	prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
 	if (!store.revokeDevice(id)) return { ok: false, error: "device_revoke_failed" }
 	const cancelledCommands = cancelPhoneDeviceCommandsForDevice(device.pubkey, `device_revoke:${userId}`)
 	purgePhoneNotificationsForDevice(device.pubkey)
@@ -1199,8 +1251,7 @@ function deviceRevoke(userId: string, payload: Record<string, unknown>): WriteRe
 	purgePhoneContactsForDevice(device.pubkey)
 	purgePhoneContextForDevice(device.pubkey)
 	purgePhoneHealthForDevice(device.pubkey)
-	purgePhoneAutomationObservationsForDevice(getUserStateHandle().db, device.pubkey)
-	revokeAutomationLocalGrantsForDevice(getUserStateHandle().db, device.pubkey)
+	finishAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
 	return { ok: true, ref: { id, cancelledCommands } }
 }
 
@@ -1208,15 +1259,16 @@ function deviceRevokeAll(userId: string): WriteResult {
 	const store = getAppHandle()
 	let revoked = 0
 	for (const device of store.listDevices()) {
-		if (device.user === userId && !device.revoked && store.revokeDevice(device.id)) {
+		if (device.user === userId && !device.revoked) {
+			prepareAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
+			if (!store.revokeDevice(device.id)) continue
 			cancelPhoneDeviceCommandsForDevice(device.pubkey, `device_revoke:${userId}`)
 			purgePhoneNotificationsForDevice(device.pubkey)
 			purgePhoneCalendarData({ scope: "all" }, device.pubkey)
 			purgePhoneContactsForDevice(device.pubkey)
 			purgePhoneContextForDevice(device.pubkey)
 			purgePhoneHealthForDevice(device.pubkey)
-			purgePhoneAutomationObservationsForDevice(getUserStateHandle().db, device.pubkey)
-			revokeAutomationLocalGrantsForDevice(getUserStateHandle().db, device.pubkey)
+			finishAutomationDeviceRevoke(getAutomationStore(), device.pubkey)
 			revoked += 1
 		}
 	}

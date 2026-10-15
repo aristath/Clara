@@ -1,7 +1,6 @@
-import type { Database as DatabaseType } from "better-sqlite3"
 import { canonicalJsonLoose } from "@clara/pipe"
 import { createHash, randomUUID } from "node:crypto"
-import { ensureAutomationSchema, type AutomationRule, type AutomationStore, type AutomationTriggerKind } from "./store"
+import { type AutomationRule, type AutomationStore, type AutomationTriggerKind } from "./store"
 
 export interface AutomationLocalGrant {
 	id: string
@@ -45,31 +44,6 @@ const LOCAL_PHONE_COMMANDS = new Set(["flashlight_set", "volume_adjust", "media_
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MAX_DEVICE_KEY = 1_024
 
-export function ensureAutomationLocalExecutionSchema(db: DatabaseType): void {
-	ensureAutomationSchema(db)
-	db.exec(`
-		CREATE TABLE IF NOT EXISTS automation_local_grants (
-		  grant_id TEXT PRIMARY KEY,
-		  rule_id TEXT NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,
-		  device_pubkey TEXT NOT NULL,
-		  rule_revision INTEGER NOT NULL CHECK(rule_revision >= 1),
-		  rule_name TEXT NOT NULL,
-		  trigger_json TEXT NOT NULL CHECK(json_valid(trigger_json)),
-		  action_json TEXT NOT NULL CHECK(json_valid(action_json)),
-		  authority TEXT NOT NULL CHECK(authority = 'execution'),
-		  cooldown_ms INTEGER NOT NULL,
-		  retention_days INTEGER NOT NULL,
-		  rule_digest TEXT NOT NULL,
-		  issued_at INTEGER NOT NULL,
-		  revoked_at INTEGER
-		);
-		CREATE INDEX IF NOT EXISTS idx_automation_local_grants_rule
-		  ON automation_local_grants(rule_id, rule_revision, revoked_at);
-		CREATE INDEX IF NOT EXISTS idx_automation_local_grants_device
-		  ON automation_local_grants(device_pubkey, revoked_at);
-	`)
-}
-
 export function isAutomationLocallyExecutable(rule: AutomationRule): boolean {
 	if (
 		!rule.enabled ||
@@ -104,32 +78,33 @@ export function claimAutomationLocalExecution(
 	if (rule.revision !== revision) throw new Error("automation_revision_conflict")
 	if (!isAutomationLocallyExecutable(rule)) throw new Error("automation_local_execution_ineligible")
 	const digest = automationLocalRuleDigest(rule)
-	ensureAutomationLocalExecutionSchema(store.db)
-	store.db.transaction(() => {
-		store.db
-			.prepare(`UPDATE automation_local_grants SET revoked_at = ? WHERE rule_id = ? AND revoked_at IS NULL`)
-			.run(at, rule.id)
-		store.db
-			.prepare(
-				`INSERT INTO automation_local_grants
-				 (grant_id, rule_id, device_pubkey, rule_revision, rule_name, trigger_json, action_json,
-				  authority, cooldown_ms, retention_days, rule_digest, issued_at, revoked_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, 'execution', ?, ?, ?, ?, NULL)`,
-			)
-			.run(
-				normalizedGrantId,
-				rule.id,
-				device,
-				rule.revision,
-				rule.name,
-				canonicalJsonLoose(rule.trigger),
-				canonicalJsonLoose(rule.action),
-				rule.cooldownMs,
-				rule.retentionDays,
-				digest,
-				at,
-			)
-	})()
+	store.atomic(() => {
+		for (const row of store.files.metadata("grants", true))
+			if (row.rule_id === rule.id) {
+				const old = store.files.read<AutomationLocalGrantRow>("grants", row.id)!
+				store.files.put("grants", row.id, { ...old, revoked_at: at }, ["trigger_json", "action_json"])
+			}
+		store.files.put(
+			"grants",
+			normalizedGrantId,
+			{
+				grant_id: normalizedGrantId,
+				rule_id: rule.id,
+				device_pubkey: device,
+				rule_revision: rule.revision,
+				rule_name: rule.name,
+				trigger_json: canonicalJsonLoose(rule.trigger),
+				action_json: canonicalJsonLoose(rule.action),
+				authority: "execution",
+				cooldown_ms: rule.cooldownMs,
+				retention_days: rule.retentionDays,
+				rule_digest: digest,
+				issued_at: at,
+				revoked_at: null,
+			},
+			["trigger_json", "action_json"],
+		)
+	})
 	return {
 		id: normalizedGrantId,
 		ruleId: rule.id,
@@ -153,43 +128,34 @@ export function releaseAutomationLocalExecution(
 	const at = safeTime(now)
 	const rule = store.getRule(ruleId)
 	if (rule?.devicePubkey !== device) throw new Error("automation_not_found")
-	ensureAutomationLocalExecutionSchema(store.db)
-	return (
-		store.db
-			.prepare(
-				`UPDATE automation_local_grants SET revoked_at = ?
-				 WHERE grant_id = ? AND rule_id = ? AND device_pubkey = ? AND revoked_at IS NULL`,
-			)
-			.run(at, grantId, ruleId, device).changes === 1
-	)
+	return store.atomic(() => {
+		const row = store.files.read<AutomationLocalGrantRow>("grants", grantId)
+		if (row?.rule_id !== ruleId || row.device_pubkey !== device || row.revoked_at !== null) return false
+		store.files.put("grants", grantId, { ...row, revoked_at: at }, ["trigger_json", "action_json"])
+		return true
+	})
 }
-
-export function activeAutomationLocalGrant(db: DatabaseType, rule: AutomationRule): AutomationLocalGrant | null {
+export function activeAutomationLocalGrant(store: AutomationStore, rule: AutomationRule): AutomationLocalGrant | null {
 	if (!isAutomationLocallyExecutable(rule) || !rule.devicePubkey) return null
-	ensureAutomationLocalExecutionSchema(db)
-	const row = db
-		.prepare(
-			`SELECT * FROM automation_local_grants
-			 WHERE rule_id = ? AND device_pubkey = ? AND rule_revision = ? AND rule_digest = ? AND revoked_at IS NULL
-			 ORDER BY issued_at DESC LIMIT 1`,
+	const row = store.files
+		.metadata("grants", true)
+		.filter(
+			(row) =>
+				row.rule_id === rule.id &&
+				row.device_pubkey === rule.devicePubkey &&
+				row.rule_revision === rule.revision &&
+				row.rule_digest === automationLocalRuleDigest(rule),
 		)
-		.get(rule.id, rule.devicePubkey, rule.revision, automationLocalRuleDigest(rule)) as
-		| AutomationLocalGrantRow
-		| undefined
-	return row ? mapGrant(row) : null
+		.sort((a, b) => Number(b.issued_at) - Number(a.issued_at))[0]
+	return row ? mapGrant(store.files.read<AutomationLocalGrantRow>("grants", row.id)!) : null
 }
-
 export function automationLocalGrantForReport(
-	db: DatabaseType,
+	store: AutomationStore,
 	grantId: string,
 	devicePubkey: string,
 ): AutomationLocalGrantRow | null {
-	ensureAutomationLocalExecutionSchema(db)
-	return (
-		(db
-			.prepare(`SELECT * FROM automation_local_grants WHERE grant_id = ? AND device_pubkey = ?`)
-			.get(grantId, devicePubkey) as AutomationLocalGrantRow | undefined) ?? null
-	)
+	const row = store.files.read<AutomationLocalGrantRow>("grants", grantId)
+	return row?.device_pubkey === devicePubkey ? row : null
 }
 
 export function automationLocalGrantedRule(row: AutomationLocalGrantRow): AutomationRule {
@@ -212,11 +178,23 @@ export function automationLocalGrantedRule(row: AutomationLocalGrantRow): Automa
 	}
 }
 
-export function revokeAutomationLocalGrantsForDevice(db: DatabaseType, devicePubkey: string, now = Date.now()): number {
-	ensureAutomationLocalExecutionSchema(db)
-	return db
-		.prepare(`UPDATE automation_local_grants SET revoked_at = ? WHERE device_pubkey = ? AND revoked_at IS NULL`)
-		.run(safeTime(now), boundedText(devicePubkey, MAX_DEVICE_KEY, "device_identity_required")).changes
+export function revokeAutomationLocalGrantsForDevice(
+	store: AutomationStore,
+	devicePubkey: string,
+	now = Date.now(),
+): number {
+	const at = safeTime(now),
+		device = boundedText(devicePubkey, MAX_DEVICE_KEY, "device_identity_required")
+	return store.atomic(() => {
+		let count = 0
+		for (const meta of store.files.metadata("grants", true))
+			if (meta.device_pubkey === device) {
+				const row = store.files.read<AutomationLocalGrantRow>("grants", meta.id)!
+				store.files.put("grants", meta.id, { ...row, revoked_at: at }, ["trigger_json", "action_json"])
+				count++
+			}
+		return count
+	})
 }
 
 export function automationLocalRuleDigest(rule: AutomationRule): string {

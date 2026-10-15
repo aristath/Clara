@@ -1,7 +1,8 @@
+import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createUserStateDb } from "$lib/server/core/user-db"
-import { createAutomationStore, type AutomationRuleInput, type AutomationStore } from "./store"
+import { type AutomationRuleInput, type AutomationStore } from "./store"
 import {
 	approveAndExecuteAutomationRun,
 	cancelAutomationRun,

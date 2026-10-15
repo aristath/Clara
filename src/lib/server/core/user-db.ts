@@ -1,3 +1,4 @@
+import { getAutomationStore } from "../automations/store"
 import Database from "better-sqlite3"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { getNotificationStore } from "../notifications/store"
@@ -579,9 +580,6 @@ export function createUserStateDb(path: string, syncUserId?: string) {
 			{ table: "phone_calendar_links", entity: "calendarLinks" },
 			{ table: "phone_context_preferences", entity: "contextPreferences" },
 			{ table: "phone_places", entity: "contextPlaces" },
-			{ table: "automation_rules", entity: "automationRules" },
-			{ table: "automation_runs", entity: "automationRuns" },
-			{ table: "automation_local_grants", entity: "automationRules" },
 		])
 	}
 	return { db, stmts }
@@ -604,6 +602,7 @@ export function getUserStateHandle(userId = currentUserId()): UserStateHandle {
 		)
 	// Initialize the new user's file queue BEFORE creating any shared state database.
 	if (!existsSync(statePath)) {
+		getAutomationStore(cleanUserId).files.ensure()
 		getNotificationStore(cleanUserId).files.ensure()
 		getToolJobStore(cleanUserId).files.ensure()
 	}

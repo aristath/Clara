@@ -253,6 +253,7 @@
 		"tools.automation_query.parameters.device_id.description": "Optional paired Android device id filter.",
 		"tools.automation_history.description": "Read the newest immutable audit runs for one automation rule.",
 		"tools.automation_history.parameters.id.description": "Automation UUID.",
+		"tools.automation_history.parameters.after_id.description": "Return runs after this run UUID in the same rule’s history. Use the last ID from the previous page.",
 		"tools.automation_history.parameters.limit.description": "Maximum runs to return, from 1 through 500. Defaults to 50.",
 		"tools.event_item_add.description": "Add an item to local events.",
 		"tools.event_item_add.parameters.title.description": "Short item title.",

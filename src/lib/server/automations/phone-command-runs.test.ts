@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { AutomationStorageError } from "./files"
+import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createUserStateDb } from "$lib/server/core/user-db"
 import {
@@ -7,9 +9,9 @@ import {
 	phoneDeviceCommandAudit,
 	phoneDeviceCommandStatus,
 } from "$lib/server/phone-device/commands"
-import { cancelAutomationRun, evaluateAutomationEvent } from "./evaluator"
+import { cancelAutomationRun, evaluateAutomationEvent, resumeIncompleteAutomationRuns } from "./evaluator"
 import { reconcileAutomationPhoneCommandRuns, settleAutomationRunForPhoneCommand } from "./phone-command-runs"
-import { createAutomationStore, type AutomationRun, type AutomationStore } from "./store"
+import { type AutomationRun, type AutomationStore } from "./store"
 
 const DEVICE = "automation-command-phone"
 const RULE_ID = "82000000-0000-4000-8000-000000000001"
@@ -57,7 +59,10 @@ describe("automation phone command settlement", () => {
 		now = 2_000
 	})
 
-	afterEach(() => db.close())
+	afterEach(() => {
+		vi.useRealTimers()
+		db.close()
+	})
 
 	it("queues atomically and settles an authenticated terminal result exactly once", async () => {
 		const pending = await startRun()
@@ -93,7 +98,7 @@ describe("automation phone command settlement", () => {
 		expect(settleAutomationRunForPhoneCommand(commandId, store, db)).toEqual(settled)
 	})
 
-	it("rolls back the device command if the run cannot record its command link", async () => {
+	it("retains one accepted device command while retrying a temporary link save failure", async () => {
 		store.createRule(
 			{
 				id: RULE_ID,
@@ -105,10 +110,11 @@ describe("automation phone command settlement", () => {
 			},
 			1_000,
 		)
-		store.annotateRun = () => {
-			throw new Error("run annotation unavailable")
-		}
-		const result = await evaluateAutomationEvent(
+		vi.useFakeTimers()
+		vi.spyOn(store, "annotateRun").mockImplementationOnce(() => {
+			throw new AutomationStorageError("run annotation unavailable")
+		})
+		const pendingResult = evaluateAutomationEvent(
 			{
 				id: "transaction-test-event",
 				kind: "clara",
@@ -118,9 +124,14 @@ describe("automation phone command settlement", () => {
 			{ store, now: () => now, notify: () => 1 },
 		)
 
-		expect(result.runs[0]).toMatchObject({ status: "failed", error: "run annotation unavailable" })
-		expect(db.prepare(`SELECT COUNT(*) FROM phone_device_commands`).pluck().get()).toBe(0)
-		expect(db.prepare(`SELECT COUNT(*) FROM phone_device_command_audit`).pluck().get()).toBe(0)
+		await vi.advanceTimersByTimeAsync(3100)
+		const result = await pendingResult
+		expect(result.runs[0]).toMatchObject({
+			status: "pending_execution",
+			result: { commandId: expect.any(String) as string },
+		})
+		expect(db.prepare("SELECT COUNT(*) FROM phone_device_commands").pluck().get()).toBe(1)
+		expect(db.prepare("SELECT COUNT(*) FROM phone_device_command_audit").pluck().get()).toBe(1)
 	})
 
 	it("expires an unreceived command and fails its run through periodic reconciliation", async () => {
@@ -168,5 +179,35 @@ describe("automation phone command settlement", () => {
 			completed_by: "user:ari:web",
 		})
 		expect(phoneDeviceCommandAudit(commandId, db).map((row) => row.event)).toEqual(["queued", "cancelled"])
+	})
+	it("recovers cancellation after SQL accepted it but the file completion save failed", async () => {
+		const pending = await startRun(),
+			commandId = String(pending.result?.commandId)
+		vi.spyOn(store, "completeRun").mockImplementationOnce(() => {
+			throw new AutomationStorageError("completion unavailable")
+		})
+		expect(() => cancelAutomationRun(pending.id, "user:ari:web", { store, now: () => 2100 })).toThrow(
+			AutomationStorageError,
+		)
+		expect(phoneDeviceCommandStatus(commandId, db, 2101)).toMatchObject({ status: "cancelled", completed_at: 2100 })
+		await resumeIncompleteAutomationRuns(store)
+		expect(store.getRun(pending.id)).toMatchObject({
+			status: "cancelled",
+			completedAt: 2100,
+			result: { cancellation: { by: "user:ari:web", at: 2100 } },
+		})
+		expect(phoneDeviceCommandAudit(commandId, db).map((row) => row.event)).toEqual(["queued", "cancelled"])
+	})
+	it("reattaches a committed terminal phone result after losing its file link", async () => {
+		const pending = await startRun(),
+			commandId = String(pending.result?.commandId)
+		store.putRun({ ...pending, result: null })
+		expect(completePhoneDeviceCommand({ id: commandId, status: "executed" }, DEVICE, 2100, db)).toBe(true)
+		expect(reconcileAutomationPhoneCommandRuns(2101, store, db)).toMatchObject({ settled: 1 })
+		expect(store.getRun(pending.id)).toMatchObject({
+			status: "executed",
+			completedAt: 2100,
+			result: { commandId, commandStatus: "executed" },
+		})
 	})
 })

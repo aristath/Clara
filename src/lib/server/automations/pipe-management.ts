@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import {
 	approveAndExecuteAutomationRun,
+	resumeAcceptedAutomationRun,
 	cancelAutomationRun,
 	denyAutomationRun,
 	type AutomationActionDependencies,
@@ -140,13 +141,25 @@ export async function decidePipeAutomationRun(
 	store: AutomationStore,
 	decision: "approve" | "deny" | "cancel",
 	dependencies: Partial<AutomationActionDependencies> = {},
+	replayAccepted = false,
 ): Promise<Json> {
 	rejectUnknown(payload, RUN_FIELDS)
 	const run = accessibleRun(requiredString(payload.id, "automation_run_id_invalid"), devicePubkey, store)
 	const deps = { ...dependencies, store }
+	if (
+		replayAccepted &&
+		run.completedAt !== null &&
+		((decision === "deny" && run.status === "denied" && (run.result?.denial as { by?: unknown })?.by === actor) ||
+			(decision === "cancel" &&
+				run.status === "cancelled" &&
+				(run.result?.cancellation as { by?: unknown })?.by === actor))
+	)
+		return pipeRun(run)
 	const decided =
 		decision === "approve"
-			? await approveAndExecuteAutomationRun(run.id, actor, deps)
+			? await (replayAccepted
+					? resumeAcceptedAutomationRun(run.id, actor, deps)
+					: approveAndExecuteAutomationRun(run.id, actor, deps))
 			: decision === "deny"
 				? denyAutomationRun(run.id, actor, deps)
 				: cancelAutomationRun(run.id, actor, deps)

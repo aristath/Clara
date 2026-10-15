@@ -1,10 +1,18 @@
+import { recoverAutomationPhoneCleanups, recoverAutomationDeviceRevocations } from "./phone-cleanup"
+import { forAutomationUsers } from "./users"
+import { runWithUserContext } from "../core/users"
 import type { TodoOutbox } from "../todos/outbox"
-import type { Database as DatabaseType } from "better-sqlite3"
+import { type AutomationStore } from "./store"
+import { persistAutomation, automationDispatchProgress } from "./files"
 import { errorMessage } from "@clara/shared"
-import { getUserStateHandle } from "$lib/server/core/user-db"
 import { getEventHandle } from "$lib/server/events/store"
 import { getTodoHandle } from "$lib/server/todos/store"
-import { evaluateAutomationEvent, type AutomationEvent, type AutomationEvaluationResult } from "./evaluator"
+import {
+	evaluateAutomationEvent,
+	resumeIncompleteAutomationRuns,
+	type AutomationEvent,
+	type AutomationEvaluationResult,
+} from "./evaluator"
 import {
 	ensureAutomationEventOutbox,
 	markAutomationEventDelivered,
@@ -19,19 +27,21 @@ import { reconcileAutomationPhoneCommandRuns } from "./phone-command-runs"
 type DispatcherTimer = ReturnType<typeof setTimeout>
 
 export type AutomationEventSource =
-	| { name: string; db: DatabaseType }
+	| { name: string; store: AutomationStore }
 	| { name: string; outbox: Pick<TodoOutbox, "pending" | "nextAttemptAt" | "delivered" | "failed" | "prune"> }
 
 export interface AutomationEventDispatcherDependencies {
 	sources: () => AutomationEventSource[]
-	evaluate: (event: AutomationEvent) => Promise<AutomationEvaluationResult>
+	evaluate: (event: AutomationEvent, source?: AutomationEventSource) => Promise<AutomationEvaluationResult>
 	now: () => number
 	setTimer: (callback: () => void, delayMs: number) => DispatcherTimer
 	clearTimer: (timer: DispatcherTimer) => void
 	pollMs: number
 	retentionMs: number
 	onError: (message: string) => void
-	reconcileCommands: (now: number) => { expired: number; settled: number }
+	reconcileCommands: (
+		now: number,
+	) => { expired: number; settled: number } | Promise<{ expired: number; settled: number }>
 }
 
 export interface AutomationEventDispatcher {
@@ -49,96 +59,156 @@ export function createAutomationEventDispatcher(
 	input: Partial<AutomationEventDispatcherDependencies> = {},
 ): AutomationEventDispatcher {
 	const deps = dispatcherDependencies(input)
-	let active = false
-	let draining: Promise<void> | null = null
-	let wakeRequested = false
-	let timer: DispatcherTimer | null = null
-	let unsubscribe: (() => void) | null = null
 
-	function clearScheduledTimer(): void {
-		if (!timer) return
-		deps.clearTimer(timer)
+	let active = false,
+		scheduling = false,
+		wakeRequested = false,
+		pruneAt = 0
+	let timer: DispatcherTimer | null = null,
+		unsubscribe: (() => void) | null = null,
+		reconciling: Promise<unknown> | null = null
+	const entries = new Map<string, Promise<void>>()
+	const sourcesInProgress = new Set<string>()
+	const tasks = new Set<Promise<unknown>>()
+	function track<T>(promise: Promise<T>): Promise<T> {
+		tasks.add(promise)
+		void promise
+			.finally(() => tasks.delete(promise))
+			.catch(() => {
+				/* task owns its error */
+			})
+		return promise
+	}
+	function clearTimer() {
+		if (timer) deps.clearTimer(timer)
 		timer = null
 	}
-
-	function arm(sources: AutomationEventSource[], now: number, immediate: boolean): void {
+	function arm(sources: AutomationEventSource[], now: number, immediate: boolean) {
 		if (!active) return
-		clearScheduledTimer()
+		clearTimer()
 		let delay = immediate ? 1 : deps.pollMs
-		for (const source of sources) {
+		for (const source of sources)
 			try {
 				const next =
-					"outbox" in source ? source.outbox.nextAttemptAt() : nextAutomationEventAttemptAt(source.db)
-				if (next !== null) delay = Math.min(delay, Math.max(1, next - now))
-			} catch (cause) {
-				deps.onError(`Automation outbox ${source.name} could not be scheduled: ${errorMessage(cause)}`)
+					"outbox" in source ? source.outbox.nextAttemptAt() : nextAutomationEventAttemptAt(source.store)
+				if (next !== null) delay = Math.min(delay, Math.max(entries.size ? 3000 : 1, next - now))
+			} catch (error) {
+				deps.onError(`Automation outbox ${source.name} could not be scheduled: ${errorMessage(error)}`)
+				delay = Math.min(delay, 3000)
 			}
-		}
 		timer = deps.setTimer(() => void drain(), delay)
 		timer.unref?.()
 	}
-
 	function drain(): Promise<void> {
 		if (!active) return Promise.resolve()
-		if (draining) {
+		if (scheduling) {
 			wakeRequested = true
-			return draining
+			return Promise.resolve()
 		}
-		// Attach the drain handle before evaluation can emit events or stop us.
-		draining = Promise.resolve()
-			.then(drainBatch)
-			.finally(() => {
-				draining = null
-			})
-		return draining
-	}
-
-	async function drainBatch(): Promise<void> {
-		if (!active) return
-		clearScheduledTimer()
-		let batchWasFull = false
-		const sources = deps.sources()
+		scheduling = true
+		clearTimer()
+		const started: Promise<unknown>[] = []
+		let sources: AutomationEventSource[] = []
 		try {
+			sources = deps.sources()
 			const now = validTime(deps.now())
-			try {
-				deps.reconcileCommands(now)
-			} catch (cause) {
-				deps.onError(`Automation phone commands could not be reconciled: ${errorMessage(cause)}`)
+			if (!reconciling) {
+				reconciling = track(
+					Promise.resolve()
+						.then(() => deps.reconcileCommands(now))
+						.catch((error) => deps.onError(`Automation recovery deferred: ${errorMessage(error)}`))
+						.finally(() => {
+							reconciling = null
+						}),
+				)
+				started.push(reconciling)
 			}
+
 			for (const source of sources) {
-				try {
-					if ("db" in source) ensureAutomationEventOutbox(source.db)
-					const entries =
-						"outbox" in source
-							? source.outbox.pending(now, BATCH_SIZE)
-							: pendingAutomationEvents(source.db, now, BATCH_SIZE)
-					batchWasFull ||= entries.length === BATCH_SIZE
-					for (const entry of entries) {
-						if (!active) break
-						try {
-							await deps.evaluate(entry.event)
-							if ("outbox" in source) source.outbox.delivered(entry.event.id, validTime(deps.now()))
-							else markAutomationEventDelivered(source.db, entry.event.id, validTime(deps.now()))
-						} catch (cause) {
-							const message = errorMessage(cause).trim().slice(0, 1_000) || "Unknown dispatch failure"
-							if ("outbox" in source) source.outbox.failed(entry.event.id, message, validTime(deps.now()))
-							else markAutomationEventFailed(source.db, entry.event.id, message, validTime(deps.now()))
-							deps.onError(`Automation event ${entry.event.id} failed: ${message}`)
+				if (sourcesInProgress.has(source.name)) continue
+				sourcesInProgress.add(source.name)
+				const worker = Promise.resolve().then(async () => {
+					try {
+						if ("store" in source) ensureAutomationEventOutbox(source.store)
+						const pending =
+							"outbox" in source
+								? source.outbox.pending(now, BATCH_SIZE)
+								: pendingAutomationEvents(source.store, now, BATCH_SIZE)
+						for (const entry of pending) {
+							if (!active) break
+							const key = JSON.stringify([source.name, entry.event.id])
+							if (entries.has(key)) continue
+							const { work, proceed } = automationDispatchProgress(async () => {
+								try {
+									await deps.evaluate(entry.event, source)
+									await persistAutomation(() =>
+										"outbox" in source
+											? source.outbox.delivered(entry.event.id, validTime(deps.now()))
+											: markAutomationEventDelivered(
+													source.store,
+													entry.event.id,
+													validTime(deps.now()),
+												),
+									)
+								} catch (error) {
+									const message =
+										errorMessage(error).trim().slice(0, 1000) || "Unknown dispatch failure"
+									try {
+										if ("outbox" in source)
+											source.outbox.failed(entry.event.id, message, validTime(deps.now()))
+										else
+											markAutomationEventFailed(
+												source.store,
+												entry.event.id,
+												message,
+												validTime(deps.now()),
+											)
+									} catch (saveError) {
+										deps.onError(`Automation retry save deferred: ${errorMessage(saveError)}`)
+									}
+									deps.onError(`Automation event ${entry.event.id} failed: ${message}`)
+								}
+							})
+							const task = work.finally(() => entries.delete(key))
+							entries.set(key, task)
+							void track(task)
+							await proceed
 						}
+						if (now >= pruneAt) {
+							if ("outbox" in source) source.outbox.prune(Math.max(0, now - deps.retentionMs))
+							else {
+								pruneAutomationEventOutbox(source.store, Math.max(0, now - deps.retentionMs))
+								source.store.pruneRuns(now)
+								for (const effect of source.store.files.metadata("effects"))
+									if (
+										String(effect.id).startsWith("pipe:") &&
+										effect.state === "returned" &&
+										Number(effect.createdAt) < now - 86400000
+									)
+										source.store.files.remove("effects", effect.id)
+							}
+						}
+					} catch (error) {
+						deps.onError(`Automation outbox ${source.name} failed: ${errorMessage(error)}`)
+					} finally {
+						sourcesInProgress.delete(source.name)
 					}
-					if ("outbox" in source) source.outbox.prune(Math.max(0, now - deps.retentionMs))
-					else pruneAutomationEventOutbox(source.db, Math.max(0, now - deps.retentionMs))
-				} catch (cause) {
-					deps.onError(`Automation outbox ${source.name} failed: ${errorMessage(cause)}`)
-				}
+				})
+				started.push(track(worker))
 			}
+		} catch (error) {
+			deps.onError(`Automation dispatch deferred: ${errorMessage(error)}`)
 		} finally {
-			const immediate = wakeRequested || batchWasFull
+			scheduling = false
+			const immediate = wakeRequested
 			wakeRequested = false
 			arm(sources, deps.now(), immediate)
 		}
+		return Promise.allSettled(started).then(() => {
+			pruneAt = deps.now() + 3600000
+			if (active) arm(sources, deps.now(), false)
+		})
 	}
-
 	return {
 		async start() {
 			if (active) return
@@ -148,20 +218,13 @@ export function createAutomationEventDispatcher(
 		},
 		async stop() {
 			active = false
-			wakeRequested = false
 			unsubscribe?.()
 			unsubscribe = null
-			clearScheduledTimer()
-			// The current evaluation owns its side effects and durable acknowledgement.
-			// Finish it before Core exits; subsequent entries remain pending for restart.
-			await draining
+			clearTimer()
+			await Promise.allSettled([...tasks])
 		},
-		async wake() {
-			await drain()
-		},
-		async drainNow() {
-			await drain()
-		},
+		wake: drain,
+		drainNow: drain,
 	}
 }
 
@@ -183,20 +246,51 @@ function dispatcherDependencies(
 ): AutomationEventDispatcherDependencies {
 	return {
 		sources: input.sources ?? defaultSources,
-		evaluate: input.evaluate ?? ((event) => evaluateAutomationEvent(event)),
+		evaluate:
+			input.evaluate ??
+			(async (event, source) => {
+				if (source && "store" in source)
+					return runWithUserContext(source.store.userId, () =>
+						evaluateAutomationEvent(event, { store: source.store }),
+					)
+				const results = forAutomationUsers((store) => evaluateAutomationEvent(event, { store }))
+				const all = await Promise.all(results)
+				return {
+					eventId: event.id,
+					matchedRuleIds: all.flatMap((row) => row.matchedRuleIds),
+					runs: all.flatMap((row) => row.runs),
+				}
+			}),
 		now: input.now ?? (() => Date.now()),
 		setTimer: input.setTimer ?? ((callback, delay) => setTimeout(callback, delay)),
 		clearTimer: input.clearTimer ?? ((handle) => clearTimeout(handle)),
 		pollMs: positiveDuration(input.pollMs ?? DEFAULT_POLL_MS),
 		retentionMs: positiveDuration(input.retentionMs ?? DEFAULT_RETENTION_MS),
 		onError: input.onError ?? ((message) => console.error(`[automations] ${message}`)),
-		reconcileCommands: input.reconcileCommands ?? ((now) => reconcileAutomationPhoneCommandRuns(now)),
+		reconcileCommands:
+			input.reconcileCommands ??
+			(async (now) => {
+				const all = await Promise.all(
+					forAutomationUsers(async (store) => {
+						recoverAutomationPhoneCleanups(store)
+						recoverAutomationDeviceRevocations(store)
+						await resumeIncompleteAutomationRuns(store)
+						if (!store.files.metadata("runs", true).some((row) => row.status === "pending_execution"))
+							return { expired: 0, settled: 0 }
+						return reconcileAutomationPhoneCommandRuns(now, store)
+					}),
+				)
+				return {
+					expired: all.reduce((sum, row) => sum + row.expired, 0),
+					settled: all.reduce((sum, row) => sum + row.settled, 0),
+				}
+			}),
 	}
 }
 
 function defaultSources(): AutomationEventSource[] {
 	return [
-		{ name: "core", db: getUserStateHandle().db },
+		...forAutomationUsers((store) => ({ name: `core:${store.userId}`, store })),
 		{ name: "todos", outbox: getTodoHandle().outbox },
 		{ name: "calendar", outbox: getEventHandle().outbox },
 	]

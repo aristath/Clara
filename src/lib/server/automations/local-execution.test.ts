@@ -1,3 +1,5 @@
+import { testAutomationStore } from "$lib/server/automations/test-support"
+import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import Database from "better-sqlite3"
 import { createHash } from "node:crypto"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -8,7 +10,7 @@ import {
 	recordAutomationLocalRun,
 	releaseAutomationLocalExecution,
 } from "./local-execution"
-import { createAutomationStore, type AutomationRule, type AutomationStore } from "./store"
+import { type AutomationRule, type AutomationStore } from "./store"
 
 const RULE_ID = "10000000-0000-4000-8000-000000000001"
 const RUN_ID = "20000000-0000-4000-8000-000000000001"
@@ -56,11 +58,11 @@ describe("Android local automation grants", () => {
 			issuedAt: 2_000,
 		})
 		expect(grant.ruleDigest).toMatch(/^[0-9a-f]{64}$/)
-		expect(activeAutomationLocalGrant(db, rule)).toEqual(grant)
+		expect(activeAutomationLocalGrant(testAutomationStore(db), rule)).toEqual(grant)
 
 		expect(releaseAutomationLocalExecution({ id: RULE_ID, grant_id: grant.id }, DEVICE, store, 3_000)).toBe(true)
 		expect(releaseAutomationLocalExecution({ id: RULE_ID, grant_id: grant.id }, DEVICE, store, 3_001)).toBe(false)
-		expect(activeAutomationLocalGrant(db, rule)).toBeNull()
+		expect(activeAutomationLocalGrant(testAutomationStore(db), rule)).toBeNull()
 	})
 
 	it("invalidates ownership on revision change but accepts an auditable offline result under the immutable grant", () => {
@@ -72,7 +74,7 @@ describe("Android local automation grants", () => {
 			"30000000-0000-4000-8000-000000000001",
 		)
 		rule = store.updateRule(RULE_ID, { name: "Changed on Core" }, 1, 2_500)
-		expect(activeAutomationLocalGrant(db, rule)).toBeNull()
+		expect(activeAutomationLocalGrant(testAutomationStore(db), rule)).toBeNull()
 
 		const recorded = recordAutomationLocalRun(
 			{

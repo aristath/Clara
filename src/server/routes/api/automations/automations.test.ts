@@ -1,10 +1,7 @@
+import { testAutomationStore as createAutomationStore } from "$lib/server/automations/test-support"
 import { testAppRoot } from "$lib/server/core/app-store/test-support"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import {
-	__setAutomationStoreForTests,
-	createAutomationStore,
-	type AutomationStore,
-} from "$lib/server/automations/store"
+import { __setAutomationStoreForTests, type AutomationStore } from "$lib/server/automations/store"
 import { __setAppHandleForTests, createAppStore, type AppHandle } from "$lib/server/core/app-store"
 import { createUserStateDb } from "$lib/server/core/user-db"
 import type { RequestEvent } from "$lib/server/http-kit"
