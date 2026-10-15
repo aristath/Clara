@@ -60,7 +60,7 @@ Core does not use it after cutover. `users/clara/` holds generic autonomy histor
 and normal users each have user-autonomy history.
 
 Captured Android notifications, lifecycle history, notification actions and retention
-preferences live in `users/<user-id>/phone-notifications/`. [Incoming notification storage and migration](phone-notification-storage.md).
+preferences live in `users/<user-id>/phone-notifications/`. [Incoming notification storage and migration](android-notifications.md#core-storage-and-migration).
 Original notification SQL tables remain untouched backups.
 
 Phone contacts, collection preferences, import staging, people and person links live
