@@ -1,12 +1,18 @@
 import { emitActivity } from "$lib/server/observability/activity"
 import type { ClaraStatus } from "@clara/shared"
-import { getAppHandle } from "$lib/server/core/app-db"
+import { CLARA_DIR } from "../core/paths"
+import { publishSyncAvailable } from "../sync/change-signal"
+import { readStatusRecord, StatusPublishedError, writeStatusRecord } from "./record"
 
-const CLARA_STATUS_KEY = "clara_status"
+let observed: ClaraStatus | undefined
 
 export function readClaraStatus(): ClaraStatus {
-	const stored = getAppHandle().getAppSetting<unknown>(CLARA_STATUS_KEY)
-	return claraStatusFrom(stored)
+	const status = readStatusRecord(CLARA_DIR)
+	// External edits become visible to connected clients when the API or sync reads them.
+	if (observed && (status.text !== observed.text || status.updatedAt !== observed.updatedAt))
+		publishStatus(status, true)
+	else observed = { ...status }
+	return status
 }
 
 export function setClaraStatus(text: string, now = Date.now()): ClaraStatus {
@@ -14,27 +20,24 @@ export function setClaraStatus(text: string, now = Date.now()): ClaraStatus {
 		text: normalizeStatusText(text),
 		updatedAt: now,
 	}
-	getAppHandle().setAppSetting(CLARA_STATUS_KEY, status, now)
-	emitActivity({ type: "status.updated", scope: "status", status })
+	try {
+		writeStatusRecord(CLARA_DIR, status)
+	} catch (error) {
+		if (error instanceof StatusPublishedError) publishStatus(status)
+		throw error
+	}
+	publishStatus(status)
 	return status
 }
 
-function claraStatusFrom(value: unknown): ClaraStatus {
-	if (isRecord(value) && typeof value.text === "string" && typeof value.updatedAt === "number") {
-		return {
-			text: value.text,
-			updatedAt: Number.isFinite(value.updatedAt) ? value.updatedAt : Date.now(),
-		}
-	}
-	return { text: "", updatedAt: 0 }
+function publishStatus(status: ClaraStatus, external = false): void {
+	observed = { ...status }
+	emitActivity({ type: "status.updated", scope: "status", status })
+	publishSyncAvailable(null, "status", external ? null : undefined)
 }
 
 function normalizeStatusText(value: string): string {
 	const text = value.trim()
 	if (!text) throw new Error("status text is required")
 	return text
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
