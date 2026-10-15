@@ -1,5 +1,7 @@
 import { Mem0MemoryStore } from "./mem0"
 import { normalizeMem0Config } from "./mem0/config"
+import { MarkdownMemoryStore } from "./markdown"
+import { markdownMemoryEnabled } from "./markdown-config"
 import type { Settings } from "$lib/types/settings"
 import type { MemoryStore } from "./store"
 
@@ -21,7 +23,7 @@ export function createMemoryStore(settings: Settings): MemoryStore {
 
 	const oldStore = cachedStore
 
-	cachedStore = new Mem0MemoryStore(settings)
+	cachedStore = markdownMemoryEnabled(settings) ? new MarkdownMemoryStore(settings) : new Mem0MemoryStore(settings)
 	cachedKey = key
 
 	// Dispose old store asynchronously to avoid blocking the config-change path.
@@ -40,6 +42,7 @@ export function createMemoryStore(settings: Settings): MemoryStore {
 function memoryStoreCacheKey(settings: Settings): string {
 	const config = normalizeMem0Config(settings)
 	return JSON.stringify({
+		backend: settings.memoryStore?.backend ?? "mem0",
 		userId: config.userId,
 		collectionName: config.collectionName,
 		vectorStoreProvider: config.vectorStoreProvider,

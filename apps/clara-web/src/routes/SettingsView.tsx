@@ -1853,6 +1853,7 @@ function payloadFromDraft(
 		},
 		soulUpdate: { enabled: draft.soulUpdateEnabled },
 		memoryStore: {
+			...source.memoryStore,
 			mem0: {
 				...(source.memoryStore?.mem0 ?? {}),
 				userId: draft.mem0UserId.trim() || "ari",

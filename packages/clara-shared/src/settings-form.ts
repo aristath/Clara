@@ -12,6 +12,7 @@ export interface MemoryContextForm {
 }
 
 export interface MemoryStoreForm {
+	backend?: "mem0" | "markdown"
 	userId: string
 	collectionName: string
 	vectorStoreConfigText: string
@@ -65,6 +66,7 @@ export function memoryContextFromForm(form: MemoryContextForm): MemoryContextSet
 export function memoryStoreFromSettings(settings: Settings): MemoryStoreSettings {
 	const mem0 = settings.memoryStore?.mem0 ?? {}
 	return {
+		...settings.memoryStore,
 		mem0: {
 			userId: mem0.userId ?? DEFAULT_MEM0.userId,
 			collectionName: mem0.collectionName ?? DEFAULT_MEM0.collectionName,
@@ -85,6 +87,7 @@ export function memoryStoreFormFromSettings(settings: Settings): MemoryStoreForm
 	const memoryStore = memoryStoreFromSettings(settings)
 	const mem0 = memoryStore.mem0 ?? {}
 	return {
+		...(memoryStore.backend === undefined ? {} : { backend: memoryStore.backend }),
 		userId: mem0.userId ?? DEFAULT_MEM0.userId,
 		collectionName: mem0.collectionName ?? DEFAULT_MEM0.collectionName,
 		vectorStoreConfigText: JSON.stringify(mem0.vectorStoreConfig ?? {}, null, 2),
@@ -99,6 +102,7 @@ export function memoryStoreFormFromSettings(settings: Settings): MemoryStoreForm
 export function memoryStoreFromForm(form: MemoryStoreForm, strict = false): MemoryStoreSettings {
 	const embeddingDims = Number(form.embeddingDimsText)
 	return {
+		...(form.backend === undefined ? {} : { backend: form.backend }),
 		mem0: {
 			userId: form.userId.trim() || DEFAULT_MEM0.userId,
 			collectionName: form.collectionName.trim() || DEFAULT_MEM0.collectionName,

@@ -86,6 +86,32 @@ async function capture(
 }
 
 describe("bundled legacy memory capture", () => {
+	it("uses the new engine when explicitly selected, preserving blocking capture and replay without importing old files", async () => {
+		const settings = await import("../core/settings")
+		vi.spyOn(settings, "loadSettings").mockResolvedValue({
+			llmBaseUrl: "http://unused.invalid/v1",
+			llmApiKey: "test",
+			defaultModel: "test",
+			contextSize: 0,
+			workspace: userDataDir(),
+			mcpServers: [],
+			memoryStore: { backend: "markdown" },
+		})
+		model.output = JSON.stringify({
+			title: "A summer",
+			people: ["Dimitra"],
+			retelling: "The narrator recalls a summer with Dimitra.",
+		})
+		const id = randomUUID(),
+			account = "  Ένα καλοκαίρι με τη Δημήτρα.\r\n"
+		const receipt = await capture({ account }, id)
+		expect(receipt.data).toMatchObject({ id: memoryId(id), replayed: false })
+		expect(receipt.data!.path).toContain("/legacy/memory-engine/records/")
+		expect(readFileSync(receipt.data!.path as string, "utf8")).toContain(`\n${account}\n`)
+		expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(id)}.md`))).toBe(false)
+		expect((await capture({ account }, id)).data).toMatchObject({ id: memoryId(id), replayed: true })
+		expect(model.toolModes).toEqual([false, false])
+	})
 	it.each([
 		"  Ίσως πήγα στη θάλασσα με τη Δημήτρα.\r\n",
 		"  Perhaps I went to the sea with Dimitra.\r\n",

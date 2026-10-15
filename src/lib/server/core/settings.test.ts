@@ -47,6 +47,22 @@ vi.mock("./users.ts", () => ({
 }))
 
 describe("settings ownership", () => {
+	it("persists the opt-in memory backend through device saves and runtime loads", async () => {
+		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings")
+		const current = loadDeviceSettings()
+		saveDeviceSettings({ ...current, memoryStore: { backend: "markdown", mem0: { userId: "ari" } } })
+		expect(loadDeviceSettings().memoryStore).toEqual({ backend: "markdown", mem0: { userId: "ari" } })
+		expect((await loadSettings()).memoryStore).toEqual({ backend: "markdown", mem0: { userId: "ari" } })
+		expect(persistedDeviceSettings().memoryStore).toEqual({ backend: "markdown", mem0: { userId: "ari" } })
+		const selected = loadDeviceSettings()
+		saveDeviceSettings({ ...selected, memoryStore: { mem0: { userId: "ari" } } })
+		expect(loadDeviceSettings().memoryStore?.backend).toBe("markdown")
+		const { memoryStore: _memoryStore, ...olderClient } = selected
+		saveDeviceSettings(olderClient)
+		expect(loadDeviceSettings().memoryStore).toEqual(selected.memoryStore)
+		saveDeviceSettings({ ...selected, memoryStore: { ...selected.memoryStore, backend: "mem0" } })
+		expect(loadDeviceSettings().memoryStore?.backend).toBe("mem0")
+	})
 	beforeEach(async () => {
 		mockState.root = mkdtempSync(join(tmpdir(), "assistant-settings-"))
 		mockState.sharedDir = join(mockState.root, "shared")
