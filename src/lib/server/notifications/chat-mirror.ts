@@ -6,6 +6,7 @@ import { sessionIsPrivate } from "$lib/server/chat/privacy"
 import { stripToolTraceBlocks } from "@clara/shared"
 import { isInternalSessionMetadata } from "$lib/server/chat/internal-sessions"
 
+const retryTimers = new Set<ReturnType<typeof setTimeout>>()
 let unsubscribe: (() => void) | null = null
 
 export function chatCompletionNotification(
@@ -61,12 +62,32 @@ export function registerMobileNotificationMirror(): void {
 				row?.name,
 				row ? sessionIsPrivate(row) : false,
 			)
-			if (notification) enqueueMobileNotification(notification)
+			if (notification) {
+				const deliver = () => {
+					try {
+						runWithUserContext(userId, () => enqueueMobileNotification(notification))
+					} catch (error) {
+						console.warn(
+							"Chat notification delivery will retry:",
+							error instanceof Error ? error.message : "queue unavailable",
+						)
+						const timer = setTimeout(() => {
+							retryTimers.delete(timer)
+							deliver()
+						}, 3000)
+						timer.unref?.()
+						retryTimers.add(timer)
+					}
+				}
+				deliver()
+			}
 		})
 	})
 }
 
 export function unregisterMobileNotificationMirror(): void {
+	for (const timer of retryTimers) clearTimeout(timer)
+	retryTimers.clear()
 	unsubscribe?.()
 	unsubscribe = null
 }

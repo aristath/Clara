@@ -39,6 +39,11 @@ export function checkWriteKey(idemKey: string, handle: SessionsHandle = getUserS
 	}
 }
 
+/** A retryable notification storage failure must not become a permanent write receipt. */
+export function releasePendingWriteKey(idemKey: string, handle: SessionsHandle = getUserStateHandle()): void {
+	handle.db.prepare("DELETE FROM write_keys WHERE idem_key = ? AND ack_json = 'null'").run(idemKey)
+}
+
 /** Store the ack for a previously-seen key (or the ack once the write completes). */
 export function recordWriteAck(idemKey: string, ack: unknown, handle: SessionsHandle = getUserStateHandle()): void {
 	handle.db.prepare(`UPDATE write_keys SET ack_json = ? WHERE idem_key = ?`).run(JSON.stringify(ack), idemKey)

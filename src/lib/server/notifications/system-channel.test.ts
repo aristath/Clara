@@ -1,21 +1,21 @@
-import { createUserStateDb } from "../core/user-db"
+import { createNotificationStore } from "./store"
 import { fixtureRows } from "../chat/file-test-support"
 import { testChatFiles } from "../chat/file-test-support"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { displayText, parseStoredContent } from "$lib/types/chat"
 import { SYSTEM_NOTIFICATIONS_SESSION_ID, loadRecentNotifications, queueUserNotification } from "./system-channel"
 
 describe("system notification channel", () => {
-	let handle: ReturnType<typeof createUserStateDb>
+	let handle: ReturnType<typeof createNotificationStore>
 	let files: ReturnType<typeof testChatFiles>
 
 	beforeEach(() => {
-		handle = createUserStateDb(":memory:")
 		files = testChatFiles()
+		handle = createNotificationStore(":memory:", { chats: files })
 	})
 
 	afterEach(() => {
-		handle.db.close()
+		handle.close()
 	})
 
 	it("creates one system session and records each queued notification", () => {
@@ -55,7 +55,7 @@ describe("system notification channel", () => {
 			{ role: "assistant", text: "Second notice", created_at: 200 },
 		])
 		expect(
-			handle.db.prepare(`SELECT body, silent, created_at FROM mobile_notifications ORDER BY id`).all(),
+			handle.files.snapshot(true).items.map(({ body, silent, created_at }) => ({ body, silent, created_at })),
 		).toEqual([
 			{ body: "First notice", silent: 0, created_at: 100 },
 			{ body: "Second notice", silent: 1, created_at: 200 },
@@ -77,13 +77,9 @@ describe("system notification channel", () => {
 	})
 
 	it("does not leave a session or message behind when queueing fails", () => {
-		handle.db.exec(`
-			CREATE TRIGGER reject_test_notification
-			BEFORE INSERT ON mobile_notifications
-			BEGIN
-				SELECT RAISE(ABORT, 'queue failed');
-			END
-		`)
+		vi.spyOn(handle, "enqueue").mockImplementation(() => {
+			throw new Error("queue failed")
+		})
 
 		expect(() => queueUserNotification({ message: "Never sent", now: 100 }, handle, files)).toThrow("queue failed")
 		expect(files.list()).toEqual([])

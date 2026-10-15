@@ -1,3 +1,4 @@
+import { createNotificationStore } from "../notifications/store"
 import { testChatFiles } from "../chat/file-test-support"
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import { runAutonomyTick, runUserAutonomyProfiles, type AutonomyTurnInput } from "./service"
@@ -103,7 +104,10 @@ describe("autonomy scheduler", () => {
 	it("does not treat an already-sent notification as a reason to run user autonomy", async () => {
 		const sessionsHandle = testChatFiles()
 		const runTurn = vi.fn()
-		queueUserNotification({ message: "Already sent", now: 1000 }, undefined, sessionsHandle)
+		queueUserNotification(
+			{ message: "Already sent", now: 1000 },
+			createNotificationStore(":memory:", { chats: sessionsHandle }),
+		)
 
 		const result = await runAutonomyTick({
 			kind: "user",
@@ -153,8 +157,7 @@ describe("autonomy scheduler", () => {
 		for (let index = 1; index <= 6; index += 1) {
 			queueUserNotification(
 				{ message: `Notice ${index}`, now: now - (7 - index) * 60_000 },
-				undefined,
-				sessionsHandle,
+				createNotificationStore(":memory:", { chats: sessionsHandle }),
 			)
 		}
 

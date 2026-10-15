@@ -1,4 +1,5 @@
 import Database from "better-sqlite3"
+import { getNotificationStore } from "../notifications/store"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { join } from "node:path"
 import { existsSync, mkdirSync } from "node:fs"
@@ -14,40 +15,6 @@ function buildHandle(db: DatabaseType) {
 	db.pragma("journal_mode = WAL")
 	db.pragma("foreign_keys = OFF")
 
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS mobile_notifications (
-	    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-	    dedupe_key  TEXT NOT NULL UNIQUE,
-	    kind        TEXT NOT NULL CHECK(kind IN ('chat', 'proactive', 'problem')),
-	    title       TEXT NOT NULL,
-	    body        TEXT NOT NULL,
-	    destination TEXT NOT NULL,
-	    entity_id   TEXT,
-	    target_device_pubkey TEXT,
-	    silent      INTEGER NOT NULL DEFAULT 0 CHECK(silent IN (0, 1)),
-	    created_at  INTEGER NOT NULL,
-	    expires_at  INTEGER NOT NULL
-	  )
-	`)
-	const mobileNotificationCols = db.prepare(`PRAGMA table_info(mobile_notifications)`).all() as { name: string }[]
-	if (!mobileNotificationCols.some((col) => col.name === "target_device_pubkey")) {
-		db.exec(`ALTER TABLE mobile_notifications ADD COLUMN target_device_pubkey TEXT`)
-	}
-	db.exec(`CREATE INDEX IF NOT EXISTS idx_mobile_notifications_expiry ON mobile_notifications(expires_at)`)
-	db.exec(
-		`CREATE INDEX IF NOT EXISTS idx_mobile_notifications_target ON mobile_notifications(target_device_pubkey, expires_at)`,
-	)
-	db.exec(`
-	  CREATE TABLE IF NOT EXISTS mobile_notification_receipts (
-	    notification_id INTEGER NOT NULL REFERENCES mobile_notifications(id) ON DELETE CASCADE,
-	    device_pubkey   TEXT NOT NULL,
-	    delivered_at    INTEGER NOT NULL,
-	    PRIMARY KEY(notification_id, device_pubkey)
-	  )
-	`)
-	db.exec(
-		`CREATE INDEX IF NOT EXISTS idx_mobile_notification_receipts_device ON mobile_notification_receipts(device_pubkey)`,
-	)
 	db.exec(`
 	  CREATE TABLE IF NOT EXISTS phone_notifications (
 	    record_key    TEXT PRIMARY KEY,
@@ -605,8 +572,6 @@ export function createUserStateDb(path: string, syncUserId?: string) {
 	const stmts = buildHandle(db)
 	if (syncUserId) {
 		installSyncAvailableTriggers(db, () => syncUserId, [
-			{ table: "mobile_notifications", entity: "notifications" },
-			{ table: "mobile_notification_receipts", entity: "notifications" },
 			{ table: "phone_notification_commands", entity: "phoneCommands" },
 			{ table: "phone_device_commands", entity: "deviceCommands" },
 			{ table: "phone_calendars", entity: "deviceCalendars" },
@@ -636,6 +601,8 @@ export function getUserStateHandle(userId = currentUserId()): UserStateHandle {
 		throw new Error(
 			`Chat migration is required for ${cleanUserId}; run scripts/migrate-chats.mjs before starting Core`,
 		)
+	// Initialize the new user's file queue BEFORE creating any shared state database.
+	if (!existsSync(statePath)) getNotificationStore(cleanUserId).files.ensure()
 	const handle = createUserStateDb(statePath, cleanUserId)
 	handles.set(cleanUserId, handle)
 

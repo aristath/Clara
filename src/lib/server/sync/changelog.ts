@@ -27,7 +27,11 @@ import type { EventHandle } from "$lib/server/events/store"
 import { readClaraStatus } from "$lib/server/status/store"
 import { loadSettings } from "$lib/server/core/settings"
 import type { Settings } from "$lib/types/settings"
-import { pendingMobileNotifications } from "$lib/server/notifications/store"
+import {
+	getNotificationStore,
+	type NotificationStore,
+	pendingMobileNotifications,
+} from "$lib/server/notifications/store"
 import { pendingPhoneNotificationCommands } from "$lib/server/phone-notifications/commands"
 import { pendingPhoneDeviceCommands } from "$lib/server/phone-device/commands"
 import { listPhoneCalendars } from "$lib/server/phone-calendar/store"
@@ -58,6 +62,7 @@ export interface SyncStores {
 	appDb: AppHandle
 	todoDb: TodoHandle
 	eventDb: EventHandle
+	notifications: NotificationStore
 	chats: FileChatStore
 }
 
@@ -67,6 +72,7 @@ export function defaultStores(): SyncStores {
 		appDb: getAppHandle(),
 		todoDb: getTodoHandle(),
 		eventDb: getEventHandle(),
+		notifications: getNotificationStore(),
 		chats: chatStore(),
 	}
 }
@@ -446,19 +452,28 @@ async function collectStateRows(
 		)
 	}
 	const status = readClaraStatus()
-	const notifications = devicePubkey
-		? pendingMobileNotifications(devicePubkey, Date.now(), userDb).map((row) => ({
-				id: row.id,
-				kind: row.kind,
-				title: row.title,
-				body: row.body,
-				destination: row.destination,
-				entity_id: row.entity_id,
-				silent: row.silent === 1,
-				created_at: row.created_at,
-				expires_at: row.expires_at,
-			}))
-		: []
+	let notifications: Record<string, unknown>[] | undefined
+	try {
+		notifications = devicePubkey
+			? pendingMobileNotifications(devicePubkey, Date.now(), stores.notifications).map((row) => ({
+					id: row.id,
+					kind: row.kind,
+					title: row.title,
+					body: row.body,
+					destination: row.destination,
+					entity_id: row.entity_id,
+					silent: row.silent === 1,
+					created_at: row.created_at,
+					expires_at: row.expires_at,
+				}))
+			: []
+	} catch (error) {
+		console.warn(
+			"Notification sync deferred until the queue is readable:",
+			error instanceof Error ? error.message : "storage unavailable",
+		)
+	}
+
 	const phoneCommands = devicePubkey ? pendingPhoneNotificationCommands(devicePubkey, Date.now(), userDb.db) : []
 	const deviceCommands = devicePubkey ? pendingPhoneDeviceCommands(devicePubkey, Date.now(), userDb.db) : []
 	const deviceCalendars = devicePubkey
@@ -481,7 +496,7 @@ async function collectStateRows(
 		...(identityRows ? { identity: identityRows } : {}),
 		settings: [redactedSettings(settings)],
 		status: [{ id: "status", text: status.text, updated_at: status.updatedAt }],
-		notifications,
+		...(notifications ? { notifications } : {}),
 		phoneCommands,
 		deviceCommands,
 		deviceCalendars,
