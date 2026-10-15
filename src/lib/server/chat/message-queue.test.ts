@@ -1,3 +1,4 @@
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { resetTestChatFiles } from "./file-test-support"
 import { fixtureRunRecord } from ".//file-test-support"
 import { createQueueRecord, updateQueueRecord } from ".//queue-store"
@@ -17,7 +18,6 @@ import { currentUserId, runWithUserContext } from "../core/users"
 import { textContent } from "@clara/shared"
 import type { ChatRun, SteeredMessage } from "./run-state"
 import { ToolJobExecutor } from "../tools/jobs/executor"
-import { ToolJobStore } from "../tools/jobs/store"
 import { GoalStore } from "./goals"
 
 const mocks = vi.hoisted(() => ({
@@ -103,12 +103,12 @@ async function settle() {
 }
 
 function waitingGoal(sessionId = "a") {
-	const goals = new GoalStore(mocks.handle.db)
+	const goals = new GoalStore(getToolJobStore())
 	const goal = goals.create(sessionId, "Build a story", "Verified manifest", "create", {
 		agentId: "story-agent",
 		temperature: 0.4,
 	})
-	const jobs = new ToolJobStore(mocks.handle.db)
+	const jobs = getToolJobStore()
 	const job = jobs.create({
 		name: "generate_image",
 		args: {},
@@ -227,7 +227,7 @@ it("waits for every selected dependency and passes failed/unknown outcomes for i
 })
 
 it("recovers a runnable saved goal after module restart, without a send receipt", async () => {
-	const goals = new GoalStore(mocks.handle.db)
+	const goals = new GoalStore(getToolJobStore())
 	const goal = goals.create("a", "Saved task", "Verified outcome")
 	queue.stopChatMessageQueue()
 	vi.resetModules()
@@ -264,7 +264,7 @@ it("restores waiting goal/job ownership from disk and resumes unknown accepted w
 		expect.objectContaining({ messages: [], resumeJobIds: [job.id], goalResume: { id: goal.id, revision: 3 } }),
 		expect.any(String),
 	)
-	expect(new GoalStore(mocks.handle.db).jobs("a")).toMatchObject([{ id: job.id, status: "unknown" }])
+	expect(new GoalStore(getToolJobStore()).jobs("a")).toMatchObject([{ id: job.id, status: "unknown" }])
 	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 0 })
 })
 
@@ -284,7 +284,7 @@ it("does not let a failed internal continuation block the next user message", as
 })
 
 it("resumes waiting-for-user only after persisting a new real user message", async () => {
-	const goals = new GoalStore(mocks.handle.db)
+	const goals = new GoalStore(getToolJobStore())
 	const goal = goals.create("a", "Task", "Done")
 	goals.update("a", goal.id, { status: "waiting", wait_for: "user", progress: "Need a choice" })
 	await queue.processChatMessageQueue()
@@ -471,7 +471,7 @@ it("keeps failures retryable and does not let later messages overtake a failed h
 it("preserves accepted actions across repeated failed-run retries, including actions added by a resumed run", async () => {
 	const item = enqueue("perform the actions")
 	await queue.processChatMessageQueue()
-	const store = new ToolJobStore(mocks.handle.db)
+	const store = getToolJobStore()
 	const ids: string[] = []
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const active = runs[attempt]
@@ -503,7 +503,7 @@ it("preserves accepted actions across repeated failed-run retries, including act
 it("waits for accepted wait jobs even when the user retries an ordinary failed run", async () => {
 	const item = enqueue("wait for the action")
 	await queue.processChatMessageQueue()
-	const store = new ToolJobStore(mocks.handle.db)
+	const store = getToolJobStore()
 	const job = store.create({
 		name: "action",
 		args: {},
@@ -582,7 +582,7 @@ it("waits for interrupted durable wait jobs and resumes from their result withou
 	const messageId = Number(fixtureMessage(chatStore(), "a", "user", JSON.stringify(textContent("send the email")), 1))
 	fixtureRunRecord(chatStore(), "origin", "Origin", null, "interrupted", 1, 1)
 	updateQueueRecord(item.id, { status: "running", message_id: messageId, run_id: "origin" })
-	const store = new ToolJobStore(mocks.handle.db)
+	const store = getToolJobStore()
 	const job = store.create({
 		name: "himalaya_message_send",
 		args: { recipient: "example" },
@@ -610,7 +610,7 @@ it("waits for interrupted durable wait jobs and resumes from their result withou
 
 it("retains the recovery checkpoint if the resumed run is itself interrupted", async () => {
 	const item = enqueue("already accepted")
-	const store = new ToolJobStore(mocks.handle.db)
+	const store = getToolJobStore()
 	const job = store.create({
 		name: "action",
 		args: {},
@@ -646,7 +646,7 @@ it("observes a pending external action across a disk restart without submitting 
 	fixtureRunRecord(chatStore(), "origin", "Origin", null, "running", 1, 1)
 	updateQueueRecord(item.id, { status: "running", message_id: messageId, run_id: "origin" })
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Accepted" }))
-	const firstStore = new ToolJobStore(mocks.handle.db)
+	const firstStore = getToolJobStore()
 	const job = firstStore.create({
 		name: "himalaya_message_send",
 		args: {},
@@ -673,7 +673,7 @@ it("observes a pending external action across a disk restart without submitting 
 	mocks.handle.db.close()
 	mocks.handle = createUserStateDb(path)
 	recoverFileChats(chatStore())
-	const secondStore = new ToolJobStore(mocks.handle.db)
+	const secondStore = getToolJobStore()
 	const second = new ToolJobExecutor(secondStore, {
 		execute,
 		poll: () => Promise.resolve({ ok: true, text: "Sent" }),

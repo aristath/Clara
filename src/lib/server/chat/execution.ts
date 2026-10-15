@@ -24,7 +24,7 @@ import { streamAssistantTurn } from "./assistant-turn"
 import { visibleAssistantContent } from "./assistant-content"
 import { executeToolCalls } from "./tool-execution"
 import { displayText, normalizeContent } from "$lib/types/chat"
-import { getUserStateHandle } from "../core/user-db"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { generateChatTitle } from "./titles"
 import {
 	takeToolJobFailures,
@@ -323,7 +323,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					typeof message.content === "string" && message.content.startsWith("Runtime tool checkpoint "),
 			)
 			if (checkpoints.length) {
-				const db = getUserStateHandle().db
+				const db = getToolJobStore()
 				const ids = checkpoints.map((message) =>
 					(message.content as string).split("\n", 1)[0].slice("Runtime tool checkpoint ".length),
 				)
@@ -343,7 +343,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			}
 			currentMessages = boundModelToolMessages(
 				currentMessages,
-				run.sessionId ? getUserStateHandle().db : undefined,
+				run.sessionId ? getToolJobStore() : undefined,
 				run.sessionId,
 				resultContextBudget(activeContextWindow),
 			)

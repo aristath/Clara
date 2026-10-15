@@ -1,3 +1,4 @@
+import { getToolJobStore } from "../jobs/runtime-store"
 import { resetTestChatFiles } from "../../chat/file-test-support"
 import { fixtureAllRows } from "../../chat/file-test-support"
 import { queuedRecords } from "../../chat/queue-store"
@@ -351,7 +352,7 @@ it("bounds job controls and loop pages while keeping canonical results available
 	expect(directWait.data).toEqual(result.data)
 	expect(directWait.attachments).toEqual(result.attachments)
 	const { WorkflowStore } = await import("./store")
-	const iterations = new WorkflowStore(store.db)
+	const iterations = new WorkflowStore(store)
 	for (let i = 0; i < 100; i++) {
 		iterations.ensure(job.id, i)
 		iterations.finish(job.id, i, "succeeded", { ok: true, text: "Saved", data: { large: "x".repeat(20_000) } })
@@ -493,9 +494,8 @@ it("resumes an accepted worker after executor restart without running the model 
 	expect({ n: fixtureAllRows(chatStore()).filter((row) => row.role === "user").length }).toEqual({ n: 1 })
 }, 15000)
 it("recovers a queued worker whose admission completed before its checkpoint was linked", async () => {
-	const { ToolJobStore } = await import("../jobs/store")
 	const { WorkflowStore } = await import("./store")
-	const store = new ToolJobStore(mocks.handle.db)
+	const store = getToolJobStore()
 	const job = store.create({
 		name: "spawn_agent",
 		args: { prompt: "simple-result" },
@@ -532,7 +532,7 @@ it("recovers a queued worker whose admission completed before its checkpoint was
 		).toEqual({ status: "done" }),
 	)
 	queue.stopChatMessageQueue()
-	const resumed = runtime.workflowCoordinator(new ToolJobStore(mocks.handle.db))
+	const resumed = runtime.workflowCoordinator(getToolJobStore())
 	expect(await resumed.poll(store.get(job.id)!, new AbortController().signal)).toBeNull()
 	expect(await resumed.poll(store.get(job.id)!, new AbortController().signal)).toMatchObject({
 		ok: true,
@@ -671,10 +671,13 @@ it("routes background child failure into the worker context and acknowledges it 
 	mocks.call.mockResolvedValue({ isError: true, content: [{ type: "text", text: "test action failed" }] })
 	const result = await dispatch("spawn_agent", { prompt: "async-child" }, "wait")
 	expect(result.ok).toBe(true)
-	const rows = mocks.handle.db.prepare("SELECT session_id, status FROM tool_job_failures").all() as {
-		session_id: string
-		status: string
-	}[]
+	const rows = service
+		.getToolJobExecutor()
+		.store.listMetadata()
+		.flatMap((job) => {
+			const event = service.getToolJobExecutor().store.files.get(job.id)?.event
+			return event ? [{ session_id: event.sessionId, status: event.status }] : []
+		})
 	expect(rows).toEqual([{ session_id: result.data?.session_id, status: "done" }])
 	expect(
 		requests.some((request) =>

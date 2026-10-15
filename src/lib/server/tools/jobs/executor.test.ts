@@ -1,3 +1,4 @@
+import { testJobStore, corruptJobPayloads } from "./test-support"
 import Database from "better-sqlite3"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -12,7 +13,7 @@ const directories: string[] = []
 function setup(backend: JobBackend, path = ":memory:", concurrency = 8) {
 	const db = new Database(path)
 	databases.push(db)
-	const store = new ToolJobStore(db)
+	const store = testJobStore(path)
 	const executor = new ToolJobExecutor(store, backend, concurrency)
 	executors.push(executor)
 	return { db, store, executor }
@@ -368,16 +369,16 @@ it("requeues an unacknowledged failure after model failure with backoff", () => 
 	expect(store.claimFailures("chat", "continuation")).toHaveLength(1)
 	store.releaseFailures("continuation")
 	expect(store.failures()).toEqual([])
-	expect(store.db.prepare("SELECT status, attempts, next_attempt_at FROM tool_job_failures").get()).toMatchObject({
+	expect(store.files.get(job.id)?.event).toMatchObject({
 		status: "queued",
 		attempts: 1,
-		next_attempt_at: expect.any(Number) as unknown,
+		nextAttemptAt: expect.any(Number) as unknown,
 	})
 })
 
 it("polls, checks dependencies and shuts down without reading historical payloads", async () => {
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Child finished" }))
-	const { db, store, executor } = setup({
+	const { store, executor } = setup({
 		execute,
 		canStart: (job) => job.callId !== "held",
 		deliver: () => Promise.resolve(),
@@ -385,9 +386,9 @@ it("polls, checks dependencies and shuts down without reading historical payload
 	const history = create(store, { callId: "history" })
 	store.finish(history.id, "succeeded", { ok: true, text: "Historical result" })
 	store.markDelivered(history.id)
-	db.prepare("UPDATE tool_jobs SET args='not JSON', result='not JSON' WHERE id=?").run(history.id)
+	corruptJobPayloads(store, history.id)
 	const held = create(store, { callId: "held" })
-	db.prepare("UPDATE tool_jobs SET args='not JSON', result='not JSON' WHERE id=?").run(held.id)
+	corruptJobPayloads(store, held.id)
 	const child = create(store, { callId: "child", dependencies: [history.id] })
 	await executor.tick()
 	expect((await executor.wait(child.id)).result?.text).toBe("Child finished")

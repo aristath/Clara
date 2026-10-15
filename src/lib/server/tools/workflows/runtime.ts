@@ -1,4 +1,4 @@
-import { getUserStateHandle } from "../../core/user-db"
+import { getToolJobStore } from "../jobs/runtime-store"
 import { chatStore } from "../../chat/file-store"
 import { queueRecord, updateQueueRecord } from "../../chat/queue-store"
 import { getChatRunRecord } from "../../observability/chat-run-history"
@@ -86,7 +86,6 @@ async function agentResult(job: ToolJob, iteration: Iteration, store: ToolJobSto
 			status: "unknown" as const,
 			result: { ok: false, text: "Worker checkpoint is missing.", data: { outcomeUnknown: true } },
 		}
-	const db = getUserStateHandle().db
 	const queue = queueRecord(iteration.queueId)
 	if (!queue)
 		return {
@@ -96,13 +95,7 @@ async function agentResult(job: ToolJob, iteration: Iteration, store: ToolJobSto
 	if (queue.status === "queued" || queue.status === "running" || hasRunningChatRun(iteration.sessionId)) return null
 	const jobs = store.children(job.id, iteration.sessionId, iteration.index)
 	if (jobs.some((child) => !terminalJobStatuses.includes(child.status))) return null
-	if (
-		!job.cancelRequested &&
-		db
-			.prepare("SELECT 1 FROM tool_job_failures WHERE session_id=? AND status!='done' LIMIT 1")
-			.get(iteration.sessionId)
-	)
-		return null
+	if (!job.cancelRequested && store.hasUnfinishedEvents(iteration.sessionId)) return null
 	const run = queue.run_id ? getChatRunRecord(queue.run_id, true) : null
 	if (queue.error === "cancelled" || run?.status === "cancelled")
 		return {
@@ -149,8 +142,7 @@ export function workflowCoordinator(store: ToolJobStore): WorkflowCoordinator {
 	})
 }
 export async function cancelWorkflow(job: ToolJob): Promise<void> {
-	const handle = getUserStateHandle()
-	for (const row of new WorkflowStore(handle.db).list(job.id)) {
+	for (const row of new WorkflowStore(getToolJobStore()).list(job.id)) {
 		if (!row.sessionId) continue
 		const active = getChatRun(null, row.sessionId)
 		if (active) abortChatRun(active)

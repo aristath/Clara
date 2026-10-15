@@ -6,7 +6,7 @@ import {
 import { readChatRecord, writeChatRecord } from "./file-records"
 import { chatStore, chatsDirectory } from "./file-store"
 import { createHash } from "node:crypto"
-import type { Database } from "better-sqlite3"
+import type { ToolJobStore } from "../tools/jobs/store"
 import { previewText, MODEL_RESULT_BYTES } from "../tools/result-context"
 import type { ToolResult } from "../tools/types"
 
@@ -38,25 +38,20 @@ function recordJobConsumption(id: string, version: number): void {
 }
 
 /** Stable manifest contains IDs only; full payloads remain in the canonical job ledger. */
-export function createToolCheckpoint(db: Database, ids: string[], sessionId: string, userId: string): string {
+export function createToolCheckpoint(db: ToolJobStore, ids: string[], sessionId: string, userId: string): string {
 	const jobIds = [...new Set(ids)].sort()
 	for (const id of jobIds) {
-		const owner = db.prepare("SELECT owner FROM tool_jobs WHERE id=?").get(id) as { owner: string } | undefined
-		const parsed = owner ? (JSON.parse(owner.owner) as { userId?: string; sessionId?: string }) : null
+		const parsed = db.getMetadata(id)?.owner
 		if (parsed?.sessionId !== sessionId || parsed.userId !== userId)
 			throw new Error("Tool recovery checkpoint does not belong to this conversation")
 	}
 	const id = `checkpoint:${createHash("sha256")
 		.update(JSON.stringify([sessionId, jobIds]))
 		.digest("hex")}`
-	const prioritized = jobIds.map(
-		(jobId) =>
-			db.prepare("SELECT id, status, updated_at FROM tool_jobs WHERE id=?").get(jobId) as {
-				id: string
-				status: string
-				updated_at: number
-			},
-	)
+	const prioritized = jobIds.map((jobId) => {
+		const job = db.getMetadata(jobId)!
+		return { id: job.id, status: job.status, updated_at: job.updatedAt }
+	})
 	const priority = (status: string) =>
 		["unknown", "failed", "running", "pending", "queued", "cancelled", "succeeded"].indexOf(status)
 	prioritized.sort((a, b) => priority(a.status) - priority(b.status) || b.updated_at - a.updated_at)
@@ -73,7 +68,7 @@ export function createToolCheckpoint(db: Database, ids: string[], sessionId: str
 }
 
 export function checkpointPage(
-	db: Database,
+	db: ToolJobStore,
 	id: string,
 	sessionId: string,
 	offset = 0,
@@ -83,19 +78,23 @@ export function checkpointPage(
 	if (row?.session_id !== sessionId) throw new Error(`Tool result '${id}' is not available in this session`)
 	const ids = row.job_ids
 	// Inspect bounded metadata, never fetch/parse complete results or arguments for a checkpoint.
-	const entries = ids.map(
-		(jobId) =>
-			db
-				.prepare(
-					`SELECT id AS job_id, name AS tool, mode, status,
-		json_extract(owner, '$.messageId') AS originating_message_id,
-		substr(args,1,160) AS arguments_preview,
-		substr(json_extract(result, '$.text'),1,256) AS outcome_preview,
-		json_extract(result, '$.ok') AS ok, updated_at
-		FROM tool_jobs WHERE id=?`,
-				)
-				.get(jobId) as CheckpointEntry,
-	)
+	const entries: CheckpointEntry[] = ids.map((jobId) => {
+		const row = db.getMetadata(jobId)
+		if (!row) throw new Error("Checkpoint job unavailable")
+		const summary = db.getSummary(jobId)!
+		return {
+			job_id: row.id,
+			tool: row.name,
+			mode: row.mode,
+			status: row.status,
+			originating_message_id: row.owner.messageId ?? null,
+			arguments_preview: summary.argumentsPreview,
+			outcome_preview: summary.outcomePreview,
+			ok: summary.ok === null ? null : Number(summary.ok),
+			updated_at: row.updatedAt,
+			incorporated: 0,
+		}
+	})
 	for (const entry of entries)
 		entry.incorporated = Number(readJobConsumption(entry.job_id).includes(entry.updated_at))
 	const jobs: Record<string, unknown>[] = []
@@ -154,7 +153,7 @@ function canonical(value: unknown): string {
 
 /** New provider call IDs after a restart must not turn accepted actions into new executions. */
 export function reuseAcceptedToolJob(
-	db: Database,
+	db: ToolJobStore,
 	ids: string[],
 	sessionId: string,
 	userId: string,
@@ -163,11 +162,9 @@ export function reuseAcceptedToolJob(
 	goal?: { id: string; resolved_job_ids: string[] },
 ): ToolResult | undefined {
 	for (const id of ids) {
-		const job = db.prepare("SELECT name, args, status, owner, updated_at FROM tool_jobs WHERE id=?").get(id) as
-			| { name: string; args: string; status: string; owner: string; updated_at: number }
-			| undefined
-		if (job?.name !== name || canonical(JSON.parse(job.args)) !== canonical(args)) continue
-		const owner = JSON.parse(job.owner) as { sessionId?: string; userId: string; goalId?: string }
+		const job = db.getMetadata(id)
+		if (job?.name !== name || canonical(db.getArguments(id)) !== canonical(args)) continue
+		const owner = job.owner
 		if (owner.sessionId !== sessionId || owner.userId !== userId)
 			throw new Error("Accepted job does not belong to this conversation")
 		if ((owner.goalId && owner.goalId !== goal?.id) || goal?.resolved_job_ids.includes(id)) continue
@@ -177,7 +174,7 @@ export function reuseAcceptedToolJob(
 				ok: false,
 				text: `Accepted job ${id} has an unknown outcome. Inspect the target before taking further action. This action was not resubmitted.`,
 				resultId,
-				resultUpdatedAt: job.updated_at,
+				resultUpdatedAt: job.updatedAt,
 			}
 		if (["queued", "running", "pending"].includes(job.status))
 			return {
@@ -185,25 +182,23 @@ export function reuseAcceptedToolJob(
 				text: `Accepted job ${id} is ${job.status}; use tool_job_wait or tool_job_status. This action was not resubmitted.`,
 				data: { job_id: id, status: job.status },
 				resultId,
-				resultUpdatedAt: job.updated_at,
+				resultUpdatedAt: job.updatedAt,
 			}
-		const record = db.prepare("SELECT result FROM tool_jobs WHERE id=?").get(id) as { result: string | null }
+		const result = db.getResult(id)
 		return {
-			...(record.result
-				? (JSON.parse(record.result) as ToolResult)
-				: { ok: false, text: `Accepted job ${id} is ${job.status}.` }),
+			...(result ?? { ok: false, text: `Accepted job ${id} is ${job.status}.` }),
 			resultId,
-			resultUpdatedAt: job.updated_at,
+			resultUpdatedAt: job.updatedAt,
 		}
 	}
 }
 
-export function checkpointMessage(db: Database, id: string, sessionId: string, budget: number): string {
+export function checkpointMessage(db: ToolJobStore, id: string, sessionId: string, budget: number): string {
 	return `${PREFIX}${id}\n${JSON.stringify(checkpointPage(db, id, sessionId, 0, Math.max(256, budget - 128)))}`
 }
 
 /** One manifest budget covers simultaneous restart and background-continuation events. */
-export function combineToolCheckpoints(db: Database, ids: string[], sessionId: string, userId: string): string {
+export function combineToolCheckpoints(db: ToolJobStore, ids: string[], sessionId: string, userId: string): string {
 	const jobs = ids.flatMap((id) => {
 		const row = readChatRecord<ToolCheckpointRecord>(checkpointRecordPath(id))
 		if (row?.session_id !== sessionId)

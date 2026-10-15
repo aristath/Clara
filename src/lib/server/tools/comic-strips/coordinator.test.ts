@@ -1,3 +1,4 @@
+import { testJobStore } from "../jobs/test-support"
 import Database from "better-sqlite3"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -32,7 +33,7 @@ const recipe = {
 function setup(path = ":memory:") {
 	const db = new Database(path)
 	databases.push(db)
-	const jobs = new ToolJobStore(db)
+	const jobs = testJobStore(path)
 	const backend: ComicBackend = {
 		compile: vi.fn((plan: ComicPlan) =>
 			Promise.resolve({

@@ -47,7 +47,6 @@ without duplicating transcript bodies. See [Markdown chats](markdown-chats.md).
 
 `users/<user-id>/.state.sqlite` uses WAL for independent services:
 
-- generic tool jobs, results, dependencies and failure delivery;
 - automation rules/runs and phone execution grants; and
 - device-scoped phone notifications, contacts, calendar links, context, health,
   commands and audit.
@@ -58,6 +57,10 @@ Core does not use it after cutover. `users/clara/` holds generic autonomy histor
 and normal users each have user-autonomy history.
 
 Versioned SOUL and USER live in `users/<user-id>/identity/soul/` and `identity/user/` as immutable Markdown revisions. See [identity](identity.md).
+
+Generic tool jobs, arguments, results, failure/resume delivery events, and job-owned
+workflow/comic checkpoints live in `users/<user-id>/tool-jobs/`. The original SQL
+tables remain untouched backups. See [job storage and migration](tool-job-storage.md).
 
 Outgoing notification queues and per-device acknowledgments live in `users/<user-id>/notifications/` as per-notification JSON records. The old notification tables are retained untouched as backups. See [notification storage and migration](notification-storage.md).
 

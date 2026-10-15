@@ -1,8 +1,8 @@
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { chatStore } from "./file-store"
 import { fixtureSession, resetTestChatFiles } from "./file-test-support"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import Database from "better-sqlite3"
-import { ToolJobStore } from "../tools/jobs/store"
 import { currentUserId } from "../core/users"
 import type { AssistantTurnInput } from "./assistant-turn"
 import type { ChatExecutionContext } from "./context"
@@ -261,7 +261,7 @@ describe("chat execution", () => {
 			const { executeChatRun } = await import("./execution")
 			const db = new Database(":memory:")
 			try {
-				const store = new ToolJobStore(db)
+				const store = getToolJobStore()
 				const job = store.create({
 					name: "himalaya_message_send",
 					args: {},
@@ -1089,7 +1089,7 @@ describe("chat execution steering", () => {
 		const handle = createUserStateDb(":memory:")
 		fixtureSession(chatStore(), "goal-chat", "Goal chat", 1, 1, null)
 		mocks.getUserStateHandle.mockReturnValue(handle)
-		const store = new GoalStore(handle.db)
+		const store = new GoalStore(getToolJobStore())
 		mocks.goalStore = store
 		const goal = store.create("goal-chat", "Create a verified story", "Deliver the completed story manifest")
 		const run = { ...fakeRun(), sessionId: "goal-chat" }
@@ -1198,7 +1198,7 @@ describe("chat execution steering", () => {
 	it("waits for accepted jobs instead of repeatedly polling the model", async () => {
 		const state = await savedGoalRun()
 		try {
-			const jobs = new ToolJobStore(state.handle.db)
+			const jobs = getToolJobStore()
 			const job = jobs.create({
 				name: "generate_image",
 				args: {},

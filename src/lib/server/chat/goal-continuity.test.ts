@@ -1,3 +1,4 @@
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { resetTestChatFiles } from "./file-test-support"
 import { chatStore } from ".//file-store"
 import { fixtureSession } from ".//file-test-support"
@@ -18,8 +19,8 @@ beforeEach(() => {
 	resetTestChatFiles(chatStore())
 	mocks.handle = createUserStateDb(":memory:")
 	for (const session of ["story", "other"]) fixtureSession(chatStore(), session, session, 1, 1, null)
-	goals = new GoalStore(mocks.handle.db)
-	jobs = new ToolJobStore(mocks.handle.db)
+	goals = new GoalStore(getToolJobStore())
+	jobs = getToolJobStore()
 })
 afterEach(() => mocks.handle.db.close())
 function context(sessionId = "story", visibleMessages: Parameters<typeof goalContext>[1] = []) {

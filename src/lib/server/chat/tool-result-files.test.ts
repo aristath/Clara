@@ -1,3 +1,4 @@
+import { testJobStore } from "../tools/jobs/test-support"
 import { chatStore } from "./file-store"
 import { fixtureSession } from "./file-test-support"
 import { mkdtempSync, rmSync, writeFileSync, existsSync, symlinkSync, readFileSync } from "node:fs"
@@ -5,7 +6,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import { createUserStateDb } from "../core/user-db"
-import { ToolJobStore } from "../tools/jobs/store"
 import {
 	cleanupExpiredToolResults,
 	materializeToolResult,
@@ -58,7 +58,7 @@ describe("file-owned tool results", () => {
 		})
 		const { db } = createUserStateDb(":memory:")
 		try {
-			const store = new ToolJobStore(db)
+			const store = testJobStore()
 			const job = store.create({
 				name: "unfinished",
 				args: {},
@@ -68,9 +68,9 @@ describe("file-owned tool results", () => {
 				resources: [],
 				dependencies: [],
 			})
-			expect(cleanupExpiredToolResults(root, db, now)).toBe(0)
+			expect(cleanupExpiredToolResults(root, store, now)).toBe(0)
 			store.finish(job.id, "succeeded", { ok: true, text: "Done" })
-			expect(cleanupExpiredToolResults(root, db, now)).toBe(1)
+			expect(cleanupExpiredToolResults(root, store, now)).toBe(1)
 			expect(toolResultRecords(root)).toEqual([])
 			expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='tool_result_files'").get()).toBeUndefined()
 		} finally {

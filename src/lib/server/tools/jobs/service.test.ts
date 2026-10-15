@@ -1,3 +1,5 @@
+import { corruptJobPayloads } from "./test-support"
+import { getToolJobStore } from "./runtime-store"
 import { resetTestChatFiles } from "../../chat/file-test-support"
 import { fixtureRunRecord } from "../../chat/file-test-support"
 import { createQueueRecord } from "../../chat/queue-store"
@@ -85,7 +87,7 @@ async function settle() {
 }
 
 it("holds goal-owned queued work while paused and starts the same job after resume", async () => {
-	const goals = new GoalStore(mocks.handle.db)
+	const goals = new GoalStore(getToolJobStore())
 	const goal = goals.create("chat", "Task", "Verified")
 	goals.update("chat", goal.id, { status: "paused", progress: "User paused" })
 	const executor = service.getToolJobExecutor()
@@ -111,7 +113,7 @@ it("holds goal-owned queued work while paused and starts the same job after resu
 })
 
 it("never executes an accepted wait override after its goal has closed", async () => {
-	const goals = new GoalStore(mocks.handle.db)
+	const goals = new GoalStore(getToolJobStore())
 	const goal = goals.create("chat", "Task", "Verified")
 	goals.update("chat", goal.id, { status: "cancelled" })
 	const execute = vi.fn(() => Promise.resolve({ ok: true, text: "Must not execute" }))
@@ -133,7 +135,7 @@ it("never executes an accepted wait override after its goal has closed", async (
 it.each(["waiting", "paused", "blocked", "cancelled"] as const)(
 	"never lets the failure outbox wake a %s goal independently",
 	async (status) => {
-		const goals = new GoalStore(mocks.handle.db)
+		const goals = new GoalStore(getToolJobStore())
 		const goal = goals.create("chat", "Task", "Verified")
 		const executor = service.getToolJobExecutor()
 		const job = executor.store.create({
@@ -441,7 +443,7 @@ it("defers delivery without loading result bodies and skips bodies already proje
 		dependencies: [],
 	})
 	executor.store.finish(job.id, "succeeded", { ok: true, text: "Saved body" })
-	mocks.handle.db.prepare("UPDATE tool_jobs SET result='not JSON' WHERE id=?").run(job.id)
+	corruptJobPayloads(service.getToolJobExecutor().store, job.id, ["result"])
 	const { deliverToolJob } = await import("../../chat/tool-job-delivery")
 	mocks.run.mockReturnValue({ status: "running" })
 	expect(await deliverToolJob(executor.store.getMetadata(job.id)!)).toBe(false)
@@ -476,7 +478,7 @@ it("cancels a run without loading already-delivered results from history", async
 	})
 	executor.store.finish(old.id, "succeeded", { ok: true, text: "Historical output" })
 	executor.store.markDelivered(old.id)
-	mocks.handle.db.prepare("UPDATE tool_jobs SET args='not JSON',result='not JSON' WHERE id=?").run(old.id)
+	corruptJobPayloads(service.getToolJobExecutor().store, old.id)
 	const job = executor.store.create({
 		name: "action",
 		args: {},

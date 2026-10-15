@@ -1,3 +1,4 @@
+import { testJobStore } from "../jobs/test-support"
 import { readFileSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import { once } from "node:events"
@@ -35,7 +36,7 @@ const requests: { messages: { role: string; content: unknown }[]; tools?: unknow
 const replies: unknown[] = []
 beforeEach(async () => {
 	db = new Database(":memory:")
-	jobs = new ToolJobStore(db)
+	jobs = testJobStore()
 	root = jobs.create({
 		name: "generate_comic_strip",
 		args: { story: "1. Clara walks in rain.\n2. Close-up of her hand opening a door." },

@@ -58,6 +58,7 @@ Current guides follow the implementation. Product contracts describe requirement
 
 - [API reference](api.md) and [generated HTTP routes](api-routes.md).
 - [Tools](tools.md) and [generated tool catalog](tool-catalog.md).
+- [Tool-job storage](tool-job-storage.md) — per-job files, recovery, migration, and rollback.
 - [Tool jobs](tool-jobs.md) — wait/async policy, dependencies, recovery, and completion.
 - [Pipe](pipe.md), [generated operations](pipe-methods.md), and [wire spec](../packages/clara-pipe/SPEC.md).
 - [Voice](voice.md) — live ASR, speech, voices, wake handling, and service provisioning.

@@ -39,32 +39,30 @@ export interface ComicRecord {
 	current_scene?: string
 	reviews?: Record<string, { asset_id: string; accepted: boolean; reason: string; retry_prompt?: string }>
 }
-/** Per-user storage: immutable recipe and task arguments, durable partial outputs. */
+/** Per-job checkpoint alongside the canonical file-backed job. */
 export class ComicStore {
-	constructor(private jobs: ToolJobStore) {
-		jobs.db.exec(`CREATE TABLE IF NOT EXISTS comic_strips (
-			id TEXT PRIMARY KEY REFERENCES tool_jobs(id), record TEXT NOT NULL,
-			created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
-		)`)
-	}
+	constructor(private jobs: ToolJobStore) {}
 	get(id: string): ComicRecord | null {
-		const row = this.jobs.db.prepare("SELECT record FROM comic_strips WHERE id=?").get(id) as
-			| { record: string }
-			| undefined
-		return row ? (JSON.parse(row.record) as ComicRecord) : null
+		return this.jobs.readCheckpoint<ComicRecord>(id, "comic.json")
 	}
 	create(id: string, data: Omit<ComicRecord, "id" | "asset_id" | "status">): ComicRecord {
 		const existing = this.get(id)
 		if (existing) return existing
 		const record: ComicRecord = { ...data, id, asset_id: randomUUID(), status: "generating" }
-		this.jobs.db
-			.prepare("INSERT INTO comic_strips(id,record,created_at,updated_at) VALUES(?,?,?,?)")
-			.run(id, JSON.stringify(record), Date.now(), Date.now())
+		this.save(record)
 		return record
 	}
 	save(record: ComicRecord): void {
-		this.jobs.db
-			.prepare("UPDATE comic_strips SET record=?, updated_at=? WHERE id=?")
-			.run(JSON.stringify(record), Date.now(), record.id)
+		this.jobs.saveCheckpoint(
+			record.id,
+			{ "comic.json": record },
+			{
+				phase: record.phase,
+				current_scene: record.current_scene,
+				total_scenes: record.scenes.length,
+				accepted_scenes: Object.values(record.reviews ?? {}).filter((review) => review.accepted).length,
+				failure_reason: record.error?.slice(0, 1000) ?? null,
+			},
+		)
 	}
 }

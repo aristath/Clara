@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto"
-import type { Database } from "better-sqlite3"
-import type { JobOwner, JobStatus } from "../tools/jobs/store"
-import { getUserStateHandle } from "../core/user-db"
+import type { ToolJobStore, JobOwner, JobStatus } from "../tools/jobs/store"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { parseSessionMetadata, sessionIsLocked } from "./privacy"
 import { chatStore, type FileChatStore } from "./file-store"
 import type OpenAI from "openai"
@@ -73,7 +72,7 @@ export const goalIsOpen = (goal: SessionGoal) => goal.status !== "completed" && 
 /** One goal in existing session metadata. Every write changes only this JSON key. */
 export class GoalStore {
 	constructor(
-		readonly db: Database,
+		readonly ledger: ToolJobStore = getToolJobStore(),
 		readonly files: FileChatStore = chatStore(),
 	) {}
 	get(sessionId: string): SessionGoal | null {
@@ -162,14 +161,11 @@ export class GoalStore {
 		})()
 	}
 	jobs(sessionId: string, goal = this.get(sessionId)): GoalJob[] {
-		if (!goal || !this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_jobs'").get())
-			return []
-		return this.db
-			.prepare(
-				"SELECT id,name,status FROM tool_jobs WHERE json_extract(owner,'$.goalId')=? AND json_extract(owner,'$.sessionId')=? ORDER BY rowid",
-			)
-			.all(goal.id, sessionId) as GoalJob[]
+		return goal
+			? this.ledger.sessionJobs(sessionId, goal.id).map(({ id, name, status }) => ({ id, name, status }))
+			: []
 	}
+
 	pending(sessionId: string, goal = this.get(sessionId)): GoalJob[] {
 		return this.jobs(sessionId, goal).filter((job) => ["queued", "running", "pending"].includes(job.status))
 	}
@@ -257,7 +253,7 @@ export class GoalStore {
 }
 
 export function sessionGoalStore(): GoalStore {
-	return new GoalStore(getUserStateHandle().db)
+	return new GoalStore()
 }
 export function getSessionGoal(sessionId?: string): SessionGoal | null {
 	return sessionId ? sessionGoalStore().get(sessionId) : null
@@ -271,44 +267,34 @@ export function goalContext(
 	const goal = store.get(sessionId)
 	if (!goal || !goalIsOpen(goal)) return null
 	const jobs = store.jobs(sessionId, goal)
-	const stories = store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='comic_strips'").get()
-		? store.db
-				.prepare(
-					`SELECT j.id AS strip_id,j.status,json_extract(c.record,'$.phase') AS phase,
-		 json_extract(c.record,'$.current_scene') AS current_scene,
-		 json_array_length(c.record,'$.scenes') AS total_scenes,
-		 (SELECT count(*) FROM json_each(c.record,'$.reviews') WHERE json_extract(value,'$.accepted')=1) AS accepted_scenes,
-		 substr(json_extract(c.record,'$.error'),1,1000) AS failure_reason
-		 FROM tool_jobs j JOIN comic_strips c ON c.id=j.id
-		 WHERE json_extract(j.owner,'$.goalId')=? AND json_extract(j.owner,'$.sessionId')=?
-		 ORDER BY j.rowid DESC LIMIT 4`,
-				)
-				.all(goal.id, sessionId)
-		: []
-	const outputs = jobs.length
-		? (store.db
-				.prepare(
-					`SELECT id AS job_id, name AS tool, substr(json_extract(args,'$.filename'),1,200) AS filename,
-		 CASE WHEN name='write_file' THEN substr(json_extract(args,'$.path'),1,512) END AS path,
-		 (SELECT json_group_array(asset_id) FROM
-		   (SELECT substr(json_extract(value,'$.assetId'),1,200) AS asset_id FROM json_each(j.result,'$.attachments') LIMIT 8)) AS asset_ids,
-		 (SELECT json_group_array(json_object('id',id,'path',path,'url',url)) FROM
-		   (SELECT substr(json_extract(value,'$.id'),1,200) AS id,
-		     substr(json_extract(value,'$.path'),1,512) AS path, substr(json_extract(value,'$.url'),1,512) AS url
-		    FROM json_each(j.result,'$.artifacts') LIMIT 8)) AS artifacts
-		 FROM tool_jobs j WHERE json_extract(owner,'$.goalId')=? AND json_extract(owner,'$.sessionId')=?
-		 AND status='succeeded' AND (name='write_file' OR json_array_length(result,'$.attachments')>0 OR json_array_length(result,'$.artifacts')>0)
-		 ORDER BY rowid DESC LIMIT 12`,
-				)
-				.all(goal.id, sessionId) as {
-				job_id: string
-				tool: string
-				filename: string | null
-				path: string | null
-				asset_ids: string
-				artifacts: string
-			}[])
-		: []
+	const records = store.ledger.sessionJobs(sessionId, goal.id)
+	const stories = records
+		.toReversed()
+		.flatMap((job) => {
+			const comic = store.ledger.getSummary(job.id)?.comic
+			return comic ? [{ strip_id: job.id, status: job.status, ...comic }] : []
+		})
+		.slice(0, 4)
+	const outputs = records
+		.toReversed()
+		.filter((job) => job.status === "succeeded")
+		.flatMap((job) => {
+			const summary = store.ledger.getSummary(job.id)!
+			return job.name === "write_file" || summary.assetIds.length || summary.artifacts.length
+				? [
+						{
+							job_id: job.id,
+							tool: job.name,
+							filename: summary.filename,
+							path: job.name === "write_file" ? summary.path : null,
+							asset_ids: summary.assetIds,
+							artifacts: summary.artifacts,
+						},
+					]
+				: []
+		})
+		.slice(0, 12)
+
 	return (
 		GOAL_CONTEXT_PREFIX +
 		JSON.stringify({
@@ -323,8 +309,8 @@ export function goalContext(
 			stories,
 			completed_outputs: outputs.reverse().map((output) => ({
 				...output,
-				asset_ids: JSON.parse(output.asset_ids) as unknown,
-				artifacts: JSON.parse(output.artifacts) as unknown,
+				asset_ids: output.asset_ids,
+				artifacts: output.artifacts,
 				result_id: `job:${output.job_id}:result`,
 			})),
 		}) +

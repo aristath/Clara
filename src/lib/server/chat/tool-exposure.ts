@@ -302,7 +302,7 @@ export function createRunToolExposure(input: {
 			const { dispatchToolJob, getToolJobExecutor } = await import("../tools/jobs/service")
 			const accepted = recoveryJobIds?.length
 				? reuseAcceptedToolJob(
-						getToolJobExecutor().store.db,
+						getToolJobExecutor().store,
 						recoveryJobIds,
 						owner.sessionId ?? "",
 						currentUserId(),

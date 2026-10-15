@@ -6,8 +6,9 @@ import { createHash } from "node:crypto"
 import { existsSync, readdirSync, rmSync } from "node:fs"
 import { readChatRecord, writeChatRecord, assertChatDirectory } from "./file-records"
 import { join } from "node:path"
-import type { Database as DatabaseType } from "better-sqlite3"
-import { getUserStateHandle } from "../core/user-db"
+import type { ToolJobStore } from "../tools/jobs/store"
+import { WorkflowStore } from "../tools/workflows/store"
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { boundedResultText, MODEL_RESULT_BYTES } from "../tools/result-context"
 import { checkpointPage } from "./tool-checkpoints"
 
@@ -86,7 +87,7 @@ export function materializeToolResult(
 	if (now - (lastCleanup.get(root) ?? -Infinity) >= CLEANUP_INTERVAL_MS) {
 		try {
 			// Reuse the existing generic job ledger for pins; never open SQLite for result storage.
-			cleanupExpiredToolResults(root, existingToolJobExecutor()?.store.db, now)
+			cleanupExpiredToolResults(root, existingToolJobExecutor()?.store, now)
 			lastCleanup.set(root, now)
 		} catch {
 			/* Retention is opportunistic; persistence of this result still proceeds. */
@@ -144,7 +145,7 @@ export function materializeToolResult(
 export function readStoredToolResult(
 	resultId: string,
 	sessionId: string,
-	database?: DatabaseType,
+	database?: ToolJobStore,
 	managedRoot = chatsDirectory(),
 	offset = 0,
 	maxCharacters = 16_000,
@@ -152,7 +153,7 @@ export function readStoredToolResult(
 ): Promise<{ ok: true; text: string; data: Record<string, unknown> }> {
 	if (resultId.startsWith("checkpoint:")) {
 		try {
-			const page = checkpointPage(database ?? getUserStateHandle().db, resultId, sessionId, offset, maxBytes)
+			const page = checkpointPage(database ?? getToolJobStore(), resultId, sessionId, offset, maxBytes)
 			return Promise.resolve({
 				ok: true,
 				text: JSON.stringify(page),
@@ -166,27 +167,30 @@ export function readStoredToolResult(
 	const loop = /^loop:([^:]+):(\d+):result$/u.exec(resultId)
 	if (match || loop) {
 		try {
-			database ??= getUserStateHandle().db
+			database ??= getToolJobStore()
 			const jobId = (match ?? loop)![1]
-			const owner = database
-				.prepare("SELECT json_extract(owner, '$.sessionId') AS session_id FROM tool_jobs WHERE id=?")
-				.get(jobId) as { session_id: string | null } | undefined
-			if (owner?.session_id !== sessionId)
+			const job = database.getMetadata(jobId)
+			if (job?.owner.sessionId !== sessionId)
 				throw new Error(`Tool result '${resultId}' is not available in this session`)
-			const record = loop
-				? database
-						.prepare("SELECT result AS content FROM workflow_iterations WHERE job_id=? AND iteration=?")
-						.get(jobId, Number(loop[2]))
-				: database
-						.prepare(
-							match![2] === "record"
-								? "SELECT json_object('job_id',id,'call_id',call_id,'name',name,'mode',mode,'status',status,'owner',json(owner),'arguments',json(args),'result',json(result),'external',json(external),'created_at',created_at,'updated_at',updated_at) AS content FROM tool_jobs WHERE id=?"
-								: match![2] === "result"
-									? "SELECT result AS content FROM tool_jobs WHERE id=?"
-									: "SELECT args AS content FROM tool_jobs WHERE id=?",
-						)
-						.get(jobId)
-			const content = (record as { content: string | null } | undefined)?.content
+			let value: unknown
+			if (loop) value = new WorkflowStore(database).getResult(jobId, Number(loop[2]))
+			else if (match![2] === "arguments") value = database.getArguments(jobId)
+			else if (match![2] === "result") value = database.getResult(jobId)
+			else
+				value = {
+					job_id: job.id,
+					call_id: job.callId,
+					name: job.name,
+					mode: job.mode,
+					status: job.status,
+					owner: job.owner,
+					arguments: database.getArguments(jobId),
+					result: database.getResult(jobId),
+					external: job.external,
+					created_at: job.createdAt,
+					updated_at: job.updatedAt,
+				}
+			const content = value == null ? null : JSON.stringify(value)
 			if (content == null) throw new Error("This job has no saved output yet; inspect its status or wait")
 			return Promise.resolve(storedToolResultResponse(resultId, content, offset, maxCharacters, maxBytes))
 		} catch (error) {
@@ -248,13 +252,12 @@ export function pageToolResult(
 	}
 }
 
-export function cleanupExpiredToolResults(root = chatsDirectory(), database?: DatabaseType, now = Date.now()): number {
+export function cleanupExpiredToolResults(root = chatsDirectory(), database?: ToolJobStore, now = Date.now()): number {
 	const queued = new Set(
 		queuedRecords()
 			.filter((q) => ["queued", "running"].includes(q.status))
 			.map((q) => q.session_id),
 	)
-	const hasJobs = database?.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_jobs'").get()
 	let deleted = 0
 	for (const record of toolResultRecords(root)) {
 		if (record.expiresAt > now) continue
@@ -262,13 +265,16 @@ export function cleanupExpiredToolResults(root = chatsDirectory(), database?: Da
 			if (chatStore().session(record.sessionId)?.archived_at === null || queued.has(record.sessionId)) continue
 			// Generic execution jobs pin their originating result while work is pending.
 			if (
-				hasJobs &&
-				database!
-					.prepare(
-						`SELECT 1 FROM tool_jobs j WHERE json_extract(j.owner,'$.sessionId')=? AND
-    (j.status IN ('queued','running','pending') OR EXISTS(SELECT 1 FROM tool_jobs p WHERE p.id=json_extract(j.owner,'$.parentJobId') AND p.status IN ('queued','running','pending'))) LIMIT 1`,
+				database
+					?.sessionJobs(record.sessionId)
+					.some(
+						(job) =>
+							["queued", "running", "pending"].includes(job.status) ||
+							(job.owner.parentJobId &&
+								["queued", "running", "pending"].includes(
+									database.getMetadata(job.owner.parentJobId)?.status ?? "",
+								)),
 					)
-					.get(record.sessionId)
 			)
 				continue
 		}

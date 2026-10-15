@@ -1,3 +1,4 @@
+import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { fixtureAllRows } from ".//file-test-support"
 
 import { allChatRunRecords } from ".//../observability/chat-run-history"
@@ -61,7 +62,7 @@ it("runs a streamed goal/status/async-work/wake/complete story through the real 
 	const { createUserStateDb } = await import("../core/user-db")
 	mocks.handle = createUserStateDb(":memory:")
 	fixtureSession(chatStore(), "story", "Story", 1, 1, null)
-	const goals = new GoalStore(mocks.handle.db)
+	const goals = new GoalStore(getToolJobStore())
 	let releaseImage!: (value: { ok: boolean; text: string }) => void
 	const image = new Promise<{ ok: boolean; text: string }>((resolve) => {
 		releaseImage = resolve

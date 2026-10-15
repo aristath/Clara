@@ -1,3 +1,4 @@
+import { getToolJobStore } from "./jobs/runtime-store"
 import { chatStore } from "../chat/file-store"
 import { fixtureSession, resetTestChatFiles } from "../chat/file-test-support"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -30,7 +31,7 @@ beforeEach(() => {
 	state.handle = createUserStateDb(":memory:")
 	resetTestChatFiles(chatStore())
 	fixtureSession(chatStore(), "chat", "Chat", 1, 1, null)
-	state.jobs = new ToolJobStore(state.handle.db)
+	state.jobs = getToolJobStore()
 	state.dispatch.mockReset().mockResolvedValue({ ok: true, text: "Queued" })
 })
 afterEach(() => state.handle.db.close())
@@ -52,7 +53,7 @@ it("accepts plain story input and automatically attaches the durable conversatio
 	expect(tool.definition.function.parameters?.required).toEqual(["story"])
 	const args = { story: "1. Clara walks.\n2. A close-up of the door.", asset_ids: ["owned"] }
 	await tool.execute(args, { sessionId: "chat" })
-	const goal = new GoalStore(state.handle.db).get("chat")!
+	const goal = new GoalStore(getToolJobStore()).get("chat")!
 	expect(goal.done_when).toContain("visually inspected and accepted")
 	expect(state.dispatch).toHaveBeenCalledWith(expect.objectContaining({ args }))
 	const admitted = state.dispatch.mock.calls[0][0] as { owner: { goalId: string } }
@@ -97,7 +98,7 @@ it("returns failed-strip details as successful inspection and blocks repairs of 
 	)
 })
 it("pins story progress outside the recent-job window after many scene jobs and compaction", () => {
-	const goal = new GoalStore(state.handle.db).create("chat", "Make story", "Verified")
+	const goal = new GoalStore(getToolJobStore()).create("chat", "Make story", "Verified")
 	const root = job(goal.id)
 	const strips = new ComicStore(state.jobs)
 	strips.create(root.id, {
