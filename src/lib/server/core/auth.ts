@@ -1,7 +1,8 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import type { Cookies } from "$lib/server/http-kit"
 import type { UserProfileDetails } from "$lib/types/user"
-import { getAppHandle } from "./app-db"
+import { getSecurityFiles } from "./auth-storage"
+import type { AuthAttemptState } from "./security-records"
 import { seedSoul } from "./identity"
 import {
 	ensureUserDir,
@@ -14,22 +15,12 @@ import {
 const AUTH_COOKIE_NAME = "clara_auth"
 export const USER_COOKIE_NAME = "clara_user"
 
-const AUTH_SECRET_SETTING_KEY = "auth_secret"
-const AUTH_ATTEMPTS_SETTING_KEY = "auth_attempts"
 const AUTH_SESSION_TTL_SECONDS = 60 * 60 * 24 * 365
 const AUTH_SESSION_TTL_MS = AUTH_SESSION_TTL_SECONDS * 1000
 const DEFAULT_PIN = "0000"
 const PIN_PATTERN = /^\d{4}$/
 const MAX_FAILED_ATTEMPTS = 3
 const LOCKOUT_MS = 3 * 60 * 60 * 1000
-
-interface AuthAttemptRecord {
-	failures: number
-	lockedUntil: number | null
-	updatedAt: number
-}
-
-type AuthAttemptState = Record<string, AuthAttemptRecord>
 
 interface LoginFailure {
 	ok: false
@@ -85,7 +76,12 @@ export async function authenticatedUserIdFromCookies(cookies: Cookies, now = Dat
 	if (!cookie) return null
 	const session = parseSessionCookie(cookie)
 	if (!session || session.expiresAt <= now) return null
-	if (!verifySessionSignature(session)) return null
+	try {
+		if (!verifySessionSignature(session)) return null
+	} catch {
+		// Unavailable browser credentials must not break service-authenticated or public requests.
+		return null
+	}
 	const profile = await getProfileRecord(session.userId)
 	return profile ? session.userId : null
 }
@@ -189,12 +185,14 @@ function recordFailedLogin(userId: string, now: number): LoginFailure {
 }
 
 function readAuthAttempts(): AuthAttemptState {
-	const raw = getAppHandle().getAppSetting<AuthAttemptState>(AUTH_ATTEMPTS_SETTING_KEY)
-	return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}
+	return getSecurityFiles().readAuth().attempts
 }
 
 function writeAuthAttempts(state: AuthAttemptState): void {
-	getAppHandle().setAppSetting(AUTH_ATTEMPTS_SETTING_KEY, state)
+	getSecurityFiles().updateAuth((record) => {
+		record.attempts = state
+		record.attemptsUpdatedAt = Date.now()
+	})
 }
 
 function authCookieOptions() {
@@ -241,10 +239,14 @@ function signSession(userId: string, expiresAt: number, nonce: string): string {
 }
 
 function authSecret(): string {
-	const handle = getAppHandle()
-	const existing = handle.getAppSetting<string>(AUTH_SECRET_SETTING_KEY)
-	if (typeof existing === "string" && existing.length >= 32) return existing
+	const files = getSecurityFiles()
+	const existing = files.readAuth().secret
+	if (existing !== null) return existing
+	// A null secret is explicit migrated initial state, not a damaged/missing file.
 	const created = randomBytes(32).toString("base64url")
-	handle.setAppSetting(AUTH_SECRET_SETTING_KEY, created)
+	files.updateAuth((record) => {
+		record.secret = created
+		record.secretUpdatedAt = Date.now()
+	})
 	return created
 }

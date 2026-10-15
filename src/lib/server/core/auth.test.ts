@@ -14,11 +14,20 @@ const saveProfileRecordsMock = vi.hoisted(() =>
 	}),
 )
 
-vi.mock("./app-db", () => ({
-	getAppHandle: () => ({
-		getAppSetting: (key: string) => appSettings.get(key) ?? null,
-		setAppSetting: (key: string, value: unknown) => {
-			appSettings.set(key, value)
+vi.mock("./auth-storage", () => ({
+	getSecurityFiles: () => ({
+		readAuth: () => ({
+			secret: appSettings.get("secret") ?? null,
+			attempts: structuredClone(appSettings.get("attempts") ?? {}),
+		}),
+		updateAuth: (edit: (record: { secret: unknown; attempts: unknown }) => void) => {
+			const record = {
+				secret: appSettings.get("secret") ?? null,
+				attempts: structuredClone(appSettings.get("attempts") ?? {}),
+			}
+			edit(record)
+			appSettings.set("secret", record.secret)
+			appSettings.set("attempts", record.attempts)
 		},
 	}),
 }))

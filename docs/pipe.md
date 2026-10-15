@@ -79,6 +79,8 @@ describes provider snapshots, observations, and commands.
 `/api/pipe/devices` lists owned devices; POST `/api/pipe/devices/[id]/revoke`
 revokes pairing and associated device-scoped records/commands. Android unpairing
 clears credentials/local authority and queues the appropriate lifecycle cleanup.
+The device registry is `shared/paired-devices.json`; see
+[authentication storage and migration](authentication-storage.md).
 Preserve box/phone keys through normal upgrades; do not regenerate keys as a
 routine connectivity fix.
 

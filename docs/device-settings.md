@@ -7,9 +7,8 @@ derived from Core's home, not its workspace. The existing settings editor, tools
 background services, manual SOUL-update script, and phone bridge all use the same
 settings loader. Runtime device-settings reads and writes do not access SQLite.
 
-User preferences remain in `users/<user-id>/settings.json`. Authentication state
-and Clara's expression/status still use `app.sqlite`; this migration does not
-move them. No source database record or table is removed or updated.
+User preferences remain in `users/<user-id>/settings.json`. Authentication and pairing use their [security files](authentication-storage.md);
+Clara's expression uses [shared status](status.md). No source database record or table is removed or updated.
 
 ## Saving and recovery
 

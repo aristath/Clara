@@ -1,7 +1,9 @@
 import Database from "better-sqlite3"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { mkdirSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { basename, dirname, join } from "node:path"
+import { randomUUID } from "node:crypto"
+import { securityFiles } from "../security-records.ts"
 import { CLARA_DIR } from "../paths.ts"
 import { initializeAppSchema } from "./schema.ts"
 import { buildSettingsStore } from "./settings-store.ts"
@@ -30,7 +32,7 @@ export type {
 
 const APP_DB_PATH = join(CLARA_DIR, "app.sqlite")
 
-function buildAppHandle(db: DatabaseType) {
+function buildAppHandle(db: DatabaseType, securityRoot: string) {
 	initializeAppSchema(db)
 	installSyncAvailableTriggers(db, () => null, [{ table: "app_settings", entity: "settings" }])
 	const stmts = prepareAppStatements(db)
@@ -38,7 +40,7 @@ function buildAppHandle(db: DatabaseType) {
 		db,
 		stmts,
 		...buildSettingsStore(stmts),
-		...buildPairedDevicesStore(db),
+		...buildPairedDevicesStore(securityFiles(securityRoot)),
 		...buildWorkQueueStore(db, stmts),
 		...buildPlaybookRunsStore(stmts),
 	}
@@ -46,10 +48,17 @@ function buildAppHandle(db: DatabaseType) {
 
 export type AppHandle = ReturnType<typeof buildAppHandle>
 
-export function createAppDb(path = APP_DB_PATH): AppHandle {
+export function createAppDb(
+	path = APP_DB_PATH,
+	securityRoot = path === APP_DB_PATH
+		? CLARA_DIR
+		: path === ":memory:"
+			? join(CLARA_DIR, ".test-apps", randomUUID())
+			: join(dirname(path), `${basename(path)}.files`),
+): AppHandle {
 	if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true })
 	const db = new Database(path)
-	return buildAppHandle(db)
+	return buildAppHandle(db, securityRoot)
 }
 
 let appHandle: AppHandle | null = null
