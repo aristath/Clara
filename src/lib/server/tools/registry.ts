@@ -18,6 +18,7 @@ import { breathingTools } from "./breathing"
 import { himalayaTools, himalayaCategory } from "./himalaya"
 import { memoryTools } from "./memory"
 import { legacyMemoryTools } from "./legacy-memory"
+import { markdownMemoryTools } from "./markdown-memory"
 import { notificationTools } from "./notifications"
 import { phoneNotificationTools } from "./phone-notifications"
 import { phoneDeviceTools } from "./phone-device"
@@ -66,6 +67,7 @@ const tools: BuiltinTool[] = [
 	...phoneHealthTools,
 	...memoryTools,
 	...legacyMemoryTools,
+	...markdownMemoryTools,
 	...chatTools,
 	...chatFileTools,
 	...playbookTools,
@@ -178,6 +180,10 @@ const toolCategories: Record<string, string> = {
 	query_memory_ids: "Memory",
 	update_memory: "Memory",
 	delete_memory: "Memory",
+	memory_record: "Memory",
+	memory_query: "Memory",
+	memory_vocabulary: "Memory",
+	memory_graph: "Memory",
 	search_previous_chats: "Chat",
 	read_chat_messages: "Chat",
 	generate_image: "Images",

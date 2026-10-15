@@ -6,6 +6,12 @@ user. An explicit request to record a memory needs no additional confirmation.
 The collection is separate from Clara's semantic memory, chats, temporary
 artifacts, and source code. Files are authoritative; there is no legacy database.
 
+The opt-in Markdown engine backend wires this same playbook to the independent
+Go package, keeping its source-verification, English-generation and retry policy.
+It uses a separate collection and does not scan or import existing legacy files.
+The current backend remains the default until the transition is planned; see
+[memory engine integration](markdown-memory-engine.md).
+
 ## Invocation
 
 Prefer exact user-message references when recording material from a chat:

@@ -52,6 +52,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Automation storage and migration](automation-storage.md) — per-user records, recovery and cutover.
 - [Automations](automations.md) — rules, revisions, triggers, runs, and phone grants.
 - [Memory](memory.md) — Mem0, deterministic retrieval, and transcript search.
+- [Markdown memory engine](markdown-memory-engine.md) — independent Go package, staged adapters and taxonomy-aware retrieval.
 - [Personal legacy memories](legacy-memories.md) — caller-owned Markdown capture and original testimony.
 - [Notifications](notifications.md) — durable delivery and phone awareness.
 - [Autonomy](autonomy.md) — durable generic/user idle conversations.

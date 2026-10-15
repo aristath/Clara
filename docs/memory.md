@@ -6,10 +6,16 @@ scratchpad work. Each has its own owner and retrieval path.
 ## Semantic store and scope
 
 [MemoryStore](../src/lib/server/memory/store.ts) is the application boundary.
-The current [factory](../src/lib/server/memory/factory.ts) instantiates Mem0 and
+The default [factory](../src/lib/server/memory/factory.ts) instantiates Mem0 and
 caches it by normalized configuration; a changed configuration disposes the old
 store asynchronously. Default storage is PostgreSQL/pgvector, collection and
 database `clara_memories`, memory `user_id` `clara`.
+
+An explicitly selected `memoryStore.backend: "markdown"` uses the standalone Go
+engine for both ordinary memory and legacy capture. It is staged, not the default;
+no records are imported automatically and activation/deployment await a separate
+transition plan. See [Markdown memory engine](markdown-memory-engine.md) for its
+adapters, scopes, native tools, and build dependency.
 
 That memory scope is shared by default, independently of local profile IDs.
 Changing `memoryStore.mem0.userId` or the collection can make a different subset

@@ -40,6 +40,7 @@ import {
 	combineToolCheckpoints,
 } from "./tool-checkpoints"
 import { currentUserId } from "../core/users"
+import { memoryVocabularyContext } from "../memory/vocabulary-context"
 import { resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "./request-budget"
 import {
@@ -143,12 +144,12 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		)
 		const systemHeader = systemMessages.find((message) => message.role === "system")
 		const staticHeader = systemHeader?.content
-		const refreshWorkingContext = () => {
+		const refreshWorkingContext = async () => {
 			if (!systemHeader || staticHeader === undefined) return
 			const inventory = toolExposure?.availableToolNames
 				? (toolInventoryMessage(toolExposure).content as string)
 				: ""
-			const content = inventory
+			const content = [inventory, await memoryVocabularyContext(settings, signal)].filter(Boolean).join("\n\n")
 			systemHeader.content = !content
 				? staticHeader
 				: typeof staticHeader === "string"
@@ -316,7 +317,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			refreshGoal()
 			const requestIndex = iterations
 			tools = toolExposure?.visibleTools() ?? tools
-			refreshWorkingContext()
+			await refreshWorkingContext()
 			const reserved = responseReserve(activeContextWindow, maxTokens)
 			const checkpoints = pendingTransientMessages.filter(
 				(message) =>

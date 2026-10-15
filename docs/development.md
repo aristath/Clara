@@ -11,6 +11,13 @@ such as `better-sqlite3`; after changing Node versions, rerun `npm ci` and rebui
 native modules rather than reusing an incompatible `node_modules` tree.
 No Node engine pin is currently declared in `package.json`.
 
+Go 1.27+ builds the independently versioned Markdown memory engine pinned in
+[tools/go.mod](../tools/go.mod). `npm run memory:build` produces `.bin/memory`
+with CGO disabled. Development, production builds, and npm unit/coverage test
+commands build this tool first. The deployed runtime needs the binary alongside
+the Clara checkout, not a Go installation. This build step does not activate the
+new backend or migrate records; see [memory engine integration](markdown-memory-engine.md).
+
 The TypeScript build does not install inference models or provision services.
 Host audio additionally needs PulseAudio-compatible `pactl`/`parec`/`paplay`;
 recorded-media conversion needs `ffmpeg`/`ffprobe`. Read the relevant feature guide

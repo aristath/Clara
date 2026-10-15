@@ -23,6 +23,82 @@ function chunkStream(chunks: unknown[]) {
 }
 
 describe("streamWithTools", () => {
+	it("refreshes taxonomy names after a real memory write without injecting vocabulary entries", async () => {
+		const settingsModule = await import("../core/settings")
+		const settings = {
+			llmBaseUrl: "http://unused.invalid/v1",
+			llmApiKey: "test",
+			defaultModel: "test",
+			contextSize: 0,
+			workspace: "/tmp",
+			mcpServers: [],
+			memoryStore: { backend: "markdown" as const, mem0: { userId: "loop-vocabulary", collectionName: "test" } },
+		}
+		const configured = vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(settings)
+		try {
+			const requests: OpenAI.Chat.ChatCompletionCreateParamsStreaming[] = []
+			const calls = [
+				{ name: "tool_search", arguments: JSON.stringify({ query: "memory_record" }) },
+				{
+					name: "memory_record",
+					arguments: JSON.stringify({
+						action: "create",
+						record: {
+							id: "new-memory",
+							title: "An account",
+							body: "Test",
+							taxonomies: { activities: [{ type: "text", text: "Private activity entry" }] },
+						},
+					}),
+				},
+			]
+			const create = vi.fn((request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => {
+				const call = calls[requests.length]
+				requests.push(structuredClone(request))
+				return Promise.resolve(
+					chunkStream([
+						{
+							choices: [
+								{
+									delta: call
+										? {
+												tool_calls: [
+													{ index: 0, id: `memory-call-${requests.length}`, function: call },
+												],
+											}
+										: { content: "Done." },
+								},
+							],
+						},
+					]),
+				)
+			})
+			for await (const chunk of streamWithTools(
+				{ chat: { completions: { create } } } as unknown as OpenAI,
+				"model",
+				"Save this account",
+				[],
+				{ contextWindow: 64000 },
+			))
+				void chunk
+			expect(requests).toHaveLength(3)
+			const taxonomy = (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) =>
+				request.messages
+					.filter(
+						(message) =>
+							message.role === "system" &&
+							typeof message.content === "string" &&
+							message.content.includes("Memory taxonomy names"),
+					)
+					.map((message) => (typeof message.content === "string" ? message.content : ""))
+					.join("\n")
+			expect(taxonomy(requests[0])).toContain('"normal":{"names":[]}')
+			expect(taxonomy(requests[2])).toContain('"normal":{"names":["activities"]}')
+			expect(taxonomy(requests[2])).not.toContain("Private activity entry")
+		} finally {
+			configured.mockRestore()
+		}
+	})
 	it("data-only prompts advertise no tools and reject unsolicited tool execution", async () => {
 		const { mkdtempSync, existsSync, rmSync } = await import("node:fs")
 		const { tmpdir } = await import("node:os")
