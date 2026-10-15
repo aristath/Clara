@@ -281,6 +281,7 @@ export function CalendarView() {
 	const calendarQuery = useQuery({
 		queryKey: [...CALENDAR_KEY, range.from, range.to],
 		queryFn: () => clara.calendar.list(range),
+		refetchInterval: (query) => (query.state.data?.warnings?.length ? 3000 : false),
 	})
 
 	const [editingId, setEditingId] = useState<number | null>(null)
@@ -555,6 +556,12 @@ export function CalendarView() {
 					</Button>
 				</div>
 			</div>
+
+			{calendarQuery.data?.warnings?.length ? (
+				<div className="status-banner error" role="status">
+					Some calendar data is temporarily unavailable. Your events are preserved; refresh to retry.
+				</div>
+			) : null}
 
 			{calendarQuery.data?.truncated ? (
 				<div className="status-banner error">This date range has more occurrences than can be shown.</div>

@@ -394,7 +394,34 @@ async function collectStateRows(
 		)
 	}
 
-	const events = eventDb.db.prepare(`SELECT * FROM event_items ORDER BY id`).all() as Record<string, unknown>[]
+	let eventRows: Record<string, unknown>[] | undefined
+	let calendarLinks: Record<string, unknown>[] | undefined
+	try {
+		eventRows = eventDb.snapshotItems().map((item) =>
+			mapEvent({
+				id: item.id,
+				title: item.title,
+				description: item.description,
+				all_day: item.allDay ? 1 : 0,
+				metadata: JSON.stringify(item.metadata),
+				at: JSON.stringify(item.at),
+				duration: item.duration,
+				recurrence: item.recurrence === null ? null : JSON.stringify(item.recurrence),
+				created_at: item.createdAt,
+				updated_at: item.updatedAt,
+			}),
+		)
+		calendarLinks = devicePubkey
+			? phoneCalendarLinksForSync(devicePubkey, userDb.db, eventDb).map(({ device_pubkey: _, ...link }) => link)
+			: []
+	} catch (error) {
+		console.warn(
+			"Calendar sync deferred until a complete snapshot is readable:",
+			error instanceof Error ? error.message : "storage unavailable",
+		)
+		eventRows = undefined
+		calendarLinks = undefined
+	}
 	let identityRows: Record<string, unknown>[] | undefined
 	try {
 		identityRows = (["soul", "user"] as IdentityTarget[]).flatMap((target) => {
@@ -440,9 +467,6 @@ async function collectStateRows(
 				...calendar,
 			}))
 		: []
-	const calendarLinks = devicePubkey
-		? phoneCalendarLinksForSync(devicePubkey, userDb.db, eventDb).map(({ device_pubkey: _, ...link }) => link)
-		: []
 	const contextPreferences = devicePubkey
 		? [{ id: "preferences", ...phoneContextPreferences(devicePubkey, userDb.db) }]
 		: []
@@ -453,7 +477,7 @@ async function collectStateRows(
 	return {
 		sessions,
 		...(todoRows ? { todos: todoRows } : {}),
-		events: events.map(mapEvent),
+		...(eventRows ? { events: eventRows } : {}),
 		...(identityRows ? { identity: identityRows } : {}),
 		settings: [redactedSettings(settings)],
 		status: [{ id: "status", text: status.text, updated_at: status.updatedAt }],
@@ -461,7 +485,7 @@ async function collectStateRows(
 		phoneCommands,
 		deviceCommands,
 		deviceCalendars,
-		calendarLinks,
+		...(calendarLinks ? { calendarLinks } : {}),
 		contextPreferences,
 		contextPlaces,
 		automationRules: automations.rules,

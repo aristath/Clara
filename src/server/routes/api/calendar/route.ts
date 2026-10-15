@@ -16,10 +16,13 @@ export function GET({ url }: RequestEvent) {
 		return json({
 			entries: calendarEntries(result.occurrences, getTodoHandle().queryItems({ query }), range),
 			truncated: result.truncated,
+			...(result.warnings?.length ? { warnings: result.warnings } : {}),
 		})
 	}
+	const result = getEventHandle().queryItemsResult({ query })
 	return json({
-		entries: calendarEntries(getEventHandle().queryItems({ query }), getTodoHandle().queryItems({ query })),
+		entries: calendarEntries(result.items, getTodoHandle().queryItems({ query })),
+		...(result.warnings.length ? { warnings: result.warnings } : {}),
 		truncated: false,
 	})
 }

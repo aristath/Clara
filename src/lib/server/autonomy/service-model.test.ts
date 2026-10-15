@@ -27,7 +27,7 @@ vi.mock("../chat/runner", async (importOriginal) => {
 	return { ...actual, startPersistentChatRun: mocks.startPersistentChatRun }
 })
 
-const { createEventDb } = await import("../events/store")
+const { createEventStore } = await import("../events/store")
 const { runAutonomyTick } = await import("./service")
 
 const settings: Settings = {
@@ -91,7 +91,7 @@ describe("scheduled autonomy chats", () => {
 	})
 
 	it("uses a stable per-user session and the same normal chat starter", async () => {
-		const events = createEventDb(":memory:")
+		const events = createEventStore(":memory:")
 		const now = new Date(2026, 4, 10, 12, 0, 0).getTime()
 		events.createItem({ title: "Appointment", at: { year: 2026, month: 5, day: 10, hour: 17 } })
 		mocks.ensureAutonomySession.mockReturnValue("system_autonomy_user_dafni")

@@ -11,7 +11,7 @@ vi.mock("../core/user-db", async (importOriginal) => {
 })
 
 const { createUserStateDb } = await import("../core/user-db")
-const { createEventDb } = await import("../events/store")
+const { createEventStore } = await import("../events/store")
 const { queueUserNotification } = await import("../notifications/system-channel")
 const { runAutonomyTick } = await import("./service")
 
@@ -28,7 +28,7 @@ describe("per-user autonomy notification context", () => {
 	it("loads notifications from the requested user's conversation files", async () => {
 		const ari = createUserStateDb(":memory:")
 		const dafni = createUserStateDb(":memory:")
-		const events = createEventDb(":memory:")
+		const events = createEventStore(":memory:")
 		const runTurn = vi.fn((_input: AutonomyTurnInput) => Promise.resolve("noticed"))
 		const now = new Date(2026, 4, 10, 12, 0, 0).getTime()
 		getUserStateHandle.mockImplementation((userId?: string) => (userId === "dafni" ? dafni : ari))

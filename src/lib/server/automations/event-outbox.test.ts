@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
+import { createEventStore } from "../events/store"
 import { createUserStateDb } from "$lib/server/core/user-db"
 import { createAutomationEventDispatcher, type AutomationEventDispatcher } from "./dispatcher"
 import {
@@ -62,6 +63,26 @@ describe("durable automation event outbox", () => {
 		expect(pendingAutomationEvents(db, 2_000)).toMatchObject([{ attempts: 1, lastError: "temporary" }])
 	})
 
+	it("dispatches and acknowledges file-backed calendar events through the same worker", async () => {
+		const calendar = createEventStore(":memory:")
+		try {
+			calendar.createItem({ title: "Calendar event", at: { year: 2026, month: 10, day: 15 } })
+			const evaluate = vi.fn(() => Promise.resolve({ eventId: "calendar:test", matchedRuleIds: [], runs: [] }))
+			dispatcher = createAutomationEventDispatcher({
+				sources: () => [{ name: "calendar", outbox: calendar.outbox }],
+				evaluate,
+				reconcileCommands: () => ({ expired: 0, settled: 0 }),
+			})
+			await dispatcher.start()
+			expect(evaluate).toHaveBeenCalledTimes(1)
+			expect(calendar.outbox.pending()).toEqual([])
+			await dispatcher.drainNow()
+			expect(evaluate).toHaveBeenCalledTimes(1)
+		} finally {
+			await dispatcher?.stop()
+			calendar.close()
+		}
+	})
 	it("dispatches in order, records a failure, and wakes for the successful retry", async () => {
 		enqueueAutomationEvent(db, event(), 1_000)
 		const received: string[] = []

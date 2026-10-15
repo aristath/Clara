@@ -44,6 +44,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Playbook queue](playbook-queue.md) — explicit playbook execution, durable queue, and checkpoint recovery.
 
 - [Events and todos](events-todos.md) — recurrence, dates, dependencies, and projection.
+- [Event storage](event-storage.md) — per-event files, durable delivery, recovery, and offline migration.
 - [Todo storage](todo-storage.md) — per-task files, recovery, and offline migration.
 - [Automations](automations.md) — rules, revisions, triggers, runs, and phone grants.
 - [Memory](memory.md) — Mem0, deterministic retrieval, and transcript search.

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { __setEventHandleForTests, createEventDb, type EventHandle } from "../events/store"
+import { __setEventHandleForTests, createEventStore, type EventHandle } from "../events/store"
 import { eventTools } from "./events"
 
 let event: EventHandle
@@ -12,13 +12,13 @@ function tool(name: string) {
 
 describe("event tools", () => {
 	beforeEach(() => {
-		event = createEventDb(":memory:")
+		event = createEventStore(":memory:")
 		__setEventHandleForTests(event)
 	})
 
 	afterEach(() => {
 		__setEventHandleForTests(null)
-		event.db.close()
+		event.close()
 	})
 
 	it("adds and queries event items by date blobs", async () => {

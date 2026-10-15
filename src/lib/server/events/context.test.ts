@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest"
 import { formatEventContext } from "./context"
-import { createEventDb } from "./store"
+import { createEventStore } from "./store"
 
 describe("event context", () => {
 	it("formats event occurrences inside the fixed context window", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			const now = new Date(2026, 4, 10, 12, 0, 0).getTime()
 			event.createItem({
@@ -30,12 +30,12 @@ describe("event context", () => {
 			expect(context).toContain('metadata={"medication":"rosuvastatin"}')
 			expect(context).not.toContain("Old note")
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("expands recurring event occurrences for the fixed context window", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			const now = new Date(2026, 4, 13, 0, 0, 0).getTime()
 			event.createItem({
@@ -58,12 +58,12 @@ describe("event context", () => {
 			expect(context).toContain("recurring=true")
 			expect(context).toContain('"day":13')
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 
 	it("keeps only the nearest ten past and ten upcoming occurrences within two weeks", () => {
-		const event = createEventDb(":memory:")
+		const event = createEventStore(":memory:")
 		try {
 			const now = new Date(2026, 4, 10, 12, 0, 0).getTime()
 			for (let i = 1; i <= 12; i += 1) {
@@ -102,7 +102,7 @@ describe("event context", () => {
 			expect(context).not.toContain("Outside past")
 			expect(context).not.toContain("Outside future")
 		} finally {
-			event.db.close()
+			event.close()
 		}
 	})
 })

@@ -18,7 +18,9 @@ import { reconcileAutomationPhoneCommandRuns } from "./phone-command-runs"
 
 type DispatcherTimer = ReturnType<typeof setTimeout>
 
-export type AutomationEventSource = { name: string; db: DatabaseType } | { name: string; outbox: TodoOutbox }
+export type AutomationEventSource =
+	| { name: string; db: DatabaseType }
+	| { name: string; outbox: Pick<TodoOutbox, "pending" | "nextAttemptAt" | "delivered" | "failed" | "prune"> }
 
 export interface AutomationEventDispatcherDependencies {
 	sources: () => AutomationEventSource[]
@@ -196,7 +198,7 @@ function defaultSources(): AutomationEventSource[] {
 	return [
 		{ name: "core", db: getUserStateHandle().db },
 		{ name: "todos", outbox: getTodoHandle().outbox },
-		{ name: "calendar", db: getEventHandle().db },
+		{ name: "calendar", outbox: getEventHandle().outbox },
 	]
 }
 

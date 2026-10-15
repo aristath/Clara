@@ -14,7 +14,7 @@ storage is not involved.
 - `shared/auth.json` and `shared/paired-devices.json`: authentication and pairing, with current recovery copies. [Authentication storage and migration](authentication-storage.md).
 - `shared/status.json`: shared status text and timestamp, with last-good `.bak` recovery. [Status storage and migration](status.md).
 - `shared/settings.json`: device-wide settings, with a private last-good `.bak` copy. [Device settings and migration](device-settings.md).
-- `events.sqlite`: Clara events/recurrence, including Android imports. [Event store](../src/lib/server/events/store.ts).
+- `shared/events/`: complete per-event/series JSON records, ID-range folders, allocation state, recovery operations and calendar automation delivery records. [Event storage](event-storage.md). Existing `events.sqlite` is retained unchanged as a backup and is never opened by runtime event storage.
 - `shared/todos/`: per-task JSON, archive years, bounded allocation state, short-lived recovery operations, and todo automation delivery records. [Todo storage](todo-storage.md). Existing `todos.sqlite` is retained unchanged as a migration backup and is never used by the runtime.
 - `shared/users.json`: profile registry and salted PIN hashes.
 - `shared/service-auth.json`: trusted service credential.

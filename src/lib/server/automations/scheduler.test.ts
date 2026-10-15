@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { createUserStateDb } from "$lib/server/core/user-db"
-import { createEventDb, type EventHandle } from "$lib/server/events/store"
+import { createEventStore, type EventHandle } from "$lib/server/events/store"
 import { createTodoStore, type TodoHandle } from "$lib/server/todos/store"
 import { linkClaraEventToPhoneCalendar } from "$lib/server/phone-calendar/sync"
 import { configurePhoneCalendars } from "$lib/server/phone-calendar/store"
@@ -24,7 +24,7 @@ describe("automation time scheduler", () => {
 		db = createUserStateDb(":memory:").db
 		store = createAutomationStore(db)
 		todos = createTodoStore(":memory:")
-		calendar = createEventDb(":memory:")
+		calendar = createEventStore(":memory:")
 		events = []
 	})
 
@@ -32,7 +32,7 @@ describe("automation time scheduler", () => {
 		scheduler?.stop()
 		db.close()
 		todos.close()
-		calendar.db.close()
+		calendar.close()
 		vi.useRealTimers()
 	})
 
@@ -317,6 +317,37 @@ describe("automation time scheduler", () => {
 		expect(onError).not.toHaveBeenCalled()
 	})
 
+	it("persists calendar reminders in the file outbox and deduplicates rescheduling", async () => {
+		const now = Date.UTC(2026, 7, 28, 9)
+		vi.setSystemTime(now)
+		const item = calendar.createItem({
+			title: "Meeting",
+			at: { year: 2026, month: 8, day: 28, hour: 9, second: 5, timeZone: "UTC" },
+		})
+		store.createRule({
+			id: RULE_ID,
+			name: "Calendar reminder",
+			trigger: { kind: "calendar", event: "starting", minutesBefore: 0 },
+			action: { kind: "record" },
+			authority: "observation",
+		})
+		scheduler = createAutomationScheduler({ store, todos, calendar })
+		await scheduler.start()
+		await vi.advanceTimersByTimeAsync(5000)
+		const reminder = calendar.outbox
+			.pending(now + 5000)
+			.filter((entry) => entry.event.id.startsWith("calendar-start:"))
+		expect(reminder).toHaveLength(1)
+		expect(reminder[0].event).toMatchObject({
+			kind: "calendar",
+			targetRuleId: RULE_ID,
+			payload: { event: "starting", eventId: item.id },
+		})
+		await scheduler.reschedule()
+		expect(
+			calendar.outbox.pending(now + 5000).filter((entry) => entry.event.id.startsWith("calendar-start:")),
+		).toHaveLength(1)
+	})
 	it("rescans immediately after a rule change and caps distant timers", async () => {
 		const now = Date.UTC(2026, 7, 28, 9)
 		vi.setSystemTime(now)
