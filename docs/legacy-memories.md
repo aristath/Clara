@@ -10,6 +10,15 @@ artifacts, and source code. Files are authoritative; there is no legacy database
 
 Prefer exact user-message references when recording material from a chat:
 
+Visible stored messages already expose their IDs to Clara in a runtime header,
+for example `[clara_source session_id="conversation-id" message_id=123]`.
+The system context also states the current conversation ID. Use these references
+directly; no additional search/read call is needed to discover IDs already in
+context. Select only the user messages containing the account, not intervening
+discussion or assistant interpretations. Older messages outside the rolling
+window can still be retrieved with the existing chat tools. These headers are
+model-facing metadata and are not copied into original account text.
+
 ```json
 {
   "playbook_id": "capture-legacy-memory",

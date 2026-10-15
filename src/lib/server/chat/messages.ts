@@ -14,6 +14,7 @@ import {
 import { llmString } from "../llm/strings"
 import { limitToolResultText } from "../tools/output-limit"
 import type OpenAI from "openai"
+import { withMessageReference } from "./message-projection"
 
 export interface IncomingChatMessage {
 	id?: number
@@ -30,6 +31,8 @@ interface VllmVideoContentPart {
 
 interface ToOpenAIMessageOptions {
 	model?: string | null
+	/** Current stored conversation, supplied by the server, not inferred from content. */
+	sessionId?: string
 	nativeVideoUrl?: (context: ExternalContextPart) => Promise<string | null>
 }
 
@@ -209,9 +212,25 @@ export async function toWireMessages(
 	options: ToOpenAIMessageOptions = {},
 ): Promise<OpenAI.Chat.ChatCompletionMessageParam[]> {
 	if (message.role !== "assistant") {
-		return [await toOpenAIMessage(message, options)]
+		return referencedWireMessages([await toOpenAIMessage(message, options)], message, options)
 	}
-	return resolveToolImageMessages(assistantWireMessages(message, options))
+	return resolveToolImageMessages(referencedWireMessages(assistantWireMessages(message, options), message, options))
+}
+
+function referencedWireMessages(
+	wire: OpenAI.Chat.ChatCompletionMessageParam[],
+	source: IncomingChatMessage,
+	options: ToOpenAIMessageOptions,
+): OpenAI.Chat.ChatCompletionMessageParam[] {
+	const reference =
+		options.sessionId && source.id !== undefined
+			? { sessionId: options.sessionId, messageId: source.id }
+			: undefined
+	return wire.flatMap((message) => {
+		// Tool results and vision observations are projections, not independent transcript rows.
+		const projected = message.role === source.role ? withMessageReference(message, reference) : message
+		return projected ? [projected] : []
+	})
 }
 
 const TOOL_IMAGE_PREFIX = "clara-tool-image:"
@@ -268,7 +287,8 @@ export function toPlanningWireMessages(
 	message: IncomingChatMessage,
 	options: ToOpenAIMessageOptions = {},
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
-	if (message.role === "assistant") return assistantWireMessages(message, options)
+	if (message.role === "assistant")
+		return referencedWireMessages(assistantWireMessages(message, options), message, options)
 
 	const content = normalizeContent(message.content)
 	const contexts = content.parts.filter((part): part is ExternalContextPart => part.type === "external_context")
@@ -295,7 +315,11 @@ export function toPlanningWireMessages(
 		}
 	}
 	if (parts.length === 0) parts.push({ type: "text", text: "" })
-	return [{ role: "user", content: parts as OpenAI.Chat.ChatCompletionContentPart[] }]
+	return referencedWireMessages(
+		[{ role: "user", content: parts as OpenAI.Chat.ChatCompletionContentPart[] }],
+		message,
+		options,
+	)
 }
 
 function assistantWireMessages(

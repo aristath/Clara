@@ -921,7 +921,9 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const firstDialogue = llmRequests[0]?.messages.filter(
 			(message) => message.role === "user" || message.role === "assistant",
 		)
-		expect(firstDialogue?.map((message) => message.content)).toEqual(["hi via pipe"])
+		const referenced = (id: unknown, text: string) =>
+			`[clara_source session_id=${JSON.stringify(sessionId)} message_id=${String(id)}]\n${text}`
+		expect(firstDialogue?.map((message) => message.content)).toEqual([referenced(userMessageId, "hi via pipe")])
 		expect(firstDialogue?.at(-1)?.role).toBe("user")
 
 		// Re-subscribe AFTER completion: the most-recent-run fallback must
@@ -998,7 +1000,11 @@ describe("pipe e2e (M3 gate: real TLS, real server, pinned identity)", () => {
 		const dialogue = secondRequest?.messages
 			.filter((message) => message.role === "user" || message.role === "assistant")
 			.map((message) => message.content)
-		expect(dialogue?.slice(0, 3)).toEqual(["hi via pipe", "hello from the pipe", "follow up via pipe"])
+		expect(dialogue?.slice(0, 3)).toEqual([
+			referenced(userMessageId, "hi via pipe"),
+			referenced(assistantMessageId, "hello from the pipe"),
+			referenced(followUp.ref?.userMessageId, "follow up via pipe"),
+		])
 	})
 
 	it("keeps a message retryable when an earlier response is still running", async () => {

@@ -81,6 +81,34 @@ chat voice preferences, and bounded memory/event context. External phone/file
 content is explicitly untrusted evidence. Generic autonomy uses its separate
 identity scope; see [autonomy](autonomy.md).
 
+For persistent conversations the system context explicitly names the current
+`session_id`. Each visible stored user/assistant message begins with runtime
+metadata in the model-facing projection:
+
+```text
+[clara_source session_id="conversation-id" message_id=8470]
+The original message text follows here.
+```
+
+These are actual stored record IDs, not message positions or run/request IDs.
+Clara can cite them directly or supply relevant user-message references to
+[legacy memory capture](legacy-memories.md), without searching for IDs already
+visible. Headers inside quoted body text are not runtime metadata. Native tool
+results, tool-image observations, ephemeral prompts and generated continuation
+notices do not receive fabricated transcript references. Multiple assistant
+projections from one stored turn reference that same record while retaining
+native call/result ordering.
+
+[message-projection.ts](../src/lib/server/chat/message-projection.ts) adds these
+headers after excluding archived reasoning. Planning and materialization use
+the same annotation, so request budgets include the metadata and window selection
+drops it with its message. Persisted steers and earlier assistant output receive
+references during a live run; reconstructed continuations reload current records.
+Web, Android, and voice messages share this path. The headers never enter canonical
+message bodies, UI bubbles, or saved original memory accounts. Internal semantic
+memory queries use the original projection through an in-memory association,
+without parsing or stripping user-written header examples.
+
 Every run initially exposes `tool_search` and permitted tools marked Common in
 Settings > Tools. Search loads a bounded set of matching tool schemas for subsequent
 model steps, using exact-name lookup or focused keyword matching ranked by BM25.

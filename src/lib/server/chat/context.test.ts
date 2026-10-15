@@ -207,6 +207,29 @@ describe("chat context", () => {
 		expect(load).toHaveBeenCalledOnce()
 	})
 
+	it("rebinds references on conversation switches and never labels ephemeral client IDs", async () => {
+		const first = await prepareChatExecutionContext({
+			sessionId: "first-chat",
+			messages: [],
+			signal: new AbortController().signal,
+		})
+		const second = await prepareChatExecutionContext({
+			sessionId: "second-chat",
+			messages: [{ id: 999, role: "user", content: "stale history" }],
+			signal: new AbortController().signal,
+		})
+		expect(JSON.stringify(first.cleanMessages)).toContain('session_id=\\"first-chat\\"')
+		expect(JSON.stringify(second.cleanMessages)).toContain('session_id=\\"second-chat\\"')
+		expect(JSON.stringify(second.cleanMessages)).not.toContain("first-chat")
+		expect(JSON.stringify(second.cleanMessages)).not.toContain("message_id=999")
+		const ephemeral = await prepareChatExecutionContext({
+			messages: [{ id: 999, role: "user", content: "temporary prompt" }],
+			signal: new AbortController().signal,
+		})
+		expect(ephemeral.cleanMessages).toEqual([{ role: "user", content: "temporary prompt" }])
+		expect(ephemeral.systemMessages[0].content).not.toContain("Current conversation: session_id=")
+	})
+
 	it("omits archived summaries and uses the original raw history", () => {
 		const load = vi.fn(() => [
 			{
@@ -237,7 +260,14 @@ describe("chat context", () => {
 
 		expect(prepared.cleanMessages).toHaveLength(1)
 		expect(prepared.cleanMessages.map((message) => message.role)).toEqual(["user"])
-		expect(prepared.cleanMessages.at(-1)).toMatchObject({ role: "user", content: "latest raw request" })
+		expect(prepared.cleanMessages.at(-1)).toMatchObject({
+			role: "user",
+			content: '[clara_source session_id="session-1" message_id=81]\nlatest raw request',
+		})
+		expect(prepared.systemMessages[0].content).toContain("Current conversation: session_id=session-1")
+		expect(vi.mocked(buildMemoryContext).mock.calls.at(-1)?.[1].at(-1)?.content).toEqual([
+			{ type: "text", text: "latest raw request" },
+		])
 	})
 
 	it.each([true, false])(
