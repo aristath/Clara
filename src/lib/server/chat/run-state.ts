@@ -1,3 +1,4 @@
+import { RuntimeShutdownError } from "../core/shutdown"
 import { chatStore } from "./file-store"
 import { createChatRunRecord, finishChatRunRecord, listChatRunRecords } from "../observability/chat-run-history"
 import { emitActivity } from "../observability/activity"
@@ -139,7 +140,7 @@ export async function stopChatRuns(): Promise<void> {
 						resolve()
 					})
 					run.acceptingSteers = false
-					run.abort.abort()
+					run.abort.abort(new RuntimeShutdownError())
 				}),
 		),
 	)

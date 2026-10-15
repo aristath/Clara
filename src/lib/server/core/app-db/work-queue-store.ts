@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { firstNonEmpty } from "@clara/shared"
+import { firstNonEmpty, normalizePlaybookInputs } from "@clara/shared"
 import type { Database as DatabaseType } from "better-sqlite3"
 import { encodeJson, mapWorkItem } from "./mappers.ts"
 import type { AppStatements } from "./statements"
@@ -13,7 +13,7 @@ export function buildWorkQueueStore(db: DatabaseType, stmts: AppStatements) {
 			if (existing) return mapWorkItem(existing)
 		}
 		const id = item.id ?? randomUUID()
-		const inputs = Object.fromEntries(Object.entries(item.inputs ?? {}).map(([key, value]) => [key, String(value)]))
+		const inputs = normalizePlaybookInputs(item.inputs) ?? {}
 		stmts.enqueueWorkItem.run(
 			id,
 			item.scheduleId,

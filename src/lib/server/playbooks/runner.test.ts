@@ -1,3 +1,4 @@
+import { RuntimeShutdownError } from "../core/shutdown"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 import type { Settings } from "$lib/types/settings"
@@ -71,6 +72,27 @@ beforeEach(() => {
 })
 
 describe("pumpRun durable playbook run persistence", () => {
+	it("retains recoverable run state and interrupted steps on service shutdown", async () => {
+		const abort = new AbortController()
+		appMock.getPlaybookRun.mockReturnValue({ id: "shutdown-run" })
+		executePlaybookMock.mockImplementation(function* () {
+			yield { type: "node:start", id: "save", label: "Save" }
+			abort.abort(new RuntimeShutdownError())
+			yield { type: "node:error", id: "save", label: "Save", error: "Service shutdown" }
+		})
+		await pumpRun("shutdown-run", playbook, settings, { abort }, logger(), vi.fn(), {
+			durablePlaybookRunId: "shutdown-run",
+			initialOutputs: { sources: [{ session_id: "chat", message_id: 7 }] },
+		})
+		expect(
+			appMock.updatePlaybookRun.mock.calls.some(([, patch]) =>
+				["failed", "cancelled", "succeeded"].includes((patch as { status?: string }).status ?? ""),
+			),
+		).toBe(false)
+		expect(appMock.upsertPlaybookRunStep).toHaveBeenCalledWith(expect.objectContaining({ status: "interrupted" }))
+		expect(executePlaybookMock.mock.calls[0][4]).toEqual({ sources: '[{"session_id":"chat","message_id":7}]' })
+	})
+
 	it("updates app-level playbook run lifecycle and events when a playbook run exists", async () => {
 		appMock.getPlaybookRun.mockReturnValue({ id: "history-1" })
 		executePlaybookMock.mockImplementation(function* () {

@@ -1,1 +1,1 @@
-export { normalizePlaybookInputs } from "@clara/shared"
+export { normalizePlaybookInputs, serializePlaybookInputs } from "@clara/shared"

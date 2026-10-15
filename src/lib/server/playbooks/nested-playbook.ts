@@ -1,3 +1,4 @@
+import { RuntimeShutdownError } from "../core/shutdown"
 import { createHash } from "node:crypto"
 import type { Settings } from "$lib/types/settings"
 import { getAppHandle } from "../core/app-db"
@@ -111,7 +112,7 @@ export async function runNestedPlaybook(request: {
 	} catch (error) {
 		if (!release)
 			app.updatePlaybookRun(id, {
-				status: "failed",
+				status: request.signal?.reason instanceof RuntimeShutdownError ? "interrupted" : "failed",
 				error: error instanceof Error ? error.message : String(error),
 				completedAt: Date.now(),
 			})

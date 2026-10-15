@@ -1,3 +1,5 @@
+import { RuntimeShutdownError } from "../core/shutdown"
+import { serializePlaybookInputs, type PlaybookInputs } from "@clara/shared"
 import type { PlaybookDefinition } from "$lib/types/playbook"
 import { executePlaybook, playbookToExecutionTarget } from "./executor"
 import type { ExecutionStep, PlaybookExecutionResumeState } from "./execution-engine"
@@ -18,7 +20,7 @@ import { errorMessage, resolveReasoningEffort } from "@clara/shared"
 export interface PumpRunOptions {
 	playbookStack?: string[]
 	reasoningEffort?: string | null
-	initialOutputs?: Record<string, string>
+	initialOutputs?: PlaybookInputs
 	durablePlaybookRunId: string
 	agentWorkOwned?: boolean
 	ignoreAgentIdle?: boolean
@@ -235,7 +237,7 @@ export async function pumpRun(
 			settings,
 			entry.abort.signal,
 			logger,
-			initialOutputs,
+			serializePlaybookInputs(initialOutputs),
 			reasoningEffort,
 			resume,
 			{ agentWorkOwned, ignoreAgentIdle, runId: durablePlaybookRunId, playbookStack: options.playbookStack },
@@ -271,15 +273,21 @@ export async function pumpRun(
 			if (event.type === "node:error") {
 				firstNodeError ??= `Step "${event.label}" failed: ${event.error}`
 				if (stepKey)
-					upsertPlaybookRunStep(stepKey, event.id, "failed", { completedAt: Date.now(), error: event.error })
+					upsertPlaybookRunStep(
+						stepKey,
+						event.id,
+						entry.abort.signal.reason instanceof RuntimeShutdownError ? "interrupted" : "failed",
+						{ completedAt: Date.now(), error: event.error },
+					)
 			}
 		}
 		status = entry.abort.signal.aborted ? "cancelled" : firstNodeError ? "error" : "done"
 		finishLiveRunStream(id, status)
-		finishPlaybookRun(
-			status === "done" ? "succeeded" : status === "cancelled" ? "cancelled" : "failed",
-			firstNodeError,
-		)
+		if (!(entry.abort.signal.reason instanceof RuntimeShutdownError))
+			finishPlaybookRun(
+				status === "done" ? "succeeded" : status === "cancelled" ? "cancelled" : "failed",
+				firstNodeError,
+			)
 		appendPlaybookRunEvent("run_end", { status, error: firstNodeError })
 		emitPlaybookActivity(activityRunId, playbook, "playbook.finished", { status })
 	} catch (err: unknown) {
@@ -290,7 +298,7 @@ export async function pumpRun(
 		emitToLiveRunStream(id, ev)
 		emitPlaybookExecutionActivity(activityRunId, playbook, ev)
 		finishLiveRunStream(id, "error")
-		finishPlaybookRun("failed", message)
+		if (!(entry.abort.signal.reason instanceof RuntimeShutdownError)) finishPlaybookRun("failed", message)
 		appendPlaybookRunEvent("run_error", ev)
 		emitPlaybookActivity(activityRunId, playbook, "playbook.failed", { error: message })
 	} finally {

@@ -1,3 +1,4 @@
+import { RuntimeShutdownError } from "../../core/shutdown"
 import { randomUUID } from "node:crypto"
 import { currentUserId, runWithUserContext, loadProfiles } from "../../core/users"
 import { getUserStateHandle } from "../../core/user-db"
@@ -25,8 +26,9 @@ export function getToolJobExecutor(): ToolJobExecutor {
 				const goal = job.owner.goalId ? getSessionGoal(job.owner.sessionId) : null
 				return goal?.id !== job.owner.goalId || goal?.status !== "paused"
 			},
-			isCoordinator: (job) => isCoordinatorTool(job.name),
+			isCoordinator: (job) => isCoordinatorTool(job.name) || job.name === "run_playbook",
 			canResume: (job) =>
+				job.name === "run_playbook" ||
 				COMIC_AGENT_TOOLS.has(job.name) ||
 				job.name === "generate_comic_strip" ||
 				workflowNames.has(job.name) ||
@@ -101,6 +103,7 @@ export async function dispatchToolJob(input: {
 		}
 	}
 	const abort = () => {
+		if (input.name === "run_playbook" && input.signal?.reason instanceof RuntimeShutdownError) return
 		void executor
 			.cancel(job.id)
 			.catch((error: unknown) => console.error("Tool cancellation failed:", errorMessage(error)))

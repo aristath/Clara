@@ -169,6 +169,24 @@ it("quiesces the restored playbook queue worker before Core shutdown drains work
 	expect(worker.readPlaybookQueueRuntimeState()).toMatchObject({ started: false, pumping: false })
 })
 
+it("retains accepted running work for recovery when Core shuts down", async () => {
+	const item = workItem({ id: "shutdown-work" })
+	getPlaybookMock.mockReturnValue(playbook)
+	appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
+	appHandle.markWorkItemRunning.mockReturnValue(item)
+	pumpRunMock.mockImplementation(
+		(_id: string, _playbook: unknown, _settings: unknown, entry: { abort: AbortController }) =>
+			new Promise<string>((resolve) => {
+				entry.abort.signal.addEventListener("abort", () => resolve("cancelled"), { once: true })
+			}),
+	)
+	const worker = await loadQueueWorker()
+	await worker.ensurePlaybookQueueStarted()
+	await settleQueueWorker()
+	await worker.stopPlaybookQueue()
+	expect(appHandle.finishWorkItem).not.toHaveBeenCalled()
+})
+
 describe("playbook queue worker", () => {
 	it("pumps queued work even when the agent is busy", async () => {
 		isAgentBusyMock.mockReturnValue(true)

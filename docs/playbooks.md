@@ -23,15 +23,18 @@ are not automatically available in Clara.
 Clara exposes three model-facing tools:
 
 - `list_playbooks()` lists configured IDs, names, and descriptions.
-- `run_playbook({ playbook_id, inputs, reasoning_effort })` starts an asynchronous durable
-  run and returns its `runId`. `playbook_id` accepts an ID or an exact display
+- `run_playbook({ playbook_id, inputs, reasoning_effort })` starts a durable run, waits for completion,
+  and returns its final output, artifacts, status and `runId`. Use
+  `_execution.mode: "async"` to accept a background tool job instead. `playbook_id` accepts an ID or an exact display
   name, case-insensitively. `reasoning_effort` selects a configured reasoning
   level for LLM prompts (such as `low`, `medium`, or `xhigh`); omitted values use
   the configured default.
 - `read_playbook_run({ run_id, wait_seconds })` reads status and the last completed
   step output. `wait_seconds` defaults to zero, is rounded down, and is bounded
   to 300 seconds. It may return before the run finishes; inspect `status` and
-  `final`. A successful final run has `status: "succeeded"` and `ok: true`.
+  `final`. Pending reads are successful observations (`ok: true`, `final: false`).
+  A terminal execution failure has `ok: false`; successful completion has
+  `status: "succeeded"` and `ok: true`. Blocking execution needs no status call.
 
 For example, the conversation can submit one request and then wait for its result:
 
@@ -43,13 +46,23 @@ For example, the conversation can submit one request and then wait for its resul
 }
 ```
 
-Input values may be strings, numbers, booleans, or arrays of strings. Numbers
-and booleans become strings; string arrays are JSON-encoded once for persistence
-and environment transport. Repeated normalization preserves that encoding.
-Objects, mixed arrays, and null input values are rejected. Public callers pass
-native arrays, such as `"entities": ["Daphne", "Aristeidis"]`. In folder orchestrators, inputs
-are available as `process.env.<input-name>`. In Markdown playbooks, they seed the
-output map and can be referenced with tokens such as `{{symbol.output}}`.
+Input values accept ordinary JSON, including objects, nested arrays and null.
+Typed values remain intact in API and durable queue/run records. When execution
+prepares the string environment, literal strings are preserved and all other
+values are JSON-encoded once. Existing encoded string inputs remain compatible.
+Public callers pass structured references directly, such as
+`"sources": [{"session_id":"conversation-id","message_id":123}]`.
+In folder orchestrators, inputs are available as `process.env.<input-name>`.
+Markdown playbooks receive serialized strings in the initial output map.
+
+Blocking tool calls use the accepted tool job ID as the durable playbook run ID.
+Recovery reattaches to that identity instead of enqueuing another operation.
+Waiting playbooks coordinate without consuming ordinary tool worker slots.
+Inside a folder playbook, use the existing `runPlaybook()` helper for nested runs;
+queue-and-wait through the raw `run_playbook` tool is rejected to avoid deadlock.
+Explicit cancellation stops the owned run; process shutdown retains accepted
+work and checkpoints for restart recovery. The 300-second limit applies only to
+individual status reads, not blocking execution.
 
 The Playbooks screen at `/app/playbooks` lists, edits, validates, runs, and stops
 playbooks. The Runs screen shows durable history and step events. A second
@@ -396,8 +409,8 @@ and separates candidate catalogs by the media library's person field:
 }
 ```
 
-Call `read_playbook_run` with the returned run ID to retrieve its final JSON
-array. Its default purpose, `character`, and default person, `Clara`, return exactly
+The blocking `run_playbook` call returns its final JSON array directly.
+`read_playbook_run` can inspect the retained result afterward. Its default purpose, `character`, and default person, `Clara`, return exactly
 three image records with `id`, `filename`,
 `description`, `tags`, and `url`, in the model-selected order, strongest match
 first. The model always chooses the closest available references, even when the

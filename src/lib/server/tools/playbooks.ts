@@ -1,8 +1,10 @@
+import { RuntimeShutdownError } from "../core/shutdown"
+import { setTimeout as delay } from "node:timers/promises"
 import { errorMessage } from "@clara/shared"
 import { currentUserId } from "../core/users"
 import { getAppHandle, type PlaybookRun, type PlaybookRunStatus } from "../core/app-db"
 import { llmString } from "../llm/strings"
-import { startManualPlaybookRun } from "../playbooks/manual-runs"
+import { cancelManualPlaybookRun, startManualPlaybookRun } from "../playbooks/manual-runs"
 import { getPlaybookByName, listPlaybooks } from "../playbooks/definitions"
 import { normalizePlaybookInputs } from "../playbooks/input-values"
 import { optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
@@ -20,13 +22,6 @@ interface PlaybookRunOutput {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function sleep(ms: number): Promise<void> {
-	return new Promise((resolve) => {
-		const timer = setTimeout(resolve, ms)
-		timer.unref?.()
-	})
 }
 
 function normalizeWaitSeconds(value: unknown): number {
@@ -55,12 +50,23 @@ function latestPlaybookRunOutput(runId: string): PlaybookRunOutput | null {
 async function readPlaybookRun(
 	runId: string,
 	waitSeconds: number,
+	signal?: AbortSignal,
 ): Promise<{ run: PlaybookRun; output: PlaybookRunOutput | null; waitedMs: number }> {
+	signal?.throwIfAborted()
 	const startedAt = Date.now()
 	const deadline = startedAt + waitSeconds * 1000
 	let run = getAppHandle().getPlaybookRun(runId)
 	while (run && !PLAYBOOK_RUN_TERMINAL_STATUSES.has(run.status) && Date.now() < deadline) {
-		await sleep(Math.min(PLAYBOOK_RUN_WAIT_POLL_MS, Math.max(1, deadline - Date.now())))
+		try {
+			await delay(Math.min(PLAYBOOK_RUN_WAIT_POLL_MS, Math.max(1, deadline - Date.now())), undefined, {
+				signal,
+				ref: false,
+			})
+		} catch (error) {
+			// Cancellation cannot undo a completed save. Prefer a proven terminal outcome.
+			const completed = getAppHandle().getPlaybookRun(runId)
+			if (!signal?.aborted || !completed || !PLAYBOOK_RUN_TERMINAL_STATUSES.has(completed.status)) throw error
+		}
 		run = getAppHandle().getPlaybookRun(runId)
 	}
 	if (!run) throw new Error(`Playbook run "${runId}" not found`)
@@ -144,14 +150,7 @@ export const playbookTools: BuiltinTool[] = [
 						playbook_id: { type: "string", description: "" },
 						inputs: {
 							type: "object",
-							additionalProperties: {
-								anyOf: [
-									{ type: "string" },
-									{ type: "number" },
-									{ type: "boolean" },
-									{ type: "array", items: { type: "string" } },
-								],
-							},
+							additionalProperties: {},
 							description: "",
 						},
 						reasoning_effort: { type: "string", description: "" },
@@ -160,7 +159,12 @@ export const playbookTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
+		execute: async (args, ctx) => {
+			ctx?.signal?.throwIfAborted()
+			if (ctx?.playbookId)
+				throw new Error(
+					"Use the runPlaybook() helper for nested playbooks; queueing and waiting inside a running playbook would deadlock",
+				)
 			const requestedPlaybook = requiredStringArg(args.playbook_id ?? args.playbook, "playbook_id").trim()
 			const playbook = getPlaybookByName(requestedPlaybook)
 			if (!playbook) throw new Error(`Playbook "${requestedPlaybook}" not found`)
@@ -168,24 +172,22 @@ export const playbookTools: BuiltinTool[] = [
 			const inputs = normalizePlaybookInputs(args.inputs)
 			const { playbookRunId } = await startManualPlaybookRun({
 				playbookId: playbook.id,
+				runId: ctx?.parentJobId,
 				triggeringUserId: currentUserId(),
 				body: { inputs, reasoning_effort: args.reasoning_effort },
 			})
 
-			return {
-				ok: true,
-				text: llmString("tool_results.playbook.started", {
-					playbook_name: playbook.name,
-					playbook_id: playbook.id,
-					run_id: playbookRunId,
-				}),
-				data: {
-					runId: playbookRunId,
-					playbookId: playbook.id,
-					playbookName: playbook.name,
-					status: "queued",
-					inputs: inputs ?? {},
-				},
+			const cancel = () => {
+				if (!(ctx?.signal?.reason instanceof RuntimeShutdownError))
+					cancelManualPlaybookRun(playbook.id, playbookRunId)
+			}
+			ctx?.signal?.addEventListener("abort", cancel, { once: true })
+			if (ctx?.signal?.aborted) cancel()
+			try {
+				const { run, output, waitedMs } = await readPlaybookRun(playbookRunId, Infinity, ctx?.signal)
+				return await completedRunResult(run, output, waitedMs)
+			} finally {
+				ctx?.signal?.removeEventListener("abort", cancel)
 			}
 		},
 	},
@@ -206,34 +208,14 @@ export const playbookTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async (args) => {
+		execute: async (args, ctx) => {
 			const runId = requiredStringArg(args.run_id ?? args.runId, "run_id").trim()
 			const waitSeconds = normalizeWaitSeconds(args.wait_seconds ?? args.waitSeconds)
 			try {
-				const { run, output, waitedMs } = await readPlaybookRun(runId, waitSeconds)
-				const structured = run.status === "succeeded" && output ? decodePlaybookResult(output.output) : null
-				if (structured?.attachments?.length) {
-					const { getAsset } = await import("../chat/assets")
-					if (structured.attachments.some((attachment) => !getAsset(attachment.assetId)))
-						throw new Error("Playbook result image is not available in this user's media library")
-				}
-				return {
-					ok: run.status === "succeeded",
-					...(structured?.attachments?.length ? { attachments: structured.attachments } : {}),
-					...(structured?.artifacts?.length ? { artifacts: structured.artifacts } : {}),
-					text: formatPlaybookRunResult(run, output, waitedMs),
-					data: {
-						runId: run.id,
-						playbookId: run.playbookId,
-						status: run.status,
-						final: PLAYBOOK_RUN_TERMINAL_STATUSES.has(run.status),
-						currentStepId: run.currentStepId,
-						outputStepId: output?.stepId ?? null,
-						waitedSeconds: Math.round(waitedMs / 1000),
-						...(structured?.data ? { output: structured.data } : {}),
-					},
-				}
+				const { run, output, waitedMs } = await readPlaybookRun(runId, waitSeconds, ctx?.signal)
+				return await completedRunResult(run, output, waitedMs)
 			} catch (err: unknown) {
+				if (ctx?.signal?.aborted) throw err
 				return {
 					ok: false,
 					text: `Could not read playbook run "${runId}": ${errorMessage(err)}`,
@@ -243,3 +225,28 @@ export const playbookTools: BuiltinTool[] = [
 		},
 	},
 ]
+
+async function completedRunResult(run: PlaybookRun, output: PlaybookRunOutput | null, waitedMs: number) {
+	const structured = run.status === "succeeded" && output ? decodePlaybookResult(output.output) : null
+	if (structured?.attachments?.length) {
+		const { getAsset } = await import("../chat/assets")
+		if (structured.attachments.some((attachment) => !getAsset(attachment.assetId)))
+			throw new Error("Playbook result image is not available in this user's media library")
+	}
+	return {
+		ok: !["failed", "cancelled", "interrupted"].includes(run.status),
+		...(structured?.attachments?.length ? { attachments: structured.attachments } : {}),
+		...(structured?.artifacts?.length ? { artifacts: structured.artifacts } : {}),
+		text: formatPlaybookRunResult(run, output, waitedMs),
+		data: {
+			runId: run.id,
+			playbookId: run.playbookId,
+			status: run.status,
+			final: PLAYBOOK_RUN_TERMINAL_STATUSES.has(run.status),
+			currentStepId: run.currentStepId,
+			outputStepId: output?.stepId ?? null,
+			waitedSeconds: Math.round(waitedMs / 1000),
+			...(structured?.data ? { output: structured.data } : {}),
+		},
+	}
+}

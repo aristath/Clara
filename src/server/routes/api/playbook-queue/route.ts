@@ -1,3 +1,4 @@
+import type { PlaybookInputs } from "@clara/shared"
 import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { ensurePlaybookQueueStarted, wakePlaybookQueue } from "$lib/server/playbooks/queue-worker"
 import { enqueuePlaybookRun } from "$lib/server/playbooks/queue"
@@ -20,7 +21,7 @@ export async function POST({ request }: RequestEvent) {
 
 interface ApiEnqueueInput {
 	playbook: string
-	inputs?: Record<string, string>
+	inputs?: PlaybookInputs
 	title?: string
 	dedupeKey?: string
 	priority?: number
@@ -50,7 +51,7 @@ function normalizeEnqueueRequest(raw: unknown): ApiEnqueueInput {
 	}
 }
 
-function normalizeInputs(raw: unknown): Record<string, string> | undefined {
+function normalizeInputs(raw: unknown): PlaybookInputs | undefined {
 	try {
 		return normalizePlaybookInputs(raw)
 	} catch (err) {

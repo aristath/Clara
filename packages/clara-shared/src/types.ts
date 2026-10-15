@@ -930,7 +930,14 @@ export type ChatStreamEvent = (
 ) & { eventIndex?: number }
 
 /** Public playbook values; the runtime JSON-encodes string arrays for its string environment. */
-export type PlaybookInputs = Record<string, string | number | boolean | string[]>
+export type PlaybookInputValue =
+	| string
+	| number
+	| boolean
+	| null
+	| PlaybookInputValue[]
+	| { [key: string]: PlaybookInputValue }
+export type PlaybookInputs = Record<string, PlaybookInputValue>
 
 export interface WorkItemSnapshot {
 	id: string

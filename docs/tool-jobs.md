@@ -19,7 +19,9 @@ validation. Defaults are tool-specific and may depend on arguments. Unclassified
 tools default to wait. Email draft composition differs from sending/saving;
 output-file operations may detach. Read the policy and schema before relying on a default.
 
-Wait returns the completed result and permits a dependent reasoning step. Async
+Wait returns the completed result and permits a dependent reasoning step.
+For `run_playbook`, completion means the durable playbook finished, with its
+final output, not merely that it entered the queue. Async
 returns a runtime-owned accepted receipt with `job_id`; acceptance is not successful
 completion. The job owns a separate cancellation signal, so ordinary chat completion
 does not stop detached work. Use `tool_job_status`, `tool_job_wait`, or

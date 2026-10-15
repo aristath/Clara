@@ -1,3 +1,4 @@
+import { serializePlaybookInputs } from "@clara/shared"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -420,13 +421,12 @@ async function invoke(
 async function invokeAsCurrentUser(prompt: string, reasoningEffort?: string, inputs: Record<string, string> = {}) {
 	const { callBuiltinTool } = await import("$lib/server/tools/registry")
 	const { getAppHandle } = await import("$lib/server/core/app-db")
-	const started = (await callBuiltinTool("run_playbook", {
+	const result = (await callBuiltinTool("run_playbook", {
 		reasoning_effort: reasoningEffort,
 		playbook_id: "identity-seeds",
 		inputs: { ...inputs, prompt },
 	})) as ToolResult
-	const runId = String(started.data?.runId)
-	const result = (await callBuiltinTool("read_playbook_run", { run_id: runId, wait_seconds: 10 })) as ToolResult
+	const runId = String(result.data?.runId)
 	const output = getAppHandle()
 		.listPlaybookRunEvents(runId)
 		.find((event) => event.eventType === "node:complete")?.payload as { output?: string } | undefined
@@ -682,13 +682,12 @@ async function generateClara(
 	return runWithUserContext(userId, async () => {
 		const { callBuiltinTool } = await import("$lib/server/tools/registry")
 		const { getAppHandle } = await import("$lib/server/core/app-db")
-		const started = (await callBuiltinTool("run_playbook", {
+		const result = (await callBuiltinTool("run_playbook", {
 			playbook_id: playbookId,
 			reasoning_effort: reasoningEffort,
 			inputs,
 		})) as ToolResult
-		const runId = String(started.data?.runId)
-		const result = (await callBuiltinTool("read_playbook_run", { run_id: runId, wait_seconds: 10 })) as ToolResult
+		const runId = String(result.data?.runId)
 		return {
 			runId,
 			result,
@@ -739,7 +738,7 @@ it.each(["image", "video"])(
 				`generate-clara-${medium}`,
 			)
 			expect(completed.result.ok, completed.result.text).toBe(true)
-			expect(completed.run.inputs.entities).toBe(JSON.stringify(fixture.requested))
+			expect(completed.run.inputs.entities).toEqual(fixture.requested)
 			const plan = await savedReferencePlan(completed.child!.runId)
 			expect(plan.entities.map((entity) => entity.name)).toEqual(fixture.names)
 			expect(plan.entities.map((entity) => entity.count)).toEqual(fixture.counts)
@@ -935,7 +934,7 @@ it("preserves native arrays through public queue storage, nested calls and subpr
 		getAppHandle()
 			.listWorkItems()
 			.find((item) => item.id === completed.runId)!.inputs.entities,
-	).toBe(JSON.stringify(entities))
+	).toEqual(entities)
 })
 
 it("maps a shared portrait to both subjects without duplicating backend inputs", async () => {
@@ -1204,7 +1203,7 @@ it("retains an uncertain generation receipt instead of submitting a duplicate on
 			await loadSettings(),
 			undefined,
 			undefined,
-			failed.run.inputs,
+			serializePlaybookInputs(failed.run.inputs),
 			"medium",
 			undefined,
 			{ runId: failed.runId },
@@ -1480,7 +1479,7 @@ it("retains an uncertain video receipt and does not resubmit on recovery", async
 			await loadSettings(),
 			undefined,
 			undefined,
-			failed.run.inputs,
+			serializePlaybookInputs(failed.run.inputs),
 			"low",
 			undefined,
 			{ runId: failed.runId },
@@ -1510,12 +1509,13 @@ it("cancels the pending backend job when the video playbook is stopped", async (
 		await runWithUserContext("ari", async () => {
 			const { callBuiltinTool } = await import("$lib/server/tools/registry")
 			const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
-			const { cancelManualPlaybookRun } = await import("$lib/server/playbooks/manual-runs")
-			const started = (await callBuiltinTool("run_playbook", {
-				playbook_id: "generate-clara-video",
-				inputs: { prompt: scene, entities: ["Clara", "Dog 3"] },
-			})) as ToolResult
-			const runId = String(started.data?.runId)
+			const { cancelManualPlaybookRun, startManualPlaybookRun } =
+				await import("$lib/server/playbooks/manual-runs")
+			const { playbookRunId: runId } = await startManualPlaybookRun({
+				playbookId: "generate-clara-video",
+				triggeringUserId: "ari",
+				body: { inputs: { prompt: scene, entities: ["Clara", "Dog 3"] } },
+			})
 			const executor = getToolJobExecutor()
 			let job: import("$lib/server/tools/jobs/store").ToolJob | undefined
 			for (let attempt = 0; attempt < 500; attempt++) {

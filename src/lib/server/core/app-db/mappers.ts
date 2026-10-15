@@ -1,3 +1,4 @@
+import type { PlaybookInputs } from "@clara/shared"
 import type {
 	PlaybookRun,
 	PlaybookRunEvent,
@@ -24,7 +25,7 @@ export function mapWorkItem(row: WorkItemRow): WorkItem {
 		playbookId: row.playbook_id,
 		runAsUserId: row.run_as_user_id,
 		title: row.title,
-		inputs: decodeJson<Record<string, string>>(row.inputs_json || "{}"),
+		inputs: decodeJson<PlaybookInputs>(row.inputs_json || "{}"),
 		dedupeKey: row.dedupe_key,
 		priority: row.priority,
 		reasoningEffort: row.reasoning_effort ?? null,
@@ -51,7 +52,7 @@ export function mapPlaybookRun(row: PlaybookRunRow): PlaybookRun {
 		title: row.title,
 		status: row.status,
 		currentStepId: row.current_step_id,
-		inputs: decodeJson<Record<string, string>>(row.inputs_json || "{}"),
+		inputs: decodeJson<PlaybookInputs>(row.inputs_json || "{}"),
 		outputArtifacts: decodeJson<unknown[]>(row.output_artifacts_json || "[]"),
 		error: row.error,
 		workItemId: row.work_item_id,
