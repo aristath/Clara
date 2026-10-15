@@ -48,6 +48,7 @@ export function parseAuthRecord(value: unknown): AuthRecord {
 		!integer(value.revision) ||
 		!(value.secret === null || (typeof value.secret === "string" && value.secret.length >= 32)) ||
 		!nullableTime(value.secretUpdatedAt) ||
+		(value.secret === null && value.secretUpdatedAt !== null) ||
 		!nullableTime(value.attemptsUpdatedAt) ||
 		!object(value.attempts)
 	)
@@ -119,6 +120,7 @@ export function readSecurityFile<T>(path: string, parse: (value: unknown) => T):
 }
 
 export function preserveSecurityDamage(path: string, parse: (value: unknown) => unknown): void {
+	assertRealDirectory(dirname(path))
 	try {
 		readSecurityFile(path, parse)
 	} catch (error) {
