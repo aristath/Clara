@@ -1,4 +1,13 @@
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync, statSync, symlinkSync } from "node:fs"
+import {
+	mkdtempSync,
+	mkdirSync,
+	readFileSync,
+	writeFileSync,
+	rmSync,
+	readdirSync,
+	statSync,
+	symlinkSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -184,4 +193,32 @@ it("retries a failed initialization guard without replacing the published secret
 	expect(files.readAuth().secret).toBe(secret)
 	expect(new SecurityFiles(root).readAuth().secret).toBe(secret)
 	expect(statSync(securityInitializedPath(root)).mode & 0o777).toBe(0o600)
+})
+
+it("never treats a missing existing secret as an uninitialized credential", () => {
+	const secret = files.readAuth().secret
+	const record = parseAuthRecord(json(files.path("auth")))
+	writeFileSync(files.path("auth"), JSON.stringify({ ...record, secret: null }))
+	vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	expect(files.readAuth().secret).toBe(secret)
+	expect(() => new SecurityFiles(root).readAuth()).toThrow("Security state unavailable")
+})
+it("does not change files through a symlinked parent while preserving damage", () => {
+	files.readAuth()
+	const text = readFileSync(files.path("auth"), "utf8")
+	const directory = join(root, "external")
+	mkdirSync(directory)
+	const target = join(directory, "auth.json")
+	writeFileSync(target, text, { mode: 0o644 })
+	rmSync(join(root, "shared"), { recursive: true })
+	symlinkSync(directory, join(root, "shared"), "dir")
+	vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	expect(() =>
+		files.updateAuth((record) => {
+			record.attempts = {}
+		}),
+	).toThrow()
+	expect(statSync(target).mode & 0o777).toBe(0o644)
+	expect(readdirSync(directory)).toEqual(["auth.json"])
+	expect(readFileSync(target, "utf8")).toBe(text)
 })
