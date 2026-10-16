@@ -1,7 +1,7 @@
 import { loadDeviceSettings } from "$lib/server/core/settings"
 import { json, error } from "$lib/server/http-kit"
 import type { RequestHandler } from "$lib/server/http-kit"
-import { errorMessage, errorStatus, reasoningOptions } from "@clara/shared"
+import { errorMessage, errorStatus, chatReasoningOptions } from "@clara/shared"
 import { readJsonObjectBody } from "$lib/server/http"
 import {
 	deleteChatSession,
@@ -41,12 +41,12 @@ export const PUT: RequestHandler = async ({ params, request }) => {
 			reasoning_effort?: string | null
 		} = {}
 		if (body.reasoning_effort !== undefined) {
-			const { levels } = reasoningOptions(loadDeviceSettings())
+			const { levels } = chatReasoningOptions(loadDeviceSettings())
 			if (
 				body.reasoning_effort !== null &&
 				(typeof body.reasoning_effort !== "string" || !levels.includes(body.reasoning_effort))
 			)
-				error(400, "reasoning_effort must be a configured level or null")
+				error(400, "reasoning_effort must be off, a configured level, or null")
 			changes.reasoning_effort = body.reasoning_effort
 		}
 		if (body.advanced_tools_enabled !== undefined) {

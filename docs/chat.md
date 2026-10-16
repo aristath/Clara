@@ -62,6 +62,14 @@ the same shape as explicit history replacement.
 
 ## Streaming and replay
 
+The chat reasoning selector offers `off` alongside the configured effort levels.
+The selection is saved per conversation and applies to each model request in the
+next run, including requests following tool calls. `off` sends
+`chat_template_kwargs: { "enable_thinking": false }` and omits `reasoning_effort`;
+other levels send their configured effort label. Choosing `off` does not change
+the device default or the automatic effort used by workers and playbooks. An
+empty configured level list still hides the selector and omits reasoning options.
+
 Send `X-Clara-Chat-Stream: structured` for newline-delimited JSON with
 `Content-Type: application/x-ndjson`. Without the header, the response is
 `text/plain` with inline tool/reasoning markers. There is no SSE chat-response

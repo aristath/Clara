@@ -823,12 +823,22 @@ it("switches reasoning in the topbar for the selected chat and restores each cha
 	await flush()
 	expect(mocks.sessionUpdate).toHaveBeenCalledWith("a", { reasoning_effort: "low" })
 	expect(input().value).toBe("low")
+	act(() => input().click())
+	await flush()
+	const off = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+		(option) => option.textContent === "off",
+	)
+	expect(off).toBeDefined()
+	act(() => off!.click())
+	await flush()
+	expect(mocks.sessionUpdate).toHaveBeenCalledWith("a", { reasoning_effort: "off" })
+	expect(input().value).toBe("off")
 	act(() => [...view.container.querySelectorAll("button")].find((button) => button.textContent === "B")!.click())
 	await flush()
 	expect(input().value).toBe("medium")
 	act(() => [...view.container.querySelectorAll("button")].find((button) => button.textContent === "A")!.click())
 	await flush()
-	expect(input().value).toBe("low")
+	expect(input().value).toBe("off")
 })
 
 it("uses configured effort names in the topbar and hides it when no levels are configured", async () => {

@@ -11,8 +11,8 @@ import {
 	messageHasContent,
 	normalizeContent,
 	parseSlashCommand,
-	reasoningOptions,
-	resolveReasoningEffort,
+	chatReasoningOptions,
+	resolveChatReasoningEffort,
 	SLASH_COMMANDS,
 	setTextPart,
 	textContent,
@@ -425,8 +425,8 @@ export function ChatScreen() {
 		}
 	}, [])
 
-	const reasoning = useMemo(() => reasoningOptions(settingsQuery.data), [settingsQuery.data])
-	const reasoningEffort = resolveReasoningEffort(settingsQuery.data ?? {}, activeSession?.reasoning_effort)
+	const reasoning = useMemo(() => chatReasoningOptions(settingsQuery.data), [settingsQuery.data])
+	const reasoningEffort = resolveChatReasoningEffort(settingsQuery.data ?? {}, activeSession?.reasoning_effort)
 
 	// Render the chat's actions into the shared top bar instead of a separate row.
 	// Handlers are intentionally omitted from deps: they're recreated each render but

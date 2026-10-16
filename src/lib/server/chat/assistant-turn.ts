@@ -104,13 +104,15 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			stream: true as const,
 			stream_options: { include_usage: true },
 			temperature: input.temperature,
-			// Keep labels configurable for OpenAI-compatible models with their own effort names.
-			...(input.reasoningEffort
-				? {
-						reasoning_effort:
-							input.reasoningEffort as OpenAI.Chat.ChatCompletionCreateParamsStreaming["reasoning_effort"],
-					}
-				: {}),
+			// "off" controls the template, rather than becoming a model effort label.
+			...(input.reasoningEffort === "off"
+				? { chat_template_kwargs: { enable_thinking: false } }
+				: input.reasoningEffort
+					? {
+							reasoning_effort:
+								input.reasoningEffort as OpenAI.Chat.ChatCompletionCreateParamsStreaming["reasoning_effort"],
+						}
+					: {}),
 			max_tokens: completionTokenBudget(input),
 		},
 		{
