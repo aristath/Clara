@@ -146,6 +146,7 @@ ordering carries across folder navigation and refreshes.
   calendar views. See [events and todos](events-todos.md).
 - `/api/automations` owns rule CRUD/archive/restore and durable run decisions.
   Revision checks protect concurrent edits. See [automations](automations.md).
+- `/api/memory/configuration` reports resolved collection locations and inherited non-secret settings defaults without initializing storage.
 - `/api/memory` supports list/create/read/update/delete, dedup-store,
   reinforcement, and stats. See [memory](memory.md).
 - `/api/activity/stream` emits SSE envelopes and keepalives; `/api/health` reports

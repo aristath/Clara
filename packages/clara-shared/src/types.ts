@@ -1125,6 +1125,15 @@ export interface MemoryRecord {
 	score?: number | null
 }
 
+export interface MemoryConfiguration {
+	collections: { normal: string; legacy: string }
+	defaults: {
+		scope: string
+		collection: string
+		embedding: { model: string; baseUrl: string; dimensions: number }
+	}
+}
+
 export interface MemoryStats {
 	totalMemories: number
 	recentMemories: number

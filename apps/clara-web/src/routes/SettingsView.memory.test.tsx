@@ -36,6 +36,14 @@ it.each([undefined, "mem0", "markdown"] as const)(
 			},
 		}
 		vi.spyOn(clara.settings, "get").mockResolvedValue(settings)
+		vi.spyOn(clara.memory, "configuration").mockResolvedValue({
+			collections: { normal: "/data/ordinary/records", legacy: "/data/legacy/records" },
+			defaults: {
+				scope: "inherited-user",
+				collection: "inherited-collection",
+				embedding: { model: "inherited-model", baseUrl: "http://embed/v1", dimensions: 768 },
+			},
+		})
 		vi.spyOn(clara.identity, "get").mockResolvedValue({ soul: "", user: "", versions: {} } as Identity)
 		vi.spyOn(clara.autonomy.heartbeat, "get").mockResolvedValue({
 			content: "",
@@ -55,9 +63,25 @@ it.each([undefined, "mem0", "markdown"] as const)(
 			</QueryClientProvider>,
 		)
 		await settle()
+		const memoryTab = [...view.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+			(tab) => tab.textContent === "Memory",
+		)!
+		act(() => memoryTab.click())
+		await settle()
+		const content = view.container.textContent ?? ""
+		for (const title of [
+			"Markdown storage",
+			"Automatic recall",
+			"Semantic search",
+			"/data/ordinary/records",
+			"/data/legacy/records",
+		])
+			expect(content).toContain(title)
+		for (const retired of ["Duplicate threshold", "PGVector", "Advanced vector config JSON", "Context Injection"])
+			expect(content).not.toContain(retired)
 		const selector = view.container.querySelector<HTMLSelectElement>("select")!
-		expect(selector.value).toBe(backend ?? "")
-		expect([...selector.options].find((option) => option.value === "mem0")?.disabled).toBe(true)
+		expect(selector.value).toBe(backend === "markdown" ? "markdown" : "")
+		expect([...selector.options].some((option) => option.value === "mem0")).toBe(false)
 		expect(view.container.textContent?.includes("Memory storage is unavailable")).toBe(backend !== "markdown")
 		const saveButton = [...view.container.querySelectorAll("button")].find(
 			(button) => button.textContent === "Save",
@@ -65,7 +89,7 @@ it.each([undefined, "mem0", "markdown"] as const)(
 		editWorkspace(view.container, "/tmp/first-edit")
 		act(() => saveButton.click())
 		await settle()
-		expect(save.mock.calls[0][0].memoryStore?.backend).toBe(backend)
+		expect(save.mock.calls[0][0].memoryStore).toEqual(settings.memoryStore)
 
 		act(() => {
 			selector.value = "markdown"
