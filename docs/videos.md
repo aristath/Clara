@@ -129,7 +129,7 @@ are decoded using `minimax_h3_audio_vae_fp32.safetensors`, saved as lossless FLA
 and muxed into the individual MP4 as AAC. Audio is cropped or padded to the exact
 requested clip duration. Describe desired sounds, ambience, music or dialogue in
 the same prompt. H3 generates its own voices; it does not use or guarantee Clara's
-Sohee TTS voice. The audio VAE must be available in the private runtime's
+Higgs TTS voice. The audio VAE must be available in the private runtime's
 `models/vae` directory; missing weights or audio output fail the job rather than
 silently dropping requested audio.
 

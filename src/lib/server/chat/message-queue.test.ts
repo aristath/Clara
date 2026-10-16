@@ -205,7 +205,7 @@ it.each(["paused", "blocked", "cancelled"] as const)("does not wake a %s goal ev
 it("waits for every selected dependency and passes failed/unknown outcomes for inspection", async () => {
 	const { goals, goal, jobs, job } = waitingGoal()
 	const second = jobs.create({
-		name: "generate_speech",
+		name: "generate_higgs_speech",
 		args: {},
 		callId: "speech",
 		mode: "async",

@@ -7,7 +7,7 @@ from pathlib import Path
 directory = Path.home() / ".config/systemd/user"
 for name, marker, flags in [
     (
-        "qwen3-tts-b60.service",
+        "clara-media-b60.service",
         "--env PYTHONUNBUFFERED=1",
         {
             "QWEN_ASR_PERSISTENT_URL": "http://127.0.0.1:8894",

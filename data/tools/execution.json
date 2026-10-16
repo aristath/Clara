@@ -97,10 +97,6 @@
 	"cooking_pareto_navigate": {
 		"mode": "wait"
 	},
-	"create_speech_clone_prompt": {
-		"mode": "wait",
-		"resource": "gpu"
-	},
 	"edit_image": {
 		"mode": "async",
 		"resource": "gpu"
@@ -135,11 +131,11 @@
 	"generate_comic_strip": {
 		"mode": "async"
 	},
-	"generate_image": {
+	"generate_higgs_speech": {
 		"mode": "async",
 		"resource": "gpu"
 	},
-	"generate_speech": {
+	"generate_image": {
 		"mode": "async",
 		"resource": "gpu"
 	},
@@ -157,6 +153,9 @@
 		"mode": "wait"
 	},
 	"goal_update": {
+		"mode": "wait"
+	},
+	"higgs_speech_info": {
 		"mode": "wait"
 	},
 	"himalaya_account_list": {
@@ -1020,9 +1019,6 @@
 		"mode": "conditional"
 	},
 	"speech_inputs": {
-		"mode": "wait"
-	},
-	"speech_voices": {
 		"mode": "wait"
 	},
 	"start_breathing": {

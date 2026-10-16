@@ -44,8 +44,8 @@ summarizer, CPU ASR, and B60 TTS units were active. ASR reported resident
 ongoing health guarantee or a release of these documentation changes.
 
 The current recognition configuration uses resident `Qwen3-ASR-1.7B` on CPU,
-pinned at `7278e1e70fe206f11671096ffdd38061171dd6e5`; TTS uses the 1.7B
-CustomVoice model with Sohee and delivery instructions. See [voice](voice.md).
+pinned at `7278e1e70fe206f11671096ffdd38061171dd6e5`; TTS uses
+Higgs TTS 3 model with the English female reference and native expression controls. See [voice](voice.md).
 
 ## Tool-job storage cutover
 

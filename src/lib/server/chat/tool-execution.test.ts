@@ -186,7 +186,7 @@ describe("executeToolCalls", () => {
 		await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
 			requestIndex: 0,
-			toolCalls: [toolCall("generate_speech")],
+			toolCalls: [toolCall("generate_higgs_speech")],
 			workspace: "/tmp",
 			onParts,
 			toolExposure: exposure({

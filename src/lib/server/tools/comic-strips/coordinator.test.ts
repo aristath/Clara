@@ -61,7 +61,7 @@ function setup(path = ":memory:") {
 								{
 									scene_id: scene.id,
 									role: "narration" as const,
-									tool: "generate_speech",
+									tool: "generate_higgs_speech",
 									args: { text: scene.narration.text },
 								},
 							]
@@ -176,7 +176,7 @@ it("plans once and never starts the next scene before a native visual verdict ac
 	review(state.jobs, latest(state.jobs, job.id).id)
 	await state.coordinator.poll(job, signal)
 	const speech = latest(state.jobs, job.id)
-	expect(speech.name).toBe("generate_speech")
+	expect(speech.name).toBe("generate_higgs_speech")
 	done(state.jobs, speech.id, { ok: true, text: "Narration", attachments: [{ assetId: "voice" }] })
 	expect((await state.coordinator.poll(job, signal))?.ok).toBe(true)
 	expect(state.coordinator.strips.get(job.id)?.scenes[1]).toMatchObject({

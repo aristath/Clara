@@ -96,7 +96,7 @@ a new planning request with previous approved assets available for reuse.
 Default generated visuals remain 1024×608. Animations use five steps and accept
 1–10 seconds in whole 24-fps frames. Pictures without timing/narration use manual
 advance; media/narration durations otherwise determine scene timing. Captions stay
-outside the artwork. H3 sound stays in the video; Sohee narration is saved without
+outside the artwork. H3 sound stays in the video; Higgs narration is saved without
 automatic playback. Narration does not silently disable requested video sound.
 Owned image, video and audio assets remain reusable.
 

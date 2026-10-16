@@ -27,7 +27,7 @@ it("explicitly covers every registered builtin, contextual and reviewed MCP tool
 
 it.each([
 	["generate_image", {}, "async"],
-	["generate_speech", {}, "async"],
+	["generate_higgs_speech", {}, "async"],
 	["set_status", {}, "async"],
 	["create_speech_clone_prompt", {}, "wait"],
 	["mcp__firefox__new_page", {}, "wait"],
@@ -101,7 +101,7 @@ it("keeps execution controls separate from provider business arguments and permi
 		_execution: { mode: "wait", depends_on: ["job-1"] },
 	})
 	expect(args).toEqual({ text: "hello" })
-	expect(resolveExecutionMode("generate_speech", args, options)).toBe("wait")
+	expect(resolveExecutionMode("generate_higgs_speech", args, options)).toBe("wait")
 	expect(options.depends_on).toEqual(["job-1"])
 	expect(() => splitExecutionArguments({ _execution: { mode: "later" } })).toThrow(/async or wait/)
 	expect(() => splitExecutionArguments({ _execution: { depends_on: "job-1" } })).toThrow(/array/)
@@ -109,7 +109,9 @@ it("keeps execution controls separate from provider business arguments and permi
 })
 
 it("serializes host resources across users while retaining independent account resources", () => {
-	expect(executionResources("generate_image", {}, "user-1")).toEqual(executionResources("generate_speech", {}, "other"))
+	expect(executionResources("generate_image", {}, "user-1")).toEqual(
+		executionResources("generate_higgs_speech", {}, "other"),
+	)
 	expect(executionResources("mcp__firefox__click_by_uid", {}, "user-1")).toEqual(
 		executionResources("mcp__firefox__navigate_page", {}, "other"),
 	)
