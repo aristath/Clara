@@ -8,14 +8,16 @@ Clara history, or local filesystem replacement is copied between repositories.
 requirement; runtime operations use asynchronous JSON subprocesses without a
 shell. The module version in the manifest is the dependency update boundary.
 
-## Staged selection, with no automatic migration
+## Explicit selection, with no automatic migration
 
-`memoryStore.backend` accepts `mem0` or `markdown`. Absence means the existing
-Mem0 ordinary store and original legacy Markdown writer. The new backend is
-not selected by defaults, startup, build, or tests. No migration/import job,
-backfill, automatic dual write, source deletion, or production configuration
-change is part of this integration. Deployment and activation require the
-separately agreed transition plan.
+Clara requires `memoryStore.backend: "markdown"`. Select **Markdown files** in
+**Settings > Memory**. Missing or legacy `mem0` settings remain readable and
+editable, but ordinary memory operations, native tools and legacy publication
+return an actionable setup error. No runtime path falls back to Mem0 or the
+original legacy writer. Taxonomy context reports the same configuration issue.
+
+Backend selection does not import records, dual-write, backfill, delete source
+data, or change production configuration automatically.
 
 Selecting `markdown` routes both systems through the new engine, using distinct
 collections. It does not make old records visible in the new collections. Do not
@@ -47,9 +49,8 @@ precision. Native validation reported no diagnostics; original file hashes and
 the live configuration remained unchanged. The private verification report stays
 alongside the user's legacy data, outside this repository.
 
-This copy does not activate the backend or migrate ordinary memories. Captures
-continue using the selected old backend until a separate transition is agreed;
-any new captures or edits must be accounted for before activation.
+That manual copy did not activate the backend or migrate ordinary memories.
+Any new captures or edits must be accounted for when planning a transition.
 
 ## Existing Clara interfaces
 
@@ -62,12 +63,11 @@ separate from the account body. Updates preserve unrelated native typed values,
 links, sources and extra data. Full metadata replacement remains an explicit
 replacement. Engine hashes protect updates and deletes against intervening edits.
 
-`query_memory_ids` retains its existing JSONB-style string comparison semantics
-for compatibility. Its adapter uses indexed tag candidates and bounded batches of
-record reads for other predicates and sorting. Use `memory_query` for native
-indexed typed comparisons, particularly numeric and uncertain-time queries.
-The compatibility ID interface can therefore be more expensive than a native query.
-The existing UI's recent-memory count also reads records after indexed discovery.
+Compatibility ID queries retain JSONB-style string comparisons within the
+shared storage adapter. That internal adapter uses indexed candidates and bounded
+record reads; native typed queries use `memory_query`. The six older model-facing
+tool wrappers are retired. The UI, HTTP APIs, automatic recall and other internal
+storage consumers remain on the shared adapter.
 
 [Legacy capture](../src/lib/server/legacy/markdown-store.ts) shares the original
 metadata validator, operation identity, prepared-input digest, body renderer and
@@ -80,13 +80,23 @@ and provided bounds retain their calendar precision.
 
 ## Native tools and model context
 
-Four blocking tools expose the engine's richer contract when the backend is selected:
+The capture playbook's `legacy_memory_prepare` and `legacy_memory_store` helpers
+remain registered for permission-controlled playbook execution and administration,
+but are excluded from model inventories and tool discovery. Public memory tool
+descriptions support ordinary list/search/save/store/remember/update/edit/delete
+queries without changing the shared search ranking rules.
+
+Four tools expose the engine's contract when the backend is selected. All require
+`wait` execution; asynchronous overrides are rejected in the shared execution
+policy, and their runtime schemas advertise only `wait`:
 
 - `memory_record`: batch reads and ordinary-record create/merge-patch/delete.
   Writes use an expected hash; legacy records are read-only through this tool,
   with verified legacy publication owned by the capture playbook.
 - `memory_query`: structured, lexical, semantic or hybrid retrieval, returning
   compact IDs/hashes/excerpts and explicit completeness/uncertainty/diagnostics.
+  Pages default to 50 candidates, maximum 50; leading counts and `next_offset`
+  support continuation without reading an oversized result.
 - `memory_vocabulary`: names/revision by default; entries only for an explicitly
   requested taxonomy, with search and pagination.
 - `memory_graph`: directed, depth-bounded traversal of links and reference values.

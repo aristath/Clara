@@ -101,10 +101,6 @@
 		"mode": "wait",
 		"resource": "gpu"
 	},
-	"delete_memory": {
-		"mode": "async",
-		"resource": "memory"
-	},
 	"edit_image": {
 		"mode": "async",
 		"resource": "gpu"
@@ -264,10 +260,6 @@
 	"list_directory": {
 		"mode": "wait",
 		"resource": "files"
-	},
-	"list_memories": {
-		"mode": "wait",
-		"resource": "memory"
 	},
 	"list_playbooks": {
 		"mode": "wait"
@@ -781,16 +773,20 @@
 		"mode": "wait"
 	},
 	"memory_graph": {
-		"mode": "wait"
+		"mode": "wait",
+		"waitOnly": true
 	},
 	"memory_query": {
-		"mode": "wait"
+		"mode": "wait",
+		"waitOnly": true
 	},
 	"memory_record": {
-		"mode": "wait"
+		"mode": "wait",
+		"waitOnly": true
 	},
 	"memory_vocabulary": {
-		"mode": "wait"
+		"mode": "wait",
+		"waitOnly": true
 	},
 	"notify_user": {
 		"mode": "async"
@@ -971,10 +967,6 @@
 		"mode": "async",
 		"resource": "identity"
 	},
-	"query_memory_ids": {
-		"mode": "wait",
-		"resource": "memory"
-	},
 	"read_chat_messages": {
 		"mode": "wait"
 	},
@@ -991,10 +983,6 @@
 	},
 	"read_url": {
 		"mode": "wait"
-	},
-	"remember_memory": {
-		"mode": "async",
-		"resource": "memory"
 	},
 	"repeat": {
 		"mode": "async"
@@ -1027,10 +1015,6 @@
 	"scratchpad_write": {
 		"mode": "async",
 		"resource": "scratchpad"
-	},
-	"search_memories": {
-		"mode": "wait",
-		"resource": "memory"
 	},
 	"search_previous_chats": {
 		"mode": "wait"
@@ -1088,10 +1072,6 @@
 	},
 	"transcribe_audio": {
 		"mode": "wait"
-	},
-	"update_memory": {
-		"mode": "async",
-		"resource": "memory"
 	},
 	"view_image": {
 		"mode": "wait"

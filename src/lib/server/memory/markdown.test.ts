@@ -29,8 +29,11 @@ function settings(collection: string): Settings {
 }
 
 describe("Clara Markdown memory integration", () => {
-	it("keeps Mem0 as default and constructs the new backend only when explicitly selected", () => {
-		expect(createMemoryStore({ ...markdownSettings, memoryStore: {} }).backend).toBe("mem0")
+	it("requires explicit Markdown selection without changing stored settings", () => {
+		expect(() => createMemoryStore({ ...markdownSettings, memoryStore: {} })).toThrow("Select Markdown files")
+		expect(() => markdownMemoryEngine({ ...markdownSettings, memoryStore: { backend: "mem0" } })).toThrow(
+			"Select Markdown files",
+		)
 		expect(createMemoryStore(markdownSettings)).toBeInstanceOf(MarkdownMemoryStore)
 	})
 
@@ -165,7 +168,7 @@ describe("Clara Markdown memory integration", () => {
 			expect(updated).not.toContain("Private normal value")
 			expect(updated).not.toContain("Private legacy value")
 		})
-		expect(await memoryVocabularyContext({ ...config, memoryStore: {} })).toBeNull()
+		expect(await memoryVocabularyContext({ ...config, memoryStore: {} })).toContain("Select Markdown files")
 	})
 
 	it("uses an explicit HTTP embedding service only for semantic recall, caches documents and exposes fallback honestly", async () => {

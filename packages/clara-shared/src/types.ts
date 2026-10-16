@@ -585,7 +585,7 @@ export interface DeviceSettings {
 	 */
 	pipe?: { enabled?: boolean; port?: number }
 	memoryStore?: {
-		/** Absent keeps existing storage. Switching does not migrate any records. */
+		/** Explicit Markdown selection is required. mem0 is retained only to read old settings. No automatic migration. */
 		backend?: "mem0" | "markdown"
 		mem0?: {
 			userId?: string

@@ -6,47 +6,47 @@ scratchpad work. Each has its own owner and retrieval path.
 ## Semantic store and scope
 
 [MemoryStore](../src/lib/server/memory/store.ts) is the application boundary.
-The default [factory](../src/lib/server/memory/factory.ts) instantiates Mem0 and
-caches it by normalized configuration; a changed configuration disposes the old
-store asynchronously. Default storage is PostgreSQL/pgvector, collection and
-database `clara_memories`, memory `user_id` `clara`.
+The [factory](../src/lib/server/memory/factory.ts) requires an explicitly selected
+`memoryStore.backend: "markdown"` and caches the store by normalized configuration.
+A changed configuration disposes the old store asynchronously. The standalone Go
+engine serves both ordinary memory and legacy capture. See [Markdown memory
+engine](markdown-memory-engine.md) for adapters, scopes, native tools, and the build dependency.
 
-An explicitly selected `memoryStore.backend: "markdown"` uses the standalone Go
-engine for both ordinary memory and legacy capture. It is staged, not the default;
-no records are imported automatically and activation/deployment await a separate
-transition plan. See [Markdown memory engine](markdown-memory-engine.md) for its
-adapters, scopes, native tools, and build dependency.
+Mem0 and unspecified backend settings remain readable for configuration recovery,
+but memory operations return a setup error instead of falling back to Mem0.
+Select **Markdown files** in **Settings > Memory** to enable storage. Selecting a
+backend does not import, migrate or modify existing records.
 
 That memory scope is shared by default, independently of local profile IDs.
 Changing `memoryStore.mem0.userId` or the collection can make a different subset
 visible without deleting the original records. Diagnose apparent missing memory
-by checking effective configuration, collection, backing rows, and filter scope
+by checking effective configuration, collection, record files, and filter scope
 before attempting repair. Defaults/precedence are in
 [Mem0 config](../src/lib/server/memory/mem0/config.ts) and [configuration](configuration.md).
-Inference defaults off and Mem0 history defaults disabled. Embeddings default to
+Embeddings default to
 `ibm-granite/granite-embedding-311m-multilingual-r2`, 768 dimensions, at
 `http://127.0.0.1:18200/v1`. All Core retrieval/indexing paths use the shared
 [embeddings client](../src/lib/server/embeddings.ts).
 
 ## Storing and querying
 
-Tools are `remember_memory`, `search_memories`, `list_memories`,
-`query_memory_ids`, `update_memory`, and `delete_memory`. Content, tags, and
-metadata remain separate fields. Deduplication scopes stable metadata such as
-domain/subject independently from the metadata saved with a memory. Reinforcement
-updates an existing match rather than creating duplicate knowledge.
+The model-facing interface is `memory_record`, `memory_query`,
+`memory_vocabulary`, and `memory_graph`. These tools require the selected Markdown
+backend and wait for completion; asynchronous overrides are rejected. See
+[the tool reference](tools.md#memory-tools).
 
-`list_memories` returns up to 50 full records per page (default 50). The summary
-and leading result fields distinguish `returned` from the total matching count.
-Continue with `offset=next_offset`, keeping the same filters and limit; a null
-`next_offset` ends the listing. Supply an earlier offset to revisit a page.
-Page sizes outside 1–50 and invalid offsets are rejected.
+Creation saves a new record directly without semantic deduplication. Explicit
+patches and deletes require the hash of the version Clara read. Generic writes
+are limited to ordinary memories; verified legacy capture keeps its own playbook.
 
-`query_memory_ids` is a deterministic parameterized JSONB index query that returns
-only an array of IDs. It supports text fields, tag inclusion/exclusion, structured
-where operators, date bounds, sort, limit, and offset. See [the tool reference](tools.md#memory-tools).
-It specifically depends on the pgvector/Postgres payload contract, unlike the
-abstract semantic search API.
+Queries default to 50 candidates per page (maximum 50). Results distinguish the
+returned page count from the total matching count and place navigation metadata
+before candidates. Continue with `query.offset=next_offset`, keeping collection,
+mode, filters and limit unchanged. Null ends the listing; earlier offsets revisit
+previous pages. Complete records are read separately by selected IDs.
+
+The former ordinary-memory tools are retired. Shared storage APIs and internal
+callers retain the adapter, including their existing deduplication policy.
 
 HTTP `/api/memory` supports list/create/read/update/delete, dedup-store,
 reinforcement, and stats. `content` or `memory` supplies text; optional `tags`

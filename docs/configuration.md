@@ -89,23 +89,20 @@ Sources: [repeat detector](../src/lib/server/llm/repetition-guard.ts) and
 
 ## Memory and embeddings
 
-`memoryStore.backend` selects `mem0` (the default when absent) or the staged
-`markdown` engine for both ordinary memory and legacy capture. Switching does
-not import or migrate data. Keep the current setting until the migration and
-activation plan is agreed. See [engine integration](markdown-memory-engine.md).
+`memoryStore.backend` must explicitly select `markdown` for ordinary memory and
+legacy capture. Choose **Markdown files** in **Settings > Memory**. Missing or old
+`mem0` selections remain readable for editing, but operations report that storage
+is unavailable; there is no implicit Mem0 fallback. Switching does not import or
+migrate records. See [engine integration](markdown-memory-engine.md).
 
-`memoryStore.mem0` supplies backend settings. Environment fallbacks include
-`MEM0_USER_ID`, `MEM0_COLLECTION`, `MEM0_VECTOR_STORE_PROVIDER`,
-`MEM0_EMBEDDER_PROVIDER`, `MEM0_LLM_PROVIDER`, `MEM0_DISABLE_HISTORY`, and `MEM0_INFER`.
-`MEM0_EMBEDDING_BASE_URL`, `MEM0_EMBEDDING_API_KEY`, `MEM0_EMBEDDING_MODEL`, and
-`MEM0_EMBEDDING_DIMS` configure embeddings. `MEM0_LLM_BASE_URL`, `MEM0_LLM_API_KEY`,
-and `MEM0_LLM_MODEL` configure memory inference separately from chat.
-
-Postgres fallbacks are `MEM0_PGVECTOR_HOST`, `MEM0_PGVECTOR_PORT`,
-`MEM0_PGVECTOR_DATABASE`, `MEM0_PGVECTOR_USER`, and `MEM0_PGVECTOR_PASSWORD`.
-`OPENAI_API_KEY` is a fallback for adapter API keys. Defaults and precedence are
-in [Mem0 config](../src/lib/server/memory/mem0/config.ts) and
-[embeddings.ts](../src/lib/server/embeddings.ts). See [memory](memory.md) before
+`memoryStore.mem0` remains the configuration envelope for memory scope, collection,
+embedding settings and duplicate threshold. `MEM0_USER_ID` and `MEM0_COLLECTION`
+provide scope/collection fallbacks. `MEM0_EMBEDDING_BASE_URL`,
+`MEM0_EMBEDDING_API_KEY`, `MEM0_EMBEDDING_MODEL`, and `MEM0_EMBEDDING_DIMS`
+configure embeddings; `OPENAI_API_KEY` is an API-key fallback. Old vector-store and
+LLM-inference options are preserved in saved settings but do not enable Mem0.
+Defaults and precedence are in [configuration normalization](../src/lib/server/memory/mem0/config.ts)
+and [embeddings.ts](../src/lib/server/embeddings.ts). See [memory](memory.md) before
 changing scope, collection, dimensions, or model.
 
 ## Tools and instruction overlays

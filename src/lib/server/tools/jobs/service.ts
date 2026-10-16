@@ -10,7 +10,7 @@ import { ToolJobExecutor } from "./executor"
 import { type ToolJob, type JobOwner } from "./store"
 import { normalizeOutcome, externalJobs } from "./outcome"
 import type { ToolResult } from "../types"
-import type { ExecutionMode } from "../execution-policy"
+import { resolveExecutionMode, type ExecutionMode } from "../execution-policy"
 import { errorMessage } from "@clara/shared"
 import { isCoordinatorTool, workflowNames } from "../workflows/spec"
 import { getSessionGoal } from "../../chat/goals"
@@ -93,6 +93,7 @@ export async function dispatchToolJob(input: {
 	execute?: (signal: AbortSignal) => Promise<string | ToolResult>
 }): Promise<ToolResult> {
 	input.signal?.throwIfAborted()
+	resolveExecutionMode(input.name, input.args, { mode: input.mode })
 	if (input.owner.userId !== currentUserId()) throw new Error("Tool job owner does not match the execution context")
 	const executor = getToolJobExecutor()
 	const job = executor.store.create(input)

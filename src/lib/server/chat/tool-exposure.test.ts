@@ -47,6 +47,80 @@ const searchServer: MCPServerConfig = {
 }
 
 describe("run-scoped tool exposure", () => {
+	it("keeps verified capture helpers out of model discovery while the capture playbook remains available", async () => {
+		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+		for (const name of ["legacy_memory_prepare", "legacy_memory_store"]) {
+			expect(inventory(exposure)).not.toContain(name)
+			expect(searchResult(await exposure.execute("tool_search", { query: name })).tools).toEqual([])
+			await expect(exposure.dispatch!(name, {}, "capture", { runId: "run", workspace: "/tmp" })).rejects.toThrow(
+				"Unknown or unavailable tool",
+			)
+		}
+		expect(inventory(exposure)).toContain("run_playbook")
+	})
+	it.each([
+		["list memories", "memory_query"],
+		["search memories", "memory_query"],
+		["store memory", "memory_record"],
+		["save memory", "memory_record"],
+		["remember memory", "memory_record"],
+		["update memory", "memory_record"],
+		["edit memory", "memory_record"],
+		["delete memory", "memory_record"],
+		["conversation note", "conversation_memory_write"],
+	])("discovers the canonical memory tool for %s", async (query, name) => {
+		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+		const result = searchResult(await exposure.execute("tool_search", { query }))
+		expect(result.status).toBe("matched")
+		expect(result.tools[0].name).toBe(name)
+		expect(names(exposure.visibleTools())).toContain(name)
+	})
+	it.each([
+		"remember_memory",
+		"search_memories",
+		"list_memories",
+		"query_memory_ids",
+		"update_memory",
+		"delete_memory",
+	])("does not advertise or execute the retired %s contract, even with a saved common-tool entry", async (name) => {
+		const exposure = createRunToolExposure({
+			mcpLease: lease({}),
+			mcpServers: [],
+			permissionScope: {
+				profile: "chat",
+				settings: {
+					toolPermissions: {
+						profiles: {
+							chat: {
+								default: "allow",
+								tools: { [name]: "allow" },
+								common: [name],
+							},
+						},
+					},
+				},
+			},
+		})
+		expect(inventory(exposure)).not.toContain(name)
+		expect(names(exposure.visibleTools())).not.toContain(name)
+		const result = searchResult(await exposure.execute("tool_search", { query: name }))
+		expect(result.tools.map((tool) => tool.name)).not.toContain(name)
+		await expect(exposure.dispatch!(name, {}, "retired", { runId: "run", workspace: "/tmp" })).rejects.toThrow(
+			"Unknown or unavailable tool",
+		)
+	})
+	it.each(["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])(
+		"rejects async dispatch of %s before executing a memory operation",
+		async (name) => {
+			const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
+			await expect(
+				exposure.dispatch!(name, { _execution: { mode: "async" } }, "async", {
+					runId: "run",
+					workspace: "/tmp",
+				}),
+			).rejects.toThrow("requires wait execution")
+		},
+	)
 	it("exposes working memory and separate scratchpad tools immediately in a persistent chat, respecting denied tools", () => {
 		const exposure = createRunToolExposure({
 			toolContext: { sessionId: "chat" },

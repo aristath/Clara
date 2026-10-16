@@ -2,7 +2,7 @@ import { serializePlaybookInputs, type PlaybookInputs } from "@clara/shared"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { runOrchestrator, type OrchestratorCheckpoint, type OrchestratorRuntime } from "./orchestrator-runner"
 import { createStepControl } from "./step-control"
 import { decodePlaybookResult } from "./result"
@@ -11,6 +11,7 @@ import { getPlaybook } from "./definitions"
 import { chatStore } from "../chat/file-store.ts"
 import { runWithUserContext, userDataDir } from "../core/users.ts"
 import { legacyMemoriesDirectory, memoryId } from "../legacy/store.ts"
+import { markdownMemoryEngine } from "../memory/markdown-config"
 import type { ToolResult } from "../tools/types"
 import { getBuiltinToolCatalog } from "../tools/registry"
 import type OpenAI from "openai"
@@ -26,6 +27,11 @@ vi.mock("./llm-tokens", () => ({
 		throw new Error("Capture must not call an LLM")
 	},
 }))
+
+beforeEach(async () => {
+	const settings = await import("../core/settings")
+	vi.spyOn(settings, "loadSettings").mockResolvedValue({ memoryStore: { backend: "markdown" } } as never)
+})
 
 const playbookDir = join(process.cwd(), "data", "playbooks", "capture-legacy-memory")
 afterEach(() => {
@@ -69,7 +75,26 @@ async function capture(
 }
 
 describe("bundled legacy memory capture", () => {
-	it("saves completed content with no inference through either storage backend", async () => {
+	it.each([undefined, "mem0"] as const)(
+		"refuses capture without Markdown selection (%s), without falling back to the original writer",
+		async (backend) => {
+			const settings = await import("../core/settings")
+			vi.spyOn(settings, "loadSettings").mockResolvedValue({ memoryStore: { backend } } as never)
+			const runId = randomUUID()
+			await expect(
+				capture(
+					{ account: "Original account", metadata: { title: "Example", memory: "A standalone memory." } },
+					runId,
+				),
+			).rejects.toThrow("Select Markdown files in Settings > Memory")
+			expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(runId)}.md`))).toBe(false)
+			expect(existsSync(join(userDataDir(), "legacy", "memory-engine", "records", `${memoryId(runId)}.md`))).toBe(
+				false,
+			)
+		},
+	)
+
+	it("saves completed content with no inference through the selected Markdown backend", async () => {
 		const settings = await import("../core/settings")
 		vi.spyOn(settings, "loadSettings").mockResolvedValue({ memoryStore: { backend: "markdown" } } as never)
 		const id = randomUUID(),
@@ -125,6 +150,7 @@ describe("bundled legacy memory capture", () => {
 		const memory = await import("../memory/context")
 		const registry = await import("../tools/registry")
 		vi.spyOn(settings, "loadSettings").mockResolvedValue({
+			memoryStore: { backend: "markdown" },
 			defaultModel: "fixture",
 			llmBaseUrl: "http://fixture.invalid/v1",
 			llmApiKey: "fixture",
@@ -386,14 +412,20 @@ describe("bundled legacy memory capture", () => {
 			metadata: { title: "Original title", memory: "Aristeidis remembers the exact source." },
 		}
 		await expect(capture(inputs, runId, checkpoint)).rejects.toThrow(/Crash after storage/)
-		const path = join(legacyMemoriesDirectory(), `${memoryId(runId)}.md`)
+		const path = join(
+			markdownMemoryEngine({ memoryStore: { backend: "markdown" } } as never, "legacy").root,
+			"records",
+			`${memoryId(runId)}.md`,
+		)
 		const savedBeforeRecovery = readFileSync(path, "utf8")
 		const receipt = await capture(inputs, runId, checkpoint)
 		expect(receipt.data).toMatchObject({ id: memoryId(runId), title: "Original title", replayed: true })
 		expect(readFileSync(path, "utf8")).toBe(savedBeforeRecovery)
-		expect(readdirSync(legacyMemoriesDirectory()).filter((name) => name.startsWith(memoryId(runId)))).toHaveLength(
-			1,
-		)
+		expect(
+			readdirSync(
+				join(markdownMemoryEngine({ memoryStore: { backend: "markdown" } } as never, "legacy").root, "records"),
+			).filter((name) => name.startsWith(memoryId(runId))),
+		).toHaveLength(1)
 		await capture(inputs, runId, checkpoint)
 	})
 	it("saves identical accounts from separate runs and routes each user to their own collection", async () => {
@@ -416,8 +448,8 @@ describe("bundled legacy memory capture", () => {
 				runId,
 			),
 		)
-		expect(one.data!.path).toContain("/users/legacy-caller-one/legacy/memories/")
-		expect(two.data!.path).toContain("/users/legacy-caller-two/legacy/memories/")
+		expect(one.data!.path).toContain("/users/legacy-caller-one/legacy/memory-engine/records/")
+		expect(two.data!.path).toContain("/users/legacy-caller-two/legacy/memory-engine/records/")
 		expect(two.data!.id).not.toBe(one.data!.id)
 		const three = await runWithUserContext("legacy-caller-one", () =>
 			capture({

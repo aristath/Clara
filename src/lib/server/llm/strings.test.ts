@@ -14,10 +14,10 @@ describe("LLM strings", () => {
 				.filter((tool) => tool.type === "function")
 				.map((tool) => [tool.function.name, tool]),
 		)
-		expect(byName.get("remember_memory")?.function.description).toBe(llmString("tools.remember_memory.description"))
-		const properties = byName.get("remember_memory")?.function.parameters?.properties as Record<string, unknown>
-		expect(properties.content).toMatchObject({
-			description: llmString("tools.remember_memory.parameters.content.description"),
+		expect(byName.get("memory_record")?.function.description).toBe(llmString("tools.memory_record.description"))
+		const properties = byName.get("memory_record")?.function.parameters?.properties as Record<string, unknown>
+		expect(properties.record).toMatchObject({
+			description: llmString("tools.memory_record.parameters.record.description"),
 		})
 		expect(properties.event_at).toBeUndefined()
 	})

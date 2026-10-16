@@ -7,6 +7,20 @@ afterEach(() => {
 })
 
 describe("image tools", () => {
+	it("retains capture helpers for playbook execution without exposing them to the model", async () => {
+		const visible = getBuiltinToolDefinitions({ modelFacing: true }).map((tool) =>
+			tool.type === "function" ? tool.function.name : "",
+		)
+		for (const name of ["legacy_memory_prepare", "legacy_memory_store"]) {
+			expect(visible).not.toContain(name)
+			expect(getBuiltinToolCatalog().some((tool) => tool.name === name)).toBe(true)
+		}
+		expect(await callBuiltinTool("legacy_memory_prepare", { account: "A personal account." })).toMatchObject({
+			ok: true,
+			data: { accounts: [{ text: "A personal account." }] },
+		})
+	})
+
 	it("describes every speech argument independently, including conditional requirements", () => {
 		const tool = getBuiltinToolDefinitions().find(
 			(tool) => tool.type === "function" && tool.function.name === "generate_speech",
@@ -44,12 +58,14 @@ describe("image tools", () => {
 		expect(names).not.toContain("list_chat_memory_review_candidates")
 		expect(names).not.toContain("mark_chat_memory_reviewed")
 		expect(names).toContain("scratchpad_read")
-		expect(names).toContain("remember_memory")
-		expect(names).toContain("search_memories")
-		expect(names).toContain("list_memories")
-		expect(names).toContain("query_memory_ids")
-		expect(names).toContain("update_memory")
-		expect(names).toContain("delete_memory")
+		for (const name of ["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])
+			expect(names).toContain(name)
+		expect(names).not.toContain("remember_memory")
+		expect(names).not.toContain("search_memories")
+		expect(names).not.toContain("list_memories")
+		expect(names).not.toContain("query_memory_ids")
+		expect(names).not.toContain("update_memory")
+		expect(names).not.toContain("delete_memory")
 		expect(names).toContain("list_playbooks")
 		expect(names).toContain("run_playbook")
 		expect(names).not.toContain("remember_working_memory")

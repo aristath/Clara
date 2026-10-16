@@ -125,70 +125,51 @@ unknown enums, and unmet dependencies.
 
 ## Memory Tools
 
-`remember_memory`, `search_memories`, `list_memories`, `update_memory`, and
-`delete_memory` operate through the configured memory backend.
+Clara exposes one Markdown memory interface. All four tools require `wait`
+execution: they return the completed result, and an explicit async override is
+rejected. The runtime advertises only `wait` for their execution mode.
 
-`list_memories` defaults to 50 records and accepts `limit` (1–50) and a nonnegative
-integer `offset` (default 0). Results put `total`, `returned`, `offset`, `limit`,
-and `next_offset` before the memory bodies. Follow `next_offset` with the same
-filters and limit; null means no further page. Earlier offsets revisit previous
-pages. The summary reports the page count separately from the total matching
-count, including for an empty or out-of-range page. Invalid pagination is rejected.
+- `memory_record` reads selected complete records or creates, patches and deletes
+  ordinary memories. Creation saves directly without semantic deduplication.
+  Patch/delete require the hash from the record Clara inspected.
+- `memory_query` lists or searches compact candidates using structured taxonomy
+  filters or lexical, semantic and hybrid ranking. Read selected IDs with
+  `memory_record` when complete content is needed.
+- `memory_vocabulary` returns taxonomy names, or paginated values and record
+  counts for an explicitly requested taxonomy.
+- `memory_graph` traverses explicit links and taxonomy references.
 
-`remember_memory` accepts optional `dedup_filters` for durable memories. These
-filters scope duplicate detection independently from the metadata that will be
-stored with the memory. Use metadata field names with string values for exact
-matches; `tags` may be a string array.
+`memory_query` defaults to 50 candidates per page, with `query.limit` from 1 to
+50 and nonnegative `query.offset` (default 0). The result puts `total`, `returned`,
+`offset`, `limit` and `next_offset` before candidate bodies. Follow `next_offset`
+with the same collection, mode, filters and limit; null means the last page.
+Earlier offsets revisit previous pages. Invalid pagination is rejected.
 
-Time-based facts do not belong in memory tools. Reminders, dated logs,
-birthdays, medication schedules, and date-range questions should use
-`event_item_add`, `event_item_change`, `event_item_remove`, `event_item_show`,
-and `event_query`.
+All four tools select `collection: "normal"` (default) or `"legacy"`. The legacy
+collection is read-only through generic tools; verified accounts are saved by
+`capture-legacy-memory`. Taxonomy names are refreshed in context, while entries
+are fetched only when requested. Ranked results do not establish completeness.
+See [the engine integration](markdown-memory-engine.md#native-tools-and-model-context).
 
-`query_memory_ids` is the deterministic memory-index lookup tool. It queries the
-Mem0 pgvector/Postgres store directly with parameterized JSONB filters and
-returns only a raw JSON array of memory IDs. It does not return content, counts,
-metadata, tags, or any wrapper text, because the result is meant to stay small
-enough for follow-up recall steps.
-
-Supported query knobs:
-
-| Parameter     | Meaning                                                                              |
-| ------------- | ------------------------------------------------------------------------------------ |
-| `text`        | Optional case-insensitive text match                                                 |
-| `text_fields` | Top-level payload fields searched by `text`; defaults to `data` and `textLemmatized` |
-| `tags_all`    | Every listed tag must be present                                                     |
-| `tags_any`    | At least one listed tag must be present                                              |
-| `tags_none`   | None of the listed tags may be present                                               |
-| `where`       | Structured top-level payload filters                                                 |
-| `date_field`  | Field used by `date_from` and `date_to`; defaults to `as_of`                         |
-| `date_from`   | Inclusive lower bound for the date field                                             |
-| `date_to`     | Inclusive upper bound for the date field                                             |
-| `sort`        | Ordered list of payload fields and directions                                        |
-| `limit`       | Optional maximum number of IDs; omit to return all matches                           |
-| `offset`      | Optional number of matches to skip                                                   |
-
-`where` filters support `eq`, `ne`, `contains`, `starts_with`, `ends_with`,
-`gt`, `gte`, `lt`, `lte`, `exists`, `not_exists`, `in`, and `not_in`.
-
-Example:
+Example structured query:
 
 ```json
 {
-  "tags_all": ["CAT.3750.AS"],
-  "where": [{ "field": "kind", "op": "eq", "value": "research-summary" }],
-  "sort": [
-    { "field": "as_of", "direction": "desc" },
-    { "field": "updatedAt", "direction": "desc" }
-  ]
+  "collection": "normal",
+  "query": {
+    "all": [{ "taxonomy": "domain", "op": "eq", "value": { "type": "text", "text": "garden" } }],
+    "limit": 50,
+    "offset": 0
+  }
 }
 ```
 
-Example result:
-
-```json
-["2abdcd7a-ef2e-483a-938d-5d3718332dfc", "7dbdc4f0-0bdf-4a84-890c-c48d050bdeb4"]
-```
+The former six ordinary-memory tool contracts have been retired rather than
+aliased. Existing workflow definitions must use the native tools. The shared
+storage adapter remains for the memory UI, HTTP APIs, automatic recall and
+internal callers; retiring model-facing wrappers does not remove those APIs.
+Reminders and calendar operations use the Events/Todos tools; remembered facts
+may carry typed time values.
 
 ## URL reading and scratchpad
 

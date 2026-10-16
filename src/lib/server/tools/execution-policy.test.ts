@@ -56,6 +56,24 @@ it("coerces documented representations before resolving the conditional mode", (
 	expect(resolveExecutionMode("himalaya_message_compose", args, {})).toBe("async")
 })
 
+it.each(["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])(
+	"requires wait execution for %s and advertises only the supported mode",
+	(name) => {
+		expect(resolveExecutionMode(name, {}, {})).toBe("wait")
+		expect(resolveExecutionMode(name, {}, { mode: "wait", depends_on: ["prerequisite"] })).toBe("wait")
+		expect(() => resolveExecutionMode(name, {}, { mode: "async" })).toThrow("requires wait execution")
+		const definition = getBuiltinToolDefinitions().find((d) => d.type === "function" && d.function.name === name)!
+		const exposed = executionDefinition(definition)
+		if (exposed.type !== "function") throw new Error("Expected a function tool")
+		expect(exposed.function.description).toContain("wait only")
+		const properties = exposed.function.parameters!.properties as Record<
+			string,
+			{ properties: { mode: { enum: string[] } } }
+		>
+		expect(properties._execution.properties.mode.enum).toEqual(["wait"])
+	},
+)
+
 it.each([
 	[
 		"foreach",

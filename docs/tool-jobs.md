@@ -19,6 +19,10 @@ validation. Defaults are tool-specific and may depend on arguments. Unclassified
 tools default to wait. Email draft composition differs from sending/saving;
 output-file operations may detach. Read the policy and schema before relying on a default.
 
+The four native memory tools declare `waitOnly` in the shared execution policy.
+Their schemas allow only `wait`, and both model dispatch and job admission reject
+an explicit async request before creating a job.
+
 Wait returns the completed result and permits a dependent reasoning step.
 For `run_playbook`, completion means the durable playbook finished, with its
 final output, not merely that it entered the queue. Async

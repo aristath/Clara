@@ -7,7 +7,7 @@ import { markdownMemoryEnabled, markdownMemoryEngine } from "./markdown-config"
 export async function memoryVocabularyContext(settings?: Settings, signal?: AbortSignal): Promise<string | null> {
 	try {
 		const effective = settings ?? (await loadSettings())
-		if (!markdownMemoryEnabled(effective)) return null
+		if (!markdownMemoryEnabled(effective)) return llmString("memory.backend.unconfigured")
 		const vocabularies = await Promise.all(
 			(["normal", "legacy"] as const).map(async (collection) => {
 				const result = await markdownMemoryEngine(effective, collection).run("taxonomies", undefined, {

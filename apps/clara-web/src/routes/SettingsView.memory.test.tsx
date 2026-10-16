@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { afterEach, expect, it, vi } from "vitest"
+import type { Identity, Settings } from "@clara/shared"
+import { renderUi, type RenderResult } from "@/test/render"
+import { clara } from "../client"
+import { SettingsView } from "./SettingsView"
+
+let view: RenderResult | undefined
+
+afterEach(() => {
+	view?.unmount()
+	vi.restoreAllMocks()
+})
+
+it.each([undefined, "mem0", "markdown"] as const)(
+	"preserves backend %s until Markdown is explicitly selected, without discarding scope or legacy settings",
+	async (backend) => {
+		const settings: Settings = {
+			llmBaseUrl: "http://localhost/v1",
+			llmApiKey: "local",
+			defaultModel: "model",
+			mcpServers: [],
+			contextSize: 0,
+			workspace: "/tmp",
+			memoryStore: {
+				backend,
+				mem0: {
+					userId: "test-scope",
+					collectionName: "test-collection",
+					embeddingModel: "test-embedding",
+					vectorStoreProvider: "pgvector",
+					vectorStoreConfig: { host: "old-host", custom: "preserved" },
+				},
+			},
+		}
+		vi.spyOn(clara.settings, "get").mockResolvedValue(settings)
+		vi.spyOn(clara.identity, "get").mockResolvedValue({ soul: "", user: "", versions: {} } as Identity)
+		vi.spyOn(clara.autonomy.heartbeat, "get").mockResolvedValue({
+			content: "",
+			filename: "HEARTBEAT.md",
+			maxBytes: 32768,
+		})
+		vi.spyOn(clara.health, "get").mockResolvedValue({ llm: { models: ["model"] } })
+		vi.spyOn(clara.tools, "catalog").mockResolvedValue({ profiles: [], tools: [] })
+		const save = vi.spyOn(clara.settings, "saveDevice").mockResolvedValue({ ok: true })
+		vi.spyOn(clara.settings, "saveUserPreferences").mockResolvedValue({ ok: true })
+		vi.spyOn(clara.identity, "save").mockResolvedValue({ ok: true, versions: {} })
+		vi.spyOn(clara.autonomy.heartbeat, "save").mockResolvedValue({ ok: true })
+		const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+		view = await renderUi(
+			<QueryClientProvider client={queryClient}>
+				<SettingsView />
+			</QueryClientProvider>,
+		)
+		await settle()
+		const selector = view.container.querySelector<HTMLSelectElement>("select")!
+		expect(selector.value).toBe(backend ?? "")
+		expect([...selector.options].find((option) => option.value === "mem0")?.disabled).toBe(true)
+		expect(view.container.textContent?.includes("Memory storage is unavailable")).toBe(backend !== "markdown")
+		const saveButton = [...view.container.querySelectorAll("button")].find(
+			(button) => button.textContent === "Save",
+		)!
+		editWorkspace(view.container, "/tmp/first-edit")
+		act(() => saveButton.click())
+		await settle()
+		expect(save.mock.calls[0][0].memoryStore?.backend).toBe(backend)
+
+		act(() => {
+			selector.value = "markdown"
+			selector.dispatchEvent(new Event("change", { bubbles: true }))
+		})
+		expect(view.container.textContent).not.toContain("Memory storage is unavailable")
+		expect(view.container.textContent).not.toContain("PGVector")
+		editWorkspace(view.container, "/tmp/second-edit")
+		act(() => saveButton.click())
+		await settle()
+		expect(save.mock.calls.at(-1)?.[0].memoryStore).toMatchObject({
+			backend: "markdown",
+			mem0: {
+				userId: "test-scope",
+				collectionName: "test-collection",
+				embeddingModel: "test-embedding",
+				vectorStoreConfig: { host: "old-host", custom: "preserved" },
+			},
+		})
+	},
+)
+
+async function settle() {
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 10))
+	})
+}
+
+function editWorkspace(container: HTMLElement, value: string) {
+	const label = [...container.querySelectorAll("label")].find((entry) => entry.textContent === "Workspace")!
+	const input = document.getElementById(label.htmlFor) as HTMLInputElement
+	// eslint-disable-next-line @typescript-eslint/unbound-method -- native setter drives React input events
+	const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!
+	act(() => {
+		setter.call(input, value)
+		input.dispatchEvent(new Event("input", { bubbles: true }))
+	})
+}

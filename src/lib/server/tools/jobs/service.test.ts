@@ -86,6 +86,50 @@ async function settle() {
 	await new Promise((done) => setTimeout(done, 0))
 }
 
+it.each(["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])(
+	"rejects direct async admission for %s before creating a job",
+	async (name) => {
+		await expect(
+			service.dispatchToolJob({
+				name,
+				args: {},
+				callId: "memory",
+				mode: "async",
+				owner,
+				resources: [],
+				dependencies: [],
+			}),
+		).rejects.toThrow("requires wait execution")
+		expect(service.getToolJobExecutor().store.list()).toEqual([])
+		expect(mocks.execute).not.toHaveBeenCalled()
+	},
+)
+
+it("waits for a memory operation to finish and returns its result instead of an accepted receipt", async () => {
+	let completed = false
+	const waiting = service
+		.dispatchToolJob({
+			name: "memory_record",
+			args: { action: "create", record: { title: "A memory" } },
+			callId: "memory",
+			mode: "wait",
+			owner,
+			resources: [],
+			dependencies: [],
+		})
+		.then((result) => {
+			completed = true
+			return result
+		})
+	await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalledOnce())
+	expect(completed).toBe(false)
+	resolve({ ok: true, text: "Memory saved.", data: { id: "saved-memory" } })
+	const result = await waiting
+	expect(result).toMatchObject({ ok: true, text: "Memory saved.", data: { id: "saved-memory" } })
+	expect(result.execution).toBeUndefined()
+	expect(service.getToolJobExecutor().store.list()[0].status).toBe("succeeded")
+})
+
 it("holds goal-owned queued work while paused and starts the same job after resume", async () => {
 	const goals = new GoalStore(getToolJobStore())
 	const goal = goals.create("chat", "Task", "Verified")
