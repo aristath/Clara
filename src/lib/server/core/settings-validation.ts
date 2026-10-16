@@ -202,6 +202,7 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		result.pipe = pipe
 	}
 	if (isRecord(input.memoryStore)) {
+		// Retain legacy settings for editing; runtime operations require explicit Markdown selection.
 		const backend = input.memoryStore.backend
 		if (backend !== undefined && backend !== "mem0" && backend !== "markdown")
 			throw new Error("memoryStore.backend must be mem0 or markdown")

@@ -96,6 +96,17 @@ describe("Markdown memory tools", () => {
 		}
 	})
 
+	it.each([
+		{ limit: 0 },
+		{ limit: 51 },
+		{ limit: 1.5 },
+		{ offset: -1 },
+		{ offset: 1.5 },
+		{ offset: Number.MAX_SAFE_INTEGER + 1 },
+	])("rejects invalid memory query pagination: %j", async (query) => {
+		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(settings)
+		await expect(call("memory_query", { query })).rejects.toThrow(/memory_query query\.(limit|offset) must/)
+	})
 	it("pages through all matching memories across migrated scopes and supports revisiting pages", async () => {
 		const pagedSettings: Settings = {
 			...settings,
@@ -123,56 +134,70 @@ describe("Markdown memory tools", () => {
 				}
 				writeFileSync(join(records, `${id}.md`), `---\n${JSON.stringify(record)}\n---\nMemory body ${i}\n`)
 			}
-			const filters = { domain: "profile", tags: ["paging"] }
-			const first = await call("list_memories", filters)
+			const filters = {
+				all: [
+					{ taxonomy: "domain", op: "eq", value: { type: "text", text: "profile" } },
+					{ taxonomy: "tags", op: "eq", value: { type: "text", text: "paging" } },
+				],
+				sort: [{ field: "updated_at", desc: true }],
+			}
+			const page = (options: Record<string, unknown> = {}) =>
+				call("memory_query", { query: { ...filters, ...options } })
+			const first = await page()
 			expect(first.data).toMatchObject({ total: 123, returned: 50, offset: 0, limit: 50, next_offset: 50 })
-			expect(first.text).toContain("Returned 50 of 123 matching memories")
+			expect(first.text).toContain("Returned 50 of 123 matching memory candidates")
 			expect(first.text).toContain("offset=50")
 			const rendered = toolResultToText(first)
 			expect(rendered.indexOf('"next_offset":50')).toBeLessThan(rendered.indexOf("Memory body"))
-			const second = await call("list_memories", { ...filters, offset: first.data!.next_offset })
+			const second = await page({ offset: first.data!.next_offset })
 			expect(second.data).toMatchObject({ total: 123, returned: 50, offset: 50, next_offset: 100 })
-			const last = await call("list_memories", { ...filters, offset: second.data!.next_offset })
+			const last = await page({ offset: second.data!.next_offset })
 			expect(last.data).toMatchObject({ total: 123, returned: 23, offset: 100, next_offset: null })
 			expect(last.text).toContain("No more pages.")
-			const memories = [first, second, last].flatMap((page) => page.data!.memories as { memory_id: string }[])
-			expect(memories.map((memory) => memory.memory_id)).toEqual(
+			const memories = [first, second, last].flatMap((page) => page.data!.items as { id: string }[])
+			expect(memories.map((memory) => memory.id)).toEqual(
 				Array.from({ length: 123 }, (_, i) => `memory-${String(122 - i).padStart(3, "0")}`),
 			)
-			expect((await call("list_memories", { ...filters, offset: 0 })).data).toEqual(first.data)
-			expect((await call("list_memories", { ...filters, offset: 50, limit: 10 })).data).toMatchObject({
+			expect((await page({ offset: 0 })).data).toEqual(first.data)
+			expect((await page({ offset: 50, limit: 10 })).data).toMatchObject({
 				total: 123,
 				returned: 10,
 				offset: 50,
 				limit: 10,
 				next_offset: 60,
 			})
-			expect((await call("list_memories", { ...filters, offset: 500 })).data).toMatchObject({
+			expect((await page({ offset: 500 })).data).toMatchObject({
 				total: 123,
 				returned: 0,
 				next_offset: null,
-				memories: [],
+				items: [],
 			})
-			expect((await call("list_memories", { domain: "missing" })).data).toMatchObject({
+			expect(
+				(await page({ all: [{ taxonomy: "domain", op: "eq", value: { type: "text", text: "missing" } }] }))
+					.data,
+			).toMatchObject({
 				total: 0,
 				returned: 0,
 				next_offset: null,
-				memories: [],
+				items: [],
 			})
 		})
 	})
 
-	it("exposes documented blocking contracts and rejects access while the old backend is selected", async () => {
-		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue({ ...settings, memoryStore: {} })
-		for (const name of ["memory_record", "memory_query", "memory_vocabulary", "memory_graph"]) {
-			const definition = getBuiltinToolDefinitions().find(
-				(tool) => tool.type === "function" && tool.function.name === name,
-			)
-			expect(definition?.type === "function" && definition.function.description?.length).toBeGreaterThan(50)
-			expect(toolExecutionPolicy(name).mode).toBe("wait")
-			await expect(call(name, {})).rejects.toThrow("not enabled")
-		}
-	})
+	it.each([undefined, "mem0"] as const)(
+		"exposes documented blocking contracts and rejects unsupported backend %s",
+		async (backend) => {
+			vi.spyOn(settingsModule, "loadSettings").mockResolvedValue({ ...settings, memoryStore: { backend } })
+			for (const name of ["memory_record", "memory_query", "memory_vocabulary", "memory_graph"]) {
+				const definition = getBuiltinToolDefinitions().find(
+					(tool) => tool.type === "function" && tool.function.name === name,
+				)
+				expect(definition?.type === "function" && definition.function.description?.length).toBeGreaterThan(50)
+				expect(toolExecutionPolicy(name).mode).toBe("wait")
+				await expect(call(name, {})).rejects.toThrow("Select Markdown files in Settings > Memory")
+			}
+		},
+	)
 
 	it("uses indexed queries, compact hits, selected reads, CAS edits, vocabulary and references through the actual registry", async () => {
 		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(settings)
@@ -217,8 +242,15 @@ describe("Markdown memory tools", () => {
 			expect((await call("memory_graph", { id: "mary", direction: "incoming" })).data).toMatchObject({
 				total: 1,
 			})
-			expect((await call("list_memories", {})).data).toMatchObject({ total: 2 })
-			await call("update_memory", { memory_id: "native-account", metadata: { topic: "music" } })
+			expect((await call("memory_query", { query: {} })).data).toMatchObject({ total: 2 })
+			const current = await call("memory_record", { action: "read", ids: ["native-account"] })
+			const documents = current.data!.items as { hash: string }[]
+			await call("memory_record", {
+				action: "patch",
+				ids: ["native-account"],
+				expected_hash: documents[0].hash,
+				record: { taxonomies: { topic: [{ type: "text", text: "music" }] } },
+			})
 			const preserved = await call("memory_record", { action: "read", ids: ["native-account"] })
 			expect(preserved.data).toMatchObject({
 				items: [

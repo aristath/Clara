@@ -9,12 +9,6 @@ const VERBATIM_TOOLS = new Set([
 	"memory_query",
 	"memory_vocabulary",
 	"memory_graph",
-	"remember_memory",
-	"search_memories",
-	"list_memories",
-	"query_memory_ids",
-	"update_memory",
-	"delete_memory",
 ])
 
 export function expandToolArguments(

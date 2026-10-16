@@ -10,6 +10,7 @@ export interface ExecutionOptions {
 interface Policy {
 	mode: ExecutionMode | "conditional"
 	resource?: string
+	waitOnly?: boolean
 }
 
 export function toolExecutionPolicy(name: string): Policy {
@@ -45,8 +46,9 @@ export function resolveExecutionMode(
 	args: Record<string, unknown>,
 	options: ExecutionOptions,
 ): ExecutionMode {
-	if (options.mode) return options.mode
 	const policy = toolExecutionPolicy(name)
+	if (policy.waitOnly && options.mode === "async") throw new Error(`${name} requires wait execution`)
+	if (options.mode) return options.mode
 	if (policy.mode !== "conditional") return policy.mode
 	switch (name) {
 		case "himalaya_message_compose":
@@ -90,7 +92,7 @@ export function executionDefinition(definition: OpenAI.Chat.ChatCompletionTool):
 		...definition,
 		function: {
 			...fn,
-			description: `${fn.description ?? ""}\nExecution default: ${policy.mode}. Use _execution.mode=wait when the successful result or completion is needed for a dependent step. Async returns an accepted job_id immediately, not a completed action; results remain available through tool_job_status/tool_job_wait. Use _execution.depends_on for prerequisite job IDs.`,
+			description: `${fn.description ?? ""}\n${policy.waitOnly ? "Execution: wait only. The call waits for completion and returns its result; async is not supported." : `Execution default: ${policy.mode}. Use _execution.mode=wait when the successful result or completion is needed for a dependent step. Async returns an accepted job_id immediately, not a completed action; results remain available through tool_job_status/tool_job_wait.`} Use _execution.depends_on for prerequisite job IDs.`,
 			parameters: {
 				...parameters,
 				properties: {
@@ -99,7 +101,7 @@ export function executionDefinition(definition: OpenAI.Chat.ChatCompletionTool):
 						type: "object",
 						additionalProperties: false,
 						properties: {
-							mode: { type: "string", enum: ["async", "wait"] },
+							mode: { type: "string", enum: policy.waitOnly ? ["wait"] : ["async", "wait"] },
 							depends_on: { type: "array", items: { type: "string" }, maxItems: 100 },
 						},
 					},

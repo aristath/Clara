@@ -234,16 +234,13 @@ schedule: null
 --- step
 id: "query"
 type: "tool"
-tool: "query_memory_ids"
+tool: "memory_query"
 output: "json"
 ---
 
 \`\`\`json
 {
-  "tags_all": ["EXAMPLE.US"],
-  "where": [
-    { "field": "kind", "op": "eq", "value": "research-summary" }
-  ]
+  "query": { "text": "garden" }
 }
 \`\`\`
 `,
@@ -255,11 +252,10 @@ output: "json"
 				id: "query",
 				type: "tool",
 				config: {
-					tool: "query_memory_ids",
+					tool: "memory_query",
 					outputType: "json",
 					args: {
-						tags_all: ["EXAMPLE.US"],
-						where: [{ field: "kind", op: "eq", value: "research-summary" }],
+						query: { text: "garden" },
 					},
 				},
 			},

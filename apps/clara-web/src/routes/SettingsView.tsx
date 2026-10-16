@@ -7,6 +7,7 @@ import {
 	Code,
 	Group,
 	Modal,
+	NativeSelect,
 	NumberInput,
 	PasswordInput,
 	ScrollArea,
@@ -893,8 +894,24 @@ export function SettingsView() {
 						<Card className="panel settings-card">
 							<Stack gap="sm">
 								<Title order={2}>Store</Title>
+								<NativeSelect
+									label="Memory backend"
+									value={draft.memoryBackend ?? ""}
+									data={[
+										{ value: "", label: "Select a backend", disabled: true },
+										{ value: "markdown", label: "Markdown files" },
+										{ value: "mem0", label: "Mem0 (unsupported)", disabled: true },
+									]}
+									onChange={() => patch({ memoryBackend: "markdown" })}
+									description="Selecting Markdown does not migrate existing records."
+								/>
+								{draft.memoryBackend !== "markdown" && (
+									<Text c="orange" size="sm">
+										Memory storage is unavailable. Select Markdown files to enable it.
+									</Text>
+								)}
 								<TextInput
-									label="Mem0 user ID"
+									label="Memory scope"
 									value={draft.mem0UserId}
 									onChange={(event) => patch({ mem0UserId: event.currentTarget.value })}
 								/>
@@ -933,10 +950,15 @@ export function SettingsView() {
 									value={draft.mem0EmbeddingApiKey}
 									onChange={(event) => patch({ mem0EmbeddingApiKey: event.currentTarget.value })}
 								/>
-								<Mem0VectorStoreEditor
-									config={draft.mem0VectorStoreConfig}
-									onChange={patchVectorStore}
-								/>
+								{draft.memoryBackend === "mem0" && (
+									<Stack gap="sm">
+										<Text size="sm">Stored legacy configuration (inactive)</Text>
+										<Mem0VectorStoreEditor
+											config={draft.mem0VectorStoreConfig}
+											onChange={patchVectorStore}
+										/>
+									</Stack>
+								)}
 							</Stack>
 						</Card>
 					</SimpleGrid>
@@ -1783,6 +1805,7 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		memoryContextMinScore: memoryContext.minScore ?? 0.35,
 		memoryContextMaxChars: memoryContext.maxChars ?? 1600,
 		memoryContextTimeoutMs: memoryContext.timeoutMs ?? 1800,
+		memoryBackend: settings.memoryStore?.backend,
 		mem0UserId: mem0.userId ?? "user-1",
 		mem0CollectionName: mem0.collectionName ?? "clara_memories",
 		mem0VectorStoreConfig,
@@ -1854,6 +1877,7 @@ function payloadFromDraft(
 		soulUpdate: { enabled: draft.soulUpdateEnabled },
 		memoryStore: {
 			...source.memoryStore,
+			...(draft.memoryBackend ? { backend: draft.memoryBackend } : {}),
 			mem0: {
 				...(source.memoryStore?.mem0 ?? {}),
 				userId: draft.mem0UserId.trim() || "user-1",

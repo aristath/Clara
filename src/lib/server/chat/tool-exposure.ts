@@ -389,7 +389,7 @@ export function createRunToolExposure(input: {
 				syncMcpBindings()
 				const requested = new Set([...identifiers, query.trim().toLowerCase()])
 				const namedTools = [
-					...getBuiltinToolCatalog(input.toolContext),
+					...getBuiltinToolCatalog({ ...input.toolContext, modelFacing: true }),
 					...getResolvedMcpTools(input.mcpLease.handles()).map((tool) => tool.catalog),
 				].filter((tool) => requested.has(tool.name.toLowerCase()))
 				const candidates = searchToolCatalog(

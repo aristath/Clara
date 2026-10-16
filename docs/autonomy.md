@@ -123,9 +123,10 @@ conversation. The scheduler additionally emits `autonomy.started`,
 
 ## Tool
 
-The model-facing `remember_memory` tool stores memory. It requires:
-
-- `content`
+The model-facing `memory_record` tool creates ordinary memories with
+`action: "create"` and a record containing `title` and `body`. It waits for the
+completed write and does not automatically deduplicate. Use `memory_query` to
+retrieve candidates and `memory_record` to read selected complete records.
 
 For time-based facts, Clara should use the event tools instead:
 `event_item_add`, `event_item_change`, `event_item_remove`, `event_item_show`,

@@ -10,6 +10,7 @@ const baseSettings: Settings = {
 	workspace: "/tmp/assistant-test",
 	mcpServers: [],
 	memoryStore: {
+		backend: "markdown",
 		mem0: {
 			userId: "user-1",
 			embeddingDims: 768,
@@ -24,6 +25,14 @@ afterEach(() => {
 })
 
 describe("createMemoryStore", () => {
+	it.each([undefined, "mem0"] as const)("never falls back to Mem0 for backend %s", (backend) => {
+		// Check before and after caching a supported store; stale caches cannot bypass selection.
+		const unsupported = { ...baseSettings, memoryStore: { backend } }
+		expect(() => createMemoryStore(unsupported)).toThrow("Select Markdown files in Settings > Memory")
+		createMemoryStore(baseSettings)
+		expect(() => createMemoryStore(unsupported)).toThrow("Select Markdown files in Settings > Memory")
+	})
+
 	it("returns the same instance for identical config", () => {
 		const a = createMemoryStore(baseSettings)
 		const b = createMemoryStore(baseSettings)
@@ -40,7 +49,10 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore(baseSettings)
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" } },
+			memoryStore: {
+				backend: "markdown",
+				mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" },
+			},
 		})
 		expect(a).not.toBe(b)
 	})
@@ -52,7 +64,10 @@ describe("createMemoryStore", () => {
 
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" } },
+			memoryStore: {
+				backend: "markdown",
+				mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" },
+			},
 		})
 		const disposeB = vi.fn().mockResolvedValue(undefined)
 		b.dispose = disposeB
@@ -64,7 +79,10 @@ describe("createMemoryStore", () => {
 		expect(
 			createMemoryStore({
 				...baseSettings,
-				memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" } },
+				memoryStore: {
+					backend: "markdown",
+					mem0: { ...baseSettings.memoryStore?.mem0, userId: "other" },
+				},
 			}),
 		).toBe(b)
 	})
@@ -73,7 +91,10 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore(baseSettings)
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, embeddingModel: "different-model" } },
+			memoryStore: {
+				backend: "markdown",
+				mem0: { ...baseSettings.memoryStore?.mem0, embeddingModel: "different-model" },
+			},
 		})
 		expect(a).not.toBe(b)
 	})
@@ -102,7 +123,10 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore(baseSettings)
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, collectionName: "other_collection" } },
+			memoryStore: {
+				backend: "markdown",
+				mem0: { ...baseSettings.memoryStore?.mem0, collectionName: "other_collection" },
+			},
 		})
 		expect(a).not.toBe(b)
 	})
@@ -111,7 +135,10 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore(baseSettings)
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, embeddingApiKey: "other-key" } },
+			memoryStore: {
+				backend: "markdown",
+				mem0: { ...baseSettings.memoryStore?.mem0, embeddingApiKey: "other-key" },
+			},
 		})
 		expect(a).not.toBe(b)
 	})
@@ -120,7 +147,10 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore(baseSettings)
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, llmModel: "other-llm-model" } },
+			memoryStore: {
+				backend: "markdown",
+				mem0: { ...baseSettings.memoryStore?.mem0, llmModel: "other-llm-model" },
+			},
 		})
 		expect(a).not.toBe(b)
 	})
@@ -129,7 +159,10 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore(baseSettings)
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, vectorStoreProvider: "qdrant" } },
+			memoryStore: {
+				backend: "markdown",
+				mem0: { ...baseSettings.memoryStore?.mem0, vectorStoreProvider: "qdrant" },
+			},
 		})
 		expect(a).not.toBe(b)
 	})
@@ -138,6 +171,7 @@ describe("createMemoryStore", () => {
 		const a = createMemoryStore({
 			...baseSettings,
 			memoryStore: {
+				backend: "markdown",
 				mem0: {
 					...baseSettings.memoryStore?.mem0,
 					vectorStoreConfig: { host: "127.0.0.1", port: 5432, dbname: "clara_memories" },
@@ -147,6 +181,7 @@ describe("createMemoryStore", () => {
 		const b = createMemoryStore({
 			...baseSettings,
 			memoryStore: {
+				backend: "markdown",
 				mem0: {
 					...baseSettings.memoryStore?.mem0,
 					vectorStoreConfig: { host: "127.0.0.1", port: 5433, dbname: "clara_memories" },
@@ -159,11 +194,17 @@ describe("createMemoryStore", () => {
 	it("returns a new instance when the duplicate threshold changes", () => {
 		const a = createMemoryStore({
 			...baseSettings,
-			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, duplicateThreshold: 0.96 } },
+			memoryStore: {
+				backend: "markdown",
+				mem0: { ...baseSettings.memoryStore?.mem0, duplicateThreshold: 0.96 },
+			},
 		})
 		const b = createMemoryStore({
 			...baseSettings,
-			memoryStore: { mem0: { ...baseSettings.memoryStore?.mem0, duplicateThreshold: 0.92 } },
+			memoryStore: {
+				backend: "markdown",
+				mem0: { ...baseSettings.memoryStore?.mem0, duplicateThreshold: 0.92 },
+			},
 		})
 		expect(a).not.toBe(b)
 	})

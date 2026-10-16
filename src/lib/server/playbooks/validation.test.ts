@@ -36,7 +36,7 @@ describe("validatePlaybookDefinition", () => {
 				{
 					id: "query",
 					type: "tool",
-					config: { tool: "query_memory_ids", args: { tags_all: ["EXAMPLE.US"] }, outputType: "json" },
+					config: { tool: "memory_query", args: { query: { text: "garden" } }, outputType: "json" },
 				},
 			],
 		})
@@ -57,7 +57,7 @@ describe("validatePlaybookDefinition", () => {
 			{
 				id: "query",
 				type: "tool",
-				config: { tool: "query_memory_ids", args: { tags_all: ["EXAMPLE.US"] }, outputType: "json" },
+				config: { tool: "memory_query", args: { query: { text: "garden" } }, outputType: "json" },
 			},
 		])
 	})
@@ -69,7 +69,7 @@ describe("validatePlaybookDefinition", () => {
 				name: "Bad Tool Args",
 				enabled: false,
 				schedule: null,
-				steps: [{ id: "query", type: "tool", config: { tool: "query_memory_ids", args: ["EXAMPLE.US"] } }],
+				steps: [{ id: "query", type: "tool", config: { tool: "memory_query", args: ["EXAMPLE.US"] } }],
 			}),
 		).toThrow(/config\.args must be an object/)
 	})

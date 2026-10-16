@@ -1,4 +1,6 @@
 import { join } from "node:path"
+import { error } from "../http-kit"
+import { llmString } from "../llm/strings"
 import type { Settings } from "$lib/types/settings"
 import { userDataDir, sanitizeUserId } from "../core/users"
 import { normalizeMem0Config } from "./mem0/config"
@@ -11,11 +13,16 @@ export function markdownMemoryEnabled(settings: Settings): boolean {
 	return settings.memoryStore?.backend === "markdown"
 }
 
+export function requireMarkdownMemory(settings: Settings): void {
+	if (!markdownMemoryEnabled(settings)) error(503, llmString("memory.backend.unconfigured"))
+}
+
 /** Reuse the configured ordinary-memory scope and embedding service during the transition. */
 export function markdownMemoryEngine(
 	settings: Settings,
 	collection: MemoryCollection = "normal",
 ): MarkdownMemoryEngine {
+	requireMarkdownMemory(settings)
 	const config = normalizeMem0Config(settings)
 	if (config.userId !== sanitizeUserId(config.userId))
 		throw new Error("Markdown memory scope must be a canonical user ID")

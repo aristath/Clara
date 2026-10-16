@@ -1,8 +1,9 @@
 import { loadSettings } from "../core/settings"
-import { markdownMemoryEnabled, markdownMemoryEngine } from "../memory/markdown-config"
+import { requireMarkdownMemory, markdownMemoryEngine } from "../memory/markdown-config"
 import type { MarkdownRecord, EngineQuery } from "../memory/markdown-engine"
-import { requiredStringArg, type BuiltinTool } from "./types"
 import { standaloneMemory } from "../legacy/store"
+import { optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
+import { llmString } from "../llm/strings"
 
 const collection = { type: "string", enum: ["normal", "legacy"], description: "" }
 const value = {
@@ -39,8 +40,7 @@ const filter = {
 
 async function selectedEngine(args: Record<string, unknown>) {
 	const settings = await loadSettings()
-	if (!markdownMemoryEnabled(settings))
-		throw new Error("The Markdown memory backend is not enabled. Existing memory storage remains active.")
+	requireMarkdownMemory(settings)
 	const name = args.collection ?? "normal"
 	if (name !== "normal" && name !== "legacy") throw new Error("collection must be normal or legacy")
 	return { engine: markdownMemoryEngine(settings, name), collection: name }
@@ -171,8 +171,8 @@ export const markdownMemoryTools: BuiltinTool[] = [
 										additionalProperties: false,
 									},
 								},
-								limit: { type: "integer", minimum: 0 },
-								offset: { type: "integer", minimum: 0 },
+								limit: { type: "integer", minimum: 1, maximum: 50, default: 50 },
+								offset: { type: "integer", minimum: 0, default: 0 },
 							},
 						},
 					},
@@ -182,7 +182,13 @@ export const markdownMemoryTools: BuiltinTool[] = [
 		},
 		execute: async (args, ctx) => {
 			const { engine, collection } = await selectedEngine(args)
-			const query = object(args.query, "query") as EngineQuery
+			const input = object(args.query, "query") as EngineQuery
+			const pageSize = optionalFiniteNumberArg(input.limit, "query.limit") ?? 50
+			const start = optionalFiniteNumberArg(input.offset, "query.offset") ?? 0
+			if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50)
+				throw new Error(llmString("tool_errors.memory.page_size"))
+			if (!Number.isSafeInteger(start) || start < 0) throw new Error(llmString("tool_errors.memory.offset"))
+			const query = { ...input, limit: pageSize, offset: start }
 			const mode = args.mode ?? "structured"
 			if (typeof mode !== "string" || !["structured", "lexical", "semantic", "hybrid"].includes(mode))
 				throw new Error("Invalid memory query mode")
@@ -219,10 +225,30 @@ export const markdownMemoryTools: BuiltinTool[] = [
 					hit.body_end_line = memory.endLine
 				}
 			}
+			const { items, total, next_offset, ...details } = results
 			return {
 				ok: true,
-				text: `Found ${results.total} memory candidates.`,
-				data: { collection, root: engine.root, ...results },
+				text: llmString("tool_results.memory.query_page", {
+					count: items.length,
+					total,
+					offset: start,
+					limit: pageSize,
+					pagination:
+						next_offset == null
+							? llmString("tool_results.memory.last_page")
+							: llmString("tool_results.memory.next_page", { next_offset }),
+				}),
+				data: {
+					collection,
+					root: engine.root,
+					total,
+					returned: items.length,
+					offset: start,
+					limit: pageSize,
+					next_offset: next_offset ?? null,
+					...details,
+					items,
+				},
 			}
 		},
 	},
