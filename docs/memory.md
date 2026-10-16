@@ -36,6 +36,12 @@ metadata remain separate fields. Deduplication scopes stable metadata such as
 domain/subject independently from the metadata saved with a memory. Reinforcement
 updates an existing match rather than creating duplicate knowledge.
 
+`list_memories` returns up to 50 full records per page (default 50). The summary
+and leading result fields distinguish `returned` from the total matching count.
+Continue with `offset=next_offset`, keeping the same filters and limit; a null
+`next_offset` ends the listing. Supply an earlier offset to revisit a page.
+Page sizes outside 1–50 and invalid offsets are rejected.
+
 `query_memory_ids` is a deterministic parameterized JSONB index query that returns
 only an array of IDs. It supports text fields, tag inclusion/exclusion, structured
 where operators, date bounds, sort, limit, and offset. See [the tool reference](tools.md#memory-tools).
