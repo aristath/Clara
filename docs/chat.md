@@ -92,7 +92,7 @@ The original message text follows here.
 
 These are actual stored record IDs, not message positions or run/request IDs.
 Clara can cite them directly or supply relevant user-message references to
-[legacy memory capture](legacy-memories.md), without searching for IDs already
+[user-history capture through memory_record](user-history.md), without searching for IDs already
 visible. Headers inside quoted body text are not runtime metadata. Native tool
 results, tool-image observations, ephemeral prompts and generated continuation
 notices do not receive fabricated transcript references. Multiple assistant

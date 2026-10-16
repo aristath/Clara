@@ -3,6 +3,7 @@ import {
 	Badge,
 	Button,
 	Card,
+	Checkbox,
 	Group,
 	ScrollArea,
 	SimpleGrid,
@@ -17,12 +18,13 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Brain, Plus, RefreshCw, Save, Search, ShieldPlus, Trash2, X } from "lucide-react"
 import { FormEvent, useMemo, useState } from "react"
-import { formatMemoryTime, type MemoryRecord, type MemoryStats } from "@clara/shared"
+import { errorStatus, formatMemoryTime, type MemoryRecord, type MemoryStats } from "@clara/shared"
 import { clara } from "../client"
 import { CodeEditor } from "../components/CodeEditor"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { MetricCard } from "../components/MetricCard"
 import { queryKeys } from "../query-keys"
+import { MemoryEvidence } from "./MemoryEvidence"
 
 const pageSize = 25
 const emptyMemorySearch: MemorySearchState = {
@@ -32,9 +34,11 @@ const emptyMemorySearch: MemorySearchState = {
 	tag: "",
 	metadataField: "",
 	metadataValue: "",
+	category: "",
 }
 
 interface MemorySearchState {
+	category: string
 	query: string
 	domain: string
 	kind: string
@@ -50,6 +54,7 @@ export function MemoryView() {
 	const [domain, setDomain] = useState("")
 	const [kind, setKind] = useState("")
 	const [tag, setTag] = useState("")
+	const [category, setCategory] = useState("")
 	const [metadataField, setMetadataField] = useState("")
 	const [metadataValue, setMetadataValue] = useState("")
 	const [submittedSearch, setSubmittedSearch] = useState<MemorySearchState>(emptyMemorySearch)
@@ -57,6 +62,9 @@ export function MemoryView() {
 	const [notice, setNotice] = useState("")
 
 	const [newContent, setNewContent] = useState("")
+	const [newTitle, setNewTitle] = useState("")
+	const [newCategories, setNewCategories] = useState<string[]>([])
+	const [newOriginal, setNewOriginal] = useState("")
 	const [newTags, setNewTags] = useState<string[]>([])
 	const [newMetadata, setNewMetadata] = useState("{}")
 
@@ -91,11 +99,16 @@ export function MemoryView() {
 			clara.memory.create({
 				content: requiredContent(newContent),
 				tags: normalizeTags(newTags),
-				metadata: parseMetadata(newMetadata),
+				metadata: categorizedMetadata(newMetadata, newCategories),
+				...(newTitle.trim() ? { title: newTitle.trim() } : {}),
+				...(newOriginal.trim() ? { originalAccount: newOriginal } : {}),
 			}),
 		onSuccess: async (result) => {
 			setNotice("Created")
 			setNewContent("")
+			setNewTitle("")
+			setNewCategories([])
+			setNewOriginal("")
 			setNewTags([])
 			setNewMetadata("{}")
 			setSelectedId(result.id)
@@ -105,11 +118,16 @@ export function MemoryView() {
 	})
 
 	const updateMutation = useMutation({
-		mutationFn: async (input: { id: string; content: string; tags: string[]; metadata: string }) =>
+		mutationFn: async (input: MemoryEdit) =>
 			clara.memory.update(input.id, {
+				expectedHash: input.expectedHash,
 				content: requiredContent(input.content),
 				tags: normalizeTags(input.tags),
-				metadata: parseMetadata(input.metadata),
+				metadata: categorizedMetadata(input.metadata, input.categories),
+				title: input.title,
+				...(input.replaceEvidence
+					? { originalAccount: input.originalAccount.trim() ? input.originalAccount : null }
+					: {}),
 			}),
 		onSuccess: async (memory) => {
 			setNotice("Saved")
@@ -117,7 +135,11 @@ export function MemoryView() {
 			queryClient.setQueryData(queryKeys.memory.detail(memory.id), memory)
 			await refreshMemory(queryClient)
 		},
-		onError: (error) => setNotice(errorMessage(error)),
+		onError: async (error, input) => {
+			setNotice(`Save failed: ${errorMessage(error)}`)
+			if (errorStatus(error) === 409)
+				await queryClient.invalidateQueries({ queryKey: queryKeys.memory.detail(input.id) })
+		},
 	})
 
 	const reinforceMutation = useMutation({
@@ -157,6 +179,7 @@ export function MemoryView() {
 	function submitSearch(event: FormEvent) {
 		event.preventDefault()
 		const nextSearch = {
+			category,
 			query,
 			domain,
 			kind,
@@ -175,6 +198,7 @@ export function MemoryView() {
 		setDomain("")
 		setKind("")
 		setTag("")
+		setCategory("")
 		setMetadataField("")
 		setMetadataValue("")
 		setOffset(0)
@@ -242,7 +266,18 @@ export function MemoryView() {
 					onChange={(event) => setDomain(event.currentTarget.value)}
 					placeholder="domain"
 				/>
-				<TextInput value={kind} onChange={(event) => setKind(event.currentTarget.value)} placeholder="kind" />
+				<TextInput
+					value={kind}
+					onChange={(event) => setKind(event.currentTarget.value)}
+					placeholder="record kind"
+					aria-label="Memory kind filter"
+				/>
+				<TextInput
+					value={category}
+					onChange={(event) => setCategory(event.currentTarget.value)}
+					placeholder="category (e.g. user-history)"
+					aria-label="Memory category filter"
+				/>
 				<TextInput value={tag} onChange={(event) => setTag(event.currentTarget.value)} placeholder="tag" />
 				<TextInput
 					value={metadataField}
@@ -312,7 +347,7 @@ export function MemoryView() {
 						selected={selected}
 						loading={detailQuery.isLoading}
 						actionBusy={updateMutation.isPending || reinforceMutation.isPending || deleteMutation.isPending}
-						onSave={(input) => updateMutation.mutate(input)}
+						onSave={(input) => updateMutation.mutateAsync(input)}
 						onReinforce={() => selected && reinforceMutation.mutate(selected.id)}
 						onDelete={deleteSelected}
 					/>
@@ -330,11 +365,32 @@ export function MemoryView() {
 								<Brain size={17} />
 								<Title order={2}>Add Memory</Title>
 							</Group>
+							<TextInput
+								label="Title (optional)"
+								value={newTitle}
+								onChange={(event) => setNewTitle(event.currentTarget.value)}
+							/>
+							<TagsInput
+								label="Category labels"
+								description="Optional labels; add any useful category, such as user-history, preference or lesson."
+								value={newCategories}
+								onChange={setNewCategories}
+								clearable
+							/>
 							<Textarea
-								label="Content"
+								label="Standalone memory"
+								description="Write the memory so it makes sense without the original conversation."
 								value={newContent}
 								onChange={(event) => setNewContent(event.currentTarget.value)}
 								minRows={6}
+								autosize
+							/>
+							<Textarea
+								label="Original account (optional)"
+								description="Original words to keep alongside this memory; supplied without a chat reference."
+								value={newOriginal}
+								onChange={(event) => setNewOriginal(event.currentTarget.value)}
+								minRows={3}
 								autosize
 							/>
 							<TagsInput label="Tags" value={newTags} onChange={setNewTags} clearable />
@@ -379,7 +435,11 @@ function StatusLine({ text, error = false }: { text: string; error?: boolean }) 
 function MemoryButton({ memory, active, onClick }: { memory: MemoryRecord; active: boolean; onClick: () => void }) {
 	const metadata = objectMetadata(memory.metadata)
 	const domain = stringValue(metadata.domain) || "memory"
-	const label = stringValue(metadata.symbol) || stringValue(metadata.kind) || shortMemoryId(memory.id)
+	const label =
+		stringValue(memory.title) ||
+		stringValue(metadata.symbol) ||
+		stringValue(metadata.kind) ||
+		shortMemoryId(memory.id)
 	return (
 		<button className={active ? "memory-row-button active" : "memory-row-button"} type="button" onClick={onClick}>
 			<Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -389,6 +449,18 @@ function MemoryButton({ memory, active, onClick }: { memory: MemoryRecord; activ
 				<Text size="xs" c="dimmed">
 					{memoryPercent(memory.salience)}
 				</Text>
+			</Group>
+			<Group gap={4}>
+				{memory.kind && (
+					<Badge variant="light" size="xs">
+						Kind: {memory.kind}
+					</Badge>
+				)}
+				{memoryCategories(memory).map((category) => (
+					<Badge key={category} variant="outline" size="xs">
+						{category}
+					</Badge>
+				))}
 			</Group>
 			<Text size="sm" lineClamp={2}>
 				{memory.content}
@@ -412,31 +484,61 @@ function MemoryDetail({
 	selected: MemoryRecord | null
 	loading: boolean
 	actionBusy: boolean
-	onSave: (input: { id: string; content: string; tags: string[]; metadata: string }) => void
+	onSave: (input: MemoryEdit) => Promise<MemoryRecord>
 	onReinforce: () => void
 	onDelete: () => void
 }) {
-	const [content, setContent] = useState("")
-	const [tags, setTags] = useState<string[]>([])
-	const [metadata, setMetadata] = useState("{}")
+	const [content, setContent] = useState(selected?.content ?? "")
+	const [title, setTitle] = useState(selected?.title ?? "")
+	const [categories, setCategories] = useState<string[]>(selected ? memoryCategories(selected) : [])
+	const [replaceEvidence, setReplaceEvidence] = useState(false)
+	const [originalAccount, setOriginalAccount] = useState("")
+	const [tags, setTags] = useState<string[]>(
+		Array.isArray(selected?.tags) ? selected.tags.filter((item): item is string => typeof item === "string") : [],
+	)
+	const [metadata, setMetadata] = useState(selected ? editableMetadata(selected) : "{}")
 
-	// Load the selected memory into the editable draft when the selection changes (render-phase
-	// sync per React's "adjusting state when data changes"; `selected` is referentially stable).
 	const [appliedSelected, setAppliedSelected] = useState(selected)
-	if (selected !== appliedSelected) {
-		setAppliedSelected(selected)
-		if (!selected) {
-			setContent("")
-			setTags([])
-			setMetadata("{}")
-		} else {
-			setContent(selected.content)
-			setTags(
-				Array.isArray(selected.tags)
-					? selected.tags.filter((item): item is string => typeof item === "string")
-					: [],
-			)
-			setMetadata(jsonDraft(selected.metadata, {}))
+	const hasDraft =
+		appliedSelected !== null &&
+		(content !== appliedSelected.content ||
+			title !== (appliedSelected.title ?? "") ||
+			JSON.stringify(categories) !== JSON.stringify(memoryCategories(appliedSelected)) ||
+			JSON.stringify(tags) !== JSON.stringify(Array.isArray(appliedSelected.tags) ? appliedSelected.tags : []) ||
+			metadata !== editableMetadata(appliedSelected) ||
+			replaceEvidence)
+	function applyMemory(memory: MemoryRecord | null) {
+		setAppliedSelected(memory)
+		setReplaceEvidence(false)
+		setOriginalAccount("")
+		setTitle(memory?.title ?? "")
+		setCategories(memory ? memoryCategories(memory) : [])
+		setContent(memory?.content ?? "")
+		setTags(
+			Array.isArray(memory?.tags) ? memory.tags.filter((item): item is string => typeof item === "string") : [],
+		)
+		setMetadata(memory ? editableMetadata(memory) : "{}")
+	}
+	// Background updates must not replace an unsaved draft or its original write version.
+	if (selected !== appliedSelected && (selected?.id !== appliedSelected?.id || !hasDraft)) applyMemory(selected)
+
+	async function saveDraft() {
+		if (!selected || !appliedSelected?.hash) return
+		try {
+			const saved = await onSave({
+				id: selected.id,
+				expectedHash: appliedSelected.hash,
+				content,
+				tags,
+				metadata,
+				title: title.trim() || memoryTitle(appliedSelected),
+				categories,
+				replaceEvidence,
+				originalAccount,
+			})
+			applyMemory(saved)
+		} catch {
+			// The mutation reports the failure; leave the draft and its write version intact.
 		}
 	}
 
@@ -467,7 +569,8 @@ function MemoryDetail({
 					<Group gap="xs">
 						<Button
 							leftSection={<Save size={15} />}
-							onClick={() => onSave({ id: selected.id, content, tags, metadata })}
+							onClick={() => void saveDraft()}
+							disabled={!appliedSelected?.hash}
 							loading={actionBusy}
 						>
 							Save
@@ -492,8 +595,28 @@ function MemoryDetail({
 					</Group>
 				</Group>
 
+				{hasDraft && selected.hash !== appliedSelected?.hash && (
+					<Stack gap="xs">
+						<Text role="status" c="orange" size="sm">
+							This memory changed elsewhere. Your draft is kept; review the latest version before saving.
+						</Text>
+						<Button variant="light" size="xs" onClick={() => applyMemory(selected)}>
+							Discard draft and load latest version
+						</Button>
+					</Stack>
+				)}
+
+				<TextInput label="Title" value={title} onChange={(event) => setTitle(event.currentTarget.value)} />
+				<TagsInput
+					label="Category labels"
+					description="Optional and editable; add any category that helps you find this memory."
+					value={categories}
+					onChange={setCategories}
+					clearable
+				/>
 				<Textarea
-					label="Content"
+					label="Standalone memory"
+					description="Editing this text keeps attached originals and sources unless you explicitly replace them below."
 					value={content}
 					onChange={(event) => setContent(event.currentTarget.value)}
 					minRows={8}
@@ -509,6 +632,22 @@ function MemoryDetail({
 					<MemoryFact label="Version" value={String(selected.version ?? "unknown")} />
 				</SimpleGrid>
 
+				<MemoryEvidence key={selected.id} memory={selected} />
+				<Checkbox
+					label="Replace attached evidence"
+					checked={replaceEvidence}
+					onChange={(event) => setReplaceEvidence(event.currentTarget.checked)}
+				/>
+				{replaceEvidence && (
+					<Textarea
+						label="Replacement original account"
+						description="Replaces all original accounts and supporting references. Leave blank to clear attached evidence."
+						value={originalAccount}
+						onChange={(event) => setOriginalAccount(event.currentTarget.value)}
+						minRows={3}
+						autosize
+					/>
+				)}
 				<TagsInput label="Tags" value={tags} onChange={setTags} clearable />
 				<Stack gap={4} className="memory-json-editor">
 					<Text size="sm" fw={500}>
@@ -543,6 +682,7 @@ function MemoryFact({ label, value }: { label: string; value: string }) {
 }
 
 function buildFilters(input: {
+	category: string
 	domain: string
 	kind: string
 	tag: string
@@ -550,6 +690,7 @@ function buildFilters(input: {
 	metadataValue: string
 }) {
 	const filters: Record<string, string | string[]> = {}
+	if (input.category.trim()) filters.memory_type = input.category.trim()
 	if (input.domain.trim()) filters.domain = input.domain.trim()
 	if (input.kind.trim()) filters.kind = input.kind.trim()
 	const tags = input.tag
@@ -566,6 +707,7 @@ function buildFilters(input: {
 function sameSearch(left: MemorySearchState, right: MemorySearchState): boolean {
 	return (
 		left.query === right.query &&
+		left.category === right.category &&
 		left.domain === right.domain &&
 		left.kind === right.kind &&
 		left.tag === right.tag &&
@@ -619,7 +761,13 @@ function stringValue(value: unknown): string {
 
 function memoryTitle(memory: MemoryRecord): string {
 	const metadata = objectMetadata(memory.metadata)
-	return stringValue(metadata.domain) || stringValue(metadata.symbol) || stringValue(metadata.kind) || "memory"
+	return (
+		stringValue(memory.title) ||
+		stringValue(metadata.domain) ||
+		stringValue(metadata.symbol) ||
+		stringValue(metadata.kind) ||
+		"memory"
+	)
 }
 
 function memoryStoreLabel(stats: MemoryStats | undefined): string {
@@ -648,4 +796,42 @@ function errorMessage(error: unknown): string {
 
 function isErrorNotice(value: string): boolean {
 	return /\b(error|failed|invalid|required|must|not found)\b/i.test(value)
+}
+
+interface MemoryEdit {
+	expectedHash: string
+	id: string
+	content: string
+	tags: string[]
+	metadata: string
+	title: string
+	categories: string[]
+	replaceEvidence: boolean
+	originalAccount: string
+}
+
+function memoryCategories(memory: MemoryRecord): string[] {
+	const values = memory.taxonomies?.memory_type
+	if (values) return values.flatMap((value) => (value.type === "text" && value.text ? [value.text] : []))
+	const category = objectMetadata(memory.metadata).memory_type
+	return Array.isArray(category)
+		? category.filter((value): value is string => typeof value === "string")
+		: typeof category === "string"
+			? [category]
+			: []
+}
+
+function categorizedMetadata(raw: string, categories: string[]): Record<string, unknown> {
+	const metadata = parseMetadata(raw)
+	delete metadata.memory_type
+	const labels = normalizeTags(categories)
+	if (labels.length) metadata.memory_type = labels.length === 1 ? labels[0] : labels
+	return metadata
+}
+
+function editableMetadata(memory: MemoryRecord): string {
+	const metadata = { ...objectMetadata(memory.metadata) }
+	delete metadata.memory_type
+	delete metadata.tags
+	return jsonDraft(metadata, {})
 }

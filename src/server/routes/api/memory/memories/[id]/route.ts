@@ -2,6 +2,9 @@ import { error, json, type RequestEvent } from "$lib/server/http-kit"
 import { loadSettings } from "$lib/server/core/settings"
 import { createMemoryStore } from "$lib/server/memory/factory"
 import { isRecord, readJsonObjectBody } from "$lib/server/http"
+import { memoryDetails } from "../../request"
+import type { MemoryStoreUpdateInput } from "$lib/server/memory/store"
+import { MemoryEngineError } from "$lib/server/memory/markdown-engine"
 
 export async function GET({ params }: RequestEvent) {
 	const settings = await loadSettings()
@@ -18,12 +21,7 @@ export async function DELETE({ params }: RequestEvent) {
 
 export async function PATCH({ params, request }: RequestEvent) {
 	const body = await readJsonObjectBody(request)
-	const input: {
-		content?: string
-		tags?: string[]
-		metadata?: Record<string, unknown>
-		replaceMetadata?: boolean
-	} = {}
+	const input: MemoryStoreUpdateInput = memoryDetails(body)
 
 	if (has(body, "content") || has(body, "memory")) {
 		const value = has(body, "content") ? body.content : body.memory
@@ -40,12 +38,24 @@ export async function PATCH({ params, request }: RequestEvent) {
 		input.replaceMetadata = true
 	}
 
-	if (!has(input, "content") && !has(input, "tags") && !has(input, "metadata")) {
-		error(400, "At least one of content, tags, or metadata is required")
+	if (!Object.keys(input).length) {
+		error(400, "Supply at least one memory field to update")
 	}
+	if (typeof body.expectedHash !== "string" || !body.expectedHash.trim())
+		error(400, "expectedHash from the memory you opened is required")
+	input.expectedHash = body.expectedHash
 
 	const settings = await loadSettings()
-	const memory = await createMemoryStore(settings).update(params.id, input)
+	const memory = await createMemoryStore(settings)
+		.update(params.id, input)
+		.catch((failure: unknown) => {
+			if (failure instanceof MemoryEngineError && failure.code === "conflict")
+				error(
+					409,
+					"This memory changed elsewhere. Your edit was not saved. Review the latest version before saving again.",
+				)
+			throw failure
+		})
 	if (!memory) error(404, "Memory not found")
 	return json(memory)
 }

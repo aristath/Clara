@@ -92,8 +92,8 @@ describe("streamWithTools", () => {
 					)
 					.map((message) => (typeof message.content === "string" ? message.content : ""))
 					.join("\n")
-			expect(taxonomy(requests[0])).toContain('"normal":{"names":[]}')
-			expect(taxonomy(requests[2])).toContain('"normal":{"names":["activities"]}')
+			expect(taxonomy(requests[0])).toContain('"names":[]')
+			expect(taxonomy(requests[2])).toContain('"names":["activities"]')
 			expect(taxonomy(requests[2])).not.toContain("Private activity entry")
 		} finally {
 			configured.mockRestore()

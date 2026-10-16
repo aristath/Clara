@@ -1,5 +1,8 @@
+import { createMemoryRecord, patchMemoryRecord, memoryText } from "./records"
 import type { Settings } from "$lib/types/settings"
 import { randomInt } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
+import { originalAccounts } from "./user-history"
 import { normalizeMem0Config } from "./mem0/config"
 import { clampInt, isRecord, numberField } from "./mem0/utils"
 import { markdownMemoryEngine } from "./markdown-config"
@@ -104,7 +107,11 @@ export class MarkdownMemoryStore implements MemoryStore {
 	async store(input: MemoryStoreInput) {
 		if (!input.content.trim()) throw new Error("Memory content is required")
 		const record = recordFields(input)
-		const receipt = await this.engine.run("create", record)
+		const receipt = await createMemoryRecord(
+			this.engine,
+			record,
+			input.originalAccount === undefined ? {} : { original_account: input.originalAccount },
+		)
 		return { ...receipt, content: input.content, user_id: this.config.userId }
 	}
 
@@ -116,6 +123,8 @@ export class MarkdownMemoryStore implements MemoryStore {
 	async update(id: string, input: MemoryStoreUpdateInput) {
 		const document = await this.document(id)
 		if (!document) return null
+		if (input.expectedHash !== undefined && input.expectedHash !== document.hash)
+			throw new MemoryEngineError("Memory changed: read it again before writing", "conflict")
 		const current = publicRecord(document)
 		const content = input.content ?? current.content
 		if (!content.trim()) throw new Error("Memory content is required")
@@ -124,7 +133,7 @@ export class MarkdownMemoryStore implements MemoryStore {
 			: { ...(current.metadata as Record<string, unknown>), ...input.metadata }
 		if (input.tags !== undefined) metadata.tags = input.tags
 		const fields = recordFields({ content, metadata })
-		const taxonomies = input.replaceMetadata ? {} : { ...document.record.taxonomies }
+		let taxonomies: Record<string, MemoryValue[]> = input.replaceMetadata ? {} : { ...document.record.taxonomies }
 		const opaque: Record<string, unknown> = input.replaceMetadata
 			? {}
 			: { ...(isRecord(document.record.extra?.metadata) ? document.record.extra.metadata : {}) }
@@ -134,20 +143,38 @@ export class MarkdownMemoryStore implements MemoryStore {
 		for (const key of keys) {
 			delete taxonomies[key]
 			delete opaque[key]
-			if (fields.taxonomies?.[key]) taxonomies[key] = fields.taxonomies[key]
+			const previous = document.record.taxonomies?.[key]
+			const preserved = key !== "memory_type" && previous && preserveTypedValues(key, metadata[key], previous)
+			if (preserved) taxonomies[key] = preserved
+			else if (fields.taxonomies?.[key]) taxonomies[key] = fields.taxonomies[key]
 			else if (isRecord(fields.extra?.metadata) && Object.hasOwn(fields.extra.metadata, key))
 				opaque[key] = fields.extra.metadata[key]
 		}
-		await this.engine.run("update", {
-			record: {
-				...document.record,
+		if (input.taxonomies !== undefined) taxonomies = structuredClone(input.taxonomies)
+		if (input.tags !== undefined) {
+			if (input.tags.length) taxonomies.tags = input.tags.map((text) => ({ type: "text", text }))
+			else delete taxonomies.tags
+		}
+		await patchMemoryRecord(
+			this.engine,
+			id,
+			document.hash,
+			{
 				body: content,
-				taxonomies,
-				title: document.record.title,
-				extra: { ...document.record.extra, metadata: opaque },
+				...(input.title === undefined ? {} : { title: input.title }),
+				...(input.kind === undefined ? {} : { kind: input.kind }),
+				taxonomies: {
+					...Object.fromEntries(Object.keys(document.record.taxonomies ?? {}).map((key) => [key, null])),
+					...taxonomies,
+				},
 			},
-			expected_hash: document.hash,
-		})
+			{
+				replaceMetadata: opaque,
+				...(input.originalAccount === undefined
+					? {}
+					: { evidence: { original_account: input.originalAccount } }),
+			},
+		)
 		return this.get(id)
 	}
 
@@ -220,10 +247,44 @@ export function metadataValue(value: unknown): MemoryValue | undefined {
 	return undefined
 }
 
+function taxonomyData(name: string, values: MemoryValue[]): unknown {
+	return name === "tags" || values.length !== 1 ? values.map(valueData) : valueData(values[0])
+}
+
+/** JSON editors project native values for readability; retain their types on a round trip. */
+function preserveTypedValues(name: string, data: unknown, previous: MemoryValue[]): MemoryValue[] | undefined {
+	if (isDeepStrictEqual(data, taxonomyData(name, previous))) return structuredClone(previous)
+	const convert = (data: unknown, value: MemoryValue): MemoryValue | undefined => {
+		if (value.type === "reference" && typeof data === "string") return { type: "reference", ref: data }
+		if (value.type === "time" && isRecord(data)) return { type: "time", time: data }
+		if (value.type === "list" && Array.isArray(data)) {
+			const items = data.map((item, index) =>
+				value.items?.[index] ? (convert(item, value.items[index]) ?? metadataValue(item)) : metadataValue(item),
+			)
+			if (items.every((item): item is MemoryValue => item !== undefined)) return { type: "list", items }
+		}
+		return metadataValue(data)
+	}
+	const single = previous.length === 1 && name !== "tags"
+	if (Array.isArray(data) && !(single && previous[0].type === "list")) {
+		const homogeneous = previous.length > 0 && previous.every((value) => value.type === previous[0].type)
+		const values = data.map((item, index) => {
+			const shape = previous[index] ?? (homogeneous ? previous[0] : undefined)
+			return shape ? convert(item, shape) : metadataValue(item)
+		})
+		if (values.every((value): value is MemoryValue => value !== undefined)) return values
+	}
+	if (single) {
+		const value = convert(data, previous[0])
+		return value ? [value] : undefined
+	}
+	return undefined
+}
+
 function valueData(value: MemoryValue): unknown {
 	switch (value.type) {
 		case "text":
-			return value.text
+			return value.text ?? ""
 		case "number":
 			return value.number
 		case "boolean":
@@ -233,22 +294,25 @@ function valueData(value: MemoryValue): unknown {
 		case "time":
 			return value.time
 		case "list":
-			return value.items.map(valueData)
+			return (value.items ?? []).map(valueData)
 	}
 }
 
 export function publicRecord(document: EngineDocument): MemoryRecord {
 	const record = document.record
 	const metadata = Object.fromEntries(
-		Object.entries(record.taxonomies ?? {}).map(([name, values]) => [
-			name,
-			name === "tags" || values.length !== 1 ? values.map(valueData) : valueData(values[0]),
-		]),
+		Object.entries(record.taxonomies ?? {}).map(([name, values]) => [name, taxonomyData(name, values)]),
 	)
 	const combined = { ...(isRecord(record.extra?.metadata) ? record.extra.metadata : {}), ...metadata }
 	return {
 		id: record.id,
-		content: record.body ?? "",
+		hash: document.hash,
+		title: record.title,
+		kind: record.kind,
+		taxonomies: record.taxonomies ?? {},
+		sources: record.sources ?? [],
+		originalAccounts: originalAccounts(record.body ?? "", record.sources),
+		content: memoryText(record),
 		tags: combined.tags ?? null,
 		metadata: combined,
 		created_at: Date.parse(record.created_at),
@@ -266,15 +330,20 @@ function recordFields(input: MemoryStoreInput): MarkdownRecord {
 		opaque: Record<string, unknown> = {}
 	for (const [key, data] of Object.entries(metadata)) {
 		const value = metadataValue(data)
-		if (key === "tags" && Array.isArray(data))
-			taxonomies.tags = data.map((text) => ({ type: "text", text: String(text) }))
+		if (
+			(key === "tags" || key === "memory_type") &&
+			Array.isArray(data) &&
+			data.every((item) => typeof item === "string")
+		)
+			taxonomies[key] = data.map((text) => ({ type: "text", text: String(text) }))
 		else if (value !== undefined) taxonomies[key] = [value]
 		else opaque[key] = data
 	}
 	return {
-		title: Array.from(input.content.replace(/\s+/g, " ").trim()).slice(0, 60).join(""),
+		title: input.title ?? Array.from(input.content.replace(/\s+/g, " ").trim()).slice(0, 60).join(""),
+		...(input.kind === undefined ? {} : { kind: input.kind }),
 		body: input.content,
-		taxonomies,
+		taxonomies: { ...taxonomies, ...input.taxonomies },
 		extra: { metadata: opaque },
 	}
 }
@@ -285,8 +354,29 @@ export async function metadataQuery(
 ): Promise<EngineQuery | null> {
 	const all: NonNullable<EngineQuery["all"]> = []
 	const groups: NonNullable<EngineQuery["any"]>[] = []
+	const scope: Pick<EngineQuery, "kind" | "ids"> = {}
+	const kindFilter = filters?.kind
+	if (kindFilter) {
+		const terms = (Array.isArray(kindFilter) ? kindFilter : [kindFilter])
+			.flatMap((value) => value.split(","))
+			.map((value) => value.trim())
+			.filter(Boolean)
+		const included = terms.filter((value) => !value.startsWith("!"))
+		const excluded = terms.filter((value) => value.startsWith("!")).map((value) => value.slice(1))
+		if (included.length === 1) scope.kind = included[0]
+		if (included.length > 1 || excluded.length) {
+			const candidates = await engine.run("query", { ...scope, limit: Number.MAX_SAFE_INTEGER })
+			scope.ids = candidates.items
+				.filter(
+					(hit) =>
+						(!included.length || included.includes(hit.kind ?? "")) && !excluded.includes(hit.kind ?? ""),
+				)
+				.map((hit) => hit.id)
+			if (!scope.ids.length) return null
+		}
+	}
 	for (const [taxonomy, value] of Object.entries(filters ?? {})) {
-		if (taxonomy === "user_id") continue
+		if (taxonomy === "user_id" || taxonomy === "kind") continue
 		if (taxonomy === "tags" && Array.isArray(value)) {
 			for (const text of value) all.push({ taxonomy, op: "eq", value: { type: "text", text } })
 		} else if (typeof value === "string") {
@@ -303,10 +393,11 @@ export async function metadataQuery(
 			}
 		}
 	}
-	if (groups.length <= 1) return { all, any: groups[0] }
-	let ids: Set<string> | undefined
+	if (groups.length <= 1) return { ...scope, all, any: groups[0] }
+	let ids: Set<string> | undefined = scope.ids ? new Set(scope.ids) : undefined
 	for (const any of groups) {
 		const result = await engine.run("query", {
+			...scope,
 			all,
 			any,
 			ids: ids ? [...ids] : undefined,
@@ -315,5 +406,5 @@ export async function metadataQuery(
 		ids = new Set(result.items.map((hit) => hit.id))
 		if (!ids.size) return null
 	}
-	return { ids: [...ids!] }
+	return { ...scope, ids: [...ids!] }
 }

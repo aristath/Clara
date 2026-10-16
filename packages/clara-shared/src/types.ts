@@ -1109,9 +1109,40 @@ export type WorkspaceFileAction =
 	| { action: "rename"; path: string; nextPath: string }
 	| { action: "delete"; path: string }
 
+export type MemoryValue =
+	| { type: "text"; text: string }
+	| { type: "number"; number: number }
+	| { type: "boolean"; boolean: boolean }
+	| { type: "reference"; ref: string }
+	| {
+			type: "time"
+			time: {
+				date?: string
+				start?: string
+				end?: string
+				approximate?: boolean
+				unknown?: boolean
+				description?: string
+			}
+	  }
+	| { type: "list"; items: MemoryValue[] }
+
+export type MemoryTaxonomies = Record<string, MemoryValue[]>
+
+export interface MemoryOriginalAccount {
+	text: string
+	source?: Record<string, unknown>
+}
+
 export interface MemoryRecord {
+	hash?: string
 	id: string
 	content: string
+	title?: string
+	kind?: string
+	taxonomies?: MemoryTaxonomies
+	sources?: Record<string, unknown>[]
+	originalAccounts?: MemoryOriginalAccount[]
 	tags?: unknown
 	metadata?: unknown
 	created_at?: number | null
@@ -1126,7 +1157,7 @@ export interface MemoryRecord {
 }
 
 export interface MemoryConfiguration {
-	collections: { normal: string; legacy: string }
+	collections: { normal: string }
 	defaults: {
 		scope: string
 		collection: string
@@ -1172,12 +1203,21 @@ export interface MemoryListOptions {
 }
 
 export interface MemoryInput {
+	title?: string
+	kind?: string
+	taxonomies?: MemoryTaxonomies
+	originalAccount?: string | null
 	content: string
 	tags?: string[]
 	metadata?: Record<string, unknown>
 }
 
 export interface MemoryUpdateInput {
+	expectedHash: string
+	title?: string
+	kind?: string
+	taxonomies?: MemoryTaxonomies
+	originalAccount?: string | null
 	content?: string
 	tags?: string[]
 	metadata?: Record<string, unknown>

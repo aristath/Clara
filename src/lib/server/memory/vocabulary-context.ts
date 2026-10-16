@@ -8,19 +8,12 @@ export async function memoryVocabularyContext(settings?: Settings, signal?: Abor
 	try {
 		const effective = settings ?? (await loadSettings())
 		if (!markdownMemoryEnabled(effective)) return llmString("memory.backend.unconfigured")
-		const vocabularies = await Promise.all(
-			(["normal", "legacy"] as const).map(async (collection) => {
-				const result = await markdownMemoryEngine(effective, collection).run("taxonomies", undefined, {
-					signal,
-				})
-				return [
-					collection,
-					{ names: result.names, ...(result.diagnostics?.length ? { incomplete: true } : {}) },
-				] as const
-			}),
-		)
+		const result = await markdownMemoryEngine(effective).run("taxonomies", undefined, { signal })
 		return llmString("memory.taxonomies.context", {
-			vocabularies: JSON.stringify(Object.fromEntries(vocabularies)),
+			vocabularies: JSON.stringify({
+				names: result.names,
+				...(result.diagnostics?.length ? { incomplete: true } : {}),
+			}),
 		})
 	} catch (error) {
 		if (signal?.aborted) throw error

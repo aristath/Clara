@@ -2,14 +2,7 @@ import { expandPaths, type PathExpansionContext } from "../core/workspace"
 import { getPlaybookByName } from "../playbooks/definitions"
 
 /** Memory content and query values are literal data, never destination paths. */
-const VERBATIM_TOOLS = new Set([
-	"legacy_memory_prepare",
-	"legacy_memory_store",
-	"memory_record",
-	"memory_query",
-	"memory_vocabulary",
-	"memory_graph",
-])
+const VERBATIM_TOOLS = new Set(["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])
 
 export function expandToolArguments(
 	name: string,

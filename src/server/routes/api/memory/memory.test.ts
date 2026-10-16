@@ -113,6 +113,59 @@ describe("Memory API routes", () => {
 		})
 	})
 
+	it("accepts optional titles, open taxonomies and original accounts on create and edit", async () => {
+		const create = await import("./memories/route")
+		const edit = await import("./memories/[id]/route")
+		const taxonomies = {
+			memory_type: [{ type: "text", text: "household" }],
+			event_time: [{ type: "time", time: { date: "2008" } }],
+		}
+		await create.POST({
+			request: postRequest({
+				content: "A standalone memory.",
+				title: "A title",
+				taxonomies,
+				originalAccount: "My original words.",
+			}),
+		} as Parameters<typeof create.POST>[0])
+		expect(memoryStoreMock.store).toHaveBeenCalledWith({
+			content: "A standalone memory.",
+			tags: undefined,
+			metadata: undefined,
+			title: "A title",
+			taxonomies,
+			originalAccount: "My original words.",
+		})
+		await edit.PATCH({
+			params: { id: "memory-id" },
+			request: postRequest({
+				expectedHash: "opened-version",
+				title: "A corrected title",
+				taxonomies: {},
+				originalAccount: null,
+			}),
+		} as unknown as Parameters<typeof edit.PATCH>[0])
+		expect(memoryStoreMock.update).toHaveBeenCalledWith("memory-id", {
+			expectedHash: "opened-version",
+			title: "A corrected title",
+			taxonomies: {},
+			originalAccount: null,
+		})
+	})
+
+	it.each([{ title: "" }, { title: 5 }, { taxonomies: { event_time: "2008" } }, { originalAccount: 3 }])(
+		"rejects malformed memory detail fields %j",
+		async (fields) => {
+			const create = await import("./memories/route")
+			await expect(
+				create.POST({ request: postRequest({ content: "A memory.", ...fields }) } as Parameters<
+					typeof create.POST
+				>[0]),
+			).rejects.toMatchObject({ status: 400 })
+			expect(memoryStoreMock.store).not.toHaveBeenCalled()
+		},
+	)
+
 	it("passes memory tags and metadata through the app API", async () => {
 		memoryStoreMock.store.mockResolvedValueOnce({ id: "stored-id" })
 		const route = await import("./memories/route")
@@ -342,6 +395,7 @@ describe("Memory API routes", () => {
 				method: "PATCH",
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({
+					expectedHash: "opened-version",
 					content: "Updated memory.",
 					tags: [],
 					metadata: { domain: "life" },
@@ -353,6 +407,7 @@ describe("Memory API routes", () => {
 		expect(await response.json()).toEqual({ id: "memory-id", content: "updated memory" })
 		expect(createMemoryStoreMock).toHaveBeenCalledWith({ model: "test" })
 		expect(memoryStoreMock.update).toHaveBeenCalledWith("memory-id", {
+			expectedHash: "opened-version",
 			content: "Updated memory.",
 			tags: [],
 			metadata: { domain: "life" },

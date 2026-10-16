@@ -6,7 +6,7 @@ import type { Settings } from "$lib/types/settings"
 import { MarkdownMemoryStore } from "./markdown"
 import { createMemoryStore } from "./factory"
 import { markdownMemoryEngine } from "./markdown-config"
-import { runWithUserContext, userDataDir } from "../core/users"
+import { userDataDir } from "../core/users"
 import { memoryVocabularyContext } from "./vocabulary-context"
 
 export const markdownSettings: Settings = {
@@ -29,6 +29,62 @@ function settings(collection: string): Settings {
 }
 
 describe("Clara Markdown memory integration", () => {
+	it("rejects stale browser edits while retaining the latest standalone text and testimony", async () => {
+		const store = new MarkdownMemoryStore(settings("stale-browser"))
+		const saved = await store.store({ content: "An initial account.", originalAccount: "The initial words." })
+		const opened = (await store.get(saved.id))!
+		await store.update(saved.id, {
+			content: "Clara corrected this account.",
+			originalAccount: "Corrected words.",
+			expectedHash: opened.hash,
+		})
+		const corrected = (await store.get(saved.id))!
+		await expect(
+			store.update(saved.id, {
+				content: opened.content,
+				originalAccount: "Older browser testimony.",
+				expectedHash: opened.hash,
+			}),
+		).rejects.toMatchObject({ code: "conflict" })
+		expect(await store.get(saved.id)).toEqual(corrected)
+		await store.update(saved.id, { content: "A reviewed user correction.", expectedHash: corrected.hash })
+		expect((await store.get(saved.id))?.originalAccounts).toEqual([{ text: "Corrected words." }])
+	})
+
+	it("uses native kind consistently with tool queries, including combined filters", async () => {
+		const store = new MarkdownMemoryStore(settings("native-kind"))
+		const experience = await store.store({
+			kind: "experience",
+			content: "A personal event.",
+			metadata: { domain: "personal", theme: "family", kind: "unrelated-taxonomy" },
+		})
+		const lesson = await store.store({
+			kind: "lesson",
+			content: "A useful lesson.",
+			metadata: { domain: "personal", theme: "work" },
+		})
+		await store.store({
+			kind: "instruction",
+			content: "An instruction.",
+			metadata: { domain: "work", theme: "work" },
+		})
+		expect((await store.list({ filters: { kind: "experience" } })).items.map((item) => item.id)).toEqual([
+			experience.id,
+		])
+		expect(
+			(
+				await store.list({
+					filters: { kind: "experience,lesson", domain: "personal,work", theme: "family,work" },
+				})
+			).items
+				.map((item) => item.id)
+				.sort(),
+		).toEqual([experience.id, lesson.id].sort())
+		expect(
+			(await store.list({ filters: { kind: "!experience", domain: "personal" } })).items.map((item) => item.id),
+		).toEqual([lesson.id])
+		expect((await store.list({ filters: { kind: "missing" } })).total).toBe(0)
+	})
 	it("requires explicit Markdown selection without changing stored settings", () => {
 		expect(() => createMemoryStore({ ...markdownSettings, memoryStore: {} })).toThrow("Select Markdown files")
 		expect(() => markdownMemoryEngine({ ...markdownSettings, memoryStore: { backend: "mem0" } })).toThrow(
@@ -67,6 +123,23 @@ describe("Clara Markdown memory integration", () => {
 		expect(await store.get(stored.id)).toBeNull()
 	})
 
+	it("replaces nested metadata values without retaining removed fields", async () => {
+		const store = new MarkdownMemoryStore(settings("nested-metadata"))
+		const saved = await store.store({
+			content: "A reusable fact.",
+			metadata: { details: { keep: 1, remove: 2 }, untouched: { value: true } },
+		})
+		await store.update(saved.id, { metadata: { details: { keep: 3 } } })
+		expect((await store.get(saved.id))?.metadata).toEqual({
+			details: { keep: 3 },
+			untouched: { value: true },
+		})
+		await store.update(saved.id, { metadata: { details: { replaced: true } }, replaceMetadata: true })
+		expect((await store.get(saved.id))?.metadata).toEqual({
+			details: { replaced: true },
+		})
+	})
+
 	it("intersects independent OR filters, exclusions and pagination without semantic lookup", async () => {
 		const store = new MarkdownMemoryStore(settings("filters"))
 		for (const [domain, theme] of [
@@ -82,6 +155,65 @@ describe("Clara Markdown memory integration", () => {
 		expect(result.items).toHaveLength(2)
 		expect((await store.list({ filters: { domain: "personal, work", theme: "missing, absent" } })).total).toBe(0)
 		expect((await store.list({ filters: { domain: "!work" } })).total).toBe(2)
+	})
+
+	it("round-trips native dates, references and multiple values through ordinary UI metadata saves", async () => {
+		const store = new MarkdownMemoryStore(settings("typed-ui-roundtrip"))
+		const saved = await store.store({
+			content: "The user remembers meeting a friend in 2008.",
+			originalAccount: "I met them in 2008.\n```\nExact original words.\n```\n",
+			taxonomies: {
+				memory_type: [{ type: "text", text: "user-history" }],
+				event_time: [{ type: "time", time: { date: "2008" } }],
+				friends: [
+					{ type: "reference", ref: "friend-a" },
+					{ type: "reference", ref: "friend-b" },
+				],
+				people: [
+					{ type: "text", text: "A" },
+					{ type: "text", text: "B" },
+				],
+				nested: [
+					{
+						type: "list",
+						items: [
+							{ type: "reference", ref: "friend-a" },
+							{ type: "time", time: { date: "2008" } },
+						],
+					},
+				],
+			},
+		})
+		const before = await store.engine.run("get", { id: saved.id })
+		const visible = (await store.get(saved.id))!
+		expect(visible.originalAccounts?.[0].text).toBe("I met them in 2008.\n```\nExact original words.\n```\n")
+		await store.update(saved.id, {
+			content: visible.content,
+			metadata: visible.metadata as Record<string, unknown>,
+			replaceMetadata: true,
+		})
+		const after = await store.engine.run("get", { id: saved.id })
+		expect(after.record.taxonomies).toEqual(before.record.taxonomies)
+		expect(after.record.body).toBe(before.record.body)
+		await store.update(saved.id, { metadata: { event_time: { date: "2009" }, friends: ["friend-b", "friend-c"] } })
+		const edited = await store.engine.run("get", { id: saved.id })
+		expect(edited.record.taxonomies?.event_time).toEqual([{ type: "time", time: { date: "2009" } }])
+		expect(edited.record.taxonomies?.friends).toEqual([
+			{ type: "reference", ref: "friend-b" },
+			{ type: "reference", ref: "friend-c" },
+		])
+		expect(
+			(
+				await store.engine.run("query", {
+					all: [{ taxonomy: "event_time", op: "overlaps", value: { type: "time", time: { date: "2009" } } }],
+				})
+			).total,
+		).toBe(1)
+		await store.update(saved.id, { originalAccount: "Corrected original account." })
+		expect((await store.get(saved.id))?.originalAccounts).toEqual([{ text: "Corrected original account." }])
+		await store.update(saved.id, { originalAccount: null })
+		expect((await store.get(saved.id))?.originalAccounts).toEqual([])
+		expect((await store.get(saved.id))?.content).toBe(visible.content)
 	})
 
 	it("preserves deterministic ID query substring, tag, date, sorting and operator behavior", async () => {
@@ -149,25 +281,14 @@ describe("Clara Markdown memory integration", () => {
 		expect(existsSync(join(store.engine.root, "records", "old.md"))).toBe(false)
 	})
 
-	it("refreshes names after writes in both collections without injecting entries", async () => {
+	it("refreshes names in the unified collection without injecting entries", async () => {
 		const config = settings("vocabulary")
-		await runWithUserContext("legacy-vocabulary", async () => {
-			const first = await memoryVocabularyContext(config)
-			expect(first).toContain('"normal":{"names":[]}')
-			await markdownMemoryEngine(config).run("create", {
-				title: "Test",
-				taxonomies: { places: [{ type: "text", text: "Private normal value" }] },
-			})
-			await markdownMemoryEngine(config, "legacy").run("create", {
-				title: "Legacy",
-				taxonomies: { people: [{ type: "text", text: "Private legacy value" }] },
-			})
-			const updated = await memoryVocabularyContext(config)
-			expect(updated).toContain('"normal":{"names":["places"]}')
-			expect(updated).toContain('"legacy":{"names":["people"]}')
-			expect(updated).not.toContain("Private normal value")
-			expect(updated).not.toContain("Private legacy value")
-		})
+		const first = await memoryVocabularyContext(config)
+		expect(first).toContain('"names":[]')
+		await new MarkdownMemoryStore(config).store({ content: "Test", metadata: { places: "Private place" } })
+		const updated = await memoryVocabularyContext(config)
+		expect(updated).toContain('"names":["places"]')
+		expect(updated).not.toContain("Private place")
 		expect(await memoryVocabularyContext({ ...config, memoryStore: {} })).toContain("Select Markdown files")
 	})
 

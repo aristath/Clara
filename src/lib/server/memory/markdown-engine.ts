@@ -1,26 +1,12 @@
 import { spawn } from "node:child_process"
 import { join } from "node:path"
+import { memoryId } from "./identity"
 import { appRoot } from "../core/app-root"
 import { userDataDir } from "../core/users"
 import { assertRealDirectory } from "../files/atomic"
 
-export type MemoryValue =
-	| { type: "text"; text: string }
-	| { type: "number"; number: number }
-	| { type: "boolean"; boolean: boolean }
-	| { type: "reference"; ref: string }
-	| {
-			type: "time"
-			time: {
-				date?: string
-				start?: string
-				end?: string
-				approximate?: boolean
-				unknown?: boolean
-				description?: string
-			}
-	  }
-	| { type: "list"; items: MemoryValue[] }
+import type { MemoryValue } from "@clara/shared"
+export type { MemoryValue } from "@clara/shared"
 
 export interface MarkdownRecord {
 	format?: number
@@ -198,7 +184,11 @@ export class MarkdownMemoryEngine {
 		options: { signal?: AbortSignal; timeoutMs?: number } = {},
 	): Promise<EngineCommands[C][1]> {
 		options.signal?.throwIfAborted()
-		const payload = input === undefined ? undefined : JSON.stringify(input)
+		const value =
+			command === "create" && !(input as MarkdownRecord).id
+				? { ...(input as MarkdownRecord), id: memoryId() }
+				: input
+		const payload = value === undefined ? undefined : JSON.stringify(value)
 		assertRealDirectory(this.root)
 		const args = ["-root", this.root]
 		// Do not inherit embedding environment defaults into deterministic operations.

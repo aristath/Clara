@@ -100,7 +100,8 @@ export function MemorySettings({
 				<Stack gap="sm">
 					<Title order={2}>Markdown storage</Title>
 					<Text size="sm" c="dimmed">
-						Each memory is a Markdown file. Ordinary memories and legacy memories have separate collections.
+						Each memory is a Markdown file. All memories share one collection. Optional taxonomy labels help
+						organize them.
 					</Text>
 					<NativeSelect
 						label="Memory backend"
@@ -119,14 +120,14 @@ export function MemorySettings({
 					)}
 					<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
 						<TextInput
-							label="Ordinary memory scope"
+							label="Memory scope"
 							value={draft.memoryScope}
 							placeholder={defaults?.scope ?? "Server default"}
 							description="Leave blank to inherit the server setting."
 							onChange={(event) => onChange({ memoryScope: event.currentTarget.value })}
 						/>
 						<TextInput
-							label="Ordinary memory collection"
+							label="Memory collection"
 							value={draft.memoryCollection}
 							placeholder={defaults?.collection ?? "Server default"}
 							description="Changing scope or collection selects different files; it does not move memories."
@@ -142,20 +143,14 @@ export function MemorySettings({
 							</Text>
 							<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
 								<Stack gap={4}>
-									<Text size="sm">Ordinary memories</Text>
+									<Text size="sm">Memories</Text>
 									<Code block style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
 										{effective.collections.normal}
 									</Code>
 								</Stack>
-								<Stack gap={4}>
-									<Text size="sm">Legacy memories</Text>
-									<Code block style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
-										{effective.collections.legacy}
-									</Code>
-								</Stack>
 							</SimpleGrid>
 							<Text size="xs" c="dimmed">
-								Locations reflect saved settings. Legacy memories belong to the signed-in user.
+								The location reflects saved settings. All memories use this collection.
 							</Text>
 						</>
 					) : (
@@ -170,8 +165,8 @@ export function MemorySettings({
 					<Stack gap="sm">
 						<Title order={2}>Automatic recall</Title>
 						<Text size="sm" c="dimmed">
-							Add relevant ordinary memories to chat context automatically. Clara can still search both
-							collections and always receives their taxonomy names when this is off.
+							Add relevant memories to chat context automatically. Clara can still search memory and
+							always receives taxonomy names when this is off.
 						</Text>
 						<Checkbox
 							label="Recall relevant memories automatically"
@@ -222,8 +217,8 @@ export function MemorySettings({
 					<Stack gap="sm">
 						<Title order={2}>Semantic search</Title>
 						<Text size="sm" c="dimmed">
-							Embeddings support semantic and hybrid searches in both collections. Saving memories, text
-							searches and taxonomy queries do not need embeddings.
+							Embeddings support semantic and hybrid searches in the unified collection. Saving memories,
+							text searches and taxonomy queries do not need embeddings.
 						</Text>
 						<Text size="sm" c="dimmed">
 							Leave fields blank to inherit server configuration.

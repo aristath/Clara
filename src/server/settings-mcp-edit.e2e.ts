@@ -364,7 +364,7 @@ it("configures Markdown memory without materializing inherited settings, and pre
 	await page.getByRole("tab", { name: "Memory", exact: true }).click()
 	await page.getByText("Saved storage locations", { exact: true }).waitFor({ state: "visible" })
 	const panel = page.getByRole("tabpanel", { name: "Memory", exact: true })
-	const scope = page.getByLabel("Ordinary memory scope", { exact: true })
+	const scope = page.getByLabel("Memory scope", { exact: true })
 	const model = page.getByLabel("Embedding model", { exact: true })
 	expect(await scope.inputValue()).toBe("")
 	expect(await scope.getAttribute("placeholder")).toBe("clara")

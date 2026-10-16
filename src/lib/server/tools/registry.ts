@@ -16,7 +16,6 @@ import { recognitionTools } from "./recognition"
 import { speechTools } from "./speech"
 import { breathingTools } from "./breathing"
 import { himalayaTools, himalayaCategory } from "./himalaya"
-import { legacyMemoryTools } from "./legacy-memory"
 import { markdownMemoryTools } from "./markdown-memory"
 import { notificationTools } from "./notifications"
 import { phoneNotificationTools } from "./phone-notifications"
@@ -64,7 +63,6 @@ const tools: BuiltinTool[] = [
 	...phoneContactTools,
 	...phoneContextTools,
 	...phoneHealthTools,
-	...legacyMemoryTools,
 	...markdownMemoryTools,
 	...chatTools,
 	...chatFileTools,
@@ -80,7 +78,6 @@ const tools: BuiltinTool[] = [
 ]
 
 const toolByName = buildToolIndex(tools)
-const playbookOnlyTools = new Set(legacyMemoryTools.map((tool) => tool.name))
 
 const toolCategories: Record<string, string> = {
 	foreach: "Loops",
@@ -171,8 +168,6 @@ const toolCategories: Record<string, string> = {
 	phone_health_search: "Phone",
 	phone_health_summary: "Phone",
 	phone_health_record: "Phone",
-	legacy_memory_prepare: "Legacy memories",
-	legacy_memory_store: "Legacy memories",
 	memory_record: "Memory",
 	memory_query: "Memory",
 	memory_vocabulary: "Memory",
@@ -229,19 +224,17 @@ export function getBuiltinToolDefinitions(ctx?: ToolContext): OpenAI.Chat.ChatCo
 		available_skills: (ctx?.skills ?? []).map((s) => `- ${s.name}: ${s.description}`).join("\n"),
 	}
 	return [
-		...tools
-			.filter((tool) => !ctx?.modelFacing || !playbookOnlyTools.has(tool.name))
-			.map((tool) => {
-				const definition = applyLlmStringsToToolDefinition(tool.definition, vars)
-				if (tool.name === "run_playbook" && definition.type === "function") {
-					const properties = definition.function.parameters?.properties as
-						| Record<string, Record<string, unknown>>
-						| undefined
-					const levels = ctx?.reasoningLevels ?? [...DEFAULT_REASONING_LEVELS]
-					if (properties?.reasoning_effort && levels.length) properties.reasoning_effort.enum = levels
-				}
-				return definition
-			}),
+		...tools.map((tool) => {
+			const definition = applyLlmStringsToToolDefinition(tool.definition, vars)
+			if (tool.name === "run_playbook" && definition.type === "function") {
+				const properties = definition.function.parameters?.properties as
+					| Record<string, Record<string, unknown>>
+					| undefined
+				const levels = ctx?.reasoningLevels ?? [...DEFAULT_REASONING_LEVELS]
+				if (properties?.reasoning_effort && levels.length) properties.reasoning_effort.enum = levels
+			}
+			return definition
+		}),
 		...getContextualToolDefinitions(ctx).map((tool) => applyLlmStringsToToolDefinition(tool, vars)),
 	]
 }

@@ -1,11 +1,21 @@
 import { loadSettings } from "../core/settings"
 import { requireMarkdownMemory, markdownMemoryEngine } from "../memory/markdown-config"
 import type { MarkdownRecord, EngineQuery } from "../memory/markdown-engine"
-import { standaloneMemory } from "../legacy/store"
+import { standaloneMemory, originalAccounts } from "../memory/user-history"
+import { createMemoryRecord, patchMemoryRecord, memoryTypes, memoryText, type MemoryEvidence } from "../memory/records"
 import { optionalFiniteNumberArg, requiredStringArg, type BuiltinTool } from "./types"
 import { llmString } from "../llm/strings"
 
-const collection = { type: "string", enum: ["normal", "legacy"], description: "" }
+const sourceMessages = {
+	type: "array",
+	description: "",
+	items: {
+		type: "object",
+		additionalProperties: false,
+		properties: { session_id: { type: "string" }, message_id: { type: "integer", minimum: 1 } },
+		required: ["session_id", "message_id"],
+	},
+}
 const value = {
 	type: "object",
 	description:
@@ -41,9 +51,9 @@ const filter = {
 async function selectedEngine(args: Record<string, unknown>) {
 	const settings = await loadSettings()
 	requireMarkdownMemory(settings)
-	const name = args.collection ?? "normal"
-	if (name !== "normal" && name !== "legacy") throw new Error("collection must be normal or legacy")
-	return { engine: markdownMemoryEngine(settings, name), collection: name }
+	if (Object.hasOwn(args, "collection"))
+		throw new Error("Use memory_query filters to select memories; do not supply collection")
+	return { engine: markdownMemoryEngine(settings) }
 }
 function object(value: unknown, name: string): Record<string, unknown> {
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name} must be an object`)
@@ -62,7 +72,10 @@ export const markdownMemoryTools: BuiltinTool[] = [
 					type: "object",
 					additionalProperties: false,
 					properties: {
-						collection,
+						operation_id: { type: "string", description: "" },
+						source_messages: structuredClone(sourceMessages),
+						context_messages: structuredClone(sourceMessages),
+						original_account: { type: ["string", "null"], description: "" },
 						action: { type: "string", enum: ["read", "create", "patch", "delete"], description: "" },
 						ids: { type: "array", items: { type: "string" }, description: "" },
 						expected_hash: { type: "string", description: "" },
@@ -72,11 +85,14 @@ export const markdownMemoryTools: BuiltinTool[] = [
 							properties: {
 								id: { type: "string" },
 								title: { type: "string" },
-								kind: { type: "string" },
+								kind: { type: ["string", "null"] },
 								body: { type: "string" },
-								taxonomies: { type: "object", additionalProperties: { type: "array", items: value } },
+								taxonomies: {
+									type: ["object", "null"],
+									additionalProperties: { type: ["array", "null"], items: value },
+								},
 								links: {
-									type: "array",
+									type: ["array", "null"],
 									items: {
 										type: "object",
 										properties: { relation: { type: "string" }, target: { type: "string" } },
@@ -84,8 +100,8 @@ export const markdownMemoryTools: BuiltinTool[] = [
 										additionalProperties: false,
 									},
 								},
-								sources: { type: "array", items: { type: "object" } },
-								extra: { type: "object" },
+								sources: { type: ["array", "null"], items: { type: "object" } },
+								extra: { type: ["object", "null"] },
 							},
 							additionalProperties: false,
 						},
@@ -95,34 +111,51 @@ export const markdownMemoryTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (args, ctx) => {
-			const { engine, collection } = await selectedEngine(args)
+			const { engine } = await selectedEngine(args)
 			const options = { signal: ctx?.signal }
 			const action = requiredStringArg(args.action, "action")
 			if (action === "read") {
 				if (!Array.isArray(args.ids) || !args.ids.length || !args.ids.every((id) => typeof id === "string"))
 					throw new Error("ids must be a nonempty array of record IDs")
 				const result = await engine.run("get-many", { ids: args.ids }, options)
-				return { ok: true, text: "Memory records read.", data: { collection, root: engine.root, ...result } }
+				return {
+					ok: true,
+					text: "Memory records read.",
+					data: {
+						...result,
+						items: result.items.map((document) => ({
+							...document,
+							record: { ...document.record, body: memoryText(document.record) },
+							original_accounts: originalAccounts(document.record.body ?? "", document.record.sources),
+						})),
+					},
+				}
 			}
-			if (collection === "legacy")
-				throw new Error(
-					"Use capture-legacy-memory to save verified legacy accounts; memory_record provides read access to that collection.",
-				)
 			if (action === "create") {
-				const receipt = await engine.run(
-					"create",
+				const { operation_id, source_messages, context_messages, original_account } = args
+				const receipt = await createMemoryRecord(
+					engine,
 					object(args.record, "record") as unknown as MarkdownRecord,
+					{ operation_id, source_messages, context_messages, original_account } as MemoryEvidence,
 					options,
 				)
-				return { ok: true, text: "Memory saved.", data: { collection, root: engine.root, ...receipt } }
+				return { ok: true, text: "Memory saved.", data: receipt }
 			}
 			if (!Array.isArray(args.ids) || args.ids.length !== 1 || typeof args.ids[0] !== "string")
 				throw new Error("patch/delete requires exactly one ID in ids")
 			const id = args.ids[0],
 				expected_hash = requiredStringArg(args.expected_hash, "expected_hash")
+			const { source_messages, context_messages, original_account } = args
+			const evidence =
+				source_messages !== undefined || context_messages !== undefined || original_account !== undefined
+					? ({ source_messages, context_messages, original_account } as MemoryEvidence)
+					: undefined
 			const receipt =
 				action === "patch"
-					? await engine.run("patch", { id, expected_hash, changes: object(args.record, "record") }, options)
+					? await patchMemoryRecord(engine, id, expected_hash, object(args.record, "record"), {
+							...options,
+							evidence,
+						})
 					: action === "delete"
 						? await engine.run("delete", { id, expected_hash }, options)
 						: undefined
@@ -130,7 +163,7 @@ export const markdownMemoryTools: BuiltinTool[] = [
 			return {
 				ok: true,
 				text: `Memory ${action === "patch" ? "updated" : "deleted"}.`,
-				data: { collection, root: engine.root, ...receipt },
+				data: { ...receipt },
 			}
 		},
 	},
@@ -145,7 +178,6 @@ export const markdownMemoryTools: BuiltinTool[] = [
 					type: "object",
 					additionalProperties: false,
 					properties: {
-						collection,
 						mode: {
 							type: "string",
 							enum: ["structured", "lexical", "semantic", "hybrid"],
@@ -181,7 +213,7 @@ export const markdownMemoryTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (args, ctx) => {
-			const { engine, collection } = await selectedEngine(args)
+			const { engine } = await selectedEngine(args)
 			const input = object(args.query, "query") as EngineQuery
 			const pageSize = optionalFiniteNumberArg(input.limit, "query.limit") ?? 50
 			const start = optionalFiniteNumberArg(input.offset, "query.offset") ?? 0
@@ -209,7 +241,7 @@ export const markdownMemoryTools: BuiltinTool[] = [
 						)
 			// Keep native ranking/filtering, but expose the complete standalone section
 			// rather than a query-dependent snippet from the original testimony.
-			if (collection === "legacy" && results.items.length) {
+			if (results.items.length) {
 				const documents = await engine.run(
 					"get-many",
 					{ ids: results.items.map((hit) => hit.id) },
@@ -218,7 +250,9 @@ export const markdownMemoryTools: BuiltinTool[] = [
 				const byId = new Map(documents.items.map((document) => [document.record.id, document]))
 				for (const hit of results.items) {
 					const document = byId.get(hit.id)
-					const memory = document && standaloneMemory(document.record.body ?? "")
+					if (document?.hash !== hit.hash) continue
+					Object.assign(hit, { memory_types: memoryTypes(document.record) })
+					const memory = standaloneMemory(document.record.body ?? "")
 					if (document?.hash !== hit.hash || !memory) continue
 					hit.excerpt = memory.text
 					hit.body_start_line = memory.startLine
@@ -239,8 +273,6 @@ export const markdownMemoryTools: BuiltinTool[] = [
 							: llmString("tool_results.memory.next_page", { next_offset }),
 				}),
 				data: {
-					collection,
-					root: engine.root,
 					total,
 					returned: items.length,
 					offset: start,
@@ -263,7 +295,6 @@ export const markdownMemoryTools: BuiltinTool[] = [
 					type: "object",
 					additionalProperties: false,
 					properties: {
-						collection,
 						name: { type: "string", description: "" },
 						search: { type: "string", description: "" },
 						limit: { type: "integer", minimum: 0, description: "" },
@@ -273,7 +304,7 @@ export const markdownMemoryTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (args, ctx) => {
-			const { engine, collection } = await selectedEngine(args)
+			const { engine } = await selectedEngine(args)
 			const result =
 				args.name === undefined
 					? await engine.run("taxonomies", undefined, { signal: ctx?.signal })
@@ -290,7 +321,7 @@ export const markdownMemoryTools: BuiltinTool[] = [
 			return {
 				ok: true,
 				text: args.name === undefined ? "Taxonomy names." : "Requested vocabulary entries.",
-				data: { collection, ...result },
+				data: { ...result },
 			}
 		},
 	},
@@ -305,7 +336,6 @@ export const markdownMemoryTools: BuiltinTool[] = [
 					type: "object",
 					additionalProperties: false,
 					properties: {
-						collection,
 						id: { type: "string", description: "" },
 						direction: { type: "string", enum: ["both", "incoming", "outgoing"], description: "" },
 						relation: { type: "string", description: "" },
@@ -318,15 +348,14 @@ export const markdownMemoryTools: BuiltinTool[] = [
 			},
 		},
 		execute: async (args, ctx) => {
-			const { engine, collection } = await selectedEngine(args)
-			const { collection: _, ...input } = args
-			void _
+			const { engine } = await selectedEngine(args)
+			const input = args
 			const result = await engine.run(
 				"traverse",
 				{ ...input, id: requiredStringArg(args.id, "id") },
 				{ signal: ctx?.signal },
 			)
-			return { ok: true, text: `Found ${result.total} memory relationships.`, data: { collection, ...result } }
+			return { ok: true, text: `Found ${result.total} memory relationships.`, data: { ...result } }
 		},
 	},
 ]

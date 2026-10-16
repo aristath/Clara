@@ -25,7 +25,7 @@ scripts such as files under `scripts/`.
 
 Files keeps the shared `@/` root. Under `@/users/`, a signed-in user sees only
 and can access only their own profile directory. For example, Ari can browse
-`@/users/ari/legacy/memories/` and edit those Markdown files in the existing
+`@/users/ari/memories/clara_memories/records/` and edit those Markdown files in the existing
 editor. Other profiles are excluded from directory listings and rejected by
 reads, downloads, writes, uploads, renames and deletes, including symlink aliases.
 

@@ -12,8 +12,7 @@ export async function GET() {
 	const defaults = normalizeMem0Config({ ...settings, memoryStore: undefined })
 	return json({
 		collections: {
-			normal: markdownMemoryRoot(config, "normal"),
-			legacy: markdownMemoryRoot(config, "legacy"),
+			normal: markdownMemoryRoot(config),
 		},
 		defaults: {
 			scope: defaults.userId,
