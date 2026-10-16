@@ -13,7 +13,7 @@ import { comicStripTools } from "./comic-strips"
 import { videoTools } from "./videos"
 import { mediaTools } from "./media"
 import { recognitionTools } from "./recognition"
-import { speechTools } from "./speech"
+import { speechTools } from "./higgs-speech"
 import { breathingTools } from "./breathing"
 import { himalayaTools, himalayaCategory } from "./himalaya"
 import { markdownMemoryTools } from "./markdown-memory"
@@ -193,9 +193,8 @@ const toolCategories: Record<string, string> = {
 	speech_inputs: "Voice",
 	transcribe_audio: "Voice",
 	listen_to_speech: "Voice",
-	speech_voices: "Voice",
-	generate_speech: "Voice",
-	create_speech_clone_prompt: "Voice",
+	higgs_speech_info: "Voice",
+	generate_higgs_speech: "Voice",
 	start_breathing: "Voice",
 	stop_breathing: "Voice",
 	breathing_presets: "Voice",

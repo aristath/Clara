@@ -286,7 +286,7 @@ describe("chat context", () => {
 			expect(prompt).toContain("Speech generation is available in every chat")
 			expect(prompt).toContain('"listening_mode":"always-on"')
 			expect(prompt).toContain(mocks.identity.soul)
-			expect(prompt).not.toContain("must call generate_speech")
+			expect(prompt).not.toContain("must call generate_higgs_speech")
 		},
 	)
 

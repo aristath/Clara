@@ -8,7 +8,7 @@ podman start clara >/dev/null
 podman exec --user "$USER" --env "HOME=$HOME" clara uv venv --allow-existing --python 3.12 "$voice_root/.venv"
 podman exec --user "$USER" --env "HOME=$HOME" clara uv pip install --python "$voice_root/.venv/bin/python" \
   numpy==2.5.3 sentencepiece==0.2.2 sherpa-onnx==1.13.8 sherpa-onnx-core==1.13.8
-podman exec --user "$USER" --env "HOME=$HOME" clara uv pip install --python "$HOME/qwen3-tts-b60/.venv/bin/python" websockets==15.0.1
+podman exec --user "$USER" --env "HOME=$HOME" clara uv pip install --python "$HOME/higgs-tts-b60/.venv/bin/python" websockets==15.0.1
 if [[ ! -f "$voice_root/kws.tar.bz2" ]]; then
   curl --fail --location --output "$voice_root/kws.tar.bz2" \
     'https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2'

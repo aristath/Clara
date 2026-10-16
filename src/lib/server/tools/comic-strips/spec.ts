@@ -1,3 +1,4 @@
+import { higgsEmotions, higgsStyles, higgsProsody } from "../higgs-controls"
 import { optionalBooleanArg, optionalFiniteNumberArg, optionalStringArg, requiredStringArg } from "../types"
 
 export interface ComicCharacter {
@@ -24,7 +25,7 @@ export interface ComicScene {
 	include_audio?: boolean
 	include_reference_video_audio?: boolean
 	references?: ComicReference[]
-	narration?: { text?: string; asset_id?: string; instructions?: string; language?: string }
+	narration?: { text?: string; asset_id?: string; emotion?: string; style?: string; prosody?: string[] }
 }
 export interface ComicPlan {
 	title: string
@@ -202,18 +203,29 @@ export function parseComicPlan(args: Record<string, unknown>): ComicPlan {
 		let narration: ComicScene["narration"]
 		if (raw.narration !== undefined) {
 			const audio = object(raw.narration, "narration")
-			keys(audio, ["text", "asset_id", "instructions", "language"], "narration")
+			keys(audio, ["text", "asset_id", "emotion", "style", "prosody"], "narration")
 			const speech = text(audio.text, "narration.text", 2000)
 			const existing = text(audio.asset_id, "narration.asset_id", 100)
 			if (!!speech === !!existing) throw new Error("Narration needs exactly one of text or asset_id")
-			if (existing && (audio.instructions !== undefined || audio.language !== undefined))
+			if (existing && (audio.emotion !== undefined || audio.style !== undefined || audio.prosody !== undefined))
 				throw new Error("Reused narration cannot have generation instructions")
 			narration = {
 				text: speech,
 				asset_id: existing,
-				instructions: text(audio.instructions, "narration.instructions", 1000),
-				language: text(audio.language, "narration.language", 64),
+				emotion: text(audio.emotion, "narration.emotion", 64),
+				style: text(audio.style, "narration.style", 64),
+				prosody: audio.prosody as string[] | undefined,
 			}
+			if (narration.emotion && !higgsEmotions.includes(narration.emotion))
+				throw new Error("Unsupported narration emotion")
+			if (narration.style && !higgsStyles.includes(narration.style))
+				throw new Error("Unsupported narration style")
+			if (
+				audio.prosody !== undefined &&
+				(!Array.isArray(audio.prosody) ||
+					audio.prosody.some((v) => typeof v !== "string" || !higgsProsody.includes(v)))
+			)
+				throw new Error("Unsupported narration prosody")
 		}
 		return {
 			id: sceneId,

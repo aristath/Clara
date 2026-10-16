@@ -24,8 +24,8 @@ class CoreServiceConfigurationTests(unittest.TestCase):
             .replace(" --env ASR_BASE_URL=http://127.0.0.1:8894", "")
         )
         self.core.write_text(self.original)
-        self.tts = self.units / "qwen3-tts-b60.service"
-        self.tts.write_text((ROOT / "systemd/qwen3-tts-b60.service").read_text())
+        self.tts = self.units / "clara-media-b60.service"
+        self.tts.write_text((ROOT / "systemd/clara-media-b60.service").read_text())
 
     def run_script(self, name):
         with patch("pathlib.Path.home", return_value=self.home):
@@ -60,7 +60,7 @@ class CoreServiceConfigurationTests(unittest.TestCase):
         self.assertEqual(self.tts.read_text(), gateway)
         self.assertEqual((self.units / "clara.service.before-cpu-asr").read_text(), self.original)
         self.assertEqual(
-            (self.units / "qwen3-tts-b60.service.before-cpu-asr").read_text(), tts_original
+            (self.units / "clara-media-b60.service.before-cpu-asr").read_text(), tts_original
         )
 
 

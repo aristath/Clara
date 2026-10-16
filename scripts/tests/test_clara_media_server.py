@@ -1,4 +1,4 @@
-"""GPU ownership regression tests; run with the provisioned Qwen Python environment."""
+"""GPU ownership regression tests; run with the provisioned Higgs Python environment."""
 
 import asyncio
 import importlib.util
@@ -13,11 +13,15 @@ from unittest.mock import patch
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 spec = importlib.util.spec_from_file_location(
-    "clara_tts", Path(__file__).resolve().parents[1] / "qwen3-tts-server.py"
+    "clara_tts", Path(__file__).resolve().parents[1] / "clara-media-server.py"
 )
 server = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server)
+native = importlib.import_module("higgs.runtime")
+
 OriginalClient = httpx.AsyncClient
 
 
@@ -89,12 +93,13 @@ class GpuGatewayTests(unittest.IsolatedAsyncioTestCase):
             patch.object(
                 server.httpx, "Client", side_effect=AssertionError("TTS must not contact CPU ASR")
             ),
-            patch.object(server, "load_model", side_effect=RuntimeError("load reached")) as load,
-            patch.object(server, "unload_model"),
+            patch.object(
+                server, "run_speech_worker", side_effect=RuntimeError("load reached")
+            ) as load,
             self.assertRaisesRegex(RuntimeError, "load reached"),
         ):
             await asyncio.to_thread(
-                server.synthesize, server.SpeechInput(input="hello"), None, threading.Event()
+                server.synthesize, server.SpeechInput(input="hello"), threading.Event()
             )
         load.assert_called_once()
         self.assertFalse(server.lock.locked())
@@ -121,7 +126,9 @@ class GpuGatewayTests(unittest.IsolatedAsyncioTestCase):
             async with OriginalClient(
                 transport=httpx.ASGITransport(app=server.app), base_url="http://speech"
             ) as speech:
-                busy = await speech.post("/v1/audio/speech", json={"input": "hi"})
+                busy = await speech.post(
+                    "/v1/audio/speech", json={"input": "hi", "use_default_reference": False}
+                )
                 self.assertEqual(busy.status_code, 409)
             state["status"] = "completed"
             await asyncio.wait_for(server.image_task, 2)
@@ -152,19 +159,18 @@ class GpuGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json(), {"model": "image"})
         self.assertFalse(server.lock.locked())
 
-    async def test_decoder_failure_unloads_model_before_releasing_gpu(self):
+    async def test_native_worker_failure_releases_gpu_after_worker_cleanup(self):
         server.lock.acquire()
 
-        def unload():
+        def fail(data, cancelled):
             self.assertTrue(server.lock.locked())
+            raise RuntimeError("decoder failed")
 
         with (
-            patch.object(server, "load_model", side_effect=RuntimeError("decoder failed")),
-            patch.object(server, "unload_model", side_effect=unload) as cleanup,
+            patch.object(server, "run_speech_worker", side_effect=fail),
+            self.assertRaisesRegex(RuntimeError, "decoder failed"),
         ):
-            with self.assertRaisesRegex(RuntimeError, "decoder failed"):
-                server.synthesize(server.SpeechInput(input="Hi"), None, threading.Event())
-            cleanup.assert_called_once()
+            server.synthesize(server.SpeechInput(input="Hi"), threading.Event())
         self.assertFalse(server.lock.locked())
 
 
@@ -201,11 +207,10 @@ class ResidentGpuTests(GpuGatewayTests):
         server.lock.acquire()
         with (
             patch.object(server, "asr_residency", side_effect=RuntimeError("sleep unconfirmed")),
-            patch.object(server, "load_model") as load,
-            patch.object(server, "unload_model"),
+            patch.object(server, "run_speech_worker") as load,
             self.assertRaisesRegex(RuntimeError, "sleep unconfirmed"),
         ):
-            server.synthesize(server.SpeechInput(input="Hi"), None, threading.Event())
+            server.synthesize(server.SpeechInput(input="Hi"), threading.Event())
         load.assert_not_called()
         self.assertFalse(server.lock.locked())
 
@@ -438,133 +443,215 @@ class AsrGatewayTests(unittest.IsolatedAsyncioTestCase):
 
 
 class GenerationParameterTests(unittest.TestCase):
-    def test_all_consumed_native_controls_are_in_request_schema(self):
+    def test_all_native_controls_are_in_request_schema(self):
         import inspect
 
-        from qwen_tts.core.models.modeling_qwen3_tts import Qwen3TTSForConditionalGeneration
+        from higgs.modeling_higgs_multimodal_qwen3 import (
+            HiggsMultimodalQwen3ForConditionalGeneration,
+        )
 
-        native = set(inspect.signature(Qwen3TTSForConditionalGeneration.generate).parameters)
+        native = set(
+            inspect.signature(
+                HiggsMultimodalQwen3ForConditionalGeneration.generate_speech
+            ).parameters
+        )
         native -= {
             "self",
-            "input_ids",
-            "instruct_ids",
-            "ref_ids",
-            "voice_clone_prompt",
-            "languages",
-            "speakers",
-            "kwargs",
+            "text",
+            "tokenizer",
+            "reference_sample_rate",
+            "stop_callback",
+            "return_details",
         }
         self.assertTrue(native <= set(server.SpeechInput.model_fields), native)
 
-    def test_invalid_values_fail_before_gpu_reservation(self):
+    def test_invalid_controls_fail_before_gpu_reservation(self):
         from pydantic import ValidationError
 
         for override in [
             {"top_p": 0},
             {"top_p": 2},
-            {"temperature": 0},
+            {"temperature": -1},
             {"top_k": 1.2},
             {"max_new_tokens": 8193},
-            {"eos_token_id": 3072},
-            {"do_sample": "false"},
-            {"subtalker_temperature": float("nan")},
+            {"seed": -1},
+            {"emotion": "invented"},
+            {"style": "gentle"},
+            {"prosody": ["pause"]},
+            {"reference_codes": [[1] * 7]},
+            {"reference_codes": [[1024] * 8]},
+            {"reference_audio": "a", "reference_codes": [[1] * 8]},
         ]:
             with self.subTest(override=override), self.assertRaises(ValidationError):
                 server.SpeechInput(input="hello", **override)
 
-    def test_native_controls_and_cancellation_reach_actual_decoder(self):
+    def test_native_controls_tags_and_cancellation_reach_decoder(self):
         from types import SimpleNamespace
-
-        import numpy as np
 
         captured = {}
 
-        class Talker:
-            def generate(self, **kwargs):
-                captured.update(kwargs)
+        def generate(text, tokenizer, **kwargs):
+            captured.update(kwargs)
+            captured["text"] = text
+            kwargs["stop_callback"]()
+            return server.torch.zeros(24000), {
+                "finish_reason": "stop",
+                "generated_steps": 32,
+                "prompt_tokens": 10,
+            }
 
-        talker = Talker()
-
-        def generate(**kwargs):
-            talker.generate(**kwargs)
-            return [np.zeros(24000, dtype=np.float32)], 24000
-
-        fake = SimpleNamespace(model=SimpleNamespace(talker=talker), generate_custom_voice=generate)
-        values = {
-            "non_streaming_mode": False,
-            "do_sample": False,
-            "top_k": 0,
-            "top_p": 0.8,
-            "temperature": 0.7,
-            "repetition_penalty": 1.1,
-            "subtalker_dosample": False,
-            "subtalker_top_k": 10,
-            "subtalker_top_p": 0.9,
-            "subtalker_temperature": 0.8,
-            "max_new_tokens": 4096,
-            "eos_token_id": 2150,
-        }
-        server.lock = threading.Lock()
-        server.lock.acquire()
         with (
-            patch.object(server, "load_model", return_value=fake),
-            patch.object(server, "unload_model"),
+            patch.object(
+                native, "load_model", return_value=SimpleNamespace(generate_speech=generate)
+            ),
+            patch.object(native, "unload_model"),
+            patch.object(server, "asr_residency"),
             patch.object(server.torch.xpu, "reset_peak_memory_stats"),
             patch.object(server.torch.xpu, "synchronize"),
+            patch.object(server.torch.xpu, "max_memory_allocated", return_value=0),
         ):
-            result = server.synthesize(
-                server.SpeechInput(input="hello", **values), None, threading.Event()
+            audio, details = native.generate(
+                server.SpeechInput(
+                    input="Hello <|prosody:pause|> there",
+                    emotion="affection",
+                    style="whispering",
+                    prosody=["pitch_low"],
+                    temperature=0,
+                    top_p=1.0,
+                    top_k=0,
+                    max_new_tokens=512,
+                    reference_codes=[[1] * 8],
+                    reference_text="Reference",
+                ),
+                (None, "Reference"),
+                threading.Event(),
             )
-        self.assertEqual(result[:4], b"RIFF")
-        for key, value in values.items():
-            self.assertEqual(captured[key], value)
-        self.assertIn("stopping_criteria", captured)
-        self.assertNotIn("generate", talker.__dict__)
-        self.assertFalse(server.lock.locked())
+        self.assertEqual(audio[:4], b"RIFF")
+        self.assertEqual(
+            captured["text"],
+            "<|emotion:affection|><|style:whispering|><|prosody:pitch_low|>"
+            "Hello <|prosody:pause|> there",
+        )
+        self.assertEqual(captured["temperature"], 0)
+        self.assertEqual(captured["top_p"], 1)
+        self.assertEqual(captured["top_k"], 0)
+        self.assertEqual(captured["max_new_tokens"], 512)
+        self.assertEqual(captured["reference_codes"].tolist(), [[1] * 8])
+        self.assertEqual(captured["reference_text"], "Reference")
+        self.assertEqual(details["finish_reason"], "stop")
 
-    def test_embedding_only_reference_does_not_require_transcript(self):
+    def test_cancelled_generation_unloads_before_gpu_release(self):
+        from types import SimpleNamespace
+
+        events = []
+        event = threading.Event()
+        event.set()
+        with (
+            patch.object(native, "load_model", return_value=SimpleNamespace()),
+            patch.object(server, "asr_residency"),
+            patch.object(native, "unload_model", side_effect=lambda: events.append("unloaded")),
+            self.assertRaisesRegex(RuntimeError, "cancelled"),
+        ):
+            native.generate(server.SpeechInput(input="Hello"), (None, None), event)
+        self.assertEqual(events, ["unloaded"])
+
+    def test_reference_validation_and_default_transcript(self):
         import base64
         import io
 
         import numpy as np
         import soundfile as sf
 
-        audio = io.BytesIO()
-        sf.write(audio, np.zeros(24000), 24000, format="WAV")
-        data = server.SpeechInput(
-            input="hello",
-            mode="clone",
-            reference_audio=base64.b64encode(audio.getvalue()).decode(),
-            x_vector_only_mode=True,
-        )
-        self.assertIsNotNone(server.validate_input(data))
-        with self.assertRaises(server.HTTPException):
-            server.validate_input(data.model_copy(update={"x_vector_only_mode": False}))
-
-    def test_prompt_shape_finiteness_and_conflicting_reference_validation(self):
-        from pydantic import ValidationError
-
-        prompt = {
-            "format": "clara-qwen3-tts-clone-v1",
-            "speaker_embedding": [0.0] * 2048,
-            "x_vector_only_mode": True,
-        }
-        data = server.SpeechInput(input="hello", mode="clone", voice_clone_prompt=prompt)
-        self.assertIsNone(server.validate_input(data))
-        with self.assertRaises(server.HTTPException):
-            server.validate_input(
-                server.SpeechInput(
-                    input="hello", mode="clone", voice_clone_prompt=prompt, x_vector_only_mode=False
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(server, "HIGGS_ROOT", Path(folder)),
+        ):
+            audio = io.BytesIO()
+            sf.write(audio, np.zeros(24000), 24000, format="WAV")
+            root = Path(folder)
+            (root / "female.wav").write_bytes(audio.getvalue())
+            (root / "model-manifest.json").write_text(
+                json.dumps(
+                    {"default_reference": {"path": "female.wav", "transcript": "Exact transcript"}}
                 )
             )
-        for invalid in [
-            dict(prompt, speaker_embedding=[0.0]),
-            dict(prompt, speaker_embedding=[float("nan")] * 2048),
-            dict(prompt, x_vector_only_mode=False),
-            dict(prompt, ref_code=[[1] * 16]),
-        ]:
-            with self.subTest(invalid=list(invalid)), self.assertRaises(ValidationError):
-                server.ClonePrompt(**invalid)
+            ref, transcript = server.validate_input(server.SpeechInput(input="Hello"))
+            self.assertEqual(transcript, "Exact transcript")
+            self.assertEqual(len(ref[0]), 24000)
+            self.assertEqual(
+                server.validate_input(
+                    server.SpeechInput(input="Hello", use_default_reference=False)
+                ),
+                (None, None),
+            )
+            custom = server.SpeechInput(
+                input="Hello", reference_audio=base64.b64encode(audio.getvalue()).decode()
+            )
+            self.assertIsNone(server.validate_input(custom)[1])
+            with self.assertRaises(server.HTTPException):
+                server.validate_input(server.SpeechInput(input="Hello", reference_audio="invalid"))
+
+
+class SpeechWorkerLifecycleTests(unittest.TestCase):
+    def test_worker_is_reaped_before_shared_reservation_release(self):
+        original = subprocess.Popen
+        workers = []
+
+        def launch(_args, **kwargs):
+            self.assertTrue(server.lock.locked())
+            worker = original(
+                [
+                    sys.executable,
+                    "-c",
+                    "import json; print(json.dumps({'audio':'UklGRg==',"
+                    "'metadata':{'finish_reason':'stop'}}))",
+                ],
+                **kwargs,
+            )
+            workers.append(worker)
+            return worker
+
+        server.lock = threading.Lock()
+        server.lock.acquire()
+        with (
+            patch.object(server.subprocess, "Popen", side_effect=launch),
+            patch.object(server, "asr_residency"),
+        ):
+            audio, metadata = server.synthesize(
+                server.SpeechInput(input="Hello"), threading.Event()
+            )
+        self.assertEqual(audio, b"RIFF")
+        self.assertEqual(metadata["finish_reason"], "stop")
+        self.assertIsNotNone(workers[0].poll())
+        self.assertIsNone(server.speech_worker_pid)
+        self.assertFalse(server.lock.locked())
+
+    def test_cancelled_native_process_exits_before_unlock(self):
+        original = subprocess.Popen
+        workers = []
+
+        def launch(_args, **kwargs):
+            worker = original([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)
+            workers.append(worker)
+            return worker
+
+        cancelled = threading.Event()
+        timer = threading.Timer(0.2, cancelled.set)
+        timer.start()
+        server.lock = threading.Lock()
+        server.lock.acquire()
+        try:
+            with (
+                patch.object(server.subprocess, "Popen", side_effect=launch),
+                patch.object(server, "asr_residency"),
+                self.assertRaisesRegex(RuntimeError, "cancelled"),
+            ):
+                server.synthesize(server.SpeechInput(input="Hello"), cancelled)
+        finally:
+            timer.cancel()
+        self.assertIsNotNone(workers[0].poll())
+        self.assertIsNone(server.speech_worker_pid)
+        self.assertFalse(server.lock.locked())
 
 
 if __name__ == "__main__":

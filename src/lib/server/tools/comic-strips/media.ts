@@ -236,13 +236,12 @@ export async function compileComic(
 			tasks.push({
 				scene_id: scene.id,
 				role: "narration",
-				tool: "generate_speech",
+				tool: "generate_higgs_speech",
 				args: {
 					text: scene.narration.text,
-					mode: "custom",
-					voice: "Sohee",
-					instructions: scene.narration.instructions,
-					language: scene.narration.language ?? "Auto",
+					emotion: scene.narration.emotion,
+					style: scene.narration.style,
+					prosody: scene.narration.prosody,
 				},
 			})
 		}

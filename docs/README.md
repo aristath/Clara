@@ -65,6 +65,7 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Tool-job storage](tool-job-storage.md) — per-job files, recovery, migration, and rollback.
 - [Tool jobs](tool-jobs.md) — wait/async policy, dependencies, recovery, and completion.
 - [Pipe](pipe.md), [generated operations](pipe-methods.md), and [wire spec](../packages/clara-pipe/SPEC.md).
+- [Higgs TTS 3](higgs-tts.md) — B60 speech model, complete expression controls, references and deployment.
 - [Voice](voice.md) — live ASR, speech, voices, wake handling, and service provisioning.
 - [Small language model](slm.md) — replaceable router model alias and playbook use.
 - [Images](images.md) — Qwen generation/editing and owned attachments.
