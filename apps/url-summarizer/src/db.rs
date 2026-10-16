@@ -11,6 +11,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+// Bump when extraction changes so old failures get one attempt with the new
+// extractor. Newly recorded failures retain the normal retry cooldown.
+const EXTRACTION_VERSION: i64 = 1;
+
 #[derive(Clone)]
 pub struct Store {
     connection: Arc<Mutex<Connection>>,
@@ -84,9 +88,9 @@ impl Store {
                 r#"
                 SELECT url, final_url, title, summary, content, status, method, error, metrics_json, attempts_json
                 FROM article_cache
-                WHERE url = ?1 AND status != 'ok' AND updated_at >= ?2
+                WHERE url = ?1 AND status != 'ok' AND updated_at >= ?2 AND extraction_version = ?3
                 "#,
-                params![url, cutoff],
+                params![url, cutoff, EXTRACTION_VERSION],
                 response_from_row,
             )
             .optional()?;
@@ -102,9 +106,9 @@ impl Store {
             r#"
             INSERT INTO article_cache (
                 url, final_url, title, summary, content, status, method, error,
-                attempts_json, metrics_json, created_at, updated_at, last_accessed
+                attempts_json, metrics_json, created_at, updated_at, last_accessed, extraction_version
             )
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?11)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?11, ?12)
             ON CONFLICT(url) DO UPDATE SET
                 final_url = excluded.final_url,
                 title = excluded.title,
@@ -115,6 +119,7 @@ impl Store {
                 error = excluded.error,
                 attempts_json = excluded.attempts_json,
                 metrics_json = excluded.metrics_json,
+                extraction_version = excluded.extraction_version,
                 updated_at = excluded.updated_at,
                 last_accessed = excluded.last_accessed
             "#,
@@ -130,6 +135,7 @@ impl Store {
                 attempts_json,
                 metrics_json,
                 now,
+                EXTRACTION_VERSION,
             ],
         )?;
         Ok(())
@@ -184,6 +190,7 @@ fn initialize(connection: &Connection) -> Result<()> {
             status        TEXT NOT NULL,
             method        TEXT NOT NULL,
             error         TEXT,
+            extraction_version INTEGER NOT NULL DEFAULT 0,
             attempts_json TEXT NOT NULL DEFAULT '[]',
             metrics_json  TEXT NOT NULL DEFAULT '{}',
             created_at    INTEGER NOT NULL,
@@ -195,6 +202,17 @@ fn initialize(connection: &Connection) -> Result<()> {
         CREATE INDEX IF NOT EXISTS idx_article_cache_last_accessed ON article_cache(last_accessed);
         "#,
     )?;
+    let has_version = connection
+        .prepare("PRAGMA table_info(article_cache)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<rusqlite::Result<Vec<_>>>()?
+        .iter()
+        .any(|column| column == "extraction_version");
+    if !has_version {
+        connection.execute_batch(
+            "ALTER TABLE article_cache ADD COLUMN extraction_version INTEGER NOT NULL DEFAULT 0",
+        )?;
+    }
     Ok(())
 }
 
@@ -294,5 +312,26 @@ mod tests {
         let url = "https://example.com/poison";
         store.upsert(&failed_response(url)).unwrap();
         assert!(store.get_recent_failure(url, 0).unwrap().is_none());
+    }
+
+    #[test]
+    fn migrates_legacy_cache_and_retries_old_failures_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.sqlite");
+        let url = "https://example.com/README.md";
+        {
+            let store = Store::open(&path).unwrap();
+            store.upsert(&failed_response(url)).unwrap();
+            store
+                .connection
+                .lock()
+                .unwrap()
+                .execute_batch("ALTER TABLE article_cache DROP COLUMN extraction_version")
+                .unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        assert!(store.get_recent_failure(url, 60_000).unwrap().is_none());
+        store.upsert(&failed_response(url)).unwrap();
+        assert!(store.get_recent_failure(url, 60_000).unwrap().is_some());
     }
 }

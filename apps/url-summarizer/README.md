@@ -39,6 +39,13 @@ OCR fallback. The toolbox running the service must therefore provide
 `poppler-utils`. Responses include `attempts` so the caller can see whether the
 result came from `http`, `pdf`, `obscura`, or cache.
 
+Responses with a `text/plain`, `text/markdown`, or `text/x-markdown` media type
+are read directly over HTTP. Their content is preserved, including code fences
+and whitespace, without HTML article-length requirements or a browser fallback.
+Short text documents that have no summarizable sentences use their text as the
+summary. Failed reads from older extractor versions are retried once after an
+upgrade; subsequent failures keep the configured cooldown.
+
 Read one URL:
 
 ```json
