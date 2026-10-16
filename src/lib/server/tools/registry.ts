@@ -8,6 +8,7 @@ import { cookingTools } from "./cooking"
 import { slmTools } from "./slm"
 import { callContextualTool, getContextualToolDefinitions } from "./contextual"
 import { filesystemTools } from "./filesystem"
+import { documentationTools } from "./docs"
 import { imageTools } from "./images"
 import { comicStripTools } from "./comic-strips"
 import { videoTools } from "./videos"
@@ -46,6 +47,7 @@ const tools: BuiltinTool[] = [
 	...loopTools,
 	...toolJobTools,
 	...filesystemTools,
+	...documentationTools,
 	...scratchpadTools,
 	...workingMemoryTools,
 	...shellTools,
@@ -89,6 +91,8 @@ const toolCategories: Record<string, string> = {
 	tool_job_cancel: "Tool jobs",
 	read_tool_result: "Tool jobs",
 	read_file: "Files",
+	list_docs: "Documentation",
+	read_doc: "Documentation",
 	chat_read_file: "Chat files",
 	chat_write_file: "Chat files",
 	chat_list_files: "Chat files",

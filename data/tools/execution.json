@@ -254,6 +254,9 @@
 		"mode": "wait",
 		"resource": "files"
 	},
+	"list_docs": {
+		"mode": "wait"
+	},
 	"list_playbooks": {
 		"mode": "wait"
 	},
@@ -961,6 +964,9 @@
 		"resource": "identity"
 	},
 	"read_chat_messages": {
+		"mode": "wait"
+	},
+	"read_doc": {
 		"mode": "wait"
 	},
 	"read_file": {
