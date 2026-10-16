@@ -1,5 +1,11 @@
 # Event storage and migration
 
+Operator reference for event storage, recovery, and one-time conversion from
+older installations. Clara should use the documented tools in
+[events and todos](events-todos.md). Normal use does not require running
+a migration or editing these files. The cutover procedure applies only when
+converting an installation that still uses the old store.
+
 Events are shared device-wide records. Core owns `~/.clara/shared/events/`:
 
 - `items/<shard>/<id>.json`: one complete event or recurring series. The shard

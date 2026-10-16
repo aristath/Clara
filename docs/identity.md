@@ -17,6 +17,38 @@ New profiles receive a first SOUL revision from [the SOUL seed](../data/soul-see
 when created or first logged in. USER starts empty. Seeding never replaces existing
 revisions, including deliberately cleared or damaged history.
 
+## How Clara changes identity
+
+`propose_identity_edit` defaults to async. Add
+`"_execution":{"mode":"wait"}` when the saved verdict is needed immediately,
+or use the accepted `data.job_id` with [tool jobs](tool-jobs.md). An accepted
+job alone does not mean MAGI approved or the identity version was published.
+The outcomes described below are completed proposal results.
+
+Use `propose_identity_edit` for a model-initiated change to the active profile's
+SOUL or USER. Discover it with `tool_search` if needed. Supply the **complete
+replacement document**, not a patch, with an explanation of the change:
+
+```json
+{
+  "key": "soul",
+  "content": "Complete intended SOUL text, including the sections being kept.",
+  "rationale": "Explain the specific change and why it belongs in SOUL."
+}
+```
+
+`key` is `soul` or `user`. Read the current document before drafting a replacement
+so unrelated instructions remain intact. The tool obtains MAGI review and saves
+only an approved proposal; inspect its result before claiming the edit was saved.
+A rejection or error leaves the current document unchanged. If another writer
+edits during review, read the newer document, reconcile the draft, and make a new
+proposal. The conflict result retains `proposed_content` for that purpose.
+
+SOUL describes Clara's identity and instructions; USER describes the active user.
+Use the [memory tools](memory.md) for ordinary remembered facts and
+[conversation memory](scratchpad.md) for working conversation state.
+Do not overwrite numbered identity revision files using filesystem tools.
+
 ## Editing and restoration
 
 `GET /api/identity` returns `{soul, user, versions: {soul, user}, nextVersions: {soul, user}}` for the active

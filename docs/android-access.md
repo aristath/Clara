@@ -56,6 +56,41 @@ services declare their own types. Assistant roles, notification access, usage
 access, accessibility, exact alarms, background location, and Health Connect
 have distinct authority checks rather than one blanket permission.
 
+## How Clara selects and uses a phone
+
+Most phone mutations default to async. The first acknowledgement contains
+`data.job_id`, a Clara tool job ID. Read it with `tool_job_status` and inspect
+`data.result` once execution has produced a result; the domain fields described
+below are inside that result. A queued job may not yet have a phone command.
+For tracked phone actions the job can stay pending until the phone responds.
+A pending job's saved result can still contain its command's admission snapshot.
+A terminal tracked result includes `data.outcomes` and, for one command, its
+updated `data.command`. Use the command-status tool for a fresh command read. See [tool jobs](tool-jobs.md).
+
+An explicit `"_execution":{"mode":"wait"}` waits for that tool job rather than
+returning its initial receipt; it can include the time awaiting phone review.
+Reads default to wait. Domain admission and phone execution are still separate:
+some tools finish once a command is queued, so inspect its actual command status.
+Never pass a Clara job ID to a phone command-status tool.
+
+Discover `phone_device_list` with `tool_search`, then call it with `{}`. Read
+`data.devices` and use the returned numeric `id` as `device_id` for phone tools.
+Omitting `device_id` works only when the device can be selected unambiguously;
+with multiple active phones, pass the intended one. A paired device's presence
+and `last_seen` do not prove it is currently online or has granted a capability.
+
+Discover the specific action tool and read its exact schema before calling it.
+Most direct action tools return `data.command.id` and a pending status. Inspect
+with `phone_device_command_status({"command_id":"<returned command ID>"})`;
+read `data.command.status`, `result`, and `error` when present. Do not repeat an
+accepted action to check progress. Notification actions use their separate
+`phone_notification_command_status` tool. A Clara tool-job ID is not a phone
+command ID. Each capability guide below identifies its tools and scope.
+
+Permissions, assistant selection, capture, and phone-folder grants described
+here are user-operated Android settings/UI flows. There is no tool to grant
+these permissions remotely or start a microphone/screen capture silently.
+
 ## Verification limits
 
 Permissions and provider behavior have source tests and dedicated live gate

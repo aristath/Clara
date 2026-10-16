@@ -24,6 +24,32 @@ the source alert. Runtime permission, notification channel, and background limit
 remain Android-owned. Opt-in local event/todo reminders do not require continuous
 Cloudflare connectivity. See [Android setup](../apps/clara-app/README.md).
 
+## Using `notify_user`
+
+`notify_user` defaults to async. To receive the completed queue receipt in the
+same call, add `"_execution":{"mode":"wait"}`. Otherwise its first response
+contains `data.job_id`; wait/inspect that Clara job as described in
+[tool jobs](tool-jobs.md). `data.notificationId` below is in the completed
+result. Neither a job acknowledgement nor a queue ID proves phone delivery.
+
+Discover `notify_user` with `tool_search`, then call it with a nonempty `message`
+and optional `silent` boolean (default false), for example:
+
+```json
+{ "message": "Your image generation is ready.", "silent": true }
+```
+
+This is an outgoing alert for the current user, not a tool to read phone
+notifications or message another user. It accepts neither a device ID nor a
+scheduled delivery time. `silent:true` requests silent delivery; Android still
+controls posting according to permission/channel settings. The result includes
+`data.notificationId`, a numeric queue ID. It does not indicate that the user
+read it. The message also appears in the system-notifications conversation.
+
+Every call creates a new proactive notification. Do not repeat a successful call
+to check delivery. For a future reminder use an [automation](automations.md);
+creating a memory or adding a timestamp to the message does not schedule it.
+
 ## Phone notification awareness
 
 [Android notification awareness](android-notifications.md) captures only separately

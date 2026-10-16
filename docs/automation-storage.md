@@ -1,5 +1,11 @@
 # Automation storage and migration
 
+Operator reference for automation storage, recovery, and one-time conversion from
+older installations. Clara should use the documented tools in
+[events and todos](events-todos.md) and [automations](automations.md). Normal use does not require running
+a migration or editing these files. The cutover procedure applies only when
+converting an installation that still uses the old store.
+
 Core owns automation state in `users/<user-id>/automations/`. Rules, execution
 history, event delivery and local phone grants no longer open or initialize
 SQLite. The original automation tables in `.state.sqlite` remain untouched

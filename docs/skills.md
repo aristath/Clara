@@ -22,11 +22,40 @@ Loading returns the selected instructions; selecting `skillId` or an agent's
 frontmatter skills also supplies instructions through context assembly.
 Skills do not independently grant OS/tool permissions.
 
+## Using a skill as Clara
+
+Discover `load_skill` with `tool_search` when it is not already exposed. Call it
+with the skill's exact **display name**, not its folder ID:
+
+```json
+{ "name": "Example skill" }
+```
+
+The tool's `name` enum lists the currently enabled display names. Its response is
+the instruction text, not a completed workflow or an automatic tool grant. Read
+it, then perform the workflow with the tools it calls for. A disabled or missing
+skill cannot be loaded. Agent frontmatter and chat `skillId` instead use the
+folder ID, for example `example-skill`.
+
+To author a shared skill with filesystem tools, create
+`@/skills/example-skill/` first, then write its `SKILL.md` using the format above.
+Use a useful display name and a description that says when to select it, followed
+by concrete instructions, exact tool arguments where needed, and completion
+checks. Inspect any existing overlay before replacing it. Set `disabled: true`
+in frontmatter to hide it. Filesystem edits require Advanced Tools and permission;
+wait for file-write jobs before loading a new skill. New files can take up to five seconds to appear in cached lists. UI/API saves
+invalidate that cache immediately.
+
 ## Editing lifecycle
 
 `GET /api/skills` lists records; POST creates a new overlay. GET/PUT/DELETE on
 `/api/skills/[id]` read, save, and delete/disable. UI edits to core skills write an
 overlay rather than modifying the bundled file.
+Create/save bodies use `name`, `description`, and `content` strings plus optional
+`disabled`. POST may include an `id` hint and chooses a unique sanitized ID.
+PUT is a full replacement of those fields, not a patch: read the current record
+first and send the complete intended content. The API `content` is the body
+without frontmatter; raw `SKILL.md` files include the frontmatter.
 
 Deleting a core skill creates a disabled overlay so it does not silently return
 through core fallback. Deleting an overlay-only skill removes that directory.

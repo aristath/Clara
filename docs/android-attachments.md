@@ -45,3 +45,10 @@ types are validated, duplicate stream URIs are removed, and streams are copied
 with size limits. Image assets are limited to 32 MiB; other incoming files are
 limited to 512 MiB. Unreadable, invalid, or oversized selections fail
 individually without discarding the other selected files.
+
+## What Clara receives
+
+File selection, sharing, capture, and transfer are initiated in the Android UI,
+not by a model tool that enumerates the phone's library. Clara receives only the
+attached images and explicit file-context references. Use returned `@/` paths
+with the appropriate file/media tool; do not treat `content://` URIs as Core paths.

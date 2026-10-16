@@ -1,5 +1,7 @@
 import { higgsEmotions, higgsStyles, higgsProsody } from "./higgs-controls"
 import { readFile, stat } from "node:fs/promises"
+import { join } from "node:path"
+import { appRoot } from "../core/app-root"
 import { saveAssetBuffer } from "../chat/assets"
 import { generateHiggsSpeech, higgsSpeechInfo, type HiggsSpeechInput } from "../integrations/higgs-tts"
 import { playAudioAsset } from "../integrations/audio-output"
@@ -49,7 +51,22 @@ export const speechTools: BuiltinTool[] = [
 				parameters: { type: "object", properties: {}, additionalProperties: false },
 			},
 		},
-		execute: async (_args, ctx) => JSON.stringify(await higgsSpeechInfo(ctx?.signal)),
+		execute: async (_args, ctx) => {
+			const info = (await higgsSpeechInfo(ctx?.signal)) as Record<string, unknown>
+			const guide = await readFile(join(appRoot(), "docs", "higgs-tts.md"), "utf8")
+			const controls = Object.fromEntries(
+				[
+					"default_voice",
+					"generation_defaults",
+					"emotions",
+					"styles",
+					"prosody",
+					"inline_prosody",
+					"sound_effects",
+				].map((key) => [key, info[key]]),
+			)
+			return `${guide}\n\n## Currently available controls and defaults\n\n${JSON.stringify(controls, null, 2)}`
+		},
 	},
 	{
 		name: "generate_higgs_speech",

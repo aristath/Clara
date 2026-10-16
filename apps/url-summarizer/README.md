@@ -66,6 +66,26 @@ Batch read:
 }
 ```
 
+## Results and defaults
+
+The HTTP service defaults to port 8890. `refresh` and `includeContent` default
+false; a single request requires `url`, and a batch requires `sources`. Each
+source may include a `title`. Article responses include `ok`, `url`, `finalUrl`,
+`title`, `summary`, optional `content`, `contentChars`, `summaryChars`,
+`cacheStatus` (`hit`, `miss`, `refreshed`), `status`, `method`, `metrics`, and
+`attempts`. `status` is `ok`, `fetch_failed`, `extraction_failed`, or
+`summary_failed`. Check the article result rather than equating HTTP success
+with successful extraction. Batch responses contain `results`; inspect each
+item rather than only the outer `ok`.
+
+Summaries are produced by a local extractive algorithm, not an LLM request.
+Defaults allow three concurrent fetches, a 30-second fetch timeout, 2 MB HTML,
+100 MB PDF, up to 96 input sentences and six summary sentences. Failure cooldown
+is six hours. `refresh:true` bypasses the cached result deliberately.
+The service API is camelCase; Core's `read_url` model tool instead uses
+`include_content` and returns text plus snake_case metadata. Clara should
+normally call that tool rather than this independent HTTP API.
+
 ## MCP
 
 The MCP adapter expects the HTTP service to already be running locally:

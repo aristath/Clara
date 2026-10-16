@@ -46,6 +46,9 @@ automatic retry or fallback to Clara's main model.
 Clara imposes no inference deadline or output-byte cap. Input and output share
 the selected model's context. Transport/backend failures remain errors. Caller
 cancellation is forwarded to the router.
+The usual [tool-result projection](tools.md#execution-and-retained-output) can
+still show the conversation a bounded view of a large retained answer; follow
+its result reference to read more instead of repeating inference.
 
 ## Configuration
 
@@ -78,7 +81,12 @@ compute backend, independently of the current `slm` alias target. An alias
 switched away from the B60 therefore does not leave its former idle model
 blocking media work. The tool itself assumes no GPU resource assignment.
 
-## Current deployment
+## Deployment snapshot (2026-10-16)
+
+This is an operator snapshot, not part of the tool contract. Inspect the router's
+`GET /api/aliases` and `GET /api/models` for the current alias and model settings;
+the alias can change without a Clara release. Do not choose tool arguments based
+on this snapshot's model family or hardware.
 
 The `slm` alias targets `qwen3.5-2b-mtp-q4`, backed by
 `~/models/qwen3.5-2b-mtp/Qwen3.5-2B-UD-Q4_K_XL.gguf` on CPU.
@@ -95,7 +103,9 @@ existing idle-sleep policy.
 The human, dog and home selectors in `identity-seeds` use this alias directly;
 their orchestration resolves text selections to asset IDs and owns file writes.
 Image and video generation inherit these selectors through `generation-references`.
-Personal-memory preparation continues to use the main LLM.
+Memory records are composed by the conversation model and written deterministically
+through the [memory tools](memory.md); saving a memory does not call this SLM or
+launch a second main-model summarization.
 
 ## Calling from a playbook
 
@@ -119,6 +129,16 @@ await finish({ ok: true, text: result.data.output })
 
 The same playbook continues to work after the router alias changes. See
 [playbooks](playbooks.md) for normal permissions and checkpoint behavior.
+`call_slm` does not inherit the chat transcript, SOUL/USER, tools, or a playbook's
+`reasoning_effort`. Supply the evidence and instructions explicitly. Use its
+`thinking` argument only when you intend to override the selected model's
+thinking default. In ordinary chat, discover `call_slm`, then send the same inner
+argument object directly; `toolResult` and `finish` are folder helpers, not
+model-facing tools.
+
+Inspect `data.output` and `data.finish_reason` before using the answer. A successful
+transport response may still be empty or length-truncated. If the task requires
+JSON, parse and validate it in your playbook rather than assuming the tool did so.
 
 ## Verification
 

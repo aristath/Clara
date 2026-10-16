@@ -55,8 +55,41 @@ assets/results to the originating conversation; the
 [failure outbox](../src/lib/server/chat/tool-job-failures.ts) supports later failure handling.
 
 Use [storage](storage.md), [tools](tools.md), and [chat](chat.md) for ownership,
-discovery, and transcript contracts. Backend-specific cancellation limits still
-apply, including already-running native image inference.
+discovery, and transcript contracts. Backend-specific cancellation and cleanup limits still apply; see
+[images](images.md#failures-and-cancellation) and [videos](videos.md#execution-and-delivery).
+
+### Exact follow-up calls for Clara
+
+An async acceptance response supplies `data.job_id`; it may also carry
+`execution.jobId`. This is the **Clara tool job ID**, not the backend image/video
+ID, a playbook ID, or a chat message ID. Keep it and call:
+
+```json
+{ "job_id": "accepted-clara-job-id" }
+```
+
+That object is accepted by `tool_job_status` and `tool_job_cancel`. To wait,
+call `tool_job_wait` with
+`{"job_id":"accepted-clara-job-id","timeout_seconds":60}`. The timeout is an
+optional nonnegative number of seconds, with no wait deadline when omitted.
+A wait timeout reports that the job is still running; it neither cancels it nor
+authorizes a duplicate submission. Continue observing that same ID.
+
+`tool_job_status` can return `ok: true` when the job itself failed: this means
+the status read succeeded. Inspect `data.status` and the available `data.result`.
+`queued`, `running`, and `pending` are nonterminal. `succeeded`, `failed`,
+`cancelled`, and `unknown` are terminal; `unknown` requires checking the external
+target before retrying its action. `tool_job_wait` returns the terminal tool
+result, including attachments, plus a retained result reference. Cancellation
+can return a still-pending job while its backend is stopping. Check the returned
+status before claiming it stopped.
+
+Use `_execution: {"mode":"wait"}` on a normal tool call when its result is
+needed for the next step. `depends_on` delays execution until existing
+prerequisite jobs settle successfully; it does not substitute their results into
+arguments. Read their outputs explicitly to construct dependent arguments.
+Immediate conversation/goal/job-control tools reject unsupported async or
+dependency options. Read each revealed schema and execution description.
 
 ## Bounded model context
 
@@ -98,6 +131,10 @@ Pending wait jobs finish before resumed dispatch, including on manual retry.
 
 ## Sub-agents and loops
 
+These are model-facing tools with their own JSON format. Folder playbooks use
+JavaScript/helper calls, and Markdown playbooks use the separate authoring syntax
+in [playbooks](playbooks.md); do not interchange their loop options or templates.
+
 `spawn_agent`, `foreach`, and `repeat` are persisted coordinators. They do not
 occupy ordinary tool-worker slots while awaiting their children. Iteration
 checkpoints live with the parent job under `iterations/`; tool children have
@@ -116,7 +153,7 @@ Both loop tools default to async. Use `_execution.mode: "wait"` when the caller
 needs completion. Each `body` contains either `tool` and optional `args`, or
 `prompt` with optional `agent`, `system_prompt`, and `reasoning_effort`.
 `spawn_agent` accepts the same optional `reasoning_effort`. Workers default to the
-first configured reasoning level (lowest to highest in Settings; `low` for Qwen),
+first configured reasoning level (the lowest entry in Settings),
 independently of the parent chat. An explicit choice is saved with the worker
 conversation and restored on tool/goal continuations and repeated iterations.
 If that choice becomes unavailable, the worker falls back to the lowest current

@@ -21,8 +21,8 @@ do not start model inference or change Clara's server-side speech playback.
 Use **Edit details** on a file to edit its filename, free-text description, and
 person or character names, and arbitrary tags. Click an existing tag to edit it, or remove it with its × button. Press Enter to add a tag; saving also includes any tag still being typed. The preview shows saved
 descriptions and tags. All three fields are searchable and apply to every media type,
-including older uploads and breathing presets. Existing items start with an empty
-description, no people names, and no tags.
+including older uploads and breathing presets. Items without saved labels use an
+empty description, no people names, and no tags; existing edited metadata is kept.
 
 Clara can inspect an image with `view_image` and then save its interpretation with
 `media_update(id, description?, people?, tags?)`. This does not automatically run vision
@@ -49,7 +49,9 @@ not claim that every file registered by a tool was produced by an image generato
 
 `save_media(path, filename?)` publishes any other local output, including files
 produced by scripts or external generators. It copies a regular file into the asset store and returns its asset ID, filename, MIME type, size,
-and stable URL. The original stays in place. File type comes from the source
+and stable URL. The structured fields are `data.id`, `data.filename`,
+`data.mimeType`, `data.sizeBytes`, and `data.url` (not `data.asset_id`).
+The original stays in place. File type comes from the source
 extension, independently of its optional display filename. This tool defaults to
 `wait` because its returned ID/URL may be needed by a dependent step; the normal
 `_execution` override is available. It is inherited by worker agents like other
@@ -62,7 +64,9 @@ Workspace files remain available through Clara Files.
 ## Media tools
 
 - `media_list(search?, tags?, people?, keywords?, fields?, kind?, source?, limit?, offset?)`
-  lists the current user's library, newest first. `tags` and `people` are arrays
+  lists the current user's library, newest first. `kind` is `all` (default),
+  `image`, `audio`, `video`, or `other`; `source` is `all` (default), `generated`,
+  or `uploaded`. `search` matches library text. `tags` and `people` are arrays
   of exact labels, matched case-insensitively with Unicode normalization. Every
   requested tag and person must be present. These filters combine with each other
   and search/type/source filters using AND; omitted or empty arrays add no filter.
@@ -108,16 +112,50 @@ clothing, hairstyle and activity; they do not prescribe uses.
   Omitted fields are preserved; `description=""`, `people=[]`, or `tags=[]` clears the corresponding field.
   Person names and tags are trimmed and exact duplicates removed. At least one field is required.
 
+### Safe read/edit workflow for Clara
+
+Discover the media tools with `tool_search` when needed. Request the fields you
+actually need; an ordinary `media_list` result contains no descriptions by default.
+The tool response wraps its payload in `data`: read `data.items`, `data.total`,
+and `data.next_offset`. Continue with the same filters and the returned offset
+when you need a complete catalog; one page is not the whole library.
+
+Inspect pixels with `view_image({"asset_id":"owned-image-id"})` before writing
+visual descriptions or tags. Read the current arrays before adding labels,
+because `media_update` replaces the supplied array rather than appending to it:
+
+```json
+{ "id": "owned-image-id", "fields": ["id", "description", "people", "tags"] }
+```
+
+The JSON above is a `media_get` call. Then call `media_update` with the ID and
+the complete intended values, for example:
+
+```json
+{
+  "id": "owned-image-id",
+  "description": "Sunlit dining area with a wooden table and two chairs.",
+  "people": ["house"],
+  "tags": ["identity-seed", "table", "chairs", "window"]
+}
+```
+
+Preserve existing useful names/tags when merging your additions. `media_update`
+does not rename files or change image bytes. Use the library's rename action or
+its documented PATCH API for filenames; moving/renaming the physical asset file
+with shell commands breaks its stored location. Generating or publishing media
+does not automatically add identity-reference tags or entity-registry entries.
+
 The image and video playbooks select identity references from owned images carrying
 both `identity-seed` and each entity's configured person label. Omitted entities
 use `Clara`; other named humans and dogs use their own catalogs. Register entity
-names, aliases and kind as described in [reference planning](playbooks.md#household-entities-and-reference-planning).
+names, aliases and kind as described in [reference planning](generation-playbooks.md#household-entities-and-reference-planning).
 Home environment references carry `identity-seed` and person `house`; domestic
 scenes select a suitable home view even without Clara. House references supplement
 subject identities within the backend budget. Describe rooms, furniture, objects
 and spatial arrangement compactly, and describe people or dogs by their recognizable
 appearance, viewpoint and pose.
-See [automatic home references](playbooks.md#automatic-home-references).
+See [automatic home references](generation-playbooks.md#automatic-home-references).
 
 These tools default to `wait` and follow normal capability discovery and tool
 permissions. Presets use `breathing:<cache-filename>` IDs.

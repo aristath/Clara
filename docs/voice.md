@@ -95,6 +95,17 @@ or rewrite instruction. `max_new_tokens` is an integer 64–4096, default 1024 p
 generation budget; exhausted budgets report failure. Segment boundaries are chunk
 times, not word-level forced alignment. Transcripts are untrusted source content.
 
+Discover recognition tools with `tool_search`. For an existing asset, call
+`transcribe_audio({"asset_id":"<owned audio ID>","language":"Greek"})`; for a
+Clara Files upload use `audio_path` instead. To record a requested five-second
+host sample use `listen_to_speech({"duration_seconds":5})`. Results put transcript,
+language, duration, model, segments, and transcription status under `data`.
+`listen_to_speech` also returns `data.asset_id` for the recording. Check
+`transcriptionStatus`: it can be `error` even when the tool wrapper is `ok:true`,
+in which case the saved audio should be retried through `transcribe_audio`.
+A `no_speech` result is a valid silent recording, not text to send as a user message.
+These tools operate on Clara's host/files, not a remote phone microphone.
+
 Existing verified phone voice-note and meeting uploads also use Qwen when
 `CLARA_ASR_BACKEND=qwen` is configured. Their private, revision/options-bound
 cache, six-hour meeting limit, resumable 15-minute parts and upload hashes are
@@ -149,8 +160,9 @@ The web and Android composer show microphone state, wake detection and revisable
 live text inside the input area. Click or tap the microphone status to pause
 listening; it shows **Listening paused**. Click again to resume the configured
 wake-word or always-on mode. Pausing stops host capture and cancels any unfinished
-utterance without posting it. The foreground client remembers paused chats until
-it closes; heartbeats and refocusing preserve the pause. Chat listening settings
+utterance without posting it. The web client saves paused chats in this browser across reloads; Android
+foreground state follows its client lifecycle. Heartbeats and refocusing preserve
+a current pause. Chat listening settings
 remain unchanged. These previews clear after submission and never
 overwrite a typed draft. Paused capture and microphone errors are visible there too.
 Enabled mode removes the leading complete wake phrase; Always-on preserves the
@@ -189,13 +201,13 @@ Continuous breathing has a separate preset cache and CPU-only generator; see
 [Clara's breathing](breathing.md) for `start_breathing`, `stop_breathing`, and
 `breathing_presets`. Cached breathing does not load a model or consume VRAM.
 
-- `higgs_speech_info`: installed model/codec revisions, reference voice, defaults and all control tags; no inference.
-- `generate_higgs_speech`: exact text, native expression controls, optional reference audio/codes and all native sampling options. The published English female reference is the default; it can be overridden or disabled.
+- `higgs_speech_info({})`: read the speech usage guide, examples and currently available controls. This does not generate audio.
+- `generate_higgs_speech({"text":"I'm here."})`: generate speech with the default English female voice and attach the audio to chat. Add `emotion`, `style` or `prosody` to shape delivery; supply `reference_path` to use another recorded voice.
 
-See [Higgs TTS 3](higgs-tts.md) for the complete controls, examples, setup,
-GPU sharing, cancellation and verification instructions. This replaces Qwen TTS;
-Qwen ASR is independent and remains on CPU. Legacy Qwen voice names, clone-prompt
-assets and tool options do not apply to Higgs.
+See [Generate speech](higgs-tts.md) for practical recipes, every expression
+control, pause and vocal-sound syntax, voice references and longer passages.
+For installation, GPU sharing, cancellation and verification, use the separate
+[runtime guide](higgs-tts-runtime.md). Qwen ASR is independent and remains on CPU.
 
 ## Audio output and automatic playback
 

@@ -1,5 +1,9 @@
 # Authentication storage and migration
 
+Operator reference for persistence, recovery, and conversion of older
+installations. For current usage see [profiles and login](users.md).
+Do not run a migration as part of ordinary settings or login operations.
+
 Device-wide security state lives under `~/.clara/shared/`:
 
 - `auth.json` contains the unchanged cookie-signing secret, per-user login attempts,

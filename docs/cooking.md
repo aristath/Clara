@@ -51,6 +51,54 @@ The directional tools support deliberate exploration:
 | `cooking_cultural_profile`     | Compare seven cuisine directions across all models       |
 | `cooking_compare_targets`      | Compare two ingredients, directions, or modes            |
 
+## Exact inputs and results
+
+Discover each tool with `tool_search`. Start with
+`cooking_ingredient_search({"query":"aubergine","limit":5})`, then use canonical
+`name` values from `data.results` in later calls. Tool results put their computed
+fields under `data`. A failed ingredient lookup requires a search or clarification,
+not an invented vocabulary entry.
+
+All exposed `limit` values are integers 1–50. Single-perspective operations default
+to `balanced`; `cooking_find_pairings` defaults to `all`. `all` is not accepted by
+the single-perspective tools. This cooking perspective is independent of LLM
+reasoning effort or playbook options.
+
+- `cooking_ingredient_search`: required `query`; limit defaults to 10.
+- `cooking_ingredient_profile`: required `ingredient`; returns cross-model
+  profile, metadata, modes, and cultural directions.
+- `cooking_neighbors`: required `ingredient`; optional `perspective`, `limit`
+  (default 10). Ranked ingredients are in `data.results`.
+- `cooking_find_pairings`: required `ingredients` array (1–30); optional
+  `perspective`, `limit` (default 12), `diet` (`any`, `vegetarian`, `vegan`, default
+  any), `include_groups`, `exclude_groups`, `exclude_ingredients` (string arrays,
+  at most 30 each). Use metadata group names returned by ingredient profiles.
+  Read `data.perspectives` and `data.consensus`; they express different evidence.
+- `cooking_pairing_score`: required `ingredient_a` and `ingredient_b`; compares
+  the pair across all three perspectives.
+- `cooking_dish_analysis`: required `ingredients` (2–30); optional `limit`
+  (default 10). Returns pairs, perspectives, and `bridgeSuggestions`.
+- `cooking_compare_perspectives`: required `ingredient`; optional `limit`
+  (default 10), returning consensus and distinctive suggestions.
+- `cooking_morph`: required `seed` and `target`; optional `perspective`,
+  `angle_degrees` (0–90, default 25), and `limit` (default 10).
+- `cooking_pareto_navigate`: required `seed` and `target`; optional `perspective`
+  and `limit` (default 12). Results are a frontier with two objectives, not a
+  universal ranking of tastiness.
+- `cooking_list_targets`: required `kind` (`direction` or `mode`); optional
+  `query`, `perspective`, `limit` (default 20). Names are in `data.targets`.
+- `cooking_closest_modes`: required `ingredient`; optional `perspective`,
+  `kind` (`binary`, `continuous`, `factor`), `limit` (default 5).
+- `cooking_cultural_profile`: required `ingredient`; compares all perspectives.
+- `cooking_compare_targets`: required `target_a` and `target_b`; optional
+  `perspective`. Returns their cosine similarity.
+
+A target is an object `{"kind":"ingredient","name":"<canonical ingredient>"}`,
+or uses `kind:"direction"` / `kind:"mode"` and an exact name discovered by
+`cooking_list_targets` for that perspective. Do not pass a target as a plain string.
+For example, pairing suggestions use
+`cooking_find_pairings({"ingredients":["tomato","basil"],"perspective":"all","limit":8})`.
+
 ## Boundaries
 
 The models describe relationships in recipe and chemistry data; they do not

@@ -101,6 +101,18 @@ listener creates its own connection and no rule adds LAN, clearnet, FCM, or a
 hidden always-on transport. Local execution records remain queued while Core is
 unreachable and reconcile without repeating the local side effect.
 
+## How Clara writes a rule
+
+Use the existing `automation_add`, `automation_change`, `automation_archive`,
+`automation_query`, and `automation_history` tools. Their exact arguments,
+defaults, trigger/action variants, expected revisions, and result fields are
+in [Core automations](automations.md#writing-and-maintaining-rules-with-tools).
+There is no separate Android playbook or model tool that grants offline
+execution. Create a device-scoped rule with the actual paired `device_id`;
+Core/Android derive and mirror eligible grants under the rules above.
+Inspect run outcomes before claiming execution. A pending rule save is not a
+completed action or evidence the phone has received a fresh grant.
+
 ## Verification
 
 Core tests cover every trigger and action schema, authority transitions,
@@ -130,7 +142,7 @@ It pairs a fresh device through the v4 Cloudflare payload, creates a device rule
 waits for Android to mirror each canonical Core revision, updates, archives,
 restores, uploads a signed namespaced connectivity event, observes its terminal
 Core run on Android, archives the rule again, independently verifies the exact
-Core database state, and then removes the test rule, run, event, and pairing.
+Core file-backed state, and then removes the test rule, run, event, and pairing.
 The same lifecycle also runs inside the complete live Clara gate without the
 focused environment flag. Release acceptance additionally installs the signed,
 minified APK and proves its Cloudflare pairing, navigation, and reviewed phone-command

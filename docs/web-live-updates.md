@@ -6,8 +6,9 @@ listeners or logical subscriptions. Opening media, settings, diagnostics, or mor
 chat tabs does not consume persistent HTTP request slots. No cross-tab election or
 worker is needed, and the direct HTTP address continues to work.
 
-The transport adapter reads the existing activity buffer and committed chat run
-event ledger. Markdown transcripts and durable queue receipts remain authoritative.
+The transport adapter reads the existing in-memory activity buffer and committed
+chat run events. These live buffers do not survive a server restart; Markdown
+transcripts and durable queue receipts remain authoritative for recovery.
 Sending, steering, stopping, history edits, and other actions retain their HTTP
 APIs. Finite playbook run receipts require the explicit `X-Clara-Run-Receipt: 1`
 opt-in; a generic JSON Accept header does not change legacy streaming responses.
@@ -15,6 +16,53 @@ Existing HTTP chat streams, activity SSE, and audio SSE remain compatible for
 external consumers. Terminal sockets have their own route through the same
 same-origin, cookie-authenticated upgrade router. Shared Clara playbook execution remains
 visible to profiles; caller-scoped live output is restricted to its owner/initiator.
+
+## Protocol reference
+
+This is a browser/client transport, not a model-facing tool. Writes continue to
+use the existing HTTP endpoints; a subscription or reconnect never starts a
+new generation. The socket requires a signed browser cookie and a same-origin
+HTTP(S) Origin. It does not use the HTTP service-token authentication path.
+
+Frames are JSON objects. The server's initial `hello` contains its `instance`.
+For example, subscribe to an existing chat run with:
+
+```json
+{
+  "type": "subscribe",
+  "id": "chat-1",
+  "channel": "chat",
+  "sessionId": "existing-session-id",
+  "runId": "existing-run-id",
+  "after": 5
+}
+```
+
+`id` is a client-chosen logical subscription ID. For chat, `after` is the last
+applied event index, default -1 for replay from the beginning. `sessionId` is
+required; omitted `runId` discovers the current run, with optional
+`allowRecent: true` to include a retained completed run. A `subscribed` reply
+contains run/assistant-row metadata or null when no matching replay is available.
+An invalid cursor produces an error; reconcile saved history instead of starting
+another run.
+
+Other channel names are `activity`, `playbook`, `input`, and `output`.
+Activity uses `instance` plus `after` for its saved activity cursor. Playbook
+subscriptions use `playbookId` and the run ID from the finite HTTP receipt;
+they replay the retained live buffer from its current beginning. Meter channels
+need no run ID. `unsubscribe` takes the same logical `id`.
+
+Tracked `activity`, `data`, `level`, and `end` frames carry a transport `seq`.
+Acknowledge a consumed frame with `{"type":"ack","seq":123}`. That transport
+sequence is distinct from a chat event's `eventIndex` and an activity event's
+cursor. `data` contains a chunk of the existing chat NDJSON or playbook SSE text;
+chunks need not end on an event boundary. Parse the reconstructed stream, not
+each socket chunk as a complete event. `reset` describes why an activity cursor
+needs reconciliation; `error` reports a subscription failure.
+
+The full frame types are in [the shared live protocol](../packages/clara-shared/src/live.ts).
+Server handling is in [live.ts](../src/server/live.ts), and the web client owns
+reconnect/acknowledgements in [live-client.ts](../apps/clara-web/src/live-client.ts).
 
 ## Delivery and recovery
 
@@ -43,7 +91,7 @@ Reply delivery has a 256 KiB acknowledgement window plus one bounded frame. Repl
 frames are chunked, and a slow browser reader withholds acknowledgements until it
 pulls more data. Replay is pulled from the original run ledger instead of copying
 an entire backlog into a transport queue. Playbook event replay uses its existing
-bounded ledger; reconnect resets the live view before replay, and transient token
+bounded in-memory buffer; reconnect resets the live view before replay, and transient token
 snapshots replace earlier output rather than appending it again. Channels are served
 in rotation. Audio
 samples coalesce to their latest value and are unsubscribed while hidden. A client

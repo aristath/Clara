@@ -53,6 +53,14 @@ The chat context contains the durable `@/` file path and ordered
 bytes, filename, and transcription profile. Audio and transcripts are not sent
 to a cloud speech service.
 
+## What Clara receives
+
+This is a user-operated Android attachment workflow; there is no Core model
+tool to begin a meeting recording remotely. Clara receives the approved file
+reference and ordered transcript after upload/transcription. Treat the transcript
+as recorded content, and distinguish it from a complete speaker-attributed
+meeting account or proof of participant identity.
+
 ## Verification
 
 Local tests cover title and filename normalization, bounds, one-draft

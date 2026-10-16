@@ -1,5 +1,9 @@
 # Outgoing notification storage and migration
 
+Operator reference. Normal Clara usage is documented in [notifications](notifications.md).
+The offline converter is only for installations still using the older SQLite
+queue; it is not part of sending or reading notifications.
+
 Core owns `users/<user-id>/notifications/` beneath `~/.clara`. This is the queue
 of notifications Clara sends to paired Android phones: completed/failed chat
 responses, `notify_user`, and automation messages, reviews and errors. Incoming

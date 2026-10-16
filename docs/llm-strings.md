@@ -13,6 +13,39 @@ That file is the editable source for:
 - generic tool-result wrappers
 
 Agents and skills are already editable Markdown under `data/agents/` and `data/skills/`.
+Their shared user overrides live under `@/agents/` and `@/skills/`; edit those
+definitions for an agent/skill instruction change. SOUL/USER and remembered facts
+have their own [identity](identity.md) and [memory](memory.md) tools. The strings
+file controls application-owned prose and is not a replacement for those systems.
+
+## File shape and editing
+
+`data/llm-strings.json` is a JSON object containing a `strings` object whose
+values must all be strings. A fragment looks like:
+
+```json
+{
+  "strings": {
+    "tools.example_tool.description": "Explain when and how to use the tool.",
+    "tools.example_tool.parameters.path.description": "Exact path to read."
+  }
+}
+```
+
+This is a fragment, not a replacement for the complete file. Preserve its other
+keys and entries when editing. Built-in/contextual tool descriptions use
+`tools.<tool-name>.description`; parameters with description slots use
+`tools.<tool-name>.parameters.<parameter-name>.description`.
+Templates substitute exact `{{variable}}` names. Keep the variables expected by
+each call site; an unknown key or missing required variable throws rather than
+inventing text. `maybeLlmString` is the optional lookup that returns null for a
+missing key. The loader notices file modification times and reloads the JSON
+without a server restart. Invalid JSON or non-string values are errors.
+
+Describe a tool in concrete terms: when to use it, required inputs and their
+formats, defaults, result interpretation, and any prerequisite operation. Match
+the actual schema; a description does not add a parameter or behavior to a tool.
+Check source call sites and run `npm run docs:check` after a change.
 
 Discovery child metadata resolves descriptions in this order: a Clara-owned
 `mcp_tools.<server>.<tool>.description` override, a whitespace-normalized and

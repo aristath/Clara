@@ -45,6 +45,30 @@ the standard Android intent. If no compatible clock app exists, Android reports
 a failure to Core. Removing Clara does not delete alarms or timers already
 owned by the clock app.
 
+## Exact calls for Clara
+
+Write/action tools below normally return an async Clara job receipt first.
+The described record/command fields are in the executed result. Follow
+[phone job and command IDs](android-access.md#how-clara-selects-and-uses-a-phone)
+to inspect the accepted job and then the actual phone outcome; reads default
+to wait. Do not confuse these two identifiers or repeat an accepted action.
+
+Discover `phone_alarm_set` or `phone_timer_start` with `tool_search`. Alarm
+arguments require integer `hour` (0–23) and `minute` (0–59); optional `message`
+is the label (up to 200 characters). Optional `repeat_days` is an array drawn
+from `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`.
+These are names, not event weekday codes or numeric calendar days. Timer
+arguments require integer `seconds` (1–86400), with optional `message`.
+Both accept optional numeric `device_id` from `phone_device_list`.
+
+For example, `phone_timer_start({"device_id":7,"seconds":300,"message":"Tea"})`
+requests a five-minute timer; replace 7 with the selected actual device ID.
+Results contain `data.command.id`, not an event or todo ID. Follow the
+[phone command workflow](android-access.md#how-clara-selects-and-uses-a-phone)
+and report pending confirmation until the device returns a terminal outcome.
+An automation's nested alarm request uses `minutes`/`days`, which differs from
+these direct tools' `minute`/`repeat_days`.
+
 ## Verification
 
 Core tests cover schema migration, tool discovery, device ownership, value

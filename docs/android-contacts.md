@@ -89,6 +89,53 @@ deleting Android contacts or Clara person records. Unpairing and device
 revocation remove that phone's contact snapshot and links according to the same
 device boundary.
 
+## Exact tools for Clara
+
+Write/action tools below normally return an async Clara job receipt first.
+The described record/command fields are in the executed result. Follow
+[phone job and command IDs](android-access.md#how-clara-selects-and-uses-a-phone)
+to inspect the accepted job and then the actual phone outcome; reads default
+to wait. Do not confuse these two identifiers or repeat an accepted action.
+
+Discover these tools with `tool_search`. `phone_contact_search` requires `query`
+(up to 500 characters), optional `device_id` and `limit` (1–100, default 25).
+It returns `data.contacts`, each with `id`, `device_id`, approved fields, match
+evidence, and optional linked `person`. Without a device filter, search can
+include all the user's non-revoked phones. That differs from action tools,
+which must select one phone.
+
+`phone_contact_resolve` requires `reference`, with optional `device_id`.
+Inspect `data.status`: `found` provides `data.contact`; `ambiguous` provides
+`data.candidates` and requires a user choice; `not_found` is not permission to
+invent an endpoint. Even a unique contact can have multiple phone numbers;
+choose only an unambiguous intended endpoint. `phone_contact_duplicate_candidates`
+accepts optional `device_id` and `limit` (1–100) and returns `data.candidates`.
+
+`phone_contact_create` accepts optional `device_id` and top-level draft fields:
+`display_name`, `phones`, `emails`, `organization`, `job_title`, `notes`,
+`birthday`, `relationships`. Do not wrap them in `draft` as an automation request
+does. `phones` and `emails` contain `{ "value":"...", "label":"..." }` objects;
+relationships contain `{ "name":"...", "label":"..." }`. Each array allows
+at most 20. Birthday is `YYYY-MM-DD` or `--MM-DD`, never a guessed birth year.
+
+`phone_contact_edit` requires the returned `device_id` and contact `id` passed as
+`contact_id`, plus supplied draft fields. Omitted fields stay intact; nonempty
+phone/email/relationship arrays add or relabel while preserving omitted existing
+entries; empty arrays clear that field. Nullable text fields can be cleared with
+null. `phone_contact_delete` requires the same device/contact pair. Core obtains
+the expected provider fingerprint; callers do not supply one to these tools.
+Both return `data.command` for synchronization. Inspect with
+`phone_device_command_status({"command_id":"<data.command.id>"})`; queued does
+not mean the provider mutation succeeded. These synchronized writes use the
+existing write grant, not the routine review UI of `phone_contact_open`.
+
+`phone_person_link` requires `contact_refs`, an array of 1–20 exact
+`{ "device_id":7, "contact_id":"<returned UUID>" }` references. Optional
+`person_id` selects an existing Clara person; creating a person requires
+`display_name`. Optional `relationship`, `aliases` (string array), and `notes`
+maintain Clara's relationship record. Return values are `data.person` and
+`data.contacts`. Link only records the user identifies as the same person.
+
 ## Verification
 
 Core tests cover configuration authority, field minimization, staged scans,

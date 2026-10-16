@@ -19,7 +19,7 @@ production implementation and its acceptance evidence. It is deliberately not
 a roadmap or a substitute for the product contract. A green test is evidence
 for a requirement only when the test exercises the relevant invariant.
 
-## Current completion state
+## Completion state recorded on 2026-08-29
 
 All product areas are implemented and accepted on the representative Android
 16 emulator against the deployed Clara Core through the production Cloudflare endpoint

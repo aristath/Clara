@@ -67,9 +67,8 @@ If no default model is configured, autonomy stays inert. That is not logged as a
 failure because there is no model-backed loop to run yet.
 
 Generic autonomy does not treat memories as a deterministic notification queue.
-Short-term facts are stored through the `MemoryStore` abstraction, currently
-Mem0 backed by Postgres/pgvector, and are only context for Clara's autonomous
-turn.
+Saved memories use the unified Markdown memory system and can supply context
+for an autonomous turn; saving one does not schedule a notification.
 
 User autonomy does not call the model when there is no user-relevant context.
 At the moment that context comes from the nearest past and upcoming events within
@@ -84,14 +83,17 @@ runner, autonomy tool loop, or autonomy-specific run state.
 
 ## Events And Memory
 
-Reminders, logs, birthdays, medication schedules, and other time-based records
-live in the local event store. Chat and user autonomy receive matching
+Calendar entries and recurring schedules live in the event store. Tasks live
+in todos; facts and dated personal accounts can live in memory. Choose by the
+intended use, not merely by whether the text contains a date. Chat and user autonomy receive matching
 occurrences as a separate `# Events` block: up to 10 past and 10 upcoming
 occurrences, bounded to two weeks in either direction.
 
-Mem0 remains the semantic memory backend. Memories can appear in `# Relevant
-Memory` when semantic retrieval finds them relevant, but memory tools are not the
-path for reminders, dated logs, recurring schedules, or date-range questions.
+The unified [memory tools](memory.md) retrieve and maintain saved facts and
+accounts, including date-filtered personal history. Use event tools for calendar
+occurrences and recurring schedules, todo tools for tasks, and automation tools
+when a scheduled action or notification is needed. A memory write alone does
+not set a reminder.
 
 Memory context is optional for generic autonomy. User autonomy skips the model
 unless it has user-relevant event context.
@@ -128,7 +130,7 @@ The model-facing `memory_record` tool creates ordinary memories with
 completed write and does not automatically deduplicate. Use `memory_query` to
 retrieve candidates and `memory_record` to read selected complete records.
 
-For time-based facts, Clara should use the event tools instead:
+For calendar entries and schedules, Clara should use the event tools:
 `event_item_add`, `event_item_change`, `event_item_remove`, `event_item_show`,
 and `event_query`.
 

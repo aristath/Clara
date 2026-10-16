@@ -11,7 +11,7 @@ Device settings in `~/.clara/shared/settings.json` include:
 
 - LLM base URL/API key, selected `defaultModel`, `reasoningLevels`, and `defaultReasoningEffort`;
 - MCP connections/metadata, tool permissions, and intent guard;
-- Mem0 connection/model/scope settings;
+- Markdown memory backend, scope/collection, embedding settings, and retained legacy configuration;
 - URL summarizer and browser-search service addresses;
 - activity heartbeat, generic/user autonomy, daily soul-update enablement;
 - Pipe enablement/port; and
@@ -31,6 +31,14 @@ User preferences in `~/.clara/users/<user-id>/settings.json` include:
 `POST /api/settings/device` or `POST /api/settings/user-preferences`. Android
 receives a redacted safe projection and saves it through the governed Pipe
 settings operations. Passwords/API keys are not part of that mobile projection.
+These POST routes save their respective settings objects, not general merge
+patches. Read the effective settings first, preserve the full relevant half, and
+change only the intended fields. Most omitted fields normalize to defaults;
+a few compatibility fields are explicitly retained. Never submit a tiny partial
+object assuming every omitted value will stay intact. Success is `{ "ok": true }`;
+read back through `GET /api/settings` to inspect effective values. Device settings
+can contain credentials: do not put their full response into chat or logs.
+
 Per-chat listening settings are session metadata. Speech is available in every chat. Browser listening pause is
 stored locally per chat and included in foreground focus leases, not device settings.
 
@@ -39,9 +47,10 @@ stored locally per chat and included in foreground focus leases, not device sett
 The default LLM address is `http://localhost:8080/v1`, API key `local`, and no
 selected model. Set `defaultModel` to an ID served by the configured endpoint.
 No chat model is started by Clara. Core discovers context capacity through the
-provider/router; for endpoints without metadata, explicitly set `contextSize`.
-Metadata is cached for at most 60 seconds. With neither known capacity nor a
-trusted override, chat fails before dispatch.
+provider/router; `contextSize` supplies an explicit ceiling or a size when the
+endpoint lacks metadata. Metadata is cached for at most 60 seconds. With neither
+known capacity nor an override, Core conservatively plans against 16384 tokens;
+a large essential request can still exceed that budget and fail before dispatch.
 
 The chat topbar's **Reasoning level** selector saves a choice per conversation in
 server-side session metadata (`reasoning_effort`). It applies to the next chat run,
@@ -51,6 +60,9 @@ level rather than the parent chat's choice. In Settings, edit **Reasoning levels
 comma-separated model-supported values ordered lowest to highest and choose a **Default reasoning level**.
 Defaults for Qwen3.8-27B are `low, medium, xhigh`, with `xhigh` selected by default.
 An override no longer present in the configured list falls back to the default.
+Chat also offers `off`, which disables thinking through `enable_thinking:false`
+and omits reasoning effort; it is a per-conversation choice, not a new configured
+effort label or a playbook option. See [chat](chat.md#streaming-and-replay).
 An empty list hides the selector and omits `reasoning_effort` from chat requests,
 allowing the model/provider to use its own behavior. No browser storage is used
 for these preferences.
@@ -89,8 +101,7 @@ Sources: [repeat detector](../src/lib/server/llm/repetition-guard.ts) and
 
 ## Memory and embeddings
 
-`memoryStore.backend` must explicitly select `markdown` for ordinary memory and
-legacy capture. Choose **Markdown files** in **Settings > Memory**. Missing or old
+`memoryStore.backend` must explicitly select `markdown` for all memory operations. Choose **Markdown files** in **Settings > Memory**. Missing or old
 `mem0` selections remain readable for editing, but operations report that storage
 is unavailable; there is no implicit Mem0 fallback. Switching does not import or
 migrate records. See [engine integration](markdown-memory-engine.md).
@@ -108,8 +119,8 @@ changing scope, collection, dimensions, or model.
 ## Tools and instruction overlays
 
 Tool permissions use exact names, including canonical `mcp__<server>__<tool>`
-children. Chat and autonomy profiles exist; the current durable autonomy path
-uses normal chat permissions. See [tools](tools.md) and [autonomy](autonomy.md).
+children. The profiles are Chat and Playbooks; durable autonomy uses normal Chat
+permissions. See [tools](tools.md) and [autonomy](autonomy.md).
 The intent guard's user-trigger phrases inject a tool-use notice; assistant
 action-claim phrases trigger corrective continuation when a turn claims action
 without tools. It does not verify that an external action succeeded.

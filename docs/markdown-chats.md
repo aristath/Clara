@@ -4,6 +4,42 @@ Core stores complete conversations and their metadata in Markdown files. Model
 context uses a bounded recent window; older entries remain in the archive and
 can be retrieved directly. Legacy SQLite sources are retained for safekeeping.
 
+## Reading or editing the archive as Clara
+
+Use `search_previous_chats` and `read_chat_messages` for ordinary conversational
+recall; they return visible discussion and usable source references. Use the
+following file tools when you specifically need the literal Markdown archive,
+including its stored reasoning/tool entries. These tools are scoped to the
+current user's chats and remain subject to their normal permissions.
+
+- `chat_list_files({})` returns file paths, titles, archived status and locked
+  status as JSON text. Locked titles are masked. Use a returned relative path
+  such as `conversation-id.md` for the other file tools.
+- `chat_search_files({"query":"exact phrase","limit":20})` finds case-insensitive
+  literal substrings. Optional `path` restricts the search to one file; `limit`
+  is 1–50, default 20. Its JSON-text matches include `path`, Unicode-character
+  `offset`, and an excerpt. This is literal archive search, not semantic search
+  or the visible-message projection. It has no pagination offset; narrow the
+  query or file when the result reaches its limit.
+- `chat_read_file({"path":"conversation-id.md","offset":0,"max_chars":4000})`
+  reads a page. `max_chars` defaults to 16000 and accepts 1–16000, also subject
+  to the current byte budget. Follow `data.nextOffset` until null. The result's
+  `data.sha256` hashes the complete file, not just that page. If the hash changes
+  between pages, reread before preparing an edit.
+- `chat_write_file` replaces an existing inactive conversation file. Send
+  `path`, complete valid Markdown `content`, and `expected_sha256` from the read.
+  It rejects a changed hash, a running conversation, live output files, changed
+  conversation identity, or message IDs used by another conversation. It is not
+  a create-conversation endpoint and has no append flag.
+
+The only permitted paths are a top-level chat `.md` file or its `.live/<id>.md`
+output, inside the owning user's chats directory; locks are checked through the
+parent conversation for both. A live file can be read but not written. Do not
+replace an archive from an excerpt or partial page, or use generic `write_file`
+to bypass the conversation checks. For a user's ordinary correction or
+edit-and-resend action, use the [chat UI and API behavior](chat.md#correcting-claras-responses)
+rather than reconstructing a transcript by hand.
+
 ## Transcript format
 
 Each user's conversations live in `~/.clara/users/<user-id>/chats/<conversation-id>.md`.
@@ -49,7 +85,7 @@ Active assistant output is persisted as a small Markdown file under
 `chats/.live/<conversation-id>.md`. The archive contains its streaming placeholder;
 chat readers combine it with the live output. Completion commits that output into
 the main archive once and removes the live file. A finalized archive wins over a
-stale live file after interruption. This avoids rewriting a 41.7 MB existing
+stale live file after interruption. This avoids rewriting a large
 autonomy archive for every streamed chunk. Scoped tools must consult the parent
 conversation's privacy metadata when accessing live output.
 
@@ -71,12 +107,14 @@ replay. Complete tool exchanges remain paired. Automatic/manual summarization an
 context snapshot maintenance are removed; bounded file tools allow direct history
 retrieval within the owning user's chats directory and respect private-chat locks.
 
-The migration must open every user's legacy database read-only, include public,
-archived, private and internal chats, preserve metadata/message IDs/receipts and
-reactions, and compare source records against parsed destination files. It must be
+## Operator migration
+
+These are one-time conversion instructions, not part of normal chat or model
+recall. The migration opens every user's legacy database read-only, includes
+public, archived, private and internal chats, preserves metadata/message IDs/receipts
+and reactions, and compares source records against parsed destination files. It is
 restartable without overwriting a conversation modified after migration. Existing
-SQLite records remain intact for safekeeping. Production migration follows the
-deployed cutover, with chat writes quiesced for that boundary.
+SQLite records remain intact for safekeeping. Production migration requires chat writes to be quiesced for that boundary.
 
 The migration script is [scripts/migrate-chats.mjs](../scripts/migrate-chats.mjs).
 The migration script is qualified with Node 22.23 and Node 24.19. All user directories are included by default; `--user ID`

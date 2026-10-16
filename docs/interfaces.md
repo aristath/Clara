@@ -19,11 +19,12 @@ API traffic to 3000; preview uses 4174. The
 media library, profile, settings, memory, calendar, todos, skills, connect, and diagnostics.
 The [media library](media-library.md) manages saved images, audio, video, breathing
 presets, and other published files; the old artifacts route redirects there.
-The [Playbooks interface](playbooks.md) restores Markdown and folder editing; Runs shows
-durable playbook history and offers cancellation and retry.
+The [Playbooks interface](playbooks.md) edits Markdown and folder definitions;
+Runs combines durable chat and playbook history, supports cancellation, and
+offers retry for playbook runs.
 
 Chat uses the [durable queue](chat-queue.md), a [shared live connection](web-live-updates.md),
-indexed stream replay, raw transcript
+indexed stream replay, stored conversation
 history, skill/agent selection, owned attachments, and explicit privacy unlock.
 The web renders Markdown headings, lists, emphasis, links, and code, with
 collapsible reasoning and canonical tool disclosures. Streaming accumulates ordered
@@ -32,6 +33,9 @@ content parts directly. Historical inline tool traces pass through a read-only
 its corresponding cache adapter in
 [DisplayContent.kt](../apps/clara-app/system/src/main/kotlin/clara/app/system/chat/DisplayContent.kt).
 Persisted messages are not rewritten.
+The web transcript initially renders ten visible messages, with **Load more**
+revealing earlier groups of ten while preserving the reading position. This
+changes web rendering only, not model context or stored/other-client history.
 Complete historical traces only reuse canonical parts with equivalent payloads;
 distinct results remain visible. Tool markers inside reasoning stay in the complete
 or unfinished reasoning block rather than splitting it into public prose.

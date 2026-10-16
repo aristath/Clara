@@ -128,11 +128,24 @@ describe("Higgs speech", () => {
 		await expect(speech.execute({ text: "Hello" })).rejects.toThrow(/Do not generate a duplicate/)
 		expect(generateHiggsSpeech).toHaveBeenCalledTimes(1)
 	})
-	it("lists Higgs capabilities without generation", async () => {
-		vi.mocked(higgsSpeechInfo).mockResolvedValue({ model: "Higgs", emotions: ["affection"] })
-		expect(await speechTools.find((t) => t.name === "higgs_speech_info")!.execute({})).toBe(
-			'{"model":"Higgs","emotions":["affection"]}',
-		)
+	it("serves the usage guide with current controls instead of deployment metadata, without generation", async () => {
+		const signal = new AbortController().signal
+		vi.mocked(readFile).mockResolvedValue(Buffer.from('# Generate speech\n\nExample: {"text":"Hello."}'))
+		vi.mocked(higgsSpeechInfo).mockResolvedValue({
+			model: "Higgs",
+			models: { revision: "deployment-only-revision" },
+			gpu: "deployment-only-device",
+			default_voice: "English female",
+			generation_defaults: { temperature: 0.8 },
+			emotions: ["affection"],
+		})
+		const result = await speechTools.find((t) => t.name === "higgs_speech_info")!.execute({}, { signal })
+		expect(result).toContain('Example: {"text":"Hello."}')
+		expect(result).toContain('"affection"')
+		expect(result).toContain('"temperature": 0.8')
+		expect(result).not.toContain("deployment-only")
+		expect(readFile).toHaveBeenCalledWith(expect.stringMatching(/docs\/higgs-tts\.md$/), "utf8")
+		expect(higgsSpeechInfo).toHaveBeenCalledWith(signal)
 		expect(generateHiggsSpeech).not.toHaveBeenCalled()
 	})
 })

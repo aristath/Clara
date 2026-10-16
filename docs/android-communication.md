@@ -61,6 +61,31 @@ execution cannot silently become successful. Opening a composer or dialer is
 reported precisely as a handoff; it is not reported as a sent message or
 completed call.
 
+## Exact calls for Clara
+
+Write/action tools below normally return an async Clara job receipt first.
+The described record/command fields are in the executed result. Follow
+[phone job and command IDs](android-access.md#how-clara-selects-and-uses-a-phone)
+to inspect the accepted job and then the actual phone outcome; reads default
+to wait. Do not confuse these two identifiers or repeat an accepted action.
+
+The actual model tools include the `phone_` prefix. Discover them with
+`tool_search` and select a device using `phone_device_list` when necessary.
+`phone_message_compose` accepts optional `recipient` (exact phone number),
+`body` (draft up to 4000 characters), and `device_id`; contact names are not
+resolved implicitly. `phone_call_prepare` and `phone_call_place` each require
+`phone_number` (a number string, not a URI or display name), with optional
+`device_id`. Resolve a name with `phone_contact_resolve` first and ask for a
+choice when matches are ambiguous.
+
+Results contain `data.command.id`; follow the
+[phone command workflow](android-access.md#how-clara-selects-and-uses-a-phone).
+For an inline notification reply use
+[notification action tools](android-notifications.md), not message compose.
+An email draft in the phone app uses `phone_email_compose`; actually sending
+through a configured mail account uses [Himalaya](himalaya.md). These have
+different arguments and delivery semantics.
+
 ## Verification
 
 Core tests cover device selection, exact validation, hostile URI and newline

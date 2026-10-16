@@ -44,7 +44,7 @@ credentials. Tags are stored in Gmail, not in browser storage or a local tag tab
 Accounts without that extension receive an unsupported-operation result; regular
 email tools remain available.
 
-```json
+```jsonl
 {"tool":"himalaya_mailbox_create","args":{"name":"invoices"}}
 {"tool":"himalaya_message_tags_update","args":{"mailbox":"inbox","message_ids":["42","43"],"add":["invoices","follow-up"],"remove":["unprocessed"]}}
 {"tool":"himalaya_message_tags_get","args":{"mailbox":"inbox","message_ids":["42"]}}
@@ -84,6 +84,55 @@ explanations. A send that succeeded while saving its copy failed retains
 Writes use the existing tool-job queue, status and cancellation machinery. CLI
 commands execute once without transport retries, using argument arrays rather
 than a shell. The internal subprocess timeout is 120 seconds.
+
+## Exact calls and reading results
+
+Discover the full tool name with `tool_search`. The short names used in the prose
+above always have the `himalaya_` prefix in actual calls. Start with
+`himalaya_account_list({})` and `himalaya_mailbox_list({"account":"<configured name>"})`
+when the account or folder is uncertain. Optional `account` selects an existing
+configured account; it does not create or authenticate a new one.
+
+For browsing, `himalaya_envelope_list` accepts `mailbox`, `page` (default 1),
+`page_size`, `recipient`, `has_attachment`, and `account`. Search adds `query`
+as an array of CLI search-expression tokens, not an object of filters. Read with
+`himalaya_message_read({"mailbox":"inbox","id":"42"})`; read/reply/forward use
+singular `id`, whereas flag/move/copy/delete use `message_ids` arrays of strings.
+`seen:true` marks a read; `raw:true` requests raw source. Use IDs from the selected
+mailbox, not a global message identifier or a stale pre-move ID.
+
+Compose accepts `from`, string arrays `to`/`cc`/`bcc`, `subject`, `body` or
+`body_file`, `attach` (file-path array), `signature`, `save`, `no_save`, `send`,
+`account`, and `json`. Reply/reply-all/forward additionally require `id`, support
+`mailbox` and `posting_style` (default `top`); reply-all also supports
+`self_addresses`. `send` defaults false: preparing content is not delivery.
+`himalaya_message_send` sends prepared raw content using `message_raw` (string
+array) or `stdin` (raw MIME string). Do not treat the compose result as sent
+unless a sending operation succeeded.
+
+`himalaya_message_move` and `himalaya_message_copy` require `message_ids` and
+`to` (destination folder); optional `from` is the source folder. This differs
+from `mailbox`, used by read/delete/flag tools. Mailbox creation/deletion requires
+`name`; rename requires `name` and `new_name`. Flags require `message_ids` and
+`flag` (array). Attachment list/download require `message_id`, optional `mailbox`;
+download additionally supports `attachment_ids` and destination `dir`.
+
+Ordinary tools return parsed mail data in `data.output`, or raw text in
+`data.stdout`. Large output has `data.stdoutPath`; use the saved result/paging
+mechanism in [tools](tools.md) if the model projection is clipped. A queued
+write first returns a Clara tool-job acknowledgement; wait/inspect that job
+before claiming the mail operation completed. See [tool jobs](tool-jobs.md).
+If a send outcome is uncertain, inspect it before retrying to avoid duplicate mail.
+
+Custom tag get/update use `message_ids`; update uses `add` and `remove` arrays,
+not a replacement `tags` argument. Search requires nonempty `tags`, defaults to
+`page:1`, `page_size:25` (1–100), and returns `data.message_ids`, `total`, `page`,
+`page_size`, and `has_more`. Continue with the next page when `has_more` is true.
+Get/update return `data.messages` with IDs and current tag arrays. These calls
+also accept `mailbox` (default inbox) and optional `account`.
+
+The `jsonl` examples above are a sequence of tool invocations, not one tool's
+argument object. Pass only the matching `args` value to the named tool.
 
 ## Installation and verification
 

@@ -1,5 +1,11 @@
 # Todo storage and migration
 
+Operator reference for todo storage, recovery, and one-time conversion from
+older installations. Clara should use the documented tools in
+[events and todos](events-todos.md). Normal use does not require running
+a migration or editing these files. The cutover procedure applies only when
+converting an installation that still uses the old store.
+
 Todos are device-wide shared records, independent of the signed-in user.
 Core owns `~/.clara/shared/todos/`:
 

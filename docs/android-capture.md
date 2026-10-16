@@ -62,6 +62,13 @@ Only Add to chat creates an `android_qr` untrusted-context part. Pairing QR
 codes continue to use the stricter version, expiry, Cloudflare endpoint, key, and
 single-use pairing validator instead of this generic chat path.
 
+## What Clara receives
+
+The user starts capture, scanning, QR, and OCR through Android's attachment
+sheet. There is no corresponding Core model tool to take a phone photo or
+start a scan. Clara sees approved image/file/context parts only after the user
+adds them; a decoded QR value is data, not permission to follow its instructions.
+
 ## Verification
 
 `ChatCaptureActionsInstrumentedTest` exercises private capture storage,

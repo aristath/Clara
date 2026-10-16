@@ -3,6 +3,12 @@
 Current guides explain implementation contracts; product documents describe
 requirements; dated evidence records only the tested checkpoint. Keep those
 roles explicit so a proposal or old green gate cannot masquerade as live state.
+Clara reads these files through `list_docs` and `read_doc`. Write feature guides
+for a model using the capability as well as for a person administering it:
+state when to use it, exact callable names and argument formats, required values,
+defaults, valid options, how to interpret results, and what to do next. Separate
+operator migration/setup commands from routine tool use. Mark placeholders and
+incomplete patterns explicitly; complete examples must actually parse and validate.
 
 ## Update alongside implementation
 
@@ -42,6 +48,10 @@ Generated inventories list methods/names and source links. They are not generate
 request schemas or proof of behavioral correctness. Source/code review remains
 necessary for defaults, authority, cancellation, privacy, context budgeting,
 durability, and operational claims. External-link availability is not checked.
+For an authoring format, additionally run its documented complete examples through
+the actual parser/validator. Check script and JavaScript examples with the intended
+runtime, and use isolated fixtures or mocked dependencies when executing examples.
+Passing link checks alone cannot establish that a model can follow a guide.
 
 ## Evidence discipline
 

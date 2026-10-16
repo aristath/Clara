@@ -42,7 +42,8 @@ toolbox without a terminal or graphical-session dependency. See [operations](ope
 - [automations](../src/lib/server/automations): user-store rules, triggers, durable
   runs, decisions, scheduling, event dispatch, and offline phone grants.
 - [autonomy](../src/lib/server/autonomy): idle scheduling into durable internal chat sessions.
-- [memory](../src/lib/server/memory): Mem0/pgvector, deduplication, and context recall.
+- [memory](../src/lib/server/memory): unified Markdown records, the standalone Go engine, embeddings,
+  taxonomy-aware retrieval, and context recall.
 - [soul](../src/lib/server/soul): reaction-driven daily identity review.
 - [edge](../src/lib/server/edge) and [sync](../src/lib/server/sync): device pairing,
   Cloudflare proxy, Pipe operations, transfers, changelogs, and sync signals.
@@ -101,7 +102,8 @@ that process scope, which can exclude processes owned by other users. AMD APUs w
 at most 1 GiB of reserved VRAM show their reserved plus shared GTT memory pool.
 The runtime needs access to host `/sys` and `/proc`, `nvidia-smi` for NVIDIA, and
 Python 3 plus the Level Zero loader/runtime for Intel. Polling and subprocesses have
-timeouts; a failed refresh clears the displayed readings until reconnection.
+timeouts; failed refreshes preserve each meter's last reading with a stale marker
+until a valid sample arrives. See [operations](operations.md#intel-gpu-telemetry).
 
 Android uses one Cloudflare WebSocket endpoint, disposable caches, and durable
 unacknowledged work. Read the actual transport trust boundary in [Pipe](pipe.md)
@@ -112,14 +114,14 @@ and the [phone data architecture](android-phone-data-architecture.md).
 The [Rust URL summarizer](../apps/url-summarizer/README.md) owns fetching,
 extraction, summaries, and its `content.sqlite` cache. Core's `read_url` calls it.
 The inference service owns chat models; the shared [embeddings client](../src/lib/server/embeddings.ts)
-serves memory and chat search. Images/TTS share a B60 gateway; CPU ASR has
+serves semantic memory retrieval. Chat search reads Markdown directly. Images/TTS share a B60 gateway; CPU ASR has
 independent admission. Breathing generation is CPU-only. See [images](images.md),
 [voice](voice.md), [breathing](breathing.md), and [Himalaya](himalaya.md).
 
 [Storage](storage.md) is the current persistence map. Older proposals and audits
 are indexed separately as history, not current runtime specifications.
 
-## Restored playbook pipelines
+## Playbook pipelines
 
 `src/lib/server/playbooks/` contains the Markdown and folder orchestrator runtime,
 explicit queue worker, editing helpers, and checkpoints. Playbooks and their run

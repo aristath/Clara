@@ -43,6 +43,38 @@ email app, and opening a contact never exposes an Android provider URI to Core.
 - Web, email, contact, map, messaging, calling, alarm, and timer handoffs use
   documented [common Android intents](https://developer.android.com/guide/components/intents-common).
 
+## Exact calls for Clara
+
+Write/action tools below normally return an async Clara job receipt first.
+The described record/command fields are in the executed result. Follow
+[phone job and command IDs](android-access.md#how-clara-selects-and-uses-a-phone)
+to inspect the accepted job and then the actual phone outcome; reads default
+to wait. Do not confuse these two identifiers or repeat an accepted action.
+
+Discover the specific tool with `tool_search`. All accept optional numeric
+`device_id`; use [phone selection and status](android-access.md#how-clara-selects-and-uses-a-phone).
+
+- `phone_app_open`: required `package_name`, an exact Android package.
+- `phone_settings_open`: required `page`, one of `general`, `wifi`, `bluetooth`,
+  `location`, `display`, `sound`, `notifications`, `battery_saver`, `privacy`,
+  `accessibility`, `default_apps`, `app_details`, `app_notifications`. The last
+  two require `package_name`; the others reject it.
+- `phone_link_open`: required `url`, an HTTP(S) URL up to 2048 characters.
+- `phone_email_compose`: optional `to`, `cc`, `bcc` address arrays, `subject`
+  (up to 500 characters), and `body` (up to 10000). This opens an editable draft.
+- `phone_contact_open`: required `contact_id` from the contact search/resolve
+  result, not an Android provider URI or a name.
+- `phone_document_open`: required `source` (`workspace` or `asset`). Workspace
+  requires relative `path`; asset requires `asset_id`. Do not supply both
+  source fields or a phone SAF URI.
+- `phone_clipboard_read`: no content arguments; it asks the user to share
+  clipboard text explicitly. `phone_clipboard_write` requires `text` (up to
+  32768 characters), with optional `sensitive` boolean for private text.
+
+Results contain `data.command.id`; inspect its terminal outcome rather than
+claiming completion from queue admission. Document opening additionally lets
+the user review the verified file before granting a viewer temporary access.
+
 ## Verification
 
 Core tests cover canonical serialization, database migration, tool registration,

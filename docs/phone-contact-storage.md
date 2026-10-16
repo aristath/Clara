@@ -1,5 +1,9 @@
 # Phone contact storage and migration
 
+Operator reference for persistence and one-time conversion of older stores.
+For model and user operations see [phone contacts](android-contacts.md).
+Normal contact lookups do not require running these conversion commands.
+
 Core contact state lives in each user's `phone-contacts/` directory. Android's
 provider and local database remain unchanged. Existing Core contact SQL tables
 remain untouched backups; phone commands and Pipe write receipts retain their

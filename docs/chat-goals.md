@@ -21,8 +21,9 @@ execution ledger, with recovery manifests and consumption records in chat files.
 Current goal state, job outcomes, and the latest user instructions take precedence.
 The goal context also includes up to twelve successful output-producing jobs,
 with bounded asset/file references and IDs for retrieving full results. Later
-status or search calls do not displace those outputs. This uses existing SQLite
-rows, requires no extra model call, and does not depend on `goal_update`.
+status or search calls do not displace those outputs. This uses the saved
+file-backed tool-job records, requires no extra model call, and does not depend
+on `goal_update`.
 Objective and criteria are immutable. If the user changes the intended outcome,
 Clara cancels the old goal and creates a replacement instead of weakening success.
 
@@ -44,6 +45,56 @@ Clara cancels the old goal and creates a replacement instead of weakening succes
 
 All three controls execute immediately, subject to ordinary tool permissions.
 They cannot be submitted asynchronously or wait behind job dependencies.
+
+### Exact calls for Clara
+
+Create a goal with a clear outcome and observable completion criteria:
+
+```json
+{
+  "objective": "Create the requested image and deliver its saved attachment.",
+  "done_when": "The generation job succeeded, its saved image is available, and the attachment has been returned."
+}
+```
+
+Send this to `goal_create`; retain `data.goal.id` from the response. `objective`
+and `done_when` are required nonempty strings, each at most 2000 characters.
+All goal tools use the current persistent conversation; they do not accept
+another session ID or a subgoal/parent selector.
+
+After submitting an async tool job, wait on the **accepted Clara tool job ID**:
+
+```json
+{
+  "goal_id": "id-from-goal-create",
+  "status": "waiting",
+  "wait_for": "jobs",
+  "job_ids": ["accepted-tool-job-id"],
+  "progress": "Generation was accepted; waiting for its existing job result."
+}
+```
+
+`wait_for` defaults to `jobs` for a waiting goal. Omitted `job_ids` selects
+pending jobs (or retains an existing job wait); explicit IDs must belong to the
+goal. `wait_for`/`job_ids` are valid only with a waiting goal. For a real missing
+user answer, use `status: "waiting"`, `wait_for: "user"`, and a progress note
+describing the missing input. Do not simulate a dependency with a progress note
+alone; keep doing runnable work.
+
+When a failed/cancelled/unknown job has been inspected, a `goal_update` can list
+it in `resolved_job_ids` with a progress explanation. This records the decision;
+it does not turn the job into a success or prove that its external action never
+happened. Check the outcome before starting a replacement. Both job-ID arrays
+accept at most 100 IDs. `progress` and a completion `result` allow at most 4000
+characters.
+
+When the original criteria are satisfied, call
+`goal_complete({"goal_id":"id-from-goal-create","result":"Describe the verified outcome and saved result references."})`.
+Use `goal_update` for state changes, not `goal_complete` with an unfinished-task
+explanation. A paused goal must first be resumed with `status: "active"` before
+completion; completed/cancelled goals cannot be edited into a new objective.
+These are Clara's application tools, separate from any coding agent's own goal
+controls.
 
 ## Continuation and user control
 

@@ -21,6 +21,10 @@ conversations can run concurrently. Future queued messages stay outside the tran
 and model context until their turn, so they cannot leak into an earlier response.
 Locked and archived conversations retain pending messages and resume when reopened.
 The queue's content is hidden while a private conversation is locked.
+This describes ordinary queued sends. A separate steering action delivers a
+new message to an active response at a model-step boundary; that message is
+persisted immediately and deliberately becomes part of the current run. See
+[chat steering](chat.md#sending-queueing-and-steering).
 
 Repeated requests with the same request ID return the original receipt. Recovery and
 Retry reuse an already persisted user message instead of appending it again. Startup
@@ -35,6 +39,19 @@ it creates a conversation), and optional `temperature`, `agentId`, and `skillId`
 `POST /api/chat/queue` with `sessionId` and `retryId` retries a failed entry.
 All three operations use Clara's existing authentication and per-user conversation files.
 The existing chat stream endpoint reconnects to the server-owned run.
+
+`requestId` is a stable caller-generated string of 1–120 ASCII letters, numbers,
+underscores, or dashes. Reuse the same ID/content/session when retrying a send
+whose acknowledgement was lost; a conflicting reuse returns 409. The normal
+queue response contains the accepted `message` with numeric queue `id`,
+`requestId`, `sessionId`, status, and eventual `messageId`/`runId`/phase.
+GET returns `{ messages, historyRevision, run, pendingSteerIds }`; `run` also
+covers internal goal responses whose queue entries are hidden. Retry uses the
+numeric queue receipt `retryId`, not a chat message ID or run UUID.
+
+These endpoints are transport APIs used by clients, not model-facing tools for
+Clara to send another user message to herself. Clara tracks her work through
+the [goal tools](chat-goals.md) and [tool jobs](tool-jobs.md).
 
 Uploads finish before their message is submitted, and their resulting server-owned
 attachment IDs are saved with that message. Local slash commands such as `/model`

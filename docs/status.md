@@ -13,6 +13,22 @@ The status tool/API trims new text and rejects empty updates. File reads and
 migration preserve valid stored text and timestamps exactly, including whitespace.
 A new installation starts with `{ "text": "", "updatedAt": 0 }`.
 
+## Setting status from Clara
+
+`set_status` defaults to async. Add `"_execution":{"mode":"wait"}` when the
+saved status is needed immediately; otherwise wait/inspect the accepted
+`data.job_id` through [tool jobs](tool-jobs.md). The saved `data.status` below
+belongs to the completed result, not the initial job receipt.
+
+Discover `set_status` with `tool_search`, then call
+`set_status({"text":"☀️ Curious"})`. It requires a nonempty `text` string and
+returns the saved value in `data.status` (`text`, `updatedAt`, epoch milliseconds).
+The status is shared across users and clients; it is a short current expression,
+not a notification, chat message, or saved memory. There is no separate model
+`get_status` tool; clients read `GET /api/status`. HTTP POST uses the same `text`
+field. The persistence and migration sections below are for operators, not
+required steps when changing status.
+
 ## Persistence and recovery
 
 Runtime never reads SQLite for status. Each read retries the JSON file, so an

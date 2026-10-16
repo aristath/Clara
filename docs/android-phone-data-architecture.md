@@ -11,8 +11,8 @@ Phone integration has three deliberately different data paths:
 
 1. Mutable state uses complete or revisioned snapshots. Contacts start with a staged bounded snapshot and then use
    field-scoped incremental upserts/removals. Core owns the approved contact
-   payloads; the phone retains provider mappings and pending deltas. Calendar, Health Connect authority, context authority, selected
-   folders, and device configuration use durable idempotent mutations and
+   payloads; the phone retains provider mappings and pending deltas. Calendar, Health Connect authority, context authority
+   and device configuration use durable idempotent mutations and
    explicit tombstones or purge operations.
 2. Observations are immutable or lifecycle-versioned events. Notification,
    location, geofence, activity, device-state, Health Connect, accessibility,
@@ -31,6 +31,10 @@ The authenticated Pipe supplies device identity; Android payload fields cannot
 select or spoof another phone. Core derives retention and deletion behavior
 from the device's effective capability configuration rather than trusting
 phone content to widen its own lifetime or scope.
+
+Selected phone folders and their SAF grants stay on the phone. Only files the
+user explicitly uploads enter Core; selecting a folder does not publish a tree
+or grant Core filesystem tools access to it. See [phone folders](android-phone-folders.md).
 
 ## Offline and process-death behavior
 
@@ -63,8 +67,10 @@ without tools.
 
 ## Deletion and revocation
 
-Disabling collection stops new observations but does not pretend retained data
-was deleted. Category purge operations remove only the selected phone and data
+Disabling collection follows each capability's documented policy: notifications
+and context stop new observations while retaining data; disabling Health Connect
+also removes its retained copies. A disabled flag alone is not general evidence
+that every category was purged. Category purge operations remove only the selected phone and data
 class. Reducing a field or record-type scope removes no-longer-approved retained
 copies. Unpairing or Core device revocation cancels pending commands and removes
 device-scoped notification, contact, context, Health Connect, calendar,

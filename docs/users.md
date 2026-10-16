@@ -34,15 +34,19 @@ for three hours. Successful login issues an HMAC-signed `clara_auth` cookie and
 `POST /api/auth/login` accepts `userId` and `pin`; `/api/users/active` uses the
 same login contract. `POST /api/auth/logout` clears cookies. Authenticated
 `PUT /api/users/me` updates label/PIN. User preferences use
-`/api/settings/user-preferences` without rewriting device settings.
+`/api/settings/user-preferences` without rewriting device settings. `userId` and
+`pin` are strings; keep leading zeroes in a PIN. Profile update accepts optional
+`label` and `pin`; an omitted or empty PIN keeps the existing one. Logging out
+clears browser cookies, not the profile or its stored content. These are client
+HTTP operations, not model tools to impersonate a different user.
 
 ## Service and phone identity
 
 Trusted requests use `X-Clara-Service-Token` or a Bearer token from
 `~/.clara/shared/service-auth.json`, with optional `X-Clara-Service-User`.
 An authenticated browser user takes precedence over that service-user header.
-Only memory routes and `/api/chat/media` additionally accept verified local
-internal requests. See [API authentication](api.md#authentication).
+Memory routes, `/api/chat/media`, and `/api/playbook-queue` additionally accept
+verified local internal requests. See [API authentication](api.md#authentication).
 
 Phone pairing binds an Ed25519 device key to a user. Pipe authentication derives
 the user/device scope; payload fields cannot impersonate another paired device.
