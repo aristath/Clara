@@ -1,160 +1,159 @@
 # Personal legacy memories
 
-The bundled `capture-legacy-memory` playbook (**Capture legacy memory**) records
-one personal memory as one permanent Markdown file. It runs as the requesting
-user. An explicit request to record a memory needs no additional confirmation.
-The collection is separate from Clara's semantic memory, chats, temporary
-artifacts, and source code. Files are authoritative; there is no legacy database.
+The bundled `capture-legacy-memory` playbook saves one compact, standalone personal
+memory composed by Clara in the discussion. Saving is deterministic: there is no
+second LLM call, SLM call, agent, or generation fallback. An explicit request to
+record a memory needs no additional confirmation.
 
-The opt-in Markdown engine backend wires this same playbook to the independent
-Go package, keeping its source-verification, English-generation and retry policy.
-It uses a separate collection and does not scan or import existing legacy files.
-The current backend remains the default until the transition is planned; see
-[memory engine integration](markdown-memory-engine.md).
+The legacy collection belongs to the requesting user and is separate from ordinary
+semantic memories, chats, temporary artifacts, source code, and USER identity notes.
+Use the configured backend; do not write inactive historical copies. The Markdown
+engine integration is described in [memory engine integration](markdown-memory-engine.md).
 
-## Invocation
+## Compose before saving
 
-Prefer exact user-message references when recording material from a chat:
+Clara uses the discussion she already understands to supply `metadata.title` and
+required `metadata.memory`. The memory must make sense without opening its chat:
+resolve the narrator, pronouns, people, places, events, and relevant timing from
+supported context. Keep meaningful details, uncertainty, corrections, and competing
+recollections. Avoid sentence-by-sentence paraphrase, filler, invented motives,
+unsupported interpretations, and repetitive attribution. There is no arbitrary word
+limit; use the space the account needs without duplicating the conversation.
 
-Visible stored messages already expose their IDs to Clara in a runtime header,
-for example `[clara_source session_id="conversation-id" message_id=123]`.
-The system context also states the current conversation ID. Use these references
-directly; no additional search/read call is needed to discover IDs already in
-context. Select only the user messages containing the account, not intervening
-discussion or assistant interpretations. Older messages outside the rolling
-window can still be retrieved with the existing chat tools. These headers are
-model-facing metadata and are not copied into original account text.
+For example, when the discussion establishes Mary and a library workshop, “I saw
+the book, thought it looked useful, and borrowed it” can become “At a library
+workshop, John saw Mary’s book recommendation and borrowed it without planning ahead.”
+
+All composed writing is English, with established Latin spellings or consistent
+transliterations for names. Translate quoted speech in the memory; preserve the
+original testimony in its source language. Metadata may include `people`,
+`activities`, `topics`, `tags`, and `event_date`. Use useful retrieval concepts and
+appropriate existing vocabulary. Do not pad arrays with sentence fragments such as
+“said it” or “self-report.” Optional arrays may be empty. Tags are lowercase English.
+
+`event_date` has a required English `description` and optional `start`/`end` in
+YYYY, YYYY-MM, or YYYY-MM-DD form. Preserve approximate dates and uncertainty; never
+invent precision or substitute the recording timestamp for the event date.
+
+## Invocation and provenance
+
+Visible stored messages expose runtime source headers such as
+`[clara_source session_id="conversation-id" message_id=123]`. Use their exact IDs
+directly. There is no need to search for IDs already visible in the conversation.
+Read older discussion with the existing chat tools when needed; never invent IDs.
 
 ```json
 {
   "playbook_id": "capture-legacy-memory",
   "inputs": {
-    "sources": [
-      { "session_id": "conversation-id", "message_id": 123 },
-      { "session_id": "conversation-id", "message_id": 127 }
-    ]
+    "metadata": {
+      "title": "A book recommendation at a library workshop",
+      "memory": "At a library workshop, John saw Mary’s book recommendation and borrowed it without planning ahead.",
+      "people": ["John", "Mary"],
+      "topics": ["book recommendations"],
+      "tags": ["library", "workshops"]
+    },
+    "sources": [{ "session_id": "conversation-id", "message_id": 123 }],
+    "context_sources": [{ "session_id": "conversation-id", "message_id": 120 }]
   }
 }
 ```
 
-Call `run_playbook` once. The default blocking call returns after verified
-persistence; no status polling is needed. Explicit async acceptance remains
-distinct from saving. The successful final result includes the memory ID, title, absolute file path, recording timestamp,
-and `replayed` flag. Read the saved file using `read_file` at that path.
+`inputs.sources` selects the original user accounts. Only the selected final user
+text parts are preserved, in supplied order and verbatim, including transcribed
+speech. Assistant messages, tool parts, external context, and intervening discussion
+are not original testimony. Audio without text must be transcribed first.
 
-Only selected final user messages are included, in supplied order. Preparation
-reads their text parts directly from the conversation files, including spoken
-input transcriptions. Assistant messages, external context, tool parts, and
-intervening discussion are excluded. Missing, locked, or other-user sources
-fail; do not silently substitute copied text. Audio without a text account must
-be transcribed first. Each original retains its actual conversation ID, message
-ID, zero-based part index, and source timestamp. Storage verifies these originals
-before the first save.
+Optional `inputs.context_sources` selects additional final user or assistant messages
+used to understand the account. Preserve references to the context actually used,
+not the entire conversation. Assistant questions can clarify what a user answered;
+unconfirmed assistant assertions cannot become facts about the user. Prefer direct
+user support for contextual facts, including corrections to assistant assumptions.
 
-If no chat references are available, supply the account itself:
+Context references store role, conversation/message/part identity, source timestamp,
+and a SHA-256 fingerprint of visible text. They do not copy the surrounding exchange
+into the record. Assistant reasoning and embedded tool calls are excluded. This
+provenance establishes what was consulted, not independent factual confirmation.
+
+Call `run_playbook` once with ordinary structured JSON. It serializes the inputs and
+blocks until verified persistence; no status polling is needed. The receipt contains
+the ID, title, path, recording timestamp, and `replayed` flag. Only claim success
+when the operation succeeds. All content inputs are verbatim, so path shorthand
+inside the memory or account stays literal.
+
+For explicitly supplied testimony without available chat references, use `account`
+instead of `sources`, and still supply completed `metadata`:
 
 ```json
 {
   "playbook_id": "capture-legacy-memory",
-  "inputs": { "account": "I remember a trip with Mary. Perhaps John came too, but I'm unsure." }
+  "inputs": {
+    "account": "I remember a trip with Mary. Perhaps John came too, but I’m unsure.",
+    "metadata": {
+      "title": "An uncertain trip with Mary",
+      "memory": "John recalls a trip with Mary but is unsure whether John also came.",
+      "people": ["John", "Mary", "John"]
+    }
+  }
 }
 ```
 
-Supply **either** `account` **or** `sources`. Playbook inputs accept ordinary structured JSON;
-pass the source array directly. Unsourced accounts preserve exactly
-the supplied input, but cannot verify that it matches earlier chat testimony.
-Files label this distinction. The playbook declares these inputs verbatim so
-literal path shorthand in a story is not expanded.
+Supply `account` or `sources`, never both. Unsourced testimony is explicitly labelled
+and is not claimed to match chat evidence. Genuine contextual references may still
+be supplied separately.
 
-## Storage format
+## Deterministic capture and storage
 
-Files live at `~/.clara/users/<requesting-user>/legacy/memories/<opaque-id>.md`.
-Titles never determine identity or destination. Each file begins with
-YAML-compatible JSON frontmatter, following Clara's Markdown chat convention:
+The playbook passes selections to `legacy_memory_prepare`, which reads originals
+and prepares role-labelled context fingerprints. It passes these unchanged with
+Clara’s completed metadata to `legacy_memory_store`. No prompt step remains.
+Storage validates the content structure and language guards, verifies selected
+originals and context against the requesting user’s accessible final messages,
+and publishes atomically. Missing, locked, altered, or other-user sources fail;
+never silently substitute copied text or discard context to bypass verification.
+Structural validation cannot prove that the composed memory is factually supported;
+Clara is responsible for grounding its wording in the discussion.
 
-```json
-{
-  "format": 1,
-  "id": "<opaque-record-id>",
-  "type": "memory",
-  "title": "A summer trip",
-  "people": ["Mary", "John"],
-  "activities": ["travel"],
-  "topics": [],
-  "tags": ["summer"],
-  "event_date": { "description": "Perhaps summer 2014" },
-  "recorded_at": "2026-10-14T15:00:00.000Z",
-  "sources": [],
-  "capture_sha256": "<prepared-input-digest>"
-}
-```
+Markdown-engine records live at
+`~/.clara/users/<requesting-user>/legacy/memory-engine/records/<opaque-id>.md`.
+The older backend, when selected, uses `legacy/memories/<opaque-id>.md`. Each uses
+JSON frontmatter and a body ordered as:
 
-Frontmatter is enclosed by `---` lines. JSON quoting safely preserves punctuation,
-Unicode, and newlines in metadata. The body has **Original accounts — verbatim**
-and **Organized retelling — LLM-generated** sections. Multiple selected text
-parts receive separate original sections, each with attribution and a fenced
-text block. Fences are longer than any backticks in the original. Text is never
-trimmed or rewritten; the added newline before the closing fence is a delimiter.
+1. Title and **Memory**: the required standalone text.
+2. **Original accounts — verbatim**: separately attributed, safely fenced accounts.
+3. **Context references**, when supplied: role-labelled message references.
 
-Only an account and title are required. Missing people/activity/topic/tag fields
-become empty arrays. Unknown event dates are omitted. An optional
-`event_date.description` preserves uncertainty or approximate dates; optional
-`start` and `end` accept valid YYYY, YYYY-MM, or YYYY-MM-DD bounds, only when
-supported by the account. Reversed ranges are rejected. The storage-generated
-`recorded_at` is not the event date.
+The standalone text is stored once in the body. In the engine, original references
+retain their existing shape in `sources`; additional references have `kind: "context"`,
+`role`, and `sha256`. The older backend uses a separate `context_sources` frontmatter
+field. Context text itself is not stored. Typed metadata maps into native taxonomies,
+and recording and event times remain distinct.
 
-People and activities are descriptive strings, not fabricated entity IDs.
-Separate person/activity records and stable links can be added later without
-changing memory IDs; this version does not create them. Source references already
-connect memories to original chat evidence.
+`memory_query` keeps native filtering and ranking, then returns the complete standalone
+text in each legacy hit’s `excerpt`, with correct body line numbers. Ordinary memories
+are unaffected. Full records and originals remain available through `memory_record`.
+Lexical and semantic indexes include the standalone section through the existing body
+indexing; semantic embeddings happen during recall, never during capture.
 
-## Generated language
+## Retries, existing records, and recovery
 
-Original accounts remain verbatim in their source language. All generated titles,
-retellings, activities, topics, tags and event-date descriptions must be English.
-Names use established Latin spellings or consistent transliterations, and tags
-are lowercase English words or short phrases. Quoted speech in a retelling is
-translated into English; the original wording stays in the original account.
-Uncertainty, competing recollections and attribution must remain intact.
+The durable playbook run ID scopes the operation to the requesting user; titles and
+account contents do not choose identity or destination. Identical operation retries
+return the intact saved record. Conflicting input or edited content is never overwritten.
+Source verification precedes first publication; an identical durable replay can succeed
+after the source chat has been deleted. Separate runs may save identical accounts;
+there is no automatic semantic merging or deduplication.
 
-The shared metadata validator rejects Greek script in every generated textual
-field, including people and individual array elements, and rejects uppercase tags
-before writing a file. It identifies the offending field without stripping text
-or silently dropping fields. This targeted check catches the reported failure;
-it does not prove that arbitrary Latin-script prose is English. Unicode English
-punctuation and accented Latin names remain valid.
+Files retain private permissions, symlink protection, exclusive atomic publication,
+and durability flushing through the selected storage implementation. Changed playbook
+hashes prevent resuming old checkpoints under the new contract. Old source-only calls
+must be explicitly resubmitted with a completed memory; they do not trigger hidden
+inference. Existing records remain readable without conversion. Do not automatically
+reinterpret old retellings or silently overwrite records from an interrupted old run.
 
-Changed script/prompt hashes prevent automatic resumption of a started run under
-a different playbook definition. Replayed prompt output still passes the storage
-validator before any new write. A failed capture is not a saved memory; do not
-claim success or bypass validation by removing fields. Existing edited records
-remain protected against overwrite by retries. One-time translation of existing
-derived content preserves the original capture digest, not a new capture identity.
-
-## Persistence and recovery
-
-`legacy_memory_prepare` resolves originals without writing. The playbook sends
-them to a metadata-only LLM prompt with tool execution disabled, then passes the unchanged originals and the
-model metadata to `legacy_memory_store`. It finishes with the saved tool receipt.
-
-The durable playbook run ID identifies the operation. A caller-scoped hash of
-that key produces the opaque record ID; text, titles, and source IDs do not.
-The prepared-input digest detects conflicting retries. Checkpoints replay
-preparation and model output rather than regenerating them.
-
-Complete files are flushed and published atomically using an exclusive hard
-link, never overwriting an existing record. Files use mode 0600; new directories
-use 0700. Symlink directories/files and supplied destinations are rejected.
-Retries after publication but before acknowledgment return the same intact
-record. Conflicting input or an edited saved file causes failure without
-overwriting it. Saved originals survive later chat deletion; new captures from
-deleted sources fail.
-
-Distinct runs can save overlapping or identical accounts. Semantic reconciliation,
-merging, retrieval, backfill, and training are later work. Metadata and retelling
-are model interpretations: structural validation does not prove factual fidelity,
-which is why original testimony remains separate.
-
-Tests cover source selection, verbatim content, metadata, ownership, concurrent
-atomic publication, write failures, and interrupted-run recovery. Playbook
-integration uses mocked model responses without live inference.
+A contextual rewrite of existing data is a separate, backed-up maintenance operation:
+read the referenced discussion, compose grounded standalone memories and useful metadata,
+and patch with each record’s current hash. Preserve IDs, originals, original source
+references, creation/recording times, and historical capture identities. Add genuine
+context references as needed, keep a before/after report, and never dual-write inactive
+historical copies or restore previously deleted records.

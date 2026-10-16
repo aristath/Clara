@@ -17,7 +17,7 @@ function input(capture: string = randomUUID()) {
 		accounts: [{ text: "  A summer with Mary.\r\nMaybe 2014?\n```text\nLiteral fence\n```\n\n" }],
 		metadata: {
 			title: "A summer",
-			retelling: "The narrator recalls a summer, perhaps in 2014.",
+			memory: "The narrator recalls a summer, perhaps in 2014.",
 			people: ["Mary"],
 			tags: ["travel"],
 			event_date: { description: "Perhaps summer 2014" },
@@ -31,14 +31,17 @@ function header(path: string) {
 describe("legacy Markdown storage", () => {
 	it.each([
 		["title", { title: "Μια ανάμνηση" }],
-		["retelling", { retelling: "I remember Μαίρη." }],
+		["memory", { memory: "I remember Μαίρη." }],
 		["people[1]", { people: ["John", "Μαίρη"] }],
 		["activities[1]", { activities: ["travel", "μουσική"] }],
 		["topics[1]", { topics: ["childhood", "σχολείο"] }],
 		["tags[1]", { tags: ["travel", "ἀνάμνηση"] }],
 		["event_date.description", { event_date: { description: "ίσως το 2014" } }],
 	])("rejects Greek script in metadata.%s before persistence without dropping content", (field, metadata) => {
-		const args = { ...input(), metadata: { title: "A memory", ...metadata } }
+		const args = {
+			...input(),
+			metadata: { memory: "John recalls an event with uncertain timing.", title: "A memory", ...metadata },
+		}
 		const before = structuredClone(args)
 		const publish = vi.spyOn(atomic, "writeAtomicFile")
 		try {
@@ -59,8 +62,7 @@ describe("legacy Markdown storage", () => {
 			accounts: [{ text: original }],
 			metadata: {
 				title: "A café visit — perhaps in 2014",
-				retelling:
-					"The narrator recalls Mary saying, “Perhaps John came too.” José’s presence is uncertain…",
+				memory: "The narrator recalls Mary saying, “Perhaps John came too.” José’s presence is uncertain…",
 				people: ["Mary", "John", "José"],
 				activities: ["visiting a café"],
 				topics: ["childhood memories"],
@@ -75,12 +77,19 @@ describe("legacy Markdown storage", () => {
 		})
 	})
 	it("rejects uppercase tags rather than silently changing them", () => {
-		const args = { ...input(), metadata: { title: "Music", tags: ["music", "ADHD"] } }
+		const args = {
+			...input(),
+			metadata: {
+				memory: "John recalls an event with uncertain timing.",
+				title: "Music",
+				tags: ["music", "ADHD"],
+			},
+		}
 		expect(() => saveMemory(args)).toThrow("metadata.tags[1] must be lowercase English")
 		expect(args.metadata.tags).toEqual(["music", "ADHD"])
 		expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(args.capture_id)}.md`))).toBe(false)
 	})
-	it("writes verbatim originals and separately labeled retelling with safe YAML-subset frontmatter", () => {
+	it("writes verbatim originals and separately labeled memory with safe YAML-subset frontmatter", () => {
 		const args = input()
 		args.metadata.title = 'A summer: "remembered"'
 		args.metadata.tags.push("---\nmisleading: frontmatter")
@@ -89,7 +98,7 @@ describe("legacy Markdown storage", () => {
 		expect(saved.path).toBe(join(userDataDir(), "legacy", "memories", `${saved.id}.md`))
 		expect(saved.id).toMatch(/^[a-f0-9]{64}$/)
 		expect(file).toContain(`\n\n\`\`\`\`text\n${args.accounts[0].text}\n\`\`\`\``)
-		expect(file).toContain("## Organized retelling — LLM-generated")
+		expect(file).toContain("## Memory")
 		expect(file).toContain("Supplied account; no verified chat source reference.")
 		expect(header(saved.path)).toMatchObject({
 			format: 1,
@@ -101,18 +110,22 @@ describe("legacy Markdown storage", () => {
 			sources: [],
 			recorded_at: saved.recorded_at,
 		})
-		expect(header(saved.path)).not.toHaveProperty("retelling")
+		expect(header(saved.path)).not.toHaveProperty("memory")
 		expect(statSync(saved.path).mode & 0o777).toBe(0o600)
 	})
-	it("requires only a title and an account, preserving unknown event dates", () => {
+	it("requires a standalone memory, preserving unknown event dates", () => {
 		const saved = saveMemory({
 			capture_id: randomUUID(),
 			accounts: [{ text: "I can't remember when." }],
-			metadata: { title: "A memory" },
+			metadata: { memory: "John recalls an event with uncertain timing.", title: "A memory" },
 		})
 		expect(header(saved.path)).toMatchObject({ people: [], activities: [], topics: [], tags: [] })
 		expect(header(saved.path)).not.toHaveProperty("event_date")
-		expect(readFileSync(saved.path, "utf8")).toContain("No retelling supplied.")
+		expect(readFileSync(saved.path, "utf8")).toContain(
+			"## Memory\n\nJohn recalls an event with uncertain timing.",
+		)
+		for (const memory of [undefined, null, "", " "])
+			expect(() => validateMetadata({ title: "A memory", memory })).toThrow(/metadata.memory/)
 	})
 	it("replays an unchanged operation, but never deduplicates distinct operations by content", () => {
 		const args = input()
@@ -124,7 +137,12 @@ describe("legacy Markdown storage", () => {
 		const second = saveMemory({ ...args, capture_id: randomUUID() })
 		expect(second.id).not.toBe(first.id)
 		expect(second.path).not.toBe(first.path)
-		expect(() => saveMemory({ ...args, metadata: { title: "Changed" } })).toThrow(/different content/)
+		expect(() =>
+			saveMemory({
+				...args,
+				metadata: { memory: "John recalls an event with uncertain timing.", title: "Changed" },
+			}),
+		).toThrow(/different content/)
 		expect(readFileSync(first.path, "utf8")).toBe(before)
 	})
 	it("replays a saved sourced account even if the original conversation has since been removed", () => {
@@ -143,7 +161,11 @@ describe("legacy Markdown storage", () => {
 		})
 		const message = files.appendMessage(id, "user", "John was there.")!
 		const accounts = prepareAccounts({ sources: [{ session_id: id, message_id: message.id }] })
-		const args = { capture_id: randomUUID(), accounts, metadata: { title: "John" } }
+		const args = {
+			capture_id: randomUUID(),
+			accounts,
+			metadata: { memory: "John recalls an event with uncertain timing.", title: "John" },
+		}
 		const saved = saveMemory(args)
 		expect(header(saved.path).sources).toEqual([accounts[0].source])
 		const another = saveMemory({ ...args, capture_id: randomUUID() })
@@ -161,7 +183,7 @@ describe("legacy Markdown storage", () => {
 					source: { session_id: "missing", message_id: 1, part: 0, recorded_at: new Date(0).toISOString() },
 				},
 			],
-			metadata: { title: "X" },
+			metadata: { memory: "John recalls an event with uncertain timing.", title: "X" },
 		}
 		expect(() => saveMemory(args)).toThrow(/not found/)
 		expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(args.capture_id)}.md`))).toBe(false)
@@ -172,15 +194,16 @@ describe("legacy Markdown storage", () => {
 			{ title: "X", user_id: "other" },
 			{ title: "X", tags: "tag" },
 			{ title: "X", people: [1] },
-			{ title: "X", retelling: "" },
+			{ title: "X", memory: "" },
 			{ title: "X", event_date: { description: "x", start: "2025-02-29" } },
 			{ title: "X", event_date: { description: "x", start: "2020-13" } },
 			{ title: "X", event_date: { description: "x", start: "last year" } },
 			{ title: "X", event_date: { description: "x", start: "2020", end: "2019" } },
 		])
-			expect(() => validateMetadata(metadata)).toThrow()
+			expect(() => validateMetadata({ memory: "A standalone memory.", ...metadata })).toThrow()
 		expect(
 			validateMetadata({
+				memory: "John recalls an event.",
 				title: "X",
 				event_date: { description: "2014 to February 2015", start: "2014", end: "2015-02" },
 			}),
@@ -233,8 +256,8 @@ describe("legacy Markdown storage", () => {
 		expect(header(saved.path).capture_sha256).toBe(digest)
 		expect(() => saveMemory(args)).toThrow(/Saved memory has changed/)
 		expect(readFileSync(saved.path, "utf8")).toBe(edited)
-		expect(edited.split("## Original accounts — verbatim")[1].split("## Organized retelling")[0]).toBe(
-			before.split("## Original accounts — verbatim")[1].split("## Organized retelling")[0],
+		expect(edited.split("## Original accounts — verbatim")[1].split("## Context references")[0]).toBe(
+			before.split("## Original accounts — verbatim")[1].split("## Context references")[0],
 		)
 	})
 	it("returns the concurrent winner only when the operation and content agree", () => {
@@ -250,7 +273,10 @@ describe("legacy Markdown storage", () => {
 		).toHaveLength(1)
 		const conflicting = input()
 		vi.spyOn(atomic, "writeAtomicFile").mockImplementationOnce((path, content, exclusive) => {
-			saveMemory({ ...conflicting, metadata: { title: "Other account" } })
+			saveMemory({
+				...conflicting,
+				metadata: { memory: "John recalls an event with uncertain timing.", title: "Other account" },
+			})
 			write(path, content, exclusive)
 		})
 		expect(() => saveMemory(conflicting)).toThrow(/different content/)

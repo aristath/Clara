@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { assertRealDirectory, writeAtomicFile } from "../files/atomic.ts"
 import { currentUserId, userDataDir } from "../core/users.ts"
 import { object, onlyKeys, text, validateAccounts, verifyAccounts, type OriginalAccount } from "./accounts.ts"
+import { validateContextSources, verifyContextSources, type ContextSource } from "./context.ts"
 import type { FileChatStore } from "../chat/file-store.ts"
 
 interface EventDate {
@@ -13,7 +14,7 @@ interface EventDate {
 }
 export interface MemoryMetadata {
 	title: string
-	retelling?: string
+	memory: string
 	event_date?: EventDate
 	people: string[]
 	activities: string[]
@@ -55,17 +56,19 @@ function partialDate(value: unknown, field: string): string {
 }
 export function validateMetadata(value: unknown): MemoryMetadata {
 	const input = object(value, "metadata")
-	onlyKeys(input, ["title", "retelling", "event_date", "people", "activities", "topics", "tags"], "metadata")
+	onlyKeys(input, ["title", "memory", "event_date", "people", "activities", "topics", "tags"], "metadata")
 	const title = generatedText(input.title, "metadata.title").trim()
 	if (/[\r\n]/.test(title)) throw new Error("title must be a single line")
 	const metadata: MemoryMetadata = {
 		title,
+		memory: generatedText(input.memory, "metadata.memory").trim(),
 		people: stringList(input.people, "people"),
 		activities: stringList(input.activities, "activities"),
 		topics: stringList(input.topics, "topics"),
 		tags: stringList(input.tags, "tags"),
 	}
-	if (input.retelling !== undefined) metadata.retelling = generatedText(input.retelling, "metadata.retelling")
+	if (/^## (?:Memory|Original accounts — verbatim|Context references)$/m.test(metadata.memory))
+		throw new Error("metadata.memory must not contain reserved document headings")
 	if (input.event_date !== undefined && input.event_date !== null) {
 		const date = object(input.event_date, "event_date")
 		onlyKeys(date, ["description", "start", "end"], "event_date")
@@ -109,8 +112,9 @@ function renderMemory(
 	captureHash: string,
 	metadata: MemoryMetadata,
 	accounts: OriginalAccount[],
+	context: ContextSource[],
 ): string {
-	const { retelling: _retelling, ...fields } = metadata
+	const { memory: _memory, ...fields } = metadata
 	// JSON is a YAML subset, matching Clara's existing authoritative Markdown transcripts.
 	const header = {
 		format: 1,
@@ -119,29 +123,47 @@ function renderMemory(
 		...fields,
 		recorded_at: recorded,
 		sources: accounts.flatMap(({ source }) => (source ? [source] : [])),
+		...(context.length ? { context_sources: context } : {}),
 		capture_sha256: captureHash,
 	}
-	return `---\n${JSON.stringify(header, null, 2)}\n---\n${memoryBody(metadata, accounts)}`
+	return `---\n${JSON.stringify(header, null, 2)}\n---\n${memoryBody(metadata, accounts, context)}`
 }
 
-export function memoryBody(metadata: MemoryMetadata, accounts: OriginalAccount[]): string {
-	return `\n# ${metadata.title}\n\n## Original accounts — verbatim\n\n${accounts.map(originalSection).join("\n\n")}\n\n## Organized retelling — LLM-generated\n\n${metadata.retelling ?? "No retelling supplied."}\n`
+export function memoryBody(
+	metadata: MemoryMetadata,
+	accounts: OriginalAccount[],
+	context: ContextSource[] = [],
+): string {
+	const provenance = context.length
+		? `\n\n## Context references\n\n${context.map((source) => `${source.role === "user" ? "User" : "Assistant"} message ${source.message_id}, part ${source.part}, conversation ${source.session_id}.`).join("\n\n")}`
+		: ""
+	return `\n# ${metadata.title}\n\n## Memory\n\n${metadata.memory}\n\n## Original accounts — verbatim\n\n${accounts.map(originalSection).join("\n\n")}${provenance}\n`
+}
+
+/** Extract the canonical standalone section, never a similarly named heading in testimony. */
+export function standaloneMemory(body: string): { text: string; startLine: number; endLine: number } | undefined {
+	const match = /^\n?# [^\n]+\n\n## Memory\n\n([\s\S]+?)\n\n## Original accounts — verbatim\n\n/.exec(body)
+	if (!match) return undefined
+	const start = match[0].indexOf(match[1], match[0].indexOf("## Memory\n\n") + "## Memory\n\n".length)
+	const startLine = body.slice(0, start).split("\n").length
+	return { text: match[1], startLine, endLine: startLine + match[1].split("\n").length - 1 }
 }
 
 export function prepareMemoryCapture(args: Record<string, unknown>) {
-	onlyKeys(args, ["capture_id", "accounts", "metadata"], "memory input")
+	onlyKeys(args, ["capture_id", "accounts", "context", "metadata"], "memory input")
 	const captureId = text(args.capture_id, "capture_id")
 	if (captureId.length > 512 || [...captureId].some((character) => character.charCodeAt(0) < 32))
 		throw new Error("Invalid capture_id")
 	const accounts = validateAccounts(args.accounts)
 	const metadata = validateMetadata(args.metadata)
+	const context = validateContextSources(args.context)
 	const id = memoryId(captureId)
-	const captureHash = digest(JSON.stringify({ accounts, metadata }))
-	return { accounts, metadata, id, captureHash }
+	const captureHash = digest(JSON.stringify({ accounts, context, metadata }))
+	return { accounts, context, metadata, id, captureHash }
 }
 
 export function saveMemory(args: Record<string, unknown>, files?: FileChatStore): MemoryReceipt {
-	const { accounts, metadata, id, captureHash } = prepareMemoryCapture(args)
+	const { accounts, context, metadata, id, captureHash } = prepareMemoryCapture(args)
 	const directory = legacyMemoriesDirectory()
 	assertRealDirectory(directory)
 	const path = join(directory, `${id}.md`)
@@ -168,7 +190,7 @@ export function saveMemory(args: Record<string, unknown>, files?: FileChatStore)
 				throw new Error("Capture already exists with different content; it will not be overwritten")
 			const title = text(record.title, "saved title")
 			const recorded = text(record.recorded_at, "saved timestamp")
-			if (content !== renderMemory(id, recorded, captureHash, metadata, accounts))
+			if (content !== renderMemory(id, recorded, captureHash, metadata, accounts, context))
 				throw new Error("Saved memory has changed; it will not be overwritten")
 			// A retry also completes the durability flush if a crash followed publication.
 			fsyncSync(fd)
@@ -186,8 +208,9 @@ export function saveMemory(args: Record<string, unknown>, files?: FileChatStore)
 	const replay = existing()
 	if (replay) return replay
 	verifyAccounts(accounts, files)
+	verifyContextSources(context, files)
 	const recorded = new Date().toISOString()
-	const content = renderMemory(id, recorded, captureHash, metadata, accounts)
+	const content = renderMemory(id, recorded, captureHash, metadata, accounts, context)
 	try {
 		writeAtomicFile(path, content, true)
 	} catch (error) {

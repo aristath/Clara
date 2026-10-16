@@ -1,3 +1,6 @@
+import { createServer } from "node:http"
+import { saveMarkdownLegacyMemory } from "../legacy/markdown-store"
+import { randomUUID } from "node:crypto"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -26,6 +29,73 @@ async function call(name: string, args: Record<string, unknown>): Promise<ToolRe
 }
 
 describe("Markdown memory tools", () => {
+	it("returns complete standalone legacy excerpts for structured, lexical and semantic recall without exposing originals", async () => {
+		const embedded: string[] = []
+		const server = createServer((request, response) => {
+			let data = ""
+			request.on("data", (chunk: Buffer) => {
+				data += chunk.toString()
+			})
+			request.on("end", () => {
+				const body = JSON.parse(data) as { input: string | string[] }
+				const inputs = Array.isArray(body.input) ? body.input : [body.input]
+				embedded.push(...inputs)
+				response.writeHead(200, { "Content-Type": "application/json" })
+				response.end(JSON.stringify({ data: inputs.map((_, index) => ({ index, embedding: [1, 0] })) }))
+			})
+		})
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+		try {
+			const address = server.address()
+			if (!address || typeof address === "string") throw new Error("No test address")
+			const config: Settings = {
+				...settings,
+				memoryStore: {
+					backend: "markdown",
+					mem0: {
+						embeddingBaseUrl: `http://127.0.0.1:${address.port}/v1`,
+						embeddingModel: "test",
+						embeddingDims: 2,
+					},
+				},
+			}
+			vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(config)
+			await runWithUserContext("standalone-recall", async () => {
+				const memory =
+					"At a library workshop, John saw Mary’s book recommendation and borrowed it. " +
+					"He remembers the moment clearly and had no plan. ".repeat(8)
+				const saved = await saveMarkdownLegacyMemory(
+					{
+						capture_id: randomUUID(),
+						accounts: [{ text: "Original-only-search-token: I saw the book and thought it looked useful." }],
+						metadata: { title: "Book recommendation", memory, people: ["John", "Mary"] },
+					},
+					config,
+				)
+				expect(embedded).toEqual([]) // Even configured embeddings must not run while saving.
+				for (const mode of ["structured", "lexical", "semantic", "hybrid"]) {
+					const result = await call("memory_query", {
+						collection: "legacy",
+						mode,
+						query:
+							mode === "structured"
+								? { ids: [saved.id] }
+								: { text: mode === "lexical" ? "original-only-search-token" : "Mary library" },
+					})
+					expect(result.data).toMatchObject({
+						mode: mode === "structured" ? "query" : mode,
+						total: 1,
+						items: [{ id: saved.id, excerpt: memory.trim(), body_start_line: 6, body_end_line: 6 }],
+					})
+					expect(JSON.stringify(result)).not.toContain("I saw the book")
+				}
+				expect(embedded.some((input) => input.includes("John saw Mary’s book recommendation"))).toBe(true)
+			})
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()))
+		}
+	})
+
 	it("pages through all matching memories across migrated scopes and supports revisiting pages", async () => {
 		const pagedSettings: Settings = {
 			...settings,

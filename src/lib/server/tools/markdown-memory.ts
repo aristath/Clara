@@ -2,6 +2,7 @@ import { loadSettings } from "../core/settings"
 import { markdownMemoryEnabled, markdownMemoryEngine } from "../memory/markdown-config"
 import type { MarkdownRecord, EngineQuery } from "../memory/markdown-engine"
 import { requiredStringArg, type BuiltinTool } from "./types"
+import { standaloneMemory } from "../legacy/store"
 
 const collection = { type: "string", enum: ["normal", "legacy"], description: "" }
 const value = {
@@ -200,6 +201,24 @@ export const markdownMemoryTools: BuiltinTool[] = [
 							},
 							{ signal: ctx?.signal },
 						)
+			// Keep native ranking/filtering, but expose the complete standalone section
+			// rather than a query-dependent snippet from the original testimony.
+			if (collection === "legacy" && results.items.length) {
+				const documents = await engine.run(
+					"get-many",
+					{ ids: results.items.map((hit) => hit.id) },
+					{ signal: ctx?.signal },
+				)
+				const byId = new Map(documents.items.map((document) => [document.record.id, document]))
+				for (const hit of results.items) {
+					const document = byId.get(hit.id)
+					const memory = document && standaloneMemory(document.record.body ?? "")
+					if (document?.hash !== hit.hash || !memory) continue
+					hit.excerpt = memory.text
+					hit.body_start_line = memory.startLine
+					hit.body_end_line = memory.endLine
+				}
+			}
 			return {
 				ok: true,
 				text: `Found ${results.total} memory candidates.`,

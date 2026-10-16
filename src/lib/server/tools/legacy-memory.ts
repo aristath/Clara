@@ -1,9 +1,21 @@
-import { prepareAccounts } from "../legacy/accounts.ts"
+import { onlyKeys, prepareAccounts } from "../legacy/accounts.ts"
+import { resolveContextSources } from "../legacy/context"
 import { saveMemory } from "../legacy/store.ts"
 import { saveMarkdownLegacyMemory } from "../legacy/markdown-store"
 import { markdownMemoryEnabled } from "../memory/markdown-config"
 import { loadSettings } from "../core/settings"
 import type { BuiltinTool } from "./types"
+
+const sourceSelection = {
+	type: "array",
+	description: "",
+	items: {
+		type: "object",
+		additionalProperties: false,
+		properties: { session_id: { type: "string" }, message_id: { type: "integer", minimum: 1 } },
+		required: ["session_id", "message_id"],
+	},
+}
 
 export const legacyMemoryTools: BuiltinTool[] = [
 	{
@@ -17,6 +29,7 @@ export const legacyMemoryTools: BuiltinTool[] = [
 					type: "object",
 					additionalProperties: false,
 					properties: {
+						context_sources: sourceSelection,
 						account: { type: "string", description: "" },
 						sources: {
 							type: "array",
@@ -36,11 +49,15 @@ export const legacyMemoryTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: (args) => ({
-			ok: true,
-			text: "Original accounts prepared; nothing saved yet.",
-			data: { accounts: prepareAccounts(args) },
-		}),
+		execute: (args) => {
+			onlyKeys(args, ["account", "sources", "context_sources"], "account input")
+			const { context_sources, ...input } = args
+			return {
+				ok: true,
+				text: "Original accounts and context references prepared; nothing saved yet.",
+				data: { accounts: prepareAccounts(input), context: resolveContextSources(context_sources) },
+			}
+		},
 	},
 	{
 		name: "legacy_memory_store",
@@ -78,13 +95,30 @@ export const legacyMemoryTools: BuiltinTool[] = [
 								required: ["text"],
 							},
 						},
+						context: {
+							type: "array",
+							description: "",
+							items: {
+								type: "object",
+								additionalProperties: false,
+								properties: {
+									session_id: { type: "string" },
+									message_id: { type: "integer", minimum: 1 },
+									part: { type: "integer", minimum: 0 },
+									recorded_at: { type: "string" },
+									role: { type: "string", enum: ["user", "assistant"] },
+									sha256: { type: "string" },
+								},
+								required: ["session_id", "message_id", "part", "recorded_at", "role", "sha256"],
+							},
+						},
 						metadata: {
 							type: "object",
 							description: "",
 							additionalProperties: false,
 							properties: {
 								title: { type: "string" },
-								retelling: { type: "string" },
+								memory: { type: "string", minLength: 1 },
 								people: { type: "array", items: { type: "string" } },
 								activities: { type: "array", items: { type: "string" } },
 								topics: { type: "array", items: { type: "string" } },
@@ -100,7 +134,7 @@ export const legacyMemoryTools: BuiltinTool[] = [
 									required: ["description"],
 								},
 							},
-							required: ["title"],
+							required: ["title", "memory"],
 						},
 					},
 					required: ["capture_id", "accounts", "metadata"],

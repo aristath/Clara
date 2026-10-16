@@ -3,6 +3,7 @@ import { dirname, join } from "node:path"
 import { isDeepStrictEqual } from "node:util"
 import type { Settings } from "$lib/types/settings"
 import type { FileChatStore } from "../chat/file-store"
+import { verifyContextSources } from "./context"
 import { verifyAccounts } from "./accounts"
 import { memoryBody, prepareMemoryCapture, type MemoryReceipt } from "./store"
 import { markdownMemoryEngine } from "../memory/markdown-config"
@@ -16,7 +17,7 @@ export async function saveMarkdownLegacyMemory(
 	files?: FileChatStore,
 	signal?: AbortSignal,
 ): Promise<MemoryReceipt> {
-	const { accounts, metadata, id, captureHash } = prepareMemoryCapture(args)
+	const { accounts, context, metadata, id, captureHash } = prepareMemoryCapture(args)
 	const engine = markdownMemoryEngine(settings, "legacy")
 	const taxonomies: Record<string, MemoryValue[]> = {}
 	for (const name of ["people", "activities", "topics", "tags"] as const) {
@@ -36,12 +37,15 @@ export async function saveMarkdownLegacyMemory(
 			},
 		]
 	}
-	const sources = accounts.flatMap(({ source }) => (source ? [{ ...source }] : []))
+	const sources = [
+		...accounts.flatMap(({ source }) => (source ? [{ ...source }] : [])),
+		...context.map((source) => ({ ...source, kind: "context" })),
+	]
 	const fields: MarkdownRecord = {
 		id,
 		title: metadata.title,
 		kind: "legacy-memory",
-		body: memoryBody(metadata, accounts),
+		body: memoryBody(metadata, accounts, context),
 		taxonomies: Object.keys(taxonomies).length ? taxonomies : undefined,
 		sources: sources.length ? sources : undefined,
 		extra: { capture_sha256: captureHash },
@@ -81,6 +85,7 @@ export async function saveMarkdownLegacyMemory(
 	const replay = await existing()
 	if (replay) return replay
 	verifyAccounts(accounts, files)
+	verifyContextSources(context, files)
 	const recorded = new Date().toISOString()
 	try {
 		const receipt = await engine.run("create", { ...fields, created_at: recorded }, { signal })

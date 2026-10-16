@@ -386,19 +386,20 @@ describe("playbook queue worker", () => {
 		expect(appHandle.finishWorkItem).toHaveBeenCalledWith("queued-run", "done", null)
 	})
 
-	it("rejects a cached capture under the old language prompt before replaying its saved calls", async () => {
+	it("rejects an interrupted LLM-based capture before replaying it under deterministic capture", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "clara-memory-language-resume-"))
 		try {
 			cpSync(join(process.cwd(), "data/playbooks/capture-legacy-memory"), dir, { recursive: true })
-			const promptPath = join(dir, "prepare-memory.md")
-			const current = readFileSync(promptPath, "utf8")
-			writeFileSync(
-				promptPath,
-				current.replace("All generated writing must be in English", "Use the account's language"),
-			)
+			const scriptPath = join(dir, "playbook.js")
+			const current = readFileSync(scriptPath, "utf8")
+			// A run started with the retired generation step must not replay calls
+			// with incompatible metadata or reinterpret its saved retelling.
+			writeFileSync(scriptPath, '/* global prompt */\nawait prompt("prepare-memory.md", { useTools: false })\n')
+			writeFileSync(join(dir, "prepare-memory.md"), "Generate an optional organized retelling.")
 			const definition = folderToPlaybookDefinition(dir, "capture-legacy-memory")
 			const oldHash = playbookContentHash(definition)
-			writeFileSync(promptPath, current)
+			writeFileSync(scriptPath, current)
+			rmSync(join(dir, "prepare-memory.md"))
 			const item = workItem({ id: "old-language-capture", playbookId: definition.id })
 			getPlaybookMock.mockReturnValue(definition)
 			appHandle.claimNextWorkItem.mockReturnValueOnce(item).mockReturnValue(null)
