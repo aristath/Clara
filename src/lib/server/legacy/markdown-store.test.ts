@@ -23,7 +23,7 @@ const input = () => ({
 	accounts: [{ text: "  Η Δημήτρα είπε: ίσως ήρθε κι η Ελένη.\r\n```\n~/literal\n```\n" }],
 	metadata: {
 		title: "An uncertain recollection",
-		retelling: "The narrator recalls Dimitra saying that Eleni may also have come.",
+		memory: "The narrator recalls Dimitra saying that Eleni may also have come.",
 		people: ["Dimitra", "Eleni"],
 		tags: ["uncertainty"],
 		event_date: { description: "Perhaps summer 2014", start: "2014", end: "2014" },
@@ -53,7 +53,7 @@ describe("legacy capture through the external memory engine", () => {
 				],
 			})
 			await expect(
-				saveMarkdownLegacyMemory({ ...args, metadata: { ...args.metadata, retelling: "Changed" } }, settings),
+				saveMarkdownLegacyMemory({ ...args, metadata: { ...args.metadata, memory: "Changed" } }, settings),
 			).rejects.toThrow("different or edited")
 			writeFileSync(
 				first.path,
@@ -61,7 +61,13 @@ describe("legacy capture through the external memory engine", () => {
 			)
 			await expect(saveMarkdownLegacyMemory(args, settings)).rejects.toThrow("different or edited")
 			await expect(
-				saveMarkdownLegacyMemory({ ...input(), metadata: { title: "Ανάμνηση" } }, settings),
+				saveMarkdownLegacyMemory(
+					{
+						...input(),
+						metadata: { memory: "Aristeidis recalls an event with uncertain timing.", title: "Ανάμνηση" },
+					},
+					settings,
+				),
 			).rejects.toThrow("Greek script")
 		})
 	})

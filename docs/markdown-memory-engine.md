@@ -71,8 +71,8 @@ The existing UI's recent-memory count also reads records after indexed discovery
 
 [Legacy capture](../src/lib/server/legacy/markdown-store.ts) shares the original
 metadata validator, operation identity, prepared-input digest, body renderer and
-source verification. It preserves original text separately from the generated
-retelling, refuses conflicting/edited retries, and does not semantically merge
+source verification. It preserves original text separately from Clara’s composed
+standalone memory, refuses conflicting/edited retries, and does not semantically merge
 accounts. The existing blocking playbook returns a durable receipt and absolute
 file path. Generated English policy remains in Clara rather than in the generic
 Go engine. Legacy date descriptions remain verbatim; unknown dates are explicit,
@@ -124,3 +124,9 @@ ordinary CRUD/filtering, native typed records, verbatim originals, verified chat
 sources, concurrent retry publication, caller isolation, manual edits, taxonomy
 refresh, references, and leaving previous-format files unchanged. They perform
 no production migration, model loading, or deployment.
+
+Legacy capture accepts Clara’s completed standalone memory and metadata; saving has no
+LLM/SLM generation step. Additional context references are role-labelled and fingerprinted
+separately from original testimony. Legacy query excerpts expose the complete standalone
+section while native lexical/semantic ranking continues to index the body. See
+[personal legacy memories](legacy-memories.md).

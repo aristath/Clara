@@ -11,7 +11,6 @@ import { getPlaybook } from "./definitions"
 import { chatStore } from "../chat/file-store.ts"
 import { runWithUserContext, userDataDir } from "../core/users.ts"
 import { legacyMemoriesDirectory, memoryId } from "../legacy/store.ts"
-import type { ExecutionEvent } from "./execution-types"
 import type { ToolResult } from "../tools/types"
 import { getBuiltinToolCatalog } from "../tools/registry"
 import type OpenAI from "openai"
@@ -20,34 +19,18 @@ import { streamAssistantTurn } from "../chat/assistant-turn"
 import { createEphemeralChatRun } from "../chat/run-state"
 import { messageParamText } from "../chat/messages"
 
-const model = vi.hoisted(() => ({
-	output: "",
-	prompts: [] as string[],
-	systems: [] as string[],
-	toolModes: [] as unknown[],
-}))
+const model = vi.hoisted(() => ({ calls: vi.fn() }))
 vi.mock("./llm-tokens", () => ({
-	// eslint-disable-next-line require-yield, @typescript-eslint/require-await -- Stub returns metadata through the same generator contract.
-	yieldTokens: async function* (
-		_id: string,
-		_client: unknown,
-		_model: string,
-		prompt: string,
-		_mcp: unknown,
-		options?: { useTools?: boolean; systemPrompt?: string },
-	): AsyncGenerator<ExecutionEvent, string> {
-		model.prompts.push(prompt)
-		model.systems.push(options?.systemPrompt ?? "")
-		model.toolModes.push(options?.useTools)
-		return model.output
+	yieldTokens: (...args: unknown[]) => {
+		model.calls(...args)
+		throw new Error("Capture must not call an LLM")
 	},
 }))
 
 const playbookDir = join(process.cwd(), "data", "playbooks", "capture-legacy-memory")
 afterEach(() => {
-	model.prompts.length = 0
-	model.systems.length = 0
-	model.toolModes.length = 0
+	expect(model.calls).not.toHaveBeenCalled()
+	model.calls.mockClear()
 	vi.restoreAllMocks()
 })
 
@@ -86,74 +69,56 @@ async function capture(
 }
 
 describe("bundled legacy memory capture", () => {
-	it("uses the new engine when explicitly selected, preserving blocking capture and replay without importing old files", async () => {
+	it("saves completed content with no inference through either storage backend", async () => {
 		const settings = await import("../core/settings")
-		vi.spyOn(settings, "loadSettings").mockResolvedValue({
-			llmBaseUrl: "http://unused.invalid/v1",
-			llmApiKey: "test",
-			defaultModel: "test",
-			contextSize: 0,
-			workspace: userDataDir(),
-			mcpServers: [],
-			memoryStore: { backend: "markdown" },
-		})
-		model.output = JSON.stringify({
-			title: "A summer",
-			people: ["Dimitra"],
-			retelling: "The narrator recalls a summer with Dimitra.",
-		})
+		vi.spyOn(settings, "loadSettings").mockResolvedValue({ memoryStore: { backend: "markdown" } } as never)
 		const id = randomUUID(),
 			account = "  Ένα καλοκαίρι με τη Δημήτρα.\r\n"
-		const receipt = await capture({ account }, id)
+		const inputs = {
+			account,
+			metadata: {
+				title: "A summer",
+				memory: "Aristeidis recalls a summer with Dimitra.",
+				people: ["Aristeidis", "Dimitra"],
+			},
+		}
+		const receipt = await capture(inputs, id)
 		expect(receipt.data).toMatchObject({ id: memoryId(id), replayed: false })
 		expect(receipt.data!.path).toContain("/legacy/memory-engine/records/")
 		expect(readFileSync(receipt.data!.path as string, "utf8")).toContain(`\n${account}\n`)
 		expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(id)}.md`))).toBe(false)
-		expect((await capture({ account }, id)).data).toMatchObject({ id: memoryId(id), replayed: true })
-		expect(model.toolModes).toEqual([false, false])
+		expect((await capture(inputs, id)).data).toMatchObject({ id: memoryId(id), replayed: true })
 	})
-	it.each([
-		"  Ίσως πήγα στη θάλασσα με τη Δημήτρα.\r\n",
-		"  Perhaps I went to the sea with Dimitra.\r\n",
-		"  Perhaps πήγα στη θάλασσα with Dimitra.\r\n",
-	])("requests English derived writing and preserves the supplied account: %s", async (account) => {
-		model.output = JSON.stringify({
-			title: "Perhaps a trip to the sea",
-			people: ["Dimitra"],
-			tags: ["travel"],
-			retelling: "The narrator may have gone to the sea with Dimitra.",
+	it("passes structured context and completed content verbatim through the deterministic wrapper", async () => {
+		const files = chatStore(),
+			id = randomUUID()
+		files.create({
+			format: 1,
+			id,
+			name: "Contextual capture",
+			name_source: "manual",
+			created_at: 1,
+			updated_at: 1,
+			agent_id: null,
+			archived_at: null,
+			meta: {},
 		})
-		const receipt = await capture({ account })
-		expect(readFileSync(receipt.data!.path as string, "utf8")).toContain(`\n${account}\n`)
-		expect(model.prompts[0]).toContain("All generated writing must be in English")
-		expect(model.prompts[0]).not.toMatch(/in the account's language|retelling in that language/)
-		expect(model.systems[0]).toContain("All generated writing must be in English")
-		expect(model.systems[0]).toContain("lowercase English tags")
+		const context = files.appendMessage(id, "user", "Daphne and I met on Bumble.")!
+		const original = files.appendMessage(id, "user", "Την είδα και σκέφτηκα wow.")!
+		const memory =
+			"Aristeidis saw Daphne’s Bumble profile and thought ‘wow.’ He keeps ~/literal and @/literal as quoted notes."
+		const receipt = await capture({
+			sources: [{ session_id: id, message_id: original.id }],
+			context_sources: [{ session_id: id, message_id: context.id }],
+			metadata: { title: "First impression", memory, people: ["Aristeidis", "Daphne"], tags: ["bumble"] },
+		})
+		const saved = readFileSync(receipt.data!.path as string, "utf8")
+		expect(saved).toContain(`## Memory\n\n${memory}`)
+		expect(saved).toContain("Την είδα και σκέφτηκα wow.")
+		expect(saved).toContain(`User message ${context.id}, part 0, conversation ${id}.`)
+		expect(saved).not.toContain("Daphne and I met on Bumble.")
 	})
-	it("rejects cached Greek model output on resume without writing or issuing a replacement capture", async () => {
-		const runId = randomUUID(),
-			cache = new Map<string, string>()
-		const checkpoint: OrchestratorCheckpoint = {
-			get: (key) => cache.get(key),
-			set: (key, value) => {
-				cache.set(key, value)
-				return Promise.resolve()
-			},
-		}
-		const account = "Η Δημήτρα ίσως ήταν εκεί.\n"
-		model.output = JSON.stringify({ title: "A recollection", retelling: "Η Δημήτρα ήταν εκεί." })
-		await expect(capture({ account }, runId, checkpoint)).rejects.toThrow(/metadata.retelling.*Greek script/)
-		model.output = JSON.stringify({ title: "A recollection", retelling: "Dimitra may have been there." })
-		await expect(capture({ account }, runId, checkpoint)).rejects.toThrow(/metadata.retelling.*Greek script/)
-		expect(model.prompts).toHaveLength(1)
-		expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(runId)}.md`))).toBe(false)
-		// Explicitly retrying failed generation with a fresh checkpoint retains the same operation ID.
-		const receipt = await capture({ account }, runId)
-		expect(receipt.data!.id).toBe(memoryId(runId))
-		expect(readdirSync(legacyMemoriesDirectory()).filter((name) => name.startsWith(memoryId(runId)))).toHaveLength(
-			1,
-		)
-	})
+
 	it("uses references from the actual chat request to capture originals without looking up IDs", async () => {
 		const settings = await import("../core/settings")
 		const llm = await import("../integrations/llm")
@@ -215,7 +180,13 @@ describe("bundled legacy memory capture", () => {
 												name: "run_playbook",
 												arguments: JSON.stringify({
 													playbook_id: "capture-legacy-memory",
-													inputs: { sources },
+													inputs: {
+														sources,
+														metadata: {
+															title: "Trip fixture",
+															memory: "Aristeidis recalls a trip with Dimitra; Eleni may have joined.",
+														},
+													},
 												}),
 											},
 										},
@@ -257,7 +228,6 @@ describe("bundled legacy memory capture", () => {
 				{ session_id: id, message_id: last.id },
 			])
 			const calls = vi.spyOn(registry, "callBuiltinTool")
-			model.output = '{"title":"Trip fixture","retelling":"An uncertain recollection."}'
 			const receipt = await prepared.toolExposure.dispatch!(
 				"run_playbook",
 				{ playbook_id: "capture-legacy-memory", inputs: args.inputs },
@@ -355,12 +325,12 @@ describe("bundled legacy memory capture", () => {
 		files.appendMessage(id, "assistant", "<think>Invented reasoning</think> Assistant conclusion")
 		files.appendMessage(id, "user", "Unrelated discussion")
 		const last = files.appendMessage(id, "user", "Perhaps Eleni came too; I don't remember.")!
-		model.output = JSON.stringify({
-			title: "A trip",
-			people: ["Dimitra", "Eleni"],
-			retelling: "The narrator recalls a trip but is unsure who came.",
-		})
 		const result = await capture({
+			metadata: {
+				title: "A trip",
+				memory: "Aristeidis recalls a trip with Dimitra; he is unsure whether Eleni joined.",
+				people: ["Aristeidis", "Dimitra", "Eleni"],
+			},
 			sources: JSON.stringify([
 				{ session_id: id, message_id: first.id },
 				{ session_id: id, message_id: last.id },
@@ -374,33 +344,36 @@ describe("bundled legacy memory capture", () => {
 		expect(content).toContain("Perhaps Eleni came too; I don't remember.")
 		expect(content).not.toContain("Invented reasoning")
 		expect(content).not.toContain("Unrelated discussion")
-		expect(model.prompts).toHaveLength(1)
-		expect(model.toolModes).toEqual([false])
-		expect(model.prompts[0]).not.toContain("Assistant conclusion")
-		expect(model.prompts[0]).not.toContain("Unrelated discussion")
 		expect(result.artifacts?.[0]).toMatchObject({ type: "memory", path, id: result.data!.id })
 		expect(result.text).toContain(path)
 	})
-	it("does not allow model output to choose originals, identity, or destination", async () => {
-		model.output = JSON.stringify({
-			title: "Memory",
-			accounts: [{ text: "Rewritten" }],
-			capture_id: "other",
-			path: "/tmp/injected",
-		})
+	it("does not allow supplied metadata to choose originals, identity, or destination", async () => {
 		const runId = randomUUID()
-		await expect(capture({ account: "Original" }, runId)).rejects.toThrow(/Unknown metadata field/)
+		await expect(
+			capture(
+				{
+					account: "Original",
+					metadata: {
+						title: "Memory",
+						memory: "A standalone memory.",
+						accounts: [{ text: "Rewritten" }],
+						capture_id: "other",
+						path: "/tmp/injected",
+					},
+				},
+				runId,
+			),
+		).rejects.toThrow(/Unknown metadata field/)
 		expect(existsSync(join(legacyMemoriesDirectory(), `${memoryId(runId)}.md`))).toBe(false)
 	})
 	it("recovers after persistence but before checkpoint acknowledgment without repeating model work or writing twice", async () => {
-		model.output = JSON.stringify({ title: "Original title", retelling: "A retelling" })
 		const runId = randomUUID(),
 			cache = new Map<string, string>()
 		let crash = true
 		const checkpoint: OrchestratorCheckpoint = {
 			get: (key) => cache.get(key),
 			set: (key, value) => {
-				if (key === "call:2" && crash) {
+				if (key === "call:1" && crash) {
 					crash = false
 					return Promise.reject(new Error("Crash after storage"))
 				}
@@ -408,42 +381,67 @@ describe("bundled legacy memory capture", () => {
 				return Promise.resolve()
 			},
 		}
-		const inputs = { account: "  Exact source\n" }
+		const inputs = {
+			account: "  Exact source\n",
+			metadata: { title: "Original title", memory: "Aristeidis remembers the exact source." },
+		}
 		await expect(capture(inputs, runId, checkpoint)).rejects.toThrow(/Crash after storage/)
 		const path = join(legacyMemoriesDirectory(), `${memoryId(runId)}.md`)
 		const savedBeforeRecovery = readFileSync(path, "utf8")
-		model.output = JSON.stringify({ title: "New model response should never run" })
 		const receipt = await capture(inputs, runId, checkpoint)
 		expect(receipt.data).toMatchObject({ id: memoryId(runId), title: "Original title", replayed: true })
-		expect(model.prompts).toHaveLength(1)
 		expect(readFileSync(path, "utf8")).toBe(savedBeforeRecovery)
 		expect(readdirSync(legacyMemoriesDirectory()).filter((name) => name.startsWith(memoryId(runId)))).toHaveLength(
 			1,
 		)
 		await capture(inputs, runId, checkpoint)
-		expect(model.prompts).toHaveLength(1)
 	})
 	it("saves identical accounts from separate runs and routes each user to their own collection", async () => {
-		model.output = '{"title":"Shared recollection"}'
 		const runId = randomUUID()
-		const one = await runWithUserContext("legacy-caller-one", () => capture({ account: "Same words" }, runId))
-		const two = await runWithUserContext("legacy-caller-two", () => capture({ account: "Same words" }, runId))
+		const one = await runWithUserContext("legacy-caller-one", () =>
+			capture(
+				{
+					account: "Same words",
+					metadata: { title: "Shared recollection", memory: "A standalone recollection." },
+				},
+				runId,
+			),
+		)
+		const two = await runWithUserContext("legacy-caller-two", () =>
+			capture(
+				{
+					account: "Same words",
+					metadata: { title: "Shared recollection", memory: "A standalone recollection." },
+				},
+				runId,
+			),
+		)
 		expect(one.data!.path).toContain("/users/legacy-caller-one/legacy/memories/")
 		expect(two.data!.path).toContain("/users/legacy-caller-two/legacy/memories/")
 		expect(two.data!.id).not.toBe(one.data!.id)
-		const three = await runWithUserContext("legacy-caller-one", () => capture({ account: "Same words" }))
+		const three = await runWithUserContext("legacy-caller-one", () =>
+			capture({
+				account: "Same words",
+				metadata: { title: "Shared recollection", memory: "A standalone recollection." },
+			}),
+		)
 		expect(three.data!.id).not.toBe(one.data!.id)
 	})
-	it("fails clearly for absent inputs, non-durable runs, invalid model metadata, and denied storage", async () => {
-		model.output = '{"title":"X"}'
-		await expect(capture({})).rejects.toThrow(/account/)
-		await expect(capture({ account: "X" }, randomUUID(), undefined, {}, false)).rejects.toThrow(/durable/)
-		model.output = "[]"
-		await expect(capture({ account: "X" })).rejects.toThrow(/metadata must be an object/)
-		model.output = '{"title":"X"}'
+	it("fails clearly for absent content, obsolete retelling payloads, non-durable runs, invalid metadata, and denied storage", async () => {
+		await expect(capture({ account: "X" })).rejects.toThrow(/metadata.*standalone memory/)
+		const inputs = { account: "X", metadata: { title: "X", memory: "A standalone memory." } }
+		await expect(capture({ metadata: inputs.metadata })).rejects.toThrow(/account/)
+		await expect(capture(inputs, randomUUID(), undefined, {}, false)).rejects.toThrow(/durable/)
+		await expect(capture({ ...inputs, metadata: { title: "X", retelling: "Obsolete" } })).rejects.toThrow(
+			/Unknown metadata field/,
+		)
+		await expect(capture({ ...inputs, metadata: { title: "X" } })).rejects.toThrow(/metadata.memory/)
+		await expect(capture({ ...inputs, metadata: { title: "X", memory: "Η Δημήτρα." } })).rejects.toThrow(
+			/Greek script/,
+		)
 		const runId = randomUUID()
 		await expect(
-			capture({ account: "X" }, runId, undefined, {
+			capture(inputs, runId, undefined, {
 				toolPermissions: {
 					profiles: { playbooks: { default: "allow", tools: { legacy_memory_store: "deny" } } },
 				},
