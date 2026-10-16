@@ -8,7 +8,7 @@ backend checks, timeout, and cancellation.
 
 ## Tools and assets
 
-The [generation playbook](playbooks.md#household-entities-and-reference-planning)
+The [generation playbook](generation-playbooks.md#household-entities-and-reference-planning)
 keeps the `generate-clara-image` ID and accepts a scene prompt, optional native
 `entities` array and style preset. Omitted entities default to Clara; named
 people, dogs and mixed groups use their own owned identity-seed catalogs.
@@ -23,7 +23,8 @@ search or reference IDs. Style and identity instructions are separated.
   first. It uses reference-image conditioning for a semantic edit or composition.
   It does not accept an img2img
   `strength` argument or a reference data URL.
-- `attach_image` attaches an existing image from exactly one `path` or `data_url`.
+- `attach_image` attaches an existing image from `path` or base64 `data_url`.
+  Supply one source; if both are supplied, the current runtime uses `data_url`.
   Its optional filename and alt text apply to the chat attachment; they do not rename a reused library asset.
 - `view_image` inspects an existing PNG/JPEG/WebP using Clara's conversational
   model, not the image generator. Supply exactly one local `path` (up to 32 MiB)
@@ -33,6 +34,55 @@ search or reference IDs. Style and identity instructions are separated.
   Reuse preserves IDs, filenames, source, description, people, tags, and creation
   provenance. Concurrent first-time imports are shared within the current user's
   running service. Uploads and actual generation/editing still create their own assets.
+
+## Using the tools as Clara
+
+`attach_image` also defaults to async. Its initial `data.job_id` is a job
+receipt; wait/inspect it before claiming attachment delivery. `view_image`
+defaults to wait. The generation/editing defaults and follow-up are below.
+
+Use `run_playbook` with `generate-clara-image` for named household subjects and
+automatic identity/home references. Use `generate_image` for a direct generation
+with a prompt and optional explicitly chosen references. Use `edit_image` when
+the user asks to change an existing image. Use `view_image` to inspect pixels,
+and `attach_image` to show an existing file without generating another image.
+Discover the selected tool with `tool_search` if its schema is not exposed.
+
+For example, the arguments to `edit_image` can be:
+
+```json
+{
+  "instruction": "Keep the composition and character; change the mug to blue.",
+  "input_path": "/absolute/path/to/image.png"
+}
+```
+
+For a library asset, get its local `path` using
+`media_get({"id":"owned-asset-id","fields":["id","path"]})`. Image-generation
+reference fields take filesystem paths, not asset IDs or `/api/assets/...` URLs.
+`view_image` takes the ID directly as `{"asset_id":"owned-asset-id"}` and returns
+an image attachment for inspection on the next model turn; its text is not a
+separate vision-model description.
+
+Both generation/editing tools accept `width`, `height`, `steps`, `guidance`,
+`seed`, `negative_prompt`, `sampler`, `scheduler`, `transparent_background`,
+`reference_paths`, `filename`, and `alt`. `filename` names the saved PNG; `alt`
+describes the attachment. `negative_prompt` defaults to empty text. The required
+text field is `prompt` for generation and `instruction` for editing. `input_path`
+is available only for editing. Do not supply an image count, strength, model ID,
+or unlisted sampler controls.
+
+Generation defaults to 1024×1024, 25 steps, guidance 1, and a fresh random seed
+(`seed:-1`). Editing derives dimensions from the first reference, scaled down
+without enlargement to an approximately 1024-pixel maximum edge and rounded to
+32-pixel multiples. Explicit width/height override that calculation. Default
+filenames are `generated.png` and `edited.png`; omitted `alt` uses the filename.
+
+Generation and editing default to async tool jobs. An accepted job is pending,
+not a completed image. Use `tool_job_status` or `tool_job_wait` with the returned
+Clara job ID, and `tool_job_cancel` to cancel. Completed results contain the saved
+attachment and `data.asset_id`, `data.url`, and backend `data.image_job_id`.
+Do not call `attach_image` again merely to display an already returned attachment.
 
 Completed tool image attachments, including generated images and MCP screenshots,
 are sent as native pixel inputs on the next model turn and on history replay.
@@ -134,7 +184,9 @@ reference-composition and edit-texture limitations found across the top ten pipe
 
 ## Failures and cancellation
 
-Submissions and polls are not automatically resubmitted. Cancellation/timeouts
+Explicit backend-busy admission responses are retried within the request's
+deadline. Once accepted, generation is not submitted again; uncertain transport
+failures are not an instruction to create a duplicate. Cancellation/timeouts
 request cancellation. The adapter stops its own ComfyUI worker before reporting
 `cancelled`. Until that terminal confirmation, the error preserves the job ID
 and says it may finish in the background. A busy submission is not a successful queued job. Verify an accepted

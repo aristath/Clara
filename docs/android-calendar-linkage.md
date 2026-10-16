@@ -105,6 +105,17 @@ stable links and the user's selection are retained. Granting permission or
 restoring the account reconciles those links rather than matching mutable event
 content or creating duplicates.
 
+## How Clara uses the linked calendar
+
+Use the normal [event tools](events-todos.md#exact-event-calls-for-clara) to
+query, read, create, or change Clara event records. Preserve linkage and imported
+recurrence metadata during edits. There is no separate model tool that grants
+calendar access or selects an Android provider calendar: the user manages those
+in Phone access. Reading a Clara event or accepting its edit does not prove a
+pending provider write completed; use the visible linkage/conflict state when
+investigating synchronization. Dated todos still use todo tools, never a new
+provider-event copy.
+
 ## Verification
 
 The implementation is covered by Kotlin unit tests, Android provider

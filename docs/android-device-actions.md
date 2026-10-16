@@ -73,6 +73,32 @@ no action adds a LAN, clearnet, Firebase, or hidden persistent-connection path.
 - Android exceptions are returned as terminal failures; Clara never reports
   execution merely because a command reached the phone.
 
+## Exact calls for Clara
+
+Write/action tools below normally return an async Clara job receipt first.
+The described record/command fields are in the executed result. Follow
+[phone job and command IDs](android-access.md#how-clara-selects-and-uses-a-phone)
+to inspect the accepted job and then the actual phone outcome; reads default
+to wait. Do not confuse these two identifiers or repeat an accepted action.
+
+Discover the desired tool with `tool_search`; all accept optional numeric
+`device_id` selected through `phone_device_list`.
+
+- `phone_flashlight_set`: required `enabled` boolean.
+- `phone_volume_adjust`: required `stream` (`media`, `ring`, `notification`,
+  `alarm`) and `action` (`set`, `raise`, `lower`, `mute`, `unmute`). For `set`
+  include integer `level_percent` (0–100); omit it for relative/mute actions.
+- `phone_media_control`: required `action` (`play`, `pause`, `toggle`, `next`,
+  `previous`, `stop`), optional exact `package_name`. The play-or-pause token
+  is `toggle`, not `play_pause`.
+- `phone_dnd_set`: required `mode` (`off`, `priority`, `alarms_only`,
+  `total_silence`). This is a DND mode, unrelated to playbook reasoning effort.
+
+For example, `phone_volume_adjust({"stream":"media","action":"set","level_percent":30})`
+requests phone media volume, not Clara's host speech gain. Read `data.command`,
+then follow the [phone command workflow](android-access.md#how-clara-selects-and-uses-a-phone).
+Queued or pending confirmation is not executed.
+
 ## Verification
 
 Core tests cover tool discovery, model-facing descriptions, schema migration,

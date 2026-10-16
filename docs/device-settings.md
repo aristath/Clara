@@ -1,5 +1,9 @@
 # Device settings
 
+Operator reference for persistence, recovery, and conversion of older
+installations. For current usage see [configuration](configuration.md).
+Do not run a migration as part of ordinary settings or login operations.
+
 Device-wide settings live in `~/.clara/shared/settings.json`: model endpoints and
 credentials, reasoning levels, audio settings, MCP servers, tool permissions,
 autonomy, memory backend configuration, and SOUL-update preferences. The root is

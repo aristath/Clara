@@ -80,9 +80,11 @@ Chat recall searches Markdown directly; there is no chat embedding indexer.
 Soul/reaction and memory-review scripts operate on real stored user data. Their existence is not a reason to run
 them during an ordinary code check.
 
-`npm run eval:playbook` targets the restored `/api/playbooks` routes. It executes a real
-pipeline and requires an isolated development instance for verification; ordinary
-unit and browser checks do not run production research playbooks.
+`npm run eval:playbook -- <id>` calls the authenticated playbook validation route.
+It validates the definition without running its steps or model calls. It needs a
+running Core and the owner's service credential. Executing a playbook through its
+run tool/API is separate and performs real actions; use isolated development
+fixtures when those actions should not affect production.
 
 ## Keeping docs current
 

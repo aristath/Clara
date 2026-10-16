@@ -1,7 +1,158 @@
-# Semantic memory and conversation recall
+# Memory and conversation recall
 
-Clara separates semantic knowledge, dated events, raw conversations, and temporary
-scratchpad work. Each has its own owner and retrieval path.
+Clara has one memory system for remembered facts and personal accounts, with open
+taxonomies for categorization. Use memory tools to find, read, create, revise,
+or delete a memory. Use chat search for what was actually said in a conversation,
+Events/Todos for appointments and reminders, and conversation memory/scratchpads
+for working state. Those are separate purposes, not separate types of memory.
+
+## Choosing a memory operation
+
+1. For a remembered fact, search with `memory_query`, then read the relevant IDs
+   with `memory_record`. A search excerpt is a candidate, not proof that every
+   relevant record was found.
+2. For a new memory, compose compact standalone text using the discussion's
+   context and call `memory_record` with `action: "create"`. Resolve pronouns,
+   people, dates and setting; preserve uncertainty. There is no second LLM call
+   to make an incomplete sentence understandable later.
+3. To correct or extend a memory, read it first, then patch the same ID with its
+   returned hash. Delete only the specific record you intend to remove, likewise
+   using the hash you read.
+4. For original conversation evidence, use `search_previous_chats` followed by
+   `read_chat_messages`. Attach real selected source references when useful;
+   see [personal accounts](user-history.md). Do not invent a chat ID or message ID.
+
+The following calls use the exact model-facing argument names. Discover the
+tool schema with `tool_search` if it is not currently exposed. All four memory
+tools operate on the configured collection; none accepts a `collection` argument.
+
+### Find candidates with `memory_query`
+
+`mode` defaults to `"structured"`. Use structured filters for an exact category,
+person, date, kind or set of IDs. Use `"lexical"` for wording, `"semantic"` for
+meaning, or `"hybrid"` for both. Those three search modes require `query.text`.
+
+```json
+{
+  "mode": "hybrid",
+  "query": {
+    "text": "John and Mary at a library workshop",
+    "all": [{ "taxonomy": "memory_type", "op": "eq", "value": { "type": "text", "text": "user-history" } }],
+    "limit": 10,
+    "offset": 0
+  }
+}
+```
+
+`query` accepts `all` (every filter), `any` (at least one of those filters),
+`ids`, native `kind`, optional `text`, `include_uncertain`, `sort`, `limit`, and
+`offset`. Filters contain `taxonomy`, `op`, and, when needed, a typed `value`.
+Supported operators are `eq`, `ne`, `exists`, `not_exists`, `contains`, `gt`,
+`gte`, `lt`, `lte`, `overlaps`, `before`, and `after`. Choose an operator suited
+to the value type: temporal comparisons use a typed time value, not a prose date.
+`exists`/`not_exists` do not require a value. Use vocabulary entries to discover
+stored labels instead of guessing their spelling.
+
+Sort entries have `field` and optional `desc`, for example
+`"sort": [{"field":"updated_at","desc":true}]`. Built-in sort fields include
+`id`, `title`, `created_at`, and `updated_at`; taxonomy sorting uses the engine's
+`taxonomy:<name>` field syntax. Omit `include_uncertain` to exclude uncertain
+temporal matches, or set it true when intentionally including them.
+
+Results put pagination under `data`: `total`, `returned`, `offset`, `limit`,
+`next_offset`, and `items`. Each candidate includes its `id`, title, `hash`, and
+standalone `excerpt`; category assignments appear as `memory_types` when available.
+`mode`, `exhaustive`, `diagnostics`, or `degraded` describe how the search ran.
+Check them before making a completeness claim. An embedding failure can produce
+lexical fallback; its score is not a semantic similarity value.
+
+### Read, create, patch, or delete with `memory_record`
+
+Read one or several full records:
+
+```json
+{ "action": "read", "ids": ["record-id-from-query"] }
+```
+
+Results are under `data.items`; each item has a `record`, `hash`, and path.
+`record.body` is the standalone memory; `original_accounts` exposes attached
+originals separately. Check any `missing` IDs or diagnostics. IDs in these
+examples are placeholders to replace with returned IDs.
+
+Create a record:
+
+```json
+{
+  "action": "create",
+  "record": {
+    "title": "Coffee preference",
+    "body": "John prefers his morning coffee without sugar.",
+    "taxonomies": { "people": [{ "type": "text", "text": "John" }] }
+  }
+}
+```
+
+`record.title` must be nonempty, single-line, and at most 256 bytes. `body` is
+the standalone text Clara writes. Optional fields are `id`, `kind`, `taxonomies`,
+`links`, `sources`, and `extra`. Prefer generated IDs. `kind` is an optional native
+record field; `memory_type` is an optional taxonomy, not a required two-value enum.
+No memory category is added automatically. Creation returns an ID/path/hash
+receipt and does not perform semantic deduplication.
+
+Typed taxonomy values use `{"type":"text","text":"..."}`,
+`{"type":"number","number":3}`, `{"type":"boolean","boolean":true}`,
+`{"type":"reference","ref":"record-id"}`, or
+`{"type":"list","items":[...typed values...]}`. Dates use
+`{"type":"time","time":{"date":"2008","approximate":true}}`; time also
+supports `start`/`end` ranges, open bounds, `unknown`, and `description`.
+Keep known date precision (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) rather than inventing
+a day. Taxonomies map names to arrays of these values. Explicit links use
+`{"relation":"...","target":"record-id"}`. `sources` and `extra` hold structured
+provenance; use the source-message arguments for validated chat evidence.
+
+Patch one record with the hash from its read result:
+
+```json
+{
+  "action": "patch",
+  "ids": ["record-id-from-read"],
+  "expected_hash": "hash-from-that-read",
+  "record": { "body": "John prefers morning coffee without sugar, usually with milk." }
+}
+```
+
+Only supplied fields change. Objects merge recursively, arrays replace the
+supplied array, and null removes the supplied field/key. For example,
+`"taxonomies":{"memory_type":null}` removes that assignment while retaining
+other taxonomies. Body-only edits preserve original accounts and sources;
+explicit evidence arguments replace them as explained in [personal accounts](user-history.md).
+`id` is not a patchable field.
+
+Delete one record with
+`{"action":"delete","ids":["record-id-from-read"],"expected_hash":"hash-from-that-read"}`.
+Patch/delete require exactly one ID. A hash conflict means reread and reconcile;
+do not substitute a newer hash without reconsidering the edit.
+
+Optional `operation_id` on creation makes identical retries reuse their saved
+receipt. Reuse it only for exactly the same operation, and do not also set
+`record.id`. For uncertain tool outcomes, inspect the accepted tool job before
+submitting another create.
+
+### Discover labels and relationships
+
+`memory_vocabulary({})` returns taxonomy names. To list values and record counts,
+call `memory_vocabulary({"name":"people","limit":20,"offset":0})`; optional
+`search` narrows values. Follow `data.next_offset` with the same arguments.
+Default/zero `limit` uses 20 for vocabulary and graph pages; offsets must be
+nonnegative. Counts refer to records containing each value, not duplicate
+occurrences within one record.
+
+`memory_graph({"id":"record-id","direction":"both","depth":1,"limit":20})`
+traverses links and taxonomy references. `direction` is `both` (default),
+`incoming`, or `outgoing`; optional `relation` selects a relationship label.
+Default/zero `depth` means one hop. Results contain `nodes`, `edges`, `total`,
+and optional `next_offset`/diagnostics; unresolved targets remain marked on
+edges. This follows stored relationships, not inferred semantic similarities.
 
 ## Semantic store and scope
 
@@ -18,15 +169,20 @@ Select **Markdown files** in **Settings > Memory** to enable storage. Selecting 
 backend does not import, migrate or modify existing records.
 
 That memory scope is shared by default, independently of local profile IDs.
-Changing `memoryStore.mem0.userId` or the collection can make a different subset
+The current configuration keys for that scope and collection are
+`memoryStore.mem0.userId` and `memoryStore.mem0.collectionName`; their retained
+`mem0` namespace does not select a second memory system. Saved nonblank values
+take precedence over `MEM0_USER_ID`/`MEM0_COLLECTION`, then defaults `clara` and
+`clara_memories`. Changing scope or collection can make a different subset
 visible without deleting the original records. Diagnose apparent missing memory
 by checking effective configuration, collection, record files, and filter scope
 before attempting repair. Defaults/precedence are in
 [Mem0 config](../src/lib/server/memory/mem0/config.ts) and [configuration](configuration.md).
 Embeddings default to
 `ibm-granite/granite-embedding-311m-multilingual-r2`, 768 dimensions, at
-`http://127.0.0.1:18200/v1`. All Core retrieval/indexing paths use the shared
-[embeddings client](../src/lib/server/embeddings.ts).
+`http://127.0.0.1:18200/v1`. The memory engine receives the resolved provider
+configuration for semantic/hybrid search. Other Core embedding operations use
+the shared [embeddings client](../src/lib/server/embeddings.ts).
 
 ## Memory settings
 
@@ -69,8 +225,11 @@ previous pages. Complete records are read separately by selected IDs.
 Shared storage APIs and internal callers use the same adapter, including their
 explicit deduplication policy where requested.
 
-HTTP `/api/memory` supports list/create/read/update/delete, dedup-store,
-reinforcement, and stats. `content` or `memory` supplies text; optional `tags`
+The HTTP interfaces are `GET`/`POST /api/memory/memories` for list/create and
+`GET`/`PATCH`/`DELETE /api/memory/memories/<id>` for a specific record, plus
+`POST /api/memory/dedup-store`, `POST /api/memory/memories/<id>/reinforce`, and
+`GET /api/memory/stats`. These are API routes, not model-facing tool names.
+`content` or `memory` supplies text; optional `tags`
 and `metadata` are not folded into prose. GET responses include `hash`; PATCH
 requires that value as `expectedHash` from the version the caller read. A stale
 write returns HTTP 409 and does not change the record. The UI retains its draft
@@ -78,34 +237,84 @@ until the user explicitly loads the latest version. PATCH can replace supplied
 metadata. GET list accepts query/pagination and exact metadata/tag filters; `kind`
 filters the native record kind, consistently with `memory_query`. Handler contracts
 are linked in [the API inventory](api-routes.md#memory).
+HTTP list defaults to 25 items (1–100), independently of the native tool's
+50-candidate maximum. The HTTP DELETE adapter reads the current record hash
+internally; the model-facing `memory_record` delete requires `expected_hash`
+from Clara's explicit read.
 
 ## Automatic recall and chat search
 
 Optional `memoryContext` controls semantic context injection under Relevant Memory,
 including limit, minimum score, character budget, and timeout. Date-based event
-context is a separate Events block. Store reminders and date-range facts through
-[event tools](events-todos.md), not semantic memory.
+context is a separate Events block. Use [event tools](events-todos.md) for
+calendar entries and recurring schedules, todo tools for tasks, and automation
+rules for scheduled actions. Date-filtered personal accounts remain memories.
+A remembered life event may still have a typed date;
+it does not schedule a reminder. Automatic recall defaults to enabled, with five
+records, minimum score 0.35, a 1600-character budget, and an 1800 ms timeout.
+It uses recent user text and skips a query shorter than 24 characters. Failure
+to retrieve automatic context does not prevent explicit memory-tool use.
 
 [chat/search.ts](../src/lib/server/chat/search.ts) searches the conversation files
 without an embedding service or database index. `search_previous_chats` includes
-archived and internal autonomy transcripts and searches text, reasoning, tool
-arguments/results and attachment labels. Private conversations and worker chats
+archived conversations and internal autonomy transcripts. By default it searches
+visible discussion and attachment labels; reasoning, tool arguments/results, and
+external-context archives require `include_archived: true`. That flag controls
+archival message content, not whether archived conversations are searched.
+Private conversations and worker chats
 are excluded from cross-conversation recall. Exact ID retrieval and the scoped
 chat file tools enforce the conversation privacy checks.
 
 The complete archive remains available when old messages leave the model's
 rolling window. See [Markdown chats](markdown-chats.md) and [chat](chat.md).
 
+### Exact chat-tool calls
+
+First call `search_previous_chats` with, for example:
+
+```json
+{ "query": "Mary library workshop", "limit": 5 }
+```
+
+`query` is required; `limit` defaults to five and is rounded/clamped to 1–20.
+This is lexical keyword matching, not semantic memory retrieval. Read candidates
+from `data.results`, which supplies `sessionId`, `messageId`, role, date, snippet,
+and attachment references. Snippets are not complete messages. Search excludes
+private chats, worker transcripts, and the system-notification conversation.
+
+Then call `read_chat_messages` using returned IDs:
+
+```json
+{
+  "session_id": "session-id-from-search",
+  "message_ids": [123],
+  "before": 2,
+  "after": 2
+}
+```
+
+Replace those placeholders with actual references. Omitted `session_id` means
+the current session; the tool requires an active chat session. Select nonempty
+`message_ids`, or an inclusive `from_id`/`to_id` range. `before` and `after`
+count neighboring messages, each 0–20 and defaulting to zero. Multiple IDs return
+the span between the first and last selection, including intervening messages.
+The text result includes discussion; `data.messages` supplies source metadata and
+attachment IDs. Add `include_archived: true` only when reasoning/tool traces are
+needed. Locked or missing conversations are errors. There is no summary-ID
+lookup; retrieve the original conversation messages.
+
 ## Temporary work and provenance
 
-Scratchpads are temporary drafts, not a memory backend. Keep externally sourced
+Scratchpads are persistent working notes and drafts, distinct from saved memories. Keep externally sourced
 facts distinguishable from user facts and model inference through metadata and
 source references. Phone records retain explicit untrusted provenance; metadata
 is evidence, not permission to perform a device action.
 
 Changing a semantic-memory embedding model or dimensions is an index/data
-operation. Conversation recall does not require embeddings. Back up PostgreSQL and
-private conversation files according to [storage](storage.md).
+operation. Conversation recall does not require embeddings. Back up authoritative
+Markdown memory records and private conversation files according to [storage](storage.md);
+the memory engine's `.memory/` indexes and vectors are rebuildable. PostgreSQL is
+not the selected Markdown backend's source of memory records.
 
 ## One memory store with open taxonomies
 

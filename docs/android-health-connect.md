@@ -94,6 +94,41 @@ requirements, unavailable devices, token expiry, retention pruning, application
 replacement, and device revocation all have explicit reconciliation and
 deletion behavior.
 
+## Exact tools for Clara
+
+Write/action tools below normally return an async Clara job receipt first.
+The described record/command fields are in the executed result. Follow
+[phone job and command IDs](android-access.md#how-clara-selects-and-uses-a-phone)
+to inspect the accepted job and then the actual phone outcome; reads default
+to wait. Do not confuse these two identifiers or repeat an accepted action.
+
+Discover `phone_health_access` and call it with optional numeric `device_id`.
+Use `data.record_types` to find exact type IDs, temporal shape, and currently
+mirrored read/write flags. These flags do not override Android's execution-time
+checks. The tool inspects access; it cannot grant it.
+
+`phone_health_search` and `phone_health_summary` accept optional `device_id`,
+`record_types` (nonempty array of approved IDs), ISO `since`/`until` with `Z` or
+an explicit offset, and `origin` (exact Android package). Search additionally
+accepts `limit` (1–500, default 100), returning `data.records` with source and
+timestamps. No cursor is exposed; narrow time/type/origin for a complete query.
+Summary preserves type/origin groups; do not sum duplicate sources as independent
+measurements. Omitted record types means the approved read types.
+
+`phone_health_record` requires `record_type` and `values`. Instant types require
+`time`; interval/series types require `start_time` and `end_time`. These are ISO
+strings with `Z` or numeric offset, not event date-part objects. Discover its
+schema for the exact canonical `values` fields and units of the selected type;
+for example hydration uses `liters`, mass uses `kilograms`, and blood pressure
+uses `systolicMmHg`/`diastolicMmHg`. Do not invent units, infer consent, or
+re-publish imported records as Clara-originated observations.
+
+This write's command is returned directly as `data` (its ID is `data.id`, not
+`data.command.id`). Pass that ID as `command_id` to
+`phone_device_command_status`; report pending biometric review until the phone
+returns its attributable terminal outcome. This differs from most direct phone
+action wrappers and from notification commands.
+
 ## Verification
 
 Core tests cover the catalog, per-device read and write scope, normalization,

@@ -8,6 +8,25 @@ and the native Android companion expose the same Core contracts.
 Current guides follow the implementation. Product contracts describe requirements;
 [historical records](history/README.md) preserve dated evidence and proposals.
 
+## Using these docs as Clara
+
+Call `read_doc({"path":"playbooks.md"})` to create or modify a reusable pipeline,
+[tools](tools.md) to discover a capability, [memory](memory.md) to remember or
+revise facts, and [generation playbooks](generation-playbooks.md) to generate
+household images/video. The feature guide supplies the exact call and follow-up;
+`tool_search` reveals its current schema and permission state.
+
+`list_docs({})` lists paths relative to `docs/`; `read_doc` takes one such `path`.
+Use `read_tool_result` to continue a clipped document from its returned result
+reference. Links to source code or package READMEs are reference material outside
+this reader's scope; ordinary usage should be available in the linked feature
+guide here. Read-only docs tools do not grant filesystem editing or permissions.
+
+Storage, migration, provisioning, and deployment sections are operator references.
+They are not prerequisites to every routine tool call. Product requirements and
+historical acceptance records do not establish current availability. Read the
+current feature guide and inspect the actual operation's result.
+
 ## Start here
 
 - [Repository setup](../README.md).
@@ -27,7 +46,7 @@ Current guides follow the implementation. Product contracts describe requirement
 ## Conversations and instructions
 
 - [Chat](chat.md) — transport, persistence, replay, steering, privacy, and rolling context.
-- [Markdown chats](markdown-chats.md) — file format and the ongoing chat-storage refactor.
+- [Markdown chats](markdown-chats.md) — authoritative conversation files and recovery.
 - [Web live updates](web-live-updates.md) — shared transport, recovery, and connection ownership.
 - [Chat queue](chat-queue.md) — durable composer ordering and recovery.
 - [Conversation goals](chat-goals.md) — persistent objectives, progress, and job continuation.
@@ -35,12 +54,14 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Skills](skills.md) — loading, editing, disabling, and reset.
 - [Identity](identity.md) — SOUL/USER versions and daily evolution.
 - [LLM strings](llm-strings.md) — model-facing text ownership.
-- [Path expansion](path-expansion.md) and [scratchpads](tools.md#url-reading-and-scratchpad).
+- [Path expansion](path-expansion.md).
+- [Scratchpad and conversation memory](scratchpad.md) — persistent working notes and exact tool calls.
 - [Run logging](run-logging.md) — persisted runs, activity, and logger artifacts.
 
 ## Personal data and background work
 
-- [Playbooks](playbooks.md) — original Markdown and folder pipelines, editing, and tool execution.
+- [Playbooks](playbooks.md) — authoring, editing, validating, and running Markdown and folder pipelines.
+- [Generation playbooks](generation-playbooks.md) — image/video inputs, household entities, identity seeds, home references, and styles.
 - [Playbook runtime storage](playbook-runtime-storage.md) — files, recovery, migration and rollback.
 - [Playbook queue](playbook-queue.md) — explicit playbook execution, durable queue, and checkpoint recovery.
 
@@ -51,8 +72,8 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Phone contact storage and migration](phone-contact-storage.md) — address books, people, imports and recovery.
 - [Automation storage and migration](automation-storage.md) — per-user records, recovery and cutover.
 - [Automations](automations.md) — rules, revisions, triggers, runs, and phone grants.
-- [Memory](memory.md) — Mem0, deterministic retrieval, and transcript search.
-- [Markdown memory engine](markdown-memory-engine.md) — independent Go package, staged adapters and taxonomy-aware retrieval.
+- [Memory](memory.md) — unified records, taxonomy, retrieval, editing, and transcript evidence.
+- [Markdown memory engine](markdown-memory-engine.md) — independent Go engine, indexes, maintenance, and taxonomy-aware retrieval.
 - [User-history memories](user-history.md) — unified capture, standalone memories and original testimony.
 - [Notifications](notifications.md) — durable delivery and phone awareness.
 - [Autonomy](autonomy.md) — durable generic/user idle conversations.
@@ -65,7 +86,8 @@ Current guides follow the implementation. Product contracts describe requirement
 - [Tool-job storage](tool-job-storage.md) — per-job files, recovery, migration, and rollback.
 - [Tool jobs](tool-jobs.md) — wait/async policy, dependencies, recovery, and completion.
 - [Pipe](pipe.md), [generated operations](pipe-methods.md), and [wire spec](../packages/clara-pipe/SPEC.md).
-- [Higgs TTS 3](higgs-tts.md) — B60 speech model, complete expression controls, references and deployment.
+- [Generate speech](higgs-tts.md) — examples, voice selection, expression controls, pauses and vocal sounds.
+- [Higgs TTS runtime](higgs-tts-runtime.md) — installation, service operation and verification.
 - [Voice](voice.md) — live ASR, speech, voices, wake handling, and service provisioning.
 - [Small language model](slm.md) — replaceable router model alias and playbook use.
 - [Images](images.md) — Qwen generation/editing and owned attachments.

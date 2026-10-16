@@ -4,6 +4,10 @@ Clara mounts exported `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` handlers below
 `/api` in [app.ts](../src/server/app.ts). The [generated route inventory](api-routes.md)
 contains every current method/path pair and links to its handler. It is not an
 OpenAPI specification; request schemas and validation remain in source.
+This is the HTTP transport reference for clients and operators. Clara normally
+uses the model-facing tools in the [tool guide](tools.md), whose JSON arguments
+are not interchangeable with these HTTP request bodies. Feature guides document
+the complete tool workflows.
 
 ## Authentication
 
@@ -15,7 +19,7 @@ service credential. Trusted requests may send `X-Clara-Service-Token` or
 `X-Clara-Service-User` selects the service user only for an authenticated service
 request; authenticated browser identity takes precedence.
 
-Memory routes and `/api/chat/media` additionally admit verified loopback internal
+Memory routes, `/api/playbook-queue`, and `/api/chat/media` additionally admit verified loopback internal
 requests. That exception is based on the server's socket marker, not a caller's
 claim in a header. Paired phone traffic uses the Pipe's own device authentication.
 See [profiles](users.md) and [Pipe](pipe.md).
@@ -61,11 +65,14 @@ The web app shares one authenticated `/api/live/ws` connection per tab. The
 subscriptions with heartbeat, replay/reset, and acknowledgement frames. Same-origin
 cookie authentication matches the terminal socket. See [web live updates](web-live-updates.md)
 for ownership, backpressure, and snapshot reconciliation. Durable writes remain HTTP.
+WebSocket upgrades require a matching HTTP(S) Origin and a signed browser cookie;
+the HTTP service-token headers alone do not authenticate those sockets.
 
 `POST /api/playbooks/:id/run` and its GET discovery endpoint accept
 `X-Clara-Run-Receipt: 1` to return a finite `{playbookRunId}` receipt; the web
 subscribes to that run over its live socket. Existing consumers without that explicit opt-in
 continue to receive the original SSE response.
+The GET receipt contains `playbookRunId: null` when no visible active run exists.
 
 ## Chat streams
 
@@ -78,7 +85,7 @@ and encoded/parsed in [streams.ts](../packages/clara-shared/src/streams.ts). The
 `text`, `notice`, `context`, `tool_call`, `tool_result`, `image`, `audio`, `video`, `steer`,
 and `error`. Each event can include `eventIndex`.
 
-```json
+```jsonl
 {"type":"text","text":"Hello","eventIndex":0}
 {"type":"tool_call","id":"call-id","name":"read_file","args":{"path":"@/example.txt"},"eventIndex":1}
 {"type":"tool_result","id":"call-id","name":"read_file","result":"contents","eventIndex":2}
@@ -101,11 +108,13 @@ Structured HTTP streams advertise `X-Clara-Chat-Liveness: 1`, flush an initial b
 line, and send blank heartbeats every 10 seconds, including while thinking or
 waiting for tools. A final `{"type":"stream_end"}` line confirms completion.
 These transport frames are not conversation events and have no event index.
-The web client reconnects to the same run and cursor after 45 seconds without
+The shared HTTP stream reader reconnects to the same run and cursor after 45 seconds without
 bytes, or after EOF without the advertised completion marker. Connection
 establishment and transcript reconciliation also have a 45-second transport
 deadline; healthy generation has no time limit. Older servers without the
 liveness header retain their EOF-based behavior.
+The current web app uses the live WebSocket instead, with a 35-second heartbeat
+watchdog; these HTTP liveness rules remain available to other clients.
 
 Context uses a rolling window without summary or snapshot events. Current clients
 ignore retired compaction events and load the original transcript directly.
@@ -147,8 +156,9 @@ ordering carries across folder navigation and refreshes.
 - `/api/automations` owns rule CRUD/archive/restore and durable run decisions.
   Revision checks protect concurrent edits. See [automations](automations.md).
 - `/api/memory/configuration` reports resolved collection locations and inherited non-secret settings defaults without initializing storage.
-- `/api/memory` supports list/create/read/update/delete, dedup-store,
-  reinforcement, and stats. See [memory](memory.md).
+- `/api/memory/memories` supports list/create; `/api/memory/memories/:id` supports
+  read/update/delete. Dedup-store, reinforcement, and stats have their own routes
+  under `/api/memory/`. See [memory](memory.md).
 - `/api/activity/stream` emits SSE envelopes and keepalives; `/api/health` reports
   dependency readiness and `/api/diagnostics` returns a richer diagnostic view.
   Neither is a public unauthenticated liveness endpoint. See [run logging](run-logging.md).

@@ -112,7 +112,8 @@ reuses persisted user messages rather than blindly appending or rerunning them.
 from current time/workspace, agent/skill instructions, SOUL/USER, runtime policy,
 chat voice preferences, and bounded memory/event context. External phone/file
 content is explicitly untrusted evidence. Generic autonomy uses its separate
-identity scope; see [autonomy](autonomy.md).
+conversation scope while sharing the main user's SOUL and omitting USER; see
+[autonomy](autonomy.md).
 
 For persistent conversations the system context explicitly names the current
 `session_id`. Each visible stored user/assistant message begins with runtime
@@ -143,10 +144,12 @@ memory queries use the original projection through an in-memory association,
 without parsing or stripping user-written header examples.
 
 Every run initially exposes `tool_search` and permitted tools marked Common in
-Settings > Tools. Search loads a bounded set of matching tool schemas for subsequent
+Settings > Tools, plus the permitted runtime conversation bookkeeping, working
+memory, scratchpad, chat-file, and retained-output tools. Search loads a bounded set of matching tool schemas for subsequent
 model steps, using exact-name lookup or focused keyword matching ranked by BM25.
-Search-selected definitions expire after the next completed model step unless
-invoked; only Common and invoked tools persist within this run. Searches report
+New searches replace pending candidates; once a model step invokes a discovered
+candidate, unused candidates from that search are cleared. Invoked and Common
+tools remain exposed for the run. Searches report
 disabled named tools and unavailable sources explicitly. A later run starts with
 Common tools again. Legacy group discovery
 calls remain executable for historical messages but are no longer advertised.
@@ -181,8 +184,8 @@ model turns, including after reload, without creating user transcript rows.
 Host playback is distinct from browser playback. See [images](images.md),
 [voice](voice.md), and [Android attachments](android-attachments.md).
 
-Assets live in `~/.clara/users/<user-id>/assets/` with metadata in that user's
-`.state.sqlite`. Shared workspace uploads live under `Incoming/Web` or
+Assets live in `~/.clara/users/<user-id>/assets/` with authoritative per-asset
+`.meta.json` sidecars and last-good backups. Shared workspace uploads live under `Incoming/Web` or
 `Incoming/Android`. See [storage](storage.md).
 
 ## Rolling context and conversation files

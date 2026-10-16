@@ -89,6 +89,44 @@ and related queued work. **Delete notification history** removes the phone's
 retained copies and queues a device-scoped purge for Core; it does not dismiss
 or alter notifications belonging to other applications.
 
+## Exact tools for Clara
+
+Write/action tools below normally return an async Clara job receipt first.
+The described record/command fields are in the executed result. Follow
+[phone job and command IDs](android-access.md#how-clara-selects-and-uses-a-phone)
+to inspect the accepted job and then the actual phone outcome; reads default
+to wait. Do not confuse these two identifiers or repeat an accepted action.
+
+Discover these tools with `tool_search`. `phone_notification_search` accepts
+optional `device_id`, `query`, `package_name`, `active`, ISO `since`/`until`, and
+`limit` (1–100, default 25). Omitted `active` includes active and removed records.
+Results are `data.notifications` with stable `id`, `device_id`, exposed actions,
+and provenance. Without a device filter, search can include multiple owned
+phones; preserve the selected record's device when acting. Bounds filter the
+notification's update time, not its original posting time.
+
+`phone_notification_digest` uses the same filters, defaults to active only,
+and adds `group_by` (`app`, `conversation`, `category`, `topic`, default app).
+Read `data.digest`. These tools expose no cursor: narrow filters if the limit
+prevents complete coverage.
+
+`phone_notification_remind` requires `notification_id` and `due_at` with
+`year`, `month`, `day`, optional hour/minute/second. Optional `title`, `notes`,
+and `device_id` refine the linked todo. This particular tool's `due_at` schema
+does not accept `timeZone`. It returns `data.item`, a native todo; it does not
+snooze or dismiss the source notification or prove reminder delivery.
+
+`phone_notification_action` requires `notification_id` and `action` (`open`,
+`dismiss`, `snooze`, `invoke`), with optional `device_id`. `snooze` uses
+`snooze_ms` (60000–604800000). `invoke` requires an exact returned `action_id`;
+`input_text` is reply text only for an action exposing free-form RemoteInput.
+Do not guess an action ID or use `action:"reply"`.
+
+Action admission returns `data.command_id`, `status`, and `expires_at`.
+Inspect it with `phone_notification_command_status({"command_id":"<returned ID>"})`,
+whose result is `data.command`. It is not a `phone_device_command_status` ID.
+Do not repeat an accepted action while awaiting on-phone confirmation.
+
 ## Verification
 
 Core tests cover device-scoped history, ordering, idempotent updates and

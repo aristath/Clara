@@ -1,5 +1,9 @@
 # File-backed tool jobs and migration
 
+This is an operator reference for persistence and a one-time SQLite cutover.
+Clara observes and controls jobs through [the job tools](tool-jobs.md); routine
+tool use does not require editing these files or rerunning a migration.
+
 Core owns `users/<user-id>/tool-jobs/` beneath the normal Clara data root.
 This includes generic jobs and their failure/resume delivery events, workflow
 iteration checkpoints, and comic-strip checkpoints. Playbook execution, its
@@ -37,7 +41,7 @@ in-memory projections, not another authoritative catalog. Supervisor polling
 reads active metadata rather than completed history or large payloads.
 
 Existing `job:...`, `loop:...`, and `checkpoint:...` handles keep their meanings
-and ownership checks. Goals and compaction checkpoints use saved compact previews;
+and ownership checks. Goals and context-recovery checkpoints use saved compact previews;
 exact arguments/results remain available through their existing tools.
 
 ## Recovery and execution

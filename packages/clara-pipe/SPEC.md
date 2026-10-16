@@ -23,7 +23,10 @@ See §11 and the [transport guide](../../docs/pipe.md) for the actual trust boun
    `~/.clara/edge/identity.key.pem`; its private key is not transmitted.
 2. Phone device identity — born at pairing, stored device-encrypted on the
    phone.
-3. The data — append-only, versioned, checksummed.
+3. Replicated data uses the declared log or state contract, with cursors,
+   revisions and checksums. Mutable state and corrected messages are not
+   append-only content; deletion travels through the corresponding tombstone
+   or replacement snapshot.
 
 Connection endpoints are configuration, distinct from CLP1 framing and the
 phone-key possession proof. Current Cloudflare connections rely on endpoint
@@ -136,8 +139,11 @@ Rows can also be updated in place (assistant content and run lifecycle state),
 so each log entity carries a **revision cursor**:
 
 ```json
-{ "id": <max append id synced>, "del": <max tombstone seq synced>, "upd": <max update seq synced> }
+{ "id": 421, "del": 7, "upd": 19 }
 ```
+
+`id` is the maximum append ID synced, `del` the maximum tombstone sequence,
+and `upd` the maximum update sequence. The numbers above are illustrative.
 
 - `added`: new rows beyond `cursor.id` plus current snapshots of rows revised
   after `cursor.upd`, capped by the batch cap. Consumers MUST upsert these rows;
@@ -215,24 +221,27 @@ Semantics the client enforces:
 - **Checksum**: the client recomputes `sha256(canonicalJson(entities))` and
   rejects the response on mismatch — cursors advance only on a verified
   response. A mismatch means re-request from the last good cursors.
-- **Idempotent replay**: re-sending the same cursors returns empty deltas and
-  the same cursors.
+- **Idempotent replay**: re-sending the same old cursors may replay the same
+  changes. Applying them must be idempotent. Echoing fully caught-up cursors
+  returns no changes until new data arrives.
 - **Baseline**: absent/`null` cursor → full baseline (all rows + snapshots).
-- Every requested entity appears in every response (so the client always
-  learns each entity's latest cursor/version).
+- Healthy requested entities return their current cursor/version. If an
+  authoritative snapshot is temporarily unavailable, Core may omit that entity
+  rather than replace a phone's last good state with a false empty snapshot.
+  The client retains its previous state/cursor and retries on a later sync.
 
 Row shapes (v1):
 
 - `messages`: `{id, session_id, role, content, created_at}` — `content` is
   the structured content JSON **as a string** (opaque to the pipe).
 - `runs`: `{rowid, id, status, created_at, …}` (chat run records).
-- `todos`: `{id, text, done, due_at?, tags?, sort_order, …}`.
-- `events`: `{id, title, kind, at, all_day, …}`.
+- `todos`: `{id, title, description, done, priority, due_at, tags, sort_order, dependencies, …}`.
+- `events`: `{id, title, description, at, all_day, duration, recurrence, metadata, …}`.
 - `sessions`: `{id, name, agent_id?, created_at, updated_at, archived_at?}`.
 - `identity`: latest identity rows (`{key, version, content, updated_at}`) —
   the current soul, never the version history.
 - `status`: `{…device/app status…}`.
-- `assets`: metadata only `{id, name, kind, size_bytes, sha256, width?, height?, created_at}` —
+- `assets`: metadata only `{id, storage_key, filename, mime_type, size_bytes, sha256, width, height, source, created_at}` —
   bytes travel via `file.get`.
 - `notifications`: device-specific, unacknowledged native alerts. A phone posts
   each row locally, then sends the idempotent `notification.ack` write. An
@@ -311,8 +320,7 @@ verified bytes are interpreted.
   `{messageId, sessionId}`); `{ok: false, error, retryable?}` on failure.
 - **ops** are enumerated by `PIPE_WRITE_OPS` in `src/types.ts`. Chat,
   sessions, todos, calendar, profile, identity, skills, settings, status,
-  workspace files, memory, device management, and embedding-index
-  mutations use this idempotent path. Privacy actions use the explicit §7.1
+  workspace files, memory, and device management mutations use this idempotent path. Privacy actions use the explicit §7.1
   exception. The write-key window is 24 hours; domain-level identifiers may
   provide additional deduplication, rather than an unlimited exactly-once guarantee.
 - Contact synchronization uses `phone.contact.configure`, a bounded initial

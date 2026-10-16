@@ -20,7 +20,7 @@ and stop action remain authoritative. If Android ends sharing, Clara finalizes a
 recording that is long enough to be valid and states why it stopped; an unusably
 short or interrupted capture is deleted.
 
-Each session is capped at 30 minutes and 480 MB. The recorder captures video
+Each session is capped at 30 minutes and 480 MiB. The recorder captures video
 only. It does not silently acquire the microphone or playback-audio authority;
 meeting audio is a separate, visible workflow with its own consent boundary.
 
@@ -38,6 +38,13 @@ shown as recordings. A finished recording remains private until the user preview
 it and taps **Add**. It then enters the existing durable, resumable workspace
 upload queue and crosses only the authenticated Cloudflare Pipe into
 `Incoming/Android`; it is never a public media-library item.
+
+## What Clara receives
+
+This is a user-operated Android capture workflow, not a Core tool to watch or
+record a phone screen. Clara receives only an approved finalized attachment.
+It is video-only; do not infer a recorded audio track or claim visibility into
+secure content excluded by Android.
 
 ## Verification
 

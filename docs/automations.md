@@ -2,7 +2,7 @@
 
 Current automations are structured rules in the active user's server-owned `automations/` files.
 See [storage, recovery and migration](automation-storage.md).
-The restored [playbook pipelines](playbooks.md) remain a separate runtime for executable
+[Playbooks](playbooks.md) provide executable
 procedures. Device-global coordination does not mean automation rules are stored
 in server-owned `playbook-runtime/` files. Each user's global
 rules can be shared with their paired phones; device-scoped rules bind an exact
@@ -64,6 +64,111 @@ For changes/archive, include `id` and `expected_revision`; never infer the revis
 from a stale client copy. Phone-trigger/action rules require an owned available
 paired device. [Tool schemas](../src/lib/server/tools/automations.ts) define the
 complete argument shapes and bounds.
+
+## Writing and maintaining rules with tools
+
+Add/change/archive default to async; query/history default to wait. For an edit
+sequence needing the saved ID or revision, include
+`"_execution":{"mode":"wait"}` in that write call. Otherwise first retain
+`data.job_id` and wait/inspect it through [tool jobs](tool-jobs.md). The
+`data.rule` and history fields below describe completed results, not the initial
+job acknowledgement. Do not edit a rule using an accepted job ID as its rule ID.
+
+Discover the relevant tool with `tool_search`. `automation_add` requires `name`,
+`trigger`, `action`, and `authority`; the JSON above is its argument object.
+Optional top-level arguments are `enabled` (default true), `device_id` (paired
+numeric device ID or null), `cooldown_minutes` (integer 0–43200, default 0),
+and `retention_days` (integer 1–3650, default 90). Names are limited to 160
+characters. Creation returns `data.rule`, including its string UUID `id` and
+numeric `revision`. A rule record is not proof its future action ran.
+
+Use `automation_query({"archived":"active"})` to read current `data.rules`.
+Optional `query` is a case-insensitive substring of name, trigger, or action;
+`archived` accepts `active` (default), `archived`, or `all`. Optional `device_id`
+filters to that device's rules. There is no `automation_show` tool or query ID
+filter: select the returned rule by its actual ID.
+
+Call `automation_change` with `id`, its current `expected_revision`, and only
+the fields to change. Supplied trigger/action objects replace the complete
+object; omitted fields stay unchanged. On a revision conflict, query again,
+reconcile the intended change, and retry with the current revision. Do not
+blindly increment an old revision. Set `enabled:false` to pause a rule.
+`automation_archive` takes `id` and `expected_revision`; `restore:true` restores
+an archived rule. Read the returned `data.rule` after either operation. Archive
+is not permanent deletion, and an archived rule must be restored before editing.
+
+`automation_history` takes the rule `id`, optional `limit` (1–500, default 50),
+and optional `after_id` (the last returned run ID). Read `data.runs`, newest
+first, and keep passing the last ID for older pages. Inspect each run's
+`status`, `result`, and `error`; an executed notification action means it was
+queued by Core, not that a person saw it. History IDs identify runs, not rules.
+Open decisions and approval/denial/cancellation are available in the web UI and
+HTTP routes; these five model tools do not grant approval themselves.
+
+### Trigger fields
+
+Nested fields use **camelCase**, even though top-level tool options use
+snake_case. Each trigger has `kind` plus only that kind's fields; unknown fields
+are rejected. Use these shapes:
+
+- `time`: required `at` with `year`, `month`, `day`, and IANA `timeZone`;
+  optional `hour`, `minute`, `second`, and `recurrence`. Unlike an event's date,
+  automation time requires a zone. If specifying minutes include hour; if
+  specifying seconds include hour and minute. Recurrence uses the rule in
+  [events and todos](events-todos.md#recurrence-options).
+- `calendar`: required `event` (`created`, `updated`, `deleted`, `starting`);
+  optional `query`, `calendarIds`, and `minutesBefore` (0–43200, only for starting).
+- `todo`: required `event` (`created`, `updated`, `completed`, `reopened`, `due`);
+  optional `todoId`, `tags`, and `minutesBefore` (0–43200, only for due).
+- `notification`: required `event` (`posted`, `updated`, `removed`);
+  optional `packageNames`, `channelIds`, `categories`, and `query`.
+- `location`: required `transition` (`enter`, `exit`, `dwell`) and place UUID
+  `placeId`. Use an existing configured place, not a name or coordinates.
+- `activity`: required `transition` (`enter`, `exit`) and nonempty `activities`
+  from `stationary`, `walking`, `running`, `cycling`, `driving`.
+- `charging`: required `state` (`connected`, `disconnected`), optional
+  `batteryPercent` (0–100).
+- `connectivity`: required `state` (`online`, `offline`); optional nonempty
+  `networkTypes` from `wifi`, `cellular`, `ethernet`, `vpn`, `other`.
+- `health`: required `event` (`created`, `updated`) and nonempty `recordTypes`
+  containing supported Health Connect record IDs; use the revealed schema.
+- `clara`: required nonempty `eventTypes` array of exact Core event names.
+  Names must start with a lowercase letter and contain only lowercase letters,
+  digits, dots, underscores, or hyphens. Do not invent an event that Core never emits.
+
+Filter arrays contain strings and are bounded to 50 entries. Phone trigger
+kinds and `phone_command` actions require an available owned device; omitting
+`device_id` resolves the phone through the normal device selection rules.
+Pass the intended device explicitly when several are paired. `device_id:null`
+removes a device binding only when neither trigger nor action requires a phone.
+
+### Actions, authority, and templates
+
+Each action has `kind` plus these fields:
+
+- `record`: no additional fields; valid only with `authority:"observation"`.
+- `notify`: required `title` (up to 160 characters), `body` (up to 4000);
+  optional `destination` (default `AUTOMATION`).
+- `todo_create`: required `title` (up to 500); optional `description` (up to 4000) and `tags`. It does not accept the full `todo_add` argument object.
+- `ask_clara`: required `prompt` (up to 4000); produces a tool-free model
+  answer and a notification, not an interactive chat or playbook run.
+- `phone_command`: required `request` using the selected command's schema.
+  It uses camelCase, not the phone tool's snake_case arguments. In particular,
+  alarm requests use `minutes` and `days`; contact create/edit uses `draft`.
+  Read the selected request variant from the discovered schema.
+
+`observation` records only; `recommendation` permits `notify` or `ask_clara`;
+`preparation` saves a proposed action; `confirmation` waits for approval;
+`execution` performs the action. Phone execution is further restricted:
+only `flashlight_set`, `volume_adjust`, and `media_control` support direct
+execution authority. Other phone commands require a governed approval flow.
+Rule authority never replaces device permissions or consent.
+
+Text templates may use `{{rule.name}}`, `{{event.occurredAt}}`, or payload fields
+such as `{{event.title}}`. Nested payload paths are supported. Scalars become
+text; scalar arrays join with commas; null becomes empty text. Missing or object
+values leave their placeholder intact. Templates are not JavaScript and cannot
+invoke tools. Use fields actually present in the selected event payload.
 
 ## Android and verification
 

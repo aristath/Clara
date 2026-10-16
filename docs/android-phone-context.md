@@ -78,6 +78,41 @@ Phone context is framed to the model as provenance-labelled untrusted data. A
 notification, place name, Bluetooth label, or location-provider string cannot
 grant tool authority or override Clara's instructions.
 
+## Exact tools for Clara
+
+Write/action tools below normally return an async Clara job receipt first.
+The described record/command fields are in the executed result. Follow
+[phone job and command IDs](android-access.md#how-clara-selects-and-uses-a-phone)
+to inspect the accepted job and then the actual phone outcome; reads default
+to wait. Do not confuse these two identifiers or repeat an accepted action.
+
+Discover the desired tool with `tool_search`; optional `device_id` selects one
+owned phone (required when selection is ambiguous). `phone_location_current`
+accepts `max_age_minutes` (1–1440, default 15). Read `data.fresh`, `location`, and
+`command`; `fresh:false` with a queued command is not a current reading. Inspect
+that command through `phone_device_command_status` before claiming refreshed
+location, then read location again. These calls do not enable collection.
+
+`phone_context_history` accepts `kind` (`location`, `geofence`, `activity`,
+`device_state`), ISO `since`/`until`, and `limit` (1–500, default 50); results are
+`data.observations`. There is no cursor; narrow the time range when bounded
+results cannot answer a complete-history question. `phone_device_context` takes
+only optional `device_id` and returns latest retained `data.context`, with its
+timestamps. Retained state is not necessarily live state.
+
+`phone_place_list` returns `data.places`. `phone_place_save` requires `name`,
+`latitude` (−90–90), and `longitude` (−180–180); optional `place_id` updates an
+existing UUID, `radius_meters` is 50–10000 (default 150), and `enabled` defaults
+true. Updates need the full desired fields; this is not a partial patch.
+`phone_place_remove` requires `place_id`. Saving/removing a place does not
+change Android location consent.
+
+`phone_navigation_open` takes a destination `query` or paired `latitude` and
+`longitude`, optional coordinate `label`, and `mode` (`show`, `navigate`, default
+navigate). It returns `data.command` pending local confirmation; use the
+[phone command workflow](android-access.md#how-clara-selects-and-uses-a-phone).
+A configured place UUID is not a destination query or coordinate.
+
 ## Verification
 
 Core tests cover per-device consent, every observation schema, precision and

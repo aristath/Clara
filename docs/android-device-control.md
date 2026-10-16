@@ -71,6 +71,40 @@ state transactionally, preserves unrelated queued Clara work, and queues a
 device-scoped Core purge. Deletion does not modify Android settings or any
 operated application.
 
+## Writing a workflow from Clara
+
+Write/action tools below normally return an async Clara job receipt first.
+The described record/command fields are in the executed result. Follow
+[phone job and command IDs](android-access.md#how-clara-selects-and-uses-a-phone)
+to inspect the accepted job and then the actual phone outcome; reads default
+to wait. Do not confuse these two identifiers or repeat an accepted action.
+
+Discover `phone_accessibility_run` with `tool_search` and read its schema.
+Required arguments are `user_request` (the user's actual request),
+`allowed_packages` (1–8 exact package names), and `steps` (1–32). Optional
+`device_id` selects the phone; optional `risk` is `ordinary` or `sensitive`.
+Every step requires a unique `id`, `action`, and `package_name` from the allowed
+list. Actions are `launch`, `click`, `long_click`, `set_text`, `scroll`, `gesture`,
+`global_action`, and `wait`.
+
+Node actions use `selector` with exact `view_id`, `text`, or `content_description`;
+optional `class_name` refines the match but cannot identify a node alone.
+`set_text` also uses `text`. `scroll` uses `direction` (`up`, `down`, `left`,
+`right`, `forward`, `backward`). `gesture` uses `gesture` (`tap`, `swipe_up`,
+`swipe_down`, `swipe_left`, `swipe_right`) with optional `duration_ms` (100–1000).
+`global_action` uses `global_action` (`back`, `home`, `recents`, `notifications`,
+`quick_settings`). `wait` uses the expected selector and bounded `timeout_ms`
+(250–10000). Mark sensitive steps with `risk:"sensitive"`; do not use fabricated
+selectors or a package the user has not allowed.
+
+This tool submits the complete workflow for review; it is not an interactive
+screen-reading tool. Results contain `data.command.id`. Use
+`phone_device_command_status` with that value as `command_id` to inspect status,
+result, and the returned accessibility audit. See
+[phone command workflow](android-access.md#how-clara-selects-and-uses-a-phone).
+A stopped or failed workflow needs inspection and a revised reviewed request,
+not blind replay of the accepted command.
+
 ## Verification
 
 The unit and instrumented suites cover parser limits, authority and biometric

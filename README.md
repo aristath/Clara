@@ -30,8 +30,9 @@ same entry point. No terminal session or graphical desktop is required.
 
 In Settings, configure an OpenAI-compatible LLM endpoint and select a model.
 Clara defaults to `http://localhost:8080/v1` but does not download or launch a chat
-model itself. A provider must report context capacity, or you must configure the
-user preference `contextSize`. New profiles initially accept PIN `0000`; set the
+model itself. Provider context metadata or the user preference `contextSize`
+sets the planning window; without either, Core uses a conservative 16384-token
+planning budget. New profiles initially accept PIN `0000`; set the
 profile PIN before exposing the web interface.
 
 ## Documentation
@@ -45,8 +46,9 @@ Start with the [documentation index](docs/README.md).
 - [Media library](docs/media-library.md): generated files, previews, rename, and deletion.
 - [Android](apps/clara-app/README.md): native companion setup and capability guides.
 
-Existing installations migrating job storage must follow the
-[tool-job cutover guide](docs/tool-job-storage.md) before starting the new build.
+Installations still converting SQLite job storage must follow the
+[tool-job cutover guide](docs/tool-job-storage.md) before starting file-backed runtime code.
+Already converted installations do not repeat migration on normal releases.
 
 ## Check changes
 

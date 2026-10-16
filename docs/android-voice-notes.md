@@ -99,3 +99,10 @@ private cache permissions, invalid media and duration rejection, silent audio,
 queue bounds, cancellation, retry, model integrity, and Cloudflare acceptance
 fixtures. Historical passing runs are recorded in [traceability](android-goals-traceability.md);
 this documentation refresh did not rerun Android live acceptance.
+
+## What Clara receives
+
+The user records and adds the note in the Android UI. No Core model tool
+starts phone recording. After upload, Clara receives the file reference and
+transcript in chat context; use that transcript with its status and provenance.
+Host live-listening settings do not control this phone microphone workflow.

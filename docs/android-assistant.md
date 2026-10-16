@@ -87,6 +87,13 @@ stops the live connection unless the user explicitly enabled background live
 mode, then schedules the same bounded background catch-up used by the main app.
 Merely holding the Android Assistant role does not keep Clara or Cloudflare connected.
 
+## What Clara receives
+
+Assistant invocation and phone speech are Android UI features. Clara Core
+receives ordinary chat messages; no model tool remotely grants the Assistant
+role or starts ambient listening. Host `generate_speech` and host microphone
+settings do not configure the phone's offline recognition/TTS engines.
+
 ## Verification
 
 The assistant tests use Android's real role manager on an API 36 emulator. They

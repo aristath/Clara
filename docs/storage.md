@@ -32,7 +32,7 @@ storage is not involved.
 Events, todos and automation rules have separate owners. Legacy SQLite backups do not own migrated runtime state.
 
 Playbook definitions and overrides live under `playbooks/`; artifacts default to
-`playbooks/artifacts/<playbook-id>/`. The restored device-wide playbook runtime stores
+`playbooks/artifacts/<playbook-id>/`. The device-wide playbook runtime stores
 work items, runs, steps, and structural events in `playbook-runtime/`.
 See [playbooks](playbooks.md) and [playbook queue](playbook-queue.md).
 
@@ -83,11 +83,15 @@ have separate preset metadata. The [media library](media-library.md) combines
 both catalogs without duplicating presets; other generated files can be published
 with `save_media`. See [media metadata and migration](media-metadata.md).
 
-## External owners
+## Memory and external owners
 
-Semantic memory belongs to Mem0, normally PostgreSQL/pgvector. Default collection,
-database, and memory `user_id` are `clara_memories`, `clara_memories`, and `clara`.
-Local profiles do not imply per-profile semantic-memory isolation. See [memory](memory.md).
+Unified memories live in `users/<configured-scope>/memories/<collection>/` as
+SHA-256-named Markdown files, with the engine's local indexes and optional
+embedding cache beside them. The default scope and collection are `clara` and
+`clara_memories`. These settings need not match the signed-in profile; local
+profiles do not imply per-profile memory isolation. Markdown is authoritative,
+indexes are derived, and PostgreSQL/Mem0 is not the current memory backend.
+See [memory](memory.md) and [engine maintenance](markdown-memory-engine.md).
 
 The Rust URL summarizer owns `~/.clara-url-summarizer/content.sqlite` and its
 config/binaries. ASR/TTS/image/breathing environments and models live outside
@@ -97,7 +101,9 @@ phone; approved copies and linkage belong to the Core user store.
 ## Backup and recovery
 
 Back up device databases, every user database/assets, profile/service/edge
-credentials, instruction overlays, workspace files, and PostgreSQL memory.
+credentials, instruction overlays, workspace files, and the complete active Markdown memory collection.
+Retain historical database backups if still needed; they are not current memory
+authority.
 Include the summarizer's independent config/cache when it must be retained.
 Use SQLite's backup API or stop the app before copying databases: copying only
 `.sqlite` files while WAL writers are active can miss committed data.

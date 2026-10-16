@@ -45,6 +45,25 @@ outer silence using energy windows, preserves headroom, and fades the seam endpo
 These are acoustic heuristics, not anatomical inhale/exhale detection. First generated
 presets should be listened to before relying on their performance quality.
 
+### Calls and outcomes
+
+Discover these tools with `tool_search`. Start/stop default to async; preset
+listing defaults to wait. Start/stop return an initial `data.job_id`, so inspect
+or wait for that job before claiming playback changed. A start call is
+`start_breathing({"description":"calm slow breathing","cycles":3,"volume":0.5})`.
+Descriptions must be nonempty and at most 500 characters. `cycles` is an integer
+1–4; `volume` is a multiplier, so `0.5` halves the saved gain rather than setting
+50% absolute host volume. `stop_breathing({})` and `breathing_presets({})` take
+no arguments. Preset listing returns JSON text containing `presets` and `status`;
+it is not a structured `data.presets` tool result.
+
+A start can take time when inference is necessary; inspect any accepted tool
+job through [tool jobs](tool-jobs.md) without submitting another start. A completed
+start returns preset information, `cached`, and playback status in `data`.
+If the preset was saved but playback failed, the tool returns `ok:false` with
+`playing:false`; retrying that same description reuses the saved audio. The
+playback happens on Clara's host speakers, not as a browser audio attachment.
+
 ## Playback and listening
 
 Settings → Runtime → Clara's voice has separate **Speech volume** and **Breathing volume**

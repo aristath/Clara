@@ -43,14 +43,15 @@ summarizer, CPU ASR, and B60 TTS units were active. ASR reported resident
 `5eb144179a02acc5e5ba31e748d22b0cf3e303b0`. This is a dated observation, not an
 ongoing health guarantee or a release of these documentation changes.
 
-The current recognition configuration uses resident `Qwen3-ASR-1.7B` on CPU,
-pinned at `7278e1e70fe206f11671096ffdd38061171dd6e5`; TTS uses
+The recognition configuration recorded on 2026-10-16 used resident `Qwen3-ASR-1.7B` on CPU,
+pinned at `7278e1e70fe206f11671096ffdd38061171dd6e5`; TTS used
 Higgs TTS 3 model with the English female reference and native expression controls. See [voice](voice.md).
 
 ## Tool-job storage cutover
 
-Existing installations require the explicit [tool-job migration](tool-job-storage.md)
-before starting this build. Stop writers only after Clara's current work finishes;
+Installations still using SQLite tool jobs require the explicit
+[tool-job migration](tool-job-storage.md) before starting file-backed runtime code.
+Already migrated installations do not repeat cutover on every release. Stop writers only after Clara's current work finishes;
 retain the original SQLite sources and keep the startup migration hold until
 verification succeeds. The guide covers rehearsal, commands, and rollback after
 new file-backed writes.
@@ -137,10 +138,12 @@ same toolbox and runtime environment that will execute the app:
 
 ```sh
 podman exec --user aristath --env HOME=/var/home/aristath \
-  -w /var/home/aristath/clara clara bash -lc 'npm ci && npm run build'
+  -w /var/home/aristath/clara clara bash -lc 'npm run build'
 ```
 
-Complete the [development gate](development.md) before activation. Account for
+If dependency manifests changed, install the locked dependencies with `npm ci`
+in that same container before building. Complete the [development gate](development.md)
+before activation. Account for
 active chat/queue/model/audio work before restarting. When deployment is authorized:
 
 ```sh
@@ -149,8 +152,8 @@ systemctl --user restart clara.service
 
 Then prove the effective unit/process started the intended build, authenticated
 health/affected API behavior, and the web bundle actually served. Build success,
-Git SHA, and running service status each prove different things. Inspect again
-after the restart settles. Android packaging/install and model provisioners are
+Git SHA, and running service status each prove different things. Perform this one brief verification after the restart settles, including the
+affected capability and served artifact, then stop when it passes. Android packaging/install and model provisioners are
 separate release operations; see their guides.
 
 ## Migrate an existing desktop installation
@@ -184,7 +187,9 @@ connect through the same API/Pipe endpoints and stored device identities.
 
 [Storage](storage.md) enumerates independent owners. Use consistent SQLite backups
 or stop writers; preserve user assets, workspace files, profile/edge/service keys,
-and PostgreSQL memory. Restore with original identities and exact data ownership.
+and the active Markdown memory collection. Retain historical PostgreSQL backups
+when needed; they are not the runtime memory authority. Restore with original
+identities and exact data ownership.
 Do not reset a profile, regenerate box keys, purge uploads, or change memory scope
 as a generic repair.
 

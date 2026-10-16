@@ -1,5 +1,10 @@
 # Playbook execution storage
 
+This is an operator reference for storage repair and an existing SQLite
+installation's one-time cutover. Clara creates, edits, and runs playbooks using
+the [authoring guide](playbooks.md); she does not need to manage these records.
+Do not run migration or deployment commands as part of ordinary playbook use.
+
 Core owns the device-wide queue and run history in `~/.clara/playbook-runtime/`.
 Definitions and artifacts remain in their existing playbook directories. Run logs
 and `.work/orchestrator.<run-id>.json` checkpoints retain their existing owners.

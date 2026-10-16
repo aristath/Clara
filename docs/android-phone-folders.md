@@ -59,6 +59,13 @@ other Android uploads, then transferred through the authenticated Cloudflare Pip
 Interrupted uploads remain retryable and are deleted locally only after Core
 acknowledges them or the user discards them.
 
+## What Clara receives
+
+The browsing/editing actions in this guide belong to the Android Files UI.
+They are not model tools that give Core access to the selected tree. Clara can
+inspect a file only after the user uploads it or explicitly supplies its content.
+Core filesystem paths and `@/` refer to Clara's host, not the phone's SAF folders.
+
 ## Verification
 
 Unit tests cover filename policy, text classification, and safe failure copy.

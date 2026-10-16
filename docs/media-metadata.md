@@ -1,5 +1,10 @@
 # File-based media metadata
 
+This is an operator reference for persistence, repair, and one-time conversion
+of a SQLite installation. For normal browsing, tagging, descriptions, rename,
+and deletion, Clara uses the [media-library tools and UI](media-library.md).
+Those operations do not require running a migration or editing raw sidecars.
+
 Ordinary media files keep their existing paths and IDs. Each asset's authoritative
 record is `users/<user-id>/assets/<asset-id>.meta.json`, with a private last-good
 `.bak` alongside it. The JSON contains `id`, `storageKey`, `filename`, `mimeType`,
@@ -11,8 +16,9 @@ URLs and absolute paths are derived. Missing bytes do not discard the record.
 
 The per-user catalogue is an in-memory, rebuildable view of these sidecars.
 Unchanged records are not reparsed on every query. File watches invalidate the
-view and signal sync; reconciliation at most once per second also detects missed
-events. Direct ID lookup checks that item's file signatures. App mutations signal
+view and signal sync; library reads also reconcile after a one-second scan
+interval to detect missed events. This is a query-time fallback, not a separate
+background indexing job. Direct ID lookup checks that item's file signatures. App mutations signal
 sync explicitly, replacing the old asset-table triggers. Existing sync wire rows,
 media APIs, tool fields, filters, scoring, and pagination remain compatible.
 Breathing presets retain their separate existing storage, playback, and IDs.

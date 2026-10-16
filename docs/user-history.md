@@ -15,6 +15,10 @@ Original accounts can be attached to any memory. They are optional and remain in
 their source language. Attach selected user-message references when available;
 contextual user messages and assistant questions can help explain an account,
 while unconfirmed assistant assertions are not user facts.
+For capture with attached evidence, write the standalone title/body in English
+using Latin-script names. That capture path rejects Greek text in the title or
+standalone summary; the attached original remains verbatim, including Greek.
+This validation applies to evidence capture regardless of `memory_type`.
 
 ```json
 {
@@ -45,6 +49,10 @@ such. Do not pass both `original_account` and `source_messages`.
 An optional `operation_id` makes identical create retries replay their receipt.
 Reuse it only with identical arguments. To revise a memory, read and patch it.
 There is no extra model call during publication.
+The create response supplies its `id`, path and hash under `data`. The text in
+`record.body` is the memory Clara composed; source references attach verbatim
+evidence but do not generate or improve that text. Include names and context
+needed to understand it without reopening the conversation.
 
 ## Find, read and revise
 
@@ -64,6 +72,30 @@ Taxonomies, sources and metadata can also be revised. Supplying `source_messages
 attachment; include all original and contextual references to retain. Set
 `original_account` to null to clear attached evidence. A hash conflict requires
 rereading and reconsidering the edit, not blindly overwriting a newer version.
+
+For example, after `memory_record({"action":"read","ids":["returned-id"]})`,
+use the item's returned hash to revise only the standalone text:
+
+```json
+{
+  "action": "patch",
+  "ids": ["returned-id"],
+  "expected_hash": "hash-from-read",
+  "record": { "body": "Complete corrected standalone memory, with the needed context." }
+}
+```
+
+To clear attached evidence deliberately, use the same patch shape with
+`"record": {}` and top-level `"original_account": null`. To replace evidence,
+pass the full intended `source_messages` and `context_messages` selections;
+omitted selections are not automatically kept once evidence replacement is
+requested. A source selection must be nonempty; use the explicit clear operation
+instead of an empty `source_messages` array. Arguments and result shapes are
+covered in the [memory tool guide](memory.md#read-create-patch-or-delete-with-memory_record).
+
+The configured collection determines visibility of the saved memory, including
+its attached text. Source-chat access checks validate the capture; they do not
+make a record in the shared collection private to the capturing chat profile.
 
 The memory screen supports optional category labels, editing standalone text,
 viewing original accounts and source messages, and explicitly replacing or clearing

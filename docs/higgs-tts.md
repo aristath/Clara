@@ -1,168 +1,208 @@
-# Higgs TTS 3 on Clara
+# Generate speech with Clara
 
-Clara uses `bosonai/higgs-tts-3-4b` on the Intel Arc Pro B60, replacing Qwen TTS.
-The new tools are `generate_higgs_speech` and read-only `higgs_speech_info`.
-Every argument has its own model-facing documentation in `data/llm-strings.json`.
-Speech becomes a 24 kHz mono PCM16 WAV attachment with transcript and provenance.
-Autoplay and playback failures follow [Clara's existing audio behavior](voice.md).
+Use `generate_higgs_speech` to turn words into a spoken audio attachment.
+Only `text` is required. The default is an English female voice; you can change
+its delivery without changing its identity.
 
-## Identity, expression and language
+```json
+{ "text": "I'm here. Tell me what's on your mind." }
+```
 
-By default, speech uses the published English female reference from the official
-Higgs cookbook. This is a reference recording, not a built-in speaker embedding
-or a guarantee about the preferred final voice for Clara. `reference_path` or
-`reference_codes` replaces it. `use_default_reference=false` without a custom
-reference gives unconditioned synthesis, whose identity/gender may vary.
+The clip is saved and attached to the chat. Autoplay plays it on Clara's selected
+speaker when enabled. Browser or phone playback uses the attachment's player.
+`higgs_speech_info({})` returns this guide and the currently available controls;
+it does not generate speech. You can call the generation tool directly when you
+already know which controls you want.
 
-Supply the desired language in the text. Higgs has no Qwen-style language selector,
-preset speaker menu or freeform voice-design instruction field. Reference identity
-and target expression are independent inputs. The model supports many languages,
-including English; see the [current official language list](https://huggingface.co/bosonai/higgs-tts-3-4b).
+## Choose the delivery
 
-Only `text` is required. Examples:
+Start with the words you want spoken, then add the options that fit the moment:
+
+- `emotion` chooses the feeling: for example, `amusement` for playfulness or `contemplation` for a thoughtful line.
+- `style` chooses `whispering`, `shouting` or `singing`.
+- `prosody` is a list for speed, pitch and how animated the delivery should be.
+  For example, `["speed_slow", "expressive_high"]` asks for slower, more expressive
+  speech. Choose one value for each aspect you want to change.
+
+Omit any of these to leave that aspect natural. You can combine emotion, style
+and prosody. They guide a performance; they do not guarantee a particular result.
+
+Playful and expressive:
+
+```json
+{ "text": "The meeting starts at three.", "emotion": "amusement", "prosody": ["expressive_high"] }
+```
+
+A thoughtful whisper, keeping the same voice:
 
 ```json
 {
-  "text": "The meeting starts at three. <|prosody:pause|> Please bring your notes.",
-  "emotion": "amusement",
-  "prosody": ["expressive_high"],
-  "seed": 42
+  "text": "The room number is on the notice.",
+  "emotion": "contemplation",
+  "style": "whispering",
+  "prosody": ["speed_slow"]
 }
+```
+
+Put the words to speak in `text`, not a direction such as "speak warmly".
+Use the controls for directions. There is no freeform voice-description field.
+
+## Pauses and vocal sounds
+
+Higgs recognizes the exact tags below as control tokens inside `text`.
+They are not words to read aloud. Use ordinary punctuation for natural phrasing,
+or place a pause tag where you want a pause:
+
+```json
+{ "text": "Wait. <|prosody:long_pause|> I think I understand now." }
+```
+
+`<|prosody:pause|>` requests a short pause; `<|prosody:long_pause|>` requests a
+longer one. Neither specifies an exact duration.
+
+A vocal sound needs BOTH its tag and a matching written vocalization immediately
+after it, with **no space** between them:
+
+```json
+{ "text": "<|sfx:sigh|>Ahh, that was a long day.", "emotion": "relief" }
 ```
 
 ```json
+{ "text": "That surprised me. <|sfx:laughter|>Haha, I wasn't ready for that.", "emotion": "amusement" }
+```
+
+Use `<|sfx:sigh|>Ahh`, not `<|sfx:sigh|> Ahh` or a bare `<|sfx:sigh|>`.
+Keep angle brackets and vertical bars exactly as shown; do not replace them with
+HTML entities. A valid tag can still be weak or ignored in a take. If the effect
+sounds wrong, do not assume the syntax alone proves it worked.
+
+## All available expression controls
+
+Use these exact values. A name outside the list is not an additional control.
+
+### Emotions: `emotion`
+
+- `amusement`: playful amusement; `elation`: joy.
+- `enthusiasm`: excitement; `pride`: confidence; `determination`: firmness.
+- `contentment`: satisfaction; `relief`: release of tension.
+- `contemplation`: reflection; `confusion`: uncertainty; `surprise`: surprise.
+- `awe`: wonder.
+- `anger`: anger; `fear`: fear; `disgust`: disgust; `bitterness`: resentment.
+- `sadness`: sadness; `shame`: shame; `helplessness`: powerlessness.
+
+### Styles: `style`
+
+`whispering`, `shouting`, `singing`.
+
+### Speed, pitch and animation: `prosody`
+
+- Speed: `speed_very_slow`, `speed_slow`, `speed_fast`, `speed_very_fast`.
+- Pitch: `pitch_low`, `pitch_high`.
+- Animation: `expressive_high` for more variation, `expressive_low` for flatter delivery.
+
+Pauses go inside `text`, not in the `prosody` list.
+
+### Vocal sounds inside `text`
+
+- Cough: `<|sfx:cough|>Ahem`
+- Laugh: `<|sfx:laughter|>Haha` or `<|sfx:laughter|>Hehe`
+- Cry: `<|sfx:crying|>Boohoo`
+- Scream: `<|sfx:screaming|>Ahh`
+- Burp: `<|sfx:burping|>Burp`
+- Hum: `<|sfx:humming|>Hmm`
+- Sigh: `<|sfx:sigh|>Ahh` or `<|sfx:sigh|>Uh`
+- Sniff: `<|sfx:sniff|>Sff`
+- Sneeze: `<|sfx:sneeze|>Achoo`
+
+For hand-authored delivery tags, use `<|emotion:amusement|>`,
+`<|style:whispering|>` or `<|prosody:speed_slow|>` at the start of the sentence
+you want to steer. The named fields are easier for a consistent delivery.
+Pauses and sounds go at their desired positions within the sentence.
+Avoid contradictory controls for the same aspect.
+
+## Keep or change the voice
+
+Leave reference options omitted to keep the installed English female voice.
+The expression controls above change how she speaks, not who is speaking.
+There is no built-in speaker-name menu.
+
+To use another voice, supply an existing clean audio recording:
+
+```json
 {
-  "text": "Wait, that was hilarious. <|sfx:laughter|>Hehe, I wasn't ready for that.",
-  "emotion": "amusement",
-  "reference_path": "/path/to/english-female.wav",
-  "reference_text": "The exact words spoken in the recording.",
-  "temperature": 0.8,
-  "top_p": 0.8,
-  "top_k": 30,
-  "max_new_tokens": 1024
+  "text": "These are the new words I want spoken.",
+  "reference_path": "/path/to/reference.wav",
+  "reference_text": "These are the exact words spoken in the reference recording.",
+  "emotion": "contentment"
 }
 ```
 
-## Clara speech controls
+Replace the example path with a real local file. Prefer a clean recording with
+one speaker and little background noise. The voice and accent come from that
+recording; expression is chosen independently. `reference_text` describes the
+recording, not the new speech or its delivery. It is optional but recommended.
+WAV or FLAC is suitable; the clip must be 1–30 seconds, at most 10 MiB and at most
+192 kHz. Mono and stereo are accepted. Download a remote recording first; this
+parameter accepts a file path, not a URL or an asset ID.
 
-- `text`: exact target text, including native tags. No arbitrary character cap;
-  prompt/reference plus the requested generation budget must fit the trained
-  8192-token context. One call generates one utterance.
-- `emotion`: optional whole-turn label, omitted by default. All 18 supported labels:
-  elation, amusement, enthusiasm, determination, pride, contentment,
-  relief, contemplation, confusion, surprise, awe, anger, fear,
-  disgust, bitterness, sadness, shame, helplessness.
-- `style`: optional singing, shouting or whispering; omitted by default.
-- `prosody`: optional list, empty by default. Speed: speed_very_slow (~0.65x),
-  speed_slow (~0.85x), speed_fast (~1.2x), speed_very_fast (~1.4x). Pitch:
-  pitch_low (~-3 semitones), pitch_high (~+2.5). Delivery: expressive_high or
-  expressive_low. Prefer one value per axis; these are learned cues, not exact DSP.
-- `reference_path`: optional local recording, mono/stereo, 1–30 seconds, at most
-  10 MiB and 192 kHz. Bytes are transferred, not fetched from a URL. WAV/FLAC
-  recommended. Reference audio is downmixed and resampled for the codec.
-- `reference_text`: optional exact reference transcript. Improves fidelity;
-  omission with custom audio/codes means audio-only conditioning. The default
-  reference supplies its published transcript when this argument is omitted.
-- `reference_codes`: optional native pre-encoded codec matrix `[T,8]`,
-  T=1–750, integer values 0–1023, replacing reference_path/default audio. No
-  conversion from Qwen clone prompts. This skips reference encoding.
-- `use_default_reference`: boolean, true by default. Used only without custom
-  reference audio/codes. False permits unconditioned speech.
-- `temperature`: finite number >=0, default 0.8; randomness for every codebook.
-  Zero is greedy, making top-p/top-k ineffective. Not speed or intensity.
-- `top_p`: (0,1], default 0.8; cumulative-probability sampling filter. One disables it.
-- `top_k`: nonnegative integer, default 30; keep this many candidate tokens per
-  codebook. Zero disables the filter. Combined with top-p when temperature >0.
-- `max_new_tokens`: integer 8–8192, default 2048. Multi-codebook steps at ~25 Hz
-  plus stopping/delay overhead. Prompt plus this budget must fit 8192. A budget
-  exhaustion returns and stores the partial WAV with `finish_reason=length` and
-  an explicit warning; it does not silently discard or retry the clip.
-- `seed`: optional uint32. Seeds PyTorch/XPU for comparisons on the same runtime;
-  omitted means the RNG advances naturally. No cross-hardware reproducibility guarantee.
-- `filename`: Clara attachment name, default `clara-higgs-speech.wav`, without a
-  path. An output wrapper option rather than a model parameter.
+For speech without a reference voice, set `use_default_reference` to `false`
+and omit `reference_path` and `reference_codes`. The voice and gender can then
+vary. A custom reference takes precedence over `use_default_reference`.
 
-The native speech API's reference_audio, reference_sample_rate, reference_codes,
-reference_text, max_new_tokens, temperature, top_p and top_k are all reachable:
-path uploads supply both audio and its decoded sample rate. Seed and tag selectors
-are Clara conveniences. Device/dtype/attention backend are installation settings.
-The plain PyTorch generator returns a complete WAV; server-specific SGLang transport
-options such as stream/chunk-size/output transcoding are not model controls and
-are not advertised as supported by this runtime.
+For advanced reuse, `reference_codes` accepts audio codes already encoded with
+Higgs's installed audio codec: an integer matrix with 1–750 rows, eight entries
+per row, each 0–1023. Use these instead of `reference_path`, not alongside it.
+Do not invent codes or reuse another model's saved voice data. Supply the
+reference recording's transcript through `reference_text` if known.
 
-### All 40 supported control tags
+Write the spoken words in the desired language. English and Greek are supported;
+there is no separate `language` parameter. Reference quality and accent matter.
 
-Selectors prepend their native `<|emotion:VALUE|>`, `<|style:VALUE|>` and
-`<|prosody:VALUE|>` tags. Alternatively author tags directly in `text`; they are
-passed unchanged after supported emotion validation. Delivery tags lead the whole turn. Use separate calls for
-independent turns with different delivery. Avoid contradictory selectors/tags.
+## Sampling and longer speech
 
-Pauses go inline: `<|prosody:pause|>` (~400–700 ms) and
-`<|prosody:long_pause|>` (~700–1500 ms).
+These options are optional; the defaults are a starting point for normal speech:
 
-All nine sound effects go inline and need matching written onomatopoeia immediately
-following the tag: `<|sfx:cough|>Ahem`, `<|sfx:laughter|>Haha`,
-`<|sfx:crying|>Boohoo`, `<|sfx:screaming|>Ahh`, `<|sfx:burping|>Burp`,
-`<|sfx:humming|>Hmm`, `<|sfx:sigh|>Uh`, `<|sfx:sniff|>Sff`,
-`<|sfx:sneeze|>Achoo`. These join the 18 supported emotions, 3 styles and 10 prosody
-controls (including the two pauses). Omission leaves delivery to the model.
-Controls are learned prompts; successful synthesis does not establish perceptual
-emotion quality. See [Boson's prompting guide](https://huggingface.co/bosonai/higgs-tts-3-4b/blob/main/PROMPTING.md).
+- `temperature` defaults to `0.8`. Lower values constrain variation; higher
+  values allow more variation. `0` chooses the most likely continuation.
+- `top_p` defaults to `0.8`, with range greater than 0 through 1. Lower values
+  narrow the choices. `1` disables this filter.
+- `top_k` defaults to `30`, a nonnegative integer. Lower values keep fewer
+  choices. `0` disables this filter. Both filters are inactive at temperature 0.
+- `seed` is omitted by default. Set an integer from 0 to 4294967295 when comparing
+  takes with the same settings; change it for another take. Repeatability is
+  limited to the same model and runtime.
+- `max_new_tokens` defaults to `2048`. This is the amount of audio the model may
+  generate, not a word count. Roughly 25 steps produce one second of audio, so
+  the default allows around 80 seconds. Set a larger budget for longer text;
+  `3072` is a starting point for roughly two minutes. Duration varies.
+- `filename` defaults to `clara-higgs-speech.wav`. You can choose another `.wav`
+  filename, without directory separators, to label the attachment.
 
-## Installation and runtime
+`max_new_tokens` must be an integer from 8 to 8192. The text, reference and
+requested generation budget must together fit 8192 tokens, so the entire range
+is not available for every input. Split a long passage into separate calls when
+needed. Splitting also lets you choose distinct delivery or voices per passage.
 
-Run on **clara.local**, not the workstation:
+## Use the result
 
-```sh
-bash scripts/provision-higgs-tts.sh
-# After active image/speech requests finish:
-install -m 644 systemd/clara-media-b60.service ~/.config/systemd/user/
-systemctl --user disable --now qwen3-tts-b60.service
-systemctl --user daemon-reload
-systemctl --user enable --now clara-media-b60.service
-curl --fail http://127.0.0.1:8893/health
-curl --fail http://127.0.0.1:8893/v1/higgs/info
-```
+Discover `generate_higgs_speech` with `tool_search` and pass one of the argument
+objects above. Unsupported or retired speech options are rejected; use the exact
+named controls here. If the call returns a tool-job acknowledgement, inspect or
+wait for that accepted job through [tool jobs](tool-jobs.md), without submitting
+a duplicate. The completed result puts the saved ID in `data.asset_id`, generation
+metadata including `finish_reason` in `data`, and the audio in `attachments`.
+The attachment transcript removes control tags from the display text.
 
-The isolated Python 3.12 runtime is `~/higgs-tts-b60/.venv`, inside the existing
-Clara Toolbox. Provisioning verifies pinned official weight hashes and stores
-model/codec/reference provenance in `model-manifest.json`. Serving is offline.
-The original weights run through a reviewed, vendored PyTorch adapter; see
-[adapter provenance](../scripts/higgs/NOTICE.md). Loading rejects missing weights,
-checks the tied audio head, and verifies all model/codec parameters on XPU.
-The backbone uses BF16; the audio codec uses FP32 to avoid unstable decoding.
-Exactly one XPU named Arc Pro B60 is required. There is no CPU/CUDA fallback.
+The result contains the saved audio attachment and its ID. Play or download that
+clip to judge pronunciation, voice identity and expression. Successful generation
+does not establish that a requested emotion or sound was convincing.
 
-`clara-media-b60.service` runs `scripts/clara-media-server.py`. Each request runs in a disposable native worker process. The Transformers codec
-retained roughly 0.8 GB of XPU tensors per request during qualification despite
-explicit unload/GC. The worker exits and is reaped before the parent releases
-the GPU lock, guaranteeing that image generation regains the process’s VRAM.
-Workers inherit the lock descriptor and receive a parent-death kill signal, so
-an abrupt gateway exit cannot leave unreserved native inference running. The existing image gateway at port 1234, private image backend at 1235 and
-CPU ASR proxy are preserved. The shared lock and durable image lease retain the
-historical `~/qwen3-tts-b60/` coordination directory; that directory name does not
-mean Qwen is serving. Old Qwen model files can remain as inactive rollback data.
+If the result says `finish_reason=length`, the clip may stop before the text is
+finished. Increase `max_new_tokens` or split the passage for a new take.
+If only playback failed, the audio is still saved: use the existing attachment's
+**Play on Clara** action rather than generating another copy. If generation is
+busy, wait for the current job to finish before trying again.
 
-The speech API listens on loopback 8893. Clara's `TTS_BASE_URL` defaults there;
-`TTS_TIMEOUT_MS` defaults to 900000. Inference cancellation/deadline is checked at
-every decoder step. Cancellation signals the worker, then kills it if it fails
-to exit within five seconds; it is always reaped before GPU ownership is released. Native
-inference has an 840-second deadline, including load. No automatic retries occur.
-Generation logs contain model/device/timing/token-count/finish-reason/peak-memory
-metadata, never spoken text or reference bytes. The result and asset provenance
-include the same metadata. Only the most recent metadata is exposed by health.
-
-Unit/contract and ownership tests:
-
-```sh
-podman exec --user "$USER" clara "$HOME/higgs-tts-b60/.venv/bin/python" \
-  "$HOME/clara/scripts/tests/test_clara_media_server.py"
-npx vitest run src/lib/server/tools/higgs-speech.test.ts \
-  src/lib/server/integrations/higgs-tts.test.ts
-```
-
-Live qualification should generate native-reference, custom-reference and
-unconditioned speech, vary expression with fixed words/seed, transcribe the
-result, and check cancellation plus idle VRAM/GPU-lock release. ASR and image
-metadata must remain healthy across cutover. Audition the actual clips before
-making claims about convincing emotional acting.
+For microphone, speaker selection and autoplay settings, see [Clara's voice](voice.md).
+For installation and service maintenance, see [the runtime guide](higgs-tts-runtime.md).
+Control syntax follows [Boson's prompting guide](https://huggingface.co/bosonai/higgs-tts-3-4b/blob/main/PROMPTING.md).

@@ -27,6 +27,35 @@ Defaults retain the previously qualified fast configuration. Audio adds
 decoding and export work; longer clips and more steps also take longer and are
 subject to the same memory/time limits.
 
+## Choosing and calling a generator
+
+For named household subjects, use `run_playbook` with `generate-clara-video`;
+it selects the owned identity and home references automatically. Use
+`generate_video` for direct scene generation, explicit image/video/audio
+references, or a scene with no household identity. The legacy
+`generate_clara_animation` tool always adds Clara's fixed profile reference;
+it is not the playbook and does not select her references through `identity-seeds`.
+Discover tools with `tool_search` when their schemas are not currently exposed.
+
+For example, these are arguments to `generate_video`:
+
+```json
+{
+  "prompt": "A paper boat drifts across a pond. Quiet water and distant birds.",
+  "duration_seconds": 4,
+  "width": 1024,
+  "height": 608,
+  "include_audio": true
+}
+```
+
+All supported argument names are listed above. These tools do not take a model,
+frame rate, first/last frame, filename, or arbitrary ComfyUI workflow argument.
+`seed` must be an integer from 0 to `Number.MAX_SAFE_INTEGER`; omit it for a
+fresh random seed (do not use the image tool's `-1` convention).
+
+## Reference inputs
+
 Reference entries accept absolute local paths (including normal `@/` and `~/`
 expansion) or current-user asset IDs. The Ref2VA model supports up to nine images,
 three videos, three standalone audio clips and twelve reference files total.
@@ -60,7 +89,7 @@ source layouts. The node's native temporal grid alignment still applies.
 
 ## Clara's visual profile
 
-The [generation playbook](playbooks.md#household-entities-and-reference-planning)
+The [generation playbook](generation-playbooks.md#household-entities-and-reference-planning)
 keeps the `generate-clara-video` ID and accepts a prompt, optional native
 `entities` array, style, duration, width, height and audio inclusion. Omitted
 entities default to Clara; named humans, dogs and mixed groups use their own
@@ -79,7 +108,7 @@ requested action. Appearance/style consistency is instructed, not guaranteed by
 the model. To revise the profile, increment its version and update the checksum
 if replacing the reference. Existing jobs retain their original profile snapshot.
 
-Example:
+For comparison, arguments to the legacy `generate_clara_animation` tool are:
 
 ```json
 {

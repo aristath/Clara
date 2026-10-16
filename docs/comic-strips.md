@@ -23,10 +23,23 @@ in `story`. The worker also reviews reused images. `include_audio` defaults to
 true for generated animations; false requests silence and mutes reused video
 sound in the story player. Narration is separate and only generated when requested.
 
-The call returns an accepted job ID. Do not submit another copy to check progress.
+`story` is required and limited to 16000 characters; `title` is at most 200,
+`style` at most 4000, and `asset_ids` at most 32 owned media IDs. Here `style` is
+free text, unlike a named preset in the generation playbooks. Discover the tools
+with `tool_search` and pass the example above to `generate_comic_strip`.
+
+The call returns `data.job_id` (also `execution.jobId`). Use that same value as
+`strip_id`; there is no second strip ID to create. Do not submit another copy to check progress.
 `comic_strip_get({strip_id})` reports phase, current scene, accepted assets, latest
 review verdicts and failure reason. `comic_strip_get({strip_id,scene_id})` adds the
-scene intent, resolved references and child-job IDs. Reading a failed story is a
+scene intent, resolved references and child-job IDs. Results are under `data`:
+`status`, `phase`, `current_scene`, `accepted_scenes`, `total_scenes`, `scenes`,
+and, after success, `manifest_asset_id`. Use scene IDs returned in `scenes`,
+not a numeric scene index. The manifest is a saved media-library asset delivered
+by the completed generation job; use the returned owned asset URL in the web
+player. `comic_strip_get` inspects state and does not restart work. To cancel,
+use `tool_job_cancel` with the parent job ID; to wait, use `tool_job_wait` with
+`job_id: strip_id`. See [tool jobs](tool-jobs.md) for exact argument shapes. Reading a failed story is a
 successful inspection, not another failed generation job. Saved child results can
 be paged with `read_tool_result` without enabling filesystem tools.
 
