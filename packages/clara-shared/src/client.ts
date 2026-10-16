@@ -18,6 +18,7 @@ import type {
 	CalendarEventInput,
 	ChatAttachmentPart,
 	ChatHistoryReplacement,
+	AssistantTextEdit,
 	HealthResponse,
 	Identity,
 	IdentityTarget,
@@ -438,6 +439,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 			) =>
 				request<ChatHistoryReplacement>(`/api/sessions/${encodeURIComponent(id)}/messages`, {
 					...jsonInit("PUT", { messages, expectedLastMessageId }),
+					...(signal ? { signal } : {}),
+				}),
+			editAssistantMessage: (id: string, messageId: number, edits: AssistantTextEdit[], signal?: AbortSignal) =>
+				request<ChatHistoryReplacement>(`/api/sessions/${encodeURIComponent(id)}/messages`, {
+					...jsonInit("PATCH", { messageId, edits }),
 					...(signal ? { signal } : {}),
 				}),
 			clearMessages: (id: string) =>

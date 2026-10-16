@@ -1,4 +1,4 @@
-import { type LocalChatMessage, type ReactionType } from "@clara/shared"
+import { normalizeContent, type AssistantTextEdit, type LocalChatMessage, type ReactionType } from "@clara/shared"
 import type { Ref } from "react"
 import { Text } from "@/ui"
 import { hasMessageBody, isMessageStreaming } from "../message-utils"
@@ -23,6 +23,7 @@ export interface MessageListProps {
 	onEditContentChange: (value: string) => void
 	onStartEdit: (index: number) => void
 	onSaveEdit: () => void
+	onSaveAssistantEdit?: (edits: AssistantTextEdit[]) => void
 	onRevert: (index: number) => void
 	onCancelEdit: () => void
 	onReact: (messageId: number, type: ReactionType) => void
@@ -57,6 +58,7 @@ export function MessageList({
 	onEditContentChange,
 	onStartEdit,
 	onSaveEdit,
+	onSaveAssistantEdit,
 	onRevert,
 	onCancelEdit,
 	onReact,
@@ -85,9 +87,10 @@ export function MessageList({
 							(message.id !== undefined && queuedSteerIds.has(message.id))
 						}
 						editing={editingIndex === index}
-						historyEditBusy={historyEditBusy}
+						historyEditBusy={historyEditBusy || isRunning}
 						editable={
-							message.role === "user" &&
+							(message.role === "user" ||
+								normalizeContent(message.content).parts.some((part) => part.type === "text")) &&
 							message.id !== undefined &&
 							!isRunning &&
 							!historyEditBusy &&
@@ -98,6 +101,7 @@ export function MessageList({
 						onEditContentChange={onEditContentChange}
 						onStartEdit={() => onStartEdit(index)}
 						onSaveEdit={onSaveEdit}
+						onSaveAssistantEdit={onSaveAssistantEdit}
 						onRevert={() => onRevert(index)}
 						onCancelEdit={onCancelEdit}
 						onReact={(type) => {

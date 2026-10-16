@@ -96,8 +96,14 @@
 	margin-top: 0.4rem;
 }
 
-.chat-message.editable .chat-message-content {
+.chat-message.user.editable .chat-message-content {
 	cursor: pointer;
+}
+
+.chat-message.assistant.editing {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
 }
 
 /* Composer pinned below the transcript. */

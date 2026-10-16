@@ -197,6 +197,13 @@ export interface ChatHistoryReplacement {
 	reactions: Record<number, ReactionType>
 }
 
+/** Change only one text part, retaining tool/media parts and checking for concurrent edits. */
+export interface AssistantTextEdit {
+	partIndex: number
+	expectedText: string
+	text: string
+}
+
 export interface AgentConfig {
 	id: string
 	name: string

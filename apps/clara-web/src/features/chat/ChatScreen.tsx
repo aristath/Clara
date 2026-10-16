@@ -18,6 +18,7 @@ import {
 	textContent,
 	type ChatContextUsage,
 	type ChatAttachmentPart,
+	type AssistantTextEdit,
 	type ChatRunStream,
 	type LocalChatMessage,
 	type MessageContent,
@@ -959,7 +960,7 @@ export function ChatScreen() {
 	function startEdit(index: number) {
 		if (activeRunning || historyEditRef.current) return
 		const message = messages[index]
-		if (message?.role !== "user" || message.id === undefined) return
+		if (message?.id === undefined) return
 		setEditingMessageId(message.id)
 		setEditContent(displayText(normalizeContent(message.content)))
 	}
@@ -1058,6 +1059,54 @@ export function ChatScreen() {
 			queueDrainRef.current()
 		} catch (error) {
 			notifications.show({ color: "red", title: "History edit failed", message: errorMessage(error) })
+		} finally {
+			historyEditRef.current = false
+			setHistoryEditSessionId(null)
+		}
+	}
+
+	async function saveAssistantEdit(edits: AssistantTextEdit[]) {
+		const sessionId = activeId
+		const messageId = editingMessageId
+		if (!sessionId || messageId === null || activeRunning || historyEditRef.current || !edits.length) return
+		const baseline = messagesBySessionRef.current[sessionId] ?? []
+		historyEditRef.current = true
+		setHistoryEditSessionId(sessionId)
+		try {
+			await queryClient.cancelQueries({ queryKey: queryKeys.sessions.messages(sessionId) })
+			const saved = await clara.sessions.editAssistantMessage(
+				sessionId,
+				messageId,
+				edits,
+				AbortSignal.timeout(CHAT_STREAM_IDLE_TIMEOUT_MS),
+			)
+			// Corrections retain local sends and stream updates that arrived while saving.
+			// The edited row itself always comes from the successful canonical write.
+			const current = (messagesBySessionRef.current[sessionId] ?? []).filter((row) => row.id !== messageId)
+			replaceSessionTranscript(
+				sessionId,
+				mergeTranscript(
+					current,
+					saved.messages.map(messageFromRow),
+					baseline,
+					liveMessageIdsRef.current.get(sessionId),
+				),
+			)
+			queryClient.setQueryData(queryKeys.sessions.messages(sessionId), {
+				messages: saved.messages,
+				reactions: saved.reactions,
+				baseline,
+				generation: transcriptGenerationsRef.current.get(sessionId),
+			})
+			if (activeIdRef.current === sessionId) {
+				setReactions(saved.reactions)
+				cancelEdit()
+			}
+			void queryClient
+				.invalidateQueries({ queryKey: queryKeys.sessions.all })
+				.catch((error: unknown) => console.error("Chat list refresh failed after correction:", error))
+		} catch (error) {
+			notifications.show({ color: "red", title: "Correction failed", message: errorMessage(error) })
 		} finally {
 			historyEditRef.current = false
 			setHistoryEditSessionId(null)
@@ -1455,6 +1504,7 @@ export function ChatScreen() {
 				onEditContentChange={setEditContent}
 				onStartEdit={startEdit}
 				onSaveEdit={() => void saveEdit()}
+				onSaveAssistantEdit={(edits) => void saveAssistantEdit(edits)}
 				onRevert={(index) => void revertHere(index)}
 				onCancelEdit={cancelEdit}
 				onReact={(id, type) => void react(id, type)}
