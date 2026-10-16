@@ -139,7 +139,8 @@ export const memoryTools: BuiltinTool[] = [
 				parameters: {
 					type: "object",
 					properties: {
-						limit: { type: "number", description: "" },
+						limit: { type: "integer", minimum: 1, maximum: 50, default: 50, description: "" },
+						offset: { type: "integer", minimum: 0, default: 0, description: "" },
 						domain: { type: "string", description: "" },
 						symbol: { type: "string", description: "" },
 						kind: { type: "string", description: "" },
@@ -149,18 +150,39 @@ export const memoryTools: BuiltinTool[] = [
 				},
 			},
 		},
-		execute: async ({ limit, domain, symbol, kind, theme, tags }) => {
+		execute: async ({ limit, offset, domain, symbol, kind, theme, tags }) => {
+			const pageSize = optionalFiniteNumberArg(limit, "limit") ?? 50
+			const start = optionalFiniteNumberArg(offset, "offset") ?? 0
+			if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50)
+				throw new Error(llmString("tool_errors.memory.page_size"))
+			if (!Number.isSafeInteger(start) || start < 0) throw new Error(llmString("tool_errors.memory.offset"))
 			const store = await loadMemoryStore()
 			const result = await store.list({
-				limit: boundedToolLimit(limit, 25, 1, 100),
+				limit: pageSize,
+				offset: start,
 				filters: metadataFilters({ domain, symbol, kind, theme, tags }),
 			})
+			const count = result.items.length
+			const nextOffset = count > 0 && start + count < result.total ? start + count : null
 			return {
 				ok: true,
-				text: llmString("tool_results.memory.found_count", { count: result.items.length, warnings: "" }),
-				data: {
-					memories: result.items.map(publicSemanticMemory),
+				text: llmString("tool_results.memory.list_page", {
+					count,
 					total: result.total,
+					offset: start,
+					limit: pageSize,
+					pagination:
+						nextOffset === null
+							? llmString("tool_results.memory.last_page")
+							: llmString("tool_results.memory.next_page", { next_offset: nextOffset }),
+				}),
+				data: {
+					total: result.total,
+					returned: count,
+					offset: start,
+					limit: pageSize,
+					next_offset: nextOffset,
+					memories: result.items.map(publicSemanticMemory),
 				},
 			}
 		},

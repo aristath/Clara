@@ -137,6 +137,7 @@ describe("memory tools", () => {
 
 		expect(memoryStoreMock.list).toHaveBeenCalledWith({
 			limit: 10,
+			offset: 0,
 			filters: { domain: "profile", tags: ["preference"] },
 		})
 		expect(result).toMatchObject({
@@ -146,6 +147,18 @@ describe("memory tools", () => {
 				total: 1,
 			},
 		})
+	})
+
+	it.each([
+		{ limit: 0 },
+		{ limit: 51 },
+		{ limit: 1.5 },
+		{ offset: -1 },
+		{ offset: 1.5 },
+		{ offset: Number.MAX_SAFE_INTEGER + 1 },
+	])("rejects invalid memory pagination before querying storage: %j", async (args) => {
+		await expect(tool("list_memories").execute(args)).rejects.toThrow(/list_memories (limit|offset) must/)
+		expect(memoryStoreMock.list).not.toHaveBeenCalled()
 	})
 
 	it("queries memory IDs only with structured filters", async () => {

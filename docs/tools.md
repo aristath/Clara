@@ -128,6 +128,13 @@ unknown enums, and unmet dependencies.
 `remember_memory`, `search_memories`, `list_memories`, `update_memory`, and
 `delete_memory` operate through the configured memory backend.
 
+`list_memories` defaults to 50 records and accepts `limit` (1–50) and a nonnegative
+integer `offset` (default 0). Results put `total`, `returned`, `offset`, `limit`,
+and `next_offset` before the memory bodies. Follow `next_offset` with the same
+filters and limit; null means no further page. Earlier offsets revisit previous
+pages. The summary reports the page count separately from the total matching
+count, including for an empty or out-of-range page. Invalid pagination is rejected.
+
 `remember_memory` accepts optional `dedup_filters` for durable memories. These
 filters scope duplicate detection independently from the metadata that will be
 stored with the memory. Use metadata field names with string values for exact
