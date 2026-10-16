@@ -28,6 +28,7 @@ import type {
 	MemoryListResult,
 	MemoryRecord,
 	MemoryStats,
+	MemoryConfiguration,
 	MemoryUpdateInput,
 	Message,
 	MessageContent,
@@ -710,6 +711,7 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		memory: {
+			configuration: () => request<MemoryConfiguration>("/api/memory/configuration"),
 			stats: () => request<MemoryStats>("/api/memory/stats"),
 			list: (options: MemoryListOptions = {}) => {
 				const params = new URLSearchParams()

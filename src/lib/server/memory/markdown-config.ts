@@ -24,14 +24,7 @@ export function markdownMemoryEngine(
 ): MarkdownMemoryEngine {
 	requireMarkdownMemory(settings)
 	const config = normalizeMem0Config(settings)
-	if (config.userId !== sanitizeUserId(config.userId))
-		throw new Error("Markdown memory scope must be a canonical user ID")
-	if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(config.collectionName) || config.collectionName === "..")
-		throw new Error("Invalid Markdown memory collection name")
-	const root =
-		collection === "legacy"
-			? join(userDataDir(), "legacy", "memory-engine")
-			: join(userDataDir(config.userId), "memories", config.collectionName)
+	const root = markdownMemoryRoot(config, collection)
 	return new MarkdownMemoryEngine(root, {
 		baseUrl: config.embeddingBaseUrl ?? DEFAULT_EMBEDDING_BASE_URL,
 		model: config.embeddingModel,
@@ -39,4 +32,17 @@ export function markdownMemoryEngine(
 		dimensions: config.embeddingDims,
 		batchSize: 1,
 	})
+}
+
+/** Resolve locations without creating directories or starting the engine. */
+export function markdownMemoryRoot(
+	config: { userId: string; collectionName: string },
+	collection: MemoryCollection,
+): string {
+	if (config.userId !== sanitizeUserId(config.userId)) error(400, "Markdown memory scope must be a canonical user ID")
+	if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(config.collectionName) || config.collectionName === "..")
+		error(400, "Invalid Markdown memory collection name")
+	return collection === "legacy"
+		? join(userDataDir(), "legacy", "memory-engine")
+		: join(userDataDir(config.userId), "memories", config.collectionName)
 }

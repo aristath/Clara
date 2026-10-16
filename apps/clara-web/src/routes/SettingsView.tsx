@@ -7,7 +7,6 @@ import {
 	Code,
 	Group,
 	Modal,
-	NativeSelect,
 	NumberInput,
 	PasswordInput,
 	ScrollArea,
@@ -56,19 +55,14 @@ import { CodeEditor } from "../components/CodeEditor"
 import { ErrorPane, LoadingPane } from "../components/DataState"
 import { confirmDiscardSettingsChanges, setSettingsDirty } from "../dirty-state"
 import { queryKeys } from "../query-keys"
+import { MemorySettings, memorySettingsDraft, memoryStoreFromDraft } from "./MemorySettings"
 import { AutomationRulesPanel } from "../features/automations/AutomationRulesPanel"
 
-const DEFAULT_MEM0_PG_HOST = "127.0.0.1"
-const DEFAULT_MEM0_PG_PORT = 5432
-const DEFAULT_MEM0_PG_DATABASE = "clara_memories"
-const DEFAULT_MEM0_PG_USER = "clara"
 const MILLISECONDS_PER_MINUTE = 60_000
 const DEFAULT_AUTONOMY: AutonomySettings = {
 	generic: { enabled: true, intervalMs: 30 * 60 * 1000, minIdleMs: 10 * 60 * 1000 },
 	user: { enabled: true, intervalMs: 5 * 60 * 1000, minIdleMs: 60 * 1000 },
 }
-
-const VECTOR_STORE_UI_KEYS = new Set(["host", "port", "dbname", "database", "user", "password"])
 
 type SettingsDraft = ReturnType<typeof draftFromSettings>
 
@@ -242,18 +236,6 @@ export function SettingsView() {
 
 	function patch(patch: Partial<SettingsDraft>) {
 		setDraft((current) => (current ? { ...current, ...patch } : current))
-		setNotice("")
-	}
-
-	function patchVectorStore(patch: Partial<SettingsDraft["mem0VectorStoreConfig"]>) {
-		setDraft((current) =>
-			current
-				? {
-						...current,
-						mem0VectorStoreConfig: { ...current.mem0VectorStoreConfig, ...patch },
-					}
-				: current,
-		)
 		setNotice("")
 	}
 
@@ -848,120 +830,7 @@ export function SettingsView() {
 				</Tabs.Panel>
 
 				<Tabs.Panel value="memory" pt="md">
-					<SimpleGrid cols={{ base: 1, xl: 2 }} spacing="md">
-						<Card className="panel settings-card">
-							<Stack gap="sm">
-								<Title order={2}>Context Injection</Title>
-								<Checkbox
-									label="Inject relevant memory context"
-									checked={draft.memoryContextEnabled}
-									onChange={(event) => patch({ memoryContextEnabled: event.currentTarget.checked })}
-								/>
-								<NumberInput
-									label="Memory limit"
-									value={draft.memoryContextLimit}
-									min={1}
-									max={12}
-									step={1}
-									onChange={(value) => patch({ memoryContextLimit: numeric(value, 5) })}
-								/>
-								<NumberInput
-									label="Minimum score"
-									value={draft.memoryContextMinScore}
-									min={-10}
-									max={10}
-									step={0.05}
-									onChange={(value) => patch({ memoryContextMinScore: numeric(value, 0.35) })}
-								/>
-								<NumberInput
-									label="Max characters"
-									value={draft.memoryContextMaxChars}
-									min={400}
-									max={6000}
-									step={100}
-									onChange={(value) => patch({ memoryContextMaxChars: numeric(value, 1600) })}
-								/>
-								<NumberInput
-									label="Timeout (ms)"
-									value={draft.memoryContextTimeoutMs}
-									min={100}
-									max={10000}
-									step={100}
-									onChange={(value) => patch({ memoryContextTimeoutMs: numeric(value, 1800) })}
-								/>
-							</Stack>
-						</Card>
-						<Card className="panel settings-card">
-							<Stack gap="sm">
-								<Title order={2}>Store</Title>
-								<NativeSelect
-									label="Memory backend"
-									value={draft.memoryBackend ?? ""}
-									data={[
-										{ value: "", label: "Select a backend", disabled: true },
-										{ value: "markdown", label: "Markdown files" },
-										{ value: "mem0", label: "Mem0 (unsupported)", disabled: true },
-									]}
-									onChange={() => patch({ memoryBackend: "markdown" })}
-									description="Selecting Markdown does not migrate existing records."
-								/>
-								{draft.memoryBackend !== "markdown" && (
-									<Text c="orange" size="sm">
-										Memory storage is unavailable. Select Markdown files to enable it.
-									</Text>
-								)}
-								<TextInput
-									label="Memory scope"
-									value={draft.mem0UserId}
-									onChange={(event) => patch({ mem0UserId: event.currentTarget.value })}
-								/>
-								<TextInput
-									label="Collection"
-									value={draft.mem0CollectionName}
-									onChange={(event) => patch({ mem0CollectionName: event.currentTarget.value })}
-								/>
-								<NumberInput
-									label="Duplicate threshold"
-									value={draft.mem0DuplicateThreshold}
-									min={0}
-									max={1}
-									step={0.01}
-									onChange={(value) => patch({ mem0DuplicateThreshold: numeric(value, 0.96) })}
-								/>
-								<TextInput
-									label="Embedding model"
-									value={draft.mem0EmbeddingModel}
-									onChange={(event) => patch({ mem0EmbeddingModel: event.currentTarget.value })}
-								/>
-								<NumberInput
-									label="Embedding dimensions"
-									value={draft.mem0EmbeddingDims}
-									min={1}
-									step={1}
-									onChange={(value) => patch({ mem0EmbeddingDims: numeric(value, 768) })}
-								/>
-								<TextInput
-									label="Embedding base URL"
-									value={draft.mem0EmbeddingBaseUrl}
-									onChange={(event) => patch({ mem0EmbeddingBaseUrl: event.currentTarget.value })}
-								/>
-								<PasswordInput
-									label="Embedding API key"
-									value={draft.mem0EmbeddingApiKey}
-									onChange={(event) => patch({ mem0EmbeddingApiKey: event.currentTarget.value })}
-								/>
-								{draft.memoryBackend === "mem0" && (
-									<Stack gap="sm">
-										<Text size="sm">Stored legacy configuration (inactive)</Text>
-										<Mem0VectorStoreEditor
-											config={draft.mem0VectorStoreConfig}
-											onChange={patchVectorStore}
-										/>
-									</Stack>
-								)}
-							</Stack>
-						</Card>
-					</SimpleGrid>
+					<MemorySettings draft={draft} onChange={patch} />
 				</Tabs.Panel>
 
 				<Tabs.Panel value="tools" pt="md">
@@ -999,64 +868,6 @@ export function SettingsView() {
 					</Card>
 				</Tabs.Panel>
 			</Tabs>
-		</Stack>
-	)
-}
-
-function Mem0VectorStoreEditor({
-	config,
-	onChange,
-}: {
-	config: SettingsDraft["mem0VectorStoreConfig"]
-	onChange: (patch: Partial<SettingsDraft["mem0VectorStoreConfig"]>) => void
-}) {
-	return (
-		<Stack gap="sm" className="mem0-vector-store-editor">
-			<Title order={3}>PGVector</Title>
-			<SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-				<TextInput
-					label="Host"
-					value={config.host}
-					onChange={(event) => onChange({ host: event.currentTarget.value })}
-				/>
-				<NumberInput
-					label="Port"
-					value={config.port}
-					min={1}
-					max={65535}
-					step={1}
-					onChange={(value) => onChange({ port: numeric(value, DEFAULT_MEM0_PG_PORT) })}
-				/>
-				<TextInput
-					label="Database"
-					value={config.dbname}
-					onChange={(event) => onChange({ dbname: event.currentTarget.value })}
-				/>
-				<TextInput
-					label="User"
-					value={config.user}
-					onChange={(event) => onChange({ user: event.currentTarget.value })}
-				/>
-				<PasswordInput
-					label="Password"
-					value={config.password}
-					onChange={(event) => onChange({ password: event.currentTarget.value })}
-				/>
-			</SimpleGrid>
-			<Stack gap={4} className="memory-json-editor">
-				<Text size="sm" fw={500}>
-					Advanced vector config JSON
-				</Text>
-				<CodeEditor
-					value={config.rawJson}
-					onChange={(rawJson) => onChange({ rawJson })}
-					documentId="mem0-vector-store-config"
-					filename="vector-store-config.json"
-					language="json"
-					ariaLabel="Advanced vector config JSON"
-					minHeight="220px"
-				/>
-			</Stack>
 		</Stack>
 	)
 }
@@ -1764,9 +1575,6 @@ function IdentityHistory({ target, label }: { target: IdentityTarget; label: str
 
 function draftFromSettings(settings: Settings, identity: Identity, heartbeatInstructions: string) {
 	const autonomy = normalizeAutonomy(settings.autonomy)
-	const memoryContext = settings.memoryContext ?? {}
-	const mem0 = settings.memoryStore?.mem0 ?? {}
-	const mem0VectorStoreConfig = vectorStoreDraftFromConfig(mem0.vectorStoreConfig)
 	const toolIntentGuard = settings.toolIntentGuard ?? { enabled: true, preTurnPhrases: [], postTurnPhrases: [] }
 	return {
 		llmBaseUrl: settings.llmBaseUrl ?? "",
@@ -1800,20 +1608,7 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		userAutonomyEnabled: autonomy.user.enabled,
 		userAutonomyIntervalMs: autonomy.user.intervalMs,
 		userAutonomyMinIdleMs: autonomy.user.minIdleMs,
-		memoryContextEnabled: memoryContext.enabled !== false,
-		memoryContextLimit: memoryContext.limit ?? 5,
-		memoryContextMinScore: memoryContext.minScore ?? 0.35,
-		memoryContextMaxChars: memoryContext.maxChars ?? 1600,
-		memoryContextTimeoutMs: memoryContext.timeoutMs ?? 1800,
-		memoryBackend: settings.memoryStore?.backend,
-		mem0UserId: mem0.userId ?? "user-1",
-		mem0CollectionName: mem0.collectionName ?? "clara_memories",
-		mem0VectorStoreConfig,
-		mem0EmbeddingModel: mem0.embeddingModel ?? "ibm-granite/granite-embedding-311m-multilingual-r2",
-		mem0EmbeddingBaseUrl: mem0.embeddingBaseUrl ?? "",
-		mem0EmbeddingApiKey: mem0.embeddingApiKey ?? "",
-		mem0EmbeddingDims: mem0.embeddingDims ?? 768,
-		mem0DuplicateThreshold: mem0.duplicateThreshold ?? 0.96,
+		...memorySettingsDraft(settings),
 		mcpServers: (settings.mcpServers ?? []).map((server) => cloneServer(server)),
 		toolPermissions: normalizeToolPermissions(settings.toolPermissions),
 		toolIntentGuardEnabled: toolIntentGuard.enabled,
@@ -1830,7 +1625,6 @@ function payloadFromDraft(
 	preferences: UserPreferences
 	identity: Identity
 } {
-	const vectorStoreConfig = vectorStoreConfigFromDraft(draft.mem0VectorStoreConfig)
 	const device: DeviceSettings = {
 		audioInputDevice: draft.audioInputDevice,
 		audioOutputDevice: draft.audioOutputDevice,
@@ -1875,24 +1669,7 @@ function payloadFromDraft(
 			},
 		},
 		soulUpdate: { enabled: draft.soulUpdateEnabled },
-		memoryStore: {
-			...source.memoryStore,
-			...(draft.memoryBackend ? { backend: draft.memoryBackend } : {}),
-			mem0: {
-				...(source.memoryStore?.mem0 ?? {}),
-				userId: draft.mem0UserId.trim() || "user-1",
-				collectionName: draft.mem0CollectionName.trim() || "clara_memories",
-				vectorStoreProvider: "pgvector",
-				vectorStoreConfig,
-				embeddingModel: draft.mem0EmbeddingModel.trim() || "ibm-granite/granite-embedding-311m-multilingual-r2",
-				embeddingBaseUrl: draft.mem0EmbeddingBaseUrl.trim() || undefined,
-				embeddingApiKey: draft.mem0EmbeddingApiKey || undefined,
-				embeddingDims: Math.max(1, Math.floor(draft.mem0EmbeddingDims)),
-				disableHistory: source.memoryStore?.mem0?.disableHistory ?? true,
-				infer: source.memoryStore?.mem0?.infer ?? false,
-				duplicateThreshold: Math.max(0, Math.min(1, draft.mem0DuplicateThreshold)),
-			},
-		},
+		memoryStore: memoryStoreFromDraft(draft, source),
 	}
 	if (draft.postRunHookPlaybookId) device.postRunHook = { playbookId: draft.postRunHookPlaybookId }
 
@@ -1991,59 +1768,6 @@ function humanMcpTitle(name: string): string {
 
 function mcpServerTitle(server: MCPServerConfig): string {
 	return firstNonEmpty(server.title) ?? humanMcpTitle(server.name)
-}
-
-function vectorStoreDraftFromConfig(value: unknown) {
-	const config = recordFromUnknown(value)
-	const host = stringFromRecord(config, "host", DEFAULT_MEM0_PG_HOST)
-	const port = numberFromRecord(config, "port", DEFAULT_MEM0_PG_PORT)
-	const dbname = stringFromRecord(config, "dbname", stringFromRecord(config, "database", DEFAULT_MEM0_PG_DATABASE))
-	const user = stringFromRecord(config, "user", DEFAULT_MEM0_PG_USER)
-	const password = stringFromRecord(config, "password", "")
-	const rawJson = JSON.stringify(config, null, 2)
-	return { host, port, dbname, user, password, rawJson }
-}
-
-function vectorStoreConfigFromDraft(draft: ReturnType<typeof vectorStoreDraftFromConfig>): Record<string, unknown> {
-	const rawConfig = parseVectorStoreRaw(draft.rawJson)
-	const extras = Object.fromEntries(Object.entries(rawConfig).filter(([key]) => !VECTOR_STORE_UI_KEYS.has(key)))
-	return {
-		...extras,
-		host: draft.host.trim() || DEFAULT_MEM0_PG_HOST,
-		port: Math.max(1, Math.min(65535, Math.floor(draft.port || DEFAULT_MEM0_PG_PORT))),
-		dbname: draft.dbname.trim() || DEFAULT_MEM0_PG_DATABASE,
-		user: draft.user.trim() || DEFAULT_MEM0_PG_USER,
-		password: draft.password,
-	}
-}
-
-function parseVectorStoreRaw(value: string): Record<string, unknown> {
-	const trimmed = value.trim()
-	if (!trimmed) return {}
-	const parsed: unknown = JSON.parse(trimmed)
-	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-		throw new Error("Vector store config must be a JSON object")
-	}
-	return parsed as Record<string, unknown>
-}
-
-function recordFromUnknown(value: unknown): Record<string, unknown> {
-	return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
-}
-
-function stringFromRecord(record: Record<string, unknown>, key: string, fallback: string): string {
-	const value = record[key]
-	return typeof value === "string" ? value : fallback
-}
-
-function numberFromRecord(record: Record<string, unknown>, key: string, fallback: number): number {
-	const value = record[key]
-	if (typeof value === "number" && Number.isFinite(value)) return value
-	if (typeof value === "string" && value.trim()) {
-		const parsed = Number(value)
-		if (Number.isFinite(parsed)) return parsed
-	}
-	return fallback
 }
 
 function groupTools(items: ToolCatalogItem[]): { category: string; tools: ToolCatalogItem[] }[] {

@@ -28,6 +28,27 @@ Embeddings default to
 `http://127.0.0.1:18200/v1`. All Core retrieval/indexing paths use the shared
 [embeddings client](../src/lib/server/embeddings.ts).
 
+## Memory settings
+
+**Settings > Memory** separates Markdown storage, automatic recall, and semantic
+search. Storage shows the saved ordinary and current-user legacy collection
+locations, resolved by the same code as the engine. Editing ordinary scope or
+collection selects another location; it never moves records. Fields left blank
+inherit server configuration. Saving unrelated settings preserves absent overrides.
+Clearing an explicit override restores environment/default resolution.
+
+Automatic recall controls ordinary memories injected into chat context, not
+explicit memory-tool searches or the taxonomy names always supplied to Clara.
+Embedding settings apply to semantic/hybrid retrieval in both collections;
+writes, lexical searches and taxonomy queries do not need embeddings. The page
+has no vector-database, history, inference, or deduplication controls. Existing
+configuration keys remain readable for compatibility and are not reconstructed
+by the form.
+
+`GET /api/memory/configuration` reports saved collection locations and inherited
+non-secret defaults, including before backend selection. It does not initialize
+storage, scan records, or contact an embedding service.
+
 ## Storing and querying
 
 The model-facing interface is `memory_record`, `memory_query`,

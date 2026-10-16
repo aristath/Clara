@@ -358,3 +358,49 @@ it("retains the browser draft after a failed file save and succeeds when storage
 	await page.reload()
 	await expect.poll(() => page.getByLabel("API key", { exact: true }).inputValue()).toBe("retry-test-key")
 })
+
+it("configures Markdown memory without materializing inherited settings, and preserves it across reloads", async () => {
+	await page.goto(`${baseURL}/app/settings`, { waitUntil: "domcontentloaded" })
+	await page.getByRole("tab", { name: "Memory", exact: true }).click()
+	await page.getByText("Saved storage locations", { exact: true }).waitFor({ state: "visible" })
+	const panel = page.getByRole("tabpanel", { name: "Memory", exact: true })
+	const scope = page.getByLabel("Ordinary memory scope", { exact: true })
+	const model = page.getByLabel("Embedding model", { exact: true })
+	expect(await scope.inputValue()).toBe("")
+	expect(await scope.getAttribute("placeholder")).toBe("clara")
+	expect(await panel.innerText()).toContain(join(claraDir, "users/clara/memories/clara_memories"))
+	for (const retired of ["Duplicate threshold", "PGVector", "Advanced vector config JSON"])
+		expect(await panel.innerText()).not.toContain(retired)
+	await page.getByLabel("Memory backend", { exact: true }).selectOption("markdown")
+	await model.fill("test-memory-embedding")
+	const saved = page.waitForResponse(
+		(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
+	)
+	await page.getByRole("button", { name: "Save", exact: true }).click()
+	expect((await saved).ok()).toBe(true)
+	const device = JSON.parse(readFileSync(join(claraDir, "shared/settings.json"), "utf8")) as {
+		memoryStore: { backend: string; mem0: Record<string, unknown> }
+	}
+	expect(device.memoryStore).toEqual({ backend: "markdown", mem0: { embeddingModel: "test-memory-embedding" } })
+	await page.reload()
+	await page.getByRole("tab", { name: "Memory", exact: true }).click()
+	await expect.poll(() => model.inputValue()).toBe("test-memory-embedding")
+	expect(await scope.inputValue()).toBe("")
+	await model.fill("")
+	const cleared = page.waitForResponse(
+		(response) => response.url().endsWith("/api/settings/device") && response.request().method() === "POST",
+	)
+	await page.getByRole("button", { name: "Save", exact: true }).click()
+	expect((await cleared).ok()).toBe(true)
+	const afterClear = JSON.parse(readFileSync(join(claraDir, "shared/settings.json"), "utf8")) as {
+		memoryStore: { mem0: Record<string, unknown> }
+	}
+	expect(afterClear.memoryStore.mem0).toEqual({})
+	await page.getByText("Saved storage locations", { exact: true }).waitFor({ state: "visible" })
+	await page.setViewportSize({ width: 1440, height: 1000 })
+	await page.screenshot({ path: "/tmp/clara-markdown-memory-settings-desktop.png", fullPage: true })
+	await page.setViewportSize({ width: 390, height: 844 })
+	await page.screenshot({ path: "/tmp/clara-markdown-memory-settings-mobile.png", fullPage: true })
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+	await page.setViewportSize({ width: 1280, height: 900 })
+})
