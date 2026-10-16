@@ -1,9 +1,23 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
 import { callBuiltinTool, getBuiltinToolCatalog, getBuiltinToolDefinitions } from "./registry"
+import { filterToolsForProfile } from "./permissions"
 
 afterEach(() => {
 	vi.unstubAllGlobals()
 	vi.useRealTimers()
+})
+
+it("exposes documentation tools with descriptions even when Advanced Tools is off", () => {
+	const definitions = filterToolsForProfile(getBuiltinToolDefinitions(), { profile: "chat", settings: {} })
+	const names = definitions.map((tool) => (tool.type === "function" ? tool.function.name : ""))
+	expect(names).not.toContain("read_file")
+	for (const name of ["list_docs", "read_doc"]) {
+		expect(names).toContain(name)
+		const tool = definitions.find((tool) => tool.type === "function" && tool.function.name === name)!
+		if (tool.type !== "function") throw new Error("Documentation tool missing")
+		expect(tool.function.description).toContain("Clara's own documentation")
+		expect(getBuiltinToolCatalog().find((tool) => tool.name === name)?.category).toBe("Documentation")
+	}
 })
 
 describe("image tools", () => {

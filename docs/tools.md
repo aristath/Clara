@@ -64,6 +64,10 @@ reason; opening it retries connection without disturbing healthy servers.
 
 ## Capability families
 
+- Documentation: `list_docs` lists Clara's Markdown documentation, including
+  subfolders. `read_doc({ "path": "playbooks.md" })` reads an exact listed path;
+  `README.md` is the index. These read-only tools work without Advanced Tools
+  and are limited to documentation files under the repository's `docs/` folder.
 - Files/shell/scratchpad: file read/write/list, shell execution, paged retained
   tool output, and persistent general-purpose notes. See [scratchpads](#url-reading-and-scratchpad).
 - Conversation memory: `conversation_memory_read`, `conversation_memory_write`
