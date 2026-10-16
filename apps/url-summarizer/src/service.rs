@@ -3,7 +3,7 @@ use crate::{
     ReadArticleRequest,
     config::Config,
     db::{CacheStats, Store},
-    extract::{ExtractedArticle, extract_article},
+    extract::{ExtractedArticle, extract_article, extract_text},
     fetch::{
         DocumentBody, FetchedDocument, fetch_document, fetch_html_with_obscura, looks_like_pdf_url,
         normalize_url,
@@ -148,16 +148,12 @@ async fn read_article_inner(
             .store
             .get_recent_failure(&url, state.config.failure_cooldown_ms())?
         {
-            // Failures cached by the old HTML-only implementation must get one
-            // chance through the PDF extractor after an upgrade.
-            if !looks_like_pdf_url(&url) || cached.method == FetchMethod::Pdf {
-                cached.cache_status = CacheStatus::Hit;
-                cached.method = FetchMethod::Cache;
-                if !request.include_content {
-                    cached.content = None;
-                }
-                return Ok(cached);
+            cached.cache_status = CacheStatus::Hit;
+            cached.method = FetchMethod::Cache;
+            if !request.include_content {
+                cached.content = None;
             }
+            return Ok(cached);
         }
     }
 
@@ -197,11 +193,16 @@ async fn read_article_inner(
     let mut metrics = extracted.metrics.clone();
     metrics.html_bytes = fetched.source_bytes;
     metrics.html_chars = fetched.source_chars();
-    let summary = summarize(
+    let mut summary = summarize(
         &extracted.text,
         state.config.max_input_sentences,
         state.config.max_summary_sentences,
     );
+    // Short text and code-only documents are still valid readable content even
+    // when the sentence-based summarizer has nothing to select.
+    if summary.trim().is_empty() && matches!(&fetched.body, DocumentBody::Text(_)) {
+        summary = extracted.text.trim().to_string();
+    }
     let status = if summary.trim().is_empty() {
         ArticleStatus::SummaryFailed
     } else {
@@ -275,7 +276,7 @@ async fn fetch_and_extract(
     .await
     {
         Ok(fetched) => {
-            try_obscura = fetched.method != FetchMethod::Pdf;
+            try_obscura = matches!(&fetched.body, DocumentBody::Html(_));
             match extracted_attempt(state, fetched).await {
                 Ok(success) => {
                     attempts.push(success_attempt(&success.fetched, &success.extracted));
@@ -384,6 +385,7 @@ async fn extracted_attempt(
 ) -> Result<FetchExtraction, (FetchedDocument, String)> {
     let extracted = match &fetched.body {
         DocumentBody::Html(html) => extract_article(html),
+        DocumentBody::Text(text) => extract_text(text),
         DocumentBody::Pdf(bytes) => extract_pdf(
             bytes,
             &state.config.pdftotext_binary_path(),
@@ -464,5 +466,138 @@ impl IntoResponse for AppError {
             error: self.0.to_string(),
         });
         (status, body).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn fixture(
+        media_type: &'static str,
+        body: &'static str,
+        cap: usize,
+    ) -> (
+        AppState,
+        String,
+        tempfile::TempDir,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config: Config =
+            serde_json::from_str(include_str!("../config.default.json")).unwrap();
+        config.raw_html_cap_bytes = cap;
+        // Any attempted browser fallback would fail, so a successful read also
+        // proves that plain text never depends on the browser.
+        config.obscura_binary = dir.path().join("no-browser").to_string_lossy().into_owned();
+        let state = AppState {
+            config: Arc::new(config),
+            store: Store::open(&dir.path().join("cache.sqlite")).unwrap(),
+            fetches: Arc::new(Semaphore::new(1)),
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/README.md", listener.local_addr().unwrap());
+        let app = Router::new().route(
+            "/README.md",
+            get(move || async move { ([(axum::http::header::CONTENT_TYPE, media_type)], body) }),
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (state, url, dir, server)
+    }
+
+    fn request(url: &str, include_content: bool) -> ReadArticleRequest {
+        ReadArticleRequest {
+            url: url.into(),
+            title: None,
+            refresh: false,
+            include_content,
+        }
+    }
+
+    #[tokio::test]
+    async fn reads_raw_markdown_and_plain_text_and_preserves_cached_content() {
+        let body = "# Memory engine\r\n\r\nA standalone library for memories stored in Markdown.\r\n\r\n```go\r\n  fmt.Println(\"Αυτό <value> & data\")\r\n```\r\n";
+        for media_type in [
+            "text/plain; charset=utf-8",
+            "Text/Markdown; charset=UTF-8",
+            "text/x-markdown",
+        ] {
+            let (state, url, _dir, server) = fixture(media_type, body, 2_000_000).await;
+            let result = read_article_inner(&state, request(&url, true))
+                .await
+                .unwrap();
+            server.abort();
+            assert!(result.ok, "{:?}", result.error);
+            assert_eq!(result.content.as_deref(), Some(body));
+            assert_eq!(result.title, "Memory engine");
+            assert_eq!(result.method, FetchMethod::Http);
+            assert_eq!(result.attempts.len(), 1);
+            assert!(result.attempts[0].ok);
+            assert_eq!(result.metrics.html_bytes, body.len());
+            assert_eq!(result.content_chars, body.chars().count());
+
+            let hidden = read_article_inner(&state, request(&url, false))
+                .await
+                .unwrap();
+            assert!(hidden.ok);
+            assert!(hidden.content.is_none());
+            assert_eq!(hidden.cache_status, CacheStatus::Hit);
+            let cached = read_article_inner(&state, request(&url, true))
+                .await
+                .unwrap();
+            assert_eq!(cached.content.as_deref(), Some(body));
+        }
+    }
+
+    #[tokio::test]
+    async fn reads_short_text_without_sentence_summary_and_honors_size_cap() {
+        let (state, url, _dir, server) = fixture("text/plain", "Hello world\nmore text", 11).await;
+        let result = read_article_inner(&state, request(&url, true))
+            .await
+            .unwrap();
+        server.abort();
+        assert!(result.ok, "{:?}", result.error);
+        assert_eq!(result.content.as_deref(), Some("Hello world"));
+        assert_eq!(result.summary, "Hello world");
+        assert_eq!(result.attempts.len(), 1);
+        assert_eq!(result.attempts[0].truncated, Some(true));
+    }
+
+    #[tokio::test]
+    async fn empty_text_fails_without_browser_and_retains_failure_cooldown() {
+        let (state, url, _dir, server) = fixture("text/plain", " \n\t", 1000).await;
+        let result = read_article_inner(&state, request(&url, true))
+            .await
+            .unwrap();
+        server.abort();
+        assert!(!result.ok);
+        assert_eq!(result.error.as_deref(), Some("http: empty text document"));
+        assert_eq!(result.attempts.len(), 1);
+        let cached = read_article_inner(&state, request(&url, true))
+            .await
+            .unwrap();
+        assert_eq!(cached.cache_status, CacheStatus::Hit);
+        assert_eq!(cached.error, result.error);
+    }
+
+    #[tokio::test]
+    async fn html_at_markdown_url_still_uses_article_validation_and_browser_fallback() {
+        let (state, url, _dir, server) = fixture(
+            "text/html",
+            "<html><body>Login required</body></html>",
+            1000,
+        )
+        .await;
+        let result = read_article_inner(&state, request(&url, true))
+            .await
+            .unwrap();
+        server.abort();
+        assert!(!result.ok);
+        assert_eq!(result.attempts.len(), 2);
+        assert_eq!(
+            result.attempts[0].error.as_deref(),
+            Some("no article-like content found")
+        );
+        assert_eq!(result.attempts[1].method, FetchMethod::Obscura);
     }
 }

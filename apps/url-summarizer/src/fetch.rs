@@ -17,13 +17,14 @@ pub struct FetchedDocument {
 #[derive(Debug, Clone)]
 pub enum DocumentBody {
     Html(String),
+    Text(String),
     Pdf(Vec<u8>),
 }
 
 impl FetchedDocument {
     pub fn source_chars(&self) -> usize {
         match &self.body {
-            DocumentBody::Html(html) => html.chars().count(),
+            DocumentBody::Html(text) | DocumentBody::Text(text) => text.chars().count(),
             DocumentBody::Pdf(_) => 0,
         }
     }
@@ -103,12 +104,17 @@ pub async fn fetch_document(
     } else {
         bytes.as_ref()
     };
-    let html = String::from_utf8_lossy(kept).into_owned();
+    let text = String::from_utf8_lossy(kept).into_owned();
+    let media_type = content_type.split(';').next().unwrap_or_default().trim();
+    let body = match media_type {
+        "text/plain" | "text/markdown" | "text/x-markdown" => DocumentBody::Text(text),
+        _ => DocumentBody::Html(text),
+    };
     Ok(FetchedDocument {
         method: FetchMethod::Http,
         url: normalized,
         final_url,
-        body: DocumentBody::Html(html),
+        body,
         source_bytes,
         truncated,
     })

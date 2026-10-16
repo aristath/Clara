@@ -20,6 +20,40 @@ struct Candidate {
     score: f64,
 }
 
+/// Plain text and Markdown are already readable documents. Preserve their
+/// contents, including code fences and whitespace, without HTML article gates.
+pub fn extract_text(text: &str) -> Result<ExtractedArticle, String> {
+    if text.trim().is_empty() {
+        return Err("empty text document".into());
+    }
+    let title = text
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .strip_prefix("# ")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let chars = text.chars().count();
+    Ok(ExtractedArticle {
+        title,
+        markdown: text.to_string(),
+        text: text.to_string(),
+        metrics: ArticleMetrics {
+            text_chars: chars,
+            markdown_chars: chars,
+            total_text_chars: chars,
+            paragraph_count: text
+                .split("\n\n")
+                .filter(|part| !part.trim().is_empty())
+                .count(),
+            unique_word_count: unique_word_count(text),
+            ..Default::default()
+        },
+    })
+}
+
 pub fn extract_article(html: &str) -> Result<ExtractedArticle, String> {
     let document = Html::parse_document(html);
     let title = first_text(&document, "meta[property='og:title']")
