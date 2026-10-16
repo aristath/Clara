@@ -7,8 +7,6 @@ import { normalizeMem0Config } from "./mem0/config"
 import { MarkdownMemoryEngine } from "./markdown-engine"
 import { DEFAULT_EMBEDDING_BASE_URL } from "../embeddings"
 
-export type MemoryCollection = "normal" | "legacy"
-
 export function markdownMemoryEnabled(settings: Settings): boolean {
 	return settings.memoryStore?.backend === "markdown"
 }
@@ -18,13 +16,10 @@ export function requireMarkdownMemory(settings: Settings): void {
 }
 
 /** Reuse the configured ordinary-memory scope and embedding service during the transition. */
-export function markdownMemoryEngine(
-	settings: Settings,
-	collection: MemoryCollection = "normal",
-): MarkdownMemoryEngine {
+export function markdownMemoryEngine(settings: Settings): MarkdownMemoryEngine {
 	requireMarkdownMemory(settings)
 	const config = normalizeMem0Config(settings)
-	const root = markdownMemoryRoot(config, collection)
+	const root = markdownMemoryRoot(config)
 	return new MarkdownMemoryEngine(root, {
 		baseUrl: config.embeddingBaseUrl ?? DEFAULT_EMBEDDING_BASE_URL,
 		model: config.embeddingModel,
@@ -35,14 +30,9 @@ export function markdownMemoryEngine(
 }
 
 /** Resolve locations without creating directories or starting the engine. */
-export function markdownMemoryRoot(
-	config: { userId: string; collectionName: string },
-	collection: MemoryCollection,
-): string {
+export function markdownMemoryRoot(config: { userId: string; collectionName: string }): string {
 	if (config.userId !== sanitizeUserId(config.userId)) error(400, "Markdown memory scope must be a canonical user ID")
 	if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(config.collectionName) || config.collectionName === "..")
 		error(400, "Invalid Markdown memory collection name")
-	return collection === "legacy"
-		? join(userDataDir(), "legacy", "memory-engine")
-		: join(userDataDir(config.userId), "memories", config.collectionName)
+	return join(userDataDir(config.userId), "memories", config.collectionName)
 }

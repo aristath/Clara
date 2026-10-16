@@ -2,7 +2,13 @@ import { json, type RequestEvent } from "$lib/server/http-kit"
 import { loadSettings } from "$lib/server/core/settings"
 import { createMemoryStore } from "$lib/server/memory/factory"
 import { readJsonObjectBody } from "$lib/server/http"
-import { boundedQueryInteger, memoryContent, optionalMemoryMetadata, optionalMemoryTags } from "../request"
+import {
+	boundedQueryInteger,
+	memoryContent,
+	memoryDetails,
+	optionalMemoryMetadata,
+	optionalMemoryTags,
+} from "../request"
 import type { MemoryMetadataFilters } from "$lib/server/memory/store"
 
 export async function GET({ url }: RequestEvent) {
@@ -23,7 +29,7 @@ export async function POST({ request }: RequestEvent) {
 	const metadata = optionalMemoryMetadata(body.metadata)
 	const settings = await loadSettings()
 	const memoryStore = createMemoryStore(settings)
-	const stored = await memoryStore.store({ content, tags, metadata })
+	const stored = await memoryStore.store({ content, tags, metadata, ...memoryDetails(body) })
 	return json(stored, { status: 201 })
 }
 

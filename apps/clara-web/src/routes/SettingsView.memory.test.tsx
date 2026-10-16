@@ -37,7 +37,7 @@ it.each([undefined, "mem0", "markdown"] as const)(
 		}
 		vi.spyOn(clara.settings, "get").mockResolvedValue(settings)
 		vi.spyOn(clara.memory, "configuration").mockResolvedValue({
-			collections: { normal: "/data/ordinary/records", legacy: "/data/legacy/records" },
+			collections: { normal: "/data/ordinary/records" },
 			defaults: {
 				scope: "inherited-user",
 				collection: "inherited-collection",
@@ -69,15 +69,16 @@ it.each([undefined, "mem0", "markdown"] as const)(
 		act(() => memoryTab.click())
 		await settle()
 		const content = view.container.textContent ?? ""
-		for (const title of [
-			"Markdown storage",
-			"Automatic recall",
-			"Semantic search",
-			"/data/ordinary/records",
-			"/data/legacy/records",
-		])
+		for (const title of ["Markdown storage", "Automatic recall", "Semantic search", "/data/ordinary/records"])
 			expect(content).toContain(title)
-		for (const retired of ["Duplicate threshold", "PGVector", "Advanced vector config JSON", "Context Injection"])
+		for (const retired of [
+			"Duplicate threshold",
+			"PGVector",
+			"Advanced vector config JSON",
+			"Context Injection",
+			"separate collections",
+			"Legacy memories",
+		])
 			expect(content).not.toContain(retired)
 		const selector = view.container.querySelector<HTMLSelectElement>("select")!
 		expect(selector.value).toBe(backend === "markdown" ? "markdown" : "")

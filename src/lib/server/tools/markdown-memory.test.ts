@@ -1,5 +1,5 @@
 import { createServer } from "node:http"
-import { saveMarkdownLegacyMemory } from "../legacy/markdown-store"
+import { createMemoryRecord } from "../memory/records"
 import { randomUUID } from "node:crypto"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -29,7 +29,64 @@ async function call(name: string, args: Record<string, unknown>): Promise<ToolRe
 }
 
 describe("Markdown memory tools", () => {
-	it("returns complete standalone legacy excerpts for structured, lexical and semantic recall without exposing originals", async () => {
+	it("teaches one editable memory interface through the actual model-facing definitions", () => {
+		const tools = getBuiltinToolDefinitions({ modelFacing: true }).filter(
+			(tool) =>
+				tool.type === "function" &&
+				["memory_record", "memory_query", "memory_vocabulary", "memory_graph"].includes(tool.function.name),
+		)
+		const description = JSON.stringify(tools)
+		expect(description).not.toMatch(/legacy|Only read|two types|Default memory_type|knowledge \(default\)/i)
+		expect(description).toContain("Every memory can be read, modified or removed")
+		expect(description).toContain("Optional original user-message references")
+		expect(description).toContain("null explicitly clears")
+		expect(description).toContain("Categories are optional, unrestricted and editable")
+	})
+
+	it("supports the save, find, read, correct, recategorize and forget journey with optional evidence", async () => {
+		const config = {
+			...settings,
+			memoryStore: {
+				backend: "markdown" as const,
+				mem0: { userId: "memory-journey", collectionName: "unified" },
+			},
+		}
+		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(config)
+		const saved = await call("memory_record", {
+			action: "create",
+			record: { title: "Coffee preference", body: "John likes sugar in coffee." },
+		})
+		const id = saved.data!.id as string
+		const query = await call("memory_query", { query: { ids: [id] } })
+		expect(query.data?.items).toMatchObject([{ id, memory_types: [] }])
+		await call("memory_record", {
+			action: "patch",
+			ids: [id],
+			expected_hash: saved.data!.hash,
+			record: {
+				body: "John prefers coffee without sugar.",
+				taxonomies: {
+					memory_type: [
+						{ type: "text", text: "preference" },
+						{ type: "text", text: "household" },
+					],
+				},
+			},
+			original_account: "I take my coffee without sugar.",
+		})
+		const read = await call("memory_record", { action: "read", ids: [id] })
+		const document = (
+			read.data!.items as { hash: string; record: { body: string }; original_accounts: { text: string }[] }[]
+		)[0]
+		expect(document.record.body).toBe("John prefers coffee without sugar.")
+		expect(document.original_accounts).toEqual([{ text: "I take my coffee without sugar." }])
+		expect((await call("memory_query", { query: { ids: [id] } })).data?.items).toMatchObject([
+			{ memory_types: ["preference", "household"] },
+		])
+		await call("memory_record", { action: "delete", ids: [id], expected_hash: document.hash })
+		expect((await call("memory_query", { query: { ids: [id] } })).data?.total).toBe(0)
+	})
+	it("returns complete standalone excerpts for structured, lexical and semantic recall without exposing originals", async () => {
 		const embedded: string[] = []
 		const server = createServer((request, response) => {
 			let data = ""
@@ -64,18 +121,24 @@ describe("Markdown memory tools", () => {
 				const memory =
 					"At a library workshop, John saw Mary’s book recommendation and borrowed it. " +
 					"He remembers the moment clearly and had no plan. ".repeat(8)
-				const saved = await saveMarkdownLegacyMemory(
+				const saved = await createMemoryRecord(
+					markdownMemoryEngine(config),
 					{
-						capture_id: randomUUID(),
-						accounts: [{ text: "Original-only-search-token: I saw the book and thought it looked useful." }],
-						metadata: { title: "Book recommendation", memory, people: ["John", "Mary"] },
+						title: "Book recommendation",
+						body: memory,
+						taxonomies: {
+							memory_type: [{ type: "text", text: "user-history" }],
+							people: [{ type: "text", text: "Mary" }],
+						},
 					},
-					config,
+					{
+						original_account: "Original-only-search-token: I saw the book and thought it looked useful.",
+						operation_id: randomUUID(),
+					},
 				)
 				expect(embedded).toEqual([]) // Even configured embeddings must not run while saving.
 				for (const mode of ["structured", "lexical", "semantic", "hybrid"]) {
 					const result = await call("memory_query", {
-						collection: "legacy",
 						mode,
 						query:
 							mode === "structured"
@@ -85,7 +148,7 @@ describe("Markdown memory tools", () => {
 					expect(result.data).toMatchObject({
 						mode: mode === "structured" ? "query" : mode,
 						total: 1,
-						items: [{ id: saved.id, excerpt: memory.trim(), body_start_line: 6, body_end_line: 6 }],
+						items: [{ id: saved.id, excerpt: memory.trim(), body_start_line: 7, body_end_line: 7 }],
 					})
 					expect(JSON.stringify(result)).not.toContain("I saw the book")
 				}
@@ -94,6 +157,34 @@ describe("Markdown memory tools", () => {
 		} finally {
 			await new Promise<void>((resolve) => server.close(() => resolve()))
 		}
+	})
+
+	it("captures user-history directly through memory_record with no playbook or extra model call", async () => {
+		const config: Settings = {
+			...settings,
+			memoryStore: { backend: "markdown", mem0: { userId: "direct-history-tool", collectionName: "unified" } },
+		}
+		vi.spyOn(settingsModule, "loadSettings").mockResolvedValue(config)
+		const result = await call("memory_record", {
+			action: "create",
+			operation_id: "first-direct-capture",
+			original_account: "  Exact original account Ελληνικά\r\n",
+			record: {
+				title: "A personal account",
+				body: "John recalls a personal experience.",
+				taxonomies: { memory_type: [{ type: "text", text: "user-history" }] },
+			},
+		})
+		expect(result.data?.id).toMatch(/^[a-f0-9]{64}$/)
+		const read = await call("memory_record", { action: "read", ids: [result.data!.id] })
+		expect(JSON.stringify(read.data)).toContain("Exact original account Ελληνικά")
+		const query = await call("memory_query", {
+			query: { all: [{ taxonomy: "memory_type", op: "eq", value: { type: "text", text: "user-history" } }] },
+		})
+		expect(query.data).toMatchObject({
+			total: 1,
+			items: [{ excerpt: "John recalls a personal experience." }],
+		})
 	})
 
 	it.each([
@@ -214,7 +305,7 @@ describe("Markdown memory tools", () => {
 					},
 				},
 			})
-			expect(created.data).toMatchObject({ id: "native-account", collection: "normal" })
+			expect(created.data).toMatchObject({ id: "native-account" })
 			await call("memory_record", {
 				action: "create",
 				record: { id: "mary", title: "Mary", kind: "person" },
@@ -266,8 +357,10 @@ describe("Markdown memory tools", () => {
 			})
 			await expect(
 				call("memory_record", { collection: "legacy", action: "create", record: { title: "Bypass" } }),
-			).rejects.toThrow("capture-legacy-memory")
-			await expect(call("memory_vocabulary", { collection: "someone-else" })).rejects.toThrow("normal or legacy")
+			).rejects.toThrow("do not supply collection")
+			await expect(call("memory_vocabulary", { collection: "someone-else" })).rejects.toThrow(
+				"do not supply collection",
+			)
 		})
 	})
 })

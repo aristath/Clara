@@ -43,11 +43,11 @@ function exposure(input: { result?: string | ToolResult; discovery?: boolean; er
 }
 
 describe("executeToolCalls", () => {
-	it("preserves verbatim memory playbook input through the chat dispatch boundary", async () => {
+	it("preserves verbatim memory input through the chat dispatch boundary", async () => {
 		const toolExposure = exposure()
 		const account = "I wrote ~/notes, @/memories and PLAYBOOK_CWD in my notebook."
-		const call = toolCall("run_playbook")
-		call.function!.arguments = JSON.stringify({ playbook_id: "capture-legacy-memory", inputs: { account } })
+		const call = toolCall("memory_record")
+		call.function!.arguments = JSON.stringify({ action: "create", record: { title: "Memory", body: account } })
 		await executeToolCalls({
 			run: {} as Parameters<typeof executeToolCalls>[0]["run"],
 			requestIndex: 0,
@@ -55,9 +55,9 @@ describe("executeToolCalls", () => {
 			workspace: "/tmp",
 			toolExposure,
 		})
-		expect(toolExposure.execute).toHaveBeenCalledWith("run_playbook", {
-			playbook_id: "capture-legacy-memory",
-			inputs: { account },
+		expect(toolExposure.execute).toHaveBeenCalledWith("memory_record", {
+			action: "create",
+			record: { title: "Memory", body: account },
 		})
 	})
 	it("passes the active output budget to the immediate saved-result reader", async () => {

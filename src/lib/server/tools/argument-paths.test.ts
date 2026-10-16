@@ -5,14 +5,7 @@ import { expandPaths } from "../core/workspace"
 describe("verbatim memory arguments", () => {
 	const literal = "I wrote ~/notes, @/archive, PLAYBOOK_CWD and Playbook_CWD('old-notes')."
 	it("preserves memory tool evidence while ordinary file tools retain path expansion", () => {
-		for (const name of [
-			"legacy_memory_prepare",
-			"legacy_memory_store",
-			"memory_record",
-			"memory_query",
-			"memory_vocabulary",
-			"memory_graph",
-		])
+		for (const name of ["memory_record", "memory_query", "memory_vocabulary", "memory_graph"])
 			expect(expandToolArguments(name, { account: literal, metadata: { retelling: literal } }, "/tmp")).toEqual({
 				account: literal,
 				metadata: { retelling: literal },
@@ -21,19 +14,7 @@ describe("verbatim memory arguments", () => {
 			expandPaths({ path: "@/archive" }, "/tmp"),
 		)
 	})
-	it("resolves ID and display-name declarations and preserves only declared inputs", () => {
-		for (const playbook_id of ["capture-legacy-memory", "Capture legacy memory", "CAPTURE LEGACY MEMORY"])
-			expect(
-				expandToolArguments(
-					"run_playbook",
-					{ playbook_id, inputs: { account: literal, sources: literal, other: "@/archive" } },
-					"/tmp",
-				),
-			).toEqual({
-				playbook_id,
-				inputs: { account: literal, sources: literal, ...expandPaths({ other: "@/archive" }, "/tmp") },
-			})
-	})
+
 	it("leaves unknown playbooks on their existing path-expansion contract", () => {
 		for (const playbook_id of ["nonexistent"])
 			expect(expandToolArguments("run_playbook", { playbook_id, inputs: { prompt: "~/notes" } }, "/tmp")).toEqual(

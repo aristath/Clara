@@ -1,12 +1,8 @@
 import { randomUUID } from "node:crypto"
-import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { chatStore } from "../chat/file-store"
 import { runWithUserContext } from "../core/users"
-import { prepareAccounts } from "./accounts"
-import { resolveContextSources, validateContextSources, verifyContextSources } from "./context"
-import { saveMemory, standaloneMemory } from "./store"
-import { saveMarkdownLegacyMemory } from "./markdown-store"
+import { resolveContextSources, validateContextSources, verifyContextSources } from "./source-context"
 
 function fixture() {
 	const files = chatStore(),
@@ -87,63 +83,5 @@ describe("legacy context provenance", () => {
 			chat.metadata.meta = { privacy: { private: true } }
 		})
 		expect(() => resolveContextSources(refs, files)).toThrow(/locked/)
-	})
-	it.each([false, true])(
-		"saves contextual memory first, preserving originals and replay safety (engine=%s)",
-		async (engine) => {
-			const { files, id, account, refs, support } = fixture()
-			const args = {
-				capture_id: randomUUID(),
-				accounts: prepareAccounts({ sources: [{ session_id: id, message_id: account.id }] }, files),
-				context: resolveContextSources(refs, files),
-				metadata: {
-					title: "A book recommendation at a library workshop",
-					memory: "At a library workshop, John saw Mary’s book recommendation and borrowed it without planning ahead.",
-					people: ["John", "Mary"],
-					tags: ["library"],
-				},
-			}
-			const save = (input: typeof args) =>
-				engine
-					? saveMarkdownLegacyMemory(input, { memoryStore: { backend: "markdown" } } as never, files)
-					: Promise.resolve(saveMemory(input, files))
-			files.updateMessage(id, support.id, (row) => {
-				row.content.parts = [{ type: "text", text: "Changed before publication" }]
-			})
-			await expect(async () => save(args)).rejects.toThrow(/Context differs/)
-			files.updateMessage(id, support.id, (row) => {
-				row.content.parts = [{ type: "text", text: "We attended a library workshop. Her name is Mary." }]
-			})
-			const receipt = await save(args)
-			const content = readFileSync(receipt.path, "utf8"),
-				body = content.split("\n---\n")[1]
-			expect(standaloneMemory(body)?.text).toBe(args.metadata.memory)
-			expect(body.indexOf("## Memory")).toBeLessThan(body.indexOf("## Original accounts"))
-			expect(body).toContain(args.accounts[0].text)
-			expect(body).toContain("## Context references")
-			expect(body).not.toMatch(/Hidden speculation|Did you plan|Her name is Mary/)
-			files.delete(id)
-			expect((await save(args)).replayed).toBe(true)
-			await expect(async () => save({ ...args, capture_id: randomUUID() })).rejects.toThrow(/not found/)
-			await expect(async () =>
-				save({ ...args, metadata: { ...args.metadata, memory: "Different memory" } }),
-			).rejects.toThrow(/different/)
-		},
-	)
-	it("keeps a correction and uncertainty in caller content without adopting an assistant assumption", () => {
-		const memory =
-			"John recalls a trip with Mary, perhaps in summer 2014. He corrected Clara: it was a school trip, not a business trip. He is unsure whether John joined."
-		const saved = saveMemory({
-			capture_id: randomUUID(),
-			accounts: [
-				{
-					text: "Όχι επαγγελματικό ταξίδι, σχολική εκδρομή. Ίσως το καλοκαίρι του 2014. Δεν θυμάμαι αν ήρθε η Τζον.",
-				},
-			],
-			metadata: { title: "An uncertain school trip", memory, event_date: { description: "Perhaps summer 2014" } },
-		})
-		expect(standaloneMemory(readFileSync(saved.path, "utf8").split("\n---\n")[1])?.text).toBe(memory)
-		// Storage must preserve supplied meaning; it cannot judge semantic grounding or rewrite it.
-		expect(standaloneMemory("## Memory\n\nA heading in an old original account")).toBeUndefined()
 	})
 })

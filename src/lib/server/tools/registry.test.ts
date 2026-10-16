@@ -7,18 +7,15 @@ afterEach(() => {
 })
 
 describe("image tools", () => {
-	it("retains capture helpers for playbook execution without exposing them to the model", async () => {
-		const visible = getBuiltinToolDefinitions({ modelFacing: true }).map((tool) =>
-			tool.type === "function" ? tool.function.name : "",
+	it("retires the legacy capture tools from both discovery and execution", async () => {
+		const names = getBuiltinToolDefinitions({ modelFacing: true }).map((t) =>
+			t.type === "function" ? t.function.name : "",
 		)
 		for (const name of ["legacy_memory_prepare", "legacy_memory_store"]) {
-			expect(visible).not.toContain(name)
-			expect(getBuiltinToolCatalog().some((tool) => tool.name === name)).toBe(true)
+			expect(names).not.toContain(name)
+			expect(getBuiltinToolCatalog().some((tool) => tool.name === name)).toBe(false)
+			expect(await callBuiltinTool(name, {})).toBeNull()
 		}
-		expect(await callBuiltinTool("legacy_memory_prepare", { account: "A personal account." })).toMatchObject({
-			ok: true,
-			data: { accounts: [{ text: "A personal account." }] },
-		})
 	})
 
 	it("describes every speech argument independently, including conditional requirements", () => {

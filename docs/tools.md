@@ -130,7 +130,7 @@ execution: they return the completed result, and an explicit async override is
 rejected. The runtime advertises only `wait` for their execution mode.
 
 - `memory_record` reads selected complete records or creates, patches and deletes
-  ordinary memories. Creation saves directly without semantic deduplication.
+  memories of any category. Creation saves directly without semantic deduplication.
   Patch/delete require the hash from the record Clara inspected.
 - `memory_query` lists or searches compact candidates using structured taxonomy
   filters or lexical, semantic and hybrid ranking. Read selected IDs with
@@ -142,20 +142,20 @@ rejected. The runtime advertises only `wait` for their execution mode.
 `memory_query` defaults to 50 candidates per page, with `query.limit` from 1 to
 50 and nonnegative `query.offset` (default 0). The result puts `total`, `returned`,
 `offset`, `limit` and `next_offset` before candidate bodies. Follow `next_offset`
-with the same collection, mode, filters and limit; null means the last page.
+with the same mode, filters and limit; null means the last page.
 Earlier offsets revisit previous pages. Invalid pagination is rejected.
 
-All four tools select `collection: "normal"` (default) or `"legacy"`. The legacy
-collection is read-only through generic tools; verified accounts are saved by
-`capture-legacy-memory`. Taxonomy names are refreshed in context, while entries
-are fetched only when requested. Ranked results do not establish completeness.
-See [the engine integration](markdown-memory-engine.md#native-tools-and-model-context).
+All four tools use one configured memory collection. Filter the `memory_type`
+taxonomy for any useful value, such as `user-history`, or omit it to search all memories.
+`memory_record` optionally attaches original accounts using `source_messages`
+and optional `context_messages`; no playbook or additional model call is needed.
+Taxonomy names refresh in context; values are fetched only when requested.
+Ranked results do not establish completeness. See [user-history capture](user-history.md).
 
 Example structured query:
 
 ```json
 {
-  "collection": "normal",
   "query": {
     "all": [{ "taxonomy": "domain", "op": "eq", "value": { "type": "text", "text": "garden" } }],
     "limit": 50,
@@ -164,10 +164,12 @@ Example structured query:
 }
 ```
 
-The former six ordinary-memory tool contracts have been retired rather than
-aliased. Existing workflow definitions must use the native tools. The shared
-storage adapter remains for the memory UI, HTTP APIs, automatic recall and
-internal callers; retiring model-facing wrappers does not remove those APIs.
+All memories can be read, created, revised and deleted. Categories are optional
+and extensible; no category is assigned by default. `memory_record` reads return
+standalone text and attached originals separately. Body-only patches keep evidence;
+explicit evidence arguments replace it, and `original_account: null` clears it.
+The shared storage adapter serves the memory UI, HTTP APIs, automatic recall and
+internal callers.
 Reminders and calendar operations use the Events/Todos tools; remembered facts
 may carry typed time values.
 

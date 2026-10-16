@@ -1,6 +1,14 @@
+import type { MemoryOriginalAccount, MemoryTaxonomies } from "@clara/shared"
+
 export interface MemoryRecord {
+	hash?: string
 	id: string
 	content: string
+	title?: string
+	kind?: string
+	taxonomies?: MemoryTaxonomies
+	sources?: Record<string, unknown>[]
+	originalAccounts?: MemoryOriginalAccount[]
 	tags?: unknown
 	metadata?: unknown
 	created_at?: number | null
@@ -63,12 +71,21 @@ export type MemoryMetadata = Record<string, unknown>
 export type MemoryMetadataFilters = Record<string, string | string[] | undefined>
 
 export interface MemoryStoreInput {
+	title?: string
+	kind?: string
+	taxonomies?: MemoryTaxonomies
+	originalAccount?: string | null
 	content: string
 	tags?: string[]
 	metadata?: MemoryMetadata
 }
 
 export interface MemoryStoreUpdateInput {
+	expectedHash?: string
+	title?: string
+	kind?: string
+	taxonomies?: MemoryTaxonomies
+	originalAccount?: string | null
 	content?: string
 	tags?: string[]
 	metadata?: MemoryMetadata

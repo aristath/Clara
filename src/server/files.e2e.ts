@@ -11,7 +11,7 @@ let root: string, server: ServerType, browser: Browser, userOne: BrowserContext,
 beforeAll(async () => {
 	root = mkdtempSync(join(tmpdir(), "clara-owned-files-"))
 	for (const user of ["user-1", "user-2"]) {
-		const directory = join(root, "users", user, "legacy", "memories")
+		const directory = join(root, "users", user, "memories", "clara_memories", "records")
 		mkdirSync(directory, { recursive: true })
 		writeFileSync(join(directory, "one.md"), `# ${user} memory\n`)
 	}
@@ -61,7 +61,7 @@ it("uses the authenticated owner for listings, reads and downloads, including sp
 		expect(
 			((await listing.json()) as WorkspaceFileList).entries.map((entry: { name: string }) => entry.name),
 		).toEqual([user])
-		const path = `users/${other}/legacy/memories/one.md`
+		const path = `users/${other}/memories/clara_memories/records/one.md`
 		for (const endpoint of ["content", "raw"]) {
 			const response = await context.request.get(`/api/files/${endpoint}`, {
 				params: { path },
@@ -71,16 +71,16 @@ it("uses the authenticated owner for listings, reads and downloads, including sp
 			expect(await response.text()).not.toContain(`# ${other} memory`)
 		}
 		const own = await context.request.get("/api/files/content", {
-			params: { path: `users/${user}/legacy/memories/one.md` },
+			params: { path: `users/${user}/memories/clara_memories/records/one.md` },
 		})
 		expect(((await own.json()) as WorkspaceFileContent).readOnly).toBe(false)
 	}
 })
 
-it("opens and edits a legacy memory through the existing Files UI", async () => {
+it("opens and edits a memory in the unified collection through the existing Files UI", async () => {
 	const page = await userOne.newPage()
 	await page.goto("/app/files")
-	for (const directory of ["users", "user-1", "legacy", "memories"])
+	for (const directory of ["users", "user-1", "memories", "clara_memories", "records"])
 		await page.locator(".files-rail").getByRole("button", { name: directory, exact: true }).click()
 	await page.getByRole("row").filter({ hasText: "one.md" }).click()
 	const editor = page.getByRole("textbox", { name: "File content for one.md", exact: true })
@@ -94,13 +94,17 @@ it("opens and edits a legacy memory through the existing Files UI", async () => 
 	)
 	await page.getByRole("button", { name: "Save", exact: true }).click()
 	expect((await saved).status()).toBe(200)
-	expect(readFileSync(join(root, "users/user-1/legacy/memories/one.md"), "utf8")).toBe("Edited User-1 memory.")
-	expect(readFileSync(join(root, "users/user-2/legacy/memories/one.md"), "utf8")).toBe("# user-2 memory\n")
+	expect(readFileSync(join(root, "users/user-1/memories/clara_memories/records/one.md"), "utf8")).toBe(
+		"Edited User-1 memory.",
+	)
+	expect(readFileSync(join(root, "users/user-2/memories/clara_memories/records/one.md"), "utf8")).toBe(
+		"# user-2 memory\n",
+	)
 	await page.close()
 })
 
 it("rejects cross-profile writes and uploads and keeps identity revisions read-only", async () => {
-	const otherPath = "users/user-2/legacy/memories/one.md"
+	const otherPath = "users/user-2/memories/clara_memories/records/one.md"
 	expect(
 		(await userOne.request.put("/api/files/content", { data: { path: otherPath, content: "overwritten" } })).status(),
 	).toBe(400)
@@ -108,7 +112,7 @@ it("rejects cross-profile writes and uploads and keeps identity revisions read-o
 		(
 			await userOne.request.post("/api/files/upload", {
 				multipart: {
-					path: "users/user-2/legacy/memories",
+					path: "users/user-2/memories/clara_memories/records",
 					files: { name: "one.md", mimeType: "text/markdown", buffer: Buffer.from("overwritten") },
 				},
 			})
@@ -136,7 +140,9 @@ it("applies the same ownership rules to paired-phone file reads", async () => {
 	const { dispatchPipeRpc } = await import("$lib/server/edge/rpc")
 	const listing = await dispatchPipeRpc("user-2", "files.list", { path: "users" })
 	expect(listing).toMatchObject({ ok: true, result: { entries: [{ name: "user-2" }] } })
-	expect(await dispatchPipeRpc("user-2", "files.read", { path: "users/user-1/legacy/memories/one.md" })).toMatchObject({
+	expect(
+		await dispatchPipeRpc("user-2", "files.read", { path: "users/user-1/memories/clara_memories/records/one.md" }),
+	).toMatchObject({
 		ok: false,
 	})
 })

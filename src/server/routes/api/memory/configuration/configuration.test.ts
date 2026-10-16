@@ -39,10 +39,7 @@ it.each([undefined, "mem0", "markdown"] as const)(
 		)
 		expect(one.collections.normal).toContain("/users/configured-scope/memories/configured-collection")
 		expect(one.collections.normal).toBe(two.collections.normal)
-		expect(one.collections.legacy).toContain("/users/config-one/legacy/memory-engine")
-		expect(two.collections.legacy).toContain("/users/config-two/legacy/memory-engine")
 		expect(existsSync(one.collections.normal)).toBe(false)
-		expect(existsSync(one.collections.legacy)).toBe(false)
 		expect(one.defaults).toEqual({
 			scope: "inherited-scope",
 			collection: "inherited-collection",

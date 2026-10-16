@@ -30,6 +30,17 @@ function record(id: string, content: string, relevance: number | null): MemorySe
 }
 
 describe("Memory chat context", () => {
+	it("labels any memory categories without inventing a default", () => {
+		const history = record("h", "John recalls an event.", 0.9)
+		history.metadata = { memory_type: "user-history" }
+		const lesson = record("l", "Clara learned something useful.", 0.9)
+		lesson.metadata = { memory_type: ["lesson", "household"] }
+		const context = formatMemoryContext([history, lesson, record("u", "An unlabelled fact.", 0.9)])
+		expect(context).toContain('memory_type=["user-history"]')
+		expect(context).toContain('memory_type=["lesson","household"]')
+		expect(context).toContain("An unlabelled fact.")
+		expect(context).not.toContain("knowledge")
+	})
 	it("builds a query from recent user messages only", () => {
 		const query = buildMemoryQuery([
 			{ role: "assistant", content: "Coffee machines are often black." },

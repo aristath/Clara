@@ -47,7 +47,7 @@ const searchServer: MCPServerConfig = {
 }
 
 describe("run-scoped tool exposure", () => {
-	it("keeps verified capture helpers out of model discovery while the capture playbook remains available", async () => {
+	it("keeps retired capture helpers out of model discovery", async () => {
 		const exposure = createRunToolExposure({ mcpLease: lease({}), mcpServers: [] })
 		for (const name of ["legacy_memory_prepare", "legacy_memory_store"]) {
 			expect(inventory(exposure)).not.toContain(name)

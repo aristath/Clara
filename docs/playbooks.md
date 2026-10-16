@@ -297,7 +297,7 @@ Options are:
   Strings are inserted directly; other values are JSON serialized.
 - `outputType`: `"text"` or `"json"`.
 - `useTools`: defaults to true. Set false for a data-only prompt that must
-  neither advertise nor execute tools, such as legacy memory preparation.
+  neither advertise nor execute tools.
 - `systemPrompt`: override the helper's system prompt.
 - `temperature`: override its temperature.
 - `reasoningEffort`: override the run reasoning level for this prompt.

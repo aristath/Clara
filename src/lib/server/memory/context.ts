@@ -99,9 +99,23 @@ function formatMemoryLine(record: MemorySearchMatch): string {
 	return llmString("memory.relevant.line", {
 		memory_id: record.id,
 		relevance,
-		label: "",
+		label: memoryLabel(record),
 		content: cleanText(record.content),
 	})
+}
+
+function memoryLabel(record: MemorySearchMatch): string {
+	const values = record.taxonomies?.memory_type
+	const metadata =
+		record.metadata && typeof record.metadata === "object" ? (record.metadata as Record<string, unknown>) : {}
+	const categories = values
+		? values.flatMap((value) => (value.type === "text" && value.text ? [value.text] : []))
+		: Array.isArray(metadata.memory_type)
+			? metadata.memory_type.filter((value): value is string => typeof value === "string")
+			: typeof metadata.memory_type === "string"
+				? [metadata.memory_type]
+				: []
+	return categories.length ? ` [memory_type=${JSON.stringify(categories)}]` : ""
 }
 
 function normalizeMemoryContextConfig(settings: Settings): {
