@@ -220,6 +220,43 @@ function activitySource() {
 		)
 }
 
+describe("web transcript window", () => {
+	it("keeps expanded history while typing and resets to ten when switching sessions", async () => {
+		mocks.sessionsList.mockResolvedValue([session("a"), session("b")])
+		mocks.sessionMessages.mockImplementation((id: string) =>
+			Promise.resolve(
+				Array.from({ length: 25 }, (_, index) => ({
+					...stored(index + 1, index % 2 ? "assistant" : "user", `${id} message ${index + 1}.`),
+					session_id: id,
+				})),
+			),
+		)
+		await mount(true)
+		const rows = () => view.container.querySelectorAll(".chat-message")
+		const button = (label: string) =>
+			[...view.container.querySelectorAll<HTMLButtonElement>("button")].find(
+				(item) => item.textContent?.trim() === label,
+			)!
+		expect(rows()).toHaveLength(10)
+		expect(view.container.textContent).toContain("a message 16.")
+		expect(view.container.textContent).not.toContain("a message 1.")
+		const reads = mocks.sessionMessages.mock.calls.length
+		act(() => button("Load more").click())
+		expect(rows()).toHaveLength(20)
+		type("A draft while reading earlier messages")
+		expect(rows()).toHaveLength(20)
+		expect(mocks.sessionMessages).toHaveBeenCalledTimes(reads)
+		act(() => button("B").click())
+		await flush()
+		expect(rows()).toHaveLength(10)
+		expect(view.container.textContent).toContain("b message 16.")
+		act(() => button("A").click())
+		await flush()
+		expect(rows()).toHaveLength(10)
+		expect(view.container.textContent).toContain("a message 16.")
+	})
+})
+
 describe("chat/ChatScreen transcript continuity", () => {
 	it("shows a sent bubble before acknowledgement and never marks the old reply as streaming", async () => {
 		mocks.sessionMessages.mockResolvedValue([stored(1, "user", "old request"), stored(2, "assistant", "old reply")])

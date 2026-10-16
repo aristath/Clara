@@ -35,6 +35,12 @@ Direct `POST /api/chat` accepts required `messages` plus optional `sessionId`,
 run; without one it is ephemeral. A direct request does not provide the queue's
 receipt/idempotency contract. An already-running session returns 409.
 
+The web transcript initially mounts only the latest 10 visible messages. At the
+top, **Load more** reveals the next 10 earlier messages without moving the current
+reading position. New messages roll into the visible window; switching sessions
+resets it to the latest 10. This is a web rendering limit only: stored history,
+model context, API responses and other clients keep their existing behavior.
+
 `POST /api/chat/steer` accepts `sessionId`, `content`, and an optional retry-safe
 `requestId`, persists the user message
 immediately, and delivers it at the next active-run step boundary. The `steer`

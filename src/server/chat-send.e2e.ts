@@ -933,3 +933,71 @@ it("corrects completed assistant thinking and responses in place, survives reloa
 		await other.close()
 	}
 })
+
+it("pages the web transcript in tens, preserves reading position, and keeps full history available to model context", async () => {
+	const sessionId = await freshSession()
+	for (let number = 1; number <= 25; number++) {
+		const response = await context.request.post(`/api/sessions/${sessionId}/messages`, {
+			data: {
+				role: number % 2 ? "user" : "assistant",
+				content: textContent(
+					`Window message ${number}.\n\n${"A paragraph with a variable height. ".repeat((number % 4) + 5)}`,
+				),
+			},
+		})
+		expect(response.ok()).toBe(true)
+	}
+	const history = (await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()) as Message[]
+	await page.reload()
+	const rows = page.locator(".chat-message")
+	const viewport = page.locator(".chat-message-scroll")
+	const scrollToTop = async () => {
+		await viewport.evaluate((element) => {
+			element.scrollTop = 0
+			element.dispatchEvent(new Event("scroll"))
+		})
+	}
+	await expect.poll(() => rows.count()).toBe(10)
+	expect(await rows.first().innerText()).toContain("Window message 16.")
+	expect(await page.getByText("Window message 1.", { exact: true }).count()).toBe(0)
+	await page.getByLabel("Message", { exact: true }).fill("Draft while reading older messages")
+	for (const [first, count] of [
+		[16, 20],
+		[6, 25],
+	]) {
+		await scrollToTop()
+		const anchor = rows.filter({ hasText: `Window message ${first}.` })
+		const before = (await anchor.boundingBox())!.y
+		await page.getByRole("button", { name: "Load more", exact: true }).click()
+		await expect.poll(() => rows.count()).toBe(count)
+		expect(Math.abs((await anchor.boundingBox())!.y - before)).toBeLessThan(2)
+		expect(await page.getByLabel("Message", { exact: true }).inputValue()).toBe(
+			"Draft while reading older messages",
+		)
+	}
+	expect(await page.getByRole("button", { name: "Load more", exact: true }).count()).toBe(0)
+	expect(await (await context.request.get(`/api/sessions/${sessionId}/messages`)).json()).toEqual(history)
+	await page.screenshot({ path: "/tmp/clara-chat-window-desktop.png" })
+	await page.reload()
+	await expect.poll(() => rows.count()).toBe(10)
+	await page.setViewportSize({ width: 390, height: 844 })
+	await scrollToTop()
+	await page.screenshot({ path: "/tmp/clara-chat-window-mobile.png" })
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+	await page.setViewportSize({ width: 1280, height: 900 })
+	const before = runs.length
+	await send("Keep all earlier context")
+	await expect.poll(() => runs.length).toBe(before + 1)
+	const run = runs[before]
+	const { resolveRunMessages } = await import("$lib/server/chat/context")
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const modelHistory = runWithUserContext("user-1", () => resolveRunMessages([], sessionId))
+	expect(
+		modelHistory
+			.filter((message) => message.id !== run.run.assistantMessageId)
+			.map((message) => displayText(normalizeContent(message.content))),
+	).toEqual([...history.map((message) => displayText(message.content)), "Keep all earlier context"])
+	await expect.poll(() => rows.count()).toBe(10)
+	run.finish()
+	await expect.poll(async () => (await queued(sessionId)).messages.length).toBe(0)
+})
