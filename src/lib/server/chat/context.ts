@@ -18,7 +18,7 @@ import { createRunToolExposure, type ToolExposure } from "./tool-exposure"
 import type { Settings } from "$lib/types/settings"
 import type { ResolvedAgent } from "$lib/types/agents"
 import {
-	resolveReasoningEffort,
+	resolveChatReasoningEffort,
 	resolveWorkerReasoningEffort,
 	reasoningOptions,
 	formatLocalDateTimeWithWeekday,
@@ -79,9 +79,10 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const forcedSkill = await resolveForcedSkill(input)
 
 	const selectedEffort = parseSessionMetadata(session?.meta).reasoning_effort
-	const effectiveReasoningEffort = worker
-		? resolveWorkerReasoningEffort(settings, selectedEffort)
-		: resolveReasoningEffort(settings, selectedEffort)
+	const effectiveReasoningEffort =
+		worker && selectedEffort !== "off"
+			? resolveWorkerReasoningEffort(settings, selectedEffort)
+			: resolveChatReasoningEffort(settings, selectedEffort)
 	const effectiveTemperature = typeof input.temperature === "number" ? input.temperature : agent?.temperature
 	const planning = messages.map((message) => ({
 		message,

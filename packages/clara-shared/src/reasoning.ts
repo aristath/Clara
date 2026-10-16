@@ -21,6 +21,22 @@ export function reasoningOptions(settings: Pick<DeviceSettings, "reasoningLevels
 	return { levels, defaultEffort }
 }
 
+/** Chat offers a local off switch in addition to the configured model effort labels. */
+export function chatReasoningOptions(
+	settings: Pick<DeviceSettings, "reasoningLevels" | "defaultReasoningEffort"> = {},
+) {
+	const { levels, defaultEffort } = reasoningOptions(settings)
+	return { levels: levels.length ? ["off", ...levels.filter((level) => level !== "off")] : [], defaultEffort }
+}
+
+export function resolveChatReasoningEffort(
+	settings: Pick<DeviceSettings, "reasoningLevels" | "defaultReasoningEffort">,
+	selected: unknown,
+): string | undefined {
+	const { levels, defaultEffort } = chatReasoningOptions(settings)
+	return typeof selected === "string" && levels.includes(selected) ? selected : defaultEffort
+}
+
 export function resolveReasoningEffort(
 	settings: Pick<DeviceSettings, "reasoningLevels" | "defaultReasoningEffort">,
 	selected: unknown,

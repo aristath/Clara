@@ -356,8 +356,8 @@ describe("streamAssistantTurn", () => {
 	})
 })
 
-it.each(["low", "xhigh", "deep", undefined])(
-	"sends the configured reasoning effort verbatim to the inference request: %s",
+it.each(["off", "low", "xhigh", "deep", undefined])(
+	"maps the chat reasoning selection to the inference request: %s",
 	async (reasoningEffort) => {
 		mocks.streamLoopProtectedChatCompletion.mockReturnValue(chunkStream([]))
 		const { streamAssistantTurn } = await import("./assistant-turn")
@@ -373,7 +373,13 @@ it.each(["low", "xhigh", "deep", undefined])(
 			tokenSeq: 0,
 		})
 		const request = mocks.streamLoopProtectedChatCompletion.mock.calls.at(-1)![1] as Record<string, unknown>
-		if (reasoningEffort) expect(request.reasoning_effort).toBe(reasoningEffort)
-		else expect(request).not.toHaveProperty("reasoning_effort")
+		if (reasoningEffort === "off") {
+			expect(request.chat_template_kwargs).toEqual({ enable_thinking: false })
+			expect(request).not.toHaveProperty("reasoning_effort")
+		} else {
+			if (reasoningEffort) expect(request.reasoning_effort).toBe(reasoningEffort)
+			else expect(request).not.toHaveProperty("reasoning_effort")
+			expect(request).not.toHaveProperty("chat_template_kwargs")
+		}
 	},
 )

@@ -104,6 +104,13 @@ describe("session route", () => {
 		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ reasoning_effort: null })
 	})
 
+	it("persists off and allows switching back to a reasoning level", async () => {
+		await PUT(makeEvent({ reasoning_effort: "off" }))
+		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ reasoning_effort: "off" })
+		await PUT(makeEvent({ reasoning_effort: "low" }))
+		expect(await (await GET(makeEvent({}))).json()).toMatchObject({ reasoning_effort: "low" })
+	})
+
 	it.each(["high", "", 1, [], {}])("rejects an effort outside configured levels: %j", async (effort) => {
 		await expect(PUT(makeEvent({ reasoning_effort: effort }))).rejects.toMatchObject({ status: 400 })
 	})

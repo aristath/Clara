@@ -440,6 +440,8 @@ it("restores the chat effort on new runs and falls back when configured levels c
 	const prepare = () =>
 		prepareChatExecutionContext({ sessionId: "chat", messages: [], signal: new AbortController().signal })
 	expect((await prepare()).effectiveReasoningEffort).toBe("low")
+	mocks.sessionMeta = JSON.stringify({ reasoning_effort: "off" })
+	expect((await prepare()).effectiveReasoningEffort).toBe("off")
 	mocks.sessionMeta = JSON.stringify({ reasoning_effort: "medium" })
 	expect((await prepare()).effectiveReasoningEffort).toBe("medium")
 	vi.mocked(loadSettings).mockResolvedValueOnce({
@@ -464,6 +466,8 @@ it("restores worker-specific reasoning on continuations and uses the lowest curr
 		prepareChatExecutionContext({ sessionId: "worker", messages: [], signal: new AbortController().signal })
 	mocks.sessionMeta = JSON.stringify(worker)
 	expect((await prepare()).effectiveReasoningEffort).toBe("low")
+	mocks.sessionMeta = JSON.stringify({ ...worker, reasoning_effort: "off" })
+	expect((await prepare()).effectiveReasoningEffort).toBe("off")
 	mocks.sessionMeta = JSON.stringify({ ...worker, reasoning_effort: "medium" })
 	for (let i = 0; i < 2; i++) expect((await prepare()).effectiveReasoningEffort).toBe("medium")
 	vi.mocked(loadSettings).mockResolvedValueOnce({
