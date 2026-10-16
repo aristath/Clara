@@ -56,6 +56,8 @@ const TEMPERATURE_KEY = "clara.chatTemperature.v2"
 const CONTEXT_USAGE_KEY = "clara.chatContextUsage"
 const DEFAULT_TEMPERATURE = 0.7
 const NEW_CHAT_KEY = "pending-new-chat"
+const EMPTY_STEER_KEYS = new Set<string>()
+const EMPTY_STEER_IDS = new Set<number>()
 
 interface SessionTranscript {
 	messages: Message[]
@@ -224,8 +226,17 @@ export function ChatScreen() {
 			: streamAssistantId
 	const streamError = activeId ? (streamErrors[activeId] ?? "") : ""
 	const contextUsage = activeId ? (contextUsageByRunSession[activeId] ?? null) : null
-	const queuedSteerKeys = queuedSteerKeysBySession[activeId ?? NEW_CHAT_KEY] ?? new Set<string>()
-	const queuedSteerIds = activeId ? (queuedSteerIdsBySession[activeId] ?? new Set<number>()) : new Set<number>()
+	const queuedSteerKeys = queuedSteerKeysBySession[activeId ?? NEW_CHAT_KEY] ?? EMPTY_STEER_KEYS
+	const queuedSteerIds = activeId ? (queuedSteerIdsBySession[activeId] ?? EMPTY_STEER_IDS) : EMPTY_STEER_IDS
+	const sendingKeys = useMemo(
+		() =>
+			new Set(
+				outbox
+					.filter((item) => (item.sessionId ?? NEW_CHAT_KEY) === (activeId ?? NEW_CHAT_KEY))
+					.map((item) => item.key),
+			),
+		[outbox, activeId],
+	)
 	const messages = useMemo(
 		() =>
 			!activeSession?.locked && !activeSession?.history_error
@@ -234,7 +245,9 @@ export function ChatScreen() {
 		[activeId, activeSession?.locked, activeSession?.history_error, messagesBySession],
 	)
 
-	const selectedEditIndex = messages.findIndex((message) => message.id === editingMessageId)
+	const hasPendingJobs = useMemo(() => messages.some((message) => hasPendingToolJob(message.content)), [messages])
+	const selectedEditIndex =
+		editingMessageId === null ? -1 : messages.findIndex((message) => message.id === editingMessageId)
 	const editingIndex = selectedEditIndex >= 0 ? selectedEditIndex : null
 	const historyEditBusy = activeId !== null && historyEditSessionId === activeId
 
@@ -266,7 +279,7 @@ export function ChatScreen() {
 		enabled: Boolean(activeId && !activeSession?.locked && !activeSession?.history_error),
 		structuralSharing: false,
 		staleTime: isRunning ? Infinity : 0,
-		refetchInterval: messages.some((message) => hasPendingToolJob(message.content)) ? 5000 : false,
+		refetchInterval: hasPendingJobs ? 5000 : false,
 	})
 
 	useEffect(() => {
@@ -1479,6 +1492,7 @@ export function ChatScreen() {
 	return (
 		<div className="chat-screen">
 			<MessageList
+				sessionKey={activeId ?? NEW_CHAT_KEY}
 				messages={messages}
 				reactions={reactions}
 				isRunning={activeRunning}
@@ -1490,13 +1504,7 @@ export function ChatScreen() {
 				}
 				queuedSteerKeys={queuedSteerKeys}
 				queuedSteerIds={queuedSteerIds}
-				sendingKeys={
-					new Set(
-						outbox
-							.filter((item) => (item.sessionId ?? NEW_CHAT_KEY) === (activeId ?? NEW_CHAT_KEY))
-							.map((item) => item.key),
-					)
-				}
+				sendingKeys={sendingKeys}
 				editingIndex={editingIndex}
 				historyEditBusy={historyEditBusy}
 				editContent={editContent}

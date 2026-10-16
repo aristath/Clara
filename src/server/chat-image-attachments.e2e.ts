@@ -296,6 +296,13 @@ describe("automatic image attachments", () => {
 		} = (await response.json()) as { message: { sessionId: string } }
 		const storedImages = (await rows(sessionId)).flatMap(images)
 		expect(storedImages).toHaveLength(3)
+		await expect
+			.poll(() =>
+				page
+					.locator(".message-images img")
+					.evaluateAll((elements) => elements.map((element) => element.getAttribute("src")).sort()),
+			)
+			.toEqual(storedImages.map((image) => `/api/assets/${image.assetId}`).sort())
 		await page.getByAltText("Generated square", { exact: true }).waitFor({ state: "visible" })
 		await page.getByAltText("Edited square", { exact: true }).waitFor({ state: "visible" })
 		await page.getByAltText("Existing square", { exact: true }).waitFor({ state: "visible" })
