@@ -41,6 +41,25 @@ immediately, and delivers it at the next active-run step boundary. The `steer`
 event lists delivered IDs and the new assistant message row. Queueing a later turn
 and steering the current turn are distinct operations.
 
+## Correcting Clara's responses
+
+Completed assistant messages have an edit button. Thinking and response text use
+separate fields; **Save correction** updates the existing message without
+regenerating a reply or removing later messages. Tools, attachments, message IDs,
+timestamps, reactions, queued sends and conversation goals are preserved. Editing
+is unavailable while the conversation is running. If another client changes the
+same text before saving, the correction is rejected and the draft remains open.
+
+Corrections update the canonical Markdown conversation, so future model requests
+and chat-history retrieval use the corrected text. Thinking remains archived and
+is not automatically replayed to the model. Correcting a response does not undo
+actions already performed or rewrite separate memories created from it.
+
+`PATCH /api/sessions/:id/messages` accepts `messageId` and an `edits` array of
+`{partIndex, expectedText, text}`. Only text parts of finalized assistant messages
+can be changed. The response contains the saved transcript and reactions, using
+the same shape as explicit history replacement.
+
 ## Streaming and replay
 
 Send `X-Clara-Chat-Stream: structured` for newline-delimited JSON with

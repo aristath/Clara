@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
 	activityOpen: vi.fn<(cursor: number, signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>>(),
 	clearMessages: vi.fn(),
 	replaceMessages: vi.fn(),
+	editAssistantMessage: vi.fn(),
 }))
 vi.mock("@/client", () => ({
 	clara: {
@@ -41,6 +42,7 @@ vi.mock("@/client", () => ({
 			create: mocks.sessionCreate,
 			clearMessages: mocks.clearMessages,
 			replaceMessages: mocks.replaceMessages,
+			editAssistantMessage: mocks.editAssistantMessage,
 			messages: mocks.sessionMessages,
 			reactions: () => Promise.resolve({}),
 		},
@@ -249,7 +251,7 @@ describe("chat/ChatScreen transcript continuity", () => {
 			await Promise.resolve()
 		})
 		await flush()
-		expect(view.container.querySelector(".chat-message.assistant .chat-message-meta")).toBeNull()
+		expect(view.container.querySelector(".chat-message.assistant .mantine-Loader-root")).toBeNull()
 		expect(view.container.querySelector(".chat-message-stack")?.textContent).toContain("new request")
 	})
 
@@ -862,6 +864,79 @@ it("shows a repair error and blocks sending while other conversations remain usa
 	})
 	await flush()
 	expect(view.container.textContent).toContain("Healthy conversation")
+})
+
+describe("assistant corrections", () => {
+	function change(label: string, value: string) {
+		const field = view.container.querySelector<HTMLTextAreaElement>(`[aria-label="${label}"]`)!
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- native setter drives React input state
+		const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set
+		act(() => {
+			setter?.call(field, value)
+			field.dispatchEvent(new Event("input", { bubbles: true }))
+		})
+	}
+	function saveCorrection() {
+		act(() =>
+			[...view.container.querySelectorAll<HTMLButtonElement>("button")]
+				.find((button) => button.textContent === "Save correction")!
+				.click(),
+		)
+	}
+	it("saves both fields in place and preserves later turns without sending another prompt", async () => {
+		const rows = [
+			stored(1, "user", "question"),
+			stored(2, "assistant", "<think>wrong</think>hallucination"),
+			stored(3, "user", "later question"),
+		]
+		mocks.sessionMessages.mockResolvedValue(rows)
+		mocks.editAssistantMessage.mockImplementation(() => {
+			const messages = [rows[0], { ...rows[1], content: textContent("<think>fixed</think>correction") }, rows[2]]
+			mocks.sessionMessages.mockResolvedValue(messages)
+			return Promise.resolve({ ok: true, messages, reactions: {} })
+		})
+		await mount()
+		act(() => view.container.querySelector<HTMLButtonElement>('[aria-label="Edit response and thinking"]')!.click())
+		change("Edit thinking 1", "fixed")
+		change("Edit response 2", "correction")
+		saveCorrection()
+		await flush()
+		expect(mocks.editAssistantMessage).toHaveBeenCalledWith(
+			"a",
+			2,
+			[
+				{
+					partIndex: 0,
+					expectedText: "<think>wrong</think>hallucination",
+					text: "<think>fixed</think>correction",
+				},
+			],
+			expect.any(AbortSignal),
+		)
+		expect(view.container.querySelector('[aria-label="Edit thinking 1"]')).toBeNull()
+		expect(view.container.textContent).toContain("correction")
+		expect(view.container.textContent).toContain("later question")
+		expect(view.container.textContent).not.toContain("hallucination")
+		expect(mocks.enqueue).not.toHaveBeenCalled()
+		expect(mocks.replaceMessages).not.toHaveBeenCalled()
+	})
+	it("retains the correction draft after a conflict", async () => {
+		mocks.sessionMessages.mockResolvedValue([stored(2, "assistant", "original")])
+		mocks.editAssistantMessage.mockRejectedValue(new ClaraApiError("Response changed", 409, ""))
+		await mount()
+		act(() => view.container.querySelector<HTMLButtonElement>('[aria-label="Edit response and thinking"]')!.click())
+		change("Edit response 1", "my correction")
+		saveCorrection()
+		await flush()
+		expect(view.container.querySelector<HTMLTextAreaElement>('[aria-label="Edit response 1"]')?.value).toBe(
+			"my correction",
+		)
+		expect(
+			[...view.container.querySelectorAll<HTMLButtonElement>("button")].find(
+				(button) => button.textContent === "Save correction",
+			)?.disabled,
+		).toBe(false)
+	})
 })
 
 describe("chat history actions", () => {

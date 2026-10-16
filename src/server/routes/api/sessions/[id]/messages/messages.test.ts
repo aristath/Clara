@@ -5,6 +5,7 @@ import {
 	fixtureMessage,
 } from "../../../../../../lib/server/chat/file-test-support"
 import { chatStore } from "$lib/server/chat/file-store"
+import { markSessionPrivate } from "$lib/server/chat/privacy"
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest"
 import { errorStatus, type ChatHistoryReplacement } from "@clara/shared"
 
@@ -25,7 +26,7 @@ beforeAll(() => {
 	files = chatStore()
 })
 
-const { DELETE, GET, POST, PUT } = await import("./route")
+const { DELETE, GET, POST, PUT, PATCH } = await import("./route")
 
 it("returns the send receipt even after a queued turn finishes", async () => {
 	const response = await POST(makeEvent({ role: "user", content: "receipt request" }))
@@ -81,6 +82,9 @@ describe("messages route — bumps session.updated_at", () => {
 		expectSyncStatus(() => GET(read), 404)
 		await expect(POST(append)).rejects.toMatchObject({ status: 404 })
 		await expect(PUT(replace)).rejects.toMatchObject({ status: 404 })
+		await expect(PATCH(makeEvent({ messageId: 1, edits: [] }, "system_notifications"))).rejects.toMatchObject({
+			status: 404,
+		})
 		expectSyncStatus(() => DELETE(read), 404)
 		expect(fixtureRows(files, "system_notifications")).toEqual([])
 		files.delete("system_notifications")
@@ -150,6 +154,71 @@ describe("messages route — bumps session.updated_at", () => {
 		await GET(makeEvent())
 		const row = files.session(SESSION_ID) as { updated_at: number }
 		expect(row.updated_at).toBe(1000)
+	})
+})
+
+describe("assistant response corrections", () => {
+	it("rejects corrections to locked conversations", async () => {
+		const messageId = fixtureMessage(files, SESSION_ID, "assistant", "private response", 1001)
+		markSessionPrivate(SESSION_ID, "test-password")
+		await expect(
+			PATCH(
+				makeEvent({ messageId, edits: [{ partIndex: 0, expectedText: "private response", text: "changed" }] }),
+			),
+		).rejects.toMatchObject({ status: 423 })
+	})
+	it("returns the canonical corrected transcript without replacing later messages", async () => {
+		const id = fixtureMessage(files, SESSION_ID, "assistant", "<think>old</think>wrong", 1001)
+		const later = fixtureMessage(files, SESSION_ID, "user", "later", 1002)
+		const response = await PATCH(
+			makeEvent({
+				messageId: id,
+				edits: [{ partIndex: 0, expectedText: "<think>old</think>wrong", text: "<think>fixed</think>correct" }],
+			}),
+		)
+		expect(response.status).toBe(200)
+		const saved = (await response.json()) as ChatHistoryReplacement
+		expect(saved.messages.map((row) => row.id)).toEqual([id, later])
+		expect(saved.messages[0].content.parts).toEqual([{ type: "text", text: "<think>fixed</think>correct" }])
+	})
+	it.each([
+		{},
+		{ messageId: -1, edits: [] },
+		{ messageId: 1, edits: [] },
+		{ messageId: 1, edits: [null] },
+		{ messageId: 1, edits: [{ partIndex: -1, text: "x", expectedText: "x" }] },
+		{ messageId: 1, edits: [{ partIndex: 0, text: 1, expectedText: "x" }] },
+		{ messageId: 1, edits: [{ partIndex: 0, text: "x" }] },
+		{
+			messageId: 1,
+			edits: [
+				{ partIndex: 0, text: "x", expectedText: "x" },
+				{ partIndex: 0, text: "y", expectedText: "x" },
+			],
+		},
+	])("rejects malformed edits: %j", async (body) => {
+		await expect(PATCH(makeEvent(body))).rejects.toMatchObject({ status: 400 })
+	})
+	it("rejects non-assistant, unfinished, foreign and non-text targets", async () => {
+		const user = fixtureMessage(files, SESSION_ID, "user", "user", 1001)
+		const unfinished = fixtureMessage(files, SESSION_ID, "assistant", "unfinished", 1002, "streaming")
+		const tool = fixtureMessage(
+			files,
+			SESSION_ID,
+			"assistant",
+			JSON.stringify({ version: 2, parts: [{ type: "tool_result", id: "call", name: "tool", result: "keep" }] }),
+			1003,
+		)
+		for (const [messageId, status] of [
+			[user, 400],
+			[unfinished, 409],
+			[tool, 409],
+			[999999, 404],
+		]) {
+			await expect(
+				PATCH(makeEvent({ messageId, edits: [{ partIndex: 0, expectedText: "keep", text: "changed" }] })),
+			).rejects.toMatchObject({ status })
+		}
 	})
 })
 

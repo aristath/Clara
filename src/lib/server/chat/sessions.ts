@@ -15,10 +15,12 @@ import { lockSession, publicSessionPrivacy, sessionIsLocked, SessionLockedError,
 import { isSystemNotificationsSession } from "../notifications/constants"
 import { isInternalSessionMetadata, isAutonomySessionMetadata } from "./internal-sessions"
 import { chatVoiceSettings } from "./voice-settings"
-import type { VoiceListeningMode } from "@clara/shared"
+import type { AssistantTextEdit, VoiceListeningMode } from "@clara/shared"
 import { sessionAdvancedToolsEnabled } from "./advanced-tools"
 import { sessionGoalStore } from "./goals"
 import { abortChatRun, getActiveOrRecentChatRun } from "./run-state"
+import { emitActivity } from "../observability/activity"
+import { currentUserId } from "../core/users"
 export interface SessionRow {
 	id: string
 	name: string
@@ -273,6 +275,30 @@ export function deleteChatMessages(sessionId: string): boolean {
 		chat.metadata.updated_at = Date.now()
 	})
 	cancelGoalJobs(jobs)
+	return true
+}
+
+/** Correct finalized assistant text in place; keep subsequent turns, jobs and goal state. */
+export function editAssistantMessage(sessionId: string, messageId: number, edits: AssistantTextEdit[]): boolean {
+	if (!requireUnlockedChatSession(sessionId)) return false
+	if (hasRunningChatRun(sessionId)) error(409, "Stop the active reply before editing this conversation")
+	const store = chatStore()
+	const message = store.read(sessionId)?.messages.find((row) => row.id === messageId && row.kind !== "summary")
+	if (!message) return false
+	if (message.role !== "assistant") error(400, "Only Clara's responses can be corrected")
+	if (message.state !== "final") error(409, "Wait for the response to finish before editing it")
+	for (const edit of edits) {
+		const part = message.content.parts[edit.partIndex]
+		if (part?.type !== "text" || part.text !== edit.expectedText)
+			error(409, "Response changed; reopen the editor before saving your correction")
+	}
+	store.updateMessage(sessionId, messageId, (row) => {
+		for (const edit of edits) {
+			const part = row.content.parts[edit.partIndex]
+			if (part.type === "text") part.text = edit.text
+		}
+	})
+	emitActivity({ type: "chat.message.updated", userId: currentUserId(), sessionId, messageId })
 	return true
 }
 function stopConversationGoal(sessionId: string): string[] {

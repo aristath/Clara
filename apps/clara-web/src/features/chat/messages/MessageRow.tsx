@@ -7,6 +7,7 @@ import {
 	type LocalChatMessage,
 	type ReactionType,
 	type ToolResultPart,
+	type AssistantTextEdit,
 } from "@clara/shared"
 import { Check, Pencil, Undo2 } from "lucide-react"
 import { useMemo } from "react"
@@ -17,6 +18,7 @@ import { MessageAudio } from "./MessageAudio"
 import { MessageImages } from "./MessageImages"
 import { ReactionRow } from "./ReactionRow"
 import { StructuredToolParts, toolCallStatus } from "./StructuredToolParts"
+import { AssistantMessageEditor } from "./AssistantMessageEditor"
 
 export interface MessageRowProps {
 	message: LocalChatMessage
@@ -32,6 +34,7 @@ export interface MessageRowProps {
 	onEditContentChange: (value: string) => void
 	onStartEdit: () => void
 	onSaveEdit: () => void
+	onSaveAssistantEdit?: (edits: AssistantTextEdit[]) => void
 	onRevert: () => void
 	onCancelEdit: () => void
 	onReact: (type: ReactionType) => void
@@ -51,6 +54,7 @@ export function MessageRow({
 	onEditContentChange,
 	onStartEdit,
 	onSaveEdit,
+	onSaveAssistantEdit,
 	onRevert,
 	onCancelEdit,
 	onReact,
@@ -72,6 +76,18 @@ export function MessageRow({
 	)
 	const images = content.parts.filter((part): part is ImagePart => part.type === "image")
 	const hasExternalContext = content.parts.some((part) => part.type === "external_context")
+	const userEditable = editable && message.role === "user"
+
+	if (message.role === "assistant" && editing && onSaveAssistantEdit) {
+		return (
+			<AssistantMessageEditor
+				message={message}
+				busy={historyEditBusy}
+				onSave={onSaveAssistantEdit}
+				onCancel={onCancelEdit}
+			/>
+		)
+	}
 
 	if (message.role === "user" && editing) {
 		return (
@@ -123,23 +139,28 @@ export function MessageRow({
 						<span className="chat-message-queued">{sending ? "sending" : "queued"}</span>
 					) : null}
 					{editable ? (
-						<IconButton aria-label="Edit and resend" size="sm" variant="subtle" onClick={onStartEdit}>
+						<IconButton
+							aria-label={message.role === "assistant" ? "Edit response and thinking" : "Edit and resend"}
+							size="sm"
+							variant="subtle"
+							onClick={onStartEdit}
+						>
 							<Pencil size={14} />
 						</IconButton>
 					) : null}
 				</div>
 			) : null}
 			<div
-				onClick={editable ? onStartEdit : undefined}
+				onClick={userEditable ? onStartEdit : undefined}
 				onKeyDown={
-					editable
+					userEditable
 						? (event) => {
 								if (event.key === "Enter") onStartEdit()
 							}
 						: undefined
 				}
-				role={editable ? "button" : undefined}
-				tabIndex={editable ? 0 : undefined}
+				role={userEditable ? "button" : undefined}
+				tabIndex={userEditable ? 0 : undefined}
 				className="chat-message-content"
 			>
 				{content.parts.map((part, index) => {
