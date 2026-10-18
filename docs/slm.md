@@ -107,6 +107,10 @@ Memory records are composed by the conversation model and written deterministica
 through the [memory tools](memory.md); saving a memory does not call this SLM or
 launch a second main-model summarization.
 
+[Chat compaction](chat-compaction.md) also uses the configured `slm` alias for
+best-effort shortening and ordinary-language fallback verification. It runs
+incrementally in the background; model failures preserve original context.
+
 ## Calling from a playbook
 
 ```javascript

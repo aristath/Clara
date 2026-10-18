@@ -206,8 +206,11 @@ tool calls/results stay paired. Reasoning remains archived and is excluded from
 normal replay. An essential-input overflow fails explicitly rather than deleting
 the current request. Retained messages are selected before image bytes are loaded.
 
-There are no generated summaries, context snapshots, chat embeddings or compaction
-jobs. The archive is unchanged by context selection. `chat_read_file`,
+[Per-message compaction](chat-compaction.md) prepares a separate context view in
+the background: ten recent transcript messages stay full, while older prepared
+entries carry compact text and explicit activity markers. This selection precedes
+the token-budget check. There are no running-blob summaries or chat embeddings.
+The archive is unchanged by context selection. `chat_read_file`,
 `chat_search_files`, `chat_list_files` and `chat_write_file` operate only inside the
 owning user's chats directory. Reads and searches enforce private-chat locks;
 edits require a matching file hash and an inactive conversation. Complete tool

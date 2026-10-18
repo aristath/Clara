@@ -77,8 +77,10 @@ opens operational schema groups. Execution uses its exact selected binding.
 parts and indexed stream events. Its typed subscription feeds Pipe directly;
 [run-stream.ts](../src/lib/server/chat/run-stream.ts) adapts the same events to
 HTTP NDJSON or the compatible plaintext format. Disconnecting a client detaches its stream;
-explicit cancellation stops the run. Rolling context drops the oldest exchanges from model input
-while preserving every original message in the conversation file. See [chat](chat.md).
+explicit cancellation stops the run. [Per-message compaction](chat-compaction.md)
+keeps ten recent transcript messages full and substitutes derived older entries
+before rolling context applies the token budget. Every original message stays
+in the conversation file. See [chat](chat.md).
 
 ## Clients and shared contracts
 

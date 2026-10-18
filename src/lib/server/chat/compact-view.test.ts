@@ -1,0 +1,132 @@
+import { readFileSync, existsSync, writeFileSync, statSync } from "node:fs"
+import { describe, expect, it } from "vitest"
+import {
+	compactContextMessages,
+	compactRecordPath,
+	readCompactRecord,
+	writeCompactRecord,
+	compactSegments,
+} from "./compact-view"
+import { compactMessage } from "./compaction"
+import { FileChatStore } from "./file-store"
+import { testChatFiles, fixtureSession, fixtureMessage } from "./file-test-support"
+import { toPlanningWireMessages, toWireMessages } from "./messages"
+import { readChatMessages } from "../tools/chat"
+import { rollingContext } from "./rolling-context"
+
+async function prepare(files: FileChatStore, id: number) {
+	const message = files.messages("chat").find((m) => m.id === id)!
+	const record = await compactMessage(
+		message,
+		{
+			compress: () => Promise.resolve("Short."),
+			slm: () => Promise.resolve({ output: "Short.", finish_reason: "stop" }),
+		},
+		new AbortController().signal,
+	)
+	writeCompactRecord(files.directory, "chat", record)
+	return record
+}
+
+describe("derived context view", () => {
+	it("preserves the literal archive, UI rows, and source retrieval while switching only older transcript messages", async () => {
+		const files = testChatFiles()
+		fixtureSession(files, "chat")
+		const source = "An original visible message with enough detail to shorten substantially. ".repeat(8)
+		const first = fixtureMessage(files, "chat", "assistant", {
+			parts: [
+				{ type: "text", text: "<think>archived reasoning</think>" + source },
+				{ type: "tool_call", id: "call1", name: "inspect", args: { important: "raw args" } },
+				{ type: "tool_result", id: "call1", name: "inspect", result: "raw result" },
+				{ type: "image", assetId: "image1", filename: "picture.png", mimeType: "image/png" },
+			],
+		})
+		for (let i = 0; i < 10; i++) fixtureMessage(files, "chat", i % 2 ? "assistant" : "user", source)
+		const before = readFileSync(files.path("chat"), "utf8")
+		const rows = files.messages("chat")
+		await prepare(files, first)
+		const selected = compactContextMessages(rows, files.directory, "chat")
+		expect(selected.slice(1)).toEqual(rows.slice(1))
+		for (const wire of [
+			toPlanningWireMessages(selected[0], { sessionId: "chat" }),
+			await toWireMessages(selected[0], { sessionId: "chat" }),
+		]) {
+			expect(wire).toHaveLength(1)
+			expect(wire[0].content).toMatch(/^\[COMPACTED\]\n\[clara_source session_id="chat" message_id=/)
+			expect(wire[0].content).toContain('[TOOL CALL COMPACTED: inspect; call_id="call1"]')
+			expect(wire[0].content).toContain('[TOOL RESULT COMPACTED: inspect; call_id="call1"]')
+			expect(wire[0].content).toContain("image1")
+			expect(wire[0].content).not.toContain("raw result")
+		}
+		expect(files.messages("chat")).toEqual(rows)
+		expect(readFileSync(files.path("chat"), "utf8")).toBe(before)
+		const recalled = readChatMessages(
+			{ message_ids: [first], include_archived: true },
+			{ sessionId: "chat" },
+			files,
+		)
+		expect(recalled.text).toContain(source.trim())
+		expect(recalled.text).toContain("raw args")
+		expect(recalled.text).toContain("archived reasoning")
+		expect(statSync(compactRecordPath(files.directory, "chat", first)).mode & 0o777).toBe(0o600)
+	})
+	it("uses the full representation until prepared, counts transcript rows before tool expansion, and survives restart", async () => {
+		const files = testChatFiles()
+		fixtureSession(files, "chat")
+		const id = fixtureMessage(files, "chat", "user", "Long original message. ".repeat(15))
+		for (let i = 0; i < 9; i++)
+			fixtureMessage(files, "chat", "assistant", {
+				parts: [
+					{ type: "tool_call", id: `c${i}`, name: "inspect", args: {} },
+					{ type: "tool_result", id: `c${i}`, name: "inspect", result: "result" },
+				],
+			})
+		await prepare(files, id)
+		expect(compactContextMessages(files.messages("chat"), files.directory, "chat")).toEqual(files.messages("chat"))
+		fixtureMessage(files, "chat", "user", "latest")
+		const restarted = new FileChatStore(files.directory)
+		expect(compactContextMessages(restarted.messages("chat"), files.directory, "chat")[0].content).toBe("Short.")
+		const unavailable = compactContextMessages(restarted.messages("chat"), files.directory, "other")
+		expect(unavailable).toEqual(files.messages("chat"))
+	})
+	it("invalidates edits and deletes derived content with either individual or whole-chat deletion", async () => {
+		const files = testChatFiles()
+		fixtureSession(files, "chat")
+		const id = fixtureMessage(files, "chat", "user", "original message ".repeat(12))
+		await prepare(files, id)
+		files.updateMessage("chat", id, (m) => {
+			m.content.parts = [{ type: "text", text: "edited source" }]
+		})
+		expect(existsSync(compactRecordPath(files.directory, "chat", id))).toBe(false)
+		await prepare(files, id)
+		files.deleteMessage("chat", id)
+		expect(existsSync(compactRecordPath(files.directory, "chat", id))).toBe(false)
+		const next = fixtureMessage(files, "chat", "user", "new message ".repeat(12))
+		await prepare(files, next)
+		files.delete("chat")
+		expect(existsSync(compactRecordPath(files.directory, "chat"))).toBe(false)
+	})
+	it("treats damaged and stale copies as unavailable and permits safe context budget eviction", async () => {
+		const files = testChatFiles()
+		fixtureSession(files, "chat")
+		const id = fixtureMessage(files, "chat", "user", "source ".repeat(100))
+		await prepare(files, id)
+		writeFileSync(compactRecordPath(files.directory, "chat", id), "{damaged")
+		expect(readCompactRecord(files.directory, "chat", files.messages("chat")[0])).toBeNull()
+		const old = { role: "user" as const, content: "[COMPACTED]\n" + "old ".repeat(200) }
+		const latest = { role: "user" as const, content: "Current request" }
+		const selected = rollingContext([{ role: "system", content: "Instructions" }, old, latest], { tokenLimit: 300 })
+		expect(selected.omittedMessages).toBe(1)
+		expect(selected.messages).toContainEqual(latest)
+	})
+	it("keeps user examples literal and strips legacy assistant traces with position markers", () => {
+		const text =
+			"Before<!-- clara-tool-trace:start -->\nTool call: `search`\nsecret<!-- clara-tool-trace:end -->After"
+		expect(compactSegments({ role: "user", content: text })).toEqual([{ type: "text", text }])
+		expect(compactSegments({ role: "assistant", content: text })).toEqual([
+			{ type: "text", text: "Before" },
+			{ type: "marker", text: "[TOOL CALL COMPACTED: search]" },
+			{ type: "text", text: "After" },
+		])
+	})
+})

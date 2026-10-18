@@ -12,6 +12,7 @@ export function withoutMessageReference(message: Message): Message {
 export interface MessageReference {
 	sessionId: string
 	messageId: number
+	compacted?: boolean
 }
 
 /** Remove archived reasoning from the model projection; the transcript is unchanged. */
@@ -41,7 +42,7 @@ export function withMessageReference(message: Message, reference?: MessageRefere
 		(visible.content === null || (typeof visible.content === "string" && !visible.content.trim()))
 	)
 		return null
-	const header = `[clara_source session_id=${JSON.stringify(reference.sessionId)} message_id=${reference.messageId}]\n`
+	const header = `${reference.compacted ? "[COMPACTED]\n" : ""}[clara_source session_id=${JSON.stringify(reference.sessionId)} message_id=${reference.messageId}]\n`
 	const projected = {
 		...visible,
 		content: Array.isArray(visible.content)
