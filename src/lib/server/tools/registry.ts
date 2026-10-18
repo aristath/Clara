@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import { presenceTools } from "./presence"
 import { shortcodeTools } from "./shortcodes"
 import { automationTools } from "./automations"
 import { eventTools } from "./events"
@@ -46,6 +47,7 @@ export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types
 
 const tools: BuiltinTool[] = [
 	...shortcodeTools,
+	...presenceTools,
 	...loopTools,
 	...toolJobTools,
 	...filesystemTools,
@@ -85,6 +87,8 @@ const toolByName = buildToolIndex(tools)
 
 const toolCategories: Record<string, string> = {
 	shortcode_recipes: "Shortcodes",
+	presence_write: "Presence",
+	presence_read: "Presence",
 	foreach: "Loops",
 	call_slm: "Models",
 	repeat: "Loops",

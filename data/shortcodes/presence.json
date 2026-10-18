@@ -1,0 +1,10 @@
+{
+	"description": "Carry my private inner state across conversations and autonomous runs. Write when something shifts; not every message. Read presence.md for examples and receipts.",
+	"enabled": true,
+	"has_content": true,
+	"show_content": false,
+	"props": {},
+	"tool_call": "presence_write",
+	"tool_call_args": { "text": "$content" },
+	"examples": ["<presence>I feel settled and curious about what comes next.</presence>"]
+}

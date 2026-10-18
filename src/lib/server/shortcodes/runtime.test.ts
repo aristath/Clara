@@ -1,7 +1,11 @@
+import presenceRecipe from "../../../../data/shortcodes/presence.json"
+import { presenceStore, PresenceStore } from "../presence/store"
+import { roomContext } from "../presence/context"
+import { runWithUserContext } from "../core/users"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createRunToolExposure } from "../chat/tool-exposure"
 import { chatStore } from "../chat/file-store"
-import { fixtureSession } from "../chat/file-test-support"
+import { fixtureSession, fixtureSessionChange } from "../chat/file-test-support"
 import { createPersistentChatRun, finishRun } from "../chat/run-state"
 import { executeShortcode } from "./runtime"
 import { validateRecipe } from "./recipes"
@@ -247,5 +251,102 @@ describe("shortcode execution through real tools and persisted chat", () => {
 		expect(reopened.get(row.id)?.status).toBe("unknown")
 		expect(reopened.get(row.id)?.result?.text).toContain("unknown")
 		expect(executed).toBe(0)
+	})
+})
+
+describe("presence recipe through the shared runtime", () => {
+	it.each(["conversation", "generic autonomy", "user autonomy"])(
+		"writes private presence in %s and can read it from another conversation",
+		async (kind) => {
+			await runWithUserContext(kind === "generic autonomy" ? "clara" : "user-1", async () => {
+				const input = context()
+				if (kind !== "conversation")
+					fixtureSessionChange(chatStore(), input.run.sessionId, {
+						meta: {
+							system: {
+								kind: "autonomy",
+								autonomyKind: kind === "generic autonomy" ? "generic" : "user",
+								ownerUserId: "user-1",
+							},
+						},
+					})
+				const before = presenceStore().list(100).entries.length
+				const recipe = validateRecipe("presence", presenceRecipe)
+				const values: ShortcodeInvocation[] = [],
+					visible: string[] = []
+				const parser = new ShortcodeParser(
+					[{ recipe, revision: "installed" }],
+					(text) => visible.push(text),
+					(value) => values.push(value),
+				)
+				parser.push(
+					"A reply. <presence>Verification entry: presence integration " + kind + ".</presence> Done.",
+				)
+				parser.finish()
+				expect(values).toHaveLength(1)
+				const receipts = await executeShortcode(values[0], input)
+				expect(
+					receipts.some(
+						(r) =>
+							r.role === "tool" &&
+							(typeof r.content === "string" ? r.content : "").includes("Presence saved"),
+					),
+				).toBe(true)
+				expect(visible.join("")).not.toContain("Verification entry")
+				expect(await roomContext()).toContain("Verification entry: presence integration " + kind)
+				await executeShortcode(values[0], input)
+				expect(presenceStore().list(100).entries).toHaveLength(before + 1)
+				const original = presenceStore().list(1).entries[0]
+				const read = await runWithUserContext("user-1", () =>
+					callBuiltinTool("presence_read", { id: original.id }),
+				)
+				expect(typeof read === "object" && read?.data?.entry).toEqual(original)
+				// A recovered detached execution receives the same stable invocation identity.
+				const replay = await callBuiltinTool(
+					"presence_write",
+					{ text: values[0].content },
+					{
+						invocationId: `${input.run.id}:${input.run.streamEvents.find((e) => e.type === "tool_call")!.id}`,
+					},
+				)
+				expect(typeof replay === "object" && replay?.data?.entry).toEqual(original)
+				finishRun(input.run, "done")
+			})
+		},
+	)
+	it("does not execute quoted, code or historical examples and reports a failed write", async () => {
+		const recipe = validateRecipe("presence", presenceRecipe),
+			invocations: ShortcodeInvocation[] = []
+		const parser = new ShortcodeParser(
+			[{ recipe, revision: "installed" }],
+			() => undefined,
+			(v) => invocations.push(v),
+		)
+		parser.push('`<presence>code</presence>`\n> <presence>blockquote</presence>\n"<presence>quoted</presence>"\n')
+		parser.finish()
+		expect(invocations).toHaveLength(0)
+		const input = context(),
+			values: ShortcodeInvocation[] = []
+		const active = new ShortcodeParser(
+			[{ recipe, revision: "installed" }],
+			() => undefined,
+			(v) => values.push(v),
+		)
+		active.push("<presence>Verification entry: failing write.</presence>")
+		active.finish()
+		vi.spyOn(PresenceStore.prototype, "write").mockImplementationOnce(() => {
+			throw new Error("Storage unavailable")
+		})
+		const receipts = await executeShortcode(values[0], input)
+		expect(
+			receipts.some(
+				(r) =>
+					r.role === "tool" &&
+					(typeof r.content === "string" ? r.content : "").includes("Storage unavailable"),
+			),
+		).toBe(true)
+		expect(input.run.streamEvents.some((e) => e.type === "tool_result" && e.isError)).toBe(true)
+		vi.restoreAllMocks()
+		finishRun(input.run, "done")
 	})
 })

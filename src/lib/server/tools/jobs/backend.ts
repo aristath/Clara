@@ -59,6 +59,7 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 	const skills = await listSkills()
 	const result = await callBuiltinTool(job.name, job.args, {
 		profile: job.owner.profile,
+		invocationId: `${job.owner.runId}:${job.callId}`,
 		reasoningLevels: reasoningOptions(settings).levels,
 		signal,
 		sessionId: job.owner.sessionId,
