@@ -1,3 +1,5 @@
+import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
+import { executeShortcode } from "../shortcodes/runtime"
 import { toolInventoryMessage } from "./tool-exposure"
 import { rollingContext } from "./rolling-context"
 import { chatStore } from "./file-store"
@@ -143,9 +145,15 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				: message,
 		)
 		const systemHeader = systemMessages.find((message) => message.role === "system")
-		const staticHeader = systemHeader?.content
+		let staticHeader = systemHeader?.content
+		let shortcodeSnapshot = loadShortcodeSnapshot(toolExposure?.availableDefinitions?.() ?? [])
+		let shortcodePrompt = context.shortcodePrompt
 		const refreshWorkingContext = async () => {
 			if (!systemHeader || staticHeader === undefined) return
+			shortcodeSnapshot = loadShortcodeSnapshot(toolExposure?.availableDefinitions?.() ?? [])
+			if (typeof staticHeader === "string" && shortcodePrompt)
+				staticHeader = staticHeader.replace(shortcodePrompt, () => shortcodeSnapshot.instructions)
+			shortcodePrompt = shortcodeSnapshot.instructions
 			const inventory = toolExposure?.availableToolNames
 				? (toolInventoryMessage(toolExposure).content as string)
 				: ""
@@ -378,6 +386,17 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			try {
 				run.phase = "responding"
 				turn = await streamAssistantTurn({
+					shortcodes: shortcodeSnapshot.recipes,
+					onShortcode: (invocation) =>
+						executeShortcode(invocation, {
+							run,
+							requestIndex,
+							workspace,
+							toolExposure,
+							maxContextBytes: resultContextBudget(activeContextWindow),
+							acceptedJobIds: [...acceptedJobIds],
+							continuation: { ...context.continuation, agentId, temperature, maxTokens },
+						}),
 					run,
 					client,
 					requestIndex,
@@ -402,9 +421,15 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				}
 				throw error
 			}
-			toolExposure?.completeStep?.(
-				turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
-			)
+			toolExposure?.completeStep?.([
+				...turn.toolCalls.flatMap((call) => (call.function?.name ? [call.function.name] : [])),
+				...(turn.shortcodeToolNames ?? []),
+			])
+			if (turn.shortcodeMessages?.length) {
+				currentMessages.push(...turn.shortcodeMessages)
+				executedToolCalls = true
+				goalCorrectionPending = false
+			}
 			acknowledgeToolJobFailures(pendingFailureIds, run.id)
 			const observations = currentMessages.flatMap((message) =>
 				(message.role === "tool" || pendingTransientMessages.includes(message)) &&

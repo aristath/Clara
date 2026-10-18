@@ -339,6 +339,10 @@ function assistantWireMessages(
 
 	for (let index = 0; index < content.parts.length; index += 1) {
 		const part = content.parts[index]
+		if (part.type === "tool_call" && part.shortcode)
+			pendingText +=
+				part.shortcode.raw +
+				(part.shortcode.notes.length ? `\nShortcode recovery: ${part.shortcode.notes.join("; ")}\n` : "")
 		if (part.type === "text") {
 			pendingText += stripToolAnnotations(part.text)
 			continue

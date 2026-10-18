@@ -223,7 +223,8 @@ beforeAll(async () => {
 		server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
 	baseURL = `http://127.0.0.1:${port}`
-	browser = await chromium.launch({ headless: true })
+	// Media clocks must not depend on the workstation audio server.
+	browser = await chromium.launch({ headless: true, args: ["--disable-audio-output"] })
 	context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 1000 } })
 	expect((await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })).ok()).toBe(true)
 	page = await context.newPage()

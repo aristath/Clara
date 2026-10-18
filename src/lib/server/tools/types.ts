@@ -34,6 +34,7 @@ export interface AgentRunOpts {
 }
 
 export interface ToolContext {
+	profile?: ToolPermissionProfileId
 	/** Folder-task identity for the original direct-tool contracts. */
 	playbookId?: string
 	/** Runtime-owned idempotency and resume settings for immediate goal tools. */

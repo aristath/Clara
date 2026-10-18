@@ -332,3 +332,9 @@ The MCP pool owns one leased connection generation per configured server. Title-
 Unavailable configured MCP parents remain visible with a safe status and reason such as `authentication_failed`, `connection_refused`, or `timeout`. Exploring or directly revealing one retries that server every time; healthy servers are unaffected. Raw connection messages and credentials are not placed in model context.
 
 Execution uses the binding selected during discovery, so a built-in and an MCP child cannot accidentally route through each other's registry.
+
+## Inline shortcodes
+
+Clara can define her own response elements with JSON files in `@/shortcodes/`.
+See [Inline shortcodes](shortcodes.md) for recipe management, defaults, recovery,
+and execution receipts.

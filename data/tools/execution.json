@@ -1021,6 +1021,11 @@
 	"set_status": {
 		"mode": "async"
 	},
+	"shortcode_recipes": {
+		"mode": "wait",
+		"waitOnly": true,
+		"resource": "shortcodes"
+	},
 	"spawn_agent": {
 		"mode": "conditional"
 	},

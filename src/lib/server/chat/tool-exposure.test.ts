@@ -841,3 +841,21 @@ describe("run-scoped tool exposure", () => {
 		await expect(exposure.execute("web_search", {})).rejects.toThrow("not available")
 	})
 })
+
+it("preloads recipe management only for runtimes that execute shortcodes and respects denial", () => {
+	const exposure = createRunToolExposure({ shortcodesEnabled: true, mcpLease: lease({}), mcpServers: [] })
+	expect(names(exposure.visibleTools())).toEqual(["tool_search", "shortcode_recipes"])
+	const denied = createRunToolExposure({
+		shortcodesEnabled: true,
+		mcpLease: lease({}),
+		mcpServers: [],
+		permissionScope: {
+			profile: "chat",
+			settings: {
+				toolPermissions: { profiles: { chat: { default: "allow", tools: { shortcode_recipes: "deny" } } } },
+			},
+		},
+	})
+	expect(names(denied.visibleTools())).toEqual(["tool_search"])
+	expect(names(denied.availableDefinitions!())).not.toContain("shortcode_recipes")
+})

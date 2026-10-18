@@ -5,6 +5,22 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DisplayContentTest {
+ @Test
+ fun `server interpreted shortcodes render ordinary text and assets without exposing markup`() {
+  val call = """{"type":"tool_call","id":"sc-1","name":"generate_higgs_speech","args":{"text":"Hello"},"shortcode":{"name":"say","revision":"v1","raw":"<say>Hello</say>","notes":[]}}"""
+  val text = """{"type":"text","text":"Hello"}"""
+  val audio = """{"type":"audio","assetId":"speech-sc","filename":"clara.wav","mimeType":"audio/wav","transcript":"Hello"}"""
+  val content = """{"version":2,"parts":[$call,$text,$audio]}"""
+  val history = DisplayContent.render(content)
+  assertEquals("Hello", history.text)
+  assertEquals(1, history.parts.filterIsInstance<ChatPart.Audio>().size)
+  val stream = BufferedChatStream(startedAt = 1_000)
+  listOf(call,text,audio).forEachIndexed { index, value ->
+   stream.append(index.toLong(), kotlinx.serialization.json.Json.parseToJsonElement(value) as kotlinx.serialization.json.JsonObject)
+  }
+  assertEquals(history, DisplayContent.render(stream.content()))
+ }
+
 	@Test
 	fun `generated videos survive history and live stream rendering`() {
 		val video = """{"type":"video","assetId":"video-1","filename":"video.mp4","mimeType":"video/mp4"}"""

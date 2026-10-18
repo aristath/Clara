@@ -186,7 +186,7 @@ beforeAll(async () => {
 		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
 	})
 	baseURL = `http://127.0.0.1:${port}`
-	browser = await chromium.launch({ headless: true, args: ["--mute-audio"] })
+	browser = await chromium.launch({ headless: true, args: ["--mute-audio", "--disable-audio-output"] })
 	context = await browser.newContext({ baseURL })
 	const login = await context.request.post("/api/auth/login", { data: { userId: "user-1", pin: "0000" } })
 	expect(login.ok()).toBe(true)

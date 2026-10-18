@@ -1,0 +1,166 @@
+# Inline shortcodes
+
+Shortcodes let Clara request actions while writing a response. One shared
+interpreter maps editable JSON recipes to existing tools or playbooks. Adding a
+name never requires changing a parser switch, UI component, or prompt template.
+
+## Your recipe files
+
+Definitions belong to Clara, outside the Core checkout: `@/shortcodes/`, which
+expands to `~/.clara/shortcodes/`. Each `NAME.json` defines `<NAME>`. Direct file
+edits and new files are read on the next model generation without a rebuild or
+restart. Invalid files appear as diagnostics in Clara's instructions; other
+recipes continue working. Removing a file removes the shortcode next generation.
+
+Use the ordinary `shortcode_recipes` tool to list, read, validate, save, enable,
+disable, delete, inspect history, and restore definitions. It is available from
+the beginning of chat runs, subject to normal tool permissions. The tool returns
+the complete definition and its revision. Read before editing and pass that
+`expected_revision` to avoid overwriting a concurrent change. Use `"missing"` to
+create only. Omitting the check allows an intentional unconditional write.
+
+Saving/deleting through the tool preserves prior files in
+`@/shortcodes/.history/NAME/REVISION.json`. Use `history`, then `restore` with the
+chosen `revision`. Direct file edits are authoritative but do not automatically
+create history. Recipe files written by the tool are private, atomically replaced
+and flushed to disk. They are not stored in browser storage or Core resources.
+Back up this directory with Clara's other data.
+
+## Recipe format
+
+For example, `@/shortcodes/note.json`:
+
+```json
+{
+  "description": "Set my current status while I write.",
+  "enabled": true,
+  "has_content": true,
+  "show_content": false,
+  "props": {
+    "prefix": {
+      "type": "string",
+      "default": "",
+      "description": "Optional framing for another argument."
+    }
+  },
+  "tool_call": "set_status",
+  "tool_call_args": {
+    "text": "$content"
+  },
+  "examples": ["<note>Thinking about the garden</note>"]
+}
+```
+
+The filename is the element name. An optional `name` field must match it. Names
+and property names use lowercase letters, digits, underscores and hyphens,
+starting with a letter. Reasoning/protocol/code names are reserved.
+
+`description` and `has_content` are required. `enabled` and `show_content` default
+to true. `props` and `tool_call_args` default to empty objects; `examples` defaults
+to an empty array. Every declared property requires a valid `default`.
+
+Property types are `string`, `number`, `integer`, `boolean`, `object`, and `array`.
+`valid_options`, when supplied, is a nonempty array of values of the declared
+type; the default must be one of them. Property `description` is optional.
+
+Argument values may be literal JSON, exactly `"$content"`, or exactly
+`"$props.PROPERTY"`. References retain their types inside nested objects and
+arrays. `"$$content"` means the literal string `"$content"`. There is no string
+interpolation, expression evaluation, shell execution, or implicit argument
+invention. Read the target tool's schema before mapping arguments.
+
+Supply exactly one `tool_call` or `playbook`. A playbook binding uses the existing
+`run_playbook` tool, with `tool_call_args` mapped to its `inputs`. Existing playbook
+execution owns steps, permissions, recovery, and output assets. Shortcodes do not
+introduce another workflow language. For example:
+
+```json
+{
+  "description": "Run my existing capture playbook on this text.",
+  "has_content": true,
+  "props": {},
+  "playbook": "my-capture-playbook",
+  "tool_call_args": { "source": "$content" }
+}
+```
+
+This example requires a real playbook with that name and input. `validate` checks
+without saving. `save` checks recipe structure, target availability, and simple
+required-argument/type constraints. Complex target constraints remain owned by
+the existing target validators. Disabling a recipe does not require its target
+to remain available.
+
+## Instructions and interpretation
+
+Every generation snapshots the definitions available through its permitted tool
+catalog. The generated shortcode instructions appear immediately after SOUL at
+the beginning of the system prompt, before USER and other runtime instructions.
+They include each available name, purpose, minimal syntax, types, defaults,
+allowed values, examples, visibility, management instructions, and receipt rules.
+Definitions changed during a generation cannot change an invocation's meaning.
+
+A content-bearing element looks like `<note>the text</note>`. Content-free
+recipes use `<NAME/>`. Properties are optional because all have defaults.
+Attribute values accept single/double quotes or simple unquoted values. Standard
+XML entities are decoded. The parser is incremental and independent of network
+chunk boundaries.
+
+Only newly generated response content executes shortcodes. Reasoning, quoted
+examples, Markdown blockquotes, inline/fenced code, escaped markup, user input,
+tool output, loaded history, and message edits are inert. Use ordinary tool calls
+inside reasoning. Shortcodes do not nest; content is treated as an opaque body.
+Use code or `&lt;` when discussing element syntax literally.
+
+Recovery is deterministic:
+
+- Omitted properties take defaults. Invalid typed/allowed values also take
+  defaults, with a recovery note.
+- Property names match case-insensitively. A unique name within one insertion,
+  deletion, substitution, or adjacent transposition is corrected (`styel` to
+  `style`). Unknown or ambiguous names are ignored with a note; defaults remain.
+- Numbers, booleans, JSON object/array attributes, and case-insensitive allowed
+  string values are normalized when unambiguous.
+- At normal generation end, a missing closing element or its final delimiter is
+  recovered from the actual generated body. A content-free opening missing its
+  final delimiter can execute using parsed properties and defaults.
+- Missing free-form content is never invented. A recognizable request without
+  its required body produces a failure receipt instead of executing.
+- Cancellation, transport failure, and automatic loop retries do not complete
+  unfinished elements. Unfinished text remains in history. Complete requests
+  already admitted to execution retain their normal job lifecycle.
+
+## Execution, receipts, and display
+
+An invocation records its original markup, recipe revision, mapped arguments,
+and recovery notes alongside the canonical tool call. Stable IDs use the run,
+message, generation, and source offset. The ordinary tool dispatcher enforces
+permissions and owns admission, resource coordination, job identity, completion,
+assets, and recovery. Recipes grant no additional tool access.
+
+Complete elements may execute during streaming. Only normal generation end
+permits recovery of incomplete syntax. On an automatic model loop retry,
+shortcode execution is suspended for the retry text to avoid replaying actions
+already emitted during that generation.
+
+Receipts and attachments use the normal structured chat protocol. Acceptance
+means pending; it is not success. Completion/failure/unknown outcomes return
+through existing job delivery. Do not resubmit pending or uncertain mutations.
+Existing job recovery marks non-resumable interrupted actions unknown rather
+than blindly repeating side effects; downstream systems still determine whether
+an external side effect can be deduplicated. There is no blanket retry count.
+
+Original markup stays in the tool call's `shortcode` metadata. Response text
+contains the chosen visible content, with markup removed. Web and Android render
+ordinary text, tool disclosures, and asset parts; neither client interprets or
+executes shortcodes. Historical projection makes the original expression and
+receipts available to Clara without executing them. Successful receipts do not
+force another model generation.
+
+## Extending the vocabulary
+
+Choose an existing tool or playbook, read its schema, create a recipe with valid
+property defaults and explicit argument mappings, validate, then save. The next
+generation receives the new instructions automatically. Memory drafting,
+deduplication, media generation, and other capability-specific work belong in
+their tools/playbooks; this framework only interprets Clara's chosen expression
+and dispatches it reliably.

@@ -58,6 +58,7 @@ export async function executeDetachedTool(job: ToolJob, signal: AbortSignal): Pr
 	if (job.name.startsWith("mcp__")) return callMcp(job.name, job.args, signal)
 	const skills = await listSkills()
 	const result = await callBuiltinTool(job.name, job.args, {
+		profile: job.owner.profile,
 		reasoningLevels: reasoningOptions(settings).levels,
 		signal,
 		sessionId: job.owner.sessionId,

@@ -480,3 +480,17 @@ it("restores worker-specific reasoning on continuations and uses the lowest curr
 	expect((await prepare()).effectiveReasoningEffort).toBeUndefined()
 	mocks.sessionMeta = null
 })
+
+it("places shortcode guidance immediately after SOUL at the beginning of the model-facing system prompt", async () => {
+	mocks.identity = { soul: "SOUL_FIRST", user: "USER_AFTER" }
+	const prepared = await prepareChatExecutionContext({
+		messages: [{ role: "user", content: "hello" }],
+		signal: new AbortController().signal,
+	})
+	const prompt = prepared.systemMessages[0].content as string
+	expect(prompt).toMatch(/^#.*\n\nSOUL_FIRST\n\n## Your inline shortcodes/)
+	expect(prompt.indexOf("## Your inline shortcodes")).toBeLessThan(prompt.indexOf("USER_AFTER"))
+	expect(prompt).toContain("@/shortcodes/")
+	expect(prompt).toContain("All properties have defaults")
+	await prepared.mcpLease.release()
+})
