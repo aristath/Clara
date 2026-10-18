@@ -37,6 +37,8 @@ export interface VideoPart extends Omit<ImagePart, "type"> {
 }
 
 export interface ToolCallPart {
+	/** Original inline expression, fixed recipe version, and deterministic recovery notes. */
+	shortcode?: { name: string; revision: string; raw: string; notes: string[] }
 	type: "tool_call"
 	/** Provider tool-call id; pairs with the matching ToolResultPart. */
 	id: string
@@ -1300,7 +1302,13 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 			})
 		}
 		if (raw.type === "tool_call" && typeof raw.id === "string" && typeof raw.name === "string") {
-			normalized.push({ type: "tool_call", id: raw.id, name: raw.name, args: raw.args ?? {} })
+			normalized.push({
+				type: "tool_call",
+				id: raw.id,
+				name: raw.name,
+				args: raw.args ?? {},
+				...(normalizeShortcode(raw.shortcode) ? { shortcode: normalizeShortcode(raw.shortcode)! } : {}),
+			})
 		}
 		if (raw.type === "tool_result" && typeof raw.id === "string" && typeof raw.name === "string") {
 			normalized.push({
@@ -1395,4 +1403,17 @@ export interface SystemMetrics {
 	cpuLoadPercent: number | null
 	ram: SystemMemoryMetric
 	gpus: SystemGpuMetric[]
+}
+
+export function normalizeShortcode(value: unknown): ToolCallPart["shortcode"] {
+	if (!value || typeof value !== "object") return undefined
+	const raw = value as Record<string, unknown>
+	if (typeof raw.name !== "string" || typeof raw.revision !== "string" || typeof raw.raw !== "string")
+		return undefined
+	return {
+		name: raw.name,
+		revision: raw.revision,
+		raw: raw.raw,
+		notes: Array.isArray(raw.notes) ? raw.notes.filter((v): v is string => typeof v === "string") : [],
+	}
 }

@@ -1,0 +1,181 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, beforeAll, expect, it, vi } from "vitest"
+import { chromium, type Browser, type BrowserContext } from "playwright-core"
+import type { ServerType } from "@hono/node-server"
+import type OpenAI from "openai"
+import { contentText, type MessageContent } from "@clara/shared"
+
+let directory: string,
+	server: ServerType,
+	browser: Browser,
+	context: BrowserContext,
+	baseURL: string,
+	cookie = ""
+let modelOutput = "<pulse/><aside>Visible shortcode content.</aside> Finished."
+const requests: OpenAI.Chat.ChatCompletionCreateParams[] = []
+const pulse = {
+	description: "Set a test status",
+	has_content: false,
+	show_content: false,
+	props: { text: { type: "string", default: "Shortcode initial status" } },
+	tool_call: "set_status",
+	tool_call_args: { text: "$props.text" },
+}
+async function api(path: string, init?: RequestInit) {
+	return fetch(baseURL + path, { ...init, headers: { cookie, "content-type": "application/json", ...init?.headers } })
+}
+async function waitFor(check: () => Promise<boolean>) {
+	const deadline = Date.now() + 15000
+	while (Date.now() < deadline) {
+		if (await check()) return
+		await new Promise((resolve) => setTimeout(resolve, 20))
+	}
+	throw new Error("Timed out waiting for shortcode result")
+}
+beforeAll(async () => {
+	directory = mkdtempSync(join(tmpdir(), "clara-shortcodes-e2e-"))
+	mkdirSync(join(directory, "shortcodes"))
+	writeFileSync(join(directory, "shortcodes/pulse.json"), JSON.stringify(pulse))
+	writeFileSync(
+		join(directory, "shortcodes/aside.json"),
+		JSON.stringify({
+			description: "Read shortcode documentation and show this text",
+			has_content: true,
+			show_content: true,
+			props: { path: { type: "string", default: "shortcodes.md" } },
+			tool_call: "read_doc",
+			tool_call_args: { path: "$props.path" },
+		}),
+	)
+	vi.resetModules()
+	vi.doMock("$lib/server/core/paths", () => ({
+		CLARA_DIR: directory,
+		SHARED_DIR: join(directory, "shared"),
+		USERS_DIR: join(directory, "users"),
+		PLAYBOOKS_DIR: join(directory, "playbooks"),
+		CLARA_SCOPE_ID: "clara",
+		GLOBAL_PLAYBOOK_USER_ID: "clara",
+		SHARED_MEMORY_USER_ID: "clara",
+	}))
+	vi.doMock("$lib/server/llm/loop-protected-chat", () => ({
+		createLoopProtectedChatCompletion: () => ({}),
+		streamLoopProtectedChatCompletion: (_client: unknown, request: OpenAI.Chat.ChatCompletionCreateParams) => {
+			requests.push(request)
+			const text = modelOutput
+			return {
+				async *[Symbol.asyncIterator]() {
+					await Promise.resolve()
+					for (const content of text) yield { choices: [{ index: 0, delta: { content } }] }
+				},
+			}
+		},
+	}))
+	const { createApp } = await import("./app")
+	const { serve } = await import("./test-server")
+	const port = await new Promise<number>((resolve) => {
+		server = serve({ fetch: createApp().fetch, port: 0, hostname: "127.0.0.1" }, (info) => resolve(info.port))
+	})
+	baseURL = `http://127.0.0.1:${port}`
+	browser = await chromium.launch({ headless: true })
+	context = await browser.newContext({ baseURL })
+	expect((await context.request.post("/api/auth/login", { data: { userId: "ari", pin: "0000" } })).ok()).toBe(true)
+	cookie = (await context.cookies()).map((c) => `${c.name}=${c.value}`).join("; ")
+	expect(
+		(
+			await api("/api/settings/device", {
+				method: "POST",
+				body: JSON.stringify({
+					defaultModel: "e2e-model",
+					llmBaseUrl: "http://localhost:9",
+					llmApiKey: "e2e-key",
+					mcpServers: [],
+					toolIntentGuard: { enabled: false },
+				}),
+			})
+		).ok,
+	).toBe(true)
+	expect(
+		(
+			await api("/api/settings/user-preferences", {
+				method: "POST",
+				body: JSON.stringify({ contextSize: 262144, workspace: directory }),
+			})
+		).ok,
+	).toBe(true)
+})
+afterAll(async () => {
+	const { stopChatMessageQueue } = await import("$lib/server/chat/message-queue")
+	stopChatMessageQueue()
+	await (await import("$lib/server/tools/jobs/service")).stopToolJobs()
+	await context?.close()
+	await browser?.close()
+	await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+	if (directory) rmSync(directory, { recursive: true, force: true })
+	vi.doUnmock("$lib/server/core/paths")
+	vi.doUnmock("$lib/server/llm/loop-protected-chat")
+})
+it("executes arbitrary JSON recipes, renders their projection in the browser, reloads without replay and refreshes instructions", async () => {
+	const { id: sessionId } = (await (
+		await api("/api/sessions", { method: "POST", body: JSON.stringify({ name: "shortcode-e2e" }) })
+	).json()) as { id: string }
+	const send = () =>
+		api("/api/chat", {
+			method: "POST",
+			headers: { "x-clara-chat-stream": "structured" },
+			body: JSON.stringify({
+				sessionId,
+				messages: [
+					{ role: "user", content: { version: 1, parts: [{ type: "text", text: "Use your shortcodes." }] } },
+				],
+			}),
+		})
+	const response = await send()
+	expect(response.ok).toBe(true)
+	const stream = await response.text()
+	expect(stream).not.toContain('"type":"error"')
+	expect(requests).toHaveLength(1)
+	const system = requests[0].messages[0].content as string
+	expect(system).toContain("Minimal: <pulse/>")
+	expect(system).toContain('default="Shortcode initial status"')
+	expect(system).toContain("shortcode_recipes")
+	const rows = (await (await api(`/api/sessions/${sessionId}/messages`)).json()) as {
+		role: string
+		content: MessageContent
+	}[]
+	const assistant = rows.find((row) => row.role === "assistant")!
+	expect(contentText(assistant.content)).toBe("Visible shortcode content. Finished.")
+	expect(assistant.content.parts.filter((p) => p.type === "tool_call")).toHaveLength(2)
+	expect(assistant.content.parts.find((p) => p.type === "tool_call")).toMatchObject({
+		shortcode: { name: "pulse", raw: "<pulse/>" },
+	})
+	await waitFor(async () =>
+		JSON.stringify(await (await api("/api/status")).json()).includes("Shortcode initial status"),
+	)
+	const { runWithUserContext } = await import("$lib/server/core/users")
+	const { getToolJobExecutor } = await import("$lib/server/tools/jobs/service")
+	const jobsBefore = runWithUserContext("ari", () => getToolJobExecutor().store.list().length)
+	const page = await context.newPage()
+	await page.goto("/app/chat")
+	await page.evaluate((id) => localStorage.setItem("clara.activeSessionId", id), sessionId)
+	await page.reload()
+	await page.getByText("Visible shortcode content. Finished.", { exact: true }).waitFor()
+	expect(await page.locator("body").innerText()).not.toContain("<pulse/>")
+	await page.reload()
+	await page.getByText("Visible shortcode content. Finished.", { exact: true }).waitFor()
+	expect(runWithUserContext("ari", () => getToolJobExecutor().store.list().length)).toBe(jobsBefore)
+	writeFileSync(
+		join(directory, "shortcodes/pulse.json"),
+		JSON.stringify({ ...pulse, props: { text: { type: "string", default: "Shortcode updated status" } } }),
+	)
+	modelOutput = "<pulse"
+	const next = await send()
+	expect(await next.text()).not.toContain('"type":"error"')
+	expect(requests).toHaveLength(2)
+	expect(requests[1].messages[0].content).toContain('default="Shortcode updated status"')
+	await waitFor(async () =>
+		JSON.stringify(await (await api("/api/status")).json()).includes("Shortcode updated status"),
+	)
+	await page.close()
+})

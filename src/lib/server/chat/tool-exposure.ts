@@ -59,6 +59,7 @@ interface CapabilityGroup {
 export interface ToolExposure {
 	visibleTools: () => OpenAI.Chat.ChatCompletionTool[]
 	availableToolNames?: () => string[]
+	availableDefinitions?: () => OpenAI.Chat.ChatCompletionTool[]
 	/** Expire unused discoveries only after a model turn has completed, retaining invoked tools. */
 	completeStep?: (calledTools: readonly string[]) => void
 	prepareCommonTools?: () => Promise<void>
@@ -83,6 +84,8 @@ export function toolInventoryMessage(exposure: ToolExposure): OpenAI.Chat.ChatCo
 }
 
 export function createRunToolExposure(input: {
+	/** Only chat runtimes with the shortcode interpreter preload recipe management. */
+	shortcodesEnabled?: boolean
 	toolContext?: ToolContext
 	mcpLease: MCPPoolLease
 	mcpServers: MCPServerConfig[]
@@ -100,6 +103,7 @@ export function createRunToolExposure(input: {
 				]?.common
 			: [],
 	)
+	if (input.shortcodesEnabled) commonTools.add("shortcode_recipes")
 	const builtinParentIds = new Set<string>()
 	if (input.toolContext?.sessionId)
 		for (const name of [
@@ -118,7 +122,12 @@ export function createRunToolExposure(input: {
 	let advanced = advancedToolsEnabled(input.permissionScope)
 
 	for (const binding of builtinBindings(
-		{ ...input.toolContext, signal: input.signal ?? input.toolContext?.signal, modelFacing: true },
+		{
+			...input.toolContext,
+			profile: input.permissionScope?.profile ?? input.toolContext?.profile,
+			signal: input.signal ?? input.toolContext?.signal,
+			modelFacing: true,
+		},
 		input.permissionScope,
 	)) {
 		addBinding(bindings, binding)
@@ -131,7 +140,12 @@ export function createRunToolExposure(input: {
 		for (const [name, binding] of bindings) if (binding.catalog.source === "builtin") bindings.delete(name)
 		builtinParentIds.clear()
 		for (const binding of builtinBindings(
-			{ ...input.toolContext, signal: input.signal ?? input.toolContext?.signal, modelFacing: true },
+			{
+				...input.toolContext,
+				profile: input.permissionScope?.profile ?? input.toolContext?.profile,
+				signal: input.signal ?? input.toolContext?.signal,
+				modelFacing: true,
+			},
 			input.permissionScope,
 		)) {
 			addBinding(bindings, binding)
@@ -170,6 +184,10 @@ export function createRunToolExposure(input: {
 	}
 
 	const exposure: ToolExposure = {
+		availableDefinitions: () => {
+			syncMcpBindings()
+			return [...bindings.values()].map((binding) => executionDefinition(binding.definition))
+		},
 		completeStep: (calledTools) => {
 			const definitions = calledTools.flatMap((name) => {
 				const binding = bindings.get(name)

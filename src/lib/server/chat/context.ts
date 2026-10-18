@@ -1,3 +1,5 @@
+import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
+import { shortcodeInstructions } from "../shortcodes/instructions"
 import { rollingContext } from "./rolling-context"
 import { withoutMessageReference } from "./message-projection"
 import { contextSafetyMargin, resolvePlanningContextWindow } from "./context-budget"
@@ -49,6 +51,7 @@ export interface ChatContextInput {
 }
 
 export interface ChatExecutionContext {
+	shortcodePrompt?: string
 	continuation?: JobOwner["continuation"]
 	settings: Settings
 	modelContextWindow?: number
@@ -102,6 +105,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 	const skills = await listSkills()
 	const workspace = worker?.system.workspace ?? (settings.workspace || defaultWorkspace())
 	const toolContext: ToolContext = {
+		profile: worker?.system.profile ?? "chat",
 		reasoningLevels: reasoningOptions(settings).levels,
 		skills: skills.length > 0 ? skills : undefined,
 		sessionId: input.sessionId,
@@ -150,6 +154,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			sessionId: input.sessionId,
 		}
 		const toolExposure = createRunToolExposure({
+			shortcodesEnabled: true,
 			toolContext,
 			mcpLease,
 			mcpServers: settings.mcpServers,
@@ -157,6 +162,12 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 			signal: input.signal,
 		})
 		await toolExposure.prepareCommonTools?.()
+		const shortcodeSnapshot = loadShortcodeSnapshot(toolExposure.availableDefinitions?.() ?? [])
+		if (typeof systemMessages[0].content === "string")
+			systemMessages[0].content = systemMessages[0].content.replace(
+				shortcodeInstructions([]),
+				() => shortcodeSnapshot.instructions,
+			)
 		const window = resolvePlanningContextWindow(settings.contextSize, modelContextWindow)
 		const selected = rollingContext([...systemMessages, toolInventoryMessage(toolExposure), ...planningMessages], {
 			tokenLimit: window - contextSafetyMargin(window) - responseReserve(window, input.maxTokens),
@@ -176,6 +187,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		).flat()
 
 		return {
+			shortcodePrompt: shortcodeSnapshot.instructions,
 			continuation: { agentId, skillId: forcedSkill?.id, temperature: input.temperature },
 			settings,
 			modelContextWindow,
@@ -240,7 +252,11 @@ export async function buildSystemPrompt(input: {
 	// prefix across turns. Volatile content (timestamp, memory, events) goes last:
 	// placing any of it earlier changes the prefix on every message and forces a
 	// full re-prefill of the entire context each turn.
-	const parts = [workspaceNote]
+	const identity = loadIdentity()
+	const parts: string[] = []
+	if (identity.soul.trim()) parts.push(`${llmString("identity.soul_header")}\n\n${identity.soul}`)
+	parts.push(shortcodeInstructions([]))
+	parts.push(workspaceNote)
 	// Keep retrieved historical and external material separate from current instructions.
 	parts.push(llmString("chat.external_context_system"))
 	parts.push(llmString("system.tool_discovery"))
@@ -287,10 +303,6 @@ export async function buildSystemPrompt(input: {
 	}
 
 	// Identity belongs to chat context. Playbook execution does not load SOUL/USER.
-	const identity = loadIdentity()
-	if (identity.soul.trim()) {
-		parts.push(`${llmString("identity.soul_header")}\n\n${identity.soul}`)
-	}
 	if (scheduledSession?.system.autonomyKind !== "generic" && identity.user.trim()) {
 		parts.push(`${llmString("identity.user_header")}\n\n${identity.user}`)
 	}

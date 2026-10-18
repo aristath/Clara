@@ -53,6 +53,7 @@ current feature guide and inspect the actual operation's result.
 - [Agents](agents.md) — instruction overlays and delegated runs.
 - [Skills](skills.md) — loading, editing, disabling, and reset.
 - [Identity](identity.md) — SOUL/USER versions and daily evolution.
+- [Inline shortcodes](shortcodes.md) — Clara-owned JSON recipes, defaults, recovery, and receipts.
 - [LLM strings](llm-strings.md) — model-facing text ownership.
 - [Path expansion](path-expansion.md).
 - [Scratchpad and conversation memory](scratchpad.md) — persistent working notes and exact tool calls.

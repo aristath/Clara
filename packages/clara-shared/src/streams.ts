@@ -1,5 +1,6 @@
 import {
 	normalizeContent,
+	normalizeShortcode,
 	messageHasContent,
 	textContent,
 	type ImagePart,
@@ -65,7 +66,13 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 		return indexed({ type: "notice", text: event.text })
 	}
 	if (event.type === "tool_call" && typeof event.id === "string" && typeof event.name === "string") {
-		return indexed({ type: "tool_call", id: event.id, name: event.name, args: event.args ?? {} })
+		return indexed({
+			type: "tool_call",
+			id: event.id,
+			name: event.name,
+			args: event.args ?? {},
+			...(normalizeShortcode(event.shortcode) ? { shortcode: normalizeShortcode(event.shortcode)! } : {}),
+		})
 	}
 	if (
 		event.type === "tool_result" &&

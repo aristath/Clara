@@ -1,0 +1,254 @@
+import { describe, it, expect, beforeEach } from "vitest"
+import { mkdtempSync, writeFileSync, statSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { validateRecipe, resolveArguments, targetInvocation, type RecipeSnapshot } from "./recipes"
+import { ShortcodeParser, type ShortcodeInvocation } from "./parser"
+import { ShortcodeStore } from "./store"
+import { loadShortcodeSnapshot } from "./snapshot"
+import { validateRecipeTarget } from "./capabilities"
+import type OpenAI from "openai"
+
+const definition = {
+	description: "Write a status",
+	has_content: true,
+	show_content: false,
+	props: {
+		style: { type: "string", default: "warm", valid_options: ["warm", "whispering"] },
+		count: { type: "integer", default: 1 },
+		enabled: { type: "boolean", default: true },
+	},
+	tool_call: "set_status",
+	tool_call_args: { text: "$content" },
+}
+const snapshot = (): RecipeSnapshot => ({ recipe: validateRecipe("note", definition), revision: "revision-1" })
+function parse(text: string, chunks = [text], normal = true) {
+	let rendered = ""
+	const calls: ShortcodeInvocation[] = []
+	const parser = new ShortcodeParser(
+		[snapshot()],
+		(text) => (rendered += text),
+		(value) => calls.push(value),
+	)
+	for (const chunk of chunks) parser.push(chunk)
+	parser.finish(normal)
+	return { rendered, calls }
+}
+const target: OpenAI.Chat.ChatCompletionTool = {
+	type: "function",
+	function: {
+		name: "set_status",
+		parameters: {
+			type: "object",
+			properties: { text: { type: "string" } },
+			required: ["text"],
+			additionalProperties: false,
+		},
+	},
+}
+
+describe("shortcode recipes and streaming interpretation", () => {
+	it("uses valid defaults and corrects clear property typos without changing intended content", () => {
+		const { calls, rendered } = parse(
+			'Before <note styel="WHISPERING" count="2" enabled="no">Hello &amp; goodbye</note> after',
+		)
+		expect(rendered).toBe("Before  after")
+		expect(calls).toHaveLength(1)
+		expect(calls[0].props).toEqual({ style: "whispering", count: 2, enabled: false })
+		expect(calls[0].content).toBe("Hello & goodbye")
+		expect(calls[0].raw).toContain('styel="WHISPERING"')
+		expect(calls[0].notes).toContain("Interpreted styel as style")
+	})
+	it("produces identical invocations across every chunk boundary and single-character streams", () => {
+		const text = 'Start <note styel="whispering">hello</note> end'
+		const expected = parse(text)
+		for (let i = 0; i <= text.length; i++) expect(parse(text, [text.slice(0, i), text.slice(i)])).toEqual(expected)
+		expect(parse(text, [...text])).toEqual(expected)
+	})
+	it("applies defaults for invalid values and unknown attributes", () => {
+		const { calls } = parse('<note style="bad" count="oops" enabled="maybe" unexpected="x">hello</note>')
+		expect(calls[0].props).toEqual({ style: "warm", count: 1, enabled: true })
+		expect(calls[0].notes).toHaveLength(4)
+	})
+	it.each(["<note>hello", "<note>hello</note"])("recovers incomplete ending %s only on normal finish", (text) => {
+		const { calls } = parse(text)
+		expect(calls).toHaveLength(1)
+		expect(calls[0].content).toBe("hello")
+		expect(parse(text, [text], false).calls).toEqual([])
+	})
+	it("never invents missing content", () => expect(parse("<note/>").calls[0].error).toContain("Content is missing"))
+	it.each([
+		"`<note>example</note>`",
+		"``<note>example</note>``",
+		"```xml\n<note>example</note>\n```",
+		"~~~xml\n<note>example</note>\n~~~",
+		"> <note>example</note>\n",
+		'"<note>example</note>"',
+		"'<note>example</note>'",
+		"“<note>example</note>”",
+		"\\<note>example</note>",
+		"&lt;note>example&lt;/note>",
+		'<think>"I think <note>reasoning</note></think>',
+	])("leaves literal or reasoning text inert: %s", (text) => {
+		expect(parse(text, [...text]).calls).toEqual([])
+		expect(parse(text, [...text]).rendered).toBe(text)
+	})
+	it("resumes parsing after reasoning, quoted text, fenced examples and blockquotes", () => {
+		const prefix =
+			'<think>"unfinished quote ` <note>ignore</note></think>\n```xml\n<note>ignore</note>\n```\n> <note>ignore</note>\n'
+		expect(
+			parse(prefix + "<note>execute</note>", [...(prefix + "<note>execute</note>")]).calls.map((c) => c.content),
+		).toEqual(["execute"])
+	})
+	it("executes complete invocations before generation ends and never repeats on finish", () => {
+		let calls = 0
+		const p = new ShortcodeParser(
+			[snapshot()],
+			() => undefined,
+			() => calls++,
+		)
+		p.push("<note>now</note>")
+		expect(calls).toBe(1)
+		p.finish()
+		p.finish()
+		expect(calls).toBe(1)
+	})
+	it("recovers incomplete content-free invocations with defaults", () => {
+		const calls: ShortcodeInvocation[] = []
+		const s = {
+			...snapshot(),
+			recipe: validateRecipe("ping", {
+				description: "Read docs",
+				has_content: false,
+				props: {},
+				tool_call: "list_docs",
+				tool_call_args: {},
+			}),
+		}
+		const p = new ShortcodeParser(
+			[s],
+			() => undefined,
+			(c) => calls.push(c),
+		)
+		p.push("<ping")
+		expect(calls).toEqual([])
+		p.finish()
+		expect(calls).toHaveLength(1)
+		expect(calls[0].props).toEqual({})
+	})
+	it("preserves typed nested arguments and literal dollars", () => {
+		const recipe = validateRecipe("nested", {
+			...definition,
+			tool_call_args: {
+				text: "$content",
+				nested: ["$props.count", { enabled: "$props.enabled", literal: "$$content" }],
+			},
+		})
+		expect(resolveArguments(recipe, { count: 3, enabled: false }, "exact text")).toEqual({
+			text: "exact text",
+			nested: [3, { enabled: false, literal: "$content" }],
+		})
+		expect(
+			targetInvocation(
+				{ ...recipe, tool_call: undefined, playbook: "capture" },
+				{ count: 3, enabled: false },
+				"text",
+			),
+		).toEqual({
+			name: "run_playbook",
+			args: {
+				playbook_id: "capture",
+				inputs: { text: "text", nested: [3, { enabled: false, literal: "$content" }] },
+			},
+		})
+	})
+	it("compares object options structurally and parses typed JSON attributes", () => {
+		const recipe = validateRecipe("typed", {
+			description: "Typed arguments",
+			has_content: false,
+			props: {
+				options: { type: "object", default: { b: 2, a: 1 }, valid_options: [{ a: 1, b: 2 }] },
+				items: { type: "array", default: [] },
+			},
+			tool_call: "test",
+			tool_call_args: {},
+		})
+		const calls: ShortcodeInvocation[] = []
+		const p = new ShortcodeParser(
+			[{ recipe, revision: "v1" }],
+			() => undefined,
+			(c) => calls.push(c),
+		)
+		p.push(`<typed options='{"a":1,"b":2}' items='[1,true]'/>`)
+		p.finish()
+		expect(calls[0].props).toEqual({ options: { a: 1, b: 2 }, items: [1, true] })
+	})
+	it("rejects invalid recipes before runtime rather than asking Clara to supply required props", () => {
+		expect(() => validateRecipe("note", { ...definition, props: { style: { type: "string" } } })).toThrow("default")
+		expect(() =>
+			validateRecipe("note", {
+				...definition,
+				props: { style: { type: "string", default: "wrong", valid_options: ["warm"] } },
+			}),
+		).toThrow("default")
+		expect(() => validateRecipe("note", { ...definition, tool_call_args: { text: "$props.missing" } })).toThrow(
+			"reference",
+		)
+		expect(() => validateRecipe("think", definition)).toThrow("reserved")
+		expect(() => validateRecipe("../escape", definition)).toThrow()
+		expect(() => validateRecipe("note", { ...definition, playbook: "also" })).toThrow("exactly one")
+	})
+	it("checks target availability, required args, unknown args and literal types", () => {
+		validateRecipeTarget(snapshot().recipe, [target])
+		expect(() => validateRecipeTarget(snapshot().recipe, [])).toThrow("unavailable")
+		expect(() =>
+			validateRecipeTarget(validateRecipe("note", { ...definition, tool_call_args: {} }), [target]),
+		).toThrow("required")
+		expect(() =>
+			validateRecipeTarget(validateRecipe("note", { ...definition, tool_call_args: { text: 1 } }), [target]),
+		).toThrow("type")
+		expect(() =>
+			validateRecipeTarget(validateRecipe("note", { ...definition, tool_call_args: { text: "ok", typo: 1 } }), [
+				target,
+			]),
+		).toThrow("not accepted")
+	})
+})
+
+describe("Clara-owned JSON source of truth", () => {
+	let store: ShortcodeStore
+	beforeEach(() => {
+		store = new ShortcodeStore(mkdtempSync(join(tmpdir(), "shortcode-test-")))
+	})
+	it("reads direct JSON file edits on each generation, isolates invalid recipes and fixes snapshot versions", () => {
+		writeFileSync(join(store.directory, "note.json"), JSON.stringify(definition))
+		const first = loadShortcodeSnapshot([target], store)
+		expect(first.recipes).toHaveLength(1)
+		expect(first.instructions).toContain("<note>your content</note>")
+		expect(first.instructions).toContain('default="warm"')
+		expect(first.instructions).toContain("Recipe management is unavailable")
+		writeFileSync(
+			join(store.directory, "note.json"),
+			JSON.stringify({ ...definition, description: "New definition" }),
+		)
+		writeFileSync(join(store.directory, "broken.json"), "{")
+		const next = loadShortcodeSnapshot([target], store)
+		expect(next.recipes[0].revision).not.toBe(first.recipes[0].revision)
+		expect(first.recipes[0].recipe.description).toBe("Write a status")
+		expect(next.instructions).toContain("broken.json")
+		expect(loadShortcodeSnapshot([], store).recipes).toEqual([])
+	})
+	it("supports reversible edits/deletion, concurrency checks and private files", () => {
+		const first = store.save("note", definition, "missing")
+		expect(statSync(join(store.directory, "note.json")).mode & 0o777).toBe(0o600)
+		const next = store.save("note", { ...definition, enabled: false }, first.revision)
+		expect(() => store.save("note", definition, first.revision)).toThrow("changed")
+		expect(loadShortcodeSnapshot([target], store).recipes).toEqual([])
+		expect(store.history("note")).toContain(first.revision)
+		store.delete("note", next.revision)
+		expect(store.list().items).toEqual([])
+		const restored = store.save("note", store.historical("note", first.revision), "missing")
+		expect(restored.recipe.enabled).toBe(true)
+		expect(() => store.historical("note", "../../escape")).toThrow("revision")
+	})
+})

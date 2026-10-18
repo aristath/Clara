@@ -1,3 +1,5 @@
+import { ShortcodeParser, type ShortcodeInvocation } from "../shortcodes/parser"
+import type { RecipeSnapshot } from "../shortcodes/recipes"
 import { SourceOutputGuard } from "./source-output"
 import type OpenAI from "openai"
 import { errorMessage, isAbortError } from "@clara/shared"
@@ -29,6 +31,8 @@ const LOOP_RETRY_MARKER = "\n\n[loop detected; retrying response]\n\n"
 const LOOP_STOP_MARKER = "\n\n[loop detected; response stopped]\n\n"
 
 export interface AssistantTurnInput {
+	shortcodes?: readonly RecipeSnapshot[]
+	onShortcode?: (invocation: ShortcodeInvocation) => Promise<OpenAI.Chat.ChatCompletionMessageParam[]>
 	run: ChatRun
 	client: OpenAI
 	model: string
@@ -44,6 +48,8 @@ export interface AssistantTurnInput {
 }
 
 export interface AssistantTurnResult {
+	shortcodeMessages?: OpenAI.Chat.ChatCompletionMessageParam[]
+	shortcodeToolNames?: string[]
 	assistantContent: string
 	emittedContent: string
 	hasVisibleContent: boolean
@@ -86,13 +92,38 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		})
 	}
 
-	const emitAssistantChunk = (raw: string) => {
-		const text = sourceGuard.push(raw)
-		if (!text) return
-		assistantContent += text
+	const shortcodeTasks: Promise<OpenAI.Chat.ChatCompletionMessageParam[]>[] = []
+	const shortcodeToolNames: string[] = []
+	const render = (text: string) => {
 		emittedContent += text
 		emitRunText(input.run, text)
 	}
+	let retryingShortcodes = false
+	const makeParser = (): ShortcodeParser | undefined =>
+		input.onShortcode
+			? new ShortcodeParser(input.shortcodes ?? [], render, (invocation) => {
+					shortcodeToolNames.push(invocation.recipe.playbook ? "run_playbook" : invocation.recipe.tool_call!)
+					const task = input.onShortcode!(
+						retryingShortcodes
+							? {
+									...invocation,
+									error: "Automatic model retry: inspect prior receipts before repeating this action.",
+								}
+							: invocation,
+					)
+					// Attach rejection handling immediately; failures are rethrown after stream cleanup.
+					void task.catch(() => undefined)
+					shortcodeTasks.push(task)
+				})
+			: undefined
+	let parser = makeParser()
+	const emitFiltered = (text: string) => {
+		if (!text) return
+		assistantContent += text
+		if (parser) parser.push(text)
+		else render(text)
+	}
+	const emitAssistantChunk = (raw: string) => emitFiltered(sourceGuard.push(raw))
 
 	const response = streamLoopProtectedChatCompletion(
 		input.client,
@@ -119,6 +150,9 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			signal: input.signal,
 			onLoopDetected: ({ willRetry }) => {
 				toolCalls = []
+				parser?.finish(false)
+				retryingShortcodes = true
+				parser = makeParser()
 				const tail = thinkWrapper.finalize()
 				if (tail) emitAssistantChunk(tail)
 				emitAssistantChunk(sourceGuard.finish())
@@ -178,14 +212,16 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 			}
 		}
 	} catch (err: unknown) {
-		if (isAbortError(err)) throw err
+		if (isAbortError(err)) {
+			parser?.finish(false)
+			await Promise.allSettled(shortcodeTasks)
+			throw err
+		}
 		streamError = err
 	}
 
 	const remaining = sourceGuard.finish()
-	assistantContent += remaining
-	emittedContent += remaining
-	if (remaining) emitRunText(input.run, remaining)
+	emitFiltered(remaining)
 
 	emitChatActivity(input.run, "llm.request.finished", {
 		model: input.model,
@@ -198,6 +234,8 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 
 	const tail = thinkWrapper.finalize()
 	if (tail) emitAssistantChunk(tail)
+	parser?.finish(!streamError && !input.signal.aborted)
+	const shortcodeMessages = (await Promise.all(shortcodeTasks)).flat()
 
 	// Recover XML-dialect tool calls the backend could not parse natively — from
 	// streamed content, or from a backend parse error whose message carries the
@@ -242,6 +280,8 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		})
 
 	return {
+		shortcodeMessages,
+		shortcodeToolNames,
 		assistantContent,
 		emittedContent,
 		hasVisibleContent: visibleAssistantContent(emittedContent).length > 0,

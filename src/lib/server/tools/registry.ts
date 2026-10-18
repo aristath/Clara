@@ -1,4 +1,5 @@
 import type OpenAI from "openai"
+import { shortcodeTools } from "./shortcodes"
 import { automationTools } from "./automations"
 import { eventTools } from "./events"
 import { chatTools } from "./chat"
@@ -44,6 +45,7 @@ import { releaseGpuForMedia } from "../integrations/slm"
 export type { AgentRunOpts, BuiltinTool, ToolContext, ToolResult } from "./types"
 
 const tools: BuiltinTool[] = [
+	...shortcodeTools,
 	...loopTools,
 	...toolJobTools,
 	...filesystemTools,
@@ -82,6 +84,7 @@ const tools: BuiltinTool[] = [
 const toolByName = buildToolIndex(tools)
 
 const toolCategories: Record<string, string> = {
+	shortcode_recipes: "Shortcodes",
 	foreach: "Loops",
 	call_slm: "Models",
 	repeat: "Loops",
