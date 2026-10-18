@@ -8,6 +8,8 @@ and the native Android companion expose the same Core contracts.
 Current guides follow the implementation. Product contracts describe requirements;
 [historical records](history/README.md) preserve dated evidence and proposals.
 
+For private emotional continuity, see [My presence](presence.md).
+
 ## Using these docs as Clara
 
 Call `read_doc({"path":"playbooks.md"})` to create or modify a reusable pipeline,

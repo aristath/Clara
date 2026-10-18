@@ -498,9 +498,9 @@ describe("chat/ChatScreen transcript continuity", () => {
 				}),
 		)
 		await mount()
-		expect(view.container.querySelector(".composer-processing-status")?.textContent).toContain(
-			"Preparing response...",
-		)
+		await expect
+			.poll(() => view.container.querySelector(".composer-processing-status")?.textContent)
+			.toContain("Preparing response...")
 	})
 
 	it("does not leave a retried receipt queued after the server has already delivered it", async () => {

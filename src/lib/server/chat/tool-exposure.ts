@@ -43,7 +43,7 @@ interface ResolvedToolBinding {
 	definition: OpenAI.Chat.ChatCompletionTool
 	catalog: ToolCatalogItem
 	parentId: string
-	execute(args: Record<string, unknown>, signal?: AbortSignal): Promise<string | ToolResult>
+	execute(args: Record<string, unknown>, signal?: AbortSignal, invocationId?: string): Promise<string | ToolResult>
 }
 
 interface CapabilityGroup {
@@ -357,7 +357,7 @@ export function createRunToolExposure(input: {
 						name !== "propose_identity_edit" &&
 						name !== "generate_comic_strip") ||
 					name === "set_status"
-						? (signal) => binding.execute(normalized, signal)
+						? (signal) => binding.execute(normalized, signal, `${owner.runId}:${callId}`)
 						: undefined,
 			})
 		},
@@ -576,9 +576,13 @@ function builtinBindings(
 				definition,
 				catalog: { ...catalog, descriptionSource: "clara" },
 				parentId: `core:${categorySlug(catalog.category)}`,
-				execute: async (args: Record<string, unknown>, signal?: AbortSignal) => {
+				execute: async (args: Record<string, unknown>, signal?: AbortSignal, invocationId?: string) => {
 					assertToolAllowed(scope, name)
-					const result = await callBuiltinTool(name, args, signal ? { ...context, signal } : context)
+					const result = await callBuiltinTool(name, args, {
+						...context,
+						signal: signal ?? context?.signal,
+						invocationId,
+					})
 					if (result === null)
 						throw new Error(llmString("tool_errors.capability.unknown_tool", { tool: name }))
 					return result

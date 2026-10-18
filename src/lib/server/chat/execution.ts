@@ -1,3 +1,4 @@
+import { roomContext } from "../presence/context"
 import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { executeShortcode } from "../shortcodes/runtime"
 import { toolInventoryMessage } from "./tool-exposure"
@@ -146,6 +147,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 		)
 		const systemHeader = systemMessages.find((message) => message.role === "system")
 		let staticHeader = systemHeader?.content
+		if (typeof staticHeader === "string" && context.roomPrompt)
+			staticHeader = staticHeader.replace(`\n\n${context.roomPrompt}`, "")
 		let shortcodeSnapshot = loadShortcodeSnapshot(toolExposure?.availableDefinitions?.() ?? [])
 		let shortcodePrompt = context.shortcodePrompt
 		const refreshWorkingContext = async () => {
@@ -157,7 +160,9 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			const inventory = toolExposure?.availableToolNames
 				? (toolInventoryMessage(toolExposure).content as string)
 				: ""
-			const content = [inventory, await memoryVocabularyContext(settings, signal)].filter(Boolean).join("\n\n")
+			const content = [await roomContext(mcpLease), inventory, await memoryVocabularyContext(settings, signal)]
+				.filter(Boolean)
+				.join("\n\n")
 			systemHeader.content = !content
 				? staticHeader
 				: typeof staticHeader === "string"

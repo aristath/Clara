@@ -227,6 +227,59 @@ describe("chat execution", () => {
 		})
 	})
 
+	it("refreshes the room on the next generation, including after a tool continuation", async () => {
+		const { presenceStore } = await import("../presence/store")
+		const { roomContext } = await import("../presence/context")
+		presenceStore().write("REFRESH_BEFORE", "refresh-before", Date.now() - 60_000)
+		const initialRoom = await roomContext()
+		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
+		mocks.prepareChatExecutionContext.mockResolvedValueOnce({
+			...context,
+			roomPrompt: initialRoom,
+			systemMessages: [{ role: "system", content: `Static instructions\n\n${initialRoom}` }],
+		})
+		const snapshots: string[] = []
+		mocks.streamAssistantTurn
+			.mockImplementationOnce((input: AssistantTurnInput) => {
+				snapshots.push(JSON.stringify(input.messages))
+				presenceStore().write("REFRESH_AFTER", "refresh-after")
+				return {
+					emittedContent: "",
+					assistantContent: "",
+					lastUsageTokens: 0,
+					tokenSeq: 0,
+					toolCalls: [
+						{
+							index: 0,
+							id: "refresh-call",
+							type: "function",
+							function: { name: "presence_read", arguments: "{}" },
+						},
+					],
+				}
+			})
+			.mockImplementationOnce((input: AssistantTurnInput) => {
+				snapshots.push(JSON.stringify(input.messages))
+				return {
+					emittedContent: "Done",
+					assistantContent: "Done",
+					lastUsageTokens: 0,
+					tokenSeq: 0,
+					toolCalls: [],
+				}
+			})
+		mocks.executeToolCalls.mockResolvedValueOnce([
+			{ role: "tool", tool_call_id: "refresh-call", content: "Observed" },
+		])
+		const { executeChatRun } = await import("./execution")
+		await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "Continue" }] })
+		expect(snapshots).toHaveLength(2)
+		expect(snapshots[0]).toContain("REFRESH_BEFORE")
+		expect(snapshots[0]).not.toContain("REFRESH_AFTER")
+		expect(snapshots[1]).toContain("REFRESH_AFTER")
+		expect(snapshots[1].match(/## The room/g)).toHaveLength(1)
+	})
+
 	it("carries the selected effort into every assistant step", async () => {
 		const context = (await mocks.prepareChatExecutionContext()) as ChatExecutionContext
 		mocks.prepareChatExecutionContext.mockResolvedValueOnce({ ...context, effectiveReasoningEffort: "medium" })

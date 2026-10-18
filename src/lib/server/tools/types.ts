@@ -34,6 +34,8 @@ export interface AgentRunOpts {
 }
 
 export interface ToolContext {
+	/** Runtime-owned stable invocation identity, shared by immediate and recovered execution. */
+	invocationId?: string
 	profile?: ToolPermissionProfileId
 	/** Folder-task identity for the original direct-tool contracts. */
 	playbookId?: string

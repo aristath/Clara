@@ -1,3 +1,4 @@
+import { roomContext } from "../presence/context"
 import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { shortcodeInstructions } from "../shortcodes/instructions"
 import { rollingContext } from "./rolling-context"
@@ -53,6 +54,7 @@ export interface ChatContextInput {
 
 export interface ChatExecutionContext {
 	shortcodePrompt?: string
+	roomPrompt?: string
 	continuation?: JobOwner["continuation"]
 	settings: Settings
 	modelContextWindow?: number
@@ -168,6 +170,8 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		})
 		await toolExposure.prepareCommonTools?.()
 		const shortcodeSnapshot = loadShortcodeSnapshot(toolExposure.availableDefinitions?.() ?? [])
+		const roomPrompt = await roomContext(mcpLease)
+		if (typeof systemMessages[0].content === "string") systemMessages[0].content += `\n\n${roomPrompt}`
 		if (typeof systemMessages[0].content === "string")
 			systemMessages[0].content = systemMessages[0].content.replace(
 				shortcodeInstructions([]),
@@ -193,6 +197,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 
 		return {
 			shortcodePrompt: shortcodeSnapshot.instructions,
+			roomPrompt,
 			continuation: { agentId, skillId: forcedSkill?.id, temperature: input.temperature },
 			settings,
 			modelContextWindow,
