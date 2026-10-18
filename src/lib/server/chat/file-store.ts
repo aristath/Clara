@@ -17,6 +17,7 @@ import {
 	writeFileSync,
 } from "node:fs"
 import { join } from "node:path"
+import { compactRecordPath, invalidateCompactRecords, pruneCompactRecords } from "./compact-view.ts"
 import { normalizeContent, type MessageRole } from "@clara/shared"
 import { currentUserId, userDataDir } from "../core/users.ts"
 import { publishSyncAvailable } from "../sync/change-signal.ts"
@@ -218,11 +219,26 @@ export class FileChatStore {
 	write(chat: MarkdownChat, createOnly = false): void {
 		const content = serializeMarkdownChat(chat)
 		parseMarkdownChat(content)
+		let previousMessages: FileChatMessage[] | undefined
+		try {
+			previousMessages = this.liveEnabled ? (this.readCached(chat.metadata.id)?.messages ?? []) : []
+		} catch {
+			/* Explicit archive repair must work even when the previous file is unreadable. */
+		}
 		this.writeAtomic(this.path(chat.metadata.id), content, createOnly)
 		this.cache.delete(chat.metadata.id)
 		this.summaries.delete(chat.metadata.id)
 		this.failures.delete(chat.metadata.id)
 		if (this.liveEnabled) {
+			// Derived copies must not retain deleted or edited conversation content.
+			try {
+				if (previousMessages)
+					invalidateCompactRecords(this.directory, chat.metadata.id, previousMessages, chat.messages)
+				else pruneCompactRecords(this.directory, chat.metadata.id, chat.messages)
+			} catch {
+				console.warn("Could not clean derived chat view; stale records are excluded by source hash")
+			}
+			publishArchiveChange(this, chat.metadata.id)
 			publishSyncAvailable(this.userId, "sessions")
 			publishSyncAvailable(this.userId, "messages")
 		}
@@ -437,11 +453,15 @@ export class FileChatStore {
 	delete(id: string): boolean {
 		if (!this.read(id)) return false
 		rmSync(this.path(id))
+		const compactDirectory = compactRecordPath(this.directory, id)
+		assertChatDirectory(compactDirectory)
+		rmSync(compactDirectory, { recursive: true, force: true })
 		this.cache.delete(id)
 		this.summaries.delete(id)
 		this.failures.delete(id)
 		if (this.liveEnabled) {
 			this.liveStore().delete(id)
+			publishArchiveChange(this, id)
 			publishSyncAvailable(this.userId, "sessions")
 			publishSyncAvailable(this.userId, "messages")
 		}
@@ -463,6 +483,23 @@ export class FileChatStore {
 			if (message) return { chat, message }
 		}
 		return null
+	}
+}
+
+const archiveListeners = new Set<(store: FileChatStore, id: string) => void>()
+export function onChatArchiveChange(listener: (store: FileChatStore, id: string) => void): () => void {
+	archiveListeners.add(listener)
+	return () => {
+		archiveListeners.delete(listener)
+	}
+}
+function publishArchiveChange(store: FileChatStore, id: string): void {
+	for (const listener of archiveListeners) {
+		try {
+			listener(store, id)
+		} catch {
+			console.warn("Chat compaction scheduling deferred")
+		}
 	}
 }
 

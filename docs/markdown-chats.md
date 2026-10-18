@@ -1,8 +1,10 @@
 # Markdown conversation storage
 
 Core stores complete conversations and their metadata in Markdown files. Model
-context uses a bounded recent window; older entries remain in the archive and
-can be retrieved directly. Legacy SQLite sources are retained for safekeeping.
+context keeps ten recent messages in full and uses a separate
+[compact view](chat-compaction.md) for older prepared messages, within the model's
+token budget. Original entries remain in the archive and can be retrieved
+directly. Legacy SQLite sources are retained for safekeeping.
 
 ## Reading or editing the archive as Clara
 
@@ -101,11 +103,13 @@ privacy, titles, reactions, queue receipts, goals, voice selection, worker and
 autonomy conversations, background delivery, search, memory review and client sync.
 The old SQL chat readers and compaction engine are removed.
 
-Model requests use a token-bounded recent window with response headroom.
-Older entries leave the request, not the file. Reasoning is excluded from automatic
-replay. Complete tool exchanges remain paired. Automatic/manual summarization and
-context snapshot maintenance are removed; bounded file tools allow direct history
-retrieval within the owning user's chats directory and respect private-chat locks.
+Model requests select the derived per-message compact view before applying the
+token budget and response headroom. The latest ten transcript messages retain
+their full context representation. Reasoning is excluded from automatic replay;
+older compact entries replace tool payloads with activity markers. Current native
+tool exchanges remain paired. The separate compact records never change this
+archive. Bounded file tools allow direct history retrieval within the owning
+user's chats directory and respect private-chat locks.
 
 ## Operator migration
 

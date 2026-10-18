@@ -15,8 +15,10 @@ import { llmString } from "../llm/strings"
 import { limitToolResultText } from "../tools/output-limit"
 import type OpenAI from "openai"
 import { withMessageReference } from "./message-projection"
+import { COMPACTED_CONTEXT } from "./compact-view"
 
 export interface IncomingChatMessage {
+	[COMPACTED_CONTEXT]?: true
 	id?: number
 	role: "user" | "assistant"
 	content: unknown
@@ -224,7 +226,7 @@ function referencedWireMessages(
 ): OpenAI.Chat.ChatCompletionMessageParam[] {
 	const reference =
 		options.sessionId && source.id !== undefined
-			? { sessionId: options.sessionId, messageId: source.id }
+			? { sessionId: options.sessionId, messageId: source.id, compacted: source[COMPACTED_CONTEXT] === true }
 			: undefined
 	return wire.flatMap((message) => {
 		// Tool results and vision observations are projections, not independent transcript rows.

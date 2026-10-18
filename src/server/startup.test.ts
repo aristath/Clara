@@ -5,6 +5,7 @@ vi.mock("$lib/server/phone-contacts/recovery", () => ({
 import { beforeEach, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
 	stopQueue: vi.fn(),
+	stopCompaction: vi.fn(),
 	stopPlaybooks: vi.fn(),
 	stopScheduler: vi.fn(),
 	stopDispatcher: vi.fn(),
@@ -27,6 +28,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("$lib/server/chat/message-queue", () => ({
 	startChatMessageQueue: vi.fn(),
 	stopChatMessageQueue: mocks.stopQueue,
+}))
+vi.mock("$lib/server/chat/compaction-service", () => ({
+	startChatCompaction: vi.fn(),
+	stopChatCompaction: mocks.stopCompaction,
 }))
 vi.mock("$lib/server/playbooks/queue-worker", () => ({
 	ensurePlaybookQueueStarted: vi.fn(),

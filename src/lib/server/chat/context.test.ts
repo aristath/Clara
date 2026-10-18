@@ -9,11 +9,18 @@ import {
 } from "./context"
 import { buildMemoryContext } from "../memory/context"
 import { formatEventContext } from "../events/context"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { compactSource, writeCompactRecord, COMPACT_VERSION } from "./compact-view"
+import type { IncomingChatMessage } from "./messages"
 
 const mocks = vi.hoisted(() => ({
 	heartbeat: "",
 	identity: { soul: "", user: "" },
 	sessionMeta: null as string | null,
+	directory: "",
+	storedMessages: undefined as (IncomingChatMessage & { kind: "raw" })[] | undefined,
 }))
 
 vi.mock("../memory/context", () => ({
@@ -36,12 +43,14 @@ vi.mock("../core/users", () => ({
 
 vi.mock("./file-store", () => ({
 	chatStore: () => ({
+		directory: mocks.directory,
 		session: (id: string) =>
 			mocks.sessionMeta ? { id, name: "chat", meta: mocks.sessionMeta, archived_at: null } : null,
-		messages: () => [
-			{ id: 80, role: "assistant", content: textContent("stored summary"), kind: "summary" },
-			{ id: 81, role: "user", content: textContent("latest raw request"), kind: "raw" },
-		],
+		messages: () =>
+			mocks.storedMessages ?? [
+				{ id: 80, role: "assistant", content: textContent("stored summary"), kind: "summary" },
+				{ id: 81, role: "user", content: textContent("latest raw request"), kind: "raw" },
+			],
 	}),
 }))
 
@@ -96,6 +105,40 @@ describe("chat context", () => {
 		mocks.heartbeat = ""
 		mocks.identity = { soul: "", user: "" }
 		mocks.sessionMeta = null
+		mocks.storedMessages = undefined
+	})
+	it("uses the same compact view for planning and materialization, retaining ten full transcript messages", async () => {
+		mocks.directory = mkdtempSync(join(tmpdir(), "clara-context-compact-"))
+		try {
+			mocks.storedMessages = Array.from({ length: 11 }, (_, index) => ({
+				id: index + 1,
+				role: index % 2 ? ("assistant" as const) : ("user" as const),
+				content: `Original visible message ${index + 1}: ` + "detail ".repeat(50),
+				kind: "raw" as const,
+			}))
+			writeCompactRecord(mocks.directory, "compact-session", {
+				version: COMPACT_VERSION,
+				source: compactSource(mocks.storedMessages[0]),
+				messageId: 1,
+				segments: [{ type: "text", text: "Short historical message." }],
+				methods: ["llmlingua+slm"],
+				createdAt: 1,
+			})
+			const context = await prepareChatExecutionContext({
+				messages: [],
+				sessionId: "compact-session",
+				signal: new AbortController().signal,
+			})
+			expect(context.cleanMessages).toHaveLength(11)
+			expect(context.cleanMessages[0].content).toBe(
+				'[COMPACTED]\n[clara_source session_id="compact-session" message_id=1]\nShort historical message.',
+			)
+			expect(JSON.stringify(context.cleanMessages.slice(1))).not.toContain("[COMPACTED]")
+			expect(context.cleanMessages.at(-1)?.content).toContain("Original visible message 11")
+			await context.mcpLease.release()
+		} finally {
+			rmSync(mocks.directory, { recursive: true, force: true })
+		}
 	})
 	it("reconstructs worker instructions, named agent and full tool context on every continuation", async () => {
 		const { resolveAgent } = await import("../instructions/agents")

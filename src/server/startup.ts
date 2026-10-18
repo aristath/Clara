@@ -2,6 +2,7 @@ import { startPhoneNotificationRecovery, stopPhoneNotificationRecovery } from "$
 import { startPhoneContactRecovery, stopPhoneContactRecovery } from "$lib/server/phone-contacts/recovery"
 import { shutdownAudioPlayback } from "$lib/server/integrations/audio-output"
 import { stopChatRuns } from "$lib/server/chat/run-state"
+import { startChatCompaction, stopChatCompaction } from "$lib/server/chat/compaction-service"
 import { shutdownHimalaya } from "$lib/server/integrations/himalaya"
 import { shutdownPlaybackMeter } from "$lib/server/integrations/playback-meter"
 import { shutdownInputMeter } from "$lib/server/integrations/input-meter"
@@ -33,6 +34,7 @@ export function startBackgroundServices(): void {
 	started = true
 	startToolJobs()
 	startChatMessageQueue()
+	startChatCompaction()
 	void configureVoiceListener().catch(() => console.error("Failed to configure voice listener"))
 	void configureDefaultBreathing().catch((err: unknown) =>
 		console.error("Failed to configure default breathing:", errorMessage(err)),
@@ -73,6 +75,7 @@ export async function stopBackgroundServices(): Promise<void> {
 	const quiescing = [
 		stopPlaybookQueue,
 		stopChatMessageQueue,
+		stopChatCompaction,
 		stopAutomationScheduler,
 		stopAutomationEventDispatcher,
 		stopClaraAutomationEventBridge,
