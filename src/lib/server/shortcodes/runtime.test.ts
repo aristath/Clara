@@ -361,3 +361,25 @@ it("continues only recipes that explicitly depend on their completed result", as
 	expect(execution.messages.some((m) => "tool_calls" in m)).toBe(false)
 	finishRun(input.run, "done")
 })
+
+it("returns successful receipts for identical presence text from different attempts", async () => {
+	await runWithUserContext("presence-repeated-attempts", async () => {
+		const first = await callBuiltinTool(
+			"presence_write",
+			{ text: "I feel settled and ready to listen." },
+			{ invocationId: "first-attempt" },
+		)
+		const repeated = await callBuiltinTool(
+			"presence_write",
+			{ text: "  I feel settled and\nready to listen.  " },
+			{ invocationId: "another-attempt" },
+		)
+		if (!first || typeof first === "string" || !repeated || typeof repeated === "string")
+			throw new Error("Expected structured presence receipts")
+		expect(first.ok).toBe(true)
+		expect(repeated.ok).toBe(true)
+		expect(repeated.data).toEqual(first.data)
+		expect(presenceStore().list().entries).toHaveLength(1)
+		expect((await roomContext()).match(/I feel settled and ready to listen\./g)).toHaveLength(1)
+	})
+})

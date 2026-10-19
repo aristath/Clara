@@ -11,6 +11,11 @@ export interface PresenceEntry {
 	text: string
 }
 
+/** Formatting differences do not create a new state; wording, case and punctuation still matter. */
+function presenceTextKey(text: string): string {
+	return text.normalize("NFC").trim().replace(/\s+/gu, " ")
+}
+
 /** Presence follows SOUL ownership, including generic autonomy's main-profile identity. */
 export function presenceStore(): PresenceStore {
 	return new PresenceStore(join(userDataDir(identityOwner("soul")), "presence"))
@@ -39,6 +44,9 @@ export class PresenceStore {
 
 	write(text: string, invocationId: string = randomUUID(), now = Date.now()): PresenceEntry {
 		if (typeof text !== "string" || !text.trim()) throw new Error("Presence text must not be empty.")
+		const key = presenceTextKey(text)
+		const existing = this.list(Number.MAX_SAFE_INTEGER).entries.find((entry) => presenceTextKey(entry.text) === key)
+		if (existing) return existing
 		const id = createHash("sha256").update(invocationId).digest("hex")
 		const entry = { id, created_at: new Date(now).toISOString(), text }
 		try {
@@ -51,12 +59,29 @@ export class PresenceStore {
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
 			const previous = this.read(id)
-			if (previous.text !== text)
+			if (presenceTextKey(previous.text) !== key)
 				throw new Error(
 					"This invocation already saved different presence text; inspect the original receipt.",
 					{ cause: error },
 				)
 			return previous
+		}
+	}
+
+	/** Choose distinct states before applying the context window; historical files remain readable. */
+	recentUnique(limit: number): { entries: PresenceEntry[]; warnings: string[] } {
+		const { entries, warnings } = this.list(Number.MAX_SAFE_INTEGER)
+		const seen = new Set<string>()
+		return {
+			entries: entries
+				.filter((entry) => {
+					const key = presenceTextKey(entry.text)
+					if (seen.has(key)) return false
+					seen.add(key)
+					return true
+				})
+				.slice(0, limit),
+			warnings,
 		}
 	}
 

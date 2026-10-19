@@ -2,6 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
+import { legacyPresence } from "./test-fixtures"
 import { runWithUserContext, DEFAULT_USER_ID } from "../core/users"
 import { presenceStore, PresenceStore } from "./store"
 
@@ -30,6 +31,9 @@ describe("presence persistence", () => {
 		const entry = runWithUserContext(DEFAULT_USER_ID, () => presenceStore().write("My own state"))
 		expect(runWithUserContext("clara", () => presenceStore().read(entry.id))).toEqual(entry)
 		expect(runWithUserContext("another-profile", () => presenceStore().list().entries)).toEqual([])
+		const other = runWithUserContext("another-profile", () => presenceStore().write("My own state"))
+		expect(other.id).not.toBe(entry.id)
+		expect(runWithUserContext(DEFAULT_USER_ID, () => presenceStore().list().entries)).toHaveLength(1)
 	})
 	it("publishes complete concurrent writes and deduplicates replay even after restart", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "presence-concurrent-"))
@@ -53,4 +57,42 @@ describe("presence persistence", () => {
 		expect(() => store.write("  ")).toThrow("empty")
 		expect(() => store.list(10, "missing")).toThrow("cursor")
 	})
+	it("returns success by reusing identical text across invocation IDs and store restarts", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "presence-duplicates-"))
+		const store = new PresenceStore(directory)
+		const original = store.write("  I feel settled.\nReady to listen.  ", "first", 1000)
+		store.write("A different state.", "second", 2000)
+		const repeated = await Promise.all(
+			Array.from({ length: 20 }, (_, i) =>
+				Promise.resolve().then(() =>
+					new PresenceStore(directory).write("I feel settled. Ready to listen.", `retry-${i}`, 3000 + i),
+				),
+			),
+		)
+		expect(repeated.every((entry) => JSON.stringify(entry) === JSON.stringify(original))).toBe(true)
+		expect(store.read(original.id)).toEqual(original)
+		expect(readdirSync(directory)).toHaveLength(2)
+		expect(store.list().entries).toHaveLength(2)
+	})
+	it("deduplicates formatting and Unicode equivalents but preserves different wording, punctuation and case", () => {
+		const store = new PresenceStore(mkdtempSync(join(tmpdir(), "presence-wording-")))
+		const first = store.write("Café\nfeels calm.", "first")
+		expect(store.write("Cafe\u0301   feels calm.", "again")).toEqual(first)
+		for (const text of ["Café feels calm!", "Café feels CALM.", "Café does not feel calm."]) store.write(text)
+		expect(store.list().entries).toHaveLength(4)
+	})
+})
+
+it("uses the newest historical duplicate for context and new writes while retaining raw history and pagination", () => {
+	const store = new PresenceStore(mkdtempSync(join(tmpdir(), "presence-legacy-")))
+	const oldest = legacyPresence(store, "Same state", "old", 1000)
+	legacyPresence(store, "Other state", "other", 2000)
+	const newest = legacyPresence(store, "  Same\nstate  ", "new", 3000)
+	expect(store.recentUnique(2).entries.map((e) => e.text)).toEqual([newest.text, "Other state"])
+	expect(store.write("Same state", "another", 4000)).toEqual(newest)
+	expect(store.read(oldest.id).text).toBe("Same state")
+	const first = store.list(2)
+	expect(first.entries).toHaveLength(2)
+	expect(store.list(2, first.next_before!).entries).toEqual([oldest])
+	expect(readdirSync(store.directory)).toHaveLength(3)
 })

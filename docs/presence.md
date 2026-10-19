@@ -97,8 +97,11 @@ not necessarily the next user message.
 
 A successful runtime receipt is labelled `<presence> ✓`; its backing result says
 “Presence saved” and returns
-`data.entry` with its id, timestamp, and saved text. That entry appears in the
-room on the next generation. Successful shortcode execution does not by itself
+`data.entry` with its id, timestamp, and saved text. Repeating identical text
+returns success and the existing entry, without creating another record or
+changing its timestamp. Whitespace differences do not make a new state; different
+wording, case, or punctuation does. The room refreshes on the next generation
+and includes the latest distinct states. Successful shortcode execution does not by itself
 force another generation. Do not claim a write succeeded before seeing its
 completed receipt.
 
@@ -135,8 +138,13 @@ ownership: normal profile ownership, with generic `clara` autonomy mapped to the
 main profile. Files contain JSON metadata between Markdown frontmatter delimiters
 and the unmodified original text. Writes publish complete, flushed files
 exclusively. A stable runtime invocation identifies a file, so replay returns the
-same entry. Newly emitted actions intentionally have new identities. No history
-is pruned. Back up this folder with the profile's identity and other data.
+same entry. New attempts with matching text also reuse the newest matching
+entry, regardless of invocation identity. Text comparison normalizes Unicode
+composition and whitespace; stored original text is unchanged. Existing duplicate
+files remain readable through `presence_read`, with their original timestamps
+and pagination. The room keeps the newest copy of each distinct text and applies
+the configured entry count after deduplication, so duplicates do not consume
+context slots. No history is pruned. Back up this folder with the profile's identity and other data.
 
 The room is refreshed before each model request in the changing context tail;
 static shortcode guidance remains directly after SOUL. **Settings → Identity →
