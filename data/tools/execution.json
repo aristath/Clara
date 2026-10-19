@@ -32,6 +32,10 @@
 	"call_slm": {
 		"mode": "wait"
 	},
+	"create_chat": {
+		"mode": "wait",
+		"waitOnly": true
+	},
 	"capability_groups": {
 		"mode": "wait"
 	},

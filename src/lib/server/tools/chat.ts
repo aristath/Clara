@@ -5,8 +5,46 @@ import type { ToolContext, ToolResult } from "./types"
 import { chatStore, type FileChatStore } from "../chat/file-store"
 import { sessionIsLocked } from "../chat/privacy"
 import { searchableMessageText, messageAttachmentReferences } from "../chat/search"
+import { startConversation } from "../chat/start-conversation"
 
 export const chatTools: BuiltinTool[] = [
+	{
+		name: "create_chat",
+		definition: {
+			type: "function",
+			function: {
+				name: "create_chat",
+				description: "",
+				parameters: {
+					type: "object",
+					additionalProperties: false,
+					properties: {
+						title: { type: "string", description: "" },
+						message: { type: "string", description: "" },
+						silent: { type: "boolean", default: false, description: "" },
+					},
+					required: ["title", "message"],
+				},
+			},
+		},
+		execute: (args, ctx) => {
+			const title = requiredStringArg(args.title, "title").trim()
+			const message = requiredStringArg(args.message, "message").trim()
+			if (title.length > 160) throw new Error("title must not exceed 160 characters")
+			if (message.length > 8000) throw new Error("message must not exceed 8000 characters")
+			const data = startConversation({
+				title,
+				message,
+				silent: optionalBooleanArg(args.silent, "silent") ?? false,
+				invocationId: ctx?.invocationId,
+			})
+			return {
+				ok: true,
+				text: "Chat created with your opening message. Notification queued; phone delivery and reading are not confirmed.",
+				data,
+			}
+		},
+	},
 	{
 		name: "search_previous_chats",
 		definition: {

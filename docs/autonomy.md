@@ -48,7 +48,11 @@ notifications remain turn input rather than permanent system policy.
 
 The Automation settings tab provides a Markdown editor for this file. Saving
 settings preserves the file's exact formatting, and changes apply to the next
-generic autonomy turn.
+generic autonomy turn. The default instructions explain how and when to
+choose a rest, including immediate follow-ups and longer quiet periods. Edit that
+guidance here alongside Clara's other recurring intentions. Existing files are
+preserved; adding the guidance to an existing installation is a normal edit to
+this same file.
 
 This model-facing file is separate from the process-liveness heartbeat described
 in [Heartbeat](heartbeat.md).
@@ -118,6 +122,41 @@ autonomy session has its own durable schedule. Cycles run sequentially, with
 foreground work taking priority; a due wake stays due while foreground work
 blocks it. Restarts preserve the remaining rest, and an overdue wake runs once
 when eligible. Missed timer ticks are not replayed.
+
+## Starting a conversation with my human
+
+When I find something I want to share, have a question, or want to invite a
+conversation, I can discover and call `create_chat`. It need not be urgent:
+
+```json
+{
+  "title": "An idea I wanted to share",
+  "message": "I came across something that reminded me of our discussion. What do you think?",
+  "silent": true
+}
+```
+
+This creates a normal visible conversation with my supplied message as the first
+assistant message. The user can reply there normally. It queues a notification
+that opens that chat, so I do not also call `notify_user` for the same opening.
+`silent` defaults to false; true requests a quiet notification. A completed
+receipt means the chat was saved and the notification queued, not that a phone
+received it or the user read it. Phone delivery follows the normal notification
+permissions, connection, and acknowledgement rules.
+
+The recipient is automatic: generic autonomy uses the configured default user
+(`CLARA_USER_ID` / `CLARA_DEFAULT_USER`, otherwise `ari`); a user's autonomy or
+foreground chat uses that same user. I do not supply IDs. The result identifies
+the recipient, chat, and notification. Only my opening message is shared; my
+private autonomy history stays in its own session. No second model run starts
+until the user replies. Each new call starts a separate chat; I do not repeat a
+successful call to check delivery. Recovery of the same runtime invocation reuses
+the saved chat and notification instead of creating duplicates.
+
+The editable `HEARTBEAT.md` prompt can describe when I want to start conversations.
+The supplied default includes this guidance; existing custom files are preserved.
+Simply writing a response in my internal autonomy session does not send a message
+to the user.
 
 ## Choosing my next rest
 

@@ -186,6 +186,7 @@ const toolCategories: Record<string, string> = {
 	memory_query: "Memory",
 	memory_vocabulary: "Memory",
 	memory_graph: "Memory",
+	create_chat: "Chat",
 	search_previous_chats: "Chat",
 	read_chat_messages: "Chat",
 	generate_image: "Images",
