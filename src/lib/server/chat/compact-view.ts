@@ -1,7 +1,15 @@
 import { createHash } from "node:crypto"
 import { existsSync, readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { normalizeContent, shortcodeLabel, shortcodeReceipt, stripToolTraceBlocks } from "@clara/shared"
+import {
+	normalizeContent,
+	shortcodeLabel,
+	shortcodeReceipt,
+	stripToolTraceBlocks,
+	type MessagePart,
+	type ToolCallPart,
+	type ToolResultPart,
+} from "@clara/shared"
 import { reasoningSegments } from "./reasoning-text.ts"
 import { readChatRecord, writeChatRecord, assertChatDirectory } from "./file-records.ts"
 import type { IncomingChatMessage } from "./messages"
@@ -36,6 +44,15 @@ export function compactSource(message: IncomingChatMessage): string {
 	return createHash("sha256")
 		.update(JSON.stringify([COMPACT_VERSION, message.role, normalizeContent(message.content)]))
 		.digest("hex")
+}
+
+function toolMarker(part: ToolCallPart | ToolResultPart, parts: MessagePart[]): string {
+	if (part.type === "tool_call" && part.shortcode)
+		return `[SHORTCODE <${part.shortcode.name}>; call_id=${JSON.stringify(part.id)}]`
+	const receipt = part.type === "tool_result" ? shortcodeReceipt(part, parts) : null
+	if (receipt)
+		return `[${shortcodeLabel(receipt)}; call_id=${JSON.stringify(receipt.callId)}${receipt.jobId ? `; job_id=${JSON.stringify(receipt.jobId)}` : ""}]`
+	return `[TOOL ${part.type === "tool_call" ? "CALL" : "RESULT"} COMPACTED: ${part.name}; call_id=${JSON.stringify(part.id)}]`
 }
 
 /** Structural removal never passes reasoning, tool payloads, or metadata to the compressor. */
@@ -74,19 +91,8 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 					push("text", segment.body.slice(offset))
 				}
 			}
-		} else if (part.type === "tool_call" && part.shortcode) {
-			push("marker", `[SHORTCODE <${part.shortcode.name}>; call_id=${JSON.stringify(part.id)}]`)
-		} else if (part.type === "tool_result" && shortcodeReceipt(part, parts)) {
-			const receipt = shortcodeReceipt(part, parts)!
-			push(
-				"marker",
-				`[${shortcodeLabel(receipt)}; call_id=${JSON.stringify(receipt.callId)}${receipt.jobId ? `; job_id=${JSON.stringify(receipt.jobId)}` : ""}]`,
-			)
 		} else if (part.type === "tool_call" || part.type === "tool_result") {
-			push(
-				"marker",
-				`[TOOL ${part.type === "tool_call" ? "CALL" : "RESULT"} COMPACTED: ${part.name}; call_id=${JSON.stringify(part.id)}]`,
-			)
+			push("marker", toolMarker(part, parts))
 		} else if (part.type === "external_context") {
 			push(
 				"marker",
@@ -101,6 +107,27 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 		}
 	}
 	return segments
+}
+
+/** Recent history retains visible wording and media, while completed traces become retrieval markers. */
+function recentContextMessage(message: IncomingChatMessage): IncomingChatMessage {
+	const content = normalizeContent(message.content)
+	let changed = false
+	const parts = content.parts.map((part): MessagePart => {
+		if (part.type === "tool_call" || part.type === "tool_result") {
+			changed = true
+			return { type: "text", text: `\n${toolMarker(part, content.parts)}\n` }
+		}
+		if (part.type === "text") {
+			const segments = compactSegments({ ...message, content: { version: 2, parts: [part] } })
+			if (segments.some((s) => s.type === "marker")) {
+				changed = true
+				return { ...part, text: segments.map((s) => s.text).join("\n") }
+			}
+		}
+		return part
+	})
+	return changed ? { ...message, [COMPACTED_CONTEXT]: true, content: { ...content, parts } } : message
 }
 
 export function compactRecordPath(directory: string, sessionId: string, messageId?: number): string {
@@ -179,9 +206,9 @@ export function compactContextMessages(
 	recipe?: string,
 ): IncomingChatMessage[] {
 	return messages.map((message, index) => {
-		if (index >= messages.length - recentMessages) return message
+		if (index >= messages.length - recentMessages) return recentContextMessage(message)
 		const record = readCompactRecord(directory, sessionId, message, recipe)
-		if (!record) return message
+		if (!record) return recentContextMessage(message)
 		return {
 			...message,
 			[COMPACTED_CONTEXT]: true,

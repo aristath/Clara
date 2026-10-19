@@ -609,6 +609,7 @@ it.each(["wait", "async"])(
 				request.messages.filter((message) => message.role === "user" && typeof message.content === "string")
 					.length === 2,
 		)!
+		expect(JSON.stringify(secondRequest.messages)).toContain("[TOOL CALL COMPACTED: generate_image")
 		expect(
 			secondRequest.messages.some(
 				(message) =>
@@ -617,7 +618,7 @@ it.each(["wait", "async"])(
 						(tool) => tool.type === "function" && tool.function.name === "generate_image",
 					),
 			),
-		).toBe(true)
+		).toBe(false)
 	},
 	15000,
 )

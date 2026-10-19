@@ -197,6 +197,14 @@ export function ChatScreen() {
 		},
 		[updateFollowLatest],
 	)
+	useEffect(() => {
+		if (!activeId || activeSession?.locked || activeSession?.history_error) return
+		const abort = new AbortController()
+		void clara.sessions.queueCompaction(activeId, abort.signal).catch(() => {
+			// Preparation is opportunistic; opening a chat must still work if this request fails.
+		})
+		return () => abort.abort()
+	}, [activeId, activeSession?.locked, activeSession?.history_error])
 	const serverQueueQuery = useQuery({
 		queryKey: ["chat-message-queue", activeId],
 		queryFn: () => clara.chat.queue(activeId!),
