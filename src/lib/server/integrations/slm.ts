@@ -8,6 +8,7 @@ const slmDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 })
 
 export interface SlmOptions {
 	prompt: string
+	model?: string
 	system_prompt?: string
 	max_tokens?: number
 	temperature?: number
@@ -37,9 +38,7 @@ export async function releaseGpuForMedia(signal?: AbortSignal): Promise<void> {
 /** Call the router alias through the ordinary OpenAI chat-completions contract. */
 export async function callSlm(options: SlmOptions, signal?: AbortSignal): Promise<SlmResponse> {
 	signal?.throwIfAborted()
-	const settings = await loadSettings()
-	const baseUrl = (process.env.SLM_BASE_URL ?? settings.llmBaseUrl ?? "http://127.0.0.1:8080/v1").replace(/\/$/, "")
-	const apiKey = process.env.SLM_API_KEY ?? settings.llmApiKey
+	const { baseUrl, apiKey } = await slmConnection()
 	const messages = [
 		...(options.system_prompt !== undefined ? [{ role: "system", content: options.system_prompt }] : []),
 		{ role: "user", content: options.prompt },
@@ -49,7 +48,7 @@ export async function callSlm(options: SlmOptions, signal?: AbortSignal): Promis
 		method: "POST",
 		headers: { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
 		body: JSON.stringify({
-			model: SLM_MODEL,
+			model: options.model ?? SLM_MODEL,
 			messages,
 			stream: false,
 			...(options.max_tokens !== undefined ? { max_tokens: options.max_tokens } : {}),
@@ -75,11 +74,19 @@ export async function callSlm(options: SlmOptions, signal?: AbortSignal): Promis
 		throw new Error("Invalid SLM chat-completions response")
 	const reasoning = choice.message.reasoning_content ?? choice.message.reasoning
 	return {
-		model: data.model ?? SLM_MODEL,
+		model: data.model ?? options.model ?? SLM_MODEL,
 		output: choice.message.content ?? "",
 		finish_reason: choice.finish_reason ?? null,
 		...(typeof reasoning === "string" ? { reasoning } : {}),
 		...(data.usage ? { usage: data.usage } : {}),
 		elapsed_ms: performance.now() - started,
+	}
+}
+
+export async function slmConnection(): Promise<{ baseUrl: string; apiKey: string }> {
+	const settings = await loadSettings()
+	return {
+		baseUrl: (process.env.SLM_BASE_URL ?? settings.llmBaseUrl ?? "http://127.0.0.1:8080/v1").replace(/\/$/, ""),
+		apiKey: process.env.SLM_API_KEY ?? settings.llmApiKey,
 	}
 }

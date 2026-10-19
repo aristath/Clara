@@ -27,6 +27,7 @@ import { ChevronRight, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, X } fro
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
 	DEFAULT_ACTIVITY_HEARTBEAT_MS,
+	resolveChatCompaction,
 	defaultToolPermissionProfile,
 	firstNonEmpty,
 	MCP_SERVER_DESCRIPTION_MAX_LENGTH,
@@ -56,6 +57,7 @@ import { ErrorPane, LoadingPane } from "../components/DataState"
 import { confirmDiscardSettingsChanges, setSettingsDirty } from "../dirty-state"
 import { queryKeys } from "../query-keys"
 import { MemorySettings, memorySettingsDraft, memoryStoreFromDraft } from "./MemorySettings"
+import { CompactionSettings } from "./CompactionSettings"
 import { AutomationRulesPanel } from "../features/automations/AutomationRulesPanel"
 
 const MILLISECONDS_PER_MINUTE = 60_000
@@ -329,6 +331,7 @@ export function SettingsView() {
 					<Tabs.Tab value="identity">Identity</Tabs.Tab>
 					<Tabs.Tab value="automation">Automation</Tabs.Tab>
 					<Tabs.Tab value="memory">Memory</Tabs.Tab>
+					<Tabs.Tab value="compaction">Compaction</Tabs.Tab>
 					<Tabs.Tab value="tools">Tools</Tabs.Tab>
 					<Tabs.Tab value="raw">Raw</Tabs.Tab>
 				</Tabs.List>
@@ -704,6 +707,13 @@ export function SettingsView() {
 							</Stack>
 						</Card>
 					</SimpleGrid>
+				</Tabs.Panel>
+
+				<Tabs.Panel value="compaction" pt="md" keepMounted={false}>
+					<CompactionSettings
+						value={draft.chatCompaction}
+						onChange={(chatCompaction) => patch({ chatCompaction })}
+					/>
 				</Tabs.Panel>
 
 				<Tabs.Panel value="identity" pt="md">
@@ -1580,6 +1590,7 @@ function draftFromSettings(settings: Settings, identity: Identity, heartbeatInst
 		llmBaseUrl: settings.llmBaseUrl ?? "",
 		llmApiKey: settings.llmApiKey ?? "",
 		defaultModel: settings.defaultModel ?? "",
+		chatCompaction: resolveChatCompaction(settings.chatCompaction),
 		reasoningLevels: reasoningOptions(settings).levels.join(", "),
 		defaultReasoningEffort: reasoningOptions(settings).defaultEffort ?? "",
 		urlSummarizerBaseUrl: settings.urlSummarizerBaseUrl ?? "",
@@ -1640,6 +1651,7 @@ function payloadFromDraft(
 		llmBaseUrl: draft.llmBaseUrl,
 		llmApiKey: draft.llmApiKey,
 		defaultModel: draft.defaultModel,
+		chatCompaction: draft.chatCompaction,
 		reasoningLevels: parseReasoningLevels(draft.reasoningLevels),
 		defaultReasoningEffort:
 			reasoningOptions({

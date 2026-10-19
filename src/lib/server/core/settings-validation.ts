@@ -105,6 +105,16 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		activityHeartbeatMs: normalizeActivityHeartbeatMs(input.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS),
 		mcpServers,
 	}
+	if (input.chatCompaction !== undefined) {
+		if (!isRecord(input.chatCompaction)) throw new Error("chatCompaction must be an object")
+		const { recentMessages, model, prompt } = input.chatCompaction
+		if (typeof recentMessages !== "number" || !Number.isSafeInteger(recentMessages) || recentMessages < 0)
+			throw new Error("chatCompaction.recentMessages must be a nonnegative integer")
+		const selectedModel = asString(model, "chatCompaction.model").trim()
+		const instruction = asString(prompt, "chatCompaction.prompt").trim()
+		if (!selectedModel || !instruction) throw new Error("Compaction model and prompt must not be empty")
+		result.chatCompaction = { recentMessages, model: selectedModel, prompt: instruction }
+	}
 	if (input.reasoningLevels !== undefined) {
 		const levels = asStringArray(input.reasoningLevels, "reasoningLevels").map((level) => level.trim())
 		if (levels.some((level) => !level || level.includes(",")))

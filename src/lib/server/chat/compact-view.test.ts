@@ -6,7 +6,9 @@ import {
 	readCompactRecord,
 	writeCompactRecord,
 	compactSegments,
+	compactionFingerprint,
 } from "./compact-view"
+import { resolveChatCompaction } from "@clara/shared"
 import { compactMessage } from "./compaction"
 import { FileChatStore } from "./file-store"
 import { testChatFiles, fixtureSession, fixtureMessage } from "./file-test-support"
@@ -19,7 +21,6 @@ async function prepare(files: FileChatStore, id: number) {
 	const record = await compactMessage(
 		message,
 		{
-			compress: () => Promise.resolve("Short."),
 			slm: () => Promise.resolve({ output: "Short.", finish_reason: "stop" }),
 		},
 		new AbortController().signal,
@@ -29,6 +30,33 @@ async function prepare(files: FileChatStore, id: number) {
 }
 
 describe("derived context view", () => {
+	it("uses the configured window immediately, including zero, and ignores summaries from another model or prompt", async () => {
+		const files = testChatFiles()
+		fixtureSession(files, "chat")
+		for (let i = 0; i < 3; i++) {
+			const id = fixtureMessage(files, "chat", "user", "Original detail. ".repeat(20))
+			await prepare(files, id)
+		}
+		const rows = files.messages("chat")
+		const settings = resolveChatCompaction()
+		const recipe = compactionFingerprint(settings)
+		expect(compactContextMessages(rows, files.directory, "chat", 1, recipe).map((m) => m.content)).toEqual([
+			"Short.",
+			"Short.",
+			rows[2].content,
+		])
+		expect(
+			compactContextMessages(rows, files.directory, "chat", 0, recipe).every((m) => m.content === "Short."),
+		).toBe(true)
+		expect(compactContextMessages(rows, files.directory, "chat", 20, recipe)).toEqual(rows)
+		for (const changed of [
+			{ ...settings, model: "other-model" },
+			{ ...settings, prompt: "Other prompt" },
+		])
+			expect(compactContextMessages(rows, files.directory, "chat", 0, compactionFingerprint(changed))).toEqual(
+				rows,
+			)
+	})
 	it("preserves the literal archive, UI rows, and source retrieval while switching only older transcript messages", async () => {
 		const files = testChatFiles()
 		fixtureSession(files, "chat")

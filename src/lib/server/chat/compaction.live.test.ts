@@ -1,13 +1,11 @@
 import { writeFileSync } from "node:fs"
 import { expect, it } from "vitest"
-import { LinguaWorker } from "../integrations/llmlingua"
 import { compactMessage, compactionSlm } from "./compaction"
 
 /** Explicit opt-in qualification against real local models; all messages are synthetic. */
 it.skipIf(process.env.CLARA_COMPACTION_LIVE !== "1")(
-	"qualifies the real combined pipeline on representative messages",
+	"qualifies the real SLM pipeline on representative messages",
 	async () => {
-		const worker = new LinguaWorker()
 		const samples = [
 			{ name: "short", text: "Yes, do that." },
 			{
@@ -36,7 +34,7 @@ it.skipIf(process.env.CLARA_COMPACTION_LIVE !== "1")(
 			for (const [index, sample] of samples.entries()) {
 				const record = await compactMessage(
 					{ id: index + 1, role: "user", content: sample.text },
-					{ compress: (text, signal) => worker.compress(text, signal), slm: compactionSlm },
+					{ slm: compactionSlm },
 					AbortSignal.timeout(120_000),
 				)
 				expect(record.retryAt, `models must actually run for ${sample.name}`).toBeUndefined()
@@ -75,13 +73,12 @@ it.skipIf(process.env.CLARA_COMPACTION_LIVE !== "1")(
 						],
 					},
 				},
-				{ compress: (text, signal) => worker.compress(text, signal), slm: compactionSlm },
+				{ slm: compactionSlm },
 				AbortSignal.timeout(120_000),
 			)
 			expect(toolRecord.retryAt).toBeUndefined()
 			results.push({ name: "tool-heavy", output: toolRecord.segments, methods: toolRecord.methods })
 		} finally {
-			worker.stop()
 			writeFileSync(
 				process.env.CLARA_COMPACTION_REPORT ?? "/tmp/clara-compaction-qualification.json",
 				JSON.stringify(results, null, 2),

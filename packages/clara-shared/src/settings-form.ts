@@ -171,6 +171,7 @@ export function deviceSettingsFromSettings(
 	if (settings.memoryStore !== undefined) {
 		deviceSettings.memoryStore = settings.memoryStore
 	}
+	if (settings.chatCompaction !== undefined) deviceSettings.chatCompaction = settings.chatCompaction
 
 	return deviceSettings
 }

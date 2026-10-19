@@ -5,9 +5,9 @@ import { normalizeContent, shortcodeLabel, shortcodeReceipt, stripToolTraceBlock
 import { reasoningSegments } from "./reasoning-text.ts"
 import { readChatRecord, writeChatRecord, assertChatDirectory } from "./file-records.ts"
 import type { IncomingChatMessage } from "./messages"
+import { DEFAULT_CHAT_COMPACTION, type ChatCompactionSettings } from "@clara/shared"
 
-export const RECENT_FULL_MESSAGES = 10
-export const COMPACT_VERSION = 2
+export const COMPACT_VERSION = 3
 export const COMPACTED_CONTEXT = Symbol("compacted-context")
 export interface CompactSegment {
 	type: "text" | "marker"
@@ -16,11 +16,19 @@ export interface CompactSegment {
 export interface CompactRecord {
 	version: number
 	source: string
+	recipe?: string
 	messageId: number
 	segments: CompactSegment[]
 	methods: string[]
 	createdAt: number
 	retryAt?: number
+}
+
+/** Window changes reuse summaries; model or prompt changes require new derived text. */
+export function compactionFingerprint(settings: ChatCompactionSettings): string {
+	return createHash("sha256")
+		.update(JSON.stringify([settings.model, settings.prompt]))
+		.digest("hex")
 }
 
 /** Hash only context-bearing source fields; reactions and title changes do not trigger inference. */
@@ -106,6 +114,7 @@ export function readCompactRecord(
 	directory: string,
 	sessionId: string,
 	message: IncomingChatMessage,
+	recipe?: string,
 ): CompactRecord | null {
 	if (!message.id) return null
 	try {
@@ -114,6 +123,7 @@ export function readCompactRecord(
 			record?.version !== COMPACT_VERSION ||
 			record.source !== compactSource(message) ||
 			record.messageId !== message.id ||
+			(recipe !== undefined && record.recipe !== recipe) ||
 			!Array.isArray(record.segments) ||
 			!record.segments.every((s) => (s.type === "text" || s.type === "marker") && typeof s.text === "string")
 		)
@@ -165,10 +175,12 @@ export function compactContextMessages(
 	messages: IncomingChatMessage[],
 	directory: string,
 	sessionId: string,
+	recentMessages = DEFAULT_CHAT_COMPACTION.recentMessages,
+	recipe?: string,
 ): IncomingChatMessage[] {
 	return messages.map((message, index) => {
-		if (index >= messages.length - RECENT_FULL_MESSAGES) return message
-		const record = readCompactRecord(directory, sessionId, message)
+		if (index >= messages.length - recentMessages) return message
+		const record = readCompactRecord(directory, sessionId, message, recipe)
 		if (!record) return message
 		return {
 			...message,

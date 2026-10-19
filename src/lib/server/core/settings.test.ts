@@ -47,6 +47,22 @@ vi.mock("./users.ts", () => ({
 }))
 
 describe("settings ownership", () => {
+	it("persists compaction settings across reloads and preserves them when an older client omits them", async () => {
+		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings")
+		const current = loadDeviceSettings()
+		expect(current.chatCompaction).toMatchObject({ recentMessages: 10, model: "slm" })
+		const chatCompaction = {
+			recentMessages: 5,
+			model: "gemma4-26b-a4b-iq2m-cpu-32k",
+			prompt: "Summarize the gist.",
+		}
+		saveDeviceSettings({ ...current, chatCompaction })
+		expect((await loadSettings()).chatCompaction).toEqual(chatCompaction)
+		expect(persistedDeviceSettings().chatCompaction).toEqual(chatCompaction)
+		const { chatCompaction: _chatCompaction, ...olderClient } = current
+		saveDeviceSettings(olderClient)
+		expect(loadDeviceSettings().chatCompaction).toEqual(chatCompaction)
+	})
 	it("persists the opt-in memory backend through device saves and runtime loads", async () => {
 		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings")
 		const current = loadDeviceSettings()
