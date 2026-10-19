@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Higgs TTS 3 and shared Clara media gateway on Intel B60. No CPU/CUDA fallback."""
+"""Higgs TTS 3 gateway with router-managed CUDA and a retained legacy B60 mode."""
 
 import asyncio
 import base64

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Loopback MiniMax H3 job service; ComfyUI/XPU lives only for an active job."""
+"""Loopback MiniMax H3 jobs, with router-owned CUDA or legacy XPU workers."""
 
 import argparse
 import ast
@@ -796,7 +796,7 @@ class VideoService:
                 "native_frames": native_frames,
                 "steps": settings["steps"],
                 "seed": settings["seed"],
-                "backend": "Intel XPU",
+                "backend": "CUDA ComfyUI" if ROUTER else "Intel XPU",
                 "model": MODEL,
                 "encoder": ENCODER,
                 "include_audio": include_audio,
@@ -854,7 +854,7 @@ def handler_for(service):
                         "ok": True,
                         "model": MODEL,
                         "encoder": ENCODER,
-                        "backend": "Intel XPU",
+                        "backend": "CUDA ComfyUI" if ROUTER else "Intel XPU",
                         "active_job": service.active,
                         "capabilities": {
                             "api_version": 2,
