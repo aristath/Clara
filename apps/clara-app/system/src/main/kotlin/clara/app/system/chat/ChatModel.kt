@@ -110,6 +110,7 @@ sealed interface ChatPart {
 		val detail: String,
 		val result: Boolean,
 		val error: Boolean,
+		val shortcodeLabel: String? = null,
 	) : ChatPart
 
 	data class Thinking(

@@ -40,7 +40,15 @@ export function toolCallStatus(
 	return result.isError ? "failed" : "completed"
 }
 
-export function StructuredToolParts({ parts, status }: { parts: MessagePart[]; status?: string }) {
+export function StructuredToolParts({
+	parts,
+	status,
+	label,
+}: {
+	parts: MessagePart[]
+	status?: string
+	label?: string
+}) {
 	const tools = parts.filter(isStructuredToolPart)
 	if (tools.length === 0) return null
 
@@ -54,7 +62,7 @@ export function StructuredToolParts({ parts, status }: { parts: MessagePart[]; s
 						className={`tool-details structured-tool-details${part.type === "tool_result" && part.isError ? " error" : ""}`}
 					>
 						<summary>
-							{`${call ? "Tool call" : "Tool result"}: ${part.name}`}
+							{label ?? `${call ? "Tool call" : "Tool result"}: ${part.name}`}
 							{call && status ? <span aria-label="Tool status">{` · ${status}`}</span> : null}
 						</summary>
 						<pre className="structured-tool-code">

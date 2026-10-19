@@ -95,12 +95,15 @@ read that feedback inside the same uninterrupted generation. A new generation
 means the next model request, including a tool continuation in the same turn,
 not necessarily the next user message.
 
-A successful completed `presence_write` receipt says “Presence saved” and returns
+A successful runtime receipt is labelled `<presence> ✓`; its backing result says
+“Presence saved” and returns
 `data.entry` with its id, timestamp, and saved text. That entry appears in the
 room on the next generation. Successful shortcode execution does not by itself
 force another generation. Do not claim a write succeeded before seeing its
 completed receipt.
 
+`<presence> pending` is not proof of saving. The backend action belongs to the
+shortcode; seeing its diagnostics does not mean I separately called a tool.
 An accepted job is pending, not proof of saving. If the receipt provides a job
 id, check it with the normal job tools. See [Tool jobs](tool-jobs.md) for complete
 status/wait calls and how to interpret their results. For example, if the actual

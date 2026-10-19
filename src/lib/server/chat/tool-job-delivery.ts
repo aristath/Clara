@@ -1,7 +1,7 @@
 import { chatStore } from "./file-store"
 import { queuedRecords } from "./queue-store"
 import { getChatRunRecord } from "../observability/chat-run-history"
-import { normalizeContent, imagePartFromAsset, type MessagePart } from "@clara/shared"
+import { normalizeContent, imagePartFromAsset, type MessagePart, type ToolCallPart } from "@clara/shared"
 import { getToolJobStore } from "../tools/jobs/runtime-store"
 import { getChatRun, emitRunParts } from "./run-state"
 import { getAsset } from "./assets"
@@ -11,7 +11,7 @@ import { existingToolJobExecutor } from "../tools/jobs/service"
 import { emitActivity } from "../observability/activity"
 import { currentUserId } from "../core/users"
 
-/** Durable, idempotent transcript projection; never resumes the model on success. */
+/** Durable, idempotent projection; shortcode recipes can opt into a result continuation. */
 // eslint-disable-next-line @typescript-eslint/require-await -- Callers retain the asynchronous operation contract.
 export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 	if (!job.owner.sessionId || !job.owner.messageId) return true
@@ -20,9 +20,12 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 		.find((message) => message.id === job.owner.messageId)
 	if (!row) return true // The originating message was deliberately removed.
 	const content = normalizeContent(row.content)
+	const origin = content.parts.find((p): p is ToolCallPart => p.type === "tool_call" && p.id === job.callId)
 	const completionId = job.mode === "async" ? `job-result:${job.id}` : job.callId
 	if (content.parts.some((p) => p.type === "tool_result" && p.id === completionId)) {
 		if (job.mode === "wait") queueOrphanedWaitContinuation(job)
+		if (origin?.shortcode?.continue_on_result && job.mode === "async")
+			existingToolJobExecutor()?.store.enqueueResume(job.id)
 		return true
 	}
 	const acknowledged = content.parts.some((p) => p.type === "tool_result" && p.id === job.callId)
@@ -39,6 +42,23 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 			name: job.name,
 			result: job.mode === "async" ? `Background job ${job.id} ${job.status}.\n${text}` : text,
 			isError: job.status === "failed" || job.status === "unknown",
+			...(origin?.shortcode
+				? {
+						shortcode: {
+							name: origin.shortcode.name,
+							callId: job.callId,
+							status:
+								job.status === "succeeded"
+									? ("completed" as const)
+									: job.status === "cancelled"
+										? ("cancelled" as const)
+										: job.status === "unknown"
+											? ("unknown" as const)
+											: ("failed" as const),
+							jobId: job.id,
+						},
+					}
+				: {}),
 		},
 	]
 	for (const ref of result?.attachments ?? []) {
@@ -99,6 +119,8 @@ export async function deliverToolJob(job: ToolJobMetadata): Promise<boolean> {
 			})
 	}
 	if (job.mode === "wait") queueOrphanedWaitContinuation(job)
+	if (origin?.shortcode?.continue_on_result && job.mode === "async")
+		existingToolJobExecutor()?.store.enqueueResume(job.id)
 	return true
 }
 

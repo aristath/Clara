@@ -1,3 +1,4 @@
+import type { ShortcodeExecution } from "../shortcodes/runtime"
 import { ShortcodeParser, type ShortcodeInvocation } from "../shortcodes/parser"
 import type { RecipeSnapshot } from "../shortcodes/recipes"
 import { SourceOutputGuard } from "./source-output"
@@ -32,7 +33,7 @@ const LOOP_STOP_MARKER = "\n\n[loop detected; response stopped]\n\n"
 
 export interface AssistantTurnInput {
 	shortcodes?: readonly RecipeSnapshot[]
-	onShortcode?: (invocation: ShortcodeInvocation) => Promise<OpenAI.Chat.ChatCompletionMessageParam[]>
+	onShortcode?: (invocation: ShortcodeInvocation) => Promise<ShortcodeExecution>
 	run: ChatRun
 	client: OpenAI
 	model: string
@@ -49,6 +50,7 @@ export interface AssistantTurnInput {
 
 export interface AssistantTurnResult {
 	shortcodeMessages?: OpenAI.Chat.ChatCompletionMessageParam[]
+	shortcodeContinue?: boolean
 	shortcodeToolNames?: string[]
 	assistantContent: string
 	emittedContent: string
@@ -92,7 +94,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 		})
 	}
 
-	const shortcodeTasks: Promise<OpenAI.Chat.ChatCompletionMessageParam[]>[] = []
+	const shortcodeTasks: Promise<ShortcodeExecution>[] = []
 	const shortcodeToolNames: string[] = []
 	const render = (text: string) => {
 		emittedContent += text
@@ -235,7 +237,8 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 	const tail = thinkWrapper.finalize()
 	if (tail) emitAssistantChunk(tail)
 	parser?.finish(!streamError && !input.signal.aborted)
-	const shortcodeMessages = (await Promise.all(shortcodeTasks)).flat()
+	const shortcodeExecutions = await Promise.all(shortcodeTasks)
+	const shortcodeMessages = shortcodeExecutions.flatMap((execution) => execution.messages)
 
 	// Recover XML-dialect tool calls the backend could not parse natively — from
 	// streamed content, or from a backend parse error whose message carries the
@@ -281,6 +284,7 @@ export async function streamAssistantTurn(input: AssistantTurnInput): Promise<As
 
 	return {
 		shortcodeMessages,
+		shortcodeContinue: shortcodeExecutions.some((execution) => execution.continue),
 		shortcodeToolNames,
 		assistantContent,
 		emittedContent,

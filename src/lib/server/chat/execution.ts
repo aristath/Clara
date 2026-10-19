@@ -431,13 +431,14 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 				...(turn.shortcodeToolNames ?? []),
 			])
 			if (turn.shortcodeMessages?.length) {
-				currentMessages.push(...turn.shortcodeMessages)
 				executedToolCalls = true
 				goalCorrectionPending = false
 			}
 			acknowledgeToolJobFailures(pendingFailureIds, run.id)
-			const observations = currentMessages.flatMap((message) =>
-				(message.role === "tool" || pendingTransientMessages.includes(message)) &&
+			const observations = [...currentMessages, ...(turn.shortcodeMessages ?? [])].flatMap((message) =>
+				(message.role === "tool" ||
+					(message.role === "user" && message.name === "shortcode_receipt") ||
+					pendingTransientMessages.includes(message)) &&
 				typeof message.content === "string"
 					? [message.content]
 					: [],
@@ -454,12 +455,18 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			pendingTransientMessages = []
 			tokenSeq = turn.tokenSeq
 			if (turn.toolCalls.length === 0) {
+				if (turn.shortcodeMessages?.length) {
+					appendAssistantTurn({ role: "assistant", content: turn.assistantContent || null })
+					currentMessages.push(...turn.shortcodeMessages)
+					if (turn.shortcodeContinue) continue
+				}
 				// A steer that arrived while this final turn was streaming is honored in the
 				// same run: loop back so the top-of-loop drain injects it before the next call.
 				// Keep this turn's text in the LLM context — the continuation call must see
 				// what Clara just wrote, not just the steer.
 				if (run.steeringQueue.length > 0 || hasToolJobFailures(run.sessionId)) {
-					appendAssistantTurn({ role: "assistant", content: turn.assistantContent || null })
+					if (!turn.shortcodeMessages?.length)
+						appendAssistantTurn({ role: "assistant", content: turn.assistantContent || null })
 					continue
 				}
 				const goal = getSessionGoal(run.sessionId)
@@ -487,7 +494,8 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					}
 					goalCorrectionPending = true
 					correctionGoalId = goal.id
-					appendAssistantTurn({ role: "assistant", content: turn.assistantContent || null })
+					if (!turn.shortcodeMessages?.length)
+						appendAssistantTurn({ role: "assistant", content: turn.assistantContent || null })
 					const notice = {
 						role: "system" as const,
 						content:
@@ -559,7 +567,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 					emitRunParts(run, parts)
 				},
 			})
-			currentMessages.push(...toolResultMessages)
+			currentMessages.push(...toolResultMessages, ...(turn.shortcodeMessages ?? []))
 			tools = toolExposure?.visibleTools() ?? tools
 
 			const goal = getSessionGoal(run.sessionId)

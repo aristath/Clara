@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 	run: null as { status: string; assistantMessageId: number } | null,
 	emit: vi.fn(),
 	activity: vi.fn(),
+	resume: vi.fn(),
 	handle: null as unknown as ReturnType<typeof import("../core/user-db").createUserStateDb>,
 }))
 vi.mock("../core/user-db", async () => {
@@ -29,7 +30,9 @@ vi.mock("./tool-result-files", () => ({
 	materializeToolResult: (input: { result: string }) => ({ contextResult: input.result }),
 }))
 vi.mock("./assets", () => ({ getAsset: () => null }))
-vi.mock("../tools/jobs/service", () => ({ existingToolJobExecutor: () => undefined }))
+vi.mock("../tools/jobs/service", () => ({
+	existingToolJobExecutor: () => ({ store: { enqueueResume: mocks.resume } }),
+}))
 const { deliverToolJob } = await import("./tool-job-delivery")
 let messageId: number
 beforeEach(() => {
@@ -78,3 +81,37 @@ it("uses the existing stream for a current-row completion without asking clients
 	expect(mocks.emit).toHaveBeenCalledOnce()
 	expect(mocks.activity).not.toHaveBeenCalled()
 })
+
+it.each([false, true])(
+	"attributes delayed shortcode results and only requests an opted-in continuation (%s)",
+	async (continueOnResult) => {
+		chatStore().updateMessage("a", messageId, (message) => {
+			message.content = normalizeContent({
+				parts: [
+					{
+						type: "tool_call",
+						id: "call-1",
+						name: "generate_image",
+						args: {},
+						shortcode: {
+							name: "image",
+							raw: "<image>Test</image>",
+							revision: "v1",
+							notes: [],
+							continue_on_result: continueOnResult,
+						},
+					},
+				],
+			})
+		})
+		await deliverToolJob(job())
+		const receipt = chatStore()
+			.messages("a")
+			.find((m) => m.id === messageId)!
+			.content.parts.find((p) => p.type === "tool_result")
+		expect(receipt).toMatchObject({
+			shortcode: { name: "image", callId: "call-1", status: "completed", jobId: "job-1" },
+		})
+		expect(mocks.resume).toHaveBeenCalledTimes(continueOnResult ? 1 : 0)
+	},
+)

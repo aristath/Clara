@@ -227,6 +227,44 @@ describe("chat execution", () => {
 		})
 	})
 
+	it.each([false, true])(
+		"keeps shortcode receipts distinct and only continues when requested (%s)",
+		async (continueOnResult) => {
+			const { executeChatRun } = await import("./execution")
+			const snapshots: AssistantTurnInput["messages"][] = []
+			const initial = {
+				assistantContent: "<image>A garden</image>",
+				emittedContent: "",
+				hasVisibleContent: false,
+				lastUsageTokens: 0,
+				tokenSeq: 0,
+				toolCalls: [],
+				shortcodeMessages: [
+					{ role: "user", name: "shortcode_receipt", content: "<image> ✓\nAsset: saved-image" },
+				],
+				shortcodeContinue: continueOnResult,
+			}
+			mocks.streamAssistantTurn.mockImplementationOnce((input: AssistantTurnInput) => {
+				snapshots.push(structuredClone(input.messages))
+				return initial
+			})
+			if (continueOnResult)
+				mocks.streamAssistantTurn.mockImplementationOnce((input: AssistantTurnInput) => {
+					snapshots.push(structuredClone(input.messages))
+					return { ...initial, assistantContent: "Done.", shortcodeMessages: [], shortcodeContinue: false }
+				})
+			await executeChatRun(fakeRun(), { messages: [{ role: "user", content: "Use the image element" }] })
+			expect(snapshots).toHaveLength(continueOnResult ? 2 : 1)
+			if (continueOnResult) {
+				const wire = snapshots[1]
+				expect(
+					wire.filter((m) => m.role === "assistant" && m.content === "<image>A garden</image>"),
+				).toHaveLength(1)
+				expect(wire.filter((m) => m.role === "user" && m.name === "shortcode_receipt")).toHaveLength(1)
+				expect(wire.filter((m) => "tool_calls" in m)).toHaveLength(0)
+			}
+		},
+	)
 	it("refreshes the room on the next generation, including after a tool continuation", async () => {
 		const { presenceStore } = await import("../presence/store")
 		const { roomContext } = await import("../presence/context")

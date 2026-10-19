@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto"
 import { existsSync, readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { normalizeContent, stripToolTraceBlocks } from "@clara/shared"
+import { normalizeContent, shortcodeLabel, shortcodeReceipt, stripToolTraceBlocks } from "@clara/shared"
 import { reasoningSegments } from "./reasoning-text.ts"
 import { readChatRecord, writeChatRecord, assertChatDirectory } from "./file-records.ts"
 import type { IncomingChatMessage } from "./messages"
 
 export const RECENT_FULL_MESSAGES = 10
-export const COMPACT_VERSION = 1
+export const COMPACT_VERSION = 2
 export const COMPACTED_CONTEXT = Symbol("compacted-context")
 export interface CompactSegment {
 	type: "text" | "marker"
@@ -39,7 +39,8 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 		if (type === "text" && last?.type === "text") last.text += text
 		else segments.push({ type, text })
 	}
-	for (const part of normalizeContent(message.content).parts) {
+	const parts = normalizeContent(message.content).parts
+	for (const part of parts) {
 		if (part.type === "text") {
 			// User examples of <think> remain literal; only assistant reasoning is structural.
 			for (const segment of message.role === "assistant"
@@ -65,6 +66,14 @@ export function compactSegments(message: IncomingChatMessage): CompactSegment[] 
 					push("text", segment.body.slice(offset))
 				}
 			}
+		} else if (part.type === "tool_call" && part.shortcode) {
+			push("marker", `[SHORTCODE <${part.shortcode.name}>; call_id=${JSON.stringify(part.id)}]`)
+		} else if (part.type === "tool_result" && shortcodeReceipt(part, parts)) {
+			const receipt = shortcodeReceipt(part, parts)!
+			push(
+				"marker",
+				`[${shortcodeLabel(receipt)}; call_id=${JSON.stringify(receipt.callId)}${receipt.jobId ? `; job_id=${JSON.stringify(receipt.jobId)}` : ""}]`,
+			)
 		} else if (part.type === "tool_call" || part.type === "tool_result") {
 			push(
 				"marker",

@@ -1,3 +1,4 @@
+import type { ShortcodeReceipt } from "./shortcodes.ts"
 export type MessageRole = "user" | "assistant"
 export type ReactionType = "heart" | "thumbs_up" | "thumbs_down"
 
@@ -38,7 +39,7 @@ export interface VideoPart extends Omit<ImagePart, "type"> {
 
 export interface ToolCallPart {
 	/** Original inline expression, fixed recipe version, and deterministic recovery notes. */
-	shortcode?: { name: string; revision: string; raw: string; notes: string[] }
+	shortcode?: { name: string; revision: string; raw: string; notes: string[]; continue_on_result?: boolean }
 	type: "tool_call"
 	/** Provider tool-call id; pairs with the matching ToolResultPart. */
 	id: string
@@ -47,6 +48,8 @@ export interface ToolCallPart {
 }
 
 export interface ToolResultPart {
+	/** Runtime-owned origin and outcome; not a second assistant action. */
+	shortcode?: ShortcodeReceipt
 	type: "tool_result"
 	/** Matches the id of the ToolCallPart this result answers. */
 	id: string
@@ -1318,6 +1321,9 @@ function normalizeParts(parts: unknown[]): MessagePart[] {
 				// eslint-disable-next-line @typescript-eslint/no-base-to-string -- coerce non-string tool results to their JS string form, consistent with text parts
 				result: typeof raw.result === "string" ? raw.result : String(raw.result ?? ""),
 				isError: raw.isError === true ? true : undefined,
+				...(normalizeShortcodeReceipt(raw.shortcode)
+					? { shortcode: normalizeShortcodeReceipt(raw.shortcode)! }
+					: {}),
 			})
 		}
 		if (raw.type === "external_context" && typeof raw.source === "string") {
@@ -1415,5 +1421,23 @@ export function normalizeShortcode(value: unknown): ToolCallPart["shortcode"] {
 		revision: raw.revision,
 		raw: raw.raw,
 		notes: Array.isArray(raw.notes) ? raw.notes.filter((v): v is string => typeof v === "string") : [],
+		...(raw.continue_on_result === true ? { continue_on_result: true } : {}),
+	}
+}
+
+export function normalizeShortcodeReceipt(value: unknown): ShortcodeReceipt | undefined {
+	if (!value || typeof value !== "object") return undefined
+	const raw = value as Record<string, unknown>
+	if (
+		typeof raw.name !== "string" ||
+		typeof raw.callId !== "string" ||
+		!["pending", "completed", "failed", "unknown", "cancelled"].includes(String(raw.status))
+	)
+		return undefined
+	return {
+		name: raw.name,
+		callId: raw.callId,
+		status: raw.status as ShortcodeReceipt["status"],
+		...(typeof raw.jobId === "string" ? { jobId: raw.jobId } : {}),
 	}
 }

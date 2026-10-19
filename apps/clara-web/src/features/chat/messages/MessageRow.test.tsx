@@ -31,6 +31,56 @@ describe("chat/MessageRow", () => {
 		view = null
 	})
 
+	it("shows one compact image receipt with backend details collapsed, including historical async results", async () => {
+		const parts = [
+			{
+				type: "tool_call",
+				id: "sc-image",
+				name: "run_playbook",
+				args: {},
+				shortcode: { name: "image", raw: "<image>A garden</image>", revision: "v1", notes: [] },
+			},
+			{
+				type: "tool_result",
+				id: "sc-image",
+				name: "run_playbook",
+				result: 'Tool job accepted.\n{"job_id":"job"}',
+			},
+			{
+				type: "tool_result",
+				id: "job-result:job",
+				name: "run_playbook",
+				result: "Background job job succeeded.\nImage saved",
+			},
+		]
+		view = await renderUi(row({ role: "assistant", content: normalizeContent({ parts }) }))
+		const summaries = [...view.container.querySelectorAll("summary")].map((s) => s.textContent)
+		expect(summaries).toEqual(["<image> ✓"])
+		expect(view.container.querySelector<HTMLDetailsElement>("details")?.open).toBe(false)
+		expect(view.container.querySelector("pre")?.textContent).toContain("run_playbook")
+	})
+	it("shows a compact pending receipt before a shortcode result arrives", async () => {
+		view = await renderUi(
+			row(
+				{
+					role: "assistant",
+					content: normalizeContent({
+						parts: [
+							{
+								type: "tool_call",
+								id: "sc-image",
+								name: "run_playbook",
+								args: {},
+								shortcode: { name: "image", raw: "<image>A garden</image>", revision: "v1", notes: [] },
+							},
+						],
+					}),
+				},
+				{ streaming: true },
+			),
+		)
+		expect(view.container.querySelector("summary")?.textContent).toBe("<image> pending")
+	})
 	it("renders assistant markdown and a reaction row for a saved reply", async () => {
 		const message: LocalChatMessage = { id: 7, role: "assistant", content: normalizeContent("Hello **there**") }
 		view = await renderUi(row(message))

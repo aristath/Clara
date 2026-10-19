@@ -1,51 +1,63 @@
 import { createHash } from "node:crypto"
 import type OpenAI from "openai"
+import { shortcodeReceipt, shortcodeReceiptText, type ToolCallPart, type ToolResultPart } from "@clara/shared"
 import { emitRunParts } from "../chat/run-state"
 import { executeToolCalls, type ExecuteToolCallsInput } from "../chat/tool-execution"
 import { targetInvocation } from "./recipes"
 import type { ShortcodeInvocation } from "./parser"
 
-/** Uses the ordinary tool-call lifecycle; no second execution queue or retry policy. */
+export interface ShortcodeExecution {
+	messages: OpenAI.Chat.ChatCompletionMessageParam[]
+	continue: boolean
+}
+
+/** Uses the ordinary dispatcher, but reports the action Clara actually authored. */
 export async function executeShortcode(
 	invocation: ShortcodeInvocation,
 	input: Omit<ExecuteToolCallsInput, "toolCalls" | "onParts">,
-): Promise<OpenAI.Chat.ChatCompletionMessageParam[]> {
+): Promise<ShortcodeExecution> {
 	const id = `sc_${createHash("sha256").update(`${input.run.id}:${input.run.assistantMessageId}:${input.requestIndex}:${invocation.offset}`).digest("hex").slice(0, 32)}`
 	const target = targetInvocation(invocation.recipe, invocation.props, invocation.content)
-	const previous = input.run.streamEvents.find((event) => event.type === "tool_call" && event.id === id)
-	if (previous?.type === "tool_call") {
-		const receipt = input.run.streamEvents.findLast((event) => event.type === "tool_result" && event.id === id)
-		return [
-			{
-				role: "assistant",
-				content: previous.shortcode?.raw ?? null,
-				tool_calls: [
-					{
-						id,
-						type: "function",
-						function: {
-							name: previous.name,
-							arguments:
-								typeof previous.args === "string" ? previous.args : JSON.stringify(previous.args),
-						},
-					},
-				],
-			},
-			{
-				role: "tool",
-				tool_call_id: id,
-				content:
-					receipt?.type === "tool_result"
-						? receipt.result
-						: "This invocation is already recorded. Its outcome is not available here; inspect the original receipt/job before repeating it.",
-			},
-		]
-	}
 	const shortcode = {
 		name: invocation.recipe.name,
 		revision: invocation.revision,
 		raw: invocation.raw,
 		notes: invocation.notes,
+		...(invocation.recipe.continue_on_result ? { continue_on_result: true } : {}),
+	}
+	const call: ToolCallPart = { type: "tool_call", id, name: target.name, args: target.args, shortcode }
+	const report = (
+		result: ToolResultPart,
+		details = result.result,
+		images: OpenAI.Chat.ChatCompletionMessageParam[] = [],
+	): ShortcodeExecution => {
+		const receipt = shortcodeReceipt(result, [call, result])!
+		return {
+			messages: [
+				{
+					role: "user",
+					name: "shortcode_receipt",
+					content: shortcodeReceiptText({ ...result, shortcode: receipt }, [call], details),
+				},
+				...images,
+			],
+			continue: !!call.shortcode?.continue_on_result && receipt.status !== "pending",
+		}
+	}
+	const previous = input.run.streamEvents.find((event) => event.type === "tool_call" && event.id === id)
+	if (previous?.type === "tool_call") {
+		const receipt = input.run.streamEvents.findLast((event) => event.type === "tool_result" && event.id === id)
+		return report(
+			receipt?.type === "tool_result"
+				? receipt
+				: {
+						type: "tool_result",
+						id,
+						name: target.name,
+						result: "Inspect the original receipt/job before repeating this action.",
+						shortcode: { name: shortcode.name, callId: id, status: "unknown" },
+					},
+		)
 	}
 	const emit = (parts: Parameters<typeof emitRunParts>[1]) =>
 		emitRunParts(
@@ -60,44 +72,47 @@ export async function executeShortcode(
 					),
 			),
 		)
-	const call = { type: "tool_call" as const, id, name: target.name, args: target.args, shortcode }
 	if (invocation.error) {
-		const result = {
-			type: "tool_result" as const,
+		const result: ToolResultPart = {
+			type: "tool_result",
 			id,
 			name: target.name,
-			result: `Shortcode ${invocation.recipe.name} failed: ${invocation.error}`,
+			result: invocation.error,
 			isError: true,
+			shortcode: { name: shortcode.name, callId: id, status: "failed" },
 		}
 		emit([call, result])
-		return [
-			{
-				role: "assistant",
-				content: invocation.raw,
-				tool_calls: [
-					{ id, type: "function", function: { name: target.name, arguments: JSON.stringify(target.args) } },
-				],
-			},
-			{ role: "tool", tool_call_id: id, content: result.result },
-		]
+		return report(result)
 	}
+	let observation: ToolResultPart | undefined
 	const results = await executeToolCalls({
 		...input,
 		toolCalls: [
 			{ index: 0, id, type: "function", function: { name: target.name, arguments: JSON.stringify(target.args) } },
 		],
-		onParts: (parts) => emit(parts.map((part) => (part.type === "tool_call" ? { ...part, shortcode } : part))),
+		onParts: (parts) =>
+			emit(
+				parts.map((part) => {
+					if (part.type === "tool_call") return { ...part, shortcode }
+					if (part.type === "tool_result") {
+						observation = { ...part, shortcode: shortcodeReceipt(part, [call, part]) }
+						return observation
+					}
+					return part
+				}),
+			),
 	})
-	return [
-		{
-			role: "assistant",
-			content: invocation.notes.length
-				? `${invocation.raw}\nShortcode recovery: ${invocation.notes.join("; ")}`
-				: invocation.raw,
-			tool_calls: [
-				{ id, type: "function", function: { name: target.name, arguments: JSON.stringify(target.args) } },
-			],
-		},
-		...results,
-	]
+	const result = observation ?? {
+		type: "tool_result" as const,
+		id,
+		name: target.name,
+		result: "Outcome unavailable; inspect the original job before repeating.",
+		shortcode: { name: shortcode.name, callId: id, status: "unknown" as const },
+	}
+	const wire = results.find((message) => message.role === "tool")
+	return report(
+		result,
+		typeof wire?.content === "string" ? wire.content : result.result,
+		results.filter((message) => message.role !== "tool"),
+	)
 }

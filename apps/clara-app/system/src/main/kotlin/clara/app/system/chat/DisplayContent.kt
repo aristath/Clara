@@ -27,6 +27,10 @@ internal object DisplayContent {
 		return try {
 			val o = json.parseToJsonElement(trimmed).jsonObject
 			val parts = o["parts"] as? JsonArray ?: return DisplayContentResult(content, emptyList())
+			val objects = parts.mapNotNull { it as? JsonObject }
+			val shortcodeCalls = objects.filter {
+				it["type"]?.jsonPrimitive?.content == "tool_call" && it["shortcode"] is JsonObject
+			}
 			val structuredTools =
 				parts.mapIndexedNotNull { index, part ->
 					structuredTool(part as? JsonObject ?: return@mapIndexedNotNull null)?.let { index to it }
@@ -69,7 +73,32 @@ internal object DisplayContent {
 							}
 					}
 
-					"tool_call", "tool_result" -> if (partIndex !in matchedToolIndices) structuredTool(po)?.let(rich::add)
+					"tool_call", "tool_result" -> if (partIndex !in matchedToolIndices) {
+						val origin = shortcodeCalls.find { call -> shortcodeResultFor(po, call, objects) }
+						if (po["type"]?.jsonPrimitive?.content == "tool_call" && po["shortcode"] is JsonObject) {
+							val receipts = objects.filter {
+								it["type"]?.jsonPrimitive?.content == "tool_result" && shortcodeResultFor(it, po, objects)
+							}
+							val receipt = receipts.lastOrNull { shortcodeStatus(it) != "pending" } ?: receipts.lastOrNull()
+							val name = (po["shortcode"] as JsonObject)["name"]?.jsonPrimitive?.content ?: "shortcode"
+							val status = receipt?.let(::shortcodeStatus) ?: "pending"
+							rich += ChatPart.Tool(
+								name,
+								po.toString() + "\n" + receipts.joinToString("\n"),
+								result = true,
+								error = status == "failed",
+								shortcodeLabel = shortcodeLabel(name, status, receipt),
+							)
+						} else if (origin == null) {
+							val receipt = po["shortcode"] as? JsonObject
+							val tool = structuredTool(po)
+							if (tool != null) rich += if (receipt != null) {
+								val name = receipt["name"]?.jsonPrimitive?.content ?: "shortcode"
+								val status = shortcodeStatus(po)
+								tool.copy(name = name, shortcodeLabel = shortcodeLabel(name, status, po))
+							} else tool
+						}
+					}
 
 					"image" -> {
 						val assetId = po["assetId"]?.jsonPrimitive?.content ?: continue
@@ -207,6 +236,39 @@ internal object DisplayContent {
 	): Boolean {
 		if (left.trim() == right.trim()) return true
 		return runCatching { json.parseToJsonElement(left) == json.parseToJsonElement(right) }.getOrDefault(false)
+	}
+
+	private fun shortcodeLabel(name: String, status: String, receipt: JsonObject?): String {
+		val label = "<$name> " + if (status == "completed") "✓" else status
+		val reason = if (status == "failed") {
+			receipt?.get("result")?.jsonPrimitive?.content
+				?.replaceFirst(Regex("^Background job \\S+ \\S+\\.\\r?\\n"), "")
+				?.lineSequence()?.firstOrNull()?.removePrefix("Error: ")?.trim()
+		} else null
+		return if (reason.isNullOrEmpty()) label else "$label: $reason"
+	}
+
+	private fun shortcodeStatus(result: JsonObject): String {
+		(result["shortcode"] as? JsonObject)?.get("status")?.jsonPrimitive?.content?.let { return it }
+		val text = result["result"]?.jsonPrimitive?.content.orEmpty()
+		return when {
+			text.startsWith("Tool job accepted.") -> "pending"
+			Regex("^Background job \\S+ unknown\\.").containsMatchIn(text) || Regex("\"outcomeUnknown\"\\s*:\\s*true").containsMatchIn(text) -> "unknown"
+			Regex("^Background job \\S+ cancelled\\.").containsMatchIn(text) -> "cancelled"
+			result["isError"]?.jsonPrimitive?.content == "true" -> "failed"
+			else -> "completed"
+		}
+	}
+
+	private fun shortcodeResultFor(result: JsonObject, call: JsonObject, parts: List<JsonObject>): Boolean {
+		if (result["type"]?.jsonPrimitive?.content != "tool_result") return false
+		val id = call["id"]?.jsonPrimitive?.content ?: return false
+		val receipt = result["shortcode"] as? JsonObject
+		if (result["id"]?.jsonPrimitive?.content == id || receipt?.get("callId")?.jsonPrimitive?.content == id) return true
+		val jobId = result["id"]?.jsonPrimitive?.content?.removePrefix("job-result:") ?: return false
+		val accepted = parts.find { it["type"]?.jsonPrimitive?.content == "tool_result" && it["id"]?.jsonPrimitive?.content == id } ?: return false
+		val text = accepted["result"]?.jsonPrimitive?.content.orEmpty()
+		return text.startsWith("Tool job accepted.") && Regex("\"job_id\"\\s*:\\s*\"([^\"]+)\"").find(text)?.groupValues?.get(1) == jobId
 	}
 
 	private fun structuredTool(value: JsonObject): ChatPart.Tool? =

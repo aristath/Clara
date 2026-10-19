@@ -2836,7 +2836,7 @@ internal fun ToolPart(part: ChatPart.Tool) {
 				verticalAlignment = Alignment.CenterVertically,
 			) {
 				Text(
-					(if (part.result) "Result · " else "Used · ") + part.name,
+					part.shortcodeLabel ?: ((if (part.result) "Result · " else "Used · ") + part.name),
 					modifier = Modifier.weight(1f),
 					style = MaterialTheme.typography.labelMedium,
 					color = if (part.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,

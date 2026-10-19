@@ -1,6 +1,7 @@
 import {
 	normalizeContent,
 	normalizeShortcode,
+	normalizeShortcodeReceipt,
 	messageHasContent,
 	textContent,
 	type ImagePart,
@@ -86,6 +87,9 @@ export function parseChatStreamLine(line: string): ChatStreamEvent | null {
 			name: event.name,
 			result: event.result,
 			...(event.isError === true ? { isError: true } : {}),
+			...(normalizeShortcodeReceipt(event.shortcode)
+				? { shortcode: normalizeShortcodeReceipt(event.shortcode)! }
+				: {}),
 		})
 	}
 	if (
