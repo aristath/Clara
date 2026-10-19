@@ -2,6 +2,7 @@
 	"llmBaseUrl": "http://localhost:8080/v1",
 	"llmApiKey": "local",
 	"defaultModel": "",
+	"presenceContextMessages": 5,
 	"chatCompaction": {
 		"recentMessages": 10,
 		"model": "slm",

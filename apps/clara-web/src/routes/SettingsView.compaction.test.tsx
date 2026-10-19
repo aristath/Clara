@@ -20,7 +20,7 @@ const settle = () =>
 		await new Promise((resolve) => setTimeout(resolve, 15))
 	})
 
-async function mount() {
+async function mount(tab = "Compaction") {
 	const settings: Settings = {
 		llmBaseUrl: "http://router/v1",
 		llmApiKey: "local",
@@ -54,7 +54,7 @@ async function mount() {
 	await settle()
 	act(() => {
 		;[...view!.container.querySelectorAll('[role="tab"]')]
-			.find((t) => t.textContent === "Compaction")!
+			.find((t) => t.textContent === tab)!
 			.dispatchEvent(new MouseEvent("click", { bubbles: true }))
 	})
 	await settle()
@@ -119,4 +119,18 @@ it("keeps the configured model visible when router discovery fails", async () =>
 	await mount()
 	expect(view!.container.textContent).toContain("Could not load router models. Your selected model is retained.")
 	expect(field("SLM model").value).toBe("slm")
+})
+
+it("saves the presence count from Identity, including zero, and retains it after reload", async () => {
+	const { save, client } = await mount("Identity")
+	expect(field("Presence messages in context").value).toBe("5")
+	input("Presence messages in context", "0")
+	act(() => [...view!.container.querySelectorAll("button")].find((b) => b.textContent === "Save")!.click())
+	await settle()
+	expect(save).toHaveBeenCalledWith(expect.objectContaining({ presenceContextMessages: 0 }))
+	await act(async () => {
+		await client.invalidateQueries({ queryKey: ["settings"] })
+	})
+	await settle()
+	expect(field("Presence messages in context").value).toBe("0")
 })

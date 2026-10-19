@@ -136,3 +136,35 @@ npx vitest run src/lib/server/chat/compaction.live.test.ts
 Inspect `/tmp/clara-compaction-qualification.json` for short, technical,
 negation, uncertainty, correction, warmth, and tool-heavy examples. Acceptance
 gates and a small sample do not establish universal semantic fidelity.
+
+## Inspect the model context
+
+Use **Inspect Clara’s context** in the chat header. The inspector has two clearly
+labelled views:
+
+- **Last sent request** shows the complete latest Clara-to-model API request,
+  captured immediately before the provider call after context selection,
+  normalization, runtime injections and retry instructions. It includes the SOUL,
+  shortcode instructions, presence, memory, messages in order, tool exchanges,
+  full tool definitions and request controls. It does not include the reply to
+  that request. Backend chat-template rendering is outside this API snapshot.
+- **Current preview** assembles the saved chat using current settings and the
+  same context preparation and request projection. It can inspect old chats or
+  settings changes without generating a reply. Live steers, tool checkpoints
+  and retries can add context during a run; use Last sent request to see what
+  was actually submitted. Time, memory retrieval and weather can also differ
+  between a preview and a later request.
+
+Message content is displayed verbatim, without Markdown interpretation or
+truncation. **Download JSON** exports the complete request body, including media
+payloads. Refresh explicitly to fetch a newer snapshot or rebuild the preview.
+Neither view triggers assistant inference. Preview assembly reads normal context
+sources, including memory and optional cached weather.
+
+Only the latest submitted request per chat is saved, privately and atomically,
+in `chats/.context/<session-id>.json`. There is no historical capture for requests
+sent before this feature was installed. Edits or deletions of finalized messages
+invalidate the saved snapshot; deleting the chat removes it. New messages do not
+rewrite that historical request until the next model call. The Markdown archive
+remains unchanged. Normal profile ownership and private-chat locking apply to
+both views; snapshots contain sensitive context and should be backed up privately.

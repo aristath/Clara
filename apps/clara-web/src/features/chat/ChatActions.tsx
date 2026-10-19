@@ -2,6 +2,7 @@ import { Select } from "@mantine/core"
 import {
 	Archive,
 	ArchiveRestore,
+	ScanText,
 	Eraser,
 	MessageSquarePlus,
 	Mic,
@@ -35,6 +36,7 @@ export interface ChatActionsProps {
 	onRename: () => void
 	onClear: () => void
 	onOpenSettings: () => void
+	onInspectContext: () => void
 	onArchiveToggle: () => void
 	onDelete: () => void
 	private: boolean
@@ -64,6 +66,7 @@ export function ChatActions({
 	onRename,
 	onClear,
 	onOpenSettings,
+	onInspectContext,
 	onArchiveToggle,
 	onDelete,
 	private: isPrivate,
@@ -89,6 +92,14 @@ export function ChatActions({
 				]
 	return (
 		<div className="chat-actions">
+			<IconButton
+				aria-label="Inspect Clara’s context"
+				variant="subtle"
+				disabled={!hasActiveSession || locked}
+				onClick={onInspectContext}
+			>
+				<ScanText size={18} />
+			</IconButton>
 			{reasoningLevels.length > 0 && (
 				<Select
 					aria-label="Reasoning level"

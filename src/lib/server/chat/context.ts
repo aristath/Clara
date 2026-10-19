@@ -178,7 +178,7 @@ export async function prepareChatExecutionContext(input: ChatContextInput): Prom
 		})
 		await toolExposure.prepareCommonTools?.()
 		const shortcodeSnapshot = loadShortcodeSnapshot(toolExposure.availableDefinitions?.() ?? [])
-		const roomPrompt = await roomContext(mcpLease)
+		const roomPrompt = await roomContext(mcpLease, settings.presenceContextMessages)
 		if (typeof systemMessages[0].content === "string") systemMessages[0].content += `\n\n${roomPrompt}`
 		if (typeof systemMessages[0].content === "string")
 			systemMessages[0].content = systemMessages[0].content.replace(

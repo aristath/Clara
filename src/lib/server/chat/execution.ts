@@ -1,7 +1,5 @@
-import { roomContext } from "../presence/context"
 import { loadShortcodeSnapshot } from "../shortcodes/snapshot"
 import { executeShortcode } from "../shortcodes/runtime"
-import { toolInventoryMessage } from "./tool-exposure"
 import { rollingContext } from "./rolling-context"
 import { chatStore } from "./file-store"
 import type OpenAI from "openai"
@@ -43,7 +41,7 @@ import {
 	combineToolCheckpoints,
 } from "./tool-checkpoints"
 import { currentUserId } from "../core/users"
-import { memoryVocabularyContext } from "../memory/vocabulary-context"
+import { workingContextSuffix } from "./working-context"
 import { resultContextBudget } from "../tools/result-context"
 import { assertRequestBudget, boundModelToolMessages, responseReserve } from "./request-budget"
 import {
@@ -157,12 +155,7 @@ export async function executeChatRun(run: ChatRun, body: ChatRequestBody): Promi
 			if (typeof staticHeader === "string" && shortcodePrompt)
 				staticHeader = staticHeader.replace(shortcodePrompt, () => shortcodeSnapshot.instructions)
 			shortcodePrompt = shortcodeSnapshot.instructions
-			const inventory = toolExposure?.availableToolNames
-				? (toolInventoryMessage(toolExposure).content as string)
-				: ""
-			const content = [await roomContext(mcpLease), inventory, await memoryVocabularyContext(settings, signal)]
-				.filter(Boolean)
-				.join("\n\n")
+			const content = await workingContextSuffix(mcpLease, toolExposure, settings, signal)
 			systemHeader.content = !content
 				? staticHeader
 				: typeof staticHeader === "string"

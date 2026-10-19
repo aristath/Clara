@@ -2,6 +2,18 @@ import { describe, it, expect } from "vitest"
 import { validateDeviceSettings, validateUserPreferences } from "./settings-validation"
 import { defaultWorkspace } from "./workspace"
 
+describe("presence context count", () => {
+	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
+	it.each([0, 1, 20])("accepts %i entries", (presenceContextMessages) => {
+		expect(validateDeviceSettings({ ...base, presenceContextMessages }).presenceContextMessages).toBe(
+			presenceContextMessages,
+		)
+	})
+	it.each([-1, 1.5, "5", Infinity, null])("rejects invalid counts: %j", (presenceContextMessages) => {
+		expect(() => validateDeviceSettings({ ...base, presenceContextMessages })).toThrow(/nonnegative integer/)
+	})
+})
+
 describe("chat compaction settings", () => {
 	const base = { llmBaseUrl: "", llmApiKey: "", defaultModel: "", mcpServers: [] }
 	it("accepts a zero window, a router model and a free-form prompt", () => {

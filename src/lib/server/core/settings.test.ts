@@ -47,6 +47,17 @@ vi.mock("./users.ts", () => ({
 }))
 
 describe("settings ownership", () => {
+	it("persists the presence context count and preserves it when an older client omits the field", async () => {
+		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings")
+		const current = loadDeviceSettings()
+		expect(current.presenceContextMessages).toBe(5)
+		saveDeviceSettings({ ...current, presenceContextMessages: 0 })
+		expect((await loadSettings()).presenceContextMessages).toBe(0)
+		expect(persistedDeviceSettings().presenceContextMessages).toBe(0)
+		const { presenceContextMessages: _count, ...olderClient } = current
+		saveDeviceSettings(olderClient)
+		expect(loadDeviceSettings().presenceContextMessages).toBe(0)
+	})
 	it("persists compaction settings across reloads and preserves them when an older client omits them", async () => {
 		const { loadDeviceSettings, loadSettings, saveDeviceSettings } = await import("./settings")
 		const current = loadDeviceSettings()

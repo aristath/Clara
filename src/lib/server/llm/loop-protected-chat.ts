@@ -8,6 +8,8 @@ type ChatChunk = OpenAI.Chat.ChatCompletionChunk
 type LoopGuardAction = "heal" | "log"
 
 export interface LoopProtectedChatOptions {
+	/** Called with the final normalized body immediately before every actual model request/retry. */
+	onRequest?: (request: OpenAI.Chat.ChatCompletionCreateParamsStreaming) => void | Promise<void>
 	signal?: AbortSignal
 	loopGuard?: Partial<LoopGuardConfig> | false
 	maxRetries?: number
@@ -44,7 +46,7 @@ export async function* streamLoopProtectedChatCompletion(
 ): AsyncGenerator<ChatChunk> {
 	const action = options.action ?? DEFAULT_ACTION
 	const maxRetries = Math.max(0, Math.floor(options.maxRetries ?? DEFAULT_MAX_RETRIES))
-	const request = cloneRequest(params)
+	const request = normalizeChatRequest(params)
 
 	for (let attempt = 0; ; attempt++) {
 		const requestAbort = new AbortController()
@@ -83,6 +85,7 @@ export async function* streamLoopProtectedChatCompletion(
 			const stream = await createChatCompletionStreamWithRateLimitRetry(client, request, {
 				signal: requestAbort.signal,
 				rateLimit: options.rateLimit,
+				onRequest: options.onRequest,
 			})
 			for await (const chunk of stream) {
 				feedChoices(choices, chunk, options.loopGuard)
@@ -110,13 +113,14 @@ export async function* streamLoopProtectedChatCompletion(
 async function createChatCompletionStreamWithRateLimitRetry(
 	client: OpenAI,
 	request: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
-	options: Pick<LoopProtectedChatOptions, "rateLimit" | "signal">,
+	options: Pick<LoopProtectedChatOptions, "rateLimit" | "signal" | "onRequest">,
 ) {
 	const maxRetries = Math.max(0, Math.floor(options.rateLimit?.maxRetries ?? DEFAULT_RATE_LIMIT_RETRIES))
 	const sleep = options.rateLimit?.sleep ?? abortableSleep
 	let attempt = 0
 	for (;;) {
 		try {
+			await options.onRequest?.(request)
 			// The OpenAI SDK retries 429s with a sub-second generic backoff. Token-per-minute
 			// buckets need a minute-window cooldown, so Clara owns these retries explicitly.
 			return await client.chat.completions.create(request, { signal: options.signal, maxRetries: 0 })
@@ -269,7 +273,7 @@ class ChoiceState {
 	}
 }
 
-function cloneRequest(
+export function normalizeChatRequest(
 	params: OpenAI.Chat.ChatCompletionCreateParamsStreaming,
 ): OpenAI.Chat.ChatCompletionCreateParamsStreaming {
 	const messages = normalizeToolCallHistory(params.messages.map((message) => structuredClone(message)))

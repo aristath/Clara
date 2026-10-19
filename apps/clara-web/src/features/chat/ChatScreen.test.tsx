@@ -17,6 +17,7 @@ import { SessionProvider, useSessions } from "./session-context"
 
 const mocks = vi.hoisted(() => ({
 	sessionsList: vi.fn(),
+	sessionContext: vi.fn(),
 	sessionUpdate: vi.fn(),
 	settingsGet: vi.fn(),
 	sessionCreate: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock("@/client", () => ({
 		audio: { focusVoice: () => Promise.resolve({ accepted: true }) },
 		sessions: {
 			list: mocks.sessionsList,
+			context: mocks.sessionContext,
 			update: mocks.sessionUpdate,
 			create: mocks.sessionCreate,
 			clearMessages: mocks.clearMessages,
@@ -1160,4 +1162,18 @@ it("ignores a pre-save history read that arrives after the canonical revert resp
 	expect(view.container.textContent).toContain("Selected")
 	expect(view.container.textContent).not.toContain("Removed tail")
 	expect(view.container.querySelector('[aria-label="Edit message"]')).toBeNull()
+})
+
+it("opens both context views from the chat header without sending a chat message", async () => {
+	mocks.sessionContext.mockResolvedValue({ snapshot: null })
+	await mount(false, true)
+	act(() => view.container.querySelector<HTMLButtonElement>('button[aria-label="Inspect Clara’s context"]')!.click())
+	await flush()
+	expect(document.body.textContent).toContain("Last sent request")
+	expect(document.body.textContent).toContain("Current preview")
+	expect(mocks.sessionContext).toHaveBeenCalledWith("a", "sent", expect.any(Number), expect.any(AbortSignal))
+	act(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Build current preview")!.click())
+	await flush()
+	expect(mocks.sessionContext).toHaveBeenCalledWith("a", "preview", expect.any(Number), expect.any(AbortSignal))
+	expect(mocks.enqueue).not.toHaveBeenCalled()
 })

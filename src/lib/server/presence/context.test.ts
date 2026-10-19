@@ -6,6 +6,19 @@ import { currentRoomWeather } from "./weather"
 vi.mock("./weather", () => ({ currentRoomWeather: vi.fn(() => Promise.resolve(undefined)) }))
 
 describe("the room", () => {
+	it.each([0, 1, 7])("includes the configured number of entries (%i) without deleting history", async (limit) => {
+		await runWithUserContext(`room-limit-${limit}`, async () => {
+			for (let i = 0; i < 7; i++)
+				presenceStore().write(`limited state ${i}`, `limit-${i}`, Date.now() - 60_000 * (7 - i))
+			const room = await roomContext(undefined, limit)
+			for (let i = 0; i < 7; i++) expect(room.includes(`"limited state ${i}"`)).toBe(i >= 7 - limit)
+			if (limit === 0) {
+				expect(room).toContain("Saved presence entries are not included")
+				expect(room).not.toContain("No presence entries saved yet")
+			}
+			expect(presenceStore().list().entries).toHaveLength(7)
+		})
+	})
 	it("uses relative times for minutes, hours, days and just-saved entries", () => {
 		const now = Date.now(),
 			age = (ms: number) => relativePresenceTime(new Date(now - ms).toISOString(), now)

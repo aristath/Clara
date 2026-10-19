@@ -105,6 +105,12 @@ export function validateDeviceSettings(input: unknown): DeviceSettings {
 		activityHeartbeatMs: normalizeActivityHeartbeatMs(input.activityHeartbeatMs ?? DEFAULT_ACTIVITY_HEARTBEAT_MS),
 		mcpServers,
 	}
+	if (input.presenceContextMessages !== undefined) {
+		const count = input.presenceContextMessages
+		if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0)
+			throw new Error("presenceContextMessages must be a nonnegative integer")
+		result.presenceContextMessages = count
+	}
 	if (input.chatCompaction !== undefined) {
 		if (!isRecord(input.chatCompaction)) throw new Error("chatCompaction must be an object")
 		const { recentMessages, model, prompt } = input.chatCompaction

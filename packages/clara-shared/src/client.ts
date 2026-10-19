@@ -402,6 +402,11 @@ export function createClaraClient(options: ClaraClientOptions = {}) {
 		},
 
 		sessions: {
+			context: (id: string, source: "sent" | "preview" = "sent", temperature?: number, signal?: AbortSignal) =>
+				request<{ snapshot: import("./chat-context").ChatContextSnapshot | null }>(
+					`/api/sessions/${encodeURIComponent(id)}/context?source=${source}${temperature === undefined ? "" : `&temperature=${temperature}`}`,
+					{ signal },
+				),
 			list: (archived = false) => request<SessionRow[]>(`/api/sessions${archived ? "?archived=1" : ""}`),
 			create: (name?: string) => request<SessionRow>("/api/sessions", jsonInit("POST", { name })),
 			get: (id: string) => request<SessionRow>(`/api/sessions/${encodeURIComponent(id)}`),

@@ -14,6 +14,7 @@ const permissionProfileFields: FieldTypes = { default: "string", tools: "stringR
 
 // Check supplied fields, without requiring defaults or changing legacy/unknown values.
 const fieldTypes = {
+	presenceContextMessages: "number",
 	chatCompaction: { recentMessages: "number", model: "string", prompt: "string" },
 	wakeWord: {
 		enabled: "boolean",
